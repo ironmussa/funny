@@ -186,7 +186,7 @@ export const factoryRuns = sqliteTable('factory_runs', {
   /**
    * JSON `FactoryMergeWait`: where a merging run's merge waits, as its merge
    * lane records it (CI on the updated branch, GitHub's merge queue); null
-   * otherwise (openspec factory-run-vocabulary).
+   * otherwise (openspec factory-run-waits).
    */
   mergeWait: text('merge_wait'),
 });

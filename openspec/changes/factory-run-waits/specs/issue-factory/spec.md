@@ -11,17 +11,24 @@ an admitted factory run is waiting for, and SHALL send it with the run to the bo
   for its repository's merge lane; the wait SHALL name the issue of the run holding the lane when
   the lane is held by a run;
 - needs approval: it waits for a person because its change is high risk, or the review of its
-  head passed at `merge` and its head is high risk with no member's approval while its factory
-  merges only low-risk changes;
-- merging with CI running: it is `merging` and the merge lane waits for the checks of the head it
-  brought up to date with the base; the wait SHALL list the checks still pending;
+  head passed at `merge`, its head is high risk, no member's approval covers it (an approval of
+  another commit counts as missing only once the merge gate found it does not cover the head),
+  and its factory merges only low-risk changes; while such a run is still queued for the merge
+  lane, the wait SHALL say so and name the lane's holder as above;
+- merging with CI running: it is `merging` and the merge step waits for the pull request's
+  checks, of a head the merge lane brought up to date with the base or that GitHub reported still
+  running at the merge; the wait SHALL list the checks still pending;
 - in GitHub's merge queue: it is `merging` through the merge queue; the wait SHALL carry the
   position GitHub reports, and none when GitHub reports none.
+
+A run queued for the merge lane again SHALL show the lane wait, never what an earlier visit of
+`merge` recorded. Single-run answers (a control's response) SHALL carry the same wait as the run
+lists.
 
 Otherwise the wait SHALL be none. The board SHALL word the wait on the run's state chip and
 SHALL NOT work it out from the run's state, step or reviews; with no wait it SHALL show the
 state as before. A "Needs approval" chip SHALL carry the approve action only when the run offers
-it.
+it: once it is held for the approval.
 
 #### Scenario: Behind another run in the merge lane
 

@@ -2,7 +2,7 @@
  * A run as the server shows it to a reader (the board, the agent's tools):
  * its stored reason decoded, the controls it offers now, whether it is in
  * delivery, what it waits for and its branch flow (head branch, problem), decided from the
- * stored run (openspec factory-run-vocabulary). Readers word them; they do
+ * stored run (openspec factory-run-vocabulary, factory-run-waits). Readers word them; they do
  * not decide them again.
  */
 
@@ -78,6 +78,17 @@ function withRunsOffers<R extends FactoryRunView>(
     else byFactory.set(run.factoryId, [run]);
   }
   return runs.map((run) => withRunOffers(run, byFactory.get(run.factoryId) ?? [], waits));
+}
+
+/**
+ * `withRunOffers` after a look at the merge lanes: what a single run answers
+ * (a control's response), which the board writes over the listed run.
+ */
+export async function withRunOffersAndWaits<R extends FactoryRunView>(
+  run: R,
+  siblings: readonly R[],
+): Promise<R & FactoryRunOffers> {
+  return withRunOffers(run, siblings, await readFactoryRunWaitFacts([run, ...siblings]));
 }
 
 /**

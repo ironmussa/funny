@@ -51,7 +51,12 @@ import type {
   PipelineRunResult,
   PipelineStateChange,
 } from './engine.js';
-import { defaultConcurrencyGate, type ConcurrencyGate, type SlotGrant } from './gate.js';
+import {
+  defaultConcurrencyGate,
+  slotHolderOf,
+  type ConcurrencyGate,
+  type SlotGrant,
+} from './gate.js';
 import {
   buildGraph,
   contains,
@@ -307,7 +312,7 @@ class GraphRun<T> {
     const concurrency = node.def.concurrency;
     const group = this.setup.groups.get(node.def.name);
     if (!concurrency || group === undefined) return undefined;
-    const holder = `${this.setup.runId}/${node.def.name}/${visit}`;
+    const holder = slotHolderOf({ runId: this.setup.runId, nodeId: node.def.name, visit });
     const { limit, batch } = concurrency;
     const policy = batch && { max: batch.max, waitMs: batch.waitMs };
     return (signal: AbortSignal, onWait: () => void): Promise<SlotGrant> =>

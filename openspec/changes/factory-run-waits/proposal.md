@@ -22,9 +22,10 @@ wait) but never reaches the board, and the CI chip shows nothing while a run is 
   `factory-run-vocabulary`): `merge-lane` (with the issue of the run holding the lane),
   `needs-approval`, `merging-ci` (with the pending check names) or `merge-queue` (with the
   position GitHub reports); null when nothing applies. Older servers send none: read as null.
-- The merge lane records where its merge waits on the run (`factory_runs.merge_wait`, migration
-  182): the checks of a head it brought up to date, with the names still pending, or GitHub's
-  merge queue and the place there; cleared when the wait ends and when `merge` is entered again.
+- The merge step records where its merge waits on the run (`factory_runs.merge_wait`, migration
+  182): the pull request's checks (of a head the lane brought up to date, or still running at the
+  merge), with the names still pending, or GitHub's merge queue and the place there; cleared when
+  the wait ends, when the run waits for the lane slot again and when `merge` is entered again.
 - The run lists read the merge lanes' leases and waiters once per answer
   (`readFactoryRunWaitFacts`) to name the run holding a lane.
 - GitHub's merge-queue read asks for `mergeQueueEntry.position`; the pending CI state names the

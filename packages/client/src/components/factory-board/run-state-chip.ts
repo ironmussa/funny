@@ -70,8 +70,34 @@ function closedByTriageChip(
 }
 
 /**
+ * Why a high-risk run needs an approval; while it still waits for the merge
+ * lane it is not held yet, so the approval is not offered until it is.
+ */
+function needsApprovalDetail(
+  t: TFunction,
+  lane: Extract<FactoryRunWait, { kind: 'needs-approval' }>['lane'],
+): string {
+  if (!lane) {
+    return t(
+      'factory.state.needsApprovalDetail',
+      'Review passed, but the change is high risk: it merges once a member approves it.',
+    );
+  }
+  return lane.behindIssue === null
+    ? t(
+        'factory.state.needsApprovalLane',
+        'Review passed, but the change is high risk. It waits for the merge lane; once it has it, it waits for a member to approve it.',
+      )
+    : t(
+        'factory.state.needsApprovalLaneBehind',
+        'Review passed, but the change is high risk. It waits for the merge lane (behind #{{issue}}); once it has it, it waits for a member to approve it.',
+        { issue: lane.behindIssue },
+      );
+}
+
+/**
  * The chip of what an admitted run waits for, as the server decided it
- * (`activeWait`, openspec factory-run-vocabulary): worded here, never worked
+ * (`activeWait`, openspec factory-run-waits): worded here, never worked
  * out again from the run's state, step or reviews.
  */
 function factoryRunWaitChip(t: TFunction, wait: FactoryRunWait): FactoryRunStateChip {
@@ -94,10 +120,7 @@ function factoryRunWaitChip(t: TFunction, wait: FactoryRunWait): FactoryRunState
       return {
         label: t('factory.state.needsApproval', 'Needs approval'),
         tone: 'warning',
-        detail: t(
-          'factory.state.needsApprovalDetail',
-          'Review passed, but the change is high risk: it merges once a member approves it.',
-        ),
+        detail: needsApprovalDetail(t, wait.lane),
       };
     case 'merging-ci':
       return {
@@ -107,15 +130,12 @@ function factoryRunWaitChip(t: TFunction, wait: FactoryRunWait): FactoryRunState
           wait.pendingChecks.length > 0
             ? t(
                 'factory.state.mergingCiPending',
-                'The branch was brought up to date with its base. Waiting on: {{checks}}',
+                'It merges once its checks pass. Waiting on: {{checks}}',
                 {
                   checks: wait.pendingChecks.join(', '),
                 },
               )
-            : t(
-                'factory.state.mergingCiDetail',
-                'The branch was brought up to date with its base, and its checks run again.',
-              ),
+            : t('factory.state.mergingCiDetail', 'It merges once its checks pass.'),
       };
     case 'merge-queue':
       return {
@@ -135,6 +155,17 @@ function factoryRunWaitChip(t: TFunction, wait: FactoryRunWait): FactoryRunState
 }
 
 /**
+ * The chip of the run's wait, when the server says it waits for something:
+ * it comes before anything its state, column or thread icon would say.
+ */
+function waitChipOf(
+  t: TFunction,
+  run: { activeWait?: FactoryRunWait | null },
+): FactoryRunStateChip | null {
+  return run.activeWait ? factoryRunWaitChip(t, run.activeWait) : null;
+}
+
+/**
  * What the card's state chip says: what the run waits for when the server
  * says it waits for something; a run the factory split, or whose work
  * existing issues track, says so instead of "Done".
@@ -146,7 +177,8 @@ export function factoryRunStateChip(
     activeWait?: FactoryRunWait | null;
   },
 ): FactoryRunStateChip {
-  if (run.activeWait) return factoryRunWaitChip(t, run.activeWait);
+  const waiting = waitChipOf(t, run);
+  if (waiting) return waiting;
   // Its pull request waits to be merged: not a person's call in funny, and not finished.
   if (run.delivery) {
     return { label: t('factory.state.awaitingMerge', 'In delivery'), tone: 'info' };
@@ -263,8 +295,8 @@ export function factoryBoardStateChip(
     Partial<Pick<FactoryRun, 'hold' | 'activeWait'>>,
   hasThread: boolean,
 ): FactoryRunStateChip | null {
-  // What the run waits for is not what its column or thread icon says.
-  if (run.activeWait) return factoryRunWaitChip(t, run.activeWait);
+  const waiting = waitChipOf(t, run);
+  if (waiting) return waiting;
   if (SHOWN_BY_COLUMN.has(run.state)) return null;
   if (run.state === 'on_hold') {
     // Why a person put it on hold is what the chip explains.

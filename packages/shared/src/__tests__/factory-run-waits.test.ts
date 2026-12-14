@@ -8,7 +8,7 @@ import {
   type FactoryRunWaitContext,
   type FactoryRunWaitInput,
 } from '../contracts/factory-run-waits.js';
-import type { FactoryReviewVerdict } from '../contracts/factory.js';
+import type { FactoryMergeApproval, FactoryReviewVerdict } from '../contracts/factory.js';
 
 const HEAD = 'ab341c9aa';
 
@@ -39,6 +39,23 @@ const atMerge = (over: Partial<FactoryRunWaitInput> = {}): FactoryRunWaitInput =
   ...over,
 });
 
+const approval = (sha: string): FactoryMergeApproval => ({
+  sha,
+  userId: 'alice',
+  at: '2026-12-14T11:00:00Z',
+});
+
+const gapTo = (to: string): NonNullable<FactoryMergeApproval['gap']> => ({
+  to,
+  at: '2026-12-14T11:30:00Z',
+  lines: 120,
+  files: ['src/a.ts'],
+  moreFiles: 0,
+  newFiles: [],
+  newRiskKeys: [],
+  reason: 'the change grew',
+});
+
 const behind = (holderIssue: number | null): FactoryRunWaitContext => ({
   mergeLane: { holderIssue },
 });
@@ -66,14 +83,19 @@ describe('what an admitted run waits for (factoryRunActiveWait)', () => {
     expect(factoryRunActiveWait(atMerge({ state: 'failed' }), behind(591))).toBeNull();
   });
 
-  test('review passed, high risk, no approval: needs approval (#593)', () => {
+  test('review passed, high risk, no approval: needs approval, still behind the lane (#593)', () => {
     const highRisk = atMerge({ risk: { level: 'high', headSha: HEAD } });
-    expect(factoryRunActiveWait(highRisk, behind(591))).toEqual({ kind: 'needs-approval' });
+    // Not held yet: the approval is not offered, and the lane wait is kept.
+    expect(factoryRunActiveWait(highRisk, behind(591))).toEqual({
+      kind: 'needs-approval',
+      lane: { behindIssue: 591 },
+    });
     expect(factoryRunActiveWait(highRisk, NO_FACTORY_RUN_WAIT_CONTEXT)).toEqual({
       kind: 'needs-approval',
+      lane: null,
     });
     // Approved for this head: it only waits for the lane.
-    const approved = { ...highRisk, mergeApproval: { sha: HEAD } };
+    const approved = { ...highRisk, mergeApproval: approval(HEAD) };
     expect(factoryRunActiveWait(approved, behind(591))).toEqual({
       kind: 'merge-lane',
       behindIssue: 591,
@@ -85,6 +107,27 @@ describe('what an admitted run waits for (factoryRunActiveWait)', () => {
     });
   });
 
+  test('an approval of another commit is not counted missing until the gate found it does not cover the head', () => {
+    const older = {
+      ...atMerge({ risk: { level: 'high', headSha: HEAD } }),
+      mergeApproval: approval('0ld0ld0'),
+    };
+    // The merge gate may move it to the head (a base merge, a small adjustment).
+    expect(factoryRunActiveWait(older, behind(591))).toEqual({
+      kind: 'merge-lane',
+      behindIssue: 591,
+    });
+    // It found the head differs too much: the member is asked again.
+    const gapped = {
+      ...older,
+      mergeApproval: { ...approval('0ld0ld0'), gap: gapTo(HEAD) },
+    };
+    expect(factoryRunActiveWait(gapped, behind(591))).toEqual({
+      kind: 'needs-approval',
+      lane: { behindIssue: 591 },
+    });
+  });
+
   test('held at the merge for its risk: needs approval', () => {
     const held = atMerge({
       state: 'waiting_human',
@@ -93,13 +136,25 @@ describe('what an admitted run waits for (factoryRunActiveWait)', () => {
     });
     expect(factoryRunActiveWait(held, NO_FACTORY_RUN_WAIT_CONTEXT)).toEqual({
       kind: 'needs-approval',
+      lane: null,
     });
   });
 
-  test('merging, waiting on CI after the lane updated the branch: lists the pending checks (#591)', () => {
+  test('a merging run queued for the lane again shows the lane, not what an earlier visit recorded', () => {
+    const resumed = atMerge({
+      state: 'merging',
+      mergeWait: { kind: 'ci', pendingChecks: ['security'] },
+    });
+    expect(factoryRunActiveWait(resumed, behind(591))).toEqual({
+      kind: 'merge-lane',
+      behindIssue: 591,
+    });
+  });
+
+  test('merging, waiting on CI: lists the pending checks (#591)', () => {
     const merging = atMerge({
       state: 'merging',
-      mergeWait: { kind: 'ci', sha: HEAD, pendingChecks: ['security'] },
+      mergeWait: { kind: 'ci', pendingChecks: ['security'] },
     });
     expect(factoryRunActiveWait(merging, NO_FACTORY_RUN_WAIT_CONTEXT)).toEqual({
       kind: 'merging-ci',
@@ -112,7 +167,7 @@ describe('what an admitted run waits for (factoryRunActiveWait)', () => {
     // A record left on a run that is no longer merging is not read.
     expect(
       factoryRunActiveWait(
-        atMerge({ state: 'waiting_ci', mergeWait: { kind: 'ci', sha: HEAD, pendingChecks: [] } }),
+        atMerge({ state: 'waiting_ci', mergeWait: { kind: 'ci', pendingChecks: [] } }),
         NO_FACTORY_RUN_WAIT_CONTEXT,
       ),
     ).toBeNull();
@@ -133,8 +188,8 @@ describe('what an admitted run waits for (factoryRunActiveWait)', () => {
       kind: 'queue',
       position: null,
     });
-    expect(
-      factoryMergeWaitSchema.safeParse({ kind: 'ci', sha: HEAD, pendingChecks: 'x' }).success,
-    ).toBe(false);
+    expect(factoryMergeWaitSchema.safeParse({ kind: 'ci', pendingChecks: 'x' }).success).toBe(
+      false,
+    );
   });
 });

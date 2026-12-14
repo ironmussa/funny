@@ -95,11 +95,11 @@ export interface MergeLaneDeps {
   /** The run's branch (named in the feedback). */
   branch: string;
   signal: AbortSignal;
-  /** Wait for the checks of the pull request's head `head`, as the flow's `wait_ci` does. */
-  waitChecks(head: string): Promise<ActionResult>;
+  /** Wait for the checks of the pull request's head, as the flow's `wait_ci` does. */
+  waitChecks(): Promise<ActionResult>;
   /**
    * Record where the merge waits, for the board (openspec
-   * factory-run-vocabulary): the checks of a head it brought up to date, or
+   * factory-run-waits): the checks of a head it brought up to date, or
    * GitHub's merge queue and the place there; null once it no longer waits.
    */
   noteWait?: (wait: FactoryMergeWait | null) => Promise<void>;
@@ -372,8 +372,8 @@ export function createMergeLane(deps: MergeLaneDeps) {
     baseRef: string,
     updated: string,
   ): Promise<UpToDate | null> {
-    await deps.noteWait?.({ kind: 'ci', sha: updated, pendingChecks: [] });
-    const checks = await deps.waitChecks(updated).finally(() => deps.noteWait?.(null));
+    await deps.noteWait?.({ kind: 'ci', pendingChecks: [] });
+    const checks = await deps.waitChecks().finally(() => deps.noteWait?.(null));
     if (checks.ok) return null;
     const verdict = checks.metadata?.verdict;
     if (verdict === 'conflict') return conflict(pr, baseRef, updated);

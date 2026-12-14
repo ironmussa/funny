@@ -119,26 +119,38 @@ export function createFactoryActionProvider(input: FactoryProviderInput): Action
    * always lands (a resumed run may hold a stale one).
    */
   let mergeWaitWritten: string | null | undefined;
-  /** Record where the merge waits, for the board (openspec factory-run-vocabulary). */
+  /** Record where the merge waits, for the board (openspec factory-run-waits). */
   const noteMergeWait = async (wait: FactoryMergeWait | null): Promise<void> => {
     const written = wait ? JSON.stringify(wait) : null;
     if (written === mergeWaitWritten) return;
     mergeWaitWritten = written;
     await record.write({ mergeWait: wait });
   };
-  /** The head whose checks the merge lane waits for, while it does. */
-  let laneChecksOf: string | null = null;
+  /**
+   * Whether the merge step waits on checks now: the lane's wait for a head it
+   * brought up to date, or the merge's own wait for checks GitHub reported
+   * still running. Only then do pending looks name their checks on the run;
+   * `wait_ci` has its own state.
+   */
+  let mergeAwaitsChecks = false;
   const ci = createFactoryCiActions({
     prs: pullRequest.port,
     pullRequest: () => pullRequest.ref(),
     signal,
     markMerged: () => record.write({ state: 'merged', currentStep: null }),
-    // Only the merge lane's wait names its pending checks: `wait_ci` has its own state.
     onPending: (checks) =>
-      laneChecksOf
-        ? noteMergeWait({ kind: 'ci', sha: laneChecksOf, pendingChecks: checks })
-        : Promise.resolve(),
+      mergeAwaitsChecks ? noteMergeWait({ kind: 'ci', pendingChecks: checks }) : Promise.resolve(),
   });
+  /** `wait` with the merge's checks watched: their pending looks recorded, the record cleared after. */
+  async function watchingMergeChecks<T>(wait: () => Promise<T>): Promise<T> {
+    mergeAwaitsChecks = true;
+    try {
+      return await wait();
+    } finally {
+      mergeAwaitsChecks = false;
+      await noteMergeWait(null);
+    }
+  }
   /** One CI round as a gate decision on the commit it judged. */
   const noteCiGate = async (result: ActionResult, sha: string | null) => {
     const decision = ciGateOutcome(result);
@@ -150,11 +162,8 @@ export function createFactoryActionProvider(input: FactoryProviderInput): Action
     branch: scope.branch,
     signal,
     noteWait: noteMergeWait,
-    waitChecks: async (head) => {
-      laneChecksOf = head;
-      const result = await ci.waitCi(state.lastWaitCi).finally(() => {
-        laneChecksOf = null;
-      });
+    waitChecks: async () => {
+      const result = await watchingMergeChecks(() => ci.waitCi(state.lastWaitCi));
       const verdict = result.metadata?.verdict;
       await count(countCiResult(state.metrics, result), {
         event: 'ci_round',
@@ -199,7 +208,8 @@ export function createFactoryActionProvider(input: FactoryProviderInput): Action
     holds,
     proof,
     lane,
-    ci,
+    // A merge that finds checks still running waits for them: the board says so.
+    ci: { ...ci, merge: (opts) => watchingMergeChecks(() => ci.merge(opts)) },
     stacking,
     carryChecks,
     clearMergeWait: () => noteMergeWait(null),

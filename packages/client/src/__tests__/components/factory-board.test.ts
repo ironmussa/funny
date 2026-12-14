@@ -593,8 +593,22 @@ describe('the state chip says what the run waits for (activeWait, #619)', () => 
 
   test('needs approval, even in the column that waits for a person', () => {
     expect(
-      factoryBoardStateChip(t, waiting({ kind: 'needs-approval' }, 'waiting_human'), true),
+      factoryBoardStateChip(
+        t,
+        waiting({ kind: 'needs-approval', lane: null }, 'waiting_human'),
+        true,
+      ),
     ).toMatchObject({ label: 'Needs approval', tone: 'warning' });
+  });
+
+  test('needs approval while still behind the merge lane says it waits for the lane first', () => {
+    const chip = factoryBoardStateChip(
+      t,
+      waiting({ kind: 'needs-approval', lane: { behindIssue: 591 } }),
+      true,
+    );
+    expect(chip?.label).toBe('Needs approval');
+    expect(chip?.detail).toContain('behind #591');
   });
 
   test('merging with CI running lists the pending checks in the tooltip', () => {

@@ -1,6 +1,6 @@
 /**
  * What a run waits for, as the run lists send it (`activeWait`, issue #619,
- * openspec factory-run-vocabulary): the merge lane's holder read from the
+ * openspec factory-run-waits): the merge lane's holder read from the
  * concurrency leases, the merge lane's own record, and an approval. Real test DB.
  */
 import { beforeEach, describe, expect, test } from 'bun:test';
@@ -108,7 +108,10 @@ describe('what a run waits for, in the run lists', () => {
 
     const runs = await listed(factoryId);
 
-    expect(runs.find((run) => run.id === waiting)?.activeWait).toEqual({ kind: 'needs-approval' });
+    expect(runs.find((run) => run.id === waiting)?.activeWait).toEqual({
+      kind: 'needs-approval',
+      lane: { behindIssue: 591 },
+    });
   });
 
   test('a merging run waiting on CI after its lane updated the branch lists the pending checks', async () => {
@@ -116,7 +119,7 @@ describe('what a run waits for, in the run lists', () => {
     const id = await atMerge(factoryId, 591, 'merging');
     (
       await createFactoryRunsRepository().update(id, {
-        mergeWait: { kind: 'ci', sha: HEAD, pendingChecks: ['security'] },
+        mergeWait: { kind: 'ci', pendingChecks: ['security'] },
       })
     )._unsafeUnwrap();
 

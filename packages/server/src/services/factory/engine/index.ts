@@ -27,6 +27,7 @@ export {
 export {
   type FactoryRunOffers,
   withRunOffers,
+  withRunOffersAndWaits,
   withRunsOffersAndWaits,
 } from './factory-run-offers.js';
 export { factorySandboxLauncher } from './factory-sandbox-launch.js';

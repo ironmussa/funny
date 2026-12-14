@@ -17,7 +17,7 @@ import {
 } from '../../services/activities/server-activities.js';
 import {
   publicApprovalRequest,
-  withRunOffers,
+  withRunOffersAndWaits,
   withRunsOffersAndWaits,
   type FactoryRunOffers,
 } from '../../services/factory/engine/index.js';
@@ -315,7 +315,7 @@ export function createRunControl(
 }
 
 /**
- * The run as a reader gets it: its reason and the controls it offers now,
+ * The run as a reader gets it: its reason, the controls it offers now and what it waits for,
  * against the runs of its factory. Unreadable siblings mean no newer run is
  * known, so it offers no `close-replaced-pr` this once.
  */
@@ -325,8 +325,8 @@ function offered(
 ): ResultAsync<FactoryRunView & FactoryRunOffers, never> {
   return runs
     .list(run.factoryId)
-    .map((all) => withRunOffers(run, all))
-    .orElse(() => okAsync(withRunOffers(run, [run])));
+    .orElse(() => okAsync([run]))
+    .map((all) => withRunOffersAndWaits(run, all));
 }
 
 /** A queue's runs with their offers and waits, and the lanes each run's lane conflicts with. */

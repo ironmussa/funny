@@ -1,24 +1,24 @@
 /**
  * What the server reads besides the stored runs to say what each one waits
- * for (`factoryRunActiveWait`, openspec factory-run-vocabulary): which runs
+ * for (`factoryRunActiveWait`, openspec factory-run-waits): which runs
  * are queued for their repository's merge lane and which run holds it, and
  * which factories merge high-risk changes by themselves. A reader's look:
  * it never changes a lease, and a failed read leaves the waits unknown.
  */
 
+import { parseSlotHolder } from '@funny/pipelines';
 import type { FactoryRunWaitContext } from '@funny/shared/contracts/factory-run-waits';
 import { errorMessage } from '@funny/shared/errors';
 import { inArray } from 'drizzle-orm';
+import { ResultAsync } from 'neverthrow';
 
 import { db } from '../../../db/index.js';
 import { factoryRuns, factorySettings } from '../../../db/schema.js';
 import { log } from '../../../lib/logger.js';
 import { groupsWithPrefix, type GroupsSnapshot } from '../../workflow-engine/lease-store.js';
-import { isMergeLane } from '../flow/index.js';
+import { isMergeLane, MERGE_LANE_PREFIX } from '../flow/index.js';
 import type { FactoryRunView } from '../runs/index.js';
 
-/** The merge lane groups' key prefix (`MERGE_LANE_GROUP`, `merge:<repo>:<base>`). */
-const MERGE_LANE_PREFIX = 'merge:';
 /** The flow node that takes the merge lane. */
 const MERGE_NODE = 'merge';
 
@@ -26,12 +26,6 @@ const MERGE_NODE = 'merge';
 export type FactoryRunWaitFacts = ReadonlyMap<string, FactoryRunWaitContext>;
 
 export const NO_FACTORY_RUN_WAIT_FACTS: FactoryRunWaitFacts = new Map();
-
-/** The run id and node of a slot holder (`<runId>/<node>/<visit>`), or null for another holder. */
-function holderOf(holder: string): { runId: string; node: string } | null {
-  const [runId, node, visit] = holder.split('/');
-  return runId && node && visit !== undefined ? { runId, node } : null;
-}
 
 /** The runs that may be waiting for the merge lane: in flight at `merge`. */
 const atMerge = (run: Pick<FactoryRunView, 'currentStep' | 'completedAt'>) =>
@@ -49,13 +43,13 @@ export function laneWaitsOf(
   const holderOfGroup = new Map<string, string | null>();
   for (const lease of snapshot.leases) {
     if (!isMergeLane(lease.group)) continue;
-    const held = holderOf(lease.holder);
+    const held = parseSlotHolder(lease.holder);
     holderOfGroup.set(lease.group, held?.runId ?? null);
   }
   const waits = new Map<string, string | null>();
   for (const waiter of snapshot.waiters) {
-    const asking = holderOf(waiter.holder);
-    if (!asking || asking.node !== MERGE_NODE || waiter.leader !== null) continue;
+    const asking = parseSlotHolder(waiter.holder);
+    if (!asking || asking.nodeId !== MERGE_NODE || waiter.leader !== null) continue;
     if (!candidates.has(asking.runId) || !isMergeLane(waiter.group)) continue;
     waits.set(asking.runId, holderOfGroup.get(waiter.group) ?? null);
   }
@@ -95,38 +89,50 @@ async function mergingHighRisk(factoryIds: readonly string[]): Promise<Set<strin
   return new Set(rows.filter((row) => row.autoMerge === 'all').map((row) => row.id));
 }
 
-/** What decides the waits of `runs`: one look at the merge lanes and their factories' settings. */
-export async function readFactoryRunWaitFacts(
+/** The facts of `candidates`, read from the database (it may throw). */
+async function readFacts(
+  runs: readonly FactoryRunView[],
+  candidates: readonly FactoryRunView[],
+): Promise<FactoryRunWaitFacts> {
+  const listed = new Map(runs.map((run) => [run.id, run]));
+  const snapshot = await groupsWithPrefix(MERGE_LANE_PREFIX);
+  const lanes = laneWaitsOf(snapshot, new Set(candidates.map((run) => run.id)));
+  const holders = [...new Set([...lanes.values()].filter((id): id is string => id !== null))];
+  const [issues, highRisk] = await Promise.all([
+    issuesOf(holders, listed),
+    mergingHighRisk([...new Set(candidates.map((run) => run.factoryId))]),
+  ]);
+  const facts = new Map<string, FactoryRunWaitContext>();
+  for (const run of candidates) {
+    const holder = lanes.get(run.id);
+    facts.set(run.id, {
+      mergeLane:
+        holder === undefined
+          ? null
+          : { holderIssue: holder === null ? null : (issues.get(holder) ?? null) },
+      mergesHighRisk: highRisk.has(run.factoryId),
+    });
+  }
+  return facts;
+}
+
+/**
+ * What decides the waits of `runs`: one look at the merge lanes and their
+ * factories' settings. A failed read is logged and leaves the waits unknown:
+ * a board read never fails for it.
+ */
+export function readFactoryRunWaitFacts(
   runs: readonly FactoryRunView[],
 ): Promise<FactoryRunWaitFacts> {
   const candidates = runs.filter(atMerge);
-  if (candidates.length === 0) return NO_FACTORY_RUN_WAIT_FACTS;
-  try {
-    const listed = new Map(runs.map((run) => [run.id, run]));
-    const snapshot = await groupsWithPrefix(MERGE_LANE_PREFIX);
-    const lanes = laneWaitsOf(snapshot, new Set(candidates.map((run) => run.id)));
-    const holders = [...new Set([...lanes.values()].filter((id): id is string => id !== null))];
-    const [issues, highRisk] = await Promise.all([
-      issuesOf(holders, listed),
-      mergingHighRisk([...new Set(candidates.map((run) => run.factoryId))]),
-    ]);
-    const facts = new Map<string, FactoryRunWaitContext>();
-    for (const run of candidates) {
-      const holder = lanes.get(run.id);
-      facts.set(run.id, {
-        mergeLane:
-          holder === undefined
-            ? null
-            : { holderIssue: holder === null ? null : (issues.get(holder) ?? null) },
-        mergesHighRisk: highRisk.has(run.factoryId),
+  if (candidates.length === 0) return Promise.resolve(NO_FACTORY_RUN_WAIT_FACTS);
+  return ResultAsync.fromPromise(readFacts(runs, candidates), errorMessage)
+    .mapErr((error) => {
+      log.warn('Issue factory could not read what its runs wait for', {
+        namespace: 'factory',
+        error,
       });
-    }
-    return facts;
-  } catch (cause) {
-    log.warn('Issue factory could not read what its runs wait for', {
-      namespace: 'factory',
-      error: errorMessage(cause),
-    });
-    return NO_FACTORY_RUN_WAIT_FACTS;
-  }
+      return error;
+    })
+    .unwrapOr(NO_FACTORY_RUN_WAIT_FACTS);
 }

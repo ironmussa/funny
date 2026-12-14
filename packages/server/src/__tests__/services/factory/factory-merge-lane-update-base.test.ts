@@ -26,7 +26,6 @@ function laneOn(input: { behind: number; update?: Update; movesAgain?: boolean }
   let updates = 0;
   let checksWaited = 0;
   const waits: Array<FactoryMergeWait | null> = [];
-  const checked: string[] = [];
   const parents = new Map<string, string[]>();
   const lane = createMergeLane({
     prs: {
@@ -57,9 +56,8 @@ function laneOn(input: { behind: number; update?: Update; movesAgain?: boolean }
     pullRequest: () => ({ repo: 'o/r', number: 2, userId: 'u1', projectId: 'p1' }),
     branch: 'factory/issue-1',
     signal: new AbortController().signal,
-    waitChecks: async (sha) => {
+    waitChecks: async () => {
       checksWaited += 1;
-      checked.push(sha);
       return { ok: true };
     },
     noteWait: async (wait) => {
@@ -72,7 +70,6 @@ function laneOn(input: { behind: number; update?: Update; movesAgain?: boolean }
     updates: () => updates,
     checksWaited: () => checksWaited,
     waits: () => waits,
-    checked: () => checked,
   };
 }
 
@@ -124,12 +121,11 @@ describe('updateBase', () => {
   });
 
   test("bringUpToDate records that it waits on the updated head's checks, then clears it (#619)", async () => {
-    const { lane, waits, checked } = laneOn({ behind: 3 });
+    const { lane, waits } = laneOn({ behind: 3 });
 
     await lane.bringUpToDate();
 
-    expect(checked()).toEqual(['1'.repeat(40)]);
-    expect(waits()).toEqual([{ kind: 'ci', sha: '1'.repeat(40), pendingChecks: [] }, null]);
+    expect(waits()).toEqual([{ kind: 'ci', pendingChecks: [] }, null]);
   });
 
   test('updateBase waits on no checks, so it records no wait', async () => {

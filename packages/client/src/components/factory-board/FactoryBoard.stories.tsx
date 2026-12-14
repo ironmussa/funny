@@ -1,4 +1,8 @@
-import { factoryBaseMissingText, type FactoryQueueLane } from '@funny/shared/contracts/factory';
+import {
+  factoryBaseMissingText,
+  HIGH_RISK_HOLD,
+  type FactoryQueueLane,
+} from '@funny/shared/contracts/factory';
 import type { Meta, StoryObj } from '@storybook/react-vite';
 import { expect, within } from 'storybook/test';
 
@@ -317,21 +321,50 @@ export const WaitingForMergeLane = waitStory(
   'Waiting for merge lane (behind #591)',
 );
 
-/** Review passed, high risk and no approval yet: the approve action is on the card. */
-export const NeedsApproval = waitStory(
-  atMerge(
-    593,
-    'reviewing',
-    { kind: 'needs-approval' },
-    {
-      risk: { headSha: 'ab341c9', level: 'high', reasons: ['touches .funny/**'] },
-      controls: ['stop', 'approve-merge'],
-    },
-  ),
-  'Needs approval',
-);
+const HIGH_RISK = { headSha: 'ab341c9', level: 'high' as const, reasons: ['touches .funny/**'] };
 
-/** Merging: the lane brought the branch up to date, and `security` runs again. */
+/**
+ * Held at the merge for its risk: the wait, the controls and the approve
+ * action are what the server derives from the stored run (none passed here).
+ */
+const held = run('waiting_human', {
+  issueNumber: 593,
+  currentStep: 'merge',
+  prUrl: PR(610),
+  reviews: [verdict('ab341c9', true)],
+  risk: HIGH_RISK,
+  failureReason: HIGH_RISK_HOLD,
+});
+export const NeedsApproval: Story = {
+  args: { ...EveryState.args, runs: [held] },
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement);
+    await expect(canvas.getByTestId(`factory-board-state-${held.id}`)).toHaveTextContent(
+      'Needs approval',
+    );
+    await expect(canvas.getByTestId(`factory-board-approve-${held.id}`)).toBeInTheDocument();
+  },
+};
+
+/** High risk and still behind the merge lane: not held yet, so no approve action. */
+const notHeldYet = atMerge(
+  594,
+  'reviewing',
+  { kind: 'needs-approval', lane: { behindIssue: 591 } },
+  { risk: HIGH_RISK },
+);
+export const NeedsApprovalBehindLane: Story = {
+  args: { ...EveryState.args, runs: [notHeldYet] },
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement);
+    await expect(canvas.getByTestId(`factory-board-state-${notHeldYet.id}`)).toHaveTextContent(
+      'Needs approval',
+    );
+    await expect(canvas.queryByTestId(`factory-board-approve-${notHeldYet.id}`)).toBeNull();
+  },
+};
+
+/** Merging, its `security` check still running. */
 export const MergingCiRunning = waitStory(
   atMerge(591, 'merging', { kind: 'merging-ci', pendingChecks: ['security'] }),
   'Merging · CI running',

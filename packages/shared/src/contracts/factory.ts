@@ -584,7 +584,7 @@ export interface FactoryRun {
   /**
    * What the admitted run is waiting for (the merge lane, an approval, CI on
    * the branch the merge updated, GitHub's merge queue), decided by the server
-   * (`factoryRunActiveWait`, openspec factory-run-vocabulary); null when
+   * (`factoryRunActiveWait`, openspec factory-run-waits); null when
    * nothing applies. Absent from older servers: read as null.
    */
   activeWait?: FactoryRunWait | null;

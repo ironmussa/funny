@@ -20,6 +20,24 @@
 
 import type { NodeData } from './types.js';
 
+/** Who asks for a slot: one visit of one node of one run, as `<runId>/<nodeId>/<visit>`. */
+export interface SlotHolder {
+  runId: string;
+  nodeId: string;
+  visit: string;
+}
+
+/** The holder string of a node's visit (`SlotRequest.holder`). */
+export const slotHolderOf = (holder: SlotHolder): string =>
+  `${holder.runId}/${holder.nodeId}/${holder.visit}`;
+
+/** The run, node and visit of a holder string, or null when it is not a node's (a host's own holder). */
+export function parseSlotHolder(holder: string): SlotHolder | null {
+  const [runId, nodeId, ...visit] = holder.split('/');
+  if (!runId || !nodeId || visit.length === 0) return null;
+  return { runId, nodeId, visit: visit.join('/') };
+}
+
 /** A request for one slot of a group. */
 export interface SlotRequest {
   /** The group, already computed from the run's inputs. */

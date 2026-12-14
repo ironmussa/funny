@@ -3344,7 +3344,7 @@ const migrations: Migration[] = [
     },
   },
   {
-    // Openspec factory-run-vocabulary (issue #619): where a merging run's merge
+    // Openspec factory-run-waits (issue #619): where a merging run's merge
     // waits, as its merge lane records it (JSON `FactoryMergeWait`), or null.
     name: '182_factory_runs_merge_wait',
     async up() {

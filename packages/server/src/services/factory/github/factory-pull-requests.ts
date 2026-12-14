@@ -737,8 +737,15 @@ export function createFactoryPullRequests(deps: FactoryPullRequestsDeps): Factor
 
     enqueue(pr, headSha) {
       const github = repoGithubFor(pr, 'write');
+      // Only a pull request that is open and not queued yet is added: one the
+      // queue already merged (a run resumed after it) or still holds is where
+      // it should be, and GitHub would refuse it as closed or queued.
       return mergeQueueState(github, pr.repo, pr.number)
-        .andThen((state) => enqueuePullRequest(github, pr.repo, state.id, headSha))
+        .andThen((state): ResultAsync<EnqueueResult, GithubCallError> => {
+          if (state.kind === 'merged') return okAsync({ kind: 'merged' });
+          if (state.kind === 'queued') return okAsync({ kind: 'queued' });
+          return enqueuePullRequest(github, pr.repo, state.id, headSha);
+        })
         .mapErr(callError);
     },
 

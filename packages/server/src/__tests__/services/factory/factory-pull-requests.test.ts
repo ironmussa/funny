@@ -76,6 +76,28 @@ describe('factory pull requests', () => {
     expect(await stateOf({ state: 'closed', merged: false })).toBe('closed');
   });
 
+  // #619's run resumed at its merge after GitHub's queue had merged the pull
+  // request: adding it again was refused ("Pull request is closed") and the
+  // merged run was reported as failed.
+  test('a pull request the queue already merged or still holds is not added again', async () => {
+    const queueAnswer = (fields: Record<string, unknown>) => ({
+      'POST /graphql': {
+        data: {
+          repository: {
+            pullRequest: { id: 'PR_7', merged: false, state: 'OPEN', ...fields },
+          },
+        },
+      },
+    });
+    const merged = portFor(queueAnswer({ merged: true, state: 'MERGED' }));
+    expect((await merged.prs.enqueue(pr, 'abc'))._unsafeUnwrap()).toEqual({ kind: 'merged' });
+    const queued = portFor(queueAnswer({ mergeQueueEntry: { state: 'QUEUED', position: 1 } }));
+    expect((await queued.prs.enqueue(pr, 'abc'))._unsafeUnwrap()).toEqual({ kind: 'queued' });
+    // Only the state was read: no enqueue mutation.
+    expect(merged.calls.filter((call) => call === 'POST /graphql')).toHaveLength(1);
+    expect(queued.calls.filter((call) => call === 'POST /graphql')).toHaveLength(1);
+  });
+
   test('reports green, red and pending CI', async () => {
     expect((await portFor(checks('success')).prs.ciState(pr))._unsafeUnwrap()).toEqual({
       kind: 'green',

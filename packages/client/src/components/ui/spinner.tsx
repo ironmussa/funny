@@ -90,7 +90,10 @@ function Spinner({
         data-slot="spinner-turn"
         className={cn('inline-flex size-full', spinning && 'animate-spin')}
       >
-        <Icon aria-hidden="true" className="size-full" />
+        {/* `size-full!`: an ancestor's `[&_svg]:size-*` (a Button's icon size) is
+            more specific than `size-full`, and an svg larger than the box that
+            turns makes the spinner rotate off its center. */}
+        <Icon aria-hidden="true" className="size-full!" />
       </span>
     </span>
   );

@@ -282,7 +282,11 @@ for high risk offers the approval, never a retry.
    in order. A member is settled with the output its own `merge` would have had
    (`merge.json.outcome`), and a landed one is recorded `merged` on its own run. Every write about
    a member uses its enabler's capped token (`integrationFor`, `@funny/core/github-app`
-   `createGithubIntegration`). The serial path stays where GitHub's merge queue is required,
+   `createGithubIntegration`). Where GitHub's merge queue is required, GitHub batches instead:
+   `merge` enqueues the pull request and lets go of the merge lane as soon as GitHub accepted
+   it (`NodeRunInfo.releaseSlot`), so the next run enqueues while the first is tested and
+   GitHub's queue can merge them together; a batch the gate gathered is requeued, each member
+   enqueuing itself. The serial path stays
    where pull requests must be up to date, where CI does not run on pushes to
    `factory/queue/**` (read from the default branch's workflows, `factory-readiness.ts`, or
    learned from a batch that got no check), and for a regenerable change (`merge.regenerate`,

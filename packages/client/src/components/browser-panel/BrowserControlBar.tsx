@@ -37,6 +37,8 @@ import {
 import { cn } from '@/lib/utils';
 import { useBrowserPanelStore } from '@/stores/browser-panel-store';
 
+import { BrowserDownloadsMenu } from './BrowserDownloadsMenu';
+
 /**
  * Shared-control strip for a browser session: who drives a thread-bound page
  * (agent or user) with Take over / Hand back, the page audio on/off, Stop
@@ -135,8 +137,10 @@ function SessionActions() {
   const audioMuted = useBrowserPanelStore((s) => s.audioMuted);
   const setAudioMuted = useBrowserPanelStore((s) => s.setAudioMuted);
   const endBrowserSession = useBrowserPanelStore((s) => s.endBrowserSession);
+  const sessionId = useBrowserPanelStore((s) => s.sessionId);
   return (
     <div className="flex items-center">
+      <BrowserDownloadsMenu sessionId={sessionId} />
       <ViewportMenu />
       <StreamQualityMenu />
       <Tooltip>

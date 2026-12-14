@@ -13,6 +13,7 @@ import {
   threadIdFromBrowserSessionId,
   type BrowserSessionHostKind,
   type WSBrowserSessionAudioData,
+  type WSBrowserSessionDownloadData,
   type WSBrowserSessionConsoleData,
   type WSBrowserSessionNavigatedData,
   type WSBrowserSessionAgentActionData,
@@ -26,6 +27,7 @@ import {
 import { ingestBrowserSessionFrame } from '@/lib/browser-session-frames';
 import { createClientLogger } from '@/lib/client-logger';
 import type { BrowserSessionRealtimeEvent } from '@/lib/realtime/browser-session-v1-events';
+import { useBrowserDownloadsStore } from '@/stores/browser-downloads-store';
 import { useBrowserLiveThreadsStore } from '@/stores/browser-live-threads-store';
 import { forgetOwnCloses, takeOwnClose, useBrowserPanelStore } from '@/stores/browser-panel-store';
 import { useBrowserPointerStore } from '@/stores/browser-pointer-store';
@@ -158,6 +160,9 @@ const BROWSER_SESSION_HANDLERS = new Map<string, (data: any) => void>(
 
     'browser-session:audio': (d: WSBrowserSessionAudioData) =>
       useBrowserPanelStore.getState().setSessionAudio(d.sessionId, d.muted),
+
+    'browser-session:download': (d: WSBrowserSessionDownloadData) =>
+      useBrowserDownloadsStore.getState().apply(d),
 
     'browser-session:navigated': (d: WSBrowserSessionNavigatedData) =>
       followSessionUrl(d.sessionId, d.url),

@@ -123,9 +123,12 @@ export function parkedOperations() {
         await db.delete(workflowNodeExecutions).where(eq(workflowNodeExecutions.runId, run.id));
       };
       if (anySlot) {
+        // Back on its pull request, not `queued`: the merge it resumes at is
+        // entered only from a state with a pull request (`STAGE_TRANSITIONS`),
+        // and from `queued` the flow was refused and resumed again, forever.
         return updateFromParked(
           run.id,
-          { state: 'queued', ...reopening },
+          { state: 'pr_open', ...reopening },
           RETRYABLE_STATES,
         ).andThen((reopened) =>
           reopened

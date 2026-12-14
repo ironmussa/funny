@@ -472,7 +472,7 @@ function SidebarHeader({
     <div
       ref={ref}
       data-sidebar="header"
-      className={cn('flex min-h-9 flex-col justify-center gap-2 px-2 py-0.5', className)}
+      className={cn('flex min-h-10 flex-col justify-center gap-2 px-2 py-0.5', className)}
       {...props}
     />
   );

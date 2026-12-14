@@ -22,7 +22,7 @@ export function TabToolbar({
 }) {
   return (
     <div
-      className="border-sidebar-border bg-background flex min-h-9 items-center gap-1 overflow-x-auto border-b px-2 py-1 text-xs"
+      className="border-sidebar-border bg-background flex min-h-10 items-center gap-1 overflow-x-auto border-b px-2 py-1 text-xs"
       data-testid={testId}
     >
       {children}

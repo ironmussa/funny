@@ -1860,8 +1860,8 @@ mark.md-search-match[data-active='true'] {
   /* Tab close / overflow icon hover backdrop */
   --dv-icon-hover-background-color: hsl(var(--accent));
 
-  /* Tab strip sizing — matches the 36px (h-9) top headers across the app. */
-  --dv-tabs-and-actions-container-height: 36px;
+  /* Tab strip sizing — matches the 40px (h-10) top headers across the app. */
+  --dv-tabs-and-actions-container-height: 40px;
   --dv-tabs-and-actions-container-font-size: var(--text-xs);
   --dv-tab-font-size: var(--text-xs);
 

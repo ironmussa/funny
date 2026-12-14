@@ -1,16 +1,17 @@
 import type { GitHubPR, PRDetail } from '@funny/shared';
 import type { TFunction } from 'i18next';
-import { Check, CircleDashed, Loader2, X } from 'lucide-react';
+import { Check, CircleDashed, X } from 'lucide-react';
 import { Fragment, type ReactNode } from 'react';
 import { useTranslation } from 'react-i18next';
 
+import { Spinner } from '@/components/ui/spinner';
 import { WithTooltip } from '@/components/ui/tooltip';
 
 import { prCiSummary, type PRCiCheckState, type PRCiSummary } from './pr-ci-summary';
 
 const CHECK_ICON: Record<PRCiCheckState, ReactNode> = {
   failed: <X className="text-status-error size-3 shrink-0" />,
-  running: <Loader2 className="text-status-pending size-3 shrink-0 animate-spin" />,
+  running: <Spinner size="xs" className="shrink-0" />,
   queued: <CircleDashed className="text-muted-foreground size-3 shrink-0" />,
   passed: <Check className="text-status-success size-3 shrink-0" />,
 };

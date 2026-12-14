@@ -193,22 +193,23 @@ export async function getPRInfoCached(
  * caller can broadcast a follow-up WS event with the freshly-resolved PR info.
  * Deduped per (projectPath, branch) so concurrent thread switches don't pile
  * up `gh pr list` invocations: a caller that arrives while a lookup is in
- * flight joins it, and its `onUpdate` still runs when it lands.
+ * flight joins it, and its `onUpdate` still runs when it lands. The returned
+ * promise settles once the answer is cached and `onUpdate` ran; it never rejects.
  */
 export function schedulePRLookup(opts: {
   projectPath: string;
   branch: string;
   ghEnv?: Record<string, string>;
   onUpdate?: (pr: BranchPRInfo | null) => void;
-}): void {
+}): Promise<void> {
   const { projectPath, branch, ghEnv, onUpdate } = opts;
   const cached = getCachedPR(projectPath, branch);
   if (cached !== undefined) {
     onUpdate?.(cached);
-    return;
+    return Promise.resolve();
   }
-  if (inFailureBackoff(prCacheKey(projectPath, branch))) return;
-  fetchPR(projectPath, branch, ghEnv, true).then(
+  if (inFailureBackoff(prCacheKey(projectPath, branch))) return Promise.resolve();
+  return fetchPR(projectPath, branch, ghEnv, true).then(
     (pr) => onUpdate?.(pr),
     () => {}, // logged once by fetchPR
   );
@@ -219,14 +220,16 @@ export function schedulePRLookup(opts: {
  * branch of a commit graph. Below {@link BULK_LOOKUP_MIN_BRANCHES} misses each
  * branch goes through {@link schedulePRLookup}; above, one listing of the
  * repository's PRs answers them all. `onUpdate` runs per branch with its answer
- * (cached answers included), like {@link schedulePRLookup}'s.
+ * (cached answers included), like {@link schedulePRLookup}'s. The returned
+ * promise settles once every lookup has settled (stored and reported); it never
+ * rejects, so a caller may wait on it or ignore it.
  */
 export function schedulePRLookups(opts: {
   projectPath: string;
   branches: Iterable<string>;
   ghEnv?: Record<string, string>;
   onUpdate?: (branch: string, pr: BranchPRInfo | null) => void;
-}): void {
+}): Promise<void> {
   const { projectPath, ghEnv, onUpdate } = opts;
   const lookUp = (branch: string) =>
     schedulePRLookup({
@@ -237,17 +240,22 @@ export function schedulePRLookups(opts: {
     });
   // Cached answers and lookups already in flight go through the per-branch path.
   const misses: string[] = [];
+  const settled: Promise<void>[] = [];
   for (const branch of new Set(opts.branches)) {
     const key = prCacheKey(projectPath, branch);
-    if (getCachedPR(projectPath, branch) !== undefined || prFetchInflight.has(key)) lookUp(branch);
+    if (getCachedPR(projectPath, branch) !== undefined || prFetchInflight.has(key))
+      settled.push(lookUp(branch));
     else if (!inFailureBackoff(key)) misses.push(branch);
   }
   if (misses.length < BULK_LOOKUP_MIN_BRANCHES) {
-    for (const branch of misses) lookUp(branch);
-    return;
+    for (const branch of misses) settled.push(lookUp(branch));
+    return Promise.all(settled).then(
+      () => {},
+      () => {},
+    );
   }
   const startedAt = invalidations;
-  fetchRepoListing(projectPath, ghEnv, misses.length)?.then(
+  const listed = fetchRepoListing(projectPath, ghEnv, misses.length)?.then(
     (listing) => {
       if (invalidations !== startedAt) return;
       dropExpired();
@@ -263,6 +271,11 @@ export function schedulePRLookups(opts: {
       }
     },
     () => {}, // logged once by fetchRepoListing
+  );
+  if (listed) settled.push(listed);
+  return Promise.all(settled).then(
+    () => {},
+    () => {},
   );
 }
 

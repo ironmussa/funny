@@ -218,6 +218,24 @@ describe('schedulePRLookups', () => {
     expect(getCachedPR('/repo', 'b1')).toBeNull(); // a complete listing confirms "no PR"
   });
 
+  test('settles once its lookups are stored, and never rejects', async () => {
+    const { lookup, resolve } = deferredLookup();
+    core.lookupPRForBranch.mockReturnValueOnce(lookup);
+    core.lookupPRForBranch.mockReturnValueOnce(errAsync(processError('gh failed', 1, 'boom')));
+    let settled = false;
+
+    const done = schedulePRLookups({ projectPath: '/repo', branches: branches(2) }).then(() => {
+      settled = true;
+    });
+    await Promise.resolve();
+    expect(settled).toBe(false);
+    resolve(PR);
+    await done;
+
+    expect(getCachedPR('/repo', 'b0')).toEqual(PR);
+    expect(getCachedPR('/repo', 'b1')).toBeUndefined(); // the failure is not cached
+  });
+
   test('a few branches keep the per-branch lookup', async () => {
     core.lookupPRForBranch.mockImplementation(() => okAsync(null));
     const onUpdate = vi.fn();

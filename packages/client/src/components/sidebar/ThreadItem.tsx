@@ -8,6 +8,8 @@ import {
   GitFork,
   GitBranch,
   Factory,
+  Pin,
+  PinOff,
 } from 'lucide-react';
 import { useState, memo, useCallback, type ReactNode } from 'react';
 import { useTranslation } from 'react-i18next';
@@ -173,8 +175,38 @@ interface ThreadItemActionsProps {
   onRename?: () => void;
   onCreateBranch: () => void;
   onArchive?: () => void;
+  onPin?: () => void;
   onDelete?: () => void;
   extraMenuItems?: ReactNode;
+}
+
+/**
+ * The hover button beside Done that pins the thread (or unpins a pinned one).
+ * Offered whenever the lister passes `onPin`, busy or not: pinning only moves
+ * the row to the sidebar's "Pinned" section.
+ */
+function PinButton(props: { thread: Thread; onPin?: () => void }) {
+  const { thread, onPin } = props;
+  const { t } = useTranslation();
+  if (!onPin) return null;
+  const label = thread.pinned ? t('sidebar.unpin', 'Unpin') : t('sidebar.pin', 'Pin');
+  const Icon = thread.pinned ? PinOff : Pin;
+  return (
+    <WithTooltip label={label}>
+      <Button
+        variant="muted"
+        size="icon-xs"
+        aria-label={label}
+        data-testid={`thread-pin-toggle-${thread.id}`}
+        onClick={(e) => {
+          e.stopPropagation();
+          onPin();
+        }}
+      >
+        <Icon className="icon-sm" />
+      </Button>
+    </WithTooltip>
+  );
 }
 
 /** Whether the row offers "Move to Done": who may change the thread, idle, not done yet. */
@@ -215,6 +247,112 @@ function MoveToDoneButton(props: { thread: Thread; canChange: boolean; isBusy: b
   );
 }
 
+/** "Convert to worktree" and "Create branch", between separators. */
+function BranchMenuItems({
+  thread,
+  onCreateBranch,
+}: {
+  thread: Thread;
+  onCreateBranch: () => void;
+}) {
+  const { t } = useTranslation();
+  return (
+    <>
+      <DropdownMenuSeparator />
+      <DropdownMenuItem
+        data-testid={`thread-convert-worktree-${thread.id}`}
+        onClick={async (e) => {
+          e.stopPropagation();
+          const result = await api.convertToWorktree(thread.id);
+          if (result.isErr()) {
+            toastError(result.error);
+          }
+        }}
+      >
+        <GitFork className="icon-sm" />
+        {t('dialog.convertToWorktreeTitle')}
+      </DropdownMenuItem>
+      <DropdownMenuItem
+        data-testid={`thread-create-branch-${thread.id}`}
+        onClick={(e) => {
+          e.stopPropagation();
+          onCreateBranch();
+        }}
+      >
+        <GitBranch className="icon-sm" />
+        {t('dialog.createBranchTitle')}
+      </DropdownMenuItem>
+      <DropdownMenuSeparator />
+    </>
+  );
+}
+
+/** Rename, stop, archive and delete: each offered when the lister passes its handler. */
+function LifecycleMenuItems({
+  thread,
+  activity,
+  isBusy,
+  isRunning,
+  onRename,
+  onArchive,
+  onDelete,
+}: Pick<
+  ThreadItemActionsProps,
+  'thread' | 'activity' | 'isBusy' | 'isRunning' | 'onRename' | 'onArchive' | 'onDelete'
+>) {
+  const { t } = useTranslation();
+  return (
+    <>
+      {onRename && (
+        <DropdownMenuItem
+          data-testid={`thread-rename-${thread.id}`}
+          onClick={(e) => {
+            e.stopPropagation();
+            onRename();
+          }}
+        >
+          <Pencil className="icon-sm" />
+          {t('sidebar.rename')}
+        </DropdownMenuItem>
+      )}
+      {isRunning && (
+        <>
+          <DropdownMenuSeparator />
+          <StopThreadMenuItem threadId={thread.id} />
+        </>
+      )}
+      <StopFactoryRunItem thread={thread} activity={activity} />
+      {onArchive && !isBusy && (
+        <DropdownMenuItem
+          onClick={(e) => {
+            e.stopPropagation();
+            onArchive();
+          }}
+        >
+          <Archive className="icon-sm" />
+          {t('sidebar.archive')}
+        </DropdownMenuItem>
+      )}
+      {onDelete && (
+        <>
+          <DropdownMenuSeparator />
+          <DropdownMenuItem
+            variant="destructive"
+            data-testid={`thread-delete-${thread.id}`}
+            onClick={(e) => {
+              e.stopPropagation();
+              onDelete();
+            }}
+          >
+            <Trash2 className="icon-sm" />
+            {t('common.delete')}
+          </DropdownMenuItem>
+        </>
+      )}
+    </>
+  );
+}
+
 function ThreadItemActions({
   thread,
   displayTime,
@@ -224,6 +362,7 @@ function ThreadItemActions({
   onRename,
   onCreateBranch,
   onArchive,
+  onPin,
   onDelete,
   extraMenuItems,
 }: ThreadItemActionsProps) {
@@ -240,6 +379,7 @@ function ThreadItemActions({
       group="thread"
       className="min-w-10"
     >
+      <PinButton thread={thread} onPin={onPin} />
       {/* Same gate as Archive: the lister offers it only to who may change the thread. */}
       <MoveToDoneButton thread={thread} canChange={!!onArchive} isBusy={isBusy} />
       <DropdownMenu onOpenChange={handleDropdownChange}>
@@ -257,80 +397,17 @@ function ThreadItemActions({
         <DropdownMenuContent align="start" side="bottom">
           <ThreadOpenMenuItems thread={thread} />
           {canConvertToWorktree(thread) && !isBusy && (
-            <>
-              <DropdownMenuSeparator />
-              <DropdownMenuItem
-                data-testid={`thread-convert-worktree-${thread.id}`}
-                onClick={async (e) => {
-                  e.stopPropagation();
-                  const result = await api.convertToWorktree(thread.id);
-                  if (result.isErr()) {
-                    toastError(result.error);
-                  }
-                }}
-              >
-                <GitFork className="icon-sm" />
-                {t('dialog.convertToWorktreeTitle')}
-              </DropdownMenuItem>
-              <DropdownMenuItem
-                data-testid={`thread-create-branch-${thread.id}`}
-                onClick={(e) => {
-                  e.stopPropagation();
-                  onCreateBranch();
-                }}
-              >
-                <GitBranch className="icon-sm" />
-                {t('dialog.createBranchTitle')}
-              </DropdownMenuItem>
-              <DropdownMenuSeparator />
-            </>
+            <BranchMenuItems thread={thread} onCreateBranch={onCreateBranch} />
           )}
-          {onRename && (
-            <DropdownMenuItem
-              data-testid={`thread-rename-${thread.id}`}
-              onClick={(e) => {
-                e.stopPropagation();
-                onRename();
-              }}
-            >
-              <Pencil className="icon-sm" />
-              {t('sidebar.rename')}
-            </DropdownMenuItem>
-          )}
-          {isRunning && (
-            <>
-              <DropdownMenuSeparator />
-              <StopThreadMenuItem threadId={thread.id} />
-            </>
-          )}
-          <StopFactoryRunItem thread={thread} activity={activity} />
-          {onArchive && !isBusy && (
-            <DropdownMenuItem
-              onClick={(e) => {
-                e.stopPropagation();
-                onArchive();
-              }}
-            >
-              <Archive className="icon-sm" />
-              {t('sidebar.archive')}
-            </DropdownMenuItem>
-          )}
-          {onDelete && (
-            <>
-              <DropdownMenuSeparator />
-              <DropdownMenuItem
-                variant="destructive"
-                data-testid={`thread-delete-${thread.id}`}
-                onClick={(e) => {
-                  e.stopPropagation();
-                  onDelete();
-                }}
-              >
-                <Trash2 className="icon-sm" />
-                {t('common.delete')}
-              </DropdownMenuItem>
-            </>
-          )}
+          <LifecycleMenuItems
+            thread={thread}
+            activity={activity}
+            isBusy={isBusy}
+            isRunning={isRunning}
+            onRename={onRename}
+            onArchive={onArchive}
+            onDelete={onDelete}
+          />
           {extraMenuItems && (
             <>
               <DropdownMenuSeparator />
@@ -404,6 +481,7 @@ interface ThreadItemTrailingProps {
   onRename?: () => void;
   onCreateBranch: () => void;
   onArchive?: () => void;
+  onPin?: () => void;
   onDelete?: () => void;
   extraMenuItems?: ReactNode;
 }
@@ -452,10 +530,9 @@ function useThreadItemState({
   gitStatus,
   href,
   onRename,
-  onPin,
 }: Pick<
   ThreadItemProps,
-  'thread' | 'isSelected' | 'onSelect' | 'timeValue' | 'gitStatus' | 'href' | 'onRename' | 'onPin'
+  'thread' | 'isSelected' | 'onSelect' | 'timeValue' | 'gitStatus' | 'href' | 'onRename'
 >) {
   const { t } = useTranslation();
   const now = useMinuteTick();
@@ -478,7 +555,6 @@ function useThreadItemState({
     rowClassName: isSelected
       ? 'bg-sidebar-selected text-foreground'
       : 'text-muted-foreground hover:bg-accent/50 hover:text-foreground',
-    handlePin: onPin ? () => onPin() : undefined,
     handleRename: onRename ? renameDialog.openDialog : undefined,
     renameDialog,
     createBranchDialog,
@@ -501,10 +577,9 @@ export const ThreadItem = memo(function ThreadItem({
   hideActions = false,
   worktreeIcon,
   onRename,
-  onPin,
   gitStatus,
   href,
-  // The thread's ⋮ entries the row passes through: archive, delete and the lister's own.
+  // The row's hover and ⋮ actions it passes through: pin, archive, delete and the lister's own.
   ...menuActions
 }: ThreadItemProps) {
   const {
@@ -513,7 +588,6 @@ export const ThreadItem = memo(function ThreadItem({
     effectiveGitStatus,
     rowHandlers,
     rowClassName,
-    handlePin,
     handleRename,
     renameDialog,
     createBranchDialog,
@@ -525,15 +599,13 @@ export const ThreadItem = memo(function ThreadItem({
     gitStatus,
     href,
     onRename,
-    onPin,
   });
 
   return (
     <div className={cn('group/thread w-full flex items-stretch rounded-md min-w-0', rowClassName)}>
-      {/* Keep the pin beside the selection button so interactive elements are never nested. */}
       {/* `status-glyph-dots`: themes that opt in (Minimal) show dots here instead of icons. */}
       <div className="status-glyph-dots shrink-0 py-2 pl-2">
-        <ThreadStatusPin thread={thread} onPin={handlePin} hoverGroup="thread" showStatusTooltip />
+        <ThreadStatusPin thread={thread} hoverGroup="thread" showStatusTooltip />
       </div>
 
       {/* A `div` with the button role, not a `<button>`: the title row holds the

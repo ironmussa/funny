@@ -176,10 +176,35 @@ describe('ThreadItem', () => {
     expect(onSelect).toHaveBeenCalledTimes(1);
   });
 
-  test('renders the pin control beside the thread selection button', () => {
+  test('the pin is a hover action beside Done, not on the status icon', () => {
+    const onPin = vi.fn();
     const { container } = renderWithProviders(
       <ThreadItem
-        thread={makeThread({ pinned: true, status: 'idle' })}
+        thread={makeThread({ status: 'completed' })}
+        projectPath=""
+        isSelected={false}
+        onSelect={vi.fn()}
+        onArchive={vi.fn()}
+        onPin={onPin}
+      />,
+    );
+
+    const threadButton = screen.getByTestId('thread-item-scratch-1');
+    const pinButton = screen.getByTestId('thread-pin-toggle-scratch-1');
+    const doneButton = screen.getByTestId('thread-item-done-scratch-1');
+
+    expect(threadButton).not.toContainElement(pinButton);
+    expect(pinButton.parentElement).toBe(doneButton.parentElement);
+    expect(pinButton).toHaveAttribute('aria-label', 'Pin');
+    expect(container.querySelector('button button')).not.toBeInTheDocument();
+    fireEvent.click(pinButton);
+    expect(onPin).toHaveBeenCalledTimes(1);
+  });
+
+  test('a pinned thread offers Unpin, also while it runs', () => {
+    renderWithProviders(
+      <ThreadItem
+        thread={makeThread({ pinned: true, status: 'running' })}
         projectPath=""
         isSelected={false}
         onSelect={vi.fn()}
@@ -187,11 +212,10 @@ describe('ThreadItem', () => {
       />,
     );
 
-    const threadButton = screen.getByTestId('thread-item-scratch-1');
-    const pinButton = screen.getByTestId('thread-pin-toggle-scratch-1');
-
-    expect(threadButton).not.toContainElement(pinButton);
-    expect(container.querySelector('button button')).not.toBeInTheDocument();
+    expect(screen.getByTestId('thread-pin-toggle-scratch-1')).toHaveAttribute(
+      'aria-label',
+      'Unpin',
+    );
   });
 
   test('the hover Done button moves the thread to done and closes its grid column', async () => {

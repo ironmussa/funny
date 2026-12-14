@@ -51,6 +51,12 @@ export interface NodeRunInfo {
    * each member before the node ends; members left unsettled wait again.
    */
   batch?: Batch;
+  /**
+   * Set when the node holds a concurrency slot: give it back before the node
+   * ends, for work that goes on outside the group (a merge GitHub's merge
+   * queue now owns). Once only; the release when the node ends is then a no-op.
+   */
+  releaseSlot?: () => void;
 }
 
 /**

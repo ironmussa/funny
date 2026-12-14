@@ -193,6 +193,7 @@ class NodeExecution<T> {
       });
       if (grant.kind === 'slot') {
         this.runInfo.batch = grant.batch;
+        this.runInfo.releaseSlot = grant.release;
         return undefined;
       }
       // A batch leader ran this node for us: take its outcome, without retries.

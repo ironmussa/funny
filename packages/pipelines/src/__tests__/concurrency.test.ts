@@ -49,6 +49,38 @@ describe('concurrency groups', () => {
     expect(kinds).not.toContain('waiting_slot:12');
   });
 
+  test('a node that gives its slot back lets the waiter start while it goes on', async () => {
+    const gate = createMemoryConcurrencyGate();
+    const log: string[] = [];
+    const flow = definePipeline<Ctx>({
+      name: 'handoff',
+      nodes: [
+        node<Ctx>(
+          'merge',
+          async (c, _signal, info) => {
+            log.push(`start:${c.outputs.run}`);
+            info.releaseSlot?.();
+            // A second release, and the one when the node ends, change nothing.
+            info.releaseSlot?.();
+            await sleep(30);
+            log.push(`end:${c.outputs.run}`);
+            return c;
+          },
+          { concurrency: { group: 'merge-funny', limit: 1 } },
+        ),
+      ],
+    });
+    await Promise.all([
+      runPipeline(flow, ctx('funny', '1'), { gate }),
+      runPipeline(flow, ctx('funny', '2'), { gate }),
+    ]);
+    expect(log).toEqual(['start:1', 'start:2', 'end:1', 'end:2']);
+    // Both slots are free again: a third run starts at once.
+    const third: string[] = [];
+    await runPipeline(mergeFlow(third), ctx('funny', '3'), { gate });
+    expect(third).toEqual(['start:funny:3', 'end:funny:3']);
+  });
+
   test('different repositories do not wait for each other', async () => {
     const gate = createMemoryConcurrencyGate();
     const log: string[] = [];

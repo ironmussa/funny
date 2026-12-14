@@ -383,8 +383,9 @@ export function createMergeLane(deps: MergeLaneDeps) {
      * Where the base branch requires GitHub's merge queue: add the pull request
      * (only while its head is `sha`) and follow it. GitHub tests it on the
      * current base and merges it, so the branch is not updated first.
+     * `onQueued` runs once GitHub accepted it, before the wait for its merge.
      */
-    async throughQueue(sha: string): Promise<QueueEnd> {
+    async throughQueue(sha: string, onQueued?: () => void): Promise<QueueEnd> {
       const pr = deps.pullRequest();
       if (!pr) return { kind: 'failed', error: 'The run has no pull request yet.' };
       const added = await deps.prs.enqueue(pr, sha);
@@ -401,6 +402,7 @@ export function createMergeLane(deps: MergeLaneDeps) {
           error: `GitHub refused to add the pull request to the merge queue: ${added.value.reason}`,
         };
       }
+      onQueued?.();
       return followQueue(pr);
     },
 

@@ -12,6 +12,7 @@ import type {
   FactoryMergeApproval,
   FactoryRisk,
 } from '@funny/shared/contracts/factory';
+import type { MergeOpts } from '@funny/workflows/compiler';
 import { err, errAsync, ok, okAsync } from 'neverthrow';
 
 import { MERGE_HOLD_REASONS } from '../../../services/factory/engine/factory-action-provider.js';
@@ -1135,6 +1136,8 @@ describe('merge brings the branch up to date with its base first', () => {
     let head = script.head ?? SHA_A;
     const updates: string[] = [];
     const enqueued: string[] = [];
+    /** Enqueues, queue reads and lane releases, in order. */
+    const events: string[] = [];
     const merges: Array<{ sha?: string } | undefined> = [];
     const recorded: UpdateRunInput[] = [];
     const followUps: string[] = [];
@@ -1165,9 +1168,13 @@ describe('merge brings the branch up to date with its base first', () => {
         mergeQueueRequired: () => okAsync(script.queue !== undefined),
         enqueue: (_pr, sha) => {
           enqueued.push(sha);
+          events.push('enqueue');
           return okAsync(script.queue?.enqueue ?? { kind: 'queued' as const });
         },
-        queueState: () => okAsync(script.queue?.state ?? 'merged'),
+        queueState: () => {
+          events.push('queue-read');
+          return okAsync(script.queue?.state ?? 'merged');
+        },
         baseChanges: () =>
           okAsync({
             commits: [{ sha: BASE_1, title: 'fix: rounding (#12)' }],
@@ -1206,8 +1213,8 @@ describe('merge brings the branch up to date with its base first', () => {
       },
     );
     const proofConfig = { rules: [{ globs: ['**/*.test.ts'], command: 'bun test {{files}}' }] };
-    const merge = async () => {
-      if (!script.proof) return provider.merge({ requireRegressionProof: false });
+    const merge = async (execution?: MergeOpts['execution']) => {
+      if (!script.proof) return provider.merge({ requireRegressionProof: false, execution });
       const proved = await provider.regressionProof!(proofConfig);
       if (!proved.ok) return proved;
       return provider.merge({ regressionProof: proofConfig });
@@ -1216,7 +1223,7 @@ describe('merge brings the branch up to date with its base first', () => {
       const writes = recorded.flatMap((input) => (input.reviews ? [input.reviews] : []));
       return writes.at(-1) ?? [];
     };
-    return { merge, merges, updates, reviews, recorded, followUps, enqueued, published };
+    return { merge, merges, updates, reviews, recorded, followUps, enqueued, published, events };
   }
 
   test('a head that has its base is merged without touching the branch', async () => {
@@ -1856,6 +1863,13 @@ describe('merge brings the branch up to date with its base first', () => {
   });
 
   describe("where the base branch requires GitHub's merge queue", () => {
+    const queueExecution = (events: string[]): NonNullable<MergeOpts['execution']> => ({
+      iteration: 1,
+      visit: '1',
+      checkpoint: async () => {},
+      releaseSlot: () => events.push('release'),
+    });
+
     test('the pull request is enqueued at its reviewed commit, and GitHub merges it', async () => {
       const { merge, merges, updates, enqueued, recorded } = lane({
         behind: { [SHA_A]: 3 },
@@ -1871,6 +1885,39 @@ describe('merge brings the branch up to date with its base first', () => {
       expect(updates).toEqual([]);
       expect(merges).toEqual([]);
       expect(recorded).toContainEqual({ state: 'merged', currentStep: null });
+    });
+
+    // Holding the lane until GitHub merged kept every other run out of the
+    // queue: GitHub never had two to batch, and each merge waited a full CI.
+    test('the merge lane is let go once GitHub has the pull request, before its merge', async () => {
+      const { merge, events } = lane({ queue: { state: 'merged' } });
+      const execution = queueExecution(events);
+      expect(await merge(execution)).toMatchObject({ ok: true, output: 'merged' });
+      expect(events).toEqual(['enqueue', 'release', 'queue-read']);
+    });
+
+    test('a pull request GitHub refused to enqueue keeps the lane', async () => {
+      const { merge, events } = lane({
+        queue: { state: 'not-queued', enqueue: { kind: 'refused', reason: 'checks pending' } },
+      });
+      const result = await merge(queueExecution(events));
+      expect(result.ok).toBe(false);
+      expect(events).not.toContain('release');
+    });
+
+    test('a batch the gate gathered goes back to wait: each member enqueues itself', async () => {
+      const { merge, events, merges } = lane({ queue: { state: 'merged' } });
+      const settled: Array<[string, unknown]> = [];
+      const execution = {
+        ...queueExecution(events),
+        batch: {
+          members: [{ holder: 'run-2', input: {}, state: 'pending' as const }],
+          settle: (holder: string, outcome: unknown) => settled.push([holder, outcome]),
+        },
+      };
+      expect(await merge(execution)).toMatchObject({ ok: true, metadata: { via: 'merge-queue' } });
+      expect(settled).toEqual([['run-2', { status: 'requeued' }]]);
+      expect(merges).toEqual([]);
     });
 
     test('taken out of the queue: what fails with the base goes to the implementer', async () => {

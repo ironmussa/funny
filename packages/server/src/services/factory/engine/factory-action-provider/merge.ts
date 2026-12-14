@@ -80,7 +80,10 @@ export function createMergeStep(
       const proof = await proofOfHead(config, sha);
       if ('refused' in proof) return proof.refused;
     }
-    const end = await lane.throughQueue(sha);
+    // Once GitHub has the pull request, its queue orders and batches the
+    // merges: the lane is let go, so the next run can join the same batch
+    // instead of waiting for this one's merge (a full CI on the queue's branch).
+    const end = await lane.throughQueue(sha, () => opts.execution?.releaseSlot?.());
     if (end.kind === 'merged') {
       await record.write({ state: 'merged', currentStep: null });
       return { ok: true, output: 'merged', metadata: { outcome: 'merged', via: 'merge-queue' } };
@@ -102,6 +105,12 @@ export function createMergeStep(
    * review and has a passing proof of that exact commit, pinned to it. Runs
    * the flow's proof when none is held.
    */
+  /** Send the members of the batch the gate gathered for this `merge` back to wait. */
+  function requeueBatch(opts: MergeOpts): void {
+    const batch = opts.execution?.batch;
+    for (const member of batch?.members ?? []) batch?.settle(member.holder, { status: 'requeued' });
+  }
+
   /**
    * Lead the batch the gate gathered for this `merge`, when there is one and
    * the base branch allows it: the leader's result, or null for the serial
@@ -112,12 +121,12 @@ export function createMergeStep(
     if (!batch || batch.members.length === 0 || !mergeQueue) return null;
     // A regenerable change is merged alone (D11): the others wait for the next batch.
     if (opts.regenerate) {
-      for (const member of batch.members) batch.settle(member.holder, { status: 'requeued' });
+      requeueBatch(opts);
       return null;
     }
     const self = await mergeQueue.memberOf(scope.runId, null, { repo: scope.repo, baseBranch });
     if (!self) {
-      for (const member of batch.members) batch.settle(member.holder, { status: 'requeued' });
+      requeueBatch(opts);
       return null;
     }
     const verdict = await mergeAsBatch({
@@ -182,16 +191,20 @@ export function createMergeStep(
     }
     const held = await heldOnEntry(opts, head.value.sha, head.value.baseRef);
     if (held) return held;
-    const batched = await asBatchLeader(opts, head.value.baseRef);
-    if (batched) return batched;
-
     // Where the base branch requires GitHub's merge queue, GitHub tests the
-    // change on the current base and merges it: the factory enqueues and follows.
+    // change on the current base and merges it, batching what it holds: the
+    // factory enqueues and follows. A batch the gate gathered goes back to
+    // wait, each member to enqueue itself.
     const queue = await port.mergeQueueRequired(pr, head.value.baseRef);
     if (queue.isErr()) {
       return { ok: false, error: queue.error.message, metadata: { kind: queue.error.kind } };
     }
-    if (queue.value) return throughQueue(opts, head.value.sha);
+    if (queue.value) {
+      requeueBatch(opts);
+      return throughQueue(opts, head.value.sha);
+    }
+    const batched = await asBatchLeader(opts, head.value.baseRef);
+    if (batched) return batched;
     return mergeOnCurrentBase(opts, head.value.sha);
   }
 

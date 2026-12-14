@@ -12,7 +12,6 @@ import { Clock } from 'lucide-react';
 import type { ReactNode, RefObject } from 'react';
 
 import type { PromptSelection } from '@/hooks/prompt-input-types';
-import { isThreadHeldByJob } from '@/lib/thread-utils';
 import { useAgentActivity } from '@/stores/agent-activity-store';
 import { type AgentStartupStep, useAgentStartup } from '@/stores/agent-startup-store';
 import { useTurnOpen } from '@/stores/open-turn-store';
@@ -250,13 +249,10 @@ export function MessageStreamStatusTail(props: MessageStreamStatusTailProps) {
   // The runner stores such a thread as `running` (openspec
   // `thread-running-while-command-holds`), like a thread whose turn is still
   // open; while a turn is open the working line is the only one
-  // (`open-turn-store`). A runner from before that change stores the held
-  // thread as `completed`.
+  // (`open-turn-store`).
   const waitingJobs = useRunningThreadJobs(copyThreadId);
   const turnOpen = useTurnOpen(copyThreadId);
   const waitsForJob = waitingJobs.length > 0 && !(isRunning && turnOpen);
-  // Not while the agent waits on the user: that is the user's turn, not the agent's.
-  const showsWorking = isRunning || (waitsForJob && isThreadHeldByJob(status, waitingJobs.length));
   // Waiting on commands, the work started with the oldest of them, not with the
   // latest user message (which may be long before, or after, the command).
   const workingSince = waitsForJob ? oldestStart(waitingJobs) : turnStartedAt;
@@ -264,7 +260,7 @@ export function MessageStreamStatusTail(props: MessageStreamStatusTailProps) {
 
   return (
     <>
-      {showsWorking && !isExternal && (
+      {isRunning && !isExternal && (
         <AgentWorkingIndicator label={workingLabel} startedAt={workingSince} compact={compact} />
       )}
 

@@ -28,6 +28,14 @@ export interface GraphEntry {
    * in): the end of the branch's line, shown dimmed with a hollow node.
    */
   boundary?: boolean;
+  /** Set when GitHub made this commit by squash-merging a pull request. */
+  squash?: {
+    pullRequest: number;
+    /** The subject without its `(#N)` suffix. */
+    title: string;
+    /** Subjects of the squashed commits; empty for a one-commit pull request. */
+    commits: string[];
+  };
 }
 
 export function hasDistinctCommitterIdentity(entry: GraphEntry): boolean {

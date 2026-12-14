@@ -83,6 +83,14 @@ interface GitGraphLogEntryDTO extends GitLogEntryDTO {
   headBranch: string | null;
   /** A commit of the hidden base that a focused branch starts from. */
   boundary?: boolean;
+  /** Set when GitHub made this commit by squash-merging a pull request. */
+  squash?: {
+    pullRequest: number;
+    /** The subject without its `(#N)` suffix. */
+    title: string;
+    /** Subjects of the squashed commits; empty for a one-commit pull request. */
+    commits: string[];
+  };
 }
 
 export interface GitRebaseReflogStepDTO {

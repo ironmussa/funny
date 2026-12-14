@@ -14,6 +14,10 @@ import {
   titleYForRow,
 } from '@/components/commit-graph/graph-entry';
 import {
+  GraphCommitKindChip,
+  graphCommitTitle,
+} from '@/components/commit-graph/GraphCommitKindChip';
+import {
   GraphCommitSyncMarkers,
   GraphCommitTime,
 } from '@/components/commit-graph/GraphCommitMarkers';
@@ -494,11 +498,12 @@ export function GraphCommitRow({
             style={{ '--graph-title-line-height': `${titleLineH}px` }}
           >
             <HighlightText
-              text={entry.message}
+              text={graphCommitTitle(entry)}
               query={searchQuery}
               caseSensitive={searchCaseSensitive}
               className="text-foreground min-w-0 flex-1 truncate text-xs leading-tight font-medium"
             />
+            <GraphCommitKindChip entry={entry} githubBrowseBaseUrl={githubBrowseBaseUrl} />
             {foldedRefs.length === 0 && syncMarkers}
           </div>
         </div>

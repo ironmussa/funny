@@ -7,6 +7,7 @@ import { okAsync } from 'neverthrow';
 import type { Browser } from 'playwright';
 
 import {
+  embeddedProfileEndpoint,
   resolveDesktopRelayConfig,
   type BrowserHostLike,
 } from '../../services/browser-automation/embedded-browser-host.js';
@@ -207,5 +208,44 @@ describe('BrowserHostPool host selection and disconnect fallback', () => {
     expect(second.desktopInstanceId).toBeUndefined();
 
     await pool.shutdownAll();
+  });
+});
+
+describe('embedded host profiles per funny user', () => {
+  test('regression: each user connects to their own profile path on the desktop relay', async () => {
+    // All users shared the relay's default profile, so one user's site logins
+    // were visible to another user on the same desktop app (#578).
+    const endpoints: string[] = [];
+    const pool = new BrowserHostPool({
+      onHostExit: () => {},
+      pageAudioMuted: () => true,
+      userHasSessions: () => true,
+      resolveDesktopRelay: async () => ({
+        endpoint: 'http://127.0.0.1:45123/tok',
+        port: 45123,
+        instanceId: 'inst-1',
+      }),
+      connectEmbeddedHost: async (target) => {
+        endpoints.push(target.endpoint);
+        return createFakeHost('embedded', target.instanceId);
+      },
+      launchHeadlessHost: async () => createFakeHost('headless'),
+    });
+
+    await pool.hostFor('user-a');
+    await pool.hostFor('user-b');
+
+    expect(endpoints).toHaveLength(2);
+    expect(endpoints[0]).toBe(embeddedProfileEndpoint('http://127.0.0.1:45123/tok', 'user-a'));
+    expect(endpoints[1]).toBe(embeddedProfileEndpoint('http://127.0.0.1:45123/tok', 'user-b'));
+    expect(endpoints[0]).not.toBe(endpoints[1]);
+    await pool.shutdownAll();
+  });
+
+  test('the profile key is a stable digest that never carries the raw user id', () => {
+    const endpoint = embeddedProfileEndpoint('http://127.0.0.1:1/tok/', 'user/../a b');
+    expect(endpoint).toMatch(/^http:\/\/127\.0\.0\.1:1\/tok\/profile\/[0-9a-f]{32}$/);
+    expect(endpoint).toBe(embeddedProfileEndpoint('http://127.0.0.1:1/tok', 'user/../a b'));
+    expect(endpoint).not.toContain('user');
   });
 });

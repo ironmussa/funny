@@ -21,6 +21,7 @@
 import { PROVIDER_KEY_REGISTRY } from '@funny/shared/models';
 
 import { APPEARANCE_ENTRIES } from './settings-index-appearance';
+import { DESKTOP_APP_ENTRIES } from './settings-index-desktop';
 import { WORKTREE_ENTRIES } from './settings-index-worktrees';
 
 export type SettingsScope = 'preferences' | 'project';
@@ -117,6 +118,7 @@ const ENTRIES = [
       'overlay',
     ],
   },
+  ...DESKTOP_APP_ENTRIES,
 
   // ── Preferences › Models ──────────────────────────────────────────────
   {

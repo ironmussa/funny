@@ -18,6 +18,11 @@ export function githubBranchUrl(browseBaseUrl: string, branch: string): string {
   return `${browseBaseUrl.replace(/\/$/, '')}/tree/${encodedBranch}`;
 }
 
+/** GitHub pull request page URL. */
+export function githubPullRequestUrl(browseBaseUrl: string, number: number): string {
+  return `${browseBaseUrl.replace(/\/$/, '')}/pull/${number}`;
+}
+
 export function githubCommitUrlForRemoteCommit(
   browseBaseUrl: string | null,
   hash: string,

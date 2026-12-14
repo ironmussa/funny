@@ -122,7 +122,7 @@ export const systemApi = {
    */
   desktopStream: (
     action: 'start' | 'stop',
-    options: { video?: boolean; source?: DesktopStreamSource; pick?: boolean } = {},
+    options: { video?: boolean; source?: DesktopStreamSource; pick?: boolean; app?: string } = {},
   ) =>
     request<{ state: DesktopStreamState; reason?: string }>('/desktop/stream', {
       method: 'POST',

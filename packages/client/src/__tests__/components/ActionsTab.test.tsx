@@ -12,6 +12,7 @@ import { getDataLayer, replaceDataLayer } from '@/data/runtime';
 import { sortChecks } from '@/lib/ci-checks';
 import {
   canRerunFailed,
+  checkTiming,
   formatActionDuration,
   repoActionsUrl,
   runDurationMs,
@@ -352,6 +353,91 @@ describe('ActionsTab', () => {
   });
 });
 
+describe('ActionsTab PR checks', () => {
+  test('the PR number links to the PR on GitHub when its URL is known', async () => {
+    seedPR('project-1', 51, { detail: DETAIL });
+    const { unmount } = renderTab({ prNumber: 51, prUrl: 'https://github.com/acme/repo/pull/51' });
+    await flushAsyncUpdates();
+
+    const link = screen.getByTestId('actions-pr-number-link');
+    expect(link).toHaveTextContent('#51');
+    expect(link).toHaveAttribute('href', 'https://github.com/acme/repo/pull/51');
+    expect(link).toHaveAttribute('target', '_blank');
+    expect(link).toHaveAttribute('rel', 'noopener noreferrer');
+    // Following the link does not open the check list.
+    expect(screen.getByTestId('actions-pr-checks-toggle')).not.toContainElement(link);
+    unmount();
+
+    renderTab({ prNumber: 51 });
+    await flushAsyncUpdates();
+    expect(screen.queryByTestId('actions-pr-number-link')).toBeNull();
+    expect(screen.getByTestId('actions-pr-number')).toHaveTextContent('#51');
+  });
+
+  test('each check state draws its own labelled icon', async () => {
+    const checks = [
+      check(1, 'queued', null),
+      check(2, 'in_progress', null),
+      check(3, 'completed', 'success'),
+      check(4, 'completed', 'failure'),
+      check(5, 'completed', 'skipped'),
+      check(6, 'completed', 'cancelled'),
+      check(7, 'completed', 'timed_out'),
+    ];
+    seedPR('project-1', 51, { detail: buildPRDetail({ ...DETAIL, checks }) });
+    renderTab({ prNumber: 51 });
+    await flushAsyncUpdates();
+    fireEvent.click(screen.getByTestId('actions-pr-checks-toggle'));
+
+    const icon = (id: number) =>
+      screen.getByTestId(`ci-check-${id}`).querySelector('[data-check-state]') as HTMLElement;
+    const states = checks.map((c) => icon(c.id).dataset.checkState);
+    expect(states).toEqual([
+      'queued',
+      'in_progress',
+      'success',
+      'failure',
+      'skipped',
+      'cancelled',
+      'failure',
+    ]);
+    // A queued check is not drawn as running, and a skipped one is not a success.
+    expect(icon(1).getAttribute('data-slot')).not.toBe('spinner');
+    expect(icon(2).getAttribute('data-slot')).toBe('spinner');
+    expect(icon(5).innerHTML).not.toBe(icon(3).innerHTML);
+    const labels = checks.slice(0, 6).map((c) => icon(c.id).getAttribute('aria-label'));
+    expect(labels).toEqual([
+      'Queued',
+      'In progress',
+      'Succeeded',
+      'Failed',
+      'Skipped',
+      'Cancelled',
+    ]);
+  });
+
+  test('a running check shows when it started, a finished one its duration, a queued one nothing', async () => {
+    const startedAt = new Date(Date.now() - 5 * 60_000).toISOString();
+    const checks = [
+      { ...check(1, 'in_progress', null), started_at: startedAt },
+      {
+        ...check(2, 'completed', 'success'),
+        started_at: '2026-11-19T10:00:00Z',
+        completed_at: '2026-11-19T10:03:04Z',
+      },
+      check(3, 'queued', null),
+    ];
+    seedPR('project-1', 51, { detail: buildPRDetail({ ...DETAIL, checks }) });
+    renderTab({ prNumber: 51 });
+    await flushAsyncUpdates();
+    fireEvent.click(screen.getByTestId('actions-pr-checks-toggle'));
+
+    expect(screen.getByTestId('ci-check-time-1')).toHaveTextContent(/^started /);
+    expect(screen.getByTestId('ci-check-time-2')).toHaveTextContent('3m 4s');
+    expect(screen.queryByTestId('ci-check-time-3')).toBeNull();
+  });
+});
+
 describe('sortChecks', () => {
   test('orders failures, then pending, then successes', () => {
     expect(sortChecks(CHECKS).map((c) => c.id)).toEqual([3, 2, 1]);
@@ -359,6 +445,20 @@ describe('sortChecks', () => {
 });
 
 describe('github-actions helpers', () => {
+  test('checkTiming: elapsed since start while running, duration once finished', () => {
+    const now = Date.parse('2026-11-19T10:05:00Z');
+    const base = { started_at: '2026-11-19T10:00:00Z', completed_at: null };
+    expect(checkTiming({ ...base, status: 'in_progress' }, now)).toEqual({
+      kind: 'started',
+      elapsedMs: 5 * 60_000,
+    });
+    expect(
+      checkTiming({ ...base, status: 'completed', completed_at: '2026-11-19T10:03:04Z' }, now),
+    ).toEqual({ kind: 'took', durationMs: 184_000 });
+    expect(checkTiming({ status: 'queued', started_at: null, completed_at: null }, now)).toBeNull();
+    expect(checkTiming({ ...base, status: 'completed' }, now)).toBeNull();
+  });
+
   test('formats durations', () => {
     expect(formatActionDuration(5_000)).toBe('5s');
     expect(formatActionDuration(184_000)).toBe('3m 4s');

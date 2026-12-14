@@ -525,7 +525,19 @@
       "pendingCount": "{{count}} pending",
       "rateLimited": "Rate limited",
       "rateLimitedHint": "GitHub API rate limit reached. Polling paused.",
-      "openOnGithub": "Open PR on GitHub"
+      "openOnGithub": "Open PR on GitHub",
+      "toggleChecks": "Show CI checks",
+      "startedJustNow": "started just now",
+      "startedAgo": "started {{time}} ago",
+      "state": {
+        "queued": "Queued",
+        "inProgress": "In progress",
+        "success": "Succeeded",
+        "failure": "Failed",
+        "skipped": "Skipped",
+        "cancelled": "Cancelled",
+        "unknown": "Pending"
+      }
     },
     "actions": {
       "tab": "Actions",

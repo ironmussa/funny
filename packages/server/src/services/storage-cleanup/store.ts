@@ -238,6 +238,32 @@ async function factoryThreadIds(): Promise<Set<string>> {
 }
 
 /**
+ * The threads among `ids` with a pending watcher (a scheduled wake) or a
+ * running background job: their worktree is in use whatever their status.
+ */
+async function busyThreadIds(ids: string[]): Promise<Set<string>> {
+  const busy = new Set<string>();
+  for (const chunk of chunks(ids, 500)) {
+    const watching = await dbAll<{ threadId: string }>(
+      db
+        .select({ threadId: schema.watchers.threadId })
+        .from(schema.watchers)
+        .where(
+          and(inArray(schema.watchers.threadId, chunk), eq(schema.watchers.status, 'pending')),
+        ),
+    );
+    const running = await dbAll<{ threadId: string }>(
+      db
+        .select({ threadId: schema.jobs.threadId })
+        .from(schema.jobs)
+        .where(and(inArray(schema.jobs.threadId, chunk), eq(schema.jobs.status, 'running'))),
+    );
+    for (const r of [...watching, ...running]) busy.add(r.threadId);
+  }
+  return busy;
+}
+
+/**
  * The rows the planner reads: the user's worktree and scratch threads, and
  * every thread (anyone's) naming one of the same worktree paths, so a shared
  * worktree is never taken for a single thread's.
@@ -289,26 +315,7 @@ export async function loadCleanupThreads(userId: string): Promise<CleanupThreadR
   for (const row of [...own, ...others]) rows.set(row.id, row);
   const ids = [...rows.keys()];
 
-  const busy = new Set<string>();
-  if (ids.length > 0) {
-    for (const chunk of chunks(ids, 500)) {
-      const watching = await dbAll<{ threadId: string }>(
-        db
-          .select({ threadId: schema.watchers.threadId })
-          .from(schema.watchers)
-          .where(
-            and(inArray(schema.watchers.threadId, chunk), eq(schema.watchers.status, 'pending')),
-          ),
-      );
-      const running = await dbAll<{ threadId: string }>(
-        db
-          .select({ threadId: schema.jobs.threadId })
-          .from(schema.jobs)
-          .where(and(inArray(schema.jobs.threadId, chunk), eq(schema.jobs.status, 'running'))),
-      );
-      for (const r of [...watching, ...running]) busy.add(r.threadId);
-    }
-  }
+  const busy = await busyThreadIds(ids);
   const managed = await factoryThreadIds();
 
   return [...rows.values()].map((row) => ({
@@ -342,6 +349,7 @@ export async function readPutAwayThread(threadId: string): Promise<{
   stage: string | null;
   status: string;
   worktreePath: string | null;
+  busy: boolean;
 } | null> {
   const t = schema.threads;
   const row = await dbGet<{
@@ -360,7 +368,9 @@ export async function readPutAwayThread(threadId: string): Promise<{
       .from(t)
       .where(eq(t.id, threadId)),
   );
-  return row ? { ...row, archived: !!row.archived } : null;
+  if (!row) return null;
+  const busy = (await busyThreadIds([threadId])).has(threadId);
+  return { ...row, archived: !!row.archived, busy };
 }
 
 /** A removed worktree whose branch stays: the row keeps the branch name. */

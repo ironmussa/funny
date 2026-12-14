@@ -54,6 +54,8 @@ export interface PutAwayThreadRow {
   stage: string | null;
   status: string;
   worktreePath: string | null;
+  /** A running background job or a pending watcher: the worktree is in use. */
+  busy: boolean;
 }
 
 export interface PutAwayDeps {
@@ -86,7 +88,7 @@ function stillPutAway(
   workspace: ThreadWorkspace,
 ): boolean {
   if (!row || row.worktreePath !== workspace.worktreePath) return false;
-  if (ACTIVE_THREAD_STATUSES.has(row.status)) return false;
+  if (ACTIVE_THREAD_STATUSES.has(row.status) || row.busy) return false;
   return event === 'archived' ? row.archived : row.stage === 'done' && !row.archived;
 }
 
@@ -144,6 +146,8 @@ export function createPutAwayCleanup(deps: PutAwayDeps) {
     if (await deps.isFactoryThread(workspace.id)) return 'managed';
     // A project's custom rules choose what counts as local changes there.
     const rules = effectiveProjectRules(policy, override, { manual: true }) ?? policy;
+    // Checked again right before the runner is asked: the reads above take time.
+    if (!stillPutAway(await deps.readThread(workspace.id), event, workspace)) return 'moved-back';
     return askRunner(userId, workspace, event, {
       projectId: workspace.projectId,
       candidates: [

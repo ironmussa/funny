@@ -412,6 +412,51 @@ describe('archive and Done remove the worktree through the safe cleanup (issue #
     expect(requests.requests).toEqual([]);
   });
 
+  test('a thread with a running background job keeps its worktree', async () => {
+    runner('r-alice', 'alice');
+    worktreeThread('j1');
+    removes('j1');
+    const { jobs } = await import('../../db/schema.js');
+    const now = new Date().toISOString();
+    await testDb.db.insert(jobs).values({
+      id: 'job-1',
+      threadId: 'j1',
+      userId: 'alice',
+      command: 'bun run dev',
+      logPath: '/tmp/job-1.log',
+      exitPath: '/tmp/job-1.exit',
+      status: 'running',
+      startedAt: now,
+      updatedAt: now,
+    });
+    const { after } = await patch('j1', { archived: true });
+    expect(cleanupPosts()).toEqual([]);
+    expect(after).toMatchObject({ worktreePath: '/srv/wt/j1', branch: 'feature-j1' });
+  });
+
+  test('a thread with a pending watcher keeps its worktree', async () => {
+    runner('r-alice', 'alice');
+    await setPolicy({ removeOnDone: true });
+    worktreeThread('wa1', { stage: 'review' });
+    removes('wa1');
+    const { watchers } = await import('../../db/schema.js');
+    const now = new Date().toISOString();
+    await testDb.db.insert(watchers).values({
+      id: 'watch-1',
+      threadId: 'wa1',
+      userId: 'alice',
+      key: 'k',
+      label: 'wait for CI',
+      nextWakeAt: Date.now() + 60_000,
+      status: 'pending',
+      createdAt: now,
+      updatedAt: now,
+    });
+    const { after } = await patch('wa1', { stage: 'done' });
+    expect(cleanupPosts()).toEqual([]);
+    expect(after.worktreePath).toBe('/srv/wt/wa1');
+  });
+
   test('a running thread keeps its worktree', async () => {
     runner('r-alice', 'alice');
     worktreeThread('r1', { status: 'running' });

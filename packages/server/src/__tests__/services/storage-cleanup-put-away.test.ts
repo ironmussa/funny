@@ -44,6 +44,7 @@ const done: PutAwayThreadRow = {
   stage: 'done',
   status: 'completed',
   worktreePath: '/wt/t1',
+  busy: false,
 };
 
 describe('createPutAwayCleanup', () => {
@@ -62,6 +63,21 @@ describe('createPutAwayCleanup', () => {
 
   test('a thread started again before the cleanup keeps its worktree', async () => {
     const { run, post } = deps({ ...done, status: 'running' });
+    expect(await run({ userId: 'u1', workspace: WORKSPACE, event: 'done' })).toBe('moved-back');
+    expect(post).not.toHaveBeenCalled();
+  });
+
+  test('a thread with a running job or pending watcher keeps its worktree', async () => {
+    const { run, post } = deps({ ...done, busy: true });
+    expect(await run({ userId: 'u1', workspace: WORKSPACE, event: 'done' })).toBe('moved-back');
+    expect(post).not.toHaveBeenCalled();
+  });
+
+  test('a thread moved out of Done while the settings were read keeps its worktree', async () => {
+    let reads = 0;
+    const { run, post } = deps(done, {
+      readThread: async () => (++reads === 1 ? done : { ...done, stage: 'review' }),
+    });
     expect(await run({ userId: 'u1', workspace: WORKSPACE, event: 'done' })).toBe('moved-back');
     expect(post).not.toHaveBeenCalled();
   });

@@ -34,6 +34,7 @@ import { toThread } from '../lib/thread-response.js';
 import { createThreadsPort } from '../trpc/ports/threads.js';
 import { canRunnerActOnThread } from './data-scope.js';
 import type { BrowserEventSink } from './runner-ports.js';
+import type { RunnerPorts } from './runner-thread-launcher.js';
 import { threadIdOfTarget } from './thread-messages/thread-message-service.js';
 
 type ThreadRow = typeof threads.$inferSelect;
@@ -165,10 +166,18 @@ export function createAgentThreadStage(deps: AgentThreadStageDeps) {
 }
 
 let browserEvents: BrowserEventSink | undefined;
+let runnerPorts: RunnerPorts | undefined;
 
-/** Give the stage tool the server's browser events, at start. */
-export function configureAgentThreadStage(deps: { browserEvents?: BrowserEventSink }): void {
+/**
+ * Give the stage tool the server's browser events and runner ports, at
+ * start (a move to Done may remove the thread's worktree on its runner).
+ */
+export function configureAgentThreadStage(deps: {
+  browserEvents?: BrowserEventSink;
+  ports?: RunnerPorts;
+}): void {
   browserEvents = deps.browserEvents;
+  runnerPorts = deps.ports;
 }
 
 const threadRepo = repos.threads();
@@ -179,5 +188,5 @@ export const setThreadStageForAgent = createAgentThreadStage({
   loadThread: (id) => threadRepo.getThread(id),
   // Read at call time: the port is built after `configureAgentThreadStage`.
   setStage: (userId, thread, stage, reason) =>
-    createThreadsPort(browserEvents).setStage(userId, thread, stage, reason),
+    createThreadsPort(browserEvents, { runnerPorts }).setStage(userId, thread, stage, reason),
 });

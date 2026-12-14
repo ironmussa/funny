@@ -401,7 +401,7 @@ async function configureAgentRequests(
   const { configureAgentSpawnThread } = await import('../../services/agent-spawn-thread.js');
   configureAgentSpawnThread({ ports });
   const { configureAgentThreadStage } = await import('../../services/agent-thread-stage.js');
-  configureAgentThreadStage({ browserEvents });
+  configureAgentThreadStage({ browserEvents, ports });
 }
 
 /**

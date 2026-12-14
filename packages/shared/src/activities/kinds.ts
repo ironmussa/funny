@@ -47,6 +47,8 @@ const branchName = z.string().max(512);
 /** Why a workspace was cleaned up (design D2). */
 export const WORKSPACE_CLEANUP_REASONS = [
   'thread-archived',
+  // The thread moved to Done (storage-cleanup's "Remove the worktree when a thread moves to Done").
+  'thread-done',
   'thread-deleted',
   'merged',
   'factory-merged',

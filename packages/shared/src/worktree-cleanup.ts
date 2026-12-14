@@ -13,6 +13,8 @@
  */
 import { z } from 'zod';
 
+import { type JsonValidationResult, parseStoredJson } from './json-validation.js';
+
 /** What "Keep worktrees with local changes" protects. */
 export const KEEP_LOCAL_CHANGES_MODES = [
   // Tracked edits and untracked files; ignored files (.env, build output) are not protected.
@@ -46,6 +48,10 @@ export const WorktreeCleanupPolicy = WorktreeCleanupRules.extend({
   enabled: z.boolean(),
   /** Remove a safe worktree once the last thread using it is deleted. */
   deleteWithThreads: z.boolean(),
+  /** Remove a thread's safe worktree and branch when the thread is archived. On by default. */
+  removeOnArchive: z.boolean(),
+  /** Remove a thread's safe worktree and branch when the thread moves to Done. Off by default. */
+  removeOnDone: z.boolean(),
   /** Apply the inactive and settled rules to scratch folders too. */
   includeScratch: z.boolean(),
 });
@@ -59,8 +65,20 @@ export const DEFAULT_WORKTREE_CLEANUP_POLICY: WorktreeCleanupPolicy = {
   settledWithoutCommits: true,
   keepLocalChanges: 'uncommitted',
   deleteWithThreads: true,
+  removeOnArchive: true,
+  removeOnDone: false,
   includeScratch: true,
 };
+
+/**
+ * A stored policy (JSON): every field it lacks (a row saved before a field
+ * was added) takes its default. An error when it cannot be read.
+ */
+export function parseStoredPolicy(raw: string): JsonValidationResult<WorktreeCleanupPolicy> {
+  const parsed = parseStoredJson(WorktreeCleanupPolicy.partial(), raw, 'worktree cleanup policy');
+  if (!parsed.ok) return parsed;
+  return { ok: true, value: { ...DEFAULT_WORKTREE_CLEANUP_POLICY, ...parsed.value } };
+}
 
 /** A project's "Automatic worktree cleanup": Inherit, Off or Custom. */
 export const ProjectWorktreeCleanup = z.discriminatedUnion('mode', [
@@ -121,6 +139,10 @@ export const CLEANUP_TRIGGERS = [
   'no-commits',
   // The last thread using the worktree was deleted ("Delete worktrees with deleted threads").
   'thread-deleted',
+  // The thread was archived ("Remove the worktree when a thread is archived").
+  'thread-archived',
+  // The thread moved to Done ("Remove the worktree when a thread moves to Done").
+  'thread-done',
 ] as const;
 export type CleanupTrigger = (typeof CLEANUP_TRIGGERS)[number];
 
@@ -364,7 +386,10 @@ export const autoCleanupRequest = z.object({
         triggers: z.array(z.enum(CLEANUP_TRIGGERS)),
         conditional: z.array(z.enum(CLEANUP_TRIGGERS)),
         keepLocalChanges: z.enum(KEEP_LOCAL_CHANGES_MODES),
-        /** Delete the branch with the worktree (the member asked for it when deleting the thread). */
+        /**
+         * Delete the branch with the worktree: the member asked for it when
+         * deleting the thread, or the thread was archived or moved to Done.
+         */
         deleteBranch: z.boolean().optional(),
       }),
     )

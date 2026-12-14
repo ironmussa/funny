@@ -31,6 +31,7 @@ import {
   listOrphanWorktrees,
   protectedLocalChanges,
 } from '@funny/core/git';
+import type { WorkspaceCleanupReason } from '@funny/shared/activities';
 import type {
   AutoCleanupResult,
   CleanupTrigger,
@@ -86,6 +87,20 @@ export interface AutoCleanupInput {
   candidates: AutoCleanupCandidate[];
   listOrphans: boolean;
   ghEnv?: Record<string, string>;
+}
+
+/** Triggers for which the member's thread action asks for the branch too (`deleteBranch`). */
+const THREAD_ACTION_TRIGGERS: ReadonlySet<CleanupTrigger> = new Set([
+  'thread-deleted',
+  'thread-archived',
+  'thread-done',
+]);
+
+/** The activity's reason: the thread action that asked, else the storage cleanup. */
+function cleanupReason(triggers: CleanupTrigger[]): WorkspaceCleanupReason {
+  if (triggers.includes('thread-archived')) return 'thread-archived';
+  if (triggers.includes('thread-done')) return 'thread-done';
+  return 'auto-cleanup';
 }
 
 type Verdict =
@@ -172,8 +187,9 @@ export function createAutoCleanup(overrides: Partial<AutoCleanupDeps> = {}) {
 
     const triggers = [...candidate.triggers];
     // A branch goes only when its work is in the default branch, or when the
-    // member asked for it while deleting the thread.
-    let deleteBranch = candidate.triggers.includes('thread-deleted') && !!candidate.deleteBranch;
+    // member's thread action (delete, archive, Done) asked for it.
+    let deleteBranch =
+      candidate.triggers.some((t) => THREAD_ACTION_TRIGGERS.has(t)) && !!candidate.deleteBranch;
     const conditions = await heldConditions(input, candidate, defaultBranch);
     if ('error' in conditions) {
       if (triggers.length === 0)
@@ -220,7 +236,7 @@ export function createAutoCleanup(overrides: Partial<AutoCleanupDeps> = {}) {
         worktreePath: candidate.worktreePath,
         branch: candidate.branch,
         deleteBranch: verdict.deleteBranch,
-        reason: 'auto-cleanup',
+        reason: cleanupReason(candidate.triggers),
         origin: 'implicit',
       });
       if (cleaned.isErr()) {

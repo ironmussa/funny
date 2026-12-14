@@ -55,7 +55,6 @@ export function MessageThreadLink({
   return (
     <ThreadChip
       label={label}
-      status={thread?.status}
       href={path}
       onClick={(event) => {
         if (isModifiedClick(event)) return;

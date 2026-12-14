@@ -46,9 +46,9 @@ export interface ThreadPowerlineProps {
    */
   compact?: boolean;
   /**
-   * The compact chip's icon says the thread works in a worktree (default true).
-   * Off where the worktree is named beside the row (the worktrees list): the
-   * chip then shows the plain project folder.
+   * Mark the thread's worktree (default true): the compact chip's worktree icon,
+   * the full powerline's worktree segment. Off where the worktree is named
+   * beside the row (the worktrees list): the project folder alone then.
    */
   worktreeIcon?: boolean;
   'data-testid'?: string;
@@ -112,6 +112,7 @@ export function ThreadPowerline({
             isWorktree,
             worktreeBranchLabel,
             worktreePathShort,
+            worktreeIcon,
             rawColor,
             t,
           }),
@@ -185,6 +186,8 @@ function fullSegments(p: {
   isWorktree: boolean;
   worktreeBranchLabel?: string;
   worktreePathShort: string;
+  /** Off where the lister names the worktree itself: its segment is not repeated. */
+  worktreeIcon?: boolean;
   rawColor: string;
   t: Translate;
 }): PowerlineSegmentData[] {
@@ -209,7 +212,7 @@ function fullSegments(p: {
       branchSegment(p.branchName, p.isWorktree, p.projectName ? branchColor : baseColor, p.t),
     );
   }
-  if (p.isWorktree && p.worktreeBranchLabel) {
+  if (p.isWorktree && p.worktreeBranchLabel && p.worktreeIcon !== false) {
     segs.push(
       worktreeSegment({
         branch: p.worktreeBranchLabel,

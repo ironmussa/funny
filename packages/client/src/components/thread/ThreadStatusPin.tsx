@@ -2,7 +2,6 @@ import type { Thread } from '@funny/shared';
 import { CircleMinus, Clock, Loader2, Pin, PinOff } from 'lucide-react';
 import { useTranslation } from 'react-i18next';
 
-import { useRunningThreadJobs } from '@/components/thread/CommandWaiting';
 import { Spinner } from '@/components/ui/spinner';
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip';
 import {
@@ -12,7 +11,6 @@ import {
 } from '@/hooks/use-thread-activity';
 import {
   getDisplayThreadStatus,
-  isThreadHeldByJob,
   statusConfig,
   type DisplayThreadStatus,
   type StatusGlyphConfig,
@@ -70,9 +68,7 @@ export function ThreadStatusPin({
 }: ThreadStatusPinProps) {
   const { t } = useTranslation();
   const runnerStatus = useRunnerStatusStore((s) => s.status);
-  // A running command keeps the thread working, as its view shows it.
-  const heldByJob = isThreadHeldByJob(thread.status, useRunningThreadJobs(thread.id).length);
-  const displayStatus = getDisplayThreadStatus(thread.status, runnerStatus, heldByJob);
+  const displayStatus = getDisplayThreadStatus(thread.status, runnerStatus);
   const activity = useThreadActivity(thread);
   const isBusy = isPinBusy(displayStatus, activity);
   const canPin = !!onPin;

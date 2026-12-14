@@ -175,6 +175,20 @@ enum BrowserSessionPointerKind {
   BROWSER_SESSION_POINTER_KIND_UP = 4;
 }
 
+// A download of the session's page started, progressed to an end, or failed
+// (openspec `browser-downloads`). The file stays on the runner; the panel asks
+// for it by `id`.
+message BrowserSessionDownload {
+  string id = 1;
+  string name = 2;
+  int64 bytes = 3;
+  // in-progress, completed, canceled or failed.
+  string outcome = 4;
+  optional string reason = 5;
+  int64 started_at_ms = 6;
+  optional int64 ended_at_ms = 7;
+}
+
 // Where the agent's mouse goes, in page viewport pixels.
 message BrowserSessionPointer {
   int32 x = 1;
@@ -268,6 +282,7 @@ message BrowserSessionMessage {
     BrowserSessionPointer pointer = 29;
     BrowserSessionAudio audio = 30;
     BrowserSessionAgentAction agent_action = 31;
+    BrowserSessionDownload download = 32;
   }
 }
 

@@ -266,6 +266,14 @@ describe('browser-events Socket.IO delivery', () => {
     ],
     ['audio', { muted: false }, 'audio', 'coalescible', 'browser-audio:s1', { muted: false }],
     [
+      'download',
+      { id: 'g1', name: 'r.csv', bytes: 12, outcome: 'completed', startedAt: 5, endedAt: 9 },
+      'download',
+      'snapshot-recoverable',
+      undefined,
+      { id: 'g1', name: 'r.csv', bytes: 12n, outcome: 'completed', startedAtMs: 5n, endedAtMs: 9n },
+    ],
+    [
       'pointer',
       { x: 10.4, y: 20.6, kind: 'click' },
       'pointer',

@@ -3,7 +3,10 @@ import { existsSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 
-import { DownloadRouter } from '../../services/browser-session/download-routing.js';
+import {
+  DownloadRouter,
+  downloadEventOf,
+} from '../../services/browser-session/download-routing.js';
 import { DOWNLOAD_BYTE_CAP } from '../../services/browser-session/downloads.js';
 import { buildBrowserSession, buildBrowserTab } from '../helpers/builders-agents.js';
 
@@ -129,5 +132,38 @@ describe('DownloadRouter', () => {
       outcome: 'canceled',
       reason: expect.stringContaining('limit'),
     });
+  });
+});
+
+describe('downloadEventOf', () => {
+  test('tells the panel the session, name, size and outcome, never the saved path', () => {
+    const event = downloadEventOf(
+      { sessionId: 's1', threadId: 't1' },
+      {
+        id: 'g1',
+        name: 'r.csv',
+        url: 'u',
+        path: '/data/browser-downloads/k/r.csv',
+        bytes: 4,
+        outcome: 'completed',
+        startedAt: 1,
+        endedAt: 2,
+      },
+    );
+    expect(event).toEqual({
+      type: 'browser-session:download',
+      threadId: '',
+      data: {
+        sessionId: 's1',
+        threadId: 't1',
+        id: 'g1',
+        name: 'r.csv',
+        bytes: 4,
+        outcome: 'completed',
+        startedAt: 1,
+        endedAt: 2,
+      },
+    });
+    expect(JSON.stringify(event)).not.toContain('/data/');
   });
 });

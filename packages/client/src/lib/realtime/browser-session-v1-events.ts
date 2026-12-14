@@ -209,6 +209,8 @@ export function browserSessionEventFromV1(
       };
     case 'audio':
       return { type: 'browser-session:audio', data: { sessionId, muted: payload.value.muted } };
+    case 'download':
+      return downloadEvent(sessionId, payload.value);
     case 'pointer':
       return pointerEvent(sessionId, payload.value);
     case 'agentAction':
@@ -232,4 +234,34 @@ export function browserSessionEventFromV1(
     default:
       return null;
   }
+}
+
+const DOWNLOAD_OUTCOMES = new Set(['in-progress', 'completed', 'canceled', 'failed']);
+
+/** A runner download update (openspec `browser-downloads`); an unknown outcome reads as failed. */
+function downloadEvent(
+  sessionId: string,
+  value: {
+    id: string;
+    name: string;
+    bytes: bigint;
+    outcome: string;
+    reason?: string;
+    startedAtMs: bigint;
+    endedAtMs?: bigint;
+  },
+): BrowserSessionRealtimeEvent {
+  return {
+    type: 'browser-session:download',
+    data: {
+      sessionId,
+      id: value.id,
+      name: value.name,
+      bytes: Number(value.bytes),
+      outcome: DOWNLOAD_OUTCOMES.has(value.outcome) ? value.outcome : 'failed',
+      reason: value.reason || undefined,
+      startedAt: Number(value.startedAtMs),
+      endedAt: value.endedAtMs === undefined ? undefined : Number(value.endedAtMs),
+    },
+  };
 }

@@ -440,4 +440,60 @@ describe('CdpRelayServer', () => {
       await relay.close();
     }
   });
+
+  test('download events reach only the connections of their profile that asked for them', async () => {
+    const { adapter } = createFakeAdapter();
+    const relay = new CdpRelayServer({ instanceId: 'inst-downloads', adapter });
+    const descriptor = await relay.start();
+    const base = `ws://127.0.0.1:${descriptor.port}/${descriptor.token}`;
+    const alice = await openWs(`${base}/profile/alice/devtools/browser`);
+    const bob = await openWs(`${base}/profile/bob/devtools/browser`);
+    const events: Record<string, Array<Record<string, unknown>>> = { alice: [], bob: [] };
+    for (const [name, ws] of [
+      ['alice', alice],
+      ['bob', bob],
+    ] as const) {
+      ws.on('message', (raw) => {
+        const msg = JSON.parse(raw.toString()) as Record<string, unknown>;
+        if (msg.method) events[name]!.push(msg);
+      });
+    }
+    try {
+      const attached = await sendCdp(alice, 1, 'Target.attachToBrowserTarget');
+      const browserSession = (attached.result as { sessionId: string }).sessionId;
+      await sendCdp(
+        alice,
+        2,
+        'Browser.setDownloadBehavior',
+        { behavior: 'allowAndName', downloadPath: '/d', eventsEnabled: true },
+        browserSession,
+      );
+      await sendCdp(bob, 1, 'Browser.setDownloadBehavior', {
+        behavior: 'allowAndName',
+        downloadPath: '/d',
+        eventsEnabled: true,
+      });
+
+      relay.broadcastDownloadEvent('alice', 'Browser.downloadWillBegin', {
+        guid: 'g1',
+        url: 'u',
+        suggestedFilename: 'a.csv',
+      });
+      await sendCdp(alice, 3, 'Target.getTargets');
+      await sendCdp(bob, 2, 'Target.getTargets');
+
+      expect(events.alice).toEqual([
+        {
+          sessionId: browserSession,
+          method: 'Browser.downloadWillBegin',
+          params: { guid: 'g1', url: 'u', suggestedFilename: 'a.csv' },
+        },
+      ]);
+      expect(events.bob).toEqual([]);
+    } finally {
+      alice.close();
+      bob.close();
+      await relay.close();
+    }
+  });
 });

@@ -3,6 +3,7 @@ import { describe, expect, test } from 'bun:test';
 import {
   DEFAULT_TAB_SIZE,
   buildChromeUserAgent,
+  cdpDownloadState,
   computeTabBounds,
   ephemeralPartitionForContext,
   persistentPartitionForUser,
@@ -84,5 +85,13 @@ describe('embedded browser tab policy', () => {
     expect(pickTabSession(undefined, ephemeral, persistent)).toBe('persistent-session');
     expect(pickTabSession('CTX_1', ephemeral, persistent)).toBe('ephemeral-session');
     expect(pickTabSession('CTX_GONE', ephemeral, persistent)).toBeUndefined();
+  });
+
+  test('an Electron download maps to the CDP progress states the runner reads', () => {
+    expect(cdpDownloadState('progressing', false)).toBe('inProgress');
+    expect(cdpDownloadState('interrupted', false)).toBe('inProgress');
+    expect(cdpDownloadState('completed', true)).toBe('completed');
+    expect(cdpDownloadState('cancelled', true)).toBe('canceled');
+    expect(cdpDownloadState('interrupted', true)).toBe('canceled');
   });
 });

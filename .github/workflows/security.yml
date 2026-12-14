@@ -42,10 +42,11 @@ jobs:
       - name: Install dependencies
         run: bun install --frozen-lockfile
 
-      # Secret detection. Scanning all ~6k files takes ~10 minutes, so pull
-      # requests and merge queue groups scan only the files they add or change
-      # against their base (a secret can only enter through those). Pushes to
-      # master and the daily run keep the full scan as the safety net.
+      # Secret detection with betterleaks (pinned and checksum-verified by
+      # scripts/betterleaks.ts, rules and placeholder filter in
+      # .betterleaks.toml). Every event scans every file of the checkout (under
+      # a second). Pull requests and merge queue groups also scan the patches
+      # of their commits, which catches a secret a later commit removed again.
       - name: Check for leaked secrets
         id: secrets
         env:
@@ -53,22 +54,15 @@ jobs:
           PR_BASE_SHA: ${{ github.event.pull_request.base.sha }}
           MERGE_GROUP_BASE_SHA: ${{ github.event.merge_group.base_sha }}
         run: |
+          bun scripts/betterleaks.ts
           case "$EVENT_NAME" in
             pull_request) base="$PR_BASE_SHA" ;;
             merge_group) base="$MERGE_GROUP_BASE_SHA" ;;
             *) base="" ;;
           esac
-          if [ -z "$base" ]; then
-            npx secretlint "**/*"
-            exit 0
+          if [ -n "$base" ]; then
+            bun scripts/betterleaks.ts --since "$base"
           fi
-          git diff -z --name-only --diff-filter=d "$base" HEAD > changed-files
-          count=$(tr -cd '\0' < changed-files | wc -c)
-          echo "Scanning $count changed file(s) against $base"
-          if [ "$count" -eq 0 ]; then
-            exit 0
-          fi
-          xargs -0 npx secretlint < changed-files
         continue-on-error: false
 
       # Dependency vulnerability scanning with Snyk
@@ -89,8 +83,8 @@ jobs:
       #
       # --ignore GHSA-fc5q-39xc-vjpf: picomatch <=4.0.7 ReDoS through repeated
       # extglobs. No patched release exists yet (4.0.7 is the latest). Almost
-      # every path is dev tooling (vite, vitest, storybook, typescript-eslint,
-      # secretlint); the one runtime path is @funny/core -> deepagents ->
+      # every path is dev tooling (vite, vitest, storybook, typescript-eslint);
+      # the one runtime path is @funny/core -> deepagents ->
       # micromatch -> picomatch@2.3.2, where the glob comes from the agent,
       # which can already run shell commands on its runner. Remove this flag
       # once picomatch ships a fix.

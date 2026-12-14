@@ -122,7 +122,7 @@ WITH ISOLATION (proposed):
 | oxlint                      |                    Yes                     |
 | Conflict markers            |                    Yes                     |
 | Console/debugger statements |                    Yes                     |
-| secretlint                  | **No** (security — requires manual review) |
+| Secrets (betterleaks)       | **No** (security — requires manual review) |
 
 ### Configuration
 

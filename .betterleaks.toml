@@ -1,0 +1,48 @@
+# betterleaks configuration (https://github.com/betterleaks/betterleaks).
+# Run it with `bun scripts/betterleaks.ts`, which pins the binary and passes
+# this file with --config.
+#
+# The built-in rules apply. The filter below only drops known placeholders:
+# the generic rules (password, credential URI, API key) fire on fake
+# passwords in tests, examples, docs and UI strings, so they are skipped
+# there. Provider-specific rules (AWS, GitHub, private keys, ...) still apply
+# to every file, tests included, except for the two named fixtures.
+#
+# Before adding a path here, make sure the finding is not a real secret.
+filter = '''
+(
+    filter.matchesAny(finding["rule_id"], [`^generic-`]) &&
+    filter.matchesAny(attributes["path"], [
+        `(^|/)__tests__/`,
+        `\.(test|spec|integration\.test)\.[cm]?[jt]sx?$`,
+        `(^|/)\.env\.example$`,
+        `(?i)\.md$`,
+        `(^|/)docker/`,
+        `(^|/)spikes/`,
+        `(^|/)locales/[^/]+/[^/]+\.json$`,
+        `(^|/)\.github/workflows/e2e\.yml$`,
+        `(^|/)packages/server/src/lib/password-policy\.ts$`,
+        `(^|/)packages/client/src/components/AcceptInvitePage\.tsx$`,
+        `(^|/)packages/shared/src/activities/kinds\.ts$`,
+        `(^|/)packages/shared/src/db/adapters/pg\.ts$`,
+        `(^|/)packages/remote-connector/rust/src/core/execution\.rs$`
+    ])
+)
+||
+filter.matchesAny(attributes["path"], [
+    `(^|/)packages/runner-grpc-harness/fixtures/server-key\.pem$`
+])
+||
+(
+    finding["rule_id"] == "private-key" &&
+    filter.matchesAny(attributes["path"], [`(^|/)packages/client/src/__tests__/components/GithubAppSettings\.test\.tsx$`])
+)
+||
+(
+    finding["rule_id"] == "stripe-access-token" &&
+    finding["secret"] == "sk_test_0123456789"
+)
+'''
+
+[extend]
+useDefault = true

@@ -1,4 +1,4 @@
-import type { ActionJob, ActionRun, ActionStatus, CICheckConclusion } from '@funny/shared';
+import type { ActionJob, ActionRun, ActionStatus, CICheck, CICheckConclusion } from '@funny/shared';
 
 import { fieldsMatchText } from '@/lib/list-text-match';
 
@@ -33,6 +33,26 @@ export function runDurationMs(run: ActionRun, now = Date.now()): number | null {
 
 export function jobDurationMs(job: ActionJob, now = Date.now()): number | null {
   return elapsed(job.started_at, job.completed_at, now);
+}
+
+/**
+ * What a PR check row says about time: how long ago a check that has not
+ * finished started, or how long a finished one took. `null` when GitHub gave
+ * no start (a queued check) or a finished check has no end.
+ */
+type CheckTiming = { kind: 'started'; elapsedMs: number } | { kind: 'took'; durationMs: number };
+
+export function checkTiming(
+  check: Pick<CICheck, 'status' | 'started_at' | 'completed_at'>,
+  now = Date.now(),
+): CheckTiming | null {
+  if (check.status === 'completed') {
+    if (!check.completed_at) return null;
+    const durationMs = elapsed(check.started_at, check.completed_at, now);
+    return durationMs === null ? null : { kind: 'took', durationMs };
+  }
+  const elapsedMs = elapsed(check.started_at, null, now);
+  return elapsedMs === null ? null : { kind: 'started', elapsedMs: Math.max(0, elapsedMs) };
 }
 
 /** `https://github.com/o/r/actions` from any run's URL. */

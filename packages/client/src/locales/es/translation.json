@@ -523,7 +523,19 @@
       "pendingCount": "{{count}} pendientes",
       "rateLimited": "Límite alcanzado",
       "rateLimitedHint": "Se alcanzó el límite de la API de GitHub. Sondeo en pausa.",
-      "openOnGithub": "Abrir PR en GitHub"
+      "openOnGithub": "Abrir PR en GitHub",
+      "toggleChecks": "Mostrar checks de CI",
+      "startedJustNow": "iniciado ahora mismo",
+      "startedAgo": "iniciado hace {{time}}",
+      "state": {
+        "queued": "En cola",
+        "inProgress": "En curso",
+        "success": "Correcto",
+        "failure": "Fallido",
+        "skipped": "Omitido",
+        "cancelled": "Cancelado",
+        "unknown": "Pendiente"
+      }
     },
     "actions": {
       "tab": "Actions",

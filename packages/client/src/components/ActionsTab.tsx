@@ -35,6 +35,7 @@ import { sortChecks } from '@/lib/ci-checks';
 import {
   actionRunMatchesText,
   canRerunFailed,
+  checkTiming,
   EMPTY_ACTION_RUN_FILTERS,
   filterActionRuns,
   hasActiveActionRunFilters,
@@ -47,7 +48,7 @@ import {
   runDurationMs,
 } from '@/lib/github-actions';
 import { listRowClassName, listRowTitleClassName } from '@/lib/list-row-styles';
-import { shortTimeAgo } from '@/lib/thread-utils';
+import { elapsedMinutesLabel, shortTimeAgo } from '@/lib/thread-utils';
 import { cn } from '@/lib/utils';
 import { whilePending } from '@/lib/while-pending';
 
@@ -263,10 +264,12 @@ function PRChecksSection({
     <div className="border-sidebar-border border-b">
       <Collapsible open={open} onOpenChange={setOpen}>
         <div className="flex items-center gap-2 px-3 py-1.5 text-xs">
+          {/* The PR number links to GitHub, so it sits between the two halves of the toggle. */}
           <CollapsibleTrigger asChild>
             <button
               type="button"
-              className="flex min-w-0 flex-1 items-center gap-2 text-left"
+              className="flex shrink-0 items-center gap-2"
+              aria-label={t('review.ci.toggleChecks', 'Show CI checks')}
               data-testid="actions-pr-checks-toggle"
             >
               <ChevronRight
@@ -276,7 +279,16 @@ function PRChecksSection({
                 )}
               />
               <GitPullRequest className="icon-sm text-muted-foreground shrink-0" />
-              <span className="shrink-0 font-medium">#{prNumber}</span>
+            </button>
+          </CollapsibleTrigger>
+          <PRNumberLink prNumber={prNumber} prUrl={prUrl} />
+          <CollapsibleTrigger asChild>
+            <button
+              type="button"
+              className="flex min-w-0 flex-1 items-center gap-2 text-left"
+              tabIndex={-1}
+              data-testid="actions-pr-checks-summary"
+            >
               {detail && checks.length > 0 ? (
                 <CISummaryCounts detail={detail} total={checks.length} />
               ) : (
@@ -315,6 +327,28 @@ function PRChecksSection({
   );
 }
 
+/** `#N`, a link to the pull request on GitHub when its URL is known. */
+function PRNumberLink({ prNumber, prUrl }: { prNumber: number; prUrl?: string }) {
+  if (!prUrl) {
+    return (
+      <span className="shrink-0 font-medium" data-testid="actions-pr-number">
+        #{prNumber}
+      </span>
+    );
+  }
+  return (
+    <a
+      href={prUrl}
+      target="_blank"
+      rel="noopener noreferrer"
+      className="hover:text-foreground shrink-0 font-medium hover:underline"
+      data-testid="actions-pr-number-link"
+    >
+      #{prNumber}
+    </a>
+  );
+}
+
 function CISummaryCounts({ detail, total }: { detail: PRDetail; total: number }) {
   const { t } = useTranslation();
   return (
@@ -346,19 +380,49 @@ function CICheckRow({ check }: { check: CICheck }) {
       <CheckIcon check={check} />
       <span className="truncate">{check.name}</span>
       {check.app_name && <span className="text-muted-foreground shrink-0">({check.app_name})</span>}
+      <div className="min-w-0 flex-1" />
+      <CICheckTime check={check} />
       {check.html_url && (
         <a
           href={check.html_url}
           target="_blank"
           rel="noopener noreferrer"
           aria-label={`Open ${check.name} check details`}
-          className="text-muted-foreground hover:text-foreground ml-auto shrink-0"
+          className="text-muted-foreground hover:text-foreground shrink-0"
           data-testid={`ci-check-link-${check.id}`}
         >
           <ExternalLink className="size-3" />
         </a>
       )}
     </div>
+  );
+}
+
+/** "started 5m ago" while a check runs, its duration once it finished. */
+function CICheckTime({ check }: { check: CICheck }) {
+  const { t } = useTranslation();
+  const timing = checkTiming(check);
+  if (!timing) return null;
+  let label: string;
+  if (timing.kind === 'took') {
+    label = formatActionDuration(timing.durationMs);
+  } else {
+    const minutes = Math.floor(timing.elapsedMs / 60_000);
+    label =
+      minutes < 1
+        ? t('review.ci.startedJustNow', 'started just now')
+        : t('review.ci.startedAgo', {
+            time: elapsedMinutesLabel(minutes, t),
+            defaultValue: 'started {{time}} ago',
+          });
+  }
+  return (
+    <span
+      className="text-muted-foreground shrink-0 tabular-nums"
+      data-testid={`ci-check-time-${check.id}`}
+    >
+      {label}
+    </span>
   );
 }
 

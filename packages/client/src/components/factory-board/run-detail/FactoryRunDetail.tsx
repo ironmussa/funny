@@ -6,6 +6,7 @@
 import { useState } from 'react';
 import { useTranslation } from 'react-i18next';
 
+import { BranchBadge } from '@/components/BranchBadge';
 import { FactoryRunControls } from '@/components/thread/FactoryRunControls';
 import { RegressionProofDetails } from '@/components/thread/FactoryRunProofCard';
 import { LabelBadge } from '@/components/ui/label-badge';
@@ -20,7 +21,12 @@ import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
 import { answerFactoryGate } from '@/data/factory/actions';
 import { useFactoryRunGates } from '@/data/factory/hooks';
 import type { FactoryQueueRun } from '@/lib/api/factory';
-import { factoryRunStateLabel, factoryRunTitle, factoryRunRef } from '@/lib/factory-run-labels';
+import {
+  factoryRunBranchProblemText,
+  factoryRunStateLabel,
+  factoryRunTitle,
+  factoryRunRef,
+} from '@/lib/factory-run-labels';
 import { useThreadById } from '@/lib/thread-selectors';
 import { cn } from '@/lib/utils';
 
@@ -112,6 +118,63 @@ function RunInputs({ run }: { run: FactoryQueueRun }) {
           </div>
         ))}
       </dl>
+    </DetailSection>
+  );
+}
+
+/** One row of the branches section: a label and a branch, or a dash when not known. */
+function BranchRow({ label, branch, id }: { label: string; branch: string | null; id: string }) {
+  return (
+    <div className="contents" data-testid={`factory-run-detail-branch-${id}`}>
+      <dt className="text-muted-foreground">{label}</dt>
+      <dd className="min-w-0">
+        {branch ? <BranchBadge branch={branch} size="sm" /> : <span>—</span>}
+      </dd>
+    </div>
+  );
+}
+
+/**
+ * Where the run's change goes, in full (issue #618): its base, its head, the
+ * base of its pull request as the factory last saw it, and the problem the
+ * server found with them.
+ */
+function RunBranches({ run }: { run: FactoryQueueRun }) {
+  const { t } = useTranslation();
+  const problem = run.branchProblem;
+  return (
+    <DetailSection id="branches" title={t('factoryRunDetail.branches', 'Branches')}>
+      <dl className="grid grid-cols-[auto_1fr] items-center gap-x-3 gap-y-1">
+        <BranchRow
+          id="base"
+          label={t('factoryRunDetail.baseBranch', 'Base')}
+          branch={run.baseBranch}
+        />
+        <BranchRow
+          id="head"
+          label={t('factoryRunDetail.headBranch', 'Head')}
+          branch={run.headBranch}
+        />
+        {run.prUrl && (
+          <BranchRow
+            id="pr-base"
+            label={t('factoryRunDetail.prBase', 'Pull request base')}
+            branch={run.prBase}
+          />
+        )}
+      </dl>
+      {problem && (
+        <p
+          className={cn(
+            'break-words',
+            problem.kind === 'base-missing' ? 'text-status-error' : 'text-status-warning',
+          )}
+          data-testid="factory-run-detail-branch-problem"
+          data-problem={problem.kind}
+        >
+          {factoryRunBranchProblemText(t, problem)}
+        </p>
+      )}
     </DetailSection>
   );
 }
@@ -299,6 +362,7 @@ function FactoryRunDetailBody({
     <div className="flex flex-col gap-4">
       <RunHeader run={run} projectName={projectName} />
       <RunOutcome run={run} dependencies={dependencies} onSelect={onSelect} />
+      <RunBranches run={run} />
       <RunGates run={run} />
       <RunDetailTabs run={run} />
     </div>

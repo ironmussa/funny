@@ -719,3 +719,25 @@ export function factoryRunReviewLabel(
       : t('factory.review.failed', 'Review failed'),
   };
 }
+
+/**
+ * Why a run's branch flow is a problem (issue #618), from the problem the
+ * server decided: the pull request merges elsewhere, or the base is gone.
+ */
+export function factoryRunBranchProblemText(
+  t: TFunction,
+  problem: NonNullable<FactoryRun['branchProblem']>,
+): string {
+  switch (problem.kind) {
+    case 'pr-base-mismatch':
+      return t(
+        'factoryBoard.branchFlow.prBaseMismatch',
+        "The pull request merges into {{prBase}}, not the run's base {{baseBranch}}",
+        { prBase: problem.prBase, baseBranch: problem.baseBranch },
+      );
+    case 'base-missing':
+      return t('factory.wait.baseMissing', 'base branch `{{branch}}` no longer exists on GitHub', {
+        branch: problem.branch,
+      });
+  }
+}

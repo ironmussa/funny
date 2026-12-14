@@ -1,20 +1,22 @@
 /**
  * A run as the server shows it to a reader (the board, the agent's tools):
- * its stored reason decoded, the controls it offers now and whether it is in
- * delivery, decided from the
+ * its stored reason decoded, the controls it offers now, whether it is in
+ * delivery and its branch flow (head branch, problem), decided from the
  * stored run (openspec factory-run-vocabulary). Readers word them; they do
  * not decide them again.
  */
 
 import {
   decodeFactoryRunReason,
+  factoryRunBranchProblem,
   isFactoryRunInDelivery,
   offeredFactoryRunControls,
+  type FactoryRunBranchProblem,
   type FactoryRunControl,
   type FactoryRunReason,
 } from '@funny/shared/contracts/factory';
 
-import type { FactoryRunView } from '../runs/index.js';
+import { factoryRunBranch, type FactoryRunView } from '../runs/index.js';
 import { replacementOf } from './factory-replaced-pr.js';
 
 /** What a reader gets besides the stored run. */
@@ -23,6 +25,10 @@ export interface FactoryRunOffers {
   controls: FactoryRunControl[];
   /** Whether it waits on its open pull request (`isFactoryRunInDelivery`, openspec factory-delivery). */
   delivery: boolean;
+  /** The branch its agent pushes (`factoryRunBranch`), so a reader never derives it. */
+  headBranch: string;
+  /** A problem with where its change goes (`factoryRunBranchProblem`, issue #618), or null. */
+  branchProblem: FactoryRunBranchProblem | null;
 }
 
 /**
@@ -41,6 +47,8 @@ export function withRunOffers<R extends FactoryRunView>(
       replacement: replacement ? { prUrl: replacement.prUrl } : null,
     }),
     delivery: isFactoryRunInDelivery(run),
+    headBranch: factoryRunBranch(run),
+    branchProblem: factoryRunBranchProblem(run),
   };
 }
 

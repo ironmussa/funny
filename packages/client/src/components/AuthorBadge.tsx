@@ -30,6 +30,7 @@ export interface AuthorBadgeProps {
   githubLogin?: string | null;
   className?: string;
   children?: ReactNode;
+  'data-testid'?: string;
 }
 
 /** The author's avatar, or the first letter of the name while there is no image. */
@@ -115,6 +116,7 @@ export function AuthorBadge({
   githubLogin,
   className,
   children,
+  'data-testid': testId = 'author-badge',
 }: AuthorBadgeProps) {
   const badge = variant === 'badge';
   const emailUrl = useEmailAvatarUrl(email, avatarUrl);
@@ -130,7 +132,7 @@ export function AuthorBadge({
       href && 'hover:text-foreground cursor-pointer hover:underline',
       className,
     ),
-    'data-testid': 'author-badge',
+    'data-testid': testId,
     'data-variant': variant,
   };
   const content = (

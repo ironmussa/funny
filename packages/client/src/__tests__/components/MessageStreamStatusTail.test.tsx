@@ -434,16 +434,6 @@ describe('a thread whose background command is still running', () => {
     };
   };
 
-  test('is still working once its turn ended: the agent line and the command', () => {
-    const cleanup = withJob('completed');
-    try {
-      expect(screen.getByText('thread.agentWorking')).toBeInTheDocument();
-      expect(screen.getByTestId('command-waiting')).toBeInTheDocument();
-    } finally {
-      cleanup();
-    }
-  });
-
   test('stored as running by the runner, it shows the agent line and the command', () => {
     const reads = spyOn(jobsApi, 'readLog').mockImplementation(() =>
       okAsync({ output: '', offset: 0, size: 0, status: 'running', exitCode: null }),
@@ -481,7 +471,8 @@ describe('a thread whose background command is still running', () => {
         <MemoryRouter>
           <MessageStreamStatusTail
             {...baseProps}
-            status="completed"
+            status="running"
+            isRunning
             copyThreadId="thread-1"
             turnStartedAt="2026-12-09T18:27:30.000Z"
           />

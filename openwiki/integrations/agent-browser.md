@@ -43,6 +43,7 @@ Openspec change `browser-downloads`.
   - The desktop relay produces the same events from Electron's `DownloadItem` (`tab-manager.ts`), and only the connections of the tab's profile receive them.
 - **Sessions:** `browser-session/download-routing.ts` gives each download to the session whose tab (or a background tab it left behind) started it. A session keeps its last 50 downloads, and one that passes 1 GB is canceled.
 - **Agent:** every `funny_browser` tool result ends with the downloads that started or ended since the agent's previous call: name, size and saved path, or "still downloading". The agent reads the file with its file tools.
+- **Panel:** each change becomes a `browser-session:download` event (`browser.v1` `download`, field 32), carrying the name, size and outcome but never the path. The Browser Panel lists the session's downloads behind a button in its control bar (`BrowserDownloadsMenu`, `stores/browser-downloads-store.ts`). _Save_ fetches `GET /api/browser-session/:sessionId/downloads/:downloadId` from the open thread's runner (`urlInThread`). The runner looks the file up in the session's own records, never from a client path, and serves it as an attachment.
 - **Retention:** files older than `FUNNY_DOWNLOAD_RETENTION_DAYS` (default 7, `0` keeps them) are removed by the hourly sweep in `capture-retention.ts`. _Clear browser profile_ also deletes the user's downloads.
 - Read-only threads have no `funny_browser` tools, so they never download.
 

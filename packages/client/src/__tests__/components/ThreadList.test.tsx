@@ -292,6 +292,174 @@ describe('ThreadList', () => {
     expect(screen.getByTestId('thread-scratch-badge-scratch-1')).toBeInTheDocument();
   });
 
+  describe('pinned group', () => {
+    const rowIds = () => getVisibleThreadRows().map((el) => el.dataset.testid);
+    const pinnedRowIds = () =>
+      Array.from(
+        screen.getByTestId('sidebar-pinned-list').querySelectorAll('[data-testid^="thread-item-"]'),
+      )
+        .map((el) => el.getAttribute('data-testid'))
+        .filter((id) => rowIds().includes(id ?? undefined));
+
+    test('lists pinned threads under a Pinned header above the unpinned ones, in order', () => {
+      useThreadStore.setState(
+        withThreadIndex({
+          ...seedThreads({
+            p1: [
+              makeThread('old', { status: 'completed', completedAt: '2026-01-01T00:00:00.000Z' }),
+              makeThread('pin-old', {
+                status: 'completed',
+                pinned: true,
+                completedAt: '2026-01-02T00:00:00.000Z',
+              }),
+              makeThread('new', { status: 'completed', completedAt: '2026-01-05T00:00:00.000Z' }),
+              makeThread('pin-new', {
+                status: 'completed',
+                pinned: true,
+                completedAt: '2026-01-04T00:00:00.000Z',
+              }),
+              makeThread('mid', { status: 'completed', completedAt: '2026-01-03T00:00:00.000Z' }),
+            ],
+          }),
+          scratchThreadIds: [],
+        }),
+      );
+
+      renderWithProviders(<ThreadList {...noopHandlers} />);
+
+      expect(screen.getByTestId('sidebar-pinned-header')).toHaveTextContent('Pinned');
+      expect(rowIds()).toEqual([
+        'thread-item-pin-new',
+        'thread-item-pin-old',
+        'thread-item-new',
+        'thread-item-mid',
+        'thread-item-old',
+      ]);
+      expect(pinnedRowIds()).toEqual(['thread-item-pin-new', 'thread-item-pin-old']);
+      const divider = screen.getByTestId('sidebar-pinned-divider');
+      // The divider sits between the last pinned row and the first unpinned one.
+      expect(
+        screen.getByTestId('sidebar-pinned-list').compareDocumentPosition(divider) &
+          Node.DOCUMENT_POSITION_FOLLOWING,
+      ).toBeTruthy();
+      expect(
+        divider.compareDocumentPosition(screen.getByTestId('thread-item-new')) &
+          Node.DOCUMENT_POSITION_FOLLOWING,
+      ).toBeTruthy();
+    });
+
+    test('shows no Pinned header or divider when nothing is pinned', () => {
+      useThreadStore.setState(
+        withThreadIndex({
+          ...seedThreads({
+            p1: [
+              makeThread('a', { status: 'completed', completedAt: '2026-01-01T00:00:00.000Z' }),
+              makeThread('b', { status: 'completed', completedAt: '2026-01-02T00:00:00.000Z' }),
+            ],
+          }),
+          scratchThreadIds: [],
+        }),
+      );
+
+      renderWithProviders(<ThreadList {...noopHandlers} />);
+
+      expect(screen.queryByTestId('sidebar-pinned-header')).not.toBeInTheDocument();
+      expect(screen.queryByTestId('sidebar-pinned-divider')).not.toBeInTheDocument();
+      expect(rowIds()).toEqual(['thread-item-b', 'thread-item-a']);
+    });
+
+    test('shows no divider when every thread is pinned', () => {
+      useThreadStore.setState(
+        withThreadIndex({
+          ...seedThreads({
+            p1: [
+              makeThread('a', { status: 'completed', pinned: true }),
+              makeThread('b', { status: 'completed', pinned: true }),
+            ],
+          }),
+          scratchThreadIds: [],
+        }),
+      );
+
+      renderWithProviders(<ThreadList {...noopHandlers} />);
+
+      expect(screen.getByTestId('sidebar-pinned-header')).toBeInTheDocument();
+      expect(screen.queryByTestId('sidebar-pinned-divider')).not.toBeInTheDocument();
+    });
+
+    test('puts pinned scratch threads in the same Pinned group', () => {
+      const scratch = makeThread('scratch-pin', {
+        isScratch: true,
+        projectId: '',
+        status: 'completed',
+        pinned: true,
+        completedAt: '2026-01-01T00:00:00.000Z',
+      });
+      const projectPin = makeThread('p-pin', {
+        status: 'completed',
+        pinned: true,
+        completedAt: '2026-01-03T00:00:00.000Z',
+      });
+      const other = makeThread('p-other', {
+        status: 'completed',
+        completedAt: '2026-01-05T00:00:00.000Z',
+      });
+      useThreadStore.setState(
+        withThreadIndex({
+          threadsById: { 'scratch-pin': scratch, 'p-pin': projectPin, 'p-other': other },
+          threadIdsByProject: { p1: ['p-pin', 'p-other'] },
+          scratchThreadIds: ['scratch-pin'],
+        }),
+      );
+
+      renderWithProviders(<ThreadList {...noopHandlers} />);
+
+      expect(pinnedRowIds()).toEqual(['thread-item-p-pin', 'thread-item-scratch-pin']);
+      expect(rowIds()).toEqual([
+        'thread-item-p-pin',
+        'thread-item-scratch-pin',
+        'thread-item-p-other',
+      ]);
+    });
+
+    test('a thread moves between the groups as soon as its pin changes', () => {
+      const a = makeThread('a', { status: 'completed', completedAt: '2026-01-02T00:00:00.000Z' });
+      const b = makeThread('b', { status: 'completed', completedAt: '2026-01-01T00:00:00.000Z' });
+      const seed = (rows: Thread[]) =>
+        useThreadStore.setState(
+          withThreadIndex({ ...seedThreads({ p1: rows }), scratchThreadIds: [] }),
+        );
+      seed([a, b]);
+
+      renderWithProviders(<ThreadList {...noopHandlers} />);
+      expect(screen.queryByTestId('sidebar-pinned-header')).not.toBeInTheDocument();
+
+      act(() => seed([a, { ...b, pinned: true }]));
+      expect(pinnedRowIds()).toEqual(['thread-item-b']);
+      expect(rowIds()).toEqual(['thread-item-b', 'thread-item-a']);
+
+      act(() => seed([a, b]));
+      expect(screen.queryByTestId('sidebar-pinned-header')).not.toBeInTheDocument();
+      expect(rowIds()).toEqual(['thread-item-a', 'thread-item-b']);
+    });
+
+    test('the done list never shows a Pinned header', () => {
+      useThreadStore.setState(
+        withThreadIndex({
+          ...seedThreads({
+            p1: [makeThread('done-pin', { status: 'completed', stage: 'done', pinned: true })],
+          }),
+          scratchThreadIds: [],
+        }),
+      );
+
+      renderWithProviders(<ThreadList {...noopHandlers} variant="done" />);
+
+      expect(screen.getByTestId('thread-item-done-pin')).toBeInTheDocument();
+      expect(screen.queryByTestId('sidebar-pinned-header')).not.toBeInTheDocument();
+    });
+  });
+
   test('renders a thread once when stale state lists it in project and scratch buckets', () => {
     const thread = makeThread('dupe-1', {
       status: 'completed',

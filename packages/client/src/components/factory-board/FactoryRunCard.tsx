@@ -478,6 +478,7 @@ function ThreadFactoryRunCard({
   run,
   thread,
   projectName,
+  now,
   gitStatus,
   testId,
   stepTime,
@@ -491,6 +492,7 @@ function ThreadFactoryRunCard({
   run: Props['run'];
   thread: ComponentProps<typeof KanbanCard>['thread'];
   projectName: Props['projectName'];
+  now: number;
   gitStatus: ComponentProps<typeof KanbanCard>['gitStatus'];
   testId: string;
   stepTime: ReactNode;
@@ -513,7 +515,10 @@ function ThreadFactoryRunCard({
       testId={testId}
       menuItems={menuItems}
       menuEndItems={threadItems}
-      time={stepTime ? null : undefined}
+      // The run's own time (when it ended, was admitted or sent), the one its
+      // column sorts by, never the thread's: a run merges long after its
+      // implementing thread finished.
+      time={stepTime ? null : timeAgo(factoryRunActivityAt(run), t, now)}
       title={factoryRunCardTitle(t, run, thread.title)}
       status={status}
       // No powerline: each of the run's threads has its own worktree and diff,
@@ -627,6 +632,7 @@ export const FactoryRunCard = memo(function FactoryRunCard({
         run={run}
         thread={thread}
         projectName={projectName}
+        now={now}
         gitStatus={withRunPullRequest(gitStatus, run, thread.id, prState)}
         testId={testId}
         stepTime={stepTime}

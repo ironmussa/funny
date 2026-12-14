@@ -156,7 +156,7 @@ async function relabelRunIssue(
   engine: FactoryEngine,
   run: FactoryRunView,
   labels: (factoryLabel: string) => { remove?: string; add?: string } | null,
-  why: 'stopped' | 'put on hold' | 'released',
+  why: 'stopped' | 'put on hold' | 'released' | 'retried',
 ): Promise<void> {
   if (run.issueNumber === null) return;
   const factory = await getWatchedFactory(run.factoryId);
@@ -189,6 +189,16 @@ const markIssueOnHold = (engine: FactoryEngine, run: FactoryRunView) =>
     (label) => ({ ...(label && { remove: label }), add: FACTORY_ON_HOLD_LABEL }),
     'put on hold',
   );
+
+/**
+ * A stopped run a member retries: a run the factory took by its label gets
+ * the label back (Stop took it off), or the watcher drops it from the queue
+ * at its next poll. Best effort, like taking it off.
+ */
+async function relabelRetriedIssue(engine: FactoryEngine, run: FactoryRunView): Promise<void> {
+  if (run.state !== 'stopped' || run.source !== 'label') return;
+  await relabelRunIssue(engine, run, (label) => (label ? { add: label } : null), 'retried');
+}
 
 /**
  * A run released from hold: the on-hold label comes off its issue, and a run
@@ -457,7 +467,7 @@ function reopenRun(
           }
           return errAsync<undefined, FactoryRunControlError>({
             kind: 'conflict',
-            message: 'Only a failed run, or one waiting for you, can be retried.',
+            message: 'Only a failed or stopped run, or one waiting for you, can be retried.',
           });
         }),
   );
@@ -493,7 +503,7 @@ function retriaged(
           ResultAsync.fromSafePromise(releaseSpecOf(run)).map(() => undefined)
         : errAsync<undefined, FactoryRunControlError>({
             kind: 'conflict',
-            message: 'Only a failed run, or one waiting for you, can be retried.',
+            message: 'Only a failed or stopped run, or one waiting for you, can be retried.',
           }),
     );
 }
@@ -561,7 +571,11 @@ export function createFactoryRunControl(
         .andThen((run) => offering('retry', run))
         .andThen((run) =>
           // A run parked on its issue (or its spec) has done no work to keep: it is triaged again.
-          PARKED_BEFORE_WORK.has(run.state) ? retriaged(runs, run) : reopened(run, options),
+          PARKED_BEFORE_WORK.has(run.state)
+            ? retriaged(runs, run)
+            : ResultAsync.fromSafePromise(relabelRetriedIssue(engine, run)).andThen(() =>
+                reopened(run, options),
+              ),
         )
         .andThen(() => {
           wake(engine, factoryId);
@@ -586,10 +600,12 @@ export function createFactoryRunControl(
     },
 
     /**
-     * A member says the run needs nothing more: one that ended as `no_change`
-     * (they agree with the agent) or `stopped` (e.g. its issue was closed as a
-     * duplicate) and stayed on the board for a person becomes `done`. Nothing
-     * else is touched: the issue stays as it is on GitHub.
+     * Archive (the board's word; the control is `mark-done`): a member says
+     * the run needs nothing more. One that ended as `no_change` (they agree
+     * with the agent) or `stopped` (e.g. its issue was closed as a duplicate)
+     * and stayed on the board for a person becomes `done`, and a run the
+     * factory took by its label has the label taken off its issue, so
+     * automatic mode does not take the issue again. Best effort for the label.
      */
     markDone(
       factoryId: string,
@@ -603,11 +619,12 @@ export function createFactoryRunControl(
             .mapErr(storage)
             .andThen((written) =>
               written
-                ? reread(runId)
+                ? ResultAsync.fromSafePromise(releaseStoppedIssue(run, engine)).andThen(() =>
+                    reread(runId),
+                  )
                 : errAsync<FactoryRunView, FactoryRunControlError>({
                     kind: 'conflict',
-                    message:
-                      'Only a run that ended with no change or was stopped can be marked as done.',
+                    message: 'Only a run that ended with no change or was stopped can be archived.',
                   }),
             ),
         );

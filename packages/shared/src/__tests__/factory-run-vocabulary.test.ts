@@ -155,7 +155,8 @@ describe('the controls a run offers', () => {
     ['waiting_human', ['retry', 'stop', 'hold']],
     ['failed', ['retry', 'hold']],
     ['no_change', ['retry', 'mark-done', 'hold']],
-    ['stopped', ['mark-done', 'hold']],
+    // Stop ends a run, and a retry takes it up again (issue #611).
+    ['stopped', ['retry', 'mark-done', 'hold']],
     ['merged', []],
     ['done', []],
     ['on_hold', ['stop', 'release']],
@@ -184,7 +185,7 @@ describe('the controls a run offers', () => {
   test('a replaced run that ended with a pull request of its own offers to close it', () => {
     const replaced = { replacement: { prUrl: 'https://github.com/o/r/pull/9' } };
     expect(offered({ state: 'stopped', prUrl: 'https://github.com/o/r/pull/7' }, replaced)).toEqual(
-      ['mark-done', 'hold', 'close-replaced-pr'],
+      ['retry', 'mark-done', 'hold', 'close-replaced-pr'],
     );
     // The newer run works on the same pull request.
     expect(

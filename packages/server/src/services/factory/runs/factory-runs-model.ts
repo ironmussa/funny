@@ -145,13 +145,14 @@ export const REOPENABLE_STATES = ['failed', 'waiting_human'] as const satisfies 
 
 /**
  * States a run can be reopened (retried or taken over) from: the ones above,
- * and a run that ended with no change (a person may disagree with the agent).
+ * a run that ended with no change (a person may disagree with the agent), and
+ * a stopped one (retried only, never taken over: `reopenableByThread`).
  * A run parked on its issue or spec is triaged again instead
  * (`FACTORY_RUN_PARKED_BEFORE_WORK_STATES`); both make the contract's
  * `FACTORY_RUN_RETRYABLE_STATES`.
  */
 export const RETRYABLE_STATES = FACTORY_RUN_RETRYABLE_STATES.filter(
-  (state): state is (typeof REOPENABLE_STATES)[number] | 'no_change' =>
+  (state): state is (typeof REOPENABLE_STATES)[number] | 'no_change' | 'stopped' =>
     !FACTORY_RUN_PARKED_BEFORE_WORK_STATES.some((parked) => parked === state),
 );
 

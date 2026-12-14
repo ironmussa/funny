@@ -2320,7 +2320,6 @@
       "runnerInterrupted": "O runner reiniciou ou ficou offline enquanto o agente trabalhava nesta etapa. A execução mantém a etapa: o factory retoma o agente quando o runner volta, demore o que demorar."
     },
     "approveMerge": "Aprovar e fazer merge",
-    "markDone": "Marcar como concluído",
     "lintCleanup": "Limpeza de lint",
     "lintCleanupOff": "Não é limpeza de lint",
     "lintCleanupTitle": "Tratar esta execução como limpeza de lint de novo?",
@@ -2410,7 +2409,12 @@
       "notSent": "não está no factory",
       "failed": "a execução dela falhou",
       "circular": "circular"
-    }
+    },
+    "archive": "Arquivar",
+    "archiveTitle": "Arquivar esta execução?",
+    "archiveBody": "Ela sai do quadro, e o rótulo do factory sai da issue para que o factory não a pegue de novo. O pull request e as threads ficam como estão.",
+    "stopTitle": "Parar esta execução?",
+    "stopBody": "A execução termina: os agentes param e o rótulo do factory sai da issue. O pull request e o branch são mantidos, e você pode tentar de novo depois para retomá-la."
   },
   "projectSecrets": {
     "title": "Segredos",

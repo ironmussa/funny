@@ -2354,7 +2354,6 @@
       "runnerInterrupted": "El runner se reinició o se desconectó mientras el agente trabajaba en este paso. La ejecución conserva su paso: el factory reanuda el agente cuando el runner vuelve, tarde lo que tarde."
     },
     "approveMerge": "Aprobar y hacer merge",
-    "markDone": "Marcar como hecho",
     "lintCleanup": "Limpieza de lint",
     "lintCleanupOff": "No es limpieza de lint",
     "lintCleanupTitle": "¿Volver a tratar esta ejecución como limpieza de lint?",
@@ -2444,7 +2443,12 @@
       "notSent": "no está en el factory",
       "failed": "su corrida falló",
       "circular": "circular"
-    }
+    },
+    "archive": "Archivar",
+    "archiveTitle": "¿Archivar esta corrida?",
+    "archiveBody": "Sale del tablero, y la etiqueta del factory se quita de su issue para que el factory no la vuelva a tomar. Su pull request y sus hilos quedan como están.",
+    "stopTitle": "¿Detener esta corrida?",
+    "stopBody": "La corrida termina: sus agentes se detienen y la etiqueta del factory se quita de su issue. Se conservan su pull request y su rama, y puedes reintentarla después para retomarla."
   },
   "projectSecrets": {
     "title": "Secretos",

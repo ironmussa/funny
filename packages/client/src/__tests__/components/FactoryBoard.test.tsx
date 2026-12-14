@@ -668,22 +668,35 @@ describe('FactoryBoard', () => {
   });
 
   // The agent found nothing to change: the member agrees from the card's menu.
-  test('a run that ended with no change offers "Mark as done" next to Retry', async () => {
+  test('a run that ended with no change offers Archive next to Retry, after a confirmation', async () => {
     renderBoard([queueRun('r1', 'no_change', { completedAt: recent() })]);
     const card = screen.getByTestId('factory-board-card-r1');
     fireEvent.click(within(card).getByTestId('factory-board-more-r1'));
     expect(await screen.findByTestId('factory-board-retry-r1')).toBeTruthy();
-    fireEvent.click(screen.getByTestId('factory-board-mark-done-r1'));
+    const archive = screen.getByTestId('factory-board-mark-done-r1');
+    expect(archive.textContent).toContain('Archive');
+    fireEvent.click(archive);
+    expect(mocks.markDone).not.toHaveBeenCalled();
+    fireEvent.click(await screen.findByTestId('confirm-dialog-confirm'));
     expect(mocks.markDone).toHaveBeenCalledWith('p1', 'r1');
     expect(mocks.control).not.toHaveBeenCalled();
   });
 
   // #532: its issue was closed as a duplicate; nothing else takes the run out of "Needs a person".
-  test('a stopped run offers "Mark as done"', async () => {
-    renderBoard([queueRun('r1', 'stopped', { completedAt: recent(), threadIds: ['t1'] })]);
+  // #611: Stop ended a run with no way back; a stopped run is retried too.
+  test('a stopped run offers Retry and Archive', async () => {
+    renderBoard([
+      queueRun('r1', 'stopped', {
+        completedAt: recent(),
+        threadIds: ['t1'],
+        controls: ['retry', 'mark-done', 'hold'],
+      }),
+    ]);
     const card = screen.getByTestId('factory-board-card-r1');
     fireEvent.click(within(card).getByTestId('factory-board-more-r1'));
-    fireEvent.click(await screen.findByTestId('factory-board-mark-done-r1'));
+    expect(await screen.findByTestId('factory-board-retry-r1')).toBeTruthy();
+    fireEvent.click(screen.getByTestId('factory-board-mark-done-r1'));
+    fireEvent.click(await screen.findByTestId('confirm-dialog-confirm'));
     expect(mocks.markDone).toHaveBeenCalledWith('p1', 'r1');
   });
 
@@ -733,6 +746,19 @@ describe('FactoryBoard', () => {
     expect(mocks.release).toHaveBeenCalledWith('p1', 'r1');
     // A held run may also be given up (openspec factory-run-vocabulary).
     expect(screen.getByTestId('factory-board-stop-r1')).toBeTruthy();
+  });
+
+  // #611: a member pressed Stop expecting a pause, and the run ended. Stop now
+  // says what it does, and that the run can be retried, before it happens.
+  test('Stop says the run ends and can be retried, and stops only once confirmed', async () => {
+    renderBoard([queueRun('r1', 'working')]);
+    const card = screen.getByTestId('factory-board-card-r1');
+    fireEvent.click(within(card).getByTestId('factory-board-more-r1'));
+    fireEvent.click(await screen.findByTestId('factory-board-stop-r1'));
+    expect(mocks.control).not.toHaveBeenCalled();
+    expect(document.body.textContent).toContain('you can retry it later');
+    fireEvent.click(await screen.findByTestId('confirm-dialog-confirm'));
+    expect(mocks.control).toHaveBeenCalledWith('stop', 'p1', 'r1');
   });
 
   test('a run that ended done is in the Done column', () => {

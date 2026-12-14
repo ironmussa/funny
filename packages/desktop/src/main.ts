@@ -10,6 +10,7 @@ import { registerDesktopIpcHandlers } from './ipc-handlers.js';
 import { DesktopProcessManager, resolveServerBinaryPath } from './process-manager.js';
 import { ServerRecoveryController } from './recovery.js';
 import { CdpRelayServer } from './relay/cdp-relay.js';
+import { DEFAULT_PROFILE_KEY } from './relay/types.js';
 import {
   loadDesktopSettings,
   resolveDataDir,
@@ -54,14 +55,14 @@ async function bootstrap(): Promise<void> {
     tabManager = new EmbeddedTabManager({
       window: mainWindow,
       onTabCreated: (tab) => relayServer?.announceTab(tab),
-      onTabClosed: (targetId) => relayServer?.notifyTabDestroyed(targetId),
+      onTabClosed: (targetId, profileKey) => relayServer?.notifyTabDestroyed(targetId, profileKey),
       onDownloadEvent: (profileKey, method, params) =>
         relayServer?.broadcastDownloadEvent(profileKey, method, params),
     });
     const manager = tabManager;
     await clearLegacyDefaultProfileOnce({
       dataDir,
-      clearDefaultProfile: () => manager.clearProfile(),
+      clearDefaultProfile: () => manager.clearProfile(DEFAULT_PROFILE_KEY),
     }).catch((error: Error) => {
       // No marker is written, so the next start tries again.
       console.warn('[desktop] could not clear the legacy shared browser profile:', error.message);

@@ -20,11 +20,11 @@
 
 ## 5. Browser Panel
 
-- [ ] 5.1 Add the `download` event to the `browser.v1` contract and emit it on each record change. Verify with a contract test and a runtime test that the event carries id, name, size and outcome and never a path outside the user's folder.
-- [ ] 5.2 Add the runner route that streams a completed download by session and download id, as an attachment, resolving the id against the session's records. Verify with route tests: a completed file is served; an unknown id, another user's session or an in-progress download get 404.
-- [ ] 5.3 Show the session's downloads in the Browser Panel (newest first, name, size, outcome, a Save button with `data-testid`s) from `browser-panel-store`. Verify with component tests for in-progress, completed (Save calls the route) and canceled rows.
+- [x] 5.1 Add the `download` event to the `browser.v1` contract and emit it on each record change. Verify with a contract test and a runtime test that the event carries id, name, size and outcome and never a path outside the user's folder.
+- [x] 5.2 Add the runner route that streams a completed download by session and download id, as an attachment, resolving the id against the session's records. Verify with route tests: a completed file is served; an unknown id, another user's session or an in-progress download get 404.
+- [x] 5.3 Show the session's downloads in the Browser Panel (newest first, name, size, outcome, a Save button with `data-testid`s) from `browser-panel-store`. Verify with component tests for in-progress, completed (Save calls the route) and canceled rows.
 
 ## 6. Retention and docs
 
 - [x] 6.1 Add `FUNNY_DOWNLOAD_RETENTION_DAYS` (7) to `@funny/shared/lib/retention` and clear the user's downloads folder when the browser profile is cleared. Verify with unit tests for the retention sweep and the profile clear.
-- [ ] 6.2 Document downloads in `openwiki` (browser sessions page) and verify the links resolve; run `bun run lint`, `bun run typecheck` and the runtime, desktop and client suites.
+- [x] 6.2 Document downloads in `openwiki` (browser sessions page) and verify the links resolve; run `bun run lint`, `bun run typecheck` and the runtime, desktop and client suites.

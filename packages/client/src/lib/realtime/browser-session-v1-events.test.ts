@@ -75,6 +75,53 @@ describe('browserSessionEventFromV1', () => {
       { type: 'browser-session:audio', data: { sessionId: 's1', muted: false } },
     ],
     [
+      'a completed download',
+      {
+        case: 'download',
+        value: {
+          id: 'g1',
+          name: 'r.csv',
+          bytes: 12n,
+          outcome: 'completed',
+          startedAtMs: 5n,
+          endedAtMs: 9n,
+        },
+      },
+      {
+        type: 'browser-session:download',
+        data: {
+          sessionId: 's1',
+          id: 'g1',
+          name: 'r.csv',
+          bytes: 12,
+          outcome: 'completed',
+          reason: undefined,
+          startedAt: 5,
+          endedAt: 9,
+        },
+      },
+    ],
+    [
+      'a download with an unknown outcome reads as failed',
+      {
+        case: 'download',
+        value: { id: 'g2', name: 'x', bytes: 0n, outcome: 'weird', startedAtMs: 1n },
+      },
+      {
+        type: 'browser-session:download',
+        data: {
+          sessionId: 's1',
+          id: 'g2',
+          name: 'x',
+          bytes: 0,
+          outcome: 'failed',
+          reason: undefined,
+          startedAt: 1,
+          endedAt: undefined,
+        },
+      },
+    ],
+    [
       'viewport',
       { case: 'viewport', value: { width: 1280, height: 720 } },
       { type: 'browser-session:viewport', data: { sessionId: 's1', width: 1280, height: 720 } },

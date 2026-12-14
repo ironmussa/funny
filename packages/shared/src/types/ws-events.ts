@@ -40,6 +40,7 @@ import type {
   WSBrowserSessionAgentActionData,
   WSBrowserSessionNavigatedData,
   WSBrowserSessionAudioData,
+  WSBrowserSessionDownloadData,
 } from './browser-session.js';
 import type { WSGitStatusData, WSGitRefsUpdatedData, WSGitWorkflowProgressData } from './git.js';
 import type { ImageAttachment } from './messages.js';
@@ -548,7 +549,8 @@ export type WSEvent =
       data: WSBrowserSessionAgentActionData;
     }
   | { type: 'browser-session:navigated'; threadId: ''; data: WSBrowserSessionNavigatedData }
-  | { type: 'browser-session:audio'; threadId: ''; data: WSBrowserSessionAudioData };
+  | { type: 'browser-session:audio'; threadId: ''; data: WSBrowserSessionAudioData }
+  | { type: 'browser-session:download'; threadId: ''; data: WSBrowserSessionDownloadData };
 
 export interface WSOrgMemberData {
   organizationId: string;

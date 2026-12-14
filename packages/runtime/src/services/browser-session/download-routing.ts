@@ -4,8 +4,11 @@
  * the tab's target id, so it belongs to the session whose tab (or a background
  * tab it left behind) has that id. Later progress events carry only the guid.
  */
+import type { WSBrowserSessionDownloadData, WSEvent } from '@funny/shared';
+
 import { metric } from '../../lib/telemetry.js';
 import type { DownloadEvent } from '../browser-automation/download-capture.js';
+import { wsBroker } from '../ws-broker.js';
 import {
   DOWNLOAD_BYTE_CAP,
   type DownloadRecord,
@@ -114,6 +117,7 @@ export function sessionDownloadRouter(
     dirOf: (userId) => downloadsDirFor(userId),
     cancel: (userId, guid) => hosts.cancelDownload(userId, guid),
     onChange: (session, record) => {
+      wsBroker.emitToUser(session.userId, downloadEventOf(session, record));
       if (record.outcome === 'in-progress') return;
       metric('browser_session.downloads', 1, {
         type: 'sum',
@@ -121,4 +125,23 @@ export function sessionDownloadRouter(
       });
     },
   });
+}
+
+/** The panel's event for a session download: no path (the file stays on the runner). */
+export function downloadEventOf(
+  session: Pick<BrowserSession, 'sessionId' | 'threadId'>,
+  record: DownloadRecord,
+): Extract<WSEvent, { type: 'browser-session:download' }> {
+  const data: WSBrowserSessionDownloadData = {
+    sessionId: session.sessionId,
+    id: record.id,
+    name: record.name,
+    bytes: record.bytes,
+    outcome: record.outcome,
+    startedAt: record.startedAt,
+  };
+  if (session.threadId) data.threadId = session.threadId;
+  if (record.reason) data.reason = record.reason;
+  if (record.endedAt !== undefined) data.endedAt = record.endedAt;
+  return { type: 'browser-session:download', threadId: '', data };
 }

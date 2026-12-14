@@ -238,6 +238,25 @@ export interface WSBrowserSessionNavigatedData {
   url: string;
 }
 
+/** What became of a browser session download (openspec `browser-downloads`). */
+export type BrowserSessionDownloadOutcome = 'in-progress' | 'completed' | 'canceled' | 'failed';
+
+/**
+ * A download of the session's page started or ended. The file stays on the
+ * runner: the panel fetches a completed one by `id`, never by path.
+ */
+export interface WSBrowserSessionDownloadData {
+  sessionId: string;
+  threadId?: string;
+  id: string;
+  name: string;
+  bytes: number;
+  outcome: BrowserSessionDownloadOutcome;
+  reason?: string;
+  startedAt: number;
+  endedAt?: number;
+}
+
 /** The session's page audio was turned on or off. */
 export interface WSBrowserSessionAudioData {
   sessionId: string;

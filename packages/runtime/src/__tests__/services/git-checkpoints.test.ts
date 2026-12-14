@@ -1,6 +1,6 @@
 import { afterEach, describe, expect, test } from 'bun:test';
 import { execFileSync } from 'node:child_process';
-import { mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
+import { mkdir, mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 
@@ -10,6 +10,7 @@ import {
   pruneGitCheckpoints,
   removeThreadCheckpoints,
   restoreGitCheckpoint,
+  SNAPSHOT_MAX_UNTRACKED_BYTES,
 } from '../../services/git-checkpoints.js';
 
 const repos: string[] = [];
@@ -168,5 +169,78 @@ describe('dated checkpoints (track-pipeline-runs)', () => {
 
     expect(await removeThreadCheckpoints(cwd, 't1')).toBe(4);
     expect(refs(cwd).split('\n')).toEqual([ref('t2', 'm1', 'index'), ref('t2', 'm1', 'worktree')]);
+  });
+});
+
+describe('what a checkpoint leaves out', () => {
+  const ref = (kind: string) => `refs/funny/codex-checkpoints/t1/m1/${kind}`;
+  const checkpointPaths = (cwd: string) =>
+    git(cwd, 'ls-tree', '-r', '--name-only', ref('worktree')).trim().split('\n');
+  const rewind = async (cwd: string) => {
+    const result = await restoreGitCheckpoint({ threadId: 't1', messageId: 'm1', cwd });
+    expect(result.canRewind).toBe(true);
+  };
+
+  test('untracked build output is not captured, and a rewind keeps it', async () => {
+    const cwd = await createRepo();
+    await mkdir(join(cwd, 'src-tauri/target/debug'), { recursive: true });
+    await writeFile(join(cwd, 'src-tauri/target/debug/app'), 'binary v1');
+    await writeFile(join(cwd, 'notes.txt'), 'small untracked\n');
+
+    await captureGitCheckpoint({ threadId: 't1', messageId: 'm1', cwd });
+    expect(checkpointPaths(cwd)).toEqual(['notes.txt', 'tracked.txt']);
+
+    await writeFile(join(cwd, 'src-tauri/target/debug/app'), 'binary v2');
+    await writeFile(join(cwd, 'created-after.txt'), 'remove me\n');
+    await rewind(cwd);
+
+    expect(await readFile(join(cwd, 'src-tauri/target/debug/app'), 'utf8')).toBe('binary v2');
+    await expect(readFile(join(cwd, 'created-after.txt'), 'utf8')).rejects.toMatchObject({
+      code: 'ENOENT',
+    });
+    expect(await readFile(join(cwd, 'notes.txt'), 'utf8')).toBe('small untracked\n');
+  });
+
+  test('an oversize untracked file is not captured, and a rewind keeps it', async () => {
+    const cwd = await createRepo();
+    const big = Buffer.alloc(SNAPSHOT_MAX_UNTRACKED_BYTES + 1, 1);
+    await writeFile(join(cwd, 'dump [1]*.bin'), big);
+
+    await captureGitCheckpoint({ threadId: 't1', messageId: 'm1', cwd });
+    expect(checkpointPaths(cwd)).toEqual(['tracked.txt']);
+
+    await rewind(cwd);
+    expect(await readFile(join(cwd, 'dump [1]*.bin')).then((b) => b.length)).toBe(big.length);
+  });
+
+  test('a tracked file over the size limit is still captured', async () => {
+    const cwd = await createRepo();
+    await writeFile(join(cwd, 'tracked.txt'), Buffer.alloc(SNAPSHOT_MAX_UNTRACKED_BYTES + 1, 2));
+
+    await captureGitCheckpoint({ threadId: 't1', messageId: 'm1', cwd });
+    await writeFile(join(cwd, 'tracked.txt'), 'after\n');
+    await rewind(cwd);
+
+    expect((await readFile(join(cwd, 'tracked.txt'))).length).toBe(
+      SNAPSHOT_MAX_UNTRACKED_BYTES + 1,
+    );
+  });
+
+  test('checkpointExclude in .funny.json and the user global ignore file are honoured', async () => {
+    const cwd = await createRepo();
+    await writeFile(join(cwd, '.funny.json'), JSON.stringify({ checkpointExclude: ['*.sqlite'] }));
+    const globalIgnore = join(cwd, '.git', 'global-ignore');
+    await writeFile(globalIgnore, 'personal.env\n');
+    git(cwd, 'config', 'core.excludesFile', globalIgnore);
+    await writeFile(join(cwd, 'data.sqlite'), 'db v1');
+    await writeFile(join(cwd, 'personal.env'), 'secret');
+
+    await captureGitCheckpoint({ threadId: 't1', messageId: 'm1', cwd });
+    expect(checkpointPaths(cwd)).toEqual(['.funny.json', 'tracked.txt']);
+
+    await writeFile(join(cwd, 'data.sqlite'), 'db v2');
+    await rewind(cwd);
+    expect(await readFile(join(cwd, 'data.sqlite'), 'utf8')).toBe('db v2');
+    expect(await readFile(join(cwd, 'personal.env'), 'utf8')).toBe('secret');
   });
 });

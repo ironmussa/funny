@@ -1,13 +1,13 @@
 import { timingSafeEqual } from 'node:crypto';
 
-import { DEFAULT_PROFILE_KEY, type RelayAdapter, type RelayTab } from './types.js';
-
-/** A profile key a relay path may name: what the runner derives from a funny user id. */
-const PROFILE_KEY_PATTERN = /^[A-Za-z0-9_-]{1,64}$/;
-
-function isValidProfileKey(key: string): boolean {
-  return PROFILE_KEY_PATTERN.test(key);
-}
+import {
+  asProfileKey,
+  DEFAULT_PROFILE_KEY,
+  type ProfileAdapter,
+  type ProfileKey,
+  type RelayAdapter,
+  type RelayTab,
+} from './types.js';
 
 function constantTimeEquals(a: string, b: string): boolean {
   const bufA = Buffer.from(a, 'utf8');
@@ -25,23 +25,20 @@ function constantTimeEquals(a: string, b: string): boolean {
 export function parseRelayPath(
   rawUrl: string | undefined,
   token: string,
-): { rest: string; profileKey: string } | null {
+): { rest: string; profileKey: ProfileKey } | null {
   const pathname = (rawUrl ?? '').split('?')[0] ?? '';
   const segments = pathname.split('/');
   if (!constantTimeEquals(segments[1] ?? '', token)) return null;
   let profileKey = DEFAULT_PROFILE_KEY;
   let restSegments = segments.slice(2);
   if (restSegments[0] === 'profile') {
-    profileKey = restSegments[1] ?? '';
-    if (!isValidProfileKey(profileKey)) return null;
+    const named = asProfileKey(restSegments[1] ?? '');
+    if (!named) return null;
+    profileKey = named;
     restSegments = restSegments.slice(2);
   }
   const rest = `/${restSegments.join('/')}`;
   return { rest: rest.length > 1 ? rest.replace(/\/+$/, '') : rest, profileKey };
-}
-
-function profileOf(tab: RelayTab): string {
-  return tab.profileKey ?? DEFAULT_PROFILE_KEY;
 }
 
 /**
@@ -51,11 +48,11 @@ function profileOf(tab: RelayTab): string {
  * connection can neither list, drive, close nor read the cookies of a tab that
  * belongs to another funny user.
  */
-export function scopeAdapterToProfile(base: RelayAdapter, profileKey: string): RelayAdapter {
+export function scopeAdapterToProfile(base: RelayAdapter, profileKey: ProfileKey): ProfileAdapter {
   const setDownloadBehavior = base.setDownloadBehavior?.bind(base);
   const clearProfile = base.clearProfile?.bind(base);
   const owns = (tab: RelayTab | undefined): tab is RelayTab =>
-    tab !== undefined && profileOf(tab) === profileKey;
+    tab !== undefined && tab.profileKey === profileKey;
   const ownsContext = (browserContextId: string) =>
     base.listBrowserContextIds(profileKey).includes(browserContextId);
 

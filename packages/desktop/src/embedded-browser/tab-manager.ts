@@ -13,8 +13,8 @@ import { z } from 'zod';
 
 import type { BrowserBoundsRect } from '../ipc-channels.js';
 import {
-  DEFAULT_PROFILE_KEY,
   type CdpPayload,
+  type ProfileKey,
   type RelayAdapter,
   type RelayBrowserVersion,
   type RelayTab,
@@ -51,7 +51,7 @@ function wrapElectronSession(s: Session): TabSessionLike {
 }
 
 interface ManagedTab extends RelayTab {
-  readonly profileKey: string;
+  readonly profileKey: ProfileKey;
   readonly view: WebContentsView;
   lastRect: BrowserBoundsRect | null;
 }
@@ -59,21 +59,22 @@ interface ManagedTab extends RelayTab {
 export interface EmbeddedTabManagerOptions {
   window: BrowserWindow;
   onTabCreated?: (tab: RelayTab) => void;
-  onTabClosed?: (targetId: string) => void;
+  /** A tab ended; its profile, so only that profile's connections hear of it. */
+  onTabClosed?: (targetId: string, profileKey: ProfileKey) => void;
   /** A download of a profile's tab began or progressed, as the CDP event the runner reads. */
-  onDownloadEvent?: (profileKey: string, method: string, params: CdpPayload) => void;
+  onDownloadEvent?: (profileKey: ProfileKey, method: string, params: CdpPayload) => void;
 }
 
 export class EmbeddedTabManager implements RelayAdapter {
   private readonly hostWindow: BrowserWindow;
   /** The persistent session of each profile (one funny user), created on first use. */
-  private readonly profileSessions = new Map<string, Session>();
+  private readonly profileSessions = new Map<ProfileKey, Session>();
   private readonly userAgent: string;
   private readonly chromeVersion: string;
   private readonly onTabCreated?: (tab: RelayTab) => void;
-  private readonly onTabClosed?: (targetId: string) => void;
+  private readonly onTabClosed?: (targetId: string, profileKey: ProfileKey) => void;
   private readonly onDownloadEvent?: (
-    profileKey: string,
+    profileKey: ProfileKey,
     method: string,
     params: CdpPayload,
   ) => void;
@@ -81,10 +82,13 @@ export class EmbeddedTabManager implements RelayAdapter {
   private readonly tabs = new Map<string, ManagedTab>();
   private readonly ephemeralSessions = new Map<string, Session>();
   /** The profile that created each ephemeral context. */
-  private readonly contextProfiles = new Map<string, string>();
+  private readonly contextProfiles = new Map<string, ProfileKey>();
   private readonly wiredDownloadSessions = new WeakSet<Session>();
   /** Each profile's CDP download behavior: one funny user never sets another's. */
-  private readonly downloadSettings = new Map<string, { behavior: string; path: string | null }>();
+  private readonly downloadSettings = new Map<
+    ProfileKey,
+    { behavior: string; path: string | null }
+  >();
 
   constructor(opts: EmbeddedTabManagerOptions) {
     this.hostWindow = opts.window;
@@ -96,7 +100,7 @@ export class EmbeddedTabManager implements RelayAdapter {
   }
 
   /** The persistent session of a profile: its own partition, never another user's. */
-  private profileSession(profileKey: string): Session {
+  private profileSession(profileKey: ProfileKey): Session {
     let profile = this.profileSessions.get(profileKey);
     if (!profile) {
       profile = session.fromPartition(persistentPartitionForUser(profileKey));
@@ -158,14 +162,14 @@ export class EmbeddedTabManager implements RelayAdapter {
           // View already removed.
         }
       }
-      this.onTabClosed?.(managed.targetId);
+      this.onTabClosed?.(managed.targetId, managed.profileKey);
     });
   }
 
   async createTab(
     url: string,
-    browserContextId?: string,
-    profileKey: string = DEFAULT_PROFILE_KEY,
+    browserContextId: string | undefined,
+    profileKey: ProfileKey,
   ): Promise<RelayTab> {
     const tabSession = pickTabSession(browserContextId, this.ephemeralSessions, () =>
       this.profileSession(profileKey),
@@ -234,7 +238,7 @@ export class EmbeddedTabManager implements RelayAdapter {
     tab?.focus?.();
   }
 
-  createBrowserContext(profileKey: string = DEFAULT_PROFILE_KEY): string {
+  createBrowserContext(profileKey: ProfileKey): string {
     const contextId = randomUUID().replace(/-/g, '').toUpperCase();
     this.contextProfiles.set(contextId, profileKey);
     const ephemeral = session.fromPartition(ephemeralPartitionForContext(contextId), {
@@ -259,16 +263,15 @@ export class EmbeddedTabManager implements RelayAdapter {
     }
   }
 
-  listBrowserContextIds(profileKey?: string): string[] {
-    const ids = [...this.ephemeralSessions.keys()];
-    return profileKey === undefined
-      ? ids
-      : ids.filter((id) => this.contextProfiles.get(id) === profileKey);
+  listBrowserContextIds(profileKey: ProfileKey): string[] {
+    return [...this.ephemeralSessions.keys()].filter(
+      (id) => this.contextProfiles.get(id) === profileKey,
+    );
   }
 
   getSessionForContext(
-    browserContextId?: string,
-    profileKey: string = DEFAULT_PROFILE_KEY,
+    browserContextId: string | undefined,
+    profileKey: ProfileKey,
   ): TabSessionLike | undefined {
     const s = browserContextId
       ? this.ephemeralSessions.get(browserContextId)
@@ -278,13 +281,13 @@ export class EmbeddedTabManager implements RelayAdapter {
 
   setDownloadBehavior(
     behavior: string,
-    downloadPath?: string,
-    profileKey: string = DEFAULT_PROFILE_KEY,
+    downloadPath: string | undefined,
+    profileKey: ProfileKey,
   ): void {
     this.downloadSettings.set(profileKey, { behavior, path: downloadPath ?? null });
   }
 
-  async clearProfile(profileKey: string = DEFAULT_PROFILE_KEY): Promise<void> {
+  async clearProfile(profileKey: ProfileKey): Promise<void> {
     const profile = this.profileSession(profileKey);
     await profile.clearStorageData();
     await profile.clearCache();
@@ -314,7 +317,7 @@ export class EmbeddedTabManager implements RelayAdapter {
   }
 
   /** A session of `profileKey`: downloads follow that profile's behavior only. */
-  private configureSession(targetSession: Session, profileKey: string): void {
+  private configureSession(targetSession: Session, profileKey: ProfileKey): void {
     targetSession.setUserAgent(this.userAgent);
     if (this.wiredDownloadSessions.has(targetSession)) return;
     this.wiredDownloadSessions.add(targetSession);
@@ -341,7 +344,7 @@ export class EmbeddedTabManager implements RelayAdapter {
 
   /** Report an Electron download as the CDP events the runner's capture reads. */
   private reportDownload(
-    profileKey: string,
+    profileKey: ProfileKey,
     guid: string,
     item: DownloadItem,
     webContents: Electron.WebContents | undefined,

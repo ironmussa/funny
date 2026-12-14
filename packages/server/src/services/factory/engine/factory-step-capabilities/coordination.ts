@@ -20,6 +20,8 @@ import type { BlockerState } from '../factory-stacking.js';
 export interface RunPaths {
   /** The likely paths of the factory's other runs in progress; null: triage checks no paths. */
   busy: (() => Promise<BusyPaths[]>) | null;
+  /** Globs whose files never make runs wait for each other (the factory's `overlapIgnoredPaths`). */
+  ignored: readonly string[];
   /** The paths changed by the factory's runs merged into this run's base after `at`. */
   mergedSince(at: string): Promise<string[]>;
   /** Leave the slot and wait behind `blockers`, storing `triage`; null: triage holds no run. */

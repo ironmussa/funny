@@ -3,25 +3,20 @@ import {
   DEFAULT_LANE_BRANCH_PREFIX,
   DEFAULT_LANE_LABEL_PREFIX,
   DEFAULT_MAX_LOW_RISK_LINES,
-  factoryStepOverridesSchema,
+  DEFAULT_OVERLAP_IGNORED_PATHS,
   APPROVAL_ADJUST_LINES_RANGE,
   LOW_RISK_LINES_RANGE,
   MAX_SENSITIVE_PATHS,
   MAX_SIZE_IGNORED_PATHS,
   MERGE_STAGE,
-  type FactoryAutoMerge,
-  type FactoryBatchSettings,
-  type FactoryDependencies,
   type FactoryFlowProblem,
   type FactoryFlowValidation,
-  type FactoryMode,
   type FactorySettings,
   type FactoryStepOverrides,
   factoryBaseBranchSchema,
   factoryCommitSpecPathSchema,
   factoryLaneBranchPrefixSchema,
   factoryLaneLabelPrefixSchema,
-  type FactoryTooBig,
 } from '@funny/shared/contracts/factory';
 /**
  * @domain subdomain: Issue Factory
@@ -39,11 +34,9 @@ import {
  */
 import type { FactoryDefinableField } from '@funny/shared/contracts/factory-definition';
 import { errorMessage } from '@funny/shared/errors';
-import { parseStoredJson } from '@funny/shared/json-validation';
 import { KNOWN_PROVIDER_IDS, providerModelProblem } from '@funny/shared/models';
 import { and, eq, exists, inArray, notInArray, or } from 'drizzle-orm';
 import { errAsync, okAsync, ResultAsync } from 'neverthrow';
-import { z } from 'zod';
 
 import { db } from '../../../db/index.js';
 import { factoryLanes, factoryRuns, factorySettings } from '../../../db/schema.js';
@@ -58,6 +51,20 @@ import {
 } from '../lanes/index.js';
 import { TERMINAL_STATES, awaitsPullRequest } from '../runs/index.js';
 import { clearMemberOverride, mergeOverriddenFields } from './factory-definition-overrides.js';
+import {
+  autoMergeOf,
+  batchOf,
+  dependenciesOf,
+  globsOf,
+  maxLowRiskLinesOf,
+  modeOf,
+  overlapIgnoredPathsOf,
+  sensitivePathsOf,
+  sizeIgnoredPathsOf,
+  stageLimitsOf,
+  stepOverridesOf,
+  tooBigOf,
+} from './factory-settings-row.js';
 import { parseStageAgents, stageAgentsProblem } from './factory-stage-agent-rules.js';
 
 /** A factory's settings as the server reads them: the contract, without the incident it looks up apart. */
@@ -110,24 +117,6 @@ export type SaveFactorySettingsInput = { enabled: boolean } & Partial<FactoryCon
 
 type Row = typeof factorySettings.$inferSelect;
 
-/** How the factory treats an in-flight blocker: `stack` unless it was set to wait. */
-const dependenciesOf = (row: Row): FactoryDependencies =>
-  row.dependencies === 'wait' ? 'wait' : 'stack';
-
-/** What the factory does with a too-large issue: `ask` unless it splits. */
-const tooBigOf = (row: Row): FactoryTooBig => (row.tooBig === 'split' ? 'split' : 'ask');
-
-/** The stored batch settings, or the defaults where a column is null. */
-function batchOf(row: Row): FactoryBatchSettings {
-  return {
-    size: row.batchSize ?? DEFAULT_FACTORY_BATCH.size,
-    waitSeconds:
-      row.batchWaitMs === null
-        ? DEFAULT_FACTORY_BATCH.waitSeconds
-        : Math.round(row.batchWaitMs / 1000),
-  };
-}
-
 const storage = (cause: unknown): FactorySettingsError => ({
   kind: 'storage',
   message: errorMessage(cause),
@@ -142,55 +131,6 @@ const accessErrors = {
   }),
 };
 
-/** A stored mode; anything else reads as manual, which admits only what is sent. */
-const modeOf = (row: Row): FactoryMode => (row.mode === 'automatic' ? 'automatic' : 'manual');
-
-/** A stored policy; anything else reads as the careful one. */
-const autoMergeOf = (row: Row): FactoryAutoMerge => (row.autoMerge === 'all' ? 'all' : 'low_risk');
-
-const SENSITIVE_PATHS_SCHEMA = z.array(z.string());
-const STAGE_LIMITS_SCHEMA = z.record(z.string(), z.number().int().positive());
-
-/** A stored JSON list of globs; a value that no longer parses reads as none. */
-function globsOf(stored: string | null, column: string): string[] {
-  if (!stored) return [];
-  const parsed = parseStoredJson(SENSITIVE_PATHS_SCHEMA, stored, column);
-  return parsed.ok ? parsed.value : [];
-}
-
-const sensitivePathsOf = (row: Row): string[] =>
-  globsOf(row.sensitivePaths, 'factory_settings.sensitive_paths');
-
-const sizeIgnoredPathsOf = (row: Row): string[] =>
-  globsOf(row.sizeIgnoredPaths, 'factory_settings.size_ignored_paths');
-
-/** The stored size limit, or the default where the column is null. */
-const maxLowRiskLinesOf = (row: Row): number => row.maxLowRiskLines ?? DEFAULT_MAX_LOW_RISK_LINES;
-
-/** The stored limits, never one for `merge` (it is not tunable). */
-function stageLimitsOf(row: Row): Record<string, number> {
-  if (!row.stageLimits) return {};
-  const parsed = parseStoredJson(
-    STAGE_LIMITS_SCHEMA,
-    row.stageLimits,
-    'factory_settings.stage_limits',
-  );
-  if (!parsed.ok) return {};
-  const { [MERGE_STAGE]: _merge, ...limits } = parsed.value;
-  return limits;
-}
-
-/** The stored step overrides; a value that no longer parses reads as none. */
-function stepOverridesOf(row: Row): FactoryStepOverrides {
-  if (!row.stepOverrides) return {};
-  const parsed = parseStoredJson(
-    factoryStepOverridesSchema,
-    row.stepOverrides,
-    'factory_settings.step_overrides',
-  );
-  return parsed.ok ? parsed.value : {};
-}
-
 /** The configured fields of a stored row, read with their fallbacks. */
 const configOf = (row: Row): FactoryConfig => ({
   mode: modeOf(row),
@@ -203,6 +143,7 @@ const configOf = (row: Row): FactoryConfig => ({
   maxLowRiskLines: maxLowRiskLinesOf(row),
   approvalAdjustMaxLines: row.approvalAdjustMaxLines ?? 0,
   sizeIgnoredPaths: sizeIgnoredPathsOf(row),
+  overlapIgnoredPaths: overlapIgnoredPathsOf(row),
   stageLimits: stageLimitsOf(row),
   stepOverrides: stepOverridesOf(row),
   stageAgents: parseStageAgents(row.stageAgents),
@@ -281,6 +222,10 @@ const SAVE_RULES: readonly SaveRule[] = [
     (sizeIgnoredPaths?.length ?? 0) > MAX_SIZE_IGNORED_PATHS
       ? `At most ${MAX_SIZE_IGNORED_PATHS} paths left out of size`
       : null,
+  ({ overlapIgnoredPaths }) =>
+    (overlapIgnoredPaths?.length ?? 0) > MAX_SIZE_IGNORED_PATHS
+      ? `At most ${MAX_SIZE_IGNORED_PATHS} paths that never make runs wait`
+      : null,
   ({ maxLowRiskLines: lines }) =>
     lines !== undefined &&
     (!Number.isInteger(lines) || outside(lines, LOW_RISK_LINES_RANGE.min, LOW_RISK_LINES_RANGE.max))
@@ -350,6 +295,7 @@ const DEFAULTS: FactoryConfig = {
   maxLowRiskLines: DEFAULT_MAX_LOW_RISK_LINES,
   approvalAdjustMaxLines: 0,
   sizeIgnoredPaths: [],
+  overlapIgnoredPaths: [...DEFAULT_OVERLAP_IGNORED_PATHS],
   stageLimits: {},
   stepOverrides: {},
   stageAgents: {},
@@ -381,6 +327,7 @@ function mergeConfig(input: SaveFactorySettingsInput, base: FactoryConfig): Fact
     maxLowRiskLines: pick('maxLowRiskLines'),
     approvalAdjustMaxLines: pick('approvalAdjustMaxLines'),
     sizeIgnoredPaths: pick('sizeIgnoredPaths'),
+    overlapIgnoredPaths: pick('overlapIgnoredPaths'),
     stageLimits: pick('stageLimits'),
     stepOverrides: pick('stepOverrides'),
     stageAgents: pick('stageAgents'),
@@ -438,6 +385,7 @@ function buildRow(
     maxLowRiskLines: config.maxLowRiskLines,
     approvalAdjustMaxLines: config.approvalAdjustMaxLines,
     sizeIgnoredPaths: JSON.stringify(config.sizeIgnoredPaths),
+    overlapIgnoredPaths: JSON.stringify(config.overlapIgnoredPaths),
     stageLimits: JSON.stringify(config.stageLimits),
     stepOverrides: JSON.stringify(config.stepOverrides),
     stageAgents: JSON.stringify(config.stageAgents),
@@ -566,6 +514,7 @@ const COLUMNS_OF: Record<keyof FactoryConfig, readonly (keyof Row)[]> = {
   maxLowRiskLines: ['maxLowRiskLines'],
   approvalAdjustMaxLines: ['approvalAdjustMaxLines'],
   sizeIgnoredPaths: ['sizeIgnoredPaths'],
+  overlapIgnoredPaths: ['overlapIgnoredPaths'],
   stageLimits: ['stageLimits'],
   stepOverrides: ['stepOverrides'],
   stageAgents: ['stageAgents'],

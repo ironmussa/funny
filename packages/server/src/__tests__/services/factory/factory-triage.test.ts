@@ -268,6 +268,29 @@ describe('paths that overlap', () => {
     ).toEqual([12]);
   });
 
+  test('files of the ignore list (translations by default) make no run wait, on either side', () => {
+    const ignored = ['**/locales/**', '**/i18n/**'];
+    const busy = [
+      // #590 on 2026-12-14: its only path in common with the queued runs was the translations.
+      {
+        issue: 590,
+        paths: [
+          'packages/client/src/components/X.tsx',
+          'packages/client/src/locales/*/translation.json',
+        ],
+      },
+      { issue: 591, paths: ['packages/server/src/a.ts'] },
+    ];
+    const queued = ['packages/client/src/components/Y.tsx', 'packages/client/src/locales/*/*.json'];
+    // Without the list the translations hold the queued run behind #590.
+    expect(overlappingIssues(queued, busy)).toEqual([590]);
+    expect(overlappingIssues(queued, busy, ignored)).toEqual([]);
+    // A real overlap besides the translations still holds it.
+    expect(overlappingIssues([...queued, 'packages/server/src/a.ts'], busy, ignored)).toEqual([
+      591,
+    ]);
+  });
+
   test('only runs changing files, or triaged and about to, hold their paths, never the run itself', () => {
     const triage = { decision: 'ready' as const, at: '2026-11-22T00:00:00Z', contract: CONTRACT };
     const run = (

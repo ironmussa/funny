@@ -129,17 +129,36 @@ export function globsOverlap(a: string, b: string): boolean {
   return prefixA.startsWith(prefixB) || prefixB.startsWith(prefixA);
 }
 
-/** The issues of `others` whose paths overlap `paths`, in order, without repeats. */
+/**
+ * The issues of `others` whose paths overlap `paths`, in order, without
+ * repeats. A path matched by one of `ignoredPaths` (the factory's
+ * `overlapIgnoredPaths`, translations by default) counts on neither side.
+ */
 export function overlappingIssues(
   paths: readonly string[],
   others: ReadonlyArray<{ issue: number; paths: readonly string[] }>,
+  ignoredPaths: readonly string[] = [],
 ): number[] {
+  const counts = (path: string) => !ignoredPaths.some((glob) => globMatches(glob, path));
+  const mine = paths.filter(counts);
   const hit = others.flatMap((other) =>
-    other.paths.some((theirs) => paths.some((mine) => globsOverlap(mine, theirs)))
+    other.paths.filter(counts).some((theirs) => mine.some((path) => globsOverlap(path, theirs)))
       ? [other.issue]
       : [],
   );
   return [...new Set(hit)];
+}
+
+/**
+ * Whether `path` (a path or a likely-path glob, matched as text) matches
+ * `glob`; a glob that cannot be compiled matches nothing.
+ */
+function globMatches(glob: string, path: string): boolean {
+  try {
+    return new Bun.Glob(glob).match(path);
+  } catch {
+    return false;
+  }
 }
 
 /** One item as it may appear on GitHub: no mention, no link, one line, bounded. */
@@ -449,6 +468,8 @@ export interface FactoryTriageDeps {
   issueText?(): Promise<FactoryIssueText | null>;
   /** The likely paths of the factory's other runs in progress, by issue. */
   busyPaths?(): Promise<BusyPaths[]>;
+  /** Globs whose files never make this run wait for another (the factory's `overlapIgnoredPaths`). */
+  overlapIgnoredPaths?: readonly string[];
   /**
    * Leave the slot and wait in the queue behind `blockers` (a compare-and-set
    * from `triaging`), storing `triage` (the contract, marked as held) in the
@@ -585,7 +606,7 @@ async function heldForPaths(
   const paths = triage.contract?.likelyPaths ?? [];
   if (paths.length === 0 || !deps.busyPaths || !deps.hold) return null;
   const busy = await deps.busyPaths();
-  const blockers = overlappingIssues(paths, busy);
+  const blockers = overlappingIssues(paths, busy, deps.overlapIgnoredPaths ?? []);
   if (blockers.length === 0) return null;
   if (!(await deps.hold(blockers, { ...triage, heldForPaths: true }))) return null;
   await deps.count('triage_path_hold');

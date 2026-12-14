@@ -360,6 +360,8 @@ export const factorySettings = pgTable(
     approvalAdjustMaxLines: integer('approval_adjust_max_lines'),
     /** JSON array of globs whose lines do not count toward a change's size, besides the default list. */
     sizeIgnoredPaths: text('size_ignored_paths'),
+    /** JSON array of globs whose files never make runs wait for each other; null: the default list. */
+    overlapIgnoredPaths: text('overlap_ignored_paths'),
     /** JSON object: runs inside a flow node at once, per node id. */
     stageLimits: text('stage_limits'),
     /** The merge queue's batch size (null: 5) and wait in ms (null: 60 000). */

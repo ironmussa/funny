@@ -29,6 +29,7 @@ const settings: FactorySettings = {
   maxLowRiskLines: 400,
   approvalAdjustMaxLines: 0,
   sizeIgnoredPaths: [],
+  overlapIgnoredPaths: [],
   stageLimits: {},
   stepOverrides: {},
   stageAgents: {},

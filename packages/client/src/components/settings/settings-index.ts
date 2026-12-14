@@ -22,6 +22,7 @@ import { PROVIDER_KEY_REGISTRY } from '@funny/shared/models';
 
 import { APPEARANCE_ENTRIES } from './settings-index-appearance';
 import { DESKTOP_APP_ENTRIES } from './settings-index-desktop';
+import { FACTORY_MERGE_ENTRIES } from './settings-index-factory-merge';
 import { WORKTREE_ENTRIES } from './settings-index-worktrees';
 
 export type SettingsScope = 'preferences' | 'project';
@@ -589,87 +590,7 @@ const ENTRIES = [
     description: 'settings.projectFactoryConcurrencyDesc',
     keywords: ['max in flight', 'parallel'],
   },
-  {
-    id: 'factory.autoMerge',
-    scope: 'project',
-    page: 'factory',
-    kind: 'row',
-    title: 'settings.projectFactoryAutoMerge',
-    description: 'settings.projectFactoryAutoMergeLowDesc',
-    keywords: ['merge', 'risk', 'high risk', 'review'],
-  },
-  {
-    id: 'factory.sensitivePaths',
-    scope: 'project',
-    page: 'factory',
-    kind: 'row',
-    title: 'settings.projectFactorySensitivePaths',
-    description: 'settings.projectFactorySensitivePathsDesc',
-    keywords: ['risk', 'glob', 'paths'],
-  },
-  {
-    id: 'factory.sizeGateEnabled',
-    scope: 'project',
-    page: 'factory',
-    kind: 'row',
-    title: 'settings.projectFactorySizeGate',
-    description: 'settings.projectFactorySizeGateDesc',
-    keywords: ['risk', 'size', 'lines', 'high risk', 'gate', 'limit'],
-  },
-  {
-    id: 'factory.maxLowRiskLines',
-    scope: 'project',
-    page: 'factory',
-    kind: 'row',
-    title: 'settings.projectFactoryMaxLowRiskLines',
-    description: 'settings.projectFactoryMaxLowRiskLinesDesc',
-    keywords: ['risk', 'size', 'lines', 'high risk', 'limit'],
-  },
-  {
-    id: 'factory.approvalAdjustMaxLines',
-    scope: 'project',
-    page: 'factory',
-    kind: 'row',
-    title: 'settings.projectFactoryApprovalAdjust',
-    description: 'settings.projectFactoryApprovalAdjustDesc',
-    keywords: ['approval', 'approve', 'high risk', 'merge', 'adjustment', 'carry'],
-  },
-  {
-    id: 'factory.holdPathsAwaitingApproval',
-    scope: 'project',
-    page: 'factory',
-    kind: 'row',
-    title: 'settings.projectFactoryHoldPaths',
-    description: 'settings.projectFactoryHoldPathsDesc',
-    keywords: ['approval', 'approve', 'high risk', 'paths', 'files', 'conflict', 'wait'],
-  },
-  {
-    id: 'factory.prComments',
-    scope: 'project',
-    page: 'factory',
-    kind: 'row',
-    title: 'settings.projectFactoryPrComments',
-    description: 'settings.projectFactoryPrCommentsDesc',
-    keywords: ['pull request', 'comments', 'review', 'reviewer', 'feedback', 'changes requested'],
-  },
-  {
-    id: 'factory.prCommentBots',
-    scope: 'project',
-    page: 'factory',
-    kind: 'row',
-    title: 'settings.projectFactoryPrCommentBots',
-    description: 'settings.projectFactoryPrCommentBotsDesc',
-    keywords: ['bot', 'review bot', 'coderabbit', 'pull request', 'comments'],
-  },
-  {
-    id: 'factory.sizeIgnoredPaths',
-    scope: 'project',
-    page: 'factory',
-    kind: 'row',
-    title: 'settings.projectFactorySizeIgnoredPaths',
-    description: 'settings.projectFactorySizeIgnoredPathsDesc',
-    keywords: ['risk', 'size', 'glob', 'paths', 'exclude', 'ignore'],
-  },
+  ...FACTORY_MERGE_ENTRIES,
   {
     id: 'factory.stageLimits',
     scope: 'project',

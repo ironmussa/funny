@@ -986,6 +986,8 @@
     "projectFactoryHoldPathsDesc": "While a high-risk change waits for your approval, no other run starts on the files it is expected to touch, for at most 12 hours. Later runs wait longer; approved changes meet fewer conflicts",
     "projectFactorySizeIgnoredPaths": "Not counted in size",
     "projectFactorySizeIgnoredPathsDesc": "Globs, separated by commas. Their lines do not count toward the size of a change. Sensitive paths still apply to them",
+    "projectFactoryOverlapIgnoredPaths": "Files that never make runs wait",
+    "projectFactoryOverlapIgnoredPathsDesc": "Globs, separated by commas. A run does not wait for another one working on these files, such as translations, where changes usually merge. A conflict there is resolved when the pull request is brought up to date",
     "projectFactoryStageLimits": "Runs per step",
     "projectFactoryStageLimitsDesc": "How many runs may be implementing or in review at once. Merges are always one batch at a time per repository",
     "projectFactoryTriggers": "Schedules",

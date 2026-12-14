@@ -65,6 +65,7 @@ export const FACTORY_DEFINABLE_FIELDS = [
   'sizeGateEnabled',
   'maxLowRiskLines',
   'sizeIgnoredPaths',
+  'overlapIgnoredPaths',
   'approvalAdjustMaxLines',
   'stageLimits',
   'stepOverrides',
@@ -188,6 +189,10 @@ export const factoryDefinitionSchema = z
       .max(LOW_RISK_LINES_RANGE.max)
       .optional(),
     size_ignored_paths: z
+      .array(z.string().trim().min(1).max(200))
+      .max(MAX_SIZE_IGNORED_PATHS)
+      .optional(),
+    overlap_ignored_paths: z
       .array(z.string().trim().min(1).max(200))
       .max(MAX_SIZE_IGNORED_PATHS)
       .optional(),

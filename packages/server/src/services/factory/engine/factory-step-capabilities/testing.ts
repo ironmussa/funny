@@ -264,6 +264,7 @@ function coordinationOfHost(deps: StepTestHost): RunCoordination {
     paths: {
       // Triage checks no paths without both.
       busy: deps.busyPaths ? () => deps.busyPaths!() : null,
+      ignored: [],
       mergedSince: orElse(deps.mergedPathsSince, []),
       hold: deps.holdForPaths ? (blockers, triage) => deps.holdForPaths!(blockers, triage) : null,
       // `factory-triage.ts`: without it the work runs directly.

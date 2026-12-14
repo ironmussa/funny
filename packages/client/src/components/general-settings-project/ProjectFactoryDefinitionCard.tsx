@@ -40,6 +40,7 @@ const FIELD_LABELS: Record<FactoryDefinableField, string> = {
   tooBig: 'Too-big issues',
   commitSpecPath: 'Commit spec path',
   holdPathsAwaitingApproval: 'Hold paths awaiting approval',
+  overlapIgnoredPaths: 'Files that never make runs wait',
   baseBranch: 'Base branch',
   laneLabelPrefix: 'Lane label prefix',
   laneBranchPrefix: 'Lane branch prefix',

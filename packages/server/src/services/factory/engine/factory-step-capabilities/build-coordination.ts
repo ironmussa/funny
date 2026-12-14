@@ -37,6 +37,7 @@ export function runCoordinationOf(ctx: FlowRunsContext, attempt: RunAttempt): Ru
   const { run, factory } = job;
   return {
     paths: {
+      ignored: factory.overlapIgnoredPaths,
       busy: async () => {
         const others = await deps.runs.inFlight(factory.id);
         if (others.isErr()) return [];

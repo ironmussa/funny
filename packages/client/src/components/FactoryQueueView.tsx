@@ -12,7 +12,7 @@
 import { encodeFactoryRunReason } from '@funny/shared/contracts/factory';
 import { type FactoryQueueLane, implementingThreadOf } from '@funny/shared/contracts/factory';
 import type { TFunction } from 'i18next';
-import { Clock, Factory, PanelRight, Play } from 'lucide-react';
+import { Clock, Factory, PanelRight, Play, RefreshCw } from 'lucide-react';
 import { memo, useCallback, useMemo, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 
@@ -48,9 +48,11 @@ import { EmptyState } from '@/components/ui/empty-state';
 import { LoadingState } from '@/components/ui/loading-state';
 import { ScrollArea } from '@/components/ui/scroll-area';
 import { SearchBar } from '@/components/ui/search-bar';
+import { Spinner } from '@/components/ui/spinner';
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip';
 import { TooltipIconButton } from '@/components/ui/tooltip-icon-button';
 import { ThreadSearchButton, ViewHeaderBar } from '@/components/view-header/ViewToolbars';
+import { refreshFactoryBoardNow } from '@/data/factory/actions';
 import { useFactoryQueueLanes, useFactoryQueueRuns } from '@/data/factory/hooks';
 import { useProjects } from '@/data/projects/hooks';
 import { useLeftViewPath } from '@/hooks/use-left-view';
@@ -231,6 +233,33 @@ function FactoryQueueBody({
   );
 }
 
+/** Reads the board's runs and lanes again now; spins while the read runs. */
+function FactoryRefreshButton() {
+  const { t } = useTranslation();
+  const [refreshing, setRefreshing] = useState(false);
+  const label = t('factory.refreshBoard', 'Refresh');
+  return (
+    <Tooltip>
+      <TooltipTrigger asChild>
+        <Button
+          variant="muted"
+          size="icon-sm"
+          aria-label={label}
+          disabled={refreshing}
+          data-testid="factory-view-refresh"
+          onClick={() => {
+            setRefreshing(true);
+            void refreshFactoryBoardNow().finally(() => setRefreshing(false));
+          }}
+        >
+          <Spinner icon={RefreshCw} size="base" spinning={refreshing} />
+        </Button>
+      </TooltipTrigger>
+      <TooltipContent side="bottom">{label}</TooltipContent>
+    </Tooltip>
+  );
+}
+
 function FactoryQueueHeader({
   projects,
 }: {
@@ -266,6 +295,7 @@ function FactoryQueueHeader({
         }
         view={
           <>
+            <FactoryRefreshButton />
             <ThreadSearchButton testId="factory-view-search" />
             <ProjectScopeButton testId="factory-view-project-scope" />
           </>

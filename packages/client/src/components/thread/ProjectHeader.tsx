@@ -77,7 +77,7 @@ export const ProjectHeader = memo(function ProjectHeader({
   if (!projectId && !activeThreadIsScratch) return null;
 
   return (
-    <div className="border-border flex h-9 shrink-0 items-center border-b px-3">
+    <div className="border-border flex h-10 shrink-0 items-center border-b px-3">
       <div className="flex w-full items-center justify-between">
         <ProjectHeaderLeftContent leading={leading} />
         {hideActions || unconfirmed ? (

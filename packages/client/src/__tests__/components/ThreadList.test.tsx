@@ -327,7 +327,7 @@ describe('ThreadList', () => {
 
       renderWithProviders(<ThreadList {...noopHandlers} />);
 
-      expect(screen.getByTestId('sidebar-pinned-header')).toHaveTextContent('Pinned');
+      expect(screen.getByTestId('sidebar-pinned-toggle')).toHaveTextContent('Pinned');
       expect(rowIds()).toEqual([
         'thread-item-pin-new',
         'thread-item-pin-old',
@@ -336,19 +336,19 @@ describe('ThreadList', () => {
         'thread-item-old',
       ]);
       expect(pinnedRowIds()).toEqual(['thread-item-pin-new', 'thread-item-pin-old']);
-      const divider = screen.getByTestId('sidebar-pinned-divider');
-      // The divider sits between the last pinned row and the first unpinned one.
+      // Pinned is its own group, above (not inside) the Activity group.
+      const activity = screen.getByTestId('sidebar-activity-list');
+      expect(activity).toContainElement(screen.getByTestId('thread-item-new'));
+      expect(activity).not.toContainElement(screen.getByTestId('thread-item-pin-new'));
       expect(
-        screen.getByTestId('sidebar-pinned-list').compareDocumentPosition(divider) &
-          Node.DOCUMENT_POSITION_FOLLOWING,
-      ).toBeTruthy();
-      expect(
-        divider.compareDocumentPosition(screen.getByTestId('thread-item-new')) &
+        screen
+          .getByTestId('sidebar-pinned-toggle')
+          .compareDocumentPosition(screen.getByTestId('sidebar-activity-toggle')) &
           Node.DOCUMENT_POSITION_FOLLOWING,
       ).toBeTruthy();
     });
 
-    test('shows no Pinned header or divider when nothing is pinned', () => {
+    test('shows no Pinned group when nothing is pinned', () => {
       useThreadStore.setState(
         withThreadIndex({
           ...seedThreads({
@@ -363,12 +363,11 @@ describe('ThreadList', () => {
 
       renderWithProviders(<ThreadList {...noopHandlers} />);
 
-      expect(screen.queryByTestId('sidebar-pinned-header')).not.toBeInTheDocument();
-      expect(screen.queryByTestId('sidebar-pinned-divider')).not.toBeInTheDocument();
+      expect(screen.queryByTestId('sidebar-pinned-toggle')).not.toBeInTheDocument();
       expect(rowIds()).toEqual(['thread-item-b', 'thread-item-a']);
     });
 
-    test('shows no divider when every thread is pinned', () => {
+    test('shows no Activity group when every thread is pinned', () => {
       useThreadStore.setState(
         withThreadIndex({
           ...seedThreads({
@@ -383,8 +382,8 @@ describe('ThreadList', () => {
 
       renderWithProviders(<ThreadList {...noopHandlers} />);
 
-      expect(screen.getByTestId('sidebar-pinned-header')).toBeInTheDocument();
-      expect(screen.queryByTestId('sidebar-pinned-divider')).not.toBeInTheDocument();
+      expect(screen.getByTestId('sidebar-pinned-toggle')).toBeInTheDocument();
+      expect(screen.queryByTestId('sidebar-activity-toggle')).not.toBeInTheDocument();
     });
 
     test('puts pinned scratch threads in the same Pinned group', () => {
@@ -432,14 +431,14 @@ describe('ThreadList', () => {
       seed([a, b]);
 
       renderWithProviders(<ThreadList {...noopHandlers} />);
-      expect(screen.queryByTestId('sidebar-pinned-header')).not.toBeInTheDocument();
+      expect(screen.queryByTestId('sidebar-pinned-toggle')).not.toBeInTheDocument();
 
       act(() => seed([a, { ...b, pinned: true }]));
       expect(pinnedRowIds()).toEqual(['thread-item-b']);
       expect(rowIds()).toEqual(['thread-item-b', 'thread-item-a']);
 
       act(() => seed([a, b]));
-      expect(screen.queryByTestId('sidebar-pinned-header')).not.toBeInTheDocument();
+      expect(screen.queryByTestId('sidebar-pinned-toggle')).not.toBeInTheDocument();
       expect(rowIds()).toEqual(['thread-item-a', 'thread-item-b']);
     });
 
@@ -456,7 +455,7 @@ describe('ThreadList', () => {
       renderWithProviders(<ThreadList {...noopHandlers} variant="done" />);
 
       expect(screen.getByTestId('thread-item-done-pin')).toBeInTheDocument();
-      expect(screen.queryByTestId('sidebar-pinned-header')).not.toBeInTheDocument();
+      expect(screen.queryByTestId('sidebar-pinned-toggle')).not.toBeInTheDocument();
     });
   });
 

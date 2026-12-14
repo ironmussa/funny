@@ -21,6 +21,13 @@ export type GithubPermissions = Record<string, GithubPermissionLevel>;
 export interface GithubAppCredentials {
   appId: string;
   privateKey: string;
+  /** The App's slug, when known: a "not installed" error then links to its install page. */
+  slug?: string | null;
+}
+
+/** GitHub's page to install the App on an account and pick its repositories. */
+export function githubAppInstallUrl(slug: string): string {
+  return `https://github.com/apps/${encodeURIComponent(slug)}/installations/new`;
 }
 
 export type GithubAppErrorKind = 'not-configured' | 'not-installed' | 'github-error';
@@ -91,7 +98,11 @@ export interface InstallationTokenIssuer {
   issue(request: InstallationTokenRequest): ResultAsync<InstallationToken, GithubAppError>;
 }
 
-/** How long an installation lookup (found or missing) is remembered. */
+/**
+ * How long a FOUND installation is remembered (its id does not change). A
+ * missing one is not remembered: installing the App is what a member does right
+ * after seeing that error, and the next attempt must see it.
+ */
 const INSTALLATION_CACHE_MS = 10 * 60 * 1000;
 
 export const githubAppError = (kind: GithubAppErrorKind, message: string): GithubAppError => ({
@@ -115,28 +126,28 @@ export function createInstallationTokenIssuer(
 ): InstallationTokenIssuer {
   const github = createGithubRest(options);
   const now = options.now ?? (() => new Date());
-  const installations = new Map<string, { id: number | null; until: number }>();
+  const installations = new Map<string, { id: number; until: number }>();
   const tokens = new Map<string, InstallationToken>();
 
-  const notInstalled = (repo: string) =>
-    githubAppError('not-installed', `The GitHub App is not installed on ${repo}`);
+  const notInstalled = (repo: string, slug?: string | null) =>
+    githubAppError(
+      'not-installed',
+      slug
+        ? `The GitHub App is not installed on ${repo}. Install it on that repository: ${githubAppInstallUrl(slug)}`
+        : `The GitHub App is not installed on ${repo}`,
+    );
 
   function installationId(
-    appId: string,
+    app: GithubAppCredentials,
     repo: string,
     jwt: string,
   ): ResultAsync<number, GithubAppError> {
-    const key = `${appId}:${repo}`;
+    const key = `${app.appId}:${repo}`;
     const cached = installations.get(key);
-    if (cached && cached.until > now().getTime()) {
-      return cached.id === null ? errAsync(notInstalled(repo)) : okAsync(cached.id);
-    }
+    if (cached && cached.until > now().getTime()) return okAsync(cached.id);
     return github(`/repos/${repo}/installation`, { method: 'GET', auth: `Bearer ${jwt}` }).andThen(
       (res): ResultAsync<number, GithubAppError> => {
-        if (res.status === 404) {
-          installations.set(key, { id: null, until: now().getTime() + INSTALLATION_CACHE_MS });
-          return errAsync(notInstalled(repo));
-        }
+        if (res.status === 404) return errAsync(notInstalled(repo, app.slug));
         if (!res.ok) {
           return errAsync(
             githubAppError('github-error', `GitHub answered ${res.status} for the installation`),
@@ -199,7 +210,7 @@ export function createInstallationTokenIssuer(
       }
       const jwt = signAppJwt(app.appId, app.privateKey, now());
       if (jwt.isErr()) return errAsync(githubAppError('not-configured', jwt.error));
-      return installationId(app.appId, normalized, jwt.value)
+      return installationId(app, normalized, jwt.value)
         .andThen((id) => mint(normalized, permissions, jwt.value, id))
         .map((token) => {
           tokens.set(cacheKey, token);

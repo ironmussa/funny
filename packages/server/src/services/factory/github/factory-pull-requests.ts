@@ -388,7 +388,10 @@ function accessError(error: IssueError, repo: string): FactoryPullRequestError {
     case 'not-installed':
       return {
         kind: 'not-installed',
-        message: `The GitHub App is not installed on ${repo}. Install it on that repository.`,
+        // The issuer's message names the App's install page when its slug is known.
+        message: error.message.includes('https://')
+          ? error.message
+          : `The GitHub App is not installed on ${repo}. Install it on that repository.`,
       };
     case 'no-access':
       return {

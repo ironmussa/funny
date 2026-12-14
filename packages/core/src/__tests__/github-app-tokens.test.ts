@@ -251,3 +251,52 @@ describe('GitHub token writer with an injected clock', () => {
     rmSync(dir, { recursive: true, force: true });
   });
 });
+
+describe('installation token issuer: a missing installation', () => {
+  function setupMissing() {
+    let installed = false;
+    let lookups = 0;
+    const fetchFake = fakeFetch(async (url) => {
+      const json = (status: number, body: unknown) =>
+        new Response(JSON.stringify(body), { status });
+      if (url.endsWith('/repos/acme/app/installation')) {
+        lookups++;
+        return installed ? json(200, { id: 99 }) : json(404, {});
+      }
+      if (url.endsWith('/app/installations/99/access_tokens')) {
+        return json(201, {
+          token: 'ghs_1',
+          expires_at: new Date(Date.now() + 60 * 60 * 1000).toISOString(),
+        });
+      }
+      return json(500, {});
+    });
+    const issuer = createInstallationTokenIssuer({ fetch: fetchFake, api: 'https://api.example' });
+    return { issuer, install: () => (installed = true), lookups: () => lookups };
+  }
+  const permissions = { contents: 'read' } as const;
+
+  test('is asked again on the next request: installing the App works at once', async () => {
+    const { issuer, install, lookups } = setupMissing();
+    const first = await issuer.issue({ app, repo: 'acme/app', permissions });
+    expect(first._unsafeUnwrapErr().kind).toBe('not-installed');
+
+    install();
+    const second = await issuer.issue({ app, repo: 'acme/app', permissions });
+    expect(second._unsafeUnwrap().token).toBe('ghs_1');
+    expect(lookups()).toBe(2);
+  });
+
+  test('the error links to the App install page when its slug is known', async () => {
+    const { issuer } = setupMissing();
+    const withSlug = { ...app, slug: 'funny-app' };
+    const error = (
+      await issuer.issue({ app: withSlug, repo: 'acme/app', permissions })
+    )._unsafeUnwrapErr();
+    expect(error.message).toContain('https://github.com/apps/funny-app/installations/new');
+    const withoutSlug = (
+      await issuer.issue({ app, repo: 'acme/app', permissions })
+    )._unsafeUnwrapErr();
+    expect(withoutSlug.message).toBe('The GitHub App is not installed on acme/app');
+  });
+});

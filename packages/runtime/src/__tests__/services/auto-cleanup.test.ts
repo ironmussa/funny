@@ -14,7 +14,7 @@ import {
   createAutoCleanup,
   createScratchCleanup,
 } from '../../services/auto-cleanup.js';
-import { sweepCaptures } from '../../services/capture-retention.js';
+import { sweepCaptures, sweepDownloads } from '../../services/capture-retention.js';
 
 function candidate(overrides: Partial<AutoCleanupCandidate> = {}): AutoCleanupCandidate {
   return {
@@ -224,5 +224,26 @@ describe('file system helpers', () => {
     await utimes(join(root, 'funny-u1', 'a.png'), old, old);
     const outcome = await sweepCaptures({ root, retentionDays: 0 });
     expect(outcome.filesRemoved).toBe(0);
+  });
+
+  test('sweepDownloads removes expired browser downloads and keeps the user folders', async () => {
+    root = await mkdtemp(join(tmpdir(), 'downloads-test-'));
+    const now = Date.now();
+    const old = (now - 10 * 24 * 60 * 60 * 1000) / 1000;
+    const user = join(root, 'a1b2');
+    await mkdir(user);
+    await writeFile(join(user, 'old.csv'), 'x');
+    await writeFile(join(user, 'new.csv'), 'x');
+    await utimes(join(user, 'old.csv'), old, old);
+
+    const outcome = await sweepDownloads({ root, now, retentionDays: 7 });
+
+    expect(outcome.filesRemoved).toBe(1);
+    expect(await stat(join(user, 'new.csv'))).toBeTruthy();
+    expect(await stat(join(user, 'old.csv')).catch(() => null)).toBeNull();
+    expect(await stat(user)).toBeTruthy();
+    expect(
+      (await sweepDownloads({ root, now: now + 400 * 86_400_000, retentionDays: 0 })).filesRemoved,
+    ).toBe(0);
   });
 });

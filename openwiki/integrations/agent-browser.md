@@ -33,6 +33,20 @@ The server delivers browser-session events only as `browser.v1` interactive enve
 - `browser_open { profile: 'ephemeral' }` opens an isolated, incognito-like context instead. It is discarded on close.
 - **Clear browser profile** (panel `…` menu → _Clear browser profile…_) closes every session of the user, stops Chromium and deletes the profile directory. The client sends `browser-session:close { reason: 'clear-profile' }`.
 
+## Downloads
+
+Openspec change `browser-downloads`.
+
+- **Folder:** `<FUNNY_DATA_DIR or ~/.funny>/browser-downloads/<key>/` on the runner, one per funny user. The key is a digest of the user id, the same one the embedded profile uses (`userProfileKey`). Both hosts save there.
+- **Capture:** `browser-automation/download-capture.ts`. When the pool starts a host, it sets `Browser.setDownloadBehavior { behavior: 'allowAndName', eventsEnabled: true }` on a browser-level CDP session and reads `Browser.downloadWillBegin` / `Browser.downloadProgress`.
+  - Files are saved under their guid. On `completed` they are renamed to a safe name, with ` (n)` when the name is taken; a canceled download's partial file is removed.
+  - The desktop relay produces the same events from Electron's `DownloadItem` (`tab-manager.ts`), and only the connections of the tab's profile receive them.
+- **Sessions:** `browser-session/download-routing.ts` gives each download to the session whose tab (or a background tab it left behind) started it. A session keeps its last 50 downloads, and one that passes 1 GB is canceled.
+- **Agent:** every `funny_browser` tool result ends with the downloads that started or ended since the agent's previous call: name, size and saved path, or "still downloading". The agent reads the file with its file tools.
+- **Panel:** each change becomes a `browser-session:download` event (`browser.v1` `download`, field 32), carrying the name, size and outcome but never the path. The Browser Panel lists the session's downloads behind a button in its control bar (`BrowserDownloadsMenu`, `stores/browser-downloads-store.ts`). _Save_ fetches `GET /api/browser-session/:sessionId/downloads/:downloadId` from the open thread's runner (`urlInThread`). The runner looks the file up in the session's own records, never from a client path, and serves it as an attachment.
+- **Retention:** files older than `FUNNY_DOWNLOAD_RETENTION_DAYS` (default 7, `0` keeps them) are removed by the hourly sweep in `capture-retention.ts`. _Clear browser profile_ also deletes the user's downloads.
+- Read-only threads have no `funny_browser` tools, so they never download.
+
 ## Agent tools (`funny_browser` MCP server)
 
 The browser does not depend on the agent. The tools are defined once (`browserToolDefinitions` in `browser-mcp-server.ts`) and served to every agent alike (Claude, Codex, ACP providers) over streamable HTTP (`services/agent-mcp-http.ts`, shared with the `funny` server; path `/mcp/funny_browser`). `withBrowserMcpServer` (`agent-startup/agent-profile.ts`) injects the entry `{ type: 'http', url, headers }`.

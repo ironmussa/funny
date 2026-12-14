@@ -164,6 +164,8 @@ export type {
   WSBrowserSessionAgentActionData,
   WSBrowserSessionNavigatedData,
   WSBrowserSessionAudioData,
+  WSBrowserSessionDownloadData,
+  BrowserSessionDownloadOutcome,
   BrowserSessionController,
   BrowserSessionCloseRequestReason,
   BrowserSessionPointerKind,

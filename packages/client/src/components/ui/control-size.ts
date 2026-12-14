@@ -35,12 +35,20 @@ export const ICON_SIZE = {
   lg: 'size-10',
 } as const;
 
-/** Icon glyph size paired to each control size (matches the `icon-*` utilities in globals.css). */
+/**
+ * Icon glyph size paired to each control size (matches the `icon-*` utilities in globals.css).
+ *
+ * A `Spinner` inside the control gets the same size as its other icons, so a
+ * button keeps one glyph size when its icon is swapped for a spinner while it
+ * loads (the dictation and send buttons). The spinner's own box is sized, not
+ * only its svg: a spinner whose svg is larger than the box it turns in rotates
+ * around the box's center, not the glyph's, and wobbles.
+ */
 export const CONTROL_ICON = {
-  xs: '[&_svg]:size-3',
-  sm: '[&_svg]:size-3.5',
-  md: '[&_svg]:size-4',
-  lg: '[&_svg]:size-4',
+  xs: '[&_svg]:size-3 [&_[data-slot=spinner]]:size-3',
+  sm: '[&_svg]:size-3.5 [&_[data-slot=spinner]]:size-3.5',
+  md: '[&_svg]:size-4 [&_[data-slot=spinner]]:size-4',
+  lg: '[&_svg]:size-4 [&_[data-slot=spinner]]:size-4',
 } as const;
 
 export type ControlSize = keyof typeof FIELD_SIZE;

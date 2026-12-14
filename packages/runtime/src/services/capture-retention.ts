@@ -16,8 +16,9 @@ import { lstat, readdir, rm, rmdir } from 'fs/promises';
 import { tmpdir } from 'os';
 import { join } from 'path';
 
-import { captureRetentionDays } from '@funny/shared/lib/retention';
+import { captureRetentionDays, downloadRetentionDays } from '@funny/shared/lib/retention';
 
+import { DATA_DIR } from '../lib/data-dir.js';
 import { log } from '../lib/logger.js';
 
 const DAY_MS = 24 * 60 * 60 * 1000;
@@ -107,9 +108,39 @@ export async function sweepCaptures(
   return outcome;
 }
 
+/**
+ * Browser session downloads (openspec `browser-downloads`): files in each
+ * user's downloads folder older than `FUNNY_DOWNLOAD_RETENTION_DAYS` (default
+ * 7, 0 = forever). The user folders themselves stay.
+ */
+export async function sweepDownloads(
+  options: { root?: string; now?: number; retentionDays?: number } = {},
+): Promise<RetentionOutcome> {
+  const root = options.root ?? join(DATA_DIR, 'browser-downloads');
+  const now = options.now ?? Date.now();
+  const days = options.retentionDays ?? downloadRetentionDays();
+  const outcome: RetentionOutcome = { filesRemoved: 0, dirsRemoved: 0 };
+  if (days === 0) return outcome;
+  for (const entry of await entries(root)) {
+    if (entry.isDirectory()) await pruneOlder(join(root, entry.name), now - days * DAY_MS, outcome);
+  }
+  return outcome;
+}
+
 let timer: ReturnType<typeof setInterval> | null = null;
 
 function sweepAndLog(): void {
+  void sweepDownloads()
+    .then((outcome) => {
+      if (outcome.filesRemoved + outcome.dirsRemoved === 0) return;
+      log.info('Removed expired browser downloads', { namespace: 'capture-retention', ...outcome });
+    })
+    .catch((error) =>
+      log.warn('Download retention sweep failed', {
+        namespace: 'capture-retention',
+        error: error instanceof Error ? error.message : String(error),
+      }),
+    );
   void sweepCaptures()
     .then((outcome) => {
       if (outcome.filesRemoved + outcome.dirsRemoved === 0) return;

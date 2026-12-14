@@ -12,10 +12,19 @@ import type {
   DebuggerEventLike,
   DebuggerLike,
   ElectronCookieLike,
+  ProfileKey,
   RelayAdapter,
   RelayTab,
   TabSessionLike,
 } from '../relay/types.js';
+import { asProfileKey, DEFAULT_PROFILE_KEY } from '../relay/types.js';
+
+/** A test profile key (always valid here). */
+function key(raw: string): ProfileKey {
+  const parsed = asProfileKey(raw);
+  if (!parsed) throw new Error(`invalid profile key ${raw}`);
+  return parsed;
+}
 
 const tempDirs: string[] = [];
 
@@ -65,7 +74,7 @@ function createFakeTab(
   targetId: string,
   browserContextId: string | null,
   session: TabSessionLike,
-  profileKey?: string,
+  profileKey: ProfileKey = DEFAULT_PROFILE_KEY,
 ) {
   let attached = false;
   let destroyed = false;
@@ -429,11 +438,105 @@ describe('CdpRelayServer', () => {
       const targetId = (created.result as { targetId: string }).targetId;
       await sendCdp(alice, 3, 'Target.closeTarget', { targetId });
       // The tab's own `destroyed` event announces its end a second time.
-      relay.notifyTabDestroyed(targetId);
+      relay.notifyTabDestroyed(targetId, key('alice'));
       await sendCdp(bob, 2, 'Target.getTargets');
 
       expect(bobEvents).not.toContain('Target.targetCreated');
       expect(bobEvents).not.toContain('Target.targetDestroyed');
+    } finally {
+      alice.close();
+      bob.close();
+      await relay.close();
+    }
+  });
+
+  test('download events reach only the connections of their profile that asked for them', async () => {
+    const { adapter } = createFakeAdapter();
+    const relay = new CdpRelayServer({ instanceId: 'inst-downloads', adapter });
+    const descriptor = await relay.start();
+    const base = `ws://127.0.0.1:${descriptor.port}/${descriptor.token}`;
+    const alice = await openWs(`${base}/profile/alice/devtools/browser`);
+    const bob = await openWs(`${base}/profile/bob/devtools/browser`);
+    const events: Record<string, Array<Record<string, unknown>>> = { alice: [], bob: [] };
+    for (const [name, ws] of [
+      ['alice', alice],
+      ['bob', bob],
+    ] as const) {
+      ws.on('message', (raw) => {
+        const msg = JSON.parse(raw.toString()) as Record<string, unknown>;
+        if (msg.method) events[name]!.push(msg);
+      });
+    }
+    try {
+      const attached = await sendCdp(alice, 1, 'Target.attachToBrowserTarget');
+      const browserSession = (attached.result as { sessionId: string }).sessionId;
+      await sendCdp(
+        alice,
+        2,
+        'Browser.setDownloadBehavior',
+        { behavior: 'allowAndName', downloadPath: '/d', eventsEnabled: true },
+        browserSession,
+      );
+      await sendCdp(bob, 1, 'Browser.setDownloadBehavior', {
+        behavior: 'allowAndName',
+        downloadPath: '/d',
+        eventsEnabled: true,
+      });
+
+      relay.broadcastDownloadEvent(key('alice'), 'Browser.downloadWillBegin', {
+        guid: 'g1',
+        url: 'u',
+        suggestedFilename: 'a.csv',
+      });
+      await sendCdp(alice, 3, 'Target.getTargets');
+      await sendCdp(bob, 2, 'Target.getTargets');
+
+      expect(events.alice).toEqual([
+        {
+          sessionId: browserSession,
+          method: 'Browser.downloadWillBegin',
+          params: { guid: 'g1', url: 'u', suggestedFilename: 'a.csv' },
+        },
+      ]);
+      expect(events.bob).toEqual([]);
+    } finally {
+      alice.close();
+      bob.close();
+      await relay.close();
+    }
+  });
+
+  test('regression: a tab closed while loading is never announced, and its end reaches only its profile', async () => {
+    // Its end used to depend on announceTab having recorded the profile: a tab
+    // closed before that was never reported, and left an orphan entry (#585).
+    const { adapter } = createFakeAdapter();
+    const relay = new CdpRelayServer({ instanceId: 'inst-closing', adapter });
+    const descriptor = await relay.start();
+    const base = `ws://127.0.0.1:${descriptor.port}/${descriptor.token}`;
+    const alice = await openWs(`${base}/profile/alice/devtools/browser`);
+    const bob = await openWs(`${base}/profile/bob/devtools/browser`);
+    const seen: Record<string, string[]> = { alice: [], bob: [] };
+    for (const [name, ws] of [
+      ['alice', alice],
+      ['bob', bob],
+    ] as const) {
+      ws.on('message', (raw) => {
+        const msg = JSON.parse(raw.toString()) as { method?: string };
+        if (msg.method) seen[name]!.push(msg.method);
+      });
+    }
+    try {
+      await sendCdp(alice, 1, 'Target.setDiscoverTargets', { discover: true });
+      await sendCdp(bob, 1, 'Target.setDiscoverTargets', { discover: true });
+      const loading = createFakeTab('LOADING', null, createFakeSession(), key('alice'));
+      loading.close();
+      relay.announceTab(loading);
+      relay.notifyTabDestroyed('LOADING', key('alice'));
+      await sendCdp(alice, 2, 'Target.getTargets');
+      await sendCdp(bob, 2, 'Target.getTargets');
+
+      expect(seen.alice).toEqual(['Target.targetDestroyed']);
+      expect(seen.bob).toEqual([]);
     } finally {
       alice.close();
       bob.close();

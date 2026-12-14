@@ -40,6 +40,7 @@ import type { BrowserProfileKind, BrowserTab } from './browser-automation/browse
 import type { BrowserHostLike } from './browser-automation/embedded-browser-host.js';
 import { applyPageAudio, installPageAudio } from './browser-automation/page-audio.js';
 import { controlAfter, controlEventOf, type ControlEvent } from './browser-session/control.js';
+import { sessionDownloadRouter } from './browser-session/download-routing.js';
 import { BrowserHostPool } from './browser-session/host-pool.js';
 import { closesAsIdle, threadAgentRunning } from './browser-session/idle-rules.js';
 import { inspectAtExpression, inspectRectExpression } from './browser-session/inspect-scripts.js';
@@ -84,7 +85,9 @@ class BrowserSessionManager {
     pageAudioMuted: (page) => this.pageAudioMuted(page),
     userHasSessions: (userId) =>
       Array.from(this.sessions.values()).some((s) => s.userId === userId),
+    onDownloadEvent: (userId, event) => this.downloads.handle(userId, event),
   });
+  private downloads = sessionDownloadRouter(this.sessions, this.hosts); // openspec browser-downloads
   private reaperTimer: ReturnType<typeof setInterval> | null = null;
   /** Whether a thread's agent runs now: its browser never closes as idle meanwhile. */
   private agentRunning = threadAgentRunning;

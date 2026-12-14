@@ -374,6 +374,25 @@ const BROWSER_SESSION_MAPPERS = new Map<string, BrowserSessionMapper>([
       }),
   ],
   [
+    'browser-session:download',
+    ({ data }) =>
+      sessionMapping({
+        case: 'download',
+        value: {
+          id: String(data.id ?? ''),
+          name: String(data.name ?? ''),
+          bytes: BigInt(Math.max(0, Math.floor(numberOrUndefined(data.bytes) ?? 0))),
+          outcome: String(data.outcome ?? ''),
+          reason: stringOrUndefined(data.reason),
+          startedAtMs: BigInt(Math.floor(numberOrUndefined(data.startedAt) ?? 0)),
+          endedAtMs:
+            numberOrUndefined(data.endedAt) === undefined
+              ? undefined
+              : BigInt(Math.floor(numberOrUndefined(data.endedAt) ?? 0)),
+        },
+      }),
+  ],
+  [
     'browser-session:agent-opened',
     ({ data }) =>
       sessionMapping({

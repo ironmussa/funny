@@ -2646,7 +2646,9 @@
     },
     "ci": {
       "running": "CI running",
-      "roundsDetail": "Round {{round}} · {{red}} red · {{conflicts}} conflicts"
+      "roundsDetail": "Round {{round}} · {{red}} red · {{conflicts}} conflicts",
+      "live": "CI {{passed}}/{{total}}",
+      "liveFailed": "CI {{passed}}/{{total}} · {{failed}} failed"
     },
     "wait": {
       "blockedBy": "Blocked by {{issues}}",

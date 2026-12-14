@@ -2605,7 +2605,9 @@
     },
     "ci": {
       "running": "CI em andamento",
-      "roundsDetail": "Rodada {{round}} · {{red}} vermelhos · {{conflicts}} conflitos"
+      "roundsDetail": "Rodada {{round}} · {{red}} vermelhos · {{conflicts}} conflitos",
+      "live": "CI {{passed}}/{{total}}",
+      "liveFailed": "CI {{passed}}/{{total}} · {{failed}} falharam"
     },
     "wait": {
       "blockedBy": "Bloqueado por {{issues}}",

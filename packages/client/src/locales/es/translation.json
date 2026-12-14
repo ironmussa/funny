@@ -2639,7 +2639,9 @@
     },
     "ci": {
       "running": "CI en curso",
-      "roundsDetail": "Ronda {{round}} · {{red}} en rojo · {{conflicts}} conflictos"
+      "roundsDetail": "Ronda {{round}} · {{red}} en rojo · {{conflicts}} conflictos",
+      "live": "CI {{passed}}/{{total}}",
+      "liveFailed": "CI {{passed}}/{{total}} · {{failed}} fallaron"
     },
     "wait": {
       "blockedBy": "Bloqueado por {{issues}}",

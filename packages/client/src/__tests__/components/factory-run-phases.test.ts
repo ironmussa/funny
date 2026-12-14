@@ -67,14 +67,16 @@ describe('sortFactoryRunsByAttention', () => {
 });
 
 describe('countFactoryRunStages', () => {
-  test('counts blocked runs in their stage', () => {
+  test('counts the runs that need a person apart from the ones that wait', () => {
     const runs = [
       run('reviewing', { currentStep: 'review' }),
       run('failed', { currentStep: 'review' }),
+      run('on_hold', { currentStep: 'review' }),
     ];
     const review = countFactoryRunStages(placeFactoryRunPhases(runs)).find(
       (count) => count.stage === 'review',
     );
-    expect(review).toEqual({ stage: 'review', total: 2, blocked: 1, needsYou: 1 });
+    // A failed run needs a person; one on hold waits: "blocked" no longer mixes them.
+    expect(review).toEqual({ stage: 'review', total: 3, waiting: 1, needsYou: 1 });
   });
 });

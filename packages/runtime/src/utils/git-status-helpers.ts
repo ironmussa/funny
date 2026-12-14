@@ -37,6 +37,14 @@ export function computeBranchKey(thread: {
   return thread.projectId;
 }
 
+/** The branch checked out in `cwd`; null when unknown or HEAD is detached. */
+async function checkoutBranch(cwd: string): Promise<string | null> {
+  const result = await getCurrentBranch(cwd);
+  if (result.isErr()) return null;
+  const name = result.value.trim();
+  return name && name !== 'HEAD' ? name : null;
+}
+
 /**
  * Fetch fresh git status for a thread and emit it via WebSocket.
  * Shared by the debounced git-changed handler, the agent-completed handler,
@@ -71,29 +79,31 @@ export async function emitGitStatusForThread(
   const project = await ctx.getProject(thread.projectId);
   if (!project) return;
 
-  // ── Branch drift detection (local-mode threads only) ──────────
-  // Worktree threads have isolated directories — their branch is managed
-  // by the worktree lifecycle, not by agent tool calls.
-  if (!thread.worktreePath && opts.detectBranchDrift) {
-    const branchResult = await getCurrentBranch(effectiveCwd);
-    if (branchResult.isOk()) {
-      const currentBranch = branchResult.value;
-      if (currentBranch && currentBranch !== thread.branch) {
-        await ctx.updateThread(opts.threadId, { branch: currentBranch });
-        ctx.emitToUser(opts.userId, {
-          type: 'thread:updated',
-          threadId: opts.threadId,
-          data: { branch: currentBranch },
-        });
-        ctx.log(`Branch changed for thread ${opts.threadId}: ${thread.branch} → ${currentBranch}`);
-      }
+  // ── Branch drift detection ─────────────────────────────────────
+  // A worktree is the thread's own checkout, so its HEAD is the thread's
+  // branch whoever moved it (the agent, a terminal, a `git branch -m`): the
+  // stored branch follows it on every status. A local thread shares the
+  // project folder with its siblings, so only a checkout its own agent just
+  // ran may rewrite its branch (`detectBranchDrift`).
+  let branch = thread.branch;
+  if (thread.worktreePath || opts.detectBranchDrift) {
+    const current = await checkoutBranch(effectiveCwd);
+    if (current && current !== thread.branch) {
+      await ctx.updateThread(opts.threadId, { branch: current });
+      ctx.emitToUser(opts.userId, {
+        type: 'thread:updated',
+        threadId: opts.threadId,
+        data: { branch: current },
+      });
+      ctx.log(`Branch changed for thread ${opts.threadId}: ${thread.branch} → ${current}`);
+      branch = current;
     }
   }
 
   // Invalidate core-level cache so we get fresh data
   invalidateStatusCache(effectiveCwd);
 
-  const branchForPR = thread.branch || thread.baseBranch;
+  const branchForPR = branch || thread.baseBranch;
 
   // Run git status + PR lookup in parallel
   const [summaryResult, prInfo] = await Promise.all([

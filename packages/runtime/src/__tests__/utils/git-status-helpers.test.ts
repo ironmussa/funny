@@ -171,4 +171,48 @@ describe('emitGitStatusForThread', () => {
       }),
     );
   });
+
+  const worktreeThread = {
+    id: 't-wt',
+    projectId: 'p-1',
+    userId: 'u-1',
+    mode: 'worktree',
+    branch: 'funny/hola-abc',
+    worktreePath: '/wt/hola',
+    baseBranch: 'main',
+  };
+
+  test('a worktree thread follows a branch renamed in its own checkout, without a tool call', async () => {
+    mocked(getCurrentBranch).mockResolvedValue(ok('funny/ui-polish'));
+    const ctx = makeCtx({ getThread: vi.fn(async () => worktreeThread) });
+
+    await emitGitStatusForThread(
+      { threadId: 't-wt', userId: 'u-1', worktreePath: '/wt/hola' },
+      ctx,
+    );
+
+    expect(getCurrentBranch).toHaveBeenCalledWith('/wt/hola');
+    expect(ctx.updateThread).toHaveBeenCalledWith('t-wt', { branch: 'funny/ui-polish' });
+  });
+
+  test('a detached HEAD in a worktree keeps the stored branch', async () => {
+    mocked(getCurrentBranch).mockResolvedValue(ok('HEAD'));
+    const ctx = makeCtx({ getThread: vi.fn(async () => worktreeThread) });
+
+    await emitGitStatusForThread(
+      { threadId: 't-wt', userId: 'u-1', worktreePath: '/wt/hola' },
+      ctx,
+    );
+
+    expect(ctx.updateThread).not.toHaveBeenCalled();
+  });
+
+  test('a local thread keeps its branch without its own checkout as evidence', async () => {
+    mocked(getCurrentBranch).mockResolvedValue(ok('feature/sibling'));
+    const ctx = makeCtx();
+
+    await emitGitStatusForThread({ threadId: 't-1', userId: 'u-1', cwd: '/repo' }, ctx);
+
+    expect(ctx.updateThread).not.toHaveBeenCalled();
+  });
 });

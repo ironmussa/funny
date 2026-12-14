@@ -1,5 +1,6 @@
 import { randomUUID } from 'node:crypto';
 import { mkdirSync } from 'node:fs';
+import { join } from 'node:path';
 
 import {
   session,
@@ -13,6 +14,7 @@ import { z } from 'zod';
 import type { BrowserBoundsRect } from '../ipc-channels.js';
 import {
   DEFAULT_PROFILE_KEY,
+  type CdpPayload,
   type RelayAdapter,
   type RelayBrowserVersion,
   type RelayTab,
@@ -20,7 +22,9 @@ import {
 } from '../relay/types.js';
 import {
   buildChromeUserAgent,
+  cdpDownloadState,
   computeTabBounds,
+  type ElectronDownloadState,
   ephemeralPartitionForContext,
   persistentPartitionForUser,
   pickTabSession,
@@ -56,6 +60,8 @@ export interface EmbeddedTabManagerOptions {
   window: BrowserWindow;
   onTabCreated?: (tab: RelayTab) => void;
   onTabClosed?: (targetId: string) => void;
+  /** A download of a profile's tab began or progressed, as the CDP event the runner reads. */
+  onDownloadEvent?: (profileKey: string, method: string, params: CdpPayload) => void;
 }
 
 export class EmbeddedTabManager implements RelayAdapter {
@@ -66,6 +72,11 @@ export class EmbeddedTabManager implements RelayAdapter {
   private readonly chromeVersion: string;
   private readonly onTabCreated?: (tab: RelayTab) => void;
   private readonly onTabClosed?: (targetId: string) => void;
+  private readonly onDownloadEvent?: (
+    profileKey: string,
+    method: string,
+    params: CdpPayload,
+  ) => void;
 
   private readonly tabs = new Map<string, ManagedTab>();
   private readonly ephemeralSessions = new Map<string, Session>();
@@ -79,6 +90,7 @@ export class EmbeddedTabManager implements RelayAdapter {
     this.hostWindow = opts.window;
     this.onTabCreated = opts.onTabCreated;
     this.onTabClosed = opts.onTabClosed;
+    this.onDownloadEvent = opts.onDownloadEvent;
     this.chromeVersion = process.versions.chrome || '130.0.0.0';
     this.userAgent = buildChromeUserAgent(this.chromeVersion);
   }
@@ -307,16 +319,49 @@ export class EmbeddedTabManager implements RelayAdapter {
     if (this.wiredDownloadSessions.has(targetSession)) return;
     this.wiredDownloadSessions.add(targetSession);
 
-    targetSession.on('will-download', (_event, item: DownloadItem) => {
+    targetSession.on('will-download', (_event, item: DownloadItem, webContents) => {
       const settings = this.downloadSettings.get(profileKey);
       if (settings?.behavior === 'deny') {
         item.cancel();
         return;
       }
+      const guid = randomUUID();
       if (settings?.path) {
         mkdirSync(settings.path, { recursive: true });
-        item.setSavePath(resolveDownloadTargetPath(settings.path, item.getFilename()));
+        // `allowAndName` saves under the guid, as Chromium does; the runner names the file.
+        item.setSavePath(
+          settings.behavior === 'allowAndName'
+            ? join(settings.path, guid)
+            : resolveDownloadTargetPath(settings.path, item.getFilename()),
+        );
       }
+      this.reportDownload(profileKey, guid, item, webContents);
     });
+  }
+
+  /** Report an Electron download as the CDP events the runner's capture reads. */
+  private reportDownload(
+    profileKey: string,
+    guid: string,
+    item: DownloadItem,
+    webContents: Electron.WebContents | undefined,
+  ): void {
+    const emit = this.onDownloadEvent;
+    if (!emit) return;
+    const frameId = [...this.tabs.values()].find(
+      (t) => t.view.webContents === webContents,
+    )?.targetId;
+    const begin: CdpPayload = { guid, url: item.getURL(), suggestedFilename: item.getFilename() };
+    if (frameId) begin.frameId = frameId;
+    emit(profileKey, 'Browser.downloadWillBegin', begin);
+    const progress = (state: ElectronDownloadState, done: boolean) =>
+      emit(profileKey, 'Browser.downloadProgress', {
+        guid,
+        receivedBytes: item.getReceivedBytes(),
+        totalBytes: item.getTotalBytes(),
+        state: cdpDownloadState(state, done),
+      });
+    item.on('updated', (_e, state) => progress(state, false));
+    item.once('done', (_e, state) => progress(state, true));
   }
 }

@@ -38,6 +38,7 @@ import {
 } from '../../services/browser-automation/browser-tools.js';
 import { browserSessionManager } from '../../services/browser-session-manager.js';
 import { USER_CONTROL_GRACE_MS } from '../../services/browser-session/control.js';
+import { downloadsDirFor } from '../../services/browser-session/downloads.js';
 import { wsBroker } from '../../services/ws-broker.js';
 
 /** Value of an Ok result; fails the test with the error otherwise. */
@@ -59,6 +60,7 @@ const PAGES: Record<string, string> = {
     <a href="/popup" target="_blank">Open popup</a>
     <button onclick="setTimeout(() => document.body.insertAdjacentHTML('beforeend', '<p>Later</p>'), 300)">Delay</button>`,
   '/done': `<title>Done</title><h1>Welcome</h1>`,
+  '/downloads': `<title>Downloads</title><a href="/report.csv">Export CSV</a>`,
   '/audio': `<title>Audio</title><audio id="a" loop></audio>
     <iframe srcdoc="<audio id='b'></audio>"></iframe>`,
   '/popup': `<title>Popup</title><h1>Popup page</h1>`,
@@ -100,6 +102,14 @@ describeWithChromium('agent browser tools (real Chromium)', () => {
   beforeAll(async () => {
     server = createServer((req, res) => {
       const path = (req.url ?? '/').split('?')[0];
+      if (path === '/report.csv') {
+        res.writeHead(200, {
+          'content-type': 'text/csv',
+          'content-disposition': 'attachment; filename="report.csv"',
+        });
+        res.end('a,b\n1,2\n');
+        return;
+      }
       if (path === '/slow') {
         // The page commits at once; its title comes later.
         res.writeHead(200, { 'content-type': 'text/html' });
@@ -612,4 +622,32 @@ describeWithChromium('agent browser tools (real Chromium)', () => {
     expect(allText(unwrap(await browserClose(ctx)))).toContain('closed');
     expect(browserSessionManager.findByThread(ctx.userId, ctx.threadId)).toBeNull();
   });
+
+  test('regression: a download is saved in the user folder and reported to the agent', async () => {
+    // No host reported downloads: an agent that clicked "Export CSV" could not
+    // find the file it asked for (openspec browser-downloads, #580).
+    rmSync(downloadsDirFor(ctx.userId), { recursive: true, force: true });
+    unwrap(await browserOpen(ctx, { url: `${base}/downloads` }));
+    const snap = allText(unwrap(await browserSnapshot(ctx, {})));
+    const link = refOf(snap, /link "Export CSV" \[ref=(e\d+)\]/);
+    const clicked = allText(unwrap(await browserAct(ctx, { action: 'click', ref: link })));
+
+    // The download is reported with the click, or with the next call once it ends.
+    let report = clicked;
+    await waitFor(async () => {
+      if (!report.includes('downloaded to')) {
+        report += allText(unwrap(await browserSnapshot(ctx, {})));
+      }
+      expect(report).toContain('report.csv (8 B) downloaded to');
+    });
+    const saved = join(downloadsDirFor(ctx.userId), 'report.csv');
+    expect(existsSync(saved)).toBe(true);
+    expect(report).toContain(saved);
+
+    // Clearing the browser profile also clears the user's downloads.
+    await browserSessionManager.clearProfile(ctx.userId);
+    expect(existsSync(downloadsDirFor(ctx.userId))).toBe(false);
+    // The tests after this one use the thread's browser.
+    unwrap(await browserOpen(ctx, { url: `${base}/login` }));
+  }, 60_000);
 });

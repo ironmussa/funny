@@ -186,8 +186,15 @@ export interface EmbeddedBrowserHostOptions {
  * relay's key pattern.
  */
 export function embeddedProfileEndpoint(endpoint: string, userId: string): string {
-  const key = createHash('sha256').update(userId).digest('hex').slice(0, 32);
-  return `${endpoint.replace(/\/+$/, '')}/profile/${key}`;
+  return `${endpoint.replace(/\/+$/, '')}/profile/${userProfileKey(userId)}`;
+}
+
+/**
+ * A funny user's key on this runner's browser surfaces (embedded profile,
+ * downloads folder): a digest of the user id, so no path holds the raw id.
+ */
+export function userProfileKey(userId: string): string {
+  return createHash('sha256').update(userId).digest('hex').slice(0, 32);
 }
 
 export class EmbeddedBrowserHost implements BrowserHostLike {

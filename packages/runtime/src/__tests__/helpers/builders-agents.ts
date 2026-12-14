@@ -13,6 +13,7 @@ import type { AgentMcpServerEntry } from '../../services/agent-startup/load-mcp-
 import type { BrowserHost, BrowserTab } from '../../services/browser-automation/browser-host.js';
 import { RefGenerations } from '../../services/browser-automation/snapshot-refs.js';
 import type { BrowserSession } from '../../services/browser-session-manager.js';
+import { DownloadRecords } from '../../services/browser-session/downloads.js';
 
 /**
  * An agent process that never spawns anything. `threadId` only labels it in
@@ -127,6 +128,7 @@ export function buildBrowserSession(overrides: Partial<BrowserSession> = {}): Br
     screencastPlan: null,
     signals: new EventEmitter(),
     consoleErrors: [],
+    downloads: new DownloadRecords(),
     queue: Promise.resolve(),
     ...overrides,
   };

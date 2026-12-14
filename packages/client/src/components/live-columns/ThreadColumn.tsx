@@ -29,12 +29,9 @@ import { ThreadProvider } from '@/stores/thread-context';
 import { useThreadStore } from '@/stores/thread-store';
 import { useUIStore } from '@/stores/ui-store';
 
-import { useGridColumnFocus } from './grid-thread-opener';
+import { useColumnFocusRequest } from './use-column-focus-request';
 
 const log = createClientLogger('ThreadColumn');
-
-/** How long a focus request from the thread list is kept before it is consumed. */
-const GRID_COLUMN_FOCUS_MS = 600;
 
 type OpenLightboxFn = (images: { src: string; alt: string }[], index: number) => void;
 
@@ -110,43 +107,6 @@ function useColumnSearchShortcut(
     window.addEventListener('keydown', handler, true);
     return () => window.removeEventListener('keydown', handler, true);
   }, [columnRef, isHoveredRef, threadId, setSearchOpen]);
-}
-
-/**
- * Opened from the thread list: put the cursor in this column's prompt. The
- * prompt mounts with the conversation, a few frames after the payload loads,
- * so look for it for a short while. The request is cleared afterwards
- * (nonce-guarded, so a newer one survives).
- */
-function useColumnFocusRequest(
-  columnRef: RefObject<HTMLDivElement | null>,
-  threadId: string,
-  loading: boolean,
-): void {
-  const focusRequest = useGridColumnFocus((s) =>
-    s.request?.threadId === threadId ? s.request : null,
-  );
-  const requestNonce = focusRequest && !loading ? focusRequest.nonce : null;
-  useEffect(() => {
-    if (requestNonce === null) return;
-    log.info({ threadId }, 'grid.focus_column');
-    const deadline = performance.now() + 1000;
-    let frame = 0;
-    const focusPrompt = () => {
-      const editor = columnRef.current?.querySelector<HTMLElement>('[data-testid="prompt-editor"]');
-      if (editor) editor.focus();
-      else if (performance.now() < deadline) frame = requestAnimationFrame(focusPrompt);
-    };
-    frame = requestAnimationFrame(focusPrompt);
-    const timer = setTimeout(
-      () => useGridColumnFocus.getState().consume(requestNonce),
-      GRID_COLUMN_FOCUS_MS,
-    );
-    return () => {
-      cancelAnimationFrame(frame);
-      clearTimeout(timer);
-    };
-  }, [columnRef, requestNonce, threadId]);
 }
 
 /**

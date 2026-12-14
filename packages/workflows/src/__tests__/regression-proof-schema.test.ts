@@ -127,6 +127,27 @@ describe('regression_proof schema', () => {
     );
     expect(error.issues.some((i) => i.message.includes('path traversal'))).toBe(true);
   });
+
+  test('a rule whose globs are all "!" patterns is refused', () => {
+    const error = parseErr(
+      flow(`    regression_proof:
+      rules:
+        - globs: ['!**/*.browser.test.ts']
+          command: 'bun test {{files}}'`),
+    );
+    expect(error.issues.some((i) => i.message.includes('"!" patterns only exclude'))).toBe(true);
+  });
+
+  test('a rule may exclude files with "!" patterns', () => {
+    const result = parse(
+      flow(`    regression_proof:
+      rules:
+        - globs: ['src/**/*.test.ts', '!**/*.browser.test.ts']
+          command: 'bun test {{files}}'`),
+    );
+    const rules = result.workflow.nodes.find((n) => n.regression_proof)?.regression_proof?.rules;
+    expect(rules![0].globs).toEqual(['src/**/*.test.ts', '!**/*.browser.test.ts']);
+  });
 });
 
 describe('require_regression_proof on merge', () => {

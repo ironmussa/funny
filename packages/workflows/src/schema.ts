@@ -295,6 +295,13 @@ const regressionProofRule = z
         message: 'regression_proof rule cwd must not contain ".." (path traversal)',
       });
     }
+    if (val.globs.every((g) => g.startsWith('!'))) {
+      ctx.addIssue({
+        code: 'custom',
+        message:
+          'regression_proof rule globs need a pattern without "!": "!" patterns only exclude',
+      });
+    }
   });
 
 const regressionProofAction = z

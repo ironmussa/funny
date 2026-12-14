@@ -4,6 +4,7 @@ on:
   push:
     branches: [master, main]
   pull_request:
+  merge_group:
   schedule:
     # Run daily at 2 AM UTC to catch new vulnerabilities
     - cron: '0 2 * * *'

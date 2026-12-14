@@ -5,6 +5,8 @@ on:
     branches: [master]
   pull_request:
     branches: [master]
+  # GitHub's merge queue tests each group before it merges.
+  merge_group:
 
 # Least-privilege token: CI jobs only need to read the repo.
 permissions:
@@ -81,11 +83,11 @@ jobs:
       - name: Install dependencies
         run: bun install --frozen-lockfile
 
-      # A pull request is audited against its base, a push to master against the
-      # commit it replaced.
+      # A pull request is audited against its base, a merge queue group against
+      # the base it was built on, a push to master against the commit it replaced.
       - name: Fallow audit (new findings only)
         env:
-          BASE_SHA: ${{ github.event_name == 'pull_request' && github.event.pull_request.base.sha || github.event.before }}
+          BASE_SHA: ${{ github.event_name == 'pull_request' && github.event.pull_request.base.sha || github.event_name == 'merge_group' && github.event.merge_group.base_sha || github.event.before }}
         run: ./node_modules/.bin/fallow audit --quiet --explain --base "$BASE_SHA"
 
   # Split by package so the suites run in parallel instead of one after another.

@@ -23,6 +23,17 @@ interface GitLogEntryDTO {
 export type GraphBranchScope = 'unmerged' | 'all' | 'current';
 
 /**
+ * Which refs the graph walks besides the branch scope: the local branches, the
+ * remote-tracking ones, or both, and of which remotes (none named: every remote).
+ */
+export interface GraphRefFilter {
+  side: 'both' | 'local' | 'remote';
+  remotes: string[];
+}
+
+export const DEFAULT_GRAPH_REF_FILTER: GraphRefFilter = { side: 'both', remotes: [] };
+
+/**
  * One branch shown as the trunk of the graph: its commits and the branches
  * merged into it, without the default branch's history, plus (with
  * `includePending`) the branches forked from it that have not come back yet.
@@ -40,13 +51,28 @@ export interface GraphFocusInfo {
   baseRef: string | null;
 }
 
-function graphScopeQuery(scope: GraphBranchScope, focus: GraphFocusQuery | null): string {
+function graphScopeQuery(
+  scope: GraphBranchScope,
+  focus: GraphFocusQuery | null,
+  refs: GraphRefFilter = DEFAULT_GRAPH_REF_FILTER,
+): string {
   if (focus) {
     const pending = focus.includePending ? '&focusPending=true' : '';
     return `&focus=${encodeURIComponent(focus.branch)}${pending}`;
   }
   if (scope === 'current') return '&all=false';
-  return scope === 'unmerged' ? '&all=true&hideMerged=true' : '&all=true';
+  const base = scope === 'unmerged' ? '&all=true&hideMerged=true' : '&all=true';
+  return base + graphRefsQuery(refs);
+}
+
+/** The `refs` / `remotes` query of a ref filter; nothing for the default (every ref). */
+function graphRefsQuery(refs: GraphRefFilter): string {
+  const side = refs.side === 'both' ? '' : `&refs=${refs.side}`;
+  const remotes =
+    refs.side !== 'local' && refs.remotes.length > 0
+      ? `&remotes=${encodeURIComponent(refs.remotes.join(','))}`
+      : '';
+  return side + remotes;
 }
 
 /** An author of the commits the graph walks (`/graph-authors` endpoints). */
@@ -58,6 +84,8 @@ export interface GraphAuthorDTO {
 
 interface GraphLogResponse extends LogResponse<GitGraphLogEntryDTO> {
   focus?: GraphFocusInfo | null;
+  /** The repository's remotes (`git remote`), for the remote filter. */
+  remotes?: string[];
 }
 
 export type GraphRefKind = 'local' | 'remote' | 'tag';
@@ -291,9 +319,10 @@ export const gitApi = {
     skip = 0,
     signal?: AbortSignal,
     focus: GraphFocusQuery | null = null,
+    refs: GraphRefFilter = DEFAULT_GRAPH_REF_FILTER,
   ) =>
     request<GraphLogResponse>(
-      `/git/${threadId}/graph-log?limit=${limit}${graphScopeQuery(scope, focus)}${skip > 0 ? `&skip=${skip}` : ''}`,
+      `/git/${threadId}/graph-log?limit=${limit}${graphScopeQuery(scope, focus, refs)}${skip > 0 ? `&skip=${skip}` : ''}`,
       { signal },
     ),
   /** Every author of the commits the graph walks for `scope` / `focus`, in one request. */
@@ -302,9 +331,10 @@ export const gitApi = {
     scope: GraphBranchScope,
     focus: GraphFocusQuery | null,
     signal?: AbortSignal,
+    refs: GraphRefFilter = DEFAULT_GRAPH_REF_FILTER,
   ) =>
     request<{ authors: GraphAuthorDTO[] }>(
-      `/git/${threadId}/graph-authors?${graphScopeQuery(scope, focus).slice(1)}`,
+      `/git/${threadId}/graph-authors?${graphScopeQuery(scope, focus, refs).slice(1)}`,
       { signal },
     ),
   /** Line stats of the unpushed commits of each named local branch. */
@@ -632,9 +662,10 @@ export const gitApi = {
     skip = 0,
     signal?: AbortSignal,
     focus: GraphFocusQuery | null = null,
+    refs: GraphRefFilter = DEFAULT_GRAPH_REF_FILTER,
   ) =>
     request<GraphLogResponse>(
-      `/git/project/${projectId}/graph-log?limit=${limit}${graphScopeQuery(scope, focus)}${skip > 0 ? `&skip=${skip}` : ''}`,
+      `/git/project/${projectId}/graph-log?limit=${limit}${graphScopeQuery(scope, focus, refs)}${skip > 0 ? `&skip=${skip}` : ''}`,
       { signal },
     ),
   projectGitGraphAuthors: (
@@ -642,9 +673,10 @@ export const gitApi = {
     scope: GraphBranchScope,
     focus: GraphFocusQuery | null,
     signal?: AbortSignal,
+    refs: GraphRefFilter = DEFAULT_GRAPH_REF_FILTER,
   ) =>
     request<{ authors: GraphAuthorDTO[] }>(
-      `/git/project/${projectId}/graph-authors?${graphScopeQuery(scope, focus).slice(1)}`,
+      `/git/project/${projectId}/graph-authors?${graphScopeQuery(scope, focus, refs).slice(1)}`,
       { signal },
     ),
   projectBranchUncommittedStats: (projectId: string, signal?: AbortSignal) =>

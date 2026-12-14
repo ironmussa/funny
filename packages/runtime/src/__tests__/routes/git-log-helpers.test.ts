@@ -2,7 +2,12 @@ import { describe, test, expect } from 'bun:test';
 
 import type { BranchPRInfo } from '@funny/core/git';
 
-import { buildLogPayload, parseLogPagingFrom, refsToHide } from '../../routes/git/log.js';
+import {
+  buildLogPayload,
+  graphRefSelectionOf,
+  parseLogPagingFrom,
+  refsToHide,
+} from '../../routes/git/log.js';
 
 // These pure helpers back every project- and thread-scoped log endpoint. The
 // handlers over-read by one entry (`limit + 1`) to compute `hasMore` cheaply,
@@ -131,5 +136,27 @@ describe('refsToHide', () => {
       { ref: 'refs/heads/factory/issue-1', tip: 'aaa' },
     ];
     expect(refsToHide(refs, prOf, 'main')).toEqual(['refs/heads/factory/issue-1']);
+  });
+});
+
+describe('graphRefSelectionOf', () => {
+  test('both sides of every remote is the default walk (every ref)', () => {
+    expect(graphRefSelectionOf({ refs: 'both' })).toBeUndefined();
+  });
+
+  test('local only, remote only, and named remotes', () => {
+    expect(graphRefSelectionOf({ refs: 'local' })).toEqual({ local: true, remotes: [] });
+    expect(graphRefSelectionOf({ refs: 'remote' })).toEqual({ local: false, remotes: 'all' });
+    expect(graphRefSelectionOf({ refs: 'both', remotes: 'origin, upstream' })).toEqual({
+      local: true,
+      remotes: ['origin', 'upstream'],
+    });
+  });
+
+  test('unsafe remote names are dropped', () => {
+    expect(graphRefSelectionOf({ refs: 'remote', remotes: '--all,../x,origin' })).toEqual({
+      local: false,
+      remotes: ['origin'],
+    });
   });
 });

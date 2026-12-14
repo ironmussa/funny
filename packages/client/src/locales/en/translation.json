@@ -356,7 +356,10 @@
     "backToParentNamed": "Spawned from “{{title}}”: open the parent thread",
     "worktreeSetup": {
       "creating": "Creating the worktree…",
-      "failed": "Could not create the worktree"
+      "failed": "Could not create the worktree",
+      "created": "Thread created in a worktree",
+      "runsIn": "Thread runs in the worktree",
+      "runIn": "Run the thread in the worktree"
     },
     "linkLoading": "Thread {{id}}"
   },

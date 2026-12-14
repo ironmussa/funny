@@ -355,7 +355,10 @@
     "backToParentNamed": "Creado desde «{{title}}»: abrir el hilo padre",
     "worktreeSetup": {
       "creating": "Creando el worktree…",
-      "failed": "No se pudo crear el worktree"
+      "failed": "No se pudo crear el worktree",
+      "created": "Hilo creado en un worktree",
+      "runsIn": "El hilo corre en el worktree",
+      "runIn": "Correr el hilo en el worktree"
     },
     "linkLoading": "Hilo {{id}}"
   },

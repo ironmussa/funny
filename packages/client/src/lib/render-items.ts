@@ -517,7 +517,9 @@ function isStandaloneTimelineEvent(event: ThreadEvent): boolean {
     isGitTimelineEventType(event.type) ||
     isStoppedOutcome(event) ||
     // Sandbox / provider failures (thread-sandboxes) render as error cards.
-    event.type === 'sandbox:error'
+    event.type === 'sandbox:error' ||
+    // The worktree a new worktree thread was given (or the live setup card).
+    event.type === 'worktree:created'
   );
 }
 

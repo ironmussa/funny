@@ -1,4 +1,5 @@
 import { X, Folder } from 'lucide-react';
+import type { ReactNode } from 'react';
 import { useTranslation } from 'react-i18next';
 
 import type { GitProgressStep } from '@/components/GitProgressModal';
@@ -36,6 +37,7 @@ export function ThreadPreparationView({
   steps = NO_STEPS,
   onRetry,
   retrying = false,
+  statusCard,
 }: {
   prompt?: string;
   projectId?: string;
@@ -48,6 +50,8 @@ export function ThreadPreparationView({
   onRetry?: SubmitFn;
   /** True while the retry request is in flight. */
   retrying?: boolean;
+  /** Shown under the message instead of the step indicator (a worktree's card). */
+  statusCard?: ReactNode;
 }) {
   const { t } = useTranslation();
   // A failed step wins: it is what the user must see (with its error), not the
@@ -70,32 +74,33 @@ export function ThreadPreparationView({
               <UserMessageCard content={prompt} {...metadata} />
             </div>
           )}
-          {failed ? (
-            <div
-              role="status"
-              className="border-destructive/40 bg-destructive/5 text-muted-foreground rounded-md border px-3 py-2 text-sm"
-              data-testid="thread-preparation-status"
-            >
-              <div className="flex items-center gap-2.5">
-                <X
-                  className="text-destructive icon-sm shrink-0"
-                  data-testid="thread-preparation-failed"
-                />
-                <span className="text-destructive text-xs font-medium">{step?.label}</span>
+          {statusCard ??
+            (failed ? (
+              <div
+                role="status"
+                className="border-destructive/40 bg-destructive/5 text-muted-foreground rounded-md border px-3 py-2 text-sm"
+                data-testid="thread-preparation-status"
+              >
+                <div className="flex items-center gap-2.5">
+                  <X
+                    className="text-destructive icon-sm shrink-0"
+                    data-testid="thread-preparation-failed"
+                  />
+                  <span className="text-destructive text-xs font-medium">{step?.label}</span>
+                </div>
+                {step?.error && (
+                  <p className="text-destructive mt-2 text-xs whitespace-pre-wrap">
+                    {stripAnsi(step.error)}
+                  </p>
+                )}
               </div>
-              {step?.error && (
-                <p className="text-destructive mt-2 text-xs whitespace-pre-wrap">
-                  {stripAnsi(step.error)}
-                </p>
-              )}
-            </div>
-          ) : (
-            <AgentWorkingIndicator
-              data-testid="thread-preparation-status"
-              label={step?.label ?? t('common.preparing', 'Preparing…')}
-              startedAt={metadata?.timestamp}
-            />
-          )}
+            ) : (
+              <AgentWorkingIndicator
+                data-testid="thread-preparation-status"
+                label={step?.label ?? t('common.preparing', 'Preparing…')}
+                startedAt={metadata?.timestamp}
+              />
+            ))}
         </div>
 
         <div className="grow" aria-hidden="true" />

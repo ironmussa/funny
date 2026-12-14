@@ -6,6 +6,7 @@ import { useLocation, useNavigate } from 'react-router-dom';
 import { Button } from '@/components/ui/button';
 import { EmptyState } from '@/components/ui/empty-state';
 import { LoadingState } from '@/components/ui/loading-state';
+import { WorktreeCreatedCard } from '@/components/worktree/WorktreeCreatedCard';
 import { useProjects } from '@/data/projects/hooks';
 import { useQueuedCount } from '@/data/queue/hooks';
 import { useActiveThreadId } from '@/hooks/use-active-thread-id';
@@ -208,6 +209,11 @@ function PreparingThread({
       steps={sandboxSteps ?? activeThread.setupProgress ?? []}
       onRetry={sandboxSetupFailed(activeThread) ? retry : undefined}
       retrying={retrying}
+      statusCard={
+        !sandboxSteps && activeThread.mode === 'worktree' ? (
+          <WorktreeCreatedCard threadId={activeThread.id} data={null} />
+        ) : undefined
+      }
     />
   );
 }

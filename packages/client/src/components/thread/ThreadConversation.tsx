@@ -18,7 +18,7 @@ import { MessageStream, type MessageStreamHandle } from '@/components/thread/Mes
 import { useThreadCheckpoints } from '@/components/thread/use-thread-checkpoints';
 import { useThreadHandlers } from '@/components/thread/use-thread-handlers';
 import { openTool } from '@/components/workbench/workbench-controller';
-import { WorktreeSetupStatus } from '@/components/worktree/WorktreeSetupStatus';
+import { useEventsWithLiveWorktreeCard } from '@/components/worktree/WorktreeCreatedCard';
 import { readProject } from '@/data/projects/read';
 import { useQueuedCount } from '@/data/queue/hooks';
 import type { PromptSelection } from '@/hooks/prompt-input-types';
@@ -85,7 +85,7 @@ export function ThreadConversation({
 
   const activeThread = useThreadCore();
   const stableMessages = useThreadMessages();
-  const stableThreadEvents = useThreadEvents();
+  const storedThreadEvents = useThreadEvents();
   const stableCompactionEvents = useCompactionEvents();
   const loadOlderMessages = useThreadStore((s) => s.loadOlderMessages);
   const loadNewerMessages = useThreadStore((s) => s.loadNewerMessages);
@@ -116,6 +116,14 @@ export function ThreadConversation({
   } = useThreadHandlers(handlerRefs);
   const { handleFork, handleRewind, handleForkAndRewind, forkingMessageId } =
     useThreadCheckpoints(checkpointRefs);
+
+  // While the thread prepares its worktree, its card shows live in the
+  // conversation until the runner stores it (`worktree:created`).
+  const stableThreadEvents = useEventsWithLiveWorktreeCard(
+    storedThreadEvents,
+    activeThread?.id,
+    activeThread?.status,
+  );
 
   // Track which message/tool-call IDs existed when the thread was loaded.
   const knownIds = useKnownMessageIds(activeThread?.id, stableMessages);
@@ -232,7 +240,6 @@ export function ThreadConversation({
         className="min-h-0 flex-1"
         footer={
           <>
-            <WorktreeSetupStatus threadId={activeThread.id} status={activeThread.status} />
             {aboveInput}
             {/* Messages from the owner's other threads: the owner alone decides them. */}
             {activeThread.userId === selfUserId && (

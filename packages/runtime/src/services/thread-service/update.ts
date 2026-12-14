@@ -33,6 +33,7 @@ import { wsBroker } from '../ws-broker.js';
 import { carryThreadChanges, threadEditedPaths, type LeftFile } from './carry-changes.js';
 import { ThreadServiceError, emitAgentFailed, emitThreadUpdated, slugifyTitle } from './helpers.js';
 import { copyThreadUploads } from './staged-uploads.js';
+import { recordPreparedWorktree, worktreeStepLog } from './worktree-created-event.js';
 import { prepareWorktree } from './worktree-preparation.js';
 
 // ── Update Thread (stage transitions, archive) ──────────────────
@@ -183,16 +184,25 @@ async function autoStartIdleThread(
 
     // Background: create worktree, run post-create, then start agent
     void (async () => {
+      const steps = worktreeStepLog();
       try {
         const wtResult = await prepareWorktree({
           projectPath,
-          branchName: thread.branch!,
+          branchName: setupBranch,
           baseBranch: thread.baseBranch || undefined,
           userId: thread.userId,
           threadId,
           flow: 'idle-start',
           projectId: thread.projectId,
+          observe: steps.observe,
         });
+        const worktree = { branch: setupBranch, baseBranch: thread.baseBranch || undefined };
+        await recordPreparedWorktree(
+          thread.userId,
+          threadId,
+          { ...worktree, steps: steps.list() },
+          wtResult,
+        );
         if (wtResult.isErr()) {
           await tm.updateThread(threadId, { status: 'failed' });
           emitThreadUpdated(thread.userId, threadId, { status: 'failed' });

@@ -39,6 +39,12 @@ export interface FunnyProjectConfig {
   processes?: FunnyProcessConfig[];
   /** Automations — synced to DB on project load */
   automations?: FunnyAutomationConfig[];
+  /**
+   * Extra gitignore patterns kept out of rewind checkpoints and undo snapshots,
+   * on top of the built-in build and dependency folders (e.g. ["*.sqlite", "out/"]).
+   * Rewind never deletes the files they match.
+   */
+  checkpointExclude?: string[];
 }
 
 /** Source of an automation: created in UI or synced from .funny.json config */

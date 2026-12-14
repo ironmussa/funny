@@ -41,6 +41,7 @@
  *   of its own and nobody to approve.
  */
 
+import type { FactoryMergeWait } from '@funny/shared/contracts/factory-run-waits';
 import type { ActionProvider, ActionResult } from '@funny/workflows/compiler';
 import { errAsync } from 'neverthrow';
 
@@ -112,12 +113,37 @@ export function createFactoryActionProvider(input: FactoryProviderInput): Action
     record: (update) => record.write(update),
     signal,
   });
+  /**
+   * Record where the merge waits, for the board (openspec factory-run-waits).
+   * Written each time, so the row is the only copy (a look every interval).
+   */
+  const noteMergeWait = (wait: FactoryMergeWait | null): Promise<void> =>
+    record.write({ mergeWait: wait });
+  /**
+   * Whether the merge step waits on checks now: the lane's wait for a head it
+   * brought up to date, or the merge's own wait for checks GitHub reported
+   * still running. Only then do pending looks name their checks on the run;
+   * `wait_ci` has its own state.
+   */
+  let mergeAwaitsChecks = false;
   const ci = createFactoryCiActions({
     prs: pullRequest.port,
     pullRequest: () => pullRequest.ref(),
     signal,
     markMerged: () => record.write({ state: 'merged', currentStep: null }),
+    onPending: (checks) =>
+      mergeAwaitsChecks ? noteMergeWait({ kind: 'ci', pendingChecks: checks }) : Promise.resolve(),
   });
+  /** `wait` with the merge's checks watched: their pending looks recorded, the record cleared after. */
+  async function watchingMergeChecks<T>(wait: () => Promise<T>): Promise<T> {
+    mergeAwaitsChecks = true;
+    try {
+      return await wait();
+    } finally {
+      mergeAwaitsChecks = false;
+      await noteMergeWait(null);
+    }
+  }
   /** One CI round as a gate decision on the commit it judged. */
   const noteCiGate = async (result: ActionResult, sha: string | null) => {
     const decision = ciGateOutcome(result);
@@ -128,8 +154,9 @@ export function createFactoryActionProvider(input: FactoryProviderInput): Action
     pullRequest: () => pullRequest.ref(),
     branch: scope.branch,
     signal,
+    noteWait: noteMergeWait,
     waitChecks: async () => {
-      const result = await ci.waitCi(state.lastWaitCi);
+      const result = await watchingMergeChecks(() => ci.waitCi(state.lastWaitCi));
       const verdict = result.metadata?.verdict;
       await count(countCiResult(state.metrics, result), {
         event: 'ci_round',
@@ -174,9 +201,11 @@ export function createFactoryActionProvider(input: FactoryProviderInput): Action
     holds,
     proof,
     lane,
-    ci,
+    // A merge that finds checks still running waits for them: the board says so.
+    ci: { ...ci, merge: (opts) => watchingMergeChecks(() => ci.merge(opts)) },
     stacking,
     carryChecks,
+    clearMergeWait: () => noteMergeWait(null),
   });
   const missingBase = pullRequest.missingBase;
   const { createPr } = createPullRequestStep(core, caps, {

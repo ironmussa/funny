@@ -7,7 +7,7 @@ import { beforeEach, describe, expect, test } from 'bun:test';
 
 import { factoryBaseMissingText, factoryRunBranchProblem } from '@funny/shared/contracts/factory';
 
-import { withRunOffers } from '../../../services/factory/engine/index.js';
+import { withRunOffersAndWaits } from '../../../services/factory/engine/index.js';
 import {
   createFactoryRunsRepository,
   type FactoryRunView,
@@ -53,7 +53,7 @@ async function viewOf(
     (await runs.updateInFlight(run.id, update))._unsafeUnwrap();
   }
   const stored = (await runs.get(run.id))._unsafeUnwrap() as FactoryRunView;
-  return withRunOffers(stored, [stored]);
+  return withRunOffersAndWaits(stored, [stored]);
 }
 
 const PR = 'https://github.com/o/r/pull/606';

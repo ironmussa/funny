@@ -2243,7 +2243,21 @@
       "notActionable": "Nada que cambiar",
       "onHold": "En pausa",
       "needsSpec": "Necesita una especificación",
-      "awaitingMerge": "En entrega"
+      "awaitingMerge": "En entrega",
+      "mergeLane": "Esperando el carril de merge",
+      "mergeLaneBehind": "Esperando el carril de merge (detrás de #{{issue}})",
+      "mergeLaneDetail": "La revisión pasó. El repositorio fusiona un pull request a la vez; este se fusiona cuando el carril quede libre.",
+      "needsApproval": "Necesita aprobación",
+      "needsApprovalDetail": "La revisión pasó, pero el cambio es de alto riesgo: se fusiona cuando un miembro lo apruebe.",
+      "mergingCi": "Fusionando · CI en curso",
+      "mergingCiPending": "Se fusiona cuando pasen sus checks. Esperando: {{checks}}",
+      "mergingCiDetail": "Se fusiona cuando pasen sus checks.",
+      "mergeQueue": "En la cola de merge de GitHub",
+      "mergeQueueAt": "En la cola de merge de GitHub · #{{position}}",
+      "mergeQueueDetail": "GitHub prueba el cambio sobre la base actual y lo fusiona cuando le llegue el turno.",
+      "approve": "Aprobar",
+      "needsApprovalLane": "La revisión pasó, pero el cambio es de alto riesgo. Espera el carril de merge; cuando lo tenga, espera que un miembro lo apruebe.",
+      "needsApprovalLaneBehind": "La revisión pasó, pero el cambio es de alto riesgo. Espera el carril de merge (detrás de #{{issue}}); cuando lo tenga, espera que un miembro lo apruebe."
     },
     "wait": {
       "pathsAwaitingApproval": "Esperando a {{blockers}}: reserva los mismos archivos mientras espera una aprobación",

@@ -57,7 +57,7 @@ export type {
 } from './engine.js';
 
 // ── Concurrency groups ──────────────────────────────────────
-export { createMemoryConcurrencyGate, defaultConcurrencyGate } from './gate.js';
+export { createMemoryConcurrencyGate, defaultConcurrencyGate, parseSlotHolder } from './gate.js';
 export type {
   Batch,
   BatchMember,

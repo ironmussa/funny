@@ -3,6 +3,7 @@
  * person's column holds failed, waiting and needs-info runs; the done column
  * merged, stopped and split ones), so the card says which one it is.
  */
+import type { FactoryRunWait } from '@funny/shared/contracts/factory-run-waits';
 import type { TFunction } from 'i18next';
 
 import type { LabelBadgeTone } from '@/components/ui/label-badge';
@@ -69,13 +70,115 @@ function closedByTriageChip(
 }
 
 /**
- * What the card's state chip says; a run the factory split, or whose work
+ * Why a high-risk run needs an approval; while it still waits for the merge
+ * lane it is not held yet, so the approval is not offered until it is.
+ */
+function needsApprovalDetail(
+  t: TFunction,
+  lane: Extract<FactoryRunWait, { kind: 'needs-approval' }>['lane'],
+): string {
+  if (!lane) {
+    return t(
+      'factory.state.needsApprovalDetail',
+      'Review passed, but the change is high risk: it merges once a member approves it.',
+    );
+  }
+  return lane.behindIssue === null
+    ? t(
+        'factory.state.needsApprovalLane',
+        'Review passed, but the change is high risk. It waits for the merge lane; once it has it, it waits for a member to approve it.',
+      )
+    : t(
+        'factory.state.needsApprovalLaneBehind',
+        'Review passed, but the change is high risk. It waits for the merge lane (behind #{{issue}}); once it has it, it waits for a member to approve it.',
+        { issue: lane.behindIssue },
+      );
+}
+
+/**
+ * The chip of what an admitted run waits for, as the server decided it
+ * (`activeWait`, openspec factory-run-waits): worded here, never worked
+ * out again from the run's state, step or reviews.
+ */
+function factoryRunWaitChip(t: TFunction, wait: FactoryRunWait): FactoryRunStateChip {
+  switch (wait.kind) {
+    case 'merge-lane':
+      return {
+        label:
+          wait.behindIssue === null
+            ? t('factory.state.mergeLane', 'Waiting for merge lane')
+            : t('factory.state.mergeLaneBehind', 'Waiting for merge lane (behind #{{issue}})', {
+                issue: wait.behindIssue,
+              }),
+        tone: 'info',
+        detail: t(
+          'factory.state.mergeLaneDetail',
+          'Review passed. The repository merges one pull request at a time; this one merges when the lane is free.',
+        ),
+      };
+    case 'needs-approval':
+      return {
+        label: t('factory.state.needsApproval', 'Needs approval'),
+        tone: 'warning',
+        detail: needsApprovalDetail(t, wait.lane),
+      };
+    case 'merging-ci':
+      return {
+        label: t('factory.state.mergingCi', 'Merging · CI running'),
+        tone: 'info',
+        detail:
+          wait.pendingChecks.length > 0
+            ? t(
+                'factory.state.mergingCiPending',
+                'It merges once its checks pass. Waiting on: {{checks}}',
+                {
+                  checks: wait.pendingChecks.join(', '),
+                },
+              )
+            : t('factory.state.mergingCiDetail', 'It merges once its checks pass.'),
+      };
+    case 'merge-queue':
+      return {
+        label:
+          wait.position === null
+            ? t('factory.state.mergeQueue', "In GitHub's merge queue")
+            : t('factory.state.mergeQueueAt', "In GitHub's merge queue · #{{position}}", {
+                position: wait.position,
+              }),
+        tone: 'info',
+        detail: t(
+          'factory.state.mergeQueueDetail',
+          'GitHub tests the change on the current base and merges it when its turn comes.',
+        ),
+      };
+  }
+}
+
+/**
+ * The chip of the run's wait, when the server says it waits for something:
+ * it comes before anything its state, column or thread icon would say.
+ */
+function waitChipOf(
+  t: TFunction,
+  run: { activeWait?: FactoryRunWait | null },
+): FactoryRunStateChip | null {
+  return run.activeWait ? factoryRunWaitChip(t, run.activeWait) : null;
+}
+
+/**
+ * What the card's state chip says: what the run waits for when the server
+ * says it waits for something; a run the factory split, or whose work
  * existing issues track, says so instead of "Done".
  */
 export function factoryRunStateChip(
   t: TFunction,
-  run: Pick<FactoryRun, 'state' | 'triage'> & { delivery?: boolean },
+  run: Pick<FactoryRun, 'state' | 'triage'> & {
+    delivery?: boolean;
+    activeWait?: FactoryRunWait | null;
+  },
 ): FactoryRunStateChip {
+  const waiting = waitChipOf(t, run);
+  if (waiting) return waiting;
   // Its pull request waits to be merged: not a person's call in funny, and not finished.
   if (run.delivery) {
     return { label: t('factory.state.awaitingMerge', 'In delivery'), tone: 'info' };
@@ -189,9 +292,11 @@ export function factoryBoardStateChip(
     | 'reviews'
     | 'roleThreads'
   > &
-    Partial<Pick<FactoryRun, 'hold'>>,
+    Partial<Pick<FactoryRun, 'hold' | 'activeWait'>>,
   hasThread: boolean,
 ): FactoryRunStateChip | null {
+  const waiting = waitChipOf(t, run);
+  if (waiting) return waiting;
   if (SHOWN_BY_COLUMN.has(run.state)) return null;
   if (run.state === 'on_hold') {
     // Why a person put it on hold is what the chip explains.

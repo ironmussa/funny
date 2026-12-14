@@ -32,6 +32,8 @@ interface MergeStepLinks {
   ci: ReturnType<typeof createFactoryCiActions>;
   stacking: Pick<ReturnType<typeof createStacking>, 'retargetIfLanded'>;
   carryChecks(from: string, to: string): Promise<void>;
+  /** Forget where an earlier visit of `merge` waited (the board reads it while merging). */
+  clearMergeWait(): Promise<void>;
 }
 
 /** `merge`: the gates on entry, then the merge on the current base. */
@@ -165,6 +167,7 @@ export function createMergeStep(
   async function beforeMerge(opts: MergeOpts): Promise<ActionResult | null> {
     state.atMerge = true;
     await record.enterStage('merge');
+    await links.clearMergeWait();
     const retarget = await stacking.retargetIfLanded();
     if (retarget === 'retargeted') {
       return sentBack(

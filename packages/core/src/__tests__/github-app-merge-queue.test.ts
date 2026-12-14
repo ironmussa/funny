@@ -76,6 +76,22 @@ describe("GitHub's merge queue", () => {
     expect(await stateOf({ state: 'CLOSED' })).toBe('closed');
   });
 
+  test('a queued pull request carries its position, null when GitHub gives none', async () => {
+    const read = async (entry: Record<string, unknown>) => {
+      const { gh, queries } = github({}, pullRequest({ mergeQueueEntry: entry }));
+      const state = (await mergeQueueState(gh, 'o/r', 7))._unsafeUnwrap();
+      return { state, query: queries[0]?.query ?? '' };
+    };
+    const placed = await read({ state: 'QUEUED', position: 3 });
+    expect(placed.query).toContain('position');
+    expect(placed.state).toEqual({ kind: 'queued', id: 'PR_1', position: 3 });
+    expect((await read({ state: 'QUEUED' })).state).toEqual({
+      kind: 'queued',
+      id: 'PR_1',
+      position: null,
+    });
+  });
+
   test('an answer without the pull request is an error', async () => {
     const { gh } = github({}, { data: null, errors: [{ message: 'Could not resolve' }] });
     expect((await mergeQueueState(gh, 'o/r', 7)).isErr()).toBe(true);

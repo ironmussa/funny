@@ -3343,6 +3343,23 @@ const migrations: Migration[] = [
       await ctx().addColumn('factory_runs', 'pr_base', 'TEXT');
     },
   },
+  {
+    // Openspec factory-run-waits (issue #619): where a merging run's merge
+    // waits, as its merge lane records it (JSON `FactoryMergeWait`), or null.
+    name: '182_factory_runs_merge_wait',
+    async up() {
+      await ctx().addColumn('factory_runs', 'merge_wait', 'TEXT');
+    },
+  },
+  {
+    // Openspec factory-run-waits (issue #619): the auto-merge policy a run's
+    // flow runs with, `.funny/factory.yaml` applied, so the board knows whether
+    // a high-risk head waits for an approval; null before its flow started.
+    name: '183_factory_runs_auto_merge',
+    async up() {
+      await ctx().addColumn('factory_runs', 'auto_merge', 'TEXT');
+    },
+  },
 ];
 
 /**

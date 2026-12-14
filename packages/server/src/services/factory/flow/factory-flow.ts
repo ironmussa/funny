@@ -236,10 +236,12 @@ function staleStackingIssues(
  * `merge` node of a factory flow runs in, one per repository and base branch,
  * shared by every factory on that repository.
  */
-const MERGE_LANE_GROUP = 'merge:{{inputs.repo}}:{{inputs.base_branch}}';
+/** What every merge lane group's key starts with. */
+export const MERGE_LANE_PREFIX = 'merge:';
+const MERGE_LANE_GROUP = `${MERGE_LANE_PREFIX}{{inputs.repo}}:{{inputs.base_branch}}`;
 
 /** Whether a rendered concurrency group is a merge lane (its limit is always 1). */
-export const isMergeLane = (group: string) => group.startsWith('merge:');
+export const isMergeLane = (group: string) => group.startsWith(MERGE_LANE_PREFIX);
 
 /**
  * The flow with every `merge` node in the merge lane, whatever group or limit

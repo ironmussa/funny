@@ -2250,7 +2250,21 @@
       "notActionable": "Nothing to change",
       "onHold": "On hold",
       "needsSpec": "Needs a spec",
-      "awaitingMerge": "In delivery"
+      "awaitingMerge": "In delivery",
+      "mergeLane": "Waiting for merge lane",
+      "mergeLaneBehind": "Waiting for merge lane (behind #{{issue}})",
+      "mergeLaneDetail": "Review passed. The repository merges one pull request at a time; this one merges when the lane is free.",
+      "needsApproval": "Needs approval",
+      "needsApprovalDetail": "Review passed, but the change is high risk: it merges once a member approves it.",
+      "mergingCi": "Merging · CI running",
+      "mergingCiPending": "It merges once its checks pass. Waiting on: {{checks}}",
+      "mergingCiDetail": "It merges once its checks pass.",
+      "mergeQueue": "In GitHub's merge queue",
+      "mergeQueueAt": "In GitHub's merge queue · #{{position}}",
+      "mergeQueueDetail": "GitHub tests the change on the current base and merges it when its turn comes.",
+      "approve": "Approve",
+      "needsApprovalLane": "Review passed, but the change is high risk. It waits for the merge lane; once it has it, it waits for a member to approve it.",
+      "needsApprovalLaneBehind": "Review passed, but the change is high risk. It waits for the merge lane (behind #{{issue}}); once it has it, it waits for a member to approve it."
     },
     "wait": {
       "pathsAwaitingApproval": "Waiting for {{blockers}}: it holds the same files while it waits for an approval",

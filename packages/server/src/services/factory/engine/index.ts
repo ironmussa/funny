@@ -24,7 +24,11 @@ export {
   createFactoryRunControl,
   onFactoryThreadTerminal,
 } from './factory-run-control.js';
-export { type FactoryRunOffers, withRunOffers, withRunsOffers } from './factory-run-offers.js';
+export {
+  type FactoryRunOffers,
+  withRunOffersAndWaits,
+  withRunsOffersAndWaits,
+} from './factory-run-offers.js';
 export { factorySandboxLauncher } from './factory-sandbox-launch.js';
 export { type KeptWorktree } from './factory-thread-requests.js';
 export {

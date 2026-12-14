@@ -13,6 +13,7 @@ import {
   factoryStepOptionsRecordSchema,
   factoryTriageSchema,
   MAX_STORED_REVIEWS,
+  type FactoryAutoMerge,
   type FactoryFlowSource,
   type FactoryMergeApproval,
   type FactoryRiskWaiver,
@@ -50,6 +51,10 @@ import {
  * transitions between them, the run view and how a stored row maps to it, and
  * how an update maps to the row's columns.
  */
+import {
+  factoryMergeWaitSchema,
+  type FactoryMergeWait,
+} from '@funny/shared/contracts/factory-run-waits';
 import { errorMessage } from '@funny/shared/errors';
 import { parseStoredJson } from '@funny/shared/json-validation';
 import { and, gte, inArray, isNotNull, or, type SQL } from 'drizzle-orm';
@@ -361,6 +366,14 @@ export interface FactoryRunView {
   prBase: string | null;
   /** The branches its sender chose instead of the factory's settings, or null. */
   requestedRoute: FactoryRunRoute | null;
+  /** Where its merge waits while it is `merging`, as the merge lane records it, or null. */
+  mergeWait: FactoryMergeWait | null;
+  /**
+   * The auto-merge policy its flow runs with: its factory's setting with
+   * `.funny/factory.yaml` applied, as the merge gate reads it. Null before
+   * its flow started and on older runs (openspec factory-run-waits).
+   */
+  autoMerge: FactoryAutoMerge | null;
   prUrl: string | null;
   state: FactoryRunState;
   currentStep: string | null;
@@ -548,10 +561,21 @@ export function parseRunSpec(raw: string | null): FactoryRunSpec | null {
   return parsed.ok ? parsed.value : null;
 }
 
+/** What its merge records: where it waits, and the auto-merge policy its flow runs with. */
+const mergeFieldsOf = (row: Row) => ({
+  mergeWait: parseMergeWait(row.mergeWait ?? null),
+  autoMerge: autoMergeOf(row.autoMerge ?? null),
+});
+
+/** A stored auto-merge policy; anything else reads as not recorded. */
+const autoMergeOf = (raw: string | null): FactoryAutoMerge | null =>
+  raw === 'all' || raw === 'low_risk' ? raw : null;
+
 export const toView = (row: Row): FactoryRunView => ({
   ...plainFieldsOf(row),
   ...queueAndFlowOf(row),
   ...jsonFieldsOf(row),
+  ...mergeFieldsOf(row),
 });
 
 const flowSourceOf = (raw: string | null): FactoryFlowSource | null =>
@@ -579,6 +603,13 @@ const INPUTS_SCHEMA = z.record(z.string(), z.string());
 function parseRoute(raw: string | null): FactoryRunRoute | null {
   if (!raw) return null;
   const parsed = parseStoredJson(factoryRunRouteSchema, raw, 'factory_runs.requested_route');
+  return parsed.ok ? parsed.value : null;
+}
+
+/** What the merge lane recorded; one that no longer parses reads as none. */
+function parseMergeWait(raw: string | null): FactoryMergeWait | null {
+  if (!raw) return null;
+  const parsed = parseStoredJson(factoryMergeWaitSchema, raw, 'factory_runs.merge_wait');
   return parsed.ok ? parsed.value : null;
 }
 
@@ -715,6 +746,10 @@ export interface UpdateRunInput {
   stackedOn?: FactoryStackedOn | null;
   /** The commit its merge made on its base branch (change factory-lanes). */
   mergeSha?: string | null;
+  /** Where its merge waits (the merge lane's record), or null once it no longer does. */
+  mergeWait?: FactoryMergeWait | null;
+  /** The auto-merge policy its flow runs with (the effective setting). */
+  autoMerge?: FactoryAutoMerge;
   /** The branch its pull request merges into, as the factory just read or set it (issue #618). */
   prBase?: string | null;
 }
@@ -734,6 +769,7 @@ const PLAIN_FIELDS = [
   'integrationPendingAt',
   'mergeSha',
   'prBase',
+  'autoMerge',
 ] as const;
 const JSON_FIELDS = [
   'threadIds',
@@ -748,6 +784,18 @@ const JSON_FIELDS = [
   'stackedOn',
   'spec',
 ] as const;
+/** JSON fields whose null clears the column (stored as SQL NULL, not the text `null`). */
+const NULLABLE_JSON_FIELDS = ['mergeWait'] as const;
+
+/** The nullable JSON fields `input` sets: JSON, or SQL NULL for null. */
+function nullableJsonChanges(input: UpdateRunInput): Partial<Row> {
+  const changes: Partial<Row> = {};
+  for (const field of NULLABLE_JSON_FIELDS) {
+    const value = input[field];
+    if (value !== undefined) changes[field] = value === null ? null : JSON.stringify(value);
+  }
+  return changes;
+}
 
 export function changesFor(input: UpdateRunInput): Partial<Row> | null {
   const changes: Partial<Row> = {};
@@ -764,6 +812,7 @@ export function changesFor(input: UpdateRunInput): Partial<Row> | null {
   for (const field of JSON_FIELDS) {
     if (input[field] !== undefined) changes[field] = JSON.stringify(input[field]);
   }
+  Object.assign(changes, nullableJsonChanges(input));
   return Object.keys(changes).length === 0 ? null : changes;
 }
 
@@ -811,6 +860,8 @@ export function newRunRow(
     mergeSha: null,
     prBase: null,
     requestedRoute: null,
+    mergeWait: null,
+    autoMerge: null,
     ...given,
   };
 }

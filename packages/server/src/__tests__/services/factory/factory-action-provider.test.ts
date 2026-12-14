@@ -62,7 +62,7 @@ const defaultGithub = () => ({
     baseChanges: () => okAsync({ commits: [], files: [] }),
     mergeQueueRequired: () => okAsync(false),
     enqueue: () => okAsync({ kind: 'queued' as const }),
-    queueState: () => okAsync('merged' as const),
+    queueState: () => okAsync({ kind: 'merged' as const, position: null }),
     pullHead: () => okAsync({ sha: 'sha-head', baseRef: 'main', autoMerge: false }),
     publishProofCheck: () => okAsync(undefined),
     ciState: () => okAsync({ kind: 'green' as const }),
@@ -313,7 +313,7 @@ describe('factory action provider integration metrics', () => {
           baseChanges: () => okAsync({ commits: [], files: [] }),
           mergeQueueRequired: () => okAsync(false),
           enqueue: () => okAsync({ kind: 'queued' as const }),
-          queueState: () => okAsync('merged' as const),
+          queueState: () => okAsync({ kind: 'merged' as const, position: null }),
           pullHead: () => okAsync({ sha: 'sha-head', baseRef: 'main', autoMerge: false }),
           publishProofCheck: () => okAsync(undefined),
           ciState: () => okAsync(looks.shift()!),
@@ -606,7 +606,7 @@ describe('factory action provider merge gate', () => {
           baseChanges: () => okAsync({ commits: [], files: [] }),
           mergeQueueRequired: () => okAsync(false),
           enqueue: () => okAsync({ kind: 'queued' as const }),
-          queueState: () => okAsync('merged' as const),
+          queueState: () => okAsync({ kind: 'merged' as const, position: null }),
           pullHead: () =>
             okAsync({ sha: opts.head ?? 'sha-head', baseRef: 'main', autoMerge: false }),
           publishProofCheck: () => okAsync(undefined),
@@ -742,7 +742,7 @@ describe('factory action provider: a merge refused while a branch moved (factory
           baseChanges: () => okAsync({ commits: [], files: [] }),
           mergeQueueRequired: () => okAsync(false),
           enqueue: () => okAsync({ kind: 'queued' as const }),
-          queueState: () => okAsync('merged' as const),
+          queueState: () => okAsync({ kind: 'merged' as const, position: null }),
           pullHead: () => okAsync({ sha: head(), baseRef: 'main', autoMerge: false }),
           publishProofCheck: () => okAsync(undefined),
           ciState: () => okAsync({ kind: 'green' as const }),
@@ -845,7 +845,7 @@ describe('factory action provider "no change" outcome', () => {
           baseChanges: () => okAsync({ commits: [], files: [] }),
           mergeQueueRequired: () => okAsync(false),
           enqueue: () => okAsync({ kind: 'queued' as const }),
-          queueState: () => okAsync('merged' as const),
+          queueState: () => okAsync({ kind: 'merged' as const, position: null }),
           pullHead: () => okAsync({ sha: 'sha-head', baseRef: 'main', autoMerge: false }),
           publishProofCheck: () => okAsync(undefined),
           ciState: () => okAsync({ kind: 'green' as const }),
@@ -1153,7 +1153,7 @@ describe('factory action provider proof counters (task 4.7)', () => {
           baseChanges: () => okAsync({ commits: [], files: [] }),
           mergeQueueRequired: () => okAsync(false),
           enqueue: () => okAsync({ kind: 'queued' as const }),
-          queueState: () => okAsync('merged' as const),
+          queueState: () => okAsync({ kind: 'merged' as const, position: null }),
           pullHead: () => okAsync({ sha: 'sha-head', baseRef: 'main', autoMerge: false }),
           publishProofCheck: () => okAsync(undefined),
           ciState: () => okAsync({ kind: 'green' as const }),
@@ -1196,7 +1196,7 @@ describe('factory action provider: the proof check (task 4.4)', () => {
           baseChanges: () => okAsync({ commits: [], files: [] }),
           mergeQueueRequired: () => okAsync(false),
           enqueue: () => okAsync({ kind: 'queued' as const }),
-          queueState: () => okAsync('merged' as const),
+          queueState: () => okAsync({ kind: 'merged' as const, position: null }),
           pullHead: () => okAsync({ sha: 'sha-head', baseRef: 'main', autoMerge: false }),
           publishProofCheck: (_pr: unknown, check: FactoryProofCheck) => {
             checks.push(check);
@@ -1301,7 +1301,7 @@ describe('factory action provider: a head that merged the base after the review'
           baseChanges: () => okAsync({ commits: [], files: [] }),
           mergeQueueRequired: () => okAsync(false),
           enqueue: () => okAsync({ kind: 'queued' as const }),
-          queueState: () => okAsync('merged' as const),
+          queueState: () => okAsync({ kind: 'merged' as const, position: null }),
           pullHead: () => okAsync({ sha: 'sha-merge', baseRef: 'main', autoMerge: false }),
           publishProofCheck: () => okAsync(undefined),
           ciState: () => okAsync({ kind: 'green' as const }),
@@ -1348,5 +1348,51 @@ describe('factory action provider: a head that merged the base after the review'
     expect(merged.ok).toBe(false);
     expect(merged.error).toContain('has no review');
     expect(merges).toHaveLength(0);
+  });
+});
+
+describe('what the merge waits on, for the board (issue #619, openspec factory-run-waits)', () => {
+  test('a merge that finds checks still running records them, and clears the record after', async () => {
+    const written: Array<Record<string, unknown>> = [];
+    let merges = 0;
+    const ciStates = [
+      { kind: 'green' as const },
+      { kind: 'pending' as const, checks: ['security'] },
+      { kind: 'green' as const },
+    ];
+    let looks = 0;
+    const github = defaultGithub();
+    const { provider } = providerWith({
+      threadIds: ['t1'],
+      prUrl: 'https://github.com/o/r/pull/9',
+      record: async (update: Record<string, unknown>) => {
+        written.push({ ...update });
+      },
+      github: {
+        ...github,
+        pullRequests: {
+          ...github.pullRequests,
+          ciState: () => okAsync(ciStates[Math.min(looks++, ciStates.length - 1)]!),
+          // GitHub reports the head's checks still running at the first merge.
+          merge: () => {
+            merges += 1;
+            return okAsync(
+              merges === 1
+                ? { kind: 'not-green' as const, ci: { kind: 'pending' as const } }
+                : { kind: 'merged' as const, method: 'squash' as const, branchDeleted: false },
+            );
+          },
+        },
+      },
+    });
+    // `wait_ci` sets how often a merge looks at pending checks.
+    expect((await provider.waitCi({ intervalMs: 1 })).ok).toBe(true);
+
+    const merged = await provider.merge({ requireRegressionProof: false, requireReview: false });
+
+    expect(merged.ok).toBe(true);
+    const waits = written.flatMap((update) => ('mergeWait' in update ? [update.mergeWait] : []));
+    // Cleared on entering `merge`, the running check while it waits, cleared after.
+    expect(waits).toEqual([null, { kind: 'ci', pendingChecks: ['security'] }, null]);
   });
 });

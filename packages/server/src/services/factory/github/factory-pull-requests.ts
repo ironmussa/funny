@@ -198,6 +198,12 @@ function rerunFailedJobs(
   ).map(() => runIds.length);
 }
 
+/** One look at the merge queue: where the pull request stands, and its place (1 is next) while queued. */
+export interface QueueReading {
+  kind: MergeQueueState['kind'];
+  position: number | null;
+}
+
 /** The number of a pull request from its URL, or null. */
 export function prNumberOf(url: string | null): number | null {
   const number = url ? Number(PR_NUMBER.exec(url)?.[1]) : NaN;
@@ -284,10 +290,8 @@ export interface FactoryPullRequests {
     pr: FactoryPullRequestRef,
     headSha: string,
   ): ResultAsync<EnqueueResult, FactoryPullRequestError>;
-  /** Where the pull request stands in the merge queue. */
-  queueState(
-    pr: FactoryPullRequestRef,
-  ): ResultAsync<MergeQueueState['kind'], FactoryPullRequestError>;
+  /** Where the pull request stands in the merge queue, and its place there while queued. */
+  queueState(pr: FactoryPullRequestRef): ResultAsync<QueueReading, FactoryPullRequestError>;
   /**
    * Put a review verdict on the pull request: a review comment that never
    * approves, then the `funny/review` status on the reviewed commit with a
@@ -740,7 +744,10 @@ export function createFactoryPullRequests(deps: FactoryPullRequestsDeps): Factor
 
     queueState(pr) {
       return mergeQueueState(repoGithubFor(pr, 'read'), pr.repo, pr.number)
-        .map((state) => state.kind)
+        .map((state): QueueReading => ({
+          kind: state.kind,
+          position: state.kind === 'queued' ? state.position : null,
+        }))
         .mapErr(callError);
     },
 

@@ -83,6 +83,7 @@ describe('factory pull requests', () => {
     expect((await portFor(checks('failure')).prs.ciState(pr))._unsafeUnwrap().kind).toBe('failing');
     expect((await portFor(checks(null, 'in_progress')).prs.ciState(pr))._unsafeUnwrap()).toEqual({
       kind: 'pending',
+      checks: ['build'],
     });
   });
 

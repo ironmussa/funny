@@ -37,7 +37,8 @@
  * end, a stop) is left as it is.
  */
 
-import { nullReporter, runPipeline } from '@funny/pipelines';
+import { nullReporter, parseSlotHolder, runPipeline } from '@funny/pipelines';
+import { MERGE_STAGE } from '@funny/shared/contracts/factory';
 import { errorMessage } from '@funny/shared/errors';
 import type { YamlPipelineContext } from '@funny/workflows/compiler';
 import { err, type Result } from 'neverthrow';
@@ -111,10 +112,11 @@ export function createFactoryFlowRuns(deps: FactoryFlowRunsDeps) {
   /** What orders a run in the merge group: whether it blocks other runs, and its size. */
   const mergeOrder = new Map<string, MergeOrder>();
   const priorityOf = (holder: string): number => {
-    const [runId = '', node] = holder.split('/');
+    const slot = parseSlotHolder(holder);
+    const runId = slot?.runId ?? holder;
     const admission = priorities.get(runId) ?? 0;
     const order = mergeOrder.get(runId);
-    return node === 'merge' && order ? mergePriority(admission, order) : admission;
+    return slot?.nodeId === MERGE_STAGE && order ? mergePriority(admission, order) : admission;
   };
   /** Each factory's own stage limits, by its id: what replaces a flow's declared limit. */
   const stageLimits = new Map<string, Record<string, number>>();
@@ -216,7 +218,13 @@ export function createFactoryFlowRuns(deps: FactoryFlowRunsDeps) {
     };
 
     // The thread view draws the run's step chain from these.
-    await record({ flowSteps: flow.value.pipeline.nodes.map((node) => node.name) });
+    // With the auto-merge policy its merge gate reads (`.funny/factory.yaml`
+    // applied), so the board knows whether a high-risk head waits for an
+    // approval (openspec factory-run-waits).
+    await record({
+      flowSteps: flow.value.pipeline.nodes.map((node) => node.name),
+      autoMerge: job.factory.autoMerge,
+    });
     // Where the flow came from: written when the run first starts and on a
     // retry (it runs the flow as read now); a resumed run keeps what it had.
     if (job.run.flowSource === null || wasReopened(job)) {
@@ -281,7 +289,10 @@ export function createFactoryFlowRuns(deps: FactoryFlowRunsDeps) {
         // the tick that admitted it does not wait for the slot.
         if (change.kind === 'waiting_slot') agentStarted();
         trace.step = change.nodeName;
-        void record({ currentStep: change.nodeName });
+        // Waiting for the merge lane again (a resumed run): what an earlier
+        // visit of `merge` recorded is over (openspec factory-run-waits).
+        const lane = change.kind === 'waiting_slot' && change.nodeName === MERGE_STAGE;
+        void record({ currentStep: change.nodeName, ...(lane && { mergeWait: null }) });
       },
     });
     // A stop or a shutdown fails the step in flight; that is not the flow failing.

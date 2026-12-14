@@ -10,6 +10,7 @@ export {
   type LoadFactoryFlowDeps,
   flowReadsOf,
   isMergeLane,
+  MERGE_LANE_PREFIX,
   listFactoryFlows,
   loadFactoryFlow,
   readFactoryFlowDefinition,

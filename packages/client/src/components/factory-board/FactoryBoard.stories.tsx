@@ -1,4 +1,8 @@
-import { factoryBaseMissingText, type FactoryQueueLane } from '@funny/shared/contracts/factory';
+import {
+  factoryBaseMissingText,
+  HIGH_RISK_HOLD,
+  type FactoryQueueLane,
+} from '@funny/shared/contracts/factory';
 import type { Meta, StoryObj } from '@storybook/react-vite';
 import { expect, within } from 'storybook/test';
 
@@ -228,6 +232,23 @@ export const Card: StoryObj<typeof FactoryRunCard> = {
   ),
 };
 
+/** A run at `merge` whose review of head `ab341c9` passed, with what the server says it waits for. */
+const atMerge = (
+  issueNumber: number,
+  state: FactoryRun['state'],
+  activeWait: FactoryRun['activeWait'],
+  over: Partial<FactoryRun> = {},
+) =>
+  run(state, {
+    issueNumber,
+    currentStep: 'merge',
+    prUrl: PR(issueNumber + 17),
+    reviews: [verdict('ab341c9', true)],
+    risk: { headSha: 'ab341c9', level: 'low', reasons: [] },
+    activeWait,
+    ...over,
+  });
+
 /** One card alone, at a board column's width. */
 const oneCard = (card: FactoryQueueRun): StoryObj<typeof FactoryRunCard> => ({
   render: () => (
@@ -235,6 +256,15 @@ const oneCard = (card: FactoryQueueRun): StoryObj<typeof FactoryRunCard> => ({
       <FactoryRunCard run={card} projectName="acme/app" now={NOW} onSelect={() => {}} />
     </div>
   ),
+});
+
+/** One card in its column, with the state chip the wait gives it. */
+const waitStory = (card: FactoryQueueRun, label: string): Story => ({
+  args: { ...EveryState.args, runs: [card] },
+  play: async ({ canvasElement }) => {
+    const chip = within(canvasElement).getByTestId(`factory-board-state-${card.id}`);
+    await expect(chip).toHaveTextContent(label);
+  },
 });
 
 /** Issue #618: the run's branch flow, `base ← head`, its pull request's base once it has one. */
@@ -283,4 +313,65 @@ export const BranchFlowMissingBase = oneCard(
     failureReason: factoryBaseMissingText('release/2026-11'),
     completedAt: ago(1),
   }),
+);
+
+/** Review passed, waiting for the repository's merge lane, held by #591 (issue #619). */
+export const WaitingForMergeLane = waitStory(
+  atMerge(589, 'reviewing', { kind: 'merge-lane', behindIssue: 591 }),
+  'Waiting for merge lane (behind #591)',
+);
+
+const HIGH_RISK = { headSha: 'ab341c9', level: 'high' as const, reasons: ['touches .funny/**'] };
+
+/**
+ * Held at the merge for its risk: the wait, the controls and the approve
+ * action are what the server derives from the stored run (none passed here).
+ */
+const held = run('waiting_human', {
+  issueNumber: 593,
+  currentStep: 'merge',
+  prUrl: PR(610),
+  reviews: [verdict('ab341c9', true)],
+  risk: HIGH_RISK,
+  failureReason: HIGH_RISK_HOLD,
+});
+export const NeedsApproval: Story = {
+  args: { ...EveryState.args, runs: [held] },
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement);
+    await expect(canvas.getByTestId(`factory-board-state-${held.id}`)).toHaveTextContent(
+      'Needs approval',
+    );
+    await expect(canvas.getByTestId(`factory-board-approve-${held.id}`)).toBeInTheDocument();
+  },
+};
+
+/** High risk and still behind the merge lane: not held yet, so no approve action. */
+const notHeldYet = atMerge(
+  594,
+  'reviewing',
+  { kind: 'needs-approval', lane: { behindIssue: 591 } },
+  { risk: HIGH_RISK },
+);
+export const NeedsApprovalBehindLane: Story = {
+  args: { ...EveryState.args, runs: [notHeldYet] },
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement);
+    await expect(canvas.getByTestId(`factory-board-state-${notHeldYet.id}`)).toHaveTextContent(
+      'Needs approval',
+    );
+    await expect(canvas.queryByTestId(`factory-board-approve-${notHeldYet.id}`)).toBeNull();
+  },
+};
+
+/** Merging, its `security` check still running. */
+export const MergingCiRunning = waitStory(
+  atMerge(591, 'merging', { kind: 'merging-ci', pendingChecks: ['security'] }),
+  'Merging · CI running',
+);
+
+/** Merging through GitHub's merge queue, second in line. */
+export const InMergeQueue = waitStory(
+  atMerge(595, 'merging', { kind: 'merge-queue', position: 2 }),
+  "In GitHub's merge queue · #2",
 );

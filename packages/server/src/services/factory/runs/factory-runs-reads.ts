@@ -23,6 +23,7 @@ import {
   FAILED_RUN_WINDOW_MS,
   HIGH_RISK_HOLD,
   awaitsPullRequest,
+  NO_ISSUE,
   type FactoryRunsError,
   type FactoryRunView,
 } from './factory-runs-model.js';
@@ -274,6 +275,25 @@ export function runReadOperations() {
           ),
         storage,
       ).map((rows) => rows.map(toView));
+    },
+
+    /** The issue number of each run of `runIds` that exists (null: a run without an issue). */
+    issueNumbers(
+      runIds: readonly string[],
+    ): ResultAsync<Map<string, number | null>, FactoryRunsError> {
+      if (runIds.length === 0) return ResultAsync.fromSafePromise(Promise.resolve(new Map()));
+      return ResultAsync.fromPromise(
+        db
+          .select({ id: factoryRuns.id, issueNumber: factoryRuns.issueNumber })
+          .from(factoryRuns)
+          .where(inArray(factoryRuns.id, [...runIds])),
+        storage,
+      ).map(
+        (rows) =>
+          new Map(
+            rows.map((row) => [row.id, row.issueNumber === NO_ISSUE ? null : row.issueNumber]),
+          ),
+      );
     },
 
     /** One run by its id, or null. */

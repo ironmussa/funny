@@ -13,13 +13,13 @@
  * the serial path, every member waiting again.
  */
 
-import type { Batch } from '@funny/pipelines';
+import { parseSlotHolder, type Batch } from '@funny/pipelines';
 
 import type { BatchStats, MemberVerdict, QueueMember } from '../landing/index.js';
 import type { FactoryQueuePort, QueueGates } from './factory-queue-port.js';
 
 /** The run id of a gate holder (`<runId>/<node>/<visit>`). */
-const runIdOf = (holder: string) => holder.split('/')[0] ?? holder;
+const runIdOf = (holder: string) => parseSlotHolder(holder)?.runId ?? holder;
 
 /** A member's verdict as its merge node's output, or how its wait ends. */
 async function settleMember(

@@ -51,6 +51,7 @@ import {
   type FactoryApprovalRequestRecord,
 } from './factory-approval-requests.js';
 import { withRunOffers } from './factory-run-offers.js';
+import { NO_FACTORY_RUN_WAIT_FACTS } from './factory-run-wait-facts.js';
 
 /**
  * The controls an agent has: the board's, each a legal transition decided by
@@ -338,7 +339,8 @@ function summarize(
   request: FactoryApprovalRequestRecord | undefined,
   siblings: readonly FactoryRunView[],
 ): AgentRunSummary {
-  const offers = withRunOffers(run, siblings);
+  // The agent's summary carries no `activeWait`: it reads no merge lane.
+  const offers = withRunOffers(run, siblings, NO_FACTORY_RUN_WAIT_FACTS);
   return {
     id: run.id,
     issueNumber: run.issueNumber,

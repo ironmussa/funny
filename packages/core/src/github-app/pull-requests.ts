@@ -33,8 +33,11 @@ export type FailingCheck = {
 };
 
 export type CiState =
-  /** Checks still running (or not reported yet). */
-  | { kind: 'pending' }
+  /**
+   * Checks still running (or not reported yet). `checks`: the names of the
+   * ones still running or not reported, when GitHub named any.
+   */
+  | { kind: 'pending'; checks?: string[] }
   /** Every check passed. */
   | { kind: 'green' }
   /** No check or status reported on the head commit (yet, or the repository has no CI). */
@@ -379,6 +382,28 @@ function onlyRequired(
   };
 }
 
+/**
+ * The checks still running, the statuses still pending, and the `required`
+ * ones that have not reported, by name, once each.
+ */
+function pendingNames(
+  runs: RestCheckRun[],
+  status: RestCombinedStatus,
+  required?: readonly string[],
+): string[] {
+  const reported = new Set([...runs.map((r) => r.name), ...status.statuses.map((s) => s.context)]);
+  const names = [
+    ...runs.flatMap((r) => (r.status === 'completed' ? [] : [r.name])),
+    ...status.statuses.flatMap((s) => (s.state === 'pending' ? [s.context] : [])),
+    ...(required ?? []).filter((name) => !reported.has(name)),
+  ];
+  return [...new Set(names)];
+}
+
+/** A pending state, naming the checks it waits on when there are any. */
+const pendingState = (checks: string[]): CiState =>
+  checks.length > 0 ? { kind: 'pending', checks } : { kind: 'pending' };
+
 const isBlocked = (check: FailingCheck) =>
   check.cause !== undefined ||
   BLOCKED_CONCLUSIONS.has(check.conclusion) ||
@@ -452,12 +477,12 @@ export function createPullRequestCi(github: RepoGithub): PullRequestCi {
             const { runs, status, missing } = onlyRequired(checks.check_runs, all, required);
             // A required check that already failed is red even while another
             // required one has not reported: the fix loop should not wait on it.
-            if (missing && !anyFailed(runs, status)) return okAsync({ kind: 'pending' });
+            if (missing && !anyFailed(runs, status)) {
+              return okAsync(pendingState(pendingNames(runs, status, required)));
+            }
             if (runs.length === 0 && status.statuses.length === 0) return okAsync({ kind: 'none' });
-            const pending =
-              runs.some((r) => r.status !== 'completed') ||
-              status.statuses.some((s) => s.state === 'pending');
-            if (pending) return okAsync({ kind: 'pending' });
+            const running = pendingNames(runs, status);
+            if (running.length > 0) return okAsync(pendingState(running));
             return failingChecks(repo, runs, status).map((failing) =>
               verdictOfFailures(failing, sha),
             );

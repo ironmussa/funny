@@ -117,10 +117,12 @@ export function MessageStreamShell({
         'flex min-h-0 min-w-0 flex-1 flex-col overflow-x-hidden overflow-y-auto',
         className,
         // Last, so they win over a caller's className as the inline style did.
-        '[contain:layout_style] overscroll-y-contain',
+        '[contain:layout_style] overscroll-y-contain outline-none',
         !compact && '[scrollbar-gutter:stable]',
         overflowAnchor === 'none' ? '[overflow-anchor:none]' : '[overflow-anchor:auto]',
       )}
+      // Focusable, not a tab stop: a column with no prompt takes focus here (use-column-focus-request).
+      tabIndex={-1}
       ref={scrollViewportRef}
       {...{ [REVEAL_SCROLLER_ATTR]: '' }}
     >

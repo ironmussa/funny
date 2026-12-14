@@ -2,16 +2,15 @@ import { afterEach, beforeEach, describe, expect, mock, test } from 'bun:test';
 
 import type { Thread } from '@funny/shared';
 import { act, fireEvent, screen, waitFor } from '@testing-library/react';
-import { useRef } from 'react';
 
 import {
   openThreadInGrid,
   useGridColumnFocus,
   useGridThreadOpener,
 } from '@/components/live-columns/grid-thread-opener';
-import { useColumnFocusRequest } from '@/components/live-columns/use-column-focus-request';
 import { ThreadItem } from '@/components/sidebar/ThreadItem';
 import { buildThread } from '@/data/threads/testing';
+import { useThreadStore } from '@/stores/thread-store';
 
 import { mockT } from '../../helpers/mock-i18n';
 import { renderWithProviders } from '../../helpers/render';
@@ -22,6 +21,33 @@ mock.module('react-i18next', () => ({
 }));
 
 const THREAD_ID = 'thread-1';
+
+type Prompt = 'editable' | 'inert' | 'none';
+
+/** What the column's conversation shows: its message list, and its prompt or none. */
+let conversationPrompt: Prompt = 'editable';
+
+// The column's conversation, header and search bar are out of scope: the
+// column's own focus handling is what the thread list reaches.
+mock.module('@/components/thread/ThreadConversation', () => ({
+  ThreadConversation: () => (
+    <div>
+      <div data-reveal-scroller="" tabIndex={-1} data-testid="column-messages" />
+      {conversationPrompt !== 'none' && (
+        <div
+          data-testid="prompt-editor"
+          contentEditable={conversationPrompt === 'editable'}
+          suppressContentEditableWarning
+          tabIndex={0}
+        />
+      )}
+    </div>
+  ),
+}));
+mock.module('@/components/thread/ProjectHeader', () => ({ ProjectHeader: () => null }));
+mock.module('@/components/thread/ThreadSearchBar', () => ({ ThreadSearchBar: () => null }));
+
+const { ThreadColumn } = await import('@/components/live-columns/ThreadColumn');
 
 function makeThread(overrides: Partial<Thread> = {}): Thread {
   return buildThread({
@@ -34,30 +60,14 @@ function makeThread(overrides: Partial<Thread> = {}): Thread {
   });
 }
 
-type Prompt = 'editable' | 'inert' | 'none';
-
-/** A grid column as the thread list reaches it: its prompt (or none) and its message list. */
-function Column({ prompt, loading = false }: { prompt: Prompt; loading?: boolean }) {
-  const columnRef = useRef<HTMLDivElement>(null);
-  useColumnFocusRequest(columnRef, THREAD_ID, loading);
-  if (loading) return <div data-testid="column-loading" />;
-  return (
-    <div ref={columnRef}>
-      <div data-reveal-scroller="" tabIndex={-1} data-testid="column-messages" />
-      {prompt !== 'none' && (
-        <div
-          data-testid="prompt-editor"
-          contentEditable={prompt === 'editable'}
-          suppressContentEditableWarning
-          tabIndex={0}
-        />
-      )}
-    </div>
-  );
-}
-
 /** The selected sidebar row, the column of its thread, and a control elsewhere holding focus. */
 function renderSelectedRow(prompt: Prompt, loading = false) {
+  conversationPrompt = prompt;
+  useThreadStore.setState((s) => ({
+    threadDataById: loading
+      ? {}
+      : { ...s.threadDataById, [THREAD_ID]: { ...makeThread(), messages: [] } as never },
+  }));
   renderWithProviders(
     <>
       <button type="button" data-testid="elsewhere">
@@ -71,7 +81,7 @@ function renderSelectedRow(prompt: Prompt, loading = false) {
           openThreadInGrid(THREAD_ID);
         }}
       />
-      <Column prompt={prompt} loading={loading} />
+      <ThreadColumn threadId={THREAD_ID} cellIndex={0} />
     </>,
   );
   const elsewhere = screen.getByTestId('elsewhere');
@@ -81,6 +91,8 @@ function renderSelectedRow(prompt: Prompt, loading = false) {
 
 describe('clicking the already-selected thread row', () => {
   beforeEach(() => {
+    // The column registers for live updates; no runner here.
+    useThreadStore.setState({ registerLiveThread: async () => {}, unregisterLiveThread: () => {} });
     // The grid's opener: an already open thread stays put and asks its column for focus.
     useGridThreadOpener.getState().setOpen((threadId) => {
       useGridColumnFocus.getState().requestFocus(threadId);
@@ -90,6 +102,7 @@ describe('clicking the already-selected thread row', () => {
   afterEach(() => {
     useGridThreadOpener.getState().setOpen(null);
     useGridColumnFocus.setState({ request: null });
+    useThreadStore.setState({ threadDataById: {} });
   });
 
   test('moves focus back to the thread’s prompt', async () => {

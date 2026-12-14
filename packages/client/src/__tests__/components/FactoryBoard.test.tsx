@@ -330,8 +330,15 @@ describe('FactoryBoard', () => {
       'Integrate failed',
     );
     expect(screen.getByTestId('factory-board-problem-r434-detail').textContent).not.toBe('');
-    // #436 waits on #435, which is only queued: no "stuck" line for it.
-    expect(screen.queryByTestId('factory-board-deps-r436')).toBeNull();
+    // #436 waits on #435, which is only queued: not stuck, it says it waits, as its label does.
+    const waitsIcon = screen.getByTestId('factory-board-deps-r436');
+    expect(waitsIcon.className).not.toContain('text-status-warning');
+    expect(waitsIcon.getAttribute('aria-label')).toBe('Waiting for');
+    expect(screen.queryByTestId('factory-board-deps-r436-stuck-behind')).toBeNull();
+    openTooltip(waitsIcon);
+    expect((await screen.findByTestId('factory-board-deps-r436-waiting-for')).textContent).toBe(
+      'Waiting for #435',
+    );
   });
 
   test("a run's pull request shows as the sidebar's PR chip: state icon and number", () => {

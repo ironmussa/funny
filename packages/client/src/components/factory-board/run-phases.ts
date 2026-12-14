@@ -183,22 +183,22 @@ export function sortFactoryRunsByAttention<R extends FactoryRun>(
 export interface FactoryStageCount {
   stage: FactoryRunStage;
   total: number;
-  /** Of those, the ones that need a person or wait. */
-  blocked: number;
+  /** Of those, the ones that wait (on hold, on other issues): they move on without a person. */
+  waiting: number;
   needsYou: number;
 }
 
-/** The funnel strip: how many runs are in each stage, and how many of them are blocked. */
+/** The funnel strip: how many runs are in each stage, how many need a person, how many wait. */
 export function countFactoryRunStages(
   placement: ReadonlyMap<string, FactoryRunPlacement>,
 ): FactoryStageCount[] {
   const counts = new Map<FactoryRunStage, FactoryStageCount>(
-    FACTORY_RUN_STAGES.map((stage) => [stage, { stage, total: 0, blocked: 0, needsYou: 0 }]),
+    FACTORY_RUN_STAGES.map((stage) => [stage, { stage, total: 0, waiting: 0, needsYou: 0 }]),
   );
   for (const place of placement.values()) {
     const count = counts.get(place.stage)!;
     count.total += 1;
-    if (place.attention !== 'moving') count.blocked += 1;
+    if (place.attention === 'waiting') count.waiting += 1;
     if (place.attention === 'needs_you') count.needsYou += 1;
   }
   return [...counts.values()];

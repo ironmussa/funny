@@ -539,7 +539,7 @@ describe('board chips carry what the card used to say in lines', () => {
     expect(factoryRunGateChips(t, behind)[0]).toMatchObject({
       id: 'wait',
       tone: 'neutral',
-      label: 'Same files as #47 +1',
+      label: 'Waiting for #47 +1 · same files',
       detail: 'Waiting for #47, #48: it works on the same files',
     });
     const blocked = buildFactoryRun({
@@ -549,7 +549,7 @@ describe('board chips carry what the card used to say in lines', () => {
     expect(factoryRunGateChips(t, blocked)[0]).toMatchObject({
       id: 'wait',
       tone: 'fail',
-      label: 'Blocked by #12',
+      label: 'Blocked by #12 · its run failed',
     });
   });
 

@@ -15,6 +15,7 @@ import {
   type PRFilterState,
 } from '@/components/pull-requests/PRFilterBar';
 import { PRRowMenu } from '@/components/pull-requests/PRRowMenu';
+import { PRStatusLine } from '@/components/pull-requests/PRStatusLine';
 import {
   TabSearchRow,
   TabToolbar,
@@ -28,7 +29,7 @@ import { LoadingState } from '@/components/ui/loading-state';
 import { ScrollArea } from '@/components/ui/scroll-area';
 import { applyPRMetadata } from '@/data/git-status/actions';
 import { useProjectCurrentBranch } from '@/data/projects/hooks';
-import { usePRDetail } from '@/data/pull-requests/hooks';
+import { usePRDetail, usePRPolling } from '@/data/pull-requests/hooks';
 import { fetchPRDetail } from '@/data/pull-requests/queries';
 import { useGitHubProjectId } from '@/hooks/use-github-project-id';
 import { usePagedGitHubList, type FetchGitHubListPage } from '@/hooks/use-paged-github-list';
@@ -61,6 +62,29 @@ interface PullRequestsTabProps {
   visible?: boolean;
 }
 
+/** A list row's PR merged with its detail, fetched when shown and polled while its CI runs. */
+function useRowPRDetail(projectId: string, pr: GitHubPR, visible: boolean | undefined) {
+  const { detail } = usePRDetail(projectId, pr.number);
+  useEffect(() => {
+    if (!visible) return;
+    void fetchPRDetail(projectId, pr.number);
+  }, [projectId, pr.number, visible]);
+  // While its CI still runs, keep the row's counts moving.
+  usePRPolling(projectId, pr.number, !!visible && (detail?.checks_pending ?? 0) > 0);
+  // The row says its review and merge state in its status line, not as chips.
+  const compactPr = detail
+    ? {
+        ...pr,
+        ...detail,
+        review_decision: null,
+        mergeable_state: undefined,
+        head: { ...pr.head, ...detail.head },
+        base: { ...pr.base, ...detail.base },
+      }
+    : pr;
+  return { detail, compactPr };
+}
+
 function PullRequestRow({
   pr,
   projectId,
@@ -74,27 +98,7 @@ function PullRequestRow({
   onOpen: (pr: GitHubPR) => void;
   onCreateThread: (branch: string) => void;
 }) {
-  const { detail } = usePRDetail(projectId, pr.number);
-
-  useEffect(() => {
-    if (!visible) return;
-    void fetchPRDetail(projectId, pr.number);
-  }, [projectId, pr.number, visible]);
-
-  const compactPr = detail
-    ? {
-        ...pr,
-        ...detail,
-        head: {
-          ...pr.head,
-          ...detail.head,
-        },
-        base: {
-          ...pr.base,
-          ...detail.base,
-        },
-      }
-    : pr;
+  const { detail, compactPr } = useRowPRDetail(projectId, pr, visible);
 
   return (
     <div
@@ -103,19 +107,20 @@ function PullRequestRow({
       className={cn(listRowClassName, 'items-start py-2.5')}
       data-testid={`pr-item-${pr.number}`}
     >
-      <PRCompactIdentity
-        pr={compactPr}
-        projectId={projectId}
-        onTitleClick={() => onOpen(pr)}
-        showStateBadge
-        showMergeLine={false}
-        showUpdated={false}
-        showStats={false}
-        numberTestId={`pr-number-link-${pr.number}`}
-        titleTestId={`pr-item-open-${pr.number}`}
-        metaTestId={`pr-meta-${pr.number}`}
-        statusTestId={`pr-status-${pr.number}`}
-      />
+      <div className="flex min-w-0 flex-1 flex-col gap-1">
+        <PRCompactIdentity
+          pr={compactPr}
+          projectId={projectId}
+          onTitleClick={() => onOpen(pr)}
+          showMergeLine={false}
+          showUpdated={false}
+          showStats={false}
+          numberTestId={`pr-number-link-${pr.number}`}
+          titleTestId={`pr-item-open-${pr.number}`}
+          metaTestId={`pr-meta-${pr.number}`}
+        />
+        <PRStatusLine pr={pr} detail={detail} data-testid={`pr-status-${pr.number}`} />
+      </div>
       <PRRowMenu
         prNumber={pr.number}
         url={pr.html_url}

@@ -545,6 +545,18 @@
         "nothingToPreview": "Nothing to preview",
         "markdownHint": "Markdown is supported",
         "comment": "Comment"
+      },
+      "approved": "Approved",
+      "changesRequested": "Changes requested",
+      "reviewRequired": "Review required",
+      "readyToMerge": "Ready to merge",
+      "mergeConflicts": "Merge conflicts",
+      "ci": {
+        "done": "CI {{done}}/{{total}}",
+        "failed": "{{count}} failed",
+        "running": "{{count}} running",
+        "queued": "{{count}} queued",
+        "passed": "passed"
       }
     },
     "ci": {

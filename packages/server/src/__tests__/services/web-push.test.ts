@@ -150,3 +150,27 @@ test('a turn that ended while a command holds the thread is not announced', asyn
   });
   expect(send).not.toHaveBeenCalled();
 });
+
+test('the end of an issue factory step thread is not announced', async () => {
+  const send = spyOn(webpush, 'sendNotification').mockResolvedValue({
+    statusCode: 201,
+    body: '',
+    headers: {},
+  });
+  seedThread(db, {
+    id: 'factory-step',
+    projectId: null,
+    isScratch: 1,
+    userId: 'alice',
+    source: 'factory',
+  });
+  await saveSubscription('alice', input);
+  for (const status of ['completed', 'failed']) {
+    await pushAgentResult('alice', {
+      type: 'agent:result',
+      threadId: 'factory-step',
+      data: { status },
+    });
+  }
+  expect(send).not.toHaveBeenCalled();
+});

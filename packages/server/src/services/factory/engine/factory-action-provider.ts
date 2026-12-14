@@ -172,7 +172,14 @@ export function createFactoryActionProvider(input: FactoryProviderInput): Action
     stacking,
     carryChecks,
   });
-  const { createPr } = createPullRequestStep(core, caps, { base: () => stacking.base() });
+  const missingBase = pullRequest.missingBase;
+  const { createPr } = createPullRequestStep(core, caps, {
+    base: () => stacking.base(),
+    // A run stacked on its blocker targets the blocker's branch, not its base.
+    missingBase: missingBase
+      ? async () => (stacking.onBlocker() ? null : missingBase())
+      : undefined,
+  });
 
   // Triage and review judge a change against the run's issue. A run without
   // one never reaches them: its flow is refused when it has such a step

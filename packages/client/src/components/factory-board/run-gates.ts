@@ -278,6 +278,7 @@ const BLOCKING_WAITS: ReadonlySet<FactoryWaitReason['kind']> = new Set([
   'lane-ambiguous',
   'lane-invalid',
   'base-incident',
+  'base-missing',
 ]);
 
 function waitLabel(t: TFunction, reason: FactoryWaitReason): string {
@@ -301,6 +302,12 @@ function waitLabel(t: TFunction, reason: FactoryWaitReason): string {
       return t('factoryBoard.wait.baseIncident', '{{branch}} is red', {
         branch: reason.detail ?? '',
       });
+    case 'base-missing':
+      return t(
+        'factoryBoard.wait.baseMissing',
+        'base branch `{{branch}}` no longer exists on GitHub',
+        { branch: reason.detail ?? '' },
+      );
     default:
       // A wait on issues with no issue listed: the full sentence.
       return factoryWaitReasonText(t, reason);

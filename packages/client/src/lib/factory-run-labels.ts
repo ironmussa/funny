@@ -200,6 +200,7 @@ export function factoryWaitShortLabel(
 /** Why a queued issue is not admitted yet. */
 export function factoryWaitReasonText(t: TFunction, reason: FactoryWaitReason): string {
   const blockers = issues(reason.blockers);
+  const detail = reason.detail ?? '';
   switch (reason.kind) {
     case 'blocker-not-sent':
       return t('factory.wait.notSent', 'Blocked by {{blockers}}, which is not in the factory', {
@@ -248,11 +249,11 @@ export function factoryWaitReasonText(t: TFunction, reason: FactoryWaitReason): 
       return t(
         'factory.wait.laneAmbiguous',
         'It carries the labels of several features ({{lanes}}): leave one',
-        { lanes: reason.detail ?? '' },
+        { lanes: detail },
       );
     case 'lane-invalid':
       return t('factory.wait.laneInvalid', 'Its feature label cannot be used: {{why}}', {
-        why: reason.detail ?? '',
+        why: detail,
       });
     case 'blocker-on-other-branch':
       return t(
@@ -264,8 +265,12 @@ export function factoryWaitReasonText(t: TFunction, reason: FactoryWaitReason): 
       return t(
         'factory.wait.baseIncident',
         'Waiting for {{branch}}: its checks turned red after a factory merge',
-        { branch: reason.detail ?? '' },
+        { branch: detail },
       );
+    case 'base-missing':
+      return t('factory.wait.baseMissing', 'base branch `{{branch}}` no longer exists on GitHub', {
+        branch: detail,
+      });
     case 'proof-not-configured':
       return t(
         'factory.wait.proofNotConfigured',

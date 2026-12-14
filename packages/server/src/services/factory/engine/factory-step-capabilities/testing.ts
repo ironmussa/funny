@@ -238,6 +238,7 @@ function pullRequestOfHost(deps: StepTestHost): RunPullRequest {
     branchAhead: () => deps.github.branchAhead(reader, scope.branch, deps.startBranch ?? undefined),
     retarget: deps.retarget ?? null,
     defaultBranch: deps.defaultBranch ?? null,
+    missingBase: deps.missingBase ?? null,
     startBranch: deps.startBranch ?? null,
   };
 }
@@ -490,6 +491,8 @@ export interface StepTestHost {
    * Absent (tests): the runner picks the base.
    */
   defaultBranch?: () => PromiseLike<Result<string, { message: string }>>;
+  /** The run's base when GitHub says it is gone (`RunPullRequest.missingBase`). */
+  missingBase?: () => Promise<string | null>;
   /** Write the run's progress; ignored once the run is terminal (e.g. stopped). */
   record(input: UpdateRunInput): Promise<void>;
   /**

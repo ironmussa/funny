@@ -252,6 +252,22 @@ export function createFactoryRunsRepository(
 
     ...mergeApprovalOperations(),
 
+    /**
+     * Put the run on base branch `to` in place of `from` (a compare-and-set on
+     * the stored base): its base went missing from GitHub and it follows the
+     * factory's setting (`followsFactoryBase`). Resolves whether it was written.
+     */
+    replaceBase(runId: string, from: string, to: string): ResultAsync<boolean, FactoryRunsError> {
+      return ResultAsync.fromPromise(
+        db
+          .update(factoryRuns)
+          .set({ baseBranch: to })
+          .where(and(eq(factoryRuns.id, runId), eq(factoryRuns.baseBranch, from)))
+          .returning({ id: factoryRuns.id }),
+        storage,
+      ).map((rows) => rows.length > 0);
+    },
+
     /** Drop a run that never started (its launch failed before any agent ran). */
     remove(runId: string): ResultAsync<void, FactoryRunsError> {
       return ResultAsync.fromPromise(

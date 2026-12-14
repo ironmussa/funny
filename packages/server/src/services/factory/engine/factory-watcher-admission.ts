@@ -43,7 +43,7 @@ import {
   prNumberOf,
 } from '../github/index.js';
 import { createFactoryLanesRepository, resolveLane } from '../lanes/index.js';
-import { NO_FREE_SLOT, type FactoryRunView } from '../runs/index.js';
+import { followsFactoryBase, NO_FREE_SLOT, type FactoryRunView } from '../runs/index.js';
 import { laneCiWarning, readWorkflowFiles, type WatchedFactory } from '../settings/index.js';
 import {
   reportBlocked,
@@ -72,6 +72,8 @@ interface AdmissionReads {
   facts: FactsRead;
   /** Whether a base branch contains a merge commit, read once per pass (`<branch>:<sha>`). */
   contained: Map<string, Promise<boolean>>;
+  /** Whether a branch exists on GitHub (null: could not be read), read once per pass. */
+  existing: Map<string, Promise<boolean | null>>;
 }
 
 /**
@@ -110,6 +112,7 @@ export async function admitWork(
       mergeIn: new Map(),
     },
     contained: new Map(),
+    existing: new Map(),
   };
   await admitQueue(w, mode, queue.value, slots, reads);
 }
@@ -258,19 +261,89 @@ async function startVerdict(
   verdict: Extract<QueuedRunVerdict, { kind: 'start' }>,
   reads: AdmissionReads,
 ): Promise<Launch | false | typeof NO_FREE_SLOT> {
+  const base = await startBase(w, reads, run, verdict.base);
+  if ('wait' in base) {
+    await noteWaitReason(w, run, base.wait);
+    return false;
+  }
   if (verdict.waitReason === null) await noteWaitReason(w, run, null);
   const issue = run.issueNumber === null ? undefined : reads.facts.issues.get(run.issueNumber);
   const open = issue === undefined || issue === 'unreadable' ? null : issue;
-  return admitAndStart(
-    w,
-    reads.factory,
-    reads.repo,
-    mode,
-    open,
-    run,
-    verdict.stackedOn,
-    verdict.base,
-  );
+  return admitAndStart(w, reads.factory, reads.repo, mode, open, run, verdict.stackedOn, base);
+}
+
+/**
+ * The base a run the decision starts runs on, once GitHub confirmed it exists
+ * (issue #604): no agent starts on a branch that is gone. A run whose stored
+ * base went missing and that follows the factory's base (`followsFactoryBase`)
+ * moves to the factory's current one; any other waits, `base-missing`, for a
+ * person. A branch GitHub could not be read for is not held: a GitHub failure
+ * must not stop every run.
+ */
+async function startBase(
+  w: FactoryWatcherContext,
+  reads: AdmissionReads,
+  run: FactoryRunView,
+  base: AdmissionBase,
+): Promise<AdmissionBase | { wait: FactoryWaitReason }> {
+  if (!base.branch || (await branchExists(w, reads, base.branch)) !== false) return base;
+  if (base.branch !== run.baseBranch || !followsFactoryBase(run)) {
+    return { wait: baseMissing(base.branch) };
+  }
+  return movedToOwnBranch(w, reads, run, base.branch);
+}
+
+/** A queued run off its stored `gone` base, onto the factory's current one; why it waits otherwise. */
+async function movedToOwnBranch(
+  w: FactoryWatcherContext,
+  reads: AdmissionReads,
+  run: FactoryRunView,
+  gone: string,
+): Promise<AdmissionBase | { wait: FactoryWaitReason }> {
+  const missing = (branch: string) => ({ wait: baseMissing(branch) });
+  const own = await ownBranchOf(w, reads);
+  if (!own || own === gone) return missing(gone);
+  if ((await branchExists(w, reads, own)) === false) return missing(own);
+  const moved = await w.runs.replaceBase(run.id, gone, own);
+  if (moved.isErr() || !moved.value) return missing(gone);
+  log.info('Issue factory moved a queued run off a base branch that no longer exists', {
+    namespace: 'factory',
+    runId: run.id,
+    from: gone,
+    to: own,
+  });
+  return { branch: own, lane: null };
+}
+
+const baseMissing = (branch: string): FactoryWaitReason => ({
+  kind: 'base-missing',
+  blockers: [],
+  detail: branch,
+});
+
+/** Whether `branch` exists on GitHub, read once per pass; null when it could not be read. */
+function branchExists(
+  w: FactoryWatcherContext,
+  reads: AdmissionReads,
+  branch: string,
+): Promise<boolean | null> {
+  const known = reads.existing.get(branch);
+  if (known) return known;
+  const check = w.deps.github.branchExists;
+  const read: Promise<boolean | null> = check
+    ? Promise.resolve(check(reads.reader, branch)).then((result) => {
+        if (result.isOk()) return result.value;
+        log.warn('Issue factory could not check that a base branch exists', {
+          namespace: 'factory',
+          factoryId: reads.factory.id,
+          branch,
+          error: result.error.message,
+        });
+        return null;
+      })
+    : Promise.resolve(null);
+  reads.existing.set(branch, read);
+  return read;
 }
 
 /** An issue's blockers (null: unreadable). */

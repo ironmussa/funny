@@ -42,6 +42,7 @@ const KINDS: Record<Kind, true> = {
   'lane-invalid': true,
   'blocker-on-other-branch': true,
   'base-incident': true,
+  'base-missing': true,
 };
 
 const VERB_TEXT = { waiting: 'Waiting for', blocked: 'Blocked by' } as const;

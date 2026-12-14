@@ -2266,7 +2266,8 @@
       "laneAmbiguous": "It carries the labels of several features ({{lanes}}): leave one",
       "laneInvalid": "Its feature label cannot be used: {{why}}",
       "otherBranch": "Waiting for {{blockers}}, merged into another branch, to reach this one",
-      "baseIncident": "Waiting for {{branch}}: its checks turned red after a factory merge"
+      "baseIncident": "Waiting for {{branch}}: its checks turned red after a factory merge",
+      "baseMissing": "base branch `{{branch}}` no longer exists on GitHub"
     },
     "queuePosition": "{{label}} · #{{position}}",
     "issueInFactory": "In your issue factory",
@@ -2680,7 +2681,8 @@
       "noFreeSlot": "No free slot",
       "laneAmbiguous": "Several feature labels",
       "laneInvalid": "Feature label not usable",
-      "baseIncident": "{{branch}} is red"
+      "baseIncident": "{{branch}} is red",
+      "baseMissing": "base branch `{{branch}}` no longer exists on GitHub"
     },
     "problem": {
       "noReview": "No review",

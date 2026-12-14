@@ -473,6 +473,18 @@ describe('FactoryBoard', () => {
     );
   });
 
+  // Issue #604: a run held because its base branch is gone from GitHub.
+  test('a queued issue whose base branch no longer exists says so, naming the branch', () => {
+    renderBoard([
+      queueRun('r1', 'requested', {
+        waitReason: { kind: 'base-missing', blockers: [], detail: 'factory/old' },
+      }),
+    ]);
+    expect(screen.getByTestId('factory-board-card-r1').textContent).toContain(
+      'base branch `factory/old` no longer exists on GitHub',
+    );
+  });
+
   test('a card shows no step strip: the column says the step', () => {
     renderBoard([
       queueRun('r1', 'working', {

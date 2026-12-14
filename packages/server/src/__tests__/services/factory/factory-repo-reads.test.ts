@@ -199,6 +199,39 @@ describe('factory repo reads', () => {
     });
   });
 
+  // Issue #604: whether a base branch exists, read only.
+  describe('branchExists', () => {
+    const over = (status: number) => {
+      const calls: string[] = [];
+      const fetchImpl = fakeFetch(async (url, init) => {
+        calls.push(`${init?.method ?? 'GET'} ${url.replace('https://api.github.com', '')}`);
+        return new Response(JSON.stringify({ object: { sha: 'x' } }), { status });
+      });
+      const reads = createFactoryRepoReads(
+        'o/r',
+        createRepoGithub({ tokenFor: () => okAsync('tok'), fetch: fetchImpl }),
+      );
+      return { reads, calls };
+    };
+
+    test('a branch GitHub has exists, and nothing is written', async () => {
+      const { reads, calls } = over(200);
+      expect((await reads.branchExists('feature/a'))._unsafeUnwrap()).toBe(true);
+      expect(calls).toEqual(['GET /repos/o/r/git/ref/heads/feature/a']);
+    });
+
+    test('a 404 is a missing branch, and nothing is made', async () => {
+      const { reads, calls } = over(404);
+      expect((await reads.branchExists('gone'))._unsafeUnwrap()).toBe(false);
+      expect(calls.every((call) => call.startsWith('GET '))).toBe(true);
+    });
+
+    test('another failure is an error, never "missing"', async () => {
+      const { reads } = over(500);
+      expect((await reads.branchExists('feature/a')).isErr()).toBe(true);
+    });
+  });
+
   // openspec factory-lanes, D5: whether what a run merged is in another branch.
   test('a branch contains a commit when the commit is behind it or identical to it', async () => {
     const { reads } = readsOver({

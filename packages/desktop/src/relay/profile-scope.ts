@@ -85,7 +85,9 @@ export function scopeAdapterToProfile(base: RelayAdapter, profileKey: string): R
       if (browserContextId && !ownsContext(browserContextId)) return undefined;
       return base.getSessionForContext(browserContextId, profileKey);
     },
-    setDownloadBehavior,
+    setDownloadBehavior: setDownloadBehavior
+      ? (behavior, downloadPath) => setDownloadBehavior(behavior, downloadPath, profileKey)
+      : undefined,
     clearProfile: clearProfile ? () => clearProfile(profileKey) : undefined,
   };
 }

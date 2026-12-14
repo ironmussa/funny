@@ -131,6 +131,7 @@ function createFakeAdapter() {
     return s;
   };
   const tabs = new Map<string, ReturnType<typeof createFakeTab>>();
+  const downloadCalls: Array<{ behavior: string; downloadPath?: string; profileKey?: string }> = [];
   let seq = 0;
 
   const adapter: RelayAdapter = {
@@ -172,6 +173,9 @@ function createFakeAdapter() {
     async disposeBrowserContext(id) {
       contextSessions.delete(id);
     },
+    setDownloadBehavior(behavior, downloadPath, profileKey) {
+      downloadCalls.push({ behavior, downloadPath, profileKey });
+    },
     listBrowserContextIds: (profileKey) =>
       [...contextSessions.keys()].filter(
         (id) => profileKey === undefined || contextProfiles.get(id) === profileKey,
@@ -180,7 +184,7 @@ function createFakeAdapter() {
       id ? contextSessions.get(id) : sessionOf(profileKey),
   };
 
-  return { adapter, tabs };
+  return { adapter, tabs, downloadCalls };
 }
 
 async function openWs(url: string): Promise<WebSocket> {
@@ -393,6 +397,46 @@ describe('CdpRelayServer', () => {
       const res = await fetch(`${descriptor.endpoint}/profile/..%2Fx/json/list`);
       expect(res.status).toBe(401);
     } finally {
+      await relay.close();
+    }
+  });
+
+  test('regression: download behavior and tab ends stay within a profile', async () => {
+    // A connection set the download folder of every profile, and a closed tab's
+    // end reached other profiles' connections on the tab's second notice.
+    const { adapter, downloadCalls } = createFakeAdapter();
+    const relay = new CdpRelayServer({ instanceId: 'inst-profile-events', adapter });
+    const descriptor = await relay.start();
+    const base = `ws://127.0.0.1:${descriptor.port}/${descriptor.token}`;
+    const alice = await openWs(`${base}/profile/alice/devtools/browser`);
+    const bob = await openWs(`${base}/profile/bob/devtools/browser`);
+    const bobEvents: string[] = [];
+    bob.on('message', (raw) => {
+      const msg = JSON.parse(raw.toString()) as { method?: string };
+      if (msg.method) bobEvents.push(msg.method);
+    });
+    try {
+      await sendCdp(alice, 1, 'Browser.setDownloadBehavior', {
+        behavior: 'allow',
+        downloadPath: '/tmp/alice-downloads',
+      });
+      expect(downloadCalls).toEqual([
+        { behavior: 'allow', downloadPath: '/tmp/alice-downloads', profileKey: 'alice' },
+      ]);
+
+      await sendCdp(bob, 1, 'Target.setDiscoverTargets', { discover: true });
+      const created = await sendCdp(alice, 2, 'Target.createTarget', { url: 'https://a.test' });
+      const targetId = (created.result as { targetId: string }).targetId;
+      await sendCdp(alice, 3, 'Target.closeTarget', { targetId });
+      // The tab's own `destroyed` event announces its end a second time.
+      relay.notifyTabDestroyed(targetId);
+      await sendCdp(bob, 2, 'Target.getTargets');
+
+      expect(bobEvents).not.toContain('Target.targetCreated');
+      expect(bobEvents).not.toContain('Target.targetDestroyed');
+    } finally {
+      alice.close();
+      bob.close();
       await relay.close();
     }
   });

@@ -147,7 +147,8 @@ export interface RelayAdapter {
   listBrowserContextIds(profileKey?: string): string[];
   /** The context's session, or the persistent session of `profileKey` without one. */
   getSessionForContext(browserContextId?: string, profileKey?: string): TabSessionLike | undefined;
-  setDownloadBehavior?(behavior: string, downloadPath?: string): void;
+  /** The download behavior of `profileKey`'s sessions, never another profile's. */
+  setDownloadBehavior?(behavior: string, downloadPath?: string, profileKey?: string): void;
   /** Clear the persistent profile of `profileKey`. */
   clearProfile?(profileKey?: string): Promise<void>;
 }

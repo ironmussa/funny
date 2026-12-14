@@ -71,8 +71,8 @@ export class EmbeddedTabManager implements RelayAdapter {
   /** The profile that created each ephemeral context. */
   private readonly contextProfiles = new Map<string, string>();
   private readonly wiredDownloadSessions = new WeakSet<Session>();
-  private downloadBehavior = 'default';
-  private downloadPath: string | null = null;
+  /** Each profile's CDP download behavior: one funny user never sets another's. */
+  private readonly downloadSettings = new Map<string, { behavior: string; path: string | null }>();
 
   constructor(opts: EmbeddedTabManagerOptions) {
     this.hostWindow = opts.window;
@@ -87,7 +87,7 @@ export class EmbeddedTabManager implements RelayAdapter {
     let profile = this.profileSessions.get(profileKey);
     if (!profile) {
       profile = session.fromPartition(persistentPartitionForUser(profileKey));
-      this.configureSession(profile);
+      this.configureSession(profile, profileKey);
       this.profileSessions.set(profileKey, profile);
     }
     return profile;
@@ -224,7 +224,7 @@ export class EmbeddedTabManager implements RelayAdapter {
     const ephemeral = session.fromPartition(ephemeralPartitionForContext(contextId), {
       cache: false,
     });
-    this.configureSession(ephemeral);
+    this.configureSession(ephemeral, profileKey);
     this.ephemeralSessions.set(contextId, ephemeral);
     return contextId;
   }
@@ -260,9 +260,12 @@ export class EmbeddedTabManager implements RelayAdapter {
     return s ? wrapElectronSession(s) : undefined;
   }
 
-  setDownloadBehavior(behavior: string, downloadPath?: string): void {
-    this.downloadBehavior = behavior;
-    this.downloadPath = downloadPath ?? null;
+  setDownloadBehavior(
+    behavior: string,
+    downloadPath?: string,
+    profileKey: string = DEFAULT_PROFILE_KEY,
+  ): void {
+    this.downloadSettings.set(profileKey, { behavior, path: downloadPath ?? null });
   }
 
   async clearProfile(profileKey: string = DEFAULT_PROFILE_KEY): Promise<void> {
@@ -294,19 +297,21 @@ export class EmbeddedTabManager implements RelayAdapter {
     this.tabs.clear();
   }
 
-  private configureSession(targetSession: Session): void {
+  /** A session of `profileKey`: downloads follow that profile's behavior only. */
+  private configureSession(targetSession: Session, profileKey: string): void {
     targetSession.setUserAgent(this.userAgent);
     if (this.wiredDownloadSessions.has(targetSession)) return;
     this.wiredDownloadSessions.add(targetSession);
 
     targetSession.on('will-download', (_event, item: DownloadItem) => {
-      if (this.downloadBehavior === 'deny') {
+      const settings = this.downloadSettings.get(profileKey);
+      if (settings?.behavior === 'deny') {
         item.cancel();
         return;
       }
-      if (this.downloadPath) {
-        mkdirSync(this.downloadPath, { recursive: true });
-        item.setSavePath(resolveDownloadTargetPath(this.downloadPath, item.getFilename()));
+      if (settings?.path) {
+        mkdirSync(settings.path, { recursive: true });
+        item.setSavePath(resolveDownloadTargetPath(settings.path, item.getFilename()));
       }
     });
   }

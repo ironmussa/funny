@@ -238,10 +238,12 @@ export class CdpRelayServer {
       this.pageClients.delete(targetId);
     }
 
+    // A tab's end is announced once, to its own profile: a second call (closeTarget,
+    // then the tab's `destroyed`) no longer knows the profile and announces nothing.
     const tabProfile = this.tabProfiles.get(targetId);
     this.tabProfiles.delete(targetId);
     for (const [ws, state] of this.browserClients) {
-      if (tabProfile !== undefined && tabProfile !== state.profileKey) continue;
+      if (tabProfile !== state.profileKey) continue;
       for (const [sid, entry] of [...state.sessions]) {
         if (entry.tab.targetId !== targetId) continue;
         state.sessions.delete(sid);
@@ -656,12 +658,13 @@ export class CdpRelayServer {
 
       [
         'Browser.setDownloadBehavior',
-        (_ws, params) => {
-          if (this.adapter.setDownloadBehavior) {
+        (ws, params) => {
+          const adapter = this.scoped(ws);
+          if (adapter.setDownloadBehavior) {
             const parsed = downloadBehaviorParamsSchema.safeParse(params);
             const behavior = parsed.success ? (parsed.data.behavior ?? 'default') : 'default';
             const downloadPath = parsed.success ? parsed.data.downloadPath : undefined;
-            this.adapter.setDownloadBehavior(behavior, downloadPath);
+            adapter.setDownloadBehavior(behavior, downloadPath);
           }
           return {};
         },

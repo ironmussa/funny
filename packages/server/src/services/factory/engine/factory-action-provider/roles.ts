@@ -92,6 +92,7 @@ export function createRunRoles(core: ActionCore, caps: RoleCapabilities, links: 
     // paths, or the runs started after it would merge first (openspec
     // factory-merge-fewer-bounces, D5).
     busyPaths: busy ? async () => (pullRequest.ref() ? [] : busy()) : undefined,
+    overlapIgnoredPaths: paths.ignored,
     issueUpdatedAt: () => issue.updatedAt(),
     issueText: () => issue.text(),
     hold: paths.hold ?? undefined,

@@ -55,6 +55,7 @@ type FactoryForm = Pick<
   | 'tooBig'
   | 'commitSpecPath'
   | 'holdPathsAwaitingApproval'
+  | 'overlapIgnoredPaths'
   | 'prComments'
   | 'prCommentBots'
   | 'baseBranch'
@@ -84,6 +85,7 @@ const DEFAULT_FORM: FactoryForm = {
   tooBig: 'ask',
   commitSpecPath: '',
   holdPathsAwaitingApproval: false,
+  overlapIgnoredPaths: ['**/locales/**', '**/i18n/**'],
   prComments: false,
   prCommentBots: [],
   baseBranch: '',
@@ -101,6 +103,7 @@ function formValues(settings: FactorySettings | null | undefined): FactoryForm {
   const { holdPathsAwaitingApproval, baseBranch, sizeGateEnabled } = settings;
   const { laneLabelPrefix, laneBranchPrefix, commitSpecPath } = settings;
   const { laneFinishBranch, prComments, prCommentBots, stageAgents } = settings;
+  const { overlapIgnoredPaths } = settings;
   return {
     enabled,
     mode,
@@ -121,6 +124,7 @@ function formValues(settings: FactorySettings | null | undefined): FactoryForm {
     tooBig,
     commitSpecPath,
     holdPathsAwaitingApproval,
+    overlapIgnoredPaths,
     prComments,
     prCommentBots,
     baseBranch,

@@ -36,6 +36,7 @@ type MergeSettings = Pick<
   | 'dependencies'
   | 'tooBig'
   | 'holdPathsAwaitingApproval'
+  | 'overlapIgnoredPaths'
   | 'prComments'
   | 'prCommentBots'
 >;
@@ -404,6 +405,7 @@ export function ProjectFactoryMergeRows({
   const { definition } = useFactoryFlowDefinition(projectId, flowName);
   const { autoMerge, sensitivePaths, stageLimits, batch, dependencies } = settings;
   const { tooBig, holdPathsAwaitingApproval, prComments, prCommentBots } = settings;
+  const { overlapIgnoredPaths } = settings;
 
   return (
     <>
@@ -488,6 +490,8 @@ export function ProjectFactoryMergeRows({
           data-testid="settings-factory-hold-paths-awaiting-approval"
         />
       </ProjectSettingRow>
+
+      <OverlapIgnoredPathsRow paths={overlapIgnoredPaths} rowKey={rowKey} onSave={onSave} />
 
       <ProjectSettingRow
         settingId="factory.prComments"
@@ -626,5 +630,42 @@ export function ProjectFactoryMergeRows({
         />
       </ProjectSettingRow>
     </>
+  );
+}
+
+/** The globs whose files never make a queued run wait for another one. */
+function OverlapIgnoredPathsRow({
+  paths,
+  rowKey,
+  onSave,
+}: {
+  paths: string[];
+  rowKey: string;
+  onSave: (input: Pick<SaveFactorySettingsInput, 'overlapIgnoredPaths'>) => void;
+}) {
+  const { t } = useTranslation();
+  return (
+    <ProjectSettingRow
+      settingId="factory.overlapIgnoredPaths"
+      title={t('settings.projectFactoryOverlapIgnoredPaths', 'Files that never make runs wait')}
+      description={t(
+        'settings.projectFactoryOverlapIgnoredPathsDesc',
+        'Globs, separated by commas. A run does not wait for another one working on these files, such as translations, where changes usually merge. A conflict there is resolved when the pull request is brought up to date',
+      )}
+    >
+      <Input
+        key={`overlap-ignored-${rowKey}`}
+        defaultValue={paths.join(', ')}
+        placeholder="**/locales/**, **/i18n/**"
+        className="w-[220px]"
+        data-testid="settings-factory-overlap-ignored-paths"
+        onBlur={(e) => {
+          const next = parsePathList(e.target.value);
+          if (next.join('\n') !== paths.join('\n')) {
+            onSave({ overlapIgnoredPaths: next });
+          }
+        }}
+      />
+    </ProjectSettingRow>
   );
 }

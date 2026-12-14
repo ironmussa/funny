@@ -16,6 +16,7 @@ import {
   DEFAULT_LANE_BRANCH_PREFIX,
   DEFAULT_LANE_LABEL_PREFIX,
   DEFAULT_MAX_LOW_RISK_LINES,
+  DEFAULT_OVERLAP_IGNORED_PATHS,
   type FactorySettings,
 } from '@funny/shared/contracts/factory';
 import {
@@ -39,6 +40,7 @@ export const FACTORY_SETTING_DEFAULTS: DefinableFactorySettings = {
   sizeGateEnabled: false,
   maxLowRiskLines: DEFAULT_MAX_LOW_RISK_LINES,
   sizeIgnoredPaths: [],
+  overlapIgnoredPaths: [...DEFAULT_OVERLAP_IGNORED_PATHS],
   approvalAdjustMaxLines: 0,
   stageLimits: {},
   stepOverrides: {},
@@ -89,6 +91,7 @@ function definitionToPartialSettings(
     sizeGateEnabled: definition.size_gate_enabled,
     maxLowRiskLines: definition.max_low_risk_lines,
     sizeIgnoredPaths: definition.size_ignored_paths,
+    overlapIgnoredPaths: definition.overlap_ignored_paths,
     approvalAdjustMaxLines: definition.approval_adjust_max_lines,
     stageLimits: definition.stage_limits,
     stepOverrides: definition.step_overrides,

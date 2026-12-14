@@ -71,7 +71,11 @@ const STACKABLE_STATES: ReadonlySet<FactoryRunState> = new Set([
  * that contract, once the other run is no longer working on those files.
  */
 export function pathsHeld(
-  ctx: { runs: Parameters<typeof busyPathsOf>[0]; approvalHold?: { now: number } | null },
+  ctx: {
+    runs: Parameters<typeof busyPathsOf>[0];
+    approvalHold?: { now: number } | null;
+    factory?: { overlapIgnoredPaths?: readonly string[] };
+  },
   run: Pick<FactoryRunView, 'id' | 'triage'> & Partial<Pick<FactoryRunView, 'prUrl'>>,
   stackedOn: Pick<FactoryStackedOn, 'runId'> | null,
 ): FactoryWaitReason | null {
@@ -81,7 +85,7 @@ export function pathsHeld(
   const paths = contractOf(run)?.likelyPaths ?? [];
   if (paths.length === 0) return null;
   const busy = busyPathsOf(ctx.runs, run.id, stackedOn?.runId ?? null, ctx.approvalHold ?? null);
-  const blockers = overlappingIssues(paths, busy);
+  const blockers = overlappingIssues(paths, busy, ctx.factory?.overlapIgnoredPaths ?? []);
   if (blockers.length === 0) return null;
   // Every run it waits for is parked for a member: say whom to ask (D6).
   const kind = allAwaitApproval(blockers, busy) ? 'paths-awaiting-approval' : 'paths-overlap';

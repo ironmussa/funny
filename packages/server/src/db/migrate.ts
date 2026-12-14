@@ -3291,6 +3291,14 @@ const migrations: Migration[] = [
       `);
     },
   },
+  {
+    // Globs whose files never make two runs wait for each other (null: the
+    // default list, translations).
+    name: '179_factory_settings_overlap_ignored_paths',
+    async up() {
+      await ctx().addColumn('factory_settings', 'overlap_ignored_paths', 'TEXT');
+    },
+  },
 ];
 
 /**

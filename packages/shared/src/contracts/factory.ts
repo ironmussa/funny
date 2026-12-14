@@ -178,6 +178,13 @@ export const APPROVAL_ADJUST_LINES_RANGE = { min: 0, max: 200 } as const;
 /** At most this many globs a factory leaves out of a change's size. */
 export const MAX_SIZE_IGNORED_PATHS = 50;
 
+/**
+ * Globs whose files never make two runs wait for each other when their likely
+ * paths overlap (translations: nearly every user-facing change adds keys there,
+ * and those merge). The factory's default for `overlapIgnoredPaths`.
+ */
+export const DEFAULT_OVERLAP_IGNORED_PATHS: readonly string[] = ['**/locales/**', '**/i18n/**'];
+
 /** The stage whose limit (one per repository and base branch) no setting changes. */
 export const MERGE_STAGE = 'merge';
 
@@ -373,6 +380,10 @@ export const saveFactorySettingsInput = z
       .array(z.string().trim().min(1).max(200))
       .max(MAX_SIZE_IGNORED_PATHS)
       .optional(),
+    overlapIgnoredPaths: z
+      .array(z.string().trim().min(1).max(200))
+      .max(MAX_SIZE_IGNORED_PATHS)
+      .optional(),
     approvalAdjustMaxLines: z
       .number()
       .int()
@@ -429,6 +440,8 @@ export interface FactorySettings {
   maxLowRiskLines: number;
   /** Globs whose lines do not count toward a change's size, besides tests, Markdown and the like. */
   sizeIgnoredPaths: string[];
+  /** Globs whose files never make a queued run wait for another run working on them. */
+  overlapIgnoredPaths: string[];
   /** The largest adjustment a merge approval follows, in lines; 0: only the same change. */
   approvalAdjustMaxLines: number;
   /** Runs inside a flow node at once, per node id; replaces the flow's own limit. */

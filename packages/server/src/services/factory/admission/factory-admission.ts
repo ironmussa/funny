@@ -31,7 +31,8 @@ export interface AdmissionBase {
 
 /** What one pass knows before reading anything: built from the factory's runs. */
 export interface AdmissionPass {
-  factory: Pick<WatchedFactory, 'flowName' | 'dependencies'>;
+  factory: Pick<WatchedFactory, 'flowName' | 'dependencies'> &
+    Partial<Pick<WatchedFactory, 'overlapIgnoredPaths'>>;
   /** The factory's repository (`owner/name`). */
   repo: string;
   /** Every run of the factory, newest first (their likely paths, the blockers' runs). */
@@ -105,7 +106,8 @@ export const mergeInKey = (runId: string, branch: string): string => `${runId}:$
 
 /** What a pass knows from the factory's runs (`all`, newest first), before reading anything. */
 export function admissionPass(input: {
-  factory: Pick<WatchedFactory, 'flowName' | 'dependencies' | 'holdPathsAwaitingApproval'>;
+  factory: Pick<WatchedFactory, 'flowName' | 'dependencies' | 'holdPathsAwaitingApproval'> &
+    Partial<Pick<WatchedFactory, 'overlapIgnoredPaths'>>;
   repo: string;
   runs: readonly FactoryRunView[];
   incidents: ReadonlyMap<string, string>;

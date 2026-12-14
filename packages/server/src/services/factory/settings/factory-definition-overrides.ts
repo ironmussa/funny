@@ -44,6 +44,7 @@ const DEFAULT_COLUMNS_OF: Record<FactoryDefinableField, Partial<Row>> = {
   maxLowRiskLines: { maxLowRiskLines: null },
   approvalAdjustMaxLines: { approvalAdjustMaxLines: null },
   sizeIgnoredPaths: { sizeIgnoredPaths: null },
+  overlapIgnoredPaths: { overlapIgnoredPaths: null },
   stageLimits: { stageLimits: null },
   stepOverrides: { stepOverrides: null },
   stageAgents: { stageAgents: null },

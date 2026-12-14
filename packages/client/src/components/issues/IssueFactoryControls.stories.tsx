@@ -72,6 +72,7 @@ const settings = (over: Partial<FactorySettings> = {}): FactorySettings => ({
   maxLowRiskLines: 400,
   approvalAdjustMaxLines: 0,
   sizeIgnoredPaths: [],
+  overlapIgnoredPaths: [],
   stageLimits: {},
   stepOverrides: {},
   stageAgents: {},

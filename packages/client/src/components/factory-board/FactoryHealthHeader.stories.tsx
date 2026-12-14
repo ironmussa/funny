@@ -77,6 +77,7 @@ export const WithIncident: Story = {
       maxLowRiskLines: 400,
       approvalAdjustMaxLines: 0,
       sizeIgnoredPaths: [],
+      overlapIgnoredPaths: [],
       stageLimits: {},
       stepOverrides: {},
       stageAgents: {},

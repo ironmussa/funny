@@ -974,6 +974,8 @@
     "projectFactoryHoldPathsDesc": "Enquanto uma mudança de alto risco aguarda a sua aprovação, nenhuma outra execução começa nos arquivos que ela deve tocar, por no máximo 12 horas. As execuções seguintes esperam mais; as mudanças aprovadas encontram menos conflitos",
     "projectFactorySizeIgnoredPaths": "Não contam no tamanho",
     "projectFactorySizeIgnoredPathsDesc": "Globs separados por vírgulas. Suas linhas não contam para o tamanho de uma mudança. Os caminhos sensíveis continuam valendo para eles",
+    "projectFactoryOverlapIgnoredPaths": "Arquivos que nunca fazem esperar",
+    "projectFactoryOverlapIgnoredPathsDesc": "Globs separados por vírgulas. Uma execução não espera outra que trabalha nesses arquivos, como as traduções, onde as mudanças costumam se mesclar sem problema. Um conflito ali é resolvido ao atualizar o pull request",
     "projectFactoryStageLimits": "Execuções por etapa",
     "projectFactoryStageLimitsDesc": "Quantas execuções podem estar implementando ou em revisão ao mesmo tempo. Os merges são sempre um lote de cada vez por repositório",
     "projectFactoryTriggers": "Agendamentos",

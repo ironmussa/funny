@@ -612,7 +612,6 @@
       "rerun": "Re-run failed jobs",
       "rerunStarted": "Re-running failed jobs",
       "rerunFailed": "Could not re-run: {{message}}",
-      "openRun": "Open run on GitHub",
       "openOnGithub": "Open Actions on GitHub",
       "loadingJobs": "Loading jobs…",
       "showLog": "Show log",
@@ -635,7 +634,11 @@
         "workflowRun": "Workflow run",
         "mergeGroup": "Merge group",
         "release": "Release"
-      }
+      },
+      "runNumber": "{{workflow}} #{{number}}",
+      "finishedAt": "Finished",
+      "startedAt": "Started",
+      "duration": "Run time"
     },
     "issues": {
       "tab": "Issues",

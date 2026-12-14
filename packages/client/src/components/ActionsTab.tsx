@@ -5,12 +5,12 @@ import {
   ExternalLink,
   GitPullRequest,
   RotateCcw,
-  Timer,
   Trash2,
 } from 'lucide-react';
 import { useMemo, useState, type ReactNode } from 'react';
 import { useTranslation } from 'react-i18next';
 
+import { RunCommitBadge, RunNumberBadge, RunTiming } from '@/components/ActionRunParts';
 import { ActionsFilters } from '@/components/ActionsFilters';
 import { BranchBadge } from '@/components/BranchBadge';
 import { ConfirmDialog } from '@/components/ConfirmDialog';
@@ -26,7 +26,7 @@ import {
 } from '@/components/review-pane/TabToolbar';
 import { Button } from '@/components/ui/button';
 import { Collapsible, CollapsibleContent, CollapsibleTrigger } from '@/components/ui/collapsible';
-import { DropdownMenuItem, DropdownMenuSeparator } from '@/components/ui/dropdown-menu';
+import { DropdownMenuItem } from '@/components/ui/dropdown-menu';
 import { EmptyState } from '@/components/ui/empty-state';
 import { LoadingState } from '@/components/ui/loading-state';
 import { ScrollArea } from '@/components/ui/scroll-area';
@@ -53,11 +53,10 @@ import {
   isFailed,
   jobDurationMs,
   repoActionsUrl,
-  runDurationMs,
   runPullRequestUrl,
 } from '@/lib/github-actions';
 import { listRowClassName, listRowTitleClassName } from '@/lib/list-row-styles';
-import { elapsedMinutesLabel, shortTimeAgo } from '@/lib/thread-utils';
+import { elapsedMinutesLabel } from '@/lib/thread-utils';
 import { cn } from '@/lib/utils';
 import { whilePending } from '@/lib/while-pending';
 
@@ -89,8 +88,8 @@ export function ActionsTab({
   readOnly = false,
 }: ActionsTabProps) {
   const { t } = useTranslation();
-  // `undefined` follows the pane's branch; a picked branch, or `null` for every branch, stays.
-  const [picked, setPicked] = useState<string | null | undefined>(undefined);
+  // Every branch (`null`) by default; `undefined` follows the pane's branch.
+  const [picked, setPicked] = useState<string | null | undefined>(null);
   const [filters, setFilters] = useState<ActionRunFilters>(EMPTY_ACTION_RUN_FILTERS);
   const [search, setSearch] = useState('');
   const [caseSensitive, setCaseSensitive] = useState(false);
@@ -453,8 +452,8 @@ function RunRow({
   const [rerunning, setRerunning] = useState(false);
   const [confirmingDelete, setConfirmingDelete] = useState(false);
   const [deleting, setDeleting] = useState(false);
-  const duration = runDurationMs(run);
-  const durationLabel = duration !== null ? formatActionDuration(duration) : null;
+  const canRerun = !readOnly && canRerunFailed(run);
+  const canDelete = !readOnly && canDeleteRun(run);
 
   const handleRerun = async () => {
     await whilePending(setRerunning, async () => {
@@ -503,47 +502,42 @@ function RunRow({
             </button>
           </CollapsibleTrigger>
           <span className="flex min-w-0 flex-1 flex-col">
-            <WithTooltip label={run.display_title}>
-              <CollapsibleTrigger asChild>
-                <button
-                  type="button"
-                  className={cn(listRowTitleClassName, 'truncate text-left')}
-                  tabIndex={-1}
-                  data-testid={`actions-run-title-${run.id}`}
-                >
-                  {run.display_title}
-                </button>
-              </CollapsibleTrigger>
-            </WithTooltip>
+            <span className="flex min-w-0 items-center gap-1.5">
+              <RunNumberBadge run={run} />
+              <WithTooltip label={run.display_title}>
+                <CollapsibleTrigger asChild>
+                  <button
+                    type="button"
+                    className={cn(listRowTitleClassName, 'min-w-0 truncate text-left')}
+                    tabIndex={-1}
+                    data-testid={`actions-run-title-${run.id}`}
+                  >
+                    {run.display_title}
+                  </button>
+                </CollapsibleTrigger>
+              </WithTooltip>
+            </span>
             <RunTrigger run={run} />
-            <RunBranchAndDuration run={run} durationLabel={durationLabel} />
+            <RunBranchAndCommit run={run} />
           </span>
         </div>
-        <ListRowMenu
-          testId={`actions-run-menu-${run.id}`}
-          time={shortTimeAgo(run.created_at)}
-          busy={rerunning || deleting}
-        >
-          {!readOnly && canRerunFailed(run) && (
-            <DropdownMenuItem
-              disabled={rerunning}
-              onClick={() => void handleRerun()}
-              data-testid={`actions-run-rerun-${run.id}`}
-            >
-              <RotateCcw />
-              {t('review.actions.rerun', 'Re-run failed jobs')}
-            </DropdownMenuItem>
-          )}
-          <DropdownMenuItem
-            onClick={() => window.open(run.html_url, '_blank', 'noopener,noreferrer')}
-            data-testid={`actions-run-open-${run.id}`}
+        {canRerun || canDelete ? (
+          <ListRowMenu
+            testId={`actions-run-menu-${run.id}`}
+            time={<RunTiming run={run} />}
+            busy={rerunning || deleting}
           >
-            <ExternalLink />
-            {t('review.actions.openRun', 'Open run on GitHub')}
-          </DropdownMenuItem>
-          {!readOnly && canDeleteRun(run) && (
-            <>
-              <DropdownMenuSeparator />
+            {canRerun && (
+              <DropdownMenuItem
+                disabled={rerunning}
+                onClick={() => void handleRerun()}
+                data-testid={`actions-run-rerun-${run.id}`}
+              >
+                <RotateCcw />
+                {t('review.actions.rerun', 'Re-run failed jobs')}
+              </DropdownMenuItem>
+            )}
+            {canDelete && (
               <DropdownMenuItem
                 variant="destructive"
                 disabled={deleting}
@@ -553,9 +547,14 @@ function RunRow({
                 <Trash2 />
                 {t('review.actions.deleteRun', 'Delete workflow run')}
               </DropdownMenuItem>
-            </>
-          )}
-        </ListRowMenu>
+            )}
+          </ListRowMenu>
+        ) : (
+          // No action to offer: the row keeps its timing, without a ⋮.
+          <span className="text-muted-foreground text-2xs min-w-10 shrink-0 tabular-nums">
+            <RunTiming run={run} />
+          </span>
+        )}
       </div>
       <CollapsibleContent>
         {open && <RunJobs projectId={projectId} run={run} visible={visible} />}
@@ -580,8 +579,8 @@ function RunRow({
 }
 
 /**
- * Under a run's title, as on GitHub's run list: the workflow and its run
- * number, what triggered it (a pull request links to it) and who.
+ * Under a run's title, as on GitHub's run list: the workflow, what triggered
+ * it (a pull request links to it) and who. The run number is the title's chip.
  */
 function RunTrigger({ run }: { run: ActionRun }) {
   const { t } = useTranslation();
@@ -616,7 +615,7 @@ function RunTrigger({ run }: { run: ActionRun }) {
 
   return (
     <span className="text-muted-foreground truncate" data-testid={`actions-run-trigger-${run.id}`}>
-      <span className="text-foreground/80 font-medium">{run.name}</span> #{run.run_number}: {what}
+      <span className="text-foreground/80 font-medium">{run.name}</span>: {what}
       {login ? (
         <>
           {' '}
@@ -653,29 +652,14 @@ function triggerLabel(
   }
 }
 
-/** The run's branch and how long it took (or has been running). */
-function RunBranchAndDuration({
-  run,
-  durationLabel,
-}: {
-  run: ActionRun;
-  durationLabel: string | null;
-}) {
-  if (!run.head_branch && !durationLabel) return null;
+/** The run's branch and its commit; its timing is at the row's right edge. */
+function RunBranchAndCommit({ run }: { run: ActionRun }) {
   return (
     <span className="text-muted-foreground mt-0.5 flex min-w-0 items-center gap-2">
       {run.head_branch ? (
         <BranchBadge branch={run.head_branch} size="xs" className="min-w-0 shrink" />
       ) : null}
-      {durationLabel ? (
-        <span
-          className="flex shrink-0 items-center gap-1 tabular-nums"
-          data-testid={`actions-run-duration-${run.id}`}
-        >
-          <Timer className="size-3" />
-          {durationLabel}
-        </span>
-      ) : null}
+      <RunCommitBadge run={run} />
     </span>
   );
 }

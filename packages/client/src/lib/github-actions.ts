@@ -25,10 +25,14 @@ function elapsed(start: string | null, end: string | null, now: number): number 
   return Number.isNaN(from) || Number.isNaN(to) ? null : to - from;
 }
 
+/** When a finished run ended (GitHub's last update of it); null while it runs. */
+export function runFinishedAt(run: ActionRun): string | null {
+  return run.status === 'completed' ? run.updated_at : null;
+}
+
 /** A run's duration: until its last update once finished, until now while it runs. */
 export function runDurationMs(run: ActionRun, now = Date.now()): number | null {
-  const end = run.status === 'completed' ? run.updated_at : null;
-  return elapsed(run.run_started_at ?? run.created_at, end, now);
+  return elapsed(run.run_started_at ?? run.created_at, runFinishedAt(run), now);
 }
 
 export function jobDurationMs(job: ActionJob, now = Date.now()): number | null {
@@ -67,6 +71,13 @@ export function runPullRequestUrl(run: ActionRun): string | null {
   const at = run.html_url.indexOf('/actions/runs/');
   if (at <= 0 || run.pull_request_number === null) return null;
   return `${run.html_url.slice(0, at)}/pull/${run.pull_request_number}`;
+}
+
+/** The run's commit on GitHub, from its run URL; null without a run URL or commit. */
+export function runCommitUrl(run: ActionRun): string | null {
+  const at = run.html_url.indexOf('/actions/runs/');
+  if (at <= 0 || !run.head_sha) return null;
+  return `${run.html_url.slice(0, at)}/commit/${run.head_sha}`;
 }
 
 /** How GitHub's run list names a trigger: `Push`, `Pull request`, `Scheduled`, … */

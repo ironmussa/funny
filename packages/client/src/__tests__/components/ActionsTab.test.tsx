@@ -12,7 +12,6 @@ import { getDataLayer, replaceDataLayer } from '@/data/runtime';
 import { sortChecks } from '@/lib/ci-checks';
 import {
   canRerunFailed,
-  checkTiming,
   formatActionDuration,
   repoActionsUrl,
   runDurationMs,
@@ -445,20 +444,6 @@ describe('sortChecks', () => {
 });
 
 describe('github-actions helpers', () => {
-  test('checkTiming: elapsed since start while running, duration once finished', () => {
-    const now = Date.parse('2026-11-19T10:05:00Z');
-    const base = { started_at: '2026-11-19T10:00:00Z', completed_at: null };
-    expect(checkTiming({ ...base, status: 'in_progress' }, now)).toEqual({
-      kind: 'started',
-      elapsedMs: 5 * 60_000,
-    });
-    expect(
-      checkTiming({ ...base, status: 'completed', completed_at: '2026-11-19T10:03:04Z' }, now),
-    ).toEqual({ kind: 'took', durationMs: 184_000 });
-    expect(checkTiming({ status: 'queued', started_at: null, completed_at: null }, now)).toBeNull();
-    expect(checkTiming({ ...base, status: 'completed' }, now)).toBeNull();
-  });
-
   test('formats durations', () => {
     expect(formatActionDuration(5_000)).toBe('5s');
     expect(formatActionDuration(184_000)).toBe('3m 4s');

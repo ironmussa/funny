@@ -25,6 +25,7 @@ import {
 import type { BrowserHostLike } from '../browser-automation/embedded-browser-host.js';
 import type { ViewportRecorder } from '../browser-automation/recorder.js';
 import { RefGenerations } from '../browser-automation/snapshot-refs.js';
+import { clearDownloads, DownloadRecords } from './downloads.js';
 import {
   DEFAULT_STREAM_SETTINGS,
   type ScreencastPlan,
@@ -120,6 +121,8 @@ export interface BrowserSession {
   /** Session-local signals (`dialog`) that in-flight agent actions wait on. */
   signals: EventEmitter;
   consoleErrors: string[];
+  /** This session's downloads and what its agent has not heard about yet. */
+  downloads: DownloadRecords;
   /** Serialises panel input and agent actions on this tab. */
   queue: Promise<unknown>;
 }
@@ -172,6 +175,7 @@ export function newSessionRecord(init: {
     // whoever acts (`control.ts`).
     controller: init.origin === 'agent' ? 'agent' : 'user',
     audioMuted: true,
+    downloads: new DownloadRecords(),
     refs: new RefGenerations(),
     pendingDialog: null,
     recorder: null,
@@ -204,6 +208,8 @@ export async function clearHostBrowserProfile(
   userId: string,
   shutdownHost: () => Promise<void>,
 ): Promise<'embedded' | 'headless'> {
+  // Clearing the profile also clears the user's downloads (openspec `browser-downloads`).
+  await clearDownloads(userId);
   if (activeHost?.kind === 'embedded' && activeHost.clearProfile) {
     await activeHost.clearProfile();
     await shutdownHost();

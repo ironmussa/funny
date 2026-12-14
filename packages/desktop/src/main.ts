@@ -55,6 +55,8 @@ async function bootstrap(): Promise<void> {
       window: mainWindow,
       onTabCreated: (tab) => relayServer?.announceTab(tab),
       onTabClosed: (targetId) => relayServer?.notifyTabDestroyed(targetId),
+      onDownloadEvent: (profileKey, method, params) =>
+        relayServer?.broadcastDownloadEvent(profileKey, method, params),
     });
     const manager = tabManager;
     await clearLegacyDefaultProfileOnce({

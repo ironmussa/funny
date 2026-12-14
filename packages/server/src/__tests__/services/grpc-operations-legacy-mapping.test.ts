@@ -118,6 +118,12 @@ describe('operations handler legacy request mapping', () => {
     });
   });
 
+  test('a stage move carries the sender, the target and the stage, and no user', async () => {
+    expect(
+      await mapKind('setThreadStage', { threadId: 't1', target: 'b1', stage: 'done' }),
+    ).toEqual({ type: 'data:set_thread_stage', threadId: 't1', target: 'b1', stage: 'done' });
+  });
+
   test('restores proto3 defaults for sparse values', async () => {
     expect(await mapKind('getThreadMessages', { threadId: 't1' })).toEqual({
       type: 'data:get_thread_messages',

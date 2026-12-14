@@ -35,6 +35,7 @@ import { ARTIFACT_DATA_HANDLERS } from './data-message-handlers-artifacts.js';
 import { AUTOMATION_DATA_HANDLERS } from './data-message-handlers-automations.js';
 import { SECRET_REQUEST_DATA_HANDLERS } from './data-message-handlers-secret-requests.js';
 import { SPAWN_THREAD_DATA_HANDLERS } from './data-message-handlers-spawn-thread.js';
+import { THREAD_TOOL_DATA_HANDLERS } from './data-message-handlers-thread-tools.js';
 import { WATCHER_JOB_DATA_HANDLERS } from './data-message-handlers-watchers-jobs.js';
 import { forgetThreadOwnership } from './data-ownership.js';
 import {
@@ -770,27 +771,7 @@ const DATA_MESSAGE_HANDLERS = {
       ? { type, ...asked.value }
       : { type, error: asked.error.kind, message: asked.error.message };
   },
-  // A message to another thread of the owner (thread-to-thread-messages). The
-  // service takes the sender and the owner from the thread's row; a refusal is
-  // an answer the agent reads.
-  'data:send_to_thread': async ({ runnerId, ownerId, input }) => {
-    const type = 'data:send_to_thread_response';
-    const { threadMessages } = await import('./thread-messages/index.js');
-    const { service, delivery } = threadMessages();
-    const sent = await service
-      .send({
-        runnerId,
-        runnerOwnerId: ownerId,
-        fromThreadId: input.threadId,
-        target: input.target,
-        content: input.content,
-        chainDepth: input.chainDepth ?? 1,
-      })
-      .andThen((record) => delivery.accepted(record));
-    return sent.isOk()
-      ? { type, id: sent.value.id, state: sent.value.state, toThreadId: sent.value.toThreadId }
-      : { type, error: sent.error.kind, message: sent.error.message };
-  },
+  ...THREAD_TOOL_DATA_HANDLERS,
   ...SPAWN_THREAD_DATA_HANDLERS,
   ...AUTOMATION_DATA_HANDLERS,
   ...SECRET_REQUEST_DATA_HANDLERS,

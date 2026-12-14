@@ -1,0 +1,54 @@
+/**
+ * @domain subdomain: Thread Management
+ * @domain subdomain-type: core
+ * @domain type: handler
+ * @domain layer: application
+ *
+ * Executors for the runner → server data messages of the `funny` MCP thread
+ * tools, part of the dispatch table in `data-message-handlers.ts`: a message to
+ * another thread of the owner (`funny_send_to_thread`) and a kanban stage move
+ * (`funny_thread_set_stage`). Each service takes the owner from the sending
+ * thread's row and decides every refusal.
+ */
+
+import type { DataOperationHandlers } from './data-message-handler-types.js';
+
+export const THREAD_TOOL_DATA_HANDLERS = {
+  // A message to another thread of the owner (thread-to-thread-messages). The
+  // service takes the sender and the owner from the thread's row; a refusal is
+  // an answer the agent reads.
+  'data:send_to_thread': async ({ runnerId, ownerId, input }) => {
+    const type = 'data:send_to_thread_response';
+    const { threadMessages } = await import('./thread-messages/index.js');
+    const { service, delivery } = threadMessages();
+    const sent = await service
+      .send({
+        runnerId,
+        runnerOwnerId: ownerId,
+        fromThreadId: input.threadId,
+        target: input.target,
+        content: input.content,
+        chainDepth: input.chainDepth ?? 1,
+      })
+      .andThen((record) => delivery.accepted(record));
+    return sent.isOk()
+      ? { type, id: sent.value.id, state: sent.value.state, toThreadId: sent.value.toThreadId }
+      : { type, error: sent.error.kind, message: sent.error.message };
+  },
+  // An agent moves another thread of its owner to a kanban stage
+  // (funny_thread_set_stage). A refusal is an answer the agent reads.
+  'data:set_thread_stage': async ({ runnerId, ownerId, input }) => {
+    const type = 'data:set_thread_stage_response';
+    const { setThreadStageForAgent } = await import('./agent-thread-stage.js');
+    const moved = await setThreadStageForAgent({
+      runnerId,
+      runnerOwnerId: ownerId,
+      threadId: input.threadId,
+      target: input.target,
+      stage: input.stage,
+    });
+    return moved.isOk()
+      ? { type, ...moved.value }
+      : { type, error: moved.error.kind, message: moved.error.message };
+  },
+} satisfies Partial<DataOperationHandlers>;

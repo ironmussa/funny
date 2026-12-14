@@ -9,7 +9,8 @@
  * owner's threads: `funny_read_thread` (the conversation) and
  * `funny_thread_changes` (what the review panel shows: git state, changed
  * files, one file's diff). Without them an agent handed a thread link opens it
- * in the browser.
+ * in the browser. `funny_send_to_thread` and `funny_thread_set_stage` ask the
+ * server to message or move another thread; the server decides every refusal.
  *
  * Security: only threads of the spawn's user (from the grant, never from the
  * model) are readable, through `requireThread`'s ownership check; a steer
@@ -28,6 +29,7 @@ import {
   resolveRepoRelativePath,
 } from '@funny/core/git';
 import { THREAD_MESSAGE_MAX_LENGTH } from '@funny/shared/contracts/thread-messages';
+import { THREAD_STAGE_VALUES } from '@funny/shared/contracts/threads';
 import { z } from 'zod';
 
 import { log } from '../lib/logger.js';
@@ -344,6 +346,92 @@ function sendToThreadTool(ctx: AgentToolContext, request: RemoteDataRequest): Ag
   };
 }
 
+/** The stages an agent may move a thread to: every kanban stage but `archived`. */
+const SETTABLE_STAGES: readonly string[] = THREAD_STAGE_VALUES.filter((s) => s !== 'archived');
+
+/**
+ * `funny_thread_set_stage`: the server takes the owner from this thread's row,
+ * refuses another user's, an archived, read-only or external thread, and moves
+ * the target through the kanban's stage writer.
+ */
+function setStageTool(ctx: AgentToolContext, request: RemoteDataRequest): AgentToolDefinition {
+  return {
+    name: 'funny_thread_set_stage',
+    description:
+      "Move one of your owner's threads (this one or another, by id or funny link " +
+      `…/threads/<id>) to a kanban stage: ${SETTABLE_STAGES.join(', ')}. The board ` +
+      'updates at once and the move is recorded in the thread’s stage history. An ' +
+      'agent cannot archive a thread, nor move an archived, read-only or external one.',
+    schema: {
+      thread: z.string().min(1).describe('Thread id, or a funny thread URL.'),
+      stage: z
+        .string()
+        .min(1)
+        .describe(`The new stage: ${SETTABLE_STAGES.join(', ')}.`),
+    },
+    run: async (args) => {
+      const stage = args.stage.trim();
+      const refusal = stageRefusal(stage);
+      if (refusal) return errorResult(refusal);
+      const response = await askToSetStage(ctx, request, parseThreadRef(args.thread), stage);
+      if (!response || response.error) {
+        return errorResult(
+          isString(response?.message) ? response.message : 'Could not move the thread.',
+        );
+      }
+      return textResult(describeStageMove(response, args.thread, stage));
+    },
+  };
+}
+
+/** Why the agent may not move a thread to `stage`, or null when it may. */
+function stageRefusal(stage: string): string | null {
+  if (SETTABLE_STAGES.includes(stage)) return null;
+  const why = stage === 'archived' ? 'An agent cannot archive a thread. ' : '';
+  return `${why}Unknown stage "${stage}". Use one of: ${SETTABLE_STAGES.join(', ')}.`;
+}
+
+/** The server's answer to the stage move, or null when the request failed. */
+async function askToSetStage(
+  ctx: AgentToolContext,
+  request: RemoteDataRequest,
+  target: string,
+  stage: string,
+): Promise<any> {
+  try {
+    // The sender is this thread (from the grant); the server takes the owner
+    // from its row, never from anything the model sends.
+    const response = await request('data:set_thread_stage', {
+      threadId: ctx.threadId,
+      target,
+      stage,
+    });
+    log.info('funny_thread_set_stage', {
+      namespace: 'agent-thread-tools',
+      threadId: ctx.threadId,
+      refused: !!response?.error,
+    });
+    return response;
+  } catch (error) {
+    log.warn('funny_thread_set_stage failed', {
+      namespace: 'agent-thread-tools',
+      threadId: ctx.threadId,
+      error: String(error),
+    });
+    return null;
+  }
+}
+
+/** The text naming the thread and its old and new stage. */
+function describeStageMove(response: any, ref: string, stage: string): string {
+  const id = String(response.threadId ?? ref);
+  const title = isString(response.title) ? response.title.replace(/\s+/g, ' ').trim() : '';
+  const named = title ? `Thread ${id} "${title}"` : `Thread ${id}`;
+  const to = String(response.toStage ?? stage);
+  if (response.changed === false) return `${named} is already in stage ${to}; nothing changed.`;
+  return `${named} moved from stage ${String(response.fromStage || '(none)')} to ${to}.`;
+}
+
 /** The thread tools, bound to one spawn's user and thread (from the grant, never the model). */
 export function threadToolDefinitions(
   ctx: AgentToolContext,
@@ -353,5 +441,6 @@ export function threadToolDefinitions(
     readThreadTool(ctx.userId),
     threadChangesTool(ctx.userId),
     sendToThreadTool(ctx, request),
+    setStageTool(ctx, request),
   ];
 }

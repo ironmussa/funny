@@ -96,6 +96,13 @@ openspec `thread-to-thread-messages`. An agent asks another thread of the same o
 - **On the runner.** `sendMessage` saves it with `author = thread:<id>` (read by `threadOfAuthor`, the client's chip), prefixes what the agent reads with a line saying it is another agent's request (`threadMessagePreamble`), queues it while the agent runs (the queue row's `thread_message` keeps the sender), never runs it as a shell escape or slash command and never lets it answer a pending question. The turn it starts carries its chain depth (`thread-message-chain.ts`, in memory).
 - **Activity.** One `thread.message` server activity per message, kept running across a server restart while it waits on the owner (`survivesRestart`), ended when it is delivered, discarded or fails.
 
+## Kanban stage of a thread (`funny_thread_set_stage`)
+
+An agent moves one of its owner's threads (itself or another, by id or funny link) to a kanban stage with the `funny` MCP tool `funny_thread_set_stage(thread, stage)` (`runtime/services/agent-thread-tools.ts`).
+
+- **The server decides.** The tool sends `data:set_thread_stage` (runner.v2 `SetThreadStage`, `sandbox: 'never'`) with the sender from the tool's grant. `server/services/agent-thread-stage.ts` checks the runner runs the sender (`canRunnerActOnThread`), takes the owner from the sender's row, and refuses another user's thread or a missing id with the same `Thread <id> was not found.`, an archived, read-only or external thread, and a stage outside `THREAD_STAGE_VALUES` or `archived` (archiving removes a worktree, so an agent cannot archive).
+- **Same writer as the board.** The move goes through `ThreadsPort.setStage` (`trpc/ports/threads.ts`): stage written, stage history recorded, `thread:stage-changed` sent to the owner. A move to the thread's current stage succeeds and writes nothing.
+
 ## Threads in another project (`funny_spawn_thread` with `project`)
 
 `funny_spawn_thread` starts a child thread in the parent's project on the runner itself (`spawnThreadForAgent`, `runtime/services/agent-watch-tool.ts`). With `project` (an id or a name) it asks the server instead, over `data:spawn_thread` (`sandbox: 'never'`), and `server/services/agent-spawn-thread.ts` decides everything from the stored rows:

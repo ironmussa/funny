@@ -9,7 +9,7 @@
  */
 
 import { failure, type ThreadsPort } from '@funny/api';
-import type { ThreadWithMessages } from '@funny/shared';
+import type { Thread, ThreadWithMessages } from '@funny/shared';
 import type { ThreadPatchRequest } from '@funny/shared/contracts/threads';
 import { errorMessage } from '@funny/shared/errors';
 import { ok, err } from 'neverthrow';
@@ -25,9 +25,10 @@ import * as messageQueueRepo from '../../services/message-queue-repository.js';
 import type { BrowserEventSink } from '../../services/runner-ports.js';
 import type { RunnerPorts } from '../../services/runner-thread-launcher.js';
 import {
-  cleanUpArchivedThread,
-  workspaceToRemoveOnArchive,
-} from '../../services/thread-workspace-cleanup.js';
+  livePutAwayCleanup,
+  type ThreadPutAway,
+} from '../../services/storage-cleanup/archived-or-done-thread.js';
+import { workspaceToRemoveOnArchive } from '../../services/thread-workspace-cleanup.js';
 import { definedFields } from './defined-fields.js';
 
 const stageHistoryRepo = repos.stageHistory();
@@ -152,6 +153,40 @@ function runInBackground(task: () => Promise<void>): void {
   );
 }
 
+/** Whether a PATCH archives the thread or moves it to Done (an unarchive is neither). */
+function putAwayByPatch(thread: Thread, data: ThreadPatchRequest): ThreadPutAway | null {
+  if (data.archived === true && !thread.archived) return 'archived';
+  const toDone = data.stage === 'done' && thread.stage !== 'done';
+  return toDone && !thread.archived && data.archived !== false ? 'done' : null;
+}
+
+/**
+ * Removes the worktree of a thread just archived or moved to Done, after the
+ * answer, when the owner's settings allow it (storage-cleanup's
+ * `removeOnArchive` / `removeOnDone`). The path and branch come from the
+ * stored row, and the owner is the actor.
+ */
+function removeWorktreeWhenPutAway(
+  options: ThreadsPortOptions,
+  browserEvents: BrowserEventSink | undefined,
+  thread: Thread,
+  event: ThreadPutAway,
+): void {
+  const workspace = workspaceToRemoveOnArchive(thread);
+  const runnerPorts = options.runnerPorts;
+  if (!workspace || !runnerPorts) return;
+  (options.background ?? runInBackground)(async () => {
+    await livePutAwayCleanup(
+      runnerPorts,
+      browserEvents,
+    )({
+      userId: thread.userId,
+      workspace,
+      event,
+    });
+  });
+}
+
 /**
  * `threads.projectLists`: one request for many sidebar lists. The per-project
  * `list` calls queued behind each other on the browser's six connections and
@@ -197,6 +232,7 @@ export function createThreadsPort(
   options: ThreadsPortOptions = {},
 ): ThreadsPort {
   const background = options.background ?? runInBackground;
+
   return {
     async list({ userId, organizationId }, query) {
       const { projectId, designId, includeArchived, limit, offset, sort } = query;
@@ -399,17 +435,11 @@ export function createThreadsPort(
         await threadRepo.updateThread(id, updates);
       }
 
-      // Archiving removes a worktree thread's worktree and branch on its
-      // runner, after the answer (track-funny-actions, design D8). The path
-      // and branch come from the stored row, and the owner is the actor.
-      const workspace =
-        data.archived === true && !thread.archived ? workspaceToRemoveOnArchive(thread) : null;
-      if (workspace && options.runnerPorts) {
-        const runnerPorts = options.runnerPorts;
-        background(() =>
-          cleanUpArchivedThread(runnerPorts, thread.userId, workspace, browserEvents),
-        );
-      }
+      // Archiving, or a move to Done, may remove the thread's worktree and
+      // branch on its runner, after the answer (storage-cleanup's
+      // `removeOnArchive` / `removeOnDone`).
+      const putAway = putAwayByPatch(thread, data);
+      if (putAway) removeWorktreeWhenPutAway(options, browserEvents, thread, putAway);
       // An archived thread's secret requests take no answer, and an answered
       // value the runner did not take yet is wiped (agent-secret-requests).
       if (data.archived === true && !thread.archived) {
@@ -472,6 +502,9 @@ export function createThreadsPort(
       const id = thread.id;
       const fromStage = thread.stage;
       await threadRepo.updateThread(id, { stage: toStage });
+      if (toStage === 'done' && fromStage !== 'done' && !thread.archived) {
+        removeWorktreeWhenPutAway(options, browserEvents, thread, 'done');
+      }
       if (toStage !== fromStage) {
         await stageHistoryRepo.recordStageChange(id, fromStage ?? null, toStage);
         browserEvents?.toUser(userId, {

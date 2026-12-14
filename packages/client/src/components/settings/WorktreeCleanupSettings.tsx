@@ -361,6 +361,28 @@ export function WorktreeCleanupSettings() {
         />
       </SettingRow>
       <SettingRow
+        settingId="worktrees.cleanup-on-archive"
+        title={t('cleanup.removeOnArchive')}
+        description={t('cleanup.removeOnArchiveDesc')}
+      >
+        <Switch
+          checked={policy.removeOnArchive}
+          onCheckedChange={(removeOnArchive) => void save({ removeOnArchive })}
+          data-testid="cleanup-remove-on-archive-toggle"
+        />
+      </SettingRow>
+      <SettingRow
+        settingId="worktrees.cleanup-on-done"
+        title={t('cleanup.removeOnDone')}
+        description={t('cleanup.removeOnDoneDesc')}
+      >
+        <Switch
+          checked={policy.removeOnDone}
+          onCheckedChange={(removeOnDone) => void save({ removeOnDone })}
+          data-testid="cleanup-remove-on-done-toggle"
+        />
+      </SettingRow>
+      <SettingRow
         settingId="worktrees.cleanup-scratch"
         title={t('cleanup.scratch')}
         description={t('cleanup.scratchDesc')}

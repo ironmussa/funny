@@ -6,8 +6,8 @@
  * @domain depends: RunnerAccess, ServerActivities
  *
  * The server asks a thread's runner to remove the thread's workspace
- * (track-funny-actions, design D8): after an archive, a delete or a merged
- * factory run. The worktree path and branch come from the server's own thread
+ * (track-funny-actions, design D8): after a delete or a merged factory run
+ * (an archive or a move to Done goes through `storage-cleanup`). The worktree path and branch come from the server's own thread
  * row, never from the browser (security CR-4); the runner re-validates the
  * path against `git worktree list` and records the cleanup itself.
  *
@@ -26,7 +26,6 @@ import { db } from '../db/index.js';
 import { threads } from '../db/schema.js';
 import { log } from '../lib/logger.js';
 import { recordServerActivity } from './activities/server-activities.js';
-import type { BrowserEventSink } from './runner-ports.js';
 import type { RunnerPorts } from './runner-thread-launcher.js';
 import { sendToThreadRunner } from './thread-runner-requests.js';
 
@@ -143,14 +142,6 @@ export async function requestScratchCleanup(
   return err(sent.error.message);
 }
 
-async function stillArchived(threadId: string): Promise<boolean> {
-  const [row] = await db
-    .select({ archived: threads.archived })
-    .from(threads)
-    .where(eq(threads.id, threadId));
-  return !!row?.archived;
-}
-
 /** After a successful removal the thread no longer names a worktree or a branch. */
 export async function clearThreadWorkspace(threadId: string): Promise<void> {
   await db
@@ -200,32 +191,4 @@ export function workspaceToRemoveOnDelete(thread: WorkspaceThread): ThreadWorksp
  */
 export function removesScratchOnDelete(thread: Pick<Thread, 'isScratch'>): boolean {
   return Boolean(thread.isScratch);
-}
-
-/**
- * Removes an archived thread's worktree and branch for its owner; on success
- * the row stops naming them and the owner's browsers are told. A failure
- * leaves the row as it is (the failed cleanup is recorded).
- */
-export async function cleanUpArchivedThread(
-  ports: RunnerPorts,
-  ownerId: string,
-  workspace: ThreadWorkspace,
-  browserEvents?: BrowserEventSink,
-): Promise<void> {
-  // Unarchived before the background cleanup started: keep the workspace.
-  if (!(await stillArchived(workspace.id))) return;
-  const removed = await requestThreadWorkspaceCleanup(ports, {
-    userId: ownerId,
-    thread: workspace,
-    deleteBranch: !!workspace.branch,
-    reason: 'thread-archived',
-  });
-  if (removed.isErr()) return;
-  await clearThreadWorkspace(workspace.id);
-  browserEvents?.toUser(ownerId, {
-    type: 'thread:updated',
-    threadId: workspace.id,
-    data: { worktreePath: null, branch: null },
-  });
 }

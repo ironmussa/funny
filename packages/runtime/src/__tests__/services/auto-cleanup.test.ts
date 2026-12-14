@@ -114,6 +114,32 @@ describe('runAutoCleanup', () => {
     expect(asked.removed[0].branchDeleted).toBe(true);
   });
 
+  test('an archived or Done thread removes its branch and records its own reason', async () => {
+    const { run, cleanupWorkspace } = deps();
+    const archived = await run(
+      input([candidate({ triggers: ['thread-archived'], deleteBranch: true })]),
+    );
+    expect(archived.removed[0]).toMatchObject({
+      triggers: ['thread-archived'],
+      branchDeleted: true,
+    });
+    expect(cleanupWorkspace.mock.calls[0][0]).toMatchObject({
+      deleteBranch: true,
+      reason: 'thread-archived',
+    });
+    await run(input([candidate({ triggers: ['thread-done'], deleteBranch: true })]));
+    expect(cleanupWorkspace.mock.calls[1][0]).toMatchObject({ reason: 'thread-done' });
+  });
+
+  test('an archived thread with local changes keeps its worktree', async () => {
+    const { run, cleanupWorkspace } = deps({ protectedLocalChanges: () => okAsync(1) });
+    const result = await run(
+      input([candidate({ triggers: ['thread-archived'], deleteBranch: true })]),
+    );
+    expect(result.kept[0]).toMatchObject({ reason: 'local-changes' });
+    expect(cleanupWorkspace).not.toHaveBeenCalled();
+  });
+
   test('a failed check keeps the worktree', async () => {
     const { run } = deps({
       protectedLocalChanges: () => errAsync({ message: 'git failed' } as never),

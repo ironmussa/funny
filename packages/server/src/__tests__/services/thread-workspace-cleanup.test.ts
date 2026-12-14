@@ -177,7 +177,7 @@ describe('requestScratchCleanup', () => {
   });
 });
 
-describe('archiving a thread through the threads port (regression: archive left the worktree)', () => {
+describe('archive and Done remove the worktree through the safe cleanup (issue #594)', () => {
   function worktreeThread(id: string, extra: Record<string, unknown> = {}) {
     seedThread(testDb.db, {
       id,
@@ -191,35 +191,78 @@ describe('archiving a thread through the threads port (regression: archive left 
     });
   }
 
-  async function archive(id: string) {
+  /** The runner's answer to `POST /api/worktrees/auto-cleanup`. */
+  function runnerAnswers(answer: {
+    removed?: Array<{ path: string; threadId: string; branchDeleted: boolean }>;
+    kept?: Array<{ path: string; threadId: string; reason: string; detail?: string }>;
+  }) {
+    requests.response = {
+      status: 200,
+      headers: {},
+      body: JSON.stringify({
+        removed: (answer.removed ?? []).map((r) => ({ ...r, triggers: ['thread-archived'] })),
+        kept: answer.kept ?? [],
+        orphaned: [],
+      }),
+      bodyEncoding: 'utf8',
+    };
+  }
+
+  function removes(id: string) {
+    runnerAnswers({ removed: [{ path: `/srv/wt/${id}`, threadId: id, branchDeleted: true }] });
+  }
+
+  async function setPolicy(fields: Record<string, unknown>) {
+    const store = await import('../../services/storage-cleanup/store.js');
+    const { DEFAULT_WORKTREE_CLEANUP_POLICY } = await import('@funny/shared/worktree-cleanup');
+    await store.savePolicy('alice', { ...DEFAULT_WORKTREE_CLEANUP_POLICY, ...fields } as never);
+  }
+
+  const cleanupPosts = () =>
+    requests.requests.filter((r) => r.request.path === '/api/worktrees/auto-cleanup');
+
+  async function rowOf(id: string) {
+    const [row] = await testDb.db.select().from(threads).where(eq(threads.id, id));
+    return row!;
+  }
+
+  /** Applies a PATCH through the port; `between` runs before the background cleanup. */
+  async function patch(id: string, data: Record<string, unknown>, between?: () => Promise<void>) {
     const tasks: Array<() => Promise<void>> = [];
     const events: Array<Record<string, unknown>> = [];
     const port = createThreadsPort(
       { toUser: (_u: string, e: Record<string, unknown>) => events.push(e) } as never,
       { runnerPorts: ports(), background: (task) => tasks.push(task) },
     );
-    const [row] = await testDb.db.select().from(threads).where(eq(threads.id, id));
-    const thread = { ...row!, archived: !!row!.archived } as never;
-    const answer = await port.update('alice', thread, { archived: true });
-    await Promise.all(tasks.map((task) => task()));
-    const [after] = await testDb.db.select().from(threads).where(eq(threads.id, id));
-    return { answer, after: after!, events };
+    const row = await rowOf(id);
+    const thread = { ...row, archived: !!row.archived } as never;
+    const answer = await port.update('alice', thread, data as never);
+    if (between) await between();
+    for (const task of tasks) await task();
+    return { answer, after: await rowOf(id), events };
   }
 
-  test("one DELETE /api/worktrees for the thread's worktree and branch, then the row forgets them", async () => {
+  test('archive (default on): asks the runner with keepLocalChanges, then the row forgets the worktree', async () => {
     runner('r-alice', 'alice');
     worktreeThread('w1');
+    removes('w1');
 
-    const { answer, after, events } = await archive('w1');
+    const { answer, after, events } = await patch('w1', { archived: true });
 
     expect(answer.isOk()).toBe(true);
-    const deletes = requests.requests.filter((r) => r.request.path === '/api/worktrees');
-    expect(deletes).toHaveLength(1);
-    expect(JSON.parse(String(deletes[0]!.request.body))).toMatchObject({
-      worktreePath: '/srv/wt/w1',
-      branchName: 'feature-w1',
-      deleteBranch: true,
-      reason: 'thread-archived',
+    expect(cleanupPosts()).toHaveLength(1);
+    expect(JSON.parse(String(cleanupPosts()[0]!.request.body))).toMatchObject({
+      projectId: 'p1',
+      candidates: [
+        {
+          threadId: 'w1',
+          worktreePath: '/srv/wt/w1',
+          branch: 'feature-w1',
+          triggers: ['thread-archived'],
+          keepLocalChanges: 'uncommitted',
+          deleteBranch: true,
+        },
+      ],
     });
     expect(after).toMatchObject({ archived: 1, worktreePath: null, branch: null });
     expect(events).toContainEqual(
@@ -227,10 +270,144 @@ describe('archiving a thread through the threads port (regression: archive left 
     );
   });
 
+  test('archive with the option off keeps the worktree and branch', async () => {
+    runner('r-alice', 'alice');
+    await setPolicy({ removeOnArchive: false });
+    worktreeThread('k1');
+    removes('k1');
+
+    const { after } = await patch('k1', { archived: true });
+
+    expect(cleanupPosts()).toEqual([]);
+    expect(after).toMatchObject({ archived: 1, worktreePath: '/srv/wt/k1', branch: 'feature-k1' });
+  });
+
+  test('Done with the option off (default) removes nothing', async () => {
+    runner('r-alice', 'alice');
+    worktreeThread('d0', { stage: 'review' });
+    removes('d0');
+    const { after } = await patch('d0', { stage: 'done' });
+    expect(cleanupPosts()).toEqual([]);
+    expect(after.worktreePath).toBe('/srv/wt/d0');
+  });
+
+  test('Done with the option on removes the worktree (PATCH)', async () => {
+    runner('r-alice', 'alice');
+    await setPolicy({ removeOnDone: true });
+    worktreeThread('d1', { stage: 'review' });
+    removes('d1');
+
+    const { after } = await patch('d1', { stage: 'done' });
+
+    expect(JSON.parse(String(cleanupPosts()[0]!.request.body)).candidates[0].triggers).toEqual([
+      'thread-done',
+    ]);
+    expect(after).toMatchObject({ stage: 'done', worktreePath: null, branch: null });
+  });
+
+  test('Done with the option on removes the worktree (setStage)', async () => {
+    runner('r-alice', 'alice');
+    await setPolicy({ removeOnDone: true });
+    worktreeThread('d2', { stage: 'review' });
+    removes('d2');
+    const tasks: Array<() => Promise<void>> = [];
+    const port = createThreadsPort(undefined, {
+      runnerPorts: ports(),
+      background: (task) => tasks.push(task),
+    });
+    const row = await rowOf('d2');
+    await port.setStage('alice', { ...row, archived: false } as never, 'done');
+    for (const task of tasks) await task();
+    expect(cleanupPosts()).toHaveLength(1);
+    expect(await rowOf('d2')).toMatchObject({ worktreePath: null, branch: null });
+  });
+
+  test('a worktree with local changes is kept, recorded on the thread', async () => {
+    runner('r-alice', 'alice');
+    worktreeThread('c1');
+    runnerAnswers({
+      kept: [
+        { path: '/srv/wt/c1', threadId: 'c1', reason: 'local-changes', detail: '2 local changes' },
+      ],
+    });
+
+    const { after } = await patch('c1', { archived: true });
+
+    expect(after).toMatchObject({ archived: 1, worktreePath: '/srv/wt/c1', branch: 'feature-c1' });
+    const [activity] = await repos.activities().listByUser('alice');
+    expect(activity).toMatchObject({
+      kind: 'workspace.cleanup',
+      threadId: 'c1',
+      status: 'failed',
+      input: { reason: 'thread-archived' },
+    });
+    expect(activity?.error).toContain('2 local changes');
+  });
+
+  test('a project custom rule decides keepLocalChanges; a project set to off keeps it', async () => {
+    runner('r-alice', 'alice');
+    const store = await import('../../services/storage-cleanup/store.js');
+    await store.saveProjectOverride('p1', {
+      mode: 'custom',
+      rules: {
+        inactiveDays: null,
+        settledDays: null,
+        mergedPrs: false,
+        settledWithoutCommits: false,
+        keepLocalChanges: 'edited-tracked',
+      },
+    });
+    worktreeThread('p1t');
+    removes('p1t');
+    await patch('p1t', { archived: true });
+    expect(JSON.parse(String(cleanupPosts()[0]!.request.body)).candidates[0].keepLocalChanges).toBe(
+      'edited-tracked',
+    );
+
+    await store.saveProjectOverride('p1', { mode: 'off' });
+    worktreeThread('p1o');
+    const { after } = await patch('p1o', { archived: true });
+    expect(cleanupPosts()).toHaveLength(1);
+    expect(after.worktreePath).toBe('/srv/wt/p1o');
+  });
+
+  test('a worktree another thread still uses is kept', async () => {
+    runner('r-alice', 'alice');
+    worktreeThread('s1');
+    worktreeThread('s2', { worktreePath: '/srv/wt/s1', status: 'idle' });
+    removes('s1');
+    const { after } = await patch('s1', { archived: true });
+    expect(cleanupPosts()).toEqual([]);
+    expect(after.worktreePath).toBe('/srv/wt/s1');
+  });
+
+  test('a thread unarchived before the cleanup ran keeps its worktree', async () => {
+    runner('r-alice', 'alice');
+    worktreeThread('u1');
+    removes('u1');
+    const { after } = await patch('u1', { archived: true }, async () => {
+      await testDb.db.update(threads).set({ archived: 0 }).where(eq(threads.id, 'u1'));
+    });
+    expect(cleanupPosts()).toEqual([]);
+    expect(after.worktreePath).toBe('/srv/wt/u1');
+  });
+
+  test('a thread moved out of Done before the cleanup ran keeps its worktree', async () => {
+    runner('r-alice', 'alice');
+    await setPolicy({ removeOnDone: true });
+    worktreeThread('m1', { stage: 'review' });
+    removes('m1');
+    const { after } = await patch('m1', { stage: 'done' }, async () => {
+      await testDb.db.update(threads).set({ stage: 'review' }).where(eq(threads.id, 'm1'));
+    });
+    expect(cleanupPosts()).toEqual([]);
+    expect(after.worktreePath).toBe('/srv/wt/m1');
+  });
+
   test('a local thread is archived without any request', async () => {
     runner('r-alice', 'alice');
     seedThread(testDb.db, { id: 'l1', projectId: 'p1', userId: 'alice', status: 'completed' });
-    const { after } = await archive('l1');
+    const { after } = await patch('l1', { archived: true });
     expect(after.archived).toBe(1);
     expect(requests.requests).toEqual([]);
   });
@@ -238,44 +415,17 @@ describe('archiving a thread through the threads port (regression: archive left 
   test('a running thread keeps its worktree', async () => {
     runner('r-alice', 'alice');
     worktreeThread('r1', { status: 'running' });
-    const { after } = await archive('r1');
+    const { after } = await patch('r1', { archived: true });
     expect(requests.requests).toEqual([]);
     expect(after.worktreePath).toBe('/srv/wt/r1');
   });
 
-  test('a thread unarchived before the cleanup started keeps its worktree', async () => {
-    runner('r-alice', 'alice');
-    worktreeThread('u1');
-    const tasks: Array<() => Promise<void>> = [];
-    const port = createThreadsPort(undefined, {
-      runnerPorts: ports(),
-      background: (task) => tasks.push(task),
-    });
-    const [row] = await testDb.db.select().from(threads).where(eq(threads.id, 'u1'));
-    await port.update('alice', { ...row!, archived: false } as never, { archived: true });
-    // Unarchived again before the background cleanup runs.
-    await testDb.db.update(threads).set({ archived: 0 }).where(eq(threads.id, 'u1'));
-    await Promise.all(tasks.map((task) => task()));
-    expect(requests.requests).toEqual([]);
-    const [after] = await testDb.db.select().from(threads).where(eq(threads.id, 'u1'));
-    expect(after!.worktreePath).toBe('/srv/wt/u1');
-  });
-
-  test('a failed removal keeps the worktree on the row', async () => {
-    runner('r-alice', 'alice');
-    worktreeThread('f1');
-    requests.response = { status: 500, headers: {}, body: '', bodyEncoding: 'utf8' };
-    const { after } = await archive('f1');
-    expect(after).toMatchObject({ archived: 1, worktreePath: '/srv/wt/f1', branch: 'feature-f1' });
-  });
-
-  test('runner offline: archived anyway, a failed cleanup is recorded', async () => {
+  test('runner offline: archived anyway, the worktree stays and the failure is recorded', async () => {
     runner('r-alice', 'alice', false);
     worktreeThread('o1');
-    const { answer, after } = await archive('o1');
+    const { answer, after } = await patch('o1', { archived: true });
     expect(answer.isOk()).toBe(true);
-    expect(after.archived).toBe(1);
-    expect(after.worktreePath).toBe('/srv/wt/o1');
+    expect(after).toMatchObject({ archived: 1, worktreePath: '/srv/wt/o1' });
     const [activity] = await repos.activities().listByUser('alice');
     expect(activity?.status).toBe('failed');
     expect(activity?.error).toContain('/srv/wt/o1');

@@ -14,8 +14,9 @@ import {
   CleanupReport,
   type CleanupThreadRow,
   DEFAULT_WORKTREE_CLEANUP_POLICY,
+  parseStoredPolicy,
   ProjectWorktreeCleanup,
-  WorktreeCleanupPolicy,
+  type WorktreeCleanupPolicy,
 } from '@funny/shared/worktree-cleanup';
 import { and, eq, inArray, isNotNull, isNull, like, or } from 'drizzle-orm';
 import { z } from 'zod';
@@ -33,11 +34,7 @@ export async function getPolicy(userId: string): Promise<WorktreeCleanupPolicy> 
   );
   if (!row) return DEFAULT_WORKTREE_CLEANUP_POLICY;
   // A field added after the row was saved takes its default.
-  const parsed = parseStoredJson(
-    WorktreeCleanupPolicy.partial(),
-    row.policy,
-    'worktree cleanup policy',
-  );
+  const parsed = parseStoredPolicy(row.policy);
   if (!parsed.ok) {
     log.warn('Unreadable worktree cleanup policy; using the default', {
       namespace: 'storage-cleanup',
@@ -46,7 +43,7 @@ export async function getPolicy(userId: string): Promise<WorktreeCleanupPolicy> 
     });
     return DEFAULT_WORKTREE_CLEANUP_POLICY;
   }
-  return { ...DEFAULT_WORKTREE_CLEANUP_POLICY, ...parsed.value };
+  return parsed.value;
 }
 
 /** Saves the policy; the next hourly run is due now (the change runs at once). */
@@ -332,6 +329,48 @@ export async function loadCleanupThreads(userId: string): Promise<CleanupThreadR
     // Another user's thread on the same path counts for sharing, never as a candidate.
     foreign: row.userId !== userId,
   }));
+}
+
+/** Whether a factory run names the thread (the factory removes its own worktrees). */
+export async function isFactoryThread(threadId: string): Promise<boolean> {
+  return (await factoryThreadIds()).has(threadId);
+}
+
+/** The fields the archive / Done cleanup re-reads before it asks the runner. */
+export async function readPutAwayThread(threadId: string): Promise<{
+  archived: boolean;
+  stage: string | null;
+  status: string;
+  worktreePath: string | null;
+} | null> {
+  const t = schema.threads;
+  const row = await dbGet<{
+    archived: number;
+    stage: string | null;
+    status: string;
+    worktreePath: string | null;
+  }>(
+    db
+      .select({
+        archived: t.archived,
+        stage: t.stage,
+        status: t.status,
+        worktreePath: t.worktreePath,
+      })
+      .from(t)
+      .where(eq(t.id, threadId)),
+  );
+  return row ? { ...row, archived: !!row.archived } : null;
+}
+
+/** A removed worktree whose branch stays: the row keeps the branch name. */
+export async function forgetWorktreePath(threadId: string): Promise<void> {
+  await dbRun(
+    db
+      .update(schema.threads)
+      .set({ worktreePath: null, updatedAt: new Date().toISOString() })
+      .where(eq(schema.threads.id, threadId)),
+  );
 }
 
 /** The other threads naming a worktree path (a deleted thread's worktree is shared while one remains). */

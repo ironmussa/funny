@@ -100,6 +100,17 @@ describe('filterSettings', () => {
     expect(appearance?.elements.map((e) => e.id)).toContain('appearance.font-size');
   });
 
+  it('finds the worktree removal on archive and on Done (issue #594)', () => {
+    const archive = run('preferences', preferencesPages(true), 'thread is archived');
+    expect(archive.find((r) => r.page.id === 'worktrees')?.elements.map((e) => e.id)).toContain(
+      'worktrees.cleanup-on-archive',
+    );
+    const done = run('preferences', preferencesPages(true), 'moves to Done');
+    expect(done.find((r) => r.page.id === 'worktrees')?.elements.map((e) => e.id)).toContain(
+      'worktrees.cleanup-on-done',
+    );
+  });
+
   it('finds a section header', () => {
     const results = run('project', projectPages(true), 'recommended servers');
     expect(results.map((r) => r.page.id)).toEqual(['mcp-server']);

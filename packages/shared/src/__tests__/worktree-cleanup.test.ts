@@ -3,6 +3,7 @@ import { describe, expect, test } from 'bun:test';
 import {
   DEFAULT_WORKTREE_CLEANUP_POLICY,
   effectiveProjectRules,
+  parseStoredPolicy,
   planWorktreeCleanup,
   type CleanupThreadRow,
   type WorktreeCleanupRules,
@@ -158,5 +159,37 @@ describe('effectiveProjectRules', () => {
   test('off never runs, custom always does', () => {
     expect(effectiveProjectRules(on, { mode: 'off' }, { manual: true })).toBeNull();
     expect(effectiveProjectRules(off, { mode: 'custom', rules })).toEqual(rules);
+  });
+});
+
+describe('archive and Done options (issue #594)', () => {
+  test('default: archive removes, Done does not', () => {
+    expect(DEFAULT_WORKTREE_CLEANUP_POLICY.removeOnArchive).toBe(true);
+    expect(DEFAULT_WORKTREE_CLEANUP_POLICY.removeOnDone).toBe(false);
+  });
+
+  test('a policy stored before the options existed gets their defaults', () => {
+    const {
+      removeOnArchive: _a,
+      removeOnDone: _d,
+      ...old
+    } = {
+      ...DEFAULT_WORKTREE_CLEANUP_POLICY,
+      enabled: true,
+      deleteWithThreads: false,
+    };
+    expect(parseStoredPolicy(JSON.stringify(old))).toEqual({
+      ok: true,
+      value: { ...DEFAULT_WORKTREE_CLEANUP_POLICY, enabled: true, deleteWithThreads: false },
+    });
+  });
+
+  test('stored values win, and an invalid field is unreadable', () => {
+    const stored = parseStoredPolicy(
+      JSON.stringify({ removeOnArchive: false, removeOnDone: true }),
+    );
+    expect(stored.ok && stored.value).toMatchObject({ removeOnArchive: false, removeOnDone: true });
+    expect(parseStoredPolicy(JSON.stringify({ removeOnDone: 'yes' })).ok).toBe(false);
+    expect(parseStoredPolicy('not json').ok).toBe(false);
   });
 });

@@ -199,13 +199,16 @@ export const FACTORY_RUN_PARKED_BEFORE_WORK_STATES = [
 
 /**
  * The states a retry is offered from: a failed run, one waiting for a person,
- * one that ended with no change (a person may disagree), and one parked on
- * its issue or its spec (triaged again). Not a run awaiting a merge approval.
+ * one that ended with no change (a person may disagree), one a member stopped
+ * (Stop ends a run, a retry takes it up again with its pull request and
+ * branch: issue #611), and one parked on its issue or its spec (triaged
+ * again). Not a run awaiting a merge approval.
  */
 export const FACTORY_RUN_RETRYABLE_STATES = [
   'failed',
   'waiting_human',
   'no_change',
+  'stopped',
   ...FACTORY_RUN_PARKED_BEFORE_WORK_STATES,
 ] as const satisfies readonly FactoryRunState[];
 
@@ -483,7 +486,7 @@ export const FACTORY_RUN_CONTROL_REFUSALS: Readonly<Record<FactoryRunControl, st
   retry:
     'Only a failed run, one waiting for you (not for a merge approval), one that ended with no change or one parked on its issue or spec can be retried.',
   stop: 'The run has already ended.',
-  'mark-done': 'Only a run that ended with no change or was stopped can be marked as done.',
+  'mark-done': 'Only a run that ended with no change or was stopped can be archived.',
   hold: 'Only a run waiting for a person or ended without merging can be put on hold.',
   release: 'The run is not on hold.',
   'close-replaced-pr':

@@ -8,6 +8,7 @@
 import type { GitStatusInfo } from '@funny/shared';
 import { approvalGapFor, implementingThreadOf } from '@funny/shared/contracts/factory';
 import {
+  Archive,
   Check,
   GitPullRequestClosed,
   MoreVertical,
@@ -326,7 +327,7 @@ const ACTION_ICON: Record<FactoryRunActionId, typeof Check> = {
   'close-replaced-pr': GitPullRequestClosed,
   'lint-cleanup': Sparkles,
   'lint-cleanup-off': Sparkles,
-  'mark-done': Check,
+  'mark-done': Archive,
   hold: Pause,
   release: Play,
   split: Split,

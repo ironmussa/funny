@@ -284,7 +284,11 @@ export function runReadOperations() {
       ).map((rows) => (rows[0] ? toView(rows[0]) : null));
     },
 
-    /** The parked or failed runs a thread belongs to (a member following up on it). */
+    /**
+     * The parked or failed runs a thread belongs to (a member following up on
+     * it). Not a stopped run: a member stopped it, and writing in its thread
+     * works there by hand; only an explicit retry takes it up again.
+     */
     reopenableByThread(threadId: string): ResultAsync<FactoryRunView[], FactoryRunsError> {
       return ResultAsync.fromPromise(
         db
@@ -292,7 +296,10 @@ export function runReadOperations() {
           .from(factoryRuns)
           .where(
             and(
-              inArray(factoryRuns.state, [...RETRYABLE_STATES]),
+              inArray(
+                factoryRuns.state,
+                RETRYABLE_STATES.filter((state) => state !== 'stopped'),
+              ),
               // Narrowed in SQL (thread_ids is a JSON array); the exact match is below.
               like(factoryRuns.threadIds, `%${JSON.stringify(threadId)}%`),
             ),

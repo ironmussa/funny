@@ -2294,7 +2294,8 @@
       "body": "Não abriu nenhum pull request nem fez commits. A explicação está na issue #{{issue}}, agora marcada para triagem: feche a issue ou tente o run novamente.",
       "unsavedBody": "Não abriu nenhum pull request nem fez commits, mas deixou trabalho não salvo no checkout, que foi mantido (o caminho está na issue #{{issue}}). Escreva nesta thread para que faça o commit e abra o pull request, ou tente o run novamente.",
       "notPushedTitle": "O agente não fez push dos commits",
-      "notPushedBody": "Fez commit no checkout, mas encerrou o turno antes do push, então não há pull request. O checkout foi mantido (o caminho está na issue #{{issue}}). Envie uma mensagem nesta thread para que ele faça push e abra o pull request, ou tente o run novamente."
+      "notPushedBody": "Fez commit no checkout, mas encerrou o turno antes do push, então não há pull request. O checkout foi mantido (o caminho está na issue #{{issue}}). Envie uma mensagem nesta thread para que ele faça push e abra o pull request, ou tente o run novamente.",
+      "unsavedTitle": "O agente não fez commit das alterações"
     },
     "risk": {
       "low": "Risco baixo",

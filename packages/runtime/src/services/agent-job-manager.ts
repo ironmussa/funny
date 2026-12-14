@@ -667,7 +667,10 @@ function renderCompletion(job: Job, tail: string): string {
     `⚙️ Command ${name} ${verdict}.\n\n` +
     `Command: ${job.command}\n\n` +
     `Last output:\n${tail}\n\n` +
-    `Re-check and continue, or conclude.`
+    // Not a request to stop: an unattended agent read "or conclude" as one and
+    // ended its turn before committing (#619).
+    `This is the automatic notice that the command ended, not a message from the user. ` +
+    `Re-check and continue with your task; conclude only once the task is done.`
   );
 }
 

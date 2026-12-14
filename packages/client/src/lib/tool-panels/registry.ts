@@ -9,6 +9,7 @@ import {
   GitPullRequest,
   Globe,
   History,
+  ListOrdered,
   type LucideIcon,
   MessageSquare,
   Monitor,
@@ -308,6 +309,7 @@ export type ToolId =
   | 'worktrees'
   | 'prs'
   | 'actions'
+  | 'merge-queue'
   | 'issues'
   | 'files'
   | 'browser'
@@ -437,6 +439,18 @@ export const TOOLS: readonly ToolDef[] = [
     urlParams: ['actions', 'ci'],
     defaultArea: 'right',
     legacyReviewTab: 'ci',
+    isAvailable: gitTools,
+  },
+  {
+    id: 'merge-queue',
+    group: 'github',
+    icon: ListOrdered,
+    titleKey: 'workbench.tools.mergeQueue',
+    titleFallback: 'Merge queue',
+    keywords: ['queue', 'merge', 'github', 'pr'],
+    instances: 'singleton',
+    urlParams: ['merge-queue'],
+    defaultArea: 'right',
     isAvailable: gitTools,
   },
   {

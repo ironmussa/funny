@@ -62,6 +62,7 @@ const THREAD_TOOLS: readonly ToolId[] = [
   'worktrees',
   'prs',
   'actions',
+  'merge-queue',
   'issues',
   'files',
   'browser',

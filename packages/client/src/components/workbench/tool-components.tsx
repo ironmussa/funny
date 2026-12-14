@@ -31,6 +31,11 @@ const TOOL_COMPONENTS: Readonly<Record<Exclude<ToolId, 'tests' | 'terminal'>, To
   ),
   prs: reviewPanel('PRsPanel'),
   actions: reviewPanel('ActionsPanel'),
+  'merge-queue': lazy(() =>
+    import('@/components/review-pane/panels/MergeQueuePanel').then((m) => ({
+      default: m.MergeQueuePanel,
+    })),
+  ),
   issues: reviewPanel('IssuesPanel'),
   files: lazy(() =>
     import('@/components/ProjectFilesPane').then((m) => ({ default: m.ProjectFilesPane })),

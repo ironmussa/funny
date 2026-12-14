@@ -234,6 +234,18 @@ export const githubApi = {
       body: JSON.stringify({ projectId, runId }),
     }),
 
+  githubMergeQueue: (projectId: string, branch?: string | null) => {
+    const p = new URLSearchParams({ projectId });
+    if (branch) p.set('branch', branch);
+    return request<import('@funny/shared').MergeQueueView>(`/github/merge-queue?${p}`);
+  },
+
+  githubDequeuePR: (projectId: string, prNumber: number) =>
+    request<{ ok: boolean }>('/github/merge-queue/dequeue', {
+      method: 'POST',
+      body: JSON.stringify({ projectId, prNumber }),
+    }),
+
   githubPRThreads: (projectId: string, prNumber: number) =>
     request<{ threads: import('@funny/shared').PRReviewThread[] }>(
       `/github/pr-threads?projectId=${projectId}&prNumber=${prNumber}`,

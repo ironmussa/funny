@@ -2188,7 +2188,7 @@
       "working": "Trabalhando",
       "prOpen": "PR aberto",
       "waitingCi": "Aguardando CI",
-      "fixing": "Corrigindo CI",
+      "fixing": "Agente corrigindo",
       "triaging": "Em triagem",
       "needsInfo": "Falta informação",
       "reviewing": "Em revisão",

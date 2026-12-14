@@ -25,9 +25,13 @@ const PR_INFO_CACHE_TTL_MS = 60_000; // 1 minute
 // How long an expired answer may still be shown while a fresh lookup runs, so a
 // PR badge does not blink out every minute when its entry expires.
 const PR_INFO_STALE_MAX_MS = 10 * 60_000;
-// A merged or closed PR rarely changes, and a PR funny creates for the branch
-// invalidates the entry, so a terminal answer stays fresh as long as it is kept.
+// A closed PR rarely changes, and a PR funny creates for the branch invalidates
+// the entry, so a closed answer stays fresh as long as it is kept.
 const PR_INFO_TERMINAL_TTL_MS = PR_INFO_STALE_MAX_MS;
+// A merged PR never changes, so its answer is kept (and fresh) for the whole
+// runner session, until invalidatePRInfo drops it. Dropping it after
+// PR_INFO_STALE_MAX_MS made the commit graph show the merged branches again
+// every 10 minutes, until a new lookup hid them.
 // After a failed lookup (timeout on a busy runner, rate limit) the branch is not
 // looked up again for this long: retrying at once only adds load to the process
 // pool that made it time out. Callers get the last known answer meanwhile.
@@ -66,7 +70,17 @@ export function getCachedPR(projectPath: string, branch: string): BranchPRInfo |
 }
 
 function freshFor(data: BranchPRInfo | null): number {
+  if (isMerged(data)) return Number.POSITIVE_INFINITY;
   return data && data.prState !== 'OPEN' ? PR_INFO_TERMINAL_TTL_MS : PR_INFO_CACHE_TTL_MS;
+}
+
+function isMerged(data: BranchPRInfo | null): boolean {
+  return data?.prState === 'MERGED';
+}
+
+/** Whether an answer is too old to be shown at all (a merged one never is). */
+function tooOldToShow(entry: { data: BranchPRInfo | null; ts: number }, now: number): boolean {
+  return !isMerged(entry.data) && now - entry.ts >= PR_INFO_STALE_MAX_MS;
 }
 
 /** Whether the branch's last lookup failed recently enough not to retry yet. */
@@ -93,7 +107,7 @@ export function getLastKnownPR(
 function cachedEntry(projectPath: string, branch: string) {
   const key = prCacheKey(projectPath, branch);
   const cached = prInfoCache.get(key);
-  if (cached && Date.now() - cached.ts >= PR_INFO_STALE_MAX_MS) {
+  if (cached && tooOldToShow(cached, Date.now())) {
     prInfoCache.delete(key);
     return undefined;
   }
@@ -109,7 +123,7 @@ function storePR(key: string, data: BranchPRInfo | null): void {
 function dropExpired(): void {
   const now = Date.now();
   for (const [other, entry] of prInfoCache) {
-    if (now - entry.ts >= PR_INFO_STALE_MAX_MS) prInfoCache.delete(other);
+    if (tooOldToShow(entry, now)) prInfoCache.delete(other);
   }
   for (const [other, at] of failedAt) {
     if (now - at >= PR_FAILURE_BACKOFF_MS) failedAt.delete(other);

@@ -127,6 +127,41 @@ describe('pr-info-cache', () => {
     }
   });
 
+  test('a merged PR is kept for the whole session, until invalidated', async () => {
+    vi.useFakeTimers();
+    try {
+      const merged = { ...PR, prState: 'MERGED' as const };
+      core.lookupPRForBranch.mockImplementation((_path: string, branch: string) =>
+        okAsync(branch === 'done' ? merged : PR),
+      );
+      await getPRInfoCached('/repo', 'done');
+      vi.advanceTimersByTime(24 * 60 * 60_000);
+      await getPRInfoCached('/repo', 'other'); // storing another answer sweeps old ones
+      expect(getCachedPR('/repo', 'done')).toEqual(merged);
+      expect(await getPRInfoCached('/repo', 'done')).toEqual(merged);
+      expect(core.lookupPRForBranch).toHaveBeenCalledTimes(2); // 'done' once, 'other' once
+
+      invalidatePRInfo('done');
+      expect(getCachedPR('/repo', 'done')).toBeUndefined();
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  test('a closed PR is still dropped once too old to show', async () => {
+    vi.useFakeTimers();
+    try {
+      core.lookupPRForBranch.mockImplementation(() =>
+        okAsync({ ...PR, prState: 'CLOSED' as const }),
+      );
+      await getPRInfoCached('/repo', 'gone');
+      vi.advanceTimersByTime(10 * 60_000);
+      expect(getLastKnownPR('/repo', 'gone')).toBeUndefined();
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
   test('invalidatePRInfo drops the branch so a newly created PR shows at once', async () => {
     core.lookupPRForBranch.mockReturnValueOnce(okAsync(null)).mockImplementation(() => okAsync(PR));
 

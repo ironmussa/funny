@@ -473,6 +473,8 @@ export interface FactoryReviewerDeps {
   /** Move the run into its review step (a compare-and-set on the stored state). */
   enterReview(): Promise<void>;
   count(event: string): Promise<void>;
+  /** A stored verdict as the review gate's decision on its commit (openspec factory-gate-outcomes). */
+  noteVerdict?(verdict: FactoryReviewVerdict, passed: boolean): Promise<void>;
   /**
    * What an integration merge settled, when `sha` is one the run made: the
    * review then judges only those paths (the rest was reviewed before it).
@@ -583,7 +585,9 @@ export function createFactoryReviewer(deps: FactoryReviewerDeps) {
   async function keep(verdict: FactoryReviewVerdict): Promise<FactoryReviewVerdict> {
     reviews = withReviewVerdict(reviews, verdict);
     await deps.record({ reviews });
-    await deps.count(reviewAllowsMerge(verdict) ? 'review_pass' : 'review_fail');
+    const passed = reviewAllowsMerge(verdict);
+    await deps.count(passed ? 'review_pass' : 'review_fail');
+    await deps.noteVerdict?.(verdict, passed);
     const published = await deps.publish?.(verdict);
     if (!published?.comment) return verdict;
     const stored = { ...verdict, published: true, statusPublished: published.status };

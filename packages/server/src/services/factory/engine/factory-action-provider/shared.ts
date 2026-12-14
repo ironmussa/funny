@@ -24,6 +24,7 @@ import { proofAllowsMerge } from '../../proof/index.js';
 import {
   HIGH_RISK_HOLD,
   type FactoryRunScope,
+  type GateDecision,
   type FactoryThreadMode,
   type RegressionProofRecord,
 } from '../../runs/index.js';
@@ -354,6 +355,45 @@ export function countCiResult(
   const counter = VERDICT_COUNTERS[verdict.data];
   if (counter) next[counter] += 1;
   return next;
+}
+
+/** The risk gate's decision on the commit to merge (openspec factory-gate-outcomes): high is held for a member. */
+export function riskGateDecision(
+  sha: string,
+  risk: { level: string; keys?: string[] },
+): Omit<GateDecision, 'runId' | 'factoryId'> {
+  if (risk.level !== 'high') return { gate: 'risk', headSha: sha, outcome: 'pass', reason: null };
+  return { gate: 'risk', headSha: sha, outcome: 'hold', reason: risk.keys?.[0] ?? 'high-risk' };
+}
+
+/**
+ * The triage gate's outcome for what triage decided (openspec
+ * factory-gate-outcomes): ready passes; asking, a spec or a split holds the
+ * run for a person; already done or not actionable ends it. `none` (triage
+ * never ran) records nothing.
+ */
+export function triageGateOutcome(decision: string): 'pass' | 'hold' | 'fail' | null {
+  if (decision === 'ready') return 'pass';
+  if (decision === 'needs_info' || decision === 'needs_spec' || decision === 'too_big') {
+    return 'hold';
+  }
+  if (decision === 'already_done' || decision === 'not_actionable') return 'fail';
+  return null;
+}
+
+/**
+ * The CI gate's decision for one `wait_ci` result (openspec
+ * factory-gate-outcomes): green (or no checks) passes, any other verdict
+ * fails with it as the reason. Null when it is no CI round (a stop, an access
+ * error), as `countCiResult`.
+ */
+export function ciGateOutcome(
+  result: ActionResult,
+): { outcome: 'pass' | 'fail'; reason: string } | null {
+  const verdict = CI_VERDICT.safeParse(result.metadata?.verdict);
+  if (!verdict.success) return null;
+  const passed = VERDICT_COUNTERS[verdict.data] === null;
+  return { outcome: passed ? 'pass' : 'fail', reason: verdict.data };
 }
 
 export function outcomeResult(threadId: string, outcome: ThreadOutcome): ActionResult {

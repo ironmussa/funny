@@ -47,6 +47,7 @@ import {
   isBehaviorNeutralLintCleanup,
   type FactoryRiskWaiver,
 } from '@funny/shared/contracts/factory';
+import { FACTORY_GATES } from '@funny/shared/contracts/factory-gate-outcomes';
 import { errorMessage } from '@funny/shared/errors';
 import { and, eq, inArray } from 'drizzle-orm';
 import { errAsync, okAsync, ResultAsync } from 'neverthrow';
@@ -65,6 +66,7 @@ import {
   RETRYABLE_STATES,
   createFactoryRunsRepository,
   HIGH_RISK_HOLD,
+  noteGateResolution,
   threadsOf,
   type FactoryRunView,
   type FactoryRunControlError,
@@ -449,10 +451,14 @@ function reopenRun(
           // Queued: every slot is taken, and the run is first in line for the next one.
           if (outcome === 'reopened' || outcome === 'queued') {
             return ResultAsync.fromSafePromise(
-              archiveReplacedFactoryThreads(
-                run.threadIds.filter((id) => !kept.includes(id)),
-                engine.browserEvents(),
-              ),
+              Promise.all([
+                archiveReplacedFactoryThreads(
+                  run.threadIds.filter((id) => !kept.includes(id)),
+                  engine.browserEvents(),
+                ),
+                // Openspec factory-gate-outcomes: a member got the run past what held it.
+                noteGateResolution(run.id, { kind: 'person', gates: FACTORY_GATES, sha: null }),
+              ]),
             ).map(() => undefined);
           }
           return errAsync<undefined, FactoryRunControlError>({

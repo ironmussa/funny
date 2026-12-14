@@ -1,4 +1,5 @@
 import type { FactoryRun } from '@funny/shared/contracts/factory';
+import { median } from '@funny/shared/lib/median';
 
 /**
  * How a factory's integration went over a period of runs: outcomes, time in
@@ -42,13 +43,6 @@ export interface FactoryMetricsSummary {
 export const FACTORY_METRICS_WINDOW_DAYS = 14;
 
 const DAY_MS = 24 * 60 * 60 * 1000;
-
-function median(values: number[]): number | null {
-  if (values.length === 0) return null;
-  const sorted = [...values].sort((a, b) => a - b);
-  const mid = Math.floor(sorted.length / 2);
-  return sorted.length % 2 ? sorted[mid] : (sorted[mid - 1] + sorted[mid]) / 2;
-}
 
 const ratio = (part: number, whole: number): number | null => (whole > 0 ? part / whole : null);
 

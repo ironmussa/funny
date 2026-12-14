@@ -44,6 +44,12 @@ export interface FactoryIntegrateDeps {
   signal: AbortSignal;
   metrics(): FactoryRunMetrics;
   count(next: FactoryRunMetrics, attributes: Record<string, string>): Promise<void>;
+  /** A round that had to merge the base, as the integrate gate's decision (openspec factory-gate-outcomes). */
+  decided(decision: {
+    headSha: string | null;
+    outcome: 'pass' | 'sent_back' | 'hold';
+    reason: string;
+  }): Promise<void>;
   /** The merge only brought the base in: the review and proof of `from` hold for `to`. */
   carry(from: string, to: string): Promise<void>;
   /**
@@ -76,6 +82,19 @@ function conflictFeedback(result: IntegrateStepResult, base: string): string {
   ].join('\n');
 }
 
+/** A round that merged the base: settled without the agent, sent to it, or left for a person. */
+function integrateGateDecision(
+  result: IntegrateStepResult,
+  parked: boolean,
+  settled: boolean,
+): Parameters<FactoryIntegrateDeps['decided']>[0] {
+  const headSha = result.headAfter ?? result.headBefore ?? null;
+  if (result.outcome === 'conflict') {
+    return { headSha, outcome: parked ? 'hold' : 'sent_back', reason: 'conflict' };
+  }
+  return { headSha, outcome: 'pass', reason: settled ? 'settled' : 'merged' };
+}
+
 export function createFactoryIntegrate(deps: FactoryIntegrateDeps) {
   /** Merge commits this run made, by sha, with what they settled. */
   const integrations = new Map<string, IntegrationScope>();
@@ -98,6 +117,7 @@ export function createFactoryIntegrate(deps: FactoryIntegrateDeps) {
       },
       { event: `integrate_${result.outcome}` },
     );
+    await deps.decided(integrateGateDecision(result, parked, settled));
   }
 
   /** The step's result for the flow, after review freshness is applied. */

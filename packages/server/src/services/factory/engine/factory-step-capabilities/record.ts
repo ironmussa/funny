@@ -22,6 +22,8 @@ import type { RoleAgent } from '../../role-runner/index.js';
 import type {
   FactoryRunScope,
   FactoryRunStage,
+  GateDecision,
+  GateEvent,
   RegressionProofRecord,
   UpdateRunInput,
 } from '../../runs/index.js';
@@ -87,4 +89,15 @@ export interface RunRecord {
     agent?: RoleAgent,
   ): Promise<void>;
   approval: RunApprovals;
+  /**
+   * What a gate decided on the run, and what got the run past a held gate
+   * (openspec factory-gate-outcomes). Never fails the step: a write error is logged.
+   */
+  gates: RunGateOutcomes;
+}
+
+/** The run's gate outcome records, written by the factory's one writer. */
+export interface RunGateOutcomes {
+  decided(decision: Omit<GateDecision, 'runId' | 'factoryId'>): Promise<void>;
+  resolved(event: GateEvent): Promise<void>;
 }

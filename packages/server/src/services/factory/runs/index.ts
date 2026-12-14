@@ -33,3 +33,5 @@ export {
   type PrCommentRecord,
   type PrCommentsRepository,
 } from './factory-pr-comments.js';
+export { noteGateOutcome, noteGateResolution, type GateDecision } from './factory-gate-outcomes.js';
+export type { GateEvent } from './factory-gate-resolution.js';

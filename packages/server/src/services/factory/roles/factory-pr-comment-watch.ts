@@ -28,7 +28,12 @@ import { errorMessage } from '@funny/shared/errors';
 
 import { log } from '../../../lib/logger.js';
 import { metric } from '../../../lib/telemetry.js';
-import { factoryRunBranch, type FactoryRunView, type PrCommentRecord } from '../runs/index.js';
+import {
+  factoryRunBranch,
+  noteGateOutcome,
+  type FactoryRunView,
+  type PrCommentRecord,
+} from '../runs/index.js';
 import {
   commentsByState,
   dropUnhandled,
@@ -286,6 +291,15 @@ async function conclude(
     plan.items.filter((planned) => !isChange(planned)),
   );
   const changes = plan.items.filter(isChange);
+  // Openspec factory-gate-outcomes: the comment triage decided; a change goes back to the agent.
+  await noteGateOutcome({
+    runId: run.id,
+    factoryId: run.factoryId,
+    gate: 'pr_comments',
+    outcome: changes.length > 0 ? 'sent_back' : 'pass',
+    reason: changes.length > 0 ? `${changes.length} changes` : null,
+    threadId: triaging[0]?.triageThreadId ?? null,
+  });
   if (changes.length === 0) return;
   if (used >= MAX_PR_COMMENT_ROUNDS) return answerOverLimit(ctx, run, prNumber, changes, used);
   await sendChanges(ctx, run, prNumber, changes, used + 1);

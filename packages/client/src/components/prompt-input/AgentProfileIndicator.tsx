@@ -13,6 +13,7 @@ import { toast } from '@/components/ui/toast';
 import { WithTooltip } from '@/components/ui/tooltip';
 import { setProjectAgentProfile } from '@/data/agent-profiles/actions';
 import { useAgentProfiles, useProjectAgentProfile } from '@/data/agent-profiles/hooks';
+import { whilePending } from '@/lib/while-pending';
 
 const RUNNER_DEFAULT = '__runner_default__';
 
@@ -42,14 +43,14 @@ export function AgentProfileIndicator({ projectId, provider }: Props) {
 
   const change = async (next: string) => {
     if (next === value) return;
-    setSaving(true);
-    const result = await setProjectAgentProfile(projectId, next === RUNNER_DEFAULT ? null : next);
-    setSaving(false);
-    if (result.isErr()) {
-      toast.error(t('agentProfiles.bindingSaveError', 'Failed to save project profile'), {
-        description: result.error.message,
-      });
-    }
+    await whilePending(setSaving, async () => {
+      const result = await setProjectAgentProfile(projectId, next === RUNNER_DEFAULT ? null : next);
+      if (result.isErr()) {
+        toast.error(t('agentProfiles.bindingSaveError', 'Failed to save project profile'), {
+          description: result.error.message,
+        });
+      }
+    });
   };
 
   return (

@@ -6,7 +6,7 @@ import type {
 } from '@funny/shared';
 import type { DomainError } from '@funny/shared/errors';
 import { act, fireEvent, screen, waitFor } from '@testing-library/react';
-import { errAsync, okAsync } from 'neverthrow';
+import { errAsync, okAsync, ResultAsync } from 'neverthrow';
 
 import { AgentProfileIndicator } from '@/components/prompt-input/AgentProfileIndicator';
 import { createDataLayer } from '@/data/data-layer';
@@ -124,6 +124,24 @@ describe('AgentProfileIndicator', () => {
     await choose(/prompt\.agentProfileRunnerDefault/);
     expect(update).toHaveBeenCalledWith(PROJECT_ID, { profileId: null });
     await waitFor(() => expect(readBinding()?.profile).toBeNull());
+  });
+
+  test('is disabled while the write is pending', async () => {
+    seedProfiles([workProfile, personalProfile]);
+    seedBinding(workProfile);
+    let resolve: (value: ProjectAgentProfileBindingResponse) => void = () => {};
+    const pending = new Promise<ProjectAgentProfileBindingResponse>((r) => {
+      resolve = r;
+    });
+    spyOn(agentExecutionProfilesApi, 'updateProjectAgentProfileBinding').mockImplementation(() =>
+      ResultAsync.fromSafePromise(pending),
+    );
+    renderWithProviders(<AgentProfileIndicator projectId={PROJECT_ID} provider="claude" />);
+    openSelector();
+    await choose(/Personal account/);
+    expect(screen.getByTestId('prompt-agent-profile')).toBeDisabled();
+    await act(async () => resolve({ projectId: PROJECT_ID, profile: personalProfile }));
+    await waitFor(() => expect(screen.getByTestId('prompt-agent-profile')).not.toBeDisabled());
   });
 
   test('a failed write keeps the previous binding', async () => {

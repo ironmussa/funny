@@ -5,12 +5,22 @@
  */
 import { describe, expect, test } from 'bun:test';
 
+import type { FactoryMergeWait } from '@funny/shared/contracts/factory-run-waits';
 import { errAsync, okAsync } from 'neverthrow';
 
 import type { FactoryPullRequestError } from '../../../services/factory/github/factory-pull-requests.js';
 import { createMergeLane } from '../../../services/factory/landing/factory-merge-lane.js';
 
-type Read = 'merged' | 'queued' | 'not-queued' | 'closed' | FactoryPullRequestError;
+type Read =
+  | 'merged'
+  | 'queued'
+  | 'not-queued'
+  | 'closed'
+  | { kind: 'queued'; position: number | null }
+  | FactoryPullRequestError;
+
+const isError = (read: Read): read is FactoryPullRequestError =>
+  typeof read !== 'string' && 'message' in read;
 
 const unreachable: FactoryPullRequestError = {
   kind: 'github-error',
@@ -23,12 +33,14 @@ const notReached = (): never => {
 
 function laneReading(reads: Read[]) {
   let read = 0;
+  const waits: Array<FactoryMergeWait | null> = [];
   const lane = createMergeLane({
     prs: {
       enqueue: () => okAsync({ kind: 'queued' as const }),
       queueState: () => {
         const next = reads[Math.min(read++, reads.length - 1)]!;
-        return typeof next === 'string' ? okAsync(next) : errAsync(next);
+        if (isError(next)) return errAsync(next);
+        return okAsync(typeof next === 'string' ? { kind: next, position: null } : next);
       },
       // throughQueue never reaches these: they fail the test if it does.
       pullHead: notReached,
@@ -42,9 +54,16 @@ function laneReading(reads: Read[]) {
     branch: 'factory/issue-1',
     signal: new AbortController().signal,
     waitChecks: async () => ({ ok: true }),
+    noteWait: async (wait) => {
+      waits.push(wait);
+    },
     sleep: async () => undefined,
   });
-  return { throughQueue: () => lane.throughQueue('a'.repeat(40)), reads: () => read };
+  return {
+    throughQueue: () => lane.throughQueue('a'.repeat(40)),
+    reads: () => read,
+    waits: () => waits,
+  };
 }
 
 describe('following the merge queue', () => {
@@ -69,5 +88,21 @@ describe('following the merge queue', () => {
     const { throughQueue, reads } = laneReading([denied, 'merged']);
     expect(await throughQueue()).toMatchObject({ kind: 'failed', error: denied.message });
     expect(reads()).toBe(1);
+  });
+
+  test('records its place in the queue while queued, and clears it once it left (#619)', async () => {
+    const { throughQueue, waits } = laneReading([
+      { kind: 'queued', position: 3 },
+      { kind: 'queued', position: 1 },
+      { kind: 'queued', position: null },
+      'merged',
+    ]);
+    expect(await throughQueue()).toEqual({ kind: 'merged' });
+    expect(waits()).toEqual([
+      { kind: 'queue', position: 3 },
+      { kind: 'queue', position: 1 },
+      { kind: 'queue', position: null },
+      null,
+    ]);
   });
 });

@@ -3,6 +3,7 @@
  * person's column holds failed, waiting and needs-info runs; the done column
  * merged, stopped and split ones), so the card says which one it is.
  */
+import type { FactoryRunWait } from '@funny/shared/contracts/factory-run-waits';
 import type { TFunction } from 'i18next';
 
 import type { LabelBadgeTone } from '@/components/ui/label-badge';
@@ -69,13 +70,83 @@ function closedByTriageChip(
 }
 
 /**
- * What the card's state chip says; a run the factory split, or whose work
+ * The chip of what an admitted run waits for, as the server decided it
+ * (`activeWait`, openspec factory-run-vocabulary): worded here, never worked
+ * out again from the run's state, step or reviews.
+ */
+function factoryRunWaitChip(t: TFunction, wait: FactoryRunWait): FactoryRunStateChip {
+  switch (wait.kind) {
+    case 'merge-lane':
+      return {
+        label:
+          wait.behindIssue === null
+            ? t('factory.state.mergeLane', 'Waiting for merge lane')
+            : t('factory.state.mergeLaneBehind', 'Waiting for merge lane (behind #{{issue}})', {
+                issue: wait.behindIssue,
+              }),
+        tone: 'info',
+        detail: t(
+          'factory.state.mergeLaneDetail',
+          'Review passed. The repository merges one pull request at a time; this one merges when the lane is free.',
+        ),
+      };
+    case 'needs-approval':
+      return {
+        label: t('factory.state.needsApproval', 'Needs approval'),
+        tone: 'warning',
+        detail: t(
+          'factory.state.needsApprovalDetail',
+          'Review passed, but the change is high risk: it merges once a member approves it.',
+        ),
+      };
+    case 'merging-ci':
+      return {
+        label: t('factory.state.mergingCi', 'Merging · CI running'),
+        tone: 'info',
+        detail:
+          wait.pendingChecks.length > 0
+            ? t(
+                'factory.state.mergingCiPending',
+                'The branch was brought up to date with its base. Waiting on: {{checks}}',
+                {
+                  checks: wait.pendingChecks.join(', '),
+                },
+              )
+            : t(
+                'factory.state.mergingCiDetail',
+                'The branch was brought up to date with its base, and its checks run again.',
+              ),
+      };
+    case 'merge-queue':
+      return {
+        label:
+          wait.position === null
+            ? t('factory.state.mergeQueue', "In GitHub's merge queue")
+            : t('factory.state.mergeQueueAt', "In GitHub's merge queue · #{{position}}", {
+                position: wait.position,
+              }),
+        tone: 'info',
+        detail: t(
+          'factory.state.mergeQueueDetail',
+          'GitHub tests the change on the current base and merges it when its turn comes.',
+        ),
+      };
+  }
+}
+
+/**
+ * What the card's state chip says: what the run waits for when the server
+ * says it waits for something; a run the factory split, or whose work
  * existing issues track, says so instead of "Done".
  */
 export function factoryRunStateChip(
   t: TFunction,
-  run: Pick<FactoryRun, 'state' | 'triage'> & { delivery?: boolean },
+  run: Pick<FactoryRun, 'state' | 'triage'> & {
+    delivery?: boolean;
+    activeWait?: FactoryRunWait | null;
+  },
 ): FactoryRunStateChip {
+  if (run.activeWait) return factoryRunWaitChip(t, run.activeWait);
   // Its pull request waits to be merged: not a person's call in funny, and not finished.
   if (run.delivery) {
     return { label: t('factory.state.awaitingMerge', 'In delivery'), tone: 'info' };
@@ -189,9 +260,11 @@ export function factoryBoardStateChip(
     | 'reviews'
     | 'roleThreads'
   > &
-    Partial<Pick<FactoryRun, 'hold'>>,
+    Partial<Pick<FactoryRun, 'hold' | 'activeWait'>>,
   hasThread: boolean,
 ): FactoryRunStateChip | null {
+  // What the run waits for is not what its column or thread icon says.
+  if (run.activeWait) return factoryRunWaitChip(t, run.activeWait);
   if (SHOWN_BY_COLUMN.has(run.state)) return null;
   if (run.state === 'on_hold') {
     // Why a person put it on hold is what the chip explains.

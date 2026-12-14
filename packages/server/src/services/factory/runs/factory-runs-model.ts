@@ -50,6 +50,10 @@ import {
  * transitions between them, the run view and how a stored row maps to it, and
  * how an update maps to the row's columns.
  */
+import {
+  factoryMergeWaitSchema,
+  type FactoryMergeWait,
+} from '@funny/shared/contracts/factory-run-waits';
 import { errorMessage } from '@funny/shared/errors';
 import { parseStoredJson } from '@funny/shared/json-validation';
 import { and, gte, inArray, isNotNull, or, type SQL } from 'drizzle-orm';
@@ -359,6 +363,8 @@ export interface FactoryRunView {
   mergeSha: string | null;
   /** The branches its sender chose instead of the factory's settings, or null. */
   requestedRoute: FactoryRunRoute | null;
+  /** Where its merge waits while it is `merging`, as the merge lane records it, or null. */
+  mergeWait: FactoryMergeWait | null;
   prUrl: string | null;
   state: FactoryRunState;
   currentStep: string | null;
@@ -468,6 +474,7 @@ const plainFieldsOf = (row: Row) => ({
   lane: row.lane ?? null,
   mergeSha: row.mergeSha ?? null,
   requestedRoute: parseRoute(row.requestedRoute ?? null),
+  mergeWait: parseMergeWait(row.mergeWait ?? null),
   prUrl: row.prUrl,
   // SAFETY: factory_runs.state is written only in this module, always from a FactoryRunState value.
   state: row.state as FactoryRunState,
@@ -576,6 +583,13 @@ const INPUTS_SCHEMA = z.record(z.string(), z.string());
 function parseRoute(raw: string | null): FactoryRunRoute | null {
   if (!raw) return null;
   const parsed = parseStoredJson(factoryRunRouteSchema, raw, 'factory_runs.requested_route');
+  return parsed.ok ? parsed.value : null;
+}
+
+/** What the merge lane recorded; one that no longer parses reads as none. */
+function parseMergeWait(raw: string | null): FactoryMergeWait | null {
+  if (!raw) return null;
+  const parsed = parseStoredJson(factoryMergeWaitSchema, raw, 'factory_runs.merge_wait');
   return parsed.ok ? parsed.value : null;
 }
 
@@ -712,6 +726,8 @@ export interface UpdateRunInput {
   stackedOn?: FactoryStackedOn | null;
   /** The commit its merge made on its base branch (change factory-lanes). */
   mergeSha?: string | null;
+  /** Where its merge waits (the merge lane's record), or null once it no longer does. */
+  mergeWait?: FactoryMergeWait | null;
 }
 
 /** Update fields stored as they are, and the ones stored as JSON. */
@@ -742,6 +758,18 @@ const JSON_FIELDS = [
   'stackedOn',
   'spec',
 ] as const;
+/** JSON fields whose null clears the column (stored as SQL NULL, not the text `null`). */
+const NULLABLE_JSON_FIELDS = ['mergeWait'] as const;
+
+/** The nullable JSON fields `input` sets: JSON, or SQL NULL for null. */
+function nullableJsonChanges(input: UpdateRunInput): Partial<Row> {
+  const changes: Partial<Row> = {};
+  for (const field of NULLABLE_JSON_FIELDS) {
+    const value = input[field];
+    if (value !== undefined) changes[field] = value === null ? null : JSON.stringify(value);
+  }
+  return changes;
+}
 
 export function changesFor(input: UpdateRunInput): Partial<Row> | null {
   const changes: Partial<Row> = {};
@@ -758,6 +786,7 @@ export function changesFor(input: UpdateRunInput): Partial<Row> | null {
   for (const field of JSON_FIELDS) {
     if (input[field] !== undefined) changes[field] = JSON.stringify(input[field]);
   }
+  Object.assign(changes, nullableJsonChanges(input));
   return Object.keys(changes).length === 0 ? null : changes;
 }
 
@@ -804,6 +833,7 @@ export function newRunRow(
     lane: null,
     mergeSha: null,
     requestedRoute: null,
+    mergeWait: null,
     ...given,
   };
 }

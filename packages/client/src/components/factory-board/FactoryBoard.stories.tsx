@@ -227,3 +227,61 @@ export const Card: StoryObj<typeof FactoryRunCard> = {
     </div>
   ),
 };
+
+/** A run at `merge` whose review of head `ab341c9` passed, with what the server says it waits for. */
+const atMerge = (
+  issueNumber: number,
+  state: FactoryRun['state'],
+  activeWait: FactoryRun['activeWait'],
+  over: Partial<FactoryRun> = {},
+) =>
+  run(state, {
+    issueNumber,
+    currentStep: 'merge',
+    prUrl: PR(issueNumber + 17),
+    reviews: [verdict('ab341c9', true)],
+    risk: { headSha: 'ab341c9', level: 'low', reasons: [] },
+    activeWait,
+    ...over,
+  });
+
+/** One card in its column, with the state chip the wait gives it. */
+const waitStory = (card: FactoryQueueRun, label: string): Story => ({
+  args: { ...EveryState.args, runs: [card] },
+  play: async ({ canvasElement }) => {
+    const chip = within(canvasElement).getByTestId(`factory-board-state-${card.id}`);
+    await expect(chip).toHaveTextContent(label);
+  },
+});
+
+/** Review passed, waiting for the repository's merge lane, held by #591 (issue #619). */
+export const WaitingForMergeLane = waitStory(
+  atMerge(589, 'reviewing', { kind: 'merge-lane', behindIssue: 591 }),
+  'Waiting for merge lane (behind #591)',
+);
+
+/** Review passed, high risk and no approval yet: the approve action is on the card. */
+export const NeedsApproval = waitStory(
+  atMerge(
+    593,
+    'reviewing',
+    { kind: 'needs-approval' },
+    {
+      risk: { headSha: 'ab341c9', level: 'high', reasons: ['touches .funny/**'] },
+      controls: ['stop', 'approve-merge'],
+    },
+  ),
+  'Needs approval',
+);
+
+/** Merging: the lane brought the branch up to date, and `security` runs again. */
+export const MergingCiRunning = waitStory(
+  atMerge(591, 'merging', { kind: 'merging-ci', pendingChecks: ['security'] }),
+  'Merging · CI running',
+);
+
+/** Merging through GitHub's merge queue, second in line. */
+export const InMergeQueue = waitStory(
+  atMerge(595, 'merging', { kind: 'merge-queue', position: 2 }),
+  "In GitHub's merge queue · #2",
+);

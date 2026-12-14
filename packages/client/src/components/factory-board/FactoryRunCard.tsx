@@ -255,15 +255,48 @@ function ReplacedMarker({
   );
 }
 
+/**
+ * The approve action beside a "Needs approval" chip, when the server offers it
+ * for the run now (`controls`, read through the run's actions).
+ */
+function ApproveFromChip({
+  run,
+  actions,
+}: {
+  run: FactoryQueueRun;
+  actions: readonly FactoryRunAction[];
+}) {
+  const { t } = useTranslation();
+  if (run.activeWait?.kind !== 'needs-approval') return null;
+  const approve = actions.find((action) => action.id === 'approve-merge');
+  if (!approve) return null;
+  return (
+    <Button
+      variant="outline"
+      size="2xs"
+      data-testid={`factory-board-approve-${run.id}`}
+      onClick={(event) => {
+        event.stopPropagation();
+        approve.run();
+      }}
+    >
+      <Check className="icon-xs" />
+      {t('factory.state.approve', 'Approve')}
+    </Button>
+  );
+}
+
 /** What the factory adds under a card's title: the run's state and gate chips. */
 function FactoryRunCardBody({
   run,
   hasThread,
   replacedBy,
+  actions,
 }: {
   run: FactoryQueueRun;
   hasThread: boolean;
   replacedBy: FactoryRunReplacement | null | undefined;
+  actions: readonly FactoryRunAction[];
 }) {
   const { t } = useTranslation();
   const state = factoryBoardStateChip(t, run, hasThread);
@@ -277,9 +310,13 @@ function FactoryRunCardBody({
             tone={state.tone}
             detail={state.detail}
             testId={`factory-board-state-${run.id}`}
-            data={{ 'data-state': run.state }}
+            data={{
+              'data-state': run.state,
+              'data-wait': run.activeWait?.kind,
+            }}
           />
         )}
+        <ApproveFromChip run={run} actions={actions} />
         {/* A run in a lane merges into the lane's branch, not the factory's own (openspec factory-lanes). */}
         {run.lane && (
           <FactoryBoardChip
@@ -587,7 +624,14 @@ export const FactoryRunCard = memo(function FactoryRunCard({
       onToggleSelected={onToggleSelected}
     />
   );
-  const body = <FactoryRunCardBody run={run} hasThread={Boolean(thread)} replacedBy={replacedBy} />;
+  const body = (
+    <FactoryRunCardBody
+      run={run}
+      hasThread={Boolean(thread)}
+      replacedBy={replacedBy}
+      actions={actions}
+    />
+  );
   // What the run waits on or holds up: an icon on the footer line, the note in its tooltip.
   const dependencyIcon = (
     <FactoryRunDependencyIcon

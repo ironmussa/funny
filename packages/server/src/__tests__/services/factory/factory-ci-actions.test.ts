@@ -46,7 +46,7 @@ function scripted(
     baseChanges: () => okAsync({ commits: [], files: [] }),
     mergeQueueRequired: () => okAsync(false),
     enqueue: () => okAsync({ kind: 'queued' as const }),
-    queueState: () => okAsync('merged' as const),
+    queueState: () => okAsync({ kind: 'merged' as const, position: null }),
     pullHead: () => okAsync({ sha: 'sha-head', baseRef: 'main', autoMerge: false }),
     publishProofCheck: () => okAsync(undefined),
     ciState: () => {
@@ -74,7 +74,10 @@ function clock() {
 
 const actionsFor = (
   port: FactoryPullRequests,
-  extra: { markMerged?: () => Promise<void> } = {},
+  extra: {
+    markMerged?: () => Promise<void>;
+    onPending?: (checks: string[]) => Promise<void>;
+  } = {},
 ) => {
   const c = clock();
   return createFactoryCiActions({ prs: port, pullRequest: () => pr, ...c, ...extra });
@@ -86,6 +89,20 @@ describe('wait_ci', () => {
     const result = await actionsFor(prs).waitCi({ intervalMs: 1000 });
     expect(result).toMatchObject({ ok: true, output: 'green' });
     expect(polls()).toBe(3);
+  });
+
+  test('each pending look reports the checks still running (#619)', async () => {
+    const { prs } = scripted([
+      { kind: 'pending', checks: ['security', 'test'] },
+      { kind: 'pending' },
+      { kind: 'green' },
+    ]);
+    const seen: string[][] = [];
+    const onPending = async (checks: string[]) => {
+      seen.push(checks);
+    };
+    await actionsFor(prs, { onPending }).waitCi({ intervalMs: 1000 });
+    expect(seen).toEqual([['security', 'test'], []]);
   });
 
   test('red resolves not ok with the failing checks, for the flow to fix', async () => {
@@ -212,7 +229,7 @@ describe('wait_ci', () => {
       baseChanges: () => okAsync({ commits: [], files: [] }),
       mergeQueueRequired: () => okAsync(false),
       enqueue: () => okAsync({ kind: 'queued' as const }),
-      queueState: () => okAsync('merged' as const),
+      queueState: () => okAsync({ kind: 'merged' as const, position: null }),
       pullHead: () => okAsync({ sha: 'sha-head', baseRef: 'main', autoMerge: false }),
       publishProofCheck: () => okAsync(undefined),
       ciState: (_pr, required) => {

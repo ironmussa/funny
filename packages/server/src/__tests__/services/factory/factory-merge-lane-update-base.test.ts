@@ -5,6 +5,7 @@
  */
 import { describe, expect, test } from 'bun:test';
 
+import type { FactoryMergeWait } from '@funny/shared/contracts/factory-run-waits';
 import { okAsync } from 'neverthrow';
 
 import { createMergeLane } from '../../../services/factory/landing/factory-merge-lane.js';
@@ -24,6 +25,8 @@ function laneOn(input: { behind: number; update?: Update; movesAgain?: boolean }
   let behind = input.behind;
   let updates = 0;
   let checksWaited = 0;
+  const waits: Array<FactoryMergeWait | null> = [];
+  const checked: string[] = [];
   const parents = new Map<string, string[]>();
   const lane = createMergeLane({
     prs: {
@@ -54,13 +57,23 @@ function laneOn(input: { behind: number; update?: Update; movesAgain?: boolean }
     pullRequest: () => ({ repo: 'o/r', number: 2, userId: 'u1', projectId: 'p1' }),
     branch: 'factory/issue-1',
     signal: new AbortController().signal,
-    waitChecks: async () => {
+    waitChecks: async (sha) => {
       checksWaited += 1;
+      checked.push(sha);
       return { ok: true };
+    },
+    noteWait: async (wait) => {
+      waits.push(wait);
     },
     sleep: async () => undefined,
   });
-  return { lane, updates: () => updates, checksWaited: () => checksWaited };
+  return {
+    lane,
+    updates: () => updates,
+    checksWaited: () => checksWaited,
+    waits: () => waits,
+    checked: () => checked,
+  };
 }
 
 describe('updateBase', () => {
@@ -108,6 +121,23 @@ describe('updateBase', () => {
 
     expect((await lane.bringUpToDate()).kind).toBe('current');
     expect(checksWaited()).toBe(1);
+  });
+
+  test("bringUpToDate records that it waits on the updated head's checks, then clears it (#619)", async () => {
+    const { lane, waits, checked } = laneOn({ behind: 3 });
+
+    await lane.bringUpToDate();
+
+    expect(checked()).toEqual(['1'.repeat(40)]);
+    expect(waits()).toEqual([{ kind: 'ci', sha: '1'.repeat(40), pendingChecks: [] }, null]);
+  });
+
+  test('updateBase waits on no checks, so it records no wait', async () => {
+    const { lane, waits } = laneOn({ behind: 3 });
+
+    await lane.updateBase();
+
+    expect(waits()).toEqual([]);
   });
 });
 

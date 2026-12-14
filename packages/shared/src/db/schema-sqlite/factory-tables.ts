@@ -181,6 +181,12 @@ export const factoryRuns = sqliteTable('factory_runs', {
    * of the factory's settings (change factory-lanes, D13); null: the settings.
    */
   requestedRoute: text('requested_route'),
+  /**
+   * JSON `FactoryMergeWait`: where a merging run's merge waits, as its merge
+   * lane records it (CI on the updated branch, GitHub's merge queue); null
+   * otherwise (openspec factory-run-vocabulary).
+   */
+  mergeWait: text('merge_wait'),
 });
 
 /**

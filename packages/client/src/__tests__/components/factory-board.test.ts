@@ -583,6 +583,54 @@ describe('factoryRunFallbackTitle', () => {
   });
 });
 
+describe('the state chip says what the run waits for (activeWait, #619)', () => {
+  const waiting = (
+    activeWait: FactoryRun['activeWait'],
+    state: FactoryRun['state'] = 'reviewing',
+  ) => buildFactoryRun({ state, currentStep: 'merge', completedAt: null, activeWait });
+
+  test('waiting for the merge lane names the run that holds it', () => {
+    const run = waiting({ kind: 'merge-lane', behindIssue: 591 });
+    expect(factoryBoardStateChip(t, run, true)).toMatchObject({
+      label: 'Waiting for merge lane (behind #591)',
+      tone: 'info',
+    });
+    expect(factoryRunStateChip(t, waiting({ kind: 'merge-lane', behindIssue: null })).label).toBe(
+      'Waiting for merge lane',
+    );
+  });
+
+  test('needs approval, even in the column that waits for a person', () => {
+    expect(
+      factoryBoardStateChip(t, waiting({ kind: 'needs-approval' }, 'waiting_human'), true),
+    ).toMatchObject({ label: 'Needs approval', tone: 'warning' });
+  });
+
+  test('merging with CI running lists the pending checks in the tooltip', () => {
+    const chip = factoryBoardStateChip(
+      t,
+      waiting({ kind: 'merging-ci', pendingChecks: ['security', 'e2e'] }, 'merging'),
+      true,
+    );
+    expect(chip?.label).toBe('Merging · CI running');
+    expect(chip?.detail).toContain('security, e2e');
+  });
+
+  test("in GitHub's merge queue, with its position when GitHub gave one", () => {
+    expect(
+      factoryRunStateChip(t, waiting({ kind: 'merge-queue', position: 2 }, 'merging')).label,
+    ).toBe("In GitHub's merge queue · #2");
+    expect(
+      factoryRunStateChip(t, waiting({ kind: 'merge-queue', position: null }, 'merging')).label,
+    ).toBe("In GitHub's merge queue");
+  });
+
+  test('no wait: the state labels as before', () => {
+    expect(factoryBoardStateChip(t, waiting(null), true)).toMatchObject({ label: 'In review' });
+    expect(factoryRunStateChip(t, waiting(undefined, 'merging')).label).toBe('In the merge lane');
+  });
+});
+
 describe('factoryRunStateChip', () => {
   test('the states one column holds read apart', () => {
     expect(factoryRunStateChip(t, buildFactoryRun({ state: 'failed' }))).toEqual({

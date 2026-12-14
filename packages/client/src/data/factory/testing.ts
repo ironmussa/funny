@@ -5,6 +5,10 @@ import {
   offeredFactoryRunControls,
 } from '@funny/shared/contracts/factory';
 import type { FactoryRun, FactorySettings, FactorySpec } from '@funny/shared/contracts/factory';
+import {
+  factoryRunActiveWait,
+  NO_FACTORY_RUN_WAIT_CONTEXT,
+} from '@funny/shared/contracts/factory-run-waits';
 
 import type { DataLayer } from '../data-layer';
 import { getDataLayer } from '../runtime';
@@ -12,7 +16,7 @@ import { factorySettingsQuery } from './queries';
 
 /**
  * A complete `FactoryRun` for tests and stories (a merged label run); overrides
- * win. Its `reason` and `controls` are what the server would send for the
+ * win. Its `reason`, `controls` and `activeWait` are what the server would send for the
  * resulting run (with no newer run of its issue), unless overridden.
  */
 /**
@@ -42,7 +46,7 @@ export function buildFactorySpec(overrides: Partial<FactorySpec> = {}): FactoryS
 }
 
 export function buildFactoryRun(overrides: Partial<FactoryRun> = {}): FactoryRun {
-  const run: Omit<FactoryRun, 'reason' | 'controls' | 'delivery'> = {
+  const run: Omit<FactoryRun, 'reason' | 'controls' | 'delivery' | 'activeWait'> = {
     id: 'run-1',
     factoryId: 'f1',
     issueNumber: 1,
@@ -86,6 +90,8 @@ export function buildFactoryRun(overrides: Partial<FactoryRun> = {}): FactoryRun
     reason: decodeFactoryRunReason(run.failureReason),
     controls: offeredFactoryRunControls(run, { replacement: null }),
     delivery: isFactoryRunInDelivery(run),
+    // A merge lane's holder is the server's to read: a story passes `activeWait` for that one.
+    activeWait: factoryRunActiveWait(run, NO_FACTORY_RUN_WAIT_CONTEXT),
     ...overrides,
   };
 }

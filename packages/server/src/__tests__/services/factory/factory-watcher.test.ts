@@ -379,7 +379,7 @@ function fakeGithub(
       baseChanges: () => okAsync({ commits: [], files: [] }),
       mergeQueueRequired: () => okAsync(false),
       enqueue: () => okAsync({ kind: 'queued' as const }),
-      queueState: () => okAsync('merged' as const),
+      queueState: () => okAsync({ kind: 'merged' as const, position: null }),
       pullHead: () =>
         okAsync({ sha: 'sha-head', autoMerge: false, ...script.head, baseRef: 'main' }),
       publishProofCheck: (_pr: unknown, check: FactoryProofCheck) => {

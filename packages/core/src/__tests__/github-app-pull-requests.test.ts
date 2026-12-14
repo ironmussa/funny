@@ -50,12 +50,16 @@ describe('pull request CI over GitHub (shared by the factory and the server)', (
     expect((await onlyBuild.ci.ciState('o/r', 7, ['build']))._unsafeUnwrap()).toEqual({
       kind: 'green',
     });
-    // Without the filter the pending preview keeps it pending.
-    expect((await onlyBuild.ci.ciState('o/r', 7))._unsafeUnwrap()).toEqual({ kind: 'pending' });
+    // Without the filter the pending preview keeps it pending, and is named.
+    expect((await onlyBuild.ci.ciState('o/r', 7))._unsafeUnwrap()).toEqual({
+      kind: 'pending',
+      checks: ['deploy-preview'],
+    });
     // A required check that has not reported yet is pending, not green.
     const notYet = ciFor(routes([lint]));
     expect((await notYet.ci.ciState('o/r', 7, ['build']))._unsafeUnwrap()).toEqual({
       kind: 'pending',
+      checks: ['build'],
     });
     // But a required check that already failed is red even while another has not reported.
     const redFirst = ciFor({
@@ -268,7 +272,10 @@ describe('pull request CI over GitHub (shared by the factory and the server)', (
       },
       'GET /repos/o/r/commits/abc/status': { statuses: [] },
     });
-    expect((await running.ci.ciState('o/r', 7))._unsafeUnwrap()).toEqual({ kind: 'pending' });
+    expect((await running.ci.ciState('o/r', 7))._unsafeUnwrap()).toEqual({
+      kind: 'pending',
+      checks: ['build'],
+    });
 
     const dirty = ciFor({ 'GET /repos/o/r/pulls/7': { ...pull, mergeable: false } });
     expect((await dirty.ci.ciState('o/r', 7))._unsafeUnwrap()).toEqual({ kind: 'conflict' });

@@ -2209,7 +2209,19 @@
       "notActionable": "Nada a mudar",
       "onHold": "Em pausa",
       "needsSpec": "Precisa de uma especificação",
-      "awaitingMerge": "Em entrega"
+      "awaitingMerge": "Em entrega",
+      "mergeLane": "Aguardando a faixa de merge",
+      "mergeLaneBehind": "Aguardando a faixa de merge (atrás de #{{issue}})",
+      "mergeLaneDetail": "A revisão passou. O repositório faz merge de um pull request por vez; este entra quando a faixa estiver livre.",
+      "needsApproval": "Precisa de aprovação",
+      "needsApprovalDetail": "A revisão passou, mas a mudança é de alto risco: o merge acontece quando um membro aprovar.",
+      "mergingCi": "Fazendo merge · CI em execução",
+      "mergingCiPending": "A branch foi atualizada com a base. Aguardando: {{checks}}",
+      "mergingCiDetail": "A branch foi atualizada com a base, e seus checks rodam de novo.",
+      "mergeQueue": "Na fila de merge do GitHub",
+      "mergeQueueAt": "Na fila de merge do GitHub · #{{position}}",
+      "mergeQueueDetail": "O GitHub testa a mudança na base atual e faz o merge quando chegar a vez.",
+      "approve": "Aprovar"
     },
     "wait": {
       "pathsAwaitingApproval": "Aguardando {{blockers}}: reserva os mesmos arquivos enquanto aguarda uma aprovação",

@@ -1,0 +1,41 @@
+# Proposal
+
+## Why
+
+On 2026-12-14, with every agent thread finished, three factory cards looked stuck "in progress"
+(issue #619, part 2 of #605):
+
+| Card | Chip shown  | What was happening                                                                                  |
+| ---- | ----------- | --------------------------------------------------------------------------------------------------- |
+| #589 | `In review` | Review passed, CI green; step `merge`, waiting for the per-repository merge lane, held by #591.     |
+| #593 | `In review` | Review passed, CI green; high risk, no merge approval yet.                                          |
+| #591 | `Merging`   | The merge lane brought the branch up to date with `master`, so CI ran again; waiting on `security`. |
+
+The card's state chip only words the run's state. What the run waits for is known on the server
+(the concurrency leases of the merge lane, the run's risk and approval, the merge lane's own
+wait) but never reaches the board, and the CI chip shows nothing while a run is `merging`.
+
+## What Changes
+
+- The run view carries `activeWait`, decided once on the server by `factoryRunActiveWait`
+  (`@funny/shared/contracts/factory-run-waits`, beside the vocabulary of
+  `factory-run-vocabulary`): `merge-lane` (with the issue of the run holding the lane),
+  `needs-approval`, `merging-ci` (with the pending check names) or `merge-queue` (with the
+  position GitHub reports); null when nothing applies. Older servers send none: read as null.
+- The merge lane records where its merge waits on the run (`factory_runs.merge_wait`, migration
+  181): the checks of a head it brought up to date, with the names still pending, or GitHub's
+  merge queue and the place there; cleared when the wait ends and when `merge` is entered again.
+- The run lists read the merge lanes' leases and waiters once per answer
+  (`readFactoryRunWaitFacts`) to name the run holding a lane.
+- GitHub's merge-queue read asks for `mergeQueueEntry.position`; the pending CI state names the
+  checks still running.
+- The board's state chip words the wait ("Waiting for merge lane (behind #591)", "Needs
+  approval" with the approve action the run's controls offer, "Merging · CI running" with the
+  pending checks in its tooltip, "In GitHub's merge queue · #2"); otherwise it shows the state
+  as before.
+
+## Impact
+
+- `packages/shared` (contract, schema), `packages/core` (merge queue, CI state),
+  `packages/server` (migration, runs model, merge lane, action provider, run offers, tRPC
+  factory port), `packages/client` (state chip, card, locales, stories).

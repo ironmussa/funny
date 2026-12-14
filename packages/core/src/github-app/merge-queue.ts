@@ -48,7 +48,7 @@ interface GraphqlAnswer<T> {
 
 const PULL_REQUEST_QUEUE = `query($owner: String!, $name: String!, $number: Int!) {
   repository(owner: $owner, name: $name) {
-    pullRequest(number: $number) { id merged state mergeQueueEntry { state } }
+    pullRequest(number: $number) { id merged state mergeQueueEntry { state position } }
   }
 }`;
 
@@ -64,14 +64,17 @@ interface QueueQuery {
       id: string;
       merged: boolean;
       state: string;
-      mergeQueueEntry?: { state: string } | null;
+      mergeQueueEntry?: { state: string; position?: number | null } | null;
     } | null;
   } | null;
 }
 
 export type MergeQueueState =
-  /** In the queue: GitHub is testing it on the base, or it waits its turn. */
-  | { kind: 'queued'; id: string }
+  /**
+   * In the queue: GitHub is testing it on the base, or it waits its turn.
+   * `position`: its place in the queue (1 is next), or null when GitHub gave none.
+   */
+  | { kind: 'queued'; id: string; position: number | null }
   /** GitHub merged it. */
   | { kind: 'merged'; id: string }
   /** Open and not in the queue: never added, or removed (its checks failed there, or a conflict). */
@@ -104,7 +107,10 @@ export function mergeQueueState(
         });
       }
       if (pull.merged) return okAsync({ kind: 'merged', id: pull.id });
-      if (pull.mergeQueueEntry) return okAsync({ kind: 'queued', id: pull.id });
+      if (pull.mergeQueueEntry) {
+        const position = pull.mergeQueueEntry.position ?? null;
+        return okAsync({ kind: 'queued', id: pull.id, position });
+      }
       return okAsync({ kind: pull.state === 'OPEN' ? 'not-queued' : 'closed', id: pull.id });
     },
   );

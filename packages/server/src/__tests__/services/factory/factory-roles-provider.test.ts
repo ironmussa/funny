@@ -90,7 +90,7 @@ function providerWith(pullRequests: Partial<PullRequestsPort>, over: Partial<Pro
         baseChanges: () => okAsync({ commits: [], files: [] }),
         mergeQueueRequired: () => okAsync(false),
         enqueue: () => okAsync({ kind: 'queued' as const }),
-        queueState: () => okAsync('merged' as const),
+        queueState: () => okAsync({ kind: 'merged' as const, position: null }),
         pullHead: () => okAsync({ sha: 'sha-1', baseRef: 'main', autoMerge: false }),
         publishProofCheck: () => okAsync(undefined),
         ciState: () => okAsync({ kind: 'green' as const }),
@@ -1188,7 +1188,7 @@ describe('merge brings the branch up to date with its base first', () => {
         },
         queueState: () => {
           events.push('queue-read');
-          return okAsync(script.queue?.state ?? 'merged');
+          return okAsync({ kind: script.queue?.state ?? 'merged', position: null });
         },
         baseChanges: () =>
           okAsync({

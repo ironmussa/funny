@@ -1,7 +1,7 @@
 /**
  * A run as the server shows it to a reader (the board, the agent's tools):
- * its stored reason decoded, the controls it offers now and whether it is in
- * delivery, decided from the
+ * its stored reason decoded, the controls it offers now, whether it is in
+ * delivery and what it waits for, decided from the
  * stored run (openspec factory-run-vocabulary). Readers word them; they do
  * not decide them again.
  */
@@ -13,9 +13,19 @@ import {
   type FactoryRunControl,
   type FactoryRunReason,
 } from '@funny/shared/contracts/factory';
+import {
+  factoryRunActiveWait,
+  NO_FACTORY_RUN_WAIT_CONTEXT,
+  type FactoryRunWait,
+} from '@funny/shared/contracts/factory-run-waits';
 
 import type { FactoryRunView } from '../runs/index.js';
 import { replacementOf } from './factory-replaced-pr.js';
+import {
+  NO_FACTORY_RUN_WAIT_FACTS,
+  readFactoryRunWaitFacts,
+  type FactoryRunWaitFacts,
+} from './factory-run-wait-facts.js';
 
 /** What a reader gets besides the stored run. */
 export interface FactoryRunOffers {
@@ -23,6 +33,8 @@ export interface FactoryRunOffers {
   controls: FactoryRunControl[];
   /** Whether it waits on its open pull request (`isFactoryRunInDelivery`, openspec factory-delivery). */
   delivery: boolean;
+  /** What the admitted run waits for (`factoryRunActiveWait`), or null. */
+  activeWait: FactoryRunWait | null;
 }
 
 /**
@@ -32,6 +44,7 @@ export interface FactoryRunOffers {
 export function withRunOffers<R extends FactoryRunView>(
   run: R,
   siblings: readonly R[],
+  waits: FactoryRunWaitFacts = NO_FACTORY_RUN_WAIT_FACTS,
 ): R & FactoryRunOffers {
   const replacement = replacementOf(run, siblings);
   return {
@@ -41,12 +54,14 @@ export function withRunOffers<R extends FactoryRunView>(
       replacement: replacement ? { prUrl: replacement.prUrl } : null,
     }),
     delivery: isFactoryRunInDelivery(run),
+    activeWait: factoryRunActiveWait(run, waits.get(run.id) ?? NO_FACTORY_RUN_WAIT_CONTEXT),
   };
 }
 
 /** Every run with its offers, each judged against the runs of its own factory in the list. */
-export function withRunsOffers<R extends FactoryRunView>(
+function withRunsOffers<R extends FactoryRunView>(
   runs: readonly R[],
+  waits: FactoryRunWaitFacts = NO_FACTORY_RUN_WAIT_FACTS,
 ): Array<R & FactoryRunOffers> {
   const byFactory = new Map<string, R[]>();
   for (const run of runs) {
@@ -54,5 +69,15 @@ export function withRunsOffers<R extends FactoryRunView>(
     if (same) same.push(run);
     else byFactory.set(run.factoryId, [run]);
   }
-  return runs.map((run) => withRunOffers(run, byFactory.get(run.factoryId) ?? []));
+  return runs.map((run) => withRunOffers(run, byFactory.get(run.factoryId) ?? [], waits));
+}
+
+/**
+ * `withRunsOffers` after one look at the merge lanes, so a run waiting for
+ * its lane names the run that holds it. What the run lists answer.
+ */
+export async function withRunsOffersAndWaits<R extends FactoryRunView>(
+  runs: readonly R[],
+): Promise<Array<R & FactoryRunOffers>> {
+  return withRunsOffers(runs, await readFactoryRunWaitFacts(runs));
 }

@@ -12,6 +12,7 @@ import type {
   FactoryRunReason,
   FactoryRunState,
 } from './factory-run-vocabulary.js';
+import type { FactoryRunWait } from './factory-run-waits.js';
 import {
   factoryChecklistAnswerSchema,
   factoryCommitSpecPathSchema,
@@ -569,6 +570,13 @@ export interface FactoryRun {
    * factory-delivery). Decided by the server; the board places by it.
    */
   delivery: boolean;
+  /**
+   * What the admitted run is waiting for (the merge lane, an approval, CI on
+   * the branch the merge updated, GitHub's merge queue), decided by the server
+   * (`factoryRunActiveWait`, openspec factory-run-vocabulary); null when
+   * nothing applies. Absent from older servers: read as null.
+   */
+  activeWait?: FactoryRunWait | null;
   /** How integrating the run's pull request went; zeros before its CI was looked at. */
   metrics: FactoryRunMetrics;
   /** The last regression proof of the run's pull request, or null before one ran. */

@@ -41,6 +41,7 @@
  *   of its own and nobody to approve.
  */
 
+import type { FactoryMergeWait } from '@funny/shared/contracts/factory-run-waits';
 import type { ActionProvider, ActionResult } from '@funny/workflows/compiler';
 import { errAsync } from 'neverthrow';
 
@@ -112,11 +113,31 @@ export function createFactoryActionProvider(input: FactoryProviderInput): Action
     record: (update) => record.write(update),
     signal,
   });
+  /**
+   * Where the merge waits, as last written (JSON), so a look that finds the
+   * same writes nothing; undefined until the first write, so the first one
+   * always lands (a resumed run may hold a stale one).
+   */
+  let mergeWaitWritten: string | null | undefined;
+  /** Record where the merge waits, for the board (openspec factory-run-vocabulary). */
+  const noteMergeWait = async (wait: FactoryMergeWait | null): Promise<void> => {
+    const written = wait ? JSON.stringify(wait) : null;
+    if (written === mergeWaitWritten) return;
+    mergeWaitWritten = written;
+    await record.write({ mergeWait: wait });
+  };
+  /** The head whose checks the merge lane waits for, while it does. */
+  let laneChecksOf: string | null = null;
   const ci = createFactoryCiActions({
     prs: pullRequest.port,
     pullRequest: () => pullRequest.ref(),
     signal,
     markMerged: () => record.write({ state: 'merged', currentStep: null }),
+    // Only the merge lane's wait names its pending checks: `wait_ci` has its own state.
+    onPending: (checks) =>
+      laneChecksOf
+        ? noteMergeWait({ kind: 'ci', sha: laneChecksOf, pendingChecks: checks })
+        : Promise.resolve(),
   });
   /** One CI round as a gate decision on the commit it judged. */
   const noteCiGate = async (result: ActionResult, sha: string | null) => {
@@ -128,8 +149,12 @@ export function createFactoryActionProvider(input: FactoryProviderInput): Action
     pullRequest: () => pullRequest.ref(),
     branch: scope.branch,
     signal,
-    waitChecks: async () => {
-      const result = await ci.waitCi(state.lastWaitCi);
+    noteWait: noteMergeWait,
+    waitChecks: async (head) => {
+      laneChecksOf = head;
+      const result = await ci.waitCi(state.lastWaitCi).finally(() => {
+        laneChecksOf = null;
+      });
       const verdict = result.metadata?.verdict;
       await count(countCiResult(state.metrics, result), {
         event: 'ci_round',
@@ -177,6 +202,7 @@ export function createFactoryActionProvider(input: FactoryProviderInput): Action
     ci,
     stacking,
     carryChecks,
+    clearMergeWait: () => noteMergeWait(null),
   });
   const missingBase = pullRequest.missingBase;
   const { createPr } = createPullRequestStep(core, caps, {

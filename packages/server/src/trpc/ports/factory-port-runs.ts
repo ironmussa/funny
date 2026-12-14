@@ -18,7 +18,7 @@ import {
 import {
   publicApprovalRequest,
   withRunOffers,
-  withRunsOffers,
+  withRunsOffersAndWaits,
   type FactoryRunOffers,
 } from '../../services/factory/engine/index.js';
 import { readFactoryOutcomes } from '../../services/factory/outcomes/index.js';
@@ -329,6 +329,17 @@ function offered(
     .orElse(() => okAsync(withRunOffers(run, [run])));
 }
 
+/** A queue's runs with their offers and waits, and the lanes each run's lane conflicts with. */
+const withOffersAndConflicts = (rows: Array<FactoryRunView & { projectId: string }>) =>
+  withRunsOffersAndWaits(rows).then((offered) => withLaneConflicts(offered));
+
+/** A factory's runs with their offers and waits; none without a factory. */
+function listWithOffers(runs: FactoryPortDeps['runs'], factoryId: string | null) {
+  return factoryId
+    ? runs.list(factoryId).mapErr(storageFailure).map(withRunsOffersAndWaits)
+    : okAsync([]);
+}
+
 export type ControlledAction = ReturnType<typeof createRunControl>;
 
 /** The settings, incident, run and approval-request methods of the port. */
@@ -583,24 +594,19 @@ export function runPortMethods(
     },
 
     async activeRuns(userId) {
-      return runs.activeForOwner(userId).mapErr(storageFailure).map(withRunsOffers);
+      return runs.activeForOwner(userId).mapErr(storageFailure).map(withRunsOffersAndWaits);
     },
 
     async queueRuns(userId) {
       // A run in a lane carries the lanes its lane conflicts with (factory-lanes D7).
-      return runs
-        .queueForOwner(userId)
-        .mapErr(storageFailure)
-        .andThen((rows) => ResultAsync.fromSafePromise(withLaneConflicts(withRunsOffers(rows))));
+      return runs.queueForOwner(userId).mapErr(storageFailure).map(withOffersAndConflicts);
     },
 
     async runs(userId, projectId) {
       return settings
         .factoryId(userId, projectId)
         .mapErr(settingsFailure)
-        .andThen((factoryId) =>
-          factoryId ? runs.list(factoryId).mapErr(storageFailure).map(withRunsOffers) : okAsync([]),
-        );
+        .andThen((factoryId) => listWithOffers(runs, factoryId));
     },
   };
 }

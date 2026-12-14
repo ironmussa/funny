@@ -138,7 +138,7 @@ describe('factory flow runs across lanes (openspec factory-lanes 4.4)', () => {
         baseChanges: () => okAsync({ commits: [], files: [] }),
         mergeQueueRequired: () => okAsync(false),
         enqueue: () => okAsync({ kind: 'queued' as const }),
-        queueState: () => okAsync('merged' as const),
+        queueState: () => okAsync({ kind: 'merged' as const, position: null }),
         pullHead: (pr: { number: number }) =>
           okAsync({
             sha: `head-${pr.number}`,

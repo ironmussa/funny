@@ -25,6 +25,7 @@
 
 import type { BaseChanges, PullRequestFiles } from '@funny/core/github-app';
 import { sleep as interruptibleSleep } from '@funny/shared/async';
+import type { FactoryMergeWait } from '@funny/shared/contracts/factory-run-waits';
 import type { ActionResult } from '@funny/workflows/compiler';
 
 import type { FactoryPullRequestRef, FactoryPullRequests } from '../github/index.js';
@@ -94,8 +95,14 @@ export interface MergeLaneDeps {
   /** The run's branch (named in the feedback). */
   branch: string;
   signal: AbortSignal;
-  /** Wait for the checks of the pull request's head, as the flow's `wait_ci` does. */
-  waitChecks(): Promise<ActionResult>;
+  /** Wait for the checks of the pull request's head `head`, as the flow's `wait_ci` does. */
+  waitChecks(head: string): Promise<ActionResult>;
+  /**
+   * Record where the merge waits, for the board (openspec
+   * factory-run-vocabulary): the checks of a head it brought up to date, or
+   * GitHub's merge queue and the place there; null once it no longer waits.
+   */
+  noteWait?: (wait: FactoryMergeWait | null) => Promise<void>;
   sleep?: (ms: number, signal?: AbortSignal) => Promise<void>;
   now?: () => number;
 }
@@ -266,7 +273,11 @@ export function createMergeLane(deps: MergeLaneDeps) {
     const state = await deps.prs.queueState(pr);
     if (state.isOk()) {
       misses.count = 0;
-      return QUEUE_ENDS[state.value] ?? null;
+      const end = QUEUE_ENDS[state.value.kind] ?? null;
+      if (!end && state.value.kind === 'queued') {
+        await deps.noteWait?.({ kind: 'queue', position: state.value.position });
+      }
+      return end;
     }
     misses.count += 1;
     const passes = state.error.kind === 'github-error' && misses.count <= QUEUE_READ_RETRIES;
@@ -275,6 +286,15 @@ export function createMergeLane(deps: MergeLaneDeps) {
 
   /** Look at the queue until GitHub merges the pull request or takes it out. */
   async function followQueue(pr: FactoryPullRequestRef): Promise<QueueEnd> {
+    try {
+      return await watchQueue(pr);
+    } finally {
+      await deps.noteWait?.(null);
+    }
+  }
+
+  /** `followQueue`'s looks, until an end. */
+  async function watchQueue(pr: FactoryPullRequestRef): Promise<QueueEnd> {
     const started = now();
     const misses = { count: 0 };
     while (now() - started < QUEUE_TIMEOUT_MS) {
@@ -352,7 +372,8 @@ export function createMergeLane(deps: MergeLaneDeps) {
     baseRef: string,
     updated: string,
   ): Promise<UpToDate | null> {
-    const checks = await deps.waitChecks();
+    await deps.noteWait?.({ kind: 'ci', sha: updated, pendingChecks: [] });
+    const checks = await deps.waitChecks(updated).finally(() => deps.noteWait?.(null));
     if (checks.ok) return null;
     const verdict = checks.metadata?.verdict;
     if (verdict === 'conflict') return conflict(pr, baseRef, updated);

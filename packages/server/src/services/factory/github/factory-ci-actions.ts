@@ -105,6 +105,8 @@ export interface FactoryCiActionsDeps {
    * only when GitHub merged the PR; with auto-merge enabled it is not merged yet.
    */
   markMerged?: () => Promise<void>;
+  /** Each look of `waitCi` that found checks still running, with their names when GitHub gave them. */
+  onPending?: (checks: string[]) => Promise<void>;
 }
 
 const noPullRequest: CiActionResult = {
@@ -248,6 +250,7 @@ export function createFactoryCiActions(deps: FactoryCiActionsDeps) {
     const ci = await deps.prs.ciState(pr, required);
     if (ci.isErr())
       return { ok: false, error: ci.error.message, metadata: { kind: ci.error.kind } };
+    if (ci.value.kind === 'pending') await deps.onPending?.(ci.value.checks ?? []);
     return verdictOf(ci.value, elapsedMs) ?? timedOut(elapsedMs + intervalMs, timeoutMs);
   }
 

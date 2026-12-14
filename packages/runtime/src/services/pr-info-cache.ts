@@ -25,9 +25,13 @@ const PR_INFO_CACHE_TTL_MS = 60_000; // 1 minute
 // How long an expired answer may still be shown while a fresh lookup runs, so a
 // PR badge does not blink out every minute when its entry expires.
 const PR_INFO_STALE_MAX_MS = 10 * 60_000;
-// A merged or closed PR rarely changes, and a PR funny creates for the branch
-// invalidates the entry, so a terminal answer stays fresh as long as it is kept.
+// A closed PR rarely changes, and a PR funny creates for the branch invalidates
+// the entry, so a closed answer stays fresh as long as it is kept.
 const PR_INFO_TERMINAL_TTL_MS = PR_INFO_STALE_MAX_MS;
+// A merged PR never changes, so its answer is kept (and fresh) for the whole
+// runner session, until invalidatePRInfo drops it. Dropping it after
+// PR_INFO_STALE_MAX_MS made the commit graph show the merged branches again
+// every 10 minutes, until a new lookup hid them.
 // After a failed lookup (timeout on a busy runner, rate limit) the branch is not
 // looked up again for this long: retrying at once only adds load to the process
 // pool that made it time out. Callers get the last known answer meanwhile.
@@ -66,7 +70,17 @@ export function getCachedPR(projectPath: string, branch: string): BranchPRInfo |
 }
 
 function freshFor(data: BranchPRInfo | null): number {
+  if (isMerged(data)) return Number.POSITIVE_INFINITY;
   return data && data.prState !== 'OPEN' ? PR_INFO_TERMINAL_TTL_MS : PR_INFO_CACHE_TTL_MS;
+}
+
+function isMerged(data: BranchPRInfo | null): boolean {
+  return data?.prState === 'MERGED';
+}
+
+/** Whether an answer is too old to be shown at all (a merged one never is). */
+function tooOldToShow(entry: { data: BranchPRInfo | null; ts: number }, now: number): boolean {
+  return !isMerged(entry.data) && now - entry.ts >= PR_INFO_STALE_MAX_MS;
 }
 
 /** Whether the branch's last lookup failed recently enough not to retry yet. */
@@ -93,7 +107,7 @@ export function getLastKnownPR(
 function cachedEntry(projectPath: string, branch: string) {
   const key = prCacheKey(projectPath, branch);
   const cached = prInfoCache.get(key);
-  if (cached && Date.now() - cached.ts >= PR_INFO_STALE_MAX_MS) {
+  if (cached && tooOldToShow(cached, Date.now())) {
     prInfoCache.delete(key);
     return undefined;
   }
@@ -109,7 +123,7 @@ function storePR(key: string, data: BranchPRInfo | null): void {
 function dropExpired(): void {
   const now = Date.now();
   for (const [other, entry] of prInfoCache) {
-    if (now - entry.ts >= PR_INFO_STALE_MAX_MS) prInfoCache.delete(other);
+    if (tooOldToShow(entry, now)) prInfoCache.delete(other);
   }
   for (const [other, at] of failedAt) {
     if (now - at >= PR_FAILURE_BACKOFF_MS) failedAt.delete(other);
@@ -193,22 +207,23 @@ export async function getPRInfoCached(
  * caller can broadcast a follow-up WS event with the freshly-resolved PR info.
  * Deduped per (projectPath, branch) so concurrent thread switches don't pile
  * up `gh pr list` invocations: a caller that arrives while a lookup is in
- * flight joins it, and its `onUpdate` still runs when it lands.
+ * flight joins it, and its `onUpdate` still runs when it lands. The returned
+ * promise settles once the answer is cached and `onUpdate` ran; it never rejects.
  */
 export function schedulePRLookup(opts: {
   projectPath: string;
   branch: string;
   ghEnv?: Record<string, string>;
   onUpdate?: (pr: BranchPRInfo | null) => void;
-}): void {
+}): Promise<void> {
   const { projectPath, branch, ghEnv, onUpdate } = opts;
   const cached = getCachedPR(projectPath, branch);
   if (cached !== undefined) {
     onUpdate?.(cached);
-    return;
+    return Promise.resolve();
   }
-  if (inFailureBackoff(prCacheKey(projectPath, branch))) return;
-  fetchPR(projectPath, branch, ghEnv, true).then(
+  if (inFailureBackoff(prCacheKey(projectPath, branch))) return Promise.resolve();
+  return fetchPR(projectPath, branch, ghEnv, true).then(
     (pr) => onUpdate?.(pr),
     () => {}, // logged once by fetchPR
   );
@@ -219,14 +234,16 @@ export function schedulePRLookup(opts: {
  * branch of a commit graph. Below {@link BULK_LOOKUP_MIN_BRANCHES} misses each
  * branch goes through {@link schedulePRLookup}; above, one listing of the
  * repository's PRs answers them all. `onUpdate` runs per branch with its answer
- * (cached answers included), like {@link schedulePRLookup}'s.
+ * (cached answers included), like {@link schedulePRLookup}'s. The returned
+ * promise settles once every lookup has settled (stored and reported); it never
+ * rejects, so a caller may wait on it or ignore it.
  */
 export function schedulePRLookups(opts: {
   projectPath: string;
   branches: Iterable<string>;
   ghEnv?: Record<string, string>;
   onUpdate?: (branch: string, pr: BranchPRInfo | null) => void;
-}): void {
+}): Promise<void> {
   const { projectPath, ghEnv, onUpdate } = opts;
   const lookUp = (branch: string) =>
     schedulePRLookup({
@@ -237,17 +254,22 @@ export function schedulePRLookups(opts: {
     });
   // Cached answers and lookups already in flight go through the per-branch path.
   const misses: string[] = [];
+  const settled: Promise<void>[] = [];
   for (const branch of new Set(opts.branches)) {
     const key = prCacheKey(projectPath, branch);
-    if (getCachedPR(projectPath, branch) !== undefined || prFetchInflight.has(key)) lookUp(branch);
+    if (getCachedPR(projectPath, branch) !== undefined || prFetchInflight.has(key))
+      settled.push(lookUp(branch));
     else if (!inFailureBackoff(key)) misses.push(branch);
   }
   if (misses.length < BULK_LOOKUP_MIN_BRANCHES) {
-    for (const branch of misses) lookUp(branch);
-    return;
+    for (const branch of misses) settled.push(lookUp(branch));
+    return Promise.all(settled).then(
+      () => {},
+      () => {},
+    );
   }
   const startedAt = invalidations;
-  fetchRepoListing(projectPath, ghEnv, misses.length)?.then(
+  const listed = fetchRepoListing(projectPath, ghEnv, misses.length)?.then(
     (listing) => {
       if (invalidations !== startedAt) return;
       dropExpired();
@@ -263,6 +285,11 @@ export function schedulePRLookups(opts: {
       }
     },
     () => {}, // logged once by fetchRepoListing
+  );
+  if (listed) settled.push(listed);
+  return Promise.all(settled).then(
+    () => {},
+    () => {},
   );
 }
 

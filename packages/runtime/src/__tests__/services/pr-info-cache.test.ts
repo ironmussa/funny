@@ -127,6 +127,41 @@ describe('pr-info-cache', () => {
     }
   });
 
+  test('a merged PR is kept for the whole session, until invalidated', async () => {
+    vi.useFakeTimers();
+    try {
+      const merged = { ...PR, prState: 'MERGED' as const };
+      core.lookupPRForBranch.mockImplementation((_path: string, branch: string) =>
+        okAsync(branch === 'done' ? merged : PR),
+      );
+      await getPRInfoCached('/repo', 'done');
+      vi.advanceTimersByTime(24 * 60 * 60_000);
+      await getPRInfoCached('/repo', 'other'); // storing another answer sweeps old ones
+      expect(getCachedPR('/repo', 'done')).toEqual(merged);
+      expect(await getPRInfoCached('/repo', 'done')).toEqual(merged);
+      expect(core.lookupPRForBranch).toHaveBeenCalledTimes(2); // 'done' once, 'other' once
+
+      invalidatePRInfo('done');
+      expect(getCachedPR('/repo', 'done')).toBeUndefined();
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  test('a closed PR is still dropped once too old to show', async () => {
+    vi.useFakeTimers();
+    try {
+      core.lookupPRForBranch.mockImplementation(() =>
+        okAsync({ ...PR, prState: 'CLOSED' as const }),
+      );
+      await getPRInfoCached('/repo', 'gone');
+      vi.advanceTimersByTime(10 * 60_000);
+      expect(getLastKnownPR('/repo', 'gone')).toBeUndefined();
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
   test('invalidatePRInfo drops the branch so a newly created PR shows at once', async () => {
     core.lookupPRForBranch.mockReturnValueOnce(okAsync(null)).mockImplementation(() => okAsync(PR));
 
@@ -216,6 +251,24 @@ describe('schedulePRLookups', () => {
     expect(onUpdate).toHaveBeenCalledWith('b0', PR);
     expect(getCachedPR('/repo', 'b0')).toEqual(PR);
     expect(getCachedPR('/repo', 'b1')).toBeNull(); // a complete listing confirms "no PR"
+  });
+
+  test('settles once its lookups are stored, and never rejects', async () => {
+    const { lookup, resolve } = deferredLookup();
+    core.lookupPRForBranch.mockReturnValueOnce(lookup);
+    core.lookupPRForBranch.mockReturnValueOnce(errAsync(processError('gh failed', 1, 'boom')));
+    let settled = false;
+
+    const done = schedulePRLookups({ projectPath: '/repo', branches: branches(2) }).then(() => {
+      settled = true;
+    });
+    await Promise.resolve();
+    expect(settled).toBe(false);
+    resolve(PR);
+    await done;
+
+    expect(getCachedPR('/repo', 'b0')).toEqual(PR);
+    expect(getCachedPR('/repo', 'b1')).toBeUndefined(); // the failure is not cached
   });
 
   test('a few branches keep the per-branch lookup', async () => {

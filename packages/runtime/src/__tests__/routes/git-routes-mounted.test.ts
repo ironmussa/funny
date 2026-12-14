@@ -175,16 +175,17 @@ mock.module('../../routes/git/helpers.js', () => {
       branches: Iterable<string>;
       ghEnv?: Record<string, string>;
       onUpdate?: (branch: string, pr: unknown) => void;
-    }) => {
-      for (const branch of opts.branches) {
-        mocks.schedulePRLookup({
-          projectPath: opts.projectPath,
-          branch,
-          ghEnv: opts.ghEnv,
-          onUpdate: (pr: unknown) => opts.onUpdate?.(branch, pr),
-        });
-      }
-    },
+    }) =>
+      Promise.all(
+        [...opts.branches].map((branch) =>
+          mocks.schedulePRLookup({
+            projectPath: opts.projectPath,
+            branch,
+            ghEnv: opts.ghEnv,
+            onUpdate: (pr: unknown) => opts.onUpdate?.(branch, pr),
+          }),
+        ),
+      ).then(() => {}),
     emitPRUpdateForThread: mocks.emitPRUpdateForThread,
   };
 });
@@ -1731,6 +1732,30 @@ describe('gitRoutes (mounted)', () => {
       // A second change in the same request does not reload the graph again.
       lookupFor('feat/done').onUpdate(pr(7, 'OPEN'));
       expect(emit).toHaveBeenCalledTimes(1);
+      emit.mockRestore();
+    });
+
+    test('waits for a branch never looked up instead of drawing it and reloading', async () => {
+      // A cold cache (e.g. after a runner restart): no answer for the branch yet.
+      mocks.listBranchRefs.mockReturnValueOnce(
+        okAsync([{ ref: 'refs/heads/feat/done', tip: 'd1' }]),
+      );
+      let known: ReturnType<typeof pr> | undefined;
+      mocks.getCachedPR.mockReturnValue(undefined);
+      mocks.getLastKnownPR.mockImplementation(() => known);
+      mocks.schedulePRLookup.mockImplementationOnce(
+        async (opts: { onUpdate?: (p: unknown) => void }) => {
+          await new Promise((resolve) => setTimeout(resolve, 10)); // gh answers
+          known = pr(7, 'MERGED');
+          opts.onUpdate?.(known);
+        },
+      );
+      const emit = vi.spyOn(wsBroker, 'emitToUser').mockImplementation(() => {});
+
+      await makeApp().request('/api/git/project/p1/graph-log?hideMerged=true');
+
+      expect(excludedRefs()).toEqual(['refs/heads/feat/done']);
+      expect(emit).not.toHaveBeenCalled(); // answered filtered: nothing to reload
       emit.mockRestore();
     });
 

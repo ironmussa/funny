@@ -1734,7 +1734,8 @@
     "compactConfirmTitle": "Compact conversation?",
     "compactConfirmBody": "This summarizes the current conversation to free up context. Earlier messages are condensed and the full detail is no longer available to the agent.",
     "compactConfirmAction": "Compact",
-    "agentProfileHint": "This project's execution profile. Change it in Settings > Agent Profiles."
+    "agentProfileHint": "The execution profile this project's messages run with, as in Settings > Agent Profiles.",
+    "agentProfileRunnerDefault": "Runner default"
   },
   "switchBranch": {
     "title": "Switch branch",

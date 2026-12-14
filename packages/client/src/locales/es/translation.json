@@ -1727,7 +1727,8 @@
     "compactConfirmTitle": "¿Compactar la conversación?",
     "compactConfirmBody": "Esto resume la conversación actual para liberar contexto. Los mensajes anteriores se condensan y el detalle completo deja de estar disponible para el agente.",
     "compactConfirmAction": "Compactar",
-    "agentProfileHint": "Perfil de ejecución de este proyecto. Cámbialo en Ajustes > Perfiles de agente."
+    "agentProfileHint": "Perfil de ejecución con el que corren los mensajes de este proyecto, como en Ajustes > Perfiles de agente.",
+    "agentProfileRunnerDefault": "Predeterminado del runner"
   },
   "switchBranch": {
     "title": "Cambiar rama",

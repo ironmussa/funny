@@ -211,6 +211,23 @@ export const githubApi = {
       `/github/actions/job-log?${new URLSearchParams({ projectId, jobId: String(jobId) })}`,
     ),
 
+  /** Mark as open or closed, label or assign several pull requests at once. */
+  githubBulkPRs: (
+    projectId: string,
+    prNumbers: number[],
+    action: import('@funny/shared/contracts/github-prs').PRBulkAction,
+  ) =>
+    request<import('@funny/shared/contracts/github-prs').PRBulkResult>('/github/prs-bulk', {
+      method: 'POST',
+      body: JSON.stringify({ projectId, prNumbers, action }),
+    }),
+
+  githubDeleteActionRun: (projectId: string, runId: number) =>
+    request<{ ok: boolean }>('/github/actions/run-delete', {
+      method: 'POST',
+      body: JSON.stringify({ projectId, runId }),
+    }),
+
   githubRerunFailedJobs: (projectId: string, runId: number) =>
     request<{ ok: boolean }>('/github/actions/rerun-failed', {
       method: 'POST',

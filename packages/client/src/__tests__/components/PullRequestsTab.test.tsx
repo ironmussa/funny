@@ -21,6 +21,7 @@ const apiMock = (() => ({
   githubPRFilterOptions: vi.fn(),
   githubPRs: vi.fn(),
   githubPRsSearch: vi.fn(),
+  githubBulkPRs: vi.fn(),
 }))();
 const githubApiMock = (() => ({
   githubPRDetail: vi.fn(),
@@ -329,6 +330,57 @@ describe('PullRequestsTab', () => {
     expect(await screen.findByText('No pull requests match these filters')).toBeInTheDocument();
     expect(apiMock.githubPRs.mock.calls.length).toBe(calls);
     expect(apiMock.githubPRsSearch).not.toHaveBeenCalled();
+  });
+
+  test('selecting pull requests swaps the filters for GitHub-style bulk actions', async () => {
+    apiMock.githubPRFilterOptions.mockReturnValue(
+      okAsync({
+        labels: [{ name: 'bug', color: 'ff0000' }],
+        users: [{ login: 'octo', avatar_url: '' }],
+      }),
+    );
+    apiMock.githubPRs.mockReturnValue(
+      okAsync({
+        prs: [
+          makePR(),
+          makePR({
+            number: 52,
+            html_url: 'https://github.com/acme/repo/pull/52',
+            head: { ref: 'other-branch', label: 'acme:other-branch' },
+          }),
+        ],
+        hasMore: false,
+        owner: 'acme',
+        repo: 'repo',
+      }),
+    );
+    apiMock.githubBulkPRs.mockReturnValue(okAsync({ updated: [51, 52], failed: [] }));
+    renderWithProviders(
+      <ThreadProvider threadId="thread-pr">
+        <PullRequestsTab visible />
+      </ThreadProvider>,
+    );
+    await screen.findByTestId('pr-item-52');
+    expect(screen.queryByTestId('prs-selection-bar')).toBeNull();
+
+    fireEvent.click(screen.getByTestId('pr-select-52'));
+    expect(screen.getByTestId('prs-selection-bar')).toBeInTheDocument();
+    expect(screen.getByTestId('prs-select-all')).toHaveAttribute('aria-checked', 'mixed');
+
+    fireEvent.click(screen.getByTestId('prs-select-all'));
+    expect(screen.getByTestId('prs-select-all')).toHaveAttribute('aria-checked', 'true');
+
+    fireEvent.click(screen.getByTestId('prs-bulk-mark-as'));
+    fireEvent.click(await screen.findByTestId('prs-bulk-close'));
+    await waitFor(() =>
+      expect(apiMock.githubBulkPRs).toHaveBeenCalledWith(
+        'project-1',
+        expect.arrayContaining([51, 52]),
+        { kind: 'close' },
+      ),
+    );
+    // GitHub answered: the selection is cleared and the filters come back.
+    await waitFor(() => expect(screen.queryByTestId('prs-selection-bar')).toBeNull());
   });
 
   test('loads open pull requests by default without branch toolbar controls', async () => {

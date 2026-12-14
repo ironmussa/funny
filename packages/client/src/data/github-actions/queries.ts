@@ -76,3 +76,27 @@ export function refreshActionRuns(
     .fetchQuery({ ...actionRunsQuery(projectId, shown), staleTime: 0 })
     .catch(() => undefined);
 }
+
+/**
+ * Drop a deleted run from every cached run list of the project. The lists are
+ * not re-read at once: the runner's GitHub cache may still hold the run for a
+ * few seconds, and the next poll (after `RUNS_STALE_MS`) reads past it.
+ */
+export function forgetActionRun(
+  projectId: string,
+  runId: number,
+  layer: DataLayer = getDataLayer(),
+): void {
+  if (layer.disposed) return;
+  layer.queryClient.setQueriesData<ActionRunsPage>(
+    { queryKey: actionRunsKey(projectId) },
+    (page) =>
+      page && page.runs.some((run) => run.id === runId)
+        ? {
+            ...page,
+            runs: page.runs.filter((run) => run.id !== runId),
+            total_count: Math.max(0, page.total_count - 1),
+          }
+        : page,
+  );
+}

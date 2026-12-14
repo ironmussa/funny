@@ -1,7 +1,8 @@
 /**
  * GitHub Actions for the review pane's Actions tab: the repository's workflow
- * runs, a run's jobs and steps, the end of a failed job's log, and re-running
- * a run's failed jobs. Everything goes out with the caller's own GitHub token
+ * runs, a run's jobs and steps, the end of a failed job's log, re-running
+ * a run's failed jobs and deleting a finished run (recorded as a `github.write`
+ * activity). Everything goes out with the caller's own GitHub token
  * (`githubRepoFor`); the list and job reads go through `githubApiFetch`, whose
  * ETag cache makes an unchanged poll free against the rate limit.
  */
@@ -21,6 +22,7 @@ import { z } from 'zod';
 
 import { log } from '../../lib/logger.js';
 import { isNumber, isString } from '../../lib/value-guards.js';
+import { recordedGithubWrite } from '../../services/github-write-activity.js';
 import type { HonoEnv } from '../../types/hono-env.js';
 import { parseJsonBody, parseQuery } from '../../validation/request.js';
 import { fetchAllPages, GITHUB_API, githubApiFetch, githubRepoFor } from './helpers.js';
@@ -36,6 +38,25 @@ function upstreamFailure(c: Context<HonoEnv>, action: string, failure: number | 
   const detail = isNumber(failure) ? { status: failure } : { error: failure.message };
   log.warn('github actions request failed', { namespace: 'github-actions', action, ...detail });
   const message = isNumber(failure) ? `GitHub API error: ${failure}` : failure.message;
+  return c.json({ error: message }, 502);
+}
+
+/**
+ * GitHub refused a write (re-run, delete): its message, with 403 (the token
+ * cannot write Actions) and 409 (the run is still in progress) passed through
+ * and anything else answered as 502.
+ */
+async function writeRefused(c: Context<HonoEnv>, action: string, res: Response) {
+  // SAFETY: a GitHub error response carries an optional `message`; a body that
+  // is not JSON becomes `{}` and the status is used instead.
+  const body = (await res.json().catch(() => ({}))) as { message?: string };
+  const message = body.message || `GitHub API error: ${res.status}`;
+  if (res.status === 403 || res.status === 409) return c.json({ error: message }, res.status);
+  log.warn('github actions request failed', {
+    namespace: 'github-actions',
+    action,
+    status: res.status,
+  });
   return c.json({ error: message }, 502);
 }
 
@@ -85,6 +106,9 @@ function mapActionRun(run: any): ActionRun {
     head_sha: text(run.head_sha),
     html_url: text(run.html_url),
     actor: run.actor ? { login: run.actor.login, avatar_url: run.actor.avatar_url } : null,
+    pull_request_number: Array.isArray(run.pull_requests)
+      ? (run.pull_requests.map((pr: any) => pr?.number).find(isNumber) ?? null)
+      : null,
     created_at: text(run.created_at),
     run_started_at: textOrNull(run.run_started_at),
     updated_at: text(run.updated_at),
@@ -291,19 +315,53 @@ actionRoutes.post('/actions/rerun-failed', async (c) => {
       { method: 'POST' },
     );
     if (res.ok) return c.json({ ok: true });
-    // SAFETY: a GitHub error response carries an optional `message`; a body that
-    // is not JSON becomes `{}` and the status text is used instead.
-    const body = (await res.json().catch(() => ({}))) as { message?: string };
-    const message = body.message || `GitHub API error: ${res.status}`;
-    // 403: the token cannot write Actions; 409: the run is still in progress.
-    if (res.status === 403 || res.status === 409) return c.json({ error: message }, res.status);
-    log.warn('github actions request failed', {
-      namespace: 'github-actions',
-      action: 'rerun-failed',
-      status: res.status,
-    });
-    return c.json({ error: message }, 502);
+    return writeRefused(c, 'rerun-failed', res);
   } catch (error: any) {
     return upstreamFailure(c, 'rerun-failed', error);
   }
+});
+
+// ── POST /actions/run-delete — delete a finished run ──────
+
+const runDeleteBodySchema = z.object({
+  projectId: z.string().min(1),
+  runId: z.coerce.number().int().positive(),
+});
+
+async function deleteRun(
+  c: Context<HonoEnv>,
+  repo: { owner: string; repo: string; token: string },
+  runId: number,
+): Promise<Response> {
+  try {
+    const res = await githubApiFetch(
+      `/repos/${repo.owner}/${repo.repo}/actions/runs/${runId}`,
+      repo.token,
+      { method: 'DELETE' },
+    );
+    if (res.ok) return c.json({ ok: true, runId });
+    return writeRefused(c, 'run-delete', res);
+  } catch (error: any) {
+    return upstreamFailure(c, 'run-delete', error);
+  }
+}
+
+actionRoutes.post('/actions/run-delete', async (c) => {
+  const parsed = await parseJsonBody(c, runDeleteBodySchema);
+  if (parsed.isErr()) return c.json({ error: 'projectId and runId are required' }, 400);
+  const { projectId, runId } = parsed.value;
+
+  const repo = await githubRepoFor(c, projectId);
+  if (repo instanceof Response) return repo;
+
+  return recordedGithubWrite(
+    {
+      userId: c.get('userId'),
+      projectId,
+      title: `Delete workflow run ${runId}`,
+      input: { action: 'run-delete', runId, repo: `${repo.owner}/${repo.repo}` },
+      effectsOf: () => [{ effect: 'workflow-run-deleted', target: String(runId) }],
+    },
+    () => deleteRun(c, repo, runId),
+  );
 });

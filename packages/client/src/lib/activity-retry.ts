@@ -77,7 +77,11 @@ const RETRY_TARGETS = new Map<string, RetryTarget>(
       if (!activity.projectId) return false;
       deps.navigate(buildPath(`/projects/${activity.projectId}`));
       // A pull request write is redone from its pull request; a publish or an issue delete from the project.
-      if (activity.input.action === 'pr-merge' || activity.input.action === 'pr-revert-file') {
+      if (
+        activity.input.action === 'pr-merge' ||
+        activity.input.action === 'pr-revert-file' ||
+        activity.input.action === 'pr-bulk'
+      ) {
         deps.openPullRequests();
       }
       return true;

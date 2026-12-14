@@ -6,7 +6,7 @@ import { ok } from 'neverthrow';
 
 /**
  * The Actions tab routes: the run list (and the filters it forwards), a run's
- * jobs, the end of a failed job's log, and re-running failed jobs.
+ * jobs, the end of a failed job's log, re-running failed jobs and deleting a run.
  */
 
 const mocks = (() => ({
@@ -21,6 +21,9 @@ mock.module('../../services/service-registry.js', () => ({
     profile: { getGithubToken: mocks.getGithubToken },
   }),
 }));
+
+const recordActivity = vi.fn(async () => {});
+mock.module('../../services/activity-tracker.js', () => ({ recordActivity }));
 
 const actualFunnyCoreGit = { ...(await import('@funny/core/git')) };
 mock.module('@funny/core/git', () => ({
@@ -67,6 +70,7 @@ const RAW_RUN = {
   head_sha: 'abc123',
   html_url: 'https://github.com/acme/repo/actions/runs/11',
   actor: { login: 'alice', avatar_url: 'a.png', id: 9 },
+  pull_requests: [{ number: 650, head: { ref: 'feat/x' } }],
   created_at: 'c',
   run_started_at: 's',
   updated_at: 'u',
@@ -110,6 +114,7 @@ describe('GET /actions/runs', () => {
           head_sha: 'abc123',
           html_url: 'https://github.com/acme/repo/actions/runs/11',
           actor: { login: 'alice', avatar_url: 'a.png' },
+          pull_request_number: 650,
           created_at: 'c',
           run_started_at: 's',
           updated_at: 'u',
@@ -262,6 +267,52 @@ describe('POST /actions/rerun-failed', () => {
     const res = await post({ projectId: 'p-1', runId: 11 });
     expect(res.status).toBe(403);
     expect(await res.json()).toEqual({ error: 'Resource not accessible by integration' });
+  });
+
+  test('requires a run id', async () => {
+    const res = await post({ projectId: 'p-1' });
+    expect(res.status).toBe(400);
+    expect(fetchMock).not.toHaveBeenCalled();
+  });
+});
+
+describe('POST /actions/run-delete', () => {
+  const post = (body: unknown) =>
+    app().request('/gh/actions/run-delete', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(body),
+    });
+
+  test('deletes the run on GitHub and records a github.write activity', async () => {
+    fetchMock.mockResolvedValue(new Response(null, { status: 204 }));
+    const res = await post({ projectId: 'p-1', runId: 11 });
+    expect(res.status).toBe(200);
+    const [url, init] = fetchMock.mock.calls[0];
+    expect(String(url)).toBe('https://api.github.com/repos/acme/repo/actions/runs/11');
+    expect(init?.method).toBe('DELETE');
+    expect(recordActivity).toHaveBeenCalledWith(
+      expect.objectContaining({
+        kind: 'github.write',
+        input: { action: 'run-delete', runId: 11, repo: 'acme/repo' },
+      }),
+      {
+        ok: true,
+        effects: [{ effect: 'workflow-run-deleted', target: '11' }],
+        resultRef: undefined,
+      },
+    );
+  });
+
+  test("passes GitHub's 409 through for a run still in progress, recorded as failed", async () => {
+    fetchMock.mockResolvedValue(json({ message: 'Cannot delete a running workflow' }, 409));
+    const res = await post({ projectId: 'p-1', runId: 11 });
+    expect(res.status).toBe(409);
+    expect(await res.json()).toEqual({ error: 'Cannot delete a running workflow' });
+    expect(recordActivity).toHaveBeenCalledWith(expect.anything(), {
+      ok: false,
+      error: 'Cannot delete a running workflow',
+    });
   });
 
   test('requires a run id', async () => {

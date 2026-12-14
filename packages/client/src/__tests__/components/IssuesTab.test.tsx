@@ -216,7 +216,7 @@ describe('IssuesTab remote checks', () => {
     );
     const view = renderWithProviders(<IssuesTab visible />);
     expect(await screen.findByTestId('issue-item-1')).toHaveTextContent('Fix connection');
-    const githubLink = screen.getByTestId('issue-number-1-external');
+    const githubLink = screen.getByTestId('issue-number-1');
     expect(githubLink).toHaveAttribute('href', 'https://github.com/acme/repo/issues/1');
     expect(githubLink).toHaveAttribute('target', '_blank');
     await waitFor(() => expect(apiMock.githubIssuesEnriched).toHaveBeenCalled());
@@ -329,24 +329,19 @@ describe('IssuesTab remote checks', () => {
     expect(meta).toContainElement(tags);
     expect(tags).not.toHaveClass('ml-auto');
     expect(tags).toHaveClass('flex', 'gap-1');
-    // Who opened it is the author chip (avatar + login), linking to their GitHub profile.
-    expect(meta).toHaveTextContent(/^#8O?octo opened \S+ agoready-for-agent$/);
-    const author = within(meta).getByTestId('author-badge');
-    expect(author).toHaveTextContent(/octo$/);
+    // Who opened it is plain text, as on GitHub: no chips, no avatar.
+    expect(meta).toHaveTextContent(/^octo opened \S+ agoready-for-agent$/);
+    expect(within(meta).queryByTestId('author-badge')).toBeNull();
+    const author = within(meta).getByTestId('issue-author-8');
+    expect(author).toHaveTextContent('octo');
     expect(author).toHaveAttribute('href', 'https://github.com/octo');
     expect(author).toHaveAttribute('target', '_blank');
-    // The number sits in the factory board's issue chip: monospace and muted.
-    const number = within(meta).getByTestId('issue-number-8');
+    // The number opens the title, linking to the issue on GitHub; the meta line has no chip.
+    const number = screen.getByTestId('issue-number-8');
+    expect(meta).not.toContainElement(number);
+    expect(screen.getByTestId('issue-title-8').parentElement).toContainElement(number);
     expect(number).toHaveTextContent('#8');
-    expect(number.querySelector('.font-mono')).not.toBeNull();
-    expect(number).toHaveClass('text-muted-foreground');
-    // The row's leading icon already shows the state: the chip repeats no icon.
-    expect(number.querySelector('svg')).toBeNull();
-    // The number chip carries the link to the issue on GitHub.
-    expect(within(meta).getByTestId('issue-number-8-external')).toHaveAttribute(
-      'href',
-      'https://github.com/acme/repo/issues/8',
-    );
+    expect(number).toHaveAttribute('href', 'https://github.com/acme/repo/issues/8');
     // The row shows no comment counter, even for an issue with comments.
     expect(screen.queryByTestId('issue-comments-8')).toBeNull();
   });

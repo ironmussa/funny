@@ -123,6 +123,22 @@ function threadItemAreEqual(prev: ThreadItemProps, next: ThreadItemProps): boole
   return threadsVisuallyEqual(prev.thread, next.thread);
 }
 
+/** The height of the title's line (`text-sm leading-tight`), so the time lines up with the title. */
+const TITLE_LINE_HEIGHT = 'h-[1.09375rem]';
+
+/**
+ * The row's time, smaller than the title but on the title's baseline: an outer
+ * line box of the title's font and line height (`text-sm leading-tight`), whose
+ * strut sets the baseline, holding the smaller text inline.
+ */
+function TimeOnTitleLine({ className, children }: { className?: string; children: ReactNode }) {
+  return (
+    <span className={cn('block text-sm leading-tight whitespace-nowrap', className)}>
+      <span className="text-xs tabular-nums">{children}</span>
+    </span>
+  );
+}
+
 /** The tone of the label a row shows in place of its time while its factory run is active. */
 const ACTIVITY_TIME_TONE: Record<ThreadActivityView['activity'], string> = {
   none: 'text-muted-foreground',
@@ -169,6 +185,8 @@ function StopFactoryRunItem({
 interface ThreadItemActionsProps {
   thread: Thread;
   displayTime: string;
+  /** The row is the open thread: the overlaid menu takes the selected row's background. */
+  isSelected: boolean;
   isBusy: boolean;
   isRunning: boolean;
   activity: ThreadActivityView;
@@ -356,6 +374,7 @@ function LifecycleMenuItems({
 function ThreadItemActions({
   thread,
   displayTime,
+  isSelected,
   isBusy,
   isRunning,
   activity,
@@ -372,50 +391,58 @@ function ThreadItemActions({
 
   return (
     <HoverTimeMenu
-      time={
-        <span className="text-muted-foreground text-2xs block h-4 leading-4">{displayTime}</span>
-      }
+      time={<TimeOnTitleLine className="text-muted-foreground pr-1">{displayTime}</TimeOnTitleLine>}
       open={openDropdown}
       group="thread"
-      className="min-w-10"
+      layout="overlay"
+      // One title line high (`text-sm leading-tight`): the time and the hover icons
+      // sit centered on the title, not on the whole two-line row.
+      className={TITLE_LINE_HEIGHT}
+      // The menu covers the end of the title: an opaque background of the row's color
+      // (the hovered row's `bg-accent/50` laid on the sidebar, or the selected row's).
+      menuSurface={isSelected ? 'selected' : 'sidebar'}
     >
-      <PinButton thread={thread} onPin={onPin} />
-      {/* Same gate as Archive: the lister offers it only to who may change the thread. */}
-      <MoveToDoneButton thread={thread} canChange={!!onArchive} isBusy={isBusy} />
-      <DropdownMenu onOpenChange={handleDropdownChange}>
-        <DropdownMenuTrigger asChild>
-          <Button
-            variant="muted"
-            size="icon-xs"
-            aria-label={t('sidebar.threadActions', 'Thread actions')}
-            data-testid={`thread-item-more-${thread.id}`}
-            onClick={(e) => e.stopPropagation()}
-          >
-            <MoreVertical className="icon-sm" />
-          </Button>
-        </DropdownMenuTrigger>
-        <DropdownMenuContent align="start" side="bottom">
-          <ThreadOpenMenuItems thread={thread} />
-          {canConvertToWorktree(thread) && !isBusy && (
-            <BranchMenuItems thread={thread} onCreateBranch={onCreateBranch} />
-          )}
-          <LifecycleMenuItems
-            thread={thread}
-            activity={activity}
-            isBusy={isBusy}
-            isRunning={isRunning}
-            onRename={onRename}
-            onArchive={onArchive}
-            onDelete={onDelete}
-          />
-          {extraMenuItems && (
-            <>
-              <DropdownMenuSeparator />
-              {extraMenuItems}
-            </>
-          )}
-        </DropdownMenuContent>
-      </DropdownMenu>
+      <div
+        className={cn('flex items-center gap-0.5 rounded-md pl-1', !isSelected && 'bg-accent/50')}
+      >
+        <PinButton thread={thread} onPin={onPin} />
+        {/* Same gate as Archive: the lister offers it only to who may change the thread. */}
+        <MoveToDoneButton thread={thread} canChange={!!onArchive} isBusy={isBusy} />
+        <DropdownMenu onOpenChange={handleDropdownChange}>
+          <DropdownMenuTrigger asChild>
+            <Button
+              variant="muted"
+              size="icon-xs"
+              aria-label={t('sidebar.threadActions', 'Thread actions')}
+              data-testid={`thread-item-more-${thread.id}`}
+              onClick={(e) => e.stopPropagation()}
+            >
+              <MoreVertical className="icon-sm" />
+            </Button>
+          </DropdownMenuTrigger>
+          <DropdownMenuContent align="start" side="bottom">
+            <ThreadOpenMenuItems thread={thread} />
+            {canConvertToWorktree(thread) && !isBusy && (
+              <BranchMenuItems thread={thread} onCreateBranch={onCreateBranch} />
+            )}
+            <LifecycleMenuItems
+              thread={thread}
+              activity={activity}
+              isBusy={isBusy}
+              isRunning={isRunning}
+              onRename={onRename}
+              onArchive={onArchive}
+              onDelete={onDelete}
+            />
+            {extraMenuItems && (
+              <>
+                <DropdownMenuSeparator />
+                {extraMenuItems}
+              </>
+            )}
+          </DropdownMenuContent>
+        </DropdownMenu>
+      </div>
     </HoverTimeMenu>
   );
 }
@@ -476,6 +503,7 @@ function useStickyGitStatus(gitStatus?: GitStatusInfo) {
 interface ThreadItemTrailingProps {
   thread: Thread;
   displayTime: string;
+  isSelected: boolean;
   activity: ThreadActivityView;
   hideActions: boolean;
   onRename?: () => void;
@@ -498,16 +526,13 @@ function ThreadItemTrailing({
   const isBusy =
     isRunning || thread.status === 'setting_up' || actions.activity.activity === 'factory';
   return (
-    <div className="flex shrink-0 items-center gap-1.5 py-1 pr-1.5 pl-2">
+    <div className="flex shrink-0 items-start gap-1.5 pt-1.5 pr-1.5 pl-2">
       {hideActions ? (
-        <span
-          className={cn(
-            'h-4 min-w-10 text-right text-xs leading-4',
-            ACTIVITY_TIME_TONE[actions.activity.activity],
-          )}
+        <TimeOnTitleLine
+          className={cn('min-w-10 text-right', ACTIVITY_TIME_TONE[actions.activity.activity])}
         >
           {displayTime}
-        </span>
+        </TimeOnTitleLine>
       ) : (
         <ThreadItemActions
           thread={thread}
@@ -638,6 +663,7 @@ export const ThreadItem = memo(function ThreadItem({
       <ThreadItemTrailing
         thread={thread}
         displayTime={displayTime}
+        isSelected={isSelected}
         activity={activity}
         hideActions={hideActions}
         onRename={handleRename}

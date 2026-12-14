@@ -356,7 +356,6 @@ export function ThreadItemMetaRow(props: ThreadItemMetaRowProps) {
               showDiffStats={false}
               showPRBadge={false}
               showTooltips={false}
-              compact
               worktreeIcon={props.worktreeIcon}
               query={search}
               data-testid={`thread-powerline-${thread.id}`}
@@ -367,6 +366,7 @@ export function ThreadItemMetaRow(props: ThreadItemMetaRowProps) {
               gitStatus={gitStatus}
               id={thread.id}
               testIdPrefix="thread-git"
+              diff="icon"
               prTestId={`thread-pr-badge-${thread.id}`}
               projectId={thread.projectId || undefined}
             />

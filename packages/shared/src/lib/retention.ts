@@ -10,6 +10,10 @@
 export const CAPTURE_RETENTION_ENV = 'FUNNY_CAPTURE_RETENTION_DAYS';
 export const DEFAULT_CAPTURE_RETENTION_DAYS = 14;
 
+/** Days a browser session's download is kept (openspec `browser-downloads`). */
+export const DOWNLOAD_RETENTION_ENV = 'FUNNY_DOWNLOAD_RETENTION_DAYS';
+export const DEFAULT_DOWNLOAD_RETENTION_DAYS = 7;
+
 /** Days a rotated log file is kept. */
 export const LOG_RETENTION_ENV = 'FUNNY_LOG_RETENTION_DAYS';
 export const DEFAULT_LOG_RETENTION_DAYS = 7;
@@ -24,6 +28,12 @@ export function captureRetentionDays(
   env: Record<string, string | undefined> = process.env,
 ): number {
   return readDays(env[CAPTURE_RETENTION_ENV], DEFAULT_CAPTURE_RETENTION_DAYS);
+}
+
+export function downloadRetentionDays(
+  env: Record<string, string | undefined> = process.env,
+): number {
+  return readDays(env[DOWNLOAD_RETENTION_ENV], DEFAULT_DOWNLOAD_RETENTION_DAYS);
 }
 
 export function logRetentionDays(env: Record<string, string | undefined> = process.env): number {

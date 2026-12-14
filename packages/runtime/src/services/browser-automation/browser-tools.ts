@@ -26,6 +26,7 @@ import { log } from '../../lib/logger.js';
 import { metric } from '../../lib/telemetry.js';
 import { browserSessionManager, type BrowserSession } from '../browser-session-manager.js';
 import { USER_CONTROL_GRACE_MS } from '../browser-session/control.js';
+import { downloadNote } from '../browser-session/downloads.js';
 import { applyScreencast } from '../browser-session/stream-settings.js';
 import type { ViewportRecorder } from './recorder.js';
 import type { RefCheck } from './snapshot-refs.js';
@@ -114,7 +115,10 @@ function run(
   return ResultAsync.fromPromise(fn(), toToolError)
     .map((content) => {
       metric('browser_tool.calls', 1, { type: 'sum', attributes: { tool, outcome: 'ok' } });
-      return content;
+      // Downloads that started or ended since the last call (openspec `browser-downloads`).
+      const session = browserSessionManager.findByThread(ctx.userId, ctx.threadId);
+      const downloads = session ? downloadNote(session.downloads.takeUnreported()) : null;
+      return downloads ? [...content, text(downloads)] : content;
     })
     .mapErr((error) => {
       metric('browser_tool.calls', 1, { type: 'sum', attributes: { tool, outcome: error.code } });

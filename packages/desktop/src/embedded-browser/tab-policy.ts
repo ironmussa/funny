@@ -120,3 +120,19 @@ export function pickTabSession<S>(
   if (!browserContextId) return persistentSession();
   return ephemeralSessions.get(browserContextId);
 }
+
+/** Electron's `DownloadItem` states, as its `updated` and `done` events report them. */
+export type ElectronDownloadState = 'progressing' | 'interrupted' | 'completed' | 'cancelled';
+
+/**
+ * The CDP `Browser.downloadProgress` state of an Electron download: in
+ * progress until `done`, then completed or canceled (an interrupted download
+ * that ends is reported as canceled; CDP has no failed state).
+ */
+export function cdpDownloadState(
+  state: ElectronDownloadState,
+  done: boolean,
+): 'inProgress' | 'completed' | 'canceled' {
+  if (!done) return 'inProgress';
+  return state === 'completed' ? 'completed' : 'canceled';
+}

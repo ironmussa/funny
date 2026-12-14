@@ -4,8 +4,16 @@ import type { AddressInfo } from 'node:net';
 import type { Duplex } from 'node:stream';
 
 import { WebSocketServer, type WebSocket } from 'ws';
-import { z } from 'zod';
 
+import {
+  cdpRequestSchema,
+  targetIdParamsSchema,
+  sessionIdParamsSchema,
+  contextIdParamsSchema,
+  createTargetParamsSchema,
+  downloadBehaviorParamsSchema,
+  setCookiesParamsSchema,
+} from './cdp-params.js';
 import { fromCdpCookie, toCdpCookie } from './cookies.js';
 import { removeRelayDescriptor, writeRelayDescriptor } from './descriptor.js';
 import { parseRelayPath, scopeAdapterToProfile } from './profile-scope.js';
@@ -14,67 +22,12 @@ import {
   DEFAULT_PROFILE_KEY,
   MAX_RELAY_MESSAGE_BYTES,
   type CdpCookieParam,
-  type CdpJsonValue,
   type CdpPayload,
   type RelayAdapter,
   type RelayDescriptor,
   type RelayTab,
   type RelayTargetInfo,
 } from './types.js';
-
-const cdpJsonValueSchema: z.ZodType<CdpJsonValue> = z.lazy(() =>
-  z.union([
-    z.string(),
-    z.number(),
-    z.boolean(),
-    z.null(),
-    z.array(cdpJsonValueSchema),
-    z.record(z.string(), cdpJsonValueSchema),
-  ]),
-);
-
-const cdpRequestSchema = z.object({
-  id: z.number().int(),
-  method: z.string().min(1),
-  params: z.record(z.string(), cdpJsonValueSchema).optional(),
-  sessionId: z.string().optional(),
-});
-
-const targetIdParamsSchema = z.object({ targetId: z.string().optional() }).passthrough();
-const sessionIdParamsSchema = z.object({ sessionId: z.string().optional() }).passthrough();
-const contextIdParamsSchema = z.object({ browserContextId: z.string().optional() }).passthrough();
-const createTargetParamsSchema = z
-  .object({
-    url: z.string().optional(),
-    browserContextId: z.string().optional(),
-  })
-  .passthrough();
-const downloadBehaviorParamsSchema = z
-  .object({
-    behavior: z.string().optional(),
-    downloadPath: z.string().optional(),
-  })
-  .passthrough();
-const setCookiesParamsSchema = z
-  .object({
-    browserContextId: z.string().optional(),
-    cookies: z
-      .array(
-        z.object({
-          name: z.string(),
-          value: z.string(),
-          url: z.string().optional(),
-          domain: z.string().optional(),
-          path: z.string().optional(),
-          secure: z.boolean().optional(),
-          httpOnly: z.boolean().optional(),
-          expires: z.number().optional(),
-          sameSite: z.string().optional(),
-        }),
-      )
-      .optional(),
-  })
-  .passthrough();
 
 interface ClientSessionBinding {
   tab: RelayTab;
@@ -89,6 +42,8 @@ interface BrowserClientState {
   browserSessions: Set<string>;
   autoAttach: boolean;
   autoAttachSessionId?: string;
+  /** The connection asked for download events (`Browser.setDownloadBehavior`). */
+  downloadEvents: boolean;
   discover: boolean;
 }
 
@@ -225,6 +180,19 @@ export class CdpRelayServer {
       if (state.autoAttach) {
         this.attachClientToTab(ws, state, tab, false, state.autoAttachSessionId);
       }
+    }
+  }
+
+  /**
+   * A download of a profile's tab: send the CDP event to that profile's
+   * connections that asked for download events, on their browser sessions.
+   */
+  broadcastDownloadEvent(profileKey: string, method: string, params: CdpPayload): void {
+    for (const [ws, state] of this.browserClients) {
+      if (state.profileKey !== profileKey || !state.downloadEvents) continue;
+      if (state.browserSessions.size === 0) this.sendJson(ws, { method, params });
+      for (const sessionId of state.browserSessions)
+        this.sendJson(ws, { sessionId, method, params });
     }
   }
 
@@ -417,6 +385,7 @@ export class CdpRelayServer {
       browserSessions: new Set(),
       autoAttach: false,
       discover: false,
+      downloadEvents: false,
     };
     this.browserClients.set(ws, state);
 
@@ -660,8 +629,10 @@ export class CdpRelayServer {
         'Browser.setDownloadBehavior',
         (ws, params) => {
           const adapter = this.scoped(ws);
+          const parsed = downloadBehaviorParamsSchema.safeParse(params);
+          const state = this.browserClients.get(ws);
+          if (state) state.downloadEvents = parsed.success && parsed.data.eventsEnabled === true;
           if (adapter.setDownloadBehavior) {
-            const parsed = downloadBehaviorParamsSchema.safeParse(params);
             const behavior = parsed.success ? (parsed.data.behavior ?? 'default') : 'default';
             const downloadPath = parsed.success ? parsed.data.downloadPath : undefined;
             adapter.setDownloadBehavior(behavior, downloadPath);

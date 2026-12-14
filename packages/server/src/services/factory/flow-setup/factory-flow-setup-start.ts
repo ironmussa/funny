@@ -153,6 +153,11 @@ async function launchSetupWorktree(
     mode: 'worktree',
     branch,
     baseBranch,
+    // An idle thread gets its worktree only with its first message unless it
+    // asks for it now: stack detection and the opt-out commit need the checkout
+    // before that message, so create it with the thread, from the fresh remote base.
+    baseFromRemote: true,
+    prepareWorktree: true,
     source: 'factory-setup',
     provider: chosen?.provider,
     model: chosen?.model,

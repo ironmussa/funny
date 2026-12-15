@@ -94,7 +94,7 @@ function StageFilters({
           }}
           data-testid={`factory-phases-filter-${phase}-${stage}`}
         >
-          {titles.stage[stage]} {counts.get(stage) ?? 0}
+          {titles.stage[stage]} ({counts.get(stage) ?? 0})
         </LabelBadge>
       ))}
     </div>
@@ -240,7 +240,7 @@ export function FactoryPhasesBoard({ runs, ...rest }: Props) {
                   <div className="flex items-baseline gap-2 text-sm font-medium">
                     {titles.phase[phase]}
                     <span className="text-muted-foreground text-xs tabular-nums">
-                      {phaseTotal(phase)}
+                      ({phaseTotal(phase)})
                     </span>
                   </div>
                   {stagesOfPhase(phase).length > 1 && (
@@ -274,22 +274,28 @@ export function FactoryPhasesBoard({ runs, ...rest }: Props) {
               data-testid={`factory-phases-row-${row}`}
             >
               <div className="bg-secondary/40 flex flex-col gap-0.5 border-r px-2 py-2">
-                <span className="flex items-center gap-1 text-sm font-medium whitespace-nowrap">
-                  {row === 'needs_you' && (
-                    <CircleAlert
-                      className="icon-sm text-status-warning shrink-0"
-                      aria-hidden
-                      data-testid="factory-phases-needs-you-icon"
-                    />
-                  )}
-                  {titles.attention[row]}
-                  <span className="text-muted-foreground text-xs font-normal tabular-nums">
-                    ({rowTotal(row)})
-                  </span>
-                </span>
-                <span className="text-muted-foreground text-2xs">
-                  {titles.attentionDetail[row]}
-                </span>
+                {/* What the row means is in the title's tooltip. */}
+                <Tooltip>
+                  <TooltipTrigger asChild>
+                    <span
+                      className="flex w-fit items-center gap-1 text-sm font-medium whitespace-nowrap"
+                      data-testid={`factory-phases-row-title-${row}`}
+                    >
+                      {row === 'needs_you' && (
+                        <CircleAlert
+                          className="icon-sm text-status-warning shrink-0"
+                          aria-hidden
+                          data-testid="factory-phases-needs-you-icon"
+                        />
+                      )}
+                      {titles.attention[row]}
+                      <span className="text-muted-foreground text-xs font-normal tabular-nums">
+                        ({rowTotal(row)})
+                      </span>
+                    </span>
+                  </TooltipTrigger>
+                  <TooltipContent side="right">{titles.attentionDetail[row]}</TooltipContent>
+                </Tooltip>
               </div>
               {FACTORY_RUN_PHASES.map((phase) => (
                 <PhaseCell

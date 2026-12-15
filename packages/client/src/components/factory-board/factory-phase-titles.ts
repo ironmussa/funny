@@ -38,5 +38,10 @@ export function useFactoryPhaseTitles() {
     moving: t('factoryPhases.attentionDetail.moving', 'The factory is working on it'),
     waiting: t('factoryPhases.attentionDetail.waiting', 'On hold or waiting on other issues'),
   };
-  return { phase, phaseDetail, stage, attention, attentionDetail };
+  const stopped = t('factoryPhases.stopped', 'Stopped');
+  const stoppedDetail = t(
+    'factoryPhases.stoppedDetail',
+    'Runs that need a person or wait; the card says where each one stopped',
+  );
+  return { phase, phaseDetail, stage, attention, attentionDetail, stopped, stoppedDetail };
 }

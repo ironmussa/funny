@@ -3285,7 +3285,9 @@
       "tooltip": "{{total}} em {{stage}}: {{needsYou}} precisam de você, {{waiting}} aguardando. Clique para filtrar.",
       "needsYou": "{{count}} precisam de você",
       "waiting": "{{count}} aguardando"
-    }
+    },
+    "stopped": "Parados",
+    "stoppedDetail": "Runs que precisam de uma pessoa ou esperam; o cartão diz onde cada um parou"
   },
   "workbench": {
     "tools": {

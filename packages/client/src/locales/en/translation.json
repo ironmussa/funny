@@ -3325,7 +3325,9 @@
       "tooltip": "{{total}} in {{stage}}: {{needsYou}} need you, {{waiting}} waiting. Click to filter.",
       "needsYou": "{{count}} need you",
       "waiting": "{{count}} waiting"
-    }
+    },
+    "stopped": "Stopped",
+    "stoppedDetail": "Runs that need a person or wait; the card says where each one stopped"
   },
   "workbench": {
     "tools": {

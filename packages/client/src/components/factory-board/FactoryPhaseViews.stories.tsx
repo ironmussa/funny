@@ -120,13 +120,12 @@ export const PhasesBoard: StoryObj = {
   ),
   play: async ({ canvasElement }) => {
     const canvas = within(canvasElement);
-    // A run that failed in CI stays in Verify, in the Needs-you row.
+    // A run that failed in CI is in Stopped, under Needs you; its chip says it stopped in PR · CI.
     const failedCi = SAMPLE.find((r) => r.issueTitle === 'Upgrade to React 19.2')!;
-    await expect(
-      within(canvas.getByTestId('factory-phases-cell-needs_you-verify')).getByTestId(
-        `factory-phases-step-${failedCi.id}`,
-      ),
-    ).toBeInTheDocument();
+    const chip = within(canvas.getByTestId('factory-phases-group-needs_you')).getByTestId(
+      `factory-phases-step-${failedCi.id}`,
+    );
+    await expect(chip).toHaveTextContent('PR · CI');
   },
 };
 

@@ -6,6 +6,7 @@ import type { FactoryRun } from '@funny/shared/contracts/factory';
 import {
   countFactoryRunStages,
   factoryPhaseCardShowsStage,
+  layoutFactoryPhaseColumns,
   layoutFactoryPhases,
   placeFactoryRunPhases,
   sortFactoryRunsByAttention,
@@ -134,5 +135,26 @@ describe('factoryPhaseCardShowsStage', () => {
     expect(factoryPhaseCardShowsStage({ attention: 'moving', phase: 'build' })).toBe(true);
     expect(factoryPhaseCardShowsStage({ attention: 'needs_you', phase: 'land' })).toBe(true);
     expect(factoryPhaseCardShowsStage({ attention: 'waiting', phase: 'queue' })).toBe(true);
+  });
+});
+
+describe('layoutFactoryPhaseColumns', () => {
+  test('every stopped run goes to Stopped, needs-you apart from waiting, the longest there first', () => {
+    const failedCi = run('failed', { currentStep: 'ci', completedAt: at(1) });
+    const needsInfo = run('needs_info', { currentStep: 'triage', completedAt: at(4) });
+    const held = run('on_hold', { currentStep: 'review', admittedAt: at(2) });
+    const working = run('working', { currentStep: 'implement' });
+    const { stopped, phases, placement } = layoutFactoryPhaseColumns([
+      failedCi,
+      needsInfo,
+      held,
+      working,
+    ]);
+    expect(stopped.needs_you.map((r) => r.id)).toEqual([needsInfo.id, failedCi.id]);
+    expect(stopped.waiting.map((r) => r.id)).toEqual([held.id]);
+    // The phases hold only what moves; the card still knows where a stopped run stopped.
+    expect(phases.build.map((r) => r.id)).toEqual([working.id]);
+    expect(phases.verify).toEqual([]);
+    expect(placement.get(failedCi.id)?.stage).toBe('pr');
   });
 });

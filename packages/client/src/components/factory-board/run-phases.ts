@@ -215,6 +215,37 @@ export function layoutFactoryPhases<R extends FactoryRun>(
   return { grid, placement };
 }
 
+/** The runs that stopped: the ones a person has to act on apart from the ones that wait. */
+export type FactoryStoppedRuns<R> = Record<Exclude<FactoryRunAttention, 'moving'>, R[]>;
+
+export interface FactoryPhaseColumns<R> {
+  /** The Stopped column's two groups, each the longest there first. */
+  stopped: FactoryStoppedRuns<R>;
+  /** The phase columns: the moving runs only, each in its cell's order. */
+  phases: Record<FactoryRunPhase, R[]>;
+  placement: Map<string, FactoryRunPlacement>;
+}
+
+/**
+ * The phases board's columns: one Stopped column for every run that needs a
+ * person or waits, whatever phase it stopped in (its card says which), then
+ * the five phases with the runs that move.
+ */
+export function layoutFactoryPhaseColumns<R extends FactoryRun>(
+  runs: readonly R[],
+): FactoryPhaseColumns<R> {
+  const { grid, placement } = layoutFactoryPhases(runs);
+  const stoppedOf = (attention: 'needs_you' | 'waiting') =>
+    FACTORY_RUN_PHASES.flatMap((phase) => grid[attention][phase]).sort(
+      (a, b) => factoryRunStateSince(a) - factoryRunStateSince(b),
+    );
+  return {
+    stopped: { needs_you: stoppedOf('needs_you'), waiting: stoppedOf('waiting') },
+    phases: grid.moving,
+    placement,
+  };
+}
+
 const ATTENTION_RANK: Record<FactoryRunAttention, number> = { needs_you: 0, waiting: 1, moving: 2 };
 
 /**

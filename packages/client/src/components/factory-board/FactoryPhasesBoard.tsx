@@ -1,13 +1,14 @@
 /**
- * EXPERIMENT (compare with FactoryBoard): five phase columns, Queue · Build ·
- * Verify · Land · Done, by three attention rows, Needs you · Moving · Waiting.
- * A blocked run stays in the phase it stopped in; its card (`FactoryPhaseCard`)
- * says the exact stage and why it stopped. A phase of several stages (Build,
- * Verify) filters its runs by stage from its header. Each cell keeps its own
- * order, what asks for attention on top (`layoutFactoryPhases`).
+ * EXPERIMENT (compare with FactoryBoard): a Stopped column, then five phase
+ * columns, Queue · Build · Verify · Land · Done. Stopped holds every run that
+ * needs a person (on top, with the important icon) or waits, whatever phase it
+ * stopped in: its card (`FactoryPhaseCard`) says the stage and why. The phases
+ * hold the runs that move; one of several stages (Build, Verify) filters its
+ * runs by stage from its header. Each list keeps its own order, what asks for
+ * attention on top (`layoutFactoryPhaseColumns`).
  */
 import { CircleAlert } from 'lucide-react';
-import { useState } from 'react';
+import { type ReactNode, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 
 import type { FactoryRunReplacement } from '@/components/thread/FactoryRunControls';
@@ -22,34 +23,17 @@ import { useFactoryPhaseTitles } from './factory-phase-titles';
 import { FactoryPhaseCard } from './FactoryPhaseCard';
 import type { FactoryRunDependencyLookup } from './run-dependencies';
 import {
-  FACTORY_RUN_ATTENTIONS,
   FACTORY_RUN_PHASES,
-  type FactoryRunAttention,
   type FactoryRunPhase,
   type FactoryRunPlacement,
   type FactoryRunStage,
-  layoutFactoryPhases,
+  type FactoryStoppedRuns,
+  layoutFactoryPhaseColumns,
   stagesOfPhase,
 } from './run-phases';
 
-/** Cards a cell shows before its "show more". */
+/** Cards a list shows before its "show more". */
 const CELL_PAGE = 12;
-
-const ROW_TONE: Record<FactoryRunAttention, string> = {
-  needs_you: 'border-l-status-warning',
-  moving: 'border-l-primary/40',
-  waiting: 'border-l-muted-foreground/40 bg-muted/30',
-};
-
-/**
- * How a row takes the board's height: Needs you and Waiting show their cards
- * (up to 40% each, then they scroll), Moving gets the rest. An empty row keeps
- * only its label.
- */
-function rowSize(row: FactoryRunAttention, empty: boolean): string {
-  if (row === 'moving') return 'min-h-32 flex-1 basis-0';
-  return empty ? 'shrink-0' : 'shrink-0 max-h-[40%]';
-}
 
 interface Props {
   runs: FactoryQueueRun[];
@@ -101,29 +85,21 @@ function StageFilters({
   );
 }
 
-function PhaseCell({
-  attention,
-  phase,
-  cards,
-  placement,
-  replacements,
-  ...rest
-}: Omit<Props, 'runs'> & {
-  attention: FactoryRunAttention;
-  phase: FactoryRunPhase;
+type CardListProps = Omit<Props, 'runs'> & {
+  /** The test id's key: a phase, or a group of the Stopped column. */
+  testKey: string;
   cards: FactoryQueueRun[];
   placement: ReadonlyMap<string, FactoryRunPlacement>;
   replacements: ReadonlyMap<string, FactoryRunReplacement>;
-}) {
+};
+
+/** A list of cards and its "show more"; the column around it scrolls. */
+function CardList({ testKey, cards, placement, replacements, ...rest }: CardListProps) {
   const { t } = useTranslation();
   const [limit, setLimit] = useState(CELL_PAGE);
-  const visible = cards.slice(0, limit);
   return (
-    <div
-      className="flex min-h-0 min-w-0 flex-col gap-2 overflow-y-auto p-2"
-      data-testid={`factory-phases-cell-${attention}-${phase}`}
-    >
-      {visible.map((run) => (
+    <div className="flex min-w-0 flex-col gap-2" data-testid={`factory-phases-list-${testKey}`}>
+      {cards.slice(0, limit).map((run) => (
         <FactoryPhaseCard
           key={run.id}
           run={run}
@@ -141,7 +117,7 @@ function PhaseCell({
           variant="ghost"
           size="sm"
           onClick={() => setLimit((value) => value + CELL_PAGE)}
-          data-testid={`factory-phases-more-${attention}-${phase}`}
+          data-testid={`factory-phases-more-${testKey}`}
         >
           {t('factoryPhases.showMore', 'Show {{count}} more', { count: cards.length - limit })}
         </Button>
@@ -150,44 +126,124 @@ function PhaseCell({
   );
 }
 
+const STOPPED_GROUPS = ['needs_you', 'waiting'] as const;
+
 /**
- * The label column and the five phase columns, sharing the board's width so
- * all of them fit; below 14rem a column, the board scrolls sideways instead.
+ * The Stopped column's body: Needs you (with the important icon) above
+ * Waiting, each the longest there first; an empty group is not shown.
  */
-const GRID_COLUMNS = 'grid grid-cols-[9rem_repeat(5,minmax(14rem,1fr))] gap-x-2';
+function StoppedColumn({
+  stopped,
+  ...rest
+}: Omit<CardListProps, 'testKey' | 'cards'> & { stopped: FactoryStoppedRuns<FactoryQueueRun> }) {
+  const titles = useFactoryPhaseTitles();
+  return (
+    <div
+      className="flex min-h-0 min-w-0 flex-col gap-3 overflow-y-auto p-2"
+      data-testid="factory-phases-column-stopped"
+    >
+      {STOPPED_GROUPS.map((group) =>
+        stopped[group].length === 0 ? null : (
+          <section
+            key={group}
+            className="flex flex-col gap-2"
+            data-testid={`factory-phases-group-${group}`}
+          >
+            <Tooltip>
+              <TooltipTrigger asChild>
+                <span className="flex w-fit items-center gap-1 px-1 text-xs font-medium whitespace-nowrap">
+                  {group === 'needs_you' && (
+                    <CircleAlert
+                      className="icon-sm text-status-warning shrink-0"
+                      aria-hidden
+                      data-testid="factory-phases-needs-you-icon"
+                    />
+                  )}
+                  {titles.attention[group]}
+                  <span className="text-muted-foreground font-normal tabular-nums">
+                    ({stopped[group].length})
+                  </span>
+                </span>
+              </TooltipTrigger>
+              <TooltipContent side="right">{titles.attentionDetail[group]}</TooltipContent>
+            </Tooltip>
+            <CardList testKey={group} cards={stopped[group]} {...rest} />
+          </section>
+        ),
+      )}
+    </div>
+  );
+}
+
+/** A column's header: its title and count, its meaning in the tooltip, and what goes under them. */
+function ColumnHeader({
+  id,
+  title,
+  detail,
+  count,
+  children,
+}: {
+  id: string;
+  title: string;
+  detail: string;
+  count: number;
+  children?: ReactNode;
+}) {
+  return (
+    <div
+      className="bg-secondary/40 flex flex-col gap-1.5 rounded-t-lg px-3 py-2"
+      data-testid={`factory-phases-header-${id}`}
+    >
+      <Tooltip>
+        <TooltipTrigger asChild>
+          <div className="flex w-fit items-baseline gap-1.5 text-sm font-medium">
+            {title}
+            <span className="text-muted-foreground text-xs font-normal tabular-nums">
+              ({count})
+            </span>
+          </div>
+        </TooltipTrigger>
+        <TooltipContent>{detail}</TooltipContent>
+      </Tooltip>
+      {children}
+    </div>
+  );
+}
+
+/**
+ * Six columns sharing the board's width (at least 14rem each, the board
+ * scrolls sideways below that), a header row over bodies that each scroll.
+ */
+const GRID = 'grid grid-cols-[repeat(6,minmax(14rem,1fr))] grid-rows-[auto_minmax(0,1fr)] gap-x-2';
+
+/** A column's body under its header: the column's tone, its own scroll. */
+const BODY = 'bg-secondary/20 min-h-0 overflow-y-auto rounded-b-lg';
 
 const NO_STAGES: ReadonlySet<FactoryRunStage> = new Set();
 
-type PhaseRow<R> = Record<FactoryRunPhase, R[]>;
-
-/** The grid with each phase narrowed to its chosen stages; a phase with none chosen keeps all. */
-function filterGridByStage<R extends FactoryQueueRun>(
-  grid: Record<FactoryRunAttention, PhaseRow<R>>,
+/** Each phase narrowed to its chosen stages; a phase with none chosen keeps all. */
+function filterPhasesByStage<R extends FactoryQueueRun>(
+  phases: Record<FactoryRunPhase, R[]>,
   placement: ReadonlyMap<string, FactoryRunPlacement>,
   filter: Partial<Record<FactoryRunPhase, ReadonlySet<FactoryRunStage>>>,
-): Record<FactoryRunAttention, PhaseRow<R>> {
-  const cell = (row: PhaseRow<R>, phase: FactoryRunPhase): R[] => {
+): Record<FactoryRunPhase, R[]> {
+  const narrow = (phase: FactoryRunPhase): R[] => {
     const chosen = filter[phase];
-    if (!chosen || chosen.size === 0) return row[phase];
-    return row[phase].filter((run) => chosen.has(placement.get(run.id)!.stage));
+    if (!chosen || chosen.size === 0) return phases[phase];
+    return phases[phase].filter((run) => chosen.has(placement.get(run.id)!.stage));
   };
-  const narrow = (row: PhaseRow<R>): PhaseRow<R> => ({
-    queue: cell(row, 'queue'),
-    build: cell(row, 'build'),
-    verify: cell(row, 'verify'),
-    land: cell(row, 'land'),
-    done: cell(row, 'done'),
-  });
   return {
-    needs_you: narrow(grid.needs_you),
-    moving: narrow(grid.moving),
-    waiting: narrow(grid.waiting),
+    queue: narrow('queue'),
+    build: narrow('build'),
+    verify: narrow('verify'),
+    land: narrow('land'),
+    done: narrow('done'),
   };
 }
 
 export function FactoryPhasesBoard({ runs, ...rest }: Props) {
   const titles = useFactoryPhaseTitles();
-  const { grid: fullGrid, placement } = layoutFactoryPhases(runs);
+  const { stopped, phases: allPhases, placement } = layoutFactoryPhaseColumns(runs);
   const [stageFilter, setStageFilter] = useState<
     Partial<Record<FactoryRunPhase, ReadonlySet<FactoryRunStage>>>
   >({});
@@ -200,117 +256,57 @@ export function FactoryPhasesBoard({ runs, ...rest }: Props) {
     });
   const stageCounts = (phase: FactoryRunPhase) => {
     const counts = new Map<FactoryRunStage, number>();
-    for (const row of FACTORY_RUN_ATTENTIONS) {
-      for (const run of fullGrid[row][phase]) {
-        const stage = placement.get(run.id)!.stage;
-        counts.set(stage, (counts.get(stage) ?? 0) + 1);
-      }
+    for (const run of allPhases[phase]) {
+      const stage = placement.get(run.id)!.stage;
+      counts.set(stage, (counts.get(stage) ?? 0) + 1);
     }
     return counts;
   };
-  const grid = filterGridByStage(fullGrid, placement, stageFilter);
+  const phases = filterPhasesByStage(allPhases, placement, stageFilter);
   const replacements = factoryRunReplacements(runs);
-  const phaseTotal = (phase: FactoryRunPhase) =>
-    FACTORY_RUN_ATTENTIONS.reduce((sum, row) => sum + grid[row][phase].length, 0);
-  const rowTotal = (row: FactoryRunAttention) =>
-    FACTORY_RUN_PHASES.reduce((sum, phase) => sum + grid[row][phase].length, 0);
+  const listProps = { placement, replacements, ...rest };
   return (
     <div
       className="flex min-h-0 flex-1 flex-col overflow-x-auto overflow-y-hidden p-3"
       data-testid="factory-phases-board"
     >
-      {/* The three rows always fit the height: each cell scrolls its own cards. */}
-      <div className="flex min-h-0 min-w-[82rem] flex-1 flex-col">
-        {/* Header row (the transparent left border lines it up with the rows') */}
-        {/* The header and the label column share a tone apart from the cards' cells. */}
-        <div
-          className={cn(
-            GRID_COLUMNS,
-            'bg-secondary/40 shrink-0 rounded-t-md border-b border-l-4 border-l-transparent',
-          )}
-        >
-          <div />
-          {FACTORY_RUN_PHASES.map((phase) => (
-            <Tooltip key={phase}>
-              <TooltipTrigger asChild>
-                <div
-                  className="flex flex-col gap-1.5 px-2 py-2"
-                  data-testid={`factory-phases-header-${phase}`}
-                >
-                  <div className="flex items-baseline gap-2 text-sm font-medium">
-                    {titles.phase[phase]}
-                    <span className="text-muted-foreground text-xs tabular-nums">
-                      ({phaseTotal(phase)})
-                    </span>
-                  </div>
-                  {stagesOfPhase(phase).length > 1 && (
-                    <StageFilters
-                      phase={phase}
-                      counts={stageCounts(phase)}
-                      active={stageFilter[phase] ?? NO_STAGES}
-                      onToggle={(stage) => toggleStage(phase, stage)}
-                    />
-                  )}
-                </div>
-              </TooltipTrigger>
-              <TooltipContent>{titles.phaseDetail[phase]}</TooltipContent>
-            </Tooltip>
-          ))}
+      <div className={cn(GRID, 'min-h-0 min-w-[86rem] flex-1')}>
+        <ColumnHeader
+          id="stopped"
+          title={titles.stopped}
+          detail={titles.stoppedDetail}
+          count={stopped.needs_you.length + stopped.waiting.length}
+        />
+        {FACTORY_RUN_PHASES.map((phase) => (
+          <ColumnHeader
+            key={phase}
+            id={phase}
+            title={titles.phase[phase]}
+            detail={titles.phaseDetail[phase]}
+            count={phases[phase].length}
+          >
+            {stagesOfPhase(phase).length > 1 && (
+              <StageFilters
+                phase={phase}
+                counts={stageCounts(phase)}
+                active={stageFilter[phase] ?? NO_STAGES}
+                onToggle={(stage) => toggleStage(phase, stage)}
+              />
+            )}
+          </ColumnHeader>
+        ))}
+        <div className={cn(BODY, 'flex flex-col')}>
+          <StoppedColumn stopped={stopped} {...listProps} />
         </div>
-        {/* One row per attention */}
-        {FACTORY_RUN_ATTENTIONS.map((row) => {
-          const empty = rowTotal(row) === 0;
-          // Needs you is there only when a run needs a person.
-          if (row === 'needs_you' && empty) return null;
-          return (
-            <div
-              key={row}
-              className={cn(
-                GRID_COLUMNS,
-                'grid-rows-[minmax(0,1fr)] overflow-hidden border-b border-l-4',
-                rowSize(row, empty),
-                ROW_TONE[row],
-              )}
-              data-testid={`factory-phases-row-${row}`}
-            >
-              <div className="bg-secondary/40 flex flex-col gap-0.5 border-r px-2 py-2">
-                {/* What the row means is in the title's tooltip. */}
-                <Tooltip>
-                  <TooltipTrigger asChild>
-                    <span
-                      className="flex w-fit items-center gap-1 text-sm font-medium whitespace-nowrap"
-                      data-testid={`factory-phases-row-title-${row}`}
-                    >
-                      {row === 'needs_you' && (
-                        <CircleAlert
-                          className="icon-sm text-status-warning shrink-0"
-                          aria-hidden
-                          data-testid="factory-phases-needs-you-icon"
-                        />
-                      )}
-                      {titles.attention[row]}
-                      <span className="text-muted-foreground text-xs font-normal tabular-nums">
-                        ({rowTotal(row)})
-                      </span>
-                    </span>
-                  </TooltipTrigger>
-                  <TooltipContent side="right">{titles.attentionDetail[row]}</TooltipContent>
-                </Tooltip>
-              </div>
-              {FACTORY_RUN_PHASES.map((phase) => (
-                <PhaseCell
-                  key={phase}
-                  attention={row}
-                  phase={phase}
-                  cards={grid[row][phase]}
-                  placement={placement}
-                  replacements={replacements}
-                  {...rest}
-                />
-              ))}
-            </div>
-          );
-        })}
+        {FACTORY_RUN_PHASES.map((phase) => (
+          <div
+            key={phase}
+            className={cn(BODY, 'p-2')}
+            data-testid={`factory-phases-column-${phase}`}
+          >
+            <CardList testKey={phase} cards={phases[phase]} {...listProps} />
+          </div>
+        ))}
       </div>
     </div>
   );

@@ -3319,7 +3319,9 @@
       "tooltip": "{{total}} en {{stage}}: {{needsYou}} te necesitan, {{waiting}} esperando. Clic para filtrar.",
       "needsYou": "{{count}} te necesitan",
       "waiting": "{{count}} esperando"
-    }
+    },
+    "stopped": "Detenidos",
+    "stoppedDetail": "Runs que necesitan a una persona o esperan; la tarjeta dice dónde se paró cada uno"
   },
   "workbench": {
     "tools": {

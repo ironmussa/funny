@@ -33,6 +33,6 @@
 
 ## 6. Docs and integration
 
-- [ ] 6.1 Document the pause in `openwiki/architecture/issue-factory.md` and the factory section of `CLAUDE.md` (classification on the runner, wait in the thread waiter, per-account pause, probe and Resume now); verify the docs name the table and the procedure.
-- [ ] 6.2 Run `bun run lint`, `bun run typecheck` and the server, runtime and client suites touched; all pass.
+- [x] 6.1 Document the pause in `openwiki/architecture/issue-factory.md` and the factory section of `CLAUDE.md` (classification on the runner, wait in the thread waiter, per-account pause, probe and Resume now); verify the docs name the table and the procedure.
+- [x] 6.2 Run `bun run lint`, `bun run typecheck` and the server, runtime and client suites touched; all pass.
 - [ ] 6.3 E2E on the local funny: simulate the limit on a factory run (a test hook or a runner build that emits a rejected notice and the limit message) and check that the run waits in place with its worktree intact, no run is admitted, the banner shows, Resume now continues the run, and a triage cut by the limit does not proceed.

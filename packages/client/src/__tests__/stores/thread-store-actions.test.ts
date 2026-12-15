@@ -1518,7 +1518,8 @@ describe('thread store actions', () => {
 
       await useThreadStore.getState().registerLiveThread('t1');
 
-      expect(getGridCells()).toEqual({ '1': 't2' });
+      // Its column closes, as "Remove from grid" does: t2 moves to the first cell.
+      expect(getGridCells()).toEqual({ '0': 't2' });
       useThreadStore.getState().unregisterLiveThread('t1');
       localStorage.removeItem(GRID_CELLS_KEY);
     });

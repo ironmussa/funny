@@ -100,6 +100,7 @@ class BrowserSessionManager {
   });
   /** Sessions of a runner set to `FUNNY_BROWSER_ENGINE=agent-browser` (openspec agent-browser-engine). */
   private agentEngine = new AgentBrowserEngine();
+  private reattachedAt = new Map<string, number>();
   private reaperTimer: ReturnType<typeof setInterval> | null = null;
   /** Whether a thread's agent runs now: its browser never closes as idle meanwhile. */
   private agentRunning = threadAgentRunning;
@@ -520,6 +521,12 @@ class BrowserSessionManager {
         if (s.backend.kind === 'playwright' && this.pages.returnsFromClosedTab(s, s.backend)) {
           return;
         }
+        if (s.backend.kind === 'agent-browser' && this.mayReattach(s)) {
+          void this.attachChromeSession(s, activeTargetId(s)).catch(() =>
+            this.closeAndLog(s.sessionId, 'error'),
+          );
+          return;
+        }
         log.warn('Chrome disconnected', { namespace: NS, sessionId: s.sessionId });
         this.closeAndLog(s.sessionId, 'error');
       }, 250);
@@ -629,6 +636,24 @@ class BrowserSessionManager {
     if (!s) return;
     s.lastHeartbeat = Date.now();
     s.panelAttached = true;
+    // The daemon's idle timer counts only its own commands, not panel use.
+    if (s.backend.kind === 'agent-browser') this.agentEngine.touch(userId, sessionId);
+  }
+
+  /**
+   * An agent-browser tab's panel client dropped while its tab may live on
+   * (D4, task 4.3): try once to attach again, not again within a minute.
+   */
+  private mayReattach(s: BrowserSession): boolean {
+    const now = Date.now();
+    const last = this.reattachedAt.get(s.sessionId) ?? 0;
+    if (now - last < REATTACH_WINDOW_MS) return false;
+    this.reattachedAt.set(s.sessionId, now);
+    log.warn('Panel CDP client dropped; attaching again', {
+      namespace: NS,
+      sessionId: s.sessionId,
+    });
+    return true;
   }
 
   /** Run `fn` after every earlier action on this tab has finished. */
@@ -850,6 +875,7 @@ class BrowserSessionManager {
     const s = this.sessions.get(sessionId);
     if (!s) return;
     this.sessions.delete(sessionId);
+    this.reattachedAt.delete(sessionId);
 
     log.info('Closing browser session', { namespace: NS, sessionId, reason });
 
@@ -930,6 +956,8 @@ class BrowserSessionManager {
     };
   }
 }
+
+const REATTACH_WINDOW_MS = 60_000;
 
 /** A failed engine open as the error the tools map back to a code (`toToolError`). */
 function toolErrorMessage(error: { code: string; message: string }): string {

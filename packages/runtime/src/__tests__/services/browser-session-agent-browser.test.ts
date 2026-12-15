@@ -82,6 +82,7 @@ const engine = {
   ),
   close: vi.fn(async () => {}),
   clearProfile: vi.fn(async () => {}),
+  touch: vi.fn(),
   closeAll: vi.fn(async () => {}),
 };
 
@@ -212,5 +213,26 @@ describe('agent-browser sessions in the session manager', () => {
   test('clearing the profile clears the engine profile too', async () => {
     await manager.clearProfile('u1');
     expect(engine.clearProfile).toHaveBeenCalledWith('u1');
+  });
+
+  test("the panel's heartbeat keeps the engine's daemon alive", async () => {
+    await manager.openForThread('u1', 't1', 'https://example.com');
+    manager.heartbeat('u1', 'thread:t1');
+    expect(engine.touch).toHaveBeenCalledWith('u1', 'thread:t1');
+  });
+
+  test('a dropped panel client attaches again once, then the session closes', async () => {
+    const s = (await manager.openForThread('u1', 't1', 'https://example.com'))!;
+    mocks.instances[0]!.emit('disconnect');
+    await Bun.sleep(300);
+    expect(mocks.instances).toHaveLength(2);
+    expect(s.chromeSession).toBe(mocks.instances[1] as never);
+    expect(manager.findByThread('u1', 't1')).not.toBeNull();
+
+    mocks.instances[1]!.emit('disconnect');
+    await Bun.sleep(300);
+    expect(manager.findByThread('u1', 't1')).toBeNull();
+    expect(events('browser-session:closed').at(-1)).toMatchObject({ reason: 'error' });
+    expect(engine.close).toHaveBeenCalledWith('u1', 'thread:t1', 'error');
   });
 });

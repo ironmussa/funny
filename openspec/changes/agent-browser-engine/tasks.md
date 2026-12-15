@@ -24,7 +24,7 @@
 
 - [x] 4.1 `ChromeSession` reports main-frame navigation and JavaScript dialogs and answers a dialog; the engine keeps each session's DevTools URL and builds its tab's page URL (`pageDevtoolsUrl`); checked against real agent-browser and Chrome for a persistent and an ephemeral session (frames, navigation, a click, an alert)
 - [x] 4.2 Generalize the session record so its Playwright parts (`host`, `tab.page`, popups, audio, tab close) belong to the Playwright engine, and open, attach, close and reap `agent-browser` sessions through `AgentBrowserEngine` in `BrowserSessionManager` (lift the `assertPlaywrightSessions` refusal); the existing manager tests pass on the Playwright engine and new ones cover open, panel attach, input, navigation, dialog and close on a fake engine
-- [ ] 4.3 Reconnect the panel's `ChromeSession` when the session's daemon or Chrome restarts, and close the session with a reason when it cannot; test both paths
+- [x] 4.3 Reconnect the panel's `ChromeSession` when the session's daemon or Chrome restarts, and close the session with a reason when it cannot; test both paths
 
 ## 5. Agent tools on the new engine
 

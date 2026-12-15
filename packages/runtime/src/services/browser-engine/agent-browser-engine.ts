@@ -68,6 +68,8 @@ const MAX_OUTPUT_CHARS = 40_000;
 const SESSION_DAEMON_IDLE = '45m';
 /** Denied for read-only threads (D7). */
 const READ_ONLY_POLICY = { default: 'allow', deny: ['download', 'upload'] };
+/** Well inside `SESSION_DAEMON_IDLE`, so a session in use never loses its daemon. */
+const TOUCH_INTERVAL_MS = 10 * 60_000;
 
 /** One open session and what the engine needs to drive and close it. */
 export interface AgentBrowserSession extends BrowserEngineSession {
@@ -161,6 +163,8 @@ export class AgentBrowserEngine implements BrowserEngine {
   private readonly opening = new Map<string, Promise<unknown>>();
   /** One host start per user at a time; cleared when the host closes or dies. */
   private readonly hosts = new Map<string, ResultAsync<UserHost, BrowserToolError>>();
+  /** When each session's daemon last got a command from `touch`. */
+  private readonly touchedAt = new Map<string, number>();
   /** Persistent opens of a user, one at a time (see `openAttached`). */
   private readonly attachQueue = new Map<string, Promise<unknown>>();
 
@@ -469,6 +473,7 @@ export class AgentBrowserEngine implements BrowserEngine {
     const session = this.get(userId, sessionId);
     if (!session) return;
     this.sessions.delete(sessionId);
+    this.touchedAt.delete(sessionId);
     const options = { user: this.user(userId), session: session.daemon, flags: session.flags };
     if (session.persistent) {
       // Close the session's own tab first: the daemon's close detaches from the user's Chrome.
@@ -490,6 +495,24 @@ export class AgentBrowserEngine implements BrowserEngine {
     await this.deps.run(['close'], ignoredDataSchema, {
       user: this.user(userId),
       session: HOST_SESSION,
+    });
+  }
+
+  /**
+   * Keep a session's daemon alive while its panel is in use: the daemon's
+   * idle timeout counts only agent-browser commands, and panel input goes to
+   * Chrome directly. At most one cheap command per `TOUCH_INTERVAL_MS`.
+   */
+  touch(userId: string, sessionId: string): void {
+    const session = this.get(userId, sessionId);
+    if (!session) return;
+    const now = this.deps.now();
+    if (now - (this.touchedAt.get(sessionId) ?? 0) < TOUCH_INTERVAL_MS) return;
+    this.touchedAt.set(sessionId, now);
+    void this.deps.run(['get', 'url'], ignoredDataSchema, {
+      user: this.user(userId),
+      session: session.daemon,
+      flags: session.flags,
     });
   }
 

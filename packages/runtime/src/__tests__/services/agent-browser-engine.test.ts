@@ -345,6 +345,25 @@ describe('read-only threads (3.3)', () => {
   });
 });
 
+describe('touch (4.3)', () => {
+  test("keeps a session's daemon alive at most once per interval, and only for its owner", async () => {
+    const e = engine();
+    await open(e, 'u1', 'thread:t1');
+    writeFileSync(callLog, '');
+    e.touch('u2', 'thread:t1');
+    e.touch('u1', 'thread:t1');
+    e.touch('u1', 'thread:t1');
+    await Bun.sleep(50);
+    expect(calls().map((c) => `${c.session} ${c.command}`)).toEqual([
+      `${daemonSessionName('thread:t1')} get url`,
+    ]);
+    now += 11 * 60_000;
+    e.touch('u1', 'thread:t1');
+    await Bun.sleep(50);
+    expect(calls()).toHaveLength(2);
+  });
+});
+
 describe('idle close', () => {
   test('closes an idle thread session, but not while its agent runs', async () => {
     const e = engine();

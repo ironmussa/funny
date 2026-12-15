@@ -185,6 +185,8 @@ describe('downloadEventOf', () => {
           targetId: 'TRO',
           backgroundTargets: [],
           cdpUrl: 'ws://127.0.0.1:1/devtools/browser/x',
+          mode: 'headless',
+          desktopInstanceId: null,
           panelAttached: false,
           lastHeartbeat: 0,
           lastAgentActivity: 0,

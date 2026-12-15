@@ -52,7 +52,11 @@ import { browserSessionManager } from '../../services/browser-session-manager.js
 const manager = browserSessionManager;
 const CDP = 'ws://127.0.0.1:9333/devtools/browser/abc';
 
-function engineSession(sessionId: string, threadId: string | null) {
+function engineSession(
+  sessionId: string,
+  threadId: string | null,
+  mode: 'embedded' | 'headless' = 'headless',
+) {
   return {
     sessionId,
     userId: 'u1',
@@ -65,6 +69,8 @@ function engineSession(sessionId: string, threadId: string | null) {
     targetId: 'T1',
     backgroundTargets: [],
     cdpUrl: CDP,
+    mode,
+    desktopInstanceId: mode === 'embedded' ? 'app-1' : null,
     panelAttached: false,
     lastHeartbeat: 0,
     lastAgentActivity: 0,
@@ -135,6 +141,17 @@ describe('agent-browser sessions in the session manager', () => {
   test("a read-only thread's session opens read-only on the engine (5.7)", async () => {
     await manager.openForThread('u1', 't9', 'https://example.com', 'persistent', true);
     expect(engine.open.mock.calls[0]![2]).toMatchObject({ readOnly: true });
+  });
+
+  test('an embedded session is announced to the panel as embedded, with its desktop app (7.3)', async () => {
+    engine.open.mockImplementationOnce((_u, id, o) =>
+      okAsync(engineSession(id, o.threadId, 'embedded')),
+    );
+    await manager.openForThread('u1', 't5', 'https://example.com');
+    expect(events('browser-session:ready')[0]).toMatchObject({
+      host: 'embedded',
+      desktopInstanceId: 'app-1',
+    });
   });
 
   test('an ephemeral profile opens an ephemeral engine session', async () => {

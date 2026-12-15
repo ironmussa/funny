@@ -17,6 +17,7 @@
  * session manager.
  */
 
+import type { BrowserSessionClosedReason } from '@funny/shared';
 import { err, ok, type Result, type ResultAsync } from 'neverthrow';
 
 import type { BrowserToolError } from '../browser-automation/browser-tools.js';
@@ -104,4 +105,13 @@ export interface BrowserEngine {
   close(userId: string, sessionId: string, reason: EngineCloseReason): Promise<void>;
   closeForThread(userId: string, threadId: string): Promise<void>;
   closeAll(): Promise<void>;
+}
+
+/** The engine's close reason for a session closed for `reason` (the panel's vocabulary). */
+export function engineCloseReason(reason: BrowserSessionClosedReason): EngineCloseReason {
+  if (reason === 'idle') return 'idle';
+  if (reason === 'runner_shutdown') return 'shutdown';
+  if (reason === 'thread_deleted') return 'thread-closed';
+  if (reason === 'error') return 'error';
+  return 'closed';
 }

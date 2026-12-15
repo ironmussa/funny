@@ -44,3 +44,18 @@ export function watchBrowserTargets(
     (cause) => (cause instanceof Error ? cause : new Error(String(cause))),
   );
 }
+
+/** Close one tab of a browser through its browser-level DevTools URL (`Target.closeTarget`). */
+export function closeBrowserTarget(browserUrl: string, targetId: string): ResultAsync<void, Error> {
+  return ResultAsync.fromPromise(
+    (async () => {
+      const client = await CDP({ target: browserUrl, local: true });
+      try {
+        await client.Target.closeTarget({ targetId });
+      } finally {
+        await client.close().catch(() => {});
+      }
+    })(),
+    (cause) => (cause instanceof Error ? cause : new Error(String(cause))),
+  );
+}

@@ -115,6 +115,9 @@ let closedEvents: Array<{ id: string; reason: string }> = [];
 /** Download watchers the engine attached: browser URL, folder, and what was asked of them. */
 let watchers: Array<{ url: string; dir: string; canceled: string[]; detached: boolean }> = [];
 let failWatch = false;
+/** What the desktop app offers in a test: none by default. */
+let embedded: { browserUrl: string; instanceId: string } | null = null;
+let closedTargets: Array<[string, string]> = [];
 
 function engine(): AgentBrowserEngine {
   return new AgentBrowserEngine({
@@ -123,6 +126,11 @@ function engine(): AgentBrowserEngine {
     now: () => now,
     agentRunning: (threadId) => running.has(threadId),
     onClosed: (s: AgentBrowserSession, reason) => closedEvents.push({ id: s.sessionId, reason }),
+    resolveEmbedded: async () => embedded ?? { reason: 'no desktop app in this test' },
+    closeTarget: (url, targetId) => {
+      closedTargets.push([url, targetId]);
+      return okAsync(undefined);
+    },
     attachDownloads: (url, dir) => {
       if (failWatch) return errAsync(new Error('no CDP'));
       const w = { url, dir, canceled: [] as string[], detached: false };
@@ -146,6 +154,8 @@ beforeEach(() => {
   closedEvents = [];
   watchers = [];
   failWatch = false;
+  embedded = null;
+  closedTargets = [];
 });
 
 const open = (e: AgentBrowserEngine, userId: string, sessionId: string, extra = {}) =>
@@ -501,6 +511,68 @@ describe('popups (5.6)', () => {
     await open(e, 'u1', 'thread:t1');
     expect((await e.switchTab('u2', 'thread:t1', 'T-x'))._unsafeUnwrapErr().code).toBe(
       'no-browser-session',
+    );
+  });
+});
+
+describe('embedded mode (7.3)', () => {
+  const RELAY = 'ws://127.0.0.1:44457/tok/profile/abc/devtools/browser/xyz';
+
+  test('a persistent session opens a tab of the desktop app, with no headless host', async () => {
+    embedded = { browserUrl: RELAY, instanceId: 'app-1' };
+    const e = engine();
+    const s = (await open(e, 'u1', 'thread:t1'))._unsafeUnwrap();
+    const seen = calls();
+    expect(seen.some((c) => c.session === 'host')).toBe(false);
+    const tabNew = seen.find((c) => c.command === 'tab new')!;
+    expect(flagValue(tabNew, '--cdp')).toBe(RELAY);
+    expect(tabNew.argv).toContain('--pin-tab');
+    expect(s).toMatchObject({ mode: 'embedded', desktopInstanceId: 'app-1', cdpUrl: RELAY });
+    expect(e.headlessReasonFor('u1')).toBeNull();
+    // The stray blank tab of the attach is closed by the session's own daemon.
+    expect(
+      seen.some((c) => c.session === daemonSessionName('thread:t1') && c.argv.includes('T-stray')),
+    ).toBe(true);
+    expect(watchers.map((w) => w.url)).toEqual([RELAY]);
+  });
+
+  test('closing an embedded session closes its tab through CDP, then releases the watchers', async () => {
+    embedded = { browserUrl: RELAY, instanceId: 'app-1' };
+    const e = engine();
+    const s = (await open(e, 'u1', 'thread:t1'))._unsafeUnwrap();
+    s.backgroundTargets.push('T-pop');
+    writeFileSync(callLog, '');
+    await e.close('u1', 'thread:t1', 'closed');
+    expect(closedTargets).toEqual([
+      [RELAY, 'T-pop'],
+      [RELAY, 'T-tab'],
+    ]);
+    expect(calls().map((c) => c.command)).toEqual(['close']);
+    expect(watchers[0]!.detached).toBe(true);
+  });
+
+  test('without the desktop app it is headless, and says why', async () => {
+    const e = engine();
+    const s = (await open(e, 'u1', 'thread:t1'))._unsafeUnwrap();
+    expect(s.mode).toBe('headless');
+    expect(e.headlessReasonFor('u1')).toBe('no desktop app in this test');
+  });
+
+  test('an ephemeral session always gets its own Chrome', async () => {
+    embedded = { browserUrl: RELAY, instanceId: 'app-1' };
+    const e = engine();
+    const s = (await open(e, 'u1', 'panel-1', { ephemeral: true }))._unsafeUnwrap();
+    expect(s.mode).toBe('headless');
+    expect(calls().some((c) => flagValue(c, '--cdp') === RELAY)).toBe(false);
+  });
+
+  test("the panel's page URL keeps the relay's profile path", () => {
+    expect(pageDevtoolsUrl(RELAY, 'T1')).toBe(
+      'ws://127.0.0.1:44457/tok/profile/abc/devtools/page/T1',
+    );
+    // The relay's own browser URL names no browser id.
+    expect(pageDevtoolsUrl('ws://127.0.0.1:44457/tok/profile/abc/devtools/browser', 'T2')).toBe(
+      'ws://127.0.0.1:44457/tok/profile/abc/devtools/page/T2',
     );
   });
 });

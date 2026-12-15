@@ -43,7 +43,7 @@ import {
   installPageCursor,
 } from './browser-automation/page-cursor.js';
 import { AgentBrowserEngine, pageDevtoolsUrl } from './browser-engine/agent-browser-engine.js';
-import { browserEngineKind, type EngineCloseReason } from './browser-engine/engine.js';
+import { browserEngineKind, engineCloseReason } from './browser-engine/engine.js';
 import { CdpPopups, watchCdpPage } from './browser-session/cdp-pages.js';
 import { controlAfter, controlEventOf, type ControlEvent } from './browser-session/control.js';
 import { sessionDownloadRouter } from './browser-session/download-routing.js';
@@ -923,7 +923,10 @@ class BrowserSessionManager {
   }
 
   /** Why the user's browser is headless Chromium (null: it is the desktop app's). */
-  headlessReasonFor = (userId: string) => this.hosts.headlessReasonFor(userId);
+  headlessReasonFor = (userId: string) =>
+    browserEngineKind() === 'agent-browser'
+      ? this.agentEngine.headlessReasonFor(userId)
+      : this.hosts.headlessReasonFor(userId);
 
   /** Close every session of the user, stop the active browser host and clear its profile. */
   async clearProfile(userId: string): Promise<void> {
@@ -974,14 +977,6 @@ const REATTACH_WINDOW_MS = 60_000;
 /** A failed engine open as the error the tools map back to a code (`toToolError`). */
 function toolErrorMessage(error: { code: string; message: string }): string {
   return error.message.startsWith(error.code) ? error.message : `${error.code}: ${error.message}`;
-}
-
-function engineCloseReason(reason: BrowserSessionClosedReason): EngineCloseReason {
-  if (reason === 'idle') return 'idle';
-  if (reason === 'runner_shutdown') return 'shutdown';
-  if (reason === 'thread_deleted') return 'thread-closed';
-  if (reason === 'error') return 'error';
-  return 'closed';
 }
 
 export const browserSessionManager = new BrowserSessionManager();

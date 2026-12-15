@@ -214,7 +214,8 @@ export function chromeOf(s: BrowserSession): ChromeSession {
 
 /** Where the session's browser runs: the desktop app's (`embedded`) or one the runner started. */
 export function hostKindOf(s: Pick<BrowserSession, 'backend'>): 'embedded' | 'headless' {
-  return s.backend.kind === 'playwright' ? s.backend.host.kind : 'headless';
+  if (s.backend.kind === 'playwright') return s.backend.host.kind;
+  return s.backend.session.mode;
 }
 
 /** The CDP target id of the tab the session shows. */
@@ -252,7 +253,9 @@ export function sessionHostMeta(s: BrowserSession) {
   return {
     host: hostKindOf(s),
     desktopInstanceId:
-      s.backend.kind === 'playwright' ? s.backend.host.desktopInstanceId : undefined,
+      s.backend.kind === 'playwright'
+        ? s.backend.host.desktopInstanceId
+        : (s.backend.session.desktopInstanceId ?? undefined),
     targetId: activeTargetId(s),
   };
 }

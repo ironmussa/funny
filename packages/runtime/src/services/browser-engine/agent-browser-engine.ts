@@ -30,6 +30,7 @@ import { join } from 'path';
 
 import {
   attachBrowserDownloads,
+  closeBrowserTarget,
   watchBrowserTargets,
   type BrowserDownloadEvent,
   type BrowserDownloads,
@@ -46,6 +47,7 @@ import type { BrowserToolError } from '../browser-automation/browser-tools.js';
 import { downloadsDirFor } from '../browser-session/downloads.js';
 import { closesAsIdle, threadAgentRunning } from '../browser-session/idle-rules.js';
 import { MAX_SESSIONS } from '../browser-session/session-record.js';
+import { resolveEmbeddedBrowser, type EmbeddedBrowserLookup } from './agent-browser-embedded.js';
 import { type AgentBrowserInstall, ensureAgentBrowser } from './agent-browser-install.js';
 import {
   cdpUrlDataSchema,
@@ -94,6 +96,10 @@ export interface AgentBrowserSession extends BrowserEngineSession {
   backgroundTargets: string[];
   /** The DevTools URL of the Chrome holding the tab: the panel's `ChromeSession` attaches through it (D4). */
   cdpUrl: string;
+  /** A tab of the desktop app (through its relay) or of the engine's own Chrome (D12). */
+  mode: 'embedded' | 'headless';
+  /** The desktop app instance hosting an embedded tab, so its panel shows the tab natively. */
+  desktopInstanceId: string | null;
   panelAttached: boolean;
   lastHeartbeat: number;
   lastAgentActivity: number;
@@ -107,11 +113,18 @@ interface UserHost {
   options: RunAgentBrowserOptions;
 }
 
+/** The browser a persistent session attaches to: the user's headless host, or the desktop app's. */
+type AttachBrowser =
+  | { mode: 'headless'; host: UserHost }
+  | { mode: 'embedded'; cdpUrl: string; instanceId: string };
+
 interface OpenedTab {
   flags: string[];
   cdpUrl: string;
   targetId: string | null;
   url: string;
+  mode: 'embedded' | 'headless';
+  desktopInstanceId: string | null;
 }
 
 type RunCommand = <S extends z.ZodType>(
@@ -145,6 +158,10 @@ export interface AgentBrowserEngineDeps {
   ) => ResultAsync<BrowserTargets, Error>;
   /** A tab of one of the user's browsers opened (with its opener) or closed. */
   onTargetEvent: (userId: string, event: BrowserTargetEvent) => void;
+  /** The desktop app's browser for a user, or why there is none (D12). */
+  resolveEmbedded: (userId: string) => Promise<EmbeddedBrowserLookup>;
+  /** Close a tab through its browser's DevTools URL (agent-browser refuses a browser's last tab). */
+  closeTarget: (browserUrl: string, targetId: string) => ResultAsync<void, Error>;
 }
 
 function writePrivateFile(path: string, content: string): void {
@@ -165,6 +182,8 @@ const defaultDeps = (): AgentBrowserEngineDeps => ({
   onDownloadEvent: () => {},
   attachTargets: watchBrowserTargets,
   onTargetEvent: () => {},
+  resolveEmbedded: resolveEmbeddedBrowser,
+  closeTarget: closeBrowserTarget,
 });
 
 /**
@@ -173,9 +192,13 @@ const defaultDeps = (): AgentBrowserEngineDeps => ({
  * `targetUrl` takes. Null when the browser URL is not a local DevTools URL.
  */
 export function pageDevtoolsUrl(cdpUrl: string, targetId: string): string | null {
-  const match = /^ws:\/\/(127\.0\.0\.1|localhost):(\d+)\/devtools\/browser\//.exec(cdpUrl);
+  // The desktop relay serves each user's profile under a path prefix (and names no browser id): keep it.
+  const match =
+    /^(ws:\/\/(?:127\.0\.0\.1|localhost):\d+(?:\/[^?#]*)?)\/devtools\/browser(?:\/[^/?#]+)?$/.exec(
+      cdpUrl,
+    );
   if (!match) return null;
-  return `ws://${match[1]}:${match[2]}/devtools/page/${targetId}`;
+  return `${match[1]}/devtools/page/${targetId}`;
 }
 
 /**
@@ -222,6 +245,8 @@ export class AgentBrowserEngine implements BrowserEngine {
   private readonly targetWatchers = new Map<string, BrowserTargets>();
   /** When each session's daemon last got a command from `touch`. */
   private readonly touchedAt = new Map<string, number>();
+  /** Why each user's last persistent session went headless (null: the desktop app's). */
+  private readonly headlessReasons = new Map<string, string | null>();
   /** Persistent opens of a user, one at a time (see `openAttached`). */
   private readonly attachQueue = new Map<string, Promise<unknown>>();
 
@@ -303,7 +328,7 @@ export class AgentBrowserEngine implements BrowserEngine {
           .map(() => opened)
           .orElse(() => okAsync(opened)),
       )
-      .map(({ flags, targetId, url, cdpUrl }) => {
+      .map(({ flags, targetId, url, cdpUrl, mode, desktopInstanceId }) => {
         const now = this.deps.now();
         const session: AgentBrowserSession = {
           sessionId,
@@ -318,6 +343,8 @@ export class AgentBrowserEngine implements BrowserEngine {
           targetId,
           backgroundTargets: [],
           cdpUrl,
+          mode,
+          desktopInstanceId,
           panelAttached: options.origin === 'panel',
           lastHeartbeat: now,
           lastAgentActivity: options.origin === 'agent' ? now : 0,
@@ -326,7 +353,7 @@ export class AgentBrowserEngine implements BrowserEngine {
         this.sessions.set(sessionId, session);
         metric('browser_session.opened', 1, {
           type: 'sum',
-          attributes: { engine: 'agent-browser', persistent: String(persistent) },
+          attributes: { engine: 'agent-browser', persistent: String(persistent), mode },
         });
         log.info('Opened browser session', {
           namespace: NS,
@@ -334,6 +361,7 @@ export class AgentBrowserEngine implements BrowserEngine {
           userId,
           persistent,
           readOnly,
+          mode,
         });
         return session;
       })
@@ -400,11 +428,13 @@ export class AgentBrowserEngine implements BrowserEngine {
             session: daemon,
             flags,
           })
-          .map(({ cdpUrl }) => ({
+          .map(({ cdpUrl }): OpenedTab => ({
             flags,
             cdpUrl,
             targetId: opened.targetId ?? null,
             url: opened.url,
+            mode: 'headless',
+            desktopInstanceId: null,
           })),
       );
   }
@@ -439,29 +469,64 @@ export class AgentBrowserEngine implements BrowserEngine {
     url: string,
     retried = false,
   ): ResultAsync<OpenedTab, BrowserToolError> {
-    return this.hostFor(userId, install).andThen((host) => {
-      const flags = [...sessionFlags, '--cdp', host.cdpUrl, '--pin-tab'];
+    return this.browserFor(userId, install).andThen((browser) => {
+      const cdpUrl = browser.mode === 'embedded' ? browser.cdpUrl : browser.host.cdpUrl;
+      const flags = [...sessionFlags, '--cdp', cdpUrl, '--pin-tab'];
+      const options = { user: this.user(userId), session: daemon, flags };
       return this.deps
-        .run(['tab', 'new', url || 'about:blank'], tabNewDataSchema, {
-          user: this.user(userId),
-          session: daemon,
-          flags,
-        })
-        .andThen((tab) =>
-          this.closeStrayTabs(userId, host, tab.targetId).map(() => ({
+        .run(['tab', 'new', url || 'about:blank'], tabNewDataSchema, options)
+        .andThen((tab) => {
+          // The headless host lists and closes; in the app, the session's own daemon does.
+          const lister = browser.mode === 'headless' ? browser.host.options : options;
+          const hostTab = browser.mode === 'headless' ? browser.host.targetId : null;
+          return this.closeStrayTabs(userId, lister, hostTab, tab.targetId).map((): OpenedTab => ({
             flags,
-            cdpUrl: host.cdpUrl,
+            cdpUrl,
             targetId: tab.targetId,
             url: tab.url,
-          })),
-        )
+            mode: browser.mode,
+            desktopInstanceId: browser.mode === 'embedded' ? browser.instanceId : null,
+          }));
+        })
         .orElse((error) => {
-          // The user's Chrome went away (closed, crashed): start it again once.
+          // The browser went away (the user's Chrome crashed, the desktop app quit): choose again once.
           if (retried || error.code !== 'no-browser-session') return errAsync(error);
-          this.hosts.delete(userId);
+          if (browser.mode === 'headless') this.hosts.delete(userId);
           return this.attach(userId, install, daemon, sessionFlags, url, true);
         });
     });
+  }
+
+  /**
+   * The desktop app's browser when the app offers it (D12), else the user's
+   * headless host. Why the app was not used is kept for `browser_open`'s note.
+   */
+  private browserFor(
+    userId: string,
+    install: AgentBrowserInstall,
+  ): ResultAsync<AttachBrowser, BrowserToolError> {
+    return ResultAsync.fromSafePromise(this.deps.resolveEmbedded(userId)).andThen((lookup) => {
+      if ('browserUrl' in lookup) {
+        this.headlessReasons.set(userId, null);
+        return this.watchBrowser(userId, `${userId}|embedded`, lookup.browserUrl).map(
+          (): AttachBrowser => ({
+            mode: 'embedded',
+            cdpUrl: lookup.browserUrl,
+            instanceId: lookup.instanceId,
+          }),
+        );
+      }
+      this.headlessReasons.set(userId, lookup.reason);
+      return this.hostFor(userId, install).map((host): AttachBrowser => ({
+        mode: 'headless',
+        host,
+      }));
+    });
+  }
+
+  /** Why the user's last persistent session is headless; null when it is the desktop app's. */
+  headlessReasonFor(userId: string): string | null {
+    return this.headlessReasons.get(userId) ?? null;
   }
 
   /**
@@ -471,11 +536,12 @@ export class AgentBrowserEngine implements BrowserEngine {
    */
   private closeStrayTabs(
     userId: string,
-    host: UserHost,
+    lister: RunAgentBrowserOptions,
+    hostTab: string | null,
     newTarget: string,
   ): ResultAsync<void, never> {
     const keep = new Set<string>([newTarget]);
-    if (host.targetId) keep.add(host.targetId);
+    if (hostTab) keep.add(hostTab);
     for (const s of this.sessions.values()) {
       if (s.userId !== userId) continue;
       if (s.targetId) keep.add(s.targetId);
@@ -483,13 +549,11 @@ export class AgentBrowserEngine implements BrowserEngine {
       for (const t of s.backgroundTargets) keep.add(t);
     }
     return this.deps
-      .run(['tab', 'list'], tabListDataSchema, host.options)
+      .run(['tab', 'list'], tabListDataSchema, lister)
       .andThen(({ tabs }) => {
         const stray = tabs.filter((t) => t.url === 'about:blank' && !keep.has(t.targetId));
         return ResultAsync.combine(
-          stray.map((t) =>
-            this.deps.run(['tab', 'close', t.targetId], ignoredDataSchema, host.options),
-          ),
+          stray.map((t) => this.deps.run(['tab', 'close', t.targetId], ignoredDataSchema, lister)),
         );
       })
       .map(() => undefined)
@@ -553,12 +617,19 @@ export class AgentBrowserEngine implements BrowserEngine {
     this.sessions.delete(sessionId);
     this.touchedAt.delete(sessionId);
     const options = { user: this.user(userId), session: session.daemon, flags: session.flags };
-    for (const target of session.backgroundTargets) {
-      await this.deps.run(['tab', 'close', target], ignoredDataSchema, options);
-    }
-    if (session.persistent) {
-      // Close the session's own tab first: the daemon's close detaches from the user's Chrome.
-      await this.deps.run(['tab', 'close'], ignoredDataSchema, options);
+    if (session.mode === 'embedded') {
+      // agent-browser refuses a browser's last tab, which an app profile's tab may be: close through CDP.
+      for (const target of [...session.backgroundTargets, session.targetId]) {
+        if (target) await this.deps.closeTarget(session.cdpUrl, target);
+      }
+    } else {
+      for (const target of session.backgroundTargets) {
+        await this.deps.run(['tab', 'close', target], ignoredDataSchema, options);
+      }
+      if (session.persistent) {
+        // Close the session's own tab first: the daemon's close detaches from the user's Chrome.
+        await this.deps.run(['tab', 'close'], ignoredDataSchema, options);
+      }
     }
     await this.deps.run(['close'], ignoredDataSchema, options);
     await this.unwatchBrowser(`${userId}|${sessionId}`);
@@ -568,11 +639,21 @@ export class AgentBrowserEngine implements BrowserEngine {
       type: 'sum',
       attributes: { engine: 'agent-browser', reason },
     });
-    if (session.persistent) await this.closeHostIfUnused(userId);
+    if (session.mode === 'embedded') await this.unwatchEmbeddedIfUnused(userId);
+    else if (session.persistent) await this.closeHostIfUnused(userId);
+  }
+
+  private async unwatchEmbeddedIfUnused(userId: string): Promise<void> {
+    if ([...this.sessions.values()].some((s) => s.userId === userId && s.mode === 'embedded')) {
+      return;
+    }
+    await this.unwatchBrowser(`${userId}|embedded`);
   }
 
   private async closeHostIfUnused(userId: string): Promise<void> {
-    if ([...this.sessions.values()].some((s) => s.userId === userId && s.persistent)) return;
+    const usesHost = (s: AgentBrowserSession) =>
+      s.userId === userId && s.persistent && s.mode === 'headless';
+    if ([...this.sessions.values()].some(usesHost)) return;
     if (!this.hosts.has(userId)) return;
     this.hosts.delete(userId);
     await this.unwatchBrowser(`${userId}|host`);

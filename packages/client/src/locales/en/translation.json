@@ -1209,7 +1209,12 @@
     "projectFactoryPrComments": "Act on pull request comments",
     "projectFactoryPrCommentsDesc": "Reads what people with write access write on the factory's pull requests from now on. A read-only agent answers questions, and the changes they ask for go to the implementer, whose new commit is checked and reviewed again. A pull request with comments not acted on is not merged",
     "projectFactoryPrCommentBots": "Review bots to listen to",
-    "projectFactoryPrCommentBotsDesc": "Bot logins, separated by commas. Their comments count like a person's; any other bot is ignored"
+    "projectFactoryPrCommentBotsDesc": "Bot logins, separated by commas. Their comments count like a person's; any other bot is ignored",
+    "allowedBrowseRoots": "Folders outside your home folder",
+    "allowedBrowseRootsDesc": "Folders the folder picker may open on your runner besides your home folder. Add one from the picker with \"Allow this location\".",
+    "allowedBrowseRootsEmpty": "None. The picker only opens your home folder.",
+    "allowedBrowseRootsFromEnv": "Set in FUNNY_BROWSE_ROOTS",
+    "allowedBrowseRootsRemove": "Remove"
   },
   "skills": {
     "showingFor": "Showing skills for:",
@@ -1505,7 +1510,10 @@
     "selectFolder": "Select this folder",
     "newFolder": "New Folder",
     "newFolderPlaceholder": "Folder name...",
-    "create": "Create"
+    "create": "Create",
+    "outsideHome": "{{path}} is outside your home folder ({{home}}).",
+    "outsideHomeHint": "The runner only opens folders in your home folder unless you allow others. System and credential folders stay blocked.",
+    "allowLocation": "Allow this location"
   },
   "projectFiles": {
     "title": "Project Files",

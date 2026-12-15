@@ -12,14 +12,22 @@ import { join, parse as parsePath, resolve, normalize } from 'path';
 import { getRemoteUrl, extractRepoName, initRepo } from '@funny/core/git';
 import { createFileFilter } from '@funny/shared/file-filter';
 import { Hono, type Context } from 'hono';
+import { z } from 'zod';
 
+import { log } from '../lib/logger.js';
+import {
+  listBrowseRoots,
+  removeBrowseRoot,
+  saveBrowseRoot,
+} from '../services/browse-roots-store.js';
 import { openDirectoryOnHost } from '../services/directory-opener.js';
 import * as tm from '../services/thread-manager.js';
 import type { HonoEnv } from '../types/hono-env.js';
 import { resolveGitFilesIndexed } from '../utils/git-files.js';
-import { requirePickerPath, requireProjectPath } from '../utils/path-scope.js';
+import { requirePickerPath, requireProjectPath, validateBrowseRoot } from '../utils/path-scope.js';
 import { errorStatus, resultToResponse } from '../utils/result-response.js';
 import { ensureThreadCwd } from '../utils/route-helpers.js';
+import { parseJsonBody } from '../validation/request.js';
 
 const app = new Hono<HonoEnv>();
 
@@ -102,6 +110,50 @@ app.get('/list', async (c) => {
     const parent = parsed.dir || null;
     return c.json({ path: dirPath, parent, dirs: [], error: 'Failed to read directory' });
   }
+});
+
+const allowRootBody = z.object({ path: z.string().min(1) });
+
+/** The folders outside $HOME the picker may open, with where each was set. */
+function allowedRootsBody() {
+  return { roots: listBrowseRoots(), home: homedir() };
+}
+
+// The folders outside $HOME the picker may open on this runner.
+app.get('/allowed-roots', (c) => c.json(allowedRootsBody()));
+
+// Allow the picker to open a folder outside $HOME (saved on this machine).
+app.post('/allowed-roots', async (c) => {
+  const body = await parseJsonBody(c, allowRootBody);
+  if (body.isErr()) return resultToResponse(c, body);
+  const checked = validateBrowseRoot(body.value.path);
+  if (!checked.ok) {
+    return c.json(
+      {
+        error: `This folder cannot be allowed (${checked.reason})`,
+        code: `root-${checked.reason}`,
+      },
+      400,
+    );
+  }
+  saveBrowseRoot(checked.path);
+  log.info('Allowed browse root', { namespace: 'browse', root: checked.path });
+  return c.json({ ...allowedRootsBody(), added: checked.path });
+});
+
+// Stop allowing a saved folder (`?path=`). Folders from FUNNY_BROWSE_ROOTS stay.
+app.delete('/allowed-roots', (c) => {
+  const path = c.req.query('path');
+  if (!path) return c.json({ error: 'path query parameter is required' }, 400);
+  if (listBrowseRoots().some((r) => r.path === path && r.source === 'env')) {
+    return c.json(
+      { error: 'This folder is set in FUNNY_BROWSE_ROOTS on the runner', code: 'root-from-env' },
+      400,
+    );
+  }
+  if (!removeBrowseRoot(path)) return c.json({ error: 'Folder not allowed' }, 404);
+  log.info('Removed browse root', { namespace: 'browse', root: path });
+  return c.json(allowedRootsBody());
 });
 
 // Get git repo name from remote origin for a given path

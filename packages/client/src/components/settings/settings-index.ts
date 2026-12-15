@@ -102,6 +102,22 @@ const ENTRIES = [
     keywords: ['sound', 'audio', 'sonido'],
   },
   {
+    id: 'general.allowed-browse-roots',
+    scope: 'preferences',
+    page: 'general',
+    kind: 'row',
+    title: 'settings.allowedBrowseRoots',
+    description: 'settings.allowedBrowseRootsDesc',
+    keywords: [
+      'folder picker',
+      'selector de carpetas',
+      'home',
+      '/mnt',
+      'FUNNY_BROWSE_ROOTS',
+      'ubicaciones',
+    ],
+  },
+  {
     id: 'general.desktop-tools',
     scope: 'preferences',
     page: 'general',

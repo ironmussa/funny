@@ -33,6 +33,7 @@ mock.module('@/lib/api', () => ({
     updateProfile: mocks.updateProfile,
     updateSmtpSettings: mocks.updateSmtpSettings,
     testSmtpSettings: mocks.testSmtpSettings,
+    allowedBrowseRoots: () => okAsync({ roots: [], home: '/home/me' }),
   },
 }));
 

@@ -14,15 +14,40 @@ export interface RankedFileSearchResponse {
   basePath: string;
 }
 
+/** One folder's subfolders, as the folder picker shows them. */
+export interface BrowseListing {
+  path: string;
+  parent: string | null;
+  dirs: Array<{ name: string; path: string }>;
+  error?: string;
+}
+
+/** A folder outside $HOME the folder picker may open on the runner. */
+export interface AllowedBrowseRoot {
+  path: string;
+  /** `env`: set in the runner's FUNNY_BROWSE_ROOTS, not removable here. */
+  source: 'saved' | 'env';
+}
+
+interface AllowedBrowseRoots {
+  roots: AllowedBrowseRoot[];
+  home: string;
+}
+
 export const browseApi = {
   browseRoots: () => request<{ roots: string[]; home: string }>('/browse/roots'),
   browseList: (path: string) =>
-    request<{
-      path: string;
-      parent: string | null;
-      dirs: Array<{ name: string; path: string }>;
-      error?: string;
-    }>(`/browse/list?path=${encodeURIComponent(path)}`),
+    request<BrowseListing>(`/browse/list?path=${encodeURIComponent(path)}`),
+  allowedBrowseRoots: () => request<AllowedBrowseRoots>('/browse/allowed-roots'),
+  addAllowedBrowseRoot: (path: string) =>
+    request<AllowedBrowseRoots & { added: string }>('/browse/allowed-roots', {
+      method: 'POST',
+      body: JSON.stringify({ path }),
+    }),
+  removeAllowedBrowseRoot: (path: string) =>
+    request<AllowedBrowseRoots>(`/browse/allowed-roots?path=${encodeURIComponent(path)}`, {
+      method: 'DELETE',
+    }),
   openInEditor: (path: string, editor: string) =>
     request<{ ok: boolean }>('/browse/open-in-editor', {
       method: 'POST',

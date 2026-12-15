@@ -1198,7 +1198,12 @@
     "projectFactoryPrComments": "Atender comentários dos pull requests",
     "projectFactoryPrCommentsDesc": "Lê o que pessoas com acesso de escrita escrevem, a partir de agora, nos pull requests do factory. Um agente somente leitura responde às perguntas, e as mudanças pedidas vão para o implementador, cujo novo commit é verificado e revisado de novo. Um pull request com comentários não atendidos não é mergeado",
     "projectFactoryPrCommentBots": "Bots de review a ouvir",
-    "projectFactoryPrCommentBotsDesc": "Logins de bots, separados por vírgulas. Os comentários deles contam como os de uma pessoa; qualquer outro bot é ignorado"
+    "projectFactoryPrCommentBotsDesc": "Logins de bots, separados por vírgulas. Os comentários deles contam como os de uma pessoa; qualquer outro bot é ignorado",
+    "allowedBrowseRoots": "Pastas fora da sua pasta pessoal",
+    "allowedBrowseRootsDesc": "Pastas que o seletor de pastas pode abrir no seu runner além da sua pasta pessoal. Adicione uma pelo seletor com \"Permitir este local\".",
+    "allowedBrowseRootsEmpty": "Nenhuma. O seletor só abre sua pasta pessoal.",
+    "allowedBrowseRootsFromEnv": "Definida em FUNNY_BROWSE_ROOTS",
+    "allowedBrowseRootsRemove": "Remover"
   },
   "skills": {
     "showingFor": "Mostrando skills para:",
@@ -1494,7 +1499,10 @@
     "selectFolder": "Selecionar esta pasta",
     "newFolder": "Nova Pasta",
     "newFolderPlaceholder": "Nome da pasta...",
-    "create": "Criar"
+    "create": "Criar",
+    "outsideHome": "{{path}} está fora da sua pasta pessoal ({{home}}).",
+    "outsideHomeHint": "O runner só abre pastas dentro da sua pasta pessoal, exceto as que você permitir. Pastas do sistema e de credenciais continuam bloqueadas.",
+    "allowLocation": "Permitir este local"
   },
   "projectFiles": {
     "title": "Arquivos do Projeto",

@@ -116,7 +116,13 @@ The member asked for three ways for the agent to work, all with the user seeing 
 - **Embedded** (agent-browser on the desktop app's tabs): chosen automatically when the desktop app on the runner's machine offers its relay, as the Playwright engine chooses its embedded host today (`resolveDesktopRelay`). The app keeps creating the tab (`EmbeddedBrowserHost.newTab` through its own API); the session's daemon attaches to it through the relay (`--cdp <relay> --pin-tab`, then `tab <targetId>`), never creating, listing or closing another tab of the app. The relay stays and keeps exposing embedded tabs only; any CDP method `agent-browser` needs that it refuses is decided by the spike (task 7.1), not opened by default.
 - **Headless** (agent-browser's own Chrome): everything else, as built in task groups 3 to 6.
 - **Desktop control** (`funny_desktop`, `agent-desktop`): unchanged and separate; it is not a browser mode.
-  This replaces the first version of this change, which removed the embedded browser and the relay: the native view, the app's logins and the overlay problem below decided against it.
+  **Spike on the relay (task 7.2, agent-browser 0.45.1 against the member's running desktop app, a test profile `spike-user`):**
+- Works through the relay, attached with `--cdp <browser ws of the user's profile endpoint> --pin-tab`: `tab new` (the app creates the tab; one stray `about:blank` as in headless), `snapshot` with refs, `get title`, `get box`, `eval`, `fill`, `highlight`, `vitals`, `diff snapshot`; the panel's `ChromeSession` attaches and screencasts, and the in-page cursor installs (D13); browser-level download events (`attachBrowserDownloads`) arrive (begin, progress, completed).
+- `tab close` refuses the last tab of a browser ("Cannot close the last tab"): the engine closes an embedded tab with `Target.closeTarget` through the relay, as the Playwright engine does today.
+- No `Target.targetCreated` with an `openerId` arrived for a `target=_blank` popup, although the popup tab was created: popups in the embedded mode cannot use `watchBrowserTargets` as is (task 7.4).
+- On a tab no panel shows (parked off the window, still visible), `click` reported success but no mouse event reached the page (a JavaScript `el.click()` did), `screenshot` hung until its timeout, and a Playwright click on the same tab did not finish either: the problem belongs to the hidden embedded tab, not to agent-browser. Whether clicks and screenshots work once the tab is shown in the panel, and how to make a parked tab take input again, is decided in task 7.3 with the tab shown in the desktop app.
+
+This replaces the first version of this change, which removed the embedded browser and the relay: the native view, the app's logins and the overlay problem below decided against it.
 
 ### D13. The agent's actions are drawn inside the page
 

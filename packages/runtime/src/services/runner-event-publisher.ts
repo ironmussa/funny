@@ -128,7 +128,9 @@ export class RunnerEventPublisher {
     const page = this.store.replay(scope, afterSequence);
     if (!page.historyAvailable) {
       this.sender.send('events', {
-        scope,
+        // Only the wire fields: a pending scope also carries `earliestSequence`,
+        // a bigint the protobuf JSON encoder cannot serialize.
+        scope: { threadId: scope.threadId, executionId: scope.executionId },
         sequence: String(page.earliestAvailableSequence),
         gap: {
           requestedSequence: '1',

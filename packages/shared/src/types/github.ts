@@ -445,3 +445,57 @@ export interface ActionJobLog {
   /** Earlier lines were cut. */
   truncated: boolean;
 }
+
+// ── GitHub merge queue (the workbench's Merge queue tool) ──────────
+
+/** GitHub's `MergeQueueEntryState`, lower-cased. */
+export type MergeQueueEntryState =
+  | 'queued'
+  | 'awaiting_checks'
+  | 'mergeable'
+  | 'unmergeable'
+  | 'locked';
+
+/** A commit's combined check state (GitHub's `StatusState`), lower-cased; null without checks. */
+export type MergeQueueChecksState = 'success' | 'failure' | 'error' | 'pending' | 'expected' | null;
+
+/** One check on the commit the queue tests for an entry. */
+export interface MergeQueueCheck {
+  name: string;
+  /** `success`, `failure`, `pending`, … (check runs fold status and conclusion). */
+  state: string;
+  url: string | null;
+}
+
+/** One pull request in the merge queue. */
+export interface MergeQueueEntry {
+  /** 1 is next to merge. */
+  position: number;
+  state: MergeQueueEntryState;
+  enqueuedAt: string;
+  /** Seconds GitHub estimates until it merges; null when it has no estimate. */
+  estimatedSecondsToMerge: number | null;
+  /** Merged on its own, not batched with others. */
+  solo: boolean;
+  enqueuer: GitHubUserRef | null;
+  pr: {
+    number: number;
+    title: string;
+    url: string;
+    author: GitHubUserRef | null;
+    headRefName: string;
+  };
+  /** The commit the queue tests (the PR on top of the entries ahead of it). */
+  headSha: string | null;
+  checksState: MergeQueueChecksState;
+  checks: MergeQueueCheck[];
+}
+
+export interface MergeQueueView {
+  /** The branch whose queue this is. */
+  branch: string;
+  /** False when the branch does not use a merge queue. */
+  enabled: boolean;
+  url: string | null;
+  entries: MergeQueueEntry[];
+}

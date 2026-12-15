@@ -113,6 +113,31 @@ describe('RunnerEventPublisher', () => {
       ]);
     });
 
+    test('a gap for pruned history can be encoded for the wire', () => {
+      const messages: RunnerGrpcWireMessage[] = [];
+      const send = (_name: 'events', message: RunnerGrpcWireMessage) => {
+        messages.push(message);
+        return true;
+      };
+      // The scope keeps one event, so the second one prunes the first.
+      const store = new GrpcEventReplayStore(':memory:', { maxEventsPerScope: 1 });
+      const scope = { threadId: 'thread-1', executionId: 'execution-1' };
+      for (const text of ['first', 'second']) {
+        store.append({
+          scope,
+          eventType: 'agent:message',
+          data: { text },
+          durability: EventDurability.DURABLE,
+        });
+      }
+      new RunnerEventPublisher({ send }, store).activated();
+
+      const gap = messages.find((message) => message.gap);
+      expect(gap?.scope).toEqual(scope);
+      // The client encodes every message with JSON.stringify, which throws on a bigint.
+      expect(() => JSON.stringify(messages)).not.toThrow();
+    });
+
     test('sends the next executions when the server has answered the first batch', () => {
       const send = vi.fn(() => true);
       const store = backlog(130);

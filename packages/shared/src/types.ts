@@ -95,6 +95,11 @@ export type {
   ActionStep,
   ActionJob,
   ActionJobLog,
+  MergeQueueEntryState,
+  MergeQueueChecksState,
+  MergeQueueCheck,
+  MergeQueueEntry,
+  MergeQueueView,
 } from './types/github.js';
 
 export type {

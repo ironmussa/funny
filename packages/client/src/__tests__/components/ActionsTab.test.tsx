@@ -156,27 +156,28 @@ beforeEach(() => {
 });
 
 describe('ActionsTab', () => {
-  test("lists the current branch's runs, then every branch's", async () => {
+  test("lists every branch's runs by default, then one branch's", async () => {
     renderTab();
     await flushAsyncUpdates();
 
-    expect(api.githubActionRuns).toHaveBeenCalledWith('project-1', { branch: 'feat/x' });
+    expect(api.githubActionRuns).toHaveBeenCalledWith('project-1', { branch: null });
+    expect(screen.getByTestId('actions-filter-branch')).toHaveTextContent('All branches');
     expect(screen.getByTestId('actions-run-1')).toBeTruthy();
     expect(screen.getByTestId('actions-run-2')).toBeTruthy();
+
+    // The picker lists the branches by name, the pane's first.
+    await pickOption('actions-filter-branch', 'actions-filter-branch-option-feat/x');
+    await flushAsyncUpdates();
+
+    expect(api.githubActionRuns).toHaveBeenLastCalledWith('project-1', { branch: 'feat/x' });
+    expect(screen.getByTestId('actions-filter-branch')).toHaveTextContent('feat/x');
 
     await pickOption('actions-filter-branch', 'actions-filter-branch-all');
     await flushAsyncUpdates();
 
-    expect(api.githubActionRuns).toHaveBeenLastCalledWith('project-1', { branch: null });
-    expect(screen.getByTestId('actions-filter-branch')).toHaveTextContent('All branches');
-
-    // The picker lists the branches by name, the pane's first: back to it.
-    await pickOption('actions-filter-branch', 'actions-filter-branch-option-feat/x');
-    await flushAsyncUpdates();
-
-    // Its runs are still cached, so nothing is asked again.
+    // Every branch's runs are still cached, so nothing is asked again.
     expect(api.githubActionRuns).toHaveBeenCalledTimes(2);
-    expect(screen.getByTestId('actions-filter-branch')).toHaveTextContent('feat/x');
+    expect(screen.getByTestId('actions-filter-branch')).toHaveTextContent('All branches');
     expect(screen.getByTestId('actions-run-1')).toBeTruthy();
   });
 
@@ -262,12 +263,12 @@ describe('ActionsTab', () => {
     fireEvent.click(screen.getByTestId('actions-refresh'));
     await flushAsyncUpdates();
 
-    expect(api.githubActionRuns).toHaveBeenCalledWith('project-1', { branch: 'feat/x' });
+    expect(api.githubActionRuns).toHaveBeenCalledWith('project-1', { branch: null });
     // A successful answer lifts the pause.
     expect<unknown>(getDataLayer().queryClient.getQueryData(['github-rate-limited'])).toBe(false);
   });
 
-  test('a run says, as GitHub does, its workflow, trigger, pull request, actor, branch and duration', async () => {
+  test('a run shows its number and commit as GitHub links, its trigger, actor, branch and timing', async () => {
     api.githubActionRuns.mockReturnValue(
       okAsync({
         runs: [
@@ -287,13 +288,21 @@ describe('ActionsTab', () => {
     await flushAsyncUpdates();
 
     const trigger = screen.getByTestId('actions-run-trigger-3');
-    expect(trigger.textContent).toBe('Security Audit #1976: Pull request #650 by octocat');
+    expect(trigger.textContent).toBe('Security Audit: Pull request #650 by octocat');
+    // The run number is a chip at the start of the title, a link to the run.
+    const number = screen.getByTestId('actions-run-number-3');
+    expect(number).toHaveAttribute('href', 'https://github.com/acme/repo/actions/runs/3');
+    expect(number).toHaveTextContent('#1976');
+    // The commit is a chip by the branch, a link to the commit.
+    const commit = screen.getByTestId('actions-run-commit-3');
+    expect(commit).toHaveAttribute('href', 'https://github.com/acme/repo/commit/abcdef1234');
+    expect(commit).toHaveTextContent('abcdef1');
     const pr = screen.getByTestId('actions-run-pr-3');
     expect(pr).toHaveAttribute('href', 'https://github.com/acme/repo/pull/650');
     expect(pr).toHaveAttribute('target', '_blank');
-    expect(screen.getByTestId('actions-run-duration-3')).toHaveTextContent('3m 4s');
-    // GitHub's list shows no commit and no avatar.
-    expect(screen.queryByText('abcdef1')).toBeNull();
+    // When it ended and how long it took (10:00:00 → 10:03:04), at the right edge.
+    expect(screen.getByTestId('actions-run-timing-3')).toHaveTextContent('3m 4s');
+    // No avatar.
     expect(document.querySelector('img[src="https://x/a.png"]')).toBeNull();
     // The link is not inside the button that expands the run.
     expect(screen.getByTestId('actions-run-title-3')).not.toContainElement(pr);
@@ -311,7 +320,7 @@ describe('ActionsTab', () => {
     );
     renderTab();
     await flushAsyncUpdates();
-    expect(screen.getByTestId('actions-run-trigger-4').textContent).toBe('CI #4: Scheduled');
+    expect(screen.getByTestId('actions-run-trigger-4').textContent).toBe('CI: Scheduled');
   });
 
   test('deletes a finished run after confirming, and drops it from the list', async () => {
@@ -340,16 +349,14 @@ describe('ActionsTab', () => {
     );
     const { unmount } = renderTab();
     await flushAsyncUpdates();
-    fireEvent.click(screen.getByTestId('actions-run-menu-5'));
-    await screen.findByTestId('actions-run-open-5');
-    expect(screen.queryByTestId('actions-run-delete-5')).toBeNull();
+    // Nothing to offer: no ⋮ at all, the timing stays.
+    expect(screen.queryByTestId('actions-run-menu-5')).toBeNull();
+    expect(screen.getByTestId('actions-run-timing-5')).toBeInTheDocument();
     unmount();
 
     renderTab({ readOnly: true });
     await flushAsyncUpdates();
-    fireEvent.click(screen.getByTestId('actions-run-menu-1'));
-    await screen.findByTestId('actions-run-open-1');
-    expect(screen.queryByTestId('actions-run-delete-1')).toBeNull();
+    expect(screen.queryByTestId('actions-run-menu-1')).toBeNull();
   });
 
   test("a hidden tab does not fetch an expanded run's jobs", async () => {
@@ -365,7 +372,7 @@ describe('ActionsTab', () => {
     const { unmount } = renderTab();
     await flushAsyncUpdates();
     fireEvent.click(screen.getByTestId('actions-run-menu-1'));
-    await screen.findByTestId('actions-run-open-1');
+    await screen.findByTestId('actions-run-delete-1');
     expect(screen.queryByTestId('actions-run-rerun-1')).toBeNull();
     fireEvent.keyDown(document.activeElement ?? document.body, { key: 'Escape' });
     await flushAsyncUpdates();
@@ -378,8 +385,7 @@ describe('ActionsTab', () => {
 
     renderTab({ readOnly: true });
     await flushAsyncUpdates();
-    fireEvent.click(screen.getByTestId('actions-run-menu-2'));
-    await screen.findByTestId('actions-run-open-2');
+    expect(screen.queryByTestId('actions-run-menu-2')).toBeNull();
     expect(screen.queryByTestId('actions-run-rerun-2')).toBeNull();
   });
 

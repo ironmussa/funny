@@ -446,6 +446,8 @@ describe('the triage step', () => {
     // What CI requires of every change goes into the contract, so the implementer meets it first time.
     expect(prompt).toContain('.github/workflows/');
     expect(prompt).toContain('is an acceptance criterion of the contract');
+    // Likely paths make runs wait for each other: a test that does not exist yet is not one.
+    expect(prompt).toContain('leave out a test file that does not exist yet');
     // Work already merged has its own answer, not a question for a person.
     expect(prompt).toContain('"decision": "already_done"');
     const issue = String(

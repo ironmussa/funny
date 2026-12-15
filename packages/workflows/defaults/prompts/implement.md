@@ -44,7 +44,14 @@ How to work:
   the result. If the issue's claim does not hold, push nothing, explain
   why in your final message, and stop.
 - Add or update a **regression test** that fails without the fix and
-  passes with it. Run the **full test suite** of each package you change.
+  passes with it. The factory checks this: it runs the test files you
+  changed on the base commit, with only those files copied in. There the
+  test must fail by an assertion, or because it imports a module your
+  change adds; a test that passes there, times out or cannot load for
+  another reason is refused. Import the code under test as any other test
+  does. Do not load a module dynamically or assert that a file exists to
+  get past this check.
+- Run the **full test suite** of each package you change.
 - Commit, push the branch `{{branch}}` to `origin`, and open a pull
   request from it against {{#stack_branch}}`{{stack_branch}}`{{/stack_branch}}{{^stack_branch}}{{#base_branch}}`{{base_branch}}`{{/base_branch}}{{^base_branch}}the default branch{{/base_branch}}{{/stack_branch}}. Its body contains
   `Closes #{{issue_number}}` and follows this template, with brief prose

@@ -199,7 +199,11 @@ for high risk offers the approval, never a retry.
 3. **Regression proof** (the `regression_proof` step, between `create_pr` and `wait_ci` in the
    built-ins): the server starts a proof job on the run's thread and polls it
    (`factory-thread-requests.ts`). The changed test files must pass twice on the head and fail by
-   an assertion on the merge-base; `Regression proof failed` (the agent can fix it) is retried
+   an assertion or by a missing new module on the merge-base (the test files could not load,
+   every module the output reports as missing is a file the pull request adds and the base does
+   not have, and the output reports no other load error:
+   `runtime/services/regression-proof-missing-module.ts`); a timeout or any other load error is
+   inconclusive, and its finding names a missing module it could read. `Regression proof failed` (the agent can fix it) is retried
    with the implementer, `Regression proof unavailable` is not. The proof is stored in
    `factory_runs.regression_proof`. Guide:
    [docs/guides/factory-regression-proof.md](../../docs/guides/factory-regression-proof.md).

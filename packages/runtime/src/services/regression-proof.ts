@@ -8,12 +8,18 @@
  * dependency install), so a difference between
  * them is the code's, not the checkout's. The head runs first: when it fails,
  * the environment or the fix is broken and the base says nothing. A base
- * failure counts only when it is an assertion: a timeout, a setup failure or a
- * test file that cannot load (a missing module, a syntax error) is
- * inconclusive and fails the proof. The whole proof shares one time budget.
+ * failure counts when it is an assertion, or a missing new module: the test
+ * files could not load, every module the output reports as missing is a file
+ * the pull request adds and the base does not have, and the output reports no
+ * other load error. A timeout, a setup failure or a test file that cannot load
+ * for any other reason (a syntax error, a missing module the pull request does
+ * not add or that cannot be identified) is inconclusive and fails the proof.
+ * The whole proof shares one time budget.
  */
 
 import { randomUUID } from 'node:crypto';
+import { existsSync, realpathSync } from 'node:fs';
+import { join } from 'node:path';
 
 import {
   changedFilesBetween,
@@ -30,6 +36,12 @@ import {
 import { readProjectConfig } from '@funny/core/ports';
 
 import { log } from '../lib/logger.js';
+import {
+  isMissingNewModule,
+  missingModuleReports,
+  withoutMissingModuleReports,
+  type BaseFailureContext,
+} from './regression-proof-missing-module.js';
 
 const ns = 'regression-proof';
 
@@ -225,17 +237,39 @@ export async function runShellCommand(
   }
 }
 
+const LOAD_FAILURE = 'a test file could not load (missing module or syntax error)';
+
+/**
+ * Why a failed load is inconclusive, or null when it is a missing new module:
+ * every module the output reports as missing is a file the pull request adds
+ * and the base does not have, and no other load error is left.
+ */
+function loadFailure(output: string, context?: BaseFailureContext): string | null {
+  if (!context) return LOAD_FAILURE;
+  const reports = missingModuleReports(output);
+  const other = reports.find((report) => !isMissingNewModule(report, context));
+  if (other) {
+    return `the test imports '${other.specifier}', which the base commit does not have and the pull request does not add`;
+  }
+  if (reports.length === 0 || LOAD_ERROR.test(withoutMissingModuleReports(output))) {
+    return LOAD_FAILURE;
+  }
+  return null;
+}
+
 /**
  * Why a base failure does not prove the test catches the bug, or null when it
- * does (a test that ran and failed an assertion).
+ * does: a test that ran and failed an assertion, or (with a `context`) one
+ * that could not load only because it imports a module the pull request adds.
  */
-export function inconclusiveBaseFailure(outcome: RunOutcome): string | null {
+export function inconclusiveBaseFailure(
+  outcome: RunOutcome,
+  context?: BaseFailureContext,
+): string | null {
   if (outcome.kind === 'timed-out') return 'it timed out';
   if (outcome.kind === 'aborted') return 'it was stopped';
   if (outcome.exitCode === 0) return null;
-  if (LOAD_ERROR.test(outcome.output))
-    return 'a test file could not load (missing module or syntax error)';
-  return null;
+  return LOAD_ERROR.test(outcome.output) ? loadFailure(outcome.output, context) : null;
 }
 
 /** One phase's checkout: a temporary worktree at `sha`, prepared with the setup command. */
@@ -501,7 +535,10 @@ async function proveHead(run: ProofRun, plan: ProofPlan): Promise<Outcome | null
   return null;
 }
 
-/** Base: the head's tests (and their support files) must fail by an assertion. */
+/**
+ * Base: the head's tests (and their support files) must fail by an assertion
+ * or by a missing new module.
+ */
 async function proveBase(run: ProofRun, plan: ProofPlan): Promise<Outcome> {
   const { context } = plan;
   const supportGlobs =
@@ -526,9 +563,19 @@ async function proveBase(run: ProofRun, plan: ProofPlan): Promise<Outcome> {
   );
 }
 
+/** The paths a runner may print for the checkout: as created, and with its links resolved. */
+function checkoutPaths(path: string): string[] {
+  try {
+    return [...new Set([path, realpathSync(path)])];
+  } catch {
+    return [path];
+  }
+}
+
 /**
  * Run every rule's tests on the base checkout: whether one failed by an
- * assertion (`caught`), and why a failure was not one. Null when stopped.
+ * assertion or a missing new module (`caught`), and why a failure was neither.
+ * Null when stopped.
  */
 async function runOnBase(
   run: ProofRun,
@@ -538,13 +585,28 @@ async function runOnBase(
   let caught = false;
   let inconclusive: string | null = null;
   let output = '';
+  const paths = checkoutPaths(checkout.path);
   for (const { rule, command } of plan.activeRules) {
     const outcome = await run.run(command, checkout, rule.cwd);
     output += outcome.output;
     if (outcome.kind === 'aborted') return null;
-    const why = inconclusiveBaseFailure(outcome);
+    const why = inconclusiveBaseFailure(outcome, {
+      changedFiles: plan.changed,
+      cwd: rule.cwd,
+      checkoutPaths: paths,
+      existsOnBase: (file) => existsSync(join(checkout.path, file)),
+    });
     if (why) inconclusive ??= why;
-    else if (outcome.kind === 'exited' && outcome.exitCode !== 0) caught = true;
+    else if (outcome.kind === 'exited' && outcome.exitCode !== 0) {
+      caught = true;
+      if (LOAD_ERROR.test(outcome.output)) {
+        log.info('Base failure counted as a missing new module', {
+          namespace: ns,
+          headSha: run.request.headSha,
+          modules: missingModuleReports(outcome.output).map((report) => report.specifier),
+        });
+      }
+    }
   }
   return { caught, inconclusive, output };
 }

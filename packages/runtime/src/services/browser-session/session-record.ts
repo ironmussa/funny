@@ -15,7 +15,7 @@ import {
   extractElementInfo,
   pickStyles,
 } from '@funny/shared/dom/extract';
-import type { Dialog } from 'playwright';
+import type { Page } from 'playwright';
 
 import {
   profileDirFor,
@@ -25,6 +25,7 @@ import {
 import type { BrowserHostLike } from '../browser-automation/embedded-browser-host.js';
 import type { ViewportRecorder } from '../browser-automation/recorder.js';
 import { RefGenerations } from '../browser-automation/snapshot-refs.js';
+import type { AgentBrowserSession } from '../browser-engine/agent-browser-engine.js';
 import { clearDownloads, DownloadRecords } from './downloads.js';
 import {
   DEFAULT_STREAM_SETTINGS,
@@ -78,8 +79,27 @@ export interface PendingDialog {
   type: string;
   message: string;
   defaultValue: string;
-  dialog: Dialog;
+  /** Accept (with the prompt's text) or dismiss it, through the engine that saw it. */
+  answer(accept: boolean, promptText?: string): Promise<void>;
 }
+
+/** A session's tab in the Playwright engine's browser host. */
+export interface PlaywrightBackend {
+  kind: 'playwright';
+  host: BrowserHostLike;
+  tab: BrowserTab;
+  /** Background tabs left behind when the session followed a popup. */
+  backgroundTabs: BrowserTab[];
+}
+
+/** A session's tab in an agent-browser daemon (openspec `agent-browser-engine`). */
+export interface AgentBrowserBackend {
+  kind: 'agent-browser';
+  session: AgentBrowserSession;
+}
+
+/** Where a session's tab lives: the engine the runner was started with (D9). */
+export type SessionBackend = PlaywrightBackend | AgentBrowserBackend;
 
 export interface BrowserSession {
   sessionId: string;
@@ -89,10 +109,7 @@ export interface BrowserSession {
   owner: 'panel' | 'thread';
   profile: BrowserProfileKind;
   url: string;
-  host: BrowserHostLike;
-  tab: BrowserTab;
-  /** Background tabs left behind when the session followed a popup. */
-  backgroundTabs: BrowserTab[];
+  backend: SessionBackend;
   /** Panel-side CDP client; `null` only while (re)attaching or after close. */
   chromeSession: ChromeSession | null;
   viewport: { width: number; height: number };
@@ -146,8 +163,7 @@ export function newSessionRecord(init: {
   threadId: string | null;
   profile: BrowserProfileKind;
   url: string;
-  host: BrowserHostLike;
-  tab: BrowserTab;
+  backend: SessionBackend;
   origin: OpenSessionOptions['origin'];
 }): BrowserSession {
   const now = Date.now();
@@ -158,12 +174,10 @@ export function newSessionRecord(init: {
     owner: init.threadId ? 'thread' : 'panel',
     profile: init.profile,
     url: init.url || 'about:blank',
-    host: init.host,
-    tab: init.tab,
-    backgroundTabs: [],
+    backend: init.backend,
     chromeSession: null,
     viewport:
-      init.host.kind === 'embedded'
+      hostKindOf(init) === 'embedded'
         ? { width: EMBEDDED_DEFAULT_VIEWPORT_WIDTH, height: EMBEDDED_DEFAULT_VIEWPORT_HEIGHT }
         : { width: VIEWPORT_WIDTH, height: VIEWPORT_HEIGHT },
     lastHeartbeat: now,
@@ -193,12 +207,48 @@ export function chromeOf(s: BrowserSession): ChromeSession {
   return s.chromeSession;
 }
 
+/** Where the session's browser runs: the desktop app's (`embedded`) or one the runner started. */
+export function hostKindOf(s: Pick<BrowserSession, 'backend'>): 'embedded' | 'headless' {
+  return s.backend.kind === 'playwright' ? s.backend.host.kind : 'headless';
+}
+
+/** The CDP target id of the tab the session shows. */
+export function activeTargetId(s: Pick<BrowserSession, 'backend'>): string {
+  return s.backend.kind === 'playwright'
+    ? s.backend.tab.targetId
+    : (s.backend.session.targetId ?? '');
+}
+
+/** Every tab target the session holds (its active tab and the popups behind it). */
+export function sessionTargetIds(s: Pick<BrowserSession, 'backend'>): string[] {
+  if (s.backend.kind === 'agent-browser') return [activeTargetId(s)];
+  return [s.backend.tab, ...s.backend.backgroundTabs].map((tab) => tab.targetId);
+}
+
+/**
+ * The session's Playwright backend. A tool not yet ported to the agent-browser
+ * engine fails here with `browser-unavailable` (openspec `agent-browser-engine`,
+ * task group 5) rather than acting on another browser.
+ */
+export function playwrightOf(s: Pick<BrowserSession, 'backend'>): PlaywrightBackend {
+  if (s.backend.kind === 'playwright') return s.backend;
+  throw new Error(
+    'browser-unavailable: this browser tool is not available on the agent-browser engine yet.',
+  );
+}
+
+/** The Playwright page of the session's active tab (see `playwrightOf`). */
+export function pageOf(s: Pick<BrowserSession, 'backend'>): Page {
+  return playwrightOf(s).tab.page;
+}
+
 /** Host metadata carried by `browser-session:ready` and `browser-session:agent-opened`. */
 export function sessionHostMeta(s: BrowserSession) {
   return {
-    host: s.host.kind,
-    desktopInstanceId: s.host.desktopInstanceId,
-    targetId: s.tab.targetId,
+    host: hostKindOf(s),
+    desktopInstanceId:
+      s.backend.kind === 'playwright' ? s.backend.host.desktopInstanceId : undefined,
+    targetId: activeTargetId(s),
   };
 }
 

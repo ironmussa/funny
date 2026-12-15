@@ -28,6 +28,7 @@ import { browserSessionManager, type BrowserSession } from '../browser-session-m
 import { USER_CONTROL_GRACE_MS } from '../browser-session/control.js';
 import { downloadNote } from '../browser-session/downloads.js';
 import { browserHostNote } from '../browser-session/host-pool.js';
+import { hostKindOf, pageOf } from '../browser-session/session-record.js';
 import { applyScreencast } from '../browser-session/stream-settings.js';
 import type { ViewportRecorder } from './recorder.js';
 import type { RefCheck } from './snapshot-refs.js';
@@ -162,7 +163,7 @@ function locatorFor(s: BrowserSession, ref: string): Locator {
       `Ref ${ref} is stale. ${STALE_REF_HINTS[check.reason]} Call browser_snapshot and use a ref from it.`,
     );
   }
-  return s.tab.page.locator(`aria-ref=${ref}`);
+  return pageOf(s).locator(`aria-ref=${ref}`);
 }
 
 function dialogNote(s: BrowserSession): string | null {
@@ -196,7 +197,7 @@ function requireNoDialog(s: BrowserSession): void {
  * load (or a download) is answered as it is.
  */
 async function waitForOpenedPage(s: BrowserSession, previousUrl: string): Promise<void> {
-  const page = s.tab.page;
+  const page = pageOf(s);
   const loaded = (async () => {
     if (page.url() === previousUrl) {
       await page.waitForURL((url) => url.href !== previousUrl, {
@@ -210,7 +211,7 @@ async function waitForOpenedPage(s: BrowserSession, previousUrl: string): Promis
 }
 
 async function pageSummary(s: BrowserSession, extra: string[] = []): Promise<BrowserToolContent> {
-  const page = s.tab.page;
+  const page = pageOf(s);
   const note = dialogNote(s);
   // `title()` runs in the page, which a dialog freezes.
   const title = note ? '' : await page.title().catch(() => '');
@@ -396,7 +397,7 @@ export function browserOpen(ctx: BrowserToolContext, args: Args<typeof openArgs>
     const existing = browserSessionManager.findByThread(ctx.userId, ctx.threadId);
     // Navigating a tab the user drives (one they opened, or took over) is theirs to allow.
     if (existing && url) requireAgentControl(existing);
-    const previousUrl = existing ? existing.tab.page.url() : 'about:blank';
+    const previousUrl = existing ? pageOf(existing).url() : 'about:blank';
     const s =
       existing && !url
         ? existing
@@ -407,7 +408,7 @@ export function browserOpen(ctx: BrowserToolContext, args: Args<typeof openArgs>
     return [
       await pageSummary(s, [
         `Profile: ${s.profile}`,
-        browserHostNote(s.host.kind, browserSessionManager.headlessReasonFor(ctx.userId)),
+        browserHostNote(hostKindOf(s), browserSessionManager.headlessReasonFor(ctx.userId)),
         ...reusedProfileNote(existing, args.profile),
         'The user can watch this browser in the Funny browser panel.',
       ]),
@@ -434,7 +435,7 @@ export function browserNavigate(
       throw new ToolFailure('invalid-arguments', 'Pass either url or action.');
     }
     await browserSessionManager.runExclusive(s, async () => {
-      const page = s.tab.page;
+      const page = pageOf(s);
       if (args.url) {
         await page.goto(normalizeUrl(args.url), {
           waitUntil: 'domcontentloaded',
@@ -460,7 +461,7 @@ export function browserSnapshot(
     const s = requireSession(ctx);
     requireNoDialog(s);
     return browserSessionManager.runExclusive(s, async () => {
-      const page = s.tab.page;
+      const page = pageOf(s);
       const raw = await page.ariaSnapshot({ mode: 'ai', timeout: ACTION_TIMEOUT_MS });
       s.refs.recordSnapshot(raw);
       const snapshot =
@@ -717,7 +718,7 @@ function performAction(
 ): Promise<string> {
   const ctx: ActionContext = {
     s,
-    page: s.tab.page,
+    page: pageOf(s),
     target: args.ref ? locatorFor(s, args.ref) : null,
     label: args.ref ? `ref ${args.ref}` : `(${args.x}, ${args.y})`,
     args,
@@ -735,7 +736,7 @@ export function browserAct(ctx: BrowserToolContext, args: Args<typeof actArgs>):
     const outcome = await untilDialog(
       s,
       browserSessionManager.runExclusive(s, () =>
-        trackNavigation(s.tab.page, async () => {
+        trackNavigation(pageOf(s), async () => {
           description = await performAction(s, args, ctx);
         }),
       ),
@@ -768,7 +769,7 @@ export function browserEvaluate(
       // which a strict CSP would block); a returned promise is awaited.
       value = await untilDialog(
         s,
-        browserSessionManager.runExclusive(s, () => s.tab.page.evaluate(args.expression)),
+        browserSessionManager.runExclusive(s, () => pageOf(s).evaluate(args.expression)),
       );
     } catch (err) {
       throw new ToolFailure(
@@ -792,7 +793,7 @@ export function browserWaitFor(
 ): ToolResult {
   return run('browser_wait_for', ctx, async () => {
     const s = requireSession(ctx);
-    const page = s.tab.page;
+    const page = pageOf(s);
     const timeout = Math.min(args.timeoutMs ?? ACTION_TIMEOUT_MS, MAX_WAIT_MS);
     // Waits do not take the action lock, so the user (or panel) can keep
     // interacting while the agent polls.
@@ -893,7 +894,7 @@ export function browserSetAppearance(
     requireAgentControl(s);
     requireNoDialog(s);
     await browserSessionManager.runExclusive(s, () =>
-      s.tab.page.emulateMedia({ colorScheme: args.colorScheme }),
+      pageOf(s).emulateMedia({ colorScheme: args.colorScheme }),
     );
     return [await pageSummary(s, [`Colour scheme: ${args.colorScheme}`])];
   });

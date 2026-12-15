@@ -25,6 +25,7 @@
  */
 
 import { chmodSync, mkdirSync, writeFileSync } from 'fs';
+import { rm } from 'fs/promises';
 import { join } from 'path';
 
 import { errAsync, okAsync, ResultAsync } from 'neverthrow';
@@ -489,6 +490,15 @@ export class AgentBrowserEngine implements BrowserEngine {
     await this.deps.run(['close'], ignoredDataSchema, {
       user: this.user(userId),
       session: HOST_SESSION,
+    });
+  }
+
+  /** Stop the user's Chrome and remove its persistent profile (no session of the user may be open). */
+  async clearProfile(userId: string): Promise<void> {
+    await this.closeHostIfUnused(userId);
+    await rm(agentBrowserPaths(userId, this.deps.dataDir).profile, {
+      recursive: true,
+      force: true,
     });
   }
 

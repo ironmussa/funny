@@ -16,7 +16,7 @@ import {
   downloadsDirFor,
   finalizeDownload,
 } from './downloads.js';
-import type { BrowserSession } from './session-record.js';
+import { hostKindOf, sessionTargetIds, type BrowserSession } from './session-record.js';
 
 export interface DownloadRoutingDeps {
   /** The user's open sessions. */
@@ -31,9 +31,7 @@ export interface DownloadRoutingDeps {
 
 function ownsTarget(session: BrowserSession, targetId: string | undefined): boolean {
   if (!targetId) return false;
-  return (
-    session.tab.targetId === targetId || session.backgroundTabs.some((t) => t.targetId === targetId)
-  );
+  return sessionTargetIds(session).includes(targetId);
 }
 
 export class DownloadRouter {
@@ -121,7 +119,7 @@ export function sessionDownloadRouter(
       if (record.outcome === 'in-progress') return;
       metric('browser_session.downloads', 1, {
         type: 'sum',
-        attributes: { outcome: record.outcome, host: session.host.kind },
+        attributes: { outcome: record.outcome, host: hostKindOf(session) },
       });
     },
   });

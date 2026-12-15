@@ -27,7 +27,6 @@ import {
   type DesktopRelayTarget,
 } from '../browser-automation/embedded-browser-host.js';
 import { installPageAudio } from '../browser-automation/page-audio.js';
-import { assertPlaywrightSessions } from '../browser-engine/engine.js';
 import { downloadsDirFor } from './downloads.js';
 import { BASE_PORT, HOST_GRACE_MS, NS, VIEWPORT_HEIGHT, VIEWPORT_WIDTH } from './session-record.js';
 
@@ -87,8 +86,6 @@ export class BrowserHostPool {
 
   /** The user's browser host, connecting/launching on demand (concurrent callers share one launch). */
   async hostFor(userId: string): Promise<BrowserHostLike> {
-    // openspec agent-browser-engine (D9): no Playwright browser on a runner set to another engine.
-    assertPlaywrightSessions();
     let entry = this.hosts.get(userId);
     if (!entry) {
       entry = {

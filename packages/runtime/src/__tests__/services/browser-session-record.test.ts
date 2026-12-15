@@ -16,8 +16,12 @@ function record(origin: 'panel' | 'agent', threadId: string | null) {
     threadId,
     profile: 'persistent',
     url: 'https://example.com',
-    host: fakeBrowserHost({ port: 9300 }),
-    tab: buildBrowserTab(),
+    backend: {
+      kind: 'playwright',
+      host: fakeBrowserHost({ port: 9300 }),
+      tab: buildBrowserTab(),
+      backgroundTabs: [],
+    },
     origin,
   });
 }

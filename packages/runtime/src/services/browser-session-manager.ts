@@ -20,6 +20,7 @@
  *   __funnyLog.setNamespaceLevel('browser-session', 'debug')
  */
 
+import type { ChromeSession } from '@funny/core/chrome';
 import type {
   BrowserSessionClosedReason,
   BrowserSessionAgentAction,
@@ -32,35 +33,37 @@ import type {
   WSEvent,
 } from '@funny/shared';
 import { threadBrowserSessionId, threadIdFromBrowserSessionId } from '@funny/shared';
-import type { Page } from 'playwright';
 
 import { log } from '../lib/logger.js';
 import { metric, startSpan } from '../lib/telemetry.js';
-import type { BrowserProfileKind, BrowserTab } from './browser-automation/browser-host.js';
-import type { BrowserHostLike } from './browser-automation/embedded-browser-host.js';
-import { applyPageAudio, installPageAudio } from './browser-automation/page-audio.js';
+import type { BrowserProfileKind } from './browser-automation/browser-host.js';
+import { AgentBrowserEngine, pageDevtoolsUrl } from './browser-engine/agent-browser-engine.js';
+import { browserEngineKind, type EngineCloseReason } from './browser-engine/engine.js';
 import { controlAfter, controlEventOf, type ControlEvent } from './browser-session/control.js';
 import { sessionDownloadRouter } from './browser-session/download-routing.js';
 import { BrowserHostPool } from './browser-session/host-pool.js';
 import { closesAsIdle, threadAgentRunning } from './browser-session/idle-rules.js';
 import { inspectAtExpression, inspectRectExpression } from './browser-session/inspect-scripts.js';
 import { PANEL_INPUT, panelViewportSize } from './browser-session/panel-input.js';
+import { PlaywrightPages } from './browser-session/playwright-pages.js';
 import {
+  activeTargetId,
   chromeOf,
   clearHostBrowserProfile,
   errorMessage,
   HEARTBEAT_INTERVAL_MS,
   HEARTBEAT_TIMEOUT_MS,
   INSPECT_HELPERS,
-  MAX_CONSOLE_ERRORS,
   MAX_SESSIONS,
   newSessionRecord,
   NS,
+  pageOf,
   removeLegacyTempProfiles,
   sessionHostMeta,
   type BrowserSession,
   type OpenSessionOptions,
   type PageValue,
+  type SessionBackend,
 } from './browser-session/session-record.js';
 import {
   applyPanelStream,
@@ -82,12 +85,21 @@ class BrowserSessionManager {
   private opening = new Map<string, Promise<BrowserSession | null>>();
   private hosts = new BrowserHostPool({
     onHostExit: (userId, detail) => this.onHostExit(userId, detail),
-    pageAudioMuted: (page) => this.pageAudioMuted(page),
+    pageAudioMuted: (page) => this.pages.pageAudioMuted(page),
     userHasSessions: (userId) =>
       Array.from(this.sessions.values()).some((s) => s.userId === userId),
     onDownloadEvent: (userId, event) => this.downloads.handle(userId, event),
   });
   private downloads = sessionDownloadRouter(this.sessions, this.hosts); // openspec browser-downloads
+  private pages = new PlaywrightPages({
+    sessions: () => this.sessions.values(),
+    setUrl: (s, url) => this.setUrl(s, url),
+    emitDialog: (s) => this.emitDialog(s),
+    attachChromeSession: (s, targetId) => this.attachChromeSession(s, targetId),
+    closeAndLog: (id, reason) => this.closeAndLog(id, reason),
+  });
+  /** Sessions of a runner set to `FUNNY_BROWSER_ENGINE=agent-browser` (openspec agent-browser-engine). */
+  private agentEngine = new AgentBrowserEngine();
   private reaperTimer: ReturnType<typeof setInterval> | null = null;
   /** Whether a thread's agent runs now: its browser never closes as idle meanwhile. */
   private agentRunning = threadAgentRunning;
@@ -312,15 +324,14 @@ class BrowserSessionManager {
     this.ensureCapacity(userId, sessionId, threadId);
 
     const profile = opts.profile ?? 'persistent';
-    const { host, tab } = await this.openTab(userId, sessionId, threadId, profile);
+    const backend = await this.openTab(userId, sessionId, threadId, profile, opts.origin);
     const session = newSessionRecord({
       sessionId,
       userId,
       threadId,
       profile,
       url,
-      host,
-      tab,
+      backend,
       origin: opts.origin,
     });
     this.sessions.set(sessionId, session);
@@ -386,18 +397,29 @@ class BrowserSessionManager {
     throw new Error('too-many-sessions');
   }
 
-  /** Launch (or reuse) the user's Chromium and open a tab in it. */
+  /** Open the session's tab on the runner's engine (the first URL loads in `startSession`). */
   private async openTab(
     userId: string,
     sessionId: string,
     threadId: string | null,
     profile: BrowserProfileKind,
-  ): Promise<{ host: BrowserHostLike; tab: BrowserTab }> {
+    origin: OpenSessionOptions['origin'],
+  ): Promise<SessionBackend> {
     try {
+      if (browserEngineKind() === 'agent-browser') {
+        const opened = await this.agentEngine.open(userId, sessionId, {
+          threadId,
+          url: '',
+          ephemeral: profile === 'ephemeral',
+          origin,
+        });
+        if (opened.isErr()) throw new Error(toolErrorMessage(opened.error));
+        return { kind: 'agent-browser', session: opened.value };
+      }
       const host = await this.hosts.hostFor(userId);
       const tabResult = await host.newTab(profile);
       if (tabResult.isErr()) throw tabResult.error;
-      return { host, tab: tabResult.value };
+      return { kind: 'playwright', host, tab: tabResult.value, backgroundTabs: [] };
     } catch (err) {
       const msg = errorMessage(err);
       log.error('Could not open browser tab', { namespace: NS, sessionId, error: msg });
@@ -414,8 +436,10 @@ class BrowserSessionManager {
   /** Attach the panel client, watch the page and load the first URL; closes on failure. */
   private async startSession(session: BrowserSession, url: string): Promise<void> {
     try {
-      await this.attachChromeSession(session, session.tab.targetId);
-      await this.hookPage(session, session.tab.page);
+      await this.attachChromeSession(session, activeTargetId(session));
+      if (session.backend.kind === 'playwright') {
+        await this.pages.hook(session, session.backend, session.backend.tab.page);
+      }
       if (url) await chromeOf(session).navigate(url);
       await chromeOf(session)
         .execute(INSPECT_HELPERS)
@@ -454,14 +478,19 @@ class BrowserSessionManager {
   /** Connect the panel-side CDP client (screencast, input) to a tab. */
   private async attachChromeSession(s: BrowserSession, targetId: string): Promise<void> {
     const { ChromeSession } = await import('@funny/core/chrome');
+    const b = s.backend;
     const chromeSession = new ChromeSession({
       host: '127.0.0.1',
-      port: s.host.port,
+      port: b.kind === 'playwright' ? b.host.port : undefined,
       targetId,
-      targetUrl: s.host.pageWebSocketUrl(targetId),
+      targetUrl:
+        b.kind === 'playwright'
+          ? b.host.pageWebSocketUrl(targetId)
+          : (pageDevtoolsUrl(b.session.cdpUrl, targetId) ?? undefined),
       format: 'jpeg',
       ...startingScreencast(s),
     });
+    if (b.kind === 'agent-browser') this.watchCdpPage(s, chromeSession);
 
     // Wire events BEFORE connect so we don't miss the early frames.
     chromeSession.on('frame', (frame: { data: string; timestamp: number }) => {
@@ -488,8 +517,7 @@ class BrowserSessionManager {
       // back to the opener. Give Playwright a moment to observe the close.
       setTimeout(() => {
         if (s.chromeSession !== chromeSession || this.sessions.get(s.sessionId) !== s) return;
-        if (s.tab.page.isClosed() && s.backgroundTabs.length > 0) {
-          void this.restorePreviousTab(s);
+        if (s.backend.kind === 'playwright' && this.pages.returnsFromClosedTab(s, s.backend)) {
           return;
         }
         log.warn('Chrome disconnected', { namespace: NS, sessionId: s.sessionId });
@@ -520,134 +548,41 @@ class BrowserSessionManager {
     }
   }
 
-  /** Watch a tab's page and hold its audio at the session's setting. */
-  private async hookPage(s: BrowserSession, page: Page): Promise<void> {
-    this.watchPage(s, page);
-    await installPageAudio(page, () => this.pageAudioMuted(page)).catch((cause: unknown) => {
-      log.warn('Could not hook page audio', {
-        namespace: NS,
-        sessionId: s.sessionId,
-        error: errorMessage(cause),
-      });
-    });
-  }
-
   /** Turn the session's page audio on or off (it starts muted). */
   async setAudioMuted(s: BrowserSession, muted: boolean): Promise<void> {
     if (s.audioMuted === muted) return;
     s.audioMuted = muted;
-    await Promise.all([s.tab, ...s.backgroundTabs].map((tab) => applyPageAudio(tab.page, muted)));
-    metric('browser_session.audio_changed', 1, {
-      type: 'sum',
-      attributes: { muted: String(muted) },
-    });
+    if (s.backend.kind === 'playwright') await this.pages.setAudio(s.backend, muted);
     this.emit(s, 'browser-session:audio', { sessionId: s.sessionId, muted });
   }
 
-  /** Playwright-side listeners: navigation invalidates refs, dialogs, popups, errors. */
-  private watchPage(s: BrowserSession, page: Page): void {
-    page.on('framenavigated', (frame) => {
-      if (s.tab.page !== page || frame !== page.mainFrame()) return;
-      this.setUrl(s, frame.url());
+  /**
+   * Navigation and dialogs of a page no Playwright page watches (the
+   * agent-browser engine), from the panel's own CDP client.
+   */
+  private watchCdpPage(s: BrowserSession, cs: ChromeSession): void {
+    cs.on('mainFrameNavigated', (url: string) => {
+      if (s.chromeSession !== cs) return;
+      this.setUrl(s, url);
       s.refs.invalidate('navigation');
     });
-    page.on('dialog', (dialog) => {
-      if (s.tab.page !== page) return;
-      // Hold the dialog until the agent (browser_dialog) or the user (panel)
-      // answers it; the page is frozen meanwhile.
+    cs.on('dialog', (d: { type: string; message: string; defaultPrompt: string }) => {
+      if (s.chromeSession !== cs) return;
       s.pendingDialog = {
-        type: dialog.type(),
-        message: dialog.message(),
-        defaultValue: dialog.defaultValue(),
-        dialog,
+        type: d.type,
+        message: d.message,
+        defaultValue: d.defaultPrompt,
+        answer: (accept, promptText) => cs.handleDialog(accept, promptText),
       };
       this.emitDialog(s);
       s.signals.emit('dialog');
     });
-    page.on('console', (msg) => {
-      if (s.tab.page !== page || msg.type() !== 'error') return;
-      s.consoleErrors.push(msg.text().slice(0, 500));
-      if (s.consoleErrors.length > MAX_CONSOLE_ERRORS) s.consoleErrors.shift();
+    cs.on('dialogClosed', () => {
+      // Answered elsewhere (agent-browser's `dialog` command, the page itself).
+      if (s.chromeSession !== cs || !s.pendingDialog) return;
+      s.pendingDialog = null;
+      this.emitDialog(s);
     });
-    page.on('pageerror', (error) => {
-      if (s.tab.page !== page) return;
-      s.consoleErrors.push(error.message.slice(0, 500));
-      if (s.consoleErrors.length > MAX_CONSOLE_ERRORS) s.consoleErrors.shift();
-    });
-    page.on('close', () => {
-      if (s.tab.page === page && s.backgroundTabs.length > 0) void this.restorePreviousTab(s);
-    });
-    page.on('popup', (popup) => {
-      // A background tab's popup stays in the background, but belongs to the
-      // session: it is muted with it and closed by Stop.
-      if (s.tab.page !== page) {
-        void this.adoptBackgroundPopup(s, popup);
-        return;
-      }
-      void this.followPopup(s, popup).catch((err) => {
-        log.warn('Could not follow popup', {
-          namespace: NS,
-          sessionId: s.sessionId,
-          error: String(err),
-        });
-      });
-    });
-  }
-
-  /** Track a popup opened by a background tab, so it is closed with the session. */
-  private async adoptBackgroundPopup(s: BrowserSession, popup: Page): Promise<void> {
-    s.backgroundTabs.push({ page: popup, targetId: '', ephemeralContext: null });
-    log.info('Session adopted a background popup', { namespace: NS, sessionId: s.sessionId });
-    await this.hookPage(s, popup);
-  }
-
-  /** The audio setting of the session that owns a page; pages of no session stay muted. */
-  private pageAudioMuted(page: Page): boolean {
-    for (const s of this.sessions.values()) {
-      if (s.tab.page === page || s.backgroundTabs.some((tab) => tab.page === page)) {
-        return s.audioMuted;
-      }
-    }
-    return true;
-  }
-
-  /** Keep one active tab per session: switch the session (and panel) to a popup. */
-  private async followPopup(s: BrowserSession, popup: Page): Promise<void> {
-    const cdp = await popup.context().newCDPSession(popup);
-    const info = await cdp.send('Target.getTargetInfo');
-    await cdp.detach().catch(() => {});
-    s.backgroundTabs.push(s.tab);
-    s.tab = { page: popup, targetId: info.targetInfo.targetId, ephemeralContext: null };
-    s.refs.invalidate('navigation');
-    this.setUrl(s, popup.url());
-    await this.hookPage(s, popup);
-    await this.attachChromeSession(s, info.targetInfo.targetId);
-    log.info('Session followed popup', { namespace: NS, sessionId: s.sessionId, url: s.url });
-  }
-
-  /** The active tab closed: switch back to the most recent open background tab. */
-  private async restorePreviousTab(s: BrowserSession): Promise<void> {
-    if (!s.tab.page.isClosed()) return;
-    let previous = s.backgroundTabs.pop();
-    while (previous && previous.page.isClosed()) previous = s.backgroundTabs.pop();
-    if (!previous) {
-      this.closeAndLog(s.sessionId, 'error');
-      return;
-    }
-    s.tab = previous;
-    this.setUrl(s, previous.page.url());
-    s.refs.invalidate('navigation');
-    try {
-      await this.attachChromeSession(s, previous.targetId);
-      log.info('Session returned to previous tab', { namespace: NS, sessionId: s.sessionId });
-    } catch (err) {
-      log.warn('Could not return to previous tab', {
-        namespace: NS,
-        sessionId: s.sessionId,
-        error: String(err),
-      });
-      this.closeAndLog(s.sessionId, 'error');
-    }
   }
 
   // ── Panel operations (all ownership-checked) ─────────────────────────────
@@ -660,7 +595,7 @@ class BrowserSessionManager {
       .execute(INSPECT_HELPERS)
       .catch(() => {});
     // The page's own URL, after redirects (the navigation already reported it).
-    this.setUrl(s, s.tab.page.url() || url);
+    this.setUrl(s, (s.backend.kind === 'playwright' ? pageOf(s).url() : '') || url);
     s.lastHeartbeat = Date.now();
     s.lastUserActivity = s.lastHeartbeat;
   }
@@ -786,8 +721,7 @@ class BrowserSessionManager {
     const pending = s.pendingDialog;
     if (!pending) return false;
     s.pendingDialog = null;
-    if (accept) await pending.dialog.accept(promptText).catch(() => {});
-    else await pending.dialog.dismiss().catch(() => {});
+    await pending.answer(accept, promptText).catch(() => {});
     this.emitDialog(s);
     return true;
   }
@@ -923,10 +857,16 @@ class BrowserSessionManager {
     s.chromeSession = null;
     await s.recorder?.discard();
     s.recorder = null;
-    await s.pendingDialog?.dialog.dismiss().catch(() => {});
+    await s.pendingDialog?.answer(false).catch(() => {});
     s.pendingDialog = null;
     await chromeSession?.disconnect().catch(() => {});
-    for (const tab of [s.tab, ...s.backgroundTabs]) await s.host.closeTab(tab);
+    if (s.backend.kind === 'playwright') {
+      for (const tab of [s.backend.tab, ...s.backend.backgroundTabs]) {
+        await s.backend.host.closeTab(tab);
+      }
+    } else {
+      await this.agentEngine.close(s.userId, sessionId, engineCloseReason(reason));
+    }
 
     metric('browser_session.closed', 1, { type: 'sum', attributes: { reason } });
     this.emit(s, 'browser-session:closed', {
@@ -954,6 +894,7 @@ class BrowserSessionManager {
       .filter((s) => s.userId === userId)
       .map((s) => s.sessionId);
     await Promise.all(ids.map((id) => this.close(id, 'user')));
+    await this.agentEngine.clearProfile(userId);
     const host = await clearHostBrowserProfile(activeHost, userId, () =>
       this.hosts.shutdownFor(userId),
     );
@@ -966,6 +907,7 @@ class BrowserSessionManager {
     const ids = Array.from(this.sessions.keys());
     await Promise.all(ids.map((id) => this.close(id, 'runner_shutdown')));
     await this.hosts.shutdownAll();
+    await this.agentEngine.closeAll();
   }
 
   /** Remove temp profiles left by the pre-host process-per-session model. */
@@ -981,12 +923,25 @@ class BrowserSessionManager {
         userId: s.userId,
         threadId: s.threadId,
         owner: s.owner,
-        port: s.host.port,
+        port: s.backend.kind === 'playwright' ? s.backend.host.port : null,
         url: s.url,
         idleMs: Date.now() - s.lastHeartbeat,
       })),
     };
   }
+}
+
+/** A failed engine open as the error the tools map back to a code (`toToolError`). */
+function toolErrorMessage(error: { code: string; message: string }): string {
+  return error.message.startsWith(error.code) ? error.message : `${error.code}: ${error.message}`;
+}
+
+function engineCloseReason(reason: BrowserSessionClosedReason): EngineCloseReason {
+  if (reason === 'idle') return 'idle';
+  if (reason === 'runner_shutdown') return 'shutdown';
+  if (reason === 'thread_deleted') return 'thread-closed';
+  if (reason === 'error') return 'error';
+  return 'closed';
 }
 
 export const browserSessionManager = new BrowserSessionManager();

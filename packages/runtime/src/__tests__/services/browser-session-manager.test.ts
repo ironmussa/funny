@@ -14,7 +14,6 @@ mock.module('../../services/ws-broker.js', () => ({ wsBroker: { emitToUser: mock
 
 import { errAsync, okAsync } from 'neverthrow';
 
-import { resetBrowserEngine, selectBrowserEngine } from '../../services/browser-engine/engine.js';
 import {
   browserSessionManager,
   panelViewportSize,
@@ -339,8 +338,10 @@ describe('BrowserSessionManager lifecycle', () => {
     const openTab = vi.fn(async () => {
       await new Promise((r) => setTimeout(r, 20));
       return {
+        kind: 'playwright' as const,
         host: fakeBrowserHost({ port: 9300, closeTab: vi.fn(async () => {}) }),
         tab: buildBrowserTab(),
+        backgroundTabs: [],
       };
     });
     manager['openTab'] = openTab;
@@ -396,20 +397,5 @@ describe('panelViewportSize', () => {
     expect(panelViewportSize({ width: 390.5, height: 844 })).toBeNull();
     expect(panelViewportSize({ width: 100, height: 844 })).toBeNull();
     expect(panelViewportSize({ width: 390, height: 5000 })).toBeNull();
-  });
-});
-
-describe('BrowserSessionManager on the agent-browser engine (openspec agent-browser-engine, D9)', () => {
-  test('refuses to open a session rather than falling back to Playwright', async () => {
-    sessions.clear();
-    selectBrowserEngine({ FUNNY_BROWSER_ENGINE: 'agent-browser' });
-    try {
-      await expect(
-        manager.open('u1', 'thread:t1', 'https://example.com', { origin: 'agent' }),
-      ).rejects.toThrow(/^browser-unavailable: .*FUNNY_BROWSER_ENGINE=agent-browser/);
-      expect(manager.findByThread('u1', 't1')).toBeNull();
-    } finally {
-      resetBrowserEngine();
-    }
   });
 });

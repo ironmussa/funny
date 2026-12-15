@@ -39,6 +39,7 @@ import {
 import { browserSessionManager } from '../../services/browser-session-manager.js';
 import { USER_CONTROL_GRACE_MS } from '../../services/browser-session/control.js';
 import { downloadsDirFor } from '../../services/browser-session/downloads.js';
+import { playwrightOf } from '../../services/browser-session/session-record.js';
 import { wsBroker } from '../../services/ws-broker.js';
 
 /** Value of an Ok result; fails the test with the error otherwise. */
@@ -548,13 +549,15 @@ describeWithChromium('agent browser tools (real Chromium)', () => {
     expect(session.audioMuted).toBe(true);
     const mutedState = () =>
       Promise.all(
-        session.tab.page.frames().map((frame) =>
-          frame.evaluate(() => {
-            const el = document.querySelector('audio');
-            if (!el) throw new Error('no <audio> element');
-            return el.muted;
-          }),
-        ),
+        playwrightOf(session)
+          .tab.page.frames()
+          .map((frame) =>
+            frame.evaluate(() => {
+              const el = document.querySelector('audio');
+              if (!el) throw new Error('no <audio> element');
+              return el.muted;
+            }),
+          ),
       );
     const input = (muted: boolean) =>
       browserSessionManager.dispatchInput(ctx.userId, sessionId, {
@@ -596,12 +599,12 @@ describeWithChromium('agent browser tools (real Chromium)', () => {
         ref: refOf(snap, /link "Open popup" \[ref=(e\d+)\]/),
       }),
     );
-    await waitFor(() => expect(session.backgroundTabs.length).toBe(1), POPUP_WAIT_MS);
-    const background = session.backgroundTabs[0].page;
+    await waitFor(() => expect(playwrightOf(session).backgroundTabs.length).toBe(1), POPUP_WAIT_MS);
+    const background = playwrightOf(session).backgroundTabs[0].page;
 
     await background.evaluate((url) => void window.open(url), `${base}/audio`);
-    await waitFor(() => expect(session.backgroundTabs.length).toBe(2), POPUP_WAIT_MS);
-    const stray = session.backgroundTabs[1].page;
+    await waitFor(() => expect(playwrightOf(session).backgroundTabs.length).toBe(2), POPUP_WAIT_MS);
+    const stray = playwrightOf(session).backgroundTabs[1].page;
     await stray.waitForLoadState();
     await waitFor(async () => {
       const muted = await stray.evaluate(() => {

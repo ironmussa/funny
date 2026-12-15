@@ -11,6 +11,7 @@ import type { Page } from 'playwright';
 
 import type { AgentMcpServerEntry } from '../../services/agent-startup/load-mcp-servers.js';
 import type { BrowserHost, BrowserTab } from '../../services/browser-automation/browser-host.js';
+import type { BrowserHostLike } from '../../services/browser-automation/embedded-browser-host.js';
 import { RefGenerations } from '../../services/browser-automation/snapshot-refs.js';
 import type { BrowserSession } from '../../services/browser-session-manager.js';
 import { DownloadRecords } from '../../services/browser-session/downloads.js';
@@ -100,8 +101,19 @@ export function stubChromeSession(members: Partial<ChromeSession> = {}): ChromeS
   return stubMethods(new ChromeSession(), members);
 }
 
-/** A panel-owned browser session with every required field defaulted. */
-export function buildBrowserSession(overrides: Partial<BrowserSession> = {}): BrowserSession {
+/**
+ * A panel-owned browser session with every required field defaulted. `host`,
+ * `tab` and `backgroundTabs` build a Playwright backend; pass `backend` for
+ * another engine.
+ */
+export function buildBrowserSession(
+  overrides: Partial<BrowserSession> & {
+    host?: BrowserHostLike;
+    tab?: BrowserTab;
+    backgroundTabs?: BrowserTab[];
+  } = {},
+): BrowserSession {
+  const { host, tab, backgroundTabs, ...rest } = overrides;
   return {
     sessionId: 'panel-1',
     userId: 'u1',
@@ -109,9 +121,12 @@ export function buildBrowserSession(overrides: Partial<BrowserSession> = {}): Br
     owner: 'panel',
     profile: 'persistent',
     url: 'about:blank',
-    host: fakeBrowserHost({ port: 9300, closeTab: vi.fn(async () => {}) }),
-    tab: buildBrowserTab(),
-    backgroundTabs: [],
+    backend: {
+      kind: 'playwright',
+      host: host ?? fakeBrowserHost({ port: 9300, closeTab: vi.fn(async () => {}) }),
+      tab: tab ?? buildBrowserTab(),
+      backgroundTabs: backgroundTabs ?? [],
+    },
     chromeSession: stubChromeSession({ disconnect: vi.fn(async () => {}) }),
     viewport: { width: 1920, height: 1080 },
     lastHeartbeat: 0,
@@ -130,6 +145,6 @@ export function buildBrowserSession(overrides: Partial<BrowserSession> = {}): Br
     consoleErrors: [],
     downloads: new DownloadRecords(),
     queue: Promise.resolve(),
-    ...overrides,
+    ...rest,
   };
 }

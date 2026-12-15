@@ -14,8 +14,7 @@
  * the Playwright engine holds a Playwright page, so the agent-browser engine
  * is a second implementation of what the tools, the panel routes and the
  * thread lifecycle need from a session, not a different host under the same
- * session manager. Until it exists, the session manager refuses to open a
- * session on `agent-browser` instead of quietly using Playwright.
+ * session manager.
  */
 
 import { err, ok, type Result, type ResultAsync } from 'neverthrow';
@@ -62,19 +61,6 @@ export function selectBrowserEngine(
     selected = kind;
     return kind;
   });
-}
-
-/**
- * Throws a `browser-unavailable` error when this runner is set to an engine
- * whose sessions this build does not provide yet: a session must never fall
- * back to Playwright when the member asked for the other engine.
- */
-export function assertPlaywrightSessions(): void {
-  const kind = browserEngineKind();
-  if (kind === 'playwright') return;
-  throw new Error(
-    `browser-unavailable: this runner is set to FUNNY_BROWSER_ENGINE=${kind}, whose sessions are not available in this build yet. Unset it or set it to playwright and restart the runner.`,
-  );
 }
 
 /** Forget the selection (tests). */

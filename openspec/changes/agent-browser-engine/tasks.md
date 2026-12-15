@@ -23,20 +23,20 @@
 ## 4. Panel on the new engine (D4: funny's `ChromeSession` over the session's CDP)
 
 - [x] 4.1 `ChromeSession` reports main-frame navigation and JavaScript dialogs and answers a dialog; the engine keeps each session's DevTools URL and builds its tab's page URL (`pageDevtoolsUrl`); checked against real agent-browser and Chrome for a persistent and an ephemeral session (frames, navigation, a click, an alert)
-- [ ] 4.2 Generalize the session record so its Playwright parts (`host`, `tab.page`, popups, audio, tab close) belong to the Playwright engine, and open, attach, close and reap `agent-browser` sessions through `AgentBrowserEngine` in `BrowserSessionManager` (lift the `assertPlaywrightSessions` refusal); the existing manager tests pass on the Playwright engine and new ones cover open, panel attach, input, navigation, dialog and close on a fake engine
+- [x] 4.2 Generalize the session record so its Playwright parts (`host`, `tab.page`, popups, audio, tab close) belong to the Playwright engine, and open, attach, close and reap `agent-browser` sessions through `AgentBrowserEngine` in `BrowserSessionManager` (lift the `assertPlaywrightSessions` refusal); the existing manager tests pass on the Playwright engine and new ones cover open, panel attach, input, navigation, dialog and close on a fake engine
 - [ ] 4.3 Reconnect the panel's `ChromeSession` when the session's daemon or Chrome restarts, and close the session with a reason when it cannot; test both paths
 
 ## 5. Agent tools on the new engine
 
 - [ ] 5.1 Port `browser_open`, `browser_navigate`, `browser_snapshot` (with screenshot), `browser_status`, `browser_resize`, `browser_close` to the engine, keeping the `eN` refs and funny's generation counter (D6); the existing `browser-tools` tests run against both engines and pass
 - [ ] 5.2 Port `browser_act` (all actions, upload path check) and `browser_wait_for`, emitting agent actions with the element's centre from `get box` (D5); tests cover a ref action, a coordinate action and a failed box lookup that still acts
-- [ ] 5.3 Port `browser_evaluate`, `browser_dialog`, `browser_set_appearance`, `browser_recording_start/stop` per the spike's findings; tests cover truncation, `evaluate-failed`, a pending dialog in `browser_status`, and recording saved in the thread's directory
+- [ ] 5.3 Port `browser_evaluate`, `browser_dialog`, `browser_set_appearance`, `browser_recording_start/stop` per the spike's findings, and page audio (the panel's mute switch is recorded but not applied on the agent-browser engine yet); tests cover truncation, `evaluate-failed`, a pending dialog in `browser_status`, and recording saved in the thread's directory
 - [ ] 5.4 Rebuild download capture and reporting on what 1.4 found (and refuse a read-only session's click downloads, which the action policy does not stop), keeping the tool result and panel list of `browser-downloads`; tests cover completed, canceled (read-only) and same-name downloads
 - [ ] 5.5 Shared control: agent tools that change the page are refused while the user controls the session, on the new engine too; test with the existing control-change scenarios
 
 ## 6. Feedback tools
 
-- [ ] 6.1 Add `browser_console` and `browser_errors` (with `clear`), page text inside untrusted-content markers; tests cover a log after a click, a thrown error, and a message that imitates a tool result
+- [ ] 6.1 Add `browser_console` and `browser_errors` (with `clear`), page text inside untrusted-content markers (and fill the session's `consoleErrors`, which only the Playwright engine fills today); tests cover a log after a click, a thrown error, and a message that imitates a tool result
 - [ ] 6.2 Add `browser_network` with URL filter and `failed` only; tests cover the 500 vs 200 scenario
 - [ ] 6.3 Add `browser_diff` (snapshot and screenshot, `baseline`, `no-baseline`); tests cover the heading change scenario and the missing baseline
 - [ ] 6.4 Add `browser_highlight` and `browser_vitals`; tests cover a highlight by ref and vitals on a loaded page

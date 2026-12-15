@@ -1,9 +1,18 @@
-import { lazy, memo, Suspense, useCallback, useEffect, useState, type ReactNode } from 'react';
+import {
+  Activity,
+  lazy,
+  memo,
+  Suspense,
+  useCallback,
+  useEffect,
+  useState,
+  type ReactNode,
+} from 'react';
 import { useTranslation } from 'react-i18next';
 import { useNavigate } from 'react-router-dom';
 
 import { AppSidebar as GlobalSidebar } from '@/components/app-sidebar/AppSidebar';
-import { BoardOverlay, LEFT_PANEL_PROPS } from '@/components/BoardOverlay';
+import { BoardOverlays, LEFT_PANEL_PROPS } from '@/components/BoardOverlay';
 import {
   STORAGE_KEY_FACTORY_LEFT_WIDTH,
   STORAGE_KEY_INBOX_LEFT_WIDTH,
@@ -39,6 +48,7 @@ import { useDisplayThreadId } from '@/hooks/use-display-thread-id';
 import { useDocumentTitle } from '@/hooks/use-document-title';
 import { useGlobalShortcuts } from '@/hooks/use-global-shortcuts';
 import { useGridOpen } from '@/hooks/use-grid-open';
+import { useHasBeenTrue } from '@/hooks/use-has-been-true';
 import { useLeftView } from '@/hooks/use-left-view';
 import { useRouteSync } from '@/hooks/use-route-sync';
 import { useSidebarProjectUrlSync } from '@/hooks/use-sidebar-project-url';
@@ -231,21 +241,29 @@ function useRightPaneCanShowGit(liveColumnsOpen: boolean, gridSelectedThreadId: 
  */
 function LeftSidebar() {
   const { view } = useLeftView();
-  if (view === 'threads') {
-    return (
-      <ErrorBoundary area="sidebar">
-        <Suspense fallback={<SidebarPlaceholder />}>
-          <RenderProfiler surface="sidebar">
-            <AppSidebar />
-          </RenderProfiler>
-        </Suspense>
-      </ErrorBoundary>
-    );
-  }
-  // A board view is drawn over this column (BoardOverlay), never in it: one
-  // board stays mounted when a thread opens beside it and when it closes, so
-  // its cards are not built again each time.
-  return <div className="bg-background h-full w-full" {...LEFT_PANEL_PROPS} />;
+  const showsList = view === 'threads';
+  // The thread list stays mounted (hidden) while a board is shown, so coming
+  // back to the threads does not build it again (it took ~260 ms to mount).
+  const keepsList = useHasBeenTrue(showsList);
+  return (
+    <>
+      {keepsList && (
+        <Activity mode={showsList ? 'visible' : 'hidden'}>
+          <ErrorBoundary area="sidebar">
+            <Suspense fallback={<SidebarPlaceholder />}>
+              <RenderProfiler surface="sidebar">
+                <AppSidebar />
+              </RenderProfiler>
+            </Suspense>
+          </ErrorBoundary>
+        </Activity>
+      )}
+      {/* A board view is drawn over this column (BoardOverlays), never in it: one
+        board stays mounted when a thread opens beside it and when it closes, so
+        its cards are not built again each time. */}
+      {!showsList && <div className="bg-background h-full w-full" {...LEFT_PANEL_PROPS} />}
+    </>
+  );
 }
 
 /** What takes the thread list's place in the left sidebar, by view. */
@@ -254,6 +272,9 @@ const LEFT_SIDEBAR_VIEWS = {
   factory: FactoryQueueView,
   inbox: AutomationInboxView,
 };
+
+/** What a board shows while its code loads; one element, so the kept boards stay memoized. */
+const BOARD_FALLBACK = <SidebarPlaceholder />;
 
 /** Marks the center panel for BoardOverlay, which stops at its edges. */
 const centerPanelAttr = { [CENTER_PANEL_ATTR]: '' };
@@ -369,6 +390,7 @@ const CenterContent = memo(function CenterContent({
   onPrimaryViewReady: () => void;
   boardCoversCenter: boolean;
 }) {
+  const keepsGrid = useHasBeenTrue(center === 'grid');
   return (
     <div className="relative flex h-full w-full">
       <ErrorBoundary area="main-content">
@@ -387,12 +409,15 @@ const CenterContent = memo(function CenterContent({
         Settings/Analytics/etc. is instant (no message refetch / Monaco
         / syntax-highlight re-render). Hidden via display:none when an
         overlay is active. */}
-        {center === 'grid' && (
-          <Suspense>
-            <div className="flex min-h-0 min-w-0 flex-1">
-              <LiveColumnsView />
-            </div>
-          </Suspense>
+        {/* The grid stays mounted (hidden) once opened, like the thread below. */}
+        {keepsGrid && (
+          <Activity mode={center === 'grid' ? 'visible' : 'hidden'}>
+            <Suspense>
+              <div className="flex min-h-0 min-w-0 flex-1">
+                <LiveColumnsView />
+              </div>
+            </Suspense>
+          </Activity>
         )}
         <Suspense>
           <div className={cn('flex min-h-0 min-w-0 flex-1', center !== 'thread' && 'hidden')}>
@@ -590,14 +615,12 @@ export function App() {
                 hideLeftPane={!showsNavigator(activeView)}
               />
             </ReviewPaneStateProvider>
-            {overlayBoard && (
-              <BoardOverlay
-                mode={overlayBoard}
-                view={LEFT_SIDEBAR_VIEWS[overlayBoard]}
-                fillsWindow={boardFillingWindow !== null}
-                fallback={<SidebarPlaceholder />}
-              />
-            )}
+            <BoardOverlays
+              active={overlayBoard}
+              fillsWindow={boardFillingWindow !== null}
+              views={LEFT_SIDEBAR_VIEWS}
+              fallback={BOARD_FALLBACK}
+            />
           </div>
         </div>
 

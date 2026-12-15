@@ -1,4 +1,12 @@
-import { Suspense, type ComponentType, type CSSProperties, type ReactNode } from 'react';
+import {
+  Activity,
+  memo,
+  Suspense,
+  useState,
+  type ComponentType,
+  type CSSProperties,
+  type ReactNode,
+} from 'react';
 
 import { ErrorBoundary } from '@/components/ErrorBoundary';
 import { RenderProfiler } from '@/components/RenderProfiler';
@@ -22,7 +30,7 @@ export const LEFT_PANEL_PROPS = { [LEFT_PANEL_ATTR]: '' };
  * cases, so opening or closing a thread only moves its right edge: the board
  * is not mounted again, and its cards are not built again.
  */
-export function BoardOverlay({
+export const BoardOverlay = memo(function BoardOverlay({
   mode,
   view: View,
   fillsWindow,
@@ -66,4 +74,50 @@ export function BoardOverlay({
       </ErrorBoundary>
     </div>
   );
+});
+
+/** Every board, in a fixed order so their keys never move. */
+const BOARD_IDS: readonly BoardViewId[] = ['inbox', 'kanban', 'factory'];
+
+/**
+ * The board views visited so far, each kept mounted under `<Activity>`: only
+ * the active one is shown, the others stay hidden with their state and DOM, so
+ * going back to a board does not build its cards again (a factory board took
+ * 400 ms to 1.5 s to mount). A hidden board runs no effects, so it neither
+ * subscribes to stores nor listens to the keyboard until it is shown again.
+ * A board is mounted on its first visit only.
+ */
+export function BoardOverlays({
+  active,
+  fillsWindow,
+  views,
+  fallback,
+}: {
+  /** The board shown now, if any. */
+  active: BoardViewId | null;
+  /** Whether the shown board fills the window (else it sits beside a thread). */
+  fillsWindow: boolean;
+  views: Record<BoardViewId, ComponentType>;
+  /** Must be stable: it is a prop of the memoized overlays. */
+  fallback: ReactNode;
+}) {
+  // Each visited board with the `fillsWindow` it last had, so a hidden board's
+  // props do not change while another board is shown.
+  const [visited, setVisited] = useState<Partial<Record<BoardViewId, boolean>>>(() =>
+    active ? { [active]: fillsWindow } : {},
+  );
+  let boards = visited;
+  if (active && visited[active] !== fillsWindow) {
+    boards = { ...visited, [active]: fillsWindow };
+    setVisited(boards);
+  }
+  return BOARD_IDS.flatMap((board) => {
+    const fills = boards[board];
+    if (fills === undefined) return [];
+    return [
+      <Activity key={board} mode={board === active ? 'visible' : 'hidden'}>
+        <BoardOverlay mode={board} view={views[board]} fillsWindow={fills} fallback={fallback} />
+      </Activity>,
+    ];
+  });
 }

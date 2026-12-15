@@ -200,6 +200,8 @@ export interface ThreadWaitsDeps {
   /** Whether the thread has a message its agent has not answered since `completedAt`. */
   readPendingInput?: (threadId: string, completedAt: string) => Promise<boolean>;
   readOutput?: (threadId: string) => Promise<string>;
+  /** Why the thread's last turn failed, when its runner said. */
+  readFailure?: (threadId: string) => Promise<string | null>;
   /** The thread's newest message; read only when `quietAnswerMs` is set. */
   readActivity?: (threadId: string) => Promise<ThreadActivity | null>;
   /** The thread's resumes since its agent's last message (the crash-loop count). */
@@ -426,6 +428,29 @@ export async function lastAgentError(threadId: string, since: string): Promise<s
   return parsed.ok ? parsed.value.error : null;
 }
 
+/** The most of a failed turn's error a step's failure carries. */
+const MAX_FAILURE_CHARS = 300;
+
+/**
+ * Why the thread's last turn failed, as its runner stored it with the result
+ * (`agent:result`: a provider's refusal such as a usage limit, an API error),
+ * on one line, or null. Without it a run's failure only said that its thread
+ * failed, and a usage limit could not be told from a crash.
+ */
+async function dbReadFailure(threadId: string): Promise<string | null> {
+  const [row] = await db
+    .select({ data: threadEvents.data })
+    .from(threadEvents)
+    .where(and(eq(threadEvents.threadId, threadId), eq(threadEvents.eventType, 'agent:result')))
+    .orderBy(desc(threadEvents.createdAt))
+    .limit(1);
+  if (!row) return null;
+  const parsed = parseStoredJson(AGENT_ERROR_SCHEMA, row.data, 'thread_events.data');
+  const error = parsed.ok ? parsed.value.error.replace(/\s+/g, ' ').trim() : '';
+  if (!error) return null;
+  return error.length > MAX_FAILURE_CHARS ? `${error.slice(0, MAX_FAILURE_CHARS - 1)}…` : error;
+}
+
 const dbReadOutput = async (threadId: string): Promise<string> =>
   (await lastThreadMessage(threadId)) ?? '';
 
@@ -450,6 +475,7 @@ function interruptionCount(
 export function createThreadWaits(deps: ThreadWaitsDeps = {}) {
   const readThread = deps.readThread ?? dbReadThread;
   const readOutput = deps.readOutput ?? dbReadOutput;
+  const readFailure = deps.readFailure ?? dbReadFailure;
   const readWakeSources = deps.readWakeSources ?? dbReadWakeSources;
   const readPendingInput = deps.readPendingInput ?? dbReadPendingInput;
   const readActivity = deps.readActivity ?? dbReadActivity;
@@ -470,7 +496,9 @@ export function createThreadWaits(deps: ThreadWaitsDeps = {}) {
   async function finished(threadId: string, thread: ThreadRecord): Promise<ThreadOutcome> {
     // SAFETY: look() calls this only once finishedAfter held, so status is one of TERMINAL's four.
     const status = thread.status as ThreadOutcome['status'];
-    return status === 'completed' ? { status, output: await readOutput(threadId) } : { status };
+    if (status === 'completed') return { status, output: await readOutput(threadId) };
+    const failure = status === 'failed' ? await readFailure(threadId) : null;
+    return failure ? { status, reason: `The agent thread failed: ${failure}` } : { status };
   }
 
   /**

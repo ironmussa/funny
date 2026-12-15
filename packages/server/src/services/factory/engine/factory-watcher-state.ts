@@ -162,6 +162,8 @@ export interface FactoryWatcherContext {
   jobs: Map<string, FactoryPoll>;
   /** Factories with a tick in progress: a slow tick is never overlapped by the next one. */
   busy: Set<string>;
+  /** What each tick in progress is doing and since when, for the log of a slow tick. */
+  tickPhases: Map<string, TickPhase>;
   /** Last reason written per factory, so a steady state writes nothing each tick. */
   blockedReasons: Map<string, string | null>;
   /** Parked runs whose moved head is being proved, by run id. */
@@ -171,6 +173,14 @@ export interface FactoryWatcherContext {
    * stopped and acts no further (it used to find its dependencies gone).
    */
   stopped: boolean;
+}
+
+/** The part of a tick in progress. */
+export interface TickPhase {
+  phase: string;
+  /** When the tick started and when it entered `phase` (epoch ms). */
+  tickAt: number;
+  phaseAt: number;
 }
 
 /** The thread modes phase 2 can launch. */

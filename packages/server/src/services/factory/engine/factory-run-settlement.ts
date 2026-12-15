@@ -61,3 +61,42 @@ export function settlementOf(facts: SettleFacts): Settlement {
   if (facts.prOpen) return { kind: 'parked-at-step' };
   return { kind: 'failed' };
 }
+
+/** How a flow's end is logged. */
+export interface FlowEndLog {
+  level: 'info' | 'warn';
+  message: string;
+  /** The flow's last error: why the run failed (`error`), or only why it waits (`reason`). */
+  fields: { error?: string; reason?: string };
+}
+
+/**
+ * The log line of a flow's end. A flow stops with an error whenever a step
+ * does not let it go on, and most of those are waits: a run held for another
+ * run's files, parked for a member's approval. Only a settlement that fails
+ * the run reads as a failure, so a search for failed runs finds those alone.
+ * Pure.
+ */
+export function flowEndLog(
+  result: SettleFacts['result'],
+  settlement: SettlementKind,
+  error: string | undefined,
+): FlowEndLog {
+  if (result !== 'failed') return { level: 'info', message: 'Issue factory run ended', fields: {} };
+  switch (settlement) {
+    case 'none':
+      return {
+        level: 'info',
+        message: 'Issue factory run left its flow',
+        fields: { reason: error },
+      };
+    case 'parked-by-step':
+      return {
+        level: 'info',
+        message: 'Issue factory run parked by a step',
+        fields: { reason: error },
+      };
+    default:
+      return { level: 'warn', message: 'Issue factory run failed', fields: { error } };
+  }
+}

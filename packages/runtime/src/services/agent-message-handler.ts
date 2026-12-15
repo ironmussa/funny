@@ -378,7 +378,8 @@ export class AgentMessageHandler {
     threadId: string,
     msg: Extract<CLIMessage, { type: 'rate_limit' }>,
   ): Promise<void> {
-    log.info('Rate limit info', {
+    // A refused request stops the agent: it must show in a search for problems.
+    log[msg.info.status === 'rejected' ? 'warn' : 'info']('Rate limit info', {
       namespace: 'agent',
       threadId,
       status: msg.info.status,

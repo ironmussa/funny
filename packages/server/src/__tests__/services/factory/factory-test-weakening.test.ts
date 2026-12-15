@@ -271,6 +271,17 @@ describe('checkTestWeakening', () => {
     ]);
   });
 
+  test('a snapshot GitHub gave no diff for is not an unread test change', () => {
+    // #597 (2026-12-14) was held as high risk for this file alone.
+    const snapshot = file(
+      'packages/client/src/__tests__/__snapshots__/ChangesFilesPanel.rows.test.tsx.snap',
+      [],
+      { patch: undefined, additions: 900, deletions: 400 },
+    );
+    expect(check(snapshot)).toEqual([]);
+    expect(check(file('src/a.test.ts.snap', [], { patch: undefined, additions: 9 }))).toEqual([]);
+  });
+
   test('a file list that is not whole', () => {
     expect(checkTestWeakening({ files: [], truncated: true })).toEqual([
       {

@@ -42,6 +42,9 @@ const JS_TEST_FILE = /(^|\/)(__tests__|tests?|specs?|e2e)\/|\.(test|spec)\.[cm]?
 const PY_TEST_FILE = /(^|\/)(test_[^/]+|[^/]+_test)\.py$|(^|\/)tests?\/.*\.py$/;
 const GO_TEST_FILE = /_test\.go$/;
 
+/** A snapshot a test runner writes: it may sit in a test folder, and is not a test. */
+const SNAPSHOT_FILE = /(^|\/)__snapshots__\/|\.snap$/;
+
 export function isTestFile(path: string): boolean {
   return JS_TEST_FILE.test(path) || PY_TEST_FILE.test(path) || GO_TEST_FILE.test(path);
 }
@@ -212,7 +215,8 @@ function patchFindings(file: PullRequestFile): TestWeakeningFinding[] {
   if (!isTest && !config) return [];
   if (file.patch === undefined) {
     // Nothing to read: a rename without changes is fine, anything else was not checked.
-    if (!isTest || file.additions + file.deletions === 0) return [];
+    // A snapshot is generated from its test: GitHub gives no diff for a large one.
+    if (!isTest || SNAPSHOT_FILE.test(path) || file.additions + file.deletions === 0) return [];
     return [
       { kind: 'test-change-unreadable', path, detail: 'GitHub gave no diff for this test file' },
     ];

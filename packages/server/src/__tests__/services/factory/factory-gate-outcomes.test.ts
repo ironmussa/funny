@@ -108,6 +108,40 @@ describe('gate outcomes', () => {
     });
   });
 
+  test('a step that decides the same thing at every poll writes one record', async () => {
+    // #619 (2026-12-14) had 12 risk holds and 13 waived proofs for one commit.
+    const hold = { runId, factoryId, gate: 'risk', outcome: 'hold', headSha: 'A' } as const;
+    const first = (await recordGateOutcome({ ...hold, reason: HIGH_RISK_HOLD }))._unsafeUnwrap();
+    const again = (await recordGateOutcome({ ...hold, reason: HIGH_RISK_HOLD }))._unsafeUnwrap();
+    expect(again.id).toBe(first.id);
+    const waived = { runId, factoryId, gate: 'regression_proof', outcome: 'waived' } as const;
+    await recordGateOutcome({ ...waived, headSha: 'A', reason: 'reused' });
+    await recordGateOutcome({ ...waived, headSha: 'A', reason: 'reused' });
+    const rows = async () =>
+      (await readGateOutcomes(factoryId, '1970-01-01'))
+        ._unsafeUnwrap()
+        .map((row) => `${row.gate} ${row.headSha} ${row.outcome} ${row.reason} ${row.state}`);
+    expect(await rows()).toEqual([
+      `risk A hold ${HIGH_RISK_HOLD} open`,
+      'regression_proof A waived reused resolved',
+    ]);
+
+    // Another commit, another reason, and a hold after a person let it through are new decisions.
+    await recordGateOutcome({ ...hold, headSha: 'B', reason: HIGH_RISK_HOLD });
+    await recordGateOutcome({ ...waived, headSha: 'A', reason: 'carried' });
+    await resolveGateOutcomes(runId, { kind: 'person', gates: ['risk'], sha: 'A' });
+    await recordGateOutcome({ ...hold, reason: HIGH_RISK_HOLD });
+    expect((await rows()).sort()).toEqual(
+      [
+        `risk A hold ${HIGH_RISK_HOLD} resolved`,
+        `risk A hold ${HIGH_RISK_HOLD} open`,
+        `risk B hold ${HIGH_RISK_HOLD} resolved`,
+        'regression_proof A waived reused resolved',
+        'regression_proof A waived carried resolved',
+      ].sort(),
+    );
+  });
+
   test('deleting the run deletes its records', async () => {
     await recordGateOutcome({ runId, factoryId, gate: 'ci', outcome: 'fail', headSha: 'A' });
     const { factoryRuns } = await import('../../../db/schema.js');

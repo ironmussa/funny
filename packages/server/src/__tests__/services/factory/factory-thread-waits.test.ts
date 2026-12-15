@@ -42,6 +42,7 @@ function waitsOver(
   now = () => 0,
   wakes: { current: WakeSource[] } = { current: [] },
   pendingInput: { current: boolean } = { current: false },
+  failure: { current: string | null } = { current: null },
 ) {
   return createThreadWaits({
     readThread: async () => record.current,
@@ -49,6 +50,7 @@ function waitsOver(
     readPendingInput: async () => pendingInput.current,
     readInterruptions: async () => NO_RESUMES,
     readOutput: async () => 'summary',
+    readFailure: async () => failure.current,
     // A poll that never elapses on its own: only a signal or a stop wakes it.
     sleep: (_ms, signal) =>
       new Promise((_resolve, reject) =>
@@ -70,6 +72,23 @@ describe('factory thread waits', () => {
 
     expect(await wait).toEqual({ status: 'completed', output: 'summary' });
     expect(isWaitingOn('t1')).toBe(false);
+  });
+
+  test("a failed thread's step says why its turn failed", async () => {
+    // Run #594 (2026-12-14) hit the usage limit; its failure only said "The agent thread ended failed."
+    const limit = "You've hit your 5-hour limit · resets 3:20am (America/Mexico_City)";
+    const failed: RecordSlot = { current: { status: 'failed', createdAt: created } };
+    const wait = (failure: string | null) =>
+      waitsOver(failed, undefined, undefined, undefined, { current: failure })(
+        't-failed',
+        new AbortController().signal,
+      );
+    expect(await wait(limit)).toEqual({
+      status: 'failed',
+      reason: `The agent thread failed: ${limit}`,
+    });
+    // The runner stored no error: the step keeps its plain failure.
+    expect(await wait(null)).toEqual({ status: 'failed' });
   });
 
   test('a follow-up counts as done only once the thread finishes again', async () => {

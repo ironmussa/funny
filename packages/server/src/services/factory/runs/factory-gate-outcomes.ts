@@ -17,7 +17,7 @@ import {
   type FactoryGateOutcome,
   type FactoryGateOutcomeRecord,
 } from '@funny/shared/contracts/factory-gate-outcomes';
-import { and, asc, eq, gte } from 'drizzle-orm';
+import { and, asc, desc, eq, gte, isNull } from 'drizzle-orm';
 import { okAsync, ResultAsync } from 'neverthrow';
 
 import { db } from '../../../db/index.js';
@@ -111,6 +111,39 @@ async function rowOf(decision: GateDecision, decidedAt: string) {
   };
 }
 
+/**
+ * The record `decision` would only repeat: the run's latest one for the same
+ * gate and commit, when it says the same (outcome, reason, deciding thread)
+ * and, for a holding outcome, still holds. A step that finds its run held
+ * decides the same thing at every poll; that is one decision (D2), not one per
+ * poll. A hold a person resolved and that holds again is a new decision.
+ */
+async function repeatedDecision(decision: GateDecision): Promise<FactoryGateOutcomeRecord | null> {
+  const headSha = decision.headSha ?? null;
+  const [latest] = await db
+    .select()
+    .from(factoryGateOutcomes)
+    .where(
+      and(
+        eq(factoryGateOutcomes.runId, decision.runId),
+        eq(factoryGateOutcomes.gate, decision.gate),
+        headSha === null
+          ? isNull(factoryGateOutcomes.headSha)
+          : eq(factoryGateOutcomes.headSha, headSha),
+      ),
+    )
+    .orderBy(desc(factoryGateOutcomes.decidedAt), desc(factoryGateOutcomes.id))
+    .limit(1);
+  if (!latest) return null;
+  const same =
+    latest.outcome === decision.outcome &&
+    latest.reason === (decision.reason ?? null) &&
+    latest.threadId === (decision.threadId ?? null);
+  if (!same) return null;
+  if (HOLDING_GATE_OUTCOMES.has(decision.outcome) && latest.state !== 'open') return null;
+  return toRecord(latest);
+}
+
 /** Insert a decision's row and read it back. */
 async function insertDecision(
   decision: GateDecision,
@@ -132,7 +165,9 @@ async function insertDecision(
 /**
  * Record one gate decision (mode `enforce`). A holding outcome starts `open`;
  * a pass or a waiver is resolved as it is written, and first gets the run past
- * the same gate's earlier open records (`passed`).
+ * the same gate's earlier open records (`passed`). A decision that only
+ * repeats the run's latest one for that gate and commit writes nothing and
+ * answers that record.
  */
 export function recordGateOutcome(
   decision: GateDecision,
@@ -148,7 +183,12 @@ export function recordGateOutcome(
         now,
       );
   return passed.andThen(() =>
-    ResultAsync.fromPromise(insertDecision(decision, decidedAt), storage),
+    ResultAsync.fromPromise(
+      repeatedDecision(decision).then(
+        (repeated) => repeated ?? insertDecision(decision, decidedAt),
+      ),
+      storage,
+    ),
   );
 }
 

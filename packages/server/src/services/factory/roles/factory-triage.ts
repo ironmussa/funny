@@ -70,6 +70,7 @@ import {
   type RoleRunner,
 } from '../role-runner/index.js';
 import { HIGH_RISK_HOLD, type IssueRunScope, type UpdateRunInput } from '../runs/index.js';
+import { globsOverlap, overlappingIssues } from './factory-path-overlap.js';
 import { contractText } from './factory-review.js';
 
 /** Why a run parked on its issue waits (shown in the run row). */
@@ -106,60 +107,6 @@ const ALREADY_DONE_FOOTER =
 
 const NOT_ACTIONABLE_FOOTER =
   '_Reopen the issue and say what should change in the code if this is wrong; the factory picks it up again when it carries its label._';
-
-const WILDCARD = /[*?[{]/;
-
-/** The part of a glob before its first wildcard. */
-function staticPrefix(glob: string): string {
-  const at = glob.search(WILDCARD);
-  return at < 0 ? glob : glob.slice(0, at);
-}
-
-/**
- * Whether two globs may match a common path. Without wildcards: the same path,
- * or one a directory of the other. With wildcards: their static prefixes are
- * compatible. It errs toward overlap: the hold it decides is soft.
- */
-export function globsOverlap(a: string, b: string): boolean {
-  if (!WILDCARD.test(a) && !WILDCARD.test(b)) {
-    return a === b || a.startsWith(`${b}/`) || b.startsWith(`${a}/`);
-  }
-  const prefixA = staticPrefix(a);
-  const prefixB = staticPrefix(b);
-  return prefixA.startsWith(prefixB) || prefixB.startsWith(prefixA);
-}
-
-/**
- * The issues of `others` whose paths overlap `paths`, in order, without
- * repeats. A path matched by one of `ignoredPaths` (the factory's
- * `overlapIgnoredPaths`, translations by default) counts on neither side.
- */
-export function overlappingIssues(
-  paths: readonly string[],
-  others: ReadonlyArray<{ issue: number; paths: readonly string[] }>,
-  ignoredPaths: readonly string[] = [],
-): number[] {
-  const counts = (path: string) => !ignoredPaths.some((glob) => globMatches(glob, path));
-  const mine = paths.filter(counts);
-  const hit = others.flatMap((other) =>
-    other.paths.filter(counts).some((theirs) => mine.some((path) => globsOverlap(path, theirs)))
-      ? [other.issue]
-      : [],
-  );
-  return [...new Set(hit)];
-}
-
-/**
- * Whether `path` (a path or a likely-path glob, matched as text) matches
- * `glob`; a glob that cannot be compiled matches nothing.
- */
-function globMatches(glob: string, path: string): boolean {
-  try {
-    return new Bun.Glob(glob).match(path);
-  } catch {
-    return false;
-  }
-}
 
 /** One item as it may appear on GitHub: no mention, no link, one line, bounded. */
 function publicItem(text: string): string {

@@ -1,6 +1,7 @@
 import { describe, expect, test } from 'bun:test';
 
 import {
+  flowEndLog,
   settlementOf,
   type SettleFacts,
   type SettlementKind,
@@ -60,5 +61,43 @@ const ROWS: [string, Partial<SettleFacts>, SettlementKind][] = [
 describe('settlementOf', () => {
   test.each(ROWS)('%s', (_, over, kind) => {
     expect(settlementOf(facts(over)).kind).toBe(kind);
+  });
+});
+
+describe('how a flow end is logged', () => {
+  // On 2026-12-14 every wait read "run ended, outcome: failed, error: Waiting for #594".
+  test('a run held for another run is not a failure', () => {
+    expect(flowEndLog('failed', 'none', 'triage[triage] failed: Waiting for #594')).toEqual({
+      level: 'info',
+      message: 'Issue factory run left its flow',
+      fields: { reason: 'triage[triage] failed: Waiting for #594' },
+    });
+  });
+
+  test('a run parked for a member is not a failure', () => {
+    expect(flowEndLog('failed', 'parked-by-step', 'Not merged: the change is high risk')).toEqual({
+      level: 'info',
+      message: 'Issue factory run parked by a step',
+      fields: { reason: 'Not merged: the change is high risk' },
+    });
+  });
+
+  test.each(['failed', 'parked-at-step', 'dropped-unstarted'] as const)(
+    'a run that ends %s is a warning with its error',
+    (settlement) => {
+      expect(flowEndLog('failed', settlement, 'spawn_agent[implement] failed')).toEqual({
+        level: 'warn',
+        message: 'Issue factory run failed',
+        fields: { error: 'spawn_agent[implement] failed' },
+      });
+    },
+  );
+
+  test('a completed flow is an end', () => {
+    expect(flowEndLog('completed', 'parked-ready', undefined)).toEqual({
+      level: 'info',
+      message: 'Issue factory run ended',
+      fields: {},
+    });
   });
 });

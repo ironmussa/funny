@@ -105,6 +105,15 @@ describe('syncRunThreadStages through the run writes', () => {
     expect(stageOf('t1')).toBe('done');
   });
 
+  test('an approved held run reopened on its pull request moves its thread back in progress', async () => {
+    const { runs, run } = await runWithThread('in_progress');
+    await runs.updateInFlight(run.id, { state: 'waiting_human' });
+    expect(stageOf('t1')).toBe('review');
+    const reopened = await runs.reopen(run, ['t1'], { keepJournal: true, anySlot: true });
+    expect(reopened._unsafeUnwrap()).toBe('reopened');
+    expect(stageOf('t1')).toBe('in_progress');
+  });
+
   test('a stopped run leaves its thread where it is', async () => {
     const { runs, run } = await runWithThread('in_progress');
     await runs.updateInFlight(run.id, { state: 'stopped' });

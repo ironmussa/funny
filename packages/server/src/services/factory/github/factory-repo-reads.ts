@@ -63,6 +63,13 @@ export function labelNames(labels: Array<string | { name?: string }> | undefined
     .filter((name) => name.length > 0);
 }
 
+export interface FactoryRepoReadCache {
+  defaultBranches: Map<string, { value: string; expiresAt: number }>;
+  defaultBranchInflight: Map<string, ResultAsync<string, GithubCallError>>;
+}
+
+const DEFAULT_BRANCH_CACHE_TTL_MS = 10 * 60_000;
+
 /**
  * `targetBranch`: the branch the factory merges into when its enabler chose
  * one (null: the repository's default branch). It moves where runs start, what
@@ -73,11 +80,42 @@ export function createFactoryRepoReads(
   repo: string,
   github: RepoGithub,
   targetBranch: () => Promise<string | null> = async () => null,
+  cache?: FactoryRepoReadCache,
 ) {
-  const repoDefaultBranch = (): ResultAsync<string, GithubCallError> =>
-    github
+  const repoDefaultBranch = (): ResultAsync<string, GithubCallError> => {
+    if (cache) {
+      const cached = cache.defaultBranches.get(repo);
+      if (cached && cached.expiresAt > Date.now()) {
+        return okAsync<string, GithubCallError>(cached.value);
+      }
+      const inflight = cache.defaultBranchInflight.get(repo);
+      if (inflight) return inflight;
+    }
+
+    const req = github
       .json<{ default_branch: string }>(repo, 'GET', `/repos/${repo}`)
-      .map((meta) => meta.default_branch);
+      .map((meta) => {
+        if (cache) {
+          cache.defaultBranches.set(repo, {
+            value: meta.default_branch,
+            expiresAt: Date.now() + DEFAULT_BRANCH_CACHE_TTL_MS,
+          });
+        }
+        return meta.default_branch;
+      });
+
+    if (cache) {
+      cache.defaultBranchInflight.set(repo, req);
+      const clear = () => {
+        if (cache.defaultBranchInflight.get(repo) === req) {
+          cache.defaultBranchInflight.delete(repo);
+        }
+      };
+      void req.then(clear, clear);
+    }
+
+    return req;
+  };
 
   /** The branch the factory merges into: the configured one, else the repository's default. */
   const mergeTarget = (): ResultAsync<string, GithubCallError> =>

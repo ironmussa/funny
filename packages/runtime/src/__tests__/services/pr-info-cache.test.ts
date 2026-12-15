@@ -96,7 +96,7 @@ describe('pr-info-cache', () => {
         .mockImplementation(() => okAsync(PR));
 
       await getPRInfoCached('/repo', 'feat');
-      vi.advanceTimersByTime(60_001); // expired: the next call revalidates
+      vi.advanceTimersByTime(5 * 60_000 + 1); // expired: the next call revalidates
       expect(await getPRInfoCached('/repo', 'feat')).toEqual(PR); // fails, last known shown
 
       const onUpdate = vi.fn();
@@ -155,7 +155,7 @@ describe('pr-info-cache', () => {
         okAsync({ ...PR, prState: 'CLOSED' as const }),
       );
       await getPRInfoCached('/repo', 'gone');
-      vi.advanceTimersByTime(10 * 60_000);
+      vi.advanceTimersByTime(30 * 60_000);
       expect(getLastKnownPR('/repo', 'gone')).toBeUndefined();
     } finally {
       vi.useRealTimers();
@@ -189,7 +189,7 @@ describe('pr-info-cache', () => {
     try {
       core.lookupPRForBranch.mockImplementation(() => okAsync(PR));
       await getPRInfoCached('/repo', 'feat');
-      vi.advanceTimersByTime(60_001);
+      vi.advanceTimersByTime(5 * 60_000 + 1);
       expect(getCachedPR('/repo', 'feat')).toBeUndefined();
     } finally {
       vi.useRealTimers();
@@ -201,10 +201,10 @@ describe('pr-info-cache', () => {
     try {
       core.lookupPRForBranch.mockImplementation(() => okAsync(PR));
       await getPRInfoCached('/repo', 'feat');
-      vi.advanceTimersByTime(60_001);
+      vi.advanceTimersByTime(5 * 60_000 + 1);
       expect(getCachedPR('/repo', 'feat')).toBeUndefined(); // needs a revalidation
       expect(getLastKnownPR('/repo', 'feat')).toEqual(PR); // but can still be shown
-      vi.advanceTimersByTime(10 * 60_000);
+      vi.advanceTimersByTime(30 * 60_000);
       expect(getLastKnownPR('/repo', 'feat')).toBeUndefined();
     } finally {
       vi.useRealTimers();
@@ -216,12 +216,37 @@ describe('pr-info-cache', () => {
     try {
       core.lookupPRForBranch.mockImplementation(() => okAsync(PR));
       for (let i = 0; i < 5; i++) await getPRInfoCached('/repo', `old-${i}`);
-      vi.advanceTimersByTime(10 * 60_000);
+      vi.advanceTimersByTime(30 * 60_000);
       await getPRInfoCached('/repo', 'new');
       expect(prInfoCacheSize()).toBe(1);
     } finally {
       vi.useRealTimers();
     }
+  });
+
+  test('default branches (main, master) return null without calling gh', async () => {
+    core.lookupPRForBranch.mockImplementation(() => okAsync(PR));
+
+    expect(getCachedPR('/repo', 'master')).toBeNull();
+    expect(getLastKnownPR('/repo', 'main')).toBeNull();
+    expect(await getPRInfoCached('/repo', 'master')).toBeNull();
+    expect(await getPRInfoCached('/repo', 'main')).toBeNull();
+
+    const onUpdate = vi.fn();
+    await schedulePRLookup({ projectPath: '/repo', branch: 'master', onUpdate });
+    expect(onUpdate).toHaveBeenCalledWith(null);
+
+    const onBulkUpdate = vi.fn();
+    await schedulePRLookups({
+      projectPath: '/repo',
+      branches: ['main', 'master'],
+      onUpdate: onBulkUpdate,
+    });
+    expect(onBulkUpdate).toHaveBeenCalledWith('main', null);
+    expect(onBulkUpdate).toHaveBeenCalledWith('master', null);
+
+    expect(core.lookupPRForBranch).not.toHaveBeenCalled();
+    expect(core.listRepoPRs).not.toHaveBeenCalled();
   });
 });
 

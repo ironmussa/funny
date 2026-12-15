@@ -200,8 +200,76 @@ function registerModelDiscoveryRoutes(app: Hono<HonoEnv>): void {
   // manifest-driven ACP probing. The `:provider` param keeps existing URLs
   // (`/api/system/pi/models`, etc.) working unchanged. Static-catalog and
   // unknown providers get a 404.
-  const MODELS_TTL_MS = 60_000;
-  const modelsCache = new Map<string, { at: number; payload: unknown }>();
+  type ModelsDiscoveryPayload =
+    | {
+        ok: true;
+        models: unknown;
+        currentModelId: unknown;
+        discoveredAt: number;
+      }
+    | {
+        ok: false;
+        reason: string;
+        message: string | null;
+        discoveredAt: number;
+      };
+
+  const MODELS_TTL_MS = 15 * 60_000;
+  const modelsCache = new Map<string, { at: number; payload: ModelsDiscoveryPayload }>();
+  const modelsInflight = new Map<string, Promise<ModelsDiscoveryPayload>>();
+
+  const runDiscovery = (
+    provider: string,
+    manifest: ReturnType<typeof getManifest>,
+  ): Promise<ModelsDiscoveryPayload> => {
+    const existing = modelsInflight.get(provider);
+    if (existing) return existing;
+
+    const promise = (async () => {
+      const result = await discoverModels(provider, manifest);
+      const payload = result.ok
+        ? {
+            ok: true as const,
+            models: result.models,
+            currentModelId: result.currentModelId,
+            discoveredAt: Date.now(),
+          }
+        : {
+            ok: false as const,
+            reason: result.reason,
+            message: result.message ?? null,
+            discoveredAt: Date.now(),
+          };
+      modelsCache.set(provider, { at: Date.now(), payload });
+      if (!result.ok) {
+        // A provider that is not installed (or not signed in) is how most
+        // runners are, asked on every page load: a state, not a fault. Any other
+        // failure is worth a warning.
+        const steady = result.reason === 'spawn_failed' || result.reason === 'auth_required';
+        const fields = {
+          namespace: `${provider}-discover`,
+          reason: result.reason,
+          message: result.message,
+        };
+        if (steady) log.info('model discovery unavailable', fields);
+        else log.warn('model discovery failed', fields);
+      } else {
+        log.info('model discovery ok', {
+          namespace: `${provider}-discover`,
+          count: result.models.length,
+        });
+      }
+      return payload;
+    })();
+
+    modelsInflight.set(provider, promise);
+    const clear = () => {
+      if (modelsInflight.get(provider) === promise) modelsInflight.delete(provider);
+    };
+    promise.then(clear, clear);
+    return promise;
+  };
+
   app.get('/api/system/:provider/models', async (c) => {
     const provider = c.req.param('provider');
     const manifest = getManifest(provider);
@@ -218,43 +286,16 @@ function registerModelDiscoveryRoutes(app: Hono<HonoEnv>): void {
 
     const refresh = c.req.query('refresh') === '1' || c.req.query('refresh') === 'true';
     const cached = modelsCache.get(provider);
-    if (!refresh && cached && Date.now() - cached.at < MODELS_TTL_MS) {
+    if (!refresh && cached) {
+      if (Date.now() - cached.at >= MODELS_TTL_MS) {
+        // Stale-while-revalidate: serve the last discovery immediately and
+        // refresh in the background so UI requests never block on ACP probing.
+        void runDiscovery(provider, manifest).catch(() => {});
+      }
       return c.json(cached.payload);
     }
 
-    const result = await discoverModels(provider, manifest);
-    const payload = result.ok
-      ? {
-          ok: true as const,
-          models: result.models,
-          currentModelId: result.currentModelId,
-          discoveredAt: Date.now(),
-        }
-      : {
-          ok: false as const,
-          reason: result.reason,
-          message: result.message ?? null,
-          discoveredAt: Date.now(),
-        };
-    modelsCache.set(provider, { at: Date.now(), payload });
-    if (!result.ok) {
-      // A provider that is not installed (or not signed in) is how most
-      // runners are, asked on every page load: a state, not a fault. Any other
-      // failure is worth a warning.
-      const steady = result.reason === 'spawn_failed' || result.reason === 'auth_required';
-      const fields = {
-        namespace: `${provider}-discover`,
-        reason: result.reason,
-        message: result.message,
-      };
-      if (steady) log.info('model discovery unavailable', fields);
-      else log.warn('model discovery failed', fields);
-    } else {
-      log.info('model discovery ok', {
-        namespace: `${provider}-discover`,
-        count: result.models.length,
-      });
-    }
+    const payload = await runDiscovery(provider, manifest);
     return c.json(payload);
   });
 

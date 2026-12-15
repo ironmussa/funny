@@ -34,6 +34,7 @@ mock.module('../../utils/claude-binary.js', () => ({
 
 import { loadProjectMcpServers } from '../../services/agent-startup/load-mcp-servers.js';
 import { resetMcpListBackoffForTests } from '../../services/claude-mcp-list.js';
+import { invalidateMcpListCache } from '../../services/mcp-list-cache.js';
 import {
   listMcpServers,
   parseCodexMcpGetOutput,
@@ -85,6 +86,7 @@ describe('MCP list + toggle integration', () => {
     fsMocks.writeFile.mockReset();
     executeMock.mockReset();
     resetMcpListBackoffForTests();
+    invalidateMcpListCache();
     stubCliList('No MCP servers configured');
   });
 

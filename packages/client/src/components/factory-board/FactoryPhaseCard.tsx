@@ -86,13 +86,8 @@ function PhaseStageChip({ run, place }: { run: FactoryQueueRun; place: FactoryRu
   const text =
     place.attention === 'needs_you' ? `${stage} · ${factoryRunStateLabel(t, run.state)}` : stage;
   return (
-    <LabelBadge
-      tone="neutral"
-      // The one chip that gives way on a narrow card.
-      className="min-w-0 shrink"
-      data-testid={`factory-phases-step-${run.id}`}
-    >
-      <span className="truncate">{text}</span>
+    <LabelBadge tone="neutral" className="shrink-0" data-testid={`factory-phases-step-${run.id}`}>
+      {text}
     </LabelBadge>
   );
 }
@@ -194,8 +189,8 @@ export const FactoryPhaseCard = memo(function FactoryPhaseCard({
       <div
         role="link"
         tabIndex={0}
-        // Compact, like a calendar's event.
-        className="group/card bg-card flex cursor-pointer flex-col gap-1 rounded-md border px-2.5 py-2"
+        // Compact, like a calendar's event (Notion Calendar's spacing).
+        className="group/card bg-card flex cursor-pointer flex-col gap-0.5 rounded-md border px-2 py-1.5"
         onClick={open}
         onKeyDown={(event) => {
           if (event.target === event.currentTarget && event.key === 'Enter') open();
@@ -216,7 +211,8 @@ export const FactoryPhaseCard = memo(function FactoryPhaseCard({
               onToggleSelected={onToggleSelected}
             />
           </span>
-          <div className="text-muted-foreground flex min-w-0 flex-1 items-center gap-1.5 text-xs">
+          {/* On a narrow card the chips wrap to a second line, never shrink or run into the time. */}
+          <div className="text-muted-foreground flex min-w-0 flex-1 flex-wrap items-center gap-x-1.5 gap-y-0.5 text-xs">
             <FactoryRunIssueChip run={run} />
             {place.attention === 'moving' && <PhaseStageChip run={run} place={place} />}
             <PhasePrBadge run={run} />
@@ -232,15 +228,12 @@ export const FactoryPhaseCard = memo(function FactoryPhaseCard({
           />
         </div>
         {/* The title, small, up to two lines, in the foreground color for contrast: the link to the run's last thread. */}
-        {/* Set apart from the top line. */}
-        <div className="pt-0.5">
-          <FactoryRunTitleLink
-            run={run}
-            className="text-foreground text-2xs leading-snug font-medium"
-          >
-            {factoryRunCardTitle(t, run, thread?.title)}
-          </FactoryRunTitleLink>
-        </div>
+        <FactoryRunTitleLink
+          run={run}
+          className="text-foreground text-2xs leading-tight font-medium"
+        >
+          {factoryRunCardTitle(t, run, thread?.title)}
+        </FactoryRunTitleLink>
         <StoppedChips run={run} place={place} />
         <FactoryRunCardButtons run={run} actions={actions} />
       </div>

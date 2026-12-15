@@ -101,7 +101,22 @@ export class BrowserHostPool {
       clearTimeout(entry.graceTimer);
       entry.graceTimer = null;
     }
-    if (entry.host?.alive) return entry.host;
+    const current = entry.host;
+    if (current?.alive) {
+      if (!(await this.desktopAppAppeared(userId, current))) return current;
+      // The desktop app opened after this headless Chromium started: no session
+      // uses it, so close it and connect to the app's browser instead.
+      if (entry.host === current) {
+        log.info('Desktop app browser is now available; closing headless Chromium', {
+          namespace: NS,
+        });
+        entry.host = null;
+        void entry.downloads?.detach();
+        entry.downloads = null;
+        await current.shutdown();
+      }
+      if (entry.host?.alive) return entry.host;
+    }
     if (entry.launching) return entry.launching;
 
     const launching = this.createHost(userId, entry);
@@ -124,8 +139,24 @@ export class BrowserHostPool {
     return this.hosts.get(userId)?.headlessReason ?? null;
   }
 
+  /**
+   * Whether the user's headless Chromium should give way to the desktop app's
+   * browser: the app answers now and no open session uses the headless host.
+   * The relay is only probed when a host is created, so without this a desktop
+   * app opened after the first browser_open is never used while that Chromium
+   * lives.
+   */
+  private async desktopAppAppeared(userId: string, host: BrowserHostLike): Promise<boolean> {
+    if (host.kind === 'embedded' || this.deps.userHasSessions(userId)) return false;
+    const probe = await (this.deps.resolveDesktopRelay ?? (() => probeDesktopRelay()))();
+    return probe.target !== null;
+  }
+
   private async createHost(userId: string, entry: HostEntry): Promise<BrowserHostLike> {
-    const onExit = (detail: string) => this.onHostExit(userId, detail);
+    // The host this callback belongs to, once launched: the exit of a host the
+    // pool already replaced must not close the sessions of its successor.
+    let created: BrowserHostLike | null = null;
+    const onExit = (detail: string) => this.onHostExit(userId, detail, created);
     const probe = await (this.deps.resolveDesktopRelay ?? (() => probeDesktopRelay()))();
     entry.headlessReason = probe.target ? null : probe.reason;
 
@@ -138,6 +169,7 @@ export class BrowserHostPool {
       const host = this.deps.connectEmbeddedHost
         ? await this.deps.connectEmbeddedHost(relayTarget, onExit)
         : await this.connectEmbedded(relayTarget, onExit);
+      created = host;
       this.hookAudioMute(host);
       return host;
     }
@@ -150,6 +182,7 @@ export class BrowserHostPool {
       const host = this.deps.launchHeadlessHost
         ? await this.deps.launchHeadlessHost(userId, onExit)
         : await this.launchHeadless(userId, onExit);
+      created = host;
       this.hookAudioMute(host);
       return host;
     } catch (cause) {
@@ -227,8 +260,11 @@ export class BrowserHostPool {
     });
   }
 
-  private onHostExit(userId: string, detail: string): void {
+  private onHostExit(userId: string, detail: string, exited: BrowserHostLike | null): void {
     const entry = this.hosts.get(userId);
+    // A host the pool already replaced (headless Chromium closed for the
+    // desktop app): its sessions are gone, and the new host's must stay.
+    if (exited && entry?.host && entry.host !== exited) return;
     if (entry) {
       entry.host = null;
       entry.downloads = null;

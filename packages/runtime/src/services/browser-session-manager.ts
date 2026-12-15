@@ -2,11 +2,13 @@
  * Runner-side browser session manager — shared by the Browser Panel and the
  * agent's browser tools.
  *
- * Each user gets one headless Chromium (`BrowserHost`) on a persistent
- * profile; each session is one tab in it. The panel streams and drives a tab
+ * Each session is one tab of the user's browser, opened by the agent-browser
+ * engine (`browser-engine/agent-browser-engine.ts`): a tab of the funny desktop
+ * app when it runs on this machine (embedded), else of the runner's headless
+ * Chrome on the user's persistent profile. The panel streams and drives a tab
  * through a `ChromeSession` (CDP screencast + input) attached to the tab's
- * target id, while the agent drives the same tab through Playwright. A session
- * is either:
+ * target id, while the agent drives the same tab through the session's
+ * agent-browser daemon. A session is either:
  *
  *   - panel-owned — opened from the panel with a random id; closes with the
  *     panel or after the heartbeat times out;
@@ -35,7 +37,6 @@ import { threadBrowserSessionId, threadIdFromBrowserSessionId } from '@funny/sha
 
 import { log } from '../lib/logger.js';
 import { metric, startSpan } from '../lib/telemetry.js';
-import type { BrowserProfileKind } from './browser-automation/browser-host.js';
 import { applyCdpPageAudio } from './browser-automation/page-audio.js';
 import {
   drawPageAction,
@@ -43,19 +44,18 @@ import {
   installPageCursor,
 } from './browser-automation/page-cursor.js';
 import { AgentBrowserEngine, pageDevtoolsUrl } from './browser-engine/agent-browser-engine.js';
-import { browserEngineKind, engineCloseReason } from './browser-engine/engine.js';
+import { engineCloseReason } from './browser-engine/engine.js';
 import { CdpPopups, watchCdpPage } from './browser-session/cdp-pages.js';
 import { controlAfter, controlEventOf, type ControlEvent } from './browser-session/control.js';
 import { sessionDownloadRouter } from './browser-session/download-routing.js';
-import { BrowserHostPool } from './browser-session/host-pool.js';
+import { clearDownloads } from './browser-session/downloads.js';
 import { closesAsIdle, threadAgentRunning } from './browser-session/idle-rules.js';
 import { inspectAtExpression, inspectRectExpression } from './browser-session/inspect-scripts.js';
 import { PANEL_INPUT, panelViewportSize } from './browser-session/panel-input.js';
-import { PlaywrightPages } from './browser-session/playwright-pages.js';
 import {
   activeTargetId,
+  hostKindOf,
   chromeOf,
-  clearHostBrowserProfile,
   errorMessage,
   HEARTBEAT_INTERVAL_MS,
   HEARTBEAT_TIMEOUT_MS,
@@ -63,9 +63,9 @@ import {
   MAX_SESSIONS,
   newSessionRecord,
   NS,
-  pageOf,
   removeLegacyTempProfiles,
   sessionHostMeta,
+  type BrowserProfileKind,
   type BrowserSession,
   type OpenSessionOptions,
   type PageValue,
@@ -89,27 +89,10 @@ class BrowserSessionManager {
   private sessions = new Map<string, BrowserSession>();
   /** In-flight first opens, keyed by session id — see `open()`. */
   private opening = new Map<string, Promise<BrowserSession | null>>();
-  private hosts = new BrowserHostPool({
-    onHostExit: (userId, detail) => this.onHostExit(userId, detail),
-    pageAudioMuted: (page) => this.pages.pageAudioMuted(page),
-    userHasSessions: (userId) =>
-      Array.from(this.sessions.values()).some((s) => s.userId === userId),
-    onDownloadEvent: (userId, event) => this.downloads.handle(userId, event),
-  });
   private downloads = sessionDownloadRouter(this.sessions, {
-    cancelDownload: (userId, guid) => {
-      this.hosts.cancelDownload(userId, guid);
-      this.agentEngine.cancelDownload(userId, guid);
-    },
+    cancelDownload: (userId, guid) => this.agentEngine.cancelDownload(userId, guid),
   }); // openspec browser-downloads
-  private pages = new PlaywrightPages({
-    sessions: () => this.sessions.values(),
-    setUrl: (s, url) => this.setUrl(s, url),
-    emitDialog: (s) => this.emitDialog(s),
-    attachChromeSession: (s, targetId) => this.attachChromeSession(s, targetId),
-    closeAndLog: (id, reason) => this.closeAndLog(id, reason),
-  });
-  /** Sessions of a runner set to `FUNNY_BROWSER_ENGINE=agent-browser` (openspec agent-browser-engine). */
+  /** The browser engine: every session's tab and daemon (openspec agent-browser-engine). */
   private agentEngine = new AgentBrowserEngine({
     onDownloadEvent: (userId, event) => this.downloads.handle(userId, event),
     onTargetEvent: (userId, event) => this.popups.handle(userId, event),
@@ -240,21 +223,6 @@ class BrowserSessionManager {
     if (this.sessions.size === 0 && this.reaperTimer) {
       clearInterval(this.reaperTimer);
       this.reaperTimer = null;
-    }
-  }
-
-  // ── Hosts ────────────────────────────────────────────────────────────────
-
-  private onHostExit(userId: string, detail: string): void {
-    for (const s of this.sessions.values()) {
-      if (s.userId === userId) {
-        log.warn('Chromium host died; closing session', {
-          namespace: NS,
-          sessionId: s.sessionId,
-          detail,
-        });
-        this.closeAndLog(s.sessionId, 'error');
-      }
     }
   }
 
@@ -429,21 +397,15 @@ class BrowserSessionManager {
     opts: OpenSessionOptions,
   ): Promise<SessionBackend> {
     try {
-      if (browserEngineKind() === 'agent-browser') {
-        const opened = await this.agentEngine.open(userId, sessionId, {
-          threadId,
-          url: '',
-          ephemeral: profile === 'ephemeral',
-          readOnly: opts.readOnly === true,
-          origin: opts.origin,
-        });
-        if (opened.isErr()) throw new Error(toolErrorMessage(opened.error));
-        return { kind: 'agent-browser', session: opened.value };
-      }
-      const host = await this.hosts.hostFor(userId);
-      const tabResult = await host.newTab(profile);
-      if (tabResult.isErr()) throw tabResult.error;
-      return { kind: 'playwright', host, tab: tabResult.value, backgroundTabs: [] };
+      const opened = await this.agentEngine.open(userId, sessionId, {
+        threadId,
+        url: '',
+        ephemeral: profile === 'ephemeral',
+        readOnly: opts.readOnly === true,
+        origin: opts.origin,
+      });
+      if (opened.isErr()) throw new Error(toolErrorMessage(opened.error));
+      return { session: opened.value };
     } catch (err) {
       const msg = errorMessage(err);
       log.error('Could not open browser tab', { namespace: NS, sessionId, error: msg });
@@ -452,7 +414,6 @@ class BrowserSessionManager {
         reason: 'error',
         message: msg,
       });
-      this.hosts.scheduleShutdownIfUnused(userId);
       throw err;
     }
   }
@@ -461,9 +422,6 @@ class BrowserSessionManager {
   private async startSession(session: BrowserSession, url: string): Promise<void> {
     try {
       await this.attachChromeSession(session, activeTargetId(session));
-      if (session.backend.kind === 'playwright') {
-        await this.pages.hook(session, session.backend, session.backend.tab.page);
-      }
       if (url) await chromeOf(session).navigate(url);
       await chromeOf(session)
         .execute(INSPECT_HELPERS)
@@ -504,25 +462,18 @@ class BrowserSessionManager {
   /** Connect the panel-side CDP client (screencast, input) to a tab. */
   private async attachChromeSession(s: BrowserSession, targetId: string): Promise<void> {
     const { ChromeSession } = await import('@funny/core/chrome');
-    const b = s.backend;
     const chromeSession = new ChromeSession({
       host: '127.0.0.1',
-      port: b.kind === 'playwright' ? b.host.port : undefined,
       targetId,
-      targetUrl:
-        b.kind === 'playwright'
-          ? b.host.pageWebSocketUrl(targetId)
-          : (pageDevtoolsUrl(b.session.cdpUrl, targetId) ?? undefined),
+      targetUrl: pageDevtoolsUrl(s.backend.session.cdpUrl, targetId) ?? undefined,
       format: 'jpeg',
       windowInsets: s.windowInsets ?? undefined,
       ...startingScreencast(s),
     });
-    if (b.kind === 'agent-browser') {
-      watchCdpPage(s, chromeSession, {
-        setUrl: (url) => this.setUrl(s, url),
-        emitDialog: () => this.emitDialog(s),
-      });
-    }
+    watchCdpPage(s, chromeSession, {
+      setUrl: (url) => this.setUrl(s, url),
+      emitDialog: () => this.emitDialog(s),
+    });
 
     // Wire events BEFORE connect so we don't miss the early frames.
     chromeSession.on('frame', (frame: { data: string; timestamp: number }) => {
@@ -546,13 +497,10 @@ class BrowserSessionManager {
       // A deliberate re-attach (popup switch) replaces `s.chromeSession` first.
       if (s.chromeSession !== chromeSession) return;
       // A popup that closed itself (OAuth windows do) drops its target: go
-      // back to the opener. Give Playwright a moment to observe the close.
+      // back to the opener (`CdpPopups`), else attach again once.
       setTimeout(() => {
         if (s.chromeSession !== chromeSession || this.sessions.get(s.sessionId) !== s) return;
-        if (s.backend.kind === 'playwright' && this.pages.returnsFromClosedTab(s, s.backend)) {
-          return;
-        }
-        if (s.backend.kind === 'agent-browser' && this.mayReattach(s)) {
+        if (this.mayReattach(s)) {
           void this.attachChromeSession(s, activeTargetId(s)).catch(() =>
             this.closeAndLog(s.sessionId, 'error'),
           );
@@ -581,10 +529,8 @@ class BrowserSessionManager {
       s.windowInsets ??= chromeSession.measuredWindowInsets;
       // The agent's actions are drawn in the page, on every engine and host (D13).
       await installPageCursor(chromeSession).catch(() => {});
-      // Sessions start muted (`page-audio.ts`); a Playwright page is hooked in `startSession`.
-      if (b.kind === 'agent-browser') {
-        await applyCdpPageAudio(chromeSession, s.audioMuted).catch(() => {});
-      }
+      // Sessions start muted (`page-audio.ts`).
+      await applyCdpPageAudio(chromeSession, s.audioMuted).catch(() => {});
     } finally {
       // Always release the client we replaced, even when the new connect
       // throws — otherwise a failed re-attach (popup switch / tab restore)
@@ -597,8 +543,7 @@ class BrowserSessionManager {
   async setAudioMuted(s: BrowserSession, muted: boolean): Promise<void> {
     if (s.audioMuted === muted) return;
     s.audioMuted = muted;
-    if (s.backend.kind === 'playwright') await this.pages.setAudio(s.backend, muted);
-    else await applyCdpPageAudio(chromeOf(s), muted);
+    await applyCdpPageAudio(chromeOf(s), muted);
     this.emit(s, 'browser-session:audio', { sessionId: s.sessionId, muted });
   }
 
@@ -612,7 +557,7 @@ class BrowserSessionManager {
       .execute(INSPECT_HELPERS)
       .catch(() => {});
     // The page's own URL, after redirects (the navigation already reported it).
-    this.setUrl(s, (s.backend.kind === 'playwright' ? pageOf(s).url() : '') || url);
+    this.setUrl(s, url);
     s.lastHeartbeat = Date.now();
     s.lastUserActivity = s.lastHeartbeat;
   }
@@ -647,7 +592,7 @@ class BrowserSessionManager {
     s.lastHeartbeat = Date.now();
     s.panelAttached = true;
     // The daemon's idle timer counts only its own commands, not panel use.
-    if (s.backend.kind === 'agent-browser') this.agentEngine.touch(userId, sessionId);
+    this.agentEngine.touch(userId, sessionId);
   }
 
   /**
@@ -898,13 +843,7 @@ class BrowserSessionManager {
     await s.pendingDialog?.answer(false).catch(() => {});
     s.pendingDialog = null;
     await chromeSession?.disconnect().catch(() => {});
-    if (s.backend.kind === 'playwright') {
-      for (const tab of [s.backend.tab, ...s.backend.backgroundTabs]) {
-        await s.backend.host.closeTab(tab);
-      }
-    } else {
-      await this.agentEngine.close(s.userId, sessionId, engineCloseReason(reason));
-    }
+    await this.agentEngine.close(s.userId, sessionId, engineCloseReason(reason));
 
     metric('browser_session.closed', 1, { type: 'sum', attributes: { reason } });
     this.emit(s, 'browser-session:closed', {
@@ -913,7 +852,6 @@ class BrowserSessionManager {
       closeId: closeId || undefined,
     });
 
-    this.hosts.scheduleShutdownIfUnused(s.userId);
     this.stopReaperIfIdle();
   }
 
@@ -922,32 +860,26 @@ class BrowserSessionManager {
     if (s) await this.close(s.sessionId, 'thread_deleted');
   }
 
-  /** Why the user's browser is headless Chromium (null: it is the desktop app's). */
-  headlessReasonFor = (userId: string) =>
-    browserEngineKind() === 'agent-browser'
-      ? this.agentEngine.headlessReasonFor(userId)
-      : this.hosts.headlessReasonFor(userId);
+  /** Why the user's browser is headless Chrome (null: it is the desktop app's). */
+  headlessReasonFor = (userId: string) => this.agentEngine.headlessReasonFor(userId);
 
-  /** Close every session of the user, stop the active browser host and clear its profile. */
+  /** Close every session of the user and clear their browser profile and downloads. */
   async clearProfile(userId: string): Promise<void> {
-    const activeHost = this.hosts.currentHostFor(userId);
     const ids = Array.from(this.sessions.values())
       .filter((s) => s.userId === userId)
       .map((s) => s.sessionId);
     await Promise.all(ids.map((id) => this.close(id, 'user')));
+    // Clearing the profile also clears the user's downloads (openspec `browser-downloads`).
+    await clearDownloads(userId);
     await this.agentEngine.clearProfile(userId);
-    const host = await clearHostBrowserProfile(activeHost, userId, () =>
-      this.hosts.shutdownFor(userId),
-    );
     metric('browser_session.profile_cleared', 1, { type: 'sum' });
-    log.info('Browser profile cleared', { namespace: NS, userId, host });
+    log.info('Browser profile cleared', { namespace: NS, userId });
   }
 
-  /** Force-close all sessions and hosts — used on runner shutdown. */
+  /** Force-close all sessions and the engine's browsers — used on runner shutdown. */
   async closeAll(): Promise<void> {
     const ids = Array.from(this.sessions.keys());
     await Promise.all(ids.map((id) => this.close(id, 'runner_shutdown')));
-    await this.hosts.shutdownAll();
     await this.agentEngine.closeAll();
   }
 
@@ -964,7 +896,7 @@ class BrowserSessionManager {
         userId: s.userId,
         threadId: s.threadId,
         owner: s.owner,
-        port: s.backend.kind === 'playwright' ? s.backend.host.port : null,
+        host: hostKindOf(s),
         url: s.url,
         idleMs: Date.now() - s.lastHeartbeat,
       })),

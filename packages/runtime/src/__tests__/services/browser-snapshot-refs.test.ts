@@ -6,10 +6,6 @@ mock.module('../../lib/logger.js', () => ({
 mock.module('../../services/ws-broker.js', () => ({ wsBroker: { emitToUser: vi.fn() } }));
 
 import { extractRefs, RefGenerations } from '../../services/browser-automation/snapshot-refs.js';
-import {
-  parseChromeMajor,
-  regularChromeUserAgent,
-} from '../../services/browser-automation/user-agent.js';
 
 const SNAP_1 = `- textbox "Email" [ref=e4]\n- button "Go" [ref=e5]`;
 const SNAP_2 = `- heading "Done" [level=1] [ref=e2]`;
@@ -49,21 +45,6 @@ describe('RefGenerations', () => {
     refs.recordSnapshot(SNAP_1);
     refs.invalidate('control');
     expect(refs.check('e4')).toEqual({ ok: false, reason: 'control' });
-  });
-});
-
-describe('regular Chrome user agent', () => {
-  test('parses the major from --version output', () => {
-    expect(parseChromeMajor('Chromium 149.0.7827.0')).toBe(149);
-    expect(parseChromeMajor('Google Chrome 131.0.6778.85 ')).toBe(131);
-    expect(parseChromeMajor('garbage')).toBeNull();
-  });
-
-  test('builds a reduced UA without HeadlessChrome', () => {
-    const ua = regularChromeUserAgent(149, 'linux');
-    expect(ua).toBe(
-      'Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/149.0.0.0 Safari/537.36',
-    );
   });
 });
 

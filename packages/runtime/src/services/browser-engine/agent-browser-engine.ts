@@ -19,8 +19,8 @@
  *
  * Every name, directory and flag comes from the user id and the session id
  * the runner already trusts; nothing comes from the agent. Sessions close on
- * request, with their thread, on runner shutdown, or as idle by the same rules
- * as the Playwright engine (`closesAsIdle`); each daemon also has an idle
+ * request, with their thread, on runner shutdown, or as idle by the session
+ * manager's rules (`closesAsIdle`); each daemon also has an idle
  * timeout above those rules, so a daemon the runner lost track of still ends.
  */
 
@@ -77,7 +77,7 @@ import type {
 const NS = 'agent-browser-engine';
 /** The daemon of a user's Chrome and persistent profile (D3). */
 const HOST_SESSION = 'host';
-/** Same cap as the Playwright engine's snapshots (`browser-tools.ts`). */
+/** Same cap as the tools' snapshots (`browser-tools.ts`). */
 const MAX_OUTPUT_CHARS = 40_000;
 /** Above funny's own idle rules (30 min with a panel), so those decide first. */
 const SESSION_DAEMON_IDLE = '45m';
@@ -208,15 +208,11 @@ export function pageDevtoolsUrl(cdpUrl: string, targetId: string): string | null
   return `${match[1]}/devtools/page/${targetId}`;
 }
 
-/**
- * How to run a command on a browser session's own daemon (the tools' page
- * driver). Only for a session of the agent-browser engine.
- */
+/** How to run a command on a browser session's own daemon (the tools' page driver). */
 export function agentBrowserOptions(s: {
-  backend: { kind: string; session?: AgentBrowserSession };
+  backend: { session: AgentBrowserSession };
 }): RunAgentBrowserOptions {
-  const session = s.backend.kind === 'agent-browser' ? s.backend.session : undefined;
-  if (!session) throw new Error('browser-unavailable: not an agent-browser session.');
+  const { session } = s.backend;
   return { user: session.user, session: session.daemon, flags: session.flags };
 }
 
@@ -240,7 +236,6 @@ export function agentBrowserPaths(userId: string, dataDir: string) {
 }
 
 export class AgentBrowserEngine implements BrowserEngine {
-  readonly kind = 'agent-browser' as const;
   private readonly deps: AgentBrowserEngineDeps;
   private readonly sessions = new Map<string, AgentBrowserSession>();
   private readonly opening = new Map<string, Promise<unknown>>();

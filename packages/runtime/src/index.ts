@@ -36,7 +36,6 @@ import { registerSystemRoutes } from './app/system-routes.js';
 import { DEFAULT_RUNNER_PORT } from './kill-port-target.js';
 import { BUILD_INFO } from './lib/build-info.js';
 import { log } from './lib/logger.js';
-import { selectBrowserEngine } from './services/browser-engine/engine.js';
 import { installHeapDiagnostics } from './services/heap-diagnostics.js';
 import { shutdownManager, ShutdownPhase } from './services/shutdown-manager.js';
 import type { HonoEnv } from './types/hono-env.js';
@@ -57,14 +56,6 @@ if (!process.env.TEAM_SERVER_URL) {
       'Example:\n' +
       '  TEAM_SERVER_URL=http://localhost:3001 RUNNER_AUTH_SECRET=secret bun run src/index.ts\n',
   );
-  process.exit(1);
-}
-
-// openspec agent-browser-engine (D9): an unknown engine stops the runner here,
-// not at the first browser session.
-const browserEngine = selectBrowserEngine();
-if (browserEngine.isErr()) {
-  console.error(`ERROR: ${browserEngine.error}`);
   process.exit(1);
 }
 

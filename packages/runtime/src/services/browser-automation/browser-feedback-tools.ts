@@ -7,9 +7,8 @@
  * The feedback tools (openspec `agent-browser-engine`, spec
  * `browser-feedback-tools`): what a page did after the agent's actions,
  * console messages, page errors, requests, a diff against a baseline, a
- * highlight the user sees in the panel, web vitals. They run on the
- * agent-browser engine, whose daemon records these; on the Playwright engine
- * they answer `browser-unavailable`.
+ * highlight the user sees in the panel, web vitals, as the session's
+ * agent-browser daemon records them.
  *
  * Text from the page comes back between untrusted-content markers carrying a
  * nonce the page cannot know, truncated at the snapshot size.
@@ -85,15 +84,9 @@ function untrusted(label: string, body: string): string {
   ].join('\n');
 }
 
-/** The thread's session, on the agent-browser engine, with its engine record. */
+/** The thread's session with its agent-browser record. */
 function requireFeedbackSession(ctx: BrowserToolContext): [BrowserSession, AgentBrowserSession] {
   const s = requireSession(ctx);
-  if (s.backend.kind !== 'agent-browser') {
-    throw new ToolFailure(
-      'browser-unavailable',
-      'This tool needs the agent-browser engine (FUNNY_BROWSER_ENGINE=agent-browser on the runner).',
-    );
-  }
   return [s, s.backend.session];
 }
 

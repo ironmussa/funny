@@ -1,6 +1,6 @@
 /**
- * `BrowserSessionManager` on a runner set to `FUNNY_BROWSER_ENGINE=agent-browser`
- * (openspec `agent-browser-engine`, 4.2): the session's tab comes from the
+ * `BrowserSessionManager` on the agent-browser engine (openspec
+ * `agent-browser-engine`, 4.2): the session's tab comes from the
  * engine, the panel's `ChromeSession` attaches to it through the engine's
  * DevTools URL, navigation and dialogs come from that client, panel input
  * reaches it, and closing goes back to the engine.
@@ -46,7 +46,6 @@ mock.module('@funny/core/chrome', () => ({
 import { errAsync, okAsync, type ResultAsync } from 'neverthrow';
 
 import type { BrowserToolError } from '../../services/browser-automation/browser-tools.js';
-import { resetBrowserEngine, selectBrowserEngine } from '../../services/browser-engine/engine.js';
 import { browserSessionManager } from '../../services/browser-session-manager.js';
 
 const manager = browserSessionManager;
@@ -101,7 +100,6 @@ function events(type: string) {
 }
 
 beforeEach(() => {
-  selectBrowserEngine({ FUNNY_BROWSER_ENGINE: 'agent-browser' });
   manager['sessions'].clear();
   manager['agentEngine'] = engine as never;
   mocks.instances.length = 0;
@@ -111,7 +109,6 @@ beforeEach(() => {
 
 afterEach(async () => {
   await manager.closeAll();
-  resetBrowserEngine();
 });
 
 describe('agent-browser sessions in the session manager', () => {
@@ -124,7 +121,7 @@ describe('agent-browser sessions in the session manager', () => {
       readOnly: false,
       origin: 'agent',
     });
-    expect(s!.backend.kind).toBe('agent-browser');
+    expect(s!.backend.session.daemon).toBe('sX');
     const cs = mocks.instances[0]!;
     expect(cs.options).toMatchObject({
       targetId: 'T1',

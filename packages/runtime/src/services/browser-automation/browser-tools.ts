@@ -3,8 +3,9 @@
  *
  * Every function acts on the browser session bound to the calling spawn's
  * thread (`ctx.threadId`, `ctx.userId` come from the spawn closure, never from
- * the model). Actions run through Playwright on the same tab the Browser Panel
- * streams, serialised with panel input via `runExclusive`.
+ * the model). Actions run through the session's agent-browser daemon on the
+ * same tab the Browser Panel streams, serialised with panel input via
+ * `runExclusive`.
  *
  * Errors carry a stable code (`no-browser-session`, `stale-ref`, …) that the
  * MCP layer prefixes to the message so the agent can react to it.
@@ -23,10 +24,10 @@ import { z } from 'zod';
 
 import { log } from '../../lib/logger.js';
 import { metric } from '../../lib/telemetry.js';
+import { browserHostNote } from '../browser-engine/agent-browser-embedded.js';
 import { browserSessionManager, type BrowserSession } from '../browser-session-manager.js';
 import { USER_CONTROL_GRACE_MS } from '../browser-session/control.js';
 import { downloadNote } from '../browser-session/downloads.js';
-import { browserHostNote } from '../browser-session/host-pool.js';
 import { hostKindOf } from '../browser-session/session-record.js';
 import { applyScreencast } from '../browser-session/stream-settings.js';
 import { pageDriverFor, type PageDriver, type Point } from './page-driver.js';
@@ -196,7 +197,7 @@ export function requireNoDialog(s: BrowserSession): void {
 
 /**
  * Wait for the page an open navigated to. The session navigates over its own
- * CDP connection and returns before Playwright has seen it, so the summary
+ * CDP connection and returns before the daemon has seen it, so the summary
  * could still describe the previous page. Never rejects: a page that does not
  * load (or a download) is answered as it is.
  */

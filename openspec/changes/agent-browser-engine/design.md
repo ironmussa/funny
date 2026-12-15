@@ -164,3 +164,11 @@ An overlay on top of the panel (the HTML `AgentPointer` / `AgentActionEffects`) 
 ## Open Questions
 
 - Stream quality defaults for a slow link (Railway runner to a remote browser): settle during E2E; it is configuration only.
+
+## Removal of the Playwright engine (task 8.3)
+
+The Playwright engine is deleted: `BrowserHost`, `BrowserHostPool`, the Playwright side of `EmbeddedBrowserHost`, `profile-version.ts`, `profile-lock.ts`, `user-agent.ts`, `download-capture.ts`, `PlaywrightDriver`, `playwright-pages.ts`, the Playwright half of `page-audio.ts`, and the engine switch (`FUNNY_BROWSER_ENGINE`; the runner no longer reads it). What the desktop app needs stays: its embedded tabs and relay, and the runner's relay discovery, now `browser-automation/desktop-relay.ts` (`probeDesktopRelay`, `embeddedProfileEndpoint`, `userProfileKey`). A session's `backend` is `{ session }`, the agent-browser record, with no engine kind. `sessionTargetIds` now counts the session's background tabs, so a download a popup's opener starts behind the active tab belongs to the session, as it did on the Playwright engine.
+
+- What is not carried over: a popup a background tab opens is not held muted (the panel's client is attached to the active tab only), and cross-origin frames' audio is not held (`page-audio.ts`). The test that checked the first one on Playwright is removed.
+- The runtime keeps its `playwright` dependency: `@funny/core`'s LLM agent browser tools import it, and the runtime bundles core. The desktop app keeps it for its relay integration script. The test runner runs the project's own `playwright test`.
+- The Playwright engine's headless profile (`<data dir>/browser-profiles/<user>/default`) is no longer used; it is left on disk.

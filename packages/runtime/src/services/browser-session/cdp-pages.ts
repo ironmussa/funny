@@ -4,15 +4,14 @@
  * @domain type: app-service
  * @domain layer: application
  *
- * What the agent-browser engine learns from its pages over CDP (openspec
- * `agent-browser-engine`), where the Playwright engine has Playwright's page
- * events (`playwright-pages.ts`): navigation and dialogs from the panel's
- * `ChromeSession` (D4), and popups (task 5.6) from the browser's tab events: a tab the session's active tab opens
- * (`window.open`, `target=_blank`) becomes the session's tab, for the agent's
- * daemon and the panel alike, as the Playwright engine does
- * (`playwright-pages.ts`); a popup a background tab opens stays in the
- * background but belongs to the session; when the active tab closes, the
- * session returns to the most recent tab behind it.
+ * What the browser session learns from its pages over CDP (openspec
+ * `agent-browser-engine`): navigation and dialogs from the panel's
+ * `ChromeSession` (D4), and popups (task 5.6) from the browser's tab events: a
+ * tab the session's active tab opens (`window.open`, `target=_blank`) becomes
+ * the session's tab, for the agent's daemon and the panel alike; a popup a
+ * background tab opens stays in the background but belongs to the session;
+ * when the active tab closes, the session returns to the most recent tab
+ * behind it.
  */
 
 import type { BrowserTargetEvent, ChromeSession } from '@funny/core/chrome';
@@ -53,7 +52,7 @@ export function watchCdpPage(
     deps.emitDialog();
     s.signals.emit('dialog');
   });
-  // `browser_status` lists the latest page errors, as the Playwright engine's page listeners do.
+  // `browser_status` lists the latest page errors.
   const remember = (message: string) => {
     s.consoleErrors.push(message.slice(0, 500));
     if (s.consoleErrors.length > MAX_CONSOLE_ERRORS) s.consoleErrors.shift();
@@ -95,9 +94,7 @@ export class CdpPopups {
 
   /** The user's agent-browser sessions with their tabs. */
   private *tabsOf(userId: string): Generator<[BrowserSession, AgentBrowserSession]> {
-    for (const s of this.deps.sessionsOf(userId)) {
-      if (s.backend.kind === 'agent-browser') yield [s, s.backend.session];
-    }
+    for (const s of this.deps.sessionsOf(userId)) yield [s, s.backend.session];
   }
 
   private created(userId: string, targetId: string, openerId: string | undefined, url: string) {

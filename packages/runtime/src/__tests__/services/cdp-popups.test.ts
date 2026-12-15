@@ -15,7 +15,11 @@ import { okAsync } from 'neverthrow';
 
 import { CdpPopups } from '../../services/browser-session/cdp-pages.js';
 import type { BrowserSession } from '../../services/browser-session/session-record.js';
-import { buildBrowserSession, stubChromeSession } from '../helpers/builders-agents.js';
+import {
+  buildAgentBrowserSession,
+  buildBrowserSession,
+  stubChromeSession,
+} from '../helpers/builders-agents.js';
 
 function embeddedSession(): BrowserSession {
   return buildBrowserSession({
@@ -23,34 +27,22 @@ function embeddedSession(): BrowserSession {
     threadId: 't1',
     chromeSession: stubChromeSession({ execute: vi.fn(async () => 'https://a.test/after') }),
     backend: {
-      kind: 'agent-browser',
-      session: {
+      session: buildAgentBrowserSession({
         sessionId: 'thread:t1',
-        userId: 'u1',
         threadId: 't1',
         url: 'https://a.test/',
-        persistent: true,
-        daemon: 's1',
-        user: { userId: 'u1' },
-        flags: [],
-        readOnly: false,
         targetId: 'OPENER',
-        backgroundTargets: [],
         cdpUrl: 'ws://127.0.0.1:1/tok/profile/k/devtools/browser',
         mode: 'embedded',
         desktopInstanceId: 'app-1',
-        panelAttached: true,
-        lastHeartbeat: 0,
-        lastAgentActivity: 0,
-        lastUserActivity: 0,
-      },
+      }),
     },
   });
 }
 
 function setup(s: BrowserSession) {
   const switchTab = vi.fn((_u: string, _id: string, targetId: string) => {
-    if (s.backend.kind === 'agent-browser') s.backend.session.targetId = targetId;
+    s.backend.session.targetId = targetId;
     return okAsync(undefined);
   });
   const attachChromeSession = vi.fn(async () => {});
@@ -68,8 +60,7 @@ function setup(s: BrowserSession) {
   return { popups, switchTab, attachChromeSession, setUrl, closeAndLog };
 }
 
-const tabsOf = (s: BrowserSession) =>
-  s.backend.kind === 'agent-browser' ? s.backend.session : null;
+const tabsOf = (s: BrowserSession) => s.backend.session;
 
 describe('CdpPopups', () => {
   test("a popup of the session's tab becomes its tab, for the daemon and the panel", async () => {
@@ -88,7 +79,7 @@ describe('CdpPopups', () => {
     popups.handle('u1', { kind: 'created', targetId: 'X', url: '' });
     popups.handle('u1', { kind: 'created', targetId: 'Y', openerId: 'ELSEWHERE', url: '' });
     expect(switchTab).not.toHaveBeenCalled();
-    expect(tabsOf(s)?.backgroundTargets).toEqual([]);
+    expect(tabsOf(s).backgroundTargets).toEqual([]);
   });
 
   test('a popup that closes returns the session to the tab that opened it', async () => {
@@ -104,12 +95,12 @@ describe('CdpPopups', () => {
 
   test("a background tab's popup joins the background and leaves it when it closes", () => {
     const s = embeddedSession();
-    tabsOf(s)!.backgroundTargets.push('BEHIND');
+    tabsOf(s).backgroundTargets.push('BEHIND');
     const { popups, switchTab } = setup(s);
     popups.handle('u1', { kind: 'created', targetId: 'P2', openerId: 'BEHIND', url: '' });
-    expect(tabsOf(s)?.backgroundTargets).toEqual(['BEHIND', 'P2']);
+    expect(tabsOf(s).backgroundTargets).toEqual(['BEHIND', 'P2']);
     popups.handle('u1', { kind: 'destroyed', targetId: 'P2' });
-    expect(tabsOf(s)?.backgroundTargets).toEqual(['BEHIND']);
+    expect(tabsOf(s).backgroundTargets).toEqual(['BEHIND']);
     expect(switchTab).not.toHaveBeenCalled();
   });
 });

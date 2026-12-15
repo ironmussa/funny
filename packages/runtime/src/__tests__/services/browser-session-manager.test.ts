@@ -21,9 +21,8 @@ import {
 } from '../../services/browser-session-manager.js';
 import { USER_CONTROL_GRACE_MS } from '../../services/browser-session/control.js';
 import {
+  buildAgentBrowserSession,
   buildBrowserSession,
-  buildBrowserTab,
-  fakeBrowserHost,
   stubChromeSession,
 } from '../helpers/builders-agents.js';
 
@@ -330,19 +329,14 @@ describe('BrowserSessionManager lifecycle', () => {
   });
 
   test('concurrent opens for the same id create one tab and one session', async () => {
-    // Opening a tab awaits Chromium; make it slow so both opens race past the
+    // Opening a tab awaits the browser; make it slow so both opens race past the
     // `sessions` map miss before either registers. Without serialisation the
     // second open would create a second tab and orphan the first (issue #212).
     // openTab / startSession / emitReady are private, so they are replaced as own
     // properties (shadowing the prototype) and restored by deleting them.
     const openTab = vi.fn(async () => {
       await new Promise((r) => setTimeout(r, 20));
-      return {
-        kind: 'playwright' as const,
-        host: fakeBrowserHost({ port: 9300, closeTab: vi.fn(async () => {}) }),
-        tab: buildBrowserTab(),
-        backgroundTabs: [],
-      };
+      return { session: buildAgentBrowserSession({ sessionId: 'panel-9' }) };
     });
     manager['openTab'] = openTab;
     manager['startSession'] = vi.fn(async () => undefined);

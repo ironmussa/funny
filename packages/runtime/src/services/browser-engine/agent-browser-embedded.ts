@@ -8,18 +8,14 @@
  * `agent-browser-engine`, D12): when the funny desktop app on this machine
  * offers its embedded browser, a user's persistent sessions are tabs of the
  * app, reached through the app's loopback relay at the user's own profile
- * (`embeddedProfileEndpoint`), which lists only that user's tabs. Chosen the
- * same way the Playwright engine chooses its embedded host
- * (`probeDesktopRelay`); without the app, the answer says why, so the
- * headless fallback is never silent.
+ * (`embeddedProfileEndpoint`), which lists only that user's tabs. The app is
+ * found with `probeDesktopRelay`; without it, the answer says why, so the
+ * headless fallback is never silent (`browserHostNote`).
  */
 
 import { z } from 'zod';
 
-import {
-  embeddedProfileEndpoint,
-  probeDesktopRelay,
-} from '../browser-automation/embedded-browser-host.js';
+import { embeddedProfileEndpoint, probeDesktopRelay } from '../browser-automation/desktop-relay.js';
 
 /** The desktop app's browser for one funny user. */
 export interface EmbeddedBrowser {
@@ -62,4 +58,20 @@ export async function clearEmbeddedProfile(profileEndpoint: string): Promise<voi
     method: 'POST',
     signal: AbortSignal.timeout(5_000),
   }).catch(() => {});
+}
+
+/** The line that tells the agent the browser is headless Chrome, and why. */
+function headlessFallbackNote(reason: string): string {
+  return `This was the runner's headless Chrome, not the funny desktop app's browser panel: ${reason}.`;
+}
+
+/** Which browser the session is in: the desktop app's panel, or headless Chrome and why. */
+export function browserHostNote(
+  hostKind: 'embedded' | 'headless',
+  headlessReason: string | null,
+): string {
+  if (hostKind === 'embedded') return "Browser: the funny desktop app's browser panel.";
+  return headlessReason
+    ? `Browser: headless Chrome on the runner. ${headlessFallbackNote(headlessReason)}`
+    : 'Browser: headless Chrome on the runner.';
 }

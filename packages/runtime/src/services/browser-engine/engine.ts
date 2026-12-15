@@ -4,70 +4,16 @@
  * @domain type: domain-service
  * @domain layer: domain
  *
- * Which browser engine this runner uses (openspec `agent-browser-engine`, D9):
- * `FUNNY_BROWSER_ENGINE=playwright|agent-browser`, `playwright` while the
- * agent-browser engine is rolled out. Read once at the runner's start; an
- * unknown value stops the runner with a clear message rather than picking an
- * engine the member did not ask for.
- *
- * The seam between engines is the browser SESSION, not the host: a session of
- * the Playwright engine holds a Playwright page, so the agent-browser engine
- * is a second implementation of what the tools, the panel routes and the
- * thread lifecycle need from a session, not a different host under the same
- * session manager.
+ * What the browser session manager needs from the browser engine (openspec
+ * `agent-browser-engine`, D9): sessions opened, closed and closed per thread.
+ * The engine is agent-browser (`agent-browser-engine.ts`); the Playwright
+ * engine it replaced was removed (task 8.3).
  */
 
 import type { BrowserSessionClosedReason } from '@funny/shared';
-import { err, ok, type Result, type ResultAsync } from 'neverthrow';
+import type { ResultAsync } from 'neverthrow';
 
 import type { BrowserToolError } from '../browser-automation/browser-tools.js';
-
-const BROWSER_ENGINES = ['playwright', 'agent-browser'] as const;
-export type BrowserEngineKind = (typeof BROWSER_ENGINES)[number];
-const DEFAULT_BROWSER_ENGINE: BrowserEngineKind = 'playwright';
-
-function isBrowserEngineKind(value: string): value is BrowserEngineKind {
-  return BROWSER_ENGINES.some((engine) => engine === value);
-}
-
-/** The engine `env` asks for; unset or empty means the default. */
-export function parseBrowserEngine(
-  env: Record<string, string | undefined> = process.env,
-): Result<BrowserEngineKind, string> {
-  const raw = env.FUNNY_BROWSER_ENGINE?.trim();
-  if (!raw) return ok(DEFAULT_BROWSER_ENGINE);
-  if (isBrowserEngineKind(raw)) return ok(raw);
-  return err(
-    `FUNNY_BROWSER_ENGINE="${raw}" is not a browser engine. Use one of: ${BROWSER_ENGINES.join(', ')} (default ${DEFAULT_BROWSER_ENGINE}).`,
-  );
-}
-
-let selected: BrowserEngineKind | null = null;
-
-/**
- * The engine of this runner. Call `selectBrowserEngine()` at start; before
- * that (tests, scripts) the environment is read on first use.
- */
-export function browserEngineKind(): BrowserEngineKind {
-  if (selected) return selected;
-  selected = parseBrowserEngine().unwrapOr(DEFAULT_BROWSER_ENGINE);
-  return selected;
-}
-
-/** Read `FUNNY_BROWSER_ENGINE` once at the runner's start; an unknown value is an error. */
-export function selectBrowserEngine(
-  env: Record<string, string | undefined> = process.env,
-): Result<BrowserEngineKind, string> {
-  return parseBrowserEngine(env).map((kind) => {
-    selected = kind;
-    return kind;
-  });
-}
-
-/** Forget the selection (tests). */
-export function resetBrowserEngine(): void {
-  selected = null;
-}
 
 /** A session as the engine's callers see it: who owns it and what it is bound to. */
 export interface BrowserEngineSession {
@@ -91,12 +37,8 @@ export interface OpenEngineSessionOptions {
 
 export type EngineCloseReason = 'closed' | 'idle' | 'thread-closed' | 'shutdown' | 'error';
 
-/**
- * What an engine provides for browser sessions (D9). Task groups 4 and 5 add
- * the stream attach and the tool operations as they are ported.
- */
+/** What an engine provides for browser sessions (D9). */
 export interface BrowserEngine {
-  readonly kind: BrowserEngineKind;
   open(
     userId: string,
     sessionId: string,

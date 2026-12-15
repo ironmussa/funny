@@ -1,27 +1,20 @@
 /**
- * Embedded browser host: connects Playwright over CDP to the funny Electron
- * desktop app's loopback token-protected relay (`packages/desktop/src/relay/`).
- *
- * Implements the same `BrowserHostLike` seam as headless `BrowserHost`, so
- * `browser-tools.ts`, `BrowserSessionManager`, and `ChromeSession` work
- * identically on both hosts.
+ * The funny desktop app's browser relay, as this runner finds it: the loopback,
+ * token-protected CDP relay of `packages/desktop/src/relay/`, announced by
+ * `FUNNY_DESKTOP_RELAY` or the descriptor the app writes in the runner's data
+ * directory, and checked with its health endpoint. The agent-browser engine
+ * opens embedded sessions through it (`browser-engine/agent-browser-embedded.ts`).
  */
 
 import { createHash } from 'node:crypto';
 import { existsSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
 
-import type { BrowserSessionHostKind } from '@funny/shared';
 import { parseStoredJson } from '@funny/shared/json-validation';
-import { ResultAsync } from 'neverthrow';
-import type { Browser } from 'playwright';
 import { z } from 'zod';
 
 import { DATA_DIR } from '../../lib/data-dir.js';
-import { log } from '../../lib/logger.js';
-import { targetIdOf, type BrowserProfileKind, type BrowserTab } from './browser-host.js';
 
-const NS = 'embedded-browser-host';
 const HEALTH_TIMEOUT_MS = 1_500;
 const RELAY_DESCRIPTOR_FILENAME = 'desktop-relay.json';
 const DESKTOP_SETTINGS_FILENAME = 'desktop-settings.json';
@@ -45,19 +38,6 @@ const healthResponseSchema = z.object({
   ok: z.literal(true),
   instanceId: z.string().min(1),
 });
-
-export interface BrowserHostLike {
-  readonly kind: BrowserSessionHostKind;
-  readonly desktopInstanceId?: string;
-  readonly browser: Browser;
-  readonly port: number;
-  readonly alive: boolean;
-  pageWebSocketUrl(targetId: string): string | undefined;
-  newTab(profile: BrowserProfileKind): ResultAsync<BrowserTab, Error>;
-  closeTab(tab: BrowserTab): Promise<void>;
-  clearProfile?(): Promise<void>;
-  shutdown(): Promise<void>;
-}
 
 export interface DesktopRelayTarget {
   endpoint: string;
@@ -215,17 +195,6 @@ export async function probeDesktopRelay(
   }
 }
 
-function toError(cause: unknown): Error {
-  return cause instanceof Error ? cause : new Error(String(cause));
-}
-
-export interface EmbeddedBrowserHostOptions {
-  endpoint: string;
-  port: number;
-  instanceId: string;
-  onExit: (detail: string) => void;
-}
-
 /**
  * The relay endpoint of one funny user's profile on the desktop app: each user
  * gets their own persistent profile and sees only their own tabs. The key is a
@@ -242,91 +211,4 @@ export function embeddedProfileEndpoint(endpoint: string, userId: string): strin
  */
 export function userProfileKey(userId: string): string {
   return createHash('sha256').update(userId).digest('hex').slice(0, 32);
-}
-
-export class EmbeddedBrowserHost implements BrowserHostLike {
-  readonly kind = 'embedded' as const;
-  readonly desktopInstanceId: string;
-  readonly browser: Browser;
-  readonly port: number;
-  private readonly endpoint: string;
-  private connected = true;
-
-  private constructor(browser: Browser, opts: EmbeddedBrowserHostOptions) {
-    this.browser = browser;
-    this.port = opts.port;
-    this.endpoint = opts.endpoint.replace(/\/+$/, '');
-    this.desktopInstanceId = opts.instanceId;
-
-    browser.on('disconnected', () => {
-      if (!this.connected) return;
-      this.connected = false;
-      log.info('Embedded desktop browser relay disconnected', {
-        namespace: NS,
-        instanceId: this.desktopInstanceId,
-      });
-      opts.onExit('Desktop app disconnected');
-    });
-  }
-
-  static connect(opts: EmbeddedBrowserHostOptions): ResultAsync<EmbeddedBrowserHost, Error> {
-    return ResultAsync.fromPromise(
-      (async () => {
-        const { chromium } = await import('playwright');
-        const browser = await chromium.connectOverCDP(opts.endpoint);
-        log.info('Connected to embedded desktop browser relay', {
-          namespace: NS,
-          port: opts.port,
-          instanceId: opts.instanceId,
-        });
-        return new EmbeddedBrowserHost(browser, opts);
-      })(),
-      toError,
-    );
-  }
-
-  get alive(): boolean {
-    return this.connected && this.browser.isConnected();
-  }
-
-  pageWebSocketUrl(targetId: string): string {
-    return `${this.endpoint.replace('http://', 'ws://')}/devtools/page/${targetId}`;
-  }
-
-  newTab(profile: BrowserProfileKind): ResultAsync<BrowserTab, Error> {
-    return ResultAsync.fromPromise(
-      (async () => {
-        const ephemeralContext =
-          profile === 'ephemeral' ? await this.browser.newContext({ viewport: null }) : null;
-        const context = ephemeralContext ?? this.browser.contexts()[0];
-        if (!context) {
-          throw new Error('browser-unavailable: no default browser context on desktop relay');
-        }
-        // In the embedded browser, every session opens a plain tab in the hosting window.
-        const page = await context.newPage();
-        return { page, targetId: await targetIdOf(context, page), ephemeralContext };
-      })(),
-      toError,
-    );
-  }
-
-  async closeTab(tab: BrowserTab): Promise<void> {
-    await tab.page.close().catch(() => {});
-    if (tab.ephemeralContext) {
-      await tab.ephemeralContext.close().catch(() => {});
-    }
-  }
-
-  async clearProfile(): Promise<void> {
-    await fetch(`${this.endpoint}/clear-profile`, {
-      method: 'POST',
-      signal: AbortSignal.timeout(5_000),
-    }).catch(() => {});
-  }
-
-  async shutdown(): Promise<void> {
-    this.connected = false;
-    // Disconnect Playwright from the relay without closing the desktop app.
-    await this.browser.close().catch(() => {});
-  }
 }

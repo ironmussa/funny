@@ -1,3 +1,4 @@
+import type { BrowserDownloadEvent as DownloadEvent } from '@funny/core/chrome';
 /**
  * Route a host's download events to the session they belong to (openspec
  * `browser-downloads`). A download begins in a frame; the main frame's id is
@@ -7,7 +8,6 @@
 import type { WSBrowserSessionDownloadData, WSEvent } from '@funny/shared';
 
 import { metric } from '../../lib/telemetry.js';
-import type { DownloadEvent } from '../browser-automation/download-capture.js';
 import { wsBroker } from '../ws-broker.js';
 import {
   DOWNLOAD_BYTE_CAP,
@@ -29,9 +29,9 @@ export interface DownloadRoutingDeps {
   onChange(session: BrowserSession, record: DownloadRecord): void;
 }
 
-/** A read-only thread's session (agent-browser engine, D7): it downloads nothing. */
+/** A read-only thread's session (D7): it downloads nothing. */
 function isReadOnlySession(session: BrowserSession): boolean {
-  return session.backend.kind === 'agent-browser' && session.backend.session.readOnly;
+  return session.backend.session.readOnly;
 }
 
 function ownsTarget(session: BrowserSession, targetId: string | undefined): boolean {

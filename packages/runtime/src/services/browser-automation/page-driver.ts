@@ -4,16 +4,13 @@
  * @domain type: adapter
  * @domain layer: infrastructure
  *
- * What the `browser_*` tools do to a page, once per engine (openspec
- * `agent-browser-engine`, task group 5): the Playwright engine drives the
- * session's Playwright page and `aria-ref` locators; the agent-browser engine
- * runs the session daemon's commands with `@eN` refs. The tools keep their
- * checks (control, dialogs, stale refs against funny's own generations, D6)
- * and their messages above this seam; only the page operations differ.
+ * What the `browser_*` tools do to a page (openspec `agent-browser-engine`):
+ * the session daemon's agent-browser commands with `@eN` refs. The tools keep
+ * their checks (control, dialogs, stale refs against funny's own generations,
+ * D6) and their messages above this seam.
  */
 
 import type { EvaluatedValue } from '@funny/core/chrome';
-import type { Frame, Locator, Page } from 'playwright';
 import { z } from 'zod';
 
 import { agentBrowserOptions } from '../browser-engine/agent-browser-engine.js';
@@ -68,164 +65,7 @@ export interface PageDriver {
 
 /** The driver of the session's engine. */
 export function pageDriverFor(s: BrowserSession): PageDriver {
-  return s.backend.kind === 'playwright'
-    ? new PlaywrightDriver(s.backend.tab.page)
-    : new AgentBrowserDriver(s);
-}
-
-// ── Playwright ─────────────────────────────────────────────────────────────
-
-class PlaywrightDriver implements PageDriver {
-  constructor(private readonly page: Page) {}
-
-  private at(ref: string): Locator {
-    return this.page.locator(`aria-ref=${ref}`);
-  }
-
-  async url() {
-    return this.page.url();
-  }
-
-  title() {
-    return this.page.title();
-  }
-
-  async settleAfterOpen(previousUrl: string, timeout: number) {
-    if (this.page.url() === previousUrl) {
-      await this.page.waitForURL((url) => url.href !== previousUrl, {
-        waitUntil: 'commit',
-        timeout,
-      });
-    }
-    await this.page.waitForLoadState('domcontentloaded', { timeout });
-  }
-
-  async goto(url: string, timeout: number) {
-    await this.page.goto(url, { waitUntil: 'domcontentloaded', timeout });
-  }
-
-  async history(action: 'back' | 'forward' | 'reload', timeout: number) {
-    const options = { waitUntil: 'domcontentloaded' as const, timeout };
-    if (action === 'back') await this.page.goBack(options);
-    else if (action === 'forward') await this.page.goForward(options);
-    else await this.page.reload(options);
-  }
-
-  snapshot(timeout: number) {
-    return this.page.ariaSnapshot({ mode: 'ai', timeout });
-  }
-
-  async screenshot(timeout: number) {
-    const shot = await this.page.screenshot({ type: 'jpeg', quality: 70, timeout });
-    return shot.toString('base64');
-  }
-
-  async centerOf(ref: string, timeout: number) {
-    const target = this.at(ref);
-    await target.scrollIntoViewIfNeeded({ timeout });
-    const box = await target.boundingBox({ timeout });
-    return box ? { x: box.x + box.width / 2, y: box.y + box.height / 2 } : null;
-  }
-
-  async click(ref: string, clickCount: 1 | 2, timeout: number) {
-    const target = this.at(ref);
-    await (clickCount === 2 ? target.dblclick({ timeout }) : target.click({ timeout }));
-  }
-
-  async clickAt(point: Point, clickCount: 1 | 2) {
-    await this.page.mouse.click(point.x, point.y, { clickCount });
-  }
-
-  async hover(ref: string, timeout: number) {
-    await this.at(ref).hover({ timeout });
-  }
-
-  async moveTo(point: Point, steps?: number) {
-    await this.page.mouse.move(point.x, point.y, steps ? { steps } : undefined);
-  }
-
-  async typeInto(ref: string, text: string, timeout: number) {
-    await this.at(ref).pressSequentially(text, { timeout });
-  }
-
-  async typeText(text: string) {
-    await this.page.keyboard.type(text);
-  }
-
-  async fill(ref: string, text: string, timeout: number) {
-    await this.at(ref).fill(text, { timeout });
-  }
-
-  select(ref: string, values: string[], timeout: number) {
-    return this.at(ref).selectOption(values, { timeout });
-  }
-
-  async press(ref: string | null, key: string, timeout: number) {
-    if (ref) await this.at(ref).press(key, { timeout });
-    else await this.page.keyboard.press(key);
-  }
-
-  async wheel(deltaX: number, deltaY: number) {
-    await this.page.mouse.wheel(deltaX, deltaY);
-  }
-
-  async mouseDown() {
-    await this.page.mouse.down();
-  }
-
-  async mouseUp() {
-    await this.page.mouse.up();
-  }
-
-  async dragTo(ref: string, toRef: string, timeout: number) {
-    await this.at(ref).dragTo(this.at(toRef), { timeout });
-  }
-
-  async setFiles(ref: string, files: string[], timeout: number) {
-    await this.at(ref).setInputFiles(files, { timeout });
-  }
-
-  async trackNavigation(fn: () => Promise<void>) {
-    let navigated = false;
-    const onNav = (frame: Frame) => {
-      if (!frame.parentFrame()) navigated = true;
-    };
-    this.page.on('framenavigated', onNav);
-    try {
-      await fn();
-      // Give a click-triggered navigation a moment to start.
-      await this.page.waitForLoadState('domcontentloaded', { timeout: 1_000 }).catch(() => {});
-    } finally {
-      this.page.off('framenavigated', onNav);
-    }
-    return navigated;
-  }
-
-  evaluate(expression: string) {
-    // A string is evaluated as an expression through CDP (not page `eval`,
-    // which a strict CSP would block); a returned promise is awaited.
-    return this.page.evaluate<EvaluatedValue>(expression);
-  }
-
-  wait(ms: number) {
-    return this.page.waitForTimeout(ms);
-  }
-
-  async waitForText(text: string, state: 'visible' | 'hidden', timeout: number) {
-    await this.page.getByText(text).first().waitFor({ state, timeout });
-  }
-
-  async waitForUrl(substring: string, timeout: number) {
-    await this.page.waitForURL((u) => u.toString().includes(substring), { timeout });
-  }
-
-  async waitForRef(ref: string, timeout: number) {
-    await this.at(ref).waitFor({ state: 'visible', timeout });
-  }
-
-  async colorScheme(scheme: 'light' | 'dark') {
-    await this.page.emulateMedia({ colorScheme: scheme });
-  }
+  return new AgentBrowserDriver(s);
 }
 
 // ── agent-browser ──────────────────────────────────────────────────────────

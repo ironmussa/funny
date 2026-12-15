@@ -47,9 +47,9 @@ import type { FactoryQueueRun } from '@/lib/api/factory';
 import { factoryRunCardTitle } from '@/lib/factory-run-labels';
 import type { PRState } from '@/lib/git-icons';
 import { useThreadById } from '@/lib/thread-selectors';
-import { timeAgo } from '@/lib/thread-utils';
 
 import { factoryRunActivityAt } from './board-columns';
+import { FactoryTimeAgo } from './factory-now';
 import { FactoryRunBranchFlow } from './FactoryRunBranchFlow';
 import { FactoryRunDependencyIcon } from './FactoryRunDependencyNote';
 import { FactoryRunInfoChip } from './FactoryRunInfoChip';
@@ -130,7 +130,6 @@ export function factoryRunStatusThread(
 interface Props extends FactoryRunSelectionProps {
   run: FactoryQueueRun;
   projectName: string | undefined;
-  now: number;
   /** Opens the run's detail panel. */
   onSelect: (run: FactoryQueueRun) => void;
   /** How the listed runs hold each other back. */
@@ -292,7 +291,6 @@ export function FactoryRunMenu({
 function QueuedFactoryRunCard({
   run,
   projectName,
-  now,
   testId,
   stepTime,
   menuItems,
@@ -304,7 +302,6 @@ function QueuedFactoryRunCard({
 }: {
   run: FactoryQueueRun;
   projectName: string | undefined;
-  now: number;
   testId: string;
   stepTime: ReactNode;
   menuItems: ReactNode;
@@ -354,7 +351,7 @@ function QueuedFactoryRunCard({
         </>
       }
       // The step time is in the info chip's tooltip, in place of the card's age.
-      time={stepTime ? null : timeAgo(factoryRunActivityAt(run), t, now)}
+      time={stepTime ? null : <FactoryTimeAgo at={factoryRunActivityAt(run)} />}
       below={buttons}
       actionsOpen={menuOpen}
       actions={
@@ -398,7 +395,6 @@ function ThreadFactoryRunCard({
   run,
   thread,
   projectName,
-  now,
   gitStatus,
   testId,
   stepTime,
@@ -413,7 +409,6 @@ function ThreadFactoryRunCard({
   run: Props['run'];
   thread: ComponentProps<typeof KanbanCard>['thread'];
   projectName: Props['projectName'];
-  now: number;
   gitStatus: ComponentProps<typeof KanbanCard>['gitStatus'];
   testId: string;
   stepTime: ReactNode;
@@ -441,7 +436,7 @@ function ThreadFactoryRunCard({
       // The run's own time (when it ended, was admitted or sent), the one its
       // column sorts by, never the thread's: a run merges long after its
       // implementing thread finished.
-      time={stepTime ? null : timeAgo(factoryRunActivityAt(run), t, now)}
+      time={stepTime ? null : <FactoryTimeAgo at={factoryRunActivityAt(run)} />}
       title={factoryRunCardTitle(t, run, thread.title)}
       status={status}
       // No powerline: each of the run's threads has its own worktree and diff,
@@ -467,10 +462,8 @@ function ThreadFactoryRunCard({
 }
 
 /** The time in the step, in the info chip's tooltip, in place of the card's age. */
-function runStepTime(run: Props['run'], now: Props['now']) {
-  return timeInCurrentStep(run) && run.currentStep ? (
-    <FactoryRunTimeInStep run={run} now={now} />
-  ) : undefined;
+function runStepTime(run: Props['run']) {
+  return timeInCurrentStep(run) && run.currentStep ? <FactoryRunTimeInStep run={run} /> : undefined;
 }
 
 /**
@@ -482,7 +475,6 @@ function runStepTime(run: Props['run'], now: Props['now']) {
 export const FactoryRunCard = memo(function FactoryRunCard({
   run,
   projectName,
-  now,
   onSelect,
   dependencies = NO_FACTORY_RUN_DEPENDENCIES,
   replacedBy,
@@ -505,7 +497,7 @@ export const FactoryRunCard = memo(function FactoryRunCard({
   });
   const menuItems = factoryRunMenuItems(run, actions);
   const threadItems = runThreadMenuItems(run);
-  const stepTime = runStepTime(run, now);
+  const stepTime = runStepTime(run);
   const status = (
     <FactoryRunStatus
       run={run}
@@ -536,7 +528,6 @@ export const FactoryRunCard = memo(function FactoryRunCard({
         <QueuedFactoryRunCard
           run={run}
           projectName={projectName}
-          now={now}
           testId={testId}
           stepTime={stepTime}
           menuItems={withThreadItems(menuItems, threadItems)}
@@ -558,7 +549,6 @@ export const FactoryRunCard = memo(function FactoryRunCard({
         run={run}
         thread={thread}
         projectName={projectName}
-        now={now}
         gitStatus={withRunPullRequest(gitStatus, run, thread.id, prState)}
         testId={testId}
         stepTime={stepTime}

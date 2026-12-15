@@ -22,6 +22,8 @@ const mocks = ((): {
   queue: FactoryQueueRun[];
   lanes: FactoryQueueLane[];
   threads: Record<string, Thread>;
+  /** How many times a card read its thread: one per card render. */
+  threadReads: number;
   settings: Partial<FactorySettings> | null;
   requests: Record<string, { id: string; sha: string }>;
   navigate: ReturnType<typeof vi.fn>;
@@ -38,6 +40,7 @@ const mocks = ((): {
   queue: [],
   lanes: [],
   threads: {},
+  threadReads: 0,
   settings: null,
   requests: {},
   navigate: vi.fn(),
@@ -60,7 +63,10 @@ mock.module('@/data/factory/hooks', () => ({
     enabled ? (mocks.requests[runId] ?? null) : null,
 }));
 mock.module('@/lib/thread-selectors', () => ({
-  useThreadById: (id: string | undefined) => (id ? mocks.threads[id] : undefined),
+  useThreadById: (id: string | undefined) => {
+    mocks.threadReads += 1;
+    return id ? mocks.threads[id] : undefined;
+  },
 }));
 mock.module('@/data/projects/hooks', () => ({
   useCanSteerProject: () => true,
@@ -147,6 +153,7 @@ import {
 } from '@/components/factory-board/board-columns';
 import { FactoryBoard } from '@/components/factory-board/FactoryBoard';
 import { FactoryLanesPane } from '@/components/factory-board/FactoryLanesPane';
+import { FactoryPhasesBoard } from '@/components/factory-board/FactoryPhasesBoard';
 import { factoryRunDependencies } from '@/components/factory-board/run-dependencies';
 import { FactoryQueueView } from '@/components/FactoryQueueView';
 import { useFactoryViewStore } from '@/stores/factory-view-store';
@@ -1840,5 +1847,50 @@ describe('branch flow', () => {
   test('a run not admitted yet has no branch flow', () => {
     renderBoard([queueRun('new', 'requested', { baseBranch: null })]);
     expect(screen.queryByTestId('factory-board-branch-flow-new')).toBeNull();
+  });
+});
+
+describe('factory board renders', () => {
+  test('a new minute or a poll with the same runs does not render the cards again', () => {
+    const start = Date.parse('2026-12-15T10:00:00Z');
+    const runs = [
+      buildFactoryRun({
+        id: 'r1',
+        state: 'working',
+        currentStep: 'implement',
+        startedAt: new Date(start - 120_000).toISOString(),
+        completedAt: null,
+      }),
+      buildFactoryRun({
+        id: 'r2',
+        state: 'queued',
+        startedAt: new Date(start - 120_000).toISOString(),
+        completedAt: null,
+      }),
+    ].map((run) => ({ ...run, projectId: 'p1' }));
+    const names = new Map([['p1', 'funny']]);
+    const board = (shown: FactoryQueueRun[], now: number) => (
+      <MemoryRouter>
+        <TooltipProvider delay={0}>
+          <FactoryPhasesBoard
+            runs={shown}
+            projectNameById={names}
+            now={now}
+            onSelect={mocks.navigate}
+          />
+        </TooltipProvider>
+      </MemoryRouter>
+    );
+    const { rerender } = render(board(runs, start));
+    const card = screen.getByTestId('factory-board-card-r2');
+    const before = card.textContent;
+
+    mocks.threadReads = 0;
+    // Three days later: the time label changes, the card around it is not rendered again.
+    rerender(board(runs, start + 3 * 86_400_000));
+    expect(card.textContent).not.toBe(before);
+    // A poll that brought the same runs in a new list.
+    rerender(board([...runs], start + 3 * 86_400_000));
+    expect(mocks.threadReads).toBe(0);
   });
 });

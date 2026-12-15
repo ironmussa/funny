@@ -7,7 +7,7 @@
  * Waiting, a phase of several stages (Build, Verify) by stage, from its header. Each list keeps its own order, what asks for
  * attention on top (`layoutFactoryPhaseColumns`).
  */
-import { type ReactNode, useState } from 'react';
+import { type ReactNode, useMemo, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 
 import type { FactoryRunReplacement } from '@/components/thread/FactoryRunControls';
@@ -18,6 +18,7 @@ import type { FactoryQueueRun } from '@/lib/api/factory';
 import { cn } from '@/lib/utils';
 
 import { factoryRunReplacements } from './board-columns';
+import { FactoryNowContext } from './factory-now';
 import { useFactoryPhaseTitles } from './factory-phase-titles';
 import { FactoryPhaseCard } from './FactoryPhaseCard';
 import type { FactoryRunDependencyLookup } from './run-dependencies';
@@ -109,7 +110,6 @@ function CardList({ testKey, cards, placement, replacements, ...rest }: CardList
           key={run.id}
           run={run}
           place={placement.get(run.id)!}
-          now={rest.now}
           onSelect={rest.onSelect}
           replacedBy={replacements.get(run.id)}
           selected={rest.selectedIds?.has(run.id) ?? false}
@@ -204,7 +204,12 @@ function filterPhasesByStage<R extends FactoryQueueRun>(
 
 export function FactoryPhasesBoard({ runs, ...rest }: Props) {
   const titles = useFactoryPhaseTitles();
-  const { stopped, phases: allPhases, placement } = layoutFactoryPhaseColumns(runs);
+  // Kept while the runs are: the cards are memoized on their place and replacement.
+  const {
+    stopped,
+    phases: allPhases,
+    placement,
+  } = useMemo(() => layoutFactoryPhaseColumns(runs), [runs]);
   const [stageFilter, setStageFilter] = useState<
     Partial<Record<FactoryRunPhase, ReadonlySet<FactoryRunStage>>>
   >({});
@@ -224,66 +229,68 @@ export function FactoryPhasesBoard({ runs, ...rest }: Props) {
     return counts;
   };
   const phases = filterPhasesByStage(allPhases, placement, stageFilter);
-  const replacements = factoryRunReplacements(runs);
+  const replacements = useMemo(() => factoryRunReplacements(runs), [runs]);
   const listProps = { placement, replacements, ...rest };
   return (
-    <div
-      className="flex min-h-0 flex-1 flex-col overflow-x-auto overflow-y-hidden p-3"
-      data-testid="factory-phases-board"
-    >
-      <div className={cn(GRID, 'min-h-0 min-w-[86rem] flex-1')}>
-        <ColumnHeader
-          id="stopped"
-          title={titles.stopped}
-          detail={titles.stoppedDetail}
-          count={stoppedCards.length}
-        >
-          <FilterChips
-            testKey="stopped"
-            options={STOPPED_GROUPS.map((group) => ({
-              id: group,
-              label: titles.attention[group],
-              count: stopped[group].length,
-            }))}
-            active={stoppedFilter}
-            onToggle={(group) => setStoppedFilter((current) => toggled(current, group))}
-          />
-        </ColumnHeader>
-        {FACTORY_RUN_PHASES.map((phase) => (
+    <FactoryNowContext value={rest.now}>
+      <div
+        className="flex min-h-0 flex-1 flex-col overflow-x-auto overflow-y-hidden p-3"
+        data-testid="factory-phases-board"
+      >
+        <div className={cn(GRID, 'min-h-0 min-w-[86rem] flex-1')}>
           <ColumnHeader
-            key={phase}
-            id={phase}
-            title={titles.phase[phase]}
-            detail={titles.phaseDetail[phase]}
-            count={phases[phase].length}
+            id="stopped"
+            title={titles.stopped}
+            detail={titles.stoppedDetail}
+            count={stoppedCards.length}
           >
-            {stagesOfPhase(phase).length > 1 && (
-              <FilterChips
-                testKey={phase}
-                options={stagesOfPhase(phase).map((stage) => ({
-                  id: stage,
-                  label: titles.stage[stage],
-                  count: stageCounts(phase).get(stage) ?? 0,
-                }))}
-                active={stageFilter[phase] ?? NO_STAGES}
-                onToggle={(stage) => toggleStage(phase, stage)}
-              />
-            )}
+            <FilterChips
+              testKey="stopped"
+              options={STOPPED_GROUPS.map((group) => ({
+                id: group,
+                label: titles.attention[group],
+                count: stopped[group].length,
+              }))}
+              active={stoppedFilter}
+              onToggle={(group) => setStoppedFilter((current) => toggled(current, group))}
+            />
           </ColumnHeader>
-        ))}
-        <div className={cn(BODY, 'p-2')} data-testid="factory-phases-column-stopped">
-          <CardList testKey="stopped" cards={stoppedCards} {...listProps} />
-        </div>
-        {FACTORY_RUN_PHASES.map((phase) => (
-          <div
-            key={phase}
-            className={cn(BODY, 'p-2')}
-            data-testid={`factory-phases-column-${phase}`}
-          >
-            <CardList testKey={phase} cards={phases[phase]} {...listProps} />
+          {FACTORY_RUN_PHASES.map((phase) => (
+            <ColumnHeader
+              key={phase}
+              id={phase}
+              title={titles.phase[phase]}
+              detail={titles.phaseDetail[phase]}
+              count={phases[phase].length}
+            >
+              {stagesOfPhase(phase).length > 1 && (
+                <FilterChips
+                  testKey={phase}
+                  options={stagesOfPhase(phase).map((stage) => ({
+                    id: stage,
+                    label: titles.stage[stage],
+                    count: stageCounts(phase).get(stage) ?? 0,
+                  }))}
+                  active={stageFilter[phase] ?? NO_STAGES}
+                  onToggle={(stage) => toggleStage(phase, stage)}
+                />
+              )}
+            </ColumnHeader>
+          ))}
+          <div className={cn(BODY, 'p-2')} data-testid="factory-phases-column-stopped">
+            <CardList testKey="stopped" cards={stoppedCards} {...listProps} />
           </div>
-        ))}
+          {FACTORY_RUN_PHASES.map((phase) => (
+            <div
+              key={phase}
+              className={cn(BODY, 'p-2')}
+              data-testid={`factory-phases-column-${phase}`}
+            >
+              <CardList testKey={phase} cards={phases[phase]} {...listProps} />
+            </div>
+          ))}
+        </div>
       </div>
-    </div>
+    </FactoryNowContext>
   );
 }

@@ -6,7 +6,7 @@
  * person) and filters the list by stage on click.
  */
 import { ChevronRight } from 'lucide-react';
-import { Fragment, useState } from 'react';
+import { Fragment, memo, useMemo, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 
 import { LoadMoreSentinel } from '@/components/LoadMoreSentinel';
@@ -16,6 +16,7 @@ import type { FactoryQueueRun } from '@/lib/api/factory';
 import { factoryRunCardTitle, factoryRunRef, factoryRunStateLabel } from '@/lib/factory-run-labels';
 import { cn } from '@/lib/utils';
 
+import { FactoryNowContext, useFactoryNow } from './factory-now';
 import { useFactoryPhaseTitles } from './factory-phase-titles';
 import {
   countFactoryRunStages,
@@ -208,16 +209,9 @@ function FactoryRunStepper({ runId, place }: { runId: string; place: FactoryRunP
 }
 
 /** Where the run is and for how long: stage (and flow step), state and idle time. */
-function StepperRowStatus({
-  run,
-  place,
-  now,
-}: {
-  run: FactoryQueueRun;
-  place: FactoryRunPlacement;
-  now: number;
-}) {
+function StepperRowStatus({ run, place }: { run: FactoryQueueRun; place: FactoryRunPlacement }) {
   const { t } = useTranslation();
+  const now = useFactoryNow();
   const titles = useFactoryPhaseTitles();
   const step = place.stage === 'done' ? null : run.currentStep;
   return (
@@ -238,17 +232,15 @@ function StepperRowStatus({
   );
 }
 
-function StepperRow({
+const StepperRow = memo(function StepperRow({
   run,
   place,
   projectName,
-  now,
   onSelect,
 }: {
   run: FactoryQueueRun;
   place: FactoryRunPlacement;
   projectName: string | undefined;
-  now: number;
   onSelect: (run: FactoryQueueRun) => void;
 }) {
   const { t } = useTranslation();
@@ -278,10 +270,10 @@ function StepperRow({
         <span className="text-muted-foreground truncate text-xs">{meta}</span>
       </span>
       <FactoryRunStepper runId={run.id} place={place} />
-      <StepperRowStatus run={run} place={place} now={now} />
+      <StepperRowStatus run={run} place={place} />
     </button>
   );
-}
+});
 
 interface Props {
   runs: FactoryQueueRun[];
@@ -294,7 +286,7 @@ export function FactoryStepperList({ runs, projectNameById, now, onSelect }: Pro
   const { t } = useTranslation();
   const [stage, setStage] = useState<FactoryRunStage | null>(null);
   const [limit, setLimit] = useState(PAGE);
-  const placement = placeFactoryRunPhases(runs);
+  const placement = useMemo(() => placeFactoryRunPhases(runs), [runs]);
   const counts = countFactoryRunStages(placement);
   const shown = sortFactoryRunsByAttention(
     stage ? runs.filter((run) => placement.get(run.id)!.stage === stage) : runs,
@@ -302,31 +294,32 @@ export function FactoryStepperList({ runs, projectNameById, now, onSelect }: Pro
   );
   const visible = shown.slice(0, limit);
   return (
-    <div className="flex min-h-0 flex-1 flex-col" data-testid="factory-stepper-list">
-      <FactoryStageFunnel counts={counts} selected={stage} onSelect={setStage} />
-      <div className="min-h-0 flex-1 overflow-auto">
-        {visible.length === 0 && (
-          <p className="text-muted-foreground p-6 text-center text-sm">
-            {t('factoryBoard.emptyColumn', 'No runs here')}
-          </p>
-        )}
-        {visible.map((run) => (
-          <StepperRow
-            key={run.id}
-            run={run}
-            place={placement.get(run.id)!}
-            projectName={projectNameById.get(run.projectId)}
-            now={now}
-            onSelect={onSelect}
+    <FactoryNowContext value={now}>
+      <div className="flex min-h-0 flex-1 flex-col" data-testid="factory-stepper-list">
+        <FactoryStageFunnel counts={counts} selected={stage} onSelect={setStage} />
+        <div className="min-h-0 flex-1 overflow-auto">
+          {visible.length === 0 && (
+            <p className="text-muted-foreground p-6 text-center text-sm">
+              {t('factoryBoard.emptyColumn', 'No runs here')}
+            </p>
+          )}
+          {visible.map((run) => (
+            <StepperRow
+              key={run.id}
+              run={run}
+              place={placement.get(run.id)!}
+              projectName={projectNameById.get(run.projectId)}
+              onSelect={onSelect}
+            />
+          ))}
+          <LoadMoreSentinel
+            hasMore={shown.length > limit}
+            itemCount={visible.length}
+            onLoadMore={() => setLimit((value) => value + PAGE)}
+            testId="factory-stepper-more"
           />
-        ))}
-        <LoadMoreSentinel
-          hasMore={shown.length > limit}
-          itemCount={visible.length}
-          onLoadMore={() => setLimit((value) => value + PAGE)}
-          testId="factory-stepper-more"
-        />
+        </div>
       </div>
-    </div>
+    </FactoryNowContext>
   );
 }

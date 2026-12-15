@@ -4,11 +4,13 @@ import { useTranslation } from 'react-i18next';
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip';
 import type { FactoryRun } from '@/lib/api/factory';
 
+import { useFactoryNow } from './factory-now';
 import { formatStepDuration, timeInCurrentStep } from './step-timings';
 
 /** "In review 2h", or "Waiting for merge 20m" when the step has not started (its slot): the card's footer time. */
-export function FactoryRunTimeInStep({ run, now }: { run: FactoryRun; now: number }) {
+export function FactoryRunTimeInStep({ run }: { run: FactoryRun }) {
   const { t } = useTranslation();
+  const now = useFactoryNow();
   const time = timeInCurrentStep(run);
   if (!time || !run.currentStep) return null;
   const duration = formatStepDuration(Math.max(0, now - time.since));

@@ -147,14 +147,33 @@ export function placeFactoryRunPhases<R extends FactoryRun>(
   for (const run of runs) {
     const column = columns.get(run.id)!;
     const stage = splitCi(STAGE_OF_COLUMN[column] ?? blockedStage(run), run);
-    placed.set(run.id, {
+    placed.set(run.id, placementOf(column, stage));
+  }
+  return placed;
+}
+
+/**
+ * One object per place: a run that stays where it was gets the same object on
+ * every layout, so its memoized card is not rendered again on each poll.
+ */
+const PLACEMENTS = new Map<string, FactoryRunPlacement>();
+
+function placementOf(
+  column: FactoryRunPlacement['column'],
+  stage: FactoryRunStage,
+): FactoryRunPlacement {
+  const key = `${column}:${stage}`;
+  let placement = PLACEMENTS.get(key);
+  if (!placement) {
+    placement = Object.freeze({
       column,
       stage,
       phase: PHASE_OF_STAGE[stage],
       attention: attentionOf(column),
     });
+    PLACEMENTS.set(key, placement);
   }
-  return placed;
+  return placement;
 }
 
 type PhaseGrid<R> = Record<FactoryRunAttention, Record<FactoryRunPhase, R[]>>;

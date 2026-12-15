@@ -6,6 +6,7 @@ import {
 import type { Meta, StoryObj } from '@storybook/react-vite';
 import { expect, within } from 'storybook/test';
 
+import { FactoryNowContext } from '@/components/factory-board/factory-now';
 import { FactoryBoard } from '@/components/factory-board/FactoryBoard';
 import { FactoryRunCard } from '@/components/factory-board/FactoryRunCard';
 import { buildFactoryRun } from '@/data/factory/testing';
@@ -227,7 +228,9 @@ export const AwaitingMerge: Story = {
 export const Card: StoryObj<typeof FactoryRunCard> = {
   render: () => (
     <div className="w-92 p-3">
-      <FactoryRunCard run={RUNS[6]!} projectName="acme/app" now={NOW} onSelect={() => {}} />
+      <FactoryNowContext value={NOW}>
+        <FactoryRunCard run={RUNS[6]!} projectName="acme/app" onSelect={() => {}} />
+      </FactoryNowContext>
     </div>
   ),
 };
@@ -253,7 +256,9 @@ const atMerge = (
 const oneCard = (card: FactoryQueueRun): StoryObj<typeof FactoryRunCard> => ({
   render: () => (
     <div className="w-92 p-3">
-      <FactoryRunCard run={card} projectName="acme/app" now={NOW} onSelect={() => {}} />
+      <FactoryNowContext value={NOW}>
+        <FactoryRunCard run={card} projectName="acme/app" onSelect={() => {}} />
+      </FactoryNowContext>
     </div>
   ),
 });

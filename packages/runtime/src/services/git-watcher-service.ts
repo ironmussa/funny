@@ -194,10 +194,21 @@ async function threadFingerprint(
       return null;
     }
   }
-  const result = await getRefFingerprint(
-    meta.worktreePath ?? projectPath,
-    baseBranchRefs(meta.baseBranch),
-  );
+  return checkoutFingerprint(meta.worktreePath ?? projectPath, baseBranchRefs(meta.baseBranch));
+}
+
+/** The fingerprint of a checkout whose folder is gone: stable, so it is selected once. */
+export const MISSING_CHECKOUT_FINGERPRINT = 'missing';
+
+/**
+ * The refs fingerprint of a checkout. A folder removed outside funny (a deleted
+ * worktree) gets a fixed fingerprint instead of an error: an error is selected
+ * on every pass, which refreshed a dead thread's git status on every change in
+ * the project. If the folder comes back, its fingerprint changes again.
+ */
+export async function checkoutFingerprint(cwd: string, refs: string[]): Promise<string | null> {
+  if (!existsSync(cwd)) return MISSING_CHECKOUT_FINGERPRINT;
+  const result = await getRefFingerprint(cwd, refs);
   return result.isOk() ? result.value : null;
 }
 

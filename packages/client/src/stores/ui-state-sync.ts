@@ -190,6 +190,25 @@ function hydrate(server: UiStateEntries, late: boolean): void {
   if (late) reloadOnce(`${changed} keys changed after startup`);
 }
 
+/** Each key a patch changes, with what it does to it. */
+export function patchedKeys(patch: UiStatePatch): { key: string; op: 'set' | 'remove' }[] {
+  return [
+    ...Object.keys(patch.set).map((key) => ({ key, op: 'set' as const })),
+    ...patch.remove.map((key) => ({ key, op: 'remove' as const })),
+  ];
+}
+
+/**
+ * Count each key an upload changes. Uploads run every few seconds at times, so
+ * some synced key changes without the user doing anything: this names it. The
+ * keys are a fixed list plus `dockview.*`, a bounded set.
+ */
+function recordPatchedKeys(patch: UiStatePatch): void {
+  for (const attributes of patchedKeys(patch)) {
+    metric('ui_state.patched_key', 1, { type: 'sum', attributes });
+  }
+}
+
 function upload(): void {
   if (stopped || !confirmed || inFlight) return;
   if (skipTicks > 0) {
@@ -199,6 +218,7 @@ function upload(): void {
   const current = readSyncedEntries(localStorage);
   const patch = diffEntries(confirmed, current);
   if (!patch) return;
+  recordPatchedKeys(patch);
   inFlight = true;
   void uiStateApi.patchUiState(patch).match(
     () => {

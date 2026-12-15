@@ -6,6 +6,7 @@ import {
   diffEntries,
   entriesFromResponse,
   hydrationWrites,
+  patchedKeys,
   readSyncedEntries,
 } from '@/stores/ui-state-sync';
 
@@ -59,6 +60,13 @@ describe('ui state sync', () => {
 
   test('hydration ignores keys the server should not have sent', () => {
     expect(hydrationWrites({}, { funny_last_route: '/x' })).toEqual({});
+  });
+
+  test('names each key a patch sets or removes', () => {
+    expect(patchedKeys({ set: { sidebar_width: '300' }, remove: ['dockview.layout.v9'] })).toEqual([
+      { key: 'sidebar_width', op: 'set' },
+      { key: 'dockview.layout.v9', op: 'remove' },
+    ]);
   });
 
   test('reads the entries out of a tRPC response body', () => {

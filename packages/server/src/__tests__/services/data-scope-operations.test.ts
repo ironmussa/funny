@@ -437,6 +437,13 @@ const WRITTEN_BEFORE_THE_CATALOG: { readonly [type: string]: Row } = {
     'data:factory_status is not available to a sandbox runner',
     'data:factory_status is not available to a sandbox runner',
   ],
+  'data:factory_submit_issues': [
+    'refs',
+    'ok',
+    'project p1 outside runner scope',
+    'data:factory_submit_issues is not available to a sandbox runner',
+    'data:factory_submit_issues is not available to a sandbox runner',
+  ],
   'data:automation_list': [
     'refs',
     'ok',
@@ -649,10 +656,10 @@ describe('data scope of every runner data operation', () => {
     await closeDatabase?.();
   });
 
-  test('the table covers the 85 operations, and no other', () => {
+  test('the table covers the 86 operations, and no other', () => {
     expect(Object.keys(EXPECTED).sort()).toEqual(Object.keys(DATA_OPERATION_SAMPLES).sort());
     expect(Object.keys(DATA_SCOPE_RULES).sort()).toEqual(Object.keys(EXPECTED).sort());
-    expect(Object.keys(EXPECTED)).toHaveLength(85);
+    expect(Object.keys(EXPECTED)).toHaveLength(86);
   });
 
   for (const type of Object.keys(DATA_OPERATION_SAMPLES)) {

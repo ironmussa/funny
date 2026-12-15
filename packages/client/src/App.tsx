@@ -33,6 +33,7 @@ import { useActiveView } from '@/hooks/use-active-view';
 import { useAppScrollLock } from '@/hooks/use-app-scroll-lock';
 import { useAutomationInboxPolling } from '@/hooks/use-automation-inbox-polling';
 import { CENTER_PANEL_ATTR } from '@/hooks/use-center-panel-inset';
+import { useDesktopTitleBar } from '@/hooks/use-desktop-title-bar';
 import { useDisplayThreadId } from '@/hooks/use-display-thread-id';
 import { useDocumentTitle } from '@/hooks/use-document-title';
 import { useGlobalShortcuts } from '@/hooks/use-global-shortcuts';
@@ -429,6 +430,7 @@ function CenterPanel({
 
 export function App() {
   useAppScrollLock();
+  useDesktopTitleBar();
 
   const [primaryViewReady, setPrimaryViewReady] = useState(false);
   const markPrimaryViewReady = useCallback(() => setPrimaryViewReady(true), []);
@@ -557,7 +559,10 @@ export function App() {
   );
 
   return (
-    <SidebarProvider defaultOpen={true} className="h-dvh min-h-0 overflow-hidden">
+    <SidebarProvider
+      defaultOpen={true}
+      className="h-[calc(100dvh-var(--titlebar-height))] min-h-0 overflow-hidden"
+    >
       {/* The global sidebar: project, views, preferences and user (openspec `composed-views`). */}
       <ErrorBoundary area="app-sidebar">
         <GlobalSidebar />

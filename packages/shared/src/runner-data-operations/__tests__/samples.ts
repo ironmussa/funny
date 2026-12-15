@@ -1663,6 +1663,28 @@ export const DATA_OPERATION_SAMPLES: { readonly [name: string]: DataOperationSam
       },
     ],
   },
+  'data:factory_submit_issues': {
+    kind: 'factorySubmitIssues',
+    cases: [
+      {
+        body: { issueNumbers: [12, 15], threadId: 't1' },
+        value: { threadId: 't1', issueNumbers: [12, 15] },
+        received: { threadId: 't1', issueNumbers: [12, 15] },
+        request: { type: 'data:factory_submit_issues', threadId: 't1', issueNumbers: [12, 15] },
+      },
+      {
+        body: { issueNumbers: [7], flowName: 'issue-to-pr', threadId: 't1' },
+        value: { threadId: 't1', issueNumbers: [7], flowName: 'issue-to-pr' },
+        received: { threadId: 't1', issueNumbers: [7], flowName: 'issue-to-pr' },
+        request: {
+          type: 'data:factory_submit_issues',
+          threadId: 't1',
+          issueNumbers: [7],
+          flowName: 'issue-to-pr',
+        },
+      },
+    ],
+  },
   'data:automation_list': {
     kind: 'automationList',
     cases: [

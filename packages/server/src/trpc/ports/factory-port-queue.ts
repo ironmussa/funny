@@ -37,20 +37,25 @@ function audited<T>(
   };
 }
 
-/** The member's activity row for one send to their factory. */
+/**
+ * The member's activity row for one send to their factory. A send an agent
+ * asked for (`funny_factory_send_issues`) names its thread and is `implicit`.
+ */
 function sendActivity(
   userId: string,
   projectId: string,
   input: { issueNumbers: number[]; flowName: string },
+  askedByThread?: string,
 ) {
   const issues = input.issueNumbers.map((n) => `#${n}`).join(', ');
   return {
     kind: 'factory.send' as const,
     userId,
     projectId,
-    title: `Send ${issues} to the factory (${input.flowName})`,
+    ...(askedByThread && { threadId: askedByThread }),
+    title: `Send ${issues} to the factory (${input.flowName})${askedByThread ? ' (asked by an agent)' : ''}`,
     input: { issueNumbers: input.issueNumbers.slice(0, 100), flowName: input.flowName },
-    origin: 'user' as const,
+    origin: askedByThread ? ('implicit' as const) : ('user' as const),
   };
 }
 
@@ -61,10 +66,52 @@ function sendSummary(result: { accepted: number[]; refused: Array<{ message: str
   return `${sent}; not sent: ${result.refused.map((r) => r.message).join(' ')}`;
 }
 
+/** What one send carries: the issues, the flow, and the branches the sender chose. */
+type SendInput = Parameters<FactoryPort['submitIssues']>[2];
+
+/**
+ * Send issues to the member's factory: the board's send, and an agent's
+ * (`askedByThread`, openspec factory-agent-tools). One activity row and one
+ * `factory.issues_sent` audit record per send, whoever asked.
+ */
+export function createIssueSender({ queue }: FactoryPortDeps, { configured }: FactoryScope) {
+  return (userId: string, projectId: string, input: SendInput, askedByThread?: string) =>
+    serverActivities.trackServerActivity(
+      sendActivity(userId, projectId, input, askedByThread),
+      (activity) =>
+        configured(userId, projectId).andThen((factoryId) =>
+          queue
+            .submit(factoryId, input, (label) => activity.step(label))
+            .mapErr(queueFailure)
+            .map((result) => {
+              activity.step(sendSummary(result));
+              return result;
+            })
+            .map(
+              audited(
+                'factory.issues_sent',
+                userId,
+                (r) => `Sent ${r.accepted.length} issue(s) to the factory of project ${projectId}`,
+                (r) => ({
+                  projectId,
+                  flowName: input.flowName,
+                  accepted: r.accepted,
+                  refused: r.refused.map((refusal) => refusal.issue),
+                  ...(askedByThread && { askedByThread }),
+                }),
+              ),
+            ),
+        ),
+    );
+}
+
+export type IssueSender = ReturnType<typeof createIssueSender>;
+
 /** The queue, flow and schedule-trigger methods of the port. */
 export function queuePortMethods(
   { settings, queue }: FactoryPortDeps,
   { configured }: FactoryScope,
+  send: IssueSender,
 ): Pick<
   FactoryPort,
   | 'submitIssues'
@@ -84,33 +131,7 @@ export function queuePortMethods(
 > {
   return {
     async submitIssues(userId, projectId, input) {
-      return serverActivities.trackServerActivity(
-        sendActivity(userId, projectId, input),
-        (activity) =>
-          configured(userId, projectId).andThen((factoryId) =>
-            queue
-              .submit(factoryId, input, (label) => activity.step(label))
-              .mapErr(queueFailure)
-              .map((result) => {
-                activity.step(sendSummary(result));
-                return result;
-              })
-              .map(
-                audited(
-                  'factory.issues_sent',
-                  userId,
-                  (r) =>
-                    `Sent ${r.accepted.length} issue(s) to the factory of project ${projectId}`,
-                  (r) => ({
-                    projectId,
-                    flowName: input.flowName,
-                    accepted: r.accepted,
-                    refused: r.refused.map((refusal) => refusal.issue),
-                  }),
-                ),
-              ),
-          ),
-      );
+      return send(userId, projectId, input);
     },
 
     async flows(userId, projectId) {

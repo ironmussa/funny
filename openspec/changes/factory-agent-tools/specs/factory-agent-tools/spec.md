@@ -3,8 +3,9 @@
 ## Purpose
 
 Lets an agent in a thread read the thread owner's issue factory runs, retry, stop or mark one as
-done, close the pull request of a replaced run, and ask
-the member to approve merging a held high-risk change, without ever being able to approve it.
+done, close the pull request of a replaced run, send issues of the project's repository to the
+factory, and ask the member to approve merging a held high-risk change, without ever being able to
+approve it.
 
 ## ADDED Requirements
 
@@ -87,6 +88,40 @@ the thread's owner as the server stores it, never an identity the agent supplies
 
 - **WHEN** an agent names a run that belongs to another project or another member's factory
 - **THEN** the tool answers that the run was not found
+
+### Requirement: An agent sends issues to the factory as the thread owner
+
+An agent SHALL be able to send issues that exist in the project's repository to the thread
+owner's factory in the thread's project (`funny_factory_send_issues`), naming the issues and,
+optionally, a flow. Without a flow the send SHALL use the flow the factory board picks by default
+for the owner. The send SHALL be decided, executed, audited (`factory.issues_sent`) and shown in
+the owner's activities exactly as the Issues tab's send, with the thread that asked recorded on
+it; branches and lane come from the factory's settings. It SHALL require the thread owner's
+`steer` on the project at the time of the call, and the actor SHALL be the thread's owner as the
+server stores it. It SHALL NOT create an issue.
+
+#### Scenario: Sending two issues
+
+- **WHEN** an agent sends #12 and #15 without a flow, in a thread whose owner has a factory and
+  `steer`
+- **THEN** both are queued with the factory's default flow, as from the Issues tab, and the
+  owner's activities show the send and the thread that asked
+
+#### Scenario: An issue the factory refuses
+
+- **WHEN** one of the issues is closed, a pull request, or already in the factory
+- **THEN** the others are queued and the tool tells the agent which one was not sent and why
+
+#### Scenario: No factory
+
+- **WHEN** the thread owner has no factory in the project
+- **THEN** the tool answers so and nothing is sent
+
+#### Scenario: A bad request
+
+- **WHEN** the agent sends no issue, more than 50, a number that is not a positive integer, or a
+  flow name that is not a flow name
+- **THEN** the send is refused and nothing is sent
 
 ### Requirement: An agent can ask for a merge approval and cannot give one
 
@@ -174,15 +209,15 @@ moves to a newer commit only by the rules of `issue-factory`, after a member app
 
 ### Requirement: The tools are refused where the agent's input is not the owner's
 
-The three tools SHALL be refused in a sandbox thread, a read-only thread, a scratch thread and
+The tools SHALL be refused in a sandbox thread, a read-only thread, a scratch thread and
 a thread the factory itself started. The refusal is the server's: it does not depend on what the
-runner lists or sends. Retrying, stopping and asking for an approval SHALL also be
+runner lists or sends. Retrying, stopping, sending issues and asking for an approval SHALL also be
 refused in a thread that is shared at `steer`. A refusal SHALL change nothing and SHALL tell the
 agent why.
 
 #### Scenario: A factory thread
 
-- **WHEN** the implementer thread of a run calls any of the three tools
+- **WHEN** the implementer thread of a run calls any of the tools
 - **THEN** the call is refused
 
 #### Scenario: A sandbox runner

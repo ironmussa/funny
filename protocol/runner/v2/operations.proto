@@ -193,6 +193,9 @@ message FactoryGetRun { string thread_id = 1; string run_id = 2; }
 // Whether the thread owner has an issue factory in the thread's project. The
 // runner asks it when an agent starts, to list the factory tools only then.
 message FactoryStatus { string thread_id = 1; }
+// funny_factory_send_issues: an agent sends issues of the project's repository
+// to its owner's factory. An empty `flow_name` is the factory's default flow.
+message FactorySubmitIssues { string thread_id = 1; repeated int32 issue_numbers = 2; string flow_name = 3; }
 // automation-agent-tools: what an agent in a thread may do on its owner's
 // automations in the thread's project. The server takes the actor and project
 // from the thread's row.
@@ -358,6 +361,7 @@ message OperationsRequest {
     GetArtifactAnswers get_artifact_answers = 105;
     SpawnThread spawn_thread = 106;
     SetThreadStage set_thread_stage = 107;
+    FactorySubmitIssues factory_submit_issues = 108;
   }
 }
 

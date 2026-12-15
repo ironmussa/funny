@@ -11,7 +11,9 @@
  *   (its steps, triage, reviews, threads and the controls applied to it),
  * - retry, stop or mark one as done, or close the pull request of a replaced
  *   run, through the same control as the board,
- * - ask the member to approve merging a held high-risk change.
+ * - ask the member to approve merging a held high-risk change,
+ * - send issues of the project's repository to the factory, through the same
+ *   send as the board's Issues tab.
  *
  * Nothing here approves a merge: there is no code path from this module to
  * `approveMerge`. The actor is always the thread's owner as stored, and the
@@ -20,8 +22,11 @@
 import {
   approvalGapFor,
   FACTORY_RUN_CONTROLS,
+  factoryFlowNameSchema,
   factoryHoldReason,
   isFactoryRunSettled,
+  MAX_ISSUES_PER_SEND,
+  type FactorySubmitResult,
   type FactoryApprovalRequestState,
   type FactoryRunControl,
   type FactoryRunReasonKind,
@@ -67,7 +72,7 @@ export const AGENT_RUN_CONTROLS: readonly AgentRunControl[] = FACTORY_RUN_CONTRO
 const agentControlsOf = (controls: readonly FactoryRunControl[]): AgentRunControl[] =>
   controls.filter((control): control is AgentRunControl => control !== 'approve-merge');
 
-export type FactoryToolAction = 'list' | 'get' | AgentRunControl | 'request-approval';
+export type FactoryToolAction = 'list' | 'get' | AgentRunControl | 'request-approval' | 'send';
 
 /** Whether a data-channel value names one of the agent's controls. */
 export function isAgentRunControl(value: unknown): value is AgentRunControl {
@@ -403,14 +408,47 @@ export interface FactoryAgentToolsDeps {
   ) => Promise<AgentRunHistoryEntry[]>;
   /** The board's run controls (audited, in the member's activities). */
   control: ControlRun;
+  /** The Issues tab's send (audited, in the member's activities). */
+  send: SendIssues;
+  /** The flow the board's send picks by default, or null without a factory. */
+  defaultFlow: (
+    userId: string,
+    projectId: string,
+  ) => ResultAsync<string | null, { status: number; message: string }>;
 }
+
+type SendIssues = (
+  userId: string,
+  projectId: string,
+  input: { issueNumbers: number[]; flowName: string },
+  askedByThread: string,
+) => ResultAsync<FactorySubmitResult, { status: number; message: string }>;
+
+/** What an agent sends: issue numbers, and a flow when not the factory's default. */
+const agentSendInput = z.object({
+  issueNumbers: z.array(z.number().int().positive()).min(1).max(MAX_ISSUES_PER_SEND),
+  flowName: factoryFlowNameSchema.optional(),
+});
 
 const storage = (error: { message: string }): FactoryToolError => ({
   kind: 'storage',
   message: error.message,
 });
 const refused = (message: string): FactoryToolError => ({ kind: 'refused', message });
+
+/** A port failure as the agent reads it. */
+const portFailure = (failure: { status: number; message: string }): FactoryToolError => {
+  if (failure.status >= 500) return { kind: 'storage', message: failure.message };
+  if (failure.status === 404) return { kind: 'not-found', message: failure.message };
+  if (failure.status === 400) return refused(failure.message);
+  return { kind: 'conflict', message: failure.message };
+};
 const RUN_NOT_FOUND: FactoryToolError = { kind: 'not-found', message: 'Run not found.' };
+const NO_FACTORY: FactoryToolError = {
+  kind: 'not-found',
+  message:
+    "The thread's owner has no issue factory in this project. Set it up on the factory board first.",
+};
 const NO_STEER =
   "The thread's owner no longer has contributor access to this project, so its factory cannot be controlled.";
 
@@ -720,13 +758,60 @@ export function createFactoryAgentTools(deps: FactoryAgentToolsDeps) {
           })),
       );
     },
+
+    /**
+     * Send issues of the project's repository to the owner's factory, as the
+     * owner, exactly as the Issues tab's send: each issue is queued or refused
+     * with its reason. Without `flowName`, the flow the board picks by default.
+     */
+    sendIssues(
+      request: FactoryToolRequest,
+      input: { issueNumbers: readonly number[]; flowName?: string },
+    ): ResultAsync<FactorySubmitResult & { flowName: string }, FactoryToolError> {
+      const parsed = agentSendInput.safeParse({
+        issueNumbers: [...input.issueNumbers],
+        ...(input.flowName && { flowName: input.flowName }),
+      });
+      if (!parsed.success) {
+        return errAsync(
+          refused(
+            `Send between 1 and ${MAX_ISSUES_PER_SEND} issue numbers (positive integers), and a flow name of lowercase letters, digits, ".", "_" and "-".`,
+          ),
+        );
+      }
+      const issueNumbers = [...new Set(parsed.data.issueNumbers)];
+      return admitted(request, 'send').andThen(({ userId, projectId }) =>
+        steering(userId, projectId)
+          .andThen(() => ownFactory(userId, projectId))
+          .andThen((factoryId) =>
+            factoryId ? okAsync(factoryId) : errAsync<string, FactoryToolError>(NO_FACTORY),
+          )
+          .andThen(() =>
+            parsed.data.flowName
+              ? okAsync<string | null, FactoryToolError>(parsed.data.flowName)
+              : deps.defaultFlow(userId, projectId).mapErr(portFailure),
+          )
+          .andThen((flowName) =>
+            flowName ? okAsync(flowName) : errAsync<string, FactoryToolError>(NO_FACTORY),
+          )
+          .andThen((flowName) =>
+            deps
+              .send(userId, projectId, { issueNumbers, flowName }, request.threadId)
+              .mapErr(portFailure)
+              .map((result) => ({ ...result, flowName })),
+          ),
+      );
+    },
   };
 }
 
 export type FactoryAgentTools = ReturnType<typeof createFactoryAgentTools>;
 
-/** The production wiring, given the board's control (it lives with the tRPC port). */
-export function factoryAgentToolsWith(control: ControlRun): FactoryAgentTools {
+/** The production wiring, given the board's control and send (they live with the tRPC port). */
+export function factoryAgentToolsWith(
+  control: ControlRun,
+  sending: Pick<FactoryAgentToolsDeps, 'send' | 'defaultFlow'>,
+): FactoryAgentTools {
   const settings = createFactorySettingsService();
   return createFactoryAgentTools({
     loadThread: loadThreadRow,
@@ -739,5 +824,6 @@ export function factoryAgentToolsWith(control: ControlRun): FactoryAgentTools {
     requests: createFactoryApprovalRequestsRepository(),
     runHistory: readRunHistory,
     control,
+    ...sending,
   });
 }

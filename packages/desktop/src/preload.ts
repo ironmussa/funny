@@ -9,6 +9,7 @@ import {
   type DesktopSettingsUpdateResponse,
   type FunnyDesktopApi,
   type ServerRecoveryState,
+  type TitleBarColors,
 } from './ipc-channels.js';
 import { extractInstanceIdFromArgv } from './security.js';
 
@@ -33,6 +34,10 @@ const funnyDesktop: FunnyDesktopApi = {
     },
     captureStill: (targetId: string): Promise<string | null> =>
       ipcRenderer.invoke(IPC_CHANNELS.BROWSER_CAPTURE_STILL, targetId),
+  },
+  titleBar: {
+    setColors: (colors: TitleBarColors): Promise<void> =>
+      ipcRenderer.invoke(IPC_CHANNELS.WINDOW_SET_TITLE_BAR_COLORS, colors),
   },
 };
 

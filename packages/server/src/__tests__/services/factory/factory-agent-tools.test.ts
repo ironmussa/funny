@@ -34,7 +34,7 @@ const thread = (over: Partial<ToolThread> = {}): ToolThread => ({
   ...over,
 });
 const facts = { runnerOwnerId: 'alice', sandboxRunner: false, steerShared: false };
-const ALL: FactoryToolAction[] = ['list', 'retry', 'stop', 'request-approval'];
+const ALL: FactoryToolAction[] = ['list', 'retry', 'stop', 'request-approval', 'send'];
 
 describe('factoryToolAccess', () => {
   test("allows every tool in the owner's own project thread", () => {
@@ -75,6 +75,7 @@ describe('factoryToolAccess', () => {
       'release',
       'close-replaced-pr',
       'request-approval',
+      'send',
     ] as const) {
       expect(factoryToolAccess(thread(), action, shared)).toContain('shared for steering');
     }
@@ -99,6 +100,15 @@ describe('factory agent tools', () => {
       reason?: string;
     }>;
     controlFails?: { status: number; message: string };
+    sends: Array<{
+      userId: string;
+      projectId: string;
+      issueNumbers: number[];
+      flowName: string;
+      threadId: string;
+    }>;
+    sendFails?: { status: number; message: string };
+    defaultFlow: string;
     historyAsked: Array<{ userId: string; projectId: string; issueNumber: number }>;
   };
 
@@ -133,6 +143,8 @@ describe('factory agent tools', () => {
       canSteer: true,
       factories: { 'alice:p1': F.alice, 'bob:p1': F.bob, 'alice:p2': F.alice2 },
       controls: [],
+      sends: [],
+      defaultFlow: 'issue-to-merge',
       historyAsked: [],
     };
   });
@@ -175,6 +187,22 @@ describe('factory agent tools', () => {
           .mapErr(() => ({ status: 500, message: 'storage' }))
           .map((run) => run!);
       },
+      send: (userId, projectId, input, threadId) => {
+        world.sends.push({ userId, projectId, ...input, threadId });
+        if (world.sendFails) return errAsync(world.sendFails);
+        return okAsync({
+          accepted: input.issueNumbers.filter((n) => n !== 99),
+          refused: input.issueNumbers
+            .filter((n) => n === 99)
+            .map((issue) => ({
+              issue,
+              reason: 'closed' as const,
+              message: `#${issue} is closed.`,
+            })),
+        });
+      },
+      defaultFlow: (userId, projectId) =>
+        okAsync(world.factories[`${userId}:${projectId}`] ? world.defaultFlow : null),
     });
 
   const from = (threadId = 't1') => ({ threadId, runnerId: 'laptop', runnerOwnerId: 'alice' });
@@ -457,6 +485,77 @@ describe('factory agent tools', () => {
       kind: 'merge',
       sha: A,
       specRevision: null,
+    });
+  });
+
+  describe('sending issues', () => {
+    test("sends as the thread owner to the thread's project, with the factory's default flow", async () => {
+      const sent = await tools().sendIssues(from(), { issueNumbers: [12, 99, 12] });
+      expect(sent._unsafeUnwrap()).toEqual({
+        accepted: [12],
+        refused: [{ issue: 99, reason: 'closed', message: '#99 is closed.' }],
+        flowName: 'issue-to-merge',
+      });
+      // Duplicates are sent once; the thread is named so the activity shows it.
+      expect(world.sends).toEqual([
+        {
+          userId: 'alice',
+          projectId: 'p1',
+          issueNumbers: [12, 99],
+          flowName: 'issue-to-merge',
+          threadId: 't1',
+        },
+      ]);
+    });
+
+    test('uses the flow the agent names', async () => {
+      await tools().sendIssues(from(), { issueNumbers: [3], flowName: 'issue-to-pr' });
+      expect(world.sends[0]?.flowName).toBe('issue-to-pr');
+    });
+
+    test('refuses no issue, too many, a bad number or a bad flow name, and sends nothing', async () => {
+      for (const input of [
+        { issueNumbers: [] },
+        { issueNumbers: Array.from({ length: 51 }, (_, i) => i + 1) },
+        { issueNumbers: [0] },
+        { issueNumbers: [1], flowName: '../etc' },
+      ]) {
+        const sent = await tools().sendIssues(from(), input);
+        expect(sent._unsafeUnwrapErr().kind).toBe('refused');
+      }
+      expect(world.sends).toEqual([]);
+    });
+
+    test('an owner without a factory in the project gets a clear answer', async () => {
+      delete world.factories['alice:p1'];
+      const sent = await tools().sendIssues(from(), { issueNumbers: [3] });
+      expect(sent._unsafeUnwrapErr()).toEqual({
+        kind: 'not-found',
+        message: expect.stringContaining('no issue factory'),
+      });
+      expect(world.sends).toEqual([]);
+    });
+
+    test('a steer-shared thread or an owner who lost steer sends nothing', async () => {
+      world.steerShared = true;
+      expect(
+        (await tools().sendIssues(from(), { issueNumbers: [3] }))._unsafeUnwrapErr().kind,
+      ).toBe('refused');
+      world.steerShared = false;
+      world.canSteer = false;
+      expect(
+        (await tools().sendIssues(from(), { issueNumbers: [3] }))._unsafeUnwrapErr().kind,
+      ).toBe('refused');
+      expect(world.sends).toEqual([]);
+    });
+
+    test("passes the send's refusal on", async () => {
+      world.sendFails = { status: 409, message: 'The factory is paused.' };
+      const sent = await tools().sendIssues(from(), { issueNumbers: [3] });
+      expect(sent._unsafeUnwrapErr()).toEqual({
+        kind: 'conflict',
+        message: 'The factory is paused.',
+      });
     });
   });
 });

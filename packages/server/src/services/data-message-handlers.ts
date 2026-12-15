@@ -33,6 +33,7 @@ import { relayToThreadStream, relayToUser } from './browser-events.js';
 import type { DataOperationHandler, DataOperationHandlers } from './data-message-handler-types.js';
 import { ARTIFACT_DATA_HANDLERS } from './data-message-handlers-artifacts.js';
 import { AUTOMATION_DATA_HANDLERS } from './data-message-handlers-automations.js';
+import { FACTORY_DATA_HANDLERS } from './data-message-handlers-factory.js';
 import { SECRET_REQUEST_DATA_HANDLERS } from './data-message-handlers-secret-requests.js';
 import { SPAWN_THREAD_DATA_HANDLERS } from './data-message-handlers-spawn-thread.js';
 import { THREAD_TOOL_DATA_HANDLERS } from './data-message-handlers-thread-tools.js';
@@ -697,80 +698,7 @@ const DATA_MESSAGE_HANDLERS = {
           }),
         };
   },
-  // The issue factory from a thread's agent (factory-agent-tools). The service
-  // takes the actor and the project from the thread's row and decides every
-  // refusal; a refusal is an answer the agent reads, not a transport error.
-  'data:factory_list_runs': async ({ runnerId, ownerId, input }) => {
-    const { factoryAgentTools } = await import('../trpc/ports/factory.js');
-    const listed = await factoryAgentTools.listRuns({
-      threadId: String(input.threadId),
-      runnerId,
-      runnerOwnerId: ownerId,
-    });
-    return listed.isOk()
-      ? { type: 'data:factory_list_runs_response', ...listed.value }
-      : {
-          type: 'data:factory_list_runs_response',
-          error: listed.error.kind,
-          message: listed.error.message,
-        };
-  },
-  'data:factory_status': async ({ runnerId, ownerId, input }) => {
-    const type = 'data:factory_status_response';
-    const { factoryAgentTools } = await import('../trpc/ports/factory.js');
-    const status = await factoryAgentTools.status({
-      threadId: String(input.threadId),
-      runnerId,
-      runnerOwnerId: ownerId,
-    });
-    return status.isOk()
-      ? { type, ...status.value }
-      : { type, error: status.error.kind, message: status.error.message };
-  },
-  'data:factory_control_run': async ({ runnerId, ownerId, input }) => {
-    const type = 'data:factory_control_run_response';
-    const { isAgentRunControl, AGENT_RUN_CONTROLS } = await import('./factory/engine/index.js');
-    const action = isAgentRunControl(input.action) ? input.action : null;
-    if (!action) {
-      return {
-        type,
-        error: 'refused',
-        message: `The action must be one of: ${AGENT_RUN_CONTROLS.join(', ')}.`,
-      };
-    }
-    const { factoryAgentTools } = await import('../trpc/ports/factory.js');
-    const controlled = await factoryAgentTools.controlRun(
-      { threadId: String(input.threadId), runnerId, runnerOwnerId: ownerId },
-      action,
-      String(input.runId),
-      input.reason ? String(input.reason) : undefined,
-    );
-    return controlled.isOk()
-      ? { type, run: controlled.value }
-      : { type, error: controlled.error.kind, message: controlled.error.message };
-  },
-  'data:factory_get_run': async ({ runnerId, ownerId, input }) => {
-    const type = 'data:factory_get_run_response';
-    const { factoryAgentTools } = await import('../trpc/ports/factory.js');
-    const got = await factoryAgentTools.getRun(
-      { threadId: String(input.threadId), runnerId, runnerOwnerId: ownerId },
-      String(input.runId),
-    );
-    return got.isOk()
-      ? { type, run: got.value }
-      : { type, error: got.error.kind, message: got.error.message };
-  },
-  'data:factory_request_approval': async ({ runnerId, ownerId, input }) => {
-    const type = 'data:factory_request_approval_response';
-    const { factoryAgentTools } = await import('../trpc/ports/factory.js');
-    const asked = await factoryAgentTools.requestApproval(
-      { threadId: String(input.threadId), runnerId, runnerOwnerId: ownerId },
-      String(input.runId),
-    );
-    return asked.isOk()
-      ? { type, ...asked.value }
-      : { type, error: asked.error.kind, message: asked.error.message };
-  },
+  ...FACTORY_DATA_HANDLERS,
   ...THREAD_TOOL_DATA_HANDLERS,
   ...SPAWN_THREAD_DATA_HANDLERS,
   ...AUTOMATION_DATA_HANDLERS,

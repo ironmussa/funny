@@ -1274,8 +1274,31 @@ mark.md-search-match[data-active='true'] {
     @apply border-border;
   }
 
+  /* The desktop app's top strip (see body::before); 0 in a browser. Full-height
+     layouts subtract it from the viewport height. */
+  :root {
+    --titlebar-height: env(titlebar-area-height, 0px);
+  }
+
   #root {
     isolation: isolate;
+    /* The desktop app's window has no system title bar: its controls are drawn
+       over a strip at the top (Window Controls Overlay). The page starts below
+       it. Elsewhere the variable is unset and this is 0. */
+    padding-top: var(--titlebar-height);
+  }
+
+  /* That strip: the window is dragged by it, and the controls take its colors
+     (hooks/use-desktop-title-bar.ts). */
+  body::before {
+    content: '';
+    position: fixed;
+    inset-inline: 0;
+    top: 0;
+    height: var(--titlebar-height);
+    background-color: hsl(var(--sidebar-background));
+    -webkit-app-region: drag;
+    app-region: drag;
   }
 
   html.app-shell-scroll-lock,

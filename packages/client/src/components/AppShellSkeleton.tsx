@@ -20,7 +20,10 @@ function getSidebarWidth(): number {
 export function AppShellSkeleton() {
   const sidebarWidth = getSidebarWidth();
   return (
-    <div className="bg-background flex h-dvh overflow-hidden" data-testid="app-shell-skeleton">
+    <div
+      className="bg-background flex h-[calc(100dvh-var(--titlebar-height))] overflow-hidden"
+      data-testid="app-shell-skeleton"
+    >
       {/* Sidebar skeleton — desktop only, matching the real layout and persisted width. */}
       <div
         data-testid="app-shell-skeleton-sidebar"

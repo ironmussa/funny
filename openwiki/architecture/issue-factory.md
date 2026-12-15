@@ -833,7 +833,7 @@ tick). The finish pull request is not a run, so its comments belong to the lane
 
 ## From a thread's agent
 
-An agent in a project thread reaches the thread owner's factory through three tools of the `funny`
+An agent in a project thread reaches the thread owner's factory through these tools of the `funny`
 MCP server (openspec `factory-agent-tools`, `runtime/services/agent-factory-tools.ts`):
 
 | Tool                             | What it does                                                                                                                          |
@@ -841,10 +841,15 @@ MCP server (openspec `factory-agent-tools`, `runtime/services/agent-factory-tool
 | `funny_factory_runs`             | Lists the owner's runs in the thread's project: state, reason kind, the controls it offers, wait reason, risk, approval, its request. |
 | `funny_factory_control`          | Retries or stops one run, through the board's control. The activity row names the thread.                                             |
 | `funny_factory_request_approval` | Asks the member to approve a held high-risk merge. It never approves.                                                                 |
+| `funny_factory_send_issues`      | Sends existing issues of the project's repository to the factory (flow: the one named, else the board's default), as the Issues tab.  |
 
-**An agent asks, a member approves.** The tools travel as three data-channel types
-(`data:factory_list_runs`, `data:factory_control_run`, `data:factory_request_approval`, rule
-`refs`). The server takes the actor and the project from the thread's row
+**An agent asks, a member approves.** The tools travel as data-channel types
+(`data:factory_list_runs`, `data:factory_get_run`, `data:factory_control_run`,
+`data:factory_request_approval`, `data:factory_submit_issues`, rule `refs`; executors in
+`server/services/data-message-handlers-factory.ts`). A send goes through the same sender as the
+Issues tab (`createIssueSender` in `trpc/ports/factory-port-queue.ts`): one `factory.send`
+activity naming the thread (`implicit`), one `factory.issues_sent` audit record; it creates no
+issue. The server takes the actor and the project from the thread's row
 (`factory-agent-tools.ts` in `server/services/factory/`), re-checks the owner's `steer`, and has
 no path from this channel to `approveMerge` or `approveSpec`: the control's action type never
 names an approval. On a `needs_spec` run with a draft, `funny_factory_request_approval` creates a

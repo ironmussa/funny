@@ -350,3 +350,49 @@ describe('describeRun', () => {
     expect(described).toContain('the difference could not be computed');
   });
 });
+
+describe('funny_factory_send_issues', () => {
+  test('sends the issues and the flow for this thread, and reads what was queued', async () => {
+    request.mockResolvedValue({
+      type: 'data:factory_submit_issues_response',
+      flowName: 'issue-to-pr',
+      accepted: [12],
+      refused: [{ issue: 15, reason: 'closed', message: 'Issue #15 is closed.' }],
+    });
+    const result = await tool('funny_factory_send_issues')({
+      issueNumbers: [12, 15],
+      flowName: 'issue-to-pr',
+      threadId: 'someone-else',
+    });
+    expect(request).toHaveBeenCalledWith('data:factory_submit_issues', {
+      issueNumbers: [12, 15],
+      flowName: 'issue-to-pr',
+      threadId: THREAD,
+    });
+    expect(result.isError).toBeFalsy();
+    expect(result.text).toContain('Queued #12 in the factory (flow issue-to-pr)');
+    expect(result.text).toContain('#15 not sent: Issue #15 is closed.');
+  });
+
+  test("without a flow it sends none, so the server uses the factory's default", async () => {
+    request.mockResolvedValue({ flowName: 'issue-to-merge', accepted: [], refused: [] });
+    const result = await tool('funny_factory_send_issues')({ issueNumbers: [3] });
+    expect(request).toHaveBeenCalledWith('data:factory_submit_issues', {
+      issueNumbers: [3],
+      threadId: THREAD,
+    });
+    expect(result.text).toContain('No issue was queued (flow issue-to-merge).');
+  });
+
+  test('a refusal is a tool error with the server message', async () => {
+    request.mockResolvedValue({
+      error: 'refused',
+      message: 'The factory tools are not available in a sandbox thread.',
+    });
+    const result = await tool('funny_factory_send_issues')({ issueNumbers: [3] });
+    expect(result).toEqual({
+      isError: true,
+      text: 'The factory tools are not available in a sandbox thread.',
+    });
+  });
+});

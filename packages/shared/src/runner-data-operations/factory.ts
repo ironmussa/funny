@@ -92,4 +92,39 @@ export const FACTORY_OPERATIONS = [
     toWire: sendInputThreadId,
     fromWire: readThreadId,
   }),
+  // Issues of the project's repository sent to the owner's factory
+  // (`funny_factory_send_issues`), as the Issues tab's send. Without `flowName`
+  // the service uses the flow the board picks by default. The count and the
+  // flow name are checked by the service, with an answer the agent reads.
+  defineDataOperation({
+    name: 'data:factory_submit_issues',
+    kind: 'factorySubmitIssues',
+    scope: 'refs',
+    sandbox: 'never',
+    persistent: false,
+    input: z.object({
+      threadId: id,
+      issueNumbers: z.array(z.number().int()),
+      flowName: optionalText,
+    }),
+    output:
+      returns<
+        AgentToolAnswer<
+          'data:factory_submit_issues_response',
+          { accepted: number[]; refused: Row[]; flowName: string }
+        >
+      >(),
+    toWire: (input) => {
+      const value: JsonFields = { threadId: input.threadId, issueNumbers: input.issueNumbers };
+      // proto3 reads a missing flow as empty: the factory's default.
+      if (input.flowName) value.flowName = input.flowName;
+      return value;
+    },
+    fromWire: (value) => ({
+      threadId: value.threadId,
+      // proto3 drops an empty list; the service refuses a send of none.
+      issueNumbers: Array.isArray(value.issueNumbers) ? value.issueNumbers : [],
+      ...(value.flowName && { flowName: value.flowName }),
+    }),
+  }),
 ] as const;

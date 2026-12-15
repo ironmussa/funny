@@ -124,6 +124,22 @@ describe('operations handler legacy request mapping', () => {
     ).toEqual({ type: 'data:set_thread_stage', threadId: 't1', target: 'b1', stage: 'done' });
   });
 
+  test('a factory send carries the issues, and the flow only when named', async () => {
+    expect(
+      await mapKind('factorySubmitIssues', { threadId: 't1', issueNumbers: [4, 9], flowName: 'f' }),
+    ).toEqual({
+      type: 'data:factory_submit_issues',
+      threadId: 't1',
+      issueNumbers: [4, 9],
+      flowName: 'f',
+    });
+    expect(await mapKind('factorySubmitIssues', { threadId: 't1', issueNumbers: [4] })).toEqual({
+      type: 'data:factory_submit_issues',
+      threadId: 't1',
+      issueNumbers: [4],
+    });
+  });
+
   test('restores proto3 defaults for sparse values', async () => {
     expect(await mapKind('getThreadMessages', { threadId: 't1' })).toEqual({
       type: 'data:get_thread_messages',

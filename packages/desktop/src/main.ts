@@ -20,6 +20,8 @@ import {
 } from './settings.js';
 import { createMainWindow } from './window.js';
 
+import { TITLE_BAR_HEIGHT } from './window-options.js';
+
 const CURRENT_DIR = dirname(fileURLToPath(import.meta.url));
 const APP_DIR = resolve(CURRENT_DIR, '..');
 
@@ -107,6 +109,9 @@ async function bootstrap(): Promise<void> {
     },
     captureBrowserStill: async (targetId) => {
       return tabManager ? tabManager.captureStill(targetId) : null;
+    },
+    setTitleBarColors: (colors) => {
+      mainWindow?.setTitleBarOverlay({ ...colors, height: TITLE_BAR_HEIGHT });
     },
   });
 

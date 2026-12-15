@@ -25,7 +25,7 @@ import { createFactorySettingsService } from '../../services/factory/settings/in
 import { benchmarkPortMethods } from './factory-port-benchmarks.js';
 import { gatePortMethods } from './factory-port-gates.js';
 import { lanePortMethods } from './factory-port-lanes.js';
-import { queuePortMethods } from './factory-port-queue.js';
+import { createIssueSender, queuePortMethods, type IssueSender } from './factory-port-queue.js';
 import { createRunControl, runPortMethods } from './factory-port-runs.js';
 import { setupPortMethods } from './factory-port-setup.js';
 import { factoryScope, type FactoryPortDeps } from './factory-port-shared.js';
@@ -49,10 +49,13 @@ async function baseBranchExists(
   return exists.isOk() ? exists.value : null;
 }
 
-/** The factory port, and the run controls an agent may use. */
+/** The factory port, and the run controls and the send an agent may use. */
 interface FactoryParts {
   port: FactoryPort;
   controlled: ControlRun;
+  send: IssueSender;
+  /** The flow a send uses when it names none: the board's default for the member. */
+  defaultFlow: (userId: string, projectId: string) => ResultAsync<string | null, ApiFailure>;
 }
 
 function createFactoryParts(
@@ -70,11 +73,12 @@ function createFactoryParts(
   const deps: FactoryPortDeps = { settings, runs, control, queue, incidents, requests };
   const scope = factoryScope(deps);
   const controlled = createRunControl(deps, scope);
+  const send = createIssueSender(deps, scope);
   const port: FactoryPort = {
     ...runPortMethods(deps, scope, controlled),
     ...gatePortMethods(deps, scope),
     ...benchmarkPortMethods(scope),
-    ...queuePortMethods(deps, scope),
+    ...queuePortMethods(deps, scope, send),
     ...lanePortMethods(deps),
     ...setupPortMethods(),
   };
@@ -84,6 +88,10 @@ function createFactoryParts(
     // The controls an agent has. The action type leaves `approve-merge` and `split` out.
     controlled: (action, userId, projectId, runId, askedByThread, reason) =>
       controlled(action, userId, projectId, runId, { askedByThread, reason }),
+    send,
+    // The settings the board shows, with the repository's definition applied.
+    defaultFlow: (userId, projectId) =>
+      scope.settingsWithIncident(userId, projectId).map((view) => view?.flowName ?? null),
   };
 }
 
@@ -101,4 +109,8 @@ const parts = createFactoryParts();
 export const factoryPort = parts.port;
 
 /** The factory tools of the `funny` MCP server, behind the runner's data channel. */
-export const factoryAgentTools = factoryAgentToolsWith(parts.controlled);
+export const factoryAgentTools = factoryAgentToolsWith(parts.controlled, {
+  send: (userId, projectId, input, askedByThread) =>
+    new ResultAsync(parts.send(userId, projectId, input, askedByThread)),
+  defaultFlow: parts.defaultFlow,
+});

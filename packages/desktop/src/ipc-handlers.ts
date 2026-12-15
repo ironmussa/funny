@@ -7,6 +7,7 @@ import {
   type DesktopSettingsPatch,
   type DesktopSettingsUpdateResponse,
   type ServerRecoveryState,
+  type TitleBarColors,
 } from './ipc-channels.js';
 import {
   isAuthorizedClientSender,
@@ -34,6 +35,17 @@ const browserBoundsRectSchema = z
     width: z.number().finite().nonnegative(),
     height: z.number().finite().nonnegative(),
   })
+  .strict();
+
+// A CSS color the page computed: rgb()/rgba()/hsl() or a hex value.
+const cssColorSchema = z
+  .string()
+  .trim()
+  .max(64)
+  .regex(/^(#[0-9a-f]{3,8}|(rgb|rgba|hsl|hsla)\([0-9.,%\s/]+\))$/i);
+
+const titleBarColorsSchema = z
+  .object({ color: cssColorSchema, symbolColor: cssColorSchema })
   .strict();
 
 export type IpcHandlerResult =
@@ -64,6 +76,7 @@ export interface DesktopIpcDeps {
   restartServer: () => Promise<void>;
   setBrowserBounds?: (targetId: string, rect: BrowserBoundsRect | null) => Promise<void>;
   captureBrowserStill?: (targetId: string) => Promise<string | null>;
+  setTitleBarColors?: (colors: TitleBarColors) => void;
 }
 
 function assertClientSender(event: IpcEventLike, deps: DesktopIpcDeps): void {
@@ -128,6 +141,15 @@ export function registerDesktopIpcHandlers(deps: DesktopIpcDeps): () => void {
       throw new Error('Invalid browser bounds rectangle');
     }
     await deps.setBrowserBounds(parsedTarget.data, parsed.data);
+  });
+
+  ipcMain.handle(IPC_CHANNELS.WINDOW_SET_TITLE_BAR_COLORS, (event, rawColors) => {
+    assertClientSender(event, deps);
+    const parsed = titleBarColorsSchema.safeParse(rawColors);
+    if (!parsed.success) {
+      throw new Error('Invalid title bar colors');
+    }
+    deps.setTitleBarColors?.(parsed.data);
   });
 
   ipcMain.handle(IPC_CHANNELS.BROWSER_CAPTURE_STILL, async (event, rawTargetId) => {

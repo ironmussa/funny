@@ -15,7 +15,7 @@ import {
   type IpcEventLike,
 } from '../security.js';
 import { DEFAULT_DESKTOP_SETTINGS } from '../settings.js';
-import { buildMainWindowOptions } from '../window-options.js';
+import { buildMainWindowOptions, TITLE_BAR_HEIGHT } from '../window-options.js';
 
 function createFakeIpcMain() {
   const handlers = new Map<string, (event: IpcEventLike, ...args: unknown[]) => IpcHandlerResult>();
@@ -203,6 +203,49 @@ describe('IPC handler enforcement', () => {
     ).rejects.toThrow('Invalid browser bounds rectangle');
     await expect(captureStill(validEvent, '')).rejects.toThrow('Invalid browser target id');
   });
+
+  test('paints the window controls only with CSS colors from the client window', () => {
+    const { ipcMain, handlers } = createFakeIpcMain();
+    const clientWc = { id: 1 };
+    const tabWc = { id: 2 };
+    const painted: unknown[] = [];
+    registerDesktopIpcHandlers({
+      ipcMain,
+      getClientWebContents: () => clientWc,
+      getAllowedOrigin: () => 'http://127.0.0.1:3001',
+      isRecoveryActive: () => false,
+      getSettings: () => DEFAULT_DESKTOP_SETTINGS,
+      updateSettings: () => ({ ok: true, settings: DEFAULT_DESKTOP_SETTINGS }),
+      getRecoveryState: () => null,
+      restartServer: async () => {},
+      setTitleBarColors: (colors) => painted.push(colors),
+    });
+    const setColors = handlers.get(IPC_CHANNELS.WINDOW_SET_TITLE_BAR_COLORS)!;
+    const frame = { url: 'http://127.0.0.1:3001/' };
+
+    setColors(
+      { sender: clientWc, senderFrame: frame },
+      {
+        color: 'rgb(10, 10, 10)',
+        symbolColor: '#e5e5e5',
+      },
+    );
+    expect(painted).toEqual([{ color: 'rgb(10, 10, 10)', symbolColor: '#e5e5e5' }]);
+
+    expect(() =>
+      setColors(
+        { sender: clientWc, senderFrame: frame },
+        {
+          color: 'url(javascript:alert(1))',
+          symbolColor: '#fff',
+        },
+      ),
+    ).toThrow('Invalid title bar colors');
+    expect(() =>
+      setColors({ sender: tabWc, senderFrame: frame }, { color: '#000', symbolColor: '#fff' }),
+    ).toThrow('Unauthorized IPC sender');
+    expect(painted).toHaveLength(1);
+  });
 });
 
 describe('main window hardening options', () => {
@@ -216,5 +259,15 @@ describe('main window hardening options', () => {
     expect(opts.webPreferences?.nodeIntegration).toBe(false);
     expect(opts.webPreferences?.sandbox).toBe(true);
     expect(opts.webPreferences?.additionalArguments).toContain('--funny-instance-id=inst-1');
+  });
+
+  test('hides the system title bar and draws the window controls over the page', () => {
+    const opts = buildMainWindowOptions({
+      instanceId: 'inst-1',
+      preloadPath: '/app/dist/preload.cjs',
+      getAllowedOrigin: () => 'http://127.0.0.1:3001',
+    });
+    expect(opts.titleBarStyle).toBe('hidden');
+    expect(opts.titleBarOverlay).toMatchObject({ height: TITLE_BAR_HEIGHT });
   });
 });

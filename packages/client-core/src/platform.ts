@@ -135,6 +135,11 @@ export interface DesktopCapability {
     setBounds(targetId: string, rect: DesktopBrowserBoundsRect | null): Promise<void>;
     captureStill(targetId: string): Promise<string | null>;
   };
+  /** Absent in a desktop build that still has the system title bar. */
+  readonly titleBar?: {
+    /** Paint the controls (minimize, maximize, close) drawn over the page's top strip. */
+    setColors(colors: { color: string; symbolColor: string }): Promise<void>;
+  };
 }
 
 export interface ClientPlatform {

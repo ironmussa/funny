@@ -31,7 +31,7 @@ import {
 } from './run-phases';
 
 /** Cards a list shows before its "show more". */
-const CELL_PAGE = 12;
+const CELL_PAGE = 50;
 
 interface Props {
   runs: FactoryQueueRun[];

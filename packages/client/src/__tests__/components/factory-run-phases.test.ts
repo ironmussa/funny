@@ -8,6 +8,7 @@ import {
   layoutFactoryPhases,
   placeFactoryRunPhases,
   sortFactoryRunsByAttention,
+  stagesOfPhase,
 } from '@/components/factory-board/run-phases';
 import { buildFactoryRun } from '@/data/factory/testing';
 
@@ -78,5 +79,13 @@ describe('countFactoryRunStages', () => {
     );
     // A failed run needs a person; one on hold waits: "blocked" no longer mixes them.
     expect(review).toEqual({ stage: 'review', total: 3, waiting: 1, needsYou: 1 });
+  });
+});
+
+describe('stagesOfPhase', () => {
+  test('names the stages each phase groups, in pipeline order', () => {
+    expect(stagesOfPhase('build')).toEqual(['triage', 'implementing']);
+    expect(stagesOfPhase('verify')).toEqual(['pr', 'review']);
+    expect(stagesOfPhase('queue')).toEqual(['queue']);
   });
 });

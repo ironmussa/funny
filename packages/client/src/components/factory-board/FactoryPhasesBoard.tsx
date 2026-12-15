@@ -1,14 +1,16 @@
 /**
  * EXPERIMENT (compare with FactoryBoard): five phase columns, Queue · Build ·
  * Verify · Land · Done, by three attention rows, Needs you · Moving · Waiting.
- * A blocked run stays in the phase it stopped in; above its card, the exact
- * stage (and, when blocked, its state) says where.
+ * A blocked run stays in the phase it stopped in; a chip on its card, the exact
+ * stage (and, when blocked, its state), says where. A phase of several stages
+ * (Build, Verify) filters its runs by stage from its header.
  */
 import { useState } from 'react';
 import { useTranslation } from 'react-i18next';
 
 import type { FactoryRunReplacement } from '@/components/thread/FactoryRunControls';
 import { Button } from '@/components/ui/button';
+import { LabelBadge, type LabelBadgeTone } from '@/components/ui/label-badge';
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip';
 import type { FactoryQueueRun } from '@/lib/api/factory';
 import { factoryRunStateLabel } from '@/lib/factory-run-labels';
@@ -24,7 +26,9 @@ import {
   type FactoryRunAttention,
   type FactoryRunPhase,
   type FactoryRunPlacement,
+  type FactoryRunStage,
   layoutFactoryPhases,
+  stagesOfPhase,
 } from './run-phases';
 
 /** Cards a cell shows before its "show more". */
@@ -46,20 +50,58 @@ interface Props {
   onToggleSelected?: (runId: string) => void;
 }
 
-function StepLabel({ run, place }: { run: FactoryQueueRun; place: FactoryRunPlacement }) {
+const STAGE_TONE: Record<FactoryRunAttention, LabelBadgeTone> = {
+  needs_you: 'danger',
+  moving: 'neutral',
+  waiting: 'warning',
+};
+
+/** The card's stage chip: the exact stage, and its state when the run is blocked. */
+function useStageChipText() {
   const { t } = useTranslation();
   const titles = useFactoryPhaseTitles();
-  const blocked = place.attention !== 'moving';
+  return (run: FactoryQueueRun, place: FactoryRunPlacement) =>
+    place.attention === 'moving'
+      ? titles.stage[place.stage]
+      : `${titles.stage[place.stage]} · ${factoryRunStateLabel(t, run.state)}`;
+}
+
+/** A phase's stage filters, under its header: none on means every stage. */
+function StageFilters({
+  phase,
+  counts,
+  active,
+  onToggle,
+}: {
+  phase: FactoryRunPhase;
+  counts: ReadonlyMap<FactoryRunStage, number>;
+  active: ReadonlySet<FactoryRunStage>;
+  onToggle: (stage: FactoryRunStage) => void;
+}) {
+  const titles = useFactoryPhaseTitles();
   return (
-    <div
-      className={cn(
-        'text-2xs flex items-center gap-1 px-1 font-medium uppercase tracking-wide',
-        place.attention === 'needs_you' ? 'text-destructive' : 'text-muted-foreground',
-      )}
-      data-testid={`factory-phases-step-${run.id}`}
-    >
-      <span>{titles.stage[place.stage]}</span>
-      {blocked && <span className="normal-case">· {factoryRunStateLabel(t, run.state)}</span>}
+    <div className="flex flex-wrap gap-1" data-testid={`factory-phases-filters-${phase}`}>
+      {stagesOfPhase(phase).map((stage) => (
+        <LabelBadge
+          key={stage}
+          tone="neutral"
+          interactive
+          active={active.has(stage)}
+          role="button"
+          tabIndex={0}
+          aria-pressed={active.has(stage)}
+          onClick={() => onToggle(stage)}
+          onKeyDown={(event) => {
+            if (event.key === 'Enter' || event.key === ' ') {
+              event.preventDefault();
+              onToggle(stage);
+            }
+          }}
+          data-testid={`factory-phases-filter-${phase}-${stage}`}
+        >
+          {titles.stage[stage]} {counts.get(stage) ?? 0}
+        </LabelBadge>
+      ))}
     </div>
   );
 }
@@ -79,6 +121,7 @@ function PhaseCell({
   replacements: ReadonlyMap<string, FactoryRunReplacement>;
 }) {
   const { t } = useTranslation();
+  const stageText = useStageChipText();
   const [limit, setLimit] = useState(CELL_PAGE);
   const visible = cards.slice(0, limit);
   return (
@@ -87,20 +130,20 @@ function PhaseCell({
       data-testid={`factory-phases-cell-${attention}-${phase}`}
     >
       {visible.map((run) => (
-        <div key={run.id} className="flex flex-col gap-0.5">
-          <StepLabel run={run} place={placement.get(run.id)!} />
-          <FactoryRunCard
-            run={run}
-            projectName={rest.projectNameById.get(run.projectId)}
-            now={rest.now}
-            onSelect={rest.onSelect}
-            dependencies={rest.dependencies}
-            replacedBy={replacements.get(run.id)}
-            selected={rest.selectedIds?.has(run.id) ?? false}
-            selecting={(rest.selectedIds?.size ?? 0) > 0}
-            onToggleSelected={rest.onToggleSelected}
-          />
-        </div>
+        <FactoryRunCard
+          key={run.id}
+          run={run}
+          projectName={rest.projectNameById.get(run.projectId)}
+          now={rest.now}
+          onSelect={rest.onSelect}
+          dependencies={rest.dependencies}
+          replacedBy={replacements.get(run.id)}
+          selected={rest.selectedIds?.has(run.id) ?? false}
+          selecting={(rest.selectedIds?.size ?? 0) > 0}
+          onToggleSelected={rest.onToggleSelected}
+          stageChip={stageText(run, placement.get(run.id)!)}
+          stageChipTone={STAGE_TONE[placement.get(run.id)!.attention]}
+        />
       ))}
       {cards.length > limit && (
         <Button
@@ -116,9 +159,59 @@ function PhaseCell({
   );
 }
 
+const NO_STAGES: ReadonlySet<FactoryRunStage> = new Set();
+
+type PhaseRow<R> = Record<FactoryRunPhase, R[]>;
+
+/** The grid with each phase narrowed to its chosen stages; a phase with none chosen keeps all. */
+function filterGridByStage<R extends FactoryQueueRun>(
+  grid: Record<FactoryRunAttention, PhaseRow<R>>,
+  placement: ReadonlyMap<string, FactoryRunPlacement>,
+  filter: Partial<Record<FactoryRunPhase, ReadonlySet<FactoryRunStage>>>,
+): Record<FactoryRunAttention, PhaseRow<R>> {
+  const cell = (row: PhaseRow<R>, phase: FactoryRunPhase): R[] => {
+    const chosen = filter[phase];
+    if (!chosen || chosen.size === 0) return row[phase];
+    return row[phase].filter((run) => chosen.has(placement.get(run.id)!.stage));
+  };
+  const narrow = (row: PhaseRow<R>): PhaseRow<R> => ({
+    queue: cell(row, 'queue'),
+    build: cell(row, 'build'),
+    verify: cell(row, 'verify'),
+    land: cell(row, 'land'),
+    done: cell(row, 'done'),
+  });
+  return {
+    needs_you: narrow(grid.needs_you),
+    moving: narrow(grid.moving),
+    waiting: narrow(grid.waiting),
+  };
+}
+
 export function FactoryPhasesBoard({ runs, ...rest }: Props) {
   const titles = useFactoryPhaseTitles();
-  const { grid, placement } = layoutFactoryPhases(runs);
+  const { grid: fullGrid, placement } = layoutFactoryPhases(runs);
+  const [stageFilter, setStageFilter] = useState<
+    Partial<Record<FactoryRunPhase, ReadonlySet<FactoryRunStage>>>
+  >({});
+  const toggleStage = (phase: FactoryRunPhase, stage: FactoryRunStage) =>
+    setStageFilter((current) => {
+      const next = new Set(current[phase]);
+      if (next.has(stage)) next.delete(stage);
+      else next.add(stage);
+      return { ...current, [phase]: next };
+    });
+  const stageCounts = (phase: FactoryRunPhase) => {
+    const counts = new Map<FactoryRunStage, number>();
+    for (const row of FACTORY_RUN_ATTENTIONS) {
+      for (const run of fullGrid[row][phase]) {
+        const stage = placement.get(run.id)!.stage;
+        counts.set(stage, (counts.get(stage) ?? 0) + 1);
+      }
+    }
+    return counts;
+  };
+  const grid = filterGridByStage(fullGrid, placement, stageFilter);
   const replacements = factoryRunReplacements(runs);
   const phaseTotal = (phase: FactoryRunPhase) =>
     FACTORY_RUN_ATTENTIONS.reduce((sum, row) => sum + grid[row][phase].length, 0);
@@ -126,20 +219,30 @@ export function FactoryPhasesBoard({ runs, ...rest }: Props) {
     FACTORY_RUN_PHASES.reduce((sum, phase) => sum + grid[row][phase].length, 0);
   return (
     <div className="min-h-0 flex-1 overflow-auto p-3" data-testid="factory-phases-board">
-      <div className="grid min-w-max grid-cols-[7rem_repeat(5,minmax(17rem,1fr))] gap-x-2">
+      <div className="grid min-w-max grid-cols-[7rem_repeat(5,23rem)] gap-x-2">
         {/* Header row */}
         <div className="bg-background sticky top-0 z-10" />
         {FACTORY_RUN_PHASES.map((phase) => (
           <Tooltip key={phase}>
             <TooltipTrigger asChild>
               <div
-                className="bg-background sticky top-0 z-10 flex items-baseline gap-2 border-b px-2 py-2 text-sm font-medium"
+                className="bg-background sticky top-0 z-10 flex flex-col gap-1.5 border-b px-2 py-2"
                 data-testid={`factory-phases-header-${phase}`}
               >
-                {titles.phase[phase]}
-                <span className="text-muted-foreground text-xs tabular-nums">
-                  {phaseTotal(phase)}
-                </span>
+                <div className="flex items-baseline gap-2 text-sm font-medium">
+                  {titles.phase[phase]}
+                  <span className="text-muted-foreground text-xs tabular-nums">
+                    {phaseTotal(phase)}
+                  </span>
+                </div>
+                {stagesOfPhase(phase).length > 1 && (
+                  <StageFilters
+                    phase={phase}
+                    counts={stageCounts(phase)}
+                    active={stageFilter[phase] ?? NO_STAGES}
+                    onToggle={(stage) => toggleStage(phase, stage)}
+                  />
+                )}
               </div>
             </TooltipTrigger>
             <TooltipContent>{titles.phaseDetail[phase]}</TooltipContent>

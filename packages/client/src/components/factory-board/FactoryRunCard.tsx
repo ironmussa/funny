@@ -41,6 +41,7 @@ import {
   DropdownMenuItem,
   DropdownMenuTrigger,
 } from '@/components/ui/dropdown-menu';
+import { LabelBadge, type LabelBadgeTone } from '@/components/ui/label-badge';
 import { useGitStatusForThread } from '@/data/git-status/hooks';
 import { useProjectGitHubRepoUrl } from '@/data/projects/hooks';
 import type { FactoryQueueRun } from '@/lib/api/factory';
@@ -137,6 +138,27 @@ interface Props extends FactoryRunSelectionProps {
   dependencies?: FactoryRunDependencyLookup;
   /** The newer run of the same issue that replaced this one, if any. */
   replacedBy?: FactoryRunReplacement | null;
+  /** A chip first on the footer naming where the run is (the phases board's stage). */
+  stageChip?: string;
+  stageChipTone?: LabelBadgeTone;
+}
+
+/** The phases board's stage chip, first on the footer line. */
+function RunStageChip({
+  run,
+  text,
+  tone,
+}: {
+  run: FactoryQueueRun;
+  text: string | undefined;
+  tone: LabelBadgeTone | undefined;
+}) {
+  if (!text) return null;
+  return (
+    <LabelBadge tone={tone ?? 'neutral'} data-testid={`factory-phases-step-${run.id}`}>
+      {text}
+    </LabelBadge>
+  );
 }
 
 /**
@@ -288,6 +310,23 @@ function FactoryRunMenu({
   );
 }
 
+/** A queued run's pull request chip; nothing without one. */
+function QueuedRunPrBadge({ run }: { run: FactoryQueueRun }) {
+  const prState = useFactoryRunPrState(run);
+  const prNumber = run.prUrl ? pullRequestNumber(run.prUrl) : null;
+  if (prNumber === null) return null;
+  return (
+    <PRBadge
+      prNumber={prNumber}
+      prState={prState}
+      prUrl={run.prUrl ?? undefined}
+      projectId={run.projectId}
+      variant="chip"
+      data-testid={`factory-board-pr-${run.id}`}
+    />
+  );
+}
+
 /** The card of a run with no thread yet (still queued): the issue as its title. */
 function QueuedFactoryRunCard({
   run,
@@ -300,6 +339,7 @@ function QueuedFactoryRunCard({
   children,
   dependencyIcon,
   buttons,
+  footerStart,
   onOpen,
 }: {
   run: FactoryQueueRun;
@@ -312,12 +352,12 @@ function QueuedFactoryRunCard({
   children: ReactNode;
   dependencyIcon: ReactNode;
   buttons: ReactNode;
+  /** The footer's first items: the stage chip (phases board) and the problem icon. */
+  footerStart: ReactNode;
   onOpen: () => void;
 }) {
   const { t } = useTranslation();
   const [menuOpen, setMenuOpen] = useState(false);
-  const prNumber = run.prUrl ? pullRequestNumber(run.prUrl) : null;
-  const prState = useFactoryRunPrState(run);
   return (
     <BoardCard
       testId={testId}
@@ -331,7 +371,7 @@ function QueuedFactoryRunCard({
       }
       footer={
         <>
-          <FactoryRunProblemIcon run={run} />
+          {footerStart}
           <FactoryRunInfoChip
             projectName={projectName}
             stepTime={stepTime}
@@ -341,16 +381,7 @@ function QueuedFactoryRunCard({
           <FactoryRunIssueChip run={run} />
           {dependencyIcon}
           {/* A run with no thread has no git status to carry its pull request. */}
-          {prNumber !== null && (
-            <PRBadge
-              prNumber={prNumber}
-              prState={prState}
-              prUrl={run.prUrl ?? undefined}
-              projectId={run.projectId}
-              variant="chip"
-              data-testid={`factory-board-pr-${run.id}`}
-            />
-          )}
+          <QueuedRunPrBadge run={run} />
         </>
       }
       // The step time is in the info chip's tooltip, in place of the card's age.
@@ -407,6 +438,7 @@ function ThreadFactoryRunCard({
   status,
   dependencyIcon,
   buttons,
+  footerStart,
   onOpen,
   children,
 }: {
@@ -422,6 +454,8 @@ function ThreadFactoryRunCard({
   status: ReactNode;
   dependencyIcon: ReactNode;
   buttons: ReactNode;
+  /** The footer's first items: the stage chip (phases board) and the problem icon. */
+  footerStart: ReactNode;
   onOpen: () => void;
   children: ReactNode;
 }) {
@@ -448,7 +482,7 @@ function ThreadFactoryRunCard({
       // so the card links the threads (under its chips) instead of one branch.
       footerLead={
         <>
-          <FactoryRunProblemIcon run={run} />
+          {footerStart}
           <FactoryRunInfoChip
             projectName={projectName}
             stepTime={stepTime}
@@ -489,6 +523,8 @@ export const FactoryRunCard = memo(function FactoryRunCard({
   selected,
   selecting,
   onToggleSelected,
+  stageChip: stageText,
+  stageChipTone,
 }: Props) {
   const threadId = factoryRunCardThread(run);
   const thread = useThreadById(threadId);
@@ -517,6 +553,12 @@ export const FactoryRunCard = memo(function FactoryRunCard({
   );
   const body = <FactoryRunCardBody run={run} />;
   const buttons = <FactoryRunCardButtons run={run} actions={actions} />;
+  const footerStart = (
+    <>
+      <RunStageChip run={run} text={stageText} tone={stageChipTone} />
+      <FactoryRunProblemIcon run={run} />
+    </>
+  );
   // What the run waits on or holds up: an icon on the footer line, the note in its tooltip.
   const dependencyIcon = (
     <FactoryRunDependencyIcon
@@ -543,6 +585,7 @@ export const FactoryRunCard = memo(function FactoryRunCard({
           status={status}
           dependencyIcon={dependencyIcon}
           buttons={buttons}
+          footerStart={footerStart}
           onOpen={open}
         >
           {body}
@@ -567,6 +610,7 @@ export const FactoryRunCard = memo(function FactoryRunCard({
         status={status}
         dependencyIcon={dependencyIcon}
         buttons={buttons}
+        footerStart={footerStart}
         onOpen={open}
       >
         {body}

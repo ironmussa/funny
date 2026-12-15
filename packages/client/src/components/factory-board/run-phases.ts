@@ -54,6 +54,11 @@ const PHASE_OF_STAGE: Record<FactoryRunStage, FactoryRunPhase> = {
   done: 'done',
 };
 
+/** The stages a phase groups, in pipeline order (Build: triage, implementing). */
+export function stagesOfPhase(phase: FactoryRunPhase): FactoryRunStage[] {
+  return FACTORY_RUN_STAGES.filter((stage) => PHASE_OF_STAGE[stage] === phase);
+}
+
 export type FactoryRunAttention = 'needs_you' | 'moving' | 'waiting';
 
 export const FACTORY_RUN_ATTENTIONS: readonly FactoryRunAttention[] = [

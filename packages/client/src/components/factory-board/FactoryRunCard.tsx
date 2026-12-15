@@ -8,6 +8,7 @@
  */
 import type { GitStatusInfo } from '@funny/shared';
 import { implementingThreadOf } from '@funny/shared/contracts/factory';
+import type { TFunction } from 'i18next';
 import {
   Archive,
   Check,
@@ -138,7 +139,10 @@ interface Props extends FactoryRunSelectionProps {
   dependencies?: FactoryRunDependencyLookup;
   /** The newer run of the same issue that replaced this one, if any. */
   replacedBy?: FactoryRunReplacement | null;
-  /** A chip first on the footer naming where the run is (the phases board's stage). */
+  /**
+   * The phases board's stage chip. A card with one is the phases board's
+   * compact card: no title, the issue number first on the footer, then this chip.
+   */
   stageChip?: string;
   stageChipTone?: LabelBadgeTone;
 }
@@ -310,6 +314,75 @@ function FactoryRunMenu({
   );
 }
 
+/**
+ * The card's time: the run's own (when it ended, was admitted or sent), the one
+ * its column sorts by, never the thread's; none when the info chip's tooltip
+ * shows the time in the step.
+ */
+function runCardTime(t: TFunction, run: FactoryQueueRun, now: number, stepTime: ReactNode) {
+  return stepTime ? null : timeAgo(factoryRunActivityAt(run), t, now);
+}
+
+/** A queued run's title: the issue. */
+function QueuedRunTitle({ run }: { run: FactoryQueueRun }) {
+  const { t } = useTranslation();
+  return (
+    <span className={BOARD_CARD_TITLE_CLASS} data-testid={`factory-board-open-${run.id}`}>
+      {factoryRunCardTitle(t, run)}
+    </span>
+  );
+}
+
+/**
+ * The card's title and the ends of its footer line. A compact card (the
+ * phases board's, the one with a stage chip) has no title and puts the issue chip first, before the stage
+ * chip; any other card keeps the issue beside what the run waits on.
+ */
+function runCardParts({
+  run,
+  stageText,
+  stageChipTone,
+  dependencies,
+  onSelect,
+}: {
+  run: FactoryQueueRun;
+  stageText: string | undefined;
+  stageChipTone: LabelBadgeTone | undefined;
+  dependencies: FactoryRunDependencyLookup;
+  onSelect: Props['onSelect'];
+}) {
+  const compact = stageText !== undefined;
+  const issue = <FactoryRunIssueChip run={run} />;
+  // What the run waits on or holds up: an icon on the footer line, the note in its tooltip.
+  const dependencyIcon = (
+    <FactoryRunDependencyIcon
+      run={run}
+      dependencies={dependencies}
+      onSelect={onSelect}
+      testIdPrefix={`factory-board-deps-${run.id}`}
+    />
+  );
+  const footerStart = (
+    <>
+      {compact && issue}
+      <RunStageChip run={run} text={stageText} tone={stageChipTone} />
+      <FactoryRunProblemIcon run={run} />
+    </>
+  );
+  const footerEnd = (
+    <>
+      {!compact && issue}
+      {dependencyIcon}
+    </>
+  );
+  return {
+    footerStart,
+    footerEnd,
+    title: compact ? null : <QueuedRunTitle run={run} />,
+    hideTitle: compact,
+  };
+}
+
 /** A queued run's pull request chip; nothing without one. */
 function QueuedRunPrBadge({ run }: { run: FactoryQueueRun }) {
   const prState = useFactoryRunPrState(run);
@@ -337,9 +410,10 @@ function QueuedFactoryRunCard({
   menuItems,
   status,
   children,
-  dependencyIcon,
+  footerEnd,
   buttons,
   footerStart,
+  title,
   onOpen,
 }: {
   run: FactoryQueueRun;
@@ -350,10 +424,13 @@ function QueuedFactoryRunCard({
   menuItems: ReactNode;
   status: ReactNode;
   children: ReactNode;
-  dependencyIcon: ReactNode;
+  /** The footer's last items: the issue chip (unless `footerStart` has it) and the dependency icon. */
+  footerEnd: ReactNode;
   buttons: ReactNode;
   /** The footer's first items: the stage chip (phases board) and the problem icon. */
   footerStart: ReactNode;
+  /** The issue as the card's title; null on the phases board. */
+  title: ReactNode;
   onOpen: () => void;
 }) {
   const { t } = useTranslation();
@@ -364,11 +441,7 @@ function QueuedFactoryRunCard({
       draggable={false}
       onOpen={onOpen}
       status={status}
-      title={
-        <span className={BOARD_CARD_TITLE_CLASS} data-testid={`factory-board-open-${run.id}`}>
-          {factoryRunCardTitle(t, run)}
-        </span>
-      }
+      title={title}
       footer={
         <>
           {footerStart}
@@ -378,14 +451,13 @@ function QueuedFactoryRunCard({
             testId={`factory-board-info-${run.id}`}
           />
           <FactoryRunLastThreadLink run={run} />
-          <FactoryRunIssueChip run={run} />
-          {dependencyIcon}
+          {footerEnd}
           {/* A run with no thread has no git status to carry its pull request. */}
           <QueuedRunPrBadge run={run} />
         </>
       }
       // The step time is in the info chip's tooltip, in place of the card's age.
-      time={stepTime ? null : timeAgo(factoryRunActivityAt(run), t, now)}
+      time={runCardTime(t, run, now, stepTime)}
       below={buttons}
       actionsOpen={menuOpen}
       actions={
@@ -436,9 +508,10 @@ function ThreadFactoryRunCard({
   menuItems,
   threadItems,
   status,
-  dependencyIcon,
+  footerEnd,
   buttons,
   footerStart,
+  hideTitle,
   onOpen,
   children,
 }: {
@@ -452,10 +525,11 @@ function ThreadFactoryRunCard({
   menuItems: ReactNode;
   threadItems: ReactNode;
   status: ReactNode;
-  dependencyIcon: ReactNode;
+  footerEnd: ReactNode;
   buttons: ReactNode;
   /** The footer's first items: the stage chip (phases board) and the problem icon. */
   footerStart: ReactNode;
+  hideTitle: boolean;
   onOpen: () => void;
   children: ReactNode;
 }) {
@@ -475,8 +549,9 @@ function ThreadFactoryRunCard({
       // The run's own time (when it ended, was admitted or sent), the one its
       // column sorts by, never the thread's: a run merges long after its
       // implementing thread finished.
-      time={stepTime ? null : timeAgo(factoryRunActivityAt(run), t, now)}
+      time={runCardTime(t, run, now, stepTime)}
       title={factoryRunCardTitle(t, run, thread.title)}
+      hideTitle={hideTitle}
       status={status}
       // No powerline: each of the run's threads has its own worktree and diff,
       // so the card links the threads (under its chips) instead of one branch.
@@ -490,8 +565,7 @@ function ThreadFactoryRunCard({
             testId={`factory-board-info-${run.id}`}
           />
           <FactoryRunLastThreadLink run={run} />
-          <FactoryRunIssueChip run={run} />
-          {dependencyIcon}
+          {footerEnd}
         </>
       }
     >
@@ -553,21 +627,13 @@ export const FactoryRunCard = memo(function FactoryRunCard({
   );
   const body = <FactoryRunCardBody run={run} />;
   const buttons = <FactoryRunCardButtons run={run} actions={actions} />;
-  const footerStart = (
-    <>
-      <RunStageChip run={run} text={stageText} tone={stageChipTone} />
-      <FactoryRunProblemIcon run={run} />
-    </>
-  );
-  // What the run waits on or holds up: an icon on the footer line, the note in its tooltip.
-  const dependencyIcon = (
-    <FactoryRunDependencyIcon
-      run={run}
-      dependencies={dependencies}
-      onSelect={onSelect}
-      testIdPrefix={`factory-board-deps-${run.id}`}
-    />
-  );
+  const { footerStart, footerEnd, title, hideTitle } = runCardParts({
+    run,
+    stageText,
+    stageChipTone,
+    dependencies,
+    onSelect,
+  });
 
   // The action dialogs sit beside the card, never inside it: a portal's React
   // events bubble through the component tree, so a click in a dialog would
@@ -583,9 +649,10 @@ export const FactoryRunCard = memo(function FactoryRunCard({
           stepTime={stepTime}
           menuItems={withThreadItems(menuItems, threadItems)}
           status={status}
-          dependencyIcon={dependencyIcon}
+          footerEnd={footerEnd}
           buttons={buttons}
           footerStart={footerStart}
+          title={title}
           onOpen={open}
         >
           {body}
@@ -608,9 +675,10 @@ export const FactoryRunCard = memo(function FactoryRunCard({
         menuItems={menuItems}
         threadItems={threadItems}
         status={status}
-        dependencyIcon={dependencyIcon}
+        footerEnd={footerEnd}
         buttons={buttons}
         footerStart={footerStart}
+        hideTitle={hideTitle}
         onOpen={open}
       >
         {body}

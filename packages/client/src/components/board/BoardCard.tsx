@@ -19,8 +19,9 @@ interface Props {
   testId: string;
   /** Opens the card's item (click, or Enter on the card). */
   onOpen: () => void;
-  /** The status glyph left of the title. */
+  /** The status glyph left of the title (first on the footer line for a card without one). */
   status: ReactNode;
+  /** `null` for a card without a title (the phases board): the footer line carries it all. */
   title: ReactNode;
   /** What the board adds between the title and the footer. */
   children?: ReactNode;
@@ -70,18 +71,23 @@ export function BoardCard({
       onClick={onOpen}
       onKeyDown={onKeyDown}
     >
-      <div className="flex min-w-0 items-start gap-2">
-        {/* `status-glyph-dots`: like a sidebar thread row, a dot theme (Minimal) shows dots here.
+      {title != null && (
+        <div className="flex min-w-0 items-start gap-2">
+          {/* `status-glyph-dots`: like a sidebar thread row, a dot theme (Minimal) shows dots here.
             No glyph, or one marked `data-collapsed` (shown only on hover), leaves no gap before the title. */}
-        <span className="status-glyph-dots mt-0.5 flex shrink-0 empty:hidden has-[[data-collapsed]]:hidden group-hover/card:has-[[data-collapsed]]:flex">
-          {status}
-        </span>
-        <div className="min-w-0 flex-1">{title}</div>
-      </div>
+          <span className="status-glyph-dots mt-0.5 flex shrink-0 empty:hidden has-[[data-collapsed]]:hidden group-hover/card:has-[[data-collapsed]]:flex">
+            {status}
+          </span>
+          <div className="min-w-0 flex-1">{title}</div>
+        </div>
+      )}
       {children}
 
       <div className="flex min-w-0 items-center gap-2" data-testid={`${testId}-footer`}>
         <div className="text-muted-foreground flex min-w-0 flex-1 items-center gap-1.5 text-xs">
+          {title == null && (
+            <span className="status-glyph-dots flex shrink-0 empty:hidden">{status}</span>
+          )}
           {footer}
         </div>
         {/* `-my-1.5`: the hover menu's button (`size-7`) is taller than the line (`h-4`) and

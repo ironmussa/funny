@@ -39,7 +39,7 @@ const NAVIGATION_TIMEOUT_MS = 30_000;
 const MAX_WAIT_MS = 60_000;
 /** Longest wait for an opened page before its summary is answered as it is. */
 const OPEN_LOAD_WAIT_MS = 10_000;
-const MAX_SNAPSHOT_CHARS = 40_000;
+export const MAX_SNAPSHOT_CHARS = 40_000;
 const MAX_EVALUATE_CHARS = 20_000;
 
 export type BrowserToolErrorCode =
@@ -54,7 +54,8 @@ export type BrowserToolErrorCode =
   | 'user-has-control'
   | 'dialog-pending'
   | 'path-not-allowed'
-  | 'recording-unavailable';
+  | 'recording-unavailable'
+  | 'no-baseline';
 
 export interface BrowserToolError {
   code: BrowserToolErrorCode;
@@ -76,9 +77,9 @@ export interface BrowserToolContext {
   readOnly?: boolean;
 }
 
-type ToolResult = ResultAsync<BrowserToolContent[], BrowserToolError>;
+export type ToolResult = ResultAsync<BrowserToolContent[], BrowserToolError>;
 
-class ToolFailure extends Error {
+export class ToolFailure extends Error {
   constructor(
     readonly code: BrowserToolErrorCode,
     message: string,
@@ -106,11 +107,11 @@ function firstLine(message: string): string {
   return message.split('\n')[0]?.slice(0, 500) ?? message;
 }
 
-function text(value: string): BrowserToolContent {
+export function text(value: string): BrowserToolContent {
   return { type: 'text', text: value };
 }
 
-function run(
+export function run(
   tool: string,
   ctx: BrowserToolContext,
   fn: () => Promise<BrowserToolContent[]>,
@@ -137,7 +138,7 @@ function run(
     });
 }
 
-function requireSession(ctx: BrowserToolContext): BrowserSession {
+export function requireSession(ctx: BrowserToolContext): BrowserSession {
   const s = browserSessionManager.findByThread(ctx.userId, ctx.threadId);
   if (!s) {
     throw new ToolFailure(
@@ -158,7 +159,7 @@ const STALE_REF_HINTS: Record<Exclude<RefCheck, { ok: true }>['reason'], string>
 };
 
 /** A ref of the latest snapshot; a stale one fails with funny's own reason (D6). */
-function checkedRef(s: BrowserSession, ref: string): string {
+export function checkedRef(s: BrowserSession, ref: string): string {
   const check = s.refs.check(ref);
   if (!check.ok) {
     throw new ToolFailure(
@@ -188,7 +189,7 @@ function requireAgentControl(s: BrowserSession): void {
 }
 
 /** Page tools cannot run while a JavaScript dialog freezes the page. */
-function requireNoDialog(s: BrowserSession): void {
+export function requireNoDialog(s: BrowserSession): void {
   const note = dialogNote(s);
   if (note) throw new ToolFailure('dialog-pending', note);
 }

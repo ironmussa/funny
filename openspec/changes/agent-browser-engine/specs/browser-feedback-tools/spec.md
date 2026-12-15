@@ -12,7 +12,7 @@ Every agent spawn SHALL have, besides the browser tools of `agent-browser-automa
 | ------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------- |
 | `browser_console`   | Return the page's console messages since the session opened or since the last `clear`, newest last, with level and text; `clear` empties the list. |
 | `browser_errors`    | Return uncaught page errors and unhandled rejections, with message and source location when known; `clear` empties the list.                       |
-| `browser_network`   | Return the page's requests with method, URL, status, resource type and duration, optionally filtered by URL substring or failed only.              |
+| `browser_network`   | Return the page's requests with method, URL, status and resource type, optionally filtered by URL substring or failed only.                        |
 | `browser_diff`      | Compare the current page with a baseline taken earlier in the session, as an accessibility snapshot diff or a screenshot diff.                     |
 | `browser_highlight` | Outline an element given by reference on the page, visible in the Browser Panel, without changing the page's behaviour.                            |
 | `browser_vitals`    | Return the page's web vitals (LCP, CLS, INP when available, and load timings).                                                                     |

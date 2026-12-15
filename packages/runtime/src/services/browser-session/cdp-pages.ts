@@ -23,7 +23,13 @@ import { log } from '../../lib/logger.js';
 import { isString } from '../../lib/value-guards.js';
 import type { BrowserToolError } from '../browser-automation/browser-tools.js';
 import type { AgentBrowserSession } from '../browser-engine/agent-browser-engine.js';
-import { chromeOf, errorMessage, NS, type BrowserSession } from './session-record.js';
+import {
+  chromeOf,
+  errorMessage,
+  MAX_CONSOLE_ERRORS,
+  NS,
+  type BrowserSession,
+} from './session-record.js';
 
 /** Navigation and dialogs of a session's page, from the panel's CDP client. */
 export function watchCdpPage(
@@ -46,6 +52,17 @@ export function watchCdpPage(
     };
     deps.emitDialog();
     s.signals.emit('dialog');
+  });
+  // `browser_status` lists the latest page errors, as the Playwright engine's page listeners do.
+  const remember = (message: string) => {
+    s.consoleErrors.push(message.slice(0, 500));
+    if (s.consoleErrors.length > MAX_CONSOLE_ERRORS) s.consoleErrors.shift();
+  };
+  cs.on('console', (entry: { level: string; text: string }) => {
+    if (s.chromeSession === cs && entry.level === 'error') remember(entry.text);
+  });
+  cs.on('error', (error: { message: string }) => {
+    if (s.chromeSession === cs) remember(error.message);
   });
   cs.on('dialogClosed', () => {
     // Answered elsewhere (agent-browser's `dialog` command, the page itself).

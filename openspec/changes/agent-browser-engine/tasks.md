@@ -38,10 +38,10 @@
 
 ## 6. Feedback tools
 
-- [ ] 6.1 Add `browser_console` and `browser_errors` (with `clear`), page text inside untrusted-content markers (and fill the session's `consoleErrors`, which only the Playwright engine fills today); tests cover a log after a click, a thrown error, and a message that imitates a tool result
-- [ ] 6.2 Add `browser_network` with URL filter and `failed` only; tests cover the 500 vs 200 scenario
-- [ ] 6.3 Add `browser_diff` (snapshot and screenshot, `baseline`, `no-baseline`); tests cover the heading change scenario and the missing baseline
-- [ ] 6.4 Add `browser_highlight` and `browser_vitals`; tests cover a highlight by ref and vitals on a loaded page
+- [x] 6.1 Add `browser_console` and `browser_errors` (with `clear`), page text inside untrusted-content markers (and fill the session's `consoleErrors`, which only the Playwright engine fills today); tests cover a log after a click, a thrown error, and a message that imitates a tool result
+- [x] 6.2 Add `browser_network` with URL filter and `failed` only; tests cover the 500 vs 200 scenario
+- [x] 6.3 Add `browser_diff` (snapshot and screenshot, `baseline`, `no-baseline`); tests cover the heading change scenario and the missing baseline
+- [x] 6.4 Add `browser_highlight` and `browser_vitals`; tests cover a highlight by ref and vitals on a loaded page
 - [ ] 6.5 Render the feedback tools as tool cards in the thread view (console/errors list, network table, diff image or lines); component tests per card, with `data-testid`s
 - [ ] 6.6 Document the new tools in `openwiki/architecture/agent-execution.md` and the browser tool descriptions the agent reads
 

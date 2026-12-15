@@ -190,6 +190,15 @@ export function agentBrowserOptions(s: {
   return { user: session.user, session: session.daemon, flags: session.flags };
 }
 
+/** Where a session's `browser_diff` baselines are kept (removed with the session). */
+export function baselineDir(session: Pick<AgentBrowserSession, 'user' | 'daemon'>): string {
+  return join(
+    userBrowserDir(session.user.userId, session.user.dataDir),
+    'baselines',
+    session.daemon,
+  );
+}
+
 /** The directories and files of one user's browser on this runner. */
 export function agentBrowserPaths(userId: string, dataDir: string) {
   const base = userBrowserDir(userId, dataDir);
@@ -282,6 +291,17 @@ export class AgentBrowserEngine implements BrowserEngine {
           : this.openOwn(userId, install, daemon, flags, options.url).andThen((opened) =>
               this.watchBrowser(userId, `${userId}|${sessionId}`, opened.cdpUrl).map(() => opened),
             ),
+      )
+      .andThen((opened) =>
+        // agent-browser records requests from its first `network requests` on (0.45.1).
+        this.deps
+          .run(['network', 'requests'], ignoredDataSchema, {
+            user: this.user(userId),
+            session: daemon,
+            flags: opened.flags,
+          })
+          .map(() => opened)
+          .orElse(() => okAsync(opened)),
       )
       .map(({ flags, targetId, url, cdpUrl }) => {
         const now = this.deps.now();
@@ -542,6 +562,7 @@ export class AgentBrowserEngine implements BrowserEngine {
     }
     await this.deps.run(['close'], ignoredDataSchema, options);
     await this.unwatchBrowser(`${userId}|${sessionId}`);
+    await rm(baselineDir(session), { recursive: true, force: true });
     log.info('Closed browser session', { namespace: NS, sessionId, userId, reason });
     metric('browser_session.closed', 1, {
       type: 'sum',

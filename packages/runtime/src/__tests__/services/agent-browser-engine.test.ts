@@ -46,12 +46,20 @@ interface Call {
 function calls(): Call[] {
   const lines = readFileSync(callLog, 'utf8').trim().split('\n').filter(Boolean);
   const out: Call[] = [];
-  for (let i = 0; i + 1 < lines.length; i += 2) {
-    const argv = lines[i]!.split(' ');
+  for (const line of lines) {
+    const bar = line.lastIndexOf('|');
+    const argv = line.slice(0, bar).split(' ');
+    // Opening a session also starts agent-browser's request log; not what these tests check.
+    if (argv.includes('network')) continue;
     const session = argv[argv.indexOf('--session') + 1]!;
     const command = argv.find((a) => ['open', 'get', 'tab', 'close'].includes(a))!;
     const rest = argv.slice(argv.indexOf(command)).filter((a) => a !== '--json');
-    out.push({ argv, session, command: rest.slice(0, 2).join(' '), socketDir: lines[i + 1]! });
+    out.push({
+      argv,
+      session,
+      command: rest.slice(0, 2).join(' '),
+      socketDir: line.slice(bar + 1),
+    });
   }
   return out;
 }
@@ -69,8 +77,8 @@ beforeAll(() => {
   writeFileSync(
     bin,
     `#!/bin/sh
-echo "$*" >> "${callLog}"
-echo "$AGENT_BROWSER_SOCKET_DIR" >> "${callLog}"
+# One line per call: concurrent calls (closeAll) must not interleave halves.
+echo "$*|$AGENT_BROWSER_SOCKET_DIR" >> "${callLog}"
 for a in "$@"; do
   case "$a" in
     open) echo '{"success":true,"data":{"url":"about:blank","targetId":"T-open"},"error":null}'; exit 0 ;;

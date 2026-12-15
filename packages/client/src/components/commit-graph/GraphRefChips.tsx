@@ -1,6 +1,7 @@
 import {
   Check,
   Cloud,
+  CloudCheck,
   CloudDownload,
   Copy,
   Download,
@@ -178,8 +179,9 @@ function ThreadBranchMarker({ branch, color }: { branch: string; color: string }
 /**
  * What the ref is: a branch, a branch checked out in a linked worktree, a lone
  * remote-tracking branch (only on origin, or on origin and behind here), or a
- * tag. Whether a local branch is pushed is not the icon's: the row's sync
- * widget (the ahead / behind arrows) says it.
+ * tag. A local branch in sync with its remote (the folded local + origin pair)
+ * shows a cloud with a check; how far a branch is ahead or behind is not the
+ * icon's: the row's sync widget (the ahead / behind arrows) says it.
  */
 function renderRefIcon(
   ref: FoldedRef,
@@ -195,7 +197,12 @@ function renderRefIcon(
   if (ref.kind === 'remote') {
     return summary?.state === 'remote-only' ? <CloudDownload {...props} /> : <Cloud {...props} />;
   }
-  return inWorktree ? <FolderGit2 {...props} /> : <GitBranch {...props} />;
+  if (inWorktree) return <FolderGit2 {...props} />;
+  return ref.syncedRemote && summary?.state === 'synced' ? (
+    <CloudCheck {...props} />
+  ) : (
+    <GitBranch {...props} />
+  );
 }
 
 /**

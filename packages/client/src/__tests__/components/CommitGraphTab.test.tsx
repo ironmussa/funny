@@ -452,7 +452,7 @@ describe('GraphRefChips', () => {
     expect(screen.getByTestId('graph-branch-info-worktree/second')).toBeVisible();
   });
 
-  test('a local branch shows a branch icon, or a worktree icon when checked out in a linked worktree, and no status badge', () => {
+  test('a local branch in sync with origin shows a cloud-check icon, a worktree branch a worktree icon, and no status badge', () => {
     const refs: FoldedRef[] = [
       { kind: 'local', name: 'main', isCurrent: true, syncedRemote: 'origin/main' },
       { kind: 'local', name: 'draft', isCurrent: false },
@@ -500,7 +500,7 @@ describe('GraphRefChips', () => {
 
     expect(screen.getByTestId('graph-ref-chip-local:main')).toBeInTheDocument();
     expect(screen.getByTestId('graph-ref-chip-local:draft')).toBeInTheDocument();
-    expect(screen.getByTestId('graph-ref-icon-main')).toHaveClass('lucide-git-branch');
+    expect(screen.getByTestId('graph-ref-icon-main')).toHaveClass('lucide-cloud-check');
     expect(screen.queryByTestId('graph-branch-status-main')).not.toBeInTheDocument();
     expect(screen.getByTestId('graph-ref-icon-draft')).toHaveClass('lucide-folder-git-2');
     expect(screen.queryByTestId('graph-branch-status-draft')).not.toBeInTheDocument();

@@ -1,11 +1,12 @@
 /**
- * EXPERIMENT: a run on the phases board. Its column says the phase and its row
- * whether it needs a person, so the card keeps only what they do not: the
- * issue's title on one line, then its number, the stage when the column does
- * not say it (or why it stopped), the pull request, and how long it has been
- * where it is. The action buttons (approve and merge) go under that line; the
- * rest of the run's actions and its threads are in the menu, the branches and
- * the threads' details in the run's panel.
+ * EXPERIMENT: a run on the phases board. Its column says the phase, so the
+ * card keeps only what the column does not: the issue's title on one line,
+ * then its number, the stage when the column does not say it, the pull request
+ * and how long it has been where it is. A stopped run (the Stopped column) adds
+ * a line with Needs you or Waiting and where and why it stopped. The action
+ * buttons (approve and merge) go last; the rest of the run's actions and its
+ * threads are in the menu, the branches and the threads' details in the run's
+ * panel.
  */
 import { memo, useState } from 'react';
 import { useTranslation } from 'react-i18next';
@@ -44,11 +45,25 @@ import {
 } from './run-phases';
 import { useFactoryRunPrState } from './run-pr-state';
 
-const STAGE_TONE: Record<FactoryRunAttention, LabelBadgeTone> = {
+/** The label of a stopped run (in the Stopped column): whether it needs you or waits. */
+const ATTENTION_TONE: Record<Exclude<FactoryRunAttention, 'moving'>, LabelBadgeTone> = {
   needs_you: 'danger',
-  moving: 'neutral',
   waiting: 'warning',
 };
+
+function PhaseAttentionChip({ run, place }: { run: FactoryQueueRun; place: FactoryRunPlacement }) {
+  const titles = useFactoryPhaseTitles();
+  if (place.attention === 'moving') return null;
+  return (
+    <LabelBadge
+      tone={ATTENTION_TONE[place.attention]}
+      className="shrink-0"
+      data-testid={`factory-phases-attention-${run.id}`}
+    >
+      {titles.attention[place.attention]}
+    </LabelBadge>
+  );
+}
 
 interface Props extends FactoryRunSelectionProps {
   run: FactoryQueueRun;
@@ -70,13 +85,30 @@ function PhaseStageChip({ run, place }: { run: FactoryQueueRun; place: FactoryRu
     place.attention === 'moving' ? stage : `${stage} · ${factoryRunStateLabel(t, run.state)}`;
   return (
     <LabelBadge
-      tone={STAGE_TONE[place.attention]}
+      tone="neutral"
       // The one chip that gives way on a narrow card.
       className="min-w-0 shrink"
       data-testid={`factory-phases-step-${run.id}`}
     >
       <span className="truncate">{text}</span>
     </LabelBadge>
+  );
+}
+
+/**
+ * A stopped run's own line, under the number: Needs you or Waiting, then where
+ * it stopped and why. It has the card's whole width, so neither is cut short.
+ */
+function StoppedChips({ run, place }: { run: FactoryQueueRun; place: FactoryRunPlacement }) {
+  if (place.attention === 'moving') return null;
+  return (
+    <div
+      className="flex min-w-0 items-center gap-1.5"
+      data-testid={`factory-phases-stopped-${run.id}`}
+    >
+      <PhaseAttentionChip run={run} place={place} />
+      <PhaseStageChip run={run} place={place} />
+    </div>
   );
 }
 
@@ -141,12 +173,17 @@ export const FactoryPhaseCard = memo(function FactoryPhaseCard({
         footer={
           <>
             <FactoryRunIssueChip run={run} />
-            <PhaseStageChip run={run} place={place} />
+            {place.attention === 'moving' && <PhaseStageChip run={run} place={place} />}
             <PhasePrBadge run={run} />
           </>
         }
         time={timeAgo(factoryRunStateSince(run), t, now)}
-        below={<FactoryRunCardButtons run={run} actions={actions} />}
+        below={
+          <>
+            <StoppedChips run={run} place={place} />
+            <FactoryRunCardButtons run={run} actions={actions} />
+          </>
+        }
         actionsOpen={menuOpen}
         actions={
           menuItems ? (

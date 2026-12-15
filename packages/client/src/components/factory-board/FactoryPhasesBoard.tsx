@@ -1,13 +1,12 @@
 /**
  * EXPERIMENT (compare with FactoryBoard): a Stopped column, then five phase
  * columns, Queue · Build · Verify · Land · Done. Stopped holds every run that
- * needs a person (on top, with the important icon) or waits, whatever phase it
- * stopped in: its card (`FactoryPhaseCard`) says the stage and why. The phases
- * hold the runs that move; one of several stages (Build, Verify) filters its
- * runs by stage from its header. Each list keeps its own order, what asks for
+ * needs a person (on top) or waits, whatever phase it stopped in: its card
+ * (`FactoryPhaseCard`) is labelled Needs you or Waiting and says the stage and
+ * why. The phases hold the runs that move. Stopped filters by Needs you and
+ * Waiting, a phase of several stages (Build, Verify) by stage, from its header. Each list keeps its own order, what asks for
  * attention on top (`layoutFactoryPhaseColumns`).
  */
-import { CircleAlert } from 'lucide-react';
 import { type ReactNode, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 
@@ -27,7 +26,6 @@ import {
   type FactoryRunPhase,
   type FactoryRunPlacement,
   type FactoryRunStage,
-  type FactoryStoppedRuns,
   layoutFactoryPhaseColumns,
   stagesOfPhase,
 } from './run-phases';
@@ -45,48 +43,55 @@ interface Props {
   onToggleSelected?: (runId: string) => void;
 }
 
-/** A phase's stage filters, under its header: none on means every stage. */
-function StageFilters({
-  phase,
-  counts,
+/** A column's filter chips, under its header: none on means all of them. */
+function FilterChips<K extends string>({
+  testKey,
+  options,
   active,
   onToggle,
 }: {
-  phase: FactoryRunPhase;
-  counts: ReadonlyMap<FactoryRunStage, number>;
-  active: ReadonlySet<FactoryRunStage>;
-  onToggle: (stage: FactoryRunStage) => void;
+  testKey: string;
+  options: readonly { id: K; label: string; count: number }[];
+  active: ReadonlySet<K>;
+  onToggle: (id: K) => void;
 }) {
-  const titles = useFactoryPhaseTitles();
   return (
-    <div className="flex flex-wrap gap-1" data-testid={`factory-phases-filters-${phase}`}>
-      {stagesOfPhase(phase).map((stage) => (
+    <div className="flex flex-wrap gap-1" data-testid={`factory-phases-filters-${testKey}`}>
+      {options.map(({ id, label, count }) => (
         <LabelBadge
-          key={stage}
+          key={id}
           tone="neutral"
           interactive
-          active={active.has(stage)}
+          active={active.has(id)}
           role="button"
           tabIndex={0}
-          aria-pressed={active.has(stage)}
-          onClick={() => onToggle(stage)}
+          aria-pressed={active.has(id)}
+          onClick={() => onToggle(id)}
           onKeyDown={(event) => {
             if (event.key === 'Enter' || event.key === ' ') {
               event.preventDefault();
-              onToggle(stage);
+              onToggle(id);
             }
           }}
-          data-testid={`factory-phases-filter-${phase}-${stage}`}
+          data-testid={`factory-phases-filter-${testKey}-${id}`}
         >
-          {titles.stage[stage]} ({counts.get(stage) ?? 0})
+          {label} ({count})
         </LabelBadge>
       ))}
     </div>
   );
 }
 
+/** A set with `id` added, or removed when it was there. */
+function toggled<K>(set: ReadonlySet<K> | undefined, id: K): Set<K> {
+  const next = new Set(set);
+  if (next.has(id)) next.delete(id);
+  else next.add(id);
+  return next;
+}
+
 type CardListProps = Omit<Props, 'runs'> & {
-  /** The test id's key: a phase, or a group of the Stopped column. */
+  /** The test id's key: a phase, or `stopped`. */
   testKey: string;
   cards: FactoryQueueRun[];
   placement: ReadonlyMap<string, FactoryRunPlacement>;
@@ -127,53 +132,8 @@ function CardList({ testKey, cards, placement, replacements, ...rest }: CardList
 }
 
 const STOPPED_GROUPS = ['needs_you', 'waiting'] as const;
-
-/**
- * The Stopped column's body: Needs you (with the important icon) above
- * Waiting, each the longest there first; an empty group is not shown.
- */
-function StoppedColumn({
-  stopped,
-  ...rest
-}: Omit<CardListProps, 'testKey' | 'cards'> & { stopped: FactoryStoppedRuns<FactoryQueueRun> }) {
-  const titles = useFactoryPhaseTitles();
-  return (
-    <div
-      className="flex min-h-0 min-w-0 flex-col gap-3 overflow-y-auto p-2"
-      data-testid="factory-phases-column-stopped"
-    >
-      {STOPPED_GROUPS.map((group) =>
-        stopped[group].length === 0 ? null : (
-          <section
-            key={group}
-            className="flex flex-col gap-2"
-            data-testid={`factory-phases-group-${group}`}
-          >
-            <Tooltip>
-              <TooltipTrigger asChild>
-                <span className="flex w-fit items-center gap-1 px-1 text-xs font-medium whitespace-nowrap">
-                  {group === 'needs_you' && (
-                    <CircleAlert
-                      className="icon-sm text-status-warning shrink-0"
-                      aria-hidden
-                      data-testid="factory-phases-needs-you-icon"
-                    />
-                  )}
-                  {titles.attention[group]}
-                  <span className="text-muted-foreground font-normal tabular-nums">
-                    ({stopped[group].length})
-                  </span>
-                </span>
-              </TooltipTrigger>
-              <TooltipContent side="right">{titles.attentionDetail[group]}</TooltipContent>
-            </Tooltip>
-            <CardList testKey={group} cards={stopped[group]} {...rest} />
-          </section>
-        ),
-      )}
-    </div>
-  );
-}
+type StoppedGroup = (typeof STOPPED_GROUPS)[number];
+const NO_GROUPS: ReadonlySet<StoppedGroup> = new Set();
 
 /** A column's header: its title and count, its meaning in the tooltip, and what goes under them. */
 function ColumnHeader({
@@ -248,12 +208,12 @@ export function FactoryPhasesBoard({ runs, ...rest }: Props) {
     Partial<Record<FactoryRunPhase, ReadonlySet<FactoryRunStage>>>
   >({});
   const toggleStage = (phase: FactoryRunPhase, stage: FactoryRunStage) =>
-    setStageFilter((current) => {
-      const next = new Set(current[phase]);
-      if (next.has(stage)) next.delete(stage);
-      else next.add(stage);
-      return { ...current, [phase]: next };
-    });
+    setStageFilter((current) => ({ ...current, [phase]: toggled(current[phase], stage) }));
+  const [stoppedFilter, setStoppedFilter] = useState<ReadonlySet<StoppedGroup>>(NO_GROUPS);
+  // Needs you above Waiting, each the longest there first; a filter keeps the groups it names.
+  const stoppedCards = STOPPED_GROUPS.flatMap((group) =>
+    stoppedFilter.size === 0 || stoppedFilter.has(group) ? stopped[group] : [],
+  );
   const stageCounts = (phase: FactoryRunPhase) => {
     const counts = new Map<FactoryRunStage, number>();
     for (const run of allPhases[phase]) {
@@ -275,8 +235,19 @@ export function FactoryPhasesBoard({ runs, ...rest }: Props) {
           id="stopped"
           title={titles.stopped}
           detail={titles.stoppedDetail}
-          count={stopped.needs_you.length + stopped.waiting.length}
-        />
+          count={stoppedCards.length}
+        >
+          <FilterChips
+            testKey="stopped"
+            options={STOPPED_GROUPS.map((group) => ({
+              id: group,
+              label: titles.attention[group],
+              count: stopped[group].length,
+            }))}
+            active={stoppedFilter}
+            onToggle={(group) => setStoppedFilter((current) => toggled(current, group))}
+          />
+        </ColumnHeader>
         {FACTORY_RUN_PHASES.map((phase) => (
           <ColumnHeader
             key={phase}
@@ -286,17 +257,21 @@ export function FactoryPhasesBoard({ runs, ...rest }: Props) {
             count={phases[phase].length}
           >
             {stagesOfPhase(phase).length > 1 && (
-              <StageFilters
-                phase={phase}
-                counts={stageCounts(phase)}
+              <FilterChips
+                testKey={phase}
+                options={stagesOfPhase(phase).map((stage) => ({
+                  id: stage,
+                  label: titles.stage[stage],
+                  count: stageCounts(phase).get(stage) ?? 0,
+                }))}
                 active={stageFilter[phase] ?? NO_STAGES}
                 onToggle={(stage) => toggleStage(phase, stage)}
               />
             )}
           </ColumnHeader>
         ))}
-        <div className={cn(BODY, 'flex flex-col')}>
-          <StoppedColumn stopped={stopped} {...listProps} />
+        <div className={cn(BODY, 'p-2')} data-testid="factory-phases-column-stopped">
+          <CardList testKey="stopped" cards={stoppedCards} {...listProps} />
         </div>
         {FACTORY_RUN_PHASES.map((phase) => (
           <div

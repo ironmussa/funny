@@ -120,12 +120,18 @@ export const PhasesBoard: StoryObj = {
   ),
   play: async ({ canvasElement }) => {
     const canvas = within(canvasElement);
-    // A run that failed in CI is in Stopped, under Needs you; its chip says it stopped in CI.
+    // A run that failed in CI is in Stopped, labelled Needs you; its chip says it stopped in CI.
     const failedCi = SAMPLE.find((r) => r.issueTitle === 'Upgrade to React 19.2')!;
-    const chip = within(canvas.getByTestId('factory-phases-group-needs_you')).getByTestId(
-      `factory-phases-step-${failedCi.id}`,
+    const stopped = within(canvas.getByTestId('factory-phases-column-stopped'));
+    await expect(stopped.getByTestId(`factory-phases-attention-${failedCi.id}`)).toHaveTextContent(
+      'Needs you',
     );
-    await expect(chip).toHaveTextContent('CI · Failed');
+    await expect(stopped.getByTestId(`factory-phases-step-${failedCi.id}`)).toHaveTextContent(
+      'CI · Failed',
+    );
+    // The Waiting filter keeps only the runs that wait.
+    await userEvent.click(canvas.getByTestId('factory-phases-filter-stopped-waiting'));
+    await expect(stopped.queryByTestId(`factory-phases-attention-${failedCi.id}`)).toBeNull();
   },
 };
 

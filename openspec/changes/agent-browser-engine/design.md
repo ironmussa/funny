@@ -1,0 +1,112 @@
+# Design
+
+## Context
+
+See proposal.md for why. Today the runner owns one browser host per funny user (`BrowserHostPool`): a headless Chromium it launches (`BrowserHost`, persistent profile per user, Playwright over `connectOverCDP`) or the desktop app's tabs reached through a loopback CDP relay (`EmbeddedBrowserHost`). `BrowserSessionManager` maps one session per thread onto a tab, attaches `ChromeSession` (`@funny/core/chrome`) for screencast frames and input, and emits `browser.v1` browser-session events through the server to the panel. `browser-tools.ts` implements the `browser_*` MCP tools on Playwright pages: an accessibility snapshot with `eN` refs, actions by ref or coordinates, evaluate, dialogs, uploads, appearance, recording, and agent-action events for the overlay (`emitAgentAction`).
+
+`agent-browser` (vercel-labs, Apache-2.0, Rust) runs a daemon per `--session`, reached over a Unix socket in a socket directory (namespaced by `AGENT_BROWSER_NAMESPACE`). Each daemon launches its own Chrome for Testing (`--profile <dir>` for a persistent profile, `--download-path`, `--idle-timeout`, `--headed`), and starts a stream server on `127.0.0.1` that sends JPEG frames with page metadata, URL, status, console and tab messages, and accepts mouse, keyboard and touch input. A server-side WebSocket client that sends no `Origin` header is accepted. Its CLI covers snapshots with `@eN` refs, interaction, waits, screenshots, diffs, recording (needs `ffmpeg`), console, errors, network, highlight, vitals, dialogs, cookies and storage, with `--json` output, plus security controls (`--allowed-domains`, `--action-policy`, `--confirm-actions`, `--content-boundaries`, `--max-output`).
+
+## Goals / Non-Goals
+
+**Goals:**
+
+- One browser engine for every session, on every runner, with the agent's existing tools unchanged in behaviour (see `agent-browser-automation`) and new feedback tools (see `browser-feedback-tools`).
+- The panel, the agent overlay and shared control work the same in the web client and the desktop app.
+- The member can roll back to the Playwright engine until the old code is deleted.
+
+**Non-Goals:**
+
+- `agent-browser`'s cloud providers (Browserbase, Kernel, …), its dashboard, chat, plugins, auth vault, iOS / Firefox / Lightpanda engines.
+- Giving the agent the `agent-browser` CLI or `agent-browser mcp` as a tool.
+- Changing the `browser.v1` contract beyond dropping fields that only the embedded host set.
+
+## Decisions
+
+### D1. The runner talks to each daemon through the CLI with `--json`
+
+Every tool call runs `agent-browser --session <name> <command> --json` through `execute` (`@funny/core/git/process`), with a bounded timeout under `AGENT_BROWSER_DEFAULT_TIMEOUT` (25 s). An adapter module (`services/browser-engine/agent-browser.ts`) owns the binary path, the environment, argument building, JSON parsing into typed results (zod) and the mapping of failures to funny's tool errors, returning `ResultAsync`.
+
+- _Measured (spike, 0.45.1)_: median `snapshot --json` 9 ms, `click @eN --json` 65 ms, `get box @eN --json` 4 ms, against a warm daemon; the first `open` (daemon plus Chrome start) takes about 7 s. Well under the 150 ms threshold, so the CLI stays the transport.
+- _Alternative_: the stream server's `/api/command` HTTP route. It needs a loopback `Origin`/`Host` pair and is documented for the dashboard, not as a stable API. Rejected for now; the adapter can switch transport without touching callers.
+- _Alternative_: keep Playwright and only add feedback tools (`--cdp` attach). Rejected by the member in favour of full replacement.
+
+### D2. Session names and socket directories come from the signed identity, never from the agent
+
+The daemon session name is `s<12 hex of sha256(sessionId)>`, where `sessionId` is the browser session the runner already keys by thread (`thread:<threadId>`); the user's host daemon is `host`. The socket directory is `<DATA_DIR>/ab/<12 hex of sha256(userId)>/sock` with mode `0700`, and `AGENT_BROWSER_NAMESPACE` is the constant `funny` (the directory already separates users), so two funny users of one runner never share sockets, profiles or settings files. Names are hashed because the daemon's socket is `<dir>/namespaces/<namespace>/run/<session>.sock` and a Unix socket path is limited to 108 bytes (104 on macOS); the adapter refuses a path over 100 bytes with `browser-unavailable` rather than letting the daemon fail. The agent's tool calls carry only refs, URLs and text; the runner derives everything else from the spawn's thread and user, as today.
+
+### D3. One daemon per browser session; the profile is per user
+
+Chrome locks a profile to one process (a second `--profile` daemon on the same directory fails with `driver_failed_to_start … SingletonLock: File exists`), so a user's persistent sessions share one Chrome. The spike settled how:
+
+- The runner starts one **host daemon** per user, `funny-host`, that owns Chrome: `agent-browser --session funny-host --profile <user dir>/browser-profile --download-path <downloads> open about:blank`. Its CDP URL comes from `get cdp-url --json` (`data` is the `ws://127.0.0.1:<port>/devtools/browser/<id>` string).
+- Every persistent funny session is its **own daemon attached to that Chrome**, in its own tab: `agent-browser --session funny-<sessionId> --cdp <cdp-url> --pin-tab tab new <url> --json`. Later commands to that session act only on its tab (checked: a `fill` in one session leaves the other tab's input empty, and stream input of one session reaches only its tab). `--pin-tab` makes a command fail with `tab_gone` instead of moving to another tab if the tab is closed.
+- No funny session runs in the host daemon itself, so closing a session (`close` on its daemon) never stops Chrome; the host daemon closes when the user's last persistent session closes or on idle. Closing the host kills Chrome and the attached daemons fail with `CDP connection failed … Connection refused`, which the runner turns into session closed events.
+- Attaching over `--cdp` creates one stray `about:blank` tab; the runner closes it after `tab new`.
+- Ephemeral sessions get their own profile-less daemon (no host). This mirrors today's "one host per user, one tab per session".
+- _Alternative_: one daemon per session always, with a copied profile. Rejected: logins would not be shared back, which is the point of a persistent profile.
+
+### D4. The panel is streamed everywhere; the runner relays the stream
+
+For each session the runner enables the stream (`stream enable --json` returns `data.port`; `stream status --json` returns `{connected, enabled, port, screencasting}`), opens `ws://127.0.0.1:<port>/?pacing=ack` as a server-side client (a client that sends no `Origin` is accepted; checked with Node 24's `WebSocket`) and turns messages into the existing `browser.v1` events; panel input (`browser.v1` input) becomes `input_mouse` / `input_keyboard` / `input_touch`, with coordinates scaled by the latest frame's `deviceWidth`/`deviceHeight`. Each attached session's daemon has its own stream port and streams its own tab, even while that tab is in the background of the shared Chrome. Ack pacing bounds the frames in flight to the server. The desktop app shows the same streamed viewport; its native tabs and relay are deleted.
+
+Messages seen on 0.45.1 (all JSON text frames):
+
+| `type`    | Shape                                                                                                                                    | Use                                                                                                                    |
+| --------- | ---------------------------------------------------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------- |
+| `frame`   | `{seq, data: <base64 JPEG>, metadata: {deviceWidth, deviceHeight, pageScaleFactor, offsetTop, scrollOffsetX, scrollOffsetY, timestamp}}` | frame event; ack with `{type:"ack", seq}`. Sent only when the page changes (a static page sends one frame on connect). |
+| `status`  | `{connected, engine, recording, screencasting, viewportWidth, viewportHeight}`                                                           | viewport / session state                                                                                               |
+| `url`     | `{url, timestamp}`                                                                                                                       | navigation event and ref invalidation (D6); main frame of the active tab only                                          |
+| `tabs`    | `{tabs: [{tabId, targetId, label, title, url, type, active, keep}], timestamp}`                                                          | ignored (the session is pinned to one tab)                                                                             |
+| `console` | `{level, text, args: [{type, value}], timestamp}`                                                                                        | live feed for the panel; `browser_console` reads the CLI's buffered `console --json` instead                           |
+| `command` | `{id, action, params, timestamp}`                                                                                                        | every CLI command on the daemon, before it runs                                                                        |
+| `result`  | `{id, action, success, data, duration_ms, timestamp}`                                                                                    | its result; not used (the runner already has the CLI's answer)                                                         |
+
+Page errors (`throw`) do not appear on the stream; they are read with `errors --json`.
+
+- _Alternative_: a headed `agent-browser` window in the desktop app. Rejected: a separate OS window, and only for the desktop app's own runner.
+
+### D5. The overlay keeps its events; the runner computes the point
+
+Before an action by ref, the runner asks the element's box (`get box @eN --json`) and emits `emitAgentAction` with its centre, as `browser-tools.ts` does with Playwright today; coordinate actions use the given point. If the box lookup fails the action still runs and the overlay shows no point.
+
+### D6. Refs stay funny's contract
+
+The tools keep accepting `eN` and translate to `@eN`. `agent-browser` numbers refs per session without reusing them (after a navigation the next snapshot of the same page returns `e8…e14`, not `e1…`), and an old ref fails with `Unknown ref: eN`, which the runner maps to the stale-ref tool error. The runner keeps its own snapshot generation counter and invalidates refs on main-frame navigation (from the stream's `url` messages), on a newer snapshot and on a controller change, so the `agent-browser-automation` rules about stale refs hold regardless of how `agent-browser` treats its refs.
+
+### D7. Security controls the runner sets
+
+- Read-only threads and sandboxes: `--action-policy` denies `download` for read-only threads (see `browser-downloads`).
+- `--content-boundaries` on for every session, so page text in tool results is marked as untrusted.
+- `--max-output` set to funny's existing snapshot truncation limit.
+- `--allowed-domains` is not used: it is refused together with `--profile`, and funny has no per-thread domain policy today.
+- The binary is installed under the runner's tools directory, not on the agent's `PATH`. The agent shares the runner's OS user, as it does with today's headless Chromium (whose CDP port is on loopback), so this is not a boundary against the agent's own shell; per-user socket directories are the boundary between funny users.
+
+### D8. Install and version
+
+The binary is an exact-pinned optional dependency of the runtime (`agent-browser@0.45.1`, like `agent-desktop`), resolved as `FUNNY_AGENT_BROWSER_BIN`, else the package's native binary, else `agent-browser` on `PATH`; a different version fails closed with `browser-unavailable`. The native binary is in a platform package (`@agent-browser/cli-linux-x64-gnu/bin/agent-browser`); npm's postinstall also copies it to `bin/agent-browser-linux-x64`, which bun (no trusted postinstall) does not, so both places are looked up. On first use the runner runs `agent-browser install` for its Chrome for Testing under `~/.funny/provider-tools/agent-browser`, reported as a `browser.install` background activity; `install` puts Chrome under `$HOME/.agent-browser/browsers/chrome-<version>` (199 MB), so the runner runs it with `HOME` set to the tools directory and starts daemons with `--executable-path` pointing at that Chrome. Daemon sockets live under `$AGENT_BROWSER_SOCKET_DIR/namespaces/<namespace>/run/<session>.sock` (subdirectories are created `0775`, so the `0700` mode of the user's socket directory is what protects them); `close` leaves `<session>.lock` / `.target` files behind, which the runner may ignore. `railpack.json` and the sandbox templates install it (and `ffmpeg` for recording). `agent-browser doctor` output is attached to the first failure.
+
+### D9. Rollout behind an engine switch, then deletion
+
+`FUNNY_BROWSER_ENGINE=agent-browser|playwright` (runner env, default `playwright` first) selects the engine in `BrowserSessionManager` behind a narrow `BrowserEngine` interface (open session, tool operations, stream attach, close). After the member's E2E pass the default flips to `agent-browser`; a later task deletes the Playwright hosts, the desktop embedded browser and the relay.
+
+## Risks / Trade-offs
+
+- [A CLI process per tool call adds latency (spawn plus socket round trip)] → measure in the spike task; if it exceeds ~150 ms per call, move the adapter to the daemon's HTTP command route behind the same interface.
+- [Google and other sites may block sign-in from Chrome for Testing, as they block the embedded Electron browser today] → the member signs in once in the streamed panel with the site's own credentials; recorded as a known limitation in the panel's help.
+- [Existing headless and embedded profiles may not open in `agent-browser`'s Chrome version] → new profile directory; members sign in again; the old directories are removed by the existing profile clear action.
+- [`agent-browser` is a young project with frequent releases and its own breaking changes] → pinned version, typed parsing of every `--json` result (fail closed with a clear tool error), upgrade only through a funny release.
+- [Downloads are not reported, and same-name files are overwritten] → spike: a click that downloads returns only `{clicked}`; nothing appears on the stream; the file lands in the host daemon's `--download-path` (also for attached sessions, since the setting is browser-wide), and a second file of the same name silently replaces the first. The `download <sel> <path> --json` command returns `{path}` but is refused over `--cdp`, so attached sessions cannot use it. Mitigation: the runner keeps one CDP connection to the user's Chrome (the CDP URL from D3) only to listen for `Browser.downloadWillBegin` / `Browser.downloadProgress`, renames a finished file that would replace an earlier one, and reports start and outcome as today; task 5.4 confirms that setting download events does not break `agent-browser`'s own behaviour, and otherwise falls back to watching the folder and reporting completed files only.
+- [Dialogs are not on the stream] → spike: an action that opens a dialog returns `data.dialogOpened: true`. `alert` and `beforeunload` are dismissed automatically (`--no-auto-dialog` turns that off); a `confirm` / `prompt` stays open, the action returns after about 5 s, and `dialog status --json` then answers `{hasDialog: true, type, message, defaultPrompt}`; `dialog accept [text]` / `dismiss` answer it. The runner asks `dialog status` after every action whose result has `dialogOpened`, and on each `browser_status`, to keep pending dialogs visible to the agent and the panel; it starts sessions with `--no-auto-dialog` so an `alert` is shown and answered like today rather than dismissed unseen.
+- [Losing the native embedded view: streamed frames are less sharp than a native tab] → stream quality and max size configured from the panel's size (`AGENT_BROWSER_STREAM_QUALITY`, `MAX_WIDTH/HEIGHT`).
+
+## Migration Plan
+
+1. Spike (task group 1) on a dev instance: confirm D1 latency, D3 tab sharing, D4 stream relay, dialog and download reporting.
+2. Ship the adapter and engine switch with `playwright` as default; deploy runner and server.
+3. Member E2E with `FUNNY_BROWSER_ENGINE=agent-browser` on the local runner, then on Railway's runner.
+4. Flip the default; one release later delete the Playwright hosts, `@funny/core/chrome` browser use, the desktop embedded browser and relay, and the client's native viewport.
+5. Rollback before step 4: set `FUNNY_BROWSER_ENGINE=playwright` and restart the runner. After step 4: revert the deletion commit.
+
+## Open Questions
+
+- Stream quality defaults for a slow link (Railway runner to a remote browser): settle during E2E; it is configuration only.

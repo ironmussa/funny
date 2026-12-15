@@ -430,59 +430,43 @@ describe('FactoryBoard', () => {
     expect(queuedIssue.getAttribute('href')).toBeNull();
   });
 
-  // openspec factory-lanes: a run in a lane merges into the lane's branch.
-  test("a run in a lane shows its lane, and a run on the factory's own branch shows none", () => {
+  // Chips could not be told apart from the buttons beside them: a card shows
+  // no chips, and its actions are buttons under the footer.
+  test('a card shows no chips, and a held run is approved from a button under its footer', async () => {
     renderBoard([
-      queueRun('r1', 'working', { lane: 'payments', baseBranch: 'feature/payments' }),
-      queueRun('r2', 'working', { lane: null, baseBranch: 'dev' }),
-    ]);
-    expect(screen.getByTestId('factory-board-lane-r1').textContent).toBe('payments');
-    expect(screen.queryByTestId('factory-board-lane-r2')).toBeNull();
-  });
-
-  // openspec factory-lanes D7: the daily cross-lane conflict check shows on the board.
-  test('a run whose lane conflicts with another lane says so on its card', () => {
-    renderBoard([
-      queueRun('r1', 'working', {
+      queueRun('r1', 'waiting_human', {
         lane: 'payments',
         baseBranch: 'feature/payments',
         laneConflicts: [{ lane: 'search', paths: ['src/router.ts'] }],
-      }),
-      queueRun('r2', 'working', { lane: 'search', baseBranch: 'feature/search' }),
-    ]);
-    expect(screen.getByTestId('factory-board-lane-conflicts-r1').textContent).toBe(
-      'Conflicts with search',
-    );
-    expect(screen.queryByTestId('factory-board-lane-conflicts-r2')).toBeNull();
-  });
-
-  test('a queued issue whose feature labels cannot be used says so on its card', () => {
-    renderBoard([
-      queueRun('r1', 'requested', {
-        waitReason: { kind: 'lane-ambiguous', blockers: [], detail: 'a, b' },
+        failureReason: 'high risk',
+        risk: {
+          headSha: 'a'.repeat(40),
+          level: 'high',
+          reasons: ['big'],
+          changedLines: 900,
+          paths: [],
+        },
       }),
       queueRun('r2', 'requested', {
-        waitReason: { kind: 'lane-invalid', blockers: [], detail: 'not a branch' },
-      }),
-    ]);
-    expect(screen.getByTestId('factory-board-card-r1').textContent).toContain(
-      'Several feature labels',
-    );
-    expect(screen.getByTestId('factory-board-card-r2').textContent).toContain(
-      'Feature label not usable',
-    );
-  });
-
-  // Issue #604: a run held because its base branch is gone from GitHub.
-  test('a queued issue whose base branch no longer exists says so, naming the branch', () => {
-    renderBoard([
-      queueRun('r1', 'requested', {
         waitReason: { kind: 'base-missing', blockers: [], detail: 'factory/old' },
       }),
     ]);
-    expect(screen.getByTestId('factory-board-card-r1').textContent).toContain(
-      'base branch `factory/old` no longer exists on GitHub',
-    );
+    for (const chip of ['state', 'lane', 'lane-conflicts', 'agent-asked', 'asks-again']) {
+      expect(screen.queryByTestId(`factory-board-${chip}-r1`)).toBeNull();
+    }
+    expect(screen.queryByTestId('factory-board-state-r2')).toBeNull();
+    // The button sits after the footer line, not among the card's facts.
+    const card = screen.getByTestId('factory-board-card-r1');
+    const footer = within(card).getByTestId('factory-board-card-r1-footer');
+    const approve = within(card).getByTestId('factory-board-button-approve-merge-r1');
+    expect(footer.compareDocumentPosition(approve) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    expect(within(footer).queryByTestId('factory-board-button-approve-merge-r1')).toBeNull();
+    // It asks to confirm, and never opens the run's panel.
+    fireEvent.click(approve);
+    expect(await screen.findByTestId('confirm-dialog-confirm')).toBeTruthy();
+    expect(mocks.navigate).not.toHaveBeenCalled();
+    // A run with nothing to approve has no button row.
+    expect(screen.queryByTestId('factory-board-button-approve-merge-r2')).toBeNull();
   });
 
   test('a card shows no step strip: the column says the step', () => {
@@ -494,30 +478,6 @@ describe('FactoryBoard', () => {
     ]);
     expect(screen.getByTestId('factory-board-card-r1')).toBeTruthy();
     expect(screen.queryByTestId('factory-board-progress-r1')).toBeNull();
-  });
-
-  test('a held run an agent asked about says so, for the held commit only', () => {
-    const held = (id: string, headSha: string) =>
-      queueRun(id, 'waiting_human', {
-        failureReason: 'high risk',
-        risk: { headSha, level: 'high', reasons: ['big'], changedLines: 900, paths: [] },
-      });
-    mocks.requests = {
-      asked: { id: 'q1', sha: 'a'.repeat(40) },
-      // The pull request moved on after the agent asked.
-      moved: { id: 'q2', sha: 'a'.repeat(40) },
-    };
-    renderBoard([
-      held('asked', 'a'.repeat(40)),
-      held('moved', 'b'.repeat(40)),
-      held('quiet', 'c'.repeat(40)),
-    ]);
-    expect(screen.getByTestId('factory-board-agent-asked-asked').textContent).toBe(
-      'Approval asked',
-    );
-    expect(screen.queryByTestId('factory-board-agent-asked-moved')).toBeNull();
-    expect(screen.queryByTestId('factory-board-agent-asked-quiet')).toBeNull();
-    mocks.requests = {};
   });
 
   test("a run with a thread is the thread's kanban card: the PR, its threads in its menu, and the run's chips", async () => {

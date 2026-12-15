@@ -1,12 +1,13 @@
 /**
  * A run on the factory board (openspec factory-pipeline-board): its issue and
- * project, its state dot (a checkbox on hover, to pick runs for a bulk action), the gate chips and why it waits (the
- * column already says which step it is on). Opening it opens
+ * project, its state dot (a checkbox on hover, to pick runs for a bulk action),
+ * where its change goes and, under the footer, the action buttons the server
+ * offers (the column already says which step it is on). Opening it opens
  * the run's detail panel (openspec factory-run-detail). Not draggable: only the
  * server moves a run.
  */
 import type { GitStatusInfo } from '@funny/shared';
-import { approvalGapFor, implementingThreadOf } from '@funny/shared/contracts/factory';
+import { implementingThreadOf } from '@funny/shared/contracts/factory';
 import {
   Archive,
   Check,
@@ -40,20 +41,17 @@ import {
   DropdownMenuItem,
   DropdownMenuTrigger,
 } from '@/components/ui/dropdown-menu';
-import { usePendingApprovalRequestOfRun } from '@/data/factory/hooks';
 import { useGitStatusForThread } from '@/data/git-status/hooks';
 import { useProjectGitHubRepoUrl } from '@/data/projects/hooks';
 import type { FactoryQueueRun } from '@/lib/api/factory';
-import { factoryRunCardTitle, isFactoryRunAwaitingMergeApproval } from '@/lib/factory-run-labels';
+import { factoryRunCardTitle } from '@/lib/factory-run-labels';
 import type { PRState } from '@/lib/git-icons';
 import { useThreadById } from '@/lib/thread-selectors';
 import { timeAgo } from '@/lib/thread-utils';
 
 import { factoryRunActivityAt } from './board-columns';
-import { FactoryBoardChip } from './FactoryBoardChip';
 import { FactoryRunBranchFlow } from './FactoryRunBranchFlow';
 import { FactoryRunDependencyIcon } from './FactoryRunDependencyNote';
-import { FactoryRunGateChips } from './FactoryRunGateChips';
 import { FactoryRunInfoChip } from './FactoryRunInfoChip';
 import { FactoryRunProblemIcon } from './FactoryRunProblemIcon';
 import { FactoryRunStatus, type FactoryRunSelectionProps } from './FactoryRunStatus';
@@ -65,7 +63,6 @@ import {
 import { type FactoryRunDependencyLookup, NO_FACTORY_RUN_DEPENDENCIES } from './run-dependencies';
 import { factoryRunThreadLinks } from './run-detail/thread-links';
 import { useFactoryRunPrState } from './run-pr-state';
-import { factoryBoardStateChip } from './run-state-chip';
 import { timeInCurrentStep } from './step-timings';
 import { FactoryRunTimeInStep } from './StepTimeBadges';
 
@@ -177,188 +174,6 @@ function withRunPullRequest(
   };
 }
 
-/**
- * Says that an agent asked the member to approve this held run (openspec
- * factory-agent-tools). Only a run waiting for an approval reads the requests.
- */
-function AgentAskedMarker({ run }: { run: FactoryQueueRun }) {
-  const { t } = useTranslation();
-  const held = isFactoryRunAwaitingMergeApproval(run);
-  const request = usePendingApprovalRequestOfRun(run.projectId, run.id, held);
-  if (!held || !request || request.sha !== run.risk?.headSha) return null;
-  return (
-    <FactoryBoardChip
-      label={t('factory.approvalRequest.boardChip', 'Approval asked')}
-      tone="warning"
-      detail={t('factory.approvalRequest.boardMarker', 'An agent asked for your approval')}
-      testId={`factory-board-agent-asked-${run.id}`}
-    />
-  );
-}
-
-/**
- * Says that a held run asks again after the member approved another commit,
- * and how much changed since (openspec factory-merge-fewer-bounces, D2).
- */
-function AsksAgainMarker({ run }: { run: FactoryQueueRun }) {
-  const { t } = useTranslation();
-  if (!isFactoryRunAwaitingMergeApproval(run)) return null;
-  const gap = approvalGapFor(run.mergeApproval, run.risk?.headSha);
-  if (!gap) return null;
-  return (
-    <FactoryBoardChip
-      label={t('factory.approvalGap.boardChip', 'Asks again')}
-      tone="warning"
-      detail={
-        gap.lines === null
-          ? t(
-              'factory.approvalGap.boardUnknown',
-              'Asks again: the change differs from what you approved',
-            )
-          : t('factory.approvalGap.board', 'Asks again after {{count}} lines changed', {
-              count: gap.lines,
-            })
-      }
-      testId={`factory-board-asks-again-${run.id}`}
-    />
-  );
-}
-
-/**
- * Says that a newer run of the issue replaced this one, and its pull request:
- * the card sits in Done although its own pull request may still be open.
- */
-function ReplacedMarker({
-  run,
-  replacedBy,
-}: {
-  run: FactoryQueueRun;
-  replacedBy: FactoryRunReplacement | null | undefined;
-}) {
-  const { t } = useTranslation();
-  if (!replacedBy) return null;
-  const newerPr = replacedBy.prUrl ? pullRequestNumber(replacedBy.prUrl) : null;
-  return (
-    <FactoryBoardChip
-      label={
-        newerPr === null
-          ? t('factoryBoard.replaced', 'Replaced')
-          : t('factoryBoard.replacedBy', 'Replaced by #{{pr}}', { pr: newerPr })
-      }
-      tone="neutral"
-      detail={t(
-        'factoryBoard.replacedDetail',
-        'Issue #{{issue}} was sent to the factory again: a newer run works on it.',
-        { issue: run.issueNumber },
-      )}
-      testId={`factory-board-replaced-${run.id}`}
-    />
-  );
-}
-
-/**
- * The approve action beside a "Needs approval" chip, when the server offers it
- * for the run now (`controls`, read through the run's actions).
- */
-function ApproveFromChip({
-  run,
-  actions,
-}: {
-  run: FactoryQueueRun;
-  actions: readonly FactoryRunAction[];
-}) {
-  const { t } = useTranslation();
-  if (run.activeWait?.kind !== 'needs-approval') return null;
-  const approve = actions.find((action) => action.id === 'approve-merge');
-  if (!approve) return null;
-  return (
-    <Button
-      variant="outline"
-      size="2xs"
-      data-testid={`factory-board-approve-${run.id}`}
-      onClick={(event) => {
-        event.stopPropagation();
-        approve.run();
-      }}
-    >
-      <Check className="icon-xs" />
-      {t('factory.state.approve', 'Approve')}
-    </Button>
-  );
-}
-
-/** What the factory adds under a card's title: the run's state and gate chips. */
-function FactoryRunCardBody({
-  run,
-  hasThread,
-  replacedBy,
-  actions,
-}: {
-  run: FactoryQueueRun;
-  hasThread: boolean;
-  replacedBy: FactoryRunReplacement | null | undefined;
-  actions: readonly FactoryRunAction[];
-}) {
-  const { t } = useTranslation();
-  const state = factoryBoardStateChip(t, run, hasThread);
-  return (
-    <>
-      {/* The run's state when the icon and column do not say it, why it waits, what the gates found. Each explains itself on hover. */}
-      <div className="flex flex-wrap items-center gap-1 empty:hidden">
-        {state && (
-          <FactoryBoardChip
-            label={state.label}
-            tone={state.tone}
-            detail={state.detail}
-            testId={`factory-board-state-${run.id}`}
-            data={{
-              'data-state': run.state,
-              'data-wait': run.activeWait?.kind,
-            }}
-          />
-        )}
-        <ApproveFromChip run={run} actions={actions} />
-        {/* A run in a lane merges into the lane's branch, not the factory's own (openspec factory-lanes). */}
-        {run.lane && (
-          <FactoryBoardChip
-            label={run.lane}
-            tone="info"
-            detail={
-              run.baseBranch
-                ? t('factoryBoard.laneDetail', 'Lane branch: {{branch}}', {
-                    branch: run.baseBranch,
-                  })
-                : undefined
-            }
-            testId={`factory-board-lane-${run.id}`}
-          />
-        )}
-        {/* The daily cross-lane check found this lane's branch conflicting with others (D7). */}
-        {run.lane && run.laneConflicts && run.laneConflicts.length > 0 && (
-          <FactoryBoardChip
-            label={t('factoryBoard.laneConflicts', 'Conflicts with {{lanes}}', {
-              lanes: run.laneConflicts.map((conflict) => conflict.lane).join(', '),
-            })}
-            tone="warning"
-            detail={run.laneConflicts
-              .map((conflict) => `${conflict.lane}: ${conflict.paths.join(', ')}`)
-              .join('\n')}
-            testId={`factory-board-lane-conflicts-${run.id}`}
-          />
-        )}
-        <ReplacedMarker run={run} replacedBy={replacedBy} />
-        <FactoryRunGateChips run={run} />
-        <AgentAskedMarker run={run} />
-        <AsksAgainMarker run={run} />
-      </div>
-      {/* Where the change goes: `base ← head`, a warning when the server found a problem (issue #618). */}
-      <div className="flex min-w-0 empty:hidden">
-        <FactoryRunBranchFlow run={run} />
-      </div>
-    </>
-  );
-}
-
 const ACTION_ICON: Record<FactoryRunActionId, typeof Check> = {
   'approve-merge': Check,
   'close-replaced-pr': GitPullRequestClosed,
@@ -371,6 +186,56 @@ const ACTION_ICON: Record<FactoryRunActionId, typeof Check> = {
   retry: RotateCcw,
   stop: Square,
 };
+
+/** The run's actions a card shows as buttons under its footer; the rest stay in its menu. */
+const CARD_BUTTON_ACTIONS: ReadonlySet<FactoryRunActionId> = new Set(['approve-merge']);
+
+/**
+ * The card's action buttons, under its footer, when the server offers one of
+ * them for the run now (`controls`, read through the run's actions).
+ */
+function FactoryRunCardButtons({
+  run,
+  actions,
+}: {
+  run: FactoryQueueRun;
+  actions: readonly FactoryRunAction[];
+}) {
+  const shown = actions.filter((action) => CARD_BUTTON_ACTIONS.has(action.id));
+  if (shown.length === 0) return null;
+  return (
+    <div className="flex flex-wrap items-center gap-1.5">
+      {shown.map((action) => {
+        const Icon = ACTION_ICON[action.id];
+        return (
+          <Button
+            key={action.id}
+            variant="secondary"
+            size="xs"
+            data-testid={`factory-board-button-${action.id}-${run.id}`}
+            onClick={(event) => {
+              event.stopPropagation();
+              action.run();
+            }}
+          >
+            <Icon className="icon-xs" />
+            {action.label}
+          </Button>
+        );
+      })}
+    </div>
+  );
+}
+
+/** What the factory adds under a card's title: where the change goes. */
+function FactoryRunCardBody({ run }: { run: FactoryQueueRun }) {
+  return (
+    // `base ← head`, a warning when the server found a problem (issue #618).
+    <div className="flex min-w-0 empty:hidden">
+      <FactoryRunBranchFlow run={run} />
+    </div>
+  );
+}
 
 /** The run's actions as items of a card's three-dot menu. */
 function factoryRunMenuItems(run: FactoryQueueRun, actions: FactoryRunAction[]): ReactNode {
@@ -434,6 +299,7 @@ function QueuedFactoryRunCard({
   status,
   children,
   dependencyIcon,
+  buttons,
   onOpen,
 }: {
   run: FactoryQueueRun;
@@ -445,6 +311,7 @@ function QueuedFactoryRunCard({
   status: ReactNode;
   children: ReactNode;
   dependencyIcon: ReactNode;
+  buttons: ReactNode;
   onOpen: () => void;
 }) {
   const { t } = useTranslation();
@@ -488,6 +355,7 @@ function QueuedFactoryRunCard({
       }
       // The step time is in the info chip's tooltip, in place of the card's age.
       time={stepTime ? null : timeAgo(factoryRunActivityAt(run), t, now)}
+      below={buttons}
       actionsOpen={menuOpen}
       actions={
         menuItems ? (
@@ -538,6 +406,7 @@ function ThreadFactoryRunCard({
   threadItems,
   status,
   dependencyIcon,
+  buttons,
   onOpen,
   children,
 }: {
@@ -552,6 +421,7 @@ function ThreadFactoryRunCard({
   threadItems: ReactNode;
   status: ReactNode;
   dependencyIcon: ReactNode;
+  buttons: ReactNode;
   onOpen: () => void;
   children: ReactNode;
 }) {
@@ -567,6 +437,7 @@ function ThreadFactoryRunCard({
       testId={testId}
       menuItems={menuItems}
       menuEndItems={threadItems}
+      below={buttons}
       // The run's own time (when it ended, was admitted or sent), the one its
       // column sorts by, never the thread's: a run merges long after its
       // implementing thread finished.
@@ -644,14 +515,8 @@ export const FactoryRunCard = memo(function FactoryRunCard({
       onToggleSelected={onToggleSelected}
     />
   );
-  const body = (
-    <FactoryRunCardBody
-      run={run}
-      hasThread={Boolean(thread)}
-      replacedBy={replacedBy}
-      actions={actions}
-    />
-  );
+  const body = <FactoryRunCardBody run={run} />;
+  const buttons = <FactoryRunCardButtons run={run} actions={actions} />;
   // What the run waits on or holds up: an icon on the footer line, the note in its tooltip.
   const dependencyIcon = (
     <FactoryRunDependencyIcon
@@ -677,6 +542,7 @@ export const FactoryRunCard = memo(function FactoryRunCard({
           menuItems={withThreadItems(menuItems, threadItems)}
           status={status}
           dependencyIcon={dependencyIcon}
+          buttons={buttons}
           onOpen={open}
         >
           {body}
@@ -700,6 +566,7 @@ export const FactoryRunCard = memo(function FactoryRunCard({
         threadItems={threadItems}
         status={status}
         dependencyIcon={dependencyIcon}
+        buttons={buttons}
         onOpen={open}
       >
         {body}

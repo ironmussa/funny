@@ -413,6 +413,12 @@ export interface FactoryTriageDeps {
   issueUpdatedAt?(): Promise<string | null>;
   /** The issue's text: the triage agent has no network to read it. Null when unreadable. */
   issueText?(): Promise<FactoryIssueText | null>;
+  /**
+   * How a triage thread's last turn ended (openspec
+   * factory-account-limit-pause, D6): its status, and whether the account
+   * usage limit cut it. Null, or absent: unknown.
+   */
+  lastTurn?(threadId: string): Promise<{ status: string; accountLimit: boolean } | null>;
   /** The likely paths of the factory's other runs in progress, by issue. */
   busyPaths?(): Promise<BusyPaths[]>;
   /** Globs whose files never make this run wait for another (the factory's `overlapIgnoredPaths`). */
@@ -456,6 +462,12 @@ function splitParent(scope: IssueRunScope, issue: FactoryIssueText | null) {
 }
 
 const STOPPED: ActionResult = { ok: false, error: 'The run was stopped.' };
+
+/** Triage the account usage limit cut: no decision is stored, so a later attempt triages again. */
+const CUT_BY_LIMIT: ActionResult = {
+  ok: false,
+  error: 'The account usage limit ended the triage thread before it answered.',
+};
 
 /** A split to open: the parent issue, its sanitized parts and the issues already opened. */
 export interface SplitWork {
@@ -646,6 +658,36 @@ async function triageRequest(
     prompt,
     roleInputs: issueInputs(scope.issueNumber, issue).roleInputs,
   });
+}
+
+/** Whether the account usage limit ended the triage thread's turn (factory-account-limit-pause, D6). */
+async function cutByLimit(deps: FactoryTriageDeps, threadId: string): Promise<boolean> {
+  if (!(await deps.lastTurn?.(threadId))?.accountLimit) return false;
+  log.warn('Issue factory triage was cut by the account usage limit', {
+    namespace: 'factory',
+    runId: deps.scope.runId,
+    threadId,
+  });
+  return true;
+}
+
+/**
+ * A stored `none` whose triage thread did not complete (it failed, or was
+ * stopped) is no decision: triage runs again (#130). A `none` with no thread,
+ * or a thread that is gone, is kept.
+ */
+async function unfinishedTriage(deps: FactoryTriageDeps, stored: FactoryTriage): Promise<boolean> {
+  if (!stored.threadId) return false;
+  const turn = await deps.lastTurn?.(stored.threadId);
+  if (!turn || turn.status === 'completed') return false;
+  log.info('Issue factory triages again: its stored answer came from an unfinished thread', {
+    namespace: 'factory',
+    runId: deps.scope.runId,
+    threadId: stored.threadId,
+    status: turn.status,
+  });
+  await deps.count('triage_again_unfinished');
+  return true;
 }
 
 /** Triage that never ran: nothing is stored, so a later attempt triages again. */
@@ -915,6 +957,8 @@ export function createFactoryTriage(deps: FactoryTriageDeps) {
         });
         return proceed(earlier ? await unheld(earlier) : noContract());
       case 'ended':
+        // The limit says nothing about the issue: never go on without a contract for it.
+        if (await cutByLimit(deps, answer.threadId)) return CUT_BY_LIMIT;
         return degrade(answer.threadId, `its thread ended ${answer.status}`);
       case 'no-answer':
         return degrade(answer.threadId, answer.reason);
@@ -951,6 +995,10 @@ export function createFactoryTriage(deps: FactoryTriageDeps) {
       // Already decided (a resumed run, or one back from a path hold): not triaged twice.
       // A stored `needs_spec` answer is not asked again: the `spec` step reads it.
       if (current?.decision === 'needs_spec') return proceed(current);
+      if (current?.decision === 'none' && (await unfinishedTriage(deps, current))) {
+        supersededThread = current.threadId;
+        current = null;
+      }
       if (current?.decision === 'ready' || current?.decision === 'none') {
         const settled = await replay(current);
         if (settled) return settled;

@@ -63,7 +63,12 @@ import type { EarlyIntegration } from '../factory-early-integration.js';
 import type { FactoryQueuePort } from '../factory-queue-port.js';
 import type { BlockerState } from '../factory-stacking.js';
 import type { KeptWorktree } from '../factory-thread-requests.js';
-import { roleThreadWait, type ThreadOutcome, type WaitAfter } from '../factory-thread-waits.js';
+import {
+  roleThreadWait,
+  type LastTurn,
+  type ThreadOutcome,
+  type WaitAfter,
+} from '../factory-thread-waits.js';
 import type {
   RunCoordination,
   RunGates,
@@ -173,6 +178,7 @@ function threadsOfHost(deps: StepTestHost): RunThreads {
     wait: (threadId, signal, after) => deps.waitThread(threadId, signal, after),
     continuation: deps.continuation ?? null,
     lastMessage: orElse(deps.lastThreadMessage, null),
+    lastTurn: orElse(deps.lastTurn, null),
     // `threads.ts` skips reading the agent's error without it.
     lastError: deps.lastAgentError ?? null,
     agentOptions: {
@@ -431,6 +437,8 @@ export interface StepTestHost {
   releaseRoleWorkspace?: (threadId: string) => Promise<void>;
   /** The last error the thread's agent reported since `since` (a failed turn's cause). */
   lastAgentError?: (threadId: string, since: string) => Promise<string | null>;
+  /** How a thread's last turn ended; unknown (null) by default. */
+  lastTurn?: (threadId: string) => Promise<LastTurn | null>;
   /**
    * Remove the run's worktrees on the enabler's runner (a "no change" run keeps
    * no checkout), except the ones holding work that exists nowhere else

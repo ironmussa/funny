@@ -14,10 +14,10 @@
 
 ## 3. Server: wait through the limit
 
-- [ ] 3.1 Extend the thread waiter's stored-result read to `errorReason` and `accountLimit`; a failed thread with `account_limit` is not a finished wait: note the limit for the run's enabler (2.2), write the run's `account-limit` reason (D5), and nap until the pause lifts or the run is the probe; verify with waiter tests (failed + account_limit keeps waiting; failed + provider_error finishes as before).
-- [ ] 3.2 On wake, send the thread a follow-up asking it to continue where the account limit stopped it (owner's identity, the thread's own runner, the existing factory re-send path), clear the wait reason and keep waiting; verify with a waiter test that the follow-up is sent once per lift and the step then completes normally.
-- [ ] 3.3 Verify restart safety: a resumed run whose step thread already ended on `account_limit` waits again instead of failing (flow-run test with the journal replay).
-- [ ] 3.4 Triage: `resultOf` never degrades an `ended` answer caused by the account limit (stops without storing a decision); `replay` of a stored `none` whose triage thread did not end `completed` clears it and triages again; verify with triage tests for both, including the existing degrade cases unchanged.
+- [x] 3.1 Extend the thread waiter's stored-result read to `errorReason` and `accountLimit`; a failed thread with `account_limit` is not a finished wait: note the limit for the run's enabler (2.2), write the run's `account-limit` reason (D5), and nap until the pause lifts or the run is the probe; verify with waiter tests (failed + account_limit keeps waiting; failed + provider_error finishes as before).
+- [x] 3.2 On wake, send the thread a follow-up asking it to continue where the account limit stopped it (owner's identity, the thread's own runner, the existing factory re-send path), clear the wait reason and keep waiting; verify with a waiter test that the follow-up is sent once per lift and the step then completes normally.
+- [x] 3.3 Verify restart safety: a resumed run whose step thread already ended on `account_limit` waits again instead of failing. Covered by a fresh waiter on the stored thread and its stored `agent:result` (`factory-thread-waits-account-limit.test.ts`, "the stored account limit"): the wait keeps nothing across looks that a restart would lose. The journal replay tests stub `waitThread`, so a flow-level replay test would not reach this path.
+- [x] 3.4 Triage: `resultOf` never degrades an `ended` answer caused by the account limit (stops without storing a decision); `replay` of a stored `none` whose triage thread did not end `completed` clears it and triages again; verify with triage tests for both, including the existing degrade cases unchanged.
 
 ## 4. Server: pause admissions and lift the pause
 

@@ -45,6 +45,17 @@
  * the agent wrote its answer. A waiter created with `quietAnswerMs` reports such
  * a thread as `idle` once its newest message is an answer (text, no tool call)
  * that nothing followed for that long; the caller decides what to do with it.
+ *
+ * A turn cut by the provider account's usage limit is not an outcome either
+ * (openspec factory-account-limit-pause, D2): its thread ends `failed` with
+ * `errorReason: 'account_limit'` on its stored result. With the wait's
+ * `accountLimit` hooks, the waiter notes the limit (the hooks open or extend
+ * the account's pause and say so on the run), waits until the hooks let it go
+ * on (the pause lifted, or this run is the pause's probe), and then sends the
+ * thread `ACCOUNT_LIMIT_CONTINUE_PROMPT` and waits for that turn. A continued
+ * turn that runs `probeWindowMs`, or finishes, without the limit got past it
+ * (`passed`). A restarted server's wait finds the same failed thread and
+ * waits again, so nothing here depends on memory across a restart.
  */
 
 import { AUTO_RESUME_MESSAGE_AUTHOR } from '@funny/shared';
@@ -102,6 +113,16 @@ export const RUNNER_CRASH_LOOP_REASON = `The runner was interrupted ${MAX_RUNNER
  */
 export const FACTORY_RESUME_PROMPT =
   'The runner was interrupted while you were working on this step. Continue where you left off.';
+
+/**
+ * The follow-up that continues a thread the account usage limit cut, once the
+ * limit lifted. Fixed text: the agent checks its working tree before it goes on.
+ */
+export const ACCOUNT_LIMIT_CONTINUE_PROMPT =
+  'Your account usage limit interrupted you while you were working on this step, and it has reset. Check the state of your working tree, then continue where you left off.';
+
+/** How long a continued turn runs without the limit before the limit counts as lifted. */
+const PROBE_WINDOW_MS = 90 * 1000;
 
 /** How far the runner's clock may be behind the server's when a resume is matched to its interruption. */
 const RESUME_CLOCK_SLACK_MS = 60 * 1000;
@@ -206,6 +227,10 @@ export interface ThreadWaitsDeps {
   readActivity?: (threadId: string) => Promise<ThreadActivity | null>;
   /** The thread's resumes since its agent's last message (the crash-loop count). */
   readInterruptions?: (threadId: string) => Promise<InterruptionHistory>;
+  /** The account usage limit the thread's last turn ended on, or null. */
+  readAccountLimit?: (threadId: string) => Promise<ThreadAccountLimit | null>;
+  /** How long a continued turn runs without the limit before the limit counts as lifted. */
+  probeWindowMs?: number;
   /** Report a running thread whose answer went quiet for this long as `idle`; off when unset. */
   quietAnswerMs?: number;
   sleep?: (ms: number, signal?: AbortSignal) => Promise<void>;
@@ -232,6 +257,33 @@ export interface InterruptionHooks {
   waitingForRunner?(waiting: boolean): Promise<void>;
   /** Stop the thread whose interruptions failed the step (a crash loop the runner resumed). */
   stop?(threadId: string): Promise<void>;
+  /** Wait through the account usage limit instead of failing (factory-account-limit-pause). */
+  accountLimit?: AccountLimitHooks;
+}
+
+/** The account usage limit a thread's last turn ended on (its stored `agent:result`). */
+export interface ThreadAccountLimit {
+  /** The thread's agent provider: whose login hit the limit. */
+  provider: string;
+  /** When the provider said it resets (ISO 8601), or null when unknown. */
+  resetsAt: string | null;
+  window: string | null;
+}
+
+/**
+ * What a wait does about an account usage limit (openspec
+ * factory-account-limit-pause); without them a limit fails the step as any
+ * failed turn does.
+ */
+export interface AccountLimitHooks {
+  /** The turn ended on the limit: open or extend the account's pause, say it on the run. */
+  hit(limit: ThreadAccountLimit): Promise<void>;
+  /** Whether the thread may go on now: the pause lifted, or this run is its probe. */
+  mayContinue(limit: ThreadAccountLimit): Promise<boolean>;
+  /** Send `ACCOUNT_LIMIT_CONTINUE_PROMPT` on the owner's runner, and stop saying it on the run. */
+  continue(threadId: string): Promise<Result<void, string>>;
+  /** A continued turn got past the limit: lift the pause when this run is its probe. */
+  passed(limit: ThreadAccountLimit): Promise<void>;
 }
 
 /** One wait's memory across its looks. */
@@ -246,6 +298,12 @@ interface WaitState {
   resumedAt?: number;
   /** Resume failures logged: a runner away for days logs its first one only. */
   resumeFailures?: number;
+  /** The limit the thread's turn ended on, and that turn's finish: noted once per turn. */
+  limit?: { seen: ThreadAccountLimit; turn: string };
+  /** A continued turn not judged yet: when it was sent, and since when it runs (ms). */
+  continued?: { sentAt: number; runningSince?: number };
+  /** Continue failures logged: the first is the news. */
+  continueFailures?: number;
 }
 
 const waiters = new Map<string, Set<() => void>>();
@@ -451,6 +509,51 @@ async function dbReadFailure(threadId: string): Promise<string | null> {
   return error.length > MAX_FAILURE_CHARS ? `${error.slice(0, MAX_FAILURE_CHARS - 1)}…` : error;
 }
 
+const ACCOUNT_LIMIT_RESULT_SCHEMA = z.object({
+  errorReason: z.literal('account_limit'),
+  accountLimit: z
+    .object({ resetsAt: z.string().optional(), window: z.string().optional() })
+    .optional(),
+});
+
+/** The account usage limit the thread's newest result says ended its turn, or null. */
+async function dbReadAccountLimit(threadId: string): Promise<ThreadAccountLimit | null> {
+  const [row] = await db
+    .select({ data: threadEvents.data })
+    .from(threadEvents)
+    .where(and(eq(threadEvents.threadId, threadId), eq(threadEvents.eventType, 'agent:result')))
+    .orderBy(desc(threadEvents.createdAt))
+    .limit(1);
+  if (!row) return null;
+  // Any other result is not a limit.
+  const parsed = parseStoredJson(ACCOUNT_LIMIT_RESULT_SCHEMA, row.data, 'thread_events.data');
+  if (!parsed.ok) return null;
+  const [thread] = await db
+    .select({ provider: threads.provider })
+    .from(threads)
+    .where(eq(threads.id, threadId));
+  return {
+    provider: thread?.provider ?? 'claude',
+    resetsAt: parsed.value.accountLimit?.resetsAt ?? null,
+    window: parsed.value.accountLimit?.window ?? null,
+  };
+}
+
+/** How a thread's last turn ended, as a role reads it after the fact. */
+export interface LastTurn {
+  status: string;
+  /** The provider account's usage limit cut it (openspec factory-account-limit-pause). */
+  accountLimit: boolean;
+}
+
+/** How the thread's last turn ended, or null when the thread is gone. */
+export async function readLastTurn(threadId: string): Promise<LastTurn | null> {
+  const thread = await dbReadThread(threadId);
+  if (!thread) return null;
+  const limit = thread.status === 'failed' ? await dbReadAccountLimit(threadId) : null;
+  return { status: thread.status, accountLimit: limit !== null };
+}
+
 const dbReadOutput = async (threadId: string): Promise<string> =>
   (await lastThreadMessage(threadId)) ?? '';
 
@@ -480,6 +583,8 @@ export function createThreadWaits(deps: ThreadWaitsDeps = {}) {
   const readPendingInput = deps.readPendingInput ?? dbReadPendingInput;
   const readActivity = deps.readActivity ?? dbReadActivity;
   const readInterruptions = deps.readInterruptions ?? dbReadInterruptions;
+  const readAccountLimit = deps.readAccountLimit ?? dbReadAccountLimit;
+  const probeWindowMs = deps.probeWindowMs ?? PROBE_WINDOW_MS;
   const quietAnswerMs = deps.quietAnswerMs;
   const sleep = deps.sleep ?? interruptibleSleep;
   const now = deps.now ?? Date.now;
@@ -644,15 +749,88 @@ export function createThreadWaits(deps: ThreadWaitsDeps = {}) {
     return { status: 'failed', reason: RUNNER_CRASH_LOOP_REASON };
   }
 
+  /**
+   * A failed turn the account usage limit cut, with the wait's hooks: noted
+   * once per turn, then continued once the hooks allow it. True while the wait
+   * goes on; false for any other finish (the step's outcome).
+   */
+  async function waitsOnLimit(
+    threadId: string,
+    thread: ThreadRecord,
+    wait: WaitState,
+  ): Promise<boolean> {
+    const hooks = wait.hooks?.accountLimit;
+    if (!hooks || thread.status !== 'failed') return false;
+    const seen = await readAccountLimit(threadId);
+    if (!seen) return false;
+    const turn = thread.completedAt ?? thread.createdAt;
+    if (wait.limit?.turn !== turn) {
+      wait.limit = { seen, turn };
+      wait.continued = undefined;
+      log.info('Issue factory step waits for the account usage limit', {
+        namespace: 'factory',
+        threadId,
+        provider: seen.provider,
+        resetsAt: seen.resetsAt ?? '',
+        window: seen.window ?? '',
+      });
+      await hooks.hit(seen);
+    }
+    if (!(await hooks.mayContinue(seen))) return true;
+    const sent = await hooks.continue(threadId);
+    if (sent.isErr()) {
+      wait.continueFailures = (wait.continueFailures ?? 0) + 1;
+      const details = { namespace: 'factory', threadId, error: sent.error };
+      if (wait.continueFailures === 1) {
+        log.warn('Issue factory could not continue a thread after the account limit yet', details);
+      } else log.debug('Issue factory still cannot continue a thread after the limit', details);
+      return true;
+    }
+    wait.continueFailures = 0;
+    // The continued turn is what the step waits for now.
+    wait.after = { completedAt: thread.completedAt ?? null, sentAt: new Date(now()).toISOString() };
+    wait.before = undefined;
+    wait.continued = { sentAt: now() };
+    log.info('Issue factory continued a thread after the account usage limit', {
+      namespace: 'factory',
+      threadId,
+    });
+    metric('factory.account_limit', 1, { type: 'sum', attributes: { transition: 'continued' } });
+    return true;
+  }
+
+  /** A continued turn that ran the probe window, or finished, without the limit: it got past it. */
+  async function judgeContinued(
+    thread: ThreadRecord,
+    wait: WaitState,
+    finishedTurn: boolean,
+  ): Promise<void> {
+    const continued = wait.continued;
+    const limit = wait.limit;
+    const hooks = wait.hooks?.accountLimit;
+    if (!continued || !limit || !hooks) return;
+    // Not taken by the runner yet: the thread still shows the turn the limit cut.
+    if (!finishedTurn) {
+      if (thread.status !== 'running') return;
+      continued.runningSince ??= now();
+      if (now() - continued.runningSince < probeWindowMs) return;
+    }
+    wait.continued = undefined;
+    await hooks.passed(limit.seen);
+  }
+
   async function look(threadId: string, wait: WaitState): Promise<ThreadOutcome | null> {
     const thread = await readThread(threadId);
     if (!thread) {
       return { status: 'missing', reason: `The agent thread ${threadId} no longer exists.` };
     }
     if (finishedAfter(thread, wait.after) && !(await wakeDue(threadId, thread))) {
+      if (await waitsOnLimit(threadId, thread, wait)) return null;
+      await judgeContinued(thread, wait, true);
       await showWaiting(wait, false);
       return finished(threadId, thread);
     }
+    await judgeContinued(thread, wait, false);
     const { outcome, history } = await interruption(threadId, thread, wait);
     if (outcome) return outcome;
     return (

@@ -77,3 +77,63 @@ describe('noteRunnerWait', () => {
     expect(after?.failureReason).toBe('The agent could not start.');
   });
 });
+
+describe('noteAccountLimitWait (factory-account-limit-pause)', () => {
+  beforeEach(async () => {
+    testDb = createTestDb();
+    const { setConnection } = await import('../../../db/index.js');
+    setConnection({
+      db: testDb.db,
+      schema: testDb.schema,
+      sqlite: testDb.sqlite,
+      mode: 'sqlite',
+      close: async () => testDb.sqlite.close(),
+    });
+    seedProject(testDb.db, { id: 'p1', userId: 'alice' });
+  });
+
+  test('a run in flight says it waits for the limit with its reset, keeps its state, and stops saying it', async () => {
+    const factoryId = await factoryFor('alice', 'p1');
+    const runs = createFactoryRunsRepository();
+    const run = (
+      await runs.start({ factoryId, issueNumber: 1, threadIds: ['t-1'], state: 'triaging' })
+    )._unsafeUnwrap();
+
+    const resetsAt = '2026-12-15T19:40:00.000Z';
+    expect((await runs.noteAccountLimitWait(run.id, { resetsAt }))._unsafeUnwrap()).toBe(true);
+    const waiting = (await runs.get(run.id))._unsafeUnwrap();
+    expect(waiting?.state).toBe('triaging');
+    expect(decodeFactoryRunReason(waiting?.failureReason ?? null)).toEqual({
+      kind: 'account-limit',
+      resetsAt,
+    });
+    // A later limit replaces the earlier one.
+    expect((await runs.noteAccountLimitWait(run.id, { resetsAt: null }))._unsafeUnwrap()).toBe(
+      true,
+    );
+
+    expect((await runs.noteAccountLimitWait(run.id, null))._unsafeUnwrap()).toBe(true);
+    const back = (await runs.get(run.id))._unsafeUnwrap();
+    expect(back?.state).toBe('triaging');
+    expect(back?.failureReason).toBeNull();
+  });
+
+  test('never overwrites another reason, and never clears one', async () => {
+    const factoryId = await factoryFor('alice', 'p1');
+    const runs = createFactoryRunsRepository();
+    const run = (
+      await runs.start({ factoryId, issueNumber: 2, threadIds: ['t-2'], state: 'working' })
+    )._unsafeUnwrap();
+    (await runs.noteRunnerWait(run.id, true))._unsafeUnwrap();
+
+    expect((await runs.noteAccountLimitWait(run.id, { resetsAt: null }))._unsafeUnwrap()).toBe(
+      false,
+    );
+    expect((await runs.noteAccountLimitWait(run.id, null))._unsafeUnwrap()).toBe(false);
+    expect(
+      decodeFactoryRunReason((await runs.get(run.id))._unsafeUnwrap()?.failureReason ?? null),
+    ).toEqual({
+      kind: 'runner-interrupted',
+    });
+  });
+});

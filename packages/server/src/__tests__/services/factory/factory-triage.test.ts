@@ -85,6 +85,10 @@ interface Script {
   specStep?: boolean;
   /** The validation checklist of the run's approved spec (it has one). */
   specValidation?: string[];
+  /** The triage thread ends `failed` instead of completing. */
+  threadFails?: boolean;
+  /** How each thread's last turn ended, by thread id (factory-account-limit-pause). */
+  lastTurns?: Record<string, { status: string; accountLimit: boolean }>;
 }
 
 function triaging(script: Script) {
@@ -135,8 +139,10 @@ function triaging(script: Script) {
     defaultBranch: async () => ok('main'),
     waitThread: async () => {
       notedAtWait ??= roleThreads.map((entry) => entry.threadId);
+      if (script.threadFails) return { status: 'failed' as const };
       return { status: 'completed' as const, output: '' };
     },
+    lastTurn: async (threadId) => script.lastTurns?.[threadId] ?? null,
     recordRoleThread: async (role, threadId) => {
       roleThreads.push({ role, threadId });
     },
@@ -932,6 +938,52 @@ describe('the triage step', () => {
     expect(result).toMatchObject({ ok: true, output: 'none', metadata: { contract: '' } });
     expect(stored()).toMatchObject({ decision: 'none', threadId: 'tri-1' });
     expect(comments).toEqual([]);
+  });
+
+  describe('the account usage limit (factory-account-limit-pause, D6)', () => {
+    test('a triage thread the limit cut stops the step and stores no decision', async () => {
+      const { provider, stored } = triaging({
+        says: [],
+        threadFails: true,
+        lastTurns: { 'tri-1': { status: 'failed', accountLimit: true } },
+      });
+      const result = await provider.triage!({});
+      expect(result.ok).toBe(false);
+      expect(stored()).toBeUndefined();
+    });
+
+    test('any other failed triage thread still degrades to no contract', async () => {
+      const { provider, stored } = triaging({
+        says: [],
+        threadFails: true,
+        lastTurns: { 'tri-1': { status: 'failed', accountLimit: false } },
+      });
+      expect(await provider.triage!({})).toMatchObject({ ok: true, output: 'none' });
+      expect(stored()).toMatchObject({ decision: 'none', threadId: 'tri-1' });
+    });
+
+    test('a stored none from a triage thread that did not complete is triaged again (#130)', async () => {
+      const { provider, bodies, stored } = triaging({
+        says: [READY],
+        stored: { decision: 'none', at: '2026-11-22T09:00:00Z', threadId: 'tri-old' },
+        lastTurns: { 'tri-old': { status: 'failed', accountLimit: true } },
+        // The newest triage thread by title is still the old one: never adopted.
+        found: 'tri-old',
+      });
+      expect(await provider.triage!({})).toMatchObject({ ok: true, output: 'ready' });
+      expect(bodies).toHaveLength(1);
+      expect(stored()).toMatchObject({ decision: 'ready', threadId: 'tri-1' });
+    });
+
+    test('a stored none from a completed triage thread is kept', async () => {
+      const { provider, bodies } = triaging({
+        says: [],
+        stored: { decision: 'none', at: '2026-11-22T09:00:00Z', threadId: 'tri-old' },
+        lastTurns: { 'tri-old': { status: 'completed', accountLimit: false } },
+      });
+      expect(await provider.triage!({})).toMatchObject({ ok: true, output: 'none' });
+      expect(bodies).toEqual([]);
+    });
   });
 
   test('a triage agent that cannot start: the run goes on, and nothing is remembered', async () => {

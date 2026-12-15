@@ -100,6 +100,7 @@ export function createRunRoles(core: ActionCore, caps: RoleCapabilities, links: 
     overlapIgnoredPaths: paths.ignored,
     issueUpdatedAt: () => issue.updatedAt(),
     issueText: () => issue.text(),
+    lastTurn: (threadId) => threads.lastTurn(threadId),
     hold: paths.hold ?? undefined,
     mergedPathsSince: (at) => paths.mergedSince(at),
     split: issue.split ?? undefined,

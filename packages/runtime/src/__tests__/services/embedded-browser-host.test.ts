@@ -270,6 +270,53 @@ describe('BrowserHostPool host selection and disconnect fallback', () => {
 
     await pool.shutdownAll();
   });
+
+  test('moves to the desktop app opened after a headless host, once no session uses it', async () => {
+    let relayAvailable = false;
+    let hasSessions = false;
+    let triggerHeadlessExit: ((detail: string) => void) | null = null;
+    const exitEvents: string[] = [];
+
+    const pool = new BrowserHostPool({
+      onHostExit: (_userId, detail) => exitEvents.push(detail),
+      pageAudioMuted: () => true,
+      userHasSessions: () => hasSessions,
+      resolveDesktopRelay: async () =>
+        relayAvailable
+          ? {
+              target: { endpoint: 'http://127.0.0.1:45123/tok', port: 45123, instanceId: 'inst-1' },
+            }
+          : { target: null, reason: 'the desktop app is not running' },
+      connectEmbeddedHost: async (target) => createFakeHost('embedded', target.instanceId),
+      launchHeadlessHost: async (_userId, onExit) => {
+        triggerHeadlessExit = onExit;
+        return createFakeHost('headless');
+      },
+    });
+
+    const headless = await pool.hostFor('user-a');
+    expect(headless.kind).toBe('headless');
+
+    // The desktop app starts while another session still uses the headless host:
+    // that session keeps its browser.
+    relayAvailable = true;
+    hasSessions = true;
+    expect(await pool.hostFor('user-a')).toBe(headless);
+
+    // With no session left, the next host is the desktop app's browser.
+    hasSessions = false;
+    const embedded = await pool.hostFor('user-a');
+    expect(embedded.kind).toBe('embedded');
+    expect(headless.alive).toBe(false);
+    expect(pool.headlessReasonFor('user-a')).toBeNull();
+
+    // The replaced Chromium's late exit does not close the new host's sessions.
+    triggerHeadlessExit!('Chromium exited with code 0');
+    expect(exitEvents).toEqual([]);
+    expect(pool.currentHostFor('user-a')).toBe(embedded);
+
+    await pool.shutdownAll();
+  });
 });
 
 describe('embedded host profiles per funny user', () => {

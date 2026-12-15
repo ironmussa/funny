@@ -51,6 +51,8 @@ async function run(): Promise<void> {
       relay?.announceTab(tab);
     },
     onTabClosed: (targetId, profileKey) => relay?.notifyTabDestroyed(targetId, profileKey),
+    onDownloadEvent: (profileKey, method, params) =>
+      relay?.broadcastDownloadEvent(profileKey, method, params),
   });
 
   // HARNESS_PARK=1 leaves every tab parked off the window, as the app does for a

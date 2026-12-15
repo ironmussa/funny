@@ -398,11 +398,14 @@ function browserToolsSuite(engine: BrowserEngineKind): void {
       };
 
       // Headless Chrome's UI used to eat ~143px: frames came out 1920×937 and
-      // the panel stretched them, so clicks landed below the pointer.
-      expect(await lastFrameSize()).toEqual({ width: 1920, height: 1080 });
+      // the panel stretched them, so clicks landed below the pointer. The
+      // session starts at its host's default viewport (1920×1080 headless,
+      // 1280×800 in the desktop app).
+      const start = browserSessionManager.findByThread(ctx.userId, ctx.threadId)!.viewport;
+      expect(await lastFrameSize()).toEqual(start);
       unwrap(await browserResize(ctx, { width: 1280, height: 720 }));
       expect(await lastFrameSize()).toEqual({ width: 1280, height: 720 });
-      unwrap(await browserResize(ctx, { width: 1920, height: 1080 }));
+      unwrap(await browserResize(ctx, start));
     },
     60_000,
   );

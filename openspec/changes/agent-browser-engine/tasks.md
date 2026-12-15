@@ -50,7 +50,7 @@
 - [x] 7.1 Draw the agent's pointer and action effects inside the page through the panel's CDP client (init script reinstalled on every attach), fed by `emitPointer` / `emitAgentAction`, on both engines and both hosts; turn off the panel's HTML pointer when the page draws one; tests with real Chrome: the pointer is in a streamed frame at the click point, absent from `browser_snapshot`, and a click through it reaches the element below
 - [x] 7.2 Spike: attach an agent-browser daemon to an embedded tab through the desktop app's relay (`--cdp <relay> --pin-tab`, `tab <targetId>`); record which commands work (snapshot, click, fill, eval, console, errors, network, diff, highlight, vitals), which CDP methods the relay refuses, and how downloads and popups reach the runner; write the findings in `design.md` (D12)
 - [x] 7.3 The agent-browser engine opens a session in the embedded mode when the desktop app offers its relay (the app creates the tab, the session's daemon attaches to it), and in the headless mode otherwise; tests for the choice, for refusing any tab the app did not create for the session, and for closing
-- [ ] 7.4 Popups, downloads and page audio in the embedded mode, per the spike; the browser-tools integration suite runs the embedded mode where a desktop relay is available (or a fake relay in CI)
+- [x] 7.4 Popups, downloads and page audio in the embedded mode, per the spike; the browser-tools integration suite runs the embedded mode where a desktop relay is available (or a fake relay in CI)
 
 ## 8. Rollout and removal
 

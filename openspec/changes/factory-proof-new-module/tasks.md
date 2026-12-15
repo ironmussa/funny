@@ -17,7 +17,7 @@
 
 - [x] 3.1 Update `packages/workflows/defaults/prompts/implement.md` (design D5) and verify the workflows package's prompt tests pass, updating a snapshot or expectation that quotes the old line
 - [x] 3.2 Update the `ready` line of the triage prompt in `packages/server/src/services/factory/roles/factory-triage.ts` so likely paths name no test file that does not exist yet, and verify the triage prompt tests pass with an expectation for the new sentence
-- [ ] 3.3 Open a pull request in braindog_v3 that copies the new `implement.md` text into `.funny/workflows/prompts/implement.md` and adds `src/index.css` and `src/lib/runtime-style-properties.json` to `overlap_ignored_paths` in `.funny/factory.yaml`; verify the factory's flow check still reports the flow as ready
+- [x] 3.3 Open a pull request in braindog_v3 that copies the new `implement.md` text into `.funny/workflows/prompts/implement.md` and adds `src/index.css` and `src/lib/runtime-style-properties.json` to `overlap_ignored_paths` in `.funny/factory.yaml`; verify the factory's flow check still reports the flow as ready
 
 ## 4. Checks and measurement
 

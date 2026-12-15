@@ -232,12 +232,15 @@ export const FactoryPhaseCard = memo(function FactoryPhaseCard({
           />
         </div>
         {/* The title, small, up to two lines, in the foreground color for contrast: the link to the run's last thread. */}
-        <FactoryRunTitleLink
-          run={run}
-          className="text-foreground text-2xs leading-snug font-medium"
-        >
-          {factoryRunCardTitle(t, run, thread?.title)}
-        </FactoryRunTitleLink>
+        {/* Set apart from the top line. */}
+        <div className="pt-1">
+          <FactoryRunTitleLink
+            run={run}
+            className="text-foreground text-2xs leading-snug font-medium"
+          >
+            {factoryRunCardTitle(t, run, thread?.title)}
+          </FactoryRunTitleLink>
+        </div>
         <StoppedChips run={run} place={place} />
         <FactoryRunCardButtons run={run} actions={actions} />
       </div>

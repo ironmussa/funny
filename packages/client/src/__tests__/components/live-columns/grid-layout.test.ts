@@ -13,6 +13,7 @@ import {
   withThreadInColumnAt,
   withThreadInFirstCell,
   withEmptiedColumnClosed,
+  withThreadDroppedOnCell,
   withThreadInNewColumn,
 } from '@/components/live-columns/grid-layout';
 import {
@@ -278,5 +279,26 @@ describe('withEmptiedColumnClosed', () => {
     const closed = withEmptiedColumnClosed({ '0': 'a' }, { '1': 'p1' }, 1, 2, 1);
     expect(closed.removed).toBeNull();
     expect(closed.cols).toBe(2);
+  });
+});
+
+// Regression: dragging a thread out of its column left that column empty.
+describe('withThreadDroppedOnCell', () => {
+  test('reports the column the thread left', () => {
+    expect(withThreadDroppedOnCell({ '0': 'a', '2': 'c' }, 'c', 1, 3)).toEqual({
+      cells: { '0': 'a', '1': 'c' },
+      sourceCol: 2,
+    });
+  });
+
+  test('swaps with the thread in the target cell', () => {
+    expect(withThreadDroppedOnCell({ '0': 'a', '1': 'b' }, 'a', 1, 2).cells).toEqual({
+      '0': 'b',
+      '1': 'a',
+    });
+  });
+
+  test('a thread from outside the grid has no source column', () => {
+    expect(withThreadDroppedOnCell({}, 'x', 0, 2).sourceCol).toBeNull();
   });
 });

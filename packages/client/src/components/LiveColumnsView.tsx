@@ -319,10 +319,14 @@ export function LiveColumnsView() {
   useGridUrlSelection(gridSelectedThreadId);
 
   const isDragging = useGridDragMonitor({
+    gridCells,
+    pendingProjectByCell,
     gridCols,
+    gridRows,
     setGridCells,
     setPendingProjectByCell,
     onInsertColumn: insertColumnAt,
+    onRemoveColumn: removeColumnAt,
   });
 
   // The project scope picked in the sidebar narrows the grid as it narrows the thread list.

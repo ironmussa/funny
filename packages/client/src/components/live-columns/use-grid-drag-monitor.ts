@@ -2,28 +2,95 @@ import { monitorForElements } from '@atlaskit/pragmatic-drag-and-drop/element/ad
 import { useEffect, useState, type Dispatch, type SetStateAction } from 'react';
 
 import { GRID_COLS_KEY } from '@/components/live-columns/grid-constants';
-import { withInsertedColumn } from '@/components/live-columns/grid-layout';
+import {
+  withEmptiedColumnClosed,
+  withInsertedColumn,
+  withThreadDroppedOnCell,
+} from '@/components/live-columns/grid-layout';
+import { useStableCallback } from '@/hooks/use-stable-callback';
+import { createClientLogger } from '@/lib/client-logger';
 import type { GridCellAssignments } from '@/lib/grid-storage';
 
+const log = createClientLogger('LiveColumnsView');
+
+type GridDropTarget = { kind: 'cell'; cellIndex: number } | { kind: 'insert'; insertIndex: number };
+
 interface GridDragMonitorInput {
+  gridCells: GridCellAssignments;
+  pendingProjectByCell: Record<number, string>;
   gridCols: number;
+  gridRows: number;
   setGridCells: Dispatch<SetStateAction<GridCellAssignments>>;
   setPendingProjectByCell: Dispatch<SetStateAction<Record<number, string>>>;
   onInsertColumn: (insertIndex: number) => void;
+  onRemoveColumn: (col: number) => void;
 }
 
 /**
  * Moves grid threads on drop: onto a cell (swapping with its thread when the
- * drag started inside the grid) or into a new column. Returns whether a grid
- * thread is being dragged.
+ * drag started inside the grid) or into a new column. The column the thread
+ * left closes when nothing is left in it, as "Remove from grid" does, so a
+ * move never leaves an empty column behind. Returns whether a grid thread is
+ * being dragged.
  */
 export function useGridDragMonitor({
+  gridCells,
+  pendingProjectByCell,
   gridCols,
+  gridRows,
   setGridCells,
   setPendingProjectByCell,
   onInsertColumn,
+  onRemoveColumn,
 }: GridDragMonitorInput) {
   const [isDragging, setIsDragging] = useState(false);
+
+  /** Commit a move whose source column (in a `cols`-column layout) may now be empty. */
+  const commit = useStableCallback(
+    (
+      cells: GridCellAssignments,
+      pending: Record<number, string>,
+      cols: number,
+      sourceCol: number | null,
+    ) => {
+      const closed =
+        sourceCol === null
+          ? { cells, pending, cols, removed: null }
+          : withEmptiedColumnClosed(cells, pending, sourceCol, cols, gridRows);
+      setGridCells(closed.cells);
+      setPendingProjectByCell(closed.pending);
+      if (closed.removed !== null) {
+        onRemoveColumn(closed.removed);
+        log.info({ col: closed.removed }, 'grid.close_column_left_by_drag');
+      }
+      if (closed.cols !== gridCols) localStorage.setItem(GRID_COLS_KEY, String(closed.cols));
+    },
+  );
+
+  const onDrop = useStableCallback((threadId: string, target: GridDropTarget) => {
+    if (target.kind === 'cell') {
+      const dropped = withThreadDroppedOnCell(gridCells, threadId, target.cellIndex, gridCols);
+      commit(dropped.cells, pendingProjectByCell, gridCols, dropped.sourceCol);
+      return;
+    }
+
+    const { insertIndex } = target;
+    const sourceKey = Object.keys(gridCells).find((key) => gridCells[key] === threadId);
+    const oldSourceCol = sourceKey === undefined ? null : Number(sourceKey) % gridCols;
+    const withoutSource = Object.fromEntries(
+      Object.entries(gridCells).filter(([, val]) => val !== threadId),
+    );
+    const cells = {
+      ...withInsertedColumn(withoutSource, insertIndex, gridCols),
+      [String(insertIndex)]: threadId,
+    };
+    const pending = withInsertedColumn(pendingProjectByCell, insertIndex, gridCols);
+    onInsertColumn(insertIndex);
+    // The source column shifts one step right when the new one went before it.
+    const sourceCol =
+      oldSourceCol === null || oldSourceCol < insertIndex ? oldSourceCol : oldSourceCol + 1;
+    commit(cells, pending, gridCols + 1, sourceCol);
+  });
 
   useEffect(() => {
     return monitorForElements({
@@ -35,64 +102,21 @@ export function useGridDragMonitor({
         if (source.data.type !== 'grid-thread') return;
         const targets = location.current.dropTargets;
         if (!targets.length) return;
-
-        const targetData = targets[0].data;
+        const data = targets[0].data;
         // SAFETY: every 'grid-thread' draggable (ThreadColumn, useGridThreadDrag)
         // puts the thread id string in `threadId`.
         const threadId = source.data.threadId as string;
-
-        if (targetData.type === 'grid-cell') {
+        if (data.type === 'grid-cell') {
           // SAFETY: GridCellDropTarget's 'grid-cell' data carries its `cellIndex: number` prop.
-          const cellIndex = targetData.cellIndex as number;
-          setGridCells((prev) => {
-            const updated = { ...prev };
-
-            // Find the source cell index if it was already in the grid
-            let sourceKey: string | undefined;
-            for (const [key, val] of Object.entries(updated)) {
-              if (val === threadId) {
-                sourceKey = key;
-                delete updated[key];
-              }
-            }
-
-            // If the target cell already has a thread, and we are dragging from within the grid,
-            // swap them. Otherwise, just overwrite/place.
-            const existingThreadId = updated[String(cellIndex)];
-            if (existingThreadId && sourceKey) {
-              updated[sourceKey] = existingThreadId;
-            }
-
-            updated[String(cellIndex)] = threadId;
-            return updated;
-          });
-          return;
-        }
-
-        if (targetData.type === 'grid-col-insert') {
+          onDrop(threadId, { kind: 'cell', cellIndex: data.cellIndex as number });
+        } else if (data.type === 'grid-col-insert') {
           // SAFETY: GridColumnInsertDropTarget's 'grid-col-insert' data carries its
           // `insertIndex: number` prop.
-          const insertIndex = targetData.insertIndex as number;
-          const oldCols = gridCols;
-          const newCols = oldCols + 1;
-          setGridCells((prev) => {
-            const withoutSource = Object.fromEntries(
-              Object.entries(prev).filter(([, val]) => val !== threadId),
-            );
-            return {
-              ...withInsertedColumn(withoutSource, insertIndex, oldCols),
-              [String(insertIndex)]: threadId,
-            };
-          });
-          setPendingProjectByCell((prevPending) =>
-            withInsertedColumn(prevPending, insertIndex, oldCols),
-          );
-          onInsertColumn(insertIndex);
-          localStorage.setItem(GRID_COLS_KEY, String(newCols));
+          onDrop(threadId, { kind: 'insert', insertIndex: data.insertIndex as number });
         }
       },
     });
-  }, [gridCols, setGridCells, setPendingProjectByCell, onInsertColumn]);
+  }, [onDrop]);
 
   return isDragging;
 }

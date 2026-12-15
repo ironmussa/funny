@@ -62,6 +62,40 @@ export function withEmptiedColumnClosed(
 }
 
 /**
+ * A thread dropped on cell `cellIndex`: it leaves the cell it was in, and a
+ * thread already in the target takes that cell when the dragged one came from
+ * the grid (a swap). Answers the new cells and the column the thread left
+ * (null when it came from outside the grid).
+ */
+export interface CellDrop {
+  cells: GridCellAssignments;
+  sourceCol: number | null;
+}
+
+export function withThreadDroppedOnCell(
+  cells: GridCellAssignments,
+  threadId: string,
+  cellIndex: number,
+  cols: number,
+): CellDrop {
+  const updated = { ...cells };
+  let sourceKey: string | undefined;
+  for (const [key, val] of Object.entries(updated)) {
+    if (val === threadId) {
+      sourceKey = key;
+      delete updated[key];
+    }
+  }
+  const existingThreadId = updated[String(cellIndex)];
+  if (existingThreadId && sourceKey) updated[sourceKey] = existingThreadId;
+  updated[String(cellIndex)] = threadId;
+  return {
+    cells: updated,
+    sourceCol: sourceKey === undefined ? null : Number(sourceKey) % cols,
+  };
+}
+
+/**
  * Inserts an empty column at `insertIndex` into a cell-index → value map laid
  * out with `oldCols` columns, shifting columns at or to the right of
  * `insertIndex` one step right.

@@ -42,6 +42,11 @@ const apiClient = createApiClient({
     recordSuccess: () => useCircuitBreakerStore.getState().recordSuccess(),
   },
   onUnauthorized: emitUnauthorized,
+  // A hidden tab throttles timers, which would read as slow handling.
+  nextTask: (callback) => {
+    if (document.visibilityState === 'hidden') return;
+    setTimeout(callback, 0);
+  },
   networkFriendlyMessage: () =>
     i18n.t('errors.networkError', {
       defaultValue: 'Unable to reach the server. Check your connection and try again.',

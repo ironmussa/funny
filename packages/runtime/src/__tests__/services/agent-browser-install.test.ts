@@ -19,10 +19,13 @@ import {
 const TOOLS = '/tools';
 const BROWSERS = `${TOOLS}/.agent-browser/browsers`;
 
-function fakeFs(files: string[]): InstallFs & { files: Set<string> } {
+function fakeFs(files: string[]): InstallFs & { files: Set<string>; dirs: string[] } {
   const set = new Set(files);
+  const dirs: string[] = [];
   return {
     files: set,
+    dirs,
+    ensureDir: (dir) => dirs.push(dir),
     exists: (path) => set.has(path),
     list: (dir) => {
       const prefix = `${dir}/`;
@@ -41,7 +44,7 @@ interface Recorder {
 }
 
 function deps(
-  fs: InstallFs & { files: Set<string> },
+  fs: InstallFs & { files: Set<string>; dirs: string[] },
   answers: Record<string, ProcessResult | ((fs: Set<string>) => ProcessResult)>,
 ): InstallDeps & Recorder {
   const calls: string[][] = [];
@@ -125,7 +128,8 @@ describe('installAgentBrowser', () => {
   });
 
   test('downloads Chrome with HOME at the tools directory, as an activity', async () => {
-    const d = deps(fakeFs([]), {
+    const fs = fakeFs([]);
+    const d = deps(fs, {
       '--version': version,
       install: (files) => {
         files.add(`${BROWSERS}/chrome-159.0.8154.59/chrome`);
@@ -135,6 +139,8 @@ describe('installAgentBrowser', () => {
     const result = await installAgentBrowser('u1', d);
     expect(result._unsafeUnwrap().chrome).toBe(`${BROWSERS}/chrome-159.0.8154.59/chrome`);
     expect(d.calls[1]).toEqual(['install', `HOME=${TOOLS}`]);
+    // agent-browser hangs when its HOME does not exist.
+    expect(fs.dirs).toEqual([TOOLS]);
     expect(d.activity).toEqual({
       kind: 'browser.install',
       steps: ['Downloading Chrome for Testing'],

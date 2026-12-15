@@ -27,3 +27,28 @@ export const boxDataSchema = z.object({
   width: z.number(),
   height: z.number(),
 });
+
+/** `open <url>`. */
+export const openDataSchema = z.object({
+  url: z.string(),
+  title: z.string().optional(),
+  targetId: z.string().optional(),
+});
+
+/** `get cdp-url`: the browser's DevTools WebSocket URL (D3). */
+export const cdpUrlDataSchema = z.object({ cdpUrl: z.string().startsWith('ws://') });
+
+/** `tab new <url>`. */
+export const tabNewDataSchema = z.object({
+  tabId: z.string(),
+  targetId: z.string(),
+  url: z.string(),
+});
+
+/** Commands whose `data` funny does not read (`close`, `tab close`, …). */
+export const ignoredDataSchema = z.unknown();
+
+/** `tab list`. */
+export const tabListDataSchema = z.object({
+  tabs: z.array(z.object({ targetId: z.string(), url: z.string() })),
+});

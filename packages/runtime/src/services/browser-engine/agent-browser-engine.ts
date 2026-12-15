@@ -1,0 +1,492 @@
+/**
+ * @domain subdomain: Browser Automation
+ * @domain subdomain-type: supporting
+ * @domain type: app-service
+ * @domain layer: application
+ * @domain depends: AgentBrowserCli
+ *
+ * Browser sessions on agent-browser daemons (openspec `agent-browser-engine`,
+ * D3, D7):
+ *
+ * - A persistent session is a daemon of its own attached over CDP to the
+ *   user's Chrome, in a tab pinned to it (`--cdp <url> --pin-tab tab new`).
+ *   The Chrome belongs to the user's HOST daemon (`--profile`), started with
+ *   the first persistent session and closed with the last one: Chrome locks a
+ *   profile to one process, so this is how a user's sessions share logins.
+ * - An ephemeral session is a daemon with its own Chrome and no profile.
+ * - A read-only thread's session runs under an action policy that denies
+ *   downloads and uploads.
+ *
+ * Every name, directory and flag comes from the user id and the session id
+ * the runner already trusts; nothing comes from the agent. Sessions close on
+ * request, with their thread, on runner shutdown, or as idle by the same rules
+ * as the Playwright engine (`closesAsIdle`); each daemon also has an idle
+ * timeout above those rules, so a daemon the runner lost track of still ends.
+ */
+
+import { chmodSync, mkdirSync, writeFileSync } from 'fs';
+import { join } from 'path';
+
+import { errAsync, okAsync, ResultAsync } from 'neverthrow';
+import type { z } from 'zod';
+
+import { DATA_DIR } from '../../lib/data-dir.js';
+import { log } from '../../lib/logger.js';
+import { metric } from '../../lib/telemetry.js';
+import type { BrowserToolError } from '../browser-automation/browser-tools.js';
+import { downloadsDirFor } from '../browser-session/downloads.js';
+import { closesAsIdle, threadAgentRunning } from '../browser-session/idle-rules.js';
+import { MAX_SESSIONS } from '../browser-session/session-record.js';
+import { type AgentBrowserInstall, ensureAgentBrowser } from './agent-browser-install.js';
+import {
+  cdpUrlDataSchema,
+  ignoredDataSchema,
+  openDataSchema,
+  tabListDataSchema,
+  tabNewDataSchema,
+} from './agent-browser-schemas.js';
+import {
+  daemonSessionName,
+  runAgentBrowser,
+  userBrowserDir,
+  type RunAgentBrowserOptions,
+} from './agent-browser.js';
+import type {
+  BrowserEngine,
+  BrowserEngineSession,
+  EngineCloseReason,
+  OpenEngineSessionOptions,
+} from './engine.js';
+
+const NS = 'agent-browser-engine';
+/** The daemon of a user's Chrome and persistent profile (D3). */
+const HOST_SESSION = 'host';
+/** Same cap as the Playwright engine's snapshots (`browser-tools.ts`). */
+const MAX_OUTPUT_CHARS = 40_000;
+/** Above funny's own idle rules (30 min with a panel), so those decide first. */
+const SESSION_DAEMON_IDLE = '45m';
+/** Denied for read-only threads (D7). */
+const READ_ONLY_POLICY = { default: 'allow', deny: ['download', 'upload'] };
+
+/** One open session and what the engine needs to drive and close it. */
+export interface AgentBrowserSession extends BrowserEngineSession {
+  /** The daemon's session name (`s<hash>`). */
+  daemon: string;
+  /** Flags passed with every command, so a restarted daemon comes back the same. */
+  flags: string[];
+  readOnly: boolean;
+  targetId: string | null;
+  panelAttached: boolean;
+  lastHeartbeat: number;
+  lastAgentActivity: number;
+  lastUserActivity: number;
+}
+
+interface UserHost {
+  cdpUrl: string;
+  /** The host's own blank tab, kept so Chrome never runs out of tabs. */
+  targetId: string | null;
+  options: RunAgentBrowserOptions;
+}
+
+interface OpenedTab {
+  flags: string[];
+  targetId: string | null;
+  url: string;
+}
+
+type RunCommand = <S extends z.ZodType>(
+  args: string[],
+  schema: S,
+  options: RunAgentBrowserOptions,
+) => ResultAsync<z.output<S>, BrowserToolError>;
+
+export interface AgentBrowserEngineDeps {
+  run: RunCommand;
+  install: (userId: string) => ResultAsync<AgentBrowserInstall, BrowserToolError>;
+  dataDir: string;
+  now: () => number;
+  agentRunning: (threadId: string) => boolean;
+  /** Writes an owner-only file (the read-only action policy). */
+  writePrivateFile: (path: string, content: string) => void;
+  /** A session ended without its caller asking (idle, its browser gone). */
+  onClosed: (session: AgentBrowserSession, reason: EngineCloseReason) => void;
+}
+
+function writePrivateFile(path: string, content: string): void {
+  mkdirSync(join(path, '..'), { recursive: true, mode: 0o700 });
+  writeFileSync(path, content, { mode: 0o600 });
+  chmodSync(path, 0o600);
+}
+
+const defaultDeps = (): AgentBrowserEngineDeps => ({
+  run: runAgentBrowser,
+  install: ensureAgentBrowser,
+  dataDir: DATA_DIR,
+  now: Date.now,
+  agentRunning: threadAgentRunning,
+  writePrivateFile,
+  onClosed: () => {},
+});
+
+/** The directories and files of one user's browser on this runner. */
+export function agentBrowserPaths(userId: string, dataDir: string) {
+  const base = userBrowserDir(userId, dataDir);
+  return {
+    profile: join(base, 'profile'),
+    downloads: downloadsDirFor(userId, dataDir),
+    readOnlyPolicy: join(base, 'read-only-policy.json'),
+  };
+}
+
+export class AgentBrowserEngine implements BrowserEngine {
+  readonly kind = 'agent-browser' as const;
+  private readonly deps: AgentBrowserEngineDeps;
+  private readonly sessions = new Map<string, AgentBrowserSession>();
+  private readonly opening = new Map<string, Promise<unknown>>();
+  /** One host start per user at a time; cleared when the host closes or dies. */
+  private readonly hosts = new Map<string, ResultAsync<UserHost, BrowserToolError>>();
+  /** Persistent opens of a user, one at a time (see `openAttached`). */
+  private readonly attachQueue = new Map<string, Promise<unknown>>();
+
+  constructor(deps: Partial<AgentBrowserEngineDeps> = {}) {
+    this.deps = { ...defaultDeps(), ...deps };
+  }
+
+  get(userId: string, sessionId: string): AgentBrowserSession | null {
+    const session = this.sessions.get(sessionId);
+    return session && session.userId === userId ? session : null;
+  }
+
+  private user(userId: string) {
+    return { userId, dataDir: this.deps.dataDir };
+  }
+
+  open(
+    userId: string,
+    sessionId: string,
+    options: OpenEngineSessionOptions,
+  ): ResultAsync<AgentBrowserSession, BrowserToolError> {
+    const existing = this.sessions.get(sessionId);
+    if (existing) {
+      // A session id never reaches another user's daemon.
+      if (existing.userId !== userId) {
+        return errAsync({ code: 'no-browser-session', message: 'No such browser session.' });
+      }
+      return okAsync(existing);
+    }
+    const inFlight = this.opening.get(sessionId);
+    if (inFlight) {
+      return ResultAsync.fromSafePromise(inFlight).andThen(() =>
+        this.open(userId, sessionId, options),
+      );
+    }
+    if (this.sessions.size >= MAX_SESSIONS) {
+      return errAsync({
+        code: 'too-many-sessions',
+        message: `too-many-sessions: at most ${MAX_SESSIONS} browser sessions run on this runner.`,
+      });
+    }
+    const creating = this.create(userId, sessionId, options);
+    const settled = Promise.resolve(creating).then(() => undefined);
+    this.opening.set(sessionId, settled);
+    void settled.then(() => {
+      if (this.opening.get(sessionId) === settled) this.opening.delete(sessionId);
+    });
+    return creating;
+  }
+
+  private create(
+    userId: string,
+    sessionId: string,
+    options: OpenEngineSessionOptions,
+  ): ResultAsync<AgentBrowserSession, BrowserToolError> {
+    const readOnly = options.readOnly === true;
+    const persistent = options.ephemeral !== true;
+    const daemon = daemonSessionName(sessionId);
+    return this.deps
+      .install(userId)
+      .andThen((install) =>
+        this.sessionFlags(userId, readOnly).map((flags) => ({ install, flags })),
+      )
+      .andThen(({ install, flags }) =>
+        persistent
+          ? this.openAttached(userId, install, daemon, flags, options.url)
+          : this.openOwn(userId, install, daemon, flags, options.url),
+      )
+      .map(({ flags, targetId, url }) => {
+        const now = this.deps.now();
+        const session: AgentBrowserSession = {
+          sessionId,
+          userId,
+          threadId: options.threadId,
+          url,
+          persistent,
+          daemon,
+          flags,
+          readOnly,
+          targetId,
+          panelAttached: options.origin === 'panel',
+          lastHeartbeat: now,
+          lastAgentActivity: options.origin === 'agent' ? now : 0,
+          lastUserActivity: options.origin === 'panel' ? now : 0,
+        };
+        this.sessions.set(sessionId, session);
+        metric('browser_session.opened', 1, {
+          type: 'sum',
+          attributes: { engine: 'agent-browser', persistent: String(persistent) },
+        });
+        log.info('Opened browser session', {
+          namespace: NS,
+          sessionId,
+          userId,
+          persistent,
+          readOnly,
+        });
+        return session;
+      })
+      .mapErr((error) => {
+        log.warn('Could not open browser session', {
+          namespace: NS,
+          sessionId,
+          userId,
+          code: error.code,
+          error: error.message,
+        });
+        return error;
+      });
+  }
+
+  /** Flags every session daemon gets; read-only adds the action policy (D7). */
+  private sessionFlags(userId: string, readOnly: boolean): ResultAsync<string[], BrowserToolError> {
+    const flags = [
+      '--content-boundaries',
+      '--max-output',
+      String(MAX_OUTPUT_CHARS),
+      '--no-auto-dialog',
+      '--idle-timeout',
+      SESSION_DAEMON_IDLE,
+    ];
+    if (!readOnly) return okAsync(flags);
+    const policyPath = agentBrowserPaths(userId, this.deps.dataDir).readOnlyPolicy;
+    try {
+      this.deps.writePrivateFile(policyPath, JSON.stringify(READ_ONLY_POLICY));
+    } catch (cause) {
+      return errAsync({
+        code: 'browser-unavailable',
+        message: `Could not write the read-only browser policy: ${cause instanceof Error ? cause.message : String(cause)}`,
+      });
+    }
+    return okAsync([...flags, '--action-policy', policyPath]);
+  }
+
+  /** An ephemeral session: its own Chrome, no profile. */
+  private openOwn(
+    userId: string,
+    install: AgentBrowserInstall,
+    daemon: string,
+    sessionFlags: string[],
+    url: string,
+  ) {
+    const flags = [
+      ...sessionFlags,
+      '--executable-path',
+      install.chrome,
+      '--download-path',
+      agentBrowserPaths(userId, this.deps.dataDir).downloads,
+    ];
+    return this.deps
+      .run(['open', url || 'about:blank'], openDataSchema, {
+        user: this.user(userId),
+        session: daemon,
+        flags,
+      })
+      .map((opened) => ({ flags, targetId: opened.targetId ?? null, url: opened.url }));
+  }
+
+  /**
+   * A persistent session: a tab of the user's Chrome, pinned to its own
+   * daemon. One at a time per user, so the stray-tab cleanup after one attach
+   * never closes the tab another attach is opening.
+   */
+  private openAttached(
+    userId: string,
+    install: AgentBrowserInstall,
+    daemon: string,
+    sessionFlags: string[],
+    url: string,
+  ): ResultAsync<OpenedTab, BrowserToolError> {
+    const previous = this.attachQueue.get(userId) ?? Promise.resolve();
+    const next = previous.then(() => this.attach(userId, install, daemon, sessionFlags, url));
+    const settled = next.then(() => undefined);
+    this.attachQueue.set(userId, settled);
+    void settled.then(() => {
+      if (this.attachQueue.get(userId) === settled) this.attachQueue.delete(userId);
+    });
+    return new ResultAsync(next);
+  }
+
+  private attach(
+    userId: string,
+    install: AgentBrowserInstall,
+    daemon: string,
+    sessionFlags: string[],
+    url: string,
+    retried = false,
+  ): ResultAsync<OpenedTab, BrowserToolError> {
+    return this.hostFor(userId, install).andThen((host) => {
+      const flags = [...sessionFlags, '--cdp', host.cdpUrl, '--pin-tab'];
+      return this.deps
+        .run(['tab', 'new', url || 'about:blank'], tabNewDataSchema, {
+          user: this.user(userId),
+          session: daemon,
+          flags,
+        })
+        .andThen((tab) =>
+          this.closeStrayTabs(userId, host, tab.targetId).map(() => ({
+            flags,
+            targetId: tab.targetId,
+            url: tab.url,
+          })),
+        )
+        .orElse((error) => {
+          // The user's Chrome went away (closed, crashed): start it again once.
+          if (retried || error.code !== 'no-browser-session') return errAsync(error);
+          this.hosts.delete(userId);
+          return this.attach(userId, install, daemon, sessionFlags, url, true);
+        });
+    });
+  }
+
+  /**
+   * Attaching a daemon over CDP leaves an empty `about:blank` tab behind
+   * (spike, 0.45.1). Close the blank tabs that are neither the host's own nor
+   * a session's. Best effort: a tab left open is only memory.
+   */
+  private closeStrayTabs(
+    userId: string,
+    host: UserHost,
+    newTarget: string,
+  ): ResultAsync<void, never> {
+    const keep = new Set<string>([newTarget]);
+    if (host.targetId) keep.add(host.targetId);
+    for (const s of this.sessions.values()) {
+      if (s.userId === userId && s.targetId) keep.add(s.targetId);
+    }
+    return this.deps
+      .run(['tab', 'list'], tabListDataSchema, host.options)
+      .andThen(({ tabs }) => {
+        const stray = tabs.filter((t) => t.url === 'about:blank' && !keep.has(t.targetId));
+        return ResultAsync.combine(
+          stray.map((t) =>
+            this.deps.run(['tab', 'close', t.targetId], ignoredDataSchema, host.options),
+          ),
+        );
+      })
+      .map(() => undefined)
+      .orElse((error) => {
+        log.debug('Could not close stray browser tabs', {
+          namespace: NS,
+          userId,
+          error: error.message,
+        });
+        return okAsync(undefined);
+      });
+  }
+
+  private hostFor(
+    userId: string,
+    install: AgentBrowserInstall,
+  ): ResultAsync<UserHost, BrowserToolError> {
+    const known = this.hosts.get(userId);
+    if (known) return known;
+    const paths = agentBrowserPaths(userId, this.deps.dataDir);
+    const options: RunAgentBrowserOptions = {
+      user: this.user(userId),
+      session: HOST_SESSION,
+      // No idle timeout: the host's own commands stop after it starts, while its tabs are in use.
+      flags: [
+        '--executable-path',
+        install.chrome,
+        '--profile',
+        paths.profile,
+        '--download-path',
+        paths.downloads,
+        '--no-auto-dialog',
+      ],
+    };
+    const starting = this.deps
+      .run(['open', 'about:blank'], openDataSchema, options)
+      .andThen((opened) =>
+        this.deps
+          .run(['get', 'cdp-url'], cdpUrlDataSchema, options)
+          .map(({ cdpUrl }): UserHost => ({ cdpUrl, targetId: opened.targetId ?? null, options })),
+      )
+      .mapErr((error) => {
+        // A host that started but cannot be attached to must not keep the profile locked.
+        this.hosts.delete(userId);
+        void this.deps.run(['close'], ignoredDataSchema, {
+          user: this.user(userId),
+          session: HOST_SESSION,
+        });
+        return error;
+      });
+    this.hosts.set(userId, starting);
+    return starting;
+  }
+
+  async close(userId: string, sessionId: string, reason: EngineCloseReason): Promise<void> {
+    const session = this.get(userId, sessionId);
+    if (!session) return;
+    this.sessions.delete(sessionId);
+    const options = { user: this.user(userId), session: session.daemon, flags: session.flags };
+    if (session.persistent) {
+      // Close the session's own tab first: the daemon's close detaches from the user's Chrome.
+      await this.deps.run(['tab', 'close'], ignoredDataSchema, options);
+    }
+    await this.deps.run(['close'], ignoredDataSchema, options);
+    log.info('Closed browser session', { namespace: NS, sessionId, userId, reason });
+    metric('browser_session.closed', 1, {
+      type: 'sum',
+      attributes: { engine: 'agent-browser', reason },
+    });
+    if (session.persistent) await this.closeHostIfUnused(userId);
+  }
+
+  private async closeHostIfUnused(userId: string): Promise<void> {
+    if ([...this.sessions.values()].some((s) => s.userId === userId && s.persistent)) return;
+    if (!this.hosts.has(userId)) return;
+    this.hosts.delete(userId);
+    await this.deps.run(['close'], ignoredDataSchema, {
+      user: this.user(userId),
+      session: HOST_SESSION,
+    });
+  }
+
+  async closeForThread(userId: string, threadId: string): Promise<void> {
+    const ids: string[] = [];
+    for (const s of this.sessions.values()) {
+      if (s.userId === userId && s.threadId === threadId) ids.push(s.sessionId);
+    }
+    for (const id of ids) await this.close(userId, id, 'thread-closed');
+  }
+
+  async closeAll(): Promise<void> {
+    const open = [...this.sessions.values()];
+    await Promise.all(open.map((s) => this.close(s.userId, s.sessionId, 'shutdown')));
+    const users = [...this.hosts.keys()];
+    await Promise.all(users.map((userId) => this.closeHostIfUnused(userId)));
+  }
+
+  /** Close the thread-bound sessions that are idle by `closesAsIdle`. */
+  async reap(): Promise<void> {
+    const now = this.deps.now();
+    const idle = [...this.sessions.values()].filter(
+      (s) => s.threadId !== null && closesAsIdle(s, now, this.deps.agentRunning),
+    );
+    for (const session of idle) {
+      await this.close(session.userId, session.sessionId, 'idle');
+      this.deps.onClosed(session, 'idle');
+    }
+  }
+}

@@ -1,0 +1,370 @@
+/**
+ * Sessions on the agent-browser engine against a fake `agent-browser`
+ * (openspec `agent-browser-engine`, 3.1 to 3.3): the user's host daemon and
+ * attached tabs, ephemeral daemons, close and idle close, isolation between
+ * users, and the read-only action policy.
+ */
+import { afterAll, beforeAll, beforeEach, describe, expect, test } from 'bun:test';
+import {
+  chmodSync,
+  existsSync,
+  mkdtempSync,
+  readFileSync,
+  rmSync,
+  statSync,
+  writeFileSync,
+} from 'fs';
+import { tmpdir } from 'os';
+import { join } from 'path';
+
+import { okAsync } from 'neverthrow';
+
+import {
+  agentBrowserPaths,
+  AgentBrowserEngine,
+  type AgentBrowserSession,
+} from '../../services/browser-engine/agent-browser-engine.js';
+import {
+  daemonSessionName,
+  resetAgentBrowserBinary,
+  socketDirFor,
+} from '../../services/browser-engine/agent-browser.js';
+
+let dir: string;
+let callLog: string;
+let failFile: string;
+const CDP = 'ws://127.0.0.1:9222/devtools/browser/abc';
+
+interface Call {
+  argv: string[];
+  session: string;
+  command: string;
+  socketDir: string;
+}
+
+function calls(): Call[] {
+  const lines = readFileSync(callLog, 'utf8').trim().split('\n').filter(Boolean);
+  const out: Call[] = [];
+  for (let i = 0; i + 1 < lines.length; i += 2) {
+    const argv = lines[i]!.split(' ');
+    const session = argv[argv.indexOf('--session') + 1]!;
+    const command = argv.find((a) => ['open', 'get', 'tab', 'close'].includes(a))!;
+    const rest = argv.slice(argv.indexOf(command)).filter((a) => a !== '--json');
+    out.push({ argv, session, command: rest.slice(0, 2).join(' '), socketDir: lines[i + 1]! });
+  }
+  return out;
+}
+
+function flagValue(call: Call, flag: string): string | undefined {
+  const i = call.argv.indexOf(flag);
+  return i >= 0 ? call.argv[i + 1] : undefined;
+}
+
+beforeAll(() => {
+  dir = mkdtempSync(join(tmpdir(), 'funny-ab-engine-'));
+  callLog = join(dir, 'calls.log');
+  failFile = join(dir, 'fail-tab-new');
+  const bin = join(dir, 'agent-browser');
+  writeFileSync(
+    bin,
+    `#!/bin/sh
+echo "$*" >> "${callLog}"
+echo "$AGENT_BROWSER_SOCKET_DIR" >> "${callLog}"
+for a in "$@"; do
+  case "$a" in
+    open) echo '{"success":true,"data":{"url":"about:blank","targetId":"T-open"},"error":null}'; exit 0 ;;
+    get) if [ -f "${dir}/fail-get" ]; then rm "${dir}/fail-get"; echo '{"success":false,"data":null,"error":"boom"}'; exit 1; fi
+         echo '{"success":true,"data":{"cdpUrl":"${CDP}"},"error":null}'; exit 0 ;;
+    tab)
+      case "$*" in
+        *"tab new"*)
+          if [ -f "${failFile}" ]; then rm "${failFile}"; echo '{"success":false,"data":null,"error":"CDP connection failed: refused"}'; exit 1; fi
+          eval "last=\\\${$(($# - 1))}"; echo "{\\"success\\":true,\\"data\\":{\\"tabId\\":\\"t2\\",\\"targetId\\":\\"T-tab\\",\\"url\\":\\"$last\\"},\\"error\\":null}"; exit 0 ;;
+        *"tab list"*) echo '{"success":true,"data":{"tabs":[{"targetId":"T-open","url":"about:blank"},{"targetId":"T-stray","url":"about:blank"},{"targetId":"T-tab","url":"https://example.com"}]},"error":null}'; exit 0 ;;
+        *) echo '{"success":true,"data":null,"error":null}'; exit 0 ;;
+      esac ;;
+    close) echo '{"success":true,"data":null,"error":null}'; exit 0 ;;
+  esac
+done
+echo '{"success":false,"data":null,"error":"unknown command"}'; exit 1
+`,
+  );
+  chmodSync(bin, 0o755);
+  process.env.FUNNY_AGENT_BROWSER_BIN = bin;
+  resetAgentBrowserBinary();
+});
+
+afterAll(() => {
+  delete process.env.FUNNY_AGENT_BROWSER_BIN;
+  resetAgentBrowserBinary();
+  rmSync(dir, { recursive: true, force: true });
+});
+
+let now = 1_000_000;
+let running = new Set<string>();
+let closedEvents: Array<{ id: string; reason: string }> = [];
+
+function engine(): AgentBrowserEngine {
+  return new AgentBrowserEngine({
+    dataDir: join(dir, 'data'),
+    install: () => okAsync({ binary: 'unused', chrome: '/opt/chrome/chrome' }),
+    now: () => now,
+    agentRunning: (threadId) => running.has(threadId),
+    onClosed: (s: AgentBrowserSession, reason) => closedEvents.push({ id: s.sessionId, reason }),
+  });
+}
+
+beforeEach(() => {
+  writeFileSync(callLog, '');
+  now = 1_000_000;
+  running = new Set();
+  closedEvents = [];
+});
+
+const open = (e: AgentBrowserEngine, userId: string, sessionId: string, extra = {}) =>
+  e.open(userId, sessionId, {
+    threadId: sessionId.startsWith('thread:') ? sessionId.slice(7) : null,
+    url: 'https://example.com',
+    origin: 'agent',
+    ...extra,
+  });
+
+describe('persistent sessions', () => {
+  test("the first one starts the user's host on its profile, then opens a pinned tab", async () => {
+    const e = engine();
+    const session = (await open(e, 'u1', 'thread:t1'))._unsafeUnwrap();
+    const paths = agentBrowserPaths('u1', join(dir, 'data'));
+
+    const [hostOpen, cdpUrl, tabNew, tabList, strayClose] = calls();
+    expect(hostOpen!.session).toBe('host');
+    expect(hostOpen!.command).toBe('open about:blank');
+    expect(flagValue(hostOpen!, '--profile')).toBe(paths.profile);
+    expect(flagValue(hostOpen!, '--download-path')).toBe(paths.downloads);
+    expect(flagValue(hostOpen!, '--executable-path')).toBe('/opt/chrome/chrome');
+    expect(hostOpen!.argv).not.toContain('--idle-timeout');
+    expect(cdpUrl!.command).toBe('get cdp-url');
+
+    expect(tabNew!.session).toBe(daemonSessionName('thread:t1'));
+    expect(tabNew!.command).toBe('tab new');
+    expect(flagValue(tabNew!, '--cdp')).toBe(CDP);
+    expect(tabNew!.argv).toContain('--pin-tab');
+    expect(tabNew!.argv).toContain('--content-boundaries');
+    expect(tabNew!.argv).toContain('--no-auto-dialog');
+    expect(flagValue(tabNew!, '--max-output')).toBe('40000');
+    expect(tabNew!.argv).not.toContain('--profile');
+    expect(tabNew!.argv).not.toContain('--action-policy');
+
+    // The blank tab the attach left behind is closed from the host; the host's own tab stays.
+    expect(`${tabList!.session} ${tabList!.command}`).toBe('host tab list');
+    expect(strayClose!.session).toBe('host');
+    expect(strayClose!.argv.slice(strayClose!.argv.indexOf('tab'), -1)).toEqual([
+      'tab',
+      'close',
+      'T-stray',
+    ]);
+    expect(calls()).toHaveLength(5);
+
+    expect(session).toMatchObject({
+      persistent: true,
+      targetId: 'T-tab',
+      url: 'https://example.com',
+      threadId: 't1',
+    });
+  });
+
+  test('a second session of the same user reuses the host', async () => {
+    const e = engine();
+    await open(e, 'u1', 'thread:t1');
+    writeFileSync(callLog, '');
+    await open(e, 'u1', 'thread:t2');
+    const sessions = calls().map((c) => `${c.session} ${c.command}`);
+    expect(sessions).toEqual([
+      `${daemonSessionName('thread:t2')} tab new`,
+      'host tab list',
+      'host tab close',
+    ]);
+  });
+
+  test('opening the same id again returns the open session without a command', async () => {
+    const e = engine();
+    const first = (await open(e, 'u1', 'thread:t1'))._unsafeUnwrap();
+    writeFileSync(callLog, '');
+    expect((await open(e, 'u1', 'thread:t1'))._unsafeUnwrap()).toBe(first);
+    expect(calls()).toEqual([]);
+  });
+
+  test("restarts the user's Chrome once when it went away", async () => {
+    const e = engine();
+    await open(e, 'u1', 'thread:t1');
+    writeFileSync(failFile, '');
+    writeFileSync(callLog, '');
+    expect((await open(e, 'u1', 'thread:t2')).isOk()).toBe(true);
+    expect(calls().map((c) => `${c.session} ${c.command}`)).toEqual([
+      `${daemonSessionName('thread:t2')} tab new`,
+      'host open about:blank',
+      'host get cdp-url',
+      `${daemonSessionName('thread:t2')} tab new`,
+      'host tab list',
+      'host tab close',
+    ]);
+  });
+
+  test('a host that started but gave no CDP URL is closed, not left holding the profile', async () => {
+    const e = engine();
+    writeFileSync(join(dir, 'fail-get'), '');
+    expect((await open(e, 'u9', 'thread:t9')).isErr()).toBe(true);
+    await Bun.sleep(50);
+    expect(calls().map((c) => `${c.session} ${c.command}`)).toEqual([
+      'host open about:blank',
+      'host get cdp-url',
+      'host close',
+    ]);
+  });
+
+  test('two opens of one user at once attach one after the other', async () => {
+    const e = engine();
+    await open(e, 'u1', 'thread:t0');
+    writeFileSync(callLog, '');
+    const [a, b] = await Promise.all([open(e, 'u1', 'thread:ta'), open(e, 'u1', 'thread:tb')]);
+    expect(a.isOk() && b.isOk()).toBe(true);
+    expect(calls().map((c) => `${c.session} ${c.command}`)).toEqual([
+      `${daemonSessionName('thread:ta')} tab new`,
+      'host tab list',
+      'host tab close',
+      `${daemonSessionName('thread:tb')} tab new`,
+      'host tab list',
+      'host tab close',
+    ]);
+  });
+
+  test('closing closes the tab, then the daemon; the last one closes the host', async () => {
+    const e = engine();
+    await open(e, 'u1', 'thread:t1');
+    await open(e, 'u1', 'thread:t2');
+    writeFileSync(callLog, '');
+    await e.close('u1', 'thread:t1', 'closed');
+    const d1 = daemonSessionName('thread:t1');
+    expect(calls().map((c) => `${c.session} ${c.command}`)).toEqual([
+      `${d1} tab close`,
+      `${d1} close`,
+    ]);
+    writeFileSync(callLog, '');
+    await e.close('u1', 'thread:t2', 'closed');
+    expect(
+      calls()
+        .map((c) => `${c.session} ${c.command}`)
+        .at(-1),
+    ).toBe('host close');
+    expect(e.get('u1', 'thread:t2')).toBeNull();
+  });
+});
+
+describe('ephemeral sessions', () => {
+  test('get their own Chrome without a profile and never start the host', async () => {
+    const e = engine();
+    const session = (await open(e, 'u1', 'panel-1', { ephemeral: true }))._unsafeUnwrap();
+    const [only, ...rest] = calls();
+    expect(rest).toEqual([]);
+    expect(only!.session).toBe(daemonSessionName('panel-1'));
+    expect(only!.command).toBe('open https://example.com');
+    expect(flagValue(only!, '--executable-path')).toBe('/opt/chrome/chrome');
+    expect(only!.argv).not.toContain('--profile');
+    expect(only!.argv).not.toContain('--cdp');
+    expect(session.persistent).toBe(false);
+
+    writeFileSync(callLog, '');
+    await e.close('u1', 'panel-1', 'closed');
+    expect(calls().map((c) => c.command)).toEqual(['close']);
+  });
+});
+
+describe('isolation between users (3.2)', () => {
+  test('two users get their own socket directory (0700), profile and downloads', async () => {
+    const e = engine();
+    await open(e, 'u1', 'thread:t1');
+    await open(e, 'u2', 'thread:t2');
+    const data = join(dir, 'data');
+    const byUser = (userId: string) =>
+      calls().filter((c) => c.socketDir === socketDirFor({ userId, dataDir: data }));
+    expect(byUser('u1').length).toBeGreaterThan(0);
+    expect(byUser('u2').length).toBeGreaterThan(0);
+    expect(byUser('u1').length + byUser('u2').length).toBe(calls().length);
+    for (const userId of ['u1', 'u2']) {
+      expect(statSync(socketDirFor({ userId, dataDir: data })).mode & 0o777).toBe(0o700);
+    }
+    const a = agentBrowserPaths('u1', data);
+    const b = agentBrowserPaths('u2', data);
+    expect(a.profile).not.toBe(b.profile);
+    expect(a.downloads).not.toBe(b.downloads);
+    const hostProfile = (userId: string) =>
+      flagValue(
+        byUser(userId).find((c) => c.session === 'host')!,
+        '--profile',
+      );
+    expect(hostProfile('u1')).toBe(a.profile);
+    expect(hostProfile('u2')).toBe(b.profile);
+  });
+
+  test("another user's session id never reaches its daemon", async () => {
+    const e = engine();
+    await open(e, 'u1', 'thread:t1');
+    writeFileSync(callLog, '');
+    const result = await open(e, 'u2', 'thread:t1');
+    expect(result._unsafeUnwrapErr().code).toBe('no-browser-session');
+    expect(e.get('u2', 'thread:t1')).toBeNull();
+    await e.close('u2', 'thread:t1', 'closed');
+    expect(calls()).toEqual([]);
+    expect(e.get('u1', 'thread:t1')).not.toBeNull();
+  });
+});
+
+describe('read-only threads (3.3)', () => {
+  test('run under a policy that denies downloads and uploads', async () => {
+    const e = engine();
+    await open(e, 'u1', 'thread:ro', { readOnly: true });
+    const policy = agentBrowserPaths('u1', join(dir, 'data')).readOnlyPolicy;
+    const tabNew = calls().find((c) => c.command === 'tab new')!;
+    expect(flagValue(tabNew, '--action-policy')).toBe(policy);
+    expect(JSON.parse(readFileSync(policy, 'utf8'))).toEqual({
+      default: 'allow',
+      deny: ['download', 'upload'],
+    });
+    expect(statSync(policy).mode & 0o777).toBe(0o600);
+  });
+
+  test('other threads get no policy', async () => {
+    const e = engine();
+    await open(e, 'u3', 'thread:rw');
+    expect(calls().some((c) => c.argv.includes('--action-policy'))).toBe(false);
+    expect(existsSync(agentBrowserPaths('u3', join(dir, 'data')).readOnlyPolicy)).toBe(false);
+  });
+});
+
+describe('idle close', () => {
+  test('closes an idle thread session, but not while its agent runs', async () => {
+    const e = engine();
+    await open(e, 'u1', 'thread:t1');
+    now += 6 * 60_000;
+    running.add('t1');
+    await e.reap();
+    expect(e.get('u1', 'thread:t1')).not.toBeNull();
+
+    running.clear();
+    now += 6 * 60_000;
+    await e.reap();
+    expect(e.get('u1', 'thread:t1')).toBeNull();
+    expect(closedEvents).toEqual([{ id: 'thread:t1', reason: 'idle' }]);
+  });
+
+  test('closeAll closes every session and host', async () => {
+    const e = engine();
+    await open(e, 'u1', 'thread:t1');
+    await open(e, 'u2', 'panel-2', { ephemeral: true });
+    writeFileSync(callLog, '');
+    await e.closeAll();
+    const closes = calls().map((c) => `${c.session} ${c.command}`);
+    expect(closes).toContain('host close');
+    expect(closes).toContain(`${daemonSessionName('panel-2')} close`);
+    expect(e.get('u1', 'thread:t1')).toBeNull();
+  });
+});

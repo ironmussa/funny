@@ -16,13 +16,13 @@
 
 ## 3. Sessions, profiles and isolation
 
-- [ ] 3.1 Add the session-level `BrowserEngine` interface (what the tools, panel routes and thread lifecycle need from a session; D9) and implement open / close / idle close on the `agent-browser` engine: one persistent daemon per user (`--profile <user dir>/browser-profile`, `--download-path`, `--idle-timeout`, `--content-boundaries`, `--max-output`), extra persistent sessions as tabs, ephemeral sessions as profile-less daemons; Chrome installed once per runner process on the first open (`installAgentBrowser` behind a shared in-flight promise, D8); tests with the fake binary cover the three cases and close
-- [ ] 3.2 Test isolation: two users on one runner get distinct namespaces, socket directories (mode `0700`), profiles and download folders, and a session id of one user never maps to the other's daemon
-- [ ] 3.3 Read-only threads start their sessions with `--action-policy` denying downloads; test that the policy file is written and passed only for read-only threads
+- [x] 3.1 Add the session-level `BrowserEngine` interface (what the tools, panel routes and thread lifecycle need from a session; D9) and implement open / close / idle close on the `agent-browser` engine: one persistent daemon per user (`--profile <user dir>/browser-profile`, `--download-path`, `--idle-timeout`, `--content-boundaries`, `--max-output`), extra persistent sessions as tabs, ephemeral sessions as profile-less daemons; Chrome installed once per runner process on the first open (`installAgentBrowser` behind a shared in-flight promise, D8); tests with the fake binary cover the three cases and close
+- [x] 3.2 Test isolation: two users on one runner get distinct namespaces, socket directories (mode `0700`), profiles and download folders, and a session id of one user never maps to the other's daemon
+- [x] 3.3 Read-only threads start their sessions with `--action-policy` denying downloads; test that the policy file is written and passed only for read-only threads (the policy refuses the `download` command only; a click download is refused in 5.4)
 
 ## 4. Stream relay and panel input
 
-- [ ] 4.1 Relay the daemon stream into `browser.v1` frame / navigation / viewport events with ack pacing; test with a fake WebSocket server that frames, URL and status messages become the right events and that a slow consumer does not queue frames
+- [ ] 4.1 Wire the engine into the runner (the session manager chooses it on `agent-browser`, its `reap` runs on the manager's reaper, `closeAll` on shutdown) and relay the daemon stream into `browser.v1` frame / navigation / viewport events with ack pacing; test with a fake WebSocket server that frames, URL and status messages become the right events and that a slow consumer does not queue frames
 - [ ] 4.2 Forward panel mouse, keyboard and touch input as `input_*` messages scaled by the latest frame's device size; test the scaling and that input of a non-controlling user is refused as today
 - [ ] 4.3 Reconnect the relay when the daemon restarts (idle or crash) and close the session with a reason when it cannot; test both paths
 
@@ -31,7 +31,7 @@
 - [ ] 5.1 Port `browser_open`, `browser_navigate`, `browser_snapshot` (with screenshot), `browser_status`, `browser_resize`, `browser_close` to the engine, keeping the `eN` refs and funny's generation counter (D6); the existing `browser-tools` tests run against both engines and pass
 - [ ] 5.2 Port `browser_act` (all actions, upload path check) and `browser_wait_for`, emitting agent actions with the element's centre from `get box` (D5); tests cover a ref action, a coordinate action and a failed box lookup that still acts
 - [ ] 5.3 Port `browser_evaluate`, `browser_dialog`, `browser_set_appearance`, `browser_recording_start/stop` per the spike's findings; tests cover truncation, `evaluate-failed`, a pending dialog in `browser_status`, and recording saved in the thread's directory
-- [ ] 5.4 Rebuild download capture and reporting on what 1.4 found, keeping the tool result and panel list of `browser-downloads`; tests cover completed, canceled (read-only) and same-name downloads
+- [ ] 5.4 Rebuild download capture and reporting on what 1.4 found (and refuse a read-only session's click downloads, which the action policy does not stop), keeping the tool result and panel list of `browser-downloads`; tests cover completed, canceled (read-only) and same-name downloads
 - [ ] 5.5 Shared control: agent tools that change the page are refused while the user controls the session, on the new engine too; test with the existing control-change scenarios
 
 ## 6. Feedback tools

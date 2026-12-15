@@ -38,10 +38,11 @@ The daemon session name is `s<12 hex of sha256(sessionId)>`, where `sessionId` i
 
 Chrome locks a profile to one process (a second `--profile` daemon on the same directory fails with `driver_failed_to_start … SingletonLock: File exists`), so a user's persistent sessions share one Chrome. The spike settled how:
 
-- The runner starts one **host daemon** per user, `funny-host`, that owns Chrome: `agent-browser --session funny-host --profile <user dir>/browser-profile --download-path <downloads> open about:blank`. Its CDP URL comes from `get cdp-url --json` (`data` is the `ws://127.0.0.1:<port>/devtools/browser/<id>` string).
+- The runner starts one **host daemon** per user, `funny-host`, that owns Chrome: `agent-browser --session funny-host --profile <user dir>/browser-profile --download-path <downloads> open about:blank`. Its CDP URL comes from `get cdp-url --json` (`data.cdpUrl`, `ws://127.0.0.1:<port>/devtools/browser/<id>`).
 - Every persistent funny session is its **own daemon attached to that Chrome**, in its own tab: `agent-browser --session funny-<sessionId> --cdp <cdp-url> --pin-tab tab new <url> --json`. Later commands to that session act only on its tab (checked: a `fill` in one session leaves the other tab's input empty, and stream input of one session reaches only its tab). `--pin-tab` makes a command fail with `tab_gone` instead of moving to another tab if the tab is closed.
 - No funny session runs in the host daemon itself, so closing a session (`close` on its daemon) never stops Chrome; the host daemon closes when the user's last persistent session closes or on idle. Closing the host kills Chrome and the attached daemons fail with `CDP connection failed … Connection refused`, which the runner turns into session closed events.
-- Attaching over `--cdp` creates one stray `about:blank` tab; the runner closes it after `tab new`.
+- Attaching over `--cdp` leaves one stray `about:blank` tab per attach; after `tab new` the runner lists the tabs from the host daemon and closes the blank ones that are neither the host's own tab nor a session's. A user's persistent opens run one at a time, so this never closes a tab another open is creating. Checked: two sessions leave exactly three tabs (host + two), two after one closes.
+- A host that started but whose `get cdp-url` failed is closed at once, so it does not keep the profile locked.
 - Ephemeral sessions get their own profile-less daemon (no host). This mirrors today's "one host per user, one tab per session".
 - _Alternative_: one daemon per session always, with a copied profile. Rejected: logins would not be shared back, which is the point of a persistent profile.
 
@@ -75,7 +76,7 @@ The tools keep accepting `eN` and translate to `@eN`. `agent-browser` numbers re
 
 ### D7. Security controls the runner sets
 
-- Read-only threads and sandboxes: `--action-policy` denies `download` for read-only threads (see `browser-downloads`).
+- Read-only threads and sandboxes: `--action-policy` denies `download` and `upload` for read-only threads (see `browser-downloads`). Checked on 0.45.1 with an attached session: the policy refuses the `download` COMMAND (`Action 'download' denied by policy`), but a `click` on a download link still saves the file into the browser's download folder, since the policy gates agent-browser's commands, not Chrome. Refusing a read-only session's click downloads therefore belongs to the runner's own download handling over CDP (task 5.4); read-only threads get no MCP servers today, so no agent reaches a browser from one.
 - `--content-boundaries` on for every session, so page text in tool results is marked as untrusted.
 - `--max-output` set to funny's existing snapshot truncation limit.
 - `--allowed-domains` is not used: it is refused together with `--profile`, and funny has no per-thread domain policy today.

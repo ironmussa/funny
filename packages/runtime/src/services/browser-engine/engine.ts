@@ -18,7 +18,9 @@
  * session on `agent-browser` instead of quietly using Playwright.
  */
 
-import { err, ok, type Result } from 'neverthrow';
+import { err, ok, type Result, type ResultAsync } from 'neverthrow';
+
+import type { BrowserToolError } from '../browser-automation/browser-tools.js';
 
 const BROWSER_ENGINES = ['playwright', 'agent-browser'] as const;
 export type BrowserEngineKind = (typeof BROWSER_ENGINES)[number];
@@ -78,4 +80,42 @@ export function assertPlaywrightSessions(): void {
 /** Forget the selection (tests). */
 export function resetBrowserEngine(): void {
   selected = null;
+}
+
+/** A session as the engine's callers see it: who owns it and what it is bound to. */
+export interface BrowserEngineSession {
+  sessionId: string;
+  userId: string;
+  threadId: string | null;
+  url: string;
+  /** Keeps logins: a tab of the user's persistent profile. */
+  persistent: boolean;
+}
+
+export interface OpenEngineSessionOptions {
+  threadId: string | null;
+  url: string;
+  /** No persistent profile: its own browser, closed with the session. */
+  ephemeral?: boolean;
+  /** A read-only thread's session: downloads and uploads refused (D7). */
+  readOnly?: boolean;
+  origin: 'panel' | 'agent';
+}
+
+export type EngineCloseReason = 'closed' | 'idle' | 'thread-closed' | 'shutdown' | 'error';
+
+/**
+ * What an engine provides for browser sessions (D9). Task groups 4 and 5 add
+ * the stream attach and the tool operations as they are ported.
+ */
+export interface BrowserEngine {
+  readonly kind: BrowserEngineKind;
+  open(
+    userId: string,
+    sessionId: string,
+    options: OpenEngineSessionOptions,
+  ): ResultAsync<BrowserEngineSession, BrowserToolError>;
+  close(userId: string, sessionId: string, reason: EngineCloseReason): Promise<void>;
+  closeForThread(userId: string, threadId: string): Promise<void>;
+  closeAll(): Promise<void>;
 }

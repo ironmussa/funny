@@ -14,11 +14,11 @@
  * attached to the error.
  */
 
-import { readdirSync, existsSync } from 'fs';
+import { existsSync, mkdirSync, readdirSync } from 'fs';
 import { join } from 'path';
 
 import { execute, type ProcessResult } from '@funny/core/git';
-import { errAsync, okAsync, ResultAsync } from 'neverthrow';
+import { errAsync, okAsync, type Result, ResultAsync } from 'neverthrow';
 
 import { DATA_DIR } from '../../lib/data-dir.js';
 import { log } from '../../lib/logger.js';
@@ -73,9 +73,12 @@ function chromeExecutableIn(dir: string, platform: NodeJS.Platform): string {
 export interface InstallFs {
   exists(path: string): boolean;
   list(dir: string): string[];
+  /** Creates an owner-only directory (agent-browser hangs when its `HOME` does not exist). */
+  ensureDir(dir: string): void;
 }
 
 const realFs: InstallFs = {
+  ensureDir: (dir) => mkdirSync(dir, { recursive: true, mode: 0o700 }),
   exists: existsSync,
   list: (dir) => {
     try {
@@ -178,6 +181,15 @@ export function installAgentBrowser(
         origin: 'implicit',
       });
       activity.step('Downloading Chrome for Testing');
+      try {
+        deps.fs.ensureDir(deps.toolsDir);
+      } catch (cause) {
+        const error = unavailable(
+          `Could not create ${deps.toolsDir}: ${cause instanceof Error ? cause.message : String(cause)}`,
+        );
+        activity.fail(error.message);
+        return errAsync<AgentBrowserInstall, BrowserToolError>(error);
+      }
       return run(['install'], INSTALL_TIMEOUT_MS)
         .andThen((result) => {
           const chrome = findInstalledChrome(deps.toolsDir, deps.fs);
@@ -220,4 +232,24 @@ export function installAgentBrowser(
 export interface AgentBrowserInstall {
   binary: string;
   chrome: string;
+}
+
+let inFlight: Promise<Result<AgentBrowserInstall, BrowserToolError>> | null = null;
+let ready: AgentBrowserInstall | null = null;
+
+async function installOnce(userId: string): Promise<Result<AgentBrowserInstall, BrowserToolError>> {
+  const result = await installAgentBrowser(userId);
+  inFlight = null;
+  if (result.isOk()) ready = result.value;
+  return result;
+}
+
+/** agent-browser ready to start daemons; concurrent callers share one install per runner process. */
+export function ensureAgentBrowser(
+  userId: string,
+): ResultAsync<AgentBrowserInstall, BrowserToolError> {
+  if (ready) return okAsync(ready);
+  const pending = inFlight ?? installOnce(userId);
+  inFlight = pending;
+  return new ResultAsync(pending);
 }

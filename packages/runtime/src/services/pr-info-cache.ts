@@ -21,10 +21,17 @@ import {
 import { log } from '../lib/logger.js';
 import { startSpan } from '../lib/telemetry.js';
 
-const PR_INFO_CACHE_TTL_MS = 60_000; // 1 minute
+const PR_INFO_CACHE_TTL_MS = 5 * 60_000; // 5 minutes
 // How long an expired answer may still be shown while a fresh lookup runs, so a
-// PR badge does not blink out every minute when its entry expires.
-const PR_INFO_STALE_MAX_MS = 10 * 60_000;
+// PR badge does not blink out when its entry expires.
+const PR_INFO_STALE_MAX_MS = 30 * 60_000;
+// Default branches are merge targets, never PR head branches; looking them up
+// wastes hundreds of `gh pr list --head master` calls per day.
+const DEFAULT_BRANCHES = new Set(['main', 'master']);
+
+function isDefaultBranch(branch: string): boolean {
+  return DEFAULT_BRANCHES.has(branch);
+}
 // A closed PR rarely changes, and a PR funny creates for the branch invalidates
 // the entry, so a closed answer stays fresh as long as it is kept.
 const PR_INFO_TERMINAL_TTL_MS = PR_INFO_STALE_MAX_MS;
@@ -64,6 +71,7 @@ function prCacheKey(projectPath: string, branch: string): string {
 
 /** Read cached PR info. Returns `undefined` on miss, `null` for known-no-PR, otherwise the cached value. */
 export function getCachedPR(projectPath: string, branch: string): BranchPRInfo | null | undefined {
+  if (isDefaultBranch(branch)) return null;
   const cached = cachedEntry(projectPath, branch);
   if (!cached || Date.now() - cached.ts >= freshFor(cached.data)) return undefined;
   return cached.data;
@@ -101,6 +109,7 @@ export function getLastKnownPR(
   projectPath: string,
   branch: string,
 ): BranchPRInfo | null | undefined {
+  if (isDefaultBranch(branch)) return null;
   return cachedEntry(projectPath, branch)?.data;
 }
 

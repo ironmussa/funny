@@ -254,4 +254,25 @@ describe('factory repo reads', () => {
     expect((await reads.mergeCommit(9))._unsafeUnwrap()).toBe('abc');
     expect((await reads.mergeCommit(10))._unsafeUnwrap()).toBeNull();
   });
+
+  test('caches defaultBranch across readers sharing a FactoryRepoReadCache', async () => {
+    const cache = {
+      defaultBranches: new Map<string, { value: string; expiresAt: number }>(),
+      defaultBranchInflight: new Map(),
+    };
+    const calls: string[] = [];
+    const github = createRepoGithub({
+      tokenFor: () => okAsync('tok'),
+      fetch: fakeFetch(async (url) => {
+        calls.push(url.replace('https://api.github.com', ''));
+        return new Response(JSON.stringify({ default_branch: 'main' }), { status: 200 });
+      }),
+    });
+    const first = createFactoryRepoReads('o/r', github, async () => null, cache);
+    const second = createFactoryRepoReads('o/r', github, async () => null, cache);
+
+    expect((await first.defaultBranch())._unsafeUnwrap()).toBe('main');
+    expect((await second.defaultBranch())._unsafeUnwrap()).toBe('main');
+    expect(calls).toEqual(['/repos/o/r']);
+  });
 });

@@ -20,6 +20,7 @@ import { log } from '../lib/logger.js';
 import { getClaudeBinaryPath } from '../utils/claude-binary.js';
 import { claudeConfigJsonPath, claudeProfileEnv } from '../utils/claude-profile-paths.js';
 import { runClaudeMcpList } from './claude-mcp-list.js';
+import { cachedMcpList, invalidateMcpListCache, mcpListCacheKey } from './mcp-list-cache.js';
 
 function getCodexBinaryPath(): string {
   return process.env.CODEX_BINARY_PATH || process.env.CODEX_BIN || 'codex';
@@ -176,13 +177,14 @@ export function listMcpServers(
   provider: AgentProvider = 'claude',
   options: ClaudeProfileOptions = {},
 ): ResultAsync<McpServer[], DomainError> {
-  if (provider === 'codex') return listCodexMcpServers(projectPath);
-  if (provider !== 'claude') {
-    return ResultAsync.fromPromise(Promise.resolve<McpServer[]>([]), (error) =>
-      internal(String(error)),
-    );
+  if (provider !== 'codex' && provider !== 'claude') {
+    return ResultAsync.fromSafePromise(Promise.resolve([]));
   }
-  return listClaudeMcpServers(projectPath, options);
+  const load = () =>
+    provider === 'codex'
+      ? listCodexMcpServers(projectPath)
+      : listClaudeMcpServers(projectPath, options);
+  return cachedMcpList(mcpListCacheKey(projectPath, provider, options.claudeConfigDir), load);
 }
 
 function listClaudeMcpServers(
@@ -498,6 +500,7 @@ export function toggleMcpServer(opts: {
   disabled: boolean;
   claudeConfigDir?: string;
 }): ResultAsync<void, DomainError> {
+  invalidateMcpListCache(opts.projectPath);
   if (opts.provider === 'codex') {
     return ResultAsync.fromPromise(
       Promise.reject(new Error('Codex MCP enable/disable is not supported yet')),
@@ -727,6 +730,7 @@ export function addMcpServer(opts: {
   projectPath: string;
   claudeConfigDir?: string;
 }): ResultAsync<void, DomainError> {
+  invalidateMcpListCache(opts.projectPath);
   if (opts.provider === 'codex') return addCodexMcpServer(opts);
 
   const binary = getClaudeBinaryPath();
@@ -861,6 +865,7 @@ export function removeMcpServer(opts: {
   scope?: 'project' | 'user';
   claudeConfigDir?: string;
 }): ResultAsync<void, DomainError> {
+  invalidateMcpListCache(opts.projectPath);
   if (opts.provider === 'codex') return removeCodexMcpServer(opts);
 
   const binary = getClaudeBinaryPath();
@@ -909,102 +914,4 @@ function removeCodexMcpServer(opts: {
   );
 }
 
-/** A server offered in the "recommended" list of the MCP settings. */
-interface RecommendedMcpServer extends Pick<
-  McpServer,
-  'name' | 'type' | 'url' | 'command' | 'args'
-> {
-  description: string;
-}
-
-/**
- * Recommended MCP servers list.
- */
-export const RECOMMENDED_SERVERS: RecommendedMcpServer[] = [
-  {
-    name: 'github',
-    description: 'GitHub repos, PRs, issues, and code reviews',
-    type: 'http',
-    url: 'https://api.githubcopilot.com/mcp/',
-  },
-  {
-    name: 'filesystem',
-    description: 'Secure file system operations with configurable access',
-    type: 'stdio',
-    command: 'npx',
-    args: ['-y', '@modelcontextprotocol/server-filesystem'],
-  },
-  {
-    name: 'fetch',
-    description: 'Fetch and process web content from URLs',
-    type: 'stdio',
-    command: 'npx',
-    args: ['-y', '@modelcontextprotocol/server-fetch'],
-  },
-  {
-    name: 'memory',
-    description: 'Persistent knowledge graph for long-term memory',
-    type: 'stdio',
-    command: 'npx',
-    args: ['-y', '@modelcontextprotocol/server-memory'],
-  },
-  {
-    name: 'postgres',
-    description: 'Query and manage PostgreSQL databases',
-    type: 'stdio',
-    command: 'npx',
-    args: ['-y', '@modelcontextprotocol/server-postgres'],
-  },
-  {
-    name: 'neon',
-    description: 'Create and manage Neon Postgres databases and projects',
-    type: 'http',
-    url: 'https://mcp.neon.tech/mcp',
-  },
-  {
-    name: 'sequential-thinking',
-    description: 'Dynamic problem solving with step-by-step reasoning',
-    type: 'stdio',
-    command: 'npx',
-    args: ['-y', '@modelcontextprotocol/server-sequential-thinking'],
-  },
-  {
-    name: 'playwright',
-    description: 'Browser automation and testing with Playwright',
-    type: 'stdio',
-    command: 'npx',
-    args: ['-y', '@playwright/mcp@latest'],
-  },
-  {
-    name: 'sentry',
-    description: 'Error monitoring and debugging via Sentry',
-    type: 'http',
-    url: 'https://mcp.sentry.dev/sse',
-  },
-  {
-    name: 'linear',
-    description: 'Linear issues, projects, and team workflows',
-    type: 'http',
-    url: 'https://mcp.linear.app/mcp',
-  },
-  {
-    name: 'cloudflare',
-    description: 'Manage Cloudflare Workers, DNS, R2, and other Cloudflare services',
-    type: 'http',
-    url: 'https://mcp.cloudflare.com/mcp',
-  },
-  {
-    name: 'slack',
-    description: 'Team communication and Slack workspace access',
-    type: 'stdio',
-    command: 'npx',
-    args: ['-y', '@anthropic/mcp-server-slack'],
-  },
-  {
-    name: 'brave-search',
-    description: 'Web search powered by Brave Search API',
-    type: 'stdio',
-    command: 'npx',
-    args: ['-y', '@anthropic/mcp-server-brave-search'],
-  },
-];
+export { RECOMMENDED_SERVERS } from './mcp-recommended-servers.js';

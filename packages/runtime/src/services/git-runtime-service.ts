@@ -22,7 +22,7 @@ import * as tm from './thread-manager.js';
 /** Bulk status per project; `scope` is the sorted thread-ID filter ('' = whole project). */
 export const gitStatusCache = new Map<string, { data: any; ts: number; scope?: string }>();
 export const GIT_STATUS_CACHE_TTL_MS = 2_000;
-const FETCH_THROTTLE_MS = 30_000;
+const FETCH_THROTTLE_MS = 3 * 60_000;
 
 const lastFetchTs = new Map<string, number>();
 const fetchInFlightByPath = new Set<string>();

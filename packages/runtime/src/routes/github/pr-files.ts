@@ -95,6 +95,37 @@ prFileRoutes.get('/pr-commits', async (c) => {
 
 // ── Commit Authors (avatar_url per SHA for commit history view) ──────
 
+interface CommitAuthorEntry {
+  sha: string;
+  login: string | null;
+  avatar_url: string;
+}
+
+const COMMIT_AUTHORS_SHA_TTL_MS = 30 * 60_000; // commit history from a SHA is immutable
+const COMMIT_AUTHORS_REF_TTL_MS = 5 * 60_000;
+const COMMIT_AUTHORS_CACHE_MAX = 200;
+const HEX_SHA_RE = /^[0-9a-f]{7,40}$/i;
+
+const commitAuthorsCache = new Map<string, { authors: CommitAuthorEntry[]; expiresAt: number }>();
+const commitAuthorsInflight = new Map<string, Promise<CommitAuthorEntry[] | null>>();
+
+function commitAuthorsTtlMs(sha: string | undefined): number {
+  return sha && HEX_SHA_RE.test(sha) ? COMMIT_AUTHORS_SHA_TTL_MS : COMMIT_AUTHORS_REF_TTL_MS;
+}
+
+function storeCommitAuthors(key: string, authors: CommitAuthorEntry[], ttlMs: number): void {
+  if (commitAuthorsCache.size >= COMMIT_AUTHORS_CACHE_MAX) {
+    const oldest = commitAuthorsCache.keys().next().value;
+    if (oldest !== undefined) commitAuthorsCache.delete(oldest);
+  }
+  commitAuthorsCache.set(key, { authors, expiresAt: Date.now() + ttlMs });
+}
+
+export function resetCommitAuthorsCacheForTests(): void {
+  commitAuthorsCache.clear();
+  commitAuthorsInflight.clear();
+}
+
 prFileRoutes.get('/commit-authors', async (c) => {
   const userId = c.get('userId');
   const projectId = c.req.query('projectId');
@@ -103,47 +134,67 @@ prFileRoutes.get('/commit-authors', async (c) => {
   const project = await requireAccessibleProject(projectId, userId, c.get('organizationId'));
   if (!project) return c.json({ error: 'Project not found' }, 404);
 
-  const remoteResult = await getRemoteUrl(project.path);
-  if (remoteResult.isErr() || !remoteResult.value) {
-    return c.json({ authors: [] });
-  }
-  const parsed = parseGithubOwnerRepo(remoteResult.value);
-  if (!parsed) return c.json({ authors: [] });
-
-  const resolved = await resolveGithubToken(userId);
-  const token = resolved?.token ?? null;
-
   const sha = c.req.query('sha') || undefined;
   const { page, perPage } = readPaging(c, 100);
+  const cacheKey = `${projectId}::${sha ?? ''}::${page}::${perPage}`;
 
-  const qs = new URLSearchParams({ per_page: String(perPage), page: String(page) });
-  if (sha) qs.set('sha', sha);
-  const apiPath = `/repos/${parsed.owner}/${parsed.repo}/commits?${qs.toString()}`;
-
-  try {
-    const res = token
-      ? await githubApiFetch(apiPath, token)
-      : await fetch(`${GITHUB_API}${apiPath}`, {
-          headers: {
-            Accept: 'application/vnd.github+json',
-            'X-GitHub-Api-Version': '2022-11-28',
-          },
-        });
-    if (!res.ok) return c.json({ authors: [] });
-    // SAFETY: GitHub's list-commits response for a 2xx answer (checked above)
-    // is an array of commits; each field is read optionally below.
-    const data = (await res.json()) as any[];
-    const authors = data
-      .map((c: any) => ({
-        sha: c.sha,
-        login: c.author?.login ?? null,
-        avatar_url: c.author?.avatar_url ?? null,
-      }))
-      .filter((a) => a.sha && a.avatar_url);
-    return c.json({ authors });
-  } catch {
-    return c.json({ authors: [] });
+  const cached = commitAuthorsCache.get(cacheKey);
+  if (cached && cached.expiresAt > Date.now()) {
+    return c.json({ authors: cached.authors });
   }
+
+  let inflight = commitAuthorsInflight.get(cacheKey);
+  if (!inflight) {
+    inflight = (async (): Promise<CommitAuthorEntry[] | null> => {
+      const remoteResult = await getRemoteUrl(project.path);
+      if (remoteResult.isErr() || !remoteResult.value) return [];
+      const parsed = parseGithubOwnerRepo(remoteResult.value);
+      if (!parsed) return [];
+
+      const resolved = await resolveGithubToken(userId);
+      const token = resolved?.token ?? null;
+
+      const qs = new URLSearchParams({ per_page: String(perPage), page: String(page) });
+      if (sha) qs.set('sha', sha);
+      const apiPath = `/repos/${parsed.owner}/${parsed.repo}/commits?${qs.toString()}`;
+
+      try {
+        const res = token
+          ? await githubApiFetch(apiPath, token)
+          : await fetch(`${GITHUB_API}${apiPath}`, {
+              headers: {
+                Accept: 'application/vnd.github+json',
+                'X-GitHub-Api-Version': '2022-11-28',
+              },
+            });
+        if (!res.ok) return null;
+        // SAFETY: GitHub's list-commits response for a 2xx answer (checked above)
+        // is an array of commits; each field is read optionally below.
+        const data = (await res.json()) as any[];
+        const authors: CommitAuthorEntry[] = data
+          .map((item: any) => ({
+            sha: item.sha,
+            login: item.author?.login ?? null,
+            avatar_url: item.author?.avatar_url ?? null,
+          }))
+          .filter((a): a is CommitAuthorEntry => Boolean(a.sha && a.avatar_url));
+        storeCommitAuthors(cacheKey, authors, commitAuthorsTtlMs(sha));
+        return authors;
+      } catch {
+        return null;
+      }
+    })();
+    commitAuthorsInflight.set(cacheKey, inflight);
+    const clear = () => {
+      if (commitAuthorsInflight.get(cacheKey) === inflight) {
+        commitAuthorsInflight.delete(cacheKey);
+      }
+    };
+    inflight.then(clear, clear);
+  }
+
+  const authors = await inflight;
+  return c.json({ authors: authors ?? [] });
 });
 
 // ── PR File Content (get full file content from base and head branches) ──────

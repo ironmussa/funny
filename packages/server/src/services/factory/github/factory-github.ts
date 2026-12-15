@@ -40,6 +40,7 @@ import {
   createFactoryRepoReads,
   labelNames,
   type FactoryPullRequestFound,
+  type FactoryRepoReadCache,
   type PullRequestLookup,
   type RepoIssue,
 } from './factory-repo-reads.js';
@@ -333,6 +334,14 @@ export function createFactoryGithub(
   const ownerToken = accessCapToken;
   const issue = (repo: string, token: string | null) => tokenIssuer.issue(repo, token);
 
+  const RESOLVE_REPO_TTL_MS = 10 * 60_000;
+  const resolveRepoCache = new Map<string, { value: string; expiresAt: number }>();
+  const resolveRepoInflight = new Map<string, Promise<string | null>>();
+  const repoReadCache: FactoryRepoReadCache = {
+    defaultBranches: new Map(),
+    defaultBranchInflight: new Map(),
+  };
+
   /** Reads on the enabler's behalf: the App token for the repo, capped by their access. */
   const reads = (reader: FactoryRepoReader) =>
     createFactoryRepoReads(
@@ -347,12 +356,32 @@ export function createFactoryGithub(
         userAgent: USER_AGENT,
       }),
       () => readerBaseBranch(reader, baseBranchOf),
+      repoReadCache,
     );
 
   return {
     async resolveRepo(userId, projectId) {
-      const remote = await runnerCalls.projectRemoteUrl({ userId, projectId });
-      return remote.isOk() ? githubRepoOf(remote.value) : null;
+      const key = `${userId}::${projectId}`;
+      const cached = resolveRepoCache.get(key);
+      if (cached && cached.expiresAt > Date.now()) return cached.value;
+
+      const inflight = resolveRepoInflight.get(key);
+      if (inflight) return inflight;
+
+      const req: Promise<string | null> = (async () => {
+        const remote = await runnerCalls.projectRemoteUrl({ userId, projectId });
+        const repo = remote.isOk() ? githubRepoOf(remote.value) : null;
+        if (repo) {
+          resolveRepoCache.set(key, { value: repo, expiresAt: Date.now() + RESOLVE_REPO_TTL_MS });
+        }
+        return repo;
+      })();
+      resolveRepoInflight.set(key, req);
+      const clear = () => {
+        if (resolveRepoInflight.get(key) === req) resolveRepoInflight.delete(key);
+      };
+      req.then(clear, clear);
+      return req;
     },
 
     listReadyIssues({ repo, ownerId, projectId, label }) {

@@ -233,7 +233,7 @@ export const FactoryPhaseCard = memo(function FactoryPhaseCard({
         </div>
         {/* The title, small, up to two lines, in the foreground color for contrast: the link to the run's last thread. */}
         {/* Set apart from the top line. */}
-        <div className="pt-1">
+        <div className="pt-0.5">
           <FactoryRunTitleLink
             run={run}
             className="text-foreground text-2xs leading-snug font-medium"

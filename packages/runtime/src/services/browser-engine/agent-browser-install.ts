@@ -111,6 +111,8 @@ export function findInstalledChrome(
 
 export interface InstallDeps {
   binary: () => string | null;
+  /** `FUNNY_AGENT_BROWSER_CHROME`: a Chrome to use instead of downloading one. */
+  configuredChrome: () => string | undefined;
   run: (
     binary: string,
     args: string[],
@@ -124,6 +126,7 @@ export interface InstallDeps {
 
 const realDeps = (): InstallDeps => ({
   binary: resolveAgentBrowserBinary,
+  configuredChrome: () => process.env.FUNNY_AGENT_BROWSER_CHROME || undefined,
   run: (binary, args, env, timeout) =>
     execute(binary, args, { env, timeout, reject: false, skipPool: true }),
   fs: realFs,
@@ -170,6 +173,13 @@ export function installAgentBrowser(
       return mismatch ? errAsync(unavailable(mismatch)) : okAsync(undefined);
     })
     .andThen(() => {
+      // A Chrome the operator installed (or a test points at) needs no download.
+      const configured = deps.configuredChrome();
+      if (configured) {
+        return deps.fs.exists(configured)
+          ? okAsync({ binary, chrome: configured })
+          : errAsync(unavailable(`FUNNY_AGENT_BROWSER_CHROME does not exist: ${configured}`));
+      }
       const installed = findInstalledChrome(deps.toolsDir, deps.fs);
       if (installed) return okAsync({ binary, chrome: installed });
 

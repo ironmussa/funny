@@ -18,9 +18,8 @@ import {
   resolveTargetOrigin,
   saveDesktopSettings,
 } from './settings.js';
-import { createMainWindow } from './window.js';
-
 import { TITLE_BAR_HEIGHT } from './window-options.js';
+import { createMainWindow } from './window.js';
 
 const CURRENT_DIR = dirname(fileURLToPath(import.meta.url));
 const APP_DIR = resolve(CURRENT_DIR, '..');

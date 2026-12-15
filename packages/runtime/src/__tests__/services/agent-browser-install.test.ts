@@ -57,6 +57,7 @@ function deps(
     calls,
     activity,
     binary: () => '/bin/agent-browser',
+    configuredChrome: () => undefined,
     toolsDir: TOOLS,
     fs,
     run: async (_binary, args, env) => {
@@ -160,5 +161,17 @@ describe('installAgentBrowser', () => {
     expect(error.message).toContain('FAIL chrome: not installed');
     expect(d.calls[2]?.slice(0, 3)).toEqual(['doctor', '--offline', '--quick']);
     expect(d.activity.outcome).toStartWith('failed: Could not install');
+  });
+
+  test('a configured Chrome is used as it is, never downloaded', async () => {
+    const d = deps(fakeFs(['/opt/chrome']), { '--version': version });
+    d.configuredChrome = () => '/opt/chrome';
+    expect((await installAgentBrowser('u1', d))._unsafeUnwrap().chrome).toBe('/opt/chrome');
+    expect(d.calls.map((c) => c[0])).toEqual(['--version']);
+
+    d.configuredChrome = () => '/missing/chrome';
+    expect((await installAgentBrowser('u1', d))._unsafeUnwrapErr().message).toContain(
+      'FUNNY_AGENT_BROWSER_CHROME does not exist',
+    );
   });
 });

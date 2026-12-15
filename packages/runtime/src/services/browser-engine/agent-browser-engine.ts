@@ -50,6 +50,7 @@ import {
   daemonSessionName,
   runAgentBrowser,
   userBrowserDir,
+  type AgentBrowserUser,
   type RunAgentBrowserOptions,
 } from './agent-browser.js';
 import type {
@@ -75,6 +76,8 @@ const TOUCH_INTERVAL_MS = 10 * 60_000;
 export interface AgentBrowserSession extends BrowserEngineSession {
   /** The daemon's session name (`s<hash>`). */
   daemon: string;
+  /** The funny user and data directory its socket directory belongs to. */
+  user: AgentBrowserUser;
   /** Flags passed with every command, so a restarted daemon comes back the same. */
   flags: string[];
   readOnly: boolean;
@@ -144,6 +147,18 @@ export function pageDevtoolsUrl(cdpUrl: string, targetId: string): string | null
   const match = /^ws:\/\/(127\.0\.0\.1|localhost):(\d+)\/devtools\/browser\//.exec(cdpUrl);
   if (!match) return null;
   return `ws://${match[1]}:${match[2]}/devtools/page/${targetId}`;
+}
+
+/**
+ * How to run a command on a browser session's own daemon (the tools' page
+ * driver). Only for a session of the agent-browser engine.
+ */
+export function agentBrowserOptions(s: {
+  backend: { kind: string; session?: AgentBrowserSession };
+}): RunAgentBrowserOptions {
+  const session = s.backend.kind === 'agent-browser' ? s.backend.session : undefined;
+  if (!session) throw new Error('browser-unavailable: not an agent-browser session.');
+  return { user: session.user, session: session.daemon, flags: session.flags };
 }
 
 /** The directories and files of one user's browser on this runner. */
@@ -242,6 +257,7 @@ export class AgentBrowserEngine implements BrowserEngine {
           url,
           persistent,
           daemon,
+          user: this.user(userId),
           flags,
           readOnly,
           targetId,

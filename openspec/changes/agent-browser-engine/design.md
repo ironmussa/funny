@@ -91,6 +91,18 @@ The tools keep accepting `eN` and translate to `@eN`. `agent-browser` numbers re
 
 The binary is an exact-pinned optional dependency of the runtime (`agent-browser@0.45.1`, like `agent-desktop`), resolved as `FUNNY_AGENT_BROWSER_BIN`, else the package's native binary, else `agent-browser` on `PATH`; a different version fails closed with `browser-unavailable`. The native binary is in a platform package (`@agent-browser/cli-linux-x64-gnu/bin/agent-browser`); npm's postinstall also copies it to `bin/agent-browser-linux-x64`, which bun (no trusted postinstall) does not, so both places are looked up. On first use the runner runs `agent-browser install` for its Chrome for Testing under `~/.funny/provider-tools/agent-browser`, reported as a `browser.install` background activity; `install` puts Chrome under `$HOME/.agent-browser/browsers/chrome-<version>` (199 MB), so the runner runs it with `HOME` set to the tools directory and starts daemons with `--executable-path` pointing at that Chrome. Daemon sockets live under `$AGENT_BROWSER_SOCKET_DIR/namespaces/<namespace>/run/<session>.sock` (subdirectories are created `0775`, so the `0700` mode of the user's socket directory is what protects them); `close` leaves `<session>.lock` / `.target` files behind, which the runner may ignore. `railpack.json` and the sandbox templates install it (and `ffmpeg` for recording). `agent-browser doctor` output is attached to the first failure.
 
+### D10. The tools drive pages through one `PageDriver` per engine
+
+`browser-tools.ts` keeps every check and message (control, dialogs, funny's stale-ref generations, upload sandbox, agent actions for the overlay) and does its page work through `PageDriver` (`browser-automation/page-driver.ts`): the Playwright driver wraps the session's page and `aria-ref` locators as before; the agent-browser driver runs the session daemon's commands with `@eN` refs. Findings on 0.45.1 that shaped it:
+
+- `--json` goes before the command: behind a `--` boundary (text from the agent) a trailing `--json` is typed into the page.
+- `upload` takes its `--` before all operands (`upload -- @e1 <files>`); `fill`, `type`, `select`, `press` and `keyboard type` take it before the text.
+- `press` has no selector: a press on a ref focuses it first. A click at coordinates is `mouse move` plus `mouse down` / `mouse up`.
+- `eval -b <base64>` answers `{result}`, with `unserializable: "undefined"` for `undefined`; a thrown error is an `Evaluation error:` failure.
+- Waits are polled by funny (every 250 ms, bounded by the tool's timeout): agent-browser's action timeout is a daemon setting a command cannot change for itself alone.
+- Screenshots come from the panel's `ChromeSession`; the URL is the one it reports.
+  The integration suite (`browser-tools.integration.test.ts`) runs on both engines; the agent-browser run needs `FUNNY_AGENT_BROWSER_CHROME`, which also lets an operator point the runner at an installed Chrome instead of downloading one (D8).
+
 ### D9. Rollout behind an engine switch, then deletion
 
 `FUNNY_BROWSER_ENGINE=agent-browser|playwright` (runner env, default `playwright` first) selects the engine in `BrowserSessionManager` behind a narrow `BrowserEngine` interface (open session, tool operations, stream attach, close). After the member's E2E pass the default flips to `agent-browser`; a later task deletes the Playwright hosts, the desktop embedded browser and the relay.

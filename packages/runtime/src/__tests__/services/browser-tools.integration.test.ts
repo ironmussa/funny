@@ -36,6 +36,12 @@ import {
   browserSetAppearance,
   type BrowserToolContent,
 } from '../../services/browser-automation/browser-tools.js';
+import { resolveAgentBrowserBinary } from '../../services/browser-engine/agent-browser.js';
+import {
+  resetBrowserEngine,
+  selectBrowserEngine,
+  type BrowserEngineKind,
+} from '../../services/browser-engine/engine.js';
 import { browserSessionManager } from '../../services/browser-session-manager.js';
 import { USER_CONTROL_GRACE_MS } from '../../services/browser-session/control.js';
 import { downloadsDirFor } from '../../services/browser-session/downloads.js';
@@ -50,6 +56,11 @@ function unwrap<T, E>(result: Result<T, E>): T {
 
 const binary = await resolveChromiumBinary().catch(() => null);
 const describeWithChromium = binary && existsSync(binary) ? describe : describe.skip;
+// The agent-browser engine runs when its binary is installed and
+// FUNNY_AGENT_BROWSER_CHROME names a Chrome (no download inside a test run).
+const agentChrome = process.env.FUNNY_AGENT_BROWSER_CHROME;
+const describeWithAgentBrowser =
+  resolveAgentBrowserBinary() && agentChrome && existsSync(agentChrome) ? describe : describe.skip;
 
 const PAGES: Record<string, string> = {
   '/login': `<title>Login</title>
@@ -95,12 +106,15 @@ function refOf(snapshot: string, pattern: RegExp): string {
   return match[1];
 }
 
-describeWithChromium('agent browser tools (real Chromium)', () => {
+function browserToolsSuite(engine: BrowserEngineKind): void {
   const ctx = { userId: 'user-1', threadId: 'thread-1' };
+  /** Not on the agent-browser engine yet: popups, page audio (5.3), downloads (5.4). */
+  const playwrightOnly = engine === 'playwright' ? test : test.skip;
   let server: Server;
   let base: string;
 
   beforeAll(async () => {
+    selectBrowserEngine({ FUNNY_BROWSER_ENGINE: engine });
     server = createServer((req, res) => {
       const path = (req.url ?? '/').split('?')[0];
       if (path === '/report.csv') {
@@ -128,6 +142,7 @@ describeWithChromium('agent browser tools (real Chromium)', () => {
 
   afterAll(async () => {
     await browserSessionManager.closeAll();
+    resetBrowserEngine();
     server?.close();
   });
 
@@ -197,19 +212,23 @@ describeWithChromium('agent browser tools (real Chromium)', () => {
     expect(allText(unwrap(waited))).toContain('Condition met');
   }, 60_000);
 
-  test('popups become the active tab', async () => {
-    const snap = allText(unwrap(await browserSnapshot(ctx, {})));
-    const link = refOf(snap, /link "Open popup" \[ref=(e\d+)\]/);
-    unwrap(await browserAct(ctx, { action: 'click', ref: link }));
-    await waitFor(
-      () =>
-        expect(browserSessionManager.findByThread(ctx.userId, ctx.threadId)?.url).toContain(
-          '/popup',
-        ),
-      { timeout: 5_000 },
-    );
-    expect(allText(unwrap(await browserStatus(ctx)))).toContain('Title: Popup');
-  }, 60_000);
+  playwrightOnly(
+    'popups become the active tab',
+    async () => {
+      const snap = allText(unwrap(await browserSnapshot(ctx, {})));
+      const link = refOf(snap, /link "Open popup" \[ref=(e\d+)\]/);
+      unwrap(await browserAct(ctx, { action: 'click', ref: link }));
+      await waitFor(
+        () =>
+          expect(browserSessionManager.findByThread(ctx.userId, ctx.threadId)?.url).toContain(
+            '/popup',
+          ),
+        { timeout: 5_000 },
+      );
+      expect(allText(unwrap(await browserStatus(ctx)))).toContain('Title: Popup');
+    },
+    60_000,
+  );
 
   test('another thread cannot reach this session', async () => {
     const other = await browserSnapshot({ userId: 'user-1', threadId: 'thread-2' }, {});
@@ -542,115 +561,140 @@ describeWithChromium('agent browser tools (real Chromium)', () => {
     expect(urls).toContainEqual(expect.stringContaining(`${base}/done`));
   }, 60_000);
 
-  test('page audio starts muted and the panel turns it on and off', async () => {
-    unwrap(await browserOpen(ctx, { url: `${base}/audio` }));
-    const sessionId = `thread:${ctx.threadId}`;
-    const session = browserSessionManager.getOwned(ctx.userId, sessionId)!;
-    expect(session.audioMuted).toBe(true);
-    const mutedState = () =>
-      Promise.all(
-        playwrightOf(session)
-          .tab.page.frames()
-          .map((frame) =>
-            frame.evaluate(() => {
-              const el = document.querySelector('audio');
-              if (!el) throw new Error('no <audio> element');
-              return el.muted;
-            }),
-          ),
-      );
-    const input = (muted: boolean) =>
-      browserSessionManager.dispatchInput(ctx.userId, sessionId, {
-        sessionId,
-        kind: 'audio',
-        muted,
-      });
-    const emitToUser = mocked(wsBroker.emitToUser);
-    emitToUser.mockClear();
+  playwrightOnly(
+    'page audio starts muted and the panel turns it on and off',
+    async () => {
+      unwrap(await browserOpen(ctx, { url: `${base}/audio` }));
+      const sessionId = `thread:${ctx.threadId}`;
+      const session = browserSessionManager.getOwned(ctx.userId, sessionId)!;
+      expect(session.audioMuted).toBe(true);
+      const mutedState = () =>
+        Promise.all(
+          playwrightOf(session)
+            .tab.page.frames()
+            .map((frame) =>
+              frame.evaluate(() => {
+                const el = document.querySelector('audio');
+                if (!el) throw new Error('no <audio> element');
+                return el.muted;
+              }),
+            ),
+        );
+      const input = (muted: boolean) =>
+        browserSessionManager.dispatchInput(ctx.userId, sessionId, {
+          sessionId,
+          kind: 'audio',
+          muted,
+        });
+      const emitToUser = mocked(wsBroker.emitToUser);
+      emitToUser.mockClear();
 
-    await input(false);
-    await input(true);
-    // Muting holds every media element, in iframes too.
-    expect(await mutedState()).toEqual([true, true]);
-    await input(false);
-    expect(await mutedState()).toEqual([false, false]);
-    expect(
-      emitToUser.mock.calls
-        .map(([, event]) => event)
-        .filter((event) => event.type === 'browser-session:audio')
-        .map((event) => event.data.muted),
-    ).toEqual([false, true, false]);
-    await input(true);
-  }, 60_000);
+      await input(false);
+      await input(true);
+      // Muting holds every media element, in iframes too.
+      expect(await mutedState()).toEqual([true, true]);
+      await input(false);
+      expect(await mutedState()).toEqual([false, false]);
+      expect(
+        emitToUser.mock.calls
+          .map(([, event]) => event)
+          .filter((event) => event.type === 'browser-session:audio')
+          .map((event) => event.data.muted),
+      ).toEqual([false, true, false]);
+      await input(true);
+    },
+    60_000,
+  );
 
   // Real Chromium on a loaded machine opens a tab or applies the mute in seconds,
   // not milliseconds; the test's own 60 s limit still bounds the whole run.
   const POPUP_WAIT_MS = 15_000;
 
-  test("a background tab's popup is muted and closed with the session", async () => {
-    const other = { userId: ctx.userId, threadId: 'thread-bg-popup' };
-    unwrap(await browserOpen(other, { url: `${base}/login` }));
-    const session = browserSessionManager.findByThread(other.userId, other.threadId)!;
-    // The link popup becomes the active tab; /login goes to the background.
-    const snap = allText(unwrap(await browserSnapshot(other, {})));
-    unwrap(
-      await browserAct(other, {
-        action: 'click',
-        ref: refOf(snap, /link "Open popup" \[ref=(e\d+)\]/),
-      }),
-    );
-    await waitFor(() => expect(playwrightOf(session).backgroundTabs.length).toBe(1), POPUP_WAIT_MS);
-    const background = playwrightOf(session).backgroundTabs[0].page;
+  playwrightOnly(
+    "a background tab's popup is muted and closed with the session",
+    async () => {
+      const other = { userId: ctx.userId, threadId: 'thread-bg-popup' };
+      unwrap(await browserOpen(other, { url: `${base}/login` }));
+      const session = browserSessionManager.findByThread(other.userId, other.threadId)!;
+      // The link popup becomes the active tab; /login goes to the background.
+      const snap = allText(unwrap(await browserSnapshot(other, {})));
+      unwrap(
+        await browserAct(other, {
+          action: 'click',
+          ref: refOf(snap, /link "Open popup" \[ref=(e\d+)\]/),
+        }),
+      );
+      await waitFor(
+        () => expect(playwrightOf(session).backgroundTabs.length).toBe(1),
+        POPUP_WAIT_MS,
+      );
+      const background = playwrightOf(session).backgroundTabs[0].page;
 
-    await background.evaluate((url) => void window.open(url), `${base}/audio`);
-    await waitFor(() => expect(playwrightOf(session).backgroundTabs.length).toBe(2), POPUP_WAIT_MS);
-    const stray = playwrightOf(session).backgroundTabs[1].page;
-    await stray.waitForLoadState();
-    await waitFor(async () => {
-      const muted = await stray.evaluate(() => {
-        const el = document.querySelector('audio');
-        if (!el) throw new Error('no <audio> element');
-        void el.play().catch(() => {});
-        return el.muted;
-      });
-      expect(muted).toBe(true);
-    }, POPUP_WAIT_MS);
+      await background.evaluate((url) => void window.open(url), `${base}/audio`);
+      await waitFor(
+        () => expect(playwrightOf(session).backgroundTabs.length).toBe(2),
+        POPUP_WAIT_MS,
+      );
+      const stray = playwrightOf(session).backgroundTabs[1].page;
+      await stray.waitForLoadState();
+      await waitFor(async () => {
+        const muted = await stray.evaluate(() => {
+          const el = document.querySelector('audio');
+          if (!el) throw new Error('no <audio> element');
+          void el.play().catch(() => {});
+          return el.muted;
+        });
+        expect(muted).toBe(true);
+      }, POPUP_WAIT_MS);
 
-    await browserSessionManager.close(session.sessionId, 'user');
-    expect(stray.isClosed()).toBe(true);
-    expect(background.isClosed()).toBe(true);
-  }, 60_000);
+      await browserSessionManager.close(session.sessionId, 'user');
+      expect(stray.isClosed()).toBe(true);
+      expect(background.isClosed()).toBe(true);
+    },
+    60_000,
+  );
 
   test('close ends the session', async () => {
     expect(allText(unwrap(await browserClose(ctx)))).toContain('closed');
     expect(browserSessionManager.findByThread(ctx.userId, ctx.threadId)).toBeNull();
   });
 
-  test('regression: a download is saved in the user folder and reported to the agent', async () => {
-    // No host reported downloads: an agent that clicked "Export CSV" could not
-    // find the file it asked for (openspec browser-downloads, #580).
-    rmSync(downloadsDirFor(ctx.userId), { recursive: true, force: true });
-    unwrap(await browserOpen(ctx, { url: `${base}/downloads` }));
-    const snap = allText(unwrap(await browserSnapshot(ctx, {})));
-    const link = refOf(snap, /link "Export CSV" \[ref=(e\d+)\]/);
-    const clicked = allText(unwrap(await browserAct(ctx, { action: 'click', ref: link })));
+  playwrightOnly(
+    'regression: a download is saved in the user folder and reported to the agent',
+    async () => {
+      // No host reported downloads: an agent that clicked "Export CSV" could not
+      // find the file it asked for (openspec browser-downloads, #580).
+      rmSync(downloadsDirFor(ctx.userId), { recursive: true, force: true });
+      unwrap(await browserOpen(ctx, { url: `${base}/downloads` }));
+      const snap = allText(unwrap(await browserSnapshot(ctx, {})));
+      const link = refOf(snap, /link "Export CSV" \[ref=(e\d+)\]/);
+      const clicked = allText(unwrap(await browserAct(ctx, { action: 'click', ref: link })));
 
-    // The download is reported with the click, or with the next call once it ends.
-    let report = clicked;
-    await waitFor(async () => {
-      if (!report.includes('downloaded to')) {
-        report += allText(unwrap(await browserSnapshot(ctx, {})));
-      }
-      expect(report).toContain('report.csv (8 B) downloaded to');
-    });
-    const saved = join(downloadsDirFor(ctx.userId), 'report.csv');
-    expect(existsSync(saved)).toBe(true);
-    expect(report).toContain(saved);
+      // The download is reported with the click, or with the next call once it ends.
+      let report = clicked;
+      await waitFor(async () => {
+        if (!report.includes('downloaded to')) {
+          report += allText(unwrap(await browserSnapshot(ctx, {})));
+        }
+        expect(report).toContain('report.csv (8 B) downloaded to');
+      });
+      const saved = join(downloadsDirFor(ctx.userId), 'report.csv');
+      expect(existsSync(saved)).toBe(true);
+      expect(report).toContain(saved);
 
-    // Clearing the browser profile also clears the user's downloads.
-    await browserSessionManager.clearProfile(ctx.userId);
-    expect(existsSync(downloadsDirFor(ctx.userId))).toBe(false);
-    // The tests after this one use the thread's browser.
-    unwrap(await browserOpen(ctx, { url: `${base}/login` }));
-  }, 60_000);
-});
+      // Clearing the browser profile also clears the user's downloads.
+      await browserSessionManager.clearProfile(ctx.userId);
+      expect(existsSync(downloadsDirFor(ctx.userId))).toBe(false);
+      // The tests after this one use the thread's browser.
+      unwrap(await browserOpen(ctx, { url: `${base}/login` }));
+    },
+    60_000,
+  );
+}
+
+describeWithChromium('agent browser tools (real Chromium, Playwright engine)', () =>
+  browserToolsSuite('playwright'),
+);
+describeWithAgentBrowser('agent browser tools (real Chrome, agent-browser engine)', () =>
+  browserToolsSuite('agent-browser'),
+);

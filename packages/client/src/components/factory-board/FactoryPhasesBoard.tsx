@@ -159,8 +159,11 @@ function PhaseCell({
   );
 }
 
-/** The label column and the five phase columns, the kanban's width each. */
-const GRID_COLUMNS = 'grid grid-cols-[7rem_repeat(5,23rem)] gap-x-2';
+/**
+ * The label column and the five phase columns, sharing the board's width so
+ * all of them fit; below 14rem a column, the board scrolls sideways instead.
+ */
+const GRID_COLUMNS = 'grid grid-cols-[7rem_repeat(5,minmax(14rem,1fr))] gap-x-2';
 
 const NO_STAGES: ReadonlySet<FactoryRunStage> = new Set();
 
@@ -226,7 +229,7 @@ export function FactoryPhasesBoard({ runs, ...rest }: Props) {
       data-testid="factory-phases-board"
     >
       {/* The three rows always fit the height: each cell scrolls its own cards. */}
-      <div className="flex min-h-0 min-w-max flex-1 flex-col">
+      <div className="flex min-h-0 min-w-[80rem] flex-1 flex-col">
         {/* Header row (the transparent left border lines it up with the rows') */}
         <div className={cn(GRID_COLUMNS, 'shrink-0 border-l-4 border-l-transparent')}>
           <div />

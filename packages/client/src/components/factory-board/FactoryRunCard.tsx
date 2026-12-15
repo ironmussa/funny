@@ -159,8 +159,13 @@ function RunStageChip({
 }) {
   if (!text) return null;
   return (
-    <LabelBadge tone={tone ?? 'neutral'} data-testid={`factory-phases-step-${run.id}`}>
-      {text}
+    // The one chip that gives way on a narrow card: it ends in "…", the rest keep their size.
+    <LabelBadge
+      tone={tone ?? 'neutral'}
+      className="min-w-0 shrink"
+      data-testid={`factory-phases-step-${run.id}`}
+    >
+      <span className="truncate">{text}</span>
     </LabelBadge>
   );
 }
@@ -344,14 +349,18 @@ function runCardParts({
   stageChipTone,
   dependencies,
   onSelect,
+  buttons,
 }: {
   run: FactoryQueueRun;
   stageText: string | undefined;
   stageChipTone: LabelBadgeTone | undefined;
   dependencies: FactoryRunDependencyLookup;
   onSelect: Props['onSelect'];
+  /** The run's action buttons, under the footer line. */
+  buttons: ReactNode;
 }) {
   const compact = stageText !== undefined;
+  const branches = <FactoryRunCardBody run={run} />;
   const issue = <FactoryRunIssueChip run={run} />;
   // What the run waits on or holds up: an icon on the footer line, the note in its tooltip.
   const dependencyIcon = (
@@ -380,6 +389,16 @@ function runCardParts({
     footerEnd,
     title: compact ? null : <QueuedRunTitle run={run} />,
     hideTitle: compact,
+    // A compact card shows its branches under the footer line, above the buttons.
+    body: compact ? null : branches,
+    below: compact ? (
+      <>
+        {branches}
+        {buttons}
+      </>
+    ) : (
+      buttons
+    ),
   };
 }
 
@@ -625,14 +644,13 @@ export const FactoryRunCard = memo(function FactoryRunCard({
       onToggleSelected={onToggleSelected}
     />
   );
-  const body = <FactoryRunCardBody run={run} />;
-  const buttons = <FactoryRunCardButtons run={run} actions={actions} />;
-  const { footerStart, footerEnd, title, hideTitle } = runCardParts({
+  const { footerStart, footerEnd, title, hideTitle, body, below } = runCardParts({
     run,
     stageText,
     stageChipTone,
     dependencies,
     onSelect,
+    buttons: <FactoryRunCardButtons run={run} actions={actions} />,
   });
 
   // The action dialogs sit beside the card, never inside it: a portal's React
@@ -650,7 +668,7 @@ export const FactoryRunCard = memo(function FactoryRunCard({
           menuItems={withThreadItems(menuItems, threadItems)}
           status={status}
           footerEnd={footerEnd}
-          buttons={buttons}
+          buttons={below}
           footerStart={footerStart}
           title={title}
           onOpen={open}
@@ -676,7 +694,7 @@ export const FactoryRunCard = memo(function FactoryRunCard({
         threadItems={threadItems}
         status={status}
         footerEnd={footerEnd}
-        buttons={buttons}
+        buttons={below}
         footerStart={footerStart}
         hideTitle={hideTitle}
         onOpen={open}

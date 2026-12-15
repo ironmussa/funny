@@ -40,24 +40,4 @@ describe('BoardCard', () => {
     // Nothing but the status glyph shares the title's row.
     expect(screen.getByTestId('title').parentElement?.parentElement?.children.length).toBe(2);
   });
-
-  test('a card without a title puts its status glyph first on the footer line', () => {
-    render(
-      <BoardCard
-        testId="card"
-        onOpen={() => {}}
-        status={<span data-testid="glyph" />}
-        title={null}
-        footer={<span data-testid="fact">#12</span>}
-        time="1m"
-      />,
-    );
-    const footer = screen.getByTestId('card-footer');
-    const glyph = screen.getByTestId('glyph');
-    expect(footer.contains(glyph)).toBe(true);
-    expect(glyph.closest('.status-glyph-dots')).not.toBeNull();
-    expect(
-      glyph.compareDocumentPosition(screen.getByTestId('fact')) & Node.DOCUMENT_POSITION_FOLLOWING,
-    ).toBeTruthy();
-  });
 });

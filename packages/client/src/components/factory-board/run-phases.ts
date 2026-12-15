@@ -11,8 +11,14 @@
  */
 import type { FactoryRun } from '@funny/shared/contracts/factory';
 
-import { type FactoryBoardColumnId, factoryRunActivityAt, placeFactoryRuns } from './board-columns';
+import {
+  compareFactoryQueueOrder,
+  type FactoryBoardColumnId,
+  factoryRunActivityAt,
+  placeFactoryRuns,
+} from './board-columns';
 import { stageOfStep } from './step-stage';
+import { timeInCurrentStep } from './step-timings';
 
 /** The pipeline's stages, left to right: the board's stage columns, without the blocked ones. */
 export type FactoryRunStage =
@@ -136,7 +142,55 @@ export interface FactoryPhasesLayout<R> {
   placement: Map<string, FactoryRunPlacement>;
 }
 
-/** The phases board's cells: attention rows by phase columns, newest activity first. */
+/**
+ * Since when the run is where it is: the start of its current step (or, waiting
+ * for it, the end of the last one), else its latest activity.
+ */
+export function factoryRunStateSince(
+  run: Pick<
+    FactoryRun,
+    'state' | 'currentStep' | 'stepTimings' | 'completedAt' | 'admittedAt' | 'startedAt'
+  >,
+): number {
+  return timeInCurrentStep(run)?.since ?? factoryRunActivityAt(run);
+}
+
+/**
+ * Whether a phases board card names its stage: when the row is not Moving (the
+ * chip then also says why it stopped), or the phase has several stages (Build:
+ * Triage or Implement). A moving run in Queue, Land or Done is where its column says.
+ */
+export function factoryPhaseCardShowsStage(
+  place: Pick<FactoryRunPlacement, 'attention' | 'phase'>,
+): boolean {
+  return place.attention !== 'moving' || stagesOfPhase(place.phase).length > 1;
+}
+
+const STAGE_RANK = new Map(FACTORY_RUN_STAGES.map((stage, index) => [stage, index]));
+
+/**
+ * A cell's order, what asks for attention on top:
+ *
+ * - Needs you and Waiting: the longest there first (the oldest wait is the most urgent, or forgotten).
+ * - Moving in Queue: the order the factory takes them in.
+ * - Moving in Build, Verify, Land: the furthest stage first (about to leave the
+ *   phase), then the longest in its step (getting stuck).
+ * - Done: the latest first (what you want to check).
+ */
+function comparePhaseCell<R extends FactoryRun>(
+  attention: FactoryRunAttention,
+  phase: FactoryRunPhase,
+  placement: ReadonlyMap<string, FactoryRunPlacement>,
+): (a: R, b: R) => number {
+  const since = factoryRunStateSince;
+  if (attention !== 'moving') return (a, b) => since(a) - since(b);
+  if (phase === 'queue') return compareFactoryQueueOrder;
+  if (phase === 'done') return (a, b) => factoryRunActivityAt(b) - factoryRunActivityAt(a);
+  const rank = (run: R) => STAGE_RANK.get(placement.get(run.id)!.stage) ?? 0;
+  return (a, b) => rank(b) - rank(a) || since(a) - since(b);
+}
+
+/** The phases board's cells: attention rows by phase columns, each in its own order (`comparePhaseCell`). */
 export function layoutFactoryPhases<R extends FactoryRun>(
   runs: readonly R[],
 ): FactoryPhasesLayout<R> {
@@ -153,9 +207,9 @@ export function layoutFactoryPhases<R extends FactoryRun>(
     const { attention, phase } = placement.get(run.id)!;
     grid[attention][phase].push(run);
   }
-  for (const row of Object.values(grid)) {
-    for (const cell of Object.values(row)) {
-      cell.sort((a, b) => factoryRunActivityAt(b) - factoryRunActivityAt(a));
+  for (const attention of FACTORY_RUN_ATTENTIONS) {
+    for (const phase of FACTORY_RUN_PHASES) {
+      grid[attention][phase].sort(comparePhaseCell<R>(attention, phase, placement));
     }
   }
   return { grid, placement };

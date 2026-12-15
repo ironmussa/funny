@@ -69,8 +69,6 @@ interface Props {
   time?: ReactNode;
   /** Replaces the thread's title (the factory board: the run's issue title). */
   title?: string;
-  /** No title at all (the factory's phases board): the footer line carries the card. */
-  hideTitle?: boolean;
   /** Replaces the thread's status pin (the factory board: the run's state, selectable). */
   status?: ReactNode;
   /** Replaces the footer's powerline (the factory board: links to the run's threads). */
@@ -240,11 +238,6 @@ function KanbanCardMenu({
   );
 }
 
-/** The card's title, or `null` on a board whose footer carries the card (BoardCard then drops the row). */
-function cardTitle(hidden: boolean | undefined, title: ReactNode): ReactNode {
-  return hidden ? null : title;
-}
-
 /** A message snippet that matched the search, shown when the title did not. */
 function KanbanCardSnippet({
   title,
@@ -307,7 +300,6 @@ export const KanbanCard = memo(function KanbanCard({
   menuEndItems,
   time,
   title: titleProp,
-  hideTitle,
   status,
   footerLead,
   below,
@@ -349,8 +341,7 @@ export const KanbanCard = memo(function KanbanCard({
           />
         )
       }
-      title={cardTitle(
-        hideTitle,
+      title={
         <ThreadTitle
           title={title}
           projectId={thread.projectId || undefined}
@@ -360,8 +351,8 @@ export const KanbanCard = memo(function KanbanCard({
           className={BOARD_CARD_TITLE_CLASS}
           stopBadgePropagation
           badgeTestId={`kanban-card-attachments-${thread.id}`}
-        />,
-      )}
+        />
+      }
       below={below}
       footer={
         <KanbanCardFooter

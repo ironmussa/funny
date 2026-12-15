@@ -174,6 +174,20 @@ export function factoryRunActivityAt(
 }
 
 /**
+ * The queue's order: `queued` (admitted) runs first, they are about to start;
+ * then the order the factory takes them in.
+ */
+export function compareFactoryQueueOrder(
+  a: Pick<FactoryRun, 'state' | 'queueOrder'>,
+  b: Pick<FactoryRun, 'state' | 'queueOrder'>,
+): number {
+  return (
+    Number(a.state === 'requested') - Number(b.state === 'requested') ||
+    (a.queueOrder ?? 0) - (b.queueOrder ?? 0)
+  );
+}
+
+/**
  * The runs of each column, in the column's order: the queue's own, newest
  * activity elsewhere. Done holds every finished run; the column pages them in
  * as it scrolls. Delivery lists the runs in delivery on their own; the
@@ -205,12 +219,7 @@ export function layoutFactoryBoard<R extends FactoryRun & { projectId?: string }
   for (const id of FACTORY_BOARD_COLUMNS) {
     columns[id].sort((a, b) => factoryRunActivityAt(b) - factoryRunActivityAt(a));
   }
-  // `queued` (admitted) runs go first: they are about to start; then the queue's order.
-  columns.queue.sort(
-    (a, b) =>
-      Number(a.state === 'requested') - Number(b.state === 'requested') ||
-      (a.queueOrder ?? 0) - (b.queueOrder ?? 0),
-  );
+  columns.queue.sort(compareFactoryQueueOrder);
   return columns;
 }
 

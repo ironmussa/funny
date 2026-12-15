@@ -1,24 +1,24 @@
 /**
  * EXPERIMENT (compare with FactoryBoard): five phase columns, Queue · Build ·
  * Verify · Land · Done, by three attention rows, Needs you · Moving · Waiting.
- * A blocked run stays in the phase it stopped in; a chip on its card, the exact
- * stage (and, when blocked, its state), says where. A phase of several stages
- * (Build, Verify) filters its runs by stage from its header.
+ * A blocked run stays in the phase it stopped in; its card (`FactoryPhaseCard`)
+ * says the exact stage and why it stopped. A phase of several stages (Build,
+ * Verify) filters its runs by stage from its header. Each cell keeps its own
+ * order, what asks for attention on top (`layoutFactoryPhases`).
  */
 import { useState } from 'react';
 import { useTranslation } from 'react-i18next';
 
 import type { FactoryRunReplacement } from '@/components/thread/FactoryRunControls';
 import { Button } from '@/components/ui/button';
-import { LabelBadge, type LabelBadgeTone } from '@/components/ui/label-badge';
+import { LabelBadge } from '@/components/ui/label-badge';
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip';
 import type { FactoryQueueRun } from '@/lib/api/factory';
-import { factoryRunStateLabel } from '@/lib/factory-run-labels';
 import { cn } from '@/lib/utils';
 
 import { factoryRunReplacements } from './board-columns';
 import { useFactoryPhaseTitles } from './factory-phase-titles';
-import { FactoryRunCard } from './FactoryRunCard';
+import { FactoryPhaseCard } from './FactoryPhaseCard';
 import type { FactoryRunDependencyLookup } from './run-dependencies';
 import {
   FACTORY_RUN_ATTENTIONS,
@@ -48,22 +48,6 @@ interface Props {
   dependencies?: FactoryRunDependencyLookup;
   selectedIds?: ReadonlySet<string>;
   onToggleSelected?: (runId: string) => void;
-}
-
-const STAGE_TONE: Record<FactoryRunAttention, LabelBadgeTone> = {
-  needs_you: 'danger',
-  moving: 'neutral',
-  waiting: 'warning',
-};
-
-/** The card's stage chip: the exact stage, and its state when the run is blocked. */
-function useStageChipText() {
-  const { t } = useTranslation();
-  const titles = useFactoryPhaseTitles();
-  return (run: FactoryQueueRun, place: FactoryRunPlacement) =>
-    place.attention === 'moving'
-      ? titles.stage[place.stage]
-      : `${titles.stage[place.stage]} · ${factoryRunStateLabel(t, run.state)}`;
 }
 
 /** A phase's stage filters, under its header: none on means every stage. */
@@ -121,7 +105,6 @@ function PhaseCell({
   replacements: ReadonlyMap<string, FactoryRunReplacement>;
 }) {
   const { t } = useTranslation();
-  const stageText = useStageChipText();
   const [limit, setLimit] = useState(CELL_PAGE);
   const visible = cards.slice(0, limit);
   return (
@@ -130,19 +113,16 @@ function PhaseCell({
       data-testid={`factory-phases-cell-${attention}-${phase}`}
     >
       {visible.map((run) => (
-        <FactoryRunCard
+        <FactoryPhaseCard
           key={run.id}
           run={run}
-          projectName={rest.projectNameById.get(run.projectId)}
+          place={placement.get(run.id)!}
           now={rest.now}
           onSelect={rest.onSelect}
-          dependencies={rest.dependencies}
           replacedBy={replacements.get(run.id)}
           selected={rest.selectedIds?.has(run.id) ?? false}
           selecting={(rest.selectedIds?.size ?? 0) > 0}
           onToggleSelected={rest.onToggleSelected}
-          stageChip={stageText(run, placement.get(run.id)!)}
-          stageChipTone={STAGE_TONE[placement.get(run.id)!.attention]}
         />
       ))}
       {cards.length > limit && (

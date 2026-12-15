@@ -5,6 +5,7 @@ import type { FactoryRun } from '@funny/shared/contracts/factory';
 
 import {
   countFactoryRunStages,
+  factoryPhaseCardShowsStage,
   layoutFactoryPhases,
   placeFactoryRunPhases,
   sortFactoryRunsByAttention,
@@ -87,5 +88,51 @@ describe('stagesOfPhase', () => {
     expect(stagesOfPhase('build')).toEqual(['triage', 'implementing']);
     expect(stagesOfPhase('verify')).toEqual(['pr', 'review']);
     expect(stagesOfPhase('queue')).toEqual(['queue']);
+  });
+});
+
+describe('layoutFactoryPhases order', () => {
+  const ids = (list: { id: string }[]) => list.map((r) => r.id);
+
+  test('needs you: the longest waiting first', () => {
+    const recent = run('failed', { currentStep: 'ci', completedAt: at(1) });
+    const old = run('failed', { currentStep: 'review', completedAt: at(7) });
+    const { grid } = layoutFactoryPhases([recent, old]);
+    expect(ids(grid.needs_you.verify)).toEqual([old.id, recent.id]);
+  });
+
+  test('moving: the furthest stage first, then the longest in it', () => {
+    const prNew = run('pr_open', { currentStep: 'ci', admittedAt: at(1) });
+    const prOld = run('pr_open', { currentStep: 'ci', admittedAt: at(6) });
+    const review = run('reviewing', { currentStep: 'review', admittedAt: at(0.5) });
+    const { grid, placement } = layoutFactoryPhases([prNew, prOld, review]);
+    expect(placement.get(review.id)?.stage).toBe('review');
+    expect(ids(grid.moving.verify)).toEqual([review.id, prOld.id, prNew.id]);
+  });
+
+  test('queue: admitted runs first, then the order the factory takes them in', () => {
+    const second = run('requested', { currentStep: null, flowSteps: [], queueOrder: 2 });
+    const first = run('requested', { currentStep: null, flowSteps: [], queueOrder: 1 });
+    const admitted = run('queued', { currentStep: null, flowSteps: [], queueOrder: 9 });
+    const { grid } = layoutFactoryPhases([second, first, admitted]);
+    expect(ids(grid.moving.queue)).toEqual([admitted.id, first.id, second.id]);
+  });
+
+  test('done: the latest first', () => {
+    const older = run('merged', { completedAt: at(5) });
+    const newer = run('merged', { completedAt: at(1) });
+    const { grid } = layoutFactoryPhases([older, newer]);
+    expect(ids(grid.moving.done)).toEqual([newer.id, older.id]);
+  });
+});
+
+describe('factoryPhaseCardShowsStage', () => {
+  test('only where the column does not already say it, or the run stopped', () => {
+    expect(factoryPhaseCardShowsStage({ attention: 'moving', phase: 'queue' })).toBe(false);
+    expect(factoryPhaseCardShowsStage({ attention: 'moving', phase: 'done' })).toBe(false);
+    expect(factoryPhaseCardShowsStage({ attention: 'moving', phase: 'land' })).toBe(false);
+    expect(factoryPhaseCardShowsStage({ attention: 'moving', phase: 'build' })).toBe(true);
+    expect(factoryPhaseCardShowsStage({ attention: 'needs_you', phase: 'land' })).toBe(true);
+    expect(factoryPhaseCardShowsStage({ attention: 'waiting', phase: 'queue' })).toBe(true);
   });
 });

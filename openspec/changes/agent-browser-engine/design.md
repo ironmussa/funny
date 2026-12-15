@@ -124,6 +124,13 @@ The member asked for three ways for the agent to work, all with the user seeing 
 
 **Embedded mode (task 7.3)**, checked end to end against the member's running app through the real session manager and tools: `browser_open` opens an embedded tab (the panel is told `host: embedded` with the app's instance id, so that app shows it natively), snapshot, a click by ref that changes the page, `browser_console`, the in-page cursor, and closing leaves no tab in the app. The click that did not land in the spike lands here: the session manager attaches the panel's `ChromeSession` at once (viewport set, screencast running), which keeps the parked tab painting. The relay's browser URL ends in `/devtools/browser` with no id; `pageDevtoolsUrl` keeps the relay's path prefix. Ephemeral sessions stay headless even with the app open (an app profile is persistent by nature). When the app is not available, the reason is kept for `browser_open`'s note, as the Playwright engine does.
 
+**Embedded mode, open problems (task 7.4, the tools suite run against the member's app):**
+
+- Popups: the app turns `window.open` into a new tab of the same profile with no link to its opener, so the relay announced it without `openerId`. The app now records the opener of a popup tab and the relay sends it (`RelayTab.openerId`), so `CdpPopups` follows it as in headless; this needs a new build of the desktop app to be seen.
+- Clearing the profile also clears the desktop app's profile (`/clear-profile`), as the Playwright engine does.
+- Downloads land in the runner's folder under their guid through the app, as in headless (checked in the spike); page audio uses the panel's init script, which reaches embedded tabs.
+- **Agent mouse input on a parked tab is not reliable.** With the tab parked off the window (no panel shows it), an agent-browser click sometimes never reaches the page: a `confirm` button did nothing and the click returned after about 5.7 s; a form submit navigated only after the same delay. A dialog the panel's own client opens is seen and answered, so dialogs are not the problem; a separate CDP client saw no dialog either. The spike's Playwright click on such a tab hung too, so this belongs to how the app parks hidden tabs (Electron input to an off-window view), not to agent-browser. Until it is solved, the embedded mode is reliable for the agent only while the tab is shown; the tools suite fails from that point on in the embedded mode.
+
 This replaces the first version of this change, which removed the embedded browser and the relay: the native view, the app's logins and the overlay problem below decided against it.
 
 ### D13. The agent's actions are drawn inside the page

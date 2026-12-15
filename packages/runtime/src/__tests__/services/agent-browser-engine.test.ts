@@ -116,7 +116,8 @@ let closedEvents: Array<{ id: string; reason: string }> = [];
 let watchers: Array<{ url: string; dir: string; canceled: string[]; detached: boolean }> = [];
 let failWatch = false;
 /** What the desktop app offers in a test: none by default. */
-let embedded: { browserUrl: string; instanceId: string } | null = null;
+let embedded: { browserUrl: string; instanceId: string; profileEndpoint: string } | null = null;
+let clearedProfiles: string[] = [];
 let closedTargets: Array<[string, string]> = [];
 
 function engine(): AgentBrowserEngine {
@@ -127,6 +128,9 @@ function engine(): AgentBrowserEngine {
     agentRunning: (threadId) => running.has(threadId),
     onClosed: (s: AgentBrowserSession, reason) => closedEvents.push({ id: s.sessionId, reason }),
     resolveEmbedded: async () => embedded ?? { reason: 'no desktop app in this test' },
+    clearEmbeddedProfile: async (endpoint) => {
+      clearedProfiles.push(endpoint);
+    },
     closeTarget: (url, targetId) => {
       closedTargets.push([url, targetId]);
       return okAsync(undefined);
@@ -156,6 +160,7 @@ beforeEach(() => {
   failWatch = false;
   embedded = null;
   closedTargets = [];
+  clearedProfiles = [];
 });
 
 const open = (e: AgentBrowserEngine, userId: string, sessionId: string, extra = {}) =>
@@ -519,7 +524,11 @@ describe('embedded mode (7.3)', () => {
   const RELAY = 'ws://127.0.0.1:44457/tok/profile/abc/devtools/browser/xyz';
 
   test('a persistent session opens a tab of the desktop app, with no headless host', async () => {
-    embedded = { browserUrl: RELAY, instanceId: 'app-1' };
+    embedded = {
+      browserUrl: RELAY,
+      instanceId: 'app-1',
+      profileEndpoint: 'http://127.0.0.1:44457/tok/profile/abc',
+    };
     const e = engine();
     const s = (await open(e, 'u1', 'thread:t1'))._unsafeUnwrap();
     const seen = calls();
@@ -537,7 +546,11 @@ describe('embedded mode (7.3)', () => {
   });
 
   test('closing an embedded session closes its tab through CDP, then releases the watchers', async () => {
-    embedded = { browserUrl: RELAY, instanceId: 'app-1' };
+    embedded = {
+      browserUrl: RELAY,
+      instanceId: 'app-1',
+      profileEndpoint: 'http://127.0.0.1:44457/tok/profile/abc',
+    };
     const e = engine();
     const s = (await open(e, 'u1', 'thread:t1'))._unsafeUnwrap();
     s.backgroundTargets.push('T-pop');
@@ -559,7 +572,11 @@ describe('embedded mode (7.3)', () => {
   });
 
   test('an ephemeral session always gets its own Chrome', async () => {
-    embedded = { browserUrl: RELAY, instanceId: 'app-1' };
+    embedded = {
+      browserUrl: RELAY,
+      instanceId: 'app-1',
+      profileEndpoint: 'http://127.0.0.1:44457/tok/profile/abc',
+    };
     const e = engine();
     const s = (await open(e, 'u1', 'panel-1', { ephemeral: true }))._unsafeUnwrap();
     expect(s.mode).toBe('headless');
@@ -574,5 +591,15 @@ describe('embedded mode (7.3)', () => {
     expect(pageDevtoolsUrl('ws://127.0.0.1:44457/tok/profile/abc/devtools/browser', 'T2')).toBe(
       'ws://127.0.0.1:44457/tok/profile/abc/devtools/page/T2',
     );
+  });
+
+  test("clearing the profile clears the desktop app's profile too", async () => {
+    embedded = {
+      browserUrl: RELAY,
+      instanceId: 'app-1',
+      profileEndpoint: 'http://127.0.0.1:44457/tok/profile/abc',
+    };
+    await engine().clearProfile('u1');
+    expect(clearedProfiles).toEqual(['http://127.0.0.1:44457/tok/profile/abc']);
   });
 });

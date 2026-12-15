@@ -27,6 +27,8 @@ export interface EmbeddedBrowser {
   browserUrl: string;
   /** The desktop app instance, so the panel of that app shows the tab natively. */
   instanceId: string;
+  /** The relay's HTTP endpoint of the user's profile (`/clear-profile`). */
+  profileEndpoint: string;
 }
 
 export type EmbeddedBrowserLookup = EmbeddedBrowser | { reason: string };
@@ -42,10 +44,22 @@ export async function resolveEmbeddedBrowser(userId: string): Promise<EmbeddedBr
     const res = await fetch(`${profile}/json/version`, { signal: AbortSignal.timeout(3_000) });
     const parsed = versionSchema.safeParse(await res.json());
     if (!parsed.success) return { reason: "the desktop app's relay gave no browser address" };
-    return { browserUrl: parsed.data.webSocketDebuggerUrl, instanceId: probe.target.instanceId };
+    return {
+      browserUrl: parsed.data.webSocketDebuggerUrl,
+      instanceId: probe.target.instanceId,
+      profileEndpoint: profile,
+    };
   } catch (cause) {
     return {
       reason: `the desktop app's relay did not answer (${cause instanceof Error ? cause.message : String(cause)})`,
     };
   }
+}
+
+/** Clear the user's profile in the desktop app (logins, cookies, storage). Best effort. */
+export async function clearEmbeddedProfile(profileEndpoint: string): Promise<void> {
+  await fetch(`${profileEndpoint}/clear-profile`, {
+    method: 'POST',
+    signal: AbortSignal.timeout(5_000),
+  }).catch(() => {});
 }

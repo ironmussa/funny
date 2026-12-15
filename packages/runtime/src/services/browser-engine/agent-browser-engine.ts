@@ -47,7 +47,11 @@ import type { BrowserToolError } from '../browser-automation/browser-tools.js';
 import { downloadsDirFor } from '../browser-session/downloads.js';
 import { closesAsIdle, threadAgentRunning } from '../browser-session/idle-rules.js';
 import { MAX_SESSIONS } from '../browser-session/session-record.js';
-import { resolveEmbeddedBrowser, type EmbeddedBrowserLookup } from './agent-browser-embedded.js';
+import {
+  clearEmbeddedProfile,
+  resolveEmbeddedBrowser,
+  type EmbeddedBrowserLookup,
+} from './agent-browser-embedded.js';
 import { type AgentBrowserInstall, ensureAgentBrowser } from './agent-browser-install.js';
 import {
   cdpUrlDataSchema,
@@ -160,6 +164,8 @@ export interface AgentBrowserEngineDeps {
   onTargetEvent: (userId: string, event: BrowserTargetEvent) => void;
   /** The desktop app's browser for a user, or why there is none (D12). */
   resolveEmbedded: (userId: string) => Promise<EmbeddedBrowserLookup>;
+  /** Clear the user's profile in the desktop app. */
+  clearEmbeddedProfile: (profileEndpoint: string) => Promise<void>;
   /** Close a tab through its browser's DevTools URL (agent-browser refuses a browser's last tab). */
   closeTarget: (browserUrl: string, targetId: string) => ResultAsync<void, Error>;
 }
@@ -183,6 +189,7 @@ const defaultDeps = (): AgentBrowserEngineDeps => ({
   attachTargets: watchBrowserTargets,
   onTargetEvent: () => {},
   resolveEmbedded: resolveEmbeddedBrowser,
+  clearEmbeddedProfile,
   closeTarget: closeBrowserTarget,
 });
 
@@ -753,6 +760,10 @@ export class AgentBrowserEngine implements BrowserEngine {
 
   /** Stop the user's Chrome and remove its persistent profile (no session of the user may be open). */
   async clearProfile(userId: string): Promise<void> {
+    // The desktop app's profile too, when the app is there (the embedded mode's logins).
+    const embedded = await this.deps.resolveEmbedded(userId);
+    if ('profileEndpoint' in embedded)
+      await this.deps.clearEmbeddedProfile(embedded.profileEndpoint);
     await this.closeHostIfUnused(userId);
     await rm(agentBrowserPaths(userId, this.deps.dataDir).profile, {
       recursive: true,

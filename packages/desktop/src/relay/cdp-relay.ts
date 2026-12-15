@@ -56,7 +56,7 @@ type BrowserMethodHandler = (
 ) => Promise<CdpPayload> | CdpPayload;
 
 function targetInfoOf(tab: RelayTab, attached: boolean): RelayTargetInfo {
-  return {
+  const info: RelayTargetInfo = {
     targetId: tab.targetId,
     type: 'page',
     title: tab.isDestroyed() ? '' : tab.getTitle(),
@@ -65,6 +65,9 @@ function targetInfoOf(tab: RelayTab, attached: boolean): RelayTargetInfo {
     canAccessOpener: false,
     browserContextId: tab.browserContextId ?? DEFAULT_BROWSER_CONTEXT_ID,
   };
+  // A popup names the tab that opened it, as Chromium's `Target.targetCreated` does.
+  if (tab.openerId) info.openerId = tab.openerId;
+  return info;
 }
 
 function normalizeContextId(raw: string | undefined): string | undefined {

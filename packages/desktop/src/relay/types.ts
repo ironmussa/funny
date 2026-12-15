@@ -123,6 +123,8 @@ export interface RelayTab {
   readonly browserContextId: string | null;
   /** The profile (one funny user) the tab belongs to. */
   readonly profileKey: ProfileKey;
+  /** The tab whose page opened this one (`window.open`, `target=_blank`), so the runner follows popups. */
+  readonly openerId?: string | null;
   readonly cdp: DebuggerLike;
   readonly session: TabSessionLike;
   getTitle(): string;

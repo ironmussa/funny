@@ -144,7 +144,12 @@ export class EmbeddedTabManager implements RelayAdapter {
     const wc = managed.view.webContents;
     // Popups become another embedded tab in the same profile, never a native window.
     wc.setWindowOpenHandler(({ url: popupUrl }) => {
-      const popup = this.createTab(popupUrl || 'about:blank', browserContextId, managed.profileKey);
+      const popup = this.createTab(
+        popupUrl || 'about:blank',
+        browserContextId,
+        managed.profileKey,
+        managed.targetId,
+      );
       // A popup of a context disposed meanwhile opens nowhere (see `pickTabSession`).
       popup.then(
         (childTab) => this.onTabCreated?.(childTab),
@@ -170,6 +175,8 @@ export class EmbeddedTabManager implements RelayAdapter {
     url: string,
     browserContextId: string | undefined,
     profileKey: ProfileKey,
+    /** The tab whose page opened this one (a popup). */
+    openerId?: string,
   ): Promise<RelayTab> {
     const tabSession = pickTabSession(browserContextId, this.ephemeralSessions, () =>
       this.profileSession(profileKey),
@@ -194,6 +201,7 @@ export class EmbeddedTabManager implements RelayAdapter {
       targetId,
       browserContextId: browserContextId ?? null,
       profileKey,
+      openerId: openerId ?? null,
       cdp: wc.debugger,
       session: wrapElectronSession(tabSession),
       view,

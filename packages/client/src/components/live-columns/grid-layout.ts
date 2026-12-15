@@ -29,6 +29,39 @@ export function isColumnEmpty(
 }
 
 /**
+ * `cells` without column `col` when it holds no thread (nor, in `pending`, a
+ * project being composed on) and is not the grid's only column: the column a
+ * thread left goes with it, as "Remove from grid" does. `cols` is the count
+ * after the change; `removed` the column that went, or null.
+ */
+export interface ClosedColumnLayout {
+  cells: GridCellAssignments;
+  pending: Record<string, string>;
+  cols: number;
+  removed: number | null;
+}
+
+export function withEmptiedColumnClosed(
+  cells: GridCellAssignments,
+  pending: Record<string, string>,
+  col: number,
+  cols: number,
+  rows: number,
+): ClosedColumnLayout {
+  const keep: ClosedColumnLayout = { cells, pending, cols, removed: null };
+  if (cols <= 1) return keep;
+  if (!isColumnEmpty(cells, col, cols, rows) || !isColumnEmpty(pending, col, cols, rows)) {
+    return keep;
+  }
+  return {
+    cells: withoutColumn(cells, col, cols),
+    pending: withoutColumn(pending, col, cols),
+    cols: cols - 1,
+    removed: col,
+  };
+}
+
+/**
  * Inserts an empty column at `insertIndex` into a cell-index → value map laid
  * out with `oldCols` columns, shifting columns at or to the right of
  * `insertIndex` one step right.

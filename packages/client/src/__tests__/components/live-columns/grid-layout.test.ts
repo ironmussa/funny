@@ -1,5 +1,6 @@
 import { afterEach, describe, expect, test } from 'bun:test';
 
+import { GRID_COLS_KEY, GRID_ROWS_KEY } from '@/components/live-columns/grid-constants';
 import {
   columnsOutOfScope,
   createColumnIds,
@@ -11,14 +12,17 @@ import {
   withoutColumn,
   withThreadInColumnAt,
   withThreadInFirstCell,
+  withEmptiedColumnClosed,
   withThreadInNewColumn,
 } from '@/components/live-columns/grid-layout';
 import {
   openThreadBesideInGrid,
   openThreadInGrid,
+  removeThreadFromGrid,
   useGridColumnFocus,
   useGridThreadOpener,
 } from '@/components/live-columns/grid-thread-opener';
+import { GRID_CELLS_KEY } from '@/lib/grid-storage';
 
 describe('grid-layout', () => {
   // A fork opens beside its source: in a new column right after the source's.
@@ -219,5 +223,60 @@ describe('columnsOutOfScope', () => {
   test('keeps empty, scratch and unknown-project columns', () => {
     const other = { '0': 't-s', '1': 't-unknown' };
     expect(columnsOutOfScope(other, {}, 3, 2, projectOf, ['a']).size).toBe(0);
+  });
+});
+
+// Regression: a thread taken out of the grid while another view is shown kept
+// its column in the saved count, so the grid reopened with an empty column per
+// removed thread.
+describe('removeThreadFromGrid with the grid not mounted', () => {
+  afterEach(() => {
+    useGridThreadOpener.setState({ remove: null });
+    localStorage.clear();
+  });
+
+  test('closes the saved column the thread leaves empty', () => {
+    localStorage.setItem(GRID_COLS_KEY, '3');
+    localStorage.setItem(GRID_ROWS_KEY, '1');
+    localStorage.setItem(GRID_CELLS_KEY, JSON.stringify({ '0': 't0', '1': 't1', '2': 't2' }));
+    removeThreadFromGrid('t1');
+    expect(localStorage.getItem(GRID_COLS_KEY)).toBe('2');
+    expect(JSON.parse(localStorage.getItem(GRID_CELLS_KEY)!)).toEqual({ '0': 't0', '1': 't2' });
+  });
+
+  test('keeps a column that still holds another thread', () => {
+    localStorage.setItem(GRID_COLS_KEY, '2');
+    localStorage.setItem(GRID_ROWS_KEY, '2');
+    // Column 1 holds t1 (row 0) and t3 (row 1).
+    localStorage.setItem(GRID_CELLS_KEY, JSON.stringify({ '0': 't0', '1': 't1', '3': 't3' }));
+    removeThreadFromGrid('t1');
+    expect(localStorage.getItem(GRID_COLS_KEY)).toBe('2');
+    expect(JSON.parse(localStorage.getItem(GRID_CELLS_KEY)!)).toEqual({ '0': 't0', '3': 't3' });
+  });
+
+  test('keeps the only column', () => {
+    localStorage.setItem(GRID_COLS_KEY, '1');
+    localStorage.setItem(GRID_ROWS_KEY, '1');
+    localStorage.setItem(GRID_CELLS_KEY, JSON.stringify({ '0': 't0' }));
+    removeThreadFromGrid('t0');
+    expect(localStorage.getItem(GRID_COLS_KEY)).toBe('1');
+    expect(JSON.parse(localStorage.getItem(GRID_CELLS_KEY)!)).toEqual({});
+  });
+});
+
+describe('withEmptiedColumnClosed', () => {
+  test('closes an empty column and shifts the rest left', () => {
+    expect(withEmptiedColumnClosed({ '0': 'a', '2': 'c' }, {}, 1, 3, 1)).toEqual({
+      cells: { '0': 'a', '1': 'c' },
+      pending: {},
+      cols: 2,
+      removed: 1,
+    });
+  });
+
+  test('keeps a column composing a new thread', () => {
+    const closed = withEmptiedColumnClosed({ '0': 'a' }, { '1': 'p1' }, 1, 2, 1);
+    expect(closed.removed).toBeNull();
+    expect(closed.cols).toBe(2);
   });
 });

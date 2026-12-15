@@ -1,8 +1,14 @@
 import { create } from 'zustand';
 
-import { removeThreadFromGridCells } from '@/lib/grid-storage';
+import { createClientLogger } from '@/lib/client-logger';
+import { GRID_CELLS_KEY, getGridCells } from '@/lib/grid-storage';
 import { buildPath } from '@/lib/url';
 import { useUIStore } from '@/stores/ui-store';
+
+import { GRID_COLS_KEY, GRID_ROWS_KEY, MAX_GRID_ROWS } from './grid-constants';
+import { withEmptiedColumnClosed } from './grid-layout';
+
+const log = createClientLogger('LiveColumnsView');
 
 /**
  * How the thread list opens a thread while the grid view is shown: in the grid
@@ -52,7 +58,31 @@ export const useGridThreadOpener = create<GridThreadOpenerState>()((set) => ({
 export function removeThreadFromGrid(threadId: string): void {
   const remove = useGridThreadOpener.getState().remove;
   if (remove) remove(threadId);
-  else removeThreadFromGridCells(threadId);
+  else removeThreadFromSavedGrid(threadId);
+}
+
+/**
+ * The grid is not mounted (another view is shown): drop the thread from the
+ * saved cells and close its column when nothing is left in it, as the mounted
+ * grid does. Keeping the saved column count would show an empty column per
+ * removed thread the next time the grid opens.
+ */
+function removeThreadFromSavedGrid(threadId: string): void {
+  const cells = getGridCells();
+  const key = Object.keys(cells).find((k) => cells[k] === threadId);
+  if (key === undefined) return;
+  const kept = Object.fromEntries(Object.entries(cells).filter(([, id]) => id !== threadId));
+  const savedCols = Number(localStorage.getItem(GRID_COLS_KEY));
+  const savedRows = Number(localStorage.getItem(GRID_ROWS_KEY));
+  // Same fallbacks as the grid's own reads (2 × 2 when nothing was saved).
+  const cols = savedCols >= 1 ? savedCols : 2;
+  const rows = savedRows >= 1 ? Math.min(savedRows, MAX_GRID_ROWS) : 2;
+  const closed = withEmptiedColumnClosed(kept, {}, Number(key) % cols, cols, rows);
+  localStorage.setItem(GRID_CELLS_KEY, JSON.stringify(closed.cells));
+  if (closed.removed !== null) {
+    localStorage.setItem(GRID_COLS_KEY, String(closed.cols));
+    log.info({ threadId, col: closed.removed }, 'grid.close_saved_column_of_removed_thread');
+  }
 }
 
 /** Open the thread in the grid when the grid is shown; false when it is not. */

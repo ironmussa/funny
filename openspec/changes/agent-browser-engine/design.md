@@ -103,6 +103,12 @@ The binary is an exact-pinned optional dependency of the runtime (`agent-browser
 - Screenshots come from the panel's `ChromeSession`; the URL is the one it reports.
   The integration suite (`browser-tools.integration.test.ts`) runs on both engines; the agent-browser run needs `FUNNY_AGENT_BROWSER_CHROME`, which also lets an operator point the runner at an installed Chrome instead of downloading one (D8).
 
+### D11. Page audio and popups on the agent-browser engine
+
+- **Audio** (task 5.3): the same in-page hook as the Playwright engine (`page-audio.ts`), installed through the panel's CDP client: `Page.addScriptToEvaluateOnNewDocument` with the state baked in (replaced on each switch, since an init script is fixed when added) plus an evaluation for the loaded documents and their same-origin frames. Cross-origin frames run in other processes this page-level client does not reach, and a popup that a _background_ tab opens is not hooked: their sound is not held on this engine (the Playwright engine holds both).
+- **Popups** (task 5.6): the runner watches each agent-browser Chrome's tabs over CDP (`watchBrowserTargets` in `@funny/core/chrome`: `Target.targetCreated` with `openerId`, `Target.targetDestroyed`). A tab the session's active tab opens becomes its tab: `tab <targetId>` moves the session daemon to it (a pinned daemon does not follow a popup on its own, checked on 0.45.1), and the panel attaches to it. A tab a background tab opens joins the background. When the active tab closes, the session returns to the most recent tab behind it. Background tabs close with the session and are never closed as stray blank tabs.
+- **Window insets**: a re-attach after a tab switch must not measure the browser UI around the page again: agent-browser re-applies its viewport when its daemon switches tabs, which skewed the measure and narrowed the screencast (1747 px wide for 1920). The first client's measure is kept on the session and reused (`windowInsets`).
+
 ### D9. Rollout behind an engine switch, then deletion
 
 `FUNNY_BROWSER_ENGINE=agent-browser|playwright` (runner env, default `playwright` first) selects the engine in `BrowserSessionManager` behind a narrow `BrowserEngine` interface (open session, tool operations, stream attach, close). After the member's E2E pass the default flips to `agent-browser`; a later task deletes the Playwright hosts, the desktop embedded browser and the relay.

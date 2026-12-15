@@ -30,8 +30,11 @@ import { join } from 'path';
 
 import {
   attachBrowserDownloads,
+  watchBrowserTargets,
   type BrowserDownloadEvent,
   type BrowserDownloads,
+  type BrowserTargetEvent,
+  type BrowserTargets,
 } from '@funny/core/chrome';
 import { errAsync, okAsync, ResultAsync } from 'neverthrow';
 import type { z } from 'zod';
@@ -87,6 +90,8 @@ export interface AgentBrowserSession extends BrowserEngineSession {
   flags: string[];
   readOnly: boolean;
   targetId: string | null;
+  /** Tabs the session left for a popup it followed, most recent last (closed with it). */
+  backgroundTargets: string[];
   /** The DevTools URL of the Chrome holding the tab: the panel's `ChromeSession` attaches through it (D4). */
   cdpUrl: string;
   panelAttached: boolean;
@@ -133,6 +138,13 @@ export interface AgentBrowserEngineDeps {
   ) => ResultAsync<BrowserDownloads, Error>;
   /** A download of one of the user's browsers began or moved on. */
   onDownloadEvent: (userId: string, event: BrowserDownloadEvent) => void;
+  /** Watch a browser's tabs (task 5.6); `watchBrowserTargets` in production. */
+  attachTargets: (
+    browserUrl: string,
+    onEvent: (event: BrowserTargetEvent) => void,
+  ) => ResultAsync<BrowserTargets, Error>;
+  /** A tab of one of the user's browsers opened (with its opener) or closed. */
+  onTargetEvent: (userId: string, event: BrowserTargetEvent) => void;
 }
 
 function writePrivateFile(path: string, content: string): void {
@@ -151,6 +163,8 @@ const defaultDeps = (): AgentBrowserEngineDeps => ({
   onClosed: () => {},
   attachDownloads: attachBrowserDownloads,
   onDownloadEvent: () => {},
+  attachTargets: watchBrowserTargets,
+  onTargetEvent: () => {},
 });
 
 /**
@@ -195,6 +209,8 @@ export class AgentBrowserEngine implements BrowserEngine {
   private readonly hosts = new Map<string, ResultAsync<UserHost, BrowserToolError>>();
   /** Download watchers: `<userId>|host` for the user's Chrome, `<userId>|<sessionId>` for an ephemeral one's. */
   private readonly downloadWatchers = new Map<string, BrowserDownloads>();
+  /** Tab watchers, keyed like the download watchers. */
+  private readonly targetWatchers = new Map<string, BrowserTargets>();
   /** When each session's daemon last got a command from `touch`. */
   private readonly touchedAt = new Map<string, number>();
   /** Persistent opens of a user, one at a time (see `openAttached`). */
@@ -264,9 +280,7 @@ export class AgentBrowserEngine implements BrowserEngine {
         persistent
           ? this.openAttached(userId, install, daemon, flags, options.url)
           : this.openOwn(userId, install, daemon, flags, options.url).andThen((opened) =>
-              this.watchDownloads(userId, `${userId}|${sessionId}`, opened.cdpUrl).map(
-                () => opened,
-              ),
+              this.watchBrowser(userId, `${userId}|${sessionId}`, opened.cdpUrl).map(() => opened),
             ),
       )
       .map(({ flags, targetId, url, cdpUrl }) => {
@@ -282,6 +296,7 @@ export class AgentBrowserEngine implements BrowserEngine {
           flags,
           readOnly,
           targetId,
+          backgroundTargets: [],
           cdpUrl,
           panelAttached: options.origin === 'panel',
           lastHeartbeat: now,
@@ -442,7 +457,10 @@ export class AgentBrowserEngine implements BrowserEngine {
     const keep = new Set<string>([newTarget]);
     if (host.targetId) keep.add(host.targetId);
     for (const s of this.sessions.values()) {
-      if (s.userId === userId && s.targetId) keep.add(s.targetId);
+      if (s.userId !== userId) continue;
+      if (s.targetId) keep.add(s.targetId);
+      // A popup may still be blank while it loads.
+      for (const t of s.backgroundTargets) keep.add(t);
     }
     return this.deps
       .run(['tab', 'list'], tabListDataSchema, host.options)
@@ -493,7 +511,7 @@ export class AgentBrowserEngine implements BrowserEngine {
           .run(['get', 'cdp-url'], cdpUrlDataSchema, options)
           .map(({ cdpUrl }): UserHost => ({ cdpUrl, targetId: opened.targetId ?? null, options }))
           .andThen((host) =>
-            this.watchDownloads(userId, `${userId}|host`, host.cdpUrl).map(() => host),
+            this.watchBrowser(userId, `${userId}|host`, host.cdpUrl).map(() => host),
           ),
       )
       .mapErr((error) => {
@@ -515,12 +533,15 @@ export class AgentBrowserEngine implements BrowserEngine {
     this.sessions.delete(sessionId);
     this.touchedAt.delete(sessionId);
     const options = { user: this.user(userId), session: session.daemon, flags: session.flags };
+    for (const target of session.backgroundTargets) {
+      await this.deps.run(['tab', 'close', target], ignoredDataSchema, options);
+    }
     if (session.persistent) {
       // Close the session's own tab first: the daemon's close detaches from the user's Chrome.
       await this.deps.run(['tab', 'close'], ignoredDataSchema, options);
     }
     await this.deps.run(['close'], ignoredDataSchema, options);
-    await this.unwatchDownloads(`${userId}|${sessionId}`);
+    await this.unwatchBrowser(`${userId}|${sessionId}`);
     log.info('Closed browser session', { namespace: NS, sessionId, userId, reason });
     metric('browser_session.closed', 1, {
       type: 'sum',
@@ -533,7 +554,7 @@ export class AgentBrowserEngine implements BrowserEngine {
     if ([...this.sessions.values()].some((s) => s.userId === userId && s.persistent)) return;
     if (!this.hosts.has(userId)) return;
     this.hosts.delete(userId);
-    await this.unwatchDownloads(`${userId}|host`);
+    await this.unwatchBrowser(`${userId}|host`);
     await this.deps.run(['close'], ignoredDataSchema, {
       user: this.user(userId),
       session: HOST_SESSION,
@@ -541,37 +562,66 @@ export class AgentBrowserEngine implements BrowserEngine {
   }
 
   /**
-   * Watch a browser's downloads: saved under their guid in the user's folder,
-   * reported to `onDownloadEvent`. Best effort: a browser whose downloads
-   * cannot be watched still opens, its downloads just go unreported.
+   * Watch a browser: its downloads (saved under their guid in the user's
+   * folder, reported to `onDownloadEvent`) and its tabs (`onTargetEvent`, for
+   * popups). Best effort: a browser that cannot be watched still opens; its
+   * downloads go unreported and its popups are not followed.
    */
-  private watchDownloads(
-    userId: string,
-    key: string,
-    browserUrl: string,
-  ): ResultAsync<void, never> {
-    if (this.downloadWatchers.has(key)) return okAsync(undefined);
+  private watchBrowser(userId: string, key: string, browserUrl: string): ResultAsync<void, never> {
+    const warn = (what: string) => (error: Error) => {
+      log.warn(`Could not watch browser ${what}`, { namespace: NS, userId, error: error.message });
+      return okAsync<void, never>(undefined);
+    };
     const dir = agentBrowserPaths(userId, this.deps.dataDir).downloads;
-    return this.deps
-      .attachDownloads(browserUrl, dir, (event) => this.deps.onDownloadEvent(userId, event))
-      .map((watcher) => {
-        this.downloadWatchers.set(key, watcher);
-      })
-      .orElse((error) => {
-        log.warn('Could not watch browser downloads', {
-          namespace: NS,
-          userId,
-          error: error.message,
-        });
-        return okAsync(undefined);
-      });
+    const downloads = this.downloadWatchers.has(key)
+      ? okAsync<void, never>(undefined)
+      : this.deps
+          .attachDownloads(browserUrl, dir, (event) => this.deps.onDownloadEvent(userId, event))
+          .map((watcher) => {
+            this.downloadWatchers.set(key, watcher);
+          })
+          .orElse(warn('downloads'));
+    const targets = this.targetWatchers.has(key)
+      ? okAsync<void, never>(undefined)
+      : this.deps
+          .attachTargets(browserUrl, (event) => this.deps.onTargetEvent(userId, event))
+          .map((watcher) => {
+            this.targetWatchers.set(key, watcher);
+          })
+          .orElse(warn('tabs'));
+    return ResultAsync.combine([downloads, targets]).map(() => undefined);
   }
 
-  private async unwatchDownloads(key: string): Promise<void> {
-    const watcher = this.downloadWatchers.get(key);
-    if (!watcher) return;
+  private async unwatchBrowser(key: string): Promise<void> {
+    const downloads = this.downloadWatchers.get(key);
     this.downloadWatchers.delete(key);
-    await watcher.detach();
+    const targets = this.targetWatchers.get(key);
+    this.targetWatchers.delete(key);
+    await Promise.all([downloads?.detach(), targets?.detach()]);
+  }
+
+  /**
+   * Make `targetId` the tab the session's daemon acts on (a popup it follows,
+   * or the tab it returns to). The caller keeps `backgroundTargets`.
+   */
+  switchTab(
+    userId: string,
+    sessionId: string,
+    targetId: string,
+  ): ResultAsync<void, BrowserToolError> {
+    const session = this.get(userId, sessionId);
+    if (!session) {
+      return errAsync({ code: 'no-browser-session', message: 'No such browser session.' });
+    }
+    return this.deps
+      .run(['tab', targetId], ignoredDataSchema, {
+        user: this.user(userId),
+        session: session.daemon,
+        flags: session.flags,
+      })
+      .map(() => {
+        session.targetId = targetId;
+      });
   }
 
   /** Cancel a download of one of the user's browsers (the guid is unique to one of them). */

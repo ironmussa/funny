@@ -108,7 +108,7 @@ function refOf(snapshot: string, pattern: RegExp): string {
 
 function browserToolsSuite(engine: BrowserEngineKind): void {
   const ctx = { userId: 'user-1', threadId: 'thread-1' };
-  /** Not on the agent-browser engine yet: popups (5.6), page audio (5.3). */
+  /** Not on the agent-browser engine yet: popups (5.6). */
   const playwrightOnly = engine === 'playwright' ? test : test.skip;
   let server: Server;
   let base: string;
@@ -212,23 +212,30 @@ function browserToolsSuite(engine: BrowserEngineKind): void {
     expect(allText(unwrap(waited))).toContain('Condition met');
   }, 60_000);
 
-  playwrightOnly(
-    'popups become the active tab',
-    async () => {
-      const snap = allText(unwrap(await browserSnapshot(ctx, {})));
-      const link = refOf(snap, /link "Open popup" \[ref=(e\d+)\]/);
-      unwrap(await browserAct(ctx, { action: 'click', ref: link }));
-      await waitFor(
-        () =>
-          expect(browserSessionManager.findByThread(ctx.userId, ctx.threadId)?.url).toContain(
-            '/popup',
-          ),
-        { timeout: 5_000 },
-      );
-      expect(allText(unwrap(await browserStatus(ctx)))).toContain('Title: Popup');
-    },
-    60_000,
-  );
+  test('popups become the active tab', async () => {
+    const snap = allText(unwrap(await browserSnapshot(ctx, {})));
+    const link = refOf(snap, /link "Open popup" \[ref=(e\d+)\]/);
+    unwrap(await browserAct(ctx, { action: 'click', ref: link }));
+    await waitFor(
+      () =>
+        expect(browserSessionManager.findByThread(ctx.userId, ctx.threadId)?.url).toContain(
+          '/popup',
+        ),
+      { timeout: 5_000 },
+    );
+    expect(allText(unwrap(await browserStatus(ctx)))).toContain('Title: Popup');
+
+    // A popup that closes itself returns the session to the tab that opened it.
+    await browserEvaluate(ctx, { expression: 'setTimeout(() => window.close(), 50)' });
+    await waitFor(
+      () =>
+        expect(browserSessionManager.findByThread(ctx.userId, ctx.threadId)?.url).not.toContain(
+          '/popup',
+        ),
+      { timeout: 10_000 },
+    );
+    expect(browserSessionManager.findByThread(ctx.userId, ctx.threadId)?.url).toContain('/login');
+  }, 60_000);
 
   test('another thread cannot reach this session', async () => {
     const other = await browserSnapshot({ userId: 'user-1', threadId: 'thread-2' }, {});
@@ -561,50 +568,42 @@ function browserToolsSuite(engine: BrowserEngineKind): void {
     expect(urls).toContainEqual(expect.stringContaining(`${base}/done`));
   }, 60_000);
 
-  playwrightOnly(
-    'page audio starts muted and the panel turns it on and off',
-    async () => {
-      unwrap(await browserOpen(ctx, { url: `${base}/audio` }));
-      const sessionId = `thread:${ctx.threadId}`;
-      const session = browserSessionManager.getOwned(ctx.userId, sessionId)!;
-      expect(session.audioMuted).toBe(true);
-      const mutedState = () =>
-        Promise.all(
-          playwrightOf(session)
-            .tab.page.frames()
-            .map((frame) =>
-              frame.evaluate(() => {
-                const el = document.querySelector('audio');
-                if (!el) throw new Error('no <audio> element');
-                return el.muted;
-              }),
-            ),
-        );
-      const input = (muted: boolean) =>
-        browserSessionManager.dispatchInput(ctx.userId, sessionId, {
-          sessionId,
-          kind: 'audio',
-          muted,
-        });
-      const emitToUser = mocked(wsBroker.emitToUser);
-      emitToUser.mockClear();
+  test('page audio starts muted and the panel turns it on and off', async () => {
+    unwrap(await browserOpen(ctx, { url: `${base}/audio` }));
+    const sessionId = `thread:${ctx.threadId}`;
+    const session = browserSessionManager.getOwned(ctx.userId, sessionId)!;
+    expect(session.audioMuted).toBe(true);
+    // The page's <audio> and the one in its (same-origin) iframe.
+    const mutedState = () =>
+      browserSessionManager.execute(
+        ctx.userId,
+        sessionId,
+        `[document.querySelector('audio').muted,
+            document.querySelector('iframe').contentDocument.querySelector('audio').muted]`,
+      );
+    const input = (muted: boolean) =>
+      browserSessionManager.dispatchInput(ctx.userId, sessionId, {
+        sessionId,
+        kind: 'audio',
+        muted,
+      });
+    const emitToUser = mocked(wsBroker.emitToUser);
+    emitToUser.mockClear();
 
-      await input(false);
-      await input(true);
-      // Muting holds every media element, in iframes too.
-      expect(await mutedState()).toEqual([true, true]);
-      await input(false);
-      expect(await mutedState()).toEqual([false, false]);
-      expect(
-        emitToUser.mock.calls
-          .map(([, event]) => event)
-          .filter((event) => event.type === 'browser-session:audio')
-          .map((event) => event.data.muted),
-      ).toEqual([false, true, false]);
-      await input(true);
-    },
-    60_000,
-  );
+    await input(false);
+    await input(true);
+    // Muting holds every media element, in iframes too.
+    expect(await mutedState()).toEqual([true, true]);
+    await input(false);
+    expect(await mutedState()).toEqual([false, false]);
+    expect(
+      emitToUser.mock.calls
+        .map(([, event]) => event)
+        .filter((event) => event.type === 'browser-session:audio')
+        .map((event) => event.data.muted),
+    ).toEqual([false, true, false]);
+    await input(true);
+  }, 60_000);
 
   // Real Chromium on a loaded machine opens a tab or applies the mute in seconds,
   // not milliseconds; the test's own 60 s limit still bounds the whole run.

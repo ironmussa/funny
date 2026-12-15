@@ -20,7 +20,6 @@
  *   __funnyLog.setNamespaceLevel('browser-session', 'debug')
  */
 
-import type { ChromeSession } from '@funny/core/chrome';
 import type {
   BrowserSessionClosedReason,
   BrowserSessionAgentAction,
@@ -37,8 +36,10 @@ import { threadBrowserSessionId, threadIdFromBrowserSessionId } from '@funny/sha
 import { log } from '../lib/logger.js';
 import { metric, startSpan } from '../lib/telemetry.js';
 import type { BrowserProfileKind } from './browser-automation/browser-host.js';
+import { applyCdpPageAudio } from './browser-automation/page-audio.js';
 import { AgentBrowserEngine, pageDevtoolsUrl } from './browser-engine/agent-browser-engine.js';
 import { browserEngineKind, type EngineCloseReason } from './browser-engine/engine.js';
+import { CdpPopups, watchCdpPage } from './browser-session/cdp-pages.js';
 import { controlAfter, controlEventOf, type ControlEvent } from './browser-session/control.js';
 import { sessionDownloadRouter } from './browser-session/download-routing.js';
 import { BrowserHostPool } from './browser-session/host-pool.js';
@@ -106,6 +107,15 @@ class BrowserSessionManager {
   /** Sessions of a runner set to `FUNNY_BROWSER_ENGINE=agent-browser` (openspec agent-browser-engine). */
   private agentEngine = new AgentBrowserEngine({
     onDownloadEvent: (userId, event) => this.downloads.handle(userId, event),
+    onTargetEvent: (userId, event) => this.popups.handle(userId, event),
+  });
+  private popups = new CdpPopups({
+    sessionsOf: (userId) => [...this.sessions.values()].filter((s) => s.userId === userId),
+    switchTab: (userId, sessionId, targetId) =>
+      this.agentEngine.switchTab(userId, sessionId, targetId),
+    attachChromeSession: (s, targetId) => this.attachChromeSession(s, targetId),
+    setUrl: (s, url) => this.setUrl(s, url),
+    closeAndLog: (id, reason) => this.closeAndLog(id, reason),
   });
   private reattachedAt = new Map<string, number>();
   private reaperTimer: ReturnType<typeof setInterval> | null = null;
@@ -496,9 +506,15 @@ class BrowserSessionManager {
           ? b.host.pageWebSocketUrl(targetId)
           : (pageDevtoolsUrl(b.session.cdpUrl, targetId) ?? undefined),
       format: 'jpeg',
+      windowInsets: s.windowInsets ?? undefined,
       ...startingScreencast(s),
     });
-    if (b.kind === 'agent-browser') this.watchCdpPage(s, chromeSession);
+    if (b.kind === 'agent-browser') {
+      watchCdpPage(s, chromeSession, {
+        setUrl: (url) => this.setUrl(s, url),
+        emitDialog: () => this.emitDialog(s),
+      });
+    }
 
     // Wire events BEFORE connect so we don't miss the early frames.
     chromeSession.on('frame', (frame: { data: string; timestamp: number }) => {
@@ -554,6 +570,11 @@ class BrowserSessionManager {
             error: String(cause),
           });
         });
+      s.windowInsets ??= chromeSession.measuredWindowInsets;
+      // Sessions start muted (`page-audio.ts`); a Playwright page is hooked in `startSession`.
+      if (b.kind === 'agent-browser') {
+        await applyCdpPageAudio(chromeSession, s.audioMuted).catch(() => {});
+      }
     } finally {
       // Always release the client we replaced, even when the new connect
       // throws — otherwise a failed re-attach (popup switch / tab restore)
@@ -567,36 +588,8 @@ class BrowserSessionManager {
     if (s.audioMuted === muted) return;
     s.audioMuted = muted;
     if (s.backend.kind === 'playwright') await this.pages.setAudio(s.backend, muted);
+    else await applyCdpPageAudio(chromeOf(s), muted);
     this.emit(s, 'browser-session:audio', { sessionId: s.sessionId, muted });
-  }
-
-  /**
-   * Navigation and dialogs of a page no Playwright page watches (the
-   * agent-browser engine), from the panel's own CDP client.
-   */
-  private watchCdpPage(s: BrowserSession, cs: ChromeSession): void {
-    cs.on('mainFrameNavigated', (url: string) => {
-      if (s.chromeSession !== cs) return;
-      this.setUrl(s, url);
-      s.refs.invalidate('navigation');
-    });
-    cs.on('dialog', (d: { type: string; message: string; defaultPrompt: string }) => {
-      if (s.chromeSession !== cs) return;
-      s.pendingDialog = {
-        type: d.type,
-        message: d.message,
-        defaultValue: d.defaultPrompt,
-        answer: (accept, promptText) => cs.handleDialog(accept, promptText),
-      };
-      this.emitDialog(s);
-      s.signals.emit('dialog');
-    });
-    cs.on('dialogClosed', () => {
-      // Answered elsewhere (agent-browser's `dialog` command, the page itself).
-      if (s.chromeSession !== cs || !s.pendingDialog) return;
-      s.pendingDialog = null;
-      this.emitDialog(s);
-    });
   }
 
   // ── Panel operations (all ownership-checked) ─────────────────────────────

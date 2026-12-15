@@ -8,7 +8,7 @@ import { readdir, rm } from 'fs/promises';
 import { tmpdir } from 'os';
 import { join } from 'path';
 
-import type { ChromeSession } from '@funny/core/chrome';
+import type { ChromeSession, WindowInsets } from '@funny/core/chrome';
 import {
   cssSelector,
   detectFrameworkComponent,
@@ -112,6 +112,8 @@ export interface BrowserSession {
   backend: SessionBackend;
   /** Panel-side CDP client; `null` only while (re)attaching or after close. */
   chromeSession: ChromeSession | null;
+  /** The browser UI around the page, measured by the first client and reused by every re-attach. */
+  windowInsets: WindowInsets | null;
   viewport: { width: number; height: number };
   lastHeartbeat: number;
   panelAttached: boolean;
@@ -176,6 +178,7 @@ export function newSessionRecord(init: {
     url: init.url || 'about:blank',
     backend: init.backend,
     chromeSession: null,
+    windowInsets: null,
     viewport:
       hostKindOf(init) === 'embedded'
         ? { width: EMBEDDED_DEFAULT_VIEWPORT_WIDTH, height: EMBEDDED_DEFAULT_VIEWPORT_HEIGHT }

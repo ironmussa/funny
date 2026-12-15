@@ -74,4 +74,15 @@ describe('ChromeSession page events', () => {
       { method: 'Page.handleJavaScriptDialog', params: { accept: true, promptText: 'my name' } },
     ]);
   });
+
+  test('adds and removes an init script', async () => {
+    const session = await connected();
+    mocks.calls.length = 0;
+    await session.addInitScript('window.x = 1');
+    await session.removeInitScript('id-1');
+    expect(mocks.calls).toEqual([
+      { method: 'Page.addScriptToEvaluateOnNewDocument', params: { source: 'window.x = 1' } },
+      { method: 'Page.removeScriptToEvaluateOnNewDocument', params: { identifier: 'id-1' } },
+    ]);
+  });
 });

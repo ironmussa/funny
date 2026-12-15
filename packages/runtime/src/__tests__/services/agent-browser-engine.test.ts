@@ -460,3 +460,39 @@ describe('downloads (5.4)', () => {
     expect((await open(e, 'u1', 'thread:t1')).isOk()).toBe(true);
   });
 });
+
+describe('popups (5.6)', () => {
+  test('switchTab moves the session daemon to a tab; closing closes the tabs behind it', async () => {
+    const e = engine();
+    const s = (await open(e, 'u1', 'thread:t1'))._unsafeUnwrap();
+    s.backgroundTargets.push('T-tab');
+    expect((await e.switchTab('u1', 'thread:t1', 'T-pop')).isOk()).toBe(true);
+    expect(s.targetId).toBe('T-pop');
+    writeFileSync(callLog, '');
+    await e.close('u1', 'thread:t1', 'closed');
+    const d = daemonSessionName('thread:t1');
+    expect(
+      calls()
+        .map((c) => `${c.session} ${c.argv.slice(c.argv.indexOf('tab')).join(' ')}`)
+        .slice(0, 2),
+    ).toEqual([`${d} tab close T-tab`, `${d} tab close`]);
+  });
+
+  test("a session's background tabs are never closed as stray blank tabs", async () => {
+    const e = engine();
+    const s = (await open(e, 'u1', 'thread:t1'))._unsafeUnwrap();
+    // A popup that is still blank while it loads, behind the session.
+    s.backgroundTargets.push('T-stray');
+    writeFileSync(callLog, '');
+    await open(e, 'u1', 'thread:t2');
+    expect(calls().some((c) => c.argv.includes('T-stray'))).toBe(false);
+  });
+
+  test("switchTab refuses another user's session", async () => {
+    const e = engine();
+    await open(e, 'u1', 'thread:t1');
+    expect((await e.switchTab('u2', 'thread:t1', 'T-x'))._unsafeUnwrapErr().code).toBe(
+      'no-browser-session',
+    );
+  });
+});

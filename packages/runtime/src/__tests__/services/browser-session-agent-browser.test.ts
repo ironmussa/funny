@@ -63,6 +63,7 @@ function engineSession(sessionId: string, threadId: string | null) {
     flags: [],
     readOnly: false,
     targetId: 'T1',
+    backgroundTargets: [],
     cdpUrl: CDP,
     panelAttached: false,
     lastHeartbeat: 0,

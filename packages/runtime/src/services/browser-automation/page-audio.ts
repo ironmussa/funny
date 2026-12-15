@@ -12,6 +12,7 @@
  * play on the runner host — also after the panel detached from the session.
  */
 
+import type { EvaluatedValue } from '@funny/core/chrome';
 import type { Page } from 'playwright';
 
 declare global {
@@ -143,4 +144,56 @@ export async function applyPageAudio(page: Page, muted: boolean): Promise<void> 
         }),
     ),
   );
+}
+
+// ── Pages without Playwright (agent-browser engine, CDP only) ──────────────
+
+/** The hook as a document script, holding `muted` from the document's start. */
+function hookScript(muted: boolean): string {
+  return `(${audioHook.toString()})(${muted});`;
+}
+
+/**
+ * Apply `muted` to the loaded documents: the main one directly, and the
+ * same-origin frames through their own realm. A cross-origin frame runs in
+ * another process that this page-level client does not reach; on this engine
+ * its sound is not held (the Playwright engine holds it).
+ */
+function applyExpression(muted: boolean): string {
+  return `(() => {
+    const hook = ${JSON.stringify(hookScript(muted))};
+    const apply = (w) => {
+      try {
+        if (!w.__funnyAudio) w.eval(hook);
+        w.__funnyAudio.set(${muted});
+        for (let i = 0; i < w.frames.length; i++) apply(w.frames[i]);
+      } catch {}
+    };
+    ${hookScript(muted)}
+    window.__funnyAudio.set(${muted});
+    for (let i = 0; i < window.frames.length; i++) apply(window.frames[i]);
+  })()`;
+}
+
+/** What a CDP page client needs for page audio. */
+export interface CdpAudioClient {
+  addInitScript(source: string): Promise<string>;
+  removeInitScript(identifier: string): Promise<void>;
+  execute(expression: string): Promise<EvaluatedValue>;
+}
+
+const initScripts = new WeakMap<CdpAudioClient, string>();
+
+/**
+ * Hold a page at `muted` through its CDP client: the init script of the new
+ * documents is replaced by one with the new state (an init script is fixed
+ * when added), and the loaded documents are set at once.
+ */
+export async function applyCdpPageAudio(client: CdpAudioClient, muted: boolean): Promise<void> {
+  const previous = initScripts.get(client);
+  if (previous) await client.removeInitScript(previous).catch(() => {});
+  initScripts.set(client, await client.addInitScript(hookScript(muted)));
+  await client.execute(applyExpression(muted)).catch(() => {
+    /* navigating; the init script applies the state */
+  });
 }

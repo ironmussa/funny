@@ -128,6 +128,7 @@ export function buildBrowserSession(
       backgroundTabs: backgroundTabs ?? [],
     },
     chromeSession: stubChromeSession({ disconnect: vi.fn(async () => {}) }),
+    windowInsets: null,
     viewport: { width: 1920, height: 1080 },
     lastHeartbeat: 0,
     panelAttached: true,

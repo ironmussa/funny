@@ -183,6 +183,7 @@ describe('downloadEventOf', () => {
           flags: [],
           readOnly: true,
           targetId: 'TRO',
+          backgroundTargets: [],
           cdpUrl: 'ws://127.0.0.1:1/devtools/browser/x',
           panelAttached: false,
           lastHeartbeat: 0,

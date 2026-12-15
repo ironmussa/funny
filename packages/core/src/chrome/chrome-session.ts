@@ -43,18 +43,32 @@ export interface ChromeSessionOptions {
    * discovery and connects straight to that target.
    */
   targetUrl?: string;
+  /**
+   * The browser UI around the page, measured by an earlier client of the same
+   * session. A re-attach must not measure again: the page may already be
+   * emulated by another client then (agent-browser re-applies its viewport
+   * when its daemon switches tabs), which skews the measure.
+   */
+  windowInsets?: WindowInsets;
+}
+
+export interface WindowInsets {
+  width: number;
+  height: number;
 }
 
 export class ChromeSession extends EventEmitter {
   private client: CDP.Client | null = null;
-  private options: Required<Omit<ChromeSessionOptions, 'targetId' | 'targetUrl'>> & {
+  private options: Required<
+    Omit<ChromeSessionOptions, 'targetId' | 'targetUrl' | 'windowInsets'>
+  > & {
     targetId?: string;
     targetUrl?: string;
   };
   private frameCount = 0;
   private connected = false;
   /** Browser UI around the page (tab strip, toolbar), measured before any emulation. */
-  private windowInsets: { width: number; height: number } | null = null;
+  private windowInsets: WindowInsets | null = null;
 
   constructor(options: ChromeSessionOptions = {}) {
     super();
@@ -69,6 +83,12 @@ export class ChromeSession extends EventEmitter {
       targetId: options.targetId,
       targetUrl: options.targetUrl,
     };
+    this.windowInsets = options.windowInsets ?? null;
+  }
+
+  /** The browser UI around the page, once measured (for the session's next client). */
+  get measuredWindowInsets(): WindowInsets | null {
+    return this.windowInsets;
   }
 
   async connect(): Promise<void> {
@@ -289,6 +309,19 @@ export class ChromeSession extends EventEmitter {
   }
 
   // ── Input events ────────────────────────────────────────────────────────────
+
+  /** Run `source` in every new document of the page, before its own scripts; answers its id. */
+  async addInitScript(source: string): Promise<string> {
+    if (!this.client || !this.connected) throw new Error('Not connected');
+    const { identifier } = await this.client.Page.addScriptToEvaluateOnNewDocument({ source });
+    return identifier;
+  }
+
+  /** Stop running a script `addInitScript` added. */
+  async removeInitScript(identifier: string): Promise<void> {
+    if (!this.client || !this.connected) return;
+    await this.client.Page.removeScriptToEvaluateOnNewDocument({ identifier });
+  }
 
   /** Answer the page's open `alert` / `confirm` / `prompt` / `beforeunload` dialog. */
   async handleDialog(accept: boolean, promptText?: string): Promise<void> {

@@ -135,6 +135,15 @@ export class ChromeSession extends EventEmitter {
     // Emit page events for debugging
     Page.loadEventFired(() => this.emit('pageLoad'));
     Page.navigatedWithinDocument(({ url }) => this.emit('navigate', url));
+    // A new document in the main frame (what Playwright's `framenavigated` on
+    // the main frame reported): hosts without Playwright follow navigation here.
+    Page.frameNavigated(({ frame }) => {
+      if (!frame.parentId) this.emit('mainFrameNavigated', frame.url);
+    });
+    Page.javascriptDialogOpening(({ type, message, defaultPrompt }) =>
+      this.emit('dialog', { type, message, defaultPrompt: defaultPrompt ?? '' }),
+    );
+    Page.javascriptDialogClosed(() => this.emit('dialogClosed'));
 
     // Enable console, network, and error capture
     await this.enableDebugDomains();
@@ -280,6 +289,16 @@ export class ChromeSession extends EventEmitter {
   }
 
   // ── Input events ────────────────────────────────────────────────────────────
+
+  /** Answer the page's open `alert` / `confirm` / `prompt` / `beforeunload` dialog. */
+  async handleDialog(accept: boolean, promptText?: string): Promise<void> {
+    if (!this.client || !this.connected) throw new Error('Not connected');
+    if (promptText === undefined) {
+      await this.client.Page.handleJavaScriptDialog({ accept });
+      return;
+    }
+    await this.client.Page.handleJavaScriptDialog({ accept, promptText });
+  }
 
   async dispatchMouseEvent(params: {
     type: 'mouseMoved' | 'mousePressed' | 'mouseReleased' | 'mouseWheel';

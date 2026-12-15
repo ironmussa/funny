@@ -20,11 +20,11 @@
 - [x] 3.2 Test isolation: two users on one runner get distinct namespaces, socket directories (mode `0700`), profiles and download folders, and a session id of one user never maps to the other's daemon
 - [x] 3.3 Read-only threads start their sessions with `--action-policy` denying downloads; test that the policy file is written and passed only for read-only threads (the policy refuses the `download` command only; a click download is refused in 5.4)
 
-## 4. Stream relay and panel input
+## 4. Panel on the new engine (D4: funny's `ChromeSession` over the session's CDP)
 
-- [ ] 4.1 Wire the engine into the runner (the session manager chooses it on `agent-browser`, its `reap` runs on the manager's reaper, `closeAll` on shutdown) and relay the daemon stream into `browser.v1` frame / navigation / viewport events with ack pacing; test with a fake WebSocket server that frames, URL and status messages become the right events and that a slow consumer does not queue frames
-- [ ] 4.2 Forward panel mouse, keyboard and touch input as `input_*` messages scaled by the latest frame's device size; test the scaling and that input of a non-controlling user is refused as today
-- [ ] 4.3 Reconnect the relay when the daemon restarts (idle or crash) and close the session with a reason when it cannot; test both paths
+- [x] 4.1 `ChromeSession` reports main-frame navigation and JavaScript dialogs and answers a dialog; the engine keeps each session's DevTools URL and builds its tab's page URL (`pageDevtoolsUrl`); checked against real agent-browser and Chrome for a persistent and an ephemeral session (frames, navigation, a click, an alert)
+- [ ] 4.2 Generalize the session record so its Playwright parts (`host`, `tab.page`, popups, audio, tab close) belong to the Playwright engine, and open, attach, close and reap `agent-browser` sessions through `AgentBrowserEngine` in `BrowserSessionManager` (lift the `assertPlaywrightSessions` refusal); the existing manager tests pass on the Playwright engine and new ones cover open, panel attach, input, navigation, dialog and close on a fake engine
+- [ ] 4.3 Reconnect the panel's `ChromeSession` when the session's daemon or Chrome restarts, and close the session with a reason when it cannot; test both paths
 
 ## 5. Agent tools on the new engine
 

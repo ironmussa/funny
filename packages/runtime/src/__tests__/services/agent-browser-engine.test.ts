@@ -22,6 +22,7 @@ import { okAsync } from 'neverthrow';
 import {
   agentBrowserPaths,
   AgentBrowserEngine,
+  pageDevtoolsUrl,
   type AgentBrowserSession,
 } from '../../services/browser-engine/agent-browser-engine.js';
 import {
@@ -165,6 +166,7 @@ describe('persistent sessions', () => {
     expect(calls()).toHaveLength(5);
 
     expect(session).toMatchObject({
+      cdpUrl: CDP,
       persistent: true,
       targetId: 'T-tab',
       url: 'https://example.com',
@@ -263,8 +265,11 @@ describe('ephemeral sessions', () => {
   test('get their own Chrome without a profile and never start the host', async () => {
     const e = engine();
     const session = (await open(e, 'u1', 'panel-1', { ephemeral: true }))._unsafeUnwrap();
-    const [only, ...rest] = calls();
+    const [only, cdp, ...rest] = calls();
     expect(rest).toEqual([]);
+    // Its own Chrome's DevTools URL, for the panel's ChromeSession.
+    expect(`${cdp!.session} ${cdp!.command}`).toBe(`${daemonSessionName('panel-1')} get cdp-url`);
+    expect(session.cdpUrl).toBe(CDP);
     expect(only!.session).toBe(daemonSessionName('panel-1'));
     expect(only!.command).toBe('open https://example.com');
     expect(flagValue(only!, '--executable-path')).toBe('/opt/chrome/chrome');
@@ -366,5 +371,12 @@ describe('idle close', () => {
     expect(closes).toContain('host close');
     expect(closes).toContain(`${daemonSessionName('panel-2')} close`);
     expect(e.get('u1', 'thread:t1')).toBeNull();
+  });
+});
+
+describe('pageDevtoolsUrl', () => {
+  test('turns the browser URL into the page URL of a tab', () => {
+    expect(pageDevtoolsUrl(CDP, 'T1')).toBe('ws://127.0.0.1:9222/devtools/page/T1');
+    expect(pageDevtoolsUrl('ws://evil.test:9222/devtools/browser/x', 'T1')).toBeNull();
   });
 });

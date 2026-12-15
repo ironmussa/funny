@@ -76,6 +76,8 @@ export interface AgentBrowserSession extends BrowserEngineSession {
   flags: string[];
   readOnly: boolean;
   targetId: string | null;
+  /** The DevTools URL of the Chrome holding the tab: the panel's `ChromeSession` attaches through it (D4). */
+  cdpUrl: string;
   panelAttached: boolean;
   lastHeartbeat: number;
   lastAgentActivity: number;
@@ -91,6 +93,7 @@ interface UserHost {
 
 interface OpenedTab {
   flags: string[];
+  cdpUrl: string;
   targetId: string | null;
   url: string;
 }
@@ -128,6 +131,17 @@ const defaultDeps = (): AgentBrowserEngineDeps => ({
   writePrivateFile,
   onClosed: () => {},
 });
+
+/**
+ * The page-level DevTools URL of a session's tab, from its browser's URL
+ * (`ws://127.0.0.1:<port>/devtools/browser/<id>`): what `ChromeSession`'s
+ * `targetUrl` takes. Null when the browser URL is not a local DevTools URL.
+ */
+export function pageDevtoolsUrl(cdpUrl: string, targetId: string): string | null {
+  const match = /^ws:\/\/(127\.0\.0\.1|localhost):(\d+)\/devtools\/browser\//.exec(cdpUrl);
+  if (!match) return null;
+  return `ws://${match[1]}:${match[2]}/devtools/page/${targetId}`;
+}
 
 /** The directories and files of one user's browser on this runner. */
 export function agentBrowserPaths(userId: string, dataDir: string) {
@@ -214,7 +228,7 @@ export class AgentBrowserEngine implements BrowserEngine {
           ? this.openAttached(userId, install, daemon, flags, options.url)
           : this.openOwn(userId, install, daemon, flags, options.url),
       )
-      .map(({ flags, targetId, url }) => {
+      .map(({ flags, targetId, url, cdpUrl }) => {
         const now = this.deps.now();
         const session: AgentBrowserSession = {
           sessionId,
@@ -226,6 +240,7 @@ export class AgentBrowserEngine implements BrowserEngine {
           flags,
           readOnly,
           targetId,
+          cdpUrl,
           panelAttached: options.origin === 'panel',
           lastHeartbeat: now,
           lastAgentActivity: options.origin === 'agent' ? now : 0,
@@ -301,7 +316,20 @@ export class AgentBrowserEngine implements BrowserEngine {
         session: daemon,
         flags,
       })
-      .map((opened) => ({ flags, targetId: opened.targetId ?? null, url: opened.url }));
+      .andThen((opened) =>
+        this.deps
+          .run(['get', 'cdp-url'], cdpUrlDataSchema, {
+            user: this.user(userId),
+            session: daemon,
+            flags,
+          })
+          .map(({ cdpUrl }) => ({
+            flags,
+            cdpUrl,
+            targetId: opened.targetId ?? null,
+            url: opened.url,
+          })),
+      );
   }
 
   /**
@@ -345,6 +373,7 @@ export class AgentBrowserEngine implements BrowserEngine {
         .andThen((tab) =>
           this.closeStrayTabs(userId, host, tab.targetId).map(() => ({
             flags,
+            cdpUrl: host.cdpUrl,
             targetId: tab.targetId,
             url: tab.url,
           })),

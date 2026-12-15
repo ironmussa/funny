@@ -12,6 +12,7 @@ import { useTranslation } from 'react-i18next';
 
 import { Button } from '@/components/ui/button';
 import { LabelBadge } from '@/components/ui/label-badge';
+import { toast } from '@/components/ui/toast';
 import { approveFactorySpec, reopenFactorySpec } from '@/data/factory/actions';
 import { useCanSteerProject } from '@/data/projects/hooks';
 import { useLeftViewPath } from '@/hooks/use-left-view';
@@ -277,6 +278,7 @@ export function RunSpec({ run }: { run: FactoryQueueRun }) {
   const approve = () => {
     setBusy(true);
     void approveFactorySpec(run.projectId, run.id, spec.revision)
+      .andTee(() => toast.success(t('factory.toast.specApproved', 'Spec approved')))
       // A refusal reads the runs again: the newer draft replaces this one on screen.
       .orTee((error) => toastError(error, 'factoryApproveSpec'))
       .match(
@@ -287,6 +289,7 @@ export function RunSpec({ run }: { run: FactoryQueueRun }) {
   const reopen = () => {
     setBusy(true);
     void reopenFactorySpec(run.projectId, run.id)
+      .andTee(() => toast.success(t('factory.toast.specReopened', 'Spec reopened for changes')))
       .orTee((error) => toastError(error, 'factoryReopenSpec'))
       .match(
         () => setBusy(false),

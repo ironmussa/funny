@@ -23,6 +23,7 @@ import { LabelBadge, type LabelBadgeTone } from '@/components/ui/label-badge';
  * start threads on the project selects issues; only one with a factory sends.
  */
 import { Spinner } from '@/components/ui/spinner';
+import { toast } from '@/components/ui/toast';
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip';
 import { TriCheckbox } from '@/components/ui/tri-checkbox';
 import {
@@ -217,9 +218,9 @@ export function IssueFactoryStatus({
     </LabelBadge>
   );
   const cancel = () =>
-    void controlFactoryRun('stop', projectId, run.id).orTee((error) =>
-      toastError(error, 'factory'),
-    );
+    void controlFactoryRun('stop', projectId, run.id)
+      .andTee(() => toast.success(t('factory.toast.stopped', 'Run stopped')))
+      .orTee((error) => toastError(error, 'factory'));
   // A blocker that is not in the factory can be sent from here, with this issue's flow.
   const unsent = run.state === 'requested' && run.waitReason?.kind === 'blocker-not-sent';
   const sendBlockers = () =>

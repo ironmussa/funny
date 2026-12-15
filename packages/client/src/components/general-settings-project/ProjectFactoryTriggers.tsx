@@ -26,6 +26,7 @@ import {
 } from '@/components/ui/dialog';
 import { Input } from '@/components/ui/input';
 import { Switch } from '@/components/ui/switch';
+import { toast } from '@/components/ui/toast';
 import {
   removeFactoryTrigger,
   saveFactoryTrigger,
@@ -81,6 +82,7 @@ function TriggerDialog({
       toastError(saved.error, 'factory');
       return;
     }
+    toast.success(t('factory.toast.triggerSaved', 'Schedule saved'));
     onClose();
   };
 
@@ -172,7 +174,9 @@ function TriggerRow({
 }) {
   const { t } = useTranslation();
   const remove = () =>
-    void removeFactoryTrigger(projectId, trigger.id).orTee((error) => toastError(error, 'factory'));
+    void removeFactoryTrigger(projectId, trigger.id)
+      .andTee(() => toast.success(t('factory.toast.triggerRemoved', 'Schedule removed')))
+      .orTee((error) => toastError(error, 'factory'));
   const next = trigger.nextRunAt
     ? t('settings.projectFactoryTriggerNext', 'next {{when}}', {
         when: new Date(trigger.nextRunAt).toLocaleString(),

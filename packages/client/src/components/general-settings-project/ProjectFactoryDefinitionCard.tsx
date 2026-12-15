@@ -17,6 +17,7 @@ import { useTranslation } from 'react-i18next';
 import { Alert, AlertDescription } from '@/components/ui/alert';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
+import { toast } from '@/components/ui/toast';
 import { dropFactoryOverride } from '@/data/factory/actions';
 import { toastError } from '@/lib/toast-error';
 
@@ -235,11 +236,13 @@ export function ProjectFactoryDefinitionCard({
   canSteer: boolean;
   onDropped: () => void;
 }) {
+  const { t } = useTranslation();
   const [droppingField, setDroppingField] = useState<FactoryDefinableField | null>(null);
 
   const handleDrop = (field: FactoryDefinableField) => {
     setDroppingField(field);
     void dropFactoryOverride(projectId, field)
+      .andTee(() => toast.success(t('factory.toast.overrideDropped', 'Using the repository value')))
       .orTee((error) => toastError(error, 'factory'))
       .match(
         () => {

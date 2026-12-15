@@ -22,6 +22,7 @@ import { pullRequestNumber, useFactoryRunActions } from '@/components/thread/Fac
 import { FactorySpecRequestCard } from '@/components/thread/FactorySpecRequestCard';
 import { Button } from '@/components/ui/button';
 import { LabelBadge } from '@/components/ui/label-badge';
+import { toast } from '@/components/ui/toast';
 import { declineFactoryApprovalRequest } from '@/data/factory/actions';
 import { useFactoryApprovalRequests, useFactoryRuns } from '@/data/factory/hooks';
 import type { FactoryRun } from '@/lib/api/factory';
@@ -218,9 +219,9 @@ function PendingBody({
   const approve = actions.find((action) => action.id === 'approve-merge');
   const reasons = (run.risk?.reasons ?? []).map(displayRiskReason);
   const decline = () =>
-    void declineFactoryApprovalRequest(projectId, request.id).orTee((error) =>
-      toastError(error, 'factory'),
-    );
+    void declineFactoryApprovalRequest(projectId, request.id)
+      .andTee(() => toast.success(t('factory.toast.requestDeclined', 'Request declined')))
+      .orTee((error) => toastError(error, 'factory'));
   return (
     <>
       <ApprovalGapNote

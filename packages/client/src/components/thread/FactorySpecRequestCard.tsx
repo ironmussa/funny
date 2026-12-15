@@ -15,6 +15,7 @@ import { SpecBody } from '@/components/factory-board/run-detail/RunSpec';
 import { factoryRunStateChip } from '@/components/factory-board/run-state-chip';
 import { Button } from '@/components/ui/button';
 import { LabelBadge } from '@/components/ui/label-badge';
+import { toast } from '@/components/ui/toast';
 import { approveFactorySpec, declineFactoryApprovalRequest } from '@/data/factory/actions';
 import { useCanSteerProject } from '@/data/projects/hooks';
 import type { FactoryRun } from '@/lib/api/factory';
@@ -80,14 +81,15 @@ export function FactorySpecRequestCard({
   const approve = () => {
     setBusy(true);
     void approveFactorySpec(projectId, run.id, revision)
+      .andTee(() => toast.success(t('factory.toast.specApproved', 'Spec approved')))
       .orTee((error) => toastError(error, 'factoryApproveSpec'))
       .andTee(() => setBusy(false))
       .orTee(() => setBusy(false));
   };
   const decline = () =>
-    void declineFactoryApprovalRequest(projectId, request.id).orTee((error) =>
-      toastError(error, 'factory'),
-    );
+    void declineFactoryApprovalRequest(projectId, request.id)
+      .andTee(() => toast.success(t('factory.toast.requestDeclined', 'Request declined')))
+      .orTee((error) => toastError(error, 'factory'));
 
   return (
     <div

@@ -1,7 +1,7 @@
 import { beforeEach, describe, expect, test, vi, type Mock, mock } from 'bun:test';
 
 import { act, fireEvent as rtlFireEvent, render, screen, waitFor } from '@testing-library/react';
-import { errAsync, okAsync } from 'neverthrow';
+import { errAsync, okAsync, ResultAsync } from 'neverthrow';
 
 import type { FactoryFlowValidation, FactoryReadiness, FactorySettings } from '@/lib/api/factory';
 
@@ -11,6 +11,7 @@ interface FactoryMocks {
   closeIncident: Mock<(...args: any[]) => any>;
   proposeQueueCi: Mock<(...args: any[]) => any>;
   toastError: Mock<(...args: any[]) => any>;
+  toastSuccess: Mock<(...args: any[]) => any>;
   canSteer: boolean;
   /** Whether the flow's review step resolves to the implementer's provider and model. */
   sameReviewer: boolean | undefined;
@@ -35,6 +36,7 @@ const mocks = ((): FactoryMocks => ({
   closeIncident: vi.fn(),
   proposeQueueCi: vi.fn(),
   toastError: vi.fn(),
+  toastSuccess: vi.fn(),
   canSteer: true,
   sameReviewer: undefined,
   validation: undefined,
@@ -88,6 +90,9 @@ mock.module('@/data/factory/actions', () => ({
   proposeQueueCi: (...args: unknown[]) => mocks.proposeQueueCi(...args),
 }));
 mock.module('@/lib/toast-error', () => ({ toastError: mocks.toastError }));
+mock.module('@/components/ui/toast', () => ({
+  toast: { success: (...args: unknown[]) => mocks.toastSuccess(...args), error: vi.fn() },
+}));
 mock.module('react-i18next', () => ({
   useTranslation: () => ({
     t: (_k: string, fallback?: string, vars?: Record<string, unknown>) =>
@@ -194,6 +199,28 @@ describe('ProjectFactorySetting', () => {
     render(<ProjectFactorySetting projectId="p1" />);
     await fireEvent.click(screen.getByTestId('settings-factory-on'));
     expect(mocks.save).toHaveBeenCalledWith({ projectId: 'p1', enabled: true });
+  });
+
+  test('the switch moves at once, says so when saved, and goes back when refused', async () => {
+    let answer!: (settings: unknown) => void;
+    mocks.save.mockImplementation(() =>
+      ResultAsync.fromSafePromise(new Promise((resolve) => (answer = resolve))),
+    );
+    render(<ProjectFactorySetting projectId="p1" />);
+    rtlFireEvent.click(screen.getByTestId('settings-factory-on'));
+    // Shown running before the server answers (it checks the flow first).
+    expect(pressed('on')).toBe('true');
+    await act(async () => answer({ ...configured(), enabled: true }));
+    expect(mocks.toastSuccess).toHaveBeenCalledWith('Factory running');
+
+    mocks.toastSuccess.mockClear();
+    mocks.save.mockImplementation(() =>
+      errAsync({ type: 'CONFLICT', message: 'The flow is not ready' }),
+    );
+    rtlFireEvent.click(screen.getByTestId('settings-factory-on'));
+    await waitFor(() => expect(pressed('off')).toBe('true'));
+    expect(mocks.toastSuccess).not.toHaveBeenCalled();
+    expect(mocks.toastError).toHaveBeenCalled();
   });
 
   test('enabled shows the detail rows with their values', async () => {

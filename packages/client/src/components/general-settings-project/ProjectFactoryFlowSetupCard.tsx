@@ -6,6 +6,7 @@ import { useTranslation } from 'react-i18next';
 import { Alert, AlertDescription } from '@/components/ui/alert';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
+import { toast } from '@/components/ui/toast';
 import {
   confirmFactoryFlowSetup,
   discardFactoryFlowSetup,
@@ -340,7 +341,7 @@ export function ProjectFactoryFlowSetupCard({
 
   if (!setup || setup.state === 'discarded') return null;
 
-  async function runAction(fn: () => ResultAsync<FactoryFlowSetupView, DomainError>) {
+  async function runAction(fn: () => ResultAsync<FactoryFlowSetupView, DomainError>, done: string) {
     setBusy(true);
     setActionError(null);
     const result = await fn();
@@ -348,17 +349,28 @@ export function ProjectFactoryFlowSetupCard({
     if (result.isErr()) {
       setActionError(result.error.message);
       toastError(result.error);
+      return;
     }
+    toast.success(done);
   }
 
   const actions: SetupActions = {
     busy,
     confirm: (variant) =>
-      void runAction(() =>
-        confirmFactoryFlowSetup(projectId, setup.id, setup.proposedFileSha ?? '', variant),
+      void runAction(
+        () => confirmFactoryFlowSetup(projectId, setup.id, setup.proposedFileSha ?? '', variant),
+        t('factory.toast.setupConfirmed', 'Flow configuration committed'),
       ),
-    openPr: () => void runAction(() => openFactoryFlowSetupPR(projectId, setup.id)),
-    discard: () => void runAction(() => discardFactoryFlowSetup(projectId, setup.id)),
+    openPr: () =>
+      void runAction(
+        () => openFactoryFlowSetupPR(projectId, setup.id),
+        t('factory.toast.setupPrOpened', 'Pull request opened with the flow configuration'),
+      ),
+    discard: () =>
+      void runAction(
+        () => discardFactoryFlowSetup(projectId, setup.id),
+        t('factory.toast.setupDiscarded', 'Flow configuration discarded'),
+      ),
   };
 
   return (

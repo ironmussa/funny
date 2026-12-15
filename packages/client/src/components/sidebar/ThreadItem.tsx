@@ -30,6 +30,7 @@ import {
   DropdownMenuSeparator,
 } from '@/components/ui/dropdown-menu';
 import { HoverTimeMenu } from '@/components/ui/hover-time-menu';
+import { toast } from '@/components/ui/toast';
 import { WithTooltip } from '@/components/ui/tooltip';
 import { controlFactoryRun } from '@/data/factory/actions';
 import { moveThreadStage } from '@/data/threads/actions';
@@ -170,9 +171,9 @@ function StopFactoryRunItem({
         data-testid={`thread-stop-factory-run-${thread.id}`}
         onClick={(e) => {
           e.stopPropagation();
-          void controlFactoryRun('stop', thread.projectId, runId).orTee((error) =>
-            toastError(error, 'factory'),
-          );
+          void controlFactoryRun('stop', thread.projectId, runId)
+            .andTee(() => toast.success(t('factory.toast.stopped', 'Run stopped')))
+            .orTee((error) => toastError(error, 'factory'));
         }}
       >
         <Factory className="icon-sm" />

@@ -108,7 +108,7 @@ function refOf(snapshot: string, pattern: RegExp): string {
 
 function browserToolsSuite(engine: BrowserEngineKind): void {
   const ctx = { userId: 'user-1', threadId: 'thread-1' };
-  /** Not on the agent-browser engine yet: popups, page audio (5.3), downloads (5.4). */
+  /** Not on the agent-browser engine yet: popups (5.6), page audio (5.3). */
   const playwrightOnly = engine === 'playwright' ? test : test.skip;
   let server: Server;
   let base: string;
@@ -659,37 +659,52 @@ function browserToolsSuite(engine: BrowserEngineKind): void {
     expect(browserSessionManager.findByThread(ctx.userId, ctx.threadId)).toBeNull();
   });
 
-  playwrightOnly(
-    'regression: a download is saved in the user folder and reported to the agent',
-    async () => {
-      // No host reported downloads: an agent that clicked "Export CSV" could not
-      // find the file it asked for (openspec browser-downloads, #580).
-      rmSync(downloadsDirFor(ctx.userId), { recursive: true, force: true });
-      unwrap(await browserOpen(ctx, { url: `${base}/downloads` }));
-      const snap = allText(unwrap(await browserSnapshot(ctx, {})));
-      const link = refOf(snap, /link "Export CSV" \[ref=(e\d+)\]/);
-      const clicked = allText(unwrap(await browserAct(ctx, { action: 'click', ref: link })));
+  test('regression: a download is saved in the user folder and reported to the agent', async () => {
+    // No host reported downloads: an agent that clicked "Export CSV" could not
+    // find the file it asked for (openspec browser-downloads, #580).
+    rmSync(downloadsDirFor(ctx.userId), { recursive: true, force: true });
+    unwrap(await browserOpen(ctx, { url: `${base}/downloads` }));
+    const snap = allText(unwrap(await browserSnapshot(ctx, {})));
+    const link = refOf(snap, /link "Export CSV" \[ref=(e\d+)\]/);
+    const clicked = allText(unwrap(await browserAct(ctx, { action: 'click', ref: link })));
 
-      // The download is reported with the click, or with the next call once it ends.
-      let report = clicked;
-      await waitFor(async () => {
-        if (!report.includes('downloaded to')) {
-          report += allText(unwrap(await browserSnapshot(ctx, {})));
-        }
-        expect(report).toContain('report.csv (8 B) downloaded to');
-      });
-      const saved = join(downloadsDirFor(ctx.userId), 'report.csv');
-      expect(existsSync(saved)).toBe(true);
-      expect(report).toContain(saved);
+    // The download is reported with the click, or with the next call once it ends.
+    let report = clicked;
+    await waitFor(async () => {
+      if (!report.includes('downloaded to')) {
+        report += allText(unwrap(await browserSnapshot(ctx, {})));
+      }
+      expect(report).toContain('report.csv (8 B) downloaded to');
+    });
+    const saved = join(downloadsDirFor(ctx.userId), 'report.csv');
+    expect(existsSync(saved)).toBe(true);
+    expect(report).toContain(saved);
 
-      // Clearing the browser profile also clears the user's downloads.
-      await browserSessionManager.clearProfile(ctx.userId);
-      expect(existsSync(downloadsDirFor(ctx.userId))).toBe(false);
-      // The tests after this one use the thread's browser.
-      unwrap(await browserOpen(ctx, { url: `${base}/login` }));
-    },
-    60_000,
-  );
+    // Clearing the browser profile also clears the user's downloads.
+    await browserSessionManager.clearProfile(ctx.userId);
+    expect(existsSync(downloadsDirFor(ctx.userId))).toBe(false);
+    // The tests after this one use the thread's browser.
+    unwrap(await browserOpen(ctx, { url: `${base}/login` }));
+  }, 60_000);
+
+  test('two downloads of one name are both kept', async () => {
+    // agent-browser's own download path replaced a file of the same name (spike, 0.45.1).
+    rmSync(downloadsDirFor(ctx.userId), { recursive: true, force: true });
+    unwrap(await browserOpen(ctx, { url: `${base}/downloads` }));
+    const link = refOf(
+      allText(unwrap(await browserSnapshot(ctx, {}))),
+      /link "Export CSV" \[ref=(e\d+)\]/,
+    );
+    unwrap(await browserAct(ctx, { action: 'click', ref: link }));
+    await waitFor(() =>
+      expect(existsSync(join(downloadsDirFor(ctx.userId), 'report.csv'))).toBe(true),
+    );
+    unwrap(await browserAct(ctx, { action: 'click', ref: link }));
+    await waitFor(() =>
+      expect(existsSync(join(downloadsDirFor(ctx.userId), 'report (1).csv'))).toBe(true),
+    );
+    unwrap(await browserOpen(ctx, { url: `${base}/login` }));
+  }, 60_000);
 }
 
 describeWithChromium('agent browser tools (real Chromium, Playwright engine)', () =>

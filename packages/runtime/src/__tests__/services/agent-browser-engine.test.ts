@@ -17,7 +17,7 @@ import {
 import { tmpdir } from 'os';
 import { join } from 'path';
 
-import { okAsync } from 'neverthrow';
+import { errAsync, okAsync } from 'neverthrow';
 
 import {
   agentBrowserPaths,
@@ -104,6 +104,9 @@ afterAll(() => {
 let now = 1_000_000;
 let running = new Set<string>();
 let closedEvents: Array<{ id: string; reason: string }> = [];
+/** Download watchers the engine attached: browser URL, folder, and what was asked of them. */
+let watchers: Array<{ url: string; dir: string; canceled: string[]; detached: boolean }> = [];
+let failWatch = false;
 
 function engine(): AgentBrowserEngine {
   return new AgentBrowserEngine({
@@ -112,6 +115,19 @@ function engine(): AgentBrowserEngine {
     now: () => now,
     agentRunning: (threadId) => running.has(threadId),
     onClosed: (s: AgentBrowserSession, reason) => closedEvents.push({ id: s.sessionId, reason }),
+    attachDownloads: (url, dir) => {
+      if (failWatch) return errAsync(new Error('no CDP'));
+      const w = { url, dir, canceled: [] as string[], detached: false };
+      watchers.push(w);
+      return okAsync({
+        cancel: async (guid: string) => {
+          w.canceled.push(guid);
+        },
+        detach: async () => {
+          w.detached = true;
+        },
+      });
+    },
   });
 }
 
@@ -120,6 +136,8 @@ beforeEach(() => {
   now = 1_000_000;
   running = new Set();
   closedEvents = [];
+  watchers = [];
+  failWatch = false;
 });
 
 const open = (e: AgentBrowserEngine, userId: string, sessionId: string, extra = {}) =>
@@ -397,5 +415,48 @@ describe('pageDevtoolsUrl', () => {
   test('turns the browser URL into the page URL of a tab', () => {
     expect(pageDevtoolsUrl(CDP, 'T1')).toBe('ws://127.0.0.1:9222/devtools/page/T1');
     expect(pageDevtoolsUrl('ws://evil.test:9222/devtools/browser/x', 'T1')).toBeNull();
+  });
+});
+
+describe('downloads (5.4)', () => {
+  test("the user's Chrome is watched once, into the user's downloads folder", async () => {
+    const e = engine();
+    await open(e, 'u1', 'thread:t1');
+    await open(e, 'u1', 'thread:t2');
+    expect(watchers).toEqual([
+      {
+        url: CDP,
+        dir: agentBrowserPaths('u1', join(dir, 'data')).downloads,
+        canceled: [],
+        detached: false,
+      },
+    ]);
+    await e.close('u1', 'thread:t1', 'closed');
+    expect(watchers[0]!.detached).toBe(false);
+    await e.close('u1', 'thread:t2', 'closed');
+    expect(watchers[0]!.detached).toBe(true);
+  });
+
+  test("an ephemeral session's own Chrome is watched and released with it", async () => {
+    const e = engine();
+    await open(e, 'u1', 'panel-1', { ephemeral: true });
+    expect(watchers).toHaveLength(1);
+    await e.close('u1', 'panel-1', 'closed');
+    expect(watchers[0]!.detached).toBe(true);
+  });
+
+  test("a cancel reaches only the user's own browsers", async () => {
+    const e = engine();
+    await open(e, 'u1', 'thread:t1');
+    await open(e, 'u2', 'thread:t2');
+    e.cancelDownload('u1', 'g1');
+    await Bun.sleep(10);
+    expect(watchers.map((w) => w.canceled)).toEqual([['g1'], []]);
+  });
+
+  test('a browser whose downloads cannot be watched still opens', async () => {
+    failWatch = true;
+    const e = engine();
+    expect((await open(e, 'u1', 'thread:t1')).isOk()).toBe(true);
   });
 });

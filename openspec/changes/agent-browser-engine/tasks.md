@@ -31,9 +31,10 @@
 - [x] 5.1 Port `browser_open`, `browser_navigate`, `browser_snapshot` (with screenshot), `browser_status`, `browser_resize`, `browser_close` to the engine, keeping the `eN` refs and funny's generation counter (D6); the existing `browser-tools` tests run against both engines and pass
 - [x] 5.2 Port `browser_act` (all actions, upload path check) and `browser_wait_for`, emitting agent actions with the element's centre from `get box` (D5); tests cover a ref action, a coordinate action and a failed box lookup that still acts
 - [ ] 5.3 Port `browser_evaluate`, `browser_dialog`, `browser_set_appearance`, `browser_recording_start/stop` per the spike's findings (done, tested on both engines), and page audio (the panel's mute switch is recorded but not applied on the agent-browser engine yet); tests cover truncation, `evaluate-failed`, a pending dialog in `browser_status`, and recording saved in the thread's directory
-- [ ] 5.4 Rebuild download capture and reporting on what 1.4 found (and refuse a read-only session's click downloads, which the action policy does not stop), keeping the tool result and panel list of `browser-downloads`; tests cover completed, canceled (read-only) and same-name downloads
+- [x] 5.4 Rebuild download capture and reporting on what 1.4 found (and refuse a read-only session's click downloads, which the action policy does not stop), keeping the tool result and panel list of `browser-downloads`; tests cover completed, canceled (read-only) and same-name downloads
 - [x] 5.5 Shared control: agent tools that change the page are refused while the user controls the session, on the new engine too; test with the existing control-change scenarios
 - [ ] 5.6 Follow popups on the agent-browser engine (a page's `window.open` / `target=_blank` becomes the session's active tab and returns to the opener when it closes, as the Playwright engine does); un-skip the popup tests of `browser-tools.integration.test.ts` for it
+- [ ] 5.7 Pass a read-only thread's flag from the browser tools to the engine (`OpenEngineSessionOptions.readOnly`), so its session gets the action policy and its downloads are refused; today read-only threads get no MCP servers, so no such session opens
 
 ## 6. Feedback tools
 

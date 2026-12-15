@@ -166,4 +166,44 @@ describe('downloadEventOf', () => {
     });
     expect(JSON.stringify(event)).not.toContain('/data/');
   });
+
+  test("a read-only thread's download is canceled as soon as it begins (agent-browser, D7)", () => {
+    const readOnly = buildBrowserSession({
+      sessionId: 'ro',
+      backend: {
+        kind: 'agent-browser',
+        session: {
+          sessionId: 'ro',
+          userId: 'u1',
+          threadId: 'ro',
+          url: 'about:blank',
+          persistent: true,
+          daemon: 'sRO',
+          user: { userId: 'u1' },
+          flags: [],
+          readOnly: true,
+          targetId: 'TRO',
+          cdpUrl: 'ws://127.0.0.1:1/devtools/browser/x',
+          panelAttached: false,
+          lastHeartbeat: 0,
+          lastAgentActivity: 0,
+          lastUserActivity: 0,
+        },
+      },
+    });
+    const { router, changes, cancel } = setup([readOnly]);
+    router.handle('u1', {
+      kind: 'begin',
+      guid: 'g9',
+      url: 'https://x.test/a.csv',
+      suggestedFilename: 'a.csv',
+      frameId: 'TRO',
+    });
+    expect(cancel).toHaveBeenCalledWith('u1', 'g9');
+    expect(readOnly.downloads.get('g9')).toMatchObject({
+      outcome: 'canceled',
+      reason: 'read-only threads cannot download files',
+    });
+    expect(changes).toEqual([['ro', 'g9', 'canceled']]);
+  });
 });

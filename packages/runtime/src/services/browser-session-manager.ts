@@ -90,7 +90,12 @@ class BrowserSessionManager {
       Array.from(this.sessions.values()).some((s) => s.userId === userId),
     onDownloadEvent: (userId, event) => this.downloads.handle(userId, event),
   });
-  private downloads = sessionDownloadRouter(this.sessions, this.hosts); // openspec browser-downloads
+  private downloads = sessionDownloadRouter(this.sessions, {
+    cancelDownload: (userId, guid) => {
+      this.hosts.cancelDownload(userId, guid);
+      this.agentEngine.cancelDownload(userId, guid);
+    },
+  }); // openspec browser-downloads
   private pages = new PlaywrightPages({
     sessions: () => this.sessions.values(),
     setUrl: (s, url) => this.setUrl(s, url),
@@ -99,7 +104,9 @@ class BrowserSessionManager {
     closeAndLog: (id, reason) => this.closeAndLog(id, reason),
   });
   /** Sessions of a runner set to `FUNNY_BROWSER_ENGINE=agent-browser` (openspec agent-browser-engine). */
-  private agentEngine = new AgentBrowserEngine();
+  private agentEngine = new AgentBrowserEngine({
+    onDownloadEvent: (userId, event) => this.downloads.handle(userId, event),
+  });
   private reattachedAt = new Map<string, number>();
   private reaperTimer: ReturnType<typeof setInterval> | null = null;
   /** Whether a thread's agent runs now: its browser never closes as idle meanwhile. */

@@ -28,6 +28,11 @@ import { chmodSync, mkdirSync, writeFileSync } from 'fs';
 import { rm } from 'fs/promises';
 import { join } from 'path';
 
+import {
+  attachBrowserDownloads,
+  type BrowserDownloadEvent,
+  type BrowserDownloads,
+} from '@funny/core/chrome';
 import { errAsync, okAsync, ResultAsync } from 'neverthrow';
 import type { z } from 'zod';
 
@@ -120,6 +125,14 @@ export interface AgentBrowserEngineDeps {
   writePrivateFile: (path: string, content: string) => void;
   /** A session ended without its caller asking (idle, its browser gone). */
   onClosed: (session: AgentBrowserSession, reason: EngineCloseReason) => void;
+  /** Watch a browser's downloads (task 5.4); `attachBrowserDownloads` in production. */
+  attachDownloads: (
+    browserUrl: string,
+    dir: string,
+    onEvent: (event: BrowserDownloadEvent) => void,
+  ) => ResultAsync<BrowserDownloads, Error>;
+  /** A download of one of the user's browsers began or moved on. */
+  onDownloadEvent: (userId: string, event: BrowserDownloadEvent) => void;
 }
 
 function writePrivateFile(path: string, content: string): void {
@@ -136,6 +149,8 @@ const defaultDeps = (): AgentBrowserEngineDeps => ({
   agentRunning: threadAgentRunning,
   writePrivateFile,
   onClosed: () => {},
+  attachDownloads: attachBrowserDownloads,
+  onDownloadEvent: () => {},
 });
 
 /**
@@ -178,6 +193,8 @@ export class AgentBrowserEngine implements BrowserEngine {
   private readonly opening = new Map<string, Promise<unknown>>();
   /** One host start per user at a time; cleared when the host closes or dies. */
   private readonly hosts = new Map<string, ResultAsync<UserHost, BrowserToolError>>();
+  /** Download watchers: `<userId>|host` for the user's Chrome, `<userId>|<sessionId>` for an ephemeral one's. */
+  private readonly downloadWatchers = new Map<string, BrowserDownloads>();
   /** When each session's daemon last got a command from `touch`. */
   private readonly touchedAt = new Map<string, number>();
   /** Persistent opens of a user, one at a time (see `openAttached`). */
@@ -246,7 +263,11 @@ export class AgentBrowserEngine implements BrowserEngine {
       .andThen(({ install, flags }) =>
         persistent
           ? this.openAttached(userId, install, daemon, flags, options.url)
-          : this.openOwn(userId, install, daemon, flags, options.url),
+          : this.openOwn(userId, install, daemon, flags, options.url).andThen((opened) =>
+              this.watchDownloads(userId, `${userId}|${sessionId}`, opened.cdpUrl).map(
+                () => opened,
+              ),
+            ),
       )
       .map(({ flags, targetId, url, cdpUrl }) => {
         const now = this.deps.now();
@@ -470,7 +491,10 @@ export class AgentBrowserEngine implements BrowserEngine {
       .andThen((opened) =>
         this.deps
           .run(['get', 'cdp-url'], cdpUrlDataSchema, options)
-          .map(({ cdpUrl }): UserHost => ({ cdpUrl, targetId: opened.targetId ?? null, options })),
+          .map(({ cdpUrl }): UserHost => ({ cdpUrl, targetId: opened.targetId ?? null, options }))
+          .andThen((host) =>
+            this.watchDownloads(userId, `${userId}|host`, host.cdpUrl).map(() => host),
+          ),
       )
       .mapErr((error) => {
         // A host that started but cannot be attached to must not keep the profile locked.
@@ -496,6 +520,7 @@ export class AgentBrowserEngine implements BrowserEngine {
       await this.deps.run(['tab', 'close'], ignoredDataSchema, options);
     }
     await this.deps.run(['close'], ignoredDataSchema, options);
+    await this.unwatchDownloads(`${userId}|${sessionId}`);
     log.info('Closed browser session', { namespace: NS, sessionId, userId, reason });
     metric('browser_session.closed', 1, {
       type: 'sum',
@@ -508,10 +533,52 @@ export class AgentBrowserEngine implements BrowserEngine {
     if ([...this.sessions.values()].some((s) => s.userId === userId && s.persistent)) return;
     if (!this.hosts.has(userId)) return;
     this.hosts.delete(userId);
+    await this.unwatchDownloads(`${userId}|host`);
     await this.deps.run(['close'], ignoredDataSchema, {
       user: this.user(userId),
       session: HOST_SESSION,
     });
+  }
+
+  /**
+   * Watch a browser's downloads: saved under their guid in the user's folder,
+   * reported to `onDownloadEvent`. Best effort: a browser whose downloads
+   * cannot be watched still opens, its downloads just go unreported.
+   */
+  private watchDownloads(
+    userId: string,
+    key: string,
+    browserUrl: string,
+  ): ResultAsync<void, never> {
+    if (this.downloadWatchers.has(key)) return okAsync(undefined);
+    const dir = agentBrowserPaths(userId, this.deps.dataDir).downloads;
+    return this.deps
+      .attachDownloads(browserUrl, dir, (event) => this.deps.onDownloadEvent(userId, event))
+      .map((watcher) => {
+        this.downloadWatchers.set(key, watcher);
+      })
+      .orElse((error) => {
+        log.warn('Could not watch browser downloads', {
+          namespace: NS,
+          userId,
+          error: error.message,
+        });
+        return okAsync(undefined);
+      });
+  }
+
+  private async unwatchDownloads(key: string): Promise<void> {
+    const watcher = this.downloadWatchers.get(key);
+    if (!watcher) return;
+    this.downloadWatchers.delete(key);
+    await watcher.detach();
+  }
+
+  /** Cancel a download of one of the user's browsers (the guid is unique to one of them). */
+  cancelDownload(userId: string, guid: string): void {
+    for (const [key, watcher] of this.downloadWatchers) {
+      if (key.startsWith(`${userId}|`)) void watcher.cancel(guid);
+    }
   }
 
   /**

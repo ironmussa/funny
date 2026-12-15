@@ -35,11 +35,11 @@ export {
   isSplitPart,
   issueChangedSince,
   openSplitParts,
-  overlappingIssues,
   type BusyPaths,
   type FactorySplitDeps,
   type SplitWork,
 } from './factory-triage.js';
+export { overlappingIssues } from './factory-path-overlap.js';
 export { type PrCommentDeps } from './factory-pr-comments.js';
 export { createPrCommentWatch } from './factory-pr-comment-watch.js';
 export {

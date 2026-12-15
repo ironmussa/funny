@@ -13,11 +13,13 @@ import {
   type StepTestHost,
 } from '../../../services/factory/engine/factory-step-capabilities/testing.js';
 import {
-  busyPathsOf,
   globsOverlap,
+  overlappingIssues,
+} from '../../../services/factory/roles/factory-path-overlap.js';
+import {
+  busyPathsOf,
   issueChangedSince,
   NEEDS_INFO_REASON,
-  overlappingIssues,
   publicItems,
   splitComment,
   splitPartIssue,
@@ -247,7 +249,56 @@ describe('paths that overlap', () => {
     expect(globsOverlap('src/db/migrate.ts', 'src/db/migrate.ts')).toBe(true);
     expect(globsOverlap('src/db', 'src/db/migrate.ts')).toBe(true);
     expect(globsOverlap('src/db/**', 'src/db/migrate.ts')).toBe(true);
-    expect(globsOverlap('src/**/*.ts', 'src/db/*.sql')).toBe(true);
+    expect(globsOverlap('src/**/*.ts', 'src/db/*.ts')).toBe(true);
+    expect(globsOverlap('src/db', 'src/db/*.ts')).toBe(true);
+  });
+
+  test.each([
+    // Seen on 2026-12-14: runs held for each other without a file in common.
+    [
+      'packages/server/src/services/*stage*.ts',
+      'packages/server/src/services/factory/settings/factory-settings.ts',
+    ],
+    [
+      'packages/server/src/services/*stage*.ts',
+      'packages/server/src/services/factory/engine/factory-step-capabilities/**',
+    ],
+    [
+      'packages/shared/src/**/*worktree-cleanup*.test.ts',
+      'packages/shared/src/contracts/factory.ts',
+    ],
+    [
+      'packages/client/src/components/**/factory*settings*.tsx',
+      'packages/client/src/components/ui/chip.tsx',
+    ],
+    ['src/**/*.ts', 'src/db/*.sql'],
+    ['src/*.ts', 'src/db/migrate.ts'],
+    ['src/{a,b}/*.ts', 'src/c/x.ts'],
+  ])('a wildcard stays inside its segment: %s does not overlap %s', (a, b) => {
+    expect(globsOverlap(a, b)).toBe(false);
+    expect(globsOverlap(b, a)).toBe(false);
+  });
+
+  test.each([
+    ['packages/server/src/a.ts', 'packages/server/src/a.ts'],
+    ['packages/server/src/services/factory/**', 'packages/server/src/services/factory/x/y.ts'],
+    [
+      'packages/server/src/services/factory/engine/factory-action-provider/*.ts',
+      'packages/server/src/services/factory/engine/factory-action-provider/pr.ts',
+    ],
+    ['packages/client/src/**/*.stories.tsx', 'packages/client/src/**/*.stories.tsx'],
+    ['packages/client/src/**/*.stories.tsx', 'packages/client/src/components/ui/**'],
+    [
+      'packages/server/src/services/*stage*.ts',
+      'packages/server/src/services/agent-thread-stage.ts',
+    ],
+    ['src/**/factory*settings*.tsx', 'src/a/b/factory-settings-form.tsx'],
+    ['src/{a,b}/*.ts', 'src/b/x.ts'],
+    ['src/[ab].ts', 'src/a.ts'],
+    ['src/**', 'src'],
+  ])('paths with a file in common still overlap: %s and %s', (a, b) => {
+    expect(globsOverlap(a, b)).toBe(true);
+    expect(globsOverlap(b, a)).toBe(true);
   });
 
   test('different files and different directories do not', () => {

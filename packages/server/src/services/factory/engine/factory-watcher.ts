@@ -108,6 +108,7 @@ import {
   type LaunchMode,
   stageAgentOf,
 } from './factory-watcher-state.js';
+import { enterTickPhase, runTick } from './factory-watcher-tick.js';
 
 export { MAX_ATTEMPTS } from '../admission/index.js';
 export type {
@@ -196,6 +197,7 @@ export async function startFactoryWatcher(d: FactoryWatcherDeps): Promise<void> 
     flows,
     jobs: new Map(),
     busy: new Set(),
+    tickPhases: new Map(),
     blockedReasons: new Map(),
     reproving: new Map(),
     stopped: false,
@@ -237,6 +239,7 @@ export function stopFactoryWatcher(): void {
   for (const job of w.jobs.values()) job.stop();
   w.jobs.clear();
   w.busy.clear();
+  w.tickPhases.clear();
   w.blockedReasons.clear();
   for (const controller of w.reproving.values()) controller.abort();
   w.reproving.clear();
@@ -312,25 +315,9 @@ function schedule(w: FactoryWatcherContext, factory: WatchedFactory): void {
   w.jobs.set(factory.id, job);
 }
 
-/** One poll. A rejection is logged here; it is never passed on to a timer. */
+/** One poll (`runTick`): never overlapped by the next one, never rejecting. */
 function tick(w: FactoryWatcherContext, id: string): Promise<void> {
-  if (w.busy.has(id)) {
-    log.info('Issue factory tick skipped: the previous tick is still running', {
-      namespace: 'factory',
-      factoryId: id,
-    });
-    return Promise.resolve();
-  }
-  w.busy.add(id);
-  return fire(w, id)
-    .catch((cause: unknown) => {
-      log.error('Issue factory tick failed', {
-        namespace: 'factory',
-        factoryId: id,
-        error: errorMessage(cause),
-      });
-    })
-    .finally(() => w.busy.delete(id));
+  return runTick(w, id, () => fire(w, id));
 }
 
 async function resolveOwnIncident(
@@ -359,10 +346,13 @@ async function runEnabledSteps(
   incidents: Map<string, string>,
 ): Promise<void> {
   // A broken "Merge into" branch is not carried into the lanes (D6).
+  enterTickPhase(w, factory.id, 'lane sync');
   if (!ownIncident) await syncLanes(w, factory, repo, mode);
   // Once a day, the lanes are tried against each other on the enabler's runner (D7).
   await checkLanesAgainstEachOther(w, factory);
+  enterTickPhase(w, factory.id, 'triggers');
   if (!ownIncident) await queueDueTriggers(w, factory);
+  enterTickPhase(w, factory.id, 'admission');
   await admitWork(w, factory, repo, mode, incidents);
 }
 
@@ -376,13 +366,16 @@ async function fire(w: FactoryWatcherContext, id: string): Promise<void> {
   }
   w.flows.noteFactory(factory);
   // Resuming and admitting both act as the enabler: both need their access.
+  enterTickPhase(w, id, 'enabler access');
   if (!(await enablerCanStillSteer(w, factory))) return;
+  enterTickPhase(w, id, 'target');
   const target = await resolveTarget(w, factory);
   if (!target) return;
   // Reached the repository as the enabler: nothing blocks the factory (until
   // the listing or a launch below says otherwise), unless its base branch is
   // broken after a factory merge: then only that base pauses (openspec
   // factory-lanes, D6).
+  enterTickPhase(w, id, 'base branches');
   const incidents = await superviseBases(w, factory, target.repo, target.mode);
   const ownIncident = await resolveOwnIncident(w, factory, target.repo, incidents);
   await reportBlocked(
@@ -390,15 +383,21 @@ async function fire(w: FactoryWatcherContext, id: string): Promise<void> {
     factory.id,
     await factoryBlockedReason(w, factory, target.repo, ownIncident),
   );
+  enterTickPhase(w, id, 'parked runs');
   await reconcileParked(w, factory, target.repo);
+  enterTickPhase(w, id, 'pull request comments');
   await sweepPrCommentsOf(w, factory, target.repo, target.mode);
   // A lane's finish pull request: its review decision, and its comments as follow-up issues.
   await sweepLaneCommentsOf(w, factory, target.repo, target.mode, laneRows);
+  enterTickPhase(w, id, 'answered issues');
   await retriageAnswered(w, factory, target.repo);
   await closeParentsOf(w, factory, target.repo);
+  enterTickPhase(w, id, 'resume runs');
   await resumeRuns(w, factory, target.repo, target.mode);
+  enterTickPhase(w, id, 'early integration');
   await watchEarlyIntegration(w, factory, target.repo);
   // A lane whose final pull request merged is finished before its sync is looked at.
+  enterTickPhase(w, id, 'finished lanes');
   await watchFinishedLanes(
     { github: w.deps.github, lanes: laneRows, activities: w.deps.activities ?? serverActivities },
     {
@@ -407,6 +406,7 @@ async function fire(w: FactoryWatcherContext, id: string): Promise<void> {
     },
   );
   if (!factory.enabled) return;
+  enterTickPhase(w, id, 'flow definition');
   const effective = await resolveTickDefinition(w, factory, target.repo);
   if (effective)
     await runEnabledSteps(w, effective, target.repo, target.mode, ownIncident, incidents);

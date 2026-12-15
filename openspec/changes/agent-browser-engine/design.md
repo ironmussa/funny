@@ -109,6 +109,19 @@ The binary is an exact-pinned optional dependency of the runtime (`agent-browser
 - **Popups** (task 5.6): the runner watches each agent-browser Chrome's tabs over CDP (`watchBrowserTargets` in `@funny/core/chrome`: `Target.targetCreated` with `openerId`, `Target.targetDestroyed`). A tab the session's active tab opens becomes its tab: `tab <targetId>` moves the session daemon to it (a pinned daemon does not follow a popup on its own, checked on 0.45.1), and the panel attaches to it. A tab a background tab opens joins the background. When the active tab closes, the session returns to the most recent tab behind it. Background tabs close with the session and are never closed as stray blank tabs.
 - **Window insets**: a re-attach after a tab switch must not measure the browser UI around the page again: agent-browser re-applies its viewport when its daemon switches tabs, which skewed the measure and narrowed the screencast (1747 px wide for 1920). The first client's measure is kept on the session and reused (`windowInsets`).
 
+### D12. Three modes: embedded, headless, desktop control
+
+The member asked for three ways for the agent to work, all with the user seeing what it does:
+
+- **Embedded** (agent-browser on the desktop app's tabs): chosen automatically when the desktop app on the runner's machine offers its relay, as the Playwright engine chooses its embedded host today (`resolveDesktopRelay`). The app keeps creating the tab (`EmbeddedBrowserHost.newTab` through its own API); the session's daemon attaches to it through the relay (`--cdp <relay> --pin-tab`, then `tab <targetId>`), never creating, listing or closing another tab of the app. The relay stays and keeps exposing embedded tabs only; any CDP method `agent-browser` needs that it refuses is decided by the spike (task 7.1), not opened by default.
+- **Headless** (agent-browser's own Chrome): everything else, as built in task groups 3 to 6.
+- **Desktop control** (`funny_desktop`, `agent-desktop`): unchanged and separate; it is not a browser mode.
+  This replaces the first version of this change, which removed the embedded browser and the relay: the native view, the app's logins and the overlay problem below decided against it.
+
+### D13. The agent's actions are drawn inside the page
+
+An overlay on top of the panel (the HTML `AgentPointer` / `AgentActionEffects`) is invisible in the embedded native view, where Electron's tab covers funny's HTML, and is missing from screenshots and recordings. So the pointer and the action effects are drawn **inside the page**, through the panel's CDP client, in every mode: an init script (`Page.addScriptToEvaluateOnNewDocument`, reinstalled on every attach, as the page audio hook) defines an inert overlay (a fixed host element with a closed shadow root, `aria-hidden`, `pointer-events: none`, the top `z-index`), and each agent pointer or action event the runner already emits (`emitPointer`, `emitAgentAction`) is also sent to the page. agent-browser does the same for its recordings (`record start --cursor`: an inert overlay hidden from snapshots), but only while recording a video, so funny draws its own. The panel's HTML pointer is turned off when the page draws one, so the stream never shows two. Limits: a page that covers everything with a higher stacking context could hide it; the overlay is never shown for the user's own input.
+
 ### D9. Rollout behind an engine switch, then deletion
 
 `FUNNY_BROWSER_ENGINE=agent-browser|playwright` (runner env, default `playwright` first) selects the engine in `BrowserSessionManager` behind a narrow `BrowserEngine` interface (open session, tool operations, stream attach, close). After the member's E2E pass the default flips to `agent-browser`; a later task deletes the Playwright hosts, the desktop embedded browser and the relay.

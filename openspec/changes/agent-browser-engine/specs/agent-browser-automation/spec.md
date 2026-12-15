@@ -61,18 +61,28 @@ A browser tool call SHALL only reach a session owned by the spawn's user and bou
 
 ## ADDED Requirements
 
-### Requirement: One browser engine for every session
+### Requirement: One browser engine, two browser modes
 
-Every browser session SHALL run on the same engine on every runner, whatever the client that shows it (web client or desktop app). The Browser Panel SHALL show every session as a streamed viewport with the agent's pointer and action effects drawn over it, and the user's input in the panel SHALL be forwarded to the page. A user's persistent sessions SHALL share that user's persistent profile, so a login made in one is available in the next; ephemeral sessions SHALL start with no saved state and leave none.
+Every browser session SHALL run on the agent-browser engine, in one of two modes chosen by the runner without the user's input:
 
-#### Scenario: Desktop app shows the same session as the web client
+- **Embedded**: when the funny desktop app on the runner's machine and OS user offers its embedded browser, the session SHALL be a tab of the desktop app (see `embedded-browser`), driven by the engine through the app's relay.
+- **Headless**: otherwise, the session SHALL be a tab of the engine's own browser on the runner, which every client sees streamed.
 
-- **WHEN** an agent opens a session and the user watches it both in the desktop app and in the web client
-- **THEN** both SHALL show the same streamed page, the same agent pointer and the same action effects
+The agent's tools, their results and errors SHALL be the same in both modes. A user's persistent headless sessions SHALL share that user's persistent profile, so a login made in one is available in the next; embedded sessions SHALL use the desktop app's profile; ephemeral sessions SHALL start with no saved state and leave none. Controlling the user's desktop applications (`funny_desktop`) SHALL stay a separate tool set, not a browser mode.
 
-#### Scenario: Login kept across sessions
+#### Scenario: Desktop app open
 
-- **WHEN** the user signs in to a site in a persistent session, the session closes, and the agent opens a new persistent session on the same thread
+- **WHEN** the desktop app is running with its embedded browser on, and an agent on a thread whose runner is that app's local runner opens a session
+- **THEN** the session SHALL be an embedded tab, and `browser_snapshot` SHALL describe that tab
+
+#### Scenario: No desktop app
+
+- **WHEN** an agent opens a session on a runner with no desktop app (a server runner, a sandbox, or the app closed)
+- **THEN** the session SHALL be headless and the Browser Panel SHALL show it streamed
+
+#### Scenario: Login kept across headless sessions
+
+- **WHEN** the user signs in to a site in a persistent headless session, the session closes, and the agent opens a new persistent session on the same thread of a runner without the desktop app
 - **THEN** the site SHALL show the user as signed in
 
 #### Scenario: Ephemeral session leaves nothing
@@ -80,11 +90,21 @@ Every browser session SHALL run on the same engine on every runner, whatever the
 - **WHEN** an ephemeral session signs in to a site and closes
 - **THEN** a new persistent or ephemeral session SHALL NOT show the user as signed in from that login
 
-### Requirement: Dev-server preview opens in the Browser Panel
+### Requirement: The agent's actions are visible in the page
 
-In the desktop app, opening the preview of a running command's port SHALL open it in the Browser Panel instead of a separate window. When the thread already has a ready browser session, the preview SHALL navigate that session. Otherwise it SHALL start a new session.
+The agent's pointer and the effects of its actions (move, click, double click, typing, scrolling, drag) SHALL be drawn inside the page itself, as an overlay the page cannot interact with, so that they appear wherever the page appears: the embedded tab's native view, the streamed panel, screenshots and recordings. The overlay SHALL NOT receive pointer or keyboard events, SHALL NOT change the page's layout or behaviour, and SHALL NOT appear in accessibility snapshots. The user's own input SHALL NOT draw it.
 
-#### Scenario: Open preview
+#### Scenario: Click seen in the native view
 
-- **WHEN** the user opens, in the desktop app, the preview of a command listening on port 5173 on the app's local runner
-- **THEN** the Browser Panel SHALL show `http://localhost:5173`
+- **WHEN** the agent clicks a button by reference on an embedded session that the user watches in the desktop app
+- **THEN** the user SHALL see the agent's pointer move to the button and the click marked on it in the live tab
+
+#### Scenario: Click seen in the stream
+
+- **WHEN** the agent clicks at a point of a headless session watched in the web client
+- **THEN** the streamed frames SHALL show the agent's pointer at that point and the click marked
+
+#### Scenario: Overlay is not part of the page
+
+- **WHEN** the agent takes a snapshot after its pointer has been drawn, and then clicks the element under the pointer
+- **THEN** the snapshot SHALL NOT list the overlay, and the click SHALL reach the element under it

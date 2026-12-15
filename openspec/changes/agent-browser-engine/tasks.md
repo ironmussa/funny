@@ -45,14 +45,16 @@
 - [x] 6.5 Render the feedback tools as tool cards in the thread view (console/errors list, network table, diff image or lines); component tests per card, with `data-testid`s (done in the generic MCP tool card: titles, one-line summaries, page content as a labelled code block the page cannot break out of, the diff image; no bespoke table or new component, so no new `data-testid`)
 - [x] 6.6 Document the new tools in `openwiki/architecture/agent-execution.md` and the browser tool descriptions the agent reads
 
-## 7. Desktop app and client on the streamed panel
+## 7. Embedded mode and the visible cursor
 
-- [ ] 7.1 With `FUNNY_BROWSER_ENGINE=agent-browser`, the desktop app stops offering its relay (no descriptor written) and the client always uses the streamed viewport; test that `useNativeEmbeddedTarget` returns null and no relay starts
-- [ ] 7.2 The dev-server preview in the desktop app opens in the streamed Browser Panel; test the preview action with and without an open session
+- [ ] 7.1 Draw the agent's pointer and action effects inside the page through the panel's CDP client (init script reinstalled on every attach), fed by `emitPointer` / `emitAgentAction`, on both engines and both hosts; turn off the panel's HTML pointer when the page draws one; tests with real Chrome: the pointer is in a streamed frame at the click point, absent from `browser_snapshot`, and a click through it reaches the element below
+- [ ] 7.2 Spike: attach an agent-browser daemon to an embedded tab through the desktop app's relay (`--cdp <relay> --pin-tab`, `tab <targetId>`); record which commands work (snapshot, click, fill, eval, console, errors, network, diff, highlight, vitals), which CDP methods the relay refuses, and how downloads and popups reach the runner; write the findings in `design.md` (D12)
+- [ ] 7.3 The agent-browser engine opens a session in the embedded mode when the desktop app offers its relay (the app creates the tab, the session's daemon attaches to it), and in the headless mode otherwise; tests for the choice, for refusing any tab the app did not create for the session, and for closing
+- [ ] 7.4 Popups, downloads and page audio in the embedded mode, per the spike; the browser-tools integration suite runs the embedded mode where a desktop relay is available (or a fake relay in CI)
 
 ## 8. Rollout and removal
 
-- [ ] 8.1 E2E on a dev instance with `FUNNY_BROWSER_ENGINE=agent-browser`: sign in to a site in the panel, agent opens it signed in, acts with the overlay visible in the desktop app and the web client, uses each feedback tool, downloads a file; record the result and screenshots in the change folder
-- [ ] 8.2 Flip the default to `agent-browser`, deploy runner and server to Railway, repeat 8.1's checks there
-- [ ] 8.3 Delete the Playwright hosts (`BrowserHost`, `EmbeddedBrowserHost`, `BrowserHostPool`, `profile-version.ts`), the desktop app's embedded browser and relay, the client's native viewport and switch, and the engine switch; `bun run lint`, `bun run typecheck` and the runtime, desktop and client test suites pass
-- [ ] 8.4 Update `CLAUDE.md` (desktop package description, runner trust notes about the CDP relay) and `openwiki` pages that describe the embedded browser and relay
+- [ ] 8.1 E2E on a dev instance with `FUNNY_BROWSER_ENGINE=agent-browser`, in the desktop app (embedded) and the web client (headless): sign in to a site, the agent opens it signed in and acts with its pointer visible in the native view and in the stream, uses each feedback tool, downloads a file; record the result and screenshots in the change folder
+- [ ] 8.2 Flip the default to `agent-browser`, deploy runner and server to Railway, repeat 8.1's headless checks there
+- [ ] 8.3 Delete the Playwright engine (`BrowserHost`, the Playwright side of `EmbeddedBrowserHost`, `BrowserHostPool`, `profile-version.ts`, `PlaywrightDriver`, `playwright-pages.ts`) and the engine switch; keep the desktop app's embedded tabs and relay; `bun run lint`, `bun run typecheck` and the runtime, desktop and client test suites pass
+- [ ] 8.4 Update `CLAUDE.md` and the `openwiki` pages that describe the browser engines, the embedded mode and the relay

@@ -40,7 +40,7 @@ sequenceDiagram
 6. **Events flow back.** The spawned process streams assistant text, tool calls, and token counts through `agent-event-router.ts`. `RunnerEventPublisher` sends them over the event stream; the server accepts/persists each event once and publishes it through `BrowserEventSink`. The Socket.IO adapter targets the owner's user room and shared-thread stream rooms without coupling the event handler to Socket.IO. Every event carries a `threadId` so the client can route it to the right view.
 7. **Funny's own MCP servers (agent-neutral).** Before spawning, `agent-startup/agent-tooling.ts` adds two of Funny's own servers:
    - `funny`: watchers, background jobs, sub-threads, thread search. It is always loaded and auto-allowed.
-   - `funny_browser`: browser tools over the thread's shared browser session. It is gated by the thread's permission mode.
+   - `funny_browser`: browser tools over the thread's shared browser session, and on the agent-browser engine the feedback tools (console, errors, network, diff, highlight, vitals). It is gated by the thread's permission mode.
 
    Every agent gets the same tools, whatever its provider:
    - They are defined independently of any SDK (`AgentToolDefinition`) and served over loopback streamable HTTP by `services/agent-mcp-http.ts`, with one bearer token per thread.

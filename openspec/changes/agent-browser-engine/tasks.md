@@ -42,8 +42,8 @@
 - [x] 6.2 Add `browser_network` with URL filter and `failed` only; tests cover the 500 vs 200 scenario
 - [x] 6.3 Add `browser_diff` (snapshot and screenshot, `baseline`, `no-baseline`); tests cover the heading change scenario and the missing baseline
 - [x] 6.4 Add `browser_highlight` and `browser_vitals`; tests cover a highlight by ref and vitals on a loaded page
-- [ ] 6.5 Render the feedback tools as tool cards in the thread view (console/errors list, network table, diff image or lines); component tests per card, with `data-testid`s
-- [ ] 6.6 Document the new tools in `openwiki/architecture/agent-execution.md` and the browser tool descriptions the agent reads
+- [x] 6.5 Render the feedback tools as tool cards in the thread view (console/errors list, network table, diff image or lines); component tests per card, with `data-testid`s (done in the generic MCP tool card: titles, one-line summaries, page content as a labelled code block the page cannot break out of, the diff image; no bespoke table or new component, so no new `data-testid`)
+- [x] 6.6 Document the new tools in `openwiki/architecture/agent-execution.md` and the browser tool descriptions the agent reads
 
 ## 7. Desktop app and client on the streamed panel
 

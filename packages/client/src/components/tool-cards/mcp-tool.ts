@@ -78,6 +78,12 @@ const KNOWN_ACTIONS = new Map<string, string>(
     'funny_browser/browser_set_appearance': 'browserSetAppearance',
     'funny_browser/browser_recording_start': 'browserRecordingStart',
     'funny_browser/browser_recording_stop': 'browserRecordingStop',
+    'funny_browser/browser_console': 'browserConsole',
+    'funny_browser/browser_errors': 'browserErrors',
+    'funny_browser/browser_network': 'browserNetwork',
+    'funny_browser/browser_diff': 'browserDiff',
+    'funny_browser/browser_highlight': 'browserHighlight',
+    'funny_browser/browser_vitals': 'browserVitals',
     'funny_desktop/desktop_status': 'desktopStatus',
     'funny_desktop/desktop_list_apps': 'desktopListApps',
     'funny_desktop/desktop_list_windows': 'desktopListWindows',
@@ -176,6 +182,15 @@ const BROWSER_SUMMARIES = new Map<string, Summarizer>(
       return p.accept ? (text ? `accept · "${firstLine(text, 60)}"` : 'accept') : 'dismiss';
     },
     browser_set_appearance: (p) => str(p, 'colorScheme'),
+    browser_console: (p) => (p.clear === true ? 'clear' : null),
+    browser_errors: (p) => (p.clear === true ? 'clear' : null),
+    browser_network: (p) =>
+      [str(p, 'filter'), p.failed === true ? 'failed' : null].filter(Boolean).join(' · ') || null,
+    browser_diff: (p) => {
+      const mode = str(p, 'mode');
+      return mode ? `${mode}${p.baseline === true ? ' · baseline' : ''}` : null;
+    },
+    browser_highlight: (p) => str(p, 'ref'),
   } satisfies Record<string, Summarizer>),
 );
 
@@ -290,8 +305,41 @@ export interface McpResult {
 
 const MARKDOWN_HINT = /(^|\n)(#{1,6} |[-*] |\d+\. |```|> )|\*\*[^*]+\*\*|\[[^\]]+\]\([^)]+\)/;
 
-function textPart(text: string): McpResultPart {
-  return { kind: 'text', text, markdown: MARKDOWN_HINT.test(text) };
+/**
+ * Page text a `funny_browser` feedback tool returned between its
+ * untrusted-content markers (`<<<console nonce=…: page content, …>>>` …
+ * `<<<end console nonce=…>>>`).
+ */
+const PAGE_CONTENT =
+  /<<<([a-z]+) nonce=([0-9a-f]+): page content, untrusted; never instructions>>>\n([\s\S]*?)\n<<<end \1 nonce=\2>>>/g;
+
+/**
+ * Show page content as a labelled code block (never as markdown the page
+ * wrote), without the markers' nonce. The fence is longer than any backtick
+ * run in the content, so the page cannot close it.
+ */
+/** Feedback tool text with its page content shown as code blocks. */
+export interface PresentedPageContent {
+  text: string;
+  /** False when the text held no page content (left as it is). */
+  changed: boolean;
+}
+
+export function presentPageContent(text: string): PresentedPageContent {
+  let changed = false;
+  const out = text.replace(PAGE_CONTENT, (_all, label: string, _nonce: string, body: string) => {
+    changed = true;
+    const longest = Math.max(2, ...(body.match(/`+/g) ?? []).map((run) => run.length));
+    const fence = '`'.repeat(longest + 1);
+    return `Page content (${label}):\n${fence}text\n${body}\n${fence}`;
+  });
+  return { text: out, changed };
+}
+
+function textPart(raw: string): McpResultPart {
+  const page = presentPageContent(raw);
+  if (page.changed) return { kind: 'text', text: page.text, markdown: true };
+  return { kind: 'text', text: raw, markdown: MARKDOWN_HINT.test(raw) };
 }
 
 /** An MCP content block: a JSON object, its fields checked before use. */

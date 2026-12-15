@@ -37,6 +37,11 @@ import { log } from '../lib/logger.js';
 import { metric, startSpan } from '../lib/telemetry.js';
 import type { BrowserProfileKind } from './browser-automation/browser-host.js';
 import { applyCdpPageAudio } from './browser-automation/page-audio.js';
+import {
+  drawPageAction,
+  drawPagePointer,
+  installPageCursor,
+} from './browser-automation/page-cursor.js';
 import { AgentBrowserEngine, pageDevtoolsUrl } from './browser-engine/agent-browser-engine.js';
 import { browserEngineKind, type EngineCloseReason } from './browser-engine/engine.js';
 import { CdpPopups, watchCdpPage } from './browser-session/cdp-pages.js';
@@ -574,6 +579,8 @@ class BrowserSessionManager {
           });
         });
       s.windowInsets ??= chromeSession.measuredWindowInsets;
+      // The agent's actions are drawn in the page, on every engine and host (D13).
+      await installPageCursor(chromeSession).catch(() => {});
       // Sessions start muted (`page-audio.ts`); a Playwright page is hooked in `startSession`.
       if (b.kind === 'agent-browser') {
         await applyCdpPageAudio(chromeSession, s.audioMuted).catch(() => {});
@@ -731,6 +738,7 @@ class BrowserSessionManager {
     point: { x: number; y: number },
     kind: BrowserSessionPointerKind,
   ): void {
+    if (s.chromeSession) drawPagePointer(s.chromeSession, point, kind);
     this.emit(s, 'browser-session:pointer', {
       sessionId: s.sessionId,
       x: Math.round(point.x),
@@ -741,6 +749,7 @@ class BrowserSessionManager {
 
   /** Tell the panel what the agent does, so it can show it over the page. */
   emitAgentAction(s: BrowserSession, action: BrowserSessionAgentAction): void {
+    if (s.chromeSession) drawPageAction(s.chromeSession, action);
     this.emit(s, 'browser-session:agent-action', { sessionId: s.sessionId, ...action });
   }
 

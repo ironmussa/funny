@@ -84,6 +84,7 @@ const PAGES: Record<string, string> = {
   '/audio': `<title>Audio</title><audio id="a" loop></audio>
     <iframe srcdoc="<audio id='b'></audio>"></iframe>`,
   '/popup': `<title>Popup</title><h1>Popup page</h1>`,
+  '/cursor': `<title>Cursor</title><button id="c" style="position:absolute;left:100px;top:100px;width:200px;height:80px" onclick="this.dataset.n = String(Number(this.dataset.n || 0) + 1)">Count</button>`,
   // browser-feedback-tools: a log, a log that imitates an instruction, a thrown
   // error, one failed request and three good ones.
   '/feedback': `<title>Feedback</title><h1 id="h">Draft</h1>
@@ -776,6 +777,42 @@ function browserToolsSuite(engine: BrowserEngineKind): void {
     },
     60_000,
   );
+
+  test("the agent's pointer is drawn inside the page, inert and out of snapshots (D13)", async () => {
+    unwrap(await browserOpen(ctx, { url: `${base}/cursor` }));
+    const before = allText(unwrap(await browserSnapshot(ctx, {})));
+    const button = refOf(before, /button "Count" \[ref=(e\d+)\]/);
+    unwrap(await browserAct(ctx, { action: 'click', ref: button }));
+    const sessionId = `thread:${ctx.threadId}`;
+    await waitFor(async () =>
+      expect(
+        await browserSessionManager.execute(
+          ctx.userId,
+          sessionId,
+          `(() => { const h = document.querySelector('funny-agent-cursor');
+            return h && [h.getAttribute('aria-hidden'), getComputedStyle(h).pointerEvents]; })()`,
+        ),
+      ).toEqual(['true', 'none']),
+    );
+    // Not part of the page the agent reads.
+    const after = allText(unwrap(await browserSnapshot(ctx, {})));
+    expect(after.replace(/ref=e\d+/g, '')).toContain('button "Count"');
+    expect(after).not.toContain('funny-agent-cursor');
+    expect(after.split('\n').filter((l) => l.startsWith('- ')).length).toBe(
+      before.split('\n').filter((l) => l.startsWith('- ')).length,
+    );
+    // A click where the pointer sits reaches the button under it.
+    unwrap(await browserAct(ctx, { action: 'click', x: 200, y: 140 }));
+    await waitFor(async () =>
+      expect(
+        await browserSessionManager.execute(
+          ctx.userId,
+          sessionId,
+          "document.getElementById('c').dataset.n",
+        ),
+      ).toBe('2'),
+    );
+  });
 
   test('two downloads of one name are both kept', async () => {
     // agent-browser's own download path replaced a file of the same name (spike, 0.45.1).

@@ -57,4 +57,4 @@
 - [ ] 8.1 E2E on a dev instance with `FUNNY_BROWSER_ENGINE=agent-browser`, in the desktop app (embedded) and the web client (headless): sign in to a site, the agent opens it signed in and acts with its pointer visible in the native view and in the stream, uses each feedback tool, downloads a file; record the result and screenshots in the change folder
 - [ ] 8.2 Flip the default to `agent-browser`, deploy runner and server to Railway, repeat 8.1's headless checks there (the default is gone with 8.3: agent-browser is the only engine; the deploy and the checks remain)
 - [x] 8.3 Delete the Playwright engine (`BrowserHost`, the Playwright side of `EmbeddedBrowserHost`, `BrowserHostPool`, `profile-version.ts`, `PlaywrightDriver`, `playwright-pages.ts`) and the engine switch; keep the desktop app's embedded tabs and relay; `bun run lint`, `bun run typecheck` and the runtime, desktop and client test suites pass
-- [ ] 8.4 Update `CLAUDE.md` and the `openwiki` pages that describe the browser engines, the embedded mode and the relay
+- [x] 8.4 Update `CLAUDE.md` and the `openwiki` pages that describe the browser engines, the embedded mode and the relay

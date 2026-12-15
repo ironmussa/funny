@@ -94,6 +94,13 @@ export interface FactoryWatcherDeps {
     userId: string,
     body: CreationPayload,
   ) => Promise<Result<StartedThread, StartThreadError>>;
+  /**
+   * Why sandbox threads cannot start on this server now (e.g. its commit is not
+   * pushed, so a sandbox cannot install the runner), or null. A factory that
+   * runs in a sandbox is blocked with this reason instead of admitting runs
+   * that would fail to launch. Absent: not checked.
+   */
+  sandboxUnavailable?: () => Promise<string | null>;
   /** Override for tests of `runsPushedCommits` (whether the thread is isolated in a sandbox). */
   runsPushedCommits?: (threadId: string) => Promise<boolean>;
   /** Runtime resolver override for tests; defaults to the enabler's `factory_sandbox` choice. */

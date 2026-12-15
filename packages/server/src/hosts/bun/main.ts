@@ -439,11 +439,14 @@ async function startIssueFactory(
   const { factorySandboxLauncher } = await import('../../services/factory/engine/index.js');
   const { reconcileFactoryFlowSetups } = await import('../../services/factory/engine/index.js');
   const { createFactoryRunControl } = await import('../../services/factory/engine/index.js');
+  const { sandboxRunnerBuildUnavailable } =
+    await import('../../services/thread-sandboxes/sandbox-launch.js');
   const runControl = createFactoryRunControl();
   await startFactoryWatcher({
     ports,
     github: createFactoryGithub(ports, factoryBaseBranchOf),
     launchSandbox: factorySandboxLauncher(ports, browserEvents),
+    sandboxUnavailable: sandboxRunnerBuildUnavailable,
     browserEvents,
     reconcileFlowSetups: reconcileFactoryFlowSetups,
     resumeBlockedCi: (run) => runControl.resumeBlockedCi(run.factoryId, run.id).unwrapOr(false),

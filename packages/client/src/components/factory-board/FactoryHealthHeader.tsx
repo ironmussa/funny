@@ -2,13 +2,15 @@
  * The factory's health (openspec factory-run-detail, D4 and D5): figures over
  * every listed run (the filters do not change them), shown in the view's
  * analytics layout, and a banner for each project whose factory is paused by
- * an incident, shown above every layout.
+ * an incident or blocked (why it cannot run: e.g. sandboxes cannot install the
+ * runner), shown above every layout.
  */
 import { Activity, Check, GitMerge, PauseCircle, Timer, UserRound } from 'lucide-react';
 import { useTranslation } from 'react-i18next';
 
 import { MetricCard } from '@/components/analytics/MetricCard';
 import { ProjectFactoryIncident } from '@/components/general-settings-project/ProjectFactoryIncident';
+import { Alert, AlertDescription } from '@/components/ui/alert';
 import { useFactorySettings } from '@/data/factory/hooks';
 import type { FactoryQueueRun } from '@/lib/api/factory';
 import { formatActionDuration } from '@/lib/github-actions';
@@ -72,8 +74,27 @@ export function FactoryHealthStats({ runs, now }: { runs: FactoryQueueRun[]; now
 }
 
 function ProjectIncidentBanner({ projectId }: { projectId: string }) {
+  const { t } = useTranslation();
   const settings = useFactorySettings(projectId);
-  if (!settings?.incident) return null;
+  if (!settings) return null;
+  if (!settings.incident) {
+    if (!settings.blockedReason) return null;
+    return (
+      <Alert
+        variant="destructive"
+        className="mx-4 my-2 w-auto"
+        data-testid={`factory-view-blocked-${projectId}`}
+      >
+        <AlertDescription>
+          <span className="font-medium">
+            {t('factoryView.blockedTitle', 'The factory cannot run')}
+          </span>
+          {': '}
+          {settings.blockedReason}
+        </AlertDescription>
+      </Alert>
+    );
+  }
   return (
     <ProjectFactoryIncident
       projectId={projectId}
@@ -83,9 +104,21 @@ function ProjectIncidentBanner({ projectId }: { projectId: string }) {
   );
 }
 
-/** One banner per project with listed runs whose factory has an open incident. */
-export function FactoryIncidentBanners({ runs }: { runs: FactoryQueueRun[] }) {
-  const projectIds = [...new Set(runs.map((run) => run.projectId))];
+/**
+ * One banner per project whose factory has an open incident or is blocked: the
+ * projects with listed runs, and the one project picked (a factory blocked from
+ * the start has no runs to list).
+ */
+export function FactoryIncidentBanners({
+  runs,
+  projectId,
+}: {
+  runs: FactoryQueueRun[];
+  projectId?: string | null;
+}) {
+  const projectIds = [
+    ...new Set([...runs.map((run) => run.projectId), ...(projectId ? [projectId] : [])]),
+  ];
   return (
     <>
       {projectIds.map((projectId) => (

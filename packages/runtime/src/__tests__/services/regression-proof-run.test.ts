@@ -126,6 +126,29 @@ describe('regression proof run', () => {
     expect(result.outputTail).toContain('assertion failed: expected 2');
   });
 
+  test('a test of a module the pull request adds proves the fix: the base cannot load it', async () => {
+    // The script stands for a runner: it reports the module it cannot load as vitest does.
+    const loadsX =
+      '[ -f x.sh ] || { echo "Error: Cannot find module \'./x.sh\' imported from $PWD/x.test.sh"; exit 1; }\n' +
+      '[ "$(sh x.sh)" = ok ] || { echo "assertion failed"; exit 1; }\n';
+    const result = await prove(repoWithFix({ 'x.sh': 'echo ok\n', 'x.test.sh': loadsX }));
+    expect(result.verdict).toBe('pass');
+    expect(result.files).toEqual(['x.test.sh']);
+    // The evidence kept is the base's output.
+    expect(result.outputTail).toContain("Cannot find module './x.sh'");
+  });
+
+  test('a test of a module nobody adds is inconclusive, and the finding names the module', async () => {
+    const loadsHelpers =
+      '[ "$(sh lib.sh)" = 2 ] || { echo "Error: Cannot find module \'./helpers.sh\' imported from $PWD/x.test.sh"; exit 1; }\n';
+    const result = await prove(repoWithFix({ 'x.test.sh': loadsHelpers }));
+    expect(result.verdict).toBe('fail');
+    expect(result.failureKind).toBe('test');
+    expect(result.finding).toContain('Inconclusive');
+    expect(result.finding).toContain("'./helpers.sh'");
+    expect(result.finding).toContain('the pull request does not add');
+  });
+
   test('a rule command without {{files}} is refused, never run as the whole suite', async () => {
     const result = await prove(repoWithFix({ 'lib.test.sh': ASSERTS_FIX }), {
       rules: [{ globs: ['**/*.test.sh'], command: 'sh lib.test.sh ' }],

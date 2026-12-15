@@ -80,10 +80,13 @@ checkouts prepared the same way (so a difference between them is the code's, not
    A test that passes once and then fails is **flaky** and proves nothing.
 2. **Base.** The commit the pull request branched from (`git merge-base origin/<default> <head>`),
    with the changed test files and support files copied in from the head. At least one command
-   must **fail by an assertion**. A run that times out, or whose test file cannot load there (a
-   missing module, a syntax error), is **inconclusive**: write the test so it loads on the base
-   and fails there by an assertion (for example, test the behaviour through code that already
-   exists instead of importing a file the fix adds).
+   must **fail by an assertion** or **by a missing new module**: its test files could not load,
+   every module the output reports as missing is a file the pull request adds and the base does
+   not have, and the output reports no other load error. So a test of a new module imports it as
+   any other test does. A run that times out, or whose test file cannot load for any other reason
+   (a syntax error, a missing module the pull request does not add, a missing module the output
+   does not name in a form the proof reads), is **inconclusive**; the finding names the module
+   when it could be read.
 
 A pass keeps the base's failing output as its evidence; it is stored on the run
 (`factory_runs.regression_proof`) with the commands, the files and both commits.

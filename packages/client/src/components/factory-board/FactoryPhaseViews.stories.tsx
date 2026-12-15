@@ -1,4 +1,5 @@
 import type { Meta, StoryObj } from '@storybook/react-vite';
+import { MemoryRouter } from 'react-router-dom';
 import { expect, userEvent, within } from 'storybook/test';
 
 import { FactoryBoard } from '@/components/factory-board/FactoryBoard';
@@ -16,6 +17,14 @@ import type { FactoryQueueRun, FactoryRun } from '@/lib/api/factory';
 const meta = {
   title: 'Factory/Experiments/Phase views',
   parameters: { layout: 'fullscreen' },
+  // The cards' thread links navigate.
+  decorators: [
+    (Story) => (
+      <MemoryRouter>
+        <Story />
+      </MemoryRouter>
+    ),
+  ],
 } satisfies Meta;
 
 export default meta;

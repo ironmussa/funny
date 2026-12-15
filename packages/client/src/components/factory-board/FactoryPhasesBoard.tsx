@@ -126,7 +126,7 @@ function PhaseCell({
   const visible = cards.slice(0, limit);
   return (
     <div
-      className="flex min-w-0 flex-col gap-2 p-2"
+      className="flex min-h-0 min-w-0 flex-col gap-2 overflow-y-auto p-2"
       data-testid={`factory-phases-cell-${attention}-${phase}`}
     >
       {visible.map((run) => (
@@ -158,6 +158,9 @@ function PhaseCell({
     </div>
   );
 }
+
+/** The label column and the five phase columns, the kanban's width each. */
+const GRID_COLUMNS = 'grid grid-cols-[7rem_repeat(5,23rem)] gap-x-2';
 
 const NO_STAGES: ReadonlySet<FactoryRunStage> = new Set();
 
@@ -218,43 +221,55 @@ export function FactoryPhasesBoard({ runs, ...rest }: Props) {
   const rowTotal = (row: FactoryRunAttention) =>
     FACTORY_RUN_PHASES.reduce((sum, phase) => sum + grid[row][phase].length, 0);
   return (
-    <div className="min-h-0 flex-1 overflow-auto p-3" data-testid="factory-phases-board">
-      <div className="grid min-w-max grid-cols-[7rem_repeat(5,23rem)] gap-x-2">
-        {/* Header row */}
-        <div className="bg-background sticky top-0 z-10" />
-        {FACTORY_RUN_PHASES.map((phase) => (
-          <Tooltip key={phase}>
-            <TooltipTrigger asChild>
-              <div
-                className="bg-background sticky top-0 z-10 flex flex-col gap-1.5 border-b px-2 py-2"
-                data-testid={`factory-phases-header-${phase}`}
-              >
-                <div className="flex items-baseline gap-2 text-sm font-medium">
-                  {titles.phase[phase]}
-                  <span className="text-muted-foreground text-xs tabular-nums">
-                    {phaseTotal(phase)}
-                  </span>
+    <div
+      className="flex min-h-0 flex-1 flex-col overflow-x-auto overflow-y-hidden p-3"
+      data-testid="factory-phases-board"
+    >
+      {/* The three rows always fit the height: each cell scrolls its own cards. */}
+      <div className="flex min-h-0 min-w-max flex-1 flex-col">
+        {/* Header row (the transparent left border lines it up with the rows') */}
+        <div className={cn(GRID_COLUMNS, 'shrink-0 border-l-4 border-l-transparent')}>
+          <div />
+          {FACTORY_RUN_PHASES.map((phase) => (
+            <Tooltip key={phase}>
+              <TooltipTrigger asChild>
+                <div
+                  className="flex flex-col gap-1.5 border-b px-2 py-2"
+                  data-testid={`factory-phases-header-${phase}`}
+                >
+                  <div className="flex items-baseline gap-2 text-sm font-medium">
+                    {titles.phase[phase]}
+                    <span className="text-muted-foreground text-xs tabular-nums">
+                      {phaseTotal(phase)}
+                    </span>
+                  </div>
+                  {stagesOfPhase(phase).length > 1 && (
+                    <StageFilters
+                      phase={phase}
+                      counts={stageCounts(phase)}
+                      active={stageFilter[phase] ?? NO_STAGES}
+                      onToggle={(stage) => toggleStage(phase, stage)}
+                    />
+                  )}
                 </div>
-                {stagesOfPhase(phase).length > 1 && (
-                  <StageFilters
-                    phase={phase}
-                    counts={stageCounts(phase)}
-                    active={stageFilter[phase] ?? NO_STAGES}
-                    onToggle={(stage) => toggleStage(phase, stage)}
-                  />
-                )}
-              </div>
-            </TooltipTrigger>
-            <TooltipContent>{titles.phaseDetail[phase]}</TooltipContent>
-          </Tooltip>
-        ))}
+              </TooltipTrigger>
+              <TooltipContent>{titles.phaseDetail[phase]}</TooltipContent>
+            </Tooltip>
+          ))}
+        </div>
         {/* One row per attention */}
         {FACTORY_RUN_ATTENTIONS.map((row) => {
           const empty = rowTotal(row) === 0;
           return (
             <div
               key={row}
-              className={cn('col-span-6 grid grid-cols-subgrid border-b border-l-4', ROW_TONE[row])}
+              className={cn(
+                GRID_COLUMNS,
+                // Rows shrink by their size to fit the board; an empty one keeps its label.
+                'grid-rows-[minmax(0,1fr)] overflow-hidden border-b border-l-4',
+                empty ? 'shrink-0' : 'min-h-32',
+                ROW_TONE[row],
+              )}
               data-testid={`factory-phases-row-${row}`}
             >
               <div className="flex flex-col gap-0.5 px-2 py-2">

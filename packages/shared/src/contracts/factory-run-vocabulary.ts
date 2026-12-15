@@ -324,6 +324,7 @@ export function isFactoryRunInDelivery(run: FactoryRunDeliveryInput): boolean {
   switch (reason.kind) {
     case 'ci-blocked':
     case 'proof-failed-on-head':
+    case 'account-limit':
     case 'message':
       return false;
     default:
@@ -350,6 +351,15 @@ export type MergeGateHoldReason = typeof HIGH_RISK_HOLD | typeof REVIEW_FAILED_H
 /** How a proof that failed on a parked run's new head starts its reason. */
 const PROOF_FAILED_ON_HEAD = 'Regression proof failed on the new head ';
 
+/**
+ * The reason a run in flight shows while its step's thread waits for its
+ * member's provider account usage limit to lift (openspec
+ * factory-account-limit-pause, D5): this text, then ` until <ISO 8601>` when
+ * the reset time is known. Not an outcome: the run keeps its state and step.
+ */
+export const ACCOUNT_LIMIT_WAIT = 'account usage limit';
+const ACCOUNT_LIMIT_UNTIL = `${ACCOUNT_LIMIT_WAIT} until `;
+
 /** Why a run stopped or waits. */
 export type FactoryRunReason =
   | { kind: FactoryRunFixedReasonKind }
@@ -357,6 +367,8 @@ export type FactoryRunReason =
   | { kind: 'ci-blocked'; text: string; commit: string | null; causes: CiBlockedCause[] }
   /** A parked run's new head was proved, and the proof does not let it merge. */
   | { kind: 'proof-failed-on-head'; sha: string; finding: string }
+  /** Its step's thread waits for the account usage limit to lift; `resetsAt` ISO 8601 or unknown. */
+  | { kind: 'account-limit'; resetsAt: string | null }
   /** The server's own text (the flow's error, the merge queue's sentence): shown as written. */
   | { kind: 'message'; text: string };
 
@@ -384,6 +396,10 @@ export const proofFailedOnHeadReason = (sha: string, finding: string | undefined
     finding: finding ?? 'no regression test',
   }) as const satisfies FactoryRunReason;
 
+/** The reason of a run in flight that waits for the account usage limit to lift. */
+export const accountLimitReason = (resetsAt: string | null) =>
+  ({ kind: 'account-limit', resetsAt }) as const satisfies FactoryRunReason;
+
 /** What the run stores in `failure_reason` for `reason`. */
 export function encodeFactoryRunReason(reason: FactoryRunReason): string {
   switch (reason.kind) {
@@ -392,6 +408,8 @@ export function encodeFactoryRunReason(reason: FactoryRunReason): string {
       return reason.text;
     case 'proof-failed-on-head':
       return `${PROOF_FAILED_ON_HEAD}${reason.sha}: ${reason.finding}`;
+    case 'account-limit':
+      return reason.resetsAt ? `${ACCOUNT_LIMIT_UNTIL}${reason.resetsAt}` : ACCOUNT_LIMIT_WAIT;
     default:
       return FACTORY_RUN_REASON_TEXT[reason.kind];
   }
@@ -402,6 +420,10 @@ export function decodeFactoryRunReason(text: string | null): FactoryRunReason | 
   if (text === null || text === '') return null;
   const fixed = FIXED_KIND_BY_TEXT.get(text);
   if (fixed) return { kind: fixed };
+  if (text === ACCOUNT_LIMIT_WAIT) return accountLimitReason(null);
+  if (text.startsWith(ACCOUNT_LIMIT_UNTIL)) {
+    return accountLimitReason(text.slice(ACCOUNT_LIMIT_UNTIL.length));
+  }
   const causes = ciBlockedCausesIn(text);
   if (causes) return { kind: 'ci-blocked', text, commit: ciBlockedCommitIn(text), causes };
   if (text.startsWith(PROOF_FAILED_ON_HEAD)) {

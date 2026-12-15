@@ -3373,6 +3373,28 @@ const migrations: Migration[] = [
       `);
     },
   },
+  {
+    // openspec factory-account-limit-pause, D3: a provider account's usage
+    // limit pauses its member's factories. One row per member and provider
+    // while it lasts (the primary key is what the compare-and-set open uses).
+    name: '185_factory_account_pauses',
+    async up() {
+      await ctx().exec(sql`
+        CREATE TABLE IF NOT EXISTS factory_account_pauses (
+          user_id TEXT NOT NULL,
+          provider TEXT NOT NULL,
+          state TEXT NOT NULL DEFAULT 'paused',
+          resets_at TEXT,
+          limit_window TEXT,
+          probe_run_id TEXT,
+          probe_started_at TEXT,
+          opened_at TEXT NOT NULL,
+          updated_at TEXT NOT NULL,
+          PRIMARY KEY (user_id, provider)
+        )
+      `);
+    },
+  },
 ];
 
 /**

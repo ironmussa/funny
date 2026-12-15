@@ -2368,7 +2368,9 @@
       "laneInvalid": "A label de feature não pode ser usada: {{why}}",
       "otherBranch": "Aguardando {{blockers}}, mesclada em outra branch, chegar a esta",
       "baseIncident": "Aguardando {{branch}}: suas verificações falharam após um merge da fábrica",
-      "baseMissing": "a branch base `{{branch}}` não existe mais no GitHub"
+      "baseMissing": "a branch base `{{branch}}` não existe mais no GitHub",
+      "accountLimit": "Limite de uso da conta até {{time}}",
+      "accountLimitUnknown": "Limite de uso da conta, horário de reinício desconhecido"
     },
     "queuePosition": "{{label}} · #{{position}}",
     "issueInFactory": "No seu factory de issues",
@@ -2461,7 +2463,8 @@
       "mergeRounds": "As rodadas de correções do agente não conseguiram mesclar a mudança com a branch base. Veja o pull request e resolva você.",
       "baseMoving": "O GitHub recusou o merge várias vezes porque a branch base ou o pull request continuavam mudando. Tente a execução de novo quando a branch estiver parada.",
       "prComments": "Os revisores comentaram no pull request depois da última vez que o factory o olhou. O factory está lendo os comentários: responde às perguntas e envia as mudanças pedidas ao implementador, que envia um novo commit que é verificado e revisado de novo.",
-      "runnerInterrupted": "O runner reiniciou ou ficou offline enquanto o agente trabalhava nesta etapa. A execução mantém a etapa: o factory retoma o agente quando o runner volta, demore o que demorar."
+      "runnerInterrupted": "O runner reiniciou ou ficou offline enquanto o agente trabalhava nesta etapa. A execução mantém a etapa: o factory retoma o agente quando o runner volta, demore o que demorar.",
+      "accountLimit": "A conta que executa os agentes deste factory atingiu o limite de uso enquanto o agente trabalhava nesta etapa. A execução mantém a etapa e o trabalho: o factory continua o agente quando o limite reiniciar, ou quando você escolher Retomar agora."
     },
     "approveMerge": "Aprovar e fazer merge",
     "lintCleanup": "Limpeza de lint",

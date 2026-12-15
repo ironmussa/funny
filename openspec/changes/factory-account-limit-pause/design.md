@@ -51,7 +51,7 @@ _Rejected alternative_: a new `paused` run state (the issue's suggestion, and #6
 
 ### D3. One pause per account, a small state machine
 
-A new table `factory_account_pauses`: `(user_id, provider)` primary key, `state` (`paused` | `probing`), `resets_at` (nullable), `window`, `probe_run_id`, `probe_started_at`, `opened_at`, `updated_at`. A lifted pause is deleted. Writes are compare-and-set on the stored state (`docs/architecture/state-machines.md`):
+A new table `factory_account_pauses`: `(user_id, provider)` primary key, `state` (`paused` | `probing`), `resets_at` (nullable), `limit_window`, `probe_run_id`, `probe_started_at`, `opened_at`, `updated_at`. A lifted pause is deleted. Writes are compare-and-set on the stored state (`docs/architecture/state-machines.md`):
 
 | From                 | Event                                       | To                                           |
 | -------------------- | ------------------------------------------- | -------------------------------------------- |
@@ -73,9 +73,16 @@ Each tick of a factory (`engine/factory-watcher.ts`), before admissions: read th
 
 The factory keeps ticking while a pause is open (`hasWork` already holds for in-flight runs), so a lift needs no external trigger.
 
-### D5. The run's wait reason says so
+### D5. The run says why it waits
 
-`FactoryWaitReason` gains `{ kind: 'account-limit', resetsAt: string | null }`. It is written on a queued run by admission (as `base-incident` is) and on an in-flight run by the waiter (D2) through the run's existing wait-reason writer, and cleared on resume. `decodeFactoryRunReason` words it once on the server ("Account usage limit until 14:40"; "Account usage limit, reset time unknown"), so the board and the `funny_factory_*` tools read the same text.
+Two fields, as the factory already has for its other waits:
+
+- **A run in flight** (its step's thread cut by the limit) shows the reason `account-limit` in its `failure_reason`, as the `runner-interrupted` wait does: the text `account usage limit`, followed by ` until <ISO 8601>` when the reset time is known (`ACCOUNT_LIMIT_WAIT`, `accountLimitReason` in `@funny/shared/contracts/factory-run-vocabulary`). It is not an outcome: the run keeps its state and step, it is not delivery, and the waiter clears it when the thread runs again. It is written with a compare-and-set beside `noteRunnerWait` (only on a run in flight with no other reason).
+- **A queued run** gets the admission wait reason `{ kind: 'account-limit', detail: <reset ISO> }` (`FactoryWaitReason`), as `base-incident` is.
+
+`decodeFactoryRunReason` reads the stored text once on the server; the board words both ("Account usage limit until 14:40"; "Account usage limit, reset time unknown") in the member's locale and time zone, and the `funny_factory_*` tools read the same decoded reason.
+
+_Changed from the first draft_: the draft put the in-flight wait in `wait_reason`, which only queued runs carry and only admission writes; the board shows an in-flight run's wait from its reason (`runner-interrupted`).
 
 ### D6. Triage: no degrade on the limit, and a failed `none` is not settled
 

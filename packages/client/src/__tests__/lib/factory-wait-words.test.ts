@@ -43,6 +43,7 @@ const KINDS: Record<Kind, true> = {
   'blocker-on-other-branch': true,
   'base-incident': true,
   'base-missing': true,
+  'account-limit': true,
 };
 
 const VERB_TEXT = { waiting: 'Waiting for', blocked: 'Blocked by' } as const;

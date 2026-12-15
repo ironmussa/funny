@@ -40,3 +40,7 @@ export {
 } from './factory-pr-comments.js';
 export { noteGateOutcome, noteGateResolution, type GateDecision } from './factory-gate-outcomes.js';
 export type { GateEvent } from './factory-gate-resolution.js';
+export {
+  createAccountPausesRepository,
+  type AccountPausesRepository,
+} from './factory-account-pauses.js';

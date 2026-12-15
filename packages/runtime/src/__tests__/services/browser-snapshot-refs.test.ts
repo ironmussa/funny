@@ -88,3 +88,18 @@ describe('agent URL normalisation', () => {
     }
   });
 });
+
+describe('extractRefs on agent-browser snapshots', () => {
+  test('finds a ref listed with other attributes', () => {
+    // Regression: `[level=1, ref=e1]` was not read, so the ref looked stale.
+    expect([
+      ...extractRefs(
+        '- heading "Published" [level=1, ref=e1]\n- button "Go" [ref=e2]\n- checkbox "A" [checked, ref=e3, disabled]',
+      ),
+    ]).toEqual(['e1', 'e2', 'e3']);
+  });
+
+  test('does not read a ref= that is only text', () => {
+    expect([...extractRefs('- text: "see [href=e9] and ref=e4"')]).toEqual([]);
+  });
+});

@@ -16,7 +16,9 @@ export type RefCheck =
   | { ok: true }
   | { ok: false; reason: 'no-snapshot' | 'unknown-ref' | RefInvalidationReason };
 
-const REF_PATTERN = /\[ref=(e\d+)\]/g;
+// Playwright writes `[ref=e1]`; agent-browser lists it with the other
+// attributes: `[level=1, ref=e1]`.
+const REF_PATTERN = /(?:\[|,\s*)ref=(e\d+)(?=[\],])/g;
 
 /** Extract every `[ref=eN]` id from an AI snapshot. */
 export function extractRefs(snapshot: string): Set<string> {

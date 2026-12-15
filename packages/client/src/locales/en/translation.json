@@ -3305,7 +3305,8 @@
       "queue": "Queue",
       "triage": "Triage",
       "implementing": "Implement",
-      "pr": "PR · CI",
+      "pr": "PR",
+      "ci": "CI",
       "review": "Review",
       "merge": "Merge",
       "done": "Done"

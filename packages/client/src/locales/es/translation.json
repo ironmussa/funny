@@ -3299,7 +3299,8 @@
       "queue": "Cola",
       "triage": "Triage",
       "implementing": "Implementar",
-      "pr": "PR · CI",
+      "pr": "PR",
+      "ci": "CI",
       "review": "Revisión",
       "merge": "Merge",
       "done": "Hecho"

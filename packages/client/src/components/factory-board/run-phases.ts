@@ -26,6 +26,7 @@ export type FactoryRunStage =
   | 'triage'
   | 'implementing'
   | 'pr'
+  | 'ci'
   | 'review'
   | 'merge'
   | 'done';
@@ -35,6 +36,7 @@ export const FACTORY_RUN_STAGES: readonly FactoryRunStage[] = [
   'triage',
   'implementing',
   'pr',
+  'ci',
   'review',
   'merge',
   'done',
@@ -55,6 +57,7 @@ const PHASE_OF_STAGE: Record<FactoryRunStage, FactoryRunPhase> = {
   triage: 'build',
   implementing: 'build',
   pr: 'verify',
+  ci: 'verify',
   review: 'verify',
   merge: 'land',
   done: 'done',
@@ -110,6 +113,20 @@ function blockedStage(
   return 'implementing';
 }
 
+/**
+ * The board's PR column is two stages here: CI while the run waits for its
+ * checks (or its current step is `ci`), PR for the pull request and its
+ * regression proof.
+ */
+function splitCi(
+  stage: FactoryRunStage,
+  run: Pick<FactoryRun, 'state' | 'currentStep'>,
+): FactoryRunStage {
+  if (stage !== 'pr') return stage;
+  const step = run.currentStep?.replace(/\.before_retry$/, '');
+  return run.state === 'waiting_ci' || step === 'ci' ? 'ci' : 'pr';
+}
+
 function attentionOf(column: FactoryBoardColumnId): FactoryRunAttention {
   if (column === 'needs_person') return 'needs_you';
   if (column === 'on_hold') return 'waiting';
@@ -124,7 +141,7 @@ export function placeFactoryRunPhases<R extends FactoryRun>(
   const placed = new Map<string, FactoryRunPlacement>();
   for (const run of runs) {
     const column = columns.get(run.id)!;
-    const stage = STAGE_OF_COLUMN[column] ?? blockedStage(run);
+    const stage = splitCi(STAGE_OF_COLUMN[column] ?? blockedStage(run), run);
     placed.set(run.id, {
       column,
       stage,

@@ -39,7 +39,7 @@ describe('placeFactoryRunPhases', () => {
     const held = run('on_hold', { currentStep: 'review' });
     const placed = placeFactoryRunPhases([failedCi, needsInfo, highRisk, held]);
     expect(placed.get(failedCi.id)).toMatchObject({
-      stage: 'pr',
+      stage: 'ci',
       phase: 'verify',
       attention: 'needs_you',
     });
@@ -87,7 +87,7 @@ describe('countFactoryRunStages', () => {
 describe('stagesOfPhase', () => {
   test('names the stages each phase groups, in pipeline order', () => {
     expect(stagesOfPhase('build')).toEqual(['triage', 'implementing']);
-    expect(stagesOfPhase('verify')).toEqual(['pr', 'review']);
+    expect(stagesOfPhase('verify')).toEqual(['pr', 'ci', 'review']);
     expect(stagesOfPhase('queue')).toEqual(['queue']);
   });
 });
@@ -155,6 +155,20 @@ describe('layoutFactoryPhaseColumns', () => {
     // The phases hold only what moves; the card still knows where a stopped run stopped.
     expect(phases.build.map((r) => r.id)).toEqual([working.id]);
     expect(phases.verify).toEqual([]);
-    expect(placement.get(failedCi.id)?.stage).toBe('pr');
+    expect(placement.get(failedCi.id)?.stage).toBe('ci');
+  });
+});
+
+describe('the PR and CI stages', () => {
+  test('a run waiting for its checks is in CI; one opening its pull request or proving is in PR', () => {
+    const waitingCi = run('waiting_ci', { currentStep: 'ci' });
+    const retryingCi = run('pr_open', { currentStep: 'ci.before_retry' });
+    const opening = run('pr_open', { currentStep: 'pull-request' });
+    const proving = run('pr_open', { currentStep: 'regression-proof' });
+    const placed = placeFactoryRunPhases([waitingCi, retryingCi, opening, proving]);
+    expect(placed.get(waitingCi.id)?.stage).toBe('ci');
+    expect(placed.get(retryingCi.id)?.stage).toBe('ci');
+    expect(placed.get(opening.id)?.stage).toBe('pr');
+    expect(placed.get(proving.id)?.stage).toBe('pr');
   });
 });

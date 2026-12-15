@@ -3265,7 +3265,8 @@
       "queue": "Fila",
       "triage": "Triagem",
       "implementing": "Implementar",
-      "pr": "PR · CI",
+      "pr": "PR",
+      "ci": "CI",
       "review": "Revisão",
       "merge": "Merge",
       "done": "Concluído"

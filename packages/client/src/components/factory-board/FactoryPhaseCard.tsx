@@ -167,8 +167,8 @@ export const FactoryPhaseCard = memo(function FactoryPhaseCard({
         }
         title={
           <span
-            // Smaller than the boards' titles and in the foreground color, for contrast.
-            className="text-foreground line-clamp-1 text-xs leading-snug font-medium"
+            // Smaller than the boards' titles, up to two lines, in the foreground color for contrast.
+            className="text-foreground text-compact line-clamp-2 leading-snug font-medium"
             data-testid={`factory-board-open-${run.id}`}
           >
             {factoryRunCardTitle(t, run, thread?.title)}

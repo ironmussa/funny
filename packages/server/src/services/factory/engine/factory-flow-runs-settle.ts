@@ -28,7 +28,12 @@ import {
   type FactoryFlowRunsDeps,
   type FactoryRunJob,
 } from './factory-flow-runs-support.js';
-import { settlementOf, type SettleFacts, type Settlement } from './factory-run-settlement.js';
+import {
+  flowEndLog,
+  settlementOf,
+  type SettleFacts,
+  type Settlement,
+} from './factory-run-settlement.js';
 
 /** How a flow run's progress and end are written, for one `createFactoryFlowRuns`. */
 export type RunSettlement = ReturnType<typeof createRunSettlement>;
@@ -196,13 +201,13 @@ export function createRunSettlement(deps: FactoryFlowRunsDeps) {
       runId: job.run.id,
       issue: job.run.issueNumber,
       outcome: result,
-      error,
     };
     const stored = await deps.runs.get(job.run.id);
     if (stored.isErr()) {
       // Written nothing: the run stays as stored, and a restart resumes it.
       log.error('Issue factory run end could not read the run', {
         ...details,
+        error,
         readError: stored.error.message,
       });
       return;
@@ -218,8 +223,10 @@ export function createRunSettlement(deps: FactoryFlowRunsDeps) {
         })
       : { kind: 'none' };
     await perform(job, settlement, step, error);
-    log.info('Issue factory run ended', {
+    const end = flowEndLog(result, settlement.kind, error);
+    log[end.level](end.message, {
       ...details,
+      ...end.fields,
       state: run?.state ?? null,
       settlement: settlement.kind,
     });

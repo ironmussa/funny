@@ -92,7 +92,7 @@ beforeEach(() => {
 const user = () => ({ userId: 'user-1', dataDir: join(dir, 'data') });
 
 describe('runAgentBrowser', () => {
-  test('builds the argv with the session first, flags, then --json last, and returns parsed data', async () => {
+  test('builds the argv with the session and --json before the flags and the command, and returns parsed data', async () => {
     setMode('snapshot');
     const session = daemonSessionName('thread:t1');
     const result = await runAgentBrowser(['snapshot', '-i'], snapshotDataSchema, {
@@ -101,7 +101,7 @@ describe('runAgentBrowser', () => {
       flags: ['--max-output', '40000'],
     });
     expect(result._unsafeUnwrap().refs.e1).toEqual({ role: 'button', name: 'Go' });
-    expect(lastCall().argv).toBe(`--session ${session} --max-output 40000 snapshot -i --json`);
+    expect(lastCall().argv).toBe(`--session ${session} --json --max-output 40000 snapshot -i`);
   });
 
   test("points the CLI at the user's own 0700 socket directory", async () => {
@@ -239,5 +239,16 @@ describe('names', () => {
     } finally {
       rmSync(pkg, { recursive: true, force: true });
     }
+  });
+});
+
+describe('--json and the -- boundary', () => {
+  test('text after -- never carries the --json flag', async () => {
+    setMode('snapshot');
+    await runAgentBrowser(['fill', '@e1', '--', '-text'], z.unknown(), {
+      user: user(),
+      session: 'host',
+    });
+    expect(lastCall().argv.endsWith('fill @e1 -- -text')).toBe(true);
   });
 });

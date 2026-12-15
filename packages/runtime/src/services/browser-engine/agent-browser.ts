@@ -237,7 +237,7 @@ export interface RunAgentBrowserOptions {
 }
 
 /**
- * Run `agent-browser --session <s> [flags] <args> --json` and return its
+ * Run `agent-browser --session <s> --json [flags] <args>` and return its
  * `data` parsed with `schema`. Fails closed: no binary, a socket path that
  * does not fit, no JSON, `success: false` or an unexpected shape are errors.
  */
@@ -267,7 +267,9 @@ export function runAgentBrowser<S extends z.ZodType>(
     });
   }
   const timeout = options.timeoutMs ?? DEFAULT_TIMEOUT_MS;
-  const argv = ['--session', options.session, ...(options.flags ?? []), ...args, '--json'];
+  // `--json` goes before the command: after a `--` boundary (text from the
+  // agent) it would be read as literal text and typed into the page.
+  const argv = ['--session', options.session, '--json', ...(options.flags ?? []), ...args];
 
   const socketDir = Result.fromThrowable(
     () => ensureSocketDir(options.user),

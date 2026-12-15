@@ -80,7 +80,7 @@ for a in "$@"; do
       case "$*" in
         *"tab new"*)
           if [ -f "${failFile}" ]; then rm "${failFile}"; echo '{"success":false,"data":null,"error":"CDP connection failed: refused"}'; exit 1; fi
-          eval "last=\\\${$(($# - 1))}"; echo "{\\"success\\":true,\\"data\\":{\\"tabId\\":\\"t2\\",\\"targetId\\":\\"T-tab\\",\\"url\\":\\"$last\\"},\\"error\\":null}"; exit 0 ;;
+          eval "last=\\\${$#}"; echo "{\\"success\\":true,\\"data\\":{\\"tabId\\":\\"t2\\",\\"targetId\\":\\"T-tab\\",\\"url\\":\\"$last\\"},\\"error\\":null}"; exit 0 ;;
         *"tab list"*) echo '{"success":true,"data":{"tabs":[{"targetId":"T-open","url":"about:blank"},{"targetId":"T-stray","url":"about:blank"},{"targetId":"T-tab","url":"https://example.com"}]},"error":null}'; exit 0 ;;
         *) echo '{"success":true,"data":null,"error":null}'; exit 0 ;;
       esac ;;
@@ -158,7 +158,7 @@ describe('persistent sessions', () => {
     // The blank tab the attach left behind is closed from the host; the host's own tab stays.
     expect(`${tabList!.session} ${tabList!.command}`).toBe('host tab list');
     expect(strayClose!.session).toBe('host');
-    expect(strayClose!.argv.slice(strayClose!.argv.indexOf('tab'), -1)).toEqual([
+    expect(strayClose!.argv.slice(strayClose!.argv.indexOf('tab'))).toEqual([
       'tab',
       'close',
       'T-stray',

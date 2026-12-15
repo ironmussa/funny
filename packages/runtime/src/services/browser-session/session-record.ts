@@ -150,6 +150,8 @@ export interface OpenSessionOptions {
   threadId?: string | null;
   profile?: BrowserProfileKind;
   origin: 'panel' | 'agent';
+  /** A read-only thread's session (agent-browser engine: action policy, downloads refused). */
+  readOnly?: boolean;
 }
 
 /** The JSON value CDP returns for a page evaluation (`returnByValue`). */

@@ -1,6 +1,7 @@
 import type { AgentProvider } from '@funny/shared';
 
 import type { RuntimeThreadRecord } from '../server-interfaces.js';
+import { isReadOnlyThread } from '../thread-context.js';
 import { withBrowserMcpServer, withDesktopMcpServer, withWatchMcpServer } from './agent-profile.js';
 import { loadProjectMcpServers, type AgentMcpServers } from './load-mcp-servers.js';
 import { resolveAgentTemplate, type AgentTemplateResolution } from './resolve-agent-template.js';
@@ -40,7 +41,13 @@ export async function resolveAgentTooling(input: {
     mcpServers,
   });
   const withWatch = await withWatchMcpServer(threadId, thread?.userId, template.mcpServers, thread);
-  const withBrowser = await withBrowserMcpServer(threadId, thread?.userId, withWatch, input.cwd);
+  const withBrowser = await withBrowserMcpServer(
+    threadId,
+    thread?.userId,
+    withWatch,
+    input.cwd,
+    thread ? isReadOnlyThread(thread) : false,
+  );
   return {
     ...template,
     mcpServers: await withDesktopMcpServer(threadId, thread, withBrowser),

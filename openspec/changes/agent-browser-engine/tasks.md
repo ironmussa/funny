@@ -34,7 +34,7 @@
 - [x] 5.4 Rebuild download capture and reporting on what 1.4 found (and refuse a read-only session's click downloads, which the action policy does not stop), keeping the tool result and panel list of `browser-downloads`; tests cover completed, canceled (read-only) and same-name downloads
 - [x] 5.5 Shared control: agent tools that change the page are refused while the user controls the session, on the new engine too; test with the existing control-change scenarios
 - [x] 5.6 Follow popups on the agent-browser engine (a page's `window.open` / `target=_blank` becomes the session's active tab and returns to the opener when it closes, as the Playwright engine does); un-skip the popup tests of `browser-tools.integration.test.ts` for it
-- [ ] 5.7 Pass a read-only thread's flag from the browser tools to the engine (`OpenEngineSessionOptions.readOnly`), so its session gets the action policy and its downloads are refused; today read-only threads get no MCP servers, so no such session opens
+- [x] 5.7 Pass a read-only thread's flag from the browser tools to the engine (`OpenEngineSessionOptions.readOnly`), so its session gets the action policy and its downloads are refused; today read-only threads get no MCP servers, so no such session opens
 
 ## 6. Feedback tools
 

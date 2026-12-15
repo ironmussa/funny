@@ -72,6 +72,8 @@ export interface BrowserToolContext {
   cwd?: string;
   /** Per-user previewable assets dir; recordings are saved here. */
   assetsDir?: string;
+  /** A read-only thread: its session downloads and uploads nothing (agent-browser engine, D7). */
+  readOnly?: boolean;
 }
 
 type ToolResult = ResultAsync<BrowserToolContent[], BrowserToolError>;
@@ -377,7 +379,13 @@ export function browserOpen(ctx: BrowserToolContext, args: Args<typeof openArgs>
     const s =
       existing && !url
         ? existing
-        : await browserSessionManager.openForThread(ctx.userId, ctx.threadId, url, args.profile);
+        : await browserSessionManager.openForThread(
+            ctx.userId,
+            ctx.threadId,
+            url,
+            args.profile,
+            ctx.readOnly === true,
+          );
     if (!s) throw new ToolFailure('no-browser-session', 'Could not open a browser session.');
     s.lastAgentActivity = Date.now();
     if (url && url !== previousUrl) await waitForOpenedPage(s, previousUrl);

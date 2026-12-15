@@ -37,6 +37,8 @@ export interface AgentToolContext {
   userId: string;
   cwd?: string;
   assetsDir?: string;
+  /** `funny_browser`: a read-only thread's browser downloads and uploads nothing (agent-browser engine). */
+  readOnly?: boolean;
   /** `funny_desktop`: false when the thread owner turned the panel's screen captures off. */
   desktopFrames?: boolean;
   /** `funny_desktop`: false when the thread owner turned the agent's cursor on their screen off. */

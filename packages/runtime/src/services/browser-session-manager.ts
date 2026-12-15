@@ -342,7 +342,7 @@ class BrowserSessionManager {
     this.ensureCapacity(userId, sessionId, threadId);
 
     const profile = opts.profile ?? 'persistent';
-    const backend = await this.openTab(userId, sessionId, threadId, profile, opts.origin);
+    const backend = await this.openTab(userId, sessionId, threadId, profile, opts);
     const session = newSessionRecord({
       sessionId,
       userId,
@@ -421,7 +421,7 @@ class BrowserSessionManager {
     sessionId: string,
     threadId: string | null,
     profile: BrowserProfileKind,
-    origin: OpenSessionOptions['origin'],
+    opts: OpenSessionOptions,
   ): Promise<SessionBackend> {
     try {
       if (browserEngineKind() === 'agent-browser') {
@@ -429,7 +429,8 @@ class BrowserSessionManager {
           threadId,
           url: '',
           ephemeral: profile === 'ephemeral',
-          origin,
+          readOnly: opts.readOnly === true,
+          origin: opts.origin,
         });
         if (opened.isErr()) throw new Error(toolErrorMessage(opened.error));
         return { kind: 'agent-browser', session: opened.value };
@@ -485,11 +486,13 @@ class BrowserSessionManager {
     threadId: string,
     url: string,
     profile: BrowserProfileKind = 'persistent',
+    readOnly = false,
   ): Promise<BrowserSession | null> {
     return this.open(userId, threadBrowserSessionId(threadId), url, {
       threadId,
       profile,
       origin: 'agent',
+      readOnly,
     });
   }
 

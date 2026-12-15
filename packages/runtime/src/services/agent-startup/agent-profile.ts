@@ -143,6 +143,7 @@ export async function withBrowserMcpServer(
   userId: string | undefined,
   mcpServers: AgentMcpServers | undefined,
   cwd?: string,
+  readOnly = false,
 ): Promise<AgentMcpServers | undefined> {
   if (!userId || process.env.FUNNY_BROWSER_TOOLS === '0') return mcpServers;
   const { BROWSER_MCP_SERVER } = await import('../browser-automation/browser-mcp-server.js');
@@ -155,6 +156,7 @@ export async function withBrowserMcpServer(
       userId,
       cwd,
       assetsDir: tmpAssetsPathFor(userId),
+      readOnly,
     }),
   };
 }

@@ -115,6 +115,7 @@ describe('agent-browser sessions in the session manager', () => {
       threadId: 't1',
       url: '',
       ephemeral: false,
+      readOnly: false,
       origin: 'agent',
     });
     expect(s!.backend.kind).toBe('agent-browser');
@@ -129,6 +130,11 @@ describe('agent-browser sessions in the session manager', () => {
       host: 'headless',
       targetId: 'T1',
     });
+  });
+
+  test("a read-only thread's session opens read-only on the engine (5.7)", async () => {
+    await manager.openForThread('u1', 't9', 'https://example.com', 'persistent', true);
+    expect(engine.open.mock.calls[0]![2]).toMatchObject({ readOnly: true });
   });
 
   test('an ephemeral profile opens an ephemeral engine session', async () => {

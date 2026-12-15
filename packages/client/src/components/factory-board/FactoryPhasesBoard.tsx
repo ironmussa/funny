@@ -6,6 +6,7 @@
  * Verify) filters its runs by stage from its header. Each cell keeps its own
  * order, what asks for attention on top (`layoutFactoryPhases`).
  */
+import { CircleAlert } from 'lucide-react';
 import { useState } from 'react';
 import { useTranslation } from 'react-i18next';
 
@@ -35,10 +36,20 @@ import {
 const CELL_PAGE = 12;
 
 const ROW_TONE: Record<FactoryRunAttention, string> = {
-  needs_you: 'border-l-destructive bg-destructive/5',
+  needs_you: 'border-l-status-warning',
   moving: 'border-l-primary/40',
   waiting: 'border-l-muted-foreground/40 bg-muted/30',
 };
+
+/**
+ * How a row takes the board's height: Needs you and Waiting show their cards
+ * (up to 40% each, then they scroll), Moving gets the rest. An empty row keeps
+ * only its label.
+ */
+function rowSize(row: FactoryRunAttention, empty: boolean): string {
+  if (row === 'moving') return 'min-h-32 flex-1 basis-0';
+  return empty ? 'shrink-0' : 'shrink-0 max-h-[40%]';
+}
 
 interface Props {
   runs: FactoryQueueRun[];
@@ -143,7 +154,7 @@ function PhaseCell({
  * The label column and the five phase columns, sharing the board's width so
  * all of them fit; below 14rem a column, the board scrolls sideways instead.
  */
-const GRID_COLUMNS = 'grid grid-cols-[7rem_repeat(5,minmax(14rem,1fr))] gap-x-2';
+const GRID_COLUMNS = 'grid grid-cols-[9rem_repeat(5,minmax(14rem,1fr))] gap-x-2';
 
 const NO_STAGES: ReadonlySet<FactoryRunStage> = new Set();
 
@@ -209,7 +220,7 @@ export function FactoryPhasesBoard({ runs, ...rest }: Props) {
       data-testid="factory-phases-board"
     >
       {/* The three rows always fit the height: each cell scrolls its own cards. */}
-      <div className="flex min-h-0 min-w-[80rem] flex-1 flex-col">
+      <div className="flex min-h-0 min-w-[82rem] flex-1 flex-col">
         {/* Header row (the transparent left border lines it up with the rows') */}
         {/* The header and the label column share a tone apart from the cards' cells. */}
         <div
@@ -249,28 +260,33 @@ export function FactoryPhasesBoard({ runs, ...rest }: Props) {
         {/* One row per attention */}
         {FACTORY_RUN_ATTENTIONS.map((row) => {
           const empty = rowTotal(row) === 0;
+          // Needs you is there only when a run needs a person.
+          if (row === 'needs_you' && empty) return null;
           return (
             <div
               key={row}
               className={cn(
                 GRID_COLUMNS,
-                // Rows shrink by their size to fit the board; an empty one keeps its label.
                 'grid-rows-[minmax(0,1fr)] overflow-hidden border-b border-l-4',
-                empty ? 'shrink-0' : 'min-h-32',
+                rowSize(row, empty),
                 ROW_TONE[row],
               )}
               data-testid={`factory-phases-row-${row}`}
             >
               <div className="bg-secondary/40 flex flex-col gap-0.5 border-r px-2 py-2">
-                <span
-                  className={cn(
-                    'text-sm font-medium',
-                    row === 'needs_you' && !empty && 'text-destructive',
+                <span className="flex items-center gap-1 text-sm font-medium whitespace-nowrap">
+                  {row === 'needs_you' && (
+                    <CircleAlert
+                      className="icon-sm text-status-warning shrink-0"
+                      aria-hidden
+                      data-testid="factory-phases-needs-you-icon"
+                    />
                   )}
-                >
                   {titles.attention[row]}
+                  <span className="text-muted-foreground text-xs font-normal tabular-nums">
+                    ({rowTotal(row)})
+                  </span>
                 </span>
-                <span className="text-muted-foreground text-xs tabular-nums">{rowTotal(row)}</span>
                 <span className="text-muted-foreground text-2xs">
                   {titles.attentionDetail[row]}
                 </span>

@@ -123,6 +123,12 @@ export interface WSStatusData {
   permissionMode?: PermissionMode;
 }
 
+/** The account usage limit that ended a turn (`WSResultData.accountLimit`). */
+export interface WSAccountLimit {
+  resetsAt?: string;
+  window?: string;
+}
+
 export interface WSResultData {
   status?: ThreadStatus;
   waitingReason?: WaitingReason;
@@ -134,6 +140,13 @@ export interface WSResultData {
   result?: string;
   stage?: ThreadStage;
   errorReason?: string;
+  /**
+   * With `errorReason: 'account_limit'`: the provider account's usage limit
+   * ended the turn (openspec `factory-account-limit-pause`). `resetsAt` (ISO
+   * 8601) and `window` (the provider's limit type, e.g. `five_hour`) come
+   * from the provider's rejected rate-limit notice, absent when it sent none.
+   */
+  accountLimit?: WSAccountLimit;
   /**
    * funny starts the agent again on its own after this turn: a queued
    * follow-up is next. The run is not over, so the client and Web Push do not

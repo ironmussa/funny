@@ -5,10 +5,11 @@
  * @domain layer: application
  */
 
-import type { CLIAssistantMessage, CLIMessage } from '@funny/core/agents';
-import type { FileDiffSummary, ThreadStage } from '@funny/shared';
+import type { CLIAssistantMessage, CLIMessage, CLIRateLimitInfo } from '@funny/core/agents';
+import type { FileDiffSummary, ThreadStage, WSAccountLimit } from '@funny/shared';
 import { THREAD_STAGE_VALUES } from '@funny/shared/contracts/threads';
 
+import { log } from '../../lib/logger.js';
 import { isObject, isString } from '../../lib/value-guards.js';
 import { takeAgentMcpResult } from '../agent-mcp-http.js';
 import type { AgentStateTracker } from '../agent-state.js';
@@ -127,14 +128,74 @@ export function resultEventType(
 interface ResultErrorFields {
   errorReason: string;
   error: string | undefined;
+  /** With `errorReason: 'account_limit'`: the limit's reset and window, as known. */
+  accountLimit?: WSAccountLimit;
 }
 
-/** `errorReason` + `error` for a failed result: the provider error, else the result or errors array. */
+/**
+ * The provider's message when the account's usage limit refuses a turn
+ * ("You've hit your session limit · resets 2:40pm"). Matched when no rejected
+ * rate-limit notice came with it, so a limit is still told apart from other
+ * provider errors (openspec `factory-account-limit-pause`, D1).
+ */
+const ACCOUNT_LIMIT_MESSAGE = /hit your .*limit/i;
+
+/** A rejected rate-limit notice as the turn's account limit: reset in ISO 8601, window. */
+function accountLimitFromNotice(info: {
+  resetsAt?: number;
+  rateLimitType?: string;
+}): WSAccountLimit {
+  return {
+    ...(info.resetsAt ? { resetsAt: new Date(info.resetsAt * 1000).toISOString() } : null),
+    ...(info.rateLimitType ? { window: info.rateLimitType } : null),
+  };
+}
+
+/**
+ * Log the provider's rate-limit notice and keep a `rejected` one for the run:
+ * a turn that ends on a provider error after it ended on the account's usage
+ * limit (factory-account-limit-pause).
+ */
+export function noteRateLimit(
+  state: AgentStateTracker,
+  threadId: string,
+  info: CLIRateLimitInfo,
+): void {
+  // A refused request stops the agent: it must show in a search for problems.
+  log[info.status === 'rejected' ? 'warn' : 'info']('Rate limit info', {
+    namespace: 'agent',
+    threadId,
+    status: info.status,
+    rateLimitType: info.rateLimitType ?? '',
+    utilization: info.utilization ?? 0,
+    resetsAt: info.resetsAt ?? 0,
+    isUsingOverage: info.isUsingOverage ?? false,
+  });
+  if (info.status === 'rejected')
+    state.rateLimitRejected.set(threadId, accountLimitFromNotice(info));
+}
+
+/**
+ * `errorReason` + `error` for a failed result: the provider error, else the
+ * result or errors array. A provider error is `account_limit` when the turn
+ * got a rejected rate-limit notice (`rejectedLimit`) or its text is the
+ * provider's limit message; any other is `provider_error`.
+ */
 export function resultErrorFields(
   msg: ResultMessage,
   providerError: string | undefined,
+  rejectedLimit?: WSAccountLimit,
 ): ResultErrorFields {
-  if (providerError !== undefined) return { errorReason: 'provider_error', error: providerError };
+  if (providerError !== undefined) {
+    if (rejectedLimit || ACCOUNT_LIMIT_MESSAGE.test(providerError)) {
+      return {
+        errorReason: 'account_limit',
+        error: providerError,
+        accountLimit: rejectedLimit ?? {},
+      };
+    }
+    return { errorReason: 'provider_error', error: providerError };
+  }
   const error = msg.result ? decodeUnicodeEscapes(msg.result) : (msg.errors?.[0] ?? undefined);
   return { errorReason: msg.subtype, error };
 }

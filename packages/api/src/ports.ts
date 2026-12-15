@@ -727,6 +727,13 @@ export interface FactoryPort {
    * the settings as they are afterwards.
    */
   closeIncident(userId: string, projectId: string): PortResult<FactorySettings>;
+  /**
+   * Lift the account usage limit pause of the caller's factories (openspec
+   * factory-account-limit-pause, D7): the runs it holds continue and
+   * admissions resume; 404 when there is none. Audited. Answers the settings
+   * as they are afterwards.
+   */
+  resumeAccountLimit(userId: string, projectId: string): PortResult<FactorySettings>;
   /** The schedule triggers of the caller's factory (change flow-triggers); empty without one. */
   triggers(userId: string, projectId: string): PortResult<FactoryTrigger[]>;
   /**

@@ -136,6 +136,13 @@ export function createAccountPausesRepository(
       );
     },
 
+    /** Every open pause of a member (one per provider). */
+    activeForUser(userId: string): ResultAsync<AccountPause[], AccountPausesError> {
+      return ResultAsync.fromPromise(db.select().from(t).where(eq(t.userId, userId)), storage).map(
+        (rows) => rows.map(toPause),
+      );
+    },
+
     /**
      * The limit was seen: open the pause, or extend an open one to a later
      * reset (never shorten it; an unknown reset keeps the known one). Either

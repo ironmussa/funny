@@ -89,15 +89,25 @@ export async function admitWork(
   repo: string,
   mode: LaunchMode,
   incidents: ReadonlyMap<string, string> = new Map(),
+  accountLimit: { resetsAt: string | null } | null = null,
 ): Promise<void> {
   if (w.stopped) return;
   await syncLabelledQueue(w, factory, repo);
-  const slots = await freeSlots(w, factory);
+  // While the account's limit holds, the runs it cut keep their slots: every
+  // queued run is still decided, so each says why it waits. None starts.
+  const slots = accountLimit ? 1 : await freeSlots(w, factory);
   if (slots <= 0) return;
   const all = await w.runs.list(factory.id);
   const queue = await w.runs.queue(factory.id);
   if (all.isErr() || queue.isErr()) return;
-  const pass = admissionPass({ factory, repo, runs: all.value, incidents, now: Date.now() });
+  const pass = admissionPass({
+    factory,
+    repo,
+    runs: all.value,
+    incidents,
+    accountLimit,
+    now: Date.now(),
+  });
   const reads: AdmissionReads = {
     factory,
     repo,

@@ -21,10 +21,10 @@
 
 ## 4. Server: pause admissions and lift the pause
 
-- [ ] 4.1 In the watcher tick, read the enabler's open pause: report the account-limit blocked reason, skip `queueDueTriggers` and admissions, and give queued runs the `account-limit` wait reason; verify with watcher/admission tests that no run is admitted while the pause is open, for two factories of the same enabler.
-- [ ] 4.2 Advance the machine in the tick: past reset + margin (or the fixed interval without a reset), pick the oldest waiting run of the account as the probe and wake it; a probe running past the probe window lifts the pause and wakes every waiting run in queue order; a probe that hits the limit goes back to `paused` with the new reset; a probe that left the wait goes back to `paused`; verify with tests using an injected clock for each path.
-- [ ] 4.3 Add the `factory.resumeAccountLimit` procedure (`projectProcedure('steer')`), lifting the pause and waking the runs, with the `factory.account_limit_resumed` audit record; carry the open pause in the factory settings view; verify with tRPC tests (steer member lifts; a viewer gets 403; audit written).
-- [ ] 4.4 Log every pause transition (`namespace: 'factory'`) and count them as a metric (`factory.account_limit` with the transition); verify the log lines in the transition tests.
+- [x] 4.1 In the watcher tick, read the enabler's open pause: report the account-limit blocked reason, skip `queueDueTriggers` and admissions, and give queued runs the `account-limit` wait reason; verify with watcher/admission tests that no run is admitted while the pause is open, for two factories of the same enabler.
+- [x] 4.2 Advance the machine in the tick: past reset + margin (or the fixed interval without a reset), pick the oldest waiting run of the factory as the probe and wake it (with no run waiting, the pause expires); a probe whose run left its wait, or that ran past its timeout, goes back to `paused`. The probe passing (its continued turn ran the probe window or finished) and hitting the limit again are decided in the run's wait, which is the only place that sees its thread (group 3). Verify with tests using an injected clock for each path.
+- [x] 4.3 Add the `factory.resumeAccountLimit` procedure (`projectProcedure('steer')`), lifting the pause and waking the runs, with the `factory.account_limit_resumed` audit record; carry the open pause in the factory settings view; verify with tRPC tests (steer member lifts; a viewer gets 403; audit written).
+- [x] 4.4 Log every pause transition (`namespace: 'factory'`) and count them as a metric (`factory.account_limit` with the transition); verify the log lines in the transition tests.
 
 ## 5. Client: show the pause
 

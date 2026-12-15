@@ -30,7 +30,12 @@ import type { ThreadRuntimeMode } from '../../thread-sandboxes/project-sandbox-s
 import { type FactoryFlow, type FactoryFlowError, type ResolvedAgent } from '../flow/index.js';
 import { type FactoryGithubPort } from '../github/index.js';
 import type { FactoryIncidentsRepository } from '../roles/index.js';
-import { createFactoryRunsRepository, type FactoryRunView } from '../runs/index.js';
+import {
+  createFactoryRunsRepository,
+  type AccountPause,
+  type AccountPausesRepository,
+  type FactoryRunView,
+} from '../runs/index.js';
 import {
   factoryStageAgent,
   setFactoryBlocked,
@@ -104,6 +109,8 @@ export interface FactoryWatcherDeps {
   lastThreadMessage?: (threadId: string) => Promise<string | null>;
   /** Incidents repository override for tests; defaults to the database's. */
   incidents?: FactoryIncidentsRepository;
+  /** Account-limit pauses override for tests; defaults to the database's. */
+  accountPauses?: AccountPausesRepository;
   /**
    * The agent of one of the factory's own stages (openspec factory-stage-agents);
    * defaults to `factoryStageAgent` (the factory's choice, then the project's
@@ -173,6 +180,13 @@ export interface FactoryWatcherContext {
    * stopped and acts no further (it used to find its dependencies gone).
    */
   stopped: boolean;
+}
+
+/** What holds a tick's admissions: incidents on base branches, the enabler's account limit. */
+export interface TickHolds {
+  ownIncident: string | null;
+  incidents: Map<string, string>;
+  accountPause: AccountPause | null;
 }
 
 /** The part of a tick in progress. */

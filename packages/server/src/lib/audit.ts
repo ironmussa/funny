@@ -54,6 +54,7 @@ type AuditAction =
   | 'factory.trigger_removed'
   | 'factory.flow_started'
   | 'factory.incident_closed'
+  | 'factory.account_limit_resumed'
   | 'factory.lane_removed'
   | 'factory.lane_sync_requested'
   | 'factory.lane_branches_changed'

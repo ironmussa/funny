@@ -24,12 +24,13 @@ import {
 import { readFactoryOutcomes } from '../../services/factory/outcomes/index.js';
 import { publicIncident } from '../../services/factory/roles/index.js';
 import { factoryRunLabel, type FactoryRunView } from '../../services/factory/runs/index.js';
-import { setFactoryBlocked, withStageAgentViews } from '../../services/factory/settings/index.js';
+import { withStageAgentViews } from '../../services/factory/settings/index.js';
 import { withLaneConflicts } from './factory-port-lanes.js';
 import {
   controlFailure,
   reschedule,
   type RunControlFailure,
+  publicAccountPause,
   settingsFailure,
   storageFailure,
   type FactoryPortDeps,
@@ -344,8 +345,8 @@ export type ControlledAction = ReturnType<typeof createRunControl>;
 
 /** The settings, incident, run and approval-request methods of the port. */
 export function runPortMethods(
-  { settings, runs, control, incidents, requests }: FactoryPortDeps,
-  { ownFactory, ownFactoryOr, configured, settingsWithIncident }: FactoryScope,
+  { settings, runs, control, incidents, requests, accountPauses }: FactoryPortDeps,
+  { ownFactory, ownFactoryOr, configured, settingsWithIncident, unblockedSettings }: FactoryScope,
   controlled: ControlledAction,
 ): Pick<
   FactoryPort,
@@ -377,43 +378,37 @@ export function runPortMethods(
     },
 
     async closeIncident(userId, projectId) {
-      return configured(userId, projectId)
-        .andThen((factoryId) =>
-          incidents
-            .activeForFactory(factoryId)
-            .mapErr(storageFailure)
-            .andThen((incident) =>
-              incident
-                ? okAsync({ factoryId, incident })
-                : errAsync<never, ApiFailure>(
-                    failure(404, 'No incident is open for this factory.'),
-                  ),
-            ),
-        )
-        .andThen(({ factoryId, incident }) =>
-          incidents
-            .close(incident.id, userId)
-            .mapErr(storageFailure)
-            .map(() => {
-              audit({
-                action: 'factory.incident_closed',
-                actorId: userId,
-                detail: `Incident on ${incident.baseBranch} of ${incident.repo} closed by a member`,
-                meta: { projectId, incidentId: incident.id, repo: incident.repo },
-              });
-              return factoryId;
-            }),
-        )
-        .andThen((factoryId) =>
+      return (
+        configured(userId, projectId)
+          .andThen((factoryId) =>
+            incidents
+              .activeForFactory(factoryId)
+              .mapErr(storageFailure)
+              .andThen((incident) =>
+                incident
+                  ? okAsync({ factoryId, incident })
+                  : errAsync<never, ApiFailure>(
+                      failure(404, 'No incident is open for this factory.'),
+                    ),
+              ),
+          )
+          .andThen(({ factoryId, incident }) =>
+            incidents
+              .close(incident.id, userId)
+              .mapErr(storageFailure)
+              .map(() => {
+                audit({
+                  action: 'factory.incident_closed',
+                  actorId: userId,
+                  detail: `Incident on ${incident.baseBranch} of ${incident.repo} closed by a member`,
+                  meta: { projectId, incidentId: incident.id, repo: incident.repo },
+                });
+                return factoryId;
+              }),
+          )
           // The reason the watcher wrote goes with the incident; the next tick writes what holds now.
-          ResultAsync.fromSafePromise(
-            setFactoryBlocked(factoryId, null).then(() => reschedule(factoryId, projectId)),
-          ),
-        )
-        .andThen(() => settingsWithIncident(userId, projectId))
-        .andThen((view) =>
-          view ? okAsync(view) : errAsync<never, ApiFailure>(failure(404, 'Factory not found')),
-        );
+          .andThen((factoryId) => unblockedSettings(factoryId, userId, projectId))
+      );
     },
 
     async save(userId, projectId, data) {
@@ -432,13 +427,18 @@ export function runPortMethods(
       });
       const factoryId = await settings.factoryId(userId, projectId);
       if (factoryId.isOk() && factoryId.value) await reschedule(factoryId.value, projectId);
-      // An open incident stays shown after a save: the answer carries it too.
+      // An open incident or account-limit pause stays shown after a save: the answer carries it too.
       const incident =
         factoryId.isOk() && factoryId.value
           ? await incidents.activeForFactory(factoryId.value)
           : null;
       const paused = incident?.isOk() && incident.value ? publicIncident(incident.value) : null;
-      return saved.asyncMap((view) => withStageAgentViews({ ...view, incident: paused }));
+      const accountLimit = publicAccountPause(
+        (await accountPauses.activeForUser(userId)).unwrapOr([]),
+      );
+      return saved.asyncMap((view) =>
+        withStageAgentViews({ ...view, incident: paused, accountLimit }),
+      );
     },
 
     async dropOverride(userId, projectId, field) {

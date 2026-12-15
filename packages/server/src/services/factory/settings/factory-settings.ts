@@ -67,8 +67,11 @@ import {
 } from './factory-settings-row.js';
 import { parseStageAgents, stageAgentsProblem } from './factory-stage-agent-rules.js';
 
-/** A factory's settings as the server reads them: the contract, without the incident it looks up apart. */
-export type FactorySettingsView = Omit<FactorySettings, 'incident' | 'stageAgentViews'>;
+/** A factory's settings as the server reads them: the contract, without what it looks up apart (the incident, the account-limit pause). */
+export type FactorySettingsView = Omit<
+  FactorySettings,
+  'incident' | 'accountLimit' | 'stageAgentViews'
+>;
 
 export type FactorySettingsError =
   | { kind: 'not-found'; message: string }

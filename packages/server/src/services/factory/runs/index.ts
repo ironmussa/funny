@@ -42,5 +42,6 @@ export { noteGateOutcome, noteGateResolution, type GateDecision } from './factor
 export type { GateEvent } from './factory-gate-resolution.js';
 export {
   createAccountPausesRepository,
+  type AccountPause,
   type AccountPausesRepository,
 } from './factory-account-pauses.js';

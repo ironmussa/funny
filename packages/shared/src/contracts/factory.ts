@@ -510,7 +510,24 @@ export interface FactorySettings {
    * not look it up.
    */
   incident?: FactoryIncident | null;
+  /**
+   * The member's provider account usage limit that pauses their factories
+   * (openspec factory-account-limit-pause), or null. Absent on answers that
+   * do not look it up.
+   */
+  accountLimit?: FactoryAccountLimitPause | null;
   updatedAt: string;
+}
+
+/** An open account-limit pause, as a member sees it. */
+export interface FactoryAccountLimitPause {
+  /** `probing`: one waiting run is checking whether the limit lifted. */
+  state: 'paused' | 'probing';
+  /** When the provider said the limit resets (ISO 8601), or null when unknown. */
+  resetsAt: string | null;
+  /** The provider's limit window (`five_hour`, `seven_day`, …), when known. */
+  window: string | null;
+  openedAt: string;
 }
 
 /** Who put a run on hold, why, when, and from which state. */

@@ -83,6 +83,7 @@ function pass(
     dependencies?: 'wait' | 'stack';
     holdPathsAwaitingApproval?: boolean;
     incidents?: Record<string, string>;
+    accountLimit?: { resetsAt: string | null };
   } = {},
 ): AdmissionPass {
   return admissionPass({
@@ -94,6 +95,7 @@ function pass(
     repo: REPO,
     runs,
     incidents: new Map(Object.entries(over.incidents ?? {})),
+    accountLimit: over.accountLimit ?? null,
     now: NOW,
   });
 }
@@ -251,6 +253,22 @@ describe('one queued run', () => {
     });
     expect(verdict).toEqual({ kind: 'wait', waitReason: ambiguous });
     expect(asked.map((need) => need.fact)).toEqual(['proof-ready', 'issue', 'base']);
+  });
+
+  test("the enabler's account usage limit holds every queued run, before any read", () => {
+    const issueRun = run();
+    const trigger = run({ issueNumber: null, source: 'schedule' });
+    const resetsAt = '2026-11-30T14:40:00.000Z';
+    const p = pass([issueRun, trigger], { accountLimit: { resetsAt } });
+    for (const queued of [issueRun, trigger]) {
+      const { verdict, asked } = decide(p, queued, {});
+      expect(verdict).toEqual(waits({ kind: 'account-limit', blockers: [], detail: resetsAt }));
+      expect(asked).toEqual([]);
+    }
+    // An unknown reset time leaves the detail out.
+    expect(
+      decide(pass([issueRun], { accountLimit: { resetsAt: null } }), issueRun, {}).verdict,
+    ).toEqual(waits({ kind: 'account-limit', blockers: [] }));
   });
 
   test('a base incident holds only the runs on that branch', () => {

@@ -46,6 +46,11 @@ export interface AdmissionPass {
   approvalHold: { now: number } | null;
   /** Open sentinel incidents on this repository, keyed by base branch (D6). */
   incidents: ReadonlyMap<string, string>;
+  /**
+   * The enabler's account usage limit, while its pause holds (openspec
+   * factory-account-limit-pause): every queued run waits. Null: none.
+   */
+  accountLimit: { resetsAt: string | null } | null;
 }
 
 /** What has been read this pass. A missing key has not been read yet. */
@@ -111,6 +116,7 @@ export function admissionPass(input: {
   repo: string;
   runs: readonly FactoryRunView[];
   incidents: ReadonlyMap<string, string>;
+  accountLimit?: { resetsAt: string | null } | null;
   now: number;
 }): AdmissionPass {
   // Newest first: the first run seen for an issue is its latest.
@@ -134,6 +140,7 @@ export function admissionPass(input: {
     ),
     approvalHold: input.factory.holdPathsAwaitingApproval ? { now: input.now } : null,
     incidents: input.incidents,
+    accountLimit: input.accountLimit ?? null,
   };
 }
 
@@ -145,6 +152,12 @@ const baseIncident = (branch: string): FactoryWaitReason => ({
   kind: 'base-incident',
   blockers: [],
   detail: branch,
+});
+
+const accountLimitWait = (resetsAt: string | null): FactoryWaitReason => ({
+  kind: 'account-limit',
+  blockers: [],
+  ...(resetsAt ? { detail: resetsAt } : null),
 });
 
 /** A queued trigger run (one without an issue): it starts unless its base branch has an incident. */
@@ -350,6 +363,10 @@ export function decideQueuedRun(
   facts: AdmissionFacts,
 ): Decided<QueuedRunVerdict> {
   const { issueNumber } = run;
+  // The account's agents cannot run: nothing starts, whatever else holds.
+  if (pass.accountLimit) {
+    return { kind: 'wait', waitReason: accountLimitWait(pass.accountLimit.resetsAt) };
+  }
   if (issueNumber === null) return decideTriggerRun(pass, run, facts);
   const proof = proofStep(pass, run, facts);
   if (!('next' in proof)) return ended(proof);

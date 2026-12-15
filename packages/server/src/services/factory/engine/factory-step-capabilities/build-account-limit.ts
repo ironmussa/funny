@@ -15,26 +15,13 @@
 import type { Result } from 'neverthrow';
 
 import { log } from '../../../../lib/logger.js';
-import { metric } from '../../../../lib/telemetry.js';
 import { type AccountPausesRepository, createFactoryRunsRepository } from '../../runs/index.js';
+import { noteAccountPauseTransition } from '../factory-account-limit.js';
 import {
   ACCOUNT_LIMIT_CONTINUE_PROMPT,
   type AccountLimitHooks,
   type ThreadAccountLimit,
 } from '../factory-thread-waits.js';
-
-/** One pause transition, logged and counted (`factory.account_limit`). */
-function noteAccountPauseTransition(
-  transition: string,
-  details: Record<string, string | number | null>,
-): void {
-  log.info(`Issue factory account-limit pause: ${transition}`, {
-    namespace: 'factory',
-    transition,
-    ...details,
-  });
-  metric('factory.account_limit', 1, { type: 'sum', attributes: { transition } });
-}
 
 export interface AccountLimitHookDeps {
   pauses: AccountPausesRepository;

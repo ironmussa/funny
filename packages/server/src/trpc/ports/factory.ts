@@ -18,10 +18,12 @@ import {
 } from '../../services/factory/engine/index.js';
 import { createFactoryIncidentsRepository } from '../../services/factory/roles/index.js';
 import {
+  createAccountPausesRepository,
   createFactoryRunsRepository,
   type FactoryRunView,
 } from '../../services/factory/runs/index.js';
 import { createFactorySettingsService } from '../../services/factory/settings/index.js';
+import { accountLimitPortMethods } from './factory-port-account-limit.js';
 import { benchmarkPortMethods } from './factory-port-benchmarks.js';
 import { gatePortMethods } from './factory-port-gates.js';
 import { lanePortMethods } from './factory-port-lanes.js';
@@ -69,14 +71,24 @@ function createFactoryParts(
   }),
   incidents = createFactoryIncidentsRepository(),
   requests = createFactoryApprovalRequestsRepository(),
+  accountPauses = createAccountPausesRepository(),
 ): FactoryParts {
-  const deps: FactoryPortDeps = { settings, runs, control, queue, incidents, requests };
+  const deps: FactoryPortDeps = {
+    settings,
+    runs,
+    control,
+    queue,
+    incidents,
+    requests,
+    accountPauses,
+  };
   const scope = factoryScope(deps);
   const controlled = createRunControl(deps, scope);
   const send = createIssueSender(deps, scope);
   const port: FactoryPort = {
     ...runPortMethods(deps, scope, controlled),
     ...gatePortMethods(deps, scope),
+    ...accountLimitPortMethods(deps, scope),
     ...benchmarkPortMethods(scope),
     ...queuePortMethods(deps, scope, send),
     ...lanePortMethods(deps),

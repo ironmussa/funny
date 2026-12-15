@@ -1,6 +1,12 @@
 import { describe, expect, test } from 'bun:test';
+import { tmpdir } from 'os';
+import { join } from 'path';
 
-import { selectChangedThreads } from '../../services/git-watcher-service.js';
+import {
+  MISSING_CHECKOUT_FINGERPRINT,
+  checkoutFingerprint,
+  selectChangedThreads,
+} from '../../services/git-watcher-service.js';
 
 type Meta = Parameters<typeof selectChangedThreads>[0][number][1];
 
@@ -45,5 +51,15 @@ describe('selectChangedThreads', () => {
     ];
     await selectChangedThreads(entries, async (id) => `f-${id}`);
     expect(await selectChangedThreads(entries, async (id) => `f-${id}`)).toEqual([]);
+  });
+
+  test('selects a thread whose worktree folder is gone once, not on every pass', async () => {
+    const gone = join(tmpdir(), `funny-gone-worktree-${crypto.randomUUID()}`);
+    const a = meta('fa');
+    const fingerprint = () => checkoutFingerprint(gone, []);
+
+    expect(await fingerprint()).toBe(MISSING_CHECKOUT_FINGERPRINT);
+    expect(await selectChangedThreads([['a', a]], fingerprint)).toHaveLength(1);
+    expect(await selectChangedThreads([['a', a]], fingerprint)).toHaveLength(0);
   });
 });

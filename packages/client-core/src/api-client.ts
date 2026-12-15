@@ -66,7 +66,16 @@ export interface ApiClientDependencies {
   circuitBreaker: CircuitBreakerActions;
   onUnauthorized(path: string): void;
   networkFriendlyMessage(): string;
+  /**
+   * Runs `callback` in the next task, after the caller's synchronous handling of
+   * a response. Used to measure how long handling a response blocks the main
+   * thread; without it that metric is not recorded.
+   */
+  nextTask?(callback: () => void): void;
 }
+
+/** Handling a response for at least this long is reported (a long task). */
+export const SLOW_RESPONSE_HANDLING_MS = 50;
 
 export interface ApiClient {
   request<T>(path: string, init?: ApiRequestInit): Promise<T>;
@@ -290,12 +299,52 @@ export function createApiClient(dependencies: ApiClientDependencies): ApiClient 
       dependencies.circuitBreaker.recordSuccess();
       try {
         const responseText = await response.text();
+        const parseStartedAt = dependencies.clock();
         // SAFETY: `T` is the response shape the caller declares for this endpoint; the client
         // does not validate response bodies (the server contracts own that shape).
-        return JSON.parse(responseText) as T;
+        const value = JSON.parse(responseText) as T;
+        recordResponseCost(dependencies, method, path, responseText.length, parseStartedAt);
+        return value;
       } catch (error) {
         throw asApiError(error);
       }
     },
   };
+}
+
+/**
+ * What a successful response costs the main thread, per route: its size, the
+ * time to parse it, and (when long) the time until the next task, which is the
+ * caller's synchronous handling of the parsed value. Long UI frames start right
+ * after a response body is read; these name the route behind them.
+ */
+function recordResponseCost(
+  dependencies: ApiClientDependencies,
+  method: string,
+  path: string,
+  length: number,
+  parseStartedAt: number,
+): void {
+  const parsedAt = dependencies.clock();
+  const attributes = { method, route: path.split('?')[0] };
+  try {
+    dependencies.telemetry.metric('http.client.response_chars', length, {
+      type: 'gauge',
+      attributes,
+    });
+    dependencies.telemetry.metric('http.client.parse_ms', parsedAt - parseStartedAt, {
+      type: 'gauge',
+      attributes,
+    });
+    dependencies.nextTask?.(() => {
+      const handlingMs = dependencies.clock() - parsedAt;
+      if (handlingMs < SLOW_RESPONSE_HANDLING_MS) return;
+      dependencies.telemetry.metric('http.client.handling_ms', handlingMs, {
+        type: 'gauge',
+        attributes,
+      });
+    });
+  } catch {
+    // A metrics sink must never change the request's result.
+  }
 }

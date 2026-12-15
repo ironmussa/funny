@@ -25,11 +25,18 @@ mock.module('@/components/TextSearchDialog', () => {
 import { scheduleShortcutTargetPreloads } from '@/platform/shortcut-target-preloads';
 
 describe('scheduleShortcutTargetPreloads', () => {
+  const realRequestIdleCallback = globalThis.requestIdleCallback;
+
   beforeEach(() => {
     vi.useFakeTimers();
+    // The DOM environment has a real requestIdleCallback that fake timers do
+    // not drive: run idle work as a (fake) timer instead.
+    globalThis.requestIdleCallback = (callback) =>
+      Number(setTimeout(() => callback({ didTimeout: false, timeRemaining: () => 50 }), 0));
   });
 
   afterEach(() => {
+    globalThis.requestIdleCallback = realRequestIdleCallback;
     vi.useRealTimers();
   });
 
@@ -39,6 +46,12 @@ describe('scheduleShortcutTargetPreloads', () => {
     expect(loaded).toEqual([]);
     window.dispatchEvent(new Event('load'));
     await runAllTimersAsync();
+    // Each dynamic import settles after more than a few microtasks: wait on
+    // real time for the sequential chain the idle callback started.
+    vi.useRealTimers();
+    for (let i = 0; i < 100 && loaded.length < 4; i++) {
+      await new Promise((resolve) => setTimeout(resolve, 1));
+    }
 
     expect(loaded).toEqual(['command-palette', 'file-search', 'thread-search', 'text-search']);
   });

@@ -141,11 +141,12 @@ export function unattendedPermissionDenial(
 
 /** An SDK `user` message (tool results), with every tool result's content as a string. */
 export function toUserMessage(sdkMsg: SDKMessage): CLIMessage | null {
-  // SAFETY: an SDK `user` message; its `content` is a string or an array of blocks. The array
-  // case is checked by `.map` below (a string has no `.map` and the SDK sends user tool
-  // results as arrays), and each block is read by `type`, other blocks pass unchanged.
+  // SAFETY: an SDK `user` message; its `content` is a string or an array of blocks. Only the
+  // array case is mapped, and each block is read by `type`, other blocks pass unchanged.
   const raw = sdkMsg as any;
   if (!raw.message?.content) return null;
+  // Plain-text content (a user prompt echoed by the SDK) has no tool results to normalize.
+  if (!Array.isArray(raw.message.content)) return { type: 'user', message: raw.message };
   // Ensure tool_result content is always a string
   const content = raw.message.content.map((block: any) => {
     if (block.type === 'tool_result' && !isString(block.content)) {

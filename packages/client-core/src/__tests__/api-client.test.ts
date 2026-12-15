@@ -27,6 +27,8 @@ function createDependencies(
   };
   const time = { now: 100 };
   const unauthorized: string[] = [];
+  const metrics: { name: string; value: number; attributes: Record<string, string> }[] = [];
+  const nextTasks: (() => void)[] = [];
   const failures: Parameters<
     NonNullable<ApiClientDependencies['telemetry']['reportFailure']>
   >[0][] = [];
@@ -36,7 +38,9 @@ function createDependencies(
     clock: () => time.now,
     telemetry: {
       startSpan: () => ({ traceparent: 'trace', end: () => undefined }),
-      metric: () => undefined,
+      metric: (name, value, options) => {
+        metrics.push({ name, value, attributes: options.attributes });
+      },
       reportFailure: (failure) => failures.push(failure),
     },
     circuitBreaker: {
@@ -46,6 +50,7 @@ function createDependencies(
     },
     onUnauthorized: (path) => unauthorized.push(path),
     networkFriendlyMessage: () => 'Check your connection',
+    nextTask: (callback) => nextTasks.push(callback),
   };
   return {
     client: createApiClient(dependencies),
@@ -54,10 +59,40 @@ function createDependencies(
     failures,
     dependencies,
     time,
+    metrics,
+    nextTasks,
   };
 }
 
 describe('API client', () => {
+  test('records the size, parse time and slow handling of a response per route', async () => {
+    const fixture = createDependencies(async () => response(200, { items: [1, 2] }));
+    await fixture.client.request('/threads?projectId=p1');
+    const costs = (name: string) =>
+      fixture.metrics
+        .filter((m) => m.name === name)
+        .map(({ value, attributes }) => ({
+          value,
+          attributes,
+        }));
+    const attributes = { method: 'GET', route: '/threads' };
+    expect(costs('http.client.response_chars')).toEqual([{ value: 15, attributes }]);
+    expect(costs('http.client.parse_ms')).toEqual([{ value: 0, attributes }]);
+
+    // The caller handles the value synchronously for 120 ms before the next task.
+    fixture.time.now += 120;
+    for (const task of fixture.nextTasks) task();
+    expect(costs('http.client.handling_ms')).toEqual([{ value: 120, attributes }]);
+  });
+
+  test('does not report fast handling of a response', async () => {
+    const fixture = createDependencies(async () => response(200, { ok: true }));
+    await fixture.client.request('/profile');
+    fixture.time.now += 10;
+    for (const task of fixture.nextTasks) task();
+    expect(fixture.metrics.some((m) => m.name === 'http.client.handling_ms')).toBe(false);
+  });
+
   test('returns decoded success and records circuit success', async () => {
     const fixture = createDependencies(async () => response(200, { ok: true }));
     expect(await fixture.client.request('/profile')).toEqual({ ok: true });

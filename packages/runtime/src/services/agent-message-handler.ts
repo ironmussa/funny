@@ -579,7 +579,7 @@ export class AgentMessageHandler {
         : undefined;
     const totalInputTokens = inputTokens + cacheRead + cacheCreation;
 
-    log.info('Assistant message usage (DEBUG)', {
+    log.debug('Assistant message usage', {
       namespace: 'agent',
       threadId,
       rawUsageKeys: Object.keys(usage).join(','),

@@ -3298,7 +3298,7 @@
       "queue": "Not started yet",
       "build": "Triage and implementation",
       "verify": "Pull request, proof, CI and review",
-      "land": "Merge",
+      "land": "Merge, or a pull request open toward its destination",
       "done": "Merged or ended"
     },
     "stage": {
@@ -3309,6 +3309,7 @@
       "ci": "CI",
       "review": "Review",
       "merge": "Merge",
+      "delivery": "Delivery",
       "done": "Done"
     },
     "attention": {

@@ -3292,7 +3292,7 @@
       "queue": "Aún no empieza",
       "build": "Triage e implementación",
       "verify": "Pull request, prueba, CI y revisión",
-      "land": "Merge",
+      "land": "Merge, o un pull request abierto hacia su destino",
       "done": "Fusionado o terminado"
     },
     "stage": {
@@ -3303,6 +3303,7 @@
       "ci": "CI",
       "review": "Revisión",
       "merge": "Merge",
+      "delivery": "En entrega",
       "done": "Hecho"
     },
     "attention": {

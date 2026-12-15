@@ -131,7 +131,8 @@ describe('factoryPhaseCardShowsStage', () => {
   test('only where the column does not already say it, or the run stopped', () => {
     expect(factoryPhaseCardShowsStage({ attention: 'moving', phase: 'queue' })).toBe(false);
     expect(factoryPhaseCardShowsStage({ attention: 'moving', phase: 'done' })).toBe(false);
-    expect(factoryPhaseCardShowsStage({ attention: 'moving', phase: 'land' })).toBe(false);
+    // Land has two stages (Merge, Delivery): the card says which.
+    expect(factoryPhaseCardShowsStage({ attention: 'moving', phase: 'land' })).toBe(true);
     expect(factoryPhaseCardShowsStage({ attention: 'moving', phase: 'build' })).toBe(true);
     expect(factoryPhaseCardShowsStage({ attention: 'needs_you', phase: 'land' })).toBe(true);
     expect(factoryPhaseCardShowsStage({ attention: 'waiting', phase: 'queue' })).toBe(true);
@@ -170,5 +171,27 @@ describe('the PR and CI stages', () => {
     expect(placed.get(retryingCi.id)?.stage).toBe('ci');
     expect(placed.get(opening.id)?.stage).toBe('pr');
     expect(placed.get(proving.id)?.stage).toBe('pr');
+  });
+});
+
+describe('the Land stages', () => {
+  test('a run the factory is merging is in Merge; one whose pull request waits for its merge is in Delivery', () => {
+    const merging = run('merging', { currentStep: 'merge' });
+    const delivering = {
+      ...run('waiting_human', { currentStep: 'merge', prUrl: 'https://github.com/a/b/pull/9' }),
+      delivery: true,
+    };
+    const placed = placeFactoryRunPhases([merging, delivering]);
+    expect(placed.get(merging.id)).toMatchObject({
+      stage: 'merge',
+      phase: 'land',
+      attention: 'moving',
+    });
+    expect(placed.get(delivering.id)).toMatchObject({
+      stage: 'delivery',
+      phase: 'land',
+      attention: 'moving',
+    });
+    expect(stagesOfPhase('land')).toEqual(['merge', 'delivery']);
   });
 });

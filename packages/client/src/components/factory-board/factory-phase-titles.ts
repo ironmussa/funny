@@ -16,7 +16,10 @@ export function useFactoryPhaseTitles() {
     queue: t('factoryPhases.phaseDetail.queue', 'Not started yet'),
     build: t('factoryPhases.phaseDetail.build', 'Triage and implementation'),
     verify: t('factoryPhases.phaseDetail.verify', 'Pull request, proof, CI and review'),
-    land: t('factoryPhases.phaseDetail.land', 'Merge'),
+    land: t(
+      'factoryPhases.phaseDetail.land',
+      'Merge, or a pull request open toward its destination',
+    ),
     done: t('factoryPhases.phaseDetail.done', 'Merged or ended'),
   };
   const stage: Record<FactoryRunStage, string> = {
@@ -27,6 +30,7 @@ export function useFactoryPhaseTitles() {
     ci: t('factoryPhases.stage.ci', 'CI'),
     review: t('factoryPhases.stage.review', 'Review'),
     merge: t('factoryPhases.stage.merge', 'Merge'),
+    delivery: t('factoryPhases.stage.delivery', 'Delivery'),
     done: t('factoryPhases.stage.done', 'Done'),
   };
   const attention: Record<FactoryRunAttention, string> = {

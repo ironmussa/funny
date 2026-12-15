@@ -29,6 +29,7 @@ export type FactoryRunStage =
   | 'ci'
   | 'review'
   | 'merge'
+  | 'delivery'
   | 'done';
 
 export const FACTORY_RUN_STAGES: readonly FactoryRunStage[] = [
@@ -39,6 +40,7 @@ export const FACTORY_RUN_STAGES: readonly FactoryRunStage[] = [
   'ci',
   'review',
   'merge',
+  'delivery',
   'done',
 ];
 
@@ -60,6 +62,7 @@ const PHASE_OF_STAGE: Record<FactoryRunStage, FactoryRunPhase> = {
   ci: 'verify',
   review: 'verify',
   merge: 'land',
+  delivery: 'land',
   done: 'done',
 };
 
@@ -92,6 +95,8 @@ const STAGE_OF_COLUMN: Partial<Record<FactoryBoardColumnId, FactoryRunStage>> = 
   pr: 'pr',
   review: 'review',
   merge: 'merge',
+  // A pull request open toward its destination, waiting for its merge (openspec factory-delivery).
+  delivery: 'delivery',
   done: 'done',
 };
 

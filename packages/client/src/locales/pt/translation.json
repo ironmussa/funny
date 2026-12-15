@@ -2595,6 +2595,13 @@
       "stoppedCount_other": "{{count}} execuções paradas",
       "triggerRemoved": "Agendamento removido",
       "triggerSaved": "Agendamento salvo"
+    },
+    "accountLimit": {
+      "title": "Factory pausado: {{limit}}",
+      "body": "As execuções que o limite interrompeu esperam onde pararam, com seu trabalho, e continuam quando ele reiniciar. Nada novo começa até lá.",
+      "probing": "O factory está verificando se o limite foi liberado: uma execução está continuando.",
+      "resume": "Retomar agora",
+      "resumed": "Factory retomado"
     }
   },
   "projectSecrets": {

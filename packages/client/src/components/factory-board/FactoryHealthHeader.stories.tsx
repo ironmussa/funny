@@ -6,7 +6,7 @@ import {
   FactoryIncidentBanners,
 } from '@/components/factory-board/FactoryHealthHeader';
 import { buildFactoryRun, seedFactorySettings } from '@/data/factory/testing';
-import type { FactoryQueueRun, FactoryRun } from '@/lib/api/factory';
+import type { FactoryQueueRun, FactoryRun, FactorySettings } from '@/lib/api/factory';
 
 /**
  * The factory view's health (openspec factory-run-detail): figures over the
@@ -61,40 +61,44 @@ export const Figures: Story = {
   },
 };
 
+const SETTINGS: FactorySettings = {
+  projectId: 'p1',
+  enabled: true,
+  mode: 'automatic',
+  label: 'factory',
+  flowName: 'issue-to-merge',
+  maxConcurrent: 4,
+  autoMerge: 'low_risk',
+  sensitivePaths: [],
+  sizeGateEnabled: false,
+  maxLowRiskLines: 400,
+  approvalAdjustMaxLines: 0,
+  sizeIgnoredPaths: [],
+  overlapIgnoredPaths: [],
+  stageLimits: {},
+  stepOverrides: {},
+  stageAgents: {},
+  batch: { size: 5, waitSeconds: 60 },
+  dependencies: 'wait',
+  tooBig: 'ask',
+  commitSpecPath: '',
+  holdPathsAwaitingApproval: false,
+  prComments: false,
+  prCommentBots: [],
+  prCommentsSince: null,
+  baseBranch: '',
+  laneLabelPrefix: 'feature:',
+  laneBranchPrefix: 'feature/',
+  laneFinishBranch: '',
+  blockedReason: null,
+  updatedAt: ago(1),
+};
+
 export const WithIncident: Story = {
   args: { runs: RUNS, now: NOW },
   render: (args) => {
     seedFactorySettings('p1', {
-      projectId: 'p1',
-      enabled: true,
-      mode: 'automatic',
-      label: 'factory',
-      flowName: 'issue-to-merge',
-      maxConcurrent: 4,
-      autoMerge: 'low_risk',
-      sensitivePaths: [],
-      sizeGateEnabled: false,
-      maxLowRiskLines: 400,
-      approvalAdjustMaxLines: 0,
-      sizeIgnoredPaths: [],
-      overlapIgnoredPaths: [],
-      stageLimits: {},
-      stepOverrides: {},
-      stageAgents: {},
-      batch: { size: 5, waitSeconds: 60 },
-      dependencies: 'wait',
-      tooBig: 'ask',
-      commitSpecPath: '',
-      holdPathsAwaitingApproval: false,
-      prComments: false,
-      prCommentBots: [],
-      prCommentsSince: null,
-      baseBranch: '',
-      laneLabelPrefix: 'feature:',
-      laneBranchPrefix: 'feature/',
-      laneFinishBranch: '',
-      blockedReason: null,
-      updatedAt: ago(1),
+      ...SETTINGS,
       incident: {
         id: 'i1',
         repo: 'acme/app',
@@ -123,5 +127,46 @@ export const WithIncident: Story = {
     await expect(
       await within(canvasElement).findByTestId('factory-view-incident-p1'),
     ).toBeInTheDocument();
+  },
+};
+
+/** The member's account usage limit pauses the factory (openspec factory-account-limit-pause). */
+export const WithAccountLimit: Story = {
+  args: { runs: RUNS, now: NOW },
+  render: (args) => {
+    seedFactorySettings('p1', {
+      ...SETTINGS,
+      accountLimit: {
+        state: 'paused',
+        resetsAt: '2026-11-23T14:40:00.000Z',
+        window: 'five_hour',
+        openedAt: ago(1),
+      },
+    });
+    return <FactoryIncidentBanners runs={args.runs} />;
+  },
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement);
+    await expect(
+      await canvas.findByTestId('factory-view-account-limit-p1-title'),
+    ).toHaveTextContent('Account usage limit until');
+    await expect(canvas.getByTestId('factory-view-account-limit-p1-resume')).toBeEnabled();
+  },
+};
+
+/** The provider gave no reset time: the factory checks again on its own after a while. */
+export const WithAccountLimitUnknownReset: Story = {
+  args: { runs: RUNS, now: NOW },
+  render: (args) => {
+    seedFactorySettings('p1', {
+      ...SETTINGS,
+      accountLimit: { state: 'paused', resetsAt: null, window: null, openedAt: ago(1) },
+    });
+    return <FactoryIncidentBanners runs={args.runs} />;
+  },
+  play: async ({ canvasElement }) => {
+    await expect(
+      await within(canvasElement).findByTestId('factory-view-account-limit-p1-title'),
+    ).toHaveTextContent('reset time unknown');
   },
 };

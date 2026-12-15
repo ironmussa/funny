@@ -1,8 +1,8 @@
 /**
  * The factory's health (openspec factory-run-detail, D4 and D5): figures over
  * every listed run (the filters do not change them), shown in the view's
- * analytics layout, and a banner for each project whose factory is paused by
- * an incident, shown above every layout.
+ * analytics layout, and a banner for each project whose factory is paused (by
+ * an incident, or by its member's account usage limit), shown above every layout.
  */
 import { Activity, Check, GitMerge, PauseCircle, Timer, UserRound } from 'lucide-react';
 import { useTranslation } from 'react-i18next';
@@ -14,6 +14,7 @@ import type { FactoryQueueRun } from '@/lib/api/factory';
 import { formatActionDuration } from '@/lib/github-actions';
 
 import { summarizeFactoryHealth } from './factory-health';
+import { FactoryAccountLimitBanner } from './FactoryAccountLimitBanner';
 
 const DASH = '—';
 
@@ -73,17 +74,30 @@ export function FactoryHealthStats({ runs, now }: { runs: FactoryQueueRun[]; now
 
 function ProjectIncidentBanner({ projectId }: { projectId: string }) {
   const settings = useFactorySettings(projectId);
-  if (!settings?.incident) return null;
   return (
-    <ProjectFactoryIncident
-      projectId={projectId}
-      incident={settings.incident}
-      testIdPrefix={`factory-view-incident-${projectId}`}
-    />
+    <>
+      {settings?.accountLimit && (
+        <FactoryAccountLimitBanner
+          projectId={projectId}
+          accountLimit={settings.accountLimit}
+          testIdPrefix={`factory-view-account-limit-${projectId}`}
+        />
+      )}
+      {settings?.incident && (
+        <ProjectFactoryIncident
+          projectId={projectId}
+          incident={settings.incident}
+          testIdPrefix={`factory-view-incident-${projectId}`}
+        />
+      )}
+    </>
   );
 }
 
-/** One banner per project with listed runs whose factory has an open incident. */
+/**
+ * One banner per project with listed runs whose factory is paused: by an
+ * open incident, or by its member's account usage limit.
+ */
 export function FactoryIncidentBanners({ runs }: { runs: FactoryQueueRun[] }) {
   const projectIds = [...new Set(runs.map((run) => run.projectId))];
   return (

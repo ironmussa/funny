@@ -28,8 +28,8 @@
 
 ## 5. Client: show the pause
 
-- [ ] 5.1 Show a banner on the factory board while the pause is open ("Factory paused: account usage limit until 14:40", or "reset time unknown") with a Resume now button for members who may steer (`data-testid` on the button), next to the incident banners; verify with a component test and a story for both wordings.
-- [ ] 5.2 Verify the run card and run detail show the `account-limit` reason through the server's wording (component test with a seeded run).
+- [x] 5.1 Show a banner on the factory board while the pause is open ("Factory paused: account usage limit until 14:40", or "reset time unknown") with a Resume now button for members who may steer (`data-testid` on the button), next to the incident banners; verify with a component test and a story for both wordings.
+- [x] 5.2 Verify the run card and run detail show the `account-limit` reason through the server's wording (component test with a seeded run).
 
 ## 6. Docs and integration
 

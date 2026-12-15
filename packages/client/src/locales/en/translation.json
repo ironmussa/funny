@@ -2635,6 +2635,13 @@
       "stoppedCount_other": "{{count}} runs stopped",
       "triggerRemoved": "Schedule removed",
       "triggerSaved": "Schedule saved"
+    },
+    "accountLimit": {
+      "title": "Factory paused: {{limit}}",
+      "body": "Runs the limit cut wait where they stopped, with their work, and continue when it resets. Nothing new starts until then.",
+      "probing": "The factory is checking whether the limit lifted: one run is continuing.",
+      "resume": "Resume now",
+      "resumed": "Factory resumed"
     }
   },
   "projectSecrets": {

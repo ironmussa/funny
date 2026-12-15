@@ -202,7 +202,7 @@ export function factoryWaitShortLabel(
  * The member's provider account usage limit pauses the factory (openspec
  * factory-account-limit-pause): until its reset, in local time, when known.
  */
-function accountLimitText(t: TFunction, resetsAt: string | null | undefined): string {
+export function accountLimitText(t: TFunction, resetsAt: string | null | undefined): string {
   const at = resetsAt ? new Date(resetsAt) : null;
   if (!at || Number.isNaN(at.getTime())) {
     return t('factory.wait.accountLimitUnknown', 'Account usage limit, reset time unknown');

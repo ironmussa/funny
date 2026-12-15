@@ -104,6 +104,8 @@ export const factoryApi = {
   stopAll: (projectId: string) => trpcCall(() => procedures.stopAll.mutate({ projectId })),
   closeIncident: (projectId: string) =>
     trpcCall(() => procedures.closeIncident.mutate({ projectId })),
+  resumeAccountLimit: (projectId: string) =>
+    trpcCall(() => procedures.resumeAccountLimit.mutate({ projectId })),
   // Triggers and runs without an issue (change flow-triggers).
   listTriggers: (projectId: string) => trpcCall(() => procedures.triggers.query({ projectId })),
   saveTrigger: (input: SaveFactoryTriggerInput) =>

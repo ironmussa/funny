@@ -2629,6 +2629,13 @@
       "stoppedCount_other": "{{count}} ejecuciones detenidas",
       "triggerRemoved": "Programación eliminada",
       "triggerSaved": "Programación guardada"
+    },
+    "accountLimit": {
+      "title": "Factory en pausa: {{limit}}",
+      "body": "Las ejecuciones que el límite cortó esperan donde se detuvieron, con su trabajo, y continúan cuando se reinicia. No empieza nada nuevo hasta entonces.",
+      "probing": "El factory está comprobando si el límite se levantó: una ejecución está continuando.",
+      "resume": "Reanudar ahora",
+      "resumed": "Factory reanudado"
     }
   },
   "projectSecrets": {

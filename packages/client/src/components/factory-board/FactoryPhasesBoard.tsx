@@ -231,13 +231,19 @@ export function FactoryPhasesBoard({ runs, ...rest }: Props) {
       {/* The three rows always fit the height: each cell scrolls its own cards. */}
       <div className="flex min-h-0 min-w-[80rem] flex-1 flex-col">
         {/* Header row (the transparent left border lines it up with the rows') */}
-        <div className={cn(GRID_COLUMNS, 'shrink-0 border-l-4 border-l-transparent')}>
+        {/* The header and the label column share a tone apart from the cards' cells. */}
+        <div
+          className={cn(
+            GRID_COLUMNS,
+            'bg-secondary/40 shrink-0 rounded-t-md border-b border-l-4 border-l-transparent',
+          )}
+        >
           <div />
           {FACTORY_RUN_PHASES.map((phase) => (
             <Tooltip key={phase}>
               <TooltipTrigger asChild>
                 <div
-                  className="flex flex-col gap-1.5 border-b px-2 py-2"
+                  className="flex flex-col gap-1.5 px-2 py-2"
                   data-testid={`factory-phases-header-${phase}`}
                 >
                   <div className="flex items-baseline gap-2 text-sm font-medium">
@@ -275,7 +281,7 @@ export function FactoryPhasesBoard({ runs, ...rest }: Props) {
               )}
               data-testid={`factory-phases-row-${row}`}
             >
-              <div className="flex flex-col gap-0.5 px-2 py-2">
+              <div className="bg-secondary/40 flex flex-col gap-0.5 border-r px-2 py-2">
                 <span
                   className={cn(
                     'text-sm font-medium',

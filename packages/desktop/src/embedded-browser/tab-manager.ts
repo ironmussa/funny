@@ -24,6 +24,7 @@ import {
   buildChromeUserAgent,
   cdpDownloadState,
   computeTabBounds,
+  type ContentSize,
   type ElectronDownloadState,
   ephemeralPartitionForContext,
   persistentPartitionForUser,
@@ -54,6 +55,8 @@ interface ManagedTab extends RelayTab {
   readonly profileKey: ProfileKey;
   readonly view: WebContentsView;
   lastRect: BrowserBoundsRect | null;
+  /** Placed in a panel's area (else parked, see `computeTabBounds`). */
+  shown: boolean;
 }
 
 export interface EmbeddedTabManagerOptions {
@@ -97,6 +100,7 @@ export class EmbeddedTabManager implements RelayAdapter {
     this.onDownloadEvent = opts.onDownloadEvent;
     this.chromeVersion = process.versions.chrome || '130.0.0.0';
     this.userAgent = buildChromeUserAgent(this.chromeVersion);
+    this.hostWindow.on('resize', () => this.reparkTabs());
   }
 
   /** The persistent session of a profile: its own partition, never another user's. */
@@ -206,6 +210,7 @@ export class EmbeddedTabManager implements RelayAdapter {
       session: wrapElectronSession(tabSession),
       view,
       lastRect: null,
+      shown: false,
       getTitle: () => wc.getTitle(),
       getUrl: () => wc.getURL(),
       isDestroyed: () => wc.isDestroyed(),
@@ -306,8 +311,22 @@ export class EmbeddedTabManager implements RelayAdapter {
     if (!tab || tab.isDestroyed()) return;
     const hasArea = rect !== null && rect.width > 0 && rect.height > 0;
     if (hasArea) tab.lastRect = rect;
-    tab.view.setBounds(computeTabBounds(rect, tab.lastRect));
+    tab.shown = hasArea;
+    tab.view.setBounds(computeTabBounds(rect, tab.lastRect, this.contentSize()));
     tab.view.setVisible(true);
+  }
+
+  private contentSize(): ContentSize {
+    if (this.hostWindow.isDestroyed()) return { width: 1, height: 1 };
+    return this.hostWindow.getContentBounds();
+  }
+
+  /** The window changed size: keep every parked tab's pixel inside its content area. */
+  private reparkTabs(): void {
+    for (const tab of this.tabs.values()) {
+      if (tab.shown || tab.isDestroyed()) continue;
+      tab.view.setBounds(computeTabBounds(null, tab.lastRect, this.contentSize()));
+    }
   }
 
   async captureStill(targetId: string): Promise<string | null> {

@@ -3,7 +3,6 @@ import { basename, join } from 'node:path';
 import type { BrowserBoundsRect } from '../ipc-channels.js';
 
 export const DEFAULT_TAB_SIZE = { width: 1280, height: 800 } as const;
-const OFFSCREEN_MARGIN = 200;
 
 /**
  * Build a regular Chrome User-Agent matching the bundled Chromium major version,
@@ -71,13 +70,27 @@ export function scaleCssBoundsForZoom(
  * Compute native bounds for a WebContentsView.
  *
  * When a tab is not shown (`shownRect === null`), it stays visible at its last
- * known size (or 1280x800 if never shown) placed outside the window's content
- * area (negative x), because `setVisible(false)` stops painting frames in
- * Electron 45 and causes background screenshots to time out.
+ * known size (or 1280x800 if never shown), parked so that only ONE pixel of it,
+ * its top-left corner, is inside the window's content area, at the content's
+ * bottom-right corner:
+ * - `setVisible(false)` stops painting frames in Electron 45 and background
+ *   screenshots time out;
+ * - a view placed wholly outside the content area stops compositing once its
+ *   page navigates, so the agent's mouse input (CDP `Input.dispatchMouseEvent`)
+ *   waits 5 s for an acknowledgement and never reaches the new page (openspec
+ *   `agent-browser-engine`, task 7.4, measured in the relay harness).
+ * A single pixel inside the window keeps it composited.
  */
+/** The size of the window's content area, in DIP. */
+export interface ContentSize {
+  width: number;
+  height: number;
+}
+
 export function computeTabBounds(
   shownRect: BrowserBoundsRect | null,
   lastRect: BrowserBoundsRect | null,
+  content: ContentSize,
 ): BrowserBoundsRect {
   if (shownRect && shownRect.width > 0 && shownRect.height > 0) {
     return {
@@ -90,8 +103,8 @@ export function computeTabBounds(
   const width = Math.max(1, Math.round(lastRect?.width ?? DEFAULT_TAB_SIZE.width));
   const height = Math.max(1, Math.round(lastRect?.height ?? DEFAULT_TAB_SIZE.height));
   return {
-    x: -(width + OFFSCREEN_MARGIN),
-    y: 0,
+    x: Math.max(0, Math.round(content.width) - 1),
+    y: Math.max(0, Math.round(content.height) - 1),
     width,
     height,
   };

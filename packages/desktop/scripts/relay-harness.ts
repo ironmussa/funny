@@ -5,6 +5,7 @@ import { z } from 'zod';
 
 import { EmbeddedTabManager } from '../src/embedded-browser/tab-manager.js';
 import { CdpRelayServer } from '../src/relay/cdp-relay.js';
+import { DEFAULT_PROFILE_KEY } from '../src/relay/types.js';
 
 const targetInfoSchema = z.object({
   targetInfo: z.object({ targetId: z.string() }).optional(),
@@ -40,17 +41,25 @@ async function run(): Promise<void> {
     window: win,
     userId: 'integration-test-user',
     onTabCreated: (tab) => {
+      if (process.env.HARNESS_PARK === '1') {
+        relay?.announceTab(tab);
+        return;
+      }
       if (activeTabId) tabManager.setTabBounds(activeTabId, null);
       activeTabId = tab.targetId;
       tabManager.setTabBounds(tab.targetId, { x: 0, y: 0, width: 1000, height: 700 });
       relay?.announceTab(tab);
     },
-    onTabClosed: (targetId) => relay?.notifyTabDestroyed(targetId),
+    onTabClosed: (targetId, profileKey) => relay?.notifyTabDestroyed(targetId, profileKey),
   });
 
+  // HARNESS_PARK=1 leaves every tab parked off the window, as the app does for a
+  // tab no panel shows; otherwise the newest tab is shown.
+  const park = process.env.HARNESS_PARK === '1';
   const origCreateTab = tabManager.createTab.bind(tabManager);
-  tabManager.createTab = async (url, ctxId) => {
-    const tab = await origCreateTab(url, ctxId);
+  tabManager.createTab = async (url, ctxId, profileKey = DEFAULT_PROFILE_KEY, openerId) => {
+    const tab = await origCreateTab(url, ctxId, profileKey, openerId);
+    if (park) return tab;
     if (activeTabId && activeTabId !== tab.targetId) {
       tabManager.setTabBounds(activeTabId, null);
     }
@@ -69,7 +78,7 @@ async function run(): Promise<void> {
   });
 
   const descriptor = await relay.start();
-  const initialTab = await tabManager.createTab('about:blank');
+  const initialTab = await tabManager.createTab('about:blank', undefined, DEFAULT_PROFILE_KEY);
   tabManager.setTabBounds(initialTab.targetId, { x: 0, y: 0, width: 1000, height: 700 });
   relay.announceTab(initialTab);
 

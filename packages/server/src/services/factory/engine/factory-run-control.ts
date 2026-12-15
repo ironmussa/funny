@@ -498,6 +498,15 @@ function reopenApproved(
     runPullHead(engine, pulled),
 ): ResultAsync<undefined, FactoryRunControlError> {
   return ResultAsync.fromSafePromise(readPullHead(run)).andThen((head) => {
+    // Which way the approval resumed the run: only the held commit goes straight back to its merge.
+    log.info('Issue factory approved run reopened', {
+      namespace: 'factory',
+      runId: run.id,
+      issue: run.issueNumber,
+      approvedSha: sha,
+      pullHead: head,
+      path: head === sha ? 'merge' : head === null ? 'retry:head-unreadable' : 'retry:head-moved',
+    });
     if (head !== sha) return reopenRun(runs, engine, run, {});
     return runs
       .reopen(run, [...run.threadIds], { keepJournal: true, anySlot: true })

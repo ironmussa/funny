@@ -126,14 +126,15 @@ export function parkedOperations() {
         // Back on its pull request, not `queued`: the merge it resumes at is
         // entered only from a state with a pull request (`STAGE_TRANSITIONS`),
         // and from `queued` the flow was refused and resumed again, forever.
-        return updateFromParked(
-          run.id,
-          { state: 'pr_open', ...reopening },
-          RETRYABLE_STATES,
-        ).andThen((reopened) =>
-          reopened
-            ? ResultAsync.fromPromise(clearJournal(), storage).map(() => 'reopened' as const)
-            : okAsync('not-reopenable' as const),
+        return (
+          updateFromParked(run.id, { state: 'pr_open', ...reopening }, RETRYABLE_STATES)
+            // Its threads leave the member's Review stage, like any other state write.
+            .andThen((reopened) => afterStateWrite(run.id, { state: 'pr_open' }, reopened))
+            .andThen((reopened) =>
+              reopened
+                ? ResultAsync.fromPromise(clearJournal(), storage).map(() => 'reopened' as const)
+                : okAsync('not-reopenable' as const),
+            )
         );
       }
       return withFreeSlot(run.factoryId, async () => {

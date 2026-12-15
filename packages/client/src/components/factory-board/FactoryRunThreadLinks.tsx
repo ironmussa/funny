@@ -5,6 +5,7 @@
  * names the threads instead of one branch.
  */
 import { MessageSquare } from 'lucide-react';
+import type { ReactNode } from 'react';
 import { useTranslation } from 'react-i18next';
 
 import { Button } from '@/components/ui/button';
@@ -16,6 +17,7 @@ import type { FactoryQueueRun } from '@/lib/api/factory';
 import { useThreadById } from '@/lib/thread-selectors';
 import { getThreadRoute } from '@/lib/thread-variant';
 import { buildPath } from '@/lib/url';
+import { cn } from '@/lib/utils';
 
 import {
   factoryRunThreadLinks,
@@ -95,6 +97,64 @@ export function FactoryRunLastThreadLink({ run }: { run: FactoryQueueRun }) {
       <TooltipContent>
         {roles[link.role]}: {thread?.title ?? t('factoryBoard.openThread', 'Open the thread')}
       </TooltipContent>
+    </Tooltip>
+  );
+}
+
+/**
+ * A card's title as the link to the run's last thread, where its live status
+ * is (the phases board); its role in the tooltip. Plain text while the run has
+ * no thread. The rest of the card opens the run's panel.
+ */
+export function FactoryRunTitleLink({
+  run,
+  className,
+  children,
+}: {
+  run: FactoryQueueRun;
+  className?: string;
+  children: ReactNode;
+}) {
+  const navigate = useStableNavigate();
+  const besideQueue = useLeftViewPath();
+  const roles = useRoleLabels();
+  const link = factoryRunLastThread(run);
+  // The text carries the caller's look; the button only makes it a link.
+  const text = (
+    <span className={cn('line-clamp-2 min-w-0 flex-1 text-left whitespace-normal', className)}>
+      {children}
+    </span>
+  );
+  if (!link) {
+    return (
+      <span className="flex" data-testid={`factory-board-open-${run.id}`}>
+        {text}
+      </span>
+    );
+  }
+  return (
+    <Tooltip>
+      <TooltipTrigger asChild>
+        <Button
+          variant="link"
+          size="inline"
+          data-testid={`factory-board-last-thread-${run.id}`}
+          onClick={(event) => {
+            // The card itself opens the run's panel.
+            event.stopPropagation();
+            navigate(
+              besideQueue(
+                buildPath(
+                  getThreadRoute({ id: link.threadId, projectId: run.projectId, isScratch: false }),
+                ),
+              ),
+            );
+          }}
+        >
+          {text}
+        </Button>
+      </TooltipTrigger>
+      <TooltipContent>{roles[link.role]}</TooltipContent>
     </Tooltip>
   );
 }

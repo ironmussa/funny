@@ -43,7 +43,7 @@ interface Props {
   onToggleSelected?: (runId: string) => void;
 }
 
-/** A column's filter chips, under its header: none on means all of them. */
+/** A column's filter chips, beside its title: none on means all of them. */
 function FilterChips<K extends string>({
   testKey,
   options,
@@ -135,7 +135,7 @@ const STOPPED_GROUPS = ['needs_you', 'waiting'] as const;
 type StoppedGroup = (typeof STOPPED_GROUPS)[number];
 const NO_GROUPS: ReadonlySet<StoppedGroup> = new Set();
 
-/** A column's header: its title and count, its meaning in the tooltip, and what goes under them. */
+/** A column's header: its title and count (its meaning in the tooltip), then its filters beside them. */
 function ColumnHeader({
   id,
   title,
@@ -151,7 +151,8 @@ function ColumnHeader({
 }) {
   return (
     <div
-      className="bg-secondary/40 flex flex-col gap-1.5 rounded-t-lg px-3 py-2"
+      // The filters beside the title; under it only when they do not fit.
+      className="bg-secondary/40 flex flex-wrap items-center gap-x-2 gap-y-1 rounded-t-lg px-3 py-2"
       data-testid={`factory-phases-header-${id}`}
     >
       <Tooltip>

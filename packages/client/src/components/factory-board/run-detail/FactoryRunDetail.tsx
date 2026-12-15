@@ -18,6 +18,7 @@ import {
   SheetTitle,
 } from '@/components/ui/sheet';
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
+import { toast } from '@/components/ui/toast';
 import { answerFactoryGate } from '@/data/factory/actions';
 import { useFactoryRunGates } from '@/data/factory/hooks';
 import type { FactoryQueueRun } from '@/lib/api/factory';
@@ -28,6 +29,7 @@ import {
   factoryRunRef,
 } from '@/lib/factory-run-labels';
 import { useThreadById } from '@/lib/thread-selectors';
+import { toastError } from '@/lib/toast-error';
 import { cn } from '@/lib/utils';
 
 import { FactoryGateCard } from '../FactoryGateCard';
@@ -313,6 +315,7 @@ function RunDetailTabs({ run }: { run: FactoryQueueRun }) {
 }
 
 function RunGates({ run }: { run: FactoryQueueRun }) {
+  const { t } = useTranslation();
   const gates = useFactoryRunGates(run.projectId, run.id);
   const [busyId, setBusyId] = useState<string | null>(null);
   if (gates.length === 0) return null;
@@ -330,7 +333,16 @@ function RunGates({ run }: { run: FactoryQueueRun }) {
       decision,
       comment,
       expectedSha: expectedSha ?? undefined,
-    });
+    })
+      .andTee(() =>
+        toast.success(
+          decision === 'approved'
+            ? t('factory.toast.gateApproved', 'Gate approved')
+            : t('factory.toast.gateRejected', 'Gate rejected'),
+        ),
+      )
+      // Without it a refused answer left the card as it was, with no word why.
+      .orTee((error) => toastError(error, 'factory'));
     setBusyId(null);
   };
   return (

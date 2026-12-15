@@ -63,6 +63,25 @@ describe('MessageThreadLink', () => {
     expect(getThread).not.toHaveBeenCalled();
   });
 
+  test('a thread shows the thread icon, not its status glyph, and it never spins', () => {
+    seedProjectThreads({
+      p1: [
+        buildThread({ id: 't1', title: 'Done', status: 'completed' }),
+        buildThread({ id: 't2', title: 'Working', status: 'running' }),
+      ],
+    });
+
+    renderLink('t1');
+    renderLink('t2');
+
+    for (const id of ['t1', 't2']) {
+      const chip = screen.getByTestId(`message-thread-link-${id}`);
+      expect(chip.querySelector('.lucide-message-square')).not.toBeNull();
+      expect(chip.querySelector('.lucide-circle-check, .lucide-check')).toBeNull();
+      expect(chip.querySelector('.animate-spin')).toBeNull();
+    }
+  });
+
   test('a click opens the thread by client-side navigation', () => {
     seedProjectThreads({ p1: [buildThread({ id: 't1', title: 'Fix the graph' })] });
     renderLink('t1');

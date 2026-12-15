@@ -13,6 +13,7 @@ import { useTranslation } from 'react-i18next';
 import { Alert, AlertDescription } from '@/components/ui/alert';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
+import { toast } from '@/components/ui/toast';
 import { saveFactorySettings, startFactoryFlowSetup } from '@/data/factory/actions';
 import { useFactoryFlowValidation, useFactorySettings } from '@/data/factory/hooks';
 import { useCanSteerProject } from '@/data/projects/hooks';
@@ -325,6 +326,8 @@ function FactoryGenerateConfigRow({
         onClick={() => {
           void startFactoryFlowSetup(projectId, flowName).then((res) => {
             if (res.isErr()) toastError(res.error);
+            else
+              toast.success(t('factory.toast.setupStarted', 'Generating the flow configuration'));
           });
         }}
       >
@@ -478,10 +481,22 @@ function ProjectFactorySettingRows({ projectId }: { projectId: string }) {
   // also after a refused save, which leaves the row (and its updatedAt) unchanged.
   const [revision, setRevision] = useState(0);
   const [saveError, setSaveError] = useState<string | null>(null);
+  // Running / paused as the member set it, until the server answers: turning
+  // the factory on checks the flow on the server, which takes a few seconds.
+  const [pendingEnabled, setPendingEnabled] = useState<boolean | null>(null);
 
   const saveNow = (input: Omit<SaveFactorySettingsInput, 'projectId'>) => {
     setSaveError(null);
     return saveFactorySettings({ projectId, ...input })
+      .andTee((saved) => {
+        // Only the switch says so: the other rows save as they are edited.
+        if (input.enabled === (settings?.enabled ?? false)) return;
+        toast.success(
+          saved.enabled
+            ? t('factory.toast.running', 'Factory running')
+            : t('factory.toast.paused', 'Factory paused'),
+        );
+      })
       .orTee((error) => {
         setSaveError(error.friendlyMessage ?? error.message);
         toastError(error, 'factory');
@@ -499,6 +514,11 @@ function ProjectFactorySettingRows({ projectId }: { projectId: string }) {
   const flowValidation = useFactoryFlowValidation(projectId, flowName, true, form.stepOverrides);
   const { validation } = flowValidation;
 
+  const setEnabled = (next: boolean) => {
+    setPendingEnabled(next);
+    void saveNow({ enabled: next }).finally(() => setPendingEnabled(null));
+  };
+
   const setLabel = (value: string) => {
     const next = changedText(value, label);
     if (next) save({ enabled, label: next });
@@ -507,10 +527,10 @@ function ProjectFactorySettingRows({ projectId }: { projectId: string }) {
   return (
     <>
       <FactoryStatusRows
-        enabled={enabled}
+        enabled={pendingEnabled ?? enabled}
         blockedReason={enableBlockedReason(t, flowName, flowValidation)}
         saveError={saveError}
-        onEnabled={(value) => save({ enabled: value === 'on' })}
+        onEnabled={(value) => setEnabled(value === 'on')}
       />
       {validation?.ok && !validation.proofReady && (
         <FactoryGenerateConfigRow projectId={projectId} flowName={flowName} />

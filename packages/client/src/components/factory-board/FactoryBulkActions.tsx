@@ -15,7 +15,9 @@ import { ConfirmDialog } from '@/components/ConfirmDialog';
 import { useFactoryRetry } from '@/components/thread/FactoryRetryDialog';
 import { canRetryFactoryRun, canStopFactoryRun } from '@/components/thread/FactoryRunControls';
 import { Button } from '@/components/ui/button';
+import { toast } from '@/components/ui/toast';
 import { controlFactoryRun } from '@/data/factory/actions';
+import i18n from '@/i18n/config';
 import type { FactoryQueueRun } from '@/lib/api/factory';
 import { metric } from '@/lib/telemetry';
 import { toastError } from '@/lib/toast-error';
@@ -59,6 +61,15 @@ async function stopBulk(runs: readonly FactoryQueueRun[]): Promise<void> {
   });
   // One toast for the batch, not one per run.
   if (errors[0]) toastError(errors[0], 'factory');
+  const stopped = runs.length - errors.length;
+  if (stopped > 0) {
+    toast.success(
+      i18n.t('factory.toast.stoppedCount', {
+        count: stopped,
+        defaultValue: '{{count}} runs stopped',
+      }),
+    );
+  }
 }
 
 export function FactoryBulkActions({

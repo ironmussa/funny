@@ -78,7 +78,6 @@ export const Thread: StoryObj<typeof ThreadChip> = {
   render: (args) => <ThreadChip {...args} />,
   args: {
     label: 'Fix the commit graph',
-    status: 'completed',
     href: '/threads?thread=t1',
     onClick: fn(),
     title: 'Fix the commit graph · Done',
@@ -91,7 +90,7 @@ export const ThreadInverse: StoryObj<typeof ThreadChip> = {
       <ThreadChip {...args} />
     </div>
   ),
-  args: { ...Thread.args, status: 'running', variant: 'inverse' },
+  args: { ...Thread.args, variant: 'inverse' },
 };
 
 // ── SymbolChip ───────────────────────────────────────────────────

@@ -12,6 +12,7 @@ import { useTranslation } from 'react-i18next';
 
 import { ConfirmDialog } from '@/components/ConfirmDialog';
 import { Button } from '@/components/ui/button';
+import { toast } from '@/components/ui/toast';
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip';
 import { emptyFactory } from '@/data/factory/actions';
 import type { FactoryQueueRun } from '@/lib/api/factory';
@@ -56,7 +57,15 @@ export function FactoryQueueActions({
   const toStop = projectsToEmpty(runs, projectFilter, 'stop-all');
   const empty = (action: EmptyAction, projectIds: string[]) => {
     for (const projectId of projectIds) {
-      void emptyFactory(action, projectId).orTee((error) => toastError(error, 'factory'));
+      void emptyFactory(action, projectId)
+        .andTee(() =>
+          toast.success(
+            action === 'stop-all'
+              ? t('factory.toast.allStopped', 'Factory runs stopped')
+              : t('factory.toast.queueCleared', 'Queue cleared'),
+          ),
+        )
+        .orTee((error) => toastError(error, 'factory'));
     }
   };
   const stopDescription =

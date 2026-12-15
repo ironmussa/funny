@@ -15,8 +15,10 @@ import { useCallback, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 
 import { ConfirmDialog } from '@/components/ConfirmDialog';
+import { toast } from '@/components/ui/toast';
 import { WithTooltip } from '@/components/ui/tooltip';
 import { retryFactoryRun } from '@/data/factory/actions';
+import i18n from '@/i18n/config';
 import { metric } from '@/lib/telemetry';
 import { toastError } from '@/lib/toast-error';
 
@@ -64,6 +66,15 @@ async function retryEach(
   });
   // One toast for the batch, not one per run.
   if (batch.errors[0]) toastError(batch.errors[0], 'factory');
+  const retried = targets.length - batch.errors.length - batch.blocked.length;
+  if (retried > 0) {
+    toast.success(
+      i18n.t('factory.toast.retriedCount', {
+        count: retried,
+        defaultValue: '{{count}} runs retried',
+      }),
+    );
+  }
   return batch;
 }
 

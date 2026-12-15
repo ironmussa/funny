@@ -6,13 +6,14 @@ import { CircleCheck, CircleDot } from 'lucide-react';
 import { useCallback, useMemo, useState, type ReactNode } from 'react';
 import { Trans, useTranslation } from 'react-i18next';
 
+import { AuthorBadge } from '@/components/AuthorBadge';
 import { GitHubProjectGate } from '@/components/GitHubProjectGate';
 import { IssueLabelBadges, IssueLinkBadges } from '@/components/IssueBadges';
+import { IssueChip } from '@/components/IssueChip';
 import { IssueDetailDialog } from '@/components/IssueDetailDialog';
 import {
   canSelectIssue,
   canSendIssue,
-  IssueFactoryStatus,
   IssuesFactoryUnavailable,
   IssueSelectToggle,
   useIssueFactory,
@@ -718,7 +719,6 @@ function IssueRow({
   onToggleLabel: (name: string) => void;
 }) {
   const { t } = useTranslation();
-  const factoryRun = factory.active ? factory.latestRun.get(issue.number) : undefined;
   const titleRanges = useMemo(
     () => issueTitleHighlights(issue.title, highlight, highlightCaseSensitive),
     [issue.title, highlight, highlightCaseSensitive],
@@ -741,17 +741,18 @@ function IssueRow({
         <IssueStateIcon state={issue.state} className="icon-sm mt-[3px] shrink-0" />
       )}
       <div className="flex min-w-0 flex-1 flex-col gap-0.5">
-        {/* The number, a link to the issue on GitHub, then the title… */}
+        {/* The number as the issue chip (its arrow opens GitHub), then the title… */}
         <p className="min-w-0 leading-5">
-          <a
-            href={issue.html_url}
-            target="_blank"
-            rel="noopener noreferrer"
-            className="text-muted-foreground hover:text-foreground mr-1.5 font-mono tabular-nums hover:underline"
-            data-testid={`issue-number-${issue.number}`}
-          >
-            #{issue.number}
-          </a>
+          <span className="mr-1.5 inline-flex align-text-bottom">
+            <IssueChip
+              projectId={projectId}
+              number={issue.number}
+              closed={issue.state === 'closed'}
+              githubUrl={issue.html_url}
+              showStateIcon={false}
+              data-testid={`issue-number-${issue.number}`}
+            />
+          </span>
           <button
             type="button"
             onClick={() => onOpen(issue)}
@@ -764,12 +765,12 @@ function IssueRow({
             <HighlightText text={issue.title} ranges={titleRanges} />
           </button>
         </p>
-        {/* …then who opened it and when, as plain text, and its labels right after. */}
+        {/* …then who opened it (the author chip) and when, and its labels right after. */}
         <div
           className="text-muted-foreground flex flex-wrap items-center gap-1.5 text-xs"
           data-testid={`issue-meta-${issue.number}`}
         >
-          <span className="min-w-0">
+          <span className="flex min-w-0 items-center gap-1">
             {issue.user ? (
               <Trans
                 i18nKey="issues.openedBy"
@@ -777,15 +778,13 @@ function IssueRow({
                 values={{ time: timeAgo(issue.created_at, now) }}
                 components={{
                   author: (
-                    <a
-                      href={`https://github.com/${encodeURIComponent(issue.user.login)}`}
-                      target="_blank"
-                      rel="noopener noreferrer"
-                      className="hover:text-foreground hover:underline"
+                    <AuthorBadge
+                      name={issue.user.login}
+                      avatarUrl={issue.user.avatar_url}
+                      githubLogin={issue.user.login}
+                      className="shrink-0"
                       data-testid={`issue-author-${issue.number}`}
-                    >
-                      {issue.user.login}
-                    </a>
+                    />
                   ),
                 }}
               />
@@ -809,26 +808,13 @@ function IssueRow({
             </span>
           )}
         </div>
-        {/* funny's own: the linked branch and pull request… */}
+        {/* funny's own: the linked branch and pull request. */}
         <div
           className="mt-1 flex flex-wrap items-center gap-1.5 empty:hidden"
           data-testid={`issue-links-${issue.number}`}
         >
           <IssueLinkBadges issue={issue} projectId={projectId} />
         </div>
-        {/* …and the issue's state in the factory. */}
-        {factoryRun && (
-          <div
-            className="mt-1 flex items-center gap-1.5"
-            data-testid={`issue-factory-line-${issue.number}`}
-          >
-            <IssueFactoryStatus
-              projectId={projectId}
-              run={factoryRun}
-              position={factory.queuePosition.get(issue.number)}
-            />
-          </div>
-        )}
       </div>
     </div>
   );

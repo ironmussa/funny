@@ -1,10 +1,8 @@
-import type { ThreadStatus } from '@funny/shared';
 import { Code2, ExternalLink, FileText, FolderOpen, MessageSquare, X, Zap } from 'lucide-react';
 import type { ComponentType, MouseEvent, ReactNode } from 'react';
 
 import { Spinner } from '@/components/ui/spinner';
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip';
-import { statusConfig } from '@/lib/thread-utils';
 import { cn } from '@/lib/utils';
 
 export type ChipVariant = 'default' | 'inverse';
@@ -306,8 +304,6 @@ export function AttachmentChip({
 interface ThreadChipProps {
   /** The thread's title, or its id while the thread is read. */
   label: string;
-  /** The thread's status; none while it is read. */
-  status?: ThreadStatus;
   /** In-app path of the thread. */
   href: string;
   onClick: (event: MouseEvent<HTMLAnchorElement>) => void;
@@ -319,10 +315,13 @@ interface ThreadChipProps {
   'data-testid'?: string;
 }
 
-/** Chip for a link to a funny thread: its status glyph and title, opening it inside the app. */
+/**
+ * Chip for a link to a funny thread: the thread icon (the one the factory's
+ * thread links use) in the text's color, and its title, opening it inside the
+ * app. Its status is in the tooltip.
+ */
 export function ThreadChip({
   label,
-  status,
   href,
   onClick,
   title,
@@ -331,18 +330,11 @@ export function ThreadChip({
   className,
   'data-testid': testId = 'thread-chip',
 }: ThreadChipProps) {
-  const glyph = status ? statusConfig[status] : undefined;
-  const StatusIcon = glyph?.icon ?? MessageSquare;
-  const iconClassName = cn('icon-xs shrink-0', glyph?.className);
   return (
     <Chip
       label={
         <>
-          {glyph?.spinner ? (
-            <Spinner icon={StatusIcon} size="3" tone={glyph.spinner} aria-hidden />
-          ) : (
-            <StatusIcon className={iconClassName} aria-hidden={true} />
-          )}
+          <MessageSquare className="icon-xs shrink-0" aria-hidden={true} />
           <span className="max-w-[24ch] truncate">{label}</span>
         </>
       }

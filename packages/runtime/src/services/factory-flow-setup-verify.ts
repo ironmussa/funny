@@ -37,7 +37,7 @@ import { log } from '../lib/logger.js';
 import {
   fillCommand,
   inconclusiveBaseFailure,
-  matchesGlob,
+  matchesGlobList,
   runShellCommand,
   type ProofRule,
   type RunOutcome,
@@ -187,10 +187,6 @@ const defaultDeps: VerifyFlowSetupDeps = {
   readPostCreate: (wt) => readProjectConfig(wt)?.postCreate ?? [],
   writeCanaryFile: defaultWriteCanaryFile,
 };
-
-function matchesAnyGlob(file: string, patterns: string[]): boolean {
-  return patterns.some((p) => matchesGlob(file, p));
-}
 
 function outputNamesFile(output: string, filePath: string, cwd?: string): boolean {
   if (!output) return false;
@@ -390,10 +386,10 @@ function canaryForRule(
   if (missing) return refuse(missing);
   const canary = rc.canaryByRule.get(ruleIndex);
   if (!canary) return refuse('No passing/failing canary pair provided for this rule');
-  if (!matchesAnyGlob(canary.passingPath, rule.globs)) {
+  if (!matchesGlobList(canary.passingPath, rule.globs)) {
     return refuse(`Passing canary "${canary.passingPath}" does not match rule globs`);
   }
-  if (!matchesAnyGlob(canary.failingPath, rule.globs)) {
+  if (!matchesGlobList(canary.failingPath, rule.globs)) {
     return refuse(`Failing canary "${canary.failingPath}" does not match rule globs`);
   }
   return { ok: true, canary };
@@ -463,8 +459,8 @@ function existingCandidates(a: RuleAttempt): string[] {
       (file) =>
         !rc.canaryPaths.has(file) &&
         !rc.infraSet.has(file) &&
-        !matchesAnyGlob(file, rc.supportGlobs) &&
-        matchesAnyGlob(file, rule.globs),
+        !matchesGlobList(file, rc.supportGlobs) &&
+        matchesGlobList(file, rule.globs),
     )
     .slice(0, MAX_EXISTING_CANDIDATES);
 }

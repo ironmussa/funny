@@ -11,6 +11,7 @@ import { useTranslation } from 'react-i18next';
 
 import { Alert, AlertDescription } from '@/components/ui/alert';
 import { Button } from '@/components/ui/button';
+import { toast } from '@/components/ui/toast';
 import { closeFactoryIncident } from '@/data/factory/actions';
 import type { FactorySettings } from '@/lib/api/factory';
 import { toastError } from '@/lib/toast-error';
@@ -93,6 +94,7 @@ export function ProjectFactoryIncident({
   const close = () => {
     setClosing(true);
     void closeFactoryIncident(projectId)
+      .andTee(() => toast.success(t('factory.toast.incidentClosed', 'Incident closed')))
       .orTee((error) => toastError(error, 'factory'))
       .match(
         () => setClosing(false),

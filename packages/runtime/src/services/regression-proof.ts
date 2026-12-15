@@ -139,15 +139,28 @@ export function matchesGlob(file: string, pattern: string): boolean {
   return new RegExp(`^${source}$`).test(file);
 }
 
-function matchesAnyGlob(file: string, patterns: string[]): boolean {
-  return patterns.some((p) => matchesGlob(file, p));
+/**
+ * Whether `file` matches a glob list: a `!` pattern excludes what it matches,
+ * so the file must match a plain pattern and no `!` one. A list of `!`
+ * patterns only matches nothing.
+ */
+export function matchesGlobList(file: string, patterns: string[]): boolean {
+  let included = false;
+  for (const pattern of patterns) {
+    if (pattern.startsWith('!')) {
+      if (matchesGlob(file, pattern.slice(1))) return false;
+    } else if (!included && matchesGlob(file, pattern)) {
+      included = true;
+    }
+  }
+  return included;
 }
 
 function assignFilesToRules(files: string[], rules: ProofRule[]): Map<ProofRule, string[]> {
   const assignments = new Map<ProofRule, string[]>();
   for (const rule of rules) assignments.set(rule, []);
   for (const file of files) {
-    const rule = rules.find((r) => matchesAnyGlob(file, r.globs));
+    const rule = rules.find((r) => matchesGlobList(file, r.globs));
     if (rule) assignments.get(rule)!.push(file);
   }
   return assignments;
@@ -494,7 +507,7 @@ async function proveBase(run: ProofRun, plan: ProofPlan): Promise<Outcome> {
   const supportGlobs =
     run.request.supportGlobs.length > 0 ? run.request.supportGlobs : DEFAULT_SUPPORT_GLOBS;
   const supportFiles = plan.changed.filter(
-    (f) => !context.files.includes(f) && matchesAnyGlob(f, supportGlobs),
+    (f) => !context.files.includes(f) && matchesGlobList(f, supportGlobs),
   );
   const base = await run.checkout(context.baseSha, 'base', [...context.files, ...supportFiles]);
   if (!base.ok) {

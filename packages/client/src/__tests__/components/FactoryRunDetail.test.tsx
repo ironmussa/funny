@@ -5,8 +5,9 @@
 import { beforeEach, describe, expect, mock, test, vi } from 'bun:test';
 
 import type { FactoryIncident, FactoryReviewVerdict } from '@funny/shared/contracts/factory';
+import type { FactoryGateAnswer } from '@funny/shared/contracts/factory-gates';
 import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
-import { okAsync } from 'neverthrow';
+import { errAsync, okAsync } from 'neverthrow';
 import { useEffect } from 'react';
 import { MemoryRouter, useLocation } from 'react-router-dom';
 
@@ -20,12 +21,27 @@ const mocks = ((): {
   incidents: Record<string, FactoryIncident>;
   threads: Record<string, { id: string; title: string }>;
   approveSpec: ReturnType<typeof vi.fn>;
-} => ({ queue: [], navigate: vi.fn(), incidents: {}, threads: {}, approveSpec: vi.fn() }))();
+  gates: FactoryGateAnswer[];
+  answerGate: ReturnType<typeof vi.fn>;
+  toastSuccess: ReturnType<typeof vi.fn>;
+  toastError: ReturnType<typeof vi.fn>;
+} => ({
+  queue: [],
+  navigate: vi.fn(),
+  incidents: {},
+  threads: {},
+  approveSpec: vi.fn(),
+  gates: [],
+  answerGate: vi.fn(),
+  toastSuccess: vi.fn(),
+  toastError: vi.fn(),
+}))();
 
 mock.module('@/data/factory/hooks', () => ({
   useFactoryQueueRuns: () => mocks.queue,
   useFactoryQueueLanes: () => [],
   usePendingApprovalRequestOfRun: () => null,
+  useFactoryRunGates: () => mocks.gates,
   useFactorySettings: (projectId: string) =>
     mocks.incidents[projectId] ? { incident: mocks.incidents[projectId] } : null,
 }));
@@ -48,10 +64,16 @@ mock.module('@/data/factory/actions', () => ({
     return okAsync(null);
   },
   reopenFactorySpec: () => okAsync(null),
+  answerFactoryGate: (...args: unknown[]) => mocks.answerGate(...args),
+}));
+mock.module('@/components/ui/toast', () => ({
+  toast: { success: (...args: unknown[]) => mocks.toastSuccess(...args), error: vi.fn() },
 }));
 mock.module('@/hooks/use-stable-navigate', () => ({ useStableNavigate: () => mocks.navigate }));
 mock.module('@/hooks/use-minute-tick', () => ({ useMinuteTick: () => Date.now() }));
-mock.module('@/lib/toast-error', () => ({ toastError: vi.fn() }));
+mock.module('@/lib/toast-error', () => ({
+  toastError: (...args: unknown[]) => mocks.toastError(...args),
+}));
 mock.module('react-i18next', () => ({
   useTranslation: () => ({
     t: (
@@ -116,7 +138,50 @@ beforeEach(() => {
   mocks.queue = [];
   mocks.navigate = vi.fn();
   mocks.incidents = {};
+  mocks.gates = [];
+  mocks.answerGate = vi.fn();
+  mocks.toastSuccess = vi.fn();
+  mocks.toastError = vi.fn();
   location = '';
+});
+
+describe('answering a gate', () => {
+  const openGate: FactoryGateAnswer = {
+    id: 'g1',
+    runId: 'r1',
+    stepId: 'approve',
+    visit: '1',
+    message: 'Ship it?',
+    state: 'open',
+    headSha: null,
+    answeredBy: null,
+    comment: null,
+    openedAt: new Date().toISOString(),
+    expiresAt: null,
+    answeredAt: null,
+  };
+
+  test('says so when the answer is recorded', async () => {
+    mocks.gates = [openGate];
+    mocks.answerGate.mockReturnValue(okAsync({ ...openGate, state: 'approved' }));
+    renderBody(queueRun({ state: 'merging' }));
+    fireEvent.click(screen.getByTestId('factory-gate-approve'));
+    await act(async () => {});
+    expect(mocks.toastSuccess).toHaveBeenCalledWith('Gate approved');
+    expect(mocks.toastError).not.toHaveBeenCalled();
+  });
+
+  test('shows why when the server refuses the answer', async () => {
+    mocks.gates = [openGate];
+    mocks.answerGate.mockReturnValue(
+      errAsync({ type: 'CONFLICT', message: 'Gate already answered' }),
+    );
+    renderBody(queueRun({ state: 'merging' }));
+    fireEvent.click(screen.getByTestId('factory-gate-reject'));
+    await act(async () => {});
+    expect(mocks.toastError).toHaveBeenCalled();
+    expect(mocks.toastSuccess).not.toHaveBeenCalled();
+  });
 });
 
 describe('the panel content', () => {

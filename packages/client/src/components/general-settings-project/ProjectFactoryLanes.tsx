@@ -22,6 +22,7 @@ import { LanePrBadge, laneSyncIsOffered } from '@/components/factory-board/LaneP
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { LabelBadge } from '@/components/ui/label-badge';
+import { toast } from '@/components/ui/toast';
 import { removeFactoryLane, syncFactoryLane } from '@/data/factory/actions';
 import { useFactoryLanes } from '@/data/factory/hooks';
 import type { SaveFactorySettingsInput } from '@/lib/api/factory';
@@ -158,6 +159,7 @@ function LaneRow({ projectId, lane }: { projectId: string; lane: FactoryLane }) 
   const remove = () => {
     setBusy('remove');
     void removeFactoryLane(projectId, lane.name)
+      .andTee(() => toast.success(t('factory.toast.laneRemoved', 'Lane removed')))
       .orTee((error) => toastError(error, 'factory'))
       .match(
         () => setBusy(null),

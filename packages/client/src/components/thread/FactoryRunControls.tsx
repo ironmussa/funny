@@ -17,6 +17,7 @@ import { useTranslation } from 'react-i18next';
 import { ConfirmDialog } from '@/components/ConfirmDialog';
 import { PRBadge } from '@/components/PRBadge';
 import { Button } from '@/components/ui/button';
+import { toast } from '@/components/ui/toast';
 import {
   approveFactoryMerge,
   closeFactoryReplacedPr,
@@ -108,9 +109,9 @@ function useSplitAction(projectId: string, run: FactoryRun): OfferedAction {
   const parts = factoryRunSplitParts(run);
   if (parts.length === 0) return { action: null, dialog: null };
   const split = () =>
-    void controlFactoryRun('split', projectId, run.id).orTee((error) =>
-      toastError(error, 'factory'),
-    );
+    void controlFactoryRun('split', projectId, run.id)
+      .andTee(() => toast.success(t('factory.toast.split', 'Run split')))
+      .orTee((error) => toastError(error, 'factory'));
   const dialog = (
     <ConfirmDialog
       open={confirmingSplit}
@@ -163,9 +164,15 @@ function useLintCleanupAction(projectId: string, run: FactoryRun): OfferedAction
   const { t } = useTranslation();
   const [confirmingLint, setConfirmingLint] = useState(false);
   const markLintCleanup = (on: boolean) =>
-    void setFactoryRunLintCleanup(projectId, run.id, on).orTee((error) =>
-      toastError(error, 'factory'),
-    );
+    void setFactoryRunLintCleanup(projectId, run.id, on)
+      .andTee(() =>
+        toast.success(
+          on
+            ? t('factory.toast.lintCleanupOn', 'Marked as lint cleanup')
+            : t('factory.toast.lintCleanupOff', 'No longer a lint cleanup'),
+        ),
+      )
+      .orTee((error) => toastError(error, 'factory'));
   const dialog = (
     <ConfirmDialog
       open={confirmingLint}
@@ -237,7 +244,9 @@ function useArchiveAction(projectId: string, run: FactoryRun): OfferedAction {
         onCancel={() => setConfirming(false)}
         onConfirm={() => {
           setConfirming(false);
-          void markFactoryRunDone(projectId, run.id).orTee((error) => toastError(error, 'factory'));
+          void markFactoryRunDone(projectId, run.id)
+            .andTee(() => toast.success(t('factory.toast.archived', 'Run archived')))
+            .orTee((error) => toastError(error, 'factory'));
         }}
       />
     ),
@@ -270,9 +279,9 @@ function useStopAction(projectId: string, run: FactoryRun): OfferedAction {
         onCancel={() => setConfirming(false)}
         onConfirm={() => {
           setConfirming(false);
-          void controlFactoryRun('stop', projectId, run.id).orTee((error) =>
-            toastError(error, 'factory'),
-          );
+          void controlFactoryRun('stop', projectId, run.id)
+            .andTee(() => toast.success(t('factory.toast.stopped', 'Run stopped')))
+            .orTee((error) => toastError(error, 'factory'));
         }}
       />
     ),
@@ -292,7 +301,9 @@ function useHoldAction(projectId: string, run: FactoryRun): OfferedAction {
         id: 'release',
         label: t('factory.release', 'Release'),
         run: () =>
-          void releaseFactoryRun(projectId, run.id).orTee((error) => toastError(error, 'factory')),
+          void releaseFactoryRun(projectId, run.id)
+            .andTee(() => toast.success(t('factory.toast.released', 'Run sent back to the queue')))
+            .orTee((error) => toastError(error, 'factory')),
       },
       dialog: null,
     };
@@ -307,9 +318,9 @@ function useHoldAction(projectId: string, run: FactoryRun): OfferedAction {
         issueNumber={run.issueNumber}
         onConfirm={(reason) => {
           setAsking(false);
-          void holdFactoryRun(projectId, run.id, reason).orTee((error) =>
-            toastError(error, 'factory'),
-          );
+          void holdFactoryRun(projectId, run.id, reason)
+            .andTee(() => toast.success(t('factory.toast.held', 'Run put on hold')))
+            .orTee((error) => toastError(error, 'factory'));
         }}
       />
     ),
@@ -334,9 +345,9 @@ function useCloseReplacedPrAction(
   }
   const newerPr = replacedBy?.prUrl ? pullRequestNumber(replacedBy.prUrl) : null;
   const close = () =>
-    void closeFactoryReplacedPr(projectId, run.id, prNumber).orTee((error) =>
-      toastError(error, 'factory'),
-    );
+    void closeFactoryReplacedPr(projectId, run.id, prNumber)
+      .andTee(() => toast.success(t('factory.toast.prClosed', 'Pull request closed')))
+      .orTee((error) => toastError(error, 'factory'));
   const dialog = (
     <ConfirmDialog
       open={confirming}
@@ -383,10 +394,12 @@ function useApproveMergeAction(projectId: string, run: FactoryRun): OfferedActio
   const [confirmingMerge, setConfirmingMerge] = useState(false);
   // The commit the dialog names is the one approved: the server refuses another.
   const approve = () =>
-    void approveFactoryMerge(projectId, run.id, run.risk?.headSha ?? '').orTee((error) =>
-      // Its conflict has its own message: the run is held on another commit now.
-      toastError(error, 'factoryApprove'),
-    );
+    void approveFactoryMerge(projectId, run.id, run.risk?.headSha ?? '')
+      .andTee(() => toast.success(t('factory.toast.mergeApproved', 'Merge approved')))
+      .orTee((error) =>
+        // Its conflict has its own message: the run is held on another commit now.
+        toastError(error, 'factoryApprove'),
+      );
   const awaitsApproval = isFactoryRunAwaitingMergeApproval(run);
   const reasons = (run.risk?.reasons ?? []).map(displayRiskReason);
   const dialog = awaitsApproval ? (

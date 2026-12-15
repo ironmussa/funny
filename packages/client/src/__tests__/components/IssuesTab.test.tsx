@@ -216,7 +216,8 @@ describe('IssuesTab remote checks', () => {
     );
     const view = renderWithProviders(<IssuesTab visible />);
     expect(await screen.findByTestId('issue-item-1')).toHaveTextContent('Fix connection');
-    const githubLink = screen.getByTestId('issue-number-1');
+    // The issue chip's arrow links to the issue on GitHub.
+    const githubLink = screen.getByTestId('issue-number-1-external');
     expect(githubLink).toHaveAttribute('href', 'https://github.com/acme/repo/issues/1');
     expect(githubLink).toHaveAttribute('target', '_blank');
     await waitFor(() => expect(apiMock.githubIssuesEnriched).toHaveBeenCalled());
@@ -329,19 +330,22 @@ describe('IssuesTab remote checks', () => {
     expect(meta).toContainElement(tags);
     expect(tags).not.toHaveClass('ml-auto');
     expect(tags).toHaveClass('flex', 'gap-1');
-    // Who opened it is plain text, as on GitHub: no chips, no avatar.
-    expect(meta).toHaveTextContent(/^octo opened \S+ agoready-for-agent$/);
-    expect(within(meta).queryByTestId('author-badge')).toBeNull();
+    // Who opened it is the author chip, linking to their GitHub profile.
+    expect(meta).toHaveTextContent(/octo\s*opened \S+ ago\s*ready-for-agent$/);
     const author = within(meta).getByTestId('issue-author-8');
+    expect(author).toHaveAttribute('data-variant', 'badge');
     expect(author).toHaveTextContent('octo');
     expect(author).toHaveAttribute('href', 'https://github.com/octo');
     expect(author).toHaveAttribute('target', '_blank');
-    // The number opens the title, linking to the issue on GitHub; the meta line has no chip.
+    // The number is the issue chip and opens the title; its arrow links to GitHub.
     const number = screen.getByTestId('issue-number-8');
     expect(meta).not.toContainElement(number);
     expect(screen.getByTestId('issue-title-8').parentElement).toContainElement(number);
     expect(number).toHaveTextContent('#8');
-    expect(number).toHaveAttribute('href', 'https://github.com/acme/repo/issues/8');
+    expect(screen.getByTestId('issue-number-8-external')).toHaveAttribute(
+      'href',
+      'https://github.com/acme/repo/issues/8',
+    );
     // The row shows no comment counter, even for an issue with comments.
     expect(screen.queryByTestId('issue-comments-8')).toBeNull();
   });
@@ -637,31 +641,19 @@ describe('IssuesTab and the issue factory', () => {
     expect(apiMock.githubAddIssueLabels).not.toHaveBeenCalled();
   });
 
-  test('an issue in the factory shows its state instead of a checkbox', async () => {
+  test('an issue in the factory has no checkbox and no factory state chip', async () => {
     factory.runs = [
       factoryRun({ id: 'a', issueNumber: 1, state: 'waiting_ci' }),
       factoryRun({ id: 'b', issueNumber: 2, state: 'requested', threadIds: [], queueOrder: 4 }),
     ];
-    showIssues([issue(1), issue(2)]);
+    showIssues([issue(1), issue(2), issue(3)]);
 
-    const status = await screen.findByTestId('issue-factory-status-1');
-    expect(status).toHaveTextContent('Waiting for CI');
-    // The factory state has its own line and icon, apart from the GitHub labels.
-    expect(
-      within(screen.getByTestId('issue-factory-line-1')).getByTestId('issue-factory-status-1'),
-    ).toBe(status);
-    expect(status.querySelector('svg')).not.toBeNull();
-    // …not on the title line, where the GitHub labels are.
-    expect(screen.getByTestId('issue-title-1').parentElement).not.toContainElement(status);
-    expect(screen.queryByTestId('issue-select-1')).toBeNull();
-    expect(screen.getByTestId('issue-factory-thread-1')).toHaveAttribute(
-      'href',
-      expect.stringContaining('t1'),
-    );
-    expect(screen.getByTestId('issue-factory-status-2')).toHaveTextContent('In queue · #1');
-
-    fireEvent.click(screen.getByTestId('issue-factory-cancel-2'));
-    expect(factory.control).toHaveBeenCalledWith('stop', 'project-1', 'b');
+    await screen.findByTestId('issue-select-3');
+    for (const n of [1, 2]) {
+      expect(screen.queryByTestId(`issue-select-${n}`)).toBeNull();
+      expect(screen.queryByTestId(`issue-factory-line-${n}`)).toBeNull();
+      expect(screen.queryByTestId(`issue-factory-status-${n}`)).toBeNull();
+    }
   });
 
   test('a paused factory disables the send and says why', async () => {
@@ -695,25 +687,6 @@ describe('IssuesTab and the issue factory', () => {
     expect(screen.getByTestId('issues-factory-warning')).toHaveTextContent('#1');
     expect(screen.getByTestId('issues-factory-send')).toBeEnabled();
   });
-  test('a queued issue blocked by an issue outside the factory offers to send it', async () => {
-    factory.runs = [
-      factoryRun({
-        id: 'b',
-        issueNumber: 2,
-        state: 'requested',
-        threadIds: [],
-        queueOrder: 1,
-        flowName: 'issue-to-pr',
-        waitReason: { kind: 'blocker-not-sent', blockers: [1] },
-      }),
-    ];
-    showIssues([issue(1), issue(2)]);
-
-    fireEvent.click(await screen.findByTestId('issue-factory-send-blockers-2'));
-
-    expect(factory.send).toHaveBeenCalledWith('project-1', [1], 'issue-to-pr');
-  });
-
   test('a send takes at most 50 issues: past that, a checkbox adds nothing', async () => {
     showIssues(Array.from({ length: 51 }, (_, i) => issue(i + 1)));
     await screen.findByTestId('issue-select-1');

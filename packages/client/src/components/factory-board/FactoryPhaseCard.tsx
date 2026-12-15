@@ -4,8 +4,8 @@
  * then its number, the stage when the column does not say it, the pull request
  * and how long it has been where it is. A stopped run (the Stopped column) adds
  * a line with Needs you or Waiting and where and why it stopped. The action
- * buttons (approve and merge) go last; the rest of the run's actions and its
- * threads are in the menu, the branches and the threads' details in the run's
+ * buttons (approve and merge) go last. The footer links the run's last thread
+ * (its live status); the rest of the run's actions and its threads are in the menu, the branches and the threads' details in the run's
  * panel.
  */
 import { memo, useState } from 'react';
@@ -37,6 +37,7 @@ import {
   withThreadItems,
 } from './FactoryRunCard';
 import { FactoryRunStatus, type FactoryRunSelectionProps } from './FactoryRunStatus';
+import { FactoryRunLastThreadLink } from './FactoryRunThreadLinks';
 import {
   type FactoryRunAttention,
   type FactoryRunPlacement,
@@ -174,6 +175,8 @@ export const FactoryPhaseCard = memo(function FactoryPhaseCard({
           <>
             <FactoryRunIssueChip run={run} />
             {place.attention === 'moving' && <PhaseStageChip run={run} place={place} />}
+            {/* The run's last thread: where its live status is. */}
+            <FactoryRunLastThreadLink run={run} />
             <PhasePrBadge run={run} />
           </>
         }

@@ -14,6 +14,7 @@ import { DockviewLayout, type WorkbenchToolsSpec } from '@/components/DockviewLa
 import { ErrorBoundary } from '@/components/ErrorBoundary';
 import { FullScreenViewContent } from '@/components/FullScreenViewContent';
 import { OverlayDialogs } from '@/components/OverlayDialogs';
+import { RenderProfiler } from '@/components/RenderProfiler';
 import { ReviewPaneStateProvider } from '@/components/review-pane/ReviewPaneStateContext';
 import { RunnerOnboardingBanner } from '@/components/RunnerOnboardingBanner';
 import { useTerminalDockview } from '@/components/terminal/TerminalDockview';
@@ -234,7 +235,9 @@ function LeftSidebar() {
     return (
       <ErrorBoundary area="sidebar">
         <Suspense fallback={<SidebarPlaceholder />}>
-          <AppSidebar />
+          <RenderProfiler surface="sidebar">
+            <AppSidebar />
+          </RenderProfiler>
         </Suspense>
       </ErrorBoundary>
     );
@@ -262,14 +265,16 @@ function ThreadPanel({ showHeader, children }: { showHeader: boolean; children: 
     <div className="group/thread-panel flex h-full w-full flex-col">
       {showHeader && (
         <ErrorBoundary area="project-header">
-          <ProjectHeader
-            trailing={
-              <>
-                <WorkbenchToggle />
-                <CloseBesideBoardButton />
-              </>
-            }
-          />
+          <RenderProfiler surface="project-header">
+            <ProjectHeader
+              trailing={
+                <>
+                  <WorkbenchToggle />
+                  <CloseBesideBoardButton />
+                </>
+              }
+            />
+          </RenderProfiler>
         </ErrorBoundary>
       )}
       <div className="min-h-0 flex-1">{children}</div>
@@ -303,29 +308,33 @@ function WorkbenchToolPanel({
   if (!tool) return null;
   if (tool.legacyReviewTab) {
     return (
-      <ErrorBoundary area={`review-${tool.legacyReviewTab}`}>
-        <ReviewTabPanel
-          ready={ready}
-          hasContext={hasContext}
-          needsThread={!hasThreadGit && toolNeedsThread(view, toolId)}
-        >
-          {renderToolContent(toolId, instanceId)}
-        </ReviewTabPanel>
-      </ErrorBoundary>
+      <RenderProfiler surface={`tool-${toolId}`}>
+        <ErrorBoundary area={`review-${tool.legacyReviewTab}`}>
+          <ReviewTabPanel
+            ready={ready}
+            hasContext={hasContext}
+            needsThread={!hasThreadGit && toolNeedsThread(view, toolId)}
+          >
+            {renderToolContent(toolId, instanceId)}
+          </ReviewTabPanel>
+        </ErrorBoundary>
+      </RenderProfiler>
     );
   }
   return (
-    <div className={RIGHT_PANEL_SURFACE}>
-      <ErrorBoundary area={`tool-${toolId}`}>
-        {ready ? (
-          <Suspense fallback={RIGHT_PANE_LOADING_FALLBACK}>
-            {renderToolContent(toolId, instanceId)}
-          </Suspense>
-        ) : (
-          RIGHT_PANE_LOADING_FALLBACK
-        )}
-      </ErrorBoundary>
-    </div>
+    <RenderProfiler surface={`tool-${toolId}`}>
+      <div className={RIGHT_PANEL_SURFACE}>
+        <ErrorBoundary area={`tool-${toolId}`}>
+          {ready ? (
+            <Suspense fallback={RIGHT_PANE_LOADING_FALLBACK}>
+              {renderToolContent(toolId, instanceId)}
+            </Suspense>
+          ) : (
+            RIGHT_PANE_LOADING_FALLBACK
+          )}
+        </ErrorBoundary>
+      </div>
+    </RenderProfiler>
   );
 }
 

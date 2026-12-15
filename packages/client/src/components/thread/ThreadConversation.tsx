@@ -11,6 +11,7 @@ import {
 import { useTranslation } from 'react-i18next';
 
 import { PromptInput } from '@/components/PromptInput';
+import { RenderProfiler } from '@/components/RenderProfiler';
 import { useRunningThreadJobs } from '@/components/thread/CommandWaiting';
 import { HeldThreadMessages } from '@/components/thread/HeldThreadMessages';
 import { EMPTY_MESSAGES } from '@/components/thread/MemoizedMessageList.constants';
@@ -188,96 +189,100 @@ export function ThreadConversation({
   return (
     <div className={cn('relative flex min-h-0 min-w-0 flex-1 flex-col', className)}>
       {searchBar}
-      <MessageStream
-        ref={streamRef}
-        threadId={activeThread.id}
-        status={activeThread.status}
-        messages={stableMessages ?? EMPTY_MESSAGES}
-        lastUserMessage={activeThread.lastUserMessage}
-        leadingUserMessage={activeThread.leadingUserMessage}
-        threadEvents={stableThreadEvents}
-        compactionEvents={stableCompactionEvents}
-        initInfo={activeThread.initInfo}
-        resultInfo={activeThread.resultInfo}
-        completedAt={activeThread.completedAt}
-        waitingReason={activeThread.waitingReason}
-        pendingPermission={activeThread.pendingPermission}
-        pendingPermissionRequest={activeThread.pendingPermissionRequest}
-        permissionApprovalCapability={activeThread.permissionApprovalCapability}
-        permissionRecoveryReason={
-          activeThread.permissionRecoveryReason ??
-          (activeThread.contextRecoveryReason === 'permission-request-expired'
-            ? 'runner_lost'
-            : undefined)
-        }
-        isExternal={isExternal}
-        model={activeThread.model}
-        permissionMode={activeThread.permissionMode}
-        promptSelectionRef={promptSelectionRef}
-        sessionChanges={sessionChanges}
-        onSessionReverted={handleSessionReverted}
-        onSend={handleSend}
-        onPermissionApproval={handlePermissionApproval}
-        onPermissionDecision={handlePermissionDecision}
-        onToolRespond={handleToolRespond}
-        onFork={gitOps ? handleFork : undefined}
-        onRewind={gitOps ? handleRewind : undefined}
-        onForkAndRewind={
-          gitOps && canForkAndRewindCode(activeThread) ? handleForkAndRewind : undefined
-        }
-        forkingMessageId={forkingMessageId}
-        rewindDisabled={!canRewindCode(activeThread)}
-        rewindDisabledReason={t(
-          'thread.rewindNoCheckpoints',
-          'No file checkpoint has been captured for this thread yet',
-        )}
-        pagination={pagination}
-        snapshotMap={snapshotMap}
-        knownIds={knownIds}
-        onOpenLightbox={openLightbox}
-        onVisibleMessageChange={onVisibleMessageChange}
-        prefersReducedMotion={prefersReducedMotion}
-        className="min-h-0 flex-1"
-        footer={
-          <>
-            {aboveInput}
-            {/* Messages from the owner's other threads: the owner alone decides them. */}
-            {activeThread.userId === selfUserId && (
-              <HeldThreadMessages threadId={activeThread.id} />
-            )}
-            {readOnlyShare ? (
-              <div
-                className="text-muted-foreground border-border border-t px-4 py-3 text-center text-xs"
-                data-testid="thread-readonly-share-notice"
-              >
-                {t(
-                  'thread.readOnlyShare',
-                  "You're viewing a shared thread — read-only. Only the owner can send messages.",
-                )}{' '}
-                <button
-                  type="button"
-                  className="text-status-info hover:underline"
-                  onClick={() => openTool('comments')}
-                  data-testid="thread-readonly-open-comments"
+      <RenderProfiler surface="conversation">
+        <MessageStream
+          ref={streamRef}
+          threadId={activeThread.id}
+          status={activeThread.status}
+          messages={stableMessages ?? EMPTY_MESSAGES}
+          lastUserMessage={activeThread.lastUserMessage}
+          leadingUserMessage={activeThread.leadingUserMessage}
+          threadEvents={stableThreadEvents}
+          compactionEvents={stableCompactionEvents}
+          initInfo={activeThread.initInfo}
+          resultInfo={activeThread.resultInfo}
+          completedAt={activeThread.completedAt}
+          waitingReason={activeThread.waitingReason}
+          pendingPermission={activeThread.pendingPermission}
+          pendingPermissionRequest={activeThread.pendingPermissionRequest}
+          permissionApprovalCapability={activeThread.permissionApprovalCapability}
+          permissionRecoveryReason={
+            activeThread.permissionRecoveryReason ??
+            (activeThread.contextRecoveryReason === 'permission-request-expired'
+              ? 'runner_lost'
+              : undefined)
+          }
+          isExternal={isExternal}
+          model={activeThread.model}
+          permissionMode={activeThread.permissionMode}
+          promptSelectionRef={promptSelectionRef}
+          sessionChanges={sessionChanges}
+          onSessionReverted={handleSessionReverted}
+          onSend={handleSend}
+          onPermissionApproval={handlePermissionApproval}
+          onPermissionDecision={handlePermissionDecision}
+          onToolRespond={handleToolRespond}
+          onFork={gitOps ? handleFork : undefined}
+          onRewind={gitOps ? handleRewind : undefined}
+          onForkAndRewind={
+            gitOps && canForkAndRewindCode(activeThread) ? handleForkAndRewind : undefined
+          }
+          forkingMessageId={forkingMessageId}
+          rewindDisabled={!canRewindCode(activeThread)}
+          rewindDisabledReason={t(
+            'thread.rewindNoCheckpoints',
+            'No file checkpoint has been captured for this thread yet',
+          )}
+          pagination={pagination}
+          snapshotMap={snapshotMap}
+          knownIds={knownIds}
+          onOpenLightbox={openLightbox}
+          onVisibleMessageChange={onVisibleMessageChange}
+          prefersReducedMotion={prefersReducedMotion}
+          className="min-h-0 flex-1"
+          footer={
+            <>
+              {aboveInput}
+              {/* Messages from the owner's other threads: the owner alone decides them. */}
+              {activeThread.userId === selfUserId && (
+                <HeldThreadMessages threadId={activeThread.id} />
+              )}
+              {readOnlyShare ? (
+                <div
+                  className="text-muted-foreground border-border border-t px-4 py-3 text-center text-xs"
+                  data-testid="thread-readonly-share-notice"
                 >
-                  {t('thread.readOnlyShareComment', 'Open Comments to leave a note.')}
-                </button>
-              </div>
-            ) : activeThread.waitingReason === 'plan' ? null : (
-              <PromptInput
-                onSubmit={handleSend}
-                onStop={unconfirmed ? undefined : handleStop}
-                loading={sending || unconfirmed}
-                running={isRunning && !isExternal}
-                isQueueMode={isQueueMode}
-                setPromptRef={setPromptRef}
-                selectionRef={promptSelectionRef}
-                placeholder={t('thread.nextPrompt')}
-              />
-            )}
-          </>
-        }
-      />
+                  {t(
+                    'thread.readOnlyShare',
+                    "You're viewing a shared thread — read-only. Only the owner can send messages.",
+                  )}{' '}
+                  <button
+                    type="button"
+                    className="text-status-info hover:underline"
+                    onClick={() => openTool('comments')}
+                    data-testid="thread-readonly-open-comments"
+                  >
+                    {t('thread.readOnlyShareComment', 'Open Comments to leave a note.')}
+                  </button>
+                </div>
+              ) : activeThread.waitingReason === 'plan' ? null : (
+                <RenderProfiler surface="prompt">
+                  <PromptInput
+                    onSubmit={handleSend}
+                    onStop={unconfirmed ? undefined : handleStop}
+                    loading={sending || unconfirmed}
+                    running={isRunning && !isExternal}
+                    isQueueMode={isQueueMode}
+                    setPromptRef={setPromptRef}
+                    selectionRef={promptSelectionRef}
+                    placeholder={t('thread.nextPrompt')}
+                  />
+                </RenderProfiler>
+              )}
+            </>
+          }
+        />
+      </RenderProfiler>
       {!onOpenLightbox && internalLightbox.lightbox}
     </div>
   );

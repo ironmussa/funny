@@ -51,44 +51,71 @@ function viewOf(pathname: string): string {
   return pathname.split('/')[1] || 'threads';
 }
 
+/** The frame's scripts added up: their time, the forced layout, the longest one and the one that forced the most. */
+function tallyScripts(scripts: readonly LongFrameScript[]) {
+  let scriptMs = 0;
+  let forcedLayoutMs = 0;
+  let top: LongFrameScript | undefined;
+  // The script that forced the most style and layout: often not the longest one.
+  let forcer: LongFrameScript | undefined;
+  let forcerMs = 0;
+  for (const script of scripts) {
+    scriptMs += script.duration;
+    const forced = script.forcedStyleAndLayoutDuration ?? 0;
+    forcedLayoutMs += forced;
+    if (!top || script.duration > top.duration) top = script;
+    if (forced > forcerMs) {
+      forcer = script;
+      forcerMs = forced;
+    }
+  }
+  return { scriptMs, forcedLayoutMs, top, forcer };
+}
+
+/** Where a script came from; empty values when there is none. */
+function scriptOrigin(script: LongFrameScript | undefined) {
+  return {
+    invoker: (script?.invoker ?? '').slice(0, MAX_TEXT),
+    fn: (script?.sourceFunctionName ?? '').slice(0, MAX_TEXT),
+    src: fileOf(script?.sourceURL),
+  };
+}
+
+/** The largest share of a frame: its scripts, its style and layout pass, or neither. */
+function dominantShare(scriptMs: number, styleLayoutMs: number, otherMs: number): string {
+  if (scriptMs >= styleLayoutMs && scriptMs >= otherMs) return 'script';
+  return styleLayoutMs >= otherMs ? 'style-layout' : 'other';
+}
+
 /**
  * What a long frame spent its time on. `dominant` names the largest share:
  * scripts, the style and layout pass at the end of the frame, or neither
  * (`other`: the time is outside both, e.g. waiting for the frame to start).
  */
 export function summarizeLongFrame(entry: LongFrameEntry, pathname: string): LongFrameSummary {
-  const scripts = entry.scripts ?? [];
-  let scriptMs = 0;
-  let forcedLayoutMs = 0;
-  let top: LongFrameScript | undefined;
-  for (const script of scripts) {
-    scriptMs += script.duration;
-    forcedLayoutMs += script.forcedStyleAndLayoutDuration ?? 0;
-    if (!top || script.duration > top.duration) top = script;
-  }
+  const { scriptMs, forcedLayoutMs, top, forcer } = tallyScripts(entry.scripts ?? []);
   const styleLayoutMs = entry.styleAndLayoutStart
     ? Math.max(0, entry.startTime + entry.duration - entry.styleAndLayoutStart)
     : 0;
   const otherMs = Math.max(0, entry.duration - scriptMs - styleLayoutMs);
-  const dominant =
-    scriptMs >= styleLayoutMs && scriptMs >= otherMs
-      ? 'script'
-      : styleLayoutMs >= otherMs
-        ? 'style-layout'
-        : 'other';
+  const longest = scriptOrigin(top);
+  const forcing = scriptOrigin(forcer);
 
   return {
     durationMs: Math.round(entry.duration),
     attributes: {
-      dominant,
+      dominant: dominantShare(scriptMs, styleLayoutMs, otherMs),
       view: viewOf(pathname),
       script_ms: String(Math.round(scriptMs)),
       style_layout_ms: String(Math.round(styleLayoutMs)),
       forced_layout_ms: String(Math.round(forcedLayoutMs)),
       blocking_ms: String(Math.round(entry.blockingDuration ?? 0)),
-      invoker: (top?.invoker ?? '').slice(0, MAX_TEXT),
-      fn: (top?.sourceFunctionName ?? '').slice(0, MAX_TEXT),
-      src: fileOf(top?.sourceURL),
+      invoker: longest.invoker,
+      fn: longest.fn,
+      src: longest.src,
+      forced_invoker: forcing.invoker,
+      forced_fn: forcing.fn,
+      forced_src: forcing.src,
     },
   };
 }

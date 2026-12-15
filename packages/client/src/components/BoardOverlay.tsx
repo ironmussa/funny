@@ -1,6 +1,7 @@
 import { Suspense, type ComponentType, type CSSProperties, type ReactNode } from 'react';
 
 import { ErrorBoundary } from '@/components/ErrorBoundary';
+import { RenderProfiler } from '@/components/RenderProfiler';
 import {
   CENTER_PANEL_ATTR,
   LEFT_PANEL_ATTR,
@@ -56,7 +57,9 @@ export function BoardOverlay({
             data-testid={fillsWindow ? `${mode}-full-window` : `${mode}-sidebar`}
           >
             <LeftViewScope value={mode}>
-              <View />
+              <RenderProfiler surface={`${mode}-board`}>
+                <View />
+              </RenderProfiler>
             </LeftViewScope>
           </div>
         </Suspense>

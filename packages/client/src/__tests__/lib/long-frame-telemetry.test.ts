@@ -39,7 +39,48 @@ describe('summarizeLongFrame', () => {
       invoker: 'DIV.onpointerenter',
       fn: 'prefetch',
       src: 'ThreadItem.tsx',
+      forced_invoker: 'DIV.onpointerenter',
+      forced_fn: 'prefetch',
+      forced_src: 'ThreadItem.tsx',
     });
+  });
+
+  test('names the script that forced the most layout, even when it is not the longest', () => {
+    const summary = summarizeLongFrame(
+      {
+        startTime: 0,
+        duration: 250,
+        blockingDuration: 200,
+        scripts: [
+          { duration: 150, invoker: 'MessagePort.onmessage', sourceURL: 'https://x/react-dom.js' },
+          {
+            duration: 60,
+            invoker: 'DIV.onscroll',
+            sourceFunctionName: 'measureElement',
+            sourceURL: 'https://x/@tanstack_react-virtual.js?v=1',
+            forcedStyleAndLayoutDuration: 40,
+          },
+          { duration: 20, sourceURL: 'https://x/b.js', forcedStyleAndLayoutDuration: 5 },
+        ],
+      },
+      '/',
+    );
+
+    expect(summary.attributes.src).toBe('react-dom.js');
+    expect(summary.attributes.forced_layout_ms).toBe('45');
+    expect(summary.attributes.forced_invoker).toBe('DIV.onscroll');
+    expect(summary.attributes.forced_fn).toBe('measureElement');
+    expect(summary.attributes.forced_src).toBe('@tanstack_react-virtual.js');
+  });
+
+  test('a frame that forced no layout names no forcing script', () => {
+    const summary = summarizeLongFrame(
+      { startTime: 0, duration: 200, scripts: [{ duration: 180, sourceURL: 'https://x/a.js' }] },
+      '/',
+    );
+
+    expect(summary.attributes.forced_src).toBe('');
+    expect(summary.attributes.forced_fn).toBe('');
   });
 
   test('a frame spent in the style and layout pass says so', () => {

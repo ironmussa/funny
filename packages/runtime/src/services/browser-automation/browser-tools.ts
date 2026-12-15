@@ -27,6 +27,7 @@ import { metric } from '../../lib/telemetry.js';
 import { browserSessionManager, type BrowserSession } from '../browser-session-manager.js';
 import { USER_CONTROL_GRACE_MS } from '../browser-session/control.js';
 import { downloadNote } from '../browser-session/downloads.js';
+import { browserHostNote } from '../browser-session/host-pool.js';
 import { applyScreencast } from '../browser-session/stream-settings.js';
 import type { ViewportRecorder } from './recorder.js';
 import type { RefCheck } from './snapshot-refs.js';
@@ -406,6 +407,7 @@ export function browserOpen(ctx: BrowserToolContext, args: Args<typeof openArgs>
     return [
       await pageSummary(s, [
         `Profile: ${s.profile}`,
+        browserHostNote(s.host.kind, browserSessionManager.headlessReasonFor(ctx.userId)),
         ...reusedProfileNote(existing, args.profile),
         'The user can watch this browser in the Funny browser panel.',
       ]),

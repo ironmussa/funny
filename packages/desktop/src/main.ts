@@ -13,6 +13,7 @@ import { CdpRelayServer } from './relay/cdp-relay.js';
 import { DEFAULT_PROFILE_KEY } from './relay/types.js';
 import {
   loadDesktopSettings,
+  relayDescriptorDirs,
   resolveDataDir,
   resolveTargetOrigin,
   saveDesktopSettings,
@@ -67,10 +68,13 @@ async function bootstrap(): Promise<void> {
       // No marker is written, so the next start tries again.
       console.warn('[desktop] could not clear the legacy shared browser profile:', error.message);
     });
+    const descriptorDirs = relayDescriptorDirs(dataDir);
+    if (descriptorDirs.warning) console.warn(`[desktop] ${descriptorDirs.warning}`);
     relayServer = new CdpRelayServer({
       instanceId,
       adapter: tabManager,
       dataDir,
+      extraDescriptorDirs: descriptorDirs.dirs.slice(1),
     });
     const descriptor = await relayServer.start();
     relayEndpoint = descriptor.endpoint;

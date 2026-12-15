@@ -77,8 +77,7 @@ function isSandboxRunner(env: NodeJS.ProcessEnv): boolean {
   );
 }
 
-function isEmbeddedBrowserDisabledInSettings(dataDir: string): boolean {
-  const settingsPath = join(dataDir, DESKTOP_SETTINGS_FILENAME);
+function isEmbeddedBrowserDisabledInSettings(settingsPath: string): boolean {
   if (!existsSync(settingsPath)) return false;
   try {
     const parsed = parseStoredJson(
@@ -92,7 +91,9 @@ function isEmbeddedBrowserDisabledInSettings(dataDir: string): boolean {
   }
 }
 
-function readCandidateTarget(env: NodeJS.ProcessEnv, dataDir: string): DesktopRelayTarget | null {
+type CandidateLookup = { candidate: DesktopRelayTarget } | { candidate: null; reason: string };
+
+function readCandidateTarget(env: NodeJS.ProcessEnv, dataDir: string): CandidateLookup {
   const envEndpoint = env.FUNNY_DESKTOP_RELAY?.trim();
   const envInstance = env.FUNNY_DESKTOP_INSTANCE?.trim();
   if (envEndpoint && envInstance) {
@@ -100,71 +101,117 @@ function readCandidateTarget(env: NodeJS.ProcessEnv, dataDir: string): DesktopRe
       const parsed = new URL(envEndpoint);
       if (parsed.hostname === '127.0.0.1' && parsed.port) {
         return {
-          endpoint: envEndpoint.replace(/\/+$/, ''),
-          port: Number.parseInt(parsed.port, 10),
-          instanceId: envInstance,
+          candidate: {
+            endpoint: envEndpoint.replace(/\/+$/, ''),
+            port: Number.parseInt(parsed.port, 10),
+            instanceId: envInstance,
+          },
         };
       }
     } catch {
-      return null;
+      /* reported below */
     }
+    return {
+      candidate: null,
+      reason: 'FUNNY_DESKTOP_RELAY is not a 127.0.0.1 URL with a port',
+    };
   }
 
   const descriptorPath = join(dataDir, RELAY_DESCRIPTOR_FILENAME);
-  if (!existsSync(descriptorPath)) return null;
+  if (!existsSync(descriptorPath)) {
+    return {
+      candidate: null,
+      reason:
+        `the desktop app is not running for this runner: FUNNY_DESKTOP_RELAY is not set and ` +
+        `${descriptorPath} does not exist (the desktop app writes it in its data directory, ` +
+        `which must be the runner's, ${dataDir})`,
+    };
+  }
   try {
     const parsed = parseStoredJson(
       relayDescriptorSchema,
       readFileSync(descriptorPath, 'utf8'),
       'desktop relay descriptor',
     );
-    if (!parsed.ok) return null;
-    return {
-      endpoint: parsed.value.endpoint.replace(/\/+$/, ''),
-      port: parsed.value.port,
-      instanceId: parsed.value.instanceId,
-    };
+    if (parsed.ok) {
+      return {
+        candidate: {
+          endpoint: parsed.value.endpoint.replace(/\/+$/, ''),
+          port: parsed.value.port,
+          instanceId: parsed.value.instanceId,
+        },
+      };
+    }
   } catch {
-    return null;
+    /* reported below */
   }
+  return { candidate: null, reason: `${descriptorPath} is not a valid desktop relay descriptor` };
 }
 
 /**
- * Resolve a live, healthy local Electron desktop relay if available and enabled.
- * Returns `null` on sandbox runners, when disabled, when no descriptor/env is
- * present, or when the health probe fails (triggering headless Chromium fallback).
+ * A usable desktop relay, or why the runner will use headless Chromium
+ * instead (`reason` is shown to the agent and the user).
  */
-export async function resolveDesktopRelayConfig(
+export type DesktopRelayProbe = { target: DesktopRelayTarget } | { target: null; reason: string };
+
+/** Why the relay's health probe failed, in words. */
+function healthFailure(cause: unknown): string {
+  if (cause instanceof Error && cause.name === 'TimeoutError') {
+    return `no answer within ${HEALTH_TIMEOUT_MS} ms`;
+  }
+  return cause instanceof Error ? cause.message : String(cause);
+}
+
+/**
+ * Find a live, healthy local Electron desktop relay if available and enabled.
+ * Without one, says why (sandbox runner, turned off, no descriptor, desktop
+ * app not answering), so the headless Chromium fallback is never silent.
+ */
+export async function probeDesktopRelay(
   opts: ResolveDesktopRelayOptions = {},
-): Promise<DesktopRelayTarget | null> {
+): Promise<DesktopRelayProbe> {
   const env = opts.env ?? process.env;
   const dataDir = opts.dataDir ?? DATA_DIR;
   const fetchImpl = opts.fetchImpl ?? fetch;
 
-  if (isSandboxRunner(env) || env.FUNNY_EMBEDDED_BROWSER === '0') {
-    return null;
+  if (isSandboxRunner(env)) {
+    return { target: null, reason: 'this runner is a sandbox, which has no desktop app' };
   }
-  if (isEmbeddedBrowserDisabledInSettings(dataDir)) {
-    return null;
+  if (env.FUNNY_EMBEDDED_BROWSER === '0') {
+    return { target: null, reason: 'FUNNY_EMBEDDED_BROWSER=0 is set on the runner' };
+  }
+  const settingsPath = join(dataDir, DESKTOP_SETTINGS_FILENAME);
+  if (isEmbeddedBrowserDisabledInSettings(settingsPath)) {
+    return {
+      target: null,
+      reason: `the embedded browser is turned off in the desktop app settings (${settingsPath})`,
+    };
   }
 
-  const candidate = readCandidateTarget(env, dataDir);
-  if (!candidate) return null;
+  const lookup = readCandidateTarget(env, dataDir);
+  if (!lookup.candidate) return { target: null, reason: lookup.reason };
+  const candidate = lookup.candidate;
+  const unreachable = (detail: string): DesktopRelayProbe => ({
+    target: null,
+    reason: `the desktop app's relay at 127.0.0.1:${candidate.port} did not answer (${detail}); the desktop app is probably closed`,
+  });
 
   try {
     const res = await fetchImpl(`${candidate.endpoint}/health`, {
       signal: AbortSignal.timeout(HEALTH_TIMEOUT_MS),
     });
-    if (!res.ok) return null;
+    if (!res.ok) return unreachable(`HTTP ${res.status}`);
     const body = healthResponseSchema.safeParse(await res.json());
-    if (!body.success) return null;
+    if (!body.success) return unreachable('unexpected health response');
     return {
-      endpoint: candidate.endpoint,
-      port: candidate.port,
-      instanceId: body.data.instanceId,
+      target: {
+        endpoint: candidate.endpoint,
+        port: candidate.port,
+        instanceId: body.data.instanceId,
+      },
     };
-  } catch {
-    return null;
+  } catch (cause) {
+    return unreachable(healthFailure(cause));
   }
 }
 

@@ -1,6 +1,6 @@
 import { chmodSync, existsSync, mkdirSync, readFileSync, renameSync, writeFileSync } from 'node:fs';
 import { homedir } from 'node:os';
-import { join } from 'node:path';
+import { join, resolve as resolvePath } from 'node:path';
 
 import { z } from 'zod';
 
@@ -77,6 +77,36 @@ export function validateRemoteServerUrl(raw: string): UrlValidationResult {
 export function resolveDataDir(env: NodeJS.ProcessEnv = process.env): string {
   const override = env.FUNNY_DATA_DIR?.trim();
   return override ? override : join(homedir(), '.funny');
+}
+
+/** The directories the relay descriptor goes in (the app's first) and why there are two. */
+export interface RelayDescriptorDirs {
+  dirs: string[];
+  warning: string | null;
+}
+
+/**
+ * Where the CDP relay writes its descriptor. Normally the app's data
+ * directory, which is the data directory of the runner it starts. With
+ * `FUNNY_DESKTOP_DEV_URL` the app starts no runner: the dev runner reads the
+ * descriptor from its own data directory (`FUNNY_RUNNER_DATA_DIR`, by default
+ * `~/.funny`), so it goes there too, with a warning when the two differ.
+ */
+export function relayDescriptorDirs(
+  dataDir: string,
+  env: NodeJS.ProcessEnv = process.env,
+  home: string = homedir(),
+): RelayDescriptorDirs {
+  if (!env.FUNNY_DESKTOP_DEV_URL?.trim()) return { dirs: [dataDir], warning: null };
+  const runnerDir = env.FUNNY_RUNNER_DATA_DIR?.trim() || join(home, '.funny');
+  if (resolvePath(runnerDir) === resolvePath(dataDir)) return { dirs: [dataDir], warning: null };
+  return {
+    dirs: [dataDir, runnerDir],
+    warning:
+      `dev mode: the app's data directory (${dataDir}) is not the runner's (${runnerDir}). ` +
+      `The browser relay descriptor is written in both, so the runner's agents use this app's ` +
+      `browser panel. Set FUNNY_RUNNER_DATA_DIR if the runner uses another data directory.`,
+  };
 }
 
 export function resolveSettingsPath(dataDir: string): string {

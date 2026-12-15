@@ -21,8 +21,9 @@ import {
 import {
   EmbeddedBrowserHost,
   embeddedProfileEndpoint,
-  resolveDesktopRelayConfig,
+  probeDesktopRelay,
   type BrowserHostLike,
+  type DesktopRelayProbe,
   type DesktopRelayTarget,
 } from '../browser-automation/embedded-browser-host.js';
 import { installPageAudio } from '../browser-automation/page-audio.js';
@@ -34,6 +35,8 @@ interface HostEntry {
   /** The host's download capture, to cancel a download over a session's cap. */
   downloads: DownloadCapture | null;
   launching: Promise<BrowserHostLike> | null;
+  /** Why the user's host is headless Chromium and not the desktop app's browser. */
+  headlessReason: string | null;
   graceTimer: ReturnType<typeof setTimeout> | null;
 }
 
@@ -50,7 +53,7 @@ export interface BrowserHostPoolDeps {
   /** Optional override for the downloads folder (used in tests). */
   downloadsDir?: (userId: string) => string;
   /** Optional override for resolving the desktop relay (used in tests). */
-  resolveDesktopRelay?: () => Promise<DesktopRelayTarget | null>;
+  resolveDesktopRelay?: () => Promise<DesktopRelayProbe>;
   /** Optional override for connecting to the embedded host (used in tests). */
   connectEmbeddedHost?: (
     target: DesktopRelayTarget,
@@ -85,7 +88,13 @@ export class BrowserHostPool {
   async hostFor(userId: string): Promise<BrowserHostLike> {
     let entry = this.hosts.get(userId);
     if (!entry) {
-      entry = { host: null, downloads: null, launching: null, graceTimer: null };
+      entry = {
+        host: null,
+        downloads: null,
+        launching: null,
+        headlessReason: null,
+        graceTimer: null,
+      };
       this.hosts.set(userId, entry);
     }
     if (entry.graceTimer) {
@@ -95,7 +104,7 @@ export class BrowserHostPool {
     if (entry.host?.alive) return entry.host;
     if (entry.launching) return entry.launching;
 
-    const launching = this.createHost(userId);
+    const launching = this.createHost(userId, entry);
     entry.launching = launching;
     try {
       const host = await launching;
@@ -107,16 +116,25 @@ export class BrowserHostPool {
     }
   }
 
-  private async createHost(userId: string): Promise<BrowserHostLike> {
-    const onExit = (detail: string) => this.onHostExit(userId, detail);
-    const resolveRelay = this.deps.resolveDesktopRelay ?? (() => resolveDesktopRelayConfig());
-    const relay = await resolveRelay();
-    // The user's own profile on the desktop app, never another user's.
-    const relayTarget = relay
-      ? { ...relay, endpoint: embeddedProfileEndpoint(relay.endpoint, userId) }
-      : null;
+  /**
+   * Why the user's current or last host is headless Chromium rather than the
+   * desktop app's browser; null when it is the desktop app's.
+   */
+  headlessReasonFor(userId: string): string | null {
+    return this.hosts.get(userId)?.headlessReason ?? null;
+  }
 
-    if (relayTarget) {
+  private async createHost(userId: string, entry: HostEntry): Promise<BrowserHostLike> {
+    const onExit = (detail: string) => this.onHostExit(userId, detail);
+    const probe = await (this.deps.resolveDesktopRelay ?? (() => probeDesktopRelay()))();
+    entry.headlessReason = probe.target ? null : probe.reason;
+
+    if (probe.target) {
+      // The user's own profile on the desktop app, never another user's.
+      const relayTarget = {
+        ...probe.target,
+        endpoint: embeddedProfileEndpoint(probe.target.endpoint, userId),
+      };
       const host = this.deps.connectEmbeddedHost
         ? await this.deps.connectEmbeddedHost(relayTarget, onExit)
         : await this.connectEmbedded(relayTarget, onExit);
@@ -124,11 +142,22 @@ export class BrowserHostPool {
       return host;
     }
 
-    const host = this.deps.launchHeadlessHost
-      ? await this.deps.launchHeadlessHost(userId, onExit)
-      : await this.launchHeadless(userId, onExit);
-    this.hookAudioMute(host);
-    return host;
+    log.info('Desktop app browser not available, using headless Chromium', {
+      namespace: NS,
+      reason: probe.reason,
+    });
+    try {
+      const host = this.deps.launchHeadlessHost
+        ? await this.deps.launchHeadlessHost(userId, onExit)
+        : await this.launchHeadless(userId, onExit);
+      this.hookAudioMute(host);
+      return host;
+    } catch (cause) {
+      // Say which browser failed and why it was the one used, so a headless
+      // crash is not read as the desktop app's browser failing.
+      const message = cause instanceof Error ? cause.message : String(cause);
+      throw new Error(`${message}\n${headlessFallbackNote(probe.reason)}`, { cause });
+    }
   }
 
   private async connectEmbedded(
@@ -246,4 +275,20 @@ export class BrowserHostPool {
       }),
     );
   }
+}
+
+/** The line that tells the agent the browser is headless Chromium, and why. */
+function headlessFallbackNote(reason: string): string {
+  return `This was the runner's headless Chromium, not the funny desktop app's browser panel: ${reason}.`;
+}
+
+/** Which browser the session is in: the desktop app's panel, or headless Chromium and why. */
+export function browserHostNote(
+  hostKind: BrowserHostLike['kind'],
+  headlessReason: string | null,
+): string {
+  if (hostKind === 'embedded') return "Browser: the funny desktop app's browser panel.";
+  return headlessReason
+    ? `Browser: headless Chromium on the runner. ${headlessFallbackNote(headlessReason)}`
+    : 'Browser: headless Chromium on the runner.';
 }

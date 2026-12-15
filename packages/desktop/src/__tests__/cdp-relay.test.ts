@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, test } from 'bun:test';
-import { existsSync, mkdtempSync, rmSync, statSync } from 'node:fs';
+import { existsSync, mkdtempSync, rmSync, statSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 
@@ -259,6 +259,35 @@ describe('CdpRelayServer', () => {
     }
 
     expect(existsSync(resolveRelayDescriptorPath(dataDir))).toBe(false);
+  });
+
+  test('regression: writes the descriptor in extra dirs and removes only its own on close', async () => {
+    // In dev mode the app ran with its own FUNNY_DATA_DIR and the runner never
+    // saw the descriptor, so agents fell back to headless Chromium.
+    const dataDir = createTempDir();
+    const runnerDir = createTempDir();
+    const takenOverDir = createTempDir();
+    const { adapter } = createFakeAdapter();
+    const relay = new CdpRelayServer({
+      instanceId: 'inst-relay-dev',
+      adapter,
+      dataDir,
+      extraDescriptorDirs: [runnerDir, takenOverDir],
+    });
+    const descriptor = await relay.start();
+    try {
+      expect(readRelayDescriptor(runnerDir)).toEqual(descriptor);
+      expect(readRelayDescriptor(takenOverDir)).toEqual(descriptor);
+      // Another desktop instance takes over this directory meanwhile.
+      writeFileSync(
+        resolveRelayDescriptorPath(takenOverDir),
+        JSON.stringify({ ...descriptor, instanceId: 'other-instance' }),
+      );
+    } finally {
+      await relay.close();
+    }
+    expect(existsSync(resolveRelayDescriptorPath(runnerDir))).toBe(false);
+    expect(readRelayDescriptor(takenOverDir)?.instanceId).toBe('other-instance');
   });
 
   test('isolates host window, refuses Browser.close and unknown methods, and translates browser/page CDP', async () => {

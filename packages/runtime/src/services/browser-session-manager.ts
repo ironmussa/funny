@@ -944,6 +944,9 @@ class BrowserSessionManager {
     if (s) await this.close(s.sessionId, 'thread_deleted');
   }
 
+  /** Why the user's browser is headless Chromium (null: it is the desktop app's). */
+  headlessReasonFor = (userId: string) => this.hosts.headlessReasonFor(userId);
+
   /** Close every session of the user, stop the active browser host and clear its profile. */
   async clearProfile(userId: string): Promise<void> {
     const activeHost = this.hosts.currentHostFor(userId);

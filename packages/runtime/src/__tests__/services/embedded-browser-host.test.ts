@@ -8,10 +8,14 @@ import type { Browser } from 'playwright';
 
 import {
   embeddedProfileEndpoint,
-  resolveDesktopRelayConfig,
+  probeDesktopRelay,
   type BrowserHostLike,
 } from '../../services/browser-automation/embedded-browser-host.js';
 import { BrowserHostPool } from '../../services/browser-session/host-pool.js';
+
+async function resolveDesktopRelayConfig(opts: Parameters<typeof probeDesktopRelay>[0]) {
+  return (await probeDesktopRelay(opts)).target;
+}
 
 const tempDirs: string[] = [];
 
@@ -66,26 +70,26 @@ function createFakeHost(
   };
 }
 
+const token = 'a'.repeat(64);
+const endpoint = `http://127.0.0.1:45123/${token}`;
+
+const healthyFetch: typeof fetch = Object.assign(
+  async () =>
+    new Response(JSON.stringify({ ok: true, instanceId: 'inst-1' }), {
+      status: 200,
+      headers: { 'content-type': 'application/json' },
+    }),
+  { preconnect: () => {} },
+);
+
+const failingFetch: typeof fetch = Object.assign(
+  async () => {
+    throw new Error('ECONNREFUSED');
+  },
+  { preconnect: () => {} },
+);
+
 describe('resolveDesktopRelayConfig', () => {
-  const token = 'a'.repeat(64);
-  const endpoint = `http://127.0.0.1:45123/${token}`;
-
-  const healthyFetch: typeof fetch = Object.assign(
-    async () =>
-      new Response(JSON.stringify({ ok: true, instanceId: 'inst-1' }), {
-        status: 200,
-        headers: { 'content-type': 'application/json' },
-      }),
-    { preconnect: () => {} },
-  );
-
-  const failingFetch: typeof fetch = Object.assign(
-    async () => {
-      throw new Error('ECONNREFUSED');
-    },
-    { preconnect: () => {} },
-  );
-
   test('resolves relay from FUNNY_DESKTOP_RELAY env var when healthy', async () => {
     const dir = createTempDir();
     const resolved = await resolveDesktopRelayConfig({
@@ -172,6 +176,61 @@ describe('resolveDesktopRelayConfig', () => {
   });
 });
 
+describe('probeDesktopRelay says why the desktop browser is not used', () => {
+  test('regression: no descriptor in the runner data dir names the path it looked in', async () => {
+    // Electron ran with another FUNNY_DATA_DIR, so its desktop-relay.json was
+    // not where the runner looked; the agent only saw a headless Chromium crash.
+    const dir = createTempDir();
+    const probe = await probeDesktopRelay({ env: {}, dataDir: dir, fetchImpl: failingFetch });
+    expect(probe.target).toBeNull();
+    expect(probe.target ? '' : probe.reason).toContain(join(dir, 'desktop-relay.json'));
+  });
+
+  test('names the switch, the sandbox, the settings and an unreachable relay', async () => {
+    const dir = createTempDir();
+    const reasonOf = async (env: NodeJS.ProcessEnv, fetchImpl = healthyFetch) => {
+      const probe = await probeDesktopRelay({ env, dataDir: dir, fetchImpl });
+      return probe.target ? null : probe.reason;
+    };
+    const relayEnv = { FUNNY_DESKTOP_RELAY: endpoint, FUNNY_DESKTOP_INSTANCE: 'inst-1' };
+    expect(await reasonOf({ ...relayEnv, FUNNY_EMBEDDED_BROWSER: '0' })).toContain(
+      'FUNNY_EMBEDDED_BROWSER=0',
+    );
+    expect(await reasonOf({ ...relayEnv, FUNNY_SANDBOX: '1' })).toContain('sandbox');
+    expect(await reasonOf(relayEnv, failingFetch)).toContain('did not answer');
+    expect(await reasonOf({ ...relayEnv, FUNNY_DESKTOP_RELAY: 'http://example.com/x' })).toContain(
+      '127.0.0.1',
+    );
+    writeFileSync(
+      join(dir, 'desktop-settings.json'),
+      JSON.stringify({ embeddedBrowserEnabled: false }),
+      'utf8',
+    );
+    expect(await reasonOf(relayEnv)).toContain('turned off');
+  });
+});
+
+describe('BrowserHostPool headless fallback reason', () => {
+  test('a headless launch failure says it was headless Chromium and why', async () => {
+    const pool = new BrowserHostPool({
+      onHostExit: () => {},
+      pageAudioMuted: () => true,
+      userHasSessions: () => true,
+      resolveDesktopRelay: async () => ({ target: null, reason: 'no relay descriptor' }),
+      launchHeadlessHost: async () => {
+        throw new Error('Chromium exited with code null (SIGTRAP)');
+      },
+    });
+    const error = await pool.hostFor('user-a').then(
+      () => null,
+      (cause: unknown) => (cause instanceof Error ? cause.message : String(cause)),
+    );
+    expect(error).toContain('SIGTRAP');
+    expect(error).toContain("not the funny desktop app's browser panel: no relay descriptor");
+    expect(pool.headlessReasonFor('user-a')).toBe('no relay descriptor');
+  });
+});
+
 describe('BrowserHostPool host selection and disconnect fallback', () => {
   test('selects embedded host when relay is healthy, and falls back to headless after desktop quits', async () => {
     let relayAvailable = true;
@@ -184,8 +243,10 @@ describe('BrowserHostPool host selection and disconnect fallback', () => {
       userHasSessions: () => true,
       resolveDesktopRelay: async () =>
         relayAvailable
-          ? { endpoint: 'http://127.0.0.1:45123/tok', port: 45123, instanceId: 'inst-1' }
-          : null,
+          ? {
+              target: { endpoint: 'http://127.0.0.1:45123/tok', port: 45123, instanceId: 'inst-1' },
+            }
+          : { target: null, reason: 'the desktop app is closed' },
       connectEmbeddedHost: async (target, onExit) => {
         triggerEmbeddedExit = onExit;
         return createFakeHost('embedded', target.instanceId);
@@ -221,9 +282,7 @@ describe('embedded host profiles per funny user', () => {
       pageAudioMuted: () => true,
       userHasSessions: () => true,
       resolveDesktopRelay: async () => ({
-        endpoint: 'http://127.0.0.1:45123/tok',
-        port: 45123,
-        instanceId: 'inst-1',
+        target: { endpoint: 'http://127.0.0.1:45123/tok', port: 45123, instanceId: 'inst-1' },
       }),
       connectEmbeddedHost: async (target) => {
         endpoints.push(target.endpoint);
@@ -273,9 +332,7 @@ describe('host downloads', () => {
       onDownloadEvent: (userId, event) => events.push([userId, event]),
       downloadsDir: (userId) => join(mkdtempSync(join(tmpdir(), 'funny-pool-dl-')), userId),
       resolveDesktopRelay: async () => ({
-        endpoint: 'http://127.0.0.1:1/tok',
-        port: 1,
-        instanceId: 'inst-1',
+        target: { endpoint: 'http://127.0.0.1:1/tok', port: 1, instanceId: 'inst-1' },
       }),
       connectEmbeddedHost: async () => host,
       launchHeadlessHost: async () => createFakeHost('headless'),

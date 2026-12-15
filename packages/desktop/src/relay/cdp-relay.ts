@@ -15,7 +15,7 @@ import {
   setCookiesParamsSchema,
 } from './cdp-params.js';
 import { fromCdpCookie, toCdpCookie } from './cookies.js';
-import { removeRelayDescriptor, writeRelayDescriptor } from './descriptor.js';
+import { readRelayDescriptor, removeRelayDescriptor, writeRelayDescriptor } from './descriptor.js';
 import { parseRelayPath, scopeAdapterToProfile } from './profile-scope.js';
 import {
   DEFAULT_BROWSER_CONTEXT_ID,
@@ -78,6 +78,11 @@ export interface CdpRelayServerOptions {
   instanceId: string;
   adapter: RelayAdapter;
   dataDir?: string;
+  /**
+   * More directories to write the descriptor in: in dev mode, the data
+   * directory of a runner the app did not start (`relayDescriptorDirs`).
+   */
+  extraDescriptorDirs?: string[];
   token?: string;
   onUnknownMethod?: (method: string) => void;
 }
@@ -87,6 +92,7 @@ export class CdpRelayServer {
   private readonly instanceId: string;
   private readonly adapter: RelayAdapter;
   private readonly dataDir?: string;
+  private readonly extraDescriptorDirs: string[];
   private readonly onUnknownMethod?: (method: string) => void;
 
   private httpServer: Server | null = null;
@@ -102,6 +108,7 @@ export class CdpRelayServer {
     this.instanceId = opts.instanceId;
     this.adapter = opts.adapter;
     this.dataDir = opts.dataDir;
+    this.extraDescriptorDirs = opts.extraDescriptorDirs ?? [];
     this.token = opts.token ?? randomBytes(32).toString('hex');
     this.onUnknownMethod = opts.onUnknownMethod;
     this.browserHandlers = this.buildBrowserHandlers();
@@ -160,6 +167,7 @@ export class CdpRelayServer {
     if (this.dataDir) {
       writeRelayDescriptor(this.dataDir, descriptor);
     }
+    for (const dir of this.extraDescriptorDirs) writeRelayDescriptor(dir, descriptor);
 
     return descriptor;
   }
@@ -230,6 +238,10 @@ export class CdpRelayServer {
   async close(): Promise<void> {
     if (this.dataDir) {
       removeRelayDescriptor(this.dataDir);
+    }
+    // Another desktop instance may have taken over a shared directory since.
+    for (const dir of this.extraDescriptorDirs) {
+      if (readRelayDescriptor(dir)?.instanceId === this.instanceId) removeRelayDescriptor(dir);
     }
 
     for (const ws of this.browserClients.keys()) {

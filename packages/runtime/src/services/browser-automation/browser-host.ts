@@ -27,6 +27,7 @@ import { DATA_DIR } from '../../lib/data-dir.js';
 import { log } from '../../lib/logger.js';
 import type { BrowserHostLike } from './embedded-browser-host.js';
 import { reclaimOrphanedProfile } from './profile-lock.js';
+import { profileChromeMajor, profileDowngradeMessage } from './profile-version.js';
 import {
   chromeMajorFromInstallEntries,
   parseChromeMajor,
@@ -163,7 +164,9 @@ export function profileDirFor(userId: string): string {
  * sandbox.
  *
  * Second common case: Playwright was upgraded and expects a newer
- * `chromium-N` revision than the one installed. The older revision still works.
+ * `chromium-N` revision than the one installed. The older revision works,
+ * except on a profile a newer Chromium already wrote: `BrowserHost.launch`
+ * refuses that case (`profile-version.ts`) instead of letting it crash.
  *
  * Fallback strategy: scan the browsers directory Playwright reported, then
  * `$PLAYWRIGHT_BROWSERS_PATH`, then the platform's default cache
@@ -292,7 +295,7 @@ export async function findInstalledChromium(
   return null;
 }
 
-const userAgentCache = new Map<string, string | null>();
+const majorCache = new Map<string, number | null>();
 
 /**
  * Major version of a Chromium binary. On Windows it is read from the install
@@ -309,13 +312,12 @@ export async function chromeMajorFor(
   return parseChromeMajor(await runVersion(binary));
 }
 
-/** Regular-Chrome UA for a binary, computed once from its version. */
-async function userAgentFor(binary: string): Promise<string | null> {
-  if (userAgentCache.has(binary)) return userAgentCache.get(binary) ?? null;
-  let ua: string | null = null;
+/** Major version of a binary, read once. */
+async function binaryMajorFor(binary: string): Promise<number | null> {
+  if (majorCache.has(binary)) return majorCache.get(binary) ?? null;
+  let major: number | null = null;
   try {
-    const major = await chromeMajorFor(binary);
-    ua = major ? regularChromeUserAgent(major) : null;
+    major = await chromeMajorFor(binary);
   } catch (err) {
     log.warn('Could not read Chromium version; keeping default user agent', {
       namespace: NS,
@@ -323,8 +325,26 @@ async function userAgentFor(binary: string): Promise<string | null> {
       error: String(err),
     });
   }
-  userAgentCache.set(binary, ua);
-  return ua;
+  majorCache.set(binary, major);
+  return major;
+}
+
+/** Refuse a Chromium older than the one that last wrote the profile (it would crash). */
+async function assertProfileNotNewer(
+  binary: string,
+  binaryMajor: number | null,
+  profileDir: string,
+) {
+  if (binaryMajor === null) return;
+  const profileMajor = await profileChromeMajor(profileDir);
+  if (profileMajor === null || profileMajor <= binaryMajor) return;
+  log.warn('Browser profile is newer than the runner Chromium', {
+    namespace: NS,
+    binary,
+    binaryMajor,
+    profileMajor,
+  });
+  throw new Error(profileDowngradeMessage({ profileMajor, binaryMajor, binary, profileDir }));
 }
 
 export class BrowserHost implements BrowserHostLike {
@@ -352,8 +372,10 @@ export class BrowserHost implements BrowserHostLike {
     // A Chromium left behind by a runtime that died without its shutdown
     // hooks still holds the profile; launching would exit with code 21.
     await reclaimOrphanedProfile(opts.profileDir);
+    const binaryMajor = await binaryMajorFor(opts.binary);
+    await assertProfileNotNewer(opts.binary, binaryMajor, opts.profileDir);
     await forgetLastSession(opts.profileDir);
-    const userAgent = await userAgentFor(opts.binary);
+    const userAgent = binaryMajor ? regularChromeUserAgent(binaryMajor) : null;
 
     const args = [
       `--remote-debugging-port=${opts.port}`,

@@ -6,6 +6,7 @@ import { join } from 'node:path';
 import {
   DEFAULT_DESKTOP_SETTINGS,
   loadDesktopSettings,
+  relayDescriptorDirs,
   resolveDataDir,
   resolveSettingsPath,
   resolveTargetOrigin,
@@ -148,5 +149,31 @@ describe('loadDesktopSettings & saveDesktopSettings', () => {
       }),
     ).toBe('https://funny.example.com');
     expect(resolveDataDir({ FUNNY_DATA_DIR: '/tmp/custom-funny' })).toBe('/tmp/custom-funny');
+  });
+});
+
+describe('relayDescriptorDirs', () => {
+  const home = '/home/u';
+  test('only the app data dir when the app starts its own runner', () => {
+    expect(relayDescriptorDirs('/data/desk', {}, home)).toEqual({
+      dirs: ['/data/desk'],
+      warning: null,
+    });
+  });
+
+  test('regression: dev mode with another data dir also writes in the runner dir and warns', () => {
+    const result = relayDescriptorDirs(
+      '/data/desk',
+      { FUNNY_DESKTOP_DEV_URL: 'https://localhost:5173' },
+      home,
+    );
+    expect(result.dirs).toEqual(['/data/desk', '/home/u/.funny']);
+    expect(result.warning).toContain('/home/u/.funny');
+  });
+
+  test('dev mode honours FUNNY_RUNNER_DATA_DIR and is quiet when the dirs match', () => {
+    const env = { FUNNY_DESKTOP_DEV_URL: 'https://localhost:5173', FUNNY_RUNNER_DATA_DIR: '/r' };
+    expect(relayDescriptorDirs('/data/desk', env, home).dirs).toEqual(['/data/desk', '/r']);
+    expect(relayDescriptorDirs('/r/', env, home)).toEqual({ dirs: ['/r/'], warning: null });
   });
 });

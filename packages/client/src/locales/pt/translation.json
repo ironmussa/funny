@@ -3275,12 +3275,12 @@
     "attention": {
       "needsYou": "Precisa de você",
       "moving": "Em andamento",
-      "waiting": "Em espera"
+      "waiting": "Em pausa"
     },
     "attentionDetail": {
       "needsYou": "Uma pessoa precisa agir",
       "moving": "O factory está trabalhando nisso",
-      "waiting": "Em pausa ou aguardando outras issues"
+      "waiting": "Posto em pausa por uma pessoa: não pede nada até ser retomado"
     },
     "showMore": "Mostrar mais {{count}}",
     "funnel": {

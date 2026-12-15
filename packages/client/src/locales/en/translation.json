@@ -3315,12 +3315,12 @@
     "attention": {
       "needsYou": "Needs you",
       "moving": "Moving",
-      "waiting": "Waiting"
+      "waiting": "On hold"
     },
     "attentionDetail": {
       "needsYou": "A person has to act",
       "moving": "The factory is working on it",
-      "waiting": "On hold or waiting on other issues"
+      "waiting": "Put on hold by a person: it asks nothing until it is released"
     },
     "showMore": "Show {{count}} more",
     "funnel": {

@@ -103,7 +103,7 @@ function CardList({ testKey, cards, placement, replacements, ...rest }: CardList
   const { t } = useTranslation();
   const [limit, setLimit] = useState(CELL_PAGE);
   return (
-    <div className="flex min-w-0 flex-col gap-2" data-testid={`factory-phases-list-${testKey}`}>
+    <div className="flex min-w-0 flex-col gap-1.5" data-testid={`factory-phases-list-${testKey}`}>
       {cards.slice(0, limit).map((run) => (
         <FactoryPhaseCard
           key={run.id}

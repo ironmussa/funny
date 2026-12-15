@@ -11,7 +11,7 @@
 import { memo, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 
-import { BOARD_CARD_TITLE_CLASS, BoardCard } from '@/components/board/BoardCard';
+import { BoardCard } from '@/components/board/BoardCard';
 import { PRBadge } from '@/components/PRBadge';
 import {
   type FactoryRunReplacement,
@@ -23,7 +23,6 @@ import type { FactoryQueueRun } from '@/lib/api/factory';
 import { factoryRunCardTitle, factoryRunStateLabel } from '@/lib/factory-run-labels';
 import { useThreadById } from '@/lib/thread-selectors';
 import { timeAgo } from '@/lib/thread-utils';
-import { cn } from '@/lib/utils';
 
 import { useFactoryPhaseTitles } from './factory-phase-titles';
 import {
@@ -82,8 +81,9 @@ function PhaseStageChip({ run, place }: { run: FactoryQueueRun; place: FactoryRu
   const titles = useFactoryPhaseTitles();
   if (!factoryPhaseCardShowsStage(place)) return null;
   const stage = titles.stage[place.stage];
+  // A run that needs you says why; one on hold says only where (its label says it is on hold).
   const text =
-    place.attention === 'moving' ? stage : `${stage} · ${factoryRunStateLabel(t, run.state)}`;
+    place.attention === 'needs_you' ? `${stage} · ${factoryRunStateLabel(t, run.state)}` : stage;
   return (
     <LabelBadge
       tone="neutral"
@@ -152,6 +152,8 @@ export const FactoryPhaseCard = memo(function FactoryPhaseCard({
     <>
       <BoardCard
         testId={`factory-board-card-${run.id}`}
+        // Compact, like a calendar's event: less padding and room between the lines.
+        className="gap-1 px-2.5 py-2"
         draggable={false}
         onOpen={() => onSelect(run)}
         status={
@@ -165,7 +167,8 @@ export const FactoryPhaseCard = memo(function FactoryPhaseCard({
         }
         title={
           <span
-            className={cn(BOARD_CARD_TITLE_CLASS, 'line-clamp-1')}
+            // Smaller than the boards' titles and in the foreground color, for contrast.
+            className="text-foreground line-clamp-1 text-xs leading-snug font-medium"
             data-testid={`factory-board-open-${run.id}`}
           >
             {factoryRunCardTitle(t, run, thread?.title)}

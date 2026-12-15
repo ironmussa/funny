@@ -1208,7 +1208,12 @@
     "projectFactoryPrComments": "Atender comentarios de los pull requests",
     "projectFactoryPrCommentsDesc": "Lee lo que escriben, desde ahora, las personas con acceso de escritura en los pull requests del factory. Un agente de solo lectura responde las preguntas, y los cambios que piden van al implementador, cuyo nuevo commit se vuelve a verificar y revisar. Un pull request con comentarios sin atender no se mergea",
     "projectFactoryPrCommentBots": "Bots de review a escuchar",
-    "projectFactoryPrCommentBotsDesc": "Logins de bots, separados por comas. Sus comentarios cuentan como los de una persona; cualquier otro bot se ignora"
+    "projectFactoryPrCommentBotsDesc": "Logins de bots, separados por comas. Sus comentarios cuentan como los de una persona; cualquier otro bot se ignora",
+    "allowedBrowseRoots": "Carpetas fuera de tu carpeta personal",
+    "allowedBrowseRootsDesc": "Carpetas que el selector de carpetas puede abrir en tu runner además de tu carpeta personal. Añade una desde el selector con \"Permitir esta ubicación\".",
+    "allowedBrowseRootsEmpty": "Ninguna. El selector solo abre tu carpeta personal.",
+    "allowedBrowseRootsFromEnv": "Definida en FUNNY_BROWSE_ROOTS",
+    "allowedBrowseRootsRemove": "Quitar"
   },
   "skills": {
     "showingFor": "Mostrando skills para:",
@@ -1504,7 +1509,10 @@
     "selectFolder": "Seleccionar esta carpeta",
     "newFolder": "Nueva Carpeta",
     "newFolderPlaceholder": "Nombre de carpeta...",
-    "create": "Crear"
+    "create": "Crear",
+    "outsideHome": "{{path}} está fuera de tu carpeta personal ({{home}}).",
+    "outsideHomeHint": "El runner solo abre carpetas dentro de tu carpeta personal, salvo las que permitas. Las carpetas del sistema y de credenciales siguen bloqueadas.",
+    "allowLocation": "Permitir esta ubicación"
   },
   "projectFiles": {
     "title": "Archivos del Proyecto",

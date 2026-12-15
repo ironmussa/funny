@@ -1,5 +1,5 @@
 import { findTextSearchMatches, normalizeSearchText } from '@funny/shared/lib/text-search';
-import { HardDrive, ArrowLeft, ArrowRight, Search, FolderPlus } from 'lucide-react';
+import { HardDrive, ArrowLeft, ArrowRight, FolderPlus } from 'lucide-react';
 import { useState, useEffect, useMemo, useCallback, useRef } from 'react';
 import { useTranslation } from 'react-i18next';
 
@@ -11,15 +11,16 @@ import {
   DialogTitle,
   DialogFooter,
 } from '@/components/ui/dialog';
-import { Input } from '@/components/ui/input';
-import { toast } from '@/components/ui/toast';
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip';
 import { TooltipIconButton } from '@/components/ui/tooltip-icon-button';
 import { api } from '@/lib/api';
+import type { BrowseListing } from '@/lib/api/browse';
 import { whilePending } from '@/lib/while-pending';
 
+import { BrowseRefusalNotice, type BrowseRefusal } from './folder-picker/BrowseRefusalNotice';
 import { DirectoryListing } from './folder-picker/DirectoryListing';
 import { FolderBreadcrumbs } from './folder-picker/FolderBreadcrumbs';
+import { FolderSearchInput } from './folder-picker/FolderSearchInput';
 import { NewFolderRow } from './folder-picker/NewFolderRow';
 
 interface FolderPickerProps {
@@ -108,7 +109,7 @@ function useBrowseHistory() {
   );
 }
 
-type Listing = NonNullable<Awaited<ReturnType<typeof listDirectory>>>;
+type Listing = BrowseListing;
 
 /** Shows a listing: each field the response carries replaces what is shown. */
 function applyListing(
@@ -124,18 +125,186 @@ function applyListing(
   if (data.dirs) set.setDirs(data.dirs);
 }
 
-/** Lists a directory, showing the failure as a toast; null when it could not be listed. */
-async function listDirectory(path: string) {
+/** "Allow this location": saves the refused folder on the runner, then opens it. */
+function useAllowLocation(
+  refusal: BrowseRefusal | null,
+  setRefusal: (refusal: BrowseRefusal | null) => void,
+  loadDir: (path: string) => Promise<void>,
+) {
+  const [allowing, setAllowing] = useState(false);
+  const allow = async () => {
+    if (!refusal) return;
+    await whilePending(setAllowing, async () => {
+      const result = await api.addAllowedBrowseRoot(refusal.path);
+      if (result.isErr()) {
+        setRefusal({ path: refusal.path, message: result.error.message, outsideHome: false });
+        return;
+      }
+      await loadDir(result.value.added);
+    });
+  };
+  return { allowing, allow };
+}
+
+/**
+ * Opens a folder: shows its subfolders and records it in the history, or shows
+ * why it could not be opened.
+ */
+function useLoadDir(set: {
+  pushHistory: (path: string) => void;
+  setError: (error: string) => void;
+  setLoading: (loading: boolean) => void;
+  setRefusal: (refusal: BrowseRefusal | null) => void;
+  setSearch: (search: string) => void;
+  setCurrentPath: (path: string) => void;
+  setParentPath: (parent: string | null) => void;
+  setDirs: (dirs: DirEntry[]) => void;
+}) {
+  const setters = useRef(set);
+  return useCallback(async (path: string) => {
+    const s = setters.current;
+    s.setError('');
+    await whilePending(s.setLoading, async () => {
+      const listed = await listDirectory(path);
+      if ('refusal' in listed) {
+        s.setRefusal(listed.refusal);
+        return;
+      }
+      const data = listed.data;
+      s.setRefusal(null);
+      applyListing(data, s);
+      s.setSearch('');
+      s.pushHistory(data.path);
+      localStorage.setItem('funny:last-browse-path', data.path);
+    });
+  }, []);
+}
+
+/**
+ * On mount: the drive roots and home folder, then the last folder browsed
+ * (the home folder when there is none or it cannot be listed any more).
+ */
+function useInitialFolder(set: {
+  loadDir: (path: string) => Promise<void>;
+  pushHistory: (path: string) => void;
+  setRoots: (roots: string[]) => void;
+  setHome: (home: string) => void;
+  setError: (error: string) => void;
+  setLoading: (loading: boolean) => void;
+  setCurrentPath: (path: string) => void;
+  setParentPath: (parent: string | null) => void;
+  setDirs: (dirs: DirEntry[]) => void;
+}) {
+  const { loadDir, pushHistory } = set;
+  const setters = useRef(set);
+  useEffect(() => {
+    const s = setters.current;
+    (async () => {
+      const rootsResult = await api.browseRoots();
+      if (rootsResult.isErr()) {
+        s.setError(rootsResult.error.message);
+        s.setLoading(false);
+        return;
+      }
+      const data = rootsResult.value;
+      s.setRoots(data.roots || []);
+      s.setHome(data.home);
+      const lastPath = localStorage.getItem('funny:last-browse-path');
+      if (!lastPath || lastPath === data.home) {
+        loadDir(data.home);
+        return;
+      }
+      // Try saved path first; fall back to home on error
+      const listResult = await api.browseList(lastPath);
+      if (listResult.isErr() || listResult.value.error) {
+        localStorage.removeItem('funny:last-browse-path');
+        loadDir(data.home);
+        return;
+      }
+      applyListing(listResult.value, s);
+      pushHistory(listResult.value.path);
+      s.setLoading(false);
+    })();
+    // Both helpers keep one identity, so this still runs once, on mount.
+  }, [loadDir, pushHistory]);
+}
+
+/** The folders whose name matches the filter, names starting with it first. */
+function filterDirs(dirs: DirEntry[], search: string): DirEntry[] {
+  if (!search.trim()) return dirs;
+  const q = normalizeSearchText(search);
+  return dirs
+    .filter((d) => findTextSearchMatches(d.name, q).length > 0)
+    .sort((a, b) => {
+      const aLower = normalizeSearchText(a.name);
+      const bLower = normalizeSearchText(b.name);
+      const aStartsWith = aLower.startsWith(q) ? 0 : 1;
+      const bStartsWith = bLower.startsWith(q) ? 0 : 1;
+      if (aStartsWith !== bStartsWith) return aStartsWith - bStartsWith;
+      return aLower.length - bLower.length || aLower.localeCompare(bLower);
+    });
+}
+
+/** Lists a directory; on failure, why it could not be opened. */
+async function listDirectory(
+  path: string,
+): Promise<{ data: BrowseListing } | { refusal: BrowseRefusal }> {
   const result = await api.browseList(path);
   if (result.isErr()) {
-    toast.error(result.error.message);
-    return null;
+    const outsideHome = 'code' in result.error && result.error.code === 'outside-home';
+    return { refusal: { path, message: result.error.message, outsideHome } };
   }
   if (result.value.error) {
-    toast.error(result.value.error);
-    return null;
+    return { refusal: { path, message: result.value.error, outsideHome: false } };
   }
-  return result.value;
+  return { data: result.value };
+}
+
+/** The inline "New folder" row: its name, its error, and creating the folder then opening it. */
+function useNewFolder(currentPath: string, loadDir: (path: string) => Promise<void>) {
+  const [creating, setCreating] = useState(false);
+  const [name, setNameState] = useState('');
+  const [error, setError] = useState('');
+  const inputRef = useRef<HTMLInputElement>(null);
+
+  // Auto-focus the new folder input when it appears
+  useEffect(() => {
+    if (creating) inputRef.current?.focus();
+  }, [creating]);
+
+  const reset = (open: boolean) => {
+    setCreating(open);
+    setNameState('');
+    setError('');
+  };
+
+  const create = async () => {
+    const trimmed = name.trim();
+    if (!trimmed) return;
+    setError('');
+    const result = await api.createDirectory(currentPath, trimmed);
+    if (result.isErr()) {
+      setError(result.error.message);
+      return;
+    }
+    reset(false);
+    // Navigate into the newly created folder
+    loadDir(result.value.path);
+  };
+
+  return {
+    creating,
+    name,
+    error,
+    inputRef,
+    setName: (value: string) => {
+      setNameState(value);
+      setError('');
+    },
+    start: () => reset(true),
+    cancel: () => reset(false),
+    create,
+  };
 }
 
 export function FolderPicker({ onSelect, onClose }: FolderPickerProps) {
@@ -147,76 +316,37 @@ export function FolderPicker({ onSelect, onClose }: FolderPickerProps) {
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
   const [search, setSearch] = useState('');
-  const [creatingFolder, setCreatingFolder] = useState(false);
-  const [newFolderName, setNewFolderName] = useState('');
-  const [newFolderError, setNewFolderError] = useState('');
-  const newFolderInputRef = useRef<HTMLInputElement>(null);
+  const [home, setHome] = useState('');
+  const [refusal, setRefusal] = useState<BrowseRefusal | null>(null);
 
   // Navigation history for back/forward
   const history = useBrowseHistory();
   const pushHistory = history.push;
 
-  const loadDir = useCallback(
-    async (path: string) => {
-      setError('');
-      await whilePending(setLoading, async () => {
-        const data = await listDirectory(path);
-        if (!data) return;
-        applyListing(data, { setCurrentPath, setParentPath, setDirs });
-        setSearch('');
-        pushHistory(data.path);
-        localStorage.setItem('funny:last-browse-path', data.path);
-      });
-    },
-    [pushHistory],
-  );
+  const loadDir = useLoadDir({
+    pushHistory,
+    setError,
+    setLoading,
+    setRefusal,
+    setSearch,
+    setCurrentPath,
+    setParentPath,
+    setDirs,
+  });
 
-  // Load drive roots on mount, restore last path
-  useEffect(() => {
-    (async () => {
-      const rootsResult = await api.browseRoots();
-      if (rootsResult.isErr()) {
-        setError(rootsResult.error.message);
-        setLoading(false);
-        return;
-      }
-      const data = rootsResult.value;
-      setRoots(data.roots || []);
-      const lastPath = localStorage.getItem('funny:last-browse-path');
-      if (lastPath && lastPath !== data.home) {
-        // Try saved path first; fall back to home on error
-        const listResult = await api.browseList(lastPath);
-        if (listResult.isErr() || listResult.value.error) {
-          localStorage.removeItem('funny:last-browse-path');
-          loadDir(data.home);
-        } else {
-          setCurrentPath(listResult.value.path);
-          setParentPath(listResult.value.parent);
-          setDirs(listResult.value.dirs);
-          pushHistory(listResult.value.path);
-          setLoading(false);
-        }
-      } else {
-        loadDir(data.home);
-      }
-    })();
-    // Both helpers keep one identity, so this still runs once, on mount.
-  }, [loadDir, pushHistory]);
+  useInitialFolder({
+    loadDir,
+    pushHistory,
+    setRoots,
+    setHome,
+    setError,
+    setLoading,
+    setCurrentPath,
+    setParentPath,
+    setDirs,
+  });
 
-  const filteredDirs = useMemo(() => {
-    if (!search.trim()) return dirs;
-    const q = normalizeSearchText(search);
-    return dirs
-      .filter((d) => findTextSearchMatches(d.name, q).length > 0)
-      .sort((a, b) => {
-        const aLower = normalizeSearchText(a.name);
-        const bLower = normalizeSearchText(b.name);
-        const aStartsWith = aLower.startsWith(q) ? 0 : 1;
-        const bStartsWith = bLower.startsWith(q) ? 0 : 1;
-        if (aStartsWith !== bStartsWith) return aStartsWith - bStartsWith;
-        return aLower.length - bLower.length || aLower.localeCompare(bLower);
-      });
-  }, [dirs, search]);
+  const filteredDirs = useMemo(() => filterDirs(dirs, search), [dirs, search]);
 
   const goStep = useCallback(
     (delta: 1 | -1) => {
@@ -226,33 +356,9 @@ export function FolderPicker({ onSelect, onClose }: FolderPickerProps) {
     [history, loadDir],
   );
 
-  const handleCreateFolder = async () => {
-    const name = newFolderName.trim();
-    if (!name) return;
-    setNewFolderError('');
-    const result = await api.createDirectory(currentPath, name);
-    if (result.isErr()) {
-      setNewFolderError(result.error.message);
-      return;
-    }
-    setCreatingFolder(false);
-    setNewFolderName('');
-    // Navigate into the newly created folder
-    loadDir(result.value.path);
-  };
+  const { allowing, allow: allowRefusedLocation } = useAllowLocation(refusal, setRefusal, loadDir);
 
-  const cancelCreateFolder = () => {
-    setCreatingFolder(false);
-    setNewFolderName('');
-    setNewFolderError('');
-  };
-
-  // Auto-focus the new folder input when it appears
-  useEffect(() => {
-    if (creatingFolder && newFolderInputRef.current) {
-      newFolderInputRef.current.focus();
-    }
-  }, [creatingFolder]);
+  const newFolder = useNewFolder(currentPath, loadDir);
 
   const breadcrumbs = useMemo(() => buildBreadcrumbs(currentPath), [currentPath]);
 
@@ -291,11 +397,7 @@ export function FolderPicker({ onSelect, onClose }: FolderPickerProps) {
           <Button
             variant="muted"
             size="xs"
-            onClick={() => {
-              setCreatingFolder(true);
-              setNewFolderName('');
-              setNewFolderError('');
-            }}
+            onClick={newFolder.start}
             disabled={!currentPath || loading}
             className="ml-1 h-6 shrink-0"
             data-testid="folder-picker-new-folder"
@@ -324,39 +426,37 @@ export function FolderPicker({ onSelect, onClose }: FolderPickerProps) {
 
         {/* Search filter — stays mounted during navigation loads to avoid a layout jump */}
         {dirs.length > 0 && (
-          <div className="border-border border-b px-4 py-2">
-            <div className="relative">
-              <Search className="icon-xs text-muted-foreground absolute top-1/2 left-2 -translate-y-1/2" />
-              <Input
-                size="xs"
-                type="text"
-                value={search}
-                onChange={(e) => setSearch(e.target.value)}
-                placeholder={t('folderPicker.searchPlaceholder')}
-                inset="icon-sm"
-                autoFocus={false}
-              />
-            </div>
-          </div>
+          <FolderSearchInput
+            value={search}
+            onChange={(value) => {
+              setSearch(value);
+              setRefusal(null);
+            }}
+            onOpenPath={(path) => void loadDir(path)}
+          />
         )}
+
+        <BrowseRefusalNotice
+          refusal={refusal}
+          home={home}
+          allowing={allowing}
+          onAllow={() => void allowRefusedLocation()}
+        />
 
         {/* Directory listing */}
         <div className="flex min-h-0 flex-1 flex-col p-2">
           {/* Inline new folder creation */}
-          {creatingFolder && (
+          {newFolder.creating && (
             <NewFolderRow
-              inputRef={newFolderInputRef}
-              name={newFolderName}
-              onNameChange={(name) => {
-                setNewFolderName(name);
-                setNewFolderError('');
-              }}
-              onCreate={handleCreateFolder}
-              onCancel={cancelCreateFolder}
+              inputRef={newFolder.inputRef}
+              name={newFolder.name}
+              onNameChange={newFolder.setName}
+              onCreate={newFolder.create}
+              onCancel={newFolder.cancel}
             />
           )}
-          {newFolderError && (
-            <p className="text-status-error mb-1 px-2 text-xs">{newFolderError}</p>
+          {newFolder.error && (
+            <p className="text-status-error mb-1 px-2 text-xs">{newFolder.error}</p>
           )}
 
           <DirectoryListing

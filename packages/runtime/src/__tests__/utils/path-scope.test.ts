@@ -18,10 +18,14 @@ import { canCreateSymlinks, mocked } from '@funny/test-kit';
 // where we can plant symlinks at will. Compute the path inline inside the
 // hoisted callback — top-level imports (resolve/tmpdir) aren't visible at
 // hoist time. The callback imports `path` and the real `os` itself.
-const { FAKE_HOME } = await (async () => {
+const { FAKE_HOME, OUTSIDE } = await (async () => {
   const pathMod = await import('path');
   const osMod = await import('os');
-  return { FAKE_HOME: pathMod.resolve(osMod.tmpdir(), 'funny-path-scope-test-' + Date.now()) };
+  const stamp = Date.now();
+  return {
+    FAKE_HOME: pathMod.resolve(osMod.tmpdir(), 'funny-path-scope-test-' + stamp),
+    OUTSIDE: pathMod.resolve(osMod.tmpdir(), 'funny-path-scope-outside-' + stamp),
+  };
 })();
 
 const actualOs = { ...(await import('os')) };
@@ -34,7 +38,18 @@ mock.module('../../services/service-registry.js', () => ({
   getServices: () => ({ projects: { listProjects: mockListProjects } }),
 }));
 
-import { isPathWithin, requirePickerPath, requireProjectPath } from '../../utils/path-scope.js';
+import {
+  listBrowseRoots,
+  saveBrowseRoot,
+  setBrowseRootsFileForTests,
+} from '../../services/browse-roots-store.js';
+import {
+  isPathWithin,
+  requirePickerPath,
+  requireProjectPath,
+  validateBrowseRoot,
+  type BrowseRootRefusal,
+} from '../../utils/path-scope.js';
 
 // On Windows the picker scope is any drive path outside the Windows system
 // dirs (path-scope.ts), so the POSIX $HOME / system-dir rules do not apply.
@@ -44,6 +59,9 @@ beforeAll(() => {
   mkdirSync(FAKE_HOME, { recursive: true });
   mkdirSync(resolve(FAKE_HOME, 'proj'), { recursive: true });
   writeFileSync(resolve(FAKE_HOME, 'proj', 'README.md'), 'hello');
+  mkdirSync(resolve(OUTSIDE, 'Downloads'), { recursive: true });
+  mkdirSync(resolve(OUTSIDE, '.ssh'), { recursive: true });
+  writeFileSync(resolve(OUTSIDE, 'file.txt'), 'x');
 
   // Windows refuses symlinks without Developer Mode; the symlink cases skip there.
   if (!canCreateSymlinks()) return;
@@ -55,12 +73,16 @@ beforeAll(() => {
 
 afterAll(() => {
   rmSync(FAKE_HOME, { recursive: true, force: true });
+  rmSync(OUTSIDE, { recursive: true, force: true });
 });
 
 beforeEach(() => {
   mocked(homedir).mockReturnValue(FAKE_HOME);
   mockListProjects.mockReset();
   mockListProjects.mockResolvedValue([{ path: resolve(FAKE_HOME, 'proj') }]);
+  // Each test starts with no allowed roots.
+  setBrowseRootsFileForTests(resolve(FAKE_HOME, `roots-${Math.random()}.json`));
+  delete process.env.FUNNY_BROWSE_ROOTS;
 });
 
 describe('requirePickerPath — symlink escape (security HI-2)', () => {
@@ -144,5 +166,84 @@ describe('isPathWithin', () => {
   test('normalizes both paths first', () => {
     expect(isPathWithin('/repo/.worktrees/t-1/src/../', '/repo/.worktrees/t-1/')).toBe(true);
     expect(isPathWithin('/repo/.worktrees/t-1/../t-2', '/repo/.worktrees/t-1')).toBe(false);
+  });
+});
+
+describe.skipIf(!posixPickerScope)('requirePickerPath — allowed roots outside $HOME', () => {
+  test('refuses a folder outside $HOME with outside-home and the home folder', async () => {
+    const res = await requirePickerPath(resolve(OUTSIDE, 'Downloads'));
+    expect(res?.status).toBe(403);
+    const body = await res?.json();
+    expect(body.code).toBe('outside-home');
+    expect(body.home).toBe(FAKE_HOME);
+  });
+
+  test('a system directory is refused without outside-home', async () => {
+    const body = await (await requirePickerPath('/etc'))?.json();
+    expect(body.code).toBeUndefined();
+  });
+
+  test('a saved root opens it and its subfolders', async () => {
+    saveBrowseRoot(OUTSIDE);
+    expect(await requirePickerPath(OUTSIDE)).toBeNull();
+    expect(await requirePickerPath(resolve(OUTSIDE, 'Downloads'))).toBeNull();
+    expect(await requirePickerPath(resolve(OUTSIDE, 'Downloads', 'new-repo'))).toBeNull();
+  });
+
+  test('FUNNY_BROWSE_ROOTS opens a folder too', async () => {
+    process.env.FUNNY_BROWSE_ROOTS = OUTSIDE;
+    expect(await requirePickerPath(resolve(OUTSIDE, 'Downloads'))).toBeNull();
+    expect(listBrowseRoots()).toEqual([{ path: OUTSIDE, source: 'env' }]);
+  });
+
+  test('credential folders stay blocked inside an allowed root', async () => {
+    saveBrowseRoot(OUTSIDE);
+    expect((await requirePickerPath(resolve(OUTSIDE, '.ssh')))?.status).toBe(403);
+  });
+
+  test('a saved root that fails validation is ignored', async () => {
+    saveBrowseRoot('/');
+    expect((await requirePickerPath('/opt'))?.status).toBe(403);
+  });
+
+  test.skipIf(!canCreateSymlinks())('a symlink in an allowed root cannot escape it', async () => {
+    symlinkSync('/etc', resolve(OUTSIDE, 'sneaky'));
+    saveBrowseRoot(OUTSIDE);
+    expect((await requirePickerPath(resolve(OUTSIDE, 'sneaky')))?.status).toBe(403);
+  });
+});
+
+describe.skipIf(!posixPickerScope)('validateBrowseRoot', () => {
+  test('accepts an existing folder outside $HOME, as its realpath', () => {
+    expect(validateBrowseRoot(OUTSIDE)).toEqual({ ok: true, path: OUTSIDE });
+  });
+
+  test.each<[string, BrowseRootRefusal]>([
+    ['/', 'too-broad'],
+    ['/tmp/..', 'traversal'],
+    ['relative/dir', 'not-absolute'],
+    ['/does/not/exist/funny', 'not-found'],
+    ['/etc', 'blocked'],
+    ['/var/lib', 'blocked'],
+  ])('refuses %s (%s)', (path, reason) => {
+    expect(validateBrowseRoot(path)).toEqual({ ok: false, reason });
+  });
+
+  test('refuses a folder in $HOME, a folder holding $HOME, files and credential folders', () => {
+    expect(validateBrowseRoot(resolve(FAKE_HOME, 'proj'))).toEqual({
+      ok: false,
+      reason: 'inside-home',
+    });
+    // `resolve` drops the `..`: the parent of $HOME holds $HOME.
+    expect(validateBrowseRoot(resolve(FAKE_HOME, '..'))).toEqual({
+      ok: false,
+      reason: 'too-broad',
+    });
+    expect(validateBrowseRoot(resolve(FAKE_HOME, '..', '..'))).toMatchObject({ ok: false });
+    expect(validateBrowseRoot(resolve(OUTSIDE, 'file.txt'))).toEqual({
+      ok: false,
+      reason: 'not-directory',
+    });
+    expect(validateBrowseRoot(resolve(OUTSIDE, '.ssh'))).toEqual({ ok: false, reason: 'blocked' });
   });
 });

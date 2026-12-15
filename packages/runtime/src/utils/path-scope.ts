@@ -14,13 +14,14 @@
  *     wider than project scope because the UI uses these endpoints before
  *     any project exists.
  */
-import { realpathSync } from 'fs';
+import { realpathSync, statSync } from 'fs';
 import { homedir, platform } from 'os';
-import { basename, dirname, normalize, resolve, sep } from 'path';
+import { basename, dirname, isAbsolute, normalize, parse as parsePath, resolve, sep } from 'path';
 
 import { getWorktreeBasePaths } from '@funny/core/git';
 
 import { log } from '../lib/logger.js';
+import { listBrowseRoots } from '../services/browse-roots-store.js';
 import { getServices } from '../services/service-registry.js';
 
 /**
@@ -145,22 +146,46 @@ export async function requirePickerPath(path: string): Promise<Response | null> 
 
   const home = normalize(resolve(homedir()));
   const realHome = realpathOrAnchor(home);
+  const roots = allowedBrowseRoots(home);
 
-  // Must live under $HOME. Check BOTH the lexical and the realpath against
-  // $HOME (also realpath'd, in case the user's home is itself a symlink —
-  // e.g. /home/user → /Users/user on macOS).
-  if (!isUnder(lexicalTarget, home) && !isUnder(realTarget, realHome)) {
+  // Must live under $HOME or an allowed root. The REALPATH decides (also
+  // realpath'd $HOME, in case the user's home is itself a symlink, e.g.
+  // /home/user → /Users/user on macOS): a lexical path in $HOME whose
+  // realpath leaves it (a $HOME symlink → /etc) is a symlink escape.
+  const inHome = isUnder(realTarget, realHome);
+  const viaRoot = !inHome && roots.some((root) => isUnder(realTarget, root));
+  if (!inHome && !viaRoot) {
+    const lexicallyInside =
+      isUnder(lexicalTarget, home) || roots.some((root) => isUnder(lexicalTarget, root));
+    if (lexicallyInside) {
+      log.warn('Blocked browse request: symlink escape from $HOME', {
+        namespace: 'browse',
+        path: lexicalTarget,
+        realPath: realTarget,
+      });
+      return deny(403, 'Access denied');
+    }
     log.warn('Blocked browse request outside $HOME', {
       namespace: 'browse',
       path: lexicalTarget,
       realPath: realTarget,
     });
-    return deny(403, 'Access denied');
+    // A system directory, or a folder holding $HOME, could never be allowed:
+    // no `outside-home` code, so the picker does not offer it.
+    const allowable =
+      !blockedPrefixOf([lexicalTarget, realTarget], home, realHome) &&
+      validateBrowseRoot(realTarget).ok;
+    return allowable ? outsideHome(lexicalTarget, home) : deny(403, 'Access denied');
   }
-  // Tightest check: even if lexical passes, realpath must also be inside
-  // (real) $HOME — otherwise a $HOME symlink → /etc would slip through.
-  if (!isUnder(realTarget, realHome)) {
-    log.warn('Blocked browse request: symlink escape from $HOME', {
+
+  // Even inside $HOME, block credential/secret directories — check both
+  // forms so a symlink can't masquerade. Inside an allowed root, any path
+  // through a credential directory name is refused.
+  if (
+    isCredentialPath(lexicalTarget, realTarget, home) ||
+    (viaRoot && (hasCredentialSegment(realTarget) || hasCredentialSegment(lexicalTarget)))
+  ) {
+    log.warn('Blocked browse request for credential dir', {
       namespace: 'browse',
       path: lexicalTarget,
       realPath: realTarget,
@@ -168,8 +193,23 @@ export async function requirePickerPath(path: string): Promise<Response | null> 
     return deny(403, 'Access denied');
   }
 
-  // Even inside $HOME, block credential/secret directories — check both
-  // forms so a symlink can't masquerade.
+  // Defensive: BLOCKED_PREFIXES catches leftover edge cases (e.g. symlinks
+  // in $HOME that resolve to /etc). Apply against the realpath since a
+  // lexical /home/user/sneaky doesn't start with /etc.
+  const prefix = blockedPrefixOf([lexicalTarget, realTarget], home, realHome);
+  if (prefix) {
+    log.warn('Blocked browse request for system dir', {
+      namespace: 'browse',
+      path: lexicalTarget,
+      realPath: realTarget,
+      prefix,
+    });
+    return deny(403, 'Access denied');
+  }
+  return null;
+}
+
+function isCredentialPath(lexicalTarget: string, realTarget: string, home: string): boolean {
   for (const dir of BLOCKED_HOME_DIRS) {
     const credPath = normalize(resolve(home, dir));
     const realCredPath = realpathOrAnchor(credPath);
@@ -178,38 +218,118 @@ export async function requirePickerPath(path: string): Promise<Response | null> 
       isUnder(realTarget, credPath) ||
       isUnder(realTarget, realCredPath)
     ) {
-      log.warn('Blocked browse request for credential dir', {
-        namespace: 'browse',
-        path: lexicalTarget,
-        realPath: realTarget,
-      });
-      return deny(403, 'Access denied');
+      return true;
     }
   }
+  return false;
+}
 
-  // Defensive: BLOCKED_PREFIXES catches leftover edge cases (e.g. symlinks
-  // in $HOME that resolve to /etc). Apply against the realpath since a
-  // lexical /home/user/sneaky doesn't start with /etc.
+/** True when a component of `path` is a credential directory name (`.ssh`, `.config/gcloud`…). */
+function hasCredentialSegment(path: string): boolean {
+  const parts = path.split(sep).filter(Boolean);
+  return [...BLOCKED_HOME_DIRS].some((dir) => {
+    const dirParts = dir.split('/');
+    return parts.some((_, i) => dirParts.every((d, j) => parts[i + j] === d));
+  });
+}
+
+/** The system prefix one of `paths` is in, or null. */
+function blockedPrefixOf(paths: string[], home: string, realHome: string): string | null {
   for (const p of BLOCKED_PREFIXES) {
     // Containers may run as root. Its own home is a valid picker scope;
     // containment and credential-directory checks above still apply.
     if (p === '/root' && home === p && realHome === p) continue;
-    if (
-      lexicalTarget === p ||
-      lexicalTarget.startsWith(p + '/') ||
-      realTarget === p ||
-      realTarget.startsWith(p + '/')
-    ) {
-      log.warn('Blocked browse request for system dir', {
-        namespace: 'browse',
-        path: lexicalTarget,
-        realPath: realTarget,
-        prefix: p,
-      });
-      return deny(403, 'Access denied');
-    }
+    if (paths.some((path) => path === p || path.startsWith(p + '/'))) return p;
   }
   return null;
+}
+
+/**
+ * The 403 for a folder outside the runner's $HOME (and every allowed root):
+ * `code: 'outside-home'` lets the folder picker offer to allow the folder.
+ */
+function outsideHome(path: string, home: string): Response {
+  return new Response(
+    JSON.stringify({
+      error: `${path} is outside your home folder (${home})`,
+      code: 'outside-home',
+      path,
+      home,
+    }),
+    { status: 403, headers: { 'Content-Type': 'application/json' } },
+  );
+}
+
+/** Why a folder cannot be an allowed browse root. */
+export type BrowseRootRefusal =
+  | 'not-absolute'
+  | 'traversal'
+  | 'not-found'
+  | 'not-directory'
+  | 'inside-home'
+  | 'too-broad'
+  | 'blocked';
+
+/**
+ * Whether `path` may become a folder the picker opens outside $HOME, and its
+ * realpath when it may. Refused: relative paths, `..`, missing folders, a
+ * folder already in $HOME, `/` and any folder holding $HOME or a system
+ * directory (too broad), system directories, and credential directories.
+ */
+export function validateBrowseRoot(
+  path: string,
+): { ok: true; path: string } | { ok: false; reason: BrowseRootRefusal } {
+  if (path.includes('..')) return { ok: false, reason: 'traversal' };
+  if (!isAbsolute(path)) return { ok: false, reason: 'not-absolute' };
+  let real: string;
+  try {
+    real = realpathSync(normalize(path));
+  } catch {
+    return { ok: false, reason: 'not-found' };
+  }
+  try {
+    if (!statSync(real).isDirectory()) return { ok: false, reason: 'not-directory' };
+  } catch {
+    return { ok: false, reason: 'not-found' };
+  }
+  const home = normalize(resolve(homedir()));
+  const realHome = realpathOrAnchor(home);
+  if (isUnder(real, realHome)) return { ok: false, reason: 'inside-home' };
+  if (
+    blockedPrefixOf([real], home, realHome) ||
+    BLOCKED_WINDOWS_PREFIXES.some((p) => isUnderCaseInsensitive(real, p)) ||
+    hasCredentialSegment(real)
+  ) {
+    return { ok: false, reason: 'blocked' };
+  }
+  const holds = (inner: string) => isUnder(normalize(resolve(inner)), real);
+  if (
+    real === parsePath(real).root ||
+    holds(realHome) ||
+    BLOCKED_PREFIXES.some(holds) ||
+    BLOCKED_WINDOWS_PREFIXES.some((p) => isUnderCaseInsensitive(p, real))
+  ) {
+    return { ok: false, reason: 'too-broad' };
+  }
+  return { ok: true, path: real };
+}
+
+/** The configured roots that pass {@link validateBrowseRoot}, as realpaths. */
+function allowedBrowseRoots(home: string): string[] {
+  const roots: string[] = [];
+  for (const root of listBrowseRoots()) {
+    const checked = validateBrowseRoot(root.path);
+    if (checked.ok) roots.push(checked.path);
+    else
+      log.warn('Ignoring browse root', {
+        namespace: 'browse',
+        root: root.path,
+        source: root.source,
+        reason: checked.reason,
+        home,
+      });
+  }
+  return roots;
 }
 
 /**

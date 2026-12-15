@@ -2,6 +2,7 @@ import { useCallback } from 'react';
 import { useTranslation } from 'react-i18next';
 import { useShallow } from 'zustand/react/shallow';
 
+import { AllowedBrowseRootsSetting } from '@/components/settings/AllowedBrowseRootsSetting';
 import { DesktopAppSettings } from '@/components/settings/DesktopAppSettings';
 import { DesktopToolsSetting } from '@/components/settings/DesktopToolsSetting';
 import { SettingRow } from '@/components/settings/SettingRow';
@@ -339,6 +340,7 @@ export function GeneralPreferencesSection() {
       <ShellRow />
       <NotificationsRow />
       <NotificationSoundRow />
+      <AllowedBrowseRootsSetting />
       <DesktopToolsSetting />
       <DesktopAppSettings />
     </div>

@@ -2404,7 +2404,9 @@
       "laneInvalid": "Su label de feature no se puede usar: {{why}}",
       "otherBranch": "Esperando a que {{blockers}}, mezclada en otra rama, llegue a esta",
       "baseIncident": "Esperando a {{branch}}: sus comprobaciones fallaron tras una mezcla de la fábrica",
-      "baseMissing": "la rama base `{{branch}}` ya no existe en GitHub"
+      "baseMissing": "la rama base `{{branch}}` ya no existe en GitHub",
+      "accountLimit": "Límite de uso de la cuenta hasta las {{time}}",
+      "accountLimitUnknown": "Límite de uso de la cuenta, hora de reinicio desconocida"
     },
     "queuePosition": "{{label}} · #{{position}}",
     "issueInFactory": "En tu factory de issues",
@@ -2497,7 +2499,8 @@
       "mergeRounds": "Las rondas de arreglos del agente no lograron que el cambio se fusione con su rama base. Revisa el pull request y resuélvelo tú.",
       "baseMoving": "GitHub rechazó el merge varias veces porque la rama base o el pull request no dejaban de cambiar. Reintenta la ejecución cuando la rama esté quieta.",
       "prComments": "Los revisores comentaron en el pull request después de la última vez que el factory lo miró. El factory está leyendo los comentarios: responde las preguntas y manda los cambios que piden al implementador, que sube un commit nuevo que se vuelve a verificar y revisar.",
-      "runnerInterrupted": "El runner se reinició o se desconectó mientras el agente trabajaba en este paso. La ejecución conserva su paso: el factory reanuda el agente cuando el runner vuelve, tarde lo que tarde."
+      "runnerInterrupted": "El runner se reinició o se desconectó mientras el agente trabajaba en este paso. La ejecución conserva su paso: el factory reanuda el agente cuando el runner vuelve, tarde lo que tarde.",
+      "accountLimit": "La cuenta con la que corren los agentes de este factory llegó a su límite de uso mientras el agente trabajaba en este paso. La ejecución conserva su paso y su trabajo: el factory continúa el agente cuando el límite se reinicia, o cuando eliges Reanudar ahora."
     },
     "approveMerge": "Aprobar y hacer merge",
     "lintCleanup": "Limpieza de lint",
@@ -2628,6 +2631,13 @@
       "stoppedCount_other": "{{count}} ejecuciones detenidas",
       "triggerRemoved": "Programación eliminada",
       "triggerSaved": "Programación guardada"
+    },
+    "accountLimit": {
+      "title": "Factory en pausa: {{limit}}",
+      "body": "Las ejecuciones que el límite cortó esperan donde se detuvieron, con su trabajo, y continúan cuando se reinicia. No empieza nada nuevo hasta entonces.",
+      "probing": "El factory está comprobando si el límite se levantó: una ejecución está continuando.",
+      "resume": "Reanudar ahora",
+      "resumed": "Factory reanudado"
     }
   },
   "projectSecrets": {

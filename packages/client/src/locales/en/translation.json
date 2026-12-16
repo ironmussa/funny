@@ -2410,7 +2410,9 @@
       "laneInvalid": "Its feature label cannot be used: {{why}}",
       "otherBranch": "Waiting for {{blockers}}, merged into another branch, to reach this one",
       "baseIncident": "Waiting for {{branch}}: its checks turned red after a factory merge",
-      "baseMissing": "base branch `{{branch}}` no longer exists on GitHub"
+      "baseMissing": "base branch `{{branch}}` no longer exists on GitHub",
+      "accountLimit": "Account usage limit until {{time}}",
+      "accountLimitUnknown": "Account usage limit, reset time unknown"
     },
     "queuePosition": "{{label}} · #{{position}}",
     "issueInFactory": "In your issue factory",
@@ -2503,7 +2505,8 @@
       "mergeRounds": "The agent's rounds of fixes did not get the change to merge with its base branch. Look at the pull request and resolve it yourself.",
       "baseMoving": "GitHub refused the merge several times because the base branch or the pull request kept changing. Retry the run when the branch is quiet.",
       "prComments": "Reviewers commented on the pull request after the factory last looked at it. The factory reads the comments now: it answers questions, and sends the changes they ask for to the implementer, which pushes a new commit that is checked and reviewed again.",
-      "runnerInterrupted": "The runner restarted or went offline while the agent worked on this step. The run keeps its step: the factory resumes the agent when the runner is back, however long that takes."
+      "runnerInterrupted": "The runner restarted or went offline while the agent worked on this step. The run keeps its step: the factory resumes the agent when the runner is back, however long that takes.",
+      "accountLimit": "The account that runs this factory's agents reached its usage limit while the agent worked on this step. The run keeps its step and its work: the factory continues the agent when the limit resets, or when you choose Resume now."
     },
     "approveMerge": "Approve and merge",
     "lintCleanup": "Lint cleanup",
@@ -2634,6 +2637,13 @@
       "stoppedCount_other": "{{count}} runs stopped",
       "triggerRemoved": "Schedule removed",
       "triggerSaved": "Schedule saved"
+    },
+    "accountLimit": {
+      "title": "Factory paused: {{limit}}",
+      "body": "Runs the limit cut wait where they stopped, with their work, and continue when it resets. Nothing new starts until then.",
+      "probing": "The factory is checking whether the limit lifted: one run is continuing.",
+      "resume": "Resume now",
+      "resumed": "Factory resumed"
     }
   },
   "projectSecrets": {

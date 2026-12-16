@@ -37,6 +37,7 @@ import {
 import {
   decodeUnicodeEscapes,
   knownStage,
+  noteRateLimit,
   resolveThreadUserId,
   resolveToolResultContent,
   resultErrorFields,
@@ -378,16 +379,7 @@ export class AgentMessageHandler {
     threadId: string,
     msg: Extract<CLIMessage, { type: 'rate_limit' }>,
   ): Promise<void> {
-    // A refused request stops the agent: it must show in a search for problems.
-    log[msg.info.status === 'rejected' ? 'warn' : 'info']('Rate limit info', {
-      namespace: 'agent',
-      threadId,
-      status: msg.info.status,
-      rateLimitType: msg.info.rateLimitType ?? '',
-      utilization: msg.info.utilization ?? 0,
-      resetsAt: msg.info.resetsAt ?? 0,
-      isUsingOverage: msg.info.isUsingOverage ?? false,
-    });
+    noteRateLimit(this.state, threadId, msg.info);
     await this.emitWS(threadId, 'agent:rate_limit', { info: msg.info });
   }
 
@@ -897,6 +889,7 @@ export class AgentMessageHandler {
     // still wins.
     const isWaitingForUser = !!waitingReason;
     const providerError = this.resolveProviderError(threadId, waitingReason, msg.subtype);
+    const rejectedLimit = this.state.rateLimitRejected.get(threadId);
 
     const preThread = await this.threadManager.getThread(threadId);
     const currentStatus = preThread?.status ?? 'running';
@@ -930,6 +923,7 @@ export class AgentMessageHandler {
 
     this.state.pendingUserInput.delete(threadId);
     this.state.providerErrorPending.delete(threadId);
+    this.state.rateLimitRejected.delete(threadId);
 
     // A command of the thread still runs: the turn is over, the run is not.
     if (finalStatus === 'completed' && (await heldByCommand(threadId))) {
@@ -999,7 +993,7 @@ export class AgentMessageHandler {
       duration: msg.duration_ms,
       status: finalStatus,
       stage: knownStage(threadWithStage?.stage),
-      ...(finalStatus === 'failed' ? resultErrorFields(msg, providerError) : null),
+      ...(finalStatus === 'failed' ? resultErrorFields(msg, providerError, rejectedLimit) : null),
       waitingReason: waitingReason || undefined,
       permissionRequest: permReq
         ? { toolName: permReq.toolName, toolInput: permReq.toolInput }

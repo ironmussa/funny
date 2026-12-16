@@ -510,7 +510,24 @@ export interface FactorySettings {
    * not look it up.
    */
   incident?: FactoryIncident | null;
+  /**
+   * The member's provider account usage limit that pauses their factories
+   * (openspec factory-account-limit-pause), or null. Absent on answers that
+   * do not look it up.
+   */
+  accountLimit?: FactoryAccountLimitPause | null;
   updatedAt: string;
+}
+
+/** An open account-limit pause, as a member sees it. */
+export interface FactoryAccountLimitPause {
+  /** `probing`: one waiting run is checking whether the limit lifted. */
+  state: 'paused' | 'probing';
+  /** When the provider said the limit resets (ISO 8601), or null when unknown. */
+  resetsAt: string | null;
+  /** The provider's limit window (`five_hour`, `seven_day`, …), when known. */
+  window: string | null;
+  openedAt: string;
 }
 
 /** Who put a run on hold, why, when, and from which state. */
@@ -880,7 +897,12 @@ export interface FactoryWaitReason {
     /** The run's base branch has an open sentinel incident (change factory-lanes, D6). */
     | 'base-incident'
     /** The run's base branch does not exist on GitHub (`detail`: the branch). */
-    | 'base-missing';
+    | 'base-missing'
+    /**
+     * The enabler's provider account hit its usage limit (openspec
+     * factory-account-limit-pause): `detail` is the reset time (ISO 8601), absent when unknown.
+     */
+    | 'account-limit';
   blockers: number[];
   /** What a lane reason is about: the lanes it matches, or why its lane cannot be used. */
   detail?: string;

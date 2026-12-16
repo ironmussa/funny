@@ -5,6 +5,7 @@
  */
 
 import { failure, type ApiFailure } from '@funny/api';
+import type { FactoryAccountLimitPause } from '@funny/shared/contracts/factory';
 import { errorMessage } from '@funny/shared/errors';
 import { errAsync, okAsync, ResultAsync } from 'neverthrow';
 
@@ -22,9 +23,14 @@ import {
   createFactoryIncidentsRepository,
   publicIncident,
 } from '../../services/factory/roles/index.js';
-import { createFactoryRunsRepository } from '../../services/factory/runs/index.js';
+import {
+  createAccountPausesRepository,
+  createFactoryRunsRepository,
+  type AccountPause,
+} from '../../services/factory/runs/index.js';
 import {
   applyDefinitionToView,
+  setFactoryBlocked,
   createFactorySettingsService,
   type FactorySettingsError,
   withStageAgentViews,
@@ -116,10 +122,24 @@ export interface FactoryPortDeps {
   queue: ReturnType<typeof createFactoryQueue>;
   incidents: ReturnType<typeof createFactoryIncidentsRepository>;
   requests: ReturnType<typeof createFactoryApprovalRequestsRepository>;
+  /** The account usage limit pauses (openspec factory-account-limit-pause). */
+  accountPauses: ReturnType<typeof createAccountPausesRepository>;
+}
+
+/** A member's open pause as the settings show it: the latest reset of their providers'. */
+export function publicAccountPause(open: AccountPause[]): FactoryAccountLimitPause | null {
+  const [latest] = [...open].sort((a, b) => (b.resetsAt ?? '').localeCompare(a.resetsAt ?? ''));
+  if (!latest) return null;
+  return {
+    state: latest.state,
+    resetsAt: latest.resetsAt,
+    window: latest.window,
+    openedAt: latest.openedAt,
+  };
 }
 
 /** The caller's factory lookups, as API results. */
-export function factoryScope({ settings, incidents, queue }: FactoryPortDeps) {
+export function factoryScope({ settings, incidents, queue, accountPauses }: FactoryPortDeps) {
   /** The caller's factory for the project; 404 with `missing` when they have none. */
   const factoryOf = (userId: string, projectId: string, missing: string) =>
     settings
@@ -151,16 +171,42 @@ export function factoryScope({ settings, incidents, queue }: FactoryPortDeps) {
                 : okAsync(null),
               settings.overriddenFields(userId, projectId).mapErr(settingsFailure),
               ResultAsync.fromSafePromise(queue.readDefinition(factoryId, projectId, userId)),
+              accountPauses.activeForUser(userId).mapErr(storageFailure),
             ]),
           )
-          .map(([incident, overridden, loaded]) => {
+          .map(([incident, overridden, loaded, paused]) => {
             const resolved = applyDefinitionToView(view, overridden, loaded);
-            return { ...resolved, incident: incident ? publicIncident(incident) : null };
+            return {
+              ...resolved,
+              incident: incident ? publicIncident(incident) : null,
+              accountLimit: publicAccountPause(paused),
+            };
           })
           .andThen((answer) => ResultAsync.fromSafePromise(withStageAgentViews(answer)));
       });
 
-  return { factoryOf, ownFactory, ownFactoryOr, configured, settingsWithIncident };
+  /**
+   * After a member lifted what held the factory (an incident, the account
+   * limit): the reason the watcher wrote is cleared, the next tick writes what
+   * holds now, and the settings are answered as they are afterwards.
+   */
+  const unblockedSettings = (factoryId: string, userId: string, projectId: string) =>
+    ResultAsync.fromSafePromise(
+      setFactoryBlocked(factoryId, null).then(() => reschedule(factoryId, projectId)),
+    )
+      .andThen(() => settingsWithIncident(userId, projectId))
+      .andThen((view) =>
+        view ? okAsync(view) : errAsync<never, ApiFailure>(failure(404, 'Factory not found')),
+      );
+
+  return {
+    factoryOf,
+    ownFactory,
+    ownFactoryOr,
+    configured,
+    settingsWithIncident,
+    unblockedSettings,
+  };
 }
 
 export type FactoryScope = ReturnType<typeof factoryScope>;

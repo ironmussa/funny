@@ -67,7 +67,7 @@ import {
   factoryRunStateVariant,
   factoryRunReasonText,
   factoryWaitReasonText,
-  isFactoryRunWaitingForRunner,
+  isFactoryRunWaitingInStep,
   filterFactoryRuns,
   factoryRunTitle,
   factoryRunRef,
@@ -90,7 +90,7 @@ interface RowProps {
 /** The row's second line: why it waits, why it failed, or the step it is on. */
 function runDetail(t: TFunction, run: FactoryQueueRun): string | null {
   if (run.state === 'requested' && run.waitReason) return factoryWaitReasonText(t, run.waitReason);
-  if (isFactoryRunWaitingForRunner(run) && run.reason) return factoryRunReasonText(t, run.reason);
+  if (isFactoryRunWaitingInStep(run) && run.reason) return factoryRunReasonText(t, run.reason);
   return run.state === 'failed'
     ? run.reason && encodeFactoryRunReason(run.reason)
     : run.currentStep;

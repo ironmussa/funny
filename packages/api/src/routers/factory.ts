@@ -313,6 +313,12 @@ export const factoryRouter = router({
     .mutation(async ({ ctx, input }) =>
       unwrap(await ctx.ports.factory.closeIncident(ctx.userId, input.projectId)),
     ),
+  /** Lift the account usage limit pause of the caller's factories; held runs continue. */
+  resumeAccountLimit: projectProcedure('steer', CONTROL_FORBIDDEN)
+    .input(factoryProjectInput)
+    .mutation(async ({ ctx, input }) =>
+      unwrap(await ctx.ports.factory.resumeAccountLimit(ctx.userId, input.projectId)),
+    ),
   /** Parallel feature lanes of the caller's factory (openspec factory-lanes). */
   lanes: router({
     list: projectProcedure('view')

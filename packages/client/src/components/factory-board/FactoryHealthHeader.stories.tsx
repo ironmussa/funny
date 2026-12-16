@@ -150,3 +150,44 @@ export const Blocked: Story = {
     ).toHaveTextContent('a10735ff0 is not pushed');
   },
 };
+
+/** The member's account usage limit pauses the factory (openspec factory-account-limit-pause). */
+export const WithAccountLimit: Story = {
+  args: { runs: RUNS, now: NOW },
+  render: (args) => {
+    seedFactorySettings('p1', {
+      ...SETTINGS,
+      accountLimit: {
+        state: 'paused',
+        resetsAt: '2026-11-23T14:40:00.000Z',
+        window: 'five_hour',
+        openedAt: ago(1),
+      },
+    });
+    return <FactoryIncidentBanners runs={args.runs} />;
+  },
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement);
+    await expect(
+      await canvas.findByTestId('factory-view-account-limit-p1-title'),
+    ).toHaveTextContent('Account usage limit until');
+    await expect(canvas.getByTestId('factory-view-account-limit-p1-resume')).toBeEnabled();
+  },
+};
+
+/** The provider gave no reset time: the factory checks again on its own after a while. */
+export const WithAccountLimitUnknownReset: Story = {
+  args: { runs: RUNS, now: NOW },
+  render: (args) => {
+    seedFactorySettings('p1', {
+      ...SETTINGS,
+      accountLimit: { state: 'paused', resetsAt: null, window: null, openedAt: ago(1) },
+    });
+    return <FactoryIncidentBanners runs={args.runs} />;
+  },
+  play: async ({ canvasElement }) => {
+    await expect(
+      await within(canvasElement).findByTestId('factory-view-account-limit-p1-title'),
+    ).toHaveTextContent('reset time unknown');
+  },
+};

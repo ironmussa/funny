@@ -15,6 +15,7 @@ import { factoryEffortLevelSchema, lintCleanupSource } from '@funny/shared/contr
 import { log } from '../../../../lib/logger.js';
 import { createRoleRunner, type RoleAgent, type RoleRunner } from '../../role-runner/index.js';
 import {
+  createAccountPausesRepository,
   createPrCommentsRepository,
   noteGateOutcome,
   noteGateResolution,
@@ -32,10 +33,12 @@ import {
   FACTORY_RESUME_PROMPT,
   lastAgentError,
   lastThreadMessage,
+  readLastTurn,
   roleThreadWait,
   type InterruptionHooks,
   type WaitThread,
 } from '../factory-thread-waits.js';
+import { accountLimitHooks } from './build-account-limit.js';
 import { runCoordinationOf } from './build-coordination.js';
 import { runIssueOf, runPullRequestOf } from './build-github.js';
 import type { RunGates } from './gates.js';
@@ -148,7 +151,8 @@ function runRecordOf(ctx: FlowRunsContext, attempt: RunAttempt): RunRecord {
  * a follow-up as the enabler (on the enabler's runner only: `followUp` routes
  * through the thread owner's runner, never another), say on the run that it
  * waits for the runner, and stop a thread whose interruptions failed its step.
- * Without follow-ups on this host the waits only wait.
+ * They also wait through the account usage limit (`accountLimit`). Without
+ * follow-ups on this host the waits only wait.
  */
 function interruptionHooks(
   ctx: FlowRunsContext,
@@ -174,6 +178,14 @@ function interruptionHooks(
       }
     },
     stop: abandon,
+    accountLimit: accountLimitHooks(
+      {
+        pauses: ctx.deps.accountPauses ?? createAccountPausesRepository(),
+        runs: ctx.deps.runs,
+        send,
+      },
+      attempt.scope,
+    ),
   };
 }
 
@@ -241,6 +253,7 @@ function runThreadsOf(ctx: FlowRunsContext, attempt: RunAttempt, record: RunReco
     wait: resuming(ctx.waitThread),
     continuation,
     lastMessage,
+    lastTurn: readLastTurn,
     lastError: lastAgentError,
     agentOptions: {
       // Read at every agent step: a change saved mid-run reaches the steps not started yet.

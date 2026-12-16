@@ -19,7 +19,7 @@ import type { RoleRunner } from '../../role-runner/index.js';
 import type { FactoryStepDeps } from '../../runner-jobs/index.js';
 import type { FactoryContinuation, FactoryLaunchBody } from '../factory-action-provider/shared.js';
 import type { KeptWorktree } from '../factory-thread-requests.js';
-import type { ThreadOutcome, WaitAfter } from '../factory-thread-waits.js';
+import type { LastTurn, ThreadOutcome, WaitAfter } from '../factory-thread-waits.js';
 
 /** The read-only roles a flow step runs. */
 export type StepRole = 'triage' | 'review';
@@ -48,6 +48,11 @@ export interface RunThreads {
   continuation: FactoryContinuation | null;
   /** The thread's last assistant message. */
   lastMessage(threadId: string): Promise<string | null>;
+  /**
+   * How the thread's last turn ended (its status, and whether the account
+   * usage limit cut it); null when the thread is gone or this host cannot tell.
+   */
+  lastTurn(threadId: string): Promise<LastTurn | null>;
   /** The last error the thread's agent reported since `since`; null: not readable on this host. */
   lastError: ((threadId: string, since: string) => Promise<string | null>) | null;
   agentOptions: AgentOptionSources;

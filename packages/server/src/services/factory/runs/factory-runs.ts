@@ -20,8 +20,13 @@ import {
   FACTORY_RUN_MARK_DONE_STATES,
   type FactoryRiskWaiver,
 } from '@funny/shared/contracts/factory';
-import { RUNNER_INTERRUPTED_WAIT } from '@funny/shared/contracts/factory-run-vocabulary';
-import { and, eq, inArray, isNull } from 'drizzle-orm';
+import {
+  ACCOUNT_LIMIT_WAIT,
+  accountLimitReason,
+  encodeFactoryRunReason,
+  RUNNER_INTERRUPTED_WAIT,
+} from '@funny/shared/contracts/factory-run-vocabulary';
+import { and, eq, inArray, isNull, like, or } from 'drizzle-orm';
 import { okAsync, ResultAsync } from 'neverthrow';
 
 import { db } from '../../../db/index.js';
@@ -207,6 +212,38 @@ export function createFactoryRunsRepository(
         db
           .update(factoryRuns)
           .set({ failureReason: waiting ? RUNNER_INTERRUPTED_WAIT : null })
+          .where(where)
+          .returning({ id: factoryRuns.id }),
+        storage,
+      ).map((rows) => rows.length > 0);
+    },
+
+    /**
+     * Say (`wait.resetsAt`: the reset, or null when unknown) or stop saying
+     * (null) that a run in flight waits for its member's account usage
+     * limit to lift (openspec factory-account-limit-pause, D5). Its state and
+     * step do not change. A compare-and-set: said only on a run in flight with
+     * no other reason (or an older limit), cleared only while it is this
+     * reason. Resolves whether it wrote.
+     */
+    noteAccountLimitWait(
+      runId: string,
+      wait: { resetsAt: string | null } | null,
+    ): ResultAsync<boolean, FactoryRunsError> {
+      const isLimit = like(factoryRuns.failureReason, `${ACCOUNT_LIMIT_WAIT}%`);
+      const where = wait
+        ? and(
+            eq(factoryRuns.id, runId),
+            inArray(factoryRuns.state, [...IN_FLIGHT_STATES]),
+            or(isNull(factoryRuns.failureReason), isLimit),
+          )
+        : and(eq(factoryRuns.id, runId), isLimit);
+      return ResultAsync.fromPromise(
+        db
+          .update(factoryRuns)
+          .set({
+            failureReason: wait ? encodeFactoryRunReason(accountLimitReason(wait.resetsAt)) : null,
+          })
           .where(where)
           .returning({ id: factoryRuns.id }),
         storage,

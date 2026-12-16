@@ -9,18 +9,20 @@ process.env.RUNNER_AUTH_SECRET = 'test-secret';
 
 mockCoreGitRepoChecks();
 
-import { afterEach, beforeAll, beforeEach, describe, expect, test } from 'bun:test';
+import { afterEach, beforeAll, beforeEach, describe, expect, spyOn, test } from 'bun:test';
 
 import { eq } from 'drizzle-orm';
 import { errAsync, okAsync } from 'neverthrow';
 
 import { projects } from '../../db/schema.js';
+import * as auditModule from '../../lib/audit.js';
 import {
   startFactoryWatcher,
   stopFactoryWatcher,
 } from '../../services/factory/engine/factory-watcher.js';
 import type { FactoryGithubPort } from '../../services/factory/github/factory-github.js';
 import type { FactoryRunState } from '../../services/factory/runs/factory-runs.js';
+import { createAccountPausesRepository } from '../../services/factory/runs/index.js';
 import {
   buildFactorySpec,
   proofReadyFlowFiles,
@@ -1270,6 +1272,55 @@ describe('factory over tRPC', () => {
       await save('bob', { projectId: 'bob-project', enabled: true });
       expect((await mutate('bob', 'closeIncident', { projectId: 'bob-project' })).status).toBe(404);
       expect((await query('alice', 'settings', { projectId: 'p1' })).body.incident).not.toBeNull();
+    });
+  });
+
+  // openspec factory-account-limit-pause, D7.
+  describe('the account usage limit pause', () => {
+    const ALICE = { userId: 'alice', provider: 'claude' };
+    const resetsAt = '2026-12-15T19:40:00.000Z';
+
+    test('the settings carry the pause, and a member lifts it with Resume now (audited)', async () => {
+      expect(
+        (await save('alice', { projectId: 'p1', enabled: true })).body.accountLimit,
+      ).toBeNull();
+      const pauses = createAccountPausesRepository();
+      (await pauses.noteLimit(ALICE, { resetsAt, window: 'five_hour' }))._unsafeUnwrap();
+      expect(
+        (await query('alice', 'settings', { projectId: 'p1' })).body.accountLimit,
+      ).toMatchObject({
+        state: 'paused',
+        resetsAt,
+        window: 'five_hour',
+      });
+
+      const audits = spyOn(auditModule, 'audit').mockImplementation(() => {});
+      try {
+        const resumed = await mutate('alice', 'resumeAccountLimit', { projectId: 'p1' });
+        expect(resumed).toMatchObject({ status: 200, body: { accountLimit: null } });
+        expect(audits.mock.calls.map(([entry]) => entry.action)).toContain(
+          'factory.account_limit_resumed',
+        );
+      } finally {
+        audits.mockRestore();
+      }
+      expect((await pauses.active(ALICE))._unsafeUnwrap()).toBeNull();
+      // Nothing left to lift.
+      expect((await mutate('alice', 'resumeAccountLimit', { projectId: 'p1' })).status).toBe(404);
+    });
+
+    test("lifting needs steer, and nobody lifts another member's pause", async () => {
+      await save('alice', { projectId: 'p1', enabled: true });
+      const pauses = createAccountPausesRepository();
+      (await pauses.noteLimit(ALICE, { resetsAt, window: null }))._unsafeUnwrap();
+      seedProjectMember(t.db, { projectId: 'p1', userId: 'vic', role: 'viewer' });
+      expect((await mutate('vic', 'resumeAccountLimit', { projectId: 'p1' })).status).toBe(403);
+      // Bob's own factory is not paused: his Resume now finds nothing, and Alice stays paused.
+      await save('bob', { projectId: 'bob-project', enabled: true });
+      expect((await mutate('bob', 'resumeAccountLimit', { projectId: 'bob-project' })).status).toBe(
+        404,
+      );
+      expect((await pauses.active(ALICE))._unsafeUnwrap()).not.toBeNull();
     });
   });
 

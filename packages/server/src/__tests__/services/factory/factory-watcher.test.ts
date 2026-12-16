@@ -47,6 +47,7 @@ import {
   REOPENED_STEP,
   type FactoryRunView,
 } from '../../../services/factory/runs/factory-runs.js';
+import { createAccountPausesRepository } from '../../../services/factory/runs/index.js';
 import {
   createFactorySettingsService,
   listEnabledFactories,
@@ -1995,6 +1996,45 @@ describe('factory watcher', () => {
       const settings = (await createFactorySettingsService().get('alice', 'p1'))._unsafeUnwrap();
       expect(settings?.blockedReason).toBeNull();
     });
+  });
+
+  // openspec factory-account-limit-pause, D4: the enabler's account usage limit.
+  test("the enabler's account limit admits nothing, says why, and admits again once lifted", async () => {
+    const factoryId = await enableFactory({ maxConcurrent: 2 });
+    const pauses = createAccountPausesRepository();
+    const resetsAt = new Date(Date.now() + 60 * 60 * 1000).toISOString();
+    (
+      await pauses.noteLimit(
+        { userId: 'alice', provider: 'claude' },
+        { resetsAt, window: 'five_hour' },
+      )
+    )._unsafeUnwrap();
+    const poll = fakePoll();
+    const launcher = fakeLauncher();
+    await startWatcherWithProof({
+      ports,
+      github: fakeGithub('acme/repo', [{ number: 2, title: 'b', url: 'u/2' }]),
+      createPoll: poll.createPoll,
+      launch: launcher.launch,
+      resolveRuntime,
+      waitThread: pendingThreads,
+    });
+
+    await poll.ticks[0]!();
+    expect(launcher.calls.filter(isImplementerLaunch)).toEqual([]);
+    const runs = (await createFactoryRunsRepository().list(factoryId))._unsafeUnwrap();
+    expect(runs.find((r) => r.issueNumber === 2)).toMatchObject({
+      state: 'requested',
+      waitReason: { kind: 'account-limit', blockers: [], detail: resetsAt },
+    });
+    const settings = (await createFactorySettingsService().get('alice', 'p1'))._unsafeUnwrap();
+    expect(settings?.blockedReason).toContain('account usage limit');
+
+    (await pauses.resume({ userId: 'alice', provider: 'claude' }))._unsafeUnwrap();
+    await poll.ticks[0]!();
+    expect(launcher.calls.filter(isImplementerLaunch).map((call) => call.body.title)).toEqual([
+      '[Factory] #2 b',
+    ]);
   });
 
   // Change factory-agent-roles, D13: the factory's own limit for a stage.

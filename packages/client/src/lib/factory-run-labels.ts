@@ -198,6 +198,19 @@ export function factoryWaitShortLabel(
   return cause ? `${head} · ${cause}` : head;
 }
 
+/**
+ * The member's provider account usage limit pauses the factory (openspec
+ * factory-account-limit-pause): until its reset, in local time, when known.
+ */
+export function accountLimitText(t: TFunction, resetsAt: string | null | undefined): string {
+  const at = resetsAt ? new Date(resetsAt) : null;
+  if (!at || Number.isNaN(at.getTime())) {
+    return t('factory.wait.accountLimitUnknown', 'Account usage limit, reset time unknown');
+  }
+  const time = at.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
+  return t('factory.wait.accountLimit', 'Account usage limit until {{time}}', { time });
+}
+
 /** Why a queued issue is not admitted yet. */
 export function factoryWaitReasonText(t: TFunction, reason: FactoryWaitReason): string {
   const blockers = issues(reason.blockers);
@@ -272,6 +285,8 @@ export function factoryWaitReasonText(t: TFunction, reason: FactoryWaitReason): 
       return t('factory.wait.baseMissing', 'base branch `{{branch}}` no longer exists on GitHub', {
         branch: detail,
       });
+    case 'account-limit':
+      return accountLimitText(t, reason.detail);
     case 'proof-not-configured':
       return t(
         'factory.wait.proofNotConfigured',
@@ -554,6 +569,17 @@ export function isFactoryRunWaitingForRunner(run: Pick<FactoryRun, 'state' | 're
 }
 
 /**
+ * A run in flight whose step waits in place, not a failure: for its runner, or
+ * for its member's account usage limit to lift (the server's `account-limit`).
+ */
+export function isFactoryRunWaitingInStep(run: Pick<FactoryRun, 'state' | 'reason'>): boolean {
+  return (
+    isFactoryRunWaitingForRunner(run) ||
+    (isFactoryRunInFlight(run.state) && run.reason?.kind === 'account-limit')
+  );
+}
+
+/**
  * Why a parked or failed run stopped, in a few words. Every kind the server
  * sends is worded here: a new kind without a case does not compile. A kind
  * with no wording of its own (the server's own text, a blocked CI verdict) is
@@ -582,6 +608,8 @@ export function factoryRunReasonText(t: TFunction, reason: FactoryRunReason): st
       return t('factory.reason.prComments', 'Not merged: its pull request has comments to act on');
     case 'runner-interrupted':
       return t('factory.reason.runnerInterrupted', 'Waiting for the runner to resume its agent');
+    case 'account-limit':
+      return accountLimitText(t, reason.resetsAt);
     case 'merge-rounds-spent':
     case 'stacked':
     case 'merge-queue':
@@ -667,6 +695,11 @@ const REASON_DETAIL = {
     t(
       'factory.reasonDetail.runnerInterrupted',
       'The runner restarted or went offline while the agent worked on this step. The run keeps its step: the factory resumes the agent when the runner is back, however long that takes.',
+    ),
+  'account-limit': (t) =>
+    t(
+      'factory.reasonDetail.accountLimit',
+      "The account that runs this factory's agents reached its usage limit while the agent worked on this step. The run keeps its step and its work: the factory continues the agent when the limit resets, or when you choose Resume now.",
     ),
   stacked: storedText,
   'merge-queue': storedText,

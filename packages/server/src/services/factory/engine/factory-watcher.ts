@@ -71,6 +71,7 @@ import {
   MISSED_OCCURRENCE_MS,
   type FactoryTriggersRepository,
 } from '../settings/index.js';
+import { accountPauseOf } from './factory-account-limit.js';
 import { integrateEarly, integrateStacked } from './factory-early-watch.js';
 import { createFactoryFlowRuns } from './factory-flow-runs.js';
 import { laneAgent, laneFinishAnalyst } from './factory-lane-agent.js';
@@ -106,6 +107,7 @@ import {
   type FactoryWatcherContext,
   type FactoryWatcherDeps,
   type LaunchMode,
+  type TickHolds,
   stageAgentOf,
 } from './factory-watcher-state.js';
 import { enterTickPhase, runTick } from './factory-watcher-tick.js';
@@ -165,6 +167,7 @@ export async function startFactoryWatcher(d: FactoryWatcherDeps): Promise<void> 
     launch: launchFor(d),
     waitThread: d.waitThread,
     lastThreadMessage: d.lastThreadMessage,
+    accountPauses: d.accountPauses,
     loadFlow: d.loadFlow,
     notify: d.notify,
     gate: d.gate,
@@ -342,8 +345,7 @@ async function runEnabledSteps(
   factory: WatchedFactory,
   repo: string,
   mode: LaunchMode,
-  ownIncident: string | null,
-  incidents: Map<string, string>,
+  { ownIncident, incidents, accountPause }: TickHolds,
 ): Promise<void> {
   // A broken "Merge into" branch is not carried into the lanes (D6).
   enterTickPhase(w, factory.id, 'lane sync');
@@ -351,9 +353,10 @@ async function runEnabledSteps(
   // Once a day, the lanes are tried against each other on the enabler's runner (D7).
   await checkLanesAgainstEachOther(w, factory);
   enterTickPhase(w, factory.id, 'triggers');
-  if (!ownIncident) await queueDueTriggers(w, factory);
+  // The enabler's agents cannot run while their account's limit holds: no trigger fires.
+  if (!ownIncident && !accountPause) await queueDueTriggers(w, factory);
   enterTickPhase(w, factory.id, 'admission');
-  await admitWork(w, factory, repo, mode, incidents);
+  await admitWork(w, factory, repo, mode, incidents, accountPause);
 }
 
 async function fire(w: FactoryWatcherContext, id: string): Promise<void> {
@@ -378,10 +381,13 @@ async function fire(w: FactoryWatcherContext, id: string): Promise<void> {
   enterTickPhase(w, id, 'base branches');
   const incidents = await superviseBases(w, factory, target.repo, target.mode);
   const ownIncident = await resolveOwnIncident(w, factory, target.repo, incidents);
+  // The enabler's account usage limit pauses every factory of theirs (openspec
+  // factory-account-limit-pause, D4): moved along here, then it holds admissions.
+  const holds = { ownIncident, incidents, accountPause: await accountPauseOf(w, factory) };
   await reportBlocked(
     w,
     factory.id,
-    await factoryBlockedReason(w, factory, target.repo, ownIncident),
+    await factoryBlockedReason(w, factory, target.repo, ownIncident, holds.accountPause),
   );
   enterTickPhase(w, id, 'parked runs');
   await reconcileParked(w, factory, target.repo);
@@ -408,8 +414,7 @@ async function fire(w: FactoryWatcherContext, id: string): Promise<void> {
   if (!factory.enabled) return;
   enterTickPhase(w, id, 'flow definition');
   const effective = await resolveTickDefinition(w, factory, target.repo);
-  if (effective)
-    await runEnabledSteps(w, effective, target.repo, target.mode, ownIncident, incidents);
+  if (effective) await runEnabledSteps(w, effective, target.repo, target.mode, holds);
 }
 
 /**

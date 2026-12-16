@@ -301,6 +301,36 @@ export const factoryTriggers = sqliteTable('factory_triggers', {
 });
 
 /**
+ * A provider account's usage limit that pauses its member's issue factories
+ * (openspec factory-account-limit-pause, D3). One row per member and provider
+ * while the limit lasts; a lifted pause is deleted. `state` is `paused` or
+ * `probing` (one waiting run checks the limit lifted), written only by
+ * `runs/factory-account-pauses.ts` with compare-and-set.
+ */
+// Dialect mirror: schema.pg.ts and schema.sqlite.ts must declare the same columns.
+// fallow-ignore-next-line code-duplication
+export const factoryAccountPauses = sqliteTable(
+  'factory_account_pauses',
+  {
+    userId: text('user_id').notNull(),
+    /** The agent provider whose login hit the limit (`claude`). */
+    provider: text('provider').notNull(),
+    state: text('state').notNull().default('paused'),
+    /** When the provider said the limit resets (ISO 8601), or null when unknown. */
+    resetsAt: text('resets_at'),
+    /** The provider's limit window (`five_hour`, `seven_day`, …), when known. */
+    window: text('limit_window'),
+    /** The waiting run woken to check the limit lifted (`probing`). */
+    probeRunId: text('probe_run_id'),
+    probeStartedAt: text('probe_started_at'),
+    openedAt: text('opened_at').notNull(),
+    /** The last time the limit was seen or the pause moved. */
+    updatedAt: text('updated_at').notNull(),
+  },
+  (t) => [primaryKey({ columns: [t.userId, t.provider] })],
+);
+
+/**
  * A base branch that turned red after a factory merge (change
  * factory-agent-roles, D10). At most one not-closed incident per repository
  * and base branch: the partial unique index `factory_incidents_one_open`

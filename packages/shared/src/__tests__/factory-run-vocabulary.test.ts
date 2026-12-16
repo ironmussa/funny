@@ -6,6 +6,8 @@ import {
   CI_COMMIT_CHECKED,
 } from '../ci-blocked-cause.js';
 import {
+  ACCOUNT_LIMIT_WAIT,
+  accountLimitReason,
   FACTORY_RUN_ENDED_STATES,
   FACTORY_RUN_HELD_STATES,
   FACTORY_RUN_IN_FLIGHT_STATES,
@@ -107,6 +109,7 @@ describe('the reason codec', () => {
     })),
     { kind: 'ci-blocked', text: ciText, commit: 'abc1234', causes: ['actions-budget'] },
     { kind: 'proof-failed-on-head', sha: 'def5678', finding: 'the test passes on the base' },
+    { kind: 'account-limit', resetsAt: '2026-12-15T19:40:00.000Z' },
     { kind: 'message', text: 'implement[agent] failed: the agent crashed' },
   ];
 
@@ -116,6 +119,27 @@ describe('the reason codec', () => {
       expect(decodeFactoryRunReason(encodeFactoryRunReason(reason))).toEqual(reason);
     },
   );
+
+  test('stores the account-limit wait with and without its reset time', () => {
+    expect(encodeFactoryRunReason(accountLimitReason('2026-12-15T19:40:00.000Z'))).toBe(
+      'account usage limit until 2026-12-15T19:40:00.000Z',
+    );
+    expect(encodeFactoryRunReason(accountLimitReason(null))).toBe(ACCOUNT_LIMIT_WAIT);
+    expect(decodeFactoryRunReason(ACCOUNT_LIMIT_WAIT)).toEqual({
+      kind: 'account-limit',
+      resetsAt: null,
+    });
+  });
+
+  test('an account-limit wait is not delivery', () => {
+    expect(
+      isFactoryRunInDelivery({
+        state: 'waiting_human',
+        failureReason: ACCOUNT_LIMIT_WAIT,
+        prUrl: 'https://github.com/o/r/pull/1',
+      }),
+    ).toBe(false);
+  });
 
   test('reads the text a parked proof failure was stored with', () => {
     expect(

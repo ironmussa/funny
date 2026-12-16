@@ -17,11 +17,13 @@ import { factoryBaseMissingText } from '@funny/shared/contracts/factory';
 
 import { log } from '../../../lib/logger.js';
 import {
+  type AccountPause,
   type createFactoryRunsRepository,
   followsFactoryBase,
   type FactoryRunView,
 } from '../runs/index.js';
 import { getWatchedFactory, type WatchedFactory } from '../settings/index.js';
+import { accountLimitBlockedReason } from './factory-account-limit.js';
 import type { FactoryEngine, FactoryWatcherContext } from './factory-watcher-state.js';
 
 /** What the move writes through: a compare-and-set on the stored base. */
@@ -82,14 +84,17 @@ async function missingOwnBase(
 
 /**
  * Why the factory cannot make progress this tick, or null: an incident on its
- * own base branch first, else that branch being gone from GitHub.
+ * own base branch first, then its enabler's account usage limit, else that
+ * branch being gone from GitHub.
  */
 export async function factoryBlockedReason(
   w: FactoryWatcherContext,
   factory: WatchedFactory,
   repo: string,
   ownIncident: string | null,
+  accountPause: AccountPause | null = null,
 ): Promise<string | null> {
   if (ownIncident) return ownIncident;
+  if (accountPause) return accountLimitBlockedReason(accountPause);
   return missingOwnBase(w, factory, repo);
 }

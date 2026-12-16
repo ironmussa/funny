@@ -687,6 +687,44 @@ tick). The finish pull request is not a run, so its comments belong to the lane
 - Recording a `factory.lane_review_follow_up` activity for each issue opened and each rebuild.
 - A merged run is never reopened by a finish comment.
 
+## Account usage limit (openspec `factory-account-limit-pause`)
+
+Every agent of a factory runs on its enabler's provider login, so a usage limit of that account
+stops every factory the member enabled at once (issue #659). The factory waits through it instead
+of failing its runs:
+
+- **Classification, on the runner.** `handleRateLimit` keeps the provider's `rejected` rate-limit
+  notice for the run (`AgentStateTracker.rateLimitRejected`); a turn that then ends on a provider
+  error, or whose error is the provider's limit message (`/hit your .*limit/i`), is reported on
+  `agent:result` as `errorReason: 'account_limit'` with `accountLimit: { resetsAt?, window? }`
+  (`resultErrorFields`). The thread itself still ends `failed`.
+- **The wait, in the thread waiter.** `factory-thread-waits.ts` reads that stored result: with the
+  run's `accountLimit` hooks (`engine/factory-step-capabilities/build-account-limit.ts`, built for
+  every step and role thread of a run) a failed turn cut by the limit is not an outcome. The wait
+  notes the limit on the account's pause, says it on the run (`failure_reason` `account usage limit
+  until <ISO>`, the `account-limit` reason, a wait in its step like `runner-interrupted`), waits
+  until the pause lifted or the run is its probe, then continues the same thread with
+  `ACCOUNT_LIMIT_CONTINUE_PROMPT`. The run keeps its state, step, worktree and branch; a restart
+  finds the same stored result and waits again. Triage cut by the limit stops without a decision,
+  and a stored `none` from a triage thread that did not complete is triaged again.
+- **One pause per account.** `factory_account_pauses` (migration 185, `(user_id, provider)` key),
+  written only by `runs/factory-account-pauses.ts` with compare-and-set: `paused` → `probing`
+  (one waiting run continues) → lifted (row deleted), or back to `paused` with a new reset when
+  the probe hits the limit again. The probe passes when its continued turn runs 90 s or finishes
+  (decided in its wait).
+- **The tick** (`engine/factory-account-limit.ts`): each factory tick of the enabler moves their
+  pauses along (`superviseAccountPauses`): 2 minutes after the reset (30 minutes after the limit was
+  last seen when the reset is unknown) the oldest waiting run becomes the probe and its wait is
+  woken; with no run waiting the pause expires; a probe whose run left its wait, or that has not
+  answered in 30 minutes, goes back to `paused`. While a pause holds, the factory admits nothing,
+  fires no trigger, gives queued runs the `account-limit` wait reason and reports the
+  `blockedReason`.
+- **Resume now.** `factory.resumeAccountLimit` (`steer`, audited `factory.account_limit_resumed`)
+  lifts the caller's pauses; the factory settings carry the open pause (`accountLimit`), shown as
+  a banner on the factory board (`FactoryAccountLimitBanner`).
+- Every transition is logged (`namespace: 'factory'`) and counted (`factory.account_limit`,
+  attribute `transition`).
+
 ## Restarts and races
 
 - A run's flow lives in memory while its threads run. After a restart the next tick **resumes**
@@ -947,7 +985,8 @@ The search, project and state filters and the **Active** filter (hides `merged`,
   review rate, merge holds and median time to merge (7 days, because the queue lists ended runs
   for 14). Above the layouts, one banner per project whose factory has an open incident
   (`ProjectFactoryIncident`, the same banner as the project settings, read from each project's
-  factory settings).
+  factory settings), or is paused by its member's account usage limit
+  (`FactoryAccountLimitBanner`, with Resume now).
 - **Step timings** (openspec `factory-step-timings`): the run lists (`factory.queueRuns`,
   `factory.runs`) carry `stepTimings`, each flow node execution (step, visit, attempt, status,
   start, end) read from the workflow journal `workflow_node_executions` in one batched query of

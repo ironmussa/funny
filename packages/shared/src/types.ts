@@ -613,6 +613,7 @@ export type {
   WSCheckRunData,
   WSStatusData,
   WSResultData,
+  WSAccountLimit,
   WSErrorData,
   WSCompactBoundaryData,
   WSStartupData,

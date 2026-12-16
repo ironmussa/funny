@@ -35,6 +35,7 @@ import { specMarkdown } from '../roles/index.js';
 import type { FactoryStepDeps } from '../runner-jobs/index.js';
 import {
   REOPENED_STEP,
+  type AccountPausesRepository,
   type createFactoryRunsRepository,
   type FactoryRunView,
   type UpdateRunInput,
@@ -87,6 +88,8 @@ export function recordApprovalMove(
 
 export interface FactoryFlowRunsDeps {
   runs: ReturnType<typeof createFactoryRunsRepository>;
+  /** The account-limit pauses (openspec factory-account-limit-pause); the stored ones by default. */
+  accountPauses?: AccountPausesRepository;
   github: FactoryGithubPort;
   launch(input: StartThreadInput): Promise<Result<StartedThread, StartThreadError>>;
   waitThread?: WaitThread;

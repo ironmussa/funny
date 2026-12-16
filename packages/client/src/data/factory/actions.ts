@@ -352,6 +352,24 @@ export function closeFactoryIncident(
   });
 }
 
+/**
+ * Lift the account usage limit pause of the caller's factories (Resume now,
+ * openspec factory-account-limit-pause): the runs it held continue. Not
+ * optimistic: the server's settings, without the pause, are recorded. The
+ * caller shows the error.
+ */
+export function resumeFactoryAccountLimit(
+  projectId: string,
+  layer: DataLayer = getDataLayer(),
+): ResultAsync<FactorySettings, DomainError> {
+  return factoryApi.resumeAccountLimit(projectId).map((settings) => {
+    writeFactorySettings(settings, layer);
+    // The runs it held say why they waited: read them again.
+    refreshFactoryRuns(projectId, layer);
+    return settings;
+  });
+}
+
 /** What a schedule trigger's form sends: `id` when it changes an existing one. */
 export interface FactoryTriggerDraft {
   id?: string;

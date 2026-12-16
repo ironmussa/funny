@@ -1,9 +1,9 @@
 /**
  * The factory's health (openspec factory-run-detail, D4 and D5): figures over
  * every listed run (the filters do not change them), shown in the view's
- * analytics layout, and a banner for each project whose factory is paused by
- * an incident or blocked (why it cannot run: e.g. sandboxes cannot install the
- * runner), shown above every layout.
+ * analytics layout, and a banner for each project whose factory is paused (by
+ * an incident, or by its member's account usage limit) or blocked (why it
+ * cannot run: e.g. sandboxes cannot install the runner), shown above every layout.
  */
 import { Activity, Check, GitMerge, PauseCircle, Timer, UserRound } from 'lucide-react';
 import { useTranslation } from 'react-i18next';
@@ -16,6 +16,7 @@ import type { FactoryQueueRun } from '@/lib/api/factory';
 import { formatActionDuration } from '@/lib/github-actions';
 
 import { summarizeFactoryHealth } from './factory-health';
+import { FactoryAccountLimitBanner } from './FactoryAccountLimitBanner';
 
 const DASH = '—';
 
@@ -77,7 +78,7 @@ function ProjectIncidentBanner({ projectId }: { projectId: string }) {
   const { t } = useTranslation();
   const settings = useFactorySettings(projectId);
   if (!settings) return null;
-  if (!settings.incident) {
+  if (!settings.incident && !settings.accountLimit) {
     if (!settings.blockedReason) return null;
     return (
       <Alert
@@ -96,18 +97,30 @@ function ProjectIncidentBanner({ projectId }: { projectId: string }) {
     );
   }
   return (
-    <ProjectFactoryIncident
-      projectId={projectId}
-      incident={settings.incident}
-      testIdPrefix={`factory-view-incident-${projectId}`}
-    />
+    <>
+      {settings.accountLimit && (
+        <FactoryAccountLimitBanner
+          projectId={projectId}
+          accountLimit={settings.accountLimit}
+          testIdPrefix={`factory-view-account-limit-${projectId}`}
+        />
+      )}
+      {settings.incident && (
+        <ProjectFactoryIncident
+          projectId={projectId}
+          incident={settings.incident}
+          testIdPrefix={`factory-view-incident-${projectId}`}
+        />
+      )}
+    </>
   );
 }
 
 /**
- * One banner per project whose factory has an open incident or is blocked: the
- * projects with listed runs, and the one project picked (a factory blocked from
- * the start has no runs to list).
+ * One banner per project whose factory is paused (by an open incident, or by
+ * its member's account usage limit) or blocked: the projects with listed runs,
+ * and the one project picked (a factory blocked from the start has no runs to
+ * list).
  */
 export function FactoryIncidentBanners({
   runs,

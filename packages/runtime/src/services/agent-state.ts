@@ -10,6 +10,7 @@ import type {
   FileDiffSummary,
   PendingPermissionRequest,
   WaitingReason,
+  WSAccountLimit,
 } from '@funny/shared';
 
 import { log } from '../lib/logger.js';
@@ -106,6 +107,14 @@ export class AgentStateTracker {
    * waiting for input — the user resumes through the failed card's Continue.
    */
   readonly providerErrorPending = new Map<string, string>();
+
+  /**
+   * The provider's last `rejected` rate-limit notice of the thread's current
+   * run: the account's usage limit refused a request (openspec
+   * `factory-account-limit-pause`). Read at result time to tell an account
+   * limit from another provider error; cleared with the run.
+   */
+  readonly rateLimitRejected = new Map<string, WSAccountLimit>();
 
   /**
    * Working-tree diff taken when the current run started. The changed-files
@@ -267,6 +276,7 @@ export class AgentStateTracker {
     this.pendingPermissionRequest.delete(threadId);
     this.structuredPermissionRequests.delete(threadId);
     this.providerErrorPending.delete(threadId);
+    this.rateLimitRejected.delete(threadId);
     this.cumulativeInputTokens.delete(threadId);
     this.runDiffBaselines.delete(threadId);
     this.changedFilesSummaryPersisted.delete(threadId);

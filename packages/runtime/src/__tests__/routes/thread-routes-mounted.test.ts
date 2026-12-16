@@ -25,6 +25,9 @@ const mocks = (() => ({
   respondPermissionRequest: vi.fn(),
   cancelQueuedMessage: vi.fn(),
   updateQueuedMessage: vi.fn(),
+  inspectWorktree: vi.fn(),
+  restoreWorktree: vi.fn(),
+  continueInNewWorktree: vi.fn(),
 }))();
 
 mock.module('../../lib/logger.js', () => ({
@@ -82,6 +85,14 @@ mock.module('../../services/thread-service/rewind.js', () => ({
 
 mock.module('../../services/thread-service/update.js', () => ({
   convertToWorktree: mocks.convertToWorktree,
+}));
+
+mock.module('../../services/thread-service/worktree-recovery.js', () => ({
+  worktreeRecovery: {
+    inspect: mocks.inspectWorktree,
+    restore: mocks.restoreWorktree,
+    continueInNewWorktree: mocks.continueInNewWorktree,
+  },
 }));
 
 import { threadRoutes } from '../../routes/threads.js';
@@ -574,5 +585,55 @@ describe('threadRoutes (mounted)', () => {
     });
     expect(res.status).toBe(400);
     expect(mocks.forkThread).not.toHaveBeenCalled();
+  });
+
+  describe('missing worktree', () => {
+    const goneThread = {
+      ...baseThread,
+      mode: 'worktree',
+      worktreePath: '/nonexistent/funny-test/gone-worktree',
+    };
+    const restorable = { state: 'restorable', worktreePath: goneThread.worktreePath };
+
+    test('POST /:id/message refuses a thread whose checkout is gone, starting nothing', async () => {
+      mocks.getThread.mockResolvedValue(goneThread);
+      const res = await makeApp().request('/api/threads/t1/message', {
+        method: 'POST',
+        headers: { 'content-type': 'application/json' },
+        body: JSON.stringify({ content: 'follow up' }),
+      });
+      expect(res.status).toBe(409);
+      expect((await res.json()).code).toBe('worktree-missing');
+      expect(mocks.sendMessage).not.toHaveBeenCalled();
+    });
+
+    test('GET /:id/worktree-state answers the state', async () => {
+      mocks.inspectWorktree.mockReturnValue(okAsync(restorable));
+      const res = await makeApp().request('/api/threads/t1/worktree-state');
+      expect(res.status).toBe(200);
+      expect(await res.json()).toEqual(restorable);
+      expect(mocks.inspectWorktree).toHaveBeenCalledWith('t1');
+    });
+
+    test('POST /:id/worktree/restore answers the new state, or the refusal', async () => {
+      mocks.restoreWorktree.mockReturnValue(okAsync({ state: 'present' }));
+      const ok = await makeApp().request('/api/threads/t1/worktree/restore', { method: 'POST' });
+      expect(await ok.json()).toEqual({ state: 'present' });
+
+      mocks.restoreWorktree.mockReturnValue(
+        errAsync(new ThreadServiceError('cannot be restored now', 409)),
+      );
+      const refused = await makeApp().request('/api/threads/t1/worktree/restore', {
+        method: 'POST',
+      });
+      expect(refused.status).toBe(409);
+    });
+
+    test('POST /:id/worktree/continue continues in a new worktree', async () => {
+      mocks.continueInNewWorktree.mockReturnValue(okAsync({ state: 'present' }));
+      const res = await makeApp().request('/api/threads/t1/worktree/continue', { method: 'POST' });
+      expect(res.status).toBe(200);
+      expect(mocks.continueInNewWorktree).toHaveBeenCalledWith('t1');
+    });
   });
 });

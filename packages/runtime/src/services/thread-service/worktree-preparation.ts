@@ -30,7 +30,7 @@ import { trackActivity } from '../activity-tracker.js';
 import { createSetupProgressEmitter } from './helpers.js';
 import { preparationStatus } from './preparation-status.js';
 
-export type WorktreeFlow = 'create' | 'idle-start' | 'convert';
+export type WorktreeFlow = 'create' | 'idle-start' | 'convert' | 'restore';
 
 export interface PrepareWorktreeParams {
   projectPath: string;
@@ -40,6 +40,8 @@ export interface PrepareWorktreeParams {
   baseFromRemote?: boolean;
   /** Check out `branchName` when it exists already (see `createWorktree`). */
   reuseExistingBranch?: boolean;
+  /** Create the worktree at this folder (see `createWorktree`): a restore keeps the thread's path. */
+  worktreePath?: string;
   userId: string;
   threadId: string;
   flow: WorktreeFlow;
@@ -126,9 +128,9 @@ export async function prepareWorktreeWithSetup(
 
 /** A conversion is its own action in the activity panel, not a plain setup. */
 function activityTitle(flow: WorktreeFlow, branchName: string): string {
-  return flow === 'convert'
-    ? `Convert thread to worktree ${branchName}`
-    : `Set up worktree ${branchName}`;
+  if (flow === 'convert') return `Convert thread to worktree ${branchName}`;
+  if (flow === 'restore') return `Restore worktree ${branchName}`;
+  return `Set up worktree ${branchName}`;
 }
 
 async function runPreparation(
@@ -164,6 +166,7 @@ async function runPreparation(
           createWorktree(projectPath, branchName, baseBranch, onProgress, {
             reuseExistingBranch,
             fromRemote: params.baseFromRemote,
+            worktreePath: params.worktreePath,
           }),
         );
     if (created.isErr()) {

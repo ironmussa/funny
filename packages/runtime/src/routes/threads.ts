@@ -12,6 +12,7 @@
 
 import type { DomainError } from '@funny/shared/errors';
 import { badRequest, conflict, forbidden, internal, notFound } from '@funny/shared/errors';
+import { worktreeMissingMessage } from '@funny/shared/worktree-state';
 import { Hono, type Context } from 'hono';
 import { err } from 'neverthrow';
 import type { z } from 'zod';
@@ -21,6 +22,7 @@ import { metric } from '../lib/telemetry.js';
 import { requestSpan } from '../middleware/tracing.js';
 import { adoptRoleInputs } from '../services/agent-startup/role-inputs.js';
 import { getServices } from '../services/service-registry.js';
+import { isWorktreeCheckoutMissing } from '../services/thread-context.js';
 import * as tm from '../services/thread-manager.js';
 import { createIdleThread, createAndStartThread } from '../services/thread-service/create.js';
 import { checkExpectedBranch } from '../services/thread-service/expected-branch.js';
@@ -39,6 +41,7 @@ import { forkAndRewind, rewindCode } from '../services/thread-service/rewind.js'
 import { extractShellEscapeCommand } from '../services/thread-service/shell-escape.js';
 import { convertToWorktree } from '../services/thread-service/update.js';
 import { uploadFile } from '../services/thread-service/upload.js';
+import { worktreeRecovery } from '../services/thread-service/worktree-recovery.js';
 import type { HonoEnv } from '../types/hono-env.js';
 import { resultToResponse } from '../utils/result-response.js';
 import { requireThread, steerFromContext } from '../utils/route-helpers.js';
@@ -227,6 +230,13 @@ threadRoutes.post('/:id/message', async (c) => {
       err(forbidden('Shell escape commands are not allowed on a shared thread')),
     );
   }
+  // A worktree whose checkout is gone has no folder to start the agent in.
+  if (isWorktreeCheckoutMissing(threadResult.value)) {
+    return c.json(
+      { error: worktreeMissingMessage(threadResult.value.worktreePath), code: 'worktree-missing' },
+      409,
+    );
+  }
   const { expectedBranch, ...message } = parsed.value;
   // The factory's follow-ups name the run's branch: a worktree switched to
   // another one refuses them before the agent runs (409).
@@ -350,6 +360,45 @@ threadRoutes.post('/:id/convert-to-worktree', (c) =>
     const result = await convertToWorktree(id, userId, parsed.value.baseBranch);
     if (result.isErr()) return handleServiceError(c, result.error);
     return c.json({ ok: true });
+  }),
+);
+
+// ── Missing worktree (missing-worktree-state) ───────────────
+// The state is read from the repository when asked; nothing is restored or
+// archived by reading it. The actions re-read it and refuse (409) one it no
+// longer allows. The server lets only the thread's owner reach them.
+
+// GET /api/threads/:id/worktree-state
+threadRoutes.get('/:id/worktree-state', (c) =>
+  withThread(c, async ({ id }) => {
+    const result = await worktreeRecovery.inspect(id);
+    if (result.isErr()) return handleServiceError(c, result.error);
+    return c.json(result.value);
+  }),
+);
+
+// POST /api/threads/:id/worktree/restore — Restore worktree / Recover commits
+threadRoutes.post('/:id/worktree/restore', (c) =>
+  withThread(c, async ({ id }) => {
+    const span = requestSpan(c, 'thread.worktree_restore', { threadId: id });
+    const result = await worktreeRecovery.restore(id);
+    if (result.isErr())
+      return failThreadOp(c, span, 'Failed to restore worktree', id, result.error);
+    span.end('ok');
+    return c.json(result.value);
+  }),
+);
+
+// POST /api/threads/:id/worktree/continue — Continue in a new worktree
+threadRoutes.post('/:id/worktree/continue', (c) =>
+  withThread(c, async ({ id }) => {
+    const span = requestSpan(c, 'thread.worktree_continue', { threadId: id });
+    const result = await worktreeRecovery.continueInNewWorktree(id);
+    if (result.isErr()) {
+      return failThreadOp(c, span, 'Failed to continue in a new worktree', id, result.error);
+    }
+    span.end('ok');
+    return c.json(result.value);
   }),
 );
 

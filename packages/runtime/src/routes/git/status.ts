@@ -124,15 +124,33 @@ interface BulkStatusInput {
 type ProjectThread = Awaited<ReturnType<typeof tm.listThreads>>['threads'][number];
 type StatusSpan = ReturnType<typeof requestSpan>;
 
+/** The status of a worktree thread whose checkout is gone: nothing to count. */
+function missingWorktreeStatus(thread: ProjectThread): GitStatusInfo {
+  return {
+    threadId: thread.id,
+    branchKey: computeBranchKey(thread),
+    state: 'clean',
+    dirtyFileCount: 0,
+    unpushedCommitCount: 0,
+    unpulledCommitCount: 0,
+    hasRemoteBranch: false,
+    isMergedIntoBase: false,
+    linesAdded: 0,
+    linesDeleted: 0,
+    worktreeMissing: true,
+  };
+}
+
 async function worktreeThreadStatus(
   thread: ProjectThread,
   projectPath: string,
   statusSpan: StatusSpan,
   userId: string,
 ): Promise<any> {
-  // A worktree removed outside funny (or by a cleanup the row never heard of)
-  // has no status: skip it instead of spawning a git that can only fail.
-  if (!existsSync(thread.worktreePath!)) return null;
+  // A worktree whose checkout no longer exists has no status: it is listed as
+  // missing (missing-worktree-state) instead of spawning a git that can only
+  // fail, so the client drops the numbers it showed before.
+  if (!existsSync(thread.worktreePath!)) return missingWorktreeStatus(thread);
   const span = startSpan('git.status_summary', {
     traceId: statusSpan.traceId,
     parentSpanId: statusSpan.spanId,

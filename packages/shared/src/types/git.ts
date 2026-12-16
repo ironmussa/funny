@@ -70,6 +70,11 @@ export interface GitStatusInfo {
   prUrl?: string;
   /** PR state: OPEN, MERGED, or CLOSED */
   prState?: 'OPEN' | 'MERGED' | 'CLOSED';
+  /**
+   * The thread's worktree checkout no longer exists (missing-worktree-state):
+   * the counts are zero and mean nothing; the thread view asks its worktree state.
+   */
+  worktreeMissing?: boolean;
 }
 
 export interface WSGitStatusData {

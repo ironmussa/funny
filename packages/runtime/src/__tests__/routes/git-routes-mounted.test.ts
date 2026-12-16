@@ -401,7 +401,7 @@ describe('gitRoutes (mounted)', () => {
     expect(mocks.getLog).not.toHaveBeenCalled();
   });
 
-  describe('worktree removed outside funny', () => {
+  describe('worktree checkout missing', () => {
     const removedWorktree = {
       id: 't-gone',
       isScratch: false,
@@ -425,6 +425,8 @@ describe('gitRoutes (mounted)', () => {
         const body = await res.json();
         expect(body.code).toBe('worktree-missing');
         expect(body.error).toContain('/wt/gone');
+        // It says what is missing, never who removed it or that its branch is there.
+        expect(body.error).not.toMatch(/outside funny|branch/i);
         expect(mocks.gitRead).not.toHaveBeenCalled();
         expect(mocks.getLog).not.toHaveBeenCalled();
       },

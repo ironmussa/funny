@@ -24,6 +24,7 @@ import {
   checkWorktreePathInProject,
   deleteRemoteBranch,
   forgetGitWriteGeneration,
+  forgetThreadHead,
   type GitIdentityOptions,
   invalidateStatusCache,
   isRegisteredWorktreePath,
@@ -104,6 +105,8 @@ export interface WorkspaceCleanupDeps {
   pathExists: (path: string) => boolean;
   /** Drops a thread's rewind checkpoints from the project repository. */
   removeThreadCheckpoints: (projectPath: string, threadId: string) => Promise<number>;
+  /** Drops a thread's recorded branch head (missing-worktree-state). */
+  forgetThreadHead: (projectPath: string, threadId: string) => Promise<void>;
   /** Removes a thread's secret files (agent-secret-requests). */
   removeThreadSecretFiles: (userId: string, threadId: string) => Promise<void>;
   trackActivity: typeof defaultTrackActivity;
@@ -147,10 +150,20 @@ const defaultDeps: WorkspaceCleanupDeps = {
   removeDirectory: (dir) => rm(dir, { recursive: true, force: true }),
   pathExists: existsSync,
   removeThreadCheckpoints,
+  forgetThreadHead: async (projectPath, threadId) => {
+    const forgotten = await forgetThreadHead(projectPath, threadId);
+    if (forgotten.isErr()) throw forgotten.error;
+  },
   removeThreadSecretFiles: (userId, threadId) => removeThreadSecretFiles(userId, threadId),
   trackActivity: defaultTrackActivity,
   recordActivity: defaultRecordActivity,
 };
+
+/** Cleanups after which the thread itself is gone. */
+const THREAD_GONE_REASONS: ReadonlySet<WorkspaceCleanupReason> = new Set([
+  'thread-archived',
+  'thread-deleted',
+]);
 
 function samePath(a: string, b: string): boolean {
   return normalize(resolve(a)).replace(/\/+$/, '') === normalize(resolve(b)).replace(/\/+$/, '');
@@ -198,6 +211,22 @@ export function createWorkspaceCleanup(overrides: Partial<WorkspaceCleanupDeps> 
     if (!request.threadId) return;
     await deps.removeThreadCheckpoints(request.projectPath, request.threadId).catch((error) =>
       log.warn('Failed to remove thread checkpoints', {
+        namespace: 'workspace-cleanup',
+        threadId: request.threadId,
+        error: messageOf(error),
+      }),
+    );
+  }
+
+  /**
+   * The thread's recorded branch head goes only when the thread itself goes
+   * (archived, deleted): a worktree removed for a merged branch or a thread
+   * moved to Done leaves a thread that may still need to tell its state.
+   */
+  async function dropThreadHead(request: WorkspaceCleanupRequest): Promise<void> {
+    if (!request.threadId || !THREAD_GONE_REASONS.has(request.reason)) return;
+    await deps.forgetThreadHead(request.projectPath, request.threadId).catch((error) =>
+      log.warn('Failed to remove the thread head', {
         namespace: 'workspace-cleanup',
         threadId: request.threadId,
         error: messageOf(error),
@@ -282,6 +311,7 @@ export function createWorkspaceCleanup(overrides: Partial<WorkspaceCleanupDeps> 
           else note({ effect: 'branch-deleted', target: branch });
         }
         await dropThreadCheckpoints(request);
+        await dropThreadHead(request);
         await dropThreadSecretFiles(request.userId, request.threadId);
         const failure = worktreeError ?? branchError;
         return failure ? err(failure) : ok({ effects });

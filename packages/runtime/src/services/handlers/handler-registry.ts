@@ -57,6 +57,10 @@ import {
   gitResetSoftTelemetryHandler,
 } from './telemetry-handler.js';
 import { threadDeletedWsHandler } from './thread-deleted-ws-handler.js';
+import {
+  recordThreadHeadOnCompletedHandler,
+  recordThreadHeadOnTurnEndedHandler,
+} from './thread-head-handler.js';
 import { threadStageChangedWsHandler } from './thread-stage-changed-ws-handler.js';
 import type { EventHandler, HandlerServiceContext } from './types.js';
 
@@ -77,6 +81,8 @@ const allHandlers: EventHandler<any>[] = [
   gitResetSoftPersistenceHandler,
   agentCompletedGitStatusHandler,
   agentTurnEndedGitStatusHandler,
+  recordThreadHeadOnCompletedHandler,
+  recordThreadHeadOnTurnEndedHandler,
   agentCompletedQueueHandler,
   jobsSettledQueueHandler,
   stageTransitionOnAgentStartHandler,

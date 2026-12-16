@@ -64,6 +64,9 @@ function setup(overrides: Partial<WorkspaceCleanupDeps> = {}) {
       calls.push(`checkpoints:${threadId}`);
       return 0;
     },
+    forgetThreadHead: async (_projectPath: string, threadId: string) => {
+      calls.push(`head:${threadId}`);
+    },
     trackActivity: tracker.trackActivity,
     recordActivity: tracker.recordActivity,
     ...overrides,
@@ -97,6 +100,7 @@ describe('cleanupWorkspace', () => {
       'remove-worktree',
       'remove-branch',
       'checkpoints:t1',
+      'head:t1',
     ]);
     expect(reports[0].payload).toMatchObject({
       kind: 'workspace.cleanup',
@@ -121,6 +125,14 @@ describe('cleanupWorkspace', () => {
     await cleanup.cleanupWorkspace(REQUEST);
     await tracker.flush();
     expect(forgotten).toEqual([WORKTREE]);
+  });
+
+  test('a cleanup that leaves the thread keeps its recorded head', async () => {
+    const { cleanup, calls, tracker } = setup();
+    await cleanup.cleanupWorkspace({ ...REQUEST, reason: 'merged' });
+    await tracker.flush();
+    expect(calls).toContain('checkpoints:t1');
+    expect(calls).not.toContain('head:t1');
   });
 
   test('a manual cleanup is user-started', async () => {
@@ -149,7 +161,7 @@ describe('cleanupWorkspace', () => {
     const result = await cleanup.cleanupWorkspace(REQUEST);
     await tracker.flush();
     expect(result.isOk()).toBe(true);
-    expect(calls).toEqual(['remove-branch', 'checkpoints:t1']);
+    expect(calls).toEqual(['remove-branch', 'checkpoints:t1', 'head:t1']);
     expect(terminal()).toEqual({
       status: 'succeeded',
       effects: [{ effect: 'branch-deleted', target: 'feature' }],

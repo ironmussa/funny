@@ -6,6 +6,7 @@
  * @domain depends: GitService
  */
 
+import { worktreeMissingMessage } from '@funny/shared/worktree-state';
 import { Hono, type Context } from 'hono';
 
 import { canDoGitOps, isWorktreeCheckoutMissing } from '../services/thread-context.js';
@@ -28,8 +29,9 @@ export const gitRoutes = new Hono<HonoEnv>();
 
 /**
  * Refuse git operations a thread cannot run: a scratch thread has no repo,
- * and a worktree thread whose checkout was removed outside funny would only
- * get git's "not a git repository" for every request.
+ * and a worktree thread whose checkout no longer exists would only get git's
+ * "not a git repository" for every request. The message says what is missing,
+ * never who removed it: the thread view asks the worktree state for the rest.
  */
 async function rejectThreadWithoutGit(c: Context<HonoEnv>, threadId: string) {
   const thread = await tm.getThread(threadId);
@@ -47,7 +49,7 @@ async function rejectThreadWithoutGit(c: Context<HonoEnv>, threadId: string) {
   if (isWorktreeCheckoutMissing(thread)) {
     return c.json(
       {
-        error: `This thread's worktree no longer exists at ${thread.worktreePath}. It was removed outside funny (for example with \`git worktree remove\`). Archive the thread, or create a new one from its branch if you still need it.`,
+        error: worktreeMissingMessage(thread.worktreePath),
         code: 'worktree-missing',
       },
       409,

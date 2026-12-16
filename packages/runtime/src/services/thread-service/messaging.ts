@@ -17,6 +17,7 @@ import { threadAuthor, type ThreadMessageDelivery } from '@funny/shared/contract
 import { errorMessage } from '@funny/shared/errors';
 import { parseStoredJson } from '@funny/shared/json-validation';
 import { DEFAULT_MODEL, DEFAULT_PROVIDER, DEFAULT_FOLLOW_UP_MODE } from '@funny/shared/models';
+import { worktreeMissingMessage } from '@funny/shared/worktree-state';
 import { ResultAsync } from 'neverthrow';
 import { z } from 'zod';
 
@@ -43,7 +44,7 @@ import { cleanupExternalThread } from '../ingest-mapper.js';
 import { invalidateThreadCache } from '../remote-thread-data-client.js';
 import type { RuntimeThreadUpdate } from '../server-interfaces.js';
 import { getServices } from '../service-registry.js';
-import { resolveThreadCwd } from '../thread-context.js';
+import { isWorktreeCheckoutMissing, resolveThreadCwd } from '../thread-context.js';
 import * as tm from '../thread-manager.js';
 import { startTurnChain, threadMessagePrompt } from '../thread-message-chain.js';
 import { wsBroker } from '../ws-broker.js';
@@ -130,6 +131,16 @@ export function sendMessage(
 type SendThread = NonNullable<Awaited<ReturnType<typeof tm.getThread>>>;
 type SendProject = Awaited<ReturnType<ReturnType<typeof getServices>['projects']['getProject']>>;
 
+/**
+ * A worktree whose checkout is gone has no folder to start the agent in
+ * (missing-worktree-state); the thread view offers to restore or continue it.
+ */
+function requireCheckout(thread: SendThread): void {
+  if (isWorktreeCheckoutMissing(thread)) {
+    throw new ThreadServiceError(worktreeMissingMessage(thread.worktreePath), 409);
+  }
+}
+
 async function sendMessageImpl(rawParams: SendMessageParams): Promise<SendMessageResult> {
   // Read the thread fresh: the server may have just changed it (a sandbox thread
   // leaves `setting_up` right before its first message), and a stale copy would
@@ -156,6 +167,7 @@ async function sendMessageImpl(rawParams: SendMessageParams): Promise<SendMessag
     : null;
   const cwdResult = resolveThreadCwd(thread, project ? { path: project.path } : null);
   if (cwdResult.isErr()) throw new ThreadServiceError(cwdResult.error.message, 400);
+  requireCheckout(thread);
   const cwd = cwdResult.value;
   let params = await withStagedUploads(rawParams, rawParams.threadId, cwd);
 

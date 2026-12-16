@@ -122,12 +122,16 @@ describe('GET /status bulk thread scope', () => {
     expect(await statusIds('/status?projectId=p1&threadIds=a')).toEqual(['a']);
   });
 
-  test('a worktree removed from disk is left out without running git', async () => {
+  test('a worktree removed from disk is listed as missing without running git', async () => {
     const gone = `${process.cwd()}/funny-missing-worktree`;
     mocks.listThreads.mockResolvedValue({
       threads: [thread('gone', { mode: 'worktree', worktreePath: gone, branch: 'feat' })],
     });
-    expect(await statusIds('/status?projectId=p1')).toEqual([]);
+    const res = await app.request('/status?projectId=p1');
+    const body: { statuses: Array<Record<string, unknown>> } = await res.json();
+    expect(body.statuses).toEqual([
+      expect.objectContaining({ threadId: 'gone', worktreeMissing: true, linesAdded: 0 }),
+    ]);
     expect(mocks.getStatusSummary).not.toHaveBeenCalled();
   });
 

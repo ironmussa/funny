@@ -79,6 +79,9 @@ function createFakeTab(
   let attached = false;
   let destroyed = false;
   let url = 'about:blank';
+  // Chromium's screencast on Electron's one debugger session per tab.
+  let screencast: CdpPayload | null = null;
+  const commands: Array<{ method: string; params: CdpPayload }> = [];
   const listeners: Array<
     (event: DebuggerEventLike, method: string, params: CdpPayload, sessionId: string) => void
   > = [];
@@ -89,6 +92,16 @@ function createFakeTab(
       attached = true;
     },
     async sendCommand(method, params) {
+      commands.push({ method, params: params ?? {} });
+      if (method === 'Page.startScreencast') {
+        if (screencast) throw new Error('Screencast is already active');
+        screencast = params ?? {};
+        return {};
+      }
+      if (method === 'Page.stopScreencast') {
+        screencast = null;
+        return {};
+      }
       if (method === 'Page.navigate' && typeof params?.url === 'string') {
         url = params.url;
         return { frameId: 'main' };
@@ -105,6 +118,9 @@ function createFakeTab(
 
   const tab: RelayTab & {
     emitDebuggerEvent(method: string, params: CdpPayload, childSessionId?: string): void;
+    /** The settings of the tab's real screencast, or null when it is stopped. */
+    screencast(): CdpPayload | null;
+    commands: typeof commands;
   } = {
     targetId,
     browserContextId,
@@ -117,6 +133,8 @@ function createFakeTab(
     close: () => {
       destroyed = true;
     },
+    screencast: () => screencast,
+    commands,
     emitDebuggerEvent(method, params, childSessionId = '') {
       for (const listener of listeners) listener({}, method, params, childSessionId);
     },
@@ -340,7 +358,8 @@ describe('CdpRelayServer', () => {
       const directEval = await sendCdp(pageWs, 1, 'Runtime.evaluate', { expression: '2+2' });
       expect(directEval.result).toEqual({ result: { value: 'eval:2+2' } });
 
-      // Debugger event reaches the direct page WebSocket.
+      // Debugger event reaches the direct page WebSocket that runs a screencast.
+      await sendCdp(pageWs, 2, 'Page.startScreencast', { format: 'jpeg' });
       const eventPromise = new Promise<Record<string, unknown>>((resolve) => {
         pageWs.once('message', (raw) => resolve(JSON.parse(raw.toString())));
       });
@@ -601,6 +620,88 @@ describe('CdpRelayServer', () => {
       expect(created.find((t) => t.targetId === 'POPUP')).toMatchObject({ openerId: 'OPENER' });
     } finally {
       alice.close();
+      await relay.close();
+    }
+  });
+
+  test('regression: every client of a tab has its own screencast, as on Chromium', async () => {
+    const { adapter, tabs } = createFakeAdapter();
+    const relay = new CdpRelayServer({ instanceId: 'inst-screencast', adapter });
+    const descriptor = await relay.start();
+    const browser = await openWs(
+      `ws://127.0.0.1:${descriptor.port}/${descriptor.token}/devtools/browser`,
+    );
+    const created = await sendCdp(browser, 1, 'Target.createTarget', { url: 'https://a.test' });
+    const targetId = (created.result as { targetId: string }).targetId;
+    const tab = tabs.get(targetId)!;
+    const frames = new Map<WebSocket, number>();
+    const watchFrames = (ws: WebSocket) => {
+      frames.set(ws, 0);
+      ws.on('message', (raw) => {
+        const msg = JSON.parse(raw.toString()) as { method?: string };
+        if (msg.method === 'Page.screencastFrame') frames.set(ws, (frames.get(ws) ?? 0) + 1);
+      });
+    };
+    // The agent's flat session, which never screencasts.
+    const attached = await sendCdp(browser, 2, 'Target.attachToTarget', {
+      targetId,
+      flatten: true,
+    });
+    const agentSession = (attached.result as { sessionId: string }).sessionId;
+    watchFrames(browser);
+
+    // The runner's panel client, then the client a re-attach opens before closing it.
+    const oldPanel = await openWs(relay.getPageWebSocketUrl(targetId));
+    watchFrames(oldPanel);
+    expect((await sendCdp(oldPanel, 1, 'Page.startScreencast', { maxWidth: 800 })).error).toBe(
+      undefined,
+    );
+    const newPanel = await openWs(relay.getPageWebSocketUrl(targetId));
+    watchFrames(newPanel);
+
+    try {
+      // Was "Screencast is already active": the debugger session is shared.
+      const started = await sendCdp(newPanel, 1, 'Page.startScreencast', { maxWidth: 400 });
+      expect(started.error).toBeUndefined();
+      expect(tab.screencast()).toEqual({ maxWidth: 400 });
+
+      // The old client leaves without stopping: the new one keeps its frames.
+      oldPanel.close();
+      await Bun.sleep(20);
+      expect(tab.screencast()).toEqual({ maxWidth: 400 });
+      tab.emitDebuggerEvent('Page.screencastFrame', { data: 'f1', sessionId: 1 });
+      await sendCdp(newPanel, 2, 'Runtime.evaluate', { expression: 'sync' });
+      expect(frames.get(newPanel)).toBe(1);
+      // Only clients that run a screencast get frames.
+      expect(frames.get(browser)).toBe(0);
+
+      // A settings change (stop + start, as `ChromeSession.setScreencast`) applies.
+      await sendCdp(newPanel, 3, 'Page.stopScreencast');
+      const changed = await sendCdp(newPanel, 4, 'Page.startScreencast', { maxWidth: 1280 });
+      expect(changed.error).toBeUndefined();
+      expect(tab.screencast()).toEqual({ maxWidth: 1280 });
+
+      // Each frame reaches Chromium's ack once, whoever acknowledges it.
+      await sendCdp(browser, 3, 'Page.startScreencast', { maxWidth: 1280 }, agentSession);
+      tab.emitDebuggerEvent('Page.screencastFrame', { data: 'f2', sessionId: 2 });
+      await sendCdp(newPanel, 5, 'Page.screencastFrameAck', { sessionId: 2 });
+      await sendCdp(browser, 4, 'Page.screencastFrameAck', { sessionId: 2 }, agentSession);
+      expect(tab.commands.filter((c) => c.method === 'Page.screencastFrameAck')).toEqual([
+        { method: 'Page.screencastFrameAck', params: { sessionId: 2 } },
+      ]);
+
+      // Starting twice on the same client still fails, as on Chromium.
+      const twice = await sendCdp(newPanel, 6, 'Page.startScreencast', { maxWidth: 1280 });
+      expect(twice.error).toMatchObject({ message: 'Screencast is already active' });
+
+      // The real screencast stops once no client wants it.
+      await sendCdp(browser, 5, 'Target.detachFromTarget', { sessionId: agentSession });
+      expect(tab.screencast()).not.toBeNull();
+      newPanel.close();
+      await Bun.sleep(20);
+      expect(tab.screencast()).toBeNull();
+    } finally {
+      browser.close();
       await relay.close();
     }
   });

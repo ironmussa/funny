@@ -17,6 +17,7 @@ import {
 import { fromCdpCookie, toCdpCookie } from './cookies.js';
 import { readRelayDescriptor, removeRelayDescriptor, writeRelayDescriptor } from './descriptor.js';
 import { parseRelayPath, scopeAdapterToProfile } from './profile-scope.js';
+import { TabScreencasts } from './tab-screencast.js';
 import {
   DEFAULT_BROWSER_CONTEXT_ID,
   DEFAULT_PROFILE_KEY,
@@ -35,6 +36,9 @@ interface ClientSessionBinding {
   tab: RelayTab;
   childSessionId?: string;
 }
+
+/** A client of a tab's root session: a page WebSocket, or a browser connection's flat session. */
+type ScreencastViewer = WebSocket | ClientSessionBinding;
 
 interface BrowserClientState {
   /** The relay adapter as this connection's profile sees it. */
@@ -105,6 +109,8 @@ export class CdpRelayServer {
   private readonly browserClients = new Map<WebSocket, BrowserClientState>();
   private readonly pageClients = new Map<string, Set<WebSocket>>();
   private readonly hookedTabs = new WeakSet<RelayTab>();
+  /** Each tab's screencast, kept per client over the tab's one CDP session (`tab-screencast.ts`). */
+  private readonly screencasts = new TabScreencasts<ScreencastViewer>();
   private readonly browserHandlers: Map<string, BrowserMethodHandler>;
 
   constructor(opts: CdpRelayServerOptions) {
@@ -404,6 +410,7 @@ export class CdpRelayServer {
 
     ws.on('close', () => {
       this.browserClients.delete(ws);
+      for (const binding of state.sessions.values()) this.endScreencast(binding);
     });
 
     ws.on('message', (raw) => {
@@ -421,6 +428,7 @@ export class CdpRelayServer {
     set.add(ws);
 
     ws.on('close', () => {
+      this.screencasts.of(tab).remove(ws);
       set?.delete(ws);
       if (set && set.size === 0) {
         this.pageClients.delete(tab.targetId);
@@ -451,13 +459,11 @@ export class CdpRelayServer {
     params: CdpPayload,
     childSessionId: string,
   ): void {
-    if (!childSessionId) {
-      const directClients = this.pageClients.get(tab.targetId);
-      if (directClients) {
-        for (const ws of directClients) {
-          this.sendJson(ws, { method, params });
-        }
-      }
+    this.screencasts.noteEvent(tab, method, params, childSessionId);
+    const directClients = childSessionId ? undefined : this.pageClients.get(tab.targetId);
+    for (const ws of directClients ?? []) {
+      if (this.screencasts.receives(tab, ws, method, childSessionId))
+        this.sendJson(ws, { method, params });
     }
 
     for (const [ws, state] of this.browserClients) {
@@ -494,6 +500,7 @@ export class CdpRelayServer {
       if (entry.tab !== tab || (entry.childSessionId ?? '') !== childSessionId) {
         continue;
       }
+      if (!this.screencasts.receives(tab, entry, method, childSessionId)) continue;
       this.syncChildSessionBinding(state, tab, method, paramSessionId);
       this.sendJson(ws, { sessionId: sid, method, params });
     }
@@ -537,7 +544,13 @@ export class CdpRelayServer {
     if (!req) return;
     try {
       if (tab.isDestroyed()) throw new Error('Target closed');
-      const result = await tab.cdp.sendCommand(req.method, req.params ?? {}, req.sessionId);
+      const result = await this.screencasts.send(
+        tab,
+        ws,
+        req.method,
+        req.params ?? {},
+        req.sessionId,
+      );
       this.sendJson(ws, { id: req.id, result: result ?? {} });
     } catch (error) {
       const message = error instanceof Error ? error.message : String(error);
@@ -607,7 +620,12 @@ export class CdpRelayServer {
     if (method === 'Target.getTargetInfo' && !params.targetId && !entry.childSessionId) {
       return { targetInfo: targetInfoOf(entry.tab, true) };
     }
-    return entry.tab.cdp.sendCommand(method, params, entry.childSessionId);
+    return this.screencasts.send(entry.tab, entry, method, params, entry.childSessionId);
+  }
+
+  /** A flat session ended: its screencast ends with it. */
+  private endScreencast(binding: ClientSessionBinding): void {
+    if (!binding.childSessionId) this.screencasts.of(binding.tab).remove(binding);
   }
 
   private async dispatchBrowserCommand(
@@ -759,6 +777,8 @@ export class CdpRelayServer {
           const state = this.browserClients.get(ws)!;
           const parsed = sessionIdParamsSchema.safeParse(params);
           if (parsed.success && parsed.data.sessionId) {
+            const binding = state.sessions.get(parsed.data.sessionId);
+            if (binding) this.endScreencast(binding);
             state.sessions.delete(parsed.data.sessionId);
             state.browserSessions.delete(parsed.data.sessionId);
           }

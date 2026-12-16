@@ -67,6 +67,8 @@ export class ChromeSession extends EventEmitter {
   };
   private frameCount = 0;
   private connected = false;
+  /** Screencast restarts, one at a time: two overlapping ones fail with "Screencast is already active". */
+  private screencastChange: Promise<unknown> = Promise.resolve();
   /** Browser UI around the page (tab strip, toolbar), measured before any emulation. */
   private windowInsets: WindowInsets | null = null;
 
@@ -125,14 +127,6 @@ export class ChromeSession extends EventEmitter {
     this.connected = true;
     this.emit('log', 'Connected. Starting screencast...');
 
-    await Page.startScreencast({
-      format: this.options.format,
-      quality: this.options.quality,
-      maxWidth: this.options.maxWidth,
-      maxHeight: this.options.maxHeight,
-      everyNthFrame: this.options.everyNthFrame,
-    });
-
     Page.screencastFrame(async ({ data, metadata, sessionId }) => {
       this.frameCount++;
       const frame: ScreencastFrame = {
@@ -144,6 +138,15 @@ export class ChromeSession extends EventEmitter {
 
       // Acknowledge frame so Chrome keeps sending
       await Page.screencastFrameAck({ sessionId }).catch(() => {});
+    });
+    // The listener is in place before the screencast starts, so its first
+    // frames are received (and acknowledged) even on a slow start.
+    await Page.startScreencast({
+      format: this.options.format,
+      quality: this.options.quality,
+      maxWidth: this.options.maxWidth,
+      maxHeight: this.options.maxHeight,
+      everyNthFrame: this.options.everyNthFrame,
     });
 
     this.client.on('disconnect', () => {
@@ -184,12 +187,13 @@ export class ChromeSession extends EventEmitter {
     const client = this.client;
     if (!client || !this.connected) return okAsync(undefined);
     const { format, quality, maxWidth, maxHeight, everyNthFrame } = this.options;
-    return ResultAsync.fromPromise(
-      (async () => {
-        await client.Page.stopScreencast();
-        await client.Page.startScreencast({ format, quality, maxWidth, maxHeight, everyNthFrame });
-      })(),
-      (cause) => (cause instanceof Error ? cause : new Error(String(cause))),
+    const change = this.screencastChange.then(async () => {
+      await client.Page.stopScreencast();
+      await client.Page.startScreencast({ format, quality, maxWidth, maxHeight, everyNthFrame });
+    });
+    this.screencastChange = change.catch(() => {});
+    return ResultAsync.fromPromise(change, (cause) =>
+      cause instanceof Error ? cause : new Error(String(cause)),
     );
   }
 

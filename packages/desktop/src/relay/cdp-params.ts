@@ -22,6 +22,8 @@ export const cdpRequestSchema = z.object({
 });
 
 export const targetIdParamsSchema = z.object({ targetId: z.string().optional() }).passthrough();
+/** A screencast frame or its acknowledgement: `sessionId` is the frame's number. */
+export const screencastFrameParamsSchema = z.object({ sessionId: z.number() }).passthrough();
 export const sessionIdParamsSchema = z.object({ sessionId: z.string().optional() }).passthrough();
 export const contextIdParamsSchema = z
   .object({ browserContextId: z.string().optional() })

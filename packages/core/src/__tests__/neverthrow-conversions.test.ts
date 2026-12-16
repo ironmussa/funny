@@ -151,7 +151,8 @@ describe('setupWorktree', () => {
 
     mockExecuteShell
       .mockResolvedValueOnce({ exitCode: 0, stdout: '', stderr: '' }) // npm install succeeds
-      .mockRejectedValueOnce(new Error('broken-cmd failed')); // broken-cmd throws
+      // broken-cmd throws on every attempt: a failed command is retried once by default.
+      .mockRejectedValue(new Error('broken-cmd failed'));
 
     const result = await setupWorktree('/project', '/worktree');
 

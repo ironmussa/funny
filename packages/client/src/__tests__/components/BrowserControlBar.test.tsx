@@ -158,10 +158,12 @@ describe('BrowserControlBar', () => {
       });
 
     await openMenu();
-    expect(screen.getByTestId('browser-panel-viewport-desktop')).toHaveAttribute(
+    expect(screen.getByTestId('browser-panel-viewport-full-hd')).toHaveAttribute(
       'aria-checked',
       'true',
     );
+    // A streamed page has no "fit panel": its size is the page's.
+    expect(screen.queryByTestId('browser-panel-viewport-fit-panel')).toBeNull();
     fireEvent.click(screen.getByTestId('browser-panel-viewport-iphone-se'));
     expect(resizeViewport).toHaveBeenCalledWith(375, 667);
 
@@ -174,6 +176,10 @@ describe('BrowserControlBar', () => {
     );
     fireEvent.click(screen.getByTestId('browser-panel-viewport-ipad-air'));
     expect(resizeViewport).toHaveBeenLastCalledWith(820, 1180);
+
+    await openMenu();
+    fireEvent.click(screen.getByTestId('browser-panel-viewport-macbook-air'));
+    expect(resizeViewport).toHaveBeenLastCalledWith(1440, 900);
   });
 
   test('its own menu picks the image quality, Auto by default, and remembers it', async () => {
@@ -236,7 +242,7 @@ describe('BrowserControlBar', () => {
         });
 
       await openMenu();
-      expect(screen.getByTestId('browser-panel-viewport-desktop')).toHaveAttribute(
+      expect(screen.getByTestId('browser-panel-viewport-fit-panel')).toHaveAttribute(
         'aria-checked',
         'true',
       );
@@ -244,8 +250,13 @@ describe('BrowserControlBar', () => {
       expect(useBrowserPanelStore.getState().nativeDevice).toEqual({ width: 375, height: 667 });
       expect(resizeViewport).not.toHaveBeenCalled();
 
+      // A desktop resolution shows scaled down to fit, like a phone.
       await openMenu();
-      fireEvent.click(screen.getByTestId('browser-panel-viewport-desktop'));
+      fireEvent.click(screen.getByTestId('browser-panel-viewport-qhd'));
+      expect(useBrowserPanelStore.getState().nativeDevice).toEqual({ width: 2560, height: 1440 });
+
+      await openMenu();
+      fireEvent.click(screen.getByTestId('browser-panel-viewport-fit-panel'));
       expect(useBrowserPanelStore.getState().nativeDevice).toBeNull();
     } finally {
       delete clientComposition.platform.desktop;

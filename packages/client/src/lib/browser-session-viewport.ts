@@ -19,6 +19,24 @@ export interface BrowserViewportPreset {
 }
 
 /**
+ * Desktop screen resolutions the panel's viewport menu offers, the most used
+ * ones; Full HD is the session's default size.
+ */
+export const BROWSER_SESSION_DESKTOP_PRESETS: readonly BrowserViewportPreset[] = [
+  { name: 'HD', width: 1280, height: 720 },
+  { name: 'Laptop', width: 1366, height: 768 },
+  { name: 'MacBook Air', width: 1440, height: 900 },
+  { name: 'Laptop HD+', width: 1536, height: 864 },
+  { name: 'WSXGA+', width: 1680, height: 1050 },
+  {
+    name: 'Full HD',
+    width: BROWSER_SESSION_VIEWPORT_WIDTH,
+    height: BROWSER_SESSION_VIEWPORT_HEIGHT,
+  },
+  { name: 'QHD', width: 2560, height: 1440 },
+];
+
+/**
  * Device sizes the panel's viewport menu offers, in portrait CSS pixels —
  * the same list Chrome DevTools' device toolbar ships.
  */

@@ -28,10 +28,9 @@ import { Input } from '@/components/ui/input';
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip';
 import { useTooltipMenu } from '@/hooks/use-tooltip-menu';
 import {
+  BROWSER_SESSION_DESKTOP_PRESETS,
   BROWSER_SESSION_PHONE_PRESETS,
   BROWSER_SESSION_TABLET_PRESETS,
-  BROWSER_SESSION_VIEWPORT_HEIGHT,
-  BROWSER_SESSION_VIEWPORT_WIDTH,
   type BrowserViewportPreset,
 } from '@/lib/browser-session-viewport';
 import { cn } from '@/lib/utils';
@@ -166,14 +165,8 @@ function ControllerToggle() {
   );
 }
 
-const DESKTOP_PRESET: BrowserViewportPreset = {
-  name: 'Desktop',
-  width: BROWSER_SESSION_VIEWPORT_WIDTH,
-  height: BROWSER_SESSION_VIEWPORT_HEIGHT,
-};
-
 const ALL_PRESETS = [
-  DESKTOP_PRESET,
+  ...BROWSER_SESSION_DESKTOP_PRESETS,
   ...BROWSER_SESSION_PHONE_PRESETS,
   ...BROWSER_SESSION_TABLET_PRESETS,
 ];
@@ -249,24 +242,29 @@ function useDeviceSize(native: boolean) {
     return {
       ...viewport,
       current: presetOfSize(viewport.width, viewport.height),
-      choose: (preset: BrowserViewportPreset) => void resizeViewport(preset.width, preset.height),
+      fitsPanel: false,
+      // A streamed page has no panel size to fill: null (never offered here) changes nothing.
+      choose: (preset: BrowserViewportPreset | null) => {
+        if (preset) void resizeViewport(preset.width, preset.height);
+      },
     };
   }
   const size = nativeDevice ?? viewport;
   return {
     ...size,
-    current: nativeDevice ? presetOfSize(nativeDevice.width, nativeDevice.height) : DESKTOP_PRESET,
-    choose: (preset: BrowserViewportPreset) =>
-      setNativeDevice(
-        preset === DESKTOP_PRESET ? null : { width: preset.width, height: preset.height },
-      ),
+    current: nativeDevice ? presetOfSize(nativeDevice.width, nativeDevice.height) : undefined,
+    fitsPanel: nativeDevice === null,
+    /** A preset, or null to fill the panel again. */
+    choose: (preset: BrowserViewportPreset | null) =>
+      setNativeDevice(preset ? { width: preset.width, height: preset.height } : null),
   };
 }
 
 /** Device size menu: desktop, or a phone / tablet preset like Chrome DevTools' device toolbar. */
 function ViewportMenu({ native }: { native: boolean }) {
-  const { width, height, current, choose } = useDeviceSize(native);
+  const { width, height, current, fitsPanel, choose } = useDeviceSize(native);
   const menu = useTooltipMenu();
+  const label = fitsPanel ? 'Fit panel' : current?.name;
   const Icon = BROWSER_SESSION_PHONE_PRESETS.some((p) => p.width === width)
     ? Smartphone
     : BROWSER_SESSION_TABLET_PRESETS.some((p) => p.width === width)
@@ -309,7 +307,7 @@ function ViewportMenu({ native }: { native: boolean }) {
           </DropdownMenuTrigger>
         </TooltipTrigger>
         <TooltipContent side="top">
-          {current ? `${current.name} (${width}×${height})` : `Viewport ${width}×${height}`}
+          {label ? `${label} (${width}×${height})` : `Viewport ${width}×${height}`}
         </TooltipContent>
       </Tooltip>
       <DropdownMenuContent
@@ -318,7 +316,24 @@ function ViewportMenu({ native }: { native: boolean }) {
         className="max-h-[70vh] overflow-y-auto"
         {...menu.contentProps}
       >
-        {item(DESKTOP_PRESET)}
+        {native && (
+          <>
+            <DropdownMenuItem
+              size="xs"
+              onClick={() => choose(null)}
+              aria-checked={fitsPanel}
+              role="menuitemradio"
+              data-testid="browser-panel-viewport-fit-panel"
+            >
+              <Check className={cn(!fitsPanel && 'invisible')} />
+              <span className="flex-1">Fit panel</span>
+              <span className="text-muted-foreground ml-4">Panel size</span>
+            </DropdownMenuItem>
+            <DropdownMenuSeparator />
+          </>
+        )}
+        <DropdownMenuLabel size="xs">Desktop</DropdownMenuLabel>
+        {BROWSER_SESSION_DESKTOP_PRESETS.map(item)}
         <DropdownMenuSeparator />
         <DropdownMenuLabel size="xs">Phones</DropdownMenuLabel>
         {BROWSER_SESSION_PHONE_PRESETS.map(item)}

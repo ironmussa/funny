@@ -778,7 +778,7 @@ describe('ThreadItem', () => {
     });
   });
   describe('background activity', () => {
-    test('a running job and a pending watcher each show their own icon, right of the title', () => {
+    test('a running job and a pending watcher each show their own icon, in the row below the title', () => {
       seedBackgroundActivity({
         jobs: [buildJob({ id: 'j1', threadId: 'scratch-1', status: 'running' })],
         watchers: [buildWatcher({ id: 'w1', threadId: 'scratch-1', status: 'pending' })],
@@ -796,7 +796,7 @@ describe('ThreadItem', () => {
       const row = screen.getByTestId('thread-item-scratch-1');
       const job = screen.getByTestId('thread-job-indicator-scratch-1');
       const watcher = screen.getByTestId('thread-watcher-indicator-scratch-1');
-      // Inside the title button (after the title), not beside the status pin.
+      // Inside the row, on the line below the title, not beside the status pin.
       expect(row).toContainElement(job);
       expect(row).toContainElement(watcher);
       const title = screen.getByText('Try a regex');

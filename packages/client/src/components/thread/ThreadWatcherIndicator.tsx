@@ -20,8 +20,9 @@ import { findThreadById } from '@/stores/store-bridge';
 import { SCRATCH_TERMINAL_SCOPE_ID } from '@/stores/terminal-store';
 
 /**
- * Background activity funny is tracking for a thread, shown to the RIGHT of the
- * thread's title (sidebar, kanban cards, virtual thread list):
+ * Background activity funny is tracking for a thread, shown in the sidebar
+ * row's second line and right of the title on kanban cards and the virtual
+ * thread list:
  *
  * - a terminal chip while a background job is RUNNING (funny_run_command), `×n` when
  *   several run; a click opens the list of jobs, and a click on a job opens its
@@ -40,16 +41,7 @@ export function ThreadWatcherIndicator({
   threadId: string;
   className?: string;
 }) {
-  const threadWatchers = useThreadWatchersById(threadId);
-  const threadJobs = useThreadJobsById(threadId);
-  const watchers = useMemo(
-    () => selectActiveWatchersForThread(threadWatchers, threadId),
-    [threadWatchers, threadId],
-  );
-  const jobs = useMemo(
-    () => selectRunningJobsForThread(threadJobs, threadId),
-    [threadJobs, threadId],
-  );
+  const { jobs, watchers } = useThreadBackgroundActivity(threadId);
 
   if (watchers.length === 0 && jobs.length === 0) return null;
 
@@ -65,6 +57,27 @@ export function ThreadWatcherIndicator({
       )}
     </span>
   );
+}
+
+/** The thread's running background jobs and pending watchers. */
+function useThreadBackgroundActivity(threadId: string) {
+  const threadWatchers = useThreadWatchersById(threadId);
+  const threadJobs = useThreadJobsById(threadId);
+  const watchers = useMemo(
+    () => selectActiveWatchersForThread(threadWatchers, threadId),
+    [threadWatchers, threadId],
+  );
+  const jobs = useMemo(
+    () => selectRunningJobsForThread(threadJobs, threadId),
+    [threadJobs, threadId],
+  );
+  return { jobs, watchers };
+}
+
+/** Whether the thread has a running background job or a pending watcher. */
+export function useThreadHasBackgroundActivity(threadId: string): boolean {
+  const { jobs, watchers } = useThreadBackgroundActivity(threadId);
+  return jobs.length > 0 || watchers.length > 0;
 }
 
 /** The terminal scope of a job's thread: its project, or the scratch scope. */

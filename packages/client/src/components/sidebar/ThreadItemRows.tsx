@@ -5,7 +5,10 @@ import { useTranslation } from 'react-i18next';
 
 import { GitStatsChip } from '@/components/git/GitStatsChip';
 import { ThreadTitle } from '@/components/thread/ThreadAttachmentsBadge';
-import { ThreadWatcherIndicator } from '@/components/thread/ThreadWatcherIndicator';
+import {
+  ThreadWatcherIndicator,
+  useThreadHasBackgroundActivity,
+} from '@/components/thread/ThreadWatcherIndicator';
 import { ThreadPowerline } from '@/components/ThreadPowerline';
 import { HighlightText } from '@/components/ui/highlight-text';
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip';
@@ -124,8 +127,6 @@ export function ThreadItemTitleRow({
         className="text-thread-title text-sm leading-tight"
         badgeTestId={`thread-item-attachments-${thread.id}`}
       />
-      {/* Background jobs (funny_run_command) / watchers (funny_watch), right of the title */}
-      <ThreadWatcherIndicator threadId={thread.id} />
       {titleBadge}
       {/* External creator icon */}
       <CreatedByIcon createdBy={thread.createdBy} />
@@ -312,7 +313,7 @@ function hasMetaContent(
 
 function resolveMetaRow(
   props: ThreadItemMetaRowProps,
-  /** The thread shows a live browser or desktop icon. */
+  /** The thread shows a live browser or desktop icon, or a background job / watcher. */
   liveSurface: boolean,
 ) {
   const { thread, subtitle, contentSnippet, search, showLastMessage = false } = props;
@@ -332,14 +333,15 @@ function resolveMetaRow(
 
 /**
  * Row 2: the project chip (its icon: folder, worktree or sandbox), the thread's
- * PR and pending git work (one chip), then the snippet. Below the title, so the
+ * PR and pending git work (one chip), background jobs / watchers, then the snippet. Below the title, so the
  * title row keeps its width for the title.
  */
 export function ThreadItemMetaRow(props: ThreadItemMetaRowProps) {
   const { thread, subtitle, projectColor, projectPath, gitStatus, metadataBadge, search } = props;
   const liveBrowser = useThreadHasLiveBrowser(thread.id);
   const usesDesktop = useThreadUsesDesktop(thread.id);
-  const row = resolveMetaRow(props, liveBrowser || usesDesktop);
+  const hasBackground = useThreadHasBackgroundActivity(thread.id);
+  const row = resolveMetaRow(props, liveBrowser || usesDesktop || hasBackground);
   if (!row.visible) return null;
 
   return (
@@ -373,6 +375,8 @@ export function ThreadItemMetaRow(props: ThreadItemMetaRowProps) {
           )}
         </div>
       )}
+      {/* Background jobs (funny_run_command) / watchers (funny_watch) */}
+      <ThreadWatcherIndicator threadId={thread.id} />
       {liveBrowser && <LiveBrowserIcon threadId={thread.id} />}
       {usesDesktop && <DesktopInUseIcon threadId={thread.id} />}
       {row.scratch && <ScratchBadge threadId={thread.id} />}

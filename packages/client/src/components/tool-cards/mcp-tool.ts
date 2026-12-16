@@ -76,6 +76,7 @@ const KNOWN_ACTIONS = new Map<string, string>(
     'funny_browser/browser_close': 'browserClose',
     'funny_browser/browser_dialog': 'browserDialog',
     'funny_browser/browser_set_appearance': 'browserSetAppearance',
+    'funny_browser/browser_request_takeover': 'browserRequestTakeover',
     'funny_browser/browser_recording_start': 'browserRecordingStart',
     'funny_browser/browser_recording_stop': 'browserRecordingStop',
     'funny_browser/browser_console': 'browserConsole',
@@ -155,6 +156,7 @@ const summarizeWait: Summarizer = (parsed) => {
     (gone ? `gone: ${gone}` : null) ??
     str(parsed, 'url') ??
     str(parsed, 'ref') ??
+    (parsed.control === true ? 'until you hand the page back' : null) ??
     (ms !== null ? `${ms}ms` : null)
   );
 };
@@ -182,6 +184,7 @@ const BROWSER_SUMMARIES = new Map<string, Summarizer>(
       return p.accept ? (text ? `accept · "${firstLine(text, 60)}"` : 'accept') : 'dismiss';
     },
     browser_set_appearance: (p) => str(p, 'colorScheme'),
+    browser_request_takeover: (p) => str(p, 'reason'),
     browser_console: (p) => (p.clear === true ? 'clear' : null),
     browser_errors: (p) => (p.clear === true ? 'clear' : null),
     browser_network: (p) =>

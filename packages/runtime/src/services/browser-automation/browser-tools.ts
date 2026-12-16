@@ -26,7 +26,11 @@ import { log } from '../../lib/logger.js';
 import { metric } from '../../lib/telemetry.js';
 import { browserHostNote } from '../browser-engine/agent-browser-embedded.js';
 import { browserSessionManager, type BrowserSession } from '../browser-session-manager.js';
-import { takeControlNotice, userHoldsPage } from '../browser-session/control.js';
+import {
+  agentMayReadWithin,
+  takeControlNotice,
+  userHoldsPage,
+} from '../browser-session/control.js';
 import { downloadNote } from '../browser-session/downloads.js';
 import { hostKindOf } from '../browser-session/session-record.js';
 import { applyScreencast } from '../browser-session/stream-settings.js';
@@ -383,7 +387,7 @@ export const resizeArgs = {
   height: z.number().int().min(200).max(2160),
 };
 
-type Args<T extends Record<string, z.ZodTypeAny>> = z.infer<z.ZodObject<T>>;
+export type Args<T extends Record<string, z.ZodTypeAny>> = z.infer<z.ZodObject<T>>;
 
 // ── Tools ──────────────────────────────────────────────────────────────────
 
@@ -757,54 +761,48 @@ export function browserEvaluate(
   });
 }
 
+/** Wait until the user hands the page back (and answered any take-over request). */
+async function waitForControl(s: BrowserSession, timeoutMs: number): Promise<void> {
+  if (await agentMayReadWithin(s, timeoutMs)) return;
+  throw new ToolFailure(
+    'action-timeout',
+    'The user still has the browser. Wait again, or ask them in the chat to hand it back.',
+  );
+}
+
+/** Wait for a delay, a URL, or a condition on the page's content. */
+async function waitForPage(
+  s: BrowserSession,
+  args: Args<typeof waitForArgs>,
+  timeoutMs: number,
+): Promise<void> {
+  const driver = pageDriverFor(s);
+  if (args.timeMs !== undefined) return driver.wait(Math.min(args.timeMs, MAX_WAIT_MS));
+  if (args.url) return driver.waitForUrl(args.url, timeoutMs);
+  // Conditions on the page's content read it: not while the user holds it.
+  requirePageVisible(s);
+  if (args.text) return driver.waitForText(args.text, 'visible', timeoutMs);
+  if (args.textGone) return driver.waitForText(args.textGone, 'hidden', timeoutMs);
+  if (args.ref) return driver.waitForRef(checkedRef(s, args.ref), timeoutMs);
+  throw new ToolFailure(
+    'invalid-arguments',
+    'Pass one of text, textGone, url, ref, control or timeMs.',
+  );
+}
+
 export function browserWaitFor(
   ctx: BrowserToolContext,
   args: Args<typeof waitForArgs>,
 ): ToolResult {
   return run('browser_wait_for', ctx, async () => {
     const s = requireSession(ctx);
-    const driver = pageDriverFor(s);
     const timeout = Math.min(args.timeoutMs ?? ACTION_TIMEOUT_MS, MAX_WAIT_MS);
     // Waits do not take the action lock, so the user (or panel) can keep
     // interacting while the agent polls.
-    // Conditions on the page's content read it: not while the user holds it.
-    if (args.text || args.textGone || args.ref) requirePageVisible(s);
-    if (args.control) {
-      await untilAgentMayRead(s, timeout);
-    } else if (args.timeMs !== undefined) {
-      await driver.wait(Math.min(args.timeMs, MAX_WAIT_MS));
-    } else if (args.url) {
-      await driver.waitForUrl(args.url, timeout);
-    } else if (args.text) {
-      await driver.waitForText(args.text, 'visible', timeout);
-    } else if (args.textGone) {
-      await driver.waitForText(args.textGone, 'hidden', timeout);
-    } else if (args.ref) {
-      await driver.waitForRef(checkedRef(s, args.ref), timeout);
-    } else {
-      throw new ToolFailure(
-        'invalid-arguments',
-        'Pass one of text, textGone, url, ref, control or timeMs.',
-      );
-    }
+    if (args.control) await waitForControl(s, timeout);
+    else await waitForPage(s, args, timeout);
     return [await pageSummary(s, ['Condition met.'])];
   });
-}
-
-const CONTROL_POLL_MS = 250;
-
-/** Resolve once the user no longer holds the page; time out otherwise. */
-async function untilAgentMayRead(s: BrowserSession, timeoutMs: number): Promise<void> {
-  const deadline = Date.now() + timeoutMs;
-  while (userHoldsPage(s)) {
-    if (Date.now() >= deadline) {
-      throw new ToolFailure(
-        'action-timeout',
-        'The user still has the browser. Wait again, or ask them in the chat to hand it back.',
-      );
-    }
-    await Bun.sleep(CONTROL_POLL_MS);
-  }
 }
 
 export function browserStatus(ctx: BrowserToolContext): ToolResult {

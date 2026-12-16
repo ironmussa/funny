@@ -1445,6 +1445,7 @@
       "browserClose": "Close browser",
       "browserDialog": "Answer dialog",
       "browserSetAppearance": "Set appearance",
+      "browserRequestTakeover": "Ask you to take over",
       "browserRecordingStart": "Start recording",
       "browserRecordingStop": "Stop recording",
       "browserConsole": "Read console",

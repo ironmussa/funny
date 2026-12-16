@@ -142,8 +142,10 @@ interface BrowserPanelState {
   sessionThreadId: string | null;
   /** Page viewport of the session — input and overlays scale to it. */
   viewport: { width: number; height: number };
-  /** Who drives a thread-bound session: the agent, or the user after "Take over". */
+  /** Who drives a thread-bound session: the agent, or the user once they drove the page. */
   controller: BrowserSessionController;
+  /** Why the agent asked the user to take the page (a login, a CAPTCHA), until they answer. */
+  takeoverRequest: string | null;
   /** Whether the session's page audio is muted (sessions start muted). */
   audioMuted: boolean;
   /** JavaScript dialog waiting for an answer (the page is frozen meanwhile). */
@@ -222,7 +224,11 @@ interface BrowserPanelState {
   handleSessionNotFound: (sessionId: string) => void;
   /** Close every session and delete the persistent browser profile on the runner. */
   clearBrowserProfile: () => Promise<void>;
-  setSessionController: (sessionId: string, controller: BrowserSessionController) => void;
+  setSessionController: (
+    sessionId: string,
+    controller: BrowserSessionController,
+    takeoverRequest?: string | null,
+  ) => void;
   setSessionDialog: (sessionId: string, dialog: BrowserSessionDialog | null) => void;
   setSessionAudio: (sessionId: string, muted: boolean) => void;
   /** Turn the session's page audio on or off. */
@@ -368,6 +374,7 @@ type FreshFields = Pick<
   | 'sessionThreadId'
   | 'viewport'
   | 'controller'
+  | 'takeoverRequest'
   | 'audioMuted'
   | 'dialog'
   | 'sessionStatus'
@@ -394,6 +401,7 @@ const FRESH: FreshFields = {
   sessionThreadId: null,
   viewport: { width: BROWSER_SESSION_VIEWPORT_WIDTH, height: BROWSER_SESSION_VIEWPORT_HEIGHT },
   controller: 'agent',
+  takeoverRequest: null,
   audioMuted: true,
   dialog: null,
   sessionStatus: 'idle',
@@ -751,6 +759,7 @@ function sessionLifecycleActions(set: SetPanelState, get: GetPanelState) {
         inspectActive: false,
         showTestIds: false,
         controller: 'agent',
+        takeoverRequest: null,
         dialog: null,
       });
       try {
@@ -829,10 +838,10 @@ function sessionControlActions(set: SetPanelState, get: GetPanelState) {
       set({ ...DETACHED });
     },
 
-    setSessionController: (sessionId, controller) => {
+    setSessionController: (sessionId, controller, takeoverRequest = null) => {
       if (get().sessionId !== sessionId) return;
       if (controller !== 'user') get().resetAnnotationTools();
-      set({ controller });
+      set({ controller, takeoverRequest });
     },
 
     setSessionDialog: (sessionId, dialog) => {

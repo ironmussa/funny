@@ -21,6 +21,7 @@ mock.module('../../lib/logger.js', () => ({
 }));
 mock.module('../../services/ws-broker.js', () => ({ wsBroker: { emitToUser: vi.fn() } }));
 
+import { browserRequestTakeover } from '../../services/browser-automation/browser-control-tools.js';
 import {
   browserConsole,
   browserDiff,
@@ -353,6 +354,28 @@ describeWithAgentBrowser('agent browser tools (real Chrome, agent-browser engine
     expect(back).toContain('handed it back to you');
     expect(back).toContain('Condition met.');
     unwrap(await browserSnapshot(ctx, {}));
+  }, 60_000);
+
+  test('the agent asks the user to take over and waits until they hand the page back', async () => {
+    const sessionId = `thread:${ctx.threadId}`;
+    const asked = allText(unwrap(await browserRequestTakeover(ctx, { reason: 'Log in' })));
+    expect(asked).toContain('"Log in"');
+    // Not answered yet: the agent keeps waiting even though nobody holds the page.
+    const waiting = await browserWaitFor(ctx, { control: true, timeoutMs: 300 });
+    expect(waiting.isErr() && waiting.error.code).toBe('action-timeout');
+
+    await browserSessionManager.dispatchInput(ctx.userId, sessionId, {
+      sessionId,
+      kind: 'takeControl',
+    });
+    setTimeout(() => {
+      void browserSessionManager.dispatchInput(ctx.userId, sessionId, {
+        sessionId,
+        kind: 'releaseControl',
+      });
+    }, 200);
+    const back = allText(unwrap(await browserWaitFor(ctx, { control: true, timeoutMs: 5_000 })));
+    expect(back).toContain('handed it back to you');
   }, 60_000);
 
   test('the panel can answer a dialog', async () => {

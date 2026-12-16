@@ -24,6 +24,7 @@ import type {
   AgentToolExtra,
   AgentToolResult,
 } from '../agent-mcp-http.js';
+import { browserRequestTakeover, requestTakeoverArgs } from './browser-control-tools.js';
 import {
   browserConsole,
   browserDiff,
@@ -75,9 +76,12 @@ export const BROWSER_INSTRUCTIONS =
   '→ browser_act with a [ref=eN] from the LATEST snapshot → browser_snapshot ' +
   'again to see the result. Refs expire when the page navigates or a newer ' +
   'snapshot is taken; on a stale-ref error, take a new snapshot. Logins persist ' +
-  'in the default profile. If you hit a CAPTCHA, a two-factor prompt or a ' +
-  'password you do not have, stop and ask the user to complete it in the ' +
-  'browser panel, then continue (use browser_wait_for to wait for it). ' +
+  'in the default profile. If you hit a login, a CAPTCHA, a two-factor prompt, ' +
+  'a password you do not have or a payment, call browser_request_takeover with ' +
+  'what the user should do, then wait with browser_wait_for { control: true } ' +
+  'until they hand the page back. The user can also take the page at any time ' +
+  'by clicking it: your tools then fail with user-has-control, and you cannot ' +
+  'read the page until they hand it back. ' +
   'To check your own work instead of guessing from a snapshot: browser_console ' +
   'and browser_errors show what the page logged or threw, browser_network its ' +
   'requests (failed: true for 4xx/5xx), browser_diff compares the page with a ' +
@@ -187,6 +191,13 @@ function browserToolDefinitions(ctx: BrowserToolContext): AgentToolDefinition[] 
         'Accept or dismiss the open JavaScript dialog (alert, confirm, prompt, beforeunload).',
       schema: dialogArgs,
       run: (args, extra) => respond(browserDialog(ctx, args), extra),
+    },
+    {
+      name: 'browser_request_takeover',
+      description:
+        'Ask the user to take the browser for a step you must not or cannot do (a login, a password, a CAPTCHA, a payment). The panel shows the reason; then wait with browser_wait_for { control: true }.',
+      schema: requestTakeoverArgs,
+      run: (args, extra) => respond(browserRequestTakeover(ctx, args), extra),
     },
     {
       name: 'browser_set_appearance',

@@ -122,6 +122,7 @@ export function buildBrowserSession(overrides: Partial<BrowserSession> = {}): Br
     lastUserActivity: 0,
     userHeldSince: 0,
     returnedControl: null,
+    takeoverRequest: null,
     controller: 'agent',
     audioMuted: false,
     refs: new RefGenerations(),

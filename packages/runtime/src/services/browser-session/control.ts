@@ -6,7 +6,8 @@
  * agent never types into a form the user is filling. A tab the user only
  * opened, without driving it, is not held: the agent may act on it at once.
  * While the user holds the page the agent cannot read it either
- * (`userHoldsPage`).
+ * (`userHoldsPage`). The agent may ask the user to take the page
+ * (`takeoverRequest`, for a login or a CAPTCHA); handing back answers it.
  * The agent's first tool result after a hand-back says how long the user had
  * the page and where it is now (`takeControlNotice`).
  */
@@ -33,7 +34,10 @@ export function controlEventOf(kind: WSBrowserSessionInputData['kind']): Control
   return INPUT_CONTROL_EVENTS[kind] ?? null;
 }
 
-type ControlState = Pick<BrowserSession, 'controller' | 'userHeldSince' | 'returnedControl'>;
+type ControlState = Pick<
+  BrowserSession,
+  'controller' | 'userHeldSince' | 'returnedControl' | 'takeoverRequest'
+>;
 
 /**
  * The controller after `event`, or null when the agent must wait for the user.
@@ -50,6 +54,8 @@ export function controlAfter(
     return 'user';
   }
   if (event === 'hand-back') {
+    // Handing back (or dismissing without taking the page) answers the agent's request.
+    s.takeoverRequest = null;
     if (s.userHeldSince) {
       // Held again before the agent read the last notice: one span for both.
       const from = s.returnedControl?.from ?? s.userHeldSince;
@@ -94,6 +100,32 @@ export function takeControlNotice(
  * do, the agent neither acts on it nor reads it, and a recording skips it, so
  * what they type (a password, a card) stays out of the conversation.
  */
+/**
+ * The agent waits for the user: they hold the page, or the agent asked them to
+ * take it and they have not answered yet.
+ */
+function agentWaitsForUser(s: Pick<BrowserSession, 'userHeldSince' | 'takeoverRequest'>): boolean {
+  return userHoldsPage(s) || s.takeoverRequest !== null;
+}
+
 export function userHoldsPage(s: Pick<BrowserSession, 'userHeldSince'>): boolean {
   return s.userHeldSince > 0;
+}
+
+const CONTROL_POLL_MS = 250;
+
+/**
+ * Resolve true once the agent may read the page again (the user no longer
+ * holds it and answered any take-over request), false after `timeoutMs`.
+ */
+export async function agentMayReadWithin(
+  s: Pick<BrowserSession, 'userHeldSince' | 'takeoverRequest'>,
+  timeoutMs: number,
+): Promise<boolean> {
+  const deadline = Date.now() + timeoutMs;
+  while (agentWaitsForUser(s)) {
+    if (Date.now() >= deadline) return false;
+    await new Promise((resolve) => setTimeout(resolve, CONTROL_POLL_MS));
+  }
+  return true;
 }

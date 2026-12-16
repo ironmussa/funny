@@ -249,6 +249,14 @@ describe('browser-events Socket.IO delivery', () => {
       { controller: 1 },
     ],
     [
+      'controller',
+      { controller: 'agent', takeoverRequest: 'Log in to GitHub' },
+      'controller',
+      'coalescible',
+      'browser-controller:s1',
+      { controller: 1, takeoverRequest: 'Log in to GitHub' },
+    ],
+    [
       'dialog',
       { dialog: { type: 'confirm', message: 'Delete?' } },
       'dialog',

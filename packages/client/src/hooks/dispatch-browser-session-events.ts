@@ -134,8 +134,14 @@ const BROWSER_SESSION_HANDLERS = new Map<string, (data: any) => void>(
       panel.handleAgentOpened(d.sessionId, d.threadId, panel.panelThreadId ?? null);
     },
 
-    'browser-session:controller': (d: { sessionId: string; controller: 'agent' | 'user' }) =>
-      useBrowserPanelStore.getState().setSessionController(d.sessionId, d.controller),
+    'browser-session:controller': (d: {
+      sessionId: string;
+      controller: 'agent' | 'user';
+      takeoverRequest?: string;
+    }) =>
+      useBrowserPanelStore
+        .getState()
+        .setSessionController(d.sessionId, d.controller, d.takeoverRequest ?? null),
 
     'browser-session:dialog': (d: {
       sessionId: string;

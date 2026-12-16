@@ -76,9 +76,12 @@ function controllerEvent(
   value: PayloadValue<'controller'>,
 ): BrowserSessionRealtimeEvent | null {
   const controller = controllerName(value.controller);
-  return controller
-    ? { type: 'browser-session:controller', data: { sessionId, controller } }
-    : null;
+  if (!controller) return null;
+  const { takeoverRequest } = value;
+  if (!takeoverRequest) {
+    return { type: 'browser-session:controller', data: { sessionId, controller } };
+  }
+  return { type: 'browser-session:controller', data: { sessionId, controller, takeoverRequest } };
 }
 
 function dialogEvent(

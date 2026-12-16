@@ -79,6 +79,12 @@ describe('mcp-tool helpers', () => {
       getMcpSummary({ action: 'upload', ref: 'e4', paths: ['a.png'] }, browser('browser_act'))
         ?.text,
     ).toBe('upload e4 · a.png');
+    expect(mcpToolTitle(browser('browser_request_takeover'), t)).toMatch(
+      / · tools\.mcp\.browserRequestTakeover$/,
+    );
+    expect(
+      getMcpSummary({ reason: 'Log in to GitHub' }, browser('browser_request_takeover'))?.text,
+    ).toBe('Log in to GitHub');
   });
 
   test('the recording path is read only from browser_recording_stop results', () => {

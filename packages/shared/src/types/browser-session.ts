@@ -214,6 +214,8 @@ export interface WSBrowserSessionControllerData {
   sessionId: string;
   threadId?: string;
   controller: BrowserSessionController;
+  /** Why the agent asked the user to take the page; absent when it did not. */
+  takeoverRequest?: string;
 }
 
 /** A JavaScript dialog is waiting for an answer (`dialog: null` once answered). */

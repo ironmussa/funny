@@ -27,6 +27,7 @@ import type {
   BrowserSessionAgentAction,
   BrowserSessionPointerKind,
   WSBrowserSessionConsoleData,
+  WSBrowserSessionControllerData,
   WSBrowserSessionErrorData,
   WSBrowserSessionInputData,
   WSBrowserSessionReadyData,
@@ -154,10 +155,7 @@ class BrowserSessionManager {
     this.emit(s, 'browser-session:viewport', { sessionId: s.sessionId, ...s.viewport });
     // A re-attaching panel starts from defaults: restate who controls the page
     // and any dialog still waiting for an answer.
-    this.emit(s, 'browser-session:controller', {
-      sessionId: s.sessionId,
-      controller: s.controller,
-    });
+    this.emitController(s);
     if (s.pendingDialog) this.emitDialog(s);
     // The screencast only sends frames on repaint: give a (re)attaching panel
     // the current picture of a static page right away.
@@ -669,7 +667,12 @@ class BrowserSessionManager {
    * the user or the agent (agent refs expire). False when the agent must wait.
    */
   control(s: BrowserSession, event: ControlEvent, now = Date.now()): boolean {
+    const request = s.takeoverRequest;
     const controller = controlAfter(s, event, now);
+    // Dismissing the agent's request changes no controller: tell the panel anyway.
+    if (s.takeoverRequest !== request && (!controller || s.controller === controller)) {
+      this.emitController(s);
+    }
     if (!controller || s.controller === controller) return controller !== null;
     s.controller = controller;
     s.refs.invalidate('control');
@@ -679,8 +682,25 @@ class BrowserSessionManager {
       controller,
     });
     metric('browser_session.controller_changed', 1, { type: 'sum', attributes: { controller } });
-    this.emit(s, 'browser-session:controller', { sessionId: s.sessionId, controller });
+    this.emitController(s);
     return true;
+  }
+
+  /** Ask the user to take the page (`reason` is shown in the panel). */
+  requestTakeover(s: BrowserSession, reason: string): void {
+    s.takeoverRequest = reason;
+    metric('browser_session.takeover_requested', 1, { type: 'sum' });
+    this.emitController(s);
+  }
+
+  /** Who controls the page, and the agent's pending take-over request if any. */
+  private emitController(s: BrowserSession): void {
+    const data: WSBrowserSessionControllerData = {
+      sessionId: s.sessionId,
+      controller: s.controller,
+    };
+    if (s.takeoverRequest) data.takeoverRequest = s.takeoverRequest;
+    this.emit(s, 'browser-session:controller', data);
   }
 
   /** Tell the panel where the agent's mouse goes (it draws the cursor). */

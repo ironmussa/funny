@@ -310,6 +310,24 @@ describe('BrowserSessionManager lifecycle', () => {
     expect(takeControlNotice(s, 'https://b.test/form')).toBeNull();
   });
 
+  test("the agent's take-over request reaches the panel and handing back (or dismissing) answers it", () => {
+    const s = addSession({ sessionId: 'thread:t1', threadId: 't1', owner: 'thread' });
+    browserSessionManager.requestTakeover(s, 'Log in to GitHub');
+    expect(mocks.emitToUser).toHaveBeenLastCalledWith(
+      'u1',
+      expect.objectContaining({
+        type: 'browser-session:controller',
+        data: expect.objectContaining({ controller: 'agent', takeoverRequest: 'Log in to GitHub' }),
+      }),
+    );
+    // Dismissed without taking the page: no controller change, but the panel is told.
+    browserSessionManager.control(s, 'hand-back');
+    expect(s.takeoverRequest).toBeNull();
+    const last = mocks.emitToUser.mock.calls.at(-1)?.[1] as { data: Record<string, unknown> };
+    expect(last.data).toMatchObject({ sessionId: 'thread:t1', controller: 'agent' });
+    expect(last.data).not.toHaveProperty('takeoverRequest');
+  });
+
   test('handing back lets the agent act at once', async () => {
     const s = addSession({ sessionId: 'thread:t1', threadId: 't1', owner: 'thread' });
     browserSessionManager.control(s, 'user-drove');

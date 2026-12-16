@@ -1444,6 +1444,7 @@
       "browserClose": "Cerrar navegador",
       "browserDialog": "Responder diálogo",
       "browserSetAppearance": "Cambiar apariencia",
+      "browserRequestTakeover": "Pedirte que tomes el control",
       "browserRecordingStart": "Iniciar grabación",
       "browserRecordingStop": "Detener grabación",
       "browserConsole": "Leer consola",

@@ -145,6 +145,9 @@ message BrowserSessionNavigated {
 
 message BrowserSessionControllerChanged {
   BrowserSessionController controller = 1;
+  // Why the agent asked the user to take the page (a login, a CAPTCHA);
+  // absent when it did not or the user answered.
+  optional string takeover_request = 2;
 }
 
 message BrowserSessionDialog {

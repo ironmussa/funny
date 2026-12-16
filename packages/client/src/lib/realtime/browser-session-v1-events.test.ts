@@ -137,6 +137,17 @@ describe('browserSessionEventFromV1', () => {
       { type: 'browser-session:controller', data: { sessionId: 's1', controller: 'agent' } },
     ],
     [
+      "controller with the agent's take-over request",
+      {
+        case: 'controller',
+        value: { controller: BrowserSessionController.AGENT, takeoverRequest: 'Log in' },
+      },
+      {
+        type: 'browser-session:controller',
+        data: { sessionId: 's1', controller: 'agent', takeoverRequest: 'Log in' },
+      },
+    ],
+    [
       'pending dialog',
       {
         case: 'dialog',

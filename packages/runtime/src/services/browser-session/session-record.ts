@@ -111,6 +111,11 @@ export interface BrowserSession {
    * next tool result tells it (`takeControlNotice`).
    */
   returnedControl: { from: number; to: number } | null;
+  /**
+   * Why the agent asked the user to take the page (a login, a CAPTCHA), shown
+   * in the panel until the user hands the page back or dismisses it.
+   */
+  takeoverRequest: string | null;
   controller: BrowserController;
   /** Page audio is held muted until the user unmutes it (see `page-audio.ts`). */
   audioMuted: boolean;
@@ -179,6 +184,7 @@ export function newSessionRecord(init: {
     // does (`control.ts`).
     userHeldSince: 0,
     returnedControl: null,
+    takeoverRequest: null,
     // Whoever opened the tab is shown as its controller first.
     controller: init.origin === 'agent' ? 'agent' : 'user',
     audioMuted: true,

@@ -362,7 +362,10 @@ const BROWSER_SESSION_MAPPERS = new Map<string, BrowserSessionMapper>([
     ({ sessionId, data }) =>
       coalescedMapping('controller', sessionId, {
         case: 'controller',
-        value: { controller: controllerOf(data.controller) },
+        value: {
+          controller: controllerOf(data.controller),
+          takeoverRequest: stringOrUndefined(data.takeoverRequest),
+        },
       }),
   ],
   [

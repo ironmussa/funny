@@ -65,6 +65,29 @@ describe('BrowserControlBar', () => {
     expect(screen.getByTestId('browser-panel-control-bar')).toBeInTheDocument();
   });
 
+  test("the agent's take-over request shows its reason; Dismiss answers it", () => {
+    useBrowserPanelStore.setState({
+      sessionId: 'thread:t1',
+      sessionThreadId: 't1',
+      takeoverRequest: 'Log in to GitHub',
+    });
+    render(<BrowserControlBar />);
+    const banner = screen.getByTestId('browser-panel-takeover-request');
+    expect(banner).toHaveTextContent('The agent asks you: Log in to GitHub');
+    expect(banner).toHaveTextContent('Click the page to take it');
+    fireEvent.click(screen.getByTestId('browser-panel-takeover-dismiss'));
+    expect(setUserControl).toHaveBeenCalledWith(false);
+
+    act(() => useBrowserPanelStore.setState({ controller: 'user' }));
+    expect(screen.getByTestId('browser-panel-takeover-request')).toHaveTextContent(
+      'Hand the page back',
+    );
+    expect(screen.queryByTestId('browser-panel-takeover-dismiss')).toBeNull();
+
+    act(() => useBrowserPanelStore.setState({ takeoverRequest: null }));
+    expect(screen.queryByTestId('browser-panel-takeover-request')).toBeNull();
+  });
+
   test('renders nothing without a session', () => {
     const { container } = render(<BrowserControlBar />);
     expect(container).toBeEmptyDOMElement();

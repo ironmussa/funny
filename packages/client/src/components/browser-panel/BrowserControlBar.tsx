@@ -63,6 +63,7 @@ export function BrowserControlBar() {
   const sessionThreadId = useBrowserPanelStore((s) => shownSession(s).threadId);
   const hasSession = useBrowserPanelStore((s) => shownSession(s).live);
   const dialog = useBrowserPanelStore((s) => s.dialog);
+  const takeoverRequest = useBrowserPanelStore((s) => s.takeoverRequest);
   if (!sessionThreadId && !dialog && !hasSession) return null;
 
   return (
@@ -71,7 +72,44 @@ export function BrowserControlBar() {
         {sessionThreadId && <ControllerToggle />}
         {hasSession && <SessionActions />}
       </div>
+      {takeoverRequest && <BrowserTakeoverRequest reason={takeoverRequest} />}
       {dialog && <BrowserDialogPrompt dialog={dialog} />}
+    </div>
+  );
+}
+
+/**
+ * The agent asked the user to take the page (a login, a CAPTCHA). Shown until
+ * the user hands the page back; Dismiss answers it without taking the page.
+ */
+function BrowserTakeoverRequest({ reason }: { reason: string }) {
+  const userControls = useBrowserPanelStore((s) => s.controller === 'user');
+  const setUserControl = useBrowserPanelStore((s) => s.setUserControl);
+  return (
+    <div
+      role="status"
+      className="bg-muted/50 border-border flex items-start gap-1.5 rounded-md border p-2"
+      data-testid="browser-panel-takeover-request"
+    >
+      <Hand className="icon-sm text-muted-foreground mt-0.5 shrink-0" />
+      <div className="flex min-w-0 flex-1 flex-col gap-0.5">
+        <span className="min-w-0 font-medium break-words">The agent asks you: {reason}</span>
+        <span className="text-muted-foreground">
+          {userControls
+            ? 'Hand the page back to the agent when you are done.'
+            : 'Click the page to take it; the agent waits until you hand it back.'}
+        </span>
+      </div>
+      {!userControls && (
+        <Button
+          variant="ghost"
+          size="xs"
+          onClick={() => void setUserControl(false)}
+          data-testid="browser-panel-takeover-dismiss"
+        >
+          Dismiss
+        </Button>
+      )}
     </div>
   );
 }

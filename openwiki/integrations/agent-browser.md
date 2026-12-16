@@ -116,6 +116,8 @@ The agent controls a thread session by default. The user takes the page by drivi
 - `browser_status` shows the URL and the controller only (no title, no page errors), and `browser_wait_for { control: true }` waits until the user hands the page back;
 - a running recording skips the frames.
 
+The agent asks the user to take the page with `browser_request_takeover { reason }` (a login, a password, a CAPTCHA, a payment): the reason travels on `browser-session:controller` (`takeoverRequest`, `browser.v1` `BrowserSessionControllerChanged.takeover_request`) and the panel shows it (`BrowserTakeoverRequest`) until the user hands the page back, or dismisses it (`releaseControl` without having taken it). `browser_wait_for { control: true }` waits while the request is unanswered or the user holds the page.
+
 The agent's first successful tool result after a hand-back starts with a note: when the user had the page (from, to and how long), the page's URL now, and to take a new snapshot (`takeControlNotice`, added in `run` in `browser-tools.ts`). It is said once.
 
 Every change of control invalidates the agent's refs. The runner emits `browser-session:controller`. A pending dialog is shown in the panel with OK / Cancel (and an input for `prompt`), and answered with `browser-session:input { kind: 'dialog', accept, promptText }`. On (re)attach, `ready` is followed by the current controller and any pending dialog, so the panel never shows a stale state.

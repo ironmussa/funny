@@ -39,6 +39,7 @@ import {
 } from '@/components/live-columns/use-grid-thread-opener-registration';
 import { useGridThreadSearch } from '@/components/live-columns/use-grid-thread-search';
 import { useGridUrlSelection } from '@/components/live-columns/use-grid-url-selection';
+import { useRevealPickedProject } from '@/components/live-columns/use-reveal-picked-project';
 import { ThreadSearchDialog } from '@/components/ThreadSearchDialog';
 import { useProjects } from '@/data/projects/hooks';
 import { isProjectListed } from '@/data/threads/read';
@@ -217,9 +218,14 @@ export function LiveColumnsView() {
     localStorage.setItem(GRID_CELLS_KEY, JSON.stringify(gridCells));
   }, [gridCells]);
 
-  const presetProjectInCell = useCallback((cellIndex: number, projectId: string) => {
-    setPendingProjectByCell((prev) => ({ ...prev, [cellIndex]: projectId }));
-  }, []);
+  const revealPickedProject = useRevealPickedProject();
+  const presetProjectInCell = useCallback(
+    (cellIndex: number, projectId: string) => {
+      revealPickedProject(projectId);
+      setPendingProjectByCell((prev) => ({ ...prev, [cellIndex]: projectId }));
+    },
+    [revealPickedProject],
+  );
 
   const assignThreadToCell = useCallback(
     (cellIndex: number, threadId: string) => {
@@ -274,6 +280,7 @@ export function LiveColumnsView() {
   const addColumn = useCallback(
     (pid: string) => {
       const insertIndex = gridCols;
+      revealPickedProject(pid);
       setGridCells((prev) => withInsertedColumn(prev, insertIndex, gridCols));
       setPendingProjectByCell((prev) => ({
         ...withInsertedColumn(prev, insertIndex, gridCols),
@@ -284,7 +291,7 @@ export function LiveColumnsView() {
       log.info({ projectId: pid, cellIndex: insertIndex }, 'header preset project for new column');
       return insertIndex;
     },
-    [gridCols, insertColumnAt],
+    [gridCols, insertColumnAt, revealPickedProject],
   );
   useGridNewThreadRegistration({ gridCells, setGridCells, presetProjectInCell, addColumn });
 

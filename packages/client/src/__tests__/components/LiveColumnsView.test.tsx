@@ -13,6 +13,7 @@ import {
   openThreadInNewGridColumn,
 } from '@/components/live-columns/grid-thread-opener';
 import { GRID_CELLS_KEY } from '@/lib/grid-storage';
+import { useSidebarProjectStore } from '@/stores/sidebar-project-store';
 import { useUIStore } from '@/stores/ui-store';
 
 import { mockT } from '../helpers/mock-i18n';
@@ -222,6 +223,24 @@ describe('LiveColumnsView', () => {
 
     unmount();
     expect(newThreadInGrid('p1')).toEqual({ shown: false });
+  });
+
+  // Regression: a project left out of the picked projects composed in a column
+  // the scope hid at once, so picking it seemed to do nothing.
+  test('a project picked outside the picked projects joins them, and its column shows', () => {
+    localStorage.setItem(GRID_COLS_KEY, '1');
+    localStorage.setItem(GRID_ROWS_KEY, '1');
+    useSidebarProjectStore.setState({ projectIds: ['p0'] });
+    try {
+      renderWithProviders(<LiveColumnsView />);
+      act(() => {
+        newThreadInGrid('p1');
+      });
+      expect(useSidebarProjectStore.getState().projectIds).toEqual(['p0', 'p1']);
+      expect(screen.getByTestId('mock-empty-cell-1')).toBeDefined();
+    } finally {
+      useSidebarProjectStore.setState({ projectIds: [] });
+    }
   });
 
   test('a project picked in the command palette composes in place of the selected column thread', () => {

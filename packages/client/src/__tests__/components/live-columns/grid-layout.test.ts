@@ -23,6 +23,7 @@ import {
   useGridColumnFocus,
   useGridThreadOpener,
 } from '@/components/live-columns/grid-thread-opener';
+import { SCRATCH_PICK } from '@/components/live-columns/scratch-pick';
 import { GRID_CELLS_KEY } from '@/lib/grid-storage';
 
 describe('grid-layout', () => {
@@ -224,6 +225,12 @@ describe('columnsOutOfScope', () => {
   test('keeps empty, scratch and unknown-project columns', () => {
     const other = { '0': 't-s', '1': 't-unknown' };
     expect(columnsOutOfScope(other, {}, 3, 2, projectOf, ['a']).size).toBe(0);
+  });
+
+  // Regression: a quick chat picked into a column while projects were picked
+  // composed in a hidden column, so picking it seemed to do nothing.
+  test('keeps a column composing a quick chat', () => {
+    expect(columnsOutOfScope({}, { 0: SCRATCH_PICK }, 1, 1, projectOf, ['a']).size).toBe(0);
   });
 });
 

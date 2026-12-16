@@ -1,3 +1,4 @@
+import { SCRATCH_PICK } from '@/components/live-columns/scratch-pick';
 import type { GridCellAssignments } from '@/lib/grid-storage';
 
 /**
@@ -191,6 +192,23 @@ export function withThreadInColumnAt(
 }
 
 /**
+ * The project a cell holds: its thread's (undefined while unknown), the one it
+ * composes on (a quick chat has none: ''), or null for an empty cell.
+ */
+function cellProject(
+  cells: GridCellAssignments,
+  pendingProjectByCell: Record<number, string>,
+  cellIndex: number,
+  projectOfThread: (threadId: string) => string | undefined,
+): string | undefined | null {
+  const threadId = cells[String(cellIndex)];
+  if (threadId) return projectOfThread(threadId);
+  const pending = pendingProjectByCell[cellIndex];
+  if (!pending) return null;
+  return pending === SCRATCH_PICK ? '' : pending;
+}
+
+/**
  * The columns the project scope hides: a column whose threads (and pending
  * compose project) all belong to projects outside the scope. A column holding
  * nothing, a scratch thread, or a thread whose project is not known yet stays
@@ -211,9 +229,8 @@ export function columnsOutOfScope(
     const projects: (string | undefined)[] = [];
     for (let r = 0; r < rows; r++) {
       const cellIndex = r * cols + c;
-      const threadId = cells[String(cellIndex)];
-      if (threadId) projects.push(projectOfThread(threadId));
-      else if (pendingProjectByCell[cellIndex]) projects.push(pendingProjectByCell[cellIndex]);
+      const project = cellProject(cells, pendingProjectByCell, cellIndex, projectOfThread);
+      if (project !== null) projects.push(project);
     }
     if (projects.length === 0) continue;
     if (projects.every((p) => p !== undefined && p !== '' && !inScope.has(p))) hidden.add(c);

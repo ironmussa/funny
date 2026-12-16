@@ -26,7 +26,7 @@ import { errAsync, ok, okAsync, ResultAsync } from 'neverthrow';
 
 import { log } from '../../../lib/logger.js';
 import type { ServerActivities } from '../../activities/server-activities.js';
-import type { FactoryGithubPort, FactoryLaneBranches, FactoryRepoReader } from '../github/index.js';
+import type { FactoryHost, FactoryLaneBranches, FactoryRepoReader } from '../host/index.js';
 import {
   buildFinishBranch,
   handFinishToAgent,
@@ -47,7 +47,7 @@ import {
 
 export interface FinishLaneDeps {
   github: Pick<
-    FactoryGithubPort,
+    FactoryHost,
     'resolveRepo' | 'defaultBranch' | 'laneBranches' | 'laneReports' | 'pullRequests'
   >;
   lanes: Pick<

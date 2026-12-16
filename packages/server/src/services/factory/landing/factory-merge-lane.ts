@@ -23,12 +23,15 @@
  * The server never rebases or force-pushes, and never resolves a conflict.
  */
 
-import type { BaseChanges, PullRequestFiles } from '@funny/core/github-app';
 import { sleep as interruptibleSleep } from '@funny/shared/async';
 import type { FactoryMergeWait } from '@funny/shared/contracts/factory-run-waits';
 import type { ActionResult } from '@funny/workflows/compiler';
 
-import type { FactoryPullRequestRef, FactoryPullRequests } from '../github/index.js';
+import type { FactoryPullRequestRef, FactoryPullRequests } from '../host/index.js';
+import type { BaseChanges, PullRequestFiles } from '../host/index.js';
+
+/** What a run through the host's merge queue ends with on a host that has none. */
+const NO_HOST_QUEUE = 'The code host has no merge queue.';
 
 /** The base is merged in at most this many times in one visit of `merge`. */
 const MAX_BASE_UPDATES = 5;
@@ -88,8 +91,7 @@ export interface MergeLaneDeps {
     | 'commitParents'
     | 'baseChanges'
     | 'changedFiles'
-    | 'enqueue'
-    | 'queueState'
+    | 'queue'
   >;
   pullRequest(): FactoryPullRequestRef | null;
   /** The run's branch (named in the feedback). */
@@ -270,7 +272,9 @@ export function createMergeLane(deps: MergeLaneDeps) {
     pr: FactoryPullRequestRef,
     misses: { count: number },
   ): Promise<QueueEnd | null> {
-    const state = await deps.prs.queueState(pr);
+    const queue = deps.prs.queue;
+    if (!queue) return { kind: 'failed', error: NO_HOST_QUEUE };
+    const state = await queue.state(pr);
     if (state.isOk()) {
       misses.count = 0;
       const end = QUEUE_ENDS[state.value.kind] ?? null;
@@ -409,7 +413,9 @@ export function createMergeLane(deps: MergeLaneDeps) {
     async throughQueue(sha: string, onQueued?: () => void): Promise<QueueEnd> {
       const pr = deps.pullRequest();
       if (!pr) return { kind: 'failed', error: 'The run has no pull request yet.' };
-      const added = await deps.prs.enqueue(pr, sha);
+      const queue = deps.prs.queue;
+      if (!queue) return { kind: 'failed', error: NO_HOST_QUEUE };
+      const added = await queue.enqueue(pr, sha);
       if (added.isErr()) return { kind: 'failed', error: added.error.message };
       if (added.value.kind === 'head-moved') {
         return {

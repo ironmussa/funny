@@ -16,7 +16,12 @@ import type { createFactoryReviewer } from '../../roles/index.js';
 import type { StepCapabilities } from '../factory-step-capabilities/index.js';
 import type { RiskRecords } from './approvals.js';
 import type { ActionCore } from './core.js';
-import { MAX_MERGE_ROUNDS_TO_AGENT, MERGE_HOLD_REASONS, type SentBackMetadata } from './shared.js';
+import {
+  hostQueueRequired,
+  MAX_MERGE_ROUNDS_TO_AGENT,
+  MERGE_HOLD_REASONS,
+  type SentBackMetadata,
+} from './shared.js';
 
 /** What the merge holds read of the rest of the provider. */
 interface MergeHoldLinks {
@@ -186,7 +191,7 @@ export function createMergeHolds(
     if (!(await riskReasons(sha))) return null;
     const pr = pullRequest();
     // GitHub's merge queue tests the change on the current base itself.
-    const queue = pr ? await port.mergeQueueRequired(pr, baseRef) : null;
+    const queue = pr ? await hostQueueRequired(port, pr, baseRef) : null;
     if (!queue || queue.isErr() || queue.value) return riskHeld(sha);
     const current = await lane.updateBase();
     if (current.kind === 'failed') return { ok: false, error: current.error };

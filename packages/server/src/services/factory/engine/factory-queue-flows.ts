@@ -10,7 +10,6 @@
  * queue. Split out of `factory-queue.ts`; nothing here writes.
  */
 
-import type { GithubCallError } from '@funny/core/github-app';
 import type {
   FactoryFlowDefinition,
   FactoryFlowOption,
@@ -36,7 +35,8 @@ import {
   type LoadedFactoryDefinition,
   readFactoryFlowDefinition,
 } from '../flow/index.js';
-import type { FactoryGithubPort, FactoryRepoReader } from '../github/index.js';
+import type { FactoryHost, FactoryRepoReader } from '../host/index.js';
+import type { HostCallError } from '../host/index.js';
 import type { FactoryBatchesRepository } from '../landing/index.js';
 import type { createFactoryRunsRepository } from '../runs/index.js';
 import {
@@ -66,7 +66,7 @@ export function flowRefusal(error: {
 export interface FactoryQueueFlowsContext {
   runs: Pick<ReturnType<typeof createFactoryRunsRepository>, 'list'>;
   batches: Pick<FactoryBatchesRepository, 'ciDurations'>;
-  github: () => FactoryGithubPort | null;
+  github: () => FactoryHost | null;
   target: (factory: WatchedFactory) => Promise<FactoryTarget | null>;
   loadFactory: (factoryId: string) => Promise<WatchedFactory | null>;
 }
@@ -78,7 +78,7 @@ export function createFactoryQueueFlows(ctx: FactoryQueueFlowsContext) {
   /** The factory's repository reader when it resolves now, else null (paused does not matter here). */
   async function readerOf(
     factoryId: string,
-  ): Promise<{ port: FactoryGithubPort; reader: FactoryRepoReader } | null> {
+  ): Promise<{ port: FactoryHost; reader: FactoryRepoReader } | null> {
     const factory = await loadFactory(factoryId);
     const port = github();
     if (!factory || !port) return null;
@@ -113,7 +113,7 @@ export function createFactoryQueueFlows(ctx: FactoryQueueFlowsContext) {
     flowName: string,
   ): Promise<Result<FactoryFlowDefinition, FactoryQueueError>> {
     const builtInOnly = {
-      readDefaultBranchFile: () => okAsync<string | null, GithubCallError>(null),
+      readDefaultBranchFile: () => okAsync<string | null, HostCallError>(null),
     };
     const where = factoryId ? await readerOf(factoryId) : null;
     if (!where) return (await readFactoryFlowDefinition(flowName, builtInOnly)).mapErr(flowRefusal);
@@ -162,7 +162,7 @@ export function createFactoryQueueFlows(ctx: FactoryQueueFlowsContext) {
     });
   }
 
-  type ValidationReader = { port: FactoryGithubPort; reader: FactoryRepoReader };
+  type ValidationReader = { port: FactoryHost; reader: FactoryRepoReader };
   type ReaderOptions = { userId?: string; requireRepo?: boolean };
 
   /** No reader: an error for the enable gate, built-ins only otherwise. */
@@ -173,7 +173,7 @@ export function createFactoryQueueFlows(ctx: FactoryQueueFlowsContext) {
     options?.requireRepo ? err({ kind: 'cannot-work', message }) : ok(null);
 
   async function readerForFactory(
-    port: FactoryGithubPort,
+    port: FactoryHost,
     factoryId: string,
     options: ReaderOptions | undefined,
   ): Promise<Result<ValidationReader | null, FactoryQueueError>> {
@@ -191,7 +191,7 @@ export function createFactoryQueueFlows(ctx: FactoryQueueFlowsContext) {
 
   /** A project whose factory was never saved: read its repository as the member. */
   async function readerForProject(
-    port: FactoryGithubPort,
+    port: FactoryHost,
     projectId: string,
     options: ReaderOptions | undefined,
   ): Promise<Result<ValidationReader | null, FactoryQueueError>> {
@@ -249,7 +249,7 @@ export function createFactoryQueueFlows(ctx: FactoryQueueFlowsContext) {
     const where = resolved.value;
     const reads = where
       ? flowReadsOf(where.port, where.reader)
-      : { readDefaultBranchFile: () => okAsync<string | null, GithubCallError>(null) };
+      : { readDefaultBranchFile: () => okAsync<string | null, HostCallError>(null) };
     const flow = await loadFactoryFlow(flowName, reads, context);
     if (flow.isErr()) {
       if (flow.error.kind === 'unavailable') return err(flowRefusal(flow.error));
@@ -285,7 +285,7 @@ export function createFactoryQueueFlows(ctx: FactoryQueueFlowsContext) {
   }
 
   const builtInReads = {
-    readDefaultBranchFile: () => okAsync<string | null, GithubCallError>(null),
+    readDefaultBranchFile: () => okAsync<string | null, HostCallError>(null),
   };
 
   /** The flow as a run of this factory would load it now; the built-ins when its repository cannot be read. */
@@ -380,7 +380,7 @@ async function loadDefinitionVia(
   pending: Promise<
     Result<
       {
-        port: Pick<FactoryGithubPort, 'readDefaultBranchFile' | 'defaultBranchHead' | 'readFileAt'>;
+        port: Pick<FactoryHost, 'readDefaultBranchFile' | 'defaultBranchHead' | 'readFileAt'>;
         reader: FactoryRepoReader;
       } | null,
       unknown

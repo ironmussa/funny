@@ -20,11 +20,7 @@ import { ok, err } from 'neverthrow';
 
 import { log } from '../../../lib/logger.js';
 import { sendPush } from '../../web-push.js';
-import {
-  prNumberOf,
-  type FactoryPullRequestRef,
-  type FactoryPullRequests,
-} from '../github/index.js';
+import { prNumberOf, type FactoryPullRequestRef, type FactoryPullRequests } from '../host/index.js';
 import { createRoleRunner } from '../role-runner/index.js';
 import { createPrCommentWatch, type PrCommentDeps } from '../roles/index.js';
 import {

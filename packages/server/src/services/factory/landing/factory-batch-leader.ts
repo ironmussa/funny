@@ -11,9 +11,8 @@
  * the members with them and returns the leader's own.
  */
 
-import type { FailingCheck, IntegrationProvider } from '@funny/core/github-app';
-
 import { log } from '../../../lib/logger.js';
+import type { FactoryLandingHost, FailingCheck } from '../host/index.js';
 import {
   checksFeedbackOf,
   conflictFeedback,
@@ -42,7 +41,7 @@ export function createBatchLeader(queue: MergeQueue, deps: MergeQueueDeps) {
 
   /** Batches of one, in order: each tested on the base as it is, landed when green. */
   async function oneByOne(
-    host: IntegrationProvider,
+    host: FactoryLandingHost,
     batch: FactoryBatch,
     members: QueueMember[],
     expected: string[],
@@ -78,7 +77,7 @@ export function createBatchLeader(queue: MergeQueue, deps: MergeQueueDeps) {
 
   /** Bisect, send the culprits back, and test the rest one by one when no half is red. */
   async function split(
-    host: IntegrationProvider,
+    host: FactoryLandingHost,
     batch: FactoryBatch,
     members: QueueMember[],
     base: string,
@@ -122,7 +121,7 @@ export function createBatchLeader(queue: MergeQueue, deps: MergeQueueDeps) {
 
   /** One build-and-test round; true when it ended the batch, false to rebuild without the moved members. */
   async function round(
-    host: IntegrationProvider,
+    host: FactoryLandingHost,
     batch: FactoryBatch,
     members: QueueMember[],
     expected: string[],
@@ -173,7 +172,7 @@ export function createBatchLeader(queue: MergeQueue, deps: MergeQueueDeps) {
    * here (no CI, an unknown verdict, or a red that bisection settled).
    */
   async function testBatch(
-    host: IntegrationProvider,
+    host: FactoryLandingHost,
     batch: FactoryBatch,
     members: QueueMember[],
     sha: string,
@@ -208,7 +207,7 @@ export function createBatchLeader(queue: MergeQueue, deps: MergeQueueDeps) {
 
   /** Build and test until the batch ends or was rebuilt too often; then clean its branches up. */
   async function runRounds(
-    host: IntegrationProvider,
+    host: FactoryLandingHost,
     batch: FactoryBatch,
     members: QueueMember[],
     expected: string[],

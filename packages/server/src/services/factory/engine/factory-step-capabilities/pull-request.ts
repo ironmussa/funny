@@ -11,7 +11,7 @@
 
 import type { Result } from 'neverthrow';
 
-import type { FactoryGithubPort, FactoryPullRequestRef } from '../../github/index.js';
+import type { FactoryHost, FactoryPullRequestRef } from '../../host/index.js';
 
 /** The run's pull request. */
 export interface RunPullRequest {
@@ -24,11 +24,11 @@ export interface RunPullRequest {
   /** Comment on the pull request's conversation; fails when the run has none yet. */
   comment(body: string): Promise<Result<void, string>>;
   /** The pull request operations (head, files, checks, merge, …). */
-  port: FactoryGithubPort['pullRequests'];
+  port: FactoryHost['pullRequests'];
   /** The open pull request whose head is the run's branch, or null. */
-  find(): ReturnType<FactoryGithubPort['findPullRequest']>;
+  find(): ReturnType<FactoryHost['findPullRequest']>;
   /** Whether the run's branch has commits its start does not. */
-  branchAhead(): ReturnType<FactoryGithubPort['branchAhead']>;
+  branchAhead(): ReturnType<FactoryHost['branchAhead']>;
   /** Point the pull request at another base branch; null: this host cannot. */
   retarget: ((base: string) => Promise<Result<void, string>>) | null;
   /** The branch the factory merges into; null: the runner picks the base. */

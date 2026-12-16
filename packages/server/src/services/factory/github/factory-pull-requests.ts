@@ -18,7 +18,6 @@ import {
   commentOnPullRequest,
   listPullRequestComments,
   replyToReviewComment,
-  type PullRequestComment,
   baseChangesSince,
   baseDistance,
   commentReview,
@@ -38,130 +37,44 @@ import {
   REVIEW_STATUS_CONTEXT,
   setCommitStatus,
   updateBranch,
-  type BaseChanges,
-  type BaseDistance,
-  type CiState,
   type EnqueueResult,
   type FailingCheck,
   type GithubCallError,
-  type IntegrationProvider,
   type MergeMethod,
-  type MergeQueueState,
-  type PullRequestFiles,
   type RepoGithub,
-  type UpdateBranchResult,
 } from '@funny/core/github-app';
 import { errAsync, okAsync, ResultAsync } from 'neverthrow';
 
 import { serverActivities, type ServerActivities } from '../../activities/server-activities.js';
 import type { AccessLevel, IssueError, RepoToken } from '../../github-app/token-issuer.js';
+import type {
+  FactoryCloseOutcome,
+  FactoryHostMergeQueue,
+  FactoryMergeOptions,
+  FactoryMergeOutcome,
+  FactoryPullRequestRef,
+  FactoryPullRequests,
+  FactoryPullState,
+  FactoryReplacedBy,
+  HostAccessError,
+  HostAccessErrorKind,
+  QueueReading,
+} from '../host/index.js';
 import { retryTransientGithub } from './factory-github-retry.js';
+import { hostLanding } from './factory-host-facing.js';
 
-/** The pull request of a run, and whose access caps the token. */
-export interface FactoryPullRequestRef {
-  /** `owner/name`. */
-  repo: string;
-  number: number;
-  /** The working branch, deleted after a merge when asked. */
-  branch?: string;
-  /** The factory's enabler. */
-  userId: string;
-  projectId: string;
-}
+export type {
+  FactoryMergeOptions,
+  FactoryMergeOutcome,
+  FactoryProofCheck,
+  FactoryPullRequestRef,
+  FactoryPullRequests,
+  FactoryReplacedBy,
+} from '../host/index.js';
 
-export type FactoryPullRequestErrorKind =
-  | 'not-configured'
-  | 'not-installed'
-  | 'no-access'
-  | 'github-error';
-
-/** Every error names its cause and what to do (spec: GitHub access requirement). */
-export interface FactoryPullRequestError {
-  kind: FactoryPullRequestErrorKind;
-  message: string;
-}
-
-export interface FactoryMergeOptions {
-  method?: MergeMethod;
-  deleteBranch?: boolean;
-  /** Only these checks must be green (the flow's `wait_ci.required_checks`); all when absent. */
-  requiredChecks?: readonly string[];
-  /**
-   * Merge exactly this commit (the one the regression proof proved): a direct
-   * merge that GitHub refuses when the head moved.
-   */
-  sha?: string;
-  /**
-   * With `sha`: when GitHub refuses the direct merge for an unmet requirement
-   * (a review, checks still running), enable auto-merge, but only when GitHub
-   * holds the proof's check on the base branch, pinned to this App. Set only
-   * when the check was published for `sha`.
-   */
-  autoMergeWhenHeld?: boolean;
-  /** Stops the wait before a merge GitHub failed to answer is tried again (the run was stopped). */
-  signal?: AbortSignal;
-}
-
-/** The pull request's head now, what it merges into, and whether auto-merge is on. */
-export interface FactoryPullHead {
-  sha: string;
-  baseRef: string;
-  autoMerge: boolean;
-}
-
-/** A pull request's state with its head: what `prState` and `pullHead` say together. */
-export interface FactoryPullState extends FactoryPullHead {
-  state: 'open' | 'merged' | 'closed';
-}
-
-/** A regression proof's check run, published on its commit. */
-export interface FactoryProofCheck {
-  headSha: string;
-  conclusion: 'success' | 'failure';
-  title: string;
-  summary: string;
-}
-
-/** A review verdict as it is put on the pull request. */
-export interface FactoryReviewPublication {
-  /** The reviewed commit. */
-  sha: string;
-  /** Whether the verdict allows a merge (the status' state). */
-  allowsMerge: boolean;
-  /**
-   * The review comment (Markdown). Absent for a verdict carried to a commit
-   * that only merges the base in: the pull request already has its comment,
-   * and only the new head's status is set.
-   */
-  body?: string;
-  /** The status' one-line description. */
-  description: string;
-}
-
-export type FactoryMergeOutcome =
-  /** Merged now (its requirements were met). */
-  | { kind: 'merged'; method: MergeMethod; branchDeleted: boolean }
-  /** GitHub merges it once its remaining requirements (e.g. reviews) are met. */
-  | { kind: 'auto-merge-enabled'; method: MergeMethod }
-  /** Not merged: its checks are not green. */
-  | { kind: 'not-green'; ci: CiState }
-  /** Not merged: the repository allows no merge method, or it stopped being mergeable. */
-  | { kind: 'not-mergeable'; reason: string };
-
-/** What a newer run of the same issue replaced: the issue, and the newer run's pull request. */
-export interface FactoryReplacedBy {
-  issueNumber: number | null;
-  /** The newer run's pull request number, or null while it has none. */
-  prNumber: number | null;
-}
-
-export type FactoryCloseOutcome =
-  /** Closed now; `branchDeleted` is false when its branch could not be deleted. */
-  | { kind: 'closed'; branchDeleted: boolean }
-  /** Someone had closed it: only its branch was left to delete. */
-  | { kind: 'already-closed'; branchDeleted: boolean }
-  /** It was merged: nothing is closed and its branch is left alone. */
-  | { kind: 'merged' };
+/** The host's access error, under the names this adapter and its tests use. */
+export type FactoryPullRequestErrorKind = HostAccessErrorKind;
+export type FactoryPullRequestError = HostAccessError;
 
 /** The comment left on a pull request closed because a newer run replaced its run. */
 function replacedComment(by: FactoryReplacedBy): string {
@@ -169,8 +82,6 @@ function replacedComment(by: FactoryReplacedBy): string {
   const where = by.prNumber === null ? '' : ` Its pull request is #${by.prNumber}.`;
   return `Closed from funny's issue factory: a newer run of ${issue} replaced the run that opened this pull request.${where}`;
 }
-
-const PR_NUMBER = /\/pull\/(\d+)(?:$|[/?#])/;
 
 const WORKFLOW_RUN = /\/actions\/runs\/(\d+)(?:\/|$)/;
 
@@ -204,164 +115,6 @@ function rerunFailedJobs(
       github.json(repo, 'POST', `/repos/${repo}/actions/runs/${id}/rerun-failed-jobs`),
     ),
   ).map(() => runIds.length);
-}
-
-/** One look at the merge queue: where the pull request stands, and its place (1 is next) while queued. */
-export interface QueueReading {
-  kind: MergeQueueState['kind'];
-  position: number | null;
-}
-
-/** The number of a pull request from its URL, or null. */
-export function prNumberOf(url: string | null): number | null {
-  const number = url ? Number(PR_NUMBER.exec(url)?.[1]) : NaN;
-  return Number.isInteger(number) ? number : null;
-}
-
-export interface FactoryPullRequests {
-  /**
-   * The merge queue's host for one enabler (openspec factory-integration D4):
-   * every call uses the App token capped by that user's access, for writing.
-   * Absent (tests): no batch queue; `merge` takes the serial path.
-   */
-  integrationFor?(owner: { userId: string; projectId: string }): IntegrationProvider;
-  /** Point the pull request at another base branch (a stacked run, once its blocker landed: D10). */
-  retarget?(pr: FactoryPullRequestRef, base: string): ResultAsync<void, FactoryPullRequestError>;
-  /** With `required`, only those checks count (see `PullRequestCi.ciState`). */
-  ciState(
-    pr: FactoryPullRequestRef,
-    required?: readonly string[],
-  ): ResultAsync<CiState, FactoryPullRequestError>;
-  /** Whether the pull request is still open, was merged, or was closed without a merge. */
-  prState(
-    pr: FactoryPullRequestRef,
-  ): ResultAsync<'open' | 'merged' | 'closed', FactoryPullRequestError>;
-  /**
-   * Close, without merging, the pull request of a run that a newer run of its
-   * issue replaced: a comment saying so, the close, then its branch (the pull
-   * requests stacked on it move to its base first). A merged pull request is
-   * left as it is. The caller has checked that the run was replaced.
-   * Absent (tests): the close is refused.
-   */
-  closeReplaced?(
-    pr: FactoryPullRequestRef,
-    by: FactoryReplacedBy,
-    /** Who closed it, for its activity: a member (default), or the factory itself after a merge. */
-    origin?: 'user' | 'system',
-  ): ResultAsync<FactoryCloseOutcome, FactoryPullRequestError>;
-  /** The pull request's head commit now, its base branch, and whether auto-merge is on. */
-  pullHead(pr: FactoryPullRequestRef): ResultAsync<FactoryPullHead, FactoryPullRequestError>;
-  /**
-   * `prState` and `pullHead` of many pull requests of one repository in one
-   * GitHub request; a number GitHub does not know is left out. Absent (tests):
-   * the caller reads them one by one.
-   */
-  pullStates?(
-    owner: Omit<FactoryPullRequestRef, 'number' | 'branch'>,
-    numbers: readonly number[],
-  ): ResultAsync<Map<number, FactoryPullState>, FactoryPullRequestError>;
-  /**
-   * `ciState` of many pull requests of one repository in one GitHub request
-   * (a job's log only when its annotations do not name a GitHub limit). Absent
-   * (tests): the caller reads them one by one.
-   */
-  blockedCiStates?(
-    owner: Omit<FactoryPullRequestRef, 'number' | 'branch'>,
-    numbers: readonly number[],
-  ): ResultAsync<Map<number, CiState>, FactoryPullRequestError>;
-  /** The files the pull request changes, with their patches (the server's own checks read them). */
-  changedFiles(pr: FactoryPullRequestRef): ResultAsync<PullRequestFiles, FactoryPullRequestError>;
-  /**
-   * Publish the proof as the `funny/regression-proof` check run, with a
-   * server-only token that can write checks and nothing else.
-   */
-  publishProofCheck(
-    pr: FactoryPullRequestRef,
-    check: FactoryProofCheck,
-  ): ResultAsync<void, FactoryPullRequestError>;
-  /** How far `headSha` is behind (and ahead of) the base branch `baseRef`. */
-  baseDistance(
-    pr: FactoryPullRequestRef,
-    baseRef: string,
-    headSha: string,
-  ): ResultAsync<BaseDistance, FactoryPullRequestError>;
-  /**
-   * Have GitHub merge the base branch into the pull request's branch, only
-   * while its head is `headSha` (a merge commit, never a rebase). Tried again
-   * when GitHub itself fails (a 5xx, no answer); `signal` stops that wait.
-   */
-  updateBranch(
-    pr: FactoryPullRequestRef,
-    headSha: string,
-    signal?: AbortSignal,
-  ): ResultAsync<UpdateBranchResult, FactoryPullRequestError>;
-  /** The parents of a commit of the repository, first parent first. */
-  commitParents(
-    pr: FactoryPullRequestRef,
-    sha: string,
-  ): ResultAsync<string[], FactoryPullRequestError>;
-  /** What the base branch gained that `headSha` does not have. */
-  baseChanges(
-    pr: FactoryPullRequestRef,
-    headSha: string,
-    baseRef: string,
-  ): ResultAsync<BaseChanges, FactoryPullRequestError>;
-  /** Whether the base branch `baseRef` requires GitHub's merge queue. */
-  mergeQueueRequired(
-    pr: FactoryPullRequestRef,
-    baseRef: string,
-  ): ResultAsync<boolean, FactoryPullRequestError>;
-  /** Add the pull request to GitHub's merge queue, only while its head is `headSha`. */
-  enqueue(
-    pr: FactoryPullRequestRef,
-    headSha: string,
-  ): ResultAsync<EnqueueResult, FactoryPullRequestError>;
-  /** Where the pull request stands in the merge queue, and its place there while queued. */
-  queueState(pr: FactoryPullRequestRef): ResultAsync<QueueReading, FactoryPullRequestError>;
-  /**
-   * Put a review verdict on the pull request: a review comment that never
-   * approves, then the `funny/review` status on the reviewed commit with a
-   * server-only token. The comment failing is the error; `status` says whether
-   * the status was set (false while the installation has not accepted
-   * `statuses: write`).
-   */
-  publishReview(
-    pr: FactoryPullRequestRef,
-    review: FactoryReviewPublication,
-  ): ResultAsync<{ status: boolean }, FactoryPullRequestError>;
-  /**
-   * Re-run the failed jobs of the workflow runs behind `checks` (checks a
-   * GitHub limit kept from running), with a server-only token that may re-run
-   * Actions jobs and nothing else. Answers how many workflow runs were asked;
-   * a check that is not a GitHub Actions job is skipped. Absent (tests): the
-   * re-run is refused.
-   */
-  rerunBlockedChecks?(
-    pr: FactoryPullRequestRef,
-    checks: readonly FailingCheck[],
-  ): ResultAsync<number, FactoryPullRequestError>;
-  /** Merges only when the checks are green; otherwise answers `not-green` without acting. */
-  merge(
-    pr: FactoryPullRequestRef,
-    options?: FactoryMergeOptions,
-  ): ResultAsync<FactoryMergeOutcome, FactoryPullRequestError>;
-  /**
-   * What people and bots wrote on the pull request, and the factory's replies
-   * (openspec factory-pr-comments). Absent (tests): comments are not read.
-   */
-  comments?: {
-    list(pr: FactoryPullRequestRef): ResultAsync<PullRequestComment[], FactoryPullRequestError>;
-    canWrite(
-      pr: FactoryPullRequestRef,
-      login: string,
-    ): ResultAsync<boolean, FactoryPullRequestError>;
-    replyInline(
-      pr: FactoryPullRequestRef,
-      commentId: number,
-      body: string,
-    ): ResultAsync<void, FactoryPullRequestError>;
-    comment(pr: FactoryPullRequestRef, body: string): ResultAsync<void, FactoryPullRequestError>;
-  };
 }
 
 export interface FactoryPullRequestsDeps {
@@ -627,7 +380,49 @@ function readPullStates(
     .mapErr(callError);
 }
 
-export function createFactoryPullRequests(deps: FactoryPullRequestsDeps): FactoryPullRequests {
+/** GitHub's merge queue for a pull request, with the client `githubFor` builds for it. */
+function githubMergeQueue(
+  githubFor: (pr: FactoryPullRequestRef, needs: AccessLevel) => RepoGithub,
+): FactoryHostMergeQueue {
+  return {
+    required: (pr, baseRef) =>
+      requiresMergeQueue(githubFor(pr, 'read'), pr.repo, baseRef).mapErr(callError),
+
+    enqueue(pr, headSha) {
+      const github = githubFor(pr, 'write');
+      // Only a pull request that is open and not queued yet is added: one the
+      // queue already merged (a run resumed after it) or still holds is where
+      // it should be, and GitHub would refuse it as closed or queued.
+      return mergeQueueState(github, pr.repo, pr.number)
+        .andThen((state): ResultAsync<EnqueueResult, GithubCallError> => {
+          if (state.kind === 'merged') return okAsync({ kind: 'merged' });
+          if (state.kind === 'queued') return okAsync({ kind: 'queued' });
+          return enqueuePullRequest(github, pr.repo, state.id, headSha);
+        })
+        .mapErr(callError);
+    },
+
+    state: (pr) =>
+      mergeQueueState(githubFor(pr, 'read'), pr.repo, pr.number)
+        .map((state): QueueReading => ({
+          kind: state.kind,
+          position: state.kind === 'queued' ? state.position : null,
+        }))
+        .mapErr(callError),
+  };
+}
+
+/**
+ * GitHub's pull requests: the host's port, and the merge queue's three calls
+ * by the names this adapter has always had (its own tests call them).
+ */
+export type GithubPullRequests = FactoryPullRequests & {
+  mergeQueueRequired: FactoryHostMergeQueue['required'];
+  enqueue: FactoryHostMergeQueue['enqueue'];
+  queueState: FactoryHostMergeQueue['state'];
+};
+
+export function createFactoryPullRequests(deps: FactoryPullRequestsDeps): GithubPullRequests {
   const activities = deps.activities ?? serverActivities;
 
   const recordMerge = (pr: FactoryPullRequestRef, branchError: string | null, deleted: boolean) =>
@@ -737,6 +532,8 @@ export function createFactoryPullRequests(deps: FactoryPullRequestsDeps): Factor
           );
       });
 
+  const queue = githubMergeQueue(repoGithubFor);
+
   return {
     ...batchReads((owner) => repoGithubFor({ ...owner, number: 0 }, 'read')),
     retarget: (pr, base) =>
@@ -745,7 +542,9 @@ export function createFactoryPullRequests(deps: FactoryPullRequestsDeps): Factor
         .map(() => undefined)
         .mapErr((e): FactoryPullRequestError => ({ kind: 'github-error', message: e.message })),
     integrationFor: (owner) =>
-      createGithubIntegration(repoGithubFor({ ...owner, repo: '', number: 0 }, 'write')),
+      hostLanding(
+        createGithubIntegration(repoGithubFor({ ...owner, repo: '', number: 0 }, 'write')),
+      ),
     ciState(pr, required) {
       return pullRequestsFor(pr, 'read').ciState(pr.repo, pr.number, required).mapErr(callError);
     },
@@ -799,32 +598,12 @@ export function createFactoryPullRequests(deps: FactoryPullRequestsDeps): Factor
       );
     },
 
-    mergeQueueRequired(pr, baseRef) {
-      return requiresMergeQueue(repoGithubFor(pr, 'read'), pr.repo, baseRef).mapErr(callError);
-    },
-
-    enqueue(pr, headSha) {
-      const github = repoGithubFor(pr, 'write');
-      // Only a pull request that is open and not queued yet is added: one the
-      // queue already merged (a run resumed after it) or still holds is where
-      // it should be, and GitHub would refuse it as closed or queued.
-      return mergeQueueState(github, pr.repo, pr.number)
-        .andThen((state): ResultAsync<EnqueueResult, GithubCallError> => {
-          if (state.kind === 'merged') return okAsync({ kind: 'merged' });
-          if (state.kind === 'queued') return okAsync({ kind: 'queued' });
-          return enqueuePullRequest(github, pr.repo, state.id, headSha);
-        })
-        .mapErr(callError);
-    },
-
-    queueState(pr) {
-      return mergeQueueState(repoGithubFor(pr, 'read'), pr.repo, pr.number)
-        .map((state): QueueReading => ({
-          kind: state.kind,
-          position: state.kind === 'queued' ? state.position : null,
-        }))
-        .mapErr(callError);
-    },
+    // GitHub's merge queue, under the port's name and (for this adapter's
+    // own callers) as the three calls it is made of.
+    queue,
+    mergeQueueRequired: queue.required,
+    enqueue: queue.enqueue,
+    queueState: queue.state,
 
     publishProofCheck(pr, check) {
       const issuer = deps.issueCheckPublisher;

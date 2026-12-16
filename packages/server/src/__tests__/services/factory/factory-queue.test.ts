@@ -54,6 +54,8 @@ interface Script {
   /** Creation dates (an issue absent here was created on 2026-01-01). */
   created?: Record<number, string>;
   blockers?: Record<number, IssueBlocker[] | 'unreadable'>;
+  /** The tracker has no dependencies between issues (`dependencies: null`). */
+  noDependencies?: boolean;
   /** The repository's `.funny/workflows` file names. */
   repoFlows?: string[];
   /** Default-branch file contents by path. */
@@ -97,11 +99,11 @@ function fakeGithub(script: Script = {}): FakeGithub {
       if (script.noToken) {
         return errAsync({
           message: 'The GitHub App is not installed on o/r',
-          kind: 'not-installed',
+          kind: 'no-access' as const,
         });
       }
       if (script.missing?.includes(number)) {
-        return errAsync({ message: 'GitHub answered 404', status: 404 });
+        return errAsync({ kind: 'not-found' as const, message: 'GitHub answered 404' });
       }
       return okAsync({
         number,
@@ -112,21 +114,25 @@ function fakeGithub(script: Script = {}): FakeGithub {
         createdAt: script.created?.[number] ?? '2026-01-01T00:00:00Z',
       });
     },
-    issueBlockers: (_reader: unknown, number: number) => {
-      const blockers = script.blockers?.[number] ?? [];
-      return blockers === 'unreadable'
-        ? errAsync({ message: 'GitHub answered 500', status: 500 })
-        : okAsync(blockers);
-    },
+    dependencies: script.noDependencies
+      ? null
+      : {
+          blockers: (_reader: unknown, number: number) => {
+            const blockers = script.blockers?.[number] ?? [];
+            return blockers === 'unreadable'
+              ? errAsync({ kind: 'transient' as const, message: 'GitHub answered 500' })
+              : okAsync(blockers);
+          },
+        },
     listDefaultBranchDir: () => okAsync(script.repoFlows ?? []),
     readDefaultBranchFile: (_reader: unknown, path: string) =>
       script.repoUnreadable
-        ? errAsync({ message: 'GitHub answered 500', status: 500 })
+        ? errAsync({ kind: 'transient' as const, message: 'GitHub answered 500' })
         : okAsync({ ...proofReadyFlowFiles(), ...script.repoFiles }[path] ?? null),
     defaultBranchHead: () => okAsync({ branch: 'main', sha: 'head-sha' }),
     readFileAt: (_reader: unknown, path: string) =>
       script.repoUnreadable
-        ? errAsync({ message: 'GitHub answered 500', status: 500 })
+        ? errAsync({ kind: 'transient' as const, message: 'GitHub answered 500' })
         : okAsync({ ...proofReadyFlowFiles(), ...script.repoFiles }[path] ?? null),
     branchAhead: () => okAsync(true),
     defaultBranch: () => okAsync('main'),
@@ -148,9 +154,11 @@ function fakeGithub(script: Script = {}): FakeGithub {
       updateBranch: () => okAsync({ kind: 'updating' as const }),
       commitParents: () => okAsync([]),
       baseChanges: () => okAsync({ commits: [], files: [] }),
-      mergeQueueRequired: () => okAsync(false),
-      enqueue: () => okAsync({ kind: 'queued' as const }),
-      queueState: () => okAsync({ kind: 'merged' as const, position: null }),
+      queue: {
+        required: () => okAsync(false),
+        enqueue: () => okAsync({ kind: 'queued' as const }),
+        state: () => okAsync({ kind: 'merged' as const, position: null }),
+      },
       pullHead: () => okAsync({ sha: 'sha-head', baseRef: 'main', autoMerge: false }),
       publishProofCheck: () => okAsync(undefined),
       ciState: () => okAsync({ kind: 'green' as const }),
@@ -1199,6 +1207,21 @@ describe('blocked issues', () => {
     const blocked = await runFor(factoryId, 2);
     expect(blocked).toMatchObject({ state: 'requested', source: 'label' });
     expect(blocked.waitReason?.kind).toStartWith('blocker-');
+  });
+
+  test('a tracker without dependencies holds no issue for a blocker', async () => {
+    const { factoryId, queue, launcher, tick } = await setUp({
+      maxConcurrent: 2,
+      script: { noDependencies: true, blockers: { 2: [blocker(1)] } },
+    });
+    await queue.submit(factoryId, { issueNumbers: [2], flowName: 'issue-to-merge' });
+
+    await tick();
+
+    expect(launcher.issues()).toEqual([2]);
+    expect((await queue.blockers(factoryId, [2]))._unsafeUnwrap()).toEqual([
+      { issue: 2, blockers: [] },
+    ]);
   });
 
   test('the send bar learns which open blockers are outside the factory', async () => {

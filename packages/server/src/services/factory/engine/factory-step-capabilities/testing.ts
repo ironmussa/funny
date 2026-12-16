@@ -33,7 +33,7 @@ import { err, ok, type Result } from 'neverthrow';
 
 import type { StartedThread, StartThreadError } from '../../../runner-thread-launcher.js';
 import type { ProjectAgentDefaults, StepOverrides } from '../../flow/index.js';
-import { prNumberOf, type FactoryGithubPort, type FactoryIssueText } from '../../github/index.js';
+import { prNumberOf, type FactoryHost, type FactoryIssueText } from '../../host/index.js';
 import type { FactoryProofDeps } from '../../proof/index.js';
 import {
   createRoleRunner,
@@ -497,7 +497,7 @@ export interface StepTestHost {
   /** Take only the factory's label off the run's issue, so it is not admitted again. */
   dropLabel?: () => Promise<void>;
   github: Pick<
-    FactoryGithubPort,
+    FactoryHost,
     'findPullRequest' | 'pullRequests' | 'branchAhead' | 'commentOnIssue' | 'closeIssue'
   >;
   /**

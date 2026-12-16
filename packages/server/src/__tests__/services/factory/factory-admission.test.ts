@@ -26,7 +26,7 @@ import {
   type AdmissionPass,
   type QueuedRunVerdict,
 } from '../../../services/factory/admission/index.js';
-import type { FactoryIssueDetail } from '../../../services/factory/github/index.js';
+import type { FactoryIssueDetail } from '../../../services/factory/host/index.js';
 import type { FactoryRunView } from '../../../services/factory/runs/index.js';
 
 const REPO = 'o/r';

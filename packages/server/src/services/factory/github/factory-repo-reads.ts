@@ -25,8 +25,12 @@ import {
 import { errAsync, okAsync, ResultAsync } from 'neverthrow';
 
 import { isString } from '../../../lib/value-guards.js';
+import type {
+  FactoryIssueText,
+  FactoryPullRequestFound,
+  PullRequestLookup,
+} from '../host/index.js';
 import { createFactoryBranchReads } from './factory-branch-reads.js';
-import type { FactoryIssueText } from './factory-issue-text.js';
 import { createFactoryLanePicks } from './factory-lane-picks.js';
 import { createFactoryLaneReportReads } from './factory-lane-report-reads.js';
 
@@ -43,17 +47,6 @@ export interface RepoIssue {
   updatedAt?: string;
   /** The issue's label names. */
   labels?: string[];
-}
-
-/** An open pull request found by its head branch. */
-/** Which pull requests of a branch to look at: the open one, or any (newest first). */
-export type PullRequestLookup = 'open' | 'all';
-
-export interface FactoryPullRequestFound {
-  number: number;
-  url: string;
-  /** The branch it merges into, when GitHub said. */
-  baseRef?: string;
 }
 
 /** Label names from GitHub's issue payload, which lists labels as objects or strings. */

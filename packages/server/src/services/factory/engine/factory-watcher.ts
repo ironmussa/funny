@@ -39,7 +39,7 @@ import {
   leaseHolders,
   putLease,
 } from '../../workflow-engine/lease-store.js';
-import { prNumberOf } from '../github/index.js';
+import { prNumberOf } from '../host/index.js';
 import {
   checkLaneConflicts,
   createLaneFinishing,

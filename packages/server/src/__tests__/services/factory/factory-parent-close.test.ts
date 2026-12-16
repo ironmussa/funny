@@ -5,7 +5,6 @@
  */
 import { describe, expect, test } from 'bun:test';
 
-import type { GithubCallError } from '@funny/core/github-app';
 import type { FactoryTriage } from '@funny/shared/contracts/factory';
 import { errAsync, okAsync } from 'neverthrow';
 
@@ -14,6 +13,7 @@ import {
   parentsToCheck,
   type ParentCloseDeps,
 } from '../../../services/factory/engine/factory-parent-close.js';
+import type { HostCallError } from '../../../services/factory/host/index.js';
 import type { FactoryRunView } from '../../../services/factory/runs/factory-runs-model.js';
 
 const reader = { repo: 'o/r', ownerId: 'u1', projectId: 'p1' };
@@ -29,7 +29,7 @@ function harness(input: { closed: number[]; unreadable?: number[]; closeFails?: 
   const closed = new Set(input.closed);
   const calls = { comments: [] as number[], closes: [] as number[], activities: 0 };
   const marked: Array<{ runId: string; triage: FactoryTriage }> = [];
-  const failure = { message: 'boom' } as GithubCallError;
+  const failure: HostCallError = { kind: 'transient', message: 'boom' };
   const deps: ParentCloseDeps = {
     github: {
       getIssue: (_reader, number) =>

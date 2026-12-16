@@ -44,9 +44,11 @@ function scripted(
     updateBranch: () => okAsync({ kind: 'updating' as const }),
     commitParents: () => okAsync([]),
     baseChanges: () => okAsync({ commits: [], files: [] }),
-    mergeQueueRequired: () => okAsync(false),
-    enqueue: () => okAsync({ kind: 'queued' as const }),
-    queueState: () => okAsync({ kind: 'merged' as const, position: null }),
+    queue: {
+      required: () => okAsync(false),
+      enqueue: () => okAsync({ kind: 'queued' as const }),
+      state: () => okAsync({ kind: 'merged' as const, position: null }),
+    },
     pullHead: () => okAsync({ sha: 'sha-head', baseRef: 'main', autoMerge: false }),
     publishProofCheck: () => okAsync(undefined),
     ciState: () => {
@@ -227,9 +229,11 @@ describe('wait_ci', () => {
       updateBranch: () => okAsync({ kind: 'updating' as const }),
       commitParents: () => okAsync([]),
       baseChanges: () => okAsync({ commits: [], files: [] }),
-      mergeQueueRequired: () => okAsync(false),
-      enqueue: () => okAsync({ kind: 'queued' as const }),
-      queueState: () => okAsync({ kind: 'merged' as const, position: null }),
+      queue: {
+        required: () => okAsync(false),
+        enqueue: () => okAsync({ kind: 'queued' as const }),
+        state: () => okAsync({ kind: 'merged' as const, position: null }),
+      },
       pullHead: () => okAsync({ sha: 'sha-head', baseRef: 'main', autoMerge: false }),
       publishProofCheck: () => okAsync(undefined),
       ciState: (_pr, required) => {

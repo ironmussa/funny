@@ -11,9 +11,9 @@
  * not block its dependents forever). Pure: the watcher supplies what it read.
  */
 
-import type { IssueBlocker } from '@funny/core/github-app';
 import type { FactoryWaitReason } from '@funny/shared/contracts/factory';
 
+import type { IssueBlocker } from '../host/index.js';
 import type { FactoryRunState } from '../runs/index.js';
 
 /** What the factory knows about one issue's runs: the latest one's state. */

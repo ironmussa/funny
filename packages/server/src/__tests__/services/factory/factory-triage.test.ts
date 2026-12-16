@@ -193,7 +193,7 @@ function triaging(script: Script) {
       ...(script.close !== 'absent' && {
         closeIssue: (_reader, issue, reason) => {
           if (script.close === 'fails') {
-            return errAsync({ kind: 'github-error' as const, message: 'GitHub answered 403' });
+            return errAsync({ kind: 'forbidden' as const, message: 'GitHub answered 403' });
           }
           closedIssues.push(issue);
           closeReasons.push(reason);

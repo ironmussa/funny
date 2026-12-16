@@ -26,18 +26,18 @@
  * (`providerFor`); the batch branches use the leader's.
  */
 
-import {
-  REGRESSION_PROOF_CHECK,
-  REVIEW_STATUS_CONTEXT,
-  type CiState,
-  type FailingCheck,
-  type IntegrationProvider,
-  type MergeMethod,
-} from '@funny/core/github-app';
 import { sleep as interruptibleSleep } from '@funny/shared/async';
 import type { MergeGateHoldReason } from '@funny/shared/contracts/factory';
 
 import { log } from '../../../lib/logger.js';
+import {
+  type CiState,
+  type FactoryLandingHost,
+  type FailingCheck,
+  type MergeMethod,
+  REGRESSION_PROOF_CHECK,
+  REVIEW_STATUS_CONTEXT,
+} from '../host/index.js';
 import type {
   FactoryBatch,
   FactoryBatchMember,
@@ -80,7 +80,7 @@ export type MemberHold =
 export interface MergeQueueDeps {
   batches: FactoryBatchesRepository;
   /** The host, with `userId`'s enabler-capped token for the run's repository. */
-  providerFor(member: Pick<QueueMember, 'userId' | 'projectId'>): IntegrationProvider;
+  providerFor(member: Pick<QueueMember, 'userId' | 'projectId'>): FactoryLandingHost;
   /**
    * Whether `member` may merge its recorded head (the merge gate over its
    * run's records): null when it may; a hold for a person; or not ready, when
@@ -141,7 +141,7 @@ export function createMergeQueue(deps: MergeQueueDeps) {
 
   /** Wait for the verdict of `sha`'s `expected` checks. Pending past the timeout, or none: unknown. */
   async function waitVerdict(
-    host: IntegrationProvider,
+    host: FactoryLandingHost,
     repo: string,
     sha: string,
     expected: string[],
@@ -172,7 +172,7 @@ export function createMergeQueue(deps: MergeQueueDeps) {
    * that reports only on pull requests: a queue commit never gets those.
    */
   async function expectedChecks(
-    host: IntegrationProvider,
+    host: FactoryLandingHost,
     members: QueueMember[],
     required: string[],
   ): Promise<string[]> {
@@ -197,7 +197,7 @@ export function createMergeQueue(deps: MergeQueueDeps) {
    * commit with the same tree. Members that conflict are returned apart.
    */
   async function build(
-    host: IntegrationProvider,
+    host: FactoryLandingHost,
     members: QueueMember[],
     branches: { staging: string; queue: string; label: string },
     base: string,
@@ -234,7 +234,7 @@ export function createMergeQueue(deps: MergeQueueDeps) {
 
   /** Test `members` from `base` on their own branches; the verdict. */
   async function testApart(
-    host: IntegrationProvider,
+    host: FactoryLandingHost,
     batch: FactoryBatch,
     members: QueueMember[],
     base: string,
@@ -280,7 +280,7 @@ export function createMergeQueue(deps: MergeQueueDeps) {
    * again. The culprits (red halves of one) and the members cleared by it.
    */
   async function bisect(
-    host: IntegrationProvider,
+    host: FactoryLandingHost,
     batch: FactoryBatch,
     members: QueueMember[],
     base: string,
@@ -324,7 +324,7 @@ export function createMergeQueue(deps: MergeQueueDeps) {
 
   /** Whether the base is still `base` and every member's head is the one tested; the members that left. */
   async function stillAsTested(
-    host: IntegrationProvider,
+    host: FactoryLandingHost,
     members: QueueMember[],
     base: string,
   ): Promise<{ baseMoved: boolean; moved: QueueMember[] }> {
@@ -363,7 +363,7 @@ export function createMergeQueue(deps: MergeQueueDeps) {
 
   /** After the merges: the base's tree must be the tested one. */
   async function checkTree(
-    host: IntegrationProvider,
+    host: FactoryLandingHost,
     batch: FactoryBatch,
     testedSha: string,
     landed: string[],

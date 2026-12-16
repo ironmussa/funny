@@ -43,7 +43,7 @@ const github: FactoryGithubPort = {
     updateBranch: () => okAsync({ kind: 'updating' as const }),
     commitParents: () => okAsync([]),
     baseChanges: () => okAsync({ commits: [], files: [] }),
-    mergeQueueRequired: () => okAsync(false),
+    queue: null,
     pullHead: () => okAsync({ sha: 'head-1', baseRef: 'main', autoMerge: false }),
     publishProofCheck: () => okAsync(undefined),
     ciState: () => okAsync({ kind: 'green' as const }),

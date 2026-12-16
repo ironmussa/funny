@@ -22,7 +22,7 @@ import type { RegressionProofOpts } from '@funny/workflows/compiler';
 import type { Result } from 'neverthrow';
 import { z } from 'zod';
 
-import type { FactoryProofCheck } from '../github/index.js';
+import type { FactoryProofCheck } from '../host/index.js';
 
 /** Start, poll and stop a proof job on the runner of a run's thread. */
 export interface FactoryProofDeps {

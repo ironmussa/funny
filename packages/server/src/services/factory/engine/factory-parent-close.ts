@@ -17,14 +17,14 @@ import type { FactoryTriage } from '@funny/shared/contracts/factory';
 import { log } from '../../../lib/logger.js';
 import type { ServerActivities } from '../../activities/server-activities.js';
 import { delegatedWork } from '../admission/index.js';
-import type { FactoryGithubPort, FactoryRepoReader } from '../github/index.js';
+import type { FactoryHost, FactoryRepoReader } from '../host/index.js';
 import type { FactoryRunView } from '../runs/index.js';
 
 const PARENT_CLOSED_LINE =
   'The issue factory closed this issue: every issue that carried its work is closed.';
 
 export interface ParentCloseDeps {
-  github: Pick<FactoryGithubPort, 'getIssue' | 'commentOnIssue' | 'closeIssue'>;
+  github: Pick<FactoryHost, 'getIssue' | 'commentOnIssue' | 'closeIssue'>;
   /** Record the run's triage with the marker. */
   recordTriage(runId: string, triage: FactoryTriage): Promise<void>;
   activities: Pick<ServerActivities, 'recordServerActivity'>;

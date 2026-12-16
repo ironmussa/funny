@@ -22,7 +22,7 @@ import { err, ok } from 'neverthrow';
 import { log } from '../../../lib/logger.js';
 import { serverActivities } from '../../activities/server-activities.js';
 import { sendPush } from '../../web-push.js';
-import type { FactoryPullRequestRef, FactoryPullRequests } from '../github/index.js';
+import type { FactoryPullRequestRef, FactoryPullRequests } from '../host/index.js';
 import type { FactoryLaneView, FactoryLanesRepository } from '../lanes/index.js';
 import { createRoleRunner } from '../role-runner/index.js';
 import {

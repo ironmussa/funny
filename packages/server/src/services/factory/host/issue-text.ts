@@ -15,12 +15,7 @@
  * so a long thread of comments stays a small file.
  */
 
-export interface FactoryIssueText {
-  title: string;
-  body: string;
-  /** Oldest first. */
-  comments: Array<{ author: string; body: string }>;
-}
+import type { FactoryIssueText } from './issue-tracker.js';
 
 const MAX_BODY = 12_000;
 const MAX_COMMENT = 3_000;

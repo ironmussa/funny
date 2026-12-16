@@ -20,12 +20,7 @@
 import type { GithubCallError, RepoGithub } from '@funny/core/github-app';
 import { errAsync, okAsync, ResultAsync } from 'neverthrow';
 
-/** One commit of a lane that is not a merge: what the lane itself changed. */
-export interface LaneOwnCommit {
-  sha: string;
-  /** The first line of its message. */
-  title: string;
-}
+import type { LaneOwnCommit } from '../host/index.js';
 
 // A type alias, not an interface: a request body must be an index-signature JSON object.
 type RestCommitAuthor = {
@@ -193,5 +188,3 @@ export function createFactoryLanePicks(repo: string, github: RepoGithub) {
     },
   };
 }
-
-export type FactoryLanePicks = ReturnType<typeof createFactoryLanePicks>;

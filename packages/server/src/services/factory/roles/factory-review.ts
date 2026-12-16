@@ -54,7 +54,7 @@ import {
   issueInstruction,
   type FactoryIssueText,
   type FactoryPullRequestRef,
-} from '../github/index.js';
+} from '../host/index.js';
 import {
   READ_ONLY_SHELL_RULE,
   type RoleAnswer,

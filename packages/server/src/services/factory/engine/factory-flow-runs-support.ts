@@ -29,7 +29,7 @@ import type {
 import type { JournalCodec } from '../../workflow-engine/journal-repository.js';
 import { createLeaseGate } from '../../workflow-engine/lease-gate.js';
 import type { FactoryFlowContext, FactoryFlow, FactoryFlowError } from '../flow/index.js';
-import type { FactoryGithubPort, FactoryIssue } from '../github/index.js';
+import type { FactoryHost, FactoryIssue } from '../host/index.js';
 import type { FactoryBatchesRepository } from '../landing/index.js';
 import { specMarkdown } from '../roles/index.js';
 import type { FactoryStepDeps, RunnerSetupStatus } from '../runner-jobs/index.js';
@@ -90,7 +90,7 @@ export interface FactoryFlowRunsDeps {
   runs: ReturnType<typeof createFactoryRunsRepository>;
   /** The account-limit pauses (openspec factory-account-limit-pause); the stored ones by default. */
   accountPauses?: AccountPausesRepository;
-  github: FactoryGithubPort;
+  github: FactoryHost;
   launch(input: StartThreadInput): Promise<Result<StartedThread, StartThreadError>>;
   waitThread?: WaitThread;
   /**

@@ -29,7 +29,7 @@ import type { Result } from 'neverthrow';
 
 import { log } from '../../../lib/logger.js';
 import { metric } from '../../../lib/telemetry.js';
-import { reviewStateOf } from '../github/index.js';
+import { reviewStateOf } from '../host/index.js';
 import type { RoleRunner } from '../role-runner/index.js';
 import { READ_ONLY_SHELL_RULE } from '../role-runner/index.js';
 import { type PrCommentRecord, type PrCommentsRepository } from '../runs/index.js';

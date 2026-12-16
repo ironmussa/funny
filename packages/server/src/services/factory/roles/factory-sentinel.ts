@@ -31,7 +31,6 @@
  * factory's to explain.
  */
 
-import type { CiState } from '@funny/core/github-app';
 import {
   factorySentinelResultSchema,
   type FactoryIncidentCandidate,
@@ -43,7 +42,8 @@ import type { Result } from 'neverthrow';
 
 import { log } from '../../../lib/logger.js';
 import { metric } from '../../../lib/telemetry.js';
-import { prNumberOf } from '../github/index.js';
+import { prNumberOf } from '../host/index.js';
+import type { CiState } from '../host/index.js';
 import {
   READ_ONLY_SHELL_RULE,
   type RoleAgent,

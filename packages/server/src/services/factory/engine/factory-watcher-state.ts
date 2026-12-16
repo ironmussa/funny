@@ -28,7 +28,7 @@ import {
 } from '../../runner-thread-launcher.js';
 import type { ThreadRuntimeMode } from '../../thread-sandboxes/project-sandbox-settings.js';
 import { type FactoryFlow, type FactoryFlowError, type ResolvedAgent } from '../flow/index.js';
-import { type FactoryGithubPort } from '../github/index.js';
+import { type FactoryHost } from '../host/index.js';
 import type { FactoryIncidentsRepository } from '../roles/index.js';
 import { readSetupStatusOnRunner } from '../runner-jobs/index.js';
 import {
@@ -69,7 +69,7 @@ export type CreatePoll = (onTick: () => Promise<void>) => FactoryPoll;
 
 export interface FactoryWatcherDeps {
   ports: RunnerPorts;
-  github: FactoryGithubPort;
+  github: FactoryHost;
   runs?: ReturnType<typeof createFactoryRunsRepository>;
   createPoll?: CreatePoll;
   /**
@@ -228,7 +228,7 @@ export type FactoryTarget = { mode: LaunchMode; repo: string } | { reason: strin
  */
 export interface FactoryEngine {
   /** The GitHub side the watcher reads through. */
-  github(): FactoryGithubPort | null;
+  github(): FactoryHost | null;
   /** The runner ports the watcher acts through. */
   runnerPorts(): RunnerPorts | null;
   /** Where the watcher tells the enabler's browsers about changed threads. */

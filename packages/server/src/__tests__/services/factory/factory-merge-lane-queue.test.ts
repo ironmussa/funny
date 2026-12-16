@@ -36,11 +36,14 @@ function laneReading(reads: Read[], enqueued: 'queued' | 'merged' = 'queued') {
   const waits: Array<FactoryMergeWait | null> = [];
   const lane = createMergeLane({
     prs: {
-      enqueue: () => okAsync({ kind: enqueued }),
-      queueState: () => {
-        const next = reads[Math.min(read++, reads.length - 1)]!;
-        if (isError(next)) return errAsync(next);
-        return okAsync(typeof next === 'string' ? { kind: next, position: null } : next);
+      queue: {
+        required: () => okAsync(true),
+        enqueue: () => okAsync({ kind: enqueued }),
+        state: () => {
+          const next = reads[Math.min(read++, reads.length - 1)]!;
+          if (isError(next)) return errAsync(next);
+          return okAsync(typeof next === 'string' ? { kind: next, position: null } : next);
+        },
       },
       // throughQueue never reaches these: they fail the test if it does.
       pullHead: notReached,

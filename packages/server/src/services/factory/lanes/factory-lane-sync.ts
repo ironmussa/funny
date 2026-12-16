@@ -1,3 +1,14 @@
+import { CI_BLOCKED_CAUSE_TEXT } from '@funny/shared/ci-blocked-cause';
+
+import { log } from '../../../lib/logger.js';
+import type { ServerActivities } from '../../activities/server-activities.js';
+import {
+  RERUN_INTERVAL_MS,
+  type FactoryLaneBranches,
+  type FactoryRepoReader,
+  type FactoryPullRequestRef,
+  type FactoryPullRequests,
+} from '../host/index.js';
 /**
  * @domain subdomain: Issue Factory
  * @domain subdomain-type: core
@@ -40,18 +51,7 @@
  *   member's retry, or by itself once the lane contains the base (a person
  *   merged it by hand).
  */
-import type { CiState, FailingCheck } from '@funny/core/github-app';
-import { CI_BLOCKED_CAUSE_TEXT } from '@funny/shared/ci-blocked-cause';
-
-import { log } from '../../../lib/logger.js';
-import type { ServerActivities } from '../../activities/server-activities.js';
-import {
-  RERUN_INTERVAL_MS,
-  type FactoryLaneBranches,
-  type FactoryRepoReader,
-  type FactoryPullRequestRef,
-  type FactoryPullRequests,
-} from '../github/index.js';
+import type { CiState, FailingCheck } from '../host/index.js';
 import type { FactoryLanesRepository, FactoryLaneView } from './factory-lanes.js';
 
 export type LaneSyncState = 'idle' | 'merging' | 'resolving' | 'checking' | 'needs_human';

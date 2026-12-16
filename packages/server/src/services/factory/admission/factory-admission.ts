@@ -9,10 +9,10 @@
  * @domain layer: domain
  */
 
-import type { IssueBlocker } from '@funny/core/github-app';
 import type { FactoryStackedOn, FactoryWaitReason } from '@funny/shared/contracts/factory';
 
-import type { FactoryIssueDetail } from '../github/index.js';
+import type { FactoryIssueDetail } from '../host/index.js';
+import type { IssueBlocker } from '../host/index.js';
 import type { FactoryRunState, FactoryRunView } from '../runs/index.js';
 import type { WatchedFactory } from '../settings/index.js';
 import {

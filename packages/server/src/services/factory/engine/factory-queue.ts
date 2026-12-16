@@ -20,7 +20,6 @@
  * factory; everything here acts on that factory only.
  */
 
-import type { GithubCallError } from '@funny/core/github-app';
 import type {
   FactoryIssueBlockers,
   FactoryQueueCiProposal,
@@ -37,7 +36,8 @@ import { err, errAsync, ok, okAsync, ResultAsync, type Result } from 'neverthrow
 import { log } from '../../../lib/logger.js';
 import { scheduleProblem } from '../../schedules.js';
 import { flowReadsOf, loadFactoryFlow } from '../flow/index.js';
-import type { FactoryGithubPort, FactoryIssueDetail, FactoryRepoReader } from '../github/index.js';
+import type { FactoryHost, FactoryIssueDetail, FactoryRepoReader } from '../host/index.js';
+import type { HostCallError } from '../host/index.js';
 import { createFactoryBatchesRepository, type FactoryBatchesRepository } from '../landing/index.js';
 import { createFactoryRunsRepository, type FactoryRunView } from '../runs/index.js';
 import {
@@ -72,7 +72,7 @@ export interface FactoryQueueDeps {
   /** The watcher it acts through (default: the one running in this process). */
   engine?: FactoryEngine;
   /** The watcher's GitHub side; null when the watcher is not running here. */
-  github?: () => FactoryGithubPort | null;
+  github?: () => FactoryHost | null;
   /** The live target check; null when the watcher is not running here. */
   target?: (factory: WatchedFactory) => Promise<FactoryTarget | null>;
   factory?: (factoryId: string) => Promise<WatchedFactory | null>;
@@ -102,7 +102,7 @@ const QUEUE_CI_ISSUE = {
 };
 
 /** A token refusal (App missing, not installed, no access): the whole send fails, not one issue. */
-const isTokenRefusal = (error: GithubCallError) => error.status === undefined && !!error.kind;
+const isTokenRefusal = (error: HostCallError) => error.kind === 'no-access';
 
 type Refusal = FactorySubmitResult['refused'][number];
 
@@ -112,14 +112,14 @@ type Refusal = FactorySubmitResult['refused'][number];
  */
 function sendable(
   number: number,
-  read: Result<FactoryIssueDetail, GithubCallError>,
+  read: Result<FactoryIssueDetail, HostCallError>,
 ): Result<{ issue: FactoryIssueDetail } | { refusal: Refusal }, FactoryQueueError> {
   const refuse = (reason: Refusal['reason'], message: string) =>
     ok({ refusal: { issue: number, reason, message } });
   if (read.isErr()) {
     if (isTokenRefusal(read.error))
       return err({ kind: 'cannot-work', message: read.error.message });
-    return read.error.status === 404
+    return read.error.kind === 'not-found'
       ? refuse('not-found', `#${number} does not exist.`)
       : refuse('unreadable', `#${number} could not be read: ${read.error.message}`);
   }
@@ -203,7 +203,7 @@ function usedRoute(route: FactoryRunRoute | undefined): FactoryRunRoute | null {
  * at the send, not found by a run that cannot start.
  */
 async function missingRouteBranch(
-  port: FactoryGithubPort,
+  port: FactoryHost,
   reader: FactoryRepoReader,
   route: FactoryRunRoute | null,
 ): Promise<string | null> {
@@ -226,7 +226,7 @@ async function missingRouteBranch(
 
 /** The route a send may use: null when it names no branch, refused when one does not exist. */
 async function checkedRoute(
-  port: FactoryGithubPort,
+  port: FactoryHost,
   reader: FactoryRepoReader,
   asked: FactoryRunRoute | undefined,
 ): Promise<Result<FactoryRunRoute | null, FactoryQueueError>> {
@@ -237,7 +237,7 @@ async function checkedRoute(
 
 /** The issues of a send that may be queued, and the ones refused with why; each number once. */
 async function sendableIssues(
-  port: Pick<FactoryGithubPort, 'getIssue'>,
+  port: Pick<FactoryHost, 'getIssue'>,
   reader: FactoryRepoReader,
   numbers: readonly number[],
   onStep: (label: string) => void = () => {},
@@ -258,7 +258,7 @@ async function sendableIssues(
 
 /** The branches, flow and issues of a send, checked on GitHub in that order. */
 async function checkedSend(
-  port: FactoryGithubPort,
+  port: FactoryHost,
   reader: FactoryRepoReader,
   input: { issueNumbers: number[]; flowName: string; route?: FactoryRunRoute },
   onStep: (label: string) => void,
@@ -312,7 +312,7 @@ export function createFactoryQueue(deps: FactoryQueueDeps = {}) {
     factoryId: string,
   ): Promise<
     Result<
-      { factory: WatchedFactory; port: FactoryGithubPort; reader: FactoryRepoReader },
+      { factory: WatchedFactory; port: FactoryHost; reader: FactoryRepoReader },
       FactoryQueueError
     >
   > {
@@ -454,8 +454,9 @@ export function createFactoryQueue(deps: FactoryQueueDeps = {}) {
     );
     const answers: FactoryIssueBlockers[] = [];
     for (const issue of [...new Set(issueNumbers)]) {
-      const read = await where.port.issueBlockers(where.reader, issue);
-      const open = read.isOk()
+      // A tracker without dependencies (`null`) has no blocker to show.
+      const read = await where.port.dependencies?.blockers(where.reader, issue);
+      const open = read?.isOk()
         ? read.value.filter((b) => b.open && b.repo === where.reader.repo)
         : [];
       answers.push({

@@ -34,12 +34,12 @@ import type {
   FactoryGithubPort,
   FactoryIssue,
 } from '../../../services/factory/github/factory-github.js';
-import { prNumberOf } from '../../../services/factory/github/factory-pull-requests.js';
 import type {
   FactoryMergeOutcome,
   FactoryProofCheck,
   FactoryReplacedBy,
 } from '../../../services/factory/github/factory-pull-requests.js';
+import { prNumberOf } from '../../../services/factory/host/index.js';
 import { createFactoryLanesRepository } from '../../../services/factory/lanes/factory-lanes.js';
 import { roleOfThreadTitle } from '../../../services/factory/role-runner/index.js';
 import {
@@ -284,7 +284,8 @@ function fakeGithub(
     syncCalls: [],
     closedIssues: [],
     closeIssue: (_reader: unknown, number: number) => {
-      if (script.closeRefused) return errAsync({ message: 'GitHub answered 403', status: 403 });
+      if (script.closeRefused)
+        return errAsync({ kind: 'forbidden' as const, message: 'GitHub answered 403' });
       port.closedIssues.push(number);
       return okAsync(undefined);
     },
@@ -297,10 +298,11 @@ function fakeGithub(
       okAsync(script.contains?.[sha]?.includes(branch) ?? false),
     branchExists: (_reader: unknown, branch: string) =>
       script.branchesUnreadable
-        ? errAsync({ message: 'GitHub answered 502', status: 502 })
+        ? errAsync({ kind: 'transient' as const, message: 'GitHub answered 502' })
         : okAsync(!script.missingBranches?.includes(branch)),
     ensureBranch: (reader: { baseBranch?: string | null }, branch: string) => {
-      if (script.branchesRefused) return errAsync({ message: 'GitHub answered 403', status: 403 });
+      if (script.branchesRefused)
+        return errAsync({ kind: 'forbidden' as const, message: 'GitHub answered 403' });
       const existed = port.ensuredBranches.includes(branch);
       port.ensuredBranches.push(branch);
       port.ensuredFrom.push(reader.baseBranch ?? null);
@@ -312,7 +314,7 @@ function fakeGithub(
         script.createIssueFailsFrom !== undefined &&
         port.created.length >= script.createIssueFailsFrom
       ) {
-        return errAsync({ message: 'GitHub answered 502', status: 502 });
+        return errAsync({ kind: 'transient' as const, message: 'GitHub answered 502' });
       }
       const number = 100 + port.created.length;
       port.created.push({ number, ...issue });
@@ -323,7 +325,7 @@ function fakeGithub(
       okAsync(issues.filter((i) => !port.relabels.some((r) => r.issue === i.number && r.remove))),
     getIssue: (_reader: unknown, number: number) =>
       script.issuesUnreadable
-        ? errAsync({ message: 'GitHub answered 500', status: 500 })
+        ? errAsync({ kind: 'transient' as const, message: 'GitHub answered 500' })
         : okAsync({
             number,
             // A listed issue reads back as listed: a labelled issue is admitted from the queue.
@@ -335,11 +337,13 @@ function fakeGithub(
             updatedAt: script.updated?.[number] ?? '2026-01-01T00:00:00Z',
             labels: script.labels?.[number],
           }),
-    issueBlockers: (_reader: unknown, number: number) => {
-      const blockers = script.blockers?.[number] ?? [];
-      return blockers === 'unreadable'
-        ? errAsync({ message: 'GitHub answered 500', status: 500 })
-        : okAsync(blockers);
+    dependencies: {
+      blockers: (_reader: unknown, number: number) => {
+        const blockers = script.blockers?.[number] ?? [];
+        return blockers === 'unreadable'
+          ? errAsync({ kind: 'transient' as const, message: 'GitHub answered 500' })
+          : okAsync(blockers);
+      },
     },
     listDefaultBranchDir: (_reader: unknown, path: string) => {
       const prefix = path.endsWith('/') ? path : `${path}/`;
@@ -411,9 +415,11 @@ function fakeGithub(
       updateBranch: () => okAsync({ kind: 'updating' as const }),
       commitParents: () => okAsync([]),
       baseChanges: () => okAsync({ commits: [], files: [] }),
-      mergeQueueRequired: () => okAsync(false),
-      enqueue: () => okAsync({ kind: 'queued' as const }),
-      queueState: () => okAsync({ kind: 'merged' as const, position: null }),
+      queue: {
+        required: () => okAsync(false),
+        enqueue: () => okAsync({ kind: 'queued' as const }),
+        state: () => okAsync({ kind: 'merged' as const, position: null }),
+      },
       pullHead: () =>
         okAsync({ sha: 'sha-head', autoMerge: false, ...script.head, baseRef: 'main' }),
       publishProofCheck: (_pr: unknown, check: FactoryProofCheck) => {
@@ -4464,11 +4470,13 @@ describe('factory capacity between admission and run controls (#328)', () => {
     const poll = fakePoll();
     const launcher = fakeLauncher();
     const github = fakeGithub('o/r', issues);
-    const { getIssue, issueBlockers } = github;
+    const { getIssue, dependencies } = github;
     const hooked = <T>(number: number, read: () => ResultAsync<T, any>) =>
       number === issue ? ResultAsync.fromSafePromise(during()).andThen(read) : read();
     github.getIssue = (reader, number) => hooked(number, () => getIssue(reader, number));
-    github.issueBlockers = (reader, number) => hooked(number, () => issueBlockers(reader, number));
+    github.dependencies = dependencies && {
+      blockers: (reader, number) => hooked(number, () => dependencies.blockers(reader, number)),
+    };
     await startWatcherWithProof({
       ports,
       github,

@@ -28,9 +28,10 @@
  * index refuses while another is active.
  */
 
-import type { FailingCheck } from '@funny/core/github-app';
 import type { ResultAsync } from 'neverthrow';
 import { z } from 'zod';
+
+import type { FailingCheck } from '../host/index.js';
 
 export const BATCH_STATES = [
   'building',

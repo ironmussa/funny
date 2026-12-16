@@ -37,7 +37,7 @@ import {
   type FactoryLaneReportReads,
   type LaneChangedFile,
   type LaneCheckRun,
-} from '../github/index.js';
+} from '../host/index.js';
 import { stepEachActiveLane } from './factory-lane-each.js';
 import type { FactoryLanesRepository, FactoryLaneView } from './factory-lanes.js';
 

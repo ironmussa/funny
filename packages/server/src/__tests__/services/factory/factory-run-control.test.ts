@@ -12,7 +12,7 @@ import {
   processFactoryEngine,
   type FactoryEngine,
 } from '../../../services/factory/engine/factory-watcher.js';
-import type { FactoryGithubPort } from '../../../services/factory/github/index.js';
+import type { FactoryHost } from '../../../services/factory/host/index.js';
 import { HIGH_RISK_HOLD } from '../../../services/factory/runs/factory-runs-model.js';
 import {
   createFactoryRunsRepository,
@@ -56,8 +56,8 @@ function fakeEngine(pullHeadSha: string | null = null) {
   const relabels: Array<{ issue: number; remove?: string; add?: string }> = [];
   const stopped: string[] = [];
   const poked: string[] = [];
-  const github: Pick<FactoryGithubPort, 'relabelIssue'> & {
-    pullRequests: Pick<FactoryGithubPort['pullRequests'], 'pullHead'>;
+  const github: Pick<FactoryHost, 'relabelIssue'> & {
+    pullRequests: Pick<FactoryHost['pullRequests'], 'pullHead'>;
   } = {
     relabelIssue: (_reader, issue, labels) => {
       relabels.push({ issue, ...labels });
@@ -73,7 +73,7 @@ function fakeEngine(pullHeadSha: string | null = null) {
   };
   const engine: FactoryEngine = {
     // SAFETY: run control calls only `relabelIssue` and `pullRequests.pullHead` on the port here.
-    github: () => github as FactoryGithubPort,
+    github: () => github as FactoryHost,
     runnerPorts: () => null,
     browserEvents: () => undefined,
     stopFlow: (runId) => {

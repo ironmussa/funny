@@ -128,6 +128,7 @@ type GraphCommitRowOwnKeys =
   | 'connectToWip'
   | 'transform'
   | 'rowHeight'
+  | 'branchUncommittedStats'
   | 'onSelect';
 
 export type GraphCommitRowOwnProps = Pick<GraphCommitRowProps, GraphCommitRowOwnKeys>;

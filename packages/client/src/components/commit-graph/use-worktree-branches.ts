@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from 'react';
+import { useCallback, useEffect, useMemo, useState } from 'react';
 
 import { useBranchCleanupContext } from '@/components/commit-graph/use-branch-cleanup-context';
 import { useBranchUncommittedStats } from '@/components/commit-graph/use-branch-uncommitted-stats';
@@ -84,9 +84,10 @@ function useProjectCheckouts({
     };
   }, [enabled, projectId, refreshKey, reloads]);
 
+  const reload = useCallback(() => setReloads((n) => n + 1), []);
   return {
     checkouts: enabled && loaded?.projectId === projectId ? loaded.checkouts : NO_CHECKOUTS,
-    reload: () => setReloads((n) => n + 1),
+    reload,
   };
 }
 
@@ -124,15 +125,21 @@ export function useBranchCheckouts({
     checkouts,
     !!args.visible && args.hasGitContext,
   );
-  return {
-    branchSummaries,
-    branchSummaryByName,
-    branchUncommittedStats,
-    worktreeBranches: checkouts.branches,
-    branchCleanupContext,
-    onAfterBranchCleanup: () => {
-      refreshLog();
-      reloadCheckouts();
-    },
-  };
+  const onAfterBranchCleanup = useCallback(() => {
+    refreshLog();
+    reloadCheckouts();
+  }, [refreshLog, reloadCheckouts]);
+  // The props every commit row shares, apart from the stats: those change
+  // while an agent edits a checkout, and each row compares only its own
+  // branches' (see GraphCommitList), so they must not renew this object.
+  const checkoutRowProps = useMemo(
+    () => ({
+      branchSummaryByName,
+      worktreeBranches: checkouts.branches,
+      branchCleanupContext,
+      onAfterBranchCleanup,
+    }),
+    [branchSummaryByName, checkouts.branches, branchCleanupContext, onAfterBranchCleanup],
+  );
+  return { branchSummaries, branchUncommittedStats, checkoutRowProps };
 }

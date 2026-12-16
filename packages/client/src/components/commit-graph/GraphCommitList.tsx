@@ -12,12 +12,58 @@ import {
   RebaseCopyLinksOverlay,
   renderedRangeOf,
 } from '@/components/commit-graph/RebaseCopyLinksOverlay';
+import { sameStatsForBranches } from '@/components/commit-graph/use-branch-uncommitted-stats';
 import type { GraphView } from '@/components/commit-graph/use-graph-view';
 import { LoadingState } from '@/components/ui/loading-state';
-import type { GitRebaseReflogEventDTO } from '@/lib/api/git';
+import type { BranchUncommittedStatsDTO, GitRebaseReflogEventDTO } from '@/lib/api/git';
 import { syncRunCounts } from '@/lib/git-sync-runs';
 
 const NO_REBASE_EVENTS: GitRebaseReflogEventDTO[] = [];
+
+type GraphCommitListRowProps = Omit<GraphCommitRowOwnProps, 'onSelect'> & {
+  shared: GraphCommitRowSharedProps;
+  onSelectHash: (hash: string | null) => void;
+};
+
+/** The local branches whose chips a commit row shows. */
+function localBranchesOf(entry: GraphEntry): string[] {
+  return entry.refs.flatMap((ref) => (ref.kind === 'local' ? [ref.name] : []));
+}
+
+/**
+ * Whether a commit row shows the same thing with these props: every prop is
+ * the same reference, but the stats of uncommitted lines are compared for the
+ * row's own branches only. They change while an agent edits a checkout, and
+ * only the row with that branch's chip shows them.
+ */
+export function sameCommitListRowProps(
+  prev: GraphCommitListRowProps,
+  next: GraphCommitListRowProps,
+): boolean {
+  const { branchUncommittedStats: prevStats, ...prevRest } = prev;
+  const { branchUncommittedStats: nextStats, ...nextRest } = next;
+  return (
+    sameReferences(prevRest, nextRest) &&
+    sameStatsForBranches(localBranchesOf(next.entry), prevStats, nextStats)
+  );
+}
+
+/**
+ * Whether two props objects hold the same keys, in the same order, with the
+ * same references. The list builds every row's props in one order, so a
+ * different order only means one extra render.
+ */
+function sameReferences<T extends object>(a: T, b: T): boolean {
+  const aEntries = Object.entries(a);
+  const bEntries = Object.entries(b);
+  return (
+    aEntries.length === bEntries.length &&
+    bEntries.every(([key, value], index) => {
+      const [aKey, aValue] = aEntries[index];
+      return aKey === key && Object.is(aValue, value);
+    })
+  );
+}
 
 /**
  * One commit row, memoized on what it shows. The virtualizer re-renders the
@@ -31,16 +77,13 @@ const GraphCommitListRow = memo(function GraphCommitListRow({
   shared,
   onSelectHash,
   ...own
-}: Omit<GraphCommitRowOwnProps, 'onSelect'> & {
-  shared: GraphCommitRowSharedProps;
-  onSelectHash: (hash: string | null) => void;
-}) {
+}: GraphCommitListRowProps) {
   const row: GraphCommitRowOwnProps = {
     ...own,
     onSelect: () => onSelectHash(own.selected ? null : own.entry.hash),
   };
   return <GraphCommitRow shared={shared} row={row} />;
-});
+}, sameCommitListRowProps);
 
 /** The parts of the graph view the list reads. */
 export type GraphCommitListView = Pick<
@@ -70,6 +113,7 @@ export function GraphCommitList({
   unpushed,
   unpulled,
   lastWipRowIndex,
+  branchUncommittedStats,
 }: {
   /** The virtualizer's total height, read in its hook (see useGraphVirtualizer). */
   totalSize: number;
@@ -85,6 +129,8 @@ export function GraphCommitList({
   unpushed: Set<string>;
   unpulled: Set<string>;
   lastWipRowIndex: number;
+  /** Uncommitted lines of each checked-out branch, beside its chip. */
+  branchUncommittedStats?: ReadonlyMap<string, BranchUncommittedStatsDTO>;
 }) {
   const { t } = useTranslation();
   const { displayEntries, layout } = view;
@@ -157,6 +203,7 @@ export function GraphCommitList({
             connectToWip={virtualRow.index <= lastWipRowIndex}
             transform={virtualRow.start}
             rowHeight={rowHeightFor(entry)}
+            branchUncommittedStats={branchUncommittedStats}
           />
         );
       })}

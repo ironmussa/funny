@@ -4,10 +4,12 @@ import { act, renderHook, waitFor } from '@testing-library/react';
 import { okAsync } from 'neverthrow';
 
 import type { GraphEntry } from '@/components/commit-graph/graph-entry';
+import { sameCommitListRowProps } from '@/components/commit-graph/GraphCommitList';
 import { useBranchCleanupContext } from '@/components/commit-graph/use-branch-cleanup-context';
 import { useBranchUncommittedStats } from '@/components/commit-graph/use-branch-uncommitted-stats';
 import { useCommitGraphLog } from '@/components/commit-graph/use-commit-graph-log';
 import { useGraphFilters } from '@/components/commit-graph/use-graph-filters';
+import { useBranchCheckouts } from '@/components/commit-graph/use-worktree-branches';
 import { createDataLayer } from '@/data/data-layer';
 import { replaceDataLayer } from '@/data/runtime';
 import { buildThread, seedProjectThreads } from '@/data/threads/testing';
@@ -179,5 +181,130 @@ describe('useCommitGraphLog', () => {
     expect(result.current.entries).not.toBe(entries);
     expect(result.current.entries[1]).toBe(entries[1]);
     expect(result.current.unpushed).not.toBe(unpushed);
+  });
+});
+
+describe('sameCommitListRowProps', () => {
+  const stat = (branch: string, linesAdded: number): BranchUncommittedStatsDTO => ({
+    branch,
+    worktreePath: `/wt/${branch}`,
+    isCurrent: false,
+    filesChanged: 1,
+    linesAdded,
+    linesDeleted: 0,
+  });
+  const shared = {} as Parameters<typeof sameCommitListRowProps>[0]['shared'];
+  const onSelectHash = () => {};
+  const rebaseEvents: never[] = [];
+  function rowProps(
+    entry: GraphEntry,
+    stats: ReadonlyMap<string, BranchUncommittedStatsDTO>,
+  ): Parameters<typeof sameCommitListRowProps>[0] {
+    return {
+      shared,
+      onSelectHash,
+      entry,
+      graphRow: undefined,
+      selected: false,
+      avatarUrl: undefined,
+      committerAvatarUrl: undefined,
+      rebaseEvents,
+      forkedFromRefLabel: null,
+      parentLabel: null,
+      unpushed: false,
+      unpulled: false,
+      connectToWip: false,
+      transform: 0,
+      rowHeight: 24,
+      branchUncommittedStats: stats,
+    };
+  }
+  const feat: GraphEntry = {
+    hash: 'f1',
+    shortHash: 'f1',
+    author: 'Ada',
+    authorEmail: 'ada@example.com',
+    authoredAt: 1,
+    committer: 'Ada',
+    committerEmail: 'ada@example.com',
+    committedAt: '2026-01-01T00:00:00.000Z',
+    message: 'feat',
+    body: '',
+    parentHashes: [],
+    refs: [{ name: 'feat', kind: 'local' }],
+    headBranch: null,
+  };
+
+  test('a row stays when only another branch changes its uncommitted lines', () => {
+    const before = new Map([
+      ['feat', stat('feat', 2)],
+      ['other', stat('other', 1)],
+    ]);
+    const otherMoved = new Map([
+      ['feat', stat('feat', 2)],
+      ['other', stat('other', 5)],
+    ]);
+    expect(sameCommitListRowProps(rowProps(feat, before), rowProps(feat, otherMoved))).toBe(true);
+  });
+
+  test("a row renders again when its own branch's lines or any other prop change", () => {
+    const before = new Map([['feat', stat('feat', 2)]]);
+    const featMoved = new Map([['feat', stat('feat', 3)]]);
+    expect(sameCommitListRowProps(rowProps(feat, before), rowProps(feat, featMoved))).toBe(false);
+    expect(
+      sameCommitListRowProps(rowProps(feat, before), { ...rowProps(feat, before), selected: true }),
+    ).toBe(false);
+  });
+});
+
+describe('useBranchCheckouts', () => {
+  test('new uncommitted numbers do not renew the props every row shares', async () => {
+    let linesAdded = 2;
+    const stats = spyOn(api, 'projectBranchUncommittedStats').mockImplementation(() =>
+      okAsync({
+        stats: [
+          {
+            branch: 'feat',
+            worktreePath: '/wt/feat',
+            isCurrent: false,
+            filesChanged: 1,
+            linesAdded,
+            linesDeleted: 0,
+          },
+        ],
+      }),
+    );
+    const worktrees = spyOn(api, 'listWorktrees').mockImplementation(() => okAsync([]));
+    restore.push(
+      () => stats.mockRestore(),
+      () => worktrees.mockRestore(),
+    );
+    const refreshLog = () => {};
+    const entries: GraphEntry[] = [];
+    const { result, rerender } = renderHook(
+      ({ status }) =>
+        useBranchCheckouts({
+          visible: true,
+          hasGitContext: true,
+          effectiveThreadId: undefined,
+          projectModeId: 'p1',
+          remoteProjectId: null,
+          status,
+          entries,
+          refreshLog,
+        }),
+      { initialProps: { status: { state: 'dirty', linesAdded: 2, linesDeleted: 0 } } },
+    );
+    await waitFor(() =>
+      expect(result.current.branchUncommittedStats.get('feat')?.linesAdded).toBe(2),
+    );
+    const shared = result.current.checkoutRowProps;
+
+    linesAdded = 5;
+    rerender({ status: { state: 'dirty', linesAdded: 5, linesDeleted: 0 } });
+    await waitFor(() =>
+      expect(result.current.branchUncommittedStats.get('feat')?.linesAdded).toBe(5),
+    );
+    expect(result.current.checkoutRowProps).toBe(shared);
   });
 });

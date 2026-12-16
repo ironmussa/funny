@@ -115,8 +115,7 @@ export function CommitGraphTab({ visible }: CommitGraphTabProps) {
   const refsRowH = GRAPH_REFS_ROW_H;
   const rowHeightFor = graphRowHeight;
   const graphContext = useGraphGitContext();
-  const { effectiveThreadId, projectModeId, gitThread, threadBranchField, hasGitContext } =
-    graphContext;
+  const { effectiveThreadId, projectModeId, gitThread, threadBranchField } = graphContext;
   const canReadHistory = readsHistory(graphContext);
 
   const [selectedHash, setSelectedHash] = useState<string | null>(null);
@@ -218,7 +217,7 @@ export function CommitGraphTab({ visible }: CommitGraphTabProps) {
   }, [updateSearchQuery]);
 
   const selectedCommit = entries.find((e) => e.hash === selectedHash);
-  const { branchSummaries, ...checkoutRowProps } = useBranchCheckouts({
+  const { branchSummaries, branchUncommittedStats, checkoutRowProps } = useBranchCheckouts({
     visible,
     hasGitContext: canReadHistory,
     effectiveThreadId,
@@ -275,7 +274,7 @@ export function CommitGraphTab({ visible }: CommitGraphTabProps) {
     threadBranch,
   };
 
-  if (!hasGitContext) {
+  if (!graphContext.hasGitContext) {
     return (
       <EmptyState fill={false} title={t('review.noProject', 'Select a project to view history')} />
     );
@@ -352,6 +351,7 @@ export function CommitGraphTab({ visible }: CommitGraphTabProps) {
             unpushed={unpushed}
             unpulled={unpulled}
             lastWipRowIndex={lastWipRowIndex}
+            branchUncommittedStats={branchUncommittedStats}
           />
         )}
       </div>

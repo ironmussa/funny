@@ -38,6 +38,14 @@ export function uncommittedStatsRefreshKey(
   return [statusKey, ...tips].join(KEY_SEP);
 }
 
+/** Whether two stats of a branch show the same numbers (both absent counts as the same). */
+function sameBranchStats(
+  a: BranchUncommittedStatsDTO | undefined,
+  b: BranchUncommittedStatsDTO | undefined,
+): boolean {
+  return a === b || JSON.stringify(a) === JSON.stringify(b);
+}
+
 /** Whether two stats maps hold the same numbers for the same branches. */
 function sameStats(
   a: ReadonlyMap<string, BranchUncommittedStatsDTO>,
@@ -45,10 +53,22 @@ function sameStats(
 ): boolean {
   if (a.size !== b.size) return false;
   for (const [branch, stats] of b) {
-    const other = a.get(branch);
-    if (!other || JSON.stringify(other) !== JSON.stringify(stats)) return false;
+    if (!a.has(branch) || !sameBranchStats(a.get(branch), stats)) return false;
   }
   return true;
+}
+
+/**
+ * Whether two stats maps show the same numbers for these branches: a commit row
+ * shows only its own branches' stats, so a change elsewhere does not render it.
+ */
+export function sameStatsForBranches(
+  branches: readonly string[],
+  a: ReadonlyMap<string, BranchUncommittedStatsDTO> | undefined,
+  b: ReadonlyMap<string, BranchUncommittedStatsDTO> | undefined,
+): boolean {
+  if (a === b) return true;
+  return branches.every((branch) => sameBranchStats(a?.get(branch), b?.get(branch)));
 }
 
 /**

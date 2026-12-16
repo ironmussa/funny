@@ -127,7 +127,7 @@ export function ToolToolbar() {
                 <Icon className="icon-base" />
               </Button>
             </TooltipTrigger>
-            <TooltipContent side="bottom">{label}</TooltipContent>
+            <TooltipContent side="top">{label}</TooltipContent>
           </Tooltip>
         );
       })}
@@ -147,7 +147,7 @@ export function ToolToolbar() {
             <VisibilityIcon className="icon-base" />
           </Button>
         </TooltipTrigger>
-        <TooltipContent side="bottom">
+        <TooltipContent side="top">
           {overlaysVisible ? 'Hide annotations' : 'Show annotations'}
         </TooltipContent>
       </Tooltip>
@@ -165,7 +165,7 @@ export function ToolToolbar() {
             <ClipboardCopy className="icon-base" />
           </Button>
         </TooltipTrigger>
-        <TooltipContent side="bottom">Copy as markdown</TooltipContent>
+        <TooltipContent side="top">Copy as markdown</TooltipContent>
       </Tooltip>
 
       <Tooltip>
@@ -181,7 +181,7 @@ export function ToolToolbar() {
             <Trash2 className="icon-base" />
           </Button>
         </TooltipTrigger>
-        <TooltipContent side="bottom">Clear all</TooltipContent>
+        <TooltipContent side="top">Clear all</TooltipContent>
       </Tooltip>
 
       <Separator orientation="vertical" className="mx-1 h-5" />
@@ -200,7 +200,7 @@ export function ToolToolbar() {
             <Tags className="icon-base" />
           </Button>
         </TooltipTrigger>
-        <TooltipContent side="bottom">
+        <TooltipContent side="top">
           {domReady ? 'Show data-testid labels' : 'Requires a live browser session'}
         </TooltipContent>
       </Tooltip>
@@ -218,7 +218,7 @@ export function ToolToolbar() {
             <Camera className="icon-base" />
           </Button>
         </TooltipTrigger>
-        <TooltipContent side="bottom">
+        <TooltipContent side="top">
           {cdpReady ? 'Copy screenshot to clipboard' : 'Requires browser session'}
         </TooltipContent>
       </Tooltip>
@@ -237,7 +237,7 @@ export function ToolToolbar() {
             <PauseIcon className="icon-base" />
           </Button>
         </TooltipTrigger>
-        <TooltipContent side="bottom">
+        <TooltipContent side="top">
           {domReady
             ? animationsPaused
               ? 'Resume animations'
@@ -260,7 +260,7 @@ export function ToolToolbar() {
             <ScanEye className="icon-base" />
           </Button>
         </TooltipTrigger>
-        <TooltipContent side="bottom">
+        <TooltipContent side="top">
           {domReady ? 'Inspect (hover labels)' : 'Requires a live browser session'}
         </TooltipContent>
       </Tooltip>

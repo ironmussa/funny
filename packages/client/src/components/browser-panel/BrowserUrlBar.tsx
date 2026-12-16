@@ -114,7 +114,7 @@ export function BrowserUrlBar() {
               <ArrowLeft className="icon-base" />
             </Button>
           </TooltipTrigger>
-          <TooltipContent side="bottom">Back</TooltipContent>
+          <TooltipContent side="top">Back</TooltipContent>
         </Tooltip>
         <Tooltip>
           <TooltipTrigger asChild>
@@ -130,7 +130,7 @@ export function BrowserUrlBar() {
               <ArrowRight className="icon-base" />
             </Button>
           </TooltipTrigger>
-          <TooltipContent side="bottom">Forward</TooltipContent>
+          <TooltipContent side="top">Forward</TooltipContent>
         </Tooltip>
         <Tooltip>
           <TooltipTrigger asChild>
@@ -146,7 +146,7 @@ export function BrowserUrlBar() {
               <RotateCw className="icon-base" />
             </Button>
           </TooltipTrigger>
-          <TooltipContent side="bottom">Reload</TooltipContent>
+          <TooltipContent side="top">Reload</TooltipContent>
         </Tooltip>
         <Input
           data-testid="browser-panel-url-input"
@@ -176,7 +176,7 @@ export function BrowserUrlBar() {
                 {preferStreamed ? <Monitor className="icon-base" /> : <Tv className="icon-base" />}
               </Button>
             </TooltipTrigger>
-            <TooltipContent side="bottom">
+            <TooltipContent side="top">
               {preferStreamed ? 'Switch to native embedded view' : 'Switch to streamed view'}
             </TooltipContent>
           </Tooltip>

@@ -156,7 +156,7 @@ function SessionActions() {
             {audioMuted ? <VolumeX className="icon-base" /> : <Volume2 className="icon-base" />}
           </Button>
         </TooltipTrigger>
-        <TooltipContent side="bottom">
+        <TooltipContent side="top">
           {audioMuted ? 'Turn audio on (it plays on the runner machine)' : 'Turn audio off'}
         </TooltipContent>
       </Tooltip>
@@ -172,7 +172,7 @@ function SessionActions() {
             <Square className="icon-base" />
           </Button>
         </TooltipTrigger>
-        <TooltipContent side="bottom">Stop browser (closes the page)</TooltipContent>
+        <TooltipContent side="top">Stop browser (closes the page)</TooltipContent>
       </Tooltip>
     </div>
   );
@@ -226,7 +226,7 @@ function ViewportMenu() {
             </Button>
           </DropdownMenuTrigger>
         </TooltipTrigger>
-        <TooltipContent side="bottom">
+        <TooltipContent side="top">
           {current ? `${current.name} (${width}×${height})` : `Viewport ${width}×${height}`}
         </TooltipContent>
       </Tooltip>
@@ -268,7 +268,7 @@ function StreamQualityMenu() {
             </Button>
           </DropdownMenuTrigger>
         </TooltipTrigger>
-        <TooltipContent side="bottom">
+        <TooltipContent side="top">
           Image quality{current ? `: ${current.name}` : ''}
         </TooltipContent>
       </Tooltip>

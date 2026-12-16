@@ -61,7 +61,7 @@ export function BrowserDownloadsMenu({ sessionId }: { sessionId: string | null }
             </Button>
           </PopoverTrigger>
         </TooltipTrigger>
-        <TooltipContent side="bottom">Downloads</TooltipContent>
+        <TooltipContent side="top">Downloads</TooltipContent>
       </Tooltip>
       <PopoverContent side="bottom" align="end" padding="none" className="w-80">
         <div className="border-border border-b px-3 py-2 text-sm font-semibold">Downloads</div>

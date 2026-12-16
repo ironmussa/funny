@@ -37,7 +37,7 @@ export function BrowserClearProfileButton() {
             <Trash2 className="icon-base" />
           </Button>
         </TooltipTrigger>
-        <TooltipContent side="bottom">Clear browser profile (cookies and logins)</TooltipContent>
+        <TooltipContent side="top">Clear browser profile (cookies and logins)</TooltipContent>
       </Tooltip>
 
       <Dialog open={confirmClear} onOpenChange={setConfirmClear}>

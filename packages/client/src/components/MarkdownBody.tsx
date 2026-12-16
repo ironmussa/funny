@@ -6,6 +6,7 @@ import {
   markdownProseClassName,
   remarkPlugins,
 } from '@/lib/markdown-components';
+import { cn } from '@/lib/utils';
 
 /** A body's links lead to GitHub or elsewhere: open them beside funny, not in its place. */
 const bodyComponents = {
@@ -49,7 +50,8 @@ export function MarkdownBody({
     return <span className="text-muted-foreground italic">(empty)</span>;
   }
   return (
-    <div className={markdownProseClassName}>
+    // The thread's message size (`MemoizedMessageList.renderers.tsx`): a body reads like the conversation.
+    <div className={cn(markdownProseClassName, 'text-sm leading-relaxed')}>
       <Suspense fallback={<pre className="text-xs whitespace-pre-wrap">{trimmed}</pre>}>
         <LazyMarkdown content={trimmed} />
       </Suspense>

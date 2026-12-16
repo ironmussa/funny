@@ -11,6 +11,11 @@ glob_matcher: doublestar
 
 pre-commit:
   jobs:
+    # master is linear (docs/agents/landing.md): a merge that had conflicts ends
+    # with `git commit`, which runs this hook, not pre-merge-commit.
+    - name: no-merge-on-master
+      run: sh scripts/git-hooks/no-merge-on-master.sh --if-merging
+
     # Format first (and re-stage), so format issues never block the checks below.
     # `bun fmt` reads .oxfmtrc.json. Markdown too: CI's format:check covers every
     # file it formats, and openspec specs once reached master unformatted (63).
@@ -85,6 +90,12 @@ pre-commit:
               # shellcheck disable=SC2086
               bun scripts/fitness/check-typecheck.ts --affected {staged_files} $config
 
+# A merge that ends without conflicts runs only this hook.
+pre-merge-commit:
+  jobs:
+    - name: no-merge-on-master
+      run: sh scripts/git-hooks/no-merge-on-master.sh
+
 commit-msg:
   jobs:
     - name: conventional-commit
@@ -98,6 +109,14 @@ pre-push:
   # it reports (whose fix changes the code) does not cost a full test run first.
   piped: true
   jobs:
+    # A direct push to master (docs/agents/landing.md): no merge commits, and
+    # the paths that must pass CI first go through a pull request. Instant, so
+    # before everything else.
+    - name: direct-push-guard
+      script: direct-push-guard.sh
+      runner: sh
+      use_stdin: true
+
     # fallow audit of the pushed commits (.lefthook/pre-push/fallow-audit.sh, the
     # logic in scripts/git-hooks/fallow-audit.sh): fails only on findings those
     # commits introduce. It audits the whole project against the branch's base

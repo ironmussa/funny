@@ -480,6 +480,10 @@ Consult it when searching for context about how this codebase works.
 
 ## Agent skills
 
+### Landing work on master
+
+`master` is linear. "aterriza" integrates a branch into the local `master` (squash or fast-forward, no push), "publica" pushes it to `origin/master` and watches CI, "abre PR" goes through the merge queue; some paths must go through a pull request. See `docs/agents/landing.md`.
+
 ### Issue tracker
 
 Issues live in GitHub Issues of `ironmussa/funny`, managed with the `gh` CLI. See `docs/agents/issue-tracker.md`.

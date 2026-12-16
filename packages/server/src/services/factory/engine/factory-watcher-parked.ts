@@ -56,8 +56,30 @@ export async function reconcileParked(
   if (w.stopped) return;
   const parked = await w.runs.awaitingPullRequest(factory.id);
   if (parked.isErr()) return;
-  for (const run of parked.value) await reconcileRun(w, factory, repo, run);
+  for (const run of dueParked(w, parked.value)) await reconcileRun(w, factory, repo, run);
   await cleanUpMergedOutside(w, factory, repo);
+}
+
+/**
+ * How long a parked run's pull request is left unread between looks. Each look
+ * reads the pull request (and its checks when CI was blocked) with the
+ * installation's 5,000 calls an hour, shared by every factory on the
+ * repository: read every minute, a few dozen parked runs used them all up and
+ * every other GitHub call of the factory was refused. Nothing a look finds is
+ * urgent: a pull request merged outside the factory, a moved head GitHub's
+ * auto-merge waits on, checks a lifted limit can re-run.
+ */
+const PARKED_RECHECK_MS = 5 * 60 * 1000;
+
+/** The parked runs due for a look now, marked as looked at; runs no longer parked are forgotten. */
+function dueParked(w: FactoryWatcherContext, parked: FactoryRunView[]): FactoryRunView[] {
+  const recheckMs = w.deps.parkedRecheckMs ?? PARKED_RECHECK_MS;
+  const now = Date.now();
+  const parkedIds = new Set(parked.map((run) => run.id));
+  for (const id of w.parkedChecks.keys()) if (!parkedIds.has(id)) w.parkedChecks.delete(id);
+  const due = parked.filter((run) => now - (w.parkedChecks.get(run.id) ?? 0) >= recheckMs);
+  for (const run of due) w.parkedChecks.set(run.id, now);
+  return due;
 }
 
 /** At most this many ended runs are looked at per tick. */

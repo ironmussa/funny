@@ -205,6 +205,7 @@ export async function startFactoryWatcher(d: FactoryWatcherDeps): Promise<void> 
     tickPhases: new Map(),
     blockedReasons: new Map(),
     reproving: new Map(),
+    parkedChecks: new Map(),
     stopped: false,
   };
   current = w;

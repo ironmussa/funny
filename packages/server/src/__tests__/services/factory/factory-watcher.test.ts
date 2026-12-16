@@ -83,6 +83,8 @@ const startWatcherWithProof: typeof startFactoryWatcher = (d) =>
     proof: passingProof,
     steps: upToDateSteps,
     lastThreadMessage: passingReview,
+    // Every tick looks at the parked runs; the 5-minute gap has its own test.
+    parkedRecheckMs: 0,
     ...d,
   });
 
@@ -3256,6 +3258,7 @@ describe('factory operator controls', () => {
       github?: GithubScript;
       proof?: Parameters<typeof startFactoryWatcher>[0]['proof'];
       runsPushedCommits?: (threadId: string) => Promise<boolean>;
+      parkedRecheckMs?: number;
     } = {},
   ) {
     const recorded: Array<{ spec: any; outcome: any }> = [];
@@ -3287,6 +3290,7 @@ describe('factory operator controls', () => {
       proof: opts.proof ?? passingProof,
       steps: upToDateSteps,
       runsPushedCommits: opts.runsPushedCommits,
+      parkedRecheckMs: opts.parkedRecheckMs ?? 0,
     });
     return { poll, launcher, github, cleanups, recorded, mergedOutside };
   }
@@ -3663,6 +3667,27 @@ describe('factory operator controls', () => {
     // Not merged: the work exists only on its branch, so the worktree stays.
     expect(cleanups).toEqual([]);
     expect(closed.failureReason).toContain('closed without a merge');
+  });
+
+  // 2026-12-16: read every minute, a few dozen parked runs spent the
+  // installation's 5,000 GitHub calls an hour, and every other call of the
+  // factory was refused with a 403.
+  test("a parked run's pull request is read again only after the recheck gap", async () => {
+    const factoryId = await enableFactory();
+    const run = await seedParkedWithPr(factoryId);
+    const prStates: Record<number, 'open' | 'merged' | 'closed'> = {};
+    const { poll } = await watch({
+      issues: [],
+      github: { prStates },
+      parkedRecheckMs: 60 * 60 * 1000,
+    });
+
+    await poll.ticks[0]!();
+    prStates[9] = 'merged';
+    await poll.ticks[0]!();
+
+    // Merged since the first look, but the next look is not due yet.
+    expect((await runById(run.id)).state).toBe('waiting_human');
   });
 
   test('a parked run whose pull request is still open keeps waiting for the member', async () => {

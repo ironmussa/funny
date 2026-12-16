@@ -18,6 +18,7 @@ import { existsSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
+import { ordinal } from '@funny/core/ports';
 import type { WSEvent } from '@funny/shared';
 import { checkInputKey } from '@funny/shared/checks';
 import { nanoid } from 'nanoid';
@@ -28,6 +29,7 @@ import type { AgentToolDefinition, AgentToolExtra, AgentToolResult } from '../ag
 import { getServices } from '../service-registry.js';
 import { resolveThreadCwd, tmpAssetsPathFor } from '../thread-context.js';
 import { wsBroker } from '../ws-broker.js';
+import { acquireChecksPlace, type ChecksPlace } from './checks-queue.js';
 import { runCheck } from './runner.js';
 import { summarizeCheckRun } from './summary.js';
 import { planCheck, type CheckPlan, type CheckRequest } from './toolchain.js';
@@ -89,14 +91,16 @@ const text = (body: string, isError = false): AgentToolResult => ({
 });
 
 /** The thread's working directory (its worktree, project or scratch dir). */
-async function threadCwd(threadId: string): Promise<string | null> {
+async function threadCwd(
+  threadId: string,
+): Promise<{ cwd: string; projectPath: string | null } | null> {
   const thread = await getServices().threads.getThread(threadId);
   if (!thread) return null;
   const project = thread.projectId
     ? await getServices().projects.getProject(thread.projectId)
     : null;
   const cwd = resolveThreadCwd(thread, project ? { path: project.path } : null);
-  return cwd.isOk() ? cwd.value : null;
+  return cwd.isOk() ? { cwd: cwd.value, projectPath: project?.path ?? null } : null;
 }
 
 /** Where a run's progress file goes: the user's previewable-assets dir. */
@@ -128,9 +132,72 @@ async function startInBackground(
   userId: string,
   plan: CheckPlan,
   progressPath: string,
+  projectPath: string | null,
 ): Promise<AgentToolResult> {
   const spec = `${progressPath.replace(/\.json$/, '')}.plan.json`;
   writeFileSync(spec, JSON.stringify({ plan, progressPath }), { mode: 0o600 });
+  if (!projectPath) return spawnBackgroundJob(threadId, userId, plan, progressPath, spec);
+  // The job runs in another process: the runner holds its `checks` place from
+  // spawn to the job's end, and spawns it only once it has one.
+  let place: number | null = null;
+  const granted = acquireChecksPlace(projectPath, {
+    onPosition: (position) => (place ??= position),
+  });
+  // A waiter is told its place synchronously when it joins the line: no
+  // place means it got one at once.
+  if (place === null) {
+    const { release } = await granted;
+    return spawnHolding(threadId, userId, plan, progressPath, spec, release);
+  }
+  void granted.then(({ release }) =>
+    spawnHolding(threadId, userId, plan, progressPath, spec, release).catch((error) => {
+      log.warn('Queued background check could not start', {
+        namespace: NS,
+        threadId,
+        error: String(error),
+      });
+    }),
+  );
+  return text(
+    `${plan.kind} waits for a place in the project's checks queue (${ordinal(place ?? 1)} in queue): ` +
+      `it starts in the background when one frees, and I'll wake you with the summary when it finishes. ` +
+      `You can end your turn now.\nprogressPath: ${progressPath}`,
+  );
+}
+
+/** Spawn the background job and give its `checks` place back when it ends. */
+async function spawnHolding(
+  threadId: string,
+  userId: string,
+  plan: CheckPlan,
+  progressPath: string,
+  spec: string,
+  release: () => void,
+): Promise<AgentToolResult> {
+  try {
+    const result = await spawnBackgroundJob(threadId, userId, plan, progressPath, spec, (jobId) => {
+      void whenJobEndsLazy(jobId).then(release);
+    });
+    return result;
+  } catch (error) {
+    release();
+    throw error;
+  }
+}
+
+async function whenJobEndsLazy(jobId: string): Promise<void> {
+  const { whenJobEnds } = await import('../agent-job-manager.js');
+  return whenJobEnds(jobId);
+}
+
+async function spawnBackgroundJob(
+  threadId: string,
+  userId: string,
+  plan: CheckPlan,
+  progressPath: string,
+  spec: string,
+  onSpawned?: (jobId: string) => void,
+): Promise<AgentToolResult> {
   const { spawnJob } = await import('../agent-job-manager.js');
   const job = await spawnJob({
     threadId,
@@ -141,6 +208,7 @@ async function startInBackground(
     // `run-cli` prints only the summary, at the end: there is no output to report meanwhile.
     checkIn: false,
   });
+  onSpawned?.(job.id);
   return text(
     `Started ${plan.kind} in the background (job ${job.id}): ` +
       `${plan.steps.map((step) => step.command).join(' ; ')}\n` +
@@ -156,8 +224,9 @@ async function runChecks(
   args: Args,
   signal: AbortSignal | undefined,
 ): Promise<AgentToolResult> {
-  const cwd = await threadCwd(threadId);
-  if (!cwd) return text('Could not resolve the thread working directory.', true);
+  const where = await threadCwd(threadId);
+  if (!where) return text('Could not resolve the thread working directory.', true);
+  const { cwd, projectPath } = where;
   const request: CheckRequest = {
     kind: args.kind,
     scope: args.scope?.length ? args.scope : undefined,
@@ -186,8 +255,26 @@ async function runChecks(
     tools: plan.steps.map((step) => step.tool).join(','),
   });
 
-  if (args.background) return startInBackground(threadId, userId, plan, progressPath);
-  const result = await runCheck(plan, { progressPath, signal, timeoutMs: SYNC_TIMEOUT_MS });
+  if (args.background) {
+    return startInBackground(threadId, userId, plan, progressPath, projectPath);
+  }
+  let place: ChecksPlace | null = null;
+  if (projectPath) {
+    try {
+      place = await acquireChecksPlace(projectPath, { signal });
+    } catch {
+      return text(
+        `${plan.kind} was cancelled while it waited for a place in the checks queue.`,
+        true,
+      );
+    }
+  }
+  let result: Awaited<ReturnType<typeof runCheck>>;
+  try {
+    result = await runCheck(plan, { progressPath, signal, timeoutMs: SYNC_TIMEOUT_MS });
+  } finally {
+    place?.release();
+  }
   log.info('check run finished', {
     namespace: NS,
     threadId,
@@ -196,7 +283,11 @@ async function runChecks(
     durationMs: Math.round(result.durationMs),
     stopped: result.stopped,
   });
-  return text(summarizeCheckRun(plan, result, progressPath));
+  const waited =
+    place && place.waitedAt > 0
+      ? `Waited ${Math.round(place.waitedMs / 1000)} s for a place in the project's checks queue.\n`
+      : '';
+  return text(waited + summarizeCheckRun(plan, result, progressPath));
 }
 
 /** The `funny_run_checks` tool, bound to one spawn's thread and user. */

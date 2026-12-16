@@ -10,7 +10,7 @@
 
 - [x] 2.1 Switch every `postCreate` reader to `postCreateCommands` (regression proof, `sandbox-checkout.ts`, `factory-flow-setup-verify.ts`); verify their existing tests pass and add one with an object entry each
 - [x] 2.2 Regression proof setup through the queues (D4); verify with a test that a proof's setup command waits while the project's `setup` queue is full
-- [ ] 2.3 `funny_run_checks` through the `checks` queue, synchronous and background, with the waiting progress (D4); verify with tests: a third concurrent check waits and its progress says its place, a background run's place is released when its process exits
+- [x] 2.3 `funny_run_checks` through the `checks` queue, synchronous and background, with the waiting progress (D4); verify with tests: a third concurrent check waits and its progress says its place, a background run's place is released when its process exits
 
 ## 3. Thread creation: required setup, held agent, status (runtime)
 

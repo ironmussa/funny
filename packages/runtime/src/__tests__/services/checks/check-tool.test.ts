@@ -3,16 +3,24 @@ import { existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'no
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 
+import { commandQueues } from '@funny/core/ports';
 import { checkInputKey } from '@funny/shared/checks';
 import { parseTestProgress } from '@funny/shared/test-progress';
 
-const { getThread, getProject, emitToUser, spawnJob, assets } = (() => ({
-  getThread: vi.fn(),
-  getProject: vi.fn(),
-  emitToUser: vi.fn(),
-  spawnJob: vi.fn(),
-  assets: { dir: '' },
-}))();
+const { getThread, getProject, emitToUser, spawnJob, whenJobEnds, jobEnds, assets } = (() => {
+  const jobEnds = new Map<string, () => void>();
+  return {
+    getThread: vi.fn(),
+    getProject: vi.fn(),
+    emitToUser: vi.fn(),
+    spawnJob: vi.fn(),
+    jobEnds,
+    whenJobEnds: vi.fn(
+      (jobId: string) => new Promise<void>((resolve) => jobEnds.set(jobId, resolve)),
+    ),
+    assets: { dir: '' },
+  };
+})();
 
 mock.module('../../../services/service-registry.js', () => ({
   getServices: () => ({ threads: { getThread }, projects: { getProject } }),
@@ -20,6 +28,7 @@ mock.module('../../../services/service-registry.js', () => ({
 mock.module('../../../services/ws-broker.js', () => ({ wsBroker: { emitToUser } }));
 mock.module('../../../services/agent-job-manager.js', () => ({
   spawnJob,
+  whenJobEnds,
   threadHasHoldingJob: unmockedExport,
   jobWrapper: unmockedExport,
   jobShell: unmockedExport,
@@ -153,5 +162,49 @@ describe('funny_run_checks', () => {
     testScript('      Tests  1 passed (1)');
     await run({ kind: 'test', cwd: '/etc' });
     expect(getThread).toHaveBeenCalledWith(THREAD);
+  });
+
+  describe('checks queue (worktree-setup-queue)', () => {
+    const fillChecksQueue = async () => [
+      await commandQueues.acquire({ project, queue: 'checks', limit: 2 }),
+      await commandQueues.acquire({ project, queue: 'checks', limit: 2 }),
+    ];
+    const tick = () => new Promise((r) => setTimeout(r, 20));
+
+    test('a third synchronous check waits until a place frees', async () => {
+      testScript('      Tests  1 passed (1)');
+      const held = await fillChecksQueue();
+      let done = false;
+      const running = run({ kind: 'test' }).then((r) => {
+        done = true;
+        return r;
+      });
+      await tick();
+      expect(done).toBe(false);
+      for (const release of held) release();
+      const result = await running;
+      expect(textOf(result)).toContain("for a place in the project's checks queue");
+      expect(commandQueues.snapshot(project)).toEqual([]);
+    });
+
+    test('a queued background check starts its job once a place frees, and holds it until the job ends', async () => {
+      testScript('      Tests  1 passed (1)');
+      const held = await fillChecksQueue();
+      const result = await run({ kind: 'test', background: true });
+      expect(textOf(result)).toContain('1st in queue');
+      expect(spawnJob).not.toHaveBeenCalled();
+      held[0]();
+      await tick();
+      expect(spawnJob).toHaveBeenCalledTimes(1);
+      expect(commandQueues.snapshot(project)).toEqual([
+        { queue: 'checks', holders: 2, waiting: 0 },
+      ]);
+      jobEnds.get('job-1')!();
+      await tick();
+      expect(commandQueues.snapshot(project)).toEqual([
+        { queue: 'checks', holders: 1, waiting: 0 },
+      ]);
+      held[1]();
+    });
   });
 });

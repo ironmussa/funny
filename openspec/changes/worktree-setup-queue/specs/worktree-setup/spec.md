@@ -37,7 +37,7 @@ A `postCreate` entry SHALL be either a command string, which uses the `setup` qu
 #### Scenario: Agents' checks are queued
 
 - **WHEN** `setup.queues.checks` is 2 and three agents of one project call `funny_run_checks` for tests at the same time
-- **THEN** two run, and the third reports that it waits for a place and runs when one ends
+- **THEN** two run and the third runs when one ends; its summary says how long it waited (a background run answers at once with its place in the queue and starts its job when a place frees)
 
 #### Scenario: Regression proof shares the setup queue
 

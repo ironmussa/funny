@@ -97,6 +97,30 @@ function emit(
   wsBroker.emitToUser(userId, { type, threadId: job.threadId, data: { job } });
 }
 
+// ── End waiters ──────────────────────────────────────────────────
+
+/** Resolvers waiting for a job of this process to end, by job id. */
+const endWaiters = new Map<string, Array<() => void>>();
+
+/**
+ * Resolves when the job ends (exits, is killed or cancelled) while this runner
+ * process runs; a runner restart forgets it. The `checks` queue releases a
+ * background run's place with it (openspec worktree-setup-queue, D4).
+ */
+export function whenJobEnds(jobId: string): Promise<void> {
+  return new Promise((resolve) => {
+    const waiting = endWaiters.get(jobId) ?? [];
+    waiting.push(resolve);
+    endWaiters.set(jobId, waiting);
+  });
+}
+
+function settleEndWaiters(jobId: string): void {
+  const waiting = endWaiters.get(jobId);
+  endWaiters.delete(jobId);
+  for (const resolve of waiting ?? []) resolve();
+}
+
 // ── Spawn ────────────────────────────────────────────────────────
 
 export interface SpawnArgs {
@@ -476,6 +500,7 @@ async function onTerminal(job: Job, status: JobStatus, exitCode: number | null):
     return;
   }
   const finished: Job = { ...job, status, exitCode };
+  settleEndWaiters(job.id);
   emit(job.userId, status === 'killed' ? 'job:killed' : 'job:exited', finished);
   log.info('Job finished', { namespace: NS, jobId: job.id, status, exitCode });
 
@@ -716,6 +741,7 @@ export async function cancelJob(
     const ended = await getServices().jobs.getJob(jobId);
     return ended?.status ?? null;
   }
+  settleEndWaiters(jobId);
   emit(userId, 'job:cancelled', { ...job, status: 'cancelled' });
   log.info('Job cancelled', { namespace: NS, jobId });
   if (opts.threadStopped) {

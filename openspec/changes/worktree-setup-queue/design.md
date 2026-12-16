@@ -36,7 +36,7 @@ Claude assets, ports and `.env` run first, unqueued. Then for each command: acqu
 
 ### D4. Regression proof and `funny_run_checks` use the queues
 
-`ProofRun.setup` acquires each command's queue around `runShellCommand` (the flow's `setup_command` uses `setup`); its wait counts against the proof's own time budget, as the command would. `funny_run_checks`: the runner acquires the `checks` queue before it runs a synchronous check or spawns a background `run-cli`, and releases when the run ends (synchronous) or its process exits (background, the existing owner file / exit handling); the progress file reports `waiting (2nd in queue)` meanwhile, so the card and the agent see why it has not started.
+`ProofRun.setup` acquires each command's queue around `runShellCommand` (the flow's `setup_command` uses `setup`); its wait counts against the proof's own time budget, as the command would. `funny_run_checks`: the runner acquires the `checks` queue before it runs a synchronous check or spawns a background `run-cli`, and releases when the run ends (synchronous) or its process exits (background, the existing owner file / exit handling); a synchronous run's summary says how long it waited; a background run answers at once with its place and its job is spawned when the place is granted (the progress file's format is unchanged).
 
 ### D5. Required setup and held agent on thread creation
 

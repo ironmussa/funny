@@ -91,4 +91,9 @@ export const threadsRouter = router({
     .mutation(async ({ ctx, input }) =>
       unwrap(await ctx.ports.threads.setStage(ctx.userId, ctx.thread, input.value, input.reason)),
     ),
+  settleIntegrated: threadProcedure('owner')
+    .input(z.object({ id }))
+    .mutation(async ({ ctx }) =>
+      unwrap(await ctx.ports.threads.settleIntegrated(ctx.userId, ctx.thread)),
+    ),
 });

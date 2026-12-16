@@ -12,6 +12,7 @@ import { failure, type ThreadsPort } from '@funny/api';
 import type { Thread, ThreadWithMessages } from '@funny/shared';
 import type { ThreadPatchRequest } from '@funny/shared/contracts/threads';
 import { errorMessage } from '@funny/shared/errors';
+import { shouldSettleIntegrated } from '@funny/shared/worktree-state';
 import { ok, err } from 'neverthrow';
 
 import { repos } from '../../db/repos.js';
@@ -233,7 +234,7 @@ export function createThreadsPort(
 ): ThreadsPort {
   const background = options.background ?? runInBackground;
 
-  return {
+  const port: ThreadsPort = {
     async list({ userId, organizationId }, query) {
       const { projectId, designId, includeArchived, limit, offset, sort } = query;
 
@@ -522,5 +523,13 @@ export function createThreadsPort(
       });
       return currentThread(id);
     },
+
+    async settleIntegrated(userId, thread) {
+      const enteredDone = await stageHistoryRepo.hasEnteredStage(thread.id, 'done');
+      if (!shouldSettleIntegrated(thread, enteredDone)) return ok({ moved: false, thread });
+      const moved = await port.setStage(userId, thread, 'done', 'worktree-integrated');
+      return moved.map((updated) => ({ moved: true, thread: updated }));
+    },
   };
+  return port;
 }

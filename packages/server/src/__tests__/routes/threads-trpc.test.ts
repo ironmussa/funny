@@ -122,6 +122,17 @@ describe('threads tRPC procedures', () => {
       });
     });
 
+    test('settleIntegrated moves the thread to done once, never back after the user moved it', async () => {
+      t.db.run(sql`DELETE FROM stage_history`);
+      const first = await mutate('user-1', 'settleIntegrated', { id: 't1' });
+      expect(first.body.result.data).toMatchObject({ moved: true, thread: { stage: 'done' } });
+
+      await mutate('user-1', 'update', { id: 't1', data: { stage: 'review' } });
+      const again = await mutate('user-1', 'settleIntegrated', { id: 't1' });
+      expect(again.body.result.data).toMatchObject({ moved: false, thread: { stage: 'review' } });
+      expect((await mutate('user-2', 'settleIntegrated', { id: 't1' })).status).toBe(404);
+    });
+
     test('setPermissionMode persists and broadcasts thread:updated', async () => {
       const res = await mutate('user-1', 'setPermissionMode', { id: 't1', permissionMode: 'plan' });
       expect(res.body.result.data.permissionMode).toBe('plan');

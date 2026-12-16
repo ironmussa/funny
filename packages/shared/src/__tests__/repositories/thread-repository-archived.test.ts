@@ -12,7 +12,7 @@ beforeEach(() => {
   deps = createTestDb();
   const { db, schema, dbAll, dbGet, dbRun } = deps;
   const commentRepo = createCommentRepository({ db, schema, dbAll, dbRun });
-  const stageHistoryRepo = createStageHistoryRepository({ db, schema, dbRun });
+  const stageHistoryRepo = createStageHistoryRepository({ db, schema, dbRun, dbGet });
   repo = createThreadRepository({
     db,
     schema,

@@ -3,6 +3,7 @@ import { describe, expect, test } from 'bun:test';
 import {
   allowsWorktreeAction,
   decideWorktreeState,
+  shouldSettleIntegrated,
   worktreeActions,
   worktreeMissingMessage,
   type WorktreeStateFacts,
@@ -71,4 +72,15 @@ test('the missing-worktree message does not say who removed it', () => {
   const message = worktreeMissingMessage('/w/feat');
   expect(message).toContain('/w/feat');
   expect(message).not.toMatch(/outside funny|branch/i);
+});
+
+describe('shouldSettleIntegrated', () => {
+  test.each([
+    ['in review, never done', { stage: 'review' }, false, true],
+    ['already done', { stage: 'done' }, false, false],
+    ['moved out of done by the user', { stage: 'review' }, true, false],
+    ['archived', { stage: 'review', archived: true }, false, false],
+  ] as const)('%s', (_name, thread, enteredDone, expected) => {
+    expect(shouldSettleIntegrated(thread, enteredDone)).toBe(expected);
+  });
 });

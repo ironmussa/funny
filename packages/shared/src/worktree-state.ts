@@ -85,3 +85,17 @@ export function worktreeMissingMessage(worktreePath: string | null | undefined):
     ? `This thread's worktree no longer exists at ${worktreePath}.`
     : "This thread's worktree no longer exists.";
 }
+
+/**
+ * Whether a thread found `integrated` moves to `done` now (spec: "An
+ * integrated thread moves to done once"): never an archived thread or one in
+ * `done`, and never one that was in `done` before, so a thread the user moved
+ * out of `done` stays where they put it.
+ */
+export function shouldSettleIntegrated(
+  thread: { stage: string; archived?: boolean | null },
+  enteredDoneBefore: boolean,
+): boolean {
+  if (thread.archived || thread.stage === 'archived') return false;
+  return thread.stage !== 'done' && !enteredDoneBefore;
+}

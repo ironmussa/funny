@@ -242,6 +242,12 @@ export interface ThreadsPort {
     reason?: string,
   ): PortResult<Thread>;
   setStage(userId: string, thread: Thread, value: ThreadStage, reason?: string): PortResult<Thread>;
+  /**
+   * The owner's client found the thread's work integrated into its base after
+   * its worktree went away (missing-worktree-state): move it to `done` once,
+   * through `setStage`, unless `shouldSettleIntegrated` says no.
+   */
+  settleIntegrated(userId: string, thread: Thread): PortResult<{ moved: boolean; thread: Thread }>;
 }
 
 export type ThreadAccessLevel = 'view' | 'owner' | 'steer';

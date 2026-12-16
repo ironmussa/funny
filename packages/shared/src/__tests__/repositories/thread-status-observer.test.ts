@@ -23,7 +23,7 @@ describe('thread repository onStatusWrite', () => {
       dbGet,
       dbRun,
       commentRepo: createCommentRepository({ db, schema, dbAll, dbRun }),
-      stageHistoryRepo: createStageHistoryRepository({ db, schema, dbRun }),
+      stageHistoryRepo: createStageHistoryRepository({ db, schema, dbRun, dbGet }),
       onStatusWrite: (write: Write) => writes.push(write),
     });
     seedProject(db, { id: 'p1', userId: 'u1' });
@@ -56,7 +56,7 @@ describe('thread repository onStatusWrite', () => {
       dbGet,
       dbRun,
       commentRepo: createCommentRepository({ db, schema, dbAll, dbRun }),
-      stageHistoryRepo: createStageHistoryRepository({ db, schema, dbRun }),
+      stageHistoryRepo: createStageHistoryRepository({ db, schema, dbRun, dbGet }),
       onStatusWrite: () => {
         throw new Error('observer bug');
       },
@@ -83,7 +83,7 @@ describe('thread repository onStatusWrite — failures', () => {
         lookups++ === 0 ? Promise.reject(new Error('db busy')) : dbGet<T>(query),
       dbRun,
       commentRepo: createCommentRepository({ db, schema, dbAll, dbRun }),
-      stageHistoryRepo: createStageHistoryRepository({ db, schema, dbRun }),
+      stageHistoryRepo: createStageHistoryRepository({ db, schema, dbRun, dbGet }),
       onStatusWrite: () => {},
     });
     seedProject(db, { id: 'p1', userId: 'u1' });

@@ -515,6 +515,14 @@ threadRoutes.post('/:id/permission-requests/:requestId/respond', requireThreadOw
 // Owner-only git operation.
 threadRoutes.post('/:id/convert-to-worktree', requireThreadOwner, proxyToRunner);
 
+// A worktree thread whose checkout is gone (missing-worktree-state): its state,
+// read from the repository on the owner's runner, and the actions that restore
+// it or continue it on a new branch. Owner-only: they create worktrees and
+// branches on the owner's machine; a sharee gets 404 and no runner is asked.
+threadRoutes.get('/:id/worktree-state', requireThreadOwner, proxyToRunner);
+threadRoutes.post('/:id/worktree/restore', requireThreadOwner, proxyToRunner);
+threadRoutes.post('/:id/worktree/continue', requireThreadOwner, proxyToRunner);
+
 // POST /api/threads/:id/recap — a short summary of the thread's activity since
 // the owner last read it, generated on the OWNER's runner by their utility model
 // (openspec thread-recap, D1). Owner-only, NOT on the steer allow-list: a

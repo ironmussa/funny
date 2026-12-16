@@ -28,6 +28,13 @@ export type FactoryRunState =
    * approves the spec.
    */
   | 'needs_spec'
+  /**
+   * Before its implement agent, the run's worktree is prepared (queued setup
+   * on the runner) with the agent held back (openspec worktree-setup-queue).
+   * A flow drives it, but it holds no `max_concurrent` slot; it takes one
+   * when its worktree is ready, then moves to `working`.
+   */
+  | 'preparing'
   | 'working'
   | 'pr_open'
   | 'waiting_ci'
@@ -71,30 +78,33 @@ export type FactoryRunPhase = 'waiting' | 'in-flight' | 'parked' | 'held' | 'end
 
 export interface FactoryRunStateInfo {
   phase: FactoryRunPhase;
+  /** It holds one of the factory's `max_concurrent` slots. */
+  slot: boolean;
   /** Ended, and nobody needs to look at it (ended without a failure). */
   settled: boolean;
 }
 
 /** The one table of what each state means. A state without a row does not compile. */
 export const FACTORY_RUN_STATES = {
-  requested: { phase: 'waiting', settled: false },
-  queued: { phase: 'in-flight', settled: false },
-  triaging: { phase: 'in-flight', settled: false },
-  needs_info: { phase: 'parked', settled: false },
-  needs_spec: { phase: 'parked', settled: false },
-  working: { phase: 'in-flight', settled: false },
-  pr_open: { phase: 'in-flight', settled: false },
-  waiting_ci: { phase: 'in-flight', settled: false },
-  fixing: { phase: 'in-flight', settled: false },
-  reviewing: { phase: 'in-flight', settled: false },
-  merging: { phase: 'in-flight', settled: false },
-  waiting_human: { phase: 'parked', settled: false },
-  merged: { phase: 'ended', settled: true },
-  no_change: { phase: 'ended', settled: true },
-  done: { phase: 'ended', settled: true },
-  failed: { phase: 'ended', settled: false },
-  stopped: { phase: 'ended', settled: true },
-  on_hold: { phase: 'held', settled: false },
+  requested: { phase: 'waiting', slot: false, settled: false },
+  queued: { phase: 'in-flight', slot: true, settled: false },
+  triaging: { phase: 'in-flight', slot: true, settled: false },
+  needs_info: { phase: 'parked', slot: false, settled: false },
+  needs_spec: { phase: 'parked', slot: false, settled: false },
+  preparing: { phase: 'in-flight', slot: false, settled: false },
+  working: { phase: 'in-flight', slot: true, settled: false },
+  pr_open: { phase: 'in-flight', slot: true, settled: false },
+  waiting_ci: { phase: 'in-flight', slot: true, settled: false },
+  fixing: { phase: 'in-flight', slot: true, settled: false },
+  reviewing: { phase: 'in-flight', slot: true, settled: false },
+  merging: { phase: 'in-flight', slot: true, settled: false },
+  waiting_human: { phase: 'parked', slot: false, settled: false },
+  merged: { phase: 'ended', slot: false, settled: true },
+  no_change: { phase: 'ended', slot: false, settled: true },
+  done: { phase: 'ended', slot: false, settled: true },
+  failed: { phase: 'ended', slot: false, settled: false },
+  stopped: { phase: 'ended', slot: false, settled: true },
+  on_hold: { phase: 'held', slot: false, settled: false },
 } as const satisfies Record<FactoryRunState, FactoryRunStateInfo>;
 
 type StateTable = typeof FACTORY_RUN_STATES;
@@ -115,6 +125,10 @@ function statesIn<P extends FactoryRunPhase>(phase: P): readonly StatesIn<P>[] {
 
 /** Every state, in the table's order. */
 export const FACTORY_RUN_STATE_LIST: readonly FactoryRunState[] = ALL_STATES;
+/** The states that hold one of the factory's `max_concurrent` slots. */
+export const FACTORY_RUN_SLOT_STATES: readonly FactoryRunState[] = ALL_STATES.filter(
+  (state) => FACTORY_RUN_STATES[state].slot,
+);
 /** A sent issue waiting in the factory's queue. */
 export const FACTORY_RUN_WAITING_STATES = statesIn('waiting');
 /** A flow drives the run, and it holds a concurrency slot. */
@@ -253,7 +267,11 @@ export type FactoryRunFixedReasonKind =
    * offline) and waits to be resumed. Not an outcome: the run keeps its state
    * and step, and the reason is cleared when the thread runs again.
    */
-  | 'runner-interrupted';
+  | 'runner-interrupted'
+  /** A preparing run's worktree is being prepared (openspec worktree-setup-queue). */
+  | 'preparing'
+  /** A preparing run's worktree is ready: it waits for a free slot to start its agent. */
+  | 'preparing-ready';
 
 /** The text each fixed kind is stored as. Pinned by a test: changing one strands stored rows. */
 export const FACTORY_RUN_REASON_TEXT = {
@@ -272,6 +290,8 @@ export const FACTORY_RUN_REASON_TEXT = {
   'pr-closed': 'Its pull request was closed without a merge.',
   'pr-comments': 'pull request comments',
   'runner-interrupted': 'waiting for the runner',
+  preparing: 'preparing the worktree',
+  'preparing-ready': 'worktree ready, waiting for a free slot',
 } as const satisfies Record<FactoryRunFixedReasonKind, string>;
 
 /**
@@ -297,6 +317,8 @@ export const FACTORY_RUN_REASON_DELIVERY = {
   'pr-closed': false,
   'pr-comments': true,
   'runner-interrupted': false,
+  preparing: false,
+  'preparing-ready': false,
 } as const satisfies Record<FactoryRunFixedReasonKind, boolean>;
 
 /** What `isFactoryRunInDelivery` reads of a run. */
@@ -325,6 +347,7 @@ export function isFactoryRunInDelivery(run: FactoryRunDeliveryInput): boolean {
     case 'ci-blocked':
     case 'proof-failed-on-head':
     case 'account-limit':
+    case 'preparing-queued':
     case 'message':
       return false;
     default:
@@ -359,6 +382,8 @@ const PROOF_FAILED_ON_HEAD = 'Regression proof failed on the new head ';
  */
 export const ACCOUNT_LIMIT_WAIT = 'account usage limit';
 const ACCOUNT_LIMIT_UNTIL = `${ACCOUNT_LIMIT_WAIT} until `;
+const PREPARING_QUEUED = 'preparing the worktree, place ';
+const PREPARING_QUEUED_PATTERN = /^preparing the worktree, place (\d+) in the (.+) queue$/;
 
 /** Why a run stopped or waits. */
 export type FactoryRunReason =
@@ -369,6 +394,8 @@ export type FactoryRunReason =
   | { kind: 'proof-failed-on-head'; sha: string; finding: string }
   /** Its step's thread waits for the account usage limit to lift; `resetsAt` ISO 8601 or unknown. */
   | { kind: 'account-limit'; resetsAt: string | null }
+  /** A preparing run whose setup waits in its project's queue, at `position` (1-based). */
+  | { kind: 'preparing-queued'; queue: string; position: number }
   /** The server's own text (the flow's error, the merge queue's sentence): shown as written. */
   | { kind: 'message'; text: string };
 
@@ -410,6 +437,8 @@ export function encodeFactoryRunReason(reason: FactoryRunReason): string {
       return `${PROOF_FAILED_ON_HEAD}${reason.sha}: ${reason.finding}`;
     case 'account-limit':
       return reason.resetsAt ? `${ACCOUNT_LIMIT_UNTIL}${reason.resetsAt}` : ACCOUNT_LIMIT_WAIT;
+    case 'preparing-queued':
+      return `${PREPARING_QUEUED}${reason.position} in the ${reason.queue} queue`;
     default:
       return FACTORY_RUN_REASON_TEXT[reason.kind];
   }
@@ -424,6 +453,8 @@ export function decodeFactoryRunReason(text: string | null): FactoryRunReason | 
   if (text.startsWith(ACCOUNT_LIMIT_UNTIL)) {
     return accountLimitReason(text.slice(ACCOUNT_LIMIT_UNTIL.length));
   }
+  const queued = PREPARING_QUEUED_PATTERN.exec(text);
+  if (queued) return { kind: 'preparing-queued', position: Number(queued[1]), queue: queued[2] };
   const causes = ciBlockedCausesIn(text);
   if (causes) return { kind: 'ci-blocked', text, commit: ciBlockedCommitIn(text), causes };
   if (text.startsWith(PROOF_FAILED_ON_HEAD)) {

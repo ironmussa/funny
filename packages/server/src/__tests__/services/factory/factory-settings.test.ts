@@ -4,6 +4,7 @@ import type { FactoryFlowValidation } from '@funny/shared/contracts/factory';
 import { errAsync, okAsync } from 'neverthrow';
 
 import { createFactoryRunsRepository } from '../../../services/factory/runs/factory-runs.js';
+import { NO_FREE_SLOT } from '../../../services/factory/runs/index.js';
 import {
   createFactorySettingsService,
   type ValidateFactoryFlow,
@@ -180,6 +181,42 @@ describe('factory runs repository', () => {
     (await repo.updateInFlight(run.id, { state: 'merged' }))._unsafeUnwrap();
     expect((await repo.activeByIssue(factoryId, 42))._unsafeUnwrap()).toBeNull();
     expect((await repo.countActive(factoryId))._unsafeUnwrap()).toBe(0);
+  });
+
+  // Openspec worktree-setup-queue, D8/D9: a preparing run holds no slot, and
+  // takes one back only when the factory has a free slot.
+  test('a preparing run frees its slot and takes one back only when one is free', async () => {
+    const repo = runs();
+    (await settings().save('alice', 'p1', { enabled: true, maxConcurrent: 1 }))._unsafeUnwrap();
+    const factoryId = await makeFactory();
+    const a = (await repo.start({ factoryId, issueNumber: 1 }))._unsafeUnwrap();
+    (await repo.updateInFlight(a.id, { state: 'working' }))._unsafeUnwrap();
+    (
+      await repo.updateInFlight(a.id, {
+        state: 'preparing',
+        failureReason: 'preparing the worktree',
+      })
+    )._unsafeUnwrap();
+    expect((await repo.countActive(factoryId))._unsafeUnwrap()).toBe(0);
+    // A flow write cannot leave `preparing` for a slot state by itself.
+    expect((await repo.updateInFlight(a.id, { state: 'working' })).isErr()).toBe(true);
+
+    const b = (await repo.start({ factoryId, issueNumber: 2 }))._unsafeUnwrap();
+    (await repo.updateInFlight(b.id, { state: 'working' }))._unsafeUnwrap();
+    (
+      await repo.writePreparingReason(a.id, 'worktree ready, waiting for a free slot')
+    )._unsafeUnwrap();
+    expect((await repo.countPreparing(factoryId))._unsafeUnwrap()).toEqual({
+      preparing: 1,
+      ready: 1,
+    });
+    expect((await repo.takeSlotFromPreparing(factoryId, a.id))._unsafeUnwrap()).toBe(NO_FREE_SLOT);
+
+    (await repo.updateInFlight(b.id, { state: 'merged' }))._unsafeUnwrap();
+    expect((await repo.takeSlotFromPreparing(factoryId, a.id))._unsafeUnwrap()).toBe(true);
+    const [taken] = (await repo.list(factoryId))._unsafeUnwrap().filter((r) => r.id === a.id);
+    expect(taken).toMatchObject({ state: 'working', failureReason: null });
+    expect((await repo.countActive(factoryId))._unsafeUnwrap()).toBe(1);
   });
 
   test('update records state, step, pr and thread ids; completedAt on terminal', async () => {

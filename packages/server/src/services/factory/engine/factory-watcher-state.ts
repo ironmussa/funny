@@ -30,6 +30,7 @@ import type { ThreadRuntimeMode } from '../../thread-sandboxes/project-sandbox-s
 import { type FactoryFlow, type FactoryFlowError, type ResolvedAgent } from '../flow/index.js';
 import { type FactoryGithubPort } from '../github/index.js';
 import type { FactoryIncidentsRepository } from '../roles/index.js';
+import { readSetupStatusOnRunner } from '../runner-jobs/index.js';
 import {
   createFactoryRunsRepository,
   type AccountPause,
@@ -150,6 +151,14 @@ export interface FactoryWatcherDeps {
   proof?: FactoryFlowRunsDeps['proof'];
   /** Factory step override for tests; defaults to the enabler's runner. */
   steps?: FactoryFlowRunsDeps['steps'];
+  /** Setup status override for tests; with `prepareWorktrees`, the enabler's runner. */
+  setupStatus?: FactoryFlowRunsDeps['setupStatus'];
+  /**
+   * Prepare a run's implement worktree before it takes a slot (`preparing`,
+   * openspec worktree-setup-queue). The server turns it on; off in tests
+   * unless they give `setupStatus`.
+   */
+  prepareWorktrees?: boolean;
   /** The flows' concurrency gate (tests); default: database leases. */
   gate?: ConcurrencyGate;
   /** Schedule triggers repository override for tests; defaults to the database's. */
@@ -405,4 +414,19 @@ export function stageAgentOf(
   stage: FactoryOwnStage,
 ): Promise<Result<ResolvedAgent, string>> {
   return (d.stageAgent ?? factoryStageAgent)(factory, stage);
+}
+
+/**
+ * Where a held thread's setup stands on the enabler's runner: the test's
+ * override, else the runner when the host turned preparing on
+ * (`prepareWorktrees`, openspec worktree-setup-queue), else none, and runs
+ * launch their implement agent at once.
+ */
+export function setupStatusFor(d: FactoryWatcherDeps): FactoryFlowRunsDeps['setupStatus'] {
+  if (d.setupStatus) return d.setupStatus;
+  if (!d.prepareWorktrees) return undefined;
+  return async (userId, threadId) => {
+    const read = await readSetupStatusOnRunner(d.ports, userId, threadId);
+    return read.isOk() ? read.value : null;
+  };
 }

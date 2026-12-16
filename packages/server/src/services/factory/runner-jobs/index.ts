@@ -10,6 +10,8 @@ export {
   cancelRunnerJob,
   checkLaneConflictsOnRunner,
   pollRunnerJob,
+  readSetupStatusOnRunner,
+  type RunnerSetupStatus,
   startRunnerJob,
 } from './factory-runner-jobs.js';
 export {

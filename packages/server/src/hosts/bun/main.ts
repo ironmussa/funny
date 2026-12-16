@@ -450,5 +450,6 @@ async function startIssueFactory(
     browserEvents,
     reconcileFlowSetups: reconcileFactoryFlowSetups,
     resumeBlockedCi: (run) => runControl.resumeBlockedCi(run.factoryId, run.id).unwrapOr(false),
+    prepareWorktrees: true,
   });
 }

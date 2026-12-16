@@ -10,6 +10,7 @@
  * enabler (`scope.userId`): runner isolation holds here, once per attempt.
  */
 
+import { sleep } from '@funny/shared/async';
 import { factoryEffortLevelSchema, lintCleanupSource } from '@funny/shared/contracts/factory';
 
 import { log } from '../../../../lib/logger.js';
@@ -17,15 +18,18 @@ import { createRoleRunner, type RoleAgent, type RoleRunner } from '../../role-ru
 import {
   createAccountPausesRepository,
   createPrCommentsRepository,
+  NO_FREE_SLOT,
   noteGateOutcome,
   noteGateResolution,
 } from '../../runs/index.js';
 import { getWatchedFactory } from '../../settings/index.js';
+import { PREPARE_POLL_MS } from '../factory-action-provider/preparing.js';
 import type { FactoryContinuation } from '../factory-action-provider/shared.js';
 import type { FlowRunsContext, RunAttempt } from '../factory-flow-runs-provider.js';
 import {
   findLaunchedThread,
   followedUpSince,
+  readThreadStatus,
   recordApprovalMove,
   threadCompletedAt,
 } from '../factory-flow-runs-support.js';
@@ -35,6 +39,7 @@ import {
   lastThreadMessage,
   readLastTurn,
   roleThreadWait,
+  threadFailureReason,
   type InterruptionHooks,
   type WaitThread,
 } from '../factory-thread-waits.js';
@@ -44,7 +49,7 @@ import { runIssueOf, runPullRequestOf } from './build-github.js';
 import type { RunGates } from './gates.js';
 import type { StepCapabilities } from './index.js';
 import type { RunRecord } from './record.js';
-import type { RunThreads, StepRole } from './threads.js';
+import type { RunThreads, StepRole, WorktreePreparation } from './threads.js';
 
 /** The step capabilities of `attempt`, built once. */
 export function buildStepCapabilities(ctx: FlowRunsContext, attempt: RunAttempt): StepCapabilities {
@@ -278,6 +283,62 @@ function runThreadsOf(ctx: FlowRunsContext, attempt: RunAttempt, record: RunReco
             proof(userId, threadId).cancelProof?.(threadId, proofId),
         }
       : null,
+    preparation: continuation && deps.setupStatus ? worktreePreparationOf(ctx, attempt) : null,
+  };
+}
+
+/**
+ * A preparing run's held thread and slot (openspec worktree-setup-queue, D9):
+ * the thread's stored status, where its setup stands on the enabler's runner,
+ * and the run's compare-and-sets on `preparing`.
+ */
+function worktreePreparationOf(ctx: FlowRunsContext, attempt: RunAttempt): WorktreePreparation {
+  const { deps } = ctx;
+  const { job, scope } = attempt;
+  const runId = job.run.id;
+  const warn = (what: string, error: string) =>
+    log.warn(`Issue factory could not ${what} for a preparing run`, {
+      namespace: 'factory',
+      runId,
+      error,
+    });
+  return {
+    look: async (threadId) => {
+      const status = await readThreadStatus(threadId);
+      switch (status) {
+        case null:
+          return { kind: 'missing' };
+        case 'setting_up':
+          return {
+            kind: 'setting-up',
+            setup: (await deps.setupStatus?.(scope.userId, threadId)) ?? null,
+          };
+        case 'idle':
+          return { kind: 'ready' };
+        case 'failed':
+          return { kind: 'failed', reason: await threadFailureReason(threadId) };
+        default:
+          return { kind: 'started' };
+      }
+    },
+    note: async (reason) => {
+      const noted = await deps.runs.writePreparingReason(runId, reason);
+      if (noted.isErr()) warn('record why it waits', noted.error.message);
+    },
+    takeSlot: async () => {
+      const taken = await deps.runs.takeSlotFromPreparing(job.factory.id, runId);
+      if (taken.isErr()) {
+        warn('take a slot', taken.error.message);
+        return 'busy';
+      }
+      if (taken.value === NO_FREE_SLOT) return 'busy';
+      return taken.value ? 'taken' : 'gone';
+    },
+    adoptStarted: async () => {
+      const moved = await deps.runs.adoptStartedFromPreparing(runId);
+      if (moved.isErr()) warn('move to working', moved.error.message);
+    },
+    pause: (signal) => sleep(PREPARE_POLL_MS, signal),
   };
 }
 

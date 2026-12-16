@@ -18,9 +18,10 @@ import { resolveStepOptions, type ResolvedStepOptions } from '../../flow/index.j
 import { runStepOnRunner } from '../../runner-jobs/index.js';
 import { factoryRunLabel } from '../../runs/index.js';
 import type { createStacking } from '../factory-stacking.js';
-import type { StepCapabilities } from '../factory-step-capabilities/index.js';
+import type { StepCapabilities, WorktreePreparation } from '../factory-step-capabilities/index.js';
 import type { ThreadOutcome, WaitAfter } from '../factory-thread-waits.js';
 import type { ActionCore } from './core.js';
+import { isHeld, prepareHeldThread, PREPARING } from './preparing.js';
 import {
   CLOCK_SLACK_MS,
   DEFAULT_STEP_TIMEOUT_MS,
@@ -64,6 +65,130 @@ function applyStageNetworkPolicy(
   if (!check.ok) return check.reason;
   body.networkPolicy = stageNetwork;
   return null;
+}
+
+/** What the held implement thread of a preparing run uses of its step. */
+interface HeldThreadDeps {
+  threads: ThreadCapabilities['threads'];
+  record: ThreadCapabilities['record'];
+  threadIds: string[];
+  signal: AbortSignal;
+  recordThread: (threadId: string) => Promise<string>;
+  followUp: (
+    continuation: FactoryContinuation,
+    first: string,
+    opts: SpawnAgentOpts,
+    options: ResolvedStepOptions,
+    checkpoint?: Checkpoint,
+  ) => Promise<StepThread | ActionResult>;
+}
+
+/**
+ * A preparing run's held implement thread (openspec worktree-setup-queue, D9):
+ * whether this host prepares worktrees, starting one, and resuming one after
+ * an interruption.
+ */
+function heldThreadsOf(deps: HeldThreadDeps) {
+  const { threads } = deps;
+  const preparation = (): WorktreePreparation | null =>
+    threads.continuation ? threads.preparation : null;
+  const start = (
+    prep: WorktreePreparation,
+    threadId: string,
+    opts: SpawnAgentOpts,
+    options: ResolvedStepOptions,
+    checkpoint: Checkpoint,
+  ) =>
+    prepareHeldThread({
+      preparation: prep,
+      threadId,
+      threadIds: deps.threadIds,
+      signal: deps.signal,
+      checkpoint,
+      write: deps.record.write,
+      abandon: threads.abandon,
+      adopt: deps.recordThread,
+      start: () =>
+        threads.continuation
+          ? deps.followUp(threads.continuation, threadId, opts, options, checkpoint)
+          : Promise.resolve({ ok: false, error: 'The agent could not start: no follow-ups.' }),
+    });
+  return {
+    preparation,
+    start,
+    /** The launched thread as the step's (prepared first when it is held), or why it did not start. */
+    async afterLaunch(
+      launched: Awaited<ReturnType<typeof threads.launch>>,
+      prep: WorktreePreparation | null,
+      opts: SpawnAgentOpts,
+      options: ResolvedStepOptions,
+      checkpoint: Checkpoint,
+    ): Promise<StepThread | ActionResult> {
+      const threadId = launched.isOk() ? launched.value.threadId : undefined;
+      if (threadId && prep) return start(prep, threadId, opts, options, checkpoint);
+      if (threadId) {
+        await checkpoint({ phase: 'thread', threadId });
+        return { threadId: await deps.recordThread(threadId) };
+      }
+      await deps.record.write({ launchStartedAt: null });
+      return {
+        ok: false,
+        error: launched.isErr()
+          ? `The agent could not start: ${launched.error.message}`
+          : 'The agent could not start: the runner returned no thread.',
+      };
+    },
+    /**
+     * Go on preparing `threadId` after an interruption; null when this host
+     * does not prepare, or (`onlyHeld`, a thread found by its launch) it is not held.
+     */
+    async resume(
+      threadId: string,
+      opts: SpawnAgentOpts,
+      options: ResolvedStepOptions,
+      checkpoint: Checkpoint,
+      onlyHeld = false,
+    ): Promise<StepThread | ActionResult | null> {
+      const prep = preparation();
+      if (!prep || (onlyHeld && !(await isHeld(prep, threadId)))) return null;
+      return start(prep, threadId, opts, options, checkpoint);
+    },
+  };
+}
+
+/** The body a step's new thread is launched with. */
+function launchBody(
+  scope: ActionCore['scope'],
+  title: string,
+  base: { baseBranch?: string; baseFromRemote?: boolean },
+  opts: SpawnAgentOpts,
+  options: ResolvedStepOptions,
+): FactoryLaunchBody {
+  const own = options.thread === 'new';
+  const body: FactoryLaunchBody = {
+    projectId: scope.projectId,
+    title,
+    mode: scope.mode,
+    ...base,
+    source: 'factory',
+    prompt: prompted(opts),
+    ...stepAgentBody(options),
+  };
+  // A step on its own thread may only read: the runner holds it to that
+  // (its OS sandbox), whatever the agent tries; `plan` alone is a prompt.
+  if (own) {
+    body.readOnly = true;
+    return body;
+  }
+  // A worktree thread is created on the run's branch, so the thread, its
+  // worktree and the pull request share one branch. A step on its own
+  // thread is read-only and reads the branch from the remote instead.
+  // Required: every later step is refused on another branch (`expectedBranch`),
+  // so a thread put on one named from its title could never go on.
+  Object.assign(body, { branch: scope.branch, requireBranch: true });
+  // The implementing agent never starts without its setup (`node_modules`).
+  if (scope.mode === 'worktree') body.requireSetup = true;
+  return body;
 }
 
 /** The agent steps of a run, and where a worktree run's branch starts. */
@@ -190,6 +315,9 @@ export function createStepThreads(
     return { baseBranch: branch.value, baseFromRemote: true };
   }
 
+  // The held implement thread of a preparing run (openspec worktree-setup-queue).
+  const held = heldThreadsOf({ threads, record, threadIds, signal, recordThread, followUp });
+
   /** Start a new thread for this step, marked first so a crash in between is adopted. */
   async function launchNew(
     opts: SpawnAgentOpts,
@@ -202,42 +330,22 @@ export function createStepThreads(
     await checkpoint({ phase: 'launching', since });
     await record.write({ launchStartedAt: since });
     const own = options.thread === 'new';
-    const body: FactoryLaunchBody = {
-      projectId: scope.projectId,
-      title: titleOf(options),
-      mode: scope.mode,
-      ...base,
-      source: 'factory',
-      prompt: prompted(opts),
-      ...stepAgentBody(options),
-    };
-    // A worktree thread is created on the run's branch, so the thread, its
-    // worktree and the pull request share one branch. A step on its own
-    // thread is read-only and reads the branch from the remote instead.
-    // Required: every later step is refused on another branch (`expectedBranch`),
-    // so a thread put on one named from its title could never go on.
-    if (!own) Object.assign(body, { branch: scope.branch, requireBranch: true });
-    // A step on its own thread may only read: the runner holds it to that
-    // (its OS sandbox), whatever the agent tries; `plan` alone is a prompt.
-    if (own) body.readOnly = true;
+    const body = launchBody(scope, titleOf(options), base, opts, options);
+    // Its worktree is prepared before the run takes a slot (openspec
+    // worktree-setup-queue): the agent is held until the slot is taken.
+    const preparation = body.requireSetup ? held.preparation() : null;
+    if (preparation) body.holdAgent = true;
     const networkError = applyStageNetworkPolicy(body, own, core.flow.stages, options);
     if (networkError) {
       await record.write({ launchStartedAt: null });
       return { ok: false, error: networkError };
     }
-    const launched = await threads.launch(body);
-    const threadId = launched.isOk() ? launched.value.threadId : undefined;
-    if (threadId) {
-      await checkpoint({ phase: 'thread', threadId });
-      return { threadId: await recordThread(threadId) };
+    if (preparation) {
+      // The slot goes back while the worktree is prepared.
+      await record.write({ state: 'preparing', failureReason: PREPARING });
     }
-    await record.write({ launchStartedAt: null });
-    return {
-      ok: false,
-      error: launched.isErr()
-        ? `The agent could not start: ${launched.error.message}`
-        : 'The agent could not start: the runner returned no thread.',
-    };
+    const launched = await threads.launch(body);
+    return held.afterLaunch(launched, preparation, opts, options, checkpoint);
   }
 
   /** Record `threadId` in the display list unless a resumed step already did. */
@@ -252,14 +360,22 @@ export function createStepThreads(
   async function adoptCheckpoint(
     state: StepCheckpoint,
     checkpoint: Checkpoint,
+    opts: SpawnAgentOpts,
     options: ResolvedStepOptions,
-  ): Promise<StepThread | undefined> {
+  ): Promise<StepThread | ActionResult | undefined> {
     if (state.phase === 'thread') {
       return { threadId: await rememberThread(state.threadId), after: state.after };
+    }
+    if (state.phase === 'preparing') {
+      const resumed = await held.resume(state.threadId, opts, options, checkpoint);
+      return resumed ?? { threadId: await rememberThread(state.threadId) };
     }
     if (state.phase === 'launching') {
       const found = await threads.find(titlePrefixOf(options), state.since);
       if (!found) return undefined;
+      // A held thread its interrupted launch started: prepare it, as the launch would have.
+      const resumed = await held.resume(found, opts, options, checkpoint, true);
+      if (resumed) return resumed;
       await checkpoint({ phase: 'thread', threadId: found });
       return { threadId: await rememberThread(found) };
     }
@@ -286,7 +402,7 @@ export function createStepThreads(
     core.state.pendingLaunch = null;
     const saved = STEP_CHECKPOINT.safeParse(execution?.resume?.recorded.data);
     const adopted = saved.success
-      ? await adoptCheckpoint(saved.data, checkpoint, options)
+      ? await adoptCheckpoint(saved.data, checkpoint, opts, options)
       : undefined;
     if (adopted) return adopted;
     const first = threadIds[0];

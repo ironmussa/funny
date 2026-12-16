@@ -496,17 +496,32 @@ const MAX_FAILURE_CHARS = 300;
  * failed, and a usage limit could not be told from a crash.
  */
 async function dbReadFailure(threadId: string): Promise<string | null> {
+  const error = (await lastEventError(threadId, 'agent:result')) ?? (await setupFailure(threadId));
+  if (!error) return null;
+  return error.length > MAX_FAILURE_CHARS ? `${error.slice(0, MAX_FAILURE_CHARS - 1)}…` : error;
+}
+
+/** The `error` of the thread's newest `eventType` event, whitespace collapsed; null without one. */
+async function lastEventError(threadId: string, eventType: string): Promise<string | null> {
   const [row] = await db
     .select({ data: threadEvents.data })
     .from(threadEvents)
-    .where(and(eq(threadEvents.threadId, threadId), eq(threadEvents.eventType, 'agent:result')))
+    .where(and(eq(threadEvents.threadId, threadId), eq(threadEvents.eventType, eventType)))
     .orderBy(desc(threadEvents.createdAt))
     .limit(1);
   if (!row) return null;
   const parsed = parseStoredJson(AGENT_ERROR_SCHEMA, row.data, 'thread_events.data');
   const error = parsed.ok ? parsed.value.error.replace(/\s+/g, ' ').trim() : '';
-  if (!error) return null;
-  return error.length > MAX_FAILURE_CHARS ? `${error.slice(0, MAX_FAILURE_CHARS - 1)}…` : error;
+  return error || null;
+}
+
+/**
+ * Why a thread failed before any agent ran: its required worktree setup
+ * failed (the runner's failed `worktree:created`, openspec
+ * worktree-setup-queue, D5). Null otherwise.
+ */
+async function setupFailure(threadId: string): Promise<string | null> {
+  return lastEventError(threadId, 'worktree:created');
 }
 
 const ACCOUNT_LIMIT_RESULT_SCHEMA = z.object({
@@ -553,6 +568,9 @@ export async function readLastTurn(threadId: string): Promise<LastTurn | null> {
   const limit = thread.status === 'failed' ? await dbReadAccountLimit(threadId) : null;
   return { status: thread.status, accountLimit: limit !== null };
 }
+
+/** Why a thread failed, as `wait` reports it: its agent's error, else its setup's. */
+export const threadFailureReason = dbReadFailure;
 
 const dbReadOutput = async (threadId: string): Promise<string> =>
   (await lastThreadMessage(threadId)) ?? '';

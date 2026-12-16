@@ -206,6 +206,10 @@ export type FactoryLaunchBody = {
   branch?: string;
   /** Refuse the launch (409) when another worktree holds `branch`, never use another one. */
   requireBranch?: boolean;
+  /** A failed worktree setup fails the thread instead of starting its agent. */
+  requireSetup?: boolean;
+  /** Prepare the worktree and wait idle; the prompt is sent later as the first message. */
+  holdAgent?: boolean;
   /** The agent may only read (`threads.read_only`). */
   readOnly?: boolean;
   /** Outbound host allow-list enforced by the runner's OS sandbox (`stages.<step>.network`). */
@@ -246,6 +250,11 @@ export interface StepThread {
 export const STEP_CHECKPOINT = z.discriminatedUnion('phase', [
   /** A launch was being made since `since`; its thread may exist. */
   z.object({ phase: z.literal('launching'), since: z.string() }),
+  /**
+   * The run's held implement thread, its worktree being prepared before the
+   * run takes a slot (openspec worktree-setup-queue, D9).
+   */
+  z.object({ phase: z.literal('preparing'), threadId: z.string() }),
   /** A follow-up was being sent to `threadId` since `since`. */
   z.object({
     phase: z.literal('following-up'),

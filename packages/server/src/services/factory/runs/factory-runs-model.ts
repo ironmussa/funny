@@ -34,6 +34,7 @@ import {
   FACTORY_RUN_HELD_STATES,
   FACTORY_RUN_HOLDABLE_STATES,
   FACTORY_RUN_IN_FLIGHT_STATES,
+  FACTORY_RUN_SLOT_STATES,
   FACTORY_RUN_PARKED_BEFORE_WORK_STATES,
   FACTORY_RUN_PARKED_STATES,
   FACTORY_RUN_RETRYABLE_STATES,
@@ -221,6 +222,12 @@ export const QUEUE_TRANSITIONS = {
 export const IN_FLIGHT_STATES = FACTORY_RUN_IN_FLIGHT_STATES;
 
 /**
+ * States that hold a `max_concurrent` slot: every in-flight state but
+ * `preparing` (openspec worktree-setup-queue), from the vocabulary's table.
+ */
+export const SLOT_STATES = FACTORY_RUN_SLOT_STATES;
+
+/**
  * The gates after the pull request (change factory-agent-roles): a run enters
  * its review or its merge step only from a state in which it has a pull
  * request and a flow driving it, as a compare-and-set (`enterStage`). `merging`
@@ -260,18 +267,25 @@ export const FLOW_TRANSITIONS = {
   needs_info: ['triaging'],
   /** Triage found open product decisions: the spec stage starts. */
   needs_spec: ['triaging'],
-  working: IN_FLIGHT_STATES,
-  pr_open: IN_FLIGHT_STATES,
-  waiting_ci: IN_FLIGHT_STATES,
-  fixing: IN_FLIGHT_STATES,
-  reviewing: IN_FLIGHT_STATES,
-  merging: IN_FLIGHT_STATES,
+  /**
+   * Before the implement agent the run gives its slot up while its worktree is
+   * prepared (openspec worktree-setup-queue); a resumed run writes it again.
+   * It leaves `preparing` for `working` only through `takeSlotFromPreparing`,
+   * which checks for a free slot: no flow write goes from it to a slot state.
+   */
+  preparing: [...SLOT_STATES, 'preparing'],
+  working: SLOT_STATES,
+  pr_open: SLOT_STATES,
+  waiting_ci: SLOT_STATES,
+  fixing: SLOT_STATES,
+  reviewing: SLOT_STATES,
+  merging: SLOT_STATES,
   /** The flow parks the run when it ends, also after a step already parked it. */
   waiting_human: [...IN_FLIGHT_STATES, 'waiting_human'],
   /** The merge queue may land a member whose own flow parked it. */
   merged: [...IN_FLIGHT_STATES, 'waiting_human'],
-  no_change: IN_FLIGHT_STATES,
-  done: IN_FLIGHT_STATES,
+  no_change: SLOT_STATES,
+  done: SLOT_STATES,
   failed: IN_FLIGHT_STATES,
   /** A member stops a run that has not ended, wherever it is. */
   stopped: LIVE_STATES,

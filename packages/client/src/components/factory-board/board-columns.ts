@@ -42,6 +42,7 @@ const COLUMN_OF = {
   requested: 'queue',
   queued: 'queue',
   triaging: 'triage',
+  preparing: 'implementing',
   working: 'implementing',
   fixing: 'implementing',
   pr_open: 'pr',

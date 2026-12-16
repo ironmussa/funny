@@ -24,6 +24,7 @@ import {
   ACCOUNT_LIMIT_WAIT,
   accountLimitReason,
   encodeFactoryRunReason,
+  FACTORY_RUN_REASON_TEXT,
   RUNNER_INTERRUPTED_WAIT,
 } from '@funny/shared/contracts/factory-run-vocabulary';
 import { and, eq, inArray, isNull, like, or } from 'drizzle-orm';
@@ -53,6 +54,7 @@ import { inFlight, runReadOperations } from './factory-runs-reads.js';
 import { specOperations } from './factory-runs-spec.js';
 import {
   afterStateWrite,
+  countSlotHolders,
   NO_FREE_SLOT,
   refusedFlowWrite,
   updateFrom,
@@ -113,9 +115,12 @@ export function createFactoryRunsRepository(
 
     inFlight,
 
-    /** How many runs hold a concurrency slot (see `inFlight`). */
+    /**
+     * How many runs hold a concurrency slot: in flight but not `preparing`
+     * (openspec worktree-setup-queue, D8).
+     */
     countActive(factoryId: string): ResultAsync<number, FactoryRunsError> {
-      return inFlight(factoryId).map((rows) => rows.length);
+      return ResultAsync.fromPromise(countSlotHolders(factoryId), storage);
     },
 
     /**
@@ -131,6 +136,59 @@ export function createFactoryRunsRepository(
         if (started.isErr()) throw new Error(started.error.message);
         return started.value;
       });
+    },
+
+    /**
+     * A preparing run whose worktree is ready takes a slot and moves to
+     * `working` (openspec worktree-setup-queue, D9): a compare-and-set from
+     * `preparing` under `withFreeSlot`. `NO_FREE_SLOT` while the factory's
+     * slots are taken; false when the run is no longer preparing.
+     */
+    takeSlotFromPreparing(
+      factoryId: string,
+      runId: string,
+    ): ResultAsync<boolean | typeof NO_FREE_SLOT, FactoryRunsError> {
+      return withFreeSlot(factoryId, async () => {
+        const moved = await updateFrom(runId, { state: 'working', failureReason: null }, [
+          'preparing',
+        ]);
+        if (moved.isErr()) throw new Error(moved.error.message);
+        if (moved.value) await afterStateWrite(runId, { state: 'working' }, true);
+        return moved.value;
+      });
+    },
+
+    /**
+     * A preparing run whose agent already started (a runner that does not
+     * hold agents) moves to `working` without a slot check: a brief overshoot
+     * during a rollout, never a second agent.
+     */
+    adoptStartedFromPreparing(runId: string): ResultAsync<boolean, FactoryRunsError> {
+      return updateFrom(runId, { state: 'working', failureReason: null }, ['preparing']).andThen(
+        (moved) => afterStateWrite(runId, { state: 'working' }, moved),
+      );
+    },
+
+    /** Why a preparing run waits (its queue place, or ready), only while it is `preparing`. */
+    writePreparingReason(runId: string, reason: string): ResultAsync<boolean, FactoryRunsError> {
+      return updateFrom(runId, { failureReason: reason }, ['preparing']);
+    },
+
+    /** How many runs of `factoryId` are preparing, and how many of them are ready for a slot. */
+    countPreparing(
+      factoryId: string,
+    ): ResultAsync<{ preparing: number; ready: number }, FactoryRunsError> {
+      return ResultAsync.fromPromise(
+        db
+          .select({ reason: factoryRuns.failureReason })
+          .from(factoryRuns)
+          .where(and(eq(factoryRuns.factoryId, factoryId), eq(factoryRuns.state, 'preparing'))),
+        storage,
+      ).map((rows) => ({
+        preparing: rows.length,
+        ready: rows.filter((row) => row.reason === FACTORY_RUN_REASON_TEXT['preparing-ready'])
+          .length,
+      }));
     },
 
     /**

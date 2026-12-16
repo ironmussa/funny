@@ -2269,6 +2269,49 @@ describe('factory flow', () => {
     expect(github.merges).toBe(1);
   });
 
+  test('a run prepares its implement worktree with the agent held, then sends the prompt (worktree-setup-queue)', async () => {
+    const factoryId = await enableFactory();
+    const poll = fakePoll();
+    const base = fakeLauncher();
+    // The runner holds the implement agent: its thread waits idle with its worktree.
+    const launch = async (input: StartThreadInput): Promise<LaunchResult> => {
+      const launched = await base.launch(input);
+      if (launched.isOk() && input.body.holdAgent) {
+        seedThread(testDb.db, {
+          id: launched.value.threadId,
+          projectId: String(input.body.projectId),
+          userId: input.userId,
+          title: String(input.body.title),
+          status: 'idle',
+          source: 'factory',
+        });
+      }
+      return launched;
+    };
+    const followUps: Array<{ threadId: string; content: string }> = [];
+    await startWatcherWithProof({
+      ports,
+      github: fakeGithub('o/r', issue7, {}),
+      createPoll: poll.createPoll,
+      launch,
+      resolveRuntime,
+      waitThread: finishedThreads('completed'),
+      setupStatus: async () => ({ phase: 'done' }),
+      followUp: async (_userId, threadId, content) => {
+        followUps.push({ threadId, content });
+        return ok(undefined);
+      },
+    });
+    await poll.ticks[0]!();
+
+    const run = await eventually(factoryId, (r) => r.state === 'merged');
+    const [implement] = base.calls;
+    expect(implement!.body).toMatchObject({ holdAgent: true, requireSetup: true });
+    // Its prompt reached the held thread as its first message, once.
+    expect(followUps).toEqual([{ threadId: 't-1', content: String(implement!.body.prompt) }]);
+    expect(run.threadIds).toEqual(['t-1']);
+  });
+
   test("a merge cleans up the run's worktrees on the enabler's runner", async () => {
     const { factoryId, cleanups } = await runFlow({}, finishedThreads('completed'));
     await eventually(factoryId, (r) => r.state === 'merged');

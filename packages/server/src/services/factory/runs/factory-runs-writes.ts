@@ -32,7 +32,7 @@ import {
   REOPENABLE_STATES,
   QUEUE_TRANSITIONS,
   FLOW_TRANSITIONS,
-  IN_FLIGHT_STATES,
+  SLOT_STATES,
   type Row,
   type FactoryRunsError,
   type FactoryRunState,
@@ -88,9 +88,9 @@ export function updateFrom(
 /** A slot-taking write refused: the factory already runs `maxConcurrent` runs. */
 export const NO_FREE_SLOT = 'no-free-slot' as const;
 
-/** Runs of a factory holding a concurrency slot (`IN_FLIGHT_STATES`). */
+/** Runs of a factory holding a concurrency slot (`SLOT_STATES`: a preparing run holds none). */
 const holdsSlot = (factoryId: string): SQL =>
-  and(eq(factoryRuns.factoryId, factoryId), inArray(factoryRuns.state, [...IN_FLIGHT_STATES]))!;
+  and(eq(factoryRuns.factoryId, factoryId), inArray(factoryRuns.state, [...SLOT_STATES]))!;
 
 /** Per factory: the tail of the in-process chain that serializes slot-taking writes. */
 const slotLocks = new Map<string, Promise<unknown>>();
@@ -111,14 +111,19 @@ async function lockSlotsAcrossServers(factoryId: string): Promise<void> {
 }
 
 /** Whether the factory runs fewer runs than its stored `maxConcurrent`. */
+/** How many runs of `factoryId` hold a slot (`SLOT_STATES`). */
+export async function countSlotHolders(factoryId: string): Promise<number> {
+  const [active] = await db.select({ n: count() }).from(factoryRuns).where(holdsSlot(factoryId));
+  return Number(active?.n ?? 0);
+}
+
 async function hasFreeSlot(factoryId: string): Promise<boolean> {
   const [factory] = await db
     .select({ max: factorySettings.maxConcurrent })
     .from(factorySettings)
     .where(eq(factorySettings.id, factoryId));
   if (!factory) return false;
-  const [active] = await db.select({ n: count() }).from(factoryRuns).where(holdsSlot(factoryId));
-  return Number(active?.n ?? 0) < factory.max;
+  return (await countSlotHolders(factoryId)) < factory.max;
 }
 
 /**

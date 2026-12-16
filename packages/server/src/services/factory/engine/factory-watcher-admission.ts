@@ -129,13 +129,33 @@ export async function admitWork(
 
 async function freeSlots(w: FactoryWatcherContext, factory: WatchedFactory): Promise<number> {
   const active = await w.runs.countActive(factory.id);
-  if (active.isOk()) return factory.maxConcurrent - active.value;
+  const preparing = await w.runs.countPreparing(factory.id);
+  if (active.isOk() && preparing.isOk()) {
+    return admissionSlots(factory.maxConcurrent, active.value, preparing.value);
+  }
+  const error = active.isErr() ? active.error.message : preparing._unsafeUnwrapErr().message;
   log.warn('Issue factory could not read active runs', {
     namespace: 'factory',
     factoryId: factory.id,
-    error: active.error.message,
+    error,
   });
   return 0;
+}
+
+/**
+ * How many queued runs may be admitted now (openspec worktree-setup-queue,
+ * D10): a slot a ready preparing run will take is not free, and at most
+ * `max` runs prepare at once (slot holders plus preparing runs stay under
+ * twice `max`). Entering `preparing` never waits, so no run waits on another.
+ */
+export function admissionSlots(
+  max: number,
+  slotHolders: number,
+  preparing: { preparing: number; ready: number },
+): number {
+  const free = max - slotHolders - preparing.ready;
+  const budget = 2 * max - slotHolders - preparing.preparing;
+  return Math.max(0, Math.min(free, budget));
 }
 
 /** An admitted run whose flow is starting: whether its first agent started. */

@@ -131,6 +131,29 @@ export async function cancelRunnerJob(
   log.warn(`Issue factory could not stop ${what}`, { namespace: 'factory', path, error });
 }
 
+const SETUP_STATUS_ANSWER = z.object({
+  phase: z.enum(['creating', 'queued', 'running', 'done', 'failed', 'unknown']),
+  queue: z.string().optional(),
+  position: z.number().int().positive().optional(),
+});
+
+/** Where a thread's worktree preparation stands on its runner (`GET /api/threads/:id/setup-status`). */
+export type RunnerSetupStatus = z.infer<typeof SETUP_STATUS_ANSWER>;
+
+/**
+ * Read where the thread's worktree preparation stands on the enabler's runner
+ * (openspec worktree-setup-queue, D6), through the certified sink.
+ */
+export async function readSetupStatusOnRunner(
+  ports: RunnerPorts,
+  userId: string,
+  threadId: string,
+): Promise<Result<RunnerSetupStatus, string>> {
+  const path = `/api/threads/${encodeURIComponent(threadId)}/setup-status`;
+  const sent = await send(ports, userId, 'GET', path, null);
+  return sent.andThen((value) => answer(value, SETUP_STATUS_ANSWER, 'setup status'));
+}
+
 const LANE_CONFLICTS_ANSWER = z.discriminatedUnion('kind', [
   z.object({ kind: z.literal('unavailable'), reason: z.string() }),
   z.object({

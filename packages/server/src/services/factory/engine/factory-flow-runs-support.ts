@@ -32,7 +32,7 @@ import type { FactoryFlowContext, FactoryFlow, FactoryFlowError } from '../flow/
 import type { FactoryGithubPort, FactoryIssue } from '../github/index.js';
 import type { FactoryBatchesRepository } from '../landing/index.js';
 import { specMarkdown } from '../roles/index.js';
-import type { FactoryStepDeps } from '../runner-jobs/index.js';
+import type { FactoryStepDeps, RunnerSetupStatus } from '../runner-jobs/index.js';
 import {
   REOPENED_STEP,
   type AccountPausesRepository,
@@ -141,6 +141,11 @@ export interface FactoryFlowRunsDeps {
   proof?: (userId: string, threadId: string) => FactoryProofDeps;
   /** Factory steps (a flow's command, integrate) through the enabler's runner. */
   steps?: (userId: string) => FactoryStepDeps;
+  /**
+   * Where a thread's worktree preparation stands on the enabler's runner (a
+   * preparing run's queue place); null when the runner cannot say.
+   */
+  setupStatus?: (userId: string, threadId: string) => Promise<RunnerSetupStatus | null>;
   /** Tell the enabler a run waits for them; defaults to Web Push. */
   notify?: (userId: string, message: WaitingNotice) => Promise<NotifyOutcome>;
   /**
@@ -189,6 +194,15 @@ const LAUNCH_CLOCK_SLACK_MS = 60 * 1000;
 
 const slackBefore = (since: string) =>
   new Date(Date.parse(since) - LAUNCH_CLOCK_SLACK_MS).toISOString();
+
+/** The thread's stored status, or null when there is no such thread. */
+export async function readThreadStatus(threadId: string): Promise<string | null> {
+  const [row] = await db
+    .select({ status: threads.status })
+    .from(threads)
+    .where(eq(threads.id, threadId));
+  return row?.status ?? null;
+}
 
 export async function threadCompletedAt(threadId: string): Promise<string | null> {
   const [row] = await db

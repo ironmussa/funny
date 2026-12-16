@@ -20,6 +20,7 @@ const TONE_OF = {
   triaging: 'info',
   needs_info: 'warning',
   needs_spec: 'warning',
+  preparing: 'info',
   working: 'info',
   pr_open: 'info',
   waiting_ci: 'info',

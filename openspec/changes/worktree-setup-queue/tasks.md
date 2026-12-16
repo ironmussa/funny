@@ -25,11 +25,11 @@
 
 ## 5. Factory: `preparing` (shared, server)
 
-- [ ] 5.1 Add `preparing` with `slot` to `FACTORY_RUN_STATES` (every row gets `slot`), count slots by `slot` in `inFlight` / `hasFreeSlot` / `countActive`; add the reasons `preparing` (with place) and `preparing-ready` to the vocabulary and the run view; migration for `factory_runs.preparation`; update `docs/architecture/state-machines.md`; verify with tests: a preparing run frees its slot, its reason decodes with its place, it offers stop
-- [ ] 5.2 `launchNew` goes through `preparing` for a non-own worktree step (D9: CAS to `preparing`, launch with `holdAgent` + `requireSetup`, poll thread and setup status, ready, take a slot, send the prompt), journaled with `preparing` / `prepared-thread` checkpoints; verify with action-provider tests: slot free while setting up, waits for a slot when ready, setup failure fails the step with "Worktree setup failed: …", resume adopts the thread, an old runner (thread goes `running`) is adopted without a second prompt, own read-only and sandbox steps are unchanged
-- [ ] 5.3 `dbReadFailure` falls back to the latest failed `worktree:created`; verify with a test for the reason
-- [ ] 5.4 Admission (D10): ready preparing runs come off `freeSlots`, admission stops at `2 × max_concurrent` slot-holding + preparing; verify with admission tests for both rules
-- [ ] 5.5 Telemetry `factory.run.preparing.duration` and `factory.run.slot_wait.duration`; verify they are recorded in the action-provider tests' telemetry stub
+- [x] 5.1 Add `preparing` with `slot` to `FACTORY_RUN_STATES` (every row gets `slot`), count slots by `slot` in `inFlight` / `hasFreeSlot` / `countActive`; add the reasons `preparing` (with place) and `preparing-ready` to the vocabulary and the run view; the preparing reasons stored in `failure_reason` (no migration); update `docs/architecture/state-machines.md`; verify with tests: a preparing run frees its slot, its reason decodes with its place, it offers stop
+- [x] 5.2 `launchNew` goes through `preparing` for a non-own worktree step (D9: CAS to `preparing`, launch with `holdAgent` + `requireSetup`, poll thread and setup status, ready, take a slot, send the prompt), journaled with a `preparing` checkpoint; verified by `factory-preparing.test.ts` (queue place, ready then slot, setup failure reason, lost setup, an agent an older runner started is adopted without a slot check) and the watcher test that a held implement thread gets its prompt once
+- [x] 5.3 `dbReadFailure` falls back to the latest failed `worktree:created`; verify with a test for the reason
+- [x] 5.4 Admission (D10): ready preparing runs come off `freeSlots`, admission stops at `2 × max_concurrent` slot-holding + preparing; verify with admission tests for both rules
+- [x] 5.5 Telemetry `factory.run.preparing.duration` and `factory.run.slot_wait.duration`; verify they are recorded in the action-provider tests' telemetry stub
 
 ## 6. Factory: stopped / on-hold runs merged outside (server)
 

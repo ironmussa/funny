@@ -78,6 +78,7 @@ import type {
   RunThreads,
   StepCapabilities,
   StepRole,
+  WorktreePreparation,
 } from './index.js';
 
 /**
@@ -190,6 +191,7 @@ function threadsOfHost(deps: StepTestHost): RunThreads {
     role: roleRunner,
     steps: deps.steps ?? null,
     proof: deps.proof ?? null,
+    preparation: deps.preparation ?? null,
   };
 }
 
@@ -403,6 +405,8 @@ export interface StepTestHost {
   proof?: FactoryProofDeps;
   /** Factory steps (a flow's command, integrate) start/poll through the runner. */
   steps?: FactoryStepDeps;
+  /** A preparing run's held thread and slot (openspec worktree-setup-queue); none: no preparing. */
+  preparation?: WorktreePreparation;
   /**
    * The merge queue (openspec factory-integration D2): when `merge` leads a
    * batch of the merge group, the members are tested and merged with it.

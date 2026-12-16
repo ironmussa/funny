@@ -98,6 +98,7 @@ export function factoryRunStateLabel(t: TFunction, state: FactoryRun['state']): 
     triaging: t('factory.state.triaging', 'Triaging'),
     needs_info: t('factory.state.needsInfo', 'Needs info'),
     needs_spec: t('factory.state.needsSpec', 'Needs a spec'),
+    preparing: t('factory.state.preparing', 'Preparing'),
     working: t('factory.state.working', 'Working'),
     pr_open: t('factory.state.prOpen', 'PR open'),
     waiting_ci: t('factory.state.waitingCi', 'Waiting for CI'),
@@ -400,6 +401,7 @@ const SECTION_OF: Record<FactoryRun['state'], FactoryQueueSection> = {
   needs_spec: 'waiting',
   queued: 'active',
   triaging: 'active',
+  preparing: 'active',
   working: 'active',
   pr_open: 'active',
   waiting_ci: 'active',
@@ -585,6 +587,9 @@ export function isFactoryRunWaitingInStep(run: Pick<FactoryRun, 'state' | 'reaso
  * with no wording of its own (the server's own text, a blocked CI verdict) is
  * shown as the server wrote it.
  */
+// One case per reason kind of the contract: its size is the contract's, and a
+// kind without a case must not compile (`unknownReason`).
+// fallow-ignore-next-line complexity
 export function factoryRunReasonText(t: TFunction, reason: FactoryRunReason): string {
   switch (reason.kind) {
     case 'no-review':
@@ -610,6 +615,14 @@ export function factoryRunReasonText(t: TFunction, reason: FactoryRunReason): st
       return t('factory.reason.runnerInterrupted', 'Waiting for the runner to resume its agent');
     case 'account-limit':
       return accountLimitText(t, reason.resetsAt);
+    case 'preparing':
+      return t('factory.reason.preparing', 'Preparing the worktree');
+    case 'preparing-queued':
+      return t('factory.reason.preparingQueued', 'Preparing the worktree ({{place}} in queue)', {
+        place: ordinalPlace(reason.position),
+      });
+    case 'preparing-ready':
+      return t('factory.reason.preparingReady', 'Worktree ready, waiting for a free slot');
     case 'merge-rounds-spent':
     case 'stacked':
     case 'merge-queue':
@@ -623,6 +636,13 @@ export function factoryRunReasonText(t: TFunction, reason: FactoryRunReason): st
     default:
       return unknownReason(t, reason);
   }
+}
+
+/** 1st, 2nd, 3rd, 4th… of a queue place. */
+function ordinalPlace(n: number): string {
+  const tens = n % 100;
+  if (tens >= 11 && tens <= 13) return `${n}th`;
+  return `${n}${['th', 'st', 'nd', 'rd'][n % 10] ?? 'th'}`;
 }
 
 /**
@@ -700,6 +720,21 @@ const REASON_DETAIL = {
     t(
       'factory.reasonDetail.accountLimit',
       "The account that runs this factory's agents reached its usage limit while the agent worked on this step. The run keeps its step and its work: the factory continues the agent when the limit resets, or when you choose Resume now.",
+    ),
+  preparing: (t) =>
+    t(
+      'factory.reasonDetail.preparing',
+      "The run's worktree is being prepared (its setup commands, such as installing dependencies) before its agent starts. It holds no agent slot meanwhile.",
+    ),
+  'preparing-queued': (t) =>
+    t(
+      'factory.reasonDetail.preparingQueued',
+      "The run's setup waits for a place in its project's queue on the runner, so heavy setups do not all run at once. It holds no agent slot meanwhile.",
+    ),
+  'preparing-ready': (t) =>
+    t(
+      'factory.reasonDetail.preparingReady',
+      "The run's worktree is ready. Its agent starts as soon as one of the factory's slots frees.",
     ),
   stacked: storedText,
   'merge-queue': storedText,

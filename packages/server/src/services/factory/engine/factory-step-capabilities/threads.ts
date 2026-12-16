@@ -34,6 +34,38 @@ export interface AgentOptionSources {
   stageAgents(): Promise<FactoryStageAgents>;
 }
 
+/**
+ * What a preparing run sees of its held implement thread (openspec
+ * worktree-setup-queue, D9): still being set up (and where its setup stands
+ * on the runner), ready (`idle` with its worktree), already started (a runner
+ * that does not hold agents), failed (and why), or gone.
+ */
+export type PreparationLook =
+  | {
+      kind: 'setting-up';
+      setup: { phase: string; queue?: string; position?: number } | null;
+    }
+  | { kind: 'ready' }
+  | { kind: 'started' }
+  | { kind: 'failed'; reason: string | null }
+  | { kind: 'missing' };
+
+/** A preparing run's worktree, held thread and slot. */
+export interface WorktreePreparation {
+  look(threadId: string): Promise<PreparationLook>;
+  /** Say why the run waits (its queue place, or ready), only while it is `preparing`. */
+  note(reason: string): Promise<void>;
+  /**
+   * Take a slot and move to `working` (a compare-and-set from `preparing`):
+   * `busy` while every slot is taken, `gone` when the run is no longer preparing.
+   */
+  takeSlot(): Promise<'taken' | 'busy' | 'gone'>;
+  /** Move to `working` without a slot check: its agent already started (an older runner). */
+  adoptStarted(): Promise<void>;
+  /** Wait before the next look (rejects or returns early when `signal` aborts). */
+  pause(signal: AbortSignal): Promise<void>;
+}
+
 /** The run's threads, as the enabler's. */
 export interface RunThreads {
   /** Start a thread on the enabler's runner. */
@@ -64,4 +96,10 @@ export interface RunThreads {
   steps: FactoryStepDeps | null;
   /** The regression proof on the runner; null: not on this host. */
   proof: FactoryProofDeps | null;
+  /**
+   * Prepare the implement thread's worktree before taking a slot (a `worktree`
+   * run); null: the implement agent starts at once (no follow-ups or no
+   * setup status on this host).
+   */
+  preparation: WorktreePreparation | null;
 }

@@ -108,6 +108,7 @@ import {
   type FactoryWatcherDeps,
   type LaunchMode,
   type TickHolds,
+  setupStatusFor,
   stageAgentOf,
 } from './factory-watcher-state.js';
 import { enterTickPhase, runTick } from './factory-watcher-tick.js';
@@ -162,6 +163,7 @@ export async function startFactoryWatcher(d: FactoryWatcherDeps): Promise<void> 
   // The flows' callbacks reach the context, made right after them.
   const flows = createFactoryFlowRuns({
     steps,
+    setupStatus: setupStatusFor(d),
     runs: repository,
     github: d.github,
     launch: launchFor(d),

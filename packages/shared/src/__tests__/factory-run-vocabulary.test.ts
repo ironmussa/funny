@@ -28,6 +28,7 @@ import {
   type FactoryRunFixedReasonKind,
   type FactoryRunReason,
   type FactoryRunState,
+  FACTORY_RUN_SLOT_STATES,
 } from '../contracts/factory-run-vocabulary.js';
 
 const sorted = (states: readonly FactoryRunState[]) => [...states].sort();
@@ -48,6 +49,7 @@ describe('the state table', () => {
       sorted([
         'queued',
         'triaging',
+        'preparing',
         'working',
         'pr_open',
         'waiting_ci',
@@ -71,6 +73,12 @@ describe('the state table', () => {
       ...FACTORY_RUN_ENDED_STATES,
     ];
     expect(sorted(phases)).toEqual(sorted(FACTORY_RUN_STATE_LIST));
+  });
+
+  test('every in-flight state but preparing holds a slot (worktree-setup-queue)', () => {
+    expect(sorted(FACTORY_RUN_SLOT_STATES)).toEqual(
+      sorted(FACTORY_RUN_IN_FLIGHT_STATES.filter((state) => state !== 'preparing')),
+    );
   });
 
   test('settled is ended without a failure', () => {
@@ -99,6 +107,8 @@ describe('the reason codec', () => {
       'pr-closed': 'Its pull request was closed without a merge.',
       'pr-comments': 'pull request comments',
       'runner-interrupted': 'waiting for the runner',
+      preparing: 'preparing the worktree',
+      'preparing-ready': 'worktree ready, waiting for a free slot',
     });
   });
 
@@ -147,6 +157,16 @@ describe('the reason codec', () => {
     ).toEqual({ kind: 'proof-failed-on-head', sha: '0a1b2c3', finding: 'no regression test' });
   });
 
+  test('a preparing run waiting in its queue keeps its place through the codec', () => {
+    const reason: FactoryRunReason = { kind: 'preparing-queued', queue: 'setup', position: 2 };
+    const text = encodeFactoryRunReason(reason);
+    expect(text).toBe('preparing the worktree, place 2 in the setup queue');
+    expect(decodeFactoryRunReason(text)).toEqual(reason);
+    expect(decodeFactoryRunReason('worktree ready, waiting for a free slot')).toEqual({
+      kind: 'preparing-ready',
+    });
+  });
+
   test('reads unknown text as the server’s own message, and nothing as null', () => {
     expect(decodeFactoryRunReason('The flow "x" could not be loaded: gone')).toEqual({
       kind: 'message',
@@ -172,6 +192,7 @@ describe('the controls a run offers', () => {
   test.each<[FactoryRunState, FactoryRunControl[]]>([
     ['requested', ['stop']],
     ['queued', ['stop']],
+    ['preparing', ['stop']],
     ['working', ['stop']],
     ['merging', ['stop']],
     ['needs_info', ['retry', 'stop', 'hold']],

@@ -14,6 +14,7 @@ import {
   isWaitingOn,
   RUNNER_CRASH_LOOP_REASON,
   signalThreadTerminal,
+  threadFailureReason,
   WAKE_GRACE_MS,
   type InterruptionHistory,
   type InterruptionHooks,
@@ -641,6 +642,35 @@ describe('factory thread waits over the database', () => {
     const outcome = await waits('t1', controller.signal);
     return outcome.status === 'cancelled' ? null : outcome.status;
   }
+
+  test('a thread failed by its required worktree setup says why (worktree-setup-queue)', async () => {
+    testDb.db.update(testDb.schema.threads).set({ status: 'failed' }).run();
+    testDb.db
+      .insert(testDb.schema.threadEvents)
+      .values({
+        id: 'ev-setup',
+        threadId: 't1',
+        eventType: 'worktree:created',
+        data: JSON.stringify({
+          ok: false,
+          branch: 'b',
+          steps: [],
+          error: 'Worktree setup failed: "bun install": timed out',
+        }),
+        createdAt: finishedAt,
+      })
+      .run();
+    const controller = new AbortController();
+    const outcome = await createThreadWaits({
+      now: () => Date.parse(finishedAt) + 1_000,
+      sleep: async () => controller.abort(),
+    })('t1', controller.signal);
+    expect(outcome).toEqual({
+      status: 'failed',
+      reason: 'The agent thread failed: Worktree setup failed: "bun install": timed out',
+    });
+    expect(await threadFailureReason('t1')).toBe('Worktree setup failed: "bun install": timed out');
+  });
 
   test('a message still in the queue holds a finished thread', async () => {
     seedMessageQueue(testDb.db, { threadId: 't1' });

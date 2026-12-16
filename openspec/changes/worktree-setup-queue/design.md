@@ -57,21 +57,23 @@ The factory reads a setup failure through `dbReadFailure`, falling back to the l
 
 ### D8. Run state `preparing`, slot-free, in the vocabulary
 
-`FACTORY_RUN_STATES.preparing = { phase: 'in-flight', settled: false, slot: false }`; every other row gets `slot` (true for in-flight states). Slot counting (`inFlight` / `hasFreeSlot` / `countActive`) counts states with `slot: true` instead of excluding phases, so one table decides it. Keeping the `in-flight` phase means a flow still drives the run: the board's phase columns, stop, and `offeredFactoryRunControls` treat it as in flight without new phase handling. New column `factory_runs.preparation` (JSON, migration): `{ threadId, phase: 'setting_up' | 'ready', queue?, position?, readyAt? }`, written only by the preparing step with compare-and-sets on `state = 'preparing'`. `decodeFactoryRunReason` gets the reasons `preparing` (with queue place) and `preparing-ready`; the run view carries them like any other reason. State machine doc (`docs/architecture/state-machines.md`) gets the new transitions.
+`FACTORY_RUN_STATES.preparing = { phase: 'in-flight', settled: false, slot: false }`; every other row gets `slot` (true for in-flight states). Slot counting (`inFlight` / `hasFreeSlot` / `countActive`) counts states with `slot: true` instead of excluding phases, so one table decides it. Keeping the `in-flight` phase means a flow still drives the run: the board's phase columns, stop, and `offeredFactoryRunControls` treat it as in flight without new phase handling. No new column: a preparing run keeps where it stands in its stored reason (`failure_reason`, which already says why a run waits and is compared in SQL): the fixed reasons `preparing` and `preparing-ready` and the encoded `preparing-queued` (queue and place). Ready runs are counted by that text (`countPreparing`). `decodeFactoryRunReason` reads them, and the run view carries them like any other reason. State machine doc (`docs/architecture/state-machines.md`) gets the new transitions.
 
 ### D9. The implement launch through `preparing`
 
 In `launchNew`, for a non-own step on a `worktree` scope (the run's first thread on its branch; a follow-up step never creates one), before `threads.launch`:
 
-1. Compare-and-set the run from its in-flight state to `preparing` (frees the slot), checkpoint `{ phase: 'preparing' }`.
-2. Launch the thread with the step's body (its prompt included) plus `holdAgent: true` and `requireSetup: true`; a runner that knows `holdAgent` neither stores nor sends that prompt. Checkpoint `{ phase: 'prepared-thread', threadId }`.
+1. Compare-and-set the run from its in-flight state to `preparing` (frees the slot), checkpoint later (step 2).
+2. Launch the thread with the step's body (its prompt included) plus `holdAgent: true` and `requireSetup: true`; a runner that knows `holdAgent` neither stores nor sends that prompt. Checkpoint `{ phase: 'preparing', threadId }`.
 3. Poll every 5 s: the thread row (`setting_up` / `idle` / `failed`) and, while `setting_up`, the runner's setup status (D6) to write `preparation.position`. `failed` → the step fails with the thread's failure (D5). `idle` → `preparation.phase = 'ready'`, `readyAt`. `unknown` for 2 polls, or the runner offline past the existing runner-interruption grace → the step fails ("the runner restarted while preparing the worktree"), and a retry starts over.
 4. Ready: take a slot with `withFreeSlot` + compare-and-set `preparing → working`; when there is none, wait and try again (every 5 s, woken on slot release in this process).
 5. Send the step's prompt as the thread's first message (`sendFactoryFollowUp`, with the step's agent options) and continue as a launched step (`thread` checkpoint, `after` = the follow-up).
 
-Resume after a server restart adopts the `preparing` / `prepared-thread` checkpoints (no second thread). Stop on a preparing run stops the thread and frees nothing (it holds no slot). The step's existing staleness clock starts at step 5, so a long queue never times the agent out.
+Resume after a server restart adopts the `preparing` checkpoint (or a held thread found by an interrupted `launching` one) (no second thread). Stop on a preparing run stops the thread and frees nothing (it holds no slot). The step's existing staleness clock starts at step 5, so a long queue never times the agent out.
 
 _Alternatives:_ (a) release the slot while the normal thread is `setting_up` and let its agent start at once: `max_concurrent` becomes soft. (b) A separate runner "prepare worktree" job, then a thread adopting the worktree: needs worktree adoption and a second checkout record; `holdAgent` reuses the idle-thread path instead.
+
+The host turns preparing on (`prepareWorktrees` on the watcher, set by the server's Bun host): the capability `threads.preparation` is null without a `setupStatus` port, so tests and hosts without it launch as before. The pause between looks is the capability's `pause` (5 s), so tests run it at once.
 
 ### D10. Admission order and the preparing budget
 
@@ -97,4 +99,4 @@ Runner: span `command.queue.wait` (attrs `queue`, `position`, `limit`, `cancelle
 
 ## Migration Plan
 
-One additive migration (`factory_runs.preparation`, nullable). Deploy the runner first, then the server; the order is safe either way (an old runner ignores `holdAgent`, see Risks; an old server never sends it). Rollback: redeploy the previous builds; a run left `preparing` by a rolled-back server is a state the old server does not know — the migration's down path is not needed, but before rollback stop or let preparing runs finish (documented in the runbook).
+No migration. Deploy the runner first, then the server; the order is safe either way (an old runner ignores `holdAgent`, see Risks; an old server never sends it). Rollback: redeploy the previous builds; a run left `preparing` by a rolled-back server is a state the old server does not know — the migration's down path is not needed, but before rollback stop or let preparing runs finish (documented in the runbook).

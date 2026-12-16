@@ -37,6 +37,7 @@ const RUN_STAGE = {
   queued: null,
   // The triage agent reads the issue; the run's own threads have not started.
   triaging: null,
+  preparing: 'in_progress',
   working: 'in_progress',
   fixing: 'in_progress',
   pr_open: 'in_progress',

@@ -923,7 +923,9 @@ function sessionControlActions(set: SetPanelState, get: GetPanelState) {
     setSessionStatus: (status, error = null) =>
       set((state) => ({
         sessionStatus: status,
-        sessionError: error ?? state.sessionError,
+        // A session that became ready has no error: an older failed open
+        // must not stay painted over the live page.
+        sessionError: status === 'ready' ? null : (error ?? state.sessionError),
       })),
 
     toggleShowTestIds: () => set((state) => ({ showTestIds: !state.showTestIds })),

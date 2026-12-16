@@ -242,6 +242,14 @@ describe('browser panel thread sessions', () => {
     expect(store().dialog).toBeNull();
   });
 
+  test('a session that becomes ready clears the error of an earlier failed open', () => {
+    useBrowserPanelStore.setState({ sessionId: 'thread:t1', sessionThreadId: 't1' });
+    store().setSessionStatus('disconnected', "Could not install agent-browser's Chrome");
+    expect(store().sessionError).toContain('Could not install');
+    store().setSessionStatus('ready', null);
+    expect(store().sessionError).toBeNull();
+  });
+
   test('switching sessions resets controller and dialog', async () => {
     await store().attachThreadSession('t1');
     store().setSessionController('thread:t1', 'user');

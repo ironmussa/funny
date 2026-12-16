@@ -84,7 +84,8 @@
     "./ci-blocked-cause": "./src/ci-blocked-cause.ts",
     "./thread-id": "./src/thread-id.ts",
     "./tool-output": "./src/tool-output.ts",
-    "./job-kinds": "./src/job-kinds.ts"
+    "./job-kinds": "./src/job-kinds.ts",
+    "./worktree-state": "./src/worktree-state.ts"
   },
   "scripts": {
     "test": "bun test"

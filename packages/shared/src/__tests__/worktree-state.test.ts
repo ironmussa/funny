@@ -1,0 +1,74 @@
+import { describe, expect, test } from 'bun:test';
+
+import {
+  allowsWorktreeAction,
+  decideWorktreeState,
+  worktreeActions,
+  worktreeMissingMessage,
+  type WorktreeStateFacts,
+} from '../worktree-state.js';
+
+const gone: WorktreeStateFacts = {
+  checkoutExists: false,
+  localBranchExists: false,
+  remoteBranchExists: false,
+  headCommit: null,
+  commitExists: false,
+  inBase: false,
+};
+
+describe('decideWorktreeState', () => {
+  test.each([
+    ['checkout exists', { checkoutExists: true }, 'present', false, false],
+    ['branch kept locally', { localBranchExists: true }, 'restorable', false, false],
+    ['branch only on origin', { remoteBranchExists: true }, 'restorable', false, true],
+    ['nothing recorded', {}, 'unknown', false, false],
+    [
+      'head in base',
+      { headCommit: 'abc', commitExists: true, inBase: true },
+      'integrated',
+      false,
+      false,
+    ],
+    ['head not in base', { headCommit: 'abc', commitExists: true }, 'lost', true, false],
+    ['head no longer in the repository', { headCommit: 'abc' }, 'lost', false, false],
+  ] as const)('%s → %s', (_name, facts, state, recoverable, remoteOnly) => {
+    expect(decideWorktreeState({ ...gone, ...facts })).toEqual({ state, recoverable, remoteOnly });
+  });
+});
+
+describe('worktreeActions', () => {
+  test('each state offers its actions, the primary first', () => {
+    expect(worktreeActions({ state: 'present', recoverable: false })).toEqual([]);
+    expect(worktreeActions({ state: 'restorable', recoverable: false })).toEqual([
+      'restore',
+      'archive',
+    ]);
+    expect(worktreeActions({ state: 'integrated', recoverable: false })).toEqual([
+      'archive',
+      'continue',
+    ]);
+    expect(worktreeActions({ state: 'lost', recoverable: true })).toEqual([
+      'recover',
+      'continue',
+      'archive',
+    ]);
+    expect(worktreeActions({ state: 'lost', recoverable: false })).toEqual(['continue', 'archive']);
+    expect(worktreeActions({ state: 'unknown', recoverable: false })).toEqual([
+      'continue',
+      'archive',
+    ]);
+  });
+
+  test('restore is refused once the branch is gone', () => {
+    expect(allowsWorktreeAction({ state: 'integrated', recoverable: false }, 'restore')).toBe(
+      false,
+    );
+  });
+});
+
+test('the missing-worktree message does not say who removed it', () => {
+  const message = worktreeMissingMessage('/w/feat');
+  expect(message).toContain('/w/feat');
+  expect(message).not.toMatch(/outside funny|branch/i);
+});

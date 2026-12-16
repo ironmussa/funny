@@ -187,6 +187,13 @@ export interface CreateWorktreeOptions {
    * usual resolution when the remote has no such branch.
    */
   fromRemote?: boolean;
+  /**
+   * Create the worktree at this folder instead of picking one from the branch
+   * name: a worktree restored where its thread expects it (missing-worktree-state).
+   * It must be a direct child of the project's worktree base and must not
+   * exist. A stale registration of a folder that is gone is pruned first.
+   */
+  worktreePath?: string;
 }
 
 /** How long the fetch of a remote base may take before the last known ref is used. */
@@ -264,7 +271,11 @@ export function createWorktree(
   branchName: string,
   baseBranch?: string,
   onProgress?: SetupProgressFn,
-  { reuseExistingBranch = false, fromRemote = false }: CreateWorktreeOptions = {},
+  {
+    reuseExistingBranch = false,
+    fromRemote = false,
+    worktreePath: givenPath,
+  }: CreateWorktreeOptions = {},
 ): ResultAsync<string, DomainError> {
   return ResultAsync.fromPromise(
     (async () => {
@@ -318,7 +329,9 @@ export function createWorktree(
       if (!safeBranchDir || safeBranchDir === '.' || safeBranchDir === '..') {
         throw badRequest('Invalid branch name after sanitization');
       }
-      const worktreePath = pickWorktreePath(base, safeBranchDir);
+      const worktreePath = givenPath
+        ? await claimGivenWorktreePath(projectPath, givenPath)
+        : pickWorktreePath(base, safeBranchDir);
 
       // Pre-register the worktree path as safe so subsequent git commands
       // inside the worktree don't fail due to ownership mismatch.
@@ -438,6 +451,21 @@ function pickWorktreePath(base: string, safeBranchDir: string): string {
     candidate = `${first}-${suffix}`;
   }
   return candidate;
+}
+
+/**
+ * `givenPath` as the folder of a new worktree: inside the project's worktree
+ * base, not on disk. Registrations whose folder is gone (the stale one of this
+ * path included) are pruned, or git would refuse the path and the branch.
+ */
+async function claimGivenWorktreePath(projectPath: string, givenPath: string): Promise<string> {
+  const outside = assertWorktreeInProjectBase(projectPath, givenPath);
+  if (outside) throw outside;
+  if (existsSync(givenPath)) {
+    throw badRequest(`${givenPath} already exists; funny does not replace a folder`);
+  }
+  await gitWrite(['worktree', 'prune'], { cwd: projectPath, reject: false });
+  return resolve(givenPath);
 }
 
 /**

@@ -192,6 +192,19 @@ export {
 } from './worktree.js';
 
 export {
+  forgetThreadHead,
+  isCommitInBase,
+  readThreadWorktreeFacts,
+  recordThreadHead,
+  recreateBranch,
+  threadHeadRef,
+  worktreeCheckoutExists,
+  THREAD_HEAD_REF_PREFIX,
+  type ThreadWorktreeFacts,
+  type ThreadWorktreeTarget,
+} from './thread-worktree-facts.js';
+
+export {
   compareBranchWithDefault,
   protectedLocalChanges,
   protectedStatusLines,

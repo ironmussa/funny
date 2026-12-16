@@ -1,0 +1,87 @@
+/**
+ * The worktree state of a worktree thread (openspec `missing-worktree-state`):
+ * whether its checkout exists and, when it does not, what happened to its
+ * work and what the user can do. The runner reads the facts from the
+ * repository; this module decides the state and the actions it offers, for
+ * the runner and the client alike. Browser-safe: no Node imports.
+ */
+
+export const WORKTREE_STATES = ['present', 'restorable', 'integrated', 'lost', 'unknown'] as const;
+
+export type WorktreeStateKind = (typeof WORKTREE_STATES)[number];
+
+/** What the runner read from the repository (see `readThreadWorktreeFacts` in `@funny/core/git`). */
+export interface WorktreeStateFacts {
+  checkoutExists: boolean;
+  localBranchExists: boolean;
+  remoteBranchExists: boolean;
+  headCommit: string | null;
+  commitExists: boolean;
+  inBase: boolean;
+}
+
+/** A worktree thread's state, as the runner answers it. */
+export interface WorktreeState {
+  state: WorktreeStateKind;
+  worktreePath: string | null;
+  branch: string | null;
+  baseBranch: string | null;
+  /** The branch's last known commit (`integrated`, `lost`). */
+  headCommit: string | null;
+  /** `lost` only: the commit is still in the repository and Recover commits can bring it back. */
+  recoverable: boolean;
+  /** `restorable` only: the branch is only on `origin`; a restore creates it locally. */
+  remoteOnly: boolean;
+}
+
+/** The actions the notice offers, in order; the first is the primary one. */
+export type WorktreeAction = 'restore' | 'recover' | 'continue' | 'archive';
+
+/** The decided part of a {@link WorktreeState}. */
+export type WorktreeStateDecision = Pick<WorktreeState, 'state' | 'recoverable' | 'remoteOnly'>;
+
+/** The state the facts mean (the table of design D1). */
+export function decideWorktreeState(facts: WorktreeStateFacts): WorktreeStateDecision {
+  if (facts.checkoutExists) return { state: 'present', recoverable: false, remoteOnly: false };
+  if (facts.localBranchExists || facts.remoteBranchExists) {
+    return { state: 'restorable', recoverable: false, remoteOnly: !facts.localBranchExists };
+  }
+  if (!facts.headCommit) return { state: 'unknown', recoverable: false, remoteOnly: false };
+  if (facts.commitExists && facts.inBase) {
+    return { state: 'integrated', recoverable: false, remoteOnly: false };
+  }
+  return { state: 'lost', recoverable: facts.commitExists, remoteOnly: false };
+}
+
+/** The actions a state offers (spec: "The composer is replaced by a notice"). */
+export function worktreeActions(
+  state: Pick<WorktreeState, 'state' | 'recoverable'>,
+): WorktreeAction[] {
+  switch (state.state) {
+    case 'present':
+      return [];
+    case 'restorable':
+      return ['restore', 'archive'];
+    case 'integrated':
+      return ['archive', 'continue'];
+    case 'lost':
+      return state.recoverable ? ['recover', 'continue', 'archive'] : ['continue', 'archive'];
+    case 'unknown':
+      return ['continue', 'archive'];
+  }
+}
+
+/** Whether the action may run from the state (the runner refuses it otherwise). */
+export function allowsWorktreeAction(
+  state: Pick<WorktreeState, 'state' | 'recoverable'>,
+  action: WorktreeAction,
+): boolean {
+  return worktreeActions(state).includes(action);
+}
+
+/** The refusal of a git request or a follow-up for a thread whose checkout is missing. */
+export function worktreeMissingMessage(worktreePath: string | null | undefined): string {
+  return worktreePath
+    ? `This thread's worktree no longer exists at ${worktreePath}.`
+    : "This thread's worktree no longer exists.";
+}

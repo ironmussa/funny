@@ -143,6 +143,8 @@ export interface FactoryWatcherDeps {
   cleanupMerged?: (userId: string, threadIds: string[]) => Promise<void>;
   /** "No change" cleanup override for tests; defaults to `cleanupFactoryWorktrees` keeping unsaved work. */
   cleanupUnchanged?: (userId: string, threadIds: string[]) => Promise<KeptWorktree[]>;
+  /** Merged-outside cleanup override for tests; defaults to the enabler's runner, keeping unsaved work. */
+  cleanupMergedOutside?: (userId: string, threadIds: string[]) => Promise<void>;
   /** Notification override for tests; defaults to Web Push. */
   notify?: (userId: string, message: WaitingNotice) => Promise<NotifyOutcome>;
   /** Flow loader override for tests; defaults to the default branch, then the built-ins. */
@@ -267,6 +269,23 @@ export async function reportBlocked(
       error: errorMessage(cause),
     }),
   );
+}
+
+/**
+ * Remove the worktrees of a stopped or on-hold run merged outside the factory,
+ * keeping the ones with uncommitted changes or unpushed commits.
+ */
+export function cleanupMergedOutsideFor(
+  d: FactoryWatcherDeps,
+  userId: string,
+  threadIds: string[],
+): Promise<void> {
+  return d.cleanupMergedOutside
+    ? d.cleanupMergedOutside(userId, threadIds)
+    : cleanupFactoryWorktrees(d.ports, userId, threadIds, d.browserEvents, {
+        keepUnsaved: true,
+        reason: 'merged',
+      }).then(() => undefined);
 }
 
 /** Remove a merged run's worktrees: the test override, else on the enabler's runner. */

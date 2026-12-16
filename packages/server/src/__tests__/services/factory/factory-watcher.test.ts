@@ -3263,6 +3263,7 @@ describe('factory operator controls', () => {
     const launcher = fakeLauncher();
     const github = fakeGithub('o/r', opts.issues ?? issue7, opts.github);
     const cleanups: Array<{ userId: string; threadIds: string[] }> = [];
+    const mergedOutside: Array<{ userId: string; threadIds: string[] }> = [];
     await startWatcherWithProof({
       ports,
       github,
@@ -3274,6 +3275,9 @@ describe('factory operator controls', () => {
       cleanupMerged: async (userId, threadIds) => {
         cleanups.push({ userId, threadIds });
       },
+      cleanupMergedOutside: async (userId, threadIds) => {
+        mergedOutside.push({ userId, threadIds });
+      },
       notify: async () => undefined,
       activities: {
         recordServerActivity: async (spec, outcome) => {
@@ -3284,7 +3288,7 @@ describe('factory operator controls', () => {
       steps: upToDateSteps,
       runsPushedCommits: opts.runsPushedCommits,
     });
-    return { poll, launcher, github, cleanups, recorded };
+    return { poll, launcher, github, cleanups, recorded, mergedOutside };
   }
 
   /** A run that parked a minute ago (its `completedAt` is when it parked). */
@@ -3578,6 +3582,73 @@ describe('factory operator controls', () => {
     ]);
     // The superseded run itself does not change.
     expect((await runById(stopped.id)).state).toBe('stopped');
+  });
+
+  // Openspec worktree-setup-queue, D11: a stopped or on-hold run is not closed
+  // by its pull request, but its worktree is removed once a person merged it.
+  describe('worktrees of runs merged outside the factory', () => {
+    async function endedWithWorktree(factoryId: string, state: 'stopped' | 'on_hold', pr: number) {
+      const threadId = `t-${state}`;
+      seedThread(testDb.db, {
+        id: threadId,
+        projectId: 'p1',
+        userId: 'alice',
+        mode: 'worktree',
+        worktreePath: `/wt/${threadId}`,
+      });
+      const run = await seedRun(factoryId, state, [threadId]);
+      await createFactoryRunsRepository().update(run.id, {
+        prUrl: `https://github.com/o/r/pull/${pr}`,
+      });
+      return run;
+    }
+
+    test('a stopped and an on-hold run merged by a person lose their worktrees, not their state', async () => {
+      const factoryId = await enableFactory();
+      const stopped = await endedWithWorktree(factoryId, 'stopped', 21);
+      const held = await endedWithWorktree(factoryId, 'on_hold', 22);
+      const { poll, mergedOutside } = await watch({
+        issues: [],
+        github: { prStates: { 21: 'merged', 22: 'merged' } },
+      });
+
+      await poll.ticks[0]!();
+
+      expect(mergedOutside).toEqual(
+        expect.arrayContaining([
+          { userId: 'alice', threadIds: ['t-stopped'] },
+          { userId: 'alice', threadIds: ['t-on_hold'] },
+        ]),
+      );
+      expect((await runById(stopped.id)).state).toBe('stopped');
+      expect((await runById(held.id)).state).toBe('on_hold');
+    });
+
+    test('an open or closed pull request leaves the worktree', async () => {
+      const factoryId = await enableFactory();
+      await endedWithWorktree(factoryId, 'stopped', 23);
+      const { poll, mergedOutside } = await watch({
+        issues: [],
+        github: { prStates: { 23: 'closed' } },
+      });
+      await poll.ticks[0]!();
+      expect(mergedOutside).toEqual([]);
+    });
+
+    test('a run whose worktrees are gone is not looked at', async () => {
+      const factoryId = await enableFactory();
+      const run = await seedRun(factoryId, 'stopped', ['t-gone']);
+      seedThread(testDb.db, { id: 't-gone', projectId: 'p1', userId: 'alice' });
+      await createFactoryRunsRepository().update(run.id, {
+        prUrl: 'https://github.com/o/r/pull/24',
+      });
+      const { poll, mergedOutside } = await watch({
+        issues: [],
+        github: { prStates: { 24: 'merged' } },
+      });
+      await poll.ticks[0]!();
+      expect(mergedOutside).toEqual([]);
+    });
   });
 
   test('a parked run whose pull request was closed without a merge is stopped, saying so', async () => {

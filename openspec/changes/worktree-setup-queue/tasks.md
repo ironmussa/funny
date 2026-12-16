@@ -33,7 +33,7 @@
 
 ## 6. Factory: stopped / on-hold runs merged outside (server)
 
-- [ ] 6.1 Second pass of the parked sweep (D11) over stopped and on-hold runs with a pull request and a remaining worktree, at most 10 per tick; verify with watcher tests: merged → cleanup with `keepUnsaved`, open or closed → nothing, a run without a remaining worktree is not looked at, its state does not change
+- [x] 6.1 Second pass of the parked sweep (D11) over stopped and on-hold runs with a pull request and a remaining worktree, at most 10 per tick; verify with watcher tests: merged → cleanup with `keepUnsaved`, open or closed → nothing, a run without a remaining worktree is not looked at, its state does not change
 
 ## 7. Docs and checks
 

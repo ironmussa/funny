@@ -35,6 +35,7 @@ import { type WatchedFactory } from '../settings/index.js';
 import { runsPushedCommits } from './factory-thread-waits.js';
 import {
   cleanupMergedFor,
+  cleanupMergedOutsideFor,
   closeSupersededFor,
   type FactoryWatcherContext,
 } from './factory-watcher-state.js';
@@ -56,6 +57,55 @@ export async function reconcileParked(
   const parked = await w.runs.awaitingPullRequest(factory.id);
   if (parked.isErr()) return;
   for (const run of parked.value) await reconcileRun(w, factory, repo, run);
+  await cleanUpMergedOutside(w, factory, repo);
+}
+
+/** At most this many ended runs are looked at per tick. */
+const MERGED_OUTSIDE_BATCH = 10;
+/** A run whose worktrees were kept (unsaved work) is looked at again after this long. */
+const MERGED_OUTSIDE_RECHECK_MS = 60 * 60 * 1000;
+/** When each ended run's pull request was last read, by run id. */
+const mergedOutsideChecks = new Map<string, number>();
+
+/**
+ * Remove the worktrees of stopped or on-hold runs whose pull request a person
+ * merged outside the factory (openspec worktree-setup-queue, D11), keeping any
+ * with uncommitted changes or unpushed commits. The run's state does not
+ * change. Best effort: an unreadable pull request or an offline runner leaves
+ * them for a later tick.
+ */
+async function cleanUpMergedOutside(
+  w: FactoryWatcherContext,
+  factory: WatchedFactory,
+  repo: string,
+): Promise<void> {
+  const ended = await w.runs.endedWithWorktrees(factory.id, MERGED_OUTSIDE_BATCH * 3);
+  if (ended.isErr()) return;
+  const now = Date.now();
+  const due = ended.value
+    .filter((run) => now - (mergedOutsideChecks.get(run.id) ?? 0) >= MERGED_OUTSIDE_RECHECK_MS)
+    .slice(0, MERGED_OUTSIDE_BATCH);
+  for (const run of due) {
+    if (w.stopped) return;
+    mergedOutsideChecks.set(run.id, now);
+    const number = prNumberOf(run.prUrl);
+    if (number === null) continue;
+    const pr = await w.deps.github.pullRequests.prState({
+      repo,
+      number,
+      userId: factory.userId,
+      projectId: factory.projectId,
+    });
+    if (pr.isErr() || pr.value !== 'merged') continue;
+    log.info('Issue factory removes the worktrees of a run merged outside the factory', {
+      namespace: 'factory',
+      factoryId: factory.id,
+      runId: run.id,
+      state: run.state,
+      pullRequest: number,
+    });
+    await cleanupMergedOutsideFor(w.deps, factory.userId, threadsOf(run));
+  }
 }
 
 /** A parked run whose pull request head needs its proof on GitHub. */

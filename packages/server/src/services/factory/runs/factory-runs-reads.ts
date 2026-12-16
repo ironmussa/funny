@@ -10,7 +10,7 @@ import { and, desc, eq, gte, inArray, isNotNull, like, notInArray, or, sql } fro
 import { ResultAsync } from 'neverthrow';
 
 import { db } from '../../../db/index.js';
-import { factoryRuns, factorySettings } from '../../../db/schema.js';
+import { factoryRuns, factorySettings, threads } from '../../../db/schema.js';
 import {
   storage,
   toView,
@@ -47,6 +47,45 @@ export const inFlight = (factoryId: string): ResultAsync<FactoryRunView[], Facto
       ),
     storage,
   ).map((rows) => rows.map(toView));
+
+/**
+ * Stopped or on-hold runs with a pull request whose threads still have a
+ * worktree on disk (openspec worktree-setup-queue, D11): the ones a merge
+ * outside the factory may have left behind. At most `limit`, newest first.
+ */
+function endedWithWorktrees(
+  factoryId: string,
+  limit: number,
+): ResultAsync<FactoryRunView[], FactoryRunsError> {
+  return ResultAsync.fromPromise(
+    (async () => {
+      const rows = await db
+        .select()
+        .from(factoryRuns)
+        .where(
+          and(
+            eq(factoryRuns.factoryId, factoryId),
+            inArray(factoryRuns.state, ['stopped', 'on_hold']),
+            isNotNull(factoryRuns.prUrl),
+          ),
+        )
+        .orderBy(desc(factoryRuns.startedAt));
+      const runs = rows.map(toView);
+      const ids = [...new Set(runs.flatMap((run) => run.threadIds))];
+      if (ids.length === 0) return [];
+      const withWorktree = new Set(
+        (
+          await db
+            .select({ id: threads.id })
+            .from(threads)
+            .where(and(inArray(threads.id, ids), isNotNull(threads.worktreePath)))
+        ).map((row) => row.id),
+      );
+      return runs.filter((run) => run.threadIds.some((id) => withWorktree.has(id))).slice(0, limit);
+    })(),
+    storage,
+  );
+}
 
 /** The repository's reads of runs: lists, lookups and counts. */
 export function runReadOperations() {
@@ -241,6 +280,8 @@ export function runReadOperations() {
     },
 
     /** The parked runs of a factory that may still close by their pull request (`awaitsPullRequest`). */
+    endedWithWorktrees,
+
     awaitingPullRequest(factoryId: string): ResultAsync<FactoryRunView[], FactoryRunsError> {
       return ResultAsync.fromPromise(
         db

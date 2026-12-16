@@ -10,7 +10,8 @@
  * its Chrome for Testing on first use under `~/.funny/provider-tools/agent-browser`
  * (agent-browser installs into `$HOME/.agent-browser/browsers`, so the
  * download runs with `HOME` pointed there). The download is reported as a
- * `browser.install` activity; when it fails, `agent-browser doctor` output is
+ * `browser.install` activity, unless a system Chrome or Chromium is installed,
+ * which is used instead; when it fails, `agent-browser doctor` output is
  * attached to the error.
  */
 
@@ -109,10 +110,45 @@ export function findInstalledChrome(
   return null;
 }
 
+/** Where an installed Google Chrome or Chromium usually lives, most preferred first. */
+function systemChromeCandidates(
+  platform: NodeJS.Platform,
+  env: NodeJS.ProcessEnv = process.env,
+): string[] {
+  if (platform === 'darwin') {
+    return [
+      '/Applications/Google Chrome.app/Contents/MacOS/Google Chrome',
+      '/Applications/Chromium.app/Contents/MacOS/Chromium',
+    ];
+  }
+  if (platform === 'win32') {
+    return [env.PROGRAMFILES, env['PROGRAMFILES(X86)'], env.LOCALAPPDATA].flatMap((dir) =>
+      dir ? [join(dir, 'Google', 'Chrome', 'Application', 'chrome.exe')] : [],
+    );
+  }
+  return [
+    '/usr/bin/google-chrome-stable',
+    '/usr/bin/google-chrome',
+    '/opt/google/chrome/chrome',
+    '/usr/bin/chromium',
+    '/usr/bin/chromium-browser',
+  ];
+}
+
+/** The first system Chrome that exists, or null. */
+export function findSystemChrome(
+  fs: InstallFs = realFs,
+  platform: NodeJS.Platform = process.platform,
+): string | null {
+  return systemChromeCandidates(platform).find((path) => fs.exists(path)) ?? null;
+}
+
 export interface InstallDeps {
   binary: () => string | null;
   /** `FUNNY_AGENT_BROWSER_CHROME`: a Chrome to use instead of downloading one. */
   configuredChrome: () => string | undefined;
+  /** A Chrome installed on the machine, used before downloading one. */
+  systemChrome: () => string | null;
   run: (
     binary: string,
     args: string[],
@@ -127,6 +163,7 @@ export interface InstallDeps {
 const realDeps = (): InstallDeps => ({
   binary: resolveAgentBrowserBinary,
   configuredChrome: () => process.env.FUNNY_AGENT_BROWSER_CHROME || undefined,
+  systemChrome: () => findSystemChrome(),
   run: (binary, args, env, timeout) =>
     execute(binary, args, { env, timeout, reject: false, skipPool: true }),
   fs: realFs,
@@ -182,6 +219,16 @@ export function installAgentBrowser(
       }
       const installed = findInstalledChrome(deps.toolsDir, deps.fs);
       if (installed) return okAsync({ binary, chrome: installed });
+      // The download is 199 MB and can time out; a Chrome already on the
+      // machine does the same job.
+      const system = deps.systemChrome();
+      if (system) {
+        log.info('agent-browser uses the system Chrome', {
+          namespace: 'agent-browser',
+          chrome: system,
+        });
+        return okAsync({ binary, chrome: system });
+      }
 
       const activity = deps.begin({
         kind: 'browser.install',

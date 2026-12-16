@@ -10,6 +10,7 @@ import type { ProcessResult } from '@funny/core/git';
 import type { ActivityHandle } from '../../services/activity-tracker.js';
 import {
   findInstalledChrome,
+  findSystemChrome,
   installAgentBrowser,
   versionMismatch,
   type InstallDeps,
@@ -58,6 +59,7 @@ function deps(
     activity,
     binary: () => '/bin/agent-browser',
     configuredChrome: () => undefined,
+    systemChrome: () => null,
     toolsDir: TOOLS,
     fs,
     run: async (_binary, args, env) => {
@@ -104,6 +106,16 @@ describe('findInstalledChrome', () => {
     ]);
     expect(findInstalledChrome(TOOLS, fs, 'linux')).toBe(`${BROWSERS}/chrome-159.0.8154.59/chrome`);
     expect(findInstalledChrome(TOOLS, fakeFs([]), 'linux')).toBeNull();
+  });
+});
+
+describe('findSystemChrome', () => {
+  test('finds an installed Google Chrome or Chromium', () => {
+    expect(findSystemChrome(fakeFs(['/usr/bin/google-chrome-stable']), 'linux')).toBe(
+      '/usr/bin/google-chrome-stable',
+    );
+    expect(findSystemChrome(fakeFs(['/usr/bin/chromium']), 'linux')).toBe('/usr/bin/chromium');
+    expect(findSystemChrome(fakeFs([]), 'linux')).toBeNull();
   });
 });
 
@@ -172,6 +184,26 @@ describe('installAgentBrowser', () => {
     d.configuredChrome = () => '/missing/chrome';
     expect((await installAgentBrowser('u1', d))._unsafeUnwrapErr().message).toContain(
       'FUNNY_AGENT_BROWSER_CHROME does not exist',
+    );
+  });
+
+  test('a system Chrome is used instead of downloading one', async () => {
+    const d = deps(fakeFs([]), {
+      '--version': version,
+      install: { stdout: '', stderr: 'operation timed out', exitCode: 1 },
+    });
+    d.systemChrome = () => '/usr/bin/google-chrome-stable';
+    const result = await installAgentBrowser('u1', d);
+    expect(result._unsafeUnwrap().chrome).toBe('/usr/bin/google-chrome-stable');
+    expect(d.calls.map((c) => c[0])).toEqual(['--version']);
+    expect(d.activity.kind).toBeNull();
+  });
+
+  test('a Chrome agent-browser already downloaded wins over the system one', async () => {
+    const d = deps(fakeFs([`${BROWSERS}/chrome-159.0.8154.59/chrome`]), { '--version': version });
+    d.systemChrome = () => '/usr/bin/google-chrome-stable';
+    expect((await installAgentBrowser('u1', d))._unsafeUnwrap().chrome).toBe(
+      `${BROWSERS}/chrome-159.0.8154.59/chrome`,
     );
   });
 });

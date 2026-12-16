@@ -7,8 +7,6 @@ import { cn } from '@/lib/utils';
 import { clientComposition } from '@/platform/client-composition';
 import { useBrowserPanelStore } from '@/stores/browser-panel-store';
 
-import { AgentActionEffects } from './AgentActionEffects';
-import { AgentPointer } from './AgentPointer';
 import { BrowserSessionCanvas } from './BrowserSessionCanvas';
 import { InspectOverlay } from './InspectOverlay';
 import { NativeBrowserViewport } from './NativeBrowserViewport';
@@ -118,7 +116,6 @@ function ActiveBrowserViewport() {
   const viewport = useBrowserPanelStore((s) => s.viewport);
   const inspectActive = useBrowserPanelStore((s) => s.inspectActive);
   // Only a live session has a pointer; a disconnected one keeps its last spot.
-  const sessionLive = useBrowserPanelStore((s) => s.sessionStatus === 'ready');
   const nativeTarget = useNativeEmbeddedTarget();
 
   const overlayRef = useRef<HTMLDivElement | null>(null);
@@ -180,13 +177,6 @@ function ActiveBrowserViewport() {
           tool={tool}
         />
       </div>
-
-      {!userControls && sessionLive && sessionId && (
-        <>
-          <AgentActionEffects sessionId={sessionId} viewport={viewport} />
-          <AgentPointer sessionId={sessionId} viewport={viewport} />
-        </>
-      )}
     </div>
   );
 }

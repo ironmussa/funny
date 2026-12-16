@@ -26,7 +26,6 @@ mock.module('@/components/browser-panel/InspectOverlay', () => ({ InspectOverlay
 
 import { BrowserViewport } from '@/components/browser-panel/BrowserViewport';
 import { useBrowserPanelStore } from '@/stores/browser-panel-store';
-import { useBrowserPointerStore } from '@/stores/browser-pointer-store';
 
 // The proof and pre-push run these files together under `bun test --parallel`; on a
 // loaded machine a first render (cold module load) ran well past the 5 s default.
@@ -95,15 +94,8 @@ describe('browser viewport control and annotations', () => {
     expect(canvas.parentElement).toHaveClass('visible');
   });
 
-  test("hides the agent's pointer once the session disconnects", () => {
-    act(() =>
-      useBrowserPointerStore.getState().setPointer('thread:t1', { x: 5, y: 5, kind: 'click' }),
-    );
+  test('draws no agent pointer of its own: the page draws it (openspec agent-browser-engine, D13)', () => {
     render(<BrowserViewport />);
-    expect(screen.getByTestId('browser-agent-pointer')).toBeInTheDocument();
-
-    act(() => useBrowserPanelStore.setState({ sessionStatus: 'disconnected' }));
     expect(screen.queryByTestId('browser-agent-pointer')).not.toBeInTheDocument();
-    act(() => useBrowserPointerStore.setState({ bySession: {} }));
   });
 });

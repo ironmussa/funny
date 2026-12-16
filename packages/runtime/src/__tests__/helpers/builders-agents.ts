@@ -7,11 +7,10 @@ import { EventEmitter } from 'node:events';
 
 import type { IAgentProcess } from '@funny/core/agents';
 import { ChromeSession } from '@funny/core/chrome';
-import type { Page } from 'playwright';
 
 import type { AgentMcpServerEntry } from '../../services/agent-startup/load-mcp-servers.js';
-import type { BrowserHost, BrowserTab } from '../../services/browser-automation/browser-host.js';
 import { RefGenerations } from '../../services/browser-automation/snapshot-refs.js';
+import type { AgentBrowserSession } from '../../services/browser-engine/agent-browser-engine.js';
 import type { BrowserSession } from '../../services/browser-session-manager.js';
 import { DownloadRecords } from '../../services/browser-session/downloads.js';
 
@@ -69,30 +68,31 @@ export function expectHttpMcpEntry(entry: AgentMcpServerEntry | undefined): {
 
 // ── Browser automation ─────────────────────────────────────────
 
-/**
- * A `BrowserHost` exposing only `members`. The real one owns a live Chromium
- * process behind a private constructor, so it cannot be built in a unit test.
- */
-export function fakeBrowserHost(members: Partial<BrowserHost> = {}): BrowserHost {
-  // SAFETY: session-manager tests never launch Chromium; the code under test only
-  // reaches the host members each test passes in `members` (port, closeTab, pageWebSocketUrl).
+/** An agent-browser engine record of a headless session, with `overrides`. */
+export function buildAgentBrowserSession(
+  overrides: Partial<AgentBrowserSession> = {},
+): AgentBrowserSession {
   return {
-    kind: 'headless',
-    desktopInstanceId: undefined,
-    pageWebSocketUrl: () => undefined,
-    ...members,
-  } as BrowserHost;
-}
-
-/** A Playwright `Page` exposing only `members`; the code under test must not reach others. */
-function fakePage(members: Partial<Page> = {}): Page {
-  // SAFETY: Playwright's Page is a large live-browser interface; these tests only
-  // store the page on a tab and never drive it beyond the members passed in.
-  return members as Page;
-}
-
-export function buildBrowserTab(overrides: Partial<BrowserTab> = {}): BrowserTab {
-  return { page: fakePage(), targetId: 't', ephemeralContext: null, ...overrides };
+    sessionId: 'panel-1',
+    userId: 'u1',
+    threadId: null,
+    url: 'about:blank',
+    persistent: true,
+    daemon: 's1',
+    user: { userId: 'u1' },
+    flags: [],
+    readOnly: false,
+    targetId: 't',
+    backgroundTargets: [],
+    cdpUrl: 'ws://127.0.0.1:9300/devtools/browser/b',
+    mode: 'headless',
+    desktopInstanceId: null,
+    panelAttached: true,
+    lastHeartbeat: 0,
+    lastAgentActivity: 0,
+    lastUserActivity: 0,
+    ...overrides,
+  };
 }
 
 /** A real (never connected) `ChromeSession` whose chosen members are test doubles. */
@@ -100,7 +100,10 @@ export function stubChromeSession(members: Partial<ChromeSession> = {}): ChromeS
   return stubMethods(new ChromeSession(), members);
 }
 
-/** A panel-owned browser session with every required field defaulted. */
+/**
+ * A panel-owned browser session with every required field defaulted; its tab
+ * is a headless agent-browser session (`buildAgentBrowserSession`).
+ */
 export function buildBrowserSession(overrides: Partial<BrowserSession> = {}): BrowserSession {
   return {
     sessionId: 'panel-1',
@@ -109,10 +112,9 @@ export function buildBrowserSession(overrides: Partial<BrowserSession> = {}): Br
     owner: 'panel',
     profile: 'persistent',
     url: 'about:blank',
-    host: fakeBrowserHost({ port: 9300, closeTab: vi.fn(async () => {}) }),
-    tab: buildBrowserTab(),
-    backgroundTabs: [],
+    backend: { session: buildAgentBrowserSession() },
     chromeSession: stubChromeSession({ disconnect: vi.fn(async () => {}) }),
+    windowInsets: null,
     viewport: { width: 1920, height: 1080 },
     lastHeartbeat: 0,
     panelAttached: true,

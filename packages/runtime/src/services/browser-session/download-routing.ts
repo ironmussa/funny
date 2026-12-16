@@ -1,3 +1,4 @@
+import type { BrowserDownloadEvent as DownloadEvent } from '@funny/core/chrome';
 /**
  * Route a host's download events to the session they belong to (openspec
  * `browser-downloads`). A download begins in a frame; the main frame's id is
@@ -7,7 +8,6 @@
 import type { WSBrowserSessionDownloadData, WSEvent } from '@funny/shared';
 
 import { metric } from '../../lib/telemetry.js';
-import type { DownloadEvent } from '../browser-automation/download-capture.js';
 import { wsBroker } from '../ws-broker.js';
 import {
   DOWNLOAD_BYTE_CAP,
@@ -16,7 +16,7 @@ import {
   downloadsDirFor,
   finalizeDownload,
 } from './downloads.js';
-import type { BrowserSession } from './session-record.js';
+import { hostKindOf, sessionTargetIds, type BrowserSession } from './session-record.js';
 
 export interface DownloadRoutingDeps {
   /** The user's open sessions. */
@@ -29,11 +29,14 @@ export interface DownloadRoutingDeps {
   onChange(session: BrowserSession, record: DownloadRecord): void;
 }
 
+/** A read-only thread's session (D7): it downloads nothing. */
+function isReadOnlySession(session: BrowserSession): boolean {
+  return session.backend.session.readOnly;
+}
+
 function ownsTarget(session: BrowserSession, targetId: string | undefined): boolean {
   if (!targetId) return false;
-  return (
-    session.tab.targetId === targetId || session.backgroundTabs.some((t) => t.targetId === targetId)
-  );
+  return sessionTargetIds(session).includes(targetId);
 }
 
 export class DownloadRouter {
@@ -53,11 +56,21 @@ export class DownloadRouter {
         (sessions.length === 1 ? sessions[0] : undefined);
       if (!owner) return;
       this.owners.set(key, owner.sessionId);
-      const record = owner.downloads.begin({
+      let record = owner.downloads.begin({
         id: event.guid,
         name: event.suggestedFilename,
         url: event.url,
       });
+      if (isReadOnlySession(owner)) {
+        // A read-only thread's click downloads too (an action policy stops only
+        // agent-browser's `download` command): refuse it here, before it lands.
+        this.deps.cancel(userId, event.guid);
+        record =
+          owner.downloads.update(event.guid, {
+            outcome: 'canceled',
+            reason: 'read-only threads cannot download files',
+          }) ?? record;
+      }
       this.deps.onChange(owner, record);
       return;
     }
@@ -121,7 +134,7 @@ export function sessionDownloadRouter(
       if (record.outcome === 'in-progress') return;
       metric('browser_session.downloads', 1, {
         type: 'sum',
-        attributes: { outcome: record.outcome, host: session.host.kind },
+        attributes: { outcome: record.outcome, host: hostKindOf(session) },
       });
     },
   });

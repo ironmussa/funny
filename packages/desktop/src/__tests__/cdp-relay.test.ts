@@ -572,4 +572,36 @@ describe('CdpRelayServer', () => {
       await relay.close();
     }
   });
+
+  test('a popup names the tab that opened it, so the runner follows it (openspec agent-browser-engine, 7.4)', async () => {
+    const { adapter, tabs } = createFakeAdapter();
+    const relay = new CdpRelayServer({ instanceId: 'inst-popup', adapter });
+    const descriptor = await relay.start();
+    const base = `ws://127.0.0.1:${descriptor.port}/${descriptor.token}`;
+    const alice = await openWs(`${base}/profile/alice/devtools/browser`);
+    const created: Array<Record<string, unknown>> = [];
+    alice.on('message', (raw) => {
+      const msg = JSON.parse(raw.toString()) as {
+        method?: string;
+        params?: { targetInfo?: Record<string, unknown> };
+      };
+      if (msg.method === 'Target.targetCreated' && msg.params?.targetInfo) {
+        created.push(msg.params.targetInfo);
+      }
+    });
+    try {
+      await sendCdp(alice, 1, 'Target.setDiscoverTargets', { discover: true });
+      const popup = {
+        ...createFakeTab('POPUP', null, createFakeSession(), key('alice')),
+        openerId: 'OPENER',
+      };
+      tabs.set('POPUP', popup);
+      relay.announceTab(popup);
+      await sendCdp(alice, 2, 'Target.getTargets');
+      expect(created.find((t) => t.targetId === 'POPUP')).toMatchObject({ openerId: 'OPENER' });
+    } finally {
+      alice.close();
+      await relay.close();
+    }
+  });
 });

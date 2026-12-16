@@ -6,10 +6,6 @@ mock.module('../../lib/logger.js', () => ({
 mock.module('../../services/ws-broker.js', () => ({ wsBroker: { emitToUser: vi.fn() } }));
 
 import { extractRefs, RefGenerations } from '../../services/browser-automation/snapshot-refs.js';
-import {
-  parseChromeMajor,
-  regularChromeUserAgent,
-} from '../../services/browser-automation/user-agent.js';
 
 const SNAP_1 = `- textbox "Email" [ref=e4]\n- button "Go" [ref=e5]`;
 const SNAP_2 = `- heading "Done" [level=1] [ref=e2]`;
@@ -52,21 +48,6 @@ describe('RefGenerations', () => {
   });
 });
 
-describe('regular Chrome user agent', () => {
-  test('parses the major from --version output', () => {
-    expect(parseChromeMajor('Chromium 149.0.7827.0')).toBe(149);
-    expect(parseChromeMajor('Google Chrome 131.0.6778.85 ')).toBe(131);
-    expect(parseChromeMajor('garbage')).toBeNull();
-  });
-
-  test('builds a reduced UA without HeadlessChrome', () => {
-    const ua = regularChromeUserAgent(149, 'linux');
-    expect(ua).toBe(
-      'Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/149.0.0.0 Safari/537.36',
-    );
-  });
-});
-
 describe('agent URL normalisation', () => {
   test('adds a scheme to bare hosts', async () => {
     const { normalizeUrl } = await import('../../services/browser-automation/browser-tools.js');
@@ -86,5 +67,20 @@ describe('agent URL normalisation', () => {
     ]) {
       expect(() => normalizeUrl(url)).toThrow(/Only http\(s\)/);
     }
+  });
+});
+
+describe('extractRefs on agent-browser snapshots', () => {
+  test('finds a ref listed with other attributes', () => {
+    // Regression: `[level=1, ref=e1]` was not read, so the ref looked stale.
+    expect([
+      ...extractRefs(
+        '- heading "Published" [level=1, ref=e1]\n- button "Go" [ref=e2]\n- checkbox "A" [checked, ref=e3, disabled]',
+      ),
+    ]).toEqual(['e1', 'e2', 'e3']);
+  });
+
+  test('does not read a ref= that is only text', () => {
+    expect([...extractRefs('- text: "see [href=e9] and ref=e4"')]).toEqual([]);
   });
 });

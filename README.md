@@ -285,18 +285,11 @@ The sidebar automatically converts to a slide-out drawer on mobile via the shadc
 
 A side panel that lets you load any URL, mark it up visually (pin / region / draw), and send the annotations as a new thread to the selected agent provider. **The panel is per-project** — open it from the `AppWindow` icon in the project header (next to Terminal / Review / Tests). Sends go to the project you opened it from; there's no project selector inside the panel.
 
-**How it works:** the runner spawns a real Chromium subprocess via Playwright's bundled binary and streams JPEG frames via [CDP `Page.startScreencast`](https://chromedevtools.github.io/devtools-protocol/tot/Page/#method-startScreencast) to a `<canvas>`. Loads **any URL** (no X-Frame-Options limit). Input (mouse / keyboard) is forwarded via `Input.dispatchMouseEvent` / `Input.dispatchKeyEvent`. DOM inspection (selector / test-id / component name / computed styles) runs in the page context via `Runtime.evaluate` using helpers from [`@funny/shared/dom/extract`](packages/shared/src/dom/extract.ts) — the same source the Chrome extension consumes.
+**How it works:** the runner opens a tab of a real Chrome through [agent-browser](https://github.com/vercel-labs/agent-browser) (a tab of the funny desktop app when it runs on the same machine, else a headless Chrome on the runner) and streams JPEG frames via [CDP `Page.startScreencast`](https://chromedevtools.github.io/devtools-protocol/tot/Page/#method-startScreencast) to a `<canvas>`. Loads **any URL** (no X-Frame-Options limit). Input (mouse / keyboard) is forwarded via `Input.dispatchMouseEvent` / `Input.dispatchKeyEvent`. DOM inspection (selector / test-id / component name / computed styles) runs in the page context via `Runtime.evaluate` using helpers from [`@funny/shared/dom/extract`](packages/shared/src/dom/extract.ts) — the same source the Chrome extension consumes.
 
 **Setup:**
 
-```bash
-# If Playwright's executablePath resolves inside a sandbox (e.g. VSCode flatpak),
-# point at the real Chromium binary location:
-PLAYWRIGHT_BROWSERS_PATH=$HOME/.cache/ms-playwright
-
-# Make sure Chromium is installed:
-bunx playwright install chromium
-```
+Nothing to install by hand: the runner downloads agent-browser's Chrome on first use, under `~/.funny/provider-tools/agent-browser`. To use a Chrome you already have, set `FUNNY_AGENT_BROWSER_CHROME` to its binary on the runner.
 
 **Tools:**
 

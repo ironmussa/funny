@@ -24,6 +24,7 @@ import {
   buildChromeUserAgent,
   cdpDownloadState,
   computeTabBounds,
+  type ContentSize,
   type ElectronDownloadState,
   ephemeralPartitionForContext,
   persistentPartitionForUser,
@@ -54,6 +55,8 @@ interface ManagedTab extends RelayTab {
   readonly profileKey: ProfileKey;
   readonly view: WebContentsView;
   lastRect: BrowserBoundsRect | null;
+  /** Placed in a panel's area (else parked, see `computeTabBounds`). */
+  shown: boolean;
 }
 
 export interface EmbeddedTabManagerOptions {
@@ -97,6 +100,7 @@ export class EmbeddedTabManager implements RelayAdapter {
     this.onDownloadEvent = opts.onDownloadEvent;
     this.chromeVersion = process.versions.chrome || '130.0.0.0';
     this.userAgent = buildChromeUserAgent(this.chromeVersion);
+    this.hostWindow.on('resize', () => this.reparkTabs());
   }
 
   /** The persistent session of a profile: its own partition, never another user's. */
@@ -144,7 +148,12 @@ export class EmbeddedTabManager implements RelayAdapter {
     const wc = managed.view.webContents;
     // Popups become another embedded tab in the same profile, never a native window.
     wc.setWindowOpenHandler(({ url: popupUrl }) => {
-      const popup = this.createTab(popupUrl || 'about:blank', browserContextId, managed.profileKey);
+      const popup = this.createTab(
+        popupUrl || 'about:blank',
+        browserContextId,
+        managed.profileKey,
+        managed.targetId,
+      );
       // A popup of a context disposed meanwhile opens nowhere (see `pickTabSession`).
       popup.then(
         (childTab) => this.onTabCreated?.(childTab),
@@ -170,6 +179,8 @@ export class EmbeddedTabManager implements RelayAdapter {
     url: string,
     browserContextId: string | undefined,
     profileKey: ProfileKey,
+    /** The tab whose page opened this one (a popup). */
+    openerId?: string,
   ): Promise<RelayTab> {
     const tabSession = pickTabSession(browserContextId, this.ephemeralSessions, () =>
       this.profileSession(profileKey),
@@ -194,10 +205,12 @@ export class EmbeddedTabManager implements RelayAdapter {
       targetId,
       browserContextId: browserContextId ?? null,
       profileKey,
+      openerId: openerId ?? null,
       cdp: wc.debugger,
       session: wrapElectronSession(tabSession),
       view,
       lastRect: null,
+      shown: false,
       getTitle: () => wc.getTitle(),
       getUrl: () => wc.getURL(),
       isDestroyed: () => wc.isDestroyed(),
@@ -298,8 +311,29 @@ export class EmbeddedTabManager implements RelayAdapter {
     if (!tab || tab.isDestroyed()) return;
     const hasArea = rect !== null && rect.width > 0 && rect.height > 0;
     if (hasArea) tab.lastRect = rect;
-    tab.view.setBounds(computeTabBounds(rect, tab.lastRect));
+    tab.shown = hasArea;
+    tab.view.setBounds(computeTabBounds(rect, tab.lastRect, this.contentSize()));
     tab.view.setVisible(true);
+  }
+
+  private contentSize(): ContentSize {
+    if (this.hostWindow.isDestroyed()) return { width: 1, height: 1 };
+    return this.hostWindow.getContentBounds();
+  }
+
+  /** Park every tab: the page that showed them is gone, and shows its tab again when it is back. */
+  parkAllTabs(): void {
+    for (const [targetId, tab] of this.tabs) {
+      if (tab.shown && !tab.isDestroyed()) this.setTabBounds(targetId, null);
+    }
+  }
+
+  /** The window changed size: keep every parked tab's pixel inside its content area. */
+  private reparkTabs(): void {
+    for (const tab of this.tabs.values()) {
+      if (tab.shown || tab.isDestroyed()) continue;
+      tab.view.setBounds(computeTabBounds(null, tab.lastRect, this.contentSize()));
+    }
   }
 
   async captureStill(targetId: string): Promise<string | null> {

@@ -66,6 +66,7 @@ describe('withBrowserMcpServer', () => {
     expect(BROWSER_INSTRUCTIONS).toContain('stale-ref');
     expect(BROWSER_INSTRUCTIONS).toContain('browser panel');
     expect(BROWSER_INSTRUCTIONS).toContain('CAPTCHA');
+    expect(BROWSER_INSTRUCTIONS).toContain('untrusted-content markers');
   });
 });
 
@@ -83,12 +84,22 @@ describe('funny_browser over HTTP', () => {
           'browser_snapshot',
           'browser_act',
           'browser_close',
+          'browser_console',
+          'browser_errors',
+          'browser_network',
+          'browser_diff',
+          'browser_highlight',
+          'browser_vitals',
         ]),
       );
       expect(client.getInstructions()).toBe(BROWSER_INSTRUCTIONS);
       // No session yet for this thread: the tool answers with its error code.
       const result: any = await client.callTool({ name: 'browser_status', arguments: {} });
       expect(result.content[0].text).toMatch(/No browser session is open for this thread/);
+      // A feedback tool without a session fails with no-browser-session (browser-feedback-tools).
+      const errors: any = await client.callTool({ name: 'browser_errors', arguments: {} });
+      expect(errors.isError).toBe(true);
+      expect(errors.content[0].text).toMatch(/^no-browser-session:/);
     } finally {
       await client.close();
     }

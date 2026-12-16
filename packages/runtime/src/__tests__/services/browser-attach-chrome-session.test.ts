@@ -29,11 +29,7 @@ mock.module('@funny/core/chrome', () => ({
 import type { ChromeSession } from '@funny/core/chrome';
 
 import { browserSessionManager } from '../../services/browser-session-manager.js';
-import {
-  buildBrowserSession,
-  fakeBrowserHost,
-  stubChromeSession,
-} from '../helpers/builders-agents.js';
+import { buildBrowserSession, stubChromeSession } from '../helpers/builders-agents.js';
 
 const manager = browserSessionManager;
 
@@ -41,7 +37,6 @@ function sessionWith(previous: ChromeSession | null) {
   return buildBrowserSession({
     sessionId: 'panel-1',
     userId: 'u1',
-    host: fakeBrowserHost({ port: 9300 }),
     viewport: { width: 1920, height: 1080 },
     chromeSession: previous,
     recorder: null,

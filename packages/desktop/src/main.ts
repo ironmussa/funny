@@ -18,10 +18,9 @@ import {
   resolveTargetOrigin,
   saveDesktopSettings,
 } from './settings.js';
-import { createMainWindow } from './window.js';
-
 import { TITLE_BAR_HEIGHT } from './window-options.js';
-
+import { MainWindowRecovery } from './window-recovery.js';
+import { createMainWindow } from './window.js';
 const CURRENT_DIR = dirname(fileURLToPath(import.meta.url));
 const APP_DIR = resolve(CURRENT_DIR, '..');
 
@@ -52,6 +51,25 @@ async function bootstrap(): Promise<void> {
   mainWindow.on('closed', () => {
     mainWindow = null;
   });
+  const windowContents = mainWindow.webContents;
+  const windowRecovery = new MainWindowRecovery({
+    getAllowedOrigin: () => targetOrigin,
+    currentUrl: () => (windowContents.isDestroyed() ? '' : windowContents.getURL()),
+    load: async (url) => {
+      if (!windowContents.isDestroyed()) await windowContents.loadURL(url);
+    },
+    parkEmbeddedTabs: () => tabManager?.parkAllTabs(),
+    log: (message) => console.warn(`[desktop] ${message}`),
+  });
+  windowContents.on('did-start-navigation', (details) =>
+    windowRecovery.navigationStarted(details.url, details.isMainFrame, details.isSameDocument),
+  );
+  windowContents.on('did-fail-load', (_event, code, description, url, isMainFrame) =>
+    windowRecovery.loadFailed(code, description, url, isMainFrame),
+  );
+  windowContents.on('render-process-gone', (_event, details) =>
+    windowRecovery.rendererGone(details.reason, details.exitCode),
+  );
 
   let relayEndpoint: string | undefined;
   if (settings.embeddedBrowserEnabled) {

@@ -73,6 +73,23 @@ if [ "\${FUNNY_BUILD_NATIVE:-}" = "1" ]; then
   fi
 fi
 
+# The browser engine's Chrome for Testing, its libraries and ffmpeg (recording),
+# in the template only (openspec agent-browser-engine, D8): a runner without
+# them downloads Chrome on first use. Bounded, and never fatal.
+if [ "\${FUNNY_PREINSTALL_BROWSER:-}" = "1" ]; then
+  AB_BIN="$(cd packages/runtime && "$BUN" -e "import { resolveAgentBrowserBinary } from './src/services/browser-engine/agent-browser.ts'; process.stdout.write('AB_BIN=' + (resolveAgentBrowserBinary() ?? '') + String.fromCharCode(10))" 2>/dev/null | sed -n 's/^AB_BIN=//p' | tail -1)"
+  if [ -n "$AB_BIN" ]; then
+    AB_HOME="$RUN_HOME/.funny-runner/provider-tools/agent-browser"
+    mkdir -p "$AB_HOME"
+    HOME="$AB_HOME" timeout 240 "$AB_BIN" install --with-deps >/tmp/funny-agent-browser-install.log 2>&1 ||
+      echo "agent-browser Chrome install failed, see /tmp/funny-agent-browser-install.log"
+  fi
+  if ! command -v ffmpeg >/dev/null 2>&1 && command -v apt-get >/dev/null 2>&1; then
+    timeout 120 sudo apt-get install -y -qq ffmpeg >/tmp/funny-ffmpeg-install.log 2>&1 ||
+      echo "ffmpeg install failed (browser recording unavailable), see /tmp/funny-ffmpeg-install.log"
+  fi
+fi
+
 sudo tee /etc/systemd/system/${RUNNER_SERVICE} >/dev/null <<UNIT
 [Unit]
 Description=funny sandbox runner
@@ -101,13 +118,18 @@ echo "funny runner $FUNNY_COMMIT installed"
 
 /**
  * Environment the install script needs for `build`. `buildNative` compiles
- * native-git too: worth it once per template, too slow for an on-the-fly install.
+ * native-git and preinstalls the browser's Chrome too: worth it once per
+ * template, too slow for an on-the-fly install.
  */
 export function runnerInstallEnv(build: RunnerBuild, options: { buildNative?: boolean } = {}) {
   const env: Record<string, string> = {};
   env.FUNNY_REPO_URL = build.repoUrl;
   env.FUNNY_COMMIT = build.commit;
-  if (options.buildNative) env.FUNNY_BUILD_NATIVE = '1';
+  if (options.buildNative) {
+    env.FUNNY_BUILD_NATIVE = '1';
+    // A template is built once; preinstalling the browser there spares every sandbox the download.
+    env.FUNNY_PREINSTALL_BROWSER = '1';
+  }
   return env;
 }
 

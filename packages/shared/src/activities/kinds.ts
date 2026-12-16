@@ -485,6 +485,13 @@ export const ACTIVITY_KINDS = {
     }),
   },
   // track-pipeline-runs: a review pipeline run started by a commit.
+  // The runner downloads agent-browser's Chrome on first use (openspec `agent-browser-engine`, D8).
+  'browser.install': {
+    scope: 'none',
+    destructive: false,
+    record: 'always',
+    input: z.object({ version: z.string().max(64) }),
+  },
   'pipeline.run': {
     scope: 'thread',
     destructive: true,

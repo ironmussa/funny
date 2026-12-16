@@ -7,7 +7,7 @@
 import { describe, expect, test } from 'bun:test';
 
 import { newSessionRecord } from '../../services/browser-session/session-record.js';
-import { buildBrowserTab, fakeBrowserHost } from '../helpers/builders-agents.js';
+import { buildAgentBrowserSession } from '../helpers/builders-agents.js';
 
 function record(origin: 'panel' | 'agent', threadId: string | null) {
   return newSessionRecord({
@@ -16,8 +16,7 @@ function record(origin: 'panel' | 'agent', threadId: string | null) {
     threadId,
     profile: 'persistent',
     url: 'https://example.com',
-    host: fakeBrowserHost({ port: 9300 }),
-    tab: buildBrowserTab(),
+    backend: { session: buildAgentBrowserSession() },
     origin,
   });
 }

@@ -75,6 +75,7 @@ bun run db:studio
 - `ws-broker.ts` — Singleton pub/sub that broadcasts WebSocket events to all connected clients. Single multiplexed stream (not per-thread).
 - `pipeline-manager.ts` — Manages multi-step agent pipelines.
 - `pty-manager.ts` — Terminal/PTY session management with multiple backends (headless-xterm, bun-native, node-pty).
+- `browser-session-manager.ts` — Browser sessions shared by the Browser Panel and the agent's `funny_browser` tools, on [agent-browser](https://github.com/vercel-labs/agent-browser) (`browser-engine/`, openspec `agent-browser-engine`): a tab of the desktop app's embedded browser when its relay is found (`browser-automation/desktop-relay.ts`), else of a headless Chrome on the runner; there is no other engine. See [openwiki/integrations/agent-browser.md](openwiki/integrations/agent-browser.md).
 
 **Key services (server):**
 

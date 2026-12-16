@@ -17,14 +17,15 @@ describe('runnerInstallEnv', () => {
     ]);
   });
 
-  test('asks for the native build last, only when requested', () => {
+  test('asks for the native build and the browser preinstall last, only for a template', () => {
     expect(Object.entries(runnerInstallEnv(build, { buildNative: true }))).toEqual([
       ['FUNNY_REPO_URL', build.repoUrl],
       ['FUNNY_COMMIT', build.commit],
       ['FUNNY_BUILD_NATIVE', '1'],
+      ['FUNNY_PREINSTALL_BROWSER', '1'],
     ]);
-    expect(runnerInstallEnv(build, { buildNative: false })).not.toHaveProperty(
-      'FUNNY_BUILD_NATIVE',
-    );
+    const onTheFly = runnerInstallEnv(build, { buildNative: false });
+    expect(onTheFly).not.toHaveProperty('FUNNY_BUILD_NATIVE');
+    expect(onTheFly).not.toHaveProperty('FUNNY_PREINSTALL_BROWSER');
   });
 });

@@ -8,16 +8,24 @@ import {
   downloadEventOf,
 } from '../../services/browser-session/download-routing.js';
 import { DOWNLOAD_BYTE_CAP } from '../../services/browser-session/downloads.js';
-import { buildBrowserSession, buildBrowserTab } from '../helpers/builders-agents.js';
+import { buildAgentBrowserSession, buildBrowserSession } from '../helpers/builders-agents.js';
+
+/** A session `id` whose tab is `targetId`, with `background` tabs behind it. */
+function sessionOn(id: string, targetId: string, background: string[] = []) {
+  return buildBrowserSession({
+    sessionId: id,
+    backend: {
+      session: buildAgentBrowserSession({ sessionId: id, targetId, backgroundTargets: background }),
+    },
+  });
+}
 
 const dirs: string[] = [];
 afterEach(() => {
   while (dirs.length > 0) rmSync(dirs.pop()!, { recursive: true, force: true });
 });
 
-function setup(
-  sessions = [buildBrowserSession({ sessionId: 's1', tab: buildBrowserTab({ targetId: 'T1' }) })],
-) {
+function setup(sessions = [sessionOn('s1', 'T1')]) {
   const dir = mkdtempSync(join(tmpdir(), 'funny-dl-routing-'));
   dirs.push(dir);
   const changes: Array<[string, string, string]> = [];
@@ -33,12 +41,8 @@ function setup(
 
 describe('DownloadRouter', () => {
   test('a download goes to the session whose tab started it and is renamed when it completes', () => {
-    const a = buildBrowserSession({ sessionId: 'a', tab: buildBrowserTab({ targetId: 'TA' }) });
-    const b = buildBrowserSession({
-      sessionId: 'b',
-      tab: buildBrowserTab({ targetId: 'TB' }),
-      backgroundTabs: [buildBrowserTab({ targetId: 'TB2' })],
-    });
+    const a = sessionOn('a', 'TA');
+    const b = sessionOn('b', 'TB', ['TB2']);
     const { dir, router, changes } = setup([a, b]);
     router.handle('u1', {
       kind: 'begin',
@@ -76,10 +80,7 @@ describe('DownloadRouter', () => {
     });
     expect(single.sessions[0]!.downloads.get('g1')).toBeDefined();
 
-    const two = setup([
-      buildBrowserSession({ sessionId: 'a', tab: buildBrowserTab({ targetId: 'TA' }) }),
-      buildBrowserSession({ sessionId: 'b', tab: buildBrowserTab({ targetId: 'TB' }) }),
-    ]);
+    const two = setup([sessionOn('a', 'TA'), sessionOn('b', 'TB')]);
     two.router.handle('u1', {
       kind: 'begin',
       guid: 'g1',
@@ -165,5 +166,34 @@ describe('downloadEventOf', () => {
       },
     });
     expect(JSON.stringify(event)).not.toContain('/data/');
+  });
+
+  test("a read-only thread's download is canceled as soon as it begins (agent-browser, D7)", () => {
+    const readOnly = buildBrowserSession({
+      sessionId: 'ro',
+      backend: {
+        session: buildAgentBrowserSession({
+          sessionId: 'ro',
+          threadId: 'ro',
+          daemon: 'sRO',
+          readOnly: true,
+          targetId: 'TRO',
+        }),
+      },
+    });
+    const { router, changes, cancel } = setup([readOnly]);
+    router.handle('u1', {
+      kind: 'begin',
+      guid: 'g9',
+      url: 'https://x.test/a.csv',
+      suggestedFilename: 'a.csv',
+      frameId: 'TRO',
+    });
+    expect(cancel).toHaveBeenCalledWith('u1', 'g9');
+    expect(readOnly.downloads.get('g9')).toMatchObject({
+      outcome: 'canceled',
+      reason: 'read-only threads cannot download files',
+    });
+    expect(changes).toEqual([['ro', 'g9', 'canceled']]);
   });
 });

@@ -55,7 +55,7 @@ function idlePastLimit(s: IdleFields, now: number): number | null {
  * at any moment, so the time counts from when it stops.
  */
 export function closesAsIdle(
-  s: BrowserSession,
+  s: IdleFields & Pick<BrowserSession, 'sessionId' | 'threadId'>,
   now: number,
   agentRunning: (threadId: string) => boolean = threadAgentRunning,
 ): boolean {

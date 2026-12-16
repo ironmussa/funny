@@ -19,6 +19,7 @@
     "nodemailer",
     "node-pty",
     "agent-desktop",
+    "agent-browser",
     "tree-sitter-wasms",
     "web-tree-sitter",
     "eslint-plugin-zod",

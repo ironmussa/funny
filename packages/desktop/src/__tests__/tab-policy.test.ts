@@ -38,19 +38,27 @@ describe('embedded browser tab policy', () => {
     expect(ephemeral).toContain('CTX1');
   });
 
-  test('places hidden tabs offscreen at negative x while preserving last size', () => {
-    const shown = computeTabBounds({ x: 100.4, y: 50.6, width: 800, height: 600 }, null);
+  test('parks a hidden tab with one pixel inside the content area, keeping its last size', () => {
+    const content = { width: 1440, height: 900 };
+    const shown = computeTabBounds({ x: 100.4, y: 50.6, width: 800, height: 600 }, null, content);
     expect(shown).toEqual({ x: 100, y: 51, width: 800, height: 600 });
 
-    const hiddenWithLast = computeTabBounds(null, { x: 100, y: 51, width: 800, height: 600 });
-    expect(hiddenWithLast.x).toBeLessThan(-800);
-    expect(hiddenWithLast.width).toBe(800);
-    expect(hiddenWithLast.height).toBe(600);
+    // Regression: a tab parked wholly outside the window stopped compositing after a
+    // navigation, and the agent's clicks never reached it (agent-browser-engine, 7.4).
+    const hiddenWithLast = computeTabBounds(
+      null,
+      { x: 100, y: 51, width: 800, height: 600 },
+      content,
+    );
+    expect(hiddenWithLast).toEqual({ x: 1439, y: 899, width: 800, height: 600 });
 
-    const hiddenNeverShown = computeTabBounds(null, null);
-    expect(hiddenNeverShown.x).toBeLessThan(-DEFAULT_TAB_SIZE.width);
-    expect(hiddenNeverShown.width).toBe(DEFAULT_TAB_SIZE.width);
-    expect(hiddenNeverShown.height).toBe(DEFAULT_TAB_SIZE.height);
+    const hiddenNeverShown = computeTabBounds(null, null, content);
+    expect(hiddenNeverShown).toEqual({
+      x: 1439,
+      y: 899,
+      width: DEFAULT_TAB_SIZE.width,
+      height: DEFAULT_TAB_SIZE.height,
+    });
   });
 
   test('scales CSS pixel bounds by webFrame zoom factor and hides empty/null rects', () => {

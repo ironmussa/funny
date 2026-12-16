@@ -1,6 +1,6 @@
 /**
  * The browser session record and its constants: what one session (one tab in
- * the user's Chromium) holds, and how a new one starts.
+ * the user's browser) holds, and how a new one starts.
  */
 
 import { EventEmitter } from 'events';
@@ -8,24 +8,18 @@ import { readdir, rm } from 'fs/promises';
 import { tmpdir } from 'os';
 import { join } from 'path';
 
-import type { ChromeSession } from '@funny/core/chrome';
+import type { ChromeSession, WindowInsets } from '@funny/core/chrome';
 import {
   cssSelector,
   detectFrameworkComponent,
   extractElementInfo,
   pickStyles,
 } from '@funny/shared/dom/extract';
-import type { Dialog } from 'playwright';
 
-import {
-  profileDirFor,
-  type BrowserProfileKind,
-  type BrowserTab,
-} from '../browser-automation/browser-host.js';
-import type { BrowserHostLike } from '../browser-automation/embedded-browser-host.js';
 import type { ViewportRecorder } from '../browser-automation/recorder.js';
 import { RefGenerations } from '../browser-automation/snapshot-refs.js';
-import { clearDownloads, DownloadRecords } from './downloads.js';
+import type { AgentBrowserSession } from '../browser-engine/agent-browser-engine.js';
+import { DownloadRecords } from './downloads.js';
 import {
   DEFAULT_STREAM_SETTINGS,
   type ScreencastPlan,
@@ -33,12 +27,9 @@ import {
 } from './stream-settings.js';
 
 export const NS = 'browser-session';
-export const BASE_PORT = 9300; // test-runner uses 9223; keep us out of that range
 export const MAX_SESSIONS = 8; // tabs per runner
 export const HEARTBEAT_INTERVAL_MS = 30_000;
 export const HEARTBEAT_TIMEOUT_MS = 90_000;
-/** Keep Chromium warm briefly after its last tab closes. */
-export const HOST_GRACE_MS = 30_000;
 // Keep in sync with packages/client/src/lib/browser-session-viewport.ts
 export const VIEWPORT_WIDTH = 1920;
 export const VIEWPORT_HEIGHT = 1080;
@@ -78,8 +69,17 @@ export interface PendingDialog {
   type: string;
   message: string;
   defaultValue: string;
-  dialog: Dialog;
+  /** Accept (with the prompt's text) or dismiss it, through the engine that saw it. */
+  answer(accept: boolean, promptText?: string): Promise<void>;
 }
+
+/** A session's tab in its agent-browser daemon (openspec `agent-browser-engine`). */
+export interface SessionBackend {
+  session: AgentBrowserSession;
+}
+
+/** A tab in the user's persistent profile (logins kept), or one in its own throwaway browser. */
+export type BrowserProfileKind = 'persistent' | 'ephemeral';
 
 export interface BrowserSession {
   sessionId: string;
@@ -89,12 +89,11 @@ export interface BrowserSession {
   owner: 'panel' | 'thread';
   profile: BrowserProfileKind;
   url: string;
-  host: BrowserHostLike;
-  tab: BrowserTab;
-  /** Background tabs left behind when the session followed a popup. */
-  backgroundTabs: BrowserTab[];
+  backend: SessionBackend;
   /** Panel-side CDP client; `null` only while (re)attaching or after close. */
   chromeSession: ChromeSession | null;
+  /** The browser UI around the page, measured by the first client and reused by every re-attach. */
+  windowInsets: WindowInsets | null;
   viewport: { width: number; height: number };
   lastHeartbeat: number;
   panelAttached: boolean;
@@ -131,6 +130,8 @@ export interface OpenSessionOptions {
   threadId?: string | null;
   profile?: BrowserProfileKind;
   origin: 'panel' | 'agent';
+  /** A read-only thread's session (agent-browser engine: action policy, downloads refused). */
+  readOnly?: boolean;
 }
 
 /** The JSON value CDP returns for a page evaluation (`returnByValue`). */
@@ -146,8 +147,7 @@ export function newSessionRecord(init: {
   threadId: string | null;
   profile: BrowserProfileKind;
   url: string;
-  host: BrowserHostLike;
-  tab: BrowserTab;
+  backend: SessionBackend;
   origin: OpenSessionOptions['origin'];
 }): BrowserSession {
   const now = Date.now();
@@ -158,12 +158,11 @@ export function newSessionRecord(init: {
     owner: init.threadId ? 'thread' : 'panel',
     profile: init.profile,
     url: init.url || 'about:blank',
-    host: init.host,
-    tab: init.tab,
-    backgroundTabs: [],
+    backend: init.backend,
     chromeSession: null,
+    windowInsets: null,
     viewport:
-      init.host.kind === 'embedded'
+      hostKindOf(init) === 'embedded'
         ? { width: EMBEDDED_DEFAULT_VIEWPORT_WIDTH, height: EMBEDDED_DEFAULT_VIEWPORT_HEIGHT }
         : { width: VIEWPORT_WIDTH, height: VIEWPORT_HEIGHT },
     lastHeartbeat: now,
@@ -193,31 +192,28 @@ export function chromeOf(s: BrowserSession): ChromeSession {
   return s.chromeSession;
 }
 
+/** Where the session's browser runs: the desktop app's (`embedded`) or one the runner started. */
+export function hostKindOf(s: Pick<BrowserSession, 'backend'>): 'embedded' | 'headless' {
+  return s.backend.session.mode;
+}
+
+/** The CDP target id of the tab the session shows. */
+export function activeTargetId(s: Pick<BrowserSession, 'backend'>): string {
+  return s.backend.session.targetId ?? '';
+}
+
+/** Every tab target the session holds (its active tab and the popups' openers behind it). */
+export function sessionTargetIds(s: Pick<BrowserSession, 'backend'>): string[] {
+  return [activeTargetId(s), ...s.backend.session.backgroundTargets];
+}
+
 /** Host metadata carried by `browser-session:ready` and `browser-session:agent-opened`. */
 export function sessionHostMeta(s: BrowserSession) {
   return {
-    host: s.host.kind,
-    desktopInstanceId: s.host.desktopInstanceId,
-    targetId: s.tab.targetId,
+    host: hostKindOf(s),
+    desktopInstanceId: s.backend.session.desktopInstanceId ?? undefined,
+    targetId: activeTargetId(s),
   };
-}
-
-/** Clear the active host's persistent browser profile (embedded desktop or headless dir). */
-export async function clearHostBrowserProfile(
-  activeHost: BrowserHostLike | null,
-  userId: string,
-  shutdownHost: () => Promise<void>,
-): Promise<'embedded' | 'headless'> {
-  // Clearing the profile also clears the user's downloads (openspec `browser-downloads`).
-  await clearDownloads(userId);
-  if (activeHost?.kind === 'embedded' && activeHost.clearProfile) {
-    await activeHost.clearProfile();
-    await shutdownHost();
-    return 'embedded';
-  }
-  await shutdownHost();
-  await rm(profileDirFor(userId), { recursive: true, force: true });
-  return 'headless';
 }
 
 /** Remove temp profiles left by the pre-host process-per-session model. */

@@ -8,7 +8,7 @@ import { rm } from 'node:fs/promises';
 import { basename, extname, join } from 'node:path';
 
 import { DATA_DIR } from '../../lib/data-dir.js';
-import { userProfileKey } from '../browser-automation/embedded-browser-host.js';
+import { userProfileKey } from '../browser-automation/desktop-relay.js';
 
 export type DownloadOutcome = 'in-progress' | 'completed' | 'canceled' | 'failed';
 

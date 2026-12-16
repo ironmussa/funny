@@ -16,8 +16,6 @@ import {
   type WSBrowserSessionDownloadData,
   type WSBrowserSessionConsoleData,
   type WSBrowserSessionNavigatedData,
-  type WSBrowserSessionAgentActionData,
-  type WSBrowserSessionPointerData,
 } from '@funny/shared';
 
 import {
@@ -30,7 +28,6 @@ import type { BrowserSessionRealtimeEvent } from '@/lib/realtime/browser-session
 import { useBrowserDownloadsStore } from '@/stores/browser-downloads-store';
 import { useBrowserLiveThreadsStore } from '@/stores/browser-live-threads-store';
 import { forgetOwnCloses, takeOwnClose, useBrowserPanelStore } from '@/stores/browser-panel-store';
-import { useBrowserPointerStore } from '@/stores/browser-pointer-store';
 
 const log = createClientLogger('browser-session');
 
@@ -148,15 +145,11 @@ const BROWSER_SESSION_HANDLERS = new Map<string, (data: any) => void>(
     'browser-session:viewport': (d: { sessionId: string; width: number; height: number }) =>
       useBrowserPanelStore.getState().setSessionViewport(d.sessionId, d.width, d.height),
 
-    'browser-session:pointer': (d: WSBrowserSessionPointerData) =>
-      useBrowserPointerStore.getState().setPointer(d.sessionId, { x: d.x, y: d.y, kind: d.kind }),
-
-    'browser-session:agent-action': ({
-      sessionId,
-      threadId: _threadId,
-      ...action
-    }: WSBrowserSessionAgentActionData) =>
-      useBrowserPointerStore.getState().setAction(sessionId, action),
+    // The runner draws the agent's pointer and actions inside the page, so they
+    // show in the stream and in the desktop app's native view alike
+    // (openspec agent-browser-engine, D13): the panel draws nothing over them.
+    'browser-session:pointer': () => {},
+    'browser-session:agent-action': () => {},
 
     'browser-session:audio': (d: WSBrowserSessionAudioData) =>
       useBrowserPanelStore.getState().setSessionAudio(d.sessionId, d.muted),

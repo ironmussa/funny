@@ -3,8 +3,9 @@
  *
  * Every function acts on the browser session bound to the calling spawn's
  * thread (`ctx.threadId`, `ctx.userId` come from the spawn closure, never from
- * the model). Actions run through Playwright on the same tab the Browser Panel
- * streams, serialised with panel input via `runExclusive`.
+ * the model). Actions run through the session's agent-browser daemon on the
+ * same tab the Browser Panel streams, serialised with panel input via
+ * `runExclusive`.
  *
  * Errors carry a stable code (`no-browser-session`, `stale-ref`, …) that the
  * MCP layer prefixes to the message so the agent can react to it.
@@ -19,16 +20,17 @@ import {
 
 import type { BrowserSessionAgentAction, BrowserSessionPointerKind } from '@funny/shared';
 import { ResultAsync } from 'neverthrow';
-import type { Frame, Locator, Page } from 'playwright';
 import { z } from 'zod';
 
 import { log } from '../../lib/logger.js';
 import { metric } from '../../lib/telemetry.js';
+import { browserHostNote } from '../browser-engine/agent-browser-embedded.js';
 import { browserSessionManager, type BrowserSession } from '../browser-session-manager.js';
 import { USER_CONTROL_GRACE_MS } from '../browser-session/control.js';
 import { downloadNote } from '../browser-session/downloads.js';
-import { browserHostNote } from '../browser-session/host-pool.js';
+import { hostKindOf } from '../browser-session/session-record.js';
 import { applyScreencast } from '../browser-session/stream-settings.js';
+import { pageDriverFor, type PageDriver, type Point } from './page-driver.js';
 import type { ViewportRecorder } from './recorder.js';
 import type { RefCheck } from './snapshot-refs.js';
 
@@ -38,7 +40,7 @@ const NAVIGATION_TIMEOUT_MS = 30_000;
 const MAX_WAIT_MS = 60_000;
 /** Longest wait for an opened page before its summary is answered as it is. */
 const OPEN_LOAD_WAIT_MS = 10_000;
-const MAX_SNAPSHOT_CHARS = 40_000;
+export const MAX_SNAPSHOT_CHARS = 40_000;
 const MAX_EVALUATE_CHARS = 20_000;
 
 export type BrowserToolErrorCode =
@@ -53,7 +55,8 @@ export type BrowserToolErrorCode =
   | 'user-has-control'
   | 'dialog-pending'
   | 'path-not-allowed'
-  | 'recording-unavailable';
+  | 'recording-unavailable'
+  | 'no-baseline';
 
 export interface BrowserToolError {
   code: BrowserToolErrorCode;
@@ -71,11 +74,13 @@ export interface BrowserToolContext {
   cwd?: string;
   /** Per-user previewable assets dir; recordings are saved here. */
   assetsDir?: string;
+  /** A read-only thread: its session downloads and uploads nothing (agent-browser engine, D7). */
+  readOnly?: boolean;
 }
 
-type ToolResult = ResultAsync<BrowserToolContent[], BrowserToolError>;
+export type ToolResult = ResultAsync<BrowserToolContent[], BrowserToolError>;
 
-class ToolFailure extends Error {
+export class ToolFailure extends Error {
   constructor(
     readonly code: BrowserToolErrorCode,
     message: string,
@@ -103,11 +108,11 @@ function firstLine(message: string): string {
   return message.split('\n')[0]?.slice(0, 500) ?? message;
 }
 
-function text(value: string): BrowserToolContent {
+export function text(value: string): BrowserToolContent {
   return { type: 'text', text: value };
 }
 
-function run(
+export function run(
   tool: string,
   ctx: BrowserToolContext,
   fn: () => Promise<BrowserToolContent[]>,
@@ -134,7 +139,7 @@ function run(
     });
 }
 
-function requireSession(ctx: BrowserToolContext): BrowserSession {
+export function requireSession(ctx: BrowserToolContext): BrowserSession {
   const s = browserSessionManager.findByThread(ctx.userId, ctx.threadId);
   if (!s) {
     throw new ToolFailure(
@@ -154,7 +159,8 @@ const STALE_REF_HINTS: Record<Exclude<RefCheck, { ok: true }>['reason'], string>
   control: 'Control of the browser changed since the last snapshot.',
 };
 
-function locatorFor(s: BrowserSession, ref: string): Locator {
+/** A ref of the latest snapshot; a stale one fails with funny's own reason (D6). */
+export function checkedRef(s: BrowserSession, ref: string): string {
   const check = s.refs.check(ref);
   if (!check.ok) {
     throw new ToolFailure(
@@ -162,7 +168,7 @@ function locatorFor(s: BrowserSession, ref: string): Locator {
       `Ref ${ref} is stale. ${STALE_REF_HINTS[check.reason]} Call browser_snapshot and use a ref from it.`,
     );
   }
-  return s.tab.page.locator(`aria-ref=${ref}`);
+  return ref;
 }
 
 function dialogNote(s: BrowserSession): string | null {
@@ -184,39 +190,31 @@ function requireAgentControl(s: BrowserSession): void {
 }
 
 /** Page tools cannot run while a JavaScript dialog freezes the page. */
-function requireNoDialog(s: BrowserSession): void {
+export function requireNoDialog(s: BrowserSession): void {
   const note = dialogNote(s);
   if (note) throw new ToolFailure('dialog-pending', note);
 }
 
 /**
  * Wait for the page an open navigated to. The session navigates over its own
- * CDP connection and returns before Playwright has seen it, so the summary
+ * CDP connection and returns before the daemon has seen it, so the summary
  * could still describe the previous page. Never rejects: a page that does not
  * load (or a download) is answered as it is.
  */
 async function waitForOpenedPage(s: BrowserSession, previousUrl: string): Promise<void> {
-  const page = s.tab.page;
-  const loaded = (async () => {
-    if (page.url() === previousUrl) {
-      await page.waitForURL((url) => url.href !== previousUrl, {
-        waitUntil: 'commit',
-        timeout: OPEN_LOAD_WAIT_MS,
-      });
-    }
-    await page.waitForLoadState('domcontentloaded', { timeout: OPEN_LOAD_WAIT_MS });
-  })().catch(() => {});
+  const loaded = pageDriverFor(s)
+    .settleAfterOpen(previousUrl, OPEN_LOAD_WAIT_MS)
+    .catch(() => {});
   if (!dialogNote(s)) await untilDialog(s, loaded);
 }
 
 async function pageSummary(s: BrowserSession, extra: string[] = []): Promise<BrowserToolContent> {
-  const page = s.tab.page;
+  const driver = pageDriverFor(s);
   const note = dialogNote(s);
   // `title()` runs in the page, which a dialog freezes.
-  const title = note ? '' : await page.title().catch(() => '');
-  return text(
-    [`URL: ${page.url()}`, `Title: ${title}`, ...extra, ...(note ? [note] : [])].join('\n'),
-  );
+  const title = note ? '' : await driver.title().catch(() => '');
+  const url = await driver.url().catch(() => s.url);
+  return text([`URL: ${url}`, `Title: ${title}`, ...extra, ...(note ? [note] : [])].join('\n'));
 }
 
 /** Resolves when a dialog opens on the session (used to unblock in-flight actions). */
@@ -248,23 +246,6 @@ function nextDialog(s: BrowserSession): PendingDialog {
     s.signals.once('dialog', listener);
   });
   return { promise, cancel: () => s.signals.off('dialog', listener) };
-}
-
-/** Run an action and report whether the main frame navigated while it ran. */
-async function trackNavigation(page: Page, fn: () => Promise<void>): Promise<boolean> {
-  let navigated = false;
-  const onNav = (frame: Frame) => {
-    if (!frame.parentFrame()) navigated = true;
-  };
-  page.on('framenavigated', onNav);
-  try {
-    await fn();
-    // Give a click-triggered navigation a moment to start.
-    await page.waitForLoadState('domcontentloaded', { timeout: 1_000 }).catch(() => {});
-  } finally {
-    page.off('framenavigated', onNav);
-  }
-  return navigated;
 }
 
 const ALLOWED_PROTOCOLS = new Set(['http:', 'https:', 'about:', 'data:']);
@@ -396,18 +377,24 @@ export function browserOpen(ctx: BrowserToolContext, args: Args<typeof openArgs>
     const existing = browserSessionManager.findByThread(ctx.userId, ctx.threadId);
     // Navigating a tab the user drives (one they opened, or took over) is theirs to allow.
     if (existing && url) requireAgentControl(existing);
-    const previousUrl = existing ? existing.tab.page.url() : 'about:blank';
+    const previousUrl = existing ? await pageDriverFor(existing).url() : 'about:blank';
     const s =
       existing && !url
         ? existing
-        : await browserSessionManager.openForThread(ctx.userId, ctx.threadId, url, args.profile);
+        : await browserSessionManager.openForThread(
+            ctx.userId,
+            ctx.threadId,
+            url,
+            args.profile,
+            ctx.readOnly === true,
+          );
     if (!s) throw new ToolFailure('no-browser-session', 'Could not open a browser session.');
     s.lastAgentActivity = Date.now();
     if (url && url !== previousUrl) await waitForOpenedPage(s, previousUrl);
     return [
       await pageSummary(s, [
         `Profile: ${s.profile}`,
-        browserHostNote(s.host.kind, browserSessionManager.headlessReasonFor(ctx.userId)),
+        browserHostNote(hostKindOf(s), browserSessionManager.headlessReasonFor(ctx.userId)),
         ...reusedProfileNote(existing, args.profile),
         'The user can watch this browser in the Funny browser panel.',
       ]),
@@ -434,19 +421,9 @@ export function browserNavigate(
       throw new ToolFailure('invalid-arguments', 'Pass either url or action.');
     }
     await browserSessionManager.runExclusive(s, async () => {
-      const page = s.tab.page;
-      if (args.url) {
-        await page.goto(normalizeUrl(args.url), {
-          waitUntil: 'domcontentloaded',
-          timeout: NAVIGATION_TIMEOUT_MS,
-        });
-      } else if (args.action === 'back') {
-        await page.goBack({ waitUntil: 'domcontentloaded', timeout: NAVIGATION_TIMEOUT_MS });
-      } else if (args.action === 'forward') {
-        await page.goForward({ waitUntil: 'domcontentloaded', timeout: NAVIGATION_TIMEOUT_MS });
-      } else {
-        await page.reload({ waitUntil: 'domcontentloaded', timeout: NAVIGATION_TIMEOUT_MS });
-      }
+      const driver = pageDriverFor(s);
+      if (args.url) await driver.goto(normalizeUrl(args.url), NAVIGATION_TIMEOUT_MS);
+      else await driver.history(args.action ?? 'reload', NAVIGATION_TIMEOUT_MS);
     });
     return [await pageSummary(s)];
   });
@@ -460,8 +437,8 @@ export function browserSnapshot(
     const s = requireSession(ctx);
     requireNoDialog(s);
     return browserSessionManager.runExclusive(s, async () => {
-      const page = s.tab.page;
-      const raw = await page.ariaSnapshot({ mode: 'ai', timeout: ACTION_TIMEOUT_MS });
+      const driver = pageDriverFor(s);
+      const raw = await driver.snapshot(ACTION_TIMEOUT_MS);
       s.refs.recordSnapshot(raw);
       const snapshot =
         raw.length > MAX_SNAPSHOT_CHARS
@@ -473,21 +450,12 @@ export function browserSnapshot(
       ];
       if (args.screenshot) {
         browserSessionManager.emitAgentAction(s, { kind: 'screenshot' });
-        const shot = await page.screenshot({
-          type: 'jpeg',
-          quality: 70,
-          timeout: ACTION_TIMEOUT_MS,
-        });
-        content.push({ type: 'image', data: shot.toString('base64'), mimeType: 'image/jpeg' });
+        const shot = await driver.screenshot(ACTION_TIMEOUT_MS);
+        content.push({ type: 'image', data: shot, mimeType: 'image/jpeg' });
       }
       return content;
     });
   });
-}
-
-interface Point {
-  x: number;
-  y: number;
 }
 
 function requirePoint(args: Partial<Point>, action: string): Point {
@@ -499,11 +467,11 @@ function requirePoint(args: Partial<Point>, action: string): Point {
 
 type ActArgs = Args<typeof actArgs>;
 
-/** What an action handler gets: the page, the resolved ref (if any) and a label for messages. */
+/** What an action handler gets: the page driver, the checked ref (if any) and a label for messages. */
 interface ActionContext {
   s: BrowserSession;
-  page: Page;
-  target: Locator | null;
+  driver: PageDriver;
+  target: string | null;
   label: string;
   args: ActArgs;
   /** Thread working directory (upload sandbox). */
@@ -512,7 +480,7 @@ interface ActionContext {
 
 const timeout = ACTION_TIMEOUT_MS;
 
-function requireTarget(ctx: ActionContext): Locator {
+function requireTarget(ctx: ActionContext): string {
   if (!ctx.target) {
     throw new ToolFailure('invalid-arguments', `${ctx.args.action} needs a ref.`);
   }
@@ -526,14 +494,9 @@ function requireText(ctx: ActionContext): string {
   return ctx.args.text;
 }
 
-async function centerOf(locator: Locator): Promise<{ x: number; y: number } | null> {
-  const box = await locator.boundingBox({ timeout });
-  return box ? { x: box.x + box.width / 2, y: box.y + box.height / 2 } : null;
-}
-
 /**
  * Show the agent's pointer in the panel before a mouse action. A ref is
- * scrolled into view first, so the point matches where Playwright will press.
+ * scrolled into view first, so the point matches where the engine will press.
  * Best effort: a missing box leaves the cursor where it was, and the action
  * reports its own error.
  */
@@ -542,12 +505,9 @@ async function showPointer(
   kind: BrowserSessionPointerKind,
   action?: Omit<BrowserSessionAgentAction, 'x' | 'y'>,
 ): Promise<void> {
-  let point: { x: number; y: number } | null = null;
+  let point: Point | null = null;
   if (ctx.target) {
-    point = await ctx.target
-      .scrollIntoViewIfNeeded({ timeout })
-      .then(() => centerOf(ctx.target!))
-      .catch(() => null);
+    point = await ctx.driver.centerOf(ctx.target, timeout).catch(() => null);
   } else if (ctx.args.x !== undefined && ctx.args.y !== undefined) {
     point = { x: ctx.args.x, y: ctx.args.y };
   }
@@ -557,37 +517,30 @@ async function showPointer(
 
 async function clickAction(ctx: ActionContext, clickCount: 1 | 2): Promise<string> {
   await showPointer(ctx, 'click', { kind: clickCount === 2 ? 'double_click' : 'click' });
-  if (ctx.target) {
-    await (clickCount === 2 ? ctx.target.dblclick({ timeout }) : ctx.target.click({ timeout }));
-  } else {
-    const p = requirePoint(ctx.args, ctx.args.action);
-    await ctx.page.mouse.click(p.x, p.y, { clickCount });
-  }
+  if (ctx.target) await ctx.driver.click(ctx.target, clickCount, timeout);
+  else await ctx.driver.clickAt(requirePoint(ctx.args, ctx.args.action), clickCount);
   return `${clickCount === 2 ? 'Double-clicked' : 'Clicked'} ${ctx.label}.`;
 }
 
 async function hoverAction(ctx: ActionContext): Promise<string> {
   await showPointer(ctx, 'move', { kind: 'hover' });
-  if (ctx.target) await ctx.target.hover({ timeout });
-  else {
-    const p = requirePoint(ctx.args, 'hover');
-    await ctx.page.mouse.move(p.x, p.y);
-  }
+  if (ctx.target) await ctx.driver.hover(ctx.target, timeout);
+  else await ctx.driver.moveTo(requirePoint(ctx.args, 'hover'));
   return `Hovered ${ctx.label}.`;
 }
 
 async function typeAction(ctx: ActionContext): Promise<string> {
   const text = requireText(ctx);
   await showPointer(ctx, 'move', { kind: 'type' });
-  if (ctx.target) await ctx.target.pressSequentially(text, { timeout });
-  else await ctx.page.keyboard.type(text);
+  if (ctx.target) await ctx.driver.typeInto(ctx.target, text, timeout);
+  else await ctx.driver.typeText(text);
   return `Typed ${text.length} characters${ctx.target ? ` into ${ctx.label}` : ''}.`;
 }
 
 async function fillAction(ctx: ActionContext): Promise<string> {
   const target = requireTarget(ctx);
   await showPointer(ctx, 'move', { kind: 'fill' });
-  await target.fill(requireText(ctx), { timeout });
+  await ctx.driver.fill(target, requireText(ctx), timeout);
   return `Filled ${ctx.label}.`;
 }
 
@@ -595,7 +548,7 @@ async function selectAction(ctx: ActionContext): Promise<string> {
   const target = requireTarget(ctx);
   if (!ctx.args.values?.length) throw new ToolFailure('invalid-arguments', 'select needs values.');
   await showPointer(ctx, 'move', { kind: 'select', detail: ctx.args.values.join(', ') });
-  const selected = await target.selectOption(ctx.args.values, { timeout });
+  const selected = await ctx.driver.select(target, ctx.args.values, timeout);
   return `Selected ${selected.join(', ')} in ${ctx.label}.`;
 }
 
@@ -603,37 +556,28 @@ async function pressAction(ctx: ActionContext): Promise<string> {
   const key = ctx.args.key;
   if (!key) throw new ToolFailure('invalid-arguments', 'press needs key.');
   await showPointer(ctx, 'move', { kind: 'press', detail: key });
-  if (ctx.target) await ctx.target.press(key, { timeout });
-  else await ctx.page.keyboard.press(key);
+  await ctx.driver.press(ctx.target, key, timeout);
   return `Pressed ${key}${ctx.target ? ` on ${ctx.label}` : ''}.`;
 }
 
 async function scrollAction(ctx: ActionContext): Promise<string> {
-  const { args, page } = ctx;
-  let at: { x: number; y: number } | null = null;
-  if (ctx.target) {
-    await ctx.target.scrollIntoViewIfNeeded({ timeout });
-    at = await centerOf(ctx.target);
-  } else if (args.x !== undefined && args.y !== undefined) {
-    at = { x: args.x, y: args.y };
-  }
+  const { args, driver } = ctx;
+  let at: Point | null = null;
+  if (ctx.target) at = await driver.centerOf(ctx.target, timeout);
+  else if (args.x !== undefined && args.y !== undefined) at = { x: args.x, y: args.y };
   const dx = args.deltaX ?? 0;
   const dy = args.deltaY ?? 0;
   browserSessionManager.emitAgentAction(ctx.s, { kind: 'scroll', ...at, deltaX: dx, deltaY: dy });
   if (at) {
     browserSessionManager.emitPointer(ctx.s, at, 'move');
-    await page.mouse.move(at.x, at.y);
+    await driver.moveTo(at);
   }
-  await page.mouse.wheel(dx, dy);
+  await driver.wheel(dx, dy);
   return `Scrolled${at ? ` at ${ctx.label}` : ''} by (${dx}, ${dy}).`;
 }
 
 /** Show a drag: press at the start, release at the end, with the trail between. */
-function emitDrag(
-  ctx: ActionContext,
-  start: { x: number; y: number },
-  end: { x: number; y: number } | null,
-): void {
+function emitDrag(ctx: ActionContext, start: Point, end: Point | null): void {
   browserSessionManager.emitPointer(ctx.s, start, 'down');
   const action: BrowserSessionAgentAction = { kind: 'drag', ...start };
   if (end) {
@@ -647,25 +591,26 @@ function emitDrag(
 async function dragAction(ctx: ActionContext): Promise<string> {
   const to = ctx.args.to;
   if (!to) throw new ToolFailure('invalid-arguments', 'drag needs to.');
+  const { driver } = ctx;
   if (ctx.target && 'ref' in to) {
-    const start = await ctx.target
-      .scrollIntoViewIfNeeded({ timeout })
-      .then(() => centerOf(ctx.target!))
-      .catch(() => null);
-    const end = await centerOf(locatorFor(ctx.s, to.ref)).catch(() => null);
+    const toRef = checkedRef(ctx.s, to.ref);
+    const start = await driver.centerOf(ctx.target, timeout).catch(() => null);
+    const end = await driver.centerOf(toRef, timeout).catch(() => null);
     if (start) emitDrag(ctx, start, end);
-    await ctx.target.dragTo(locatorFor(ctx.s, to.ref), { timeout });
+    await driver.dragTo(ctx.target, toRef, timeout);
     return `Dragged ${ctx.label}.`;
   }
-  const start = ctx.target ? await centerOf(ctx.target) : requirePoint(ctx.args, 'drag');
-  const end = 'ref' in to ? await centerOf(locatorFor(ctx.s, to.ref)) : to;
+  const start = ctx.target
+    ? await driver.centerOf(ctx.target, timeout)
+    : requirePoint(ctx.args, 'drag');
+  const end = 'ref' in to ? await driver.centerOf(checkedRef(ctx.s, to.ref), timeout) : to;
   if (!start || !end)
     throw new ToolFailure('action-failed', 'Drag source or target is not visible.');
   emitDrag(ctx, start, end);
-  await ctx.page.mouse.move(start.x, start.y);
-  await ctx.page.mouse.down();
-  await ctx.page.mouse.move(end.x, end.y, { steps: 10 });
-  await ctx.page.mouse.up();
+  await driver.moveTo(start);
+  await driver.mouseDown();
+  await driver.moveTo(end, 10);
+  await driver.mouseUp();
   return `Dragged ${ctx.label}.`;
 }
 
@@ -693,7 +638,7 @@ async function uploadAction(ctx: ActionContext): Promise<string> {
   if (!ctx.args.paths?.length) throw new ToolFailure('invalid-arguments', 'upload needs paths.');
   const files = resolveUploadPaths(ctx.cwd, ctx.args.paths);
   await showPointer(ctx, 'move', { kind: 'upload', detail: String(files.length) });
-  await target.setInputFiles(files, { timeout });
+  await ctx.driver.setFiles(target, files, timeout);
   return `Attached ${files.length} file(s) to ${ctx.label}.`;
 }
 
@@ -717,8 +662,8 @@ function performAction(
 ): Promise<string> {
   const ctx: ActionContext = {
     s,
-    page: s.tab.page,
-    target: args.ref ? locatorFor(s, args.ref) : null,
+    driver: pageDriverFor(s),
+    target: args.ref ? checkedRef(s, args.ref) : null,
     label: args.ref ? `ref ${args.ref}` : `(${args.x}, ${args.y})`,
     args,
     cwd: toolCtx.cwd,
@@ -735,7 +680,7 @@ export function browserAct(ctx: BrowserToolContext, args: Args<typeof actArgs>):
     const outcome = await untilDialog(
       s,
       browserSessionManager.runExclusive(s, () =>
-        trackNavigation(s.tab.page, async () => {
+        pageDriverFor(s).trackNavigation(async () => {
           description = await performAction(s, args, ctx);
         }),
       ),
@@ -764,11 +709,9 @@ export function browserEvaluate(
     requireNoDialog(s);
     let value: unknown;
     try {
-      // A string is evaluated as an expression through CDP (not page `eval`,
-      // which a strict CSP would block); a returned promise is awaited.
       value = await untilDialog(
         s,
-        browserSessionManager.runExclusive(s, () => s.tab.page.evaluate(args.expression)),
+        browserSessionManager.runExclusive(s, () => pageDriverFor(s).evaluate(args.expression)),
       );
     } catch (err) {
       throw new ToolFailure(
@@ -792,21 +735,20 @@ export function browserWaitFor(
 ): ToolResult {
   return run('browser_wait_for', ctx, async () => {
     const s = requireSession(ctx);
-    const page = s.tab.page;
+    const driver = pageDriverFor(s);
     const timeout = Math.min(args.timeoutMs ?? ACTION_TIMEOUT_MS, MAX_WAIT_MS);
     // Waits do not take the action lock, so the user (or panel) can keep
     // interacting while the agent polls.
     if (args.timeMs !== undefined) {
-      await page.waitForTimeout(Math.min(args.timeMs, MAX_WAIT_MS));
+      await driver.wait(Math.min(args.timeMs, MAX_WAIT_MS));
     } else if (args.text) {
-      await page.getByText(args.text).first().waitFor({ state: 'visible', timeout });
+      await driver.waitForText(args.text, 'visible', timeout);
     } else if (args.textGone) {
-      await page.getByText(args.textGone).first().waitFor({ state: 'hidden', timeout });
+      await driver.waitForText(args.textGone, 'hidden', timeout);
     } else if (args.url) {
-      const needle = args.url;
-      await page.waitForURL((u) => u.toString().includes(needle), { timeout });
+      await driver.waitForUrl(args.url, timeout);
     } else if (args.ref) {
-      await locatorFor(s, args.ref).waitFor({ state: 'visible', timeout });
+      await driver.waitForRef(checkedRef(s, args.ref), timeout);
     } else {
       throw new ToolFailure('invalid-arguments', 'Pass one of text, textGone, url, ref or timeMs.');
     }
@@ -893,7 +835,7 @@ export function browserSetAppearance(
     requireAgentControl(s);
     requireNoDialog(s);
     await browserSessionManager.runExclusive(s, () =>
-      s.tab.page.emulateMedia({ colorScheme: args.colorScheme }),
+      pageDriverFor(s).colorScheme(args.colorScheme),
     );
     return [await pageSummary(s, [`Colour scheme: ${args.colorScheme}`])];
   });

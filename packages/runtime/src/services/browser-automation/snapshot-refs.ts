@@ -1,10 +1,9 @@
 /**
  * Element-reference expiry for agent snapshots.
  *
- * Playwright's AI snapshot tags elements with `[ref=eN]` and resolves them with
- * the `aria-ref=eN` selector, but it keeps old refs resolvable across
- * snapshots and navigations — and ref numbers get reused, so a stale `e5` can
- * silently hit a different element. We therefore scope refs to a snapshot
+ * agent-browser's snapshot tags elements with `ref=eN` and resolves `@eN`, but
+ * it keeps old refs resolvable across snapshots and navigations — and ref
+ * numbers get reused, so a stale `e5` can silently hit a different element. We therefore scope refs to a snapshot
  * *generation*: a ref is only usable if it appeared in the latest snapshot and
  * nothing has invalidated that snapshot since (navigation, a newer snapshot,
  * or a change of control between user and agent).
@@ -16,7 +15,9 @@ export type RefCheck =
   | { ok: true }
   | { ok: false; reason: 'no-snapshot' | 'unknown-ref' | RefInvalidationReason };
 
-const REF_PATTERN = /\[ref=(e\d+)\]/g;
+// A ref is written alone, `[ref=e1]`, or with the element's other attributes:
+// `[level=1, ref=e1]`.
+const REF_PATTERN = /(?:\[|,\s*)ref=(e\d+)(?=[\],])/g;
 
 /** Extract every `[ref=eN]` id from an AI snapshot. */
 export function extractRefs(snapshot: string): Set<string> {

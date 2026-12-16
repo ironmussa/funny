@@ -4,15 +4,15 @@
  * Chromium has no per-tab mute in CDP, and `--mute-audio` silences the whole
  * browser for good. So muting happens inside the page: every `<audio>` /
  * `<video>` element is held muted, and every `AudioContext` suspended, until
- * the session is unmuted. The hook runs in every frame (including cross-origin
- * iframes, through Playwright's init scripts) and before page scripts on each
- * navigation, so a page cannot start playing sound before it is muted.
+ * the session is unmuted. The hook runs in the page's documents (its init
+ * script runs before page scripts on each navigation), so a page cannot start
+ * playing sound before it is muted.
  *
  * Sessions start muted: the panel streams pixels only, and the sound would
  * play on the runner host — also after the panel detached from the session.
  */
 
-import type { Page } from 'playwright';
+import type { EvaluatedValue } from '@funny/core/chrome';
 
 declare global {
   interface Window {
@@ -112,35 +112,52 @@ function audioHook(initial: boolean): void {
   };
 }
 
-/** Hook a page once; later navigations and frames start with the session's current state. */
-export async function installPageAudio(page: Page, muted: () => boolean): Promise<void> {
-  // Init scripts are fixed when added, so each one reads the state through a
-  // binding instead of baking it in.
-  await page
-    .exposeBinding('__funnyAudioMuted', () => muted())
-    .catch(() => {
-      /* already exposed on this page */
-    });
-  await page.addInitScript(`(${audioHook.toString()})(true);
-    window.__funnyAudioMuted?.().then((m) => window.__funnyAudio?.set(m)).catch(() => {});`);
-  await applyPageAudio(page, muted());
+/** The hook as a document script, holding `muted` from the document's start. */
+function hookScript(muted: boolean): string {
+  return `(${audioHook.toString()})(${muted});`;
 }
 
-/** Apply the state to the documents already loaded in every frame of a page. */
-export async function applyPageAudio(page: Page, muted: boolean): Promise<void> {
-  await Promise.all(
-    page.frames().map((frame) =>
-      frame
-        .evaluate(
-          ([hook, next]) => {
-            if (!window.__funnyAudio) new Function(`(${hook})(${next})`)();
-            window.__funnyAudio?.set(next);
-          },
-          [audioHook.toString(), muted] as const,
-        )
-        .catch(() => {
-          /* frame detached or navigating; its init script applies the state */
-        }),
-    ),
-  );
+/**
+ * Apply `muted` to the loaded documents: the main one directly, and the
+ * same-origin frames through their own realm. A cross-origin frame runs in
+ * another process that this page-level client does not reach; on this engine
+ * its sound is not held.
+ */
+function applyExpression(muted: boolean): string {
+  return `(() => {
+    const hook = ${JSON.stringify(hookScript(muted))};
+    const apply = (w) => {
+      try {
+        if (!w.__funnyAudio) w.eval(hook);
+        w.__funnyAudio.set(${muted});
+        for (let i = 0; i < w.frames.length; i++) apply(w.frames[i]);
+      } catch {}
+    };
+    ${hookScript(muted)}
+    window.__funnyAudio.set(${muted});
+    for (let i = 0; i < window.frames.length; i++) apply(window.frames[i]);
+  })()`;
+}
+
+/** What a CDP page client needs for page audio. */
+export interface CdpAudioClient {
+  addInitScript(source: string): Promise<string>;
+  removeInitScript(identifier: string): Promise<void>;
+  execute(expression: string): Promise<EvaluatedValue>;
+}
+
+const initScripts = new WeakMap<CdpAudioClient, string>();
+
+/**
+ * Hold a page at `muted` through its CDP client: the init script of the new
+ * documents is replaced by one with the new state (an init script is fixed
+ * when added), and the loaded documents are set at once.
+ */
+export async function applyCdpPageAudio(client: CdpAudioClient, muted: boolean): Promise<void> {
+  const previous = initScripts.get(client);
+  if (previous) await client.removeInitScript(previous).catch(() => {});
+  initScripts.set(client, await client.addInitScript(hookScript(muted)));
+  await client.execute(applyExpression(muted)).catch(() => {
+    /* navigating; the init script applies the state */
+  });
 }

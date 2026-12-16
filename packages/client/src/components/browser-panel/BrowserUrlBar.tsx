@@ -1,4 +1,4 @@
-import { ArrowLeft, ArrowRight, Monitor, RotateCw, Tv } from 'lucide-react';
+import { ArrowLeft, ArrowRight, RotateCw } from 'lucide-react';
 
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
@@ -8,8 +8,8 @@ import { metric } from '@/lib/telemetry';
 import { clientComposition } from '@/platform/client-composition';
 import { useBrowserPanelStore } from '@/stores/browser-panel-store';
 
-import { BrowserClearProfileButton } from './BrowserClearProfileButton';
 import { BrowserControlBar } from './BrowserControlBar';
+import { BrowserPanelMenu } from './BrowserPanelMenu';
 
 // Only http(s) are recognised as user-supplied schemes. Anything else —
 // including hostnames with ports (`localhost:5173`), the user typing
@@ -47,8 +47,6 @@ export function BrowserUrlBar() {
   const sessionId = useBrowserPanelStore((s) => s.sessionId);
   const sessionHost = useBrowserPanelStore((s) => s.sessionHost);
   const sessionDesktopInstanceId = useBrowserPanelStore((s) => s.sessionDesktopInstanceId);
-  const preferStreamed = useBrowserPanelStore((s) => s.preferStreamed);
-  const setPreferStreamed = useBrowserPanelStore((s) => s.setPreferStreamed);
 
   // Errors are shown centered in the viewport (BrowserViewport), not here.
   const setError = useBrowserPanelStore((s) => s.setLoadError);
@@ -162,26 +160,7 @@ export function BrowserUrlBar() {
         <Button type="submit" data-testid="browser-panel-url-go" size="sm">
           Go
         </Button>
-        {isHostingEmbedded && (
-          <Tooltip>
-            <TooltipTrigger asChild>
-              <Button
-                type="button"
-                variant="muted"
-                size="icon-sm"
-                tabIndex={-1}
-                data-testid="browser-panel-presentation-toggle"
-                onClick={() => setPreferStreamed(!preferStreamed)}
-              >
-                {preferStreamed ? <Monitor className="icon-base" /> : <Tv className="icon-base" />}
-              </Button>
-            </TooltipTrigger>
-            <TooltipContent side="top">
-              {preferStreamed ? 'Switch to native embedded view' : 'Switch to streamed view'}
-            </TooltipContent>
-          </Tooltip>
-        )}
-        <BrowserClearProfileButton />
+        <BrowserPanelMenu canSwitchPresentation={isHostingEmbedded} />
       </form>
       <BrowserControlBar />
     </div>

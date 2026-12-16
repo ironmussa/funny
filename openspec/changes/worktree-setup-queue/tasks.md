@@ -37,5 +37,5 @@
 
 ## 7. Docs and checks
 
-- [ ] 7.1 Document the queues, `setup` settings, required setup, `holdAgent`, `preparing` and the cleanup in `openwiki/domain/threads-and-worktrees.md`, `openwiki/architecture/issue-factory.md` and CLAUDE.md's factory and worktree notes; verify the documented keys match the schema
-- [ ] 7.2 Run lint and typecheck with funny_run_checks and the affected test suites; verify all pass
+- [x] 7.1 Document the queues, `setup` settings, required setup, `holdAgent`, `preparing` and the cleanup in `openwiki/domain/threads-and-worktrees.md`, `openwiki/architecture/issue-factory.md` and CLAUDE.md's factory and worktree notes; verify the documented keys match the schema
+- [x] 7.2 Run lint and typecheck with funny_run_checks and the affected test suites; verify all pass

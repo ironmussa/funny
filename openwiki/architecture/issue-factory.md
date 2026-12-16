@@ -147,6 +147,19 @@ for high risk offers the approval, never a retry.
    issue is closed or it has a merged run in this factory; an unreadable blocker list blocks for
    that tick. A partial unique index (migration 098) allows one non-terminal run per issue, so a
    queued issue cannot be sent or labelled into a second run.
+   **Preparing** (openspec `worktree-setup-queue`): before its implement agent a worktree run
+   moves to `preparing`, in flight but holding no slot (`slot` in `FACTORY_RUN_STATES`; slots are
+   counted by it). The runner creates the thread with `holdAgent` + `requireSetup`; the run's
+   reason says where its setup stands (its queue place from the runner's setup status, or
+   "worktree ready, waiting for a free slot"). Once ready it takes a slot
+   (`takeSlotFromPreparing`, a compare-and-set under `withFreeSlot`) and the step's prompt starts
+   the agent as the thread's first message. A setup that failed fails the run with its reason. A
+   tick admits `maxConcurrent − slot-holding − ready preparing` runs, and none while slot-holding
+   plus preparing runs reach `2 × maxConcurrent`. The server turns it on (`prepareWorktrees`);
+   without the runner's setup status (tests) the agent starts at once. Since installs, tests and
+   typechecks go through the runner's queues, `maxConcurrent` can be raised in steps while
+   watching load and setup failures. Stopped and on-hold runs whose pull request a person merged
+   later have their worktrees removed by the parked sweep, keeping unsaved work.
 2. **Agent steps**: the first is a new thread in a worktree on the enabler's runner (via
    `startThreadOnRunner`, so an unattended agent never works in their own checkout), or in their
    sandbox when they turned **Factory in sandbox** on (`project_sandbox_settings.factory_sandbox`,

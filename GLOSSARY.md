@@ -79,6 +79,22 @@ One user's configuration of their issue factory: the projects it watches and how
 works on them.
 _Avoid_: Factory policy, project factory
 
+**Host**:
+The system an issue factory's issues and code live on. Today it is always GitHub. The
+factory's rules reach it only through two ports, the **issue tracker** and the **code
+host**, and one adapter per host implements them.
+_Avoid_: Provider, backend, forge
+
+**Issue tracker** (`IssueTracker`):
+The port for the host's issues: the issues a factory admits, their labels, comments and
+dependencies, and the issues the factory opens and closes.
+_Avoid_: Issue provider
+
+**Code host** (`CodeHost`):
+The port for the host's code: the repository's contents and branches, pull requests with
+their CI, reviews, comments and merge, and what a lane does there.
+_Avoid_: Git provider, SCM
+
 **Factory App**:
 The GitHub App through which an issue factory reads and changes its repositories; it
 is installed only on the repositories the factory watches.

@@ -133,7 +133,9 @@ describe('a thread whose turn ended with a background job running', () => {
     expect(container.querySelector('time')).not.toBeNull();
   });
 
-  test('while the agent is in a turn, the working line is the only one', () => {
+  // The end of the thread shows a running command also while the agent's turn
+  // is open: its card in the stream scrolls away while the agent works.
+  test('while the agent is in a turn, the working line shows with the running command', () => {
     const reads = logReads('');
     try {
       seedBackgroundActivity({ jobs: [job()] });
@@ -142,7 +144,7 @@ describe('a thread whose turn ended with a background job running', () => {
       render(tail({ status: 'running', isRunning: true, resultInfo: undefined }));
 
       expect(screen.getByTestId('agent-working-indicator')).toBeInTheDocument();
-      expect(screen.queryByTestId('command-waiting')).toBeNull();
+      expect(screen.getByTestId('command-waiting-job-1')).toBeInTheDocument();
     } finally {
       markTurnEnded('thread-1');
       reads.mockRestore();

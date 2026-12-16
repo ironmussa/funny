@@ -867,6 +867,7 @@ describe('createAndStartThread', () => {
       '/projects/my-app',
       '/projects/my-app/.worktrees/feature',
       expect.any(Function),
+      expect.objectContaining({ isCancelled: expect.any(Function) }),
     );
     expect(mocks.tm.updateThread).toHaveBeenCalledWith(
       'fixed-thread-id',
@@ -989,6 +990,83 @@ describe('createAndStartThread', () => {
       expect.objectContaining({ status: 'pending' }),
     );
     expect(mocks.startAgent).toHaveBeenCalled();
+  });
+
+  describe('required setup and held agent (worktree-setup-queue)', () => {
+    const worktree = {
+      projectId: 'p-1',
+      userId: 'u-1',
+      mode: 'worktree' as const,
+      title: 'Feature',
+    };
+
+    test('a failed required setup fails the thread, saying which command, and starts no agent', async () => {
+      mocks.createWorktree.mockResolvedValue(ok('/projects/my-app/.worktrees/feature'));
+      mocks.setupWorktree.mockResolvedValue(
+        ok({ postCreateErrors: ['"bun install": timed out'], cancelled: false, attempts: 2 }),
+      );
+
+      await createAndStartThread({ ...worktree, prompt: 'Build', requireSetup: true });
+      await waitFor(() =>
+        expect(mocks.tm.updateThread).toHaveBeenCalledWith('fixed-thread-id', { status: 'failed' }),
+      );
+      expect(mocks.startAgent).not.toHaveBeenCalled();
+      const data = (mocks.threadEvents.saveThreadEvent.mock.calls[0] as any[])[2];
+      expect(data).toMatchObject({
+        ok: false,
+        worktreePath: '/projects/my-app/.worktrees/feature',
+        error: 'Worktree setup failed: "bun install": timed out',
+      });
+    });
+
+    test('a held thread waits idle with its worktree, no agent and no message', async () => {
+      mocks.createWorktree.mockResolvedValue(ok('/projects/my-app/.worktrees/feature'));
+      mocks.setupWorktree.mockResolvedValue(
+        ok({ postCreateErrors: [], cancelled: false, attempts: 1 }),
+      );
+
+      await createAndStartThread({ ...worktree, prompt: 'Build it', holdAgent: true });
+      await waitFor(() =>
+        expect(mocks.tm.updateThread).toHaveBeenCalledWith('fixed-thread-id', {
+          worktreePath: '/projects/my-app/.worktrees/feature',
+          status: 'idle',
+        }),
+      );
+      expect(mocks.startAgent).not.toHaveBeenCalled();
+      expect(mocks.tm.insertMessage).not.toHaveBeenCalled();
+      expect(mocks.tm.createThread).toHaveBeenCalledWith(
+        expect.objectContaining({ status: 'setting_up', initialPrompt: 'Build it' }),
+      );
+    });
+
+    test('a held thread with a failed setup fails instead of waiting', async () => {
+      mocks.createWorktree.mockResolvedValue(ok('/projects/my-app/.worktrees/feature'));
+      mocks.setupWorktree.mockResolvedValue(
+        ok({ postCreateErrors: ['"bun install": exit 1'], cancelled: false, attempts: 2 }),
+      );
+
+      await createAndStartThread({ ...worktree, prompt: 'Build', holdAgent: true });
+      await waitFor(() =>
+        expect(mocks.tm.updateThread).toHaveBeenCalledWith('fixed-thread-id', { status: 'failed' }),
+      );
+      expect(mocks.tm.updateThread).not.toHaveBeenCalledWith(
+        'fixed-thread-id',
+        expect.objectContaining({ status: 'idle' }),
+      );
+    });
+
+    test('the setup is told to stop when the thread was deleted meanwhile', async () => {
+      mocks.createWorktree.mockResolvedValue(ok('/projects/my-app/.worktrees/feature'));
+      mocks.setupWorktree.mockResolvedValue(
+        ok({ postCreateErrors: [], cancelled: true, attempts: 0 }),
+      );
+
+      await createAndStartThread({ ...worktree, prompt: 'Build' });
+      await waitFor(() => expect(mocks.setupWorktree).toHaveBeenCalled());
+      const options = (mocks.setupWorktree.mock.calls[0] as any[])[3];
+      mocks.tm.getThread.mockResolvedValueOnce(undefined);
+      expect(await options.isCancelled()).toBe(true);
+    });
   });
 
   test('marks worktree thread failed when startAgent throws after setup', async () => {

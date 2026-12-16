@@ -598,6 +598,7 @@ describe('moveThreadToWorktree (the agent moves its own thread)', () => {
       '/repo',
       'C:/repo-worktrees/my-thread',
       expect.any(Function),
+      expect.any(Object),
     );
   });
 

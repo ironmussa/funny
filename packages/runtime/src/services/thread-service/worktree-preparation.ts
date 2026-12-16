@@ -28,6 +28,7 @@ import { log } from '../../lib/logger.js';
 import { recordHistogram, startSpan, type SpanHandle } from '../../lib/telemetry.js';
 import { trackActivity } from '../activity-tracker.js';
 import { createSetupProgressEmitter } from './helpers.js';
+import { preparationStatus } from './preparation-status.js';
 
 export type WorktreeFlow = 'create' | 'idle-start' | 'convert';
 
@@ -58,6 +59,20 @@ export interface PrepareWorktreeParams {
    * the thread here; a throw fails the preparation.
    */
   onCreated?: (worktreePath: string) => Promise<void>;
+  /**
+   * Asked when a setup command gets its queue place: true (the thread was
+   * deleted meanwhile) stops the setup before the command runs.
+   */
+  isCancelled?: () => Promise<boolean>;
+}
+
+/** A prepared worktree and how its setup went. */
+export interface PreparedWorktree {
+  path: string;
+  /** The postCreate commands that still failed after their retries. */
+  setupErrors: string[];
+  /** The setup stopped because `isCancelled` said so. */
+  cancelled: boolean;
 }
 
 type SetupResult = Awaited<ReturnType<typeof setupWorktree>>;
@@ -74,6 +89,16 @@ const MAX_ERROR_CHARS = 500;
 export async function prepareWorktree(
   params: PrepareWorktreeParams,
 ): Promise<Result<string, DomainError>> {
+  return (await prepareWorktreeWithSetup(params)).map((prepared) => prepared.path);
+}
+
+/**
+ * `prepareWorktree`, with how the setup went: a caller that must not start an
+ * agent without its setup (`requireSetup`) reads `setupErrors`.
+ */
+export async function prepareWorktreeWithSetup(
+  params: PrepareWorktreeParams,
+): Promise<Result<PreparedWorktree, DomainError>> {
   // Tracked as an activity (track-background-activities): a failed postCreate
   // command fails the activity, though the thread still gets its worktree.
   let setupErrors: string[] = [];
@@ -110,7 +135,7 @@ async function runPreparation(
   params: PrepareWorktreeParams,
   onStep: (label: string) => void,
   onSetupErrors: (errors: string[]) => void,
-): Promise<Result<string, DomainError>> {
+): Promise<Result<PreparedWorktree, DomainError>> {
   const { projectPath, branchName, baseBranch, reuseExistingBranch, userId, threadId, flow } =
     params;
   const root = startSpan('worktree.prepare', {
@@ -123,6 +148,7 @@ async function runPreparation(
   const steps = createStepRecorder(root, flow);
   const emitToUser = createSetupProgressEmitter(userId, threadId);
   const onProgress: SetupProgressFn = (step, label, status, error) => {
+    preparationStatus.observe(threadId, step, status);
     steps.record(step, label, status, error);
     emitToUser(step, label, status, error);
     params.observe?.(step, label, status, error);
@@ -130,6 +156,7 @@ async function runPreparation(
   };
 
   let outcome: 'ok' | 'create_failed' | 'error' = 'error';
+  preparationStatus.begin(threadId);
   try {
     const created = params.existingWorktreePath
       ? reuseWorktree(params.existingWorktreePath, onProgress)
@@ -145,32 +172,68 @@ async function runPreparation(
     }
     const worktreePath = created.value;
     await params.onCreated?.(worktreePath);
-    const setup = await runPhase(root, 'post_create', () =>
-      setupWorktree(projectPath, worktreePath, onProgress),
-    );
-    root.attributes['post_create.errors'] = setup.isOk() ? setup.value.postCreateErrors.length : 0;
-    onSetupErrors(setup.isOk() ? setup.value.postCreateErrors.map(String) : []);
-    logSetupProblems(threadId, flow, setup);
+    const prepared = await runSetupPhase(params, root, worktreePath, onProgress);
+    onSetupErrors(prepared.setupErrors);
     outcome = 'ok';
-    return ok(worktreePath);
+    return ok(prepared);
   } finally {
-    steps.endUnfinished();
-    root.attributes.outcome = outcome;
-    root.end(outcome === 'ok' ? 'ok' : 'error');
-    recordHistogram('worktree.prepare.duration', root.durationMs, {
-      unit: 'ms',
-      attributes: { flow, outcome },
-    });
-    log.info('Worktree preparation finished', {
-      namespace: 'worktree',
-      threadId,
-      flow,
-      outcome,
-      durationMs: root.durationMs,
-      createMs: root.attributes['create.ms'],
-      postCreateMs: root.attributes['post_create.ms'],
-    });
+    finishPreparation(root, steps, threadId, flow, outcome);
   }
+}
+
+/** The setup commands of a created worktree, measured, and how they went. */
+async function runSetupPhase(
+  params: PrepareWorktreeParams,
+  root: SpanHandle,
+  worktreePath: string,
+  onProgress: SetupProgressFn,
+): Promise<PreparedWorktree> {
+  const { projectPath, threadId, flow } = params;
+  const setup = await runPhase(root, 'post_create', () =>
+    setupWorktree(projectPath, worktreePath, onProgress, {
+      isCancelled: params.isCancelled,
+      onQueuePosition: (queue, position) => preparationStatus.queued(threadId, queue, position),
+      onQueueWait: (wait) => recordQueueWait(root, wait),
+    }),
+  );
+  logSetupProblems(threadId, flow, setup);
+  if (setup.isErr()) {
+    root.attributes['post_create.errors'] = 0;
+    preparationStatus.end(threadId, 'failed');
+    return { path: worktreePath, setupErrors: [setup.error.message], cancelled: false };
+  }
+  const { postCreateErrors, attempts, cancelled } = setup.value;
+  root.attributes['post_create.errors'] = postCreateErrors.length;
+  root.attributes['post_create.attempts'] = attempts;
+  preparationStatus.end(threadId, postCreateErrors.length ? 'failed' : 'done');
+  return { path: worktreePath, setupErrors: postCreateErrors.map(String), cancelled };
+}
+
+/** End the preparation's span, steps and status, and record how long it took. */
+function finishPreparation(
+  root: SpanHandle,
+  steps: ReturnType<typeof createStepRecorder>,
+  threadId: string,
+  flow: WorktreeFlow,
+  outcome: 'ok' | 'create_failed' | 'error',
+): void {
+  if (outcome !== 'ok') preparationStatus.end(threadId, 'failed');
+  steps.endUnfinished();
+  root.attributes.outcome = outcome;
+  root.end(outcome === 'ok' ? 'ok' : 'error');
+  recordHistogram('worktree.prepare.duration', root.durationMs, {
+    unit: 'ms',
+    attributes: { flow, outcome },
+  });
+  log.info('Worktree preparation finished', {
+    namespace: 'worktree',
+    threadId,
+    flow,
+    outcome,
+    durationMs: root.durationMs,
+    createMs: root.attributes['create.ms'],
+    postCreateMs: root.attributes['post_create.ms'],
+  });
 }
 
 /** The checkout step of a worktree that exists already. */
@@ -244,6 +307,21 @@ function createStepRecorder(root: SpanHandle, flow: WorktreeFlow) {
       for (const step of [...open.keys()]) finish(step, 'unfinished');
     },
   };
+}
+
+/**
+ * One command's wait for its queue place, as a histogram. The wait itself is
+ * also a `worktree.setup.step` span: its `queue:<cmd>` step.
+ */
+function recordQueueWait(
+  root: SpanHandle,
+  wait: { queue: string; ms: number; position: number; limit: number },
+): void {
+  root.attributes['queue.wait.ms'] = Number(root.attributes['queue.wait.ms'] ?? 0) + wait.ms;
+  recordHistogram('command.queue.wait.duration', wait.ms, {
+    unit: 'ms',
+    attributes: { queue: wait.queue, source: 'setup', position: wait.position, limit: wait.limit },
+  });
 }
 
 function logSetupProblems(threadId: string, flow: WorktreeFlow, setup: SetupResult): void {

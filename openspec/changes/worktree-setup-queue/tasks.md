@@ -14,10 +14,10 @@
 
 ## 3. Thread creation: required setup, held agent, status (runtime)
 
-- [ ] 3.1 `prepareWorktree` returns `{ worktreePath, setupErrors }`, passes `isCancelled`, keeps the preparation registry for the status route and records the telemetry (D6, D7, D12); update callers and verify existing preparation tests pass
-- [ ] 3.2 `requireSetup` on `createThreadSchema` and the create params: failed setup → `worktree:created` `ok: false` naming the command, thread failed, agent not started; verify with tests for required + failed, not required + failed (agent starts), and a thread deleted while waiting (nothing runs)
-- [ ] 3.3 `holdAgent`: the thread ends `idle` with its worktree and no message; its first message starts the agent in that worktree without preparing again; verify with tests for both steps
-- [ ] 3.4 `GET /api/threads/:id/setup-status` (owner only) from the registry, `unknown` when lost; verify with route tests (queued with position, done, unknown, another user's thread is not found)
+- [x] 3.1 `prepareWorktree` returns `{ worktreePath, setupErrors }`, passes `isCancelled`, keeps the preparation registry for the status route and records the telemetry (D6, D7, D12); update callers and verify existing preparation tests pass
+- [x] 3.2 `requireSetup` on `createThreadSchema` and the create params: failed setup → `worktree:created` `ok: false` naming the command, thread failed, agent not started; verify with tests for required + failed, not required + failed (agent starts), and a thread deleted while waiting (nothing runs)
+- [x] 3.3 `holdAgent`: the thread ends `idle` with its worktree and no message; its first message starts the agent in that worktree without preparing again; verify with tests for both steps
+- [x] 3.4 `GET /api/threads/:id/setup-status` (owner only) from the registry, `unknown` when lost; verify with route tests (queued with position, done, unknown, another user's thread is refused)
 
 ## 4. Project settings screen (client)
 

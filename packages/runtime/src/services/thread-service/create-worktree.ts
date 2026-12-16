@@ -34,7 +34,7 @@ import {
 import { copyThreadUploads } from './staged-uploads.js';
 import { worktreeBranchName, type WorktreeBranch } from './worktree-branch.js';
 import { recordWorktreeCreated, worktreeStepLog } from './worktree-created-event.js';
-import { prepareWorktree } from './worktree-preparation.js';
+import { prepareWorktreeWithSetup } from './worktree-preparation.js';
 
 /**
  * The branch a new worktree starts from. Without an explicit base the worktree
@@ -91,6 +91,9 @@ export async function createNewWorktreeThread(baseCtx: ProjectThreadContext) {
     baseBranch: ctx.resolvedBaseBranch,
     worktreePath: undefined,
     fileCheckpointingEnabled: checkpointingFor(defaults.provider),
+    // A held thread keeps its prompt off the conversation: its first message
+    // starts it, and the same text keeps the title (`promoteIdleThread`).
+    initialPrompt: params.holdAgent ? params.prompt : undefined,
   };
 
   await tm.createThread(thread);
@@ -101,7 +104,7 @@ export async function createNewWorktreeThread(baseCtx: ProjectThreadContext) {
     params.fileReferences?.length ||
     params.symbolReferences?.length,
   );
-  if (hasInitialMessage) {
+  if (hasInitialMessage && !params.holdAgent) {
     // The agent gets the fully augmented prompt (with file contents inlined)
     // when startAgent runs; what we persist for display is the path-only
     // metadata version. See stripInlineReferencedContent.
@@ -140,7 +143,7 @@ async function setupWorktreeAndStartAgent(
   const { params, threadId, projectPath } = ctx;
   const steps = worktreeStepLog();
   try {
-    const wtResult = await prepareWorktree({
+    const wtResult = await prepareWorktreeWithSetup({
       projectPath,
       branchName,
       reuseExistingBranch: reuse,
@@ -153,6 +156,8 @@ async function setupWorktreeAndStartAgent(
       flow: 'create',
       projectId: ctx.projectId,
       observe: steps.observe,
+      // A thread deleted while its setup waits for a queue place runs nothing.
+      isCancelled: async () => !(await tm.getThread(threadId)),
     });
     if (wtResult.isErr()) {
       await recordWorktreeCreated(params.userId, threadId, {
@@ -165,12 +170,17 @@ async function setupWorktreeAndStartAgent(
       await markThreadFailed(params.userId, threadId);
       return;
     }
-    const wtPath = wtResult.value;
+    const { path: wtPath, setupErrors } = wtResult.value;
 
     // The worktree path is only saved by markWorktreeReady, so a thread deleted
     // while its worktree was being prepared left the worktree and branch behind.
     if (!(await tm.getThread(threadId))) {
       await removeOrphanWorktree(ctx, wtPath, branchName, reuse);
+      return;
+    }
+
+    if ((params.requireSetup || params.holdAgent) && setupErrors.length > 0) {
+      await failRequiredSetup(ctx, branchName, wtPath, steps.list(), setupErrors);
       return;
     }
 
@@ -182,6 +192,10 @@ async function setupWorktreeAndStartAgent(
       worktreePath: wtPath,
       steps: steps.list(),
     });
+    if (params.holdAgent) {
+      await markWorktreeHeld(params.userId, threadId, branchName, wtPath);
+      return;
+    }
     await markWorktreeReady(params.userId, threadId, branchName, wtPath);
     await startAgentInNewWorktree(ctx, wtPath);
   } catch (err) {
@@ -221,6 +235,56 @@ async function removeOrphanWorktree(
     () => undefined,
     (e) => log.warn('Failed to undo worktree setup', { namespace: 'cleanup', error: e.message }),
   );
+}
+
+/** What a failed required setup says: the first failing command and its error. */
+function requiredSetupError(setupErrors: string[]): string {
+  return `Worktree setup failed: ${setupErrors[0]}`.slice(0, 2000);
+}
+
+/**
+ * A required setup failed (`requireSetup`): the thread fails with why, and its
+ * agent never starts. The worktree stays the thread's (cleanup follows it).
+ */
+async function failRequiredSetup(
+  ctx: ProjectThreadContext,
+  branchName: string,
+  worktreePath: string,
+  steps: ReturnType<ReturnType<typeof worktreeStepLog>['list']>,
+  setupErrors: string[],
+): Promise<void> {
+  const { params, threadId } = ctx;
+  log.warn('Required worktree setup failed; the agent does not start', {
+    namespace: 'worktree',
+    threadId,
+    errors: setupErrors,
+  });
+  await recordWorktreeCreated(params.userId, threadId, {
+    ok: false,
+    branch: branchName,
+    baseBranch: ctx.resolvedBaseBranch,
+    worktreePath,
+    steps,
+    error: requiredSetupError(setupErrors),
+  });
+  await tm.updateThread(threadId, { worktreePath });
+  await markThreadFailed(params.userId, threadId);
+}
+
+/** A held thread (`holdAgent`): its worktree is ready and it waits `idle` for its first message. */
+async function markWorktreeHeld(
+  userId: string,
+  threadId: string,
+  branch: string,
+  worktreePath: string,
+): Promise<void> {
+  await tm.updateThread(threadId, { worktreePath, status: 'idle' });
+  wsBroker.emitToUser(userId, {
+    type: 'worktree:setup_complete',
+    threadId,
+    data: { branch, worktreePath },
+  });
+  emitThreadUpdated(userId, threadId, { status: 'idle', branch, worktreePath });
 }
 
 /** Record the worktree on the thread, transition it to pending and notify the user. */

@@ -87,6 +87,10 @@ export interface CreateAndStartThreadParams {
   baseFromRemote?: boolean;
   /** Refuse (409) instead of falling back to a generated branch when `branch` is held elsewhere. */
   requireBranch?: boolean;
+  /** A failed setup fails the thread instead of starting its agent. */
+  requireSetup?: boolean;
+  /** Prepare the worktree and wait `idle`; the first message starts the agent. */
+  holdAgent?: boolean;
   /** The agent may only read, at every start (`threads.read_only`). */
   readOnly?: boolean;
   /** What a read-only agent reads besides its checkout (`agent-startup/role-inputs.ts`). */

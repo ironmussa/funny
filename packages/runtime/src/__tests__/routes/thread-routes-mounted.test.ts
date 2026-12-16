@@ -85,6 +85,7 @@ mock.module('../../services/thread-service/update.js', () => ({
 }));
 
 import { threadRoutes } from '../../routes/threads.js';
+import { preparationStatus } from '../../services/thread-service/preparation-status.js';
 
 const baseThread = {
   id: 't1',
@@ -333,6 +334,30 @@ describe('threadRoutes (mounted)', () => {
     const res = await makeApp().request('/api/threads/t1/events');
     expect(res.status).toBe(200);
     expect(await res.json()).toEqual({ events: [{ id: 'ev-1', type: 'status' }] });
+  });
+
+  describe('GET /:id/setup-status (worktree-setup-queue)', () => {
+    test('answers the queue place of a preparation that waits', async () => {
+      preparationStatus.begin('t1');
+      preparationStatus.queued('t1', 'setup', 2);
+      const res = await makeApp().request('/api/threads/t1/setup-status');
+      expect(res.status).toBe(200);
+      expect(await res.json()).toEqual({ phase: 'queued', queue: 'setup', position: 2 });
+      preparationStatus.end('t1', 'done');
+      const done = await makeApp().request('/api/threads/t1/setup-status');
+      expect(await done.json()).toEqual({ phase: 'done' });
+    });
+
+    test('is unknown without a record (a runner restart)', async () => {
+      mocks.getThread.mockResolvedValue({ ...baseThread, id: 't2' });
+      const res = await makeApp().request('/api/threads/t2/setup-status');
+      expect(await res.json()).toEqual({ phase: 'unknown' });
+    });
+
+    test("another user's thread is refused, like every thread route", async () => {
+      const res = await makeApp('user-2').request('/api/threads/t1/setup-status');
+      expect(res.status).toBe(403);
+    });
   });
 
   test('GET /:id/queue lists queued messages', async () => {

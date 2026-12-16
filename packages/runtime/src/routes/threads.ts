@@ -34,6 +34,7 @@ import {
   cancelQueuedMessage,
   updateQueuedMessage as updateQueuedMessageService,
 } from '../services/thread-service/messaging.js';
+import { preparationStatus } from '../services/thread-service/preparation-status.js';
 import { forkAndRewind, rewindCode } from '../services/thread-service/rewind.js';
 import { extractShellEscapeCommand } from '../services/thread-service/shell-escape.js';
 import { convertToWorktree } from '../services/thread-service/update.js';
@@ -424,6 +425,15 @@ threadRoutes.get('/:id/events', (c) =>
     const events = await getServices().threadEvents.getThreadEvents(id);
     return c.json({ events });
   }),
+);
+
+// GET /api/threads/:id/setup-status
+// Where the thread's worktree preparation stands on this runner: creating,
+// waiting in a queue (with its place), running its commands, done or failed;
+// `unknown` when this runner has no record (it restarted, or never prepared
+// it). The issue factory reads it for a preparing run (worktree-setup-queue, D6).
+threadRoutes.get('/:id/setup-status', (c) =>
+  withThread(c, async ({ id }) => c.json(preparationStatus.get(id) ?? { phase: 'unknown' })),
 );
 
 // ── Message Queue ────────────────────────────────────────────

@@ -14,7 +14,7 @@ import { ResultAsync } from 'neverthrow';
 
 import { executeShell, executeSync } from '../git/process.js';
 import { getWorktreeBasePaths } from '../git/worktree.js';
-import { commandQueues, ordinal, type CommandQueues } from './command-queues.js';
+import { commandQueues, ordinal, type CommandQueues, type QueueRelease } from './command-queues.js';
 import { readProjectConfig } from './config-reader.js';
 import { copyAndOverrideEnv, readAllocatedPorts } from './env-writer.js';
 import { allocatePorts } from './port-allocator.js';
@@ -68,6 +68,8 @@ export interface SetupWorktreeOptions {
   isCancelled?: () => boolean | Promise<boolean>;
   /** Default: the runner's `commandQueues`. */
   queues?: CommandQueues;
+  /** Told each command's place in its queue while it waits. */
+  onQueuePosition?: (queue: string, position: number) => void;
   /** Told how long each command waited for its place (ms) and its queue. */
   onQueueWait?: (wait: { queue: string; ms: number; position: number; limit: number }) => void;
   /** Runs one command; default `executeShell`. Tests replace it. */
@@ -143,29 +145,10 @@ async function runPostCreate(
   options: SetupWorktreeOptions,
 ): Promise<void> {
   const settings = resolveSetupSettings(config);
-  const queues = options.queues ?? commandQueues;
-  const run =
-    options.run ??
-    (async (cmd: string, cwd: string, timeout: number) => {
-      await executeShell(cmd, { cwd, timeout });
-    });
+  const run = options.run ?? runShell;
   for (const { cmd, queue } of postCreateCommands(config)) {
-    const limit = queueLimit(settings, queue);
-    const queueStep = `queue:${cmd}`;
-    let waited = 0;
-    const waitStarted = Date.now();
-    const release = await queues.acquire({
-      project: projectPath,
-      queue,
-      limit,
-      onPosition: (position) => {
-        waited = waited || position;
-        onProgress?.(queueStep, waitingLabel(queue, position), 'running');
-      },
-    });
+    const release = await waitForPlace(projectPath, cmd, queue, settings, onProgress, options);
     try {
-      if (waited) onProgress?.(queueStep, waitingLabel(queue, waited), 'completed');
-      options.onQueueWait?.({ queue, ms: Date.now() - waitStarted, position: waited, limit });
       if (await options.isCancelled?.()) {
         result.cancelled = true;
         return;
@@ -176,6 +159,38 @@ async function runPostCreate(
       release();
     }
   }
+}
+
+async function runShell(cmd: string, cwd: string, timeout: number): Promise<void> {
+  await executeShell(cmd, { cwd, timeout });
+}
+
+/** Wait for `cmd`'s place in its project queue, shown as its `queue:<cmd>` step while it waits. */
+async function waitForPlace(
+  projectPath: string,
+  cmd: string,
+  queue: string,
+  settings: SetupSettings,
+  onProgress: SetupProgressFn | undefined,
+  options: SetupWorktreeOptions,
+): Promise<QueueRelease> {
+  const limit = queueLimit(settings, queue);
+  const step = `queue:${cmd}`;
+  const started = Date.now();
+  let waitedAt = 0;
+  const release = await (options.queues ?? commandQueues).acquire({
+    project: projectPath,
+    queue,
+    limit,
+    onPosition: (position) => {
+      waitedAt ||= position;
+      options.onQueuePosition?.(queue, position);
+      onProgress?.(step, waitingLabel(queue, position), 'running');
+    },
+  });
+  if (waitedAt) onProgress?.(step, waitingLabel(queue, waitedAt), 'completed');
+  options.onQueueWait?.({ queue, ms: Date.now() - started, position: waitedAt, limit });
+  return release;
 }
 
 /** Run `cmd`, again up to `retries` times while it fails; the last error, or null. */

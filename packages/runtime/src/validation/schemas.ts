@@ -239,6 +239,19 @@ function hasPromptAttachments(data: {
   );
 }
 
+/** `holdAgent` prepares a new worktree: refused for a local thread or an existing worktree. */
+function refuseHoldWithoutNewWorktree(
+  data: { holdAgent?: boolean; mode: string; worktreePath?: string },
+  ctx: z.RefinementCtx,
+): void {
+  if (!data.holdAgent || (data.mode === 'worktree' && !data.worktreePath)) return;
+  ctx.addIssue({
+    code: z.ZodIssueCode.custom,
+    message: 'holdAgent needs a new worktree (mode worktree, no worktreePath)',
+    path: ['holdAgent'],
+  });
+}
+
 export const createThreadSchema = z
   .object({
     /**
@@ -281,6 +294,19 @@ export const createThreadSchema = z
      */
     requireBranch: z.boolean().optional(),
     /**
+     * A new worktree's agent does not start when a `postCreate` command still
+     * fails after its retries: the thread fails, saying which (openspec
+     * worktree-setup-queue). The issue factory sends it for implementing threads.
+     */
+    requireSetup: z.boolean().optional(),
+    /**
+     * Prepare the new worktree and wait as `idle`, without starting the agent
+     * or storing the prompt as a message: its first message starts it. Implies
+     * `requireSetup`. The issue factory sends it so a run waiting for its
+     * setup holds no agent slot. Worktree mode only.
+     */
+    holdAgent: z.boolean().optional(),
+    /**
      * The agent may only read, at this start and every later one (stored on
      * the thread, `threads.read_only`): the issue factory's reviewer, triage
      * and sentinel. Claude or Codex only; see `readOnly` in `@funny/core`.
@@ -322,6 +348,7 @@ export const createThreadSchema = z
       { provider: data.provider ?? (data.model ? DEFAULT_PROVIDER : undefined), model: data.model },
       ctx,
     );
+    refuseHoldWithoutNewWorktree(data, ctx);
     if (data.isScratch && data.projectId != null) {
       ctx.addIssue({
         code: z.ZodIssueCode.custom,

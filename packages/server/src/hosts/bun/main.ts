@@ -435,6 +435,7 @@ async function startIssueFactory(
 ): Promise<void> {
   const { startFactoryWatcher } = await import('../../services/factory/engine/index.js');
   const { createFactoryGithub } = await import('../../services/factory/github/index.js');
+  const { instrumentGithubFetch } = await import('../../lib/github-fetch-telemetry.js');
   const { factoryBaseBranchOf } = await import('../../services/factory/settings/index.js');
   const { factorySandboxLauncher } = await import('../../services/factory/engine/index.js');
   const { reconcileFactoryFlowSetups } = await import('../../services/factory/engine/index.js');
@@ -444,7 +445,7 @@ async function startIssueFactory(
   const runControl = createFactoryRunControl();
   await startFactoryWatcher({
     ports,
-    github: createFactoryGithub(ports, factoryBaseBranchOf),
+    github: createFactoryGithub(ports, factoryBaseBranchOf, instrumentGithubFetch()),
     launchSandbox: factorySandboxLauncher(ports, browserEvents),
     sandboxUnavailable: sandboxRunnerBuildUnavailable,
     browserEvents,

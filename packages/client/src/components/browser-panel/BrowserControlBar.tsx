@@ -41,7 +41,7 @@ import { BrowserDownloadsMenu } from './BrowserDownloadsMenu';
 
 /**
  * Shared-control strip for a browser session: who drives a thread-bound page
- * (agent or user) with Take over / Hand back, the page audio on/off, Stop
+ * (agent or user; a click on the page takes it, Hand back returns it), the page audio on/off, Stop
  * (closes the session for good — closing the panel only detaches a thread
  * session), plus the pending JavaScript dialog, which freezes the page until
  * someone answers it.
@@ -114,7 +114,11 @@ function BrowserTakeoverRequest({ reason }: { reason: string }) {
   );
 }
 
-/** Who drives a thread-bound page (agent or user), with Take over / Hand back. */
+/**
+ * Who drives a thread-bound page. There is no Take over button: a click, a key
+ * or a scroll on the page takes it (`browser-session/control.ts` on the
+ * runner), and the chip follows. Hand back returns it to the agent.
+ */
 function ControllerToggle() {
   const controller = useBrowserPanelStore((s) => s.controller);
   const setUserControl = useBrowserPanelStore((s) => s.setUserControl);
@@ -126,25 +130,37 @@ function ControllerToggle() {
       className="border-border inline-flex w-fit items-center rounded-md border"
       data-testid="browser-panel-control-bar"
     >
-      <span
-        className={cn(
-          'bg-muted/50 inline-flex items-center gap-1.5 rounded-l-md font-medium whitespace-nowrap',
-          FIELD_SIZE.xs,
-        )}
-        data-testid="browser-panel-controller"
-      >
-        {userControls ? <Hand className="icon-xs" /> : <Bot className="icon-xs" />}
-        {userControls ? 'You control' : 'Agent controls'}
-      </span>
-      <Button
-        variant="ghost"
-        size="xs"
-        segment="end"
-        onClick={() => void setUserControl(!userControls)}
-        data-testid={userControls ? 'browser-panel-hand-back' : 'browser-panel-take-over'}
-      >
-        {userControls ? 'Hand back to agent' : 'Take over'}
-      </Button>
+      <Tooltip>
+        <TooltipTrigger asChild>
+          <span
+            className={cn(
+              'bg-muted/50 inline-flex items-center gap-1.5 font-medium whitespace-nowrap',
+              userControls ? 'rounded-l-md' : 'rounded-md',
+              FIELD_SIZE.xs,
+            )}
+            data-testid="browser-panel-controller"
+          >
+            {userControls ? <Hand className="icon-xs" /> : <Bot className="icon-xs" />}
+            {userControls ? 'You control' : 'Agent controls'}
+          </span>
+        </TooltipTrigger>
+        <TooltipContent side="top">
+          {userControls
+            ? 'The agent waits until you hand the page back'
+            : 'Click the page to take control'}
+        </TooltipContent>
+      </Tooltip>
+      {userControls && (
+        <Button
+          variant="ghost"
+          size="xs"
+          segment="end"
+          onClick={() => void setUserControl(false)}
+          data-testid="browser-panel-hand-back"
+        >
+          Hand back to agent
+        </Button>
+      )}
     </div>
   );
 }

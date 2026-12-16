@@ -23,7 +23,7 @@ export interface NativeBrowserViewportProps {
  * The user's clicks, keys and scrolls in the native view never reach the
  * panel's own input handlers, so the desktop app reports them
  * (`desktop.browser.onUserInput`) and the panel takes the page from the agent,
- * as Take over does.
+ * as a click in the streamed view does.
  */
 function createViewportResizeSync() {
   let timer: ReturnType<typeof setTimeout> | null = null;

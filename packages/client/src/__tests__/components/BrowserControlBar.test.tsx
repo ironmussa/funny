@@ -93,12 +93,12 @@ describe('BrowserControlBar', () => {
     expect(container).toBeEmptyDOMElement();
   });
 
-  test('the agent controls a thread session until the user takes over', () => {
+  test('there is no Take over button: the user takes the page by clicking it', () => {
     useBrowserPanelStore.setState({ sessionId: 'thread:t1', sessionThreadId: 't1' });
     render(<BrowserControlBar />);
     expect(screen.getByTestId('browser-panel-controller')).toHaveTextContent('Agent controls');
-    fireEvent.click(screen.getByTestId('browser-panel-take-over'));
-    expect(setUserControl).toHaveBeenCalledWith(true);
+    expect(screen.queryByTestId('browser-panel-take-over')).toBeNull();
+    expect(screen.queryByTestId('browser-panel-hand-back')).toBeNull();
   });
 
   test('while the user controls, the button hands control back', () => {

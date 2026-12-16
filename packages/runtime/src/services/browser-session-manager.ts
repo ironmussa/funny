@@ -46,7 +46,12 @@ import {
 import { AgentBrowserEngine, pageDevtoolsUrl } from './browser-engine/agent-browser-engine.js';
 import { engineCloseReason } from './browser-engine/engine.js';
 import { CdpPopups, watchCdpPage } from './browser-session/cdp-pages.js';
-import { controlAfter, controlEventOf, type ControlEvent } from './browser-session/control.js';
+import {
+  controlAfter,
+  controlEventOf,
+  userHoldsPage,
+  type ControlEvent,
+} from './browser-session/control.js';
 import { sessionDownloadRouter } from './browser-session/download-routing.js';
 import { clearDownloads } from './browser-session/downloads.js';
 import { closesAsIdle, threadAgentRunning } from './browser-session/idle-rules.js';
@@ -478,7 +483,8 @@ class BrowserSessionManager {
     // Wire events BEFORE connect so we don't miss the early frames.
     chromeSession.on('frame', (frame: { data: string; timestamp: number }) => {
       if (s.chromeSession !== chromeSession) return;
-      s.recorder?.addFrame(frame.data, frame.timestamp);
+      // What the user does while they hold the page is not recorded.
+      if (!userHoldsPage(s)) s.recorder?.addFrame(frame.data, frame.timestamp);
       this.emit(s, 'browser-session:frame', {
         sessionId: s.sessionId,
         data: frame.data,

@@ -32,6 +32,7 @@ import {
   checkedRef,
   MAX_SNAPSHOT_CHARS,
   requireNoDialog,
+  requirePageVisible,
   requireSession,
   run,
   text,
@@ -87,6 +88,8 @@ function untrusted(label: string, body: string): string {
 /** The thread's session with its agent-browser record. */
 function requireFeedbackSession(ctx: BrowserToolContext): [BrowserSession, AgentBrowserSession] {
   const s = requireSession(ctx);
+  // Every feedback tool reads the page (or shows the user something on it).
+  requirePageVisible(s);
   return [s, s.backend.session];
 }
 

@@ -5,6 +5,8 @@
  * waits (`user-has-control`) for as long as the user holds the page, so the
  * agent never types into a form the user is filling. A tab the user only
  * opened, without driving it, is not held: the agent may act on it at once.
+ * While the user holds the page the agent cannot read it either
+ * (`userHoldsPage`).
  * The agent's first tool result after a hand-back says how long the user had
  * the page and where it is now (`takeControlNotice`).
  */
@@ -85,4 +87,13 @@ export function takeControlNotice(
     `The user had the browser from ${from} to ${to} (${formatDuration(span.to - span.from)}) and handed it back to you.`,
     `The page is now ${url}. It may have changed while they had it: take a new browser_snapshot before you act on it.`,
   ].join(' ');
+}
+
+/**
+ * The user holds the page (they drove it and did not hand it back). While they
+ * do, the agent neither acts on it nor reads it, and a recording skips it, so
+ * what they type (a password, a card) stays out of the conversation.
+ */
+export function userHoldsPage(s: Pick<BrowserSession, 'userHeldSince'>): boolean {
+  return s.userHeldSince > 0;
 }

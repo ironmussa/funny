@@ -324,6 +324,37 @@ describeWithAgentBrowser('agent browser tools (real Chrome, agent-browser engine
     expect(next).not.toContain('handed it back');
   }, 60_000);
 
+  test('while the user holds the page the agent cannot read it, and can wait for it back', async () => {
+    unwrap(await browserNavigate(ctx, { url: `${base}/login` }));
+    const sessionId = `thread:${ctx.threadId}`;
+    await browserSessionManager.dispatchInput(ctx.userId, sessionId, {
+      sessionId,
+      kind: 'takeControl',
+    });
+
+    const snap = await browserSnapshot(ctx, {});
+    expect(snap.isErr() && snap.error.code).toBe('user-has-control');
+    const read = await browserWaitFor(ctx, { text: 'Email', timeoutMs: 500 });
+    expect(read.isErr() && read.error.code).toBe('user-has-control');
+    const status = allText(unwrap(await browserStatus(ctx)));
+    expect(status).toContain('it is hidden from you');
+    expect(status).toMatch(/Title: \n/);
+
+    const tooSoon = await browserWaitFor(ctx, { control: true, timeoutMs: 300 });
+    expect(tooSoon.isErr() && tooSoon.error.code).toBe('action-timeout');
+
+    setTimeout(() => {
+      void browserSessionManager.dispatchInput(ctx.userId, sessionId, {
+        sessionId,
+        kind: 'releaseControl',
+      });
+    }, 200);
+    const back = allText(unwrap(await browserWaitFor(ctx, { control: true, timeoutMs: 5_000 })));
+    expect(back).toContain('handed it back to you');
+    expect(back).toContain('Condition met.');
+    unwrap(await browserSnapshot(ctx, {}));
+  }, 60_000);
+
   test('the panel can answer a dialog', async () => {
     const snap = allText(unwrap(await browserSnapshot(ctx, {})));
     const danger = refOf(snap, /button "Danger" \[ref=(e\d+)\]/);

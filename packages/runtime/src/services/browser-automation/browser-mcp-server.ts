@@ -164,7 +164,7 @@ function browserToolDefinitions(ctx: BrowserToolContext): AgentToolDefinition[] 
     {
       name: 'browser_wait_for',
       description:
-        'Wait for text to appear or disappear, a URL, a ref to become visible, or a fixed delay.',
+        'Wait for text to appear or disappear, a URL, a ref to become visible, a fixed delay, or (control: true) the user to hand the browser back.',
       schema: waitForArgs,
       run: (args, extra) => respond(browserWaitFor(ctx, args), extra),
     },

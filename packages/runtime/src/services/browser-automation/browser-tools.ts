@@ -26,7 +26,7 @@ import { log } from '../../lib/logger.js';
 import { metric } from '../../lib/telemetry.js';
 import { browserHostNote } from '../browser-engine/agent-browser-embedded.js';
 import { browserSessionManager, type BrowserSession } from '../browser-session-manager.js';
-import { takeControlNotice } from '../browser-session/control.js';
+import { takeControlNotice, userHoldsPage } from '../browser-session/control.js';
 import { downloadNote } from '../browser-session/downloads.js';
 import { hostKindOf } from '../browser-session/session-record.js';
 import { applyScreencast } from '../browser-session/stream-settings.js';
@@ -201,10 +201,15 @@ function dialogNote(s: BrowserSession): string | null {
  */
 function requireAgentControl(s: BrowserSession): void {
   if (browserSessionManager.control(s, 'agent-acts')) return;
-  throw new ToolFailure(
-    'user-has-control',
-    'The user has taken the browser and is using it. You get it back only when they press "Hand back to agent" in the browser panel. Do not act on the page until then: wait (browser_wait_for, or browser_status shows the Controller) or ask the user in the chat to hand it back.',
-  );
+  throw new ToolFailure('user-has-control', USER_HOLDS_PAGE);
+}
+
+const USER_HOLDS_PAGE =
+  'The user has taken the browser and is using it. You get it back only when they press "Hand back to agent" in the browser panel. Until then you can neither act on the page nor read it (what they type stays private): wait with browser_wait_for { control: true }, or ask the user in the chat to hand it back.';
+
+/** Tools that read the page refuse while the user holds it (`control.ts`). */
+export function requirePageVisible(s: BrowserSession): void {
+  if (userHoldsPage(s)) throw new ToolFailure('user-has-control', USER_HOLDS_PAGE);
 }
 
 /** Page tools cannot run while a JavaScript dialog freezes the page. */
@@ -229,8 +234,8 @@ async function waitForOpenedPage(s: BrowserSession, previousUrl: string): Promis
 async function pageSummary(s: BrowserSession, extra: string[] = []): Promise<BrowserToolContent> {
   const driver = pageDriverFor(s);
   const note = dialogNote(s);
-  // `title()` runs in the page, which a dialog freezes.
-  const title = note ? '' : await driver.title().catch(() => '');
+  // `title()` runs in the page, which a dialog freezes; a page the user holds is not read.
+  const title = note || userHoldsPage(s) ? '' : await driver.title().catch(() => '');
   const url = await driver.url().catch(() => s.url);
   return text([`URL: ${url}`, `Title: ${title}`, ...extra, ...(note ? [note] : [])].join('\n'));
 }
@@ -365,6 +370,10 @@ export const waitForArgs = {
   textGone: z.string().optional().describe('Wait until this text is no longer visible.'),
   url: z.string().optional().describe('Wait until the URL contains this string.'),
   ref: z.string().optional().describe('Wait until this ref (latest snapshot) is visible.'),
+  control: z
+    .boolean()
+    .optional()
+    .describe('Wait until the user hands the browser back to you (after user-has-control).'),
   timeMs: z.number().optional().describe('Fixed delay instead of a condition.'),
   timeoutMs: z.number().optional().describe('Maximum wait (default 10000, max 60000).'),
 };
@@ -453,6 +462,7 @@ export function browserSnapshot(
 ): ToolResult {
   return run('browser_snapshot', ctx, async () => {
     const s = requireSession(ctx);
+    requirePageVisible(s);
     requireNoDialog(s);
     return browserSessionManager.runExclusive(s, async () => {
       const driver = pageDriverFor(s);
@@ -757,28 +767,53 @@ export function browserWaitFor(
     const timeout = Math.min(args.timeoutMs ?? ACTION_TIMEOUT_MS, MAX_WAIT_MS);
     // Waits do not take the action lock, so the user (or panel) can keep
     // interacting while the agent polls.
-    if (args.timeMs !== undefined) {
+    // Conditions on the page's content read it: not while the user holds it.
+    if (args.text || args.textGone || args.ref) requirePageVisible(s);
+    if (args.control) {
+      await untilAgentMayRead(s, timeout);
+    } else if (args.timeMs !== undefined) {
       await driver.wait(Math.min(args.timeMs, MAX_WAIT_MS));
+    } else if (args.url) {
+      await driver.waitForUrl(args.url, timeout);
     } else if (args.text) {
       await driver.waitForText(args.text, 'visible', timeout);
     } else if (args.textGone) {
       await driver.waitForText(args.textGone, 'hidden', timeout);
-    } else if (args.url) {
-      await driver.waitForUrl(args.url, timeout);
     } else if (args.ref) {
       await driver.waitForRef(checkedRef(s, args.ref), timeout);
     } else {
-      throw new ToolFailure('invalid-arguments', 'Pass one of text, textGone, url, ref or timeMs.');
+      throw new ToolFailure(
+        'invalid-arguments',
+        'Pass one of text, textGone, url, ref, control or timeMs.',
+      );
     }
     return [await pageSummary(s, ['Condition met.'])];
   });
+}
+
+const CONTROL_POLL_MS = 250;
+
+/** Resolve once the user no longer holds the page; time out otherwise. */
+async function untilAgentMayRead(s: BrowserSession, timeoutMs: number): Promise<void> {
+  const deadline = Date.now() + timeoutMs;
+  while (userHoldsPage(s)) {
+    if (Date.now() >= deadline) {
+      throw new ToolFailure(
+        'action-timeout',
+        'The user still has the browser. Wait again, or ask them in the chat to hand it back.',
+      );
+    }
+    await Bun.sleep(CONTROL_POLL_MS);
+  }
 }
 
 export function browserStatus(ctx: BrowserToolContext): ToolResult {
   return run('browser_status', ctx, async () => {
     const s = browserSessionManager.findByThread(ctx.userId, ctx.threadId);
     if (!s) return [text('No browser session is open for this thread. Call browser_open.')];
-    const errors = s.consoleErrors.slice(-5);
+    const held = userHoldsPage(s);
+    // The page's own errors are not read while the user holds it.
+    const errors = held ? [] : s.consoleErrors.slice(-5);
     return [
       await pageSummary(
         s,
@@ -787,6 +822,7 @@ export function browserStatus(ctx: BrowserToolContext): ToolResult {
           `Profile: ${s.profile}`,
           `Viewport: ${s.viewport.width}x${s.viewport.height}`,
           `Controller: ${s.controller}`,
+          held ? 'The user holds the page: it is hidden from you until they hand it back.' : '',
           `Panel attached: ${s.panelAttached ? 'yes' : 'no'}`,
           s.recorder ? `Recording: yes (${s.recorder.frameCount} frames)` : '',
           errors.length ? `Recent page errors:\n${errors.map((e) => `- ${e}`).join('\n')}` : '',

@@ -31,8 +31,8 @@ export const MAX_SESSIONS = 8; // tabs per runner
 export const HEARTBEAT_INTERVAL_MS = 30_000;
 export const HEARTBEAT_TIMEOUT_MS = 90_000;
 // Keep in sync with packages/client/src/lib/browser-session-viewport.ts
-export const VIEWPORT_WIDTH = 1920;
-export const VIEWPORT_HEIGHT = 1080;
+const VIEWPORT_WIDTH = 1920;
+const VIEWPORT_HEIGHT = 1080;
 /** Default viewport for embedded desktop tabs before any panel has shown them. */
 const EMBEDDED_DEFAULT_VIEWPORT_WIDTH = 1280;
 const EMBEDDED_DEFAULT_VIEWPORT_HEIGHT = 800;

@@ -33,7 +33,6 @@ mock.module('@/data/factory/hooks', () => ({
   useFactoryQueueLanes: () => [],
   useActiveFactoryRunForThread: () => null,
   useFactorySettings: () => null,
-  usePendingApprovalRequestOfRun: () => null,
 }));
 mock.module('@/lib/thread-selectors', () => ({ useThreadById: () => mocks.thread }));
 mock.module('@/data/projects/hooks', () => ({

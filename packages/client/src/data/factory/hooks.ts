@@ -277,18 +277,6 @@ export function useHasFactory(projectId: string | undefined): boolean {
   return !!useDataQuery(projectId ? factorySettingsQuery(projectId) : NO_FACTORY_SETTINGS).data;
 }
 
-/** The pending request an agent made for `runId`, or null. */
-export function usePendingApprovalRequestOfRun(
-  projectId: string | undefined,
-  runId: string,
-  enabled = true,
-): FactoryApprovalRequest | null {
-  const requests = useFactoryApprovalRequests(projectId, enabled);
-  return (
-    requests?.find((request) => request.runId === runId && request.state === 'pending') ?? null
-  );
-}
-
 /** The caller's current or most recent guided flow setup for `projectId` + `flowName`. */
 export function useFactoryFlowSetup(
   projectId: string,

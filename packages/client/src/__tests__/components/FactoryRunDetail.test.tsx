@@ -40,7 +40,6 @@ const mocks = ((): {
 mock.module('@/data/factory/hooks', () => ({
   useFactoryQueueRuns: () => mocks.queue,
   useFactoryQueueLanes: () => [],
-  usePendingApprovalRequestOfRun: () => null,
   useFactoryRunGates: () => mocks.gates,
   useFactorySettings: (projectId: string) =>
     mocks.incidents[projectId] ? { incident: mocks.incidents[projectId] } : null,

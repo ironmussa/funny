@@ -25,7 +25,6 @@ const mocks = ((): {
   /** How many times a card read its thread: one per card render. */
   threadReads: number;
   settings: Partial<FactorySettings> | null;
-  requests: Record<string, { id: string; sha: string }>;
   navigate: ReturnType<typeof vi.fn>;
   control: ReturnType<typeof vi.fn>;
   markDone: ReturnType<typeof vi.fn>;
@@ -42,7 +41,6 @@ const mocks = ((): {
   threads: {},
   threadReads: 0,
   settings: null,
-  requests: {},
   navigate: vi.fn(),
   control: vi.fn(),
   markDone: vi.fn(),
@@ -58,9 +56,6 @@ mock.module('@/data/factory/hooks', () => ({
   useFactoryQueueRuns: () => mocks.queue,
   useFactoryQueueLanes: () => mocks.lanes,
   useFactorySettings: () => mocks.settings,
-  // Only asked for a run that waits for an approval.
-  usePendingApprovalRequestOfRun: (_projectId: string, runId: string, enabled: boolean) =>
-    enabled ? (mocks.requests[runId] ?? null) : null,
 }));
 mock.module('@/lib/thread-selectors', () => ({
   useThreadById: (id: string | undefined) => {

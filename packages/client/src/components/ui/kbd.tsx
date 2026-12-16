@@ -25,34 +25,4 @@ function KbdGroup({ className, ...props }: React.ComponentProps<'div'>) {
   );
 }
 
-/**
- * Tooltip body that pairs a label with its keyboard shortcut, rendered as
- * `<Kbd>` chips. Designed to drop straight inside a `<TooltipContent>` — `Kbd`
- * already carries tooltip-aware styling. Omit `keys` to render the label alone.
- */
-function ShortcutHint({
-  label,
-  keys,
-  className,
-}: {
-  label: React.ReactNode;
-  keys?: readonly string[];
-  className?: string;
-}) {
-  return (
-    <span className={cn('inline-flex items-center gap-2', className)}>
-      <span>{label}</span>
-      {keys && keys.length > 0 ? (
-        <KbdGroup>
-          {keys.map((k, i) => (
-            // Shortcut tokens are a fixed, stateless sequence and may repeat.
-            // react-doctor-disable-next-line no-array-index-as-key
-            <Kbd key={`${k}-${i}`}>{k}</Kbd>
-          ))}
-        </KbdGroup>
-      ) : null}
-    </span>
-  );
-}
-
-export { Kbd, KbdGroup, ShortcutHint };
+export { Kbd, KbdGroup };

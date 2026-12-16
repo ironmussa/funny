@@ -73,11 +73,7 @@ export function stagesOfPhase(phase: FactoryRunPhase): FactoryRunStage[] {
 
 export type FactoryRunAttention = 'needs_you' | 'moving' | 'waiting';
 
-export const FACTORY_RUN_ATTENTIONS: readonly FactoryRunAttention[] = [
-  'needs_you',
-  'moving',
-  'waiting',
-];
+const FACTORY_RUN_ATTENTIONS: readonly FactoryRunAttention[] = ['needs_you', 'moving', 'waiting'];
 
 export interface FactoryRunPlacement {
   /** The board's own column: the exact step the phases board's card shows. */

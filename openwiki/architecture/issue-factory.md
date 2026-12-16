@@ -322,6 +322,16 @@ for high risk offers the approval, never a retry.
    without merging, and at `merge` is retargeted to the default branch and sent round to
    `integrate` first (`factory-stacking.ts`). Each push to the blocker's branch integrates the runs
    stacked on it, so a squash merge of the blocker does not conflict with them.
+   A **path overlap** stacks the same way (change `factory-stack-on-path-overlap`, #661): with
+   `stack`, a queued run held only by `paths-overlap` with one issue, whose latest run has an
+   open pull request still worked on (`pr_open` … `waiting_human`) on the same base branch,
+   starts on that run's branch (`overlapStackTarget` in `admission/`), as long as the stack is at
+   most two deep (`stackedOn` links not yet retargeted). With `stack`, a run parked in
+   `waiting_human` with its pull request open also keeps its likely paths (`busyPathsOf`'s
+   `openPullRequests`, read through `runs.parkedWithPullRequest` by triage's check), so the run
+   overlapping it stacks on it instead of starting from the base without its changes. Several
+   open pull requests, one without a pull request yet, another base branch, a deeper stack or a
+   run parked for a high-risk approval: the run waits with `paths-overlap`, as before.
 5. **Merge**: one at a time per repository and base branch (the lane, `factory-merge-lane.ts`).
    On entry, whatever path led to it, `merge` checks: the head commit has a verdict of the
    flow's own `review` step that allows a merge (unless `require_review: false`; an external

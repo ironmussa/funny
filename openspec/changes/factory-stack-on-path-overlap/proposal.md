@@ -44,6 +44,7 @@ this way (#661).
 - `packages/server/src/services/factory/roles/factory-triage.ts` (`busyPathsOf` learns to count
   open pull requests parked for a person), and the triage path check's reader in
   `engine/factory-step-capabilities/build-coordination.ts`.
-- No schema, contract, setting or UI change: the board already shows a stacked run.
-- Factories already on `dependencies: stack` change behavior (they stack on overlaps too). The
-  default `wait` is unchanged.
+- No schema, contract or setting change: the board already shows a stacked run. The `stack`
+  option's description in the settings and the send dialog mentions overlaps (en, es, pt).
+- `stack` is the default (`dependenciesOf` reads anything but `wait` as `stack`), so every factory
+  not set to `wait` stacks on overlaps after this deploys. A factory set to `wait` is unchanged.

@@ -42,7 +42,8 @@ already offer it. A separate `overlap: 'base' | 'stack'` setting would need a co
 field, settings UI and send UI for a distinction nobody has asked for yet.
 _Alternative:_ the new setting from the issue. It is kept as a follow-up if a factory wants one
 without the other.
-_Cost:_ factories already on `stack` start stacking on overlaps when this deploys.
+_Cost:_ `stack` is the default (anything but `wait` reads as `stack`), so every factory not set
+to `wait` starts stacking on overlaps when this deploys.
 
 ### D2. `stack` makes a parked run with an open PR hold its paths
 
@@ -109,8 +110,9 @@ again.
   review and risk are about its own diff (`diffBase`), as in D10.
 - [Several open PRs make the run wait where it used to start] → This is what the issue asks for.
   It starts as soon as at most one of them is unmerged.
-- [Existing `stack` factories change behavior on deploy] → Called out in the proposal and the
-  commit. A factory that does not want it sets `wait`.
+- [Every factory on the default `stack` changes behavior on deploy] → Called out in the
+  proposal and the commit, and the option's description says so. A factory that does not want
+  it sets `wait`.
 
 ## Migration Plan
 

@@ -62,7 +62,7 @@ function BlockersField({
         {value === 'stack'
           ? t(
               'factory.sendBlockersChoiceStack',
-              "An issue whose blocker has a pull request open starts on the blocker's branch, with its own pull request on top, and merges after it.",
+              "An issue whose blocker, or the one issue whose files it shares, has a pull request open starts on that issue's branch, with its own pull request on top, and merges after it.",
             )
           : t(
               'factory.sendBlockersChoiceWait',

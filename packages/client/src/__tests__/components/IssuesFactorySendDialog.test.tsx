@@ -359,7 +359,7 @@ describe('IssuesFactorySendDialog lanes', () => {
     );
     fireEvent.click(stack);
     expect(screen.getByTestId('issues-factory-blockers-hint')).toHaveTextContent(
-      "starts on the blocker's branch",
+      'or the one issue whose files it shares',
     );
     fireEvent.click(screen.getByTestId('issues-factory-send'));
     await waitFor(() =>

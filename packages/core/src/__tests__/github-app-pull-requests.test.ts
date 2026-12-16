@@ -215,7 +215,7 @@ describe('pull request CI over GitHub (shared by the factory and the server)', (
   ].join('\n');
 
   test('blocked when GitHub did not start a job for the Actions budget (said in its annotations)', async () => {
-    const { ci } = ciFor({
+    const { ci, calls } = ciFor({
       ...blockedRoutes([actionsJob(5, 'labeler')]),
       'GET /repos/o/r/commits/abc/status': { statuses: [] },
       'GET /repos/o/r/check-runs/5/annotations': [
@@ -228,6 +228,9 @@ describe('pull request CI over GitHub (shared by the factory and the server)', (
       kind: 'blocked',
       checks: [{ name: 'labeler', cause: 'actions-budget' }],
     });
+    // 2026-12-16: the job never started, so its log is a 404 that still spends
+    // one of the installation's calls on every look; the annotations say why.
+    expect(JSON.stringify(calls)).not.toContain('/actions/jobs/5/logs');
   });
 
   test('blocked when the only error of a job is the full artifact storage', async () => {

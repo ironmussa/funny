@@ -295,8 +295,8 @@ function failureOfLog(log: string): CheckFailure {
 
 /**
  * The messages of a check run's annotations: where GitHub says why a job it
- * did not start failed ("an Actions budget is preventing further use"), when
- * the job has no log. Empty when there are none or they cannot be read.
+ * did not start failed ("an Actions budget is preventing further use"). Empty
+ * when there are none or they cannot be read.
  */
 function annotationsOf(github: RepoGithub, repo: string, run: RestCheckRun) {
   return github
@@ -306,35 +306,56 @@ function annotationsOf(github: RepoGithub, repo: string, run: RestCheckRun) {
       `/repos/${repo}/check-runs/${run.id}/annotations`,
     )
     .map((notes) =>
-      notes
-        .map((note) => note.message?.trim())
-        .filter(Boolean)
-        .join('\n'),
+      notes.flatMap((note) => {
+        const message = note.message?.trim();
+        return message ? [message] : [];
+      }),
     )
-    .orElse(() => okAsync<string, never>(''));
+    .orElse(() => okAsync<string[], never>([]));
 }
 
 /**
- * Why a GitHub Actions job failed, from its log; a job with no log (never
- * started), from its annotations; else what the check reported.
+ * Whether every annotation names a GitHub limit (and there is one): the job
+ * failed for the limit alone, like a log whose every `##[error]` line is one.
  */
+const onlyLimits = (notes: readonly string[]) =>
+  notes.length > 0 && notes.every((note) => ciBlockedCauseOf(note) !== null);
+
+/**
+ * Why a GitHub Actions job failed, given its annotations: those, when every
+ * one names a GitHub limit (a job the limit never started has no log, and
+ * asking for it spends a call on a 404 every time); else its log; a job with
+ * no log, its annotations; else what the check reported.
+ */
+function explainWithNotes(
+  github: RepoGithub,
+  repo: string,
+  run: RestCheckRun,
+  notes: readonly string[],
+): ResultAsync<CheckFailure, never> {
+  const fromNotes = () =>
+    okAsync<CheckFailure, never>(
+      failureOf(notes.length > 0 ? notes.join('\n') : checkSummary(run)),
+    );
+  if (onlyLimits(notes)) return fromNotes();
+  return github
+    .text(repo, `/repos/${repo}/actions/jobs/${run.id}/logs`)
+    .andThen((log) => (log.trim() ? okAsync<CheckFailure, never>(failureOfLog(log)) : fromNotes()))
+    .orElse(fromNotes);
+}
+
+/** Why a check failed over REST: a GitHub Actions job from its annotations (usually a free 304) and log. */
 function excerptOf(
   github: RepoGithub,
   repo: string,
   run: RestCheckRun,
 ): ResultAsync<CheckFailure, never> {
-  const summary = () => okAsync<CheckFailure, never>(failureOf(checkSummary(run)));
-  if (run.app?.slug !== 'github-actions') return summary();
-  const fromAnnotations = () =>
-    annotationsOf(github, repo, run).andThen((notes) =>
-      notes ? okAsync<CheckFailure, never>(failureOf(notes)) : summary(),
-    );
-  return github
-    .text(repo, `/repos/${repo}/actions/jobs/${run.id}/logs`)
-    .andThen((log) =>
-      log.trim() ? okAsync<CheckFailure, never>(failureOfLog(log)) : fromAnnotations(),
-    )
-    .orElse(fromAnnotations);
+  if (run.app?.slug !== 'github-actions') {
+    return okAsync<CheckFailure, never>(failureOf(checkSummary(run)));
+  }
+  return annotationsOf(github, repo, run).andThen((notes) =>
+    explainWithNotes(github, repo, run, notes),
+  );
 }
 
 /** The first step of a GitHub Actions job that failed; none for another check, or unreadable. */
@@ -881,12 +902,13 @@ function explainFetched(github: RepoGithub, repo: string) {
     // SAFETY: every run `blockedCiStates` classifies was built by `checksOfCommit` as a FetchedCheckRun.
     const fetched = run as FetchedCheckRun;
     const failedStep = fetched.failedStep;
-    const allLimits =
-      fetched.notes.length > 0 && fetched.notes.every((note) => ciBlockedCauseOf(note) !== null);
-    if (allLimits) {
-      return okAsync({ failure: failureOf(fetched.notes.join('\n')), failedStep });
+    if (run.app?.slug !== 'github-actions') {
+      return okAsync({ failure: failureOf(checkSummary(run)), failedStep });
     }
-    return excerptOf(github, repo, run).map((failure) => ({ failure, failedStep }));
+    return explainWithNotes(github, repo, run, fetched.notes).map((failure) => ({
+      failure,
+      failedStep,
+    }));
   };
 }
 

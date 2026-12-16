@@ -9,11 +9,14 @@ import { useState, type ReactNode } from 'react';
 import { useTranslation } from 'react-i18next';
 
 import { ConfirmDialog } from '@/components/ConfirmDialog';
+import { removeThreadFromGrid } from '@/components/live-columns/grid-thread-opener';
 import { Button } from '@/components/ui/button';
+import { toast } from '@/components/ui/toast';
+import { archiveThread, moveThreadStage } from '@/data/threads/actions';
 import { continueInNewWorktree, restoreWorktree } from '@/data/worktree-state/actions';
 import { useMissingWorktreeState } from '@/data/worktree-state/hooks';
 import { useThreadById } from '@/lib/thread-selectors';
-import { useThreadStore } from '@/stores/thread-store';
+import { cleanupThreadActor } from '@/stores/thread-machine-bridge';
 
 /**
  * In place of the composer of a thread whose worktree checkout is gone
@@ -22,7 +25,19 @@ import { useThreadStore } from '@/stores/thread-store';
  * readable. It never says who or what removed the worktree.
  */
 
-type NoticeThread = Pick<Thread, 'id' | 'projectId' | 'branch' | 'baseBranch'>;
+type NoticeThread = Pick<Thread, 'id' | 'projectId' | 'branch' | 'baseBranch' | 'stage'>;
+
+/** A worktree action, or moving the thread to `done` (a stage change, not a worktree action). */
+type NoticeAction = WorktreeAction | 'done';
+
+/** The state's actions, with Done just before Archive unless the thread is already done. */
+function noticeActions(state: WorktreeState, thread: NoticeThread): NoticeAction[] {
+  const actions: NoticeAction[] = worktreeActions(state);
+  if (thread.stage === 'done') return actions;
+  const archiveAt = actions.indexOf('archive');
+  const at = archiveAt === -1 ? actions.length : archiveAt;
+  return [...actions.slice(0, at), 'done', ...actions.slice(at)];
+}
 
 interface MissingWorktreeNoticeProps {
   thread: NoticeThread;
@@ -110,19 +125,21 @@ function NoticeActions({
   busy,
   onAction,
 }: {
-  actions: WorktreeAction[];
-  busy: WorktreeAction | null;
-  onAction: (action: WorktreeAction) => void;
+  actions: NoticeAction[];
+  busy: NoticeAction | null;
+  onAction: (action: NoticeAction) => void;
 }) {
   const { t } = useTranslation();
   if (actions.length === 0) return null;
+  // The state's first worktree action stays the primary one; Done never is.
+  const primary = actions.find((a) => a !== 'done');
   return (
     <div className="flex flex-wrap gap-2 pt-1">
-      {actions.map((action, index) => (
+      {actions.map((action) => (
         <Button
           key={action}
           size="sm"
-          variant={index === 0 ? 'default' : 'outline'}
+          variant={action === primary ? 'default' : 'outline'}
           disabled={busy !== null}
           onClick={() => onAction(action)}
           data-testid={`missing-worktree-${action}`}
@@ -135,14 +152,29 @@ function NoticeActions({
   );
 }
 
-/** Restore, recover and continue run here; archive asks first. */
+/**
+ * Restore, recover, continue and done run here; archive asks first. Done and
+ * archive end the thread's work: on success its grid column closes and a toast
+ * says what happened (a failure rolls back with its own toast).
+ */
 function useNoticeActions(thread: NoticeThread) {
-  const [busy, setBusy] = useState<WorktreeAction | null>(null);
+  const { t } = useTranslation();
+  const [busy, setBusy] = useState<NoticeAction | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [confirmArchive, setConfirmArchive] = useState(false);
 
-  const run = async (action: WorktreeAction) => {
+  const run = async (action: NoticeAction) => {
     if (action === 'archive') return setConfirmArchive(true);
+    if (action === 'done') {
+      setBusy('done');
+      setError(null);
+      const result = await moveThreadStage(thread.id, 'done');
+      setBusy(null);
+      if (result.isErr()) return;
+      removeThreadFromGrid(thread.id);
+      toast.success(t('missingWorktree.toast.done'));
+      return;
+    }
     setBusy(action);
     setError(null);
     const call = action === 'continue' ? continueInNewWorktree : restoreWorktree;
@@ -153,9 +185,13 @@ function useNoticeActions(thread: NoticeThread) {
 
   const archive = async () => {
     setBusy('archive');
-    await useThreadStore.getState().archiveThread(thread.id, thread.projectId);
+    const result = await archiveThread(thread.id);
     setBusy(null);
     setConfirmArchive(false);
+    if (result.isErr()) return;
+    cleanupThreadActor(thread.id);
+    removeThreadFromGrid(thread.id);
+    toast.success(t('missingWorktree.toast.archived'));
   };
 
   return { busy, error, confirmArchive, setConfirmArchive, run, archive };
@@ -165,7 +201,7 @@ export function MissingWorktreeNotice(props: MissingWorktreeNoticeProps) {
   const { t } = useTranslation();
   const { thread, state, isOwner } = props;
   const { busy, error, confirmArchive, setConfirmArchive, run, archive } = useNoticeActions(thread);
-  const actions = state && isOwner ? worktreeActions(state) : [];
+  const actions = state && isOwner ? noticeActions(state, thread) : [];
   const losesWork = archiveLosesWork(state);
 
   return (

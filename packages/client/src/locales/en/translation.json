@@ -3417,7 +3417,12 @@
       "restore": "Restore worktree",
       "recover": "Recover commits",
       "continue": "Continue in a new worktree",
+      "done": "Done",
       "archive": "Archive"
+    },
+    "toast": {
+      "done": "Moved the thread to Done",
+      "archived": "Archived the thread"
     },
     "archiveConfirm": {
       "title": "Archive thread",

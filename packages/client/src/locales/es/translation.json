@@ -3411,7 +3411,12 @@
       "restore": "Restaurar worktree",
       "recover": "Recuperar commits",
       "continue": "Seguir en un worktree nuevo",
+      "done": "Hecho",
       "archive": "Archivar"
+    },
+    "toast": {
+      "done": "Hilo movido a Hecho",
+      "archived": "Hilo archivado"
     },
     "archiveConfirm": {
       "title": "Archivar hilo",

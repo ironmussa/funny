@@ -4,13 +4,14 @@ import {
   type WorktreeAction,
   type WorktreeState,
 } from '@funny/shared/worktree-state';
-import { FolderX, Loader2 } from 'lucide-react';
+import { FolderX } from 'lucide-react';
 import { useState, type ReactNode } from 'react';
 import { useTranslation } from 'react-i18next';
 
 import { ConfirmDialog } from '@/components/ConfirmDialog';
 import { removeThreadFromGrid } from '@/components/live-columns/grid-thread-opener';
 import { Button } from '@/components/ui/button';
+import { Spinner } from '@/components/ui/spinner';
 import { toast } from '@/components/ui/toast';
 import { archiveThread, moveThreadStage } from '@/data/threads/actions';
 import { continueInNewWorktree, restoreWorktree } from '@/data/worktree-state/actions';
@@ -95,7 +96,7 @@ function NoticeMessage({ thread, state, loading, failed, isOwner }: MissingWorkt
   if (loading) {
     return (
       <p className="text-muted-foreground flex items-center gap-2">
-        <Loader2 className="h-3.5 w-3.5 animate-spin" aria-hidden />
+        <Spinner size="3.5" aria-hidden />
         {t('missingWorktree.loading')}
       </p>
     );
@@ -144,7 +145,7 @@ function NoticeActions({
           onClick={() => onAction(action)}
           data-testid={`missing-worktree-${action}`}
         >
-          {busy === action && <Loader2 className="mr-1 h-3.5 w-3.5 animate-spin" />}
+          {busy === action && <Spinner size="3.5" className="mr-1" />}
           {t(`missingWorktree.action.${action}`)}
         </Button>
       ))}

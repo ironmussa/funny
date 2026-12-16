@@ -159,7 +159,7 @@ function LiveOffNotice({
           'Start it to see your screen here. The screen also shows after the agent’s next action.',
         )
       }
-      action={<StreamControls control={control} />}
+      action={<StreamControls control={control} size="sm" />}
       testId="desktop-pane-off"
     />
   );
@@ -460,14 +460,21 @@ function useIsFullscreen(ref: RefObject<HTMLElement | null>): boolean {
  * Start / stop the live view, what it shows (the whole screen or one window),
  * and, while one window streams, picking another one.
  */
-function StreamControls({ control }: { control: DesktopStreamControl }) {
+function StreamControls({
+  control,
+  size = 'xs',
+}: {
+  control: DesktopStreamControl;
+  /** `xs` in the toolbar, `sm` as the centered status's action; button and select share it. */
+  size?: 'xs' | 'sm';
+}) {
   const { t } = useTranslation();
   const { paused, setPaused, source, app, setSource, pickWindow } = control;
   return (
-    <div className="flex items-center gap-1">
+    <div className={cn('flex items-center', size === 'sm' ? 'gap-2' : 'gap-1')}>
       <Button
         variant={paused ? 'default' : 'muted-destructive'}
-        size="2xs"
+        size={size}
         onClick={() => setPaused(!paused)}
         title={
           paused
@@ -484,7 +491,7 @@ function StreamControls({ control }: { control: DesktopStreamControl }) {
         onValueChange={(value) => setSource(value === 'window' ? 'window' : 'screen')}
       >
         <SelectTrigger
-          size="xs"
+          size={size}
           className="w-auto"
           aria-label={t('desktopPanel.streamSource', 'What the live view shows')}
           data-testid="desktop-pane-live-source"

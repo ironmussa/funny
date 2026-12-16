@@ -191,6 +191,7 @@ describe('split shared entry points keep their exports', () => {
       'automationRuns',
       'automations',
       'designs',
+      'factoryAccountPauses',
       'factoryApprovalRequests',
       'factoryBatchAttempts',
       'factoryBatches',

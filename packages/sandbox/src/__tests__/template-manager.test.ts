@@ -229,6 +229,7 @@ describe('runner template manager', () => {
       FUNNY_REPO_URL: build.repoUrl,
       FUNNY_COMMIT: SHA,
       FUNNY_BUILD_NATIVE: '1',
+      FUNNY_PREINSTALL_BROWSER: '1',
     });
     expect(manager.isBuilding('conn-1')).toBe(false);
   });

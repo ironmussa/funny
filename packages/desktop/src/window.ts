@@ -24,13 +24,18 @@ export function createMainWindow(opts: MainWindowOptions): BrowserWindow {
     return { action: 'deny' };
   });
 
-  win.webContents.session.setPermissionRequestHandler((webContents, permission, callback) => {
-    const requestingUrl = webContents.getURL();
-    const allowed =
-      webContents === win.webContents &&
-      isPermissionAllowed(permission, requestingUrl, opts.getAllowedOrigin());
-    callback(allowed);
-  });
+  win.webContents.session.setPermissionRequestHandler(
+    (webContents, permission, callback, details) => {
+      const requestingUrl = webContents.getURL();
+      const mediaTypes = 'mediaTypes' in details ? details.mediaTypes : undefined;
+      const allowed =
+        webContents === win.webContents &&
+        isPermissionAllowed(permission, requestingUrl, opts.getAllowedOrigin(), {
+          mediaTypes,
+        });
+      callback(allowed);
+    },
+  );
 
   return win;
 }

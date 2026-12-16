@@ -113,6 +113,25 @@ describe('security guards', () => {
     expect(isPermissionAllowed('media', 'http://127.0.0.1:3001/', allowedOrigin)).toBe(false);
   });
 
+  test('grants the microphone, never the camera, to the client origin', () => {
+    const origin = 'http://127.0.0.1:3001/';
+    expect(isPermissionAllowed('media', origin, allowedOrigin, { mediaTypes: ['audio'] })).toBe(
+      true,
+    );
+    expect(isPermissionAllowed('media', origin, allowedOrigin, { mediaTypes: ['video'] })).toBe(
+      false,
+    );
+    expect(
+      isPermissionAllowed('media', origin, allowedOrigin, { mediaTypes: ['audio', 'video'] }),
+    ).toBe(false);
+    expect(isPermissionAllowed('media', origin, allowedOrigin, { mediaTypes: [] })).toBe(false);
+    expect(
+      isPermissionAllowed('media', 'https://example.com/', allowedOrigin, {
+        mediaTypes: ['audio'],
+      }),
+    ).toBe(false);
+  });
+
   test('extracts instance id from preload argv', () => {
     expect(extractInstanceIdFromArgv(['electron', '--funny-instance-id=abc-123'])).toBe('abc-123');
     expect(extractInstanceIdFromArgv(['electron'])).toBe('');

@@ -89,16 +89,34 @@ const ALLOWED_CLIENT_PERMISSIONS = new Set([
   'notifications',
 ]);
 
+/** What a `media` request asks for (Electron's `MediaAccessPermissionRequest`). */
+export interface PermissionRequestDetails {
+  mediaTypes?: readonly string[];
+}
+
 /**
- * Grant only safe client-UI permissions (`local-fonts`, clipboard, notifications)
- * and only to the configured client window origin.
+ * Microphone only: voice dictation in the prompt input. A request that also
+ * asks for the camera (or names no media type) is refused.
+ */
+function isMicrophoneOnly(details: PermissionRequestDetails | undefined): boolean {
+  const types = details?.mediaTypes ?? [];
+  return types.length > 0 && types.every((type) => type === 'audio');
+}
+
+/**
+ * Grant only safe client-UI permissions (`local-fonts`, clipboard, notifications,
+ * the microphone) and only to the configured client window origin.
  */
 export function isPermissionAllowed(
   permission: string,
   requestingOrigin: string,
   allowedOrigin: string,
+  details?: PermissionRequestDetails,
 ): boolean {
-  if (!ALLOWED_CLIENT_PERMISSIONS.has(permission)) {
+  const known =
+    ALLOWED_CLIENT_PERMISSIONS.has(permission) ||
+    (permission === 'media' && isMicrophoneOnly(details));
+  if (!known) {
     return false;
   }
   return tryParseOrigin(requestingOrigin) === allowedOrigin;

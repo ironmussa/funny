@@ -8,6 +8,9 @@
  */
 
 import { describe, test, expect, vi, beforeEach, afterEach, mock } from 'bun:test';
+import { mkdirSync, mkdtempSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
 
 import { mocked, waitFor } from '@funny/test-kit';
 
@@ -412,13 +415,16 @@ describe('sendMessage — slash-command guardrail', () => {
   test.each(['', ' create a password reset flow\nKeep existing users unchanged.'])(
     'invokes a Codex skill absent from native commands, preserving arguments: %s',
     async (args) => {
+      // A worktree whose checkout exists: a follow-up to a missing one is refused (409).
+      const worktree = mkdtempSync(join(tmpdir(), 'funny-wt-'));
+      mkdirSync(join(worktree, '.git'));
       mocks.tm.getThread.mockResolvedValue({
         id: 't-cmd',
         projectId: 'p-1',
         provider: 'codex',
         status: 'completed',
         mode: 'worktree',
-        worktreePath: '/projects/worktree',
+        worktreePath: worktree,
       });
       mocked(getSupportedSlashCommands).mockReturnValue(new Set(['compact', 'skills']));
       mocks.resolveAgentResources.mockResolvedValue(
@@ -434,7 +440,7 @@ describe('sendMessage — slash-command guardrail', () => {
         expect.objectContaining({
           provider: 'codex',
           phase: 'composer',
-          projectPath: '/projects/worktree',
+          projectPath: worktree,
         }),
       );
       expect(mocks.tm.insertMessage).toHaveBeenCalledWith(expect.objectContaining({ content }));

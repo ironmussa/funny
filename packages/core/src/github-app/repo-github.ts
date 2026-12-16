@@ -19,6 +19,8 @@ export interface GithubCallError {
   kind?: string;
   /** What GitHub said in the body of a refusal (its `message`, or the start of the body). */
   detail?: string;
+  /** When GitHub refused for its API rate limit: when the limit resets (ISO time), if it said. */
+  rateLimitResetAt?: string;
 }
 
 /** A value `JSON.stringify` writes as-is (an `undefined` field is left out). */
@@ -62,6 +64,38 @@ const MAX_DETAIL = 500;
 
 const REFUSAL_BODY = z.object({ message: z.string() });
 
+/**
+ * A refusal for GitHub's API rate limit (403 or 429): the primary limit says
+ * so with `x-ratelimit-remaining: 0`, a secondary limit in its body. Answers
+ * when it resets (the reset header, else `retry-after`), or `null` when the
+ * refusal is not a rate limit.
+ */
+export function rateLimitRefusal(
+  status: number,
+  headers: Headers,
+  detail: string | undefined,
+  now: () => number = Date.now,
+): { resetAt: string | undefined } | null {
+  if (status !== 403 && status !== 429) return null;
+  const exhausted = headers.get('x-ratelimit-remaining') === '0';
+  if (!exhausted && !/rate limit/i.test(detail ?? '')) return null;
+  const reset = Number(headers.get('x-ratelimit-reset'));
+  if (exhausted && Number.isFinite(reset) && reset > 0) {
+    return { resetAt: new Date(reset * 1000).toISOString() };
+  }
+  const retryAfter = Number(headers.get('retry-after'));
+  if (Number.isFinite(retryAfter) && retryAfter > 0) {
+    return { resetAt: new Date(now() + retryAfter * 1000).toISOString() };
+  }
+  return { resetAt: undefined };
+}
+
+/** The message of a rate-limit refusal: what ran out and when it comes back. */
+function rateLimitMessage(method: string, path: string, resetAt: string | undefined): string {
+  const when = resetAt ? `; it resets at ${resetAt.slice(11, 16)} UTC` : '';
+  return `GitHub's API rate limit for this repository is used up (${method} ${path} was refused)${when}`;
+}
+
 /** What a refusal's body says: its JSON `message` when it has one, else the start of the text. */
 function refusalDetail(text: string): string | undefined {
   if (!text) return undefined;
@@ -91,9 +125,16 @@ export function createRepoGithub(deps: {
       .andThen((res) => {
         if (res.ok) return okAsync(res);
         return ResultAsync.fromSafePromise(res.text().catch(() => '')).andThen((text) => {
-          const error = fail(`GitHub answered ${res.status} to ${method} ${path}`, res.status);
           const detail = refusalDetail(text);
+          const limited = rateLimitRefusal(res.status, res.headers, detail);
+          const error = fail(
+            limited
+              ? rateLimitMessage(method, path, limited.resetAt)
+              : `GitHub answered ${res.status} to ${method} ${path}`,
+            res.status,
+          );
           if (detail) error.detail = detail;
+          if (limited?.resetAt) error.rateLimitResetAt = limited.resetAt;
           return errAsync(error);
         });
       });

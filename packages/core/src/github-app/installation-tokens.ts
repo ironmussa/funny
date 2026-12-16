@@ -52,7 +52,7 @@ export interface GithubRestOptions {
 
 export type GithubRest = (
   path: string,
-  init: { method: string; auth: string; body?: string },
+  init: { method: string; auth: string; body?: string; ifNoneMatch?: string },
 ) => ResultAsync<Response, GithubAppError>;
 
 /** A GitHub REST caller with GitHub's headers; a network failure is a `github-error`. */
@@ -73,6 +73,7 @@ export function createGithubRest(options: GithubRestOptions = {}): GithubRest {
             authorization: init.auth,
           },
           init.body ? { 'content-type': 'application/json' } : undefined,
+          init.ifNoneMatch ? { 'if-none-match': init.ifNoneMatch } : undefined,
         ),
       }),
       (error) => githubAppError('github-error', `GitHub unreachable: ${String(error)}`),

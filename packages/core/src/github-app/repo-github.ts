@@ -9,6 +9,7 @@ import { parseStoredJson } from '@funny/shared/json-validation';
 import { errAsync, okAsync, ResultAsync } from 'neverthrow';
 import { z } from 'zod';
 
+import { etagKey, sharedEtagCache, type EtagCache } from './etag-cache.js';
 import { createGithubRest } from './installation-tokens.js';
 
 export interface GithubCallError {
@@ -108,19 +109,60 @@ export function createRepoGithub(deps: {
   fetch?: typeof fetch;
   api?: string;
   userAgent?: string;
+  /** GET answers kept by their ETag (`sharedEtagCache` by default; `null`: none). */
+  etags?: EtagCache | null;
 }): RepoGithub {
   const rest = createGithubRest({ fetch: deps.fetch, api: deps.api, userAgent: deps.userAgent });
+  const etags = deps.etags === undefined ? sharedEtagCache : deps.etags;
+
+  /**
+   * A GET sends the ETag of its last answer: a 304 (free, GitHub's rate limit
+   * does not count it) gives that answer again; a new answer with an ETag is
+   * kept for the next time.
+   */
+  const conditional = (token: string, path: string) =>
+    ResultAsync.fromSafePromise(Promise.resolve(etags?.get(etagKey(token, path)))).andThen(
+      (cached) =>
+        rest(path, { method: 'GET', auth: `token ${token}`, ifNoneMatch: cached?.etag })
+          .mapErr((e) => fail(e.message))
+          .andThen((res): ResultAsync<Response, GithubCallError> => {
+            if (res.status === 304 && cached) {
+              return okAsync(
+                new Response(cached.body, {
+                  status: cached.status,
+                  headers: cached.contentType ? { 'content-type': cached.contentType } : {},
+                }),
+              );
+            }
+            const etag = res.headers.get('etag');
+            if (!etags || !res.ok || res.status === 204 || !etag) return okAsync(res);
+            return ResultAsync.fromPromise(res.text(), () =>
+              fail(`unreadable answer to GET ${path}`),
+            ).map((text) => {
+              const contentType = res.headers.get('content-type');
+              etags.set(etagKey(token, path), {
+                etag,
+                status: res.status,
+                body: text,
+                contentType,
+              });
+              return new Response(text, { status: res.status, headers: res.headers });
+            });
+          }),
+    );
 
   const request = (repo: string, method: string, path: string, body?: GithubRequestBody) =>
     deps
       .tokenFor(repo)
       .mapErr((e) => fail(e.message, undefined, e.kind))
       .andThen((token) =>
-        rest(path, {
-          method,
-          auth: `token ${token}`,
-          body: body === undefined ? undefined : JSON.stringify(body),
-        }).mapErr((e) => fail(e.message)),
+        method === 'GET'
+          ? conditional(token, path)
+          : rest(path, {
+              method,
+              auth: `token ${token}`,
+              body: body === undefined ? undefined : JSON.stringify(body),
+            }).mapErr((e) => fail(e.message)),
       )
       .andThen((res) => {
         if (res.ok) return okAsync(res);

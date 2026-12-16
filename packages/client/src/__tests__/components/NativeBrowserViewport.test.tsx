@@ -16,6 +16,7 @@ interface BoundsCall {
 function makeFakeDesktop(instanceId: string) {
   const boundsCalls: BoundsCall[] = [];
   const captureCalls: string[] = [];
+  const userInputListeners = new Set<(targetId: string) => void>();
 
   const desktop: DesktopCapability = {
     instanceId,
@@ -46,14 +47,22 @@ function makeFakeDesktop(instanceId: string) {
         captureCalls.push(targetId);
         return `data:image/png;base64,STILL_${targetId}`;
       },
+      onUserInput: (listener) => {
+        userInputListeners.add(listener);
+        return () => userInputListeners.delete(listener);
+      },
     },
   };
 
-  return { desktop, boundsCalls, captureCalls };
+  const userInput = (targetId: string) => userInputListeners.forEach((l) => l(targetId));
+  return { desktop, boundsCalls, captureCalls, userInput, userInputListeners };
 }
+
+const originalSetUserControl = useBrowserPanelStore.getState().setUserControl;
 
 afterEach(() => {
   cleanup();
+  useBrowserPanelStore.setState({ setUserControl: originalSetUserControl, controller: 'agent' });
   delete clientComposition.platform.desktop;
   useBrowserOverlayRegistry.getState().reset();
   useBrowserPanelStore.setState({
@@ -120,6 +129,37 @@ describe('BrowserViewport native embedded presentation and overlays', () => {
       expect(placeholder.getAttribute('data-native-covered')).toBe('true');
       expect(getByTestId('browser-panel-native-still')).toBeDefined();
     });
+  });
+
+  test("the user's input in the native view takes the page from the agent", () => {
+    const { desktop, userInput, userInputListeners } = makeFakeDesktop('inst-host-1');
+    clientComposition.platform.desktop = desktop;
+    const taken: boolean[] = [];
+    useBrowserPanelStore.setState({
+      open: true,
+      sessionId: 'thread:t1',
+      sessionStatus: 'ready',
+      sessionHost: 'embedded',
+      sessionDesktopInstanceId: 'inst-host-1',
+      sessionTargetId: 'TAB_42',
+      controller: 'agent',
+      setUserControl: async (userControls) => {
+        taken.push(userControls);
+      },
+    });
+
+    const { unmount } = render(<BrowserViewport />);
+    // Another tab's input is not this page's.
+    userInput('TAB_7');
+    expect(taken).toEqual([]);
+    userInput('TAB_42');
+    expect(taken).toEqual([true]);
+    // Already the user's: nothing more to send.
+    useBrowserPanelStore.setState({ controller: 'user' });
+    userInput('TAB_42');
+    expect(taken).toEqual([true]);
+    unmount();
+    expect(userInputListeners.size).toBe(0);
   });
 
   test('falls back to streamed canvas when viewer is another desktop instance', () => {

@@ -134,6 +134,12 @@ export interface DesktopCapability {
   readonly browser: {
     setBounds(targetId: string, rect: DesktopBrowserBoundsRect | null): Promise<void>;
     captureStill(targetId: string): Promise<string | null>;
+    /**
+     * Called with a tab's target id when the user clicks, types or scrolls in
+     * the native view (not the agent); returns the unsubscribe. Absent in an
+     * older desktop build.
+     */
+    onUserInput?(listener: (targetId: string) => void): () => void;
   };
   /** Absent in a desktop build that still has the system title bar. */
   readonly titleBar?: {

@@ -5,6 +5,8 @@ export const IPC_CHANNELS = {
   SERVER_RESTART: 'funny-desktop:server:restart',
   BROWSER_SET_BOUNDS: 'funny-desktop:browser:set-bounds',
   BROWSER_CAPTURE_STILL: 'funny-desktop:browser:capture-still',
+  /** Main → funny UI: the user clicked, typed or scrolled in an embedded tab (its target id). */
+  BROWSER_USER_INPUT: 'funny-desktop:browser:user-input',
   WINDOW_SET_TITLE_BAR_COLORS: 'funny-desktop:window:set-title-bar-colors',
 } as const;
 
@@ -71,6 +73,8 @@ export interface FunnyDesktopApi {
   readonly browser: {
     setBounds(targetId: string, rect: BrowserBoundsRect | null): Promise<void>;
     captureStill(targetId: string): Promise<string | null>;
+    /** Called with a tab's target id when the user drives it; returns the unsubscribe. */
+    onUserInput(listener: (targetId: string) => void): () => void;
   };
   readonly titleBar: {
     /** Paint the window controls (−, □, ×) in the page's theme colors. */

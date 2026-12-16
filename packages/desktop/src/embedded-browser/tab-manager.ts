@@ -31,6 +31,11 @@ import {
   pickTabSession,
   resolveDownloadTargetPath,
 } from './tab-policy.js';
+import {
+  createUserInputGuard,
+  type UserInputGuard,
+  type UserInputKind,
+} from './user-input-guard.js';
 
 const targetInfoResponseSchema = z.object({
   targetInfo: z
@@ -57,6 +62,8 @@ interface ManagedTab extends RelayTab {
   lastRect: BrowserBoundsRect | null;
   /** Placed in a panel's area (else parked, see `computeTabBounds`). */
   shown: boolean;
+  /** Tells the user's clicks, keys and scrolls apart from the agent's CDP input. */
+  readonly inputGuard: UserInputGuard;
 }
 
 export interface EmbeddedTabManagerOptions {
@@ -66,6 +73,8 @@ export interface EmbeddedTabManagerOptions {
   onTabClosed?: (targetId: string, profileKey: ProfileKey) => void;
   /** A download of a profile's tab began or progressed, as the CDP event the runner reads. */
   onDownloadEvent?: (profileKey: ProfileKey, method: string, params: CdpPayload) => void;
+  /** The user clicked, typed or scrolled in a tab (not the agent): they take the page. */
+  onUserInput?: (targetId: string) => void;
 }
 
 export class EmbeddedTabManager implements RelayAdapter {
@@ -76,6 +85,7 @@ export class EmbeddedTabManager implements RelayAdapter {
   private readonly chromeVersion: string;
   private readonly onTabCreated?: (tab: RelayTab) => void;
   private readonly onTabClosed?: (targetId: string, profileKey: ProfileKey) => void;
+  private readonly onUserInput?: (targetId: string) => void;
   private readonly onDownloadEvent?: (
     profileKey: ProfileKey,
     method: string,
@@ -98,6 +108,7 @@ export class EmbeddedTabManager implements RelayAdapter {
     this.onTabCreated = opts.onTabCreated;
     this.onTabClosed = opts.onTabClosed;
     this.onDownloadEvent = opts.onDownloadEvent;
+    this.onUserInput = opts.onUserInput;
     this.chromeVersion = process.versions.chrome || '130.0.0.0';
     this.userAgent = buildChromeUserAgent(this.chromeVersion);
     this.hostWindow.on('resize', () => this.reparkTabs());
@@ -162,6 +173,21 @@ export class EmbeddedTabManager implements RelayAdapter {
       return { action: 'deny' };
     });
 
+    // The user driving the native view takes the page from the agent
+    // (`user-input-guard.ts` drops the agent's own CDP input).
+    const userInput = (kind: UserInputKind) => {
+      if (managed.inputGuard.isUserInput(kind)) this.onUserInput?.(managed.targetId);
+    };
+    wc.on('before-mouse-event', (_event, mouse) => {
+      if (mouse.type === 'mouseDown') userInput('pointer');
+    });
+    wc.on('before-input-event', (_event, input) => {
+      if (input.type === 'keyDown') userInput('key');
+    });
+    wc.on('input-event', (_event, input) => {
+      if (input.type === 'mouseWheel') userInput('pointer');
+    });
+
     wc.once('destroyed', () => {
       this.tabs.delete(managed.targetId);
       if (!this.hostWindow.isDestroyed()) {
@@ -200,17 +226,19 @@ export class EmbeddedTabManager implements RelayAdapter {
     wc.setBackgroundThrottling(false);
     wc.setUserAgent(this.userAgent);
     const targetId = await this.resolveTargetId(wc);
+    const inputGuard = createUserInputGuard();
 
     const managed: ManagedTab = {
       targetId,
       browserContextId: browserContextId ?? null,
       profileKey,
       openerId: openerId ?? null,
-      cdp: wc.debugger,
+      cdp: inputGuard.wrap(wc.debugger),
       session: wrapElectronSession(tabSession),
       view,
       lastRect: null,
       shown: false,
+      inputGuard,
       getTitle: () => wc.getTitle(),
       getUrl: () => wc.getURL(),
       isDestroyed: () => wc.isDestroyed(),

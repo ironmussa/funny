@@ -1,4 +1,5 @@
-import { contextBridge, ipcRenderer, webFrame } from 'electron';
+import { contextBridge, ipcRenderer, webFrame, type IpcRendererEvent } from 'electron';
+import { z } from 'zod';
 
 import { scaleCssBoundsForZoom } from './embedded-browser/tab-policy.js';
 import {
@@ -14,6 +15,8 @@ import {
 import { extractInstanceIdFromArgv } from './security.js';
 
 const instanceId = extractInstanceIdFromArgv(process.argv);
+/** A user-input message from the main process carries the tab's target id. */
+const targetIdSchema = z.string().min(1);
 
 const funnyDesktop: FunnyDesktopApi = {
   instanceId,
@@ -34,6 +37,16 @@ const funnyDesktop: FunnyDesktopApi = {
     },
     captureStill: (targetId: string): Promise<string | null> =>
       ipcRenderer.invoke(IPC_CHANNELS.BROWSER_CAPTURE_STILL, targetId),
+    onUserInput: (listener: (targetId: string) => void): (() => void) => {
+      const handler = (_event: IpcRendererEvent, ...args: unknown[]) => {
+        const targetId = targetIdSchema.safeParse(args[0]);
+        if (targetId.success) listener(targetId.data);
+      };
+      ipcRenderer.on(IPC_CHANNELS.BROWSER_USER_INPUT, handler);
+      return () => {
+        ipcRenderer.removeListener(IPC_CHANNELS.BROWSER_USER_INPUT, handler);
+      };
+    },
   },
   titleBar: {
     setColors: (colors: TitleBarColors): Promise<void> =>

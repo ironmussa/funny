@@ -19,6 +19,11 @@ export interface NativeBrowserViewportProps {
  * portal, toast, or annotation tool) covers the area, captures a still PNG
  * frame, draws it in the placeholder, and hides the native view with
  * `setBounds(null)` so HTML overlays remain visible and interactive above it.
+ *
+ * The user's clicks, keys and scrolls in the native view never reach the
+ * panel's own input handlers, so the desktop app reports them
+ * (`desktop.browser.onUserInput`) and the panel takes the page from the agent,
+ * as Take over does.
  */
 function createViewportResizeSync() {
   let timer: ReturnType<typeof setTimeout> | null = null;
@@ -134,6 +139,15 @@ export function NativeBrowserViewport({
       cancelled = true;
     };
   }, [covered, desktop, targetId]);
+
+  // The user driving the native page takes it from the agent.
+  useEffect(() => {
+    return desktop.browser.onUserInput?.((inputTargetId) => {
+      if (inputTargetId !== targetId) return;
+      const { controller, setUserControl } = useBrowserPanelStore.getState();
+      if (controller !== 'user') void setUserControl(true);
+    });
+  }, [desktop, targetId]);
 
   // Always hide the native tab when unmounting or switching targets.
   useEffect(() => {

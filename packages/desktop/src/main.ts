@@ -6,6 +6,7 @@ import { app, ipcMain, type BrowserWindow } from 'electron';
 
 import { clearLegacyDefaultProfileOnce } from './embedded-browser/legacy-profile.js';
 import { EmbeddedTabManager } from './embedded-browser/tab-manager.js';
+import { IPC_CHANNELS } from './ipc-channels.js';
 import { registerDesktopIpcHandlers } from './ipc-handlers.js';
 import { DesktopProcessManager, resolveServerBinaryPath } from './process-manager.js';
 import { ServerRecoveryController } from './recovery.js';
@@ -79,6 +80,11 @@ async function bootstrap(): Promise<void> {
       onTabClosed: (targetId, profileKey) => relayServer?.notifyTabDestroyed(targetId, profileKey),
       onDownloadEvent: (profileKey, method, params) =>
         relayServer?.broadcastDownloadEvent(profileKey, method, params),
+      onUserInput: (targetId) => {
+        if (!windowContents.isDestroyed()) {
+          windowContents.send(IPC_CHANNELS.BROWSER_USER_INPUT, targetId);
+        }
+      },
     });
     const manager = tabManager;
     await clearLegacyDefaultProfileOnce({

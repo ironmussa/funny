@@ -1,3 +1,4 @@
+import type { Thread } from '@funny/shared';
 import { useMemo } from 'react';
 
 import type { ProjectCheckouts } from '@/components/commit-graph/use-worktree-branches';
@@ -20,17 +21,16 @@ export function useBranchCleanupContext(
 ): BranchCleanupContext | null {
   const defaultBranch = useProjectDefaultBranch(projectId, enabled);
   const threads = useThreadsForProject(projectId ?? '');
+  // The threads list changes on every patch of a row (status, cost, last
+  // message while an agent runs). Only these fields matter here, so the map,
+  // and the context every commit row is memoized on, change only with them.
+  const worktreeThreadsKey = useMemo(() => JSON.stringify(worktreeThreadsOf(threads)), [threads]);
+  const threadByWorktreePath = useMemo(
+    () => new Map<string, WorktreeThread>(JSON.parse(worktreeThreadsKey)),
+    [worktreeThreadsKey],
+  );
   return useMemo(() => {
     if (!projectId) return null;
-    const threadByWorktreePath = new Map<string, WorktreeThread>();
-    for (const thread of threads) {
-      if (thread.archived || !thread.worktreePath) continue;
-      threadByWorktreePath.set(thread.worktreePath, {
-        id: thread.id,
-        title: thread.title,
-        active: ACTIVE_STATUSES.has(thread.status),
-      });
-    }
     return {
       projectId,
       defaultBranch,
@@ -38,5 +38,18 @@ export function useBranchCleanupContext(
       worktreePathByBranch: checkouts.pathByBranch,
       threadByWorktreePath,
     };
-  }, [projectId, defaultBranch, checkouts, threads]);
+  }, [projectId, defaultBranch, checkouts, threadByWorktreePath]);
+}
+
+/** The funny threads working in a worktree, by worktree path, as the clean-ups read them. */
+function worktreeThreadsOf(threads: readonly Thread[]): [string, WorktreeThread][] {
+  const entries: [string, WorktreeThread][] = [];
+  for (const thread of threads) {
+    if (thread.archived || !thread.worktreePath) continue;
+    entries.push([
+      thread.worktreePath,
+      { id: thread.id, title: thread.title, active: ACTIVE_STATUSES.has(thread.status) },
+    ]);
+  }
+  return entries;
 }

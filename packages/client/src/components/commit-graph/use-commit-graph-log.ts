@@ -26,7 +26,12 @@ import {
   type GraphRefFilter,
 } from '@/lib/api/git';
 import { createClientLogger } from '@/lib/client-logger';
-import { mergeLogEntriesByHash, uniqueLogEntriesByHash } from '@/lib/git-log-merge';
+import {
+  keepUnchangedEntries,
+  keepUnchangedHashes,
+  mergeLogEntriesByHash,
+  uniqueLogEntriesByHash,
+} from '@/lib/git-log-merge';
 import { metric } from '@/lib/telemetry';
 import { withCleanup } from '@/lib/while-pending';
 
@@ -108,7 +113,7 @@ function applyGraphLogPage(
   sink.loadedLogSkipRef.current = append ? skip + next.length : next.length;
   const merged = append
     ? mergeLogEntriesByHash(sink.entriesRef.current, next)
-    : uniqueLogEntriesByHash(next);
+    : keepUnchangedEntries(sink.entriesRef.current, uniqueLogEntriesByHash(next));
   sink.entriesRef.current = merged;
   sink.setEntries(merged);
   sink.hasMoreRef.current = more;
@@ -116,7 +121,8 @@ function applyGraphLogPage(
   sink.setUnpushed((prev) => mergeHashes(prev, unpushedHashes, append));
   sink.setUnpulled((prev) => mergeHashes(prev, unpulledHashes, append));
   if (!append) {
-    sink.setFocusInfo(page.focus ?? null);
+    const focus = page.focus ?? null;
+    sink.setFocusInfo((prev) => (JSON.stringify(prev) === JSON.stringify(focus) ? prev : focus));
     sink.setRemotes((prev) => (sameList(prev, page.remotes ?? []) ? prev : (page.remotes ?? [])));
   }
   return { entries: merged, hasMore: more };
@@ -127,7 +133,7 @@ function sameList(a: readonly string[], b: readonly string[]): boolean {
 }
 
 function mergeHashes(prev: Set<string>, hashes: string[], append: boolean): Set<string> {
-  return append ? new Set([...prev, ...hashes]) : new Set(hashes);
+  return keepUnchangedHashes(prev, append ? new Set([...prev, ...hashes]) : new Set(hashes));
 }
 
 /** Show a failed load (an aborted request is not a failure). */

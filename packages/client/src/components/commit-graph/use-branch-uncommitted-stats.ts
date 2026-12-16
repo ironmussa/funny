@@ -38,6 +38,19 @@ export function uncommittedStatsRefreshKey(
   return [statusKey, ...tips].join(KEY_SEP);
 }
 
+/** Whether two stats maps hold the same numbers for the same branches. */
+function sameStats(
+  a: ReadonlyMap<string, BranchUncommittedStatsDTO>,
+  b: ReadonlyMap<string, BranchUncommittedStatsDTO>,
+): boolean {
+  if (a.size !== b.size) return false;
+  for (const [branch, stats] of b) {
+    const other = a.get(branch);
+    if (!other || JSON.stringify(other) !== JSON.stringify(stats)) return false;
+  }
+  return true;
+}
+
 /**
  * The uncommitted lines (+added −deleted) of each branch checked out in a
  * worktree of the project (the main checkout included), for its chip in the
@@ -84,7 +97,11 @@ export function useBranchUncommittedStats({
       if (controller.signal.aborted) return;
       if (result.isOk()) {
         const stats = new Map(result.value.stats.map((entry) => [entry.branch, entry]));
-        setLoaded({ key: requestKey, stats });
+        // Unchanged numbers keep the same map: every commit row is memoized on it.
+        setLoaded((prev) => ({
+          key: requestKey,
+          stats: prev && sameStats(prev.stats, stats) ? prev.stats : stats,
+        }));
       } else if (result.error.message !== 'Request aborted') {
         log.warn('branch-uncommitted-stats load failed', { error: result.error.message });
         setLoaded({ key: requestKey, stats: EMPTY });

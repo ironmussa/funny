@@ -5,6 +5,7 @@ import type {
   Thread,
   ThreadStage,
 } from '@funny/shared';
+import type { WorktreeState } from '@funny/shared/worktree-state';
 
 import { THREAD_MESSAGE_PAGE_SIZE } from '@/lib/thread-message-page';
 
@@ -261,6 +262,19 @@ export const threadsApi = {
       method: 'POST',
       body: JSON.stringify({ baseBranch }),
     }),
+  // A worktree thread whose checkout is gone (missing-worktree-state); owner only.
+  getWorktreeState: (threadId: string) =>
+    request<WorktreeState>(`/threads/${encodeURIComponent(threadId)}/worktree-state`),
+  restoreWorktree: (threadId: string) =>
+    request<WorktreeState>(`/threads/${encodeURIComponent(threadId)}/worktree/restore`, {
+      method: 'POST',
+    }),
+  continueInNewWorktree: (threadId: string) =>
+    request<WorktreeState>(`/threads/${encodeURIComponent(threadId)}/worktree/continue`, {
+      method: 'POST',
+    }),
+  settleIntegrated: (threadId: string) =>
+    trpcCall(() => procedures.settleIntegrated.mutate({ id: threadId })),
   forkThread: (threadId: string, messageId: string, title?: string) =>
     request<Thread>(`/threads/${threadId}/fork`, {
       method: 'POST',

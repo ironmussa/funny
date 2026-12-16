@@ -16,6 +16,7 @@ import { useRunningThreadJobs } from '@/components/thread/CommandWaiting';
 import { HeldThreadMessages } from '@/components/thread/HeldThreadMessages';
 import { EMPTY_MESSAGES } from '@/components/thread/MemoizedMessageList.constants';
 import { MessageStream, type MessageStreamHandle } from '@/components/thread/MessageStream';
+import { MissingWorktreeGate } from '@/components/thread/MissingWorktreeNotice';
 import { useThreadCheckpoints } from '@/components/thread/use-thread-checkpoints';
 import { useThreadHandlers } from '@/components/thread/use-thread-handlers';
 import { openTool } from '@/components/workbench/workbench-controller';
@@ -266,18 +267,26 @@ export function ThreadConversation({
                   </button>
                 </div>
               ) : activeThread.waitingReason === 'plan' ? null : (
-                <RenderProfiler surface="prompt">
-                  <PromptInput
-                    onSubmit={handleSend}
-                    onStop={unconfirmed ? undefined : handleStop}
-                    loading={sending || unconfirmed}
-                    running={isRunning && !isExternal}
-                    isQueueMode={isQueueMode}
-                    setPromptRef={setPromptRef}
-                    selectionRef={promptSelectionRef}
-                    placeholder={t('thread.nextPrompt')}
-                  />
-                </RenderProfiler>
+                // A worktree whose checkout is gone gets a notice with its
+                // actions instead of the composer (missing-worktree-state).
+                <MissingWorktreeGate
+                  threadId={activeThread.id}
+                  ownerId={activeThread.userId}
+                  selfUserId={selfUserId}
+                >
+                  <RenderProfiler surface="prompt">
+                    <PromptInput
+                      onSubmit={handleSend}
+                      onStop={unconfirmed ? undefined : handleStop}
+                      loading={sending || unconfirmed}
+                      running={isRunning && !isExternal}
+                      isQueueMode={isQueueMode}
+                      setPromptRef={setPromptRef}
+                      selectionRef={promptSelectionRef}
+                      placeholder={t('thread.nextPrompt')}
+                    />
+                  </RenderProfiler>
+                </MissingWorktreeGate>
               )}
             </>
           }

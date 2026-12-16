@@ -1,5 +1,5 @@
 import type { GitStatusInfo, Thread } from '@funny/shared';
-import { Bot, Factory, Globe, Monitor, NotebookPen } from 'lucide-react';
+import { Bot, Factory, FolderX, Globe, Monitor, NotebookPen } from 'lucide-react';
 import type { ReactNode } from 'react';
 import { useTranslation } from 'react-i18next';
 
@@ -14,7 +14,12 @@ import { HighlightText } from '@/components/ui/highlight-text';
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip';
 import { openTool } from '@/components/workbench/workbench-controller';
 import { useAgentTemplate } from '@/data/templates/hooks';
-import { canShowPowerline, isFactoryThread, isScratch } from '@/lib/thread-variant';
+import {
+  canShowPowerline,
+  isFactoryThread,
+  isScratch,
+  isWorktreeMissing,
+} from '@/lib/thread-variant';
 import { cn } from '@/lib/utils';
 import { useThreadHasLiveBrowser } from '@/stores/browser-live-threads-store';
 import { useBrowserPanelStore } from '@/stores/browser-panel-store';
@@ -222,6 +227,24 @@ function ScratchBadge({ threadId }: { threadId: string }) {
  * the click goes on to the row, which opens the thread. It stays a `span`: the
  * row is a button, and buttons must not nest.
  */
+/** The thread's worktree checkout is gone (missing-worktree-state): in place of its git chip. */
+function MissingWorktreeIcon({ threadId }: { threadId: string }) {
+  const { t } = useTranslation();
+  return (
+    <Tooltip>
+      <TooltipTrigger asChild>
+        <span
+          data-testid={`thread-worktree-missing-${threadId}`}
+          className="text-muted-foreground flex shrink-0 items-center leading-none"
+        >
+          <FolderX className="icon-xs" aria-label={t('missingWorktree.chip')} />
+        </span>
+      </TooltipTrigger>
+      <TooltipContent side="top">{t('missingWorktree.rowTooltip')}</TooltipContent>
+    </Tooltip>
+  );
+}
+
 function LiveBrowserIcon({ threadId }: { threadId: string }) {
   const { t } = useTranslation();
   return (
@@ -363,15 +386,19 @@ export function ThreadItemMetaRow(props: ThreadItemMetaRowProps) {
               data-testid={`thread-powerline-${thread.id}`}
             />
           )}
-          {gitStatus && (
-            <GitStatsChip
-              gitStatus={gitStatus}
-              id={thread.id}
-              testIdPrefix="thread-git"
-              diff="icon"
-              prTestId={`thread-pr-badge-${thread.id}`}
-              projectId={thread.projectId || undefined}
-            />
+          {isWorktreeMissing(thread, gitStatus) ? (
+            <MissingWorktreeIcon threadId={thread.id} />
+          ) : (
+            gitStatus && (
+              <GitStatsChip
+                gitStatus={gitStatus}
+                id={thread.id}
+                testIdPrefix="thread-git"
+                diff="icon"
+                prTestId={`thread-pr-badge-${thread.id}`}
+                projectId={thread.projectId || undefined}
+              />
+            )
           )}
         </div>
       )}

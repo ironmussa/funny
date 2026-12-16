@@ -1,4 +1,4 @@
-import type { Thread } from '@funny/shared';
+import type { GitStatusInfo, Thread } from '@funny/shared';
 
 /**
  * Single source of truth for scratch-vs-normal thread divergence on the
@@ -173,6 +173,19 @@ export function canFetchGitStatus(
   thread: (Pick<Thread, 'isScratch'> & { optimistic?: true }) | null | undefined,
 ): boolean {
   return canDoGitOps(thread) && !isUnconfirmedThread(thread);
+}
+
+/**
+ * Whether the thread's worktree checkout no longer exists (openspec
+ * `missing-worktree-state`): a worktree thread whose git status the runner
+ * answered as missing. The one place the client decides it: the composer, the
+ * git panels, the branch chip and the thread row read this.
+ */
+export function isWorktreeMissing(
+  thread: { mode?: Thread['mode']; isScratch?: boolean } | null | undefined,
+  status: Pick<GitStatusInfo, 'worktreeMissing'> | null | undefined,
+): boolean {
+  return !!thread && thread.mode === 'worktree' && canDoGitOps(thread) && !!status?.worktreeMissing;
 }
 
 /**

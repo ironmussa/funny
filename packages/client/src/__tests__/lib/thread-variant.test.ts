@@ -5,6 +5,7 @@ import type { Thread } from '@funny/shared';
 import { buildThread } from '@/data/threads/testing';
 import {
   canDeleteWhileBusy,
+  isWorktreeMissing,
   runsInSandbox,
   sandboxSetupFailed,
   canConvertToWorktree,
@@ -276,5 +277,23 @@ describe('isAutomatedThread', () => {
     // List rows of an automation run carry only `source` (no `automationId`).
     expect(isAutomatedThread(makeThread({ source: 'automation' }))).toBe(true);
     expect(isAutomatedThread(makeThread({}))).toBe(false);
+  });
+});
+
+describe('isWorktreeMissing', () => {
+  test('a worktree thread whose status says its checkout is gone', () => {
+    const worktree = makeThread({ mode: 'worktree' });
+    expect(isWorktreeMissing(worktree, { worktreeMissing: true })).toBe(true);
+    expect(isWorktreeMissing(worktree, { worktreeMissing: false })).toBe(false);
+    expect(isWorktreeMissing(worktree, undefined)).toBe(false);
+  });
+
+  test('never a local or scratch thread', () => {
+    expect(isWorktreeMissing(makeThread({ mode: 'local' }), { worktreeMissing: true })).toBe(false);
+    expect(
+      isWorktreeMissing(makeThread({ mode: 'worktree', isScratch: true }), {
+        worktreeMissing: true,
+      }),
+    ).toBe(false);
   });
 });

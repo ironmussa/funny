@@ -105,8 +105,9 @@ export function CommitGraphTab({ visible }: CommitGraphTabProps) {
   const baseRowH = GRAPH_BASE_ROW_H;
   const refsRowH = GRAPH_REFS_ROW_H;
   const rowHeightFor = graphRowHeight;
+  const graphContext = useGraphGitContext();
   const { effectiveThreadId, projectModeId, gitThread, threadBranchField, hasGitContext } =
-    useGraphGitContext();
+    graphContext;
 
   const [selectedHash, setSelectedHash] = useState<string | null>(null);
   const filters = useGraphFilters();
@@ -325,6 +326,7 @@ export function CommitGraphTab({ visible }: CommitGraphTabProps) {
           isEmpty: displayEntries.length === 0,
           isFiltering,
           onRetry: refreshLog,
+          worktreeMissing: graphContext.worktreeMissing,
         }) ?? (
           <GraphCommitList
             totalSize={totalSize}

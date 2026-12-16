@@ -3379,5 +3379,48 @@
     "toggle": "Mostrar u ocultar herramientas",
     "show": "Mostrar herramientas",
     "hide": "Ocultar herramientas"
+  },
+  "missingWorktree": {
+    "theBase": "su rama base",
+    "loading": "Comprobando qué pasó con el worktree de este hilo…",
+    "chip": "worktree no disponible",
+    "rowTooltip": "El worktree de este hilo ya no existe",
+    "restorable": {
+      "title": "El worktree de este hilo ya no existe, pero su rama {{branch}} sí.",
+      "body": "Restáuralo para seguir donde lo dejaste. Los cambios sin commit no se pueden recuperar."
+    },
+    "integrated": {
+      "title": "El trabajo de este hilo ya está en {{base}}.",
+      "body": "Su worktree y su rama se borraron. Archiva el hilo, o sigue en un worktree nuevo desde {{base}} para hacer otro cambio."
+    },
+    "lost": {
+      "title": "El worktree y la rama de este hilo se borraron sin integrarse en {{base}}.",
+      "recoverable": "funny todavía tiene su último commit ({{sha}}): recupera los commits para volver a tener la rama y el worktree.",
+      "gone": "Sus commits no están en ninguna rama: este trabajo se perdió."
+    },
+    "unknown": {
+      "title": "El worktree y la rama de este hilo ya no existen.",
+      "body": "funny no tiene registro del último commit de la rama, así que no puede saber si su trabajo llegó a {{base}}."
+    },
+    "generic": {
+      "title": "El worktree de este hilo ya no existe.",
+      "ownerOnly": "Solo el dueño del hilo puede restaurarlo.",
+      "failed": "No se pudo comprobar qué pasó con él."
+    },
+    "action": {
+      "restore": "Restaurar worktree",
+      "recover": "Recuperar commits",
+      "continue": "Seguir en un worktree nuevo",
+      "archive": "Archivar"
+    },
+    "archiveConfirm": {
+      "title": "Archivar hilo",
+      "description": "La conversación se conserva; puedes restaurar el hilo más tarde desde Configuración.",
+      "warning": "Archivar también borra la rama {{branch}} y los commits que funny guardaba de ella."
+    },
+    "panel": {
+      "title": "Este hilo no tiene worktree",
+      "description": "Su checkout ya no existe. El aviso bajo la conversación dice qué puedes hacer."
+    }
   }
 }

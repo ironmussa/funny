@@ -139,7 +139,36 @@ function missingWorktreesOf(layer: DataLayer): Map<string, string | null> {
   return missing;
 }
 
-/** The runner's refusal for a thread whose worktree was removed outside funny. */
+/**
+ * The status row of a thread whose checkout is gone: no counts, so the
+ * numbers shown before go away (missing-worktree-state). The bulk status
+ * answers the same row.
+ */
+function missingWorktreeStatus(threadId: string, bk: string): GitStatusInfo {
+  return {
+    threadId,
+    branchKey: bk,
+    state: 'clean',
+    dirtyFileCount: 0,
+    unpushedCommitCount: 0,
+    unpulledCommitCount: 0,
+    hasRemoteBranch: false,
+    isMergedIntoBase: false,
+    linesAdded: 0,
+    linesDeleted: 0,
+    worktreeMissing: true,
+  };
+}
+
+/**
+ * Ask the thread's status again even though its worktree was found missing:
+ * a restore recreates it at the same path, which would not reset the memo.
+ */
+export function forgetMissingWorktree(threadId: string, layer: DataLayer = getDataLayer()): void {
+  missingWorktreesOf(layer).delete(threadId);
+}
+
+/** The runner's refusal for a thread whose worktree no longer exists. */
 function isWorktreeMissing(error: DomainError): boolean {
   // The API client keeps the server's `code` on the error object it rejects with.
   return 'code' in error && error.code === 'worktree-missing';
@@ -166,8 +195,10 @@ export function fetchForThread(
   return request(layer, threadKey(key), force, async (signal, seq) => {
     const result = await gitApi.getGitStatus(threadId, signal);
     if (result.isErr()) {
-      if (isWorktreeMissing(result.error)) missing.set(threadId, worktreePath);
-      throw new DataRequestError(result.error);
+      if (!isWorktreeMissing(result.error)) throw new DataRequestError(result.error);
+      missing.set(threadId, worktreePath);
+      writeStatuses(data, [missingWorktreeStatus(threadId, key)], seq);
+      return;
     }
     const status = result.value;
     writeStatuses(data, [status], seq);

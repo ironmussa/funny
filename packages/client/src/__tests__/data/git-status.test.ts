@@ -22,6 +22,7 @@ import {
   fetchForProject,
   fetchForThread,
   fetchProjectStatus,
+  forgetMissingWorktree,
   markGitStatusStale,
   refreshScopedProjects,
 } from '@/data/git-status/actions';
@@ -221,6 +222,12 @@ describe('git status data', () => {
       seedThreadRow({ worktreePath: '/wt/old' });
 
       await fetchForThread('t1', true);
+      // The thread shows a missing worktree instead of the numbers it had.
+      const { statusByBranch, threadToBranchKey } = readGitStatusMaps();
+      expect(statusByBranch[threadToBranchKey.t1!]).toMatchObject({
+        worktreeMissing: true,
+        linesAdded: 0,
+      });
       await fetchForThread('t1', true); // forced, as git events and the review pane ask
       expect(mockApi.getGitStatus).toHaveBeenCalledTimes(1);
 
@@ -228,6 +235,11 @@ describe('git status data', () => {
       seedThreadRow({ worktreePath: '/wt/new' });
       await fetchForThread('t1', true);
       expect(mockApi.getGitStatus).toHaveBeenCalledTimes(2);
+
+      // Restored at the same path: forgetting the memo asks again.
+      forgetMissingWorktree('t1');
+      await fetchForThread('t1', true);
+      expect(mockApi.getGitStatus).toHaveBeenCalledTimes(3);
     });
 
     test('other failures are asked again once forced', async () => {

@@ -5,6 +5,7 @@ import type { ReactNode } from 'react';
 import { Button } from '@/components/ui/button';
 import { EmptyState } from '@/components/ui/empty-state';
 import { LoadingState } from '@/components/ui/loading-state';
+import { NoWorktreeState } from '@/components/worktree/NoWorktreeState';
 
 /**
  * What the graph's scroll area shows instead of the commit list: the first
@@ -18,14 +19,18 @@ export function graphListStatus({
   isEmpty,
   isFiltering,
   onRetry,
+  worktreeMissing = false,
 }: {
   t: TFunction;
+  /** The thread's worktree checkout is gone (missing-worktree-state): no history to read. */
+  worktreeMissing?: boolean;
   loadingFirstPage: boolean;
   logErrorMessage: string | null;
   isEmpty: boolean;
   isFiltering: boolean;
   onRetry: () => void;
 }): ReactNode | null {
+  if (worktreeMissing) return <NoWorktreeState testId="graph-no-worktree" />;
   if (loadingFirstPage) {
     return (
       <LoadingState testId="graph-loading" label={t('review.loadingLog', 'Loading commits…')} />

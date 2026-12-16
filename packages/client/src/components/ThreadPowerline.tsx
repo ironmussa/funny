@@ -1,6 +1,6 @@
 import type { Thread, GitStatusInfo } from '@funny/shared';
 import { Cloud, Folder, FolderGit2, GitBranch } from 'lucide-react';
-import { useMemo } from 'react';
+import { useMemo, type ReactNode } from 'react';
 import { useTranslation } from 'react-i18next';
 
 import { DiffStats } from '@/components/DiffStats';
@@ -140,13 +140,15 @@ export function ThreadPowerline({
 
   return (
     <div className={cn('flex min-w-0 items-center gap-1.5', className)}>
-      <ThreadSegments
-        segments={segments}
-        variant={compact ? 'chips' : variant}
-        tooltips={showTooltips}
-        query={query}
-        data-testid={props['data-testid']}
-      />
+      <MissingWorktreeDim missing={gitStatus?.worktreeMissing}>
+        <ThreadSegments
+          segments={segments}
+          variant={compact ? 'chips' : variant}
+          tooltips={showTooltips}
+          query={query}
+          data-testid={props['data-testid']}
+        />
+      </MissingWorktreeDim>
       {diffStatus && (
         <DiffStats
           linesAdded={diffStatus.linesAdded}
@@ -164,6 +166,21 @@ export function ThreadPowerline({
         />
       )}
     </div>
+  );
+}
+
+/**
+ * The branch segments of a thread whose worktree checkout is gone
+ * (missing-worktree-state) are dimmed; its counts (all zero) are not shown.
+ */
+function MissingWorktreeDim({ missing, children }: { missing?: boolean; children: ReactNode }) {
+  const { t } = useTranslation();
+  if (!missing) return children;
+  return (
+    <span className="flex min-w-0 items-center opacity-50" data-worktree-missing>
+      {children}
+      <span className="sr-only">{t('missingWorktree.chip')}</span>
+    </span>
   );
 }
 

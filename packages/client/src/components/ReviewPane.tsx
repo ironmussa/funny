@@ -116,6 +116,7 @@ export function ReviewPane() {
               loading: review.loading,
               loadError: review.loadError,
               loadErrorMessage: review.loadErrorMessage,
+              worktreeMissing: !!gitStatus?.worktreeMissing,
               refresh: review.refresh,
               fileSearch: review.fileSearch,
               treeRows: review.treeRows,

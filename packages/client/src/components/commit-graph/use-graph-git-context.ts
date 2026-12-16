@@ -1,3 +1,4 @@
+import { useWorktreeMissing } from '@/data/worktree-state/hooks';
 import { useRightPaneProjectId, useRightPaneThreadId } from '@/hooks/use-right-pane-target';
 import { useThreadById } from '@/lib/thread-selectors';
 import { canLoadGitHistory } from '@/lib/thread-variant';
@@ -40,6 +41,15 @@ export function useGraphGitContext() {
       }
     : null;
   const hasGitContext = !!projectModeId || canLoadGitHistory(gitThread);
+  // The checkout is gone (missing-worktree-state): there is no history to read.
+  const worktreeMissing = useWorktreeMissing(gitThread, effectiveThreadId);
 
-  return { effectiveThreadId, projectModeId, gitThread, threadBranchField, hasGitContext };
+  return {
+    effectiveThreadId,
+    projectModeId,
+    gitThread,
+    threadBranchField,
+    hasGitContext,
+    worktreeMissing,
+  };
 }

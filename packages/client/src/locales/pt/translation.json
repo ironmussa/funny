@@ -3345,5 +3345,48 @@
     "toggle": "Mostrar ou ocultar ferramentas",
     "show": "Mostrar ferramentas",
     "hide": "Ocultar ferramentas"
+  },
+  "missingWorktree": {
+    "theBase": "seu branch base",
+    "loading": "Verificando o que aconteceu com o worktree desta thread…",
+    "chip": "worktree ausente",
+    "rowTooltip": "O worktree desta thread não existe mais",
+    "restorable": {
+      "title": "O worktree desta thread não existe mais, mas o branch {{branch}} sim.",
+      "body": "Restaure-o para continuar de onde parou. Alterações sem commit não podem ser recuperadas."
+    },
+    "integrated": {
+      "title": "O trabalho desta thread já está em {{base}}.",
+      "body": "O worktree e o branch foram removidos. Arquive a thread, ou continue em um novo worktree a partir de {{base}} para fazer outra alteração."
+    },
+    "lost": {
+      "title": "O worktree e o branch desta thread foram removidos sem serem integrados em {{base}}.",
+      "recoverable": "O funny ainda tem o último commit ({{sha}}): recupere os commits para ter o branch e o worktree de volta.",
+      "gone": "Os commits não estão em nenhum branch: este trabalho foi perdido."
+    },
+    "unknown": {
+      "title": "O worktree e o branch desta thread não existem mais.",
+      "body": "O funny não tem registro do último commit do branch, então não pode saber se o trabalho chegou a {{base}}."
+    },
+    "generic": {
+      "title": "O worktree desta thread não existe mais.",
+      "ownerOnly": "Só o dono da thread pode restaurá-lo.",
+      "failed": "Não foi possível verificar o que aconteceu com ele."
+    },
+    "action": {
+      "restore": "Restaurar worktree",
+      "recover": "Recuperar commits",
+      "continue": "Continuar em um novo worktree",
+      "archive": "Arquivar"
+    },
+    "archiveConfirm": {
+      "title": "Arquivar thread",
+      "description": "A conversa é mantida; você pode restaurar a thread depois nas Configurações.",
+      "warning": "Arquivar também apaga o branch {{branch}} e os commits que o funny guardava dele."
+    },
+    "panel": {
+      "title": "Esta thread não tem worktree",
+      "description": "O checkout não existe mais. O aviso abaixo da conversa diz o que você pode fazer."
+    }
   }
 }

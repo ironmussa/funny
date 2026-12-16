@@ -18,6 +18,7 @@ import { EmptyState } from '@/components/ui/empty-state';
 import { LoadingState } from '@/components/ui/loading-state';
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip';
 import { TriCheckbox } from '@/components/ui/tri-checkbox';
+import { NoWorktreeState } from '@/components/worktree/NoWorktreeState';
 import { cn } from '@/lib/utils';
 
 import { ChangesFileRow, type ChangesFileRowContext } from './ChangesFileRow';
@@ -57,6 +58,8 @@ interface ChangesFilesPanelProps {
   loading: boolean;
   loadError: boolean;
   loadErrorMessage: string | null;
+  /** The thread's worktree checkout is gone (missing-worktree-state): nothing to list. */
+  worktreeMissing?: boolean;
   refresh: () => void;
   fileSearch: string;
   treeRows: TreeRow[];
@@ -216,17 +219,19 @@ function SelectAllHeader({
   );
 }
 
-type FileListStatus = 'loading' | 'error' | 'no-changes' | 'no-matches' | 'rows';
+type FileListStatus = 'no-worktree' | 'loading' | 'error' | 'no-changes' | 'no-matches' | 'rows';
 
 function fileListStatus({
+  worktreeMissing,
   loading,
   loadError,
   summaries,
   filteredDiffs,
 }: Pick<
   ChangesFilesPanelProps,
-  'loading' | 'loadError' | 'summaries' | 'filteredDiffs'
+  'worktreeMissing' | 'loading' | 'loadError' | 'summaries' | 'filteredDiffs'
 >): FileListStatus {
+  if (worktreeMissing) return 'no-worktree';
   if (loading && summaries.length === 0) return 'loading';
   if (loadError) return 'error';
   if (summaries.length === 0 && !loading) return 'no-changes';
@@ -237,6 +242,8 @@ function fileListStatus({
 function FileListContent(props: FileListProps) {
   const { t } = useTranslation();
   switch (fileListStatus(props)) {
+    case 'no-worktree':
+      return <NoWorktreeState testId="review-no-worktree" />;
     case 'loading':
       return (
         <LoadingState

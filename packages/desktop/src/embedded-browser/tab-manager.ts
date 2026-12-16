@@ -321,6 +321,13 @@ export class EmbeddedTabManager implements RelayAdapter {
     return this.hostWindow.getContentBounds();
   }
 
+  /** Park every tab: the page that showed them is gone, and shows its tab again when it is back. */
+  parkAllTabs(): void {
+    for (const [targetId, tab] of this.tabs) {
+      if (tab.shown && !tab.isDestroyed()) this.setTabBounds(targetId, null);
+    }
+  }
+
   /** The window changed size: keep every parked tab's pixel inside its content area. */
   private reparkTabs(): void {
     for (const tab of this.tabs.values()) {

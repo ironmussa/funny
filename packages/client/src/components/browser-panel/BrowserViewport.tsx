@@ -4,7 +4,6 @@ import { EmptyState } from '@/components/ui/empty-state';
 import { LoadingState } from '@/components/ui/loading-state';
 import { browserSessionClient } from '@/lib/browser-session-client';
 import { cn } from '@/lib/utils';
-import { clientComposition } from '@/platform/client-composition';
 import { useBrowserPanelStore } from '@/stores/browser-panel-store';
 
 import { BrowserSessionCanvas } from './BrowserSessionCanvas';
@@ -14,6 +13,7 @@ import { TestIdOverlay } from './TestIdOverlay';
 import { DrawTool } from './tools/DrawTool';
 import { PinTool } from './tools/PinTool';
 import { RegionTool } from './tools/RegionTool';
+import { useNativeEmbeddedTarget } from './use-native-embedded-target';
 
 // CDP modifiers bitmask: 1=Alt, 2=Ctrl, 4=Meta, 8=Shift
 const buildModifiers = (event: React.KeyboardEvent | React.MouseEvent): number =>
@@ -58,29 +58,6 @@ export function BrowserViewport() {
       <BrowserSessionStatus />
     </div>
   );
-}
-
-function useNativeEmbeddedTarget() {
-  const sessionHost = useBrowserPanelStore((s) => s.sessionHost);
-  const sessionDesktopInstanceId = useBrowserPanelStore((s) => s.sessionDesktopInstanceId);
-  const sessionTargetId = useBrowserPanelStore((s) => s.sessionTargetId);
-  const tool = useBrowserPanelStore((s) => s.tool);
-  const inspectActive = useBrowserPanelStore((s) => s.inspectActive);
-  const showTestIds = useBrowserPanelStore((s) => s.showTestIds);
-  const desktop = clientComposition.platform.desktop;
-  if (
-    !desktop ||
-    sessionHost !== 'embedded' ||
-    !sessionTargetId ||
-    sessionDesktopInstanceId !== desktop.instanceId
-  ) {
-    return null;
-  }
-  return {
-    desktop,
-    targetId: sessionTargetId,
-    toolsCovering: tool !== 'browse' || inspectActive || showTestIds,
-  };
 }
 
 function BrowserViewportSurface({

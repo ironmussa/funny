@@ -2,6 +2,8 @@ import type { DesktopCapability } from '@funny/client-core';
 import { useEffect, useRef, useState } from 'react';
 
 import { useHasBrowserOverlayCover } from '@/lib/browser-overlay-registry';
+import { nativeDeviceBox } from '@/lib/native-device-box';
+import { cn } from '@/lib/utils';
 import { useBrowserPanelStore } from '@/stores/browser-panel-store';
 
 export interface NativeBrowserViewportProps {
@@ -61,6 +63,23 @@ function createViewportResizeSync() {
   };
 }
 
+/**
+ * Sets the tab's page zoom when it changes (a device size scaled down to fit
+ * the panel, or 1). An older desktop build has no zoom: the tab then shows the
+ * device at the fitted size without scaling the page.
+ */
+function createZoomSync(desktop: DesktopCapability, targetId: string) {
+  // The first sync always sends: back to a filled panel, the page returns to 100%.
+  let last = Number.NaN;
+  return {
+    sync(zoom: number) {
+      if (zoom === last || !desktop.browser.setZoom) return;
+      last = zoom;
+      void desktop.browser.setZoom(targetId, zoom).catch(() => {});
+    },
+  };
+}
+
 export function NativeBrowserViewport({
   desktop,
   targetId,
@@ -70,6 +89,9 @@ export function NativeBrowserViewport({
   const hasPortalCover = useHasBrowserOverlayCover();
   const covered = hasPortalCover || toolsCovering;
   const [stillDataUrl, setStillDataUrl] = useState<string | null>(null);
+  const device = useBrowserPanelStore((s) => s.nativeDevice);
+  const deviceWidth = device?.width ?? 0;
+  const deviceHeight = device?.height ?? 0;
 
   // Sync live native tab bounds whenever visible and uncovered.
   useEffect(() => {
@@ -80,6 +102,7 @@ export function NativeBrowserViewport({
     let rafId: number | null = null;
     let disposed = false;
     const resizeSync = createViewportResizeSync();
+    const zoomSync = createZoomSync(desktop, targetId);
 
     const pushBounds = () => {
       rafId = null;
@@ -89,15 +112,15 @@ export function NativeBrowserViewport({
         void desktop.browser.setBounds(targetId, null).catch(() => {});
         return;
       }
+      // A device size sits centered at that size, scaled down to fit; else the tab fills the panel.
+      const box = deviceWidth
+        ? nativeDeviceBox(rect, { width: deviceWidth, height: deviceHeight })
+        : { x: rect.left, y: rect.top, width: rect.width, height: rect.height, zoom: 1 };
+      zoomSync.sync(box.zoom);
       void desktop.browser
-        .setBounds(targetId, {
-          x: rect.left,
-          y: rect.top,
-          width: rect.width,
-          height: rect.height,
-        })
+        .setBounds(targetId, { x: box.x, y: box.y, width: box.width, height: box.height })
         .catch(() => {});
-      resizeSync.sync(rect.width, rect.height);
+      resizeSync.sync(box.width, box.height);
     };
 
     const schedule = () => {
@@ -120,7 +143,7 @@ export function NativeBrowserViewport({
       window.removeEventListener('resize', schedule);
       window.removeEventListener('scroll', schedule, true);
     };
-  }, [covered, desktop, targetId]);
+  }, [covered, desktop, targetId, deviceWidth, deviceHeight]);
 
   // Freeze to a still image and hide the native view while covered by overlays/tools.
   useEffect(() => {
@@ -168,7 +191,10 @@ export function NativeBrowserViewport({
           src={stillDataUrl}
           alt="Frozen embedded browser view"
           data-testid="browser-panel-native-still"
-          className="pointer-events-none h-full w-full object-fill select-none"
+          className={cn(
+            'pointer-events-none h-full w-full select-none',
+            device ? 'object-contain' : 'object-fill',
+          )}
           draggable={false}
         />
       )}

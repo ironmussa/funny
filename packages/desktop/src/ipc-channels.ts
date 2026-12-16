@@ -5,6 +5,7 @@ export const IPC_CHANNELS = {
   SERVER_RESTART: 'funny-desktop:server:restart',
   BROWSER_SET_BOUNDS: 'funny-desktop:browser:set-bounds',
   BROWSER_CAPTURE_STILL: 'funny-desktop:browser:capture-still',
+  BROWSER_SET_ZOOM: 'funny-desktop:browser:set-zoom',
   /** Main → funny UI: the user clicked, typed or scrolled in an embedded tab (its target id). */
   BROWSER_USER_INPUT: 'funny-desktop:browser:user-input',
   WINDOW_SET_TITLE_BAR_COLORS: 'funny-desktop:window:set-title-bar-colors',
@@ -73,6 +74,11 @@ export interface FunnyDesktopApi {
   readonly browser: {
     setBounds(targetId: string, rect: BrowserBoundsRect | null): Promise<void>;
     captureStill(targetId: string): Promise<string | null>;
+    /**
+     * Zoom a tab's page (1 = 100%). A device size larger than the panel shows
+     * scaled down: the page keeps the device's CSS width in a smaller view.
+     */
+    setZoom(targetId: string, factor: number): Promise<void>;
     /** Called with a tab's target id when the user drives it; returns the unsubscribe. */
     onUserInput(listener: (targetId: string) => void): () => void;
   };

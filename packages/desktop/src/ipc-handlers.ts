@@ -27,6 +27,10 @@ const desktopSettingsPatchSchema = z
   .strict();
 
 const targetIdSchema = z.string().trim().min(1).max(128);
+/** Chromium's smallest page zoom. */
+const MIN_TAB_ZOOM = 0.25;
+/** A tab's page zoom: scaled down to fit a device size, never up. */
+const zoomFactorSchema = z.number().finite().min(MIN_TAB_ZOOM).max(1);
 
 const browserBoundsRectSchema = z
   .object({
@@ -76,6 +80,7 @@ export interface DesktopIpcDeps {
   restartServer: () => Promise<void>;
   setBrowserBounds?: (targetId: string, rect: BrowserBoundsRect | null) => Promise<void>;
   captureBrowserStill?: (targetId: string) => Promise<string | null>;
+  setBrowserZoom?: (targetId: string, factor: number) => Promise<void>;
   setTitleBarColors?: (colors: TitleBarColors) => void;
 }
 
@@ -141,6 +146,19 @@ export function registerDesktopIpcHandlers(deps: DesktopIpcDeps): () => void {
       throw new Error('Invalid browser bounds rectangle');
     }
     await deps.setBrowserBounds(parsedTarget.data, parsed.data);
+  });
+
+  ipcMain.handle(IPC_CHANNELS.BROWSER_SET_ZOOM, async (event, rawTargetId, rawFactor) => {
+    assertClientSender(event, deps);
+    const parsedTarget = targetIdSchema.safeParse(rawTargetId);
+    if (!parsedTarget.success) {
+      throw new Error('Invalid browser target id');
+    }
+    const parsed = zoomFactorSchema.safeParse(rawFactor);
+    if (!parsed.success) {
+      throw new Error('Invalid browser zoom factor');
+    }
+    await deps.setBrowserZoom?.(parsedTarget.data, parsed.data);
   });
 
   ipcMain.handle(IPC_CHANNELS.WINDOW_SET_TITLE_BAR_COLORS, (event, rawColors) => {

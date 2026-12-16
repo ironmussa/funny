@@ -1,4 +1,4 @@
-import { afterEach, describe, expect, test } from 'bun:test';
+import { afterEach, describe, expect, spyOn, test } from 'bun:test';
 
 import type { DesktopCapability } from '@funny/client-core';
 import { act, cleanup, render, waitFor } from '@testing-library/react';
@@ -15,6 +15,7 @@ interface BoundsCall {
 
 function makeFakeDesktop(instanceId: string) {
   const boundsCalls: BoundsCall[] = [];
+  const zoomCalls: number[] = [];
   const captureCalls: string[] = [];
   const userInputListeners = new Set<(targetId: string) => void>();
 
@@ -43,6 +44,9 @@ function makeFakeDesktop(instanceId: string) {
       setBounds: async (targetId, rect) => {
         boundsCalls.push({ targetId, rect });
       },
+      setZoom: async (_targetId, factor) => {
+        zoomCalls.push(factor);
+      },
       captureStill: async (targetId) => {
         captureCalls.push(targetId);
         return `data:image/png;base64,STILL_${targetId}`;
@@ -55,7 +59,7 @@ function makeFakeDesktop(instanceId: string) {
   };
 
   const userInput = (targetId: string) => userInputListeners.forEach((l) => l(targetId));
-  return { desktop, boundsCalls, captureCalls, userInput, userInputListeners };
+  return { desktop, boundsCalls, zoomCalls, captureCalls, userInput, userInputListeners };
 }
 
 const originalSetUserControl = useBrowserPanelStore.getState().setUserControl;
@@ -75,6 +79,7 @@ afterEach(() => {
     tool: 'browse',
     inspectActive: false,
     showTestIds: false,
+    nativeDevice: null,
   });
 });
 
@@ -160,6 +165,36 @@ describe('BrowserViewport native embedded presentation and overlays', () => {
     expect(taken).toEqual([true]);
     unmount();
     expect(userInputListeners.size).toBe(0);
+  });
+
+  test('a device size places the tab centered and scaled down to fit; Desktop fills the panel again', async () => {
+    const { desktop, boundsCalls, zoomCalls } = makeFakeDesktop('inst-host-1');
+    clientComposition.platform.desktop = desktop;
+    const rect = spyOn(HTMLElement.prototype, 'getBoundingClientRect').mockReturnValue(
+      DOMRect.fromRect({ x: 0, y: 0, width: 800, height: 590 }),
+    );
+    try {
+      useBrowserPanelStore.setState({
+        open: true,
+        sessionId: 'thread:t1',
+        sessionStatus: 'ready',
+        sessionHost: 'embedded',
+        sessionDesktopInstanceId: 'inst-host-1',
+        sessionTargetId: 'TAB_42',
+        resizeViewport: async () => {},
+        nativeDevice: { width: 820, height: 1180 },
+      });
+      render(<BrowserViewport />);
+      // 590 / 1180 = 0.5: the tablet shows at half size, centered, its page at 820 CSS px.
+      await waitFor(() => expect(zoomCalls.at(-1)).toBe(0.5));
+      expect(boundsCalls.at(-1)?.rect).toEqual({ x: 195, y: 0, width: 410, height: 590 });
+
+      act(() => useBrowserPanelStore.setState({ nativeDevice: null }));
+      await waitFor(() => expect(zoomCalls.at(-1)).toBe(1));
+      expect(boundsCalls.at(-1)?.rect).toEqual({ x: 0, y: 0, width: 800, height: 590 });
+    } finally {
+      rect.mockRestore();
+    }
   });
 
   test('falls back to streamed canvas when viewer is another desktop instance', () => {

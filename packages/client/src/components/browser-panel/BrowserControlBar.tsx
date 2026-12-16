@@ -38,6 +38,7 @@ import { cn } from '@/lib/utils';
 import { useBrowserPanelStore } from '@/stores/browser-panel-store';
 
 import { BrowserDownloadsMenu } from './BrowserDownloadsMenu';
+import { useNativeEmbeddedTarget } from './use-native-embedded-target';
 
 /**
  * Shared-control strip for a browser session: who drives a thread-bound page
@@ -192,11 +193,13 @@ function SessionActions() {
   const setAudioMuted = useBrowserPanelStore((s) => s.setAudioMuted);
   const endBrowserSession = useBrowserPanelStore((s) => s.endBrowserSession);
   const sessionId = useBrowserPanelStore((s) => s.sessionId);
+  // An embedded tab shown natively has no image stream: its quality does not apply.
+  const native = useNativeEmbeddedTarget() !== null;
   return (
     <div className="flex items-center">
       <BrowserDownloadsMenu sessionId={sessionId} />
-      <ViewportMenu />
-      <StreamQualityMenu />
+      <ViewportMenu native={native} />
+      {!native && <StreamQualityMenu />}
       <Tooltip>
         <TooltipTrigger asChild>
           <Button
@@ -232,13 +235,38 @@ function SessionActions() {
   );
 }
 
-/** Device size menu: desktop, or a phone / tablet preset like Chrome DevTools' device toolbar. */
-function ViewportMenu() {
-  const width = useBrowserPanelStore((s) => s.viewport.width);
-  const height = useBrowserPanelStore((s) => s.viewport.height);
+/**
+ * The size a device menu shows and how a choice applies: a streamed page is
+ * resized; an embedded tab shown natively keeps the panel's size for Desktop
+ * and sits at a phone or tablet size, centered and scaled down to fit.
+ */
+function useDeviceSize(native: boolean) {
+  const viewport = useBrowserPanelStore((s) => s.viewport);
+  const nativeDevice = useBrowserPanelStore((s) => s.nativeDevice);
   const resizeViewport = useBrowserPanelStore((s) => s.resizeViewport);
+  const setNativeDevice = useBrowserPanelStore((s) => s.setNativeDevice);
+  if (!native) {
+    return {
+      ...viewport,
+      current: presetOfSize(viewport.width, viewport.height),
+      choose: (preset: BrowserViewportPreset) => void resizeViewport(preset.width, preset.height),
+    };
+  }
+  const size = nativeDevice ?? viewport;
+  return {
+    ...size,
+    current: nativeDevice ? presetOfSize(nativeDevice.width, nativeDevice.height) : DESKTOP_PRESET,
+    choose: (preset: BrowserViewportPreset) =>
+      setNativeDevice(
+        preset === DESKTOP_PRESET ? null : { width: preset.width, height: preset.height },
+      ),
+  };
+}
+
+/** Device size menu: desktop, or a phone / tablet preset like Chrome DevTools' device toolbar. */
+function ViewportMenu({ native }: { native: boolean }) {
+  const { width, height, current, choose } = useDeviceSize(native);
   const menu = useTooltipMenu();
-  const current = presetOfSize(width, height);
   const Icon = BROWSER_SESSION_PHONE_PRESETS.some((p) => p.width === width)
     ? Smartphone
     : BROWSER_SESSION_TABLET_PRESETS.some((p) => p.width === width)
@@ -251,7 +279,7 @@ function ViewportMenu() {
       <DropdownMenuItem
         key={preset.name}
         size="xs"
-        onClick={() => void resizeViewport(preset.width, preset.height)}
+        onClick={() => choose(preset)}
         aria-checked={selected}
         role="menuitemradio"
         data-testid={presetTestId(preset)}

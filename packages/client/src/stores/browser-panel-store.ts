@@ -142,6 +142,12 @@ interface BrowserPanelState {
   sessionThreadId: string | null;
   /** Page viewport of the session — input and overlays scale to it. */
   viewport: { width: number; height: number };
+  /**
+   * The device size an embedded (native) tab shows, centered in the panel and
+   * scaled down to fit; null fills the panel. A streamed session resizes its
+   * page instead (`resizeViewport`).
+   */
+  nativeDevice: { width: number; height: number } | null;
   /** Who drives a thread-bound session: the agent, or the user once they drove the page. */
   controller: BrowserSessionController;
   /** Why the agent asked the user to take the page (a login, a CAPTCHA), until they answer. */
@@ -235,6 +241,8 @@ interface BrowserPanelState {
   setAudioMuted: (muted: boolean) => Promise<void>;
   /** Resize the session's page viewport (e.g. to a phone size and back). */
   resizeViewport: (width: number, height: number) => Promise<void>;
+  /** Show an embedded tab at a device size (null: fill the panel). */
+  setNativeDevice: (device: { width: number; height: number } | null) => void;
   /** Choose the frame quality; the canvas sends it to the runner with the panel's size. */
   setStreamQuality: (quality: BrowserStreamQuality) => void;
   /** Take the session over from the agent (or hand it back with `false`). */
@@ -373,6 +381,7 @@ type FreshFields = Pick<
   | 'sessionId'
   | 'sessionThreadId'
   | 'viewport'
+  | 'nativeDevice'
   | 'controller'
   | 'takeoverRequest'
   | 'audioMuted'
@@ -400,6 +409,7 @@ const FRESH: FreshFields = {
   sessionId: null,
   sessionThreadId: null,
   viewport: { width: BROWSER_SESSION_VIEWPORT_WIDTH, height: BROWSER_SESSION_VIEWPORT_HEIGHT },
+  nativeDevice: null,
   controller: 'agent',
   takeoverRequest: null,
   audioMuted: true,
@@ -430,6 +440,7 @@ const DETACHED: Pick<
   | 'sessionDesktopInstanceId'
   | 'sessionTargetId'
   | 'viewport'
+  | 'nativeDevice'
   | 'audioMuted'
 > = {
   tool: 'browse',
@@ -443,6 +454,7 @@ const DETACHED: Pick<
   sessionDesktopInstanceId: null,
   sessionTargetId: null,
   viewport: { width: BROWSER_SESSION_VIEWPORT_WIDTH, height: BROWSER_SESSION_VIEWPORT_HEIGHT },
+  nativeDevice: null,
   audioMuted: true,
 };
 
@@ -887,6 +899,14 @@ function sessionControlActions(set: SetPanelState, get: GetPanelState) {
       metric('browser_panel.viewport_resized', 1, {
         type: 'sum',
         attributes: { size: `${width}x${height}` },
+      });
+    },
+
+    setNativeDevice: (device) => {
+      set({ nativeDevice: device });
+      metric('browser_panel.native_device', 1, {
+        type: 'sum',
+        attributes: { size: device ? `${device.width}x${device.height}` : 'fill' },
       });
     },
 

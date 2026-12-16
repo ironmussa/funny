@@ -135,6 +135,11 @@ export interface DesktopCapability {
     setBounds(targetId: string, rect: DesktopBrowserBoundsRect | null): Promise<void>;
     captureStill(targetId: string): Promise<string | null>;
     /**
+     * Zoom a tab's page (1 = 100%): a device size larger than the panel shows
+     * scaled down. Absent in an older desktop build.
+     */
+    setZoom?(targetId: string, factor: number): Promise<void>;
+    /**
      * Called with a tab's target id when the user clicks, types or scrolls in
      * the native view (not the agent); returns the unsubscribe. Absent in an
      * older desktop build.

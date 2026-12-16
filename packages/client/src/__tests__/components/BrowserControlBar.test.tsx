@@ -1,8 +1,10 @@
 import { beforeEach, describe, expect, test, vi } from 'bun:test';
 
+import type { DesktopCapability } from '@funny/client-core';
 import { act, fireEvent, screen } from '@testing-library/react';
 
 import { BrowserControlBar } from '@/components/browser-panel/BrowserControlBar';
+import { clientComposition } from '@/platform/client-composition';
 import { useBrowserPanelStore } from '@/stores/browser-panel-store';
 
 import { renderWithProviders as render } from '../helpers/render';
@@ -198,5 +200,55 @@ describe('BrowserControlBar', () => {
       'aria-checked',
       'true',
     );
+  });
+
+  // Regression: in the embedded browser a device size did nothing (the tab
+  // always took the panel's size), and the image quality of a stream it does
+  // not have was offered.
+  test('an embedded tab shown here picks a device size for its placement, without image quality', async () => {
+    const settings = {
+      serverMode: 'local' as const,
+      remoteServerUrl: null,
+      localServerPort: 3001,
+      startLocalRunner: true,
+      embeddedBrowserEnabled: true,
+    };
+    const desktop: DesktopCapability = {
+      instanceId: 'inst-1',
+      settings: { get: async () => settings, update: async () => ({ ok: true, settings }) },
+      browser: { setBounds: async () => {}, captureStill: async () => null },
+    };
+    clientComposition.platform.desktop = desktop;
+    try {
+      useBrowserPanelStore.setState({
+        sessionId: 'thread:t1',
+        sessionThreadId: 't1',
+        sessionHost: 'embedded',
+        sessionDesktopInstanceId: 'inst-1',
+        sessionTargetId: 'TAB_1',
+      });
+      render(<BrowserControlBar />);
+      expect(screen.queryByTestId('browser-panel-stream-quality-menu')).toBeNull();
+      const openMenu = () =>
+        act(async () => {
+          fireEvent.click(screen.getByTestId('browser-panel-viewport-menu'));
+          await new Promise((resolve) => setTimeout(resolve, 0));
+        });
+
+      await openMenu();
+      expect(screen.getByTestId('browser-panel-viewport-desktop')).toHaveAttribute(
+        'aria-checked',
+        'true',
+      );
+      fireEvent.click(screen.getByTestId('browser-panel-viewport-iphone-se'));
+      expect(useBrowserPanelStore.getState().nativeDevice).toEqual({ width: 375, height: 667 });
+      expect(resizeViewport).not.toHaveBeenCalled();
+
+      await openMenu();
+      fireEvent.click(screen.getByTestId('browser-panel-viewport-desktop'));
+      expect(useBrowserPanelStore.getState().nativeDevice).toBeNull();
+    } finally {
+      delete clientComposition.platform.desktop;
+    }
   });
 });

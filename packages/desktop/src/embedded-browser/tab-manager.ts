@@ -344,6 +344,13 @@ export class EmbeddedTabManager implements RelayAdapter {
     tab.view.setVisible(true);
   }
 
+  /** Zoom a tab's page; a device size larger than the panel is shown scaled down. */
+  setTabZoom(targetId: string, factor: number): void {
+    const tab = this.tabs.get(targetId);
+    if (!tab || tab.isDestroyed()) return;
+    tab.view.webContents.setZoomFactor(factor);
+  }
+
   private contentSize(): ContentSize {
     if (this.hostWindow.isDestroyed()) return { width: 1, height: 1 };
     return this.hostWindow.getContentBounds();

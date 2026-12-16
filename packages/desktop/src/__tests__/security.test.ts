@@ -223,6 +223,37 @@ describe('IPC handler enforcement', () => {
     await expect(captureStill(validEvent, '')).rejects.toThrow('Invalid browser target id');
   });
 
+  test('zooms an embedded tab only from the client window, within 25%–100%', async () => {
+    const { ipcMain, handlers } = createFakeIpcMain();
+    const clientWc = { id: 1 };
+    const zooms: { targetId: string; factor: number }[] = [];
+    registerDesktopIpcHandlers({
+      ipcMain,
+      getClientWebContents: () => clientWc,
+      getAllowedOrigin: () => 'http://127.0.0.1:3001',
+      isRecoveryActive: () => false,
+      getSettings: () => DEFAULT_DESKTOP_SETTINGS,
+      updateSettings: () => ({ ok: true, settings: DEFAULT_DESKTOP_SETTINGS }),
+      getRecoveryState: () => null,
+      restartServer: async () => {},
+      setBrowserZoom: async (targetId, factor) => {
+        zooms.push({ targetId, factor });
+      },
+    });
+    const setZoom = handlers.get(IPC_CHANNELS.BROWSER_SET_ZOOM)!;
+    const validEvent = { sender: clientWc, senderFrame: { url: 'http://127.0.0.1:3001/' } };
+
+    await setZoom(validEvent, 'TAB1', 0.5);
+    expect(zooms).toEqual([{ targetId: 'TAB1', factor: 0.5 }]);
+    for (const bad of [0, 0.1, 1.5, Number.NaN, '0.5']) {
+      await expect(setZoom(validEvent, 'TAB1', bad)).rejects.toThrow('Invalid browser zoom factor');
+    }
+    await expect(setZoom(validEvent, '', 0.5)).rejects.toThrow('Invalid browser target id');
+    const otherWindow = { sender: { id: 2 }, senderFrame: { url: 'http://127.0.0.1:3001/' } };
+    await expect(setZoom(otherWindow, 'TAB1', 0.5)).rejects.toThrow('Unauthorized IPC sender');
+    expect(zooms).toHaveLength(1);
+  });
+
   test('paints the window controls only with CSS colors from the client window', () => {
     const { ipcMain, handlers } = createFakeIpcMain();
     const clientWc = { id: 1 };

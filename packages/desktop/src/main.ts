@@ -134,6 +134,9 @@ async function bootstrap(): Promise<void> {
     captureBrowserStill: async (targetId) => {
       return tabManager ? tabManager.captureStill(targetId) : null;
     },
+    setBrowserZoom: async (targetId, factor) => {
+      tabManager?.setTabZoom(targetId, factor);
+    },
     setTitleBarColors: (colors) => {
       mainWindow?.setTitleBarOverlay({ ...colors, height: TITLE_BAR_HEIGHT });
     },

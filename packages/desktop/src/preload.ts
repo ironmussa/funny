@@ -37,6 +37,8 @@ const funnyDesktop: FunnyDesktopApi = {
     },
     captureStill: (targetId: string): Promise<string | null> =>
       ipcRenderer.invoke(IPC_CHANNELS.BROWSER_CAPTURE_STILL, targetId),
+    setZoom: (targetId: string, factor: number): Promise<void> =>
+      ipcRenderer.invoke(IPC_CHANNELS.BROWSER_SET_ZOOM, targetId, factor),
     onUserInput: (listener: (targetId: string) => void): (() => void) => {
       const handler = (_event: IpcRendererEvent, ...args: unknown[]) => {
         const targetId = targetIdSchema.safeParse(args[0]);

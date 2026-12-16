@@ -47,7 +47,6 @@ import {
 } from '../../services/browser-automation/browser-tools.js';
 import { resolveAgentBrowserBinary } from '../../services/browser-engine/agent-browser.js';
 import { browserSessionManager } from '../../services/browser-session-manager.js';
-import { USER_CONTROL_GRACE_MS } from '../../services/browser-session/control.js';
 import { downloadsDirFor } from '../../services/browser-session/downloads.js';
 import { wsBroker } from '../../services/ws-broker.js';
 
@@ -299,15 +298,23 @@ describeWithAgentBrowser('agent browser tools (real Chrome, agent-browser engine
     expect(stale.isErr() && stale.error.code).toBe('stale-ref');
   }, 60_000);
 
-  test('an agent action takes control back once the user stopped driving', async () => {
+  test('the agent waits until the user hands the page back, however long they are idle', async () => {
     const sessionId = `thread:${ctx.threadId}`;
     await browserSessionManager.dispatchInput(ctx.userId, sessionId, {
       sessionId,
       kind: 'takeControl',
     });
     const s = browserSessionManager.findByThread(ctx.userId, ctx.threadId)!;
-    // The user's last click was long enough ago.
-    s.lastUserAction = Date.now() - USER_CONTROL_GRACE_MS;
+    // The user took the page long ago and has not touched it since.
+    s.userHeldSince = Date.now() - 10 * 60_000;
+    const blocked = await browserNavigate(ctx, { url: `${base}/login` });
+    expect(blocked.isErr() && blocked.error.code).toBe('user-has-control');
+    expect(blocked.isErr() && blocked.error.message).toContain('Hand back');
+    expect(s.controller).toBe('user');
+    await browserSessionManager.dispatchInput(ctx.userId, sessionId, {
+      sessionId,
+      kind: 'releaseControl',
+    });
     unwrap(await browserNavigate(ctx, { url: `${base}/login` }));
     expect(s.controller).toBe('agent');
   }, 60_000);

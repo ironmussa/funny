@@ -1,18 +1,15 @@
 /**
- * Who drives a thread's browser page. Control follows whoever acts, without
- * asking: the user takes it by driving the page from the panel (a click, a key,
- * a scroll, a typed URL, Take over), and an agent page action takes it back,
- * unless the user drove the page within `USER_CONTROL_GRACE_MS` (the agent must
- * not type into a form the user is filling). Handing back is explicit, so the
- * agent may act at once.
+ * Who drives a thread's browser page. The user takes it by driving the page
+ * (a click, a key, a scroll, a typed URL, in the panel or in the desktop app's
+ * native view) and keeps it until they hand it back: an agent page action
+ * waits (`user-has-control`) for as long as the user holds the page, so the
+ * agent never types into a form the user is filling. A tab the user only
+ * opened, without driving it, is not held: the agent may act on it at once.
  */
 
 import type { WSBrowserSessionInputData } from '@funny/shared';
 
 import type { BrowserController, BrowserSession } from './session-record.js';
-
-/** How long after the user's last driving input an agent action still waits. */
-export const USER_CONTROL_GRACE_MS = 8_000;
 
 export type ControlEvent = 'user-drove' | 'hand-back' | 'agent-acts';
 
@@ -32,23 +29,31 @@ export function controlEventOf(kind: WSBrowserSessionInputData['kind']): Control
   return INPUT_CONTROL_EVENTS[kind] ?? null;
 }
 
+type ControlState = Pick<BrowserSession, 'controller' | 'userHeldSince' | 'returnedControl'>;
+
 /**
  * The controller after `event`, or null when the agent must wait for the user.
- * Records the user's driving time on the session.
+ * Records on the session when the user took the page and, on hand-back, when
+ * they returned it (for the agent's notice).
  */
 export function controlAfter(
-  s: Pick<BrowserSession, 'controller' | 'lastUserAction'>,
+  s: ControlState,
   event: ControlEvent,
   now: number,
 ): BrowserController | null {
   if (event === 'user-drove') {
-    s.lastUserAction = now;
+    if (!s.userHeldSince) s.userHeldSince = now;
     return 'user';
   }
   if (event === 'hand-back') {
-    s.lastUserAction = 0;
+    if (s.userHeldSince) {
+      // Held again before the agent read the last notice: one span for both.
+      const from = s.returnedControl?.from ?? s.userHeldSince;
+      s.returnedControl = { from, to: now };
+      s.userHeldSince = 0;
+    }
     return 'agent';
   }
-  if (s.controller === 'agent') return 'agent';
-  return now - s.lastUserAction < USER_CONTROL_GRACE_MS ? null : 'agent';
+  if (s.controller === 'agent' || !s.userHeldSince) return 'agent';
+  return null;
 }

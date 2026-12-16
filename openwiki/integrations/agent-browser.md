@@ -109,9 +109,9 @@ What a page did after the agent's actions, so it checks its own work (`browser-a
 
 ## Shared control
 
-The agent controls a thread session by default. In the panel, **Take over** hands the page to the user, and **Hand back to agent** returns it. These are `browser-session:input { kind: 'takeControl' | 'releaseControl' }`. While the user has control:
+The agent controls a thread session by default. The user takes the page by driving it: a click, a key, a scroll or a typed URL in the panel, or **Take over** (`browser-session:input { kind: 'takeControl' }`, and the panel's `mouseDown` / `keyDown` / `wheel` input). The page stays theirs, however long they are idle, until they press **Hand back to agent** (`kind: 'releaseControl'`). A tab the user only opened, without driving it, is not held. The rule is `browser-session/control.ts` (`controlAfter`). While the user holds the page:
 
-- page-changing tools (`browser_navigate`, `browser_act`, `browser_evaluate`, `browser_resize`, `browser_set_appearance`, `browser_dialog`) fail with `user-has-control`;
+- page-changing tools (`browser_navigate`, `browser_act`, `browser_evaluate`, `browser_resize`, `browser_set_appearance`, `browser_dialog`) fail with `user-has-control`, whose message tells the agent to wait or ask the user in the chat to hand it back;
 - `browser_snapshot`, `browser_status` and `browser_wait_for` keep working.
 
 Every change of control invalidates the agent's refs. The runner emits `browser-session:controller`. A pending dialog is shown in the panel with OK / Cancel (and an input for `prompt`), and answered with `browser-session:input { kind: 'dialog', accept, promptText }`. On (re)attach, `ready` is followed by the current controller and any pending dialog, so the panel never shows a stale state.

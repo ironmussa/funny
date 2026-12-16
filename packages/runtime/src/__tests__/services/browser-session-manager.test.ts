@@ -19,7 +19,6 @@ import {
   panelViewportSize,
   type BrowserSession,
 } from '../../services/browser-session-manager.js';
-import { USER_CONTROL_GRACE_MS } from '../../services/browser-session/control.js';
 import {
   buildAgentBrowserSession,
   buildBrowserSession,
@@ -265,16 +264,36 @@ describe('BrowserSessionManager lifecycle', () => {
     expect(s.controller).toBe('user');
   });
 
-  test('an agent action takes control back once the user stops driving', () => {
+  test('the user keeps control until they hand it back, however long they are idle', () => {
     const s = addSession({ sessionId: 'thread:t1', threadId: 't1', owner: 'thread' });
     const clicked = 1_000_000;
     browserSessionManager.control(s, 'user-drove', clicked);
-    // The user is in the middle of something: the agent waits.
     expect(browserSessionManager.control(s, 'agent-acts', clicked + 1_000)).toBe(false);
+    expect(browserSessionManager.control(s, 'agent-acts', clicked + 60 * MIN)).toBe(false);
     expect(s.controller).toBe('user');
-    const later = clicked + USER_CONTROL_GRACE_MS;
-    expect(browserSessionManager.control(s, 'agent-acts', later)).toBe(true);
+    browserSessionManager.control(s, 'hand-back', clicked + 61 * MIN);
+    expect(browserSessionManager.control(s, 'agent-acts', clicked + 61 * MIN)).toBe(true);
     expect(s.controller).toBe('agent');
+  });
+
+  test('a tab the user only opened is not held: the agent may act on it', () => {
+    const s = addSession({
+      sessionId: 'thread:t1',
+      threadId: 't1',
+      owner: 'thread',
+      controller: 'user',
+    });
+    expect(browserSessionManager.control(s, 'agent-acts')).toBe(true);
+    expect(s.controller).toBe('agent');
+  });
+
+  test('handing back records the span the user held the page', () => {
+    const s = addSession({ sessionId: 'thread:t1', threadId: 't1', owner: 'thread' });
+    browserSessionManager.control(s, 'user-drove', 1_000);
+    browserSessionManager.control(s, 'user-drove', 5_000);
+    browserSessionManager.control(s, 'hand-back', 9_000);
+    expect(s.returnedControl).toEqual({ from: 1_000, to: 9_000 });
+    expect(s.userHeldSince).toBe(0);
   });
 
   test('handing back lets the agent act at once', async () => {
@@ -285,7 +304,7 @@ describe('BrowserSessionManager lifecycle', () => {
       kind: 'releaseControl',
     });
     expect(s.controller).toBe('agent');
-    expect(s.lastUserAction).toBe(0);
+    expect(s.userHeldSince).toBe(0);
   });
 
   test('recent agent activity keeps a thread session open', () => {

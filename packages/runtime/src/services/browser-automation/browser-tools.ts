@@ -26,7 +26,6 @@ import { log } from '../../lib/logger.js';
 import { metric } from '../../lib/telemetry.js';
 import { browserHostNote } from '../browser-engine/agent-browser-embedded.js';
 import { browserSessionManager, type BrowserSession } from '../browser-session-manager.js';
-import { USER_CONTROL_GRACE_MS } from '../browser-session/control.js';
 import { downloadNote } from '../browser-session/downloads.js';
 import { hostKindOf } from '../browser-session/session-record.js';
 import { applyScreencast } from '../browser-session/stream-settings.js';
@@ -178,14 +177,14 @@ function dialogNote(s: BrowserSession): string | null {
 }
 
 /**
- * Page-changing tools take control back from the user on their own, unless the
- * user is driving the page right now (`browser-session/control.ts`).
+ * Page-changing tools act only while the user does not hold the page: once
+ * they drove it, it is theirs until they hand it back (`browser-session/control.ts`).
  */
 function requireAgentControl(s: BrowserSession): void {
   if (browserSessionManager.control(s, 'agent-acts')) return;
   throw new ToolFailure(
     'user-has-control',
-    `The user is using the browser right now. Wait a few seconds (browser_wait_for with a short timeout, or browser_status) and try again; you take control back once they stop for ${USER_CONTROL_GRACE_MS / 1000} s.`,
+    'The user has taken the browser and is using it. You get it back only when they press "Hand back to agent" in the browser panel. Do not act on the page until then: wait (browser_wait_for, or browser_status shows the Controller) or ask the user in the chat to hand it back.',
   );
 }
 

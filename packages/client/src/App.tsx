@@ -27,7 +27,6 @@ import { renderToolContent } from '@/components/workbench/tool-components';
 import { ToolLauncher } from '@/components/workbench/ToolLauncher';
 import { useBrowserTabSync } from '@/components/workbench/use-browser-tab-sync';
 import { suspendWorkbench } from '@/components/workbench/workbench-controller';
-import { WorkbenchToggle } from '@/components/workbench/WorkbenchToggle';
 import { loadTemplates } from '@/data/templates/loaders';
 import { useActiveThreadId } from '@/hooks/use-active-thread-id';
 import { useActiveView } from '@/hooks/use-active-view';
@@ -59,6 +58,7 @@ import {
 import { loadInstalledVisualizers } from '@/lib/visualizer-loader';
 import { preloadThreadView } from '@/platform/thread-view-loader';
 import { useBrowserPanelStore } from '@/stores/browser-panel-store';
+import { useNavigatorStore } from '@/stores/navigator-store';
 import { useProjectStore } from '@/stores/project-store';
 import {
   ThreadProvider,
@@ -266,14 +266,7 @@ function ThreadPanel({ showHeader, children }: { showHeader: boolean; children: 
       {showHeader && (
         <ErrorBoundary area="project-header">
           <RenderProfiler surface="project-header">
-            <ProjectHeader
-              trailing={
-                <>
-                  <WorkbenchToggle />
-                  <CloseBesideBoardButton />
-                </>
-              }
-            />
+            <ProjectHeader trailing={<CloseBesideBoardButton />} />
           </RenderProfiler>
         </ErrorBoundary>
       )}
@@ -523,6 +516,8 @@ export function App() {
   // --- Dockview panels ---
 
   const leftPanel = <LeftSidebar />;
+  // The user hid the left pane from the global sidebar (`PaneToggles`).
+  const navigatorHidden = useNavigatorStore((s) => s.hidden);
 
   // A single view takes the whole window, with no tools around it; a composed
   // view shows only the docks it accepts (openspec `composed-views`). Each
@@ -587,7 +582,7 @@ export function App() {
                 initialRightWidth={Math.round(window.innerWidth * (reviewPaneWidth / 100))}
                 terminalDockview={terminalDockview}
                 hidesTerminal={hidesTerminal}
-                hideLeftPane={!showsNavigator(activeView)}
+                hideLeftPane={!showsNavigator(activeView) || navigatorHidden}
               />
             </ReviewPaneStateProvider>
             {overlayBoard && (

@@ -19,7 +19,6 @@ import { ThreadSearchBar } from '@/components/thread/ThreadSearchBar';
 import { ThreadStatusPin } from '@/components/thread/ThreadStatusPin';
 import { LoadingState } from '@/components/ui/loading-state';
 import { TooltipIconButton } from '@/components/ui/tooltip-icon-button';
-import { WorkbenchToggle } from '@/components/workbench/WorkbenchToggle';
 import { useThreadSearchState } from '@/hooks/use-thread-search';
 import { createClientLogger } from '@/lib/client-logger';
 import { setDashedDragPreview } from '@/lib/drag-preview';
@@ -224,12 +223,7 @@ function ColumnHeader({
           </span>
         </>
       }
-      trailing={
-        <>
-          {isSelected && <WorkbenchToggle testId={`grid-column-workbench-toggle-${thread.id}`} />}
-          {onRemove && <RemoveColumnButton threadId={thread.id} onClick={removeThisColumn} />}
-        </>
-      }
+      trailing={onRemove && <RemoveColumnButton threadId={thread.id} onClick={removeThisColumn} />}
     />
   );
 }

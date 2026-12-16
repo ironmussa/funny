@@ -99,7 +99,9 @@
     "configureProject": "Configurar projeto",
     "createToolbar": "Criar",
     "viewToolbar": "Visualização",
-    "gridSize": "Tamanho da grade: {{size}}"
+    "gridSize": "Tamanho da grade: {{size}}",
+    "hideNavigator": "Ocultar barra lateral",
+    "showNavigator": "Mostrar barra lateral"
   },
   "externalClaude": {
     "title": "Claude Code",

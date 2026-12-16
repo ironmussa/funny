@@ -100,7 +100,9 @@
     "configureProject": "Configure project",
     "createToolbar": "Create",
     "viewToolbar": "View",
-    "gridSize": "Grid size: {{size}}"
+    "gridSize": "Grid size: {{size}}",
+    "hideNavigator": "Hide sidebar",
+    "showNavigator": "Show sidebar"
   },
   "externalClaude": {
     "title": "Claude Code",

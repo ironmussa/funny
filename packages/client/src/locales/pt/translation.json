@@ -3048,6 +3048,8 @@
     "emptyTitle": "Sem atividade na área de trabalho",
     "emptyDescription": "Quando o agente deste thread usar seus apps de desktop, você verá cada ação e a tela aqui.",
     "frameAlt": "A tela após a última ação do agente",
+    "offTitle": "A visualização ao vivo está desligada",
+    "offDescription": "Inicie-a para ver sua tela aqui. A tela também aparece após a próxima ação do agente.",
     "waitingFrame": "A tela aparece aqui após a próxima ação do agente.",
     "streamStarting": "Iniciando a visualização ao vivo da sua tela…",
     "streamConsent": "Permita o compartilhamento de tela no diálogo da sua área de trabalho para vê-la aqui.",

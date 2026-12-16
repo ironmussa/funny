@@ -3082,6 +3082,8 @@
     "emptyTitle": "Sin actividad en el escritorio",
     "emptyDescription": "Cuando el agente de este thread use tus apps de escritorio, aquí verás cada acción y la pantalla.",
     "frameAlt": "La pantalla después de la última acción del agente",
+    "offTitle": "La vista en vivo está apagada",
+    "offDescription": "Iníciala para ver tu pantalla aquí. La pantalla también se muestra tras la próxima acción del agente.",
     "waitingFrame": "La pantalla aparece aquí después de la próxima acción del agente.",
     "streamStarting": "Iniciando la vista en vivo de tu pantalla…",
     "streamConsent": "Permite compartir la pantalla en el diálogo de tu escritorio para verla aquí.",

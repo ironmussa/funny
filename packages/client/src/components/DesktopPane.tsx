@@ -65,7 +65,11 @@ export function DesktopPane() {
   const { actions, frame, notes } = useDesktopThreadView(threadId);
   const streamNotes = useDesktopStreamNotes();
   const live = useDesktopStream();
+  const entries = activityEntries(actions, notes, streamNotes);
+  // Off with no capture: no screen and no frame tools, only what the view is and how to start it.
+  const off = live.allowed && live.paused && !frame?.path;
 
+  if (off && entries.length === 0) return <LiveOffNotice control={live} frame={frame} fill />;
   if (!actions.length && !frame && !live.allowed) {
     return (
       <EmptyState
@@ -84,7 +88,9 @@ export function DesktopPane() {
   return (
     <div className="flex h-full min-h-0 flex-col" data-testid="desktop-pane">
       <div className="border-border border-b p-2">
-        {live.allowed ? (
+        {off ? (
+          <LiveOffNotice control={live} frame={frame} />
+        ) : live.allowed ? (
           <LiveScreen control={live} lastFrame={frame} />
         ) : (
           <LastCapture frame={frame} />
@@ -92,7 +98,7 @@ export function DesktopPane() {
       </div>
       <ScrollArea className="min-h-0 flex-1">
         <ol className="flex flex-col gap-1 p-2" data-testid="desktop-pane-actions">
-          {activityEntries(actions, notes, streamNotes).map((entry) =>
+          {entries.map((entry) =>
             entry.note ? (
               <NoteRow key={entry.note.id} note={entry.note} />
             ) : (
@@ -123,6 +129,39 @@ function LastCapture({ frame }: { frame: WSDesktopFrameData | undefined }) {
       {frame?.unavailable ??
         t('desktopPanel.waitingFrame', 'The screen shows here after the agent’s next action.')}
     </p>
+  );
+}
+
+/**
+ * The live view while it is off and there is no capture to show: a centered
+ * status with Start and what it would show, instead of a toolbar whose tools
+ * have nothing to act on. It fills the panel when there is no activity either.
+ */
+function LiveOffNotice({
+  control,
+  frame,
+  fill = false,
+}: {
+  control: DesktopStreamControl;
+  frame: WSDesktopFrameData | undefined;
+  fill?: boolean;
+}) {
+  const { t } = useTranslation();
+  return (
+    <EmptyState
+      icon={Monitor}
+      fill={fill}
+      title={t('desktopPanel.offTitle', 'Live view is off')}
+      description={
+        frame?.unavailable ??
+        t(
+          'desktopPanel.offDescription',
+          'Start it to see your screen here. The screen also shows after the agent’s next action.',
+        )
+      }
+      action={<StreamControls control={control} />}
+      testId="desktop-pane-off"
+    />
   );
 }
 

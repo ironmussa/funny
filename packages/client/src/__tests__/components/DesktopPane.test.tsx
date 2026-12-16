@@ -179,7 +179,6 @@ describe('DesktopPane', () => {
       stream = control(true, true);
       const first = await renderPane();
       expect(screen.queryByTestId('desktop-pane-live-frame')).toBeNull();
-      expect(screen.getByTestId('desktop-pane-no-frame')).toBeInTheDocument();
       // No capture to cover: nothing could pass for a live screen.
       expect(screen.queryByTestId('desktop-pane-stopped')).toBeNull();
       first.unmount();
@@ -194,6 +193,27 @@ describe('DesktopPane', () => {
       expect(screen.getByTestId('desktop-pane-stopped').textContent).toContain('Live view stopped');
       fireEvent.click(screen.getByTestId('desktop-pane-stopped-start'));
       expect(setPaused).toHaveBeenCalledWith(false);
+    });
+
+    test('off with no capture: a centered status with Start, no toolbar', async () => {
+      stream = control(true, true);
+      const first = await renderPane();
+      const off = screen.getByTestId('desktop-pane-off');
+      expect(off.textContent).toContain('Live view is off');
+      expect(screen.queryByTestId('desktop-pane-toolbar')).toBeNull();
+      expect(screen.queryByTestId('desktop-pane-actions')).toBeNull();
+      fireEvent.click(screen.getByTestId('desktop-pane-live-toggle'));
+      expect(setPaused).toHaveBeenCalledWith(false);
+      first.unmount();
+
+      // With activity, the status sits above the list.
+      useDesktopPanelStore
+        .getState()
+        .applyAction({ threadId: 't1', seq: 1, tool: 'act', label: 'click 7', ok: true, at: 1 });
+      await renderPane();
+      expect(screen.getByTestId('desktop-pane-off')).toBeInTheDocument();
+      expect(screen.getByTestId('desktop-action-1')).toBeInTheDocument();
+      expect(screen.queryByTestId('desktop-pane-toolbar')).toBeNull();
     });
 
     test('shows the JPEG frame, or the canvas of a video stream', async () => {

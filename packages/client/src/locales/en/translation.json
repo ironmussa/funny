@@ -3088,6 +3088,8 @@
     "emptyTitle": "No desktop activity",
     "emptyDescription": "When this thread’s agent operates your desktop apps, you see each action and the screen here.",
     "frameAlt": "The screen after the agent’s last action",
+    "offTitle": "Live view is off",
+    "offDescription": "Start it to see your screen here. The screen also shows after the agent’s next action.",
     "waitingFrame": "The screen shows here after the agent’s next action.",
     "streamStarting": "Starting the live view of your screen…",
     "streamConsent": "Allow screen sharing in the dialog on your desktop to see it here.",

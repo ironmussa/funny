@@ -22,9 +22,9 @@ import { LabelBadge, type LabelBadgeTone } from '@/components/ui/label-badge';
 import type { FactoryQueueRun } from '@/lib/api/factory';
 import { factoryRunCardTitle, factoryRunStateLabel } from '@/lib/factory-run-labels';
 import { useThreadById } from '@/lib/thread-selectors';
-import { timeAgo } from '@/lib/thread-utils';
 import { cn } from '@/lib/utils';
 
+import { FactoryTimeAgo } from './factory-now';
 import { useFactoryPhaseTitles } from './factory-phase-titles';
 import {
   FactoryRunCardButtons,
@@ -69,7 +69,6 @@ function PhaseAttentionChip({ run, place }: { run: FactoryQueueRun; place: Facto
 interface Props extends FactoryRunSelectionProps {
   run: FactoryQueueRun;
   place: FactoryRunPlacement;
-  now: number;
   /** Opens the run's detail panel. */
   onSelect: (run: FactoryQueueRun) => void;
   /** The newer run of the same issue that replaced this one, if any. */
@@ -134,7 +133,7 @@ function TimeOrMenu({
   menu,
   menuOpen,
 }: {
-  time: string;
+  time: ReactNode;
   menu: ReactNode;
   menuOpen: boolean;
 }) {
@@ -167,7 +166,6 @@ function TimeOrMenu({
 export const FactoryPhaseCard = memo(function FactoryPhaseCard({
   run,
   place,
-  now,
   onSelect,
   replacedBy,
   selected,
@@ -218,7 +216,7 @@ export const FactoryPhaseCard = memo(function FactoryPhaseCard({
             <PhasePrBadge run={run} />
           </div>
           <TimeOrMenu
-            time={timeAgo(factoryRunStateSince(run), t, now)}
+            time={<FactoryTimeAgo at={factoryRunStateSince(run)} />}
             menuOpen={menuOpen}
             menu={
               menuItems ? (

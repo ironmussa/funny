@@ -5,7 +5,7 @@ import type { FactoryQueueLane } from '@funny/shared/contracts/factory';
  * changes column only when the server changes its state.
  */
 import { ChevronDown, ChevronRight } from 'lucide-react';
-import { useState } from 'react';
+import { useMemo, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 
 import { BoardColumn } from '@/components/board/BoardColumn';
@@ -24,6 +24,7 @@ import {
   factoryRunReplacements,
   layoutFactoryBoard,
 } from './board-columns';
+import { FactoryNowContext } from './factory-now';
 import { FactoryRunCard } from './FactoryRunCard';
 import { LaneDeliveryCard } from './LaneDeliveryCard';
 import type { FactoryRunDependencyLookup } from './run-dependencies';
@@ -125,7 +126,6 @@ interface ColumnProps {
   title: string;
   cards: FactoryQueueRun[];
   projectNameById: ReadonlyMap<string, string>;
-  now: number;
   singleProjectId: string | null;
   /** The median time in this stage over the last week, when measured. */
   medianMs: number | undefined;
@@ -166,7 +166,6 @@ function FactoryBoardStage({
   title,
   cards,
   projectNameById,
-  now,
   singleProjectId,
   medianMs,
   onSelect,
@@ -187,7 +186,6 @@ function FactoryBoardStage({
       key={run.id}
       run={run}
       projectName={projectNameById.get(run.projectId)}
-      now={now}
       onSelect={onSelect}
       dependencies={dependencies}
       replacedBy={replacements.get(run.id)}
@@ -283,24 +281,26 @@ export function FactoryBoard({ runs, lanes = NO_LANES, now, ...rest }: Props) {
   const columns = layoutFactoryBoard(runs, lanes);
   const laneCards = factoryLaneDeliveryCards(runs, lanes);
   const medians = stageMedians(runs, now);
-  const replacements = factoryRunReplacements(runs);
+  const replacements = useMemo(() => factoryRunReplacements(runs), [runs]);
   const titles = useFactoryBoardColumnTitles();
   const hidden = useFactoryViewStore((state) => state.hiddenColumns);
   return (
-    <div className="flex min-h-0 flex-1 gap-3 overflow-x-auto p-3" data-testid="factory-board">
-      {FACTORY_BOARD_COLUMNS.filter((id) => !hidden.includes(id)).map((id) => (
-        <FactoryBoardStage
-          key={id}
-          id={id}
-          title={titles[id]}
-          cards={columns[id]}
-          now={now}
-          medianMs={medians[id]}
-          replacements={replacements}
-          laneCards={id === 'delivery' ? laneCards : undefined}
-          {...rest}
-        />
-      ))}
-    </div>
+    // The time labels read `now` here; the memoized cards do not take it (factory-now.tsx).
+    <FactoryNowContext value={now}>
+      <div className="flex min-h-0 flex-1 gap-3 overflow-x-auto p-3" data-testid="factory-board">
+        {FACTORY_BOARD_COLUMNS.filter((id) => !hidden.includes(id)).map((id) => (
+          <FactoryBoardStage
+            key={id}
+            id={id}
+            title={titles[id]}
+            cards={columns[id]}
+            medianMs={medians[id]}
+            replacements={replacements}
+            laneCards={id === 'delivery' ? laneCards : undefined}
+            {...rest}
+          />
+        ))}
+      </div>
+    </FactoryNowContext>
   );
 }

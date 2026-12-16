@@ -1130,8 +1130,7 @@ const takesPaths = (state: string): boolean => WORKING_ON_PATHS.has(state) || st
 
 /** The likely paths of a `ready` triage; none for any other answer. */
 function readyPathsOf(triage: FactoryTriage | null): string[] {
-  if (triage?.decision !== 'ready') return [];
-  return triage.contract?.likelyPaths ?? [];
+  return triage?.decision === 'ready' ? (triage.contract?.likelyPaths ?? []) : [];
 }
 
 /**

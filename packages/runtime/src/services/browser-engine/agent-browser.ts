@@ -45,13 +45,18 @@ const NAMESPACE = 'funny';
 
 // ── Binary ─────────────────────────────────────────────────────
 
-let cachedBinary: string | null | undefined;
+let cachedBinary: string | undefined;
 
-/** The agent-browser binary to run, or null when none is installed. */
+/**
+ * The agent-browser binary to run, or null when none is installed. Only a
+ * found binary is kept: one installed while the runner runs (`bun install`
+ * after a pull) is found on the next call, without a restart.
+ */
 export function resolveAgentBrowserBinary(): string | null {
   if (cachedBinary !== undefined) return cachedBinary;
-  cachedBinary = findBinary();
-  return cachedBinary;
+  const found = findBinary();
+  if (found) cachedBinary = found;
+  return found;
 }
 
 /** Forget the resolved binary (tests, or after an install). */

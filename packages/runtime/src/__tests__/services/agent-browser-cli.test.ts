@@ -27,6 +27,7 @@ import {
   bundledAgentBrowserBinary,
   daemonSessionName,
   resetAgentBrowserBinary,
+  resolveAgentBrowserBinary,
   runAgentBrowser,
   socketDirFor,
   userBrowserDir,
@@ -189,6 +190,27 @@ describe('runAgentBrowser', () => {
     } finally {
       process.env.FUNNY_AGENT_BROWSER_BIN = join(dir, 'agent-browser');
       resetAgentBrowserBinary();
+    }
+  });
+});
+
+describe('binary resolution', () => {
+  test('regression: a binary installed after a miss is found without a restart', () => {
+    // The runner cached "not installed", so a `bun install` after a pull left
+    // every browser tool failing until the runner restarted.
+    const binDir = mkdtempSync(join(tmpdir(), 'funny-ab-late-'));
+    const late = join(binDir, 'agent-browser');
+    const previous = process.env.FUNNY_AGENT_BROWSER_BIN;
+    process.env.FUNNY_AGENT_BROWSER_BIN = late;
+    resetAgentBrowserBinary();
+    try {
+      expect(resolveAgentBrowserBinary()).toBeNull();
+      writeFileSync(late, '', { mode: 0o755 });
+      expect(resolveAgentBrowserBinary()).toBe(late);
+    } finally {
+      process.env.FUNNY_AGENT_BROWSER_BIN = previous;
+      resetAgentBrowserBinary();
+      rmSync(binDir, { recursive: true, force: true });
     }
   });
 });

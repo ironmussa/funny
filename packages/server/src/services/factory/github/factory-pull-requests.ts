@@ -30,6 +30,7 @@ import {
   createRepoGithub,
   enqueuePullRequest,
   listPullRequestFiles,
+  blockedCiStates,
   mergeQueueState,
   mergeStates,
   REGRESSION_PROOF_CHECK,
@@ -259,6 +260,15 @@ export interface FactoryPullRequests {
     owner: Omit<FactoryPullRequestRef, 'number' | 'branch'>,
     numbers: readonly number[],
   ): ResultAsync<Map<number, FactoryPullState>, FactoryPullRequestError>;
+  /**
+   * `ciState` of many pull requests of one repository in one GitHub request
+   * (a job's log only when its annotations do not name a GitHub limit). Absent
+   * (tests): the caller reads them one by one.
+   */
+  blockedCiStates?(
+    owner: Omit<FactoryPullRequestRef, 'number' | 'branch'>,
+    numbers: readonly number[],
+  ): ResultAsync<Map<number, CiState>, FactoryPullRequestError>;
   /** The files the pull request changes, with their patches (the server's own checks read them). */
   changedFiles(pr: FactoryPullRequestRef): ResultAsync<PullRequestFiles, FactoryPullRequestError>;
   /**
@@ -579,6 +589,20 @@ const repoTokenFor =
           : okAsync(token.token),
       );
 
+/**
+ * The port's batch reads (`pullStates`, `blockedCiStates`): many pull requests
+ * of one repository per GitHub request, read with `githubFor`'s token.
+ */
+function batchReads(
+  githubFor: (owner: Omit<FactoryPullRequestRef, 'number' | 'branch'>) => RepoGithub,
+): Pick<FactoryPullRequests, 'pullStates' | 'blockedCiStates'> {
+  return {
+    pullStates: (owner, numbers) => readPullStates(githubFor(owner), owner.repo, numbers),
+    blockedCiStates: (owner, numbers) =>
+      blockedCiStates(githubFor(owner), owner.repo, numbers).mapErr(callError),
+  };
+}
+
 /** `pullStates`: many pull requests of `repo` in one GitHub request, as the port's shape. */
 function readPullStates(
   github: RepoGithub,
@@ -714,6 +738,7 @@ export function createFactoryPullRequests(deps: FactoryPullRequestsDeps): Factor
       });
 
   return {
+    ...batchReads((owner) => repoGithubFor({ ...owner, number: 0 }, 'read')),
     retarget: (pr, base) =>
       repoGithubFor(pr, 'write')
         .json(pr.repo, 'PATCH', `/repos/${pr.repo}/pulls/${pr.number}`, { base })
@@ -734,10 +759,6 @@ export function createFactoryPullRequests(deps: FactoryPullRequestsDeps): Factor
 
     closeReplaced(pr, by, origin) {
       return closeReplacedPullRequest(pullRequestsFor(pr, 'write'), activities, pr, by, origin);
-    },
-
-    pullStates(owner, numbers) {
-      return readPullStates(repoGithubFor({ ...owner, number: 0 }, 'read'), owner.repo, numbers);
     },
 
     pullHead(pr) {

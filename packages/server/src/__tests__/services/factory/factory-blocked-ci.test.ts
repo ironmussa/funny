@@ -11,9 +11,8 @@ import { CI_BLOCKED_REASON, CI_COMMIT_CHECKED } from '@funny/shared/ci-blocked-c
 import { errAsync, okAsync } from 'neverthrow';
 
 import {
-  BLOCKED_CI_LOOK_MS,
   blockedByGithubLimit,
-  blockedCiReadDue,
+  blockedAtHead,
   nextBlockedCiStep,
   RERUN_INTERVAL_MS,
 } from '../../../services/factory/github/factory-blocked-ci.js';
@@ -130,33 +129,16 @@ describe('re-running blocked checks on GitHub', () => {
   });
 });
 
-// 2026-12-16: read every minute, a dozen runs parked by an exhausted Actions
-// budget spent the installation's 5,000 GitHub calls an hour on their checks.
-describe('blockedCiReadDue', () => {
-  const look = (over: Partial<Parameters<typeof blockedCiReadDue>[0]>) =>
-    blockedCiReadDue({
-      reason: budgetReason,
-      head: SHA,
-      lastLookAt: null,
-      now: 1_000_000_000,
-      lookMs: BLOCKED_CI_LOOK_MS,
-      ...over,
-    });
-
-  test('a blocked run never looked at is read', () => {
-    expect(look({})).toBe(true);
-  });
-
-  test('a blocked run looked at within the gap is not read again', () => {
-    expect(look({ lastLookAt: 1_000_000_000 - BLOCKED_CI_LOOK_MS + 1 })).toBe(false);
-    expect(look({ lastLookAt: 1_000_000_000 - BLOCKED_CI_LOOK_MS })).toBe(true);
+describe('blockedAtHead', () => {
+  test('a blocked run still at its blocked commit is read', () => {
+    expect(blockedAtHead(budgetReason, SHA)).toBe(true);
   });
 
   test('a pull request pushed since the block is not read: a person retries it', () => {
-    expect(look({ head: 'f'.repeat(40) })).toBe(false);
+    expect(blockedAtHead(budgetReason, 'f'.repeat(40))).toBe(false);
   });
 
   test('a run no GitHub limit blocked is not read', () => {
-    expect(look({ reason: 'wait_ci[ci] failed: tests failed' })).toBe(false);
+    expect(blockedAtHead('wait_ci[ci] failed: tests failed', SHA)).toBe(false);
   });
 });

@@ -8,6 +8,7 @@ import type { IssueBlocker } from '@funny/core/github-app';
  * and resuming a run after a restart — fake GitHub + fake launcher + fake
  * poll + scripted thread outcomes, real test DB.
  */
+import { CI_BLOCKED_REASON, CI_COMMIT_CHECKED } from '@funny/shared/ci-blocked-cause';
 import { approvalGapFor } from '@funny/shared/contracts/factory';
 import {
   factoryRunActiveWait,
@@ -83,8 +84,6 @@ const startWatcherWithProof: typeof startFactoryWatcher = (d) =>
     proof: passingProof,
     steps: upToDateSteps,
     lastThreadMessage: passingReview,
-    // Every tick reads a blocked run's checks; the 10-minute gap has its own test.
-    blockedCiLookMs: 0,
     ...d,
   });
 
@@ -223,6 +222,8 @@ type FakeGithub = FactoryGithubPort & {
   prLookups: Array<{ branch: string; state: string }>;
   /** Pull requests read one by one (`prState`), and each batch read (`pullStates`). */
   pullReads: Array<number | number[]>;
+  /** Pull requests whose CI was read one by one (`ciState`), and each batch read (`blockedCiStates`). */
+  ciReads: Array<number | number[]>;
   /** Issues opened (a split's parts), numbered from 100. */
   created: Array<{ number: number; title: string; body: string }>;
   /** Pull requests closed as replaced, with what replaced them and who closed them. */
@@ -274,6 +275,7 @@ function fakeGithub(
     checks: [],
     prLookups: [],
     pullReads: [],
+    ciReads: [],
     created: [],
     closedReplaced: [],
     baseBranches: [],
@@ -421,7 +423,10 @@ function fakeGithub(
         port.checks.push(check);
         return okAsync(undefined);
       },
-      ciState: () => okAsync(answers[Math.min(looks++, answers.length - 1)]!),
+      ciState: (pr: { number: number }) => {
+        port.ciReads.push(pr.number);
+        return okAsync(answers[Math.min(looks++, answers.length - 1)]!);
+      },
       merge: () => {
         port.merges++;
         const outcome =
@@ -456,7 +461,13 @@ function fakeGithub(
       cherryPick: () => okAsync('empty' as const),
     });
   }
-  if (script.batchPullReads) port.pullRequests.pullStates = batchPullStates;
+  if (script.batchPullReads) {
+    port.pullRequests.pullStates = batchPullStates;
+    port.pullRequests.blockedCiStates = (_owner: unknown, numbers: readonly number[]) => {
+      port.ciReads.push([...numbers]);
+      return okAsync(new Map(numbers.map((n): [number, CiState] => [n, { kind: 'pending' }])));
+    };
+  }
   return port;
 }
 
@@ -3721,6 +3732,43 @@ describe('factory operator controls', () => {
     expect(github.pullReads).toEqual([[9, 12]]);
     expect((await runById(merged.id)).state).toBe('merged');
     expect((await runById(open.id)).state).toBe('waiting_human');
+  });
+
+  // 2026-12-16: read one by one every minute, each failing check's job, log and
+  // annotations of a dozen runs an Actions budget had parked spent about 75 of
+  // the installation's GitHub calls a minute.
+  test('the checks of all runs a GitHub limit blocked are read in one request per tick', async () => {
+    const factoryId = await enableFactory();
+    const blockedAt = (sha: string) =>
+      `wait_ci[ci] failed: ${CI_BLOCKED_REASON}: lint (GitHub Actions budget exhausted, https://github.com/o/r/actions/runs/1/job/1)\n\n${CI_COMMIT_CHECKED} ${sha}`;
+    const head = '10af8c80c2ac4df6a5857b0cd4a9c59ea8cb99e8';
+    const repository = createFactoryRunsRepository();
+    for (const [issueNumber, pr] of [
+      [7, 9],
+      [8, 12],
+    ] as const) {
+      const run = (
+        await repository.start({
+          factoryId,
+          issueNumber,
+          threadIds: [`t-${pr}`],
+          state: 'waiting_human',
+        })
+      )._unsafeUnwrap();
+      await repository.update(run.id, {
+        prUrl: `https://github.com/o/r/pull/${pr}`,
+        currentStep: 'ci',
+        failureReason: blockedAt(head),
+      });
+    }
+    const { poll, github } = await watch({
+      issues: [],
+      github: { batchPullReads: true, head: { sha: head, autoMerge: false } },
+    });
+
+    await poll.ticks[0]!();
+
+    expect(github.ciReads).toEqual([[9, 12]]);
   });
 
   test('a parked run whose pull request is still open keeps waiting for the member', async () => {

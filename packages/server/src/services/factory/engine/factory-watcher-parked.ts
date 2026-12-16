@@ -8,7 +8,7 @@
  * @domain layer: application
  */
 
-import type { FailingCheck } from '@funny/core/github-app';
+import type { CiState, FailingCheck } from '@funny/core/github-app';
 import { encodeFactoryRunReason, proofFailedOnHeadReason } from '@funny/shared/contracts/factory';
 import type { RegressionProofOpts } from '@funny/workflows/compiler';
 
@@ -16,9 +16,8 @@ import { log } from '../../../lib/logger.js';
 import { serverActivities } from '../../activities/server-activities.js';
 import { flowReadsOf, loadFactoryFlow } from '../flow/index.js';
 import {
-  BLOCKED_CI_LOOK_MS,
+  blockedAtHead,
   blockedByGithubLimit,
-  blockedCiReadDue,
   nextBlockedCiStep,
   prNumberOf,
   type FactoryPullState,
@@ -65,7 +64,10 @@ export async function reconcileParked(
   if (parked.isErr()) return;
   const states = await pullStatesOf(w, factory, repo, parked.value);
   if (states !== 'unread') {
-    for (const run of parked.value) await reconcileRun(w, factory, repo, run, states);
+    const blockedCi = await blockedCiOf(w, factory, repo, parked.value, states);
+    for (const run of parked.value) {
+      await reconcileRun(w, factory, repo, run, states, blockedCi);
+    }
   }
   await cleanUpMergedOutside(w, factory, repo);
 }
@@ -96,6 +98,34 @@ async function pullStatesOf(
     numbers,
   );
   return read.isOk() ? read.value : 'unread';
+}
+
+/**
+ * The CI of every parked run a GitHub limit blocked, still at its blocked
+ * commit, in one GitHub request (`blockedCiStates`): read one by one, each
+ * failing check's job, log and annotations of a dozen runs an exhausted
+ * Actions budget had parked spent about 75 of the installation's calls a
+ * minute. `null` when the port cannot read them together, or the pull
+ * requests' heads are not known (each run is then read alone).
+ */
+async function blockedCiOf(
+  w: FactoryWatcherContext,
+  factory: WatchedFactory,
+  repo: string,
+  parked: FactoryRunView[],
+  states: Map<number, FactoryPullState> | null,
+): Promise<Map<number, CiState> | null> {
+  const read = w.deps.github.pullRequests.blockedCiStates;
+  if (!read || !states) return null;
+  const numbers = parked.flatMap((run) => {
+    const number = prNumberOf(run.prUrl);
+    const head = number === null ? undefined : states.get(number);
+    return number !== null && head && blockedAtHead(run.failureReason, head.sha) ? [number] : [];
+  });
+  if (numbers.length === 0) return new Map();
+  const ci = await read({ repo, userId: factory.userId, projectId: factory.projectId }, numbers);
+  // Unread: an empty answer, so no run is read alone this tick either.
+  return ci.isOk() ? ci.value : new Map();
 }
 
 /** At most this many ended runs are looked at per tick. */
@@ -379,6 +409,7 @@ async function reconcileRun(
   repo: string,
   run: FactoryRunView,
   states: Map<number, FactoryPullState> | null,
+  blockedCi: Map<number, CiState> | null,
 ): Promise<void> {
   const number = await pullRequestOf(w, factory, repo, run);
   if (number === null) return;
@@ -386,7 +417,7 @@ async function reconcileRun(
   if (!pr) return;
   if (pr.state === 'open') {
     await reproveMovedHead(w, factory, repo, run, number, pr);
-    await recoverBlockedCi(w, factory, repo, run, number, pr);
+    await recoverBlockedCi(w, factory, repo, run, number, pr, blockedCi);
     return;
   }
   const closed = await w.runs.closeParked(run.id, pr.state);
@@ -428,8 +459,6 @@ async function pullStateOf(
 
 /** When each parked run's blocked checks were last re-run, by run id. */
 const lastReruns = new Map<string, number>();
-/** When each parked run's blocked checks were last read, by run id. */
-const lastBlockedLooks = new Map<string, number>();
 
 /**
  * A run parked at CI that a GitHub limit kept from running: re-run its blocked
@@ -444,35 +473,36 @@ async function recoverBlockedCi(
   run: FactoryRunView,
   number: number,
   head: FactoryPullState,
+  blockedCi: Map<number, CiState> | null,
 ): Promise<void> {
   if (run.state !== 'waiting_human' || !blockedByGithubLimit(run.failureReason)) {
     lastReruns.delete(run.id);
-    lastBlockedLooks.delete(run.id);
     return;
   }
-  const now = Date.now();
-  const due = blockedCiReadDue({
-    reason: run.failureReason,
-    head: head.sha,
-    lastLookAt: lastBlockedLooks.get(run.id) ?? null,
-    now,
-    lookMs: w.deps.blockedCiLookMs ?? BLOCKED_CI_LOOK_MS,
-  });
-  if (!due) return;
-  lastBlockedLooks.set(run.id, now);
-  const github = w.deps.github.pullRequests;
+  if (!blockedAtHead(run.failureReason, head.sha)) return;
   const pr = { repo, number, userId: factory.userId, projectId: factory.projectId };
-  const ci = await github.ciState(pr);
-  if (ci.isErr()) return;
+  const ci = await blockedCiStateOf(w, pr, blockedCi);
+  if (!ci) return;
   const step = nextBlockedCiStep({
     reason: run.failureReason,
     head: head.sha,
-    ci: ci.value,
+    ci,
     lastRerunAt: lastReruns.get(run.id) ?? null,
-    now,
+    now: Date.now(),
   });
   if (step.kind === 'rerun') await rerunBlockedChecks(w, factory, run, pr, step.checks);
   else if (step.kind === 'resume') await resumeAtCi(w, factory, run);
+}
+
+/** A blocked run's CI from the tick's batch read, else read alone; null when unread now. */
+async function blockedCiStateOf(
+  w: FactoryWatcherContext,
+  pr: { repo: string; number: number; userId: string; projectId: string },
+  blockedCi: Map<number, CiState> | null,
+): Promise<CiState | null> {
+  if (blockedCi) return blockedCi.get(pr.number) ?? null;
+  const ci = await w.deps.github.pullRequests.ciState(pr);
+  return ci.isOk() ? ci.value : null;
 }
 
 async function rerunBlockedChecks(

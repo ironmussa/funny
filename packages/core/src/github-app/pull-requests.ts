@@ -421,43 +421,86 @@ function verdictOfFailures(failing: FailingCheck[], sha: string): CiState {
     : { kind: 'blocked', checks: failing, sha };
 }
 
-export function createPullRequestCi(github: RepoGithub): PullRequestCi {
-  const failingChecks = (
-    repo: string,
+/** Why one failed check run failed, and its first failed step. */
+interface RunFailure {
+  failure: CheckFailure;
+  failedStep: string | undefined;
+}
+
+/** The failed check runs (the first `MAX_CHECKS`, each explained by `explain`) and failed statuses. */
+function failingChecksOf(
+  runs: RestCheckRun[],
+  status: RestCombinedStatus,
+  explain: (run: RestCheckRun) => ResultAsync<RunFailure, never>,
+): ResultAsync<FailingCheck[], GithubCallError> {
+  const failedRuns = runs.filter((r) => r.conclusion && FAILED_CONCLUSIONS.has(r.conclusion));
+  const failedStatuses: FailingCheck[] = status.statuses
+    .filter((s) => s.state === 'failure' || s.state === 'error')
+    .map((s): FailingCheck => {
+      const check: FailingCheck = {
+        name: s.context,
+        conclusion: s.state,
+        excerpt: s.description ?? '(no details)',
+      };
+      if (s.target_url) check.url = s.target_url;
+      return check;
+    });
+  const fromRuns = failedRuns.slice(0, MAX_CHECKS).map((run) =>
+    explain(run).map(({ failure, failedStep }): FailingCheck => {
+      const check: FailingCheck = {
+        name: run.name,
+        conclusion: run.conclusion!,
+        excerpt: failure.excerpt,
+      };
+      if (run.html_url) check.url = run.html_url;
+      if (failedStep) check.failedStep = failedStep;
+      if (failure.cause) check.cause = failure.cause;
+      return check;
+    }),
+  );
+  return ResultAsync.combine(fromRuns).map((checks) =>
+    [...checks, ...failedStatuses].slice(0, MAX_CHECKS),
+  );
+}
+
+/**
+ * A commit's CI from its check runs and statuses: pending, none, or the
+ * verdict of its failures, which `failingChecks` explains (reading what it
+ * needs). Shared by the REST read and the batched GraphQL one.
+ */
+function classifyCommit(
+  sha: string,
+  allRuns: RestCheckRun[],
+  allStatus: RestCombinedStatus,
+  required: readonly string[] | undefined,
+  failingChecks: (
     runs: RestCheckRun[],
     status: RestCombinedStatus,
-  ): ResultAsync<FailingCheck[], GithubCallError> => {
-    const failedRuns = runs.filter((r) => r.conclusion && FAILED_CONCLUSIONS.has(r.conclusion));
-    const failedStatuses: FailingCheck[] = status.statuses
-      .filter((s) => s.state === 'failure' || s.state === 'error')
-      .map((s): FailingCheck => {
-        const check: FailingCheck = {
-          name: s.context,
-          conclusion: s.state,
-          excerpt: s.description ?? '(no details)',
-        };
-        if (s.target_url) check.url = s.target_url;
-        return check;
-      });
-    const fromRuns = failedRuns.slice(0, MAX_CHECKS).map((run) =>
+  ) => ResultAsync<FailingCheck[], GithubCallError>,
+): ResultAsync<CiState, GithubCallError> {
+  const { runs, status, missing } = onlyRequired(allRuns, allStatus, required);
+  // A required check that already failed is red even while another
+  // required one has not reported: the fix loop should not wait on it.
+  if (missing && !anyFailed(runs, status)) {
+    return okAsync(pendingState(pendingNames(runs, status, required)));
+  }
+  if (runs.length === 0 && status.statuses.length === 0) return okAsync({ kind: 'none' });
+  const running = pendingNames(runs, status);
+  if (running.length > 0) return okAsync(pendingState(running));
+  return failingChecks(runs, status).map((failing) => verdictOfFailures(failing, sha));
+}
+
+export function createPullRequestCi(github: RepoGithub): PullRequestCi {
+  /** A failed GitHub Actions run explained over REST: its log (or annotations) and failed step. */
+  const explainOverRest =
+    (repo: string) =>
+    (run: RestCheckRun): ResultAsync<RunFailure, never> =>
       ResultAsync.combine([excerptOf(github, repo, run), failedStepOf(github, repo, run)]).map(
-        ([failure, failedStep]): FailingCheck => {
-          const check: FailingCheck = {
-            name: run.name,
-            conclusion: run.conclusion!,
-            excerpt: failure.excerpt,
-          };
-          if (run.html_url) check.url = run.html_url;
-          if (failedStep) check.failedStep = failedStep;
-          if (failure.cause) check.cause = failure.cause;
-          return check;
-        },
-      ),
-    );
-    return ResultAsync.combine(fromRuns).map((checks) =>
-      [...checks, ...failedStatuses].slice(0, MAX_CHECKS),
-    );
-  };
+        ([failure, failedStep]) => ({ failure, failedStep }),
+      );
+
+  const failingChecks = (repo: string, runs: RestCheckRun[], status: RestCombinedStatus) =>
+    failingChecksOf(runs, status, explainOverRest(repo));
 
   const stateOfCommit = (
     repo: string,
@@ -473,20 +516,11 @@ export function createPullRequestCi(github: RepoGithub): PullRequestCi {
       .andThen((checks) =>
         github
           .json<RestCombinedStatus>(repo, 'GET', `/repos/${repo}/commits/${sha}/status`)
-          .andThen((all): ResultAsync<CiState, GithubCallError> => {
-            const { runs, status, missing } = onlyRequired(checks.check_runs, all, required);
-            // A required check that already failed is red even while another
-            // required one has not reported: the fix loop should not wait on it.
-            if (missing && !anyFailed(runs, status)) {
-              return okAsync(pendingState(pendingNames(runs, status, required)));
-            }
-            if (runs.length === 0 && status.statuses.length === 0) return okAsync({ kind: 'none' });
-            const running = pendingNames(runs, status);
-            if (running.length > 0) return okAsync(pendingState(running));
-            return failingChecks(repo, runs, status).map((failing) =>
-              verdictOfFailures(failing, sha),
-            );
-          }),
+          .andThen((all) =>
+            classifyCommit(sha, checks.check_runs, all, required, (runs, status) =>
+              failingChecks(repo, runs, status),
+            ),
+          ),
       );
 
   const pull = (repo: string, number: number) =>
@@ -714,3 +748,207 @@ const headMoved = (): AutoMergeResult => ({
 });
 
 const unavailable = (reason: string): AutoMergeResult => ({ kind: 'unavailable', reason });
+
+// ── Many pull requests' CI in one GraphQL request ────────────────────────
+
+/**
+ * Pull requests asked for per GraphQL request: each brings up to 100 checks
+ * with their annotations and steps. 14 at once timed out (GitHub answered
+ * 502); 5 take about 4 seconds.
+ */
+const CI_CHUNK = 5;
+
+interface GraphqlCheckRun {
+  databaseId: number;
+  name: string;
+  status: string;
+  conclusion: string | null;
+  url: string | null;
+  title: string | null;
+  summary: string | null;
+  text: string | null;
+  checkSuite: { app: { slug: string } | null } | null;
+  annotations: { nodes: Array<{ message: string | null }> } | null;
+  steps: { nodes: Array<{ name: string; conclusion: string | null }> } | null;
+}
+
+interface GraphqlStatusContext {
+  context: string;
+  state: string;
+  description: string | null;
+  targetUrl: string | null;
+}
+
+/** A commit's latest check runs and statuses, in one list (`statusCheckRollup`). */
+interface GraphqlCommitCi {
+  oid: string;
+  statusCheckRollup: {
+    contexts: { nodes: Array<GraphqlCheckRun | GraphqlStatusContext> };
+  } | null;
+}
+
+interface GraphqlPullCi {
+  mergeable: 'MERGEABLE' | 'CONFLICTING' | 'UNKNOWN';
+  commits: { nodes: Array<{ commit: GraphqlCommitCi }> };
+}
+
+interface GraphqlCiAnswer {
+  data?: { repository: Record<string, GraphqlPullCi | null> | null } | null;
+  errors?: Array<{ message: string }>;
+}
+
+// GitHub refuses a query that may return over 500,000 nodes: per pull request,
+// 100 checks × (5 annotations + 30 steps), 5 pull requests a request.
+const CHECK_RUN_FIELDS =
+  'databaseId name status conclusion url title summary text checkSuite { app { slug } } ' +
+  'annotations(first: 5) { nodes { message } } steps(first: 30) { nodes { name conclusion } }';
+const COMMIT_CI_FIELDS =
+  'oid statusCheckRollup { contexts(first: 100) { nodes { ' +
+  `... on CheckRun { ${CHECK_RUN_FIELDS} } ` +
+  '... on StatusContext { context state description targetUrl } } } }';
+
+function ciQueryFor(numbers: readonly number[]): string {
+  const pulls = numbers
+    .map(
+      (n) =>
+        `pr${n}: pullRequest(number: ${n}) { mergeable commits(last: 1) { nodes { commit { ${COMMIT_CI_FIELDS} } } } }`,
+    )
+    .join(' ');
+  return `query($owner: String!, $name: String!) { repository(owner: $owner, name: $name) { ${pulls} } }`;
+}
+
+/** A GraphQL check run as the REST read gives it to the classification, with what GraphQL brought along. */
+interface FetchedCheckRun extends RestCheckRun {
+  notes: string[];
+  failedStep: string | undefined;
+}
+
+/** A commit's check runs and statuses, as the classification reads them. */
+interface CommitChecks {
+  runs: FetchedCheckRun[];
+  status: RestCombinedStatus;
+}
+
+/** A rollup entry is a check run (it has a database id) or a commit status. */
+const isCheckRun = (node: GraphqlCheckRun | GraphqlStatusContext): node is GraphqlCheckRun =>
+  'databaseId' in node;
+
+function checksOfCommit(commit: GraphqlCommitCi): CommitChecks {
+  const nodes = commit.statusCheckRollup?.contexts.nodes ?? [];
+  const runs = nodes.flatMap((run) =>
+    !isCheckRun(run)
+      ? []
+      : [
+          {
+            id: run.databaseId,
+            name: run.name,
+            status: run.status.toLowerCase(),
+            conclusion: run.conclusion?.toLowerCase() ?? null,
+            html_url: run.url,
+            app: run.checkSuite?.app ? { slug: run.checkSuite.app.slug } : null,
+            output: { title: run.title, summary: run.summary, text: run.text },
+            notes: (run.annotations?.nodes ?? []).flatMap((note) => {
+              const message = note.message?.trim();
+              return message ? [message] : [];
+            }),
+            failedStep: run.steps?.nodes.find((step) => step.conclusion === 'FAILURE')?.name,
+          } satisfies FetchedCheckRun,
+        ],
+  );
+  const statuses = nodes.flatMap((context) =>
+    isCheckRun(context)
+      ? []
+      : [
+          {
+            context: context.context,
+            // GraphQL's EXPECTED (a required status not reported yet) is REST's pending.
+            state: context.state === 'EXPECTED' ? 'pending' : context.state.toLowerCase(),
+            description: context.description,
+            target_url: context.targetUrl,
+          },
+        ],
+  );
+  return { runs, status: { statuses } };
+}
+
+/**
+ * A failed run from the GraphQL answer: its annotations, when every one is a
+ * GitHub limit (a job the limit never started has no log); else its log over
+ * REST, as `excerptOf` reads it. The failed step came with the answer.
+ */
+function explainFetched(github: RepoGithub, repo: string) {
+  return (run: RestCheckRun): ResultAsync<RunFailure, never> => {
+    // SAFETY: every run `blockedCiStates` classifies was built by `checksOfCommit` as a FetchedCheckRun.
+    const fetched = run as FetchedCheckRun;
+    const failedStep = fetched.failedStep;
+    const allLimits =
+      fetched.notes.length > 0 && fetched.notes.every((note) => ciBlockedCauseOf(note) !== null);
+    if (allLimits) {
+      return okAsync({ failure: failureOf(fetched.notes.join('\n')), failedStep });
+    }
+    return excerptOf(github, repo, run).map((failure) => ({ failure, failedStep }));
+  };
+}
+
+function ciChunk(
+  github: RepoGithub,
+  repo: string,
+  numbers: readonly number[],
+): ResultAsync<Map<number, CiState>, GithubCallError> {
+  const [owner, name] = repo.split('/');
+  return github
+    .json<GraphqlCiAnswer>(repo, 'POST', '/graphql', {
+      query: ciQueryFor(numbers),
+      variables: { owner, name },
+    })
+    .andThen((answer) => {
+      const pulls = answer.data?.repository;
+      if (!pulls) {
+        const why = answer.errors?.[0]?.message ?? 'no repository in the answer';
+        return errAsync<Map<number, CiState>, GithubCallError>({
+          message: `GitHub could not read the checks of ${repo}: ${why}`,
+        });
+      }
+      const explain = explainFetched(github, repo);
+      const reads = numbers.flatMap((n) => {
+        const pull = pulls[`pr${n}`];
+        const commit = pull?.commits.nodes[0]?.commit;
+        if (!pull || !commit) return [];
+        if (pull.mergeable === 'CONFLICTING') {
+          return [okAsync<[number, CiState], GithubCallError>([n, { kind: 'conflict' }])];
+        }
+        const { runs, status } = checksOfCommit(commit);
+        return [
+          classifyCommit(commit.oid, runs, status, undefined, (failed, statuses) =>
+            failingChecksOf(failed, statuses, explain),
+          ).map((ci): [number, CiState] => [n, ci]),
+        ];
+      });
+      return ResultAsync.combine(reads).map((entries) => new Map(entries));
+    });
+}
+
+/**
+ * `ciState` of many pull requests of `repo` (no required-check filter): their
+ * checks, statuses, annotations and failed steps in one GraphQL request per 5
+ * pull requests. A job's log is read over REST only when its annotations do
+ * not say a GitHub limit stopped it. A number GitHub does not know is left out.
+ */
+export function blockedCiStates(
+  github: RepoGithub,
+  repo: string,
+  numbers: readonly number[],
+): ResultAsync<Map<number, CiState>, GithubCallError> {
+  const unique = [...new Set(numbers)].filter((n) => Number.isSafeInteger(n) && n > 0);
+  let result: ResultAsync<Map<number, CiState>, GithubCallError> = okAsync(new Map());
+  for (let i = 0; i < unique.length; i += CI_CHUNK) {
+    const part = unique.slice(i, i + CI_CHUNK);
+    result = result.andThen((all) =>
+      ciChunk(github, repo, part).map((states) => {
+        for (const [n, state] of states) all.set(n, state);
+        return all;
+      }),
+    );
+  }
+  return result;
+}

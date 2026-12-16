@@ -78,8 +78,6 @@ export interface FactoryWatcherDeps {
    * setup service, which reads the watcher's ports.
    */
   reconcileFlowSetups?: () => Promise<void>;
-  /** How long a run a GitHub limit blocked at CI is left unread (`BLOCKED_CI_LOOK_MS`). Tests set 0. */
-  blockedCiLookMs?: number;
   /**
    * Retry a run parked on CI that a GitHub limit kept from running, at its CI
    * step only (`factory-run-control.ts` `resumeBlockedCi`): true when it went

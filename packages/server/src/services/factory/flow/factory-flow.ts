@@ -20,7 +20,6 @@
 import { readFile } from 'node:fs/promises';
 import { dirname, join } from 'node:path';
 
-import type { GithubCallError } from '@funny/core/github-app';
 import type { PipelineDefinition } from '@funny/pipelines';
 import type {
   FactoryBatchSettings,
@@ -49,7 +48,8 @@ import {
 } from '@funny/workflows/compiler';
 import { err, ok, type Result } from 'neverthrow';
 
-import type { FactoryGithubPort, FactoryRepoReader } from '../github/index.js';
+import type { FactoryHost, FactoryRepoReader } from '../host/index.js';
+import type { HostCallError } from '../host/index.js';
 import {
   formatFactoryFlowProblems,
   validateFactoryFlow,
@@ -69,21 +69,21 @@ export type FactoryFlowError =
 
 export interface LoadFactoryFlowDeps {
   /** The default branch's copy of a repository file, or null when absent. */
-  readDefaultBranchFile(path: string): PromiseLike<Result<string | null, GithubCallError>>;
+  readDefaultBranchFile(path: string): PromiseLike<Result<string | null, HostCallError>>;
   /**
    * The default branch's head commit. With `readFileAt`, the flow and its
    * prompt files are read at that one commit, which the run records.
    */
-  defaultBranchHead?(): PromiseLike<Result<{ branch: string; sha: string }, GithubCallError>>;
+  defaultBranchHead?(): PromiseLike<Result<{ branch: string; sha: string }, HostCallError>>;
   /** A repository file as of `ref`, or null when absent there. */
-  readFileAt?(path: string, ref: string): PromiseLike<Result<string | null, GithubCallError>>;
+  readFileAt?(path: string, ref: string): PromiseLike<Result<string | null, HostCallError>>;
   /** The built-in flows' directory (tests). */
   defaultsDir?: string;
 }
 
 /** The loader's reads of one repository through the factory's GitHub port, as `reader`. */
 export function flowReadsOf(
-  port: Pick<FactoryGithubPort, 'readDefaultBranchFile' | 'defaultBranchHead' | 'readFileAt'>,
+  port: Pick<FactoryHost, 'readDefaultBranchFile' | 'defaultBranchHead' | 'readFileAt'>,
   reader: FactoryRepoReader,
 ): LoadFactoryFlowDeps {
   return {
@@ -352,7 +352,7 @@ const REPO_FLOWS_DIR = '.funny/workflows';
 /** How repository files are read for one load: at one commit when the host can, else by branch. */
 interface RepositoryReads {
   commit: string | null;
-  read(path: string): PromiseLike<Result<string | null, GithubCallError>>;
+  read(path: string): PromiseLike<Result<string | null, HostCallError>>;
 }
 
 async function repositoryReads(
@@ -520,7 +520,7 @@ export interface FactoryFlowChoice {
  * it and says so.
  */
 export async function listFactoryFlows(deps: {
-  listDefaultBranchDir(path: string): PromiseLike<Result<string[], GithubCallError>>;
+  listDefaultBranchDir(path: string): PromiseLike<Result<string[], HostCallError>>;
 }): Promise<Result<FactoryFlowChoice[], FactoryFlowError>> {
   const files = await deps.listDefaultBranchDir('.funny/workflows');
   if (files.isErr()) return err({ kind: 'unavailable', message: files.error.message });

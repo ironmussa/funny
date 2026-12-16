@@ -9,7 +9,7 @@ import { beforeEach, describe, expect, test } from 'bun:test';
 
 import { errAsync, okAsync } from 'neverthrow';
 
-import type { FactoryLaneBranches } from '../../../services/factory/github/index.js';
+import type { FactoryLaneBranches } from '../../../services/factory/host/index.js';
 import {
   createLaneFinishing,
   handFinishToAgent,
@@ -51,7 +51,8 @@ const target = { reader: { repo: 'acme/app', ownerId: 'alice', projectId: 'p1' }
 function fakeBranches(carried: { value: string[] }) {
   const opened: Array<{ head: string; base: string; body: string }> = [];
   const calls: string[] = [];
-  const unused = () => errAsync({ message: 'not used by the finishing step' });
+  const unused = () =>
+    errAsync({ kind: 'transient' as const, message: 'not used by the finishing step' });
   const branches: FactoryLaneBranches = {
     ownCommits: () => okAsync(OWN),
     pickedCommits: (_base, branch) =>

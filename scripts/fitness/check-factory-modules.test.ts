@@ -4,6 +4,7 @@ import {
   classify,
   EXCEPTIONS,
   findCycle,
+  hostLeaks,
   MODULES,
   placeOf,
   tableProblems,
@@ -150,5 +151,60 @@ describe('fitness:factory-modules — the table', () => {
     for (const { between } of EXCEPTIONS) {
       for (const module of between) expect(MODULES[module]).toBeDefined();
     }
+  });
+});
+
+describe('fitness:factory-modules — only the adapter knows the host', () => {
+  const leaksOf = (file: string, source: string) =>
+    hostLeaks(placeOf(`${FACTORY}/${file}`), source).map((leak) => `${leak.line}: ${leak.text}`);
+
+  test("a rule that imports the host's client package is reported, type-only too", () => {
+    expect(
+      leaksOf(
+        'landing/factory-merge-queue.ts',
+        "import type { CiState } from '@funny/core/github-app';\n",
+      ),
+    ).toEqual(['1: @funny/core/github-app']);
+  });
+
+  test('a rule that names a host-specific identifier is reported with its line', () => {
+    expect(
+      leaksOf('engine/factory-queue.ts', 'const a = 1;\nlet error: GithubCallError;\n'),
+    ).toEqual(['2: GithubCallError']);
+  });
+
+  test("the host's name in a comment or a string is not an identifier", () => {
+    expect(
+      leaksOf(
+        'landing/factory-merge-lane.ts',
+        "// GithubCallError is the adapter's\nconst text = 'GithubApp is not installed';\n",
+      ),
+    ).toEqual([]);
+  });
+
+  test('the adapter may import the client and name its types', () => {
+    expect(
+      leaksOf(
+        'github/factory-github.ts',
+        "import type { GithubCallError } from '@funny/core/github-app';\n",
+      ),
+    ).toEqual([]);
+  });
+
+  test('a test file is exempt', () => {
+    expect(
+      leaksOf(
+        'landing/factory-merge-queue.test.ts',
+        "import type { GithubCallError } from '@funny/core/github-app';\n",
+      ),
+    ).toEqual([]);
+  });
+
+  test('only the engine, which picks the adapter, may import it', () => {
+    for (const [name, rule] of Object.entries(MODULES)) {
+      if (name !== 'engine') expect(rule.imports).not.toContain('github');
+    }
+    expect(MODULES.engine.imports).toContain('github');
+    expect(MODULES.host.imports).toEqual([]);
   });
 });

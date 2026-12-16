@@ -11,10 +11,7 @@ import { beforeEach, describe, expect, test } from 'bun:test';
 import { err, errAsync, ok, okAsync } from 'neverthrow';
 
 import { normalizedPatch } from '../../../services/factory/github/factory-lane-report-reads.js';
-import type {
-  FactoryLaneReportReads,
-  LaneCheckRun,
-} from '../../../services/factory/github/index.js';
+import type { FactoryLaneReportReads, LaneCheckRun } from '../../../services/factory/host/index.js';
 import {
   createLaneFinishReport,
   extractEvidence,
@@ -385,7 +382,10 @@ describe('completing an open finish pull request', () => {
     const { reports, writes } = await openLane(await freshBody());
     await createLaneFinishReport({
       lanes,
-      reports: { ...reports, pullRequest: () => errAsync({ message: 'rate limited' }) },
+      reports: {
+        ...reports,
+        pullRequest: () => errAsync({ kind: 'transient' as const, message: 'rate limited' }),
+      },
     }).tick(factoryId);
     expect(writes).toEqual([]);
   });

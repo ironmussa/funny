@@ -12,7 +12,7 @@
 import { err, ok, type Result } from 'neverthrow';
 
 import { log } from '../../../../lib/logger.js';
-import { prNumberOf } from '../../github/index.js';
+import { prNumberOf } from '../../host/index.js';
 import type { FactorySplitDeps } from '../../roles/index.js';
 import type { FactoryRunScope } from '../../runs/index.js';
 import { NO_CHANGE_TRIAGE_LABEL, runReaderOf } from '../factory-action-provider/shared.js';
@@ -180,7 +180,7 @@ export function runPullRequestOf(deps: FactoryFlowRunsDeps, attempt: RunAttempt)
       );
       return done.mapErr((e) => e.message);
     },
-    defaultBranch: () => deps.github.defaultBranch(reader),
+    defaultBranch: async () => await deps.github.defaultBranch(reader),
     missingBase: missingBaseOf(deps, attempt),
     startBranch,
   };

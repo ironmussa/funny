@@ -20,7 +20,7 @@ import { audit } from '../../lib/audit.js';
 import { log } from '../../lib/logger.js';
 import { serverActivities } from '../../services/activities/server-activities.js';
 import { processFactoryEngine } from '../../services/factory/engine/index.js';
-import type { FactoryGithubPort } from '../../services/factory/github/index.js';
+import type { FactoryHost } from '../../services/factory/host/index.js';
 import {
   checkLaneNow,
   createFactoryLanesRepository,
@@ -199,7 +199,7 @@ function finishUpToDate(lane: FactoryLaneView, runs: LaneRunCounts): boolean {
  * Anything that cannot be read leaves it to the watcher's next pass.
  */
 async function checkLaneSyncNow(
-  github: FactoryGithubPort | null,
+  github: FactoryHost | null,
   lanesRepo: FactoryLanesRepository,
   ask: { userId: string; projectId: string; factoryId: string; name: string; enabled: boolean },
 ): Promise<FactoryLaneSyncResult> {
@@ -234,7 +234,7 @@ async function checkLaneSyncNow(
 }
 
 export interface LanePortOverrides {
-  github?: () => FactoryGithubPort | null;
+  github?: () => FactoryHost | null;
   lanes?: ReturnType<typeof createFactoryLanesRepository>;
   wake?: (factoryId: string) => void;
 }

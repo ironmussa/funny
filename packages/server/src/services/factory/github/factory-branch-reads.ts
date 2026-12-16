@@ -12,8 +12,6 @@
 import type { GithubCallError, RepoGithub } from '@funny/core/github-app';
 import { errAsync, okAsync, type ResultAsync } from 'neverthrow';
 
-import type { FactoryLanePicks } from './factory-lane-picks.js';
-
 export function createFactoryBranchReads(
   repo: string,
   github: RepoGithub,
@@ -202,13 +200,3 @@ export function createFactoryBranchReads(
 const encodeBranch = (name: string) => name.split('/').map(encodeURIComponent).join('/');
 const refPath = (repo: string, branch: string) =>
   `/repos/${repo}/git/ref/heads/${encodeBranch(branch)}`;
-
-/**
- * What a lane sync and "Finish lane" do to branches and pull requests
- * (`factory-lane-sync.ts`, `factory-lane-finish.ts`).
- */
-export type FactoryLaneBranches = Pick<
-  ReturnType<typeof createFactoryBranchReads>,
-  'branchHead' | 'resetBranch' | 'mergeInto' | 'openPullRequest' | 'deleteBranch' | 'branchContains'
-> &
-  FactoryLanePicks;

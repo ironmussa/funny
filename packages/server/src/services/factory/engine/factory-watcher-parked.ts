@@ -8,7 +8,6 @@
  * @domain layer: application
  */
 
-import type { CiState, FailingCheck } from '@funny/core/github-app';
 import { encodeFactoryRunReason, proofFailedOnHeadReason } from '@funny/shared/contracts/factory';
 import type { RegressionProofOpts } from '@funny/workflows/compiler';
 
@@ -17,11 +16,13 @@ import { serverActivities } from '../../activities/server-activities.js';
 import { flowReadsOf, loadFactoryFlow } from '../flow/index.js';
 import {
   blockedAtHead,
-  blockedByGithubLimit,
+  blockedByHostLimit,
   nextBlockedCiStep,
   prNumberOf,
   type FactoryPullState,
-} from '../github/index.js';
+  type CiState,
+  type FailingCheck,
+} from '../host/index.js';
 import {
   proofAllowsMerge,
   proofCheckOf,
@@ -475,7 +476,7 @@ async function recoverBlockedCi(
   head: FactoryPullState,
   blockedCi: Map<number, CiState> | null,
 ): Promise<void> {
-  if (run.state !== 'waiting_human' || !blockedByGithubLimit(run.failureReason)) {
+  if (run.state !== 'waiting_human' || !blockedByHostLimit(run.failureReason)) {
     lastReruns.delete(run.id);
     return;
   }

@@ -1,6 +1,6 @@
 import { describe, expect, test } from 'bun:test';
 
-import { reviewStateOf, type ReviewOfState } from '../../../services/factory/github/index.js';
+import { reviewStateOf, type ReviewOfState } from '../../../services/factory/host/index.js';
 
 const review = (author: string, reviewState: string, minute: number): ReviewOfState => ({
   author,

@@ -55,11 +55,7 @@ import { errAsync, okAsync, ResultAsync } from 'neverthrow';
 import { db } from '../../../db/index.js';
 import { threads } from '../../../db/schema.js';
 import { log } from '../../../lib/logger.js';
-import {
-  prNumberOf,
-  type FactoryCloseOutcome,
-  type FactoryPullRequestRef,
-} from '../github/index.js';
+import { prNumberOf, type FactoryCloseOutcome, type FactoryPullRequestRef } from '../host/index.js';
 import { createSpecControls, onFactorySpecTurn, releaseSpecOf } from '../roles/index.js';
 import {
   factoryRunBranch,

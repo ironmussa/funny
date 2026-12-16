@@ -35,13 +35,13 @@ import {
   type QueuedRunVerdict,
 } from '../admission/index.js';
 import { flowReadsOf, loadFactoryFlow } from '../flow/index.js';
+import { READY_ISSUES_PAGE } from '../github/index.js';
 import {
-  READY_ISSUES_PAGE,
   type FactoryIssue,
   type FactoryIssueDetail,
   type FactoryRepoReader,
   prNumberOf,
-} from '../github/index.js';
+} from '../host/index.js';
 import { createFactoryLanesRepository, resolveLane } from '../lanes/index.js';
 import { followsFactoryBase, NO_FREE_SLOT, type FactoryRunView } from '../runs/index.js';
 import { laneCiWarning, readWorkflowFiles, type WatchedFactory } from '../settings/index.js';
@@ -376,9 +376,11 @@ function branchExists(
   return read;
 }
 
-/** An issue's blockers (null: unreadable). */
+/** An issue's blockers (null: unreadable; none on a tracker without dependencies). */
 async function readBlockers(w: FactoryWatcherContext, reads: AdmissionReads, issue: number) {
-  const result = await w.deps.github.issueBlockers(reads.reader, issue);
+  const dependencies = w.deps.github.dependencies;
+  if (!dependencies) return [];
+  const result = await dependencies.blockers(reads.reader, issue);
   return result.isOk() ? result.value : null;
 }
 

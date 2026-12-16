@@ -9,7 +9,7 @@
 
 import { FACTORY_ON_HOLD_LABEL } from '@funny/shared/contracts/factory';
 
-import type { FactoryIssue } from '../github/index.js';
+import type { FactoryIssue } from '../host/index.js';
 import type { FactoryRunView } from '../runs/index.js';
 import type { WatchedFactory } from '../settings/index.js';
 

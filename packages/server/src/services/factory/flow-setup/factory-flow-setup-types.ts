@@ -4,7 +4,6 @@
  * the public ones.
  */
 
-import type { GithubCallError } from '@funny/core/github-app';
 import type { WorkspaceCleanupReason } from '@funny/shared/activities';
 import type { FactoryFlowSetupRepository, FactoryFlowSetupRow } from '@funny/shared/repositories';
 import type { Result } from 'neverthrow';
@@ -15,6 +14,7 @@ import type {
   StartedThread,
   StartThreadError,
 } from '../../runner-thread-launcher.js';
+import type { HostCallError } from '../host/index.js';
 import type {
   FactoryFlowSetupRunnerClient,
   VerifyFlowSetupResult,
@@ -61,12 +61,12 @@ export interface StoredSetupVerdicts {
 }
 
 export interface FlowSetupRepoReader {
-  defaultBranchHead(): Promise<Result<{ branch: string; sha: string }, GithubCallError>>;
-  readDefaultBranchFile(path: string): Promise<Result<string | null, GithubCallError>>;
-  readFileAt?(path: string, ref: string): Promise<Result<string | null, GithubCallError>>;
+  defaultBranchHead(): Promise<Result<{ branch: string; sha: string }, HostCallError>>;
+  readDefaultBranchFile(path: string): Promise<Result<string | null, HostCallError>>;
+  readFileAt?(path: string, ref: string): Promise<Result<string | null, HostCallError>>;
   getPullRequestState?(
     prNumber: number,
-  ): Promise<Result<'open' | 'merged' | 'closed', GithubCallError>>;
+  ): Promise<Result<'open' | 'merged' | 'closed', HostCallError>>;
 }
 
 export interface FlowSetupActivityRecord {

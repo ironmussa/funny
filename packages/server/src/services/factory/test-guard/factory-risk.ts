@@ -14,13 +14,13 @@
 
 import { createHash } from 'node:crypto';
 
-import type { PullRequestFiles } from '@funny/core/github-app';
 import {
   contractRiskReason,
   DEFAULT_MAX_LOW_RISK_LINES,
   type FactoryRisk,
 } from '@funny/shared/contracts/factory';
 
+import type { PullRequestFiles } from '../host/index.js';
 import { isTestFile, type TestWeakeningFinding } from './factory-test-weakening.js';
 
 /**

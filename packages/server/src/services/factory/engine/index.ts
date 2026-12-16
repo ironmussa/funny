@@ -2,6 +2,7 @@
  * The public entry of the factory's `engine` module (openspec
  * factory-module-boundaries): the only file code outside the module imports.
  */
+export { resolveFactoryHost } from './factory-host.js';
 export {
   AGENT_RUN_CONTROLS,
   isAgentRunControl,

@@ -21,8 +21,9 @@
  * stays for a person, as before.
  */
 
-import type { CiState, FailingCheck } from '@funny/core/github-app';
 import { ciBlockedCausesIn, ciBlockedCommitIn } from '@funny/shared/ci-blocked-cause';
+
+import type { CiState, FailingCheck } from './types.js';
 
 /** How long the watcher waits between two re-runs of checks that are still blocked. */
 export const RERUN_INTERVAL_MS = 15 * 60 * 1000;
@@ -42,7 +43,7 @@ export type BlockedCiStep =
  * Whether `reason` (a parked run's failure reason) is CI blocked only by
  * GitHub limits, and the commit it checked; null otherwise.
  */
-export function blockedByGithubLimit(reason: string | null): { commit: string } | null {
+export function blockedByHostLimit(reason: string | null): { commit: string } | null {
   if (!reason) return null;
   const causes = ciBlockedCausesIn(reason);
   const commit = ciBlockedCommitIn(reason);
@@ -58,7 +59,7 @@ const sameCommit = (head: string, checked: string) => head === checked || head.s
  * push since is a person's retry).
  */
 export function blockedAtHead(reason: string | null, head: string): boolean {
-  const blocked = blockedByGithubLimit(reason);
+  const blocked = blockedByHostLimit(reason);
   return !!blocked && sameCommit(head, blocked.commit);
 }
 
@@ -76,7 +77,7 @@ export interface BlockedCiInput {
 
 /** The step for one parked run (pure). */
 export function nextBlockedCiStep(input: BlockedCiInput): BlockedCiStep {
-  const blocked = blockedByGithubLimit(input.reason);
+  const blocked = blockedByHostLimit(input.reason);
   // A push since CI looked needs its review and its proof again: a person retries.
   if (!blocked || !sameCommit(input.head, blocked.commit)) return { kind: 'skip' };
   const { ci } = input;

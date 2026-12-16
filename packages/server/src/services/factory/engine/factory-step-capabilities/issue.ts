@@ -10,7 +10,7 @@
 
 import type { Result } from 'neverthrow';
 
-import type { FactoryIssueText } from '../../github/index.js';
+import type { FactoryIssueText } from '../../host/index.js';
 import type { FactorySplitDeps } from '../../roles/index.js';
 
 /** Why an issue is closed. */

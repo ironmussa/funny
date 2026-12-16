@@ -10,8 +10,7 @@
  * the verdict bookkeeping and the feedback a sent-back member reads.
  */
 
-import type { FailingCheck, IntegrationProvider } from '@funny/core/github-app';
-
+import type { FactoryLandingHost, FailingCheck } from '../host/index.js';
 import type { FactoryBatch, FactoryBatchResult } from './factory-batches.js';
 import type {
   MemberHold,
@@ -136,7 +135,7 @@ export async function startRow(
 /** Land the tested members in order; a refusal after a landing is a partial landing. */
 export async function landAll(
   { queue, deps }: BatchLeaderContext,
-  host: IntegrationProvider,
+  host: FactoryLandingHost,
   batch: FactoryBatch,
   members: QueueMember[],
   testedSha: string,
@@ -181,7 +180,7 @@ export async function landAll(
 /** A red batch: once more on the same tree; then bisect. Whether it turned green (a flake). */
 export async function retest(
   { queue, deps }: BatchLeaderContext,
-  host: IntegrationProvider,
+  host: FactoryLandingHost,
   batch: FactoryBatch,
   testedSha: string,
   expected: string[],

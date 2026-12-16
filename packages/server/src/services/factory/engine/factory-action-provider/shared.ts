@@ -16,10 +16,15 @@ import {
 } from '@funny/shared/contracts/factory';
 import type { FactoryStageNetworkPolicy } from '@funny/shared/contracts/factory-definition';
 import type { ActionResult, SpawnAgentOpts } from '@funny/workflows/compiler';
-import type { Result } from 'neverthrow';
+import { okAsync, type Result, type ResultAsync } from 'neverthrow';
 import { z } from 'zod';
 
 import type { ResolvedStepOptions } from '../../flow/index.js';
+import type {
+  FactoryPullRequestRef,
+  FactoryPullRequests,
+  HostAccessError,
+} from '../../host/index.js';
 import { proofAllowsMerge } from '../../proof/index.js';
 import {
   HIGH_RISK_HOLD,
@@ -414,4 +419,16 @@ export function outcomeResult(threadId: string, outcome: ThreadOutcome): ActionR
     error: outcome.reason ?? `The agent thread ended ${outcome.status}.`,
     metadata: { threadId, status: outcome.status },
   };
+}
+
+/**
+ * Whether the base branch `baseRef` requires the host's merge queue. A host
+ * without one (`queue: null`) requires it for no base.
+ */
+export function hostQueueRequired(
+  port: Pick<FactoryPullRequests, 'queue'>,
+  pr: FactoryPullRequestRef,
+  baseRef: string,
+): ResultAsync<boolean, HostAccessError> {
+  return port.queue ? port.queue.required(pr, baseRef) : okAsync(false);
 }

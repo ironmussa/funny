@@ -46,12 +46,8 @@ function laneOn(input: { behind: number; update?: Update; movesAgain?: boolean }
       commitParents: (_pr, sha) => okAsync(parents.get(sha) ?? []),
       baseChanges: () => okAsync({ commits: [], files: [] }),
       changedFiles: () => okAsync({ files: [], truncated: false }),
-      enqueue: () => {
-        throw new Error('updateBase does not use the merge queue');
-      },
-      queueState: () => {
-        throw new Error('updateBase does not use the merge queue');
-      },
+      // updateBase does not use the merge queue.
+      queue: null,
     },
     pullRequest: () => ({ repo: 'o/r', number: 2, userId: 'u1', projectId: 'p1' }),
     branch: 'factory/issue-1',

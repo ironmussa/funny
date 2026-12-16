@@ -115,7 +115,7 @@ function createLiveService(): FactoryFlowSetupService {
             number: prNumber,
           });
           if (state.isErr()) {
-            return err({ kind: 'http', status: 502, message: state.error.message });
+            return err({ kind: 'transient', message: state.error.message });
           }
           return ok(state.value);
         },

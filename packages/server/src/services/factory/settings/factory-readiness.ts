@@ -13,14 +13,14 @@
  * filter, or a filter that matches it and no ignore that does).
  */
 
-import type { BranchRules } from '@funny/core/github-app';
 import type { FactoryReadiness, FactoryRunMetrics } from '@funny/shared/contracts/factory';
 import { median } from '@funny/shared/lib/median';
 import { parse as parseYaml } from 'yaml';
 import { z } from 'zod';
 
 import { isObject, isString } from '../../../lib/value-guards.js';
-import type { FactoryGithubPort, FactoryRepoReader } from '../github/index.js';
+import type { FactoryHost, FactoryRepoReader } from '../host/index.js';
+import type { BranchRules } from '../host/index.js';
 
 /** A branch a queue batch is tested on, to match a workflow's filters with. */
 const QUEUE_BRANCH = 'factory/queue/batch';
@@ -161,7 +161,7 @@ const WORKFLOWS_DIR = '.github/workflows';
 
 /** The default branch's workflow files, as `reader` reads them; null when they cannot be read. */
 export async function readWorkflowFiles(
-  port: Pick<FactoryGithubPort, 'listDefaultBranchDir' | 'readDefaultBranchFile'>,
+  port: Pick<FactoryHost, 'listDefaultBranchDir' | 'readDefaultBranchFile'>,
   reader: FactoryRepoReader,
 ): Promise<string[] | null> {
   const names = await port.listDefaultBranchDir(reader, WORKFLOWS_DIR);

@@ -1,0 +1,122 @@
+/**
+ * @domain subdomain: Issue Factory
+ * @domain subdomain-type: core
+ * @domain type: port
+ * @domain layer: domain
+ *
+ * The system that holds the factory's issues (openspec factory-host-ports):
+ * the issues the watcher admits, their labels, their comments, and the issues
+ * the factory opens and closes itself. Every call names who asks (the
+ * factory's enabler), whose access caps the credential the adapter uses.
+ */
+
+import type { ResultAsync } from 'neverthrow';
+
+import type { HostAccessError, HostCallError } from './errors.js';
+import type { HostRepoRef, IssueBlocker } from './types.js';
+
+/** One open issue the factory may admit. */
+export interface FactoryIssue {
+  number: number;
+  title: string;
+  url: string;
+  /** The issue's label names, when known (a flow's `require_test: labels` reads them). */
+  labels?: string[];
+  /**
+   * When the tracker last changed the issue (a label put back moves it), when
+   * the listing carries it: a run stopped after it was not asked for again.
+   */
+  updatedAt?: string;
+}
+
+/** One issue as the tracker has it now: what a send and the queue check before admitting. */
+export type FactoryIssueDetail = FactoryIssue & {
+  state?: 'open' | 'closed';
+  /** A tracker may answer for a pull request where an issue was asked. */
+  pullRequest?: boolean;
+  createdAt?: string;
+};
+
+/** An issue's title, body and comments, for a read-only role (it has no network). */
+export interface FactoryIssueText {
+  title: string;
+  body: string;
+  /** Oldest first. */
+  comments: Array<{ author: string; body: string }>;
+}
+
+/** Who reads the repository: the factory's enabler, whose access caps the credential. */
+export interface FactoryRepoReader {
+  repo: HostRepoRef;
+  ownerId: string;
+  projectId: string;
+  /**
+   * The base branch of the run this read is for (change factory-lanes, D3):
+   * what `defaultBranch()` answers. Absent for a read with no run, which gets
+   * the factory's "merge into" branch.
+   */
+  baseBranch?: string | null;
+}
+
+/** The dependencies between issues, on a tracker that has them. */
+export interface IssueDependencies {
+  /** The issue's blockers (the tracker's own "blocked by" relation), open or closed. */
+  blockers(
+    reader: FactoryRepoReader,
+    issueNumber: number,
+  ): ResultAsync<IssueBlocker[], HostCallError>;
+}
+
+export interface IssueTracker {
+  /** Open issues carrying `label`, oldest first, pull requests excluded. */
+  listReadyIssues(input: {
+    repo: HostRepoRef;
+    ownerId: string;
+    projectId: string | null;
+    label: string;
+  }): ResultAsync<FactoryIssue[], HostAccessError>;
+  /** One issue, for resuming a run whose issue may no longer carry the label. */
+  getIssue(
+    reader: FactoryRepoReader,
+    issueNumber: number,
+  ): ResultAsync<FactoryIssueDetail, HostCallError>;
+  /**
+   * The dependencies between issues, or null on a tracker that has none: an
+   * issue then has no blocker from its tracker (openspec factory-host-ports, D4).
+   */
+  dependencies: IssueDependencies | null;
+  /** Swap an issue's label: `remove` is taken off, `add` put on. */
+  relabelIssue(
+    reader: FactoryRepoReader,
+    issueNumber: number,
+    labels: { remove?: string; add?: string },
+  ): ResultAsync<void, HostCallError>;
+  /** An issue's title, body and comments, for a read-only role (it has no network). */
+  issueText(
+    reader: FactoryRepoReader,
+    issueNumber: number,
+  ): ResultAsync<FactoryIssueText, HostCallError>;
+  /** Comment on an issue, as the factory. */
+  commentOnIssue(
+    reader: FactoryRepoReader,
+    issueNumber: number,
+    body: string,
+  ): ResultAsync<void, HostCallError>;
+  /**
+   * Open an issue, with the credential capped by `reader.ownerId`'s own access
+   * (the person who asked for it). Absent in fakes that never open one.
+   */
+  createIssue?(
+    reader: FactoryRepoReader,
+    issue: { title: string; body: string; labels?: string[] },
+  ): ResultAsync<{ number: number; url: string }, HostCallError>;
+  /**
+   * Close an issue as completed (or as `reason`), with the credential capped
+   * by `reader.ownerId`'s own access. Absent in fakes that never close one.
+   */
+  closeIssue?(
+    reader: FactoryRepoReader,
+    issueNumber: number,
+    reason?: 'completed' | 'not_planned',
+  ): ResultAsync<void, HostCallError>;
+}

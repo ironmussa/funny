@@ -22,7 +22,12 @@ import type { StepCapabilities } from '../factory-step-capabilities/index.js';
 import type { ActionCore } from './core.js';
 import type { createMergeHolds } from './holds.js';
 import type { createProofGate } from './proof.js';
-import { MAX_STALE_MERGES, MERGE_HOLD_REASONS, PROOF_NOT_CONFIGURED } from './shared.js';
+import {
+  hostQueueRequired,
+  MAX_STALE_MERGES,
+  MERGE_HOLD_REASONS,
+  PROOF_NOT_CONFIGURED,
+} from './shared.js';
 
 /** What the merge step reads of the rest of the provider. */
 interface MergeStepLinks {
@@ -198,7 +203,7 @@ export function createMergeStep(
     // change on the current base and merges it, batching what it holds: the
     // factory enqueues and follows. A batch the gate gathered goes back to
     // wait, each member to enqueue itself.
-    const queue = await port.mergeQueueRequired(pr, head.value.baseRef);
+    const queue = await hostQueueRequired(port, pr, head.value.baseRef);
     if (queue.isErr()) {
       return { ok: false, error: queue.error.message, metadata: { kind: queue.error.kind } };
     }

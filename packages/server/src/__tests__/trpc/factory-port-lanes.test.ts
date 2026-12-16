@@ -84,15 +84,15 @@ function makeFakeGithub(
     pullRequests: { prState: () => okAsync('open') } as never,
     // Only the rewrite is read here; the description's sources are unreadable.
     laneReports: () => ({
-      pullRequest: () => errAsync({ message: 'not read here' }),
+      pullRequest: () => errAsync({ kind: 'transient' as const, message: 'not read here' }),
       setPullRequestBody: (number, body) => {
         rewritten.push({ number, body });
         return okAsync(undefined);
       },
-      changedFiles: () => errAsync({ message: 'not read here' }),
-      pickPairs: () => errAsync({ message: 'not read here' }),
-      commitPatch: () => errAsync({ message: 'not read here' }),
-      checkRuns: () => errAsync({ message: 'not read here' }),
+      changedFiles: () => errAsync({ kind: 'transient' as const, message: 'not read here' }),
+      pickPairs: () => errAsync({ kind: 'transient' as const, message: 'not read here' }),
+      commitPatch: () => errAsync({ kind: 'transient' as const, message: 'not read here' }),
+      checkRuns: () => errAsync({ kind: 'transient' as const, message: 'not read here' }),
     }),
   };
 

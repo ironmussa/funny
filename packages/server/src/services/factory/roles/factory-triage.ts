@@ -61,7 +61,7 @@ import type { ActionResult, TriageOpts } from '@funny/workflows/compiler';
 import { err, ok, type Result } from 'neverthrow';
 
 import { log } from '../../../lib/logger.js';
-import { issueInputs, issueInstruction, type FactoryIssueText } from '../github/index.js';
+import { issueInputs, issueInstruction, type FactoryIssueText } from '../host/index.js';
 import {
   READ_ONLY_SHELL_RULE,
   type RoleAnswer,

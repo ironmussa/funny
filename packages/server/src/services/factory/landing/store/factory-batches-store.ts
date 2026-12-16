@@ -9,7 +9,6 @@
  * tables, written with compare-and-set. The only file of the `landing` module
  * that reads the database.
  */
-import type { FailingCheck } from '@funny/core/github-app';
 import { errorMessage } from '@funny/shared/errors';
 import { parseStoredJson } from '@funny/shared/json-validation';
 import { and, asc, desc, eq, inArray, isNotNull, isNull, sql } from 'drizzle-orm';
@@ -18,6 +17,7 @@ import { z } from 'zod';
 
 import { db } from '../../../../db/index.js';
 import { factoryBatchAttempts, factoryBatches } from '../../../../db/schema.js';
+import type { FailingCheck } from '../../host/index.js';
 import {
   BATCH_STATES,
   BATCH_TRANSITIONS,

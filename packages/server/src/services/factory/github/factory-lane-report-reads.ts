@@ -15,30 +15,7 @@
 import type { GithubCallError, RepoGithub } from '@funny/core/github-app';
 import { okAsync, ResultAsync } from 'neverthrow';
 
-/** A file a finish pull request changes. */
-export interface LaneChangedFile {
-  path: string;
-  additions: number;
-  deletions: number;
-}
-
-/** A commit of the finish branch that carries a lane commit (its `-x` line). */
-export interface LanePickPair {
-  /** The commit on the finish branch. */
-  sha: string;
-  /** The lane commit it carries. */
-  carries: string;
-  title: string;
-}
-
-/** One check of a commit, as GitHub's check runs report it. */
-export interface LaneCheckRun {
-  name: string;
-  /** `queued`, `in_progress` or `completed`. */
-  status: string;
-  /** Set once completed: `success`, `failure`, `skipped`, `neutral`, `cancelled`, `timed_out`… */
-  conclusion: string | null;
-}
+import type { LaneChangedFile, LaneCheckRun, LanePickPair } from '../host/index.js';
 
 interface RestCompare {
   commits: Array<{ sha: string; commit: { message: string } }>;
@@ -150,5 +127,3 @@ export function createFactoryLaneReportReads(repo: string, github: RepoGithub) {
     },
   };
 }
-
-export type FactoryLaneReportReads = ReturnType<typeof createFactoryLaneReportReads>;

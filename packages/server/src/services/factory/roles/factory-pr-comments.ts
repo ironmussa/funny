@@ -25,11 +25,11 @@
  *   the member is told.
  */
 
-import type { PullRequestComment } from '@funny/core/github-app';
 import type { FactoryContract } from '@funny/shared/contracts/factory';
 import type { Result } from 'neverthrow';
 import { z } from 'zod';
 
+import type { PullRequestComment } from '../host/index.js';
 import {
   READ_ONLY_SHELL_RULE,
   type RoleAgent,

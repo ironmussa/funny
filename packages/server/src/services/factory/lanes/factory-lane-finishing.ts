@@ -42,7 +42,7 @@ import type {
   FactoryLaneReportReads,
   FactoryRepoReader,
   LaneOwnCommit,
-} from '../github/index.js';
+} from '../host/index.js';
 import { stepEachActiveLane } from './factory-lane-each.js';
 import { gatherFinishReport, renderFinishBody } from './factory-lane-finish-report.js';
 import type { LaneSyncDeps } from './factory-lane-sync.js';

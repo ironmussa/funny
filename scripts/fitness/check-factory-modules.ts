@@ -12,6 +12,9 @@
  *    import counts. The table has no cycle besides the declared `EXCEPTIONS`.
  *  - A module imports the server's database layer and other services only as
  *    its entry allows.
+ *  - Only the host's adapter (`github`) knows the host (openspec
+ *    `factory-host-ports`): no other module imports `@funny/core/github-app`
+ *    (a type-only import counts) or names a `Github…` identifier. No exception.
  *
  * Tests (`__tests__`) are exempt. They exercise internals directly.
  *
@@ -25,7 +28,7 @@ import { existsSync, readdirSync, readFileSync, statSync } from 'node:fs';
 import { join, posix, relative } from 'node:path';
 
 import { importsOf } from './imports-of';
-import { walkSources } from './walk-sources';
+import { stripComments, walkSources } from './walk-sources';
 
 const ROOT = join(import.meta.dir, '..', '..');
 const SERVER_SRC = 'packages/server/src';
@@ -49,10 +52,11 @@ export interface ModuleTable {
 
 /** The factory's modules and what each may import. Leaves first. */
 export const MODULES: ModuleTable = {
-  'test-guard': { imports: [], db: false, services: [] },
+  host: { imports: [], db: false, services: [] },
+  'test-guard': { imports: ['host'], db: false, services: [] },
   definition: { imports: [], db: false, services: [] },
   github: {
-    imports: [],
+    imports: ['host'],
     db: false,
     services: ['activities', 'github-app', 'runner-thread-launcher', 'thread-sandboxes'],
   },
@@ -67,9 +71,9 @@ export const MODULES: ModuleTable = {
     db: false,
     services: ['runner-access', 'runner-thread-launcher'],
   },
-  flow: { imports: ['github', 'definition'], db: false, services: [] },
+  flow: { imports: ['host', 'definition'], db: false, services: [] },
   'flow-setup': {
-    imports: ['flow', 'runner-jobs'],
+    imports: ['host', 'flow', 'runner-jobs'],
     db: true,
     services: [
       'activities',
@@ -79,11 +83,11 @@ export const MODULES: ModuleTable = {
       'thread-workspace-cleanup',
     ],
   },
-  landing: { imports: ['github'], db: false, dbOnly: ['store/'], services: [] },
-  proof: { imports: ['github', 'runner-jobs'], db: false, services: [] },
-  lanes: { imports: ['github', 'runner-jobs'], db: true, services: ['activities'] },
+  landing: { imports: ['host'], db: false, dbOnly: ['store/'], services: [] },
+  proof: { imports: ['host', 'runner-jobs'], db: false, services: [] },
+  lanes: { imports: ['host', 'runner-jobs'], db: true, services: ['activities'] },
   settings: {
-    imports: ['github', 'runs', 'lanes', 'flow', 'definition'],
+    imports: ['host', 'runs', 'lanes', 'flow', 'definition'],
     db: true,
     services: ['activities', 'project-access', 'schedules'],
   },
@@ -92,7 +96,7 @@ export const MODULES: ModuleTable = {
     imports: [
       'test-guard',
       'role-runner',
-      'github',
+      'host',
       'runs',
       'runner-jobs',
       'flow',
@@ -105,12 +109,13 @@ export const MODULES: ModuleTable = {
     db: true,
     services: ['*'],
   },
-  admission: { imports: ['github', 'runs', 'roles', 'settings'], db: false, services: [] },
+  admission: { imports: ['host', 'runs', 'roles', 'settings'], db: false, services: [] },
   engine: {
     imports: [
       'test-guard',
       'admission',
       'role-runner',
+      'host',
       'github',
       'runs',
       'gates',
@@ -260,6 +265,52 @@ function rootEntries(): string[] {
     .filter((entry) => entry.endsWith('/') || /\.(ts|tsx)$/.test(entry));
 }
 
+/** The module that adapts the factory's host: the only one that may know it. */
+const HOST_ADAPTER = 'github';
+/** The host's client package. */
+const HOST_CLIENT = '@funny/core/github-app';
+const HOST_NAME = /\bGithub[A-Z]\w*/g;
+const TEST_FILE = /\.test$/;
+
+/** String and template literals blanked out, line count kept: what is left is code. */
+const stripStrings = (source: string) =>
+  source.replace(/'(?:[^'\\\n]|\\.)*'|"(?:[^"\\\n]|\\.)*"|`(?:[^`\\]|\\.)*`/g, (text) =>
+    text.replace(/[^\n]/g, ' '),
+  );
+
+/**
+ * Where a factory file outside the host's adapter knows the host: an import
+ * of the host's client package, or an identifier named after the host. Test
+ * files are exempt, as they are for the module rules.
+ */
+export function hostLeaks(
+  from: Place,
+  source: string,
+): Array<{ reason: string; line: number; text: string }> {
+  if (from.kind !== 'module' || from.module === HOST_ADAPTER || TEST_FILE.test(from.file)) {
+    return [];
+  }
+  const leaks: Array<{ reason: string; line: number; text: string }> = [];
+  for (const { spec, line } of importsOf(source)) {
+    if (spec === HOST_CLIENT || spec.startsWith(`${HOST_CLIENT}/`)) {
+      leaks.push({
+        reason: `${from.module} must not import ${HOST_CLIENT}: use the host module's types`,
+        line,
+        text: spec,
+      });
+    }
+  }
+  const code = stripStrings(stripComments(source));
+  for (const match of code.matchAll(HOST_NAME)) {
+    leaks.push({
+      reason: `${from.module} must not name a host-specific identifier`,
+      line: code.slice(0, match.index).split('\n').length,
+      text: match[0],
+    });
+  }
+  return leaks;
+}
+
 if (import.meta.main) {
   const violations: string[] = tableProblems().map((p) => `[table] ${p}`);
 
@@ -281,7 +332,11 @@ if (import.meta.main) {
   for (const file of walkSources(join(ROOT, SERVER_SRC))) {
     const rel = relative(ROOT, file).split('\\').join('/');
     const from = placeOf(rel);
-    for (const { spec, line } of importsOf(readFileSync(file, 'utf8'))) {
+    const source = readFileSync(file, 'utf8');
+    for (const leak of hostLeaks(from, source)) {
+      violations.push(`[${leak.reason}] ${rel}:${leak.line}  ${leak.text}`);
+    }
+    for (const { spec, line } of importsOf(source)) {
       const to = targetOf(rel, spec);
       const reason = classify(from, to);
       if (!reason) continue;

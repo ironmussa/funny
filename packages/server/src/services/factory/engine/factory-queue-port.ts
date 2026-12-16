@@ -12,7 +12,6 @@
  * its own run. Every host call about a member uses its enabler's token.
  */
 
-import type { IntegrationProvider } from '@funny/core/github-app';
 import {
   FACTORY_RUN_REASON_TEXT,
   HIGH_RISK_HOLD,
@@ -21,7 +20,8 @@ import {
 } from '@funny/shared/contracts/factory';
 
 import { log } from '../../../lib/logger.js';
-import { prNumberOf } from '../github/index.js';
+import { prNumberOf } from '../host/index.js';
+import type { FactoryLandingHost } from '../host/index.js';
 import {
   createBatchLeader,
   type FactoryBatchesRepository,
@@ -45,7 +45,7 @@ export interface FactoryQueuePortDeps {
   factory(factoryId: string): Promise<WatchedFactory | null>;
   /** Write a member's run (only while it is in flight). */
   record(runId: string, input: UpdateRunInput): Promise<void>;
-  integrationFor(owner: { userId: string; projectId: string }): IntegrationProvider;
+  integrationFor(owner: { userId: string; projectId: string }): FactoryLandingHost;
   /**
    * The default branch's GitHub Actions workflow files, as the leader's
    * enabler reads them; null when they cannot be read.

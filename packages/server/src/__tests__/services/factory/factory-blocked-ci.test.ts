@@ -11,15 +11,15 @@ import { CI_BLOCKED_REASON, CI_COMMIT_CHECKED } from '@funny/shared/ci-blocked-c
 import { errAsync, okAsync } from 'neverthrow';
 
 import {
-  blockedByGithubLimit,
-  blockedAtHead,
-  nextBlockedCiStep,
-  RERUN_INTERVAL_MS,
-} from '../../../services/factory/github/factory-blocked-ci.js';
-import {
   createFactoryPullRequests,
   workflowRunIdOf,
 } from '../../../services/factory/github/factory-pull-requests.js';
+import {
+  blockedByHostLimit,
+  blockedAtHead,
+  nextBlockedCiStep,
+  RERUN_INTERVAL_MS,
+} from '../../../services/factory/host/blocked-ci.js';
 import { fakeFetch } from '../../helpers/builders-services.js';
 
 const SHA = '10af8c80c2ac4df6a5857b0cd4a9c59ea8cb99e8';
@@ -47,10 +47,10 @@ const step = (ci: CiState, over: Partial<Parameters<typeof nextBlockedCiStep>[0]
 
 describe('blocked CI recovery', () => {
   test('only takes runs blocked by a GitHub limit, with the commit they checked', () => {
-    expect(blockedByGithubLimit(budgetReason)).toEqual({ commit: SHA });
-    expect(blockedByGithubLimit(statusErrorReason)).toBeNull();
-    expect(blockedByGithubLimit('Failing checks: build')).toBeNull();
-    expect(blockedByGithubLimit(null)).toBeNull();
+    expect(blockedByHostLimit(budgetReason)).toEqual({ commit: SHA });
+    expect(blockedByHostLimit(statusErrorReason)).toBeNull();
+    expect(blockedByHostLimit('Failing checks: build')).toBeNull();
+    expect(blockedByHostLimit(null)).toBeNull();
   });
 
   test('re-runs checks still blocked by a limit, at once and then every interval', () => {

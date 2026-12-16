@@ -74,7 +74,7 @@ function providerWith(pullRequests: Partial<PullRequestsPort>, over: Partial<Pro
       branchAhead: () => okAsync(true),
       commentOnIssue: (_reader, number, body) => {
         if (commentError) {
-          return errAsync({ kind: 'github-error' as const, message: commentError });
+          return errAsync({ kind: 'transient' as const, message: commentError });
         }
         posted.push({ number, body });
         return okAsync(undefined);
@@ -88,9 +88,11 @@ function providerWith(pullRequests: Partial<PullRequestsPort>, over: Partial<Pro
         updateBranch: () => okAsync({ kind: 'updating' as const }),
         commitParents: () => okAsync([]),
         baseChanges: () => okAsync({ commits: [], files: [] }),
-        mergeQueueRequired: () => okAsync(false),
-        enqueue: () => okAsync({ kind: 'queued' as const }),
-        queueState: () => okAsync({ kind: 'merged' as const, position: null }),
+        queue: {
+          required: () => okAsync(false),
+          enqueue: () => okAsync({ kind: 'queued' as const }),
+          state: () => okAsync({ kind: 'merged' as const, position: null }),
+        },
         pullHead: () => okAsync({ sha: 'sha-1', baseRef: 'main', autoMerge: false }),
         publishProofCheck: () => okAsync(undefined),
         ciState: () => okAsync({ kind: 'green' as const }),
@@ -1180,15 +1182,17 @@ describe('merge brings the branch up to date with its base first', () => {
           return okAsync({ kind: 'updating' as const });
         },
         commitParents: (_pr, sha) => okAsync(script.parents?.[sha] ?? []),
-        mergeQueueRequired: () => okAsync(script.queue !== undefined),
-        enqueue: (_pr, sha) => {
-          enqueued.push(sha);
-          events.push('enqueue');
-          return okAsync(script.queue?.enqueue ?? { kind: 'queued' as const });
-        },
-        queueState: () => {
-          events.push('queue-read');
-          return okAsync({ kind: script.queue?.state ?? 'merged', position: null });
+        queue: {
+          required: () => okAsync(script.queue !== undefined),
+          enqueue: (_pr, sha) => {
+            enqueued.push(sha);
+            events.push('enqueue');
+            return okAsync(script.queue?.enqueue ?? { kind: 'queued' as const });
+          },
+          state: () => {
+            events.push('queue-read');
+            return okAsync({ kind: script.queue?.state ?? 'merged', position: null });
+          },
         },
         baseChanges: () =>
           okAsync({

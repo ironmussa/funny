@@ -40,7 +40,7 @@ import { errorMessage } from '@funny/shared/errors';
 import { err, ok, type Result } from 'neverthrow';
 
 import { log } from '../../../lib/logger.js';
-import { issueInputs, issueInstruction, type FactoryIssueText } from '../github/index.js';
+import { issueInputs, issueInstruction, type FactoryIssueText } from '../host/index.js';
 import { READ_ONLY_SHELL_RULE, type RoleRequest, type RoleRunner } from '../role-runner/index.js';
 import type {
   createFactoryRunsRepository,

@@ -12,7 +12,7 @@
 import type { FactoryTriage } from '@funny/shared/contracts/factory';
 import { err, ok, type Result } from 'neverthrow';
 
-import type { FactoryRepoReader } from '../github/index.js';
+import type { FactoryRepoReader } from '../host/index.js';
 import {
   announceSplit,
   type FactorySplitDeps,

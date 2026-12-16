@@ -8,8 +8,8 @@ import { beforeEach, describe, expect, test } from 'bun:test';
 import type { CiState } from '@funny/core/github-app';
 import { errAsync, okAsync } from 'neverthrow';
 
-import { RERUN_INTERVAL_MS } from '../../../services/factory/github/factory-blocked-ci.js';
 import type { FactoryMergeOutcome } from '../../../services/factory/github/factory-pull-requests.js';
+import { RERUN_INTERVAL_MS } from '../../../services/factory/host/blocked-ci.js';
 import {
   createLaneSync,
   LANE_SYNC_LIMIT_WAIT_MS,
@@ -465,7 +465,13 @@ describe('a lane sync', () => {
   test('GitHub unreadable: the lane stays where it is', async () => {
     const { deps } = world();
     const sync = createLaneSync(
-      { ...deps, branches: { ...deps.branches, branchHead: () => errAsync({ message: '502' }) } },
+      {
+        ...deps,
+        branches: {
+          ...deps.branches,
+          branchHead: () => errAsync({ kind: 'transient' as const, message: '502' }),
+        },
+      },
       { factoryId, reader: { repo: 'o/r', ownerId: 'alice', projectId: 'p1' } },
     );
     await sync.tick();

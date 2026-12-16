@@ -1,16 +1,17 @@
 /**
- * An in-memory host for the factory's merge queue (`IntegrationProvider`): a
+ * An in-memory host for the factory's merge queue (`FactoryLandingHost`): a
  * commit is the set of pull request heads merged into it, so a test decides
  * a commit's CI from what it contains (a culprit, two members that clash, a
  * flake). Records every merge and with whose token it was made.
  */
+import { okAsync } from 'neverthrow';
+
 import type {
   BranchRules,
   CiState,
-  IntegrationProvider,
+  FactoryLandingHost,
   MergeRefResult,
-} from '@funny/core/github-app';
-import { okAsync } from 'neverthrow';
+} from '../../services/factory/host/index.js';
 
 export interface FakeHostOptions {
   /** The base branch's rules (default: nothing required, up to date unknown). */
@@ -27,7 +28,7 @@ export interface FakeHostOptions {
 
 export interface FakeHost {
   /** The provider with `userId`'s token. */
-  as(userId: string): IntegrationProvider;
+  as(userId: string): FactoryLandingHost;
   branches: Map<string, string>;
   /** Pull request number → its head. */
   heads: Map<number, string>;
@@ -68,7 +69,7 @@ export function createFakeHost(options: FakeHostOptions = {}): FakeHost {
       branches.set(name, commit([...contentOf(branches.get(name)!), head]));
     },
     as(userId) {
-      const provider: IntegrationProvider = {
+      const provider: FactoryLandingHost = {
         branchRules: () =>
           okAsync(options.rules?.() ?? { mergeQueue: false, requiredChecks: [], upToDate: null }),
         branchHead: (_repo, branch) => okAsync(branches.get(branch) ?? 'B0'),

@@ -66,7 +66,7 @@ describe('factory over tRPC', () => {
       listDefaultBranchDir: () => okAsync([]),
       relabelIssue: () => okAsync(undefined),
       commentOnIssue: () => okAsync(undefined),
-      getIssue: () => errAsync({ message: 'not found', status: 404 }),
+      getIssue: () => errAsync({ kind: 'not-found' as const, message: 'not found' }),
       issueText: () => okAsync({ title: 'Issue', body: '', comments: [] }),
     };
     return startFactoryWatcher({

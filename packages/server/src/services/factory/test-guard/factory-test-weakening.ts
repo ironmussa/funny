@@ -15,7 +15,7 @@
  * not checked.
  */
 
-import type { PullRequestFile, PullRequestFiles } from '@funny/core/github-app';
+import type { PullRequestFile, PullRequestFiles } from '../host/index.js';
 
 export type TestWeakeningKind =
   | 'test-file-removed'

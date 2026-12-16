@@ -20,7 +20,7 @@ import { useRunnerStatusStore } from '@/stores/runner-status-store';
 import { agentActivityLabel } from './agent-activity-label';
 import { AgentResultCard, AgentInterruptedCard, AgentStoppedCard } from './AgentStatusCards';
 import { AgentWorkingIndicator, useElapsedMs } from './AgentWorkingIndicator';
-import { CommandWaiting, useRunningThreadJobs } from './CommandWaiting';
+import { CommandWaiting, useRunningThreadJobs, useShownThreadJobs } from './CommandWaiting';
 import { formatDuration } from './format-duration';
 import {
   CodexSdkApprovalUnavailableCard,
@@ -257,6 +257,7 @@ export function MessageStreamStatusTail(props: MessageStreamStatusTailProps) {
   // latest user message (which may be long before, or after, the command).
   const workingSince = waitsForJob ? oldestStart(waitingJobs) : turnStartedAt;
   const workingLabel = useWorkingLabel(isRunning, copyThreadId, t);
+  const shownJobs = useShownThreadJobs(copyThreadId);
 
   return (
     <>
@@ -268,7 +269,9 @@ export function MessageStreamStatusTail(props: MessageStreamStatusTailProps) {
 
       {status === 'waiting' && <WaitingStatus {...props} />}
 
-      {waitsForJob && <CommandWaiting jobs={waitingJobs} />}
+      {/* Every running command sits at the end of the thread, also while the
+          agent's turn is open: its card in the stream scrolls away. */}
+      {shownJobs.length > 0 && <CommandWaiting jobs={shownJobs} />}
 
       <EndedStatus {...props} waitsForJob={waitsForJob} sendContinue={sendContinue} />
     </>

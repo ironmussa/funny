@@ -12,6 +12,7 @@ import { seedBackgroundActivity } from '@/data/background/testing';
 import { jobsApi } from '@/lib/api/jobs';
 import { useAgentActivityStore } from '@/stores/agent-activity-store';
 import { useAgentStartupStore } from '@/stores/agent-startup-store';
+import { markTurnEnded, markTurnOpen } from '@/stores/open-turn-store';
 import { useRunnerStatusStore } from '@/stores/runner-status-store';
 
 const render = (ui: ReactElement) => rtlRender(<TooltipProvider>{ui}</TooltipProvider>);
@@ -453,6 +454,59 @@ describe('a thread whose background command is still running', () => {
       expect(screen.getByText('thread.agentWorking')).toBeInTheDocument();
       expect(screen.getByTestId('command-waiting')).toBeInTheDocument();
     } finally {
+      reads.mockRestore();
+      seedBackgroundActivity({});
+    }
+  });
+
+  test('while the turn of the agent is open, the running command still shows at the end', () => {
+    const reads = spyOn(jobsApi, 'readLog').mockImplementation(() =>
+      okAsync({ output: '', offset: 0, size: 0, status: 'running', exitCode: null }),
+    );
+    seedBackgroundActivity({ jobs: [runningJob] });
+    markTurnOpen('thread-1');
+    try {
+      render(
+        <MemoryRouter>
+          <MessageStreamStatusTail
+            {...baseProps}
+            status="running"
+            isRunning
+            copyThreadId="thread-1"
+          />
+        </MemoryRouter>,
+      );
+      expect(screen.getByText('thread.agentWorking')).toBeInTheDocument();
+      expect(screen.getByTestId('command-waiting-job-1')).toBeInTheDocument();
+    } finally {
+      markTurnEnded('thread-1');
+      reads.mockRestore();
+      seedBackgroundActivity({});
+    }
+  });
+
+  test('the agent own background task (a Bash in the background) shows at the end too', () => {
+    const reads = spyOn(jobsApi, 'readLog').mockImplementation(() =>
+      okAsync({ output: '', offset: 0, size: 0, status: 'running', exitCode: null }),
+    );
+    seedBackgroundActivity({ jobs: [{ ...runningJob, kind: 'agent_task', pid: null }] });
+    markTurnOpen('thread-1');
+    try {
+      render(
+        <MemoryRouter>
+          <MessageStreamStatusTail
+            {...baseProps}
+            status="running"
+            isRunning
+            copyThreadId="thread-1"
+          />
+        </MemoryRouter>,
+      );
+      expect(screen.getByTestId('command-waiting-job-1')).toBeInTheDocument();
+      // It holds nothing: its agent waits for it, so there is no wait to stop.
+      expect(screen.queryByTestId('command-waiting-release-job-1')).toBeNull();
+    } finally {
+      markTurnEnded('thread-1');
       reads.mockRestore();
       seedBackgroundActivity({});
     }

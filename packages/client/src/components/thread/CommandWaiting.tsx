@@ -1,4 +1,5 @@
 import type { Job } from '@funny/shared';
+import { jobHoldsThread } from '@funny/shared/job-kinds';
 import { SkipForward, SquareTerminal } from 'lucide-react';
 import { useMemo } from 'react';
 import { useTranslation } from 'react-i18next';
@@ -8,7 +9,7 @@ import { releaseJob } from '@/data/background/actions';
 import { useJobLastLine, useThreadJobsById } from '@/data/background/hooks';
 import { useTerminalScope } from '@/hooks/use-terminal-scope';
 import { openJobLogTerminal } from '@/lib/open-terminal-tab';
-import { selectHoldingJobsForThread } from '@/lib/watcher-utils';
+import { selectHoldingJobsForThread, selectRunningJobsForThread } from '@/lib/watcher-utils';
 
 import { CommandCard } from '../tool-cards/CommandCard';
 import { useElapsedMs } from './AgentWorkingIndicator';
@@ -23,6 +24,23 @@ export function useRunningThreadJobs(threadId: string | undefined): Job[] {
   const jobsById = useThreadJobsById(threadId ?? '');
   return useMemo(
     () => (threadId ? selectHoldingJobsForThread(jobsById, threadId) : []),
+    [jobsById, threadId],
+  );
+}
+
+/**
+ * The thread's running commands shown at the end of its conversation: the
+ * holding ones and the agent's own background tasks (`agent_task`, a Bash
+ * with `run_in_background`), whose card in the stream scrolls away. Services
+ * are left out, as everywhere the thread's work is shown.
+ */
+export function useShownThreadJobs(threadId: string | undefined): Job[] {
+  const jobsById = useThreadJobsById(threadId ?? '');
+  return useMemo(
+    () =>
+      threadId
+        ? selectRunningJobsForThread(jobsById, threadId).filter((job) => job.kind !== 'service')
+        : [],
     [jobsById, threadId],
   );
 }
@@ -76,15 +94,18 @@ function JobWaitingCard({ job }: { job: Job }) {
             <SquareTerminal className="icon-xs" />
           </TooltipIconButton>
           {/* An agent may start an emulator or a server as a command: the thread
-              would wait for it until it is closed. It keeps running. */}
-          <TooltipIconButton
-            tooltip={t('thread.stopWaitingForCommand')}
-            aria-label={t('thread.stopWaitingForCommand')}
-            onClick={() => void releaseJob(job.id)}
-            data-testid={`command-waiting-release-${job.id}`}
-          >
-            <SkipForward className="icon-xs" />
-          </TooltipIconButton>
+              would wait for it until it is closed. It keeps running. The agent's
+              own task holds nothing: its agent waits for it. */}
+          {jobHoldsThread(job) && (
+            <TooltipIconButton
+              tooltip={t('thread.stopWaitingForCommand')}
+              aria-label={t('thread.stopWaitingForCommand')}
+              onClick={() => void releaseJob(job.id)}
+              data-testid={`command-waiting-release-${job.id}`}
+            >
+              <SkipForward className="icon-xs" />
+            </TooltipIconButton>
+          )}
         </>
       }
     />

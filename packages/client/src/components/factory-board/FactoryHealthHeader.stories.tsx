@@ -61,40 +61,47 @@ export const Figures: Story = {
   },
 };
 
+type FactorySettingsSeed = Parameters<typeof seedFactorySettings>[1];
+
+/** A running factory's settings, without incident or block. */
+const SETTINGS = {
+  projectId: 'p1',
+  enabled: true,
+  mode: 'automatic',
+  label: 'factory',
+  flowName: 'issue-to-merge',
+  maxConcurrent: 4,
+  autoMerge: 'low_risk',
+  sensitivePaths: [],
+  sizeGateEnabled: false,
+  maxLowRiskLines: 400,
+  approvalAdjustMaxLines: 0,
+  sizeIgnoredPaths: [],
+  overlapIgnoredPaths: [],
+  stageLimits: {},
+  stepOverrides: {},
+  stageAgents: {},
+  batch: { size: 5, waitSeconds: 60 },
+  dependencies: 'wait',
+  tooBig: 'ask',
+  commitSpecPath: '',
+  holdPathsAwaitingApproval: false,
+  prComments: false,
+  prCommentBots: [],
+  prCommentsSince: null,
+  baseBranch: '',
+  laneLabelPrefix: 'feature:',
+  laneBranchPrefix: 'feature/',
+  laneFinishBranch: '',
+  blockedReason: null,
+  updatedAt: ago(1),
+} satisfies Partial<FactorySettingsSeed>;
+
 export const WithIncident: Story = {
   args: { runs: RUNS, now: NOW },
   render: (args) => {
     seedFactorySettings('p1', {
-      projectId: 'p1',
-      enabled: true,
-      mode: 'automatic',
-      label: 'factory',
-      flowName: 'issue-to-merge',
-      maxConcurrent: 4,
-      autoMerge: 'low_risk',
-      sensitivePaths: [],
-      sizeGateEnabled: false,
-      maxLowRiskLines: 400,
-      approvalAdjustMaxLines: 0,
-      sizeIgnoredPaths: [],
-      overlapIgnoredPaths: [],
-      stageLimits: {},
-      stepOverrides: {},
-      stageAgents: {},
-      batch: { size: 5, waitSeconds: 60 },
-      dependencies: 'wait',
-      tooBig: 'ask',
-      commitSpecPath: '',
-      holdPathsAwaitingApproval: false,
-      prComments: false,
-      prCommentBots: [],
-      prCommentsSince: null,
-      baseBranch: '',
-      laneLabelPrefix: 'feature:',
-      laneBranchPrefix: 'feature/',
-      laneFinishBranch: '',
-      blockedReason: null,
-      updatedAt: ago(1),
+      ...SETTINGS,
       incident: {
         id: 'i1',
         repo: 'acme/app',
@@ -123,5 +130,23 @@ export const WithIncident: Story = {
     await expect(
       await within(canvasElement).findByTestId('factory-view-incident-p1'),
     ).toBeInTheDocument();
+  },
+};
+
+export const Blocked: Story = {
+  args: { runs: RUNS, now: NOW },
+  render: (args) => {
+    seedFactorySettings('p1', {
+      ...SETTINGS,
+      blockedReason:
+        "Your factory for this project runs in a sandbox, and sandboxes cannot start now: Sandboxes install the runner from the server's commit, and the local commit a10735ff0 is not pushed: push it to https://github.com/ironmussa/funny.git (or set FUNNY_BUILD_COMMIT to a pushed commit).",
+      incident: null,
+    });
+    return <FactoryIncidentBanners runs={args.runs} />;
+  },
+  play: async ({ canvasElement }) => {
+    await expect(
+      await within(canvasElement).findByTestId('factory-view-blocked-p1'),
+    ).toHaveTextContent('a10735ff0 is not pushed');
   },
 };

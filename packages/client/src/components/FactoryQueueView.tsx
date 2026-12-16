@@ -686,7 +686,7 @@ export function FactoryQueueView() {
   return (
     <div className="flex h-full min-w-0 flex-1 flex-col" data-testid="factory-view">
       <FactoryQueueHeader projects={projects} />
-      <FactoryIncidentBanners runs={all} />
+      <FactoryIncidentBanners runs={all} projectId={singleProjectId} />
       <FactoryQueueToolbar {...toolbar} {...counts} runs={all} shown={shown} total={all.length} />
       <FactoryQueueContent
         runs={runs}

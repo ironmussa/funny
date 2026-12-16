@@ -100,6 +100,17 @@ async function resolveRunnerLink(
   );
 }
 
+/**
+ * Why no sandbox of this server can install its runner right now (the server's
+ * commit is not pushed, or no build commit is configured), or null when they
+ * can. Every launch would be refused with this message, so a caller that
+ * launches on its own (the issue factory) checks it first instead of trying.
+ */
+export async function sandboxRunnerBuildUnavailable(): Promise<string | null> {
+  const build = await resolveServerRunnerBuild();
+  return build.isErr() ? build.error.message : null;
+}
+
 export async function prepareSandboxLaunch(
   req: SandboxLaunchRequest,
   ports: SandboxLaunchPorts,

@@ -18,7 +18,7 @@ import {
   type LaunchMode,
 } from './factory-watcher-state.js';
 
-export async function resolveMode(
+async function resolveMode(
   w: FactoryWatcherContext,
   userId: string,
   projectId: string,
@@ -26,6 +26,25 @@ export async function resolveMode(
   const runtime = await (w.deps.resolveRuntime ?? defaultResolveRuntime)(userId, projectId);
   if (runtime === 'local') return 'worktree';
   return runtime === 'sandbox' && !w.deps.launchSandbox ? null : runtime;
+}
+
+/**
+ * Where the factory's threads run, or why they cannot start now. A factory in a
+ * sandbox waits (blocked, admitting nothing) while this server cannot start
+ * sandbox threads or its sandboxes cannot install the runner: every launch
+ * would be refused, and the run would be dropped and admitted again each tick.
+ */
+export async function resolveTargetMode(
+  w: FactoryWatcherContext,
+  userId: string,
+  projectId: string,
+): Promise<{ mode: LaunchMode } | { reason: string }> {
+  const mode = await resolveMode(w, userId, projectId);
+  const inSandbox = 'Your factory for this project runs in a sandbox, and';
+  if (!mode) return { reason: `${inSandbox} this server cannot start sandbox threads.` };
+  const unavailable = mode === 'sandbox' ? await w.deps.sandboxUnavailable?.() : null;
+  if (unavailable) return { reason: `${inSandbox} sandboxes cannot start now: ${unavailable}` };
+  return { mode };
 }
 
 export async function resolveTickDefinition(

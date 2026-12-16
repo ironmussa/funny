@@ -92,7 +92,7 @@ import {
   stopFactoryThreads,
 } from './factory-thread-requests.js';
 import { admitWork } from './factory-watcher-admission.js';
-import { resolveMode, resolveTickDefinition } from './factory-watcher-definition.js';
+import { resolveTargetMode, resolveTickDefinition } from './factory-watcher-definition.js';
 import { reconcileParked } from './factory-watcher-parked.js';
 import {
   cleanupMergedFor,
@@ -820,13 +820,9 @@ async function hasWork(w: FactoryWatcherContext, factory: WatchedFactory): Promi
  * the enabler chose isolation): the factory then waits.
  */
 async function targetOf(w: FactoryWatcherContext, factory: WatchedFactory): Promise<FactoryTarget> {
-  const mode = await resolveMode(w, factory.userId, factory.projectId);
-  if (!mode) {
-    return {
-      reason:
-        'Your factory for this project runs in a sandbox, and this server cannot start sandbox threads.',
-    };
-  }
+  const target = await resolveTargetMode(w, factory.userId, factory.projectId);
+  if ('reason' in target) return target;
+  const { mode } = target;
   const repo = await w.deps.github.resolveRepo(factory.userId, factory.projectId);
   if (!repo) {
     return {

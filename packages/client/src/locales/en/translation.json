@@ -2782,6 +2782,7 @@
     "columns": "Columns",
     "showAllColumns": "Show all columns",
     "details": "Run details",
+    "blockedTitle": "The factory cannot run",
     "health": {
       "inFlight": "In flight",
       "needsPerson": "Need a person",

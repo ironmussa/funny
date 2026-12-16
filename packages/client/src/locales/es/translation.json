@@ -2776,6 +2776,7 @@
     "columns": "Columnas",
     "showAllColumns": "Mostrar todas las columnas",
     "details": "Detalle del run",
+    "blockedTitle": "El factory no puede funcionar",
     "health": {
       "inFlight": "En curso",
       "needsPerson": "Necesitan a alguien",

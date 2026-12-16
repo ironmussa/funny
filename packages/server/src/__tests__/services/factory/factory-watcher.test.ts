@@ -675,6 +675,44 @@ describe('factory watcher', () => {
     expect((await createFactoryRunsRepository().list(factoryId))._unsafeUnwrap()).toEqual([]);
   });
 
+  test('a sandbox factory is blocked, admitting nothing, while sandboxes cannot install the runner', async () => {
+    const factoryId = await enableFactory();
+    const poll = fakePoll();
+    let unavailable: string | null =
+      "Sandboxes install the runner from the server's commit, and the local commit a10735ff0 is not pushed";
+    const sandboxCalls: string[] = [];
+    await startWatcherWithProof({
+      ports,
+      github: fakeGithub('acme/repo', [{ number: 7, title: 'Fix it', url: 'u/7' }]),
+      createPoll: poll.createPoll,
+      launch: fakeLauncher().launch,
+      resolveRuntime: async () => 'sandbox' as const,
+      waitThread: pendingThreads,
+      sandboxUnavailable: async () => unavailable,
+      launchSandbox: async (_userId, body) => {
+        sandboxCalls.push(String(body.title));
+        const id = roleOfThreadTitle(String(body.title)) === 'triage' ? 'tri-s' : 's-1';
+        return ok({ thread: { id }, threadId: id, runnerId: 'sandbox' });
+      },
+    });
+    const blockedReason = async () =>
+      (await createFactorySettingsService().get('alice', 'p1'))._unsafeUnwrap()?.blockedReason;
+
+    await poll.ticks[0]!();
+
+    expect(sandboxCalls).toEqual([]);
+    expect((await createFactoryRunsRepository().list(factoryId))._unsafeUnwrap()).toEqual([]);
+    expect(await blockedReason()).toContain('a10735ff0 is not pushed');
+
+    // Once the commit is pushed, the next tick clears the block and admits the issue.
+    unavailable = null;
+    await poll.ticks[0]!();
+
+    expect(await blockedReason()).toBeNull();
+    const run = await eventually(factoryId, (r) => r.threadIds.length > 0);
+    expect(run.threadIds).toEqual(['s-1']);
+  });
+
   test('does not re-admit an issue that already has an active run', async () => {
     const factoryId = await enableFactory();
     seedThread(testDb.db, { id: 'old', projectId: 'p1', userId: 'alice', status: 'running' });

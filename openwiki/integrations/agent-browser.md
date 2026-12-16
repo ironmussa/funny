@@ -114,6 +114,8 @@ The agent controls a thread session by default. The user takes the page by drivi
 - page-changing tools (`browser_navigate`, `browser_act`, `browser_evaluate`, `browser_resize`, `browser_set_appearance`, `browser_dialog`) fail with `user-has-control`, whose message tells the agent to wait or ask the user in the chat to hand it back;
 - `browser_snapshot`, `browser_status` and `browser_wait_for` keep working.
 
+The agent's first successful tool result after a hand-back starts with a note: when the user had the page (from, to and how long), the page's URL now, and to take a new snapshot (`takeControlNotice`, added in `run` in `browser-tools.ts`). It is said once.
+
 Every change of control invalidates the agent's refs. The runner emits `browser-session:controller`. A pending dialog is shown in the panel with OK / Cancel (and an input for `prompt`), and answered with `browser-session:input { kind: 'dialog', accept, promptText }`. On (re)attach, `ready` is followed by the current controller and any pending dialog, so the panel never shows a stale state.
 
 ## `$BROWSER` bridge (CLI logins)

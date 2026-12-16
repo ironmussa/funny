@@ -315,8 +315,13 @@ describeWithAgentBrowser('agent browser tools (real Chrome, agent-browser engine
       sessionId,
       kind: 'releaseControl',
     });
-    unwrap(await browserNavigate(ctx, { url: `${base}/login` }));
+    const back = allText(unwrap(await browserNavigate(ctx, { url: `${base}/login` })));
     expect(s.controller).toBe('agent');
+    // The first result after the hand-back tells the agent; the next one does not.
+    expect(back).toMatch(/^The user had the browser from .+ and handed it back to you\./);
+    expect(back).toContain('take a new browser_snapshot');
+    const next = allText(unwrap(await browserStatus(ctx)));
+    expect(next).not.toContain('handed it back');
   }, 60_000);
 
   test('the panel can answer a dialog', async () => {
@@ -448,7 +453,8 @@ describeWithAgentBrowser('agent browser tools (real Chrome, agent-browser engine
       allText(
         unwrap(await browserEvaluate(ctx, { expression: "document.getElementById('k').value" })),
       ),
-    ).toBe('"hello wod"');
+      // After the hand-back notice.
+    ).toEndWith('"hello wod"');
     // Ctrl+A selects the whole field.
     await press('a', 'KeyA', 65, 2);
     expect(

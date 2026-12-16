@@ -26,6 +26,7 @@ import { log } from '../../lib/logger.js';
 import { metric } from '../../lib/telemetry.js';
 import { browserHostNote } from '../browser-engine/agent-browser-embedded.js';
 import { browserSessionManager, type BrowserSession } from '../browser-session-manager.js';
+import { takeControlNotice } from '../browser-session/control.js';
 import { downloadNote } from '../browser-session/downloads.js';
 import { hostKindOf } from '../browser-session/session-record.js';
 import { applyScreencast } from '../browser-session/stream-settings.js';
@@ -111,13 +112,31 @@ export function text(value: string): BrowserToolContent {
   return { type: 'text', text: value };
 }
 
+/**
+ * Start the agent's first successful result after the user handed the page
+ * back with how long they had it and where the page is now (`control.ts`).
+ */
+async function withControlNotice(
+  ctx: BrowserToolContext,
+  fn: () => Promise<BrowserToolContent[]>,
+): Promise<BrowserToolContent[]> {
+  const content = await fn();
+  const s = browserSessionManager.findByThread(ctx.userId, ctx.threadId);
+  if (!s?.returnedControl) return content;
+  const url = await pageDriverFor(s)
+    .url()
+    .catch(() => s.url);
+  const notice = takeControlNotice(s, url);
+  return notice ? [text(notice), ...content] : content;
+}
+
 export function run(
   tool: string,
   ctx: BrowserToolContext,
   fn: () => Promise<BrowserToolContent[]>,
 ): ToolResult {
   const started = Date.now();
-  return ResultAsync.fromPromise(fn(), toToolError)
+  return ResultAsync.fromPromise(withControlNotice(ctx, fn), toToolError)
     .map((content) => {
       metric('browser_tool.calls', 1, { type: 'sum', attributes: { tool, outcome: 'ok' } });
       // Downloads that started or ended since the last call (openspec `browser-downloads`).

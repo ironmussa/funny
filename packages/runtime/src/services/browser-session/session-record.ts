@@ -107,8 +107,8 @@ export interface BrowserSession {
    */
   userHeldSince: number;
   /**
-   * The span the user last held the page, once handed back, until the agent
-   * is told.
+   * The span the user last held the page, once handed back, until the agent's
+   * next tool result tells it (`takeControlNotice`).
    */
   returnedControl: { from: number; to: number } | null;
   controller: BrowserController;

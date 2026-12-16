@@ -19,6 +19,7 @@ import {
   panelViewportSize,
   type BrowserSession,
 } from '../../services/browser-session-manager.js';
+import { takeControlNotice } from '../../services/browser-session/control.js';
 import {
   buildAgentBrowserSession,
   buildBrowserSession,
@@ -294,6 +295,19 @@ describe('BrowserSessionManager lifecycle', () => {
     browserSessionManager.control(s, 'hand-back', 9_000);
     expect(s.returnedControl).toEqual({ from: 1_000, to: 9_000 });
     expect(s.userHeldSince).toBe(0);
+  });
+
+  test('the agent is told once, after a hand-back, how long the user had the page', () => {
+    const s = addSession({ sessionId: 'thread:t1', threadId: 't1', owner: 'thread' });
+    expect(takeControlNotice(s, 'https://a.test/')).toBeNull();
+    browserSessionManager.control(s, 'user-drove', Date.UTC(2026, 0, 1, 10, 0, 0));
+    // Not while the user still holds the page.
+    expect(takeControlNotice(s, 'https://a.test/')).toBeNull();
+    browserSessionManager.control(s, 'hand-back', Date.UTC(2026, 0, 1, 10, 2, 5));
+    expect(takeControlNotice(s, 'https://b.test/form')).toBe(
+      'The user had the browser from 2026-01-01T10:00:00.000Z to 2026-01-01T10:02:05.000Z (2 min 5 s) and handed it back to you. The page is now https://b.test/form. It may have changed while they had it: take a new browser_snapshot before you act on it.',
+    );
+    expect(takeControlNotice(s, 'https://b.test/form')).toBeNull();
   });
 
   test('handing back lets the agent act at once', async () => {

@@ -220,7 +220,8 @@ function enhanceStaticHtml(root: HTMLElement, linkBase: string | null): void {
       'rounded',
       'p-2',
       'font-mono',
-      'text-sm',
+      // The chat's code scale: JetBrains Mono at text-sm read as large as the prose.
+      'text-[length:var(--code-font-size)]',
       'leading-relaxed',
     );
     // Apply the highlighted block's box model before the first paint. Language
@@ -231,7 +232,7 @@ function enhanceStaticHtml(root: HTMLElement, linkBase: string | null): void {
       'block',
       'overflow-x-auto',
       'font-mono',
-      'text-sm',
+      'text-[length:var(--code-font-size)]',
       'leading-relaxed',
     );
 

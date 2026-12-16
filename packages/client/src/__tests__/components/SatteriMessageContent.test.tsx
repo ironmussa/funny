@@ -52,6 +52,19 @@ describe('SatteriMessageContent', () => {
     expect(container.querySelector('[data-satteri-pending]')).toBeNull();
   });
 
+  // Regression: code blocks used text-sm, at which JetBrains Mono's lowercase
+  // stood as tall as the prose's, so a block read larger than the text around it.
+  test("a code block uses the chat's code scale, not the prose's", () => {
+    markdown.renderReadyMarkdownToSafeHtml.mockReturnValue(
+      '<pre><code class="language-text">1. La puerta</code></pre>',
+    );
+    const { container } = render(<SatteriMessageContent content={'```text\n1. La puerta\n```'} />);
+    for (const el of [container.querySelector('pre'), container.querySelector('pre code')]) {
+      expect(el?.classList.contains('text-[length:var(--code-font-size)]')).toBe(true);
+      expect(el?.classList.contains('text-sm')).toBe(false);
+    }
+  });
+
   test("resolves relative links against the given basePath (a previewed file's folder)", () => {
     markdown.renderReadyMarkdownToSafeHtml.mockReturnValue(
       '<p><a href="fresh-worktree.md">fresh-worktree</a></p>',
@@ -136,7 +149,13 @@ describe('SatteriMessageContent', () => {
 
     const root = await screen.findByTestId('satteri-markdown');
     const code = root.querySelector('pre > code');
-    expect(code).toHaveClass('hljs', 'block', 'overflow-x-auto', 'font-mono', 'text-sm');
+    expect(code).toHaveClass(
+      'hljs',
+      'block',
+      'overflow-x-auto',
+      'font-mono',
+      'text-[length:var(--code-font-size)]',
+    );
   });
 
   test('uses icons for code-block copy feedback', async () => {

@@ -124,14 +124,18 @@ function HighlightedCode({ code, language }: { code: string; language: string })
   if (html) {
     return (
       <code
-        className="hljs block overflow-x-auto font-mono text-sm leading-relaxed"
+        className="hljs block overflow-x-auto font-mono text-[length:var(--code-font-size)] leading-relaxed"
         dangerouslySetInnerHTML={{ __html: html }}
       />
     );
   }
 
   return (
-    <code className={cn('block bg-muted p-2 rounded text-sm font-mono overflow-x-auto')}>
+    <code
+      className={cn(
+        'block bg-muted p-2 rounded text-[length:var(--code-font-size)] font-mono overflow-x-auto',
+      )}
+    >
       {code}
     </code>
   );
@@ -256,7 +260,10 @@ export const baseMarkdownComponents = {
     const text = extractText(children);
     if (text.includes('\n')) {
       return (
-        <code className="block overflow-x-auto font-mono text-sm leading-relaxed" {...props}>
+        <code
+          className="block overflow-x-auto font-mono text-[length:var(--code-font-size)] leading-relaxed"
+          {...props}
+        >
           {children}
         </code>
       );
@@ -316,7 +323,7 @@ export const baseMarkdownComponents = {
 
     return (
       <div className="group/codeblock relative my-2">
-        <pre className="bg-muted overflow-x-auto rounded p-2 font-mono text-sm leading-relaxed">
+        <pre className="bg-muted overflow-x-auto rounded p-2 font-mono text-[length:var(--code-font-size)] leading-relaxed">
           {label && (
             <div className="text-muted-foreground/80 text-2xs mb-1 tracking-wider uppercase select-none">
               {label}

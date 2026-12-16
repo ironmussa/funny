@@ -28,7 +28,7 @@
 
 ### D1. The runner decides, as a pure function over facts
 
-`services/missing-worktree/state.ts` exports `decideWorktreeState(facts)`, pure and tested as a table. Facts, gathered by `inspectWorktree` (`inspect.ts`) from the project repository:
+`decideWorktreeState(facts)` in `@funny/shared/worktree-state` (shared with the client, which reads the actions of a state from the same module), pure and tested as a table. Facts, gathered by `readThreadWorktreeFacts` (`@funny/core/git`) from the project repository and used by `services/thread-service/worktree-recovery.ts`:
 
 | checkoutExists | branchExists | headCommit | inBase | state                                |
 | -------------- | ------------ | ---------- | ------ | ------------------------------------ |
@@ -50,11 +50,11 @@ Alternative: a `threads.head_sha` column (a migration and a data-channel write p
 
 ### D3. Restore and recover recreate the worktree at the recorded path
 
-`restoreWorktree` (`restore.ts`) re-inspects first and refuses unless the state is `restorable` or recoverable `lost`. For `lost` it first creates the branch at the recorded commit (`git branch <branch> <sha>`, refused if the name exists). It then runs `git worktree prune` (clears only registrations whose folder is gone, the stale one of this path included) and `prepareWorktree` with a new `worktreePath` option that `createWorktree` uses instead of picking one; the path must be inside the project's worktree base and not exist. The thread row is not changed (same path, branch and `sessionId`), so the next follow-up resumes the same session. A branch only on `origin` is checked out as a local branch tracking it.
+`restore` (`worktree-recovery.ts`) re-inspects first and refuses unless the state is `restorable` or recoverable `lost`. For `lost` it first creates the branch at the recorded commit (`git branch <branch> <sha>`, refused if the name exists). It then runs `git worktree prune` (clears only registrations whose folder is gone, the stale one of this path included) and `prepareWorktree` with a new `worktreePath` option that `createWorktree` uses instead of picking one; the path must be inside the project's worktree base and not exist. The thread row is not changed (same path, branch and `sessionId`), so the next follow-up resumes the same session. A branch only on `origin` is checked out as a local branch tracking it.
 
 ### D4. Continue in a new worktree reuses the convert flow
 
-`continueInNewWorktree` refuses unless the state is `integrated`, `lost` or `unknown`. It picks a free branch name (`<project>/<slug>-<id6>`, then `-2`, `-3`…), creates it from the thread's base branch with `prepareWorktree` and writes the convert fields (`mode: 'worktree'`, `branch`, `worktreePath`, `sessionId: null`, `contextRecoveryReason: 'worktree-convert'`), so the agent's next start rebuilds its context from the conversation.
+`continueInNewWorktree` (`worktree-recovery.ts`) refuses unless the state is `integrated`, `lost` or `unknown`. It picks a free branch name (`<project>/<slug>-<id6>`, then `-2`, `-3`…), creates it from the thread's base branch with `prepareWorktree` and writes the convert fields (`mode: 'worktree'`, `branch`, `worktreePath`, `sessionId: null`, `contextRecoveryReason: 'worktree-convert'`), so the agent's next start rebuilds its context from the conversation.
 
 ### D5. Routes and authorization
 

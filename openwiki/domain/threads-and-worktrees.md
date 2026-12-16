@@ -48,6 +48,16 @@ A new worktree thread is answered at once in `setting_up`. Its first prompt is a
 
 Remote creation and registration are not atomic. If the registry write fails after the runner succeeds, the request returns `502 Thread creation failed` and is not retried. The use case is `makeCreateThread` (public API in `modules/threads/index.ts`). Production wiring is `composeCreateThread` in `modules/threads/composition.ts`. See the [architecture overview](../architecture/overview.md#server-feature-module-pilot-modulesthreads).
 
+### A worktree whose checkout is gone
+
+A worktree thread can lose its checkout (removed by hand, by a cleanup of a merged branch or of a thread moved to Done, or by another tool) while the thread stays. openspec `missing-worktree-state` decides what the user sees and can do:
+
+- **One state, decided on the runner** from the repository (`readThreadWorktreeFacts` in `@funny/core/git`, `decideWorktreeState` in `@funny/shared/worktree-state`, `services/thread-service/worktree-recovery.ts`): `present`; `restorable` (the branch exists, locally or on `origin`); `integrated` (branch gone, its last commit's changes in the base: ancestor or squash, `isCommitInBase`); `lost` (not in the base; `recoverable` when the commit is still in the repository); `unknown` (branch gone and no recorded commit). It is computed when asked (`GET /api/threads/:id/worktree-state`, owner only) and never stored.
+- **The recorded head.** At every turn end a handler writes `refs/funny/thread-heads/<threadId>` (not pushed, keeps the commit alive). `cleanupWorkspace` drops it only for `thread-archived` / `thread-deleted`.
+- **Actions** (`POST /api/threads/:id/worktree/restore` and `/continue`, owner only; each re-reads the state and answers 409 for one it no longer allows): Restore worktree and Recover commits recreate the worktree at the thread's recorded path (`createWorktree`'s `worktreePath` option, after `git worktree prune`), so the agent's session resumes; Continue in a new worktree creates a new branch from the base and points the same thread at it (`worktree-convert` context recovery).
+- **Integrated → done once:** the client calls `threads.settleIntegrated`; the server moves the thread to `done` through `setStage` unless it is archived, in `done`, or has been in `done` before. Nothing is restored or archived on its own.
+- **The UI** decides "missing" in one place, `isWorktreeMissing` (`lib/thread-variant.ts`), from the git status the runner answers (`worktreeMissing: true` in the bulk status and from the `409 worktree-missing` of a thread's status). `MissingWorktreeGate` replaces the composer with `MissingWorktreeNotice`; Changes and History show `NoWorktreeState`; the branch chip is dimmed without numbers and the thread row shows a `FolderX` icon. A follow-up to such a thread is refused with `409 worktree-missing`.
+
 ## Thread fork flow
 
 `POST /api/threads/:id/fork` and `POST /api/threads/:id/fork-and-rewind` run the same server sequence as creation, as the `makeForkThread` use case in `packages/server/src/modules/threads/` (wired by `composeForkThread`):

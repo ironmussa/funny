@@ -30,8 +30,8 @@ When a worktree thread's checkout no longer exists (removed by hand, by a cleanu
 
 ## Impact
 
-- `packages/runtime`: new `services/missing-worktree/` (state decision, inspection, head recording, restore and continue), routes `GET /api/threads/:id/worktree-state`, `POST /api/threads/:id/worktree/restore`, `POST /api/threads/:id/worktree/continue`; the agent follow-up and the git routes' `worktree-missing` refusal; the turn-end hook that records the head; workspace cleanup removes the ref.
+- `packages/runtime`: new `services/thread-service/worktree-recovery.ts` (inspection, restore and continue) and a turn-end handler that records the head, routes `GET /api/threads/:id/worktree-state`, `POST /api/threads/:id/worktree/restore`, `POST /api/threads/:id/worktree/continue`; the agent follow-up and the git routes' `worktree-missing` refusal; the turn-end hook that records the head; workspace cleanup removes the ref.
 - `packages/core/git`: create a worktree at a given path (restore) and decide whether a commit's work is in a base branch (ancestor, or a squash whose changes the base already has).
 - `packages/server`: proxy the three routes (owner only); a `threads.settleIntegrated` tRPC procedure that moves an integrated thread to `done` once (never when it has been in `done` before).
-- `packages/shared`: the `WorktreeState` type.
+- `packages/shared`: `@funny/shared/worktree-state` (the state type, its decision, its actions and the settle rule).
 - `packages/client`: a worktree-state query, the notice in place of the composer, Changes / History empty state, branch chip and thread-row icon, translations (en, es, pt).

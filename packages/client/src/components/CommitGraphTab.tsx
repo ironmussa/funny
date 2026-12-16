@@ -94,6 +94,15 @@ function GraphSearchRow({
 }
 
 /**
+ * Whether the graph may ask for history. A thread whose checkout is gone has
+ * none to read: asking would only bring back the runner's refusal as a
+ * "Failed to load log" toast.
+ */
+function readsHistory(context: { hasGitContext: boolean; worktreeMissing?: boolean }): boolean {
+  return context.hasGitContext && !context.worktreeMissing;
+}
+
+/**
  * Branch-graph view of git history: a GitKraken-style lane graph on the left
  * of each commit, from `git log --all --date-order` data (parents + refs).
  * Each commit shows GitHub avatar(s), copy-hash, a remote commit link when
@@ -108,12 +117,13 @@ export function CommitGraphTab({ visible }: CommitGraphTabProps) {
   const graphContext = useGraphGitContext();
   const { effectiveThreadId, projectModeId, gitThread, threadBranchField, hasGitContext } =
     graphContext;
+  const canReadHistory = readsHistory(graphContext);
 
   const [selectedHash, setSelectedHash] = useState<string | null>(null);
   const filters = useGraphFilters();
   const { searchQuery, caseSensitive, syncFilter, authors } = filters;
   const { rebaseEvents, selectedRebaseEvent, setSelectedRebaseEvent, resetRebaseEvents } =
-    useRebaseEvents({ visible, hasGitContext, effectiveThreadId, projectModeId });
+    useRebaseEvents({ visible, hasGitContext: canReadHistory, effectiveThreadId, projectModeId });
   const {
     entries,
     logLoading,
@@ -132,7 +142,7 @@ export function CommitGraphTab({ visible }: CommitGraphTabProps) {
     updateSearchQuery,
   } = useCommitGraphLog({
     visible,
-    hasGitContext,
+    hasGitContext: canReadHistory,
     effectiveThreadId,
     projectModeId,
     contextProjectId: gitThread?.projectId,
@@ -180,7 +190,7 @@ export function CommitGraphTab({ visible }: CommitGraphTabProps) {
   const { status: wipRawStatus, dirty: wipDirty } = useWorkingTreeStatus(
     effectiveThreadId,
     projectModeId,
-    !!visible && hasGitContext && entries.length > 0,
+    !!visible && canReadHistory && entries.length > 0,
   );
   const wipStatus = !isFiltering && wipDirty ? wipRawStatus : undefined;
   // Rows from the top down to HEAD carry the dashed line to the WIP node. When
@@ -210,7 +220,7 @@ export function CommitGraphTab({ visible }: CommitGraphTabProps) {
   const selectedCommit = entries.find((e) => e.hash === selectedHash);
   const { branchSummaries, ...checkoutRowProps } = useBranchCheckouts({
     visible,
-    hasGitContext,
+    hasGitContext: canReadHistory,
     effectiveThreadId,
     projectModeId,
     remoteProjectId,
@@ -233,7 +243,7 @@ export function CommitGraphTab({ visible }: CommitGraphTabProps) {
   });
 
   const { branchActionInProgress, pushBranch, pullCurrentBranch } = useBranchActions({
-    hasGitContext,
+    hasGitContext: canReadHistory,
     effectiveThreadId,
     projectModeId,
     invalidateHistory,

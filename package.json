@@ -175,7 +175,9 @@
     "playwright": "^1.61.0"
   },
   "resolutions": {
+    "@earendil-works/pi-coding-agent/semver": "^7.8.6",
     "@hono/node-server": "^2.1.8",
+    "app-builder-lib/semver": "^7.8.6",
     "cross-spawn": "^7.1.2",
     "dompurify": "^3.5.1",
     "engine.io": "^6.6.13",

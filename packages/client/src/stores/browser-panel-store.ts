@@ -160,8 +160,6 @@ interface BrowserPanelState {
   sessionDesktopInstanceId: string | null;
   /** CDP target id of the active tab for native placement. */
   sessionTargetId: string | null;
-  /** When true, the hosting desktop app shows the streamed canvas instead of the native tab. */
-  preferStreamed: boolean;
 
   // ── Feature toggles forwarded to the runner via CDP ─────────────────────
   /** Whether the test-id overlay is currently drawn. */
@@ -220,7 +218,6 @@ interface BrowserPanelState {
       targetId: string | null;
     },
   ) => void;
-  setPreferStreamed: (prefer: boolean) => void;
   /** The runner has no session for an attach attempt. */
   handleSessionNotFound: (sessionId: string) => void;
   /** Close every session and delete the persistent browser profile on the runner. */
@@ -827,8 +824,6 @@ function sessionControlActions(set: SetPanelState, get: GetPanelState) {
       });
     },
 
-    setPreferStreamed: (prefer) => set({ preferStreamed: prefer }),
-
     handleSessionNotFound: (sessionId) => {
       if (get().sessionId !== sessionId) return;
       set({ ...DETACHED });
@@ -961,7 +956,6 @@ export const useBrowserPanelStore = create<BrowserPanelState>((set, get) => ({
   defaultModel: initialDefaults.defaultModel,
   sentHistory: readHistory(),
   streamQuality: readStreamQuality(),
-  preferStreamed: false,
 
   ...panelActions(set, get),
   ...sessionLifecycleActions(set, get),

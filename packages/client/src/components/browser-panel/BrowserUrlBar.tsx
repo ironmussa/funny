@@ -5,7 +5,6 @@ import { Input } from '@/components/ui/input';
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip';
 import { browserSessionClient } from '@/lib/browser-session-client';
 import { metric } from '@/lib/telemetry';
-import { clientComposition } from '@/platform/client-composition';
 import { useBrowserPanelStore } from '@/stores/browser-panel-store';
 
 import { BrowserControlBar } from './BrowserControlBar';
@@ -45,8 +44,6 @@ export function BrowserUrlBar() {
   const setUrl = useBrowserPanelStore((s) => s.setUrl);
   const openBrowserSession = useBrowserPanelStore((s) => s.openBrowserSession);
   const sessionId = useBrowserPanelStore((s) => s.sessionId);
-  const sessionHost = useBrowserPanelStore((s) => s.sessionHost);
-  const sessionDesktopInstanceId = useBrowserPanelStore((s) => s.sessionDesktopInstanceId);
 
   // Errors are shown centered in the viewport (BrowserViewport), not here.
   const setError = useBrowserPanelStore((s) => s.setLoadError);
@@ -86,11 +83,6 @@ export function BrowserUrlBar() {
     if (!canNavigate) return;
     void browserSessionClient.nav(sessionId!, 'reload').catch(() => {});
   };
-
-  const desktop = clientComposition.platform.desktop;
-  const isHostingEmbedded = Boolean(
-    desktop && sessionHost === 'embedded' && sessionDesktopInstanceId === desktop.instanceId,
-  );
 
   // Text comes from the shared control scale (`size="sm"` → text-sm), which is
   // rem-based and so follows the Appearance font size like every other input.
@@ -160,7 +152,7 @@ export function BrowserUrlBar() {
         <Button type="submit" data-testid="browser-panel-url-go" size="sm">
           Go
         </Button>
-        <BrowserPanelMenu canSwitchPresentation={isHostingEmbedded} />
+        <BrowserPanelMenu />
       </form>
       <BrowserControlBar />
     </div>

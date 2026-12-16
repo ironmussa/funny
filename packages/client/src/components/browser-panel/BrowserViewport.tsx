@@ -64,14 +64,12 @@ function useNativeEmbeddedTarget() {
   const sessionHost = useBrowserPanelStore((s) => s.sessionHost);
   const sessionDesktopInstanceId = useBrowserPanelStore((s) => s.sessionDesktopInstanceId);
   const sessionTargetId = useBrowserPanelStore((s) => s.sessionTargetId);
-  const preferStreamed = useBrowserPanelStore((s) => s.preferStreamed);
   const tool = useBrowserPanelStore((s) => s.tool);
   const inspectActive = useBrowserPanelStore((s) => s.inspectActive);
   const showTestIds = useBrowserPanelStore((s) => s.showTestIds);
   const desktop = clientComposition.platform.desktop;
   if (
     !desktop ||
-    preferStreamed ||
     sessionHost !== 'embedded' ||
     !sessionTargetId ||
     sessionDesktopInstanceId !== desktop.instanceId

@@ -63,7 +63,6 @@ afterEach(() => {
     sessionHost: null,
     sessionDesktopInstanceId: null,
     sessionTargetId: null,
-    preferStreamed: false,
     tool: 'browse',
     inspectActive: false,
     showTestIds: false,
@@ -82,7 +81,6 @@ describe('BrowserViewport native embedded presentation and overlays', () => {
       sessionHost: 'embedded',
       sessionDesktopInstanceId: 'inst-host-1',
       sessionTargetId: 'TAB_42',
-      preferStreamed: false,
       tool: 'browse',
     });
 
@@ -124,7 +122,7 @@ describe('BrowserViewport native embedded presentation and overlays', () => {
     });
   });
 
-  test('falls back to streamed canvas when viewer is another desktop instance, web browser, or preferStreamed is true', () => {
+  test('falls back to streamed canvas when viewer is another desktop instance', () => {
     const { desktop } = makeFakeDesktop('inst-other');
     clientComposition.platform.desktop = desktop;
 
@@ -135,18 +133,9 @@ describe('BrowserViewport native embedded presentation and overlays', () => {
       sessionHost: 'embedded',
       sessionDesktopInstanceId: 'inst-host-1',
       sessionTargetId: 'TAB_42',
-      preferStreamed: false,
     });
 
-    const { queryByTestId, rerender } = render(<BrowserViewport />);
-    expect(queryByTestId('browser-panel-native-placeholder')).toBeNull();
-
-    // Matching instance with preferStreamed=true also uses streamed canvas.
-    useBrowserPanelStore.setState({
-      sessionDesktopInstanceId: 'inst-other',
-      preferStreamed: true,
-    });
-    rerender(<BrowserViewport />);
+    const { queryByTestId } = render(<BrowserViewport />);
     expect(queryByTestId('browser-panel-native-placeholder')).toBeNull();
   });
 });

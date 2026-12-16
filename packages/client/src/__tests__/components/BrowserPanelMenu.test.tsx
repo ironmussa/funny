@@ -7,7 +7,6 @@ mock.module('@/components/ui/dropdown-menu', () => ({
   DropdownMenu: ({ children }: { children: ReactNode }) => <div>{children}</div>,
   DropdownMenuTrigger: ({ children }: { children: ReactNode }) => <>{children}</>,
   DropdownMenuContent: ({ children }: { children: ReactNode }) => <div role="menu">{children}</div>,
-  DropdownMenuSeparator: () => <hr />,
   DropdownMenuItem: ({
     children,
     onSelect,
@@ -34,11 +33,11 @@ describe('BrowserPanelMenu', () => {
 
   beforeEach(() => {
     clearBrowserProfile.mockClear();
-    useBrowserPanelStore.setState({ clearBrowserProfile, preferStreamed: false });
+    useBrowserPanelStore.setState({ clearBrowserProfile });
   });
 
   test('clearing the profile asks for confirmation first', () => {
-    render(<BrowserPanelMenu canSwitchPresentation={false} />);
+    render(<BrowserPanelMenu />);
     fireEvent.click(screen.getByTestId('browser-panel-clear-profile'));
     expect(clearBrowserProfile).not.toHaveBeenCalled();
     fireEvent.click(screen.getByTestId('browser-panel-clear-profile-confirm'));
@@ -46,24 +45,9 @@ describe('BrowserPanelMenu', () => {
   });
 
   test('cancel keeps the profile', () => {
-    render(<BrowserPanelMenu canSwitchPresentation={false} />);
+    render(<BrowserPanelMenu />);
     fireEvent.click(screen.getByTestId('browser-panel-clear-profile'));
     fireEvent.click(screen.getByTestId('browser-panel-clear-profile-cancel'));
     expect(clearBrowserProfile).not.toHaveBeenCalled();
-  });
-
-  test('the streamed view is offered only while this window hosts the page', () => {
-    const { unmount } = render(<BrowserPanelMenu canSwitchPresentation={false} />);
-    expect(screen.queryByTestId('browser-panel-presentation-toggle')).toBeNull();
-    unmount();
-
-    render(<BrowserPanelMenu canSwitchPresentation />);
-    const toggle = screen.getByTestId('browser-panel-presentation-toggle');
-    expect(toggle.textContent).toContain('Show the streamed view');
-    fireEvent.click(toggle);
-    expect(useBrowserPanelStore.getState().preferStreamed).toBe(true);
-    expect(screen.getByTestId('browser-panel-presentation-toggle').textContent).toContain(
-      'Show the native page',
-    );
   });
 });

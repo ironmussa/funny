@@ -18,6 +18,7 @@ import type { WatchedFactory } from '../settings/index.js';
 import {
   delegatedWork,
   dependenciesOf,
+  overlapStackTarget,
   pathsHeld,
   stackTarget,
 } from './factory-admission-holds.js';
@@ -334,7 +335,10 @@ function baseStep(
   return { next: { base, own: facts.ownBranch } };
 }
 
-/** Its blockers finished (or one to stack on), and its likely paths free. */
+/**
+ * Its blockers finished (or one to stack on), and its likely paths free, or
+ * held by the one run it may stack on (openspec factory-stack-on-path-overlap).
+ */
 function holdStep(
   pass: AdmissionPass,
   run: FactoryRunView,
@@ -345,10 +349,21 @@ function holdStep(
   const { base, own } = where;
   const blocked = blockedReason(pass, issue, { branch: base.branch, own }, facts);
   if (needs(blocked)) return blocked;
-  const stackedOn = stackTarget(dependenciesOf(pass.factory, run), pass, blocked);
-  const reason = (stackedOn ? null : blocked) ?? pathsHeld(pass, run, stackedOn);
-  if (reason) return { kind: 'wait', waitReason: reason };
-  return { kind: 'start', base, stackedOn, waitReason: null };
+  const dependencies = dependenciesOf(pass.factory, run);
+  const stackedOn = stackTarget(dependencies, pass, blocked);
+  if (!stackedOn && blocked) return { kind: 'wait', waitReason: blocked };
+  const stacks = dependencies.dependencies === 'stack';
+  const held = pathsHeld({ ...pass, openPullRequests: stacks }, run, stackedOn);
+  if (!held) return { kind: 'start', base, stackedOn, waitReason: null };
+  // Only a path overlap holds it: stack on the one run it overlaps, if it may (#661).
+  const onOverlap = stackedOn
+    ? null
+    : overlapStackTarget(dependencies, pass, held, {
+        branch: base.branch,
+        own,
+      });
+  if (onOverlap) return { kind: 'start', base, stackedOn: onOverlap, waitReason: null };
+  return { kind: 'wait', waitReason: held };
 }
 
 /**

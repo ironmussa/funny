@@ -117,3 +117,47 @@ describe('listOpen', () => {
     expect(open.map((run) => run.id).sort()).toEqual([working, parked].sort());
   });
 });
+
+// openspec factory-stack-on-path-overlap D2 (#661): a run that stacks reads the runs
+// parked with their pull request open, whatever parked them, for their paths.
+describe('parkedWithPullRequest', () => {
+  beforeEach(async () => {
+    testDb = createTestDb();
+    const { setConnection } = await import('../../../db/index.js');
+    setConnection({
+      db: testDb.db,
+      schema: testDb.schema,
+      sqlite: testDb.sqlite,
+      mode: 'sqlite',
+      close: async () => testDb.sqlite.close(),
+    });
+    seedProject(testDb.db, { id: 'p1', userId: 'alice' });
+  });
+
+  test('lists the waiting_human runs with a pull request, for any reason, and no other', async () => {
+    const factoryId = await factoryFor('alice', 'p1');
+    const runs = createFactoryRunsRepository();
+    const parked = async (issueNumber: number, prUrl: string | null, failureReason: string) => {
+      const run = (
+        await runs.start({
+          factoryId,
+          issueNumber,
+          threadIds: [`t-${issueNumber}`],
+          state: 'working',
+        })
+      )._unsafeUnwrap();
+      testDb.db
+        .update(factoryRuns)
+        .set({ state: 'waiting_human', prUrl, failureReason })
+        .where(eq(factoryRuns.id, run.id))
+        .run();
+    };
+    await parked(1, 'https://github.com/o/r/pull/1', 'CI blocked');
+    await parked(2, 'https://github.com/o/r/pull/2', 'high risk');
+    await parked(3, null, 'review failed');
+    await runs.start({ factoryId, issueNumber: 4, threadIds: ['t-4'], state: 'waiting_ci' });
+
+    const listed = (await runs.parkedWithPullRequest(factoryId))._unsafeUnwrap();
+    expect(listed.map((r) => r.issueNumber).sort()).toEqual([1, 2]);
+  });
+});

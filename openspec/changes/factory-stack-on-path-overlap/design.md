@@ -54,7 +54,7 @@ stackable state already holds paths. Both checks pass the flag, from the run's r
 - admission: `pathsHeld` reads it from `dependenciesOf(pass.factory, run)`. The pass's `runs` are
   every run of the factory, so parked runs are already there.
 - the triage check: `paths.busy` in `build-coordination.ts` adds the factory's parked runs with
-  an open PR. A new `runs.openPullRequestsParked(factoryId)` read, next to `awaitingApproval`,
+  an open PR. A `runs.parkedWithPullRequest(factoryId)` read (every `waiting_human` run with a PR; it replaces `awaitingApproval`, and `busyPathsOf` tells the reasons apart)
   keeps this off `runs.list`.
 
 Without the flag, a parked run is invisible to both checks, and the queued run starts from the
@@ -80,7 +80,7 @@ a target only when all of these hold:
 - the blocker issue's latest run is in `STACKABLE_STATES` with a `prUrl`;
 - that run's base branch is the candidate's (`baseBranch ?? null` on both sides; a lane's run
   never stacks on a default-branch run);
-- `stackDepth(blocker) < MAX_STACK_DEPTH` (2), where depth follows unretargeted `stackedOn`
+- `stackDepth(blocker) + 1 <= MAX_OVERLAP_STACK_DEPTH` (2), where depth follows unretargeted `stackedOn`
   links through `pass.runs`. A run with no stack has depth 0. A cycle or a missing run stops the
   walk and counts as too deep.
 

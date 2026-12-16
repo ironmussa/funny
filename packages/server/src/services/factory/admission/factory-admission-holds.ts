@@ -39,13 +39,35 @@ export function stackTarget(
   if (factory.dependencies !== 'stack' || !reason) return null;
   const stackable =
     reason.kind === 'blocker-in-progress' || reason.kind === 'blocker-waiting-merge';
-  if (!stackable || reason.blockers.length !== 1) return null;
-  const issueNumber = reason.blockers[0]!;
-  // `runs` is newest first: the blocker's latest run.
-  const blocker = ctx.runs.find((run) => run.issueNumber === issueNumber);
-  if (!blocker?.prUrl || !STACKABLE_STATES.has(blocker.state)) return null;
-  return { runId: blocker.id, issueNumber, branch: factoryRunBranch(blocker), retargeted: false };
+  if (!stackable) return null;
+  const target = soleStackableRun(ctx.runs, reason);
+  return target ? stackedOnRun(target) : null;
 }
+
+/**
+ * The latest run of the one issue `reason` names, when its pull request is
+ * open and still worked on (its branch exists to build on); null otherwise.
+ */
+function soleStackableRun<R extends Pick<FactoryRunView, 'issueNumber' | 'state' | 'prUrl'>>(
+  runs: ReadonlyArray<R>,
+  reason: FactoryWaitReason,
+): { run: R; issueNumber: number } | null {
+  if (reason.blockers.length !== 1) return null;
+  const issueNumber = reason.blockers[0]!;
+  // `runs` is newest first: the issue's latest run.
+  const run = runs.find((one) => one.issueNumber === issueNumber);
+  return run?.prUrl && STACKABLE_STATES.has(run.state) ? { run, issueNumber } : null;
+}
+
+const stackedOnRun = (target: {
+  run: Pick<FactoryRunView, 'id' | 'issueNumber'>;
+  issueNumber: number;
+}): FactoryStackedOn => ({
+  runId: target.run.id,
+  issueNumber: target.issueNumber,
+  branch: factoryRunBranch(target.run),
+  retargeted: false,
+});
 
 /** Whether a run waits for its blockers or stacks: what its send chose, else the factory's setting. */
 export function dependenciesOf(
@@ -75,6 +97,8 @@ export function pathsHeld(
     runs: Parameters<typeof busyPathsOf>[0];
     approvalHold?: { now: number } | null;
     factory?: { overlapIgnoredPaths?: readonly string[] };
+    /** The run stacks (`dependencies: stack`): parked open pull requests hold their paths (D2). */
+    openPullRequests?: boolean;
   },
   run: Pick<FactoryRunView, 'id' | 'triage'> & Partial<Pick<FactoryRunView, 'prUrl'>>,
   stackedOn: Pick<FactoryStackedOn, 'runId'> | null,
@@ -84,10 +108,74 @@ export function pathsHeld(
   if (run.prUrl) return null;
   const paths = contractOf(run)?.likelyPaths ?? [];
   if (paths.length === 0) return null;
-  const busy = busyPathsOf(ctx.runs, run.id, stackedOn?.runId ?? null, ctx.approvalHold ?? null);
+  const busy = busyPathsOf(
+    ctx.runs,
+    run.id,
+    stackedOn?.runId ?? null,
+    ctx.approvalHold ?? null,
+    ctx.openPullRequests ?? false,
+  );
   const blockers = overlappingIssues(paths, busy, ctx.factory?.overlapIgnoredPaths ?? []);
   if (blockers.length === 0) return null;
   // Every run it waits for is parked for a member: say whom to ask (D6).
   const kind = allAwaitApproval(blockers, busy) ? 'paths-awaiting-approval' : 'paths-overlap';
   return { kind, blockers };
+}
+
+/**
+ * How deep a stack may get through path overlaps (openspec
+ * factory-stack-on-path-overlap D3): a run may stack on a run that is itself
+ * stacked on one more, not deeper, so one unverified pull request does not
+ * carry a long chain.
+ */
+const MAX_OVERLAP_STACK_DEPTH = 2;
+
+type StackLink = Pick<FactoryRunView, 'id' | 'stackedOn'>;
+
+/**
+ * How many unmerged runs `run` is stacked on, following `stackedOn` until a
+ * run that is not stacked or was retargeted. A link to a run that is not in
+ * `runs`, or a cycle, counts as infinitely deep.
+ */
+function stackDepth(run: StackLink, runs: ReadonlyArray<StackLink>): number {
+  const seen = new Set<string>([run.id]);
+  let depth = 0;
+  let current: StackLink | undefined = run;
+  while (current?.stackedOn && !current.stackedOn.retargeted) {
+    const nextId: string = current.stackedOn.runId;
+    if (seen.has(nextId)) return Number.POSITIVE_INFINITY;
+    seen.add(nextId);
+    depth++;
+    current = runs.find((one) => one.id === nextId);
+    if (!current) return Number.POSITIVE_INFINITY;
+  }
+  return depth;
+}
+
+/**
+ * The run a queued run stacks on when only a path overlap holds it (openspec
+ * factory-stack-on-path-overlap D3): with `dependencies: stack`, when it
+ * overlaps exactly one issue whose latest run has an open pull request still
+ * worked on, on the same base branch, and stacking on it keeps the stack at
+ * most `MAX_OVERLAP_STACK_DEPTH` deep. Anything else waits as before; a run
+ * parked for a high-risk approval (`paths-awaiting-approval`) is never built on.
+ */
+export function overlapStackTarget(
+  factory: Pick<WatchedFactory, 'dependencies'>,
+  ctx: {
+    runs: ReadonlyArray<
+      Pick<FactoryRunView, 'id' | 'issueNumber' | 'state' | 'prUrl' | 'baseBranch' | 'stackedOn'>
+    >;
+  },
+  reason: FactoryWaitReason | null,
+  /** The candidate's base, and the branch a run that recorded none ran on. */
+  base: { branch: string | null; own: string | null },
+): FactoryStackedOn | null {
+  if (factory.dependencies !== 'stack' || reason?.kind !== 'paths-overlap') return null;
+  const target = soleStackableRun(ctx.runs, reason);
+  if (!target) return null;
+  // A lane's run never stacks on a run of another branch.
+  if ((target.run.baseBranch ?? base.own) !== base.branch) return null;
+  if (stackDepth(target.run, ctx.runs) + 1 > MAX_OVERLAP_STACK_DEPTH) return null;
+  return stackedOnRun(target);
 }

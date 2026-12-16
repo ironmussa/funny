@@ -21,7 +21,6 @@ import {
   UNMERGED_END_STATES,
   RETRYABLE_STATES,
   FAILED_RUN_WINDOW_MS,
-  HIGH_RISK_HOLD,
   awaitsPullRequest,
   NO_ISSUE,
   type FactoryRunsError,
@@ -282,8 +281,12 @@ export function runReadOperations() {
       ).map((rows) => rows.map(({ run, userId }) => ({ ...toView(run), userId })));
     },
 
-    /** The runs parked for a member's approval of a high-risk pull request. */
-    awaitingApproval(factoryId: string): ResultAsync<FactoryRunView[], FactoryRunsError> {
+    /**
+     * The runs parked for a person with their pull request open: the ones
+     * waiting for a member's approval of a high-risk pull request among them
+     * (`busyPathsOf` tells them apart by their reason).
+     */
+    parkedWithPullRequest(factoryId: string): ResultAsync<FactoryRunView[], FactoryRunsError> {
       return ResultAsync.fromPromise(
         db
           .select()
@@ -292,7 +295,6 @@ export function runReadOperations() {
             and(
               eq(factoryRuns.factoryId, factoryId),
               eq(factoryRuns.state, 'waiting_human'),
-              eq(factoryRuns.failureReason, HIGH_RISK_HOLD),
               isNotNull(factoryRuns.prUrl),
             ),
           ),

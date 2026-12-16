@@ -488,6 +488,169 @@ describe('one queued run', () => {
     });
   });
 
+  // openspec factory-stack-on-path-overlap (#661): with `stack`, a path overlap with
+  // one run whose pull request is open builds on it instead of on the base.
+  describe('stacking on a path overlap', () => {
+    const PR = 'https://github.com/o/r/pull/80';
+    const queued = () => run({ triage: triaged(['src/a.ts']) });
+    const other = (over: Partial<FactoryRunView> = {}) =>
+      run({
+        id: 'ovl',
+        issueNumber: 80,
+        state: 'waiting_ci',
+        prUrl: PR,
+        baseBranch: 'main',
+        triage: triaged(['src/a.ts']),
+        ...over,
+      });
+    const stack = { dependencies: 'stack' as const };
+
+    test('the overlapping run opened its pull request: start on its branch', () => {
+      const q = queued();
+      expect(decide(pass([q, other()], stack), q).verdict).toMatchObject({
+        kind: 'start',
+        base: { branch: 'main', lane: null },
+        stackedOn: { runId: 'ovl', issueNumber: 80, retargeted: false },
+      });
+    });
+
+    test('the overlapping run is parked with its pull request open: start on it, not the base', () => {
+      const q = queued();
+      const parked = other({ state: 'waiting_human', failureReason: 'CI blocked' });
+      expect(decide(pass([q, parked], stack), q).verdict).toMatchObject({
+        kind: 'start',
+        stackedOn: { runId: 'ovl' },
+      });
+      // With `wait`, as before: the parked run holds nothing, and the run starts on the base.
+      expect(decide(pass([q, parked]), q).verdict).toMatchObject({
+        kind: 'start',
+        stackedOn: null,
+      });
+    });
+
+    test("a send's own choice wins over the factory's setting", () => {
+      const q = run({ triage: triaged(['src/a.ts']), requestedRoute: { dependencies: 'stack' } });
+      expect(decide(pass([q, other()]), q).verdict).toMatchObject({
+        kind: 'start',
+        stackedOn: { runId: 'ovl' },
+      });
+    });
+
+    test('with dependencies: wait, it waits as before', () => {
+      const q = queued();
+      expect(decide(pass([q, other()]), q).verdict).toMatchObject(
+        waits({ kind: 'paths-overlap', blockers: [80] }),
+      );
+    });
+
+    test('the overlapping run is still changing files without a pull request: wait', () => {
+      const q = queued();
+      expect(
+        decide(pass([q, other({ state: 'working', prUrl: null })], stack), q).verdict,
+      ).toMatchObject(waits({ kind: 'paths-overlap', blockers: [80] }));
+    });
+
+    test('two overlapping runs with open pull requests: wait for both', () => {
+      const q = queued();
+      const second = other({
+        id: 'ovl2',
+        issueNumber: 81,
+        prUrl: 'https://github.com/o/r/pull/81',
+      });
+      expect(decide(pass([q, other(), second], stack), q).verdict).toMatchObject(
+        waits({ kind: 'paths-overlap', blockers: [80, 81] }),
+      );
+    });
+
+    test('a run on another base branch is not stacked on', () => {
+      const q = queued();
+      expect(decide(pass([q, other({ baseBranch: 'dev' })], stack), q).verdict).toMatchObject(
+        waits({ kind: 'paths-overlap', blockers: [80] }),
+      );
+    });
+
+    test('a run that recorded no base ran on the factory branch, and is stacked on', () => {
+      const q = queued();
+      expect(decide(pass([q, other({ baseBranch: null })], stack), q).verdict).toMatchObject({
+        kind: 'start',
+        stackedOn: { runId: 'ovl' },
+      });
+    });
+
+    test('a stack is at most two deep', () => {
+      const link = (id: string, issueNumber: number, on: string | null) =>
+        run({
+          id,
+          issueNumber,
+          state: 'waiting_ci',
+          prUrl: `https://github.com/o/r/pull/${issueNumber}`,
+          baseBranch: 'main',
+          stackedOn: on ? { runId: on, issueNumber: 1, branch: 'b', retargeted: false } : null,
+        });
+      const q = queued();
+      // #80 on #79: #13 makes it two deep.
+      const twoDeep = [
+        q,
+        other({ stackedOn: { runId: 'r79', issueNumber: 79, branch: 'b', retargeted: false } }),
+        link('r79', 79, null),
+      ];
+      expect(decide(pass(twoDeep, stack), q).verdict).toMatchObject({
+        kind: 'start',
+        stackedOn: { runId: 'ovl' },
+      });
+      // #80 on #79 on #78: three deep, it waits.
+      const threeDeep = [
+        q,
+        other({ stackedOn: { runId: 'r79', issueNumber: 79, branch: 'b', retargeted: false } }),
+        link('r79', 79, 'r78'),
+        link('r78', 78, null),
+      ];
+      expect(decide(pass(threeDeep, stack), q).verdict).toMatchObject(
+        waits({ kind: 'paths-overlap', blockers: [80] }),
+      );
+      // A link that was retargeted (its run's blocker merged) ends the chain.
+      const retargeted = [
+        q,
+        other({ stackedOn: { runId: 'r79', issueNumber: 79, branch: 'b', retargeted: false } }),
+        link('r79', 79, 'r78'),
+        link('r78', 78, null),
+      ];
+      retargeted[2] = {
+        ...retargeted[2]!,
+        stackedOn: { ...retargeted[2]!.stackedOn!, retargeted: true },
+      };
+      expect(decide(pass(retargeted, stack), q).verdict).toMatchObject({
+        kind: 'start',
+        stackedOn: { runId: 'ovl' },
+      });
+    });
+
+    test('a run parked for a high-risk approval is never built on', () => {
+      const q = queued();
+      const parked = other({
+        state: 'waiting_human',
+        failureReason: 'high risk',
+        completedAt: new Date(NOW - 60 * 60 * 1000).toISOString(),
+      });
+      expect(
+        decide(pass([q, parked], { ...stack, holdPathsAwaitingApproval: true }), q).verdict,
+      ).toMatchObject(waits({ kind: 'paths-awaiting-approval', blockers: [80] }));
+    });
+
+    test('a run stacked on its blocker waits for another overlap instead of stacking twice', () => {
+      const q = queued();
+      const blk = run({
+        id: 'blk',
+        issueNumber: 7,
+        state: 'waiting_ci',
+        prUrl: 'https://github.com/o/r/pull/70',
+      });
+      expect(
+        decide(pass([q, blk, other()], stack), q, { blockers: { 10: [blocker(7)] } }).verdict,
+      ).toMatchObject(waits({ kind: 'paths-overlap', blockers: [80] }));
+    });
+  });
+
   describe('a trigger run (no issue)', () => {
     test('starts on its recorded base, or the own branch, reading nothing else', () => {
       const recorded = run({ issueNumber: null, baseBranch: 'dev' });

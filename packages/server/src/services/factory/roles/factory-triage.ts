@@ -1072,6 +1072,13 @@ export function busyPathsOf(
    * the hold from.
    */
   approvalHold: { now: number } | null = null,
+  /**
+   * Set when the run waiting for these paths stacks (`dependencies: stack`,
+   * openspec factory-stack-on-path-overlap D2): a run parked for a person with
+   * its pull request open still holds its paths, so the run overlapping it
+   * stacks on it instead of starting from the base without its changes.
+   */
+  openPullRequests = false,
 ): BusyPaths[] {
   return runs.flatMap((run): BusyPaths[] => {
     // Neither way round: a blocker is not held by the runs stacked on it
@@ -1079,18 +1086,24 @@ export function busyPathsOf(
     if (run.id === stackedOnRunId || run.stackedOn?.runId === exceptRunId) return [];
     // A run without an issue has no triage contract, so no likely paths.
     if (run.issueNumber === null || run.id === exceptRunId) return [];
-    const held = pathsTakenBy(run, approvalHold);
+    const held = pathsTakenBy(run, approvalHold, openPullRequests);
     return held ? [{ issue: run.issueNumber, ...held }] : [];
   });
 }
 
-/** The paths `run` takes: while it changes files, or while it waits for an approval the factory holds them for. */
+/**
+ * The paths `run` takes: while it changes files, while it waits for an
+ * approval the factory holds them for, or, for a run that stacks, while it is
+ * parked with its pull request open.
+ */
 function pathsTakenBy(
   run: PathHolder,
   approvalHold: { now: number } | null,
+  openPullRequests: boolean,
 ): Omit<BusyPaths, 'issue'> | null {
   const awaitingApproval = approvalHold !== null && awaitsApprovalAt(run, approvalHold.now);
-  if (!takesPaths(run.state) && !awaitingApproval) return null;
+  const parkedOpen = openPullRequests && run.state === 'waiting_human' && !!run.prUrl;
+  if (!takesPaths(run.state) && !awaitingApproval && !parkedOpen) return null;
   const paths = readyPathsOf(run.triage);
   if (paths.length === 0) return null;
   return awaitingApproval ? { paths, awaitingApproval } : { paths };

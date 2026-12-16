@@ -239,6 +239,23 @@ describe('path reservation of a stacked run', () => {
     });
   });
 
+  // openspec factory-stack-on-path-overlap D2 (#661): a run that stacks sees a run
+  // parked with its pull request open as holding its paths; one that waits does not.
+  test('a parked run with an open pull request holds its paths only for a run that stacks', () => {
+    const parked = {
+      ...blocker,
+      state: 'waiting_human' as const,
+      failureReason: 'CI blocked',
+      prUrl: 'https://github.com/o/r/pull/80',
+    };
+    expect(busyPathsOf([parked], stacked.id)).toEqual([]);
+    expect(busyPathsOf([parked], stacked.id, null, null, true)).toEqual([
+      { issue: 80, paths: ['src/pad.js', 'src/index.json'] },
+    ]);
+    // Parked without a pull request: nothing to build on, nothing held.
+    expect(busyPathsOf([{ ...parked, prUrl: null }], stacked.id, null, null, true)).toEqual([]);
+  });
+
   // Found in the E2E: triage itself held #87, stacked on #86, for #86's paths.
   test('the paths triage holds a stacked run for leave out the run it stacks on', () => {
     expect(busyPathsOf([blocker, other], stacked.id, 'blocker-run-id')).toEqual([

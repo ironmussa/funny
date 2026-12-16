@@ -14,6 +14,7 @@
 import { contractOf } from '@funny/shared/contracts/factory';
 
 import { log } from '../../../../lib/logger.js';
+import { dependenciesOf } from '../../admission/index.js';
 import { createFactoryBatchesRepository, type QueueMember } from '../../landing/index.js';
 import { busyPathsOf, startSpecWriter } from '../../roles/index.js';
 import { threadsOf, type FactoryRunView } from '../../runs/index.js';
@@ -41,14 +42,18 @@ export function runCoordinationOf(ctx: FlowRunsContext, attempt: RunAttempt): Ru
       busy: async () => {
         const others = await deps.runs.inFlight(factory.id);
         if (others.isErr()) return [];
-        // A run parked for a member's approval holds no slot, so it is read apart (D6).
+        // A parked run holds no slot, so it is read apart: one waiting for a member's
+        // approval (D6), or, for a run that stacks, any with its pull request open
+        // (openspec factory-stack-on-path-overlap D2).
         const hold = factory.holdPathsAwaitingApproval ? { now: Date.now() } : null;
-        const parked = hold ? await deps.runs.awaitingApproval(factory.id) : null;
+        const stacks = dependenciesOf(factory, run).dependencies === 'stack';
+        const parked = hold || stacks ? await deps.runs.parkedWithPullRequest(factory.id) : null;
         return busyPathsOf(
           [...others.value, ...(parked?.isOk() ? parked.value : [])],
           run.id,
           run.stackedOn?.runId ?? null,
           hold,
+          stacks,
         );
       },
       mergedSince: async (at) => {

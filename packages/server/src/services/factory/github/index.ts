@@ -3,8 +3,10 @@
  * factory-module-boundaries): the only file code outside the module imports.
  */
 export {
+  BLOCKED_CI_LOOK_MS,
   RERUN_INTERVAL_MS,
   blockedByGithubLimit,
+  blockedCiReadDue,
   nextBlockedCiStep,
 } from './factory-blocked-ci.js';
 export { type FactoryLaneBranches } from './factory-branch-reads.js';

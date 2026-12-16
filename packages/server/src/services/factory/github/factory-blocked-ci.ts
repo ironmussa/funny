@@ -52,6 +52,31 @@ export function blockedByGithubLimit(reason: string | null): { commit: string } 
 /** Whether `head` is the commit `checked` names (a full or abbreviated sha). */
 const sameCommit = (head: string, checked: string) => head === checked || head.startsWith(checked);
 
+/**
+ * How long a blocked run's checks are left unread between looks. A look reads
+ * every failing check's job, log and annotations; read every minute for a
+ * dozen runs an exhausted Actions budget had parked, it spent the
+ * installation's 5,000 GitHub calls an hour. A lifted limit is not urgent.
+ */
+export const BLOCKED_CI_LOOK_MS = 10 * 60 * 1000;
+
+/**
+ * Whether a parked run's checks are worth reading now (pure): only for a run a
+ * GitHub limit blocked, whose pull request is still at the blocked commit (a
+ * push since is a person's retry), and not looked at within `lookMs`.
+ */
+export function blockedCiReadDue(input: {
+  reason: string | null;
+  head: string;
+  lastLookAt: number | null;
+  now: number;
+  lookMs: number;
+}): boolean {
+  const blocked = blockedByGithubLimit(input.reason);
+  if (!blocked || !sameCommit(input.head, blocked.commit)) return false;
+  return input.lastLookAt === null || input.now - input.lastLookAt >= input.lookMs;
+}
+
 export interface BlockedCiInput {
   /** The parked run's failure reason. */
   reason: string | null;

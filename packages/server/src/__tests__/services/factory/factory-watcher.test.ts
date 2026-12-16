@@ -83,6 +83,8 @@ const startWatcherWithProof: typeof startFactoryWatcher = (d) =>
     proof: passingProof,
     steps: upToDateSteps,
     lastThreadMessage: passingReview,
+    // Every tick reads a blocked run's checks; the 10-minute gap has its own test.
+    blockedCiLookMs: 0,
     ...d,
   });
 

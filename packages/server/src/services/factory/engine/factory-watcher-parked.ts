@@ -16,7 +16,9 @@ import { log } from '../../../lib/logger.js';
 import { serverActivities } from '../../activities/server-activities.js';
 import { flowReadsOf, loadFactoryFlow } from '../flow/index.js';
 import {
+  BLOCKED_CI_LOOK_MS,
   blockedByGithubLimit,
+  blockedCiReadDue,
   nextBlockedCiStep,
   prNumberOf,
   type FactoryPullState,
@@ -426,6 +428,8 @@ async function pullStateOf(
 
 /** When each parked run's blocked checks were last re-run, by run id. */
 const lastReruns = new Map<string, number>();
+/** When each parked run's blocked checks were last read, by run id. */
+const lastBlockedLooks = new Map<string, number>();
 
 /**
  * A run parked at CI that a GitHub limit kept from running: re-run its blocked
@@ -443,8 +447,19 @@ async function recoverBlockedCi(
 ): Promise<void> {
   if (run.state !== 'waiting_human' || !blockedByGithubLimit(run.failureReason)) {
     lastReruns.delete(run.id);
+    lastBlockedLooks.delete(run.id);
     return;
   }
+  const now = Date.now();
+  const due = blockedCiReadDue({
+    reason: run.failureReason,
+    head: head.sha,
+    lastLookAt: lastBlockedLooks.get(run.id) ?? null,
+    now,
+    lookMs: w.deps.blockedCiLookMs ?? BLOCKED_CI_LOOK_MS,
+  });
+  if (!due) return;
+  lastBlockedLooks.set(run.id, now);
   const github = w.deps.github.pullRequests;
   const pr = { repo, number, userId: factory.userId, projectId: factory.projectId };
   const ci = await github.ciState(pr);
@@ -454,7 +469,7 @@ async function recoverBlockedCi(
     head: head.sha,
     ci: ci.value,
     lastRerunAt: lastReruns.get(run.id) ?? null,
-    now: Date.now(),
+    now,
   });
   if (step.kind === 'rerun') await rerunBlockedChecks(w, factory, run, pr, step.checks);
   else if (step.kind === 'resume') await resumeAtCi(w, factory, run);

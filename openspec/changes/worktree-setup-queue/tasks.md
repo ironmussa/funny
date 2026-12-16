@@ -2,14 +2,14 @@
 
 ## 1. Settings, commands and queues (shared, core)
 
-- [ ] 1.1 Add `setup` (concurrency, timeoutMs, retries, queues) and object `postCreate` entries to `FunnyProjectConfig` and `funnyProjectConfigSchema`; add `resolveSetupSettings` and `postCreateCommands` in `core/src/ports`; verify with unit tests for defaults, valid values, each out-of-range value (falls back, rest of the file kept) and both entry forms
-- [ ] 1.2 Add `createCommandQueues()` and the runner-wide instance (`core/src/ports/command-queues.ts`): FIFO per project + queue, limit per acquire, `onPosition`, idempotent release, abort leaves, `snapshot`; verify with unit tests: third waiter waits, other projects and queues do not, positions update, release frees the next, double release is a no-op, an aborted waiter frees nothing and leaves
-- [ ] 1.3 `setupWorktree` queues each `postCreate` command (D3) with the `queue:<cmd>` step, `isCancelled`, `timeoutMs` and retries; verify with tests that fail on the old code: the third concurrent setup's command starts only after one ends, a command failing once then passing yields no error, a cancelled waiter runs nothing, the timeout comes from the config, named queues are separate
+- [x] 1.1 Add `setup` (concurrency, timeoutMs, retries, queues) and object `postCreate` entries to `FunnyProjectConfig` and `funnyProjectConfigSchema`; add `resolveSetupSettings` and `postCreateCommands` in `core/src/ports`; verify with unit tests for defaults, valid values, each out-of-range value (falls back, rest of the file kept) and both entry forms
+- [x] 1.2 Add `createCommandQueues()` and the runner-wide instance (`core/src/ports/command-queues.ts`): FIFO per project + queue, limit per acquire, `onPosition`, idempotent release, abort leaves, `snapshot`; verify with unit tests: third waiter waits, other projects and queues do not, positions update, release frees the next, double release is a no-op, an aborted waiter frees nothing and leaves
+- [x] 1.3 `setupWorktree` queues each `postCreate` command (D3) with the `queue:<cmd>` step, `isCancelled`, `timeoutMs` and retries; verify with tests that fail on the old code: the third concurrent setup's command starts only after one ends, a command failing once then passing yields no error, a cancelled waiter runs nothing, the timeout comes from the config, named queues are separate
 
 ## 2. Other heavy commands (runtime)
 
-- [ ] 2.1 Switch every `postCreate` reader to `postCreateCommands` (regression proof, `sandbox-checkout.ts`, `factory-flow-setup-verify.ts`); verify their existing tests pass and add one with an object entry each
-- [ ] 2.2 Regression proof setup through the queues (D4); verify with a test that a proof's setup command waits while the project's `setup` queue is full
+- [x] 2.1 Switch every `postCreate` reader to `postCreateCommands` (regression proof, `sandbox-checkout.ts`, `factory-flow-setup-verify.ts`); verify their existing tests pass and add one with an object entry each
+- [x] 2.2 Regression proof setup through the queues (D4); verify with a test that a proof's setup command waits while the project's `setup` queue is full
 - [ ] 2.3 `funny_run_checks` through the `checks` queue, synchronous and background, with the waiting progress (D4); verify with tests: a third concurrent check waits and its progress says its place, a background run's place is released when its process exits
 
 ## 3. Thread creation: required setup, held agent, status (runtime)
@@ -21,7 +21,7 @@
 
 ## 4. Project settings screen (client)
 
-- [ ] 4.1 The runtime config route accepts both `postCreate` forms; `use-project-config.ts` / `ProjectConfigSections.tsx` edit an entry's command text and keep its `queue` (shown as a suffix); verify with tests that editing, adding and removing keep the other entries' queues and the file's `setup`
+- [x] 4.1 The runtime config route accepts both `postCreate` forms; `use-project-config.ts` / `ProjectConfigSections.tsx` edit an entry's command text and keep its `queue` (shown as a suffix); verify with tests that editing, adding and removing keep the other entries' queues and the file's `setup`
 
 ## 5. Factory: `preparing` (shared, server)
 

@@ -30,7 +30,7 @@ import {
   removeTempWorktree,
   sweepTempWorktrees,
 } from '@funny/core/git';
-import { readProjectConfig } from '@funny/core/ports';
+import { postCreateCommands, readProjectConfig } from '@funny/core/ports';
 import { pruneRegressionProofRules } from '@funny/workflows';
 
 import { log } from '../lib/logger.js';
@@ -184,7 +184,7 @@ const defaultDeps: VerifyFlowSetupDeps = {
   createTempWorktree,
   removeTempWorktree,
   listTrackedFiles: defaultListTrackedFiles,
-  readPostCreate: (wt) => readProjectConfig(wt)?.postCreate ?? [],
+  readPostCreate: (wt) => postCreateCommands(readProjectConfig(wt)).map(({ cmd }) => cmd),
   writeCanaryFile: defaultWriteCanaryFile,
 };
 

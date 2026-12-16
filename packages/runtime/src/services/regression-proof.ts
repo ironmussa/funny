@@ -33,7 +33,16 @@ import {
   SHELL,
   sweepTempWorktrees,
 } from '@funny/core/git';
-import { readProjectConfig } from '@funny/core/ports';
+import {
+  commandQueues,
+  postCreateCommands,
+  queueLimit,
+  readProjectConfig,
+  resolveSetupSettings,
+  SETUP_QUEUE,
+  type PostCreateCommand,
+  type QueueRelease,
+} from '@funny/core/ports';
 
 import { log } from '../lib/logger.js';
 import {
@@ -287,7 +296,7 @@ class ProofRun {
   private readonly deadline: number;
   readonly tempWorktrees: string[] = [];
   /** Resolved on the first (head) checkout, then reused for the base. */
-  private setupCommands: string[] | null = null;
+  private setupCommands: PostCreateCommand[] | null = null;
 
   constructor(
     readonly projectPath: string,
@@ -340,10 +349,35 @@ class ProofRun {
    */
   private async setup(worktree: string, label: string): Promise<CheckoutRefusal | null> {
     this.setupCommands ??= this.request.setupCommand
-      ? [this.request.setupCommand]
-      : (readProjectConfig(worktree)?.postCreate ?? []);
-    for (const command of this.setupCommands) {
-      const setup = await runShellCommand(command, worktree, this.signal, this.remaining());
+      ? [{ cmd: this.request.setupCommand, queue: SETUP_QUEUE }]
+      : postCreateCommands(readProjectConfig(worktree));
+    // The same project queues as worktree setups (openspec worktree-setup-queue, D4):
+    // the wait counts against the proof's own time budget.
+    const settings = resolveSetupSettings(readProjectConfig(this.projectPath));
+    for (const { cmd: command, queue } of this.setupCommands) {
+      let release: QueueRelease;
+      try {
+        release = await commandQueues.acquire({
+          project: this.projectPath,
+          queue,
+          limit: queueLimit(settings, queue),
+          signal: AbortSignal.any([
+            this.signal,
+            AbortSignal.timeout(Math.max(1, this.remaining())),
+          ]),
+        });
+      } catch {
+        return {
+          finding: `Setup failed on the ${label}: \`${command}\` never got a place in the ${queue} queue`,
+          output: '',
+        };
+      }
+      let setup: Awaited<ReturnType<typeof runShellCommand>>;
+      try {
+        setup = await runShellCommand(command, worktree, this.signal, this.remaining());
+      } finally {
+        release();
+      }
       if (setup.kind !== 'exited' || setup.exitCode !== 0) {
         const how = setup.kind === 'exited' ? `exited ${setup.exitCode}` : setup.kind;
         return {

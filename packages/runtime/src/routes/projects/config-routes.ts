@@ -1,3 +1,4 @@
+import { funnyPostCreateEntrySchema } from '@funny/shared/funny-config-schema';
 import { Hono } from 'hono';
 import { z } from 'zod';
 
@@ -20,7 +21,7 @@ const projectConfigSchema = z.object({
       }),
     )
     .optional(),
-  postCreate: z.array(z.string()).optional(),
+  postCreate: z.array(funnyPostCreateEntrySchema).optional(),
 });
 
 // GET /api/projects/:id/config

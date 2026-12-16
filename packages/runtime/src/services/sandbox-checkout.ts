@@ -11,7 +11,7 @@ import { existsSync, readdirSync } from 'fs';
 import { dirname, isAbsolute, join, normalize } from 'path';
 
 import { cloneAuthEnv, executeShell, gitRead, gitWrite } from '@funny/core/git';
-import { readProjectConfig } from '@funny/core/ports';
+import { postCreateCommands, readProjectConfig } from '@funny/core/ports';
 import { badRequest, conflict, processError, type DomainError } from '@funny/shared/errors';
 import { errAsync, okAsync, ResultAsync } from 'neverthrow';
 
@@ -143,7 +143,8 @@ export function checkoutProjectIntoSandbox(
  */
 export async function runSandboxPostCreate(path: string): Promise<string[]> {
   const errors: string[] = [];
-  for (const cmd of readProjectConfig(path)?.postCreate ?? []) {
+  // A sandbox is its own machine: no runner queue (worktree-setup-queue, D4).
+  for (const { cmd } of postCreateCommands(readProjectConfig(path))) {
     try {
       await executeShell(cmd, { cwd: path, timeout: POST_CREATE_TIMEOUT_MS });
     } catch (error) {

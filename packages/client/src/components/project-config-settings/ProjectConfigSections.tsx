@@ -1,3 +1,4 @@
+import { postCreateEntryCommand, postCreateEntryQueue } from '@funny/shared/funny-config-schema';
 import { Plus, Trash2, FileText, Network, Terminal } from 'lucide-react';
 
 import { Badge } from '@/components/ui/badge';
@@ -265,12 +266,16 @@ export function PostCreateSection({ state }: { state: ProjectConfigState }) {
       </p>
 
       <div className="space-y-1.5">
-        {(config.postCreate ?? []).map((cmd, i) => (
-          <div key={cmd} className="group flex items-center gap-2" data-testid={`post-create-${i}`}>
+        {(config.postCreate ?? []).map((entry, i) => (
+          <div
+            key={`${i}:${postCreateEntryCommand(entry)}`}
+            className="group flex items-center gap-2"
+            data-testid={`post-create-${i}`}
+          >
             <Input
               mono
               className="flex-1"
-              defaultValue={cmd}
+              defaultValue={postCreateEntryCommand(entry)}
               onBlur={(e) => updatePostCreate(i, e.target.value)}
               onKeyDown={(e) => {
                 if (e.nativeEvent.isComposing) return;
@@ -278,6 +283,11 @@ export function PostCreateSection({ state }: { state: ProjectConfigState }) {
               }}
               data-testid={`post-create-edit-${i}`}
             />
+            {postCreateEntryQueue(entry) && (
+              <Badge variant="outline" data-testid={`post-create-queue-${i}`}>
+                {postCreateEntryQueue(entry)}
+              </Badge>
+            )}
             <Button
               variant="muted-destructive"
               size="icon-xs"

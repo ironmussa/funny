@@ -10,6 +10,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 
 import { createTempWorktree, executeSync } from '@funny/core/git';
+import { commandQueues } from '@funny/core/ports';
 
 import {
   fillCommand,
@@ -242,6 +243,30 @@ describe('regression proof run', () => {
       '.funny.json': JSON.stringify({ postCreate: ['touch .prepared'] }),
     });
     expect((await prove(repo)).verdict).toBe('pass');
+  });
+
+  test('a postCreate entry that names its queue prepares the checkouts too', async () => {
+    const needsSetup = `[ -f .prepared ] || { echo "not prepared"; exit 1; }\n${ASSERTS_FIX}`;
+    const repo = repoWithFix({
+      'lib.test.sh': needsSetup,
+      '.funny.json': JSON.stringify({ postCreate: [{ cmd: 'touch .prepared', queue: 'install' }] }),
+    });
+    expect((await prove(repo)).verdict).toBe('pass');
+  });
+
+  test("the setup waits while the project's setup queue is full", async () => {
+    const repo = repoWithFix({ 'lib.test.sh': ASSERTS_FIX });
+    const settings = { project: repo.path, queue: 'setup', limit: 2 };
+    const held = [await commandQueues.acquire(settings), await commandQueues.acquire(settings)];
+    let done = false;
+    const proving = prove(repo, { setupCommand: 'true' }).then((r) => {
+      done = true;
+      return r;
+    });
+    await new Promise((r) => setTimeout(r, 1_500));
+    expect(done).toBe(false);
+    for (const release of held) release();
+    expect((await proving).verdict).toBe('pass');
   });
 
   test('a setup command that fails is reported, not run as a test', async () => {

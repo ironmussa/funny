@@ -14,9 +14,17 @@ import { ResultAsync } from 'neverthrow';
 
 import { executeShell, executeSync } from '../git/process.js';
 import { getWorktreeBasePaths } from '../git/worktree.js';
+import { commandQueues, ordinal, type CommandQueues } from './command-queues.js';
 import { readProjectConfig } from './config-reader.js';
 import { copyAndOverrideEnv, readAllocatedPorts } from './env-writer.js';
 import { allocatePorts } from './port-allocator.js';
+import {
+  postCreateCommands,
+  queueLimit,
+  resolveSetupSettings,
+  SETUP_QUEUE,
+  type SetupSettings,
+} from './setup-settings.js';
 
 export type { PortAllocation } from './port-allocator.js';
 export { readProjectConfig } from './config-reader.js';
@@ -24,12 +32,46 @@ export { readProcfile } from './procfile-reader.js';
 export { isPortAvailable, findAvailablePort, allocatePorts } from './port-allocator.js';
 export { copyAndOverrideEnv, readAllocatedPorts } from './env-writer.js';
 export type { SetupProgressFn } from './setup-progress.js';
+export {
+  CHECKS_QUEUE,
+  SETUP_QUEUE,
+  postCreateCommands,
+  queueLimit,
+  resolveSetupSettings,
+  type PostCreateCommand,
+  type SetupSettings,
+} from './setup-settings.js';
+export {
+  commandQueues,
+  createCommandQueues,
+  ordinal,
+  projectKey,
+  type CommandQueues,
+  type QueueRelease,
+  type QueueRequest,
+  type QueueSnapshot,
+} from './command-queues.js';
 
 import type { SetupProgressFn } from './setup-progress.js';
 
 export interface SetupWorktreeResult {
   ports: Awaited<ReturnType<typeof allocatePorts>>;
   postCreateErrors: string[];
+  /** The thread went away while a command waited for its place: the rest did not run. */
+  cancelled: boolean;
+  /** Command runs, retries included. */
+  attempts: number;
+}
+
+export interface SetupWorktreeOptions {
+  /** Asked when a command gets its place; true stops the setup before it runs. */
+  isCancelled?: () => boolean | Promise<boolean>;
+  /** Default: the runner's `commandQueues`. */
+  queues?: CommandQueues;
+  /** Told how long each command waited for its place (ms) and its queue. */
+  onQueueWait?: (wait: { queue: string; ms: number; position: number; limit: number }) => void;
+  /** Runs one command; default `executeShell`. Tests replace it. */
+  run?: (cmd: string, cwd: string, timeoutMs: number) => Promise<void>;
 }
 
 const CLAUDE_PROJECT_ASSET_DIRS = ['.claude/commands', '.claude/skills'] as const;
@@ -38,18 +80,27 @@ const CLAUDE_PROJECT_ASSET_DIRS = ['.claude/commands', '.claude/skills'] as cons
  * Full worktree setup: sync Claude assets, allocate ports, copy .env files,
  * run postCreate commands.
  * Reads .funny.json from the project root. No-op if no config exists.
+ *
+ * Each postCreate command waits for a place in its project queue first
+ * (openspec worktree-setup-queue): the cheap steps before it never wait.
  */
 export function setupWorktree(
   projectPath: string,
   worktreePath: string,
   onProgress?: SetupProgressFn,
+  options: SetupWorktreeOptions = {},
 ): ResultAsync<SetupWorktreeResult, DomainError> {
   return ResultAsync.fromPromise(
     (async () => {
       syncClaudeProjectAssets(projectPath, worktreePath);
 
       const config = readProjectConfig(projectPath);
-      const result: SetupWorktreeResult = { ports: [], postCreateErrors: [] };
+      const result: SetupWorktreeResult = {
+        ports: [],
+        postCreateErrors: [],
+        cancelled: false,
+        attempts: 0,
+      };
 
       if (!config) return result;
 
@@ -76,25 +127,88 @@ export function setupWorktree(
       }
 
       // 2. Post-create commands (best-effort — failures are collected, not fatal)
-      if (config.postCreate?.length) {
-        for (const cmd of config.postCreate) {
-          const stepId = `cmd:${cmd}`;
-          onProgress?.(stepId, cmd, 'running');
-          try {
-            await executeShell(cmd, { cwd: worktreePath, timeout: 120_000 });
-            onProgress?.(stepId, cmd, 'completed');
-          } catch (err) {
-            const errMsg = String(err);
-            result.postCreateErrors.push(`"${cmd}": ${errMsg}`);
-            onProgress?.(stepId, cmd, 'failed', errMsg);
-          }
-        }
-      }
-
+      await runPostCreate(projectPath, worktreePath, config, result, onProgress, options);
       return result;
     })(),
     (err) => internal(`Worktree setup failed: ${err}`),
   );
+}
+
+async function runPostCreate(
+  projectPath: string,
+  worktreePath: string,
+  config: NonNullable<ReturnType<typeof readProjectConfig>>,
+  result: SetupWorktreeResult,
+  onProgress: SetupProgressFn | undefined,
+  options: SetupWorktreeOptions,
+): Promise<void> {
+  const settings = resolveSetupSettings(config);
+  const queues = options.queues ?? commandQueues;
+  const run =
+    options.run ??
+    (async (cmd: string, cwd: string, timeout: number) => {
+      await executeShell(cmd, { cwd, timeout });
+    });
+  for (const { cmd, queue } of postCreateCommands(config)) {
+    const limit = queueLimit(settings, queue);
+    const queueStep = `queue:${cmd}`;
+    let waited = 0;
+    const waitStarted = Date.now();
+    const release = await queues.acquire({
+      project: projectPath,
+      queue,
+      limit,
+      onPosition: (position) => {
+        waited = waited || position;
+        onProgress?.(queueStep, waitingLabel(queue, position), 'running');
+      },
+    });
+    try {
+      if (waited) onProgress?.(queueStep, waitingLabel(queue, waited), 'completed');
+      options.onQueueWait?.({ queue, ms: Date.now() - waitStarted, position: waited, limit });
+      if (await options.isCancelled?.()) {
+        result.cancelled = true;
+        return;
+      }
+      const error = await runWithRetries(cmd, worktreePath, settings, run, result, onProgress);
+      if (error) result.postCreateErrors.push(`"${cmd}": ${error}`);
+    } finally {
+      release();
+    }
+  }
+}
+
+/** Run `cmd`, again up to `retries` times while it fails; the last error, or null. */
+async function runWithRetries(
+  cmd: string,
+  cwd: string,
+  settings: SetupSettings,
+  run: (cmd: string, cwd: string, timeoutMs: number) => Promise<void>,
+  result: SetupWorktreeResult,
+  onProgress: SetupProgressFn | undefined,
+): Promise<string | null> {
+  const stepId = `cmd:${cmd}`;
+  const total = settings.retries + 1;
+  let lastError: string | null = null;
+  for (let attempt = 1; attempt <= total; attempt++) {
+    const label = attempt === 1 ? cmd : `${cmd} (attempt ${attempt}/${total})`;
+    onProgress?.(stepId, label, 'running');
+    result.attempts += 1;
+    try {
+      await run(cmd, cwd, settings.timeoutMs);
+      onProgress?.(stepId, label, 'completed');
+      return null;
+    } catch (err) {
+      lastError = String(err);
+      onProgress?.(stepId, label, 'failed', lastError);
+    }
+  }
+  return lastError;
+}
+
+function waitingLabel(queue: string, position: number): string {
+  const what = queue === SETUP_QUEUE ? 'setup' : `the ${queue} queue`;
+  return `Waiting for ${what} (${ordinal(position)} in queue)`;
 }
 
 // Keep backward-compatible export

@@ -1,4 +1,5 @@
 import type { FunnyProjectConfig, FunnyPortGroup } from '@funny/shared';
+import { withPostCreateCommand } from '@funny/shared/funny-config-schema';
 import { useEffect, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 
@@ -141,7 +142,8 @@ export function useProjectConfigSettings() {
     if (!value.trim()) {
       postCreate.splice(index, 1);
     } else {
-      postCreate[index] = value.trim();
+      // An entry that names its queue keeps it (openspec worktree-setup-queue).
+      postCreate[index] = withPostCreateCommand(postCreate[index], value.trim());
     }
     saveConfig({ ...config, postCreate });
   };

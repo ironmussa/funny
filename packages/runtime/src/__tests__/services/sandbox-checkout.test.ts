@@ -84,6 +84,14 @@ describe('runSandboxPostCreate', () => {
     expect(errors[0]).toContain('"false"');
   });
 
+  test('runs an entry that names its queue by its command', async () => {
+    const path = tempDir();
+    const postCreate = [{ cmd: 'echo one > log', queue: 'install' }];
+    writeFileSync(join(path, '.funny.json'), JSON.stringify({ postCreate }));
+    expect(await runSandboxPostCreate(path)).toEqual([]);
+    expect(readFileSync(join(path, 'log'), 'utf8')).toBe('one\n');
+  });
+
   test('is a no-op without a .funny.json', async () => {
     expect(await runSandboxPostCreate(tempDir())).toEqual([]);
   });

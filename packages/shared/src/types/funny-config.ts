@@ -28,13 +28,43 @@ export interface FunnyAutomationConfig {
   permissionMode?: string;
 }
 
+/** A `postCreate` command that names the queue it waits in. */
+export interface FunnyPostCreateCommand {
+  cmd: string;
+  /** Queue name; default `setup`. */
+  queue?: string;
+}
+
+export type FunnyPostCreateEntry = string | FunnyPostCreateCommand;
+
+/**
+ * `.funny.json` `setup` (openspec worktree-setup-queue). Values outside their
+ * range fall back to the default (`resolveSetupSettings`).
+ */
+export interface FunnySetupConfig {
+  /** Commands of the `setup` queue run at once per project (1–16, default 2). */
+  concurrency?: number;
+  /** How long one `postCreate` command may run, in ms (10 000–1 800 000, default 120 000). */
+  timeoutMs?: number;
+  /** How many more times a failed `postCreate` command runs (0–3, default 1). */
+  retries?: number;
+  /** Limits of named queues (1–16); `checks` defaults to 2, any other to 1. */
+  queues?: Record<string, number>;
+}
+
 export interface FunnyProjectConfig {
   /** Relative paths to .env files to copy into worktrees (e.g. "packages/runtime/.env") */
   envFiles?: string[];
   /** Port groups — each group gets one unique port shared across its envVars */
   portGroups?: FunnyPortGroup[];
-  /** Shell commands to run in the worktree after creation (e.g. ["bun install"]) */
-  postCreate?: string[];
+  /**
+   * Shell commands to run in the worktree after creation (e.g. ["bun install"]).
+   * A string uses the `setup` queue; an object names its queue. Read them with
+   * `postCreateCommands` (`@funny/core/ports`).
+   */
+  postCreate?: FunnyPostCreateEntry[];
+  /** How heavy commands (setup, checks) are queued and run on the runner. */
+  setup?: FunnySetupConfig;
   /** Managed processes — auto-started with the project, optionally auto-restarted */
   processes?: FunnyProcessConfig[];
   /** Automations — synced to DB on project load */

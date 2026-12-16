@@ -31,6 +31,7 @@ import {
   enqueuePullRequest,
   listPullRequestFiles,
   mergeQueueState,
+  mergeStates,
   REGRESSION_PROOF_CHECK,
   requiresMergeQueue,
   REVIEW_STATUS_CONTEXT,
@@ -46,6 +47,7 @@ import {
   type MergeMethod,
   type MergeQueueState,
   type PullRequestFiles,
+  type RepoGithub,
   type UpdateBranchResult,
 } from '@funny/core/github-app';
 import { errAsync, okAsync, ResultAsync } from 'neverthrow';
@@ -104,6 +106,11 @@ export interface FactoryPullHead {
   sha: string;
   baseRef: string;
   autoMerge: boolean;
+}
+
+/** A pull request's state with its head: what `prState` and `pullHead` say together. */
+export interface FactoryPullState extends FactoryPullHead {
+  state: 'open' | 'merged' | 'closed';
 }
 
 /** A regression proof's check run, published on its commit. */
@@ -243,6 +250,15 @@ export interface FactoryPullRequests {
   ): ResultAsync<FactoryCloseOutcome, FactoryPullRequestError>;
   /** The pull request's head commit now, its base branch, and whether auto-merge is on. */
   pullHead(pr: FactoryPullRequestRef): ResultAsync<FactoryPullHead, FactoryPullRequestError>;
+  /**
+   * `prState` and `pullHead` of many pull requests of one repository in one
+   * GitHub request; a number GitHub does not know is left out. Absent (tests):
+   * the caller reads them one by one.
+   */
+  pullStates?(
+    owner: Omit<FactoryPullRequestRef, 'number' | 'branch'>,
+    numbers: readonly number[],
+  ): ResultAsync<Map<number, FactoryPullState>, FactoryPullRequestError>;
   /** The files the pull request changes, with their patches (the server's own checks read them). */
   changedFiles(pr: FactoryPullRequestRef): ResultAsync<PullRequestFiles, FactoryPullRequestError>;
   /**
@@ -563,6 +579,30 @@ const repoTokenFor =
           : okAsync(token.token),
       );
 
+/** `pullStates`: many pull requests of `repo` in one GitHub request, as the port's shape. */
+function readPullStates(
+  github: RepoGithub,
+  repo: string,
+  numbers: readonly number[],
+): ResultAsync<Map<number, FactoryPullState>, FactoryPullRequestError> {
+  return mergeStates(github, repo, numbers)
+    .map(
+      (states) =>
+        new Map(
+          [...states].map(([n, merge]): [number, FactoryPullState] => [
+            n,
+            {
+              state: merge.state,
+              sha: merge.headSha,
+              baseRef: merge.baseRef,
+              autoMerge: merge.autoMerge,
+            },
+          ]),
+        ),
+    )
+    .mapErr(callError);
+}
+
 export function createFactoryPullRequests(deps: FactoryPullRequestsDeps): FactoryPullRequests {
   const activities = deps.activities ?? serverActivities;
 
@@ -694,6 +734,10 @@ export function createFactoryPullRequests(deps: FactoryPullRequestsDeps): Factor
 
     closeReplaced(pr, by, origin) {
       return closeReplacedPullRequest(pullRequestsFor(pr, 'write'), activities, pr, by, origin);
+    },
+
+    pullStates(owner, numbers) {
+      return readPullStates(repoGithubFor({ ...owner, number: 0 }, 'read'), owner.repo, numbers);
     },
 
     pullHead(pr) {

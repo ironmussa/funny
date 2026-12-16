@@ -79,11 +79,6 @@ export interface FactoryWatcherDeps {
    */
   reconcileFlowSetups?: () => Promise<void>;
   /**
-   * How long a parked run's pull request is left unread between looks
-   * (`reconcileParked`), `PARKED_RECHECK_MS` by default. Tests set 0.
-   */
-  parkedRecheckMs?: number;
-  /**
    * Retry a run parked on CI that a GitHub limit kept from running, at its CI
    * step only (`factory-run-control.ts` `resumeBlockedCi`): true when it went
    * back in flight. Injected so the watcher does not import the run control,
@@ -198,8 +193,6 @@ export interface FactoryWatcherContext {
   blockedReasons: Map<string, string | null>;
   /** Parked runs whose moved head is being proved, by run id. */
   reproving: Map<string, AbortController>;
-  /** When each parked run's pull request was last read, by run id. */
-  parkedChecks: Map<string, number>;
   /**
    * Set by `stopFactoryWatcher`: a tick still running finds the watcher
    * stopped and acts no further (it used to find its dependencies gone).

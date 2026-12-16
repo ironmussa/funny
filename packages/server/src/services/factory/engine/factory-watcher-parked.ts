@@ -15,7 +15,12 @@ import type { RegressionProofOpts } from '@funny/workflows/compiler';
 import { log } from '../../../lib/logger.js';
 import { serverActivities } from '../../activities/server-activities.js';
 import { flowReadsOf, loadFactoryFlow } from '../flow/index.js';
-import { blockedByGithubLimit, nextBlockedCiStep, prNumberOf } from '../github/index.js';
+import {
+  blockedByGithubLimit,
+  nextBlockedCiStep,
+  prNumberOf,
+  type FactoryPullState,
+} from '../github/index.js';
 import {
   proofAllowsMerge,
   proofCheckOf,
@@ -56,30 +61,39 @@ export async function reconcileParked(
   if (w.stopped) return;
   const parked = await w.runs.awaitingPullRequest(factory.id);
   if (parked.isErr()) return;
-  for (const run of dueParked(w, parked.value)) await reconcileRun(w, factory, repo, run);
+  const states = await pullStatesOf(w, factory, repo, parked.value);
+  if (states !== 'unread') {
+    for (const run of parked.value) await reconcileRun(w, factory, repo, run, states);
+  }
   await cleanUpMergedOutside(w, factory, repo);
 }
 
 /**
- * How long a parked run's pull request is left unread between looks. Each look
- * reads the pull request (and its checks when CI was blocked) with the
- * installation's 5,000 calls an hour, shared by every factory on the
- * repository: read every minute, a few dozen parked runs used them all up and
- * every other GitHub call of the factory was refused. Nothing a look finds is
- * urgent: a pull request merged outside the factory, a moved head GitHub's
- * auto-merge waits on, checks a lifted limit can re-run.
+ * The state and head of every recorded pull request of the parked runs, in one
+ * GitHub request (`pullStates`): read one by one, two dozen parked runs spent
+ * the installation's 5,000 calls an hour every hour, and every other GitHub call
+ * of the factory was refused. `null` when the port cannot read them together
+ * (each run is then read alone); `'unread'` when GitHub did not answer (the next
+ * tick looks again).
  */
-const PARKED_RECHECK_MS = 5 * 60 * 1000;
-
-/** The parked runs due for a look now, marked as looked at; runs no longer parked are forgotten. */
-function dueParked(w: FactoryWatcherContext, parked: FactoryRunView[]): FactoryRunView[] {
-  const recheckMs = w.deps.parkedRecheckMs ?? PARKED_RECHECK_MS;
-  const now = Date.now();
-  const parkedIds = new Set(parked.map((run) => run.id));
-  for (const id of w.parkedChecks.keys()) if (!parkedIds.has(id)) w.parkedChecks.delete(id);
-  const due = parked.filter((run) => now - (w.parkedChecks.get(run.id) ?? 0) >= recheckMs);
-  for (const run of due) w.parkedChecks.set(run.id, now);
-  return due;
+async function pullStatesOf(
+  w: FactoryWatcherContext,
+  factory: WatchedFactory,
+  repo: string,
+  parked: FactoryRunView[],
+): Promise<Map<number, FactoryPullState> | null | 'unread'> {
+  const pullStates = w.deps.github.pullRequests.pullStates;
+  if (!pullStates) return null;
+  const numbers = parked.flatMap((run) => {
+    const number = prNumberOf(run.prUrl);
+    return number === null ? [] : [number];
+  });
+  if (numbers.length === 0) return new Map();
+  const read = await pullStates(
+    { repo, userId: factory.userId, projectId: factory.projectId },
+    numbers,
+  );
+  return read.isOk() ? read.value : 'unread';
 }
 
 /** At most this many ended runs are looked at per tick. */
@@ -167,14 +181,14 @@ async function parkedProofTarget(
   repo: string,
   run: FactoryRunView,
   number: number,
+  head: FactoryPullState,
 ): Promise<ParkedProofTarget | null> {
   const threadId = run.threadIds[0];
   const proved = run.regressionProof;
   if (!threadId || !proved) return null;
   const pr = { repo, number, userId: factory.userId, projectId: factory.projectId };
-  const head = await w.deps.github.pullRequests.pullHead(pr);
-  // Only while GitHub's auto-merge waits on it; an unread head is looked at again.
-  const sha = head.isOk() && head.value.autoMerge ? head.value.sha : null;
+  // Only while GitHub's auto-merge waits on it.
+  const sha = head.autoMerge ? head.sha : null;
   if (!sha || (sha === proved.headSha && proved.checkPublished !== false)) return null;
   const config = await proofConfigOf(w, factory, repo, run);
   if (!config) return null;
@@ -315,11 +329,12 @@ async function reproveMovedHead(
   repo: string,
   run: FactoryRunView,
   number: number,
+  head: FactoryPullState,
 ): Promise<void> {
   if (w.reproving.has(run.id)) return;
   const repository = w.runs;
   const proofsFor = w.proofs;
-  const target = await parkedProofTarget(w, factory, repo, run, number);
+  const target = await parkedProofTarget(w, factory, repo, run, number, head);
   if (!target || w.reproving.has(run.id)) return;
   const controller = new AbortController();
   w.reproving.set(run.id, controller);
@@ -361,33 +376,52 @@ async function reconcileRun(
   factory: WatchedFactory,
   repo: string,
   run: FactoryRunView,
+  states: Map<number, FactoryPullState> | null,
 ): Promise<void> {
   const number = await pullRequestOf(w, factory, repo, run);
   if (number === null) return;
-  const pr = await w.deps.github.pullRequests.prState({
-    repo,
-    number,
-    userId: factory.userId,
-    projectId: factory.projectId,
-  });
-  if (pr.isErr()) return;
-  if (pr.value === 'open') {
-    await reproveMovedHead(w, factory, repo, run, number);
-    await recoverBlockedCi(w, factory, repo, run, number);
+  const pr = await pullStateOf(w, factory, repo, number, states);
+  if (!pr) return;
+  if (pr.state === 'open') {
+    await reproveMovedHead(w, factory, repo, run, number, pr);
+    await recoverBlockedCi(w, factory, repo, run, number, pr);
     return;
   }
-  const closed = await w.runs.closeParked(run.id, pr.value);
+  const closed = await w.runs.closeParked(run.id, pr.state);
   if (closed.isErr() || !closed.value) return;
   log.info('Issue factory run closed: its pull request was finished outside the factory', {
     namespace: 'factory',
     factoryId: factory.id,
     runId: run.id,
     issue: run.issueNumber,
-    pullRequest: pr.value,
+    pullRequest: pr.state,
   });
-  if (pr.value !== 'merged') return;
+  if (pr.state !== 'merged') return;
   await cleanupMergedFor(w.deps, factory.userId, threadsOf(run));
   await closeSupersededFor(w, factory, repo, run.id);
+}
+
+/**
+ * A parked run's pull request from the tick's batch read, else read alone (a
+ * pull request found by its branch this tick, or a port without batch reads).
+ * Null when it cannot be read now.
+ */
+async function pullStateOf(
+  w: FactoryWatcherContext,
+  factory: WatchedFactory,
+  repo: string,
+  number: number,
+  states: Map<number, FactoryPullState> | null,
+): Promise<FactoryPullState | null> {
+  const known = states?.get(number);
+  if (known) return known;
+  const pr = { repo, number, userId: factory.userId, projectId: factory.projectId };
+  const github = w.deps.github.pullRequests;
+  const state = await github.prState(pr);
+  if (state.isErr()) return null;
+  if (state.value !== 'open') return { state: state.value, sha: '', baseRef: '', autoMerge: false };
+  const head = await github.pullHead(pr);
+  return head.isOk() ? { state: 'open', ...head.value } : null;
 }
 
 /** When each parked run's blocked checks were last re-run, by run id. */
@@ -405,6 +439,7 @@ async function recoverBlockedCi(
   repo: string,
   run: FactoryRunView,
   number: number,
+  head: FactoryPullState,
 ): Promise<void> {
   if (run.state !== 'waiting_human' || !blockedByGithubLimit(run.failureReason)) {
     lastReruns.delete(run.id);
@@ -412,13 +447,11 @@ async function recoverBlockedCi(
   }
   const github = w.deps.github.pullRequests;
   const pr = { repo, number, userId: factory.userId, projectId: factory.projectId };
-  const head = await github.pullHead(pr);
-  if (head.isErr()) return;
   const ci = await github.ciState(pr);
   if (ci.isErr()) return;
   const step = nextBlockedCiStep({
     reason: run.failureReason,
-    head: head.value.sha,
+    head: head.sha,
     ci: ci.value,
     lastRerunAt: lastReruns.get(run.id) ?? null,
     now: Date.now(),

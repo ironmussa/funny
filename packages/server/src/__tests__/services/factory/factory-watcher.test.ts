@@ -83,8 +83,6 @@ const startWatcherWithProof: typeof startFactoryWatcher = (d) =>
     proof: passingProof,
     steps: upToDateSteps,
     lastThreadMessage: passingReview,
-    // Every tick looks at the parked runs; the 5-minute gap has its own test.
-    parkedRecheckMs: 0,
     ...d,
   });
 
@@ -195,6 +193,8 @@ interface GithubScript {
   updated?: Record<number, string>;
   /** Each pull request's state, by number; an absent one is open. */
   prStates?: Record<number, 'open' | 'merged' | 'closed'>;
+  /** The port reads many pull requests in one request (`pullStates`), recorded in `pullReads`. */
+  batchPullReads?: boolean;
   /** The pull request on each branch in any state (lookups with `state: 'all'`). */
   branchPrs?: Record<string, { number: number; url: string }>;
   /** Whether the run's branch has commits the default branch does not (default true). */
@@ -219,6 +219,8 @@ type FakeGithub = FactoryGithubPort & {
   relabels: Array<{ issue: number; remove?: string; add?: string }>;
   checks: FactoryProofCheck[];
   prLookups: Array<{ branch: string; state: string }>;
+  /** Pull requests read one by one (`prState`), and each batch read (`pullStates`). */
+  pullReads: Array<number | number[]>;
   /** Issues opened (a split's parts), numbered from 100. */
   created: Array<{ number: number; title: string; body: string }>;
   /** Pull requests closed as replaced, with what replaced them and who closed them. */
@@ -245,6 +247,23 @@ function fakeGithub(
   const answers: CiState[] = [script.ci ?? { kind: 'green' }].flat();
   let looks = 0;
   let publishFailures = script.publishFailures ?? 0;
+  const batchPullStates = (_owner: unknown, numbers: readonly number[]) => {
+    port.pullReads.push([...numbers]);
+    return okAsync(
+      new Map(
+        numbers.map((n) => [
+          n,
+          {
+            state: script.prStates?.[n] ?? ('open' as const),
+            sha: 'sha-head',
+            autoMerge: false,
+            ...script.head,
+            baseRef: 'main',
+          },
+        ]),
+      ),
+    );
+  };
   const port: FakeGithub = {
     fileReads: [],
     merges: 0,
@@ -252,6 +271,7 @@ function fakeGithub(
     relabels: [],
     checks: [],
     prLookups: [],
+    pullReads: [],
     created: [],
     closedReplaced: [],
     baseBranches: [],
@@ -369,7 +389,10 @@ function fakeGithub(
       );
     },
     pullRequests: {
-      prState: (pr: { number: number }) => okAsync(script.prStates?.[pr.number] ?? 'open'),
+      prState: (pr: { number: number }) => {
+        port.pullReads.push(pr.number);
+        return okAsync(script.prStates?.[pr.number] ?? 'open');
+      },
       closeReplaced: (
         pr: { number: number },
         by: FactoryReplacedBy,
@@ -431,6 +454,7 @@ function fakeGithub(
       cherryPick: () => okAsync('empty' as const),
     });
   }
+  if (script.batchPullReads) port.pullRequests.pullStates = batchPullStates;
   return port;
 }
 
@@ -3258,7 +3282,6 @@ describe('factory operator controls', () => {
       github?: GithubScript;
       proof?: Parameters<typeof startFactoryWatcher>[0]['proof'];
       runsPushedCommits?: (threadId: string) => Promise<boolean>;
-      parkedRecheckMs?: number;
     } = {},
   ) {
     const recorded: Array<{ spec: any; outcome: any }> = [];
@@ -3290,7 +3313,6 @@ describe('factory operator controls', () => {
       proof: opts.proof ?? passingProof,
       steps: upToDateSteps,
       runsPushedCommits: opts.runsPushedCommits,
-      parkedRecheckMs: opts.parkedRecheckMs ?? 0,
     });
     return { poll, launcher, github, cleanups, recorded, mergedOutside };
   }
@@ -3669,25 +3691,34 @@ describe('factory operator controls', () => {
     expect(closed.failureReason).toContain('closed without a merge');
   });
 
-  // 2026-12-16: read every minute, a few dozen parked runs spent the
+  // 2026-12-16: read one by one every minute, two dozen parked runs spent the
   // installation's 5,000 GitHub calls an hour, and every other call of the
   // factory was refused with a 403.
-  test("a parked run's pull request is read again only after the recheck gap", async () => {
+  test('the pull requests of all parked runs are read in one request per tick', async () => {
     const factoryId = await enableFactory();
-    const run = await seedParkedWithPr(factoryId);
-    const prStates: Record<number, 'open' | 'merged' | 'closed'> = {};
-    const { poll } = await watch({
+    const merged = await seedParkedWithPr(factoryId);
+    const open = (
+      await createFactoryRunsRepository().start({
+        factoryId,
+        issueNumber: 8,
+        threadIds: ['t-2'],
+        state: 'waiting_human',
+      })
+    )._unsafeUnwrap();
+    await createFactoryRunsRepository().update(open.id, {
+      prUrl: 'https://github.com/o/r/pull/12',
+      currentStep: 'ci',
+    });
+    const { poll, github } = await watch({
       issues: [],
-      github: { prStates },
-      parkedRecheckMs: 60 * 60 * 1000,
+      github: { batchPullReads: true, prStates: { 9: 'merged' } },
     });
 
     await poll.ticks[0]!();
-    prStates[9] = 'merged';
-    await poll.ticks[0]!();
 
-    // Merged since the first look, but the next look is not due yet.
-    expect((await runById(run.id)).state).toBe('waiting_human');
+    expect(github.pullReads).toEqual([[9, 12]]);
+    expect((await runById(merged.id)).state).toBe('merged');
+    expect((await runById(open.id)).state).toBe('waiting_human');
   });
 
   test('a parked run whose pull request is still open keeps waiting for the member', async () => {

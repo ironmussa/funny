@@ -30,6 +30,7 @@ export {
   type FactoryProofCheck,
   type FactoryPullRequestRef,
   type FactoryPullRequests,
+  type FactoryPullState,
   type FactoryReplacedBy,
   prNumberOf,
 } from './factory-pull-requests.js';

@@ -117,7 +117,7 @@ export function CloneRepoView({ onCloningChange, initialValues }: CloneRepoViewP
     setClonePercent,
     phaseChanged,
     activeCloneIdRef,
-  } = useCloneProgress({ t, navigate, loadProjects, setAddProjectOpen, setIsCloning, setView });
+  } = useCloneProgress({ t, loadProjects, setAddProjectOpen, setIsCloning, setView });
 
   const loadGhUser = useCallback(async () => {
     const result = await api.githubUser();

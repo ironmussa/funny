@@ -6,6 +6,7 @@ import { MemoryRouter, useLocation } from 'react-router-dom';
 
 import { AddProjectView } from '@/components/AddProjectView';
 import { useProjectStore } from '@/stores/project-store';
+import { useUIStore } from '@/stores/ui-store';
 
 interface AddProjectMocks {
   createProject: Mock<(...args: any[]) => any>;
@@ -81,4 +82,11 @@ test('retains the error when no accessible existing project can be resolved', as
   await waitFor(() => expect(mocks.toastError).toHaveBeenCalled());
   expect(mocks.toast).not.toHaveBeenCalled();
   expect(screen.getByTestId('location').textContent).toBe('/');
+});
+test('a created project lands on its new-thread composer, before the list has it', async () => {
+  mocks.createProject.mockResolvedValue(ok({ id: 'p9', name: 'Broncos', path: '/repos/broncos' }));
+  useUIStore.setState({ newThreadProjectId: null });
+  submit();
+  await waitFor(() => expect(screen.getByTestId('location').textContent).toBe('/projects/p9'));
+  expect(useUIStore.getState().newThreadProjectId).toBe('p9');
 });

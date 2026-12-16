@@ -9,8 +9,8 @@ import { ScrollArea } from '@/components/ui/scroll-area';
 import { Spinner } from '@/components/ui/spinner';
 import { toast } from '@/components/ui/toast';
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip';
+import { useOpenAddedProject } from '@/hooks/use-open-added-project';
 import { api } from '@/lib/api';
-import { addedProjectPath } from '@/lib/project-scope';
 import { toastError } from '@/lib/toast-error';
 import { buildPath } from '@/lib/url';
 import { useAuthStore } from '@/stores/auth-store';
@@ -25,6 +25,7 @@ import { FolderPicker } from './FolderPicker';
 export function AddProjectView() {
   const { t } = useTranslation();
   const navigate = useNavigate();
+  const openAddedProject = useOpenAddedProject();
   const loadProjects = useProjectStore((s) => s.loadProjects);
   // A clone retried from the activity panel opens on the GitHub tab, filled.
   const [cloneRetry] = useState(() => useCloneRetryStore.getState().pending);
@@ -61,7 +62,7 @@ export function AddProjectView() {
         defaultValue: `Project "${newProjectName}" created`,
       }),
     );
-    navigate(buildPath(addedProjectPath(retryResult.value.id)));
+    openAddedProject(retryResult.value.id);
     setIsCreating(false);
   };
 
@@ -116,7 +117,7 @@ export function AddProjectView() {
         defaultValue: `Project "${newProjectName}" created`,
       }),
     );
-    navigate(buildPath(addedProjectPath(result.value.id)));
+    openAddedProject(result.value.id);
     setIsCreating(false);
   };
 

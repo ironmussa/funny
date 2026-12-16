@@ -25,6 +25,7 @@ const mocks = (() => ({
   },
   loadProjects: vi.fn(),
   setAddProjectOpen: vi.fn(),
+  startNewThread: vi.fn(),
   toastError: vi.fn(),
   toastSuccess: vi.fn(),
   toastFailure: vi.fn(),
@@ -36,8 +37,11 @@ interface UIStoreSlice {
   setAddProjectOpen: typeof mocks.setAddProjectOpen;
 }
 mock.module('@/stores/ui-store', () => ({
-  useUIStore: (select: (s: UIStoreSlice) => unknown) =>
-    select({ generalSettingsOpen: false, setAddProjectOpen: mocks.setAddProjectOpen }),
+  useUIStore: Object.assign(
+    (select: (s: UIStoreSlice) => unknown) =>
+      select({ generalSettingsOpen: false, setAddProjectOpen: mocks.setAddProjectOpen }),
+    { getState: () => ({ startNewThread: mocks.startNewThread }) },
+  ),
 }));
 mock.module('@/lib/toast-error', () => ({ toastError: mocks.toastError }));
 mock.module('@/components/ui/toast', () => ({
@@ -141,6 +145,7 @@ test('sends its cloneId and waits for the done event to open the project', async
   expect(mocks.toastSuccess).toHaveBeenCalledWith('github.clone.success');
   expect(mocks.loadProjects).toHaveBeenCalled();
   expect(mocks.setAddProjectOpen).toHaveBeenCalledWith(false);
+  expect(mocks.startNewThread).toHaveBeenCalledWith('p-1');
 });
 
 test('shows the error and returns to the form on the failed event', async () => {

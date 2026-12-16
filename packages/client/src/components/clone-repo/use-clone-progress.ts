@@ -1,13 +1,11 @@
 import type { WSCloneProgressData } from '@funny/shared';
 import { useEffect, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
-import { useNavigate } from 'react-router-dom';
 
 import { toast } from '@/components/ui/toast';
+import { useOpenAddedProject } from '@/hooks/use-open-added-project';
 import { useStableCallback } from '@/hooks/use-stable-callback';
 import { createClientLogger } from '@/lib/client-logger';
-import { addedProjectPath } from '@/lib/project-scope';
-import { buildPath } from '@/lib/url';
 
 import type { ViewState } from './clone-view-state';
 
@@ -15,7 +13,6 @@ const log = createClientLogger('clone-repo-view');
 
 interface CloneProgressDeps {
   t: ReturnType<typeof useTranslation>['t'];
-  navigate: ReturnType<typeof useNavigate>;
   loadProjects: () => Promise<void>;
   setAddProjectOpen: (open: boolean) => void;
   setIsCloning: (cloning: boolean) => void;
@@ -28,12 +25,12 @@ interface CloneProgressDeps {
  */
 export function useCloneProgress({
   t,
-  navigate,
   loadProjects,
   setAddProjectOpen,
   setIsCloning,
   setView,
 }: CloneProgressDeps) {
+  const openAddedProject = useOpenAddedProject();
   const [clonePhase, setClonePhase] = useState('');
   const [clonePercent, setClonePercent] = useState<number | undefined>(undefined);
   const [phaseChanged, setPhaseChanged] = useState(false);
@@ -55,7 +52,7 @@ export function useCloneProgress({
     toast.success(t('github.clone.success'));
     await loadProjects();
     setAddProjectOpen(false);
-    if (data.projectId) navigate(buildPath(addedProjectPath(data.projectId)));
+    if (data.projectId) openAddedProject(data.projectId);
   });
 
   useEffect(() => {

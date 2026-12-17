@@ -100,6 +100,7 @@ describe('jobs port', () => {
         'exitCode',
         'exitPath',
         'id',
+        'kind',
         'label',
         'logPath',
         'pid',
@@ -110,5 +111,16 @@ describe('jobs port', () => {
         'userId',
       ].sort(),
     );
+  });
+
+  test('regression: a job keeps its kind, so a service does not read as a command after a reload', async () => {
+    await seedJobs(2);
+    db.run("UPDATE jobs SET kind = 'service' WHERE id = 'j1'");
+    const result = await jobsPort.list('alice', jobListInput.parse(undefined));
+    const kinds = result._unsafeUnwrap().map((job) => [job.id, job.kind]);
+    expect(kinds).toEqual([
+      ['j1', 'service'],
+      ['j0', 'command'],
+    ]);
   });
 });

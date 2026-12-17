@@ -8,7 +8,7 @@
  * Constructs conversation history for session recovery.
  */
 
-import { AUTO_RESUME_MESSAGE_AUTHOR, type Message, type ToolCall } from '@funny/shared';
+import { isRunnerPromptAuthor, type Message, type ToolCall } from '@funny/shared';
 import { parseStoredJson } from '@funny/shared/json-validation';
 import { z } from 'zod';
 
@@ -39,11 +39,11 @@ type ContextMessage = Pick<Message, 'role' | 'content' | 'images'> & {
 };
 
 /**
- * A message the user wrote, as opposed to the `continue` the runner sends to
- * resume a thread its restart interrupted.
+ * A message the user wrote, as opposed to the prompt the runner sends to resume
+ * a thread its restart interrupted or to continue one past its turn limit.
  */
 function isUserRequest(msg: ContextMessage): boolean {
-  return msg.role === 'user' && msg.author !== AUTO_RESUME_MESSAGE_AUTHOR;
+  return msg.role === 'user' && !isRunnerPromptAuthor(msg.author);
 }
 
 /**

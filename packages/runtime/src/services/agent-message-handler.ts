@@ -45,6 +45,7 @@ import {
   serializeToolInput,
   type ToolInput,
 } from './agent-message-handler/helpers.js';
+import { continueAfterMaxTurns } from './agent-message-handler/max-turns-continuation.js';
 import { handleToolUseBlocks } from './agent-message-handler/tool-use.js';
 import { redactDeep } from './agent-startup/project-secrets.js';
 import type { AgentStateTracker } from './agent-state.js';
@@ -931,6 +932,10 @@ export class AgentMessageHandler {
       this.emitGitStatus(threadId).catch(() => {});
       return;
     }
+
+    // Stopped at the turn limit: funny continues the session, the run stays `running`.
+    const end = { finalStatus, waitingForUser: isWaitingForUser, providerError: !!providerError };
+    if (await continueAfterMaxTurns(this.ctx, threadId, msg, preThread, end)) return;
 
     // Read before `agent:completed` below: its queue handler dequeues the
     // next follow-up, after which the queue no longer shows it.

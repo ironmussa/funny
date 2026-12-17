@@ -1,4 +1,4 @@
-import { AUTO_RESUME_MESSAGE_AUTHOR } from '@funny/shared';
+import { isRunnerPromptAuthor } from '@funny/shared';
 import type { VirtualItem } from '@tanstack/react-virtual';
 
 import { getCachedPrepared, isPretextReady, layoutSync } from '@/hooks/use-pretext';
@@ -124,7 +124,7 @@ function estimateMessageHeight(
   fonts?: FontConfig,
 ): number {
   if (item.msg.role !== 'user') return estimateAssistantMessageHeight(item, containerWidth, fonts);
-  if (item.msg.author === AUTO_RESUME_MESSAGE_AUTHOR) return AUTO_RESUME_MARKER_PX;
+  if (isRunnerPromptAuthor(item.msg.author)) return AUTO_RESUME_MARKER_PX;
   return estimateUserMessageHeight(item.msg, containerWidth, fonts);
 }
 

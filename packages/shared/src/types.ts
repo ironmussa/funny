@@ -588,7 +588,12 @@ export type {
   PaginatedMessages,
   ToolCall,
 } from './types/messages.js';
-export { AUTO_RESUME_MESSAGE_AUTHOR } from './types/messages.js';
+export {
+  AUTO_CONTINUE_MESSAGE_AUTHOR,
+  AUTO_RESUME_MESSAGE_AUTHOR,
+  isRunnerPromptAuthor,
+  type RunnerPromptAuthor,
+} from './types/messages.js';
 export type {
   WatcherStatus,
   Watcher,

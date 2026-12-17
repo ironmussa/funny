@@ -1,4 +1,4 @@
-import { AUTO_RESUME_MESSAGE_AUTHOR, type ThreadEvent } from '@funny/shared';
+import { isRunnerPromptAuthor, type ThreadEvent } from '@funny/shared';
 import { threadOfAuthor } from '@funny/shared/contracts/thread-messages';
 import { type ComponentProps, useContext, useMemo } from 'react';
 
@@ -242,8 +242,10 @@ function UserMessageOrResume({
   resumeTestId,
   ...props
 }: ComponentProps<typeof UserMessageCard> & { author?: string; resumeTestId: string }) {
-  if (author === AUTO_RESUME_MESSAGE_AUTHOR) {
-    return <AutoResumeMarker data-testid={resumeTestId} timestamp={props.timestamp} />;
+  if (isRunnerPromptAuthor(author)) {
+    return (
+      <AutoResumeMarker author={author} data-testid={resumeTestId} timestamp={props.timestamp} />
+    );
   }
   // Delivered from another of the owner's threads: say which, not the owner.
   const fromThread = threadOfAuthor(author);

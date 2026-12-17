@@ -284,6 +284,8 @@
     "reconnectingRunner": "Reconectando ao runner...",
     "autoResumed": "Retomado após reiniciar o runner",
     "autoResumedTooltip": "O runner reiniciou no meio do turno, então o funny retomou a sessão automaticamente.",
+    "autoContinued": "Continuou após atingir o limite de turnos",
+    "autoContinuedTooltip": "O agente atingiu o número máximo de turnos, então o funny continuou a sessão automaticamente.",
     "waitingForResponse": "Aguardando sua resposta...",
     "viewCommandOutput": "Ver saída",
     "stopWaitingForCommand": "Não esperar por este comando (continua rodando)",

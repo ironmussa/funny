@@ -1,8 +1,4 @@
-import {
-  AUTO_RESUME_MESSAGE_AUTHOR,
-  isRunnerAgentEventType,
-  type ThreadEvent,
-} from '@funny/shared';
+import { isRunnerAgentEventType, isRunnerPromptAuthor, type ThreadEvent } from '@funny/shared';
 
 import type { CompactionEvent } from '@/stores/thread-store';
 
@@ -211,13 +207,13 @@ export function buildRenderItemIdIndexMap(items: RenderItem[]): Map<string, numb
 /**
  * True when a message renders as a real `UserMessageCard` that starts a prompt
  * section (and owns the sticky section header). Excludes runner auto-resume
- * markers (`author === AUTO_RESUME_MESSAGE_AUTHOR`), which belong to the
+ * and continuation markers (`isRunnerPromptAuthor`), which belong to the
  * interrupted turn rather than starting a new section.
  */
 export function isUserCardMessage(
   msg: { role?: string | null; author?: string | null } | null | undefined,
 ): boolean {
-  return Boolean(msg && msg.role === 'user' && msg.author !== AUTO_RESUME_MESSAGE_AUTHOR);
+  return Boolean(msg && msg.role === 'user' && !isRunnerPromptAuthor(msg.author));
 }
 
 /** Find the nearest user-message section owner before a grouped-item index. */

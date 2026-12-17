@@ -33,7 +33,7 @@ const mocks = (() => ({
   orchestrator: {
     startAgent: vi.fn(async (_opts: StartAgentOptions) => undefined),
     stopAgent: vi.fn(async () => undefined),
-    stopAll: vi.fn(async () => undefined),
+    stopAll: vi.fn(async (): Promise<string[]> => []),
     isRunning: vi.fn(() => false),
     cleanupThread: vi.fn(),
     adoptProcess: vi.fn(),
@@ -62,6 +62,7 @@ const mocks = (() => ({
     emitWSToUser: vi.fn(),
     clearQueue: vi.fn(),
     destroy: vi.fn(),
+    interruptForShutdown: vi.fn(async (_threadId: string) => undefined),
   },
   recoverThreadContext: vi.fn(
     async ({
@@ -1040,6 +1041,15 @@ describe('AgentLifecycleManager', () => {
 
       expect(mocks.eventRouter.destroy).toHaveBeenCalled();
       expect(mocks.orchestrator.stopAll).toHaveBeenCalled();
+    });
+
+    test('stopAllAgents marks each stopped thread interrupted, not failed', async () => {
+      mocks.orchestrator.stopAll.mockResolvedValueOnce(['t-a', 't-b']);
+      const manager = createManager();
+      await manager.stopAllAgents();
+
+      expect(mocks.eventRouter.interruptForShutdown).toHaveBeenCalledWith('t-a');
+      expect(mocks.eventRouter.interruptForShutdown).toHaveBeenCalledWith('t-b');
     });
   });
 

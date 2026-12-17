@@ -817,11 +817,27 @@ export class AgentLifecycleManager {
     this.lastStarts.delete(threadId);
   }
 
+  /**
+   * Runner shutdown: stop every agent and mark its thread `interrupted`, not
+   * `failed` — the run was cut short, nothing in it failed.
+   */
   async stopAllAgents(): Promise<void> {
-    this.eventRouter.destroy();
     threadEventBus.off('agent:completed', this.forgetFinishedStart);
     threadEventBus.off('agent:turn-ended', this.forgetFinishedStart);
-    await this.orchestrator.stopAll();
+    const stopped = await this.orchestrator.stopAll();
+    await Promise.allSettled(
+      stopped.map(async (threadId) => {
+        this.endRunSpan(threadId, 'error', 'interrupted by runner shutdown');
+        await this.eventRouter.interruptForShutdown(threadId).catch((err) => {
+          log.warn('Failed to mark thread interrupted on shutdown', {
+            namespace: 'agent',
+            threadId,
+            error: caughtMessage(err),
+          });
+        });
+      }),
+    );
+    this.eventRouter.destroy();
   }
 
   extractActiveAgentSnapshot(): ReturnType<typeof this.orchestrator.extractActiveAgentSnapshot> {

@@ -788,14 +788,17 @@ export class AgentOrchestrator extends EventEmitter {
   }
 
   /**
-   * Kill all active agent processes.
+   * Kill all active agent processes (runner shutdown). Each one is marked as
+   * stopped first, so its exit is not reported as an unexpected exit: the
+   * caller decides what the interrupted threads become. Returns their ids.
    */
-  async stopAll(): Promise<void> {
+  async stopAll(): Promise<string[]> {
     const entries = [...this.activeAgents.entries()];
-    if (entries.length === 0) return;
+    if (entries.length === 0) return [];
     dlog.info('Stopping all agents', { count: entries.length });
     await Promise.allSettled(
       entries.map(async ([threadId, proc]) => {
+        this.manuallyStopped.add(proc);
         try {
           await proc.kill();
         } catch (e) {
@@ -806,6 +809,7 @@ export class AgentOrchestrator extends EventEmitter {
       }),
     );
     dlog.info('All agents stopped');
+    return entries.map(([threadId]) => threadId);
   }
 
   // ── Process wiring ─────────────────────────────────────────────

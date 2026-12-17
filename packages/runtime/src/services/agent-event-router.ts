@@ -383,6 +383,48 @@ export class AgentEventRouter {
     });
   }
 
+  /**
+   * The runner is shutting down and stopped this thread's agent: the run did not
+   * fail, it was cut short. The thread becomes `interrupted` (or a recoverable
+   * `waiting` when a permission continuation was lost, as for a failure), with
+   * no error card and no `agent:completed`.
+   */
+  async interruptForShutdown(threadId: string): Promise<void> {
+    const lostPermissionContinuation = await this.expireStructuredPermission(threadId);
+    flushPendingMessageUpdates();
+    const thread = await this.threadManager.getThread(threadId);
+    if (!thread) return;
+    // SAFETY: threads.status is only written from thread state machine results.
+    const currentStatus = thread.status as ThreadStatus;
+    const { status: interrupted } = transitionStatus(
+      threadId,
+      { type: 'INTERRUPT' },
+      currentStatus,
+    );
+    const status = lostPermissionContinuation ? 'waiting' : interrupted;
+    // Only a run still in progress was cut short; a terminal state also accepts
+    // INTERRUPT, and a thread whose result already arrived must keep it.
+    if (currentStatus !== 'running' && !lostPermissionContinuation) return;
+    log.info('Agent interrupted by runner shutdown', {
+      namespace: 'agent',
+      threadId,
+      from: currentStatus,
+      to: status,
+    });
+    await this.threadManager.updateThread(threadId, {
+      status,
+      completedAt: new Date().toISOString(),
+      contextRecoveryReason: recoveryReasonAfterFailure(
+        thread.contextRecoveryReason,
+        lostPermissionContinuation,
+      ),
+    });
+    this.emitWSToUser(threadId, thread.userId, 'agent:status', {
+      status,
+      permissionRecoveryReason: lostPermissionContinuation ? ('runner_lost' as const) : undefined,
+    });
+  }
+
   private async handleAgentFailure(threadId: string, errorMessage: string): Promise<void> {
     log.error('Agent failure', { namespace: 'agent', threadId, error: errorMessage });
     const lostPermissionContinuation = await this.expireStructuredPermission(threadId);

@@ -349,3 +349,53 @@ describe('AgentEventRouter: a thread a command held (thread-running-while-comman
     }
   });
 });
+
+describe('AgentEventRouter — runner shutdown interrupts, it does not fail', () => {
+  test('a running thread becomes interrupted, with no error event', async () => {
+    const state = new AgentStateTracker();
+    const { router, threadManager, wsBroker } = makeRecoveryRouter(state);
+    threadManager.getThread.mockResolvedValue(
+      buildThreadRecord({ id: 't-1', projectId: 'p-1', userId: 'u-1', status: 'running', cost: 0 }),
+    );
+    try {
+      await router.interruptForShutdown('t-1');
+      expect(threadManager.updateThread).toHaveBeenCalledWith(
+        't-1',
+        expect.objectContaining({ status: 'interrupted' }),
+      );
+      expect(wsBroker.emitToUser).toHaveBeenCalledWith(
+        'u-1',
+        expect.objectContaining({
+          type: 'agent:status',
+          data: expect.objectContaining({ status: 'interrupted' }),
+        }),
+      );
+      expect(wsBroker.emitToUser).not.toHaveBeenCalledWith(
+        'u-1',
+        expect.objectContaining({ type: 'agent:error' }),
+      );
+    } finally {
+      router.destroy();
+    }
+  });
+
+  test('a thread already finished is left as it is', async () => {
+    const state = new AgentStateTracker();
+    const { router, threadManager } = makeRecoveryRouter(state);
+    threadManager.getThread.mockResolvedValue(
+      buildThreadRecord({
+        id: 't-1',
+        projectId: 'p-1',
+        userId: 'u-1',
+        status: 'completed',
+        cost: 0,
+      }),
+    );
+    try {
+      await router.interruptForShutdown('t-1');
+      expect(threadManager.updateThread).not.toHaveBeenCalled();
+    } finally {
+      router.destroy();
+    }
+  });
+});

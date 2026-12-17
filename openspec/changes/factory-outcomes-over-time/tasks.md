@@ -47,7 +47,7 @@
 
 ## 6. Integration checks
 
-- [ ] 6.1 Run `bun run lint`, `bun run typecheck` and the server and client suites the change touches; verify all pass
+- [x] 6.1 Run `bun run lint`, `bun run typecheck` and the server and client suites the change touches; verify all pass
 - [ ] 6.2 On an isolated instance (`bun run dev:instance`) with the test repository: merge a run, reopen its issue, and confirm the run shows `regressed` with signal `reopened` within the hour and stays merged
 - [ ] 6.3 On the same instance with a scorer file at sampling rate 100: confirm a merged run gets a score without any member action, and that a second due run is scored after the first
 - [ ] 6.4 Confirm the "Over time" table shows the instance's runs in the right week with cost per merged run, and that last week is marked open while a merge of it is watched

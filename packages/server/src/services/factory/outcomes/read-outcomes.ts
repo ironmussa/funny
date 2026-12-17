@@ -20,6 +20,7 @@ import { db } from '../../../db/index.js';
 import { factoryRuns } from '../../../db/schema.js';
 import {
   liveRunCost,
+  readGateOutcomesForRuns,
   stepTimingsFor,
   TERMINAL_STATES,
   threadCostsOf,
@@ -71,8 +72,14 @@ export function readFactoryOutcomes(
         .listForRuns(runIds)
         .mapErr((e) => internal(`Failed to read factory scores for outcomes: ${e.message}`)),
       costExtrasOf(runs),
-    ]).map(([timingsByRun, scoresByRun, extras]) =>
-      summarizeOutcomes(runs, timingsByRun, windowDays, now, scoresByRun, extras),
+      readGateOutcomesForRuns(runIds).mapErr((e) =>
+        internal(`Failed to read gate outcomes for outcomes: ${e.message}`),
+      ),
+    ]).map(([timingsByRun, scoresByRun, extras, gateRecords]) =>
+      summarizeOutcomes(runs, timingsByRun, windowDays, now, scoresByRun, {
+        ...extras,
+        gateRecords,
+      }),
     );
   });
 }

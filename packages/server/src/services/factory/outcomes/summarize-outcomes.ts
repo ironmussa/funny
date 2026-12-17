@@ -14,6 +14,7 @@
  */
 
 import type { FactoryReviewVerdict, FactoryStepTiming } from '@funny/shared/contracts/factory';
+import type { FactoryGateOutcomeRecord } from '@funny/shared/contracts/factory-gate-outcomes';
 import type {
   FactoryOutcomeGroup,
   FactoryOutcomesResponse,
@@ -25,6 +26,7 @@ import type {
 } from '@funny/shared/contracts/factory-scorers';
 
 import type { FactoryRunView } from '../runs/index.js';
+import { personWaitsOf } from './person-waits.js';
 
 const DAY_MS = 24 * 60 * 60 * 1000;
 
@@ -67,6 +69,11 @@ interface GroupAccumulator {
   costs: number[];
   /** Merged runs among those with a cost (implementing groups). */
   mergedWithCost: number;
+  /** Runs with a gate outcome record, their waits for a person, and the merges nobody acted on. */
+  personWaitRuns: number;
+  personWaits: number;
+  personWaitMs: number[];
+  mergedWithoutPerson: number;
 }
 
 /**
@@ -77,6 +84,8 @@ interface GroupAccumulator {
 export interface OutcomeExtras {
   runCosts?: ReadonlyMap<string, number | null>;
   threadCosts?: ReadonlyMap<string, number>;
+  /** Each run's gate outcome records, for the waits for a person. */
+  gateRecords?: ReadonlyMap<string, readonly FactoryGateOutcomeRecord[]>;
 }
 
 interface RoleAgentBucket {
@@ -139,6 +148,10 @@ function getOrCreateGroup(
     scorerTotals: new Map(),
     costs: [],
     mergedWithCost: 0,
+    personWaitRuns: 0,
+    personWaits: 0,
+    personWaitMs: [],
+    mergedWithoutPerson: 0,
   };
   map.set(key, created);
   return created;
@@ -211,6 +224,19 @@ function attributeCost(acc: GroupAccumulator, run: OutcomeRun, cost: number | nu
   if (run.state === 'merged') acc.mergedWithCost += 1;
 }
 
+function attributePersonWaits(
+  acc: GroupAccumulator,
+  run: OutcomeRun,
+  records: readonly FactoryGateOutcomeRecord[],
+): void {
+  const waits = personWaitsOf(run, records);
+  if (!waits.recorded) return;
+  acc.personWaitRuns += 1;
+  acc.personWaits += waits.waits;
+  acc.personWaitMs.push(...waits.waitMs);
+  if (run.state === 'merged' && waits.waits === 0) acc.mergedWithoutPerson += 1;
+}
+
 function attributeImplementingRun(
   acc: GroupAccumulator,
   run: OutcomeRun,
@@ -262,6 +288,7 @@ function accumulateAgentSteps(
   flowVersion: string | null,
   runScores: readonly FactoryScoreRecord[],
   cost: number | null,
+  gateRecords: readonly FactoryGateOutcomeRecord[],
 ): void {
   const implementing = implementingStepOf(run);
   const stepAgents = countAgentsPerStep(run);
@@ -289,6 +316,7 @@ function accumulateAgentSteps(
     if (!attributedRun && isNewRun && matchesImplementingEntry(entry, implementing)) {
       attributedRun = true;
       attributeImplementingRun(acc, run, cost);
+      attributePersonWaits(acc, run, gateRecords);
       attributeScores(acc, runScores);
     }
   }
@@ -464,6 +492,16 @@ function costFigures(acc: GroupAccumulator) {
   };
 }
 
+function personWaitFigures(acc: GroupAccumulator) {
+  const recorded = acc.isImplementing && acc.personWaitRuns > 0;
+  return {
+    meanPersonWaits: recorded ? acc.personWaits / acc.personWaitRuns : null,
+    medianPersonWaitMs: recorded ? medianOf(acc.personWaitMs) : null,
+    mergedWithoutPerson: recorded ? acc.mergedWithoutPerson : null,
+    personWaitRuns: acc.personWaitRuns,
+  };
+}
+
 function toOutcomeGroup(acc: GroupAccumulator): FactoryOutcomeGroup {
   const hasVerdicts = acc.isRole && Object.keys(acc.verdicts).length > 0;
   const scores = scorerSummariesOf(acc);
@@ -478,6 +516,7 @@ function toOutcomeGroup(acc: GroupAccumulator): FactoryOutcomeGroup {
     medianStepDurationMs: medianOf(acc.stepDurationsMs),
     verdicts: hasVerdicts ? { ...acc.verdicts } : null,
     ...costFigures(acc),
+    ...personWaitFigures(acc),
   };
   if (scores) group.scores = scores;
   return group;
@@ -507,7 +546,8 @@ export function summarizeOutcomes(
     const runScores = scoresByRun?.get(run.id) ?? [];
     const flowVersion = flowVersionOf(run);
     const cost = extras.runCosts?.get(run.id) ?? null;
-    accumulateAgentSteps(groups, run, timings, flowVersion, runScores, cost);
+    const gateRecords = extras.gateRecords?.get(run.id) ?? [];
+    accumulateAgentSteps(groups, run, timings, flowVersion, runScores, cost, gateRecords);
     accumulateOneRole(groups, run, 'triage', timings, flowVersion, extras.threadCosts);
     accumulateOneRole(groups, run, 'review', timings, flowVersion, extras.threadCosts);
   }

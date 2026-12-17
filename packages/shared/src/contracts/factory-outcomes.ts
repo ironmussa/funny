@@ -79,6 +79,17 @@ export interface FactoryOutcomeGroup {
   costPerMergedRunUsd?: number | null;
   /** Runs (implementing) or role threads (role) with a recorded cost. */
   withCost?: number;
+  /**
+   * Waits for a person (implementing groups, openspec
+   * factory-outcomes-over-time, D4), over the runs with a gate outcome
+   * record (`personWaitRuns`): the mean number of holds a person resolved or
+   * left open, the median time those a person resolved lasted, and the merged
+   * runs no person acted on. Null when no run of the group has a record.
+   */
+  meanPersonWaits?: number | null;
+  medianPersonWaitMs?: number | null;
+  mergedWithoutPerson?: number | null;
+  personWaitRuns?: number;
   /** Per-scorer pass counts over scored runs in this group (openspec factory-definition-and-measurement, D5). */
   scores?: FactoryScorerSummary[];
 }

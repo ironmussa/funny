@@ -48,6 +48,12 @@ function formatUsd(value: number | null | undefined): string {
   return `$${value < 10 ? value.toFixed(2) : value.toFixed(1)}`;
 }
 
+/** Mean waits for a person per run, over the runs with a gate record. */
+function formatPersonWaits(group: FactoryOutcomeGroup): string {
+  if (group.meanPersonWaits == null) return DASH;
+  return `${group.meanPersonWaits.toFixed(1)} (${group.personWaitRuns ?? 0})`;
+}
+
 function formatDurationOrDash(ms: number | null): string {
   return ms === null ? DASH : formatActionDuration(ms);
 }
@@ -117,6 +123,23 @@ function OutcomeGroupRow({
         data-testid="factory-outcomes-cost-per-merged"
       >
         {formatUsd(group.costPerMergedRunUsd)}
+      </td>
+      <td className="px-3 py-2 text-right tabular-nums" data-testid="factory-outcomes-person-waits">
+        {formatPersonWaits(group)}
+      </td>
+      <td
+        className="px-3 py-2 text-right tabular-nums"
+        data-testid="factory-outcomes-person-wait-time"
+      >
+        {formatDurationOrDash(group.medianPersonWaitMs ?? null)}
+      </td>
+      <td
+        className="px-3 py-2 text-right tabular-nums"
+        data-testid="factory-outcomes-merged-unattended"
+      >
+        {group.mergedWithoutPerson == null || group.mergedRuns === null
+          ? DASH
+          : `${group.mergedWithoutPerson}/${group.mergedRuns}`}
       </td>
       {scorerNames.map((name) => {
         const summary = scoreByName.get(name);
@@ -250,6 +273,15 @@ export function FactoryOutcomeBreakdownTable({
                   </th>
                   <th className="px-3 py-2 text-right font-medium">
                     {t('factoryView.outcomes.col.costPerMerged', 'Per merged run')}
+                  </th>
+                  <th className="px-3 py-2 text-right font-medium">
+                    {t('factoryView.outcomes.col.personWaits', 'Waits for a person')}
+                  </th>
+                  <th className="px-3 py-2 text-right font-medium">
+                    {t('factoryView.outcomes.col.personWaitTime', 'Median wait')}
+                  </th>
+                  <th className="px-3 py-2 text-right font-medium">
+                    {t('factoryView.outcomes.col.mergedUnattended', 'Merged, nobody acted')}
                   </th>
                   {scorerNames.map((name) => (
                     <th key={name} className="px-3 py-2 text-right font-medium">

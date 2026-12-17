@@ -140,3 +140,33 @@ describe('FactoryOutcomeBreakdownTable cost (openspec factory-outcomes-over-time
     expect(screen.getAllByTestId('factory-outcomes-cost-per-merged')[1]).toHaveTextContent('—');
   });
 });
+
+describe('FactoryOutcomeBreakdownTable waits for a person (openspec factory-outcomes-over-time)', () => {
+  test('shows mean waits with their run count, median wait and merges nobody acted on', () => {
+    const [first, second] = TWO_MODELS.groups;
+    render(
+      <FactoryOutcomeBreakdownTable
+        data={{
+          ...TWO_MODELS,
+          groups: [
+            {
+              ...first!,
+              meanPersonWaits: 0.5,
+              medianPersonWaitMs: 3_600_000,
+              mergedWithoutPerson: 6,
+              personWaitRuns: 12,
+            },
+            { ...second!, meanPersonWaits: null, mergedWithoutPerson: null, personWaitRuns: 0 },
+          ],
+        }}
+        windowDays={30}
+        onWindowChange={() => {}}
+      />,
+    );
+    expect(screen.getAllByTestId('factory-outcomes-person-waits')[0]).toHaveTextContent('0.5 (12)');
+    expect(screen.getAllByTestId('factory-outcomes-merged-unattended')[0]).toHaveTextContent(
+      '6/10',
+    );
+    expect(screen.getAllByTestId('factory-outcomes-person-waits')[1]).toHaveTextContent('—');
+  });
+});

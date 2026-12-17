@@ -1255,6 +1255,13 @@ the factory view's analytics layout (`FactoryOutcomeBreakdown.tsx`):
   total cost of the group's runs with a cost, merged or not, divided by those of them that
   merged (null, never zero, when none merged). Role groups show the total and mean cost of that
   role's threads that still exist. The run detail shows the run's cost under its threads.
+- **Waits for a person (D4):** from the gate outcome records of each implementing group's runs
+  (`readGateOutcomesForRuns`, `outcomes/person-waits.ts`): a holding record (`fail`, `hold`,
+  `sent_back`) resolved by `person`, or still `open` on a run that is parked, on hold or ended,
+  is one wait. The breakdown shows the mean waits per run (with the number of runs that have a
+  record), the median time the person-resolved holds lasted, and the merged runs nobody acted
+  on beside the merged runs. A group whose runs have no record at all shows them as not
+  recorded.
 
 ## Gate outcomes (harness audit)
 

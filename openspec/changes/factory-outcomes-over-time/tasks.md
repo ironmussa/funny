@@ -11,9 +11,9 @@
 
 ## 2. Waits for a person
 
-- [ ] 2.1 Add a pure `personWaitsOf(run, gateRecords)` (held records resolved by a person, plus held records open on a parked or ended run; wait time from the resolved ones); verify with tests for a member's approval, an agent that got past a failed review, a run stopped while held, and a run with no record
-- [ ] 2.2 Load the window's gate outcome records in the outcomes reader and add to each implementing group the mean waits per run, the median wait time and the merged runs nobody acted on; verify with `summarizeOutcomes` tests, including "not recorded" for a group without any record
-- [ ] 2.3 Show the three figures in the breakdown table; verify with a component test, and add the figures to the openwiki page
+- [x] 2.1 Add a pure `personWaitsOf(run, gateRecords)` (held records resolved by a person, plus held records open on a parked or ended run; wait time from the resolved ones); verify with tests for a member's approval, an agent that got past a failed review, a run stopped while held, and a run with no record
+- [x] 2.2 Load the window's gate outcome records in the outcomes reader and add to each implementing group the mean waits per run, the median wait time and the merged runs nobody acted on; verify with `summarizeOutcomes` tests, including "not recorded" for a group without any record
+- [x] 2.3 Show the three figures in the breakdown table; verify with a component test, and add the figures to the openwiki page
 
 ## 3. Figures per period
 

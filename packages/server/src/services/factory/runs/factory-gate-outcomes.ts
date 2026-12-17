@@ -17,7 +17,7 @@ import {
   type FactoryGateOutcome,
   type FactoryGateOutcomeRecord,
 } from '@funny/shared/contracts/factory-gate-outcomes';
-import { and, asc, desc, eq, gte, isNull } from 'drizzle-orm';
+import { and, asc, desc, eq, gte, inArray, isNull } from 'drizzle-orm';
 import { okAsync, ResultAsync } from 'neverthrow';
 
 import { db } from '../../../db/index.js';
@@ -210,6 +210,34 @@ export function readGateOutcomes(
       .orderBy(asc(factoryGateOutcomes.decidedAt)),
     storage,
   ).map((rows) => rows.flatMap((row) => toRecord(row) ?? []));
+}
+
+/**
+ * The records of `runIds`, grouped per run, oldest first (openspec
+ * factory-outcomes-over-time, D4: the breakdown's waits for a person).
+ */
+export function readGateOutcomesForRuns(
+  runIds: readonly string[],
+): ResultAsync<Map<string, FactoryGateOutcomeRecord[]>, FactoryRunsError> {
+  if (runIds.length === 0) return okAsync(new Map());
+  return ResultAsync.fromPromise(
+    db
+      .select()
+      .from(factoryGateOutcomes)
+      .where(inArray(factoryGateOutcomes.runId, [...runIds]))
+      .orderBy(asc(factoryGateOutcomes.decidedAt)),
+    storage,
+  ).map((rows) => {
+    const byRun = new Map<string, FactoryGateOutcomeRecord[]>();
+    for (const row of rows) {
+      const record = toRecord(row);
+      if (!record) continue;
+      const list = byRun.get(record.runId) ?? [];
+      list.push(record);
+      byRun.set(record.runId, list);
+    }
+    return byRun;
+  });
 }
 
 /**

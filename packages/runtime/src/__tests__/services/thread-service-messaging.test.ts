@@ -1541,6 +1541,29 @@ describe('sendMessage — a message from another thread', () => {
     expect(args[10]).toBe(true);
   });
 
+  test("regression: the owner's browsers are told of the saved message, which none of them wrote", async () => {
+    mocks.tm.getThread.mockResolvedValue(receiver('completed'));
+    mocks.tm.insertMessage.mockResolvedValue('msg-from-a');
+    const result = await sendMessage({
+      threadId: 't-b',
+      userId: 'u-1',
+      content: 'please fix the findings',
+      threadMessage: FROM,
+    });
+    expect(result.isOk()).toBe(true);
+    // Without this event the conversation has no card until the thread is reloaded.
+    expect(wsBroker.emitToUser).toHaveBeenCalledWith('u-1', {
+      type: 'agent:message',
+      threadId: 't-b',
+      data: {
+        messageId: 'msg-from-a',
+        role: 'user',
+        content: 'please fix the findings',
+        author: 'thread:a',
+      },
+    });
+  });
+
   test('regression: a receiver whose process only idles warm after its result starts a turn', async () => {
     // Codex and Claude keep the process after the turn: queuing then left the
     // message in the queue, since the turn that would drain it had ended.

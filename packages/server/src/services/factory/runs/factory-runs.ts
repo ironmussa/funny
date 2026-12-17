@@ -32,6 +32,7 @@ import { okAsync, ResultAsync } from 'neverthrow';
 
 import { db } from '../../../db/index.js';
 import { factoryRuns } from '../../../db/schema.js';
+import { recordRunCost } from './factory-run-cost.js';
 import { mergeApprovalOperations } from './factory-runs-approvals.js';
 import {
   changesFor,
@@ -380,7 +381,9 @@ export function createFactoryRunsRepository(
           .set({ state: 'stopped', completedAt: new Date().toISOString() })
           .where(inArray(factoryRuns.id, runIds)),
         storage,
-      ).map(() => undefined);
+      ).andThen(() =>
+        ResultAsync.combine(runIds.map((id) => recordRunCost(id))).map(() => undefined),
+      );
     },
   };
 }

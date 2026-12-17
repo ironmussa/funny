@@ -109,3 +109,34 @@ describe('FactoryOutcomeBreakdownTable', () => {
     expect(screen.queryByTestId('factory-outcomes-table')).toBeNull();
   });
 });
+
+describe('FactoryOutcomeBreakdownTable cost (openspec factory-outcomes-over-time)', () => {
+  test('shows total, per run and per merged run, with the count of runs with a cost', () => {
+    const [first, second] = TWO_MODELS.groups;
+    render(
+      <FactoryOutcomeBreakdownTable
+        data={{
+          ...TWO_MODELS,
+          groups: [
+            { ...first!, costTotalUsd: 8, costMeanUsd: 2, costPerMergedRunUsd: 4, withCost: 4 },
+            {
+              ...second!,
+              costTotalUsd: null,
+              costMeanUsd: null,
+              costPerMergedRunUsd: null,
+              withCost: 0,
+            },
+          ],
+        }}
+        windowDays={30}
+        onWindowChange={() => {}}
+      />,
+    );
+    const costs = screen.getAllByTestId('factory-outcomes-cost');
+    expect(costs[0]).toHaveTextContent('$8.00(4)');
+    expect(screen.getAllByTestId('factory-outcomes-cost-mean')[0]).toHaveTextContent('$2.00');
+    expect(screen.getAllByTestId('factory-outcomes-cost-per-merged')[0]).toHaveTextContent('$4.00');
+    expect(costs[1]).toHaveTextContent('—');
+    expect(screen.getAllByTestId('factory-outcomes-cost-per-merged')[1]).toHaveTextContent('—');
+  });
+});

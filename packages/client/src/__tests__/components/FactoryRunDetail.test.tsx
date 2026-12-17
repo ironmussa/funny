@@ -697,4 +697,29 @@ describe('the agent threads tab', () => {
     expect(row).not.toHaveTextContent('A very long thread title');
     mocks.threads = {};
   });
+
+  test('shows the cost of its threads once it is recorded (openspec factory-outcomes-over-time)', () => {
+    renderBody(
+      queueRun({
+        state: 'merged',
+        threadIds: ['t-impl'],
+        costUsd: 1.5,
+        stepOptions: [
+          {
+            stepId: 'implement',
+            threadId: 't-impl',
+            provider: 'claude',
+            model: 'opus',
+            effort: null,
+            permissionMode: 'autoEdit',
+            allowedTools: null,
+            disallowedTools: null,
+            thread: 'continue',
+          },
+        ],
+      }),
+    );
+    fireEvent.mouseDown(screen.getByTestId('factory-run-detail-tab-threads'), { button: 0 });
+    expect(screen.getByTestId('factory-run-detail-cost')).toHaveTextContent('$1.50');
+  });
 });

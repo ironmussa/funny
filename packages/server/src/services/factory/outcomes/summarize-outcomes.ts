@@ -63,6 +63,20 @@ interface GroupAccumulator {
   timeToMergeMs: number[];
   verdicts: Record<string, number>;
   scorerTotals: Map<string, { scored: number; passed: number }>;
+  /** Costs of the group's runs (implementing) or role threads (role) that have one. */
+  costs: number[];
+  /** Merged runs among those with a cost (implementing groups). */
+  mergedWithCost: number;
+}
+
+/**
+ * What the reader adds to the runs (openspec factory-outcomes-over-time):
+ * each run's cost (stored when it ended, summed live otherwise) and the
+ * stored cost of each thread that still exists, for role groups.
+ */
+export interface OutcomeExtras {
+  runCosts?: ReadonlyMap<string, number | null>;
+  threadCosts?: ReadonlyMap<string, number>;
 }
 
 interface RoleAgentBucket {
@@ -123,6 +137,8 @@ function getOrCreateGroup(
     timeToMergeMs: [],
     verdicts: {},
     scorerTotals: new Map(),
+    costs: [],
+    mergedWithCost: 0,
   };
   map.set(key, created);
   return created;
@@ -189,8 +205,19 @@ function countAgentsPerStep(run: OutcomeRun): Map<string, number> {
   return counts;
 }
 
-function attributeImplementingRun(acc: GroupAccumulator, run: OutcomeRun): void {
+function attributeCost(acc: GroupAccumulator, run: OutcomeRun, cost: number | null): void {
+  if (cost === null) return;
+  acc.costs.push(cost);
+  if (run.state === 'merged') acc.mergedWithCost += 1;
+}
+
+function attributeImplementingRun(
+  acc: GroupAccumulator,
+  run: OutcomeRun,
+  cost: number | null,
+): void {
   acc.isImplementing = true;
+  attributeCost(acc, run, cost);
   acc.agentFixes.push(run.metrics.agentFixes);
   acc.ciRedRounds += run.metrics.ciRed;
   if (run.reviews.length > 0) {
@@ -234,6 +261,7 @@ function accumulateAgentSteps(
   timings: readonly FactoryStepTiming[],
   flowVersion: string | null,
   runScores: readonly FactoryScoreRecord[],
+  cost: number | null,
 ): void {
   const implementing = implementingStepOf(run);
   const stepAgents = countAgentsPerStep(run);
@@ -260,7 +288,7 @@ function accumulateAgentSteps(
 
     if (!attributedRun && isNewRun && matchesImplementingEntry(entry, implementing)) {
       attributedRun = true;
-      attributeImplementingRun(acc, run);
+      attributeImplementingRun(acc, run, cost);
       attributeScores(acc, runScores);
     }
   }
@@ -337,6 +365,7 @@ function accumulateRecordedRole(
   threads: OutcomeRun['roleThreads'],
   roleTimings: number[],
   flowVersion: string | null,
+  threadCosts: ReadonlyMap<string, number> | undefined,
 ): void {
   const buckets = groupRoleThreadsByAgent(threads);
   const single = buckets.size === 1;
@@ -351,6 +380,10 @@ function accumulateRecordedRole(
       true,
     );
     acc.runIds.add(run.id);
+    for (const threadId of bucket.threadIds) {
+      const cost = threadCosts?.get(threadId) ?? 0;
+      if (cost > 0) acc.costs.push(cost);
+    }
     if (single) acc.stepDurationsMs.push(...roleTimings);
     recordRoleOutcome(acc, run, role, bucket.threadIds, single);
   }
@@ -362,12 +395,13 @@ function accumulateOneRole(
   role: 'triage' | 'review',
   timings: readonly FactoryStepTiming[],
   flowVersion: string | null,
+  threadCosts?: ReadonlyMap<string, number>,
 ): void {
   const threads = run.roleThreads.filter((entry) => entry.role === role);
   const roleTimings = completedDurations(timings, role);
 
   if (threads.length > 0) {
-    accumulateRecordedRole(groups, run, role, threads, roleTimings, flowVersion);
+    accumulateRecordedRole(groups, run, role, threads, roleTimings, flowVersion, threadCosts);
     return;
   }
 
@@ -418,6 +452,18 @@ function scorerSummariesOf(acc: GroupAccumulator): FactoryScorerSummary[] | unde
     }));
 }
 
+function costFigures(acc: GroupAccumulator) {
+  const total = acc.costs.reduce((sum, cost) => sum + cost, 0);
+  const has = acc.costs.length > 0;
+  return {
+    costTotalUsd: has ? total : null,
+    costMeanUsd: has ? total / acc.costs.length : null,
+    costPerMergedRunUsd:
+      acc.isImplementing && acc.mergedWithCost > 0 ? total / acc.mergedWithCost : null,
+    withCost: acc.costs.length,
+  };
+}
+
 function toOutcomeGroup(acc: GroupAccumulator): FactoryOutcomeGroup {
   const hasVerdicts = acc.isRole && Object.keys(acc.verdicts).length > 0;
   const scores = scorerSummariesOf(acc);
@@ -431,6 +477,7 @@ function toOutcomeGroup(acc: GroupAccumulator): FactoryOutcomeGroup {
     ...implementingFigures(acc),
     medianStepDurationMs: medianOf(acc.stepDurationsMs),
     verdicts: hasVerdicts ? { ...acc.verdicts } : null,
+    ...costFigures(acc),
   };
   if (scores) group.scores = scores;
   return group;
@@ -442,6 +489,7 @@ export function summarizeOutcomes(
   windowDays: FactoryOutcomesWindow,
   now: number = Date.now(),
   scoresByRun?: ReadonlyMap<string, readonly FactoryScoreRecord[]>,
+  extras: OutcomeExtras = {},
 ): FactoryOutcomesResponse {
   const cutoff = now - windowDays * DAY_MS;
   const inWindow = runs.filter((run) => {
@@ -458,9 +506,10 @@ export function summarizeOutcomes(
     const timings = timingsByRun.get(run.id) ?? [];
     const runScores = scoresByRun?.get(run.id) ?? [];
     const flowVersion = flowVersionOf(run);
-    accumulateAgentSteps(groups, run, timings, flowVersion, runScores);
-    accumulateOneRole(groups, run, 'triage', timings, flowVersion);
-    accumulateOneRole(groups, run, 'review', timings, flowVersion);
+    const cost = extras.runCosts?.get(run.id) ?? null;
+    accumulateAgentSteps(groups, run, timings, flowVersion, runScores, cost);
+    accumulateOneRole(groups, run, 'triage', timings, flowVersion, extras.threadCosts);
+    accumulateOneRole(groups, run, 'review', timings, flowVersion, extras.threadCosts);
   }
 
   return {

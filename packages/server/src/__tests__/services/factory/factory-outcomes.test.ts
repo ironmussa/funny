@@ -407,3 +407,70 @@ describe('readFactoryOutcomes', () => {
     });
   });
 });
+
+describe('summarizeOutcomes cost (openspec factory-outcomes-over-time)', () => {
+  test('runs that did not merge count toward the cost of a merged run', () => {
+    const runs = [
+      makeRun({ id: 'a' }),
+      makeRun({ id: 'b' }),
+      makeRun({ id: 'c', state: 'failed' }),
+      makeRun({ id: 'd', state: 'stopped' }),
+    ];
+    const runCosts = new Map([
+      ['a', 1],
+      ['b', 1],
+      ['c', 2],
+      ['d', 4],
+    ]);
+    const result = summarizeOutcomes(runs, new Map(), 30, NOW, undefined, { runCosts });
+    const implement = result.groups.find((g) => g.step === 'implement')!;
+    expect(implement).toMatchObject({
+      costTotalUsd: 8,
+      costMeanUsd: 2,
+      costPerMergedRunUsd: 4,
+      withCost: 4,
+    });
+  });
+
+  test('no merged run: cost per merged run is not available', () => {
+    const runs = [makeRun({ id: 'a', state: 'failed' }), makeRun({ id: 'b' })];
+    const result = summarizeOutcomes(runs, new Map(), 30, NOW, undefined, {
+      runCosts: new Map([
+        ['a', 3],
+        ['b', null],
+      ]),
+    });
+    expect(result.groups[0]).toMatchObject({
+      costTotalUsd: 3,
+      costPerMergedRunUsd: null,
+      withCost: 1,
+    });
+  });
+
+  test('a role group shows the total and mean cost of its threads', () => {
+    const roleThreads = (id: string) => [
+      {
+        role: 'review' as const,
+        threadId: `rev-${id}`,
+        startedAt: '',
+        provider: 'claude',
+        model: 'opus',
+      },
+    ];
+    const runs = [
+      makeRun({ id: 'a', roleThreads: roleThreads('a') }),
+      makeRun({ id: 'b', roleThreads: roleThreads('b') }),
+    ];
+    const result = summarizeOutcomes(runs, new Map(), 30, NOW, undefined, {
+      threadCosts: new Map([
+        ['rev-a', 0.2],
+        ['rev-b', 0.4],
+      ]),
+    });
+    const review = result.groups.find((g) => g.step === 'review')!;
+    expect(review.costTotalUsd).toBeCloseTo(0.6);
+    expect(review.costMeanUsd).toBeCloseTo(0.3);
+    expect(review.costPerMergedRunUsd).toBeNull();
+    expect(review.withCost).toBe(2);
+  });
+});

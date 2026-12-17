@@ -42,6 +42,12 @@ function formatFirstReview(group: FactoryOutcomeGroup): string {
   return `${Math.round(group.firstReviewPassRate * 100)}% (${group.firstReviewPassed}/${group.firstReviewTotal})`;
 }
 
+/** A cost in USD, or a dash when none is recorded. */
+function formatUsd(value: number | null | undefined): string {
+  if (value === null || value === undefined) return DASH;
+  return `$${value < 10 ? value.toFixed(2) : value.toFixed(1)}`;
+}
+
 function formatDurationOrDash(ms: number | null): string {
   return ms === null ? DASH : formatActionDuration(ms);
 }
@@ -96,6 +102,21 @@ function OutcomeGroupRow({
       </td>
       <td className="px-3 py-2 text-right tabular-nums">
         {formatDurationOrDash(group.medianTimeToMergeMs)}
+      </td>
+      <td className="px-3 py-2 text-right tabular-nums" data-testid="factory-outcomes-cost">
+        {formatUsd(group.costTotalUsd)}
+        {group.withCost ? (
+          <span className="text-muted-foreground ml-1">({group.withCost})</span>
+        ) : null}
+      </td>
+      <td className="px-3 py-2 text-right tabular-nums" data-testid="factory-outcomes-cost-mean">
+        {formatUsd(group.costMeanUsd)}
+      </td>
+      <td
+        className="px-3 py-2 text-right tabular-nums"
+        data-testid="factory-outcomes-cost-per-merged"
+      >
+        {formatUsd(group.costPerMergedRunUsd)}
       </td>
       {scorerNames.map((name) => {
         const summary = scoreByName.get(name);
@@ -220,6 +241,15 @@ export function FactoryOutcomeBreakdownTable({
                   </th>
                   <th className="px-3 py-2 text-right font-medium">
                     {t('factoryView.outcomes.col.toMerge', 'Median to merge')}
+                  </th>
+                  <th className="px-3 py-2 text-right font-medium">
+                    {t('factoryView.outcomes.col.cost', 'Cost (with cost)')}
+                  </th>
+                  <th className="px-3 py-2 text-right font-medium">
+                    {t('factoryView.outcomes.col.costMean', 'Per run')}
+                  </th>
+                  <th className="px-3 py-2 text-right font-medium">
+                    {t('factoryView.outcomes.col.costPerMerged', 'Per merged run')}
                   </th>
                   {scorerNames.map((name) => (
                     <th key={name} className="px-3 py-2 text-right font-medium">

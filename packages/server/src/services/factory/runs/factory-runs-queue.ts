@@ -19,6 +19,7 @@ import { okAsync, ResultAsync } from 'neverthrow';
 import { db } from '../../../db/index.js';
 import { factoryRuns, workflowNodeExecutions } from '../../../db/schema.js';
 import { noteAdmissionWait, noteGateResolution } from './factory-gate-outcomes.js';
+import { recordRunCost } from './factory-run-cost.js';
 import {
   storage,
   toView,
@@ -235,7 +236,7 @@ export function queueOperations(newId: () => string) {
         waitReason: null,
         completedAt: new Date().toISOString(),
         triage: JSON.stringify(triage),
-      }),
+      }).andThen((moved) => (moved ? recordRunCost(runId).map(() => moved) : okAsync(moved))),
 
     /**
      * A member put the run on hold (`putOnHold`): from a state where it waits

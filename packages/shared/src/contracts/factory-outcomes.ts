@@ -63,6 +63,22 @@ export interface FactoryOutcomeGroup {
   medianTimeToMergeMs: number | null;
   /** Verdict counts for role steps (`review`, `triage`); null for other steps. */
   verdicts: Record<string, number> | null;
+  /**
+   * Cost in USD (openspec factory-outcomes-over-time, D1/D2). For an
+   * implementing group: the summed cost of its runs with a recorded cost; for
+   * a role group: the summed cost of that role's threads. Null when none has
+   * a cost. Absent from older servers.
+   */
+  costTotalUsd?: number | null;
+  /** Mean cost per run with a cost (implementing) or per role thread with a cost (role). */
+  costMeanUsd?: number | null;
+  /**
+   * Implementing groups only: the total cost of the runs with a cost, merged or
+   * not, divided by those of them that merged; null when none merged.
+   */
+  costPerMergedRunUsd?: number | null;
+  /** Runs (implementing) or role threads (role) with a recorded cost. */
+  withCost?: number;
   /** Per-scorer pass counts over scored runs in this group (openspec factory-definition-and-measurement, D5). */
   scores?: FactoryScorerSummary[];
 }

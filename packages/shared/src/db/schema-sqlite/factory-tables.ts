@@ -195,6 +195,12 @@ export const factoryRuns = sqliteTable('factory_runs', {
    * reads it; null before its flow started (openspec factory-run-waits).
    */
   autoMerge: text('auto_merge'),
+  /**
+   * The summed cost in USD of the run's agent threads (implementing and role),
+   * written when it ends; null while it runs and when no thread reported a
+   * cost (openspec factory-outcomes-over-time, D1).
+   */
+  costUsd: real('cost_usd'),
 });
 
 /**

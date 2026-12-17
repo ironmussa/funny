@@ -3395,6 +3395,14 @@ const migrations: Migration[] = [
       `);
     },
   },
+  {
+    // Openspec factory-outcomes-over-time (D1): a run's summed thread cost,
+    // written when it ends, so its history survives thread deletion.
+    name: '186_factory_runs_cost_usd',
+    async up() {
+      await ctx().addColumn('factory_runs', 'cost_usd', 'REAL');
+    },
+  },
 ];
 
 /**

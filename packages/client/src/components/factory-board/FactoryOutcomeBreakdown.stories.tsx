@@ -93,3 +93,35 @@ export const EmptyWindow: Story = {
     await expect(canvas.getByTestId('factory-outcomes-empty')).toBeInTheDocument();
   },
 };
+
+/** One group with a recorded cost, one without (openspec factory-outcomes-over-time). */
+export const WithCost: Story = {
+  args: {
+    data: {
+      ...TWO_MODELS_DATA,
+      groups: TWO_MODELS_DATA.groups.map((group, index) =>
+        index === 0
+          ? {
+              ...group,
+              costTotalUsd: 18.4,
+              costMeanUsd: 1.53,
+              costPerMergedRunUsd: 1.84,
+              withCost: 12,
+            }
+          : {
+              ...group,
+              costTotalUsd: null,
+              costMeanUsd: null,
+              costPerMergedRunUsd: null,
+              withCost: 0,
+            },
+      ),
+    },
+    windowDays: 30,
+    onWindowChange: () => {},
+  },
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement);
+    await expect(canvas.getAllByTestId('factory-outcomes-cost')[0]).toHaveTextContent('$18.4');
+  },
+};

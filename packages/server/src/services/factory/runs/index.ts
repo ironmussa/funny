@@ -27,6 +27,7 @@ export {
   toView,
 } from './factory-runs-model.js';
 export { stepTimingsFor } from './factory-step-timings.js';
+export { backfillEndedRunCosts, liveRunCost, threadCostsOf } from './factory-run-cost.js';
 export { finishRoleThreadStage } from './factory-thread-stage.js';
 export type { FactoryRunScope, FactoryThreadMode, IssueRunScope } from './factory-run-scope.js';
 export type { FactoryRunControlError, KeptWorktree } from './factory-run-control-error.js';

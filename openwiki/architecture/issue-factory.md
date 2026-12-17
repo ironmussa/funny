@@ -1242,6 +1242,19 @@ the factory view's analytics layout (`FactoryOutcomeBreakdown.tsx`):
   on `roleThreads` when launched, getting their own groups with durations and verdict counts. Older
   runs without recorded role agents appear under `"Not recorded"` (`provider = null`, `model = null`)
   and are never mixed into per-agent rows.
+- **Cost (openspec `factory-outcomes-over-time`, D1/D2):** a run's cost is the sum of
+  `threads.cost` over its implementing and role threads (`threadsOf`; scoring threads are not
+  among them), written to `factory_runs.cost_usd` (migration 186) by `recordRunCost`
+  (`runs/factory-run-cost.ts`) whenever a write ends the run (`afterStateWrite`, `stopMany`,
+  `markSplit`), so it survives the deletion of its threads; a retried run that ends again
+  overwrites it with the new, cumulative sum. A sum of zero is stored as null ("not recorded")
+  and left out of the figures. At server start `backfillEndedRunCosts` fills ended runs whose
+  column is null from the threads that still exist (compare-and-set on `cost_usd IS NULL`). A
+  run that has not ended is summed live at read. Implementing groups show the total cost (with
+  the number of runs with a cost), the mean cost per run and the **cost per merged run**: the
+  total cost of the group's runs with a cost, merged or not, divided by those of them that
+  merged (null, never zero, when none merged). Role groups show the total and mean cost of that
+  role's threads that still exist. The run detail shows the run's cost under its threads.
 
 ## Gate outcomes (harness audit)
 

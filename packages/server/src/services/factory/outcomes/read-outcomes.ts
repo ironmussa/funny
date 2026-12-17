@@ -18,9 +18,17 @@ import { ResultAsync } from 'neverthrow';
 
 import { db } from '../../../db/index.js';
 import { factoryRuns } from '../../../db/schema.js';
-import { stepTimingsFor, toView } from '../runs/index.js';
+import {
+  liveRunCost,
+  stepTimingsFor,
+  TERMINAL_STATES,
+  threadCostsOf,
+  threadsOf,
+  toView,
+  type FactoryRunView,
+} from '../runs/index.js';
 import { createFactoryScoresRepository } from '../scorers/index.js';
-import { summarizeOutcomes } from './summarize-outcomes.js';
+import { summarizeOutcomes, type OutcomeExtras } from './summarize-outcomes.js';
 
 const DAY_MS = 24 * 60 * 60 * 1000;
 
@@ -62,8 +70,31 @@ export function readFactoryOutcomes(
       scoresRepo
         .listForRuns(runIds)
         .mapErr((e) => internal(`Failed to read factory scores for outcomes: ${e.message}`)),
-    ]).map(([timingsByRun, scoresByRun]) =>
-      summarizeOutcomes(runs, timingsByRun, windowDays, now, scoresByRun),
+      costExtrasOf(runs),
+    ]).map(([timingsByRun, scoresByRun, extras]) =>
+      summarizeOutcomes(runs, timingsByRun, windowDays, now, scoresByRun, extras),
     );
   });
+}
+
+const ENDED: ReadonlySet<string> = new Set(TERMINAL_STATES);
+
+/**
+ * Each run's cost (openspec factory-outcomes-over-time, D1): the one stored
+ * when it ended, or the live sum of its threads while it has not; and the
+ * stored cost of every thread that still exists, for the role groups.
+ */
+function costExtrasOf(runs: readonly FactoryRunView[]): ResultAsync<OutcomeExtras, DomainError> {
+  const ids = [...new Set(runs.flatMap((run) => threadsOf(run)))];
+  return threadCostsOf(ids)
+    .mapErr((e) => internal(`Failed to read thread costs for outcomes: ${e.message}`))
+    .map((threadCosts) => ({
+      threadCosts,
+      runCosts: new Map(
+        runs.map((run) => [
+          run.id,
+          ENDED.has(run.state) ? run.costUsd : liveRunCost(run, threadCosts),
+        ]),
+      ),
+    }));
 }

@@ -395,6 +395,13 @@ export function RunThreads({ run }: { run: FactoryQueueRun }) {
           <ThreadEntry key={link.threadId} projectId={run.projectId} {...link} />
         ))}
       </ul>
+      {run.costUsd != null && (
+        <p className="text-muted-foreground" data-testid="factory-run-detail-cost">
+          {t('factoryRunDetail.cost', 'Cost of its threads: {{cost}}', {
+            cost: `$${run.costUsd.toFixed(2)}`,
+          })}
+        </p>
+      )}
     </DetailSection>
   );
 }

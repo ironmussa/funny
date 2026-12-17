@@ -6,11 +6,16 @@
 import { beforeEach, describe, expect, test } from 'bun:test';
 
 import type { FactoryScorerDefinition } from '@funny/shared/contracts/factory-scorers';
+import { roleInputsProblem } from '@funny/shared/role-inputs';
 import { ok, err } from 'neverthrow';
 
+import { parseRoleResult } from '../../../services/factory/role-runner/index.js';
 import { createFactoryRunsRepository } from '../../../services/factory/runs/index.js';
 import { createFactoryScoresRepository } from '../../../services/factory/scorers/index.js';
-import { NO_PULL_REQUEST_DIFF } from '../../../services/factory/scorers/run-scorer-role.js';
+import {
+  NO_PULL_REQUEST_DIFF,
+  scorerOutputSchema,
+} from '../../../services/factory/scorers/run-scorer-role.js';
 import { nextScoreDue } from '../../../services/factory/scorers/score-selection.js';
 import {
   sweepScores,
@@ -172,6 +177,7 @@ function fakeRoles() {
 }
 
 interface RoleRequestLike {
+  prompt?: string;
   roleInputs?: Record<string, string>;
 }
 
@@ -199,9 +205,14 @@ describe('sweepScores', () => {
     const deps = depsFor(fake.roles);
     expect(await sweepScores(deps)).toBe('started');
     expect(fake.started[0]?.roleInputs).toMatchObject({
-      outcome: 'merged',
-      diff: NO_PULL_REQUEST_DIFF,
+      'outcome.md': 'merged',
+      'diff.md': NO_PULL_REQUEST_DIFF,
     });
+    // The runner refuses any other name, and the thread never starts.
+    expect(roleInputsProblem(fake.started[0]!.roleInputs!)).toBeNull();
+    // An answer in the form the prompt shows is one the reader reads: a
+    // scoring thread is never asked again, so an unfenced answer was lost.
+    expect(parseRoleResult(scorerOutputSchema, fake.started[0]!.prompt ?? null).isOk()).toBe(true);
     // Still running: no second thread.
     expect(await sweepScores(deps)).toBe('waiting');
     expect(fake.started).toHaveLength(1);

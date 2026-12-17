@@ -61,11 +61,16 @@ function buildScorerPrompt(scorer: FactoryScorerDefinition): string {
   const declared = scorer.labels.map((l) => `- "${l.value}" (score ${l.score})`).join('\n');
   return [
     `You are grading a finished issue factory run with the "${scorer.name}" rubric.`,
-    'Read the rubric, the run outcome, the issue text, the diff and the review verdicts from your role inputs.',
+    'Read your role inputs with `cat "$FUNNY_ROLE_INPUTS/<name>"`: the rubric (`rubric.md`), the run outcome (`outcome.md`), the issue text (`issue.md`), the diff (`diff.md`) and the review verdicts (`verdicts.md`). You have no network.',
     `A diff of "${NO_PULL_REQUEST_DIFF}" means the run opened none: grade what it did without one.`,
     'Choose exactly one of these declared labels:',
     declared,
-    'Respond with JSON: { "label": "<declared label>", "rationale": "<brief explanation>" }.',
+    // The answer is read from a fenced json block (`parseRoleResult`), and a
+    // polled role cannot be asked again: an unfenced answer was a lost score.
+    'End your final message with exactly one fenced json block, and nothing after it:',
+    '```json',
+    '{ "label": "<declared label>", "rationale": "<brief explanation>" }',
+    '```',
   ].join('\n');
 }
 
@@ -81,12 +86,14 @@ export function scorerRoleRequest(input: Omit<RunScorerRoleInput, 'signal'>): Ro
     scope: { projectId: input.projectId, mode: input.mode },
     prompt: buildScorerPrompt(input.scorer),
     agent: input.agent,
+    // File names the runner accepts (`@funny/shared/role-inputs`): a bare
+    // `rubric` was refused, and no scoring thread ever started.
     roleInputs: {
-      rubric: input.scorer.rubric,
-      issue: input.issueText,
-      diff: input.diff,
-      verdicts: input.verdicts,
-      outcome: input.outcome ?? 'merged',
+      'rubric.md': input.scorer.rubric,
+      'issue.md': input.issueText,
+      'diff.md': input.diff,
+      'verdicts.md': input.verdicts,
+      'outcome.md': input.outcome ?? 'merged',
     },
   };
 }

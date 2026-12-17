@@ -9,6 +9,7 @@ import { threadMessageDeliverySchema } from '@funny/shared/contracts/thread-mess
 import { validationErr, type DomainError } from '@funny/shared/errors';
 import type { JsonValue } from '@funny/shared/json-validation';
 import { DEFAULT_PROVIDER, MODEL_REGISTRY, providerModelProblem } from '@funny/shared/models';
+import { MAX_ROLE_INPUT_LENGTH, MAX_ROLE_INPUTS, ROLE_INPUT_NAME } from '@funny/shared/role-inputs';
 import { isThreadId } from '@funny/shared/thread-id';
 import { ok, err, type Result } from 'neverthrow';
 import { z } from 'zod';
@@ -210,8 +211,11 @@ export const updateProjectSchema = z
 
 /** What a read-only agent reads besides its checkout (`agent-startup/role-inputs.ts`). */
 const roleInputsSchema = z
-  .record(z.string().regex(/^[a-z0-9-]{1,40}\.md$/), z.string().max(200_000))
-  .refine((inputs) => Object.keys(inputs).length <= 5, 'At most 5 role inputs');
+  .record(z.string().regex(ROLE_INPUT_NAME), z.string().max(MAX_ROLE_INPUT_LENGTH))
+  .refine(
+    (inputs) => Object.keys(inputs).length <= MAX_ROLE_INPUTS,
+    `At most ${MAX_ROLE_INPUTS} role inputs`,
+  );
 
 const effortLevelSchema = z.enum(['low', 'medium', 'high', 'xhigh', 'max']);
 

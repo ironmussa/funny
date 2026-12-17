@@ -181,6 +181,15 @@ export function canFetchGitStatus(
  * answered as missing. The one place the client decides it: the composer, the
  * git panels, the branch chip and the thread row read this.
  */
+/**
+ * A thread moved to Done: its work is over. Its powerline is dimmed for as long
+ * as it stays there, and a worktree removed with the move (`removeOnDone`) is
+ * expected, not a missing worktree to report.
+ */
+export function isDoneThread(thread: Pick<Thread, 'stage'> | null | undefined): boolean {
+  return thread?.stage === 'done';
+}
+
 export function isWorktreeMissing(
   thread: { mode?: Thread['mode']; isScratch?: boolean } | null | undefined,
   status: Pick<GitStatusInfo, 'worktreeMissing'> | null | undefined,

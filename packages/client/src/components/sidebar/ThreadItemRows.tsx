@@ -18,6 +18,7 @@ import {
   canShowPowerline,
   isFactoryThread,
   isScratch,
+  isDoneThread,
   isWorktreeMissing,
 } from '@/lib/thread-variant';
 import { cn } from '@/lib/utils';
@@ -355,6 +356,34 @@ function resolveMetaRow(
 }
 
 /**
+ * The row's git state beside its powerline: the missing-worktree icon, or its
+ * git counts. A done thread's worktree may be removed with the move to Done
+ * (`removeOnDone`): that is not reported.
+ */
+function ThreadGitState({
+  thread,
+  gitStatus,
+}: {
+  thread: Thread;
+  gitStatus: GitStatusInfo | undefined;
+}) {
+  if (isWorktreeMissing(thread, gitStatus)) {
+    return isDoneThread(thread) ? null : <MissingWorktreeIcon threadId={thread.id} />;
+  }
+  if (!gitStatus) return null;
+  return (
+    <GitStatsChip
+      gitStatus={gitStatus}
+      id={thread.id}
+      testIdPrefix="thread-git"
+      diff="icon"
+      prTestId={`thread-pr-badge-${thread.id}`}
+      projectId={thread.projectId || undefined}
+    />
+  );
+}
+
+/**
  * Row 2: the project chip (its icon: folder, worktree or sandbox), the thread's
  * PR and pending git work (one chip), background jobs / watchers, then the snippet. Below the title, so the
  * title row keeps its width for the title.
@@ -386,20 +415,7 @@ export function ThreadItemMetaRow(props: ThreadItemMetaRowProps) {
               data-testid={`thread-powerline-${thread.id}`}
             />
           )}
-          {isWorktreeMissing(thread, gitStatus) ? (
-            <MissingWorktreeIcon threadId={thread.id} />
-          ) : (
-            gitStatus && (
-              <GitStatsChip
-                gitStatus={gitStatus}
-                id={thread.id}
-                testIdPrefix="thread-git"
-                diff="icon"
-                prTestId={`thread-pr-badge-${thread.id}`}
-                projectId={thread.projectId || undefined}
-              />
-            )
-          )}
+          <ThreadGitState thread={thread} gitStatus={gitStatus} />
         </div>
       )}
       {/* Background jobs (funny_run_command) / watchers (funny_watch) */}

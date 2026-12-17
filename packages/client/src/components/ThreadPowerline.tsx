@@ -11,7 +11,7 @@ import {
   type PowerlineSegmentData,
 } from '@/components/ui/powerline-bar';
 import { colorFromName, darkenHex } from '@/components/ui/project-chip';
-import { runsInSandbox } from '@/lib/thread-variant';
+import { isDoneThread, runsInSandbox } from '@/lib/thread-variant';
 import { cn, resolveThreadBranch } from '@/lib/utils';
 
 export interface ThreadPowerlineProps {
@@ -140,7 +140,7 @@ export function ThreadPowerline({
 
   return (
     <div className={cn('flex min-w-0 items-center gap-1.5', className)}>
-      <MissingWorktreeDim missing={gitStatus?.worktreeMissing}>
+      <PowerlineDim done={isDoneThread(thread)} missing={gitStatus?.worktreeMissing}>
         <ThreadSegments
           segments={segments}
           variant={compact ? 'chips' : variant}
@@ -148,7 +148,7 @@ export function ThreadPowerline({
           query={query}
           data-testid={props['data-testid']}
         />
-      </MissingWorktreeDim>
+      </PowerlineDim>
       {diffStatus && (
         <DiffStats
           linesAdded={diffStatus.linesAdded}
@@ -170,16 +170,33 @@ export function ThreadPowerline({
 }
 
 /**
- * The branch segments of a thread whose worktree checkout is gone
- * (missing-worktree-state) are dimmed; its counts (all zero) are not shown.
+ * The branch segments are dimmed for a thread moved to Done, for as long as it
+ * stays there, and for one whose worktree checkout is gone
+ * (missing-worktree-state), whose counts (all zero) are not shown. A done
+ * thread's worktree may be removed with the move: that is not reported.
+ * (Regression: the dim came only from the missing worktree, so a done thread
+ * dimmed while its worktree was being removed and went back to normal once
+ * the row stopped naming it.)
  */
-function MissingWorktreeDim({ missing, children }: { missing?: boolean; children: ReactNode }) {
+function PowerlineDim({
+  done,
+  missing,
+  children,
+}: {
+  done: boolean;
+  missing?: boolean;
+  children: ReactNode;
+}) {
   const { t } = useTranslation();
-  if (!missing) return children;
+  if (!done && !missing) return children;
   return (
-    <span className="flex min-w-0 items-center opacity-50" data-worktree-missing>
+    <span
+      className="flex min-w-0 items-center opacity-50"
+      data-thread-done={done || undefined}
+      data-worktree-missing={(missing && !done) || undefined}
+    >
       {children}
-      <span className="sr-only">{t('missingWorktree.chip')}</span>
+      {!done && <span className="sr-only">{t('missingWorktree.chip')}</span>}
     </span>
   );
 }

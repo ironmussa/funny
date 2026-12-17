@@ -184,6 +184,43 @@ describe('ThreadPowerline', () => {
     expect(diffChip!.className).not.toContain('border-border');
   });
 
+  // Regression: the dim came only from a missing worktree, so a done thread
+  // dimmed while funny removed its worktree, then went back to normal.
+  describe('a thread moved to Done', () => {
+    const dim = (container: HTMLElement) => container.querySelector('.opacity-50');
+
+    test('stays dimmed once its worktree is gone from the row, without saying it is missing', () => {
+      const { container } = renderWithProviders(
+        <ThreadPowerline
+          thread={mockThread({ mode: 'worktree', stage: 'done', worktreePath: undefined })}
+          projectName="funny"
+        />,
+      );
+      expect(dim(container)).toHaveAttribute('data-thread-done', 'true');
+      expect(dim(container)).not.toHaveAttribute('data-worktree-missing');
+      expect(container).not.toHaveTextContent('missingWorktree.chip');
+    });
+
+    test('is dimmed the same while its worktree is being removed', () => {
+      const { container } = renderWithProviders(
+        <ThreadPowerline
+          thread={mockThread({ mode: 'worktree', stage: 'done', worktreePath: '/wt/x' })}
+          projectName="funny"
+          gitStatus={{ worktreeMissing: true } as GitStatusInfo}
+        />,
+      );
+      expect(dim(container)).toHaveAttribute('data-thread-done', 'true');
+      expect(container).not.toHaveTextContent('missingWorktree.chip');
+    });
+
+    test('a thread in review is not dimmed', () => {
+      const { container } = renderWithProviders(
+        <ThreadPowerline thread={mockThread({ stage: 'review' })} projectName="funny" />,
+      );
+      expect(dim(container)).toBeNull();
+    });
+  });
+
   test('local thread keeps its single branch segment', () => {
     renderWithProviders(
       <ThreadPowerline

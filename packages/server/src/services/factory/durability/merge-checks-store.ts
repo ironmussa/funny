@@ -16,7 +16,7 @@ import type {
   FactoryMergeState,
 } from '@funny/shared/contracts/factory-outcomes';
 import { errorMessage } from '@funny/shared/errors';
-import { and, asc, eq, gte, inArray, isNotNull, lte } from 'drizzle-orm';
+import { and, asc, eq, gte, inArray, isNotNull, isNull, lte } from 'drizzle-orm';
 import { okAsync, ResultAsync } from 'neverthrow';
 
 import { db } from '../../../db/index.js';
@@ -199,6 +199,27 @@ export function createMergeChecksStore() {
             and(
               eq(factoryMergeChecks.runId, runId),
               inArray(factoryMergeChecks.state, [...MERGE_CHECK_TRANSITIONS[result.state]]),
+            ),
+          )
+          .returning({ runId: factoryMergeChecks.runId }),
+        storage,
+      ).map((rows) => rows.length > 0);
+    },
+
+    /**
+     * Keep the merge commit the host gave for a watch started without one
+     * (the merge step stores none on the run). Written once, while watching.
+     */
+    noteMergeSha(runId: string, sha: string): ResultAsync<boolean, MergeChecksError> {
+      return ResultAsync.fromPromise(
+        db
+          .update(factoryMergeChecks)
+          .set({ mergeSha: sha })
+          .where(
+            and(
+              eq(factoryMergeChecks.runId, runId),
+              eq(factoryMergeChecks.state, 'watching'),
+              isNull(factoryMergeChecks.mergeSha),
             ),
           )
           .returning({ runId: factoryMergeChecks.runId }),

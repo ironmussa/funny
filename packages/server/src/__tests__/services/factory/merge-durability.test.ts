@@ -150,14 +150,18 @@ beforeEach(async () => {
   factoryId = (await settings.factoryId('alice', 'p1'))._unsafeUnwrap()!;
 });
 
-/** A run of issue `issue` that merged at `mergedAt`. */
-async function mergedRun(issue: number, mergedAt: string) {
+/** A run of issue `issue` that merged at `mergedAt` (as commit `mergeSha`, when the run kept it). */
+async function mergedRun(
+  issue: number,
+  mergedAt: string,
+  mergeSha: string | null = 'abc1234def5678abc1234def5678abc1234def56',
+) {
   const run = (
     await runs().start({ factoryId, issueNumber: issue, threadIds: [], state: 'working' })
   )._unsafeUnwrap();
   await runs().update(run.id, {
     prUrl: `https://github.com/o/r/pull/${issue + 1}`,
-    mergeSha: 'abc1234def5678abc1234def5678abc1234def56',
+    mergeSha,
   });
   const { db } = await import('../../../db/index.js');
   const { factoryRuns } = await import('../../../db/schema.js');
@@ -259,6 +263,29 @@ describe('sweepMergeDurability', () => {
     );
     expect(report).toMatchObject({ checked: 1, held: 1 });
     expect((await store.forRuns([runId]))._unsafeUnwrap().get(runId)?.state).toBe('held');
+  });
+
+  test('a run that did not keep its merge commit: the commit is read once, and its git revert counts', async () => {
+    // The merge step stores no merge commit on the run, so the watch reads it.
+    const runId = await mergedRun(33, MERGED_AT, null);
+    const asked: number[] = [];
+    const { host } = fakeHost({
+      mergeCommit: (_reader, number) => {
+        asked.push(number);
+        return okAsync(MERGE.mergeSha);
+      },
+      commitsSince: () =>
+        okAsync([revertCommit(2, `Revert "fix"\n\nThis reverts commit ${MERGE.mergeSha}.`)]),
+    });
+    const store = createMergeChecksStore();
+    const report = await sweepMergeDurability(
+      { host, store, now: () => MERGED + 3 * DAY },
+      { factoryId, reader },
+    );
+    expect(report).toMatchObject({ checked: 1, regressed: 1 });
+    expect(asked).toEqual([34]);
+    const row = (await store.forRuns([runId]))._unsafeUnwrap().get(runId);
+    expect(row).toMatchObject({ state: 'regressed', signal: 'reverted', mergeSha: MERGE.mergeSha });
   });
 
   test('a failed read records nothing and leaves the watch for the next check', async () => {

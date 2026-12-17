@@ -35,7 +35,7 @@ import { enterTickPhase } from './factory-watcher-tick.js';
 
 /** What the check reads of the host. */
 export type DurabilityHost = Pick<IssueTracker, 'activitySince'> &
-  Pick<CodeHost, 'commitsSince' | 'defaultBranch'>;
+  Pick<CodeHost, 'commitsSince' | 'defaultBranch' | 'mergeCommit'>;
 
 export interface DurabilitySweepDeps {
   host: DurabilityHost;
@@ -104,6 +104,25 @@ async function activityOf(
   return activity.isOk() ? activity.value : undefined;
 }
 
+/**
+ * The watch with its merge commit. The merge step keeps none on the run, and
+ * `git revert` names only that commit, so a watch without one reads it from
+ * the pull request and keeps it. An unread commit leaves the watch as it is:
+ * the other signals are still read, and the next check asks again.
+ */
+async function withMergeSha(
+  host: DurabilityHost,
+  store: MergeChecksStore,
+  reader: FactoryRepoReader,
+  row: MergeCheckRow,
+): Promise<MergeCheckRow> {
+  if (row.mergeSha || row.prNumber === null || !host.mergeCommit) return row;
+  const sha = await host.mergeCommit(reader, row.prNumber);
+  if (sha.isErr() || !sha.value) return row;
+  await store.noteMergeSha(row.runId, sha.value);
+  return { ...row, mergeSha: sha.value };
+}
+
 /** Check one due watch: a signal, the end of its 14 days, or an hour on. */
 async function checkOne(
   store: MergeChecksStore,
@@ -159,7 +178,8 @@ export async function sweepMergeDurability(
     const due = (await store.due(scope.factoryId, now)).unwrapOr([]);
     if (due.length === 0) return report;
     const commits = await commitsByBranch(deps.host, scope.reader, due);
-    for (const row of due) {
+    for (const watched of due) {
+      const row = await withMergeSha(deps.host, store, scope.reader, watched);
       const readings = await readingsOf(
         deps.host,
         scope.reader,

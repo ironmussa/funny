@@ -3433,6 +3433,19 @@ const migrations: Migration[] = [
       `);
     },
   },
+  {
+    // Openspec factory-outcomes-over-time (D8): a score is keyed by the run
+    // outcome it graded, so a run that failed and later merged gets both.
+    name: '188_factory_scores_graded_state',
+    async up() {
+      await ctx().addColumn('factory_scores', 'graded_state', 'TEXT NOT NULL', "'merged'");
+      await ctx().exec(sql`DROP INDEX IF EXISTS factory_scores_run_scorer`);
+      await ctx().exec(sql`
+        CREATE UNIQUE INDEX IF NOT EXISTS factory_scores_run_scorer_outcome
+        ON factory_scores (run_id, scorer_name, graded_state)
+      `);
+    },
+  },
 ];
 
 /**

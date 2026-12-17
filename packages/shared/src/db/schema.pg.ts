@@ -899,10 +899,14 @@ export const factoryScores = pgTable(
     passed: integer('passed'),
     rationale: text('rationale'),
     threadId: text('thread_id'),
+    /** The run outcome graded (openspec factory-outcomes-over-time, D8): one score per outcome. */
+    gradedState: text('graded_state').notNull().default('merged'),
     createdAt: text('created_at').notNull(),
     scoredAt: text('scored_at'),
   },
-  (t) => [uniqueIndex('factory_scores_run_scorer').on(t.runId, t.scorerName)],
+  (t) => [
+    uniqueIndex('factory_scores_run_scorer_outcome').on(t.runId, t.scorerName, t.gradedState),
+  ],
 );
 
 /**

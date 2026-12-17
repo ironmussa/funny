@@ -15,6 +15,13 @@ import { factoryAgentChoiceSchema } from './factory-stage-agents.js';
 
 export const DEFAULT_DAILY_SCORER_CAP = 20;
 
+/**
+ * The run outcomes a scorer may grade (openspec factory-outcomes-over-time,
+ * D8). `done` is not one: it has no change and no failure to grade.
+ */
+export const FACTORY_SCORED_OUTCOMES = ['merged', 'failed', 'stopped', 'no_change'] as const;
+export type FactoryScoredOutcome = (typeof FACTORY_SCORED_OUTCOMES)[number];
+
 export const factoryScorerLabelSchema = z
   .object({
     value: z.string().trim().min(1).max(64),
@@ -32,6 +39,8 @@ export const factoryScorerFrontmatterSchema = z
     passing_score: z.number().finite(),
     sampling_rate: z.number().int().min(0).max(100),
     agent: factoryAgentChoiceSchema.optional(),
+    /** The run outcomes it grades; merged runs only when absent. */
+    outcomes: z.array(z.enum(FACTORY_SCORED_OUTCOMES)).min(1).default(['merged']),
   })
   .strict()
   .superRefine((data, ctx) => {
@@ -89,13 +98,22 @@ export interface FactoryScoreRecord {
   passed: boolean | null;
   rationale: string | null;
   threadId: string | null;
+  /** The run outcome it graded (`merged` on scores from before outcomes were recorded). */
+  gradedState: FactoryScoredOutcome;
   createdAt: string;
   scoredAt: string | null;
 }
 
 export interface FactoryScorerSummary {
   scorerName: string;
+  /** Merged runs scored, and those that passed. */
   scored: number;
   passed: number;
   passRate: number | null;
+  /**
+   * Runs that ended without merging, scored apart (openspec
+   * factory-outcomes-over-time): never added into the merged share. Absent
+   * when the scorer graded none.
+   */
+  notMerged?: { scored: number; passed: number; passRate: number | null };
 }

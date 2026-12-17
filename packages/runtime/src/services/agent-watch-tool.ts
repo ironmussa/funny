@@ -36,7 +36,11 @@ import type {
   AgentToolContext,
   AgentToolDefinition,
 } from './agent-mcp-http.js';
-import { SECRET_TOOL_INSTRUCTIONS, secretToolDefinition } from './agent-secret-tools.js';
+import {
+  SECRET_TOOL_INSTRUCTIONS,
+  listSecretsToolDefinition,
+  secretToolDefinition,
+} from './agent-secret-tools.js';
 import { THREAD_TOOL_INSTRUCTIONS, threadToolDefinitions } from './agent-thread-tools.js';
 import { createOrReschedule } from './agent-watcher-manager.js';
 import { WORKTREE_TOOL_INSTRUCTIONS, worktreeToolDefinition } from './agent-worktree-tool.js';
@@ -565,7 +569,9 @@ export function watchToolDefinitions(ctx: AgentToolContext): AgentToolDefinition
     },
     spawnThreadToolDefinition(threadId, userId),
     ...threadToolDefinitions(ctx),
-    ...(ctx.secretRequests === false ? [] : [secretToolDefinition(ctx)]),
+    ...(ctx.secretRequests === false
+      ? []
+      : [secretToolDefinition(ctx), listSecretsToolDefinition(ctx)]),
     worktreeToolDefinition(ctx),
     checkToolDefinition(threadId, userId),
     // Left out where the server would refuse them (scratch, sandbox, read-only,

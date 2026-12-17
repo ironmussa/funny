@@ -12,7 +12,12 @@ mock.module('../../lib/logger.js', () => ({
   log: { info: vi.fn(), warn: vi.fn(), error: vi.fn(), debug: vi.fn() },
 }));
 
-import { secretToolDefinition } from '../../services/agent-secret-tools.js';
+import { err, ok } from 'neverthrow';
+
+import {
+  listSecretsToolDefinition,
+  secretToolDefinition,
+} from '../../services/agent-secret-tools.js';
 
 const ctx = { threadId: 't1', userId: 'u1' };
 
@@ -119,5 +124,65 @@ describe('an older server', () => {
     expect((result.content[0] as { text: string }).text).toContain('does not take secret requests');
     expect(secretRequestsSupported()).toBe(false);
     resetSecretRequestsSupport();
+  });
+});
+
+// Regression: an orchestrator asked the owner again for a DigitalOcean token it
+// had as a file, and searched the system keyring for it: nothing told it what it had.
+describe('funny_list_secrets', () => {
+  const text = (r: { content: { text: string }[] }) => r.content[0].text;
+
+  test("lists the project's secrets and the thread's live files by name, never a value", async () => {
+    const projectSecrets = vi.fn(async () =>
+      ok([
+        { name: 'CLOUDFLARE_API_TOKEN', value: 'cf-value-1234', description: 'DNS and WAF' },
+        { name: 'RAILWAY_API_TOKEN', value: 'rw-value-5678' },
+      ]),
+    );
+    const secretFiles = vi.fn(async () => [
+      { requestId: 'req-do', name: 'DIGITALOCEAN_TOKEN', expiresAt: '2026-12-18T03:42:57.000Z' },
+    ]);
+    const tool = listSecretsToolDefinition(ctx, { projectSecrets, secretFiles });
+
+    const out = text((await tool.run({}, undefined)) as never);
+
+    // The thread from the grant, never from the model.
+    expect(projectSecrets).toHaveBeenCalledWith('t1');
+    expect(secretFiles).toHaveBeenCalledWith('u1', 't1');
+    expect(out).toContain('- CLOUDFLARE_API_TOKEN: DNS and WAF');
+    expect(out).toContain('- RAILWAY_API_TOKEN');
+    expect(out).toContain(
+      '- DIGITALOCEAN_TOKEN: $FUNNY_SECRET_FILES_DIR/req-do until 2026-12-18T03:42:57.000Z',
+    );
+    expect(out).not.toContain('cf-value-1234');
+    expect(out).not.toContain('rw-value-5678');
+  });
+
+  test('says when there is nothing, and when the project secrets could not be read', async () => {
+    const none = listSecretsToolDefinition(ctx, {
+      projectSecrets: async () => ok([]),
+      secretFiles: async () => [],
+    });
+    expect(text((await none.run({}, undefined)) as never)).toBe(
+      'Project secrets: none.\nSecret files of this thread: none.',
+    );
+
+    const failed = listSecretsToolDefinition(ctx, {
+      projectSecrets: async () => err('data channel down'),
+      secretFiles: async () => {
+        throw new Error('disk');
+      },
+    });
+    const out = text((await failed.run({}, undefined)) as never);
+    expect(out).toContain('Project secrets: could not be read (data channel down).');
+    expect(out).toContain('Secret files of this thread: none.');
+  });
+});
+
+describe('funny_request_secret guidance', () => {
+  test('steers reusable credentials to a project secret and points to funny_list_secrets', () => {
+    const tool = secretToolDefinition(ctx, vi.fn() as never);
+    expect(tool.description).toContain('funny_list_secrets');
+    expect(tool.description).toContain('threads you start do not see it');
   });
 });

@@ -125,6 +125,7 @@ describe('funny MCP servers over HTTP', () => {
       'funny_factory_run',
       'funny_factory_runs',
       'funny_factory_send_issues',
+      'funny_list_secrets',
       'funny_move_to_worktree',
       'funny_read_thread',
       'funny_request_secret',

@@ -21,11 +21,11 @@
 
 ## 4. The Orchestrator policy is enforced
 
-- [ ] 4.1 Add the pure `toolPolicyDenial(policyId, toolName)` in `core/agents/` and call it in `preToolUseHook` after the read-only branch and before the saved rules and the permission mode; verify with unit tests: each allowed tool passes, `Bash` / `Edit` / `Write` / `NotebookEdit` / an `mcp__other__*` tool are refused with the redirection message, `mcp__funny__funny_spawn_thread` passes, an unknown new tool is refused, and `default` refuses nothing
-- [ ] 4.2 Offer by policy in `agent-startup/`: no `funny_browser`, no `funny_desktop`, no project or user MCP server for an orchestrator; a `commandTools` flag on the `funny` grant, and `commandTools`, `automationTools` and `secretRequests` off for it; verify with a test of the resolved MCP servers and of the `funny` server's tool list for an orchestrator and for a default thread
-- [ ] 4.3 Refuse to start an Orchestrator thread on a provider outside `TOOL_POLICY_PROVIDERS`, with a thread-visible error and no change of provider; verify with a test for Codex and one for Claude
-- [ ] 4.4 Add the `[ORCHESTRATOR]` block to the system prefix for the policy; verify with a test that an orchestrator start has it, that it tells the agent a started thread asks for the secrets it needs, and that a default start does not have it
-- [ ] 4.5 Integration test with the Claude process harness: an orchestrator thread with an "always allow" rule for `Bash` in mode `autoEdit` has `Bash` denied by the hook, and a sub-agent's `Edit` call is denied
+- [x] 4.1 Add the pure `toolPolicyDenial(policyId, toolName)` in `core/agents/` and call it in `preToolUseHook` after the read-only branch and before the saved rules and the permission mode; verify with unit tests: each allowed tool passes, `Bash` / `Edit` / `Write` / `NotebookEdit` / an `mcp__other__*` tool are refused with the redirection message, `mcp__funny__funny_spawn_thread` passes, an unknown new tool is refused, and `default` refuses nothing
+- [x] 4.2 Offer by policy in `agent-startup/`: no `funny_browser`, no `funny_desktop`, no project or user MCP server for an orchestrator; a `commandTools` flag on the `funny` grant, and `commandTools`, `automationTools` and `secretRequests` off for it; verify with a test of the resolved MCP servers and of the `funny` server's tool list for an orchestrator and for a default thread
+- [x] 4.3 Refuse to start an Orchestrator thread on a provider outside `TOOL_POLICY_PROVIDERS`, with a thread-visible error and no change of provider; verify with a test for Codex and one for Claude
+- [x] 4.4 Add the `[ORCHESTRATOR]` block to the system prefix for the policy; verify with a test that an orchestrator start has it, that it tells the agent a started thread asks for the secrets it needs, and that a default start does not have it
+- [x] 4.5 Integration test with the Claude process harness: an orchestrator thread with an "always allow" rule for `Bash` in mode `autoEdit` has `Bash` denied by the hook, and a sub-agent's `Edit` call is denied
 
 ## 5. Client
 

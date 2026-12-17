@@ -1036,6 +1036,7 @@
     "agentTemplates": "Plantillas de agente",
     "toolPermissions": "Permisos de Herramientas",
     "toolPermissionsDesc": "Elige cómo se comporta cada herramienta: Permitir (auto-aprobada), Preguntar (requiere aprobación) o Denegar (bloqueada).",
+    "toolPermissionsScope": "Los cambios aplican a los hilos creados a partir de ahora. Un hilo conserva los permisos con los que fue creado.",
     "allow": "Permitir",
     "ask": "Preguntar",
     "deny": "Denegar",
@@ -1335,6 +1336,15 @@
     "status": {
       "ready": "Listo"
     }
+  },
+  "toolPolicy": {
+    "label": "Política de herramientas",
+    "default": "Por defecto",
+    "defaultDesc": "Tus permisos de herramientas de Preferencias, copiados al crear el hilo.",
+    "orchestrator": "Orquestador",
+    "orchestratorDesc": "Planifica, inicia hilos y les da seguimiento. No edita archivos ni ejecuta comandos.",
+    "orchestratorNeedsClaude": "La política Orquestador necesita Claude.",
+    "orchestratorNoSandbox": "La política Orquestador no está disponible en un sandbox."
   },
   "tools": {
     "closeViewer": "Cerrar",

@@ -112,7 +112,6 @@ mock.module('@/stores/settings-store', () => {
     useSettingsStore: Object.assign(() => ({ fontSize: 'default' }), {
       getState: () => ({ toolPermissions: {}, fontSize: 'default' }),
     }),
-    deriveToolLists: () => ({ allowedTools: [], disallowedTools: [] }),
   };
 });
 

@@ -13,7 +13,6 @@ import { buildSendMessagePayload, type SendMessageOpts } from '@/lib/send-messag
 import { startWorkflowInvocation } from '@/lib/start-workflow-invocation';
 import { whilePending } from '@/lib/while-pending';
 import { parseWorkflowInvocation } from '@/lib/workflow-invocation';
-import { useSettingsStore } from '@/stores/settings-store';
 import type { ThreadCore } from '@/stores/thread-context';
 import { useThreadStore } from '@/stores/thread-store';
 
@@ -83,8 +82,6 @@ export function useThreadHandlers(refs: Refs) {
       const currentProject = readProject(thread.projectId);
       const followUpMode = currentProject?.followUpMode || DEFAULT_FOLLOW_UP_MODE;
 
-      const toolPermissions = useSettingsStore.getState().toolPermissions;
-
       return whilePending(setSendingSafely, async () => {
         if (threadIsRunning && followUpMode === 'interrupt') {
           toast.info(t('thread.interruptingAgent'));
@@ -109,7 +106,7 @@ export function useThreadHandlers(refs: Refs) {
             );
         }
         requestAnimationFrame(() => refs.streamRef.current?.scrollToBottom());
-        const payload = buildSendMessagePayload(opts, toolPermissions);
+        const payload = buildSendMessagePayload(opts);
         const result = await api.sendMessage(thread.id, prompt, payload, images);
         handleSendResult(result, thread.id, { rollbackOnQueue: !threadIsRunning }, t);
       });
@@ -144,18 +141,10 @@ export function useThreadHandlers(refs: Refs) {
               : `Approved: ${toolName}`
             : `Denied: ${toolName}`,
         );
-      // Reuse the shared payload builder to derive allowedTools/disallowedTools.
-      // Prompt/file/baseBranch are not used by approveTool — pass empties.
-      const { allowedTools, disallowedTools } = buildSendMessagePayload(
-        { model: '', mode: '' },
-        useSettingsStore.getState().toolPermissions,
-      );
       const result = await api.approveTool(
         thread.id,
         toolName,
         approved,
-        allowedTools,
-        disallowedTools,
         approved && alwaysAllow ? { scope: 'always', toolInput } : { scope: 'once' },
       );
       if (result.isErr()) {

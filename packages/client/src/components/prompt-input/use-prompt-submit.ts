@@ -6,6 +6,7 @@
  */
 import type { ImageAttachment, TemplateVariable, Thread } from '@funny/shared';
 import { parseCodexCommand } from '@funny/shared/codex-commands';
+import type { ToolPolicyId } from '@funny/shared/tool-policy';
 import type { TFunction } from 'i18next';
 import { useCallback, useLayoutEffect, useRef } from 'react';
 
@@ -57,6 +58,8 @@ export interface PromptSubmitParams {
   mode: string;
   effort?: string;
   runtime: string;
+  /** The policy chosen for a new thread; Default when absent. */
+  toolPolicy?: ToolPolicyId;
   /** The thread a follow-up goes to (unset for a new thread). */
   activeThread?: Pick<Thread, 'runtime'>;
   projectId?: string;

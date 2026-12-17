@@ -3,6 +3,7 @@ import { useCallback, useEffect, useRef, useState, type ReactNode } from 'react'
 import { useTranslation } from 'react-i18next';
 
 import { showThreadInGrid } from '@/components/live-columns/grid-thread-opener';
+import { ThreadToolPolicyBadge } from '@/components/thread/header/ThreadToolPolicyBadge';
 import { ThreadTitle } from '@/components/thread/ThreadAttachmentsBadge';
 import {
   Breadcrumb,
@@ -77,6 +78,7 @@ export function ProjectHeaderLeftContent({ leading }: ProjectHeaderLeftContentPr
   const activeThreadTitle = useThreadSelector((t) => t?.title);
   const activeThreadParentId = useThreadSelector((t) => t?.parentThreadId);
   const activeThreadTemplateId = useThreadSelector((t) => t?.agentTemplateId);
+  const activeThreadToolPolicy = useThreadSelector((t) => t?.toolPolicy);
   const activeTemplate = useAgentTemplate(activeThreadTemplateId);
   const renameThread = useThreadStore((s) => s.renameThread);
   const closeRightPanel = useUIStore((s) => s.closeRightPanel);
@@ -235,6 +237,11 @@ export function ProjectHeaderLeftContent({ leading }: ProjectHeaderLeftContentPr
                   <TooltipContent>{t('thread.renameTitle', 'Click to rename')}</TooltipContent>
                 </Tooltip>
               )}
+            </BreadcrumbItem>
+          )}
+          {activeThreadId && activeThreadToolPolicy && (
+            <BreadcrumbItem className="shrink-0">
+              <ThreadToolPolicyBadge policy={activeThreadToolPolicy} />
             </BreadcrumbItem>
           )}
           {activeTemplate && (

@@ -310,24 +310,6 @@ function syncToServer(data: UpdateProfileRequest) {
   );
 }
 
-/** The tools a permissions record allows, and the ones it denies. */
-interface ToolLists {
-  allowedTools: string[];
-  disallowedTools: string[];
-}
-
-/** Derive allowedTools and disallowedTools arrays from the permissions record. */
-export function deriveToolLists(permissions: Record<string, ToolPermission>): ToolLists {
-  const allowedTools: string[] = [];
-  const disallowedTools: string[] = [];
-  for (const [tool, perm] of Object.entries(permissions)) {
-    if (perm === 'allow') allowedTools.push(tool);
-    else if (perm === 'deny') disallowedTools.push(tool);
-    // 'ask' tools go in neither list
-  }
-  return { allowedTools, disallowedTools };
-}
-
 export const useSettingsStore = create<SettingsState>()((set, get) => ({
   defaultEditor: 'cursor',
   useInternalEditor: false,

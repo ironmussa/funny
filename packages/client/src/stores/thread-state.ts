@@ -157,8 +157,6 @@ export interface ThreadState {
     threadId: string,
     toolName: string,
     approved: boolean,
-    allowedTools?: string[],
-    disallowedTools?: string[],
     options?: { scope?: 'once' | 'always'; pattern?: string; toolInput?: string },
   ) => Promise<boolean>;
   searchThreadContent: (query: string, projectId?: string) => Promise<any>;

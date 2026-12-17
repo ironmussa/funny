@@ -6,7 +6,6 @@ import { api } from '@/lib/api';
 import { createClientLogger } from '@/lib/client-logger';
 import { buildSendMessagePayload } from '@/lib/send-message-payload';
 import { withCleanup } from '@/lib/while-pending';
-import { useSettingsStore } from '@/stores/settings-store';
 
 const log = createClientLogger('sandbox-retry');
 
@@ -33,10 +32,7 @@ export function useSandboxRetry(threadId: string): SandboxRetry {
       setRetrying(true);
       return withCleanup(
         async () => {
-          const payload = buildSendMessagePayload(
-            opts,
-            useSettingsStore.getState().toolPermissions,
-          );
+          const payload = buildSendMessagePayload(opts);
           const result = await api.retrySandboxThread(threadId, prompt, payload, images);
           if (result.isErr()) {
             log.warn('sandbox retry refused', { threadId, error: result.error.message });

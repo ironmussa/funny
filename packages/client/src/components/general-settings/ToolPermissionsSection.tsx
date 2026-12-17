@@ -41,8 +41,14 @@ export function ToolPermissionsSection() {
       <div className="border-border/50 overflow-hidden rounded-lg border">
         <SettingAnchor settingId="project-general.tool-permissions" className="px-4 py-3.5">
           <p className="text-foreground text-sm font-medium">{t('settings.toolPermissions')}</p>
-          <p className="text-muted-foreground mt-0.5 mb-3 text-xs">
+          <p className="text-muted-foreground mt-0.5 text-xs">
             {t('settings.toolPermissionsDesc')}
+          </p>
+          <p
+            className="text-muted-foreground mt-1 mb-3 text-xs"
+            data-testid="settings-tool-permissions-scope"
+          >
+            {t('settings.toolPermissionsScope')}
           </p>
           <div className="space-y-1">
             {ALL_STANDARD_TOOLS.map((tool) => (

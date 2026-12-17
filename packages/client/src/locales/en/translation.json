@@ -1037,6 +1037,7 @@
     "agentTemplates": "Agent Templates",
     "toolPermissions": "Tool Permissions",
     "toolPermissionsDesc": "Choose how each tool behaves: Allow (auto-approved), Ask (requires approval), or Deny (blocked).",
+    "toolPermissionsScope": "Changes apply to threads created from now on. A thread keeps the permissions it was created with.",
     "allow": "Allow",
     "ask": "Ask",
     "deny": "Deny",
@@ -1336,6 +1337,15 @@
     "status": {
       "ready": "Ready"
     }
+  },
+  "toolPolicy": {
+    "label": "Tool policy",
+    "default": "Default",
+    "defaultDesc": "Your tool permissions from Preferences, copied when the thread is created.",
+    "orchestrator": "Orchestrator",
+    "orchestratorDesc": "Plans, starts threads and follows them. It edits no file and runs no command.",
+    "orchestratorNeedsClaude": "The Orchestrator policy needs Claude.",
+    "orchestratorNoSandbox": "The Orchestrator policy is not available in a sandbox."
   },
   "tools": {
     "closeViewer": "Close",

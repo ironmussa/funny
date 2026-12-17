@@ -4,6 +4,7 @@
  */
 import type { ImageAttachment, TemplateVariable } from '@funny/shared';
 import { serializeReferencedFiles } from '@funny/shared/attachments';
+import type { ToolPolicyId } from '@funny/shared/tool-policy';
 
 import type { FileRef, SymbolRef } from '@/lib/thread-payload';
 
@@ -29,6 +30,8 @@ export interface PromptSubmitOptions {
   threadMode?: string;
   /** `sandbox` runs it in the caller's project sandbox, resolved by the server. */
   runtime?: string;
+  /** The new thread's tool policy (openspec `agent-tool-policy`). */
+  toolPolicy?: ToolPolicyId;
   baseBranch?: string;
   cwd?: string;
   sendToBacklog?: boolean;
@@ -164,6 +167,7 @@ export interface ThreadOptionsInput extends TemplateSelection {
   isNewThread: boolean;
   threadMode: 'local' | 'worktree';
   runtime: string;
+  toolPolicy?: ToolPolicyId;
   selectedBranch: string;
   sendToBacklog: boolean;
   followUpSelectedBranch: string;
@@ -177,6 +181,7 @@ export function buildThreadOptions(
   return {
     threadMode: input.threadMode,
     runtime: input.runtime,
+    toolPolicy: input.toolPolicy,
     baseBranch: input.selectedBranch || undefined,
     sendToBacklog: input.sendToBacklog,
     agentTemplateId: input.isDeepAgent ? input.selectedTemplateId : undefined,

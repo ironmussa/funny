@@ -1,7 +1,5 @@
 import { describe, test, expect } from 'bun:test';
 
-import type { ToolPermission } from '@funny/shared';
-
 import {
   buildRuntimeModes,
   buildThreadPayload,
@@ -9,11 +7,6 @@ import {
   isSandboxRuntimeChoice,
   type BuildInput,
 } from '@/lib/thread-payload';
-import { ALL_STANDARD_TOOLS } from '@/stores/settings-store';
-
-const defaultPermissions: Record<string, ToolPermission> = Object.fromEntries(
-  ALL_STANDARD_TOOLS.map((tool): [string, ToolPermission] => [tool, 'allow']),
-);
 
 function baseInput(overrides: Partial<BuildInput> = {}): BuildInput {
   return {
@@ -26,7 +19,6 @@ function baseInput(overrides: Partial<BuildInput> = {}): BuildInput {
       threadMode: 'local',
     },
     defaultThreadMode: 'local',
-    toolPermissions: defaultPermissions,
     ...overrides,
   };
 }
@@ -112,15 +104,8 @@ describe('buildThreadPayload', () => {
   });
 
   test('builds normal payload with derived tool lists', () => {
-    const permissions: Record<string, ToolPermission> = {
-      Read: 'allow',
-      Bash: 'deny',
-      Edit: 'ask',
-    };
-
     const result = buildThreadPayload(
       baseInput({
-        toolPermissions: permissions,
         designId: 'd-99',
         opts: {
           model: 'opus',
@@ -148,8 +133,6 @@ describe('buildThreadPayload', () => {
       permissionMode: 'confirmEdit',
       effort: 'high',
       baseBranch: 'develop',
-      allowedTools: ['Read'],
-      disallowedTools: ['Bash'],
       designId: 'd-99',
       agentTemplateId: 'tpl-1',
       templateVariables: { name: 'world' },

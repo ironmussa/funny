@@ -1,6 +1,8 @@
 import type { Thread } from '@funny/shared';
+import type { ToolPolicyId } from '@funny/shared/tool-policy';
 import { Boxes } from 'lucide-react';
 
+import { ToolPolicySelect } from '@/components/prompt-input/ToolPolicySelect';
 import { ModeSelect } from '@/components/PromptSelectors';
 import { FactoryRunIndicator } from '@/components/thread/FactoryRunIndicator';
 import { ThreadPowerline } from '@/components/ThreadPowerline';
@@ -24,6 +26,11 @@ export interface PromptFooterBarProps {
   onRuntimeChange: (v: string) => void;
   /** The project's sandbox on/off toggle; absent when the project has none. */
   sandboxToggle?: SandboxToggle | null;
+  /** A new thread's tool policy and its setter; no selector without the setter. */
+  toolPolicy?: ToolPolicyId;
+  onToolPolicyChange?: (policy: ToolPolicyId) => void;
+  /** The provider chosen for the new thread: it decides which policies are offered. */
+  provider?: string;
   /** The open thread (follow-up only): its powerline, and a factory thread's run. */
   activeThread?: Thread;
 }
@@ -124,8 +131,26 @@ function FooterPowerline({ thread }: { thread: Thread }) {
   );
 }
 
+/** A new thread's runtime: the sandbox switch where the project has one, else the mode select. */
+function RuntimeChoice(props: PromptFooterBarProps) {
+  if (props.sandboxToggle) {
+    return (
+      <RuntimeSwitch
+        modes={props.runtimeModes}
+        runtime={props.runtime}
+        onRuntimeChange={props.onRuntimeChange}
+        toggle={props.sandboxToggle}
+      />
+    );
+  }
+  return (
+    <ModeSelect value={props.runtime} onChange={props.onRuntimeChange} modes={props.runtimeModes} />
+  );
+}
+
 /**
- * Bottom bar, OUTSIDE the bordered prompt box: a new thread's runtime choice,
+ * Bottom bar, OUTSIDE the bordered prompt box: a new thread's runtime choice
+ * and tool policy,
  * or a follow-up's powerline (the thread's own project and branch, never the
  * global selection's) and a factory thread's run. The context ring is in the
  * toolbar, beside the attach button. Skipped entirely when it would be empty,
@@ -133,22 +158,17 @@ function FooterPowerline({ thread }: { thread: Thread }) {
  */
 export function PromptFooterBar(props: PromptFooterBarProps) {
   if (props.isNewThread) {
-    if (!props.sandboxToggle && props.runtimeModes.length <= 1) return null;
+    const hasRuntimeChoice = !!props.sandboxToggle || props.runtimeModes.length > 1;
+    if (!hasRuntimeChoice && !props.onToolPolicyChange) return null;
     return (
       <div className="mt-1.5 flex min-h-6 items-center gap-2 px-2">
         <div className="no-scrollbar flex min-w-0 flex-1 items-center gap-1 overflow-x-auto">
-          {props.sandboxToggle ? (
-            <RuntimeSwitch
-              modes={props.runtimeModes}
-              runtime={props.runtime}
-              onRuntimeChange={props.onRuntimeChange}
-              toggle={props.sandboxToggle}
-            />
-          ) : (
-            <ModeSelect
-              value={props.runtime}
-              onChange={props.onRuntimeChange}
-              modes={props.runtimeModes}
+          {hasRuntimeChoice && <RuntimeChoice {...props} />}
+          {props.onToolPolicyChange && (
+            <ToolPolicySelect
+              value={props.toolPolicy ?? 'default'}
+              onChange={props.onToolPolicyChange}
+              context={{ provider: props.provider, runtime: props.runtime }}
             />
           )}
         </div>

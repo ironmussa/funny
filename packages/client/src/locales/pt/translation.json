@@ -1026,6 +1026,7 @@
     "agentTemplates": "Modelos de agente",
     "toolPermissions": "Permissões de Ferramentas",
     "toolPermissionsDesc": "Escolha como cada ferramenta se comporta: Permitir (auto-aprovada), Perguntar (requer aprovação) ou Negar (bloqueada).",
+    "toolPermissionsScope": "As alterações se aplicam às threads criadas a partir de agora. Uma thread mantém as permissões com que foi criada.",
     "allow": "Permitir",
     "ask": "Perguntar",
     "deny": "Negar",
@@ -1325,6 +1326,15 @@
     "status": {
       "ready": "Pronto"
     }
+  },
+  "toolPolicy": {
+    "label": "Política de ferramentas",
+    "default": "Padrão",
+    "defaultDesc": "Suas permissões de ferramentas das Preferências, copiadas ao criar a thread.",
+    "orchestrator": "Orquestrador",
+    "orchestratorDesc": "Planeja, inicia threads e as acompanha. Não edita arquivos nem executa comandos.",
+    "orchestratorNeedsClaude": "A política Orquestrador precisa do Claude.",
+    "orchestratorNoSandbox": "A política Orquestrador não está disponível em um sandbox."
   },
   "tools": {
     "closeViewer": "Fechar",

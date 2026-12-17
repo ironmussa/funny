@@ -7,7 +7,6 @@ import { NewThreadContextBar } from '@/components/thread/NewThreadContextBar';
 import { EmptyState } from '@/components/ui/empty-state';
 import { useProjectThreadMode } from '@/data/runner/hooks';
 import { useThreadCreation } from '@/hooks/use-thread-creation';
-import { useSettingsStore } from '@/stores/settings-store';
 import { useThreadStore } from '@/stores/thread-store';
 
 interface Props {
@@ -21,12 +20,10 @@ export function NewThreadView({ projectId, onBack, onCreated }: Props) {
   const loadThreadsForProject = useThreadStore((s) => s.loadThreadsForProject);
   // Local/worktree comes from the caller's runtime row (project-runtime-settings).
   const defaultThreadMode = useProjectThreadMode(projectId);
-  const toolPermissions = useSettingsStore((s) => s.toolPermissions);
 
   const { creating, createThread } = useThreadCreation({
     projectId,
     defaultThreadMode,
-    toolPermissions,
     onSuccess: async (threadId) => {
       await loadThreadsForProject(projectId);
       onCreated(threadId);

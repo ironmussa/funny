@@ -234,19 +234,10 @@ describe('thread store actions', () => {
     test('calls api.approveTool with all params and returns true on success', async () => {
       mockApproveTool.mockReturnValue(okAsync({ ok: true }));
 
-      const result = await useThreadStore
-        .getState()
-        .approveTool('thread-5', 'Write', true, ['Write', 'Edit'], ['Bash']);
+      const result = await useThreadStore.getState().approveTool('thread-5', 'Write', true);
 
       expect(result).toBe(true);
-      expect(mockApproveTool).toHaveBeenCalledWith(
-        'thread-5',
-        'Write',
-        true,
-        ['Write', 'Edit'],
-        ['Bash'],
-        undefined,
-      );
+      expect(mockApproveTool).toHaveBeenCalledWith('thread-5', 'Write', true, undefined);
     });
 
     test('returns false on failure', async () => {
@@ -2091,7 +2082,7 @@ describe('thread store actions', () => {
     test('returns true when api succeeds', async () => {
       mockApproveTool.mockReturnValue(okAsync({ ok: true }));
 
-      const ok = await useThreadStore.getState().approveTool('t1', 'Bash', true, [], []);
+      const ok = await useThreadStore.getState().approveTool('t1', 'Bash', true);
 
       expect(ok).toBe(true);
     });
@@ -2099,7 +2090,7 @@ describe('thread store actions', () => {
     test('returns false when api fails', async () => {
       mockApproveTool.mockReturnValue(errAsync(new Error('denied')));
 
-      const ok = await useThreadStore.getState().approveTool('t1', 'Bash', false, [], []);
+      const ok = await useThreadStore.getState().approveTool('t1', 'Bash', false);
 
       expect(ok).toBe(false);
     });

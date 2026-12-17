@@ -9,8 +9,9 @@
 
 import type { ImageAttachment } from '@funny/shared';
 import { parseReferencedFiles, serializeReferencedFiles } from '@funny/shared/attachments';
+import type { ToolPolicyId } from '@funny/shared/tool-policy';
 
-import { deriveToolLists, type ToolPermission } from '@/stores/settings-store';
+import { effectiveToolPolicy } from '@/lib/tool-policy';
 
 export type ThreadKind = 'scratch' | 'idle' | 'normal';
 export type ThreadMode = 'local' | 'worktree';
@@ -85,6 +86,8 @@ export interface SubmitOpts {
   attachedFileNames?: string[];
   agentTemplateId?: string;
   templateVariables?: Record<string, string>;
+  /** The policy chosen in the compose form (openspec `agent-tool-policy`); Default when absent. */
+  toolPolicy?: ToolPolicyId;
 }
 
 /** Per-call context the form provides. */
@@ -102,8 +105,6 @@ export interface BuildInput {
   stage?: 'backlog' | 'planning';
   /** Default mode when `opts.threadMode` is not provided (project default). */
   defaultThreadMode: 'local' | 'worktree';
-  /** Tool permissions map — captured at submit time, not from React render. */
-  toolPermissions: Record<string, ToolPermission>;
   /** Design context (only included when defined; never sent as null). */
   designId?: string;
 }
@@ -157,6 +158,12 @@ function pickAttachments(opts: SubmitOpts, images: ImageAttachment[] | undefined
   };
 }
 
+/** The policy the request names: none for Default, which is what the runner stores unasked. */
+function chosenToolPolicy(opts: SubmitOpts): { toolPolicy?: ToolPolicyId } {
+  const policy = effectiveToolPolicy(opts.toolPolicy, opts);
+  return policy === 'default' ? {} : { toolPolicy: policy };
+}
+
 export type BuildResult =
   | { kind: 'scratch'; payload: ScratchPayload }
   | { kind: 'idle'; payload: IdlePayload }
@@ -169,7 +176,7 @@ export type BuildResult =
  * Decision order: scratch > idle > normal.
  */
 export function buildThreadPayload(input: BuildInput): BuildResult {
-  const { prompt, opts, images, designId, defaultThreadMode, toolPermissions } = input;
+  const { prompt, opts, images, designId, defaultThreadMode } = input;
   const title = buildThreadTitle(prompt, opts.attachedFileNames, images?.length ?? 0);
 
   if (input.isScratch) {
@@ -182,6 +189,7 @@ export function buildThreadPayload(input: BuildInput): BuildResult {
         model: opts.model,
         permissionMode: opts.mode,
         ...pickAttachments(opts, images),
+        ...chosenToolPolicy(opts),
       },
     };
   }
@@ -212,8 +220,8 @@ export function buildThreadPayload(input: BuildInput): BuildResult {
     };
   }
 
-  // Normal: create + execute.
-  const { allowedTools, disallowedTools } = deriveToolLists(toolPermissions);
+  // Normal: create + execute. No tool list: the runner copies the owner's
+  // stored permissions onto the thread (its Default policy).
   // A sandbox already isolates the thread, so it always runs in local mode. The
   // server picks the connection and size from the project (project-sandboxes).
   const inSandbox = opts.runtime === 'sandbox';
@@ -233,8 +241,7 @@ export function buildThreadPayload(input: BuildInput): BuildResult {
       baseBranch: opts.baseBranch,
       prompt,
       ...pickAttachments(opts, images),
-      allowedTools,
-      disallowedTools,
+      ...chosenToolPolicy(opts),
       symbolReferences: opts.symbolReferences,
       agentTemplateId: opts.agentTemplateId,
       templateVariables: opts.templateVariables,

@@ -13,7 +13,6 @@ function baseInput(overrides: Partial<BuildInput> = {}): BuildInput {
     prompt: 'hello',
     opts: { model: 'sonnet', mode: 'autoEdit' },
     defaultThreadMode: 'local',
-    toolPermissions: {},
     ...overrides,
   };
 }
@@ -116,15 +115,60 @@ describe('buildThreadPayload', () => {
       expect(result.kind).toBe('normal');
     });
 
-    test('derives allowedTools/disallowedTools from toolPermissions', () => {
+    // openspec agent-tool-policy: the runner copies the owner's stored
+    // permissions onto the thread; the request names a policy only when it is
+    // not the Default one.
+    test('carries no tool list, and no policy for Default', () => {
+      const result = buildThreadPayload(baseInput());
+      if (result.kind !== 'normal') throw new Error('expected normal');
+      expect(result.payload).not.toHaveProperty('allowedTools');
+      expect(result.payload).not.toHaveProperty('disallowedTools');
+      expect(result.payload).not.toHaveProperty('toolPolicy');
+    });
+
+    test('names the Orchestrator policy when it is chosen on Claude', () => {
       const result = buildThreadPayload(
         baseInput({
-          toolPermissions: { Bash: 'allow', WebFetch: 'deny', Read: 'ask' },
+          opts: {
+            model: 'sonnet',
+            mode: 'autoEdit',
+            provider: 'claude',
+            toolPolicy: 'orchestrator',
+          },
         }),
       );
       if (result.kind !== 'normal') throw new Error('expected normal');
-      expect(result.payload.allowedTools).toEqual(['Bash']);
-      expect(result.payload.disallowedTools).toEqual(['WebFetch']);
+      expect(result.payload.toolPolicy).toBe('orchestrator');
+    });
+
+    test('a scratch thread names the chosen policy too', () => {
+      const result = buildThreadPayload(
+        baseInput({
+          projectId: null,
+          isScratch: true,
+          opts: {
+            model: 'sonnet',
+            mode: 'autoEdit',
+            provider: 'claude',
+            toolPolicy: 'orchestrator',
+          },
+        }),
+      );
+      if (result.kind !== 'scratch') throw new Error('expected scratch');
+      expect(result.payload.toolPolicy).toBe('orchestrator');
+    });
+
+    test.each([
+      ['another provider', { provider: 'codex' }],
+      ['a sandbox', { provider: 'claude', runtime: 'sandbox' }],
+    ])('falls back to Default where the Orchestrator cannot run: %s', (_name, extra) => {
+      const result = buildThreadPayload(
+        baseInput({
+          opts: { model: 'sonnet', mode: 'autoEdit', toolPolicy: 'orchestrator', ...extra },
+        }),
+      );
+      if (result.kind !== 'normal') throw new Error('expected normal');
+      expect(result.payload).not.toHaveProperty('toolPolicy');
     });
 
     test('forwards fileReferences and symbolReferences', () => {

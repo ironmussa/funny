@@ -5,6 +5,7 @@ import type {
   Thread,
   ThreadStage,
 } from '@funny/shared';
+import type { ToolPolicyId } from '@funny/shared/tool-policy';
 import type { WorktreeState } from '@funny/shared/worktree-state';
 
 import { THREAD_MESSAGE_PAGE_SIZE } from '@/lib/thread-message-page';
@@ -50,8 +51,6 @@ interface MessageOptions {
   model?: string;
   permissionMode?: string;
   effort?: string;
-  allowedTools?: string[];
-  disallowedTools?: string[];
   fileReferences?: { path: string }[];
 }
 
@@ -144,8 +143,8 @@ export const threadsApi = {
     baseBranch?: string;
     prompt: string;
     images?: ImageAttachment[];
-    allowedTools?: string[];
-    disallowedTools?: string[];
+    /** The thread's tool policy when it is not the Default one (openspec `agent-tool-policy`). */
+    toolPolicy?: ToolPolicyId;
     fileReferences?: { path: string }[];
     symbolReferences?: {
       path: string;
@@ -195,6 +194,8 @@ export const threadsApi = {
     images?: ImageAttachment[];
     fileReferences?: { path: string }[];
     stagedUploads?: string[];
+    /** The thread's tool policy when it is not the Default one (openspec `agent-tool-policy`). */
+    toolPolicy?: ToolPolicyId;
   }) =>
     request<Thread>('/threads', {
       method: 'POST',
@@ -211,6 +212,7 @@ export const threadsApi = {
         images: data.images,
         fileReferences: data.fileReferences,
         stagedUploads: data.stagedUploads,
+        toolPolicy: data.toolPolicy,
       }),
     }),
   /** List the current user's scratch threads. */
@@ -315,8 +317,6 @@ export const threadsApi = {
     threadId: string,
     toolName: string,
     approved: boolean,
-    allowedTools?: string[],
-    disallowedTools?: string[],
     options?: { scope?: 'once' | 'always'; pattern?: string; toolInput?: string },
   ) =>
     request<{ ok: boolean }>(`/threads/${threadId}/approve-tool`, {
@@ -324,8 +324,6 @@ export const threadsApi = {
       body: JSON.stringify({
         toolName,
         approved,
-        allowedTools,
-        disallowedTools,
         scope: options?.scope,
         pattern: options?.pattern,
         toolInput: options?.toolInput,

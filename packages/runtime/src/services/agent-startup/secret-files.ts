@@ -4,8 +4,10 @@
  * the server (each value once) and writes them to
  * `~/.funny/secret-files/<userId>/<threadId>/<requestId>`, readable only by
  * the runner's user, outside every checkout. The agent finds the directory
- * through `FUNNY_SECRET_FILES_DIR`. Files are removed after 24 hours by the
- * sweep, and with the thread's workspace.
+ * through `FUNNY_SECRET_FILES_DIR`. Beside each value the runner keeps
+ * `<requestId>.name` (the secret's name, never the value), so every later start
+ * lists the live files by name in the system prompt. Files are removed after
+ * 24 hours by the sweep, and with the thread's workspace.
  *
  * On Windows `chmod` does not restrict reads; the directory lives in the
  * user's profile, whose ACL already admits only the user (and SYSTEM and
@@ -27,6 +29,11 @@ import { isObject, isString } from '../../lib/value-guards.js';
 import { OLD_SERVER_REFUSAL, noteSecretRequestsSupport } from './secret-requests-support.js';
 
 const SAFE_PATH_SEGMENT = /^[A-Za-z0-9_-]+$/;
+
+/** The suffix of the file beside a value that keeps the secret's name. */
+const NAME_SUFFIX = '.name';
+
+const entries = (path: string) => readdir(path).catch((): string[] => []);
 
 /** The root of every user's secret files on this runner. */
 function secretFilesRoot(home: string = homedir()): string {
@@ -69,17 +76,29 @@ function isSecretFile(value: unknown): value is SecretFileValue {
   );
 }
 
+/** A live secret file as the system prompt lists it: never its value. */
+export interface SecretFileEntry {
+  requestId: string;
+  /** The secret's name, or null for a file written before names were kept. */
+  name: string | null;
+  /** When the sweep removes it (ISO). */
+  expiresAt: string;
+}
+
 export interface TakenSecretFiles {
   /** The thread's secret files directory (exported as `FUNNY_SECRET_FILES_DIR`). */
   dir: string;
   /** The values written, for the thread's redaction. */
   values: SecretValue[];
+  /** The thread's live files, oldest first, for the system prompt. */
+  files: SecretFileEntry[];
 }
 
 /**
  * The values of the thread's secret files still on disk, for redaction: a
  * value is taken from the server once, but its file (and what the agent may
- * print of it) lives on for later starts. Named by request id.
+ * print of it) lives on for later starts. Named by the name kept beside it,
+ * else by request id.
  */
 async function filesOnDisk(dir: string): Promise<SecretValue[]> {
   const names = await readdir(dir).catch((): string[] => []);
@@ -87,9 +106,40 @@ async function filesOnDisk(dir: string): Promise<SecretValue[]> {
   for (const name of names) {
     if (!SAFE_PATH_SEGMENT.test(name)) continue;
     const value = await readFile(join(dir, name), 'utf8').catch(() => null);
-    if (value) values.push({ name: `file:${name}`, value });
+    if (value) values.push({ name: (await storedName(dir, name)) ?? `file:${name}`, value });
   }
   return values;
+}
+
+/** The name kept beside a value, or null when there is none. */
+async function storedName(dir: string, requestId: string): Promise<string | null> {
+  const name = await readFile(join(dir, `${requestId}${NAME_SUFFIX}`), 'utf8').catch(() => null);
+  const trimmed = name?.trim();
+  return trimmed ? trimmed : null;
+}
+
+/** The thread's secret files not yet expired, oldest first. */
+export async function listSecretFiles(
+  dir: string,
+  now: number = Date.now(),
+): Promise<SecretFileEntry[]> {
+  const listed: { entry: SecretFileEntry; writtenAt: number }[] = [];
+  for (const requestId of await entries(dir)) {
+    if (!SAFE_PATH_SEGMENT.test(requestId)) continue;
+    const info = await stat(join(dir, requestId)).catch(() => null);
+    if (!info?.isFile()) continue;
+    const expiresAt = info.mtimeMs + SECRET_FILE_TTL_MS;
+    if (expiresAt <= now) continue;
+    listed.push({
+      entry: {
+        requestId,
+        name: await storedName(dir, requestId),
+        expiresAt: new Date(expiresAt).toISOString(),
+      },
+      writtenAt: info.mtimeMs,
+    });
+  }
+  return listed.sort((a, b) => a.writtenAt - b.writtenAt).map(({ entry }) => entry);
 }
 
 /**
@@ -125,6 +175,9 @@ export async function takeSecretFiles(
       await mkdir(dir, { recursive: true, mode: 0o700 });
       for (const file of files) {
         await writeFile(join(dir, file.requestId), file.value, { mode: 0o600 });
+        await writeFile(join(dir, `${file.requestId}${NAME_SUFFIX}`), file.name, {
+          mode: 0o600,
+        });
       }
     } catch (error) {
       return err(
@@ -139,12 +192,7 @@ export async function takeSecretFiles(
       count: files.length,
     });
   }
-  const named = new Map(files.map((file) => [file.requestId, file.name]));
-  const values = (await filesOnDisk(dir)).map((entry) => {
-    const name = named.get(entry.name.slice('file:'.length));
-    return name ? { ...entry, name } : entry;
-  });
-  return ok({ dir, values });
+  return ok({ dir, values: await filesOnDisk(dir), files: await listSecretFiles(dir) });
 }
 
 /** Remove one thread's secret files (its workspace was cleaned up). */
@@ -157,8 +205,6 @@ export async function removeThreadSecretFiles(
   await rm(secretFilesDirFor(userId, threadId, home), { recursive: true, force: true });
 }
 
-const entries = (path: string) => readdir(path).catch((): string[] => []);
-
 /** Whether the file at `path` outlived a secret file's lifetime. */
 async function expired(path: string, now: number): Promise<boolean> {
   const info = await stat(path).catch(() => null);
@@ -170,14 +216,25 @@ async function removeIfEmpty(dir: string): Promise<void> {
   if ((await entries(dir)).length === 0) await rm(dir, { recursive: true, force: true });
 }
 
-/** Remove one thread's expired files; how many went. */
+/** Remove one thread's expired files (with the names kept beside them); how many values went. */
 async function sweepThreadDir(dir: string, now: number): Promise<number> {
   let removed = 0;
-  for (const name of await entries(dir)) {
+  const present = await entries(dir);
+  for (const name of present) {
+    if (name.endsWith(NAME_SUFFIX)) continue;
     const path = join(dir, name);
     if (!(await expired(path, now))) continue;
     await rm(path, { force: true });
+    await rm(`${path}${NAME_SUFFIX}`, { force: true });
     removed += 1;
+  }
+  // A name whose value is gone is removed with it.
+  for (const name of present) {
+    if (!name.endsWith(NAME_SUFFIX)) continue;
+    const value = name.slice(0, -NAME_SUFFIX.length);
+    if (!(await stat(join(dir, value)).catch(() => null))) {
+      await rm(join(dir, name), { force: true });
+    }
   }
   await removeIfEmpty(dir);
   return removed;

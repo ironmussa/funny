@@ -16,6 +16,7 @@
  */
 import type { ProjectSecretSummary } from '@funny/shared/contracts/project-secrets';
 import {
+  SECRET_FILE_TTL_MS,
   SECRET_REQUEST_DELIVERIES,
   SECRET_REQUEST_MAX_PENDING_PER_THREAD,
   SECRET_REQUEST_MAX_PER_HOUR,
@@ -455,12 +456,59 @@ function create(
         : okAsync<ThreadFacts, SecretRequestError>(thread);
     })
     .andThen((thread) =>
-      reaskPending(ctx, thread, input).andThen((reused) =>
-        reused
-          ? okAsync<Row, SecretRequestError>(reused)
-          : insertNew(ctx, thread, input).andThen((row) => cancelSiblings(ctx, row).map(() => row)),
+      liveFile(ctx, thread, input).andThen((live) =>
+        live
+          ? okAsync<Row, SecretRequestError>(live)
+          : reaskPending(ctx, thread, input).andThen((reused) =>
+              reused
+                ? okAsync<Row, SecretRequestError>(reused)
+                : insertNew(ctx, thread, input).andThen((row) =>
+                    cancelSiblings(ctx, row).map(() => row),
+                  ),
+            ),
       ),
     );
+}
+
+/**
+ * Whether `create` answered with a `file` the owner already gave (its row is
+ * `saved` or `delivered`) instead of a request waiting on a card (`pending`).
+ */
+export function isExistingFile(row: Pick<Row, 'state'>): boolean {
+  return row.state === 'saved' || row.state === 'delivered';
+}
+
+/** When an existing file goes: its lifetime from the hand-over (or the answer, before it). */
+export function fileExpiresAt(row: Pick<Row, 'answeredAt' | 'deliveredAt'>): string | null {
+  const from = row.deliveredAt ?? row.answeredAt;
+  return from ? new Date(new Date(from).getTime() + SECRET_FILE_TTL_MS).toISOString() : null;
+}
+
+/**
+ * The agent asks with delivery `file` for a name the owner already answered
+ * that way, and the file is still live (often because the answer's message
+ * left its context): that request, so no second card asks the owner again.
+ * It does not count toward the limits.
+ */
+function liveFile(
+  ctx: Context,
+  thread: ThreadFacts,
+  input: { name: string; delivery: string },
+): ResultAsync<Row | null, SecretRequestError> {
+  if (input.delivery !== 'file') return okAsync<Row | null, SecretRequestError>(null);
+  return ctx.store
+    .liveFileNamed(thread.id, input.name)
+    .mapErr((e): SecretRequestError => e)
+    .map((row) => {
+      if (!row) return null;
+      audit({
+        action: 'secret_request.file_reused',
+        actorId: thread.userId,
+        detail: `An agent asked again for the secret ${row.name}; its live file was reused`,
+        meta: { threadId: row.threadId, requestId: row.id, secretName: row.name },
+      });
+      return row;
+    });
 }
 
 /**

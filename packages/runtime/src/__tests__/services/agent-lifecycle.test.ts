@@ -18,6 +18,7 @@ const noEnvironment: LaunchEnvironment = {
   readOnly: null,
   secrets: [],
   secretFileValues: [],
+  secretFiles: [],
   baseEnv: undefined,
   factoryGit: null,
 };
@@ -531,6 +532,7 @@ describe('AgentLifecycleManager', () => {
         readOnly: null,
         secrets: [{ name: 'DATABASE_URL', value: 'postgres://project' }],
         secretFileValues: [],
+        secretFiles: [],
         baseEnv: { GIT_AUTHOR_NAME: 'Ada' },
         factoryGit: null,
       });
@@ -566,6 +568,7 @@ describe('AgentLifecycleManager', () => {
         readOnly: null,
         secrets,
         secretFileValues: [],
+        secretFiles: [],
         baseEnv: undefined,
         factoryGit: null,
       });

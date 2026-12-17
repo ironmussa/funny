@@ -113,6 +113,9 @@ function answerOf(response: any): AgentToolResult {
       true,
     );
   }
+  if (response.existing === 'saved' || response.existing === 'delivered') {
+    return existingFileAnswer(response);
+  }
   return result(
     [
       `${SECRET_REQUEST_LINE} ${String(response.id)}`,
@@ -122,6 +125,30 @@ function answerOf(response: any): AgentToolResult {
         'If you need it to continue, end your turn now: the value cannot reach this ' +
         'run, only the one that answer starts. Otherwise go on with work that does ' +
         'not need it.',
+    ].join('\n'),
+  );
+}
+
+/**
+ * The user already gave this secret as a file that is still live: no card was
+ * shown, the agent is told where it is. A `saved` one is written when the
+ * agent's next turn starts (the answer's message starts it).
+ */
+function existingFileAnswer(response: any): AgentToolResult {
+  const id = String(response.id);
+  const path = `$FUNNY_SECRET_FILES_DIR/${id}`;
+  const until = isString(response.expiresAt) ? ` until ${response.expiresAt}` : '';
+  const where =
+    response.existing === 'delivered'
+      ? `It is already in the file "${path}"${until}.`
+      : `It will be in the file "${path}"${until}, written when your next turn starts: ` +
+        'if the file is not there yet and you need it to continue, end your turn.';
+  return result(
+    [
+      `${SECRET_REQUEST_LINE} ${id}`,
+      `The user already gave you ${String(response.name)}; no card was shown. ${where} ` +
+        'Read it only inside the command that needs it, for example ' +
+        `tool --token "$(cat "${path}")". Never print it, copy it or write it anywhere else.`,
     ].join('\n'),
   );
 }

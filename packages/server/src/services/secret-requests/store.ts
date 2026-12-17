@@ -14,7 +14,7 @@ import {
   type SecretRequestState,
 } from '@funny/shared/contracts/secret-requests';
 import { errorMessage } from '@funny/shared/errors';
-import { and, count, eq, gte, inArray, lte, ne } from 'drizzle-orm';
+import { and, count, desc, eq, gte, inArray, lte, ne, or } from 'drizzle-orm';
 import { ResultAsync } from 'neverthrow';
 
 import type { AppDatabase } from '../../db/index.js';
@@ -105,6 +105,33 @@ export function createSecretRequestStore(deps: { db: AppDatabase; now: () => Dat
               eq(secretRequests.state, 'pending'),
             ),
           ),
+      ).map((rows): SecretRequestRow | undefined => rows[0]);
+    },
+
+    /**
+     * The thread's newest `file` answer for `name` whose file is still live:
+     * answered and waiting for the runner (`saved`), or handed to it within
+     * the file's lifetime (`delivered`).
+     */
+    liveFileNamed(threadId: string, name: string) {
+      const since = new Date(deps.now().getTime() - SECRET_FILE_TTL_MS).toISOString();
+      return run(
+        db
+          .select()
+          .from(secretRequests)
+          .where(
+            and(
+              eq(secretRequests.threadId, threadId),
+              eq(secretRequests.name, name),
+              eq(secretRequests.delivery, 'file'),
+              or(
+                and(eq(secretRequests.state, 'saved'), gte(secretRequests.answeredAt, since)),
+                and(eq(secretRequests.state, 'delivered'), gte(secretRequests.deliveredAt, since)),
+              ),
+            ),
+          )
+          .orderBy(desc(secretRequests.answeredAt))
+          .limit(1),
       ).map((rows): SecretRequestRow | undefined => rows[0]);
     },
 

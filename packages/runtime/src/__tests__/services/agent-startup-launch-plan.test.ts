@@ -266,6 +266,22 @@ describe('planSession', () => {
 
     expect(planSession(inputs({ secrets: [] })).systemPrefix).toBeUndefined();
   });
+
+  test('lists the live secret files by name, id and expiry (agent-secret-requests)', () => {
+    const secretFiles = [
+      { requestId: 'req-1', name: 'DIGITALOCEAN_TOKEN', expiresAt: '2026-12-17T10:00:00.000Z' },
+      { requestId: 'req-2', name: null, expiresAt: '2026-12-17T11:00:00.000Z' },
+    ];
+    const { systemPrefix } = planSession(inputs({ secretFiles }));
+    expect(systemPrefix).toContain('[SECRET FILES]');
+    expect(systemPrefix).toContain(
+      '- DIGITALOCEAN_TOKEN: "$FUNNY_SECRET_FILES_DIR/req-1" until 2026-12-17T10:00:00.000Z',
+    );
+    expect(systemPrefix).toContain('- (name unknown): "$FUNNY_SECRET_FILES_DIR/req-2"');
+    expect(systemPrefix).toContain('do not ask for these again');
+
+    expect(planSession(inputs({ secretFiles: [] })).systemPrefix).toBeUndefined();
+  });
 });
 
 describe('planLaunch', () => {
@@ -369,6 +385,14 @@ describe('planLaunch', () => {
 });
 
 describe('secretsKeyOf — when a live agent process may be reused', () => {
+  test('a secret file answered since changes the key', () => {
+    const file = { requestId: 'req-1', name: 'TOKEN', expiresAt: '2026-12-17T10:00:00.000Z' };
+    expect(secretsKeyOf([], [file])).toMatch(/^[0-9a-f]{64}$/);
+    const base = secretsKeyOf([{ name: 'A', value: 'one' }]);
+    expect(secretsKeyOf([{ name: 'A', value: 'one' }], [file])).not.toBe(base);
+    expect(secretsKeyOf([{ name: 'A', value: 'one' }], [])).toBe(base);
+  });
+
   test('no secret, no key', () => {
     expect(secretsKeyOf([])).toBeUndefined();
     expect(planLaunch(inputs({ secrets: [] })).options.secretsKey).toBeUndefined();

@@ -31,6 +31,7 @@ import { appendGitConfigEnv } from './factory-git.js';
 import { composeAgentEnv } from './project-secrets.js';
 import type { ReadOnlyStart } from './read-only-fetch.js';
 import type { AgentTemplateResolution } from './resolve-agent-template.js';
+import type { SecretFileEntry } from './secret-files.js';
 import { buildSystemPrefix, projectInstructionsBlock } from './system-prefix.js';
 
 /** The project fields a start reads (undefined or null for a scratch thread). */
@@ -107,6 +108,8 @@ export interface LaunchInputs {
   profile: ActiveAgentProfile;
   tooling: AgentTemplateResolution;
   secrets: readonly SecretValue[];
+  /** The thread's live secret files (agent-secret-requests), listed in the system prefix. */
+  secretFiles?: readonly SecretFileEntry[];
   /** What `buildAgentEnv` computed (undefined without a user or values). */
   baseEnv: Record<string, string> | undefined;
   /** The factory's `GIT_CONFIG_*` variables, loaded only when `receivesFactoryGit`. */
@@ -161,9 +164,12 @@ export interface PlannedEnv {
 
 /** The prompt and system prefix the agent gets. */
 export function planSession(
-  inputs: Pick<LaunchInputs, 'session' | 'thread' | 'tooling' | 'assetsDir' | 'secrets'>,
+  inputs: Pick<
+    LaunchInputs,
+    'session' | 'thread' | 'tooling' | 'assetsDir' | 'secrets' | 'secretFiles'
+  >,
 ): PlannedSession {
-  const { session, thread, tooling, assetsDir, secrets } = inputs;
+  const { session, thread, tooling, assetsDir, secrets, secretFiles } = inputs;
   // The project instructions go in the first prompt only; a resumed session already has them.
   const prompt =
     session.projectSystemPrompt && !session.sessionId
@@ -178,6 +184,7 @@ export function planSession(
     // The same list `composeAgentEnv` puts in the environment, so the prompt
     // never names a variable the agent lacks.
     secrets,
+    secretFiles,
   });
   return { prompt, sessionId: session.sessionId, systemPrefix };
 }
@@ -222,18 +229,26 @@ function projectRunFlags(project: LaunchProject | null | undefined) {
 
 /** Everything the orchestrator gets for this start, from what the start loaded. */
 /**
- * A digest of the secrets a start delivers (names, values, descriptions), or
- * undefined for none. The orchestrator reuses a live agent process only while
- * it matches: that process keeps the environment and the `[PROJECT SECRETS]`
- * block it was spawned with, so a secret saved since must respawn it. A digest,
+ * A digest of the secrets a start delivers (names, values, descriptions) and
+ * of the secret files it lists (ids, names), or undefined for none. The
+ * orchestrator reuses a live agent process only while it matches: that process
+ * keeps the environment and the `[PROJECT SECRETS]` and `[SECRET FILES]`
+ * blocks it was spawned with, so a secret saved since must respawn it. A digest,
  * so no value is kept in the orchestrator's snapshot.
  */
-export function secretsKeyOf(secrets: readonly SecretValue[]): string | undefined {
-  if (secrets.length === 0) return undefined;
+export function secretsKeyOf(
+  secrets: readonly SecretValue[],
+  secretFiles: readonly SecretFileEntry[] = [],
+): string | undefined {
+  if (secrets.length === 0 && secretFiles.length === 0) return undefined;
   const entries = [...secrets]
     .map(({ name, value, description }) => [name, value, description ?? ''])
     .sort(([a], [b]) => (a < b ? -1 : a > b ? 1 : 0));
-  return createHash('sha256').update(JSON.stringify(entries)).digest('hex');
+  // The `[SECRET FILES]` block too: a file answered since must respawn the process.
+  const files = secretFiles.map((file) => [file.requestId, file.name ?? '']).sort();
+  return createHash('sha256')
+    .update(JSON.stringify(files.length > 0 ? [entries, files] : entries))
+    .digest('hex');
 }
 
 export function planLaunch(inputs: LaunchInputs): LaunchPlan {
@@ -257,7 +272,7 @@ export function planLaunch(inputs: LaunchInputs): LaunchPlan {
       systemPrefix: session.systemPrefix,
       mcpServers: tooling.mcpServers,
       env,
-      secretsKey: secretsKeyOf(inputs.secrets),
+      secretsKey: secretsKeyOf(inputs.secrets, inputs.secretFiles),
       effort: request.effort,
       ...projectRunFlags(inputs.project),
       ...inputs.readOnly?.options,

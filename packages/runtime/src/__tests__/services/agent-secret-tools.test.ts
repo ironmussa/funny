@@ -69,6 +69,38 @@ describe('funny_request_secret', () => {
   });
 });
 
+describe('funny_request_secret — a file the user already gave', () => {
+  const ask = (existing: 'saved' | 'delivered') =>
+    secretToolDefinition(
+      ctx,
+      vi.fn(async () => ({
+        type: 'data:secret_request_create_response',
+        id: 'req-9',
+        name: 'DIGITALOCEAN_TOKEN',
+        delivery: 'file',
+        expiresAt: '2026-12-17T10:00:00.000Z',
+        existing,
+      })) as never,
+    ).run({ name: 'DIGITALOCEAN_TOKEN', reason: 'droplet', delivery: 'file' }, undefined);
+
+  test('a file on disk is named, with no card and no waiting', async () => {
+    const result = await ask('delivered');
+    expect(result.isError).toBeUndefined();
+    const text = (result.content[0] as { text: string }).text;
+    expect(text).toContain('secret_request: req-9');
+    expect(text).toContain('no card was shown');
+    expect(text).toContain('already in the file "$FUNNY_SECRET_FILES_DIR/req-9"');
+    expect(text).toContain('until 2026-12-17T10:00:00.000Z');
+    expect(text).not.toContain('end your turn now');
+  });
+
+  test('an answer not yet written says when the file appears', async () => {
+    const text = ((await ask('saved')).content[0] as { text: string }).text;
+    expect(text).toContain('written when your next turn starts');
+    expect(text).toContain('no card was shown');
+  });
+});
+
 describe('an older server', () => {
   test('refusing the operation hides the tool from later starts', async () => {
     const { resetSecretRequestsSupport, secretRequestsSupported } =

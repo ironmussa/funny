@@ -20,7 +20,7 @@ import type { AgentMcpServers } from './load-mcp-servers.js';
 import { loadProjectSecrets } from './project-secrets.js';
 import { prepareReadOnlyStart, type ReadOnlyStart } from './read-only-fetch.js';
 import type { AgentTemplateResolution } from './resolve-agent-template.js';
-import { takeSecretFiles } from './secret-files.js';
+import { takeSecretFiles, type SecretFileEntry } from './secret-files.js';
 
 export interface LaunchToolingRequest {
   threadId: string;
@@ -54,6 +54,8 @@ export interface LaunchEnvironment {
    * (agent-secret-requests): redacted like the secrets, never in the environment.
    */
   secretFileValues: SecretValue[];
+  /** The thread's live secret files, listed by name in the system prompt (never values). */
+  secretFiles: SecretFileEntry[];
   baseEnv: Record<string, string> | undefined;
   factoryGit: Record<string, string> | null;
 }
@@ -151,10 +153,12 @@ export function createLaunchInputsLoader(
       // value the server handed over and the runner could not write stops the
       // start: the server no longer has it.
       let secretFileValues: SecretValue[] = [];
+      let secretFiles: SecretFileEntry[] = [];
       if (userId && !readOnly) {
         const taken = await sources.takeSecretFiles({ threadId, userId });
         if (taken.isErr()) throw new Error(taken.error);
         secretFileValues = taken.value.values;
+        secretFiles = taken.value.files;
         baseEnv = { ...baseEnv, FUNNY_SECRET_FILES_DIR: taken.value.dir };
       }
       // The `funny-artifact` command (form-artifacts): its token is in the
@@ -164,7 +168,7 @@ export function createLaunchInputsLoader(
       const factoryGit = receivesFactoryGit(thread, readOnly !== null)
         ? await sources.loadFactoryGitConfig()
         : null;
-      return { readOnly, secrets, secretFileValues, baseEnv, factoryGit };
+      return { readOnly, secrets, secretFileValues, secretFiles, baseEnv, factoryGit };
     },
   };
 }

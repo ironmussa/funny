@@ -39,7 +39,7 @@ function sources(overrides: Partial<LaunchInputsSources> = {}) {
     buildAgentEnv: vi.fn(async () => ({ GIT_AUTHOR_NAME: 'Ada' })),
     loadFactoryGitConfig: vi.fn(async () => ({ GIT_CONFIG_COUNT: '0' })),
     takeSecretFiles: vi.fn(async () =>
-      ok({ dir: '/home/u/.funny/secret-files/user-1/t1', values: [] }),
+      ok({ dir: '/home/u/.funny/secret-files/user-1/t1', values: [], files: [] }),
     ),
     grantArtifactCommand: vi.fn(async () => ({ FUNNY_ARTIFACT: '/bin/funny-artifact' })),
     ...overrides,
@@ -98,6 +98,7 @@ describe('loadEnvironment', () => {
       readOnly: null,
       secrets: [{ name: 'STRIPE_KEY', value: 'sk' }],
       secretFileValues: [],
+      secretFiles: [],
       baseEnv: {
         GIT_AUTHOR_NAME: 'Ada',
         FUNNY_SECRET_FILES_DIR: '/home/u/.funny/secret-files/user-1/t1',
@@ -158,11 +159,19 @@ describe('secret files (agent-secret-requests)', () => {
   test('their values are kept for redaction and never enter the environment', async () => {
     const { loader } = sources({
       takeSecretFiles: vi.fn(async () =>
-        ok({ dir: '/s/u/t1', values: [{ name: 'API_KEY', value: 'file-value-123' }] }),
+        ok({
+          dir: '/s/u/t1',
+          values: [{ name: 'API_KEY', value: 'file-value-123' }],
+          files: [{ requestId: 'r1', name: 'API_KEY', expiresAt: '2026-12-17T10:00:00.000Z' }],
+        }),
       ),
     });
     const loaded = await loader.loadEnvironment({ ...environmentRequest, thread: thread() });
     expect(loaded.secretFileValues).toEqual([{ name: 'API_KEY', value: 'file-value-123' }]);
+    // Listed in the system prompt by name: never the value.
+    expect(loaded.secretFiles).toEqual([
+      { requestId: 'r1', name: 'API_KEY', expiresAt: '2026-12-17T10:00:00.000Z' },
+    ]);
     expect(loaded.baseEnv?.FUNNY_SECRET_FILES_DIR).toBe('/s/u/t1');
     expect(JSON.stringify(loaded.baseEnv)).not.toContain('file-value-123');
   });
@@ -177,7 +186,7 @@ describe('secret files (agent-secret-requests)', () => {
   });
 
   test('a read-only start takes none', async () => {
-    const takeSecretFiles = vi.fn(async () => ok({ dir: '/s', values: [] }));
+    const takeSecretFiles = vi.fn(async () => ok({ dir: '/s', values: [], files: [] }));
     const { loader } = sources({
       prepareReadOnlyStart: vi.fn(async () => READ_ONLY),
       takeSecretFiles,

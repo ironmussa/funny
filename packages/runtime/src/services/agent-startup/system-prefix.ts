@@ -45,7 +45,7 @@ const ORCHESTRATOR_BLOCK = [
   'This thread orchestrates: it plans, starts threads and follows them. It edits no file and runs no command; those calls are refused.',
   '- Plan first: split the request into tasks and tell the user the plan.',
   '- Start one thread per task with funny_spawn_thread. Its brief must stand alone, since that thread sees nothing of this conversation: the goal, the files and context it needs, how to verify the result, and what to report back.',
-  '- A thread you start asks its owner for the secrets it needs (funny_request_secret); you cannot ask for it. Say in the brief which secrets the task needs.',
+  '- A thread you start asks its owner for the secrets it needs (funny_request_secret); you cannot ask for it. See which ones exist with funny_list_secrets and name in the brief the ones the task needs.',
   '- Follow the threads with funny_read_thread and funny_thread_changes, and schedule the next check with funny_watch. Send a correction with funny_send_to_thread.',
   '- Anything that needs an edit or a command, including long work that was not in the plan, goes to a thread. Do not try to do it here.',
   '- Ask the user with AskUserQuestion when a decision is theirs.',

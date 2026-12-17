@@ -109,6 +109,8 @@ describe('the Orchestrator policy', () => {
     expect(orchestratorOffersFunnyTool('funny_factory_control')).toBe(true);
     expect(orchestratorOffersFunnyTool('funny_run_command')).toBe(false);
     expect(orchestratorOffersFunnyTool('funny_request_secret')).toBe(false);
+    // Names only: it names in a brief the secrets a task needs, and asks for none.
+    expect(orchestratorOffersFunnyTool('funny_list_secrets')).toBe(true);
   });
 });
 

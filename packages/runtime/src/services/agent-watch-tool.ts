@@ -578,9 +578,10 @@ export function watchToolDefinitions(ctx: AgentToolContext): AgentToolDefinition
     },
     spawnThreadToolDefinition(threadId, userId),
     ...threadToolDefinitions(ctx),
-    ...(ctx.secretRequests === false
-      ? []
-      : [secretToolDefinition(ctx), listSecretsToolDefinition(ctx)]),
+    ...(ctx.secretRequests === false ? [] : [secretToolDefinition(ctx)]),
+    // Names only, never a value: listed also where the thread may not ask for a
+    // secret (an orchestrator names in a brief the ones a task needs).
+    listSecretsToolDefinition(ctx),
     worktreeToolDefinition(ctx),
     checkToolDefinition(threadId, userId),
     // Left out where the server would refuse them (scratch, sandbox, read-only,

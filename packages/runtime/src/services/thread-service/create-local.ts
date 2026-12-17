@@ -20,7 +20,6 @@ import { recordCheckoutSwitch } from '../checkout-activity.js';
 import { threadEventBus } from '../thread-event-bus.js';
 import * as tm from '../thread-manager.js';
 import {
-  augmentAllowedToolsWithRules,
   augmentPromptReferences,
   baseProjectThreadRow,
   checkpointingFor,
@@ -185,11 +184,6 @@ export async function createLocalThread(baseCtx: ProjectThreadContext) {
   }
 
   // Start agent (a failed start throws — caller handles HTTP error response)
-  const allowedToolsForRun = await augmentAllowedToolsWithRules(
-    params.userId,
-    cwd,
-    params.allowedTools,
-  );
   const started = await startAgent(
     threadId,
     augmentedPrompt,
@@ -198,7 +192,7 @@ export async function createLocalThread(baseCtx: ProjectThreadContext) {
     defaults.permissionMode,
     params.images,
     params.disallowedTools,
-    allowedToolsForRun,
+    params.allowedTools,
     defaults.provider,
     undefined,
     undefined,

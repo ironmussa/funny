@@ -11,6 +11,7 @@
  * `POST /api/threads/:id/message`, and wakes a sandbox stopped while idle once.
  */
 
+import { withToolOverride } from '@funny/shared/tool-policy';
 import { err, type Result } from 'neverthrow';
 
 import type { RunnerPorts } from './runner-thread-launcher.js';
@@ -36,7 +37,14 @@ export async function postThreadFollowUp<Body extends { content: string }>(
 ): Promise<Result<void, FollowUpError>> {
   const path = `/api/threads/${threadId}/message`;
   const post = async () =>
-    (await sendToThreadRunner(ports, userId, { method: 'POST', path, body }))
+    (
+      await sendToThreadRunner(ports, userId, {
+        method: 'POST',
+        path,
+        // A trusted sender's tool lists reach the runner as `toolOverride`.
+        body: withToolOverride(body),
+      })
+    )
       .map(() => undefined)
       .mapErr((e) => ({
         message: e.message,

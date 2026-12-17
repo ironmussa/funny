@@ -247,6 +247,50 @@ describe('planSession', () => {
     expect(noTemplate.systemPrefix).toBeUndefined();
   });
 
+  // openspec agent-tool-policy: the block is instruction, the hook is enforcement.
+  test('an orchestrator is told how it works; a default thread is not', () => {
+    const orchestrator = planSession(
+      inputs({
+        thread: thread({
+          toolPolicy: JSON.stringify({ id: 'orchestrator', allowedTools: [], disallowedTools: [] }),
+        }),
+      }),
+    ).systemPrefix;
+    expect(orchestrator).toContain('[ORCHESTRATOR]');
+    expect(orchestrator).toContain('funny_spawn_thread');
+    // A started thread asks for the secrets it needs: the orchestrator cannot.
+    expect(orchestrator).toMatch(/thread you start asks its owner for the secrets it needs/);
+
+    for (const toolPolicy of [
+      null,
+      JSON.stringify({ id: 'default', allowedTools: [], disallowedTools: [] }),
+    ]) {
+      const prefix = planSession(inputs({ thread: thread({ toolPolicy }) })).systemPrefix ?? '';
+      expect(prefix).not.toContain('[ORCHESTRATOR]');
+    }
+  });
+
+  test('an orchestrator start carries the policy and the block in its launch options', () => {
+    const plan = planLaunch(
+      inputs({
+        request: {
+          threadId: 't1',
+          model: 'sonnet',
+          permissionMode: 'autoEdit',
+          provider: 'claude',
+          allowedTools: ['Read'],
+          toolPolicy: 'orchestrator',
+        },
+        thread: thread({
+          toolPolicy: JSON.stringify({ id: 'orchestrator', allowedTools: [], disallowedTools: [] }),
+        }),
+      }),
+    );
+    expect(plan.options.toolPolicy).toBe('orchestrator');
+    expect(plan.options.allowedTools).toEqual(['Read']);
+    expect(plan.options.systemPrefix).toContain('[ORCHESTRATOR]');
+  });
+
   test('names exactly the secrets this start delivers, never their values (agent-secret-access)', () => {
     const secrets = [
       { name: 'STRIPE_KEY', value: 'sk_test_0123456789', description: 'Billing tests' },

@@ -14,38 +14,11 @@ import { ResultAsync } from 'neverthrow';
 
 import { log } from '../../lib/logger.js';
 import { getPendingPermission, respondToPermission, startAgent } from '../agent-runner-control.js';
-import { listPermissionRules } from '../permission-rules-client.js';
 import { getServices } from '../service-registry.js';
 import { resolveThreadCwd } from '../thread-context.js';
 import * as tm from '../thread-manager.js';
 import { wsBroker } from '../ws-broker.js';
 import { ThreadServiceError, toThreadServiceError } from './helpers.js';
-
-/**
- * Augment a list of allowedTools with tool names that have an "always allow"
- * rule for the given user + project. Lets the agent skip permission prompts
- * for tools the user previously approved.
- *
- * Returns a new array; the original is not mutated.
- */
-export async function augmentAllowedToolsWithRules(
-  userId: string,
-  projectPath: string,
-  allowedTools: string[] | undefined,
-): Promise<string[] | undefined> {
-  const rules = await listPermissionRules({ userId, projectPath });
-  if (!rules.length) return allowedTools;
-  const allowToolNames = new Set<string>();
-  for (const rule of rules) {
-    if (rule.decision === 'allow') {
-      allowToolNames.add(rule.toolName);
-    }
-  }
-  if (!allowToolNames.size) return allowedTools;
-  const merged = new Set<string>(allowedTools ?? []);
-  for (const t of allowToolNames) merged.add(t);
-  return [...merged];
-}
 
 // ── Approve / Deny Tool ─────────────────────────────────────────
 
@@ -54,8 +27,6 @@ export interface ApproveToolParams {
   userId: string;
   toolName: string;
   approved: boolean;
-  allowedTools?: string[];
-  disallowedTools?: string[];
   /** When 'always', persist a permission rule for this project. */
   scope?: 'once' | 'always';
   /** Optional explicit pattern; otherwise derived from toolInput for Bash. */
@@ -83,21 +54,6 @@ function deriveBashPrefix(toolInput: string | undefined): string | null {
 type ThreadRecord = NonNullable<Awaited<ReturnType<typeof tm.getThread>>>;
 type PendingPermission = NonNullable<ReturnType<typeof getPendingPermission>>;
 
-/** Tools granted on approval when the caller does not supply its own list. */
-const DEFAULT_APPROVAL_TOOLS = [
-  'Read',
-  'Edit',
-  'Write',
-  'Bash',
-  'Glob',
-  'Grep',
-  'WebSearch',
-  'WebFetch',
-  'Task',
-  'TodoWrite',
-  'NotebookEdit',
-];
-
 async function requireThread(threadId: string): Promise<ThreadRecord> {
   const thread = await tm.getThread(threadId);
   if (!thread) throw new ThreadServiceError('Thread not found', 404);
@@ -116,8 +72,8 @@ async function resolveWorkdir(thread: ThreadRecord): Promise<string> {
 
 interface ApprovalRun {
   message: string;
-  disallowedTools?: string[];
-  allowedTools?: string[];
+  /** Allowed for this restart, on top of the thread's tool policy; never a tool it refuses. */
+  approvedTool?: string;
 }
 
 export function approveToolCall(params: ApproveToolParams): ResultAsync<void, ThreadServiceError> {
@@ -142,9 +98,16 @@ async function approveToolCallImpl(params: ApproveToolParams): Promise<void> {
     // input, whose values are exactly the PermissionMode union.
     (thread.permissionMode as PermissionMode) || DEFAULT_PERMISSION_MODE,
     undefined,
-    run.disallowedTools,
-    run.allowedTools,
+    // The restart runs under the thread's policy, like every start; the
+    // approval only adds the approved tool.
+    undefined,
+    undefined,
     thread.provider || DEFAULT_PROVIDER,
+    undefined,
+    undefined,
+    undefined,
+    undefined,
+    run.approvedTool,
   );
   if (started.isErr()) throw new ThreadServiceError(started.error.message, 500);
 }
@@ -152,8 +115,6 @@ async function approveToolCallImpl(params: ApproveToolParams): Promise<void> {
 function buildDeniedRun(params: ApproveToolParams): ApprovalRun {
   return {
     message: `The user denied permission to use ${params.toolName}. Please continue without it.`,
-    disallowedTools: params.disallowedTools,
-    allowedTools: params.allowedTools,
   };
 }
 
@@ -162,10 +123,6 @@ async function buildApprovedRun(
   thread: ThreadRecord,
   cwd: string,
 ): Promise<ApprovalRun> {
-  const tools = params.allowedTools ? [...params.allowedTools] : [...DEFAULT_APPROVAL_TOOLS];
-  if (!tools.includes(params.toolName)) {
-    tools.push(params.toolName);
-  }
   const projectPath = thread.worktreePath ?? cwd;
   // Persist "always allow in this project" rule when requested.
   if (params.scope === 'always') {
@@ -173,8 +130,7 @@ async function buildApprovedRun(
   }
   return {
     message: `The user has approved the use of ${params.toolName}. Please proceed with using it.`,
-    disallowedTools: params.disallowedTools?.filter((t) => t !== params.toolName),
-    allowedTools: await augmentAllowedToolsWithRules(params.userId, projectPath, tools),
+    approvedTool: params.toolName,
   };
 }
 

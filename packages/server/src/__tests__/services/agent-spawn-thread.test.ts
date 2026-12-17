@@ -166,6 +166,19 @@ describe('createAgentSpawnThread', () => {
     expect(launched).toEqual([]);
   });
 
+  // openspec agent-tool-policy: a spawned thread gets its owner's Default
+  // policy, whatever the policy of the thread that started it. The launch
+  // names no policy and no tool list, so the runner copies the owner's
+  // permissions; the parent's policy is not even read here.
+  test('names no policy and no tool list for a thread in another project', async () => {
+    const { spawn, launched } = setup();
+    expect((await spawn(request())).isOk()).toBe(true);
+    const body = launched[0]!.body as Record<string, unknown>;
+    for (const field of ['toolPolicy', 'toolOverride', 'allowedTools', 'disallowedTools']) {
+      expect(body[field]).toBeUndefined();
+    }
+  });
+
   test('passes worktree mode and the model through', async () => {
     const { spawn, launched } = setup();
     await spawn(request({ mode: 'worktree', model: 'opus' }));

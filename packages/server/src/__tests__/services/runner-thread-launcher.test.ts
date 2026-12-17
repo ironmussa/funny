@@ -97,6 +97,35 @@ describe('startThreadOnRunner', () => {
     expect(valid).toBe(true);
   });
 
+  // openspec agent-tool-policy: the runner ignores `allowedTools` /
+  // `disallowedTools` at the top of a body (a browser's), so a creator on the
+  // server sends its restriction as `toolOverride`. No creator names a policy:
+  // the runner stores the owner's Default.
+  test("a creator's tool lists reach the runner as toolOverride, and no policy is named", async () => {
+    const { sent, ports: p } = ports(['r-alice']);
+
+    await startThreadOnRunner(
+      {
+        userId: 'alice',
+        body: {
+          projectId: 'p1',
+          prompt: 'hi',
+          source: 'automation',
+          disallowedTools: ['Edit', 'Write', 'Bash', 'NotebookEdit'],
+        },
+      },
+      p,
+    );
+
+    const body = JSON.parse(String(sent[0].request.body));
+    expect(body.toolOverride).toEqual({
+      disallowedTools: ['Edit', 'Write', 'Bash', 'NotebookEdit'],
+    });
+    expect(body.disallowedTools).toBeUndefined();
+    expect(body.allowedTools).toBeUndefined();
+    expect(body.toolPolicy).toBeUndefined();
+  });
+
   test('surfaces a runner error with its status and message', async () => {
     const { ports: p } = ports(['r-alice']);
     p.requests.request = async () => ({

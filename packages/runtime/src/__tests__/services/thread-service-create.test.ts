@@ -8,7 +8,7 @@ import { unmockedExport } from '../helpers/unmocked-export.js';
 const mocks = (() => ({
   releaseStagedUploads: vi.fn(),
   tm: {
-    createThread: vi.fn(async () => undefined),
+    createThread: vi.fn(async (_row: { toolPolicy?: string }) => undefined),
     getThread: vi.fn(async (id: string): Promise<{ id: string } | undefined> => ({ id })),
     insertMessage: vi.fn(async () => 'msg-1'),
     insertToolCall: vi.fn(async () => 'tc-shell'),
@@ -22,6 +22,11 @@ const mocks = (() => ({
   },
   profile: {
     getGithubToken: vi.fn(async () => 'gh-token'),
+    // The owner's stored per-tool permissions: none saved, so every standard tool is allowed.
+    getProfile: vi.fn(
+      async (_userId: string): Promise<{ toolPermissions: Record<string, string> | null } | null> =>
+        null,
+    ),
   },
   threadEventBus: {
     emit: vi.fn(),
@@ -1382,34 +1387,78 @@ describe('createAndStartThread', () => {
     );
   });
 
-  test('merges always-allow permission rules into allowedTools', async () => {
-    mocks.listPermissionRules.mockResolvedValue([
-      { toolName: 'Bash', decision: 'allow' },
-      { toolName: 'Write', decision: 'deny' },
-    ]);
+  describe('tool policy (openspec agent-tool-policy)', () => {
+    const storedPolicy = () =>
+      JSON.parse(mocks.tm.createThread.mock.calls.at(-1)![0].toolPolicy ?? 'null');
+    const create = (extra: Record<string, unknown> = {}) =>
+      createAndStartThread({
+        projectId: 'p-1',
+        userId: 'u-1',
+        mode: 'local',
+        prompt: 'Do it',
+        ...extra,
+      });
 
-    await createAndStartThread({
-      projectId: 'p-1',
-      userId: 'u-1',
-      mode: 'local',
-      prompt: 'Run tools',
-      allowedTools: ['Read'],
+    test("no policy named: stores Default from the owner's stored permissions", async () => {
+      mocks.profile.getProfile.mockResolvedValueOnce({
+        toolPermissions: { Read: 'allow', Bash: 'ask', WebSearch: 'deny' },
+      });
+      const result = await create();
+      expect(result.isOk()).toBe(true);
+      expect(mocks.profile.getProfile).toHaveBeenCalledWith('u-1');
+      expect(storedPolicy()).toEqual({
+        id: 'default',
+        allowedTools: ['Read'],
+        disallowedTools: ['WebSearch'],
+      });
     });
 
-    expect(mocks.startAgent).toHaveBeenCalledWith(
-      expect.anything(),
-      expect.anything(),
-      expect.anything(),
-      expect.anything(),
-      expect.anything(),
-      undefined,
-      undefined,
-      expect.arrayContaining(['Read', 'Bash']),
-      expect.anything(),
-      undefined,
-      undefined,
-      undefined,
-    );
+    test('an owner who never saved permissions allows every standard tool', async () => {
+      await create();
+      const policy = storedPolicy();
+      expect(policy.id).toBe('default');
+      expect(policy.allowedTools).toEqual(expect.arrayContaining(['Read', 'Edit', 'Bash']));
+      expect(policy.disallowedTools).toEqual([]);
+    });
+
+    test('orchestrator: stores the id, for project and scratch threads', async () => {
+      await create({ toolPolicy: 'orchestrator' });
+      expect(storedPolicy()).toEqual({ id: 'orchestrator', allowedTools: [], disallowedTools: [] });
+      await createAndStartThread({
+        projectId: null,
+        isScratch: true,
+        userId: 'u-1',
+        mode: 'local',
+        prompt: 'Plan it',
+        toolPolicy: 'orchestrator',
+      });
+      expect(storedPolicy().id).toBe('orchestrator');
+    });
+
+    test('an unknown policy is refused and no thread row is written', async () => {
+      const result = await create({ toolPolicy: 'admin' });
+      expect(result.isErr()).toBe(true);
+      if (result.isErr()) expect(result.error.statusCode).toBe(400);
+      expect(mocks.tm.createThread).not.toHaveBeenCalled();
+      expect(mocks.startAgent).not.toHaveBeenCalled();
+    });
+
+    test('a profile that cannot be read refuses the creation', async () => {
+      mocks.profile.getProfile.mockRejectedValueOnce(new Error('data channel down'));
+      const result = await create();
+      expect(result.isErr()).toBe(true);
+      expect(mocks.tm.createThread).not.toHaveBeenCalled();
+    });
+
+    test('the lists a creation request carries are a start override, never the stored copy', async () => {
+      await create({ allowedTools: ['Edit'], disallowedTools: ['Bash'] });
+      expect(storedPolicy().disallowedTools).toEqual([]);
+      // No list of saved rules is built here: the start adds them (`effectiveToolLists`).
+      expect(mocks.listPermissionRules).not.toHaveBeenCalled();
+      const args = mocks.startAgent.mock.calls.at(-1)!;
+      expect(args[6]).toEqual(['Bash']);
+      expect(args[7]).toEqual(['Edit']);
+    });
   });
 
   test('returns 400 for remote runtime without launcher URL', async () => {

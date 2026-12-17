@@ -12,6 +12,12 @@ import { grantArtifactCommand } from '../agent-artifact-command.js';
 import { prepareAgentGithub } from '../sandbox-github-auth.js';
 import type { RuntimeThreadRecord } from '../server-interfaces.js';
 import { canUseArtifactCommand, receivesProjectSecrets } from '../thread-context.js';
+import {
+  effectiveToolLists,
+  type StartTools,
+  type StartToolsInput,
+  type ToolOverride,
+} from '../tool-policy.js';
 import { buildAgentEnv } from './agent-env.js';
 import { resolveActiveAgentProfile, type ActiveAgentProfile } from './agent-profile.js';
 import { resolveAgentTooling } from './agent-tooling.js';
@@ -29,13 +35,18 @@ export interface LaunchToolingRequest {
   projectPath: string | undefined;
   provider: AgentProvider;
   mcpServers?: AgentMcpServers;
-  disallowedTools?: string[];
+  /** A trusted creator's lists for this start, on top of the thread's tool policy. */
+  override?: ToolOverride;
+  /** The tool the owner just approved, allowed for this restart. */
+  approvedTool?: string;
   cwd: string;
 }
 
 export interface LaunchTooling {
   profile: ActiveAgentProfile;
   tooling: AgentTemplateResolution;
+  /** The thread's policy and the lists this start runs with (openspec `agent-tool-policy`). */
+  tools: StartTools;
 }
 
 export interface LaunchEnvironmentRequest {
@@ -74,6 +85,7 @@ export interface LaunchInputsLoader {
 export interface LaunchInputsSources {
   resolveActiveAgentProfile: typeof resolveActiveAgentProfile;
   resolveAgentTooling: typeof resolveAgentTooling;
+  effectiveToolLists: (input: StartToolsInput) => Promise<StartTools>;
   prepareAgentGithub: typeof prepareAgentGithub;
   prepareReadOnlyStart: typeof prepareReadOnlyStart;
   loadProjectSecrets: (threadId: string) => ReturnType<typeof loadProjectSecrets>;
@@ -89,6 +101,7 @@ export interface LaunchInputsSources {
 const DEFAULT_SOURCES: LaunchInputsSources = {
   resolveActiveAgentProfile,
   resolveAgentTooling,
+  effectiveToolLists: (input) => effectiveToolLists(input),
   prepareAgentGithub,
   prepareReadOnlyStart,
   loadProjectSecrets: (threadId) => loadProjectSecrets(threadId),
@@ -115,18 +128,27 @@ export function createLaunchInputsLoader(
     async loadTooling(request) {
       const { threadId, thread, provider, cwd } = request;
       const profile = await sources.resolveActiveAgentProfile(thread, provider);
+      // From the thread, at every start: a watcher's or a command's wake runs
+      // under the same lists as its owner's message.
+      const tools = await sources.effectiveToolLists({
+        thread,
+        // The checkout the saved "always allow" rules were saved for.
+        projectPath: thread?.worktreePath ?? cwd,
+        override: request.override,
+        approvedTool: request.approvedTool,
+      });
       const tooling = await sources.resolveAgentTooling({
         threadId,
         thread,
         projectPath: request.projectPath,
         provider,
         mcpServers: request.mcpServers,
-        disallowedTools: request.disallowedTools,
+        disallowedTools: tools.disallowedTools,
         // Project MCP servers are read from the profile's Claude config dir.
         claudeConfigDir: profile.env.CLAUDE_CONFIG_DIR,
         cwd,
       });
-      return { profile, tooling };
+      return { profile, tooling, tools };
     },
 
     async loadEnvironment(request) {

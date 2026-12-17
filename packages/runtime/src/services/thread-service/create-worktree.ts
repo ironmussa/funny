@@ -17,7 +17,6 @@ import * as tm from '../thread-manager.js';
 import { cleanupWorkspace } from '../workspace-cleanup.js';
 import { wsBroker } from '../ws-broker.js';
 import {
-  augmentAllowedToolsWithRules,
   augmentPromptReferences,
   baseProjectThreadRow,
   checkpointingFor,
@@ -316,11 +315,6 @@ async function startAgentInNewWorktree(ctx: ProjectThreadContext, wtPath: string
     log.warn('Failed to copy uploads into worktree', { threadId, error: copied.error.message });
   }
   try {
-    const allowedToolsForRun = await augmentAllowedToolsWithRules(
-      params.userId,
-      wtPath,
-      params.allowedTools,
-    );
     const started = await startAgent(
       threadId,
       augmentedPrompt,
@@ -329,7 +323,7 @@ async function startAgentInNewWorktree(ctx: ProjectThreadContext, wtPath: string
       defaults.permissionMode,
       params.images,
       params.disallowedTools,
-      allowedToolsForRun,
+      params.allowedTools,
       defaults.provider,
       undefined,
       true, // skipMessageInsert — already inserted at thread creation

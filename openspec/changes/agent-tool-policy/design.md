@@ -42,6 +42,16 @@ A failed profile read at creation fails the creation: a thread stored with a wro
 
 _Alternative considered:_ resolve on the server before proxying. Rejected: creation is runner-proxied, and the runner already persists the thread row; a second writer of the same row is what `state-machines.md` warns against.
 
+### 2b. A creator on the server still sets lists for a start, as `toolOverride`
+
+Found while implementing: "the request's lists are dropped" cannot be the whole rule, because the server's own creators restrict a start through the same two fields (`AUTOMATION_DISALLOWED_TOOLS`, `REVIEWER_DISALLOWED_TOOLS`, a factory step's `allowed_tools` / `denied_tools`, on creation and on follow-ups). The runner cannot tell their body from a browser's.
+
+So the two are separated by field. `allowedTools` / `disallowedTools` at the top of a body are a browser's and are never used. A creator on the server sends `toolOverride: { allowedTools?, disallowedTools? }`: `startThreadOnRunner`, `postThreadFollowUp` and the factory's sandbox launch convert their body with `withToolOverride` (`@funny/shared/tool-policy`), so no creator changes. The server refuses `toolOverride` on a browser's request (thread creation, `POST /:id/message` in `refuseForgedThreadMessage`, the sandbox retry), like it refuses `threadMessage`; a steer sharee's delegated fields never include it.
+
+The override applies to that start only, on top of the policy (`effectiveToolLists`): its denied list adds to the policy's, its allowed list replaces the policy's allowed list, and nothing in it allows a tool the policy denies or an orchestrator refuses. It is not stored on the thread; a queued follow-up keeps it in the queue row, as before.
+
+_Alternative considered:_ treat any request list as narrowing only. Rejected: a factory step's `allowed_tools` may allow a tool the Default list asks for, and the spec says a browser's lists neither widen nor narrow.
+
 ### 3. One function turns a thread into what a start runs with
 
 `thread-context.ts` gains `toolPolicyOf(thread)` (the parsed column, or null) and the predicates the offering code needs (`offersBrowser`, `offersDesktop`, `offersProjectMcp`, `offersCommandTools`), next to the existing `canUse*`. Call sites use the predicates; none reads `tool_policy` directly (same rule as `isScratch`).
@@ -94,6 +104,8 @@ The compose form gets a policy select beside the mode select (`toolPolicy` in th
 - [The orchestrator spawns many threads] → `funny_spawn_thread` keeps its existing limits; this change adds none. The acceptance run counts the threads the orchestrator starts.
 - [A spawned thread has more permissions than its parent] → Intended and stated in the spec. The child is the owner's thread under the owner's own Preferences, exactly what `funny_spawn_thread` creates today from any thread.
 - [Old runner, new server] → an old runner ignores the column, so an Orchestrator thread on it would run unrestricted. Decided with the owner: every runner is updated with this change, so no capability negotiation is added. The deploy order below puts the runner first.
+- [New runner, old server, between the two deploys] → the old server still sends its creators' lists at the top of the body, which the new runner ignores: an automation or a factory role runs without its extra denied list until the server is deployed. Both are read-only threads, enforced by the runner on its own; a factory step's `allowed_tools` / `denied_tools` are not applied in that window. Deploy the server right after the runner.
+- [A sandbox thread] → its row is created by the server, which stores no copy: it runs as a thread from before the change (its owner's permissions at each start) and cannot be an orchestrator in this change.
 - [`Skill` is allowed] → a skill is instructions, and what it tells the agent to run is refused by the hook like any other call.
 
 ## Migration Plan

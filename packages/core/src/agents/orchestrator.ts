@@ -9,6 +9,7 @@
 import { EventEmitter } from 'events';
 
 import type { AgentProvider, AgentModel, PermissionMode } from '@funny/shared';
+import type { ToolPolicyId } from '@funny/shared/tool-policy';
 
 import { createDebugLogger } from '../debug.js';
 import type { AgentNetworkPolicy } from './network-policy.js';
@@ -99,6 +100,8 @@ export interface StartAgentOptions {
   images?: any[];
   disallowedTools?: string[];
   allowedTools?: string[];
+  /** The thread's tool policy, enforced per call by the provider's pre-tool hook. */
+  toolPolicy?: ToolPolicyId;
   provider?: AgentProvider;
   /** Session ID for resume — caller reads this from their storage. */
   sessionId?: string;
@@ -404,6 +407,7 @@ export class AgentOrchestrator extends EventEmitter {
       images,
       disallowedTools,
       allowedTools,
+      toolPolicy,
       provider = 'claude',
       sessionId,
       maxTurns = 200,
@@ -559,6 +563,7 @@ export class AgentOrchestrator extends EventEmitter {
       originalPermissionMode: permissionMode,
       allowedTools: effectiveAllowedTools,
       disallowedTools: effectiveDisallowedTools,
+      toolPolicy,
       maxTurns,
       images,
       provider,

@@ -339,6 +339,10 @@ async function handleCreateThread(c: Context<ServerEnv>, intent: CreationIntent)
   if (parsed.isErr()) return c.json({ error: parsed.error.message }, 400);
   // SAFETY: the request body was parsed as JSON, so every field is JSON.
   const payload: CreationPayload = parsed.value as JsonObject;
+  // Only a creator on the server sets tool lists for a start (agent-tool-policy).
+  if ('toolOverride' in payload) {
+    return c.json({ error: 'A thread creation cannot set a tool override.' }, 400);
+  }
   const requested = requestedIdSchema.safeParse(payload);
   if (!requested.success) {
     return c.json({ error: 'Invalid thread id', code: 'invalid-thread-id' }, 400);
@@ -485,6 +489,10 @@ threadRoutes.post('/:id/sandbox-retry', requireThreadOwner, async (c) => {
   const userId = c.get('userId');
   const parsed = await parseJsonBody(c, retrySandboxThreadSchema);
   if (parsed.isErr()) return c.json({ error: parsed.error.message }, 400);
+  // Only a creator on the server sets tool lists for a start (agent-tool-policy).
+  if ('toolOverride' in parsed.value) {
+    return c.json({ error: 'A follow-up cannot set a tool override.' }, 400);
+  }
   const result = await sandboxThreadLauncherFor(c.env ?? {}).retry(
     userId,
     c.req.param('id'),

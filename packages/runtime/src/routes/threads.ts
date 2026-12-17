@@ -60,6 +60,7 @@ import {
   uploadFileSchema,
   convertToWorktreeSchema,
   validate,
+  withTrustedToolLists,
 } from '../validation/schemas.js';
 import { threadRecapRoutes } from './thread-recap.js';
 import { threadWorkspaceRoutes } from './thread-workspace.js';
@@ -191,7 +192,7 @@ threadRoutes.post('/', async (c) => {
     model: parsed.value.model,
   });
 
-  const result = await createAndStartThread({ ...parsed.value, userId });
+  const result = await createAndStartThread({ ...withTrustedToolLists(parsed.value), userId });
   if (result.isErr()) {
     span.end('error', result.error.message);
     return handleServiceError(c, result.error);
@@ -254,7 +255,7 @@ threadRoutes.post('/:id/message', async (c) => {
   const body = isSteerDelegation ? pickSteerMessageFields(rest) : rest;
 
   const span = requestSpan(c, 'thread.send_message', { threadId: id });
-  const result = await sendMessage({ ...body, threadId: id, userId });
+  const result = await sendMessage({ ...withTrustedToolLists(body), threadId: id, userId });
   if (result.isErr()) return failThreadOp(c, span, 'Failed to send message', id, result.error);
   span.end('ok');
   return c.json(result.value);
@@ -414,7 +415,10 @@ threadRoutes.post('/:id/approve-tool', async (c) => {
   if (threadResult.isErr()) return resultToResponse(c, threadResult);
 
   try {
-    await approveToolCall({ ...parsed.value, threadId: id, userId });
+    // The lists a browser sends with an approval are not used: the restart runs
+    // under the thread's policy plus the approved tool.
+    const { allowedTools: _allowed, disallowedTools: _disallowed, ...approval } = parsed.value;
+    await approveToolCall({ ...approval, threadId: id, userId });
     return c.json({ ok: true });
   } catch (error) {
     log.error('Failed to approve tool', { namespace: 'agent', threadId: id, error });

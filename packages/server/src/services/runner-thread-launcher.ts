@@ -10,6 +10,7 @@
  * @domain layer: application
  */
 
+import { withToolOverride } from '@funny/shared/tool-policy';
 import { err, ok, type Result } from 'neverthrow';
 
 import { log } from '../lib/logger.js';
@@ -74,7 +75,8 @@ export async function startThreadOnRunner(
       organizationName: input.orgName,
     },
     intent,
-    payload: input.body,
+    // A trusted creator's tool lists reach the runner as `toolOverride`.
+    payload: withToolOverride(input.body),
   });
   if (result.isOk()) {
     const { thread, threadId, runnerId } = result.value;

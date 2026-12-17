@@ -1,4 +1,5 @@
 import { secretNamesPromptBlock, type SecretValue } from '@funny/shared/project-secrets';
+import type { ToolPolicyId } from '@funny/shared/tool-policy';
 
 import type { SecretFileEntry } from './secret-files.js';
 
@@ -35,6 +36,28 @@ function secretFilesPromptBlock(files: readonly SecretFileEntry[]): string | und
 }
 
 /**
+ * How an orchestrator works (openspec agent-tool-policy). Instruction only:
+ * what it cannot do is refused by the pre-tool hook (`toolPolicyDenial`),
+ * whatever this says.
+ */
+const ORCHESTRATOR_BLOCK = [
+  '[ORCHESTRATOR]',
+  'This thread orchestrates: it plans, starts threads and follows them. It edits no file and runs no command; those calls are refused.',
+  '- Plan first: split the request into tasks and tell the user the plan.',
+  '- Start one thread per task with funny_spawn_thread. Its brief must stand alone, since that thread sees nothing of this conversation: the goal, the files and context it needs, how to verify the result, and what to report back.',
+  '- A thread you start asks its owner for the secrets it needs (funny_request_secret); you cannot ask for it. Say in the brief which secrets the task needs.',
+  '- Follow the threads with funny_read_thread and funny_thread_changes, and schedule the next check with funny_watch. Send a correction with funny_send_to_thread.',
+  '- Anything that needs an edit or a command, including long work that was not in the plan, goes to a thread. Do not try to do it here.',
+  '- Ask the user with AskUserQuestion when a decision is theirs.',
+  '[/ORCHESTRATOR]',
+].join('\n');
+
+/** The block of the thread's tool policy, when it has instructions of its own. */
+function toolPolicyBlock(policy: ToolPolicyId | undefined): string | undefined {
+  return policy === 'orchestrator' ? ORCHESTRATOR_BLOCK : undefined;
+}
+
+/**
  * Assemble the system prefix sent alongside the prompt. Returns undefined when
  * no section applies.
  */
@@ -48,6 +71,8 @@ export function buildSystemPrefix(parts: {
   secrets?: readonly Pick<SecretValue, 'name' | 'description'>[];
   /** The thread's live secret files: their names and ids (never values) are listed. */
   secretFiles?: readonly SecretFileEntry[];
+  /** The thread's tool policy: an orchestrator is told how it works. */
+  toolPolicy?: ToolPolicyId;
 }): string | undefined {
   const { templateSystemPrompt, projectSystemPrompt, assetsDir, resumePrefix, secrets } = parts;
   const { secretFiles } = parts;
@@ -57,6 +82,7 @@ export function buildSystemPrefix(parts: {
         ? `[AGENT TEMPLATE]\n${templateSystemPrompt}\n[/AGENT TEMPLATE]`
         : undefined,
       projectSystemPrompt ? projectInstructionsBlock(projectSystemPrompt) : undefined,
+      toolPolicyBlock(parts.toolPolicy),
       assetsDir ? assetsBlock(assetsDir) : undefined,
       secrets ? secretNamesPromptBlock(secrets) : undefined,
       secretFiles ? secretFilesPromptBlock(secretFiles) : undefined,

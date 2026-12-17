@@ -12,6 +12,7 @@
 
 import { z } from 'zod';
 
+import { parseStoredJson } from './json-validation.js';
 import type { AgentProvider } from './primitives.js';
 
 /** `default`: the owner's per-tool permissions. `orchestrator`: starts and follows threads, executes nothing. */
@@ -36,12 +37,8 @@ export type StoredToolPolicy = z.infer<typeof storedToolPolicySchema>;
 /** The stored column's value, or null when it is absent or unreadable. */
 export function parseStoredToolPolicy(raw: string | null | undefined): StoredToolPolicy | null {
   if (!raw) return null;
-  try {
-    const parsed = storedToolPolicySchema.safeParse(JSON.parse(raw));
-    return parsed.success ? parsed.data : null;
-  } catch {
-    return null;
-  }
+  const parsed = parseStoredJson(storedToolPolicySchema, raw, 'tool policy');
+  return parsed.ok ? parsed.value : null;
 }
 
 /** The policy id of a stored column; `default` for a thread from before the change. */
@@ -115,7 +112,7 @@ const FUNNY_MCP_PREFIX = 'mcp__funny__';
  * What an orchestrator's agent may call. An allowlist: a tool the SDK or a
  * server adds tomorrow is refused until it is listed here.
  */
-const ORCHESTRATOR_BUILTIN_TOOLS: readonly string[] = [
+export const ORCHESTRATOR_BUILTIN_TOOLS: readonly string[] = [
   'Read',
   'Glob',
   'Grep',
@@ -176,4 +173,36 @@ export function toolPolicyDenial(
     return null;
   }
   return ORCHESTRATOR_REFUSAL;
+}
+
+const bodyToolLists = z.looseObject({
+  allowedTools: z.array(z.string()).optional(),
+  disallowedTools: z.array(z.string()).optional(),
+});
+
+/** The lists a trusted creator on the server sets for one start of a thread's agent. */
+export interface ToolOverride {
+  allowedTools?: string[];
+  disallowedTools?: string[];
+}
+
+/**
+ * A creation or follow-up body as a trusted creator on the server sends it to
+ * the runner (an automation, a factory step, a role): its `allowedTools` /
+ * `disallowedTools` become `toolOverride`, the only lists the runner applies
+ * on top of the thread's policy. A browser's body never goes through here: the
+ * server refuses `toolOverride` on its requests.
+ */
+export function withToolOverride<T extends object>(body: T) {
+  const lists = bodyToolLists.safeParse(body);
+  if (!lists.success) return body;
+  const { allowedTools, disallowedTools } = lists.data;
+  if (allowedTools === undefined && disallowedTools === undefined) return body;
+  return {
+    ...body,
+    // Left out of the JSON: the runner reads `toolOverride` only.
+    allowedTools: undefined,
+    disallowedTools: undefined,
+    toolOverride: { allowedTools, disallowedTools },
+  };
 }

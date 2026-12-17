@@ -55,6 +55,29 @@ describe('spawnThreadForAgent', () => {
     expect(params.source).toBe('agent-spawn');
   });
 
+  // openspec agent-tool-policy: a spawned thread gets its owner's Default
+  // policy, whatever the policy of the thread that started it.
+  test('an orchestrator parent: the child names no policy and no tool list', async () => {
+    mocks.getThread.mockResolvedValue({
+      id: PARENT_ID,
+      userId: OWNER,
+      projectId: 'proj-42',
+      isScratch: false,
+      toolPolicy: JSON.stringify({ id: 'orchestrator', allowedTools: [], disallowedTools: [] }),
+    });
+
+    const result = await spawnThreadForAgent(PARENT_ID, OWNER, {
+      title: 'Implement task 1',
+      prompt: 'Edit the file',
+    });
+
+    expect(result.ok).toBe(true);
+    const params = mocks.createAndStartThread.mock.calls[0][0];
+    expect(params.toolPolicy).toBeUndefined();
+    expect(params.allowedTools).toBeUndefined();
+    expect(params.disallowedTools).toBeUndefined();
+  });
+
   test('uses worktree mode only when explicitly requested', async () => {
     mocks.getThread.mockResolvedValue({
       id: PARENT_ID,

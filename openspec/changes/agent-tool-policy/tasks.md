@@ -9,15 +9,15 @@
 
 ## 2. Creation stores the copy
 
-- [ ] 2.1 Add `resolveToolPolicy(userId, requestedId)` in the runtime (reads the owner's stored `toolPermissions`; `ask` in neither list; unknown id refused; a failed profile read fails); verify with unit tests for each case, including an owner with no saved permissions (every standard tool allowed)
-- [ ] 2.2 Accept `toolPolicy` in the thread creation schema and store the resolved copy in every `thread-service/create-*.ts` path; ignore the request's `allowedTools` / `disallowedTools`; verify with tests that a creation with `orchestrator` stores it, one without stores Default from the profile, and one with an unknown id is refused with no thread row
-- [ ] 2.3 Verify the other creators store Default and never the parent's policy: a test for `funny_spawn_thread` from an orchestrator thread (same project and another project), one for `startThreadOnRunner` (automation), one for `POST /api/v1/threads`
+- [x] 2.1 Add `resolveToolPolicy(userId, requestedId)` in the runtime (reads the owner's stored `toolPermissions`; `ask` in neither list; unknown id refused; a failed profile read fails); verify with unit tests for each case, including an owner with no saved permissions (every standard tool allowed)
+- [x] 2.2 Accept `toolPolicy` in the thread creation schema and store the resolved copy in every `thread-service/create-*.ts` path; ignore the request's `allowedTools` / `disallowedTools`; verify with tests that a creation with `orchestrator` stores it, one without stores Default from the profile, and one with an unknown id is refused with no thread row
+- [x] 2.3 Verify the other creators store Default and never the parent's policy: a test for `funny_spawn_thread` from an orchestrator thread (same project and another project), one for `startThreadOnRunner` (automation), one for `POST /api/v1/threads`
 
 ## 3. Every start runs under the thread's policy
 
-- [ ] 3.1 Compute the start's tool lists from the thread (`effectiveToolLists`: the stored copy, or for a null policy the owner's current profile) inside the agent runner, then add the saved "always allow" rules as today; remove the caller-supplied lists from `startAgent`'s callers except the approval restart; verify with a table test over the starters (owner's message, queued follow-up, watcher wake, command end, command report, thread message, restart resume) that each one starts with the same lists for the same thread
-- [ ] 3.2 Regression tests for the gap this closes: a thread whose policy denies `WebSearch` started by `wakeAgent` and by a watcher's `sendMessage` gets `WebSearch` denied; a follow-up that sends `allowedTools: ['Edit']` to a thread whose policy denies `Edit` does not get it
-- [ ] 3.3 Keep `approveToolCall` adding the approved tool on top of the thread's lists, and verify an approval cannot add a tool the policy refuses (test with an orchestrator thread and `Bash`)
+- [x] 3.1 Compute the start's tool lists from the thread (`effectiveToolLists`: the stored copy, or for a null policy the owner's current profile) inside the agent runner, then add the saved "always allow" rules as today; remove the caller-supplied lists from `startAgent`'s callers except the approval restart; verify with a table test over the starters (owner's message, queued follow-up, watcher wake, command end, command report, thread message, restart resume) that each one starts with the same lists for the same thread
+- [x] 3.2 Regression tests for the gap this closes: a thread whose policy denies `WebSearch` started by `wakeAgent` and by a watcher's `sendMessage` gets `WebSearch` denied; a follow-up that sends `allowedTools: ['Edit']` to a thread whose policy denies `Edit` does not get it
+- [x] 3.3 Keep `approveToolCall` adding the approved tool on top of the thread's lists, and verify an approval cannot add a tool the policy refuses (test with an orchestrator thread and `Bash`)
 
 ## 4. The Orchestrator policy is enforced
 

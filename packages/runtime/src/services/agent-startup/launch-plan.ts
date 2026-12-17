@@ -17,6 +17,7 @@ import { createHash } from 'node:crypto';
 import type { AgentNetworkPolicy, StartAgentOptions } from '@funny/core/agents';
 import type { AgentModel, AgentProvider, PermissionMode } from '@funny/shared';
 import type { SecretValue } from '@funny/shared/project-secrets';
+import type { ToolPolicyId } from '@funny/shared/tool-policy';
 import type { Result } from 'neverthrow';
 
 import type { RuntimeThreadRecord } from '../server-interfaces.js';
@@ -24,6 +25,7 @@ import {
   canDoGitOps,
   hasLazyCwd,
   resolveThreadCwd,
+  toolPolicyIdOf,
   type ThreadContextError,
 } from '../thread-context.js';
 import type { ActiveAgentProfile } from './agent-profile.js';
@@ -81,6 +83,8 @@ export interface LaunchRequest {
   provider: AgentProvider;
   images?: any[];
   allowedTools?: string[];
+  /** The thread's tool policy, enforced per call by the provider's pre-tool hook. */
+  toolPolicy?: ToolPolicyId;
   effort?: string;
   steer?: boolean;
   /** Outbound host allow-list for writable factory steps (openspec factory-definition-and-measurement, D3). */
@@ -185,6 +189,7 @@ export function planSession(
     // never names a variable the agent lacks.
     secrets,
     secretFiles,
+    toolPolicy: toolPolicyIdOf(thread),
   });
   return { prompt, sessionId: session.sessionId, systemPrefix };
 }
@@ -267,6 +272,7 @@ export function planLaunch(inputs: LaunchInputs): LaunchPlan {
       images: request.images,
       disallowedTools: tooling.disallowedTools,
       allowedTools: request.allowedTools,
+      toolPolicy: request.toolPolicy,
       provider: request.provider,
       sessionId: session.sessionId,
       systemPrefix: session.systemPrefix,

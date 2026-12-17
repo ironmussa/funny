@@ -562,8 +562,29 @@ describe('threadRoutes (mounted)', () => {
       });
       expect(res.status).toBe(200);
       expect(mocks.sendMessage).toHaveBeenCalledWith(
-        expect.objectContaining({ permissionMode: 'auto', allowedTools: ['Bash'] }),
+        expect.objectContaining({ permissionMode: 'auto' }),
       );
+      // The lists a browser sends are not used: the thread's tool policy decides.
+      const params = mocks.sendMessage.mock.calls[0][0];
+      expect(params.allowedTools).toBeUndefined();
+      expect(params.disallowedTools).toBeUndefined();
+    });
+
+    test('a trusted creator on the server sets lists for the start with toolOverride', async () => {
+      const res = await makeApp().request('/api/threads/t1/message', {
+        method: 'POST',
+        headers: { 'content-type': 'application/json' },
+        body: JSON.stringify({
+          content: 'next step',
+          allowedTools: ['Edit'],
+          toolOverride: { disallowedTools: ['Bash'] },
+        }),
+      });
+      expect(res.status).toBe(200);
+      const params = mocks.sendMessage.mock.calls[0][0];
+      expect(params.allowedTools).toBeUndefined();
+      expect(params.disallowedTools).toEqual(['Bash']);
+      expect(params.toolOverride).toBeUndefined();
     });
   });
 

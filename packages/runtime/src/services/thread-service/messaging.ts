@@ -55,7 +55,6 @@ import {
   releaseStagedUploadsOnSuccess,
   withStagedUploads,
 } from './helpers.js';
-import { augmentAllowedToolsWithRules } from './messaging-approvals.js';
 import {
   executeShellEscape,
   extractShellEscapeCommand,
@@ -281,11 +280,6 @@ async function launchFollowUp(
     threadStatusBefore: thread.status,
     hasDraftMessage: String(launch.hasDraftMessage),
   });
-  const allowedToolsForRun = await augmentAllowedToolsWithRules(
-    params.userId,
-    thread.worktreePath ?? launch.cwd,
-    params.allowedTools,
-  );
   const started = startAgent(
     params.threadId,
     launch.content,
@@ -294,7 +288,7 @@ async function launchFollowUp(
     launch.permissionMode,
     agentImages(params),
     params.disallowedTools,
-    allowedToolsForRun,
+    params.allowedTools,
     launch.provider,
     undefined,
     launch.hasDraftMessage, // skipMessageInsert — draft already exists

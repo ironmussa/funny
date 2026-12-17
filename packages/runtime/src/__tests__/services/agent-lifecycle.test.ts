@@ -14,6 +14,13 @@ import type {
 } from '../../services/agent-startup/launch-inputs.js';
 
 /** What the start loads, as a fake loader returns it: nothing to add by default. */
+/** The lists of a Default thread whose owner allows every standard tool. */
+const DEFAULT_TOOLS: LaunchTooling['tools'] = {
+  policy: 'default',
+  allowedTools: ['Read', 'Edit', 'Bash'],
+  disallowedTools: [],
+};
+
 const noEnvironment: LaunchEnvironment = {
   readOnly: null,
   secrets: [],
@@ -81,6 +88,7 @@ const mocks = (() => ({
     loadTooling: vi.fn(async (_request: LaunchToolingRequest): Promise<LaunchTooling> => ({
       profile: { profile: null, env: {} },
       tooling: {},
+      tools: DEFAULT_TOOLS,
     })),
     loadEnvironment: vi.fn(
       async (_request: LaunchEnvironmentRequest): Promise<LaunchEnvironment> => noEnvironment,
@@ -268,6 +276,7 @@ describe('AgentLifecycleManager', () => {
     mocks.launchInputs.loadTooling.mockResolvedValue({
       profile: { profile: null, env: {} },
       tooling: {},
+      tools: DEFAULT_TOOLS,
     });
     mocks.launchInputs.loadEnvironment.mockResolvedValue(noEnvironment);
     mocks.startSpan.mockReturnValue({
@@ -495,6 +504,7 @@ describe('AgentLifecycleManager', () => {
           env: { CLAUDE_CONFIG_DIR: '/tmp/claude-work' },
         },
         tooling: {},
+        tools: DEFAULT_TOOLS,
       });
 
       const call = await startWithStatus('pending', { id: 'thread-profile-match' }, 'claude');
@@ -528,6 +538,7 @@ describe('AgentLifecycleManager', () => {
       mocks.launchInputs.loadTooling.mockResolvedValue({
         profile: { profile: null, env: {} },
         tooling: { disallowedTools: ['Bash'], mcpServers: FUNNY_MCP },
+        tools: DEFAULT_TOOLS,
       });
       mocks.launchInputs.loadEnvironment.mockResolvedValue({
         readOnly: null,

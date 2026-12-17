@@ -33,6 +33,11 @@ function sources(overrides: Partial<LaunchInputsSources> = {}) {
   const fakes = {
     resolveActiveAgentProfile: vi.fn(async () => ({ profile: null, env: {} })),
     resolveAgentTooling: vi.fn(async () => ({ disallowedTools: ['Bash'] })),
+    effectiveToolLists: vi.fn(async () => ({
+      policy: 'default' as const,
+      allowedTools: ['Read'],
+      disallowedTools: ['Bash'],
+    })),
     prepareAgentGithub: vi.fn(async () => undefined),
     prepareReadOnlyStart: vi.fn(async () => null),
     loadProjectSecrets: vi.fn(async () => ok([{ name: 'STRIPE_KEY', value: 'sk' }])),

@@ -12,13 +12,14 @@ import { join } from 'path';
 import { getCurrentBranch, isContainedPath } from '@funny/core/git';
 import type { ImageAttachment } from '@funny/shared';
 import { addReferencedEntries, type ReferencedEntry } from '@funny/shared/attachments';
+import type { StoredToolPolicy } from '@funny/shared/tool-policy';
 import { ResultAsync } from 'neverthrow';
 
 import { stripInlineReferencedContent, type FileRef } from '../../utils/file-mentions.js';
 import { getServices } from '../service-registry.js';
 import { threadEventBus } from '../thread-event-bus.js';
 import * as tm from '../thread-manager.js';
-import { threadIdFor } from './create-context.js';
+import { storedToolPolicyFor, threadIdFor } from './create-context.js';
 import {
   ThreadServiceError,
   slugifyTitle,
@@ -131,6 +132,7 @@ function buildIdleThreadRecord(
   branch: string | undefined,
   baseBranch: string | undefined,
   worktreePath: string | undefined,
+  toolPolicy: StoredToolPolicy,
 ) {
   const now = new Date().toISOString();
   return {
@@ -156,6 +158,7 @@ function buildIdleThreadRecord(
       ? JSON.stringify(params.templateVariables)
       : undefined,
     fileCheckpointingEnabled: 1,
+    toolPolicy: JSON.stringify(toolPolicy),
     cost: 0,
     createdAt: now,
     updatedAt: now,
@@ -189,6 +192,7 @@ async function createIdleThreadImpl(params: CreateIdleThreadParams) {
   if (pathResult.isErr()) throw new ThreadServiceError(pathResult.error.message, 400);
   const projectPath = pathResult.value;
 
+  const toolPolicy = await storedToolPolicyFor(params);
   const threadId = threadIdFor(params);
   const prompt = await idleThreadPrompt(params, threadId, projectPath);
   const { branch, baseBranch } = await idleThreadBranches(
@@ -216,7 +220,15 @@ async function createIdleThreadImpl(params: CreateIdleThreadParams) {
     worktreePath = prep.value;
   }
 
-  const thread = buildIdleThreadRecord(params, threadId, prompt, branch, baseBranch, worktreePath);
+  const thread = buildIdleThreadRecord(
+    params,
+    threadId,
+    prompt,
+    branch,
+    baseBranch,
+    worktreePath,
+    toolPolicy,
+  );
 
   await tm.createThread(thread);
   await persistInitialIdleMessage(threadId, prompt, params.images);

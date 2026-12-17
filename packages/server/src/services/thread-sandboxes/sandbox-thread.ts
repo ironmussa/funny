@@ -81,8 +81,9 @@ const FORWARDED_MESSAGE_FIELDS = [
   'images',
   'fileReferences',
   'symbolReferences',
-  'allowedTools',
-  'disallowedTools',
+  // A trusted creator's tool lists (the factory's step options): the browser
+  // route refuses the field, and the runner ignores a browser's own lists.
+  'toolOverride',
   // A read-only role's inputs (the issue's text): the runner writes them before the agent starts.
   'roleInputs',
 ] as const;
@@ -102,8 +103,7 @@ export type SandboxMessageBody = {
   images?: unknown;
   fileReferences?: unknown;
   symbolReferences?: unknown;
-  allowedTools?: unknown;
-  disallowedTools?: unknown;
+  toolOverride?: unknown;
   roleInputs?: unknown;
   /** The first message the server already saved, so the runner does not save it again. */
   savedMessageId?: string;

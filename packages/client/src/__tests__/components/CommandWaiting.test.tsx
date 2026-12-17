@@ -6,6 +6,7 @@ import { okAsync } from 'neverthrow';
 import type { ReactElement } from 'react';
 import { MemoryRouter } from 'react-router-dom';
 
+import { ThreadCommandsDock } from '@/components/thread/CommandWaiting';
 import { MessageStreamStatusTail } from '@/components/thread/MessageStreamStatusTail';
 import { TooltipProvider } from '@/components/ui/tooltip';
 import { lastOutputLine } from '@/data/background/job-log';
@@ -38,25 +39,29 @@ const job = (over: Partial<Job> = {}): Job => ({
   ...over,
 });
 
+// The end of the stream with the commands dock that sits under it, above the composer.
 const tail = (over: Record<string, unknown> = {}) => (
-  <MessageStreamStatusTail
-    status="completed"
-    isRunning={false}
-    isExternal={false}
-    compact={false}
-    model="test-model"
-    permissionMode="default"
-    copyThreadId="thread-1"
-    completedAt="2026-12-09T04:23:21.000Z"
-    resultInfo={{ status: 'completed', cost: 0, duration: 0 }}
-    // SAFETY: i18next's TFunction is branded; the component only calls t(key, fallback).
-    t={((key: string, fallback?: string) => fallback ?? key) as any}
-    onSend={vi.fn()}
-    onPermissionApprove={vi.fn()}
-    onPermissionAlwaysAllow={vi.fn()}
-    onPermissionDeny={vi.fn()}
-    {...over}
-  />
+  <>
+    <MessageStreamStatusTail
+      status="completed"
+      isRunning={false}
+      isExternal={false}
+      compact={false}
+      model="test-model"
+      permissionMode="default"
+      copyThreadId="thread-1"
+      completedAt="2026-12-09T04:23:21.000Z"
+      resultInfo={{ status: 'completed', cost: 0, duration: 0 }}
+      // SAFETY: i18next's TFunction is branded; the component only calls t(key, fallback).
+      t={((key: string, fallback?: string) => fallback ?? key) as any}
+      onSend={vi.fn()}
+      onPermissionApprove={vi.fn()}
+      onPermissionAlwaysAllow={vi.fn()}
+      onPermissionDeny={vi.fn()}
+      {...over}
+    />
+    <ThreadCommandsDock threadId="thread-1" />
+  </>
 );
 
 function logReads(output: string) {
@@ -115,8 +120,10 @@ describe('a thread whose turn ended with a background job running', () => {
       fireEvent.click(screen.getByTestId('command-waiting-release-job-1'));
 
       expect(release).toHaveBeenCalledWith('job-1');
-      // A service never holds the thread: the waiting card goes at once.
-      await waitFor(() => expect(screen.queryByTestId('command-waiting')).toBeNull());
+      // A service never holds the thread, so there is nothing left to release;
+      // the command still runs, so its card stays (regression: it went away).
+      await waitFor(() => expect(screen.queryByTestId('command-waiting-release-job-1')).toBeNull());
+      expect(screen.getByTestId('command-waiting-job-1')).toBeTruthy();
     } finally {
       release.mockRestore();
       reads.mockRestore();

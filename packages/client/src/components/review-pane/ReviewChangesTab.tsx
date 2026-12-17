@@ -68,7 +68,8 @@ export function ReviewChangesTabContent({
         {/* One place for the branch, above the search row, as every tab's skeleton (openspec `unified-tool-workbench`). */}
         <ThreadBranchBar {...branchBar} />
 
-        <TabSearchRow {...search} />
+        {/* Nothing to filter without changed files: the empty state stands alone. */}
+        {summaries.length > 0 && <TabSearchRow {...search} />}
 
         <ChangesFilesPanel {...filesPanel} />
 

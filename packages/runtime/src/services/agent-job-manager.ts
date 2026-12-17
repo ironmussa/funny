@@ -54,6 +54,7 @@ import { DATA_DIR } from '../lib/data-dir.js';
 import { log } from '../lib/logger.js';
 import { metric } from '../lib/telemetry.js';
 import { isAgentRunning, startAgent } from './agent-runner-control.js';
+import { secretFilesDirFor } from './agent-startup/secret-files.js';
 import { endAgentTaskJob, stopAgentTask } from './agent-task-jobs.js';
 import {
   type CheckInPolicy,
@@ -184,6 +185,24 @@ export function jobShell(platform: NodeJS.Platform = process.platform): string {
   return platform === 'win32' ? SHELL : 'bash';
 }
 
+/**
+ * A job's environment. An agent-provided command never inherits the runner's
+ * secrets (security M8), and it is started by the runner, not by the agent, so
+ * it has none of the agent's variables either. It does get the path of the
+ * thread's secret files: the agent is told to read a requested secret as
+ * `$FUNNY_SECRET_FILES_DIR/<id>`, and a command that did so found the variable
+ * empty and no file. A path, never a value; ids that fail their shape check
+ * leave it out.
+ */
+export function jobEnv(threadId: string, userId: string): NodeJS.ProcessEnv {
+  const env = buildChildEnv();
+  try {
+    return { ...env, FUNNY_SECRET_FILES_DIR: secretFilesDirFor(userId, threadId) };
+  } catch {
+    return env;
+  }
+}
+
 export async function spawnJob(args: SpawnArgs): Promise<Job> {
   const id = nanoid();
   const dir = jobDir(id);
@@ -197,8 +216,7 @@ export async function spawnJob(args: SpawnArgs): Promise<Job> {
   // and unref() so the process is fully decoupled and survives the runner.
   const child = spawn(jobShell(), ['-c', wrapper], {
     cwd: args.cwd,
-    // Agent-provided command: never inherit runner secrets (security M8).
-    env: buildChildEnv(),
+    env: jobEnv(args.threadId, args.userId),
     detached: true,
     stdio: 'ignore',
   });

@@ -69,6 +69,7 @@ import {
   cancelJob,
   cancelThreadJobs,
   deriveStatus,
+  jobEnv,
   jobShell,
   jobWrapper,
   registerHeldRunPort,
@@ -139,6 +140,31 @@ describe('jobWrapper', () => {
     expect(deriveStatus({ pid: null, exitPath })).toEqual({ status: 'failed', exitCode: 3 });
     // Nothing named after the paths lands in the job's cwd.
     expect(readdirSync(cwd)).toEqual([]);
+  });
+});
+
+describe('jobEnv', () => {
+  test('regression: a command finds the thread secret files where the agent is told to read them', () => {
+    // The agent reads a requested secret as "$FUNNY_SECRET_FILES_DIR/<id>"; a
+    // command started by the runner had no such variable, and read "/<id>".
+    const dir = jobEnv('thread-1', 'user-1').FUNNY_SECRET_FILES_DIR;
+    expect(dir).toBeDefined();
+    expect(dir?.endsWith(join('secret-files', 'user-1', 'thread-1'))).toBe(true);
+  });
+
+  test('ids that could leave the secret files root leave the variable out', () => {
+    expect(jobEnv('../other', 'user-1').FUNNY_SECRET_FILES_DIR).toBeUndefined();
+  });
+
+  test('never carries the runner own secrets', () => {
+    const before = process.env.RUNNER_AUTH_SECRET;
+    process.env.RUNNER_AUTH_SECRET = 'runner-secret';
+    try {
+      expect(jobEnv('thread-1', 'user-1').RUNNER_AUTH_SECRET).toBeUndefined();
+    } finally {
+      if (before === undefined) delete process.env.RUNNER_AUTH_SECRET;
+      else process.env.RUNNER_AUTH_SECRET = before;
+    }
   });
 });
 

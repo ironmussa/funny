@@ -6,6 +6,7 @@ import {
   Hand,
   MessageSquareWarning,
   Monitor,
+  X,
   Smartphone,
   Square,
   Tablet,
@@ -80,15 +81,17 @@ export function BrowserControlBar() {
 
 /**
  * The agent asked the user to take the page (a login, a CAPTCHA). Shown until
- * the user hands the page back; Dismiss answers it without taking the page.
+ * the user hands the page back; Dismiss answers it without taking the page,
+ * and while the user drives, the X hides the note in this tab.
  */
 function BrowserTakeoverRequest({ reason }: { reason: string }) {
   const userControls = useBrowserPanelStore((s) => s.controller === 'user');
   const setUserControl = useBrowserPanelStore((s) => s.setUserControl);
+  const hideTakeoverRequest = useBrowserPanelStore((s) => s.hideTakeoverRequest);
   return (
     <div
       role="status"
-      className="bg-muted/50 border-border flex items-start gap-1.5 rounded-md border p-2"
+      className="bg-muted/50 border-border flex items-start gap-1.5 rounded-md border p-2 text-xs"
       data-testid="browser-panel-takeover-request"
     >
       <Hand className="icon-sm text-muted-foreground mt-0.5 shrink-0" />
@@ -108,6 +111,17 @@ function BrowserTakeoverRequest({ reason }: { reason: string }) {
           data-testid="browser-panel-takeover-dismiss"
         >
           Dismiss
+        </Button>
+      )}
+      {userControls && (
+        <Button
+          variant="ghost"
+          size="icon-xs"
+          aria-label="Hide the agent's note"
+          onClick={hideTakeoverRequest}
+          data-testid="browser-panel-takeover-hide"
+        >
+          <X />
         </Button>
       )}
     </div>
@@ -423,7 +437,7 @@ function BrowserDialogPrompt({
     <div
       role="alertdialog"
       aria-label={`Page ${dialog.type} dialog`}
-      className="bg-muted/50 border-border flex flex-col gap-1.5 rounded-md border p-2"
+      className="bg-muted/50 border-border flex flex-col gap-1.5 rounded-md border p-2 text-xs"
       data-testid="browser-panel-dialog"
     >
       <div className="flex items-start gap-1.5">

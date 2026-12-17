@@ -27,6 +27,7 @@ import { contrastText, darkenHex } from '@/components/ui/project-chip';
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip';
 import { useCopyToClipboard } from '@/hooks/use-copy-to-clipboard';
 import { githubBranchUrl } from '@/lib/github-url';
+import { branchColor } from '@/lib/graph-colors';
 import type { FoldedRef, GraphBranchSummary } from '@/lib/graph-refs';
 import { cn } from '@/lib/utils';
 
@@ -698,7 +699,6 @@ export function GraphRefChips({
 }) {
   if (refs.length === 0) return null;
 
-  const textColor = contrastText(color);
   const hasSearchQuery = searchQuery.trim().length > 0;
 
   return (
@@ -712,6 +712,11 @@ export function GraphRefChips({
         const branchName = branchNameForRef(gitRef);
         const summary = branchName ? branchSummaryByName.get(branchName) : undefined;
         const isThreadBranch = isThreadBranchRef(gitRef, threadBranch);
+        // Each branch keeps its own color, keyed on its name like its lane, not the
+        // commit's: that one follows the checked-out branch, so it changed with the
+        // open thread and painted every chip of the commit alike. Tags and a
+        // detached HEAD take the lane's.
+        const chipColor = branchName ? branchColor(branchName) : color;
 
         const after = trailing?.(gitRef);
         // One line per ref, exactly one chip tall: the commit row places its
@@ -732,7 +737,7 @@ export function GraphRefChips({
                 className="absolute top-1/2 right-full mr-[var(--thread-branch-marker-gap)] inline-flex -translate-y-1/2"
                 style={{ '--thread-branch-marker-gap': `${THREAD_BRANCH_MARKER_GAP_PX}px` }}
               >
-                <ThreadBranchMarker branch={gitRef.name} color={color} />
+                <ThreadBranchMarker branch={gitRef.name} color={chipColor} />
               </span>
             )}
             <GraphRefChip
@@ -740,8 +745,8 @@ export function GraphRefChips({
               summary={summary}
               githubBrowseBaseUrl={githubBrowseBaseUrl}
               actionInProgress={actionInProgress}
-              color={color}
-              textColor={textColor}
+              color={chipColor}
+              textColor={contrastText(chipColor)}
               hasSearchQuery={hasSearchQuery}
               searchQuery={searchQuery}
               searchCaseSensitive={searchCaseSensitive}

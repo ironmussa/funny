@@ -12,6 +12,8 @@ import {
   GraphRefChips,
 } from '@/components/commit-graph/GraphRefChips';
 import { findThreadBranchRowIndex } from '@/components/CommitGraphTab';
+import { darkenHex } from '@/components/ui/project-chip';
+import { branchColor } from '@/lib/graph-colors';
 import type { FoldedRef } from '@/lib/graph-refs';
 
 import { renderWithProviders } from '../helpers/render';
@@ -42,6 +44,38 @@ const pr = (state: 'OPEN' | 'MERGED') => ({
 });
 
 describe('GraphRefChips', () => {
+  // Regression: every chip of a commit took the commit's lane color, which
+  // follows the checked-out branch, so they were alike and changed with the thread.
+  test('each branch on a commit has its own color, whatever the lane color', () => {
+    const refs: FoldedRef[] = [
+      { kind: 'local', name: 'feat/one', isCurrent: false },
+      { kind: 'remote', name: 'origin/feat/two', isCurrent: false },
+      { kind: 'tag', name: 'v1.0.0', isCurrent: false },
+    ];
+    const chipBg = (ref: FoldedRef) =>
+      screen
+        .getByTestId(`graph-ref-chip-${ref.kind}:${ref.name}`)
+        .style.getPropertyValue('--graph-ref-chip-bg');
+    const { unmount } = renderWithProviders(
+      <GraphRefChips
+        refs={refs}
+        branchSummaryByName={new Map()}
+        actionInProgress={null}
+        color="#123456"
+        searchQuery=""
+        onPushBranch={vi.fn()}
+        onPullCurrentBranch={vi.fn()}
+      />,
+    );
+
+    expect(chipBg(refs[0])).toBe(branchColor('feat/one'));
+    // A remote branch shares its local branch's color.
+    expect(chipBg(refs[1])).toBe(branchColor('feat/two'));
+    // A tag has no branch color: it takes the lane's.
+    expect(chipBg(refs[2])).toBe('#123456');
+    unmount();
+  });
+
   test('a branch with a merged PR keeps a solid chip and says its code is already in the base branch', () => {
     const chip = renderChips({
       kind: 'remote',
@@ -205,11 +239,12 @@ describe('GraphRefChips', () => {
     // The arrow takes the chip's color, and the chip's outline is a darker
     // shade of that same color (not the theme's primary).
     const marker = screen.getByTestId('graph-thread-branch-marker');
-    expect(marker.style.getPropertyValue('--graph-thread-marker-color')).toBe('#a5b4fc');
+    const ownColor = branchColor('funny/fix-issues');
+    expect(marker.style.getPropertyValue('--graph-thread-marker-color')).toBe(ownColor);
     expect(marker).toHaveClass('text-[color:var(--graph-thread-marker-color)]');
     const threadChip = screen.getByTestId('graph-ref-chip-local:funny/fix-issues');
-    expect(threadChip.style.getPropertyValue('--graph-ref-chip-outline')).toMatch(
-      /#6b75a4|rgb\(107, 117, 164\)/,
+    expect(threadChip.style.getPropertyValue('--graph-ref-chip-outline')).toBe(
+      darkenHex(ownColor, 0.35),
     );
     // Inset: the refs line clips at the chip's height, so an outer ring is cut.
     expect(threadChip).toHaveClass('[box-shadow:inset_0_0_0_1.5px_var(--graph-ref-chip-outline)]');

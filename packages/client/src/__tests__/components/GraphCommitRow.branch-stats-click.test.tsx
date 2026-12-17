@@ -1,0 +1,109 @@
+import { describe, expect, mock, setDefaultTimeout, test, vi } from 'bun:test';
+
+import { fireEvent, screen } from '@testing-library/react';
+
+import type { GraphEntry } from '@/components/commit-graph/graph-entry';
+import { GraphCommitRow, type GraphCommitRowProps } from '@/components/commit-graph/GraphCommitRow';
+import type { BranchUncommittedStatsDTO } from '@/lib/api/git';
+
+import { renderWithProviders } from '../helpers/render';
+
+// A first render loads the commit graph's modules cold; on a loaded machine it ran past 5 s.
+setDefaultTimeout(60_000);
+
+const entry: GraphEntry = {
+  hash: 'abc1234567',
+  shortHash: 'abc1234',
+  author: 'Dev',
+  authorEmail: 'dev@example.com',
+  authoredAt: 0,
+  committer: 'Dev',
+  committerEmail: 'dev@example.com',
+  committedAt: '2026-12-17T00:00:00.000Z',
+  message: 'feat: shared base',
+  body: '',
+  parentHashes: [],
+  refs: [
+    { name: 'feat/9-repeatable-turn', kind: 'local' },
+    { name: 'feat/8-gate', kind: 'local' },
+  ],
+  headBranch: null,
+};
+
+const stats = (branch: string, files: number): BranchUncommittedStatsDTO => ({
+  branch,
+  worktreePath: `/worktrees/${branch}`,
+  isCurrent: false,
+  filesChanged: files,
+  linesAdded: 10 * files,
+  linesDeleted: files,
+});
+
+function renderRow(over: Partial<GraphCommitRowProps>) {
+  const props: GraphCommitRowProps = {
+    entry,
+    graphRow: { commitLane: 0, nodeColor: 0, segments: [] },
+    laneCount: 1,
+    gutterWidth: 20,
+    graphViewportWidth: 20,
+    graphScrollLeft: 0,
+    selected: false,
+    avatarUrl: undefined,
+    committerAvatarUrl: undefined,
+    githubBrowseBaseUrl: null,
+    effectiveThreadId: undefined,
+    projectModeId: null,
+    onAfterAction: vi.fn(),
+    onCreateThreadFromBranch: null,
+    branchSummaryByName: new Map(),
+    branchUncommittedStats: new Map([
+      ['feat/9-repeatable-turn', stats('feat/9-repeatable-turn', 11)],
+      ['feat/8-gate', stats('feat/8-gate', 12)],
+    ]),
+    branchActionInProgress: null,
+    onPushBranch: vi.fn(),
+    onPullCurrentBranch: vi.fn(),
+    rebaseEvents: [],
+    onSelectRebaseEvent: vi.fn(),
+    forkedFromRefLabel: null,
+    parentLabel: null,
+    branchColorByLabel: new Map(),
+    unpushed: false,
+    unpulled: false,
+    connectToWip: false,
+    searchQuery: '',
+    threadBranch: null,
+    transform: 0,
+    rowHeight: 60,
+    onSelect: vi.fn(),
+    ...over,
+  };
+  // The row merges its own and the shared props; the full set covers both.
+  renderWithProviders(<GraphCommitRow row={props} shared={props} />);
+  return props;
+}
+
+describe('GraphCommitRow: the uncommitted stats beside each branch of a commit', () => {
+  // Regression: every ref line of a commit is inside its row, and the stats did
+  // not stop the click, so each branch's stats opened the same commit.
+  test('a click acts on its own branch, not on the commit', () => {
+    const onSelect = mock(() => {});
+    const onFocusBranch = mock((_branch: string) => {});
+    renderRow({ onSelect, onFocusBranch });
+
+    fireEvent.click(screen.getByTestId('graph-branch-uncommitted-stats-feat/8-gate'));
+    fireEvent.click(screen.getByTestId('graph-branch-uncommitted-stats-feat/9-repeatable-turn'));
+
+    expect(onSelect).not.toHaveBeenCalled();
+    expect(onFocusBranch.mock.calls).toEqual([['feat/8-gate'], ['feat/9-repeatable-turn']]);
+  });
+
+  test('the commit title still selects the commit', () => {
+    const onSelect = mock(() => {});
+    renderRow({ onSelect });
+
+    fireEvent.click(screen.getByText('feat: shared base'));
+
+    expect(onSelect).toHaveBeenCalledTimes(1);
+  });
+});

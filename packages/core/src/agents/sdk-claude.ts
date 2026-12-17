@@ -36,6 +36,7 @@ import {
 } from './read-only.js';
 import { resolveSDKCli } from './resolve-sdk-cli.js';
 import {
+  claudeSpawnEnv,
   continuesSession,
   isEffortLevel,
   isEmptySuccessResult,
@@ -428,13 +429,9 @@ export class SDKClaudeProcess extends BaseAgentProcess {
         env: Record<string, string | undefined>;
         signal: AbortSignal;
       }) => {
-        // Final CLAUDECODE strip — belt-and-suspenders with the earlier env clean
-        // Re-scrub here too (security M8) in case the SDK re-merges process.env.
-        const {
-          CLAUDECODE: _stripped,
-          CLAUDE_CODE_ENTRY_POINT: _ep2,
-          ...spawnEnv
-        } = scrubSensitiveEnv(options.env);
+        // Final CLAUDECODE strip and re-scrub (security M8) in case the SDK
+        // re-merged process.env; what funny delivered on purpose is kept.
+        const spawnEnv = claudeSpawnEnv(options.env, this.options.env);
         const child = spawn(options.command, options.args, {
           stdio: ['pipe', 'pipe', 'pipe'],
           cwd: options.cwd,

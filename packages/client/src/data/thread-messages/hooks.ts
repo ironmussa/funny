@@ -3,6 +3,7 @@ import type { ThreadMessage } from '@funny/shared/contracts/thread-messages';
 import { useDataQuery } from '../hooks';
 import { useThreadById } from '../threads/hooks';
 import {
+  heldThreadIdsQuery,
   heldThreadMessagesQuery,
   NO_HELD_THREAD_MESSAGES,
   NO_THREAD_MESSAGE_SENDER,
@@ -22,6 +23,15 @@ export function useHeldThreadMessages(
   return useDataQuery(
     enabled && threadId ? heldThreadMessagesQuery(threadId) : NO_HELD_THREAD_MESSAGES,
   ).data;
+}
+
+/**
+ * Does `threadId` have a message from another thread waiting for its owner to
+ * send or discard? One request answers every row of the thread list.
+ */
+export function useThreadHasHeldMessage(threadId: string): boolean {
+  const ids = useDataQuery(heldThreadIdsQuery).data;
+  return ids?.includes(threadId) ?? false;
 }
 
 /**

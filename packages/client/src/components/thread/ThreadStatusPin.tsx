@@ -1,9 +1,11 @@
 import type { Thread } from '@funny/shared';
-import { CircleMinus, Clock, Loader2, Pin, PinOff } from 'lucide-react';
+import { CircleMinus, Clock, Loader2, Mail, Pin, PinOff } from 'lucide-react';
+import type { ReactNode } from 'react';
 import { useTranslation } from 'react-i18next';
 
 import { Spinner } from '@/components/ui/spinner';
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip';
+import { useThreadHasHeldMessage } from '@/data/thread-messages/hooks';
 import {
   threadActivityTooltip,
   useThreadActivity,
@@ -81,6 +83,7 @@ export function ThreadStatusPin({
   // A failed thread shows its failure, read or not: the unread dot said only
   // "something new" and the failure showed after the thread was opened.
   const showUnreadDot = isUnread && !isBusy && !showPinRest && displayStatus !== 'failed';
+  const hasHeldMessage = useThreadHasHeldMessage(thread.id);
 
   const statusIcon = (
     <ThreadStatusGlyph
@@ -95,33 +98,14 @@ export function ThreadStatusPin({
     // inline-flex, not a bare inline span: an inline span ignores `size-3.5`, so
     // the box collapses to 0×0 and the absolutely positioned icon disappears.
     <span className={cn('relative inline-flex size-3.5 shrink-0', className)}>
-      {showPinRest ? (
-        <button
-          type="button"
-          aria-label={t('thread.unpin', 'Unpin thread')}
-          className={cn(
-            'absolute inset-0 flex items-center justify-center p-0 text-muted-foreground',
-            hideOnHover,
-          )}
-          onClick={(event) => {
-            event.stopPropagation();
-            onPin(false);
-          }}
-        >
-          <Pin className="icon-sm" />
-        </button>
-      ) : showUnreadDot ? (
-        <span
-          className={cn('absolute inset-0 flex items-center justify-center', hideOnHover)}
-          data-testid={`thread-unread-dot-${thread.id}`}
-        >
-          <span className="bg-status-info block size-2 rounded-full" />
-        </span>
-      ) : (
-        <span className={cn('absolute inset-0 flex items-center justify-center', hideOnHover)}>
-          {statusIcon}
-        </span>
-      )}
+      <ThreadPinRest
+        rest={pinRest(hasHeldMessage, !!showPinRest, showUnreadDot)}
+        thread={thread}
+        hideOnHover={hideOnHover}
+        onUnpin={() => onPin?.(false)}
+        statusIcon={statusIcon}
+        withTooltip={showStatusTooltip}
+      />
       {canPin && (
         <button
           type="button"
@@ -142,6 +126,87 @@ export function ThreadStatusPin({
         </button>
       )}
     </span>
+  );
+}
+
+/** What the pin shows at rest, in order: a held message, the pin, the unread dot, the status. */
+type PinRest = 'held' | 'pinned' | 'unread' | 'status';
+
+function pinRest(hasHeldMessage: boolean, showPinRest: boolean, showUnreadDot: boolean): PinRest {
+  // A message from another thread waits for the owner's send or discard: it
+  // needs the user whatever the thread is doing, so it wins over every glyph.
+  if (hasHeldMessage) return 'held';
+  if (showPinRest) return 'pinned';
+  if (showUnreadDot) return 'unread';
+  return 'status';
+}
+
+/** The pin's glyph at rest (hidden on hover where the pin toggle shows). */
+function ThreadPinRest({
+  rest,
+  thread,
+  hideOnHover,
+  onUnpin,
+  statusIcon,
+  withTooltip,
+}: {
+  rest: PinRest;
+  thread: Thread;
+  hideOnHover: string;
+  onUnpin: () => void;
+  statusIcon: ReactNode;
+  withTooltip: boolean;
+}) {
+  const { t } = useTranslation();
+  const box = cn('absolute inset-0 flex items-center justify-center', hideOnHover);
+  if (rest === 'held') {
+    return (
+      <span className={box}>
+        <HeldMessageGlyph threadId={thread.id} withTooltip={withTooltip} />
+      </span>
+    );
+  }
+  if (rest === 'pinned') {
+    return (
+      <button
+        type="button"
+        aria-label={t('thread.unpin', 'Unpin thread')}
+        className={cn(box, 'p-0 text-muted-foreground')}
+        onClick={(event) => {
+          event.stopPropagation();
+          onUnpin();
+        }}
+      >
+        <Pin className="icon-sm" />
+      </button>
+    );
+  }
+  if (rest === 'unread') {
+    return (
+      <span className={box} data-testid={`thread-unread-dot-${thread.id}`}>
+        <span className="bg-status-info block size-2 rounded-full" />
+      </span>
+    );
+  }
+  return <span className={box}>{statusIcon}</span>;
+}
+
+/** Another thread's message waits for the owner to send it to the agent or discard it. */
+function HeldMessageGlyph({ threadId, withTooltip }: { threadId: string; withTooltip: boolean }) {
+  const { t } = useTranslation();
+  const glyph = (
+    <Mail
+      className="icon-sm text-status-warning"
+      data-testid={`thread-held-message-${threadId}`}
+      aria-label={t('threadMessages.heldIndicator')}
+    />
+  );
+  if (!withTooltip) return glyph;
+  return (
+    <Tooltip>
+      <TooltipTrigger asChild>{glyph}</TooltipTrigger>
+      <TooltipContent side="top">{t('threadMessages.heldIndicator')}</TooltipContent>
+    </Tooltip>
   );
 }
 

@@ -3101,7 +3101,8 @@
     "discard": "Descartar",
     "send": "Enviar ao agente",
     "sendAgain": "Enviar de novo",
-    "directMenu": "Receber mensagens de outras threads diretamente"
+    "directMenu": "Receber mensagens de outras threads diretamente",
+    "heldIndicator": "Uma mensagem de outra thread espera que você a envie ou descarte"
   },
   "secretRequest": {
     "label": "Segredo",

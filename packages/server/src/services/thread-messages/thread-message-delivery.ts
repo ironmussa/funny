@@ -315,6 +315,11 @@ export function createThreadMessageDelivery(deps: ThreadMessageDeliveryDeps) {
     },
 
     /** The receiver's held messages, with their senders' titles. */
+    /** The owner's threads with a message waiting for them to send or discard. */
+    heldThreadIds(ownerId: string): ResultAsync<string[], ThreadMessageError> {
+      return deps.store.heldReceiverIds(ownerId).mapErr(fromStore);
+    },
+
     listHeld(toThreadId: string): ResultAsync<ThreadMessage[], ThreadMessageError> {
       return deps.store
         .listHeld(toThreadId)

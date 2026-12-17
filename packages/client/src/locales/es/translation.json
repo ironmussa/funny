@@ -3135,7 +3135,8 @@
     "discard": "Descartar",
     "send": "Enviar al agente",
     "sendAgain": "Enviar de nuevo",
-    "directMenu": "Recibir mensajes de otros hilos directamente"
+    "directMenu": "Recibir mensajes de otros hilos directamente",
+    "heldIndicator": "Un mensaje de otro hilo espera que lo envíes o lo descartes"
   },
   "secretRequest": {
     "label": "Secreto",

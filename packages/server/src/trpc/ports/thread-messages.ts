@@ -26,6 +26,9 @@ function createThreadMessagesPort(
   delivery: () => ThreadMessageDeliveryService = () => threadMessages().delivery,
 ): ThreadMessagesPort {
   return {
+    async listHeldThreads(userId) {
+      return delivery().heldThreadIds(userId).mapErr(messageFailure);
+    },
     async listHeld(_userId, threadId) {
       return delivery().listHeld(threadId).mapErr(messageFailure);
     },

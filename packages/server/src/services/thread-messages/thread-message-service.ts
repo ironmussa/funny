@@ -52,6 +52,8 @@ interface ThreadRow {
   createdBy: string | null;
   runtime: string;
   acceptsThreadMessages: number;
+  source: string;
+  parentThreadId: string | null;
 }
 
 export interface ThreadMessageServiceDeps {
@@ -97,6 +99,20 @@ function receiverRefusal(receiver: ThreadRow, fromThreadId: string): string | nu
   return null;
 }
 
+/**
+ * Did one of the two threads start the other with `funny_spawn_thread`? A
+ * parent and the child it spawned talk without the owner's send, both ways:
+ * the owner already let the parent start that child with its prompt.
+ */
+function isSpawnPair(
+  a: Pick<ThreadRow, 'id' | 'source' | 'parentThreadId'>,
+  b: Pick<ThreadRow, 'id' | 'source' | 'parentThreadId'>,
+): boolean {
+  const spawnedBy = (child: typeof a, parent: typeof a) =>
+    child.source === 'agent-spawn' && child.parentThreadId === parent.id;
+  return spawnedBy(a, b) || spawnedBy(b, a);
+}
+
 const HOUR_MS = 60 * 60 * 1000;
 
 export function createThreadMessageService(deps: ThreadMessageServiceDeps) {
@@ -113,6 +129,8 @@ export function createThreadMessageService(deps: ThreadMessageServiceDeps) {
           createdBy: threads.createdBy,
           runtime: threads.runtime,
           acceptsThreadMessages: threads.acceptsThreadMessages,
+          source: threads.source,
+          parentThreadId: threads.parentThreadId,
         })
         .from(threads)
         .where(eq(threads.id, id)),
@@ -156,8 +174,9 @@ export function createThreadMessageService(deps: ThreadMessageServiceDeps) {
 
   return {
     /**
-     * Accept a message: stored `held`, or `delivering` when the receiver takes
-     * messages directly and the sender is not a sandbox thread.
+     * Accept a message: stored `held`, or `delivering` when the sender is not a
+     * sandbox thread and the receiver takes messages directly or is the
+     * sender's spawn parent or spawned child (`isSpawnPair`).
      */
     send(input: SendThreadMessageInput): ResultAsync<ThreadMessageRecord, ThreadMessageError> {
       const content = input.content.trim();
@@ -198,7 +217,9 @@ export function createThreadMessageService(deps: ThreadMessageServiceDeps) {
           ResultAsync.fromSafePromise(deps.sandboxThreadOfRunner(input.runnerId)).andThen(
             (bound) => {
               const fromSandbox = bound !== null || sender.runtime === 'sandbox';
-              const direct = receiver.acceptsThreadMessages === 1 && !fromSandbox;
+              const direct =
+                !fromSandbox &&
+                (receiver.acceptsThreadMessages === 1 || isSpawnPair(sender, receiver));
               return deps.store
                 .insert({
                   ownerId: sender.userId,

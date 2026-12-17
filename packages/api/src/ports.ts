@@ -864,6 +864,8 @@ export interface ProjectSecretsPort {
  * receiving thread; the port also checks the message belongs to it (404).
  */
 export interface ThreadMessagesPort {
+  /** The caller's threads that have a held message (the thread list marks them). */
+  listHeldThreads(userId: string): PortResult<string[]>;
   listHeld(userId: string, threadId: string): PortResult<ThreadMessage[]>;
   /** 409 when the message was already sent or discarded. */
   send(userId: string, threadId: string, messageId: string): PortResult<ThreadMessage>;

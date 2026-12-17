@@ -119,4 +119,14 @@ describe('thread message store', () => {
       '2026-11-30T10:00:00.000Z',
     );
   });
+
+  test("lists the owner's threads with a held message, each once", async () => {
+    const { store } = setup();
+    await store.insert({ ...message, state: 'held' });
+    await store.insert({ ...message, state: 'held' });
+    await store.insert({ ...message, toThreadId: 'c', state: 'delivering' });
+    await store.insert({ ...message, ownerId: 'user-2', toThreadId: 'd', state: 'held' });
+    expect((await store.heldReceiverIds('user-1'))._unsafeUnwrap()).toEqual(['b']);
+    expect((await store.heldReceiverIds('user-2'))._unsafeUnwrap()).toEqual(['d']);
+  });
 });

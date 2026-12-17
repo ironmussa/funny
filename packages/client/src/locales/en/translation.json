@@ -3141,7 +3141,8 @@
     "discard": "Discard",
     "send": "Send to the agent",
     "sendAgain": "Send again",
-    "directMenu": "Take messages from other threads directly"
+    "directMenu": "Take messages from other threads directly",
+    "heldIndicator": "A message from another thread is waiting for you to send or discard it"
   },
   "secretRequest": {
     "label": "Secret",

@@ -24,6 +24,7 @@ import {
   DASH,
   formatDurability,
   formatDurationOrDash,
+  formatScorer,
   formatShare,
   formatUsd,
   formatVersion,
@@ -100,7 +101,7 @@ function PeriodRow({
             const score = scoreByName.get(name);
             return (
               <td key={name} className="px-3 py-2 text-right tabular-nums">
-                {score ? formatShare(score.passed, score.scored) : DASH}
+                {formatScorer(score)}
               </td>
             );
           })}

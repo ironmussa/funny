@@ -70,7 +70,8 @@ interface GroupAccumulator {
   stepDurationsMs: number[];
   timeToMergeMs: number[];
   verdicts: Record<string, number>;
-  scorerTotals: Map<string, { scored: number; passed: number }>;
+  /** Per scorer: merged runs scored and passed, and the runs that did not merge, apart. */
+  scorerTotals: Map<string, ScorerTally>;
   /** Costs of the group's runs (implementing) or role threads (role) that have one. */
   costs: number[];
   /** Merged runs among those with a cost (implementing groups). */
@@ -104,6 +105,11 @@ export interface OutcomeExtras {
 export interface MergeOutcome {
   state: FactoryMergeState;
   signal: FactoryMergeSignal | null;
+}
+
+interface ScorerTally {
+  merged: { scored: number; passed: number };
+  notMerged: { scored: number; passed: number };
 }
 
 interface RoleAgentBucket {
@@ -302,10 +308,15 @@ function matchesImplementingEntry(
 function attributeScores(acc: GroupAccumulator, scores: readonly FactoryScoreRecord[]): void {
   for (const record of scores) {
     if (record.state !== 'scored' || record.passed === null) continue;
-    const bucket = acc.scorerTotals.get(record.scorerName) ?? { scored: 0, passed: 0 };
+    const tally = acc.scorerTotals.get(record.scorerName) ?? {
+      merged: { scored: 0, passed: 0 },
+      notMerged: { scored: 0, passed: 0 },
+    };
+    // A grade of a run that did not merge is never added into the merged share.
+    const bucket = record.gradedState === 'merged' ? tally.merged : tally.notMerged;
     bucket.scored += 1;
     if (record.passed) bucket.passed += 1;
-    acc.scorerTotals.set(record.scorerName, bucket);
+    acc.scorerTotals.set(record.scorerName, tally);
   }
 }
 
@@ -502,11 +513,14 @@ function scorerSummariesOf(acc: GroupAccumulator): FactoryScorerSummary[] | unde
   if (acc.scorerTotals.size === 0) return undefined;
   return [...acc.scorerTotals.entries()]
     .sort(([a], [b]) => a.localeCompare(b))
-    .map(([scorerName, { scored, passed }]) => ({
+    .map(([scorerName, { merged, notMerged }]) => ({
       scorerName,
-      scored,
-      passed,
-      passRate: scored > 0 ? passed / scored : null,
+      scored: merged.scored,
+      passed: merged.passed,
+      passRate: merged.scored > 0 ? merged.passed / merged.scored : null,
+      ...(notMerged.scored > 0 && {
+        notMerged: { ...notMerged, passRate: notMerged.passed / notMerged.scored },
+      }),
     }));
 }
 

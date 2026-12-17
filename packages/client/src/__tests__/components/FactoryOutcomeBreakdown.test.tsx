@@ -202,3 +202,35 @@ describe('FactoryOutcomeBreakdownTable merge durability (openspec factory-outcom
     expect(cells[1]).toHaveTextContent('—');
   });
 });
+
+describe('FactoryOutcomeBreakdownTable scores by graded outcome (openspec factory-outcomes-over-time)', () => {
+  test('shows merged and not-merged shares apart', () => {
+    const [first] = TWO_MODELS.groups;
+    render(
+      <FactoryOutcomeBreakdownTable
+        data={{
+          ...TWO_MODELS,
+          groups: [
+            {
+              ...first!,
+              scores: [
+                {
+                  scorerName: 'fixes-issue',
+                  scored: 10,
+                  passed: 8,
+                  passRate: 0.8,
+                  notMerged: { scored: 4, passed: 1, passRate: 0.25 },
+                },
+              ],
+            },
+          ],
+        }}
+        selection={{ windowDays: 30 }}
+        onSelectionChange={() => {}}
+      />,
+    );
+    expect(screen.getAllByTestId('factory-outcomes-row')[0]).toHaveTextContent(
+      '8/10 · not merged 1/4',
+    );
+  });
+});

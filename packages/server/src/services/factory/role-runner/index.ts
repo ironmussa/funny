@@ -12,6 +12,7 @@ export { createRoleRunner } from './role-runner.js';
 export type {
   RoleAnswer,
   RoleCheckpoint,
+  RolePoll,
   RoleRead,
   RoleRunner,
   RunRoleOptions,

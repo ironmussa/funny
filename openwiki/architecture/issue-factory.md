@@ -1219,9 +1219,16 @@ runs asynchronously against repository rubrics on the default branch.
 - Claims are atomic per `(run_id, scorer_name)` in `factory_scores` (`ON CONFLICT DO NOTHING`),
   sampling is deterministic from `(runId, scorerName)`, and daily scorer threads are capped per
   factory (`DEFAULT_DAILY_SCORER_CAP = 20`).
-- `landing`, `admission`, and `engine` do not import `scorers` (enforced by
-  `fitness:factory-modules`): a score never gates admission, review, or merge. Scores surface as
-  per-scorer pass columns in the outcome breakdown (`factory.outcomes`).
+- `landing` and `admission` do not import `scorers` (enforced by `fitness:factory-modules`): a
+  score never gates admission, review, or merge. `engine` imports it only for the watcher's
+  `scoring` phase (`engine/factory-scorer-sweep.ts` → `scorers/scorer-sweep.ts`, openspec
+  `factory-outcomes-over-time`, D7): one scoring thread per factory, none while the enabler's
+  account is paused, no concurrency slot; the thread id is stored on its claim and adopted after a
+  restart; a thread that cannot start or does not answer in 2 hours is a `failed` score, never
+  retried. A scorer declares the `outcomes` it grades (`merged` by default; `failed`, `stopped`,
+  `no_change` after 24 hours ended), runs of the last 14 days only, and a score is keyed by
+  `(run, scorer, graded_state)` (migration 188). Scores surface as per-scorer pass columns in
+  the outcome breakdown (`factory.outcomes`) and the series, merged and not merged apart.
 
 ## Outcome breakdown
 

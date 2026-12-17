@@ -39,11 +39,11 @@
 
 - [x] 5.1 Add `outcomes` to the scorer frontmatter schema and parser (default `merged`, an unknown value makes the scorer invalid); verify with parser tests and that the guide's sample still parses
 - [x] 5.2 Add `factory_scores.graded_state` and the unique index on (run, scorer, graded state) in both dialects, and take the graded state in the store's claim and reads; verify with store tests that a run gets one score per graded state and that old rows read as `merged`
-- [ ] 5.3 Store the scoring thread's id on the claimed row as soon as it starts, and add adoption of a claimed row's thread through `role-runner`; add `outcome` to the role inputs and the no-pull-request diff text; verify with `role-runner` tests for a restart between start and answer and for a run without a pull request
-- [ ] 5.4 Add the pure selection of the next run to score (merged, or ended for 24 hours in a declared outcome, inside the last 14 days, no row for that scorer and graded state); verify with tests for a run retried after 2 hours, a failed run that later merges, and a scorer without declared outcomes
-- [ ] 5.5 Add `engine/factory-scorer-sweep.ts` as a watcher tick phase: one scoring thread per factory, none during an account pause, sampling and the daily limit through `planScorerSweep`, a failed start recorded as a failed score; verify with sweep tests for two due runs, a paused enabler, a full concurrency limit and two server processes
-- [ ] 5.6 Split each scorer's totals into merged and not merged in `summarizeOutcomes`, `summarizeSeries` and the breakdown table; verify with the spec's 8-of-10 and 1-of-4 example and a component test
-- [ ] 5.7 Update `docs/guides/factory-scorers.md` (the `outcomes` field, a sample scorer for failed runs, when a run is graded) and the openwiki page; verify both samples pass the parser test
+- [x] 5.3 Store the scoring thread's id on the claimed row as soon as it starts, and add adoption of a claimed row's thread through `role-runner`; add `outcome` to the role inputs and the no-pull-request diff text; verify with `role-runner` tests for a restart between start and answer and for a run without a pull request
+- [x] 5.4 Add the pure selection of the next run to score (merged, or ended for 24 hours in a declared outcome, inside the last 14 days, no row for that scorer and graded state); verify with tests for a run retried after 2 hours, a failed run that later merges, and a scorer without declared outcomes
+- [x] 5.5 Add `engine/factory-scorer-sweep.ts` as a watcher tick phase: one scoring thread per factory, none during an account pause, sampling and the daily limit through `planScorerSweep`, a failed start recorded as a failed score; verify with sweep tests for two due runs, a paused enabler, a full concurrency limit and two server processes
+- [x] 5.6 Split each scorer's totals into merged and not merged in `summarizeOutcomes`, `summarizeSeries` and the breakdown table; verify with the spec's 8-of-10 and 1-of-4 example and a component test
+- [x] 5.7 Update `docs/guides/factory-scorers.md` (the `outcomes` field, a sample scorer for failed runs, when a run is graded) and the openwiki page; verify both samples pass the parser test
 
 ## 6. Integration checks
 

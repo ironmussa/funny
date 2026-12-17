@@ -3,6 +3,7 @@
  * factory-definition-and-measurement, factory-outcomes-over-time).
  */
 import type { FactoryDurabilityFigures } from '@funny/shared/contracts/factory-outcomes';
+import type { FactoryScorerSummary } from '@funny/shared/contracts/factory-scorers';
 
 import { formatActionDuration } from '@/lib/github-actions';
 
@@ -44,4 +45,15 @@ export function formatDurability(durability: FactoryDurabilityFigures | undefine
   if (durability.followUp) parts.push(`${durability.followUp} follow-up`);
   if (durability.watching) parts.push(`${durability.watching} watching`);
   return parts.join(' · ');
+}
+
+/**
+ * A scorer's passing runs: `8/10` over merged runs, and the runs that did not
+ * merge apart (`· not merged 1/4`), never added together.
+ */
+export function formatScorer(summary: FactoryScorerSummary | undefined): string {
+  if (!summary) return DASH;
+  const merged = summary.scored > 0 ? `${summary.passed}/${summary.scored}` : DASH;
+  if (!summary.notMerged) return merged;
+  return `${merged} · not merged ${summary.notMerged.passed}/${summary.notMerged.scored}`;
 }

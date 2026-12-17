@@ -129,6 +129,7 @@ export const MODULES: ModuleTable = {
       'settings',
       'roles',
       'durability',
+      'scorers',
     ],
     db: true,
     services: ['*'],

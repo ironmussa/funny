@@ -73,7 +73,7 @@ describe('FactoryOutcomeSeriesTable', () => {
     expect(first).toHaveTextContent('70% (7/10)');
     expect(first).toHaveTextContent('$2.00');
     expect(first).toHaveTextContent('5/7');
-    expect(first).toHaveTextContent('75% (3/4)');
+    expect(first).toHaveTextContent('3/4');
     expect(first).toHaveTextContent('aaaa111');
     expect(screen.getByTestId('factory-outcome-series-empty-2026-12-07')).toBeInTheDocument();
     expect(screen.getByTestId('factory-outcome-series-open-2026-12-14')).toBeInTheDocument();

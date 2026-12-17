@@ -22,6 +22,7 @@ import {
   DASH,
   formatDurability,
   formatDurationOrDash,
+  formatScorer,
   formatUsd,
   formatVersion,
 } from './outcome-format';
@@ -151,7 +152,7 @@ function OutcomeGroupRow({
         const summary = scoreByName.get(name);
         return (
           <td key={name} className="px-3 py-2 text-right tabular-nums">
-            {summary && summary.scored > 0 ? `${summary.passed}/${summary.scored}` : DASH}
+            {formatScorer(summary)}
           </td>
         );
       })}

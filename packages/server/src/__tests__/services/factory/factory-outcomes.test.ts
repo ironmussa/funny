@@ -502,3 +502,40 @@ describe('summarizeOutcomes merge durability (openspec factory-outcomes-over-tim
     expect(group!.durability).toBeUndefined();
   });
 });
+
+describe('summarizeOutcomes scores by graded outcome (openspec factory-outcomes-over-time)', () => {
+  test('8 of 10 merged runs and 1 of 4 failed runs, never added together', () => {
+    const merged = Array.from({ length: 10 }, (_, i) => makeRun({ id: `m${i}` }));
+    const failed = Array.from({ length: 4 }, (_, i) => makeRun({ id: `f${i}`, state: 'failed' }));
+    const score = (runId: string, passed: boolean, gradedState: 'merged' | 'failed') => ({
+      id: `s-${runId}`,
+      runId,
+      factoryId: 'f',
+      scorerName: 'fixes-issue',
+      scorerCommit: null,
+      state: 'scored' as const,
+      label: passed ? 'fixed' : 'not-fixed',
+      score: passed ? 1 : 0,
+      passed,
+      rationale: null,
+      threadId: null,
+      gradedState,
+      createdAt: '',
+      scoredAt: null,
+    });
+    const scores = new Map([
+      ...merged.map((run, i) => [run.id, [score(run.id, i < 8, 'merged')]] as const),
+      ...failed.map((run, i) => [run.id, [score(run.id, i < 1, 'failed')]] as const),
+    ]);
+    const [group] = summarizeOutcomes([...merged, ...failed], new Map(), 30, NOW, scores).groups;
+    expect(group!.scores).toEqual([
+      {
+        scorerName: 'fixes-issue',
+        scored: 10,
+        passed: 8,
+        passRate: 0.8,
+        notMerged: { scored: 4, passed: 1, passRate: 0.25 },
+      },
+    ]);
+  });
+});

@@ -7,7 +7,7 @@ import { GitHubSortMenu } from '@/components/review-pane/GitHubSortMenu';
 import { Button } from '@/components/ui/button';
 import { FilterMenu, type MultiSelectOption } from '@/components/ui/filter-menu';
 
-export type IssueState = 'open' | 'closed';
+export type IssueState = 'open' | 'closed' | 'all';
 
 /** The Issues panel's filters, as on GitHub's issue list. Values are what GitHub's search takes. */
 export interface IssueFilterState {
@@ -41,7 +41,7 @@ export function hasActiveIssueFilters(f: IssueFilterState): boolean {
   return f.search.trim() !== '' || LIST_KEYS.some((key) => f[key].length > 0);
 }
 
-const STATE_KEYS: IssueState[] = ['open', 'closed'];
+const STATE_KEYS: IssueState[] = ['open', 'closed', 'all'];
 
 /** GitHub's issue type color names → a theme status color for the dot. */
 const TYPE_DOT_CLASS = new Map([
@@ -126,7 +126,11 @@ export function IssueFilterBar({
   });
 
   const stateLabel = (s: IssueState): string =>
-    s === 'open' ? t('issues.open', 'Open') : t('issues.closed', 'Closed');
+    ({
+      open: t('issues.open', 'Open'),
+      closed: t('issues.closed', 'Closed'),
+      all: t('issues.all', 'All'),
+    })[s];
   const sortLabel = (key: PRSortKey): string =>
     ({
       newest: t('review.issues.sort.newest', 'Newest'),

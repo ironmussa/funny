@@ -2044,6 +2044,7 @@
     "title": "GitHub Issues",
     "open": "Abertos",
     "closed": "Fechados",
+    "all": "Todas",
     "noIssues": "Nenhuma issue encontrada",
     "viewOnGithub": "Ver no GitHub",
     "selectIssue": "Selecionar #{{number}}",

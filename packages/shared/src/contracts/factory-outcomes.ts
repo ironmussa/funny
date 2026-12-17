@@ -12,6 +12,11 @@
 
 import { z } from 'zod';
 
+import {
+  factoryOutcomePeriodSchema,
+  MAX_OUTCOME_PERIODS,
+  type FactoryOutcomePeriod,
+} from './factory-outcome-periods.js';
 import type { FactoryScorerSummary } from './factory-scorers.js';
 import type { FactoryFlowSource } from './factory.js';
 
@@ -21,12 +26,65 @@ export const factoryOutcomesWindowSchema = z.union([z.literal(7), z.literal(30),
 
 export type FactoryOutcomesWindow = z.infer<typeof factoryOutcomesWindowSchema>;
 
-export const factoryOutcomesInputSchema = z.object({
-  projectId: z.string().min(1),
-  windowDays: factoryOutcomesWindowSchema.default(30),
+/** An ISO date (`2026-12-07`) or date-time naming any instant inside the period. */
+const periodStartSchema = z.string().refine((value) => Number.isFinite(Date.parse(value)), {
+  message: 'start must be an ISO date',
 });
 
-export type FactoryOutcomesInput = z.infer<typeof factoryOutcomesInputSchema>;
+/**
+ * The breakdown over a rolling window (`windowDays`, 30 by default) or over
+ * one calendar period (`period` and `start`, openspec
+ * factory-outcomes-over-time); never both.
+ */
+export const factoryOutcomesInputSchema = z
+  .object({
+    projectId: z.string().min(1),
+    windowDays: factoryOutcomesWindowSchema.optional(),
+    period: factoryOutcomePeriodSchema.optional(),
+    start: periodStartSchema.optional(),
+  })
+  .superRefine((input, ctx) => {
+    if (input.windowDays !== undefined && (input.period || input.start)) {
+      ctx.addIssue({ code: 'custom', message: 'Ask for a window or a period, not both' });
+    }
+    if ((input.period === undefined) !== (input.start === undefined)) {
+      ctx.addIssue({ code: 'custom', message: 'A period needs its start, and a start its period' });
+    }
+  });
+
+export type FactoryOutcomesInput = z.input<typeof factoryOutcomesInputSchema>;
+
+/** What the breakdown covers: a rolling window, or one calendar period. */
+export type FactoryOutcomesSelection =
+  | { windowDays: FactoryOutcomesWindow }
+  | { period: FactoryOutcomePeriod; start: string };
+
+/** The selection an input names (a window of 30 days when it names none). */
+export function outcomesSelectionOf(input: {
+  windowDays?: FactoryOutcomesWindow;
+  period?: FactoryOutcomePeriod;
+  start?: string;
+}): FactoryOutcomesSelection {
+  if (input.period && input.start) return { period: input.period, start: input.start };
+  return { windowDays: input.windowDays ?? 30 };
+}
+
+export const factoryOutcomeSeriesInputSchema = z
+  .object({
+    projectId: z.string().min(1),
+    period: factoryOutcomePeriodSchema,
+    count: z.number().int().min(1),
+  })
+  .superRefine((input, ctx) => {
+    if (input.count > MAX_OUTCOME_PERIODS[input.period]) {
+      ctx.addIssue({
+        code: 'custom',
+        message: `At most ${MAX_OUTCOME_PERIODS[input.period]} periods of a ${input.period}`,
+      });
+    }
+  });
+
+export type FactoryOutcomeSeriesInput = z.infer<typeof factoryOutcomeSeriesInputSchema>;
 
 /** One row of the outcome breakdown: a (step, provider, model, flow version) group. */
 export interface FactoryOutcomeGroup {
@@ -94,8 +152,56 @@ export interface FactoryOutcomeGroup {
   scores?: FactoryScorerSummary[];
 }
 
+/** The run-level figures of a set of runs: one period of a series. */
+export interface FactoryOutcomeFigures {
+  runs: number;
+  mergedRuns: number;
+  firstReviewPassed: number;
+  firstReviewTotal: number;
+  firstReviewPassRate: number | null;
+  meanAgentFixes: number | null;
+  ciRedRounds: number;
+  medianTimeToMergeMs: number | null;
+  costTotalUsd: number | null;
+  costMeanUsd: number | null;
+  costPerMergedRunUsd: number | null;
+  withCost: number;
+  meanPersonWaits: number | null;
+  medianPersonWaitMs: number | null;
+  mergedWithoutPerson: number | null;
+  personWaitRuns: number;
+  scores?: FactoryScorerSummary[];
+}
+
+/** One calendar period of a series (openspec factory-outcomes-over-time, D3). */
+export interface FactoryOutcomePeriodRow {
+  /** Inclusive start and exclusive end, ISO date-times in UTC. */
+  start: string;
+  end: string;
+  /** No run started in it: `figures` is null, never zeros. */
+  empty: boolean;
+  /**
+   * Its figures can still change: it is the current period, one of its runs
+   * has not ended, or one of its merges is still watched.
+   */
+  open: boolean;
+  figures: FactoryOutcomeFigures | null;
+  /** The flow versions and the implementing models (`provider/model`) that ran in it. */
+  flowVersions: string[];
+  models: string[];
+}
+
+export interface FactoryOutcomeSeriesResponse {
+  period: FactoryOutcomePeriod;
+  /** Oldest first, ending with the current period. */
+  periods: FactoryOutcomePeriodRow[];
+}
+
 export interface FactoryOutcomesResponse {
-  windowDays: FactoryOutcomesWindow;
+  /** The rolling window it covers; null when it covers one calendar period (`range`). */
+  windowDays: FactoryOutcomesWindow | null;
+  /** The calendar period it covers, when asked for one. */
+  range?: { period: FactoryOutcomePeriod; start: string; end: string };
   /** Total runs of the factory in the window (regardless of grouping). */
   totalRuns: number;
   groups: FactoryOutcomeGroup[];

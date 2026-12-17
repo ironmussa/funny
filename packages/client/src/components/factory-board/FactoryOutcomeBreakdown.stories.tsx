@@ -73,8 +73,8 @@ const TWO_MODELS_DATA: FactoryOutcomesResponse = {
 export const TwoModels: Story = {
   args: {
     data: TWO_MODELS_DATA,
-    windowDays: 30,
-    onWindowChange: () => {},
+    selection: { windowDays: 30 },
+    onSelectionChange: () => {},
   },
   play: async ({ canvasElement }) => {
     const canvas = within(canvasElement);
@@ -85,8 +85,8 @@ export const TwoModels: Story = {
 export const EmptyWindow: Story = {
   args: {
     data: { windowDays: 7, totalRuns: 0, groups: [] },
-    windowDays: 7,
-    onWindowChange: () => {},
+    selection: { windowDays: 7 },
+    onSelectionChange: () => {},
   },
   play: async ({ canvasElement }) => {
     const canvas = within(canvasElement);
@@ -117,8 +117,8 @@ export const WithCost: Story = {
             },
       ),
     },
-    windowDays: 30,
-    onWindowChange: () => {},
+    selection: { windowDays: 30 },
+    onSelectionChange: () => {},
   },
   play: async ({ canvasElement }) => {
     const canvas = within(canvasElement);

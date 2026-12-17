@@ -1263,6 +1263,30 @@ the factory view's analytics layout (`FactoryOutcomeBreakdown.tsx`):
   on beside the merged runs. A group whose runs have no record at all shows them as not
   recorded.
 
+### Figures per period (openspec `factory-outcomes-over-time`, D3)
+
+- **`factory.outcomes`** takes either `windowDays` (7, 30 or 90; 30 by default) or `period`
+  (`week` | `month`) with `start` (any instant inside the period), never both
+  (`factoryOutcomesInputSchema`, `outcomesSelectionOf`). For a period the response has
+  `windowDays: null` and `range`.
+- **`factory.outcomeSeries`** (`{ projectId, period, count }`, at most 26 weeks or 12 months,
+  `projectProcedure('view')`, the caller's own factory) answers one row per period, oldest first,
+  ending with the current one (`readFactoryOutcomeSeries` → the pure `summarizeSeries`).
+- **Bucket rule:** a run belongs to the period it **started** in, an ISO week from Monday or a
+  calendar month, both in UTC (`@funny/shared/contracts/factory-outcome-periods`). A run that
+  failed has no merge time, and a period's figures must include its failures; the rolling windows
+  select by start time too. Each period is summed with the same per-run arithmetic as an
+  implementing group of the breakdown (`summarizeRunSet`), and names the flow versions and the
+  implementing models that ran in it. A period without runs is present with `empty: true` and
+  `figures: null`, never zeros.
+- **Open mark:** a period is `open` while it is the current period, while any of its runs has not
+  ended, or while any of its merges is still inside its durability watch; its figures are shown
+  with the mark.
+- **Client:** the breakdown's window selector offers Week and Month with a period picker
+  (`OutcomeSelectionPicker`), and the factory analytics show an "Over time" table
+  (`FactoryOutcomeSeries`) with the open badge. Nothing is stored per period: the series is
+  computed at read.
+
 ## Gate outcomes (harness audit)
 
 Openspec `factory-gate-outcomes`. The outcome breakdown above compares agent configurations; this

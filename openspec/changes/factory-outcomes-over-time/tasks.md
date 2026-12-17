@@ -17,12 +17,12 @@
 
 ## 3. Figures per period
 
-- [ ] 3.1 Extend the `factory-outcomes` contract: the `outcomes` input takes either `windowDays` or `{ period, start }`, and add the `outcomeSeries` input (`period`, `count` up to 26 weeks or 12 months) and response (per period: figures, flow versions, models, `empty`, `open`); verify it type-checks from the client and the server and that an input with both a window and a period is refused
-- [ ] 3.2 Add pure period helpers (ISO week from Monday and calendar month, in UTC, from `startedAt`) in `@funny/shared`; verify with tests for a Sunday-to-Tuesday run, a year boundary and a week that spans two months
-- [ ] 3.3 Change the outcomes reader's cutoff to a `[from, to)` range and add `summarizeSeries`, reusing the per-run arithmetic of `summarizeOutcomes`; verify with tests for three months with an empty middle one, two flow versions in one period, and each cause of an open period
-- [ ] 3.4 Add the `factory.outcomeSeries` procedure and the period input of `factory.outcomes` with `projectProcedure('view')`, answering only the caller's own factory; verify with port tests for a member and for a user without a role (404)
-- [ ] 3.5 Add the `data/factory/` queries and hooks, the week and month options with a period picker on the breakdown, and the "Over time" table with the open badge; verify with component tests and stories for a series with an empty and an open period
-- [ ] 3.6 Document the series, the bucket rule and the open mark in the openwiki page; verify the section names both procedures
+- [x] 3.1 Extend the `factory-outcomes` contract: the `outcomes` input takes either `windowDays` or `{ period, start }`, and add the `outcomeSeries` input (`period`, `count` up to 26 weeks or 12 months) and response (per period: figures, flow versions, models, `empty`, `open`); verify it type-checks from the client and the server and that an input with both a window and a period is refused
+- [x] 3.2 Add pure period helpers (ISO week from Monday and calendar month, in UTC, from `startedAt`) in `@funny/shared`; verify with tests for a Sunday-to-Tuesday run, a year boundary and a week that spans two months
+- [x] 3.3 Change the outcomes reader's cutoff to a `[from, to)` range and add `summarizeSeries`, reusing the per-run arithmetic of `summarizeOutcomes`; verify with tests for three months with an empty middle one, two flow versions in one period, and each cause of an open period
+- [x] 3.4 Add the `factory.outcomeSeries` procedure and the period input of `factory.outcomes` with `projectProcedure('view')`, answering only the caller's own factory; verify with port tests for a member and for a user without a role (404)
+- [x] 3.5 Add the `data/factory/` queries and hooks, the week and month options with a period picker on the breakdown, and the "Over time" table with the open badge; verify with component tests and stories for a series with an empty and an open period
+- [x] 3.6 Document the series, the bucket rule and the open mark in the openwiki page; verify the section names both procedures
 
 ## 4. Merge durability
 

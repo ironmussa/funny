@@ -15,10 +15,13 @@
 
 import type { FactoryReviewVerdict, FactoryStepTiming } from '@funny/shared/contracts/factory';
 import type { FactoryGateOutcomeRecord } from '@funny/shared/contracts/factory-gate-outcomes';
-import type {
-  FactoryOutcomeGroup,
-  FactoryOutcomesResponse,
-  FactoryOutcomesWindow,
+import type { FactoryOutcomePeriod } from '@funny/shared/contracts/factory-outcome-periods';
+import {
+  FACTORY_OUTCOMES_WINDOWS,
+  type FactoryOutcomeFigures,
+  type FactoryOutcomeGroup,
+  type FactoryOutcomesResponse,
+  type FactoryOutcomesWindow,
 } from '@funny/shared/contracts/factory-outcomes';
 import type {
   FactoryScoreRecord,
@@ -86,6 +89,8 @@ export interface OutcomeExtras {
   threadCosts?: ReadonlyMap<string, number>;
   /** Each run's gate outcome records, for the waits for a person. */
   gateRecords?: ReadonlyMap<string, readonly FactoryGateOutcomeRecord[]>;
+  /** Merged runs whose durability watch is still running: their period stays open. */
+  watchingRunIds?: ReadonlySet<string>;
 }
 
 interface RoleAgentBucket {
@@ -110,7 +115,8 @@ function medianOf(values: readonly number[]): number | null {
   return (sorted[middle - 1]! + sorted[middle]!) / 2;
 }
 
-function flowVersionOf(run: OutcomeRun): string | null {
+/** The version key of the flow a run executed (`flowCommit` or `flowBuildVersion`). */
+export function flowVersionOf(run: OutcomeRun): string | null {
   if (run.flowSource === 'repository') return run.flowCommit;
   if (run.flowSource === 'built-in') return run.flowBuildVersion;
   return run.flowCommit ?? run.flowBuildVersion ?? null;
@@ -157,7 +163,7 @@ function getOrCreateGroup(
   return created;
 }
 
-function implementingStepOf(run: OutcomeRun) {
+export function implementingStepOf(run: OutcomeRun) {
   if (run.stepOptions.length === 0) return null;
   return (
     run.stepOptions.find((entry) => entry.stepId === 'implement') ??
@@ -522,26 +528,61 @@ function toOutcomeGroup(acc: GroupAccumulator): FactoryOutcomeGroup {
   return group;
 }
 
+/** One calendar period the breakdown covers instead of a rolling window. */
+export interface OutcomeRange {
+  period: FactoryOutcomePeriod;
+  /** Inclusive start and exclusive end, ms UTC. */
+  from: number;
+  to: number;
+}
+
+function isWindow(
+  selection: FactoryOutcomesWindow | OutcomeRange,
+): selection is FactoryOutcomesWindow {
+  return FACTORY_OUTCOMES_WINDOWS.some((days) => days === selection);
+}
+
+function inSelection(
+  run: OutcomeRun,
+  selection: FactoryOutcomesWindow | OutcomeRange,
+  now: number,
+): boolean {
+  const started = Date.parse(run.startedAt);
+  if (!Number.isFinite(started)) return false;
+  if (isWindow(selection)) {
+    return started >= now - selection * DAY_MS && started <= now;
+  }
+  return started >= selection.from && started < selection.to;
+}
+
+function emptyResponse(selection: FactoryOutcomesWindow | OutcomeRange): FactoryOutcomesResponse {
+  if (isWindow(selection)) return { windowDays: selection, totalRuns: 0, groups: [] };
+  return {
+    windowDays: null,
+    range: {
+      period: selection.period,
+      start: new Date(selection.from).toISOString(),
+      end: new Date(selection.to).toISOString(),
+    },
+    totalRuns: 0,
+    groups: [],
+  };
+}
+
 export function summarizeOutcomes(
   runs: readonly OutcomeRun[],
   timingsByRun: ReadonlyMap<string, readonly FactoryStepTiming[]>,
-  windowDays: FactoryOutcomesWindow,
+  selection: FactoryOutcomesWindow | OutcomeRange,
   now: number = Date.now(),
   scoresByRun?: ReadonlyMap<string, readonly FactoryScoreRecord[]>,
   extras: OutcomeExtras = {},
 ): FactoryOutcomesResponse {
-  const cutoff = now - windowDays * DAY_MS;
-  const inWindow = runs.filter((run) => {
-    const started = Date.parse(run.startedAt);
-    return Number.isFinite(started) && started >= cutoff && started <= now;
-  });
-
-  if (inWindow.length === 0) {
-    return { windowDays, totalRuns: 0, groups: [] };
-  }
+  const selected = runs.filter((run) => inSelection(run, selection, now));
+  const empty = emptyResponse(selection);
+  if (selected.length === 0) return empty;
 
   const groups = new Map<string, GroupAccumulator>();
-  for (const run of inWindow) {
+  for (const run of selected) {
     const timings = timingsByRun.get(run.id) ?? [];
     const runScores = scoresByRun?.get(run.id) ?? [];
     const flowVersion = flowVersionOf(run);
@@ -553,8 +594,43 @@ export function summarizeOutcomes(
   }
 
   return {
-    windowDays,
-    totalRuns: inWindow.length,
+    ...empty,
+    totalRuns: selected.length,
     groups: [...groups.values()].map(toOutcomeGroup).sort(compareGroups),
+  };
+}
+
+/**
+ * The run-level figures of a set of runs taken as one group (a period of a
+ * series, openspec factory-outcomes-over-time D3), with the same per-run
+ * arithmetic as an implementing group of the breakdown. Null for no runs.
+ */
+export function summarizeRunSet(
+  runs: readonly OutcomeRun[],
+  scoresByRun?: ReadonlyMap<string, readonly FactoryScoreRecord[]>,
+  extras: OutcomeExtras = {},
+): FactoryOutcomeFigures | null {
+  if (runs.length === 0) return null;
+  const acc = getOrCreateGroup(new Map(), '', null, null, null, null, false);
+  for (const run of runs) {
+    acc.runIds.add(run.id);
+    attributeImplementingRun(acc, run, extras.runCosts?.get(run.id) ?? null);
+    attributePersonWaits(acc, run, extras.gateRecords?.get(run.id) ?? []);
+    attributeScores(acc, scoresByRun?.get(run.id) ?? []);
+  }
+  const implementing = implementingFigures(acc);
+  const scores = scorerSummariesOf(acc);
+  return {
+    runs: acc.runIds.size,
+    mergedRuns: acc.mergedRuns,
+    firstReviewPassed: acc.firstReviewPassed,
+    firstReviewTotal: acc.firstReviewTotal,
+    firstReviewPassRate: implementing.firstReviewPassRate,
+    meanAgentFixes: implementing.meanAgentFixes,
+    ciRedRounds: acc.ciRedRounds,
+    medianTimeToMergeMs: implementing.medianTimeToMergeMs,
+    ...costFigures(acc),
+    ...personWaitFigures(acc),
+    ...(scores && { scores }),
   };
 }

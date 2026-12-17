@@ -4,17 +4,29 @@
  * @domain type: repository
  * @domain layer: infrastructure
  *
- * Reads a factory's runs and step timings over a rolling window and computes
- * its outcome breakdown (openspec factory-definition-and-measurement, D1).
+ * Reads a factory's runs, step timings, scores, costs and gate records over a
+ * rolling window or a range of calendar periods, and computes its outcome
+ * breakdown (openspec factory-definition-and-measurement, D1) or its series
+ * per period (openspec factory-outcomes-over-time, D3).
  */
 
+import type { FactoryStepTiming } from '@funny/shared/contracts/factory';
+import {
+  lastPeriods,
+  MAX_OUTCOME_PERIODS,
+  periodRangeOf,
+  type FactoryOutcomePeriod,
+} from '@funny/shared/contracts/factory-outcome-periods';
 import type {
+  FactoryOutcomeSeriesResponse,
   FactoryOutcomesResponse,
+  FactoryOutcomesSelection,
   FactoryOutcomesWindow,
 } from '@funny/shared/contracts/factory-outcomes';
+import type { FactoryScoreRecord } from '@funny/shared/contracts/factory-scorers';
 import { internal, type DomainError } from '@funny/shared/errors';
-import { and, eq, gte } from 'drizzle-orm';
-import { ResultAsync } from 'neverthrow';
+import { and, eq, gte, lt } from 'drizzle-orm';
+import { okAsync, ResultAsync } from 'neverthrow';
 
 import { db } from '../../../db/index.js';
 import { factoryRuns } from '../../../db/schema.js';
@@ -29,59 +41,124 @@ import {
   type FactoryRunView,
 } from '../runs/index.js';
 import { createFactoryScoresRepository } from '../scorers/index.js';
-import { summarizeOutcomes, type OutcomeExtras } from './summarize-outcomes.js';
+import { summarizeOutcomes, type OutcomeExtras, type OutcomeRange } from './summarize-outcomes.js';
+import { summarizeSeries } from './summarize-series.js';
 
 const DAY_MS = 24 * 60 * 60 * 1000;
 
 const dbError = (message: string) => (cause: unknown) =>
   internal(`${message}: ${cause instanceof Error ? cause.message : String(cause)}`);
 
-/**
- * Compute the outcome breakdown for one factory over the last `windowDays`
- * days. Reads every run of the factory in the window directly from storage,
- * independent of run-list filters or pagination.
- */
-export function readFactoryOutcomes(
+/** Everything the breakdown and the series read besides the runs. */
+interface RunFacts {
+  timingsByRun: Map<string, FactoryStepTiming[]>;
+  scoresByRun: Map<string, FactoryScoreRecord[]>;
+  extras: OutcomeExtras;
+}
+
+/** A factory's runs that started in `[from, to)`. */
+function runsStartedIn(
   factoryId: string,
-  windowDays: FactoryOutcomesWindow,
-  now: number = Date.now(),
-): ResultAsync<FactoryOutcomesResponse, DomainError> {
-  const cutoffIso = new Date(now - windowDays * DAY_MS).toISOString();
+  from: number,
+  to: number,
+): ResultAsync<FactoryRunView[], DomainError> {
   return ResultAsync.fromPromise(
     db
       .select()
       .from(factoryRuns)
-      .where(and(eq(factoryRuns.factoryId, factoryId), gte(factoryRuns.startedAt, cutoffIso))),
-    dbError('Failed to read factory runs for outcomes'),
-  ).andThen((rows) => {
-    const runs = rows.map(toView);
-    if (runs.length === 0) {
-      return ResultAsync.fromSafePromise(
-        Promise.resolve<FactoryOutcomesResponse>({
-          windowDays,
-          totalRuns: 0,
-          groups: [],
-        }),
-      );
-    }
-    const runIds = runs.map((run) => run.id);
-    const scoresRepo = createFactoryScoresRepository();
-    return ResultAsync.combine([
-      stepTimingsFor(runIds, dbError('Failed to read step timings for outcomes')),
-      scoresRepo
-        .listForRuns(runIds)
-        .mapErr((e) => internal(`Failed to read factory scores for outcomes: ${e.message}`)),
-      costExtrasOf(runs),
-      readGateOutcomesForRuns(runIds).mapErr((e) =>
-        internal(`Failed to read gate outcomes for outcomes: ${e.message}`),
+      .where(
+        and(
+          eq(factoryRuns.factoryId, factoryId),
+          gte(factoryRuns.startedAt, new Date(from).toISOString()),
+          lt(factoryRuns.startedAt, new Date(to).toISOString()),
+        ),
       ),
-    ]).map(([timingsByRun, scoresByRun, extras, gateRecords]) =>
-      summarizeOutcomes(runs, timingsByRun, windowDays, now, scoresByRun, {
+    dbError('Failed to read factory runs for outcomes'),
+  ).map((rows) => rows.map(toView));
+}
+
+function factsOf(runs: readonly FactoryRunView[]): ResultAsync<RunFacts, DomainError> {
+  if (runs.length === 0) {
+    return okAsync({ timingsByRun: new Map(), scoresByRun: new Map(), extras: {} });
+  }
+  const runIds = runs.map((run) => run.id);
+  return ResultAsync.combine([
+    stepTimingsFor(runIds, dbError('Failed to read step timings for outcomes')),
+    createFactoryScoresRepository()
+      .listForRuns(runIds)
+      .mapErr((e) => internal(`Failed to read factory scores for outcomes: ${e.message}`)),
+    costExtrasOf(runs),
+    readGateOutcomesForRuns(runIds).mapErr((e) =>
+      internal(`Failed to read gate outcomes for outcomes: ${e.message}`),
+    ),
+  ]).map(([timingsByRun, scoresByRun, extras, gateRecords]) => ({
+    timingsByRun,
+    scoresByRun,
+    extras: { ...extras, gateRecords },
+  }));
+}
+
+/**
+ * Compute the outcome breakdown for one factory over the last `windowDays`
+ * days or over one calendar period. Reads every run of the factory that
+ * started in it directly from storage, independent of run-list filters or
+ * pagination.
+ */
+export function readFactoryOutcomes(
+  factoryId: string,
+  selection: FactoryOutcomesSelection,
+  now: number = Date.now(),
+): ResultAsync<FactoryOutcomesResponse, DomainError> {
+  const bounds = boundsOf(selection, now);
+  return runsStartedIn(factoryId, bounds.from, bounds.to).andThen((runs) =>
+    factsOf(runs).map(({ timingsByRun, scoresByRun, extras }) =>
+      summarizeOutcomes(runs, timingsByRun, bounds.summary, now, scoresByRun, extras),
+    ),
+  );
+}
+
+/** The start times a selection reads, and what `summarizeOutcomes` filters by. */
+interface SelectionBounds {
+  from: number;
+  to: number;
+  summary: FactoryOutcomesWindow | OutcomeRange;
+}
+
+function boundsOf(selection: FactoryOutcomesSelection, now: number): SelectionBounds {
+  if ('period' in selection) {
+    const range = periodRangeOf(selection.period, Date.parse(selection.start));
+    return { ...range, summary: { period: selection.period, ...range } };
+  }
+  // A window ends now; the upper bound only keeps a clock skew from dropping a run.
+  return {
+    from: now - selection.windowDays * DAY_MS,
+    to: now + DAY_MS,
+    summary: selection.windowDays,
+  };
+}
+
+/** The factory's figures for each of the last `count` weeks or months, oldest first. */
+export function readFactoryOutcomeSeries(
+  factoryId: string,
+  period: FactoryOutcomePeriod,
+  count: number,
+  now: number = Date.now(),
+  watchingRunIds?: (runIds: string[]) => ResultAsync<Set<string>, DomainError>,
+): ResultAsync<FactoryOutcomeSeriesResponse, DomainError> {
+  const ranges = lastPeriods(period, Math.min(count, MAX_OUTCOME_PERIODS[period]), now);
+  const from = ranges[0]!.from;
+  const to = ranges[ranges.length - 1]!.to;
+  return runsStartedIn(factoryId, from, to).andThen((runs) =>
+    ResultAsync.combine([
+      factsOf(runs),
+      watchingRunIds ? watchingRunIds(runs.map((run) => run.id)) : okAsync(new Set<string>()),
+    ]).map(([{ scoresByRun, extras }, watching]) =>
+      summarizeSeries(runs, period, ranges, now, scoresByRun, {
         ...extras,
-        gateRecords,
+        watchingRunIds: watching,
       }),
-    );
-  });
+    ),
+  );
 }
 
 const ENDED: ReadonlySet<string> = new Set(TERMINAL_STATES);

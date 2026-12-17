@@ -102,9 +102,11 @@ import type {
   FactoryLaneBranchesResult,
   SetFactoryLaneBranchesInput,
 } from '@funny/shared/contracts/factory-lane-branches';
+import type { FactoryOutcomePeriod } from '@funny/shared/contracts/factory-outcome-periods';
 import type {
+  FactoryOutcomeSeriesResponse,
   FactoryOutcomesResponse,
-  FactoryOutcomesWindow,
+  FactoryOutcomesSelection,
 } from '@funny/shared/contracts/factory-outcomes';
 import type {
   ConnectExistingGithubAppBody,
@@ -547,12 +549,19 @@ export interface FactoryPort {
   ): PortResult<FactorySettings>;
   /** Newest first; empty when there is no factory. */
   runs(userId: string, projectId: string): PortResult<FactoryRun[]>;
-  /** Outcome breakdown grouped by step, agent and flow version over a rolling window. */
+  /** Outcome breakdown grouped by step, agent and flow version over a rolling window or one period. */
   outcomes(
     userId: string,
     projectId: string,
-    windowDays: FactoryOutcomesWindow,
+    selection: FactoryOutcomesSelection,
   ): PortResult<FactoryOutcomesResponse>;
+  /** The factory's figures for each of the last `count` weeks or months, oldest first. */
+  outcomeSeries(
+    userId: string,
+    projectId: string,
+    period: FactoryOutcomePeriod,
+    count: number,
+  ): PortResult<FactoryOutcomeSeriesResponse>;
   /** Declared gates (`approval` steps) opened on one run of the caller's factory. */
   gates(userId: string, projectId: string, runId: string): PortResult<FactoryGateAnswer[]>;
   /** Answer an open declared gate (`approval` step) from the member's browser session. */

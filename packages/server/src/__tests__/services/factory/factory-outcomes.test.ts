@@ -394,7 +394,7 @@ describe('readFactoryOutcomes', () => {
       })
       .run();
 
-    const result = (await readFactoryOutcomes('f1', 30))._unsafeUnwrap();
+    const result = (await readFactoryOutcomes('f1', { windowDays: 30 }))._unsafeUnwrap();
     expect(result.totalRuns).toBe(1);
     expect(result.groups).toHaveLength(1);
     expect(result.groups[0]).toMatchObject({

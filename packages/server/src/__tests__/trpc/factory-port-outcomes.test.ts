@@ -84,7 +84,7 @@ describe('factoryPort.outcomes', () => {
       })
     )._unsafeUnwrap();
 
-    const result = (await factoryPort.outcomes('alice', 'p1', 30))._unsafeUnwrap();
+    const result = (await factoryPort.outcomes('alice', 'p1', { windowDays: 30 }))._unsafeUnwrap();
     expect(result.windowDays).toBe(30);
     expect(result.totalRuns).toBe(2);
     expect(result.groups).toHaveLength(1);
@@ -99,8 +99,39 @@ describe('factoryPort.outcomes', () => {
   });
 
   test('returns 404 to a user without a role on the project', async () => {
-    const result = await factoryPort.outcomes('stranger', 'p1', 30);
+    const result = await factoryPort.outcomes('stranger', 'p1', { windowDays: 30 });
     expect(result.isErr()).toBe(true);
+    expect(result._unsafeUnwrapErr().status).toBe(404);
+  });
+});
+
+describe('factoryPort periods (openspec factory-outcomes-over-time)', () => {
+  test('the breakdown of the current week covers its runs and names the range', async () => {
+    const runs = createFactoryRunsRepository();
+    await runs.start({ factoryId: 'f-alice', issueNumber: 1, threadIds: [], state: 'merged' });
+    const result = (
+      await factoryPort.outcomes('alice', 'p1', {
+        period: 'week',
+        start: new Date().toISOString(),
+      })
+    )._unsafeUnwrap();
+    expect(result.windowDays).toBeNull();
+    expect(result.range?.period).toBe('week');
+    expect(result.totalRuns).toBe(1);
+  });
+
+  test('the series answers the member, oldest period first, the current one open', async () => {
+    const runs = createFactoryRunsRepository();
+    await runs.start({ factoryId: 'f-alice', issueNumber: 1, threadIds: [], state: 'merged' });
+    const result = (await factoryPort.outcomeSeries('alice', 'p1', 'month', 3))._unsafeUnwrap();
+    expect(result.periods).toHaveLength(3);
+    expect(result.periods[0]!.empty).toBe(true);
+    expect(result.periods[2]).toMatchObject({ empty: false, open: true });
+    expect(result.periods[2]!.figures?.runs).toBe(1);
+  });
+
+  test('the series returns 404 to a user without a role on the project', async () => {
+    const result = await factoryPort.outcomeSeries('stranger', 'p1', 'week', 4);
     expect(result._unsafeUnwrapErr().status).toBe(404);
   });
 });

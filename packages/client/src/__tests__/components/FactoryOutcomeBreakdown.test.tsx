@@ -74,8 +74,8 @@ describe('FactoryOutcomeBreakdownTable', () => {
     render(
       <FactoryOutcomeBreakdownTable
         data={TWO_MODELS}
-        windowDays={30}
-        onWindowChange={onWindowChange}
+        selection={{ windowDays: 30 }}
+        onSelectionChange={onWindowChange}
       />,
     );
 
@@ -93,15 +93,15 @@ describe('FactoryOutcomeBreakdownTable', () => {
     expect(rows[2]).toHaveTextContent('pass: 4, fail: 1');
 
     fireEvent.click(screen.getByTestId('factory-outcomes-window-7'));
-    expect(onWindowChange).toHaveBeenCalledWith(7);
+    expect(onWindowChange).toHaveBeenCalledWith({ windowDays: 7 });
   });
 
   test('renders an empty state with no table when the window has no runs', () => {
     render(
       <FactoryOutcomeBreakdownTable
         data={{ windowDays: 7, totalRuns: 0, groups: [] }}
-        windowDays={7}
-        onWindowChange={() => {}}
+        selection={{ windowDays: 7 }}
+        onSelectionChange={() => {}}
       />,
     );
 
@@ -128,8 +128,8 @@ describe('FactoryOutcomeBreakdownTable cost (openspec factory-outcomes-over-time
             },
           ],
         }}
-        windowDays={30}
-        onWindowChange={() => {}}
+        selection={{ windowDays: 30 }}
+        onSelectionChange={() => {}}
       />,
     );
     const costs = screen.getAllByTestId('factory-outcomes-cost');
@@ -159,8 +159,8 @@ describe('FactoryOutcomeBreakdownTable waits for a person (openspec factory-outc
             { ...second!, meanPersonWaits: null, mergedWithoutPerson: null, personWaitRuns: 0 },
           ],
         }}
-        windowDays={30}
-        onWindowChange={() => {}}
+        selection={{ windowDays: 30 }}
+        onSelectionChange={() => {}}
       />,
     );
     expect(screen.getAllByTestId('factory-outcomes-person-waits')[0]).toHaveTextContent('0.5 (12)');

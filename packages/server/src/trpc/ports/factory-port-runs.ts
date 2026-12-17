@@ -5,7 +5,8 @@
 
 import { failure, type ApiFailure, type FactoryPort } from '@funny/api';
 import type { FactoryDefinableField } from '@funny/shared/contracts/factory-definition';
-import type { FactoryOutcomesWindow } from '@funny/shared/contracts/factory-outcomes';
+import type { FactoryOutcomePeriod } from '@funny/shared/contracts/factory-outcome-periods';
+import type { FactoryOutcomesSelection } from '@funny/shared/contracts/factory-outcomes';
 import { errAsync, okAsync, ResultAsync } from 'neverthrow';
 
 import { audit } from '../../lib/audit.js';
@@ -21,7 +22,10 @@ import {
   withRunsOffersAndWaits,
   type FactoryRunOffers,
 } from '../../services/factory/engine/index.js';
-import { readFactoryOutcomes } from '../../services/factory/outcomes/index.js';
+import {
+  readFactoryOutcomes,
+  readFactoryOutcomeSeries,
+} from '../../services/factory/outcomes/index.js';
 import { publicIncident } from '../../services/factory/roles/index.js';
 import { factoryRunLabel, type FactoryRunView } from '../../services/factory/runs/index.js';
 import { withStageAgentViews } from '../../services/factory/settings/index.js';
@@ -371,6 +375,7 @@ export function runPortMethods(
   | 'queueRuns'
   | 'runs'
   | 'outcomes'
+  | 'outcomeSeries'
 > {
   return {
     async settings(userId, projectId) {
@@ -529,8 +534,12 @@ export function runPortMethods(
         .andThen((run) => offered(runs, run));
     },
 
-    async outcomes(userId, projectId, windowDays) {
-      return outcomesOf(settings, userId, projectId, windowDays);
+    async outcomes(userId, projectId, selection) {
+      return outcomesOf(settings, userId, projectId, selection);
+    },
+
+    async outcomeSeries(userId, projectId, period, count) {
+      return outcomeSeriesOf(settings, userId, projectId, period, count);
     },
 
     async approvalRequests(userId, projectId) {
@@ -635,10 +644,23 @@ async function outcomesOf(
   settings: FactoryPortDeps['settings'],
   userId: string,
   projectId: string,
-  windowDays: FactoryOutcomesWindow,
+  selection: FactoryOutcomesSelection,
 ) {
   const factoryId = await settings.factoryId(userId, projectId).mapErr(settingsFailure);
   if (factoryId.isErr()) return errAsync(factoryId.error);
-  if (!factoryId.value) return okAsync({ windowDays, totalRuns: 0, groups: [] });
-  return readFactoryOutcomes(factoryId.value, windowDays).mapErr(storageFailure);
+  // No factory: an empty breakdown, read the same way (it has no runs).
+  return readFactoryOutcomes(factoryId.value ?? '', selection).mapErr(storageFailure);
+}
+
+async function outcomeSeriesOf(
+  settings: FactoryPortDeps['settings'],
+  userId: string,
+  projectId: string,
+  period: FactoryOutcomePeriod,
+  count: number,
+) {
+  const factoryId = await settings.factoryId(userId, projectId).mapErr(settingsFailure);
+  if (factoryId.isErr()) return errAsync(factoryId.error);
+  // No factory: every period is empty (no run has the empty id).
+  return readFactoryOutcomeSeries(factoryId.value ?? '', period, count).mapErr(storageFailure);
 }

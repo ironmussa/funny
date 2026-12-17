@@ -27,7 +27,11 @@ import {
 import { dropFactoryOverrideInput } from '@funny/shared/contracts/factory-definition';
 import { answerFactoryGateInput } from '@funny/shared/contracts/factory-gates';
 import { setFactoryLaneBranchesInput } from '@funny/shared/contracts/factory-lane-branches';
-import { factoryOutcomesInputSchema } from '@funny/shared/contracts/factory-outcomes';
+import {
+  factoryOutcomeSeriesInputSchema,
+  factoryOutcomesInputSchema,
+  outcomesSelectionOf,
+} from '@funny/shared/contracts/factory-outcomes';
 
 import { unwrap } from '../failure.js';
 import { projectProcedure, protectedProcedure, router } from '../trpc.js';
@@ -65,7 +69,21 @@ export const factoryRouter = router({
   outcomes: projectProcedure('view')
     .input(factoryOutcomesInputSchema)
     .query(async ({ ctx, input }) =>
-      unwrap(await ctx.ports.factory.outcomes(ctx.userId, input.projectId, input.windowDays)),
+      unwrap(
+        await ctx.ports.factory.outcomes(ctx.userId, input.projectId, outcomesSelectionOf(input)),
+      ),
+    ),
+  outcomeSeries: projectProcedure('view')
+    .input(factoryOutcomeSeriesInputSchema)
+    .query(async ({ ctx, input }) =>
+      unwrap(
+        await ctx.ports.factory.outcomeSeries(
+          ctx.userId,
+          input.projectId,
+          input.period,
+          input.count,
+        ),
+      ),
     ),
   gates: projectProcedure('view')
     .input(factoryRunInput)

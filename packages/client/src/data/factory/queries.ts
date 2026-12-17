@@ -16,9 +16,11 @@ import type {
   FactoryTrigger,
 } from '@funny/shared/contracts/factory';
 import type { FactoryGateAnswer } from '@funny/shared/contracts/factory-gates';
+import type { FactoryOutcomePeriod } from '@funny/shared/contracts/factory-outcome-periods';
 import type {
+  FactoryOutcomeSeriesResponse,
   FactoryOutcomesResponse,
-  FactoryOutcomesWindow,
+  FactoryOutcomesSelection,
 } from '@funny/shared/contracts/factory-outcomes';
 
 import { factoryApi } from '@/lib/api/factory';
@@ -96,17 +98,41 @@ export function factoryRunsQuery(projectId: string) {
   };
 }
 
-const factoryOutcomesKey = (projectId: string, windowDays: FactoryOutcomesWindow) =>
-  ['factory', 'outcomes', projectId, windowDays] as const;
+/** A selection as a stable cache key part: `30`, or `week:2026-12-07T00:00:00.000Z`. */
+const selectionKey = (selection: FactoryOutcomesSelection) =>
+  'period' in selection ? `${selection.period}:${selection.start}` : String(selection.windowDays);
 
-export function factoryOutcomesQuery(projectId: string, windowDays: FactoryOutcomesWindow) {
+const factoryOutcomesKey = (projectId: string, selection: FactoryOutcomesSelection) =>
+  ['factory', 'outcomes', projectId, selectionKey(selection)] as const;
+
+export function factoryOutcomesQuery(projectId: string, selection: FactoryOutcomesSelection) {
   return {
-    queryKey: factoryOutcomesKey(projectId, windowDays),
+    queryKey: factoryOutcomesKey(projectId, selection),
     queryFn: (): Promise<FactoryOutcomesResponse> =>
-      unwrapResult(factoryApi.getOutcomes(projectId, windowDays)),
+      unwrapResult(factoryApi.getOutcomes(projectId, selection)),
     staleTime: 30_000,
   };
 }
+
+export function factoryOutcomeSeriesQuery(
+  projectId: string,
+  period: FactoryOutcomePeriod,
+  count: number,
+) {
+  return {
+    queryKey: ['factory', 'outcome-series', projectId, period, count] as const,
+    queryFn: (): Promise<FactoryOutcomeSeriesResponse> =>
+      unwrapResult(factoryApi.getOutcomeSeries(projectId, period, count)),
+    staleTime: 60_000,
+  };
+}
+
+export const NO_FACTORY_OUTCOME_SERIES = {
+  queryKey: ['factory', 'outcome-series', 'none'] as const,
+  queryFn: (): Promise<FactoryOutcomeSeriesResponse> =>
+    Promise.resolve({ period: 'week', periods: [] }),
+  enabled: false,
+};
 
 export const NO_FACTORY_OUTCOMES = {
   queryKey: ['factory', 'outcomes', 'none'] as const,

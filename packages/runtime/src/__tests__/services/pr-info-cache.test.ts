@@ -4,7 +4,11 @@ import { processError } from '@funny/shared/errors';
 import { waitFor } from '@funny/test-kit';
 import { errAsync, okAsync, ResultAsync } from 'neverthrow';
 
-const core = (() => ({ lookupPRForBranch: vi.fn(), listRepoPRs: vi.fn() }))();
+const core = (() => ({
+  lookupPRForBranch: vi.fn(),
+  lookupPRsForBranches: vi.fn(),
+  listRepoPRs: vi.fn(),
+}))();
 mock.module('@funny/core/git', () => core);
 
 import {
@@ -16,6 +20,7 @@ import {
   prInfoCacheSize,
   schedulePRLookup,
   schedulePRLookups,
+  setPRBatchWindowForTests,
 } from '../../services/pr-info-cache.js';
 
 const PR = { prNumber: 7, prUrl: 'https://github.com/o/r/pull/7', prState: 'OPEN' as const };
@@ -30,8 +35,10 @@ function deferredLookup() {
 describe('pr-info-cache', () => {
   beforeEach(() => {
     resetPRInfoCacheForTests();
+    setPRBatchWindowForTests(null);
     core.lookupPRForBranch.mockReset();
     core.listRepoPRs.mockReset();
+    core.lookupPRsForBranches.mockReset();
   });
 
   test('repeated status refreshes reuse one gh lookup', async () => {
@@ -253,7 +260,9 @@ describe('pr-info-cache', () => {
 describe('schedulePRLookups', () => {
   beforeEach(() => {
     resetPRInfoCacheForTests();
+    setPRBatchWindowForTests(null);
     core.lookupPRForBranch.mockReset();
+    core.lookupPRsForBranches.mockReset();
     core.listRepoPRs.mockReset();
   });
 
@@ -296,14 +305,18 @@ describe('schedulePRLookups', () => {
     expect(getCachedPR('/repo', 'b1')).toBeUndefined(); // the failure is not cached
   });
 
-  test('a few branches keep the per-branch lookup', async () => {
-    core.lookupPRForBranch.mockImplementation(() => okAsync(null));
+  test('a few branches are looked up together, not listed', async () => {
+    setPRBatchWindowForTests(0);
+    core.lookupPRsForBranches.mockImplementation((_cwd: string, names: string[]) =>
+      okAsync(new Map(names.map((b) => [b, null]))),
+    );
     const onUpdate = vi.fn();
 
     schedulePRLookups({ projectPath: '/repo', branches: branches(3), onUpdate });
 
     await waitFor(() => expect(onUpdate).toHaveBeenCalledTimes(3));
-    expect(core.lookupPRForBranch).toHaveBeenCalledTimes(3);
+    expect(core.lookupPRsForBranches).toHaveBeenCalledTimes(1);
+    expect(core.lookupPRForBranch).not.toHaveBeenCalled();
     expect(core.listRepoPRs).not.toHaveBeenCalled();
   });
 
@@ -356,5 +369,45 @@ describe('schedulePRLookups', () => {
 
     expect(onUpdate).not.toHaveBeenCalled();
     expect(getCachedPR('/repo', 'b0')).toBeUndefined();
+  });
+
+  describe('lookups asked together share one GraphQL call', () => {
+    beforeEach(() => setPRBatchWindowForTests(0));
+
+    test('branches asked within the window are answered by one batch', async () => {
+      core.lookupPRsForBranches.mockImplementation((_cwd: string, branches: string[]) =>
+        okAsync(new Map(branches.map((b) => [b, b === 'a' ? PR : null]))),
+      );
+
+      const [a, b, c] = await Promise.all([
+        getPRInfoCached('/repo', 'a'),
+        getPRInfoCached('/repo', 'b'),
+        getPRInfoCached('/repo', 'c'),
+      ]);
+
+      expect([a, b, c]).toEqual([PR, null, null]);
+      expect(core.lookupPRsForBranches).toHaveBeenCalledTimes(1);
+      expect(core.lookupPRsForBranches.mock.calls[0][1]).toEqual(['a', 'b', 'c']);
+      expect(core.lookupPRForBranch).not.toHaveBeenCalled();
+      expect(getCachedPR('/repo', 'b')).toBeNull();
+    });
+
+    test('a failed batch caches nothing and every branch backs off', async () => {
+      core.lookupPRsForBranches.mockImplementation(() =>
+        errAsync(processError('gh api graphql failed', 1, 'rate limited')),
+      );
+
+      const answers = await Promise.all([
+        getPRInfoCached('/repo', 'a'),
+        getPRInfoCached('/repo', 'b'),
+      ]);
+
+      expect(answers).toEqual([null, null]);
+      expect(getCachedPR('/repo', 'a')).toBeUndefined();
+      // In back-off: asking again does not call gh.
+      expect(await getPRInfoCached('/repo', 'a')).toBeNull();
+      expect(core.lookupPRsForBranches).toHaveBeenCalledTimes(1);
+      expect(core.lookupPRForBranch).not.toHaveBeenCalled();
+    });
   });
 });

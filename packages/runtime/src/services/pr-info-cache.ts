@@ -14,9 +14,12 @@
 import {
   listRepoPRs,
   lookupPRForBranch,
+  lookupPRsForBranches,
   type BranchPRInfo,
   type RepoPRListing,
 } from '@funny/core/git';
+import type { DomainError } from '@funny/shared/errors';
+import { err, ok, type Result } from 'neverthrow';
 
 import { log } from '../lib/logger.js';
 import { startSpan } from '../lib/telemetry.js';
@@ -64,6 +67,91 @@ const listingFailedAt = new Map<string, number>();
 // Bumped by invalidatePRInfo: a listing that started before an invalidation
 // stores nothing, since it may predate the PR that caused it.
 let invalidations = 0;
+
+// Per-branch lookups that start within this window are answered by one GraphQL
+// call (`lookupPRsForBranches`) instead of one `gh pr list --head` each: the
+// thread list and the commit graph ask for several branches at once (82% of
+// lookups came in bursts of 2–10 within 2 s).
+const PR_BATCH_WINDOW_MS = 50;
+// Aliases per GraphQL query; a larger burst is split into several queries.
+const PR_BATCH_MAX_BRANCHES = 20;
+// The window in use: `null` looks every branch up on its own, 0 closes a batch
+// at the end of the current tick (a microtask, untouched by fake timers).
+let batchWindowMs: number | null = PR_BATCH_WINDOW_MS;
+
+type LookupResult = Result<BranchPRInfo | null, DomainError>;
+
+interface PendingBatch {
+  projectPath: string;
+  ghEnv: Record<string, string> | undefined;
+  waiters: Map<string, ((result: LookupResult) => void)[]>;
+  timer?: ReturnType<typeof setTimeout>;
+}
+
+const pendingBatches = new Map<string, PendingBatch>();
+
+/** One batch per project and GitHub identity: a batch runs with one token. */
+function batchKey(projectPath: string, ghEnv: Record<string, string> | undefined): string {
+  return `${projectPath}::${ghEnv?.GH_TOKEN ?? ''}`;
+}
+
+/** Look up one branch's PR, joined with the others asked within the batch window. */
+function batchedLookup(
+  projectPath: string,
+  branch: string,
+  ghEnv: Record<string, string> | undefined,
+): Promise<LookupResult> {
+  if (batchWindowMs === null) return Promise.resolve(lookupPRForBranch(projectPath, branch, ghEnv));
+  const key = batchKey(projectPath, ghEnv);
+  let batch = pendingBatches.get(key);
+  if (!batch) {
+    const created: PendingBatch = { projectPath, ghEnv, waiters: new Map() };
+    const flush = () => void flushBatch(key, created);
+    if (batchWindowMs === 0) queueMicrotask(flush);
+    else created.timer = setTimeout(flush, batchWindowMs);
+    batch = created;
+    pendingBatches.set(key, batch);
+  }
+  const current = batch;
+  return new Promise((resolve) => {
+    const waiters = current.waiters.get(branch) ?? [];
+    waiters.push(resolve);
+    current.waiters.set(branch, waiters);
+    if (current.waiters.size >= PR_BATCH_MAX_BRANCHES) {
+      clearTimeout(current.timer);
+      void flushBatch(key, current);
+    }
+  });
+}
+
+async function flushBatch(key: string, batch: PendingBatch): Promise<void> {
+  // A batch flushed early (full) is not flushed again by its timer or microtask.
+  if (pendingBatches.get(key) !== batch) return;
+  pendingBatches.delete(key);
+  const branches = [...batch.waiters.keys()];
+  if (branches.length === 0) return;
+  const answer = (branch: string, result: LookupResult) => {
+    for (const resolve of batch.waiters.get(branch) ?? []) resolve(result);
+  };
+  // A single branch keeps the plain `gh pr list --head` query.
+  if (branches.length === 1) {
+    answer(branches[0], await lookupPRForBranch(batch.projectPath, branches[0], batch.ghEnv));
+    return;
+  }
+  const span = startSpan('github.pr_lookup_batch', {
+    attributes: { branchCount: branches.length },
+  });
+  const result = await lookupPRsForBranches(batch.projectPath, branches, batch.ghEnv);
+  if (result.isErr()) {
+    span.end('error', result.error.message);
+    // Every branch of the batch fails (and backs off) as its own lookup would:
+    // retrying each one with gh at once would add load to what just failed.
+    for (const branch of branches) answer(branch, err(result.error));
+    return;
+  }
+  span.end('ok');
+  for (const branch of branches) answer(branch, ok(result.value.get(branch) ?? null));
+}
 
 function prCacheKey(projectPath: string, branch: string): string {
   return `${projectPath}::${branch}`;
@@ -160,7 +248,7 @@ function fetchPR(
   // Assigned before the body's first await resumes, so the check below sees it.
   let promise!: Promise<BranchPRInfo | null>;
   promise = (async () => {
-    const result = await lookupPRForBranch(projectPath, branch, ghEnv);
+    const result = await batchedLookup(projectPath, branch, ghEnv);
     if (result.isErr()) {
       span.end('error', result.error.message);
       // Logged here, once per lookup, not by each caller that joined it.
@@ -362,8 +450,19 @@ export function invalidatePRInfo(branch: string): void {
   }
 }
 
+/**
+ * Test-only: the batch window (`null` looks each branch up on its own, 0 batches
+ * the calls of one tick without a timer). Reset by {@link resetPRInfoCacheForTests}.
+ */
+export function setPRBatchWindowForTests(ms: number | null): void {
+  batchWindowMs = ms;
+}
+
 /** Test-only: clear all cached and in-flight PR lookups. */
 export function resetPRInfoCacheForTests(): void {
+  for (const batch of pendingBatches.values()) clearTimeout(batch.timer);
+  pendingBatches.clear();
+  batchWindowMs = PR_BATCH_WINDOW_MS;
   prInfoCache.clear();
   prFetchInflight.clear();
   detachedLookups.clear();

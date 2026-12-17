@@ -345,12 +345,16 @@ function fakeGithub(
           : okAsync(blockers);
       },
     },
-    listDefaultBranchDir: (_reader: unknown, path: string) => {
+    listDefaultBranchDir: (_reader: unknown, path: string, kind: 'file' | 'dir' = 'file') => {
       const prefix = path.endsWith('/') ? path : `${path}/`;
-      const names = Object.keys(script.files ?? {})
+      const entries = Object.keys(script.files ?? {})
         .filter((file) => file.startsWith(prefix))
-        .map((file) => file.slice(prefix.length))
-        .filter((name) => !name.includes('/'));
+        .map((file) => file.slice(prefix.length));
+      // Like GitHub's contents listing: the files, or the subdirectories.
+      const names =
+        kind === 'file'
+          ? entries.filter((name) => !name.includes('/'))
+          : [...new Set(entries.filter((name) => name.includes('/')).map((n) => n.split('/')[0]!))];
       return okAsync(names);
     },
     readDefaultBranchFile: (_reader: unknown, path: string) => {
@@ -818,6 +822,57 @@ describe('factory watcher', () => {
     expect(launcher.calls).toHaveLength(0);
     const listed = (await runs.list(factoryId))._unsafeUnwrap();
     expect(listed.map((run) => run.state)).toEqual(['merged']);
+  });
+
+  // openspec factory-outcomes-over-time, 6.3: a scorer lives in its own
+  // directory (`.funny/scorers/<slug>/scorer.md`); listing that folder's files
+  // found none, so no live run was ever scored.
+  test('a merged run is scored by a scorer in its own directory, with no member asking', async () => {
+    const factoryId = await enableFactory();
+    const runs = createFactoryRunsRepository();
+    const first = (
+      await runs.start({ factoryId, issueNumber: 7, threadIds: [], currentStep: 'merge' })
+    )._unsafeUnwrap();
+    await runs.updateInFlight(first.id, { state: 'merged' });
+
+    const poll = fakePoll();
+    const launcher = fakeLauncher();
+    await startWatcherWithProof({
+      ports,
+      github: fakeGithub('acme/repo', [], {
+        files: {
+          '.funny/scorers/quality/scorer.md': [
+            '---',
+            'name: quality',
+            'target: run',
+            'labels:',
+            '  - value: good',
+            '    score: 1',
+            '  - value: poor',
+            '    score: 0',
+            'passing_score: 1',
+            'sampling_rate: 100',
+            '---',
+            '',
+            'Grade the change.',
+          ].join('\n'),
+        },
+      }),
+      createPoll: poll.createPoll,
+      launch: launcher.launch,
+      resolveRuntime,
+      waitThread: pendingThreads,
+    });
+
+    await poll.ticks[0]!();
+
+    const { createFactoryScoresRepository } =
+      await import('../../../services/factory/scorers/index.js');
+    const scores = (await createFactoryScoresRepository().listForRuns([first.id]))._unsafeUnwrap();
+    expect(scores.get(first.id)).toEqual([
+      expect.objectContaining({ scorerName: 'quality', gradedState: 'merged', state: 'claimed' }),
+    ]);
+    expect(launcher.calls).toHaveLength(1);
   });
 
   // A person stopped #592's run and the stop took its label off, but the next

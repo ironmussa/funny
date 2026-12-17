@@ -206,7 +206,8 @@ export function createFactoryGithub(
     dependencies: {
       blockers: (reader, issueNumber) => hostResult(reads(reader).blockers(issueNumber)),
     },
-    listDefaultBranchDir: (reader, path) => hostResult(reads(reader).listDefaultBranchDir(path)),
+    listDefaultBranchDir: (reader, path, kind) =>
+      hostResult(reads(reader).listDefaultBranchDir(path, kind)),
     readDefaultBranchFile: (reader, path) => hostResult(reads(reader).readDefaultBranchFile(path)),
     defaultBranchHead: (reader) => hostResult(reads(reader).defaultBranchHead()),
     readFileAt: (reader, path, ref) => hostResult(reads(reader).readFileAt(path, ref)),

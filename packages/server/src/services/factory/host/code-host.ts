@@ -41,10 +41,14 @@ export interface BranchCommit {
 export interface CodeHost {
   /** The project's repository on the host, or null when it cannot be resolved now. */
   resolveRepo(userId: string, projectId: string): Promise<HostRepoRef | null>;
-  /** The file names in a directory of the DEFAULT branch; empty when it is absent. */
+  /**
+   * The names in a directory of the DEFAULT branch: its files, or its
+   * subdirectories with `kind: 'dir'`; empty when it is absent.
+   */
   listDefaultBranchDir(
     reader: FactoryRepoReader,
     path: string,
+    kind?: 'file' | 'dir',
   ): ResultAsync<string[], HostCallError>;
   /**
    * A file on the repository's DEFAULT branch (never another branch, so a pull

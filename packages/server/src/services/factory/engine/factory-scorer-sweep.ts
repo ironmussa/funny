@@ -58,7 +58,7 @@ async function repoScorers(
   const commit = head.isOk() ? head.value.sha : null;
   const loaded = await loadRepoScorers({
     readScorerFiles: async () => {
-      const slugs = (await host.listDefaultBranchDir(reader, SCORERS_DIR)).unwrapOr([]);
+      const slugs = (await host.listDefaultBranchDir(reader, SCORERS_DIR, 'dir')).unwrapOr([]);
       const files = await Promise.all(
         slugs.map(async (slug) => {
           const path = `${SCORERS_DIR}/${slug}/scorer.md`;

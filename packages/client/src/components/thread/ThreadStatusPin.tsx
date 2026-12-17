@@ -78,7 +78,9 @@ export function ThreadStatusPin({
   const isUnread = useThreadReadStore((s) =>
     isThreadUnread(s.readAt, thread.id, thread.completedAt),
   );
-  const showUnreadDot = isUnread && !isBusy && !showPinRest;
+  // A failed thread shows its failure, read or not: the unread dot said only
+  // "something new" and the failure showed after the thread was opened.
+  const showUnreadDot = isUnread && !isBusy && !showPinRest && displayStatus !== 'failed';
 
   const statusIcon = (
     <ThreadStatusGlyph

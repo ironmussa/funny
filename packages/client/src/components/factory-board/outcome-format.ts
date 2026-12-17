@@ -2,6 +2,8 @@
  * How the outcome tables write their figures (openspec
  * factory-definition-and-measurement, factory-outcomes-over-time).
  */
+import type { FactoryDurabilityFigures } from '@funny/shared/contracts/factory-outcomes';
+
 import { formatActionDuration } from '@/lib/github-actions';
 
 export const DASH = '—';
@@ -27,4 +29,19 @@ export function formatDurationOrDash(ms: number | null | undefined): string {
 export function formatShare(part: number, whole: number): string {
   if (whole === 0) return DASH;
   return `${Math.round((part / whole) * 100)}% (${part}/${whole})`;
+}
+
+/**
+ * How watched merges turned out: `6/8 held · 1 reopened · 1 follow-up · 2 watching`
+ * (openspec factory-outcomes-over-time). A dash when none was watched.
+ */
+export function formatDurability(durability: FactoryDurabilityFigures | undefined): string {
+  if (!durability) return DASH;
+  const ended = durability.held + durability.reverted + durability.reopened + durability.followUp;
+  const parts = [ended > 0 ? `${durability.held}/${ended} held` : 'none ended'];
+  if (durability.reverted) parts.push(`${durability.reverted} reverted`);
+  if (durability.reopened) parts.push(`${durability.reopened} reopened`);
+  if (durability.followUp) parts.push(`${durability.followUp} follow-up`);
+  if (durability.watching) parts.push(`${durability.watching} watching`);
+  return parts.join(' · ');
 }

@@ -101,3 +101,20 @@ describe('summarizeSeries', () => {
     expect(series.periods[1]!.empty).toBe(true);
   });
 });
+
+describe('summarizeSeries merge durability', () => {
+  test('a period counts the results of its merged runs', () => {
+    const runs = [run('a', '2027-01-05T10:00:00.000Z'), run('b', '2027-01-06T10:00:00.000Z')];
+    const series = summarizeSeries(runs, 'month', lastPeriods('month', 1, NOW), NOW, undefined, {
+      mergeChecks: new Map([
+        ['a', { state: 'held' as const, signal: null }],
+        ['b', { state: 'regressed' as const, signal: 'reverted' as const }],
+      ]),
+    });
+    expect(series.periods[0]!.figures?.durability).toMatchObject({
+      held: 1,
+      reverted: 1,
+      heldShare: 0.5,
+    });
+  });
+});

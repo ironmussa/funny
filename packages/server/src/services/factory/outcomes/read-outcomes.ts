@@ -30,6 +30,7 @@ import { okAsync, ResultAsync } from 'neverthrow';
 
 import { db } from '../../../db/index.js';
 import { factoryRuns } from '../../../db/schema.js';
+import { createMergeChecksStore } from '../durability/index.js';
 import {
   liveRunCost,
   readGateOutcomesForRuns,
@@ -91,10 +92,20 @@ function factsOf(runs: readonly FactoryRunView[]): ResultAsync<RunFacts, DomainE
     readGateOutcomesForRuns(runIds).mapErr((e) =>
       internal(`Failed to read gate outcomes for outcomes: ${e.message}`),
     ),
-  ]).map(([timingsByRun, scoresByRun, extras, gateRecords]) => ({
+    createMergeChecksStore()
+      .forRuns(runIds)
+      .mapErr((e) => internal(`Failed to read merge checks for outcomes: ${e.message}`)),
+  ]).map(([timingsByRun, scoresByRun, extras, gateRecords, mergeChecks]) => ({
     timingsByRun,
     scoresByRun,
-    extras: { ...extras, gateRecords },
+    extras: {
+      ...extras,
+      gateRecords,
+      mergeChecks,
+      watchingRunIds: new Set(
+        [...mergeChecks.values()].flatMap((c) => (c.state === 'watching' ? [c.runId] : [])),
+      ),
+    },
   }));
 }
 
@@ -143,20 +154,13 @@ export function readFactoryOutcomeSeries(
   period: FactoryOutcomePeriod,
   count: number,
   now: number = Date.now(),
-  watchingRunIds?: (runIds: string[]) => ResultAsync<Set<string>, DomainError>,
 ): ResultAsync<FactoryOutcomeSeriesResponse, DomainError> {
   const ranges = lastPeriods(period, Math.min(count, MAX_OUTCOME_PERIODS[period]), now);
   const from = ranges[0]!.from;
   const to = ranges[ranges.length - 1]!.to;
   return runsStartedIn(factoryId, from, to).andThen((runs) =>
-    ResultAsync.combine([
-      factsOf(runs),
-      watchingRunIds ? watchingRunIds(runs.map((run) => run.id)) : okAsync(new Set<string>()),
-    ]).map(([{ scoresByRun, extras }, watching]) =>
-      summarizeSeries(runs, period, ranges, now, scoresByRun, {
-        ...extras,
-        watchingRunIds: watching,
-      }),
+    factsOf(runs).map(({ scoresByRun, extras }) =>
+      summarizeSeries(runs, period, ranges, now, scoresByRun, extras),
     ),
   );
 }

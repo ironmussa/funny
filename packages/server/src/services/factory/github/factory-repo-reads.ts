@@ -31,6 +31,7 @@ import type {
   PullRequestLookup,
 } from '../host/index.js';
 import { createFactoryBranchReads } from './factory-branch-reads.js';
+import { createDurabilityReads } from './factory-durability-reads.js';
 import { createFactoryLanePicks } from './factory-lane-picks.js';
 import { createFactoryLaneReportReads } from './factory-lane-report-reads.js';
 
@@ -159,6 +160,8 @@ export function createFactoryRepoReads(
           labels: labelNames(raw.labels),
         }));
     },
+
+    ...createDurabilityReads(repo, github),
 
     /** An issue's title, body and comments (the newest 100), for a role with no network. */
     issueText(issueNumber: number): ResultAsync<FactoryIssueText, GithubCallError> {

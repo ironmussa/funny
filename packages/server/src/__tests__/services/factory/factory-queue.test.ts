@@ -140,6 +140,8 @@ function fakeGithub(script: Script = {}): FakeGithub {
     mergeCommitState: () => okAsync(null),
     issueText: () => okAsync({ title: 'Issue', body: '', comments: [] }),
     revertPullRequest: () => okAsync({ url: 'https://github.com/o/r/pull/99', number: 99 }),
+    activitySince: () => okAsync({ reopenedAt: null, referencedBy: [] }),
+    commitsSince: () => okAsync([]),
     relabelIssue: (_reader, number, change) => {
       if (change.remove) port.unlabelled.push(number);
       return okAsync(undefined);

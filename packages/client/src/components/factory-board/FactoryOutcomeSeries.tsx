@@ -22,6 +22,7 @@ import { useFactoryOutcomeSeries } from '@/data/factory/hooks';
 
 import {
   DASH,
+  formatDurability,
   formatDurationOrDash,
   formatShare,
   formatUsd,
@@ -92,6 +93,9 @@ function PeriodRow({
               ? DASH
               : `${figures.mergedWithoutPerson}/${figures.mergedRuns}`}
           </td>
+          <td className="px-3 py-2 text-right tabular-nums">
+            {formatDurability(figures.durability)}
+          </td>
           {scorerNames.map((name) => {
             const score = scoreByName.get(name);
             return (
@@ -107,7 +111,7 @@ function PeriodRow({
         </>
       ) : (
         <td
-          colSpan={9 + scorerNames.length}
+          colSpan={10 + scorerNames.length}
           className="text-muted-foreground px-3 py-2 italic"
           data-testid={`factory-outcome-series-empty-${row.start.slice(0, 10)}`}
         >
@@ -144,6 +148,7 @@ export function FactoryOutcomeSeriesTable({
     t('factoryView.outcomes.col.toMerge', 'Median to merge'),
     t('factoryView.outcomes.col.costPerMerged', 'Per merged run'),
     t('factoryView.outcomes.col.mergedUnattended', 'Merged, nobody acted'),
+    t('factoryView.outcomes.col.durability', 'Merges that held (14 d)'),
     ...scorerNames,
   ];
 

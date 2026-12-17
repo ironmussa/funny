@@ -381,6 +381,8 @@ function fakeGithub(
     issueText: (_reader: unknown, issue: number) =>
       okAsync({ title: `Issue ${issue}`, body: `The text of issue ${issue}.`, comments: [] }),
     revertPullRequest: () => okAsync({ url: 'https://github.com/o/r/pull/99', number: 99 }),
+    activitySince: () => okAsync({ reopenedAt: null, referencedBy: [] }),
+    commitsSince: () => okAsync([]),
     relabelIssue: (_reader: unknown, issue: number, labels: { remove?: string; add?: string }) => {
       port.relabels.push({ issue, ...labels });
       return okAsync(undefined);

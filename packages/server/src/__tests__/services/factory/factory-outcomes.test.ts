@@ -474,3 +474,31 @@ describe('summarizeOutcomes cost (openspec factory-outcomes-over-time)', () => {
     expect(review.withCost).toBe(2);
   });
 });
+
+describe('summarizeOutcomes merge durability (openspec factory-outcomes-over-time)', () => {
+  test('10 merged runs: 6 held, 1 reopened, 1 follow-up, 2 watching', () => {
+    const runs = Array.from({ length: 10 }, (_, i) => makeRun({ id: `r${i}` }));
+    const outcomes = [
+      ...Array.from({ length: 6 }, () => ({ state: 'held' as const, signal: null })),
+      { state: 'regressed' as const, signal: 'reopened' as const },
+      { state: 'regressed' as const, signal: 'follow_up' as const },
+      { state: 'watching' as const, signal: null },
+      { state: 'watching' as const, signal: null },
+    ];
+    const mergeChecks = new Map(runs.map((run, i) => [run.id, outcomes[i]!]));
+    const [group] = summarizeOutcomes(runs, new Map(), 30, NOW, undefined, { mergeChecks }).groups;
+    expect(group!.durability).toEqual({
+      watching: 2,
+      held: 6,
+      reverted: 0,
+      reopened: 1,
+      followUp: 1,
+      heldShare: 0.75,
+    });
+  });
+
+  test('a group without any watched merge has no durability figures', () => {
+    const [group] = summarizeOutcomes([makeRun({ id: 'a' })], new Map(), 30, NOW).groups;
+    expect(group!.durability).toBeUndefined();
+  });
+});

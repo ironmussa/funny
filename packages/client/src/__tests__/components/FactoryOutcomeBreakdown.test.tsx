@@ -170,3 +170,35 @@ describe('FactoryOutcomeBreakdownTable waits for a person (openspec factory-outc
     expect(screen.getAllByTestId('factory-outcomes-person-waits')[1]).toHaveTextContent('—');
   });
 });
+
+describe('FactoryOutcomeBreakdownTable merge durability (openspec factory-outcomes-over-time)', () => {
+  test('shows how many merges held over the ended watches, by signal', () => {
+    const [first, second] = TWO_MODELS.groups;
+    render(
+      <FactoryOutcomeBreakdownTable
+        data={{
+          ...TWO_MODELS,
+          groups: [
+            {
+              ...first!,
+              durability: {
+                watching: 2,
+                held: 6,
+                reverted: 0,
+                reopened: 1,
+                followUp: 1,
+                heldShare: 0.75,
+              },
+            },
+            second!,
+          ],
+        }}
+        selection={{ windowDays: 30 }}
+        onSelectionChange={() => {}}
+      />,
+    );
+    const cells = screen.getAllByTestId('factory-outcomes-durability');
+    expect(cells[0]).toHaveTextContent('6/8 held · 1 reopened · 1 follow-up · 2 watching');
+    expect(cells[1]).toHaveTextContent('—');
+  });
+});

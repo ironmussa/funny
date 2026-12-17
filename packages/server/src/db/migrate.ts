@@ -3403,6 +3403,36 @@ const migrations: Migration[] = [
       await ctx().addColumn('factory_runs', 'cost_usd', 'REAL');
     },
   },
+  {
+    // Openspec factory-outcomes-over-time (D5): what happened to a merged
+    // run's change in the 14 days after its merge.
+    name: '187_factory_merge_checks',
+    async up() {
+      await ctx().exec(sql`
+        CREATE TABLE IF NOT EXISTS factory_merge_checks (
+          run_id TEXT PRIMARY KEY REFERENCES factory_runs(id) ON DELETE CASCADE,
+          factory_id TEXT NOT NULL REFERENCES factory_settings(id) ON DELETE CASCADE,
+          state TEXT NOT NULL DEFAULT 'watching',
+          merged_at TEXT NOT NULL,
+          watch_until TEXT NOT NULL,
+          merge_sha TEXT,
+          base_branch TEXT,
+          issue_number INTEGER,
+          pr_number INTEGER,
+          signal TEXT,
+          signal_ref TEXT,
+          signal_at TEXT,
+          next_check_at TEXT NOT NULL,
+          checked_at TEXT,
+          created_at TEXT NOT NULL
+        )
+      `);
+      await ctx().exec(sql`
+        CREATE INDEX IF NOT EXISTS factory_merge_checks_due
+        ON factory_merge_checks (factory_id, state, next_check_at)
+      `);
+    },
+  },
 ];
 
 /**

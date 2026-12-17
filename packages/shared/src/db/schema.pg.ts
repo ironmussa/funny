@@ -906,6 +906,44 @@ export const factoryScores = pgTable(
 );
 
 /**
+ * What happened to a merged run's change in the 14 days after its merge
+ * (openspec factory-outcomes-over-time, D5): one row per merged run, a state
+ * machine `watching` → `held` | `regressed` written only by the factory's
+ * `durability` module, by compare-and-set. No gate reads it.
+ */
+// Dialect mirror: schema.pg.ts and schema.sqlite.ts must declare the same columns.
+// fallow-ignore-next-line code-duplication
+export const factoryMergeChecks = pgTable(
+  'factory_merge_checks',
+  {
+    runId: text('run_id')
+      .primaryKey()
+      .references(() => factoryRuns.id, { onDelete: 'cascade' }),
+    factoryId: text('factory_id')
+      .notNull()
+      .references(() => factorySettings.id, { onDelete: 'cascade' }),
+    /** `watching` while the 14 days run, then `held` or `regressed` (final). */
+    state: text('state').notNull().default('watching'),
+    mergedAt: text('merged_at').notNull(),
+    watchUntil: text('watch_until').notNull(),
+    /** The merge commit a revert names, and the branch it landed on. */
+    mergeSha: text('merge_sha'),
+    baseBranch: text('base_branch'),
+    /** The run's issue and pull request numbers when it merged; null without one. */
+    issueNumber: integer('issue_number'),
+    prNumber: integer('pr_number'),
+    /** `reverted` | `reopened` | `follow_up`, its reference (commit or issue) and when it happened. */
+    signal: text('signal'),
+    signalRef: text('signal_ref'),
+    signalAt: text('signal_at'),
+    nextCheckAt: text('next_check_at').notNull(),
+    checkedAt: text('checked_at'),
+    createdAt: text('created_at').notNull(),
+  },
+  (t) => [index('factory_merge_checks_due').on(t.factoryId, t.state, t.nextCheckAt)],
+);
+
+/**
  * One decision a factory gate made on a run, and how the run got past it
  * (openspec factory-gate-outcomes, D1): `state` is `open` until the run gets
  * past the gate (`resolved`, with `resolved_by` and `carried_sha`).

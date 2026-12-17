@@ -134,6 +134,27 @@ describe('fitness:factory-modules — roles and engine (openspec factory-role-ru
   });
 });
 
+describe('fitness:factory-modules — durability (openspec factory-outcomes-over-time)', () => {
+  test('no gate reads a durability result: landing and admission may not import it', () => {
+    const store = targetOf(`${FACTORY}/landing/x.ts`, '../durability/index.js');
+    expect(classify(placeOf(`${FACTORY}/landing/x.ts`), store)).toBe(
+      'landing must not import durability',
+    );
+    expect(
+      classify(
+        placeOf(`${FACTORY}/admission/x.ts`),
+        targetOf(`${FACTORY}/admission/x.ts`, '../durability/index.js'),
+      ),
+    ).toBe('admission must not import durability');
+    expect(
+      classify(
+        placeOf(`${FACTORY}/engine/x.ts`),
+        targetOf(`${FACTORY}/engine/x.ts`, '../durability/index.js'),
+      ),
+    ).toBeNull();
+  });
+});
+
 describe('fitness:factory-modules — the table', () => {
   test('a cycle is found and named', () => {
     const cyclic = { ...modules, leaf: { imports: ['hub'], db: false, services: [] } };

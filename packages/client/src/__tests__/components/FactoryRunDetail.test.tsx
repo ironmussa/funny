@@ -722,4 +722,47 @@ describe('the agent threads tab', () => {
     fireEvent.mouseDown(screen.getByTestId('factory-run-detail-tab-threads'), { button: 0 });
     expect(screen.getByTestId('factory-run-detail-cost')).toHaveTextContent('$1.50');
   });
+
+  test('shows what its merge became: watching, held, or the signal with its link', () => {
+    const base = {
+      mergedAt: '2026-12-01T10:00:00.000Z',
+      watchUntil: '2026-12-15T10:00:00.000Z',
+      signal: null,
+      signalRef: null,
+      signalAt: null,
+    };
+    const prUrl = 'https://github.com/o/r/pull/34';
+    const { unmount } = renderBody(
+      queueRun({ state: 'merged', prUrl, mergeCheck: { ...base, state: 'watching' } }),
+    );
+    expect(screen.getAllByTestId('factory-run-detail-durability')[0]).toHaveTextContent(
+      'Watched until',
+    );
+    unmount();
+    const held = renderBody(
+      queueRun({ state: 'merged', prUrl, mergeCheck: { ...base, state: 'held' } }),
+    );
+    expect(screen.getAllByTestId('factory-run-detail-durability')[0]).toHaveTextContent('Held');
+    held.unmount();
+    renderBody(
+      queueRun({
+        state: 'merged',
+        prUrl,
+        mergeCheck: {
+          ...base,
+          state: 'regressed',
+          signal: 'reopened',
+          signalRef: '33',
+          signalAt: '2026-12-03T10:00:00.000Z',
+        },
+      }),
+    );
+    expect(screen.getAllByTestId('factory-run-detail-durability')[0]).toHaveTextContent(
+      'Its issue was reopened',
+    );
+    expect(screen.getAllByTestId('factory-run-detail-durability-link')[0]).toHaveAttribute(
+      'href',
+      'https://github.com/o/r/issues/33',
+    );
+  });
 });

@@ -18,6 +18,8 @@ import type { FactoryGateOutcomeRecord } from '@funny/shared/contracts/factory-g
 import type { FactoryOutcomePeriod } from '@funny/shared/contracts/factory-outcome-periods';
 import {
   FACTORY_OUTCOMES_WINDOWS,
+  type FactoryMergeSignal,
+  type FactoryMergeState,
   type FactoryOutcomeFigures,
   type FactoryOutcomeGroup,
   type FactoryOutcomesResponse,
@@ -28,6 +30,7 @@ import type {
   FactoryScorerSummary,
 } from '@funny/shared/contracts/factory-scorers';
 
+import { durabilityFiguresOf } from '../durability/index.js';
 import type { FactoryRunView } from '../runs/index.js';
 import { personWaitsOf } from './person-waits.js';
 
@@ -77,6 +80,8 @@ interface GroupAccumulator {
   personWaits: number;
   personWaitMs: number[];
   mergedWithoutPerson: number;
+  /** The durability results of the group's watched merged runs. */
+  mergeChecks: MergeOutcome[];
 }
 
 /**
@@ -91,6 +96,14 @@ export interface OutcomeExtras {
   gateRecords?: ReadonlyMap<string, readonly FactoryGateOutcomeRecord[]>;
   /** Merged runs whose durability watch is still running: their period stays open. */
   watchingRunIds?: ReadonlySet<string>;
+  /** Each watched merged run's durability result (a run never watched has none). */
+  mergeChecks?: ReadonlyMap<string, MergeOutcome>;
+}
+
+/** What the breakdown reads of a merged run's watch. */
+export interface MergeOutcome {
+  state: FactoryMergeState;
+  signal: FactoryMergeSignal | null;
 }
 
 interface RoleAgentBucket {
@@ -158,6 +171,7 @@ function getOrCreateGroup(
     personWaits: 0,
     personWaitMs: [],
     mergedWithoutPerson: 0,
+    mergeChecks: [],
   };
   map.set(key, created);
   return created;
@@ -222,6 +236,14 @@ function countAgentsPerStep(run: OutcomeRun): Map<string, number> {
     counts.set(entry.stepId, (counts.get(entry.stepId) ?? 0) + 1);
   }
   return counts;
+}
+
+function attributeMergeCheck(
+  acc: GroupAccumulator,
+  run: OutcomeRun,
+  check: MergeOutcome | undefined,
+) {
+  if (run.state === 'merged' && check) acc.mergeChecks.push(check);
 }
 
 function attributeCost(acc: GroupAccumulator, run: OutcomeRun, cost: number | null): void {
@@ -295,6 +317,7 @@ function accumulateAgentSteps(
   runScores: readonly FactoryScoreRecord[],
   cost: number | null,
   gateRecords: readonly FactoryGateOutcomeRecord[],
+  mergeCheck: MergeOutcome | undefined,
 ): void {
   const implementing = implementingStepOf(run);
   const stepAgents = countAgentsPerStep(run);
@@ -323,6 +346,7 @@ function accumulateAgentSteps(
       attributedRun = true;
       attributeImplementingRun(acc, run, cost);
       attributePersonWaits(acc, run, gateRecords);
+      attributeMergeCheck(acc, run, mergeCheck);
       attributeScores(acc, runScores);
     }
   }
@@ -525,6 +549,8 @@ function toOutcomeGroup(acc: GroupAccumulator): FactoryOutcomeGroup {
     ...personWaitFigures(acc),
   };
   if (scores) group.scores = scores;
+  const durability = acc.isImplementing ? durabilityFiguresOf(acc.mergeChecks) : null;
+  if (durability) group.durability = durability;
   return group;
 }
 
@@ -588,7 +614,17 @@ export function summarizeOutcomes(
     const flowVersion = flowVersionOf(run);
     const cost = extras.runCosts?.get(run.id) ?? null;
     const gateRecords = extras.gateRecords?.get(run.id) ?? [];
-    accumulateAgentSteps(groups, run, timings, flowVersion, runScores, cost, gateRecords);
+    const mergeCheck = extras.mergeChecks?.get(run.id);
+    accumulateAgentSteps(
+      groups,
+      run,
+      timings,
+      flowVersion,
+      runScores,
+      cost,
+      gateRecords,
+      mergeCheck,
+    );
     accumulateOneRole(groups, run, 'triage', timings, flowVersion, extras.threadCosts);
     accumulateOneRole(groups, run, 'review', timings, flowVersion, extras.threadCosts);
   }
@@ -616,10 +652,12 @@ export function summarizeRunSet(
     acc.runIds.add(run.id);
     attributeImplementingRun(acc, run, extras.runCosts?.get(run.id) ?? null);
     attributePersonWaits(acc, run, extras.gateRecords?.get(run.id) ?? []);
+    attributeMergeCheck(acc, run, extras.mergeChecks?.get(run.id));
     attributeScores(acc, scoresByRun?.get(run.id) ?? []);
   }
   const implementing = implementingFigures(acc);
   const scores = scorerSummariesOf(acc);
+  const durability = durabilityFiguresOf(acc.mergeChecks);
   return {
     runs: acc.runIds.size,
     mergedRuns: acc.mergedRuns,
@@ -631,6 +669,7 @@ export function summarizeRunSet(
     medianTimeToMergeMs: implementing.medianTimeToMergeMs,
     ...costFigures(acc),
     ...personWaitFigures(acc),
+    ...(durability && { durability }),
     ...(scores && { scores }),
   };
 }

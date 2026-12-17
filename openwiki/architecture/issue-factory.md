@@ -1287,6 +1287,42 @@ the factory view's analytics layout (`FactoryOutcomeBreakdown.tsx`):
   (`FactoryOutcomeSeries`) with the open badge. Nothing is stored per period: the series is
   computed at read.
 
+### Merge durability (openspec `factory-outcomes-over-time`, D5/D6)
+
+What a merged run's change became in the 14 days after its merge, so the figures show merges that
+did not hold and not only merges. Module `durability` (`services/factory/durability/`, imports only
+`host`), table `factory_merge_checks` (migration 187, one row per merged run, deleted with it).
+
+- **Machine:** a watch is inserted `watching` (insert-if-absent), then leaves it once by
+  compare-and-set for `regressed` (the first signal) or `held` (the 14 days ended with none); both
+  are final (`MERGE_CHECK_TRANSITIONS`, listed in `docs/architecture/state-machines.md`).
+- **Sweep:** `engine/factory-durability-sweep.ts`, the watcher's `merge durability` tick phase.
+  Each tick starts a watch for the factory's runs merged in the last 14 days that have none (this
+  is also the backfill at deploy: older merges are never watched and count in no figure), then
+  checks the watches that are due: at most once an hour each, and once more after their 14 days
+  (a server that was down judges only signals inside the window). A host error leaves the row
+  `watching` for the next hour.
+- **Signals** (`signalOf`, only after the merge and inside the 14 days; with several, the first of
+  `reverted`, `reopened`, `follow_up`): `reverted`, a commit on the branch the run merged into
+  whose message says `This reverts commit <merge sha>` (git revert) or `Reverts <owner>/<repo>#<pr>`
+  (GitHub's revert button); a hand-made undo is not recognized. `reopened`, the run's issue
+  reopened. `follow_up`, an issue (never a pull request) opened after the merge that references
+  the run's issue or its pull request; a weak signal, reported apart. A run without an issue is
+  watched for `reverted` and for a `follow_up` of its pull request.
+- **GitHub requests:** through the host ports `IssueTracker.activitySince` (the issue timeline,
+  `GET /repos/{repo}/issues/{n}/timeline`, its first 100 events: `reopened` and
+  `cross-referenced`) and `CodeHost.commitsSince` (`GET /repos/{repo}/commits?sha=&since=`, one
+  listing per watched branch per sweep). With the App token capped by the enabler; about two
+  timeline reads per watched run and one commit listing per branch each hour (some 60 requests an
+  hour with 30 merges watched).
+- **Readers only:** the breakdown and the series show, for merged runs, how many are watching,
+  held and regressed by signal, and the share that held over the ended watches
+  (`durabilityFiguresOf`); a run's view carries `mergeCheck` (the board's run detail, "After its
+  merge", links the issue or commit) and `funny_factory_run` returns it. **No gate reads the
+  result**: `landing`, `admission` and the merge never import `durability` (`fitness:factory-modules`),
+  and a result never reopens, retries or relabels a run, its issue or its pull request. A factory
+  the watcher stops ticking (disabled with no work left) stops being checked.
+
 ## Gate outcomes (harness audit)
 
 Openspec `factory-gate-outcomes`. The outcome breakdown above compares agent configurations; this

@@ -231,6 +231,9 @@ export function createFactoryGithub(
     branchState: (reader, branch) => hostResult(reads(reader).branchState(branch)),
     mergeCommitState: (reader, number) => hostResult(reads(reader).mergeCommitState(number)),
     issueText: (reader, issueNumber) => hostResult(reads(reader).issueText(issueNumber)),
+    activitySince: (reader, number, since) =>
+      hostResult(reads(reader).activitySince(number, since)),
+    commitsSince: (reader, branch, since) => hostResult(reads(reader).commitsSince(branch, since)),
     revertPullRequest: (reader, number, text) =>
       hostResult(reads(reader).revertPullRequest(number, text)),
 

@@ -86,6 +86,39 @@ export const factoryOutcomeSeriesInputSchema = z
 
 export type FactoryOutcomeSeriesInput = z.infer<typeof factoryOutcomeSeriesInputSchema>;
 
+/** Where a merged run's watch is (openspec factory-outcomes-over-time, D5). */
+export const FACTORY_MERGE_STATES = ['watching', 'held', 'regressed'] as const;
+export type FactoryMergeState = (typeof FACTORY_MERGE_STATES)[number];
+
+/** What marked a merge that did not hold, in the order a check records them. */
+export const FACTORY_MERGE_SIGNALS = ['reverted', 'reopened', 'follow_up'] as const;
+export type FactoryMergeSignal = (typeof FACTORY_MERGE_SIGNALS)[number];
+
+/** A merged run's durability result, as a reader sees it. No gate reads it. */
+export interface FactoryMergeCheck {
+  state: FactoryMergeState;
+  mergedAt: string;
+  watchUntil: string;
+  /** The signal of a `regressed` result, its reference (a commit, or an issue number) and when. */
+  signal: FactoryMergeSignal | null;
+  signalRef: string | null;
+  signalAt: string | null;
+}
+
+/**
+ * How the watched merges of a group or a period turned out. Runs never
+ * watched (merged before the watch existed) are not counted. `heldShare` is
+ * over the watches that ended (`held` + regressed), null while none has.
+ */
+export interface FactoryDurabilityFigures {
+  watching: number;
+  held: number;
+  reverted: number;
+  reopened: number;
+  followUp: number;
+  heldShare: number | null;
+}
+
 /** One row of the outcome breakdown: a (step, provider, model, flow version) group. */
 export interface FactoryOutcomeGroup {
   /** Flow step name (`implement`, `address`, `review`, `triage`, ...). */
@@ -148,12 +181,28 @@ export interface FactoryOutcomeGroup {
   medianPersonWaitMs?: number | null;
   mergedWithoutPerson?: number | null;
   personWaitRuns?: number;
+  /** Merge durability of the group's merged runs (implementing groups); absent without a watched merge. */
+  durability?: FactoryDurabilityFigures;
   /** Per-scorer pass counts over scored runs in this group (openspec factory-definition-and-measurement, D5). */
   scores?: FactoryScorerSummary[];
 }
 
+/** The cost and person-wait figures a group and a period share (always present on a period). */
+type SharedMeasure =
+  | 'costTotalUsd'
+  | 'costMeanUsd'
+  | 'costPerMergedRunUsd'
+  | 'withCost'
+  | 'meanPersonWaits'
+  | 'medianPersonWaitMs'
+  | 'mergedWithoutPerson'
+  | 'personWaitRuns';
+
 /** The run-level figures of a set of runs: one period of a series. */
-export interface FactoryOutcomeFigures {
+export interface FactoryOutcomeFigures
+  extends
+    Required<Pick<FactoryOutcomeGroup, SharedMeasure>>,
+    Pick<FactoryOutcomeGroup, 'durability' | 'scores'> {
   runs: number;
   mergedRuns: number;
   firstReviewPassed: number;
@@ -162,15 +211,6 @@ export interface FactoryOutcomeFigures {
   meanAgentFixes: number | null;
   ciRedRounds: number;
   medianTimeToMergeMs: number | null;
-  costTotalUsd: number | null;
-  costMeanUsd: number | null;
-  costPerMergedRunUsd: number | null;
-  withCost: number;
-  meanPersonWaits: number | null;
-  medianPersonWaitMs: number | null;
-  mergedWithoutPerson: number | null;
-  personWaitRuns: number;
-  scores?: FactoryScorerSummary[];
 }
 
 /** One calendar period of a series (openspec factory-outcomes-over-time, D3). */

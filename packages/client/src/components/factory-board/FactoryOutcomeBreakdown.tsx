@@ -18,7 +18,13 @@ import { EmptyState } from '@/components/ui/empty-state';
 import { LoadingState } from '@/components/ui/loading-state';
 import { useFactoryOutcomes } from '@/data/factory/hooks';
 
-import { DASH, formatDurationOrDash, formatUsd, formatVersion } from './outcome-format';
+import {
+  DASH,
+  formatDurability,
+  formatDurationOrDash,
+  formatUsd,
+  formatVersion,
+} from './outcome-format';
 import { OutcomeSelectionPicker, periodLabel } from './OutcomeSelectionPicker';
 
 function formatFlowVersion(group: FactoryOutcomeGroup): string {
@@ -42,6 +48,51 @@ function formatFirstReview(group: FactoryOutcomeGroup): string {
 function formatPersonWaits(group: FactoryOutcomeGroup): string {
   if (group.meanPersonWaits == null) return DASH;
   return `${group.meanPersonWaits.toFixed(1)} (${group.personWaitRuns ?? 0})`;
+}
+
+/** The cost, person-wait and durability cells of a group (openspec factory-outcomes-over-time). */
+function OutcomeMeasureCells({ group }: { group: FactoryOutcomeGroup }) {
+  const merged =
+    group.mergedWithoutPerson == null || group.mergedRuns === null
+      ? DASH
+      : `${group.mergedWithoutPerson}/${group.mergedRuns}`;
+  return (
+    <>
+      <td className="px-3 py-2 text-right tabular-nums" data-testid="factory-outcomes-cost">
+        {formatUsd(group.costTotalUsd)}
+        {group.withCost ? (
+          <span className="text-muted-foreground ml-1">({group.withCost})</span>
+        ) : null}
+      </td>
+      <td className="px-3 py-2 text-right tabular-nums" data-testid="factory-outcomes-cost-mean">
+        {formatUsd(group.costMeanUsd)}
+      </td>
+      <td
+        className="px-3 py-2 text-right tabular-nums"
+        data-testid="factory-outcomes-cost-per-merged"
+      >
+        {formatUsd(group.costPerMergedRunUsd)}
+      </td>
+      <td className="px-3 py-2 text-right tabular-nums" data-testid="factory-outcomes-person-waits">
+        {formatPersonWaits(group)}
+      </td>
+      <td
+        className="px-3 py-2 text-right tabular-nums"
+        data-testid="factory-outcomes-person-wait-time"
+      >
+        {formatDurationOrDash(group.medianPersonWaitMs ?? null)}
+      </td>
+      <td
+        className="px-3 py-2 text-right tabular-nums"
+        data-testid="factory-outcomes-merged-unattended"
+      >
+        {merged}
+      </td>
+      <td className="px-3 py-2 text-right tabular-nums" data-testid="factory-outcomes-durability">
+        {formatDurability(group.durability)}
+      </td>
+    </>
+  );
 }
 
 function OutcomeGroupRow({
@@ -95,38 +146,7 @@ function OutcomeGroupRow({
       <td className="px-3 py-2 text-right tabular-nums">
         {formatDurationOrDash(group.medianTimeToMergeMs)}
       </td>
-      <td className="px-3 py-2 text-right tabular-nums" data-testid="factory-outcomes-cost">
-        {formatUsd(group.costTotalUsd)}
-        {group.withCost ? (
-          <span className="text-muted-foreground ml-1">({group.withCost})</span>
-        ) : null}
-      </td>
-      <td className="px-3 py-2 text-right tabular-nums" data-testid="factory-outcomes-cost-mean">
-        {formatUsd(group.costMeanUsd)}
-      </td>
-      <td
-        className="px-3 py-2 text-right tabular-nums"
-        data-testid="factory-outcomes-cost-per-merged"
-      >
-        {formatUsd(group.costPerMergedRunUsd)}
-      </td>
-      <td className="px-3 py-2 text-right tabular-nums" data-testid="factory-outcomes-person-waits">
-        {formatPersonWaits(group)}
-      </td>
-      <td
-        className="px-3 py-2 text-right tabular-nums"
-        data-testid="factory-outcomes-person-wait-time"
-      >
-        {formatDurationOrDash(group.medianPersonWaitMs ?? null)}
-      </td>
-      <td
-        className="px-3 py-2 text-right tabular-nums"
-        data-testid="factory-outcomes-merged-unattended"
-      >
-        {group.mergedWithoutPerson == null || group.mergedRuns === null
-          ? DASH
-          : `${group.mergedWithoutPerson}/${group.mergedRuns}`}
-      </td>
+      <OutcomeMeasureCells group={group} />
       {scorerNames.map((name) => {
         const summary = scoreByName.get(name);
         return (
@@ -256,6 +276,9 @@ export function FactoryOutcomeBreakdownTable({
                   </th>
                   <th className="px-3 py-2 text-right font-medium">
                     {t('factoryView.outcomes.col.mergedUnattended', 'Merged, nobody acted')}
+                  </th>
+                  <th className="px-3 py-2 text-right font-medium">
+                    {t('factoryView.outcomes.col.durability', 'Merges that held (14 d)')}
                   </th>
                   {scorerNames.map((name) => (
                     <th key={name} className="px-3 py-2 text-right font-medium">

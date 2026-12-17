@@ -590,7 +590,9 @@ export function App() {
   return (
     <SidebarProvider
       defaultOpen={true}
-      className="h-[calc(100dvh-var(--titlebar-height))] min-h-0 overflow-hidden"
+      // `clip`, not `hidden`: a hidden box still scrolls on focus or scrollIntoView,
+      // which shifted the whole shell up (see `app-shell-scroll-lock` in globals.css).
+      className="h-[calc(100dvh-var(--titlebar-height))] min-h-0 overflow-clip"
     >
       {/* The global sidebar: project, views, preferences and user (openspec `composed-views`). */}
       <ErrorBoundary area="app-sidebar">

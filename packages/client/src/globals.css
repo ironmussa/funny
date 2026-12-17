@@ -1309,6 +1309,15 @@ mark.md-search-match[data-active='true'] {
     overflow: hidden;
   }
 
+  /* `hidden` still scrolls when a script asks (focus on a control below the
+     edge, scrollIntoView): the whole app then sat shifted up, cut at the top,
+     with a gap at the bottom. `clip` is not a scroll container, so nothing
+     under #root can move the shell. (On html and body `clip` would be applied
+     to the viewport as `hidden`, so they keep the rule above.) */
+  html.app-shell-scroll-lock #root {
+    overflow: clip;
+  }
+
   html.app-shell-scroll-lock {
     overscroll-behavior: none;
   }

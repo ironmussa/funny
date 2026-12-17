@@ -176,8 +176,10 @@ const BROWSER_SESSION_HANDLERS = new Map<string, (data: any) => void>(
     // Visible only at debug log level — runner already emits the original.
     'browser-session:console': (d: WSBrowserSessionConsoleData) => log.debug('console', { ...d }),
 
+    // `message` is the logger's own field and is dropped from the attributes, so
+    // the page's error text travels as `error`.
     'browser-session:error': (d: { sessionId: string; message: string }) =>
-      log.warn('page error', d),
+      log.warn('page error', { sessionId: d.sessionId, error: d.message }),
 
     'browser-session:closed': handleClosed,
   } satisfies Record<string, (data: any) => void>),

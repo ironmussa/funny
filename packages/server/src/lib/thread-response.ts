@@ -22,6 +22,7 @@ import type {
 } from '@funny/shared';
 import { parseStoredJson } from '@funny/shared/json-validation';
 import type { ThreadListRow } from '@funny/shared/repositories';
+import { storedToolPolicyId, type ToolPolicyId } from '@funny/shared/tool-policy';
 import { z } from 'zod';
 
 import type { threads } from '../db/schema.js';
@@ -54,6 +55,12 @@ function templateVariables(row: ThreadListRow): Record<string, string> | undefin
   return undefined;
 }
 
+/** The policy a client shows: absent for the Default one, which is every thread's unless chosen. */
+function shownToolPolicy(raw: string | null): ToolPolicyId | undefined {
+  const id = storedToolPolicyId(raw);
+  return id === 'default' ? undefined : id;
+}
+
 export function toThread(row: ListedThreadRow): Thread {
   // SAFETY: mode / status / stage / permission_mode / model / source / runtime
   // are written from typed Thread values (runner data:create_thread /
@@ -81,6 +88,7 @@ export function toThread(row: ListedThreadRow): Thread {
     source: row.source as ThreadSource,
     externalRequestId: row.externalRequestId ?? undefined,
     parentThreadId: row.parentThreadId ?? undefined,
+    toolPolicy: shownToolPolicy(row.toolPolicy),
     designId: row.designId ?? undefined,
     runtime: row.runtime as ThreadRuntime,
     containerUrl: row.containerUrl ?? undefined,

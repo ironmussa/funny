@@ -123,6 +123,8 @@ export const threads = pgTable('threads', {
   isScratch: integer('is_scratch').notNull().default(0),
   /** The agent may only read: the runner starts it in a read-only sandbox (migration 112). */
   readOnly: integer('read_only').notNull().default(0),
+  /** The agent's tool policy, copied at creation (JSON `StoredToolPolicy`); null before `agent-tool-policy`. */
+  toolPolicy: text('tool_policy'),
   createdBy: text('created_by'),
   title: text('title').notNull(),
   mode: text('mode').notNull(),

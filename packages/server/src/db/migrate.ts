@@ -3446,6 +3446,15 @@ const migrations: Migration[] = [
       `);
     },
   },
+  {
+    // openspec agent-tool-policy, D1: the tool policy of a thread's agent,
+    // copied when the thread is created. Null for a thread from before: the
+    // runner then builds the Default policy from its owner's profile at each start.
+    name: '189_threads_tool_policy',
+    async up() {
+      await ctx().addColumn('threads', 'tool_policy', 'TEXT');
+    },
+  },
 ];
 
 /**

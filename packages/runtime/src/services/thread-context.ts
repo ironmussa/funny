@@ -16,6 +16,11 @@ import { existsSync } from 'node:fs';
 import { homedir, tmpdir } from 'node:os';
 import { join } from 'node:path';
 
+import {
+  parseStoredToolPolicy,
+  type StoredToolPolicy,
+  type ToolPolicyId,
+} from '@funny/shared/tool-policy';
 import { err, ok, type Result } from 'neverthrow';
 
 export type ThreadContextError =
@@ -113,6 +118,71 @@ export function receivesProjectSecrets(thread: {
  */
 export function isReadOnlyThread(thread: { readOnly?: number | boolean | null }): boolean {
   return thread.readOnly === true || thread.readOnly === 1;
+}
+
+/** The thread field that holds the stored tool policy (`threads.tool_policy`, JSON). */
+type ToolPolicyThread = { toolPolicy?: string | null };
+
+/**
+ * The tool policy stored on the thread when it was created (openspec
+ * `agent-tool-policy`), or null for a thread from before the change, whose
+ * Default policy is built from its owner's profile at each start. This module
+ * is the only reader of the column: a call site uses the predicates below.
+ */
+export function toolPolicyOf(thread: ToolPolicyThread | undefined): StoredToolPolicy | null {
+  return parseStoredToolPolicy(thread?.toolPolicy);
+}
+
+/** The policy's id; `default` for a thread without a stored policy. */
+export function toolPolicyIdOf(thread: ToolPolicyThread | undefined): ToolPolicyId {
+  return toolPolicyOf(thread)?.id ?? 'default';
+}
+
+/**
+ * True for a thread whose policy lets its agent execute work itself. An
+ * orchestrator only starts and follows threads.
+ */
+function executesWork(thread: ToolPolicyThread | undefined): boolean {
+  return toolPolicyIdOf(thread) !== 'orchestrator';
+}
+
+/** True when the thread's policy offers its agent the browser tools (`funny_browser`). */
+export function offersBrowser(thread: ToolPolicyThread | undefined): boolean {
+  return executesWork(thread);
+}
+
+/** True when the thread's policy offers its agent the desktop tools (`funny_desktop`). */
+export function offersDesktop(thread: ToolPolicyThread | undefined): boolean {
+  return executesWork(thread);
+}
+
+/** True when the thread's policy offers its agent the project's and the user's MCP servers. */
+export function offersProjectMcp(thread: ToolPolicyThread | undefined): boolean {
+  return executesWork(thread);
+}
+
+/**
+ * True when the thread's policy offers its agent funny's tools that run
+ * something on the thread's checkout: `funny_run_command`, `funny_stop_command`,
+ * `funny_run_checks` and `funny_move_to_worktree`.
+ */
+export function offersCommandTools(thread: ToolPolicyThread | undefined): boolean {
+  return executesWork(thread);
+}
+
+/** True when the thread's policy offers its agent the automation tools (`funny_automation_*`). */
+export function offersAutomationTools(thread: ToolPolicyThread | undefined): boolean {
+  return executesWork(thread);
+}
+
+/**
+ * True when the thread's policy lets its agent ask its owner for a secret
+ * (`funny_request_secret`). An orchestrator uses none: the thread it starts
+ * asks for what it needs, and a `file` delivery is readable by the asking
+ * thread only.
+ */
+export function offersSecretRequests(thread: ToolPolicyThread | undefined): boolean {
+  return executesWork(thread);
 }
 
 /**

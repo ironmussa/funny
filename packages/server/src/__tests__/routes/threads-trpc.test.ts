@@ -89,6 +89,25 @@ describe('threads tRPC procedures', () => {
       expect(stranger.body.error.message).toBe('Thread not found');
     });
 
+    test('get returns a stored tool policy by its id, and none for a thread without one', async () => {
+      seedThread(t.db, {
+        id: 't-orch',
+        projectId: 'p1',
+        userId: 'user-1',
+        toolPolicy: JSON.stringify({ id: 'orchestrator', allowedTools: [], disallowedTools: [] }),
+      });
+      seedThread(t.db, { id: 't-legacy', projectId: 'p1', userId: 'user-1' });
+      const rows = t.db.all<{ id: string; tool_policy: string | null }>(
+        sql`SELECT id, tool_policy FROM threads WHERE id = 't-legacy'`,
+      );
+      expect(rows[0]?.tool_policy).toBeNull();
+
+      const orchestrator = await query('user-1', 'get', { id: 't-orch' });
+      expect(orchestrator.body.result.data.toolPolicy).toBe('orchestrator');
+      const legacy = await query('user-1', 'get', { id: 't-legacy' });
+      expect(legacy.body.result.data.toolPolicy).toBeUndefined();
+    });
+
     test('a view sharee can read the thread and its messages, with its share level', async () => {
       await shareWithUser2('view');
       const detail = await query('user-2', 'get', { id: 't1' });

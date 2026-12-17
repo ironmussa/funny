@@ -2,10 +2,10 @@
 
 ## 1. The policy catalog and the stored copy
 
-- [ ] 1.1 Add the policy catalog to `@funny/shared` (ids `default` and `orchestrator`, the stored shape `{ id, allowedTools, disallowedTools }` as a zod schema, `TOOL_POLICY_PROVIDERS`, the orchestrator's allowed tool set and its refusal message); verify with a unit test that parses a valid value and refuses an unknown id
-- [ ] 1.2 Add `threads.tool_policy` (text, nullable) to both dialect schemas and one migration in `db/migrate.ts`; verify the server test database (`createTestDb`, real migrations) has the column and that an existing row reads null
-- [ ] 1.3 Carry `toolPolicy` on the shared thread type, the thread response mapping (`lib/thread-response.ts`) and the runner's thread record; verify a thread row with a stored policy returns it through `threads.get`
-- [ ] 1.4 Add `toolPolicyOf(thread)` and the offering predicates (`offersBrowser`, `offersDesktop`, `offersProjectMcp`, `offersCommandTools`) to `runtime/services/thread-context.ts`, with a table test over null, `default` and `orchestrator`; extend the scratch-predicate style fitness check (or add one) so `tool_policy` / `toolPolicy.id` is read only there, and verify it fails on a direct read elsewhere
+- [x] 1.1 Add the policy catalog to `@funny/shared` (ids `default` and `orchestrator`, the stored shape `{ id, allowedTools, disallowedTools }` as a zod schema, `TOOL_POLICY_PROVIDERS`, the orchestrator's allowed tool set and its refusal message); verify with a unit test that parses a valid value and refuses an unknown id
+- [x] 1.2 Add `threads.tool_policy` (text, nullable) to both dialect schemas and one migration in `db/migrate.ts`; verify the server test database (`createTestDb`, real migrations) has the column and that an existing row reads null
+- [x] 1.3 Carry `toolPolicy` on the shared thread type, the thread response mapping (`lib/thread-response.ts`) and the runner's thread record; verify a thread row with a stored policy returns it through `threads.get`
+- [x] 1.4 Add `toolPolicyOf(thread)` and the offering predicates (`offersBrowser`, `offersDesktop`, `offersProjectMcp`, `offersCommandTools`) to `runtime/services/thread-context.ts`, with a table test over null, `default` and `orchestrator`; extend the scratch-predicate style fitness check (or add one) so `tool_policy` / `toolPolicy.id` is read only there, and verify it fails on a direct read elsewhere
 
 ## 2. Creation stores the copy
 

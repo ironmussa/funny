@@ -8,6 +8,7 @@ import type {
   ThreadStage,
   ThreadStatus,
 } from '../primitives.js';
+import type { ToolPolicyId } from '../tool-policy.js';
 import type { ThreadResolvedAgentProfileSnapshot } from './agent-execution-profiles.js';
 
 export interface Thread {
@@ -45,6 +46,8 @@ export interface Thread {
   source: ThreadSource;
   externalRequestId?: string;
   parentThreadId?: string;
+  /** The thread's tool policy when it is not the Default one (openspec `agent-tool-policy`). */
+  toolPolicy?: ToolPolicyId;
   designId?: string;
   runtime: ThreadRuntime;
   containerUrl?: string;

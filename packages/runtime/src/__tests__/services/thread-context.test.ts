@@ -10,6 +10,14 @@ import {
   canUseFactoryTools,
   isReadOnlyThread,
   isScratchThread,
+  offersAutomationTools,
+  offersBrowser,
+  offersCommandTools,
+  offersDesktop,
+  offersProjectMcp,
+  offersSecretRequests,
+  toolPolicyIdOf,
+  toolPolicyOf,
   receivesProjectSecrets,
   scratchPathFor,
 } from '../../services/thread-context.js';
@@ -196,5 +204,38 @@ describe('canUseFactoryTools / canUseAutomationTools', () => {
     const thread = { ...own, source: 'automation' };
     expect(canUseFactoryTools(thread)).toBe(true);
     expect(canUseAutomationTools(thread)).toBe(false);
+  });
+});
+
+describe('tool policy predicates', () => {
+  const stored = (id: string) =>
+    JSON.stringify({ id, allowedTools: ['Read'], disallowedTools: ['WebSearch'] });
+  const offers = [
+    offersBrowser,
+    offersDesktop,
+    offersProjectMcp,
+    offersCommandTools,
+    offersAutomationTools,
+    offersSecretRequests,
+  ];
+
+  test.each([
+    ['a thread from before the change', { toolPolicy: null }, 'default', true],
+    ['an unknown thread', undefined, 'default', true],
+    ['a Default thread', { toolPolicy: stored('default') }, 'default', true],
+    ['an Orchestrator thread', { toolPolicy: stored('orchestrator') }, 'orchestrator', false],
+    ['an unreadable column', { toolPolicy: '{' }, 'default', true],
+  ] as const)('%s', (_name, thread, id, offered) => {
+    expect(toolPolicyIdOf(thread)).toBe(id);
+    for (const offer of offers) expect(offer(thread)).toBe(offered);
+  });
+
+  test('the stored copy is returned with its lists', () => {
+    expect(toolPolicyOf({ toolPolicy: stored('default') })).toEqual({
+      id: 'default',
+      allowedTools: ['Read'],
+      disallowedTools: ['WebSearch'],
+    });
+    expect(toolPolicyOf({ toolPolicy: null })).toBeNull();
   });
 });

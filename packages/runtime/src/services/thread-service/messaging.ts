@@ -665,6 +665,15 @@ function decideFollowUpDelivery(
     return { willQueue: true, steer: false };
   }
 
+  // A wake funny sends for the agent (a watcher firing, the resume after a move
+  // to a worktree) is not the user's answer either: delivered to a thread that
+  // waits on a question or a plan, it was saved as that answer (the card closed
+  // with no way to answer, and a pending plan was accepted). It waits for the
+  // turn the user's answer starts.
+  if (params.deliverWhileJobRuns && thread.status === 'waiting') {
+    return { willQueue: true, steer: false };
+  }
+
   const willQueue =
     turnInFlight && (followUpMode === 'queue' || !!params.forceQueue || avoidInterrupt);
 

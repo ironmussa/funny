@@ -1649,6 +1649,25 @@ describe('sendMessage — a message from another thread', () => {
     expect(mocks.messageQueue.enqueue).toHaveBeenCalled();
   });
 
+  test('regression: a wake funny sends (a watcher firing) never answers a pending question', async () => {
+    // The watcher's text was saved as the answer: the question card closed with
+    // no way to answer, and a pending plan would have been accepted.
+    mocked(isAgentRunning).mockReturnValue(true);
+    mocks.tm.getThread.mockResolvedValue(receiver('waiting'));
+    mocks.messageQueue.enqueue.mockResolvedValue({ id: 'q1' });
+    const result = await sendMessage({
+      threadId: 't-b',
+      userId: 'u-1',
+      content: '⏰ Watcher "check" fired',
+      forceQueue: true,
+      deliverWhileJobRuns: true,
+    });
+    expect(result._unsafeUnwrap()).toMatchObject({ queued: true });
+    expect(mocks.tm.findLastUnansweredInteractiveToolCall).not.toHaveBeenCalled();
+    expect(mocks.tm.updateToolCallOutput).not.toHaveBeenCalled();
+    expect(startAgent).not.toHaveBeenCalled();
+  });
+
   test('a message that looks like a shell escape is never run as one', async () => {
     mocks.tm.getThread.mockResolvedValue(receiver('completed'));
     await sendMessage({

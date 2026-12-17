@@ -69,6 +69,7 @@ import {
   cancelJob,
   cancelThreadJobs,
   deriveStatus,
+  hasPendingWake,
   jobEnv,
   jobShell,
   jobWrapper,
@@ -78,6 +79,7 @@ import {
   startAgentJobs,
   stopAgentJobs,
   stopThreadJob,
+  threadHasHoldingJob,
 } from '../../services/agent-job-manager.js';
 import { threadEventBus } from '../../services/thread-event-bus.js';
 
@@ -233,39 +235,6 @@ describe('job scanner lifecycle', () => {
 });
 
 describe('job completion during an open turn', () => {
-  test('waits for the turn to end, then records the end and wakes the agent (#542)', async () => {
-    vi.useFakeTimers();
-    const exitPath = join(dir, 'exit-during-turn');
-    writeFileSync(exitPath, 'EXIT=0\n');
-    const job = {
-      id: 'job-1',
-      threadId: 'thread-1',
-      userId: 'u1',
-      command: 'bun test',
-      label: 'check test',
-      pid: 1,
-      logPath: join(dir, 'no-log'),
-      exitPath,
-      status: 'running',
-    };
-    fakeJobs.listRunningJobs.mockResolvedValue([job]);
-    fakeJobs.updateJob.mockResolvedValue(true);
-    agentState.running = true;
-
-    startAgentJobs();
-    await flushMicrotasks();
-    // The turn is open: the job stays running and nobody is woken.
-    expect(fakeJobs.updateJob).not.toHaveBeenCalled();
-    expect(startAgentMock).not.toHaveBeenCalled();
-
-    agentState.running = false;
-    await advanceTimersByTimeAsync(5_000);
-    await flushMicrotasks();
-    expect(fakeJobs.updateJob).toHaveBeenCalledWith('job-1', { status: 'exited', exitCode: 0 });
-    expect(startAgentMock).toHaveBeenCalledTimes(1);
-    expect(startAgentMock.mock.calls[0]?.[0]).toBe('thread-1');
-  });
-
   /** A job of thread-1 whose command already ended with exit 0. */
   function endedJob(id: string) {
     const exitPath = join(dir, `exit-${id}`);
@@ -282,6 +251,39 @@ describe('job completion during an open turn', () => {
       status: 'running',
     };
   }
+
+  /** Running rows as the repository keeps them: an updated job is no longer listed. */
+  function runningRows(jobs: ReturnType<typeof endedJob>[]) {
+    let rows = [...jobs];
+    fakeJobs.listRunningJobs.mockImplementation(async () => rows);
+    fakeJobs.updateJob.mockImplementation(async (id: string) => {
+      const listed = rows.some((job) => job.id === id);
+      rows = rows.filter((job) => job.id !== id);
+      return listed;
+    });
+  }
+
+  test('records the end at once, and wakes the agent once its turn ends (#542)', async () => {
+    vi.useFakeTimers();
+    runningRows([endedJob('job-1')]);
+    agentState.running = true;
+
+    startAgentJobs();
+    await flushMicrotasks();
+    // The turn is open: the command no longer shows as running, nobody is woken yet,
+    // and the thread is held for the wake.
+    expect(fakeJobs.updateJob).toHaveBeenCalledWith('job-1', { status: 'exited', exitCode: 0 });
+    expect(startAgentMock).not.toHaveBeenCalled();
+    expect(hasPendingWake('thread-1')).toBe(true);
+    expect(await threadHasHoldingJob('thread-1')).toBe(true);
+
+    agentState.running = false;
+    await advanceTimersByTimeAsync(5_000);
+    await flushMicrotasks();
+    expect(startAgentMock).toHaveBeenCalledTimes(1);
+    expect(startAgentMock.mock.calls[0]?.[0]).toBe('thread-1');
+    expect(hasPendingWake('thread-1')).toBe(false);
+  });
 
   test('a process idling after its result is no open turn: the end is recorded and the agent woken', async () => {
     vi.useFakeTimers();
@@ -304,30 +306,65 @@ describe('job completion during an open turn', () => {
     }
   });
 
-  test('an open turn (no result yet) still holds the end until the turn ends (#542)', async () => {
+  test('an open turn (no result yet) holds the wake, not the end (#542)', async () => {
     vi.useFakeTimers();
-    fakeJobs.listRunningJobs.mockResolvedValue([endedJob('job-open-turn')]);
-    fakeJobs.updateJob.mockResolvedValue(true);
+    runningRows([endedJob('job-open-turn')]);
     agentState.running = true;
     const port = { turnOpen: true };
     registerHeldRunPort({ isTurnOpen: () => port.turnOpen, complete: vi.fn(async () => false) });
     try {
       startAgentJobs();
       await flushMicrotasks();
-      expect(fakeJobs.updateJob).not.toHaveBeenCalled();
+      expect(fakeJobs.updateJob).toHaveBeenCalledWith('job-open-turn', {
+        status: 'exited',
+        exitCode: 0,
+      });
       expect(startAgentMock).not.toHaveBeenCalled();
 
       port.turnOpen = false; // the result arrived; the process stays warm
       await advanceTimersByTimeAsync(5_000);
       await flushMicrotasks();
-      expect(fakeJobs.updateJob).toHaveBeenCalledWith('job-open-turn', {
-        status: 'exited',
-        exitCode: 0,
-      });
       expect(startAgentMock).toHaveBeenCalledTimes(1);
     } finally {
       registerHeldRunPort(null);
     }
+  });
+
+  // Regression: an agent relaunched a command four times in one long turn, and
+  // every finished attempt showed as running until that turn ended.
+  test('commands that ended during one turn wake the agent once, with every completion', async () => {
+    vi.useFakeTimers();
+    runningRows([endedJob('job-a'), endedJob('job-b')]);
+    agentState.running = true;
+
+    startAgentJobs();
+    await flushMicrotasks();
+    expect(fakeJobs.updateJob).toHaveBeenCalledTimes(2);
+    expect(startAgentMock).not.toHaveBeenCalled();
+
+    agentState.running = false;
+    await advanceTimersByTimeAsync(5_000);
+    await flushMicrotasks();
+    expect(startAgentMock).toHaveBeenCalledTimes(1);
+    const prompt = String(startAgentMock.mock.calls[0]?.[1]);
+    expect(prompt.match(/Command job-[ab] finished successfully/g)).toHaveLength(2);
+  });
+
+  test("the thread's Stop drops the wakes waiting for its turn", async () => {
+    vi.useFakeTimers();
+    runningRows([endedJob('job-stopped')]);
+    agentState.running = true;
+
+    startAgentJobs();
+    await flushMicrotasks();
+    expect(hasPendingWake('thread-1')).toBe(true);
+
+    await cancelThreadJobs('thread-1', 'u1');
+    agentState.running = false;
+    await advanceTimersByTimeAsync(5_000);
+    await flushMicrotasks();
+    expect(hasPendingWake('thread-1')).toBe(false);
+    expect(startAgentMock).not.toHaveBeenCalled();
   });
 
   test("the card shows the job's own output, the agent the whole completion", async () => {

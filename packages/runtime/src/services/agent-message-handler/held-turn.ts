@@ -29,6 +29,9 @@ const NS = 'agent-message';
  */
 export async function heldByCommand(threadId: string): Promise<boolean> {
   try {
+    // A command that ended during this turn holds it until its wake runs.
+    const { hasPendingWake } = await import('../agent-job-manager.js');
+    if (hasPendingWake(threadId)) return true;
     // A service (an emulator, a dev server) runs until stopped, and an agent
     // task ended with this run: neither holds (`jobHoldsThread`).
     const running = await getServices().jobs.listRunningJobs();

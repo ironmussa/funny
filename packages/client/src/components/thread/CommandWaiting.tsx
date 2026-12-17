@@ -1,11 +1,11 @@
 import type { Job } from '@funny/shared';
 import { jobHoldsThread } from '@funny/shared/job-kinds';
-import { SkipForward, SquareTerminal } from 'lucide-react';
+import { SkipForward, Square, SquareTerminal } from 'lucide-react';
 import { useMemo } from 'react';
 import { useTranslation } from 'react-i18next';
 
 import { TooltipIconButton } from '@/components/ui/tooltip-icon-button';
-import { releaseJob } from '@/data/background/actions';
+import { cancelJob, releaseJob } from '@/data/background/actions';
 import { useJobLastLine, useThreadJobsById } from '@/data/background/hooks';
 import { useTerminalScope } from '@/hooks/use-terminal-scope';
 import { openJobLogTerminal } from '@/lib/open-terminal-tab';
@@ -130,6 +130,15 @@ function JobWaitingCard({ job }: { job: Job }) {
               <SkipForward className="icon-xs" />
             </TooltipIconButton>
           )}
+          {/* Ends the process itself, like Stop in the activity panel. */}
+          <TooltipIconButton
+            tooltip={t('thread.stopRunningCommand')}
+            aria-label={t('thread.stopRunningCommand')}
+            onClick={() => void cancelJob(job.id)}
+            data-testid={`command-waiting-stop-${job.id}`}
+          >
+            <Square className="icon-xs" />
+          </TooltipIconButton>
         </>
       }
     />

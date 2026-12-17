@@ -130,6 +130,28 @@ describe('a thread whose turn ended with a background job running', () => {
     }
   });
 
+  test('stop ends the command, and its card goes', async () => {
+    const reads = logReads('running tests\n');
+    const cancel = spyOn(jobsApi, 'cancelJob').mockImplementation(() =>
+      okAsync({ ok: true, status: 'cancelled' as const }),
+    );
+    try {
+      // A service too: nothing waits for it, but it still runs and can be stopped.
+      seedBackgroundActivity({ jobs: [job(), job({ id: 'job-2', kind: 'service' })] });
+      render(tail());
+
+      expect(screen.getByTestId('command-waiting-stop-job-2')).toBeTruthy();
+      fireEvent.click(screen.getByTestId('command-waiting-stop-job-1'));
+
+      expect(cancel).toHaveBeenCalledWith('job-1');
+      await waitFor(() => expect(screen.queryByTestId('command-waiting-job-1')).toBeNull());
+      expect(screen.getByTestId('command-waiting-job-2')).toBeTruthy();
+    } finally {
+      cancel.mockRestore();
+      reads.mockRestore();
+    }
+  });
+
   test('shows the result once no job of the thread is running', () => {
     seedBackgroundActivity({
       jobs: [job({ status: 'exited', exitCode: 0 }), job({ id: 'job-2', threadId: 'other' })],

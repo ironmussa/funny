@@ -452,17 +452,16 @@ describe('useReviewActions', () => {
       expect(failing.args.refresh).not.toHaveBeenCalled();
     });
 
-    test('asking the agent sends the resolve prompt with the tool permissions and clears the conflict', async () => {
+    // openspec agent-tool-policy: no tool list goes with the message; the
+    // thread's stored policy decides its tools, whatever Preferences say now.
+    test('asking the agent sends the resolve prompt with no tool list and clears the conflict', async () => {
       useSettingsStore.setState({
         toolPermissions: { Read: 'allow', Bash: 'deny', Edit: 'ask' } as never,
       });
       const { args, result } = setup({ baseBranch: 'develop' });
       await act(() => result.current.handleAskAgentResolve());
 
-      expect(threadsApi.sendMessage).toHaveBeenCalledWith('t1', 'review.agentResolvePrompt', {
-        allowedTools: ['Read'],
-        disallowedTools: ['Bash'],
-      });
+      expect(threadsApi.sendMessage).toHaveBeenCalledWith('t1', 'review.agentResolvePrompt');
       expect(toast.success).toHaveBeenCalledWith('review.agentResolveSent');
       expect(args.setHasRebaseConflict).toHaveBeenCalledWith(false);
     });

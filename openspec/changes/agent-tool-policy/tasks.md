@@ -36,7 +36,7 @@
 ## 6. Documentation
 
 - [x] 6.1 Document the tool policy in CLAUDE.md (a short section: the stored copy, the two enforcement points, the predicates, "do not read `tool_policy` at a call site"), in `openwiki/architecture/agent-execution.md` and in `GLOSSARY.md` (tool policy, as distinct from the access of people); verify the documented file and function names exist
-- [ ] 6.2 Run `bun run lint` and `bun run typecheck` and fix what they report
+- [x] 6.2 Run `bun run lint` and `bun run typecheck` and fix what they report
 
 ## 7. Acceptance
 

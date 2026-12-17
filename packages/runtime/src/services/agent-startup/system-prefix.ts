@@ -76,13 +76,15 @@ export function buildSystemPrefix(parts: {
 }): string | undefined {
   const { templateSystemPrompt, projectSystemPrompt, assetsDir, resumePrefix, secrets } = parts;
   const { secretFiles } = parts;
+  // The policy's id as the caller resolved it (`toolPolicyIdOf`), not the thread's column.
+  const { toolPolicy } = parts;
   return (
     [
       templateSystemPrompt
         ? `[AGENT TEMPLATE]\n${templateSystemPrompt}\n[/AGENT TEMPLATE]`
         : undefined,
       projectSystemPrompt ? projectInstructionsBlock(projectSystemPrompt) : undefined,
-      toolPolicyBlock(parts.toolPolicy),
+      toolPolicyBlock(toolPolicy),
       assetsDir ? assetsBlock(assetsDir) : undefined,
       secrets ? secretNamesPromptBlock(secrets) : undefined,
       secretFiles ? secretFilesPromptBlock(secretFiles) : undefined,

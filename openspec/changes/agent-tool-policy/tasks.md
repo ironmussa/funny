@@ -29,16 +29,16 @@
 
 ## 5. Client
 
-- [ ] 5.1 Add the policy select to the new thread form and the compose input (`data-testid="new-thread-tool-policy"`), Default preselected, Orchestrator disabled with its reason for a provider outside `TOOL_POLICY_PROVIDERS`; send `toolPolicy` only when it is not Default; verify with component tests for both states and the request body
-- [ ] 5.2 Show a `LabelBadge` with the policy's name in the thread header for a non-default policy (`data-testid="thread-tool-policy"`), with translations in the three locales; verify with a component test
-- [ ] 5.3 Stop sending `allowedTools` / `disallowedTools` with follow-ups and creation; add the line "changes apply to threads created from now on" to the tool permissions section and its entry to `settings-index.ts`; verify the API call bodies in tests and that `fitness:settings-index` passes
+- [x] 5.1 Add the policy select to the new thread form and the compose input (`data-testid="new-thread-tool-policy"`), Default preselected, Orchestrator disabled with its reason for a provider outside `TOOL_POLICY_PROVIDERS`; send `toolPolicy` only when it is not Default; verify with component tests for both states and the request body
+- [x] 5.2 Show a `LabelBadge` with the policy's name in the thread header for a non-default policy (`data-testid="thread-tool-policy"`), with translations in the three locales; verify with a component test
+- [x] 5.3 Stop sending `allowedTools` / `disallowedTools` with follow-ups and creation; add the line "changes apply to threads created from now on" to the tool permissions section and its entry to `settings-index.ts`; verify the API call bodies in tests and that `fitness:settings-index` passes
 
 ## 6. Documentation
 
-- [ ] 6.1 Document the tool policy in CLAUDE.md (a short section: the stored copy, the two enforcement points, the predicates, "do not read `tool_policy` at a call site"), in `openwiki/architecture/agent-execution.md` and in `GLOSSARY.md` (tool policy, as distinct from the access of people); verify the documented file and function names exist
+- [x] 6.1 Document the tool policy in CLAUDE.md (a short section: the stored copy, the two enforcement points, the predicates, "do not read `tool_policy` at a call site"), in `openwiki/architecture/agent-execution.md` and in `GLOSSARY.md` (tool policy, as distinct from the access of people); verify the documented file and function names exist
 - [ ] 6.2 Run `bun run lint` and `bun run typecheck` and fix what they report
 
 ## 7. Acceptance
 
-- [ ] 7.1 In an isolated instance (`bun run dev:instance`), create an Orchestrator thread and check in the browser: the badge, a refused `Bash` with the redirection message, a spawned thread that edits a file, and a watcher wake that still cannot run `Bash`
+- [x] 7.1 In an isolated instance (`bun run dev:instance`), create an Orchestrator thread and check in the browser: the badge, a refused `Bash` with the redirection message, a spawned thread that edits a file, and a watcher wake that still cannot run `Bash`
 - [ ] 7.2 Repeat the request of thread `rlR5njx8CQ8lPU60HPeIY` (e-queue) with the Orchestrator policy and record: tool calls by name (target: no `Bash`, `Edit`, desktop or browser call succeeds), threads started (target: one per task), and every refusal's tool and purpose; write the record in the change folder as `acceptance.md` and list what the orchestrator needed and could not do (input for the read-only issue listing follow-up)

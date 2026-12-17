@@ -99,3 +99,21 @@ _Avoid_: Git provider, SCM
 The GitHub App through which an issue factory reads and changes its repositories; it
 is installed only on the repositories the factory watches.
 _Avoid_: Bot token, PAT
+
+## Agents
+
+**Tool policy**:
+What a thread's agent is offered and may call, stored on the thread when it is created and
+applied at every start of its agent. It is about an agent's tools, never about what a person
+may do in funny.
+_Avoid_: Role, agent permissions, agent profile (that is the provider account a run uses)
+
+**Default policy**:
+The tool policy of a thread created without naming one: its owner's per-tool permissions of
+Preferences, copied at creation.
+_Avoid_: No policy, unrestricted
+
+**Orchestrator**:
+The tool policy of a thread that plans, starts threads and follows them, and edits no file
+and runs no command itself.
+_Avoid_: Issue factory (that is the product that takes issues to pull requests), coordinator, manager agent

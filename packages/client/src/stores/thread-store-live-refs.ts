@@ -23,6 +23,7 @@ import { loadThreadScrollFetchOptions } from '@/lib/thread-scroll-position';
 
 import { settlePreSendStateFromFetch } from './optimistic-run-state';
 import { optimisticThreadPayload, optimisticThreadRow } from './optimistic-thread';
+import { timeThreadApply } from './thread-apply-telemetry';
 import { flushWSBuffer, hydrateThreadSnapshot } from './thread-hydrate';
 import { clearSkippedLiveMessages } from './thread-live-skips';
 import {
@@ -100,11 +101,16 @@ function landLiveThread(
   // the data if someone still wants it.
   if ((liveThreadRefCounts.get(threadId) ?? 0) <= 0) return;
   const { queuedCount, queuedNextMessage, ...thread } = detail;
-  const hydrated = hydrateThreadSnapshot(get, threadId, thread, threadEvents);
+  const messageCount = thread.messages?.length ?? 0;
+  const hydrated = timeThreadApply('hydrate', 'live', messageCount, () =>
+    hydrateThreadSnapshot(get, threadId, thread, threadEvents),
+  );
   seedQueueSummary(threadId, queuedCount ?? 0, queuedNextMessage);
   settlePreSendStateFromFetch(thread.id, thread.status);
-  adoptThreadDetail(thread);
-  set((state) => mutations.setThreadData(state, threadId, hydrated));
+  timeThreadApply('adopt', 'live', messageCount, () => adoptThreadDetail(thread));
+  timeThreadApply('publish', 'live', messageCount, () =>
+    set((state) => mutations.setThreadData(state, threadId, hydrated)),
+  );
   // A hover prefetch of this thread is superseded by the payload just landed.
   releaseThreadData(threadId);
   flushWSBuffer(threadId, get());

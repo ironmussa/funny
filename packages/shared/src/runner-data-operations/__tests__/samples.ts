@@ -2146,4 +2146,62 @@ export const DATA_OPERATION_SAMPLES: { readonly [name: string]: DataOperationSam
       },
     ],
   },
+  'data:create_board_artifact': {
+    kind: 'createBoardArtifact',
+    cases: [
+      {
+        body: { threadId: 't1', title: 'Flow' },
+        value: { threadId: 't1', title: 'Flow' },
+        received: { threadId: 't1', title: 'Flow' },
+        request: { type: 'data:create_board_artifact', threadId: 't1', title: 'Flow' },
+      },
+      {
+        body: { threadId: 't1', title: 'Flow', documentJson: '[{"type":"divider"}]' },
+        value: { threadId: 't1', title: 'Flow', documentJson: '[{"type":"divider"}]' },
+        received: {
+          threadId: 't1',
+          title: 'Flow',
+          documentJson: '[{"type":"divider"}]',
+          _documentJson: 'documentJson',
+        },
+        request: {
+          type: 'data:create_board_artifact',
+          threadId: 't1',
+          title: 'Flow',
+          documentJson: '[{"type":"divider"}]',
+        },
+      },
+    ],
+  },
+  'data:edit_board_artifact': {
+    kind: 'editBoardArtifact',
+    cases: [
+      {
+        body: { threadId: 't1', artifactId: 'a1', editJson: '{"type":"remove","targetId":"b1"}' },
+        value: { threadId: 't1', artifactId: 'a1', editJson: '{"type":"remove","targetId":"b1"}' },
+        received: {
+          threadId: 't1',
+          artifactId: 'a1',
+          editJson: '{"type":"remove","targetId":"b1"}',
+        },
+        request: {
+          type: 'data:edit_board_artifact',
+          threadId: 't1',
+          artifactId: 'a1',
+          editJson: '{"type":"remove","targetId":"b1"}',
+        },
+      },
+    ],
+  },
+  'data:get_board_artifact': {
+    kind: 'getBoardArtifact',
+    cases: [
+      {
+        body: { threadId: 't1', artifactId: 'a1' },
+        value: { threadId: 't1', artifactId: 'a1' },
+        received: { threadId: 't1', artifactId: 'a1' },
+        request: { type: 'data:get_board_artifact', threadId: 't1', artifactId: 'a1' },
+      },
+    ],
+  },
 };

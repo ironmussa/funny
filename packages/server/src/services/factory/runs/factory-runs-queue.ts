@@ -18,6 +18,7 @@ import { okAsync, ResultAsync } from 'neverthrow';
 
 import { db } from '../../../db/index.js';
 import { factoryRuns, workflowNodeExecutions } from '../../../db/schema.js';
+import { noticeFactoryChange } from '../notices/index.js';
 import { noteAdmissionWait, noteGateResolution } from './factory-gate-outcomes.js';
 import { recordRunCost } from './factory-run-cost.js';
 import {
@@ -84,6 +85,10 @@ export function queueOperations(newId: () => string) {
             .onConflictDoNothing()
             .returning({ id: factoryRuns.id });
           const ids = new Set(written.map((row) => row.id));
+          for (const row of rows) {
+            if (ids.has(row.id))
+              noticeFactoryChange({ factoryId: input.factoryId, runId: row.id, kind: 'run' });
+          }
           return {
             queued: rows.flatMap((row) => (ids.has(row.id) ? [toView(row)] : [])),
             duplicates: rows.flatMap((row) => (ids.has(row.id) ? [] : [row.issueNumber])),
@@ -122,6 +127,8 @@ export function queueOperations(newId: () => string) {
             .values(row)
             .onConflictDoNothing()
             .returning({ id: factoryRuns.id });
+          if (written.length > 0)
+            noticeFactoryChange({ factoryId: input.factoryId, runId: row.id, kind: 'run' });
           return written.length > 0 ? toView(row) : null;
         })(),
         storage,
@@ -296,9 +303,13 @@ export function queueOperations(newId: () => string) {
           .update(factoryRuns)
           .set({ triage: JSON.stringify(triage) })
           .where(and(eq(factoryRuns.id, runId), eq(factoryRuns.state, 'needs_info')))
-          .returning({ id: factoryRuns.id }),
+          .returning({ id: factoryRuns.id, factoryId: factoryRuns.factoryId }),
         storage,
-      ).map((rows) => rows.length > 0),
+      ).map((rows) => {
+        if (rows.length > 0)
+          noticeFactoryChange({ factoryId: rows[0].factoryId, runId, kind: 'run' });
+        return rows.length > 0;
+      }),
 
     /** The factory's runs waiting on their issue (`needs_info`). */
     needingInfo(factoryId: string): ResultAsync<FactoryRunView[], FactoryRunsError> {
@@ -330,7 +341,10 @@ export function queueOperations(newId: () => string) {
           )
           .returning({ id: factoryRuns.id }),
         storage,
-      ).map((rows) => rows.map((row) => row.id));
+      ).map((rows) => {
+        for (const row of rows) noticeFactoryChange({ factoryId, runId: row.id, kind: 'run' });
+        return rows.map((row) => row.id);
+      });
     },
 
     /** Record why a waiting run is not admitted yet (null: nothing holds it back). */

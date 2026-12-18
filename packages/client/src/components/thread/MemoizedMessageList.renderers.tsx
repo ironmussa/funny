@@ -2,6 +2,7 @@ import { isRunnerPromptAuthor, type ThreadEvent } from '@funny/shared';
 import { FACTORY_AUTHOR, threadOfAuthor } from '@funny/shared/contracts/thread-messages';
 import { type ComponentProps, useContext, useMemo } from 'react';
 
+import { BoardEventCard } from '@/components/board/BoardEventCard';
 import { WorktreeCreatedEventCard } from '@/components/worktree/WorktreeCreatedCard';
 import { getItemKey, type RenderItem, type ToolItem } from '@/lib/render-items';
 import { turnOutcomesFromEvents } from '@/lib/turn-outcomes-from-events';
@@ -132,6 +133,7 @@ function ThreadEventItem({ event }: { event: ThreadEventRenderItem['event'] }) {
   if (event.type === 'turn_outcome') return <StoppedOutcomeRow event={event} />;
   if (event.type === 'sandbox:error') return <SandboxErrorCard event={event} />;
   if (event.type === 'worktree:created') return <WorktreeCreatedEventCard event={event} />;
+  if (event.type === 'board:created') return <BoardEventCard event={event} />;
   return <GitEventCard event={event} />;
 }
 

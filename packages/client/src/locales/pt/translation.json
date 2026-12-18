@@ -3199,7 +3199,10 @@
       "inProgress": "Em andamento",
       "opened": "Aberto",
       "notOpened": "Não aberto"
-    }
+    },
+    "boardVersion": "Quadro, versão {{version}}",
+    "deleteBoardTitle": "Excluir este quadro?",
+    "deleteBoardHint": "Ele some da conversa para todos que a veem. Não dá para desfazer."
   },
   "dock": {
     "float": "Flutuar sobre o layout",
@@ -3345,7 +3348,8 @@
       "comments": "Comentários",
       "activity": "Atividade",
       "lanes": "Faixas da fábrica",
-      "mergeQueue": "Fila de merge"
+      "mergeQueue": "Fila de merge",
+      "board": "Quadro"
     },
     "groups": {
       "git": "Git",
@@ -3410,5 +3414,11 @@
       "title": "Esta thread não tem worktree",
       "description": "O checkout não existe mais. O aviso abaixo da conversa diz o que você pode fazer."
     }
+  },
+  "board": {
+    "unavailable": "Este quadro não está mais disponível.",
+    "loading": "Carregando o quadro…",
+    "paneEmpty": "Abra um quadro pelo cartão dele na conversa.",
+    "openInTab": "Abrir em uma aba"
   }
 }

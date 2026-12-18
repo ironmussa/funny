@@ -84,6 +84,28 @@ events, stopping a flow, poking a factory, splitting a parked run and checking a
 default, `processFactoryEngine`, forwards to the watcher running in this process and answers as
 "not running" when there is none; a test passes its own.
 
+## Change events (openspec factory-change-events)
+
+Every factory row write the browser shows (runs state, findings, gates, approval requests) emits a
+synchronous **change notice** through `services/factory/notices/` (`noticeFactoryChange`), a module
+with no imports and no database. The `notices` module is imported by `runs`, `gates` and `engine`;
+it is the writers' only dependency for the event path.
+
+`engine/factory-change-relay.ts` subscribes at watcher start, coalesces notices per factory within
+a 250 ms window, resolves the factory's owner and project (a 5-minute in-process cache), and sends
+`factory:changed { projectId, runIds | null, kinds }` through `relayToUser` — ids only, never
+content (like `factory:setup_updated`). `runIds` is capped at 100 per event; beyond that
+`runIds: null` and the client marks the whole project stale. On each flush the relay also runs the
+run-wake phase for that factory (`wakeSubscribedThreadsOf`), debounced to once per 5 s. The 60 s
+watcher tick stays as the backstop for wakes.
+
+The client handles the event in `hooks/ws-event-dispatch.ts` → `applyFactoryChanged` in
+`data/factory/queries.ts`, which maps `kinds` to query keys: `run` → run list, queue runs and
+active runs; `gate`, `finding` and `approval` → their own queries for the named runs (or the whole
+project when `runIds` is null) plus the run list. `invalidateQueries` refetches only queries with a
+mounted reader. Fallback polling is 90 s; a reconnect already invalidates everything
+(`data/resync.ts`). Lanes stay on their own poll (3–15 s while one is merging).
+
 ## Pieces
 
 | File                                                        | Role                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                          |

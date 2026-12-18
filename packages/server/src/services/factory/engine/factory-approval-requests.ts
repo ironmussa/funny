@@ -31,6 +31,7 @@ import { errAsync, okAsync, ResultAsync } from 'neverthrow';
 
 import { db } from '../../../db/index.js';
 import { factoryApprovalRequests } from '../../../db/schema.js';
+import { noticeFactoryChange } from '../notices/index.js';
 import { HIGH_RISK_HOLD, type FactoryRunView } from '../runs/index.js';
 
 /** Each transition and the states it may start from. */
@@ -172,13 +173,18 @@ export function createFactoryApprovalRequestsRepository(
         .where(
           and(
             eq(factoryApprovalRequests.id, id),
-            // Every transition starts from `pending` (REQUEST_TRANSITIONS).
             eq(factoryApprovalRequests.state, REQUEST_TRANSITIONS[to].from[0]),
           ),
         )
-        .returning({ id: factoryApprovalRequests.id }),
+        .returning({
+          id: factoryApprovalRequests.id,
+          factoryId: factoryApprovalRequests.factoryId,
+        }),
       storage,
-    ).map((rows) => rows.length > 0);
+    ).map((rows) => {
+      if (rows.length > 0) noticeFactoryChange({ factoryId: rows[0].factoryId, kind: 'approval' });
+      return rows.length > 0;
+    });
 
   const pendingForRun = (
     runId: string,
@@ -252,14 +258,17 @@ export function createFactoryApprovalRequestsRepository(
           ),
         )
         .andThen((inserted) =>
-          pendingForRun(input.runId).andThen((request) =>
-            request
-              ? okAsync({ request, created: inserted.length > 0 })
-              : errAsync<
-                  { request: FactoryApprovalRequestRecord; created: boolean },
-                  FactoryApprovalRequestsError
-                >(storage(new Error('The approval request was closed while it was made'))),
-          ),
+          pendingForRun(input.runId).andThen((request) => {
+            if (!request) {
+              return errAsync<
+                { request: FactoryApprovalRequestRecord; created: boolean },
+                FactoryApprovalRequestsError
+              >(storage(new Error('The approval request was closed while it was made')));
+            }
+            if (inserted.length > 0)
+              noticeFactoryChange({ factoryId: input.factoryId, kind: 'approval' });
+            return okAsync({ request, created: inserted.length > 0 });
+          }),
         );
     },
 

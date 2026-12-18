@@ -38,7 +38,7 @@ export type {
 export { decodeStruct, encodeStruct, type WireStruct } from './struct-codec.js';
 export { type DataRequestFields, type DataRequestValue } from './wire.js';
 export type { SecretFileValue } from './secret-requests.js';
-export type { ArtifactLinkAnswersValue } from './artifacts.js';
+export type { ArtifactLinkAnswersValue, BoardWriteValue } from './artifacts.js';
 
 export const DATA_OPERATIONS = [
   ...THREAD_OPERATIONS,

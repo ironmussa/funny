@@ -38,4 +38,35 @@ export const ARTIFACT_DATA_HANDLERS = {
       ? { type, ...answers.value }
       : { type, error: answers.error.kind, message: answers.error.message };
   },
+  // board-artifacts: the agent's boards, in its own thread only.
+  'data:create_board_artifact': async ({ ownerId, input }) => {
+    const type = 'data:create_board_artifact_response';
+    const created = await artifactAgentTools.createBoard(
+      { threadId: input.threadId, runnerOwnerId: ownerId },
+      { title: input.title, documentJson: input.documentJson },
+    );
+    return created.isOk()
+      ? { type, ...created.value }
+      : { type, error: created.error.kind, message: created.error.message };
+  },
+  'data:edit_board_artifact': async ({ ownerId, input }) => {
+    const type = 'data:edit_board_artifact_response';
+    const edited = await artifactAgentTools.editBoard(
+      { threadId: input.threadId, runnerOwnerId: ownerId },
+      { artifactId: input.artifactId, editJson: input.editJson },
+    );
+    return edited.isOk()
+      ? { type, ...edited.value }
+      : { type, error: edited.error.kind, message: edited.error.message };
+  },
+  'data:get_board_artifact': async ({ ownerId, input }) => {
+    const type = 'data:get_board_artifact_response';
+    const read = await artifactAgentTools.readBoard(
+      { threadId: input.threadId, runnerOwnerId: ownerId },
+      input.artifactId,
+    );
+    return read.isOk()
+      ? { type, ...read.value }
+      : { type, error: read.error.kind, message: read.error.message };
+  },
 } satisfies Partial<DataOperationHandlers>;

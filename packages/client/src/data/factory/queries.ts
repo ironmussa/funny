@@ -130,7 +130,7 @@ export function factoryRunsQuery(projectId: string, layer: () => DataLayer = get
     queryKey: factoryRunsKey(projectId),
     queryFn: (): Promise<FactoryRun[]> => readFactoryRuns(projectId, layer()),
     staleTime: 10_000,
-    refetchInterval: 15_000,
+    refetchInterval: FACTORY_FALLBACK_POLL_MS,
   };
 }
 
@@ -186,7 +186,7 @@ export function factoryGatesQuery(projectId: string, runId: string) {
     queryFn: (): Promise<FactoryGateAnswer[]> =>
       unwrapResult(factoryApi.listGates(projectId, runId)),
     staleTime: 5_000,
-    refetchInterval: 10_000,
+    refetchInterval: FACTORY_FALLBACK_POLL_MS,
   };
 }
 
@@ -209,7 +209,7 @@ export function factoryFindingsQuery(projectId: string, runId: string) {
     queryFn: (): Promise<FactoryRunFinding[]> =>
       unwrapResult(factoryApi.listFindings(projectId, runId)),
     staleTime: 5_000,
-    refetchInterval: 15_000,
+    refetchInterval: FACTORY_FALLBACK_POLL_MS,
   };
 }
 
@@ -235,7 +235,7 @@ export function activeFactoryRunsQuery() {
     queryKey: activeFactoryRunsKey,
     queryFn: (): Promise<FactoryRun[]> => unwrapResult(factoryApi.listActiveRuns()),
     staleTime: 10_000,
-    refetchInterval: 15_000,
+    refetchInterval: FACTORY_FALLBACK_POLL_MS,
   };
 }
 
@@ -251,7 +251,7 @@ export function factoryQueueRunsQuery() {
     queryKey: queueRunsKey,
     queryFn: (): Promise<FactoryQueueRun[]> => unwrapResult(factoryApi.listQueueRuns()),
     staleTime: 10_000,
-    refetchInterval: 15_000,
+    refetchInterval: FACTORY_FALLBACK_POLL_MS,
   };
 }
 
@@ -294,18 +294,9 @@ const approvalRequestsKey = (projectId: string) =>
   ['factory', 'approval-requests', projectId] as const;
 
 /**
- * How often the approval requests are read while shown. Every thread of a
- * project with a factory reads them (its timeline cards), so a short interval
- * was ~8 500 reads a day for answers that rarely change; a request waits for
- * a person, so seeing it within a minute is soon enough. The member's own
- * approve or decline re-reads at once (`refreshFactoryApprovalRequests`).
- */
-const FACTORY_APPROVAL_REQUESTS_POLL_MS = 45_000;
-
-/**
  * What agents asked the caller to approve in a project (openspec
- * factory-agent-tools), newest first. An agent makes a request with no
- * realtime event, so a reader polls while it is shown.
+ * factory-agent-tools), newest first. The relay sends `factory:changed` with
+ * kind `approval` when one changes; the interval is a slow fallback.
  */
 export function factoryApprovalRequestsQuery(projectId: string) {
   return {
@@ -313,7 +304,7 @@ export function factoryApprovalRequestsQuery(projectId: string) {
     queryFn: (): Promise<FactoryApprovalRequest[]> =>
       unwrapResult(factoryApi.listApprovalRequests(projectId)),
     staleTime: 30_000,
-    refetchInterval: FACTORY_APPROVAL_REQUESTS_POLL_MS,
+    refetchInterval: FACTORY_FALLBACK_POLL_MS,
   };
 }
 
@@ -560,7 +551,7 @@ export function factoryFlowSetupQuery(projectId: string, flowName?: string) {
     queryFn: (): Promise<FactoryFlowSetupView | null> =>
       unwrapResult(factoryApi.getFlowSetup(projectId, flowName)),
     staleTime: 10_000,
-    refetchInterval: 10_000,
+    refetchInterval: FACTORY_FALLBACK_POLL_MS,
   };
 }
 
@@ -588,6 +579,61 @@ export function refreshFactoryFlowSetup(
 ): void {
   if (layer.disposed) return;
   void layer.queryClient.invalidateQueries({ queryKey: factoryFlowSetupPrefix(projectId) });
+}
+
+/** How often a factory query re-reads while no realtime event arrives. */
+const FACTORY_FALLBACK_POLL_MS = 90_000;
+
+function invalidatePerRun(
+  layer: DataLayer,
+  projectId: string,
+  runIds: string[] | null,
+  keyFn: (projectId: string, runId: string) => readonly unknown[],
+  prefix: readonly unknown[],
+): void {
+  if (runIds) {
+    for (const runId of runIds) {
+      void layer.queryClient.invalidateQueries({ queryKey: keyFn(projectId, runId) });
+    }
+  } else {
+    void layer.queryClient.invalidateQueries({ queryKey: prefix });
+  }
+}
+
+/**
+ * Apply a realtime `factory:changed` event (openspec factory-change-events,
+ * D4): invalidate the affected queries so mounted readers refetch.
+ */
+export function applyFactoryChanged(
+  data: { projectId?: string; runIds?: string[] | null; kinds?: string[] } | null | undefined,
+  layer: DataLayer = getDataLayer(),
+): void {
+  const projectId = data?.projectId;
+  if (!projectId || layer.disposed) return;
+  const kinds = new Set(data?.kinds ?? []);
+  const runIds = data?.runIds ?? null;
+  let runsInvalidated = false;
+
+  if (kinds.has('run')) {
+    refreshFactoryRuns(projectId, layer);
+    runsInvalidated = true;
+  }
+  if (kinds.has('gate')) {
+    invalidatePerRun(layer, projectId, runIds, factoryGatesKey, ['factory', 'gates', projectId]);
+  }
+  if (kinds.has('finding')) {
+    invalidatePerRun(layer, projectId, runIds, factoryFindingsKey, [
+      'factory',
+      'findings',
+      projectId,
+    ]);
+  }
+  if (kinds.has('approval')) {
+    void layer.queryClient.invalidateQueries({ queryKey: approvalRequestsKey(projectId) });
+  }
+  if (!runsInvalidated && (kinds.has('gate') || kinds.has('finding') || kinds.has('approval'))) {
+    void layer.queryClient.invalidateQueries({ queryKey: factoryRunsKey(projectId) });
+  }
 }
 
 /**

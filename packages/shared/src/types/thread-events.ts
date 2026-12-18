@@ -36,7 +36,9 @@ export type ThreadEventType =
   // A sandbox / provider failure the user can act on (thread-sandboxes).
   | 'sandbox:error'
   // The worktree a new worktree thread was given, as its creation ended.
-  | 'worktree:created';
+  | 'worktree:created'
+  // A board the thread's agent drew (board-artifacts): its card in the timeline.
+  | 'board:created';
 
 /**
  * The prefix of the runner's durable agent events (`agent:tool_output`,

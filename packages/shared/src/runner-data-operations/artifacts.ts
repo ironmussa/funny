@@ -8,8 +8,19 @@
 
 import { z } from 'zod';
 
+import type { BoardArtifact } from '../contracts/artifacts.js';
 import { defineDataOperation, returns, type AgentToolAnswer } from './define.js';
 import { id, optionalText, text } from './fields.js';
+import type { FromWire, ToWire } from './wire.js';
+
+/** A board write as its agent reads it: the board, and the ids the edit wrote. */
+export interface BoardWriteValue {
+  board: BoardArtifact;
+  /** The element the edit landed on, for the agent's next edit. */
+  targetId?: string;
+  /** Ids of the units the edit wrote with it (a diagram's nodes, a node's edge). */
+  childIds?: string[];
+}
 
 /** One link's answers, as the questionnaire's Markdown with the answers quoted. */
 export interface ArtifactLinkAnswersValue {
@@ -20,6 +31,25 @@ export interface ArtifactLinkAnswersValue {
   revoked: boolean;
   markdown: string;
 }
+
+const sendArtifactId: ToWire = (input) => ({
+  threadId: input.threadId,
+  artifactId: input.artifactId,
+});
+const readArtifactId: FromWire = (value) => ({
+  threadId: value.threadId,
+  artifactId: value.artifactId,
+});
+
+/** An operation about one artifact of the agent's thread: never from a sandbox. */
+const ARTIFACT_OF_THREAD = {
+  scope: 'refs',
+  sandbox: 'never',
+  persistent: false,
+  input: z.object({ threadId: id, artifactId: id }),
+  toWire: sendArtifactId,
+  fromWire: readArtifactId,
+} as const;
 
 export const ARTIFACT_OPERATIONS = [
   // The service refuses Markdown that is not a questionnaire with an answer the
@@ -53,10 +83,7 @@ export const ARTIFACT_OPERATIONS = [
   defineDataOperation({
     name: 'data:get_artifact_answers',
     kind: 'getArtifactAnswers',
-    scope: 'refs',
-    sandbox: 'never',
-    persistent: false,
-    input: z.object({ threadId: id, artifactId: id }),
+    ...ARTIFACT_OF_THREAD,
     output:
       returns<
         AgentToolAnswer<
@@ -64,7 +91,54 @@ export const ARTIFACT_OPERATIONS = [
           { title: string; questionCount: number; links: ArtifactLinkAnswersValue[] }
         >
       >(),
-    toWire: (input) => ({ threadId: input.threadId, artifactId: input.artifactId }),
-    fromWire: (value) => ({ threadId: value.threadId, artifactId: value.artifactId }),
+  }),
+  // Boards (openspec board-artifacts): the agent draws a board in its own
+  // thread, as the thread's owner. Documents and edits travel as JSON text in
+  // Whiteboard's format; the server parses and validates them, with an answer
+  // the command prints.
+  defineDataOperation({
+    name: 'data:create_board_artifact',
+    kind: 'createBoardArtifact',
+    scope: 'refs',
+    sandbox: 'never',
+    persistent: false,
+    input: z.object({ threadId: id, title: text, documentJson: optionalText }),
+    output: returns<AgentToolAnswer<'data:create_board_artifact_response', BoardWriteValue>>(),
+    toWire: (input) => ({
+      threadId: input.threadId,
+      title: input.title,
+      ...(input.documentJson !== undefined && { documentJson: input.documentJson }),
+    }),
+    fromWire: (value) => ({
+      threadId: value.threadId,
+      title: value.title,
+      ...(value.documentJson !== undefined && { documentJson: value.documentJson }),
+    }),
+  }),
+  defineDataOperation({
+    name: 'data:edit_board_artifact',
+    kind: 'editBoardArtifact',
+    scope: 'refs',
+    sandbox: 'never',
+    persistent: false,
+    input: z.object({ threadId: id, artifactId: id, editJson: text }),
+    output: returns<AgentToolAnswer<'data:edit_board_artifact_response', BoardWriteValue>>(),
+    toWire: (input) => ({
+      threadId: input.threadId,
+      artifactId: input.artifactId,
+      editJson: input.editJson,
+    }),
+    fromWire: (value) => ({
+      threadId: value.threadId,
+      artifactId: value.artifactId,
+      editJson: value.editJson,
+    }),
+  }),
+  defineDataOperation({
+    name: 'data:get_board_artifact',
+    kind: 'getBoardArtifact',
+    ...ARTIFACT_OF_THREAD,
+    output:
+      returns<AgentToolAnswer<'data:get_board_artifact_response', { board: BoardArtifact }>>(),
   }),
 ] as const;

@@ -2068,6 +2068,10 @@ export const artifacts = pgTable(
     /** JSON, validated by the type's content schema. */
     content: text('content').notNull(),
     createdAt: text('created_at').notNull(),
+    /** Bumped by each accepted edit of a board (compare-and-set); 1 for a form. */
+    version: integer('version').notNull().default(1),
+    /** JSON summary of the edit that made `version`, for the canvas to animate. */
+    lastEdit: text('last_edit'),
   },
   (t) => [index('idx_artifacts_user_created').on(t.userId, t.createdAt)],
 );

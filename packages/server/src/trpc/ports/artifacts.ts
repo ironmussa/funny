@@ -1,8 +1,12 @@
 import { failure, type ApiFailure, type ArtifactsPort } from '@funny/api';
 
-import { artifactService, type ArtifactError } from '../../services/artifacts/index.js';
+import {
+  artifactService,
+  boardService,
+  type ArtifactError,
+} from '../../services/artifacts/index.js';
 
-const STATUS = { 'not-found': 404, invalid: 400, limit: 409, storage: 500 } as const;
+const STATUS = { 'not-found': 404, invalid: 400, limit: 409, conflict: 409, storage: 500 } as const;
 
 /** The HTTP status an artifact refusal answers, the same for tRPC and the public routes. */
 const artifactFailure = (error: ArtifactError): ApiFailure =>
@@ -30,6 +34,9 @@ export const artifactsPort: ArtifactsPort = {
   },
   async revokeLink(userId, id, linkId) {
     return artifactService().revokeLink(userId, id, linkId).map(done).mapErr(artifactFailure);
+  },
+  async board(userId, id) {
+    return boardService().read(userId, id).mapErr(artifactFailure);
   },
   async answersMarkdown(userId, id, linkId) {
     return artifactService()

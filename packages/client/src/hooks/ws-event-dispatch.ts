@@ -17,7 +17,8 @@ import {
 } from '@/data/activities/apply-event';
 import { applyApprovalRequested, applyApprovalResolved } from '@/data/approvals/store';
 import { handleRunCompleted, handleRunStarted, handleRunUpdated } from '@/data/automations/events';
-import { applyFactorySetupUpdated } from '@/data/factory/queries';
+import { applyBoardUpdated } from '@/data/boards/queries';
+import { applyFactoryChanged, applyFactorySetupUpdated } from '@/data/factory/queries';
 import { applyThreadMessageEvent } from '@/data/thread-messages/queries';
 import { getThreadsData } from '@/data/threads/store';
 import { validateContainerUrl } from '@/lib/api';
@@ -610,6 +611,10 @@ const WEB_EVENT_HANDLERS: Record<WebEventType, WebEventHandler> = {
   'thread:created': handleThreadCreated,
   'thread:comment': handleThreadComment,
   'thread:comment_deleted': handleThreadCommentDeleted,
+  // board-artifacts: a board of the thread has a new version.
+  'artifact:board_updated': (_threadId, data) => {
+    applyBoardUpdated(data);
+  },
   'thread:stage-changed': handleThreadStageChanged,
   'thread:updated': handleThreadUpdated,
   // ── Thread sharing: presence + revoke ──────────────────────
@@ -670,6 +675,7 @@ const WEB_EVENT_HANDLERS: Record<WebEventType, WebEventHandler> = {
   },
   'activity:removed': (_threadId, data) => applyActivitiesRemoved(data),
   'activity:progress': (_threadId, data) => applyActivityProgress(data),
+  'factory:changed': (_threadId, data) => applyFactoryChanged(data),
   'factory:setup_updated': (_threadId, data) => applyFactorySetupUpdated(data),
   'thread:message_held': (threadId) => applyThreadMessageEvent(threadId),
   'thread:message_decided': (threadId) => applyThreadMessageEvent(threadId),
@@ -739,6 +745,7 @@ const ALL_EVENT_TYPES = [
   'thread:created',
   'thread:comment',
   'thread:comment_deleted',
+  'artifact:board_updated',
   'thread:stage-changed',
   'thread:updated',
   // Thread sharing — presence + revoke
@@ -772,6 +779,7 @@ const ALL_EVENT_TYPES = [
   'activity:updated',
   'activity:removed',
   'activity:progress',
+  'factory:changed',
   'factory:setup_updated',
   'thread:message_held',
   'thread:message_decided',

@@ -34,6 +34,7 @@ import { z } from 'zod';
 
 import { db } from '../../../db/index.js';
 import { factoryRunFindings } from '../../../db/schema.js';
+import { noticeFactoryChange } from '../notices/index.js';
 
 /** Each transition and the states it may start from. */
 const FINDING_TRANSITIONS = {
@@ -129,9 +130,21 @@ export function createFindingsRepository(newId: () => string = () => crypto.rand
         .update(factoryRunFindings)
         .set({ ...set, updatedAt: new Date().toISOString() })
         .where(where)
-        .returning({ id: factoryRunFindings.id }),
+        .returning({
+          id: factoryRunFindings.id,
+          factoryId: factoryRunFindings.factoryId,
+          runId: factoryRunFindings.runId,
+        }),
       storage,
-    ).map((rows) => rows.length > 0);
+    ).map((rows) => {
+      if (rows.length > 0)
+        noticeFactoryChange({
+          factoryId: rows[0].factoryId,
+          runId: rows[0].runId,
+          kind: 'finding',
+        });
+      return rows.length > 0;
+    });
 
   return {
     get,
@@ -219,8 +232,15 @@ export function createFindingsRepository(newId: () => string = () => crypto.rand
           createdAt: now,
           updatedAt: now,
         };
-        return ResultAsync.fromPromise(db.insert(factoryRunFindings).values(row), storage).map(() =>
-          toRecord(row),
+        return ResultAsync.fromPromise(db.insert(factoryRunFindings).values(row), storage).map(
+          () => {
+            noticeFactoryChange({
+              factoryId: finding.factoryId,
+              runId: finding.runId,
+              kind: 'finding',
+            });
+            return toRecord(row);
+          },
         );
       });
     },
@@ -280,9 +300,17 @@ export function createFindingsRepository(newId: () => string = () => crypto.rand
               lt(factoryRunFindings.claimedAt, before),
             ),
           )
-          .returning({ id: factoryRunFindings.id }),
+          .returning({
+            id: factoryRunFindings.id,
+            factoryId: factoryRunFindings.factoryId,
+            runId: factoryRunFindings.runId,
+          }),
         storage,
-      ).map((rows) => rows.length);
+      ).map((rows) => {
+        for (const row of rows)
+          noticeFactoryChange({ factoryId: row.factoryId, runId: row.runId, kind: 'finding' });
+        return rows.length;
+      });
     },
 
     /** `open` → `dismissed`, with why and by whom; false when it was not open. */

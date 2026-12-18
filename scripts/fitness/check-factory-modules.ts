@@ -52,6 +52,7 @@ export interface ModuleTable {
 
 /** The factory's modules and what each may import. Leaves first. */
 export const MODULES: ModuleTable = {
+  notices: { imports: [], db: false, services: [] },
   host: { imports: [], db: false, services: [] },
   'test-guard': { imports: ['host'], db: false, services: [] },
   definition: { imports: [], db: false, services: [] },
@@ -60,8 +61,8 @@ export const MODULES: ModuleTable = {
     db: false,
     services: ['activities', 'github-app', 'runner-thread-launcher', 'thread-sandboxes'],
   },
-  runs: { imports: [], db: true, services: ['browser-events'] },
-  gates: { imports: [], db: true, services: [] },
+  runs: { imports: ['notices'], db: true, services: ['browser-events'] },
+  gates: { imports: ['notices'], db: true, services: [] },
   intake: { imports: [], db: true, services: [] },
   benchmarks: { imports: [], db: true, services: [] },
   scorers: { imports: ['runs', 'role-runner'], db: true, services: [] },
@@ -118,6 +119,7 @@ export const MODULES: ModuleTable = {
       'role-runner',
       'host',
       'github',
+      'notices',
       'runs',
       'gates',
       'runner-jobs',

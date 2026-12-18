@@ -53,6 +53,7 @@ import type {
   ArtifactAnswersMarkdown,
   ArtifactDetail,
   ArtifactInfo,
+  BoardArtifact,
   CreatedArtifact,
   CreatedArtifactLink,
   CreateFormArtifactBody,
@@ -472,6 +473,11 @@ export interface ArtifactsPort {
   /** 404 when the link is not the artifact's or is already revoked. */
   revokeLink(userId: string, id: string, linkId: string): PortResult<Ok>;
   answersMarkdown(userId: string, id: string, linkId: string): PortResult<ArtifactAnswersMarkdown>;
+  /**
+   * A board's current version (board-artifacts): for its owner, or anyone who
+   * can view its thread while the thread exists; 404 for anyone else.
+   */
+  board(userId: string, id: string): PortResult<BoardArtifact>;
 }
 
 /** The caller of a runner operation: an instance admin reaches every runner. */

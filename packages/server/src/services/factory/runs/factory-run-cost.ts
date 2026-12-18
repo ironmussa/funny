@@ -19,6 +19,7 @@ import { okAsync, ResultAsync } from 'neverthrow';
 import { db } from '../../../db/index.js';
 import { factoryRuns, threads } from '../../../db/schema.js';
 import { log } from '../../../lib/logger.js';
+import { noticeFactoryChange } from '../notices/index.js';
 import {
   storage,
   TERMINAL_STATES,
@@ -78,9 +79,13 @@ export function recordRunCost(runId: string): ResultAsync<void, never> {
         db
           .update(factoryRuns)
           .set({ costUsd: liveRunCost(run, costs) })
-          .where(and(eq(factoryRuns.id, runId), inArray(factoryRuns.state, [...TERMINAL_STATES]))),
+          .where(and(eq(factoryRuns.id, runId), inArray(factoryRuns.state, [...TERMINAL_STATES])))
+          .returning({ id: factoryRuns.id, factoryId: factoryRuns.factoryId }),
         storage,
-      ).map(() => undefined),
+      ).map((written) => {
+        if (written.length > 0)
+          noticeFactoryChange({ factoryId: written[0].factoryId, runId, kind: 'run' });
+      }),
     );
   });
   return written.orElse((error) => {

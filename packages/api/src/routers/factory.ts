@@ -36,14 +36,13 @@ import {
   factoryOutcomesInputSchema,
   outcomesSelectionOf,
 } from '@funny/shared/contracts/factory-outcomes';
-
-import { unwrap } from '../failure.js';
-import { projectProcedure, protectedProcedure, router } from '../trpc.js';
-
 import {
   factoryRunsSince,
   factoryRunsSinceInput,
 } from '@funny/shared/contracts/factory-runs-version';
+
+import { unwrap } from '../failure.js';
+import { projectProcedure, protectedProcedure, router } from '../trpc.js';
 
 const SAVE_FORBIDDEN = 'Running an issue factory needs contributor access to the project';
 const CONTROL_FORBIDDEN = 'Controlling factory runs needs contributor access to the project';

@@ -85,6 +85,38 @@ describe('blockedCiStates', () => {
     expect(states.get(12)?.kind).toBe('blocked');
   });
 
+  test('a blocked Actions job links its job page, which names the workflow run to re-run', async () => {
+    const { gh } = github({
+      pr9: pull('sha9', [
+        checkRun({
+          databaseId: 11,
+          conclusion: 'FAILURE',
+          url: 'https://github.com/o/r/runs/11',
+          detailsUrl: 'https://github.com/o/r/actions/runs/700/job/11',
+          annotations: { nodes: [{ message: BUDGET }] },
+        }),
+        checkRun({
+          databaseId: 12,
+          name: 'external',
+          conclusion: 'FAILURE',
+          url: 'https://github.com/o/r/runs/12',
+          detailsUrl: 'https://ci.example.com/b/12',
+          annotations: { nodes: [{ message: BUDGET }] },
+        }),
+      ]),
+    });
+
+    const state = (await blockedCiStates(gh, 'o/r', [9]))._unsafeUnwrap().get(9);
+
+    expect(state).toMatchObject({
+      kind: 'blocked',
+      checks: [
+        { name: 'lint', url: 'https://github.com/o/r/actions/runs/700/job/11' },
+        { name: 'external', url: 'https://github.com/o/r/runs/12' },
+      ],
+    });
+  });
+
   test('a job that ran and failed is read from its log, with the step the answer named', async () => {
     const { gh, calls } = github(
       {

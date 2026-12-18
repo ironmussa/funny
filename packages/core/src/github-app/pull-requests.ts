@@ -785,6 +785,7 @@ interface GraphqlCheckRun {
   status: string;
   conclusion: string | null;
   url: string | null;
+  detailsUrl?: string | null;
   title: string | null;
   summary: string | null;
   text: string | null;
@@ -821,7 +822,7 @@ interface GraphqlCiAnswer {
 // GitHub refuses a query that may return over 500,000 nodes: per pull request,
 // 100 checks × (5 annotations + 30 steps), 5 pull requests a request.
 const CHECK_RUN_FIELDS =
-  'databaseId name status conclusion url title summary text checkSuite { app { slug } } ' +
+  'databaseId name status conclusion url detailsUrl title summary text checkSuite { app { slug } } ' +
   'annotations(first: 5) { nodes { message } } steps(first: 30) { nodes { name conclusion } }';
 const COMMIT_CI_FIELDS =
   'oid statusCheckRollup { contexts(first: 100) { nodes { ' +
@@ -854,6 +855,16 @@ interface CommitChecks {
 const isCheckRun = (node: GraphqlCheckRun | GraphqlStatusContext): node is GraphqlCheckRun =>
   'databaseId' in node;
 
+/**
+ * The page REST calls a check run's `html_url`. For a GitHub Actions job it is
+ * the job's page (`…/actions/runs/<run>/job/<job>`), which GraphQL gives as
+ * `detailsUrl`; its `url` is the check run's permalink (`…/runs/<check>`), which
+ * does not name the workflow run a re-run needs.
+ */
+function checkRunPage(run: GraphqlCheckRun): string | null {
+  return run.detailsUrl?.includes('/actions/runs/') ? run.detailsUrl : run.url;
+}
+
 function checksOfCommit(commit: GraphqlCommitCi): CommitChecks {
   const nodes = commit.statusCheckRollup?.contexts.nodes ?? [];
   const runs = nodes.flatMap((run) =>
@@ -865,7 +876,7 @@ function checksOfCommit(commit: GraphqlCommitCi): CommitChecks {
             name: run.name,
             status: run.status.toLowerCase(),
             conclusion: run.conclusion?.toLowerCase() ?? null,
-            html_url: run.url,
+            html_url: checkRunPage(run),
             app: run.checkSuite?.app ? { slug: run.checkSuite.app.slug } : null,
             output: { title: run.title, summary: run.summary, text: run.text },
             notes: (run.annotations?.nodes ?? []).flatMap((note) => {

@@ -142,7 +142,7 @@ const LiveColumnsView = lazy(() =>
 );
 
 /** The surface of every right-side panel: the same background as the thread in the center. */
-const RIGHT_PANEL_SURFACE = 'bg-background h-full w-full overflow-hidden';
+const RIGHT_PANEL_SURFACE = 'bg-background h-full w-full overflow-clip';
 
 /** A review tab's lazy panel, held back until the primary view is ready. */
 function ReviewTabPanel({
@@ -433,7 +433,7 @@ function CenterPanel({
   children: ReactNode;
 }) {
   return (
-    <SidebarInset {...centerPanelAttr} className="relative flex h-full flex-col overflow-hidden">
+    <SidebarInset {...centerPanelAttr} className="relative flex h-full flex-col overflow-clip">
       <ErrorBoundary area="runner-onboarding">
         {/* The runner status arrives after the primary layout. Keep its banner
       out of normal flow so it cannot resize the Dockview and cause CLS. */}
@@ -448,7 +448,7 @@ function CenterPanel({
           </div>
         </div>
       </ErrorBoundary>
-      <div className="relative flex min-h-0 flex-1 overflow-hidden">
+      <div className="relative flex min-h-0 flex-1 overflow-clip">
         <ThreadPanel showHeader={showsThreadHeader}>{children}</ThreadPanel>
       </div>
     </SidebarInset>
@@ -599,7 +599,7 @@ export function App() {
         <GlobalSidebar />
       </ErrorBoundary>
       <ThreadProvider threadId={effectiveId}>
-        <div className="flex min-h-0 flex-1 overflow-hidden" data-testid="main-panel-group">
+        <div className="flex min-h-0 flex-1 overflow-clip" data-testid="main-panel-group">
           <div className="relative flex min-h-0 min-w-0 flex-1">
             <ReviewPaneStateProvider>
               <SidebarAwareDockview

@@ -2033,3 +2033,15 @@ mark.md-search-match[data-active='true'] {
     box-shadow 150ms ease,
     border-color 150ms ease;
 }
+
+/* Like #root (see `app-shell-scroll-lock` above), dockview's layout boxes (a
+   split, its views, a group) must not scroll. With `overflow: hidden` they did:
+   a search result or an image added to the prompt, brought into view, moved a
+   panel, or every panel, up with a gap below. Each panel scrolls inside, so
+   they clip. The tab bars (`dv-tabs-container`, `dv-scrollable`) keep `hidden`:
+   dockview scrolls them from its own scrollbar. Outside any @layer, and
+   `!important`: dockview's stylesheet is unlayered, its `.dv-view` rule is more
+   specific, and it sets the group's `overflow: hidden` as an inline style. */
+html.app-shell-scroll-lock :is(.dv-grid-view, .dv-split-view-container, .dv-view, .dv-groupview) {
+  overflow: clip !important;
+}

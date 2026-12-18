@@ -57,3 +57,8 @@ export {
   type FindingRecord,
   type FindingsRepository,
 } from './factory-run-findings.js';
+export {
+  createRunWakesRepository,
+  type RunWakeSubscription,
+  type RunWakesRepository,
+} from './factory-run-wakes.js';

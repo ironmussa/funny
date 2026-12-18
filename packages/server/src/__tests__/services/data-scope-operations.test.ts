@@ -493,6 +493,20 @@ const WRITTEN_BEFORE_THE_CATALOG: { readonly [type: string]: Row } = {
     'data:factory_dismiss_finding is not available to a sandbox runner',
     'data:factory_dismiss_finding is not available to a sandbox runner',
   ],
+  'data:factory_subscribe': [
+    'refs',
+    'ok',
+    'project p1 outside runner scope',
+    'data:factory_subscribe is not available to a sandbox runner',
+    'data:factory_subscribe is not available to a sandbox runner',
+  ],
+  'data:factory_unsubscribe': [
+    'refs',
+    'ok',
+    'project p1 outside runner scope',
+    'data:factory_unsubscribe is not available to a sandbox runner',
+    'data:factory_unsubscribe is not available to a sandbox runner',
+  ],
   'data:automation_list': [
     'refs',
     'ok',
@@ -705,10 +719,10 @@ describe('data scope of every runner data operation', () => {
     await closeDatabase?.();
   });
 
-  test('the table covers the 93 operations, and no other', () => {
+  test('the table covers the 95 operations, and no other', () => {
     expect(Object.keys(EXPECTED).sort()).toEqual(Object.keys(DATA_OPERATION_SAMPLES).sort());
     expect(Object.keys(DATA_SCOPE_RULES).sort()).toEqual(Object.keys(EXPECTED).sort());
-    expect(Object.keys(EXPECTED)).toHaveLength(93);
+    expect(Object.keys(EXPECTED)).toHaveLength(95);
   });
 
   for (const type of Object.keys(DATA_OPERATION_SAMPLES)) {

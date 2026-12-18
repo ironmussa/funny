@@ -1845,6 +1845,40 @@ export const DATA_OPERATION_SAMPLES: { readonly [name: string]: DataOperationSam
       },
     ],
   },
+  'data:factory_subscribe': {
+    kind: 'factorySubscribe',
+    cases: [
+      {
+        body: { runIds: [], hours: 0, wakes: 0, threadId: 't1' },
+        value: { threadId: 't1', runIds: [] },
+        received: { threadId: 't1' },
+        request: { type: 'data:factory_subscribe', threadId: 't1', runIds: [], hours: 0, wakes: 0 },
+      },
+      {
+        body: { runIds: ['run-1'], hours: 12, wakes: 20, threadId: 't1' },
+        value: { threadId: 't1', runIds: ['run-1'], hours: 12, wakes: 20 },
+        received: { threadId: 't1', runIds: ['run-1'], hours: 12, wakes: 20 },
+        request: {
+          type: 'data:factory_subscribe',
+          threadId: 't1',
+          runIds: ['run-1'],
+          hours: 12,
+          wakes: 20,
+        },
+      },
+    ],
+  },
+  'data:factory_unsubscribe': {
+    kind: 'factoryUnsubscribe',
+    cases: [
+      {
+        body: { threadId: 't1' },
+        value: { threadId: 't1' },
+        received: { threadId: 't1' },
+        request: { type: 'data:factory_unsubscribe', threadId: 't1' },
+      },
+    ],
+  },
   'data:automation_list': {
     kind: 'automationList',
     cases: [

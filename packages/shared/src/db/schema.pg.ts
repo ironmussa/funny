@@ -1011,6 +1011,8 @@ export const factoryRunWakes = pgTable(
     runIds: text('run_ids'),
     /** The time of the last event delivered (ISO); events after it are new. */
     cursor: text('cursor').notNull(),
+    /** JSON: each covered run's last state key seen (`live`, `waits:<state>`, `ended:<state>`). */
+    seen: text('seen').notNull().default('{}'),
     wakesLeft: integer('wakes_left').notNull(),
     expiresAt: text('expires_at').notNull(),
     createdAt: text('created_at').notNull(),

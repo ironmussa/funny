@@ -824,6 +824,24 @@ pub struct FactoryDismissFinding {
     #[prost(string, tag="3")]
     pub reason: ::prost::alloc::string::String,
 }
+/// A thread follows its owner's factory runs: the server wakes it with their
+/// events. Empty `run_ids`: every run; zero `hours` / `wakes`: the defaults.
+#[derive(Clone, PartialEq, ::prost::Message)]
+pub struct FactorySubscribe {
+    #[prost(string, tag="1")]
+    pub thread_id: ::prost::alloc::string::String,
+    #[prost(string, repeated, tag="2")]
+    pub run_ids: ::prost::alloc::vec::Vec<::prost::alloc::string::String>,
+    #[prost(double, tag="3")]
+    pub hours: f64,
+    #[prost(uint32, tag="4")]
+    pub wakes: u32,
+}
+#[derive(Clone, PartialEq, Eq, Hash, ::prost::Message)]
+pub struct FactoryUnsubscribe {
+    #[prost(string, tag="1")]
+    pub thread_id: ::prost::alloc::string::String,
+}
 /// automation-agent-tools: what an agent in a thread may do on its owner's
 /// automations in the thread's project. The server takes the actor and project
 /// from the thread's row.
@@ -1024,7 +1042,7 @@ pub struct OperationsRequest {
     pub session: ::core::option::Option<SessionContext>,
     #[prost(message, optional, tag="2")]
     pub metadata: ::core::option::Option<RequestMetadata>,
-    #[prost(oneof="operations_request::Operation", tags="10, 11, 12, 13, 14, 15, 16, 30, 31, 32, 33, 34, 35, 36, 37, 38, 39, 40, 41, 42, 43, 44, 45, 46, 47, 48, 49, 50, 51, 52, 53, 54, 55, 56, 57, 58, 59, 60, 61, 62, 63, 64, 65, 66, 67, 68, 69, 70, 71, 72, 73, 74, 75, 76, 77, 78, 79, 80, 81, 82, 83, 84, 85, 86, 87, 88, 89, 90, 91, 92, 93, 94, 95, 96, 97, 98, 99, 100, 101, 102, 103, 104, 105, 106, 107, 108, 109, 110, 111, 112, 113, 114, 115")]
+    #[prost(oneof="operations_request::Operation", tags="10, 11, 12, 13, 14, 15, 16, 30, 31, 32, 33, 34, 35, 36, 37, 38, 39, 40, 41, 42, 43, 44, 45, 46, 47, 48, 49, 50, 51, 52, 53, 54, 55, 56, 57, 58, 59, 60, 61, 62, 63, 64, 65, 66, 67, 68, 69, 70, 71, 72, 73, 74, 75, 76, 77, 78, 79, 80, 81, 82, 83, 84, 85, 86, 87, 88, 89, 90, 91, 92, 93, 94, 95, 96, 97, 98, 99, 100, 101, 102, 103, 104, 105, 106, 107, 108, 109, 110, 111, 112, 113, 114, 115, 116, 117")]
     pub operation: ::core::option::Option<operations_request::Operation>,
 }
 /// Nested message and enum types in `OperationsRequest`.
@@ -1217,6 +1235,10 @@ pub mod operations_request {
         FactoryReportFinding(super::FactoryReportFinding),
         #[prost(message, tag="115")]
         FactoryDismissFinding(super::FactoryDismissFinding),
+        #[prost(message, tag="116")]
+        FactorySubscribe(super::FactorySubscribe),
+        #[prost(message, tag="117")]
+        FactoryUnsubscribe(super::FactoryUnsubscribe),
     }
 }
 #[derive(Clone, PartialEq, ::prost::Message)]

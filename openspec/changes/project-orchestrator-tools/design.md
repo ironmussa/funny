@@ -140,20 +140,24 @@ prefix, so the Orchestrator allowlist needs no entry for it.
 A new phase of the watcher's tick, `run wakes`:
 
 1. For each live subscription, read the run events after its cursor. An event
-   is a stored transition, not an emitted signal: run rows that reached an end
-   state, gate outcomes opened, wait reasons that became "needs a person",
-   findings created, each with its time.
-2. If there are any and the thread is idle, deliver one follow-up through
-   `postThreadFollowUp` on the owner's runner (`withRunnerFor`), then advance
-   the cursor and decrement the wakes with a compare-and-set on the old cursor.
-   A lost compare-and-set means another process delivered it.
+   is a stored transition, not an emitted signal. `factory_runs` keeps no time
+   of a state change (decided while implementing), so the subscription also
+   keeps each covered run's state key (`seen`: `live`, `waits:<state>`,
+   `ended:<state>`), and a run whose key changed to an ended or parked state
+   is an event; gates opened and findings created are events by their time.
+2. If there are any and the thread is idle, claim the wake first (advance the
+   cursor, store `seen`, decrement the wakes, a compare-and-set on the old
+   cursor and wakes), then deliver one follow-up through `postThreadFollowUp`
+   on the owner's runner. A lost compare-and-set means another process
+   delivers it; a failed delivery puts the claim back.
 3. If the thread is busy or its runner is offline, leave the cursor: the next
    tick sees the same events plus the new ones. That is the batching.
 
 The follow-up's text is a server template: run id, issue number, the run's
-state or reason by its vocabulary name, the finding's kind. It is saved with
-`author = factory`, like a thread-to-thread message is saved with its sender.
-The server refuses that author on a browser's request.
+state or reason by its vocabulary name, the finding's kind. It travels as a
+thread-message delivery with `source: 'factory'` (decided while implementing:
+the same queueing and refusals as a thread's message) and is saved with
+`author = factory`. The server refuses the field on a browser's request.
 
 _Alternative: emit from each writer of a run's state._ Rejected: there are many
 writers, an in-memory emit is lost on restart, and

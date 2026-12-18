@@ -1380,6 +1380,14 @@ The agent implementing a run reports what it noticed outside its ticket (a bug e
 - **Where they show**: the run view an agent reads (`funny_factory_run`, between nonce markers as another agent's report) and the board's run detail (`run-detail/RunFindings.tsx`, `factory.findings`).
 - **No gate reads a finding.** Admission, review, the merge gate, the merge and the run's state never import the store (`factory-findings-no-gate.test.ts` lists who may), so a run with open findings merges as it would without them, and `scripts/factory-gate-audit.ts` is unchanged.
 
+## Run wake (openspec `project-orchestrator-tools`, D7)
+
+A thread follows its owner's factory runs with `funny_factory_subscribe` (`runIds` or every run, `hours` default 24 up to 168, `wakes` default 50 up to 200; subscribing again replaces it; `funny_factory_unsubscribe` ends it). Access is the factory tools' `list` rule; never from a sandbox runner (`data:factory_subscribe` / `_unsubscribe`). One row per thread in `factory_run_wakes` (migration 191), written only by `runs/factory-run-wakes.ts`. The answer lists the covered runs that already wait for a person: only what happens after subscribing wakes the thread.
+
+- **Events, from stored rows** (`engine/factory-run-wake-events.ts`, pure): `factory_runs` keeps no time of a state change, so the subscription keeps each covered run's state key (`live`, `waits:<state>`, `ended:<state>`) and a change to an ended or parked state is an event; a gate opened and a finding reported are events by their time after the subscription's `cursor`.
+- **The `run wakes` tick phase** (`engine/factory-run-wakes.ts`, after the factory's measures): an idle thread (not `running`, `waiting` or `pending`) gets one follow-up listing every event since the last one; a busy thread keeps them for after its turn. The wake is claimed first with a compare-and-set on the stored cursor and wakes left, so several server processes deliver it once, and a failed delivery (runner offline) puts the claim back for the next tick. A subscription past its lifetime or out of wakes gets one last wake saying it ended; an archived thread's ends silently. The phase also releases finding claims older than ten minutes that never got their issue's number.
+- **Delivery**: `postThreadFollowUp` on the owner's own runner, as a thread-message delivery with `source: 'factory'`: saved with the `factory` author (shown "From the factory", never as the owner's typing), queued while a turn is open, never a shell escape, slash command or answer to a question. The browser route refuses the field (`refuseForgedThreadMessage`). The text is a server template: run ids, issue numbers, states and kinds, never issue text.
+
 ## Gate outcomes (harness audit)
 
 Openspec `factory-gate-outcomes`. The outcome breakdown above compares agent configurations; this

@@ -131,4 +131,33 @@ export const FACTORY_DATA_HANDLERS = {
       ? { type, finding: dismissed.value }
       : { type, error: dismissed.error.kind, message: dismissed.error.message };
   },
+  // The thread follows its owner's runs (funny_factory_subscribe): the
+  // watcher's tick wakes it with their events.
+  'data:factory_subscribe': async ({ runnerId, ownerId, input }) => {
+    const type = 'data:factory_subscribe_response' as const;
+    const { liveRunWakeTools } = await import('./factory/engine/index.js');
+    const subscribed = await (
+      await liveRunWakeTools()
+    ).subscribe(
+      { threadId: input.threadId, runnerId, runnerOwnerId: ownerId },
+      {
+        ...(input.runIds.length > 0 && { runIds: input.runIds }),
+        ...(input.hours > 0 && { hours: input.hours }),
+        ...(input.wakes > 0 && { wakes: input.wakes }),
+      },
+    );
+    return subscribed.isOk()
+      ? { type, ...subscribed.value }
+      : { type, error: subscribed.error.kind, message: subscribed.error.message };
+  },
+  'data:factory_unsubscribe': async ({ runnerId, ownerId, input }) => {
+    const type = 'data:factory_unsubscribe_response' as const;
+    const { liveRunWakeTools } = await import('./factory/engine/index.js');
+    const ended = await (
+      await liveRunWakeTools()
+    ).unsubscribe({ threadId: input.threadId, runnerId, runnerOwnerId: ownerId });
+    return ended.isOk()
+      ? { type, ...ended.value }
+      : { type, error: ended.error.kind, message: ended.error.message };
+  },
 } satisfies Partial<DataOperationHandlers>;

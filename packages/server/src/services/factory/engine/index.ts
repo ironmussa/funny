@@ -4,6 +4,7 @@
  */
 export { resolveFactoryHost } from './factory-host.js';
 export { liveFindingTools } from './factory-finding-tools.js';
+export { liveRunWakeTools } from './factory-run-wakes.js';
 export {
   AGENT_RUN_CONTROLS,
   isAgentRunControl,

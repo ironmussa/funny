@@ -3,7 +3,7 @@
  * the sending thread's title, linking to it. Shown instead of the owner, since
  * the owner did not write the message.
  */
-import { MessagesSquare } from 'lucide-react';
+import { Factory, MessagesSquare } from 'lucide-react';
 import { useTranslation } from 'react-i18next';
 import { Link } from 'react-router-dom';
 
@@ -45,6 +45,20 @@ export function FromThreadChip({
   ) : (
     <span className={className} data-testid={testId ?? `from-thread-chip-${threadId}`}>
       {label}
+    </span>
+  );
+}
+
+/** Says a message is the factory's report of the runs the thread follows, not the owner's. */
+export function FromFactoryChip() {
+  const { t } = useTranslation();
+  return (
+    <span
+      className="text-muted-foreground text-compact inline-flex max-w-full items-center gap-1"
+      data-testid="message-from-factory"
+    >
+      <Factory className="icon-xs shrink-0" />
+      <span className="truncate">{t('threadMessages.fromFactory', 'From the factory')}</span>
     </span>
   );
 }

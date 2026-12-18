@@ -19,7 +19,10 @@ import {
   type OwnerFactory,
 } from '../../services/agent-issues/agent-issues.js';
 import { AGENT_ISSUE_MARKER } from '../../services/agent-issues/issue-text.js';
-import { ownerToolAccess, type ToolThread } from '../../services/factory/engine/index.js';
+import {
+  ownerToolAccess,
+  type ToolThread,
+} from '../../services/factory/engine/factory-agent-tools.js';
 import type {
   FactoryIssueText,
   HostCallError,

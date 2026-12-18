@@ -41,6 +41,7 @@ import type {
   AgentToolContext,
   AgentToolDefinition,
 } from './agent-mcp-http.js';
+import { runWakeToolDefinitions } from './agent-run-wake-tools.js';
 import {
   SECRET_TOOL_INSTRUCTIONS,
   listSecretsToolDefinition,
@@ -595,7 +596,11 @@ export function watchToolDefinitions(ctx: AgentToolContext): AgentToolDefinition
     // server stays the guard: the runner's code is not.
     ...(ctx.factoryTools === false
       ? []
-      : [...factoryToolDefinitions(ctx), dismissFindingToolDefinition(ctx)]),
+      : [
+          ...factoryToolDefinitions(ctx),
+          dismissFindingToolDefinition(ctx),
+          ...runWakeToolDefinitions(ctx),
+        ]),
     // Only the thread implementing a factory run reports findings (absent: not listed).
     ...(ctx.findingReports === true ? [reportFindingToolDefinition(ctx)] : []),
     // The issue tools need no factory: issues exist without one.

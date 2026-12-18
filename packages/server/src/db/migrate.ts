@@ -3502,6 +3502,7 @@ const migrations: Migration[] = [
           factory_id TEXT NOT NULL REFERENCES factory_settings(id) ON DELETE CASCADE,
           run_ids TEXT,
           cursor TEXT NOT NULL,
+          seen TEXT NOT NULL DEFAULT '{}',
           wakes_left INTEGER NOT NULL,
           expires_at TEXT NOT NULL,
           created_at TEXT NOT NULL

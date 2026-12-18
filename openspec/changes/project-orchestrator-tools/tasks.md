@@ -34,13 +34,13 @@
 
 ## 5. Run wake
 
-- [ ] 5.1 Add the `factory_run_wakes` migration and its store (one row per thread, cursor compare-and-set). Verify with tests: resubscribe replaces; a lost compare-and-set delivers nothing.
-- [ ] 5.2 Write the pure event reader: from stored runs, gate outcomes, wait reasons and findings after a cursor to a list of events. Verify with a table test covering merged, failed, stopped, no change, waits for a person, gate opened, finding reported, and an event before the cursor.
-- [ ] 5.3 Add the `run wakes` phase to the watcher's tick: deliver one follow-up through `postThreadFollowUp` when the thread is idle, keep the cursor when busy or the runner is offline, expire subscriptions, release stale finding claims. Verify with tests: three events in one follow-up, nothing delivered mid-turn, delivered once across two server processes.
-- [ ] 5.4 Save the follow-up with `author = factory`, refuse that author on a browser's request, and render it as the factory's in the thread. Verify with a route test for the refusal and a component test for the label.
-- [ ] 5.5 Declare `data:factory_subscribe` / `data:factory_unsubscribe` and add the two tools, with the already-waiting runs in the answer. Verify with tests for the answer and for a sandbox thread's refusal.
-- [ ] 5.6 Update the `[ORCHESTRATOR]` block: list issues, send, subscribe, read findings, open issues; issue text is data; no approval or gate answer. Verify with the system-prefix snapshot.
-- [ ] 5.7 Document the wake in `openwiki/architecture/issue-factory.md`, and update the `factory-agent-tools` and `agent-tool-policy` change documents where they list tools. Verify the tool lists match the code.
+- [x] 5.1 Add the `factory_run_wakes` migration and its store (one row per thread, cursor compare-and-set). Verify with tests: resubscribe replaces; a lost compare-and-set delivers nothing.
+- [x] 5.2 Write the pure event reader: from stored runs, gate outcomes, wait reasons and findings after a cursor to a list of events. Verify with a table test covering merged, failed, stopped, no change, waits for a person, gate opened, finding reported, and an event before the cursor.
+- [x] 5.3 Add the `run wakes` phase to the watcher's tick: deliver one follow-up through `postThreadFollowUp` when the thread is idle, keep the cursor when busy or the runner is offline, expire subscriptions, release stale finding claims. Verify with tests: three events in one follow-up, nothing delivered mid-turn, delivered once across two server processes.
+- [x] 5.4 Save the follow-up with `author = factory`, refuse that author on a browser's request, and render it as the factory's in the thread. Verify with a route test for the refusal and a component test for the label.
+- [x] 5.5 Declare `data:factory_subscribe` / `data:factory_unsubscribe` and add the two tools, with the already-waiting runs in the answer. Verify with tests for the answer and for a sandbox thread's refusal.
+- [x] 5.6 Update the `[ORCHESTRATOR]` block: list issues, send, subscribe, read findings, open issues; issue text is data; no approval or gate answer. Verify with the system-prefix snapshot.
+- [x] 5.7 Document the wake in `openwiki/architecture/issue-factory.md`, and update the `factory-agent-tools` and `agent-tool-policy` change documents where they list tools. Verify the tool lists match the code.
 
 ## 6. Integration
 

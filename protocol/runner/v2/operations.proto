@@ -214,6 +214,10 @@ message IssueUpdate { string thread_id = 1; int32 issue_number = 2; google.proto
 message FactoryReportFinding { string thread_id = 1; string kind = 2; string title = 3; string detail = 4; repeated string paths = 5; }
 // An agent that may control its owner's runs dismisses an open finding.
 message FactoryDismissFinding { string thread_id = 1; string finding_id = 2; string reason = 3; }
+// A thread follows its owner's factory runs: the server wakes it with their
+// events. Empty `run_ids`: every run; zero `hours` / `wakes`: the defaults.
+message FactorySubscribe { string thread_id = 1; repeated string run_ids = 2; double hours = 3; uint32 wakes = 4; }
+message FactoryUnsubscribe { string thread_id = 1; }
 // automation-agent-tools: what an agent in a thread may do on its owner's
 // automations in the thread's project. The server takes the actor and project
 // from the thread's row.
@@ -387,6 +391,8 @@ message OperationsRequest {
     IssueUpdate issue_update = 113;
     FactoryReportFinding factory_report_finding = 114;
     FactoryDismissFinding factory_dismiss_finding = 115;
+    FactorySubscribe factory_subscribe = 116;
+    FactoryUnsubscribe factory_unsubscribe = 117;
   }
 }
 

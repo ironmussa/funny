@@ -402,12 +402,14 @@ function parsePRBatch(
  * (`gh api graphql`, one aliased `pullRequests(headRefName:)` per branch)
  * instead of one `gh pr list --head` process per branch. Branch names travel
  * as GraphQL variables, never inside the query text. Any failure fails the
- * whole batch: callers must not cache it as "no PR".
+ * whole batch: callers must not cache it as "no PR". `onStart` is called when
+ * the `gh` process starts, after any wait for a place in the process pool.
  */
 export function lookupPRsForBranches(
   cwd: string,
   branches: readonly string[],
   env?: Record<string, string>,
+  onStart?: () => void,
 ): ResultAsync<Map<string, BranchPRInfo | null>, DomainError> {
   if (branches.length === 0) return okAsync(new Map());
   const args = ['api', 'graphql', '-F', 'owner={owner}', '-F', 'name={repo}'];
@@ -415,7 +417,7 @@ export function lookupPRsForBranches(
     args.push('-f', `b${i}=${branchHeadRefName(branch)}`);
   args.push('-f', `query=${prBatchQuery(branches.length)}`);
   return ResultAsync.fromPromise(
-    execute('gh', args, { cwd, timeout: 15_000, reject: false, env }),
+    execute('gh', args, { cwd, timeout: 15_000, reject: false, env, onStart }),
     (error) => internal(`gh api graphql failed: ${String(error)}`),
   ).andThen((result) => {
     if (result.exitCode !== 0) {

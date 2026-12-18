@@ -141,7 +141,12 @@ async function flushBatch(key: string, batch: PendingBatch): Promise<void> {
   const span = startSpan('github.pr_lookup_batch', {
     attributes: { branchCount: branches.length },
   });
-  const result = await lookupPRsForBranches(batch.projectPath, branches, batch.ghEnv);
+  // Time waited for a place in the process pool, apart from the time `gh` ran:
+  // a slow batch is either a full pool or a slow GitHub, and the fix differs.
+  const queuedAt = Date.now();
+  const result = await lookupPRsForBranches(batch.projectPath, branches, batch.ghEnv, () => {
+    span.attributes.queueMs = Date.now() - queuedAt;
+  });
   if (result.isErr()) {
     span.end('error', result.error.message);
     // Every branch of the batch fails (and backs off) as its own lookup would:

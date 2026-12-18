@@ -273,6 +273,7 @@ export function createFactoryActionProvider(input: FactoryProviderInput): Action
   const approvalGates = createApprovalGateHandler(core, {
     getHeadSha: async () => (await classifyHead())?.sha ?? null,
     note: (failureReason) => record.write({ failureReason }),
+    park: (failureReason) => record.write({ state: 'waiting_human', failureReason }),
   });
   return {
     spawnAgent: (opts) => inCheckout(() => agentStep(opts)),

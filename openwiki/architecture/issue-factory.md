@@ -1209,6 +1209,33 @@ placed after `merge` or using free-text `when` prose.
 - Only a member's browser session can answer via `factory.answerGate` (`projectProcedure('steer')`,
   never exposed to agent MCP tools), passing `expectedSha` when the gate was opened against a pull
   request head commit.
+- While a gate is open the run stays in flight with the `gate` reason (`waiting at gate <step>:
+  <message>`, `@funny/shared/contracts/factory-run-vocabulary`), listed under Needs a person
+  (`isFactoryRunAtGate`). Answering is not a run control, so a run at a gate offers only `stop`.
+- The step's output is `{ answer: "approved" | "rejected", comment }`
+  (`<step>.json.answer`, `<step>.json.comment`; the YAML compiler's `approvalEngineNode`). A
+  rejection goes on only when a later step's `when` reads the gate and holds for the rejection;
+  that step (and any agent step that depends on the gate) gets the member's comment in its prompt
+  as their restated request (`SpawnAgentOpts.memberRequests`). With no such step, or when nobody
+  answers within `timeout_ms`, the gate parks the run (`waiting_human`) with `gate-rejected` (the
+  comment) or `gate-timed-out`, which offers retry. Guard the steps after a gate on its answer:
+  an unconditioned step runs after a routed rejection too. Each visit of a loop asks again
+  (`visit`).
+
+```yaml
+- id: confirm-schema
+  depends_on: [review]
+  when: "review.json.verdict = 'pass'"
+  approval: { message: 'The migration drops a column. Approve?' }
+- id: rework
+  depends_on: [confirm-schema]
+  when: "`confirm-schema`.json.answer = 'rejected'"
+  spawn_agent: { prompt: 'Change the migration as the member asked.' }
+- id: merge
+  depends_on: [confirm-schema]
+  when: "`confirm-schema`.json.answer = 'approved'"
+  merge: {}
+```
 
 ## Scorers (`.funny/scorers/<slug>/scorer.md`)
 

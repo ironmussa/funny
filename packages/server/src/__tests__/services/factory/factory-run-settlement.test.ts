@@ -33,6 +33,12 @@ const ROWS: [string, Partial<SettleFacts>, SettlementKind][] = [
     'dropped-unstarted',
   ],
   ['failed, parked by a step', { state: 'waiting_human' }, 'parked-by-step'],
+  // A gate a member rejected before any agent ran: their answer is kept, not dropped.
+  [
+    'failed, parked by a step, no agent ran',
+    { state: 'waiting_human', agentsRan: false },
+    'parked-by-step',
+  ],
   [
     'failed, parked by a step, pull request open',
     { state: 'waiting_human', prOpen: true },

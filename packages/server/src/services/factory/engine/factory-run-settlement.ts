@@ -56,8 +56,9 @@ export function settlementOf(facts: SettleFacts): Settlement {
     // A run without an issue that opened no pull request has nothing left to follow.
     return facts.hasIssue || facts.prOpen ? { kind: 'parked-ready' } : { kind: 'done' };
   }
-  if (!facts.agentsRan) return { kind: 'dropped-unstarted' };
+  // A step parked it for a person (a gate a member rejected may come before any agent).
   if (facts.state === 'waiting_human') return { kind: 'parked-by-step' };
+  if (!facts.agentsRan) return { kind: 'dropped-unstarted' };
   if (facts.prOpen) return { kind: 'parked-at-step' };
   return { kind: 'failed' };
 }

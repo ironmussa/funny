@@ -294,17 +294,26 @@ const approvalRequestsKey = (projectId: string) =>
   ['factory', 'approval-requests', projectId] as const;
 
 /**
+ * How often the approval requests are read while shown. Every thread of a
+ * project with a factory reads them (its timeline cards), so a short interval
+ * was ~8 500 reads a day for answers that rarely change; a request waits for
+ * a person, so seeing it within a minute is soon enough. The member's own
+ * approve or decline re-reads at once (`refreshFactoryApprovalRequests`).
+ */
+const FACTORY_APPROVAL_REQUESTS_POLL_MS = 45_000;
+
+/**
  * What agents asked the caller to approve in a project (openspec
  * factory-agent-tools), newest first. An agent makes a request with no
- * realtime event, so a reader polls while it is shown, like the run list.
+ * realtime event, so a reader polls while it is shown.
  */
 export function factoryApprovalRequestsQuery(projectId: string) {
   return {
     queryKey: approvalRequestsKey(projectId),
     queryFn: (): Promise<FactoryApprovalRequest[]> =>
       unwrapResult(factoryApi.listApprovalRequests(projectId)),
-    staleTime: 10_000,
-    refetchInterval: 15_000,
+    staleTime: 30_000,
+    refetchInterval: FACTORY_APPROVAL_REQUESTS_POLL_MS,
   };
 }
 

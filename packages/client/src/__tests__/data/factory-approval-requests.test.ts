@@ -27,6 +27,7 @@ mock.module('@/lib/api/factory', () => ({ factoryApi: api }));
 const { approveFactoryMerge, declineFactoryApprovalRequest } =
   await import('@/data/factory/actions');
 const { useFactoryApprovalRequests } = await import('@/data/factory/hooks');
+const { factoryApprovalRequestsQuery } = await import('@/data/factory/queries');
 const { buildFactoryRun } = await import('@/data/factory/testing');
 
 const pending: FactoryApprovalRequest = {
@@ -50,6 +51,13 @@ beforeEach(() => {
 afterEach(() => resetTestDataLayer());
 
 describe('factory approval requests', () => {
+  test('the list is polled every 30 to 60 seconds, not every few', () => {
+    const { refetchInterval, staleTime } = factoryApprovalRequestsQuery('p1');
+    expect(refetchInterval).toBeGreaterThanOrEqual(30_000);
+    expect(refetchInterval).toBeLessThanOrEqual(60_000);
+    expect(staleTime).toBeLessThanOrEqual(refetchInterval);
+  });
+
   test('nothing is requested while disabled', async () => {
     api.listApprovalRequests.mockReturnValue(okAsync([pending]));
     const { result } = renderHook(() => useFactoryApprovalRequests('p1', false));

@@ -37,7 +37,7 @@ export function useRunningThreadJobs(threadId: string | undefined): Job[] {
  * still runs: a command the user stopped waiting for becomes one, and its card
  * must not go while its process lives.
  */
-export function useShownThreadJobs(threadId: string | undefined): Job[] {
+function useShownThreadJobs(threadId: string | undefined): Job[] {
   const jobsById = useThreadJobsById(threadId ?? '');
   return useMemo(
     () => (threadId ? selectRunningJobsForThread(jobsById, threadId) : []),

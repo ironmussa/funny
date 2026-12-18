@@ -21,7 +21,6 @@ import { clientComposition } from '@/platform/client-composition';
 import { applyWebFontFamilies, loadWebFonts } from '@/platform/web/font-family-effects';
 import { applyWebFontSize } from '@/platform/web/font-size-effects';
 
-export type { ToolPermission };
 export type Editor = 'cursor' | 'vscode' | 'windsurf' | 'zed' | 'sublime' | 'vim';
 /** Shell ID — now dynamic, detected from the system. */
 export type TerminalShell = string;

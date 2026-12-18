@@ -87,13 +87,48 @@ export function refetchFactorySettings(
 const factoryRunsKey = (projectId: string) => ['factory', 'runs', projectId] as const;
 
 /**
- * The caller's factory runs for a project. The server's watcher advances them
- * with no realtime event, so a reader polls while it is shown.
+ * The version of each project's cached run list, per data layer: what the next
+ * poll sends so an unchanged list comes back without its runs. A version is
+ * kept only while the cache holds the list it names: a local write
+ * (`writeFactoryRun`) drops it, and a read with nothing cached sends none.
  */
-export function factoryRunsQuery(projectId: string) {
+const runListVersions = new WeakMap<DataLayer, Map<string, string>>();
+
+function runListVersionsOf(layer: DataLayer): Map<string, string> {
+  let versions = runListVersions.get(layer);
+  if (!versions) {
+    versions = new Map();
+    runListVersions.set(layer, versions);
+  }
+  return versions;
+}
+
+/** Read a project's runs, reusing the cached list when the server says it did not change. */
+async function readFactoryRuns(projectId: string, layer: DataLayer): Promise<FactoryRun[]> {
+  const versions = runListVersionsOf(layer);
+  const cached = layer.queryClient.getQueryData<FactoryRun[]>(factoryRunsKey(projectId));
+  const held = cached ? versions.get(projectId) : undefined;
+  const answer = await unwrapResult(factoryApi.listRunsSince(projectId, held));
+  if (answer.runs === null) {
+    // Read again: a write may have replaced the cached list while the request ran.
+    const current = layer.queryClient.getQueryData<FactoryRun[]>(factoryRunsKey(projectId));
+    if (current && versions.get(projectId) === answer.version) return current;
+    versions.delete(projectId);
+    return unwrapResult(factoryApi.listRuns(projectId));
+  }
+  versions.set(projectId, answer.version);
+  return answer.runs;
+}
+
+/**
+ * The caller's factory runs for a project. The server's watcher advances them
+ * with no realtime event, so a reader polls while it is shown; a poll that
+ * finds the list unchanged downloads no runs.
+ */
+export function factoryRunsQuery(projectId: string, layer: () => DataLayer = getDataLayer) {
   return {
     queryKey: factoryRunsKey(projectId),
-    queryFn: (): Promise<FactoryRun[]> => unwrapResult(factoryApi.listRuns(projectId)),
+    queryFn: (): Promise<FactoryRun[]> => readFactoryRuns(projectId, layer()),
     staleTime: 10_000,
     refetchInterval: 15_000,
   };
@@ -479,6 +514,8 @@ export function writeFactoryRun(
   layer: DataLayer = getDataLayer(),
 ): void {
   if (layer.disposed) return;
+  // The cached list is no longer the one its version names.
+  runListVersionsOf(layer).delete(projectId);
   layer.queryClient.setQueryData<FactoryRun[]>(factoryRunsKey(projectId), (runs) =>
     runs?.map((r) => (r.id === run.id ? run : r)),
   );

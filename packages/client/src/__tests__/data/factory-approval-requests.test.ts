@@ -17,6 +17,10 @@ const api = {
   declineApprovalRequest: vi.fn(),
   approveMerge: vi.fn(),
   listRuns: vi.fn(),
+  // The board reads through listRunsSince; each answer here is a whole list.
+  listRunsSince: vi.fn((projectId: string) =>
+    api.listRuns(projectId).map((runs: unknown) => ({ version: 'v1', runs })),
+  ),
 };
 mock.module('@/lib/api/factory', () => ({ factoryApi: api }));
 

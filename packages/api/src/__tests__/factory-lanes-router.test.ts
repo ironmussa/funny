@@ -203,4 +203,28 @@ describe('factory lanes router', () => {
       },
     ]);
   });
+
+  test('runsSince answers the list, then no runs while it is unchanged', async () => {
+    let runs = [{ id: 'r1', state: 'merged' }];
+    const { call } = setup({
+      capabilities: ['view'],
+      // SAFETY: the router passes the port's list through; the test reads only these fields.
+      factory: { runs: async () => okAsync(runs as never) },
+    });
+
+    const first = await call('runsSince', { projectId: 'p1' }, 'GET');
+    expect(first.status).toBe(200);
+    expect(first.body.result?.data).toEqual({ version: expect.any(String), runs });
+    const version = (first.body.result?.data as { version: string } | undefined)?.version;
+
+    const again = await call('runsSince', { projectId: 'p1', version }, 'GET');
+    expect(again.body.result?.data).toEqual({ version, runs: null });
+
+    runs = [{ id: 'r1', state: 'stopped' }];
+    const changed = await call('runsSince', { projectId: 'p1', version }, 'GET');
+    expect(changed.body.result?.data).toEqual({ version: expect.any(String), runs });
+    expect((changed.body.result?.data as { version: string } | undefined)?.version).not.toBe(
+      version,
+    );
+  });
 });

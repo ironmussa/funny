@@ -40,6 +40,11 @@ import {
 import { unwrap } from '../failure.js';
 import { projectProcedure, protectedProcedure, router } from '../trpc.js';
 
+import {
+  factoryRunsSince,
+  factoryRunsSinceInput,
+} from '@funny/shared/contracts/factory-runs-version';
+
 const SAVE_FORBIDDEN = 'Running an issue factory needs contributor access to the project';
 const CONTROL_FORBIDDEN = 'Controlling factory runs needs contributor access to the project';
 const SEND_FORBIDDEN = 'Sending issues to a factory needs contributor access to the project';
@@ -69,6 +74,16 @@ export const factoryRouter = router({
     .input(factoryProjectInput)
     .query(async ({ ctx, input }) =>
       unwrap(await ctx.ports.factory.runs(ctx.userId, input.projectId)),
+    ),
+  // The same list, answered without its runs when it is still the caller's
+  // `version` (the board's poll; `runs` stays for clients that predate it).
+  runsSince: projectProcedure('view')
+    .input(factoryRunsSinceInput)
+    .query(async ({ ctx, input }) =>
+      factoryRunsSince(
+        unwrap(await ctx.ports.factory.runs(ctx.userId, input.projectId)),
+        input.version,
+      ),
     ),
   outcomes: projectProcedure('view')
     .input(factoryOutcomesInputSchema)

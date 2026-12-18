@@ -57,6 +57,11 @@ export interface AgentToolContext {
    * sandbox, read-only, factory threads): they are not listed.
    */
   issueTools?: boolean;
+  /**
+   * True for the thread implementing a factory run: `funny_factory_report_finding`
+   * is listed. Absent (not listed) for any other thread.
+   */
+  findingReports?: boolean;
   /** False for a thread the server refuses the automation tools to: they are not listed. */
   automationTools?: boolean;
   /** False while the server does not serve secret requests: `funny_request_secret` is not listed. */

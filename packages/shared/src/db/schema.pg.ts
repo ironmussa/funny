@@ -950,6 +950,75 @@ export const factoryMergeChecks = pgTable(
 );
 
 /**
+ * What the agent implementing a run noticed outside its ticket (openspec
+ * project-orchestrator-tools, D8). Written only by
+ * `runs/factory-run-findings.ts`; no gate reads it.
+ */
+// Dialect mirror: schema.pg.ts and schema.sqlite.ts must declare the same columns.
+// fallow-ignore-next-line code-duplication
+export const factoryRunFindings = pgTable(
+  'factory_run_findings',
+  {
+    id: text('id').primaryKey(),
+    runId: text('run_id')
+      .notNull()
+      .references(() => factoryRuns.id, { onDelete: 'cascade' }),
+    factoryId: text('factory_id')
+      .notNull()
+      .references(() => factorySettings.id, { onDelete: 'cascade' }),
+    /** The implementing thread that reported it. */
+    threadId: text('thread_id').notNull(),
+    /** `bug` | `flaky-test` | `debt` | `follow-up`. */
+    kind: text('kind').notNull(),
+    title: text('title').notNull(),
+    detail: text('detail').notNull().default(''),
+    /** JSON array of file paths. */
+    paths: text('paths').notNull().default('[]'),
+    /** `open` | `issue_opened` | `dismissed`. */
+    state: text('state').notNull().default('open'),
+    /** The issue it became; null while an open is in flight (`claimedAt` set). */
+    issueNumber: integer('issue_number'),
+    claimedAt: text('claimed_at'),
+    dismissReason: text('dismiss_reason'),
+    /** Who dismissed it: a user id, or `thread:<id>` for an agent. */
+    dismissedBy: text('dismissed_by'),
+    createdAt: text('created_at').notNull(),
+    updatedAt: text('updated_at').notNull(),
+  },
+  (t) => [
+    index('factory_run_findings_run').on(t.runId, t.createdAt),
+    index('factory_run_findings_factory').on(t.factoryId, t.createdAt),
+  ],
+);
+
+/**
+ * A thread's subscription to its owner's factory runs (openspec
+ * project-orchestrator-tools, D7): one row per thread. The watcher's tick
+ * reads the run events after `cursor` and wakes the thread with them.
+ */
+// Dialect mirror: schema.pg.ts and schema.sqlite.ts must declare the same columns.
+// fallow-ignore-next-line code-duplication
+export const factoryRunWakes = pgTable(
+  'factory_run_wakes',
+  {
+    threadId: text('thread_id').primaryKey(),
+    userId: text('user_id').notNull(),
+    projectId: text('project_id').notNull(),
+    factoryId: text('factory_id')
+      .notNull()
+      .references(() => factorySettings.id, { onDelete: 'cascade' }),
+    /** JSON array of run ids, or null for every run of the factory. */
+    runIds: text('run_ids'),
+    /** The time of the last event delivered (ISO); events after it are new. */
+    cursor: text('cursor').notNull(),
+    wakesLeft: integer('wakes_left').notNull(),
+    expiresAt: text('expires_at').notNull(),
+    createdAt: text('created_at').notNull(),
+  },
+  (t) => [index('factory_run_wakes_factory').on(t.factoryId)],
+);
+
+/**
  * One decision a factory gate made on a run, and how the run got past it
  * (openspec factory-gate-outcomes, D1): `state` is `open` until the run gets
  * past the gate (`resolved`, with `resolved_by` and `carried_sha`).

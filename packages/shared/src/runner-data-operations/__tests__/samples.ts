@@ -1793,6 +1793,58 @@ export const DATA_OPERATION_SAMPLES: { readonly [name: string]: DataOperationSam
       },
     ],
   },
+  'data:factory_report_finding': {
+    kind: 'factoryReportFinding',
+    cases: [
+      {
+        body: {
+          kind: 'flaky-test',
+          title: 'Flaky login e2e',
+          detail: 'Fails 1 in 5',
+          paths: ['e2e/login.spec.ts'],
+          threadId: 't1',
+        },
+        value: {
+          threadId: 't1',
+          kind: 'flaky-test',
+          title: 'Flaky login e2e',
+          paths: ['e2e/login.spec.ts'],
+          detail: 'Fails 1 in 5',
+        },
+        received: {
+          threadId: 't1',
+          kind: 'flaky-test',
+          title: 'Flaky login e2e',
+          paths: ['e2e/login.spec.ts'],
+          detail: 'Fails 1 in 5',
+        },
+        request: {
+          type: 'data:factory_report_finding',
+          threadId: 't1',
+          kind: 'flaky-test',
+          title: 'Flaky login e2e',
+          detail: 'Fails 1 in 5',
+          paths: ['e2e/login.spec.ts'],
+        },
+      },
+    ],
+  },
+  'data:factory_dismiss_finding': {
+    kind: 'factoryDismissFinding',
+    cases: [
+      {
+        body: { findingId: 'f1', reason: 'Tracked in #40', threadId: 't1' },
+        value: { threadId: 't1', findingId: 'f1', reason: 'Tracked in #40' },
+        received: { threadId: 't1', findingId: 'f1', reason: 'Tracked in #40' },
+        request: {
+          type: 'data:factory_dismiss_finding',
+          threadId: 't1',
+          findingId: 'f1',
+          reason: 'Tracked in #40',
+        },
+      },
+    ],
+  },
   'data:automation_list': {
     kind: 'automationList',
     cases: [

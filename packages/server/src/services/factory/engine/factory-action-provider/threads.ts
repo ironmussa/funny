@@ -27,6 +27,7 @@ import {
   DEFAULT_STEP_TIMEOUT_MS,
   noCheckpoint,
   outcomeResult,
+  firstPrompted,
   prompted,
   refused,
   STEP_CHECKPOINT,
@@ -113,6 +114,8 @@ interface HeldThreadDeps {
     opts: SpawnAgentOpts,
     options: ResolvedStepOptions,
     checkpoint?: Checkpoint,
+    /** The thread's first message (a held thread): the findings instruction goes with it. */
+    starts?: boolean,
   ) => Promise<StepThread | ActionResult>;
 }
 
@@ -143,7 +146,8 @@ function heldThreadsOf(deps: HeldThreadDeps) {
       adopt: deps.recordThread,
       start: () =>
         threads.continuation
-          ? deps.followUp(threads.continuation, threadId, opts, options, checkpoint)
+          ? // The held thread's first message: the step's prompt, as its launch would have sent it.
+            deps.followUp(threads.continuation, threadId, opts, options, checkpoint, true)
           : Promise.resolve({ ok: false, error: 'The agent could not start: no follow-ups.' }),
     });
   return {
@@ -204,7 +208,8 @@ function launchBody(
     mode: scope.mode,
     ...base,
     source: 'factory',
-    prompt: prompted(opts),
+    // A step on its own (read-only) thread implements nothing: it reports no finding.
+    prompt: own ? prompted(opts) : firstPrompted(opts),
     ...stepAgentBody(options),
   };
   // A step on its own thread may only read: the runner holds it to that
@@ -280,6 +285,7 @@ export function createStepThreads(
     opts: SpawnAgentOpts,
     options: ResolvedStepOptions,
     checkpoint: Checkpoint = noCheckpoint,
+    starts = false,
   ): Promise<StepThread | ActionResult> {
     const since = core.state.pendingLaunch;
     core.state.pendingLaunch = null;
@@ -294,7 +300,8 @@ export function createStepThreads(
     const sentAt = new Date().toISOString();
     await checkpoint({ phase: 'following-up', threadId: first, since: sentAt, before });
     await record.write({ launchStartedAt: sentAt });
-    const sent = await continuation.followUp(first, prompted(opts), stepAgentBody(options));
+    const prompt = starts ? firstPrompted(opts) : prompted(opts);
+    const sent = await continuation.followUp(first, prompt, stepAgentBody(options));
     if (sent.isErr()) {
       await record.write({ launchStartedAt: null });
       return { ok: false, error: `The agent could not continue: ${sent.error}` };

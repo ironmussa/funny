@@ -121,6 +121,7 @@ describe('funny MCP servers over HTTP', () => {
       'funny_automation_trigger',
       'funny_automation_update',
       'funny_factory_control',
+      'funny_factory_dismiss_finding',
       'funny_factory_request_approval',
       'funny_factory_run',
       'funny_factory_runs',
@@ -152,12 +153,18 @@ describe('funny MCP servers over HTTP', () => {
     ['a sandbox thread', { ...OWN, runtime: 'sandbox' }],
     ['a read-only thread', { ...OWN, readOnly: 1 }],
     ['a factory thread', { ...OWN, source: 'factory' }],
-  ])('%s is listed no factory or automation tool', async (name, thread) => {
+  ])('%s is listed no factory, issue or automation tool', async (name, thread) => {
     const servers = expectDefined(
       await withWatchMcpServer(`hidden ${name}`, 'u1', undefined, thread),
     );
     const tools = await listTools(expectHttpMcpEntry(servers.funny));
-    expect(tools.filter((tool) => /^funny_(factory|automation)_/.test(tool))).toEqual([]);
+    const ownerTools = tools.filter(
+      (tool) =>
+        /^funny_(factory|automation|issue)_/.test(tool) && tool !== 'funny_factory_report_finding',
+    );
+    expect(ownerTools).toEqual([]);
+    // Only the thread the factory started to implement a run reports findings.
+    expect(tools.includes('funny_factory_report_finding')).toBe(name === 'a factory thread');
     expect(tools).toContain('funny_run_checks');
   });
 

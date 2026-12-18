@@ -127,4 +127,61 @@ export const FACTORY_OPERATIONS = [
       ...(value.flowName && { flowName: value.flowName }),
     }),
   }),
+  // project-orchestrator-tools (D8): what the thread implementing a run
+  // noticed outside its ticket. The run comes from the thread's row. Allowed
+  // from the thread's own sandbox, where most implementers run: the content is
+  // data, shown as another agent's report, and no gate reads it.
+  defineDataOperation({
+    name: 'data:factory_report_finding',
+    kind: 'factoryReportFinding',
+    scope: 'refs',
+    sandbox: 'allowed',
+    persistent: false,
+    // The kind and the sizes are checked by the service, with an answer the agent reads.
+    input: z.object({
+      threadId: id,
+      kind: text,
+      title: text,
+      detail: text,
+      paths: z.array(z.string()),
+    }),
+    output: returns<AgentToolAnswer<'data:factory_report_finding_response', { finding: Row }>>(),
+    toWire: (input) => {
+      const value: JsonFields = {
+        threadId: input.threadId,
+        kind: input.kind,
+        title: input.title,
+        paths: input.paths,
+      };
+      if (input.detail) value.detail = input.detail;
+      return value;
+    },
+    fromWire: (value) => ({
+      threadId: value.threadId,
+      kind: value.kind ?? '',
+      title: value.title ?? '',
+      detail: value.detail ?? '',
+      // proto3 drops an empty list.
+      paths: Array.isArray(value.paths) ? value.paths : [],
+    }),
+  }),
+  defineDataOperation({
+    name: 'data:factory_dismiss_finding',
+    kind: 'factoryDismissFinding',
+    scope: 'refs',
+    sandbox: 'never',
+    persistent: false,
+    input: z.object({ threadId: id, findingId: id, reason: text }),
+    output: returns<AgentToolAnswer<'data:factory_dismiss_finding_response', { finding: Row }>>(),
+    toWire: (input) => ({
+      threadId: input.threadId,
+      findingId: input.findingId,
+      reason: input.reason,
+    }),
+    fromWire: (value) => ({
+      threadId: value.threadId,
+      findingId: value.findingId,
+      reason: value.reason ?? '',
+    }),
+  }),
 ] as const;

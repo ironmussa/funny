@@ -220,6 +220,18 @@ export function canUseFactoryTools(thread: OwnerToolsThread | undefined): boolea
 }
 
 /**
+ * Returns true for a thread whose agent is offered `funny_factory_report_finding`
+ * (openspec project-orchestrator-tools, D8): a thread the factory started that
+ * may write, the one implementing a run, in its sandbox or not. A role thread
+ * (triage, review) is read-only. The server finds the run from the thread's
+ * row and stays the guard.
+ */
+export function canReportFindings(thread: OwnerToolsThread | undefined): boolean {
+  if (!thread || thread.isScratch || !thread.projectId) return false;
+  return thread.source === 'factory' && !isReadOnlyThread(thread);
+}
+
+/**
  * Returns true for a thread whose agent is offered the automation tools
  * (`funny_automation_*`): the factory tools' rule, and never a thread an
  * automation started. It mirrors the server's `automationToolAccess`.

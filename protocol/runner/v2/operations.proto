@@ -208,6 +208,12 @@ message IssueComment { string thread_id = 1; int32 issue_number = 2; string body
 // `changes`: addLabels, removeLabels, addBlockers, removeBlockers, close
 // ({ reason, comment }) and reopen; the handler checks them.
 message IssueUpdate { string thread_id = 1; int32 issue_number = 2; google.protobuf.Struct changes = 3; }
+// The thread implementing a factory run reports what it noticed outside its
+// ticket. The server finds the run from the thread's row; a sandbox runner
+// may send it for its own thread. `kind`: bug, flaky-test, debt, follow-up.
+message FactoryReportFinding { string thread_id = 1; string kind = 2; string title = 3; string detail = 4; repeated string paths = 5; }
+// An agent that may control its owner's runs dismisses an open finding.
+message FactoryDismissFinding { string thread_id = 1; string finding_id = 2; string reason = 3; }
 // automation-agent-tools: what an agent in a thread may do on its owner's
 // automations in the thread's project. The server takes the actor and project
 // from the thread's row.
@@ -379,6 +385,8 @@ message OperationsRequest {
     IssueCreate issue_create = 111;
     IssueComment issue_comment = 112;
     IssueUpdate issue_update = 113;
+    FactoryReportFinding factory_report_finding = 114;
+    FactoryDismissFinding factory_dismiss_finding = 115;
   }
 }
 

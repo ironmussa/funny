@@ -295,6 +295,21 @@ export const refused = (step: string, why: string): ActionResult => ({
   error: `${step} is not available in a factory flow: ${why}`,
 });
 
+/**
+ * What every implementing step's agent is told about findings (openspec
+ * project-orchestrator-tools, D8): fixed here, never in each flow.
+ */
+export const FINDINGS_INSTRUCTION =
+  'If you notice something outside this task that needs work (a bug elsewhere, a flaky ' +
+  'test, debt, a follow-up the task did not ask for), report it with the ' +
+  'funny_factory_report_finding tool instead of fixing it, then keep working on this task. ' +
+  'A finding changes nothing about this run: a person or an orchestrator decides whether ' +
+  'it becomes an issue.';
+
+/** The first prompt of an implementing step's thread: the step's, then the findings instruction. */
+export const firstPrompted = (opts: SpawnAgentOpts): string =>
+  `${prompted(opts)}\n\n${FINDINGS_INSTRUCTION}`;
+
 export function prompted(opts: SpawnAgentOpts): string {
   const withContext = opts.context
     ? `${opts.prompt}\n\nContext from previous step:\n${opts.context}`

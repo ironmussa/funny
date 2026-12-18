@@ -30,6 +30,10 @@ import {
   automationToolDefinitions,
 } from './agent-automation-tools.js';
 import { FACTORY_TOOL_INSTRUCTIONS, factoryToolDefinitions } from './agent-factory-tools.js';
+import {
+  dismissFindingToolDefinition,
+  reportFindingToolDefinition,
+} from './agent-finding-tools.js';
 import { ISSUE_TOOL_INSTRUCTIONS, issueToolDefinitions } from './agent-issue-tools.js';
 import { spawnJob, stopThreadJob } from './agent-job-manager.js';
 import type {
@@ -589,7 +593,11 @@ export function watchToolDefinitions(ctx: AgentToolContext): AgentToolDefinition
     // Left out where the server would refuse them (scratch, sandbox, read-only,
     // factory threads), so their schemas cost such a thread no context. The
     // server stays the guard: the runner's code is not.
-    ...(ctx.factoryTools === false ? [] : factoryToolDefinitions(ctx)),
+    ...(ctx.factoryTools === false
+      ? []
+      : [...factoryToolDefinitions(ctx), dismissFindingToolDefinition(ctx)]),
+    // Only the thread implementing a factory run reports findings (absent: not listed).
+    ...(ctx.findingReports === true ? [reportFindingToolDefinition(ctx)] : []),
     // The issue tools need no factory: issues exist without one.
     ...(ctx.issueTools === false ? [] : issueToolDefinitions(ctx)),
     ...(ctx.automationTools === false ? [] : automationToolDefinitions(ctx)),

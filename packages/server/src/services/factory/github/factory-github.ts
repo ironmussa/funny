@@ -30,12 +30,9 @@ import type {
 } from '../host/index.js';
 import { hostResult } from './factory-host-errors.js';
 import { hostLaneBranches, hostLaneReports } from './factory-host-facing.js';
+import { labelNames } from './factory-issue-writes.js';
 import { createFactoryPullRequests } from './factory-pull-requests.js';
-import {
-  createFactoryRepoReads,
-  labelNames,
-  type FactoryRepoReadCache,
-} from './factory-repo-reads.js';
+import { createFactoryRepoReads, type FactoryRepoReadCache } from './factory-repo-reads.js';
 
 /** The host's ports and records, under the names this adapter and its tests use. */
 export type { FactoryIssue, FactoryRepoReader } from '../host/index.js';
@@ -205,7 +202,15 @@ export function createFactoryGithub(
     getIssue: (reader, issueNumber) => hostResult(reads(reader).getIssue(issueNumber)),
     dependencies: {
       blockers: (reader, issueNumber) => hostResult(reads(reader).blockers(issueNumber)),
+      addBlocker: (reader, issueNumber, blocker) =>
+        hostResult(reads(reader).addBlocker(issueNumber, blocker)),
+      removeBlocker: (reader, issueNumber, blocker) =>
+        hostResult(reads(reader).removeBlocker(issueNumber, blocker)),
     },
+    listIssues: (reader, query) => hostResult(reads(reader).listIssues(query)),
+    editLabels: (reader, issueNumber, labels) =>
+      hostResult(reads(reader).editLabels(issueNumber, labels)),
+    reopenIssue: (reader, issueNumber) => hostResult(reads(reader).reopenIssue(issueNumber)),
     listDefaultBranchDir: (reader, path, kind) =>
       hostResult(reads(reader).listDefaultBranchDir(path, kind)),
     readDefaultBranchFile: (reader, path) => hostResult(reads(reader).readDefaultBranchFile(path)),

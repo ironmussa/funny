@@ -308,6 +308,9 @@ function fakeGithub(
       port.ensuredFrom.push(reader.baseBranch ?? null);
       return okAsync(existed ? ('exists' as const) : ('created' as const));
     },
+    listIssues: () => okAsync({ issues: [], nextCursor: null }),
+    editLabels: () => okAsync(undefined),
+    reopenIssue: () => okAsync(undefined),
     resolveRepo: async () => repo,
     createIssue: (_reader: unknown, issue: { title: string; body: string }) => {
       if (
@@ -344,6 +347,8 @@ function fakeGithub(
           ? errAsync({ kind: 'transient' as const, message: 'GitHub answered 500' })
           : okAsync(blockers);
       },
+      addBlocker: () => okAsync(undefined),
+      removeBlocker: () => okAsync(undefined),
     },
     listDefaultBranchDir: (_reader: unknown, path: string, kind: 'file' | 'dir' = 'file') => {
       const prefix = path.endsWith('/') ? path : `${path}/`;
@@ -4532,6 +4537,7 @@ describe('factory capacity between admission and run controls (#328)', () => {
       number === issue ? ResultAsync.fromSafePromise(during()).andThen(read) : read();
     github.getIssue = (reader, number) => hooked(number, () => getIssue(reader, number));
     github.dependencies = dependencies && {
+      ...dependencies,
       blockers: (reader, number) => hooked(number, () => dependencies.blockers(reader, number)),
     };
     await startWatcherWithProof({

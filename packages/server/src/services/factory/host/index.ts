@@ -32,6 +32,9 @@ export type {
   FactoryIssueText,
   FactoryRepoReader,
   IssueActivity,
+  IssueAuthorRole,
+  IssueListPage,
+  IssueListQuery,
   IssueTracker,
 } from './issue-tracker.js';
 export { issueInputs, issueInstruction } from './issue-text.js';

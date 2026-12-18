@@ -37,12 +37,49 @@ export type FactoryIssueDetail = FactoryIssue & {
   createdAt?: string;
 };
 
+/**
+ * How an author relates to the repository, as the tracker says: `writer`
+ * (owner, member or collaborator), `other`, or `unknown` when the tracker did
+ * not say. Only a writer's text reaches an agent that acts on it.
+ */
+export type IssueAuthorRole = 'writer' | 'other' | 'unknown';
+
 /** An issue's title, body and comments, for a read-only role (it has no network). */
 export interface FactoryIssueText {
   title: string;
   body: string;
+  /** Who opened the issue, when the tracker said. */
+  author?: { login: string; role: IssueAuthorRole };
   /** Oldest first. */
-  comments: Array<{ author: string; body: string }>;
+  comments: Array<{ author: string; body: string; role?: IssueAuthorRole }>;
+}
+
+/** One issue of a listing of the tracker's issues (openspec project-orchestrator-tools). */
+export interface TrackerIssue {
+  number: number;
+  title: string;
+  url: string;
+  state: 'open' | 'closed';
+  labels: string[];
+  assignees: string[];
+  updatedAt: string;
+}
+
+/** Which issues a listing asks for. */
+export interface IssueListQuery {
+  state: 'open' | 'closed' | 'all';
+  /** Every label given must be on the issue. */
+  labels?: string[];
+  /** The `nextCursor` of the previous page; absent for the first page. */
+  cursor?: string;
+  /** At most this many issues (the adapter caps it). */
+  limit: number;
+}
+
+/** One page of a listing, and the cursor of the next one (null at the end). */
+export interface IssueListPage {
+  issues: TrackerIssue[];
+  nextCursor: string | null;
 }
 
 /**
@@ -75,6 +112,18 @@ export interface IssueDependencies {
     reader: FactoryRepoReader,
     issueNumber: number,
   ): ResultAsync<IssueBlocker[], HostCallError>;
+  /** Issue `blocker` of the same repository blocks `issueNumber` from now on. */
+  addBlocker(
+    reader: FactoryRepoReader,
+    issueNumber: number,
+    blocker: number,
+  ): ResultAsync<void, HostCallError>;
+  /** Issue `blocker` no longer blocks `issueNumber`. */
+  removeBlocker(
+    reader: FactoryRepoReader,
+    issueNumber: number,
+    blocker: number,
+  ): ResultAsync<void, HostCallError>;
 }
 
 export interface IssueTracker {
@@ -122,6 +171,22 @@ export interface IssueTracker {
     issueNumber: number,
     body: string,
   ): ResultAsync<void, HostCallError>;
+  /**
+   * The repository's issues (pull requests excluded), newest update first,
+   * one page at a time.
+   */
+  listIssues(
+    reader: FactoryRepoReader,
+    query: IssueListQuery,
+  ): ResultAsync<IssueListPage, HostCallError>;
+  /** Put `add` on the issue and take `remove` off it (a label it does not carry is fine). */
+  editLabels(
+    reader: FactoryRepoReader,
+    issueNumber: number,
+    labels: { add: string[]; remove: string[] },
+  ): ResultAsync<void, HostCallError>;
+  /** Reopen a closed issue. */
+  reopenIssue(reader: FactoryRepoReader, issueNumber: number): ResultAsync<void, HostCallError>;
   /**
    * Open an issue, with the credential capped by `reader.ownerId`'s own access
    * (the person who asked for it). Absent in fakes that never open one.

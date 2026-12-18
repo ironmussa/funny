@@ -34,6 +34,7 @@ import type { DataOperationHandler, DataOperationHandlers } from './data-message
 import { ARTIFACT_DATA_HANDLERS } from './data-message-handlers-artifacts.js';
 import { AUTOMATION_DATA_HANDLERS } from './data-message-handlers-automations.js';
 import { FACTORY_DATA_HANDLERS } from './data-message-handlers-factory.js';
+import { ISSUE_DATA_HANDLERS } from './data-message-handlers-issues.js';
 import { SECRET_REQUEST_DATA_HANDLERS } from './data-message-handlers-secret-requests.js';
 import { SPAWN_THREAD_DATA_HANDLERS } from './data-message-handlers-spawn-thread.js';
 import { THREAD_TOOL_DATA_HANDLERS } from './data-message-handlers-thread-tools.js';
@@ -699,6 +700,7 @@ const DATA_MESSAGE_HANDLERS = {
         };
   },
   ...FACTORY_DATA_HANDLERS,
+  ...ISSUE_DATA_HANDLERS,
   ...THREAD_TOOL_DATA_HANDLERS,
   ...SPAWN_THREAD_DATA_HANDLERS,
   ...AUTOMATION_DATA_HANDLERS,

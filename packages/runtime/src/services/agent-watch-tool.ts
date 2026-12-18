@@ -30,6 +30,7 @@ import {
   automationToolDefinitions,
 } from './agent-automation-tools.js';
 import { FACTORY_TOOL_INSTRUCTIONS, factoryToolDefinitions } from './agent-factory-tools.js';
+import { ISSUE_TOOL_INSTRUCTIONS, issueToolDefinitions } from './agent-issue-tools.js';
 import { spawnJob, stopThreadJob } from './agent-job-manager.js';
 import type {
   AgentMcpServerSpec,
@@ -89,6 +90,7 @@ export function funnyInstructions(ctx: AgentToolContext): string {
     commands && WORKTREE_TOOL_INSTRUCTIONS,
     MERMAID_INSTRUCTIONS,
     ctx.factoryTools !== false && FACTORY_TOOL_INSTRUCTIONS,
+    ctx.issueTools !== false && ISSUE_TOOL_INSTRUCTIONS,
     ctx.automationTools !== false && AUTOMATION_TOOL_INSTRUCTIONS,
   ]
     .filter((part) => part !== false)
@@ -588,6 +590,8 @@ export function watchToolDefinitions(ctx: AgentToolContext): AgentToolDefinition
     // factory threads), so their schemas cost such a thread no context. The
     // server stays the guard: the runner's code is not.
     ...(ctx.factoryTools === false ? [] : factoryToolDefinitions(ctx)),
+    // The issue tools need no factory: issues exist without one.
+    ...(ctx.issueTools === false ? [] : issueToolDefinitions(ctx)),
     ...(ctx.automationTools === false ? [] : automationToolDefinitions(ctx)),
   ];
   const hidden = new Set<string>();

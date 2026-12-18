@@ -52,6 +52,11 @@ export interface AgentToolContext {
    * has no factory in its project: they are not listed.
    */
   factoryTools?: boolean;
+  /**
+   * False for a thread the server refuses the issue tools to (scratch,
+   * sandbox, read-only, factory threads): they are not listed.
+   */
+  issueTools?: boolean;
   /** False for a thread the server refuses the automation tools to: they are not listed. */
   automationTools?: boolean;
   /** False while the server does not serve secret requests: `funny_request_secret` is not listed. */

@@ -8,18 +8,18 @@
 
 ## 2. Issue tools: read
 
-- [ ] 2.1 Declare `data:issue_list` and `data:issue_read` in `runner-data-operations/` (thread scope, never sandbox, input schemas, samples). Verify the catalog tests pass.
-- [ ] 2.2 Create `server/services/agent-issues/` with `issueToolAccess` (shared thread facts with the factory tools) and the list / read use cases: factory run state per issue, blockers, author filter and left-out counts. Verify with unit tests for each refusal of the spec and for the filter.
-- [ ] 2.3 Add `funny_issue_list` and `funny_issue_read` to the runner's `funny` server with the untrusted markers. Verify with a tool test that a title and a body are wrapped and an outsider's body is replaced by its notice.
+- [x] 2.1 Declare `data:issue_list` and `data:issue_read` in `runner-data-operations/` (thread scope, never sandbox, input schemas, samples). Verify the catalog tests pass.
+- [x] 2.2 Create `server/services/agent-issues/` with `issueToolAccess` (shared thread facts with the factory tools) and the list / read use cases: factory run state per issue, blockers, author filter and left-out counts. Verify with unit tests for each refusal of the spec and for the filter.
+- [x] 2.3 Add `funny_issue_list` and `funny_issue_read` to the runner's `funny` server with the untrusted markers. Verify with a tool test that a title and a body are wrapped and an outsider's body is replaced by its notice.
 
 ## 3. Issue tools: write
 
-- [ ] 3.1 Declare `data:issue_create`, `data:issue_comment`, `data:issue_update`. Verify the catalog tests pass and a sandbox runner is refused.
-- [ ] 3.2 Implement create, comment and update (labels, blockers, close with reason and comment, reopen) with the marker line and one `agent.issue_*` activity per write. Verify with tests: issue opened with the line, owner without access refused, App not installed refused.
-- [ ] 3.3 Refuse factory-managed labels and closing an issue with a live run. Verify with tests for the ready label, a lane label and a run in progress, each naming the factory tool to use.
-- [ ] 3.4 Bound writes per thread and hour from the activities. Verify with a test that the 21st issue in an hour is refused with the time it lifts.
-- [ ] 3.5 Add the tools to the runner and the `funny_issue_` prefix to the Orchestrator allowlist. Verify with the tool-policy test that an orchestrator may call each one and still may not call `Bash`.
-- [ ] 3.6 Document the tools in `openwiki/architecture/agent-execution.md` and `CLAUDE.md`. Verify the names in the docs match the tool definitions.
+- [x] 3.1 Declare `data:issue_create`, `data:issue_comment`, `data:issue_update`. Verify the catalog tests pass and a sandbox runner is refused.
+- [x] 3.2 Implement create, comment and update (labels, blockers, close with reason and comment, reopen) with the marker line and one `agent.issue_*` activity per write. Verify with tests: issue opened with the line, owner without access refused, App not installed refused.
+- [x] 3.3 Refuse factory-managed labels and closing an issue with a live run. Verify with tests for the ready label, a lane label and a run in progress, each naming the factory tool to use.
+- [x] 3.4 Bound writes per thread and hour from the activities. Verify with a test that the 21st issue in an hour is refused with the time it lifts.
+- [x] 3.5 Add the tools to the runner and the `funny_issue_` prefix to the Orchestrator allowlist. Verify with the tool-policy test that an orchestrator may call each one and still may not call `Bash`.
+- [x] 3.6 Document the tools in `openwiki/architecture/agent-execution.md` and `CLAUDE.md`. Verify the names in the docs match the tool definitions.
 
 ## 4. Run findings
 

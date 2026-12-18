@@ -196,6 +196,18 @@ message FactoryStatus { string thread_id = 1; }
 // funny_factory_send_issues: an agent sends issues of the project's repository
 // to its owner's factory. An empty `flow_name` is the factory's default flow.
 message FactorySubmitIssues { string thread_id = 1; repeated int32 issue_numbers = 2; string flow_name = 3; }
+// project-orchestrator-tools: an agent works with the issues of its thread's
+// project as the thread's owner. The server takes the actor, the project and
+// the repository from the thread's row; the agent names issue numbers only.
+// An empty `state` lists open issues; an empty `cursor` is the first page.
+message IssueList { string thread_id = 1; string state = 2; repeated string labels = 3; string cursor = 4; uint32 limit = 5; }
+message IssueRead { string thread_id = 1; int32 issue_number = 2; }
+// `finding_id` opens the issue from a factory run's finding (empty: none).
+message IssueCreate { string thread_id = 1; string title = 2; string body = 3; repeated string labels = 4; string finding_id = 5; }
+message IssueComment { string thread_id = 1; int32 issue_number = 2; string body = 3; }
+// `changes`: addLabels, removeLabels, addBlockers, removeBlockers, close
+// ({ reason, comment }) and reopen; the handler checks them.
+message IssueUpdate { string thread_id = 1; int32 issue_number = 2; google.protobuf.Struct changes = 3; }
 // automation-agent-tools: what an agent in a thread may do on its owner's
 // automations in the thread's project. The server takes the actor and project
 // from the thread's row.
@@ -362,6 +374,11 @@ message OperationsRequest {
     SpawnThread spawn_thread = 106;
     SetThreadStage set_thread_stage = 107;
     FactorySubmitIssues factory_submit_issues = 108;
+    IssueList issue_list = 109;
+    IssueRead issue_read = 110;
+    IssueCreate issue_create = 111;
+    IssueComment issue_comment = 112;
+    IssueUpdate issue_update = 113;
   }
 }
 

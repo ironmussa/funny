@@ -1685,6 +1685,114 @@ export const DATA_OPERATION_SAMPLES: { readonly [name: string]: DataOperationSam
       },
     ],
   },
+  'data:issue_list': {
+    kind: 'issueList',
+    cases: [
+      {
+        body: { state: '', labels: [], cursor: '', limit: 0, threadId: 't1' },
+        value: { threadId: 't1', labels: [] },
+        received: { threadId: 't1' },
+        request: {
+          type: 'data:issue_list',
+          threadId: 't1',
+          state: '',
+          labels: [],
+          cursor: '',
+          limit: 0,
+        },
+      },
+      {
+        body: { state: 'closed', labels: ['bug'], cursor: '2', limit: 20, threadId: 't1' },
+        value: { threadId: 't1', labels: ['bug'], state: 'closed', cursor: '2', limit: 20 },
+        received: { threadId: 't1', labels: ['bug'], state: 'closed', cursor: '2', limit: 20 },
+        request: {
+          type: 'data:issue_list',
+          threadId: 't1',
+          state: 'closed',
+          labels: ['bug'],
+          cursor: '2',
+          limit: 20,
+        },
+      },
+    ],
+  },
+  'data:issue_read': {
+    kind: 'issueRead',
+    cases: [
+      {
+        body: { issueNumber: 12, threadId: 't1' },
+        value: { threadId: 't1', issueNumber: 12 },
+        received: { threadId: 't1', issueNumber: 12 },
+        request: { type: 'data:issue_read', threadId: 't1', issueNumber: 12 },
+      },
+    ],
+  },
+  'data:issue_create': {
+    kind: 'issueCreate',
+    cases: [
+      {
+        body: { title: 'Flaky', body: 'Fails 1 in 5', labels: ['bug'], threadId: 't1' },
+        value: { threadId: 't1', title: 'Flaky', body: 'Fails 1 in 5', labels: ['bug'] },
+        received: { threadId: 't1', title: 'Flaky', body: 'Fails 1 in 5', labels: ['bug'] },
+        request: {
+          type: 'data:issue_create',
+          threadId: 't1',
+          title: 'Flaky',
+          body: 'Fails 1 in 5',
+          labels: ['bug'],
+        },
+      },
+      {
+        body: { title: 'Flaky', body: 'b', labels: [], findingId: 'f1', threadId: 't1' },
+        value: { threadId: 't1', title: 'Flaky', body: 'b', labels: [], findingId: 'f1' },
+        received: { threadId: 't1', title: 'Flaky', body: 'b', findingId: 'f1' },
+        request: {
+          type: 'data:issue_create',
+          threadId: 't1',
+          title: 'Flaky',
+          body: 'b',
+          labels: [],
+          findingId: 'f1',
+        },
+      },
+    ],
+  },
+  'data:issue_comment': {
+    kind: 'issueComment',
+    cases: [
+      {
+        body: { issueNumber: 12, body: 'Done in #14.', threadId: 't1' },
+        value: { threadId: 't1', issueNumber: 12, body: 'Done in #14.' },
+        received: { threadId: 't1', issueNumber: 12, body: 'Done in #14.' },
+        request: {
+          type: 'data:issue_comment',
+          threadId: 't1',
+          issueNumber: 12,
+          body: 'Done in #14.',
+        },
+      },
+    ],
+  },
+  'data:issue_update': {
+    kind: 'issueUpdate',
+    cases: [
+      {
+        body: { issueNumber: 12, changes: { reopen: true }, threadId: 't1' },
+        value: { threadId: 't1', issueNumber: 12, changes: { reopen: true } },
+        received: {
+          threadId: 't1',
+          issueNumber: 12,
+          changes: { fields: { reopen: { boolValue: true, kind: 'boolValue' } } },
+        },
+        request: {
+          type: 'data:issue_update',
+          threadId: 't1',
+          issueNumber: 12,
+          changes: { reopen: true },
+        },
+      },
+    ],
+  },
   'data:automation_list': {
     kind: 'automationList',
     cases: [

@@ -16,6 +16,7 @@ import { ARTIFACT_OPERATIONS } from './artifacts.js';
 import { AUTOMATION_OPERATIONS } from './automations.js';
 import type { OperationKind, OutputType } from './define.js';
 import { FACTORY_OPERATIONS } from './factory.js';
+import { ISSUE_OPERATIONS } from './issues.js';
 import { MESSAGE_OPERATIONS } from './messages.js';
 import { PERMISSION_OPERATIONS } from './permissions.js';
 import { PROFILE_OPERATIONS } from './profile.js';
@@ -49,6 +50,7 @@ export const DATA_OPERATIONS = [
   ...WATCHER_JOB_OPERATIONS,
   ...ACTIVITY_OPERATIONS,
   ...FACTORY_OPERATIONS,
+  ...ISSUE_OPERATIONS,
   ...AUTOMATION_OPERATIONS,
   ...SECRET_REQUEST_OPERATIONS,
   ...ARTIFACT_OPERATIONS,

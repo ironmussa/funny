@@ -444,6 +444,41 @@ const WRITTEN_BEFORE_THE_CATALOG: { readonly [type: string]: Row } = {
     'data:factory_submit_issues is not available to a sandbox runner',
     'data:factory_submit_issues is not available to a sandbox runner',
   ],
+  'data:issue_list': [
+    'refs',
+    'ok',
+    'project p1 outside runner scope',
+    'data:issue_list is not available to a sandbox runner',
+    'data:issue_list is not available to a sandbox runner',
+  ],
+  'data:issue_read': [
+    'refs',
+    'ok',
+    'project p1 outside runner scope',
+    'data:issue_read is not available to a sandbox runner',
+    'data:issue_read is not available to a sandbox runner',
+  ],
+  'data:issue_create': [
+    'refs',
+    'ok',
+    'project p1 outside runner scope',
+    'data:issue_create is not available to a sandbox runner',
+    'data:issue_create is not available to a sandbox runner',
+  ],
+  'data:issue_comment': [
+    'refs',
+    'ok',
+    'project p1 outside runner scope',
+    'data:issue_comment is not available to a sandbox runner',
+    'data:issue_comment is not available to a sandbox runner',
+  ],
+  'data:issue_update': [
+    'refs',
+    'ok',
+    'project p1 outside runner scope',
+    'data:issue_update is not available to a sandbox runner',
+    'data:issue_update is not available to a sandbox runner',
+  ],
   'data:automation_list': [
     'refs',
     'ok',
@@ -656,10 +691,10 @@ describe('data scope of every runner data operation', () => {
     await closeDatabase?.();
   });
 
-  test('the table covers the 86 operations, and no other', () => {
+  test('the table covers the 91 operations, and no other', () => {
     expect(Object.keys(EXPECTED).sort()).toEqual(Object.keys(DATA_OPERATION_SAMPLES).sort());
     expect(Object.keys(DATA_SCOPE_RULES).sort()).toEqual(Object.keys(EXPECTED).sort());
-    expect(Object.keys(EXPECTED)).toHaveLength(86);
+    expect(Object.keys(EXPECTED)).toHaveLength(91);
   });
 
   for (const type of Object.keys(DATA_OPERATION_SAMPLES)) {

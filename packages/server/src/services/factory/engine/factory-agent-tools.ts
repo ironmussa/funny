@@ -98,35 +98,59 @@ export interface ToolThread {
   source: string;
 }
 
+/** How a family of owner tools names itself in its refusals. */
+export interface OwnerToolWords {
+  /** `The factory tools`. */
+  tools: string;
+  /** Why a thread the factory started is refused. */
+  factoryThread: string;
+  /** Why a write is refused from a thread shared for steering. */
+  steerShared: string;
+}
+
+const FACTORY_TOOL_WORDS: OwnerToolWords = {
+  tools: 'The factory tools',
+  factoryThread: 'A thread the factory started cannot control the factory.',
+  steerShared:
+    'This thread is shared for steering, so its agent can only list the factory runs. Use the factory board.',
+};
+
 /**
- * Why `action` is refused from this thread, or null when it is allowed. The
- * one place the refusals of the spec are decided. The tools are for a thread
- * whose input is its owner's: not a sandbox (anything in it is readable and
- * steerable by others), not a read-only role thread, not a thread the factory
- * started (its text comes from an issue), and, for the actions that change
- * something, not a thread someone else may steer.
+ * Why a call of an owner's tool is refused from this thread, or null when it
+ * is allowed: the one rule of the factory tools and of the issue tools
+ * (openspec project-orchestrator-tools, D2). They are for a thread whose input
+ * is its owner's: not a sandbox (anything in it is readable and steerable by
+ * others), not a read-only role thread, not a thread the factory started (its
+ * text comes from an issue), and, for a call that changes something
+ * (`writes`), not a thread someone else may steer.
  */
+export function ownerToolAccess(
+  thread: ToolThread | null,
+  writes: boolean,
+  facts: { runnerOwnerId: string; sandboxRunner: boolean; steerShared: boolean },
+  words: OwnerToolWords,
+): string | null {
+  if (!thread) return 'Thread not found.';
+  if (thread.userId !== facts.runnerOwnerId) return 'Thread not found.';
+  if (facts.sandboxRunner || thread.runtime === 'sandbox') {
+    return `${words.tools} are not available in a sandbox thread.`;
+  }
+  if (thread.readOnly) return `${words.tools} are not available in a read-only thread.`;
+  if (thread.isScratch || !thread.projectId) {
+    return `${words.tools} need a thread in a project.`;
+  }
+  if (thread.source === 'factory') return words.factoryThread;
+  if (writes && facts.steerShared) return words.steerShared;
+  return null;
+}
+
+/** Why `action` of the factory tools is refused from this thread, or null when it is allowed. */
 export function factoryToolAccess(
   thread: ToolThread | null,
   action: FactoryToolAction,
   facts: { runnerOwnerId: string; sandboxRunner: boolean; steerShared: boolean },
 ): string | null {
-  if (!thread) return 'Thread not found.';
-  if (thread.userId !== facts.runnerOwnerId) return 'Thread not found.';
-  if (facts.sandboxRunner || thread.runtime === 'sandbox') {
-    return 'The factory tools are not available in a sandbox thread.';
-  }
-  if (thread.readOnly) return 'The factory tools are not available in a read-only thread.';
-  if (thread.isScratch || !thread.projectId) {
-    return 'The factory tools need a thread in a project.';
-  }
-  if (thread.source === 'factory') {
-    return 'A thread the factory started cannot control the factory.';
-  }
-  if (action !== 'list' && action !== 'get' && facts.steerShared) {
-    return 'This thread is shared for steering, so its agent can only list the factory runs. Use the factory board.';
-  }
-  return null;
+  return ownerToolAccess(thread, action !== 'list' && action !== 'get', facts, FACTORY_TOOL_WORDS);
 }
 
 /** A run as an agent sees it: state and reasons, no text written outside funny. */
@@ -512,7 +536,8 @@ const NO_FACTORY: FactoryToolError = {
 const NO_STEER =
   "The thread's owner no longer has contributor access to this project, so its factory cannot be controlled.";
 
-async function loadThreadRow(threadId: string): Promise<ToolThread | null> {
+/** The stored thread fields the owner-tool access decision reads. */
+export async function loadThreadRow(threadId: string): Promise<ToolThread | null> {
   const [row] = await db
     .select({
       id: threads.id,
@@ -534,7 +559,8 @@ async function loadThreadRow(threadId: string): Promise<ToolThread | null> {
   };
 }
 
-async function threadHasSteerShare(threadId: string): Promise<boolean> {
+/** Whether someone was given steer access to the thread. */
+export async function threadHasSteerShare(threadId: string): Promise<boolean> {
   const rows = await db
     .select({ id: threadShares.threadId })
     .from(threadShares)

@@ -8,6 +8,11 @@ export {
   isAgentRunControl,
   type AgentRunControl,
   factoryAgentToolsWith,
+  loadThreadRow,
+  ownerToolAccess,
+  threadHasSteerShare,
+  type OwnerToolWords,
+  type ToolThread,
 } from './factory-agent-tools.js';
 export {
   createFactoryApprovalRequestsRepository,

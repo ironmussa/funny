@@ -36,6 +36,7 @@ export type {
   IssueListPage,
   IssueListQuery,
   IssueTracker,
+  TrackerIssue,
 } from './issue-tracker.js';
 export { issueInputs, issueInstruction } from './issue-text.js';
 export type { FactoryLandingHost } from './landing.js';

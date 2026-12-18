@@ -175,6 +175,9 @@ describe('parseActivityInput for the new kinds', () => {
       prNumber: 42,
     },
     'factory.send': { issueNumbers: [12, 13], flowName: 'issue-to-merge' },
+    'agent.issue_create': { issueNumber: 12 },
+    'agent.issue_comment': { issueNumber: 12 },
+    'agent.issue_update': { issueNumber: 12, changes: ['+label bug', 'close completed'] },
     'factory.ci_rerun': { issueNumber: 12, prNumber: 90, checks: ['build', 'test'] },
   };
 

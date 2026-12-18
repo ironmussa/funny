@@ -740,6 +740,64 @@ pub struct FactorySubmitIssues {
     #[prost(string, tag="3")]
     pub flow_name: ::prost::alloc::string::String,
 }
+/// project-orchestrator-tools: an agent works with the issues of its thread's
+/// project as the thread's owner. The server takes the actor, the project and
+/// the repository from the thread's row; the agent names issue numbers only.
+/// An empty `state` lists open issues; an empty `cursor` is the first page.
+#[derive(Clone, PartialEq, Eq, Hash, ::prost::Message)]
+pub struct IssueList {
+    #[prost(string, tag="1")]
+    pub thread_id: ::prost::alloc::string::String,
+    #[prost(string, tag="2")]
+    pub state: ::prost::alloc::string::String,
+    #[prost(string, repeated, tag="3")]
+    pub labels: ::prost::alloc::vec::Vec<::prost::alloc::string::String>,
+    #[prost(string, tag="4")]
+    pub cursor: ::prost::alloc::string::String,
+    #[prost(uint32, tag="5")]
+    pub limit: u32,
+}
+#[derive(Clone, PartialEq, Eq, Hash, ::prost::Message)]
+pub struct IssueRead {
+    #[prost(string, tag="1")]
+    pub thread_id: ::prost::alloc::string::String,
+    #[prost(int32, tag="2")]
+    pub issue_number: i32,
+}
+/// `finding_id` opens the issue from a factory run's finding (empty: none).
+#[derive(Clone, PartialEq, Eq, Hash, ::prost::Message)]
+pub struct IssueCreate {
+    #[prost(string, tag="1")]
+    pub thread_id: ::prost::alloc::string::String,
+    #[prost(string, tag="2")]
+    pub title: ::prost::alloc::string::String,
+    #[prost(string, tag="3")]
+    pub body: ::prost::alloc::string::String,
+    #[prost(string, repeated, tag="4")]
+    pub labels: ::prost::alloc::vec::Vec<::prost::alloc::string::String>,
+    #[prost(string, tag="5")]
+    pub finding_id: ::prost::alloc::string::String,
+}
+#[derive(Clone, PartialEq, Eq, Hash, ::prost::Message)]
+pub struct IssueComment {
+    #[prost(string, tag="1")]
+    pub thread_id: ::prost::alloc::string::String,
+    #[prost(int32, tag="2")]
+    pub issue_number: i32,
+    #[prost(string, tag="3")]
+    pub body: ::prost::alloc::string::String,
+}
+/// `changes`: addLabels, removeLabels, addBlockers, removeBlockers, close
+/// ({ reason, comment }) and reopen; the handler checks them.
+#[derive(Clone, PartialEq, ::prost::Message)]
+pub struct IssueUpdate {
+    #[prost(string, tag="1")]
+    pub thread_id: ::prost::alloc::string::String,
+    #[prost(int32, tag="2")]
+    pub issue_number: i32,
+    #[prost(message, optional, tag="3")]
+    pub changes: ::core::option::Option<::prost_types::Struct>,
+}
 /// automation-agent-tools: what an agent in a thread may do on its owner's
 /// automations in the thread's project. The server takes the actor and project
 /// from the thread's row.
@@ -940,7 +998,7 @@ pub struct OperationsRequest {
     pub session: ::core::option::Option<SessionContext>,
     #[prost(message, optional, tag="2")]
     pub metadata: ::core::option::Option<RequestMetadata>,
-    #[prost(oneof="operations_request::Operation", tags="10, 11, 12, 13, 14, 15, 16, 30, 31, 32, 33, 34, 35, 36, 37, 38, 39, 40, 41, 42, 43, 44, 45, 46, 47, 48, 49, 50, 51, 52, 53, 54, 55, 56, 57, 58, 59, 60, 61, 62, 63, 64, 65, 66, 67, 68, 69, 70, 71, 72, 73, 74, 75, 76, 77, 78, 79, 80, 81, 82, 83, 84, 85, 86, 87, 88, 89, 90, 91, 92, 93, 94, 95, 96, 97, 98, 99, 100, 101, 102, 103, 104, 105, 106, 107, 108")]
+    #[prost(oneof="operations_request::Operation", tags="10, 11, 12, 13, 14, 15, 16, 30, 31, 32, 33, 34, 35, 36, 37, 38, 39, 40, 41, 42, 43, 44, 45, 46, 47, 48, 49, 50, 51, 52, 53, 54, 55, 56, 57, 58, 59, 60, 61, 62, 63, 64, 65, 66, 67, 68, 69, 70, 71, 72, 73, 74, 75, 76, 77, 78, 79, 80, 81, 82, 83, 84, 85, 86, 87, 88, 89, 90, 91, 92, 93, 94, 95, 96, 97, 98, 99, 100, 101, 102, 103, 104, 105, 106, 107, 108, 109, 110, 111, 112, 113")]
     pub operation: ::core::option::Option<operations_request::Operation>,
 }
 /// Nested message and enum types in `OperationsRequest`.
@@ -1119,6 +1177,16 @@ pub mod operations_request {
         SetThreadStage(super::SetThreadStage),
         #[prost(message, tag="108")]
         FactorySubmitIssues(super::FactorySubmitIssues),
+        #[prost(message, tag="109")]
+        IssueList(super::IssueList),
+        #[prost(message, tag="110")]
+        IssueRead(super::IssueRead),
+        #[prost(message, tag="111")]
+        IssueCreate(super::IssueCreate),
+        #[prost(message, tag="112")]
+        IssueComment(super::IssueComment),
+        #[prost(message, tag="113")]
+        IssueUpdate(super::IssueUpdate),
     }
 }
 #[derive(Clone, PartialEq, ::prost::Message)]

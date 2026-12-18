@@ -34,7 +34,9 @@ import {
 let dir: string;
 let callLog: string;
 let failFile: string;
-const CDP = 'ws://127.0.0.1:9222/devtools/browser/abc';
+// Port 1: nothing listens there. 9222 is Chrome's usual remote debugging port, so a
+// real connection from a test would reach the developer's own Chrome.
+const CDP = 'ws://127.0.0.1:1/devtools/browser/abc';
 
 interface Call {
   argv: string[];
@@ -135,6 +137,8 @@ function engine(): AgentBrowserEngine {
       closedTargets.push([url, targetId]);
       return okAsync(undefined);
     },
+    // Never the real watcher: it would connect to the fake CDP URL.
+    attachTargets: () => okAsync({ detach: async () => {} }),
     attachDownloads: (url, dir) => {
       if (failWatch) return errAsync(new Error('no CDP'));
       const w = { url, dir, canceled: [] as string[], detached: false };
@@ -436,7 +440,7 @@ describe('idle close', () => {
 
 describe('pageDevtoolsUrl', () => {
   test('turns the browser URL into the page URL of a tab', () => {
-    expect(pageDevtoolsUrl(CDP, 'T1')).toBe('ws://127.0.0.1:9222/devtools/page/T1');
+    expect(pageDevtoolsUrl(CDP, 'T1')).toBe('ws://127.0.0.1:1/devtools/page/T1');
     expect(pageDevtoolsUrl('ws://evil.test:9222/devtools/browser/x', 'T1')).toBeNull();
   });
 });

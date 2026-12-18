@@ -22,6 +22,13 @@ import {
 import { TITLE_BAR_HEIGHT } from './window-options.js';
 import { MainWindowRecovery } from './window-recovery.js';
 import { createMainWindow } from './window.js';
+const desktopLog = {
+  warn(msg: string, data?: { path?: string; error?: string }) {
+    if (data) console.warn(`[desktop] ${msg}`, data);
+    else console.warn(`[desktop] ${msg}`);
+  },
+};
+
 const CURRENT_DIR = dirname(fileURLToPath(import.meta.url));
 const APP_DIR = resolve(CURRENT_DIR, '..');
 
@@ -60,7 +67,7 @@ async function bootstrap(): Promise<void> {
       if (!windowContents.isDestroyed()) await windowContents.loadURL(url);
     },
     parkEmbeddedTabs: () => tabManager?.parkAllTabs(),
-    log: (message) => console.warn(`[desktop] ${message}`),
+    log: (message) => desktopLog.warn(message),
   });
   windowContents.on('did-start-navigation', (details) =>
     windowRecovery.navigationStarted(details.url, details.isMainFrame, details.isSameDocument),
@@ -92,10 +99,12 @@ async function bootstrap(): Promise<void> {
       clearDefaultProfile: () => manager.clearProfile(DEFAULT_PROFILE_KEY),
     }).catch((error: Error) => {
       // No marker is written, so the next start tries again.
-      console.warn('[desktop] could not clear the legacy shared browser profile:', error.message);
+      desktopLog.warn('could not clear the legacy shared browser profile', {
+        error: error.message,
+      });
     });
     const descriptorDirs = relayDescriptorDirs(dataDir);
-    if (descriptorDirs.warning) console.warn(`[desktop] ${descriptorDirs.warning}`);
+    if (descriptorDirs.warning) desktopLog.warn(descriptorDirs.warning);
     relayServer = new CdpRelayServer({
       instanceId,
       adapter: tabManager,

@@ -47,6 +47,20 @@ describe('groupFactoryRuns (the factory view)', () => {
     expect(groups.delivery.map((r) => r.id)).toEqual(['ready']);
     expect(groups.waiting.map((r) => r.id)).toEqual(['held']);
   });
+
+  // openspec factory-definition-and-measurement, 4.4: an open gate needs a person's answer.
+  test('a run in flight at an open gate needs a person', () => {
+    const groups = groupFactoryRuns([
+      buildFactoryRun({
+        id: 'gated',
+        state: 'reviewing',
+        failureReason: 'waiting at gate confirm: Go on?',
+      }),
+      buildFactoryRun({ id: 'busy', state: 'reviewing' }),
+    ]);
+    expect(groups.waiting.map((r) => r.id)).toEqual(['gated']);
+    expect(groups.active.map((r) => r.id)).toEqual(['busy']);
+  });
 });
 
 describe('a run that ended with no change', () => {

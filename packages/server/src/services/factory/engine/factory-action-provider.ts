@@ -272,6 +272,7 @@ export function createFactoryActionProvider(input: FactoryProviderInput): Action
   });
   const approvalGates = createApprovalGateHandler(core, {
     getHeadSha: async () => (await classifyHead())?.sha ?? null,
+    note: (failureReason) => record.write({ failureReason }),
   });
   return {
     spawnAgent: (opts) => inCheckout(() => agentStep(opts)),

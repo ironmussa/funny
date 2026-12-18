@@ -348,6 +348,9 @@ export function isFactoryRunInDelivery(run: FactoryRunDeliveryInput): boolean {
     case 'proof-failed-on-head':
     case 'account-limit':
     case 'preparing-queued':
+    case 'gate':
+    case 'gate-rejected':
+    case 'gate-timed-out':
     case 'message':
       return false;
     default:
@@ -384,6 +387,11 @@ export const ACCOUNT_LIMIT_WAIT = 'account usage limit';
 const ACCOUNT_LIMIT_UNTIL = `${ACCOUNT_LIMIT_WAIT} until `;
 const PREPARING_QUEUED = 'preparing the worktree, place ';
 const PREPARING_QUEUED_PATTERN = /^preparing the worktree, place (\d+) in the (.+) queue$/;
+const GATE_OPEN = 'waiting at gate ';
+/** A flow step id (`^[a-z][a-z0-9-]*$`), then the gate's message, which may span lines. */
+const GATE_OPEN_PATTERN = /^waiting at gate ([a-z][a-z0-9-]*): ([\s\S]*)$/;
+const GATE_REJECTED_PATTERN = /^gate ([a-z][a-z0-9-]*) rejected(?:: ([\s\S]*))?$/;
+const GATE_TIMED_OUT_PATTERN = /^gate ([a-z][a-z0-9-]*) timed out$/;
 
 /** Why a run stopped or waits. */
 export type FactoryRunReason =
@@ -396,6 +404,17 @@ export type FactoryRunReason =
   | { kind: 'account-limit'; resetsAt: string | null }
   /** A preparing run whose setup waits in its project's queue, at `position` (1-based). */
   | { kind: 'preparing-queued'; queue: string; position: number }
+  /**
+   * A declared gate (an `approval` step, openspec factory-definition-and-measurement
+   * D4) waits for a member's answer; `message` is the step's. The run keeps its
+   * state and step. Only a member's browser session answers it (`answerGate`):
+   * it is no run control, so an agent's factory tools have no way to answer it.
+   */
+  | { kind: 'gate'; step: string; message: string }
+  /** A member rejected the gate and no later step is conditioned on the rejection. */
+  | { kind: 'gate-rejected'; step: string; comment: string | null }
+  /** Nobody answered the gate within its `timeout_ms`. */
+  | { kind: 'gate-timed-out'; step: string }
   /** The server's own text (the flow's error, the merge queue's sentence): shown as written. */
   | { kind: 'message'; text: string };
 
@@ -427,6 +446,22 @@ export const proofFailedOnHeadReason = (sha: string, finding: string | undefined
 export const accountLimitReason = (resetsAt: string | null) =>
   ({ kind: 'account-limit', resetsAt }) as const satisfies FactoryRunReason;
 
+/** The reason of a run waiting at an open gate. */
+export const gateOpenReason = (step: string, message: string) =>
+  ({ kind: 'gate', step, message }) as const satisfies FactoryRunReason;
+
+/** The reason of a run a member's rejection of a gate stopped. */
+export const gateRejectedReason = (step: string, comment: string | null) =>
+  ({
+    kind: 'gate-rejected',
+    step,
+    comment: comment?.trim() || null,
+  }) as const satisfies FactoryRunReason;
+
+/** The reason of a run whose gate nobody answered in time. */
+export const gateTimedOutReason = (step: string) =>
+  ({ kind: 'gate-timed-out', step }) as const satisfies FactoryRunReason;
+
 /** What the run stores in `failure_reason` for `reason`. */
 export function encodeFactoryRunReason(reason: FactoryRunReason): string {
   switch (reason.kind) {
@@ -439,6 +474,14 @@ export function encodeFactoryRunReason(reason: FactoryRunReason): string {
       return reason.resetsAt ? `${ACCOUNT_LIMIT_UNTIL}${reason.resetsAt}` : ACCOUNT_LIMIT_WAIT;
     case 'preparing-queued':
       return `${PREPARING_QUEUED}${reason.position} in the ${reason.queue} queue`;
+    case 'gate':
+      return `${GATE_OPEN}${reason.step}: ${reason.message}`;
+    case 'gate-rejected':
+      return reason.comment
+        ? `gate ${reason.step} rejected: ${reason.comment}`
+        : `gate ${reason.step} rejected`;
+    case 'gate-timed-out':
+      return `gate ${reason.step} timed out`;
     default:
       return FACTORY_RUN_REASON_TEXT[reason.kind];
   }
@@ -455,6 +498,13 @@ export function decodeFactoryRunReason(text: string | null): FactoryRunReason | 
   }
   const queued = PREPARING_QUEUED_PATTERN.exec(text);
   if (queued) return { kind: 'preparing-queued', position: Number(queued[1]), queue: queued[2] };
+  // Before the CI and proof patterns: a gate's message or comment is a member's or a flow's text.
+  const gate = GATE_OPEN_PATTERN.exec(text);
+  if (gate) return gateOpenReason(gate[1], gate[2]);
+  const rejected = GATE_REJECTED_PATTERN.exec(text);
+  if (rejected) return gateRejectedReason(rejected[1], rejected[2] ?? null);
+  const timedOut = GATE_TIMED_OUT_PATTERN.exec(text);
+  if (timedOut) return gateTimedOutReason(timedOut[1]);
   const causes = ciBlockedCausesIn(text);
   if (causes) return { kind: 'ci-blocked', text, commit: ciBlockedCommitIn(text), causes };
   if (text.startsWith(PROOF_FAILED_ON_HEAD)) {
@@ -520,6 +570,22 @@ export function isFactoryRunAwaitingApproval(
     run.failureReason === HIGH_RISK_HOLD &&
     run.risk?.level === 'high' &&
     Boolean(run.risk.headSha)
+  );
+}
+
+/**
+ * Waiting at a declared gate that is still open: in flight, its step waits for
+ * a member's answer. The board shows the gate's approve and reject actions
+ * (`factory.answerGate`, a member's browser session only); it is not one of
+ * the run's controls, so no agent tool answers it. The run counts as needing a
+ * person. A rejected or timed-out gate parks the run (`waiting_human`), which
+ * offers retry and hold like any other parked run.
+ */
+export function isFactoryRunAtGate(
+  run: Pick<FactoryRunOfferInput, 'state' | 'failureReason'>,
+): boolean {
+  return (
+    isFactoryRunInFlight(run.state) && decodeFactoryRunReason(run.failureReason)?.kind === 'gate'
   );
 }
 

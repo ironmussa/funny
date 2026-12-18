@@ -87,6 +87,24 @@ describe('createApprovalGateHandler', () => {
     expect(decision).toEqual({ decision: 'approve', comment: 'Looks safe' });
   });
 
+  test('the run shows the open gate as its reason while it waits, and none once answered', async () => {
+    const gates = createFactoryGatesRepository();
+    const notes: (string | null)[] = [];
+    const handler = createApprovalGateHandler(
+      { scope: { runId, factoryId } as never, signal: new AbortController().signal },
+      { gates, pollIntervalMs: 10, note: async (reason) => void notes.push(reason) },
+    );
+    const pending = handler.requestApproval({ gateId: 'confirm', message: 'Go on?' });
+    await Bun.sleep(25);
+    expect(notes).toEqual(['waiting at gate confirm: Go on?']);
+    const [open] = (await gates.listForRun(runId))._unsafeUnwrap();
+    (
+      await gates.answer({ gateId: open.id, runId, decision: 'approved', userId: 'alice' })
+    )._unsafeUnwrap();
+    await pending;
+    expect(notes).toEqual(['waiting at gate confirm: Go on?', null]);
+  });
+
   test('throws ApprovalTimeoutError when the gate expires', async () => {
     const gates = createFactoryGatesRepository();
     let clock = Date.parse('2026-01-01T00:00:00.000Z');

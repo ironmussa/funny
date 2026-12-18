@@ -444,7 +444,15 @@ export function groupFactoryRuns<R extends FactoryRun>(
     ended: [],
   };
   // The server says which parked runs wait on their pull request (openspec factory-delivery).
-  for (const run of runs) groups[run.delivery ? 'delivery' : SECTION_OF[run.state]].push(run);
+  // A run at an open gate is in flight but waits for a person's answer.
+  for (const run of runs) {
+    const section = run.delivery
+      ? 'delivery'
+      : isFactoryRunInFlight(run.state) && run.reason?.kind === 'gate'
+        ? 'waiting'
+        : SECTION_OF[run.state];
+    groups[section].push(run);
+  }
   groups.queue.sort((a, b) => (a.queueOrder ?? 0) - (b.queueOrder ?? 0));
   return groups;
 }
@@ -623,6 +631,14 @@ export function factoryRunReasonText(t: TFunction, reason: FactoryRunReason): st
       });
     case 'preparing-ready':
       return t('factory.reason.preparingReady', 'Worktree ready, waiting for a free slot');
+    case 'gate':
+      return t('factory.reason.gate', 'Waiting for your answer at {{step}}', { step: reason.step });
+    case 'gate-rejected':
+      return t('factory.reason.gateRejected', 'Rejected at {{step}}', { step: reason.step });
+    case 'gate-timed-out':
+      return t('factory.reason.gateTimedOut', 'Nobody answered {{step}} in time', {
+        step: reason.step,
+      });
     case 'merge-rounds-spent':
     case 'stacked':
     case 'merge-queue':
@@ -735,6 +751,30 @@ const REASON_DETAIL = {
     t(
       'factory.reasonDetail.preparingReady',
       "The run's worktree is ready. Its agent starts as soon as one of the factory's slots frees.",
+    ),
+  gate: (t, run) =>
+    run.reason?.kind === 'gate'
+      ? t(
+          'factory.reasonDetail.gate',
+          'The flow asks a member before it goes on: "{{message}}". Approve or reject it on the run; a rejection\'s comment goes to the next step that handles it.',
+          { message: run.reason.message },
+        )
+      : '',
+  'gate-rejected': (t, run) =>
+    run.reason?.kind === 'gate-rejected' && run.reason.comment
+      ? t(
+          'factory.reasonDetail.gateRejected',
+          'A member rejected this gate: "{{comment}}". No later step of the flow handles a rejection, so the run waits for you. Retry it once the change is addressed.',
+          { comment: run.reason.comment },
+        )
+      : t(
+          'factory.reasonDetail.gateRejectedNoComment',
+          'A member rejected this gate. No later step of the flow handles a rejection, so the run waits for you. Retry it once the change is addressed.',
+        ),
+  'gate-timed-out': (t) =>
+    t(
+      'factory.reasonDetail.gateTimedOut',
+      'Nobody answered this gate within its time limit, so the run stopped. Retry it to open the gate again.',
     ),
   stacked: storedText,
   'merge-queue': storedText,

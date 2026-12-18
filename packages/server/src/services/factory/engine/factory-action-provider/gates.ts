@@ -14,6 +14,10 @@
 
 import type { FactoryGateAnswer } from '@funny/shared/contracts/factory-gates';
 import {
+  encodeFactoryRunReason,
+  gateOpenReason,
+} from '@funny/shared/contracts/factory-run-vocabulary';
+import {
   ApprovalTimeoutError,
   type ApprovalDecision,
   type RequestApprovalOpts,
@@ -54,6 +58,12 @@ export interface ApprovalGateHandlerDeps {
   getHeadSha?: () => Promise<string | null>;
   pollIntervalMs?: number;
   now?: () => number;
+  /**
+   * Write the run's reason while it stays in its step: the open gate's
+   * (`gate`, so the board and the agent tools see what it waits for), then
+   * null once the gate is answered.
+   */
+  note?: (failureReason: string | null) => Promise<void>;
 }
 
 export function createApprovalGateHandler(
@@ -92,7 +102,12 @@ export function createApprovalGateHandler(
     });
     if (opened.isErr()) return { decision: 'reject', reason: opened.error.message };
 
+    const note = deps.note ?? (async () => {});
+    if (opened.value.state === 'open') {
+      await note(encodeFactoryRunReason(gateOpenReason(opts.gateId, opened.value.message)));
+    }
     const settled = await waitUntilSettled(opened.value);
+    if (settled) await note(null);
     if (!settled) {
       return { decision: 'reject', reason: 'Run stopped while awaiting gate approval' };
     }

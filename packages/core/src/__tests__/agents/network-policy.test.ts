@@ -7,6 +7,7 @@ import { describe, expect, test } from 'bun:test';
 import {
   canEnforceNetworkPolicy,
   codexNetworkPolicyOverrides,
+  refusedConnectionsIn,
   writableNetworkSandboxSettings,
 } from '../../agents/network-policy.js';
 
@@ -73,5 +74,40 @@ describe('codexNetworkPolicyOverrides', () => {
       'sandbox_workspace_write.network_access=false',
     ]);
     expect(() => codexNetworkPolicyOverrides({ allow: ['github.com'] })).toThrow(/codex/i);
+  });
+});
+
+// openspec factory-definition-and-measurement, 3.8: the sandbox's denial path.
+describe('refusedConnectionsIn', () => {
+  test('reads the hosts a sandboxed command was refused, once each', () => {
+    const output = [
+      'npm ERR! 403 Forbidden - GET https://registry.npmjs.org/left-pad',
+      '<sandbox_violations>',
+      'deny network-outbound registry.npmjs.org:443 (not in allowedDomains)',
+      'deny file-write /etc/hosts',
+      'deny network-outbound registry.npmjs.org:443 (not in allowedDomains)',
+      'deny network-outbound [2606:4700::1111]:53 (not in allowedDomains)',
+      '</sandbox_violations>',
+    ].join('\n');
+    expect(refusedConnectionsIn(output)).toEqual([
+      { host: 'registry.npmjs.org', port: 443 },
+      { host: '[2606:4700::1111]', port: 53 },
+    ]);
+  });
+
+  test('reads several blocks, and one cut off at the end of the output', () => {
+    const output =
+      '<sandbox_violations>\ndeny network-outbound a.example:80 (x)\n</sandbox_violations>\nlater\n<sandbox_violations>\ndeny network-outbound b.example (y)';
+    expect(refusedConnectionsIn(output)).toEqual([
+      { host: 'a.example', port: 80 },
+      { host: 'b.example', port: null },
+    ]);
+  });
+
+  test('a command without a violations block refused nothing', () => {
+    expect(refusedConnectionsIn('deny network-outbound c.example:443 (in my own output)')).toEqual(
+      [],
+    );
+    expect(refusedConnectionsIn('')).toEqual([]);
   });
 });

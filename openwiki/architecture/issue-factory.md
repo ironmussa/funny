@@ -1197,6 +1197,17 @@ switches: `enabled`, `mode`, pull request comments) and resolves effective value
   so the repository's default applies from the next admitted run. The factory settings screen
   (`ProjectFactoryDefinitionCard.tsx`) shows each field's source and any validation errors.
 
+## Stage environment (`stages.<step>`)
+
+`.funny/factory.yaml` may give a writable step a secret allow-list (`secrets`, applied in
+`resolveThreadSecrets`) and a host allow-list (`network.allow`), sent with the step's agent start
+(`networkPolicy`) and enforced by the runner's sandbox: Claude with `strictAllowlist`, Codex only
+for an empty list; any other case refuses the step (`canEnforceNetworkPolicy`), never starts it
+open (guide: `docs/guides/factory-definition.md`). When the step ends, the hosts the sandbox
+refused it (`refusedConnectionsIn`, `@funny/core/agents`, read from the stored tool results by
+`refusedConnectionsSince`) are recorded on its step options (`refusedHosts`), shown in the run
+panel's Flow tab and by `funny_factory_run`, and appended to a failed step's reason.
+
 ## Declared gates (`approval` steps)
 
 Factory flows may declare `approval` steps before `merge` with deterministic `when` conditions

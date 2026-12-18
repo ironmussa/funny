@@ -58,11 +58,12 @@
  * waits again, so nothing here depends on memory across a restart.
  */
 
+import { refusedConnectionsIn, type RefusedConnection } from '@funny/core/agents';
 import { AUTO_RESUME_MESSAGE_AUTHOR } from '@funny/shared';
 import { sleep as interruptibleSleep } from '@funny/shared/async';
 import { errorMessage } from '@funny/shared/errors';
 import { parseStoredJson } from '@funny/shared/json-validation';
-import { and, desc, eq, gt, gte, inArray, ne, or } from 'drizzle-orm';
+import { and, desc, eq, gt, gte, inArray, like, ne, or } from 'drizzle-orm';
 import type { Result } from 'neverthrow';
 import { z } from 'zod';
 
@@ -484,6 +485,38 @@ export async function lastAgentError(threadId: string, since: string): Promise<s
   if (!row) return null;
   const parsed = parseStoredJson(AGENT_ERROR_SCHEMA, row.data, 'thread_events.data');
   return parsed.ok ? parsed.value.error : null;
+}
+
+/**
+ * The connections the sandbox refused the thread's commands since `since`
+ * (openspec factory-definition-and-measurement, D3): read from the tool
+ * results that carry Claude Code's `<sandbox_violations>` block. Each host
+ * and port once, in the order first refused.
+ */
+export async function refusedConnectionsSince(
+  threadId: string,
+  since: string,
+): Promise<RefusedConnection[]> {
+  const rows = await db
+    .select({ output: toolCalls.output })
+    .from(toolCalls)
+    .innerJoin(messages, eq(toolCalls.messageId, messages.id))
+    .where(
+      and(
+        eq(messages.threadId, threadId),
+        gte(messages.timestamp, since),
+        like(toolCalls.output, '%<sandbox_violations>%'),
+      ),
+    )
+    .orderBy(messages.timestamp);
+  const seen = new Map<string, RefusedConnection>();
+  for (const row of rows) {
+    for (const refused of refusedConnectionsIn(row.output ?? '')) {
+      const key = `${refused.host}:${refused.port ?? ''}`;
+      if (!seen.has(key)) seen.set(key, refused);
+    }
+  }
+  return [...seen.values()];
 }
 
 /** The most of a failed turn's error a step's failure carries. */

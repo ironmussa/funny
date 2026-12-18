@@ -82,6 +82,8 @@ export interface RunRecord {
   enterStage(stage: FactoryRunStage): Promise<void>;
   /** Record the options a step ran with, once it has its thread. */
   noteStepOptions(entry: StepOptionsEntry): Promise<void>;
+  /** Add the hosts the sandbox refused to the step's recorded options (its newest on `threadId`). */
+  noteRefusedHosts(stepId: string, threadId: string, hosts: readonly string[]): Promise<void>;
   /** Record a role thread as soon as it starts or is adopted; a thread already recorded is not added twice. */
   noteRoleThread(
     role: FactoryRoleThread['role'],

@@ -216,6 +216,8 @@ export interface AgentRunDetail extends AgentRunSummary {
    * board: no factory tool does, and none is among `controls`.
    */
   openGates: AgentOpenGate[];
+  /** The hosts the sandbox refused each step's commands under its stage's `network.allow`. */
+  refusedConnections: { stepId: string; hosts: string[] }[];
   issueTitle: string | null;
   flowName: string | null;
   flowSteps: string[];
@@ -301,6 +303,9 @@ function detail(
     costUsd: run.costUsd,
     mergeCheck: read.mergeCheck,
     openGates: read.openGates,
+    refusedConnections: run.stepOptions.flatMap((step) =>
+      step.refusedHosts?.length ? [{ stepId: step.stepId, hosts: step.refusedHosts }] : [],
+    ),
     issueTitle: oneLine(run.issueTitle ?? null),
     flowName: run.flowName ?? null,
     flowSteps: run.flowSteps ?? [],

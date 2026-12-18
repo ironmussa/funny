@@ -52,6 +52,7 @@ import type {
   UpdateRunInput,
 } from '../../runs/index.js';
 import { createFactoryActionProvider } from '../factory-action-provider.js';
+import type { FlowSettings } from '../factory-action-provider/core.js';
 import {
   runReaderOf,
   type FactoryContinuation,
@@ -129,6 +130,7 @@ function recordOfHost(deps: StepTestHost): RunRecord {
         ? deps.enterStage(stage)
         : deps.record({ state: stage === 'review' ? 'reviewing' : 'merging' }),
     noteStepOptions: orElse(deps.recordStepOptions, undefined),
+    noteRefusedHosts: orElse(deps.recordRefusedHosts, undefined),
     noteRoleThread: orElse(deps.recordRoleThread, undefined),
     gates: {
       decided: orElse(deps.gateDecided, undefined),
@@ -182,6 +184,7 @@ function threadsOfHost(deps: StepTestHost): RunThreads {
     lastTurn: orElse(deps.lastTurn, null),
     // `threads.ts` skips reading the agent's error without it.
     lastError: deps.lastAgentError ?? null,
+    refusedHosts: deps.refusedHosts ?? null,
     agentOptions: {
       overrides: orElse(deps.stepOverrides, {}),
       project: deps.projectDefaults ?? null,
@@ -441,6 +444,15 @@ export interface StepTestHost {
   releaseRoleWorkspace?: (threadId: string) => Promise<void>;
   /** The last error the thread's agent reported since `since` (a failed turn's cause). */
   lastAgentError?: (threadId: string, since: string) => Promise<string | null>;
+  /** The flow's per-stage environment (`.funny/factory.yaml` `stages`). */
+  flowStages?: FlowSettings['stages'];
+  /** The hosts the sandbox refused a thread's commands since `since`. */
+  refusedHosts?: (threadId: string, since: string) => Promise<string[]>;
+  recordRefusedHosts?: (
+    stepId: string,
+    threadId: string,
+    hosts: readonly string[],
+  ) => Promise<void>;
   /** How a thread's last turn ended; unknown (null) by default. */
   lastTurn?: (threadId: string) => Promise<LastTurn | null>;
   /**
@@ -532,6 +544,7 @@ export function testProvider(host: StepTestHost): ActionProvider {
     flow: {
       integrate: host.integrateConfig ?? EMPTY_INTEGRATE_CONFIG,
       integrates: host.flowIntegrates ?? false,
+      ...(host.flowStages && { stages: host.flowStages }),
     },
     signal: host.signal,
   });

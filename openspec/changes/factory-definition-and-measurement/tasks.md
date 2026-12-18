@@ -33,7 +33,7 @@ Each group ships on its own, in this order. Work in a worktree and push from it.
 - [x] 3.5 Add a network policy to the agent start options in `@funny/core/agents` for a writable Claude thread (allowed domains, strict allow-list, checkout writable) and map an empty list to `network_access: false` for Codex; verify with unit tests of the generated sandbox settings
 - [x] 3.6 Carry the policy from the run's step through the launch plan (`agent-startup/launch-plan.ts`) and have the runner report the capability; verify with the launch plan's table test and a test that the server sends no policy to a runner without the capability
 - [x] 3.7 Refuse the step when the provider or runner cannot enforce the policy, with a reason in the run vocabulary; verify with tests for Codex with a non-empty list, another provider, and an old runner, each ending as waiting for a person and none starting an agent
-- [ ] 3.8 Show a refused connection on the run with the host's name; verify with a test of the sandbox denial path
+- [x] 3.8 Show a refused connection on the run with the host's name; verify with a test of the sandbox denial path
 - [x] 3.9 Document stage environment in the definition guide and the openwiki page, including which providers enforce what; verify the guide's examples pass the schema test
 
 ## 4. Declared gates

@@ -184,6 +184,8 @@ interface RunDetail extends RunSummary {
     openedAt: string;
     expiresAt: string | null;
   }[];
+  /** Hosts the sandbox refused per step; absent from an older server. */
+  refusedConnections?: { stepId: string; hosts: string[] }[];
   history: {
     kind: string;
     title: string;
@@ -251,6 +253,11 @@ function describeRunDetail(run: RunDetail): string {
     lines.push(
       `  gate ${gate.stepId} open${commit} since ${gate.openedAt}${closes}: ${gate.message}`,
       '    only a member answers it, on the factory board; no tool of yours does',
+    );
+  }
+  for (const refused of run.refusedConnections ?? []) {
+    lines.push(
+      `  step ${refused.stepId}: the sandbox refused connections to ${refused.hosts.join(', ')} (not in its network.allow)`,
     );
   }
   lines.push(...describeHistory(run.history));

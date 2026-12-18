@@ -95,7 +95,8 @@ export function funnyInstructions(ctx: AgentToolContext): string {
     commands && WORKTREE_TOOL_INSTRUCTIONS,
     MERMAID_INSTRUCTIONS,
     ctx.factoryTools !== false && FACTORY_TOOL_INSTRUCTIONS,
-    ctx.issueTools !== false && ISSUE_TOOL_INSTRUCTIONS,
+    // The factory's sentence already says issue text is data.
+    ctx.issueTools !== false && ctx.factoryTools === false && ISSUE_TOOL_INSTRUCTIONS,
     ctx.automationTools !== false && AUTOMATION_TOOL_INSTRUCTIONS,
   ]
     .filter((part) => part !== false)

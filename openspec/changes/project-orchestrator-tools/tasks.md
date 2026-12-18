@@ -44,6 +44,6 @@
 
 ## 6. Integration
 
-- [ ] 6.1 Run `bun run lint` and `bun run typecheck`, and the factory, runtime and client test suites. Verify all pass.
+- [x] 6.1 Run `bun run lint` and `bun run typecheck`, and the factory, runtime and client test suites. Verify all pass. (Not ours: `factory-trpc.test.ts` fails with other route tests in one process, also on base a00144240; `agent-browser-engine.test.ts` times out on a machine whose desktop relay is running, unchanged since base.)
 - [ ] 6.2 End to end on a `dev:instance` with the test repository: an orchestrator thread lists issues, sends one, subscribes, is woken when the run ends, reads a finding the implementer reported and opens an issue from it. Verify each step in the thread and the issue on GitHub.
 - [ ] 6.3 Deploy server and runner, then repeat 6.2's wake and finding steps against the deployed server.

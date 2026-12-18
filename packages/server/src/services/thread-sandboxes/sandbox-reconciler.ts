@@ -155,7 +155,7 @@ export function createSandboxReconciler(deps: {
             Effect.map(Effect.exit(fromResult(() => run(action, threadId))), (exit) => {
               if (Exit.isSuccess(exit)) {
                 report.done[action] += 1;
-                metric('thread_sandboxes.reconciled', 1, { attributes: { action } });
+                metric('thread_sandboxes.reconciled', 1, { unit: '1', attributes: { action } });
                 return;
               }
               report.failed += 1;

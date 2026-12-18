@@ -82,11 +82,12 @@ threadRecapRoutes.post('/:id/recap', async (c) => {
     const { kind } = result.error;
     const message = 'message' in result.error ? result.error.message : kind;
     log.warn('Thread recap failed', { namespace: 'recap', threadId: id, kind, error: message });
-    metric('threads.recap.failed', 1, { type: 'sum', attributes: { kind } });
+    metric('threads.recap.failed', 1, { unit: '1', type: 'sum', attributes: { kind } });
     span.end('error', message);
     return c.json({ error: message, code: kind }, ERROR_STATUS[kind]);
   }
   metric('threads.recap.generated', 1, {
+    unit: '1',
     type: 'sum',
     attributes: { empty: String(result.value.recap === null) },
   });

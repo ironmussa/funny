@@ -210,6 +210,7 @@ export function installLongFrameTelemetry(): () => void {
       if (!isFeltLongFrame(frame) || !allow()) continue;
       const summary = summarizeLongFrame(frame, location.pathname, inputOfFrame(frame, lastInput));
       metric('ui.long_frame', summary.durationMs, {
+        unit: 'ms',
         type: 'gauge',
         attributes: summary.attributes,
       });

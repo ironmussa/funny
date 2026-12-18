@@ -104,7 +104,7 @@ export async function continueAfterMaxTurns(
     numTurns: String(msg.num_turns ?? 0),
     continuation: String(continuesInARow.get(threadId) ?? 0),
   });
-  metric('thread.max_turns_continue', 1, { type: 'sum' });
+  metric('thread.max_turns_continue', 1, { unit: '1', type: 'sum' });
 
   await ctx.threadManager.updateThread(threadId, { cost: msg.total_cost_usd });
   // The run's real end emits `agent:completed`, once.

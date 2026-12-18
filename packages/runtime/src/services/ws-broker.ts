@@ -74,7 +74,7 @@ class WSBroker {
         this.missedPongs.delete(ws);
       }
       if (dead.length > 0) {
-        metric('ws.connections', this.clients.size, { type: 'gauge' });
+        metric('ws.connections', this.clients.size, { unit: '1', type: 'gauge' });
       }
     }, PING_INTERVAL_MS);
     if (this.pingTimer.unref) this.pingTimer.unref();
@@ -112,7 +112,7 @@ class WSBroker {
       organizationId,
       total: this.clients.size,
     });
-    metric('ws.connections', this.clients.size, { type: 'gauge' });
+    metric('ws.connections', this.clients.size, { unit: '1', type: 'gauge' });
     // Start ping when first client connects
     if (this.clients.size === 1) this.startPing();
   }
@@ -121,7 +121,7 @@ class WSBroker {
     this.clients.delete(ws);
     this.missedPongs.delete(ws);
     log.info('Client disconnected', { namespace: 'ws', total: this.clients.size });
-    metric('ws.connections', this.clients.size, { type: 'gauge' });
+    metric('ws.connections', this.clients.size, { unit: '1', type: 'gauge' });
     // Stop ping when no clients remain
     if (this.clients.size === 0) this.stopPing();
   }
@@ -137,7 +137,11 @@ class WSBroker {
         bytes,
         maxBytes: MAX_PAYLOAD_DROP_BYTES,
       });
-      metric('ws.payload_dropped', 1, { type: 'sum', attributes: { event: event.type } });
+      metric('ws.payload_dropped', 1, {
+        unit: '1',
+        type: 'sum',
+        attributes: { event: event.type },
+      });
       return false;
     }
     if (bytes > MAX_PAYLOAD_WARN_BYTES) {
@@ -147,7 +151,7 @@ class WSBroker {
         threadId: event.threadId,
         bytes,
       });
-      metric('ws.payload_large', 1, { type: 'sum', attributes: { event: event.type } });
+      metric('ws.payload_large', 1, { unit: '1', type: 'sum', attributes: { event: event.type } });
     }
     return true;
   }
@@ -162,7 +166,11 @@ class WSBroker {
     // and avoids Buffer.toJSON() expanding binary pty:data payloads into
     // {type:'Buffer',data:[…]} arrays for the size guard.
     if (this.clients.size === 0) {
-      metric('ws.events', 1, { type: 'sum', attributes: { event: event.type, sent: '0' } });
+      metric('ws.events', 1, {
+        unit: '1',
+        type: 'sum',
+        attributes: { event: event.type, sent: '0' },
+      });
       return;
     }
 
@@ -185,7 +193,11 @@ class WSBroker {
       this.clients.delete(ws);
     }
 
-    metric('ws.events', 1, { type: 'sum', attributes: { event: event.type, sent: String(sent) } });
+    metric('ws.events', 1, {
+      unit: '1',
+      type: 'sum',
+      attributes: { event: event.type, sent: String(sent) },
+    });
 
     if (sent === 0 && event.type === 'agent:result') {
       log.debug('agent:result sent to 0 clients', {
@@ -219,6 +231,7 @@ class WSBroker {
     }
 
     metric('ws.events', 1, {
+      unit: '1',
       type: 'sum',
       attributes: { event: event.type, sent: String(sent), orgId },
     });
@@ -246,7 +259,11 @@ class WSBroker {
       this.clients.delete(ws);
     }
 
-    metric('ws.events', 1, { type: 'sum', attributes: { event: event.type, sent: String(sent) } });
+    metric('ws.events', 1, {
+      unit: '1',
+      type: 'sum',
+      attributes: { event: event.type, sent: String(sent) },
+    });
 
     if (sent === 0 && event.type === 'agent:result') {
       log.debug('agent:result sent to 0 clients (broadcast)', {

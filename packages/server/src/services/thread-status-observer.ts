@@ -30,6 +30,7 @@ export function observeThreadStatusWrite(write: {
   const known = isThreadStatus(from) && isThreadStatus(to);
   if (known && isThreadStatusWriteModelled(from, to)) return true;
   metric('thread.status_write_unmodelled', 1, {
+    unit: '1',
     attributes: { from: write.from, to: write.to },
   });
   const pair = `${write.from}->${write.to}`;

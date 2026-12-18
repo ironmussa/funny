@@ -75,21 +75,26 @@ function recordObservationMetrics(
   observation: RunnerGrpcObservation,
   metricAttributes: ObservationMetricAttributes,
 ): void {
-  metric('runner.grpc.transport.events', 1, { attributes: metricAttributes });
+  metric('runner.grpc.transport.events', 1, { unit: '1', attributes: metricAttributes });
   if (observation.queueDepth !== undefined) {
     metric('runner.grpc.queue.depth', observation.queueDepth, {
       type: 'gauge',
+      unit: '1',
       attributes: metricAttributes,
     });
   }
   if (observation.receiptLag !== undefined) {
     metric('runner.grpc.receipt.lag', observation.receiptLag, {
       type: 'gauge',
+      unit: 'ms',
       attributes: metricAttributes,
     });
   }
   if (observation.gapSize !== undefined) {
-    recordHistogram('runner.grpc.gap.size', observation.gapSize, { attributes: metricAttributes });
+    recordHistogram('runner.grpc.gap.size', observation.gapSize, {
+      unit: '1',
+      attributes: metricAttributes,
+    });
   }
   if (observation.latencyMs !== undefined) {
     recordHistogram('runner.grpc.latency', observation.latencyMs, {

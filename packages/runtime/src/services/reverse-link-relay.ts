@@ -102,7 +102,7 @@ export function startReverseLinkRelay(options: ReverseLinkRelayOptions): Reverse
     for (const chunk of pipe.toServer) ws.send(chunk);
     pipe.toServer.length = 0;
     pipe.toServerBytes = 0;
-    metric('reverse_link.relay.paired', 1);
+    metric('reverse_link.relay.paired', 1, { unit: '1' });
   };
 
   const ingress = Bun.serve<SpareData>({
@@ -113,7 +113,7 @@ export function startReverseLinkRelay(options: ReverseLinkRelayOptions): Reverse
         return new Response('Not found', { status: 404 });
       }
       if (!secretMatches(req.headers.get(REVERSE_LINK_SECRET_HEADER), expected)) {
-        metric('reverse_link.relay.rejected', 1, { attributes: { reason: 'secret' } });
+        metric('reverse_link.relay.rejected', 1, { unit: '1', attributes: { reason: 'secret' } });
         return new Response('Unauthorized', { status: 401 });
       }
       if (spares.length >= maxSpares) {
@@ -174,7 +174,10 @@ export function startReverseLinkRelay(options: ReverseLinkRelayOptions): Reverse
             namespace: 'reverse-link',
             waitedMs: waitForSpareMs,
           });
-          metric('reverse_link.relay.rejected', 1, { attributes: { reason: 'no-spare' } });
+          metric('reverse_link.relay.rejected', 1, {
+            unit: '1',
+            attributes: { reason: 'no-spare' },
+          });
           shut(pipe, 'no spare');
         }, waitForSpareMs);
       },

@@ -408,7 +408,7 @@ async function deliverPendingWake(threadId: string): Promise<void> {
   try {
     await wakeAgent(threadId, completions.join('\n\n---\n\n'));
     if (completions.length > 1) {
-      recordHistogram('job.wake_batched', completions.length);
+      recordHistogram('job.wake_batched', completions.length, { unit: '1' });
     }
   } catch (err) {
     wakeFailed = true;
@@ -657,7 +657,7 @@ export async function settleHeldThread(threadId: string, cause: HeldSettleCause)
     if (await threadHasHoldingJob(threadId)) return;
     const ended = port ? await port.complete(threadId) : false;
     if (ended) {
-      metric('thread.held_settled', 1, { type: 'sum', attributes: { cause } });
+      metric('thread.held_settled', 1, { unit: '1', type: 'sum', attributes: { cause } });
       log.info('Held thread ended', { namespace: NS, threadId, cause });
       return;
     }

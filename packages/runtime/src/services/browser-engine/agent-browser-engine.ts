@@ -354,6 +354,7 @@ export class AgentBrowserEngine implements BrowserEngine {
         };
         this.sessions.set(sessionId, session);
         metric('browser_session.opened', 1, {
+          unit: '1',
           type: 'sum',
           attributes: { engine: 'agent-browser', persistent: String(persistent), mode },
         });
@@ -638,6 +639,7 @@ export class AgentBrowserEngine implements BrowserEngine {
     await rm(baselineDir(session), { recursive: true, force: true });
     log.info('Closed browser session', { namespace: NS, sessionId, userId, reason });
     metric('browser_session.closed', 1, {
+      unit: '1',
       type: 'sum',
       attributes: { engine: 'agent-browser', reason },
     });

@@ -198,7 +198,7 @@ export class AgentStateTracker {
       // Every tracked thread is live: keep them all, over the cap.
       if (!oldest) break;
       this.cleanupThread(oldest);
-      metric('agent_state.evicted_capacity', 1, { type: 'sum' });
+      metric('agent_state.evicted_capacity', 1, { unit: '1', type: 'sum' });
     }
   }
 
@@ -364,9 +364,9 @@ export class AgentStateTracker {
             evicted,
             tracked: this.touchedAt.size,
           });
-          metric('agent_state.evicted_stale', evicted, { type: 'sum' });
+          metric('agent_state.evicted_stale', evicted, { unit: '1', type: 'sum' });
         }
-        metric('agent_state.tracked_threads', this.touchedAt.size, { type: 'gauge' });
+        metric('agent_state.tracked_threads', this.touchedAt.size, { unit: '1', type: 'gauge' });
       } catch (err: any) {
         log.error('AgentStateTracker sweep failed', {
           namespace: 'agent-state',

@@ -225,10 +225,10 @@ export function parseUnifiedDiff(diff: string): ParsedDiff {
   const conflictBlocks = annotateConflicts(lines);
   annotateWordDiff(lines);
   span.end();
-  metric('diff.parse.lines', lines.length, { type: 'gauge' });
-  metric('diff.parse.hunks', hunkHeaders.size, { type: 'gauge' });
+  metric('diff.parse.lines', lines.length, { unit: '1', type: 'gauge' });
+  metric('diff.parse.hunks', hunkHeaders.size, { unit: '1', type: 'gauge' });
   if (conflictBlocks.length > 0) {
-    metric('diff.parse.conflict_blocks', conflictBlocks.length, { type: 'sum' });
+    metric('diff.parse.conflict_blocks', conflictBlocks.length, { unit: '1', type: 'sum' });
   }
   return { lines, hunkHeaders, conflictBlocks };
 }

@@ -30,7 +30,7 @@ function withRefreshLoader<Loaded>(refresh: () => Promise<Loaded>) {
       refreshHistory: fromPromise(async () => {
         const started = performance.now();
         await refresh();
-        metric('git.history.auto_refresh', performance.now() - started);
+        metric('git.history.auto_refresh', performance.now() - started, { unit: 'ms' });
       }),
     },
   });

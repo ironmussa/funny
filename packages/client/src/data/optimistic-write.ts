@@ -38,6 +38,7 @@ function notifyFailure(
   error: DomainError,
 ): void {
   metric(`data.${write.entity}.write_failed`, 1, {
+    unit: '1',
     attributes: { operation: write.operation, type: error.type },
   });
   log.warn('write rolled back', {

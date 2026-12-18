@@ -127,8 +127,8 @@ export const useProjectStore = create<ProjectState>((set, get) => ({
         if (pruned) persistExpandedProjects(expanded);
         set({ initialized: true });
         // Project names are now on screen.
-        metric('projects.count', projects.length, { type: 'gauge' });
-        metric('projects.list_ms', Date.now() - t0, { type: 'gauge' });
+        metric('projects.count', projects.length, { unit: '1', type: 'gauge' });
+        metric('projects.list_ms', Date.now() - t0, { unit: 'ms', type: 'gauge' });
 
         // Keep the project from the URL first for the small amount of deferred
         // per-project work below. Git status and branches stay off the critical
@@ -151,7 +151,10 @@ export const useProjectStore = create<ProjectState>((set, get) => ({
         // selected via toggleProject/selectProject.
         if (activeProjectId && validIds.has(activeProjectId)) {
           ensureThreadsLoaded(activeProjectId);
-          metric('projects.first_threads_dispatch_ms', Date.now() - t0, { type: 'gauge' });
+          metric('projects.first_threads_dispatch_ms', Date.now() - t0, {
+            unit: 'ms',
+            type: 'gauge',
+          });
         }
 
         const loadExpandedProjects = () => {

@@ -235,13 +235,21 @@ export function useThreadCreation(options: UseThreadCreationOptions): UseThreadC
         if (result.isErr()) {
           attempt.fail();
           toastError(result.error, 'createThread');
-          metric('threads.create.error', 1, { type: 'sum', attributes: { kind: built.kind } });
+          metric('threads.create.error', 1, {
+            unit: '1',
+            type: 'sum',
+            attributes: { kind: built.kind },
+          });
           span.end('ERROR', result.error.message);
           setCreating(false);
           return false;
         }
 
-        metric('threads.create.success', 1, { type: 'sum', attributes: { kind: built.kind } });
+        metric('threads.create.success', 1, {
+          unit: '1',
+          type: 'sum',
+          attributes: { kind: built.kind },
+        });
         span.end('OK');
         attempt.settle(result.value);
 

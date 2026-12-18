@@ -40,14 +40,21 @@ export function instrumentGithubFetch(inner: typeof fetch = fetch): typeof fetch
     try {
       response = await inner(input, init);
     } catch (error) {
-      metric('github.app_request', 1, { attributes: { ...attributes, status: 'network-error' } });
+      metric('github.app_request', 1, {
+        unit: '1',
+        attributes: { ...attributes, status: 'network-error' },
+      });
       throw error;
     }
-    metric('github.app_request', 1, { attributes: { ...attributes, status: response.status } });
+    metric('github.app_request', 1, {
+      unit: '1',
+      attributes: { ...attributes, status: response.status },
+    });
     const remaining = Number(response.headers.get('x-ratelimit-remaining'));
     if (response.headers.has('x-ratelimit-remaining') && Number.isFinite(remaining)) {
       metric('github.rate_limit_remaining', remaining, {
         type: 'gauge',
+        unit: '1',
         attributes: { resource: response.headers.get('x-ratelimit-resource') ?? 'core' },
       });
     }

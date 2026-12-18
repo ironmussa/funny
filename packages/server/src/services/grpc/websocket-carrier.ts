@@ -152,7 +152,7 @@ export function createRunnerGrpcWebSocketCarrier(options: RunnerGrpcWebSocketCar
   };
 
   const refuse = (status: number, reason: string, body: string) => {
-    metric('runner_grpc.ws_carrier.rejected', 1, { attributes: { reason } });
+    metric('runner_grpc.ws_carrier.rejected', 1, { unit: '1', attributes: { reason } });
     return new Response(body, { status });
   };
 
@@ -167,7 +167,7 @@ export function createRunnerGrpcWebSocketCarrier(options: RunnerGrpcWebSocketCar
     }
     if (active.delete(ws)) {
       if (!ws.data.authenticated) releaseUnauthenticatedSlot(ws.data.address);
-      metric('runner_grpc.ws_carrier.closed', 1, { attributes: { reason } });
+      metric('runner_grpc.ws_carrier.closed', 1, { unit: '1', attributes: { reason } });
     }
   };
 
@@ -254,6 +254,7 @@ export function createRunnerGrpcWebSocketCarrier(options: RunnerGrpcWebSocketCar
         ws.data.state = state;
         active.add(ws);
         metric('runner_grpc.ws_carrier.opened', 1, {
+          unit: '1',
           attributes: { authenticated: String(ws.data.authenticated) },
         });
         if (!ws.data.authenticated && unauthenticatedPolicy) {

@@ -317,14 +317,22 @@ function run(
     )
     .andThen((cli) => fn(cli))
     .map((content) => {
-      metric('desktop_tool.calls', 1, { type: 'sum', attributes: { tool, outcome: 'ok' } });
+      metric('desktop_tool.calls', 1, {
+        unit: '1',
+        type: 'sum',
+        attributes: { tool, outcome: 'ok' },
+      });
       const seq = emitAction(ctx, { tool, label: activity.label, app: activity.app, ok: true });
       if (activity.savedFrame) emitFrame(ctx, { seq, path: activity.savedFrame });
       else if (activity.changesScreen) captureFrame(ctx, seq);
       return content;
     })
     .mapErr((error) => {
-      metric('desktop_tool.calls', 1, { type: 'sum', attributes: { tool, outcome: error.code } });
+      metric('desktop_tool.calls', 1, {
+        unit: '1',
+        type: 'sum',
+        attributes: { tool, outcome: error.code },
+      });
       log.info('Desktop tool failed', {
         namespace: NS,
         tool,

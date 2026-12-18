@@ -13,7 +13,7 @@ let notified = false;
  */
 export function notifyIncompatibleProtocol(message: string, reload = () => location.reload()) {
   log.warn('browser.v1 negotiation rejected as incompatible', { message });
-  metric('ws.protocol_incompatible', 1, { type: 'sum' });
+  metric('ws.protocol_incompatible', 1, { unit: '1', type: 'sum' });
   if (notified) return;
   notified = true;
   toast.warning('Funny was updated', {

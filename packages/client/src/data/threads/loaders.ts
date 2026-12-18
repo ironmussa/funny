@@ -42,7 +42,7 @@ async function fetchOnce<T>(layer: DataLayer, queryKey: unknown[], run: () => Pr
   try {
     return await layer.queryClient.fetchQuery({ queryKey, queryFn: run, staleTime: 0 });
   } catch (error) {
-    metric('data.threads.load_failed', 1, { attributes: { list: String(queryKey[1]) } });
+    metric('data.threads.load_failed', 1, { unit: '1', attributes: { list: String(queryKey[1]) } });
     throw error;
   }
 }
@@ -221,7 +221,7 @@ export async function refreshRecentThreads(layer: DataLayer = getDataLayer()): P
   const seq = data.beginRequest();
   const result = await api.listRecentThreads(RECENT_REFRESH_LIMIT);
   if (result.isErr()) {
-    metric('data.threads.load_failed', 1, { attributes: { list: 'recent' } });
+    metric('data.threads.load_failed', 1, { unit: '1', attributes: { list: 'recent' } });
     return;
   }
   const { threads } = result.value;

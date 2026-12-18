@@ -58,6 +58,7 @@ async function retryEach(
     }
   }
   metric('factory.retry', targets.length, {
+    unit: '1',
     attributes: {
       discardUnsaved: String(discardUnsaved),
       blocked: String(batch.blocked.length),

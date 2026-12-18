@@ -57,6 +57,7 @@ export function useTextSearch(open: boolean) {
       return;
     }
     metric('text_search.matches', result.value.totalMatches, {
+      unit: '1',
       attributes: { truncated: String(result.value.truncated) },
     });
     setResponse(result.value);

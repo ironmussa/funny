@@ -28,7 +28,7 @@ async function fetchForReadOnlyAgent(input: {
     : undefined;
   const fetched = await fetchRemote(input.cwd, githubToken ? { githubToken } : undefined);
   const ok = fetched.isOk() && fetched.value;
-  metric('agent.read_only_fetch', 1, { type: 'sum', attributes: { ok: String(ok) } });
+  metric('agent.read_only_fetch', 1, { unit: '1', type: 'sum', attributes: { ok: String(ok) } });
   if (!ok) {
     log.warn('Could not fetch the repository for a read-only agent', {
       namespace: 'agent',
@@ -45,7 +45,7 @@ async function fetchForReadOnlyAgent(input: {
  */
 async function logReadOnlySandboxMode(threadId: string): Promise<void> {
   const mode = await detectReadOnlySandboxMode();
-  metric('agent.read_only_sandbox', 1, { type: 'sum', attributes: { mode } });
+  metric('agent.read_only_sandbox', 1, { unit: '1', type: 'sum', attributes: { mode } });
   if (mode === 'strict') {
     log.info('Read-only agent runs in the strict sandbox', { namespace: 'agent', threadId, mode });
     return;

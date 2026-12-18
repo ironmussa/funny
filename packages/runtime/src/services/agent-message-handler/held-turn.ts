@@ -63,7 +63,7 @@ export async function endHeldTurn(
     threadId,
     projectId: thread?.projectId,
   });
-  metric('thread.held_turn', 1, { type: 'sum' });
+  metric('thread.held_turn', 1, { unit: '1', type: 'sum' });
   await ctx.threadManager.updateThread(threadId, { cost: msg.total_cost_usd });
   // The run's real end emits `agent:completed`, once.
   ctx.state.completedEmitted.delete(threadId);

@@ -57,6 +57,7 @@ async function stopBulk(runs: readonly FactoryQueueRun[]): Promise<void> {
   );
   const errors = results.flatMap((result): DomainError[] => (result.isErr() ? [result.error] : []));
   metric('factory.bulk_action', runs.length, {
+    unit: '1',
     attributes: { action: 'stop', failed: String(errors.length) },
   });
   // One toast for the batch, not one per run.
@@ -88,7 +89,7 @@ export function FactoryBulkActions({
   const toStop = runsForBulkAction(runs, 'stop');
   const retrySelected = () => {
     retry.retry(toRetry.map((run) => ({ projectId: run.projectId, run })));
-    metric('factory.bulk_action', toRetry.length, { attributes: { action: 'retry' } });
+    metric('factory.bulk_action', toRetry.length, { unit: '1', attributes: { action: 'retry' } });
     onClear();
   };
 

@@ -133,6 +133,7 @@ export function sessionDownloadRouter(
       wsBroker.emitToUser(session.userId, downloadEventOf(session, record));
       if (record.outcome === 'in-progress') return;
       metric('browser_session.downloads', 1, {
+        unit: '1',
         type: 'sum',
         attributes: { outcome: record.outcome, host: hostKindOf(session) },
       });

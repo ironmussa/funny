@@ -332,7 +332,11 @@ class BrowserSessionManager {
     this.startReaper();
     await this.startSession(session, url);
 
-    metric('browser_session.opened', 1, { type: 'sum', attributes: { origin: opts.origin } });
+    metric('browser_session.opened', 1, {
+      unit: '1',
+      type: 'sum',
+      attributes: { origin: opts.origin },
+    });
     log.info('Browser session ready', { namespace: NS, sessionId, threadId, profile });
     this.emitReady(session);
     if (opts.origin === 'agent' && threadId) {
@@ -681,7 +685,11 @@ class BrowserSessionManager {
       sessionId: s.sessionId,
       controller,
     });
-    metric('browser_session.controller_changed', 1, { type: 'sum', attributes: { controller } });
+    metric('browser_session.controller_changed', 1, {
+      unit: '1',
+      type: 'sum',
+      attributes: { controller },
+    });
     this.emitController(s);
     return true;
   }
@@ -689,7 +697,7 @@ class BrowserSessionManager {
   /** Ask the user to take the page (`reason` is shown in the panel). */
   requestTakeover(s: BrowserSession, reason: string): void {
     s.takeoverRequest = reason;
-    metric('browser_session.takeover_requested', 1, { type: 'sum' });
+    metric('browser_session.takeover_requested', 1, { unit: '1', type: 'sum' });
     this.emitController(s);
   }
 
@@ -871,7 +879,7 @@ class BrowserSessionManager {
     await chromeSession?.disconnect().catch(() => {});
     await this.agentEngine.close(s.userId, sessionId, engineCloseReason(reason));
 
-    metric('browser_session.closed', 1, { type: 'sum', attributes: { reason } });
+    metric('browser_session.closed', 1, { unit: '1', type: 'sum', attributes: { reason } });
     this.emit(s, 'browser-session:closed', {
       sessionId,
       reason,
@@ -898,7 +906,7 @@ class BrowserSessionManager {
     // Clearing the profile also clears the user's downloads (openspec `browser-downloads`).
     await clearDownloads(userId);
     await this.agentEngine.clearProfile(userId);
-    metric('browser_session.profile_cleared', 1, { type: 'sum' });
+    metric('browser_session.profile_cleared', 1, { unit: '1', type: 'sum' });
     log.info('Browser profile cleared', { namespace: NS, userId });
   }
 

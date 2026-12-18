@@ -63,17 +63,20 @@ function attachWebglRenderer(
     const addon = new WebglAddon();
     addon.onContextLoss(() => {
       log.warn('WebGL context lost, falling back to DOM renderer');
-      metric('terminal.renderer', 1, { attributes: { renderer: 'dom-fallback-context-lost' } });
+      metric('terminal.renderer', 1, {
+        unit: '1',
+        attributes: { renderer: 'dom-fallback-context-lost' },
+      });
       addon.dispose();
     });
     terminal.loadAddon(addon);
-    metric('terminal.renderer', 1, { attributes: { renderer: 'webgl' } });
+    metric('terminal.renderer', 1, { unit: '1', attributes: { renderer: 'webgl' } });
     return addon;
   } catch (err) {
     log.warn('WebGL renderer unavailable, using DOM renderer', {
       error: err instanceof Error ? err.message : String(err),
     });
-    metric('terminal.renderer', 1, { attributes: { renderer: 'dom-fallback' } });
+    metric('terminal.renderer', 1, { unit: '1', attributes: { renderer: 'dom-fallback' } });
     return null;
   }
 }

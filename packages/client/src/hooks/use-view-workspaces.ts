@@ -258,6 +258,7 @@ function applyEntryPlan({
   for (const tool of plan.openTools) openDock(tool, scope);
   restoreWorkbenchFocusAndVisibility(plan, workbenchEnabled);
   metric('view.entered', 1, {
+    unit: '1',
     type: 'sum',
     attributes: {
       view: to.id,

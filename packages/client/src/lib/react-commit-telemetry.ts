@@ -53,5 +53,9 @@ const allow = createWindowLimiter(MAX_COMMITS_PER_WINDOW, WINDOW_MS, () => perfo
 export function reportReactCommit(commit: ReactCommit): void {
   const summary = summarizeReactCommit(commit, location.pathname);
   if (!summary || !allow()) return;
-  metric('ui.react_commit', summary.durationMs, { type: 'gauge', attributes: summary.attributes });
+  metric('ui.react_commit', summary.durationMs, {
+    unit: 'ms',
+    type: 'gauge',
+    attributes: summary.attributes,
+  });
 }

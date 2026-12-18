@@ -123,7 +123,7 @@ export function useFrozenScroll({
 
     const outcome = restore();
     announce();
-    metric('thread.scroll_restore', 1, { attributes: { outcome } });
+    metric('thread.scroll_restore', 1, { unit: '1', attributes: { outcome } });
     // content-visibility rows settle their real heights over a couple frames;
     // re-apply so an anchor/progress restore lands precisely.
     const raf1 = requestAnimationFrame(() => {

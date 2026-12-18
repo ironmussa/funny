@@ -463,6 +463,7 @@ export function useCommitGraphLog({
           }
           const out = applyGraphLogPage(pageSink, result.value, skip, append);
           metric('git.graph_log.loaded', performance.now() - started, {
+            unit: 'ms',
             attributes: { count: String(result.value.entries.length), append: String(append) },
           });
           return out;

@@ -28,6 +28,7 @@ export const handleError: ErrorHandler = (err, c) => {
       stderr: e.stderr,
     });
     metric('errors.total', 1, {
+      unit: '1',
       type: 'sum',
       attributes: { kind: 'process_execution', name: e.name },
     });
@@ -43,6 +44,7 @@ export const handleError: ErrorHandler = (err, c) => {
     name: err?.name,
   });
   metric('errors.total', 1, {
+    unit: '1',
     type: 'sum',
     attributes: { kind: 'unhandled', name: err?.name ?? 'Error' },
   });

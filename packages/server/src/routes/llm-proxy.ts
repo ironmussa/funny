@@ -141,7 +141,7 @@ export function createLlmProxyRoutes(deps: LlmProxyDeps) {
     // Everything after the first `/anthropic` segment, wherever the routes are mounted.
     const path = url.pathname.replace(/^.*?\/anthropic(?=\/)/, '');
     const outcome = (result: string) =>
-      metric('llm_proxy.requests', 1, { attributes: { provider: 'anthropic', result } });
+      metric('llm_proxy.requests', 1, { unit: '1', attributes: { provider: 'anthropic', result } });
 
     const grant = await authenticateGrant(deps, c.req.raw.headers, outcome);
     if (grant instanceof Response) return grant;

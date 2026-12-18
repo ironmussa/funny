@@ -229,7 +229,10 @@ function useResetOnContextChange({
     prevBasePathRef.current = basePath;
 
     if (isInitialBranchHydration) {
-      metric('review.reset_gate', 1, { attributes: { decision: 'skip-branch-hydration' } });
+      metric('review.reset_gate', 1, {
+        unit: '1',
+        attributes: { decision: 'skip-branch-hydration' },
+      });
       return;
     }
 
@@ -239,6 +242,7 @@ function useResetOnContextChange({
     // change because the right pane follows a different id) or deferring the
     // refresh because reviewPaneOpen is stale-false. See packages/client/CLAUDE.md.
     metric('review.reset_gate', 1, {
+      unit: '1',
       attributes: {
         decision: reviewPaneOpen ? 'refresh' : 'defer',
         contextChanged: String(contextChanged),

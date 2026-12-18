@@ -31,6 +31,7 @@ export function recordBashCheck(threadId: string, call: ToolUseCall): void {
   // attribute says whether its rule matches, so the escapes are visible anywhere.
   const redirectable = checkRedirectReason(command) !== null;
   metric('checks.bash_check', 1, {
+    unit: '1',
     attributes: { kind: check.kind, tool: check.tool, redirectable },
   });
   if (!redirectable) {

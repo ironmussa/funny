@@ -35,7 +35,7 @@ export type TelemetryAttributeValue = string | number | boolean | null | undefin
 /** Attributes of a metric data point or a span. */
 export type TelemetryAttributes = Record<string, TelemetryAttributeValue>;
 
-/** Record a metric (counter or gauge) */
+/** Record a metric (counter or gauge). Pass `unit` on every call. */
 export function metric(
   name: string,
   value: number,

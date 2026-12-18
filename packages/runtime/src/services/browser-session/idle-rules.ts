@@ -72,6 +72,7 @@ export function closesAsIdle(
     idleMs,
   });
   metric('browser_session.idle_closed', 1, {
+    unit: '1',
     type: 'sum',
     attributes: { panelAttached: String(s.panelAttached) },
   });

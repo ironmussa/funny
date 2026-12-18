@@ -31,6 +31,7 @@ async function run(
 ): Promise<DomainError | null> {
   const result = await call();
   metric('thread.worktree_recovery', 1, {
+    unit: '1',
     attributes: { action, outcome: result.isOk() ? 'ok' : 'refused' },
   });
   if (result.isErr()) {

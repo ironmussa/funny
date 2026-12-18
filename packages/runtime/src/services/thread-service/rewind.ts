@@ -233,7 +233,7 @@ async function rewindClaimed(params: RewindCodeParams): Promise<RewindCodeResult
       filesChanged: rewindResult.filesChanged.length,
       deletedMessageCount,
     });
-    metric('threads.rewound', 1, { type: 'sum' });
+    metric('threads.rewound', 1, { unit: '1', type: 'sum' });
     span.end('ok');
     return {
       threadId: params.threadId,
@@ -303,7 +303,7 @@ async function forkAndRewindImpl(params: ForkAndRewindParams): Promise<ForkAndRe
       provider: anchor.provider,
       filesChanged: rewindResult.filesChanged.length,
     });
-    metric('threads.fork_rewound', 1, { type: 'sum' });
+    metric('threads.fork_rewound', 1, { unit: '1', type: 'sum' });
     span.end('ok');
 
     return { thread: newThread, rewind: rewindResult };

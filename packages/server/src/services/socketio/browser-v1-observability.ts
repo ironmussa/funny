@@ -26,7 +26,7 @@ export function observeBrowserV1(observation: BrowserV1Observation): void {
     logicalType: observation.logicalType ?? undefined,
     reason: observation.reason ?? undefined,
   };
-  metric('browser.v1.transport.events', 1, { attributes });
+  metric('browser.v1.transport.events', 1, { unit: '1', attributes });
   if (observation.payloadBytes !== undefined) {
     recordHistogram('browser.v1.payload.bytes', observation.payloadBytes, {
       unit: 'By',
@@ -39,6 +39,7 @@ export function observeBrowserV1(observation: BrowserV1Observation): void {
   if (observation.queueDepth !== undefined) {
     metric('browser.v1.queue.depth', observation.queueDepth, {
       type: 'gauge',
+      unit: '1',
       attributes,
     });
   }

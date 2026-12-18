@@ -156,9 +156,13 @@ function flushBatch() {
 
   const elapsed = performance.now() - t0;
   span.end();
-  metric('ws.flushBatch.size', total, { type: 'gauge' });
+  metric('ws.flushBatch.size', total, { unit: '1', type: 'gauge' });
   if (elapsed > 16) {
-    metric('ws.flushBatch.slow', 1, { type: 'sum', attributes: { reason: 'over-1-frame' } });
+    metric('ws.flushBatch.slow', 1, {
+      unit: '1',
+      type: 'sum',
+      attributes: { reason: 'over-1-frame' },
+    });
   }
 }
 
@@ -453,7 +457,7 @@ function handleAgentResult(threadId: string, data: any): void {
   // Permanent counter: lets us see in Abbacchio whether the result event
   // even reached the client. A stuck "loading" thread with no `ws.result`
   // sample means the event was dropped at the transport layer.
-  metric('ws.result_received', 1, { attributes: { status: resultStatus } });
+  metric('ws.result_received', 1, { unit: '1', attributes: { status: resultStatus } });
   // Permanent span: covers the gap between "event arrived" and "store
   // applied final state" — surfaces React 19 transition lag under load.
   const dispatchSpan = startSpan('ws.dispatch_result', {

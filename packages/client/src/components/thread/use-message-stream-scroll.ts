@@ -324,7 +324,7 @@ export function useMessageStreamScroll({
 
     let cancelled = false;
     const outcome = applyThreadScrollPositionEvent(viewport, threadId);
-    metric('thread.scroll_restore', 1, { attributes: { outcome } });
+    metric('thread.scroll_restore', 1, { unit: '1', attributes: { outcome } });
     const firstRafId = requestAnimationFrame(() => {
       if (cancelled) return;
       applyThreadScrollPositionEvent(viewport, threadId);

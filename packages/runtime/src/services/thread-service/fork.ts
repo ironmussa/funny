@@ -367,7 +367,7 @@ async function forkThreadImpl(params: ForkThreadParams) {
     copiedMessageCount: copied.length,
     copiedCheckpoints,
   });
-  metric('threads.forked', 1, { type: 'sum' });
+  metric('threads.forked', 1, { unit: '1', type: 'sum' });
   span.end('ok');
 
   return newThread;

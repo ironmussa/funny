@@ -196,7 +196,7 @@ function connect() {
     // Permanent metric: in prod we want to know if the user landed on
     // long-polling (reverse-proxy without WS upgrade) — that's the most
     // common cause of trailing `agent:result` events going missing.
-    metric('ws.connected', 1, { attributes: { transport } });
+    metric('ws.connected', 1, { unit: '1', attributes: { transport } });
     // Realtime events are not replayed on (re)connect: ask the runner which
     // threads hold a live browser so the sidebar marks survive a reload.
     void loadLiveBrowserThreads();
@@ -258,7 +258,7 @@ function connect() {
     const handleTransportUpgrade = (t: any) => {
       const name = isString(t) ? t : (t?.name ?? 'unknown');
       wsLog.info('Socket.IO transport upgraded', { transport: name });
-      metric('ws.transport_upgrade', 1, { attributes: { transport: name } });
+      metric('ws.transport_upgrade', 1, { unit: '1', attributes: { transport: name } });
     };
     engine?.on('upgrade', handleTransportUpgrade);
 

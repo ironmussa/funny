@@ -23,6 +23,7 @@ import { sandboxWaker } from '../thread-sandboxes/sandbox-lifecycle.js';
 import { createSecretRequestsService, type SecretRequestsService } from './service.js';
 
 export type { SecretRequestError, SecretRequestsService } from './service.js';
+export { fileExpiresAt, isExistingFile } from './service.js';
 
 /** How often unanswered requests are checked for expiry. */
 const EXPIRY_INTERVAL_MS = 60_000;

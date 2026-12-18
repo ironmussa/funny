@@ -299,6 +299,8 @@ async function forkThreadImpl(params: ForkThreadParams) {
     sessionId: null,
     contextRecoveryReason: 'forked',
     parentThreadId: source.id,
+    // The same conversation goes on: it keeps the policy it was created with.
+    toolPolicy: source.toolPolicy,
     // Set once the source's checkpoints are copied below.
     fileCheckpointingEnabled: 0,
     cost: 0,

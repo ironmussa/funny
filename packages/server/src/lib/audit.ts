@@ -102,6 +102,7 @@ type AuditAction =
   /** An agent asked its thread's owner for a secret (agent-secret-requests). Never carries a value. */
   | 'secret_request.created'
   | 'secret_request.reasked'
+  | 'secret_request.file_reused'
   | 'secret_request.answered'
   | 'secret_request.declined'
   | 'secret_request.expired'

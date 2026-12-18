@@ -25,6 +25,7 @@ import { errAsync, okAsync, ResultAsync } from 'neverthrow';
 import { db, dbDialect, withDatabaseTransaction } from '../../../db/index.js';
 import { factoryRuns, factorySettings } from '../../../db/schema.js';
 import { noteGateResolution } from './factory-gate-outcomes.js';
+import { recordRunCost } from './factory-run-cost.js';
 import {
   storage,
   TERMINAL_STATES,
@@ -241,7 +242,11 @@ export function afterStateWrite(
   wrote: boolean,
 ): ResultAsync<boolean, FactoryRunsError> {
   if (!wrote || input.state === undefined) return okAsync(wrote);
-  const synced = syncRunThreadStages(runId).map(() => wrote);
+  const ended = TERMINAL.has(input.state);
+  // Openspec factory-outcomes-over-time (D1): an ended run keeps its cost.
+  const synced = syncRunThreadStages(runId)
+    .andThen(() => (ended ? recordRunCost(runId) : okAsync(undefined)))
+    .map(() => wrote);
   if (input.state !== 'merged') return synced;
   // Openspec factory-gate-outcomes: whatever still held the run, it got past.
   return synced.andThen((written) =>

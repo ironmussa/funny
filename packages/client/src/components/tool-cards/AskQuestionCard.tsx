@@ -263,12 +263,6 @@ export const AskQuestionCard = memo(function AskQuestionCard({
   const questions = useMemo(() => getQuestions(parsed) ?? [], [parsed]);
   const hasQuestions = questions.length > 0;
 
-  cardLog.info('render', {
-    questionCount: String(questions.length),
-    hasOnRespond: String(!!onRespond),
-    hasOutput: String(!!output),
-  });
-
   const alreadyAnswered = !!output;
   // Parse existing output back into selections for read-only display
   const restoredState = useMemo(() => {

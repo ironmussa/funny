@@ -17,7 +17,6 @@ import { readThreadRow } from '@/data/threads/read';
 import { api } from '@/lib/api';
 import { toastError } from '@/lib/toast-error';
 
-import { deriveToolLists, useSettingsStore } from './settings-store';
 import { cleanupThreadActor } from './thread-machine-bridge';
 import * as mutations from './thread-mutations';
 import type { ThreadState } from './thread-state';
@@ -72,15 +71,10 @@ export function createBoardActions(set: Set, get: Get): BoardActions {
       // promotes the thread on the runner (stage + reuses its draft), so no
       // separate stage PATCH — that alone would leave it idle forever.
       if (stage === 'in_progress' && row?.status === 'idle' && row.initialPrompt) {
-        const { allowedTools, disallowedTools } = deriveToolLists(
-          useSettingsStore.getState().toolPermissions,
-        );
         const result = await api.sendMessage(threadId, row.initialPrompt, {
           provider: row.provider,
           model: row.model,
           permissionMode: row.permissionMode,
-          allowedTools,
-          disallowedTools,
         });
         if (result.isErr()) toastError(result.error, 'startIdleThread');
         return;

@@ -101,8 +101,11 @@ async function forwardPromptToContainer(
         permissionMode: defaults.permissionMode,
         prompt: augmentedPrompt,
         images: params.images,
-        allowedTools: params.allowedTools,
-        disallowedTools: params.disallowedTools,
+        toolPolicy: params.toolPolicy,
+        toolOverride: {
+          allowedTools: params.allowedTools,
+          disallowedTools: params.disallowedTools,
+        },
       }),
     });
     if (!res.ok) {

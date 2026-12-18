@@ -247,6 +247,50 @@ describe('planSession', () => {
     expect(noTemplate.systemPrefix).toBeUndefined();
   });
 
+  // openspec agent-tool-policy: the block is instruction, the hook is enforcement.
+  test('an orchestrator is told how it works; a default thread is not', () => {
+    const orchestrator = planSession(
+      inputs({
+        thread: thread({
+          toolPolicy: JSON.stringify({ id: 'orchestrator', allowedTools: [], disallowedTools: [] }),
+        }),
+      }),
+    ).systemPrefix;
+    expect(orchestrator).toContain('[ORCHESTRATOR]');
+    expect(orchestrator).toContain('funny_spawn_thread');
+    // A started thread asks for the secrets it needs: the orchestrator cannot.
+    expect(orchestrator).toMatch(/thread you start asks its owner for the secrets it needs/);
+
+    for (const toolPolicy of [
+      null,
+      JSON.stringify({ id: 'default', allowedTools: [], disallowedTools: [] }),
+    ]) {
+      const prefix = planSession(inputs({ thread: thread({ toolPolicy }) })).systemPrefix ?? '';
+      expect(prefix).not.toContain('[ORCHESTRATOR]');
+    }
+  });
+
+  test('an orchestrator start carries the policy and the block in its launch options', () => {
+    const plan = planLaunch(
+      inputs({
+        request: {
+          threadId: 't1',
+          model: 'sonnet',
+          permissionMode: 'autoEdit',
+          provider: 'claude',
+          allowedTools: ['Read'],
+          toolPolicy: 'orchestrator',
+        },
+        thread: thread({
+          toolPolicy: JSON.stringify({ id: 'orchestrator', allowedTools: [], disallowedTools: [] }),
+        }),
+      }),
+    );
+    expect(plan.options.toolPolicy).toBe('orchestrator');
+    expect(plan.options.allowedTools).toEqual(['Read']);
+    expect(plan.options.systemPrefix).toContain('[ORCHESTRATOR]');
+  });
+
   test('names exactly the secrets this start delivers, never their values (agent-secret-access)', () => {
     const secrets = [
       { name: 'STRIPE_KEY', value: 'sk_test_0123456789', description: 'Billing tests' },
@@ -265,6 +309,22 @@ describe('planSession', () => {
     ]);
 
     expect(planSession(inputs({ secrets: [] })).systemPrefix).toBeUndefined();
+  });
+
+  test('lists the live secret files by name, id and expiry (agent-secret-requests)', () => {
+    const secretFiles = [
+      { requestId: 'req-1', name: 'DIGITALOCEAN_TOKEN', expiresAt: '2026-12-17T10:00:00.000Z' },
+      { requestId: 'req-2', name: null, expiresAt: '2026-12-17T11:00:00.000Z' },
+    ];
+    const { systemPrefix } = planSession(inputs({ secretFiles }));
+    expect(systemPrefix).toContain('[SECRET FILES]');
+    expect(systemPrefix).toContain(
+      '- DIGITALOCEAN_TOKEN: "$FUNNY_SECRET_FILES_DIR/req-1" until 2026-12-17T10:00:00.000Z',
+    );
+    expect(systemPrefix).toContain('- (name unknown): "$FUNNY_SECRET_FILES_DIR/req-2"');
+    expect(systemPrefix).toContain('do not ask for these again');
+
+    expect(planSession(inputs({ secretFiles: [] })).systemPrefix).toBeUndefined();
   });
 });
 
@@ -369,6 +429,14 @@ describe('planLaunch', () => {
 });
 
 describe('secretsKeyOf — when a live agent process may be reused', () => {
+  test('a secret file answered since changes the key', () => {
+    const file = { requestId: 'req-1', name: 'TOKEN', expiresAt: '2026-12-17T10:00:00.000Z' };
+    expect(secretsKeyOf([], [file])).toMatch(/^[0-9a-f]{64}$/);
+    const base = secretsKeyOf([{ name: 'A', value: 'one' }]);
+    expect(secretsKeyOf([{ name: 'A', value: 'one' }], [file])).not.toBe(base);
+    expect(secretsKeyOf([{ name: 'A', value: 'one' }], [])).toBe(base);
+  });
+
   test('no secret, no key', () => {
     expect(secretsKeyOf([])).toBeUndefined();
     expect(planLaunch(inputs({ secrets: [] })).options.secretsKey).toBeUndefined();

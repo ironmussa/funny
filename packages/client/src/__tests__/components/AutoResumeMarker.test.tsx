@@ -1,5 +1,6 @@
 import { describe, expect, mock, test } from 'bun:test';
 
+import { AUTO_CONTINUE_MESSAGE_AUTHOR } from '@funny/shared';
 import { render, screen } from '@testing-library/react';
 
 import { AutoResumeMarker } from '@/components/thread/AutoResumeMarker';
@@ -24,6 +25,22 @@ describe('AutoResumeMarker', () => {
     expect(marker).toHaveAttribute('role', 'separator');
     expect(marker).toHaveTextContent('thread.autoResumed');
     expect(marker).not.toHaveTextContent('continue');
+  });
+
+  test("says the session continued after the turn limit, for the runner's continuation", () => {
+    render(
+      <TooltipProvider>
+        <AutoResumeMarker
+          author={AUTO_CONTINUE_MESSAGE_AUTHOR}
+          data-testid="auto-continue-m3"
+          timestamp="2026-11-17T22:07:00.000Z"
+        />
+      </TooltipProvider>,
+    );
+    const marker = screen.getByTestId('auto-continue-m3');
+    expect(marker).toHaveAttribute('role', 'separator');
+    expect(marker).toHaveTextContent('thread.autoContinued');
+    expect(marker).not.toHaveTextContent('thread.autoResumed');
   });
 
   test('omits the time when the timestamp is missing or invalid', () => {

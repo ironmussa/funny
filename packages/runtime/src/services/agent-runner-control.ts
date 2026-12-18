@@ -20,6 +20,7 @@ type StartAgent = (
   skipMessageInsert?: boolean,
   effort?: string,
   steer?: boolean,
+  approvedTool?: string,
 ) => ResultAsync<void, DomainError>;
 
 export interface AgentRunnerControl {

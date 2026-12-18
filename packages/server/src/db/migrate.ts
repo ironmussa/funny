@@ -3395,6 +3395,66 @@ const migrations: Migration[] = [
       `);
     },
   },
+  {
+    // Openspec factory-outcomes-over-time (D1): a run's summed thread cost,
+    // written when it ends, so its history survives thread deletion.
+    name: '186_factory_runs_cost_usd',
+    async up() {
+      await ctx().addColumn('factory_runs', 'cost_usd', 'REAL');
+    },
+  },
+  {
+    // Openspec factory-outcomes-over-time (D5): what happened to a merged
+    // run's change in the 14 days after its merge.
+    name: '187_factory_merge_checks',
+    async up() {
+      await ctx().exec(sql`
+        CREATE TABLE IF NOT EXISTS factory_merge_checks (
+          run_id TEXT PRIMARY KEY REFERENCES factory_runs(id) ON DELETE CASCADE,
+          factory_id TEXT NOT NULL REFERENCES factory_settings(id) ON DELETE CASCADE,
+          state TEXT NOT NULL DEFAULT 'watching',
+          merged_at TEXT NOT NULL,
+          watch_until TEXT NOT NULL,
+          merge_sha TEXT,
+          base_branch TEXT,
+          issue_number INTEGER,
+          pr_number INTEGER,
+          signal TEXT,
+          signal_ref TEXT,
+          signal_at TEXT,
+          next_check_at TEXT NOT NULL,
+          checked_at TEXT,
+          created_at TEXT NOT NULL
+        )
+      `);
+      await ctx().exec(sql`
+        CREATE INDEX IF NOT EXISTS factory_merge_checks_due
+        ON factory_merge_checks (factory_id, state, next_check_at)
+      `);
+    },
+  },
+  {
+    // Openspec factory-outcomes-over-time (D8): a score is keyed by the run
+    // outcome it graded, so a run that failed and later merged gets both.
+    name: '188_factory_scores_graded_state',
+    async up() {
+      await ctx().addColumn('factory_scores', 'graded_state', 'TEXT NOT NULL', "'merged'");
+      await ctx().exec(sql`DROP INDEX IF EXISTS factory_scores_run_scorer`);
+      await ctx().exec(sql`
+        CREATE UNIQUE INDEX IF NOT EXISTS factory_scores_run_scorer_outcome
+        ON factory_scores (run_id, scorer_name, graded_state)
+      `);
+    },
+  },
+  {
+    // openspec agent-tool-policy, D1: the tool policy of a thread's agent,
+    // copied when the thread is created. Null for a thread from before: the
+    // runner then builds the Default policy from its owner's profile at each start.
+    name: '189_threads_tool_policy',
+    async up() {
+      await ctx().addColumn('threads', 'tool_policy', 'TEXT');
+    },
+  },
 ];
 
 /**

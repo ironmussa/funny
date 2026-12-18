@@ -56,6 +56,12 @@ export interface AgentToolContext {
   automationTools?: boolean;
   /** False while the server does not serve secret requests: `funny_request_secret` is not listed. */
   secretRequests?: boolean;
+  /**
+   * False for a thread whose tool policy runs nothing on its checkout (an
+   * orchestrator): `funny_run_command`, `funny_stop_command`, `funny_run_checks`
+   * and `funny_move_to_worktree` are not listed.
+   */
+  commandTools?: boolean;
 }
 
 // A type alias, not an interface, so it is assignable to the MCP SDK's

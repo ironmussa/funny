@@ -17,7 +17,8 @@ export const SECRET_REQUEST_DATA_HANDLERS = {
   // runner or the thread's own sandbox. A refusal is an answer the agent reads.
   'data:secret_request_create': async ({ runnerId, ownerId, input }) => {
     const type = 'data:secret_request_create_response';
-    const { secretRequests } = await import('./secret-requests/index.js');
+    const { secretRequests, isExistingFile, fileExpiresAt } =
+      await import('./secret-requests/index.js');
     const created = await secretRequests().create({
       threadId: input.threadId,
       runnerId,
@@ -26,15 +27,22 @@ export const SECRET_REQUEST_DATA_HANDLERS = {
       reason: input.reason,
       delivery: input.delivery,
     });
-    return created.isOk()
-      ? {
-          type,
-          id: created.value.id,
-          name: created.value.name,
-          delivery: created.value.delivery,
-          expiresAt: created.value.expiresAt,
-        }
-      : { type, error: created.error.kind, message: created.error.message };
+    if (created.isErr()) {
+      return { type, error: created.error.kind, message: created.error.message };
+    }
+    const row = created.value;
+    // A live file the owner already gave: no card, the agent is told where it is.
+    if (isExistingFile(row)) {
+      return {
+        type,
+        id: row.id,
+        name: row.name,
+        delivery: row.delivery,
+        expiresAt: fileExpiresAt(row) ?? row.expiresAt,
+        existing: row.state === 'saved' ? ('saved' as const) : ('delivered' as const),
+      };
+    }
+    return { type, id: row.id, name: row.name, delivery: row.delivery, expiresAt: row.expiresAt };
   },
   'data:secret_files_take': async ({ runnerId, ownerId, input }) => {
     const type = 'data:secret_files_take_response';

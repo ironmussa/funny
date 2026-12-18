@@ -56,11 +56,18 @@ export async function withWatchMcpServer(
     readOnly?: number | boolean | null;
     runtime?: string | null;
     source?: string | null;
+    toolPolicy?: string | null;
   },
 ): Promise<AgentMcpServers | undefined> {
   if (!userId) return mcpServers;
-  const { canScheduleWakes, canUseAutomationTools, canUseFactoryTools } =
-    await import('../thread-context.js');
+  const {
+    canScheduleWakes,
+    canUseAutomationTools,
+    canUseFactoryTools,
+    offersAutomationTools,
+    offersCommandTools,
+    offersSecretRequests,
+  } = await import('../thread-context.js');
   const { FUNNY_MCP_SERVER } = await import('../agent-watch-tool.js');
   const { grantAgentMcpHttp } = await import('../agent-mcp-http.js');
   const { hasProjectFactory } = await import('../agent-factory-tools.js');
@@ -74,8 +81,11 @@ export async function withWatchMcpServer(
       userId,
       scheduledWakes: canScheduleWakes(thread),
       factoryTools,
-      automationTools: canUseAutomationTools(thread),
-      secretRequests: secretRequestsSupported(),
+      // The thread's tool policy: an orchestrator gets the thread, watcher and
+      // factory tools only (openspec agent-tool-policy).
+      automationTools: canUseAutomationTools(thread) && offersAutomationTools(thread),
+      secretRequests: secretRequestsSupported() && offersSecretRequests(thread),
+      commandTools: offersCommandTools(thread),
     }),
   };
 }
@@ -112,8 +122,8 @@ export async function withDesktopMcpServer(
 ): Promise<AgentMcpServers | undefined> {
   const userId = thread?.userId;
   if (!userId) return mcpServers;
-  const { canUseDesktop, tmpAssetsPathFor } = await import('../thread-context.js');
-  if (!canUseDesktop(thread)) return mcpServers;
+  const { canUseDesktop, offersDesktop, tmpAssetsPathFor } = await import('../thread-context.js');
+  if (!canUseDesktop(thread) || !offersDesktop(thread)) return mcpServers;
   const { canOfferDesktopTools } = await import('../desktop-automation/desktop-availability.js');
   if (!canOfferDesktopTools()) return mcpServers;
   const profile = await desktopPreferences(userId);

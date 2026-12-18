@@ -18,6 +18,7 @@ import { internal, type DomainError, errorMessage as caughtMessage } from '@funn
 import { createSecretRedactor } from '@funny/shared/project-secrets';
 import { getResumeSystemPrefix } from '@funny/shared/thread-machine';
 import type { ThreadEvent } from '@funny/shared/thread-machine';
+import { toolPolicyProviderProblem } from '@funny/shared/tool-policy';
 import { ResultAsync } from 'neverthrow';
 
 import { log } from '../lib/logger.js';
@@ -73,8 +74,14 @@ interface StartRequest {
   model: AgentModel;
   permissionMode: PermissionMode;
   images?: any[];
+  /**
+   * A trusted creator's lists for this start (an automation, a factory step, a
+   * pipeline), applied on top of the thread's tool policy; never a browser's.
+   */
   disallowedTools?: string[];
   allowedTools?: string[];
+  /** The tool the owner just approved, allowed for this restart. */
+  approvedTool?: string;
   provider: AgentProvider;
   mcpServers?: AgentMcpServers;
   skipMessageInsert?: boolean;
@@ -227,6 +234,8 @@ export class AgentLifecycleManager {
     /** Steer the live turn (interrupt + redirect) instead of respawning.
      *  Set by the caller when sending to a running thread in 'steer' mode. */
     steer?: boolean,
+    /** The tool the owner just approved (`approveToolCall`), allowed for this restart. */
+    approvedTool?: string,
   ): ResultAsync<void, DomainError> {
     const req: StartRequest = {
       threadId,
@@ -242,6 +251,7 @@ export class AgentLifecycleManager {
       skipMessageInsert,
       effort,
       steer,
+      approvedTool,
     };
     return ResultAsync.fromPromise(this.startAgentImpl(req), (error) =>
       internal(errorMessage(error, `Failed to start ${provider} agent process`)),
@@ -430,15 +440,19 @@ export class AgentLifecycleManager {
     const { thread, project } = ctx;
 
     this.emitStartup(threadId, ownerId, 'tooling');
-    const { profile, tooling } = await this.launchInputs.loadTooling({
+    const { profile, tooling, tools } = await this.launchInputs.loadTooling({
       threadId,
       thread,
       projectPath: project?.path,
       provider,
       mcpServers: req.mcpServers,
-      disallowedTools: req.disallowedTools,
+      override: { allowedTools: req.allowedTools, disallowedTools: req.disallowedTools },
+      approvedTool: req.approvedTool,
       cwd,
     });
+    // A policy that refuses tools starts only where funny can refuse the call.
+    const unenforceable = toolPolicyProviderProblem(tools.policy, provider);
+    if (unenforceable) throw new Error(unenforceable);
 
     // Per-user browser-previewable assets dir. Computed here so we can tell the
     // agent about it in the system prefix; the directory itself is created
@@ -479,7 +493,7 @@ export class AgentLifecycleManager {
 
     // The order of the environment layers is decided there, and only there.
     const plan = planLaunch({
-      request: req,
+      request: { ...req, allowedTools: tools.allowedTools, toolPolicy: tools.policy },
       thread,
       project,
       cwd,
@@ -817,11 +831,27 @@ export class AgentLifecycleManager {
     this.lastStarts.delete(threadId);
   }
 
+  /**
+   * Runner shutdown: stop every agent and mark its thread `interrupted`, not
+   * `failed` — the run was cut short, nothing in it failed.
+   */
   async stopAllAgents(): Promise<void> {
-    this.eventRouter.destroy();
     threadEventBus.off('agent:completed', this.forgetFinishedStart);
     threadEventBus.off('agent:turn-ended', this.forgetFinishedStart);
-    await this.orchestrator.stopAll();
+    const stopped = await this.orchestrator.stopAll();
+    await Promise.allSettled(
+      stopped.map(async (threadId) => {
+        this.endRunSpan(threadId, 'error', 'interrupted by runner shutdown');
+        await this.eventRouter.interruptForShutdown(threadId).catch((err) => {
+          log.warn('Failed to mark thread interrupted on shutdown', {
+            namespace: 'agent',
+            threadId,
+            error: caughtMessage(err),
+          });
+        });
+      }),
+    );
+    this.eventRouter.destroy();
   }
 
   extractActiveAgentSnapshot(): ReturnType<typeof this.orchestrator.extractActiveAgentSnapshot> {

@@ -36,7 +36,11 @@ import type {
   AgentToolContext,
   AgentToolDefinition,
 } from './agent-mcp-http.js';
-import { SECRET_TOOL_INSTRUCTIONS, secretToolDefinition } from './agent-secret-tools.js';
+import {
+  SECRET_TOOL_INSTRUCTIONS,
+  listSecretsToolDefinition,
+  secretToolDefinition,
+} from './agent-secret-tools.js';
 import { THREAD_TOOL_INSTRUCTIONS, threadToolDefinitions } from './agent-thread-tools.js';
 import { createOrReschedule } from './agent-watcher-manager.js';
 import { WORKTREE_TOOL_INSTRUCTIONS, worktreeToolDefinition } from './agent-worktree-tool.js';
@@ -75,13 +79,14 @@ const MERMAID_INSTRUCTIONS =
  * belongs in its description.
  */
 export function funnyInstructions(ctx: AgentToolContext): string {
+  const commands = ctx.commandTools !== false;
   return [
-    SPAWN_INSTRUCTIONS,
+    commands && SPAWN_INSTRUCTIONS,
     ctx.scheduledWakes !== false && WAKE_INSTRUCTIONS,
-    CHECK_INSTRUCTIONS,
+    commands && CHECK_INSTRUCTIONS,
     THREAD_TOOL_INSTRUCTIONS,
     ctx.secretRequests !== false && SECRET_TOOL_INSTRUCTIONS,
-    WORKTREE_TOOL_INSTRUCTIONS,
+    commands && WORKTREE_TOOL_INSTRUCTIONS,
     MERMAID_INSTRUCTIONS,
     ctx.factoryTools !== false && FACTORY_TOOL_INSTRUCTIONS,
     ctx.automationTools !== false && AUTOMATION_TOOL_INSTRUCTIONS,
@@ -89,6 +94,14 @@ export function funnyInstructions(ctx: AgentToolContext): string {
     .filter((part) => part !== false)
     .join(' ');
 }
+
+/** The tools that run something on the thread's checkout (`commandTools`). */
+const COMMAND_TOOLS = [
+  'funny_run_command',
+  'funny_stop_command',
+  'funny_run_checks',
+  'funny_move_to_worktree',
+] as const;
 
 /** Args the model supplies to `funny_spawn_thread`. */
 export interface SpawnThreadArgs {
@@ -566,6 +579,9 @@ export function watchToolDefinitions(ctx: AgentToolContext): AgentToolDefinition
     spawnThreadToolDefinition(threadId, userId),
     ...threadToolDefinitions(ctx),
     ...(ctx.secretRequests === false ? [] : [secretToolDefinition(ctx)]),
+    // Names only, never a value: listed also where the thread may not ask for a
+    // secret (an orchestrator names in a brief the ones a task needs).
+    listSecretsToolDefinition(ctx),
     worktreeToolDefinition(ctx),
     checkToolDefinition(threadId, userId),
     // Left out where the server would refuse them (scratch, sandbox, read-only,
@@ -577,6 +593,7 @@ export function watchToolDefinitions(ctx: AgentToolContext): AgentToolDefinition
   const hidden = new Set<string>();
   // Not listed rather than refused: the agent plans around the tools it sees.
   if (ctx.scheduledWakes === false) hidden.add('funny_watch');
+  if (ctx.commandTools === false) for (const name of COMMAND_TOOLS) hidden.add(name);
   return tools.filter((tool) => !hidden.has(tool.name));
 }
 

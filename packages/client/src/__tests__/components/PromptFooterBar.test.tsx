@@ -60,4 +60,52 @@ describe('PromptFooterBar', () => {
     );
     expect(container.innerHTML).toBe('');
   });
+
+  // openspec agent-tool-policy: the policy of a new thread.
+  describe('the tool policy of a new thread', () => {
+    const renderFooter = (extra: {
+      provider?: string;
+      runtime?: string;
+      toolPolicy?: 'default' | 'orchestrator';
+      onToolPolicyChange?: (policy: 'default' | 'orchestrator') => void;
+    }) =>
+      renderWithProviders(
+        <PromptFooterBar
+          isNewThread
+          runtimeModes={[]}
+          runtime={extra.runtime ?? 'local'}
+          onRuntimeChange={() => {}}
+          provider={extra.provider ?? 'claude'}
+          toolPolicy={extra.toolPolicy}
+          onToolPolicyChange={'onToolPolicyChange' in extra ? extra.onToolPolicyChange : () => {}}
+        />,
+      );
+
+    test('Default is preselected', () => {
+      renderFooter({});
+      expect(screen.getByTestId('new-thread-tool-policy')).toHaveTextContent('toolPolicy.default');
+    });
+
+    test('shows the Orchestrator once chosen on Claude', () => {
+      renderFooter({ toolPolicy: 'orchestrator' });
+      expect(screen.getByTestId('new-thread-tool-policy')).toHaveTextContent(
+        'toolPolicy.orchestrator',
+      );
+    });
+
+    test.each([
+      ['another provider', { provider: 'codex' }],
+      ['a sandbox', { runtime: 'sandbox' }],
+    ])('reads as Default where the Orchestrator cannot run: %s', (_name, extra) => {
+      renderFooter({ toolPolicy: 'orchestrator', ...extra });
+      const trigger = screen.getByTestId('new-thread-tool-policy');
+      expect(trigger).toHaveTextContent('toolPolicy.default');
+      expect(trigger).not.toHaveTextContent('toolPolicy.orchestrator');
+    });
+
+    test('is not shown without a setter (a form that cannot choose it)', () => {
+      const { container } = renderFooter({ onToolPolicyChange: undefined });
+      expect(container.innerHTML).toBe('');
+    });
+  });
 });

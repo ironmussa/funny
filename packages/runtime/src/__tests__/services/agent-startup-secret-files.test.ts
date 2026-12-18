@@ -4,7 +4,16 @@
  * for redaction, and the 24-hour sweep. Runs in a temporary home.
  */
 import { afterEach, beforeEach, describe, expect, mock, test, vi } from 'bun:test';
-import { existsSync, mkdtempSync, readFileSync, rmSync, statSync, utimesSync } from 'node:fs';
+import {
+  existsSync,
+  mkdirSync,
+  mkdtempSync,
+  readFileSync,
+  rmSync,
+  statSync,
+  utimesSync,
+  writeFileSync,
+} from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 
@@ -16,6 +25,7 @@ mock.module('../../lib/logger.js', () => ({
 }));
 
 import {
+  listSecretFiles,
   removeThreadSecretFiles,
   secretFilesDirFor,
   sweepSecretFiles,
@@ -60,7 +70,43 @@ describe('takeSecretFiles', () => {
     const later = (
       await takeSecretFiles({ threadId: 't1', userId: 'u1', home }, reply([]))
     )._unsafeUnwrap();
-    expect(later.values).toEqual([{ name: 'file:r1', value: 'sk_value_123' }]);
+    expect(later.values).toEqual([{ name: 'STRIPE_KEY', value: 'sk_value_123' }]);
+  });
+
+  test('every later start lists the live files by name, id and expiry, never the value', async () => {
+    await takeSecretFiles(
+      { threadId: 't1', userId: 'u1', home },
+      reply([{ requestId: 'r1', name: 'DIGITALOCEAN_TOKEN', value: 'dop_value_123' }]),
+    );
+    const dir = secretFilesDirFor('u1', 't1', home);
+    if (process.platform !== 'win32') {
+      expect(statSync(join(dir, 'r1.name')).mode & 0o777).toBe(0o600);
+    }
+    const later = (
+      await takeSecretFiles({ threadId: 't1', userId: 'u1', home }, reply([]))
+    )._unsafeUnwrap();
+    const written = statSync(join(dir, 'r1')).mtimeMs;
+    expect(later.files).toEqual([
+      {
+        requestId: 'r1',
+        name: 'DIGITALOCEAN_TOKEN',
+        expiresAt: new Date(written + SECRET_FILE_TTL_MS).toISOString(),
+      },
+    ]);
+    expect(JSON.stringify(later.files)).not.toContain('dop_value_123');
+  });
+
+  test('an expired file is not listed, and one without a kept name is listed unnamed', async () => {
+    const dir = secretFilesDirFor('u1', 't1', home);
+    mkdirSync(dir, { recursive: true });
+    writeFileSync(join(dir, 'legacy'), 'legacy-value-1');
+    writeFileSync(join(dir, 'stale'), 'stale-value-1');
+    writeFileSync(join(dir, 'stale.name'), 'STALE');
+    const past = (Date.now() - SECRET_FILE_TTL_MS - 60_000) / 1000;
+    utimesSync(join(dir, 'stale'), past, past);
+
+    const files = await listSecretFiles(dir);
+    expect(files.map((f) => [f.requestId, f.name])).toEqual([['legacy', null]]);
   });
 
   test('refuses a request id that could leave the directory', async () => {
@@ -104,7 +150,9 @@ describe('cleanup', () => {
 
     expect((await sweepSecretFiles(Date.now(), home)).removed).toBe(1);
     expect(existsSync(join(dir, 'old'))).toBe(false);
+    expect(existsSync(join(dir, 'old.name'))).toBe(false);
     expect(existsSync(join(dir, 'new'))).toBe(true);
+    expect(existsSync(join(dir, 'new.name'))).toBe(true);
 
     expect((await sweepSecretFiles(Date.now() + SECRET_FILE_TTL_MS + 60_000, home)).removed).toBe(
       1,

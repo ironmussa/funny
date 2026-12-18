@@ -20,7 +20,7 @@ import { useRunnerStatusStore } from '@/stores/runner-status-store';
 import { agentActivityLabel } from './agent-activity-label';
 import { AgentResultCard, AgentInterruptedCard, AgentStoppedCard } from './AgentStatusCards';
 import { AgentWorkingIndicator, useElapsedMs } from './AgentWorkingIndicator';
-import { CommandWaiting, useRunningThreadJobs, useShownThreadJobs } from './CommandWaiting';
+import { useRunningThreadJobs } from './CommandWaiting';
 import { formatDuration } from './format-duration';
 import {
   CodexSdkApprovalUnavailableCard,
@@ -245,7 +245,8 @@ export function MessageStreamStatusTail(props: MessageStreamStatusTailProps) {
     );
   // A turn that ended with a background job running is not the end of the run:
   // the thread is still working (it waits for the command, and a follow-up waits
-  // with it), so it shows the agent working and the command instead of the result.
+  // with it), so it shows the agent working instead of the result; the command's card is
+  // pinned above the composer (`ThreadCommandsDock`).
   // The runner stores such a thread as `running` (openspec
   // `thread-running-while-command-holds`), like a thread whose turn is still
   // open; while a turn is open the working line is the only one
@@ -257,7 +258,6 @@ export function MessageStreamStatusTail(props: MessageStreamStatusTailProps) {
   // latest user message (which may be long before, or after, the command).
   const workingSince = waitsForJob ? oldestStart(waitingJobs) : turnStartedAt;
   const workingLabel = useWorkingLabel(isRunning, copyThreadId, t);
-  const shownJobs = useShownThreadJobs(copyThreadId);
 
   return (
     <>
@@ -268,10 +268,6 @@ export function MessageStreamStatusTail(props: MessageStreamStatusTailProps) {
       {isRunning && isExternal && <RunningExternally t={t} />}
 
       {status === 'waiting' && <WaitingStatus {...props} />}
-
-      {/* Every running command sits at the end of the thread, also while the
-          agent's turn is open: its card in the stream scrolls away. */}
-      {shownJobs.length > 0 && <CommandWaiting jobs={shownJobs} />}
 
       <EndedStatus {...props} waitsForJob={waitsForJob} sendContinue={sendContinue} />
     </>

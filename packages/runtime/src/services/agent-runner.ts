@@ -101,6 +101,7 @@ export class AgentRunner {
     skipMessageInsert?: boolean,
     effort?: string,
     steer?: boolean,
+    approvedTool?: string,
   ): ResultAsync<void, DomainError> {
     return this.lifecycle.startAgent(
       threadId,
@@ -116,6 +117,7 @@ export class AgentRunner {
       skipMessageInsert,
       effort,
       steer,
+      approvedTool,
     );
   }
 

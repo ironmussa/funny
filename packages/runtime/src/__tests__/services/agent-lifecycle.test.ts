@@ -14,10 +14,18 @@ import type {
 } from '../../services/agent-startup/launch-inputs.js';
 
 /** What the start loads, as a fake loader returns it: nothing to add by default. */
+/** The lists of a Default thread whose owner allows every standard tool. */
+const DEFAULT_TOOLS: LaunchTooling['tools'] = {
+  policy: 'default',
+  allowedTools: ['Read', 'Edit', 'Bash'],
+  disallowedTools: [],
+};
+
 const noEnvironment: LaunchEnvironment = {
   readOnly: null,
   secrets: [],
   secretFileValues: [],
+  secretFiles: [],
   baseEnv: undefined,
   factoryGit: null,
 };
@@ -32,7 +40,7 @@ const mocks = (() => ({
   orchestrator: {
     startAgent: vi.fn(async (_opts: StartAgentOptions) => undefined),
     stopAgent: vi.fn(async () => undefined),
-    stopAll: vi.fn(async () => undefined),
+    stopAll: vi.fn(async (): Promise<string[]> => []),
     isRunning: vi.fn(() => false),
     cleanupThread: vi.fn(),
     adoptProcess: vi.fn(),
@@ -61,6 +69,7 @@ const mocks = (() => ({
     emitWSToUser: vi.fn(),
     clearQueue: vi.fn(),
     destroy: vi.fn(),
+    interruptForShutdown: vi.fn(async (_threadId: string) => undefined),
   },
   recoverThreadContext: vi.fn(
     async ({
@@ -79,6 +88,7 @@ const mocks = (() => ({
     loadTooling: vi.fn(async (_request: LaunchToolingRequest): Promise<LaunchTooling> => ({
       profile: { profile: null, env: {} },
       tooling: {},
+      tools: DEFAULT_TOOLS,
     })),
     loadEnvironment: vi.fn(
       async (_request: LaunchEnvironmentRequest): Promise<LaunchEnvironment> => noEnvironment,
@@ -266,6 +276,7 @@ describe('AgentLifecycleManager', () => {
     mocks.launchInputs.loadTooling.mockResolvedValue({
       profile: { profile: null, env: {} },
       tooling: {},
+      tools: DEFAULT_TOOLS,
     });
     mocks.launchInputs.loadEnvironment.mockResolvedValue(noEnvironment);
     mocks.startSpan.mockReturnValue({
@@ -493,6 +504,7 @@ describe('AgentLifecycleManager', () => {
           env: { CLAUDE_CONFIG_DIR: '/tmp/claude-work' },
         },
         tooling: {},
+        tools: DEFAULT_TOOLS,
       });
 
       const call = await startWithStatus('pending', { id: 'thread-profile-match' }, 'claude');
@@ -526,11 +538,13 @@ describe('AgentLifecycleManager', () => {
       mocks.launchInputs.loadTooling.mockResolvedValue({
         profile: { profile: null, env: {} },
         tooling: { disallowedTools: ['Bash'], mcpServers: FUNNY_MCP },
+        tools: DEFAULT_TOOLS,
       });
       mocks.launchInputs.loadEnvironment.mockResolvedValue({
         readOnly: null,
         secrets: [{ name: 'DATABASE_URL', value: 'postgres://project' }],
         secretFileValues: [],
+        secretFiles: [],
         baseEnv: { GIT_AUTHOR_NAME: 'Ada' },
         factoryGit: null,
       });
@@ -566,6 +580,7 @@ describe('AgentLifecycleManager', () => {
         readOnly: null,
         secrets,
         secretFileValues: [],
+        secretFiles: [],
         baseEnv: undefined,
         factoryGit: null,
       });
@@ -1037,6 +1052,15 @@ describe('AgentLifecycleManager', () => {
 
       expect(mocks.eventRouter.destroy).toHaveBeenCalled();
       expect(mocks.orchestrator.stopAll).toHaveBeenCalled();
+    });
+
+    test('stopAllAgents marks each stopped thread interrupted, not failed', async () => {
+      mocks.orchestrator.stopAll.mockResolvedValueOnce(['t-a', 't-b']);
+      const manager = createManager();
+      await manager.stopAllAgents();
+
+      expect(mocks.eventRouter.interruptForShutdown).toHaveBeenCalledWith('t-a');
+      expect(mocks.eventRouter.interruptForShutdown).toHaveBeenCalledWith('t-b');
     });
   });
 

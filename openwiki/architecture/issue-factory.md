@@ -1219,9 +1219,16 @@ runs asynchronously against repository rubrics on the default branch.
 - Claims are atomic per `(run_id, scorer_name)` in `factory_scores` (`ON CONFLICT DO NOTHING`),
   sampling is deterministic from `(runId, scorerName)`, and daily scorer threads are capped per
   factory (`DEFAULT_DAILY_SCORER_CAP = 20`).
-- `landing`, `admission`, and `engine` do not import `scorers` (enforced by
-  `fitness:factory-modules`): a score never gates admission, review, or merge. Scores surface as
-  per-scorer pass columns in the outcome breakdown (`factory.outcomes`).
+- `landing` and `admission` do not import `scorers` (enforced by `fitness:factory-modules`): a
+  score never gates admission, review, or merge. `engine` imports it only for the watcher's
+  `scoring` phase (`engine/factory-scorer-sweep.ts` → `scorers/scorer-sweep.ts`, openspec
+  `factory-outcomes-over-time`, D7): one scoring thread per factory, none while the enabler's
+  account is paused, no concurrency slot; the thread id is stored on its claim and adopted after a
+  restart; a thread that cannot start or does not answer in 2 hours is a `failed` score, never
+  retried. A scorer declares the `outcomes` it grades (`merged` by default; `failed`, `stopped`,
+  `no_change` after 24 hours ended), runs of the last 14 days only, and a score is keyed by
+  `(run, scorer, graded_state)` (migration 188). Scores surface as per-scorer pass columns in
+  the outcome breakdown (`factory.outcomes`) and the series, merged and not merged apart.
 
 ## Outcome breakdown
 
@@ -1242,6 +1249,86 @@ the factory view's analytics layout (`FactoryOutcomeBreakdown.tsx`):
   on `roleThreads` when launched, getting their own groups with durations and verdict counts. Older
   runs without recorded role agents appear under `"Not recorded"` (`provider = null`, `model = null`)
   and are never mixed into per-agent rows.
+- **Cost (openspec `factory-outcomes-over-time`, D1/D2):** a run's cost is the sum of
+  `threads.cost` over its implementing and role threads (`threadsOf`; scoring threads are not
+  among them), written to `factory_runs.cost_usd` (migration 186) by `recordRunCost`
+  (`runs/factory-run-cost.ts`) whenever a write ends the run (`afterStateWrite`, `stopMany`,
+  `markSplit`), so it survives the deletion of its threads; a retried run that ends again
+  overwrites it with the new, cumulative sum. A sum of zero is stored as null ("not recorded")
+  and left out of the figures. At server start `backfillEndedRunCosts` fills ended runs whose
+  column is null from the threads that still exist (compare-and-set on `cost_usd IS NULL`). A
+  run that has not ended is summed live at read. Implementing groups show the total cost (with
+  the number of runs with a cost), the mean cost per run and the **cost per merged run**: the
+  total cost of the group's runs with a cost, merged or not, divided by those of them that
+  merged (null, never zero, when none merged). Role groups show the total and mean cost of that
+  role's threads that still exist. The run detail shows the run's cost under its threads.
+- **Waits for a person (D4):** from the gate outcome records of each implementing group's runs
+  (`readGateOutcomesForRuns`, `outcomes/person-waits.ts`): a holding record (`fail`, `hold`,
+  `sent_back`) resolved by `person`, or still `open` on a run that is parked, on hold or ended,
+  is one wait. The breakdown shows the mean waits per run (with the number of runs that have a
+  record), the median time the person-resolved holds lasted, and the merged runs nobody acted
+  on beside the merged runs. A group whose runs have no record at all shows them as not
+  recorded.
+
+### Figures per period (openspec `factory-outcomes-over-time`, D3)
+
+- **`factory.outcomes`** takes either `windowDays` (7, 30 or 90; 30 by default) or `period`
+  (`week` | `month`) with `start` (any instant inside the period), never both
+  (`factoryOutcomesInputSchema`, `outcomesSelectionOf`). For a period the response has
+  `windowDays: null` and `range`.
+- **`factory.outcomeSeries`** (`{ projectId, period, count }`, at most 26 weeks or 12 months,
+  `projectProcedure('view')`, the caller's own factory) answers one row per period, oldest first,
+  ending with the current one (`readFactoryOutcomeSeries` → the pure `summarizeSeries`).
+- **Bucket rule:** a run belongs to the period it **started** in, an ISO week from Monday or a
+  calendar month, both in UTC (`@funny/shared/contracts/factory-outcome-periods`). A run that
+  failed has no merge time, and a period's figures must include its failures; the rolling windows
+  select by start time too. Each period is summed with the same per-run arithmetic as an
+  implementing group of the breakdown (`summarizeRunSet`), and names the flow versions and the
+  implementing models that ran in it. A period without runs is present with `empty: true` and
+  `figures: null`, never zeros.
+- **Open mark:** a period is `open` while it is the current period, while any of its runs has not
+  ended, or while any of its merges is still inside its durability watch; its figures are shown
+  with the mark.
+- **Client:** the breakdown's window selector offers Week and Month with a period picker
+  (`OutcomeSelectionPicker`), and the factory analytics show an "Over time" table
+  (`FactoryOutcomeSeries`) with the open badge. Nothing is stored per period: the series is
+  computed at read.
+
+### Merge durability (openspec `factory-outcomes-over-time`, D5/D6)
+
+What a merged run's change became in the 14 days after its merge, so the figures show merges that
+did not hold and not only merges. Module `durability` (`services/factory/durability/`, imports only
+`host`), table `factory_merge_checks` (migration 187, one row per merged run, deleted with it).
+
+- **Machine:** a watch is inserted `watching` (insert-if-absent), then leaves it once by
+  compare-and-set for `regressed` (the first signal) or `held` (the 14 days ended with none); both
+  are final (`MERGE_CHECK_TRANSITIONS`, listed in `docs/architecture/state-machines.md`).
+- **Sweep:** `engine/factory-durability-sweep.ts`, the watcher's `merge durability` tick phase.
+  Each tick starts a watch for the factory's runs merged in the last 14 days that have none (this
+  is also the backfill at deploy: older merges are never watched and count in no figure), then
+  checks the watches that are due: at most once an hour each, and once more after their 14 days
+  (a server that was down judges only signals inside the window). A host error leaves the row
+  `watching` for the next hour.
+- **Signals** (`signalOf`, only after the merge and inside the 14 days; with several, the first of
+  `reverted`, `reopened`, `follow_up`): `reverted`, a commit on the branch the run merged into
+  whose message says `This reverts commit <merge sha>` (git revert) or `Reverts <owner>/<repo>#<pr>`
+  (GitHub's revert button); a hand-made undo is not recognized. `reopened`, the run's issue
+  reopened. `follow_up`, an issue (never a pull request) opened after the merge that references
+  the run's issue or its pull request; a weak signal, reported apart. A run without an issue is
+  watched for `reverted` and for a `follow_up` of its pull request.
+- **GitHub requests:** through the host ports `IssueTracker.activitySince` (the issue timeline,
+  `GET /repos/{repo}/issues/{n}/timeline`, its first 100 events: `reopened` and
+  `cross-referenced`) and `CodeHost.commitsSince` (`GET /repos/{repo}/commits?sha=&since=`, one
+  listing per watched branch per sweep). With the App token capped by the enabler; about two
+  timeline reads per watched run and one commit listing per branch each hour (some 60 requests an
+  hour with 30 merges watched).
+- **Readers only:** the breakdown and the series show, for merged runs, how many are watching,
+  held and regressed by signal, and the share that held over the ended watches
+  (`durabilityFiguresOf`); a run's view carries `mergeCheck` (the board's run detail, "After its
+  merge", links the issue or commit) and `funny_factory_run` returns it. **No gate reads the
+  result**: `landing`, `admission` and the merge never import `durability` (`fitness:factory-modules`),
+  and a result never reopens, retries or relabels a run, its issue or its pull request. A factory
+  the watcher stops ticking (disabled with no work left) stops being checked.
 
 ## Gate outcomes (harness audit)
 

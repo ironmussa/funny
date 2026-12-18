@@ -1,4 +1,5 @@
 import type { ContextBreakdown, ImageAttachment, QueuedMessage, Thread } from '@funny/shared';
+import type { ToolPolicyId } from '@funny/shared/tool-policy';
 import { memo, useMemo } from 'react';
 import { useTranslation } from 'react-i18next';
 
@@ -88,6 +89,9 @@ export interface PromptInputUIProps {
   sandboxToggle?: SandboxToggle | null;
   /** Runtime choices; the selector shows when there is more than one. */
   runtimeModes?: RuntimeMode[];
+  /** A new thread's tool policy (openspec `agent-tool-policy`); the selector shows with its setter. */
+  toolPolicy?: ToolPolicyId;
+  onToolPolicyChange?: (policy: ToolPolicyId) => void;
 
   // ── Branch ──
   selectedBranch?: string;
@@ -515,7 +519,11 @@ export const PromptInputUI = memo(function PromptInputUI(rawProps: PromptInputUI
           }
         />
       </PromptBox>
-      <PromptFooterBar {...props} onRuntimeChange={selectors.handleRuntimeChange} />
+      <PromptFooterBar
+        {...props}
+        provider={provider}
+        onRuntimeChange={selectors.handleRuntimeChange}
+      />
     </PromptInputFrame>
   );
 });

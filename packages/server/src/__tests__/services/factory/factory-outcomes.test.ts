@@ -394,7 +394,7 @@ describe('readFactoryOutcomes', () => {
       })
       .run();
 
-    const result = (await readFactoryOutcomes('f1', 30))._unsafeUnwrap();
+    const result = (await readFactoryOutcomes('f1', { windowDays: 30 }))._unsafeUnwrap();
     expect(result.totalRuns).toBe(1);
     expect(result.groups).toHaveLength(1);
     expect(result.groups[0]).toMatchObject({
@@ -405,5 +405,137 @@ describe('readFactoryOutcomes', () => {
       runs: 1,
       medianStepDurationMs: 50_000,
     });
+  });
+});
+
+describe('summarizeOutcomes cost (openspec factory-outcomes-over-time)', () => {
+  test('runs that did not merge count toward the cost of a merged run', () => {
+    const runs = [
+      makeRun({ id: 'a' }),
+      makeRun({ id: 'b' }),
+      makeRun({ id: 'c', state: 'failed' }),
+      makeRun({ id: 'd', state: 'stopped' }),
+    ];
+    const runCosts = new Map([
+      ['a', 1],
+      ['b', 1],
+      ['c', 2],
+      ['d', 4],
+    ]);
+    const result = summarizeOutcomes(runs, new Map(), 30, NOW, undefined, { runCosts });
+    const implement = result.groups.find((g) => g.step === 'implement')!;
+    expect(implement).toMatchObject({
+      costTotalUsd: 8,
+      costMeanUsd: 2,
+      costPerMergedRunUsd: 4,
+      withCost: 4,
+    });
+  });
+
+  test('no merged run: cost per merged run is not available', () => {
+    const runs = [makeRun({ id: 'a', state: 'failed' }), makeRun({ id: 'b' })];
+    const result = summarizeOutcomes(runs, new Map(), 30, NOW, undefined, {
+      runCosts: new Map([
+        ['a', 3],
+        ['b', null],
+      ]),
+    });
+    expect(result.groups[0]).toMatchObject({
+      costTotalUsd: 3,
+      costPerMergedRunUsd: null,
+      withCost: 1,
+    });
+  });
+
+  test('a role group shows the total and mean cost of its threads', () => {
+    const roleThreads = (id: string) => [
+      {
+        role: 'review' as const,
+        threadId: `rev-${id}`,
+        startedAt: '',
+        provider: 'claude',
+        model: 'opus',
+      },
+    ];
+    const runs = [
+      makeRun({ id: 'a', roleThreads: roleThreads('a') }),
+      makeRun({ id: 'b', roleThreads: roleThreads('b') }),
+    ];
+    const result = summarizeOutcomes(runs, new Map(), 30, NOW, undefined, {
+      threadCosts: new Map([
+        ['rev-a', 0.2],
+        ['rev-b', 0.4],
+      ]),
+    });
+    const review = result.groups.find((g) => g.step === 'review')!;
+    expect(review.costTotalUsd).toBeCloseTo(0.6);
+    expect(review.costMeanUsd).toBeCloseTo(0.3);
+    expect(review.costPerMergedRunUsd).toBeNull();
+    expect(review.withCost).toBe(2);
+  });
+});
+
+describe('summarizeOutcomes merge durability (openspec factory-outcomes-over-time)', () => {
+  test('10 merged runs: 6 held, 1 reopened, 1 follow-up, 2 watching', () => {
+    const runs = Array.from({ length: 10 }, (_, i) => makeRun({ id: `r${i}` }));
+    const outcomes = [
+      ...Array.from({ length: 6 }, () => ({ state: 'held' as const, signal: null })),
+      { state: 'regressed' as const, signal: 'reopened' as const },
+      { state: 'regressed' as const, signal: 'follow_up' as const },
+      { state: 'watching' as const, signal: null },
+      { state: 'watching' as const, signal: null },
+    ];
+    const mergeChecks = new Map(runs.map((run, i) => [run.id, outcomes[i]!]));
+    const [group] = summarizeOutcomes(runs, new Map(), 30, NOW, undefined, { mergeChecks }).groups;
+    expect(group!.durability).toEqual({
+      watching: 2,
+      held: 6,
+      reverted: 0,
+      reopened: 1,
+      followUp: 1,
+      heldShare: 0.75,
+    });
+  });
+
+  test('a group without any watched merge has no durability figures', () => {
+    const [group] = summarizeOutcomes([makeRun({ id: 'a' })], new Map(), 30, NOW).groups;
+    expect(group!.durability).toBeUndefined();
+  });
+});
+
+describe('summarizeOutcomes scores by graded outcome (openspec factory-outcomes-over-time)', () => {
+  test('8 of 10 merged runs and 1 of 4 failed runs, never added together', () => {
+    const merged = Array.from({ length: 10 }, (_, i) => makeRun({ id: `m${i}` }));
+    const failed = Array.from({ length: 4 }, (_, i) => makeRun({ id: `f${i}`, state: 'failed' }));
+    const score = (runId: string, passed: boolean, gradedState: 'merged' | 'failed') => ({
+      id: `s-${runId}`,
+      runId,
+      factoryId: 'f',
+      scorerName: 'fixes-issue',
+      scorerCommit: null,
+      state: 'scored' as const,
+      label: passed ? 'fixed' : 'not-fixed',
+      score: passed ? 1 : 0,
+      passed,
+      rationale: null,
+      threadId: null,
+      gradedState,
+      createdAt: '',
+      scoredAt: null,
+    });
+    const scores = new Map([
+      ...merged.map((run, i) => [run.id, [score(run.id, i < 8, 'merged')]] as const),
+      ...failed.map((run, i) => [run.id, [score(run.id, i < 1, 'failed')]] as const),
+    ]);
+    const [group] = summarizeOutcomes([...merged, ...failed], new Map(), 30, NOW, scores).groups;
+    expect(group!.scores).toEqual([
+      {
+        scorerName: 'fixes-issue',
+        scored: 10,
+        passed: 8,
+        passRate: 0.8,
+        notMerged: { scored: 4, passed: 1, passRate: 0.25 },
+      },
+    ]);
   });
 });

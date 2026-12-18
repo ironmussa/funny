@@ -36,6 +36,20 @@ describe('refuseForgedThreadMessage', () => {
     expect(res.status).toBe(400);
   });
 
+  test('refuses a follow-up that sets tool lists for the start (agent-tool-policy)', async () => {
+    const res = await post(
+      JSON.stringify({ content: 'hi', toolOverride: { allowedTools: ['Bash'] } }),
+    );
+    expect(res.status).toBe(400);
+  });
+
+  test('passes on the lists an older browser still sends: the runner does not use them', async () => {
+    const body = JSON.stringify({ content: 'hi', allowedTools: ['Edit'], disallowedTools: [] });
+    const res = await post(body);
+    expect(res.status).toBe(200);
+    expect(await res.json()).toEqual({ forwarded: body });
+  });
+
   test('passes an ordinary follow-up on with its body intact', async () => {
     const body = JSON.stringify({ content: 'hi' });
     const res = await post(body);

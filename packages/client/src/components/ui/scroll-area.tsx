@@ -82,7 +82,9 @@ function ScrollBar({
     <ScrollAreaPrimitive.Scrollbar
       orientation={orientation}
       className={cn(
-        'flex touch-none select-none transition-colors',
+        // Hidden until the pointer is over the area or it scrolls, like the native
+        // scrollbars (globals.css) and Radix's default `type="hover"` before Base UI.
+        'flex touch-none select-none opacity-0 transition-opacity duration-200 data-[hovering]:opacity-100 data-[scrolling]:opacity-100',
         orientation === 'vertical' &&
           'absolute top-0 right-0 bottom-0 h-full w-[var(--scrollbar-size)]',
         orientation === 'horizontal' &&

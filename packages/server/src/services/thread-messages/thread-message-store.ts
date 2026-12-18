@@ -161,6 +161,17 @@ export function createThreadMessageStore(
       ).map((rows) => rows.map(toRecord));
     },
 
+    /** The owner's threads that have a held message (each once). */
+    heldReceiverIds(ownerId: string): ResultAsync<string[], ThreadMessageStoreError> {
+      return ResultAsync.fromPromise(
+        db
+          .selectDistinct({ toThreadId: threadMessages.toThreadId })
+          .from(threadMessages)
+          .where(and(eq(threadMessages.ownerId, ownerId), eq(threadMessages.state, 'held'))),
+        storage,
+      ).map((rows) => rows.map((row) => row.toThreadId));
+    },
+
     /** How many messages the sender stored since `since` (ISO). */
     countSentSince(
       fromThreadId: string,

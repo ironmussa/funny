@@ -1,4 +1,7 @@
 import { secretNamesPromptBlock, type SecretValue } from '@funny/shared/project-secrets';
+import type { ToolPolicyId } from '@funny/shared/tool-policy';
+
+import type { SecretFileEntry } from './secret-files.js';
 
 /** Wrap project-level instructions in the tag block the agent recognizes. */
 export function projectInstructionsBlock(projectSystemPrompt: string): string {
@@ -7,6 +10,51 @@ export function projectInstructionsBlock(projectSystemPrompt: string): string {
 
 function assetsBlock(assetsDir: string): string {
   return `[PREVIEWABLE ASSETS]\nWrite any images, videos, or other media you want the user to preview inline to ${assetsDir} (also available as the $FUNNY_ASSETS_DIR environment variable). Files there are served to the UI for inline preview even though they live outside the project tree. Reference them in your replies by their absolute path.\n[/PREVIEWABLE ASSETS]`;
+}
+
+/**
+ * The `[SECRET FILES]` block of the system prompt: the thread's live files by
+ * name and id, never a value, so an agent that lost the answer's message (a
+ * summary, a new session) uses the file instead of asking again.
+ */
+function secretFilesPromptBlock(files: readonly SecretFileEntry[]): string | undefined {
+  if (files.length === 0) return undefined;
+  const lines = files.map(
+    (file) =>
+      `- ${file.name ?? '(name unknown)'}: "$FUNNY_SECRET_FILES_DIR/${file.requestId}" ` +
+      `until ${file.expiresAt}`,
+  );
+  return [
+    '[SECRET FILES]',
+    'The user already gave you these secrets as files (funny_request_secret, delivery ' +
+      '"file"). Read one only inside the command that needs it, for example ' +
+      'tool --token "$(cat "$FUNNY_SECRET_FILES_DIR/<id>")". Never print it, copy it or ' +
+      'write it anywhere else, and do not ask for these again.',
+    ...lines,
+    '[/SECRET FILES]',
+  ].join('\n');
+}
+
+/**
+ * How an orchestrator works (openspec agent-tool-policy). Instruction only:
+ * what it cannot do is refused by the pre-tool hook (`toolPolicyDenial`),
+ * whatever this says.
+ */
+const ORCHESTRATOR_BLOCK = [
+  '[ORCHESTRATOR]',
+  'This thread orchestrates: it plans, starts threads and follows them. It edits no file and runs no command; those calls are refused.',
+  '- Plan first: split the request into tasks and tell the user the plan.',
+  '- Start one thread per task with funny_spawn_thread. Its brief must stand alone, since that thread sees nothing of this conversation: the goal, the files and context it needs, how to verify the result, and what to report back.',
+  '- A thread you start asks its owner for the secrets it needs (funny_request_secret); you cannot ask for it. See which ones exist with funny_list_secrets and name in the brief the ones the task needs.',
+  '- Follow the threads with funny_read_thread and funny_thread_changes, and schedule the next check with funny_watch. Send a correction with funny_send_to_thread.',
+  '- Anything that needs an edit or a command, including long work that was not in the plan, goes to a thread. Do not try to do it here.',
+  '- Ask the user with AskUserQuestion when a decision is theirs.',
+  '[/ORCHESTRATOR]',
+].join('\n');
+
+/** The block of the thread's tool policy, when it has instructions of its own. */
+function toolPolicyBlock(policy: ToolPolicyId | undefined): string | undefined {
+  return policy === 'orchestrator' ? ORCHESTRATOR_BLOCK : undefined;
 }
 
 /**
@@ -21,16 +69,25 @@ export function buildSystemPrefix(parts: {
   resumePrefix?: string | null;
   /** The project secrets this start delivers: their names (never values) are listed. */
   secrets?: readonly Pick<SecretValue, 'name' | 'description'>[];
+  /** The thread's live secret files: their names and ids (never values) are listed. */
+  secretFiles?: readonly SecretFileEntry[];
+  /** The thread's tool policy: an orchestrator is told how it works. */
+  toolPolicy?: ToolPolicyId;
 }): string | undefined {
   const { templateSystemPrompt, projectSystemPrompt, assetsDir, resumePrefix, secrets } = parts;
+  const { secretFiles } = parts;
+  // The policy's id as the caller resolved it (`toolPolicyIdOf`), not the thread's column.
+  const { toolPolicy } = parts;
   return (
     [
       templateSystemPrompt
         ? `[AGENT TEMPLATE]\n${templateSystemPrompt}\n[/AGENT TEMPLATE]`
         : undefined,
       projectSystemPrompt ? projectInstructionsBlock(projectSystemPrompt) : undefined,
+      toolPolicyBlock(toolPolicy),
       assetsDir ? assetsBlock(assetsDir) : undefined,
       secrets ? secretNamesPromptBlock(secrets) : undefined,
+      secretFiles ? secretFilesPromptBlock(secretFiles) : undefined,
       resumePrefix,
     ]
       .filter(Boolean)

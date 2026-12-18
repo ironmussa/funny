@@ -38,6 +38,8 @@ export interface RuntimeThreadRecord {
   isScratch?: boolean;
   /** `threads.read_only`: 1 when the agent may only read. */
   readOnly?: number | boolean | null;
+  /** `threads.tool_policy`: the stored copy (JSON), null before `agent-tool-policy`. Read it through `thread-context.ts`. */
+  toolPolicy?: string | null;
   /** Who started it (`threads.source`): `factory` for the issue factory's threads. */
   source?: string | null;
   status?: string;

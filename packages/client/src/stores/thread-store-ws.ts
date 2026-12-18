@@ -178,15 +178,8 @@ export function createAgentActions(): Pick<
       await api.stopThread(threadId);
     },
 
-    approveTool: async (threadId, toolName, approved, allowedTools, disallowedTools, options) => {
-      const result = await api.approveTool(
-        threadId,
-        toolName,
-        approved,
-        allowedTools,
-        disallowedTools,
-        options,
-      );
+    approveTool: async (threadId, toolName, approved, options) => {
+      const result = await api.approveTool(threadId, toolName, approved, options);
       return result.isOk();
     },
 

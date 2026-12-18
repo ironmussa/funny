@@ -724,8 +724,19 @@ function folderName(path: string): string {
   return path.split(/[\\/]/).findLast(Boolean) ?? path;
 }
 
-/** The files and lines not committed yet where a branch is checked out, beside its chip. */
-function BranchUncommittedDiffStats({ stats }: { stats: BranchUncommittedStatsDTO }) {
+/**
+ * The files and lines not committed yet where a branch is checked out, beside
+ * its chip. A click acts on that branch, like its chip (focus the graph on it),
+ * never on the commit row: every ref line of a commit is inside that row, so
+ * the row's click opened the same commit for whichever branch was clicked.
+ */
+function BranchUncommittedDiffStats({
+  stats,
+  onFocusBranch,
+}: {
+  stats: BranchUncommittedStatsDTO;
+  onFocusBranch?: (branch: string) => void;
+}) {
   const { t } = useTranslation();
   const where = stats.isCurrent
     ? t('graph.thisCheckout', 'this checkout')
@@ -733,8 +744,17 @@ function BranchUncommittedDiffStats({ stats }: { stats: BranchUncommittedStatsDT
   return (
     <Tooltip>
       <TooltipTrigger asChild>
-        <span
-          className="inline-flex shrink-0 items-center"
+        <button
+          type="button"
+          className={cn(
+            'focus-visible:ring-ring/70 inline-flex shrink-0 items-center rounded-full outline-hidden focus-visible:ring-1',
+            onFocusBranch ? 'cursor-pointer' : 'cursor-default',
+          )}
+          onPointerDown={(event) => event.stopPropagation()}
+          onClick={(event) => {
+            event.stopPropagation();
+            onFocusBranch?.(stats.branch);
+          }}
           data-testid={`graph-branch-uncommitted-stats-${stats.branch}`}
         >
           <DiffStats
@@ -742,7 +762,7 @@ function BranchUncommittedDiffStats({ stats }: { stats: BranchUncommittedStatsDT
             linesDeleted={stats.linesDeleted}
             dirtyFileCount={stats.filesChanged}
           />
-        </span>
+        </button>
       </TooltipTrigger>
       <TooltipContent side="top">
         {t('graph.branchUncommittedStats', {
@@ -786,7 +806,9 @@ function refLineTrailing(
   const showPr = !!pr && prOwner.get(pullRequestKey(pr)) === gitRef;
   return (
     <>
-      {uncommitted ? <BranchUncommittedDiffStats stats={uncommitted} /> : null}
+      {uncommitted ? (
+        <BranchUncommittedDiffStats stats={uncommitted} onFocusBranch={branchMenu.onFocusBranch} />
+      ) : null}
       {sync}
       {showPr && (
         <PRBadge

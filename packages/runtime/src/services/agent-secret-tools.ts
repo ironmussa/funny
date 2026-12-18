@@ -16,11 +16,19 @@
  */
 
 import { SECRET_REQUEST_REASON_MAX_LENGTH } from '@funny/shared/contracts/secret-requests';
+import type { SecretValue } from '@funny/shared/project-secrets';
+import type { Result } from 'neverthrow';
 import { z } from 'zod';
 
 import { log } from '../lib/logger.js';
 import { isString } from '../lib/value-guards.js';
 import type { AgentToolContext, AgentToolDefinition, AgentToolResult } from './agent-mcp-http.js';
+import { loadProjectSecrets } from './agent-startup/project-secrets.js';
+import {
+  listSecretFiles,
+  secretFilesDirFor,
+  type SecretFileEntry,
+} from './agent-startup/secret-files.js';
 import {
   OLD_SERVER_REFUSAL,
   noteSecretRequestsSupport,
@@ -29,7 +37,7 @@ import { sendRemoteData } from './remote-data-channel.js';
 import type { RemoteDataRequest } from './remote-thread-data-client.js';
 
 export const SECRET_TOOL_INSTRUCTIONS =
-  'Ask for a missing credential with funny_request_secret, never in the chat.';
+  'Credentials: funny_list_secrets, then funny_request_secret (never in the chat).';
 
 /** Shown on the request card in the thread, so `secret_request:` lines stay parseable. */
 const SECRET_REQUEST_LINE = 'secret_request:';
@@ -48,11 +56,14 @@ export function secretToolDefinition(
       'Ask the user for a secret (API key, token, password) through a private card in ' +
       'this thread; the value never appears in the chat or reaches you as text. Returns ' +
       'at once: the outcome arrives later as a message, so end your turn if you cannot ' +
-      'go on without it. `delivery: "secret"` saves it ' +
-      'as a project secret, in your environment as $NAME from that message on (needs a ' +
-      'project). `delivery: "file"` writes it to "$FUNNY_SECRET_FILES_DIR/<id>" for 24 ' +
-      'hours, for one-off commands: use it as "$(cat "$FUNNY_SECRET_FILES_DIR/<id>")" ' +
-      'inside the command and never print it.',
+      'go on without it. Check funny_list_secrets first: do not ask for one you already ' +
+      'have. `delivery: "secret"` (the default) saves it as a project secret, in your ' +
+      'environment as $NAME from that message on, and in every later thread of the ' +
+      'project (needs a project): use it for any credential this or another thread may ' +
+      'use again (a cloud or deploy token, an API key). `delivery: "file"` writes it to ' +
+      '"$FUNNY_SECRET_FILES_DIR/<id>" for 24 hours, for THIS thread only (threads you ' +
+      'start do not see it): only for a one-off use, as ' +
+      '"$(cat "$FUNNY_SECRET_FILES_DIR/<id>")" inside the command, never printed.',
     schema: {
       name: z.string().min(1).max(128).describe('Environment variable name, e.g. STRIPE_API_KEY.'),
       reason: z
@@ -63,7 +74,9 @@ export function secretToolDefinition(
       delivery: z
         .enum(['secret', 'file'])
         .default('secret')
-        .describe('"secret": a project secret in your environment. "file": a file for 24 hours.'),
+        .describe(
+          '"secret": a project secret in your environment (reusable). "file": a file of this thread for 24 hours (one-off).',
+        ),
     },
     run: async (args) => {
       let response: any;
@@ -113,6 +126,9 @@ function answerOf(response: any): AgentToolResult {
       true,
     );
   }
+  if (response.existing === 'saved' || response.existing === 'delivered') {
+    return existingFileAnswer(response);
+  }
   return result(
     [
       `${SECRET_REQUEST_LINE} ${String(response.id)}`,
@@ -124,4 +140,112 @@ function answerOf(response: any): AgentToolResult {
         'not need it.',
     ].join('\n'),
   );
+}
+
+/**
+ * The user already gave this secret as a file that is still live: no card was
+ * shown, the agent is told where it is. A `saved` one is written when the
+ * agent's next turn starts (the answer's message starts it).
+ */
+function existingFileAnswer(response: any): AgentToolResult {
+  const id = String(response.id);
+  const path = `$FUNNY_SECRET_FILES_DIR/${id}`;
+  const until = isString(response.expiresAt) ? ` until ${response.expiresAt}` : '';
+  const where =
+    response.existing === 'delivered'
+      ? `It is already in the file "${path}"${until}.`
+      : `It will be in the file "${path}"${until}, written when your next turn starts: ` +
+        'if the file is not there yet and you need it to continue, end your turn.';
+  return result(
+    [
+      `${SECRET_REQUEST_LINE} ${id}`,
+      `The user already gave you ${String(response.name)}; no card was shown. ${where} ` +
+        'Read it only inside the command that needs it, for example ' +
+        `tool --token "$(cat "${path}")". Never print it, copy it or write it anywhere else.`,
+    ].join('\n'),
+  );
+}
+
+// ── funny_list_secrets ───────────────────────────────────────────
+
+/** What `funny_list_secrets` reads; tests give fixed answers. */
+export interface ListSecretsSources {
+  /** The project secrets the thread's agent receives: names and descriptions only are used. */
+  projectSecrets: (threadId: string) => Promise<Result<SecretValue[], string>>;
+  /** The thread's live secret files. */
+  secretFiles: (userId: string, threadId: string) => Promise<SecretFileEntry[]>;
+}
+
+const defaultListSources: ListSecretsSources = {
+  projectSecrets: (threadId) => loadProjectSecrets(threadId),
+  secretFiles: (userId, threadId) => listSecretFiles(secretFilesDirFor(userId, threadId)),
+};
+
+/**
+ * `funny_list_secrets`: the credentials the thread already has, by name, so
+ * the agent does not ask the owner again for one it was given (an agent asked
+ * again for a token it had as a file, after its context was summarized, and
+ * searched the system keyring for it). Never a value: a project secret's value
+ * is read with the list and dropped here.
+ */
+export function listSecretsToolDefinition(
+  ctx: AgentToolContext,
+  sources: ListSecretsSources = defaultListSources,
+): AgentToolDefinition {
+  return {
+    name: 'funny_list_secrets',
+    description:
+      'List the credentials this thread already has, by name, never their values: the ' +
+      "project's secrets (environment variables) and this thread's secret files. Call it " +
+      'before funny_request_secret, and instead of searching the system keyring or the disk.',
+    schema: {},
+    run: async () => {
+      const [secrets, files] = await Promise.all([
+        sources.projectSecrets(ctx.threadId),
+        sources.secretFiles(ctx.userId, ctx.threadId).catch((): SecretFileEntry[] => []),
+      ]);
+      log.info('funny_list_secrets', {
+        namespace: 'agent-secret-tools',
+        threadId: ctx.threadId,
+        projectSecrets: secrets.isOk() ? secrets.value.length : -1,
+        secretFiles: files.length,
+      });
+      return result(renderSecretList(secrets, files));
+    },
+  };
+}
+
+/** The list the agent reads: names, descriptions and file paths, never a value. */
+function renderSecretList(
+  secrets: Result<SecretValue[], string>,
+  files: SecretFileEntry[],
+): string {
+  const lines = [...projectSecretLines(secrets), ...secretFileLines(files)];
+  const any = (secrets.isOk() && secrets.value.length > 0) || files.length > 0;
+  if (any) lines.push('Use one of these when it fits before asking with funny_request_secret.');
+  return lines.join('\n');
+}
+
+function projectSecretLines(secrets: Result<SecretValue[], string>): string[] {
+  if (secrets.isErr()) return [`Project secrets: could not be read (${secrets.error}).`];
+  if (secrets.value.length === 0) return ['Project secrets: none.'];
+  return [
+    'Project secrets (environment variables, as $NAME):',
+    ...secrets.value.map(({ name, description }) =>
+      description ? `- ${name}: ${description}` : `- ${name}`,
+    ),
+    'One saved while this turn runs is in your environment from your next turn on.',
+  ];
+}
+
+function secretFileLines(files: SecretFileEntry[]): string[] {
+  if (files.length === 0) return ['Secret files of this thread: none.'];
+  return [
+    'Secret files of this thread (read one only inside the command that needs it, as ' +
+      '"$(cat "$FUNNY_SECRET_FILES_DIR/<id>")"; never print it):',
+    ...files.map(
+      (file) =>
+        `- ${file.name ?? '(unnamed)'}: $FUNNY_SECRET_FILES_DIR/${file.requestId} until ${file.expiresAt}`,
+    ),
+  ];
 }

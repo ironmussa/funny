@@ -517,6 +517,16 @@ async function rerunBlockedChecks(
   // Marked before the call: a refusal is not asked again on every tick.
   lastReruns.set(run.id, Date.now());
   const rerun = await w.deps.github.pullRequests.rerunBlockedChecks(pr, checks);
+  if (rerun.isOk() && rerun.value === 0) {
+    // Nothing was asked of the host: saying "re-ran" would be false.
+    log.warn('Issue factory found no workflow run to re-run for the blocked checks', {
+      namespace: 'factory',
+      runId: run.id,
+      pullRequest: pr.number,
+      checks: checks.slice(0, 20).map((check) => ({ name: check.name, url: check.url ?? null })),
+    });
+    return;
+  }
   const names = checks.map((check) => check.name).slice(0, 20);
   await (w.deps.activities ?? serverActivities).recordServerActivity(
     {

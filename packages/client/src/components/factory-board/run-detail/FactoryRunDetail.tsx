@@ -42,6 +42,7 @@ import {
   plainFactoryReason,
 } from '../run-dependencies';
 import { factoryRunWaitingText } from '../run-waiting';
+import { RunMergeCheck } from './RunMergeCheck';
 import { RunSpec, hasFactoryRunSpec } from './RunSpec';
 import { RunTimeline } from './RunTimeline';
 import { DetailSection, RunReviews, RunRiskCi, RunThreads, RunTriage } from './sections';
@@ -374,6 +375,7 @@ function FactoryRunDetailBody({
     <div className="flex flex-col gap-4">
       <RunHeader run={run} projectName={projectName} />
       <RunOutcome run={run} dependencies={dependencies} onSelect={onSelect} />
+      <RunMergeCheck run={run} />
       <RunBranches run={run} />
       <RunGates run={run} />
       <RunDetailTabs run={run} />

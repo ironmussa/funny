@@ -7,6 +7,7 @@
 import { beforeEach, describe, expect, spyOn, test } from 'bun:test';
 
 import {
+  SECRET_FILE_TTL_MS,
   SECRET_REQUEST_MAX_PENDING_PER_THREAD,
   SECRET_REQUEST_TTL_MS,
 } from '@funny/shared/contracts/secret-requests';
@@ -18,6 +19,8 @@ import { createProjectSecretsService } from '../../services/project-secrets.js';
 import { nextSecretRequestState } from '../../services/secret-requests/machine.js';
 import {
   createSecretRequestsService,
+  fileExpiresAt,
+  isExistingFile,
   outcomeFollowUp,
 } from '../../services/secret-requests/service.js';
 import { createTestDb, seedProject, seedProjectMember, seedThread } from '../helpers/test-db.js';
@@ -187,6 +190,69 @@ describe('asking', () => {
     (await svc.decline('alice', 't1', row.id))._unsafeUnwrap();
     const again = (await ask(svc))._unsafeUnwrap();
     expect(again.id).not.toBe(row.id);
+  });
+});
+
+describe('asking again for a file the owner already gave', () => {
+  const takeAll = (svc: ReturnType<typeof service>) =>
+    svc.takeFiles({ threadId: 't1', runnerId: 'runner-alice', runnerOwnerId: 'alice' });
+
+  test('a live file on disk answers with that request, and no card', async () => {
+    const svc = service();
+    const row = (await ask(svc, { delivery: 'file' }))._unsafeUnwrap();
+    await svc.answer('alice', { threadId: 't1', requestId: row.id, value: VALUE });
+    (await takeAll(svc))._unsafeUnwrap();
+
+    now = new Date(now.getTime() + 60 * 60 * 1000);
+    const again = (await ask(svc, { delivery: 'file', reason: 'lost it' }))._unsafeUnwrap();
+
+    expect(again.id).toBe(row.id);
+    expect(isExistingFile(again)).toBe(true);
+    expect(again.state).toBe('delivered');
+    expect(fileExpiresAt(again)).toBe(
+      new Date(new Date(again.deliveredAt!).getTime() + SECRET_FILE_TTL_MS).toISOString(),
+    );
+    const rows = testDb.db.select().from(secretRequests).all();
+    expect(rows).toHaveLength(1);
+    expect(rows.filter((r) => r.state === 'pending')).toHaveLength(0);
+  });
+
+  test('an answer the runner has not taken yet is reused too', async () => {
+    const svc = service();
+    const row = (await ask(svc, { delivery: 'file' }))._unsafeUnwrap();
+    await svc.answer('alice', { threadId: 't1', requestId: row.id, value: VALUE });
+
+    const again = (await ask(svc, { delivery: 'file' }))._unsafeUnwrap();
+    expect(again.id).toBe(row.id);
+    expect(again.state).toBe('saved');
+    expect(isExistingFile(again)).toBe(true);
+  });
+
+  test('a file past its lifetime makes a new request', async () => {
+    const svc = service();
+    const row = (await ask(svc, { delivery: 'file' }))._unsafeUnwrap();
+    await svc.answer('alice', { threadId: 't1', requestId: row.id, value: VALUE });
+    (await takeAll(svc))._unsafeUnwrap();
+
+    now = new Date(now.getTime() + SECRET_FILE_TTL_MS + 1000);
+    const again = (await ask(svc, { delivery: 'file' }))._unsafeUnwrap();
+    expect(again.id).not.toBe(row.id);
+    expect(again.state).toBe('pending');
+    expect(isExistingFile(again)).toBe(false);
+  });
+
+  test('a `secret` delivery, or another thread, never reuses the file', async () => {
+    seedThread(testDb.db, { id: 't2', projectId: 'p1', userId: 'alice' });
+    const svc = service();
+    const row = (await ask(svc, { delivery: 'file' }))._unsafeUnwrap();
+    await svc.answer('alice', { threadId: 't1', requestId: row.id, value: VALUE });
+
+    const asSecret = (await ask(svc, { delivery: 'secret' }))._unsafeUnwrap();
+    expect(asSecret.id).not.toBe(row.id);
+    expect(asSecret.state).toBe('pending');
+    const elsewhere = (await ask(svc, { threadId: 't2', delivery: 'file' }))._unsafeUnwrap();
+    expect(elsewhere.id).not.toBe(row.id);
+    expect(elsewhere.state).toBe('pending');
   });
 });
 

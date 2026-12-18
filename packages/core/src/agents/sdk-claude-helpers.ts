@@ -6,6 +6,7 @@
  */
 
 import type { EffortLevel, SDKMessage } from '@anthropic-ai/claude-agent-sdk';
+import { isSensitiveEnvVar, scrubSensitiveEnv } from '@funny/shared/lib/child-env';
 
 import type { CLIMessage } from './types.js';
 
@@ -166,4 +167,28 @@ export function toUserMessage(sdkMsg: SDKMessage): CLIMessage | null {
     type: 'user',
     message: { ...raw.message, content },
   };
+}
+
+/**
+ * The environment of the Claude Code child process, from the one the SDK hands
+ * to the spawn hook. The SDK may have merged `process.env` back in, so funny's
+ * infrastructure secrets are scrubbed again (security M8) and the nested-session
+ * markers dropped. A variable funny delivered on purpose (`delivered`: the
+ * launch plan's env, project secrets included) is then put back when the scrub
+ * removed it: a project secret named `DATABASE_URL` or `RAILWAY_API_TOKEN` is
+ * the user's own value, not the runner's.
+ */
+export function claudeSpawnEnv(
+  sdkEnv: Record<string, string | undefined>,
+  delivered: Record<string, string | undefined> | undefined,
+): Record<string, string | undefined> {
+  const {
+    CLAUDECODE: _claudeCode,
+    CLAUDE_CODE_ENTRY_POINT: _entryPoint,
+    ...env
+  } = scrubSensitiveEnv(sdkEnv);
+  for (const [name, value] of Object.entries(delivered ?? {})) {
+    if (value !== undefined && isSensitiveEnvVar(name)) env[name] = value;
+  }
+  return env;
 }

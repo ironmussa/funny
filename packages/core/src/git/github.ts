@@ -344,6 +344,89 @@ export function listRepoPRs(
   });
 }
 
+const GH_PR_BATCH_SCHEMA = z.object({
+  data: z.object({
+    repository: z.record(
+      z.string(),
+      z.object({
+        nodes: z.array(
+          z.object({
+            number: z.number(),
+            url: z.string(),
+            state: z.string().optional(),
+            headRefName: z.string().optional(),
+          }),
+        ),
+      }),
+    ),
+  }),
+});
+
+/** The GraphQL query {@link lookupPRsForBranches} sends for `count` branches. */
+function prBatchQuery(count: number): string {
+  const vars = Array.from({ length: count }, (_, i) => `$b${i}:String!`).join(',');
+  const fields = Array.from(
+    { length: count },
+    (_, i) =>
+      `b${i}:pullRequests(headRefName:$b${i},first:1,states:[OPEN,CLOSED,MERGED],` +
+      `orderBy:{field:CREATED_AT,direction:DESC}){nodes{number url state headRefName}}`,
+  ).join(' ');
+  return `query($owner:String!,$name:String!,${vars}){repository(owner:$owner,name:$name){${fields}}}`;
+}
+
+/**
+ * Parse the answer of {@link prBatchQuery}: each branch's newest PR, `null` when
+ * it has none. A branch missing from the answer makes the whole answer a failure.
+ */
+function parsePRBatch(
+  stdout: string,
+  branches: readonly string[],
+): ResultAsync<Map<string, BranchPRInfo | null>, DomainError> {
+  if (!stdout.trim()) return errAsync(internal('gh api graphql returned no output'));
+  const parsed = parseStoredJson(GH_PR_BATCH_SCHEMA, stdout, 'gh api graphql');
+  if (!parsed.ok) return errAsync(internal(parsed.error));
+  const repository = parsed.value.data.repository;
+  const answers = new Map<string, BranchPRInfo | null>();
+  for (const [i, branch] of branches.entries()) {
+    const field = repository[`b${i}`];
+    if (!field) return errAsync(internal(`gh api graphql: no answer for branch ${branch}`));
+    const expectedHeadRef = branchHeadRefName(branch);
+    const pr = field.nodes.find((candidate) => candidate.headRefName === expectedHeadRef);
+    answers.set(branch, pr ? toBranchPRInfo(pr) : null);
+  }
+  return okAsync(answers);
+}
+
+/**
+ * The PR of each branch, like {@link lookupPRForBranch}, in ONE GraphQL call
+ * (`gh api graphql`, one aliased `pullRequests(headRefName:)` per branch)
+ * instead of one `gh pr list --head` process per branch. Branch names travel
+ * as GraphQL variables, never inside the query text. Any failure fails the
+ * whole batch: callers must not cache it as "no PR". `onStart` is called when
+ * the `gh` process starts, after any wait for a place in the process pool.
+ */
+export function lookupPRsForBranches(
+  cwd: string,
+  branches: readonly string[],
+  env?: Record<string, string>,
+  onStart?: () => void,
+): ResultAsync<Map<string, BranchPRInfo | null>, DomainError> {
+  if (branches.length === 0) return okAsync(new Map());
+  const args = ['api', 'graphql', '-F', 'owner={owner}', '-F', 'name={repo}'];
+  for (const [i, branch] of branches.entries())
+    args.push('-f', `b${i}=${branchHeadRefName(branch)}`);
+  args.push('-f', `query=${prBatchQuery(branches.length)}`);
+  return ResultAsync.fromPromise(
+    execute('gh', args, { cwd, timeout: 15_000, reject: false, env, onStart }),
+    (error) => internal(`gh api graphql failed: ${String(error)}`),
+  ).andThen((result) => {
+    if (result.exitCode !== 0) {
+      return errAsync(processError('gh api graphql failed', result.exitCode, result.stderr));
+    }
+    return parsePRBatch(result.stdout, branches);
+  });
+}
+
 /** {@link lookupPRForBranch} with failures reported as "no PR". */
 export async function getPRForBranch(
   cwd: string,

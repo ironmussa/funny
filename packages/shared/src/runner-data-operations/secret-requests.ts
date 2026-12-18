@@ -29,13 +29,23 @@ export const SECRET_REQUEST_OPERATIONS = [
     sandbox: 'allowed',
     persistent: false,
     input: z.object({ threadId: id, name: text, reason: text, delivery: text }),
-    output:
-      returns<
-        AgentToolAnswer<
-          'data:secret_request_create_response',
-          { id: string; name: string; delivery: string; expiresAt: string }
-        >
-      >(),
+    output: returns<
+      AgentToolAnswer<
+        'data:secret_request_create_response',
+        {
+          id: string;
+          name: string;
+          delivery: string;
+          expiresAt: string;
+          /**
+           * Set when the answer is a live `file` the owner already gave
+           * (`saved`: written at the next start; `delivered`: on disk), not a
+           * new card. `expiresAt` is then the file's.
+           */
+          existing?: 'saved' | 'delivered';
+        }
+      >
+    >(),
     toWire: (input) => ({
       threadId: input.threadId,
       name: input.name,

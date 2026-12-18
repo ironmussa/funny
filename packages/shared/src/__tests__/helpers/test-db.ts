@@ -64,6 +64,7 @@ export function createTestDb() {
       user_id TEXT NOT NULL DEFAULT '',
       is_scratch INTEGER NOT NULL DEFAULT 0,
       read_only INTEGER NOT NULL DEFAULT 0,
+      tool_policy TEXT,
       created_by TEXT,
       title TEXT NOT NULL,
       mode TEXT NOT NULL,

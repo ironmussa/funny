@@ -6,6 +6,7 @@ import { okAsync } from 'neverthrow';
 import type { ReactElement } from 'react';
 import { MemoryRouter } from 'react-router-dom';
 
+import { ThreadCommandsDock } from '@/components/thread/CommandWaiting';
 import { MessageStreamStatusTail } from '@/components/thread/MessageStreamStatusTail';
 import { TooltipProvider } from '@/components/ui/tooltip';
 import { seedBackgroundActivity } from '@/data/background/testing';
@@ -427,6 +428,7 @@ describe('a thread whose background command is still running', () => {
     render(
       <MemoryRouter>
         <MessageStreamStatusTail {...baseProps} status={status} copyThreadId="thread-1" />
+        <ThreadCommandsDock threadId="thread-1" />
       </MemoryRouter>,
     );
     return () => {
@@ -449,6 +451,7 @@ describe('a thread whose background command is still running', () => {
             isRunning
             copyThreadId="thread-1"
           />
+          <ThreadCommandsDock threadId="thread-1" />
         </MemoryRouter>,
       );
       expect(screen.getByText('thread.agentWorking')).toBeInTheDocument();
@@ -474,6 +477,7 @@ describe('a thread whose background command is still running', () => {
             isRunning
             copyThreadId="thread-1"
           />
+          <ThreadCommandsDock threadId="thread-1" />
         </MemoryRouter>,
       );
       expect(screen.getByText('thread.agentWorking')).toBeInTheDocument();
@@ -500,6 +504,7 @@ describe('a thread whose background command is still running', () => {
             isRunning
             copyThreadId="thread-1"
           />
+          <ThreadCommandsDock threadId="thread-1" />
         </MemoryRouter>,
       );
       expect(screen.getByTestId('command-waiting-job-1')).toBeInTheDocument();
@@ -530,6 +535,7 @@ describe('a thread whose background command is still running', () => {
             copyThreadId="thread-1"
             turnStartedAt="2026-12-09T18:27:30.000Z"
           />
+          <ThreadCommandsDock threadId="thread-1" />
         </MemoryRouter>,
       );
       // The first timer is the agent's line; a command's own line may follow it.
@@ -550,10 +556,12 @@ describe('a thread whose background command is still running', () => {
       render(
         <MemoryRouter>
           <MessageStreamStatusTail {...baseProps} status="completed" copyThreadId="thread-1" />
+          <ThreadCommandsDock threadId="thread-1" />
         </MemoryRouter>,
       );
       expect(screen.queryByText('thread.agentWorking')).toBeNull();
-      expect(screen.queryByTestId('command-waiting')).toBeNull();
+      // It still runs, so its card stays at the end of the thread.
+      expect(screen.getByTestId('command-waiting')).toBeTruthy();
     } finally {
       reads.mockRestore();
       seedBackgroundActivity({});

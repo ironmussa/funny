@@ -18,6 +18,7 @@ import { createTestDb } from './helpers/test-db.js';
 describe('split shared entry points keep their exports', () => {
   test('@funny/shared (types.ts)', () => {
     expect(Object.keys(types).sort()).toEqual([
+      'AUTO_CONTINUE_MESSAGE_AUTHOR',
       'AUTO_RESUME_MESSAGE_AUTHOR',
       'BUILTIN_AGENT_TEMPLATES',
       'DEEPAGENT_TOOLS',
@@ -72,6 +73,7 @@ describe('split shared entry points keep their exports', () => {
       'getProviderResourceDescriptor',
       'isErrorDiagnostic',
       'isRunnerAgentEventType',
+      'isRunnerPromptAuthor',
       'latestSessionChanges',
       'negotiateConnectorProtocol',
       'relativizePath',
@@ -202,6 +204,7 @@ describe('split shared entry points keep their exports', () => {
       'factoryGateOutcomes',
       'factoryIncidents',
       'factoryLanes',
+      'factoryMergeChecks',
       'factoryPrComments',
       'factoryRuns',
       'factoryScores',

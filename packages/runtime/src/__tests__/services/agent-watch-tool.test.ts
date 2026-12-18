@@ -33,6 +33,8 @@ mock.module('../../services/agent-job-manager.js', () => ({
 }));
 mock.module('../../services/agent-watcher-manager.js', () => ({ createOrReschedule: vi.fn() }));
 
+import { toolPolicyDenial } from '@funny/shared/tool-policy';
+
 import { funnyInstructions, watchToolDefinitions } from '../../services/agent-watch-tool.js';
 import { unmockedExport } from '../helpers/unmocked-export.js';
 
@@ -309,6 +311,63 @@ describe('the funny server instructions', () => {
     ]) {
       expect(listed).toContain(name);
     }
+  });
+
+  // openspec agent-tool-policy: what an orchestrator's grant lists.
+  describe('for an orchestrator (commandTools, automationTools and secretRequests off)', () => {
+    const orchestrator = {
+      ...base,
+      commandTools: false,
+      automationTools: false,
+      secretRequests: false,
+    };
+
+    test('lists the thread, watcher and factory tools, and nothing the policy refuses', () => {
+      const names = watchToolDefinitions(orchestrator).map((tool) => tool.name);
+      expect(names).toEqual(
+        expect.arrayContaining([
+          'funny_spawn_thread',
+          'funny_read_thread',
+          'funny_thread_changes',
+          'funny_search_threads',
+          'funny_send_to_thread',
+          'funny_thread_set_stage',
+          'funny_watch',
+          'funny_factory_runs',
+          'funny_list_secrets',
+        ]),
+      );
+      for (const name of names) {
+        expect(`${name}: ${toolPolicyDenial('orchestrator', `mcp__funny__${name}`)}`).toBe(
+          `${name}: null`,
+        );
+      }
+      for (const refused of [
+        'funny_run_command',
+        'funny_stop_command',
+        'funny_run_checks',
+        'funny_move_to_worktree',
+        'funny_request_secret',
+        'funny_automation_create',
+      ]) {
+        expect(names).not.toContain(refused);
+      }
+    });
+
+    test('a default thread still lists the command tools', () => {
+      const names = watchToolDefinitions(base).map((tool) => tool.name);
+      expect(names).toEqual(
+        expect.arrayContaining(['funny_run_command', 'funny_run_checks', 'funny_move_to_worktree']),
+      );
+    });
+
+    test('its instructions name no tool it is not listed', () => {
+      const text = funnyInstructions(orchestrator);
+      expect(text).not.toMatch(
+        /funny_run_command|funny_run_checks|funny_move_to_worktree|funny_request_secret|funny_automation/,
+      );
+      expect(text).toContain('funny_read_thread');
+    });
   });
 
   test('keep the rules no tool description carries', () => {

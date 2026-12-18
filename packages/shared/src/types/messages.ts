@@ -67,6 +67,24 @@ export interface Message {
  */
 export const AUTO_RESUME_MESSAGE_AUTHOR = 'funny:auto-resume';
 
+/**
+ * `Message.author` of the prompt the runner sends on its own when a turn ended
+ * at the agent's maximum number of turns: the run goes on in the same session.
+ */
+export const AUTO_CONTINUE_MESSAGE_AUTHOR = 'funny:auto-continue';
+
+/** The runner's own prompts, which the user did not write: shown as a divider. */
+export type RunnerPromptAuthor =
+  | typeof AUTO_RESUME_MESSAGE_AUTHOR
+  | typeof AUTO_CONTINUE_MESSAGE_AUTHOR;
+
+/** Whether a message's author is the runner itself (a resume or a continuation). */
+export function isRunnerPromptAuthor(
+  author: string | null | undefined,
+): author is RunnerPromptAuthor {
+  return author === AUTO_RESUME_MESSAGE_AUTHOR || author === AUTO_CONTINUE_MESSAGE_AUTHOR;
+}
+
 // ─── Thread with Messages ────────────────────────────────
 
 export interface ThreadWithMessages extends Thread {

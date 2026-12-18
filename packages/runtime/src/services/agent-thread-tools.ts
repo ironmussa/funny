@@ -291,7 +291,9 @@ function sendToThreadTool(ctx: AgentToolContext, request: RemoteDataRequest): Ag
       "Send a message to ANOTHER of your owner's threads, by id or funny link " +
       '(…/threads/<id>), to ask its agent to do something. By default the message ' +
       'is HELD in that thread until your owner sends or discards it; a thread your ' +
-      'owner set to take messages directly receives it at once. Delivered, it starts ' +
+      'owner set to take messages directly receives it at once, and so do a thread ' +
+      'you started with funny_spawn_thread and the thread that started you. ' +
+      'Delivered, it starts ' +
       'a turn there (or waits for the running one) under that thread’s own model and ' +
       'permissions, and is shown as sent by this thread. It does not wait for an ' +
       'answer: read the thread later with funny_read_thread. Only your owner’s own ' +

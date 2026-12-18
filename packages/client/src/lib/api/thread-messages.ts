@@ -8,6 +8,7 @@ import { trpc, trpcCall } from './_trpc';
 const procedures = trpc.threadMessages;
 
 export const threadMessagesApi = {
+  listHeldThreads: () => trpcCall(() => procedures.listHeldThreads.query()),
   listHeld: (threadId: string) => trpcCall(() => procedures.listHeld.query({ id: threadId })),
   send: (threadId: string, messageId: string) =>
     trpcCall(() => procedures.send.mutate({ id: threadId, messageId })),

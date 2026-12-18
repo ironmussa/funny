@@ -1,14 +1,15 @@
 import type { Job } from '@funny/shared';
 import { jobHoldsThread } from '@funny/shared/job-kinds';
-import { SkipForward, SquareTerminal } from 'lucide-react';
+import { SkipForward, Square, SquareTerminal } from 'lucide-react';
 import { useMemo } from 'react';
 import { useTranslation } from 'react-i18next';
 
 import { TooltipIconButton } from '@/components/ui/tooltip-icon-button';
-import { releaseJob } from '@/data/background/actions';
+import { cancelJob, releaseJob } from '@/data/background/actions';
 import { useJobLastLine, useThreadJobsById } from '@/data/background/hooks';
 import { useTerminalScope } from '@/hooks/use-terminal-scope';
 import { openJobLogTerminal } from '@/lib/open-terminal-tab';
+import { cn } from '@/lib/utils';
 import { selectHoldingJobsForThread, selectRunningJobsForThread } from '@/lib/watcher-utils';
 
 import { CommandCard } from '../tool-cards/CommandCard';
@@ -29,18 +30,17 @@ export function useRunningThreadJobs(threadId: string | undefined): Job[] {
 }
 
 /**
- * The thread's running commands shown at the end of its conversation: the
- * holding ones and the agent's own background tasks (`agent_task`, a Bash
- * with `run_in_background`), whose card in the stream scrolls away. Services
- * are left out, as everywhere the thread's work is shown.
+ * The thread's running commands shown above its composer: the
+ * holding ones, the agent's own background tasks (`agent_task`, a Bash with
+ * `run_in_background`), whose card in the stream scrolls away, and services.
+ * A service does not make the thread work (`useRunningThreadJobs`), but it
+ * still runs: a command the user stopped waiting for becomes one, and its card
+ * must not go while its process lives.
  */
-export function useShownThreadJobs(threadId: string | undefined): Job[] {
+function useShownThreadJobs(threadId: string | undefined): Job[] {
   const jobsById = useThreadJobsById(threadId ?? '');
   return useMemo(
-    () =>
-      threadId
-        ? selectRunningJobsForThread(jobsById, threadId).filter((job) => job.kind !== 'service')
-        : [],
+    () => (threadId ? selectRunningJobsForThread(jobsById, threadId) : []),
     [jobsById, threadId],
   );
 }
@@ -53,12 +53,36 @@ export function useShownThreadJobs(threadId: string | undefined): Job[] {
  * command with that output when expanded, plus a way to its whole output. The
  * agent is asleep meanwhile, so this card is all the user sees of the command.
  */
-export function CommandWaiting({ jobs }: { jobs: Job[] }) {
+function CommandWaiting({ jobs }: { jobs: Job[] }) {
   return (
     <div className="flex flex-col gap-1" data-testid="command-waiting">
       {jobs.map((job) => (
         <JobWaitingCard key={job.id} job={job} />
       ))}
+    </div>
+  );
+}
+
+/**
+ * The thread's running commands, pinned above the composer: in the stream they
+ * scrolled away with the conversation, and a command that runs for minutes was
+ * out of sight when the user went back to read. Nothing without a running one.
+ */
+export function ThreadCommandsDock({
+  threadId,
+  compact,
+}: {
+  threadId: string | undefined;
+  compact?: boolean;
+}) {
+  const jobs = useShownThreadJobs(threadId);
+  if (jobs.length === 0) return null;
+  return (
+    <div
+      className={cn('mx-auto w-full max-w-3xl min-w-0 pb-1', compact ? 'px-2' : 'px-4')}
+      data-testid="thread-commands-dock"
+    >
+      <CommandWaiting jobs={jobs} />
     </div>
   );
 }
@@ -106,6 +130,15 @@ function JobWaitingCard({ job }: { job: Job }) {
               <SkipForward className="icon-xs" />
             </TooltipIconButton>
           )}
+          {/* Ends the process itself, like Stop in the activity panel. */}
+          <TooltipIconButton
+            tooltip={t('thread.stopRunningCommand')}
+            aria-label={t('thread.stopRunningCommand')}
+            onClick={() => void cancelJob(job.id)}
+            data-testid={`command-waiting-stop-${job.id}`}
+          >
+            <Square className="icon-xs" />
+          </TooltipIconButton>
         </>
       }
     />

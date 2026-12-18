@@ -37,6 +37,7 @@ function setup() {
           : null,
     },
     threadMessages: {
+      listHeldThreads: async (userId) => (calls.push(`held-threads ${userId}`), ok(['t1'])),
       listHeld: async (userId, threadId) => (calls.push(`list ${userId} ${threadId}`), ok([held])),
       send: async (userId, threadId, messageId) => (
         calls.push(`send ${userId} ${threadId} ${messageId}`),
@@ -53,7 +54,10 @@ function setup() {
     },
   });
   const call = async (userId: string, path: string, input: unknown, method = 'POST') => {
-    const qs = method === 'GET' ? `?input=${encodeURIComponent(JSON.stringify(input))}` : '';
+    const qs =
+      method === 'GET' && input !== undefined
+        ? `?input=${encodeURIComponent(JSON.stringify(input))}`
+        : '';
     const res = await fetchRequestHandler({
       endpoint: '/trpc',
       router: testRouter,
@@ -97,5 +101,12 @@ describe('threadMessages router', () => {
       expect({ path, status: res.status }).toEqual({ path, status: 404 });
     }
     expect(calls).toEqual([]);
+  });
+
+  test("lists the caller's own threads with held messages", async () => {
+    const { call, calls } = setup();
+    const res = await call('sharee', 'listHeldThreads', undefined, 'GET');
+    expect(res.status).toBe(200);
+    expect(calls).toEqual(['held-threads sharee']);
   });
 });

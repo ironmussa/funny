@@ -15,7 +15,6 @@ mock.module('@/lib/api/profile', async () => {
 });
 
 import {
-  deriveToolLists,
   ALL_STANDARD_TOOLS,
   TOOL_LABELS,
   editorLabels,
@@ -33,59 +32,6 @@ describe('SettingsStore', () => {
       ),
     });
     vi.clearAllMocks();
-  });
-
-  // ── deriveToolLists ──────────────────────────────────────────────
-
-  describe('deriveToolLists', () => {
-    test('with all allow returns all in allowedTools', () => {
-      const permissions: Record<string, ToolPermission> = Object.fromEntries(
-        ALL_STANDARD_TOOLS.map((tool): [string, ToolPermission] => [tool, 'allow']),
-      );
-
-      const { allowedTools, disallowedTools } = deriveToolLists(permissions);
-
-      expect(allowedTools).toEqual([...ALL_STANDARD_TOOLS]);
-      expect(disallowedTools).toEqual([]);
-    });
-
-    test('with all deny returns all in disallowedTools', () => {
-      const permissions: Record<string, ToolPermission> = Object.fromEntries(
-        ALL_STANDARD_TOOLS.map((tool): [string, ToolPermission] => [tool, 'deny']),
-      );
-
-      const { allowedTools, disallowedTools } = deriveToolLists(permissions);
-
-      expect(allowedTools).toEqual([]);
-      expect(disallowedTools).toEqual([...ALL_STANDARD_TOOLS]);
-    });
-
-    test('with ask puts tool in neither list', () => {
-      const permissions: Record<string, ToolPermission> = {
-        Read: 'ask',
-        Edit: 'ask',
-      };
-
-      const { allowedTools, disallowedTools } = deriveToolLists(permissions);
-
-      expect(allowedTools).toEqual([]);
-      expect(disallowedTools).toEqual([]);
-    });
-
-    test('with mixed permissions sorts tools correctly', () => {
-      const permissions: Record<string, ToolPermission> = {
-        Read: 'allow',
-        Edit: 'deny',
-        Write: 'ask',
-        Bash: 'allow',
-        Glob: 'deny',
-      };
-
-      const { allowedTools, disallowedTools } = deriveToolLists(permissions);
-
-      expect(allowedTools).toEqual(['Read', 'Bash']);
-      expect(disallowedTools).toEqual(['Edit', 'Glob']);
-    });
   });
 
   // ── Constants ────────────────────────────────────────────────────

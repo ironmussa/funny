@@ -12,6 +12,7 @@ import type {
   ContextBreakdown,
   WSAgentActivityData,
 } from '@funny/shared';
+import type { ToolPolicyId } from '@funny/shared/tool-policy';
 
 import type { McpServerMap } from './mcp-server-map.js';
 import type { AgentNetworkPolicy } from './network-policy.js';
@@ -225,6 +226,12 @@ export interface ClaudeProcessOptions {
   model?: string;
   allowedTools?: string[];
   disallowedTools?: string[];
+  /**
+   * The thread's tool policy (openspec `agent-tool-policy`). The pre-tool hook
+   * refuses what it refuses before any saved rule or permission mode, for the
+   * agent and its sub-agents. Only Claude enforces it.
+   */
+  toolPolicy?: ToolPolicyId;
   maxTurns?: number;
   sessionId?: string;
   permissionMode?: string;

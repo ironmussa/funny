@@ -26,7 +26,6 @@ import { stageConfig } from '@/lib/thread-utils';
 import { buildPath } from '@/lib/url';
 import { resolveThreadBranch } from '@/lib/utils';
 import { whilePending } from '@/lib/while-pending';
-import { useSettingsStore } from '@/stores/settings-store';
 import { useThreadStore } from '@/stores/thread-store';
 
 interface KanbanViewProps {
@@ -164,7 +163,6 @@ function useFadingHighlight(initialId: string | undefined) {
 /** The new-thread prompt that slides up over the board, in a column's stage. */
 function useSlideUpThread(ref: Ref<KanbanViewHandle> | undefined, t: Translate) {
   const loadThreadsForProject = useThreadStore((s) => s.loadThreadsForProject);
-  const toolPermissions = useSettingsStore((s) => s.toolPermissions);
   const [open, setOpen] = useState(false);
   const [projectId, setProjectId] = useState<string | undefined>(undefined);
   const [stage, setStage] = useState<ThreadStage>('backlog');
@@ -186,7 +184,6 @@ function useSlideUpThread(ref: Ref<KanbanViewHandle> | undefined, t: Translate) 
   const { creating, createThread: handlePromptSubmit } = useThreadCreation({
     projectId: projectId ?? null,
     defaultThreadMode,
-    toolPermissions,
     forceIdle: stage === 'backlog' || stage === 'planning',
     stage: stage === 'planning' ? 'planning' : undefined,
     onSuccess: async (_threadId, _kind, thread) => {

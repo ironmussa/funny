@@ -27,6 +27,7 @@ export {
   toView,
 } from './factory-runs-model.js';
 export { stepTimingsFor } from './factory-step-timings.js';
+export { backfillEndedRunCosts, liveRunCost, threadCostsOf } from './factory-run-cost.js';
 export { finishRoleThreadStage } from './factory-thread-stage.js';
 export type { FactoryRunScope, FactoryThreadMode, IssueRunScope } from './factory-run-scope.js';
 export type { FactoryRunControlError, KeptWorktree } from './factory-run-control-error.js';
@@ -38,7 +39,12 @@ export {
   type PrCommentRecord,
   type PrCommentsRepository,
 } from './factory-pr-comments.js';
-export { noteGateOutcome, noteGateResolution, type GateDecision } from './factory-gate-outcomes.js';
+export {
+  noteGateOutcome,
+  noteGateResolution,
+  readGateOutcomesForRuns,
+  type GateDecision,
+} from './factory-gate-outcomes.js';
 export type { GateEvent } from './factory-gate-resolution.js';
 export {
   createAccountPausesRepository,

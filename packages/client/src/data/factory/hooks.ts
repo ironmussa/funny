@@ -16,7 +16,8 @@ import type {
   FactoryTrigger,
 } from '@funny/shared/contracts/factory';
 import type { FactoryGateAnswer } from '@funny/shared/contracts/factory-gates';
-import type { FactoryOutcomesWindow } from '@funny/shared/contracts/factory-outcomes';
+import type { FactoryOutcomePeriod } from '@funny/shared/contracts/factory-outcome-periods';
+import type { FactoryOutcomesSelection } from '@funny/shared/contracts/factory-outcomes';
 
 import { hasLaterRunOfIssue, latestLaterRunOfIssue } from '@/lib/thread-activity';
 
@@ -26,6 +27,7 @@ import {
   factoryApprovalRequestsQuery,
   NO_FACTORY_APPROVAL_REQUESTS,
   NO_FACTORY_OUTCOMES,
+  NO_FACTORY_OUTCOME_SERIES,
   NO_FACTORY_SETTINGS,
   NO_ACTIVE_FACTORY_RUNS,
   NO_PROJECT_FACTORY_RUNS,
@@ -37,6 +39,7 @@ import {
   factoryGatesQuery,
   factoryIssuelessFlowQuery,
   factoryLanesQuery,
+  factoryOutcomeSeriesQuery,
   factoryOutcomesQuery,
   factoryTriggersQuery,
   factoryQueueLanesQuery,
@@ -69,10 +72,26 @@ export function useFactoryRuns(projectId: string): FactoryRun[] | undefined {
 /** Outcome breakdown for one project's factory over a rolling window. */
 export function useFactoryOutcomes(
   projectId: string | undefined,
-  windowDays: FactoryOutcomesWindow,
+  selection: FactoryOutcomesSelection,
 ) {
   const query = useDataQuery(
-    projectId ? factoryOutcomesQuery(projectId, windowDays) : NO_FACTORY_OUTCOMES,
+    projectId ? factoryOutcomesQuery(projectId, selection) : NO_FACTORY_OUTCOMES,
+  );
+  return {
+    data: projectId ? query.data : undefined,
+    isLoading: Boolean(projectId) && query.isLoading,
+    isError: Boolean(projectId) && query.isError,
+  };
+}
+
+/** The factory's figures per week or month (openspec factory-outcomes-over-time). */
+export function useFactoryOutcomeSeries(
+  projectId: string | undefined,
+  period: FactoryOutcomePeriod,
+  count: number,
+) {
+  const query = useDataQuery(
+    projectId ? factoryOutcomeSeriesQuery(projectId, period, count) : NO_FACTORY_OUTCOME_SERIES,
   );
   return {
     data: projectId ? query.data : undefined,

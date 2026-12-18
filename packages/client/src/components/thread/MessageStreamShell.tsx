@@ -6,6 +6,7 @@ import { REVEAL_SCROLLER_ATTR } from '@/components/live-columns/use-grid-offscre
 import { LoadingState } from '@/components/ui/loading-state';
 import { cn } from '@/lib/utils';
 
+import { ThreadCommandsDock } from './CommandWaiting';
 import { TrailingFactoryCards } from './FactoryTimelineCards';
 import type { MessageStreamProps } from './message-stream-types';
 import { MessageStreamStatusTail } from './MessageStreamStatusTail';
@@ -201,6 +202,8 @@ export function MessageStreamShell({
             {t('thread.scrollToBottom', 'Scroll to bottom')}
           </button>
         </div>
+        {/* Running commands stay in sight while the conversation scrolls. */}
+        <ThreadCommandsDock threadId={copyThreadId} compact={compact} />
         {footer}
       </div>
     </div>

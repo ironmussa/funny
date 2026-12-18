@@ -30,6 +30,15 @@ export const NO_HELD_THREAD_MESSAGES = {
   enabled: false,
 };
 
+const HELD_THREADS_KEY = ['thread-messages', 'held-threads'] as const;
+
+/** The session user's threads that have a held message: one request for the whole thread list. */
+export const heldThreadIdsQuery = {
+  queryKey: HELD_THREADS_KEY,
+  queryFn: (): Promise<string[]> => unwrapResult(threadMessagesApi.listHeldThreads()),
+  staleTime: 60_000,
+};
+
 /** Read the thread's held messages again (a realtime event said they changed). */
 export function refreshHeldThreadMessages(
   threadId: string,
@@ -37,6 +46,7 @@ export function refreshHeldThreadMessages(
 ): void {
   if (layer.disposed) return;
   void layer.queryClient.invalidateQueries({ queryKey: heldKey(threadId) });
+  void layer.queryClient.invalidateQueries({ queryKey: HELD_THREADS_KEY });
 }
 
 /** Record the server's answer for one message: a decided one leaves the held list. */
@@ -50,6 +60,7 @@ export function writeThreadMessage(
     if (message.state !== 'held') return held.filter((m) => m.id !== message.id);
     return held.map((m) => (m.id === message.id ? message : m));
   });
+  void layer.queryClient.invalidateQueries({ queryKey: HELD_THREADS_KEY });
 }
 
 /** A `thread:message_held` / `thread:message_decided` event for `threadId`. */

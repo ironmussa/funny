@@ -1,7 +1,7 @@
 import type { AgentProvider } from '@funny/shared';
 
 import type { RuntimeThreadRecord } from '../server-interfaces.js';
-import { isReadOnlyThread } from '../thread-context.js';
+import { isReadOnlyThread, offersBrowser, offersProjectMcp } from '../thread-context.js';
 import { withBrowserMcpServer, withDesktopMcpServer, withWatchMcpServer } from './agent-profile.js';
 import { loadProjectMcpServers, type AgentMcpServers } from './load-mcp-servers.js';
 import { resolveAgentTemplate, type AgentTemplateResolution } from './resolve-agent-template.js';
@@ -25,8 +25,11 @@ export async function resolveAgentTooling(input: {
   cwd?: string;
 }): Promise<AgentTemplateResolution> {
   const { threadId, thread, projectPath, provider } = input;
-  let mcpServers = input.mcpServers;
-  if (!mcpServers && projectPath) {
+  // The thread's tool policy decides which servers it is offered (openspec
+  // agent-tool-policy): an orchestrator gets `funny` alone.
+  const otherServers = offersProjectMcp(thread);
+  let mcpServers = otherServers ? input.mcpServers : undefined;
+  if (otherServers && !mcpServers && projectPath) {
     mcpServers = await loadProjectMcpServers(threadId, projectPath, provider, {
       claudeConfigDir: input.claudeConfigDir,
       cwd: input.cwd,
@@ -40,14 +43,21 @@ export async function resolveAgentTooling(input: {
     disallowedTools: input.disallowedTools,
     mcpServers,
   });
-  const withWatch = await withWatchMcpServer(threadId, thread?.userId, template.mcpServers, thread);
-  const withBrowser = await withBrowserMcpServer(
+  const withWatch = await withWatchMcpServer(
     threadId,
     thread?.userId,
-    withWatch,
-    input.cwd,
-    thread ? isReadOnlyThread(thread) : false,
+    otherServers ? template.mcpServers : undefined,
+    thread,
   );
+  const withBrowser = offersBrowser(thread)
+    ? await withBrowserMcpServer(
+        threadId,
+        thread?.userId,
+        withWatch,
+        input.cwd,
+        thread ? isReadOnlyThread(thread) : false,
+      )
+    : withWatch;
   return {
     ...template,
     mcpServers: await withDesktopMcpServer(threadId, thread, withBrowser),

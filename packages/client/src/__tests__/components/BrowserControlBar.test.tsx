@@ -86,8 +86,10 @@ describe('BrowserControlBar', () => {
     );
     expect(screen.queryByTestId('browser-panel-takeover-dismiss')).toBeNull();
 
-    act(() => useBrowserPanelStore.setState({ takeoverRequest: null }));
+    // While the user drives, the X hides the note without handing the page back.
+    fireEvent.click(screen.getByTestId('browser-panel-takeover-hide'));
     expect(screen.queryByTestId('browser-panel-takeover-request')).toBeNull();
+    expect(useBrowserPanelStore.getState().controller).toBe('user');
   });
 
   test('renders nothing without a session', () => {

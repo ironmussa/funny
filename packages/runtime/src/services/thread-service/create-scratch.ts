@@ -19,6 +19,7 @@ import { threadEventBus } from '../thread-event-bus.js';
 import * as tm from '../thread-manager.js';
 import {
   augmentPromptReferences,
+  storedToolPolicyFor,
   threadIdFor,
   type CreateAndStartThreadParams,
 } from './create-context.js';
@@ -44,6 +45,7 @@ async function prepareScratchThread(rawParams: CreateAndStartThreadParams, threa
 }
 
 export async function createAndStartScratchThread(rawParams: CreateAndStartThreadParams) {
+  const toolPolicy = await storedToolPolicyFor(rawParams);
   const threadId = threadIdFor(rawParams);
   const { scratchCwd, params } = await prepareScratchThread(rawParams, threadId);
   const titleSource = params.title || stripReferencedFilesBlock(params.prompt) || params.prompt;
@@ -88,6 +90,7 @@ export async function createAndStartScratchThread(rawParams: CreateAndStartThrea
       : undefined,
     fileCheckpointingEnabled: resolvedProvider === 'claude' ? 1 : 0,
     isScratch: 1,
+    toolPolicy: JSON.stringify(toolPolicy),
     cost: 0,
     createdAt: new Date().toISOString(),
     updatedAt: new Date().toISOString(),

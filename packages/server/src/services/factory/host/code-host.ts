@@ -29,13 +29,26 @@ export interface FactoryPullRequestFound {
   baseRef?: string;
 }
 
+/** A commit on a branch, with what a revert is recognized by. */
+export interface BranchCommit {
+  sha: string;
+  /** The full commit message. */
+  message: string;
+  /** When it was committed (ISO time). */
+  committedAt: string;
+}
+
 export interface CodeHost {
   /** The project's repository on the host, or null when it cannot be resolved now. */
   resolveRepo(userId: string, projectId: string): Promise<HostRepoRef | null>;
-  /** The file names in a directory of the DEFAULT branch; empty when it is absent. */
+  /**
+   * The names in a directory of the DEFAULT branch: its files, or its
+   * subdirectories with `kind: 'dir'`; empty when it is absent.
+   */
   listDefaultBranchDir(
     reader: FactoryRepoReader,
     path: string,
+    kind?: 'file' | 'dir',
   ): ResultAsync<string[], HostCallError>;
   /**
    * A file on the repository's DEFAULT branch (never another branch, so a pull
@@ -89,6 +102,15 @@ export interface CodeHost {
     reader: FactoryRepoReader,
     number: number,
   ): ResultAsync<{ sha: string; ci: CiState } | null, HostCallError>;
+  /**
+   * The commits on `branch` made after `since` (ISO time), newest first. A
+   * merge durability check reads their messages for a revert.
+   */
+  commitsSince(
+    reader: FactoryRepoReader,
+    branch: string,
+    since: string,
+  ): ResultAsync<BranchCommit[], HostCallError>;
   /** Open a pull request that reverts a merged one. Never merged by the factory. */
   revertPullRequest(
     reader: FactoryRepoReader,

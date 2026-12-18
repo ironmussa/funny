@@ -4,6 +4,8 @@
  */
 import { describe, expect, test } from 'bun:test';
 
+import { eq } from 'drizzle-orm';
+
 import { threadMessages, threads, threadShares } from '../../../db/schema.js';
 import {
   createThreadMessageService,
@@ -88,6 +90,41 @@ describe('thread message service', () => {
   test('a sandbox sender is always held', async () => {
     const { db, service } = setup({ sandboxBound: 'a' });
     db.update(threads).set({ acceptsThreadMessages: 1 }).run();
+    expect((await service.send(input()))._unsafeUnwrap().state).toBe('held');
+  });
+
+  test('a spawned child and its parent talk directly, both ways', async () => {
+    const { db, service } = setup();
+    // b was started by a with funny_spawn_thread.
+    db.update(threads)
+      .set({ source: 'agent-spawn', parentThreadId: 'a' })
+      .where(eq(threads.id, 'b'))
+      .run();
+    expect((await service.send(input()))._unsafeUnwrap().state).toBe('delivering');
+  });
+
+  test('a spawned child writes to its parent directly', async () => {
+    const { db, service } = setup();
+    // a (the sender) was started by b.
+    db.update(threads)
+      .set({ source: 'agent-spawn', parentThreadId: 'b' })
+      .where(eq(threads.id, 'a'))
+      .run();
+    expect((await service.send(input()))._unsafeUnwrap().state).toBe('delivering');
+  });
+
+  test('a fork or a pipeline child is not a spawn pair: held', async () => {
+    const { db, service } = setup();
+    db.update(threads).set({ source: 'web', parentThreadId: 'a' }).where(eq(threads.id, 'b')).run();
+    expect((await service.send(input()))._unsafeUnwrap().state).toBe('held');
+  });
+
+  test('a sandbox sender is held even to its spawn parent', async () => {
+    const { db, service } = setup({ sandboxBound: 'a' });
+    db.update(threads)
+      .set({ source: 'agent-spawn', parentThreadId: 'b' })
+      .where(eq(threads.id, 'a'))
+      .run();
     expect((await service.send(input()))._unsafeUnwrap().state).toBe('held');
   });
 

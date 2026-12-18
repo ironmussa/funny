@@ -7,7 +7,12 @@ mock.module('../git/process.js', () => ({
   ProcessExecutionError: class ProcessExecutionError extends Error {},
 }));
 
-import { getPRForBranch, listRepoPRs, lookupPRForBranch } from '../git/github.js';
+import {
+  getPRForBranch,
+  listRepoPRs,
+  lookupPRForBranch,
+  lookupPRsForBranches,
+} from '../git/github.js';
 import { execute } from '../git/process.js';
 
 const mockExecute = mocked(execute);
@@ -217,5 +222,73 @@ describe('listRepoPRs', () => {
     expect((await listRepoPRs('/repo')).isErr()).toBe(true);
     mockExecute.mockResolvedValueOnce({ exitCode: 0, stdout: ' ', stderr: '' });
     expect((await listRepoPRs('/repo')).isErr()).toBe(true);
+  });
+});
+
+describe('lookupPRsForBranches', () => {
+  beforeEach(() => {
+    vi.clearAllMocks();
+  });
+
+  const node = (number: number, headRefName: string, state = 'OPEN') => ({
+    number,
+    url: `https://github.com/o/r/pull/${number}`,
+    state,
+    headRefName,
+  });
+
+  test('asks every branch in one GraphQL call, names as variables', async () => {
+    mockExecute.mockResolvedValue({
+      exitCode: 0,
+      stdout: JSON.stringify({
+        data: {
+          repository: {
+            b0: { nodes: [node(641, 'feat/a', 'MERGED')] },
+            b1: { nodes: [] },
+          },
+        },
+      }),
+      stderr: '',
+    });
+
+    const result = await lookupPRsForBranches('/repo', ['feat/a', 'me:feat/b']);
+
+    expect(mockExecute).toHaveBeenCalledTimes(1);
+    const args = mockExecute.mock.calls[0][1] as string[];
+    expect(args.slice(0, 2)).toEqual(['api', 'graphql']);
+    expect(args).toContain('b0=feat/a');
+    expect(args).toContain('b1=feat/b'); // owner prefix dropped, like --head
+    const query = args.find((a) => a.startsWith('query='))!;
+    expect(query).not.toContain('feat/a');
+    expect(result._unsafeUnwrap()).toEqual(
+      new Map([
+        ['feat/a', { prNumber: 641, prUrl: 'https://github.com/o/r/pull/641', prState: 'MERGED' }],
+        ['me:feat/b', null],
+      ]),
+    );
+  });
+
+  test('a PR whose head ref differs is not the branch PR', async () => {
+    mockExecute.mockResolvedValue({
+      exitCode: 0,
+      stdout: JSON.stringify({ data: { repository: { b0: { nodes: [node(1, 'other')] } } } }),
+      stderr: '',
+    });
+
+    const result = await lookupPRsForBranches('/repo', ['feat/a']);
+
+    expect(result._unsafeUnwrap().get('feat/a')).toBeNull();
+  });
+
+  test('a gh failure or a missing alias fails the whole batch', async () => {
+    mockExecute.mockResolvedValueOnce({ exitCode: 1, stdout: '', stderr: 'rate limited' });
+    expect((await lookupPRsForBranches('/repo', ['a', 'b'])).isErr()).toBe(true);
+
+    mockExecute.mockResolvedValueOnce({
+      exitCode: 0,
+      stdout: JSON.stringify({ data: { repository: { b0: { nodes: [] } } } }),
+      stderr: '',
+    });
+    expect((await lookupPRsForBranches('/repo', ['a', 'b'])).isErr()).toBe(true);
   });
 });

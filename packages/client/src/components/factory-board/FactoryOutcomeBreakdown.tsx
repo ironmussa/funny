@@ -3,11 +3,10 @@
  * factory-definition-and-measurement, D1): figures grouped by step, provider,
  * model and flow version over a selectable 7, 30 or 90-day window.
  */
-import {
-  FACTORY_OUTCOMES_WINDOWS,
-  type FactoryOutcomeGroup,
-  type FactoryOutcomesResponse,
-  type FactoryOutcomesWindow,
+import type {
+  FactoryOutcomeGroup,
+  FactoryOutcomesResponse,
+  FactoryOutcomesSelection,
 } from '@funny/shared/contracts/factory-outcomes';
 import { BarChart3 } from 'lucide-react';
 import { useState } from 'react';
@@ -17,16 +16,20 @@ import { Badge } from '@/components/ui/badge';
 import { Card } from '@/components/ui/card';
 import { EmptyState } from '@/components/ui/empty-state';
 import { LoadingState } from '@/components/ui/loading-state';
-import { ToggleGroup, ToggleGroupItem } from '@/components/ui/toggle-group';
 import { useFactoryOutcomes } from '@/data/factory/hooks';
-import { formatActionDuration } from '@/lib/github-actions';
 
-const DASH = '—';
-const FULL_SHA_RE = /^[0-9a-f]{40}$/i;
+import {
+  DASH,
+  formatDurability,
+  formatDurationOrDash,
+  formatScorer,
+  formatUsd,
+  formatVersion,
+} from './outcome-format';
+import { OutcomeSelectionPicker, periodLabel } from './OutcomeSelectionPicker';
 
 function formatFlowVersion(group: FactoryOutcomeGroup): string {
-  if (!group.flowVersion) return DASH;
-  return FULL_SHA_RE.test(group.flowVersion) ? group.flowVersion.slice(0, 7) : group.flowVersion;
+  return formatVersion(group.flowVersion);
 }
 
 function formatVerdicts(verdicts: Record<string, number> | null): string {
@@ -42,8 +45,55 @@ function formatFirstReview(group: FactoryOutcomeGroup): string {
   return `${Math.round(group.firstReviewPassRate * 100)}% (${group.firstReviewPassed}/${group.firstReviewTotal})`;
 }
 
-function formatDurationOrDash(ms: number | null): string {
-  return ms === null ? DASH : formatActionDuration(ms);
+/** Mean waits for a person per run, over the runs with a gate record. */
+function formatPersonWaits(group: FactoryOutcomeGroup): string {
+  if (group.meanPersonWaits == null) return DASH;
+  return `${group.meanPersonWaits.toFixed(1)} (${group.personWaitRuns ?? 0})`;
+}
+
+/** The cost, person-wait and durability cells of a group (openspec factory-outcomes-over-time). */
+function OutcomeMeasureCells({ group }: { group: FactoryOutcomeGroup }) {
+  const merged =
+    group.mergedWithoutPerson == null || group.mergedRuns === null
+      ? DASH
+      : `${group.mergedWithoutPerson}/${group.mergedRuns}`;
+  return (
+    <>
+      <td className="px-3 py-2 text-right tabular-nums" data-testid="factory-outcomes-cost">
+        {formatUsd(group.costTotalUsd)}
+        {group.withCost ? (
+          <span className="text-muted-foreground ml-1">({group.withCost})</span>
+        ) : null}
+      </td>
+      <td className="px-3 py-2 text-right tabular-nums" data-testid="factory-outcomes-cost-mean">
+        {formatUsd(group.costMeanUsd)}
+      </td>
+      <td
+        className="px-3 py-2 text-right tabular-nums"
+        data-testid="factory-outcomes-cost-per-merged"
+      >
+        {formatUsd(group.costPerMergedRunUsd)}
+      </td>
+      <td className="px-3 py-2 text-right tabular-nums" data-testid="factory-outcomes-person-waits">
+        {formatPersonWaits(group)}
+      </td>
+      <td
+        className="px-3 py-2 text-right tabular-nums"
+        data-testid="factory-outcomes-person-wait-time"
+      >
+        {formatDurationOrDash(group.medianPersonWaitMs ?? null)}
+      </td>
+      <td
+        className="px-3 py-2 text-right tabular-nums"
+        data-testid="factory-outcomes-merged-unattended"
+      >
+        {merged}
+      </td>
+      <td className="px-3 py-2 text-right tabular-nums" data-testid="factory-outcomes-durability">
+        {formatDurability(group.durability)}
+      </td>
+    </>
+  );
 }
 
 function OutcomeGroupRow({
@@ -97,11 +147,12 @@ function OutcomeGroupRow({
       <td className="px-3 py-2 text-right tabular-nums">
         {formatDurationOrDash(group.medianTimeToMergeMs)}
       </td>
+      <OutcomeMeasureCells group={group} />
       {scorerNames.map((name) => {
         const summary = scoreByName.get(name);
         return (
           <td key={name} className="px-3 py-2 text-right tabular-nums">
-            {summary && summary.scored > 0 ? `${summary.passed}/${summary.scored}` : DASH}
+            {formatScorer(summary)}
           </td>
         );
       })}
@@ -111,59 +162,49 @@ function OutcomeGroupRow({
 
 export function FactoryOutcomeBreakdownTable({
   data,
-  windowDays,
-  onWindowChange,
+  selection,
+  onSelectionChange,
   isLoading = false,
   isError = false,
+  now,
 }: {
   data: FactoryOutcomesResponse | undefined;
-  windowDays: FactoryOutcomesWindow;
-  onWindowChange: (windowDays: FactoryOutcomesWindow) => void;
+  selection: FactoryOutcomesSelection;
+  onSelectionChange: (selection: FactoryOutcomesSelection) => void;
   isLoading?: boolean;
   isError?: boolean;
+  now?: number;
 }) {
   const { t } = useTranslation();
   const scorerNames = [
     ...new Set((data?.groups ?? []).flatMap((g) => (g.scores ?? []).map((s) => s.scorerName))),
   ].sort();
+  const covered =
+    'period' in selection
+      ? periodLabel(selection.period, selection.start)
+      : t('factoryView.outcomes.lastDays', 'the last {{days}} days', {
+          days: selection.windowDays,
+        });
 
   return (
     <div className="space-y-3" data-testid="factory-outcomes">
       <div className="flex flex-wrap items-center justify-between gap-2">
         <p className="text-muted-foreground text-xs">
           {data && data.totalRuns > 0
-            ? t('factoryView.outcomes.summary', '{{count}} runs in the last {{days}} days', {
+            ? t('factoryView.outcomes.summaryIn', '{{count}} runs in {{covered}}', {
                 count: data.totalRuns,
-                days: windowDays,
+                covered,
               })
             : t(
                 'factoryView.outcomes.subtitle',
                 'Grouped by step, model and flow version across all runs in the window',
               )}
         </p>
-        <ToggleGroup
-          size="sm"
-          variant="outline"
-          value={[String(windowDays)]}
-          onValueChange={([value]) => {
-            const parsed = Number(value);
-            if (parsed === 7 || parsed === 30 || parsed === 90) {
-              onWindowChange(parsed);
-            }
-          }}
-          aria-label={t('factoryView.outcomes.windowLabel', 'Outcome window')}
-          data-testid="factory-outcomes-window"
-        >
-          {FACTORY_OUTCOMES_WINDOWS.map((days) => (
-            <ToggleGroupItem
-              key={days}
-              value={String(days)}
-              data-testid={`factory-outcomes-window-${days}`}
-            >
-              {t('factoryView.outcomes.daysShort', '{{days}}d', { days })}
-            </ToggleGroupItem>
-          ))}
-        </ToggleGroup>
+        <OutcomeSelectionPicker
+          selection={selection}
+          onSelectionChange={onSelectionChange}
+          now={now}
+        />
       </div>
 
       {isLoading ? (
@@ -180,9 +221,7 @@ export function FactoryOutcomeBreakdownTable({
           fill={false}
           padding="md"
           icon={BarChart3}
-          title={t('factoryView.outcomes.empty', 'No factory runs in the last {{days}} days', {
-            days: windowDays,
-          })}
+          title={t('factoryView.outcomes.emptyIn', 'No factory runs in {{covered}}', { covered })}
           testId="factory-outcomes-empty"
         />
       ) : (
@@ -221,6 +260,27 @@ export function FactoryOutcomeBreakdownTable({
                   <th className="px-3 py-2 text-right font-medium">
                     {t('factoryView.outcomes.col.toMerge', 'Median to merge')}
                   </th>
+                  <th className="px-3 py-2 text-right font-medium">
+                    {t('factoryView.outcomes.col.cost', 'Cost (with cost)')}
+                  </th>
+                  <th className="px-3 py-2 text-right font-medium">
+                    {t('factoryView.outcomes.col.costMean', 'Per run')}
+                  </th>
+                  <th className="px-3 py-2 text-right font-medium">
+                    {t('factoryView.outcomes.col.costPerMerged', 'Per merged run')}
+                  </th>
+                  <th className="px-3 py-2 text-right font-medium">
+                    {t('factoryView.outcomes.col.personWaits', 'Waits for a person')}
+                  </th>
+                  <th className="px-3 py-2 text-right font-medium">
+                    {t('factoryView.outcomes.col.personWaitTime', 'Median wait')}
+                  </th>
+                  <th className="px-3 py-2 text-right font-medium">
+                    {t('factoryView.outcomes.col.mergedUnattended', 'Merged, nobody acted')}
+                  </th>
+                  <th className="px-3 py-2 text-right font-medium">
+                    {t('factoryView.outcomes.col.durability', 'Merges that held (14 d)')}
+                  </th>
                   {scorerNames.map((name) => (
                     <th key={name} className="px-3 py-2 text-right font-medium">
                       {name}
@@ -243,13 +303,13 @@ export function FactoryOutcomeBreakdownTable({
 }
 
 export function FactoryOutcomeBreakdown({ projectId }: { projectId: string }) {
-  const [windowDays, setWindowDays] = useState<FactoryOutcomesWindow>(30);
-  const { data, isLoading, isError } = useFactoryOutcomes(projectId, windowDays);
+  const [selection, setSelection] = useState<FactoryOutcomesSelection>({ windowDays: 30 });
+  const { data, isLoading, isError } = useFactoryOutcomes(projectId, selection);
   return (
     <FactoryOutcomeBreakdownTable
       data={data}
-      windowDays={windowDays}
-      onWindowChange={setWindowDays}
+      selection={selection}
+      onSelectionChange={setSelection}
       isLoading={isLoading}
       isError={isError}
     />

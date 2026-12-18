@@ -76,6 +76,7 @@ import { integrateEarly, integrateStacked } from './factory-early-watch.js';
 import { createFactoryFlowRuns } from './factory-flow-runs.js';
 import { laneAgent, laneFinishAnalyst } from './factory-lane-agent.js';
 import { sweepLaneCommentsOf } from './factory-lane-comment-sweep.js';
+import { measureFactory } from './factory-measures.js';
 import { factoryBlockedReason } from './factory-missing-base.js';
 import { closeFinishedParents } from './factory-parent-close.js';
 import { sweepPrCommentsOf } from './factory-pr-comment-sweep.js';
@@ -397,6 +398,7 @@ async function fire(w: FactoryWatcherContext, id: string): Promise<void> {
   await sweepPrCommentsOf(w, factory, target.repo, target.mode);
   // A lane's finish pull request: its review decision, and its comments as follow-up issues.
   await sweepLaneCommentsOf(w, factory, target.repo, target.mode, laneRows);
+  await measureFactory(w, factory, target.repo, target.mode, holds.accountPause !== null);
   enterTickPhase(w, id, 'answered issues');
   await retriageAnswered(w, factory, target.repo);
   await closeParentsOf(w, factory, target.repo);

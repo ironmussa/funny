@@ -12,6 +12,12 @@ import { grantArtifactCommand } from '../agent-artifact-command.js';
 import { prepareAgentGithub } from '../sandbox-github-auth.js';
 import type { RuntimeThreadRecord } from '../server-interfaces.js';
 import { canUseArtifactCommand, receivesProjectSecrets } from '../thread-context.js';
+import {
+  effectiveToolLists,
+  type StartTools,
+  type StartToolsInput,
+  type ToolOverride,
+} from '../tool-policy.js';
 import { buildAgentEnv } from './agent-env.js';
 import { resolveActiveAgentProfile, type ActiveAgentProfile } from './agent-profile.js';
 import { resolveAgentTooling } from './agent-tooling.js';
@@ -20,7 +26,7 @@ import type { AgentMcpServers } from './load-mcp-servers.js';
 import { loadProjectSecrets } from './project-secrets.js';
 import { prepareReadOnlyStart, type ReadOnlyStart } from './read-only-fetch.js';
 import type { AgentTemplateResolution } from './resolve-agent-template.js';
-import { takeSecretFiles } from './secret-files.js';
+import { takeSecretFiles, type SecretFileEntry } from './secret-files.js';
 
 export interface LaunchToolingRequest {
   threadId: string;
@@ -29,13 +35,18 @@ export interface LaunchToolingRequest {
   projectPath: string | undefined;
   provider: AgentProvider;
   mcpServers?: AgentMcpServers;
-  disallowedTools?: string[];
+  /** A trusted creator's lists for this start, on top of the thread's tool policy. */
+  override?: ToolOverride;
+  /** The tool the owner just approved, allowed for this restart. */
+  approvedTool?: string;
   cwd: string;
 }
 
 export interface LaunchTooling {
   profile: ActiveAgentProfile;
   tooling: AgentTemplateResolution;
+  /** The thread's policy and the lists this start runs with (openspec `agent-tool-policy`). */
+  tools: StartTools;
 }
 
 export interface LaunchEnvironmentRequest {
@@ -54,6 +65,8 @@ export interface LaunchEnvironment {
    * (agent-secret-requests): redacted like the secrets, never in the environment.
    */
   secretFileValues: SecretValue[];
+  /** The thread's live secret files, listed by name in the system prompt (never values). */
+  secretFiles: SecretFileEntry[];
   baseEnv: Record<string, string> | undefined;
   factoryGit: Record<string, string> | null;
 }
@@ -72,6 +85,7 @@ export interface LaunchInputsLoader {
 export interface LaunchInputsSources {
   resolveActiveAgentProfile: typeof resolveActiveAgentProfile;
   resolveAgentTooling: typeof resolveAgentTooling;
+  effectiveToolLists: (input: StartToolsInput) => Promise<StartTools>;
   prepareAgentGithub: typeof prepareAgentGithub;
   prepareReadOnlyStart: typeof prepareReadOnlyStart;
   loadProjectSecrets: (threadId: string) => ReturnType<typeof loadProjectSecrets>;
@@ -87,6 +101,7 @@ export interface LaunchInputsSources {
 const DEFAULT_SOURCES: LaunchInputsSources = {
   resolveActiveAgentProfile,
   resolveAgentTooling,
+  effectiveToolLists: (input) => effectiveToolLists(input),
   prepareAgentGithub,
   prepareReadOnlyStart,
   loadProjectSecrets: (threadId) => loadProjectSecrets(threadId),
@@ -113,18 +128,27 @@ export function createLaunchInputsLoader(
     async loadTooling(request) {
       const { threadId, thread, provider, cwd } = request;
       const profile = await sources.resolveActiveAgentProfile(thread, provider);
+      // From the thread, at every start: a watcher's or a command's wake runs
+      // under the same lists as its owner's message.
+      const tools = await sources.effectiveToolLists({
+        thread,
+        // The checkout the saved "always allow" rules were saved for.
+        projectPath: thread?.worktreePath ?? cwd,
+        override: request.override,
+        approvedTool: request.approvedTool,
+      });
       const tooling = await sources.resolveAgentTooling({
         threadId,
         thread,
         projectPath: request.projectPath,
         provider,
         mcpServers: request.mcpServers,
-        disallowedTools: request.disallowedTools,
+        disallowedTools: tools.disallowedTools,
         // Project MCP servers are read from the profile's Claude config dir.
         claudeConfigDir: profile.env.CLAUDE_CONFIG_DIR,
         cwd,
       });
-      return { profile, tooling };
+      return { profile, tooling, tools };
     },
 
     async loadEnvironment(request) {
@@ -151,10 +175,12 @@ export function createLaunchInputsLoader(
       // value the server handed over and the runner could not write stops the
       // start: the server no longer has it.
       let secretFileValues: SecretValue[] = [];
+      let secretFiles: SecretFileEntry[] = [];
       if (userId && !readOnly) {
         const taken = await sources.takeSecretFiles({ threadId, userId });
         if (taken.isErr()) throw new Error(taken.error);
         secretFileValues = taken.value.values;
+        secretFiles = taken.value.files;
         baseEnv = { ...baseEnv, FUNNY_SECRET_FILES_DIR: taken.value.dir };
       }
       // The `funny-artifact` command (form-artifacts): its token is in the
@@ -164,7 +190,7 @@ export function createLaunchInputsLoader(
       const factoryGit = receivesFactoryGit(thread, readOnly !== null)
         ? await sources.loadFactoryGitConfig()
         : null;
-      return { readOnly, secrets, secretFileValues, baseEnv, factoryGit };
+      return { readOnly, secrets, secretFileValues, secretFiles, baseEnv, factoryGit };
     },
   };
 }

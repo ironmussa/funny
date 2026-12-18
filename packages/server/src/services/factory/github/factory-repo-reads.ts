@@ -31,6 +31,7 @@ import type {
   PullRequestLookup,
 } from '../host/index.js';
 import { createFactoryBranchReads } from './factory-branch-reads.js';
+import { createDurabilityReads } from './factory-durability-reads.js';
 import { createFactoryLanePicks } from './factory-lane-picks.js';
 import { createFactoryLaneReportReads } from './factory-lane-report-reads.js';
 
@@ -62,6 +63,31 @@ export interface FactoryRepoReadCache {
 }
 
 const DEFAULT_BRANCH_CACHE_TTL_MS = 10 * 60_000;
+
+/** The names of directory `path`'s entries of type `kind` on the default branch; empty when absent. */
+function listDefaultBranchDir(
+  github: RepoGithub,
+  repo: string,
+  path: string,
+  kind: 'file' | 'dir',
+): ResultAsync<string[], GithubCallError> {
+  return github.json<{ default_branch: string }>(repo, 'GET', `/repos/${repo}`).andThen((meta) =>
+    github
+      .json<Array<{ name: string; type: string }>>(
+        repo,
+        'GET',
+        `/repos/${repo}/contents/${path}?ref=${encodeURIComponent(meta.default_branch)}`,
+      )
+      .map((entries) =>
+        Array.isArray(entries) ? entries.filter((e) => e.type === kind).map((e) => e.name) : [],
+      )
+      .orElse((error) =>
+        error.status === 404
+          ? okAsync<string[], GithubCallError>([])
+          : errAsync<string[], GithubCallError>(error),
+      ),
+  );
+}
 
 /**
  * `targetBranch`: the branch the factory merges into when its enabler chose
@@ -159,6 +185,8 @@ export function createFactoryRepoReads(
           labels: labelNames(raw.labels),
         }));
     },
+
+    ...createDurabilityReads(repo, github),
 
     /** An issue's title, body and comments (the newest 100), for a role with no network. */
     issueText(issueNumber: number): ResultAsync<FactoryIssueText, GithubCallError> {
@@ -297,30 +325,15 @@ export function createFactoryRepoReads(
     },
 
     /**
-     * The names of the files in directory `path` of the default branch, or an
-     * empty list when the directory is absent there.
+     * The names of the files (or, with `kind: 'dir'`, the subdirectories) in
+     * directory `path` of the default branch, or an empty list when the
+     * directory is absent there.
      */
-    listDefaultBranchDir(path: string): ResultAsync<string[], GithubCallError> {
-      return github
-        .json<{ default_branch: string }>(repo, 'GET', `/repos/${repo}`)
-        .andThen((meta) =>
-          github
-            .json<Array<{ name: string; type: string }>>(
-              repo,
-              'GET',
-              `/repos/${repo}/contents/${path}?ref=${encodeURIComponent(meta.default_branch)}`,
-            )
-            .map((entries) =>
-              Array.isArray(entries)
-                ? entries.filter((e) => e.type === 'file').map((e) => e.name)
-                : [],
-            )
-            .orElse((error) =>
-              error.status === 404
-                ? okAsync<string[], GithubCallError>([])
-                : errAsync<string[], GithubCallError>(error),
-            ),
-        );
+    listDefaultBranchDir(
+      path: string,
+      kind: 'file' | 'dir' = 'file',
+    ): ResultAsync<string[], GithubCallError> {
+      return listDefaultBranchDir(github, repo, path, kind);
     },
 
     /**

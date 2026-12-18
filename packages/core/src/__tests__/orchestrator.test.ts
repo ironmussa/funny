@@ -859,8 +859,25 @@ describe('AgentOrchestrator', () => {
     });
 
     test('does nothing when no agents are running', async () => {
-      // Should not throw
-      await orchestrator.stopAll();
+      expect(await orchestrator.stopAll()).toEqual([]);
+    });
+
+    test('a process that exits while being killed is not an unexpected exit', async () => {
+      const unexpectedExits: string[] = [];
+      const errors: string[] = [];
+      orchestrator.on('agent:unexpected-exit', (id) => unexpectedExits.push(id));
+      orchestrator.on('agent:error', (id) => errors.push(id));
+
+      await orchestrator.startAgent(baseOpts({ threadId: 't1' }));
+      const proc = factory.lastProcess;
+      // A real process reports its exit while kill() is still awaited.
+      proc.kill = async () => proc.simulateExit(143);
+
+      const stopped = await orchestrator.stopAll();
+
+      expect(stopped).toEqual(['t1']);
+      expect(unexpectedExits).toEqual([]);
+      expect(errors).toEqual([]);
     });
   });
 

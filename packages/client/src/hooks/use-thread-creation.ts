@@ -31,7 +31,6 @@ import {
 import { toastError } from '@/lib/toast-error';
 import { useAuthStore } from '@/stores/auth-store';
 import type { OptimisticThreadSeed } from '@/stores/optimistic-thread';
-import { type ToolPermission } from '@/stores/settings-store';
 import { useThreadStore } from '@/stores/thread-store';
 
 const log = createClientLogger('use-thread-creation');
@@ -40,7 +39,6 @@ export interface UseThreadCreationOptions {
   /** Project ID. May be null when isScratch is true. */
   projectId: string | null;
   defaultThreadMode: 'local' | 'worktree';
-  toolPermissions: Record<string, ToolPermission>;
   /** Active design context — included in payload when defined. */
   designId?: string;
   /** Forces every submit through the scratch branch. */
@@ -189,7 +187,6 @@ export function useThreadCreation(options: UseThreadCreationOptions): UseThreadC
     forceIdle,
     stage,
     defaultThreadMode,
-    toolPermissions,
     designId,
     onSuccess,
     optimistic,
@@ -200,9 +197,6 @@ export function useThreadCreation(options: UseThreadCreationOptions): UseThreadC
       // Guard inside the hook so call-sites don't all reimplement it.
       if (creating) return false;
 
-      // Capture toolPermissions/designId/stage fresh inside the callback
-      // (not the render closure) — avoids stale values when the user toggles
-      // permissions mid-compose.
       const built = (() => {
         try {
           return buildThreadPayload({
@@ -214,7 +208,6 @@ export function useThreadCreation(options: UseThreadCreationOptions): UseThreadC
             forceIdle,
             stage,
             defaultThreadMode,
-            toolPermissions,
             designId,
           });
         } catch (err) {
@@ -276,7 +269,6 @@ export function useThreadCreation(options: UseThreadCreationOptions): UseThreadC
       forceIdle,
       stage,
       defaultThreadMode,
-      toolPermissions,
       designId,
       onSuccess,
       optimistic,

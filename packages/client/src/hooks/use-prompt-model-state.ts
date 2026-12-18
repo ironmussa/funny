@@ -1,4 +1,5 @@
 import type { PermissionMode } from '@funny/shared';
+import type { ToolPolicyId } from '@funny/shared/tool-policy';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 
@@ -85,6 +86,8 @@ export function usePromptRuntime({
     [projectId, onWorktreeModeChange],
   );
   const [selectedRuntime, setRuntime] = useState<string>('local');
+  // The new thread's tool policy (openspec agent-tool-policy): Default unless chosen.
+  const [toolPolicy, setToolPolicy] = useState<ToolPolicyId>('default');
   const hasLauncher = !!launcherUrl;
   // Scratch threads have no repository to clone: never a sandbox.
   const isScratch = useUIStore((s) => s.newThreadIsScratch);
@@ -97,6 +100,8 @@ export function usePromptRuntime({
     setCreateWorktree,
     runtime,
     setRuntime,
+    toolPolicy,
+    setToolPolicy,
     runtimeModes,
     hasLauncher,
     sandboxToggle,

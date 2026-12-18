@@ -6,7 +6,7 @@
  */
 
 import { failure, type JobsPort, type WatchersPort } from '@funny/api';
-import type { Job, JobStatus, Watcher, WatcherStatus } from '@funny/shared';
+import type { Job, JobKind, JobStatus, Watcher, WatcherStatus } from '@funny/shared';
 import { and, desc, eq } from 'drizzle-orm';
 import { err, ok } from 'neverthrow';
 
@@ -31,6 +31,11 @@ const toJob = (row: JobRow): Job => ({
   pid: row.pid,
   logPath: row.logPath,
   exitPath: row.exitPath,
+  // Without it every listed job reads as a command: a service, or a command the
+  // user stopped waiting for, would hold its thread again after a reload.
+  // SAFETY: jobs.kind is written by the runner's job row (data:job_insert) and the
+  // `service`-only patch of data:job_update.
+  kind: row.kind as JobKind,
   // SAFETY: jobs.status comes from the runner's job row (data:job_insert) and the
   // JobStatus-typed patch in job-repository.ts.
   status: row.status as JobStatus,

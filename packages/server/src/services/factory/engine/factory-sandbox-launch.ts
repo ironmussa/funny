@@ -14,6 +14,7 @@
  * no public URL, …) is the step's error, shown with the launcher's message.
  */
 
+import { withToolOverride } from '@funny/shared/tool-policy';
 import { err, ok, type Result } from 'neverthrow';
 
 import type { CreationPayload } from '../../../modules/threads/index.js';
@@ -31,7 +32,8 @@ export function factorySandboxLauncher(ports: RunnerPorts, browserEvents?: Brows
       runnerPresence: ports.presence,
       browserEvents,
     });
-    const created = await launcher.create(userId, body);
+    // The step's tool lists reach the sandbox runner as `toolOverride`.
+    const created = await launcher.create(userId, withToolOverride(body));
     if (created.isErr()) {
       return err({
         kind: 'runner-error',

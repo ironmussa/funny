@@ -51,6 +51,14 @@ export function sentinelRoleThreads(
   return watcherRoleThreads(d, owner, 'factory sentinel answered');
 }
 
+/** The scoring threads of live runs (openspec factory-outcomes-over-time, D7): like the sentinel's. */
+export function scorerRoleThreads(
+  d: FactoryWatcherDeps,
+  owner: { userId: string; projectId: string },
+): RoleThreads {
+  return watcherRoleThreads(d, owner, 'factory scorer answered');
+}
+
 /**
  * The pull request comment triage's threads (openspec factory-pr-comments):
  * started and read on the watcher's ticks like the sentinel's, and stopped

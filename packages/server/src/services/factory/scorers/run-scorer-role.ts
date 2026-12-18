@@ -16,7 +16,7 @@ import { z } from 'zod';
 import type { RoleAgent, RoleRequest, RoleRunner } from '../role-runner/index.js';
 import { gradeScorerAnswer } from './parse-scorer.js';
 
-const scorerOutputSchema = z.object({
+export const scorerOutputSchema = z.object({
   label: z.string().trim().min(1),
   rationale: z.string().trim().min(1).max(4_000),
 });
@@ -31,8 +31,16 @@ export interface RunScorerRoleInput {
   issueText: string;
   diff: string;
   verdicts: string;
+  /**
+   * The run outcome graded and its failure reason (openspec
+   * factory-outcomes-over-time, D8); a merged run when absent.
+   */
+  outcome?: string;
   signal: AbortSignal;
 }
+
+/** What a run without a pull request gives the scorer as its diff. */
+export const NO_PULL_REQUEST_DIFF = '(no pull request)';
 
 export type ScorerRoleOutcome =
   | {
@@ -52,19 +60,23 @@ export type ScorerRoleOutcome =
 function buildScorerPrompt(scorer: FactoryScorerDefinition): string {
   const declared = scorer.labels.map((l) => `- "${l.value}" (score ${l.score})`).join('\n');
   return [
-    `You are grading a completed pull request with the "${scorer.name}" rubric.`,
-    'Read the rubric, issue text, diff, and review verdicts from your role inputs.',
+    `You are grading a finished issue factory run with the "${scorer.name}" rubric.`,
+    'Read your role inputs with `cat "$FUNNY_ROLE_INPUTS/<name>"`: the rubric (`rubric.md`), the run outcome (`outcome.md`), the issue text (`issue.md`), the diff (`diff.md`) and the review verdicts (`verdicts.md`). You have no network.',
+    `A diff of "${NO_PULL_REQUEST_DIFF}" means the run opened none: grade what it did without one.`,
     'Choose exactly one of these declared labels:',
     declared,
-    'Respond with JSON: { "label": "<declared label>", "rationale": "<brief explanation>" }.',
+    // The answer is read from a fenced json block (`parseRoleResult`), and a
+    // polled role cannot be asked again: an unfenced answer was a lost score.
+    'End your final message with exactly one fenced json block, and nothing after it:',
+    '```json',
+    '{ "label": "<declared label>", "rationale": "<brief explanation>" }',
+    '```',
   ].join('\n');
 }
 
-export async function runScorerRole(
-  runner: Pick<RoleRunner, 'start' | 'read' | 'release'>,
-  input: RunScorerRoleInput,
-): Promise<ScorerRoleOutcome> {
-  const request: RoleRequest = {
+/** The scoring thread's request: a read-only role with the run's inputs, never its text inline. */
+export function scorerRoleRequest(input: Omit<RunScorerRoleInput, 'signal'>): RoleRequest {
+  return {
     subject: {
       role: 'scorer',
       scorerName: input.scorer.name,
@@ -74,14 +86,23 @@ export async function runScorerRole(
     scope: { projectId: input.projectId, mode: input.mode },
     prompt: buildScorerPrompt(input.scorer),
     agent: input.agent,
+    // File names the runner accepts (`@funny/shared/role-inputs`): a bare
+    // `rubric` was refused, and no scoring thread ever started.
     roleInputs: {
-      rubric: input.scorer.rubric,
-      issue: input.issueText,
-      diff: input.diff,
-      verdicts: input.verdicts,
+      'rubric.md': input.scorer.rubric,
+      'issue.md': input.issueText,
+      'diff.md': input.diff,
+      'verdicts.md': input.verdicts,
+      'outcome.md': input.outcome ?? 'merged',
     },
   };
+}
 
+export async function runScorerRole(
+  runner: Pick<RoleRunner, 'start' | 'read' | 'release'>,
+  input: RunScorerRoleInput,
+): Promise<ScorerRoleOutcome> {
+  const request = scorerRoleRequest(input);
   const started = await runner.start(request);
   if (started.isErr()) {
     return { kind: 'failed', threadId: null, reason: started.error };

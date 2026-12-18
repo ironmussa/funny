@@ -10,7 +10,7 @@ import { gitApi } from '@/lib/api/git';
 import { threadsApi } from '@/lib/api/threads';
 import { createClientLogger } from '@/lib/client-logger';
 import { toastError } from '@/lib/toast-error';
-import { deriveToolLists, useSettingsStore } from '@/stores/settings-store';
+import { useSettingsStore } from '@/stores/settings-store';
 import { getThreadById } from '@/stores/thread-context';
 
 const log = createClientLogger('review-actions');
@@ -485,14 +485,7 @@ function useConflictActions({
 
     const target = baseBranch || 'main';
     const prompt = t('review.agentResolvePrompt', { target });
-    const { allowedTools, disallowedTools } = deriveToolLists(
-      useSettingsStore.getState().toolPermissions,
-    );
-
-    const result = await threadsApi.sendMessage(effectiveThreadId, prompt, {
-      allowedTools,
-      disallowedTools,
-    });
+    const result = await threadsApi.sendMessage(effectiveThreadId, prompt);
 
     if (result.isErr()) {
       toastError(result.error);

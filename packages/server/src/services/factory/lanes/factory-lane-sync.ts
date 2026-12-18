@@ -417,6 +417,8 @@ function createLaneSyncLimit(
     // Marked before the call: a refusal is not asked again on every tick.
     limitReruns.set(lane.id, now());
     const rerun = await rerunChecks(pr, checks);
+    // Nothing was asked of the host: saying "re-ran" would be false.
+    if (rerun.isOk() && rerun.value === 0) return;
     await deps.activities?.recordServerActivity(
       {
         kind: 'factory.ci_rerun',

@@ -21,7 +21,7 @@ export function PanelHost({
     <div
       ref={ref}
       className={cn(
-        'h-full w-full overflow-hidden',
+        'h-full w-full overflow-clip',
         isRightSideDock(id) && 'right-panel-surface bg-background',
       )}
     />

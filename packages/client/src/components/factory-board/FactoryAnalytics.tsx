@@ -24,6 +24,7 @@ import type { FactoryQueueRun } from '@/lib/api/factory';
 import { FactoryHealthStats } from './FactoryHealthHeader';
 import { FactoryIntegrationStats } from './FactoryIntegrationStats';
 import { FactoryOutcomeBreakdown } from './FactoryOutcomeBreakdown';
+import { FactoryOutcomeSeries } from './FactoryOutcomeSeries';
 
 function Section({
   id,
@@ -81,6 +82,13 @@ function OutcomeBreakdownSection({
         </div>
       ) : null}
       <FactoryOutcomeBreakdown projectId={projectId} />
+      <h3
+        className="text-foreground pt-2 text-xs font-medium"
+        data-testid="factory-outcome-series-title"
+      >
+        {t('factoryView.analytics.overTime', 'Over time')}
+      </h3>
+      <FactoryOutcomeSeries projectId={projectId} />
     </Section>
   );
 }

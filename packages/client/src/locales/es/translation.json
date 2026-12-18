@@ -285,9 +285,12 @@
     "reconnectingRunner": "Reconectando con el runner...",
     "autoResumed": "Reanudado tras reiniciar el runner",
     "autoResumedTooltip": "El runner se reinició a mitad del turno, así que funny reanudó la sesión automáticamente.",
+    "autoContinued": "Continuó tras llegar al límite de turnos",
+    "autoContinuedTooltip": "El agente llegó a su número máximo de turnos, así que funny continuó la sesión automáticamente.",
     "waitingForResponse": "Esperando tu respuesta...",
     "viewCommandOutput": "Ver salida",
     "stopWaitingForCommand": "No esperar a este comando (sigue corriendo)",
+    "stopRunningCommand": "Detener el comando",
     "providerAuthExpired": "Tu sesión con el proveedor expiró o falló la autenticación. Vuelve a conectar y reintenta tu mensaje.",
     "reconnectProvider": "Reconectar",
     "providerErrorWaiting": "El proveedor devolvió un error. Reintenta cuando esté listo.",
@@ -1033,6 +1036,7 @@
     "agentTemplates": "Plantillas de agente",
     "toolPermissions": "Permisos de Herramientas",
     "toolPermissionsDesc": "Elige cómo se comporta cada herramienta: Permitir (auto-aprobada), Preguntar (requiere aprobación) o Denegar (bloqueada).",
+    "toolPermissionsScope": "Los cambios aplican a los hilos creados a partir de ahora. Un hilo conserva los permisos con los que fue creado.",
     "allow": "Permitir",
     "ask": "Preguntar",
     "deny": "Denegar",
@@ -1332,6 +1336,15 @@
     "status": {
       "ready": "Listo"
     }
+  },
+  "toolPolicy": {
+    "label": "Política de herramientas",
+    "default": "Por defecto",
+    "defaultDesc": "Tus permisos de herramientas de Preferencias, copiados al crear el hilo.",
+    "orchestrator": "Orquestador",
+    "orchestratorDesc": "Planifica, inicia hilos y les da seguimiento. No edita archivos ni ejecuta comandos.",
+    "orchestratorNeedsClaude": "La política Orquestador necesita Claude.",
+    "orchestratorNoSandbox": "La política Orquestador no está disponible en un sandbox."
   },
   "tools": {
     "closeViewer": "Cerrar",
@@ -2078,6 +2091,7 @@
     "title": "GitHub Issues",
     "open": "Abiertos",
     "closed": "Cerrados",
+    "all": "Todos",
     "noIssues": "No se encontraron issues",
     "viewOnGithub": "Ver en GitHub",
     "selectIssue": "Seleccionar #{{number}}",
@@ -3131,7 +3145,8 @@
     "discard": "Descartar",
     "send": "Enviar al agente",
     "sendAgain": "Enviar de nuevo",
-    "directMenu": "Recibir mensajes de otros hilos directamente"
+    "directMenu": "Recibir mensajes de otros hilos directamente",
+    "heldIndicator": "Un mensaje de otro hilo espera que lo envíes o lo descartes"
   },
   "secretRequest": {
     "label": "Secreto",

@@ -1,3 +1,4 @@
+import { AUTO_CONTINUE_MESSAGE_AUTHOR, type RunnerPromptAuthor } from '@funny/shared';
 import { RotateCw } from 'lucide-react';
 import { useTranslation } from 'react-i18next';
 
@@ -16,14 +17,18 @@ function formatClock(timestamp?: string): string | null {
  * it, so it shows as a quiet divider instead of a user card.
  */
 export function AutoResumeMarker({
+  author,
   timestamp,
   'data-testid': testId,
 }: {
+  /** Which runner prompt: a resume after a restart, or a continuation past the turn limit. */
+  author?: RunnerPromptAuthor;
   timestamp?: string;
   'data-testid'?: string;
 }) {
   const { t } = useTranslation();
   const clock = formatClock(timestamp);
+  const continued = author === AUTO_CONTINUE_MESSAGE_AUTHOR;
   return (
     <div
       role="separator"
@@ -35,11 +40,13 @@ export function AutoResumeMarker({
         <TooltipTrigger asChild>
           <span className="flex shrink-0 cursor-default items-center gap-1.5">
             <RotateCw className="size-3" aria-hidden />
-            <span>{t('thread.autoResumed')}</span>
+            <span>{t(continued ? 'thread.autoContinued' : 'thread.autoResumed')}</span>
             {clock && <span className="tabular-nums">· {clock}</span>}
           </span>
         </TooltipTrigger>
-        <TooltipContent>{t('thread.autoResumedTooltip')}</TooltipContent>
+        <TooltipContent>
+          {t(continued ? 'thread.autoContinuedTooltip' : 'thread.autoResumedTooltip')}
+        </TooltipContent>
       </Tooltip>
       <span className="bg-border h-px flex-1" />
     </div>

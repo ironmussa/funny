@@ -286,9 +286,12 @@
     "reconnectingRunner": "Reconnecting to the runner...",
     "autoResumed": "Resumed after the runner restarted",
     "autoResumedTooltip": "The runner restarted mid-turn, so funny resumed the session automatically.",
+    "autoContinued": "Continued after reaching the turn limit",
+    "autoContinuedTooltip": "The agent reached its maximum number of turns, so funny continued the session automatically.",
     "waitingForResponse": "Waiting for your response...",
     "viewCommandOutput": "View output",
     "stopWaitingForCommand": "Don't wait for this (it keeps running)",
+    "stopRunningCommand": "Stop the command",
     "providerAuthExpired": "Your provider session expired or authentication failed. Reconnect, then retry your message.",
     "reconnectProvider": "Reconnect",
     "providerErrorWaiting": "The provider returned an error. Retry when ready.",
@@ -1034,6 +1037,7 @@
     "agentTemplates": "Agent Templates",
     "toolPermissions": "Tool Permissions",
     "toolPermissionsDesc": "Choose how each tool behaves: Allow (auto-approved), Ask (requires approval), or Deny (blocked).",
+    "toolPermissionsScope": "Changes apply to threads created from now on. A thread keeps the permissions it was created with.",
     "allow": "Allow",
     "ask": "Ask",
     "deny": "Deny",
@@ -1333,6 +1337,15 @@
     "status": {
       "ready": "Ready"
     }
+  },
+  "toolPolicy": {
+    "label": "Tool policy",
+    "default": "Default",
+    "defaultDesc": "Your tool permissions from Preferences, copied when the thread is created.",
+    "orchestrator": "Orchestrator",
+    "orchestratorDesc": "Plans, starts threads and follows them. It edits no file and runs no command.",
+    "orchestratorNeedsClaude": "The Orchestrator policy needs Claude.",
+    "orchestratorNoSandbox": "The Orchestrator policy is not available in a sandbox."
   },
   "tools": {
     "closeViewer": "Close",
@@ -2084,6 +2097,7 @@
     "title": "GitHub Issues",
     "open": "Open",
     "closed": "Closed",
+    "all": "All",
     "noIssues": "No issues found",
     "viewOnGithub": "View on GitHub",
     "selectIssue": "Select #{{number}}",
@@ -3137,7 +3151,8 @@
     "discard": "Discard",
     "send": "Send to the agent",
     "sendAgain": "Send again",
-    "directMenu": "Take messages from other threads directly"
+    "directMenu": "Take messages from other threads directly",
+    "heldIndicator": "A message from another thread is waiting for you to send or discard it"
   },
   "secretRequest": {
     "label": "Secret",

@@ -7,6 +7,7 @@
 import { z } from 'zod';
 
 import type { FactoryDefinitionStatus, FactorySettingSources } from './factory-definition.js';
+import type { FactoryMergeCheck } from './factory-outcomes.js';
 import type { FactoryRunBranchProblem } from './factory-run-branch-flow.js';
 import type {
   FactoryRunControl,
@@ -571,6 +572,17 @@ export interface FactoryRun {
   state: FactoryRunState;
   currentStep: string | null;
   threadIds: string[];
+  /**
+   * The summed cost in USD of its agent threads, recorded when it ended
+   * (openspec factory-outcomes-over-time); null while it runs, when no thread
+   * reported a cost, and on older runs. Absent from older servers.
+   */
+  costUsd?: number | null;
+  /**
+   * Its merge durability result (openspec factory-outcomes-over-time), or
+   * null when it did not merge or was never watched. Absent from older servers.
+   */
+  mergeCheck?: FactoryMergeCheck | null;
   /** When the row was written: the send time for a sent issue. */
   startedAt: string;
   /** When the run left the queue and its flow could start; null while `requested`. */

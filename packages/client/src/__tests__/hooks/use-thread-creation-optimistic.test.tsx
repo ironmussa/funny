@@ -32,7 +32,6 @@ function setup(onSeeded = vi.fn(), onFailed = vi.fn(), onSuccess = vi.fn()) {
     useThreadCreation({
       projectId: 'p1',
       defaultThreadMode: 'local',
-      toolPermissions: {},
       onSuccess,
       optimistic: { onSeeded, onFailed },
     }),

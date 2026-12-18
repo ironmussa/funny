@@ -323,3 +323,14 @@ export function readOnlyDenial(
   }
   return null;
 }
+
+/** The pre-tool hook's answer that refuses a call, with the reason the model reads. */
+export function denyToolUse(reason: string) {
+  return {
+    hookSpecificOutput: {
+      hookEventName: 'PreToolUse' as const,
+      permissionDecision: 'deny' as const,
+      permissionDecisionReason: reason,
+    },
+  };
+}

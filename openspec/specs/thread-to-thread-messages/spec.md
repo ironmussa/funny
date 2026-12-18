@@ -59,6 +59,14 @@ The owner SHALL be able to let one thread receive messages from other threads wi
 That setting SHALL be off for every thread until the owner turns it on, and SHALL apply to messages
 sent after it changes.
 
+A message between a thread and a thread it started with `funny_spawn_thread` (its spawned child, or
+its spawn parent) SHALL NOT be held, in either direction: the owner already let the parent start
+that child with its prompt. A thread that only names another as its parent for another reason (a
+fork, a pipeline's fix thread) SHALL NOT count.
+
+Every thread in the owner's thread list that has a held message SHALL show it at the row's status
+glyph, so the owner sees what waits for them without opening the thread.
+
 #### Scenario: Held by default
 
 - **WHEN** an agent sends a message to a thread whose owner has not changed its setting
@@ -85,6 +93,17 @@ sent after it changes.
 
 - **WHEN** the owner has turned on direct messages for thread B and an agent sends a message to B
 - **THEN** the message is delivered without being held
+
+#### Scenario: Spawn parent and child
+
+- **WHEN** thread A started thread B with `funny_spawn_thread`, and either sends a message to the other
+- **THEN** the message is delivered without being held
+
+#### Scenario: Held message in the thread list
+
+- **WHEN** thread B has a held message
+- **THEN** B's row in the thread list shows a held-message glyph in place of its status glyph until
+  the owner sends or discards every held message
 
 ### Requirement: A delivered message is a follow-up attributed to its sender
 

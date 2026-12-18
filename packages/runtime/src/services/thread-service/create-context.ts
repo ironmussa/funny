@@ -12,6 +12,7 @@
 
 import type { AgentProvider, AgentModel, PermissionMode, ImageAttachment } from '@funny/shared';
 import { DEFAULT_PROVIDER, getDefaultModel } from '@funny/shared/models';
+import type { StoredToolPolicy } from '@funny/shared/tool-policy';
 import { nanoid } from 'nanoid';
 
 import { log } from '../../lib/logger.js';
@@ -21,44 +22,10 @@ import {
   type FileRef,
   type SymbolRef,
 } from '../../utils/file-mentions.js';
-import { listPermissionRules } from '../permission-rules-client.js';
 import { getServices } from '../service-registry.js';
 import * as tm from '../thread-manager.js';
+import { resolveToolPolicy } from '../tool-policy.js';
 import { ThreadServiceError, emitThreadUpdated, stripReferencedFilesBlock } from './helpers.js';
-
-/**
- * Pre-merge "always allow" permission rules into the agent's allowedTools so
- * the SDK preToolUseHook short-circuits without prompting. Mirrors the helper
- * in messaging.ts; kept local here to avoid an extra cross-module import.
- */
-export async function augmentAllowedToolsWithRules(
-  userId: string,
-  projectPath: string,
-  allowedTools: string[] | undefined,
-): Promise<string[] | undefined> {
-  try {
-    const rules = await listPermissionRules({ userId, projectPath });
-    if (!rules.length) return allowedTools;
-    const allowToolNames = new Set<string>();
-    for (const rule of rules) {
-      if (rule.decision === 'allow') allowToolNames.add(rule.toolName);
-    }
-    if (!allowToolNames.size) return allowedTools;
-    const merged = new Set<string>(allowedTools ?? []);
-    for (const t of allowToolNames) merged.add(t);
-    return [...merged];
-  } catch (err) {
-    log.warn('augmentAllowedToolsWithRules failed', {
-      namespace: 'thread-service',
-      userId,
-      projectPath,
-      // SAFETY: only `.message` is read, optional-chained; it is undefined when the
-      // rule lookup throws something that is not Error-like.
-      error: (err as Error)?.message,
-    });
-    return allowedTools;
-  }
-}
 
 /**
  * The new thread's id: the one the client chose (checked by the server before
@@ -93,12 +60,15 @@ export interface CreateAndStartThreadParams {
   holdAgent?: boolean;
   /** The agent may only read, at every start (`threads.read_only`). */
   readOnly?: boolean;
+  /** The requested tool policy's id; Default when absent (`resolveToolPolicy`). */
+  toolPolicy?: string;
   /** What a read-only agent reads besides its checkout (`agent-startup/role-inputs.ts`). */
   roleInputs?: Record<string, string>;
   /** Branch for a `worktree` thread's worktree; generated from the title when absent. */
   branch?: string;
   prompt: string;
   images?: ImageAttachment[];
+  /** A trusted creator's lists for the first start (`toolOverride`), never a browser's. */
   allowedTools?: string[];
   disallowedTools?: string[];
   fileReferences?: FileRef[];
@@ -134,6 +104,8 @@ export interface ProjectThreadContext {
   resolvedBaseBranch: string | undefined;
   defaults: ResolvedRunDefaults;
   titleSource: string;
+  /** The policy copy the thread row stores. */
+  toolPolicy: StoredToolPolicy;
 }
 
 /** Validate the project, resolve the per-user path and run defaults. */
@@ -153,6 +125,7 @@ export async function resolveProjectThreadContext(
   );
   if (pathResult.isErr()) throw new ThreadServiceError(pathResult.error.message, 400);
 
+  const toolPolicy = await storedToolPolicyFor(params);
   const threadId = threadIdFor(params);
   logCreateAndStart(params, threadId);
 
@@ -165,7 +138,24 @@ export async function resolveProjectThreadContext(
     resolvedBaseBranch: params.baseBranch?.trim() || undefined,
     defaults: resolveRunDefaults(params, project),
     titleSource: titleSourceFor(params),
+    toolPolicy,
   };
+}
+
+/**
+ * The policy copy a new thread stores, resolved before any row is written: an
+ * unknown policy or an unreadable profile refuses the creation.
+ */
+export async function storedToolPolicyFor(params: {
+  userId: string;
+  toolPolicy?: string;
+}): Promise<StoredToolPolicy> {
+  const resolved = await resolveToolPolicy(params.userId, params.toolPolicy);
+  if (resolved.isOk()) return resolved.value;
+  throw new ThreadServiceError(
+    resolved.error.message,
+    resolved.error.kind === 'unknown-policy' ? 400 : 502,
+  );
 }
 
 function logCreateAndStart(params: CreateAndStartThreadParams, threadId: string): void {
@@ -232,6 +222,7 @@ export function baseProjectThreadRow(ctx: ProjectThreadContext) {
     model: defaults.model,
     source: params.source || 'web',
     readOnly: params.readOnly ? 1 : 0,
+    toolPolicy: JSON.stringify(ctx.toolPolicy),
     parentThreadId: params.parentThreadId,
     designId: params.designId,
     agentTemplateId: params.agentTemplateId,

@@ -235,6 +235,8 @@ interface BrowserPanelState {
     controller: BrowserSessionController,
     takeoverRequest?: string | null,
   ) => void;
+  /** Hide the agent's take-over note in this tab; the page stays with whoever drives it. */
+  hideTakeoverRequest: () => void;
   setSessionDialog: (sessionId: string, dialog: BrowserSessionDialog | null) => void;
   setSessionAudio: (sessionId: string, muted: boolean) => void;
   /** Turn the session's page audio on or off. */
@@ -855,6 +857,8 @@ function sessionControlActions(set: SetPanelState, get: GetPanelState) {
       if (controller !== 'user') get().resetAnnotationTools();
       set({ controller, takeoverRequest });
     },
+
+    hideTakeoverRequest: () => set({ takeoverRequest: null }),
 
     setSessionDialog: (sessionId, dialog) => {
       if (get().sessionId !== sessionId) return;

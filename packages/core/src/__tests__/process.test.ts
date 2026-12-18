@@ -294,3 +294,21 @@ test('execute never spawns a child when already cancelled', async () => {
     }),
   ).rejects.toBe(reason);
 });
+
+describe('execute onStart', () => {
+  test('is called once the command leaves the pool queue, before it ends', async () => {
+    const events: string[] = [];
+    // Seven commands for a pool of six: the last one waits for a place.
+    const runs = Array.from({ length: 7 }, (_, i) =>
+      execute('sh', ['-c', 'sleep 0.2'], { onStart: () => events.push(`start ${i}`) }).then(() =>
+        events.push(`end ${i}`),
+      ),
+    );
+    await Promise.all(runs);
+    expect(events.filter((event) => event.startsWith('start'))).toHaveLength(7);
+    // The queued command starts only after another one ended.
+    expect(events.indexOf('start 6')).toBeGreaterThan(
+      events.findIndex((event) => event.startsWith('end')),
+    );
+  });
+});

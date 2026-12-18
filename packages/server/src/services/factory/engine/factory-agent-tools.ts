@@ -34,6 +34,7 @@ import {
   type FactoryWaitReason,
   type FactorySpec,
 } from '@funny/shared/contracts/factory';
+import type { FactoryMergeCheck } from '@funny/shared/contracts/factory-outcomes';
 import { parseStoredJson } from '@funny/shared/json-validation';
 import { and, asc, eq, gte, like } from 'drizzle-orm';
 import { errAsync, okAsync, ResultAsync } from 'neverthrow';
@@ -46,6 +47,7 @@ import { log } from '../../../lib/logger.js';
 import { projectRole } from '../../../lib/server-authorizer.js';
 import { decideProjectAccess } from '../../../middleware/project-access.js';
 import { sandboxThreadOfRunner } from '../../runner-scope.js';
+import { createMergeChecksStore, mergeCheckView } from '../durability/index.js';
 import { createFactoryRunsRepository, type FactoryRunView } from '../runs/index.js';
 import { createFactorySettingsService } from '../settings/index.js';
 import {
@@ -188,6 +190,10 @@ export interface AgentRunHistoryEntry {
 
 /** One run in detail (`funny_factory_run`): what the list shows, and how it got there. */
 export interface AgentRunDetail extends AgentRunSummary {
+  /** The summed cost of its threads in USD once it ended, or null (openspec factory-outcomes-over-time). */
+  costUsd: number | null;
+  /** What its merge became in the 14 days after it, or null when it was never watched. */
+  mergeCheck: FactoryMergeCheck | null;
   issueTitle: string | null;
   flowName: string | null;
   flowSteps: string[];
@@ -265,10 +271,13 @@ function detail(
   run: FactoryRunView,
   history: AgentRunHistoryEntry[],
   siblings: readonly FactoryRunView[],
+  mergeCheck: FactoryMergeCheck | null,
 ): AgentRunDetail {
   const triage = run.triage;
   return {
     ...summarize(run, undefined, siblings),
+    costUsd: run.costUsd,
+    mergeCheck,
     issueTitle: oneLine(run.issueTitle ?? null),
     flowName: run.flowName ?? null,
     flowSteps: run.flowSteps ?? [],
@@ -365,6 +374,13 @@ function summarize(
     awaitsSpecApproval: heldSpecRevision(run) !== null,
     approvalRequest: requestSummary(request),
   };
+}
+
+/** A run's durability result as a reader sees it; null when never watched or unread. */
+async function mergeCheckOf(runId: string): Promise<FactoryMergeCheck | null> {
+  const rows = await createMergeChecksStore().forRuns([runId]);
+  const row = rows.isOk() ? rows.value.get(runId) : undefined;
+  return row ? mergeCheckView(row) : null;
 }
 
 /** The runs worth an agent's attention: everything not settled, and the last few that are. */
@@ -655,7 +671,13 @@ export function createFactoryAgentTools(deps: FactoryAgentToolsDeps) {
               ? Promise.resolve([])
               : deps.runHistory(userId, projectId, run.issueNumber, run.startedAt),
             (error) => storage(error instanceof Error ? error : new Error(String(error))),
-          ).andThen((history) => siblingsOf(run).map((siblings) => detail(run, history, siblings))),
+          ).andThen((history) =>
+            siblingsOf(run).andThen((siblings) =>
+              ResultAsync.fromSafePromise(mergeCheckOf(run.id)).map((check) =>
+                detail(run, history, siblings, check),
+              ),
+            ),
+          ),
         ),
       );
     },

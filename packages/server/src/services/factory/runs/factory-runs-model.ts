@@ -389,6 +389,11 @@ export interface FactoryRunView {
    * its flow started and on older runs (openspec factory-run-waits).
    */
   autoMerge: FactoryAutoMerge | null;
+  /**
+   * The summed cost in USD of its agent threads, recorded when it ended; null
+   * while it runs, on runs from before, and when no thread reported a cost.
+   */
+  costUsd: number | null;
   prUrl: string | null;
   state: FactoryRunState;
   currentStep: string | null;
@@ -497,6 +502,7 @@ const plainFieldsOf = (row: Row) => ({
   baseBranch: row.baseBranch ?? null,
   lane: row.lane ?? null,
   mergeSha: row.mergeSha ?? null,
+  costUsd: row.costUsd ?? null,
   prBase: row.prBase ?? null,
   requestedRoute: parseRoute(row.requestedRoute ?? null),
   prUrl: row.prUrl,
@@ -877,6 +883,7 @@ export function newRunRow(
     requestedRoute: null,
     mergeWait: null,
     autoMerge: null,
+    costUsd: null,
     ...given,
   };
 }

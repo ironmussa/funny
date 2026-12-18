@@ -503,7 +503,17 @@ const ENTRIES = [
     kind: 'row',
     title: 'settings.toolPermissions',
     description: 'settings.toolPermissionsDesc',
-    keywords: ['bash', 'edit', 'write', 'allow', 'deny', 'herramientas'],
+    keywords: [
+      'bash',
+      'edit',
+      'write',
+      'allow',
+      'deny',
+      'herramientas',
+      'tool policy',
+      'new threads',
+      'política',
+    ],
   },
 
   // ── Project › MCP server ──────────────────────────────────────────────

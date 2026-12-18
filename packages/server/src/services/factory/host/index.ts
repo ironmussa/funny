@@ -14,7 +14,12 @@ export {
   blockedByHostLimit,
   nextBlockedCiStep,
 } from './blocked-ci.js';
-export type { CodeHost, FactoryPullRequestFound, PullRequestLookup } from './code-host.js';
+export type {
+  BranchCommit,
+  CodeHost,
+  FactoryPullRequestFound,
+  PullRequestLookup,
+} from './code-host.js';
 export type {
   HostAccessError,
   HostAccessErrorKind,
@@ -26,6 +31,7 @@ export type {
   FactoryIssueDetail,
   FactoryIssueText,
   FactoryRepoReader,
+  IssueActivity,
   IssueTracker,
 } from './issue-tracker.js';
 export { issueInputs, issueInstruction } from './issue-text.js';

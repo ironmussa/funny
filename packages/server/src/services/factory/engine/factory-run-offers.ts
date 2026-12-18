@@ -15,12 +15,14 @@ import {
   type FactoryRunControl,
   type FactoryRunReason,
 } from '@funny/shared/contracts/factory';
+import type { FactoryMergeCheck } from '@funny/shared/contracts/factory-outcomes';
 import {
   factoryRunActiveWait,
   NO_FACTORY_RUN_WAIT_CONTEXT,
   type FactoryRunWait,
 } from '@funny/shared/contracts/factory-run-waits';
 
+import { createMergeChecksStore, mergeCheckView } from '../durability/index.js';
 import { factoryRunBranch, type FactoryRunView } from '../runs/index.js';
 import { replacementOf } from './factory-replaced-pr.js';
 import { readFactoryRunWaitFacts, type FactoryRunWaitFacts } from './factory-run-wait-facts.js';
@@ -37,6 +39,21 @@ export interface FactoryRunOffers {
   headBranch: string;
   /** A problem with where its change goes (`factoryRunBranchProblem`, issue #618), or null. */
   branchProblem: FactoryRunBranchProblem | null;
+  /**
+   * Its merge durability result (openspec factory-outcomes-over-time), when
+   * the reader looked it up; null when it was never watched.
+   */
+  mergeCheck?: FactoryMergeCheck | null;
+}
+
+/** The durability result of each run, read once; an unread store leaves them unknown (null). */
+async function mergeChecksOf(
+  runs: readonly FactoryRunView[],
+): Promise<Map<string, FactoryMergeCheck>> {
+  const merged = runs.flatMap((run) => (run.state === 'merged' ? [run.id] : []));
+  const rows = await createMergeChecksStore().forRuns(merged);
+  if (rows.isErr()) return new Map();
+  return new Map([...rows.value].map(([runId, row]) => [runId, mergeCheckView(row)]));
 }
 
 /**
@@ -86,7 +103,11 @@ export async function withRunOffersAndWaits<R extends FactoryRunView>(
   run: R,
   siblings: readonly R[],
 ): Promise<R & FactoryRunOffers> {
-  return withRunOffers(run, siblings, await readFactoryRunWaitFacts([run, ...siblings]));
+  const checks = await mergeChecksOf([run]);
+  return {
+    ...withRunOffers(run, siblings, await readFactoryRunWaitFacts([run, ...siblings])),
+    mergeCheck: checks.get(run.id) ?? null,
+  };
 }
 
 /**
@@ -96,5 +117,9 @@ export async function withRunOffersAndWaits<R extends FactoryRunView>(
 export async function withRunsOffersAndWaits<R extends FactoryRunView>(
   runs: readonly R[],
 ): Promise<Array<R & FactoryRunOffers>> {
-  return withRunsOffers(runs, await readFactoryRunWaitFacts(runs));
+  const checks = await mergeChecksOf(runs);
+  return withRunsOffers(runs, await readFactoryRunWaitFacts(runs)).map((run) => ({
+    ...run,
+    mergeCheck: checks.get(run.id) ?? null,
+  }));
 }

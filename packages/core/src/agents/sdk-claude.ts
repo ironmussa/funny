@@ -18,6 +18,7 @@ import type {
 } from '@anthropic-ai/claude-agent-sdk';
 import { consumeAsync } from '@funny/shared/async';
 import { scrubSensitiveEnv } from '@funny/shared/lib/child-env';
+import { isRestrictingToolPolicy, toolPolicyDenial } from '@funny/shared/tool-policy';
 
 import { createDebugLogger } from '../debug.js';
 import { toAgentAccountInfo, toAgentPlanUsage } from './account-usage.js';
@@ -30,12 +31,14 @@ import { createActivityTracker } from './live-activity.js';
 import { resolveWritableNetworkSandbox } from './network-policy.js';
 import {
   detectReadOnlySandboxMode,
+  denyToolUse,
   readOnlyDenial,
   readOnlySandboxSettings,
   withSettingsHooksOff,
 } from './read-only.js';
 import { resolveSDKCli } from './resolve-sdk-cli.js';
 import {
+  claudeSpawnEnv,
   continuesSession,
   isEffortLevel,
   isEmptySuccessResult,
@@ -386,6 +389,12 @@ export class SDKClaudeProcess extends BaseAgentProcess {
       sdkOptions.allowDangerouslySkipPermissions = true;
     }
 
+    // A policy that refuses tools (an orchestrator) gets the servers funny
+    // passes and no other: not the user's, a plugin's or the checkout's.
+    if (isRestrictingToolPolicy(this.options.toolPolicy ?? 'default')) {
+      sdkOptions.strictMcpConfig = true;
+    }
+
     // Read-only (see read-only.ts): the OS sandbox holds Bash to reading, the
     // hook denies every other tool, and the checkout's settings are not loaded.
     if (this.options.readOnly) {
@@ -428,13 +437,9 @@ export class SDKClaudeProcess extends BaseAgentProcess {
         env: Record<string, string | undefined>;
         signal: AbortSignal;
       }) => {
-        // Final CLAUDECODE strip — belt-and-suspenders with the earlier env clean
-        // Re-scrub here too (security M8) in case the SDK re-merges process.env.
-        const {
-          CLAUDECODE: _stripped,
-          CLAUDE_CODE_ENTRY_POINT: _ep2,
-          ...spawnEnv
-        } = scrubSensitiveEnv(options.env);
+        // Final CLAUDECODE strip and re-scrub (security M8) in case the SDK
+        // re-merged process.env; what funny delivered on purpose is kept.
+        const spawnEnv = claudeSpawnEnv(options.env, this.options.env);
         const child = spawn(options.command, options.args, {
           stdio: ['pipe', 'pipe', 'pipe'],
           cwd: options.cwd,
@@ -864,13 +869,7 @@ export class SDKClaudeProcess extends BaseAgentProcess {
       cwd: this.options.cwd,
       command,
     });
-    return {
-      hookSpecificOutput: {
-        hookEventName: 'PreToolUse',
-        permissionDecision: 'deny',
-        permissionDecisionReason: reason,
-      },
-    };
+    return denyToolUse(reason);
   }
 
   private async preToolUseHook(
@@ -890,14 +889,14 @@ export class SDKClaudeProcess extends BaseAgentProcess {
       if (denial === null) {
         return { hookSpecificOutput: { hookEventName: 'PreToolUse', permissionDecision: 'allow' } };
       }
-      return {
-        hookSpecificOutput: {
-          hookEventName: 'PreToolUse',
-          permissionDecision: 'deny',
-          permissionDecisionReason: denial,
-        },
-      };
+      return denyToolUse(denial);
     }
+
+    // The thread's tool policy: a ceiling no saved rule, permission mode or
+    // approval opens (openspec agent-tool-policy). A sub-agent's calls come
+    // through this same hook.
+    const policyDenial = toolPolicyDenial(this.options.toolPolicy, toolName);
+    if (policyDenial) return denyToolUse(policyDenial);
 
     // For AskUserQuestion / ExitPlanMode: hold the hook until the process
     // is killed. The message handler already sets the thread to "waiting"

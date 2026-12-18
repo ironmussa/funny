@@ -27,6 +27,18 @@ describe('ThreadStatusPin', () => {
     expect(dot.parentElement!.querySelectorAll(':scope > span svg').length).toBe(0);
   });
 
+  test('regression: an unread failed thread shows its failure, not the unread dot', () => {
+    const { container } = render(
+      <ThreadStatusPin
+        thread={buildThread({ id: 'f1', status: 'failed', completedAt: done })}
+        hoverGroup="card"
+      />,
+    );
+    // The dot hid the failure until the thread was opened.
+    expect(screen.queryByTestId('thread-unread-dot-f1')).toBeNull();
+    expect(container.querySelector('svg')).not.toBeNull();
+  });
+
   test('a thread without a completion shows its status icon and no unread dot', () => {
     render(
       <ThreadStatusPin thread={buildThread({ id: 'r1', status: 'waiting' })} hoverGroup="card" />,

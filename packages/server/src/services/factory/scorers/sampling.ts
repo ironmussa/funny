@@ -27,7 +27,7 @@ export function shouldSampleRun(runId: string, scorerName: string, samplingRate:
   return bucket < samplingRate;
 }
 
-function scorerMatchesRun(
+export function scorerMatchesRun(
   scorer: FactoryScorerDefinition,
   executedSteps: ReadonlySet<string>,
 ): boolean {

@@ -23,7 +23,6 @@ import {
 } from '@/lib/workflow-invocation';
 import { buildThreadPath } from '@/navigation/thread-paths';
 import { useProjectStore } from '@/stores/project-store';
-import { useSettingsStore } from '@/stores/settings-store';
 import { useSidebarProjectStore } from '@/stores/sidebar-project-store';
 import { useThreadStore } from '@/stores/thread-store';
 import { useUIStore } from '@/stores/ui-store';
@@ -170,7 +169,6 @@ export function NewThreadInput(props: NewThreadInputProps = {}) {
   const cancelNewThreadGlobal = useUIStore((s) => s.cancelNewThread);
   const cancelNewThread = onCancel ?? cancelNewThreadGlobal;
   const loadThreadsForProject = useThreadStore((s) => s.loadThreadsForProject);
-  const toolPermissions = useSettingsStore((s) => s.toolPermissions);
 
   // ── Project path (for AvailableMcpServers) ──
   const [mcpProvider, setMcpProvider] = useMcpProvider(defaultProvider);
@@ -276,7 +274,6 @@ export function NewThreadInput(props: NewThreadInputProps = {}) {
   const { creating, createThread: createThreadFromHook } = useThreadCreation({
     projectId: newThreadIsScratch ? null : (effectiveProjectId ?? null),
     defaultThreadMode,
-    toolPermissions,
     isScratch: newThreadIsScratch,
     forceIdle: newThreadIdleOnly,
     designId: activeDesignId ?? undefined,

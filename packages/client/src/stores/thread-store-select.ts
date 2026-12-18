@@ -16,6 +16,7 @@ import { metric, startSpan } from '@/lib/telemetry';
 import { markThreadSeen } from './mark-thread-seen';
 import { settlePreSendStateFromFetch } from './optimistic-run-state';
 import { expandProject, selectProject as bridgeSelectProject } from './store-bridge';
+import { timeThreadApply } from './thread-apply-telemetry';
 import { flushWSBuffer, hydrateThreadSnapshot } from './thread-hydrate';
 import {
   prefetchThreadData,
@@ -198,7 +199,10 @@ function landSelectedThread(
     get().loadThreadsForProject(projectId);
   }
 
-  const hydrated = hydrateThreadSnapshot(get, threadId, thread, snapshot.events);
+  const messageCount = thread.messages?.length ?? 0;
+  const hydrated = timeThreadApply('hydrate', 'select', messageCount, () =>
+    hydrateThreadSnapshot(get, threadId, thread, snapshot.events),
+  );
   seedQueueSummary(threadId, queuedCount ?? 0, queuedNextMessage);
 
   // Hydrating the full thread payload mounts the heavy message list. When
@@ -210,9 +214,11 @@ function landSelectedThread(
   // The detail view reads row fields from the collection; an opened thread
   // outside every loaded list gets its row from this detail.
   settlePreSendStateFromFetch(thread.id, thread.status);
-  adoptThreadDetail(thread);
+  timeThreadApply('adopt', 'select', messageCount, () => adoptThreadDetail(thread));
   const publishHydratedThread = () => {
-    set((state) => mutations.setThreadData(state, threadId, hydrated));
+    timeThreadApply('publish', 'select', messageCount, () =>
+      set((state) => mutations.setThreadData(state, threadId, hydrated)),
+    );
   };
   if (prevActive) startTransition(publishHydratedThread);
   else publishHydratedThread();

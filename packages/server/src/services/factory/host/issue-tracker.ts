@@ -45,6 +45,16 @@ export interface FactoryIssueText {
   comments: Array<{ author: string; body: string }>;
 }
 
+/**
+ * What happened to an issue or a pull request since a time (openspec
+ * factory-outcomes-over-time, D6): when it was first reopened after it, and
+ * the issues (never pull requests) opened after it that reference it.
+ */
+export interface IssueActivity {
+  reopenedAt: string | null;
+  referencedBy: Array<{ issueNumber: number; createdAt: string }>;
+}
+
 /** Who reads the repository: the factory's enabler, whose access caps the credential. */
 export interface FactoryRepoReader {
   repo: HostRepoRef;
@@ -91,6 +101,16 @@ export interface IssueTracker {
     issueNumber: number,
     labels: { remove?: string; add?: string },
   ): ResultAsync<void, HostCallError>;
+  /**
+   * What happened to issue or pull request `number` after `since` (ISO time):
+   * its first reopening, and the issues opened after `since` that reference
+   * it. A merge durability check reads it; nothing acts on it.
+   */
+  activitySince(
+    reader: FactoryRepoReader,
+    number: number,
+    since: string,
+  ): ResultAsync<IssueActivity, HostCallError>;
   /** An issue's title, body and comments, for a read-only role (it has no network). */
   issueText(
     reader: FactoryRepoReader,

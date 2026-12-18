@@ -11,7 +11,6 @@ import { useProjectById } from '@/data/projects/hooks';
 import { api } from '@/lib/api';
 import { startWorkflowInvocation } from '@/lib/start-workflow-invocation';
 import { parseWorkflowInvocation } from '@/lib/workflow-invocation';
-import { useSettingsStore, deriveToolLists } from '@/stores/settings-store';
 import { useThreadMessages, type ThreadCore } from '@/stores/thread-context';
 import { useThreadStore } from '@/stores/thread-store';
 
@@ -111,9 +110,6 @@ export function ThreadIdleStarter({ activeThread }: Props) {
             opts.fileReferences,
             opts.effort as EffortLevel | undefined,
           );
-        const { allowedTools, disallowedTools } = deriveToolLists(
-          useSettingsStore.getState().toolPermissions,
-        );
         const result = await api.sendMessage(
           activeThread.id,
           fullPrompt,
@@ -122,8 +118,6 @@ export function ThreadIdleStarter({ activeThread }: Props) {
             model: opts.model || undefined,
             permissionMode: opts.mode || undefined,
             effort: opts.effort || undefined,
-            allowedTools,
-            disallowedTools,
             fileReferences: opts.fileReferences,
             symbolReferences: opts.symbolReferences,
             stagedUploads: opts.stagedUploads,

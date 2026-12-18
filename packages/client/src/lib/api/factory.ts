@@ -11,7 +11,8 @@ import type {
 import type { FactoryDefinableField } from '@funny/shared/contracts/factory-definition';
 import type { AnswerFactoryGateInput } from '@funny/shared/contracts/factory-gates';
 import type { SetFactoryLaneBranchesInput } from '@funny/shared/contracts/factory-lane-branches';
-import type { FactoryOutcomesWindow } from '@funny/shared/contracts/factory-outcomes';
+import type { FactoryOutcomePeriod } from '@funny/shared/contracts/factory-outcome-periods';
+import type { FactoryOutcomesSelection } from '@funny/shared/contracts/factory-outcomes';
 
 import { trpc, trpcCall } from './_trpc';
 
@@ -53,8 +54,10 @@ export const factoryApi = {
   dropOverride: (projectId: string, field: FactoryDefinableField) =>
     trpcCall(() => procedures.dropOverride.mutate({ projectId, field })),
   listRuns: (projectId: string) => trpcCall(() => procedures.runs.query({ projectId })),
-  getOutcomes: (projectId: string, windowDays: FactoryOutcomesWindow) =>
-    trpcCall(() => procedures.outcomes.query({ projectId, windowDays })),
+  getOutcomes: (projectId: string, selection: FactoryOutcomesSelection) =>
+    trpcCall(() => procedures.outcomes.query({ projectId, ...selection })),
+  getOutcomeSeries: (projectId: string, period: FactoryOutcomePeriod, count: number) =>
+    trpcCall(() => procedures.outcomeSeries.query({ projectId, period, count })),
   listGates: (projectId: string, runId: string) =>
     trpcCall(() => procedures.gates.query({ projectId, runId })),
   answerGate: (input: AnswerFactoryGateInput) =>

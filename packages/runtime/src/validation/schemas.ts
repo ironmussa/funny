@@ -9,7 +9,9 @@ import { threadMessageDeliverySchema } from '@funny/shared/contracts/thread-mess
 import { validationErr, type DomainError } from '@funny/shared/errors';
 import type { JsonValue } from '@funny/shared/json-validation';
 import { DEFAULT_PROVIDER, MODEL_REGISTRY, providerModelProblem } from '@funny/shared/models';
+import { MAX_ROLE_INPUT_LENGTH, MAX_ROLE_INPUTS, ROLE_INPUT_NAME } from '@funny/shared/role-inputs';
 import { isThreadId } from '@funny/shared/thread-id';
+import { toolPolicyIdSchema } from '@funny/shared/tool-policy';
 import { ok, err, type Result } from 'neverthrow';
 import { z } from 'zod';
 
@@ -210,15 +212,33 @@ export const updateProjectSchema = z
 
 /** What a read-only agent reads besides its checkout (`agent-startup/role-inputs.ts`). */
 const roleInputsSchema = z
-  .record(z.string().regex(/^[a-z0-9-]{1,40}\.md$/), z.string().max(200_000))
-  .refine((inputs) => Object.keys(inputs).length <= 5, 'At most 5 role inputs');
+  .record(z.string().regex(ROLE_INPUT_NAME), z.string().max(MAX_ROLE_INPUT_LENGTH))
+  .refine(
+    (inputs) => Object.keys(inputs).length <= MAX_ROLE_INPUTS,
+    `At most ${MAX_ROLE_INPUTS} role inputs`,
+  );
 
 const effortLevelSchema = z.enum(['low', 'medium', 'high', 'xhigh', 'max']);
 
 /** Tool policy + attachments accepted by every request that runs the agent. */
 const agentRunInputFields = {
+  /**
+   * Accepted for clients from before `agent-tool-policy` and never used: a
+   * thread's tools come from the policy stored on it, not from a request.
+   */
   allowedTools: z.array(z.string()).optional(),
   disallowedTools: z.array(z.string()).optional(),
+  /**
+   * Lists a trusted creator on the server (an automation, a factory step) sets
+   * for this start, on top of the thread's policy. The server refuses the
+   * field on a browser's request.
+   */
+  toolOverride: z
+    .object({
+      allowedTools: z.array(z.string()).optional(),
+      disallowedTools: z.array(z.string()).optional(),
+    })
+    .optional(),
   fileReferences: z.array(fileReferenceSchema).max(20).optional(),
   symbolReferences: z.array(symbolReferenceSchema).max(20).optional(),
   /** Ids returned by POST /api/uploads/staging, adopted into the thread. */
@@ -312,6 +332,12 @@ export const createThreadSchema = z
      * and sentinel. Claude or Codex only; see `readOnly` in `@funny/core`.
      */
     readOnly: z.boolean().optional(),
+    /**
+     * The thread's tool policy (openspec `agent-tool-policy`): what its agent
+     * is offered and may call, copied onto the thread. Absent: Default, the
+     * owner's per-tool permissions as stored now.
+     */
+    toolPolicy: toolPolicyIdSchema.optional(),
     /**
      * Files the read-only agent reads besides its checkout (the issue's text):
      * written outside the checkout and named in `FUNNY_ROLE_INPUTS`, see
@@ -963,4 +989,24 @@ export function validate<T>(schema: z.ZodType<T>, data: RequestInput): Result<T,
     return err(validationErr(firstIssue?.message ?? 'Invalid request body'));
   }
   return ok(result.data);
+}
+
+/**
+ * A request's fields as the thread service takes them: its `allowedTools` /
+ * `disallowedTools` are the trusted creator's lists (`toolOverride`), never
+ * the ones a browser sent at the top level.
+ */
+export function withTrustedToolLists<
+  T extends {
+    allowedTools?: string[];
+    disallowedTools?: string[];
+    toolOverride?: { allowedTools?: string[]; disallowedTools?: string[] };
+  },
+>(body: T): Omit<T, 'toolOverride'> {
+  const { toolOverride, ...rest } = body;
+  return {
+    ...rest,
+    allowedTools: toolOverride?.allowedTools,
+    disallowedTools: toolOverride?.disallowedTools,
+  };
 }

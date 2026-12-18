@@ -459,6 +459,7 @@ function IssuesToolbar({
 /** The empty list's title: no issue matches the filters, or there are none in this state. */
 function emptyIssuesTitle(t: TFunction, filtered: boolean, state: IssueState): string {
   if (filtered) return t('review.issues.noMatchingIssues', 'No issues match these filters');
+  if (state === 'all') return t('issues.noIssues', 'No issues found');
   return state === 'open'
     ? t('review.issues.noOpenIssues', 'No open issues')
     : t('review.issues.noClosedIssues', 'No closed issues');
@@ -742,8 +743,10 @@ function IssueRow({
       )}
       <div className="flex min-w-0 flex-1 flex-col gap-0.5">
         {/* The number as the issue chip (its arrow opens GitHub), then the title… */}
-        <p className="min-w-0 leading-5">
-          <span className="mr-1.5 inline-flex align-text-bottom">
+        {/* Two columns, as a pull request row: a <button> is never broken across
+            lines, so as inline text a long title dropped whole under its number. */}
+        <div className="flex min-w-0 items-start gap-1.5 leading-5">
+          <span className="mt-0.5 inline-flex shrink-0 whitespace-nowrap">
             <IssueChip
               projectId={projectId}
               number={issue.number}
@@ -758,13 +761,13 @@ function IssueRow({
             onClick={() => onOpen(issue)}
             className={cn(
               listRowTitleClassName,
-              'hover:text-primary inline cursor-pointer text-left break-words transition-colors',
+              'hover:text-primary min-w-0 flex-1 cursor-pointer text-left break-words transition-colors',
             )}
             data-testid={`issue-title-${issue.number}`}
           >
             <HighlightText text={issue.title} ranges={titleRanges} />
           </button>
-        </p>
+        </div>
         {/* …then who opened it (the author chip) and when, and its labels right after. */}
         <div
           className="text-muted-foreground flex flex-wrap items-center gap-1.5 text-xs"

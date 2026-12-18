@@ -8,6 +8,8 @@ export {
   gradeScorerAnswer,
   parseScorerMarkdown,
 } from './parse-scorer.js';
-export { runScorerRole } from './run-scorer-role.js';
+export { NO_PULL_REQUEST_DIFF, runScorerRole } from './run-scorer-role.js';
+export { SCORE_HORIZON_MS } from './score-selection.js';
+export { sweepScores, type SweepRun, type SweepScorer } from './scorer-sweep.js';
 export { planScorerSweep, shouldSampleRun } from './sampling.js';
 export { createFactoryScoresRepository } from './factory-scores-store.js';

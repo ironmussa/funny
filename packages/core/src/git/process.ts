@@ -126,6 +126,11 @@ export interface ProcessOptions {
   /** Skip the concurrency pool (e.g. for critical single-shot commands). */
   skipPool?: boolean;
   /**
+   * Called when the command leaves the concurrency pool's queue and its process
+   * starts, so a caller can tell time waited from time run.
+   */
+  onStart?: () => void;
+  /**
    * Maximum bytes to buffer for stdout+stderr combined. Process is killed and
    * the promise rejects if exceeded. Defaults to DEFAULT_MAX_OUTPUT_BYTES.
    * Set to 0 to disable the cap (use with care — large diffs can OOM).
@@ -405,8 +410,14 @@ export async function execute(
   args: string[],
   options: ProcessOptions = {},
 ): Promise<{ stdout: string; stderr: string; exitCode: number }> {
-  if (options.skipPool) return executeRaw(command, args, options);
-  return processPool(() => executeRaw(command, args, options));
+  if (options.skipPool) {
+    options.onStart?.();
+    return executeRaw(command, args, options);
+  }
+  return processPool(() => {
+    options.onStart?.();
+    return executeRaw(command, args, options);
+  });
 }
 
 async function executeRaw(

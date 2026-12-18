@@ -1541,6 +1541,29 @@ describe('sendMessage — a message from another thread', () => {
     expect(args[10]).toBe(true);
   });
 
+  test("regression: the owner's browsers are told of the saved message, which none of them wrote", async () => {
+    mocks.tm.getThread.mockResolvedValue(receiver('completed'));
+    mocks.tm.insertMessage.mockResolvedValue('msg-from-a');
+    const result = await sendMessage({
+      threadId: 't-b',
+      userId: 'u-1',
+      content: 'please fix the findings',
+      threadMessage: FROM,
+    });
+    expect(result.isOk()).toBe(true);
+    // Without this event the conversation has no card until the thread is reloaded.
+    expect(wsBroker.emitToUser).toHaveBeenCalledWith('u-1', {
+      type: 'agent:message',
+      threadId: 't-b',
+      data: {
+        messageId: 'msg-from-a',
+        role: 'user',
+        content: 'please fix the findings',
+        author: 'thread:a',
+      },
+    });
+  });
+
   test('regression: a receiver whose process only idles warm after its result starts a turn', async () => {
     // Codex and Claude keep the process after the turn: queuing then left the
     // message in the queue, since the turn that would drain it had ended.
@@ -1624,6 +1647,25 @@ describe('sendMessage — a message from another thread', () => {
     expect(mocks.tm.findLastUnansweredInteractiveToolCall).not.toHaveBeenCalled();
     expect(mocks.tm.updateToolCallOutput).not.toHaveBeenCalled();
     expect(mocks.messageQueue.enqueue).toHaveBeenCalled();
+  });
+
+  test('regression: a wake funny sends (a watcher firing) never answers a pending question', async () => {
+    // The watcher's text was saved as the answer: the question card closed with
+    // no way to answer, and a pending plan would have been accepted.
+    mocked(isAgentRunning).mockReturnValue(true);
+    mocks.tm.getThread.mockResolvedValue(receiver('waiting'));
+    mocks.messageQueue.enqueue.mockResolvedValue({ id: 'q1' });
+    const result = await sendMessage({
+      threadId: 't-b',
+      userId: 'u-1',
+      content: '⏰ Watcher "check" fired',
+      forceQueue: true,
+      deliverWhileJobRuns: true,
+    });
+    expect(result._unsafeUnwrap()).toMatchObject({ queued: true });
+    expect(mocks.tm.findLastUnansweredInteractiveToolCall).not.toHaveBeenCalled();
+    expect(mocks.tm.updateToolCallOutput).not.toHaveBeenCalled();
+    expect(startAgent).not.toHaveBeenCalled();
   });
 
   test('a message that looks like a shell escape is never run as one', async () => {
@@ -1830,8 +1872,13 @@ describe('approveToolCall', () => {
       'autoEdit',
       undefined,
       undefined,
-      expect.arrayContaining(['Bash']),
+      undefined,
       'claude',
+      undefined,
+      undefined,
+      undefined,
+      undefined,
+      'Bash',
     );
   });
 
@@ -1862,7 +1909,6 @@ describe('approveToolCall', () => {
       userId: 'u-1',
       toolName: 'Bash',
       approved: false,
-      disallowedTools: ['Bash'],
     });
 
     expect(result.isOk()).toBe(true);
@@ -1873,9 +1919,14 @@ describe('approveToolCall', () => {
       'sonnet',
       'autoEdit',
       undefined,
-      ['Bash'],
+      undefined,
       undefined,
       'claude',
+      undefined,
+      undefined,
+      undefined,
+      undefined,
+      undefined,
     );
   });
 
@@ -1895,32 +1946,6 @@ describe('approveToolCall', () => {
     expect(startAgent).toHaveBeenCalled();
   });
 
-  test('merges always-allow permission rules into approved tool restart', async () => {
-    mocked(listPermissionRules).mockResolvedValue([
-      buildPermissionRule({ toolName: 'Read', decision: 'allow' }),
-    ]);
-
-    const result = await approveToolCall({
-      threadId: 't-1',
-      userId: 'u-1',
-      toolName: 'Bash',
-      approved: true,
-    });
-
-    expect(result.isOk()).toBe(true);
-    expect(startAgent).toHaveBeenCalledWith(
-      't-1',
-      expect.any(String),
-      '/projects/test',
-      'sonnet',
-      'autoEdit',
-      undefined,
-      undefined,
-      expect.arrayContaining(['Read', 'Bash']),
-      'claude',
-    );
-  });
-
   test('returns 400 when the thread cwd cannot be resolved', async () => {
     mocks.projects.getProject.mockResolvedValue(null);
     const result = await approveToolCall({
@@ -1934,26 +1959,7 @@ describe('approveToolCall', () => {
     expect(startAgent).not.toHaveBeenCalled();
   });
 
-  test('uses the full default tool list when allowedTools is omitted', async () => {
-    mocked(listPermissionRules).mockResolvedValue([]);
-    await approveToolCall({ threadId: 't-1', userId: 'u-1', toolName: 'Bash', approved: true });
-    expect(mocked(startAgent).mock.calls[0][7]).toEqual([
-      'Read',
-      'Edit',
-      'Write',
-      'Bash',
-      'Glob',
-      'Grep',
-      'WebSearch',
-      'WebFetch',
-      'Task',
-      'TodoWrite',
-      'NotebookEdit',
-    ]);
-  });
-
-  test('approved: appends tool once, filters it from disallowed, applies defaults', async () => {
-    mocked(listPermissionRules).mockResolvedValue([]);
+  test('approved: the restart names the approved tool and sends no list of its own', async () => {
     mocks.tm.getThread.mockResolvedValue({
       id: 't-1',
       userId: 'u-1',
@@ -1961,18 +1967,16 @@ describe('approveToolCall', () => {
       mode: 'worktree',
       worktreePath: '/wt/t-1',
     });
-    const allowedTools = ['Read'];
     const result = await approveToolCall({
       threadId: 't-1',
       userId: 'u-1',
       toolName: 'mcp__x__y',
       approved: true,
-      allowedTools,
-      disallowedTools: ['mcp__x__y', 'Write'],
     });
     expect(result.isOk()).toBe(true);
-    expect(allowedTools).toEqual(['Read']);
-    expect(listPermissionRules).toHaveBeenCalledWith({ userId: 'u-1', projectPath: '/wt/t-1' });
+    // The thread's policy and the saved rules are applied at the start, for
+    // every starter alike (`effectiveToolLists`).
+    expect(listPermissionRules).not.toHaveBeenCalled();
     expect(startAgent).toHaveBeenCalledWith(
       't-1',
       'The user has approved the use of mcp__x__y. Please proceed with using it.',
@@ -1980,9 +1984,14 @@ describe('approveToolCall', () => {
       DEFAULT_MODEL,
       DEFAULT_PERMISSION_MODE,
       undefined,
-      ['Write'],
-      ['Read', 'mcp__x__y'],
+      undefined,
+      undefined,
       'claude',
+      undefined,
+      undefined,
+      undefined,
+      undefined,
+      'mcp__x__y',
     );
   });
 
@@ -2029,14 +2038,13 @@ describe('approveToolCall', () => {
     );
   });
 
-  test('denied: passes allowed/disallowed through untouched and skips rule lookups', async () => {
+  test('denied: restarts with no list and no approved tool, and skips rule lookups', async () => {
     await approveToolCall({
       threadId: 't-1',
       userId: 'u-1',
       toolName: 'Bash',
       approved: false,
       scope: 'always',
-      allowedTools: ['Read'],
     });
     expect(createPermissionRule).not.toHaveBeenCalled();
     expect(listPermissionRules).not.toHaveBeenCalled();
@@ -2048,8 +2056,13 @@ describe('approveToolCall', () => {
       'autoEdit',
       undefined,
       undefined,
-      ['Read'],
+      undefined,
       'claude',
+      undefined,
+      undefined,
+      undefined,
+      undefined,
+      undefined,
     );
   });
 

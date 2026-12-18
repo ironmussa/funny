@@ -284,9 +284,12 @@
     "reconnectingRunner": "Reconectando ao runner...",
     "autoResumed": "Retomado após reiniciar o runner",
     "autoResumedTooltip": "O runner reiniciou no meio do turno, então o funny retomou a sessão automaticamente.",
+    "autoContinued": "Continuou após atingir o limite de turnos",
+    "autoContinuedTooltip": "O agente atingiu o número máximo de turnos, então o funny continuou a sessão automaticamente.",
     "waitingForResponse": "Aguardando sua resposta...",
     "viewCommandOutput": "Ver saída",
     "stopWaitingForCommand": "Não esperar por este comando (continua rodando)",
+    "stopRunningCommand": "Parar o comando",
     "providerAuthExpired": "Sua sessão com o provedor expirou ou a autenticação falhou. Reconecte e tente enviar sua mensagem novamente.",
     "reconnectProvider": "Reconectar",
     "providerErrorWaiting": "O provedor retornou um erro. Tente novamente quando estiver pronto.",
@@ -1023,6 +1026,7 @@
     "agentTemplates": "Modelos de agente",
     "toolPermissions": "Permissões de Ferramentas",
     "toolPermissionsDesc": "Escolha como cada ferramenta se comporta: Permitir (auto-aprovada), Perguntar (requer aprovação) ou Negar (bloqueada).",
+    "toolPermissionsScope": "As alterações se aplicam às threads criadas a partir de agora. Uma thread mantém as permissões com que foi criada.",
     "allow": "Permitir",
     "ask": "Perguntar",
     "deny": "Negar",
@@ -1322,6 +1326,15 @@
     "status": {
       "ready": "Pronto"
     }
+  },
+  "toolPolicy": {
+    "label": "Política de ferramentas",
+    "default": "Padrão",
+    "defaultDesc": "Suas permissões de ferramentas das Preferências, copiadas ao criar a thread.",
+    "orchestrator": "Orquestrador",
+    "orchestratorDesc": "Planeja, inicia threads e as acompanha. Não edita arquivos nem executa comandos.",
+    "orchestratorNeedsClaude": "A política Orquestrador precisa do Claude.",
+    "orchestratorNoSandbox": "A política Orquestrador não está disponível em um sandbox."
   },
   "tools": {
     "closeViewer": "Fechar",
@@ -2044,6 +2057,7 @@
     "title": "GitHub Issues",
     "open": "Abertos",
     "closed": "Fechados",
+    "all": "Todas",
     "noIssues": "Nenhuma issue encontrada",
     "viewOnGithub": "Ver no GitHub",
     "selectIssue": "Selecionar #{{number}}",
@@ -3097,7 +3111,8 @@
     "discard": "Descartar",
     "send": "Enviar ao agente",
     "sendAgain": "Enviar de novo",
-    "directMenu": "Receber mensagens de outras threads diretamente"
+    "directMenu": "Receber mensagens de outras threads diretamente",
+    "heldIndicator": "Uma mensagem de outra thread espera que você a envie ou descarte"
   },
   "secretRequest": {
     "label": "Segredo",

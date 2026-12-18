@@ -4,19 +4,23 @@
  * @domain type: repository
  * @domain layer: infrastructure
  *
- * Persistent store for `factory_scores` with atomic claim per (run, scorer)
- * so concurrent server instances start at most one scoring thread (openspec
- * factory-definition-and-measurement, D5).
+ * Persistent store for `factory_scores` with an atomic claim per (run,
+ * scorer, graded outcome), so concurrent server instances start at most one
+ * scoring thread for it (openspec factory-definition-and-measurement, D5;
+ * factory-outcomes-over-time, D7/D8). The scoring thread's id is stored on its
+ * claim as soon as it starts, so a restarted server adopts it.
  */
 
 import { randomUUID } from 'node:crypto';
 
-import type {
-  FactoryScoreRecord,
-  FactoryScoreState,
+import {
+  FACTORY_SCORED_OUTCOMES,
+  type FactoryScoredOutcome,
+  type FactoryScoreRecord,
+  type FactoryScoreState,
 } from '@funny/shared/contracts/factory-scorers';
 import { errorMessage } from '@funny/shared/errors';
-import { and, eq, gte, inArray, ne } from 'drizzle-orm';
+import { and, asc, eq, gte, inArray, ne } from 'drizzle-orm';
 import { okAsync, ResultAsync } from 'neverthrow';
 
 import { db } from '../../../db/index.js';
@@ -39,6 +43,10 @@ function stateOf(raw: string): FactoryScoreState {
   return 'claimed';
 }
 
+function gradedStateOf(raw: string | null | undefined): FactoryScoredOutcome {
+  return FACTORY_SCORED_OUTCOMES.find((outcome) => outcome === raw) ?? 'merged';
+}
+
 function toView(row: Row): FactoryScoreRecord {
   return {
     id: row.id,
@@ -52,10 +60,26 @@ function toView(row: Row): FactoryScoreRecord {
     passed: row.passed === null ? null : row.passed === 1,
     rationale: row.rationale ?? null,
     threadId: row.threadId ?? null,
+    gradedState: gradedStateOf(row.gradedState),
     createdAt: row.createdAt,
     scoredAt: row.scoredAt ?? null,
   };
 }
+
+/** What a claim names: one scorer's grade of one outcome of one run. */
+interface ScoreKey {
+  runId: string;
+  scorerName: string;
+  /** The outcome graded; `merged` when not given (benchmark trials). */
+  gradedState?: FactoryScoredOutcome;
+}
+
+const keyOf = (key: ScoreKey) =>
+  and(
+    eq(factoryScores.runId, key.runId),
+    eq(factoryScores.scorerName, key.scorerName),
+    eq(factoryScores.gradedState, key.gradedState ?? 'merged'),
+  );
 
 export function createFactoryScoresRepository(
   deps: { newId?: () => string; now?: () => Date } = {},
@@ -63,58 +87,75 @@ export function createFactoryScoresRepository(
   const newId = deps.newId ?? randomUUID;
   const now = deps.now ?? (() => new Date());
 
-  const updateByRunAndScorer = (
-    runId: string,
-    scorerName: string,
+  /** Settle a claimed score: written only while it is still `claimed` (a compare-and-set). */
+  const settle = (
+    key: ScoreKey,
     patch: Partial<typeof factoryScores.$inferInsert>,
-  ): ResultAsync<void, FactoryScoreStoreError> =>
+  ): ResultAsync<boolean, FactoryScoreStoreError> =>
     ResultAsync.fromPromise(
       db
         .update(factoryScores)
         .set({ ...patch, scoredAt: now().toISOString() })
-        .where(and(eq(factoryScores.runId, runId), eq(factoryScores.scorerName, scorerName))),
+        .where(and(keyOf(key), eq(factoryScores.state, 'claimed')))
+        .returning({ id: factoryScores.id }),
       storage,
-    ).map(() => undefined);
+    ).map((rows) => rows.length > 0);
+
+  const insert = (
+    input: ScoreKey & { factoryId: string; scorerCommit: string | null },
+    state: FactoryScoreState,
+  ) =>
+    ResultAsync.fromPromise(
+      db
+        .insert(factoryScores)
+        .values({
+          id: newId(),
+          runId: input.runId,
+          factoryId: input.factoryId,
+          scorerName: input.scorerName,
+          scorerCommit: input.scorerCommit,
+          gradedState: input.gradedState ?? 'merged',
+          state,
+          createdAt: now().toISOString(),
+        })
+        .onConflictDoNothing()
+        .returning({ id: factoryScores.id }),
+      storage,
+    ).map((rows) => rows.length > 0);
 
   return {
     /**
-     * Atomically claim `(runId, scorerName)` via `ON CONFLICT DO NOTHING`.
-     * Returns `true` only to the single winner that inserted the row.
+     * Atomically claim `(runId, scorerName, gradedState)` via `ON CONFLICT DO
+     * NOTHING`. Returns `true` only to the single winner that inserted the row.
      */
-    claim(input: {
-      runId: string;
-      factoryId: string;
-      scorerName: string;
-      scorerCommit: string | null;
-    }): ResultAsync<boolean, FactoryScoreStoreError> {
+    claim(
+      input: ScoreKey & { factoryId: string; scorerCommit: string | null },
+    ): ResultAsync<boolean, FactoryScoreStoreError> {
+      return insert(input, 'claimed');
+    },
+
+    /** The scoring thread a claim started, stored at once so a restart adopts it. */
+    attachThread(key: ScoreKey, threadId: string): ResultAsync<boolean, FactoryScoreStoreError> {
       return ResultAsync.fromPromise(
         db
-          .insert(factoryScores)
-          .values({
-            id: newId(),
-            runId: input.runId,
-            factoryId: input.factoryId,
-            scorerName: input.scorerName,
-            scorerCommit: input.scorerCommit,
-            state: 'claimed',
-            createdAt: now().toISOString(),
-          })
-          .onConflictDoNothing()
+          .update(factoryScores)
+          .set({ threadId })
+          .where(and(keyOf(key), eq(factoryScores.state, 'claimed')))
           .returning({ id: factoryScores.id }),
         storage,
       ).map((rows) => rows.length > 0);
     },
 
-    recordScore(input: {
-      runId: string;
-      scorerName: string;
-      label: string;
-      score: number;
-      passed: boolean;
-      rationale: string;
-      threadId: string | null;
-    }): ResultAsync<void, FactoryScoreStoreError> {
-      return updateByRunAndScorer(input.runId, input.scorerName, {
+    recordScore(
+      input: ScoreKey & {
+        label: string;
+        score: number;
+        passed: boolean;
+        rationale: string;
+        threadId: string | null;
+      },
+    ): ResultAsync<boolean, FactoryScoreStoreError> {
+      return settle(input, {
         state: 'scored',
         label: input.label,
         score: Math.round(input.score),
@@ -124,40 +165,33 @@ export function createFactoryScoresRepository(
       });
     },
 
-    recordFailed(input: {
-      runId: string;
-      scorerName: string;
-      rationale: string;
-      threadId: string | null;
-    }): ResultAsync<void, FactoryScoreStoreError> {
-      return updateByRunAndScorer(input.runId, input.scorerName, {
+    /** A scoring thread that could not start or did not answer: never retried for that key. */
+    recordFailed(
+      input: ScoreKey & { rationale: string; threadId: string | null },
+    ): ResultAsync<boolean, FactoryScoreStoreError> {
+      return settle(input, {
         state: 'failed',
         rationale: input.rationale,
         threadId: input.threadId,
       });
     },
 
-    recordNotSampled(input: {
-      runId: string;
-      factoryId: string;
-      scorerName: string;
-      scorerCommit: string | null;
-    }): ResultAsync<void, FactoryScoreStoreError> {
+    recordNotSampled(
+      input: ScoreKey & { factoryId: string; scorerCommit: string | null },
+    ): ResultAsync<boolean, FactoryScoreStoreError> {
+      return insert(input, 'not_sampled');
+    },
+
+    /** The factory's claims still waiting for their thread's answer, oldest first. */
+    claimedOf(factoryId: string): ResultAsync<FactoryScoreRecord[], FactoryScoreStoreError> {
       return ResultAsync.fromPromise(
         db
-          .insert(factoryScores)
-          .values({
-            id: newId(),
-            runId: input.runId,
-            factoryId: input.factoryId,
-            scorerName: input.scorerName,
-            scorerCommit: input.scorerCommit,
-            state: 'not_sampled',
-            createdAt: now().toISOString(),
-          })
-          .onConflictDoNothing(),
+          .select()
+          .from(factoryScores)
+          .where(and(eq(factoryScores.factoryId, factoryId), eq(factoryScores.state, 'claimed')))
+          .orderBy(asc(factoryScores.createdAt)),
         storage,
-      ).map(() => undefined);
+      ).map((rows) => rows.map(toView));
     },
 
     countClaimedSince(

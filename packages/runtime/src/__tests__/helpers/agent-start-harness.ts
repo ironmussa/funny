@@ -39,6 +39,15 @@ export const edges = {
     env: {},
   })),
   getProviderKey: vi.fn(async (..._args: unknown[]): Promise<string | undefined> => undefined),
+  /** The owner's stored profile: its per-tool permissions (none saved by default). */
+  getProfile: vi.fn(
+    async (_userId: string): Promise<{ toolPermissions: Record<string, string> | null } | null> =>
+      null,
+  ),
+  /** The owner's saved "always allow / deny" rules for the checkout. */
+  listPermissionRules: vi.fn(
+    async (..._args: unknown[]): Promise<{ toolName: string; decision: 'allow' | 'deny' }[]> => [],
+  ),
   getDiffSummary: vi.fn((..._args: unknown[]) => ({
     match: (onOk: (s: { files: unknown[] }) => unknown) => onOk({ files: [] }),
   })),
@@ -100,6 +109,7 @@ mock.module('../../services/service-registry.js', () => ({
     profile: {
       getProviderKey: (...args: unknown[]) => edges.getProviderKey(...args),
       getGitIdentity: vi.fn(async () => null),
+      getProfile: (userId: string) => edges.getProfile(userId),
     },
     agentProfiles: { resolveEffectiveProfile: () => edges.resolveEffectiveProfile() },
   }),
@@ -120,6 +130,7 @@ mock.module('../../services/remote-thread-data-client.js', () => ({
 }));
 mock.module('../../services/permission-rules-client.js', () => ({
   findPermissionRule: vi.fn(async () => undefined),
+  listPermissionRules: (...args: unknown[]) => edges.listPermissionRules(...args),
 }));
 mock.module('../../services/sensitive-path-bypass.js', () => ({
   runSensitivePathBypass: vi.fn(async () => ({ output: '' })),
@@ -360,4 +371,6 @@ export function resetEdges(): void {
   edges.getProjectSecrets.mockImplementation(async () => ({ secrets: [] }));
   edges.resolveEffectiveProfile.mockImplementation(async () => ({ profile: null, env: {} }));
   edges.getProviderKey.mockImplementation(async () => undefined);
+  edges.getProfile.mockImplementation(async () => null);
+  edges.listPermissionRules.mockImplementation(async () => []);
 }

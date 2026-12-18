@@ -55,7 +55,6 @@ import {
   releaseStagedUploadsOnSuccess,
   withStagedUploads,
 } from './helpers.js';
-import { augmentAllowedToolsWithRules } from './messaging-approvals.js';
 import {
   executeShellEscape,
   extractShellEscapeCommand,
@@ -235,6 +234,7 @@ async function sendMessageImpl(rawParams: SendMessageParams): Promise<SendMessag
     content: asWritten(params, persistedContent),
     model: effectiveModel,
     permissionMode: effectivePermission,
+    ownerId: thread.userId,
   });
   hasDraftMessage = true;
   effectivePermission = await prepareTurn(params, thread, effectivePermission, steer);
@@ -280,11 +280,6 @@ async function launchFollowUp(
     threadStatusBefore: thread.status,
     hasDraftMessage: String(launch.hasDraftMessage),
   });
-  const allowedToolsForRun = await augmentAllowedToolsWithRules(
-    params.userId,
-    thread.worktreePath ?? launch.cwd,
-    params.allowedTools,
-  );
   const started = startAgent(
     params.threadId,
     launch.content,
@@ -293,7 +288,7 @@ async function launchFollowUp(
     launch.permissionMode,
     agentImages(params),
     params.disallowedTools,
-    allowedToolsForRun,
+    params.allowedTools,
     launch.provider,
     undefined,
     launch.hasDraftMessage, // skipMessageInsert — draft already exists
@@ -664,6 +659,15 @@ function decideFollowUpDelivery(
     return { willQueue: true, steer: false };
   }
 
+  // A wake funny sends for the agent (a watcher firing, the resume after a move
+  // to a worktree) is not the user's answer either: delivered to a thread that
+  // waits on a question or a plan, it was saved as that answer (the card closed
+  // with no way to answer, and a pending plan was accepted). It waits for the
+  // turn the user's answer starts.
+  if (params.deliverWhileJobRuns && thread.status === 'waiting') {
+    return { willQueue: true, steer: false };
+  }
+
   const willQueue =
     turnInFlight && (followUpMode === 'queue' || !!params.forceQueue || avoidInterrupt);
 
@@ -774,6 +778,8 @@ async function persistFollowUpMessage(
     content: string;
     model: AgentModel;
     permissionMode: PermissionMode;
+    /** The thread's owner, whose browsers are told of a thread message. */
+    ownerId: string | null | undefined;
   },
 ): Promise<void> {
   const images = params.images?.length ? JSON.stringify(params.images) : null;
@@ -781,14 +787,24 @@ async function persistFollowUpMessage(
   if (params.threadMessage) {
     // A retry after a failed launch finds its row already saved: reuse it.
     if (await isLatestThreadMessage(params.threadId, params.threadMessage, msg.content)) return;
-    await tm.insertMessage({
+    const author = threadAuthor(params.threadMessage.fromThreadId);
+    const messageId = await tm.insertMessage({
       threadId: params.threadId,
       role: 'user',
       content: msg.content,
       model: msg.model,
       permissionMode: msg.permissionMode,
-      author: threadAuthor(params.threadMessage.fromThreadId),
+      author,
     });
+    // No browser wrote this message, so none shows it optimistically: without
+    // the event the conversation has no card for it until the thread is reloaded.
+    const event = {
+      type: 'agent:message' as const,
+      threadId: params.threadId,
+      data: { messageId, role: 'user', content: msg.content, author },
+    };
+    if (msg.ownerId) wsBroker.emitToUser(msg.ownerId, event);
+    else wsBroker.emit(event);
     return;
   }
   if (msg.hasDraftMessage) {

@@ -442,7 +442,10 @@ async function startIssueFactory(
   const { createFactoryRunControl } = await import('../../services/factory/engine/index.js');
   const { sandboxRunnerBuildUnavailable } =
     await import('../../services/thread-sandboxes/sandbox-launch.js');
+  const { backfillEndedRunCosts } = await import('../../services/factory/runs/index.js');
   const runControl = createFactoryRunControl();
+  // Openspec factory-outcomes-over-time (D1): the cost of runs that ended before.
+  void backfillEndedRunCosts();
   await startFactoryWatcher({
     ports,
     github: resolveFactoryHost({

@@ -50,6 +50,22 @@ describe('factory repo reads', () => {
     expect(calls).toEqual(['/repos/o/r', `/repos/o/r/contents/${flowPath}?ref=main`]);
   });
 
+  test("a directory lists its files, or its subdirectories (a scorer's slug) when asked", async () => {
+    const { reads } = readsOver({
+      '/repos/o/r': { default_branch: 'main' },
+      '/repos/o/r/contents/.funny/scorers?ref=main': [
+        { name: 'quality', type: 'dir' },
+        { name: 'README.md', type: 'file' },
+      ],
+    });
+    expect((await reads.listDefaultBranchDir('.funny/scorers'))._unsafeUnwrap()).toEqual([
+      'README.md',
+    ]);
+    expect((await reads.listDefaultBranchDir('.funny/scorers', 'dir'))._unsafeUnwrap()).toEqual([
+      'quality',
+    ]);
+  });
+
   test('a file absent on the default branch is null, not an error', async () => {
     const { reads } = readsOver({ '/repos/o/r': { default_branch: 'main' } });
     expect((await reads.readDefaultBranchFile(flowPath))._unsafeUnwrap()).toBeNull();

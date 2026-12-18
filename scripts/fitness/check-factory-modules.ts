@@ -65,7 +65,8 @@ export const MODULES: ModuleTable = {
   intake: { imports: [], db: true, services: [] },
   benchmarks: { imports: [], db: true, services: [] },
   scorers: { imports: ['runs', 'role-runner'], db: true, services: [] },
-  outcomes: { imports: ['runs', 'scorers'], db: true, services: [] },
+  outcomes: { imports: ['runs', 'scorers', 'durability'], db: true, services: [] },
+  durability: { imports: ['host'], db: true, services: [] },
   'runner-jobs': {
     imports: [],
     db: false,
@@ -127,6 +128,8 @@ export const MODULES: ModuleTable = {
       'lanes',
       'settings',
       'roles',
+      'durability',
+      'scorers',
     ],
     db: true,
     services: ['*'],

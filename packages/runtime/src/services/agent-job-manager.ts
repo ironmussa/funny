@@ -52,8 +52,9 @@ import { nanoid } from 'nanoid';
 
 import { DATA_DIR } from '../lib/data-dir.js';
 import { log } from '../lib/logger.js';
-import { metric } from '../lib/telemetry.js';
+import { metric, recordHistogram } from '../lib/telemetry.js';
 import { isAgentRunning, startAgent } from './agent-runner-control.js';
+import { secretFilesDirFor } from './agent-startup/secret-files.js';
 import { endAgentTaskJob, stopAgentTask } from './agent-task-jobs.js';
 import {
   type CheckInPolicy,
@@ -144,6 +145,8 @@ export interface SpawnArgs {
 
 /** Whether one of the thread's running jobs keeps it working (`jobHoldsThread`). */
 export async function threadHasHoldingJob(threadId: string): Promise<boolean> {
+  // A command that ended during the agent's turn holds it until its wake runs.
+  if (pendingWakes.has(threadId)) return true;
   const running = await getServices().jobs.listRunningJobs();
   return running.some((job) => job.threadId === threadId && jobHoldsThread(job));
 }
@@ -184,6 +187,26 @@ export function jobShell(platform: NodeJS.Platform = process.platform): string {
   return platform === 'win32' ? SHELL : 'bash';
 }
 
+/**
+ * A job's environment. An agent-provided command never inherits the runner's
+ * secrets (security M8), and it is started by the runner, not by the agent, so
+ * it has none of the agent's variables either. It does get the path of the
+ * thread's secret files: the agent is told to read a requested secret as
+ * `$FUNNY_SECRET_FILES_DIR/<id>`, and a command that did so found the variable
+ * empty and no file. A path, never a value; ids that fail their shape check
+ * leave it out.
+ */
+export function jobEnv(threadId: string, userId: string): NodeJS.ProcessEnv {
+  // An inherited value (a runner started from a funny thread) names another
+  // thread's folder: never pass it on.
+  const { FUNNY_SECRET_FILES_DIR: _inherited, ...env } = buildChildEnv();
+  try {
+    return { ...env, FUNNY_SECRET_FILES_DIR: secretFilesDirFor(userId, threadId) };
+  } catch {
+    return env;
+  }
+}
+
 export async function spawnJob(args: SpawnArgs): Promise<Job> {
   const id = nanoid();
   const dir = jobDir(id);
@@ -197,8 +220,7 @@ export async function spawnJob(args: SpawnArgs): Promise<Job> {
   // and unref() so the process is fully decoupled and survives the runner.
   const child = spawn(jobShell(), ['-c', wrapper], {
     cwd: args.cwd,
-    // Agent-provided command: never inherit runner secrets (security M8).
-    env: buildChildEnv(),
+    env: jobEnv(args.threadId, args.userId),
     detached: true,
     stdio: 'ignore',
   });
@@ -299,10 +321,6 @@ async function scanOnce(): Promise<void> {
         );
         continue;
       }
-      if (completionWaitsForTurn(job)) {
-        hasRunningJobs = true;
-        continue;
-      }
       await onTerminal(job, status, exitCode).catch((err) =>
         log.error('Job completion handling failed', {
           namespace: NS,
@@ -311,6 +329,9 @@ async function scanOnce(): Promise<void> {
         }),
       );
     }
+    // Wakes of commands that ended during a turn: sent once that turn is over.
+    for (const threadId of [...pendingWakes.keys()]) await deliverPendingWake(threadId);
+    if (pendingWakes.size > 0) hasRunningJobs = true;
   } catch (err) {
     // A transient repository error must not permanently disable monitoring.
     hasRunningJobs = true;
@@ -325,17 +346,60 @@ async function scanOnce(): Promise<void> {
 }
 
 /**
- * A job that ended while its agent's turn is still open stays `running` until
- * that turn ends; the next scan then records its end and wakes the agent.
+ * Completions of commands that ended while their agent's turn was open, by
+ * thread: the end is recorded at once (the command no longer shows as running),
+ * and the wake waits for the turn to end.
  *
  * The open turn cannot receive the completion (the agent never reads the tool
  * card), and a turn about to end would drop it: #542's agent ended its turn
  * saying it would push once the job finished, the job ended 150 ms before the
- * turn did, and the agent was never woken. Left `running`, the job also keeps
- * the issue factory waiting (`awaitsWake` counts a running job as a wake due).
+ * turn did, and the agent was never woken. A pending wake holds the thread
+ * `running` like a running command (`threadHasHoldingJob`, `heldByCommand`),
+ * so the issue factory does not move on before the agent has read it.
+ *
+ * Kept in memory: after a runner restart the thread is resumed anyway, and the
+ * command's card is already in it. (Before, such a job stayed `running` until
+ * the turn ended: an agent that relaunched a command several times in one long
+ * turn showed every finished attempt as still running.)
  */
-function completionWaitsForTurn(job: Pick<Job, 'threadId'>): boolean {
-  return isTurnOpen(job.threadId);
+const pendingWakes = new Map<string, string[]>();
+
+/** Whether a thread has a command completion waiting for its agent's turn to end. */
+export function hasPendingWake(threadId: string): boolean {
+  return pendingWakes.has(threadId);
+}
+
+/**
+ * Wake the thread's agent with the completions waiting for it, once no turn is
+ * open: one wake for all of them, so several commands that ended in one turn
+ * start one turn, not one each.
+ */
+async function deliverPendingWake(threadId: string): Promise<void> {
+  if (waking.has(threadId) || isTurnOpen(threadId)) return;
+  const completions = pendingWakes.get(threadId);
+  if (!completions) return;
+  pendingWakes.delete(threadId);
+  // The thread is `running` and stays so until the woken turn runs: a settle
+  // in between (another command cancelled) must not end it under that start.
+  waking.add(threadId);
+  let wakeFailed = false;
+  try {
+    await wakeAgent(threadId, completions.join('\n\n---\n\n'));
+    if (completions.length > 1) {
+      recordHistogram('job.wake_batched', completions.length);
+    }
+  } catch (err) {
+    wakeFailed = true;
+    log.error('Job wake failed to start agent', {
+      namespace: NS,
+      threadId,
+      completions: completions.length,
+      error: errorMessage(err),
+    });
+  } finally {
+    waking.delete(threadId);
+  }
+  if (wakeFailed) await settleHeldThread(threadId, 'wake-failed');
 }
 
 /**
@@ -479,7 +543,7 @@ async function checkIn(job: Job): Promise<void> {
   log.info('Job check-in', { namespace: NS, jobId: job.id, reason, reports });
   await persistToolCard(job, output || '(no new output)');
   await wakeAgent(
-    job,
+    job.threadId,
     renderCheckIn({
       job,
       reason,
@@ -510,28 +574,10 @@ async function onTerminal(job: Job, status: JobStatus, exitCode: number | null):
   // in its input. The agent gets the whole completion message.
   await persistToolCard(finished, tail);
 
-  // Wake the idle agent with the verdict + log tail without persisting a user
-  // message (the scan waited for its turn to end: `completionWaitsForTurn`).
-  // A turn that started since keeps the tool card only: do not enqueue a
-  // synthetic "user" follow-up that would later render as user text.
-  if (isTurnOpen(job.threadId)) return;
-  // The thread is `running` and stays so until the woken turn runs: a settle
-  // in between (another command cancelled) must not end it under that start.
-  waking.add(job.threadId);
-  let wakeFailed = false;
-  try {
-    await wakeAgent(finished, completion);
-  } catch (err) {
-    wakeFailed = true;
-    log.error('Job wake failed to start agent', {
-      namespace: NS,
-      jobId: job.id,
-      error: errorMessage(err),
-    });
-  } finally {
-    waking.delete(job.threadId);
-  }
-  if (wakeFailed) await settleHeldThread(job.threadId, 'wake-failed');
+  // Wake the agent with the verdict + log tail, without persisting a user
+  // message: now when it is idle, else once its turn ends (`pendingWakes`).
+  pendingWakes.set(job.threadId, [...(pendingWakes.get(job.threadId) ?? []), completion]);
+  await deliverPendingWake(job.threadId);
 }
 
 // ── Ending a held thread ─────────────────────────────────────────
@@ -579,6 +625,11 @@ export async function settleHeldThread(threadId: string, cause: HeldSettleCause)
   const port = heldRuns;
   // A turn that is open decides the thread's status when it ends.
   if (isTurnOpen(threadId)) return;
+  // The turn ended with completions waiting for it: they start the next one.
+  if (pendingWakes.has(threadId)) {
+    await deliverPendingWake(threadId);
+    return;
+  }
   settling.add(threadId);
   try {
     if (await threadHasHoldingJob(threadId)) return;
@@ -642,8 +693,8 @@ function emitTool(
 }
 
 /** Starts the idle agent with `prompt`, without a user message in the thread. */
-async function wakeAgent(job: Job, prompt: string): Promise<void> {
-  const thread = await getServices().threads.getThread(job.threadId);
+async function wakeAgent(threadId: string, prompt: string): Promise<void> {
+  const thread = await getServices().threads.getThread(threadId);
   if (!thread) throw new Error('Thread not found');
 
   const project = thread.projectId
@@ -653,7 +704,7 @@ async function wakeAgent(job: Job, prompt: string): Promise<void> {
   if (cwdResult.isErr()) throw new Error(cwdResult.error.message);
 
   const started = await startAgent(
-    job.threadId,
+    threadId,
     prompt,
     cwdResult.value,
     // SAFETY: threads.model holds a model id validated by agentModelSchema when the thread
@@ -776,6 +827,8 @@ async function settleAfter(threadId: string, cause: HeldSettleCause): Promise<vo
  * end it as `completed`; they only send what was queued behind the commands.
  */
 export async function cancelThreadJobs(threadId: string, userId: string): Promise<number> {
+  // Stopped: completions of commands that ended during its turn wake nothing.
+  pendingWakes.delete(threadId);
   const running = await getServices().jobs.listRunningJobs();
   const own = running.filter(
     (job) => job.threadId === threadId && job.userId === userId && jobHoldsThread(job),
@@ -906,6 +959,8 @@ export function startAgentJobs(): void {
 
 export function stopAgentJobs(): void {
   started = false;
+  // Kept in memory only: the runner going down loses them (the thread is resumed).
+  pendingWakes.clear();
   scanRequested = false;
   if (scanner) {
     clearTimeout(scanner);

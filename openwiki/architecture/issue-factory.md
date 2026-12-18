@@ -1370,6 +1370,16 @@ did not hold and not only merges. Module `durability` (`services/factory/durabil
   and a result never reopens, retries or relabels a run, its issue or its pull request. A factory
   the watcher stops ticking (disabled with no work left) stops being checked.
 
+## Run findings (openspec `project-orchestrator-tools`)
+
+The agent implementing a run reports what it noticed outside its ticket (a bug elsewhere, a flaky test, debt, a follow-up) with `funny_factory_report_finding`, listed only to that thread (`canReportFindings` in `runtime/services/thread-context.ts`) and allowed from its own sandbox. The first prompt of every implementing step's thread ends with a fixed paragraph: report, do not fix, keep working (`FINDINGS_INSTRUCTION`, `engine/factory-action-provider/shared.ts`). The server finds the run from the stored thread (`findingReportAccess`, `engine/factory-finding-tools.ts`: a thread the factory started that is among the run's `threadIds`, never a read-only role thread), bounds 10 per run, title 120, detail 2,000 and 10 paths.
+
+- **Store**: `factory_run_findings` (migration 190), written only by `runs/factory-run-findings.ts`. A finding is `open`, `issue_opened` or `dismissed`; claiming, settling, releasing and dismissing are compare-and-sets from the stored state.
+- **Becoming an issue**: `funny_issue_create` with `findingId` claims the open finding, opens the issue with a line naming the run and its pull request, then writes the number. A lost claim answers with the number already there; a failed open releases the claim. One call, so two orchestrators never open two issues for one finding.
+- **Dismissing**: a member on the board (`factory.dismissFinding`, `steer`, audited `factory.finding_dismissed`) or an owner's thread with `funny_factory_dismiss_finding` (a run control's access), with a reason.
+- **Where they show**: the run view an agent reads (`funny_factory_run`, between nonce markers as another agent's report) and the board's run detail (`run-detail/RunFindings.tsx`, `factory.findings`).
+- **No gate reads a finding.** Admission, review, the merge gate, the merge and the run's state never import the store (`factory-findings-no-gate.test.ts` lists who may), so a run with open findings merges as it would without them, and `scripts/factory-gate-audit.ts` is unchanged.
+
 ## Gate outcomes (harness audit)
 
 Openspec `factory-gate-outcomes`. The outcome breakdown above compares agent configurations; this

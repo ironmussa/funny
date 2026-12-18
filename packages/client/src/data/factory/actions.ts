@@ -7,6 +7,10 @@ import type {
 } from '@funny/shared/contracts/factory';
 import type { FactoryDefinableField } from '@funny/shared/contracts/factory-definition';
 import type {
+  DismissFindingInput,
+  FactoryRunFinding,
+} from '@funny/shared/contracts/factory-findings';
+import type {
   AnswerFactoryGateInput,
   FactoryGateAnswer,
 } from '@funny/shared/contracts/factory-gates';
@@ -37,6 +41,7 @@ import {
   refreshFactoryApprovalRequests,
   refreshFactoryFlowSetup,
   refreshFactoryFlowValidation,
+  refreshFactoryFindings,
   refreshFactoryGates,
   refreshFactoryLanes,
   refreshFactoryReadiness,
@@ -65,6 +70,18 @@ export function answerFactoryGate(
   return factoryApi.answerGate(input).map((gate) => {
     refreshFactoryGates(input.projectId, runId, layer);
     return gate;
+  });
+}
+
+/** Dismiss an open finding of a factory run, with the member's reason. It changes no run. */
+export function dismissFactoryFinding(
+  runId: string,
+  input: DismissFindingInput,
+  layer: DataLayer = getDataLayer(),
+): ResultAsync<FactoryRunFinding, DomainError> {
+  return factoryApi.dismissFinding(input).map((finding) => {
+    refreshFactoryFindings(input.projectId, runId, layer);
+    return finding;
   });
 }
 

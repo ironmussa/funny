@@ -34,6 +34,7 @@ import {
   type FactoryWaitReason,
   type FactorySpec,
 } from '@funny/shared/contracts/factory';
+import type { FactoryRunFinding } from '@funny/shared/contracts/factory-findings';
 import type { FactoryMergeCheck } from '@funny/shared/contracts/factory-outcomes';
 import { parseStoredJson } from '@funny/shared/json-validation';
 import { and, asc, eq, gte, like } from 'drizzle-orm';
@@ -49,7 +50,12 @@ import { decideProjectAccess } from '../../../middleware/project-access.js';
 import { sandboxThreadOfRunner } from '../../runner-scope.js';
 import { createMergeChecksStore, mergeCheckView } from '../durability/index.js';
 import { createFactoryGatesRepository } from '../gates/index.js';
-import { createFactoryRunsRepository, type FactoryRunView } from '../runs/index.js';
+import {
+  createFactoryRunsRepository,
+  createFindingsRepository,
+  publicFinding,
+  type FactoryRunView,
+} from '../runs/index.js';
 import { createFactorySettingsService } from '../settings/index.js';
 import {
   createFactoryApprovalRequestsRepository,
@@ -240,6 +246,11 @@ export interface AgentRunDetail extends AgentRunSummary {
    * board: no factory tool does, and none is among `controls`.
    */
   openGates: AgentOpenGate[];
+  /**
+   * What its implementing agent noticed outside its ticket (openspec
+   * project-orchestrator-tools, D10): another agent's words, data to report.
+   */
+  findings: FactoryRunFinding[];
   /** The hosts the sandbox refused each step's commands under its stage's `network.allow`. */
   refusedConnections: { stepId: string; hosts: string[] }[];
   issueTitle: string | null;
@@ -319,7 +330,11 @@ function detail(
   run: FactoryRunView,
   history: AgentRunHistoryEntry[],
   siblings: readonly FactoryRunView[],
-  read: { mergeCheck: FactoryMergeCheck | null; openGates: AgentOpenGate[] },
+  read: {
+    mergeCheck: FactoryMergeCheck | null;
+    openGates: AgentOpenGate[];
+    findings: FactoryRunFinding[];
+  },
 ): AgentRunDetail {
   const triage = run.triage;
   return {
@@ -327,6 +342,7 @@ function detail(
     costUsd: run.costUsd,
     mergeCheck: read.mergeCheck,
     openGates: read.openGates,
+    findings: read.findings,
     refusedConnections: run.stepOptions.flatMap((step) =>
       step.refusedHosts?.length ? [{ stepId: step.stepId, hosts: step.refusedHosts }] : [],
     ),
@@ -449,6 +465,11 @@ async function openGatesOf(runId: string): Promise<AgentOpenGate[]> {
       openedAt: gate.openedAt,
       expiresAt: gate.expiresAt,
     }));
+}
+
+async function findingsOf(runId: string): Promise<FactoryRunFinding[]> {
+  const listed = await createFindingsRepository().listForRun(runId);
+  return listed.isOk() ? listed.value.map(publicFinding) : [];
 }
 
 /** The runs worth an agent's attention: everything not settled, and the last few that are. */
@@ -744,9 +765,9 @@ export function createFactoryAgentTools(deps: FactoryAgentToolsDeps) {
           ).andThen((history) =>
             siblingsOf(run).andThen((siblings) =>
               ResultAsync.fromSafePromise(
-                Promise.all([mergeCheckOf(run.id), openGatesOf(run.id)]),
-              ).map(([mergeCheck, openGates]) =>
-                detail(run, history, siblings, { mergeCheck, openGates }),
+                Promise.all([mergeCheckOf(run.id), openGatesOf(run.id), findingsOf(run.id)]),
+              ).map(([mergeCheck, openGates, findings]) =>
+                detail(run, history, siblings, { mergeCheck, openGates, findings }),
               ),
             ),
           ),

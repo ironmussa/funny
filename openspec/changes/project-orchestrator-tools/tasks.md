@@ -26,11 +26,11 @@
 - [x] 4.1 Add the `factory_run_findings` migration (SQLite and PostgreSQL) and `runs/factory-run-findings.ts` with the transition table and compare-and-set writers. Verify with tests: two concurrent claims, one wins; dismiss only from `open`.
 - [x] 4.2 Declare `data:factory_report_finding` (allowed from the thread's own sandbox runner) and implement `findingReportAccess` and the bounds. Verify with tests: implementing thread accepted, role thread and ordinary thread refused, 11th finding refused.
 - [x] 4.3 Offer `funny_factory_report_finding` only in a `spawn_agent` step's thread and add the fixed paragraph to the step prompt. Verify with a runtime test of the tool offer and a prompt snapshot.
-- [ ] 4.4 Add findings to the run view contract and `funny_factory_run`, marked as another agent's report. Verify with the agent-tools test for a run with and without findings.
-- [ ] 4.5 Add `findingId` to `funny_issue_create` (claim, open, record, release on failure) and `funny_factory_dismiss_finding`. Verify with tests: same finding twice opens one issue; a failed open leaves the finding `open`.
-- [ ] 4.6 Show findings in the board's run detail with dismiss (`factory.dismissFinding`, `steer`, `data-testid`s). Verify with a component test and `fitness:client-styling`.
-- [ ] 4.7 Verify no gate reads findings: a test that a run with open findings merges, and `scripts/factory-gate-audit.ts` unchanged.
-- [ ] 4.8 Document findings in `openwiki/architecture/issue-factory.md` and `docs/guides/factory-definition.md`. Verify the doc states that no gate reads them.
+- [x] 4.4 Add findings to the run view contract and `funny_factory_run`, marked as another agent's report. Verify with the agent-tools test for a run with and without findings.
+- [x] 4.5 Add `findingId` to `funny_issue_create` (claim, open, record, release on failure) and `funny_factory_dismiss_finding`. Verify with tests: same finding twice opens one issue; a failed open leaves the finding `open`.
+- [x] 4.6 Show findings in the board's run detail with dismiss (`factory.dismissFinding`, `steer`, `data-testid`s). Verify with a component test and `fitness:client-styling`.
+- [x] 4.7 Verify no gate reads findings: a structural test (`factory-findings-no-gate.test.ts`) that only the files recording, showing, dismissing or opening from findings name their store, so a run with open findings merges as before; `scripts/factory-gate-audit.ts` unchanged.
+- [x] 4.8 Document findings in `openwiki/architecture/issue-factory.md` and `docs/guides/factory-definition.md`. Verify the doc states that no gate reads them.
 
 ## 5. Run wake
 

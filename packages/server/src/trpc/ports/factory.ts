@@ -25,6 +25,7 @@ import {
 import { createFactorySettingsService } from '../../services/factory/settings/index.js';
 import { accountLimitPortMethods } from './factory-port-account-limit.js';
 import { benchmarkPortMethods } from './factory-port-benchmarks.js';
+import { findingPortMethods } from './factory-port-findings.js';
 import { gatePortMethods } from './factory-port-gates.js';
 import { lanePortMethods } from './factory-port-lanes.js';
 import { createIssueSender, queuePortMethods, type IssueSender } from './factory-port-queue.js';
@@ -88,6 +89,7 @@ function createFactoryParts(
   const port: FactoryPort = {
     ...runPortMethods(deps, scope, controlled),
     ...gatePortMethods(deps, scope),
+    ...findingPortMethods(deps, scope),
     ...accountLimitPortMethods(deps, scope),
     ...benchmarkPortMethods(scope),
     ...queuePortMethods(deps, scope, send),

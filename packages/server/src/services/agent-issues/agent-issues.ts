@@ -118,7 +118,35 @@ export interface AgentIssuesDeps {
     since: string,
   ) => Promise<Array<{ kind: IssueWriteKind; at: string }>>;
   record: (write: IssueWriteRecord) => Promise<void>;
+  /** A run's findings, for opening an issue from one (openspec project-orchestrator-tools, D9). */
+  findings: FindingIssues;
   now?: () => number;
+}
+
+/** A finding a claim won: open its issue now. */
+export interface ClaimedFinding {
+  id: string;
+  kind: string;
+  /** The run it was reported on: its issue and pull request, for the new issue's link. */
+  run: { id: string; issueNumber: number | null; prUrl: string | null };
+}
+
+/** The outcome of claiming a finding to open its issue. */
+export type FindingClaimOutcome =
+  | { kind: 'won'; finding: ClaimedFinding }
+  /** Already opened (with its number), being opened (null), or not open any more. */
+  | { kind: 'taken'; issueNumber: number | null; state: string };
+
+/** The findings store, as the issue tools use it. */
+export interface FindingIssues {
+  /** Claims an open finding of the owner's factory in the project; not-found for any other. */
+  claim(
+    userId: string,
+    projectId: string,
+    findingId: string,
+  ): ResultAsync<FindingClaimOutcome, IssueToolError>;
+  settle(findingId: string, issueNumber: number): ResultAsync<boolean, IssueToolError>;
+  release(findingId: string): ResultAsync<boolean, IssueToolError>;
 }
 
 /** An issue of a listing, as an agent reads it. */
@@ -241,6 +269,39 @@ interface Admitted {
   threadId: string;
   host: IssueHost;
   reader: FactoryRepoReader;
+}
+
+/** The body, with where the finding was reported. */
+function withFindingLink(body: string, finding: ClaimedFinding | null): string {
+  if (!finding) return body;
+  const where = [
+    finding.run.issueNumber !== null ? `#${finding.run.issueNumber}` : null,
+    finding.run.prUrl,
+  ]
+    .filter((part) => part !== null)
+    .join(', ');
+  return `${body.trimEnd()}\n\nReported by the factory run ${finding.run.id}${where ? ` (${where})` : ''} as a ${finding.kind} finding.`;
+}
+
+/** The answer to a claim another call won: the issue it opened, or why there is none. */
+function takenAnswer(
+  a: { reader: FactoryRepoReader },
+  claim: Extract<FindingClaimOutcome, { kind: 'taken' }>,
+): ResultAsync<{ number: number; url: string; alreadyOpened: boolean }, IssueToolError> {
+  if (claim.issueNumber !== null) {
+    return okAsync({
+      number: claim.issueNumber,
+      url: `https://github.com/${a.reader.repo}/issues/${claim.issueNumber}`,
+      alreadyOpened: true,
+    });
+  }
+  return errAsync({
+    kind: 'conflict',
+    message:
+      claim.state === 'dismissed'
+        ? 'This finding was dismissed: no issue is opened from it.'
+        : 'An issue for this finding is being opened right now. Read the run again in a minute.',
+  });
 }
 
 // The service is one closure over its dependencies, like the factory's tools.
@@ -455,34 +516,55 @@ export function createAgentIssues(deps: AgentIssuesDeps) {
       );
     },
 
-    /** Open an issue, with the line naming funny and the owner. */
+    /**
+     * Open an issue, with the line naming funny and the owner. With
+     * `findingId`, from a run's finding: the finding is claimed first, so the
+     * same finding never opens two issues; a failed open releases it.
+     */
     create(
       request: IssueToolRequest,
-      issue: { title: string; body: string; labels?: string[] },
-    ): ResultAsync<{ number: number; url: string }, IssueToolError> {
+      issue: { title: string; body: string; labels?: string[]; findingId?: string },
+    ): ResultAsync<{ number: number; url: string; alreadyOpened?: boolean }, IssueToolError> {
       return admitted(request, true).andThen((a) => {
         const create = a.host.createIssue;
         if (!create) return errAsync(refused('This deployment cannot open issues.'));
-        return withinBounds(a.threadId, true)
-          .andThen(() => factoryOf(a))
-          .andThen((factory) => refuseManaged(issue.labels ?? [], factory))
-          .andThen(() => ownerName(a))
-          .andThen((name) =>
+        const open = (finding: ClaimedFinding | null) =>
+          ownerName(a).andThen((name) =>
             recorded(
               a,
               {
                 kind: 'agent.issue_create',
                 title: `Open issue "${issue.title.slice(0, 120)}" (asked by an agent)`,
-                input: {},
+                input: finding ? { findingId: finding.id } : {},
               },
               create(a.reader, {
                 title: issue.title,
-                body: withAttribution(issue.body, name, 'Opened'),
+                body: withAttribution(withFindingLink(issue.body, finding), name, 'Opened'),
                 ...(issue.labels && issue.labels.length > 0 && { labels: issue.labels }),
               }).mapErr(hostFailure),
               (created) => created.number,
             ),
           );
+        const checked = withinBounds(a.threadId, true)
+          .andThen(() => factoryOf(a))
+          .andThen((factory) => refuseManaged(issue.labels ?? [], factory));
+        const findingId = issue.findingId;
+        if (!findingId) return checked.andThen(() => open(null));
+        return checked
+          .andThen(() => deps.findings.claim(a.userId, a.projectId, findingId))
+          .andThen((claim) => {
+            if (claim.kind === 'taken') return takenAnswer(a, claim);
+            return open(claim.finding)
+              .andThen((created) =>
+                deps.findings.settle(findingId, created.number).map(() => created),
+              )
+              .orElse((error) =>
+                deps.findings
+                  .release(findingId)
+                  .orElse(() => okAsync(false))
+                  .andThen(() => errAsync<{ number: number; url: string }, IssueToolError>(error)),
+              );
+          });
       });
     },
 

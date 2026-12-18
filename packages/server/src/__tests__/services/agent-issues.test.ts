@@ -13,6 +13,7 @@ import {
   ISSUE_TOOL_WORDS,
   MAX_OPENED_PER_HOUR,
   type AgentIssuesDeps,
+  type FindingIssues,
   type IssueHost,
   type IssueWriteRecord,
   type OwnerFactory,
@@ -71,6 +72,8 @@ interface Setup {
   factory?: OwnerFactory | null;
   createFails?: HostCallError;
   recent?: Array<{ kind: IssueWriteRecord['kind']; at: string }>;
+  /** Findings by id: their state and issue number. */
+  findings?: Record<string, { state: string; issueNumber: number | null }>;
 }
 
 function setup(s: Setup = {}) {
@@ -137,12 +140,43 @@ function setup(s: Setup = {}) {
     ownerFactory: async () => (s.factory === undefined ? null : s.factory),
     ownerName: async () => 'Ana Pérez',
     recentWrites: async () => s.recent ?? [],
+    findings: fakeFindings(s.findings ?? {}),
     record: async (write) => {
       calls.recorded.push(write);
     },
     now: () => NOW,
   };
   return { tools: createAgentIssues(deps), calls };
+}
+
+/** The findings store's claim, settle and release, in memory. */
+function fakeFindings(rows: NonNullable<Setup['findings']>): FindingIssues {
+  return {
+    claim: (_user, _project, id) => {
+      const row = rows[id];
+      if (!row) return errAsync({ kind: 'not-found', message: 'Finding not found.' });
+      if (row.state !== 'open') {
+        return okAsync({ kind: 'taken', issueNumber: row.issueNumber, state: row.state });
+      }
+      row.state = 'issue_opened';
+      return okAsync({
+        kind: 'won',
+        finding: {
+          id,
+          kind: 'flaky-test',
+          run: { id: 'run-1', issueNumber: 12, prUrl: 'https://github.com/o/r/pull/13' },
+        },
+      });
+    },
+    settle: (id, number) => {
+      rows[id]!.issueNumber = number;
+      return okAsync(true);
+    },
+    release: (id) => {
+      rows[id]!.state = 'open';
+      return okAsync(true);
+    },
+  };
 }
 
 const factory = (runs: OwnerFactory['runs'] = []): OwnerFactory => ({
@@ -390,5 +424,46 @@ describe('changing an issue', () => {
     const { tools } = setup({ noDependencies: true });
     const result = await tools.update(request, 13, { addBlockers: [10] });
     expect(result._unsafeUnwrapErr().message).toMatch(/no dependencies between issues/);
+  });
+});
+
+describe('opening an issue from a finding', () => {
+  test('links the run, settles the finding, and a second call answers the same issue', async () => {
+    const findings: NonNullable<Setup['findings']> = { f1: { state: 'open', issueNumber: null } };
+    const { tools, calls } = setup({ findings });
+    const first = (
+      await tools.create(request, { title: 'Flaky login', body: 'Seen on CI.', findingId: 'f1' })
+    )._unsafeUnwrap();
+    expect(first.number).toBe(91);
+    expect(calls.created[0]?.body).toContain(
+      'Reported by the factory run run-1 (#12, https://github.com/o/r/pull/13) as a flaky-test finding.',
+    );
+    expect(findings.f1).toEqual({ state: 'issue_opened', issueNumber: 91 });
+    expect(calls.recorded[0]?.input).toEqual({ findingId: 'f1', issueNumber: 91 });
+
+    const again = (
+      await tools.create(request, { title: 'Flaky login', body: 'x', findingId: 'f1' })
+    )._unsafeUnwrap();
+    expect(again).toMatchObject({ number: 91, alreadyOpened: true });
+    expect(calls.created).toHaveLength(1);
+  });
+
+  test('a failed open leaves the finding open', async () => {
+    const findings: NonNullable<Setup['findings']> = { f1: { state: 'open', issueNumber: null } };
+    const { tools } = setup({
+      findings,
+      createFails: { kind: 'transient', message: 'GitHub answered 502' },
+    });
+    expect((await tools.create(request, { title: 't', body: 'b', findingId: 'f1' })).isErr()).toBe(
+      true,
+    );
+    expect(findings.f1).toEqual({ state: 'open', issueNumber: null });
+  });
+
+  test('a dismissed finding opens no issue', async () => {
+    const { tools, calls } = setup({ findings: { f1: { state: 'dismissed', issueNumber: null } } });
+    const result = await tools.create(request, { title: 't', body: 'b', findingId: 'f1' });
+    expect(result._unsafeUnwrapErr().message).toMatch(/dismissed/);
+    expect(calls.created).toEqual([]);
   });
 });

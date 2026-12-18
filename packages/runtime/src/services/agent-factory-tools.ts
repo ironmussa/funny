@@ -21,6 +21,7 @@ import { z } from 'zod';
 
 import { log } from '../lib/logger.js';
 import { isString } from '../lib/value-guards.js';
+import { untrustedIssueText } from './agent-issue-tools.js';
 import type { AgentToolContext, AgentToolDefinition, AgentToolResult } from './agent-mcp-http.js';
 import { sendRemoteData } from './remote-data-channel.js';
 import type { RemoteDataRequest } from './remote-thread-data-client.js';
@@ -186,6 +187,17 @@ interface RunDetail extends RunSummary {
   }[];
   /** Hosts the sandbox refused per step; absent from an older server. */
   refusedConnections?: { stepId: string; hosts: string[] }[];
+  /** What its implementing agent noticed outside its ticket; absent from an older server. */
+  findings?: {
+    id: string;
+    kind: string;
+    title: string;
+    detail: string;
+    paths: string[];
+    state: string;
+    issueNumber: number | null;
+    dismissReason: string | null;
+  }[];
   history: {
     kind: string;
     title: string;
@@ -247,6 +259,15 @@ function describeRunDetail(run: RunDetail): string {
   if (run.threads.length > 0) {
     lines.push(`  threads: ${run.threads.map((t) => `${t.role} ${t.threadId}`).join(', ')}`);
   }
+  lines.push(...describeGatesAndHosts(run));
+  lines.push(...describeFindings(run.findings ?? []));
+  lines.push(...describeHistory(run.history));
+  return lines.join('\n');
+}
+
+/** The run's open gates and the hosts its sandbox refused. */
+function describeGatesAndHosts(run: RunDetail): string[] {
+  const lines: string[] = [];
   for (const gate of run.openGates ?? []) {
     const commit = gate.headSha ? ` for ${short(gate.headSha)}` : '';
     const closes = gate.expiresAt ? `, closes unanswered ${gate.expiresAt}` : '';
@@ -260,8 +281,30 @@ function describeRunDetail(run: RunDetail): string {
       `  step ${refused.stepId}: the sandbox refused connections to ${refused.hosts.join(', ')} (not in its network.allow)`,
     );
   }
-  lines.push(...describeHistory(run.history));
-  return lines.join('\n');
+  return lines;
+}
+
+/** Where a finding stands, and what an agent may do with an open one. */
+function findingStateWords(finding: NonNullable<RunDetail['findings']>[number]): string {
+  if (finding.state === 'issue_opened') {
+    return finding.issueNumber ? `became #${finding.issueNumber}` : 'its issue is being opened';
+  }
+  if (finding.state === 'dismissed') return `dismissed: ${finding.dismissReason ?? ''}`;
+  return 'open (funny_issue_create with findingId, or funny_factory_dismiss_finding)';
+}
+
+/** A run's findings: their facts, then the implementing agent's words between markers. */
+function describeFindings(findings: NonNullable<RunDetail['findings']>): string[] {
+  if (findings.length === 0) return [];
+  const lines = [`  findings (reported by the run's implementing agent):`];
+  for (const finding of findings) {
+    const state = findingStateWords(finding);
+    lines.push(`  • finding ${finding.id} — ${finding.kind} — ${state}`);
+    if (finding.paths.length > 0) lines.push(`    paths: ${finding.paths.join(', ')}`);
+    const text = finding.detail ? `${finding.title}\n${finding.detail}` : finding.title;
+    lines.push(untrustedIssueText(`finding ${finding.id} by another agent`, text));
+  }
+  return lines;
 }
 
 /** The run fields a factory tool sends; the thread id comes from the tool's context. */

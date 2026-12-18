@@ -94,14 +94,12 @@ export const ISSUE_DATA_HANDLERS = {
     const labels = labelList.safeParse(input.labels);
     if (!labels.success)
       return invalid(type, `At most ${MAX_LABELS} labels, each 1 to 100 characters.`);
-    if (input.findingId) {
-      return invalid(type, 'Opening an issue from a finding is not available on this server yet.');
-    }
     const { agentIssues } = await import('./agent-issues/index.js');
     const created = await agentIssues().create(requestOf(input.threadId, runnerId, ownerId), {
       title,
       body: input.body,
       labels: labels.data,
+      ...(input.findingId && { findingId: input.findingId }),
     });
     return created.isOk()
       ? { type, ...created.value }

@@ -9,6 +9,7 @@
  * and runs, and the owner's activities (where the bounds are counted).
  */
 import { and, asc, eq, gte, inArray } from 'drizzle-orm';
+import { errAsync, okAsync, type ResultAsync } from 'neverthrow';
 
 import { db } from '../../db/index.js';
 import { activities, user } from '../../db/schema.js';
@@ -21,13 +22,16 @@ import {
   processFactoryEngine,
   threadHasSteerShare,
 } from '../factory/engine/index.js';
-import { createFactoryRunsRepository } from '../factory/runs/index.js';
+import { createFactoryRunsRepository, createFindingsRepository } from '../factory/runs/index.js';
 import { createFactorySettingsService } from '../factory/settings/index.js';
 import { sandboxThreadOfRunner } from '../runner-scope.js';
 import {
   createAgentIssues,
   ISSUE_TOOL_WORDS,
   type AgentIssues,
+  type FindingClaimOutcome,
+  type FindingIssues,
+  type IssueToolError,
   type IssueWriteKind,
   type OwnerFactory,
 } from './agent-issues.js';
@@ -83,6 +87,64 @@ async function recentWrites(threadId: string, since: string) {
   );
 }
 
+const storage = (error: { message: string }): IssueToolError => ({
+  kind: 'storage',
+  message: error.message,
+});
+const FINDING_NOT_FOUND: IssueToolError = { kind: 'not-found', message: 'Finding not found.' };
+
+/** Claims through the findings store, after checking the finding is the owner's factory's. */
+function findingIssues(): FindingIssues {
+  const findings = createFindingsRepository();
+  const runs = createFactoryRunsRepository();
+  const settings = createFactorySettingsService();
+  return {
+    claim(userId, projectId, findingId): ResultAsync<FindingClaimOutcome, IssueToolError> {
+      return settings
+        .factoryId(userId, projectId)
+        .mapErr(storage)
+        .andThen((factoryId) =>
+          findings
+            .get(findingId)
+            .mapErr(storage)
+            .andThen((stored) =>
+              stored && factoryId && stored.factoryId === factoryId
+                ? okAsync(stored)
+                : errAsync<never, IssueToolError>(FINDING_NOT_FOUND),
+            ),
+        )
+        .andThen((stored) =>
+          findings
+            .claim(stored.id)
+            .mapErr(storage)
+            .andThen((claim): ResultAsync<FindingClaimOutcome, IssueToolError> => {
+              if (claim.kind === 'lost') {
+                const now = claim.finding ?? stored;
+                return okAsync({ kind: 'taken', issueNumber: now.issueNumber, state: now.state });
+              }
+              return runs
+                .get(stored.runId)
+                .mapErr(storage)
+                .map((run) => ({
+                  kind: 'won' as const,
+                  finding: {
+                    id: stored.id,
+                    kind: stored.kind,
+                    run: {
+                      id: stored.runId,
+                      issueNumber: run?.issueNumber ?? null,
+                      prUrl: run?.prUrl ?? null,
+                    },
+                  },
+                }));
+            }),
+        );
+    },
+    settle: (findingId, issueNumber) => findings.settle(findingId, issueNumber).mapErr(storage),
+    release: (findingId) => findings.release(findingId).mapErr(storage),
+  };
+}
+
 let live: AgentIssues | null = null;
 
 /** The issue tools as the data channel's handlers call them. */
@@ -100,6 +162,7 @@ export function agentIssues(): AgentIssues {
     ownerFactory,
     ownerName,
     recentWrites,
+    findings: findingIssues(),
     record: (write) =>
       recordServerActivity(
         {

@@ -107,6 +107,10 @@ Each writable flow step may declare:
 
 Read-only stages (`triage`, `review`, `sentinel`, `scorer`, etc.) always run with no project secrets and no network; declaring `stages.<role>.secrets` or `stages.<role>.network` fails validation.
 
+## Findings of the implementing agent
+
+Every implementing step's agent is told to report what it notices outside its task with `funny_factory_report_finding` instead of fixing it. A flow does not configure this, and a finding never changes its run: no gate reads one, and a run with open findings merges as it would without them. A member dismisses one on the board, or an orchestrator thread opens an issue from it (`funny_issue_create` with `findingId`).
+
 ## Security
 
 Changes to `.funny/**` are treated as sensitive paths (high risk) and require a member's merge approval before landing on the default branch. Non-default branches are never read.

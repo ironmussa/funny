@@ -42,6 +42,7 @@ import {
   plainFactoryReason,
 } from '../run-dependencies';
 import { factoryRunWaitingText } from '../run-waiting';
+import { RunFindings } from './RunFindings';
 import { RunMergeCheck } from './RunMergeCheck';
 import { RunSpec, hasFactoryRunSpec } from './RunSpec';
 import { RunTimeline } from './RunTimeline';
@@ -378,6 +379,7 @@ function FactoryRunDetailBody({
       <RunMergeCheck run={run} />
       <RunBranches run={run} />
       <RunGates run={run} />
+      <RunFindings run={run} />
       <RunDetailTabs run={run} />
     </div>
   );

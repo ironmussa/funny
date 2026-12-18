@@ -28,11 +28,16 @@ export const reportFindingSchema = z.object({
 });
 export type ReportFindingInput = z.input<typeof reportFindingSchema>;
 
+export const factoryFindingsInput = z
+  .object({ projectId: z.string().min(1), runId: z.string().min(1) })
+  .strict();
+
 export const dismissFindingSchema = z.object({
   projectId: z.string().min(1),
   findingId: z.string().min(1),
   reason: z.string().trim().min(1).max(MAX_DISMISS_REASON),
 });
+export type DismissFindingInput = z.infer<typeof dismissFindingSchema>;
 
 /** A finding as the board and an agent read it. */
 export interface FactoryRunFinding {

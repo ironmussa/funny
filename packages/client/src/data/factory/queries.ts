@@ -15,6 +15,7 @@ import type {
   FactoryStepOverrides,
   FactoryTrigger,
 } from '@funny/shared/contracts/factory';
+import type { FactoryRunFinding } from '@funny/shared/contracts/factory-findings';
 import type { FactoryGateAnswer } from '@funny/shared/contracts/factory-gates';
 import type { FactoryOutcomePeriod } from '@funny/shared/contracts/factory-outcome-periods';
 import type {
@@ -161,6 +162,29 @@ export function refreshFactoryGates(
 ): void {
   if (layer.disposed) return;
   void layer.queryClient.invalidateQueries({ queryKey: factoryGatesKey(projectId, runId) });
+}
+
+const factoryFindingsKey = (projectId: string, runId: string) =>
+  ['factory', 'findings', projectId, runId] as const;
+
+/** What a run's implementing agent noticed outside its ticket (openspec project-orchestrator-tools). */
+export function factoryFindingsQuery(projectId: string, runId: string) {
+  return {
+    queryKey: factoryFindingsKey(projectId, runId),
+    queryFn: (): Promise<FactoryRunFinding[]> =>
+      unwrapResult(factoryApi.listFindings(projectId, runId)),
+    staleTime: 5_000,
+    refetchInterval: 15_000,
+  };
+}
+
+export function refreshFactoryFindings(
+  projectId: string,
+  runId: string,
+  layer: DataLayer = getDataLayer(),
+): void {
+  if (layer.disposed) return;
+  void layer.queryClient.invalidateQueries({ queryKey: factoryFindingsKey(projectId, runId) });
 }
 
 const activeFactoryRunsKey = ['factory', 'active-runs'] as const;

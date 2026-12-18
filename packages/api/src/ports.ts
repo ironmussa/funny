@@ -95,6 +95,10 @@ import type {
 } from '@funny/shared/contracts/factory-benchmarks';
 import type { FactoryDefinableField } from '@funny/shared/contracts/factory-definition';
 import type {
+  DismissFindingInput,
+  FactoryRunFinding,
+} from '@funny/shared/contracts/factory-findings';
+import type {
   AnswerFactoryGateInput,
   FactoryGateAnswer,
 } from '@funny/shared/contracts/factory-gates';
@@ -566,6 +570,10 @@ export interface FactoryPort {
   gates(userId: string, projectId: string, runId: string): PortResult<FactoryGateAnswer[]>;
   /** Answer an open declared gate (`approval` step) from the member's browser session. */
   answerGate(userId: string, input: AnswerFactoryGateInput): PortResult<FactoryGateAnswer>;
+  /** What the agent implementing one run of the caller's factory noticed outside its ticket. */
+  findings(userId: string, projectId: string, runId: string): PortResult<FactoryRunFinding[]>;
+  /** Dismiss an open finding of the caller's factory, with a reason. */
+  dismissFinding(userId: string, input: DismissFindingInput): PortResult<FactoryRunFinding>;
   /** List benchmark suite runs for the caller's factory. */
   listBenchmarkRuns(userId: string, projectId: string): PortResult<FactoryBenchmarkRunResults[]>;
   /** Start a benchmark suite run (`manage` access; enforces per-suite trial limit). */

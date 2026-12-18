@@ -35,6 +35,7 @@ type AuditAction =
   | 'factory.run_retried'
   | 'factory.run_split'
   | 'factory.merge_approved'
+  | 'factory.finding_dismissed'
   | 'factory.spec_approved'
   | 'factory.spec_reopened'
   | 'factory.lint_cleanup_marked'

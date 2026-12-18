@@ -48,6 +48,7 @@ import { projectRole } from '../../../lib/server-authorizer.js';
 import { decideProjectAccess } from '../../../middleware/project-access.js';
 import { sandboxThreadOfRunner } from '../../runner-scope.js';
 import { createMergeChecksStore, mergeCheckView } from '../durability/index.js';
+import { createFactoryGatesRepository } from '../gates/index.js';
 import { createFactoryRunsRepository, type FactoryRunView } from '../runs/index.js';
 import { createFactorySettingsService } from '../settings/index.js';
 import {
@@ -175,6 +176,21 @@ export interface AgentRunSummary {
   } | null;
 }
 
+/** An open gate of a run, as an agent reads it. */
+export interface AgentOpenGate {
+  /** The flow's `approval` step. */
+  stepId: string;
+  /** Which visit of the step (a loop back to it asks again). */
+  visit: string;
+  /** The step's message, one line. */
+  message: string;
+  /** The commit a member answers for, when the run has a pull request. */
+  headSha: string | null;
+  openedAt: string;
+  /** When it closes unanswered, or null without a timeout. */
+  expiresAt: string | null;
+}
+
 /** A control a member or an agent applied to the run, from the owner's activities. */
 export interface AgentRunHistoryEntry {
   kind: string;
@@ -194,6 +210,12 @@ export interface AgentRunDetail extends AgentRunSummary {
   costUsd: number | null;
   /** What its merge became in the 14 days after it, or null when it was never watched. */
   mergeCheck: FactoryMergeCheck | null;
+  /**
+   * Its declared gates that wait for a member's answer (openspec
+   * factory-definition-and-measurement, D4). Only a member answers one, on the
+   * board: no factory tool does, and none is among `controls`.
+   */
+  openGates: AgentOpenGate[];
   issueTitle: string | null;
   flowName: string | null;
   flowSteps: string[];
@@ -271,13 +293,14 @@ function detail(
   run: FactoryRunView,
   history: AgentRunHistoryEntry[],
   siblings: readonly FactoryRunView[],
-  mergeCheck: FactoryMergeCheck | null,
+  read: { mergeCheck: FactoryMergeCheck | null; openGates: AgentOpenGate[] },
 ): AgentRunDetail {
   const triage = run.triage;
   return {
     ...summarize(run, undefined, siblings),
     costUsd: run.costUsd,
-    mergeCheck,
+    mergeCheck: read.mergeCheck,
+    openGates: read.openGates,
     issueTitle: oneLine(run.issueTitle ?? null),
     flowName: run.flowName ?? null,
     flowSteps: run.flowSteps ?? [],
@@ -381,6 +404,22 @@ async function mergeCheckOf(runId: string): Promise<FactoryMergeCheck | null> {
   const rows = await createMergeChecksStore().forRuns([runId]);
   const row = rows.isOk() ? rows.value.get(runId) : undefined;
   return row ? mergeCheckView(row) : null;
+}
+
+/** A run's gates that wait for an answer; none when they cannot be read. */
+async function openGatesOf(runId: string): Promise<AgentOpenGate[]> {
+  const listed = await createFactoryGatesRepository().listForRun(runId);
+  if (listed.isErr()) return [];
+  return listed.value
+    .filter((gate) => gate.state === 'open')
+    .map((gate) => ({
+      stepId: gate.stepId,
+      visit: gate.visit,
+      message: oneLine(gate.message) ?? '',
+      headSha: gate.headSha,
+      openedAt: gate.openedAt,
+      expiresAt: gate.expiresAt,
+    }));
 }
 
 /** The runs worth an agent's attention: everything not settled, and the last few that are. */
@@ -673,8 +712,10 @@ export function createFactoryAgentTools(deps: FactoryAgentToolsDeps) {
             (error) => storage(error instanceof Error ? error : new Error(String(error))),
           ).andThen((history) =>
             siblingsOf(run).andThen((siblings) =>
-              ResultAsync.fromSafePromise(mergeCheckOf(run.id)).map((check) =>
-                detail(run, history, siblings, check),
+              ResultAsync.fromSafePromise(
+                Promise.all([mergeCheckOf(run.id), openGatesOf(run.id)]),
+              ).map(([mergeCheck, openGates]) =>
+                detail(run, history, siblings, { mergeCheck, openGates }),
               ),
             ),
           ),

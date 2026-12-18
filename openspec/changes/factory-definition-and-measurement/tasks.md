@@ -45,7 +45,7 @@ Each group ships on its own, in this order. Work in a worktree and push from it.
 - [x] 4.5 Add `factory.answerGate` (tRPC, `steer`, browser session only) taking the expected head commit; verify with port tests for approve, reject, a moved head, and a second answer
 - [x] 4.6 Expose the answer and comment as the step's output for later conditions, pass a rejection's comment to the next agent step as the member's restated request, and end the run as needing a person when nothing is conditioned on a rejection; verify with flow-run tests for both routes
 - [x] 4.7 Close a gate at its `timeout_ms` and list the run as needing a person; verify with a test using a fake clock
-- [ ] 4.8 Show open gates through `funny_factory_run` with no answering control; verify with the agent tools' tests
+- [x] 4.8 Show open gates through `funny_factory_run` with no answering control; verify with the agent tools' tests
 - [x] 4.9 Add the gate card to the board and the run detail (message, commit, approve, reject with comment), counted in "needs a person"; verify with a component test and a story
 - [x] 4.10 Document gates in the openwiki page and the flow authoring notes, with an example step; verify the example passes flow validation in a test
 

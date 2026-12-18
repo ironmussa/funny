@@ -175,6 +175,15 @@ interface RunDetail extends RunSummary {
   } | null;
   reviews: { sha: string; verdict: string; reviewedAt: string; findings: number }[];
   threads: { role: string; threadId: string }[];
+  /** Gates that wait for a member's answer; absent from an older server. */
+  openGates?: {
+    stepId: string;
+    visit: string;
+    message: string;
+    headSha: string | null;
+    openedAt: string;
+    expiresAt: string | null;
+  }[];
   history: {
     kind: string;
     title: string;
@@ -235,6 +244,14 @@ function describeRunDetail(run: RunDetail): string {
   }
   if (run.threads.length > 0) {
     lines.push(`  threads: ${run.threads.map((t) => `${t.role} ${t.threadId}`).join(', ')}`);
+  }
+  for (const gate of run.openGates ?? []) {
+    const commit = gate.headSha ? ` for ${short(gate.headSha)}` : '';
+    const closes = gate.expiresAt ? `, closes unanswered ${gate.expiresAt}` : '';
+    lines.push(
+      `  gate ${gate.stepId} open${commit} since ${gate.openedAt}${closes}: ${gate.message}`,
+      '    only a member answers it, on the factory board; no tool of yours does',
+    );
   }
   lines.push(...describeHistory(run.history));
   return lines.join('\n');
@@ -403,8 +420,9 @@ export function factoryToolDefinitions(
       description:
         "Read ONE of the thread owner's issue factory runs in THIS project in detail: " +
         'its state and steps, what triage decided, its reviews, the threads it ' +
-        'started by role, and the controls applied to it (stop, retry, mark done, ' +
-        'approve) with who applied them and from which thread. Reads only; use ' +
+        'started by role, its gates that wait for a member (which only a member ' +
+        'answers, on the board), and the controls applied to it (stop, retry, ' +
+        'mark done, approve) with who applied them and from which thread. Reads only; use ' +
         "it to explain why a run is where it is, instead of reading funny's " +
         'database.',
       schema: {

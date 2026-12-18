@@ -1211,7 +1211,9 @@ placed after `merge` or using free-text `when` prose.
   request head commit.
 - While a gate is open the run stays in flight with the `gate` reason (`waiting at gate <step>:
   <message>`, `@funny/shared/contracts/factory-run-vocabulary`), listed under Needs a person
-  (`isFactoryRunAtGate`). Answering is not a run control, so a run at a gate offers only `stop`.
+  (`isFactoryRunAtGate`). Answering is not a run control, so a run at a gate offers only `stop`,
+  and `funny_factory_run` lists the open gates (`openGates`: step, visit, message, commit, when it
+  closes) with no way to answer them.
 - The step's output is `{ answer: "approved" | "rejected", comment }`
   (`<step>.json.answer`, `<step>.json.comment`; the YAML compiler's `approvalEngineNode`). A
   rejection goes on only when a later step's `when` reads the gate and holds for the rejection;

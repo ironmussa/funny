@@ -197,7 +197,9 @@ export function jobShell(platform: NodeJS.Platform = process.platform): string {
  * leave it out.
  */
 export function jobEnv(threadId: string, userId: string): NodeJS.ProcessEnv {
-  const env = buildChildEnv();
+  // An inherited value (a runner started from a funny thread) names another
+  // thread's folder: never pass it on.
+  const { FUNNY_SECRET_FILES_DIR: _inherited, ...env } = buildChildEnv();
   try {
     return { ...env, FUNNY_SECRET_FILES_DIR: secretFilesDirFor(userId, threadId) };
   } catch {

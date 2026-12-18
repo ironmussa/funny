@@ -155,7 +155,15 @@ describe('jobEnv', () => {
   });
 
   test('ids that could leave the secret files root leave the variable out', () => {
-    expect(jobEnv('../other', 'user-1').FUNNY_SECRET_FILES_DIR).toBeUndefined();
+    // Also when the runner itself inherited one (started from a funny thread).
+    const before = process.env.FUNNY_SECRET_FILES_DIR;
+    process.env.FUNNY_SECRET_FILES_DIR = '/elsewhere/another-thread';
+    try {
+      expect(jobEnv('../other', 'user-1').FUNNY_SECRET_FILES_DIR).toBeUndefined();
+    } finally {
+      if (before === undefined) delete process.env.FUNNY_SECRET_FILES_DIR;
+      else process.env.FUNNY_SECRET_FILES_DIR = before;
+    }
   });
 
   test('never carries the runner own secrets', () => {

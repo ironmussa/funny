@@ -2,6 +2,7 @@ import { describe, expect, test } from 'bun:test';
 
 import {
   createWindowLimiter,
+  inputOfFrame,
   isFeltLongFrame,
   summarizeLongFrame,
 } from '@/lib/long-frame-telemetry';
@@ -42,6 +43,7 @@ describe('summarizeLongFrame', () => {
       forced_invoker: 'DIV.onpointerenter',
       forced_fn: 'prefetch',
       forced_src: 'ThreadItem.tsx',
+      target: '',
     });
   });
 
@@ -139,5 +141,25 @@ describe('createWindowLimiter', () => {
     expect(allow()).toBe(false);
     now = 1000;
     expect(allow()).toBe(true);
+  });
+});
+
+describe('inputOfFrame', () => {
+  const frame = { startTime: 1000, duration: 300 };
+
+  test('an input made just before or during the frame is the one it handled', () => {
+    expect(inputOfFrame(frame, { at: 980, target: 'sidebar-thread' })).toBe('sidebar-thread');
+    expect(inputOfFrame(frame, { at: 1200, target: 'sidebar-thread' })).toBe('sidebar-thread');
+  });
+
+  test('an older or later input, or none, names nothing', () => {
+    expect(inputOfFrame(frame, { at: 500, target: 'sidebar-thread' })).toBe('');
+    expect(inputOfFrame(frame, { at: 1400, target: 'sidebar-thread' })).toBe('');
+    expect(inputOfFrame(frame, null)).toBe('');
+  });
+
+  test('the summary carries the target, empty when the frame handled no input', () => {
+    expect(summarizeLongFrame(frame, '/', 'review-commit').attributes.target).toBe('review-commit');
+    expect(summarizeLongFrame(frame, '/').attributes.target).toBe('');
   });
 });

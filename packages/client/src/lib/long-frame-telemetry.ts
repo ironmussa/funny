@@ -92,7 +92,11 @@ function dominantShare(scriptMs: number, styleLayoutMs: number, otherMs: number)
  * scripts, the style and layout pass at the end of the frame, or neither
  * (`other`: the time is outside both, e.g. waiting for the frame to start).
  */
-export function summarizeLongFrame(entry: LongFrameEntry, pathname: string): LongFrameSummary {
+export function summarizeLongFrame(
+  entry: LongFrameEntry,
+  pathname: string,
+  target = '',
+): LongFrameSummary {
   const { scriptMs, forcedLayoutMs, top, forcer } = tallyScripts(entry.scripts ?? []);
   const styleLayoutMs = entry.styleAndLayoutStart
     ? Math.max(0, entry.startTime + entry.duration - entry.styleAndLayoutStart)
@@ -116,6 +120,8 @@ export function summarizeLongFrame(entry: LongFrameEntry, pathname: string): Lon
       forced_invoker: forcing.invoker,
       forced_fn: forcing.fn,
       forced_src: forcing.src,
+      // What the user pressed, when the frame handled an input; empty otherwise.
+      target,
     },
   };
 }
@@ -150,6 +156,35 @@ export function createWindowLimiter(limit: number, windowMs: number, now: () => 
   };
 }
 
+/** A user input and the element it was aimed at. */
+export interface InputMark {
+  /** `event.timeStamp`: on the same clock as a frame's `startTime`. */
+  at: number;
+  target: string;
+}
+
+/**
+ * The nearest `data-testid` of an input's target, else its tag: what the user
+ * pressed. A long frame only names its script (`DIV.onclick`), never the element.
+ */
+function inputTargetOf(element: Element | null): string {
+  const named = element?.closest('[data-testid]')?.getAttribute('data-testid');
+  return (named || element?.tagName.toLowerCase() || '').slice(0, MAX_TEXT);
+}
+
+/** An input is stamped when it happens, a little before the frame that handles it starts. */
+const INPUT_LEAD_MS = 100;
+
+/** The input the frame handled, if any: one made just before or during it. */
+export function inputOfFrame(entry: LongFrameEntry, last: InputMark | null): string {
+  if (!last) return '';
+  const inFrame =
+    last.at >= entry.startTime - INPUT_LEAD_MS && last.at <= entry.startTime + entry.duration;
+  return inFrame ? last.target : '';
+}
+
+const INPUT_EVENTS = ['click', 'keydown'] as const;
+
 /** Starts reporting long frames; the returned function stops it. */
 export function installLongFrameTelemetry(): () => void {
   if (
@@ -159,13 +194,21 @@ export function installLongFrameTelemetry(): () => void {
     return () => {};
   }
   const allow = createWindowLimiter(MAX_FRAMES_PER_WINDOW, WINDOW_MS, () => performance.now());
+  let lastInput: InputMark | null = null;
+  const markInput = (event: Event) => {
+    const target = event.target instanceof Element ? event.target : null;
+    lastInput = { at: event.timeStamp, target: inputTargetOf(target) };
+  };
+  for (const type of INPUT_EVENTS) {
+    document.addEventListener(type, markInput, { capture: true, passive: true });
+  }
   const observer = new PerformanceObserver((list) => {
     for (const entry of list.getEntries()) {
       // The observer only receives `long-animation-frame` entries: the optional
       // fields of `LongFrameEntry` are theirs, which `PerformanceEntry` does not name.
       const frame: LongFrameEntry = entry;
       if (!isFeltLongFrame(frame) || !allow()) continue;
-      const summary = summarizeLongFrame(frame, location.pathname);
+      const summary = summarizeLongFrame(frame, location.pathname, inputOfFrame(frame, lastInput));
       metric('ui.long_frame', summary.durationMs, {
         type: 'gauge',
         attributes: summary.attributes,
@@ -173,5 +216,8 @@ export function installLongFrameTelemetry(): () => void {
     }
   });
   observer.observe({ type: 'long-animation-frame', buffered: false });
-  return () => observer.disconnect();
+  return () => {
+    observer.disconnect();
+    for (const type of INPUT_EVENTS) document.removeEventListener(type, markInput, true);
+  };
 }

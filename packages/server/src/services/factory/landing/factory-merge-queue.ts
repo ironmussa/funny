@@ -341,24 +341,33 @@ export function createMergeQueue(deps: MergeQueueDeps) {
     return { baseMoved: head.isErr() || head.value !== base, moved };
   }
 
-  /** Merge the tested members in order, each with its own token, pinned to its head. */
+  /**
+   * Merge the tested members in order, each with its own token, pinned to its
+   * head. A member whose run left the batch while the earlier ones merged (it
+   * was stopped or taken over) is not merged: landing stops there, and it and
+   * the rest are left for the caller to send back to the queue.
+   */
   async function land(members: QueueMember[]): Promise<{
     landed: Array<{ member: QueueMember; sha: string }>;
     refused: { member: QueueMember; reason: string } | null;
+    left: QueueMember | null;
   }> {
     const landed: Array<{ member: QueueMember; sha: string }> = [];
     for (const member of members) {
+      if ((await deps.left?.(member)) ?? false) return { landed, refused: null, left: member };
       const merged = await deps.providerFor(member).mergePullRequest(member.repo, member.prNumber, {
         sha: member.headSha,
         method: member.method,
       });
-      if (merged.isErr()) return { landed, refused: { member, reason: merged.error.message } };
+      if (merged.isErr()) {
+        return { landed, refused: { member, reason: merged.error.message }, left: null };
+      }
       if (merged.value.kind === 'refused') {
-        return { landed, refused: { member, reason: merged.value.reason } };
+        return { landed, refused: { member, reason: merged.value.reason }, left: null };
       }
       landed.push({ member, sha: merged.value.sha });
     }
-    return { landed, refused: null };
+    return { landed, refused: null, left: null };
   }
 
   /** After the merges: the base's tree must be the tested one. */

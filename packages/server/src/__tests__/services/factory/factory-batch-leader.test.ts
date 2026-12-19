@@ -144,6 +144,20 @@ describe('a green batch', () => {
     expect(host.merged.map((m) => m.number)).toEqual([1]);
   });
 
+  // CodeRabbit on PR #666: the membership check ran once before landing, so a
+  // run stopped while an earlier member merged still got its merge request.
+  test('a member stopped while an earlier one merges gets no merge; the rest wait again', async () => {
+    let asked = 0;
+    const { host, outcome, batches } = await lead(3, {
+      // The first ask is the check before landing; the second, the one before its merge.
+      deps: { left: (member) => member.runId === 'r2' && ++asked > 1 },
+    });
+    expect(kinds(outcome.verdicts)).toEqual({ r1: 'merged', r2: 'requeued', r3: 'requeued' });
+    expect(host.merged.map((m) => m.number)).toEqual([1]);
+    expect(outcome.result.partialLanding).toBe(true);
+    expect((await batches.active('o/r', 'main'))._unsafeUnwrap()).toBeNull();
+  });
+
   test('a member that conflicts with the batch goes back to its loop; the rest merge', async () => {
     const { host, outcome } = await lead(3, { conflicts: new Set(['h2']) });
     expect(kinds(outcome.verdicts)).toEqual({ r1: 'merged', r2: 'sent_back', r3: 'merged' });

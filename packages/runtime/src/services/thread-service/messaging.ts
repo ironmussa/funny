@@ -45,6 +45,7 @@ import { invalidateThreadCache } from '../remote-thread-data-client.js';
 import type { RuntimeThreadUpdate } from '../server-interfaces.js';
 import { getServices } from '../service-registry.js';
 import { isWorktreeCheckoutMissing, resolveThreadCwd } from '../thread-context.js';
+import { threadEventBus } from '../thread-event-bus.js';
 import * as tm from '../thread-manager.js';
 import { startTurnChain, threadMessagePrompt } from '../thread-message-chain.js';
 import { wsBroker } from '../ws-broker.js';
@@ -763,6 +764,9 @@ async function enqueueFollowUp(
   });
 
   const qCount = await broadcastQueueUpdate(params.threadId, thread.userId);
+  // The turn it was queued for may have ended meanwhile, its drain finding the
+  // queue empty: the bus drains it then (`followUpQueuedHandler`).
+  threadEventBus.emit('thread:follow-up-queued', { threadId: params.threadId });
   return { ok: true, queued: true, queuedCount: qCount, queuedMessageId: queued.id };
 }
 

@@ -145,6 +145,7 @@ import {
   createPermissionRule,
   listPermissionRules,
 } from '../../services/permission-rules-client.js';
+import { threadEventBus } from '../../services/thread-event-bus.js';
 import {
   sendMessage,
   stopThread,
@@ -1118,11 +1119,17 @@ describe('sendMessage — queue and interactive tool flows', () => {
       worktreePath: null,
     });
 
+    // The turn may end before the enqueue lands: the bus is told, so the queue drains then.
+    const queuedEvents: string[] = [];
+    const onQueued = (event: { threadId: string }) => queuedEvents.push(event.threadId);
+    threadEventBus.on('thread:follow-up-queued', onQueued);
     const result = await sendMessage({
       threadId: 't-running',
       userId: 'u-1',
       content: 'second message',
     });
+    threadEventBus.off('thread:follow-up-queued', onQueued);
+    expect(queuedEvents).toEqual(['t-running']);
 
     expect(result.isOk()).toBe(true);
     if (result.isOk()) {

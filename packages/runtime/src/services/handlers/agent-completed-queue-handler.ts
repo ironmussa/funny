@@ -22,9 +22,13 @@ import { threadAuthor } from '@funny/shared/contracts/thread-messages';
 import { DEFAULT_MODEL, DEFAULT_PROVIDER, DEFAULT_PERMISSION_MODE } from '@funny/shared/models';
 import { Result } from 'neverthrow';
 
-import { isAgentRunning } from '../agent-runner-control.js';
+import { isAgentRunning, isTurnOpen } from '../agent-runner-control.js';
 import { resolveThreadCwd } from '../thread-context.js';
-import type { AgentCompletedEvent, JobsSettledEvent } from '../thread-event-bus.js';
+import type {
+  AgentCompletedEvent,
+  FollowUpQueuedEvent,
+  JobsSettledEvent,
+} from '../thread-event-bus.js';
 import {
   queuedThreadMessage,
   startTurnChain,
@@ -213,6 +217,27 @@ export const jobsSettledQueueHandler: EventHandler<'thread:jobs-settled'> = {
   filter: (event) => !isAgentRunning(event.threadId),
 
   async action(event: JobsSettledEvent, ctx) {
+    await drainQueue(event.threadId, ctx);
+  },
+};
+
+/** Statuses of a thread whose run has ended: nothing else will drain its queue. */
+const ENDED_STATUSES = new Set(['completed', 'failed', 'stopped', 'interrupted']);
+
+/**
+ * A follow-up queued for a turn that ended before the queue write landed: the
+ * turn's drain found the queue empty, so drain it now. A thread still running
+ * drains at its turn's end, and one waiting on a question keeps the message
+ * for the turn its answer starts.
+ */
+export const followUpQueuedHandler: EventHandler<'thread:follow-up-queued'> = {
+  name: 'drain-message-queue-after-a-late-enqueue',
+  event: 'thread:follow-up-queued',
+  filter: (event) => !isTurnOpen(event.threadId),
+
+  async action(event: FollowUpQueuedEvent, ctx) {
+    const thread = await ctx.getThread(event.threadId);
+    if (!thread?.status || !ENDED_STATUSES.has(thread.status)) return;
     await drainQueue(event.threadId, ctx);
   },
 };

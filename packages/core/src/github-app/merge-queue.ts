@@ -198,9 +198,13 @@ export function cancelPendingMerge(
     number,
   }).andThen((answer) => {
     const pull = answer.data?.repository?.pullRequest;
-    if (pull) return takeBackPendingMerge(github, repo, pull);
+    // A partial answer (errors beside data) may carry null for a field it
+    // could not read: `autoMergeRequest: null` would then read as "nothing
+    // to take back" while GitHub still merges it.
+    const error = answer.errors?.[0]?.message;
+    if (pull && !error) return takeBackPendingMerge(github, repo, pull);
     return errAsync({
-      message: `GitHub did not answer the pending merge of #${number}: ${answer.errors?.[0]?.message ?? 'no pull request'}`,
+      message: `GitHub did not answer the pending merge of #${number}: ${error ?? 'no pull request'}`,
     });
   });
 }

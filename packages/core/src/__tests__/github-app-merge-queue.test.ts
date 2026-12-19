@@ -153,6 +153,18 @@ describe('cancelPendingMerge', () => {
     });
   });
 
+  // CodeRabbit on PR #666: a partial answer read as "nothing to take back".
+  test('a partial answer (errors beside data) is an error, not "nothing pending"', async () => {
+    const partial = {
+      ...pullRequest({ autoMergeRequest: null, mergeQueueEntry: null }),
+      errors: [{ message: 'Resource not accessible by integration' }],
+    };
+    const { gh, queries } = github({}, partial);
+    const answer = await cancelPendingMerge(gh, 'o/r', 7);
+    expect(answer._unsafeUnwrapErr().message).toContain('Resource not accessible by integration');
+    expect(queries).toHaveLength(1);
+  });
+
   test("a refused mutation is GitHub's error", async () => {
     // The read answers fine; the mutation answers an error.
     const answers = [

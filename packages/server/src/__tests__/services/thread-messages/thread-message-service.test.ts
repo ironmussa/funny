@@ -190,6 +190,13 @@ describe('thread message service', () => {
     expect((await refusal(service)).message).toContain('waiting for its owner');
   });
 
+  test('parallel sends cannot hold more than 5 messages for one receiver', async () => {
+    const { service, stored } = setup();
+    const results = await Promise.all(Array.from({ length: 8 }, () => service.send(input())));
+    expect(results.filter((r) => r.isOk())).toHaveLength(5);
+    expect(stored()).toHaveLength(5);
+  });
+
   test('a sender with 20 messages in the last hour is told when it may send again', async () => {
     const { db, service, advance } = setup();
     for (let i = 0; i < 20; i++) {

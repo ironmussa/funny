@@ -172,6 +172,18 @@ export function createThreadMessageService(deps: ThreadMessageServiceDeps) {
       .mapErr((error) => ({ kind: 'storage' as const, message: error.message }));
   };
 
+  /**
+   * The limits are counted and the message inserted as two steps, so two
+   * parallel sends (one turn's parallel tool calls) would both pass a check
+   * the second one should fail. Sends run one at a time in this process.
+   */
+  let sendTail: Promise<unknown> = Promise.resolve();
+  const oneSendAtATime = <T, E>(step: () => ResultAsync<T, E>): ResultAsync<T, E> => {
+    const run = sendTail.then(() => step());
+    sendTail = run.catch(() => undefined);
+    return new ResultAsync(run);
+  };
+
   return {
     /**
      * Accept a message: stored `held`, or `delivering` when the sender is not a
@@ -189,50 +201,52 @@ export function createThreadMessageService(deps: ThreadMessageServiceDeps) {
       const targetId = threadIdOfTarget(input.target);
       if (!targetId) return errAsync(notFound());
 
-      return ResultAsync.fromSafePromise(
-        deps.canRunnerActOnThread(input.runnerId, input.runnerOwnerId, input.fromThreadId),
-      )
-        .andThen((runs) =>
-          runs
-            ? loadThread(input.fromThreadId)
-            : errAsync<ThreadRow | null, ThreadMessageError>(
-                refused('This runner does not run the sending thread.'),
-              ),
+      return oneSendAtATime(() =>
+        ResultAsync.fromSafePromise(
+          deps.canRunnerActOnThread(input.runnerId, input.runnerOwnerId, input.fromThreadId),
         )
-        .andThen((sender) =>
-          sender
-            ? loadThread(targetId).map((receiver) => ({ sender, receiver }))
-            : errAsync(refused('This runner does not run the sending thread.')),
-        )
-        .andThen(({ sender, receiver }) => {
-          // Another user's thread, shared or not, is not found.
-          if (!receiver || receiver.userId !== sender.userId) return errAsync(notFound());
-          const why = receiverRefusal(receiver, sender.id);
-          if (why) return errAsync(refused(why));
-          return limitRefusal(input, receiver.id).andThen((limit) =>
-            limit ? errAsync(refused(limit)) : okAsync({ sender, receiver }),
-          );
-        })
-        .andThen(({ sender, receiver }) =>
-          ResultAsync.fromSafePromise(deps.sandboxThreadOfRunner(input.runnerId)).andThen(
-            (bound) => {
-              const fromSandbox = bound !== null || sender.runtime === 'sandbox';
-              const direct =
-                !fromSandbox &&
-                (receiver.acceptsThreadMessages === 1 || isSpawnPair(sender, receiver));
-              return deps.store
-                .insert({
-                  ownerId: sender.userId,
-                  fromThreadId: sender.id,
-                  toThreadId: receiver.id,
-                  content,
-                  chainDepth: Math.max(1, input.chainDepth),
-                  state: direct ? 'delivering' : 'held',
-                })
-                .mapErr((error): ThreadMessageError => error);
-            },
+          .andThen((runs) =>
+            runs
+              ? loadThread(input.fromThreadId)
+              : errAsync<ThreadRow | null, ThreadMessageError>(
+                  refused('This runner does not run the sending thread.'),
+                ),
+          )
+          .andThen((sender) =>
+            sender
+              ? loadThread(targetId).map((receiver) => ({ sender, receiver }))
+              : errAsync(refused('This runner does not run the sending thread.')),
+          )
+          .andThen(({ sender, receiver }) => {
+            // Another user's thread, shared or not, is not found.
+            if (!receiver || receiver.userId !== sender.userId) return errAsync(notFound());
+            const why = receiverRefusal(receiver, sender.id);
+            if (why) return errAsync(refused(why));
+            return limitRefusal(input, receiver.id).andThen((limit) =>
+              limit ? errAsync(refused(limit)) : okAsync({ sender, receiver }),
+            );
+          })
+          .andThen(({ sender, receiver }) =>
+            ResultAsync.fromSafePromise(deps.sandboxThreadOfRunner(input.runnerId)).andThen(
+              (bound) => {
+                const fromSandbox = bound !== null || sender.runtime === 'sandbox';
+                const direct =
+                  !fromSandbox &&
+                  (receiver.acceptsThreadMessages === 1 || isSpawnPair(sender, receiver));
+                return deps.store
+                  .insert({
+                    ownerId: sender.userId,
+                    fromThreadId: sender.id,
+                    toThreadId: receiver.id,
+                    content,
+                    chainDepth: Math.max(1, input.chainDepth),
+                    state: direct ? 'delivering' : 'held',
+                  })
+                  .mapErr((error): ThreadMessageError => error);
+              },
+            ),
           ),
-        );
+      );
     },
   };
 }

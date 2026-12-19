@@ -67,15 +67,15 @@ export function resolveRunnerBuild(
 
 /** `host/owner/repo` of a git URL (https, ssh or scp-like), for comparing remotes. */
 function repositoryKey(url: string): string {
-  return url
-    .trim()
-    .toLowerCase()
-    .replace(/^[a-z+]+:\/\//, '')
-    .replace(/^[^@/]+@/, '')
-    .replace(/^([^/:]+):(?!\d+\/)/, '$1/')
-    .replace(/:\d+\//, '/')
-    .replace(/\.git$/, '')
-    .replace(/\/+$/, '');
+  const trimmed = url.trim().toLowerCase();
+  const hasScheme = /^[a-z+]+:\/\//.test(trimmed);
+  const withoutAuth = trimmed.replace(/^[a-z+]+:\/\//, '').replace(/^[^@/]+@/, '');
+  // Only scheme-based URLs (`https://`, `ssh://`) carry an explicit `:port/`; in SCP-like
+  // `git@host:owner/repo`, the segment after `:` is always the path (even an all-digit owner).
+  const withPathSep = hasScheme
+    ? withoutAuth.replace(/^([^/:]+):\d+\//, '$1/')
+    : withoutAuth.replace(/^([^/:]+):/, '$1/');
+  return withPathSep.replace(/\.git$/, '').replace(/\/+$/, '');
 }
 
 /** Whether two git URLs name the same repository (`git@github.com:a/b` = `https://github.com/a/b.git`). */

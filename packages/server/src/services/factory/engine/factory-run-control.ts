@@ -442,20 +442,24 @@ async function retryPlan(
   return atCi ? { kept: [...run.threadIds], keepJournal: true } : { kept, keepJournal: false };
 }
 
-/** Put a failed or parked run back in flight, as a retry does. */
+/**
+ * Put a failed or parked run back in flight, as a retry does. Only a member's
+ * Retry (`retry`) reopens a stopped run: an approval never undoes a Stop.
+ */
 function reopenRun(
   runs: FactoryRuns,
   engine: FactoryEngine,
   run: FactoryRunView,
   options: FactoryRetryOptions,
   readPullHead: ReadPullHead<FactoryRunView> = (pulled) => runPullHead(engine, pulled),
+  { retry = false }: { retry?: boolean } = {},
 ): ResultAsync<undefined, FactoryRunControlError> {
   return ResultAsync.fromSafePromise(retryPlan(run, readPullHead)).andThen(
     ({ kept, keepJournal }) =>
       freedForRetry(engine, run, kept, options)
         // A base gone from GitHub: the factory's current one, before the run goes back in flight.
         .andThen(() => ResultAsync.fromSafePromise(moveOffMissingBase(engine, runs, run)))
-        .andThen(() => runs.reopen(run, kept, { keepJournal }).mapErr(reopenRefused))
+        .andThen(() => runs.reopen(run, kept, { keepJournal, retry }).mapErr(reopenRefused))
         .andThen((outcome) => {
           // Queued: every slot is taken, and the run is first in line for the next one.
           if (outcome === 'reopened' || outcome === 'queued') {
@@ -573,6 +577,9 @@ export function createFactoryRunControl(
 
   const reopened = (run: FactoryRunView, options: FactoryRetryOptions = {}) =>
     reopenRun(runs, engine, run, options);
+  /** A member's Retry: the one reopen that may undo a Stop. */
+  const retried = (run: FactoryRunView, options: FactoryRetryOptions) =>
+    reopenRun(runs, engine, run, options, undefined, { retry: true });
 
   return {
     stop(
@@ -619,7 +626,7 @@ export function createFactoryRunControl(
           PARKED_BEFORE_WORK.has(run.state)
             ? retriaged(runs, run)
             : ResultAsync.fromSafePromise(relabelRetriedIssue(engine, run)).andThen(() =>
-                reopened(run, options),
+                retried(run, options),
               ),
         )
         .andThen(() => {

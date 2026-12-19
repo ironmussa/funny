@@ -19,7 +19,7 @@ import {
   HELD_STATES,
   WAITING_STATES,
   UNMERGED_END_STATES,
-  RETRYABLE_STATES,
+  REOPEN_STATES,
   FAILED_RUN_WINDOW_MS,
   awaitsPullRequest,
   NO_ISSUE,
@@ -382,10 +382,7 @@ export function runReadOperations() {
           .from(factoryRuns)
           .where(
             and(
-              inArray(
-                factoryRuns.state,
-                RETRYABLE_STATES.filter((state) => state !== 'stopped'),
-              ),
+              inArray(factoryRuns.state, REOPEN_STATES),
               // Narrowed in SQL (thread_ids is a JSON array); the exact match is below.
               like(factoryRuns.threadIds, `%${JSON.stringify(threadId)}%`),
             ),

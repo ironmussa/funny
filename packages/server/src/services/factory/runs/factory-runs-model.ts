@@ -154,7 +154,7 @@ export const REOPENABLE_STATES = ['failed', 'waiting_human'] as const satisfies 
 /**
  * States a run can be reopened (retried or taken over) from: the ones above,
  * a run that ended with no change (a person may disagree with the agent), and
- * a stopped one (retried only, never taken over: `reopenableByThread`).
+ * a stopped one (retried only: `REOPEN_STATES` leaves it out).
  * A run parked on its issue or spec is triaged again instead
  * (`FACTORY_RUN_PARKED_BEFORE_WORK_STATES`); both make the contract's
  * `FACTORY_RUN_RETRYABLE_STATES`.
@@ -162,6 +162,15 @@ export const REOPENABLE_STATES = ['failed', 'waiting_human'] as const satisfies 
 export const RETRYABLE_STATES = FACTORY_RUN_RETRYABLE_STATES.filter(
   (state): state is (typeof REOPENABLE_STATES)[number] | 'no_change' | 'stopped' =>
     !FACTORY_RUN_PARKED_BEFORE_WORK_STATES.some((parked) => parked === state),
+);
+
+/**
+ * States anything but a member's Retry reopens a run from: a take-over, a pull
+ * request comment, a merge approval or CI coming back. A stopped run stays
+ * stopped until a member retries it, so a Stop is never undone by the factory.
+ */
+export const REOPEN_STATES = RETRYABLE_STATES.filter(
+  (state): state is Exclude<(typeof RETRYABLE_STATES)[number], 'stopped'> => state !== 'stopped',
 );
 
 /**
@@ -200,10 +209,12 @@ export const QUEUE_TRANSITIONS = {
     to: 'needs_spec',
   },
   /**
-   * A retry, merge approval or take-over found every slot taken: the run
+   * A merge approval, take-over or comment found every slot taken: the run
    * waits at the head of the queue, with the steps it keeps, until one frees.
    */
-  reopenQueued: { from: RETRYABLE_STATES, to: 'requested' },
+  reopenQueued: { from: REOPEN_STATES, to: 'requested' },
+  /** A member's Retry found every slot taken: the same wait, from a stopped run too. */
+  retryQueued: { from: RETRYABLE_STATES, to: 'requested' },
   /**
    * A member split a run parked as too large: its parts are their own issues
    * now, and the run is done (as when triage splits it by itself).

@@ -10,8 +10,10 @@
  *
  * Every server process that calls `startAutomationScheduler` holds a timer for
  * every automation, and each scheduled occurrence is taken with a
- * compare-and-set on `next_run_at` before its run starts (`fire`), so several
- * processes start one run per occurrence. The stale-run sweep and manual runs
+ * compare-and-set on `next_run_at` before its run starts (`fire`), and then
+ * recorded in `automation_occurrence_claims` (see `takeOccurrence` for why the
+ * compare-and-set alone is not enough), so several processes start one run per
+ * occurrence. The stale-run sweep and manual runs
  * need no such claim: both are already compare-and-sets or deliberate.
  *
  * @domain subdomain: Automation
@@ -238,13 +240,22 @@ async function fire(id: string): Promise<void> {
 /**
  * Take the occurrence this process just reached. False when a peer already
  * took it: the stored next run time is already the following occurrence (or a
- * later one), or the compare-and-set from the stored value changed nothing.
- * Compares stored times only, never a clock, so the processes' clocks may differ.
+ * later one), the compare-and-set from the stored value changed nothing, or a
+ * peer already recorded the occurrence's claim. Compares stored times only,
+ * never a clock, so the processes' clocks may differ.
+ *
+ * The compare-and-set alone is not enough: scheduling (`recordNextRun`) writes
+ * `next_run_at` without a condition, so a process that schedules the
+ * automation just before an occurrence can move it back after a peer took the
+ * occurrence, and then take it again from that value. The claim row is keyed
+ * by `next`, which every process reaching this occurrence computes the same.
  */
 async function takeOccurrence(id: string, stored: string | null): Promise<boolean> {
   const next = jobs.get(id)?.nextRun()?.toISOString() ?? null;
   const taken =
-    occurrenceTaken(stored, next) || !(await automationRepo.claimOccurrence(id, stored, next));
+    occurrenceTaken(stored, next) ||
+    !(await automationRepo.claimOccurrence(id, stored, next)) ||
+    (next !== null && !(await automationRepo.recordOccurrenceClaim(id, next, now().toISOString())));
   if (taken) {
     log.debug('Automation occurrence already taken by another server process', {
       namespace: 'automation',
@@ -431,7 +442,22 @@ async function recordFailedDispatch(
 
 /** One periodic sweep. A failure is logged, never thrown into the timer. */
 function sweepStaleRuns(): Promise<void> {
-  return logFailure(failStaleRuns(), 'Stale automation run sweep failed');
+  return logFailure(
+    failStaleRuns().then(pruneOccurrenceClaims),
+    'Stale automation run sweep failed',
+  );
+}
+
+/**
+ * Occurrence claims are kept this long. A claim only has to outlive the moment
+ * its peers reach the same occurrence, seconds apart; a week also covers
+ * clocks that differ by far more than a server's ever should.
+ */
+export const OCCURRENCE_CLAIM_RETENTION_MS = 7 * 24 * 60 * 60 * 1000;
+
+function pruneOccurrenceClaims(): Promise<void> {
+  const cutoff = new Date(now().getTime() - OCCURRENCE_CLAIM_RETENTION_MS).toISOString();
+  return automationRepo.pruneOccurrenceClaims(cutoff);
 }
 
 const STALE_RUN_SUMMARY = 'No completion was reported for this run';

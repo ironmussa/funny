@@ -164,6 +164,7 @@ export async function createTestApp(opts: TestAppOptions = {}): Promise<TestApp>
       'thread_events',
       'pipeline_runs',
       'pipelines',
+      'automation_occurrence_claims',
       'automation_runs',
       'automations',
       'runner_tasks',

@@ -3,7 +3,7 @@
  * Pure data operations only — scheduler hooks live in the runtime.
  */
 
-import { eq, and, desc, isNull } from 'drizzle-orm';
+import { eq, and, desc, isNull, lt } from 'drizzle-orm';
 
 import { db, dbAll, dbGet, dbRun } from '../db/index.js';
 import * as schema from '../db/schema.js';
@@ -69,6 +69,36 @@ export async function claimOccurrence(
       .returning({ id: schema.automations.id }),
   );
   return rows.length > 0;
+}
+
+/**
+ * Record that this process takes the occurrence that moves the automation's
+ * next run time to `nextRunAt`. False when a process already recorded it: that
+ * one runs the occurrence. Unlike `claimOccurrence`, it does not depend on what
+ * `next_run_at` holds, which scheduling rewrites without a condition.
+ */
+export async function recordOccurrenceClaim(
+  automationId: string,
+  nextRunAt: string,
+  claimedAt: string,
+): Promise<boolean> {
+  const rows = await dbAll<{ automationId: string }>(
+    db
+      .insert(schema.automationOccurrenceClaims)
+      .values({ automationId, nextRunAt, claimedAt })
+      .onConflictDoNothing()
+      .returning({ automationId: schema.automationOccurrenceClaims.automationId }),
+  );
+  return rows.length > 0;
+}
+
+/** Delete occurrence claims taken before `cutoffIso`. */
+export async function pruneOccurrenceClaims(cutoffIso: string): Promise<void> {
+  await dbRun(
+    db
+      .delete(schema.automationOccurrenceClaims)
+      .where(lt(schema.automationOccurrenceClaims.claimedAt, cutoffIso)),
+  );
 }
 
 // ── Run CRUD ─────────────────────────────────────────────────────

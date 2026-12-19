@@ -283,6 +283,27 @@ export const automationRuns = sqliteTable('automation_runs', {
   completedAt: text('completed_at'),
 });
 
+/**
+ * One row per scheduled occurrence a server process has taken (openspec
+ * automation-execution, "A scheduled occurrence starts at most one run"). An
+ * occurrence is keyed by the next run time it moves the automation to: every
+ * process that reaches the same occurrence computes the same one, whatever its
+ * clock, and `next_run_at` on the automation can be rewritten under the claim
+ * (scheduling writes it unconditionally), so the key holds where that column
+ * cannot. Taken before the run's thread is launched; old rows are pruned.
+ */
+export const automationOccurrenceClaims = sqliteTable(
+  'automation_occurrence_claims',
+  {
+    automationId: text('automation_id')
+      .notNull()
+      .references(() => automations.id, { onDelete: 'cascade' }),
+    nextRunAt: text('next_run_at').notNull(),
+    claimedAt: text('claimed_at').notNull(),
+  },
+  (t) => [primaryKey({ columns: [t.automationId, t.nextRunAt] })],
+);
+
 export const watchers = sqliteTable('watchers', {
   id: text('id').primaryKey(),
   threadId: text('thread_id')

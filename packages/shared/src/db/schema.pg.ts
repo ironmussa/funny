@@ -326,6 +326,27 @@ export const automationRuns = pgTable('automation_runs', {
 });
 
 /**
+ * One row per scheduled occurrence a server process has taken (openspec
+ * automation-execution, "A scheduled occurrence starts at most one run"). An
+ * occurrence is keyed by the next run time it moves the automation to: every
+ * process that reaches the same occurrence computes the same one, whatever its
+ * clock, and `next_run_at` on the automation can be rewritten under the claim
+ * (scheduling writes it unconditionally), so the key holds where that column
+ * cannot. Taken before the run's thread is launched; old rows are pruned.
+ */
+export const automationOccurrenceClaims = pgTable(
+  'automation_occurrence_claims',
+  {
+    automationId: text('automation_id')
+      .notNull()
+      .references(() => automations.id, { onDelete: 'cascade' }),
+    nextRunAt: text('next_run_at').notNull(),
+    claimedAt: text('claimed_at').notNull(),
+  },
+  (t) => [primaryKey({ columns: [t.automationId, t.nextRunAt] })],
+);
+
+/**
  * Per-(project, user) issue factory (change issue-factory): a toggle plus the
  * watched label, the flow to run, and how many issues may be in flight. One row
  * per user per project; runs hang off `factory_runs`.

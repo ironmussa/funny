@@ -10,6 +10,7 @@ import { eq } from 'drizzle-orm';
 import * as schema from '../../db/schema.js';
 import { log } from '../../lib/logger.js';
 import {
+  OCCURRENCE_CLAIM_RETENTION_MS,
   STALE_RUN_MS,
   createCronJob,
   rescheduleAutomation,
@@ -340,6 +341,42 @@ describe('automation scheduler', () => {
         expect(launcher.calls).toHaveLength(1);
       });
 
+      // Found by model checking (tla-ts): scheduling writes `next_run_at` without
+      // a condition, so a process that schedules the automation just before the
+      // occurrence (startup during a rolling deploy, or an edit) can move it
+      // back after a peer took the occurrence, then take it again from there.
+      describe('a next run time moved back after the occurrence was taken', () => {
+        /** Process A takes the occurrence, then B's earlier scheduling write lands. */
+        const takenThenMovedBack = async () => {
+          const started = await start();
+          await started.job.onTick();
+          expect(automation('on').nextRunAt).toBe(FOLLOWING.toISOString());
+          t.db.update(schema.automations).set({ nextRunAt: NEXT.toISOString() }).run();
+          return started;
+        };
+
+        test('starts no second run, even once the first one has finished', async () => {
+          const { job, launcher } = await takenThenMovedBack();
+          // A's run is short, or its row is not written yet: the overlap rule sees none.
+          t.db.update(schema.automationRuns).set({ status: 'completed' }).run();
+
+          // Process B's own timer reaches the same occurrence.
+          await job.onPeerTick();
+
+          expect(launcher.calls).toHaveLength(1);
+          expect(runs()).toHaveLength(1);
+        });
+
+        test('records no skip while the first run is still running', async () => {
+          const { job, launcher, recorded } = await takenThenMovedBack();
+
+          await job.onPeerTick();
+
+          expect(launcher.calls).toHaveLength(1);
+          expect(recorded).toEqual([]);
+        });
+      });
+
       test('a manual run takes no occurrence: the scheduled one still runs', async () => {
         const { job, launcher } = await start();
 
@@ -627,6 +664,39 @@ describe('automation scheduler', () => {
 
       const byId = Object.fromEntries(runs().map((r: any) => [r.id, r.status]));
       expect(byId).toEqual({ 'r-old': 'failed', 'r-fresh': 'running' });
+    });
+
+    test('the periodic sweep prunes occurrence claims past their retention', async () => {
+      seedAutomation(t.db, { id: 'a', projectId: 'p1', userId: 'alice' });
+      const clock = new Date('2030-01-10T00:00:00.000Z');
+      const ago = (ms: number) => new Date(clock.getTime() - ms).toISOString();
+      t.db
+        .insert(schema.automationOccurrenceClaims)
+        .values([
+          {
+            automationId: 'a',
+            nextRunAt: 'old',
+            claimedAt: ago(OCCURRENCE_CLAIM_RETENTION_MS + 1),
+          },
+          { automationId: 'a', nextRunAt: 'recent', claimedAt: ago(60_000) },
+        ])
+        .run();
+      let sweep: (() => Promise<void>) | null = null;
+      await startAutomationScheduler({
+        ports,
+        createJob: fakeCron().createJob,
+        launch: fakeLauncher().launch,
+        now: () => clock,
+        startSweep: (onSweep) => {
+          sweep = onSweep;
+          return { stop: () => {} };
+        },
+      });
+
+      await sweep!();
+
+      const kept = t.db.select().from(schema.automationOccurrenceClaims).all();
+      expect(kept.map((c) => c.nextRunAt)).toEqual(['recent']);
     });
 
     test('runs that go stale while the server is up are failed by the periodic sweep (#198)', async () => {

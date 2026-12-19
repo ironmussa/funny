@@ -158,6 +158,23 @@ describe('asking', () => {
     expect((await ask(svc, { name: 'ONE_MORE' }))._unsafeUnwrapErr().kind).toBe('limited');
   });
 
+  test('two parallel asks for one name leave one pending request', async () => {
+    const svc = service();
+    const [a, b] = await Promise.all([ask(svc), ask(svc)]);
+    expect(a._unsafeUnwrap().id).toBe(b._unsafeUnwrap().id);
+    const rows = testDb.db.select().from(secretRequests).all();
+    expect(rows.map((r) => r.state)).toEqual(['pending']);
+  });
+
+  test('parallel asks cannot pass the pending limit', async () => {
+    const svc = service();
+    const asks = Array.from({ length: SECRET_REQUEST_MAX_PENDING_PER_THREAD + 2 }, (_, i) =>
+      ask(svc, { name: `KEY_${i}` }),
+    );
+    const results = await Promise.all(asks);
+    expect(results.filter((r) => r.isOk())).toHaveLength(SECRET_REQUEST_MAX_PENDING_PER_THREAD);
+  });
+
   test('asking again for a pending name reuses that request, renewed, even at the limit', async () => {
     const svc = service();
     for (let i = 0; i < SECRET_REQUEST_MAX_PENDING_PER_THREAD; i++) {

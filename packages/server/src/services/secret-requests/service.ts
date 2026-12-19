@@ -621,11 +621,20 @@ function takeFiles(
 
 export function createSecretRequestsService(deps: SecretRequestsDeps) {
   const ctx: Context = { deps, store: createSecretRequestStore(deps) };
+  // `create` checks the limits and the pending rows, then inserts and cancels
+  // the name's siblings: two parallel asks for one name would cancel each
+  // other, and parallel asks would pass the limits. Asks run one at a time.
+  let createTail: Promise<unknown> = Promise.resolve();
+  const oneCreateAtATime = (input: Parameters<typeof create>[1]) => {
+    const run = createTail.then(() => create(ctx, input));
+    createTail = run.catch(() => undefined);
+    return new ResultAsync(run);
+  };
   return {
     expireDue: (threadId?: string) => expireDue(ctx, threadId),
     wipeUntaken: () => ctx.store.wipeUntaken().mapErr((e): SecretRequestError => e),
     /** An agent asks (through its runner) for a secret. */
-    create: (input: Parameters<typeof create>[1]) => create(ctx, input),
+    create: oneCreateAtATime,
     /** One request as `viewerId` sees it on the card (the procedure authorized the thread). */
     get: (viewerId: string, threadId: string, requestId: string) =>
       expireDue(ctx, threadId)

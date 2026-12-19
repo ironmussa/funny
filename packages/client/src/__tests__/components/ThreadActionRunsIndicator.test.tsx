@@ -17,7 +17,7 @@ mock.module('@/lib/api/github', () => ({ githubApi: { githubActionRuns } }));
 const { ActionRunsTooltip, ThreadActionRunsIndicator, formatElapsed } =
   await import('@/components/thread/ThreadActionRunsIndicator');
 const { TooltipProvider } = await import('@/components/ui/tooltip');
-const { activeRunsOfBranch } = await import('@/data/github-actions/queries');
+const { activeRunsOfBranch, mergeQueuePullRequest } = await import('@/data/github-actions/queries');
 const { buildThread } = await import('@/data/threads/testing');
 const { followsActionRuns } = await import('@/lib/thread-variant');
 
@@ -71,6 +71,29 @@ describe('activeRunsOfBranch', () => {
       'feat/repeat',
     );
     expect(runs.map((r) => r.id)).toEqual([4, 1]);
+  });
+});
+
+describe('the merge queue', () => {
+  const queueBranch = 'gh-readonly-queue/master/pr-7-84715e24d9c01fe8e19b3d0649792f88fda471ac';
+
+  test('reads the pull request a queue branch tests', () => {
+    expect(mergeQueuePullRequest(queueBranch)).toBe(7);
+    expect(mergeQueuePullRequest('gh-readonly-queue/release/2.x/pr-12-abc123')).toBe(12);
+    expect(mergeQueuePullRequest('feat/pr-7-abc')).toBeNull();
+    expect(mergeQueuePullRequest(null)).toBeNull();
+  });
+
+  // Once its pull request is queued, the thread's CI goes on on GitHub's own
+  // branch: the row keeps showing it until the queue is done.
+  test("counts the queue's runs for the thread's pull request, and no other", () => {
+    const runs = page([
+      run({ id: 1, head_branch: queueBranch }),
+      run({ id: 2, head_branch: 'gh-readonly-queue/master/pr-8-abc123' }),
+      run({ id: 3, head_branch: queueBranch, status: 'completed', conclusion: 'success' }),
+    ]);
+    expect(activeRunsOfBranch(runs, 'feat/repeat', 7).map((r) => r.id)).toEqual([1]);
+    expect(activeRunsOfBranch(runs, 'feat/repeat')).toEqual([]);
   });
 });
 

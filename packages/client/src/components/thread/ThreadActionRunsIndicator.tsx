@@ -9,7 +9,8 @@ import { followsActionRuns } from '@/lib/thread-variant';
 import { cn } from '@/lib/utils';
 
 /**
- * The GitHub Actions runs working on a thread's branch, beside its running
+ * The GitHub Actions runs working on a thread's branch (and on its pull
+ * request in the merge queue), beside its running
  * commands in the thread row: the Actions icon, the count when there is more
  * than one, and each run (workflow, title, state, time) in the tooltip.
  * Nothing when no run is going, or for a thread whose branch has no open pull
@@ -23,7 +24,12 @@ export function ThreadActionRunsIndicator({
   gitStatus: GitStatusInfo | undefined;
 }) {
   const follows = followsActionRuns(thread, gitStatus);
-  const runs = useBranchActiveRuns(thread.projectId || undefined, thread.branch, follows);
+  const runs = useBranchActiveRuns(
+    thread.projectId || undefined,
+    thread.branch,
+    follows,
+    gitStatus?.prNumber,
+  );
   if (runs.length === 0) return null;
   const label = `${runs.length} GitHub Actions run${runs.length === 1 ? '' : 's'} in progress`;
   return (

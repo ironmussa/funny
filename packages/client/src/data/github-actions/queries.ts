@@ -101,13 +101,31 @@ export function forgetActionRun(
   );
 }
 
+/** GitHub's merge queue branch: `gh-readonly-queue/<base>/pr-<number>-<head sha>`. */
+const MERGE_QUEUE_BRANCH = /^gh-readonly-queue\/.+\/pr-(\d+)-[0-9a-f]+$/;
+
+/** The pull request a merge queue branch tests, or null for any other branch. */
+export function mergeQueuePullRequest(headBranch: string | null): number | null {
+  const match = headBranch ? MERGE_QUEUE_BRANCH.exec(headBranch) : null;
+  return match ? Number(match[1]) : null;
+}
+
 /**
  * The runs of `branch` that have not ended (queued or in progress), oldest
- * first: what a thread row shows while CI works on its branch.
+ * first: what a thread row shows while CI works on its branch. With the
+ * branch's pull request, the merge queue's runs for it count too: once the
+ * pull request is queued, its CI goes on there, on GitHub's own branch.
  */
-export function activeRunsOfBranch(page: ActionRunsPage | undefined, branch: string): ActionRun[] {
+export function activeRunsOfBranch(
+  page: ActionRunsPage | undefined,
+  branch: string,
+  pullRequest?: number | null,
+): ActionRun[] {
   if (!page) return [];
+  const ofThread = (run: ActionRun) =>
+    run.head_branch === branch ||
+    (pullRequest != null && mergeQueuePullRequest(run.head_branch) === pullRequest);
   return page.runs
-    .filter((run) => run.head_branch === branch && run.status !== 'completed')
+    .filter((run) => ofThread(run) && run.status !== 'completed')
     .sort((a, b) => Date.parse(a.created_at) - Date.parse(b.created_at));
 }

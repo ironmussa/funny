@@ -42,7 +42,8 @@ export function useActionRuns(
 }
 
 /**
- * The workflow runs of one branch that have not ended. Reads the project's
+ * The workflow runs of one branch (and of its pull request in the merge
+ * queue) that have not ended. Reads the project's
  * all-branch list (the Actions tab's), so every row of one project shares one
  * request; none while `enabled` is false.
  */
@@ -50,9 +51,14 @@ export function useBranchActiveRuns(
   projectId: string | undefined,
   branch: string | undefined,
   enabled: boolean,
+  /** The branch's pull request: its merge queue runs count too. */
+  pullRequest?: number,
 ): ActionRun[] {
   const { page } = useActionRuns(projectId, null, enabled && Boolean(branch));
-  return useMemo(() => (branch ? activeRunsOfBranch(page, branch) : []), [page, branch]);
+  return useMemo(
+    () => (branch ? activeRunsOfBranch(page, branch, pullRequest) : []),
+    [page, branch, pullRequest],
+  );
 }
 
 /** A GitHub query's data, whether it is fetching, and its error message. */

@@ -76,6 +76,15 @@ describe('provider setup routes', () => {
     });
   });
 
+  it('a status read tells the server what it detected, except while an install runs', async () => {
+    mocks.setupStatus.mockResolvedValue({ provider: 'claude', state: 'installed' });
+    await createApp().request('/api/system/providers/claude/setup');
+    expect(mocks.advertise).toHaveBeenCalledTimes(1);
+    mocks.setupStatus.mockResolvedValue({ provider: 'claude', state: 'installing' });
+    await createApp().request('/api/system/providers/claude/setup');
+    expect(mocks.advertise).toHaveBeenCalledTimes(1);
+  });
+
   it('an install tells the server about the provider once it is there, not before', async () => {
     const res = await createApp().request('/api/system/providers/claude/setup', { method: 'POST' });
     expect(res.status).toBe(202);

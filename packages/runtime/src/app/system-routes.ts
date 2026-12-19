@@ -323,7 +323,12 @@ function registerProviderSetupRoutes(app: Hono<HonoEnv>): void {
       projectId: c.req.query('projectId'),
       userId: c.get('userId'),
     });
-    return c.json(await providerSetupStatus(provider, configured, profileOptions));
+    const status = await providerSetupStatus(provider, configured, profileOptions);
+    // The read detected the providers again (a Claude Code the user installed
+    // themselves, then "Check again"): the server hears of it before the answer,
+    // so the model picker the client refreshes next already offers it.
+    if (status.state !== 'installing') await advertiseProviderState();
+    return c.json(status);
   });
 
   app.post('/api/system/providers/:provider/setup', async (c) => {
@@ -487,6 +492,8 @@ function registerSetupStatusRoute(app: Hono<HonoEnv>): void {
     resetProviderCache();
     resetClaudeExecutableCache();
     const providers = await getAvailableProviders();
+    // What was just detected again is what the server should offer.
+    await advertiseProviderState();
 
     const dropped = new Set(providers.get('claude')?.droppedModels?.map((d) => d.model));
     const providerInfo = Object.fromEntries(

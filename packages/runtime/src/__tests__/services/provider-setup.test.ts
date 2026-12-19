@@ -17,6 +17,7 @@ const mocks = (() => ({
   exists: vi.fn(),
   claude: vi.fn(),
   providers: vi.fn(),
+  resetProviders: vi.fn(),
 }))();
 mock.module('@funny/core/agents', () => ({ discoverPiModels: mocks.piModels }));
 mock.module('child_process', () => ({ spawn: mocks.spawn }));
@@ -28,7 +29,7 @@ mock.module('@funny/core/agents/claude-executable', () => ({
   resolveClaudeExecutable: mocks.claude,
 }));
 mock.module('../../utils/provider-detection.js', () => ({
-  resetProviderCache: vi.fn(),
+  resetProviderCache: mocks.resetProviders,
   getAvailableProviders: mocks.providers,
 }));
 
@@ -151,6 +152,25 @@ describe('provider setup', () => {
       path: join(binDir, 'claude'),
       source: 'funny',
     });
+  });
+
+  it('detects the providers again on every read, so the details match the executable found', async () => {
+    const { providerSetupStatus } = await loadProviderSetup();
+    // The detection the status reads is the one made after the cache was dropped.
+    let detected = 0;
+    mocks.resetProviders.mockClear();
+    mocks.resetProviders.mockImplementation(() => (detected += 1));
+    mocks.providers.mockImplementation(async () => {
+      expect(detected).toBeGreaterThan(0);
+      return new Map([
+        ['claude', { available: false, sdkAvailable: true, cliAvailable: false, error: 'gone' }],
+      ]);
+    });
+    const status = await providerSetupStatus('claude', true);
+    expect(status).toMatchObject({ state: 'missing', error: 'gone' });
+    expect(status.path).toBeUndefined();
+    expect(mocks.resetProviders).toHaveBeenCalledTimes(1);
+    mocks.resetProviders.mockReset();
   });
 
   it('says installed only after the install was reported, even when the report fails', async () => {

@@ -25,8 +25,8 @@
 
 - [x] 4.1 Report Claude's availability from the resolver, not from the SDK import; drop the `bundled` state for Claude in `providerSetupStatus`; add `source`, `warning` and the models dropped for the version (`{ model, needs }`) to the setup status; verify with `provider-detection` and `provider-setup` tests for ready, missing and old
 - [x] 4.2 Drop Claude models above the resolved version from the models a runner offers (`/api/setup/status` and the runner providers query); verify with a test that an old version hides the model and a `null` version does not
-- [ ] 4.3 Show path, version, source, the old-version warning and the dropped models with the version each needs in the provider screen of `packages/client`, using the existing status components and `data-testid` attributes; verify with a component test for the three states and by opening the screen in a dev instance
-- [ ] 4.4 Check that the provider screen's install action works when Claude Code is missing and when funny's own copy is below the minimum (it must end on a version at or above it), and that the status turns available without a runner restart; fix what does not, and verify with a `provider-setup` test plus one manual run in a dev instance with `PATH` stripped of `claude`
+- [x] 4.3 Show path, version, source, the old-version warning and the dropped models with the version each needs in the provider screen of `packages/client`, using the existing status components and `data-testid` attributes; verify with a component test for the three states and by opening the screen in a dev instance
+- [x] 4.4 Check that the provider screen's install action works when Claude Code is missing and when funny's own copy is below the minimum (it must end on a version at or above it), and that the status turns available without a runner restart; fix what does not, and verify with a `provider-setup` test plus one manual run in a dev instance with `PATH` stripped of `claude`
 - [x] 4.5 Update `INSTALL.md` and the provider section of `CLAUDE.md` to say a runner uses the host's Claude Code, the order it is found in, and what the screen shows; verify the documented `CLAUDE_BINARY_PATH` example still resolves
 
 ## 5. Server and sandbox runners
@@ -46,7 +46,7 @@
 ## 7. Integration checks
 
 - [ ] 7.1 In a dev instance on a host with Claude Code: start a Claude thread, a helper generation (commit message) and an MCP listing, and confirm from the `claude-executable` log line that all three ran the same path and version
-- [ ] 7.2 In a dev instance with no Claude Code reachable: confirm the provider screen shows it missing with the install action, a thread start shows the error, and after the install a thread runs without restarting the runner
+- [x] 7.2 In a dev instance with no Claude Code reachable: confirm the provider screen shows it missing with the install action, a thread start shows the error, and after the install a thread runs without restarting the runner
 - [ ] 7.3 Start a read-only thread (a factory review on the test repository) on the pinned version and confirm it runs in its sandbox as before; then point `CLAUDE_BINARY_PATH` at an older executable and confirm it refuses with both versions in the message
 - [ ] 7.4 Deploy the runner to Railway, confirm the provider status shows the pinned version from `env`, run one thread, and compare the image size with the previous deploy
 - [ ] 7.5 Provision one sandbox thread on the new commit and confirm a Claude agent runs on the pinned version

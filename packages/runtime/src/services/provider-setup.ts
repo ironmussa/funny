@@ -225,6 +225,10 @@ export async function providerSetupStatus(
   if (job?.state === 'installing' || job?.state === 'failed') {
     return { provider: id, ...job, installable: true, login: null, auth: 'unknown' };
   }
+  // Detect again: this read is the dialog's "Check again", and the executable
+  // below is looked up fresh. A cached availability beside it would describe an
+  // executable that was installed or removed since.
+  resetProviderCache();
   const available = await getAvailableProviders();
   // Claude is never `bundled`: the SDK is part of the runner, its executable is not.
   const bundled =

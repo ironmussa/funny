@@ -57,4 +57,33 @@ describe('AgentStateTracker — long-running agents', () => {
     expect(state.sweepStale()).toBe(1);
     expect(state.cliToDbMsgId.has(THREAD_ID)).toBe(false);
   });
+
+  // An approval left waiting for over an hour continues the same process when
+  // answered, without a new start: the sweep must not drop its secret redactor
+  // (the agent would then print secrets unredacted) or its pending permission.
+  test('the stale sweep keeps the state of a silent thread whose agent is still running', () => {
+    vi.useFakeTimers();
+    const state = new AgentStateTracker((id) => id === THREAD_ID);
+    state.clearRunState(THREAD_ID);
+    const redact = (text: string) => text.replaceAll('hunter22', '[secret:PW]');
+    state.secretRedactors.set(THREAD_ID, redact);
+    state.structuredPermissionRequests.set(THREAD_ID, new Map() as never);
+    state.clearRunState('thread-ended');
+
+    vi.advanceTimersByTime(AgentStateTracker.STALE_THREAD_AGE_MS + 1);
+
+    expect(state.sweepStale()).toBe(1);
+    expect(state.secretRedactors.get(THREAD_ID)).toBe(redact);
+    expect(state.structuredPermissionRequests.has(THREAD_ID)).toBe(true);
+  });
+
+  test('the capacity cap evicts threads whose agent ended, never a live one', () => {
+    const live = 'thread-live';
+    const state = new AgentStateTracker((id) => id === live);
+    state.clearRunState(live);
+    state.secretRedactors.set(live, (text) => text);
+    for (let i = 0; i < AgentStateTracker.MAX_TRACKED_THREADS; i++) state.touch(`thread-${i}`);
+
+    expect(state.secretRedactors.has(live)).toBe(true);
+  });
 });

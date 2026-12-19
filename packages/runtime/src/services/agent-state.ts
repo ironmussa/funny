@@ -160,6 +160,15 @@ export class AgentStateTracker {
   private readonly touchedAt = new Map<string, number>();
   private sweepTimer: ReturnType<typeof setInterval> | null = null;
 
+  /**
+   * `isLive` says whether a thread's agent process is still running. A live
+   * thread's state is never evicted, however long it has been silent: its run
+   * may go on (an approval answered after an hour continues the same process,
+   * without a new start), and its secret redactor and pending permission state
+   * must still be there when it does.
+   */
+  constructor(private readonly isLive: (threadId: string) => boolean = () => false) {}
+
   /** Hard cap on tracked threads; oldest are evicted beyond this. */
   static readonly MAX_TRACKED_THREADS = 500;
   /** Inactive threads older than this are evicted by the periodic sweep. */
@@ -185,11 +194,20 @@ export class AgentStateTracker {
     this.touchedAt.delete(threadId);
     this.touchedAt.set(threadId, Date.now());
     while (this.touchedAt.size > AgentStateTracker.MAX_TRACKED_THREADS) {
-      const oldest = this.touchedAt.keys().next().value;
+      const oldest = this.oldestEvictable();
+      // Every tracked thread is live: keep them all, over the cap.
       if (!oldest) break;
       this.cleanupThread(oldest);
       metric('agent_state.evicted_capacity', 1, { type: 'sum' });
     }
+  }
+
+  /** The least recently touched thread whose agent is not live, if any. */
+  private oldestEvictable(): string | undefined {
+    for (const threadId of this.touchedAt.keys()) {
+      if (!this.isLive(threadId)) return threadId;
+    }
+    return undefined;
   }
 
   markOwnMessage(threadId: string, messageId: string): void {
@@ -290,7 +308,7 @@ export class AgentStateTracker {
     const cutoff = Date.now() - maxAgeMs;
     let evicted = 0;
     for (const [threadId, ts] of this.touchedAt) {
-      if (ts < cutoff) {
+      if (ts < cutoff && !this.isLive(threadId)) {
         this.cleanupThread(threadId);
         evicted++;
       }

@@ -48,7 +48,7 @@ export class AgentRunner {
     enableIdleReaper = false,
   ) {
     const orchestrator = new AgentOrchestrator(processFactory);
-    const state = new AgentStateTracker();
+    const state = new AgentStateTracker((threadId) => orchestrator.isRunning(threadId));
     this.state = state;
     state.startAutoSweep();
     const messageHandler = new AgentMessageHandler(state, threadManager, wsBroker, getProject);

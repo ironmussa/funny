@@ -249,13 +249,15 @@ async function runPullHead(engine: FactoryEngine, run: FactoryRunView): Promise<
 }
 
 /**
- * Take back the auto-merge or merge queue entry of a stopped run's pull
- * request, so GitHub does not merge what the member stopped. Best effort, like
- * the relabel: the run is stopped either way, and a failure is logged.
+ * Take back the auto-merge or merge queue entry of a run's pull request, so
+ * GitHub does not merge what a member stopped, or a head a take-over pushed
+ * before it is reviewed. Best effort, like the relabel: the run changes either
+ * way, and a failure is logged.
  */
-async function cancelStoppedMerge(
+async function cancelPendingMerge(
   run: FactoryRunView,
-  engine: FactoryEngine = processFactoryEngine,
+  engine: FactoryEngine,
+  why: 'stopped' | 'taken over',
 ): Promise<void> {
   const number = prNumberOf(run.prUrl);
   const cancel = engine.github()?.pullRequests.cancelMerge;
@@ -264,7 +266,7 @@ async function cancelStoppedMerge(
   if (!ref) return;
   const cancelled = await cancel(ref);
   if (cancelled.isErr()) {
-    log.warn('Issue factory could not take back the merge of a stopped run', {
+    log.warn(`Issue factory could not take back the merge of a run ${why}`, {
       namespace: 'factory',
       runId: run.id,
       pr: number,
@@ -273,7 +275,7 @@ async function cancelStoppedMerge(
     return;
   }
   if (cancelled.value !== 'none') {
-    log.info('Issue factory took back the merge of a stopped run', {
+    log.info(`Issue factory took back the merge of a run ${why}`, {
       namespace: 'factory',
       runId: run.id,
       pr: number,
@@ -291,7 +293,7 @@ async function afterStop(engine: FactoryEngine, userId: string, run: FactoryRunV
   const ports = engine.runnerPorts();
   await Promise.all([
     ports ? stopFactoryThreads(ports, userId, threadsOf(run)) : undefined,
-    cancelStoppedMerge(run, engine),
+    cancelPendingMerge(run, engine, 'stopped'),
     releaseStoppedIssue(run, engine),
     releaseSpecOf(run),
   ]);
@@ -953,6 +955,8 @@ async function tryTakeOverRun(
 ): Promise<void> {
   // Only the implementing thread takes a run over, never a step's own read-only thread.
   if (implementingThreadOf(run) !== threadId || !followedUpAfterParking(run, threadId)) return;
+  // The head the follow-up pushed comes back through review before anything merges it.
+  await cancelPendingMerge(run, engine, 'taken over');
   const reopened = await runs.reopen(run, run.threadIds);
   forgetOwnerFollowUp(threadId);
   // Queued: the factory is full, and the run takes the next free slot.

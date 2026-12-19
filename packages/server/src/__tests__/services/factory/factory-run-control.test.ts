@@ -7,7 +7,11 @@ import { beforeEach, describe, expect, test } from 'bun:test';
 
 import { err, errAsync, okAsync } from 'neverthrow';
 
-import { createFactoryRunControl } from '../../../services/factory/engine/factory-run-control.js';
+import { noteOwnerFollowUp } from '../../../services/factory/engine/factory-follow-ups.js';
+import {
+  createFactoryRunControl,
+  onFactoryThreadTerminal,
+} from '../../../services/factory/engine/factory-run-control.js';
 import {
   processFactoryEngine,
   type FactoryEngine,
@@ -141,6 +145,28 @@ describe('run control with an explicit engine', () => {
 
     expect((await control.stop('alice', factoryId, run.id)).isOk()).toBe(true);
     expect(cancelledMerges).toEqual([]);
+  });
+
+  // A member's follow-up in the implementing thread pushed a new head while
+  // the parked run still waited on GitHub's auto-merge: GitHub could merge it
+  // before the reopened run came back through review.
+  test("a take-over turns GitHub's auto-merge off before the run is reopened", async () => {
+    const factoryId = await enableFactory();
+    const repo = createFactoryRunsRepository();
+    const run = (
+      await repo.start({ factoryId, issueNumber: 7, threadIds: ['t-take'], state: 'working' })
+    )._unsafeUnwrap();
+    (await repo.updateInFlight(run.id, { state: 'waiting_human' }))._unsafeUnwrap();
+    await repo.update(run.id, { prUrl: 'https://github.com/o/r/pull/9' });
+    testDb.sqlite
+      .query('UPDATE factory_runs SET completed_at = ? WHERE id = ?')
+      .run(new Date(Date.now() - 60_000).toISOString(), run.id);
+    const { engine, cancelledMerges } = fakeEngine();
+
+    noteOwnerFollowUp('t-take');
+    await onFactoryThreadTerminal('t-take', 'completed', engine);
+    expect(cancelledMerges).toEqual([9]);
+    expect((await repo.get(run.id))._unsafeUnwrap()!.state).not.toBe('waiting_human');
   });
 
   test('a retry pokes the factory through the engine', async () => {

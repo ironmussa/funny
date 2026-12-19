@@ -320,6 +320,20 @@ async function sendChanges(
     await deps.comments.failed(ids, 'the run has no implementing thread');
     return tell(ctx, run, 'Reviewers asked for changes, but the run has no implementing thread.');
   }
+  // A parked run may wait on GitHub's auto-merge: the implementer's new head
+  // must come back through review, so GitHub may not merge it first.
+  const cancelled = await deps.github.cancelAutoMerge(prNumber);
+  if (cancelled.isErr()) {
+    await deps.comments.failed(
+      ids,
+      `GitHub's auto-merge could not be turned off: ${cancelled.error}`,
+    );
+    return tell(
+      ctx,
+      run,
+      `Reviewers asked for changes, but GitHub's auto-merge could not be turned off first: ${cancelled.error}`,
+    );
+  }
   const head = await deps.github.head(prNumber);
   const sentAt = new Date(ctx.now()).toISOString();
   const sent = await deps.implementer.send(

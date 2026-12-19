@@ -141,6 +141,8 @@ function harness(
     turn?: { status: string | null; completedAt: string | null };
     /** The comment triage's agent cannot start (openspec factory-stage-agents). */
     agentError?: string;
+    /** GitHub refuses to turn the pull request's auto-merge off. */
+    cancelError?: string;
   } = {},
 ) {
   const comments = createPrCommentsRepository();
@@ -149,6 +151,8 @@ function harness(
   const sent: Array<{ threadId: string; content: string }> = [];
   const reopened: string[] = [];
   const notices: string[] = [];
+  /** In order: `cancel` when auto-merge was turned off, `send` when changes went to the implementer. */
+  const order: string[] = [];
   const heads = [...(options.heads ?? [A])];
   let turn = options.turn ?? { status: 'completed', completedAt: '2026-12-01T09:00:00Z' };
   let clock = Date.parse('2026-12-01T12:00:00Z');
@@ -171,9 +175,14 @@ function harness(
         return ok(undefined);
       },
       head: async () => ok(heads.length > 1 ? heads.shift()! : heads[0]!),
+      cancelAutoMerge: async () => {
+        order.push('cancel');
+        return options.cancelError ? err(options.cancelError) : ok(undefined);
+      },
     },
     implementer: {
       send: async (threadId, content) => {
+        order.push('send');
         sent.push({ threadId, content });
         return ok(undefined);
       },
@@ -199,6 +208,7 @@ function harness(
     sent,
     reopened,
     notices,
+    order,
     setTurn: (next: typeof turn) => {
       turn = next;
     },
@@ -355,6 +365,27 @@ describe('a parked run', () => {
     stored = (await h.comments.ofRun('run-1'))._unsafeUnwrap();
     expect(stored.map((c) => c.state)).toEqual(['failed', 'failed']);
     expect(h.notices).toHaveLength(1);
+  });
+
+  // A parked run waiting on GitHub's auto-merge: GitHub merged the head the
+  // implementer pushed for the changes before the run came back through review.
+  test("GitHub's auto-merge is turned off before the changes go to the implementer", async () => {
+    const h = harness();
+    await h.watch.watch(run(), 7);
+    answer(h, { comments: [{ id: 'c1', decision: 'change', reply: 'Ok.', change: 'Rename foo' }] });
+    await h.watch.watch(run(), 7);
+    expect(h.order).toEqual(['cancel', 'send']);
+  });
+
+  test('changes are not sent when auto-merge cannot be turned off', async () => {
+    const h = harness({ cancelError: 'forbidden' });
+    await h.watch.watch(run(), 7);
+    answer(h, { comments: [{ id: 'c1', decision: 'change', reply: 'Ok.', change: 'Rename foo' }] });
+    await h.watch.watch(run(), 7);
+    expect(h.sent).toEqual([]);
+    const [stored] = (await h.comments.ofRun('run-1'))._unsafeUnwrap();
+    expect(stored?.state).toBe('failed');
+    expect(h.notices.at(-1)).toContain('auto-merge could not be turned off');
   });
 
   test('changes past the round limit are answered, not sent', async () => {

@@ -110,6 +110,10 @@ function watchGithub(
       const head = await port.pullHead(ref(prNumber));
       return head.isOk() ? ok(head.value.sha) : err(head.error.message);
     },
+    cancelAutoMerge: async (prNumber) => {
+      if (!port.cancelMerge) return ok(undefined);
+      return (await port.cancelMerge(ref(prNumber))).map(() => undefined).mapErr((e) => e.message);
+    },
   };
 }
 

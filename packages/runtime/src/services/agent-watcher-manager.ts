@@ -82,7 +82,27 @@ export interface CreateOrRescheduleArgs {
  * "give it 5 more minutes" into a single operation, so a duplicate call —
  * or a nudge-induced second call — never produces two rows.
  */
-export async function createOrReschedule(args: CreateOrRescheduleArgs): Promise<Watcher> {
+export function createOrReschedule(args: CreateOrRescheduleArgs): Promise<Watcher> {
+  // The read and the insert are two steps (no unique index on the pair), so
+  // two calls in flight (one turn's parallel tool calls) would both insert.
+  // Calls for one (threadId, key) run one after another.
+  const slot = `${args.threadId}\u0000${args.key}`;
+  const previous = pendingByKey.get(slot) ?? Promise.resolve();
+  const next = previous.then(() => createOrRescheduleNow(args));
+  const settled = next.then(
+    () => undefined,
+    () => undefined,
+  );
+  pendingByKey.set(slot, settled);
+  void settled.then(() => {
+    if (pendingByKey.get(slot) === settled) pendingByKey.delete(slot);
+  });
+  return next;
+}
+
+const pendingByKey = new Map<string, Promise<void>>();
+
+async function createOrRescheduleNow(args: CreateOrRescheduleArgs): Promise<Watcher> {
   const now = Date.now();
   const delayMs = Math.max(args.delayMs, MIN_DELAY_MS);
   const nextWakeAt = now + delayMs;

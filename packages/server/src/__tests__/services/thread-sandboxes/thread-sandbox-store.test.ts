@@ -7,7 +7,7 @@ import {
   sqlThreadSandboxStore,
   type ThreadSandboxRow,
 } from '../../../services/thread-sandboxes/thread-sandbox-store.js';
-import { createTestDb } from '../../helpers/test-db.js';
+import { createTestDb, seedProject, seedThread } from '../../helpers/test-db.js';
 
 describe('resolvePublicServerUrl', () => {
   test('prefers FUNNY_PUBLIC_URL, then the Railway public domain', () => {
@@ -132,5 +132,62 @@ describe('sqlThreadSandboxStore', () => {
     expectOk(await sqlThreadSandboxStore.transition('t-1', 'READY'));
     expectOk(await sqlThreadSandboxStore.remove('t-1'));
     expect(expectOk(await resolveLlmProxyToken(llm.token))).toBeNull();
+  });
+});
+
+describe('an idle stop claims only a sandbox that is still idle', () => {
+  const IDLE_SINCE = '2026-10-31T00:10:00.000Z';
+  let testDb: ReturnType<typeof createTestDb>;
+
+  beforeEach(async () => {
+    testDb = createTestDb();
+    const { setConnection } = await import('../../../db/index.js');
+    setConnection({
+      db: testDb.db,
+      schema: testDb.schema,
+      sqlite: testDb.sqlite,
+      mode: 'sqlite',
+      close: async () => testDb.sqlite.close(),
+    });
+    seedProject(testDb.db, { id: 'p1', userId: 'alice' });
+  });
+
+  const running = async (thread: { status: string; updatedAt: string }) => {
+    seedThread(testDb.db, { id: 't-1', projectId: 'p1', userId: 'alice', ...thread });
+    expectOk(
+      await sqlThreadSandboxStore.put({
+        threadId: 't-1',
+        userId: 'alice',
+        connectionId: 'conn-1',
+        provider: 'boat',
+        sandboxId: 'box-1',
+        runnerId: 'r-box',
+        sizeId: 'default',
+        repoUrl: null,
+        llmTokenHash: null,
+        runnerLink: null,
+        state: 'running',
+        error: null,
+        generation: 0,
+        createdAt: '2026-10-31T00:00:00.000Z',
+        updatedAt: '2026-10-31T00:00:00.000Z',
+      }),
+    );
+  };
+  const stop = () => sqlThreadSandboxStore.transition('t-1', 'STOP', {}, { idleSince: IDLE_SINCE });
+
+  test('an idle thread: the stop applies', async () => {
+    await running({ status: 'completed', updatedAt: '2026-10-31T00:00:00.000Z' });
+    expect(expectOk(await stop())).toMatchObject({ applied: true, state: 'stopping' });
+  });
+
+  test('a thread whose agent started since the sweep listed it: refused', async () => {
+    await running({ status: 'running', updatedAt: '2026-10-31T00:00:00.000Z' });
+    expect(expectOk(await stop())).toMatchObject({ applied: false, current: 'running' });
+  });
+
+  test('a thread that changed after the idle window began: refused', async () => {
+    await running({ status: 'completed', updatedAt: '2026-10-31T00:11:00.000Z' });
+    expect(expectOk(await stop())).toMatchObject({ applied: false, current: 'running' });
   });
 });

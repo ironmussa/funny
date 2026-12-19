@@ -14,11 +14,11 @@ import {
   type SandboxEventType,
   type SandboxState,
 } from '@funny/shared/sandbox-machine';
-import { and, eq, inArray } from 'drizzle-orm';
+import { and, eq, gt, inArray, lte, notExists, or } from 'drizzle-orm';
 import { errAsync, okAsync, ResultAsync } from 'neverthrow';
 
 import { db } from '../../db/index.js';
-import { threadSandboxes } from '../../db/schema.js';
+import { threadSandboxes, threads } from '../../db/schema.js';
 
 export type ThreadSandboxRow = typeof threadSandboxes.$inferSelect;
 export type ThreadSandboxState = SandboxState;
@@ -31,6 +31,34 @@ export type TransitionOutcome =
   /** The row was missing or in a state that does not accept the event. */
   | { applied: false; current: ThreadSandboxState | null };
 
+/**
+ * An extra condition the transition's UPDATE checks with the state. With
+ * `idleSince`, the row moves only if neither the sandbox nor its thread
+ * changed after that time and the thread's agent is not active: an idle
+ * stop judged earlier never stops a sandbox that came back into use.
+ */
+export interface TransitionGuard {
+  idleSince: string;
+}
+
+const ACTIVE_THREAD_STATUSES = ['pending', 'running', 'waiting'];
+
+const stillIdle = (threadId: string, idleSince: string) =>
+  and(
+    lte(threadSandboxes.updatedAt, idleSince),
+    notExists(
+      db
+        .select({ id: threads.id })
+        .from(threads)
+        .where(
+          and(
+            eq(threads.id, threadId),
+            or(inArray(threads.status, ACTIVE_THREAD_STATUSES), gt(threads.updatedAt, idleSince)),
+          ),
+        ),
+    ),
+  );
+
 export interface ThreadSandboxStore {
   get(threadId: string): ResultAsync<ThreadSandboxRow | null, string>;
   /** Insert or replace the thread's row (a re-provision starts a new generation). */
@@ -40,6 +68,7 @@ export interface ThreadSandboxStore {
     threadId: string,
     event: SandboxEventType,
     patch?: ThreadSandboxPatch,
+    guard?: TransitionGuard,
   ): ResultAsync<TransitionOutcome, string>;
   /** Non-state columns (error, runner id, …). */
   update(threadId: string, patch: ThreadSandboxPatch): ResultAsync<void, string>;
@@ -66,7 +95,7 @@ export const sqlThreadSandboxStore: ThreadSandboxStore = {
       message,
     ),
 
-  transition: (threadId, event, patch = {}) => {
+  transition: (threadId, event, patch = {}, guard) => {
     const rule = sandboxTransitionsFor(event);
     if (!rule) return errAsync(`unknown sandbox event ${event}`);
     return ResultAsync.fromPromise(
@@ -74,7 +103,11 @@ export const sqlThreadSandboxStore: ThreadSandboxStore = {
         .update(threadSandboxes)
         .set({ ...patch, state: rule.to, updatedAt: new Date().toISOString() })
         .where(
-          and(eq(threadSandboxes.threadId, threadId), inArray(threadSandboxes.state, rule.from)),
+          and(
+            eq(threadSandboxes.threadId, threadId),
+            inArray(threadSandboxes.state, rule.from),
+            guard ? stillIdle(threadId, guard.idleSince) : undefined,
+          ),
         )
         .returning({ threadId: threadSandboxes.threadId }),
       message,

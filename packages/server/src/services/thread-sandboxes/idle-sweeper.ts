@@ -74,7 +74,9 @@ export function createSandboxIdleSweeper(deps: {
       }
       const stopped: string[] = [];
       for (const candidate of running.value.filter((c) => isIdle(c, now(), idleMs))) {
-        const result = await deps.control.stop(candidate.threadId);
+        // Judged idle at the list; the stop claims it only if it still is.
+        const idleSince = new Date(now() - idleMs).toISOString();
+        const result = await deps.control.stop(candidate.threadId, { idleSince });
         if (result.isOk()) {
           stopped.push(candidate.threadId);
           metric('thread_sandboxes.idle_stopped', 1, { attributes: { state: result.value } });

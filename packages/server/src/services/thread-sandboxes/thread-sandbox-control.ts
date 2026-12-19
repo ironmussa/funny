@@ -28,6 +28,7 @@ import type {
   ThreadSandboxRow,
   ThreadSandboxState,
   ThreadSandboxStore,
+  TransitionGuard,
 } from './thread-sandbox-store.js';
 
 export interface ThreadSandboxControlDeps {
@@ -93,9 +94,14 @@ export function sandboxOps(
     fromResult(() => deps.store.update(threadId, patch).mapErr(storageError));
 
   /** Apply a machine event; refuse (fail) when the row's state does not accept it. */
-  const transition = (threadId: string, event: SandboxEventType, patch?: ThreadSandboxPatch) =>
+  const transition = (
+    threadId: string,
+    event: SandboxEventType,
+    patch?: ThreadSandboxPatch,
+    guard?: TransitionGuard,
+  ) =>
     Effect.flatMap(
-      fromResult(() => deps.store.transition(threadId, event, patch).mapErr(storageError)),
+      fromResult(() => deps.store.transition(threadId, event, patch, guard).mapErr(storageError)),
       (outcome) =>
         outcome.applied
           ? Effect.succeed(outcome.state)
@@ -226,13 +232,15 @@ export function createThreadSandboxControl(deps: ThreadSandboxControlDeps) {
   /**
    * Stop an idle sandbox. Disk-preserving providers stop it (resume brings it
    * back); ephemeral ones destroy it and the next wake re-provisions. A stop the
-   * provider refuses leaves the machine — and the row — running.
+   * provider refuses leaves the machine — and the row — running. With
+   * `idleSince` the stop happens only if the sandbox is still idle when it is
+   * claimed (`TransitionGuard`).
    */
-  const stop = (threadId: string) =>
+  const stop = (threadId: string, guard?: TransitionGuard) =>
     Effect.gen(function* () {
       const { provider, handle } = yield* ops.loadMachine(threadId, ['running']);
       const preserves = provider.capabilities().stopPreservesDisk;
-      yield* ops.transition(threadId, 'STOP');
+      yield* ops.transition(threadId, 'STOP', undefined, guard);
       yield* Effect.onExit(
         ops.call(() => (preserves ? provider.stop(handle) : provider.destroy(handle))),
         (exit) =>
@@ -401,8 +409,11 @@ export function createThreadSandboxControl(deps: ThreadSandboxControlDeps) {
   });
 
   return {
-    stop(threadId: string): ResultAsync<ThreadSandboxState, ProvisionError> {
-      return runToResult(stop(threadId), { onInterrupt: interrupted('stop') });
+    stop(
+      threadId: string,
+      guard?: TransitionGuard,
+    ): ResultAsync<ThreadSandboxState, ProvisionError> {
+      return runToResult(stop(threadId, guard), { onInterrupt: interrupted('stop') });
     },
 
     resume(threadId: string, signal?: AbortSignal): ResultAsync<string, ProvisionError> {

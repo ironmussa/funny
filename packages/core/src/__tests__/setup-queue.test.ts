@@ -5,6 +5,7 @@ import { join } from 'path';
 
 import type { FunnyProjectConfig } from '@funny/shared';
 
+import { WORKTREE_DIR_NAME } from '../git/worktree.js';
 import {
   createCommandQueues,
   ordinal,
@@ -313,5 +314,41 @@ describe('setupWorktree postCreate', () => {
     });
     expect(ran).toEqual(['install']);
     hold();
+  });
+});
+
+describe('setupWorktree ports', () => {
+  let root: string;
+  let project: string;
+
+  beforeEach(() => {
+    root = mkdtempSync(join(tmpdir(), 'setup-ports-'));
+    project = join(root, 'project');
+    mkdirSync(project);
+    writeFileSync(join(project, '.env'), 'PORT=3000\n');
+    writeFileSync(
+      join(project, '.funny.json'),
+      JSON.stringify({
+        portGroups: [{ name: 'web', basePort: 41_700, envVars: ['PORT'] }],
+        envFiles: ['.env'],
+      }),
+    );
+  });
+  afterEach(() => rmSync(root, { recursive: true, force: true }));
+
+  test('two worktrees set up at once get different ports', async () => {
+    const worktrees = ['a', 'b'].map((name) => {
+      const path = join(root, WORKTREE_DIR_NAME, 'project', name);
+      mkdirSync(path, { recursive: true });
+      return path;
+    });
+    // Every probe finds the port free (nothing listens yet): only the siblings'
+    // `.env` files keep two worktrees apart.
+    const isPortAvailable = () => new Promise<boolean>((r) => setTimeout(() => r(true), 5));
+    const results = await Promise.all(
+      worktrees.map((wt) => setupWorktree(project, wt, undefined, { isPortAvailable })),
+    );
+    const ports = results.map((r) => r._unsafeUnwrap().ports[0].port);
+    expect(new Set(ports).size).toBe(2);
   });
 });

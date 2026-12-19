@@ -3272,6 +3272,7 @@
       "not-merged": "não mesclado",
       "has-commits": "tem commits",
       "contains-git-repo": "contém um repositório Git",
+      "agent-running": "o seu agente está em execução",
       "not-a-worktree": "não é um worktree",
       "failed": "falhou"
     },

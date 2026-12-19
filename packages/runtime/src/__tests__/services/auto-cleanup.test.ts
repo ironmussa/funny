@@ -41,6 +41,7 @@ function deps(overrides: Partial<AutoCleanupDeps> = {}) {
     listOrphanWorktrees: () => okAsync(['/wt/orphan']),
     prState: async () => null,
     cleanupWorkspace,
+    isTurnOpen: () => false,
     ...overrides,
   };
   return { run: createAutoCleanup(all).run, cleanupWorkspace };
@@ -65,6 +66,23 @@ describe('runAutoCleanup', () => {
       deleteBranch: false,
       reason: 'auto-cleanup',
     });
+  });
+
+  // Archive / Done asked for the cleanup while the thread was idle; a follow-up
+  // started its agent during the slow checks, and the worktree was removed under it.
+  test('keeps a worktree whose agent turn opened during the checks', async () => {
+    let open = false;
+    const { run, cleanupWorkspace } = deps({
+      prState: async () => {
+        open = true;
+        return 'MERGED';
+      },
+      isTurnOpen: (threadId) => open && threadId === 't1',
+    });
+    const result = await run(input([candidate({ conditional: ['merged-pr'] })]));
+    expect(result.removed).toHaveLength(0);
+    expect(result.kept[0]).toMatchObject({ threadId: 't1', reason: 'agent-running' });
+    expect(cleanupWorkspace).not.toHaveBeenCalled();
   });
 
   test('keeps a worktree with local changes the mode protects', async () => {

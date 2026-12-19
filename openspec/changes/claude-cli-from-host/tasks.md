@@ -38,10 +38,10 @@
 
 ## 6. Removing the SDK's platform packages
 
-- [ ] 6.1 Add `scripts/stubs/empty-package/package.json` and map the eight `@anthropic-ai/claude-agent-sdk-<platform>` packages to it in the root `overrides`; run `bun install` and verify no `claude` or `claude.exe` from those packages is on disk and the lockfile records the stub
-- [ ] 6.2 Add a check (a test, or a step of an existing fitness script) that fails when a file named `claude` or `claude.exe` exists under an `@anthropic-ai/claude-agent-sdk-*` package in `node_modules`; verify it fails with the override removed and passes with it
-- [ ] 6.3 Move `@anthropic-ai/claude-agent-sdk` from `dependencies` to `devDependencies` in the root `package.json`, and add a test of `packages/runtime/dist/index.js` that it has no bare import of the SDK; verify with `bun run build` and by packing the package (`bun pm pack --dry-run`) to confirm its manifest no longer depends on the SDK
-- [ ] 6.4 Find tests, scripts and e2e fixtures that expect the SDK's own executable (`rg "claude-agent-sdk-(linux|darwin|win32)"`) and move them to the resolver or to a fake executable; verify the affected suites pass on a machine state with only a fake `claude` on `PATH`
+- [x] 6.1 Add `scripts/stubs/empty-package/package.json` and map the eight `@anthropic-ai/claude-agent-sdk-<platform>` packages to it in the root `overrides`; run `bun install` and verify no `claude` or `claude.exe` from those packages is on disk and the lockfile records the stub
+- [x] 6.2 Add a check (`fitness:sdk-claude-binary`, in `bun run lint`) that fails when a file named `claude` or `claude.exe` exists under an `@anthropic-ai/claude-agent-sdk-*` package in `node_modules`; verify it fails with the override removed and passes with it
+- [x] 6.3 Move `@anthropic-ai/claude-agent-sdk` from `dependencies` to `devDependencies` in the root `package.json`, and check in `fitness:sdk-claude-binary` that no bundle build lists the SDK as external and that a built `packages/runtime/dist/index.js` has no bare import of it; verify with `bun run build` and by packing the package (`bun pm pack --dry-run`) to confirm its manifest no longer depends on the SDK
+- [x] 6.4 Find tests, scripts and e2e fixtures that expect the SDK's own executable (`rg "claude-agent-sdk-(linux|darwin|win32)"`) and move them to the resolver or to a fake executable; verify the affected suites pass on a machine state with only a fake `claude` on `PATH`
 
 ## 7. Integration checks
 

@@ -74,7 +74,7 @@
     "security:secrets": "bun scripts/betterleaks.ts",
     "security:audit": "bun audit --audit-level=moderate",
     "security:snyk": "npx snyk test --all-projects",
-    "lint": "bun scripts/bun-lint.ts . && bun run fitness:layering && bun run fitness:portal-imports && bun run fitness:client-data-layer && bun run fitness:trpc-api && bun run fitness:module-boundaries && bun run fitness:factory-modules && bun run fitness:runner-request-sinks && bun run fitness:status-writers && bun run fitness:workspace-removal && bun run fitness:workbench-tools && bun run fitness:scratch-predicates && bun run fitness:tool-policy-reads && bun run fitness:factory-run-vocabulary && bun run fitness:settings-index && bun run fitness:client-styling && bun run fitness:runner-transport && bun run fitness:agent-neutral-tools && bun run fitness:boundary-validation && bun run fitness:query-validation && bun run fitness:socket-validation && bun run fitness:json-validation && bun run fitness:runtime-typeof && bun run lint:proofs",
+    "lint": "bun scripts/bun-lint.ts . && bun run fitness:layering && bun run fitness:portal-imports && bun run fitness:client-data-layer && bun run fitness:trpc-api && bun run fitness:module-boundaries && bun run fitness:factory-modules && bun run fitness:runner-request-sinks && bun run fitness:status-writers && bun run fitness:workspace-removal && bun run fitness:workbench-tools && bun run fitness:scratch-predicates && bun run fitness:tool-policy-reads && bun run fitness:sdk-claude-binary && bun run fitness:factory-run-vocabulary && bun run fitness:settings-index && bun run fitness:client-styling && bun run fitness:runner-transport && bun run fitness:agent-neutral-tools && bun run fitness:boundary-validation && bun run fitness:query-validation && bun run fitness:socket-validation && bun run fitness:json-validation && bun run fitness:runtime-typeof && bun run lint:proofs",
     "lint:fix": "bun scripts/bun-lint.ts --fix .",
     "format": "bun fmt .",
     "format:check": "bun fmt --check .",
@@ -110,6 +110,7 @@
     "fitness:unknown-parameters": "bun scripts/fitness/check-unknown-parameters.ts --self-test && bun scripts/fitness/check-unknown-parameters.ts packages/client/src",
     "fitness:scratch-predicates": "bun scripts/fitness/check-scratch-predicates.ts --self-test",
     "fitness:tool-policy-reads": "bun scripts/fitness/check-tool-policy-reads.ts --self-test",
+    "fitness:sdk-claude-binary": "bun scripts/fitness/check-sdk-claude-binary.ts --self-test",
     "fitness:factory-run-vocabulary": "bun test scripts/fitness/check-factory-run-vocabulary.test.ts && bun scripts/fitness/check-factory-run-vocabulary.ts",
     "fitness:settings-index": "bun test scripts/fitness/check-settings-index.test.ts && bun scripts/fitness/check-settings-index.ts",
     "fitness:client-styling": "bun scripts/fitness/check-client-styling.ts --self-test",
@@ -142,7 +143,6 @@
   },
   "dependencies": {
     "@agentclientprotocol/sdk": "^2.6.0",
-    "@anthropic-ai/claude-agent-sdk": "^0.3.322",
     "@langchain/google-genai": "^2.1.31",
     "@langchain/openai": "^1.4.7",
     "@xterm/addon-serialize": "^0.14.0",
@@ -156,6 +156,7 @@
     "nodemailer": "^10.1.4"
   },
   "devDependencies": {
+    "@anthropic-ai/claude-agent-sdk": "^0.3.322",
     "@bufbuild/buf": "1.75.0",
     "@bufbuild/protobuf": "2.17.0",
     "@gdp-ts/core": "0.1.0",
@@ -172,6 +173,16 @@
     "react-doctor": "0.9.23",
     "typescript": "7.0.2",
     "vitepress": "^2.0.0-alpha.17"
+  },
+  "overrides": {
+    "@anthropic-ai/claude-agent-sdk-darwin-arm64": "file:./scripts/stubs/empty-package",
+    "@anthropic-ai/claude-agent-sdk-darwin-x64": "file:./scripts/stubs/empty-package",
+    "@anthropic-ai/claude-agent-sdk-linux-arm64": "file:./scripts/stubs/empty-package",
+    "@anthropic-ai/claude-agent-sdk-linux-arm64-musl": "file:./scripts/stubs/empty-package",
+    "@anthropic-ai/claude-agent-sdk-linux-x64": "file:./scripts/stubs/empty-package",
+    "@anthropic-ai/claude-agent-sdk-linux-x64-musl": "file:./scripts/stubs/empty-package",
+    "@anthropic-ai/claude-agent-sdk-win32-arm64": "file:./scripts/stubs/empty-package",
+    "@anthropic-ai/claude-agent-sdk-win32-x64": "file:./scripts/stubs/empty-package"
   },
   "optionalDependencies": {
     "node-pty": "^1.1.0",

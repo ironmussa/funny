@@ -129,11 +129,18 @@ export class AgentRunner {
     return this.lifecycle.isAgentRunning(threadId);
   }
 
+  /** Whether a start of the thread's agent is preparing, before its process is spawned. */
+  isStarting(threadId: string): boolean {
+    return this.lifecycle.isStarting(threadId);
+  }
+
   /**
-   * Whether a turn of the thread's agent is open: a live process that has not
-   * delivered its result. A warm process idling after its result is not a turn.
+   * Whether a turn of the thread's agent is open: a start preparing it, or a
+   * live process that has not delivered its result. A warm process idling
+   * after its result is not a turn.
    */
   isTurnOpen(threadId: string): boolean {
+    if (this.lifecycle.isStarting(threadId)) return true;
     return this.lifecycle.isAgentRunning(threadId) && !this.state.resultReceived.has(threadId);
   }
 
@@ -211,6 +218,7 @@ registerAgentRunnerControl({
   isAgentRunning: defaultRunner.isAgentRunning.bind(defaultRunner),
   cleanupThreadState: defaultRunner.cleanupThreadState.bind(defaultRunner),
   isTurnOpen: defaultRunner.isTurnOpen.bind(defaultRunner),
+  isStarting: defaultRunner.isStarting.bind(defaultRunner),
   extractActiveAgentSnapshot: defaultRunner.extractActiveAgentSnapshot.bind(defaultRunner),
   extractActiveAgents: defaultRunner.extractActiveAgents.bind(defaultRunner),
   getSupportedSlashCommands: defaultRunner.getSupportedSlashCommands.bind(defaultRunner),

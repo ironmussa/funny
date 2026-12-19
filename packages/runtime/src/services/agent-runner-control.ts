@@ -31,6 +31,8 @@ export interface AgentRunnerControl {
   cleanupThreadState: (threadId: string) => void;
   /** A live process that has not delivered its result; a warm process idling after it is not. */
   isTurnOpen: (threadId: string) => boolean;
+  /** A start preparing the agent, before its process is spawned (`isAgentRunning` is still false). */
+  isStarting: (threadId: string) => boolean;
   extractActiveAgentSnapshot: () => ActiveAgentSnapshot;
   extractActiveAgents: () => Map<string, unknown>;
   getSupportedSlashCommands: (threadId: string) => Set<string> | undefined;
@@ -80,6 +82,11 @@ export function isAgentRunning(threadId: string): boolean {
  */
 export function isTurnOpen(threadId: string): boolean {
   return currentControl().isTurnOpen(threadId);
+}
+
+/** Whether a start of the thread's agent is preparing, before its process is spawned. */
+export function isAgentStarting(threadId: string): boolean {
+  return currentControl().isStarting(threadId);
 }
 
 export function extractActiveAgentSnapshot(): ActiveAgentSnapshot {

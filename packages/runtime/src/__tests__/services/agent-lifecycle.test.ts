@@ -1028,6 +1028,29 @@ describe('AgentLifecycleManager', () => {
       );
     });
 
+    // A follow-up during the start saw no process (isAgentRunning false) and
+    // started the agent a second time: the start itself counts as a turn.
+    test('the thread counts as starting until the start settles', async () => {
+      seedProjectThread();
+      const tooling = deferred();
+      let toolingStarted!: () => void;
+      const reachedTooling = new Promise<void>((r) => (toolingStarted = r));
+      mocks.launchInputs.loadTooling.mockImplementationOnce(async () => {
+        toolingStarted();
+        await tooling.promise;
+        return { profile: { profile: null, env: {} }, tooling: {}, tools: DEFAULT_TOOLS };
+      });
+      const manager = createManager();
+
+      expect(manager.isStarting('thread-1')).toBe(false);
+      const starting = manager.startAgent('thread-1', 'hello', '/tmp/repo');
+      await reachedTooling;
+      expect(manager.isStarting('thread-1')).toBe(true);
+      tooling.resolve();
+      expect((await starting).isOk()).toBe(true);
+      expect(manager.isStarting('thread-1')).toBe(false);
+    });
+
     test('a stop during the hand-off stops the process once it is launched', async () => {
       seedProjectThread();
       const launch = deferred();

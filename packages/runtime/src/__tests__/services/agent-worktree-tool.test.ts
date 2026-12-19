@@ -18,6 +18,7 @@ mock.module('../../services/thread-service/messaging.js', () => ({
 }));
 mock.module('../../services/agent-runner-control.js', () => ({
   isAgentRunning: mocks.isAgentRunning,
+  isAgentStarting: () => false,
 }));
 mock.module('../../lib/logger.js', () => ({
   log: { info: vi.fn(), warn: vi.fn(), error: vi.fn(), debug: vi.fn() },

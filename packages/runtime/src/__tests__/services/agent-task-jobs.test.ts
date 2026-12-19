@@ -14,6 +14,7 @@ const { fakeJobs, emitToUser, stopTask } = (() => ({
 mock.module('../../services/agent-runner-control.js', () => ({
   stopAgentBackgroundTask: stopTask,
   isAgentRunning: () => true,
+  isAgentStarting: () => false,
   startAgent: vi.fn(),
 }));
 mock.module('../../services/service-registry.js', () => ({

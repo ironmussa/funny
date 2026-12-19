@@ -80,6 +80,7 @@ mock.module('../../services/agent-runner-control.js', () => ({
   startAgent: vi.fn((..._args: unknown[]) => okAsync<void, DomainError>(undefined)),
   stopAgent: vi.fn((..._args: unknown[]) => okAsync<void, DomainError>(undefined)),
   isAgentRunning: vi.fn(() => false),
+  isAgentStarting: vi.fn(() => false),
   isTurnOpen: vi.fn(() => false),
   getSupportedSlashCommands: vi.fn((): any => undefined),
   getPendingPermission: vi.fn((): any => undefined),
@@ -135,6 +136,7 @@ import {
   startAgent,
   stopAgent,
   isAgentRunning,
+  isAgentStarting,
   isTurnOpen,
   getSupportedSlashCommands,
   getPendingPermission,
@@ -382,6 +384,49 @@ describe('sendMessage — fresh thread state', () => {
       mocks.tm.getThread.mock.invocationCallOrder.at(-1)!,
     );
   });
+});
+
+// Message 1 started a cold start (status running, no process yet), and a
+// quick message 2 was neither queued nor steered: a second start ran and
+// killed the first one's process when it spawned.
+describe('sendMessage while the agent is still starting', () => {
+  beforeEach(() => {
+    vi.clearAllMocks();
+    mocks.messageQueue.enqueue.mockResolvedValue({ id: 'queued-start' });
+    mocks.messageQueue.queueCount.mockResolvedValue(1);
+    mocks.tm.getThread.mockResolvedValue({
+      id: 't-starting',
+      userId: 'u-1',
+      projectId: 'p-1',
+      status: 'running',
+      stage: 'in_progress',
+      provider: 'claude',
+      model: 'sonnet',
+      permissionMode: 'autoEdit',
+      sessionId: null,
+      worktreePath: null,
+    });
+  });
+  afterEach(() => {
+    mocked(isAgentStarting).mockReturnValue(false);
+  });
+
+  test.each(['queue', 'interrupt', 'steer'])(
+    'queues the follow-up in %s mode instead of starting the agent again',
+    async (followUpMode) => {
+      mocks.projects.getProject.mockResolvedValue({ path: '/projects/test', followUpMode });
+      mocked(isAgentRunning).mockReturnValue(false);
+      mocked(isAgentStarting).mockReturnValue(true);
+
+      const result = await sendMessage({ threadId: 't-starting', userId: 'u-1', content: 'two' });
+
+      expect(result._unsafeUnwrap()).toMatchObject({
+        queued: true,
+        queuedMessageId: 'queued-start',
+      });
+      expect(startAgent).not.toHaveBeenCalled();
+    },
+  );
 });
 
 describe('sendMessage — slash-command guardrail', () => {

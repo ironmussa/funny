@@ -51,6 +51,7 @@ const { fakeJobs, fakeThreads, agentState, startAgentMock } = (() => ({
 // itself only touches fs + process.kill, none of these.
 mock.module('../../services/agent-runner-control.js', () => ({
   isAgentRunning: () => agentState.running,
+  isAgentStarting: () => false,
   startAgent: startAgentMock,
   stopAgentBackgroundTask: vi.fn(async () => false),
 }));

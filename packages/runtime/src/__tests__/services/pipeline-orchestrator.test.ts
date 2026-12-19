@@ -25,6 +25,7 @@ mock.module('../../db/index.js', () => ({
 mock.module('../../services/agent-runner-control.js', () => ({
   startAgent: vi.fn(),
   isAgentRunning: vi.fn(() => false),
+  isAgentStarting: () => false,
 }));
 mock.module('../../services/thread-service/create.js', () => ({
   createAndStartThread: vi.fn(),

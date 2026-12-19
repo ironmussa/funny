@@ -142,6 +142,7 @@ mock.module('../../lib/logger.js', () => ({
 mock.module('../../services/agent-runner-control.js', () => ({
   startAgent: vi.fn(),
   isAgentRunning: vi.fn(() => false),
+  isAgentStarting: () => false,
 }));
 mock.module('@funny/core/git', () => ({
   gitRead: vi.fn(),

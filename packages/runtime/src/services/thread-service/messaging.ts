@@ -37,6 +37,7 @@ import {
   startAgent,
   stopAgent,
   isAgentRunning,
+  isAgentStarting,
   isTurnOpen,
   getSupportedSlashCommands,
 } from '../agent-runner-control.js';
@@ -638,6 +639,11 @@ function decideFollowUpDelivery(
   // follow-up waits until the command ends and the agent has read its result,
   // as it would for a command run in the foreground (openspec `job-check-ins`).
   if (jobRunning) return { willQueue: true, steer: false };
+
+  // A start still preparing the agent has no process yet to steer or cut: a
+  // second start would kill the first one's process when it spawns. The
+  // follow-up waits for the turn it starts, whatever the follow-up mode.
+  if (isAgentStarting(params.threadId)) return { willQueue: true, steer: false };
 
   const followUpMode = followUpModeFor(project);
   const turnInFlight = isTurnInFlight(params.threadId, thread.status);

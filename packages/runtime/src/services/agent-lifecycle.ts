@@ -914,6 +914,11 @@ export class AgentLifecycleManager {
     return this.orchestrator.isRunning(threadId);
   }
 
+  /** Whether a start of the thread's agent is preparing, before its process is spawned. */
+  isStarting(threadId: string): boolean {
+    return (this.startsInFlight.get(threadId)?.size ?? 0) > 0;
+  }
+
   cleanupThreadState(threadId: string): void {
     this.orchestrator.cleanupThread(threadId);
     this.state.cleanupThread(threadId);

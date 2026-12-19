@@ -9,8 +9,10 @@ const h = (() => ({
   getProviderKey: vi.fn(async (_userId: string, _provider: string): Promise<string | null> => null),
 }))();
 mock.module('@anthropic-ai/claude-agent-sdk', () => ({ query: h.query }));
+mock.module('@funny/core/agents/claude-executable', () => ({
+  claudeExecutableForStart: () => ({ isErr: () => false, value: { path: '/sdk/cli.js' } }),
+}));
 mock.module('@funny/core/agents', () => ({
-  resolveSDKCliPath: () => '/sdk/cli.js',
   completeOnce: h.completeOnce,
 }));
 mock.module('../../services/service-registry.js', () => ({

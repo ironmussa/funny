@@ -26,6 +26,40 @@ const state = (over: Partial<RunnerProviderState> = {}): RunnerProviderState => 
 
 const byProvider = (groups: ModelGroup[]) => new Map(groups.map((g) => [g.provider, g]));
 
+describe('applyRunnerProviderGroups: models the Claude Code is too old for', () => {
+  const claude: ModelGroup = {
+    provider: 'claude',
+    providerLabel: 'Claude',
+    models: [
+      { value: 'claude:opus-5.5', label: 'Opus 5.5' },
+      { value: 'claude:haiku', label: 'Haiku' },
+    ],
+  };
+  const codex: ModelGroup = {
+    provider: 'codex',
+    providerLabel: 'Codex',
+    models: [{ value: 'codex:opus-5.5', label: 'same key, other provider' }],
+  };
+
+  test('a model the runner cannot run is left out of the Claude group only', () => {
+    const out = byProvider(
+      applyRunnerProviderGroups(
+        [claude, codex],
+        state({ unavailableModels: [{ model: 'opus-5.5', needs: '2.1.280' }] }),
+      ),
+    );
+    expect(out.get('claude')?.models.map((m) => m.value)).toEqual(['claude:haiku']);
+    expect(out.get('codex')?.models).toHaveLength(1);
+  });
+
+  test('unknown or empty leaves every model', () => {
+    for (const unavailableModels of [null, undefined, []]) {
+      const out = applyRunnerProviderGroups([claude], state({ unavailableModels }));
+      expect(out[0].models).toHaveLength(2);
+    }
+  });
+});
+
 describe('applyRunnerProviderGroups (model-picker-availability §4)', () => {
   test('no runner → every group greyed with no-runner (incl. claude)', () => {
     const out = applyRunnerProviderGroups(BASE, state({ hasRunner: false }));

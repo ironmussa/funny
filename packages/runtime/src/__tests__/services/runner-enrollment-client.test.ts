@@ -310,6 +310,52 @@ describe('RunnerEnrollmentClient', () => {
     expect(fetch.mock.calls.some(([input]) => String(input).endsWith('/register'))).toBe(false);
   });
 
+  test('advertises the current provider state on request, once it has a session', async () => {
+    let available = ['codex'];
+    const fetch = vi.fn(async (input: RequestInfo | URL, _init?: RequestInit) =>
+      String(input).endsWith('/register')
+        ? Response.json({ runnerId: 'runner-1', token: 'token-1' })
+        : Response.json({ ok: true }),
+    );
+    const client = new RunnerEnrollmentClient(
+      'http://server.test',
+      async () => ({ ...(await advertisement()), availableProviders: available }),
+      dependencies(fetch),
+    );
+    // No session yet: nothing to tell, and nothing is sent.
+    expect(await client.advertise()).toBe(false);
+    expect(fetch).not.toHaveBeenCalled();
+
+    await client.bootstrap();
+    available = ['codex', 'claude'];
+    expect(await client.advertise()).toBe(true);
+    const [url, init] = fetch.mock.calls.at(-1)!;
+    expect(String(url)).toBe('http://server.test/api/runners/heartbeat');
+    expect(JSON.parse(String(init?.body)).availableProviders).toEqual(['codex', 'claude']);
+    expect(new Headers(init?.headers).get('authorization')).toBe('Bearer token-1');
+  });
+
+  test('a refused or failed advertisement answers false instead of throwing', async () => {
+    let heartbeat: () => Promise<Response> = async () => Response.json({ ok: true });
+    const fetch = vi.fn(async (input: RequestInfo | URL) =>
+      String(input).endsWith('/register')
+        ? Response.json({ runnerId: 'runner-1', token: 'token-1' })
+        : heartbeat(),
+    );
+    const client = new RunnerEnrollmentClient(
+      'http://server.test',
+      advertisement,
+      dependencies(fetch),
+    );
+    await client.bootstrap();
+    heartbeat = async () => new Response('gone', { status: 404 });
+    expect(await client.advertise()).toBe(false);
+    heartbeat = async () => {
+      throw new Error('network down');
+    };
+    expect(await client.advertise()).toBe(false);
+  });
+
   test('an enrolled runner with a stale root secret keeps its stored key', async () => {
     let stored: RunnerCredentials | null = {
       serverUrl: 'http://server.test',

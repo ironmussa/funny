@@ -50,6 +50,82 @@ describe('ProviderSetupDialog', () => {
     expect(screen.getByText(/does not support automatic session verification/)).toBeTruthy();
   });
 
+  describe('the Claude Code a runner uses', () => {
+    const claude = {
+      provider: 'claude',
+      state: 'installed',
+      installable: true,
+      login: 'claude auth login',
+      auth: 'connected',
+      path: '/home/u/.local/bin/claude',
+      version: '2.1.353',
+      source: 'user',
+      droppedModels: [],
+    };
+    const open = () =>
+      render(
+        <ProviderSetupDialog provider="claude" label="Claude" projectId="p" onClose={vi.fn()} />,
+      );
+
+    it('ready: shows its path, version and source, and no install action', async () => {
+      mocks.status.mockResolvedValue(ok(claude));
+      open();
+      expect((await screen.findByTestId('provider-setup-executable-path')).textContent).toBe(
+        '/home/u/.local/bin/claude',
+      );
+      expect(screen.getByTestId('provider-setup-executable-version').textContent).toBe('2.1.353');
+      expect(screen.getByTestId('provider-setup-executable-source').textContent).toBe(
+        'Your own install',
+      );
+      expect(screen.queryByTestId('provider-setup-executable-warning')).toBeNull();
+      expect(screen.queryByTestId('provider-setup-executable-dropped')).toBeNull();
+      expect(screen.queryByTestId('provider-setup-install')).toBeNull();
+    });
+
+    it('missing: says so and offers the install', async () => {
+      mocks.status.mockResolvedValue(
+        ok({
+          provider: 'claude',
+          state: 'missing',
+          installable: true,
+          login: 'claude auth login',
+          auth: 'unknown',
+          error: 'Claude Code was not found on this runner.',
+        }),
+      );
+      open();
+      expect((await screen.findByRole('alert')).textContent).toBe(
+        'Claude Code was not found on this runner.',
+      );
+      expect(screen.queryByTestId('provider-setup-executable')).toBeNull();
+      expect(screen.getByTestId('provider-setup-install').textContent).toBe('Install on runner');
+    });
+
+    it('old: shows the warning, the models it cannot run, and the update', async () => {
+      mocks.status.mockResolvedValue(
+        ok({
+          ...claude,
+          version: '2.1.200',
+          warning: 'Claude Code 2.1.200 is older than funny supports (2.1.322).',
+          droppedModels: [{ model: 'opus-5.5', needs: '2.1.280' }],
+          updateOffered: true,
+        }),
+      );
+      mocks.install.mockResolvedValue(ok({ ...claude, state: 'installing' }));
+      open();
+      expect(
+        (await screen.findByTestId('provider-setup-executable-warning')).textContent,
+      ).toContain('2.1.200');
+      expect(screen.getByTestId('provider-setup-dropped-opus-5.5').textContent).toBe(
+        'opus-5.5 needs Claude Code 2.1.280 or newer',
+      );
+      const update = screen.getByTestId('provider-setup-install');
+      expect(update.textContent).toBe('Install a newer version on runner');
+      fireEvent.click(update);
+      await waitFor(() => expect(mocks.install).toHaveBeenCalledWith('claude', 'p'));
+    });
+  });
+
   it('allows retry after a request error', async () => {
     mocks.install.mockResolvedValueOnce(err({ message: 'Runner unavailable' }));
     render(

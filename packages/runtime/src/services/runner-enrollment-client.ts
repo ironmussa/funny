@@ -33,6 +33,7 @@ export interface RunnerAdvertisement {
   providers: unknown;
   activeBuiltins: string[];
   availableProviders: string[];
+  unavailableModels?: { model: string; needs: string }[];
 }
 
 export interface RunnerEnrollmentClientDependencies {
@@ -55,6 +56,8 @@ export interface RunnerEnrollmentClientDependencies {
  * person approved a new code by hand.
  */
 export const REJECTION_GRACE_MS = 2 * 60 * 1000;
+/** How long an advertisement outside registration may take before it is given up. */
+const ADVERTISE_TIMEOUT_MS = 5_000;
 
 const defaultDependencies: RunnerEnrollmentClientDependencies = {
   fetch: (input, init) => fetch(input, init),
@@ -301,11 +304,36 @@ export class RunnerEnrollmentClient {
     this.dependencies.clearCredentials();
   }
 
-  private async verifyHeartbeat(): Promise<'ok' | 'rejected' | 'missing' | 'unexpected'> {
-    const { providers, activeBuiltins, availableProviders } = await this.advertisement();
+  /**
+   * Send the current advertisement now. The server otherwise learns the
+   * runner's providers when it connects, so a provider installed or toggled
+   * while it runs would stay unknown to the model picker until a restart.
+   * Best effort: false when there is no session or the server did not accept it.
+   */
+  async advertise(): Promise<boolean> {
+    if (!this.session) return false;
+    try {
+      return (await this.verifyHeartbeat(AbortSignal.timeout(ADVERTISE_TIMEOUT_MS))) === 'ok';
+    } catch {
+      return false;
+    }
+  }
+
+  private async verifyHeartbeat(
+    signal?: AbortSignal,
+  ): Promise<'ok' | 'rejected' | 'missing' | 'unexpected'> {
+    const { providers, activeBuiltins, availableProviders, unavailableModels } =
+      await this.advertisement();
     const res = await this.centralFetch('/api/runners/heartbeat', {
       method: 'POST',
-      body: JSON.stringify({ activeThreadIds: [], providers, activeBuiltins, availableProviders }),
+      signal,
+      body: JSON.stringify({
+        activeThreadIds: [],
+        providers,
+        activeBuiltins,
+        availableProviders,
+        unavailableModels,
+      }),
     });
     if (res.ok) return 'ok';
     if (res.status === 401) return 'rejected';

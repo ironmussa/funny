@@ -182,6 +182,20 @@ describe('runner-manager service', () => {
       // Runner online but nothing available is distinct from "unknown".
       await rm.handleHeartbeat('r-av', { activeThreadIds: [], availableProviders: [] });
       expect(await rm.getAvailableProvidersForUser('user-av')).toEqual([]);
+
+      // The models its Claude Code is too old for: unknown until advertised,
+      // and only well-formed entries are kept.
+      expect(await rm.getUnavailableModelsForUser('user-av')).toBeNull();
+      await rm.handleHeartbeat('r-av', {
+        activeThreadIds: [],
+        // As it arrives from a runner: untyped JSON, one entry malformed.
+        unavailableModels: JSON.parse(
+          '[{"model":"opus-5.5","needs":"2.1.280"},{"model":42,"needs":"1.0.0"}]',
+        ),
+      });
+      expect(await rm.getUnavailableModelsForUser('user-av')).toEqual([
+        { model: 'opus-5.5', needs: '2.1.280' },
+      ]);
     });
 
     test('no runner for the user → availability is null (no-runner state)', async () => {

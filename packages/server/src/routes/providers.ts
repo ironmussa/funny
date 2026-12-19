@@ -6,6 +6,7 @@ import {
   getActiveBuiltinsForUser,
   getAdvertisedProvidersForUser,
   getAvailableProvidersForUser,
+  getUnavailableModelsForUser,
 } from '../services/runner-manager.js';
 
 /**
@@ -26,15 +27,24 @@ providerRoutes.get('/', async (c) => {
       providers: [],
       activeBuiltins: null,
       availableProviders: null,
+      unavailableModels: null,
       hasRunner: false,
     });
-  const [providers, activeBuiltins, availableProviders, runnerId] = await Promise.all([
-    getAdvertisedProvidersForUser(userId),
-    getActiveBuiltinsForUser(userId),
-    getAvailableProvidersForUser(userId),
-    findAnyRunnerForUser(userId),
-  ]);
+  const [providers, activeBuiltins, availableProviders, unavailableModels, runnerId] =
+    await Promise.all([
+      getAdvertisedProvidersForUser(userId),
+      getActiveBuiltinsForUser(userId),
+      getAvailableProvidersForUser(userId),
+      getUnavailableModelsForUser(userId),
+      findAnyRunnerForUser(userId),
+    ]);
   // hasRunner distinguishes "no runner → no-runner state" from "runner online but
   // didn't advertise availability (old runner) → unknown, don't gate".
-  return c.json({ providers, activeBuiltins, availableProviders, hasRunner: runnerId !== null });
+  return c.json({
+    providers,
+    activeBuiltins,
+    availableProviders,
+    unavailableModels,
+    hasRunner: runnerId !== null,
+  });
 });

@@ -106,6 +106,16 @@ export interface ProviderSetupStatus {
   installable: boolean;
   login: string | null;
   error?: string;
+  /** Claude only: the Claude Code executable the runner uses. */
+  path?: string;
+  version?: string | null;
+  source?: 'env' | 'beside-executable' | 'user' | 'funny';
+  /** Claude only: the executable is older than funny supports, or funny passed over the user's own. */
+  warning?: string;
+  /** Claude only: models this executable is too old for, with the version each needs. */
+  droppedModels?: { model: string; needs: string }[];
+  /** Claude only: installing funny's own copy would replace an executable that is too old. */
+  updateOffered?: boolean;
 }
 
 export const systemApi = {
@@ -202,6 +212,7 @@ export const systemApi = {
       providers: AdvertisedProvider[];
       activeBuiltins: string[] | null;
       availableProviders: string[] | null;
+      unavailableModels?: { model: string; needs: string }[] | null;
       hasRunner: boolean;
     }>('/providers'),
 

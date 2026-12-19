@@ -17,7 +17,7 @@ import { processError, internal, type DomainError } from '@funny/shared/errors';
 import { ResultAsync } from 'neverthrow';
 
 import { log } from '../lib/logger.js';
-import { getClaudeBinaryPath } from '../utils/claude-binary.js';
+import { claudeBinaryPath } from '../utils/claude-executable.js';
 import { claudeConfigJsonPath, claudeProfileEnv } from '../utils/claude-profile-paths.js';
 import { runClaudeMcpList } from './claude-mcp-list.js';
 import { cachedMcpList, invalidateMcpListCache, mcpListCacheKey } from './mcp-list-cache.js';
@@ -191,7 +191,7 @@ function listClaudeMcpServers(
   projectPath: string,
   options: ClaudeProfileOptions = {},
 ): ResultAsync<McpServer[], DomainError> {
-  const binary = getClaudeBinaryPath();
+  const binary = claudeBinaryPath();
 
   return ResultAsync.fromPromise(
     (async () => {
@@ -733,7 +733,7 @@ export function addMcpServer(opts: {
   invalidateMcpListCache(opts.projectPath);
   if (opts.provider === 'codex') return addCodexMcpServer(opts);
 
-  const binary = getClaudeBinaryPath();
+  const binary = claudeBinaryPath();
   const cliArgs: string[] = ['mcp', 'add'];
 
   cliArgs.push('--transport', opts.type);
@@ -868,7 +868,7 @@ export function removeMcpServer(opts: {
   invalidateMcpListCache(opts.projectPath);
   if (opts.provider === 'codex') return removeCodexMcpServer(opts);
 
-  const binary = getClaudeBinaryPath();
+  const binary = claudeBinaryPath();
   const cliArgs: string[] = ['mcp', 'remove'];
 
   if (opts.scope) {

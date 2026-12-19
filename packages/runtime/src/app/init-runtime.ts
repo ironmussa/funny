@@ -22,6 +22,7 @@ import { getServices, setServices } from '../services/service-registry.js';
 import * as tm from '../services/thread-manager.js';
 import { wsBroker } from '../services/ws-broker.js';
 import type { HonoEnv } from '../types/hono-env.js';
+import { logClaudeExecutableChanges } from '../utils/claude-executable.js';
 import { logProviderStatus } from '../utils/provider-detection.js';
 import { handleBrowserSessionMessage } from './browser-session-message-handler.js';
 import { reportNativeGitStatus } from './native-git-status.js';
@@ -94,6 +95,7 @@ export async function initRuntime(app: Hono<HonoEnv>): Promise<void> {
   };
   registerAllHandlers(handlerCtx);
 
+  logClaudeExecutableChanges();
   activateProviderTools();
   await logProviderStatus();
   await ptyManager.reattachSessions();

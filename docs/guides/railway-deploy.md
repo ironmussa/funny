@@ -27,11 +27,11 @@ Then verify (see [Verify a deploy](#verify-a-deploy)).
 
 Services in the environment:
 
-| Service        | Role                                                                                                                                               | Public URL                                     |
-| -------------- | -------------------------------------------------------------------------------------------------------------------------------------------------- | ---------------------------------------------- |
-| `funny-server` | Auth, DB owner, serves the client UI, proxies to runners. Uses `packages/shared` model registry to validate/offer models.                          | https://funny-server-production.up.railway.app |
-| `funny-runner` | Executes agent work — **spawns the Claude Code CLI** bundled with `@anthropic-ai/claude-agent-sdk`. Connects out to the server over a gRPC tunnel. | https://funny-runner-production.up.railway.app |
-| `Postgres`     | Database                                                                                                                                           | —                                              |
+| Service        | Role                                                                                                                                                   | Public URL                                     |
+| -------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------ | ---------------------------------------------- |
+| `funny-server` | Auth, DB owner, serves the client UI, proxies to runners. Uses `packages/shared` model registry to validate/offer models.                              | https://funny-server-production.up.railway.app |
+| `funny-runner` | Executes agent work — **spawns the Claude Code CLI** its build pins (`scripts/install-claude-code.sh`). Connects out to the server over a gRPC tunnel. | https://funny-runner-production.up.railway.app |
+| `Postgres`     | Database                                                                                                                                               | —                                              |
 
 ## Credentials — the token gotcha
 
@@ -90,11 +90,18 @@ railway up --service funny-server --detach
 - **Deploy both services** when your change touches models/agents:
   - server → the model registry (`packages/shared/src/models.ts`), so the UI
     offers the model and the API doesn't reject it.
-  - runner → the bundled Claude Code CLI. A new Claude model can require a newer
-    CLI (e.g. Opus 5.5 needs Claude Code ≥ 2.1.280, i.e.
-    `@anthropic-ai/claude-agent-sdk ≥ 0.3.280`). **Only a runner redeploy/restart
-    picks up a new CLI** — bumping `package.json` alone does nothing until the
-    runner process restarts on the freshly-built image.
+  - runner → the pinned Claude Code CLI. The build (`build-runner-deploy.sh`)
+    installs the version in `pinned` of
+    `packages/shared/src/claude-code-version.json` into
+    `packages/runtime/dist/tools/claude-code` and fails if that install fails;
+    `start-railway-runner.sh` points `CLAUDE_BINARY_PATH` at it, so the provider
+    setup dialog shows that version with source `CLAUDE_BINARY_PATH`. The
+    packages of `@anthropic-ai/claude-agent-sdk` no longer bring a CLI.
+    A new Claude model can require a newer CLI (e.g. Opus 5.5 needs Claude Code
+    ≥ 2.1.280): give the model its `minClaudeCode` in the registry and **bump
+    `pinned` before the runner deploy** (a test fails while a model needs more
+    than `pinned`). Bump `minimum` too when the read-only sandbox options funny
+    passes need a newer CLI. **Only a runner redeploy picks up a new CLI.**
 
 ### Deploy order for project-runner-binding
 

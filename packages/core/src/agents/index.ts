@@ -79,12 +79,6 @@ export {
   type ProcEntry,
 } from './reap-orphaned-agents.js';
 export {
-  resolveSDKCli,
-  resolveSDKCliPath,
-  type ResolvedSDKCli,
-  type SDKCliKind,
-} from './resolve-sdk-cli.js';
-export {
   discoverAcpModels,
   type DiscoveredAcpModel,
   type DiscoverAcpModelsResult,

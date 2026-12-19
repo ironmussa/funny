@@ -108,6 +108,7 @@ export function ProviderSetupDialog({
             {error || status?.error}
           </p>
         )}
+        {status?.path && <ClaudeExecutableDetails status={status} />}
         {status?.state === 'installed' && (
           <p className="text-sm">
             {reauthenticate ? t('thread.providerAuthExpired') : authDescription(status.auth)}
@@ -132,6 +133,57 @@ export function ProviderSetupDialog({
         />
       </DialogContent>
     </Dialog>
+  );
+}
+
+const SOURCE_LABELS: Record<NonNullable<ProviderSetupStatus['source']>, string> = {
+  env: 'CLAUDE_BINARY_PATH',
+  'beside-executable': 'Beside the funny executable',
+  user: 'Your own install',
+  funny: 'Installed by funny',
+};
+
+/** Which Claude Code the runner uses: path, version, where it came from, and what it cannot run. */
+function ClaudeExecutableDetails({ status }: { status: ProviderSetupStatus }) {
+  const dropped = status.droppedModels ?? [];
+  return (
+    <div className="space-y-2 text-sm" data-testid="provider-setup-executable">
+      <dl className="grid grid-cols-[auto_1fr] gap-x-3 gap-y-1">
+        <dt className="text-muted-foreground">Version</dt>
+        <dd data-testid="provider-setup-executable-version">{status.version ?? 'Unknown'}</dd>
+        <dt className="text-muted-foreground">Source</dt>
+        <dd data-testid="provider-setup-executable-source">
+          {status.source ? SOURCE_LABELS[status.source] : 'Unknown'}
+        </dd>
+        <dt className="text-muted-foreground">Path</dt>
+        <dd className="font-mono break-all" data-testid="provider-setup-executable-path">
+          {status.path}
+        </dd>
+      </dl>
+      {status.warning && (
+        <p
+          role="alert"
+          className="text-status-warning"
+          data-testid="provider-setup-executable-warning"
+        >
+          {status.warning}
+        </p>
+      )}
+      {dropped.length > 0 && (
+        <div data-testid="provider-setup-executable-dropped">
+          <p className="text-muted-foreground">
+            Not offered on this runner until Claude Code is updated:
+          </p>
+          <ul className="list-disc pl-5">
+            {dropped.map((d) => (
+              <li key={d.model} data-testid={`provider-setup-dropped-${d.model}`}>
+                {d.model} needs Claude Code {d.needs} or newer
+              </li>
+            ))}
+          </ul>
+        </div>
+      )}
+    </div>
   );
 }
 
@@ -181,6 +233,13 @@ function SetupActions({
   );
 }
 
+function installLabel(state: ProviderSetupStatus['state']): string {
+  if (state === 'failed') return 'Retry installation';
+  // Shown for an installed executable only when it is too old.
+  if (state === 'installed') return 'Install a newer version on runner';
+  return 'Install on runner';
+}
+
 function InstallAction({
   status,
   pending,
@@ -190,11 +249,17 @@ function InstallAction({
   pending: boolean;
   onInstall: () => Promise<void>;
 }) {
-  if (!status?.installable || status.state === 'installed') return null;
+  if (!status?.installable) return null;
+  // An installed executable that is too old can still be replaced by funny's own copy.
+  if (status.state === 'installed' && !status.updateOffered) return null;
   const installing = pending || status.state === 'installing';
-  const label = status.state === 'failed' ? 'Retry installation' : 'Install on runner';
+  const label = installLabel(status.state);
   return (
-    <Button disabled={installing} onClick={() => void onInstall()}>
+    <Button
+      data-testid="provider-setup-install"
+      disabled={installing}
+      onClick={() => void onInstall()}
+    >
       {installing ? 'Installing…' : label}
     </Button>
   );

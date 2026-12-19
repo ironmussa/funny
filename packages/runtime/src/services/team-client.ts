@@ -34,10 +34,11 @@ import { GATEABLE_ACP_PROVIDER_IDS } from '@funny/shared/provider-manifests';
 import { DATA_DIR } from '../lib/data-dir.js';
 import { log } from '../lib/logger.js';
 import { clearRunnerKeys, configureRunnerKeys } from '../lib/runner-keys.js';
-import { resolveProviderAvailability } from '../utils/provider-detection.js';
+import { getAvailableProviders, resolveProviderAvailability } from '../utils/provider-detection.js';
 import { reconcileActivities } from './activity-tracker.js';
 import type { RunnerGrpcWireMessage } from './grpc-runner-client.js';
 import { GrpcTeamTransport, type GrpcTerminalCommand } from './grpc-team-transport.js';
+import { configureProviderAdvertisement } from './provider-advertisement.js';
 import { configureRemoteDataTransport } from './remote-data-channel.js';
 import {
   configureRemoteProjectAssignment,
@@ -62,11 +63,15 @@ async function advertisedProviderState(): Promise<{
   providers: ReturnType<typeof getAdvertisedProviders>;
   activeBuiltins: string[];
   availableProviders: string[];
+  unavailableModels: { model: string; needs: string }[];
 }> {
+  const availableProviders = await resolveProviderAvailability(getActiveProviderSpawnRefs());
   return {
     providers: getAdvertisedProviders(),
     activeBuiltins: getActiveBuiltinProviders(),
-    availableProviders: await resolveProviderAvailability(getActiveProviderSpawnRefs()),
+    availableProviders,
+    // Read after the availability above, which fills the provider cache.
+    unavailableModels: (await getAvailableProviders()).get('claude')?.droppedModels ?? [],
   };
 }
 import { wsBroker } from './ws-broker.js';
@@ -207,6 +212,8 @@ function forwardEventToCentral(event: WSEvent, userId?: string): void {
 // Remote project creation feeds the runner-local authorization cache.
 const remoteProjects = remoteProjectIdentityClient;
 configureRemoteProjectAssignment(assignProjectToRunner);
+// A provider installed or toggled while the runner runs is advertised at once.
+configureProviderAdvertisement(async () => (await state.enrollment?.advertise()) ?? false);
 
 // ── Lifecycle ────────────────────────────────────────────
 

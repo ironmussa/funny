@@ -8,6 +8,7 @@
   "exports": {
     ".": "./src/index.ts",
     "./agents": "./src/agents/index.ts",
+    "./agents/claude-executable": "./src/agents/claude-executable.ts",
     "./extensions": "./src/extensions/index.ts",
     "./git": "./src/git/index.ts",
     "./git/path-validation": "./src/git/path-validation.ts",

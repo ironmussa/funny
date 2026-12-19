@@ -20,7 +20,9 @@ mock.module('@funny/core/agents', () => ({
 mock.module('../../lib/data-dir.js', () => ({ DATA_DIR: '/tmp/model-discovery-test' }));
 mock.module('../../lib/logger.js', () => ({ log: mocks.log }));
 mock.module('../../services/ws-broker.js', () => ({ wsBroker: {} }));
-mock.module('../../utils/claude-binary.js', () => ({ resetBinaryCache: vi.fn() }));
+mock.module('@funny/core/agents/claude-executable', () => ({
+  resetClaudeExecutableCache: vi.fn(),
+}));
 mock.module('../../utils/provider-detection.js', () => ({
   getAvailableProviders: vi.fn(),
   providerCommandInstalled: mocks.installed,

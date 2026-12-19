@@ -11,6 +11,7 @@ import type {
   RunnerRegisterRequest,
   RunnerRegisterResponse,
   RunnerHeartbeatRequest,
+  UnavailableModel,
   RunnerTask,
   RunnerTaskPayload,
   RunnerTaskResultRequest,
@@ -20,6 +21,7 @@ import type {
 } from '@funny/shared/runner-protocol';
 import { eq, and, lt, or, isNull, inArray, sql } from 'drizzle-orm';
 import { nanoid } from 'nanoid';
+import { z } from 'zod';
 
 import { db } from '../db/index.js';
 import { runners, runnerTasks, runnerProjectAssignments } from '../db/schema.js';
@@ -122,6 +124,54 @@ export async function getAvailableProvidersForUser(userId: string): Promise<stri
   return availableByRunner.get(runnerId) ?? null;
 }
 
+// ── Models a runner does not offer (claude-cli-from-host) ────────────────────
+// Claude models the runner's Claude Code is too old for. A runner writes this
+// about itself, so it only ever narrows that runner's own picker.
+const unavailableModelsByRunner = new Map<string, UnavailableModel[]>();
+const MAX_UNAVAILABLE_MODELS = 100;
+
+const unavailableModelSchema = z.object({
+  model: z.string().min(1).max(100),
+  needs: z.string().min(1).max(32),
+});
+
+/** Record (or clear) the models a runner said it does not offer, keeping only well-formed entries. */
+function setUnavailableModels(runnerId: string, models: UnavailableModel[] | undefined): void {
+  if (!Array.isArray(models)) {
+    unavailableModelsByRunner.delete(runnerId);
+    return;
+  }
+  const valid: UnavailableModel[] = [];
+  for (const entry of models.slice(0, MAX_UNAVAILABLE_MODELS)) {
+    const parsed = unavailableModelSchema.safeParse(entry);
+    if (parsed.success) valid.push(parsed.data);
+  }
+  unavailableModelsByRunner.set(runnerId, valid);
+}
+
+/** The models the user's online runner does not offer, or null if unknown. */
+export async function getUnavailableModelsForUser(
+  userId: string,
+): Promise<UnavailableModel[] | null> {
+  const runnerId = await findAnyRunnerForUser(userId);
+  if (!runnerId) return null;
+  return unavailableModelsByRunner.get(runnerId) ?? null;
+}
+
+/** Record what a runner says about its providers, on register and on every heartbeat. */
+function recordAdvertisement(
+  runnerId: string,
+  req: Pick<
+    RunnerHeartbeatRequest,
+    'providers' | 'activeBuiltins' | 'availableProviders' | 'unavailableModels'
+  >,
+): void {
+  setAdvertisedProviders(runnerId, req.providers);
+  setActiveBuiltins(runnerId, req.activeBuiltins);
+  setAvailableProviders(runnerId, req.availableProviders);
+  setUnavailableModels(runnerId, req.unavailableModels);
+}
+
 /** Map a raw runner DB row to a RunnerInfo object. */
 function toRunnerInfo(
   r: typeof runners.$inferSelect,
@@ -220,9 +270,7 @@ export async function registerRunner(
       hostname: req.hostname,
     });
 
-    setAdvertisedProviders(runnerId, req.providers);
-    setActiveBuiltins(runnerId, req.activeBuiltins);
-    setAvailableProviders(runnerId, req.availableProviders);
+    recordAdvertisement(runnerId, req);
     return registerResponse(runnerId, token, userId);
   }
 
@@ -265,9 +313,7 @@ async function insertNewRunner(
     sandboxThreadId: sandboxThreadId ?? null,
   });
 
-  setAdvertisedProviders(runnerId, req.providers);
-  setActiveBuiltins(runnerId, req.activeBuiltins);
-  setAvailableProviders(runnerId, req.availableProviders);
+  recordAdvertisement(runnerId, req);
   return registerResponse(runnerId, token, userId);
 }
 
@@ -329,9 +375,7 @@ export async function handleHeartbeat(
     })
     .where(eq(runners.id, runnerId));
 
-  setAdvertisedProviders(runnerId, req.providers);
-  setActiveBuiltins(runnerId, req.activeBuiltins);
-  setAvailableProviders(runnerId, req.availableProviders);
+  recordAdvertisement(runnerId, req);
   return true;
 }
 

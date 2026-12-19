@@ -10,6 +10,7 @@
  * by the server package directly.
  */
 
+import { ClaudeCodeStartError } from '@funny/core/agents/claude-executable';
 import type { DomainError } from '@funny/shared/errors';
 import { badRequest, conflict, forbidden, internal, notFound } from '@funny/shared/errors';
 import { worktreeMissingMessage } from '@funny/shared/worktree-state';
@@ -109,22 +110,13 @@ function toDomainError(cause: unknown): DomainError {
     }
   }
 
+  // A Claude start refused for its executable: the message already says what to do.
+  if (cause instanceof ClaudeCodeStartError) return internal(cause.message);
+
   // SAFETY: what thread-service rejects with besides ThreadServiceError is an
   // Error (or an error-like object from a provider SDK); only its optional
   // `message` string is read.
   const e = cause as { message?: string };
-  const isBinaryError =
-    e.message?.includes('Could not find the claude CLI binary') ||
-    e.message?.includes('CLAUDE_BINARY_PATH');
-
-  if (isBinaryError) {
-    return {
-      type: 'INTERNAL',
-      message:
-        'The Claude Code CLI is not installed or not found in PATH. Please install it from https://docs.anthropic.com/en/docs/agents/overview',
-    };
-  }
-
   return internal(e.message || 'Unknown error occurred');
 }
 

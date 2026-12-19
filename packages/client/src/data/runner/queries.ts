@@ -57,6 +57,8 @@ export interface RunnerProviders {
   activeBuiltins: string[] | null;
   /** Active providers that can actually run (model-picker-availability). null = not advertised. */
   availableProviders: string[] | null;
+  /** Claude models the runner's Claude Code is too old for. null/absent = unknown: don't filter. */
+  unavailableModels?: { model: string; needs: string }[] | null;
   /** Whether the user has any connected runner ("no runner" vs "didn't advertise"). */
   hasRunner: boolean;
 }

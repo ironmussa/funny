@@ -9,6 +9,11 @@ export interface ModelDefinition {
   contextWindow: number;
   /** i18n key under `thread.model.*` on the client. */
   i18nKey: string;
+  /**
+   * The oldest Claude Code version that runs this model (Claude models only).
+   * Absent when the Claude Code changelog states none: every version offers it.
+   */
+  minClaudeCode?: string;
 }
 
 export interface AttachmentLimits {

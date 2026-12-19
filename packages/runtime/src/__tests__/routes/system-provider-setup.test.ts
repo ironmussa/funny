@@ -7,13 +7,16 @@ const mocks = (() => ({
   setupStatus: vi.fn(),
   startInstall: vi.fn(),
   providerKey: vi.fn(),
+  advertise: vi.fn(async () => {}),
 }))();
 
 mock.module('@funny/core/git', () => ({ getNativeGit: vi.fn() }));
 mock.module('../../lib/data-dir.js', () => ({ DATA_DIR: '/tmp/provider-route-test' }));
 mock.module('../../lib/logger.js', () => ({ log: { info: vi.fn(), warn: vi.fn() } }));
 mock.module('../../services/ws-broker.js', () => ({ wsBroker: {} }));
-mock.module('../../utils/claude-binary.js', () => ({ resetBinaryCache: vi.fn() }));
+mock.module('@funny/core/agents/claude-executable', () => ({
+  resetClaudeExecutableCache: vi.fn(),
+}));
 mock.module('../../utils/provider-detection.js', () => ({
   getAvailableProviders: vi.fn(),
   providerCommandInstalled: vi.fn(),
@@ -24,6 +27,9 @@ mock.module('../../services/service-registry.js', () => ({
     profile: { getProviderKey: mocks.providerKey },
     agentProfiles: { resolveEffectiveProfile: mocks.resolveProfile },
   }),
+}));
+mock.module('../../services/provider-advertisement.js', () => ({
+  advertiseProviderState: mocks.advertise,
 }));
 mock.module('../../services/provider-setup.js', () => ({
   isInstallableProvider: (provider: string) => ['claude', 'codex'].includes(provider),
@@ -68,6 +74,25 @@ describe('provider setup routes', () => {
     expect(mocks.setupStatus).toHaveBeenCalledWith('claude', false, {
       claudeConfigDir: '~/.claude-goliiive',
     });
+  });
+
+  it('a status read tells the server what it detected, except while an install runs', async () => {
+    mocks.setupStatus.mockResolvedValue({ provider: 'claude', state: 'installed' });
+    await createApp().request('/api/system/providers/claude/setup');
+    expect(mocks.advertise).toHaveBeenCalledTimes(1);
+    mocks.setupStatus.mockResolvedValue({ provider: 'claude', state: 'installing' });
+    await createApp().request('/api/system/providers/claude/setup');
+    expect(mocks.advertise).toHaveBeenCalledTimes(1);
+  });
+
+  it('an install tells the server about the provider once it is there, not before', async () => {
+    const res = await createApp().request('/api/system/providers/claude/setup', { method: 'POST' });
+    expect(res.status).toBe(202);
+    const [provider, onInstalled] = mocks.startInstall.mock.calls[0];
+    expect(provider).toBe('claude');
+    expect(mocks.advertise).not.toHaveBeenCalled();
+    await onInstalled();
+    expect(mocks.advertise).toHaveBeenCalledTimes(1);
   });
 
   it.each([

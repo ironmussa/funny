@@ -1,7 +1,9 @@
 import { existsSync } from 'fs';
 import { join } from 'path';
 
+import { resetClaudeExecutableCache } from '@funny/core/agents/claude-executable';
 import { getNativeGit } from '@funny/core/git';
+import type { AgentProvider } from '@funny/shared';
 import { errorMessage } from '@funny/shared/errors';
 import { buildChildEnv } from '@funny/shared/lib/child-env';
 import {
@@ -18,6 +20,7 @@ import type { Context, Hono } from 'hono';
 import { DATA_DIR } from '../lib/data-dir.js';
 import { log } from '../lib/logger.js';
 import { isString } from '../lib/value-guards.js';
+import { advertiseProviderState } from '../services/provider-advertisement.js';
 import {
   isInstallableProvider,
   providerSetupStatus,
@@ -27,11 +30,11 @@ import { getServices } from '../services/service-registry.js';
 import { wsBroker } from '../services/ws-broker.js';
 import type { HonoEnv } from '../types/hono-env.js';
 import { resolveClaudeProfileRouteOptions } from '../utils/agent-profile-options.js';
-import { resetBinaryCache } from '../utils/claude-binary.js';
 import {
   getAvailableProviders,
   providerCommandInstalled,
   resetProviderCache,
+  type ProviderAvailability,
 } from '../utils/provider-detection.js';
 import { readCargoVersion } from '../utils/rust-toolchain.js';
 import { NATIVE_GIT_DIR } from './native-git-status.js';
@@ -40,7 +43,7 @@ import { NATIVE_GIT_DIR } from './native-git-status.js';
  * Mounts the runtime's "system" endpoints (health, available shells, pi /
  * cursor model discovery, setup status, native-git build, bootstrap).
  * Pulled out of app.ts so the bootstrap file doesn't need cargo detection,
- * fs/path, provider-detection, claude-binary, or shared/models utilities.
+ * fs/path, provider-detection, or shared/models utilities.
  */
 /** 401 for a request with no signed-in user; null when there is one. */
 function refuseAnonymous(c: Context<HonoEnv>): Response | null {
@@ -320,7 +323,12 @@ function registerProviderSetupRoutes(app: Hono<HonoEnv>): void {
       projectId: c.req.query('projectId'),
       userId: c.get('userId'),
     });
-    return c.json(await providerSetupStatus(provider, configured, profileOptions));
+    const status = await providerSetupStatus(provider, configured, profileOptions);
+    // The read detected the providers again (a Claude Code the user installed
+    // themselves, then "Check again"): the server hears of it before the answer,
+    // so the model picker the client refreshes next already offers it.
+    if (status.state !== 'installing') await advertiseProviderState();
+    return c.json(status);
   });
 
   app.post('/api/system/providers/:provider/setup', async (c) => {
@@ -334,7 +342,7 @@ function registerProviderSetupRoutes(app: Hono<HonoEnv>): void {
       projectId: c.req.query('projectId'),
       userId: c.get('userId'),
     });
-    if (!startProviderInstall(provider)) {
+    if (!startProviderInstall(provider, advertiseProviderState)) {
       return c.json({ error: 'Another provider installation is in progress. Retry shortly.' }, 409);
     }
     return c.json(await providerSetupStatus(provider, false, profileOptions), 202);
@@ -415,7 +423,7 @@ function registerProviderExtensionRoutes(app: Hono<HonoEnv>): void {
   // Enable/disable a gated-off BUILT-IN ACP provider live (no restart). Session-
   // scoped: the persisted source of truth is FUNNY_PROVIDERS, so a toggle is
   // reset on runner restart (persistence is deferred — lean-core §6.2). The
-  // change is advertised to the server on the next heartbeat.
+  // change is advertised to the server before the answer.
   const toggleBuiltin = async (c: Context<HonoEnv>, enable: boolean) => {
     const id = await providerIdFrom(c);
     if (id instanceof Response) return id;
@@ -440,6 +448,7 @@ function registerProviderExtensionRoutes(app: Hono<HonoEnv>): void {
         error: errorMessage(err),
       });
     }
+    await advertiseProviderState();
     log.info(`built-in provider ${enable ? 'enabled' : 'disabled'}`, {
       namespace: 'provider-install',
       id: body.id,
@@ -451,28 +460,44 @@ function registerProviderExtensionRoutes(app: Hono<HonoEnv>): void {
   app.post('/api/system/providers/disable-builtin', (c) => toggleBuiltin(c, false));
 }
 
+/** One provider of `/api/setup/status`. A Claude model in `dropped` (too new for the runner's Claude Code) is not offered. */
+function providerStatusEntry(
+  name: AgentProvider,
+  info: ProviderAvailability,
+  dropped: ReadonlySet<string>,
+) {
+  const models = info.available ? getProviderModels(name).filter((m) => !dropped.has(m)) : [];
+  const modelsWithLabels = info.available
+    ? getProviderModelsWithLabels(name).filter((m) => !dropped.has(m.value))
+    : [];
+  return {
+    available: info.available,
+    sdkAvailable: info.sdkAvailable,
+    cliAvailable: info.cliAvailable,
+    cliPath: info.cliPath ?? null,
+    cliVersion: info.cliVersion ?? null,
+    error: info.error ?? null,
+    label: PROVIDER_LABELS[name] ?? name,
+    defaultModel: info.available ? getDefaultModel(name) : null,
+    models,
+    modelsWithLabels,
+    source: info.source ?? null,
+    warning: info.warning ?? null,
+    droppedModels: info.droppedModels ?? [],
+  };
+}
+
 function registerSetupStatusRoute(app: Hono<HonoEnv>): void {
   app.get('/api/setup/status', async (c) => {
     resetProviderCache();
-    resetBinaryCache();
+    resetClaudeExecutableCache();
     const providers = await getAvailableProviders();
+    // What was just detected again is what the server should offer.
+    await advertiseProviderState();
 
+    const dropped = new Set(providers.get('claude')?.droppedModels?.map((d) => d.model));
     const providerInfo = Object.fromEntries(
-      Array.from(providers, ([name, info]) => [
-        name,
-        {
-          available: info.available,
-          sdkAvailable: info.sdkAvailable,
-          cliAvailable: info.cliAvailable,
-          cliPath: info.cliPath ?? null,
-          cliVersion: info.cliVersion ?? null,
-          error: info.error ?? null,
-          label: PROVIDER_LABELS[name] ?? name,
-          defaultModel: info.available ? getDefaultModel(name) : null,
-          models: info.available ? getProviderModels(name) : [],
-          modelsWithLabels: info.available ? getProviderModelsWithLabels(name) : [],
-        },
-      ]),
+      Array.from(providers, ([name, info]) => [name, providerStatusEntry(name, info, dropped)]),
     );
 
     const claude = providers.get('claude');
@@ -493,6 +518,9 @@ function registerSetupStatusRoute(app: Hono<HonoEnv>): void {
         path: claude?.cliPath ?? null,
         error: !claude?.cliAvailable ? (claude?.error ?? 'Not available') : null,
         version: claude?.cliVersion ?? null,
+        source: claude?.source ?? null,
+        warning: claude?.warning ?? null,
+        droppedModels: claude?.droppedModels ?? [],
       },
       agentSdk: {
         available: claude?.sdkAvailable ?? false,

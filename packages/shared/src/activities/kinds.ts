@@ -435,6 +435,33 @@ export const ACTIVITY_KINDS = {
     record: 'always',
     input: z.object({ automationId: z.string().max(128), runningSince: z.string().max(64) }),
   },
+  // project-orchestrator-tools: an agent's write to an issue of its project's
+  // repository, as the thread's owner. The thread names who asked; the bounds
+  // per thread and hour are counted from these rows.
+  'agent.issue_create': {
+    scope: 'project',
+    destructive: false,
+    record: 'always',
+    input: z.object({
+      issueNumber: z.number().int().optional(),
+      findingId: z.string().max(128).optional(),
+    }),
+  },
+  'agent.issue_comment': {
+    scope: 'project',
+    destructive: false,
+    record: 'always',
+    input: z.object({ issueNumber: z.number().int() }),
+  },
+  'agent.issue_update': {
+    scope: 'project',
+    destructive: false,
+    record: 'always',
+    input: z.object({
+      issueNumber: z.number().int(),
+      changes: z.array(z.string().max(128)).max(40),
+    }),
+  },
   'github.write': {
     scope: 'project',
     destructive: true,

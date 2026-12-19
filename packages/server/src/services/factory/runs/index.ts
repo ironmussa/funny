@@ -51,3 +51,14 @@ export {
   type AccountPause,
   type AccountPausesRepository,
 } from './factory-account-pauses.js';
+export {
+  createFindingsRepository,
+  publicFinding,
+  type FindingRecord,
+  type FindingsRepository,
+} from './factory-run-findings.js';
+export {
+  createRunWakesRepository,
+  type RunWakeSubscription,
+  type RunWakesRepository,
+} from './factory-run-wakes.js';

@@ -84,6 +84,20 @@ export interface SpawnAgentOpts {
   disallowedTools?: string[];
   /** The execution this spawn belongs to: adopt `resume.recorded` work, `checkpoint` new work. */
   execution?: ActionExecution;
+  /**
+   * What a member asked for when they rejected a gate this step handles (a
+   * gate it depends on or whose answer its `when` reads), one entry per gate:
+   * the member's restated request, for the host to put in the step's prompt.
+   */
+  memberRequests?: MemberRequest[];
+}
+
+/** A member's comment on a gate they rejected, for the step that handles the rejection. */
+export interface MemberRequest {
+  /** The gate's step id. */
+  gateId: string;
+  /** The member's comment, as they wrote it. */
+  text: string;
 }
 
 /** A flow's `defaults:` block: options every agent step gets unless it sets its own. */
@@ -295,6 +309,14 @@ export interface RequestApprovalOpts {
    * an `ApprovalTimeoutError`. Default: no timeout (waits indefinitely).
    */
   timeoutMs?: number;
+  /** Which visit of the gate this is (1 first; a loop back to it asks again). */
+  visit?: number;
+  /**
+   * Whether a later step handles a rejection with this comment: its `when`
+   * reads the gate's answer and holds for it. When none does, the rejection
+   * ends the run, and the host records why (the member's comment).
+   */
+  rejectionRouted?: (comment: string | null) => Promise<boolean>;
 }
 
 export type ApprovalDecision =

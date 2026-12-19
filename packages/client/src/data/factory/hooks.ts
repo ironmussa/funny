@@ -15,6 +15,7 @@ import type {
   FactoryStepOverrides,
   FactoryTrigger,
 } from '@funny/shared/contracts/factory';
+import type { FactoryRunFinding } from '@funny/shared/contracts/factory-findings';
 import type { FactoryGateAnswer } from '@funny/shared/contracts/factory-gates';
 import type { FactoryOutcomePeriod } from '@funny/shared/contracts/factory-outcome-periods';
 import type { FactoryOutcomesSelection } from '@funny/shared/contracts/factory-outcomes';
@@ -36,6 +37,7 @@ import {
   factoryFlowSetupQuery,
   factoryFlowValidationQuery,
   factoryFlowsQuery,
+  factoryFindingsQuery,
   factoryGatesQuery,
   factoryIssuelessFlowQuery,
   factoryLanesQuery,
@@ -98,6 +100,11 @@ export function useFactoryOutcomeSeries(
     isLoading: Boolean(projectId) && query.isLoading,
     isError: Boolean(projectId) && query.isError,
   };
+}
+
+/** What one factory run's implementing agent noticed outside its ticket. */
+export function useFactoryRunFindings(projectId: string, runId: string): FactoryRunFinding[] {
+  return useDataQuery(factoryFindingsQuery(projectId, runId)).data ?? [];
 }
 
 /** Declared approval gates opened on one factory run. */

@@ -694,6 +694,12 @@ export const factoryStepOptionsRecordSchema = z.object({
   disallowedTools: z.array(z.string()).nullable(),
   /** `new`: the step ran on a thread of its own instead of the implementing one. */
   thread: z.enum(['continue', 'new']),
+  /**
+   * The hosts (`host:port`) the sandbox refused the step's commands under its
+   * stage's `network.allow` (openspec factory-definition-and-measurement, D3);
+   * absent when it refused none.
+   */
+  refusedHosts: z.array(z.string()).optional(),
 });
 
 export type FactoryStepOptionsRecord = z.infer<typeof factoryStepOptionsRecordSchema>;

@@ -5,6 +5,8 @@
  * files with a session the rewind then clears. `sendMessage` refuses one while
  * the thread is claimed here, and a rewind refuses a thread already claimed.
  */
+import { ThreadServiceError } from './helpers.js';
+
 const rewinding = new Set<string>();
 
 /** Claim `threadId` for a rewind; false when another rewind holds it. */
@@ -20,4 +22,11 @@ export function releaseRewind(threadId: string): void {
 
 export function isRewinding(threadId: string): boolean {
   return rewinding.has(threadId);
+}
+
+/** A follow-up during a rewind: 409 (the rewind would delete it and clear its session). */
+export function refuseWhileRewinding(threadId: string): void {
+  if (rewinding.has(threadId)) {
+    throw new ThreadServiceError('The thread is being rewound; send the message after it', 409);
+  }
 }

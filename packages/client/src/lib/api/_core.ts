@@ -10,6 +10,7 @@ import { ResultAsync } from 'neverthrow';
 
 import i18n from '@/i18n/config';
 import { emitUnauthorized } from '@/lib/api/auth-events';
+import { createVisibleNextTask } from '@/lib/api/visible-next-task';
 import { createClientLogger } from '@/lib/client-logger';
 import { metric, startSpan } from '@/lib/telemetry';
 import { clientComposition } from '@/platform/client-composition';
@@ -42,11 +43,8 @@ const apiClient = createApiClient({
     recordSuccess: () => useCircuitBreakerStore.getState().recordSuccess(),
   },
   onUnauthorized: emitUnauthorized,
-  // A hidden tab throttles timers, which would read as slow handling.
-  nextTask: (callback) => {
-    if (document.visibilityState === 'hidden') return;
-    setTimeout(callback, 0);
-  },
+  // Measured only while the page stays visible: a hidden tab throttles timers.
+  nextTask: createVisibleNextTask(document, (fn) => setTimeout(fn, 0)),
   networkFriendlyMessage: () =>
     i18n.t('errors.networkError', {
       defaultValue: 'Unable to reach the server. Check your connection and try again.',

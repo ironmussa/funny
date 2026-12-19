@@ -50,6 +50,7 @@ const TOOL_COMPONENTS: Readonly<Record<Exclude<ToolId, 'tests' | 'terminal'>, To
   activity: lazy(() =>
     import('@/components/ActivityPane').then((m) => ({ default: m.ActivityPane })),
   ),
+  board: lazy(() => import('@/components/board/BoardPane').then((m) => ({ default: m.BoardPane }))),
   lanes: lazy(() =>
     import('@/components/factory-board/FactoryLanesPane').then((m) => ({
       default: m.FactoryLanesPane,

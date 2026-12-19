@@ -24,6 +24,8 @@ import { errAsync, okAsync, ResultAsync } from 'neverthrow';
 
 import { db, dbDialect, withDatabaseTransaction } from '../../../db/index.js';
 import { factoryRuns, factorySettings } from '../../../db/schema.js';
+/** Emit after a CAS that changed the run; imported from the notices module. */
+import { noticeFactoryChange } from '../notices/index.js';
 import { noteGateResolution } from './factory-gate-outcomes.js';
 import { recordRunCost } from './factory-run-cost.js';
 import {
@@ -81,9 +83,12 @@ export function updateFrom(
       .update(factoryRuns)
       .set(changes)
       .where(and(eq(factoryRuns.id, runId), inArray(factoryRuns.state, [...from])))
-      .returning({ id: factoryRuns.id }),
+      .returning({ id: factoryRuns.id, factoryId: factoryRuns.factoryId }),
     storage,
-  ).map((rows) => rows.length > 0);
+  ).map((rows) => {
+    if (rows.length > 0) noticeFactoryChange({ factoryId: rows[0].factoryId, runId, kind: 'run' });
+    return rows.length > 0;
+  });
 }
 
 /** A slot-taking write refused: the factory already runs `maxConcurrent` runs. */
@@ -164,9 +169,12 @@ export function writeLiveRun(
       .update(factoryRuns)
       .set(changes)
       .where(and(eq(factoryRuns.id, runId), notInArray(factoryRuns.state, [...TERMINAL_STATES])))
-      .returning({ id: factoryRuns.id }),
+      .returning({ id: factoryRuns.id, factoryId: factoryRuns.factoryId }),
     storage,
-  ).map((rows) => rows.length > 0);
+  ).map((rows) => {
+    if (rows.length > 0) noticeFactoryChange({ factoryId: rows[0].factoryId, runId, kind: 'run' });
+    return rows.length > 0;
+  });
 }
 
 /** Write a flow's new state `to` only from the states it leads from: a compare-and-set. */
@@ -180,9 +188,12 @@ export function writeAlongFlow(
       .update(factoryRuns)
       .set(changes)
       .where(and(eq(factoryRuns.id, runId), inArray(factoryRuns.state, [...FLOW_TRANSITIONS[to]])))
-      .returning({ id: factoryRuns.id }),
+      .returning({ id: factoryRuns.id, factoryId: factoryRuns.factoryId }),
     storage,
-  ).map((rows) => rows.length > 0);
+  ).map((rows) => {
+    if (rows.length > 0) noticeFactoryChange({ factoryId: rows[0].factoryId, runId, kind: 'run' });
+    return rows.length > 0;
+  });
 }
 
 /**

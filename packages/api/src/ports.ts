@@ -53,6 +53,7 @@ import type {
   ArtifactAnswersMarkdown,
   ArtifactDetail,
   ArtifactInfo,
+  BoardArtifact,
   CreatedArtifact,
   CreatedArtifactLink,
   CreateFormArtifactBody,
@@ -94,6 +95,10 @@ import type {
   StartBenchmarkSuiteInput,
 } from '@funny/shared/contracts/factory-benchmarks';
 import type { FactoryDefinableField } from '@funny/shared/contracts/factory-definition';
+import type {
+  DismissFindingInput,
+  FactoryRunFinding,
+} from '@funny/shared/contracts/factory-findings';
 import type {
   AnswerFactoryGateInput,
   FactoryGateAnswer,
@@ -468,6 +473,11 @@ export interface ArtifactsPort {
   /** 404 when the link is not the artifact's or is already revoked. */
   revokeLink(userId: string, id: string, linkId: string): PortResult<Ok>;
   answersMarkdown(userId: string, id: string, linkId: string): PortResult<ArtifactAnswersMarkdown>;
+  /**
+   * A board's current version (board-artifacts): for its owner, or anyone who
+   * can view its thread while the thread exists; 404 for anyone else.
+   */
+  board(userId: string, id: string): PortResult<BoardArtifact>;
 }
 
 /** The caller of a runner operation: an instance admin reaches every runner. */
@@ -569,6 +579,10 @@ export interface FactoryPort {
   gates(userId: string, projectId: string, runId: string): PortResult<FactoryGateAnswer[]>;
   /** Answer an open declared gate (`approval` step) from the member's browser session. */
   answerGate(userId: string, input: AnswerFactoryGateInput): PortResult<FactoryGateAnswer>;
+  /** What the agent implementing one run of the caller's factory noticed outside its ticket. */
+  findings(userId: string, projectId: string, runId: string): PortResult<FactoryRunFinding[]>;
+  /** Dismiss an open finding of the caller's factory, with a reason. */
+  dismissFinding(userId: string, input: DismissFindingInput): PortResult<FactoryRunFinding>;
   /** List benchmark suite runs for the caller's factory. */
   listBenchmarkRuns(userId: string, projectId: string): PortResult<FactoryBenchmarkRunResults[]>;
   /** Start a benchmark suite run (`manage` access; enforces per-suite trial limit). */

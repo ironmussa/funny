@@ -57,6 +57,21 @@ export function useThreadById(threadId: string | null | undefined): Thread | und
   );
 }
 
+/**
+ * One field of a thread's row. Unlike `useThreadById`, the reader re-renders
+ * only when that field changes, not on every patch of the row (status, cost,
+ * last message), so `select` must return a primitive or a stable reference.
+ */
+export function useThreadRowField<T>(
+  threadId: string | null | undefined,
+  select: (thread: Thread | undefined) => T,
+): T {
+  const index = threadRowIndex(useThreadsData());
+  return useSyncExternalStore(index.subscribe, () =>
+    select(threadId ? index.getRows().get(threadId) : undefined),
+  );
+}
+
 /** A thread a message links to: its row, read once when it is not loaded. */
 export type LinkedThread =
   | { status: 'loading' }

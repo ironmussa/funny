@@ -17,12 +17,17 @@ const api = {
   declineApprovalRequest: vi.fn(),
   approveMerge: vi.fn(),
   listRuns: vi.fn(),
+  // The board reads through listRunsSince; each answer here is a whole list.
+  listRunsSince: vi.fn((projectId: string) =>
+    api.listRuns(projectId).map((runs: unknown) => ({ version: 'v1', runs })),
+  ),
 };
 mock.module('@/lib/api/factory', () => ({ factoryApi: api }));
 
 const { approveFactoryMerge, declineFactoryApprovalRequest } =
   await import('@/data/factory/actions');
 const { useFactoryApprovalRequests } = await import('@/data/factory/hooks');
+const { factoryApprovalRequestsQuery } = await import('@/data/factory/queries');
 const { buildFactoryRun } = await import('@/data/factory/testing');
 
 const pending: FactoryApprovalRequest = {
@@ -46,6 +51,15 @@ beforeEach(() => {
 afterEach(() => resetTestDataLayer());
 
 describe('factory approval requests', () => {
+  // A realtime `approval` change notice refreshes the list (openspec
+  // factory-change-events); polling is only the fallback when none arrives.
+  test('the list is polled as a fallback, every 30 seconds to 2 minutes, not every few', () => {
+    const { refetchInterval, staleTime } = factoryApprovalRequestsQuery('p1');
+    expect(refetchInterval).toBeGreaterThanOrEqual(30_000);
+    expect(refetchInterval).toBeLessThanOrEqual(120_000);
+    expect(staleTime).toBeLessThanOrEqual(refetchInterval);
+  });
+
   test('nothing is requested while disabled', async () => {
     api.listApprovalRequests.mockReturnValue(okAsync([pending]));
     const { result } = renderHook(() => useFactoryApprovalRequests('p1', false));

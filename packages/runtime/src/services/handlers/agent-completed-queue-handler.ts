@@ -18,7 +18,7 @@
  * that turn's completion drains the queue.
  */
 
-import { threadAuthor } from '@funny/shared/contracts/thread-messages';
+import { deliveryAuthor } from '@funny/shared/contracts/thread-messages';
 import { DEFAULT_MODEL, DEFAULT_PROVIDER, DEFAULT_PERMISSION_MODE } from '@funny/shared/models';
 import { Result } from 'neverthrow';
 
@@ -80,7 +80,7 @@ async function startQueued(thread: Thread, next: Queued, cwd: string, ctx: Ctx):
   const model = next.model || thread.model || DEFAULT_MODEL;
   const permissionMode = next.permissionMode || thread.permissionMode || DEFAULT_PERMISSION_MODE;
   const fromThread = queuedThreadMessage(next.threadMessage);
-  const author = fromThread ? threadAuthor(fromThread.fromThreadId) : undefined;
+  const author = fromThread ? deliveryAuthor(fromThread) : undefined;
   if (author) {
     await ctx.insertMessage({
       threadId,

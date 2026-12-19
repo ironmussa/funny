@@ -196,6 +196,28 @@ message FactoryStatus { string thread_id = 1; }
 // funny_factory_send_issues: an agent sends issues of the project's repository
 // to its owner's factory. An empty `flow_name` is the factory's default flow.
 message FactorySubmitIssues { string thread_id = 1; repeated int32 issue_numbers = 2; string flow_name = 3; }
+// project-orchestrator-tools: an agent works with the issues of its thread's
+// project as the thread's owner. The server takes the actor, the project and
+// the repository from the thread's row; the agent names issue numbers only.
+// An empty `state` lists open issues; an empty `cursor` is the first page.
+message IssueList { string thread_id = 1; string state = 2; repeated string labels = 3; string cursor = 4; uint32 limit = 5; }
+message IssueRead { string thread_id = 1; int32 issue_number = 2; }
+// `finding_id` opens the issue from a factory run's finding (empty: none).
+message IssueCreate { string thread_id = 1; string title = 2; string body = 3; repeated string labels = 4; string finding_id = 5; }
+message IssueComment { string thread_id = 1; int32 issue_number = 2; string body = 3; }
+// `changes`: addLabels, removeLabels, addBlockers, removeBlockers, close
+// ({ reason, comment }) and reopen; the handler checks them.
+message IssueUpdate { string thread_id = 1; int32 issue_number = 2; google.protobuf.Struct changes = 3; }
+// The thread implementing a factory run reports what it noticed outside its
+// ticket. The server finds the run from the thread's row; a sandbox runner
+// may send it for its own thread. `kind`: bug, flaky-test, debt, follow-up.
+message FactoryReportFinding { string thread_id = 1; string kind = 2; string title = 3; string detail = 4; repeated string paths = 5; }
+// An agent that may control its owner's runs dismisses an open finding.
+message FactoryDismissFinding { string thread_id = 1; string finding_id = 2; string reason = 3; }
+// A thread follows its owner's factory runs: the server wakes it with their
+// events. Empty `run_ids`: every run; zero `hours` / `wakes`: the defaults.
+message FactorySubscribe { string thread_id = 1; repeated string run_ids = 2; double hours = 3; uint32 wakes = 4; }
+message FactoryUnsubscribe { string thread_id = 1; }
 // automation-agent-tools: what an agent in a thread may do on its owner's
 // automations in the thread's project. The server takes the actor and project
 // from the thread's row.
@@ -237,6 +259,11 @@ message CreateFormArtifact { string thread_id = 1; string markdown = 2; optional
 // The answers of an artifact of the thread's owner: the questionnaire's
 // Markdown per link, answers quoted.
 message GetArtifactAnswers { string thread_id = 1; string artifact_id = 2; }
+// board-artifacts: an agent draws a board in its own thread, as the thread's
+// owner. Documents and edits travel as JSON text in Whiteboard's format.
+message CreateBoardArtifact { string thread_id = 1; string title = 2; optional string document_json = 3; }
+message EditBoardArtifact { string thread_id = 1; string artifact_id = 2; string edit_json = 3; }
+message GetBoardArtifact { string thread_id = 1; string artifact_id = 2; }
 // agent-spawn-thread: an agent starts a thread in ANOTHER project of its
 // thread's owner. The owner and the parent come from the thread's row; `project`
 // is a project id or name, resolved on the server, which starts the thread on
@@ -362,6 +389,18 @@ message OperationsRequest {
     SpawnThread spawn_thread = 106;
     SetThreadStage set_thread_stage = 107;
     FactorySubmitIssues factory_submit_issues = 108;
+    IssueList issue_list = 109;
+    IssueRead issue_read = 110;
+    IssueCreate issue_create = 111;
+    IssueComment issue_comment = 112;
+    IssueUpdate issue_update = 113;
+    FactoryReportFinding factory_report_finding = 114;
+    FactoryDismissFinding factory_dismiss_finding = 115;
+    FactorySubscribe factory_subscribe = 116;
+    FactoryUnsubscribe factory_unsubscribe = 117;
+    CreateBoardArtifact create_board_artifact = 118;
+    EditBoardArtifact edit_board_artifact = 119;
+    GetBoardArtifact get_board_artifact = 120;
   }
 }
 

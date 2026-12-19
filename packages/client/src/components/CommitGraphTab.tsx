@@ -1,4 +1,4 @@
-import { useCallback, useMemo, useRef, useState } from 'react';
+import { memo, useCallback, useMemo, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 
 import {
@@ -109,7 +109,9 @@ function readsHistory(context: { hasGitContext: boolean; worktreeMissing?: boole
  * available, and an unpushed marker. Click a commit to open the
  * {@link CommitDetailDialog}.
  */
-export function CommitGraphTab({ visible }: CommitGraphTabProps) {
+// Memoized: its hosts (the review pane's panels) re-render on every change of
+// the review pane's state, and a render of the graph costs 100-400 ms.
+export const CommitGraphTab = memo(function CommitGraphTab({ visible }: CommitGraphTabProps) {
   const { t } = useTranslation();
   const baseRowH = GRAPH_BASE_ROW_H;
   const refsRowH = GRAPH_REFS_ROW_H;
@@ -390,4 +392,4 @@ export function CommitGraphTab({ visible }: CommitGraphTabProps) {
       <RebaseEventDialog event={selectedRebaseEvent} onClose={() => setSelectedRebaseEvent(null)} />
     </div>
   );
-}
+});

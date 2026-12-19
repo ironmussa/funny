@@ -191,10 +191,15 @@ export function isDoneThread(thread: Pick<Thread, 'stage'> | null | undefined): 
 }
 
 export function isWorktreeMissing(
-  thread: { mode?: Thread['mode']; isScratch?: boolean } | null | undefined,
+  thread:
+    | { mode?: Thread['mode']; isScratch?: boolean; stage?: Thread['stage'] }
+    | null
+    | undefined,
   status: Pick<GitStatusInfo, 'worktreeMissing'> | null | undefined,
 ): boolean {
-  return !!thread && thread.mode === 'worktree' && canDoGitOps(thread) && !!status?.worktreeMissing;
+  if (!thread || thread.mode !== 'worktree' || !canDoGitOps(thread)) return false;
+  if (thread.stage === 'done') return false;
+  return !!status?.worktreeMissing;
 }
 
 /**

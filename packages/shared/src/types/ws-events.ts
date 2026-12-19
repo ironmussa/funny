@@ -343,6 +343,12 @@ export interface WSThreadCreatedData {
   source?: string;
 }
 
+/** A board got a new version (board-artifacts); readers refetch it. */
+export interface WSBoardUpdatedData {
+  artifactId: string;
+  version: number;
+}
+
 export interface WSCommentDeletedData {
   commentId: string;
 }
@@ -490,6 +496,7 @@ export type WSEvent =
   | { type: 'thread:deleted'; threadId: string; data: WSThreadDeletedData }
   | { type: 'thread:stage-changed'; threadId: string; data: WSThreadStageChangedData }
   | { type: 'thread:comment_deleted'; threadId: string; data: WSCommentDeletedData }
+  | { type: 'artifact:board_updated'; threadId: string; data: WSBoardUpdatedData }
   | { type: 'thread:updated'; threadId: string; data: WSThreadUpdatedData }
   | { type: 'thread:queue_update'; threadId: string; data: WSQueueUpdateData }
   | { type: 'workflow:step'; threadId: string; data: WSWorkflowStepData }

@@ -17,6 +17,7 @@ import { okAsync, ResultAsync } from 'neverthrow';
 
 import { db } from '../../../db/index.js';
 import { factoryRuns } from '../../../db/schema.js';
+import { noticeFactoryChange } from '../notices/index.js';
 import { noteGateResolution } from './factory-gate-outcomes.js';
 import {
   storage,
@@ -58,9 +59,13 @@ const rewriteMergeApproval = (
         .update(factoryRuns)
         .set({ mergeApproval: JSON.stringify(rewrite(approval)) })
         .where(and(eq(factoryRuns.id, runId), eq(factoryRuns.mergeApproval, stored)))
-        .returning({ id: factoryRuns.id }),
+        .returning({ id: factoryRuns.id, factoryId: factoryRuns.factoryId }),
       storage,
-    ).map((updated) => updated.length > 0);
+    ).map((updated) => {
+      if (updated.length > 0)
+        noticeFactoryChange({ factoryId: updated[0].factoryId, runId, kind: 'run' });
+      return updated.length > 0;
+    });
   });
 
 /** The repository's writes of a run's merge approval. */
@@ -87,10 +92,14 @@ export function mergeApprovalOperations() {
               eq(factoryRuns.failureReason, HIGH_RISK_HOLD),
             ),
           )
-          .returning({ id: factoryRuns.id }),
+          .returning({ id: factoryRuns.id, factoryId: factoryRuns.factoryId }),
         storage,
       )
-        .map((rows) => rows.length > 0)
+        .map((rows) => {
+          if (rows.length > 0)
+            noticeFactoryChange({ factoryId: rows[0].factoryId, runId, kind: 'run' });
+          return rows.length > 0;
+        })
         .andThen((written) =>
           // Openspec factory-gate-outcomes: a member got the held commit past risk and merge.
           written

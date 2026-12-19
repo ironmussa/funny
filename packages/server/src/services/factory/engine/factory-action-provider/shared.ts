@@ -15,7 +15,7 @@ import {
   type FactoryRunMetrics,
 } from '@funny/shared/contracts/factory';
 import type { FactoryStageNetworkPolicy } from '@funny/shared/contracts/factory-definition';
-import type { ActionResult, SpawnAgentOpts } from '@funny/workflows/compiler';
+import type { ActionResult, MemberRequest, SpawnAgentOpts } from '@funny/workflows/compiler';
 import { okAsync, type Result, type ResultAsync } from 'neverthrow';
 import { z } from 'zod';
 
@@ -295,10 +295,41 @@ export const refused = (step: string, why: string): ActionResult => ({
   error: `${step} is not available in a factory flow: ${why}`,
 });
 
+/**
+ * What every implementing step's agent is told about findings (openspec
+ * project-orchestrator-tools, D8): fixed here, never in each flow.
+ */
+export const FINDINGS_INSTRUCTION =
+  'If you notice something outside this task that needs work (a bug elsewhere, a flaky ' +
+  'test, debt, a follow-up the task did not ask for), report it with the ' +
+  'funny_factory_report_finding tool instead of fixing it, then keep working on this task. ' +
+  'A finding changes nothing about this run: a person or an orchestrator decides whether ' +
+  'it becomes an issue.';
+
+/** The first prompt of an implementing step's thread: the step's, then the findings instruction. */
+export const firstPrompted = (opts: SpawnAgentOpts): string =>
+  `${prompted(opts)}\n\n${FINDINGS_INSTRUCTION}`;
+
 export function prompted(opts: SpawnAgentOpts): string {
-  return opts.context
+  const withContext = opts.context
     ? `${opts.prompt}\n\nContext from previous step:\n${opts.context}`
     : opts.prompt;
+  return withMemberRequests(withContext, opts.memberRequests ?? []);
+}
+
+/**
+ * A step that handles a rejected gate gets the member's comment as their
+ * restated request (openspec factory-definition-and-measurement, D4). A gate
+ * is answered only from a member's browser session, so the text is the
+ * member's own, never an issue's or a comment's on GitHub.
+ */
+function withMemberRequests(prompt: string, requests: readonly MemberRequest[]): string {
+  if (requests.length === 0) return prompt;
+  const sections = requests.map(
+    (request) =>
+      `A member of the project rejected the gate \`${request.gateId}\` and asked for this:\n${request.text}`,
+  );
+  return `${prompt}\n\n${sections.join('\n\n')}`;
 }
 
 /** The verdicts `wait_ci` reports in its result metadata (`factory-ci-actions.ts`). */

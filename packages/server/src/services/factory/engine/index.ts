@@ -3,11 +3,18 @@
  * factory-module-boundaries): the only file code outside the module imports.
  */
 export { resolveFactoryHost } from './factory-host.js';
+export { liveFindingTools } from './factory-finding-tools.js';
+export { liveRunWakeTools } from './factory-run-wakes.js';
 export {
   AGENT_RUN_CONTROLS,
   isAgentRunControl,
   type AgentRunControl,
   factoryAgentToolsWith,
+  loadThreadRow,
+  ownerToolAccess,
+  threadHasSteerShare,
+  type OwnerToolWords,
+  type ToolThread,
 } from './factory-agent-tools.js';
 export {
   createFactoryApprovalRequestsRepository,

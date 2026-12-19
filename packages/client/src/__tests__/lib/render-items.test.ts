@@ -725,6 +725,33 @@ describe('sandbox error cards (thread-sandboxes)', () => {
   });
 });
 
+describe('board cards (board-artifacts)', () => {
+  test('each board:created event becomes a row where its board was drawn', () => {
+    const messages = [
+      { id: 'u1', role: 'user', content: 'Draw it', timestamp: '2026-12-18T10:00:00.000Z' },
+      { id: 'a1', role: 'assistant', content: 'First', timestamp: '2026-12-18T10:01:00.000Z' },
+      { id: 'a2', role: 'assistant', content: 'Second', timestamp: '2026-12-18T10:03:00.000Z' },
+    ];
+    const board = (id: string, createdAt: string): ThreadEvent => ({
+      id,
+      threadId: 't1',
+      type: 'board:created',
+      data: JSON.stringify({ artifactId: `art-${id}`, title: id }),
+      createdAt,
+    });
+    const items = buildGroupedRenderItems(messages, [
+      board('b2', '2026-12-18T10:04:00.000Z'),
+      board('b1', '2026-12-18T10:02:00.000Z'),
+    ]);
+    expect(
+      items.map((item) =>
+        // oxlint-disable-next-line anti-slop-effect/prefer-effect-match -- plain literal ternary, not an Effect tagged union
+        item.type === 'message' ? item.msg.id : item.type === 'thread-event' ? item.event.id : '',
+      ),
+    ).toEqual(['u1', 'a1', 'b1', 'a2', 'b2']);
+  });
+});
+
 describe('events outside the loaded message window', () => {
   const compaction = (timestamp: string) => ({
     trigger: 'auto' as const,

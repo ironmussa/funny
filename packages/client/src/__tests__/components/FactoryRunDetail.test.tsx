@@ -532,6 +532,31 @@ describe('the step timeline', () => {
     expect(screen.getByTestId('factory-run-detail-timing-0')).toHaveTextContent('triage');
     expect(screen.getByTestId('factory-run-detail-step-merge').dataset.status).toBe('pending');
   });
+
+  // openspec factory-definition-and-measurement, 3.8.
+  test('names the hosts the sandbox refused a step under its network policy', () => {
+    const step = {
+      stepId: 'implement',
+      threadId: 't-impl',
+      provider: 'claude',
+      model: 'sonnet',
+      effort: null,
+      permissionMode: 'autoEdit',
+      allowedTools: null,
+      disallowedTools: null,
+      thread: 'continue' as const,
+    };
+    renderBody(
+      queueRun({
+        state: 'working',
+        flowSteps: ['implement'],
+        stepOptions: [step, { ...step, refusedHosts: ['registry.npmjs.org:443'] }],
+      }),
+    );
+    expect(screen.getByTestId('factory-run-detail-refused-implement')).toHaveTextContent(
+      'implement: the sandbox refused connections to registry.npmjs.org:443',
+    );
+  });
 });
 
 describe('the run search parameter', () => {

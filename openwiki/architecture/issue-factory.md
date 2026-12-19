@@ -84,6 +84,28 @@ events, stopping a flow, poking a factory, splitting a parked run and checking a
 default, `processFactoryEngine`, forwards to the watcher running in this process and answers as
 "not running" when there is none; a test passes its own.
 
+## Change events (openspec factory-change-events)
+
+Every factory row write the browser shows (runs state, findings, gates, approval requests) emits a
+synchronous **change notice** through `services/factory/notices/` (`noticeFactoryChange`), a module
+with no imports and no database. The `notices` module is imported by `runs`, `gates` and `engine`;
+it is the writers' only dependency for the event path.
+
+`engine/factory-change-relay.ts` subscribes at watcher start, coalesces notices per factory within
+a 250 ms window, resolves the factory's owner and project (a 5-minute in-process cache), and sends
+`factory:changed { projectId, runIds | null, kinds }` through `relayToUser` — ids only, never
+content (like `factory:setup_updated`). `runIds` is capped at 100 per event; beyond that
+`runIds: null` and the client marks the whole project stale. On each flush the relay also runs the
+run-wake phase for that factory (`wakeSubscribedThreadsOf`), debounced to once per 5 s. The 60 s
+watcher tick stays as the backstop for wakes.
+
+The client handles the event in `hooks/ws-event-dispatch.ts` → `applyFactoryChanged` in
+`data/factory/queries.ts`, which maps `kinds` to query keys: `run` → run list, queue runs and
+active runs; `gate`, `finding` and `approval` → their own queries for the named runs (or the whole
+project when `runIds` is null) plus the run list. `invalidateQueries` refetches only queries with a
+mounted reader. Fallback polling is 90 s; a reconnect already invalidates everything
+(`data/resync.ts`). Lanes stay on their own poll (3–15 s while one is merging).
+
 ## Pieces
 
 | File                                                        | Role                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                          |
@@ -1197,6 +1219,17 @@ switches: `enabled`, `mode`, pull request comments) and resolves effective value
   so the repository's default applies from the next admitted run. The factory settings screen
   (`ProjectFactoryDefinitionCard.tsx`) shows each field's source and any validation errors.
 
+## Stage environment (`stages.<step>`)
+
+`.funny/factory.yaml` may give a writable step a secret allow-list (`secrets`, applied in
+`resolveThreadSecrets`) and a host allow-list (`network.allow`), sent with the step's agent start
+(`networkPolicy`) and enforced by the runner's sandbox: Claude with `strictAllowlist`, Codex only
+for an empty list; any other case refuses the step (`canEnforceNetworkPolicy`), never starts it
+open (guide: `docs/guides/factory-definition.md`). When the step ends, the hosts the sandbox
+refused it (`refusedConnectionsIn`, `@funny/core/agents`, read from the stored tool results by
+`refusedConnectionsSince`) are recorded on its step options (`refusedHosts`), shown in the run
+panel's Flow tab and by `funny_factory_run`, and appended to a failed step's reason.
+
 ## Declared gates (`approval` steps)
 
 Factory flows may declare `approval` steps before `merge` with deterministic `when` conditions
@@ -1209,6 +1242,35 @@ placed after `merge` or using free-text `when` prose.
 - Only a member's browser session can answer via `factory.answerGate` (`projectProcedure('steer')`,
   never exposed to agent MCP tools), passing `expectedSha` when the gate was opened against a pull
   request head commit.
+- While a gate is open the run stays in flight with the `gate` reason (`waiting at gate <step>:
+  <message>`, `@funny/shared/contracts/factory-run-vocabulary`), listed under Needs a person
+  (`isFactoryRunAtGate`). Answering is not a run control, so a run at a gate offers only `stop`,
+  and `funny_factory_run` lists the open gates (`openGates`: step, visit, message, commit, when it
+  closes) with no way to answer them.
+- The step's output is `{ answer: "approved" | "rejected", comment }`
+  (`<step>.json.answer`, `<step>.json.comment`; the YAML compiler's `approvalEngineNode`). A
+  rejection goes on only when a later step's `when` reads the gate and holds for the rejection;
+  that step (and any agent step that depends on the gate) gets the member's comment in its prompt
+  as their restated request (`SpawnAgentOpts.memberRequests`). With no such step, or when nobody
+  answers within `timeout_ms`, the gate parks the run (`waiting_human`) with `gate-rejected` (the
+  comment) or `gate-timed-out`, which offers retry. Guard the steps after a gate on its answer:
+  an unconditioned step runs after a routed rejection too. Each visit of a loop asks again
+  (`visit`).
+
+```yaml
+- id: confirm-schema
+  depends_on: [review]
+  when: "review.json.verdict = 'pass'"
+  approval: { message: 'The migration drops a column. Approve?' }
+- id: rework
+  depends_on: [confirm-schema]
+  when: "`confirm-schema`.json.answer = 'rejected'"
+  spawn_agent: { prompt: 'Change the migration as the member asked.' }
+- id: merge
+  depends_on: [confirm-schema]
+  when: "`confirm-schema`.json.answer = 'approved'"
+  merge: {}
+```
 
 ## Scorers (`.funny/scorers/<slug>/scorer.md`)
 
@@ -1329,6 +1391,24 @@ did not hold and not only merges. Module `durability` (`services/factory/durabil
   result**: `landing`, `admission` and the merge never import `durability` (`fitness:factory-modules`),
   and a result never reopens, retries or relabels a run, its issue or its pull request. A factory
   the watcher stops ticking (disabled with no work left) stops being checked.
+
+## Run findings (openspec `project-orchestrator-tools`)
+
+The agent implementing a run reports what it noticed outside its ticket (a bug elsewhere, a flaky test, debt, a follow-up) with `funny_factory_report_finding`, listed only to that thread (`canReportFindings` in `runtime/services/thread-context.ts`) and allowed from its own sandbox. The first prompt of every implementing step's thread ends with a fixed paragraph: report, do not fix, keep working (`FINDINGS_INSTRUCTION`, `engine/factory-action-provider/shared.ts`). The server finds the run from the stored thread (`findingReportAccess`, `engine/factory-finding-tools.ts`: a thread the factory started that is among the run's `threadIds`, never a read-only role thread), bounds 10 per run, title 120, detail 2,000 and 10 paths.
+
+- **Store**: `factory_run_findings` (migration 190), written only by `runs/factory-run-findings.ts`. A finding is `open`, `issue_opened` or `dismissed`; claiming, settling, releasing and dismissing are compare-and-sets from the stored state.
+- **Becoming an issue**: `funny_issue_create` with `findingId` claims the open finding, opens the issue with a line naming the run and its pull request, then writes the number. A lost claim answers with the number already there; a failed open releases the claim. One call, so two orchestrators never open two issues for one finding.
+- **Dismissing**: a member on the board (`factory.dismissFinding`, `steer`, audited `factory.finding_dismissed`) or an owner's thread with `funny_factory_dismiss_finding` (a run control's access), with a reason.
+- **Where they show**: the run view an agent reads (`funny_factory_run`, between nonce markers as another agent's report) and the board's run detail (`run-detail/RunFindings.tsx`, `factory.findings`).
+- **No gate reads a finding.** Admission, review, the merge gate, the merge and the run's state never import the store (`factory-findings-no-gate.test.ts` lists who may), so a run with open findings merges as it would without them, and `scripts/factory-gate-audit.ts` is unchanged.
+
+## Run wake (openspec `project-orchestrator-tools`, D7)
+
+A thread follows its owner's factory runs with `funny_factory_subscribe` (`runIds` or every run, `hours` default 24 up to 168, `wakes` default 50 up to 200; subscribing again replaces it; `funny_factory_unsubscribe` ends it). Access is the factory tools' `list` rule; never from a sandbox runner (`data:factory_subscribe` / `_unsubscribe`). One row per thread in `factory_run_wakes` (migration 191), written only by `runs/factory-run-wakes.ts`. The answer lists the covered runs that already wait for a person: only what happens after subscribing wakes the thread.
+
+- **Events, from stored rows** (`engine/factory-run-wake-events.ts`, pure): `factory_runs` keeps no time of a state change, so the subscription keeps each covered run's state key (`live`, `waits:<state>`, `ended:<state>`) and a change to an ended or parked state is an event; a gate opened and a finding reported are events by their time after the subscription's `cursor`.
+- **The `run wakes` tick phase** (`engine/factory-run-wakes.ts`, after the factory's measures): an idle thread (not `running`, `waiting` or `pending`) gets one follow-up listing every event since the last one; a busy thread keeps them for after its turn. The wake is claimed first with a compare-and-set on the stored cursor and wakes left, so several server processes deliver it once, and a failed delivery (runner offline) puts the claim back for the next tick. A subscription past its lifetime or out of wakes gets one last wake saying it ended; an archived thread's ends silently. The phase also releases finding claims older than ten minutes that never got their issue's number.
+- **Delivery**: `postThreadFollowUp` on the owner's own runner, as a thread-message delivery with `source: 'factory'`: saved with the `factory` author (shown "From the factory", never as the owner's typing), queued while a turn is open, never a shell escape, slash command or answer to a question. The browser route refuses the field (`refuseForgedThreadMessage`). The text is a server template: run ids, issue numbers, states and kinds, never issue text.
 
 ## Gate outcomes (harness audit)
 

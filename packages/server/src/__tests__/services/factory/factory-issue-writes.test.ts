@@ -1,0 +1,191 @@
+/**
+ * The issue reads and writes an agent's issue tools use (openspec
+ * project-orchestrator-tools), over a fake GitHub REST: a listing pages and
+ * leaves pull requests out, labels change several at once, blockers are
+ * written by the blocker's REST id, issue text carries each author's role,
+ * and a refusal reaches the port as its kind.
+ */
+import { describe, expect, test } from 'bun:test';
+
+import { createRepoGithub } from '@funny/core/github-app';
+import { okAsync } from 'neverthrow';
+
+import { toHostCallError } from '../../../services/factory/github/factory-host-errors.js';
+import { authorRoleOf } from '../../../services/factory/github/factory-issue-writes.js';
+import { createFactoryRepoReads } from '../../../services/factory/github/factory-repo-reads.js';
+import { fakeFetch } from '../../helpers/builders-services.js';
+
+interface Call {
+  method: string;
+  path: string;
+  body?: unknown;
+}
+
+/** A GitHub that answers `routes` (keyed `METHOD path`) and 404 for anything else. */
+function githubOver(routes: Record<string, unknown | { status: number; body?: unknown }>) {
+  const calls: Call[] = [];
+  const fetchImpl = fakeFetch(async (url, init) => {
+    const method = init?.method ?? 'GET';
+    const path = url.replace('https://api.github.com', '');
+    const body = init?.body ? JSON.parse(String(init.body)) : undefined;
+    calls.push({ method, path, ...(body !== undefined && { body }) });
+    const key = `${method} ${path}`;
+    if (!(key in routes)) return new Response('{"message":"Not Found"}', { status: 404 });
+    const answer = routes[key];
+    if (answer && typeof answer === 'object' && 'status' in answer) {
+      const { status, body: payload } = answer as { status: number; body?: unknown };
+      return new Response(JSON.stringify(payload ?? {}), { status });
+    }
+    return new Response(JSON.stringify(answer ?? {}), { status: 200 });
+  });
+  const github = createRepoGithub({ tokenFor: () => okAsync('tok'), fetch: fetchImpl });
+  return { reads: createFactoryRepoReads('o/r', github), calls };
+}
+
+const listed = (number: number, extra: Record<string, unknown> = {}) => ({
+  number,
+  title: `Issue ${number}`,
+  html_url: `https://github.com/o/r/issues/${number}`,
+  state: 'open',
+  updated_at: '2026-12-01T00:00:00Z',
+  labels: [{ name: 'bug' }],
+  assignees: [{ login: 'ana' }],
+  ...extra,
+});
+
+describe('issue listing', () => {
+  test('lists issues newest update first, leaves pull requests out and pages by cursor', async () => {
+    const { reads, calls } = githubOver({
+      'GET /repos/o/r/issues?state=open&sort=updated&direction=desc&per_page=2&page=1&labels=bug': [
+        listed(12),
+        listed(13, { pull_request: {} }),
+      ],
+      'GET /repos/o/r/issues?state=open&sort=updated&direction=desc&per_page=2&page=2&labels=bug': [
+        listed(9),
+      ],
+    });
+
+    const first = (
+      await reads.listIssues({ state: 'open', labels: ['bug'], limit: 2 })
+    )._unsafeUnwrap();
+    expect(first.issues).toEqual([
+      {
+        number: 12,
+        title: 'Issue 12',
+        url: 'https://github.com/o/r/issues/12',
+        state: 'open',
+        labels: ['bug'],
+        assignees: ['ana'],
+        updatedAt: '2026-12-01T00:00:00Z',
+      },
+    ]);
+    // A page GitHub filled counts as full even when pull requests were dropped from it.
+    expect(first.nextCursor).toBe('2');
+
+    const second = (
+      await reads.listIssues({ state: 'open', labels: ['bug'], limit: 2, cursor: '2' })
+    )._unsafeUnwrap();
+    expect(second.issues.map((i) => i.number)).toEqual([9]);
+    expect(second.nextCursor).toBeNull();
+    expect(calls).toHaveLength(2);
+  });
+
+  test('a page is never larger than GitHub allows', async () => {
+    const { reads, calls } = githubOver({});
+    await reads.listIssues({ state: 'all', limit: 500 });
+    expect(calls[0]?.path).toContain('per_page=100');
+  });
+});
+
+describe('issue text', () => {
+  test("carries the role of the issue's author and of each comment's", async () => {
+    const { reads } = githubOver({
+      'GET /repos/o/r/issues/7': {
+        title: 'Broken',
+        body: 'steps',
+        user: { login: 'stranger' },
+        author_association: 'NONE',
+      },
+      'GET /repos/o/r/issues/7/comments?per_page=100': [
+        { body: 'confirmed', user: { login: 'ana' }, author_association: 'COLLABORATOR' },
+        { body: 'me too', user: { login: 'bob' }, author_association: 'CONTRIBUTOR' },
+        { body: 'old', user: { login: 'eve' } },
+      ],
+    });
+    const text = (await reads.issueText(7))._unsafeUnwrap();
+    expect(text.author).toEqual({ login: 'stranger', role: 'other' });
+    expect(text.comments.map((c) => c.role)).toEqual(['writer', 'other', 'unknown']);
+  });
+
+  test('owner, member and collaborator write; every other association does not', () => {
+    expect(['OWNER', 'MEMBER', 'COLLABORATOR'].map(authorRoleOf)).toEqual([
+      'writer',
+      'writer',
+      'writer',
+    ]);
+    expect(['CONTRIBUTOR', 'FIRST_TIME_CONTRIBUTOR', 'NONE'].map(authorRoleOf)).toEqual([
+      'other',
+      'other',
+      'other',
+    ]);
+    expect(authorRoleOf(undefined)).toBe('unknown');
+  });
+});
+
+describe('issue writes', () => {
+  test('labels are taken off one by one (a missing one is fine) and put on at once', async () => {
+    const { reads, calls } = githubOver({
+      'DELETE /repos/o/r/issues/4/labels/needs-triage': [],
+      'POST /repos/o/r/issues/4/labels': [],
+    });
+    const result = await reads.editLabels(4, {
+      add: ['bug', 'p1'],
+      remove: ['needs-triage', 'absent label'],
+    });
+    expect(result.isOk()).toBe(true);
+    expect(calls).toEqual([
+      { method: 'DELETE', path: '/repos/o/r/issues/4/labels/needs-triage' },
+      { method: 'DELETE', path: '/repos/o/r/issues/4/labels/absent%20label' },
+      { method: 'POST', path: '/repos/o/r/issues/4/labels', body: { labels: ['bug', 'p1'] } },
+    ]);
+  });
+
+  test('reopening sets the state to open', async () => {
+    const { reads, calls } = githubOver({ 'PATCH /repos/o/r/issues/4': {} });
+    expect((await reads.reopenIssue(4)).isOk()).toBe(true);
+    expect(calls).toEqual([
+      { method: 'PATCH', path: '/repos/o/r/issues/4', body: { state: 'open' } },
+    ]);
+  });
+
+  test("a blocker is added and removed by the blocker's REST id", async () => {
+    const { reads, calls } = githubOver({
+      'GET /repos/o/r/issues/10': { id: 5010 },
+      'POST /repos/o/r/issues/13/dependencies/blocked_by': {},
+      'DELETE /repos/o/r/issues/13/dependencies/blocked_by/5010': {},
+    });
+    expect((await reads.addBlocker(13, 10)).isOk()).toBe(true);
+    expect((await reads.removeBlocker(13, 10)).isOk()).toBe(true);
+    expect(calls.filter((c) => c.method !== 'GET')).toEqual([
+      {
+        method: 'POST',
+        path: '/repos/o/r/issues/13/dependencies/blocked_by',
+        body: { issue_id: 5010 },
+      },
+      { method: 'DELETE', path: '/repos/o/r/issues/13/dependencies/blocked_by/5010' },
+    ]);
+  });
+
+  test("a refusal reaches the port as its kind, never GitHub's status", async () => {
+    const { reads } = githubOver({
+      'PATCH /repos/o/r/issues/4': { status: 403, body: { message: 'Resource not accessible' } },
+      'POST /repos/o/r/issues': { status: 422, body: { message: 'Validation Failed' } },
+    });
+    const forbidden = await reads.reopenIssue(4);
+    expect(toHostCallError(forbidden._unsafeUnwrapErr()).kind).toBe('forbidden');
+    const invalid = await reads.createIssue({ title: '', body: '' });
+    expect(toHostCallError(invalid._unsafeUnwrapErr()).kind).toBe('invalid');
+    const missing = await reads.addBlocker(13, 999);
+    expect(toHostCallError(missing._unsafeUnwrapErr()).kind).toBe('not-found');
+  });
+});

@@ -13,7 +13,10 @@ import type {
   PermissionMode,
   ImageAttachment,
 } from '@funny/shared';
-import { threadAuthor, type ThreadMessageDelivery } from '@funny/shared/contracts/thread-messages';
+import {
+  deliveryAuthor,
+  type ThreadMessageDelivery,
+} from '@funny/shared/contracts/thread-messages';
 import { errorMessage } from '@funny/shared/errors';
 import { parseStoredJson } from '@funny/shared/json-validation';
 import { DEFAULT_MODEL, DEFAULT_PROVIDER, DEFAULT_FOLLOW_UP_MODE } from '@funny/shared/models';
@@ -57,7 +60,7 @@ import {
   releaseStagedUploadsOnSuccess,
   withStagedUploads,
 } from './helpers.js';
-import { isRewinding } from './rewind-claims.js';
+import { refuseWhileRewinding } from './rewind-claims.js';
 import {
   executeShellEscape,
   extractShellEscapeCommand,
@@ -150,9 +153,7 @@ async function sendMessageImpl(rawParams: SendMessageParams): Promise<SendMessag
   invalidateThreadCache(rawParams.threadId);
   const thread = await tm.getThread(rawParams.threadId);
   if (!thread) throw new ThreadServiceError('Thread not found', 404);
-  if (isRewinding(rawParams.threadId)) {
-    throw new ThreadServiceError('The thread is being rewound; send the message after it', 409);
-  }
+  refuseWhileRewinding(rawParams.threadId);
 
   log.info('sendMessage called', {
     namespace: 'thread-service',
@@ -556,7 +557,7 @@ async function isLatestThreadMessage(
   const latest = messages[0];
   return (
     latest?.role === 'user' &&
-    latest.author === threadAuthor(threadMessage.fromThreadId) &&
+    latest.author === deliveryAuthor(threadMessage) &&
     latest.content === content
   );
 }
@@ -801,7 +802,7 @@ async function persistFollowUpMessage(
   if (params.threadMessage) {
     // A retry after a failed launch finds its row already saved: reuse it.
     if (await isLatestThreadMessage(params.threadId, params.threadMessage, msg.content)) return;
-    const author = threadAuthor(params.threadMessage.fromThreadId);
+    const author = deliveryAuthor(params.threadMessage);
     const messageId = await tm.insertMessage({
       threadId: params.threadId,
       role: 'user',

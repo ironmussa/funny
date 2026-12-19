@@ -16,6 +16,7 @@ import {
   type ToolThread,
 } from '../../../services/factory/engine/factory-agent-tools.js';
 import { createFactoryApprovalRequestsRepository } from '../../../services/factory/engine/factory-approval-requests.js';
+import { createFactoryGatesRepository } from '../../../services/factory/gates/index.js';
 import {
   createFactoryRunsRepository,
   type FactoryRunView,
@@ -391,6 +392,52 @@ describe('factory agent tools', () => {
     });
     expect(world.historyAsked).toEqual([{ userId: 'alice', projectId: 'p1', issueNumber: 7 }]);
     expect(world.controls).toEqual([]);
+  });
+
+  // openspec factory-definition-and-measurement, 4.8: an agent sees an open gate, never answers it.
+  test('reads the open gates of a run, with no control that answers them', async () => {
+    const run = await seedRun(F.alice, 7, 'reviewing');
+    const gates = createFactoryGatesRepository();
+    (
+      await gates.open({
+        runId: run.id,
+        stepId: 'confirm-schema',
+        message: 'Approve the\nmigration?',
+        headSha: 'a'.repeat(40),
+      })
+    )._unsafeUnwrap();
+    const answered = (
+      await gates.open({ runId: run.id, stepId: 'earlier', message: 'Done already' })
+    )._unsafeUnwrap();
+    (
+      await gates.answer({
+        gateId: answered.id,
+        runId: run.id,
+        decision: 'approved',
+        userId: 'alice',
+      })
+    )._unsafeUnwrap();
+    await runs.update(run.id, { failureReason: 'waiting at gate confirm-schema: Approve?' });
+
+    const got = (await tools().getRun(from(), run.id))._unsafeUnwrap();
+    expect(got.openGates).toEqual([
+      expect.objectContaining({
+        stepId: 'confirm-schema',
+        visit: '1',
+        message: 'Approve the migration?',
+        headSha: 'a'.repeat(40),
+        expiresAt: null,
+      }),
+    ]);
+    expect(got.reasonKind).toBe('gate');
+    expect(got.controls).toEqual(['stop']);
+    expect(isAgentRunControl('answer-gate')).toBe(false);
+    expect(isAgentRunControl('approve')).toBe(false);
+  });
+
+  test('a run without gates reads none', async () => {
+    const run = await seedRun(F.alice, 8, 'working');
+    expect((await tools().getRun(from(), run.id))._unsafeUnwrap().openGates).toEqual([]);
   });
 
   test("a steer-shared thread may read a run; another factory's run is not found", async () => {

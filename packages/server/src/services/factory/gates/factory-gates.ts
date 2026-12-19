@@ -27,7 +27,24 @@ import { and, asc, eq, isNotNull, lte } from 'drizzle-orm';
 import { errAsync, okAsync, ResultAsync } from 'neverthrow';
 
 import { db } from '../../../db/index.js';
-import { factoryGateAnswers } from '../../../db/schema.js';
+import { factoryGateAnswers, factoryRuns } from '../../../db/schema.js';
+import { noticeFactoryChange } from '../notices/index.js';
+
+/** Look up the factoryId for a runId (gates don't store it). */
+async function factoryIdOf(runId: string): Promise<string | null> {
+  const [row] = await db
+    .select({ factoryId: factoryRuns.factoryId })
+    .from(factoryRuns)
+    .where(eq(factoryRuns.id, runId))
+    .limit(1);
+  return row?.factoryId ?? null;
+}
+
+function noticeGateChange(runId: string): void {
+  void factoryIdOf(runId).then((fid) => {
+    if (fid) noticeFactoryChange({ factoryId: fid, runId, kind: 'gate' });
+  });
+}
 
 const FACTORY_GATE_TRANSITIONS = {
   approve: { from: 'open' as const, to: 'approved' as const },
@@ -149,13 +166,15 @@ export function createFactoryGatesRepository(deps: FactoryGatesDeps = {}) {
           storage,
         )
           .andThen(() => findByStep(input.runId, input.stepId, visit))
-          .andThen((stored) =>
-            stored
-              ? okAsync(stored)
-              : errAsync<FactoryGateAnswer, FactoryGateError>(
-                  storage(new Error('Failed to read opened gate')),
-                ),
-          );
+          .andThen((stored) => {
+            if (!stored) {
+              return errAsync<FactoryGateAnswer, FactoryGateError>(
+                storage(new Error('Failed to read opened gate')),
+              );
+            }
+            noticeGateChange(input.runId);
+            return okAsync(stored);
+          });
       });
     },
 
@@ -210,6 +229,7 @@ export function createFactoryGatesRepository(deps: FactoryGatesDeps = {}) {
             .returning({ id: factoryGateAnswers.id }),
           storage,
         ).andThen((updated) => {
+          if (updated.length > 0) noticeGateChange(input.runId);
           if (updated.length === 0) {
             return findById(gate.id).andThen((current) =>
               errAsync<FactoryGateAnswer, FactoryGateError>({
@@ -247,7 +267,11 @@ export function createFactoryGatesRepository(deps: FactoryGatesDeps = {}) {
           )
           .returning(),
         storage,
-      ).map((rows) => rows.map(toView));
+      ).map((rows) => {
+        const views = rows.map(toView);
+        for (const view of views) noticeGateChange(view.runId);
+        return views;
+      });
     },
 
     listForRun(runId: string): ResultAsync<FactoryGateAnswer[], FactoryGateError> {

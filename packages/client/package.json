@@ -23,6 +23,7 @@
     "@base-ui/react": "^1.9.0",
     "@bruits/satteri-wasm32-wasi": "file:vendor/satteri-wasm32-wasi",
     "@chenglou/pretext": "^0.0.8",
+    "@dev.fast/canvas": "0.6.0",
     "@fontsource-variable/cascadia-code": "^5.3.0",
     "@fontsource-variable/fira-code": "^5.3.0",
     "@fontsource-variable/ibm-plex-sans": "^5.3.0",

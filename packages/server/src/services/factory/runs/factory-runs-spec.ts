@@ -21,6 +21,7 @@ import { okAsync, ResultAsync } from 'neverthrow';
 
 import { db } from '../../../db/index.js';
 import { factoryRuns } from '../../../db/schema.js';
+import { noticeFactoryChange } from '../notices/index.js';
 import {
   parseRunSpec as parse,
   parseTriage,
@@ -68,9 +69,12 @@ function writeIfSpecIs(
       .where(
         and(eq(factoryRuns.id, runId), inArray(factoryRuns.state, [...from]), storedSpecIs(raw)),
       )
-      .returning({ id: factoryRuns.id }),
+      .returning({ id: factoryRuns.id, factoryId: factoryRuns.factoryId }),
     storage,
-  ).map((rows) => rows.length > 0);
+  ).map((rows) => {
+    if (rows.length > 0) noticeFactoryChange({ factoryId: rows[0].factoryId, runId, kind: 'run' });
+    return rows.length > 0;
+  });
 }
 
 /** The repository's writes of the spec stage. */

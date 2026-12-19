@@ -18,6 +18,7 @@ import {
 } from '@/data/threads/loaders';
 import { api } from '@/lib/api';
 import { removeContextUsage } from '@/lib/context-usage-storage';
+import { threadLoadCommits } from '@/lib/thread-load-commit-telemetry';
 import { THREAD_MESSAGE_PAGE_SIZE } from '@/lib/thread-message-page';
 import { loadThreadScrollFetchOptions } from '@/lib/thread-scroll-position';
 
@@ -108,6 +109,7 @@ function landLiveThread(
   seedQueueSummary(threadId, queuedCount ?? 0, queuedNextMessage);
   settlePreSendStateFromFetch(thread.id, thread.status);
   timeThreadApply('adopt', 'live', messageCount, () => adoptThreadDetail(thread));
+  threadLoadCommits.published(threadId, 'live', 'urgent', messageCount);
   timeThreadApply('publish', 'live', messageCount, () =>
     set((state) => mutations.setThreadData(state, threadId, hydrated)),
   );

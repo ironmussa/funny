@@ -74,6 +74,28 @@ import { resolveThreadCwd } from './thread-context.js';
 import { threadEventBus } from './thread-event-bus.js';
 import { wsBroker } from './ws-broker.js';
 
+/**
+ * @domain subdomain: Jobs
+ * @domain subdomain-type: supporting
+ * @domain type: app-service
+ * @domain layer: application
+ * @domain depends: RuntimeServiceProvider, ThreadMessaging, WSBroker
+ *
+ * Agent jobs — funny-owned detached background processes launched via the
+ * `funny_run_command` tool.
+ *
+ * The process is launched with Node's `detached: true` (the session-leader /
+ * setsid equivalent) + `unref()` + stdio closed, so it leaves the agent/runner
+ * process subtree and is reparented to init — surviving turn end, harness
+ * reaping, and runner restart. Output goes to a logfile; a wrapper writes
+ * `EXIT=$?` to an exitfile on completion.
+ *
+ * Status is re-derived (NOT held as a child handle) from the exitfile + pid
+ * liveness, so it survives a runner restart. The same heartbeat cadence as the
+ * watcher scanner polls running jobs and wakes the agent on completion, and
+ * while a job runs when it has something to report (`job-check-in.ts`).
+ */
+
 const HEARTBEAT_MS = 5_000;
 const MAX_LOG_READ_BYTES = 128 * 1024;
 /** The most output one report reads, and the lines of it the agent is shown. */

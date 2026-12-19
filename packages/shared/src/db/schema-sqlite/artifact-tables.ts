@@ -1,6 +1,6 @@
 // ── Artifacts (openspec form-artifacts) ────────────────────────
 // Re-exported from `../schema.sqlite.js`.
-import { index, primaryKey, sqliteTable, text } from 'drizzle-orm/sqlite-core';
+import { index, integer, primaryKey, sqliteTable, text } from 'drizzle-orm/sqlite-core';
 
 // Dialect mirror: schema.pg.ts and schema.sqlite.ts must declare the same columns.
 // fallow-ignore-next-line code-duplication
@@ -18,6 +18,10 @@ export const artifacts = sqliteTable(
     /** JSON, validated by the type's content schema. */
     content: text('content').notNull(),
     createdAt: text('created_at').notNull(),
+    /** Bumped by each accepted edit of a board (compare-and-set); 1 for a form. */
+    version: integer('version').notNull().default(1),
+    /** JSON summary of the edit that made `version`, for the canvas to animate. */
+    lastEdit: text('last_edit'),
   },
   (t) => [index('idx_artifacts_user_created').on(t.userId, t.createdAt)],
 );

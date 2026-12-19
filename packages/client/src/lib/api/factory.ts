@@ -9,6 +9,7 @@ import type {
   SubmitFactoryIssuesInput,
 } from '@funny/shared/contracts/factory';
 import type { FactoryDefinableField } from '@funny/shared/contracts/factory-definition';
+import type { DismissFindingInput } from '@funny/shared/contracts/factory-findings';
 import type { AnswerFactoryGateInput } from '@funny/shared/contracts/factory-gates';
 import type { SetFactoryLaneBranchesInput } from '@funny/shared/contracts/factory-lane-branches';
 import type { FactoryOutcomePeriod } from '@funny/shared/contracts/factory-outcome-periods';
@@ -54,6 +55,9 @@ export const factoryApi = {
   dropOverride: (projectId: string, field: FactoryDefinableField) =>
     trpcCall(() => procedures.dropOverride.mutate({ projectId, field })),
   listRuns: (projectId: string) => trpcCall(() => procedures.runs.query({ projectId })),
+  /** The run list unless it is still `version` (then `runs: null`). */
+  listRunsSince: (projectId: string, version?: string) =>
+    trpcCall(() => procedures.runsSince.query({ projectId, version })),
   getOutcomes: (projectId: string, selection: FactoryOutcomesSelection) =>
     trpcCall(() => procedures.outcomes.query({ projectId, ...selection })),
   getOutcomeSeries: (projectId: string, period: FactoryOutcomePeriod, count: number) =>
@@ -62,6 +66,10 @@ export const factoryApi = {
     trpcCall(() => procedures.gates.query({ projectId, runId })),
   answerGate: (input: AnswerFactoryGateInput) =>
     trpcCall(() => procedures.answerGate.mutate(input)),
+  listFindings: (projectId: string, runId: string) =>
+    trpcCall(() => procedures.findings.query({ projectId, runId })),
+  dismissFinding: (input: DismissFindingInput) =>
+    trpcCall(() => procedures.dismissFinding.mutate(input)),
   listActiveRuns: () => trpcCall(() => procedures.activeRuns.query()),
   listQueueRuns: () => trpcCall(() => procedures.queueRuns.query()),
   listQueueLanes: () => trpcCall(() => procedures.queueLanes.query()),

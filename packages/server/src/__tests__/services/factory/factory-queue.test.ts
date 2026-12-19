@@ -87,6 +87,9 @@ function fakeGithub(script: Script = {}): FakeGithub {
       port.opened.push({ ownerId: reader.ownerId, ...issue });
       return okAsync({ number: 77, url: 'https://github.com/o/r/issues/77' });
     },
+    listIssues: () => okAsync({ issues: [], nextCursor: null }),
+    editLabels: () => okAsync(undefined),
+    reopenIssue: () => okAsync(undefined),
     resolveRepo: async () => (script.noRepo ? null : 'o/r'),
     // SAFETY: a send reads only whether a branch exists.
     laneBranches: () =>
@@ -123,6 +126,8 @@ function fakeGithub(script: Script = {}): FakeGithub {
               ? errAsync({ kind: 'transient' as const, message: 'GitHub answered 500' })
               : okAsync(blockers);
           },
+          addBlocker: () => okAsync(undefined),
+          removeBlocker: () => okAsync(undefined),
         },
     listDefaultBranchDir: () => okAsync(script.repoFlows ?? []),
     readDefaultBranchFile: (_reader: unknown, path: string) =>

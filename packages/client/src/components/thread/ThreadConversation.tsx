@@ -26,6 +26,7 @@ import { useQueuedCount } from '@/data/queue/hooks';
 import type { PromptSelection } from '@/hooks/prompt-input-types';
 import { useImageLightbox } from '@/hooks/use-image-lightbox';
 import { useKnownMessageIds } from '@/hooks/use-known-message-ids';
+import { useThreadLoadCommitTelemetry } from '@/hooks/use-thread-load-commit-telemetry';
 import { useTodoSnapshotIndex } from '@/hooks/use-todo-panel';
 import { sessionChangesFromEvents } from '@/lib/session-changes-from-events';
 import {
@@ -126,6 +127,9 @@ export function ThreadConversation({
     activeThread?.id,
     activeThread?.status,
   );
+
+  // How long a fetched thread took to commit here after it landed in the store.
+  useThreadLoadCommitTelemetry(activeThread?.id, stableMessages);
 
   // Track which message/tool-call IDs existed when the thread was loaded.
   const knownIds = useKnownMessageIds(activeThread?.id, stableMessages);

@@ -98,4 +98,66 @@ export const FACTORY_DATA_HANDLERS = {
       ? { type, ...sent.value }
       : { type, error: sent.error.kind, message: sent.error.message };
   },
+  // What the thread implementing a run noticed outside its ticket
+  // (funny_factory_report_finding); the run comes from the thread's row.
+  'data:factory_report_finding': async ({ runnerId, ownerId, input }) => {
+    const type = 'data:factory_report_finding_response' as const;
+    const { liveFindingTools } = await import('./factory/engine/index.js');
+    const reported = await liveFindingTools().report(
+      { threadId: input.threadId, runnerId, runnerOwnerId: ownerId },
+      { kind: input.kind, title: input.title, detail: input.detail, paths: input.paths },
+    );
+    return reported.isOk()
+      ? { type, finding: reported.value }
+      : { type, error: reported.error.kind, message: reported.error.message };
+  },
+  'data:factory_dismiss_finding': async ({ runnerId, ownerId, input }) => {
+    const type = 'data:factory_dismiss_finding_response' as const;
+    const reason = input.reason.trim();
+    if (!reason || reason.length > 300) {
+      return {
+        type,
+        error: 'refused',
+        message: 'A dismissal needs a reason of 1 to 300 characters.',
+      };
+    }
+    const { liveFindingTools } = await import('./factory/engine/index.js');
+    const dismissed = await liveFindingTools().dismissByAgent(
+      { threadId: input.threadId, runnerId, runnerOwnerId: ownerId },
+      input.findingId,
+      reason,
+    );
+    return dismissed.isOk()
+      ? { type, finding: dismissed.value }
+      : { type, error: dismissed.error.kind, message: dismissed.error.message };
+  },
+  // The thread follows its owner's runs (funny_factory_subscribe): the
+  // watcher's tick wakes it with their events.
+  'data:factory_subscribe': async ({ runnerId, ownerId, input }) => {
+    const type = 'data:factory_subscribe_response' as const;
+    const { liveRunWakeTools } = await import('./factory/engine/index.js');
+    const subscribed = await (
+      await liveRunWakeTools()
+    ).subscribe(
+      { threadId: input.threadId, runnerId, runnerOwnerId: ownerId },
+      {
+        ...(input.runIds.length > 0 && { runIds: input.runIds }),
+        ...(input.hours > 0 && { hours: input.hours }),
+        ...(input.wakes > 0 && { wakes: input.wakes }),
+      },
+    );
+    return subscribed.isOk()
+      ? { type, ...subscribed.value }
+      : { type, error: subscribed.error.kind, message: subscribed.error.message };
+  },
+  'data:factory_unsubscribe': async ({ runnerId, ownerId, input }) => {
+    const type = 'data:factory_unsubscribe_response' as const;
+    const { liveRunWakeTools } = await import('./factory/engine/index.js');
+    const ended = await (
+      await liveRunWakeTools()
+    ).unsubscribe({ threadId: input.threadId, runnerId, runnerOwnerId: ownerId });
+    return ended.isOk()
+      ? { type, ...ended.value }
+      : { type, error: ended.error.kind, message: ended.error.message };
+  },
 } satisfies Partial<DataOperationHandlers>;

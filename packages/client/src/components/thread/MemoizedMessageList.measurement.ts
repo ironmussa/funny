@@ -131,6 +131,8 @@ function estimateMessageHeight(
 /** Cards of thread events: one line, or the taller error and worktree cards. */
 function threadEventHeight(type: string): number {
   if (type === 'worktree:created') return 140;
+  // A board's header and its canvas (BoardEventCard).
+  if (type === 'board:created') return 500;
   return type === 'sandbox:error' ? 80 : 32;
 }
 

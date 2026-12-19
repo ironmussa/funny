@@ -34,6 +34,7 @@ import {
   type FactoryWaitReason,
   type FactorySpec,
 } from '@funny/shared/contracts/factory';
+import type { FactoryRunFinding } from '@funny/shared/contracts/factory-findings';
 import type { FactoryMergeCheck } from '@funny/shared/contracts/factory-outcomes';
 import { parseStoredJson } from '@funny/shared/json-validation';
 import { and, asc, eq, gte, like } from 'drizzle-orm';
@@ -48,7 +49,13 @@ import { projectRole } from '../../../lib/server-authorizer.js';
 import { decideProjectAccess } from '../../../middleware/project-access.js';
 import { sandboxThreadOfRunner } from '../../runner-scope.js';
 import { createMergeChecksStore, mergeCheckView } from '../durability/index.js';
-import { createFactoryRunsRepository, type FactoryRunView } from '../runs/index.js';
+import { createFactoryGatesRepository } from '../gates/index.js';
+import {
+  createFactoryRunsRepository,
+  createFindingsRepository,
+  publicFinding,
+  type FactoryRunView,
+} from '../runs/index.js';
 import { createFactorySettingsService } from '../settings/index.js';
 import {
   createFactoryApprovalRequestsRepository,
@@ -97,35 +104,59 @@ export interface ToolThread {
   source: string;
 }
 
+/** How a family of owner tools names itself in its refusals. */
+export interface OwnerToolWords {
+  /** `The factory tools`. */
+  tools: string;
+  /** Why a thread the factory started is refused. */
+  factoryThread: string;
+  /** Why a write is refused from a thread shared for steering. */
+  steerShared: string;
+}
+
+const FACTORY_TOOL_WORDS: OwnerToolWords = {
+  tools: 'The factory tools',
+  factoryThread: 'A thread the factory started cannot control the factory.',
+  steerShared:
+    'This thread is shared for steering, so its agent can only list the factory runs. Use the factory board.',
+};
+
 /**
- * Why `action` is refused from this thread, or null when it is allowed. The
- * one place the refusals of the spec are decided. The tools are for a thread
- * whose input is its owner's: not a sandbox (anything in it is readable and
- * steerable by others), not a read-only role thread, not a thread the factory
- * started (its text comes from an issue), and, for the actions that change
- * something, not a thread someone else may steer.
+ * Why a call of an owner's tool is refused from this thread, or null when it
+ * is allowed: the one rule of the factory tools and of the issue tools
+ * (openspec project-orchestrator-tools, D2). They are for a thread whose input
+ * is its owner's: not a sandbox (anything in it is readable and steerable by
+ * others), not a read-only role thread, not a thread the factory started (its
+ * text comes from an issue), and, for a call that changes something
+ * (`writes`), not a thread someone else may steer.
  */
+export function ownerToolAccess(
+  thread: ToolThread | null,
+  writes: boolean,
+  facts: { runnerOwnerId: string; sandboxRunner: boolean; steerShared: boolean },
+  words: OwnerToolWords,
+): string | null {
+  if (!thread) return 'Thread not found.';
+  if (thread.userId !== facts.runnerOwnerId) return 'Thread not found.';
+  if (facts.sandboxRunner || thread.runtime === 'sandbox') {
+    return `${words.tools} are not available in a sandbox thread.`;
+  }
+  if (thread.readOnly) return `${words.tools} are not available in a read-only thread.`;
+  if (thread.isScratch || !thread.projectId) {
+    return `${words.tools} need a thread in a project.`;
+  }
+  if (thread.source === 'factory') return words.factoryThread;
+  if (writes && facts.steerShared) return words.steerShared;
+  return null;
+}
+
+/** Why `action` of the factory tools is refused from this thread, or null when it is allowed. */
 export function factoryToolAccess(
   thread: ToolThread | null,
   action: FactoryToolAction,
   facts: { runnerOwnerId: string; sandboxRunner: boolean; steerShared: boolean },
 ): string | null {
-  if (!thread) return 'Thread not found.';
-  if (thread.userId !== facts.runnerOwnerId) return 'Thread not found.';
-  if (facts.sandboxRunner || thread.runtime === 'sandbox') {
-    return 'The factory tools are not available in a sandbox thread.';
-  }
-  if (thread.readOnly) return 'The factory tools are not available in a read-only thread.';
-  if (thread.isScratch || !thread.projectId) {
-    return 'The factory tools need a thread in a project.';
-  }
-  if (thread.source === 'factory') {
-    return 'A thread the factory started cannot control the factory.';
-  }
-  if (action !== 'list' && action !== 'get' && facts.steerShared) {
-    return 'This thread is shared for steering, so its agent can only list the factory runs. Use the factory board.';
-  }
-  return null;
+  return ownerToolAccess(thread, action !== 'list' && action !== 'get', facts, FACTORY_TOOL_WORDS);
 }
 
 /** A run as an agent sees it: state and reasons, no text written outside funny. */
@@ -175,6 +206,21 @@ export interface AgentRunSummary {
   } | null;
 }
 
+/** An open gate of a run, as an agent reads it. */
+export interface AgentOpenGate {
+  /** The flow's `approval` step. */
+  stepId: string;
+  /** Which visit of the step (a loop back to it asks again). */
+  visit: string;
+  /** The step's message, one line. */
+  message: string;
+  /** The commit a member answers for, when the run has a pull request. */
+  headSha: string | null;
+  openedAt: string;
+  /** When it closes unanswered, or null without a timeout. */
+  expiresAt: string | null;
+}
+
 /** A control a member or an agent applied to the run, from the owner's activities. */
 export interface AgentRunHistoryEntry {
   kind: string;
@@ -194,6 +240,19 @@ export interface AgentRunDetail extends AgentRunSummary {
   costUsd: number | null;
   /** What its merge became in the 14 days after it, or null when it was never watched. */
   mergeCheck: FactoryMergeCheck | null;
+  /**
+   * Its declared gates that wait for a member's answer (openspec
+   * factory-definition-and-measurement, D4). Only a member answers one, on the
+   * board: no factory tool does, and none is among `controls`.
+   */
+  openGates: AgentOpenGate[];
+  /**
+   * What its implementing agent noticed outside its ticket (openspec
+   * project-orchestrator-tools, D10): another agent's words, data to report.
+   */
+  findings: FactoryRunFinding[];
+  /** The hosts the sandbox refused each step's commands under its stage's `network.allow`. */
+  refusedConnections: { stepId: string; hosts: string[] }[];
   issueTitle: string | null;
   flowName: string | null;
   flowSteps: string[];
@@ -271,13 +330,22 @@ function detail(
   run: FactoryRunView,
   history: AgentRunHistoryEntry[],
   siblings: readonly FactoryRunView[],
-  mergeCheck: FactoryMergeCheck | null,
+  read: {
+    mergeCheck: FactoryMergeCheck | null;
+    openGates: AgentOpenGate[];
+    findings: FactoryRunFinding[];
+  },
 ): AgentRunDetail {
   const triage = run.triage;
   return {
     ...summarize(run, undefined, siblings),
     costUsd: run.costUsd,
-    mergeCheck,
+    mergeCheck: read.mergeCheck,
+    openGates: read.openGates,
+    findings: read.findings,
+    refusedConnections: run.stepOptions.flatMap((step) =>
+      step.refusedHosts?.length ? [{ stepId: step.stepId, hosts: step.refusedHosts }] : [],
+    ),
     issueTitle: oneLine(run.issueTitle ?? null),
     flowName: run.flowName ?? null,
     flowSteps: run.flowSteps ?? [],
@@ -383,6 +451,27 @@ async function mergeCheckOf(runId: string): Promise<FactoryMergeCheck | null> {
   return row ? mergeCheckView(row) : null;
 }
 
+/** A run's gates that wait for an answer; none when they cannot be read. */
+async function openGatesOf(runId: string): Promise<AgentOpenGate[]> {
+  const listed = await createFactoryGatesRepository().listForRun(runId);
+  if (listed.isErr()) return [];
+  return listed.value
+    .filter((gate) => gate.state === 'open')
+    .map((gate) => ({
+      stepId: gate.stepId,
+      visit: gate.visit,
+      message: oneLine(gate.message) ?? '',
+      headSha: gate.headSha,
+      openedAt: gate.openedAt,
+      expiresAt: gate.expiresAt,
+    }));
+}
+
+async function findingsOf(runId: string): Promise<FactoryRunFinding[]> {
+  const listed = await createFindingsRepository().listForRun(runId);
+  return listed.isOk() ? listed.value.map(publicFinding) : [];
+}
+
 /** The runs worth an agent's attention: everything not settled, and the last few that are. */
 function relevant(runs: FactoryRunView[]): FactoryRunView[] {
   const newestFirst = [...runs].sort((a, b) => b.startedAt.localeCompare(a.startedAt));
@@ -468,7 +557,8 @@ const NO_FACTORY: FactoryToolError = {
 const NO_STEER =
   "The thread's owner no longer has contributor access to this project, so its factory cannot be controlled.";
 
-async function loadThreadRow(threadId: string): Promise<ToolThread | null> {
+/** The stored thread fields the owner-tool access decision reads. */
+export async function loadThreadRow(threadId: string): Promise<ToolThread | null> {
   const [row] = await db
     .select({
       id: threads.id,
@@ -490,7 +580,8 @@ async function loadThreadRow(threadId: string): Promise<ToolThread | null> {
   };
 }
 
-async function threadHasSteerShare(threadId: string): Promise<boolean> {
+/** Whether someone was given steer access to the thread. */
+export async function threadHasSteerShare(threadId: string): Promise<boolean> {
   const rows = await db
     .select({ id: threadShares.threadId })
     .from(threadShares)
@@ -673,8 +764,10 @@ export function createFactoryAgentTools(deps: FactoryAgentToolsDeps) {
             (error) => storage(error instanceof Error ? error : new Error(String(error))),
           ).andThen((history) =>
             siblingsOf(run).andThen((siblings) =>
-              ResultAsync.fromSafePromise(mergeCheckOf(run.id)).map((check) =>
-                detail(run, history, siblings, check),
+              ResultAsync.fromSafePromise(
+                Promise.all([mergeCheckOf(run.id), openGatesOf(run.id), findingsOf(run.id)]),
+              ).map(([mergeCheck, openGates, findings]) =>
+                detail(run, history, siblings, { mergeCheck, openGates, findings }),
               ),
             ),
           ),

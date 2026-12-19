@@ -1,7 +1,8 @@
 import { isRunnerPromptAuthor, type ThreadEvent } from '@funny/shared';
-import { threadOfAuthor } from '@funny/shared/contracts/thread-messages';
+import { FACTORY_AUTHOR, threadOfAuthor } from '@funny/shared/contracts/thread-messages';
 import { type ComponentProps, useContext, useMemo } from 'react';
 
+import { BoardEventCard } from '@/components/board/BoardEventCard';
 import { WorktreeCreatedEventCard } from '@/components/worktree/WorktreeCreatedCard';
 import { getItemKey, type RenderItem, type ToolItem } from '@/lib/render-items';
 import { turnOutcomesFromEvents } from '@/lib/turn-outcomes-from-events';
@@ -15,7 +16,7 @@ import { AutoResumeMarker } from './AutoResumeMarker';
 import { ChangedFilesSummary } from './ChangedFilesSummary';
 import { CompactionEventCard } from './CompactionEventCard';
 import { FactoryTimelineCardView } from './FactoryTimelineCards';
-import { FromThreadChip } from './FromThreadChip';
+import { FromFactoryChip, FromThreadChip } from './FromThreadChip';
 import { FrozenViewerContext } from './frozen-message-context';
 import { FrozenMessage } from './FrozenMessage';
 import { GitEventCard } from './GitEventCard';
@@ -132,6 +133,7 @@ function ThreadEventItem({ event }: { event: ThreadEventRenderItem['event'] }) {
   if (event.type === 'turn_outcome') return <StoppedOutcomeRow event={event} />;
   if (event.type === 'sandbox:error') return <SandboxErrorCard event={event} />;
   if (event.type === 'worktree:created') return <WorktreeCreatedEventCard event={event} />;
+  if (event.type === 'board:created') return <BoardEventCard event={event} />;
   return <GitEventCard event={event} />;
 }
 
@@ -245,6 +247,15 @@ function UserMessageOrResume({
   if (isRunnerPromptAuthor(author)) {
     return (
       <AutoResumeMarker author={author} data-testid={resumeTestId} timestamp={props.timestamp} />
+    );
+  }
+  // The factory's wake of a subscribed thread (openspec project-orchestrator-tools).
+  if (author === FACTORY_AUTHOR) {
+    return (
+      <div className="flex flex-col gap-1">
+        <FromFactoryChip />
+        <UserMessageCard {...props} />
+      </div>
     );
   }
   // Delivered from another of the owner's threads: say which, not the owner.

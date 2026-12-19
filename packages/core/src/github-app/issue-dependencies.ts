@@ -56,3 +56,44 @@ export function issueBlockers(
     })),
   );
 }
+
+/** The REST id of issue `number` (GitHub's dependency writes take it, not the number). */
+function issueId(
+  github: RepoGithub,
+  repo: string,
+  number: number,
+): ResultAsync<number, GithubCallError> {
+  return github
+    .json<{ id: number }>(repo, 'GET', `/repos/${repo}/issues/${number}`)
+    .map((issue) => issue.id);
+}
+
+/** Make issue `blocker` of `repo` block issue `number` (GitHub's "blocked by"). */
+export function addIssueBlocker(
+  github: RepoGithub,
+  repo: string,
+  number: number,
+  blocker: number,
+): ResultAsync<void, GithubCallError> {
+  return issueId(github, repo, blocker).andThen((id) =>
+    github
+      .json(repo, 'POST', `/repos/${repo}/issues/${number}/dependencies/blocked_by`, {
+        issue_id: id,
+      })
+      .map(() => undefined),
+  );
+}
+
+/** Issue `blocker` of `repo` no longer blocks issue `number`. */
+export function removeIssueBlocker(
+  github: RepoGithub,
+  repo: string,
+  number: number,
+  blocker: number,
+): ResultAsync<void, GithubCallError> {
+  return issueId(github, repo, blocker).andThen((id) =>
+    github
+      .json(repo, 'DELETE', `/repos/${repo}/issues/${number}/dependencies/blocked_by/${id}`)
+      .map(() => undefined),
+  );
+}

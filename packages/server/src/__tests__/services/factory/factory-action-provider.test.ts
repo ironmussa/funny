@@ -464,6 +464,59 @@ describe('factory action provider integration metrics', () => {
     });
   });
 
+  // openspec factory-definition-and-measurement, 3.8: a refused connection shown on the run.
+  describe('an agent step under a network policy', () => {
+    function stepWith(over: Partial<StepTestHost>) {
+      const noted: { stepId: string; threadId: string; hosts: readonly string[] }[] = [];
+      const asked: string[] = [];
+      const { provider } = providerWith({
+        flowStages: { implement: { network: { allow: ['github.com'] } } },
+        refusedHosts: async (threadId) => {
+          asked.push(threadId);
+          return ['registry.npmjs.org:443'];
+        },
+        recordRefusedHosts: async (stepId, threadId, hosts) => {
+          noted.push({ stepId, threadId, hosts });
+        },
+        ...over,
+      });
+      return { provider, noted, asked };
+    }
+
+    test('records the hosts the sandbox refused on the step', async () => {
+      const { provider, noted } = stepWith({});
+      const result = await provider.spawnAgent({
+        prompt: 'implement',
+        cwd: '',
+        stepId: 'implement',
+      });
+      expect(result.ok).toBe(true);
+      expect(noted).toEqual([
+        { stepId: 'implement', threadId: 't-new', hosts: ['registry.npmjs.org:443'] },
+      ]);
+    });
+
+    test('a failed step names the hosts the sandbox refused', async () => {
+      const { provider } = stepWith({ waitThread: async () => ({ status: 'failed' as const }) });
+      const result = await provider.spawnAgent({
+        prompt: 'implement',
+        cwd: '',
+        stepId: 'implement',
+      });
+      expect(result.ok).toBe(false);
+      expect(result.error).toContain(
+        "The sandbox refused connections to registry.npmjs.org:443 (not in the stage's network.allow).",
+      );
+    });
+
+    test('a step whose stage declares no network policy reads no refusals', async () => {
+      const { provider, asked, noted } = stepWith({ flowStages: {} });
+      await provider.spawnAgent({ prompt: 'implement', cwd: '', stepId: 'implement' });
+      expect(asked).toEqual([]);
+      expect(noted).toEqual([]);
+    });
+  });
+
   test('a stop or an access error is not a CI round', () => {
     const base = { ...EMPTY_FACTORY_RUN_METRICS };
     expect(countCiResult(base, { ok: false, error: 'The run was stopped.' })).toBeNull();

@@ -26,7 +26,7 @@ const MAX_PER_ADDRESS = 120;
 /** Requests a minute on one link, whatever addresses they come from. */
 const MAX_PER_LINK = 600;
 
-const STATUS = { 'not-found': 404, invalid: 400, limit: 409, storage: 500 } as const;
+const STATUS = { 'not-found': 404, invalid: 400, limit: 409, conflict: 409, storage: 500 } as const;
 
 function refuse(c: Context, error: ArtifactError) {
   // A storage message can name tables or rows: a respondent gets none of it.

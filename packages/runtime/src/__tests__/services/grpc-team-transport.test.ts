@@ -327,6 +327,83 @@ describe('GrpcTeamTransport', () => {
     adapter.shutdown();
   });
 
+  test('a replaced transport stops sweeping the shared event replay store', () => {
+    const sharedStore = new GrpcEventReplayStore(':memory:');
+    const wireA = new FakeTransport();
+    const wireB = new FakeTransport();
+    const transportA = new GrpcTeamTransport({
+      endpoint: 'grpc.example.test:50051',
+      token: 'runner-token',
+      runner: {
+        instanceId: 'runner-1',
+        name: 'runner',
+        hostname: 'runner-host',
+        operatingSystem: 'linux',
+      },
+      transportFactory: () => wireA,
+      outbox: new GrpcOperationOutbox(':memory:'),
+      events: sharedStore,
+      terminals: new GrpcTerminalReplayStore(),
+    });
+    const transportB = new GrpcTeamTransport({
+      endpoint: 'grpc.example.test:50051',
+      token: 'runner-token',
+      runner: {
+        instanceId: 'runner-1',
+        name: 'runner',
+        hostname: 'runner-host',
+        operatingSystem: 'linux',
+      },
+      transportFactory: () => wireB,
+      outbox: new GrpcOperationOutbox(':memory:'),
+      events: sharedStore,
+      terminals: new GrpcTerminalReplayStore(),
+    });
+
+    transportA.start();
+    activate(wireA, '1');
+
+    // Transport B connects and replaces Transport A's session.
+    transportB.start();
+    activate(wireB, '2');
+    wireA.streams.get('control')!.emit('data', {
+      failure: {
+        code: FailureCode.UNAVAILABLE,
+        message: 'runner session was superseded by a newer connection',
+        retryable: false,
+      },
+    });
+
+    // Transport B publishes an open execution and gets sequence 1 acknowledged.
+    transportB.publish({
+      type: 'agent:init',
+      threadId: 'thread-1',
+      data: { tools: [], cwd: '/repo', model: 'sonnet' },
+    });
+    const eventsB = wireB.streams.get('events')!;
+    const scopeB = eventsB.writes[0]!.scope;
+    eventsB.emit('data', {
+      scope: scopeB,
+      accepted: { highestContiguousSequence: '1' },
+    });
+
+    // Advance past the 10-minute sweep interval: Transport A must not delete Transport B's scope.
+    vi.advanceTimersByTime(10 * 60_000);
+
+    transportB.publish({
+      type: 'agent:tool_output',
+      threadId: 'thread-1',
+      data: { toolCallId: 'tc-1', output: 'ok' },
+    });
+    expect(eventsB.writes[1]!.scope).toEqual(scopeB);
+    expect(eventsB.writes[1]!.sequence).toBe('2');
+
+    // Only close the shared store once (transportB.shutdown closes it; transportA is already replaced).
+    vi.spyOn(sharedStore, 'close').mockImplementationOnce(() => {});
+    transportA.shutdown();
+    transportB.shutdown();
+  });
+
   test('translates framed tunnel requests and chunks the local response', async () => {
     const handleTunnel = vi.fn(async (request: Request) => {
       expect(request.method).toBe('POST');

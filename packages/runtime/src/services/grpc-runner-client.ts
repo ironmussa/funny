@@ -210,6 +210,10 @@ export class RunnerGrpcClient {
     return !this.stopped && this.epoch !== null;
   }
 
+  willReconnect(): boolean {
+    return !this.stopped;
+  }
+
   sessionEpoch(): string | null {
     return this.epoch;
   }

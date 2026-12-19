@@ -114,6 +114,10 @@ export class GrpcTeamTransport {
         // dropped them with it, so stop the local work instead of streaming a
         // response nobody will read (or onto the next session).
         this.tunnel.shutdown('gRPC session disconnected');
+        // A non-retryable disconnect (e.g. session replaced by a newer runner)
+        // yields permanently: stop the periodic sweep timer so a replaced
+        // transport never mutates the shared replay store.
+        if (!this.client.willReconnect()) clearInterval(this.settledSweep);
         onDisconnected?.(error);
       },
       onControl: (message) => {
@@ -133,6 +137,7 @@ export class GrpcTeamTransport {
   }
 
   private sweepSettledExecutions(): void {
+    if (!this.client.isActive()) return;
     try {
       const dropped = this.events.sweepSettledExecutions();
       if (dropped > 0) {

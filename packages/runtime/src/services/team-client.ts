@@ -38,6 +38,7 @@ import { getAvailableProviders, resolveProviderAvailability } from '../utils/pro
 import { reconcileActivities } from './activity-tracker.js';
 import type { RunnerGrpcWireMessage } from './grpc-runner-client.js';
 import { GrpcTeamTransport, type GrpcTerminalCommand } from './grpc-team-transport.js';
+import { configureProviderAdvertisement } from './provider-advertisement.js';
 import { configureRemoteDataTransport } from './remote-data-channel.js';
 import {
   configureRemoteProjectAssignment,
@@ -211,6 +212,8 @@ function forwardEventToCentral(event: WSEvent, userId?: string): void {
 // Remote project creation feeds the runner-local authorization cache.
 const remoteProjects = remoteProjectIdentityClient;
 configureRemoteProjectAssignment(assignProjectToRunner);
+// A provider installed or toggled while the runner runs is advertised at once.
+configureProviderAdvertisement(async () => (await state.enrollment?.advertise()) ?? false);
 
 // ── Lifecycle ────────────────────────────────────────────
 

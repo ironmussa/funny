@@ -20,6 +20,7 @@ import {
   describeClaudeExecutableError,
   isClaudeExecutableOld,
   observeClaudeExecutable,
+  forgetReportedClaudeExecutable,
   resetClaudeExecutableCache,
   resolveClaudeExecutable,
   type ClaudeExecutable,
@@ -64,6 +65,7 @@ beforeEach(() => {
   root = mkdtempSync(join(tmpdir(), 'claude-exe-'));
   probes = [];
   resetClaudeExecutableCache();
+  forgetReportedClaudeExecutable();
   observeClaudeExecutable(null);
 });
 
@@ -225,6 +227,10 @@ describe('observing the resolved executable', () => {
     const user = executable(join(root, 'bin'), '2.1.400');
     const args = inputs({ env: { PATH: join(root, 'bin') } });
     resolveClaudeExecutable(args);
+    resolveClaudeExecutable(args);
+    expect(seen).toHaveLength(1);
+    // A status read clears the probe cache; the same executable is not reported again.
+    resetClaudeExecutableCache();
     resolveClaudeExecutable(args);
     expect(seen).toHaveLength(1);
     writeFileSync(user, '2.1.4010\n');

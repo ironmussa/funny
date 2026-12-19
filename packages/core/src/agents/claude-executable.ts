@@ -75,9 +75,17 @@ export function observeClaudeExecutable(fn: ((executable: ClaudeExecutable) => v
   observer = fn;
 }
 
-/** Forget probed versions and the last reported executable (after an install, and in tests). */
+/**
+ * Forget probed versions (a status read, or after an install). The observer
+ * still hears only of a change: a re-probe that finds the same executable
+ * reports nothing.
+ */
 export function resetClaudeExecutableCache(): void {
   versionCache.clear();
+}
+
+/** Tests: also forget the last reported executable, so the next resolution reports again. */
+export function forgetReportedClaudeExecutable(): void {
   lastReported = null;
 }
 

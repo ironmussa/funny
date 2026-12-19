@@ -9,6 +9,7 @@ mock.module('../../lib/telemetry.js', () => ({ metric: mocks.metric }));
 
 import {
   ClaudeCodeStartError,
+  forgetReportedClaudeExecutable,
   resetClaudeExecutableCache,
   resolveClaudeExecutable,
 } from '@funny/core/agents/claude-executable';
@@ -30,6 +31,7 @@ function fakeClaude(version: string): { dir: string; path: string } {
 beforeEach(() => {
   vi.clearAllMocks();
   resetClaudeExecutableCache();
+  forgetReportedClaudeExecutable();
 });
 
 describe('the claude-executable log line', () => {

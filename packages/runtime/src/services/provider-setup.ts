@@ -244,7 +244,12 @@ export async function providerSetupStatus(
   };
 }
 
-export function startProviderInstall(id: string): boolean {
+/**
+ * Start installing a provider's CLI. `onInstalled` runs once the executable is
+ * found and before the status says `installed`, so whoever reads `installed`
+ * can rely on what it did (the runner advertising the provider to the server).
+ */
+export function startProviderInstall(id: string, onInstalled?: () => Promise<void>): boolean {
   if (!isInstallableProvider(id) || !canInstall(id)) return false;
   // A single package directory is shared, so serialize package-manager writes.
   if ([...jobs.values()].some((job) => job.state === 'installing')) return false;
@@ -296,16 +301,16 @@ export function startProviderInstall(id: string): boolean {
         return;
       }
       activateProviderTools();
-      const installed = providerBinary(id);
-      jobs.set(
-        id,
-        installed
-          ? { state: 'installed' }
-          : {
-              state: 'failed',
-              error: 'Package installed but its executable could not be found on the runner.',
-            },
-      );
+      if (!providerBinary(id)) {
+        jobs.set(id, {
+          state: 'failed',
+          error: 'Package installed but its executable could not be found on the runner.',
+        });
+        return;
+      }
+      const finish = () => jobs.set(id, { state: 'installed' });
+      if (onInstalled) void onInstalled().then(finish, finish);
+      else finish();
     });
   } catch {
     jobs.set(id, {

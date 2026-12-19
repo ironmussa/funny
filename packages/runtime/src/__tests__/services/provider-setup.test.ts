@@ -153,6 +153,37 @@ describe('provider setup', () => {
     });
   });
 
+  it('says installed only after the install was reported, even when the report fails', async () => {
+    for (const report of [() => Promise.resolve(), () => Promise.reject(new Error('offline'))]) {
+      const child = new EventEmitter();
+      mocks.spawn.mockReturnValue(child);
+      const { startProviderInstall, providerSetupStatus } = await loadProviderSetup();
+      let settle = () => {};
+      const reported = vi.fn(
+        () =>
+          new Promise<void>((resolve, reject) => (settle = () => report().then(resolve, reject))),
+      );
+      expect(startProviderInstall('claude', reported)).toBe(true);
+      claudeAt(join(binDir, 'claude'), { source: 'funny' });
+      child.emit('close', 0);
+      expect(reported).toHaveBeenCalledTimes(1);
+      expect((await providerSetupStatus('claude', true)).state).toBe('installing');
+      settle();
+      await new Promise((resolve) => setTimeout(resolve, 0));
+      expect((await providerSetupStatus('claude', true)).state).toBe('installed');
+    }
+  });
+
+  it('reports nothing when the install fails', async () => {
+    const child = new EventEmitter();
+    mocks.spawn.mockReturnValue(child);
+    const { startProviderInstall } = await loadProviderSetup();
+    const reported = vi.fn(async () => {});
+    expect(startProviderInstall('claude', reported)).toBe(true);
+    child.emit('close', 1);
+    expect(reported).not.toHaveBeenCalled();
+  });
+
   it('offers an update for an old Claude Code, but never over an explicit path', async () => {
     const { providerSetupStatus } = await loadProviderSetup();
     claudeAt('/usr/bin/claude', { outdated: true });

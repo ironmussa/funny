@@ -3514,6 +3514,17 @@ const migrations: Migration[] = [
       `);
     },
   },
+  {
+    // board-artifacts: a board artifact is edited in place; each accepted edit
+    // bumps `version` (compare-and-set) and stores its summary in `last_edit`,
+    // which the canvas animates. Forms stay at version 1 with no edit. (Written
+    // as 190 on its branch; it was left out when that number was taken.)
+    name: '192_artifacts_version',
+    async up() {
+      await ctx().addColumn('artifacts', 'version', 'INTEGER NOT NULL', '1');
+      await ctx().addColumn('artifacts', 'last_edit', 'TEXT');
+    },
+  },
 ];
 
 /**

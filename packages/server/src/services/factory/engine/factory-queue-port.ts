@@ -33,7 +33,12 @@ import {
   type BatchStats,
   type QueueMember,
 } from '../landing/index.js';
-import { factoryRunBranch, type FactoryRunView, type UpdateRunInput } from '../runs/index.js';
+import {
+  factoryRunBranch,
+  IN_FLIGHT_STATES,
+  type FactoryRunView,
+  type UpdateRunInput,
+} from '../runs/index.js';
 import { ciRunsOnQueueBranches, type WatchedFactory } from '../settings/index.js';
 
 /** A member's verdict when the batch holds it for a person. */
@@ -188,6 +193,12 @@ export function createFactoryQueuePort(deps: FactoryQueuePortDeps) {
     return gateHold(member, run, factory?.autoMerge, gates);
   }
 
+  /** Whether the stored run is still in flight: a stopped member is not merged. */
+  async function stillInFlight(runId: string): Promise<boolean> {
+    const run = await deps.run(runId);
+    return !!run && IN_FLIGHT_STATES.some((state) => state === run.state);
+  }
+
   return {
     culpritHold,
 
@@ -246,7 +257,9 @@ export function createFactoryQueuePort(deps: FactoryQueuePortDeps) {
         batches: deps.batches,
         providerFor,
         hold: (member: QueueMember) => holdOf(member, gates),
-        left,
+        // The leader's own record changes only on a failed settle: a member
+        // stopped (or held, or taken over) meanwhile is read from its stored run.
+        left: async (member: QueueMember) => left(member) || !(await stillInFlight(member.runId)),
         onNoQueueCi: (repo: string) => {
           noQueueCi.add(repo);
           log.warn('Issue factory: CI did not run on a merge queue branch', {

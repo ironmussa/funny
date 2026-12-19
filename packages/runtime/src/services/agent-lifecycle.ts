@@ -129,10 +129,34 @@ declare global {
   var __funnyActiveAgents: ActiveAgentSnapshot['agents'] | undefined;
 }
 
+/** A start that has not handed its process to the orchestrator yet. */
+interface StartInFlight {
+  /** Set by a stop; the start ends at its next checkpoint without a process. */
+  stopped: boolean;
+  /** Resolves once the start has settled, however it ended. */
+  settled: Promise<void>;
+  settle: () => void;
+}
+
+/** Thrown at a start's checkpoint once a stop asked it to end. Not a failure. */
+class StartStopped extends Error {
+  constructor() {
+    super('agent start stopped');
+  }
+}
+
 export class AgentLifecycleManager {
   private runSpans = new Map<string, ReturnType<typeof startSpan>>();
   /** The last start of each thread, replayed once when its resumed session is lost. */
   private lastStarts = new Map<string, StartRequest>();
+  /**
+   * The starts of each thread that have not handed their process to the
+   * orchestrator yet. A stop that arrives meanwhile marks them stopped and
+   * waits for them to settle (`stopAgentImpl`), so it cannot be lost: before
+   * the hand-off the orchestrator has no process to kill and the start would
+   * spawn one after it.
+   */
+  private startsInFlight = new Map<string, Set<StartInFlight>>();
   /** A finished run has nothing left to replay. */
   private readonly forgetFinishedStart = ({ threadId }: { threadId: string }): void => {
     this.lastStarts.delete(threadId);
@@ -342,10 +366,50 @@ export class AgentLifecycleManager {
       promptLength: prompt.length,
     });
 
+    const start = this.trackStart(threadId);
+    try {
+      await this.startTracked(req, start);
+    } catch (err) {
+      if (err instanceof StartStopped) {
+        log.info('Agent start stopped before its process was launched', {
+          namespace: 'agent',
+          threadId,
+        });
+        return;
+      }
+      throw err;
+    } finally {
+      this.untrackStart(threadId, start);
+    }
+  }
+
+  private trackStart(threadId: string): StartInFlight {
+    let settle!: () => void;
+    const settled = new Promise<void>((resolve) => (settle = resolve));
+    const start: StartInFlight = { stopped: false, settled, settle };
+    let starts = this.startsInFlight.get(threadId);
+    if (!starts) this.startsInFlight.set(threadId, (starts = new Set()));
+    starts.add(start);
+    return start;
+  }
+
+  private untrackStart(threadId: string, start: StartInFlight): void {
+    const starts = this.startsInFlight.get(threadId);
+    starts?.delete(start);
+    if (starts?.size === 0) this.startsInFlight.delete(threadId);
+    start.settle();
+  }
+
+  private async startTracked(req: StartRequest, start: StartInFlight): Promise<void> {
+    const { threadId, provider } = req;
+    const checkpoint = () => {
+      if (start.stopped) throw new StartStopped();
+    };
     // A permission request still waiting is abandoned by this start: a live
     // process cancels it on the follow-up, a respawn kills it. Expire its
     // durable row before the run state forgets it, so a reload cannot show it.
     await this.eventRouter.expireStructuredPermission(threadId);
+    checkpoint();
     // Clear stale DB-mapping state from previous runs
     this.state.clearRunState(threadId);
 
@@ -354,6 +418,7 @@ export class AgentLifecycleManager {
       provider,
     );
     const ownerId = currentThread?.userId;
+    checkpoint();
     this.emitStartup(threadId, ownerId, 'preparing');
 
     // Once the thread is `running`, ANY failure before the agent process is
@@ -363,8 +428,17 @@ export class AgentLifecycleManager {
     // the thread stuck `running` with its span open (#195). This one failure
     // path covers the whole start sequence.
     try {
-      await this.runStartSequence(req, { currentThread, newStatus, resumeReason, ownerId });
+      await this.runStartSequence(
+        req,
+        { currentThread, newStatus, resumeReason, ownerId },
+        checkpoint,
+      );
     } catch (err: any) {
+      if (err instanceof StartStopped) {
+        // Not a failure: the stop that waits for this start ends the thread.
+        this.endRunSpan(threadId, 'ok', 'stopped during start');
+        throw err;
+      }
       // Close the span (a no-op if it never opened) and mark the thread failed
       // before re-throwing (`startAgent` turns it into an `Err`), so no start
       // failure leaves the thread `running`.
@@ -385,7 +459,11 @@ export class AgentLifecycleManager {
    * to the orchestrator. Any throw here is caught by `startAgent`'s single
    * failure path (#195), an unresolvable cwd included.
    */
-  private async runStartSequence(req: StartRequest, startState: StartState): Promise<void> {
+  private async runStartSequence(
+    req: StartRequest,
+    startState: StartState,
+    checkpoint: () => void,
+  ): Promise<void> {
     const { threadId, prompt, model, permissionMode, provider } = req;
     const { currentThread, resumeReason } = startState;
     let cwd = req.cwd;
@@ -407,9 +485,11 @@ export class AgentLifecycleManager {
     }
 
     await this.guardColdPathSession(threadId, currentThread, provider);
+    checkpoint();
 
     const ctx = await this.loadStartContext(threadId, prompt, resumeReason);
     const { thread, project } = ctx;
+    checkpoint();
 
     // Centralized cwd resolution — covers scratch / worktree / normal threads.
     // The caller passes a best-effort cwd, but `resolveThreadCwd` (through
@@ -418,9 +498,10 @@ export class AgentLifecycleManager {
       const workspace = this.planWorkspaceOrThrow(threadId, thread, project);
       cwd = workspace.cwd;
       await this.prepareWorkspace(threadId, thread, workspace);
+      checkpoint();
     }
 
-    await this.prepareAndLaunch(req, startState, ctx, cwd);
+    await this.prepareAndLaunch(req, startState, ctx, cwd, checkpoint);
   }
 
   /**
@@ -434,6 +515,7 @@ export class AgentLifecycleManager {
     startState: StartState,
     ctx: StartContext,
     cwd: string,
+    checkpoint: () => void,
   ): Promise<void> {
     const { threadId, model, permissionMode, provider } = req;
     const { newStatus, resumeReason, ownerId } = startState;
@@ -470,6 +552,7 @@ export class AgentLifecycleManager {
     });
     logResumeContext({ threadId, newStatus, resumeReason, ctx, systemPrefix });
 
+    checkpoint();
     this.emitRunningStatus(threadId, ownerId, provider);
     this.beginRunSpan(threadId, model, provider, permissionMode);
 
@@ -507,6 +590,7 @@ export class AgentLifecycleManager {
 
     // Record (or clear) the agent profile the run uses.
     await this.threadManager.updateThread(threadId, plan.profileRecord);
+    checkpoint();
 
     const { ruleLookup, bypassCwd } = plan.permissions;
     await this.launchAgent(
@@ -817,11 +901,29 @@ export class AgentLifecycleManager {
   private async stopAgentImpl(threadId: string): Promise<void> {
     const thread = await this.threadManager.getThread(threadId);
     if (thread?.provider === 'external') return;
-    await this.orchestrator.stopAgent(threadId);
+    // A start still on its way to the orchestrator would spawn its process
+    // after this stop found none to kill: tell it to stop and let it settle
+    // first. One that handed its process off in the meantime is killed below.
+    const starts = [...(this.startsInFlight.get(threadId) ?? [])];
+    for (const start of starts) start.stopped = true;
+    await Promise.all(starts.map((start) => start.settled));
+    // The run being killed is the current one now; a start during the kill
+    // begins another, which the `agent:stopped` emitted after it must not end.
+    const run = this.state.noteStopping(threadId);
+    try {
+      await this.orchestrator.stopAgent(threadId);
+    } finally {
+      this.state.endStopping(threadId, run);
+    }
   }
 
   isAgentRunning(threadId: string): boolean {
     return this.orchestrator.isRunning(threadId);
+  }
+
+  /** Whether a start of the thread's agent is preparing, before its process is spawned. */
+  isStarting(threadId: string): boolean {
+    return (this.startsInFlight.get(threadId)?.size ?? 0) > 0;
   }
 
   cleanupThreadState(threadId: string): void {
@@ -838,9 +940,15 @@ export class AgentLifecycleManager {
   async stopAllAgents(): Promise<void> {
     threadEventBus.off('agent:completed', this.forgetFinishedStart);
     threadEventBus.off('agent:turn-ended', this.forgetFinishedStart);
+    // A start still on its way must not spawn after the shutdown: it ends at
+    // its next checkpoint, and its thread is interrupted like the others.
+    const starting = [...this.startsInFlight.keys()];
+    for (const starts of this.startsInFlight.values()) {
+      for (const start of starts) start.stopped = true;
+    }
     const stopped = await this.orchestrator.stopAll();
     await Promise.allSettled(
-      stopped.map(async (threadId) => {
+      [...new Set([...stopped, ...starting])].map(async (threadId) => {
         this.endRunSpan(threadId, 'error', 'interrupted by runner shutdown');
         await this.eventRouter.interruptForShutdown(threadId).catch((err) => {
           log.warn('Failed to mark thread interrupted on shutdown', {

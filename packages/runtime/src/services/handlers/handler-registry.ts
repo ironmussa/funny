@@ -15,6 +15,7 @@ import {
 } from './agent-completed-git-status-handler.js';
 import {
   agentCompletedQueueHandler,
+  followUpQueuedHandler,
   jobsSettledQueueHandler,
 } from './agent-completed-queue-handler.js';
 import {
@@ -84,6 +85,7 @@ const allHandlers: EventHandler<any>[] = [
   recordThreadHeadOnCompletedHandler,
   recordThreadHeadOnTurnEndedHandler,
   agentCompletedQueueHandler,
+  followUpQueuedHandler,
   jobsSettledQueueHandler,
   stageTransitionOnAgentStartHandler,
   threadDeletedWsHandler,

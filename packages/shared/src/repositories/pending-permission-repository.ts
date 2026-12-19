@@ -1,4 +1,4 @@
-import { and, eq } from 'drizzle-orm';
+import { and, eq, lt } from 'drizzle-orm';
 
 import type {
   PendingPermissionRequest,
@@ -174,6 +174,8 @@ export function createPendingPermissionRepository(deps: PendingPermissionReposit
    */
   async function expireForRunner(
     runnerId: string,
+    /** Only requests stored before this time (a reconnected runner's new ones stay). */
+    createdBefore?: string,
   ): Promise<Array<{ requestId: string; threadId: string; userId: string }>> {
     const active = await dbAll<{ requestId: string; threadId: string; userId: string }>(
       db
@@ -188,6 +190,9 @@ export function createPendingPermissionRepository(deps: PendingPermissionReposit
           and(
             eq(schema.pendingPermissionRequests.status, 'active'),
             eq(schema.threads.runnerId, runnerId),
+            createdBefore === undefined
+              ? undefined
+              : lt(schema.pendingPermissionRequests.createdAt, createdBefore),
           ),
         ),
     );

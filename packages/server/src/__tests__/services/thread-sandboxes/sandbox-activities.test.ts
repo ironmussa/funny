@@ -47,6 +47,22 @@ describe('recordingSandboxControl', () => {
     expect(recorded[0]!.outcome.ok).toBe(true);
   });
 
+  test("the idle sweep's still-idle guard reaches the control's stop", async () => {
+    const { context } = setup();
+    const guards: unknown[] = [];
+    const control = recordingSandboxControl(
+      {
+        stop: (_threadId: string, guard?: { idleSince: string }) => {
+          guards.push(guard);
+          return okAsync('stopped' as const);
+        },
+      },
+      context,
+    );
+    await control.stop!('t1', { idleSince: '2026-10-31T00:10:00.000Z' });
+    expect(guards).toEqual([{ idleSince: '2026-10-31T00:10:00.000Z' }]);
+  });
+
   test('an idle stop that destroys an ephemeral machine records a destroy', async () => {
     const { recorded, context } = setup();
     const control = recordingSandboxControl(

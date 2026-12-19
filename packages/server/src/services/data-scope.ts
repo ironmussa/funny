@@ -36,6 +36,7 @@ import { isString } from '../lib/value-guards.js';
 import {
   canRunnerAccessProject,
   canRunnerServeProjectless,
+  runnerIsRegistered,
   sandboxThreadOfRunner,
 } from './runner-scope.js';
 
@@ -316,6 +317,12 @@ export async function assertRunnerDataScope(
     return { ok: false, reason: `no scope rule for ${String(type)}` };
   }
   const rule = DATA_SCOPE_RULES[type];
+  // A deleted runner keeps a stream it opened before the deletion (on another
+  // instance, or until its session ends): without its row it would pass for a
+  // general runner, sandbox ones included, and reach the owner's secrets.
+  if (!(await runnerIsRegistered(runnerId))) {
+    return { ok: false, reason: 'runner is not registered' };
+  }
 
   // Projectless work (a scratch thread, a clone) is served only by general runners.
   const effectiveRule = isProjectlessWork(type, data) ? 'projectless' : rule;

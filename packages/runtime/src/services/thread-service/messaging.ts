@@ -40,6 +40,7 @@ import {
   startAgent,
   stopAgent,
   isAgentRunning,
+  isAgentStarting,
   isTurnOpen,
   getSupportedSlashCommands,
 } from '../agent-runner-control.js';
@@ -48,6 +49,7 @@ import { invalidateThreadCache } from '../remote-thread-data-client.js';
 import type { RuntimeThreadUpdate } from '../server-interfaces.js';
 import { getServices } from '../service-registry.js';
 import { isWorktreeCheckoutMissing, resolveThreadCwd } from '../thread-context.js';
+import { threadEventBus } from '../thread-event-bus.js';
 import * as tm from '../thread-manager.js';
 import { startTurnChain, threadMessagePrompt } from '../thread-message-chain.js';
 import { wsBroker } from '../ws-broker.js';
@@ -58,6 +60,7 @@ import {
   releaseStagedUploadsOnSuccess,
   withStagedUploads,
 } from './helpers.js';
+import { refuseWhileRewinding } from './rewind-claims.js';
 import {
   executeShellEscape,
   extractShellEscapeCommand,
@@ -150,6 +153,7 @@ async function sendMessageImpl(rawParams: SendMessageParams): Promise<SendMessag
   invalidateThreadCache(rawParams.threadId);
   const thread = await tm.getThread(rawParams.threadId);
   if (!thread) throw new ThreadServiceError('Thread not found', 404);
+  refuseWhileRewinding(rawParams.threadId);
 
   log.info('sendMessage called', {
     namespace: 'thread-service',
@@ -297,13 +301,16 @@ async function launchFollowUp(
     launch.hasDraftMessage, // skipMessageInsert — draft already exists
     params.effort,
     launch.steer,
-  ).mapErr((error) => {
+  ).orTee((error) => {
     log.error('Failed to start agent in background', {
       namespace: 'thread-service',
       threadId: params.threadId,
       error: error.message,
     });
-    return error;
+    // A follow-up queued while this start prepared had its wake refused, and a
+    // failed start opens no turn: wake the queue now that it is untracked.
+    // Never from the queue's own starts (one that always fails would loop).
+    threadEventBus.emit('thread:follow-up-queued', { threadId: params.threadId });
   });
 
   if (!params.threadMessage) return;
@@ -641,6 +648,11 @@ function decideFollowUpDelivery(
   // as it would for a command run in the foreground (openspec `job-check-ins`).
   if (jobRunning) return { willQueue: true, steer: false };
 
+  // A start still preparing the agent has no process yet to steer or cut: a
+  // second start would kill the first one's process when it spawns. The
+  // follow-up waits for the turn it starts, whatever the follow-up mode.
+  if (isAgentStarting(params.threadId)) return { willQueue: true, steer: false };
+
   const followUpMode = followUpModeFor(project);
   const turnInFlight = isTurnInFlight(params.threadId, thread.status);
 
@@ -766,6 +778,9 @@ async function enqueueFollowUp(
   });
 
   const qCount = await broadcastQueueUpdate(params.threadId, thread.userId);
+  // The turn it was queued for may have ended meanwhile, its drain finding the
+  // queue empty: the bus drains it then (`followUpQueuedHandler`).
+  threadEventBus.emit('thread:follow-up-queued', { threadId: params.threadId });
   return { ok: true, queued: true, queuedCount: qCount, queuedMessageId: queued.id };
 }
 

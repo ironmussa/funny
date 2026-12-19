@@ -14,6 +14,7 @@
  */
 
 import {
+  cancelPendingMerge,
   canWriteToRepo,
   commentOnPullRequest,
   listPullRequestComments,
@@ -553,6 +554,12 @@ export function createFactoryPullRequests(deps: FactoryPullRequestsDeps): Github
       return pullRequestsFor(pr, 'read')
         .mergeState(pr.repo, pr.number)
         .map((merge) => merge.state)
+        .mapErr(callError);
+    },
+
+    cancelMerge(pr) {
+      return cancelPendingMerge(repoGithubFor(pr, 'write'), pr.repo, pr.number)
+        .map((result) => result.kind)
         .mapErr(callError);
     },
 

@@ -50,6 +50,26 @@ export async function onAutomationThreadTerminal(threadId: string, status: strin
   await archiveRunsBeyondHistory(automation.id, automation.maxRunHistory);
 }
 
+const TERMINAL_THREAD_STATUSES = new Set(['completed', 'failed', 'stopped', 'interrupted']);
+
+/**
+ * Complete the run now if its thread already ended. The runner can persist
+ * the thread's terminal status (a different stream from the launch's answer)
+ * before the run row exists; that one terminal event then finds no run, so
+ * the scheduler calls this right after it inserts the row.
+ */
+export async function completeRunIfThreadEnded(threadId: string): Promise<void> {
+  const thread = await dbGet<{ status: string }>(
+    db
+      .select({ status: schema.threads.status })
+      .from(schema.threads)
+      .where(eq(schema.threads.id, threadId)),
+  );
+  if (thread && TERMINAL_THREAD_STATUSES.has(thread.status)) {
+    await onAutomationThreadTerminal(threadId, thread.status);
+  }
+}
+
 async function lastAssistantReply(threadId: string): Promise<string | null> {
   const row = await dbGet<{ content: string }>(
     db

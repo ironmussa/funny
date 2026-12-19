@@ -406,6 +406,8 @@ export const KEEP_REASONS = [
   'has-commits',
   'contains-git-repo',
   'not-a-worktree',
+  /** A turn of the thread's agent was open: it works in the worktree. */
+  'agent-running',
   'failed',
 ] as const;
 export type KeepReason = (typeof KEEP_REASONS)[number];

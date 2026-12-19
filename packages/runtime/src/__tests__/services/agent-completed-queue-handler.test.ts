@@ -15,8 +15,10 @@ import { internal } from '@funny/shared/errors';
 import { mocked } from '@funny/test-kit';
 import { errAsync, okAsync } from 'neverthrow';
 
+import { registerAgentRunnerControl } from '../../services/agent-runner-control.js';
 import {
   agentCompletedQueueHandler,
+  followUpQueuedHandler,
   jobsSettledQueueHandler,
 } from '../../services/handlers/agent-completed-queue-handler.js';
 import type { HandlerServiceContext } from '../../services/handlers/types.js';
@@ -469,4 +471,44 @@ describe('the queue while a background command runs', () => {
     expect(ctx.dequeueMessage).toHaveBeenCalledTimes(1);
     expect(ctx.startAgent).toHaveBeenCalledTimes(1);
   });
+});
+
+// A follow-up was queued for a turn that ended between the decision to queue
+// and the queue write: the turn's drain had found the queue empty, and the
+// message stayed queued with an idle agent until some later turn ended.
+describe('a follow-up queued after its turn ended', () => {
+  const queuedOn = (status: string) =>
+    makeCtx({
+      getThread: vi.fn(async () => ({
+        id: 't-1',
+        projectId: 'p-1',
+        userId: 'u-1',
+        model: 'opus',
+        provider: 'claude',
+        permissionMode: 'autoEdit',
+        worktreePath: null,
+        status,
+      })),
+      dequeueMessage: vi.fn(async () => makeQueueEntry({ content: 'Late follow-up' })),
+    });
+
+  test('is sent when the thread has ended', async () => {
+    // SAFETY: the filter only asks whether a turn is open; the rest of the control is unused here.
+    registerAgentRunnerControl({ isTurnOpen: () => false } as any);
+    const ctx = queuedOn('completed');
+    expect(await followUpQueuedHandler.filter!({ threadId: 't-1' }, ctx)).toBe(true);
+    await followUpQueuedHandler.action({ threadId: 't-1' }, ctx);
+    expect(ctx.startAgent).toHaveBeenCalledTimes(1);
+    expect(mocked(ctx.startAgent).mock.calls[0][1]).toBe('Late follow-up');
+  });
+
+  test.each(['running', 'waiting', 'setting_up'])(
+    'waits while the thread is %s (its own turn end, or the answer, sends it)',
+    async (status) => {
+      const ctx = queuedOn(status);
+      await followUpQueuedHandler.action({ threadId: 't-1' }, ctx);
+      expect(ctx.dequeueMessage).not.toHaveBeenCalled();
+      expect(ctx.startAgent).not.toHaveBeenCalled();
+    },
+  );
 });

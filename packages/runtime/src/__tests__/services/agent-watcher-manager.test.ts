@@ -167,6 +167,19 @@ describe('createOrReschedule — idempotent by (threadId, key)', () => {
     }
   });
 
+  test('two calls for the same key at once leave one watcher', async () => {
+    const args = {
+      threadId: 't1',
+      userId: 'user-1',
+      key: 'build',
+      label: 'build',
+      delayMs: 120_000,
+    };
+    const [a, b] = await Promise.all([createOrReschedule(args), createOrReschedule(args)]);
+    expect(b.id).toBe(a.id);
+    expect(rows.size).toBe(1);
+  });
+
   test('a different key creates a separate watcher', async () => {
     await createOrReschedule({
       threadId: 't1',

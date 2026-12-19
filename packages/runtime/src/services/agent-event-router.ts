@@ -205,6 +205,10 @@ export class AgentEventRouter {
     });
 
     this.orchestrator.on('agent:stopped', (threadId: string) => {
+      // The run this stop ends: the one current when the stop began killing
+      // it (a follow-up may have started the next one during the kill), else
+      // the current one. A follow-up may also start the next one meanwhile.
+      const run = this.state.stoppingRun(threadId) ?? this.state.runGeneration(threadId);
       void (async () => {
         log.info('Agent stopped', { namespace: 'agent', threadId });
         await this.expireStructuredPermission(threadId);
@@ -213,6 +217,7 @@ export class AgentEventRouter {
         flushPendingMessageUpdates();
         this.endRunSpanFn?.(threadId, 'ok');
         const thread = await this.threadManager.getThread(threadId);
+        if (this.supersededRun(threadId, run, 'stopped')) return;
         const userId = thread?.userId;
         const currentStatus = thread?.status ?? 'running';
         const { status } = transitionStatus(
@@ -226,11 +231,10 @@ export class AgentEventRouter {
           status,
           completedAt: new Date().toISOString(),
         });
+        if (this.supersededRun(threadId, run, 'stopped')) return;
         this.emitWSToUser(threadId, userId, 'agent:status', { status });
         await this.persistChangedFilesSummary(threadId);
-        if (thread) {
-          await this.emitAgentCompleted(threadId, thread, 'stopped');
-        }
+        if (thread) await this.emitAgentCompleted(threadId, thread, 'stopped', run);
       })().catch((err) => {
         log.error('Unhandled error in agent:stopped handler', {
           namespace: 'agent',
@@ -302,7 +306,13 @@ export class AgentEventRouter {
       cost?: number | null;
     },
     status: 'completed' | 'failed' | 'stopped',
+    /**
+     * The run this completion ends, when the caller read it before awaiting
+     * (a stop or failure): nothing is emitted once a newer run owns the thread.
+     */
+    run?: number,
   ): Promise<void> {
+    if (run !== undefined && this.supersededRun(threadId, run, status)) return;
     // Idempotency: skip if the bus event was already emitted for this run.
     // Both the SDK result path (agent-message-handler) and the failure/stop
     // paths can resolve the same run if the process exits or is stopped
@@ -322,6 +332,8 @@ export class AgentEventRouter {
     const project = thread.projectId
       ? await getServices().projects.getProject(thread.projectId)
       : undefined;
+    // The newer run's start cleared the marker above: its own completion emits.
+    if (run !== undefined && this.supersededRun(threadId, run, status)) return;
     threadEventBus.emit('agent:completed', {
       threadId,
       projectId: thread.projectId,
@@ -426,6 +438,7 @@ export class AgentEventRouter {
   }
 
   private async handleAgentFailure(threadId: string, errorMessage: string): Promise<void> {
+    const run = this.state.runGeneration(threadId);
     log.error('Agent failure', { namespace: 'agent', threadId, error: errorMessage });
     const lostPermissionContinuation = await this.expireStructuredPermission(threadId);
     // Flush debounced update_message buffers so partial assistant text
@@ -433,6 +446,7 @@ export class AgentEventRouter {
     flushPendingMessageUpdates();
     this.endRunSpanFn?.(threadId, 'error', errorMessage);
     const thread = await this.threadManager.getThread(threadId);
+    if (this.supersededRun(threadId, run, 'failed')) return;
     const userId = thread?.userId;
     const currentStatus = thread?.status ?? 'running';
     const { status: failedStatus } = transitionStatus(
@@ -455,12 +469,33 @@ export class AgentEventRouter {
         lostPermissionContinuation,
       ),
     });
+    if (this.supersededRun(threadId, run, 'failed')) return;
     this.emitWSToUser(threadId, userId, 'agent:error', { error: errorMessage });
     this.emitWSToUser(threadId, userId, 'agent:status', {
       status,
       permissionRecoveryReason: lostPermissionContinuation ? ('runner_lost' as const) : undefined,
     });
-    await this.finishFailedRun(threadId, thread, status);
+    await this.finishFailedRun(threadId, thread, status, run);
+  }
+
+  /**
+   * Whether a newer run of the thread started since the event of run `run`
+   * (its stop, error or exit) arrived: that event's status and completion
+   * belong to the run that ended, never to the one now running.
+   */
+  private supersededRun(
+    threadId: string,
+    run: number,
+    outcome: 'completed' | 'stopped' | 'failed',
+  ): boolean {
+    if (this.state.runGeneration(threadId) === run) return false;
+    log.info('Ignoring the end of a run a newer run replaced', {
+      namespace: 'agent',
+      threadId,
+      outcome,
+    });
+    metric('agent.superseded_run_end', 1, { type: 'sum', attributes: { outcome } });
+    return true;
   }
 
   /** Summary + `agent:completed` for a failed run; a recoverable wait gets neither summary. */
@@ -468,13 +503,15 @@ export class AgentEventRouter {
     threadId: string,
     thread: Awaited<ReturnType<IThreadManager['getThread']>>,
     status: ThreadStatus,
+    run: number,
   ): Promise<void> {
     if (status !== 'waiting') await this.persistChangedFilesSummary(threadId);
     if (thread) {
       // SAFETY: not a checked invariant: `status` is the FAIL transition's result (normally
       // 'failed'; a state that absorbs FAIL keeps its own) or 'waiting' for a lost permission
       // continuation. A value outside the union is forwarded unchanged as the event's label.
-      await this.emitAgentCompleted(threadId, thread, status as 'completed' | 'failed' | 'stopped');
+      const label = status as 'completed' | 'failed' | 'stopped';
+      await this.emitAgentCompleted(threadId, thread, label, run);
     }
   }
 

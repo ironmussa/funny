@@ -416,6 +416,29 @@ describe('AgentOrchestrator', () => {
       expect(steerFactory.lastProcess).toBe(proc);
     });
 
+    // Turn N's result stayed recorded during turn N+1 on the same process: the
+    // idle reaper killed a long, quiet turn, and a crash in it raised nothing.
+    test.each([false, true])(
+      'a turn on the live process is no longer idle after the last result (steer: %p)',
+      async (steer) => {
+        const POLICY: IdleReapPolicy = { defaultIdleMs: 10_000, claudeIdleMs: 10_000 };
+        await orch.startAgent(baseOpts({ steerable: true }));
+        steerFactory.lastProcess.simulateMessage({
+          type: 'result',
+          subtype: 'success',
+          is_error: false,
+          duration_ms: 0,
+          num_turns: 1,
+          total_cost_usd: 0,
+          session_id: 'sess-reuse',
+        });
+        expect(orch.getIdleCandidates(Date.now() + 1_000_000, POLICY)).toContain('t1');
+
+        await orch.startAgent(baseOpts({ steerable: true, steer, prompt: 'next turn' }));
+        expect(orch.getIdleCandidates(Date.now() + 1_000_000, POLICY)).toEqual([]);
+      },
+    );
+
     test('regression: a secret delivered since the spawn respawns instead of reusing', async () => {
       // The live process keeps the environment and [PROJECT SECRETS] block it
       // was spawned with: a follow-up after a secret was saved must not reuse it.
@@ -812,6 +835,45 @@ describe('AgentOrchestrator', () => {
       expect(factory.lastProcess.exited).toBe(true);
       expect(orchestrator.isRunning('t1')).toBe(false);
       expect(stoppedEvents).toEqual(['t1']);
+    });
+
+    test('a stop whose kill is slow does not forget the process a start put in its place', async () => {
+      await orchestrator.startAgent(baseOpts());
+      const first = factory.lastProcess;
+      // Like Pi: kill() waits for the session's abort before the process ends.
+      let release!: () => void;
+      const slowKill = new Promise<void>((resolve) => (release = resolve));
+      let kills = 0;
+      first.kill = async () => {
+        kills++;
+        if (kills === 1) await slowKill;
+        first.simulateExit(143);
+      };
+
+      const stopping = orchestrator.stopAgent('t1');
+      await orchestrator.startAgent(baseOpts({ prompt: 'second' }));
+      const second = factory.lastProcess;
+      expect(second).not.toBe(first);
+
+      release();
+      await stopping;
+      expect(orchestrator.isRunning('t1')).toBe(true);
+      await orchestrator.stopAgent('t1');
+      expect(second.exited).toBe(true);
+    });
+
+    test('a process that exits during its kill still reports agent:stopped', async () => {
+      const stopped: string[] = [];
+      orchestrator.on('agent:stopped', (id) => stopped.push(id));
+      await orchestrator.startAgent(baseOpts());
+      const proc = factory.lastProcess;
+      // A real process reports its exit while kill() is still awaited.
+      proc.kill = async () => proc.simulateExit(143);
+
+      await orchestrator.stopAgent('t1');
+
+      expect(stopped).toEqual(['t1']);
+      expect(orchestrator.isRunning('t1')).toBe(false);
     });
 
     test('emits agent:stopped even when no active process', async () => {

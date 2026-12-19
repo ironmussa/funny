@@ -142,8 +142,24 @@ export async function landAll(
   progress: Progress,
 ): Promise<void> {
   await deps.batches.move(batch.id, 'merge');
-  const { landed, refused } = await queue.land(members);
+  const { landed, refused, left } = await queue.land(members);
   for (const { member, sha } of landed) decide(progress, member, { kind: 'merged', sha });
+  if (left) {
+    // Its run was stopped or taken over while the earlier members merged: it
+    // gets no merge, and the rest wait again (the base no longer holds what
+    // was tested once a member is missing from it).
+    progress.partialLanding = landed.length > 0;
+    for (const member of members) {
+      decide(progress, member, {
+        kind: 'requeued',
+        why: member === left ? 'it left the batch' : `#${left.prNumber} left the batch`,
+      });
+    }
+    await deps.batches.move(batch.id, landed.length > 0 ? 'partial' : 'abandon', {
+      result: resultOf(progress, `#${left.prNumber} left the batch before it merged.`),
+    });
+    return;
+  }
   if (!refused) {
     await queue.checkTree(
       host,

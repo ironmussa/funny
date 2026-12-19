@@ -9,6 +9,7 @@ import {
 } from 'fs';
 import { dirname, resolve } from 'path';
 
+import type { FunnyPortGroup } from '@funny/shared';
 import { internal, type DomainError } from '@funny/shared/errors';
 import { ResultAsync } from 'neverthrow';
 
@@ -74,6 +75,8 @@ export interface SetupWorktreeOptions {
   onQueueWait?: (wait: { queue: string; ms: number; position: number; limit: number }) => void;
   /** Runs one command; default `executeShell`. Tests replace it. */
   run?: (cmd: string, cwd: string, timeoutMs: number) => Promise<void>;
+  /** Probes a candidate port; default `isPortAvailable`. Tests replace it. */
+  isPortAvailable?: (port: number) => Promise<boolean>;
 }
 
 const CLAUDE_PROJECT_ASSET_DIRS = ['.claude/commands', '.claude/skills'] as const;
@@ -108,23 +111,17 @@ export function setupWorktree(
 
       // 1. Port allocation + .env copy
       if (config.portGroups?.length && config.envFiles?.length) {
+        const { portGroups, envFiles } = config;
         onProgress?.('ports', 'Allocating ports', 'running');
-        const exclude = await collectSiblingPorts(projectPath, worktreePath, config.envFiles);
-        result.ports = await allocatePorts(config.portGroups, exclude);
-
-        for (const relPath of config.envFiles) {
-          const relevantVars = detectRelevantVars(projectPath, relPath, result.ports);
-          const filtered = result.ports
-            .map((a) => ({
-              ...a,
-              envVars: a.envVars.filter((v) => relevantVars.has(v)),
-            }))
-            .filter((a) => a.envVars.length > 0);
-
-          if (filtered.length > 0) {
-            copyAndOverrideEnv(projectPath, worktreePath, relPath, filtered);
-          }
-        }
+        result.ports = await onePortStepAtATime(() =>
+          allocateAndWritePorts(
+            projectPath,
+            worktreePath,
+            portGroups,
+            envFiles,
+            options.isPortAvailable,
+          ),
+        );
         onProgress?.('ports', 'Allocating ports', 'completed');
       }
 
@@ -134,6 +131,44 @@ export function setupWorktree(
     })(),
     (err) => internal(`Worktree setup failed: ${err}`),
   );
+}
+
+/**
+ * The port step reads the siblings' `.env` files, probes candidates and then
+ * writes this worktree's `.env`. Two setups interleaving between the read and
+ * the write would both pick the same free port, so the step runs one at a
+ * time in this process (it is short: no command runs inside it).
+ */
+let portStepTail: Promise<unknown> = Promise.resolve();
+function onePortStepAtATime<T>(step: () => Promise<T>): Promise<T> {
+  const run = portStepTail.then(step, step);
+  portStepTail = run.catch(() => undefined);
+  return run;
+}
+
+async function allocateAndWritePorts(
+  projectPath: string,
+  worktreePath: string,
+  portGroups: FunnyPortGroup[],
+  envFiles: string[],
+  isAvailable?: (port: number) => Promise<boolean>,
+) {
+  const exclude = await collectSiblingPorts(projectPath, worktreePath, envFiles);
+  const ports = await allocatePorts(portGroups, exclude, isAvailable);
+  for (const relPath of envFiles) {
+    const relevantVars = detectRelevantVars(projectPath, relPath, ports);
+    const filtered = ports
+      .map((a) => ({
+        ...a,
+        envVars: a.envVars.filter((v) => relevantVars.has(v)),
+      }))
+      .filter((a) => a.envVars.length > 0);
+
+    if (filtered.length > 0) {
+      copyAndOverrideEnv(projectPath, worktreePath, relPath, filtered);
+    }
+  }
+  return ports;
 }
 
 async function runPostCreate(

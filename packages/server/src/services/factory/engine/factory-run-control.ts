@@ -217,7 +217,10 @@ const unmarkIssueOnHold = (engine: FactoryEngine, run: FactoryRunView) =>
 
 /**
  * A run's pull request as its factory's enabler reaches it, or null when the
- * factory, its repository or the GitHub side cannot be resolved now.
+ * factory, its repository or the GitHub side cannot be resolved now. Only the
+ * repository is resolved, never whether the factory's threads could start
+ * (`checkTarget`): a Stop must take back a pending merge while the enabler's
+ * sandboxes are down.
  */
 async function replacedPullRequestRef(
   engine: FactoryEngine,
@@ -225,11 +228,12 @@ async function replacedPullRequestRef(
   replaced: Pick<ReplacedPullRequest, 'number' | 'branch'>,
 ): Promise<FactoryPullRequestRef | null> {
   const factory = await getWatchedFactory(run.factoryId);
-  if (!factory || !engine.github()) return null;
-  const target = await engine.checkTarget(factory);
-  if (!target || 'reason' in target) return null;
+  const github = engine.github();
+  if (!factory || !github) return null;
+  const repo = await github.resolveRepo(factory.userId, factory.projectId);
+  if (!repo) return null;
   return {
-    repo: target.repo,
+    repo,
     number: replaced.number,
     branch: replaced.branch,
     userId: factory.userId,
@@ -246,6 +250,72 @@ async function runPullHead(engine: FactoryEngine, run: FactoryRunView): Promise<
   if (!ref) return null;
   const head = await github.pullRequests.pullHead(ref);
   return head.isOk() ? head.value.sha : null;
+}
+
+/**
+ * Take back the auto-merge or merge queue entry of a run's pull request, so
+ * GitHub does not merge what a member stopped, or a head a take-over pushed
+ * before it is reviewed. Best effort, like the relabel: the run changes either
+ * way, and a failure is logged.
+ */
+async function cancelPendingMerge(
+  run: FactoryRunView,
+  engine: FactoryEngine,
+  why: 'stopped' | 'taken over',
+): Promise<void> {
+  // Best effort: nothing here may keep the Stop or the take-over from happening.
+  await takeBackPendingMerge(run, engine, why).catch((cause: unknown) => {
+    log.warn(`Issue factory could not take back the merge of a run ${why}`, {
+      namespace: 'factory',
+      runId: run.id,
+      error: String(cause),
+    });
+  });
+}
+
+async function takeBackPendingMerge(
+  run: FactoryRunView,
+  engine: FactoryEngine,
+  why: 'stopped' | 'taken over',
+): Promise<void> {
+  const number = prNumberOf(run.prUrl);
+  const cancel = engine.github()?.pullRequests.cancelMerge;
+  if (number === null || !cancel) return;
+  const ref = await replacedPullRequestRef(engine, run, { number, branch: factoryRunBranch(run) });
+  if (!ref) return;
+  const cancelled = await cancel(ref);
+  if (cancelled.isErr()) {
+    log.warn(`Issue factory could not take back the merge of a run ${why}`, {
+      namespace: 'factory',
+      runId: run.id,
+      pr: number,
+      error: cancelled.error.message,
+    });
+    return;
+  }
+  if (cancelled.value !== 'none') {
+    log.info(`Issue factory took back the merge of a run ${why}`, {
+      namespace: 'factory',
+      runId: run.id,
+      pr: number,
+      outcome: cancelled.value,
+    });
+  }
+}
+
+/**
+ * What a Stop does once the run is stored as stopped: its flow and threads
+ * end, GitHub's pending merge is taken back, and its issue and spec are let go.
+ */
+async function afterStop(engine: FactoryEngine, userId: string, run: FactoryRunView) {
+  engine.stopFlow(run.id);
+  const ports = engine.runnerPorts();
+  await Promise.all([
+    ports ? stopFactoryThreads(ports, userId, threadsOf(run)) : undefined,
+    cancelPendingMerge(run, engine, 'stopped'),
+    releaseStoppedIssue(run, engine),
+    releaseSpecOf(run),
+  ]);
 }
 
 /** A reopen the unique index refused: another run of the issue is in flight. */
@@ -442,20 +512,24 @@ async function retryPlan(
   return atCi ? { kept: [...run.threadIds], keepJournal: true } : { kept, keepJournal: false };
 }
 
-/** Put a failed or parked run back in flight, as a retry does. */
+/**
+ * Put a failed or parked run back in flight, as a retry does. Only a member's
+ * Retry (`retry`) reopens a stopped run: an approval never undoes a Stop.
+ */
 function reopenRun(
   runs: FactoryRuns,
   engine: FactoryEngine,
   run: FactoryRunView,
   options: FactoryRetryOptions,
   readPullHead: ReadPullHead<FactoryRunView> = (pulled) => runPullHead(engine, pulled),
+  { retry = false }: { retry?: boolean } = {},
 ): ResultAsync<undefined, FactoryRunControlError> {
   return ResultAsync.fromSafePromise(retryPlan(run, readPullHead)).andThen(
     ({ kept, keepJournal }) =>
       freedForRetry(engine, run, kept, options)
         // A base gone from GitHub: the factory's current one, before the run goes back in flight.
         .andThen(() => ResultAsync.fromSafePromise(moveOffMissingBase(engine, runs, run)))
-        .andThen(() => runs.reopen(run, kept, { keepJournal }).mapErr(reopenRefused))
+        .andThen(() => runs.reopen(run, kept, { keepJournal, retry }).mapErr(reopenRefused))
         .andThen((outcome) => {
           // Queued: every slot is taken, and the run is first in line for the next one.
           if (outcome === 'reopened' || outcome === 'queued') {
@@ -573,6 +647,9 @@ export function createFactoryRunControl(
 
   const reopened = (run: FactoryRunView, options: FactoryRetryOptions = {}) =>
     reopenRun(runs, engine, run, options);
+  /** A member's Retry: the one reopen that may undo a Stop. */
+  const retried = (run: FactoryRunView, options: FactoryRetryOptions) =>
+    reopenRun(runs, engine, run, options, undefined, { retry: true });
 
   return {
     stop(
@@ -594,16 +671,11 @@ export function createFactoryRunControl(
                     message: 'The run has already ended.',
                   }),
             )
-            .andThen((run) => {
-              engine.stopFlow(run.id);
-              const ports = engine.runnerPorts();
-              const threadsStopped = ports
-                ? stopFactoryThreads(ports, userId, threadsOf(run))
-                : Promise.resolve();
-              return ResultAsync.fromSafePromise(
-                Promise.all([threadsStopped, releaseStoppedIssue(run, engine), releaseSpecOf(run)]),
-              ).andThen(() => reread(run.id));
-            }),
+            .andThen((run) =>
+              ResultAsync.fromSafePromise(afterStop(engine, userId, run)).andThen(() =>
+                reread(run.id),
+              ),
+            ),
         );
     },
 
@@ -619,7 +691,7 @@ export function createFactoryRunControl(
           PARKED_BEFORE_WORK.has(run.state)
             ? retriaged(runs, run)
             : ResultAsync.fromSafePromise(relabelRetriedIssue(engine, run)).andThen(() =>
-                reopened(run, options),
+                retried(run, options),
               ),
         )
         .andThen(() => {
@@ -902,6 +974,8 @@ async function tryTakeOverRun(
 ): Promise<void> {
   // Only the implementing thread takes a run over, never a step's own read-only thread.
   if (implementingThreadOf(run) !== threadId || !followedUpAfterParking(run, threadId)) return;
+  // The head the follow-up pushed comes back through review before anything merges it.
+  await cancelPendingMerge(run, engine, 'taken over');
   const reopened = await runs.reopen(run, run.threadIds);
   forgetOwnerFollowUp(threadId);
   // Queued: the factory is full, and the run takes the next free slot.

@@ -39,8 +39,31 @@ import * as rm from './runner-manager.js';
 const ENROLLMENT_TTL_MS = 15 * 60 * 1000;
 /** Suggested seconds between runner poll attempts. */
 const ENROLLMENT_POLL_INTERVAL_S = 3;
-/** Reject a code after this many failed approval attempts (anti-brute-force). */
-const ENROLLMENT_MAX_FAILED_ATTEMPTS = 5;
+/**
+ * Unknown or expired codes a user may look up or approve within the window
+ * before both are refused (anti-brute-force). A wrong code matches no row, so
+ * the count is per user, not per enrollment; the lookup and the approval are
+ * tRPC procedures, outside the `/api/runners/enroll/*` request limit.
+ */
+const ENROLLMENT_MAX_WRONG_CODES = 10;
+const WRONG_CODE_WINDOW_MS = ENROLLMENT_TTL_MS;
+const wrongCodes = new Map<string, number[]>();
+
+function recentWrongCodes(userId: string, now = Date.now()): number[] {
+  const recent = (wrongCodes.get(userId) ?? []).filter((t) => now - t < WRONG_CODE_WINDOW_MS);
+  if (recent.length > 0) wrongCodes.set(userId, recent);
+  else wrongCodes.delete(userId);
+  return recent;
+}
+
+/** Whether `userId` tried too many wrong codes lately to look up or approve one. */
+export function enrollmentLocked(userId: string): boolean {
+  return recentWrongCodes(userId).length >= ENROLLMENT_MAX_WRONG_CODES;
+}
+
+function noteWrongCode(userId: string): void {
+  wrongCodes.set(userId, [...recentWrongCodes(userId), Date.now()]);
+}
 
 /**
  * User-code alphabet: uppercase + digits with visually ambiguous characters
@@ -131,8 +154,14 @@ export async function startEnrollment(input: {
   };
 }
 
-/** Look up a pending enrollment's metadata for the approval confirm dialog. */
-export async function getByUserCode(userCode: string): Promise<EnrollmentInfo | null> {
+/**
+ * Look up a pending enrollment's metadata for the approval confirm dialog. An
+ * unknown code counts against `userId` (`enrollmentLocked`).
+ */
+export async function getByUserCode(
+  userCode: string,
+  userId: string,
+): Promise<EnrollmentInfo | null> {
   await sweepExpired();
   const code = normalizeUserCode(userCode);
   const rows = await db
@@ -141,7 +170,10 @@ export async function getByUserCode(userCode: string): Promise<EnrollmentInfo | 
     .where(and(eq(runnerEnrollments.userCode, code), eq(runnerEnrollments.status, 'pending')))
     .limit(1);
   const row = rows[0];
-  if (!row) return null;
+  if (!row) {
+    noteWrongCode(userId);
+    return null;
+  }
   return {
     userCode: row.userCode,
     hostname: row.hostname,
@@ -160,6 +192,7 @@ export type ApproveResult =
  * approving user and stages its credentials for one-time delivery via poll.
  */
 export async function approve(userCode: string, userId: string): Promise<ApproveResult> {
+  if (enrollmentLocked(userId)) return { ok: false, reason: 'locked' };
   await sweepExpired();
   const code = normalizeUserCode(userCode);
 
@@ -170,15 +203,16 @@ export async function approve(userCode: string, userId: string): Promise<Approve
     .limit(1);
   const row = rows[0];
 
-  if (!row) return { ok: false, reason: 'not_found' };
+  if (!row) {
+    noteWrongCode(userId);
+    return { ok: false, reason: 'not_found' };
+  }
   if (row.status === 'approved' || row.status === 'consumed') {
     return { ok: false, reason: 'already_approved' };
   }
   if (Date.parse(row.expiresAt) <= Date.now()) {
+    noteWrongCode(userId);
     return { ok: false, reason: 'expired' };
-  }
-  if (row.failedAttempts >= ENROLLMENT_MAX_FAILED_ATTEMPTS) {
-    return { ok: false, reason: 'locked' };
   }
 
   // Claim the approval first: pending → approved is a compare-and-set, so of

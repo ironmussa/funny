@@ -38,6 +38,7 @@ mock.module('../../utils/route-helpers.js', () => ({
 mock.module('../../services/agent-runner-control.js', () => ({
   ...actualRunnerControl,
   isAgentRunning: () => mocks.agentRunning,
+  isAgentStarting: () => false,
 }));
 mock.module('../../services/thread-manager.js', () => ({
   ...actualThreadManager,

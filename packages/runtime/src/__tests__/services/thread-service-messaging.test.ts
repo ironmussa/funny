@@ -80,6 +80,7 @@ mock.module('../../services/agent-runner-control.js', () => ({
   startAgent: vi.fn((..._args: unknown[]) => okAsync<void, DomainError>(undefined)),
   stopAgent: vi.fn((..._args: unknown[]) => okAsync<void, DomainError>(undefined)),
   isAgentRunning: vi.fn(() => false),
+  isAgentStarting: vi.fn(() => false),
   isTurnOpen: vi.fn(() => false),
   getSupportedSlashCommands: vi.fn((): any => undefined),
   getPendingPermission: vi.fn((): any => undefined),
@@ -126,7 +127,7 @@ mock.module('../../services/service-registry.js', () => ({
 
 import { internal, type DomainError } from '@funny/shared/errors';
 import { DEFAULT_MODEL, DEFAULT_PERMISSION_MODE } from '@funny/shared/models';
-import { errAsync, ok, okAsync } from 'neverthrow';
+import { errAsync, ok, okAsync, ResultAsync } from 'neverthrow';
 
 // Released on success; the create/send flows await it.
 mocks.releaseStagedUploads.mockImplementation(() => okAsync(undefined));
@@ -135,6 +136,7 @@ import {
   startAgent,
   stopAgent,
   isAgentRunning,
+  isAgentStarting,
   isTurnOpen,
   getSupportedSlashCommands,
   getPendingPermission,
@@ -145,6 +147,7 @@ import {
   createPermissionRule,
   listPermissionRules,
 } from '../../services/permission-rules-client.js';
+import { threadEventBus } from '../../services/thread-event-bus.js';
 import {
   sendMessage,
   stopThread,
@@ -154,6 +157,7 @@ import {
   updateQueuedMessage,
   deleteComment,
 } from '../../services/thread-service/messaging.js';
+import { claimRewind, releaseRewind } from '../../services/thread-service/rewind-claims.js';
 import { wsBroker } from '../../services/ws-broker.js';
 import { augmentPromptWithFiles, hydrateReferencedFiles } from '../../utils/file-mentions.js';
 import { buildPermissionRule } from '../helpers/builders-services.js';
@@ -380,6 +384,73 @@ describe('sendMessage — fresh thread state', () => {
     expect(mocks.invalidateThreadCache.mock.invocationCallOrder[0]).toBeLessThan(
       mocks.tm.getThread.mock.invocationCallOrder.at(-1)!,
     );
+  });
+});
+
+// Message 1 started a cold start (status running, no process yet), and a
+// quick message 2 was neither queued nor steered: a second start ran and
+// killed the first one's process when it spawned.
+describe('sendMessage while the agent is still starting', () => {
+  beforeEach(() => {
+    vi.clearAllMocks();
+    mocks.messageQueue.enqueue.mockResolvedValue({ id: 'queued-start' });
+    mocks.messageQueue.queueCount.mockResolvedValue(1);
+    mocks.tm.getThread.mockResolvedValue({
+      id: 't-starting',
+      userId: 'u-1',
+      projectId: 'p-1',
+      status: 'running',
+      stage: 'in_progress',
+      provider: 'claude',
+      model: 'sonnet',
+      permissionMode: 'autoEdit',
+      sessionId: null,
+      worktreePath: null,
+    });
+  });
+  afterEach(() => {
+    mocked(isAgentStarting).mockReturnValue(false);
+  });
+
+  test.each(['queue', 'interrupt', 'steer'])(
+    'queues the follow-up in %s mode instead of starting the agent again',
+    async (followUpMode) => {
+      mocks.projects.getProject.mockResolvedValue({ path: '/projects/test', followUpMode });
+      mocked(isAgentRunning).mockReturnValue(false);
+      mocked(isAgentStarting).mockReturnValue(true);
+
+      const result = await sendMessage({ threadId: 't-starting', userId: 'u-1', content: 'two' });
+
+      expect(result._unsafeUnwrap()).toMatchObject({
+        queued: true,
+        queuedMessageId: 'queued-start',
+      });
+      expect(startAgent).not.toHaveBeenCalled();
+    },
+  );
+});
+
+describe('sendMessage while the thread is being rewound', () => {
+  test('refuses the follow-up: the rewind would delete it and clear its session', async () => {
+    vi.clearAllMocks();
+    mocks.tm.getThread.mockResolvedValue({
+      id: 't-rewind',
+      userId: 'u-1',
+      projectId: 'p-1',
+      status: 'completed',
+      provider: 'claude',
+      model: 'sonnet',
+      worktreePath: null,
+    });
+    expect(claimRewind('t-rewind')).toBe(true);
+    try {
+      const result = await sendMessage({ threadId: 't-rewind', userId: 'u-1', content: 'go' });
+      expect(result._unsafeUnwrapErr().statusCode).toBe(409);
+      expect(startAgent).not.toHaveBeenCalled();
+      expect(mocks.messageQueue.enqueue).not.toHaveBeenCalled();
+    } finally {
+      releaseRewind('t-rewind');
+    }
   });
 });
 
@@ -1118,11 +1189,17 @@ describe('sendMessage — queue and interactive tool flows', () => {
       worktreePath: null,
     });
 
+    // The turn may end before the enqueue lands: the bus is told, so the queue drains then.
+    const queuedEvents: string[] = [];
+    const onQueued = (event: { threadId: string }) => queuedEvents.push(event.threadId);
+    threadEventBus.on('thread:follow-up-queued', onQueued);
     const result = await sendMessage({
       threadId: 't-running',
       userId: 'u-1',
       content: 'second message',
     });
+    threadEventBus.off('thread:follow-up-queued', onQueued);
+    expect(queuedEvents).toEqual(['t-running']);
 
     expect(result.isOk()).toBe(true);
     if (result.isOk()) {
@@ -1488,6 +1565,64 @@ describe('sendMessage — queue and interactive tool flows', () => {
   });
 });
 
+// CodeRabbit on PR #666: a follow-up queued while a start prepared stayed in
+// the queue when that start failed: its wake was refused while the start was
+// tracked, and a failed start emits no agent:completed.
+describe('sendMessage — a start that fails', () => {
+  test('wakes the queue for a follow-up queued while it prepared', async () => {
+    mocked(startAgent).mockReturnValueOnce(errAsync(internal('spawn failed')));
+    mocks.tm.getThread.mockResolvedValue({
+      id: 't-failing',
+      userId: 'u-1',
+      projectId: 'p-1',
+      status: 'completed',
+      stage: 'in_progress',
+      provider: 'claude',
+      model: 'sonnet',
+      permissionMode: 'autoEdit',
+      sessionId: 'sess-1',
+      worktreePath: null,
+    });
+    const woken: string[] = [];
+    const onQueued = (event: { threadId: string }) => woken.push(event.threadId);
+    threadEventBus.on('thread:follow-up-queued', onQueued);
+    try {
+      const result = await sendMessage({ threadId: 't-failing', userId: 'u-1', content: 'go' });
+      expect(result.isOk()).toBe(true);
+      await waitFor(() => expect(woken).toEqual(['t-failing']));
+    } finally {
+      threadEventBus.off('thread:follow-up-queued', onQueued);
+    }
+  });
+
+  test('a start that succeeds leaves the queue to its turn', async () => {
+    mocks.tm.getThread.mockResolvedValue({
+      id: 't-ok',
+      userId: 'u-1',
+      projectId: 'p-1',
+      status: 'completed',
+      stage: 'in_progress',
+      provider: 'claude',
+      model: 'sonnet',
+      permissionMode: 'autoEdit',
+      sessionId: 'sess-1',
+      worktreePath: null,
+    });
+    const woken: string[] = [];
+    const onQueued = (event: { threadId: string }) => woken.push(event.threadId);
+    threadEventBus.on('thread:follow-up-queued', onQueued);
+    try {
+      const result = await sendMessage({ threadId: 't-ok', userId: 'u-1', content: 'go' });
+      expect(result.isOk()).toBe(true);
+      await waitFor(() => expect(startAgent).toHaveBeenCalled());
+      await new Promise((resolve) => setTimeout(resolve, 10));
+      expect(woken).toEqual([]);
+    } finally {
+      threadEventBus.off('thread:follow-up-queued', onQueued);
+    }
+  });
+});
+
 describe('sendMessage — a message from another thread', () => {
   const FROM = { id: 'm1', fromThreadId: 'a', fromTitle: 'Sender', chainDepth: 1 };
   const PREAMBLE =
@@ -1833,6 +1968,8 @@ describe('approveToolCall', () => {
       id: 't-1',
       userId: 'u-1',
       projectId: 'p-1',
+      // The card is answered while the agent waits on it.
+      status: 'waiting',
       provider: 'claude',
       model: 'sonnet',
       permissionMode: 'autoEdit',
@@ -1852,6 +1989,45 @@ describe('approveToolCall', () => {
 
     expect(result.isErr()).toBe(true);
     if (result.isErr()) expect(result.error.statusCode).toBe(404);
+  });
+
+  // A double click, a second tab, or a card left open after Stop each
+  // restarted the agent with "The user has approved …".
+  test('a card left open after Stop does not restart the agent', async () => {
+    mocks.tm.getThread.mockResolvedValue({
+      id: 't-1',
+      userId: 'u-1',
+      projectId: 'p-1',
+      status: 'stopped',
+      provider: 'claude',
+      model: 'sonnet',
+      permissionMode: 'autoEdit',
+      worktreePath: null,
+    });
+    const result = await approveToolCall({
+      threadId: 't-1',
+      userId: 'u-1',
+      toolName: 'Bash',
+      approved: true,
+    });
+    expect(result._unsafeUnwrapErr().statusCode).toBe(409);
+    expect(startAgent).not.toHaveBeenCalled();
+  });
+
+  test('a double click answers once', async () => {
+    let finishStart!: () => void;
+    mocked(startAgent).mockImplementationOnce(() =>
+      ResultAsync.fromSafePromise(new Promise<void>((resolve) => (finishStart = resolve))),
+    );
+    const answer = () =>
+      approveToolCall({ threadId: 't-1', userId: 'u-1', toolName: 'Bash', approved: true });
+    const first = answer();
+    const second = await answer();
+    expect(second._unsafeUnwrapErr().statusCode).toBe(409);
+    await waitFor(() => expect(startAgent).toHaveBeenCalledTimes(1));
+    finishStart();
+    expect((await first).isOk()).toBe(true);
+    expect(startAgent).toHaveBeenCalledTimes(1);
   });
 
   test('restarts agent with approval message when approved', async () => {
@@ -1964,6 +2140,7 @@ describe('approveToolCall', () => {
       id: 't-1',
       userId: 'u-1',
       projectId: 'p-1',
+      status: 'waiting',
       mode: 'worktree',
       worktreePath: '/wt/t-1',
     });

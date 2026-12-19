@@ -73,6 +73,15 @@ export interface JobsSettledEvent {
   threadId: string;
 }
 
+/**
+ * A follow-up was queued for a running turn. The turn may have ended between
+ * the decision to queue and the queue write, with the queue found empty by
+ * its drain: the queue is then drained now (a lost wake-up otherwise).
+ */
+export interface FollowUpQueuedEvent {
+  threadId: string;
+}
+
 export interface GitChangedEvent extends Partial<ThreadLifecycleContext> {
   threadId: string;
   projectId: string;
@@ -206,6 +215,7 @@ export interface ThreadEventMap {
   'agent:completed': (event: AgentCompletedEvent) => void;
   'agent:turn-ended': (event: AgentTurnEndedEvent) => void;
   'thread:jobs-settled': (event: JobsSettledEvent) => void;
+  'thread:follow-up-queued': (event: FollowUpQueuedEvent) => void;
   'git:changed': (event: GitChangedEvent) => void;
   'git:committed': (event: GitCommittedEvent) => void;
   'git:pushed': (event: GitPushedEvent) => void;

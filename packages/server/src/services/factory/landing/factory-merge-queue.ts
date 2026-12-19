@@ -97,7 +97,7 @@ export interface MergeQueueDeps {
   /** CI never ran on a queue branch of `repo`: its batches stop until it does (D12). */
   onNoQueueCi?(repo: string): void;
   /** Whether a member left the batch (its run was stopped or taken over). */
-  left?(member: QueueMember): boolean;
+  left?(member: QueueMember): boolean | Promise<boolean>;
   /** A base whose tree is not the tested one after the merges (someone pushed in between). */
   onTreeMismatch?(batch: FactoryBatch, landed: string[]): Promise<void>;
 }
@@ -333,7 +333,7 @@ export function createMergeQueue(deps: MergeQueueDeps) {
     const moved: QueueMember[] = [];
     for (const member of members) {
       const pr = await deps.providerFor(member).pullRequestMergeability(repo, member.prNumber);
-      const gone = deps.left?.(member) ?? false;
+      const gone = (await deps.left?.(member)) ?? false;
       if (gone || pr.isErr() || pr.value.state !== 'open' || pr.value.headSha !== member.headSha) {
         moved.push(member);
       }
@@ -341,24 +341,33 @@ export function createMergeQueue(deps: MergeQueueDeps) {
     return { baseMoved: head.isErr() || head.value !== base, moved };
   }
 
-  /** Merge the tested members in order, each with its own token, pinned to its head. */
+  /**
+   * Merge the tested members in order, each with its own token, pinned to its
+   * head. A member whose run left the batch while the earlier ones merged (it
+   * was stopped or taken over) is not merged: landing stops there, and it and
+   * the rest are left for the caller to send back to the queue.
+   */
   async function land(members: QueueMember[]): Promise<{
     landed: Array<{ member: QueueMember; sha: string }>;
     refused: { member: QueueMember; reason: string } | null;
+    left: QueueMember | null;
   }> {
     const landed: Array<{ member: QueueMember; sha: string }> = [];
     for (const member of members) {
+      if ((await deps.left?.(member)) ?? false) return { landed, refused: null, left: member };
       const merged = await deps.providerFor(member).mergePullRequest(member.repo, member.prNumber, {
         sha: member.headSha,
         method: member.method,
       });
-      if (merged.isErr()) return { landed, refused: { member, reason: merged.error.message } };
+      if (merged.isErr()) {
+        return { landed, refused: { member, reason: merged.error.message }, left: null };
+      }
       if (merged.value.kind === 'refused') {
-        return { landed, refused: { member, reason: merged.value.reason } };
+        return { landed, refused: { member, reason: merged.value.reason }, left: null };
       }
       landed.push({ member, sha: merged.value.sha });
     }
-    return { landed, refused: null };
+    return { landed, refused: null, left: null };
   }
 
   /** After the merges: the base's tree must be the tested one. */

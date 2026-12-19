@@ -160,6 +160,15 @@ export class AgentStateTracker {
   private readonly touchedAt = new Map<string, number>();
   private sweepTimer: ReturnType<typeof setInterval> | null = null;
 
+  /**
+   * `isLive` says whether a thread's agent process is still running. A live
+   * thread's state is never evicted, however long it has been silent: its run
+   * may go on (an approval answered after an hour continues the same process,
+   * without a new start), and its secret redactor and pending permission state
+   * must still be there when it does.
+   */
+  constructor(private readonly isLive: (threadId: string) => boolean = () => false) {}
+
   /** Hard cap on tracked threads; oldest are evicted beyond this. */
   static readonly MAX_TRACKED_THREADS = 500;
   /** Inactive threads older than this are evicted by the periodic sweep. */
@@ -185,11 +194,20 @@ export class AgentStateTracker {
     this.touchedAt.delete(threadId);
     this.touchedAt.set(threadId, Date.now());
     while (this.touchedAt.size > AgentStateTracker.MAX_TRACKED_THREADS) {
-      const oldest = this.touchedAt.keys().next().value;
+      const oldest = this.oldestEvictable();
+      // Every tracked thread is live: keep them all, over the cap.
       if (!oldest) break;
       this.cleanupThread(oldest);
       metric('agent_state.evicted_capacity', 1, { type: 'sum' });
     }
+  }
+
+  /** The least recently touched thread whose agent is not live, if any. */
+  private oldestEvictable(): string | undefined {
+    for (const threadId of this.touchedAt.keys()) {
+      if (!this.isLive(threadId)) return threadId;
+    }
+    return undefined;
   }
 
   markOwnMessage(threadId: string, messageId: string): void {
@@ -222,7 +240,43 @@ export class AgentStateTracker {
    * processedToolUseIds and cliToDbMsgId are intentionally preserved
    * across sessions to deduplicate re-sent content on --resume.
    */
+  /**
+   * Which run of the thread is current: bumped by `clearRunState` at each
+   * start. An event of a run (its stop, error or exit) read before an `await`
+   * is that run's; once the number moved, a newer run owns the thread.
+   */
+  private readonly runGenerations = new Map<string, number>();
+
+  runGeneration(threadId: string): number {
+    return this.runGenerations.get(threadId) ?? 0;
+  }
+
+  /**
+   * The run a Stop in progress ends, noted when the stop starts killing the
+   * process: a follow-up may start the next run while the kill is awaited, and
+   * the stop's `agent:stopped` (emitted after it) must not end that one.
+   */
+  private readonly stoppingRuns = new Map<string, number>();
+
+  /** Note that a stop of the thread's current run starts; its run number. */
+  noteStopping(threadId: string): number {
+    const run = this.runGeneration(threadId);
+    this.stoppingRuns.set(threadId, run);
+    return run;
+  }
+
+  /** The run the stop in progress ends, when one is. */
+  stoppingRun(threadId: string): number | undefined {
+    return this.stoppingRuns.get(threadId);
+  }
+
+  /** The stop of run `run` is over (a later stop's note is kept). */
+  endStopping(threadId: string, run: number): void {
+    if (this.stoppingRuns.get(threadId) === run) this.stoppingRuns.delete(threadId);
+  }
+
   clearRunState(threadId: string): void {
+    this.runGenerations.set(threadId, this.runGeneration(threadId) + 1);
     this.touch(threadId);
     this.clearRunScopedState(threadId);
     this.trimThreadIds(threadId);
@@ -290,7 +344,7 @@ export class AgentStateTracker {
     const cutoff = Date.now() - maxAgeMs;
     let evicted = 0;
     for (const [threadId, ts] of this.touchedAt) {
-      if (ts < cutoff) {
+      if (ts < cutoff && !this.isLive(threadId)) {
         this.cleanupThread(threadId);
         evicted++;
       }

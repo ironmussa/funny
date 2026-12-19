@@ -17,6 +17,7 @@ import { workflowNodeExecutions } from '../../../db/schema.js';
 import {
   storage,
   RETRYABLE_STATES,
+  REOPEN_STATES,
   changesFor,
   REOPENED_STEP,
   type FactoryRunsError,
@@ -93,6 +94,9 @@ export function parkedOperations() {
      * is kept instead, and the attempt resumes like a run after a restart:
      * the steps that succeeded are not run again, and the one that failed is
      * (a retry of CI that could not run, on the same commit).
+     *
+     * A stopped run is reopened only with `retry` (a member's Retry): a
+     * take-over, a comment, an approval or CI never undoes a Stop.
      */
     reopen(
       run: Pick<FactoryRunView, 'id' | 'factoryId'>,
@@ -100,8 +104,11 @@ export function parkedOperations() {
       {
         keepJournal = false,
         anySlot = false,
+        retry = false,
       }: {
         keepJournal?: boolean;
+        /** A member's Retry: the run may also be reopened from `stopped`. */
+        retry?: boolean;
         /**
          * Go back in flight without waiting for a free slot: a run approved on
          * its held commit has only its merge left (the merge lane orders it),
@@ -110,6 +117,7 @@ export function parkedOperations() {
         anySlot?: boolean;
       } = {},
     ): ResultAsync<'reopened' | 'queued' | 'not-reopenable', FactoryRunsError> {
+      const from = retry ? RETRYABLE_STATES : REOPEN_STATES;
       const reopening = {
         // Marks a run with a history: a flow that cannot start again fails it, never drops it.
         currentStep: REOPENED_STEP,
@@ -127,7 +135,7 @@ export function parkedOperations() {
         // entered only from a state with a pull request (`STAGE_TRANSITIONS`),
         // and from `queued` the flow was refused and resumed again, forever.
         return (
-          updateFromParked(run.id, { state: 'pr_open', ...reopening }, RETRYABLE_STATES)
+          updateFromParked(run.id, { state: 'pr_open', ...reopening }, from)
             // Its threads leave the member's Review stage, like any other state write.
             .andThen((reopened) => afterStateWrite(run.id, { state: 'pr_open' }, reopened))
             .andThen((reopened) =>
@@ -138,11 +146,7 @@ export function parkedOperations() {
         );
       }
       return withFreeSlot(run.factoryId, async () => {
-        const reopened = await updateFromParked(
-          run.id,
-          { state: 'queued', ...reopening },
-          RETRYABLE_STATES,
-        );
+        const reopened = await updateFromParked(run.id, { state: 'queued', ...reopening }, from);
         if (reopened.isErr()) throw new Error(reopened.error.message);
         if (!reopened.value) return 'not-reopenable' as const;
         await clearJournal();
@@ -152,7 +156,7 @@ export function parkedOperations() {
           ? okAsync(outcome)
           : ResultAsync.fromPromise(headOfQueue(run.factoryId), storage)
               .andThen((queueOrder) =>
-                moveRun(run.id, 'reopenQueued', {
+                moveRun(run.id, retry ? 'retryQueued' : 'reopenQueued', {
                   ...reopening,
                   admittedAt: null,
                   queueOrder,

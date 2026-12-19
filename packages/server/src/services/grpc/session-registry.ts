@@ -1,10 +1,16 @@
 import type { RunnerPresencePort } from '../runner-ports.js';
 import { observeRunnerGrpc } from './transport-observability.js';
 
-export type RunnerGrpcSessionEndReason = 'heartbeat-expired' | 'session-closed' | 'server-shutdown';
+export type RunnerGrpcSessionEndReason =
+  | 'heartbeat-expired'
+  | 'session-closed'
+  | 'server-shutdown'
+  | 'runner-deleted';
 
 export interface RunnerGrpcSessionConnection {
-  invalidate(reason: 'heartbeat-expired' | 'session-replaced' | 'server-shutdown'): void;
+  invalidate(
+    reason: 'heartbeat-expired' | 'session-replaced' | 'server-shutdown' | 'runner-deleted',
+  ): void;
 }
 
 export interface RunnerGrpcSessionRegistryOptions {
@@ -23,6 +29,8 @@ export interface RunnerGrpcSessionRegistryOptions {
 
 interface ActiveSession {
   epoch: bigint;
+  /** When this session became the runner's active one (server clock, ISO). */
+  activatedAt: string;
   userId: string | null;
   connection: RunnerGrpcSessionConnection;
   heartbeatTimer: ReturnType<typeof setTimeout>;
@@ -53,6 +61,7 @@ export class RunnerGrpcSessionRegistry implements RunnerPresencePort {
     const epoch = ++this.nextEpoch;
     const session: ActiveSession = {
       epoch,
+      activatedAt: new Date().toISOString(),
       userId,
       connection,
       heartbeatTimer: this.createHeartbeatTimer(runnerId, epoch),
@@ -104,8 +113,32 @@ export class RunnerGrpcSessionRegistry implements RunnerPresencePort {
     return true;
   }
 
+  /**
+   * End the session of a runner whose row was deleted, whatever its epoch. Its
+   * open streams stop being active at once (every operation checks `isActive`),
+   * so a removed runner keeps no access through a stream it opened before.
+   */
+  revoke(runnerId: string): boolean {
+    const session = this.active.get(runnerId);
+    if (!session) return false;
+
+    this.active.delete(runnerId);
+    this.removeFromUserIndex(runnerId, session.userId);
+    clearTimeout(session.heartbeatTimer);
+    this.enqueue(runnerId, () =>
+      this.options.onUnavailable?.(runnerId, session.epoch, 'runner-deleted', session.userId),
+    );
+    session.connection.invalidate('runner-deleted');
+    return true;
+  }
+
   isActive(runnerId: string, epoch: bigint): boolean {
     return this.active.get(runnerId)?.epoch === epoch;
+  }
+
+  /** When the runner's active session began, or null without one. */
+  activeSince(runnerId: string): string | null {
+    return this.active.get(runnerId)?.activatedAt ?? null;
   }
 
   activeEpoch(runnerId: string): bigint | null {

@@ -167,6 +167,15 @@ export interface FactoryPullRequests {
     /** Who closed it, for its activity: a member (default), or the factory itself after a merge. */
     origin?: 'user' | 'system',
   ): ResultAsync<FactoryCloseOutcome, HostAccessError>;
+  /**
+   * Take back what would merge the pull request without the factory: turn
+   * its auto-merge off and remove it from the host's merge queue (a run the
+   * member stopped). `merged` when the host had already merged it.
+   * Absent (tests): nothing is taken back.
+   */
+  cancelMerge?(
+    pr: FactoryPullRequestRef,
+  ): ResultAsync<'cancelled' | 'none' | 'merged', HostAccessError>;
   /** The pull request's head commit now, its base branch, and whether auto-merge is on. */
   pullHead(pr: FactoryPullRequestRef): ResultAsync<FactoryPullHead, HostAccessError>;
   /**

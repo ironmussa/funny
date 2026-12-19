@@ -3,6 +3,7 @@ import { describe, expect, test } from 'bun:test';
 import { okAsync } from 'neverthrow';
 
 import {
+  cancelPendingMerge,
   createRepoGithub,
   enqueuePullRequest,
   mergeQueueState,
@@ -120,5 +121,64 @@ describe("GitHub's merge queue", () => {
       kind: 'refused',
       reason: 'Required status check "ci" is expected',
     });
+  });
+});
+
+describe('cancelPendingMerge', () => {
+  test('turns auto-merge off and leaves the queue', async () => {
+    const { gh, queries } = github(
+      {},
+      pullRequest({ autoMergeRequest: { enabledAt: 'now' }, mergeQueueEntry: { state: 'QUEUED' } }),
+    );
+    expect((await cancelPendingMerge(gh, 'o/r', 7))._unsafeUnwrap()).toEqual({
+      kind: 'cancelled',
+      autoMerge: true,
+      dequeued: true,
+    });
+    expect(
+      queries.map(
+        (q) => q.query.match(/(disablePullRequestAutoMerge|dequeuePullRequest)/)?.[0] ?? 'read',
+      ),
+    ).toEqual(['read', 'disablePullRequestAutoMerge', 'dequeuePullRequest']);
+    expect(queries[1]!.variables).toEqual({ id: 'PR_1' });
+  });
+
+  test('nothing to take back, or already merged', async () => {
+    const idle = github({}, pullRequest({ autoMergeRequest: null, mergeQueueEntry: null }));
+    expect((await cancelPendingMerge(idle.gh, 'o/r', 7))._unsafeUnwrap()).toEqual({ kind: 'none' });
+    expect(idle.queries).toHaveLength(1);
+    const merged = github({}, pullRequest({ merged: true }));
+    expect((await cancelPendingMerge(merged.gh, 'o/r', 7))._unsafeUnwrap()).toEqual({
+      kind: 'merged',
+    });
+  });
+
+  // CodeRabbit on PR #666: a partial answer read as "nothing to take back".
+  test('a partial answer (errors beside data) is an error, not "nothing pending"', async () => {
+    const partial = {
+      ...pullRequest({ autoMergeRequest: null, mergeQueueEntry: null }),
+      errors: [{ message: 'Resource not accessible by integration' }],
+    };
+    const { gh, queries } = github({}, partial);
+    const answer = await cancelPendingMerge(gh, 'o/r', 7);
+    expect(answer._unsafeUnwrapErr().message).toContain('Resource not accessible by integration');
+    expect(queries).toHaveLength(1);
+  });
+
+  test("a refused mutation is GitHub's error", async () => {
+    // The read answers fine; the mutation answers an error.
+    const answers = [
+      pullRequest({ autoMergeRequest: { enabledAt: 'now' } }),
+      { errors: [{ message: 'not allowed' }] },
+    ];
+    const queries: unknown[] = [];
+    const gh = createRepoGithub({
+      tokenFor: () => okAsync('tok'),
+      fetch: fakeFetch(async (_url, init) => {
+        queries.push(JSON.parse(String(init?.body)));
+        return new Response(JSON.stringify(answers[queries.length - 1]), { status: 200 });
+      }),
+    });
+    expect((await cancelPendingMerge(gh, 'o/r', 7))._unsafeUnwrapErr().message).toBe('not allowed');
   });
 });

@@ -249,9 +249,32 @@ async function invalidateRunnerScope(change: { runnerId?: string; projectId?: st
 }
 
 /** Record that runners were deleted (their cached scope must not be served). */
+type RunnersDeletedListener = (runnerIds: readonly string[]) => void;
+const deletedListeners = new Set<RunnersDeletedListener>();
+
+/**
+ * Subscribe to runner deletions on this instance (the gRPC server ends the
+ * deleted runners' sessions). Returns unsubscribe. Another instance learns of
+ * the deletion through the data channel's check instead (`runnerIsRegistered`).
+ */
+export function onRunnersDeleted(listener: RunnersDeletedListener): () => void {
+  deletedListeners.add(listener);
+  return () => deletedListeners.delete(listener);
+}
+
 export async function runnersDeleted(runnerIds: string[]): Promise<void> {
   if (runnerIds.length === 0) return;
   for (const runnerId of runnerIds) clearLocal({ runnerId });
+  for (const listener of deletedListeners) {
+    try {
+      listener(runnerIds);
+    } catch (e) {
+      log.warn('Runner deletion listener failed', {
+        namespace: 'runner-scope',
+        error: errorMessage(e),
+      });
+    }
+  }
   sandboxByThreadCache.clear();
   await invalidateRunnerScope({});
 }
@@ -341,6 +364,11 @@ export async function canRunnerAccessProject(runnerId: string, projectId: string
   ]);
   if (!runner || !policy) return false;
   return evaluateRunnerAccess(runner, policy);
+}
+
+/** Whether `runnerId` still has a row (it is not deleted). */
+export async function runnerIsRegistered(runnerId: string): Promise<boolean> {
+  return (await getRunnerScopeRecord(runnerId)) !== null;
 }
 
 /** The thread a `sandbox` runner is bound to, or null for any other runner. */

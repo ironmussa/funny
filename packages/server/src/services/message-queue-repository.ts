@@ -4,7 +4,7 @@
 
 import type { QueuedMessage } from '@funny/shared';
 import { parseStoredJson } from '@funny/shared/json-validation';
-import { eq, asc } from 'drizzle-orm';
+import { and, asc, eq } from 'drizzle-orm';
 import { nanoid } from 'nanoid';
 import { z } from 'zod';
 
@@ -108,37 +108,54 @@ export async function peek(threadId: string): Promise<QueueEntry | null> {
   return row ?? null;
 }
 
+/** How often `dequeue` reads the head again when another writer took it first. */
+const DEQUEUE_ATTEMPTS = 5;
+
+/**
+ * Take the first message of the thread's queue. The row is deleted and read
+ * in one statement (`DELETE … RETURNING`): the message delivered is the one
+ * stored at that moment, so an edit or a cancel either lands before it or
+ * finds the message gone and says so. Another dequeue that took the same
+ * head first makes this one look at the next.
+ */
 export async function dequeue(threadId: string): Promise<QueueEntry | null> {
-  const row = await peek(threadId);
-  if (!row) return null;
-  await dbRun(db.delete(messageQueue).where(eq(messageQueue.id, row.id)));
-  log.info('Message dequeued', { namespace: 'queue', threadId, messageId: row.id });
-  return row;
+  for (let attempt = 0; attempt < DEQUEUE_ATTEMPTS; attempt++) {
+    const head = await peek(threadId);
+    if (!head) return null;
+    const [row] = await db.delete(messageQueue).where(eq(messageQueue.id, head.id)).returning();
+    if (row) {
+      log.info('Message dequeued', { namespace: 'queue', threadId, messageId: row.id });
+      return row;
+    }
+  }
+  return null;
 }
 
+/** Remove a queued message of the thread; false when it is not queued (any more). */
 export async function cancel(messageId: string, threadId: string): Promise<boolean> {
-  const row = await dbGet<QueueEntry>(
-    db.select().from(messageQueue).where(eq(messageQueue.id, messageId)),
-  );
-  if (!row || row.threadId !== threadId) return false;
-  await dbRun(db.delete(messageQueue).where(eq(messageQueue.id, messageId)));
+  const removed = await db
+    .delete(messageQueue)
+    .where(and(eq(messageQueue.id, messageId), eq(messageQueue.threadId, threadId)))
+    .returning({ id: messageQueue.id });
+  if (removed.length === 0) return false;
   log.info('Queued message cancelled', { namespace: 'queue', messageId });
   return true;
 }
 
+/** Change a queued message of the thread; null when it is not queued (any more). */
 export async function update(
   messageId: string,
   threadId: string,
   content: string,
 ): Promise<QueueEntry | null> {
-  const row = await dbGet<QueueEntry>(
-    db.select().from(messageQueue).where(eq(messageQueue.id, messageId)),
-  );
-  if (!row || row.threadId !== threadId) return null;
-
-  await dbRun(db.update(messageQueue).set({ content }).where(eq(messageQueue.id, messageId)));
+  const [row] = await db
+    .update(messageQueue)
+    .set({ content })
+    .where(and(eq(messageQueue.id, messageId), eq(messageQueue.threadId, threadId)))
+    .returning();
+  if (!row) return null;
   log.info('Queued message updated', { namespace: 'queue', messageId });
-  return { ...row, content };
+  return row;
 }
 
 export async function listQueue(threadId: string): Promise<QueueEntry[]> {

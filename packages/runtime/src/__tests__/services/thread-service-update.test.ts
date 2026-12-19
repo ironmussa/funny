@@ -60,6 +60,7 @@ mock.module('../../services/agent-runner-control.js', () => ({
   startAgent: mocks.startAgent,
   stopAgent: mocks.stopAgent,
   isAgentRunning: mocks.isAgentRunning,
+  isAgentStarting: () => false,
   cleanupThreadState: mocks.cleanupThreadState,
 }));
 

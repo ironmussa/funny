@@ -3315,6 +3315,7 @@
       "not-merged": "not merged",
       "has-commits": "has commits",
       "contains-git-repo": "contains a Git repository",
+      "agent-running": "its agent is running",
       "not-a-worktree": "not a worktree",
       "failed": "failed"
     },

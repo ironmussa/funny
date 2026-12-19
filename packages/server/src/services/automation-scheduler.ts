@@ -10,8 +10,10 @@
  *
  * Every server process that calls `startAutomationScheduler` holds a timer for
  * every automation, and each scheduled occurrence is taken with a
- * compare-and-set on `next_run_at` before its run starts (`fire`), so several
- * processes start one run per occurrence. The stale-run sweep and manual runs
+ * compare-and-set on `next_run_at` before its run starts (`fire`), and then
+ * recorded in `automation_occurrence_claims` (see `takeOccurrence` for why the
+ * compare-and-set alone is not enough), so several processes start one run per
+ * occurrence. The stale-run sweep and manual runs
  * need no such claim: both are already compare-and-sets or deliberate.
  *
  * @domain subdomain: Automation
@@ -31,6 +33,7 @@ import * as schema from '../db/schema.js';
 import { log } from '../lib/logger.js';
 import { serverActivities, type ServerActivities } from './activities/server-activities.js';
 import * as automationRepo from './automation-repository.js';
+import { completeRunIfThreadEnded } from './automation-runs.js';
 import { relayToUser } from './browser-events.js';
 import {
   startThreadOnRunner,
@@ -131,8 +134,25 @@ export function stopAutomationScheduler(): void {
   deps = null;
 }
 
+/**
+ * Reschedules of one automation, chained: two in flight would each unschedule,
+ * read and schedule, and the first job would be overwritten without a stop.
+ */
+const reschedules = new Map<string, Promise<void>>();
+
 /** Re-read an automation and (re)schedule it — call after create/update. */
-export async function rescheduleAutomation(id: string): Promise<void> {
+export function rescheduleAutomation(id: string): Promise<void> {
+  const previous = reschedules.get(id) ?? Promise.resolve();
+  const next = previous.then(() => rescheduleNow(id));
+  const settled = next.catch(() => undefined);
+  reschedules.set(id, settled);
+  void settled.then(() => {
+    if (reschedules.get(id) === settled) reschedules.delete(id);
+  });
+  return next;
+}
+
+async function rescheduleNow(id: string): Promise<void> {
   unscheduleAutomation(id);
   const automation = await automationRepo.getAutomation(id);
   if (!automation) return;
@@ -182,6 +202,8 @@ async function schedule(automation: Automation): Promise<void> {
     );
     return;
   }
+  // A job set meanwhile (a reschedule racing a start) is stopped, never leaked.
+  jobs.get(automation.id)?.stop();
   jobs.set(automation.id, job);
   await recordNextRun(automation.id);
 }
@@ -238,13 +260,31 @@ async function fire(id: string): Promise<void> {
 /**
  * Take the occurrence this process just reached. False when a peer already
  * took it: the stored next run time is already the following occurrence (or a
- * later one), or the compare-and-set from the stored value changed nothing.
- * Compares stored times only, never a clock, so the processes' clocks may differ.
+ * later one), the compare-and-set from the stored value changed nothing, or a
+ * peer already recorded the occurrence's claim. Compares stored times only,
+ * never a clock, so the processes' clocks may differ.
+ *
+ * The compare-and-set alone is not enough: scheduling (`recordNextRun`) writes
+ * `next_run_at` without a condition, so a process that schedules the
+ * automation just before an occurrence can move it back after a peer took the
+ * occurrence, and then take it again from that value. The claim row is keyed
+ * by the stored time and `next` together, which every process reaching this
+ * occurrence reads and computes the same. `next` alone is not enough: after an
+ * edit of the schedule, a later occurrence can have the same following one
+ * (an hourly run at 12:00 and, once made half-hourly, the one at 12:30 are
+ * both followed by 13:00), and its claim would collide with the earlier one.
  */
 async function takeOccurrence(id: string, stored: string | null): Promise<boolean> {
   const next = jobs.get(id)?.nextRun()?.toISOString() ?? null;
   const taken =
-    occurrenceTaken(stored, next) || !(await automationRepo.claimOccurrence(id, stored, next));
+    occurrenceTaken(stored, next) ||
+    !(await automationRepo.claimOccurrence(id, stored, next)) ||
+    (next !== null &&
+      !(await automationRepo.recordOccurrenceClaim(
+        id,
+        occurrenceClaimKey(stored, next),
+        now().toISOString(),
+      )));
   if (taken) {
     log.debug('Automation occurrence already taken by another server process', {
       namespace: 'automation',
@@ -252,6 +292,11 @@ async function takeOccurrence(id: string, stored: string | null): Promise<boolea
     });
   }
   return !taken;
+}
+
+/** The claim key of the occurrence taken from `stored` to `next`. */
+function occurrenceClaimKey(stored: string | null, next: string): string {
+  return `${stored ?? ''}>${next}`;
 }
 
 /**
@@ -380,6 +425,7 @@ export async function runAutomation(
     runId,
     threadId,
   });
+  await completeRunIfThreadEnded(threadId);
   return ok({ runId, threadId });
 }
 
@@ -431,7 +477,22 @@ async function recordFailedDispatch(
 
 /** One periodic sweep. A failure is logged, never thrown into the timer. */
 function sweepStaleRuns(): Promise<void> {
-  return logFailure(failStaleRuns(), 'Stale automation run sweep failed');
+  return logFailure(
+    failStaleRuns().then(pruneOccurrenceClaims),
+    'Stale automation run sweep failed',
+  );
+}
+
+/**
+ * Occurrence claims are kept this long. A claim only has to outlive the moment
+ * its peers reach the same occurrence, seconds apart; a week also covers
+ * clocks that differ by far more than a server's ever should.
+ */
+export const OCCURRENCE_CLAIM_RETENTION_MS = 7 * 24 * 60 * 60 * 1000;
+
+function pruneOccurrenceClaims(): Promise<void> {
+  const cutoff = new Date(now().getTime() - OCCURRENCE_CLAIM_RETENTION_MS).toISOString();
+  return automationRepo.pruneOccurrenceClaims(cutoff);
 }
 
 const STALE_RUN_SUMMARY = 'No completion was reported for this run';

@@ -40,6 +40,7 @@ import type {
 } from '@funny/shared/worktree-cleanup';
 
 import { log } from '../lib/logger.js';
+import { isTurnOpen } from './agent-runner-control.js';
 import { getPRInfoCached } from './pr-info-cache.js';
 import { cleanupWorkspace, removeScratchWorkspace } from './workspace-cleanup.js';
 
@@ -66,6 +67,8 @@ export interface AutoCleanupDeps {
     ghEnv?: Record<string, string>,
   ) => Promise<string | null>;
   cleanupWorkspace: typeof cleanupWorkspace;
+  /** Whether a turn of the thread's agent is open: its worktree is in use. */
+  isTurnOpen: (threadId: string) => boolean;
 }
 
 const defaultDeps: AutoCleanupDeps = {
@@ -78,6 +81,7 @@ const defaultDeps: AutoCleanupDeps = {
   prState: async (projectPath, branch, ghEnv) =>
     (await getPRInfoCached(projectPath, branch, ghEnv))?.prState ?? null,
   cleanupWorkspace,
+  isTurnOpen,
 };
 
 export interface AutoCleanupInput {
@@ -208,6 +212,23 @@ export function createAutoCleanup(overrides: Partial<AutoCleanupDeps> = {}) {
     return { remove: true, triggers, deleteBranch };
   }
 
+  /**
+   * `judge`, then whether a turn of the thread's agent is open, read last
+   * after the slow checks: an agent started meanwhile (a follow-up after
+   * Done) works in this worktree, so it is kept.
+   */
+  async function judgeNow(
+    input: AutoCleanupInput,
+    candidate: AutoCleanupCandidate,
+    defaultBranch: string | null,
+  ): Promise<Verdict> {
+    const verdict = await judge(input, candidate, defaultBranch);
+    if (!verdict.remove || !candidate.threadId || !deps.isTurnOpen(candidate.threadId)) {
+      return verdict;
+    }
+    return { remove: false, reason: 'agent-running' };
+  }
+
   async function run(input: AutoCleanupInput): Promise<AutoCleanupResult> {
     const result: AutoCleanupResult = { removed: [], kept: [], orphaned: [] };
     const needsDefault = input.candidates.some((c) => c.conditional.length > 0);
@@ -217,7 +238,7 @@ export function createAutoCleanup(overrides: Partial<AutoCleanupDeps> = {}) {
 
     // One at a time: each removal stops processes and runs git on the project.
     for (const candidate of input.candidates) {
-      const verdict = await judge(input, candidate, defaultBranch);
+      const verdict = await judgeNow(input, candidate, defaultBranch);
       if (!verdict.remove) {
         const kept: AutoCleanupResult['kept'][number] = {
           path: candidate.worktreePath,

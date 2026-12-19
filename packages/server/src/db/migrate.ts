@@ -3525,6 +3525,23 @@ const migrations: Migration[] = [
       await ctx().addColumn('artifacts', 'last_edit', 'TEXT');
     },
   },
+  {
+    // openspec automation-execution: one row per scheduled occurrence taken,
+    // keyed by the next run time it moves to, so a process whose `next_run_at`
+    // write went backwards (scheduling near an occurrence) cannot start a
+    // second run of it.
+    name: '193_automation_occurrence_claims',
+    async up() {
+      await ctx().exec(sql`
+        CREATE TABLE IF NOT EXISTS automation_occurrence_claims (
+          automation_id TEXT NOT NULL REFERENCES automations(id) ON DELETE CASCADE,
+          next_run_at TEXT NOT NULL,
+          claimed_at TEXT NOT NULL,
+          PRIMARY KEY (automation_id, next_run_at)
+        )
+      `);
+    },
+  },
 ];
 
 /**

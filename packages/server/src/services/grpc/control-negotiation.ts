@@ -14,7 +14,7 @@ import type {
   RunnerGrpcCallContext,
   RunnerGrpcHandler,
 } from './runner-grpc-server.js';
-import { RunnerGrpcSessionRegistry } from './session-registry.js';
+import { RunnerGrpcSessionRegistry, type RunnerGrpcSessionConnection } from './session-registry.js';
 import { observeRunnerGrpc } from './transport-observability.js';
 
 type Version = Pick<ProtocolVersion, 'major' | 'minor'>;
@@ -194,6 +194,17 @@ function timestamp(now = Date.now()): SecondsAndNanos {
   };
 }
 
+/** What a runner is told when its control session ends, by reason. */
+const SESSION_END_MESSAGE: Record<
+  Parameters<RunnerGrpcSessionConnection['invalidate']>[0],
+  string
+> = {
+  'session-replaced': 'runner session was superseded by a newer connection',
+  'runner-deleted': 'runner was removed',
+  'heartbeat-expired': 'runner session is no longer active',
+  'server-shutdown': 'runner session is no longer active',
+};
+
 function writeFailure(
   call: RunnerGrpcCall,
   code: FailureCode,
@@ -317,11 +328,9 @@ export function createControlNegotiationHandler(
               writeFailure(
                 call,
                 FailureCode.UNAVAILABLE,
-                reason === 'session-replaced'
-                  ? 'runner session was superseded by a newer connection'
-                  : 'runner session is no longer active',
+                SESSION_END_MESSAGE[reason],
                 undefined,
-                reason !== 'session-replaced',
+                reason !== 'session-replaced' && reason !== 'runner-deleted',
               );
             },
           },

@@ -160,6 +160,11 @@ export interface PrCommentDeps {
     comment(prNumber: number, body: string): Promise<Result<void, string>>;
     /** The pull request's head commit now. */
     head(prNumber: number): Promise<Result<string, string>>;
+    /**
+     * Turn off GitHub's auto-merge (and leave the merge queue): the head the
+     * implementer pushes for the changes is reviewed before anything merges it.
+     */
+    cancelAutoMerge(prNumber: number): Promise<Result<void, string>>;
   };
   implementer: {
     /** Send a follow-up to the implementing thread as the enabler. */

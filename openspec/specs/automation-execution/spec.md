@@ -163,8 +163,10 @@ the owner.
 The system SHALL start at most one run for each scheduled occurrence of an automation,
 however many server processes are running. A server process SHALL start the run of an
 occurrence only after it has recorded, in the database and in one conditional write, that
-the automation's next occurrence is the one after it; a process whose write changes nothing
-SHALL start no run and SHALL record no skip. A manual run SHALL NOT take or wait for an
+the automation's next occurrence is the one after it, and after it has recorded a claim of
+that occurrence that no other process can record again, whatever the automation's stored
+next run time holds; a process whose write or claim changes nothing SHALL start no run and
+SHALL record no skip. A manual run SHALL NOT take or wait for an
 occurrence.
 
 #### Scenario: Two server processes reach the same occurrence
@@ -176,6 +178,12 @@ occurrence.
 
 - **WHEN** a server process reaches an occurrence that another process already took
 - **THEN** it starts no run and records no skipped occurrence
+
+#### Scenario: The next run time is moved back after the occurrence was taken
+
+- **WHEN** a server process takes an occurrence, and another process that scheduled the
+  automation just before that occurrence then writes the occurrence back as the next run time
+- **THEN** the other process reaching the same occurrence starts no run and records no skip
 
 #### Scenario: A manual run next to a scheduled one
 

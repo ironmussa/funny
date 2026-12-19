@@ -476,6 +476,9 @@ export class AgentOrchestrator extends EventEmitter {
     // that would discard the cancelled turn's partial output.
     if (steer && liveAndCompatible && canSteer(existing!)) {
       dlog.info('Steering live agent process', { threadId, provider });
+      // A new turn on the live process: the last turn's result no longer makes
+      // it idle (the reaper would kill it mid-turn, and a crash would be silent).
+      this.beginReusedTurn(threadId);
       try {
         await existing!.steerPrompt(prompt, images);
         this.lastOptions.set(threadId, nextSnapshot);
@@ -493,6 +496,7 @@ export class AgentOrchestrator extends EventEmitter {
 
     if (liveAndCompatible && canSendPrompt(existing!)) {
       dlog.info('Reusing live agent process via sendPrompt', { threadId, provider });
+      this.beginReusedTurn(threadId);
       try {
         await existing!.sendPrompt(prompt, images);
         this.lastOptions.set(threadId, nextSnapshot);
@@ -509,18 +513,7 @@ export class AgentOrchestrator extends EventEmitter {
     }
 
     // Kill existing process if still running
-    if (existing && !existing.exited) {
-      dlog.info('Stopping existing agent before restart', { threadId });
-      this.manuallyStopped.add(existing);
-      try {
-        await existing.kill();
-      } catch {
-        /* best-effort */
-      }
-      this.activeAgents.delete(threadId);
-      // Its background tasks ended with it; a new process does not know them.
-      this.emit('agent:replaced', threadId);
-    }
+    if (existing && !existing.exited) await this.killForRestart(threadId, existing);
 
     // Clear stale state
     this.resultReceived.delete(threadId);
@@ -617,6 +610,20 @@ export class AgentOrchestrator extends EventEmitter {
     this.lastOptions.set(threadId, nextSnapshot);
   }
 
+  private async killForRestart(threadId: string, existing: IAgentProcess): Promise<void> {
+    dlog.info('Stopping existing agent before restart', { threadId });
+    this.manuallyStopped.add(existing);
+    try {
+      await existing.kill();
+    } catch {
+      /* best-effort */
+    }
+    // Another start may have replaced it while kill() was awaited.
+    if (this.activeAgents.get(threadId) === existing) this.activeAgents.delete(threadId);
+    // Its background tasks ended with it; a new process does not know them.
+    this.emit('agent:replaced', threadId);
+  }
+
   async stopAgent(threadId: string): Promise<void> {
     const proc = this.activeAgents.get(threadId);
     if (proc) {
@@ -626,6 +633,9 @@ export class AgentOrchestrator extends EventEmitter {
       } catch (e) {
         dlog.error('Error killing process', { threadId, error: String(e).slice(0, 200) });
       }
+      // A start that replaced it during kill() (Pi's abort waits) owns the thread
+      // now: no stop is reported. A gone entry (exited during kill) is still ours.
+      if ((this.activeAgents.get(threadId) ?? proc) !== proc) return;
       this.activeAgents.delete(threadId);
     }
     this.lastOptions.delete(threadId);
@@ -668,6 +678,15 @@ export class AgentOrchestrator extends EventEmitter {
     const proc = this.activeAgents.get(threadId);
     if (!proc || proc.exited || !proc.stopBackgroundTask) return false;
     return proc.stopBackgroundTask(taskId);
+  }
+
+  /**
+   * A turn starts on a live process (steer or sendPrompt): it is not idle any
+   * more, whatever the last turn's result said, and its quiet time starts now.
+   */
+  private beginReusedTurn(threadId: string): void {
+    this.resultReceived.delete(threadId);
+    this.lastActivityAt.set(threadId, Date.now());
   }
 
   /**
@@ -809,6 +828,7 @@ export class AgentOrchestrator extends EventEmitter {
         } catch (e) {
           dlog.error('Error killing agent', { threadId, error: String(e).slice(0, 200) });
         }
+        if ((this.activeAgents.get(threadId) ?? proc) !== proc) return;
         this.activeAgents.delete(threadId);
         this.lastOptions.delete(threadId);
       }),

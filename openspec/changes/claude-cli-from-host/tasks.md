@@ -32,7 +32,7 @@
 ## 5. Server and sandbox runners
 
 - [x] 5.1 Add `scripts/install-claude-code.sh <prefix>`: install `@anthropic-ai/claude-code@<pinned>` into the prefix with Bun and fail unless `<prefix>/node_modules/.bin/claude --version` prints the pinned version; verify by running it against a temp directory
-- [ ] 5.2 Call it from `scripts/build-runner-deploy.sh` into `packages/runtime/dist/tools/claude-code` (a failure fails the build) and export `CLAUDE_BINARY_PATH` in `scripts/start-railway-runner.sh` when unset; verify by running the build script locally and starting the built runner in a dev instance whose status shows the pinned version from `env`
+- [x] 5.2 Call it from `scripts/build-runner-deploy.sh` into `packages/runtime/dist/tools/claude-code` (a failure fails the build) and export `CLAUDE_BINARY_PATH` in `scripts/start-railway-runner.sh` when unset; verify by running the build script locally and starting the built runner in a dev instance whose status shows the pinned version from `env`
 - [x] 5.3 Call it from `packages/sandbox/src/runner-install-script.ts` after `bun install`, bounded by a timeout, not fatal, setting `CLAUDE_BINARY_PATH` in the runner's systemd unit; verify with the install-script tests (the step is present, bounded, and the env line is written) and with the fake provider's contract suite
 - [x] 5.4 Update `docs/guides/railway-deploy.md`: the runner runs the pinned Claude Code, and a new model that needs a newer one means bumping `pinned` (and `minimum` when the read-only options change) before the runner deploy; verify the guide's deploy steps match the scripts
 
@@ -45,9 +45,9 @@
 
 ## 7. Integration checks
 
-- [ ] 7.1 In a dev instance on a host with Claude Code: start a Claude thread, a helper generation (commit message) and an MCP listing, and confirm from the `claude-executable` log line that all three ran the same path and version
+- [x] 7.1 In a dev instance on a host with Claude Code: start a Claude thread, a helper generation (commit message) and an MCP listing, and confirm from the `claude-executable` log line that all three ran the same path and version
 - [x] 7.2 In a dev instance with no Claude Code reachable: confirm the provider screen shows it missing with the install action, a thread start shows the error, and after the install a thread runs without restarting the runner
 - [ ] 7.3 Start a read-only thread (a factory review on the test repository) on the pinned version and confirm it runs in its sandbox as before; then point `CLAUDE_BINARY_PATH` at an older executable and confirm it refuses with both versions in the message
 - [ ] 7.4 Deploy the runner to Railway, confirm the provider status shows the pinned version from `env`, run one thread, and compare the image size with the previous deploy
 - [ ] 7.5 Provision one sandbox thread on the new commit and confirm a Claude agent runs on the pinned version
-- [ ] 7.6 Run `bun run lint`, `bun run typecheck` and the affected test suites; all pass
+- [x] 7.6 Run `bun run lint`, `bun run typecheck` and the affected test suites; all pass

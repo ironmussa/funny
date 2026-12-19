@@ -13,7 +13,12 @@ import { DEFAULT_MODEL, DEFAULT_PERMISSION_MODE, DEFAULT_PROVIDER } from '@funny
 import { ResultAsync } from 'neverthrow';
 
 import { log } from '../../lib/logger.js';
-import { getPendingPermission, respondToPermission, startAgent } from '../agent-runner-control.js';
+import {
+  getPendingPermission,
+  isAgentStarting,
+  respondToPermission,
+  startAgent,
+} from '../agent-runner-control.js';
 import { getServices } from '../service-registry.js';
 import { resolveThreadCwd } from '../thread-context.js';
 import * as tm from '../thread-manager.js';
@@ -80,8 +85,29 @@ export function approveToolCall(params: ApproveToolParams): ResultAsync<void, Th
   return ResultAsync.fromPromise(approveToolCallImpl(params), toThreadServiceError);
 }
 
+/** Threads whose tool approval is being answered: one answer restarts the agent. */
+const answering = new Set<string>();
+
 async function approveToolCallImpl(params: ApproveToolParams): Promise<void> {
+  // Claimed before any await: a double click or a second tab answers once.
+  if (answering.has(params.threadId)) {
+    throw new ThreadServiceError('This approval is already being answered', 409);
+  }
+  answering.add(params.threadId);
+  try {
+    await answerToolApproval(params);
+  } finally {
+    answering.delete(params.threadId);
+  }
+}
+
+async function answerToolApproval(params: ApproveToolParams): Promise<void> {
   const thread = await requireThread(params.threadId);
+  // Only a thread waiting on the answer: a card left open after Stop, or one
+  // answered already (its agent restarted), must not start the agent again.
+  if (thread.status !== 'waiting' || isAgentStarting(params.threadId)) {
+    throw new ThreadServiceError('The agent is not waiting for this approval any more', 409);
+  }
   const cwd = await resolveWorkdir(thread);
   const run = params.approved
     ? await buildApprovedRun(params, thread, cwd)

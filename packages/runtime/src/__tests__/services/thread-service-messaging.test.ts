@@ -127,7 +127,7 @@ mock.module('../../services/service-registry.js', () => ({
 
 import { internal, type DomainError } from '@funny/shared/errors';
 import { DEFAULT_MODEL, DEFAULT_PERMISSION_MODE } from '@funny/shared/models';
-import { errAsync, ok, okAsync } from 'neverthrow';
+import { errAsync, ok, okAsync, ResultAsync } from 'neverthrow';
 
 // Released on success; the create/send flows await it.
 mocks.releaseStagedUploads.mockImplementation(() => okAsync(undefined));
@@ -1885,6 +1885,8 @@ describe('approveToolCall', () => {
       id: 't-1',
       userId: 'u-1',
       projectId: 'p-1',
+      // The card is answered while the agent waits on it.
+      status: 'waiting',
       provider: 'claude',
       model: 'sonnet',
       permissionMode: 'autoEdit',
@@ -1904,6 +1906,45 @@ describe('approveToolCall', () => {
 
     expect(result.isErr()).toBe(true);
     if (result.isErr()) expect(result.error.statusCode).toBe(404);
+  });
+
+  // A double click, a second tab, or a card left open after Stop each
+  // restarted the agent with "The user has approved …".
+  test('a card left open after Stop does not restart the agent', async () => {
+    mocks.tm.getThread.mockResolvedValue({
+      id: 't-1',
+      userId: 'u-1',
+      projectId: 'p-1',
+      status: 'stopped',
+      provider: 'claude',
+      model: 'sonnet',
+      permissionMode: 'autoEdit',
+      worktreePath: null,
+    });
+    const result = await approveToolCall({
+      threadId: 't-1',
+      userId: 'u-1',
+      toolName: 'Bash',
+      approved: true,
+    });
+    expect(result._unsafeUnwrapErr().statusCode).toBe(409);
+    expect(startAgent).not.toHaveBeenCalled();
+  });
+
+  test('a double click answers once', async () => {
+    let finishStart!: () => void;
+    mocked(startAgent).mockImplementationOnce(() =>
+      ResultAsync.fromSafePromise(new Promise<void>((resolve) => (finishStart = resolve))),
+    );
+    const answer = () =>
+      approveToolCall({ threadId: 't-1', userId: 'u-1', toolName: 'Bash', approved: true });
+    const first = answer();
+    const second = await answer();
+    expect(second._unsafeUnwrapErr().statusCode).toBe(409);
+    await waitFor(() => expect(startAgent).toHaveBeenCalledTimes(1));
+    finishStart();
+    expect((await first).isOk()).toBe(true);
+    expect(startAgent).toHaveBeenCalledTimes(1);
   });
 
   test('restarts agent with approval message when approved', async () => {
@@ -2016,6 +2057,7 @@ describe('approveToolCall', () => {
       id: 't-1',
       userId: 'u-1',
       projectId: 'p-1',
+      status: 'waiting',
       mode: 'worktree',
       worktreePath: '/wt/t-1',
     });

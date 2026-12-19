@@ -286,8 +286,9 @@ export const automationRuns = sqliteTable('automation_runs', {
 /**
  * One row per scheduled occurrence a server process has taken (openspec
  * automation-execution, "A scheduled occurrence starts at most one run"). An
- * occurrence is keyed by the next run time it moves the automation to: every
- * process that reaches the same occurrence computes the same one, whatever its
+ * occurrence is keyed by the next run time it was taken from and the one it
+ * moves the automation to (`<from>><to>` in `next_run_at`): every process that
+ * reaches the same occurrence reads and computes the same ones, whatever its
  * clock, and `next_run_at` on the automation can be rewritten under the claim
  * (scheduling writes it unconditionally), so the key holds where that column
  * cannot. Taken before the run's thread is launched; old rows are pruned.

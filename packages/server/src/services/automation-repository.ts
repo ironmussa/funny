@@ -72,20 +72,21 @@ export async function claimOccurrence(
 }
 
 /**
- * Record that this process takes the occurrence that moves the automation's
- * next run time to `nextRunAt`. False when a process already recorded it: that
+ * Record that this process takes the occurrence `occurrence` names (the
+ * scheduler's key: the next run time it was taken from and the one it moves
+ * the automation to). False when a process already recorded it: that
  * one runs the occurrence. Unlike `claimOccurrence`, it does not depend on what
  * `next_run_at` holds, which scheduling rewrites without a condition.
  */
 export async function recordOccurrenceClaim(
   automationId: string,
-  nextRunAt: string,
+  occurrence: string,
   claimedAt: string,
 ): Promise<boolean> {
   const rows = await dbAll<{ automationId: string }>(
     db
       .insert(schema.automationOccurrenceClaims)
-      .values({ automationId, nextRunAt, claimedAt })
+      .values({ automationId, nextRunAt: occurrence, claimedAt })
       .onConflictDoNothing()
       .returning({ automationId: schema.automationOccurrenceClaims.automationId }),
   );

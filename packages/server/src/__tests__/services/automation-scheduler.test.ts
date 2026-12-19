@@ -391,6 +391,24 @@ describe('automation scheduler', () => {
         });
       });
 
+      // CodeRabbit on PR #666: the claim was keyed by the following occurrence
+      // alone, so after a schedule edit a later occurrence with the same
+      // following one collided with the earlier claim and started nothing.
+      test('an occurrence after a schedule edit with the same following one still runs', async () => {
+        const { job, launcher, recorded } = await start();
+        await job.onTick();
+        t.db.update(schema.automationRuns).set({ status: 'completed' }).run();
+        // The edit schedules an occurrence between the one taken and FOLLOWING.
+        const between = new Date(NEXT.getTime() + DAY_MS / 2).toISOString();
+        t.db.update(schema.automations).set({ nextRunAt: between }).run();
+
+        // Reaching it, the job's next run is FOLLOWING again.
+        await job.onPeerTick();
+
+        expect(launcher.calls).toHaveLength(2);
+        expect(recorded).toEqual([]);
+      });
+
       test('a manual run takes no occurrence: the scheduled one still runs', async () => {
         const { job, launcher } = await start();
 

@@ -268,14 +268,23 @@ async function fire(id: string): Promise<void> {
  * `next_run_at` without a condition, so a process that schedules the
  * automation just before an occurrence can move it back after a peer took the
  * occurrence, and then take it again from that value. The claim row is keyed
- * by `next`, which every process reaching this occurrence computes the same.
+ * by the stored time and `next` together, which every process reaching this
+ * occurrence reads and computes the same. `next` alone is not enough: after an
+ * edit of the schedule, a later occurrence can have the same following one
+ * (an hourly run at 12:00 and, once made half-hourly, the one at 12:30 are
+ * both followed by 13:00), and its claim would collide with the earlier one.
  */
 async function takeOccurrence(id: string, stored: string | null): Promise<boolean> {
   const next = jobs.get(id)?.nextRun()?.toISOString() ?? null;
   const taken =
     occurrenceTaken(stored, next) ||
     !(await automationRepo.claimOccurrence(id, stored, next)) ||
-    (next !== null && !(await automationRepo.recordOccurrenceClaim(id, next, now().toISOString())));
+    (next !== null &&
+      !(await automationRepo.recordOccurrenceClaim(
+        id,
+        occurrenceClaimKey(stored, next),
+        now().toISOString(),
+      )));
   if (taken) {
     log.debug('Automation occurrence already taken by another server process', {
       namespace: 'automation',
@@ -283,6 +292,11 @@ async function takeOccurrence(id: string, stored: string | null): Promise<boolea
     });
   }
   return !taken;
+}
+
+/** The claim key of the occurrence taken from `stored` to `next`. */
+function occurrenceClaimKey(stored: string | null, next: string): string {
+  return `${stored ?? ''}>${next}`;
 }
 
 /**

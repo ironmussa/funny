@@ -95,10 +95,10 @@ export function recordingSandboxControl<C extends Partial<Control>>(
   const decorated: Partial<Control> = {};
   if (control.stop) {
     const stop = control.stop;
-    decorated.stop = (threadId) =>
+    decorated.stop = (threadId, guard) =>
       recorded(
         threadId,
-        () => stop(threadId),
+        () => stop(threadId, guard),
         async (ownerId, outcome) => {
           // An ephemeral provider destroys the machine instead of stopping it.
           if (outcome.ok && outcome.value !== 'stopped') {

@@ -633,10 +633,9 @@ export class AgentOrchestrator extends EventEmitter {
       } catch (e) {
         dlog.error('Error killing process', { threadId, error: String(e).slice(0, 200) });
       }
-      // A start that replaced it while kill() was awaited (a provider whose
-      // kill waits, like Pi's abort) owns the thread now: leave its state, and
-      // report no stop for a thread whose new process runs.
-      if (this.activeAgents.get(threadId) !== proc) return;
+      // A start that replaced it during kill() (Pi's abort waits) owns the thread
+      // now: no stop is reported. A gone entry (exited during kill) is still ours.
+      if ((this.activeAgents.get(threadId) ?? proc) !== proc) return;
       this.activeAgents.delete(threadId);
     }
     this.lastOptions.delete(threadId);
@@ -829,7 +828,7 @@ export class AgentOrchestrator extends EventEmitter {
         } catch (e) {
           dlog.error('Error killing agent', { threadId, error: String(e).slice(0, 200) });
         }
-        if (this.activeAgents.get(threadId) !== proc) return;
+        if ((this.activeAgents.get(threadId) ?? proc) !== proc) return;
         this.activeAgents.delete(threadId);
         this.lastOptions.delete(threadId);
       }),

@@ -862,6 +862,20 @@ describe('AgentOrchestrator', () => {
       expect(second.exited).toBe(true);
     });
 
+    test('a process that exits during its kill still reports agent:stopped', async () => {
+      const stopped: string[] = [];
+      orchestrator.on('agent:stopped', (id) => stopped.push(id));
+      await orchestrator.startAgent(baseOpts());
+      const proc = factory.lastProcess;
+      // A real process reports its exit while kill() is still awaited.
+      proc.kill = async () => proc.simulateExit(143);
+
+      await orchestrator.stopAgent('t1');
+
+      expect(stopped).toEqual(['t1']);
+      expect(orchestrator.isRunning('t1')).toBe(false);
+    });
+
     test('emits agent:stopped even when no active process', async () => {
       const stoppedEvents: string[] = [];
       orchestrator.on('agent:stopped', (id) => stoppedEvents.push(id));

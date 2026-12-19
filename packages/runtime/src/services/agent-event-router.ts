@@ -500,7 +500,7 @@ export class AgentEventRouter {
       threadId,
       outcome,
     });
-    metric('agent.superseded_run_end', 1, { type: 'sum', attributes: { outcome } });
+    metric('agent.superseded_run_end', 1, { unit: '1', type: 'sum', attributes: { outcome } });
     return true;
   }
 

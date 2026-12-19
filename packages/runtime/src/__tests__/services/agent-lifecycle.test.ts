@@ -311,7 +311,7 @@ describe('AgentLifecycleManager', () => {
       expect(mocks.spanEnd).toHaveBeenCalledWith('error', 'boom');
       expect(manager.getRunSpans().has('thread-1')).toBe(false);
       expect(mocks.clearThreadTrace).toHaveBeenCalledWith('thread-1');
-      expect(mocks.metric).toHaveBeenCalledWith('agents.running', 0, { type: 'gauge' });
+      expect(mocks.metric).toHaveBeenCalledWith('agents.running', 0, { unit: '1', type: 'gauge' });
     });
 
     test('still clears trace when no span is registered', () => {

@@ -62,6 +62,7 @@ describe('publishMemorySample', () => {
     publishMemorySample(sampleWith({ kind: 'mark', label: 'browser-open' }));
 
     expect(metricMock).toHaveBeenCalledWith(expect.any(String), expect.any(Number), {
+      unit: expect.any(String),
       type: 'gauge',
       attributes: {
         sessionId: 'run-1',

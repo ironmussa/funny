@@ -19,6 +19,7 @@ describe('recordBashCheck', () => {
       input: { command: 'npx vitest run src/a.test.ts 2>&1 | tail -20' },
     });
     expect(metric).toHaveBeenCalledWith('checks.bash_check', 1, {
+      unit: '1',
       attributes: { kind: 'test', tool: 'vitest', redirectable: true },
     });
     expect(info).not.toHaveBeenCalled();
@@ -28,6 +29,7 @@ describe('recordBashCheck', () => {
     const command = 'bun test $(find src -name "*.test.ts")';
     recordBashCheck('t1', { name: 'Bash', input: { command } });
     expect(metric).toHaveBeenCalledWith('checks.bash_check', 1, {
+      unit: '1',
       attributes: { kind: 'test', tool: 'bun-test', redirectable: false },
     });
     expect(info).toHaveBeenCalledWith(

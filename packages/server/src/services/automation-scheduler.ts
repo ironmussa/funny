@@ -33,6 +33,7 @@ import * as schema from '../db/schema.js';
 import { log } from '../lib/logger.js';
 import { serverActivities, type ServerActivities } from './activities/server-activities.js';
 import * as automationRepo from './automation-repository.js';
+import { completeRunIfThreadEnded } from './automation-runs.js';
 import { relayToUser } from './browser-events.js';
 import {
   startThreadOnRunner,
@@ -133,8 +134,25 @@ export function stopAutomationScheduler(): void {
   deps = null;
 }
 
+/**
+ * Reschedules of one automation, chained: two in flight would each unschedule,
+ * read and schedule, and the first job would be overwritten without a stop.
+ */
+const reschedules = new Map<string, Promise<void>>();
+
 /** Re-read an automation and (re)schedule it — call after create/update. */
-export async function rescheduleAutomation(id: string): Promise<void> {
+export function rescheduleAutomation(id: string): Promise<void> {
+  const previous = reschedules.get(id) ?? Promise.resolve();
+  const next = previous.then(() => rescheduleNow(id));
+  const settled = next.catch(() => undefined);
+  reschedules.set(id, settled);
+  void settled.then(() => {
+    if (reschedules.get(id) === settled) reschedules.delete(id);
+  });
+  return next;
+}
+
+async function rescheduleNow(id: string): Promise<void> {
   unscheduleAutomation(id);
   const automation = await automationRepo.getAutomation(id);
   if (!automation) return;
@@ -184,6 +202,8 @@ async function schedule(automation: Automation): Promise<void> {
     );
     return;
   }
+  // A job set meanwhile (a reschedule racing a start) is stopped, never leaked.
+  jobs.get(automation.id)?.stop();
   jobs.set(automation.id, job);
   await recordNextRun(automation.id);
 }
@@ -391,6 +411,7 @@ export async function runAutomation(
     runId,
     threadId,
   });
+  await completeRunIfThreadEnded(threadId);
   return ok({ runId, threadId });
 }
 

@@ -124,6 +124,20 @@ describe('automation scheduler', () => {
   afterEach(() => stopAutomationScheduler());
 
   describe('scheduling', () => {
+    test('two reschedules at once leave one live job', async () => {
+      seedAutomation(t.db, { id: 'on', projectId: 'p1', schedule: '0 9 * * *' });
+      const made: Array<{ stopped: boolean }> = [];
+      const createJob = (): AutomationJob => {
+        const job = { stopped: false };
+        made.push(job);
+        return { stop: () => (job.stopped = true), nextRun: () => NEXT };
+      };
+      await startAutomationScheduler({ ports, createJob, launch: fakeLauncher().launch });
+      await Promise.all([rescheduleAutomation('on'), rescheduleAutomation('on')]);
+      expect(made.filter((job) => !job.stopped)).toHaveLength(1);
+      expect(scheduledAutomationCount()).toBe(1);
+    });
+
     test('schedules enabled automations only, and records nextRunAt', async () => {
       seedAutomation(t.db, { id: 'on', projectId: 'p1', schedule: '0 9 * * *' });
       seedAutomation(t.db, {
@@ -574,6 +588,20 @@ describe('automation scheduler', () => {
   });
 
   describe('run bookkeeping', () => {
+    test('a thread that ended before its run row existed completes the run', async () => {
+      seedAutomation(t.db, { id: 'a1', projectId: 'p1', schedule: '0 9 * * *' });
+      // The runner persisted the terminal status before the launch answered.
+      const endedAtOnce = (id: string) =>
+        seedThread(t.db, { id, projectId: 'p1', userId: 'alice', status: 'failed' });
+      await startAutomationScheduler({
+        ports,
+        createJob: fakeCron().createJob,
+        launch: fakeLauncher('ok', endedAtOnce).launch,
+      });
+      expect((await runAutomation(automation('a1'))).isOk()).toBe(true);
+      expect(runs().map((r) => r.status)).toEqual(['failed']);
+    });
+
     test('a dispatched run is recorded as running and the thread is read-only', async () => {
       seedAutomation(t.db, {
         id: 'a',

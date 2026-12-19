@@ -250,6 +250,35 @@ describe('runner → server data channel', () => {
     expect(await ask('r-gen', { type: 'data:get_github_token', projectId: 'px' })).toBe(true);
   });
 
+  // A deleted runner keeps a stream it opened before (on another server
+  // instance, or until its session ends). Without its row, it must not pass
+  // for a general runner and reach the owner's GitHub token or provider keys.
+  test('a deleted sandbox runner gets no user data, the GitHub token included', async () => {
+    const { removeRunnerForUser } = await import('../../services/runner-manager.js');
+    const ask = (data: Record<string, unknown>) =>
+      assertRunnerDataScope('r-box', data).then((d) => d.ok);
+    expect(await ask({ type: 'data:get_provider_key', provider: 'anthropic' })).toBe(true);
+
+    expect(await removeRunnerForUser('r-box', 'alice')).toBe(true);
+
+    expect(await ask({ type: 'data:get_github_token' })).toBe(false);
+    expect(await ask({ type: 'data:get_provider_key', provider: 'github' })).toBe(false);
+    expect(await ask({ type: 'data:get_provider_key', provider: 'anthropic' })).toBe(false);
+  });
+
+  test('deleting a runner ends the gRPC session it holds on this instance', async () => {
+    const { onRunnersDeleted } = await import('../../services/runner-scope.js');
+    const { removeRunnerForUser } = await import('../../services/runner-manager.js');
+    const stop = onRunnersDeleted((ids) => ids.forEach((id) => presence.revoke(id)));
+    try {
+      expect(presence.hasSession('r-box')).toBe(true);
+      await removeRunnerForUser('r-box', 'alice');
+      expect(presence.hasSession('r-box')).toBe(false);
+    } finally {
+      stop();
+    }
+  });
+
   test('GitHub App tokens: only the sandbox runner, only for its own thread', async () => {
     runner('r-gen');
     const ask = (runnerId: string, threadId: string) =>

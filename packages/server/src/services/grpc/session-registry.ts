@@ -1,10 +1,16 @@
 import type { RunnerPresencePort } from '../runner-ports.js';
 import { observeRunnerGrpc } from './transport-observability.js';
 
-export type RunnerGrpcSessionEndReason = 'heartbeat-expired' | 'session-closed' | 'server-shutdown';
+export type RunnerGrpcSessionEndReason =
+  | 'heartbeat-expired'
+  | 'session-closed'
+  | 'server-shutdown'
+  | 'runner-deleted';
 
 export interface RunnerGrpcSessionConnection {
-  invalidate(reason: 'heartbeat-expired' | 'session-replaced' | 'server-shutdown'): void;
+  invalidate(
+    reason: 'heartbeat-expired' | 'session-replaced' | 'server-shutdown' | 'runner-deleted',
+  ): void;
 }
 
 export interface RunnerGrpcSessionRegistryOptions {
@@ -101,6 +107,25 @@ export class RunnerGrpcSessionRegistry implements RunnerPresencePort {
     this.enqueue(runnerId, () =>
       this.options.onUnavailable?.(runnerId, epoch, reason, session.userId),
     );
+    return true;
+  }
+
+  /**
+   * End the session of a runner whose row was deleted, whatever its epoch. Its
+   * open streams stop being active at once (every operation checks `isActive`),
+   * so a removed runner keeps no access through a stream it opened before.
+   */
+  revoke(runnerId: string): boolean {
+    const session = this.active.get(runnerId);
+    if (!session) return false;
+
+    this.active.delete(runnerId);
+    this.removeFromUserIndex(runnerId, session.userId);
+    clearTimeout(session.heartbeatTimer);
+    this.enqueue(runnerId, () =>
+      this.options.onUnavailable?.(runnerId, session.epoch, 'runner-deleted', session.userId),
+    );
+    session.connection.invalidate('runner-deleted');
     return true;
   }
 

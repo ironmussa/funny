@@ -41,6 +41,27 @@ describe('RunnerGrpcSessionRegistry', () => {
     expect(unavailable).toEqual([{ epoch: 2n, reason: 'session-closed' }]);
   });
 
+  test('revoking a deleted runner ends its session and closes its connection', async () => {
+    const invalidations: string[] = [];
+    const unavailable: Array<{ epoch: bigint; reason: RunnerGrpcSessionEndReason }> = [];
+    const registry = new RunnerGrpcSessionRegistry({
+      heartbeatTimeoutMs: 10_000,
+      onUnavailable: (_runnerId, epoch, reason) => {
+        unavailable.push({ epoch, reason });
+      },
+    });
+    const epoch = registry.activate('runner-1', connection(invalidations), 'alice');
+
+    expect(registry.revoke('runner-1')).toBe(true);
+    await registry.whenIdle('runner-1');
+
+    expect(registry.isActive('runner-1', epoch)).toBe(false);
+    expect(registry.userHasSession('alice')).toBe(false);
+    expect(invalidations).toEqual(['runner-deleted']);
+    expect(unavailable).toEqual([{ epoch, reason: 'runner-deleted' }]);
+    expect(registry.revoke('runner-1')).toBe(false);
+  });
+
   test('rejects heartbeats from superseded epochs', () => {
     const registry = new RunnerGrpcSessionRegistry({ heartbeatTimeoutMs: 10_000 });
     const firstEpoch = registry.activate('runner-1', connection([]));

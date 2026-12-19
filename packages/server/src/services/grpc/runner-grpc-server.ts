@@ -10,6 +10,7 @@ import { log } from '../../lib/logger.js';
 import { isString } from '../../lib/value-guards.js';
 import { relayToUser } from '../browser-events.js';
 import type { RunnerPresencePort, RunnerRequestPort, RunnerTerminalPort } from '../runner-ports.js';
+import { onRunnersDeleted } from '../runner-scope.js';
 import type { RunnerGrpcConfig } from './config.js';
 import { resolveRunnerGrpcConfig } from './config.js';
 import {
@@ -479,6 +480,19 @@ export async function startRunnerGrpcEndpoint(
   );
 
   const port = await bind(server, `${config.host}:${config.port}`);
+
+  // A deleted runner loses the session it already holds here: its token no
+  // longer opens a stream, and this ends the streams it has open.
+  const stopRevokingDeleted = onRunnersDeleted((runnerIds) => {
+    for (const runnerId of runnerIds) {
+      if (sessions.revoke(runnerId)) {
+        log.info('Ended the gRPC session of a deleted runner', {
+          namespace: 'runner-grpc',
+          runnerId,
+        });
+      }
+    }
+  });
   log.info('Runner gRPC endpoint listening', {
     namespace: 'runner-grpc',
     host: config.host,
@@ -495,6 +509,7 @@ export async function startRunnerGrpcEndpoint(
     presence: sessions,
     shutdown: (graceMs = 4_000) =>
       new Promise<void>((resolveShutdown) => {
+        stopRevokingDeleted();
         sessions.closeAll();
         let settled = false;
         const finish = () => {

@@ -27,8 +27,9 @@ import { assertRunnerDataScope, filterDataResponse } from './data-scope.js';
  */
 export async function expirePendingPermissionRequestsForRunner(
   runnerId: string,
+  createdBefore?: string,
 ): Promise<Array<{ requestId: string; threadId: string; userId: string }>> {
-  const expired = await repos.pendingPermissions().expireForRunner(runnerId);
+  const expired = await repos.pendingPermissions().expireForRunner(runnerId, createdBefore);
   for (const request of expired) {
     await repos.threads().updateThread(request.threadId, {
       status: 'waiting',

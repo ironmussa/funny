@@ -227,6 +227,7 @@ function storedAsSent<Stored>(sent: JsonObject): Stored {
   // SAFETY: see above; the caller names the repository's own input type.
   return sent as Stored;
 }
+type PendingPermissionInput = Parameters<ReturnType<typeof repos.pendingPermissions>['create']>[0];
 type NewThreadRow = Parameters<ReturnType<typeof repos.threads>['createThread']>[0];
 
 /** Dispatch table: one executor per operation of the runner data operation catalog. */
@@ -258,7 +259,12 @@ const DATA_MESSAGE_HANDLERS = {
     return { type: 'data:update_thread_response', ok: true };
   },
   'data:create_pending_permission_request': async ({ input }) => {
-    await repos.pendingPermissions().create(storedAsSent(input.payload));
+    // Stamped with the server's clock, the one a runner-offline expiry compares
+    // against (`expireForRunner`'s `createdBefore`), never the runner's.
+    await repos.pendingPermissions().create({
+      ...storedAsSent<PendingPermissionInput>(input.payload),
+      requestedAt: new Date().toISOString(),
+    });
     return { type: 'data:ack', success: true };
   },
   'data:resolve_pending_permission_request': async ({ input }) => {

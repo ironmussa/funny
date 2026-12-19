@@ -74,4 +74,22 @@ describe('pending permission repository', () => {
     expect(await repo.expire('permission-1')).toBe(false);
     expect(await repo.getById('permission-1')).toMatchObject({ status: 'expired' });
   });
+
+  test('a runner-offline expiry with a cutoff keeps the requests stored after it', async () => {
+    seedThread(deps.db, { id: 't2' });
+    deps.db.update(deps.schema.threads).set({ runnerId: 'r1' }).run();
+    await repo.create(request());
+    await repo.create(
+      request({
+        requestId: 'permission-new',
+        threadId: 't2',
+        requestedAt: '2026-07-13T00:05:00.000Z',
+      }),
+    );
+
+    const expired = await repo.expireForRunner('r1', '2026-07-13T00:01:00.000Z');
+
+    expect(expired.map((r) => r.requestId)).toEqual(['permission-1']);
+    expect(await repo.getActiveById('permission-new')).not.toBeNull();
+  });
 });

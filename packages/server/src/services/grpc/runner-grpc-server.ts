@@ -70,7 +70,7 @@ export interface RunnerGrpcDependencies {
   markRunnerOnline?(runnerId: string): Promise<void>;
   markRunnerOffline?(runnerId: string): Promise<void>;
   /** Expire durable permission requests whose in-memory continuation died with the runner. */
-  expirePendingPermissions?(runnerId: string): Promise<void>;
+  expirePendingPermissions?(runnerId: string, createdBefore?: string): Promise<void>;
 }
 
 export type RunnerGrpcHandlers = Record<
@@ -356,13 +356,20 @@ function bind(server: grpc.Server, address: string): Promise<number> {
 /**
  * Expire before reporting offline so a stale permission card can never be
  * submitted after the runner reconnects with fresh in-memory state.
+ *
+ * `reconnectedAt` is when the runner's newer session began, when it already
+ * reconnected by the time this runs (the callbacks are queued, so a quick
+ * reconnect can come first). Then only the cards stored before it expire —
+ * the live agent's new ones stay answerable — and the runner, online again,
+ * is not marked offline.
  */
-async function expireThenMarkOffline(
-  dependencies: RunnerGrpcDependencies,
+export async function expireThenMarkOffline(
+  dependencies: Pick<RunnerGrpcDependencies, 'expirePendingPermissions' | 'markRunnerOffline'>,
   runnerId: string,
+  reconnectedAt: string | null = null,
 ): Promise<void> {
   try {
-    await dependencies.expirePendingPermissions?.(runnerId);
+    await dependencies.expirePendingPermissions?.(runnerId, reconnectedAt ?? undefined);
   } catch (error) {
     log.error('Failed to expire pending permissions for offline runner', {
       namespace: 'runner-grpc',
@@ -370,7 +377,7 @@ async function expireThenMarkOffline(
       error: error instanceof Error ? error.message : String(error),
     });
   }
-  await dependencies.markRunnerOffline?.(runnerId);
+  if (reconnectedAt === null) await dependencies.markRunnerOffline?.(runnerId);
 }
 
 export async function startRunnerGrpcEndpoint(
@@ -388,9 +395,9 @@ export async function startRunnerGrpcEndpoint(
     getRunnerUserId: runnerManager!.getRunnerUserId,
     markRunnerOnline: runnerManager!.markRunnerOnline,
     markRunnerOffline: runnerManager!.markRunnerOffline,
-    expirePendingPermissions: async (runnerId) => {
+    expirePendingPermissions: async (runnerId, createdBefore) => {
       const { expirePendingPermissionRequestsForRunner } = await import('../data-handler.js');
-      await expirePendingPermissionRequestsForRunner(runnerId);
+      await expirePendingPermissionRequestsForRunner(runnerId, createdBefore);
     },
   };
   const sessions =
@@ -410,7 +417,7 @@ export async function startRunnerGrpcEndpoint(
         if (userId && !sessions.userHasSession(userId)) {
           relayToUser(userId, { type: 'runner:status', status: 'offline', runnerId });
         }
-        await expireThenMarkOffline(dependencies, runnerId);
+        await expireThenMarkOffline(dependencies, runnerId, sessions.activeSince(runnerId));
       },
       onTransitionError: (error, runnerId) => {
         log.error('Runner gRPC presence transition failed', {

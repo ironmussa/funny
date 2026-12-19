@@ -11,6 +11,7 @@ import type { EventReceiptStore } from '../../services/grpc/event-receipts.js';
 import type { EventsHandlerOptions } from '../../services/grpc/events-handler.js';
 import { SqlOperationIdempotencyStore } from '../../services/grpc/operation-idempotency.js';
 import {
+  expireThenMarkOffline,
   startRunnerGrpcEndpoint,
   type RunnerGrpcEndpoint,
   type RunnerGrpcHandler,
@@ -1407,5 +1408,34 @@ describe('runner gRPC events stream — receipt durability', () => {
       applyEvent: async () => {},
     });
     expect(receipts.durableFlags).toEqual([true]);
+  });
+});
+
+describe('expireThenMarkOffline', () => {
+  const recorder = () => {
+    const calls: string[] = [];
+    return {
+      calls,
+      deps: {
+        expirePendingPermissions: async (runnerId: string, createdBefore?: string) => {
+          calls.push(`expire:${runnerId}:${createdBefore ?? 'all'}`);
+        },
+        markRunnerOffline: async (runnerId: string) => {
+          calls.push(`offline:${runnerId}`);
+        },
+      },
+    };
+  };
+
+  test('a runner still gone: every card expires and it is marked offline', async () => {
+    const { calls, deps } = recorder();
+    await expireThenMarkOffline(deps, 'runner-1');
+    expect(calls).toEqual(['expire:runner-1:all', 'offline:runner-1']);
+  });
+
+  test('a runner that already reconnected keeps its new cards and stays online', async () => {
+    const { calls, deps } = recorder();
+    await expireThenMarkOffline(deps, 'runner-1', '2026-07-13T00:01:00.000Z');
+    expect(calls).toEqual(['expire:runner-1:2026-07-13T00:01:00.000Z']);
   });
 });

@@ -29,6 +29,8 @@ export interface RunnerGrpcSessionRegistryOptions {
 
 interface ActiveSession {
   epoch: bigint;
+  /** When this session became the runner's active one (server clock, ISO). */
+  activatedAt: string;
   userId: string | null;
   connection: RunnerGrpcSessionConnection;
   heartbeatTimer: ReturnType<typeof setTimeout>;
@@ -59,6 +61,7 @@ export class RunnerGrpcSessionRegistry implements RunnerPresencePort {
     const epoch = ++this.nextEpoch;
     const session: ActiveSession = {
       epoch,
+      activatedAt: new Date().toISOString(),
       userId,
       connection,
       heartbeatTimer: this.createHeartbeatTimer(runnerId, epoch),
@@ -131,6 +134,11 @@ export class RunnerGrpcSessionRegistry implements RunnerPresencePort {
 
   isActive(runnerId: string, epoch: bigint): boolean {
     return this.active.get(runnerId)?.epoch === epoch;
+  }
+
+  /** When the runner's active session began, or null without one. */
+  activeSince(runnerId: string): string | null {
+    return this.active.get(runnerId)?.activatedAt ?? null;
   }
 
   activeEpoch(runnerId: string): bigint | null {

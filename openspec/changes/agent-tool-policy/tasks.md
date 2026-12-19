@@ -41,4 +41,4 @@
 ## 7. Acceptance
 
 - [x] 7.1 In an isolated instance (`bun run dev:instance`), create an Orchestrator thread and check in the browser: the badge, a refused `Bash` with the redirection message, a spawned thread that edits a file, and a watcher wake that still cannot run `Bash`
-- [ ] 7.2 Repeat the request of thread `rlR5njx8CQ8lPU60HPeIY` (e-queue) with the Orchestrator policy and record: tool calls by name (target: no `Bash`, `Edit`, desktop or browser call succeeds), threads started (target: one per task), and every refusal's tool and purpose; write the record in the change folder as `acceptance.md` and list what the orchestrator needed and could not do (input for the read-only issue listing follow-up)
+- [x] 7.2 Repeat the request of thread `rlR5njx8CQ8lPU60HPeIY` (e-queue) with the Orchestrator policy and record: tool calls by name (target: no `Bash`, `Edit`, desktop or browser call succeeds), threads started (target: one per task), and every refusal's tool and purpose; write the record in the change folder as `acceptance.md` and list what the orchestrator needed and could not do (input for the read-only issue listing follow-up)

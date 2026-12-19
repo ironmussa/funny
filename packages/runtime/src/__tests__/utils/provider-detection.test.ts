@@ -1,19 +1,17 @@
 import { describe, test, expect, vi, beforeEach, afterEach, mock } from 'bun:test';
 
+import * as realClaudeExecutable from '@funny/core/agents/claude-executable';
 import { stubEnv, unstubAllEnvs } from '@funny/test-kit';
+import { err, ok } from 'neverthrow';
 
-// Mock claude-binary before importing provider-detection
-mock.module('../../utils/claude-binary.js', () => ({
-  checkClaudeBinaryAvailability: () => ({ available: false, error: 'not found' }),
-  validateClaudeBinary: () => {
-    throw new Error('not found');
-  },
+const mocks = (() => ({ codex: vi.fn(), claude: vi.fn() }))();
+
+// The one resolver decides Claude's availability; each test says what it finds.
+mock.module('@funny/core/agents/claude-executable', () => ({
+  ...realClaudeExecutable,
+  resolveClaudeExecutable: mocks.claude,
 }));
 
-const mocks = (() => ({ codex: vi.fn() }))();
-
-// SDK import and native CLI resolution are separate checks.
-mock.module('@anthropic-ai/claude-agent-sdk', () => ({}));
 mock.module('@openai/codex-sdk', () => ({ Codex: mocks.codex }));
 
 import {
@@ -27,6 +25,8 @@ beforeEach(() => {
   resetProviderCache();
   mocks.codex.mockReset();
   mocks.codex.mockImplementation(function () {});
+  mocks.claude.mockReset();
+  mocks.claude.mockReturnValue(ok({ path: '/tools/claude', version: '9.9.9', source: 'user' }));
   stubEnv('CODEX_BINARY_PATH', '');
   stubEnv('CODEX_BIN', '');
 });
@@ -64,6 +64,59 @@ describe('provider-detection', () => {
     stubEnv('CODEX_BINARY_PATH', process.execPath);
     expect((await getAvailableProviders()).get('codex')?.available).toBe(true);
     expect(mocks.codex).toHaveBeenCalledWith({ codexPathOverride: process.execPath });
+  });
+
+  test('Claude is available with the executable the resolver found', async () => {
+    expect((await getAvailableProviders()).get('claude')).toEqual({
+      available: true,
+      sdkAvailable: true,
+      cliAvailable: true,
+      cliPath: '/tools/claude',
+      cliVersion: '9.9.9',
+      source: 'user',
+      warning: undefined,
+      outdated: false,
+      droppedModels: [],
+    });
+  });
+
+  test('Claude is unavailable without an executable, whatever the SDK import says', async () => {
+    mocks.claude.mockReturnValue(err({ kind: 'missing' }));
+    expect((await getAvailableProviders()).get('claude')).toMatchObject({
+      available: false,
+      cliAvailable: false,
+      error: expect.stringContaining('Claude Code was not found'),
+    });
+    expect(await resolveProviderAvailability([])).not.toContain('claude');
+  });
+
+  test('a missing explicit path is named in the error', async () => {
+    mocks.claude.mockReturnValue(err({ kind: 'missing', triedPath: '/nowhere/claude' }));
+    expect((await getAvailableProviders()).get('claude')?.error).toContain('/nowhere/claude');
+  });
+
+  test('an old Claude Code stays available, with a warning', async () => {
+    mocks.claude.mockReturnValue(ok({ path: '/tools/claude', version: '1.0.0', source: 'env' }));
+    const claude = (await getAvailableProviders()).get('claude');
+    expect(claude?.available).toBe(true);
+    expect(claude?.warning).toContain('1.0.0');
+    expect(claude?.warning).toContain('read-only threads will not start');
+    expect(claude?.outdated).toBe(true);
+  });
+
+  test("the warning says when funny passed over the user's own install", async () => {
+    mocks.claude.mockReturnValue(
+      ok({
+        path: '/data/provider-tools/claude',
+        version: '9.9.9',
+        source: 'funny',
+        skipped: { path: '/usr/bin/claude', version: '1.0.0', source: 'user' },
+      }),
+    );
+    const claude = (await getAvailableProviders()).get('claude');
+    expect(claude?.source).toBe('funny');
+    expect(claude?.warning).toContain('/usr/bin/claude');
+    expect(claude?.warning).toContain('funny uses its own install');
   });
 
   test('getAvailableProviders returns a Map', async () => {

@@ -3,8 +3,23 @@
 ## Prerequisites
 
 - **[Bun](https://bun.sh)** >= 1.3.5
-- **[Claude CLI](https://claude.ai/code)** installed and authenticated
+- **[Claude Code](https://claude.ai/code)** installed and authenticated on the machine that runs the runner. funny does not ship its own copy: a runner uses the host's (see [Which Claude Code a runner uses](#which-claude-code-a-runner-uses)). If it is missing, the provider setup dialog can install one into funny's data directory.
 - **Git** installed and configured
+
+### Which Claude Code a runner uses
+
+A runner runs one Claude Code executable for agents, helper generations (commit messages), sign-in and MCP server management. It is the first of these that exists:
+
+1. The path in `CLAUDE_BINARY_PATH`. If the variable names a file that does not exist, Claude is reported as missing; the runner does not fall back to another executable.
+2. `claude` beside a standalone `funny` executable (`funny-assets/claude`).
+3. Your own install: `claude` on `PATH`, then the usual install locations (`~/.local/bin`, `/usr/local/bin`, …).
+4. funny's own install in `<data dir>/provider-tools`, made by the **Install on runner** action of the provider setup dialog.
+
+The copy packaged with `@anthropic-ai/claude-agent-sdk` is not installed and never used.
+
+Without `CLAUDE_BINARY_PATH`, an executable older than the minimum funny supports (`minimum` in `packages/shared/src/claude-code-version.json`) gives way to the next one in the list that meets it. The provider setup dialog shows the path, version and source of the executable in use, a warning when it is older than the minimum, and the models it is too old to run with the version each needs. A read-only thread (the issue factory's reviewer and triage) does not start below the minimum; other threads do.
+
+Server and sandbox runners have no Claude Code of a user's: their build installs the pinned version (`pinned` in the same file, `scripts/install-claude-code.sh`) and points `CLAUDE_BINARY_PATH` at it.
 
 ---
 
@@ -42,7 +57,7 @@ HOST=127.0.0.1
 # Switch to PostgreSQL if needed:
 # DATABASE_URL=postgresql://user:password@host:5432/funny
 
-# Path to the Claude CLI binary (auto-detected if omitted)
+# Path to the Claude Code executable (the host's own install if omitted)
 # CLAUDE_BINARY_PATH=/usr/local/bin/claude
 ```
 
@@ -509,7 +524,7 @@ DATABASE_URL=postgresql://user:pass@db.example.com/funny?sslmode=require
 | `RUNNER_HTTP_URL`                 | Runner's own HTTP URL (enables direct HTTP fallback)                                                                                          | —                  | No                    |
 | `DATABASE_URL`                    | PostgreSQL connection URL                                                                                                                     | SQLite             | No                    |
 | `CORS_ORIGIN`                     | Allowed CORS origins (comma-separated)                                                                                                        | Auto               | No                    |
-| `CLAUDE_BINARY_PATH`              | Explicit path to the Claude CLI binary                                                                                                        | Auto-detected      | No                    |
+| `CLAUDE_BINARY_PATH`              | Explicit path to the Claude Code executable; wins over every other install                                                                    | The host's install | No                    |
 | `FUNNY_DATA_DIR`                  | Data directory for DB, secrets, keys                                                                                                          | `~/.funny`         | No                    |
 | `OTLP_ENDPOINT`                   | OpenTelemetry collector endpoint                                                                                                              | —                  | No                    |
 | `FUNNY_WORKTREE_ROOT`             | Absolute directory for new worktrees (`<root>/.funny-worktrees/<project>-<hash>`); use a fast local disk                                      | Next to project    | No                    |

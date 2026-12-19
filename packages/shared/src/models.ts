@@ -7,6 +7,7 @@
  * this file too — do not duplicate model lists elsewhere.
  */
 
+import { claudeCodeVersionMeets } from './claude-code-version.js';
 import type { AgentProvider, FollowUpMode, PermissionMode, ThreadMode } from './primitives.js';
 // ACP provider catalogs + manifests are the single source of truth for every
 // ACP provider's models, labels, defaults, and attachment limits. This file
@@ -52,6 +53,9 @@ export const DEFAULT_PERMISSION_MODE: PermissionMode = 'autoEdit';
  * Per-provider defaults reflect the smallest provider in the family. A
  * specific model can tighten or relax via `ModelDefinition.attachmentLimits`.
  */
+// `minClaudeCode`: the Claude Code version whose changelog entry adds the model
+// ("Added Claude Opus 5.5 (`claude-opus-5-5`)" under 2.1.280). A model whose
+// entry the changelog does not have declares none.
 const claudeModels = {
   haiku: {
     id: 'claude-haiku-4-5-20251001',
@@ -94,12 +98,14 @@ const claudeModels = {
     label: 'Opus 5',
     contextWindow: 1_000_000,
     i18nKey: 'opus5',
+    minClaudeCode: '2.1.219',
   },
   'opus-5.5': {
     id: 'claude-opus-5-5',
     label: 'Opus 5.5',
     contextWindow: 1_000_000,
     i18nKey: 'opus55',
+    minClaudeCode: '2.1.280',
   },
   'mythos-5.2': {
     id: 'claude-mythos-5-2',
@@ -112,18 +118,21 @@ const claudeModels = {
     label: 'Fable 5.2',
     contextWindow: 1_000_000,
     i18nKey: 'fable52',
+    minClaudeCode: '2.1.321',
   },
   'fable-5.1': {
     id: 'claude-fable-5-1',
     label: 'Fable 5.1',
     contextWindow: 1_000_000,
     i18nKey: 'fable51',
+    minClaudeCode: '2.1.257',
   },
   'fable-5': {
     id: 'claude-fable-5[1m]',
     label: 'Fable 5',
     contextWindow: 1_000_000,
     i18nKey: 'fable5',
+    minClaudeCode: '2.1.170',
   },
 } as const satisfies Record<string, ModelDefinition>;
 
@@ -543,6 +552,32 @@ export function resolveModelId(provider: AgentProvider, model: AgentModel): stri
 }
 
 /** Get the default model for a provider. */
+/**
+ * The oldest Claude Code version that runs a Claude model, by its key
+ * (`opus-5.5`) or its full id (`claude-opus-5-5`); undefined when it declares none.
+ */
+export function claudeModelMinClaudeCode(
+  model: string,
+  models: Record<string, ModelDefinition> = claudeModels,
+): string | undefined {
+  const definition = models[model] ?? Object.values(models).find((m) => m.id === model);
+  return definition?.minClaudeCode;
+}
+
+/** The Claude models a Claude Code of `version` cannot run, with the version each needs. */
+export function claudeModelsAbove(
+  version: string | null,
+  models: Record<string, ModelDefinition> = claudeModels,
+): { model: string; needs: string }[] {
+  if (version === null) return [];
+  const out: { model: string; needs: string }[] = [];
+  for (const [key, definition] of Object.entries(models)) {
+    const needs = definition.minClaudeCode;
+    if (needs && !claudeCodeVersionMeets(version, needs)) out.push({ model: key, needs });
+  }
+  return out;
+}
+
 export function getDefaultModel(provider: AgentProvider): AgentModel {
   if (provider === 'llm-api') return DEFAULT_MODEL;
   if (isRegistryProvider(provider)) return PROVIDER_DEFAULT_MODEL[provider];

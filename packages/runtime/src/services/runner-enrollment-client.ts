@@ -33,6 +33,7 @@ export interface RunnerAdvertisement {
   providers: unknown;
   activeBuiltins: string[];
   availableProviders: string[];
+  unavailableModels?: { model: string; needs: string }[];
 }
 
 export interface RunnerEnrollmentClientDependencies {
@@ -302,10 +303,17 @@ export class RunnerEnrollmentClient {
   }
 
   private async verifyHeartbeat(): Promise<'ok' | 'rejected' | 'missing' | 'unexpected'> {
-    const { providers, activeBuiltins, availableProviders } = await this.advertisement();
+    const { providers, activeBuiltins, availableProviders, unavailableModels } =
+      await this.advertisement();
     const res = await this.centralFetch('/api/runners/heartbeat', {
       method: 'POST',
-      body: JSON.stringify({ activeThreadIds: [], providers, activeBuiltins, availableProviders }),
+      body: JSON.stringify({
+        activeThreadIds: [],
+        providers,
+        activeBuiltins,
+        availableProviders,
+        unavailableModels,
+      }),
     });
     if (res.ok) return 'ok';
     if (res.status === 401) return 'rejected';

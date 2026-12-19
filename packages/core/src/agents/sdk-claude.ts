@@ -25,6 +25,7 @@ import { toAgentAccountInfo, toAgentPlanUsage } from './account-usage.js';
 import { BackgroundTasks } from './background-tasks.js';
 import { BaseAgentProcess } from './base-process.js';
 import { checkRedirectReason } from './check-redirect.js';
+import { claudeExecutableForStart } from './claude-executable.js';
 import { toContextBreakdown } from './context-breakdown.js';
 import type { IAgentProcess } from './interfaces.js';
 import { createActivityTracker } from './live-activity.js';
@@ -36,7 +37,6 @@ import {
   readOnlySandboxSettings,
   withSettingsHooksOff,
 } from './read-only.js';
-import { resolveSDKCli } from './resolve-sdk-cli.js';
 import {
   claudeSpawnEnv,
   continuesSession,
@@ -312,9 +312,15 @@ export class SDKClaudeProcess extends BaseAgentProcess {
       permissionMode: this.options.permissionMode ?? 'none',
     });
 
-    const cli = resolveSDKCli();
+    // Before `query()`: a missing or too-old executable fails the start with
+    // an error the thread shows, and nothing is spawned.
+    const cli = claudeExecutableForStart({
+      model: this.options.model,
+      readOnly: this.options.readOnly,
+    });
+    if (cli.isErr()) throw cli.error;
     const sdkOptions: Options = {
-      pathToClaudeCodeExecutable: cli.path,
+      pathToClaudeCodeExecutable: cli.value.path,
       model: this.options.model,
       cwd: this.options.cwd,
       maxTurns: this.options.maxTurns,
@@ -323,9 +329,9 @@ export class SDKClaudeProcess extends BaseAgentProcess {
       // Always-disallow the inert CLI tools (e.g. ScheduleWakeup) merged with
       // any caller-supplied disallow list, deduped.
       disallowedTools: mergeDisallowedTools(this.options.disallowedTools),
-      // `executable` is the JS runtime used to run cli.js; the new native
-      // binary is exec'd directly, so omit it in that case.
-      executable: cli.kind === 'js' ? ('node' as const) : undefined,
+      // A legacy install is a script (`cli.js`) and runs under Node; a native
+      // executable is exec'd directly.
+      executable: /\.[cm]?js$/.test(cli.value.path) ? ('node' as const) : undefined,
       env: sdkEnv,
       systemPrompt: this.options.systemPrefix
         ? {

@@ -14,6 +14,11 @@
 # issue factory's integrate step uses it to settle conflicts between separate
 # edits of one file without an agent. It is optional: a failed build only
 # warns, and integrations then use git's own merge driver.
+#
+# Last, installs the Claude Code version the repository pins
+# (scripts/install-claude-code.sh) into packages/runtime/dist/tools/claude-code:
+# a server runner has no Claude Code of a user's, and the start script points
+# CLAUDE_BINARY_PATH at this install. A failed install fails the deploy.
 set -eu
 
 cd "$(dirname "$0")/.."
@@ -78,6 +83,9 @@ build_weave() {
     echo "WARNING: weave-driver was built but does not run" >&2
 }
 build_weave
+
+# In the build output, not the data volume: the version follows the deployed commit.
+sh scripts/install-claude-code.sh packages/runtime/dist/tools/claude-code
 
 if [ "$native_ok" = 1 ] && ! ls packages/runtime/dist/native-git.*.node >/dev/null 2>&1; then
   fail_native "the runtime bundle does not contain the native-git binary"

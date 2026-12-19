@@ -3,14 +3,22 @@ import { existsSync, mkdirSync } from 'fs';
 import { homedir } from 'os';
 import { delimiter, dirname, join } from 'path';
 
+import {
+  resetClaudeExecutableCache,
+  resolveClaudeExecutable,
+  type ClaudeExecutableSource,
+} from '@funny/core/agents/claude-executable';
 import { buildChildEnv } from '@funny/shared/lib/child-env';
 
 import { DATA_DIR } from '../lib/data-dir.js';
 import type { ClaudeProfileRouteOptions } from '../utils/agent-profile-options.js';
-import { resetBinaryCache } from '../utils/claude-binary.js';
 import { claudeProfileEnv } from '../utils/claude-profile-paths.js';
 import { bundledCodexBinary } from '../utils/codex-binary.js';
-import { getAvailableProviders, resetProviderCache } from '../utils/provider-detection.js';
+import {
+  getAvailableProviders,
+  resetProviderCache,
+  type ProviderAvailability,
+} from '../utils/provider-detection.js';
 
 // Only these packages can be installed by the UI. Never execute a client-supplied command.
 const PROVIDER_INSTALLS = {
@@ -62,7 +70,7 @@ export function activateProviderTools(): void {
     process.env.CURSOR_BINARY_PATH = cursor;
   }
   resetProviderCache();
-  resetBinaryCache();
+  resetClaudeExecutableCache();
 }
 
 export type ProviderAuthState = 'connected' | 'required' | 'unknown' | 'configured';
@@ -76,11 +84,29 @@ interface ProviderSetupStatus {
   installable: boolean;
   login: string | null;
   error?: string;
+  /** Claude only: the executable in use. */
+  path?: string;
+  version?: string | null;
+  source?: ClaudeExecutableSource;
+  /** Claude only: the executable is older than funny supports, or funny passed over the user's own. */
+  warning?: string;
+  /** Claude only: models this executable is too old for, with the version each needs. */
+  droppedModels?: { model: string; needs: string }[];
+  /**
+   * Claude only: installing funny's own copy would replace an executable that
+   * is too old. Never for an explicit `CLAUDE_BINARY_PATH`, which always wins.
+   */
+  updateOffered?: boolean;
 }
 
 function providerBinary(id: ProviderId): string | null {
+  // Claude: the one resolver, so sign-in runs the executable agents run.
+  if (id === 'claude')
+    return resolveClaudeExecutable().match(
+      (e) => e.path,
+      () => null,
+    );
   const overrides: Partial<Record<ProviderId, string | undefined>> = {
-    claude: process.env.CLAUDE_BINARY_PATH,
     codex: process.env.CODEX_BINARY_PATH ?? process.env.CODEX_BIN,
     gemini: process.env.GEMINI_BINARY_PATH ?? process.env.ACP_GEMINI_BIN,
     cursor: process.env.CURSOR_BINARY_PATH ?? process.env.ACP_CURSOR_BIN,
@@ -171,6 +197,22 @@ export async function checkProviderAuth(
   });
 }
 
+/** The Claude part of a setup status: the executable in use, or why there is none. */
+function claudeExecutableStatus(
+  claude: ProviderAvailability | undefined,
+): Partial<ProviderSetupStatus> {
+  if (!claude) return {};
+  if (!claude.cliAvailable) return { error: claude.error };
+  return {
+    path: claude.cliPath,
+    version: claude.cliVersion ?? null,
+    source: claude.source,
+    warning: claude.warning,
+    droppedModels: claude.droppedModels,
+    updateOffered: claude.outdated === true && claude.source !== 'env' && canInstall('claude'),
+  };
+}
+
 export async function providerSetupStatus(
   id: string,
   configured = false,
@@ -184,10 +226,14 @@ export async function providerSetupStatus(
     return { provider: id, ...job, installable: true, login: null, auth: 'unknown' };
   }
   const available = await getAvailableProviders();
-  const bundled = id === 'pi' || (id !== 'codex' && available.get(id)?.sdkAvailable === true);
+  // Claude is never `bundled`: the SDK is part of the runner, its executable is not.
+  const bundled =
+    id === 'pi' || (id !== 'codex' && id !== 'claude' && available.get(id)?.sdkAvailable === true);
   const binary = providerBinary(id);
   const profileEnv = id === 'claude' ? claudeProfileEnv(options.claudeConfigDir) : undefined;
+  const claude = id === 'claude' ? available.get('claude') : undefined;
   return {
+    ...claudeExecutableStatus(claude),
     provider: id,
     state: binary ? 'installed' : bundled ? 'bundled' : 'missing',
     installable: canInstall(id),
@@ -221,14 +267,15 @@ export function startProviderInstall(id: string): boolean {
         : useBun
           ? // Native CLIs (including Claude) create their executable in postinstall.
             // Trust only the requested package from our fixed allowlist, including on retry.
-            ['add', '--cwd', installRoot, '--trust', PROVIDER_INSTALLS[id].package!]
+            // `@latest`, so installing again updates a copy that is already there.
+            ['add', '--cwd', installRoot, '--trust', `${PROVIDER_INSTALLS[id].package!}@latest`]
           : [
               'install',
               '--prefix',
               installRoot,
               '--no-audit',
               '--no-fund',
-              PROVIDER_INSTALLS[id].package!,
+              `${PROVIDER_INSTALLS[id].package!}@latest`,
             ];
     const child = spawn(command, args, { stdio: 'ignore', timeout: 300_000, shell: false });
     child.once('error', () =>

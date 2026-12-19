@@ -1,5 +1,6 @@
 import { beforeEach, describe, expect, test, vi, mock } from 'bun:test';
 
+import { ClaudeCodeStartError } from '@funny/core/agents/claude-executable';
 import { Hono } from 'hono';
 import { errAsync, okAsync } from 'neverthrow';
 
@@ -461,9 +462,14 @@ describe('threadRoutes (mounted)', () => {
     expect(res.status).toBe(409);
   });
 
-  test('POST / returns friendly error when Claude CLI is missing', async () => {
+  test('POST / answers a start refused for its Claude Code with what to do', async () => {
     mocks.createAndStartThread.mockResolvedValue(
-      errAsync(new Error('Could not find the claude CLI binary')),
+      errAsync(
+        new ClaudeCodeStartError(
+          'claude-code-missing',
+          'Claude Code was not found on this runner. Install it from the provider settings.',
+        ),
+      ),
     );
 
     const res = await makeApp().request('/api/threads', {
@@ -477,7 +483,7 @@ describe('threadRoutes (mounted)', () => {
     });
     expect(res.status).toBe(500);
     const body = await res.json();
-    expect(body.error).toContain('Claude Code CLI is not installed');
+    expect(body.error).toContain('Claude Code was not found on this runner');
   });
 
   test('POST /:id/stop returns 500 when stop fails', async () => {

@@ -199,6 +199,10 @@ export interface RunnerRegisterRequest {
    *  including claude. The client greys out active-but-unavailable providers in
    *  the picker. Absent = unknown (don't gate — no regression). */
   availableProviders?: string[];
+  /** Claude models this runner's Claude Code is too old for, with the version
+   *  each needs (claude-cli-from-host). The client leaves them out of the picker.
+   *  Absent = unknown (don't filter). */
+  unavailableModels?: UnavailableModel[];
 }
 
 export interface RunnerRegisterResponse {
@@ -295,6 +299,12 @@ export interface EnrollApproveRequest {
 
 // ─── HTTP: Heartbeat ────────────────────────────────────
 
+/** A model a runner does not offer, and the Claude Code version that would run it. */
+export interface UnavailableModel {
+  model: string;
+  needs: string;
+}
+
 export interface RunnerHeartbeatRequest {
   activeThreadIds: string[];
   /** External providers installed on this runner (public face only). Kept on
@@ -305,6 +315,10 @@ export interface RunnerHeartbeatRequest {
   activeBuiltins?: string[];
   /** Active providers that can actually run on this runner (model-picker-availability). */
   availableProviders?: string[];
+  /** Claude models this runner's Claude Code is too old for, with the version
+   *  each needs (claude-cli-from-host). The client leaves them out of the picker.
+   *  Absent = unknown (don't filter). */
+  unavailableModels?: UnavailableModel[];
 }
 
 export interface RunnerHeartbeatResponse {

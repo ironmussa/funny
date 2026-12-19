@@ -21,7 +21,7 @@
 //     Windows only: UPX breaks macOS executables' code signature.
 //
 // Claude Code is not embedded: the executable runs the `claude` placed in
-// funny-assets/ or the one on PATH (packages/core/src/agents/resolve-sdk-cli.ts).
+// funny-assets/, else the host's (packages/core/src/agents/claude-executable.ts).
 
 import { cp, mkdir, rm, stat } from 'fs/promises';
 import { join, resolve } from 'path';

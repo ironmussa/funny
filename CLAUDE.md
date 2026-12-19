@@ -192,7 +192,7 @@ The gRPC connection has two carriers:
 
 Data flow: `Browser ⇄ Server` over Socket.IO; `Server ⇄ Runner` over gRPC (direct or WebSocket carrier).
 
-**Deploying to Railway (production):** the prod stack runs on Railway as two services (`funny-server`, `funny-runner`) plus Postgres. See [docs/guides/railway-deploy.md](docs/guides/railway-deploy.md) for the connect + deploy runbook — how to load the project token (`source` `.env.railway-token.local`, never `cat` it), `railway up --service …`, verifying builds, and the rule that a new Claude model needs **both** a server deploy (model registry) and a runner deploy (bundled Claude Code CLI version).
+**Deploying to Railway (production):** the prod stack runs on Railway as two services (`funny-server`, `funny-runner`) plus Postgres. See [docs/guides/railway-deploy.md](docs/guides/railway-deploy.md) for the connect + deploy runbook — how to load the project token (`source` `.env.railway-token.local`, never `cat` it), `railway up --service …`, verifying builds, and the rule that a new Claude model needs **both** a server deploy (model registry) and a runner deploy (the Claude Code version its build pins).
 
 Configuration:
 
@@ -226,6 +226,14 @@ A sandbox never receives the owner's PAT: anything in a sandbox can be read by t
 - **One App per deployment** (its key mints tokens for every installed repository, so it cannot be shared). An admin connects it in **Preferences > GitHub App** (GitHub's manifest flow, the `githubApp` tRPC procedures plus the REST callback; or an existing App by its ID and private key, `githubApp.connectExisting`, checked with GitHub's `GET /app` as that App before it is stored; the key is stored encrypted in `instance_settings`) or sets `GITHUB_APP_ID` / `GITHUB_APP_PRIVATE_KEY`, which win. Install it on **selected repositories** only.
 - No App, not installed, or no owner access: no token, and the thread shows a `sandbox:error` card (phase `github`) saying what to do.
 - A steer sharee can act on the repository through a sandbox agent without the owner's approval (the share dialog says so). Protect important branches with GitHub rulesets.
+
+### Claude Code executable
+
+A runner uses the host's Claude Code, never a copy packaged with `@anthropic-ai/claude-agent-sdk` (openspec `claude-cli-from-host`; the SDK's platform packages are overridden with an empty stub in the root `package.json`, and `fitness:sdk-claude-binary` fails if one comes back). One function decides the executable for agent runs, helper generations, sign-in and `claude mcp`: `resolveClaudeExecutable` in `packages/core/src/agents/claude-executable.ts` (`@funny/core/agents/claude-executable`). Order: `CLAUDE_BINARY_PATH` (set and missing is an error, never a fall-through), `claude` beside a standalone executable, the user's install (`PATH` without funny's own directory, then the usual locations), funny's own install in `<data dir>/provider-tools`. Without an explicit path, a candidate below `CLAUDE_CODE_MIN_VERSION` gives way to the next one that meets it. The version comes from `--version`, cached by the file's path, mtime and size, so a Claude Code that updates itself is seen at the next read. Do not add a second resolver or call `Bun.which('claude')`.
+
+- **Versions:** `packages/shared/src/claude-code-version.json` holds `pinned` (what server and sandbox runners install with `scripts/install-claude-code.sh`, and use through `CLAUDE_BINARY_PATH`) and `minimum` (the oldest version funny supports). A Claude model may declare `minClaudeCode` in the registry; a test fails while a model needs more than `pinned`.
+- **Start rules** (`claudeExecutableForStart`, called in `sdk-claude.ts` before `query()`): no executable, a model above the executable's version, and a read-only thread below `minimum` or on an unreadable version each fail the start with a `ClaudeCodeStartError` the thread shows; nothing is spawned and no other provider or model is tried. An unreadable version runs every model on an ordinary thread. Refusals count in `agent.start.refused` by `reason`.
+- **Status:** Claude is available when an executable resolves, not when the SDK imports. The provider setup dialog shows its path, version, source, the old-version warning and the models it cannot run; the runner advertises those models (`unavailableModels`) and the picker leaves them out.
 
 ### Read-only threads
 

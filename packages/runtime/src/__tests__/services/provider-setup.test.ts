@@ -4,6 +4,7 @@ import { homedir } from 'os';
 import { join, resolve } from 'path';
 
 import { stubEnv, stubGlobal, unstubAllEnvs, unstubAllGlobals } from '@funny/test-kit';
+import { err, ok } from 'neverthrow';
 
 import type { ProviderAuthState } from '../../services/provider-setup.js';
 
@@ -14,16 +15,21 @@ const mocks = (() => ({
   which: vi.fn(),
   bundled: vi.fn(),
   exists: vi.fn(),
+  claude: vi.fn(),
+  providers: vi.fn(),
 }))();
 mock.module('@funny/core/agents', () => ({ discoverPiModels: mocks.piModels }));
 mock.module('child_process', () => ({ spawn: mocks.spawn }));
 mock.module('fs', () => ({ existsSync: mocks.exists, mkdirSync: mocks.mkdir }));
 mock.module('../../utils/codex-binary.js', () => ({ bundledCodexBinary: mocks.bundled }));
 mock.module('../../lib/data-dir.js', () => ({ DATA_DIR: '/tmp/provider-setup-test' }));
-mock.module('../../utils/claude-binary.js', () => ({ resetBinaryCache: vi.fn() }));
+mock.module('@funny/core/agents/claude-executable', () => ({
+  resetClaudeExecutableCache: vi.fn(),
+  resolveClaudeExecutable: mocks.claude,
+}));
 mock.module('../../utils/provider-detection.js', () => ({
   resetProviderCache: vi.fn(),
-  getAvailableProviders: async () => new Map([['claude', { sdkAvailable: true }]]),
+  getAvailableProviders: mocks.providers,
 }));
 
 // vitest's resetModules gave each test a fresh provider-setup (its install state
@@ -38,6 +44,28 @@ function loadProviderSetup(): Promise<typeof import('../../services/provider-set
 const installRoot = join('/tmp/provider-setup-test', 'provider-tools');
 const binDir = join(installRoot, 'node_modules', '.bin');
 
+/** The resolver finds this Claude Code, and the provider status reports it. */
+function claudeAt(path: string, over: Record<string, unknown> = {}): void {
+  mocks.claude.mockReturnValue(ok({ path, version: '9.9.9', source: 'user' }));
+  mocks.providers.mockResolvedValue(
+    new Map([
+      [
+        'claude',
+        {
+          available: true,
+          sdkAvailable: true,
+          cliAvailable: true,
+          cliPath: path,
+          cliVersion: '9.9.9',
+          source: 'user',
+          droppedModels: [],
+          ...over,
+        },
+      ],
+    ]),
+  );
+}
+
 describe('provider setup', () => {
   beforeEach(() => {
     vi.clearAllMocks();
@@ -47,6 +75,15 @@ describe('provider setup', () => {
     stubEnv('CODEX_BINARY_PATH', '');
     stubEnv('CODEX_BIN', '');
     mocks.which.mockReturnValue(null);
+    mocks.claude.mockReturnValue(err({ kind: 'missing' }));
+    mocks.providers.mockResolvedValue(
+      new Map([
+        [
+          'claude',
+          { available: false, sdkAvailable: true, cliAvailable: false, error: 'not found' },
+        ],
+      ]),
+    );
     if (typeof Bun !== 'undefined') {
       vi.spyOn(Bun, 'which').mockImplementation(mocks.which);
     } else {
@@ -72,9 +109,58 @@ describe('provider setup', () => {
 
   it('distinguishes integrated providers, missing binaries, and manual setup', async () => {
     const { providerSetupStatus } = await loadProviderSetup();
-    expect((await providerSetupStatus('claude')).state).toBe('bundled');
+    // Claude is never `bundled`: the SDK imports, but its executable is what runs.
+    expect(await providerSetupStatus('claude')).toMatchObject({
+      state: 'missing',
+      installable: true,
+      error: 'not found',
+    });
     expect((await providerSetupStatus('gemini')).state).toBe('missing');
     expect((await providerSetupStatus('custom')).installable).toBe(false);
+  });
+
+  it('reports the Claude Code in use: path, version, source, warning and dropped models', async () => {
+    claudeAt('/tools/claude', {
+      warning: 'Claude Code 9.9.9 is older than funny supports',
+      droppedModels: [{ model: 'opus-5.5', needs: '10.0.0' }],
+    });
+    const { providerSetupStatus } = await loadProviderSetup();
+    expect(await providerSetupStatus('claude', true)).toMatchObject({
+      state: 'installed',
+      path: '/tools/claude',
+      version: '9.9.9',
+      source: 'user',
+      warning: 'Claude Code 9.9.9 is older than funny supports',
+      droppedModels: [{ model: 'opus-5.5', needs: '10.0.0' }],
+    });
+  });
+
+  it('turns available after the install without a restart, and updates an existing copy', async () => {
+    const child = new EventEmitter();
+    mocks.spawn.mockReturnValue(child);
+    const { startProviderInstall, providerSetupStatus } = await loadProviderSetup();
+    expect((await providerSetupStatus('claude')).state).toBe('missing');
+    expect(startProviderInstall('claude')).toBe(true);
+    // `@latest`: installing again brings funny's own copy up to date.
+    expect(mocks.spawn.mock.calls[0][1].at(-1)).toBe('@anthropic-ai/claude-code@latest');
+    expect((await providerSetupStatus('claude')).state).toBe('installing');
+    claudeAt(join(binDir, 'claude'), { source: 'funny' });
+    child.emit('close', 0);
+    expect(await providerSetupStatus('claude', true)).toMatchObject({
+      state: 'installed',
+      path: join(binDir, 'claude'),
+      source: 'funny',
+    });
+  });
+
+  it('offers an update for an old Claude Code, but never over an explicit path', async () => {
+    const { providerSetupStatus } = await loadProviderSetup();
+    claudeAt('/usr/bin/claude', { outdated: true });
+    expect((await providerSetupStatus('claude', true)).updateOffered).toBe(true);
+    claudeAt('/pinned/claude', { outdated: true, source: 'env' });
+    expect((await providerSetupStatus('claude', true)).updateOffered).toBe(false);
+    claudeAt('/usr/bin/claude');
+    expect((await providerSetupStatus('claude', true)).updateOffered).toBe(false);
   });
 
   it('offers a login but no install for Antigravity, which has no npm package', async () => {
@@ -107,7 +193,7 @@ describe('provider setup', () => {
 
   it('checks and logs in to the selected Claude profile instead of the inherited profile', async () => {
     stubEnv('CLAUDE_CONFIG_DIR', '/default/claude');
-    mocks.which.mockReturnValue('/tools/claude');
+    claudeAt('/tools/claude');
     mocks.spawn.mockImplementation(() => {
       const child = new EventEmitter();
       queueMicrotask(() => child.emit('close', 1));
@@ -132,7 +218,7 @@ describe('provider setup', () => {
   });
 
   it('quotes profile paths in the login shell command', async () => {
-    mocks.which.mockReturnValue('/tools/claude');
+    claudeAt('/tools/claude');
     const { providerSetupStatus } = await loadProviderSetup();
     const status = await providerSetupStatus('claude', true, {
       claudeConfigDir: "/profiles/team's $(touch unwanted)",
@@ -145,6 +231,7 @@ describe('provider setup', () => {
   it('preserves default auth and does not apply Claude profiles to other providers', async () => {
     stubEnv('CLAUDE_CONFIG_DIR', '/default/claude');
     mocks.which.mockReturnValue('/tools/provider');
+    claudeAt('/tools/provider');
     mocks.spawn.mockImplementation(() => {
       const child = new EventEmitter();
       queueMicrotask(() => child.emit('close', 0));
@@ -202,7 +289,7 @@ describe('provider setup', () => {
     expect(mocks.spawn).not.toHaveBeenCalled();
     expect(startProviderInstall('gemini')).toBe(true);
     expect(startProviderInstall('codex')).toBe(false);
-    expect(mocks.spawn.mock.calls[0][1]).toContain('@google/gemini-cli');
+    expect(mocks.spawn.mock.calls[0][1]).toContain('@google/gemini-cli@latest');
     expect(mocks.spawn.mock.calls[0][2].shell).toBe(false);
     child.emit('close', 1);
     expect((await providerSetupStatus('gemini')).state).toBe('failed');
@@ -236,7 +323,7 @@ describe('provider setup', () => {
     expect(startProviderInstall('claude')).toBe(true);
     expect(mocks.spawn).toHaveBeenLastCalledWith(
       process.execPath,
-      ['add', '--cwd', installRoot, '--trust', '@anthropic-ai/claude-code'],
+      ['add', '--cwd', installRoot, '--trust', '@anthropic-ai/claude-code@latest'],
       expect.objectContaining({ shell: false }),
     );
     child.emit('close', 1);

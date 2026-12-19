@@ -16,6 +16,7 @@ import { errorMessage } from '@funny/shared/errors';
 
 import { log } from '../lib/logger.js';
 import { metric, type startSpan } from '../lib/telemetry.js';
+import { countRefusedClaudeStart } from '../utils/claude-executable.js';
 import { revokeAgentMcpHttp } from './agent-mcp-http.js';
 import type { AgentMessageHandler } from './agent-message-handler.js';
 import type { AgentStateTracker } from './agent-state.js';
@@ -182,6 +183,7 @@ export class AgentEventRouter {
     }
 
     this.orchestrator.on('agent:error', (threadId: string, err: Error) => {
+      countRefusedClaudeStart(err);
       void this.handleAgentFailure(threadId, err.message).catch((innerErr) => {
         log.error('Unhandled error in agent:error handler', {
           namespace: 'agent',

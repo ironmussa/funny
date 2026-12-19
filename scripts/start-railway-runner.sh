@@ -48,5 +48,12 @@ if [ -x "$tools_bin/weave-driver" ]; then
   export PATH="$tools_bin:$PATH"
   "$tools_bin/weave-driver" --version || true
 fi
+# The Claude Code the build pinned (scripts/install-claude-code.sh). An explicit
+# CLAUDE_BINARY_PATH on the service wins.
+pinned_claude="$(cd "$(dirname "$0")/../packages/runtime" && pwd)/dist/tools/claude-code/node_modules/.bin/claude"
+if [ -z "${CLAUDE_BINARY_PATH:-}" ] && [ -x "$pinned_claude" ]; then
+  export CLAUDE_BINARY_PATH="$pinned_claude"
+  "$pinned_claude" --version || true
+fi
 cd "$(dirname "$0")/../packages/runtime"
 exec bun run start

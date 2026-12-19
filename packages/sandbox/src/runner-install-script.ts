@@ -59,6 +59,17 @@ if ! command -v gh >/dev/null 2>&1 && command -v apt-get >/dev/null 2>&1; then
   ' >/tmp/funny-gh-install.log 2>&1 || echo "GitHub CLI install failed, see /tmp/funny-gh-install.log"
 fi
 
+# The Claude Code version this commit pins (openspec claude-cli-from-host): a
+# sandbox has none of a user's. Bounded, and never fatal: without it the runner
+# reports Claude as missing and other providers still run.
+CLAUDE_PREFIX="$INSTALL_DIR/packages/runtime/dist/tools/claude-code"
+CLAUDE_ENV_LINE=""
+if timeout 300 sh scripts/install-claude-code.sh "$CLAUDE_PREFIX" >/tmp/funny-claude-code-install.log 2>&1; then
+  CLAUDE_ENV_LINE="Environment=CLAUDE_BINARY_PATH=$CLAUDE_PREFIX/node_modules/.bin/claude"
+else
+  echo "Claude Code install failed, see /tmp/funny-claude-code-install.log"
+fi
+
 if [ "\${FUNNY_BUILD_NATIVE:-}" = "1" ]; then
   if ! command -v cargo >/dev/null 2>&1 && [ ! -x "$HOME/.cargo/bin/cargo" ]; then
     timeout 120 sh -c "curl --proto '=https' --tlsv1.2 -sSf https://sh.rustup.rs | sh -s -- -y --profile minimal" >/tmp/funny-rustup.log 2>&1 || true
@@ -103,6 +114,7 @@ WorkingDirectory=$INSTALL_DIR/packages/runtime
 EnvironmentFile=$ENV_FILE
 Environment=HOME=$RUN_HOME
 Environment=FUNNY_DATA_DIR=$RUN_HOME/.funny-runner
+$CLAUDE_ENV_LINE
 ExecStart=$BUN src/index.ts
 Restart=always
 RestartSec=2

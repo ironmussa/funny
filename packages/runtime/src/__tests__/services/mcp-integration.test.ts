@@ -28,8 +28,8 @@ mock.module('@funny/core/git', () => ({
   },
 }));
 
-mock.module('../../utils/claude-binary.js', () => ({
-  getClaudeBinaryPath: () => '/usr/bin/claude',
+mock.module('../../utils/claude-executable.js', () => ({
+  claudeBinaryPath: () => '/usr/bin/claude',
 }));
 
 import { loadProjectMcpServers } from '../../services/agent-startup/load-mcp-servers.js';

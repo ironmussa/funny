@@ -13,12 +13,19 @@
 import { accessSync, constants as fsConstants, existsSync } from 'fs';
 import { delimiter as pathDelimiter, extname, join as pathJoin } from 'path';
 
+import {
+  describeClaudeExecutableError,
+  isClaudeExecutableOld,
+  resolveClaudeExecutable,
+  type ClaudeExecutableSource,
+} from '@funny/core/agents/claude-executable';
 import type { AgentProvider } from '@funny/shared';
+import { CLAUDE_CODE_MIN_VERSION } from '@funny/shared/claude-code-version';
 import { standaloneAssetsDir } from '@funny/shared/lib/standalone-assets';
+import { claudeModelsAbove } from '@funny/shared/models';
 import { resolveSpawnCommand, type SpawnConfig } from '@funny/shared/provider-manifest';
 
 import { log } from '../lib/logger.js';
-import { checkClaudeBinaryAvailability, validateClaudeBinary } from './claude-binary.js';
 
 export interface ProviderAvailability {
   available: boolean;
@@ -27,41 +34,59 @@ export interface ProviderAvailability {
   cliPath?: string;
   cliVersion?: string;
   error?: string;
+  /** Claude only: where its executable came from. */
+  source?: ClaudeExecutableSource;
+  /** Claude only: why the executable in use is not the one a user expects, or is old. */
+  warning?: string;
+  /** Claude only: the executable is older than funny supports, or its version cannot be read. */
+  outdated?: boolean;
+  /** Claude only: the models this executable is too old for, with the version each needs. */
+  droppedModels?: { model: string; needs: string }[];
 }
 
 let cachedProviders: Map<AgentProvider, ProviderAvailability> | null = null;
 
-/** Check if the Claude Agent SDK can be loaded. */
-async function checkClaudeSDK(): Promise<boolean> {
-  try {
-    await import('@anthropic-ai/claude-agent-sdk');
-    return true;
-  } catch {
-    return false;
+/**
+ * Claude is available when the runner has a Claude Code executable (openspec
+ * `claude-cli-from-host`): the SDK's JavaScript is part of the runner, so only
+ * the executable can be missing.
+ */
+function checkClaudeAvailability(): ProviderAvailability {
+  const resolved = resolveClaudeExecutable();
+  if (resolved.isErr()) {
+    return {
+      available: false,
+      sdkAvailable: true,
+      cliAvailable: false,
+      error: describeClaudeExecutableError(resolved.error),
+    };
   }
-}
-
-/** Check full Claude availability (SDK + optional CLI). */
-async function checkClaudeAvailability(): Promise<ProviderAvailability> {
-  const sdkAvailable = await checkClaudeSDK();
-  const cliResult = checkClaudeBinaryAvailability();
-
-  let cliVersion: string | undefined;
-  if (cliResult.available && cliResult.path) {
-    try {
-      cliVersion = validateClaudeBinary(cliResult.path);
-    } catch {}
+  const { path, version, source, skipped } = resolved.value;
+  const warnings: string[] = [];
+  if (isClaudeExecutableOld(resolved.value)) {
+    warnings.push(
+      `Claude Code ${version} is older than funny supports (${CLAUDE_CODE_MIN_VERSION}): read-only threads will not start. Update Claude Code on this runner.`,
+    );
+  } else if (version === null) {
+    warnings.push(
+      'The version of this Claude Code could not be read: read-only threads will not start.',
+    );
   }
-
+  if (skipped) {
+    warnings.push(
+      `Your own Claude Code (${skipped.path}, ${skipped.version ?? 'unknown version'}) is older than funny supports (${CLAUDE_CODE_MIN_VERSION}), so funny uses its own install.`,
+    );
+  }
   return {
-    available: sdkAvailable,
-    sdkAvailable,
-    cliAvailable: cliResult.available,
-    cliPath: cliResult.path,
-    cliVersion,
-    error: !sdkAvailable
-      ? 'Claude Agent SDK not found. Run: npm install @anthropic-ai/claude-agent-sdk'
-      : undefined,
+    available: true,
+    sdkAvailable: true,
+    cliAvailable: true,
+    cliPath: path,
+    cliVersion: version ?? undefined,
+    source,
+    warning: warnings.length > 0 ? warnings.join(' ') : undefined,
+    outdated: version === null || isClaudeExecutableOld(resolved.value),
+    droppedModels: claudeModelsAbove(version),
   };
 }
 
@@ -111,7 +136,10 @@ async function checkCodexAvailability(): Promise<ProviderAvailability> {
 export async function getAvailableProviders(): Promise<Map<AgentProvider, ProviderAvailability>> {
   if (cachedProviders) return cachedProviders;
 
-  const [claude, codex] = await Promise.all([checkClaudeAvailability(), checkCodexAvailability()]);
+  const [claude, codex] = await Promise.all([
+    Promise.resolve(checkClaudeAvailability()),
+    checkCodexAvailability(),
+  ]);
 
   cachedProviders = new Map<AgentProvider, ProviderAvailability>();
   cachedProviders.set('claude', claude);

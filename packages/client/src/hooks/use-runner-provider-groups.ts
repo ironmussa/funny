@@ -14,6 +14,8 @@ export interface RunnerProviderState {
   providers: AdvertisedProvider[];
   activeBuiltins: string[] | null;
   availableProviders: string[] | null;
+  /** Claude models the runner's Claude Code is too old for (claude-cli-from-host). */
+  unavailableModels?: { model: string; needs: string }[] | null;
   hasRunner: boolean;
 }
 
@@ -49,7 +51,18 @@ export function applyRunnerProviderGroups(
           ];
     return [{ provider: p.id, providerLabel: p.label, models }];
   });
-  const shown = extra.length > 0 ? [...visible, ...extra] : visible;
+  const offered = extra.length > 0 ? [...visible, ...extra] : visible;
+
+  // 2b. Leave out the Claude models the runner's Claude Code is too old for.
+  const tooNew = new Set(state.unavailableModels?.map((m) => `claude:${m.model}`));
+  const shown =
+    tooNew.size === 0
+      ? offered
+      : offered.map((g) =>
+          g.provider === 'claude'
+            ? { ...g, models: g.models.filter((m) => !tooNew.has(m.value)) }
+            : g,
+        );
 
   // 3. Availability: grey out (don't remove) providers that cannot run.
   if (!hasRunner) return shown.map((g) => markDisabled(g, 'no-runner'));
@@ -109,7 +122,8 @@ function markDisabled(
  *    e.g. an older runner) does NOT gate — no regression.
  */
 export function useRunnerProviderGroups(baseGroups: ModelGroup[]): ModelGroup[] {
-  const { providers, activeBuiltins, availableProviders, hasRunner } = useRunnerProviders();
+  const { providers, activeBuiltins, availableProviders, unavailableModels, hasRunner } =
+    useRunnerProviders();
 
   return useMemo(
     () =>
@@ -117,8 +131,9 @@ export function useRunnerProviderGroups(baseGroups: ModelGroup[]): ModelGroup[] 
         providers,
         activeBuiltins,
         availableProviders,
+        unavailableModels,
         hasRunner,
       }),
-    [baseGroups, providers, activeBuiltins, availableProviders, hasRunner],
+    [baseGroups, providers, activeBuiltins, availableProviders, unavailableModels, hasRunner],
   );
 }

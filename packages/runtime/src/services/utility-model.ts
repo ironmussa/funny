@@ -21,10 +21,10 @@ import { query } from '@anthropic-ai/claude-agent-sdk';
 import {
   completeOnce,
   defaultProcessFactory,
-  resolveSDKCliPath,
   type CLIMessage,
   type CompleteOnceError,
 } from '@funny/core/agents';
+import { claudeExecutableForStart } from '@funny/core/agents/claude-executable';
 import type { AgentProvider } from '@funny/shared';
 import { runAsync } from '@funny/shared/async';
 import {
@@ -110,6 +110,13 @@ function claudeModelId(model: string): string {
   }
 }
 
+/** The runner's Claude Code executable for a helper generation; throws the start error when there is none. */
+function claudeExecutablePath(model: string): string {
+  const executable = claudeExecutableForStart({ model });
+  if (executable.isErr()) throw executable.error;
+  return executable.value.path;
+}
+
 /** The Claude SDK options that start a utility generation without the user's settings, hooks, plugins or MCP servers. */
 export const UTILITY_SESSION_ISOLATION = {
   settingSources: [],
@@ -144,7 +151,7 @@ async function runClaudeSdk(
       maxTurns: 1,
       permissionMode: 'plan',
       abortController: controller,
-      pathToClaudeCodeExecutable: resolveSDKCliPath(),
+      pathToClaudeCodeExecutable: claudeExecutablePath(setting.model),
       systemPrompt: options.system,
       tools: [],
       // One turn with no tools needs none of the user's Claude Code setup:

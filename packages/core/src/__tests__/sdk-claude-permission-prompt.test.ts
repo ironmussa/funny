@@ -28,7 +28,12 @@ describe('the Claude permission prompt', () => {
   test('every query declares canUseTool', async () => {
     const { SDKClaudeProcess } = await import('../agents/sdk-claude.js');
     const proc = new SDKClaudeProcess({ prompt: 'hi', cwd: process.cwd() });
+    // Any existing executable: the run stops at the mocked query, before it is spawned.
+    const saved = process.env.CLAUDE_BINARY_PATH;
+    process.env.CLAUDE_BINARY_PATH = process.execPath;
     await proc['runProcess']().catch(() => {});
+    if (saved === undefined) delete process.env.CLAUDE_BINARY_PATH;
+    else process.env.CLAUDE_BINARY_PATH = saved;
     expect(typeof captured?.canUseTool).toBe('function');
     expect(captured?.permissionPromptToolName).toBeUndefined();
   });

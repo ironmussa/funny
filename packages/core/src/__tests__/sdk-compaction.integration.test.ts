@@ -16,41 +16,22 @@
  */
 
 import { describe, expect, test } from 'bun:test';
-import { existsSync, readdirSync } from 'fs';
-import { dirname, join } from 'path';
 
 import { query } from '@anthropic-ai/claude-agent-sdk';
 
-import { resolveSDKCli } from '../agents/resolve-sdk-cli.js';
+import {
+  describeClaudeExecutableError,
+  resolveClaudeExecutable,
+} from '../agents/claude-executable.js';
 
-/**
- * Resolve the SDK CLI binary. Prefer the production resolver; fall back to
- * scanning Bun's `.bun` store, whose symlink layout the production resolver's
- * `createRequire`/cwd walk doesn't see under the vitest module loader.
- */
-function resolveCliForTest(): { path: string; kind: 'js' | 'native' } {
-  try {
-    return resolveSDKCli();
-  } catch {
-    // Walk up to the repo root, then scan node_modules/.bun for the native pkg.
-    const binName = process.platform === 'win32' ? 'claude.exe' : 'claude';
-    const nativePkg = `@anthropic-ai/claude-agent-sdk-${process.platform}-${process.arch}`;
-    let dir = process.cwd();
-    for (;;) {
-      const bunStore = join(dir, 'node_modules', '.bun');
-      if (existsSync(bunStore)) {
-        for (const entry of readdirSync(bunStore)) {
-          if (!entry.startsWith('@anthropic-ai+claude-agent-sdk-')) continue;
-          const candidate = join(bunStore, entry, 'node_modules', nativePkg, binName);
-          if (existsSync(candidate)) return { path: candidate, kind: 'native' };
-        }
-      }
-      const parent = dirname(dir);
-      if (parent === dir) break;
-      dir = parent;
-    }
-    throw new Error('Integration test: could not locate the Claude Agent SDK CLI binary');
-  }
+/** The runner's own Claude Code: what a real start runs. */
+function resolveCliForTest(): { path: string } {
+  return resolveClaudeExecutable().match(
+    (executable) => ({ path: executable.path }),
+    (error) => {
+      throw new Error(`Integration test: ${describeClaudeExecutableError(error)}`);
+    },
+  );
 }
 
 const RUN = !!process.env.RUN_SDK_INTEGRATION;
@@ -108,7 +89,6 @@ suite('SDK slash-command pipeline (real SDK)', () => {
       permissionMode: 'bypassPermissions' as const,
       allowDangerouslySkipPermissions: true,
       systemPrompt: { type: 'preset' as const, preset: 'claude_code' as const },
-      executable: cli.kind === 'js' ? ('node' as const) : undefined,
     };
 
     let initSlashCommands: string[] | undefined;

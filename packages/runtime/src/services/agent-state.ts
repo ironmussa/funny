@@ -251,6 +251,30 @@ export class AgentStateTracker {
     return this.runGenerations.get(threadId) ?? 0;
   }
 
+  /**
+   * The run a Stop in progress ends, noted when the stop starts killing the
+   * process: a follow-up may start the next run while the kill is awaited, and
+   * the stop's `agent:stopped` (emitted after it) must not end that one.
+   */
+  private readonly stoppingRuns = new Map<string, number>();
+
+  /** Note that a stop of the thread's current run starts; its run number. */
+  noteStopping(threadId: string): number {
+    const run = this.runGeneration(threadId);
+    this.stoppingRuns.set(threadId, run);
+    return run;
+  }
+
+  /** The run the stop in progress ends, when one is. */
+  stoppingRun(threadId: string): number | undefined {
+    return this.stoppingRuns.get(threadId);
+  }
+
+  /** The stop of run `run` is over (a later stop's note is kept). */
+  endStopping(threadId: string, run: number): void {
+    if (this.stoppingRuns.get(threadId) === run) this.stoppingRuns.delete(threadId);
+  }
+
   clearRunState(threadId: string): void {
     this.runGenerations.set(threadId, this.runGeneration(threadId) + 1);
     this.touch(threadId);

@@ -488,3 +488,122 @@ describe('AgentEventRouter: the end of a run a newer run replaced', () => {
     }
   });
 });
+
+// CodeRabbit on PR #666: the run a stop or failure ends was checked before
+// some of its awaits only, so a follow-up that started during the kill, the
+// status write or the changed-files summary still lost its status or its
+// completion to the run that ended.
+describe('AgentEventRouter: a newer run that starts during the end of the old one', () => {
+  function makeRouter(gated: 'updateThread' | 'summary') {
+    const orchestrator = createOrchestrator();
+    const state = new AgentStateTracker();
+    const messageHandler = createMessageHandler(state);
+    let release!: () => void;
+    const gate = new Promise<void>((resolve) => (release = resolve));
+    let entered!: () => void;
+    const reached = new Promise<void>((resolve) => (entered = resolve));
+    const pause = async () => {
+      entered();
+      await gate;
+    };
+    vi.spyOn(messageHandler, 'persistChangedFilesSummary').mockImplementation(async () => {
+      if (gated === 'summary') await pause();
+    });
+    const threadManager = createThreadManagerFake({
+      getThread: vi.fn(async () =>
+        buildThreadRecord({
+          id: 't-1',
+          projectId: 'p-1',
+          userId: 'u-1',
+          status: 'running',
+          cost: 0,
+        }),
+      ),
+      updateThread: vi.fn(async () => {
+        if (gated === 'updateThread') await pause();
+      }),
+      getThreadWithMessages: vi.fn(async () => null),
+    });
+    const wsBroker = createWsBrokerFake();
+    const router = new AgentEventRouter(
+      orchestrator,
+      state,
+      messageHandler,
+      threadManager,
+      wsBroker,
+    );
+    const completed = vi.fn<(event: AgentCompletedEvent) => void>();
+    threadEventBus.on('agent:completed', completed);
+    const wsTypes = () => wsBroker.emitToUser.mock.calls.map(([, event]) => event.type);
+    const done = () => {
+      threadEventBus.off('agent:completed', completed);
+      router.destroy();
+    };
+    return { router, orchestrator, state, completed, wsTypes, release, reached, done };
+  }
+
+  test("a stop's agent:stopped after a follow-up started during the kill ends nothing", async () => {
+    const h = makeRouter('updateThread');
+    try {
+      // The stop notes the run it kills; the follow-up starts while it awaits the kill.
+      const run = h.state.noteStopping('t-1');
+      h.state.clearRunState('t-1');
+      h.orchestrator.emit('agent:stopped', 't-1');
+      h.state.endStopping('t-1', run);
+      h.release();
+      await new Promise((resolve) => setTimeout(resolve, 20));
+      expect(h.wsTypes()).toEqual([]);
+      expect(h.completed).not.toHaveBeenCalled();
+    } finally {
+      h.done();
+    }
+  });
+
+  test('a stop whose status write is pending when the follow-up starts tells the browser nothing', async () => {
+    const h = makeRouter('updateThread');
+    try {
+      h.orchestrator.emit('agent:stopped', 't-1');
+      await h.reached;
+      h.state.clearRunState('t-1');
+      h.release();
+      await new Promise((resolve) => setTimeout(resolve, 20));
+      expect(h.wsTypes()).toEqual([]);
+      expect(h.completed).not.toHaveBeenCalled();
+    } finally {
+      h.done();
+    }
+  });
+
+  test('a failure whose status write is pending when the follow-up starts tells the browser nothing', async () => {
+    const h = makeRouter('updateThread');
+    try {
+      const failing = h.router['handleAgentFailure']('t-1', 'old process crashed');
+      await h.reached;
+      h.state.clearRunState('t-1');
+      h.release();
+      await failing;
+      expect(h.wsTypes()).toEqual([]);
+      expect(h.completed).not.toHaveBeenCalled();
+    } finally {
+      h.done();
+    }
+  });
+
+  test("a failure whose summary is pending when the follow-up starts leaves the new run's completion", async () => {
+    const h = makeRouter('summary');
+    try {
+      const failing = h.router['handleAgentFailure']('t-1', 'old process crashed');
+      await h.reached;
+      h.state.clearRunState('t-1');
+      h.release();
+      await failing;
+      expect(h.completed).not.toHaveBeenCalled();
+      // The new run completes normally, once.
+      await h.router.emitAgentCompleted('t-1', { projectId: 'p-1', userId: 'u-1' }, 'completed');
+      expect(h.completed).toHaveBeenCalledTimes(1);
+      expect(h.completed.mock.calls[0]![0].status).toBe('completed');
+    } finally {
+      h.done();
+    }
+  });
+});

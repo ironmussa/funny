@@ -907,7 +907,14 @@ export class AgentLifecycleManager {
     const starts = [...(this.startsInFlight.get(threadId) ?? [])];
     for (const start of starts) start.stopped = true;
     await Promise.all(starts.map((start) => start.settled));
-    await this.orchestrator.stopAgent(threadId);
+    // The run being killed is the current one now; a start during the kill
+    // begins another, which the `agent:stopped` emitted after it must not end.
+    const run = this.state.noteStopping(threadId);
+    try {
+      await this.orchestrator.stopAgent(threadId);
+    } finally {
+      this.state.endStopping(threadId, run);
+    }
   }
 
   isAgentRunning(threadId: string): boolean {

@@ -287,16 +287,35 @@ describe('funny_thread_set_stage', () => {
     );
   });
 
-  test.each(['shipped', 'archived'])(
-    'refuses the stage %s without asking the server',
-    async (s) => {
-      const { run, request } = stageTool({});
-      const result = await run({ thread: 'b', stage: s });
-      expect(result.isError).toBe(true);
-      expect(result.text).toContain('Use one of: backlog, planning, in_progress, review, done.');
-      expect(request).not.toHaveBeenCalled();
-    },
-  );
+  test('forwards stage archived to the server', async () => {
+    const { run, request } = stageTool({
+      threadId: 'b',
+      title: 'Old work',
+      fromStage: 'done',
+      toStage: 'archived',
+      changed: true,
+    });
+    const result = await run({ thread: 'b', stage: 'archived' });
+    expect(request).toHaveBeenCalledWith('data:set_thread_stage', {
+      threadId: 'current',
+      target: 'b',
+      stage: 'archived',
+    });
+    expect(result).toEqual({
+      isError: false,
+      text: 'Thread b "Old work" moved from stage done to archived.',
+    });
+  });
+
+  test('refuses an unknown stage without asking the server', async () => {
+    const { run, request } = stageTool({});
+    const result = await run({ thread: 'b', stage: 'shipped' });
+    expect(result.isError).toBe(true);
+    expect(result.text).toContain(
+      'Use one of: backlog, planning, in_progress, review, done, archived.',
+    );
+    expect(request).not.toHaveBeenCalled();
+  });
 
   test('a refusal is returned as the server worded it', async () => {
     const { run } = stageTool({ error: 'not-found', message: 'Thread b was not found.' });

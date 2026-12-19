@@ -13,13 +13,17 @@
  *   the owner is that thread's owner as stored, never the model;
  * - the target must be a thread of the same owner: another user's thread,
  *   shared or not, reads as not found, like a missing id;
- * - an archived, read-only or external thread is refused;
- * - the stage must be one of `THREAD_STAGE_VALUES` but `archived` (archiving
- *   removes a worktree, so an agent cannot archive);
- * - the move goes through the same writer as the kanban's stage change
- *   (`ThreadsPort.setStage`): stage written, stage history recorded,
- *   `thread:stage-changed` sent to the owner. A move to the current stage
- *   answers success and writes nothing.
+ * - an already-archived thread cannot be moved to another stage, and a read-only
+ *   or external thread is refused;
+ * - the stage must be one of `THREAD_STAGE_VALUES` (including `done` for
+ *   finished threads and `archived` as a special case);
+ * - normal stage moves go through `ThreadsPort.setStage` (stage written, stage
+ *   history recorded, `thread:stage-changed` sent to the owner, and worktree
+ *   cleanup when moving to `done`). Archiving goes through `ThreadsPort.update`
+ *   with `{ archived: true }` (archived flag written, worktree cleanup when
+ *   enabled, pending secret requests cancelled, stage history recorded,
+ *   `thread:stage-changed` sent to the owner). A no-op move answers success and
+ *   writes nothing.
  */
 
 import type { PortResult } from '@funny/api';
@@ -40,9 +44,7 @@ import { threadIdOfTarget } from './thread-messages/thread-message-service.js';
 type ThreadRow = typeof threads.$inferSelect;
 
 /** The stages an agent may move a thread to. */
-const AGENT_SETTABLE_STAGES: readonly ThreadStage[] = THREAD_STAGE_VALUES.filter(
-  (stage) => stage !== 'archived',
-);
+const AGENT_SETTABLE_STAGES: readonly ThreadStage[] = THREAD_STAGE_VALUES;
 
 export interface SetThreadStageRequest {
   runnerId: string;
@@ -82,6 +84,8 @@ export interface AgentThreadStageDeps {
     stage: ThreadStage,
     reason?: string,
   ) => PortResult<Thread>;
+  /** Archives a thread through the same writer as the board (`ThreadsPort.update`). */
+  archiveThread: (userId: string, thread: Thread) => PortResult<Thread>;
 }
 
 const notFound = (id: string): ThreadStageError => ({
@@ -95,8 +99,10 @@ function isSettableStage(stage: string): stage is ThreadStage {
 }
 
 /** Why the target thread's stage may not be changed by an agent, or null. */
-function targetRefusal(target: ThreadRow): string | null {
-  if (target.archived) return 'That thread is archived; an agent cannot move an archived thread.';
+function targetRefusal(target: ThreadRow, stage: ThreadStage): string | null {
+  if (target.archived && stage !== 'archived') {
+    return 'That thread is archived; an agent cannot move an archived thread.';
+  }
   if (target.readOnly) return 'That thread is read-only; an agent cannot move it.';
   if (target.provider === 'external' || target.createdBy === 'external') {
     return 'That thread is an external session funny does not run; an agent cannot move it.';
@@ -110,10 +116,9 @@ function parseRequest(
 ): Result<{ stage: ThreadStage; targetId: string }, ThreadStageError> {
   const stage = input.stage.trim();
   if (!isSettableStage(stage)) {
-    const why = stage === 'archived' ? 'An agent cannot archive a thread. ' : '';
     return err({
       kind: 'invalid',
-      message: `${why}Unknown stage "${stage}". Use one of: ${AGENT_SETTABLE_STAGES.join(', ')}.`,
+      message: `Unknown stage "${stage}". Use one of: ${AGENT_SETTABLE_STAGES.join(', ')}.`,
     });
   }
   const targetId = threadIdOfTarget(input.target);
@@ -125,6 +130,7 @@ async function loadThreads(
   deps: AgentThreadStageDeps,
   input: SetThreadStageRequest,
   targetId: string,
+  stage: ThreadStage,
 ): Promise<Result<{ sender: ThreadRow; target: ThreadRow }, ThreadStageError>> {
   const runs = await deps.canRunnerActOnThread(input.runnerId, input.runnerOwnerId, input.threadId);
   const sender = runs ? await deps.loadThread(input.threadId) : null;
@@ -132,7 +138,7 @@ async function loadThreads(
   const target = await deps.loadThread(targetId);
   // Another user's thread, shared or not, reads as not found.
   if (!target || target.userId !== sender.userId) return err(notFound(targetId));
-  const why = targetRefusal(target);
+  const why = targetRefusal(target, stage);
   return why ? err(refused(why)) : ok({ sender, target });
 }
 
@@ -143,9 +149,36 @@ export function createAgentThreadStage(deps: AgentThreadStageDeps) {
     const parsed = parseRequest(input);
     if (parsed.isErr()) return err(parsed.error);
     const { stage, targetId } = parsed.value;
-    const loaded = await loadThreads(deps, input, targetId);
+    const loaded = await loadThreads(deps, input, targetId, stage);
     if (loaded.isErr()) return err(loaded.error);
     const { sender, target } = loaded.value;
+
+    if (stage === 'archived') {
+      if (target.archived) {
+        return ok({
+          threadId: target.id,
+          title: target.title,
+          fromStage: 'archived',
+          toStage: 'archived',
+          changed: false,
+        });
+      }
+      const written = await deps.archiveThread(sender.userId, toThread(target));
+      if (written.isErr()) return err({ kind: 'storage', message: written.error.message });
+      log.info('Thread archived by an agent', {
+        namespace: 'agent-thread-stage',
+        fromThreadId: sender.id,
+        threadId: target.id,
+        fromStage: target.stage,
+      });
+      return ok({
+        threadId: target.id,
+        title: target.title,
+        fromStage: target.stage,
+        toStage: 'archived',
+        changed: true,
+      });
+    }
 
     const fromStage = target.stage;
     const moved = { threadId: target.id, title: target.title, fromStage, toStage: stage };
@@ -189,4 +222,6 @@ export const setThreadStageForAgent = createAgentThreadStage({
   // Read at call time: the port is built after `configureAgentThreadStage`.
   setStage: (userId, thread, stage, reason) =>
     createThreadsPort(browserEvents, { runnerPorts }).setStage(userId, thread, stage, reason),
+  archiveThread: (userId, thread) =>
+    createThreadsPort(browserEvents, { runnerPorts }).update(userId, thread, { archived: true }),
 });

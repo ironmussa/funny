@@ -348,28 +348,33 @@ function sendToThreadTool(ctx: AgentToolContext, request: RemoteDataRequest): Ag
   };
 }
 
-/** The stages an agent may move a thread to: every kanban stage but `archived`. */
-const SETTABLE_STAGES: readonly string[] = THREAD_STAGE_VALUES.filter((s) => s !== 'archived');
+/** The stages an agent may move a thread to (including `done` and `archived`). */
+const SETTABLE_STAGES: readonly string[] = THREAD_STAGE_VALUES;
 
 /**
  * `funny_thread_set_stage`: the server takes the owner from this thread's row,
- * refuses another user's, an archived, read-only or external thread, and moves
- * the target through the kanban's stage writer.
+ * refuses another user's, an already-archived (when moving elsewhere),
+ * read-only or external thread, and moves or archives the target through the
+ * kanban's writer.
  */
 function setStageTool(ctx: AgentToolContext, request: RemoteDataRequest): AgentToolDefinition {
   return {
     name: 'funny_thread_set_stage',
     description:
       "Move one of your owner's threads (this one or another, by id or funny link " +
-      `…/threads/<id>) to a kanban stage: ${SETTABLE_STAGES.join(', ')}. The board ` +
-      'updates at once and the move is recorded in the thread’s stage history. An ' +
-      'agent cannot archive a thread, nor move an archived, read-only or external one.',
+      `…/threads/<id>) to a kanban stage: ${SETTABLE_STAGES.join(', ')}. Use "done" ` +
+      'for finished/ready threads; use "archived" only as a special case to archive ' +
+      'a thread (hides it from active lists and may remove its worktree/branch). The ' +
+      'board updates at once and the move is recorded in the thread’s stage history. ' +
+      'An agent cannot unarchive an archived thread, nor move a read-only or external one.',
     schema: {
       thread: z.string().min(1).describe('Thread id, or a funny thread URL.'),
       stage: z
         .string()
         .min(1)
-        .describe(`The new stage: ${SETTABLE_STAGES.join(', ')}.`),
+        .describe(
+          `The new stage: ${SETTABLE_STAGES.join(', ')}. Prefer "done" for completed threads; use "archived" only when explicitly archiving.`,
+        ),
     },
     run: async (args) => {
       const stage = args.stage.trim();
@@ -389,8 +394,7 @@ function setStageTool(ctx: AgentToolContext, request: RemoteDataRequest): AgentT
 /** Why the agent may not move a thread to `stage`, or null when it may. */
 function stageRefusal(stage: string): string | null {
   if (SETTABLE_STAGES.includes(stage)) return null;
-  const why = stage === 'archived' ? 'An agent cannot archive a thread. ' : '';
-  return `${why}Unknown stage "${stage}". Use one of: ${SETTABLE_STAGES.join(', ')}.`;
+  return `Unknown stage "${stage}". Use one of: ${SETTABLE_STAGES.join(', ')}.`;
 }
 
 /** The server's answer to the stage move, or null when the request failed. */

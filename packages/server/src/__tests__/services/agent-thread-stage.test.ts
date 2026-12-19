@@ -43,6 +43,8 @@ describe('agent thread stage', () => {
       loadThread: (id) => threadRepo.getThread(id),
       setStage: (userId, thread, stage, reason) =>
         createThreadsPort(browserEvents).setStage(userId, thread, stage, reason),
+      archiveThread: (userId, thread) =>
+        createThreadsPort(browserEvents).update(userId, thread, { archived: true }),
     });
   });
 
@@ -68,6 +70,9 @@ describe('agent thread stage', () => {
 
   const stageOf = async (id: string) =>
     (await t.db.select().from(t.schema.threads).where(eq(t.schema.threads.id, id)))[0]?.stage;
+
+  const archivedOf = async (id: string) =>
+    (await t.db.select().from(t.schema.threads).where(eq(t.schema.threads.id, id)))[0]?.archived;
 
   const history = () =>
     t.db.select().from(t.schema.stageHistory).all() as Array<{
@@ -147,15 +152,62 @@ describe('agent thread stage', () => {
     expect(history()).toEqual([]);
   });
 
-  test.each(['shipped', 'archived'])(
-    'refuses the stage %s, listing the allowed ones',
-    async (s) => {
-      const error = (await move('target', s))._unsafeUnwrapErr();
-      expect(error.kind).toBe('invalid');
-      expect(error.message).toContain('Use one of: backlog, planning, in_progress, review, done.');
-      expect(await stageOf('target')).toBe('backlog');
-    },
-  );
+  test('archives an owned thread: archived flag, stage history and thread:stage-changed', async () => {
+    const result = await move('target', 'archived');
+    expect(result._unsafeUnwrap()).toEqual({
+      threadId: 'target',
+      title: 'Target',
+      fromStage: 'backlog',
+      toStage: 'archived',
+      changed: true,
+    });
+    expect(await archivedOf('target')).toBe(1);
+    expect(await stageOf('target')).toBe('backlog');
+    const rows = history();
+    expect(rows.length).toBeGreaterThanOrEqual(1);
+    for (const row of rows) {
+      expect(row).toMatchObject({ threadId: 'target', fromStage: 'backlog', toStage: 'archived' });
+    }
+    expect(browserEvents.deliveries.at(-1)).toMatchObject({
+      target: 'user',
+      id: 'user-1',
+      event: {
+        type: 'thread:stage-changed',
+        threadId: 'target',
+        data: { fromStage: 'backlog', toStage: 'archived', projectId: 'p1' },
+      },
+    });
+  });
+
+  test('archiving an already archived thread succeeds and records no transition', async () => {
+    seedThread(t.db, {
+      id: 'already-archived',
+      projectId: 'p1',
+      userId: 'user-1',
+      title: 'Old',
+      stage: 'done',
+      archived: 1,
+    });
+    const result = await move('already-archived', 'archived');
+    expect(result._unsafeUnwrap()).toEqual({
+      threadId: 'already-archived',
+      title: 'Old',
+      fromStage: 'archived',
+      toStage: 'archived',
+      changed: false,
+    });
+    expect(history()).toEqual([]);
+    expect(browserEvents.deliveries).toEqual([]);
+  });
+
+  test('refuses an unknown stage, listing the allowed ones', async () => {
+    const error = (await move('target', 'shipped'))._unsafeUnwrapErr();
+    expect(error.kind).toBe('invalid');
+    expect(error.message).toContain(
+      'Use one of: backlog, planning, in_progress, review, done, archived.',
+    );
+    expect(await stageOf('target')).toBe('backlog');
+  });
 
   test('refuses when the runner does not run the sending thread', async () => {
     runnerRunsSender = false;

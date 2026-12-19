@@ -99,6 +99,8 @@ function readyRun(runId: string, over: Partial<FactoryRunView> = {}): FactoryRun
   const sha = `h${runId.slice(1)}`;
   return {
     factoryId: 'f1',
+    // A batch member is in its merge step.
+    state: 'merging',
     reviews: [{ sha, verdict: 'pass', findings: [], reviewedAt: at }],
     risk: { headSha: sha, level: 'low', reasons: [] },
     mergeApproval: null,
@@ -365,6 +367,13 @@ describe('a batch member and the merge gate', () => {
     const kinds = Object.fromEntries([...outcome.verdicts].map(([id, v]) => [id, v.kind]));
     return { outcome, kinds, queue, members, recorded };
   }
+
+  // The leader's own record of its members changes only on a failed settle:
+  // a member stopped while the batch was tested was merged anyway.
+  test('a member whose run was stopped while the batch was tested is not merged', async () => {
+    const { kinds } = await leadWith({ r2: { state: 'stopped' } });
+    expect(kinds).toEqual({ r1: 'merged', r2: 'requeued', r3: 'merged' });
+  });
 
   test('a member whose head was never classified waits again; the others merge', async () => {
     const { kinds } = await leadWith({ r2: { risk: null } });

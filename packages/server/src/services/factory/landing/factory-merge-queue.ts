@@ -97,7 +97,7 @@ export interface MergeQueueDeps {
   /** CI never ran on a queue branch of `repo`: its batches stop until it does (D12). */
   onNoQueueCi?(repo: string): void;
   /** Whether a member left the batch (its run was stopped or taken over). */
-  left?(member: QueueMember): boolean;
+  left?(member: QueueMember): boolean | Promise<boolean>;
   /** A base whose tree is not the tested one after the merges (someone pushed in between). */
   onTreeMismatch?(batch: FactoryBatch, landed: string[]): Promise<void>;
 }
@@ -333,7 +333,7 @@ export function createMergeQueue(deps: MergeQueueDeps) {
     const moved: QueueMember[] = [];
     for (const member of members) {
       const pr = await deps.providerFor(member).pullRequestMergeability(repo, member.prNumber);
-      const gone = deps.left?.(member) ?? false;
+      const gone = (await deps.left?.(member)) ?? false;
       if (gone || pr.isErr() || pr.value.state !== 'open' || pr.value.headSha !== member.headSha) {
         moved.push(member);
       }

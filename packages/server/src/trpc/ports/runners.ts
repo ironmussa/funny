@@ -70,8 +70,11 @@ export const runnersPort: RunnersPort = {
     return ok({ ok: true as const });
   },
 
-  async enrollment(userCode) {
-    const info = await enroll.getByUserCode(userCode);
+  async enrollment(userId, userCode) {
+    if (enroll.enrollmentLocked(userId)) {
+      return err({ ...failure(429, 'Too many wrong codes; try again later'), code: 'locked' });
+    }
+    const info = await enroll.getByUserCode(userCode, userId);
     return info ? ok(info) : err(failure(404, 'Unknown or expired code'));
   },
 
@@ -84,7 +87,7 @@ export const runnersPort: RunnersPort = {
         detail: `Runner enrollment approval failed: ${result.reason}`,
         meta: { reason: result.reason },
       });
-      const status = result.reason === 'already_approved' ? 409 : 404;
+      const status = approvalRefusalStatus[result.reason];
       return err({ ...failure(status, `Enrollment ${result.reason}`), code: result.reason });
     }
     audit({
@@ -96,3 +99,10 @@ export const runnersPort: RunnersPort = {
     return ok({ ok: true as const, runnerId: result.runnerId });
   },
 };
+
+const approvalRefusalStatus = {
+  already_approved: 409,
+  locked: 429,
+  not_found: 404,
+  expired: 404,
+} as const;

@@ -492,8 +492,11 @@ export interface RunnersPort {
     data: AssignRunnerProjectBody,
   ): PortResult<RunnerProjectAssignment>;
   unassignProject(caller: RunnerCaller, runnerId: string, projectId: string): PortResult<Ok>;
-  /** A pending enrollment, for the confirm dialog (404 when unknown or expired). */
-  enrollment(userCode: string): PortResult<EnrollmentInfo>;
+  /**
+   * A pending enrollment, for the confirm dialog (404 when unknown or expired,
+   * 429 after too many wrong codes from the caller).
+   */
+  enrollment(userId: string, userCode: string): PortResult<EnrollmentInfo>;
   /** Binds a pending enrollment to the caller; `code` carries the refusal reason. */
   approveEnrollment(userId: string, userCode: string): PortResult<{ ok: true; runnerId: string }>;
 }

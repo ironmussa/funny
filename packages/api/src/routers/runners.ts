@@ -45,7 +45,9 @@ export const runnersRouter = router({
     ),
   enrollment: protectedProcedure
     .input(z.object({ userCode: z.string().min(1) }))
-    .query(async ({ ctx, input }) => unwrap(await ctx.ports.runners.enrollment(input.userCode))),
+    .query(async ({ ctx, input }) =>
+      unwrap(await ctx.ports.runners.enrollment(ctx.userId, input.userCode)),
+    ),
   approveEnrollment: protectedProcedure
     .input(approveEnrollmentBody)
     .mutation(async ({ ctx, input }) =>

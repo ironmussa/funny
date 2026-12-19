@@ -81,7 +81,7 @@ describe('Runner Enrollment (device-link)', () => {
         os: 'darwin',
         ip: '10.0.0.2',
       });
-      const info = await enroll.getByUserCode(started.userCode);
+      const info = await enroll.getByUserCode(started.userCode, 'user-1');
       expect(info).not.toBeNull();
       expect(info!.hostname).toBe('box.local');
       expect(info!.os).toBe('darwin');
@@ -175,6 +175,24 @@ describe('Runner Enrollment (device-link)', () => {
       expect(first.ok).toBe(true);
       const second = await enroll.approve(started.userCode, 'user-1');
       expect(second).toEqual({ ok: false, reason: 'already_approved' });
+    });
+
+    test('after 10 wrong codes a user can neither look up nor approve a real one', async () => {
+      const started = await enroll.startEnrollment({ hostname: 'h', os: 'linux', ip: '' });
+      for (let i = 0; i < 5; i++) {
+        expect(await enroll.getByUserCode(`ZZZZ-ZZZ${i + 2}`, 'guesser')).toBeNull();
+        expect(await enroll.approve(`YYYY-YYY${i + 2}`, 'guesser')).toEqual({
+          ok: false,
+          reason: 'not_found',
+        });
+      }
+      expect(enroll.enrollmentLocked('guesser')).toBe(true);
+      expect(await enroll.approve(started.userCode, 'guesser')).toEqual({
+        ok: false,
+        reason: 'locked',
+      });
+      // Another user is not locked out by the guesser.
+      expect((await enroll.approve(started.userCode, 'owner')).ok).toBe(true);
     });
 
     test('an invalid poll token is rejected', async () => {
@@ -284,6 +302,15 @@ describe('Runner Enrollment (device-link)', () => {
     test('runners.enrollment → 404 for unknown code', async () => {
       const res = await trpc(t, 'user-1', 'enrollment', { userCode: 'ZZZZ-ZZZZ' });
       expect(res.status).toBe(404);
+    });
+
+    test('runners.enrollment → 429 once the caller tried too many wrong codes', async () => {
+      for (let i = 0; i < 10; i++) {
+        const miss = await trpc(t, 'user-429', 'enrollment', { userCode: `ZZZZ-ZZ${i + 22}` });
+        expect(miss.status).toBe(404);
+      }
+      const locked = await trpc(t, 'user-429', 'enrollment', { userCode: 'ZZZZ-ZZZZ' });
+      expect(locked.status).toBe(429);
     });
 
     test('runners.approveEnrollment → 409 when already approved', async () => {

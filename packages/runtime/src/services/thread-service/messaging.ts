@@ -57,6 +57,7 @@ import {
   releaseStagedUploadsOnSuccess,
   withStagedUploads,
 } from './helpers.js';
+import { isRewinding } from './rewind-claims.js';
 import {
   executeShellEscape,
   extractShellEscapeCommand,
@@ -149,6 +150,9 @@ async function sendMessageImpl(rawParams: SendMessageParams): Promise<SendMessag
   invalidateThreadCache(rawParams.threadId);
   const thread = await tm.getThread(rawParams.threadId);
   if (!thread) throw new ThreadServiceError('Thread not found', 404);
+  if (isRewinding(rawParams.threadId)) {
+    throw new ThreadServiceError('The thread is being rewound; send the message after it', 409);
+  }
 
   log.info('sendMessage called', {
     namespace: 'thread-service',

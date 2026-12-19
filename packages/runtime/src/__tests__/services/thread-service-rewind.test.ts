@@ -49,7 +49,9 @@ mock.module('../../services/git-checkpoints.js', () => ({
 
 import { ok, err } from 'neverthrow';
 
+import { registerAgentRunnerControl } from '../../services/agent-runner-control.js';
 import { ThreadServiceError } from '../../services/thread-service/helpers.js';
+import { isRewinding } from '../../services/thread-service/rewind-claims.js';
 import { rewindCode, forkAndRewind } from '../../services/thread-service/rewind.js';
 
 const claudeThread = {
@@ -68,6 +70,13 @@ const dbMessages = [
   { id: 'm-asst-1', role: 'assistant', timestamp: '2024-01-01T00:01:00Z' },
   { id: 'm-user-2', role: 'user', timestamp: '2024-01-01T00:02:00Z' },
 ];
+
+const agent = { turnOpen: false, starting: false };
+// SAFETY: rewind asks the control only whether a turn is open or a start runs.
+registerAgentRunnerControl({
+  isTurnOpen: () => agent.turnOpen,
+  isStarting: () => agent.starting,
+} as any);
 
 function seedAnchorMocks(thread: Record<string, unknown> = claudeThread) {
   mocks.tm.getThread.mockResolvedValue(thread);
@@ -339,5 +348,48 @@ describe('forkAndRewind', () => {
 
     expect(result.isErr()).toBe(true);
     if (result.isErr()) expect(result.error.statusCode).toBe(400);
+  });
+});
+
+describe('rewindCode — a live agent or a rewind in progress', () => {
+  beforeEach(() => {
+    vi.clearAllMocks();
+    agent.turnOpen = false;
+    agent.starting = false;
+  });
+
+  test.each([
+    ['a turn is open (stored status stale or waiting)', 'turnOpen'],
+    ['the agent is starting', 'starting'],
+  ] as const)('refuses with 409 when %s', async (_name, field) => {
+    seedAnchorMocks({ ...claudeThread, status: 'waiting' });
+    agent[field] = true;
+
+    const result = await rewindCode({ threadId: 't-1', messageId: 'm-user-1', userId: 'u-1' });
+
+    expect(result._unsafeUnwrapErr().statusCode).toBe(409);
+    expect(mocks.restoreGitCheckpoint).not.toHaveBeenCalled();
+    expect(mocks.tm.deleteMessagesAfter).not.toHaveBeenCalled();
+  });
+
+  test('the thread is claimed for the whole rewind, and a second one is refused', async () => {
+    seedAnchorMocks();
+    let release!: () => void;
+    mocks.restoreGitCheckpoint.mockImplementation(
+      () =>
+        new Promise((resolve) => {
+          release = () => resolve({ canRewind: true, filesChanged: [] });
+        }),
+    );
+
+    const first = rewindCode({ threadId: 't-1', messageId: 'm-user-1', userId: 'u-1' });
+    expect(isRewinding('t-1')).toBe(true);
+    const second = await rewindCode({ threadId: 't-1', messageId: 'm-user-1', userId: 'u-1' });
+    expect(second._unsafeUnwrapErr().statusCode).toBe(409);
+
+    await Bun.sleep(5);
+    release();
+    expect((await first).isOk()).toBe(true);
+    expect(isRewinding('t-1')).toBe(false);
   });
 });

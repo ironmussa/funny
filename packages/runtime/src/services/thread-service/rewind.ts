@@ -29,6 +29,7 @@ import { err, ok, ResultAsync } from 'neverthrow';
 
 import { log } from '../../lib/logger.js';
 import { metric, startSpan } from '../../lib/telemetry.js';
+import { isAgentStarting, isTurnOpen } from '../agent-runner-control.js';
 import { restoreGitCheckpoint, type GitCheckpointRestoreResult } from '../git-checkpoints.js';
 import { rewindTracked } from '../git-destructive.js';
 import type { RuntimeThreadInsert, RuntimeThreadRecord } from '../server-interfaces.js';
@@ -37,6 +38,7 @@ import { canDoGitOps } from '../thread-context.js';
 import * as tm from '../thread-manager.js';
 import { forkThread } from './fork.js';
 import { ThreadServiceError } from './helpers.js';
+import { claimRewind, releaseRewind } from './rewind-claims.js';
 
 /** Messages read around a rewind anchor: enough to hold it wherever it sits in the window. */
 const ANCHOR_WINDOW = 21;
@@ -180,11 +182,29 @@ export function rewindCode(
 }
 
 async function rewindCodeImpl(params: RewindCodeParams): Promise<RewindCodeResult> {
+  // Claimed before the first await, so a follow-up arriving at any point of
+  // the rewind is refused (`isRewinding` in sendMessage).
+  if (!claimRewind(params.threadId)) {
+    throw new ThreadServiceError('This thread is already being rewound', 409);
+  }
+  try {
+    return await rewindClaimed(params);
+  } finally {
+    releaseRewind(params.threadId);
+  }
+}
+
+async function rewindClaimed(params: RewindCodeParams): Promise<RewindCodeResult> {
   const span = startSpan('thread.rewind_code', {
     attributes: { threadId: params.threadId },
   });
   try {
     const anchor = await resolveAnchor(params);
+    // The stored status can be stale (the runner's thread cache) or `waiting`
+    // with the agent alive: ask the agent runner itself.
+    if (isTurnOpen(params.threadId) || isAgentStarting(params.threadId)) {
+      throw new ThreadServiceError('Stop the agent before rewinding', 409);
+    }
 
     // 1. Restore files from the checkpoint taken before the anchor turn.
     const rewindResult = await restoreCheckpointOrThrow({

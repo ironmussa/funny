@@ -157,6 +157,7 @@ import {
   updateQueuedMessage,
   deleteComment,
 } from '../../services/thread-service/messaging.js';
+import { claimRewind, releaseRewind } from '../../services/thread-service/rewind-claims.js';
 import { wsBroker } from '../../services/ws-broker.js';
 import { augmentPromptWithFiles, hydrateReferencedFiles } from '../../utils/file-mentions.js';
 import { buildPermissionRule } from '../helpers/builders-services.js';
@@ -427,6 +428,30 @@ describe('sendMessage while the agent is still starting', () => {
       expect(startAgent).not.toHaveBeenCalled();
     },
   );
+});
+
+describe('sendMessage while the thread is being rewound', () => {
+  test('refuses the follow-up: the rewind would delete it and clear its session', async () => {
+    vi.clearAllMocks();
+    mocks.tm.getThread.mockResolvedValue({
+      id: 't-rewind',
+      userId: 'u-1',
+      projectId: 'p-1',
+      status: 'completed',
+      provider: 'claude',
+      model: 'sonnet',
+      worktreePath: null,
+    });
+    expect(claimRewind('t-rewind')).toBe(true);
+    try {
+      const result = await sendMessage({ threadId: 't-rewind', userId: 'u-1', content: 'go' });
+      expect(result._unsafeUnwrapErr().statusCode).toBe(409);
+      expect(startAgent).not.toHaveBeenCalled();
+      expect(mocks.messageQueue.enqueue).not.toHaveBeenCalled();
+    } finally {
+      releaseRewind('t-rewind');
+    }
+  });
 });
 
 describe('sendMessage — slash-command guardrail', () => {

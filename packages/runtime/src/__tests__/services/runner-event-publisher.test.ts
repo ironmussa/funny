@@ -209,6 +209,76 @@ describe('RunnerEventPublisher', () => {
       publisher.activated();
       expect(send).toHaveBeenCalledTimes(2);
     });
+
+    test('discards a scope superseded by a higher server receipt instead of crashing', () => {
+      const send = vi.fn(() => true);
+      const store = new GrpcEventReplayStore(':memory:');
+      const poisoned = { threadId: 'thread-poisoned', executionId: 'execution-poisoned' };
+      const healthy = { threadId: 'thread-healthy', executionId: 'execution-healthy' };
+      store.append({ scope: poisoned, eventType: 'agent:tool_output', data: {}, durability: 2 });
+      store.append({ scope: poisoned, eventType: 'agent:result', data: {}, durability: 3 });
+      store.append({ scope: healthy, eventType: 'agent:chunk', data: {}, durability: 2 });
+      const publisher = new RunnerEventPublisher({ send }, store);
+
+      publisher.activated();
+      // Server already holds a higher sequence (e.g. 166) than this runner's next_sequence (3).
+      expect(() =>
+        publisher.receiveReceipt({
+          scope: poisoned,
+          accepted: { highestContiguousSequence: '166' },
+        }),
+      ).not.toThrow();
+
+      // The poisoned events are discarded so restart won't crash-loop, while healthy scopes stay.
+      expect(store.pendingScopes().map((scope) => scope.executionId)).toEqual([
+        healthy.executionId,
+      ]);
+      // Subsequent duplicate receipts for the same superseded execution are also harmless.
+      expect(() =>
+        publisher.receiveReceipt({
+          scope: poisoned,
+          accepted: { highestContiguousSequence: '166' },
+        }),
+      ).not.toThrow();
+    });
+
+    test('rotates execution ID instead of restarting at sequence 1 if a live scope disappears', () => {
+      const messages: RunnerGrpcWireMessage[] = [];
+      const store = new GrpcEventReplayStore(':memory:');
+      const publisher = new RunnerEventPublisher(
+        {
+          send: (_name, message) => {
+            messages.push(message);
+            return true;
+          },
+        },
+        store,
+      );
+
+      publisher.publish({
+        type: 'agent:init',
+        threadId: 'thread-1',
+        data: { tools: [], cwd: '/repo', model: 'sonnet' },
+      });
+      const firstScope = messages[0]!.scope as { threadId: string; executionId: string };
+      expect(messages[0]!.sequence).toBe('1');
+      publisher.receiveReceipt({
+        scope: firstScope,
+        accepted: { highestContiguousSequence: '1' },
+      });
+
+      // Simulate another process starting up and dropping settled scopes while this execution is live.
+      expect(store.dropSettledScopes()).toBe(1);
+
+      publisher.publish({
+        type: 'agent:tool_output',
+        threadId: 'thread-1',
+        data: { toolCallId: 'tc-1', output: 'ok' },
+      });
+      const secondScope = messages[1]!.scope as { threadId: string; executionId: string };
+      expect(secondScope.executionId).not.toBe(firstScope.executionId);
+      expect(messages[1]!.sequence).toBe('1');
+    });
   });
 
   test('unscoped browser-session events go out as user events once the server enables them', () => {

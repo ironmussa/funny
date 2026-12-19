@@ -5,7 +5,10 @@ import { FailureCode } from '@funny/shared/runner-v2/common';
 import { EventDurability } from '@funny/shared/runner-v2/events';
 import { nanoid } from 'nanoid';
 
+import { log } from '../lib/logger.js';
 import {
+  EventReceiptSequenceError,
+  EventScopeMissingError,
   GrpcEventReplayStore,
   type GrpcEventScope,
   type GrpcReplayEvent,
@@ -31,7 +34,9 @@ const REPLAY_BATCH_SCOPES = 100;
 
 /** Publishes replayable application events and applies server receipts. */
 export class RunnerEventPublisher {
-  private readonly executions = new Map<string, string>();
+  private readonly executions = new Map<string, { executionId: string; persisted: boolean }>();
+  /** Non-terminal executions this process superseded on `agent:init` and may safely sweep once settled. */
+  private readonly retiredExecutions = new Set<string>();
   /** Executions replayed in this session, so each is sent once per session. */
   private readonly replayed = new Set<string>();
   /**
@@ -57,17 +62,44 @@ export class RunnerEventPublisher {
       this.publishUserEvent(event);
       return;
     }
-    if (event.type === 'agent:init' || !this.executions.has(threadId)) {
-      this.executions.set(threadId, nanoid());
+    const existing = this.executions.get(threadId);
+    if (event.type === 'agent:init' || !existing) {
+      if (existing) this.retiredExecutions.add(existing.executionId);
+      this.executions.set(threadId, { executionId: nanoid(), persisted: false });
     }
-    const stored = this.store.append({
-      scope: { threadId, executionId: this.executions.get(threadId)! },
-      eventType: event.type,
-      // SAFETY: every WS event payload is a plain JSON object: it is what the
-      // browser receives as JSON, and the server reads it back as a Struct.
-      data: event.data as JsonObject,
-      durability: runnerEventDurability(event),
-    });
+    let entry = this.executions.get(threadId)!;
+    const durability = runnerEventDurability(event);
+    // SAFETY: every WS event payload is a plain JSON object: it is what the
+    // browser receives as JSON, and the server reads it back as a Struct.
+    const data = event.data as JsonObject;
+    let stored: GrpcReplayEvent;
+    try {
+      stored = this.store.append({
+        scope: { threadId, executionId: entry.executionId },
+        eventType: event.type,
+        data,
+        durability,
+        requireExisting: entry.persisted,
+      });
+    } catch (error) {
+      if (!(error instanceof EventScopeMissingError)) throw error;
+      const nextExecutionId = nanoid();
+      log.warn('Rotating event execution after its replay scope disappeared', {
+        namespace: 'runner-grpc',
+        threadId,
+        previousExecutionId: entry.executionId,
+        executionId: nextExecutionId,
+      });
+      entry = { executionId: nextExecutionId, persisted: false };
+      this.executions.set(threadId, entry);
+      stored = this.store.append({
+        scope: { threadId, executionId: entry.executionId },
+        eventType: event.type,
+        data,
+        durability,
+      });
+    }
+    entry.persisted = true;
     this.send(stored);
     if (stored.durability === EventDurability.TERMINAL) this.executions.delete(threadId);
   }
@@ -77,7 +109,15 @@ export class RunnerEventPublisher {
    * Without this a long-lived runner keeps one row per execution it ever ran.
    */
   sweepSettledExecutions(): number {
-    return this.store.dropClosedSettledScopes(new Set(this.executions.values()));
+    const openIds = new Set([...this.executions.values()].map((entry) => entry.executionId));
+    const dropped = this.store.dropClosedSettledScopes(openIds, this.retiredExecutions);
+    if (this.retiredExecutions.size > 0) {
+      const pending = new Set(this.store.resumeCursors().map((cursor) => cursor.executionId));
+      for (const executionId of this.retiredExecutions) {
+        if (!pending.has(executionId)) this.retiredExecutions.delete(executionId);
+      }
+    }
+    return dropped;
   }
 
   /** Apply the capabilities the server enabled in its hello. */
@@ -146,6 +186,42 @@ export class RunnerEventPublisher {
     return true;
   }
 
+  /** Apply an accepted receipt; true while a replayed page is still in flight. */
+  private applyAccepted(scope: GrpcEventScope, highest: bigint): boolean {
+    try {
+      this.store.acknowledge(scope, highest);
+    } catch (error) {
+      if (!(error instanceof EventReceiptSequenceError)) throw error;
+      this.discardSuperseded(scope, highest);
+      return false;
+    }
+    // An execution being replayed has more stored events than one page: wait
+    // for the page in flight, then send the next one in the same session.
+    const lastSent = this.awaiting.get(scope.executionId);
+    if (lastSent === undefined) return false;
+    return highest < lastSent || this.replayPage(scope, highest);
+  }
+
+  /**
+   * The server already accepted sequences past our local log (for example
+   * after an execution's scope was swept and restarted at 1). Replaying these
+   * events can never advance the server cursor, so discard them and drop any
+   * live in-memory scope instead of crashing the events stream.
+   */
+  private discardSuperseded(scope: GrpcEventScope, highest: bigint): void {
+    const discarded = this.store.discardPending(scope);
+    const wasOpen = this.executions.get(scope.threadId)?.executionId === scope.executionId;
+    if (wasOpen) this.executions.delete(scope.threadId);
+    if (discarded === 0 && !wasOpen) return;
+    log.warn('Discarding runner events superseded by a higher server receipt', {
+      namespace: 'runner-grpc',
+      threadId: scope.threadId,
+      executionId: scope.executionId,
+      highestContiguousSequence: String(highest),
+      discarded,
+    });
+  }
+
   receiveReceipt(message: RunnerGrpcWireMessage): void {
     if (!message.scope) return;
     const scope = {
@@ -153,12 +229,8 @@ export class RunnerEventPublisher {
       executionId: String(message.scope.executionId),
     };
     if (message.accepted) {
-      const highest = BigInt(message.accepted.highestContiguousSequence);
-      this.store.acknowledge(scope, highest);
-      // An execution being replayed has more stored events than one page: wait
-      // for the page in flight, then send the next one in the same session.
-      const lastSent = this.awaiting.get(scope.executionId);
-      if (lastSent !== undefined && (highest < lastSent || this.replayPage(scope, highest))) return;
+      const highest = BigInt(message.accepted.highestContiguousSequence ?? 0);
+      if (this.applyAccepted(scope, highest)) return;
     } else if (message.failure) {
       // A failure the server may lift (session not active yet) keeps the events.
       if (message.failure.retryable === true) return;
@@ -173,6 +245,7 @@ export class RunnerEventPublisher {
 
   shutdown(): void {
     this.executions.clear();
+    this.retiredExecutions.clear();
     this.replayed.clear();
     this.awaiting.clear();
     this.store.close();

@@ -36,6 +36,26 @@ export interface GrpcPendingEventScope extends GrpcEventScope {
   earliestSequence: bigint;
 }
 
+/** Raised when a server receipt reports a sequence higher than this store ever allocated. */
+export class EventReceiptSequenceError extends Error {
+  constructor(
+    readonly scope: GrpcEventScope,
+    readonly receivedSequence: bigint,
+    readonly nextSequence: bigint,
+  ) {
+    super('event receipt exceeds the sent sequence');
+    this.name = 'EventReceiptSequenceError';
+  }
+}
+
+/** Raised when appending to an already-started execution whose scope row was removed. */
+export class EventScopeMissingError extends Error {
+  constructor(readonly scope: GrpcEventScope) {
+    super('event replay scope is missing');
+    this.name = 'EventScopeMissingError';
+  }
+}
+
 interface ScopeRow {
   thread_id: string;
   execution_id: string;
@@ -168,6 +188,8 @@ export class GrpcEventReplayStore {
     data: JsonObject;
     durability: number;
     occurredAt?: string;
+    /** Require an existing scope row so an in-flight execution can never silently restart at sequence 1. */
+    requireExisting?: boolean;
   }): GrpcReplayEvent {
     validateScope(input.scope);
     if (!input.eventType) throw new Error('event type is required');
@@ -189,6 +211,9 @@ export class GrpcEventReplayStore {
         throw new Error('execution ID is already assigned to another thread');
       }
       if (!existing) {
+        if (input.requireExisting) {
+          throw new EventScopeMissingError(input.scope);
+        }
         this.database
           .query(
             `INSERT INTO grpc_event_scopes
@@ -253,8 +278,13 @@ export class GrpcEventReplayStore {
     return this.database.transaction(() => {
       const current = this.scope(scope.executionId);
       if (!current || current.thread_id !== scope.threadId) return false;
-      if (value >= current.next_sequence)
-        throw new Error('event receipt exceeds the sent sequence');
+      if (value >= current.next_sequence) {
+        throw new EventReceiptSequenceError(
+          scope,
+          highestContiguousSequence,
+          BigInt(current.next_sequence),
+        );
+      }
       if (value <= current.acknowledged_sequence) return false;
       this.database
         .query(
@@ -378,21 +408,28 @@ export class GrpcEventReplayStore {
   }
 
   /**
-   * Delete this process's settled executions (no stored event left) except the
-   * ones still open in memory, and return how many. An open execution must keep
-   * its row: deleting it would restart its sequence at 1, and the server would
-   * take the next events for duplicates. A closed one (its terminal event was
-   * published) is never appended to again, so its row only takes disk space.
+   * Delete settled executions (no stored event left) that are provably closed:
+   * either a terminal event was published, or this process explicitly retired
+   * the execution ID. Non-terminal executions owned by another concurrent
+   * runner process are left alone so they never silently restart at sequence 1.
    */
-  dropClosedSettledScopes(openExecutionIds: ReadonlySet<string>): number {
+  dropClosedSettledScopes(
+    openExecutionIds: ReadonlySet<string>,
+    retiredExecutionIds?: ReadonlySet<string>,
+  ): number {
     return this.database.transaction(() => {
       const settled = this.database
-        .query<{ thread_id: string; execution_id: string }, []>(
-          `SELECT thread_id, execution_id FROM grpc_event_scopes
+        .query<{ thread_id: string; execution_id: string; terminal_sequence: number | null }, []>(
+          `SELECT thread_id, execution_id, terminal_sequence FROM grpc_event_scopes
            WHERE MAX(acknowledged_sequence, trimmed_through_sequence) >= next_sequence - 1`,
         )
         .all()
-        .filter((row) => !openExecutionIds.has(row.execution_id));
+        .filter(
+          (row) =>
+            !openExecutionIds.has(row.execution_id) &&
+            (row.terminal_sequence !== null ||
+              (retiredExecutionIds?.has(row.execution_id) ?? false)),
+        );
       const deleteEvents = this.database.query(
         'DELETE FROM grpc_event_replay WHERE thread_id = ? AND execution_id = ?',
       );

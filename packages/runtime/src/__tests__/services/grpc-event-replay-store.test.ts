@@ -97,6 +97,33 @@ describe('GrpcEventReplayStore', () => {
     store.close();
   });
 
+  test('does not drop another process non-terminal settled scope during runtime sweep', () => {
+    const store = new GrpcEventReplayStore(':memory:');
+    const otherProcessOpen = { threadId: 'thread-other', executionId: 'execution-other-open' };
+    const ownRetired = { threadId: 'thread-own', executionId: 'execution-own-retired' };
+    const closedTerminal = { threadId: 'thread-closed', executionId: 'execution-closed-terminal' };
+    store.append({ scope: otherProcessOpen, eventType: 'agent:chunk', data: {}, durability: 2 });
+    store.append({ scope: ownRetired, eventType: 'git:status', data: {}, durability: 1 });
+    store.append({
+      scope: closedTerminal,
+      eventType: 'agent:result',
+      data: {},
+      durability: EventDurability.TERMINAL,
+    });
+    store.acknowledge(otherProcessOpen, 1n);
+    store.acknowledge(ownRetired, 1n);
+    store.acknowledge(closedTerminal, 1n);
+
+    // Even when openExecutionIds is empty (as in a different/replaced process),
+    // another process's non-terminal execution must not be deleted.
+    expect(store.dropClosedSettledScopes(new Set(), new Set([ownRetired.executionId]))).toBe(2);
+    expect(
+      store.append({ scope: otherProcessOpen, eventType: 'agent:chunk', data: {}, durability: 2 })
+        .sequence,
+    ).toBe(2n);
+    store.close();
+  });
+
   test('drops the acknowledged executions of an earlier process and keeps the pending ones', () => {
     const path = databasePath();
     const settled = { threadId: 'thread-1', executionId: 'execution-settled' };

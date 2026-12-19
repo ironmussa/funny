@@ -115,9 +115,10 @@ export class RelationshipGraph {
    */
   edgeCount(): number {
     let count = 0;
-    for (const neighbors of this.adjacency.values()) {
-      count += neighbors.size;
+    for (const [id, neighbors] of this.adjacency.entries()) {
+      // Non-self edges appear in both endpoints' sets; self-loops appear once.
+      count += neighbors.size + (neighbors.has(id) ? 1 : 0);
     }
-    return count / 2; // bidirectional = each edge counted twice
+    return count / 2;
   }
 }

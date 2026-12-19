@@ -55,15 +55,19 @@ async function seedRun(factoryId: string, state: FactoryRunView['state']): Promi
   )._unsafeUnwrap();
 }
 
-/** An engine whose GitHub port records relabels, and which records its other calls. */
-function fakeEngine(pullHeadSha: string | null = null) {
+/**
+ * An engine whose GitHub port records relabels, and which records its other
+ * calls. `blocked` makes its threads unable to start (a sandbox down).
+ */
+function fakeEngine(pullHeadSha: string | null = null, { blocked = false } = {}) {
   const relabels: Array<{ issue: number; remove?: string; add?: string }> = [];
   const stopped: string[] = [];
   const poked: string[] = [];
   const cancelledMerges: number[] = [];
-  const github: Pick<FactoryHost, 'relabelIssue'> & {
+  const github: Pick<FactoryHost, 'relabelIssue' | 'resolveRepo'> & {
     pullRequests: Pick<FactoryHost['pullRequests'], 'pullHead' | 'cancelMerge'>;
   } = {
+    resolveRepo: async () => 'o/r',
     relabelIssue: (_reader, issue, labels) => {
       relabels.push({ issue, ...labels });
       return okAsync(undefined);
@@ -81,7 +85,7 @@ function fakeEngine(pullHeadSha: string | null = null) {
     },
   };
   const engine: FactoryEngine = {
-    // SAFETY: run control calls only `relabelIssue` and `pullRequests.pullHead` / `cancelMerge` on the port here.
+    // SAFETY: run control calls only `resolveRepo`, `relabelIssue` and `pullRequests.pullHead` / `cancelMerge` on the port here.
     github: () => github as FactoryHost,
     runnerPorts: () => null,
     browserEvents: () => undefined,
@@ -92,7 +96,8 @@ function fakeEngine(pullHeadSha: string | null = null) {
       poked.push(factoryId);
     },
     splitParked: async () => err('not in this test'),
-    checkTarget: async () => ({ mode: 'worktree', repo: 'o/r' }),
+    checkTarget: async () =>
+      blocked ? { reason: 'sandboxes cannot start now' } : { mode: 'worktree', repo: 'o/r' },
   };
   return { engine, relabels, stopped, poked, cancelledMerges };
 }
@@ -131,6 +136,19 @@ describe('run control with an explicit engine', () => {
     const run = await seedRun(factoryId, 'waiting_human');
     await createFactoryRunsRepository().update(run.id, { prUrl: 'https://github.com/o/r/pull/9' });
     const { engine, cancelledMerges } = fakeEngine();
+    const control = createFactoryRunControl(createFactoryRunsRepository(), engine);
+
+    expect((await control.stop('alice', factoryId, run.id))._unsafeUnwrap().state).toBe('stopped');
+    expect(cancelledMerges).toEqual([9]);
+  });
+
+  // CodeRabbit on PR #666: the pull request was found through `checkTarget`,
+  // so a factory whose sandboxes were down took back nothing on Stop.
+  test("stop takes back the merge while the factory's threads cannot start", async () => {
+    const factoryId = await enableFactory();
+    const run = await seedRun(factoryId, 'waiting_human');
+    await createFactoryRunsRepository().update(run.id, { prUrl: 'https://github.com/o/r/pull/9' });
+    const { engine, cancelledMerges } = fakeEngine(null, { blocked: true });
     const control = createFactoryRunControl(createFactoryRunsRepository(), engine);
 
     expect((await control.stop('alice', factoryId, run.id))._unsafeUnwrap().state).toBe('stopped');

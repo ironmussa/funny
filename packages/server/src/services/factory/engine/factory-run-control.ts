@@ -217,7 +217,10 @@ const unmarkIssueOnHold = (engine: FactoryEngine, run: FactoryRunView) =>
 
 /**
  * A run's pull request as its factory's enabler reaches it, or null when the
- * factory, its repository or the GitHub side cannot be resolved now.
+ * factory, its repository or the GitHub side cannot be resolved now. Only the
+ * repository is resolved, never whether the factory's threads could start
+ * (`checkTarget`): a Stop must take back a pending merge while the enabler's
+ * sandboxes are down.
  */
 async function replacedPullRequestRef(
   engine: FactoryEngine,
@@ -225,11 +228,12 @@ async function replacedPullRequestRef(
   replaced: Pick<ReplacedPullRequest, 'number' | 'branch'>,
 ): Promise<FactoryPullRequestRef | null> {
   const factory = await getWatchedFactory(run.factoryId);
-  if (!factory || !engine.github()) return null;
-  const target = await engine.checkTarget(factory);
-  if (!target || 'reason' in target) return null;
+  const github = engine.github();
+  if (!factory || !github) return null;
+  const repo = await github.resolveRepo(factory.userId, factory.projectId);
+  if (!repo) return null;
   return {
-    repo: target.repo,
+    repo,
     number: replaced.number,
     branch: replaced.branch,
     userId: factory.userId,

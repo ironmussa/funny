@@ -399,3 +399,92 @@ describe('AgentEventRouter — runner shutdown interrupts, it does not fail', ()
     }
   });
 });
+
+// Stop, then the corrected instruction within a second: the stop handler was
+// still awaiting the thread when the follow-up's start cleared the run state,
+// so its `stopped` overwrote the new run's `running` and its `agent:completed`
+// took the new run's (the real completion was suppressed as a duplicate).
+describe('AgentEventRouter: the end of a run a newer run replaced', () => {
+  function makeRacingRouter() {
+    const orchestrator = createOrchestrator();
+    const state = new AgentStateTracker();
+    let release!: () => void;
+    const gate = new Promise<void>((resolve) => (release = resolve));
+    const threadManager = createThreadManagerFake({
+      getThread: vi.fn(async () => {
+        await gate;
+        return buildThreadRecord({
+          id: 't-1',
+          projectId: 'p-1',
+          userId: 'u-1',
+          status: 'running',
+          cost: 0,
+        });
+      }),
+      updateThread: vi.fn(async () => undefined),
+      getThreadWithMessages: vi.fn(async () => null),
+    });
+    const router = new AgentEventRouter(
+      orchestrator,
+      state,
+      createMessageHandler(state),
+      threadManager,
+      createWsBrokerFake(),
+    );
+    const completed = vi.fn<(event: AgentCompletedEvent) => void>();
+    threadEventBus.on('agent:completed', completed);
+    const done = () => {
+      threadEventBus.off('agent:completed', completed);
+      router.destroy();
+    };
+    return { router, orchestrator, state, threadManager, completed, release, done };
+  }
+
+  test("a late stop writes neither the new run's status nor its completion", async () => {
+    const h = makeRacingRouter();
+    try {
+      h.orchestrator.emit('agent:stopped', 't-1');
+      // The follow-up's start begins the next run while the stop handler waits.
+      h.state.clearRunState('t-1');
+      h.release();
+      await new Promise((resolve) => setTimeout(resolve, 20));
+      expect(h.threadManager.updateThread).not.toHaveBeenCalled();
+      expect(h.completed).not.toHaveBeenCalled();
+      // The new run's own completion is not suppressed.
+      await h.router.emitAgentCompleted('t-1', { projectId: 'p-1', userId: 'u-1' }, 'completed');
+      expect(h.completed).toHaveBeenCalledTimes(1);
+      expect(h.completed.mock.calls[0]![0].status).toBe('completed');
+    } finally {
+      h.done();
+    }
+  });
+
+  test('a late failure of the old run does not fail the new one', async () => {
+    const h = makeRacingRouter();
+    try {
+      const failing = h.router['handleAgentFailure']('t-1', 'old process crashed');
+      h.state.clearRunState('t-1');
+      h.release();
+      await failing;
+      expect(h.threadManager.updateThread).not.toHaveBeenCalled();
+      expect(h.completed).not.toHaveBeenCalled();
+    } finally {
+      h.done();
+    }
+  });
+
+  test('a stop of the current run still ends it', async () => {
+    const h = makeRacingRouter();
+    try {
+      h.orchestrator.emit('agent:stopped', 't-1');
+      h.release();
+      await waitFor(() => expect(h.completed).toHaveBeenCalledTimes(1));
+      expect(h.threadManager.updateThread).toHaveBeenCalledWith(
+        't-1',
+        expect.objectContaining({ status: 'stopped' }),
+      );
+    } finally {
+      h.done();
+    }
+  });
+});

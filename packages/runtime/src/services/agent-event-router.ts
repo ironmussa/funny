@@ -205,6 +205,8 @@ export class AgentEventRouter {
     });
 
     this.orchestrator.on('agent:stopped', (threadId: string) => {
+      // The run this stop ends; a follow-up may start the next one meanwhile.
+      const run = this.state.runGeneration(threadId);
       void (async () => {
         log.info('Agent stopped', { namespace: 'agent', threadId });
         await this.expireStructuredPermission(threadId);
@@ -213,6 +215,7 @@ export class AgentEventRouter {
         flushPendingMessageUpdates();
         this.endRunSpanFn?.(threadId, 'ok');
         const thread = await this.threadManager.getThread(threadId);
+        if (this.supersededRun(threadId, run, 'stopped')) return;
         const userId = thread?.userId;
         const currentStatus = thread?.status ?? 'running';
         const { status } = transitionStatus(
@@ -228,7 +231,7 @@ export class AgentEventRouter {
         });
         this.emitWSToUser(threadId, userId, 'agent:status', { status });
         await this.persistChangedFilesSummary(threadId);
-        if (thread) {
+        if (thread && !this.supersededRun(threadId, run, 'stopped')) {
           await this.emitAgentCompleted(threadId, thread, 'stopped');
         }
       })().catch((err) => {
@@ -426,6 +429,7 @@ export class AgentEventRouter {
   }
 
   private async handleAgentFailure(threadId: string, errorMessage: string): Promise<void> {
+    const run = this.state.runGeneration(threadId);
     log.error('Agent failure', { namespace: 'agent', threadId, error: errorMessage });
     const lostPermissionContinuation = await this.expireStructuredPermission(threadId);
     // Flush debounced update_message buffers so partial assistant text
@@ -433,6 +437,7 @@ export class AgentEventRouter {
     flushPendingMessageUpdates();
     this.endRunSpanFn?.(threadId, 'error', errorMessage);
     const thread = await this.threadManager.getThread(threadId);
+    if (this.supersededRun(threadId, run, 'failed')) return;
     const userId = thread?.userId;
     const currentStatus = thread?.status ?? 'running';
     const { status: failedStatus } = transitionStatus(
@@ -460,7 +465,24 @@ export class AgentEventRouter {
       status,
       permissionRecoveryReason: lostPermissionContinuation ? ('runner_lost' as const) : undefined,
     });
+    if (this.supersededRun(threadId, run, 'failed')) return;
     await this.finishFailedRun(threadId, thread, status);
+  }
+
+  /**
+   * Whether a newer run of the thread started since the event of run `run`
+   * (its stop, error or exit) arrived: that event's status and completion
+   * belong to the run that ended, never to the one now running.
+   */
+  private supersededRun(threadId: string, run: number, outcome: 'stopped' | 'failed'): boolean {
+    if (this.state.runGeneration(threadId) === run) return false;
+    log.info('Ignoring the end of a run a newer run replaced', {
+      namespace: 'agent',
+      threadId,
+      outcome,
+    });
+    metric('agent.superseded_run_end', 1, { type: 'sum', attributes: { outcome } });
+    return true;
   }
 
   /** Summary + `agent:completed` for a failed run; a recoverable wait gets neither summary. */

@@ -240,7 +240,19 @@ export class AgentStateTracker {
    * processedToolUseIds and cliToDbMsgId are intentionally preserved
    * across sessions to deduplicate re-sent content on --resume.
    */
+  /**
+   * Which run of the thread is current: bumped by `clearRunState` at each
+   * start. An event of a run (its stop, error or exit) read before an `await`
+   * is that run's; once the number moved, a newer run owns the thread.
+   */
+  private readonly runGenerations = new Map<string, number>();
+
+  runGeneration(threadId: string): number {
+    return this.runGenerations.get(threadId) ?? 0;
+  }
+
   clearRunState(threadId: string): void {
+    this.runGenerations.set(threadId, this.runGeneration(threadId) + 1);
     this.touch(threadId);
     this.clearRunScopedState(threadId);
     this.trimThreadIds(threadId);

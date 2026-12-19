@@ -37,6 +37,7 @@ interface Manifest {
   dependencies?: Record<string, string>;
   optionalDependencies?: Record<string, string>;
   overrides?: Record<string, string>;
+  resolutions?: Record<string, string>;
 }
 
 async function readManifest(path: string): Promise<Manifest | null> {
@@ -74,7 +75,9 @@ function sdkExecutables(nodeModules: string): string[] {
 /** The SDK belongs in `devDependencies`, and each of its platform packages is mapped to the stub. */
 async function manifestViolations(root: string): Promise<string[]> {
   const manifest = (await readManifest(join(root, 'package.json'))) ?? {};
-  const overrides = manifest.overrides ?? {};
+  // Bun applies `overrides` over `resolutions` (ignoring `resolutions` when both exist).
+  const overrides = manifest.overrides ?? manifest.resolutions ?? {};
+  const overrideField = manifest.overrides ? 'overrides' : 'resolutions';
   const violations: string[] = [];
   if (manifest.dependencies?.[SDK]) {
     violations.push(
@@ -84,7 +87,7 @@ async function manifestViolations(root: string): Promise<string[]> {
   const sdk = await readManifest(join(root, 'node_modules', SDK, 'package.json'));
   for (const name of Object.keys(sdk?.optionalDependencies ?? {})) {
     if (PLATFORM_PACKAGE.test(name) && overrides[name] !== STUB) {
-      violations.push(`package.json: "overrides" does not map ${name} to ${STUB}`);
+      violations.push(`package.json: "${overrideField}" does not map ${name} to ${STUB}`);
     }
   }
   return violations;

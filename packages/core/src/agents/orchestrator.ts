@@ -476,6 +476,9 @@ export class AgentOrchestrator extends EventEmitter {
     // that would discard the cancelled turn's partial output.
     if (steer && liveAndCompatible && canSteer(existing!)) {
       dlog.info('Steering live agent process', { threadId, provider });
+      // A new turn on the live process: the last turn's result no longer makes
+      // it idle (the reaper would kill it mid-turn, and a crash would be silent).
+      this.beginReusedTurn(threadId);
       try {
         await existing!.steerPrompt(prompt, images);
         this.lastOptions.set(threadId, nextSnapshot);
@@ -493,6 +496,7 @@ export class AgentOrchestrator extends EventEmitter {
 
     if (liveAndCompatible && canSendPrompt(existing!)) {
       dlog.info('Reusing live agent process via sendPrompt', { threadId, provider });
+      this.beginReusedTurn(threadId);
       try {
         await existing!.sendPrompt(prompt, images);
         this.lastOptions.set(threadId, nextSnapshot);
@@ -668,6 +672,15 @@ export class AgentOrchestrator extends EventEmitter {
     const proc = this.activeAgents.get(threadId);
     if (!proc || proc.exited || !proc.stopBackgroundTask) return false;
     return proc.stopBackgroundTask(taskId);
+  }
+
+  /**
+   * A turn starts on a live process (steer or sendPrompt): it is not idle any
+   * more, whatever the last turn's result said, and its quiet time starts now.
+   */
+  private beginReusedTurn(threadId: string): void {
+    this.resultReceived.delete(threadId);
+    this.lastActivityAt.set(threadId, Date.now());
   }
 
   /**

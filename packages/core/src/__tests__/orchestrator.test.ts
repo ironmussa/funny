@@ -416,6 +416,29 @@ describe('AgentOrchestrator', () => {
       expect(steerFactory.lastProcess).toBe(proc);
     });
 
+    // Turn N's result stayed recorded during turn N+1 on the same process: the
+    // idle reaper killed a long, quiet turn, and a crash in it raised nothing.
+    test.each([false, true])(
+      'a turn on the live process is no longer idle after the last result (steer: %p)',
+      async (steer) => {
+        const POLICY: IdleReapPolicy = { defaultIdleMs: 10_000, claudeIdleMs: 10_000 };
+        await orch.startAgent(baseOpts({ steerable: true }));
+        steerFactory.lastProcess.simulateMessage({
+          type: 'result',
+          subtype: 'success',
+          is_error: false,
+          duration_ms: 0,
+          num_turns: 1,
+          total_cost_usd: 0,
+          session_id: 'sess-reuse',
+        });
+        expect(orch.getIdleCandidates(Date.now() + 1_000_000, POLICY)).toContain('t1');
+
+        await orch.startAgent(baseOpts({ steerable: true, steer, prompt: 'next turn' }));
+        expect(orch.getIdleCandidates(Date.now() + 1_000_000, POLICY)).toEqual([]);
+      },
+    );
+
     test('regression: a secret delivered since the spawn respawns instead of reusing', async () => {
       // The live process keeps the environment and [PROJECT SECRETS] block it
       // was spawned with: a follow-up after a secret was saved must not reuse it.

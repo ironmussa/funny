@@ -51,10 +51,12 @@ beforeEach(() => {
 afterEach(() => resetTestDataLayer());
 
 describe('factory approval requests', () => {
-  test('the list is polled every 30 to 60 seconds, not every few', () => {
+  // A realtime `approval` change notice refreshes the list (openspec
+  // factory-change-events); polling is only the fallback when none arrives.
+  test('the list is polled as a fallback, every 30 seconds to 2 minutes, not every few', () => {
     const { refetchInterval, staleTime } = factoryApprovalRequestsQuery('p1');
     expect(refetchInterval).toBeGreaterThanOrEqual(30_000);
-    expect(refetchInterval).toBeLessThanOrEqual(60_000);
+    expect(refetchInterval).toBeLessThanOrEqual(120_000);
     expect(staleTime).toBeLessThanOrEqual(refetchInterval);
   });
 

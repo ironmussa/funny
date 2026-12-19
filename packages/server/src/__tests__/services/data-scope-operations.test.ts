@@ -590,6 +590,27 @@ const ADDED: { readonly [type: string]: Row } = {
     'data:get_artifact_answers is not available to a sandbox runner',
     'data:get_artifact_answers is not available to a sandbox runner',
   ],
+  'data:create_board_artifact': [
+    'refs',
+    'ok',
+    'project p1 outside runner scope',
+    'data:create_board_artifact is not available to a sandbox runner',
+    'data:create_board_artifact is not available to a sandbox runner',
+  ],
+  'data:edit_board_artifact': [
+    'refs',
+    'ok',
+    'project p1 outside runner scope',
+    'data:edit_board_artifact is not available to a sandbox runner',
+    'data:edit_board_artifact is not available to a sandbox runner',
+  ],
+  'data:get_board_artifact': [
+    'refs',
+    'ok',
+    'project p1 outside runner scope',
+    'data:get_board_artifact is not available to a sandbox runner',
+    'data:get_board_artifact is not available to a sandbox runner',
+  ],
   // funny_thread_set_stage: the scope covers the sending thread; the service
   // decides the target from the owner. Never from a sandbox.
   'data:set_thread_stage': [
@@ -719,10 +740,10 @@ describe('data scope of every runner data operation', () => {
     await closeDatabase?.();
   });
 
-  test('the table covers the 95 operations, and no other', () => {
+  test('the table covers the 98 operations, and no other', () => {
     expect(Object.keys(EXPECTED).sort()).toEqual(Object.keys(DATA_OPERATION_SAMPLES).sort());
     expect(Object.keys(DATA_SCOPE_RULES).sort()).toEqual(Object.keys(EXPECTED).sort());
-    expect(Object.keys(EXPECTED)).toHaveLength(95);
+    expect(Object.keys(EXPECTED)).toHaveLength(98);
   });
 
   for (const type of Object.keys(DATA_OPERATION_SAMPLES)) {

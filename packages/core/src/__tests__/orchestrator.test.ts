@@ -837,6 +837,31 @@ describe('AgentOrchestrator', () => {
       expect(stoppedEvents).toEqual(['t1']);
     });
 
+    test('a stop whose kill is slow does not forget the process a start put in its place', async () => {
+      await orchestrator.startAgent(baseOpts());
+      const first = factory.lastProcess;
+      // Like Pi: kill() waits for the session's abort before the process ends.
+      let release!: () => void;
+      const slowKill = new Promise<void>((resolve) => (release = resolve));
+      let kills = 0;
+      first.kill = async () => {
+        kills++;
+        if (kills === 1) await slowKill;
+        first.simulateExit(143);
+      };
+
+      const stopping = orchestrator.stopAgent('t1');
+      await orchestrator.startAgent(baseOpts({ prompt: 'second' }));
+      const second = factory.lastProcess;
+      expect(second).not.toBe(first);
+
+      release();
+      await stopping;
+      expect(orchestrator.isRunning('t1')).toBe(true);
+      await orchestrator.stopAgent('t1');
+      expect(second.exited).toBe(true);
+    });
+
     test('emits agent:stopped even when no active process', async () => {
       const stoppedEvents: string[] = [];
       orchestrator.on('agent:stopped', (id) => stoppedEvents.push(id));

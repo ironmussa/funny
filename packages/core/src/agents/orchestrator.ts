@@ -513,18 +513,7 @@ export class AgentOrchestrator extends EventEmitter {
     }
 
     // Kill existing process if still running
-    if (existing && !existing.exited) {
-      dlog.info('Stopping existing agent before restart', { threadId });
-      this.manuallyStopped.add(existing);
-      try {
-        await existing.kill();
-      } catch {
-        /* best-effort */
-      }
-      this.activeAgents.delete(threadId);
-      // Its background tasks ended with it; a new process does not know them.
-      this.emit('agent:replaced', threadId);
-    }
+    if (existing && !existing.exited) await this.killForRestart(threadId, existing);
 
     // Clear stale state
     this.resultReceived.delete(threadId);
@@ -621,6 +610,20 @@ export class AgentOrchestrator extends EventEmitter {
     this.lastOptions.set(threadId, nextSnapshot);
   }
 
+  private async killForRestart(threadId: string, existing: IAgentProcess): Promise<void> {
+    dlog.info('Stopping existing agent before restart', { threadId });
+    this.manuallyStopped.add(existing);
+    try {
+      await existing.kill();
+    } catch {
+      /* best-effort */
+    }
+    // Another start may have replaced it while kill() was awaited.
+    if (this.activeAgents.get(threadId) === existing) this.activeAgents.delete(threadId);
+    // Its background tasks ended with it; a new process does not know them.
+    this.emit('agent:replaced', threadId);
+  }
+
   async stopAgent(threadId: string): Promise<void> {
     const proc = this.activeAgents.get(threadId);
     if (proc) {
@@ -630,6 +633,10 @@ export class AgentOrchestrator extends EventEmitter {
       } catch (e) {
         dlog.error('Error killing process', { threadId, error: String(e).slice(0, 200) });
       }
+      // A start that replaced it while kill() was awaited (a provider whose
+      // kill waits, like Pi's abort) owns the thread now: leave its state, and
+      // report no stop for a thread whose new process runs.
+      if (this.activeAgents.get(threadId) !== proc) return;
       this.activeAgents.delete(threadId);
     }
     this.lastOptions.delete(threadId);
@@ -822,6 +829,7 @@ export class AgentOrchestrator extends EventEmitter {
         } catch (e) {
           dlog.error('Error killing agent', { threadId, error: String(e).slice(0, 200) });
         }
+        if (this.activeAgents.get(threadId) !== proc) return;
         this.activeAgents.delete(threadId);
         this.lastOptions.delete(threadId);
       }),

@@ -301,13 +301,16 @@ async function launchFollowUp(
     launch.hasDraftMessage, // skipMessageInsert — draft already exists
     params.effort,
     launch.steer,
-  ).mapErr((error) => {
+  ).orTee((error) => {
     log.error('Failed to start agent in background', {
       namespace: 'thread-service',
       threadId: params.threadId,
       error: error.message,
     });
-    return error;
+    // A follow-up queued while this start prepared had its wake refused, and a
+    // failed start opens no turn: wake the queue now that it is untracked.
+    // Never from the queue's own starts (one that always fails would loop).
+    threadEventBus.emit('thread:follow-up-queued', { threadId: params.threadId });
   });
 
   if (!params.threadMessage) return;

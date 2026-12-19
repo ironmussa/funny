@@ -1565,6 +1565,64 @@ describe('sendMessage — queue and interactive tool flows', () => {
   });
 });
 
+// CodeRabbit on PR #666: a follow-up queued while a start prepared stayed in
+// the queue when that start failed: its wake was refused while the start was
+// tracked, and a failed start emits no agent:completed.
+describe('sendMessage — a start that fails', () => {
+  test('wakes the queue for a follow-up queued while it prepared', async () => {
+    mocked(startAgent).mockReturnValueOnce(errAsync(internal('spawn failed')));
+    mocks.tm.getThread.mockResolvedValue({
+      id: 't-failing',
+      userId: 'u-1',
+      projectId: 'p-1',
+      status: 'completed',
+      stage: 'in_progress',
+      provider: 'claude',
+      model: 'sonnet',
+      permissionMode: 'autoEdit',
+      sessionId: 'sess-1',
+      worktreePath: null,
+    });
+    const woken: string[] = [];
+    const onQueued = (event: { threadId: string }) => woken.push(event.threadId);
+    threadEventBus.on('thread:follow-up-queued', onQueued);
+    try {
+      const result = await sendMessage({ threadId: 't-failing', userId: 'u-1', content: 'go' });
+      expect(result.isOk()).toBe(true);
+      await waitFor(() => expect(woken).toEqual(['t-failing']));
+    } finally {
+      threadEventBus.off('thread:follow-up-queued', onQueued);
+    }
+  });
+
+  test('a start that succeeds leaves the queue to its turn', async () => {
+    mocks.tm.getThread.mockResolvedValue({
+      id: 't-ok',
+      userId: 'u-1',
+      projectId: 'p-1',
+      status: 'completed',
+      stage: 'in_progress',
+      provider: 'claude',
+      model: 'sonnet',
+      permissionMode: 'autoEdit',
+      sessionId: 'sess-1',
+      worktreePath: null,
+    });
+    const woken: string[] = [];
+    const onQueued = (event: { threadId: string }) => woken.push(event.threadId);
+    threadEventBus.on('thread:follow-up-queued', onQueued);
+    try {
+      const result = await sendMessage({ threadId: 't-ok', userId: 'u-1', content: 'go' });
+      expect(result.isOk()).toBe(true);
+      await waitFor(() => expect(startAgent).toHaveBeenCalled());
+      await new Promise((resolve) => setTimeout(resolve, 10));
+      expect(woken).toEqual([]);
+    } finally {
+      threadEventBus.off('thread:follow-up-queued', onQueued);
+    }
+  });
+});
+
 describe('sendMessage — a message from another thread', () => {
   const FROM = { id: 'm1', fromThreadId: 'a', fromTitle: 'Sender', chainDepth: 1 };
   const PREAMBLE =

@@ -12,7 +12,8 @@ import { callerAddress } from '../../lib/client-ip.js';
 import { resolveCorsOrigins } from '../../lib/cors-origins.js';
 import { ensureDataDir } from '../../lib/data-dir.js';
 import { attachFileLogTransport, log } from '../../lib/logger.js';
-import type { BrowserEvent } from '../../services/runner-ports.js';
+import type { BrowserEvent, BrowserEventSink } from '../../services/runner-ports.js';
+import type { RunnerServerComposition } from '../../services/runner-server-composition.js';
 import { mountBunAssets } from './assets.js';
 import { serveExclusive } from './listen.js';
 import { withServerLimits } from './websocket-limits.js';
@@ -20,6 +21,64 @@ import { withServerLimits } from './websocket-limits.js';
 export interface BunHostOptions {
   /** Built client bundle (`packages/client/dist`), served when it exists. */
   clientDistDir: string;
+}
+
+interface RunnerCarrierSlot {
+  current: ReturnType<
+    typeof import('../../services/grpc/websocket-carrier.js').createRunnerGrpcWebSocketCarrier
+  > | null;
+}
+
+/**
+ * Purges stale runner/activity DB rows and starts the runner gRPC listener and
+ * browser namespace. Must run only after the HTTP port is bound exclusively so
+ * a duplicate server launch never mutates the live server's database state.
+ */
+async function startOwnedRunnerTransport(browserEvents: BrowserEventSink): Promise<{
+  runnerTransport: RunnerServerComposition | null;
+  runnerCarrier: RunnerCarrierSlot['current'];
+}> {
+  const { purgeAllRunners, purgeStaleRunners } = await import('../../services/runner-manager.js');
+  await purgeAllRunners();
+  await purgeStaleRunners();
+
+  // Server-run activities still `running` were cut short by the restart
+  // (track-funny-actions, design D7). Before the sandbox lifecycle and the
+  // factory watcher start, so a new run is never marked.
+  const { interruptServerActivities } =
+    await import('../../services/activities/server-activities.js');
+  await interruptServerActivities();
+
+  const { startRunnerServerComposition } =
+    await import('../../services/runner-server-composition.js');
+  const runnerTransport = await startRunnerServerComposition(browserEvents);
+  const browserRunnerManager = await import('../../services/runner-manager.js');
+  const browserProjectRepository = await import('../../services/project-repository.js');
+  const { setupBrowserNamespace } = await import('../../services/socketio/browser-namespace.js');
+  setupBrowserNamespace({
+    presence: runnerTransport?.presence,
+    requests: runnerTransport?.requests,
+    terminals: runnerTransport?.terminals,
+    // Runner selection + certification default to `services/runner-access`
+    // (runner-request-isolation); the handlers never pick a runner themselves.
+    getRunnerUserId: browserRunnerManager.getRunnerUserId,
+    getProjectOwnerId: async (projectId) =>
+      (await browserProjectRepository.getProject(projectId))?.userId ?? null,
+  });
+
+  const {
+    createRunnerGrpcWebSocketCarrier,
+    carrierTargetFor,
+    unauthenticatedCarrierPolicyFromEnv,
+  } = await import('../../services/grpc/websocket-carrier.js');
+  const runnerCarrier = runnerTransport
+    ? createRunnerGrpcWebSocketCarrier({
+        target: carrierTargetFor(runnerTransport.endpoint),
+        authenticate: browserRunnerManager.authenticateRunner,
+        unauthenticated: unauthenticatedCarrierPolicyFromEnv(),
+      })
+    : null;
+  return { runnerTransport, runnerCarrier };
 }
 
 export async function startBunServer(opts: BunHostOptions) {
@@ -90,20 +149,6 @@ export async function startBunServer(opts: BunHostOptions) {
   const { dbDialect } = await import('../../db/index.js');
   log.info(`Server initialized — DB mode: ${dbDialect}`, { namespace: 'server' });
 
-  // On restart, purge all runners and their project assignments.
-  // No runner has an active WebSocket connection at this point, so all
-  // state is stale. Runners will re-register and re-assign projects on connect.
-  const { purgeAllRunners, purgeStaleRunners } = await import('../../services/runner-manager.js');
-  await purgeAllRunners();
-  await purgeStaleRunners();
-
-  // Server-run activities still `running` were cut short by the restart
-  // (track-funny-actions, design D7). Before the sandbox lifecycle and the
-  // factory watcher start, so a new run is never marked.
-  const { interruptServerActivities } =
-    await import('../../services/activities/server-activities.js');
-  await interruptServerActivities();
-
   // ── App ─────────────────────────────────────────────────
 
   const corsOrigins = resolveCorsOrigins();
@@ -128,62 +173,32 @@ export async function startBunServer(opts: BunHostOptions) {
   const { createSocketIOServer, closeSocketIO, SOCKETIO_MAX_MESSAGE_BYTES } =
     await import('../../services/socketio.js');
   const { engine: socketEngine, browserEvents } = createSocketIOServer(authInstance, corsOrigins);
-  const { startRunnerServerComposition } =
-    await import('../../services/runner-server-composition.js');
-  const runnerTransport = await startRunnerServerComposition(browserEvents);
-  const browserRunnerManager = await import('../../services/runner-manager.js');
-  const browserProjectRepository = await import('../../services/project-repository.js');
-  const { setupBrowserNamespace } = await import('../../services/socketio/browser-namespace.js');
-  setupBrowserNamespace({
-    presence: runnerTransport?.presence,
-    requests: runnerTransport?.requests,
-    terminals: runnerTransport?.terminals,
-    // Runner selection + certification default to `services/runner-access`
-    // (runner-request-isolation); the handlers never pick a runner themselves.
-    getRunnerUserId: browserRunnerManager.getRunnerUserId,
-    getProjectOwnerId: async (projectId) =>
-      (await browserProjectRepository.getProject(projectId))?.userId ?? null,
-  });
 
   // Runners outside the private network reach the gRPC listener through a
   // WebSocket carrier on this public origin (see services/grpc/websocket-carrier.ts).
-  const {
-    createRunnerGrpcWebSocketCarrier,
-    carrierTargetFor,
-    routeRunnerCarrier,
-    unauthenticatedCarrierPolicyFromEnv,
-    withRunnerCarrier,
-  } = await import('../../services/grpc/websocket-carrier.js');
-  // The carrier authenticates the upgrade with the runner's token before it
-  // opens a pipe to the gRPC listener; tokenless (older) runners get a small,
-  // separate pool unless RUNNER_GRPC_WS_ALLOW_UNAUTHENTICATED=false.
-  const runnerCarrier = runnerTransport
-    ? createRunnerGrpcWebSocketCarrier({
-        target: carrierTargetFor(runnerTransport.endpoint),
-        authenticate: browserRunnerManager.authenticateRunner,
-        unauthenticated: unauthenticatedCarrierPolicyFromEnv(),
-      })
-    : null;
+  const { routeRunnerCarrier, withRunnerCarrier } =
+    await import('../../services/grpc/websocket-carrier.js');
+
+  const runnerCarrierRef: RunnerCarrierSlot = { current: null };
   // Shared by this listener and the reverse-link one: the engine handler (idle
   // timeout) with the server's own body and payload limits; the `websocket`
   // lifecycle is shared with the runner carrier.
   const serveOptions = withServerLimits(socketEngine.handler(), SOCKETIO_MAX_MESSAGE_BYTES, (ws) =>
-    withRunnerCarrier(ws, runnerCarrier),
+    withRunnerCarrier(ws, runnerCarrierRef),
   );
-  const appEnv = {
-    runnerRequests: runnerTransport?.requests,
-    runnerPresence: runnerTransport?.presence,
-    browserEvents,
-  };
+  let runnerTransport: RunnerServerComposition | null = null;
+  let ready = false;
 
   // `any` WebSocket data: one server hosts Socket.IO sockets and runner carrier sockets.
-  // Exclusive bind (./listen.ts): a second process on this port fails here,
-  // before it starts the automation cron or the factory watcher below.
+  // Exclusive bind (./listen.ts) BEFORE mutating DB state or opening gRPC: a
+  // second process on this port fails here without marking the live server's
+  // runners offline, interrupting its activities, or starting background jobs.
   const server = serveExclusive<any>({
     ...serveOptions,
     port: PORT,
     hostname: HOST,
     async fetch(req, server) {
+      if (!ready) return new Response('Server starting', { status: 503 });
       // Handle Socket.IO requests BEFORE Hono — WebSocket upgrades need
       // direct access to Bun's server.upgrade(), which returns undefined
       // (Hono always expects a Response, so it can't handle upgrades).
@@ -194,15 +209,36 @@ export async function startBunServer(opts: BunHostOptions) {
       const carried = routeRunnerCarrier(
         req,
         server,
-        runnerCarrier,
+        runnerCarrierRef.current,
         // Behind a trusted proxy every runner has the proxy's peer address; use
         // the forwarded client address so they do not share one cap.
         callerAddress(req.headers, server.requestIP(req)?.address) ?? '',
       );
       if (carried !== null) return carried;
-      return app.fetch(req, { ...appEnv, IP: server.requestIP(req) });
+      return app.fetch(req, {
+        runnerRequests: runnerTransport?.requests,
+        runnerPresence: runnerTransport?.presence,
+        browserEvents,
+        IP: server.requestIP(req),
+      });
     },
   });
+
+  try {
+    const owned = await startOwnedRunnerTransport(browserEvents);
+    runnerTransport = owned.runnerTransport;
+    runnerCarrierRef.current = owned.runnerCarrier;
+    ready = true;
+  } catch (error) {
+    server.stop(true);
+    throw error;
+  }
+  const runnerCarrier = runnerCarrierRef.current;
+  const appEnv = {
+    runnerRequests: runnerTransport?.requests,
+    runnerPresence: runnerTransport?.presence,
+    browserEvents,
+  };
 
   log.info(`funny-server running on http://${HOST}:${PORT}`, {
     namespace: 'server',

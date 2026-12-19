@@ -175,6 +175,14 @@ describe('runner gRPC WebSocket carrier', () => {
     handlers.open({ data: { transport: {} } });
     handlers.close({ data: { kind: 'runner-grpc-ws' } }, 1000, '');
     expect(calls).toEqual(['carrier-open', 'engine-open', 'carrier-close']);
+
+    const ref: { current: typeof fakeCarrier | null } = { current: null };
+    const deferred = withRunnerCarrier(engine, ref);
+    calls.length = 0;
+    deferred.open({ data: { kind: 'runner-grpc-ws' } });
+    ref.current = fakeCarrier;
+    deferred.open({ data: { kind: 'runner-grpc-ws' } });
+    expect(calls).toEqual(['carrier-open']);
   });
 
   test('only claims the carrier path, and 404s it when the transport is disabled', () => {

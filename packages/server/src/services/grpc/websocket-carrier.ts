@@ -327,6 +327,12 @@ function isCarrierWebSocket(ws: { data?: unknown }): ws is CarrierWebSocket {
 }
 
 type Carrier = ReturnType<typeof createRunnerGrpcWebSocketCarrier>;
+type CarrierSource = Carrier | { readonly current: Carrier | null } | null;
+
+function resolveCarrier(source: CarrierSource): Carrier | null {
+  if (!source) return null;
+  return 'current' in source ? source.current : source;
+}
 
 interface EngineWebSocketHandlers {
   open(ws: any): void;
@@ -340,17 +346,20 @@ interface EngineWebSocketHandlers {
  */
 export function withRunnerCarrier<H extends EngineWebSocketHandlers>(
   engine: H,
-  carrier: Carrier | null,
+  carrier: CarrierSource,
 ): H {
   return {
     ...engine,
-    open: (ws: any) => (isCarrierWebSocket(ws) ? carrier?.websocket.open(ws) : engine.open(ws)),
+    open: (ws: any) =>
+      isCarrierWebSocket(ws) ? resolveCarrier(carrier)?.websocket.open(ws) : engine.open(ws),
     message: (ws: any, message: any) =>
       isCarrierWebSocket(ws)
-        ? carrier?.websocket.message(ws, message)
+        ? resolveCarrier(carrier)?.websocket.message(ws, message)
         : engine.message(ws, message),
     close: (ws: any, code: number, reason: string) =>
-      isCarrierWebSocket(ws) ? carrier?.websocket.close(ws) : engine.close(ws, code, reason),
+      isCarrierWebSocket(ws)
+        ? resolveCarrier(carrier)?.websocket.close(ws)
+        : engine.close(ws, code, reason),
   };
 }
 

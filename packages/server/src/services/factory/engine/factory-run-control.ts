@@ -248,6 +248,55 @@ async function runPullHead(engine: FactoryEngine, run: FactoryRunView): Promise<
   return head.isOk() ? head.value.sha : null;
 }
 
+/**
+ * Take back the auto-merge or merge queue entry of a stopped run's pull
+ * request, so GitHub does not merge what the member stopped. Best effort, like
+ * the relabel: the run is stopped either way, and a failure is logged.
+ */
+async function cancelStoppedMerge(
+  run: FactoryRunView,
+  engine: FactoryEngine = processFactoryEngine,
+): Promise<void> {
+  const number = prNumberOf(run.prUrl);
+  const cancel = engine.github()?.pullRequests.cancelMerge;
+  if (number === null || !cancel) return;
+  const ref = await replacedPullRequestRef(engine, run, { number, branch: factoryRunBranch(run) });
+  if (!ref) return;
+  const cancelled = await cancel(ref);
+  if (cancelled.isErr()) {
+    log.warn('Issue factory could not take back the merge of a stopped run', {
+      namespace: 'factory',
+      runId: run.id,
+      pr: number,
+      error: cancelled.error.message,
+    });
+    return;
+  }
+  if (cancelled.value !== 'none') {
+    log.info('Issue factory took back the merge of a stopped run', {
+      namespace: 'factory',
+      runId: run.id,
+      pr: number,
+      outcome: cancelled.value,
+    });
+  }
+}
+
+/**
+ * What a Stop does once the run is stored as stopped: its flow and threads
+ * end, GitHub's pending merge is taken back, and its issue and spec are let go.
+ */
+async function afterStop(engine: FactoryEngine, userId: string, run: FactoryRunView) {
+  engine.stopFlow(run.id);
+  const ports = engine.runnerPorts();
+  await Promise.all([
+    ports ? stopFactoryThreads(ports, userId, threadsOf(run)) : undefined,
+    cancelStoppedMerge(run, engine),
+    releaseStoppedIssue(run, engine),
+    releaseSpecOf(run),
+  ]);
+}
+
 /** A reopen the unique index refused: another run of the issue is in flight. */
 function reopenRefused(error: { message: string }): FactoryRunControlError {
   return /unique|duplicate/i.test(error.message)
@@ -601,16 +650,11 @@ export function createFactoryRunControl(
                     message: 'The run has already ended.',
                   }),
             )
-            .andThen((run) => {
-              engine.stopFlow(run.id);
-              const ports = engine.runnerPorts();
-              const threadsStopped = ports
-                ? stopFactoryThreads(ports, userId, threadsOf(run))
-                : Promise.resolve();
-              return ResultAsync.fromSafePromise(
-                Promise.all([threadsStopped, releaseStoppedIssue(run, engine), releaseSpecOf(run)]),
-              ).andThen(() => reread(run.id));
-            }),
+            .andThen((run) =>
+              ResultAsync.fromSafePromise(afterStop(engine, userId, run)).andThen(() =>
+                reread(run.id),
+              ),
+            ),
         );
     },
 

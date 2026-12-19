@@ -56,8 +56,9 @@ function fakeEngine(pullHeadSha: string | null = null) {
   const relabels: Array<{ issue: number; remove?: string; add?: string }> = [];
   const stopped: string[] = [];
   const poked: string[] = [];
+  const cancelledMerges: number[] = [];
   const github: Pick<FactoryHost, 'relabelIssue'> & {
-    pullRequests: Pick<FactoryHost['pullRequests'], 'pullHead'>;
+    pullRequests: Pick<FactoryHost['pullRequests'], 'pullHead' | 'cancelMerge'>;
   } = {
     relabelIssue: (_reader, issue, labels) => {
       relabels.push({ issue, ...labels });
@@ -69,10 +70,14 @@ function fakeEngine(pullHeadSha: string | null = null) {
         pullHeadSha
           ? okAsync({ sha: pullHeadSha, baseRef: 'main', autoMerge: false })
           : errAsync({ kind: 'github-error' as const, message: 'no head' }),
+      cancelMerge: (pr) => {
+        cancelledMerges.push(pr.number);
+        return okAsync('cancelled' as const);
+      },
     },
   };
   const engine: FactoryEngine = {
-    // SAFETY: run control calls only `relabelIssue` and `pullRequests.pullHead` on the port here.
+    // SAFETY: run control calls only `relabelIssue` and `pullRequests.pullHead` / `cancelMerge` on the port here.
     github: () => github as FactoryHost,
     runnerPorts: () => null,
     browserEvents: () => undefined,
@@ -85,7 +90,7 @@ function fakeEngine(pullHeadSha: string | null = null) {
     splitParked: async () => err('not in this test'),
     checkTarget: async () => ({ mode: 'worktree', repo: 'o/r' }),
   };
-  return { engine, relabels, stopped, poked };
+  return { engine, relabels, stopped, poked, cancelledMerges };
 }
 
 describe('run control with an explicit engine', () => {
@@ -113,6 +118,29 @@ describe('run control with an explicit engine', () => {
     const result = await control.stop('alice', factoryId, run.id);
     expect(result.isOk()).toBe(true);
     expect(stopped).toEqual([run.id]);
+  });
+
+  // A run waiting on GitHub's auto-merge (or its merge queue) was merged by
+  // GitHub after the member stopped it: Stop now takes that merge back.
+  test("stop takes back GitHub's auto-merge and queue entry of the run's pull request", async () => {
+    const factoryId = await enableFactory();
+    const run = await seedRun(factoryId, 'waiting_human');
+    await createFactoryRunsRepository().update(run.id, { prUrl: 'https://github.com/o/r/pull/9' });
+    const { engine, cancelledMerges } = fakeEngine();
+    const control = createFactoryRunControl(createFactoryRunsRepository(), engine);
+
+    expect((await control.stop('alice', factoryId, run.id))._unsafeUnwrap().state).toBe('stopped');
+    expect(cancelledMerges).toEqual([9]);
+  });
+
+  test('stop of a run with no pull request takes back nothing', async () => {
+    const factoryId = await enableFactory();
+    const run = await seedRun(factoryId, 'working');
+    const { engine, cancelledMerges } = fakeEngine();
+    const control = createFactoryRunControl(createFactoryRunsRepository(), engine);
+
+    expect((await control.stop('alice', factoryId, run.id)).isOk()).toBe(true);
+    expect(cancelledMerges).toEqual([]);
   });
 
   test('a retry pokes the factory through the engine', async () => {

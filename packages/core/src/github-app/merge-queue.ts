@@ -146,3 +146,89 @@ export function enqueuePullRequest(
     },
   );
 }
+
+const PULL_REQUEST_PENDING_MERGE = `query($owner: String!, $name: String!, $number: Int!) {
+  repository(owner: $owner, name: $name) {
+    pullRequest(number: $number) { id merged state autoMergeRequest { enabledAt } mergeQueueEntry { state } }
+  }
+}`;
+
+const DISABLE_AUTO_MERGE = `mutation($id: ID!) {
+  disablePullRequestAutoMerge(input: { pullRequestId: $id }) { pullRequest { number } }
+}`;
+
+const DEQUEUE = `mutation($id: ID!) {
+  dequeuePullRequest(input: { id: $id }) { mergeQueueEntry { state } }
+}`;
+
+interface PendingMergeQuery {
+  repository?: {
+    pullRequest?: {
+      id: string;
+      merged: boolean;
+      state: string;
+      autoMergeRequest?: { enabledAt: string } | null;
+      mergeQueueEntry?: { state: string } | null;
+    } | null;
+  } | null;
+}
+
+export type CancelMergeResult =
+  /** Its auto-merge was turned off and it left the merge queue, as it had them. */
+  | { kind: 'cancelled'; autoMerge: boolean; dequeued: boolean }
+  /** Nothing would merge it: no auto-merge, not queued, or no longer open. */
+  | { kind: 'none' }
+  /** GitHub had already merged it. */
+  | { kind: 'merged' };
+
+/**
+ * Take back what would merge pull request `number` without the caller: turn
+ * its auto-merge off and remove it from the merge queue. A run the member
+ * stopped must not be merged by GitHub afterwards.
+ */
+export function cancelPendingMerge(
+  github: RepoGithub,
+  repo: string,
+  number: number,
+): ResultAsync<CancelMergeResult, GithubCallError> {
+  const [owner, name] = repo.split('/');
+  return graphql<PendingMergeQuery>(github, repo, PULL_REQUEST_PENDING_MERGE, {
+    owner,
+    name,
+    number,
+  }).andThen((answer) => {
+    const pull = answer.data?.repository?.pullRequest;
+    if (pull) return takeBackPendingMerge(github, repo, pull);
+    return errAsync({
+      message: `GitHub did not answer the pending merge of #${number}: ${answer.errors?.[0]?.message ?? 'no pull request'}`,
+    });
+  });
+}
+
+type PendingMergePull = NonNullable<NonNullable<PendingMergeQuery['repository']>['pullRequest']>;
+
+/** Turn off what `pull` has of auto-merge and the queue, in that order. */
+function takeBackPendingMerge(
+  github: RepoGithub,
+  repo: string,
+  pull: PendingMergePull,
+): ResultAsync<CancelMergeResult, GithubCallError> {
+  if (pull.merged) return okAsync({ kind: 'merged' });
+  const autoMerge = !!pull.autoMergeRequest;
+  const dequeued = !!pull.mergeQueueEntry;
+  const mutations = [autoMerge && DISABLE_AUTO_MERGE, dequeued && DEQUEUE].filter(
+    (query): query is string => typeof query === 'string',
+  );
+  if (pull.state !== 'OPEN' || mutations.length === 0) return okAsync({ kind: 'none' });
+  const mutate = (query: string) =>
+    graphql<unknown>(github, repo, query, { id: pull.id }).andThen((answer) => {
+      const error = answer.errors?.[0]?.message;
+      return error ? errAsync<void, GithubCallError>({ message: error }) : okAsync(undefined);
+    });
+  return mutations
+    .reduce<ResultAsync<void, GithubCallError>>(
+      (done, query) => done.andThen(() => mutate(query)),
+      okAsync(undefined),
+    )
+    .map((): CancelMergeResult => ({ kind: 'cancelled', autoMerge, dequeued }));
+}

@@ -21,7 +21,10 @@ import { refreshScopedProjects } from '@/data/git-status/actions';
 import { readProjects } from '@/data/projects/read';
 import { resyncDataLayer } from '@/data/resync';
 import { readThreadIndex } from '@/data/threads/read';
-import { recoverBrowserPanelSession } from '@/hooks/dispatch-browser-session-events';
+import {
+  recoverBrowserPanelSession,
+  retryDisconnectedThreadSession,
+} from '@/hooks/dispatch-browser-session-events';
 import { parseRoute } from '@/hooks/route-parser';
 import { createClientLogger } from '@/lib/client-logger';
 import { setBrowserSessionTransport } from '@/lib/realtime/browser-session-realtime';
@@ -236,6 +239,7 @@ function connect() {
               }),
             );
           }
+          retryDisconnectedThreadSession();
         } else if (
           outcome.outcome.case === 'status' &&
           outcome.outcome.value.code === StatusCode.INCOMPATIBLE

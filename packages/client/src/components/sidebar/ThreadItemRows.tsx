@@ -258,6 +258,9 @@ function LiveBrowserIcon({ threadId }: { threadId: string }) {
             // Ctrl / Cmd-click opens the thread in another window: leave this one's panel alone.
             if (e.ctrlKey || e.metaKey) return;
             useBrowserPanelStore.getState().showThreadBrowser(threadId);
+            // The panel may already be open behind another tab or with the
+            // workbench hidden: bring its tab to the front either way.
+            openTool('browser');
           }}
           className="text-muted-foreground hover:text-foreground flex shrink-0 cursor-pointer items-center leading-none"
         >

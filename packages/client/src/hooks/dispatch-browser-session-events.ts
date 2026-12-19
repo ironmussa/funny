@@ -54,6 +54,19 @@ export function recoverBrowserPanelSession(): void {
   void attachThreadSession(sessionThreadId);
 }
 
+/**
+ * The realtime connection came back: a thread's session that an attach could
+ * not reach while it was down ("Browser connection unavailable") is attached
+ * again, so the open panel does not stay on the error until Reconnect.
+ */
+export function retryDisconnectedThreadSession(): void {
+  const { open, sessionStatus, sessionThreadId, reconnectBrowserSession } =
+    useBrowserPanelStore.getState();
+  if (!open || sessionStatus !== 'disconnected' || !sessionThreadId) return;
+  log.info('re-attaching browser session after reconnect', { threadId: sessionThreadId });
+  reconnectBrowserSession();
+}
+
 type BrowserSessionReadyData = {
   sessionId: string;
   url: string;

@@ -284,6 +284,45 @@ describe('browser panel thread sessions', () => {
     store().setSessionController('thread:t1', 'agent');
     expect(store().tool).toBe('browse');
   });
+  describe('Reconnect after the realtime connection dropped', () => {
+    const failAttach = async () => {
+      store().syncActiveThread('t1');
+      mocks.open.mockImplementationOnce(() => {
+        throw new Error('Browser connection unavailable. Reconnect and try Go again.');
+      });
+      store().togglePanel();
+      await waitFor(() => expect(store().sessionStatus).toBe('disconnected'));
+      // The attach never had a URL: the old button reopened `loadedUrl` and did nothing.
+      expect(store().loadedUrl).toBeNull();
+    };
+
+    test('re-attaches the thread session instead of needing a loaded URL', async () => {
+      await failAttach();
+      store().reconnectBrowserSession();
+      expect(store().sessionStatus).toBe('attaching');
+      expect(store().sessionError).toBeNull();
+      await waitFor(() => expect(mocks.open).toHaveBeenLastCalledWith('thread:t1', ''));
+    });
+
+    test('runs on its own once the connection is back', async () => {
+      const { retryDisconnectedThreadSession } =
+        await import('@/hooks/dispatch-browser-session-events');
+      await failAttach();
+      mocks.open.mockClear();
+      retryDisconnectedThreadSession();
+      await waitFor(() => expect(mocks.open).toHaveBeenCalledWith('thread:t1', ''));
+    });
+
+    test('leaves a live session alone', async () => {
+      store().syncActiveThread('t1');
+      store().togglePanel();
+      store().setSessionStatus('ready');
+      mocks.open.mockClear();
+      store().reconnectBrowserSession();
+      expect(mocks.open).not.toHaveBeenCalled();
+    });
+  });
+
   describe('showThreadBrowser (sidebar browser icon)', () => {
     test('on another thread, the panel opens and shows that thread once it is active', async () => {
       store().syncActiveThread('t2');

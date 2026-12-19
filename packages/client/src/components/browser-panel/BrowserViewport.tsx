@@ -158,8 +158,7 @@ function ActiveBrowserViewport() {
 
 function DisconnectedBrowser() {
   const sessionError = useBrowserPanelStore((s) => s.sessionError);
-  const loadedUrl = useBrowserPanelStore((s) => s.loadedUrl);
-  const openBrowserSession = useBrowserPanelStore((s) => s.openBrowserSession);
+  const reconnectBrowserSession = useBrowserPanelStore((s) => s.reconnectBrowserSession);
   return (
     <div
       data-testid="browser-panel-disconnected"
@@ -177,9 +176,7 @@ function DisconnectedBrowser() {
       <button
         type="button"
         data-testid="browser-panel-reconnect"
-        onClick={() => {
-          if (loadedUrl) void openBrowserSession(loadedUrl);
-        }}
+        onClick={reconnectBrowserSession}
         className="border-border bg-card text-foreground hover:bg-muted rounded-md border px-3 py-1"
       >
         Reconnect

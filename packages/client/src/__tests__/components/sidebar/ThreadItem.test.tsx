@@ -10,7 +10,9 @@ import {
   attachWorkbenchDock,
   enableWorkbench,
   isToolOpen,
+  openTool,
   resetWorkbenchControllerForTests,
+  toolPanelId,
 } from '@/components/workbench/workbench-controller';
 import { seedBackgroundActivity } from '@/data/background/testing';
 import { activeFactoryRunsQuery } from '@/data/factory/queries';
@@ -570,6 +572,14 @@ describe('ThreadItem', () => {
     const restore = useBrowserPanelStore.getState().showThreadBrowser;
     useBrowserPanelStore.setState({ showThreadBrowser });
     const onSelect = vi.fn();
+    resetWorkbenchControllerForTests();
+    const detach = enableWorkbench(['browser', 'desktop']);
+    const memory = memoryWorkbenchDock();
+    attachWorkbenchDock(memory.dock);
+    // The browser panel is already open, behind another tab: the click must
+    // still bring the Browser tab to the front.
+    openTool('browser');
+    openTool('desktop');
     try {
       renderWithProviders(
         <ThreadItem
@@ -581,9 +591,12 @@ describe('ThreadItem', () => {
       );
       fireEvent.click(screen.getByTestId('thread-browser-open-t-5'));
       expect(showThreadBrowser).toHaveBeenCalledWith('t-5');
+      expect(memory.dock.panels().find((p) => p.active)?.id).toBe(toolPanelId('browser'));
       expect(onSelect).toHaveBeenCalled();
     } finally {
       useBrowserPanelStore.setState({ showThreadBrowser: restore });
+      detach();
+      resetWorkbenchControllerForTests();
     }
   });
 

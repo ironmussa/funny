@@ -208,6 +208,12 @@ interface BrowserPanelState {
   endBrowserSession: () => Promise<void>;
   /** Re-attach to (or detect) the browser session of a thread. */
   attachThreadSession: (threadId: string) => Promise<void>;
+  /**
+   * The panel's Reconnect, also run when the realtime connection comes back:
+   * re-attach the thread's session, or reopen the last URL of a panel session.
+   * Does nothing unless the session is disconnected.
+   */
+  reconnectBrowserSession: () => void;
   /** Follow the active thread: detach from another thread's session, attach to this one's. */
   syncActiveThread: (threadId: string | null) => void;
   /**
@@ -787,6 +793,18 @@ function sessionLifecycleActions(set: SetPanelState, get: GetPanelState) {
             error instanceof Error ? error.message : String(error),
           );
       }
+    },
+
+    reconnectBrowserSession: () => {
+      const state = get();
+      if (state.sessionStatus !== 'disconnected') return;
+      // A thread's session is the agent's page: attach, never navigate it.
+      const threadId = state.sessionThreadId ?? state.panelThreadId;
+      if (threadId) {
+        void get().attachThreadSession(threadId);
+        return;
+      }
+      if (state.loadedUrl) void get().openBrowserSession(state.loadedUrl);
     },
 
     syncActiveThread: (threadId) => {

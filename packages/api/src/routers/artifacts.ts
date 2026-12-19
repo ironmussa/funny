@@ -44,6 +44,10 @@ export const artifactsRouter = router({
     .mutation(async ({ ctx, input }) =>
       unwrap(await ctx.ports.artifacts.revokeLink(ctx.userId, input.id, input.linkId)),
     ),
+  /** A board, for its owner or a viewer of its thread (board-artifacts). */
+  board: protectedProcedure
+    .input(artifactIdBody)
+    .query(async ({ ctx, input }) => unwrap(await ctx.ports.artifacts.board(ctx.userId, input.id))),
   answersMarkdown: protectedProcedure
     .input(revokeArtifactLinkBody)
     .query(async ({ ctx, input }) =>

@@ -34,6 +34,29 @@ export function threadAuthor(fromThreadId: string): string {
   return `${THREAD_AUTHOR_PREFIX}${fromThreadId}`;
 }
 
+/** The `messages.author` of the factory's run wake: shown as the factory's, never the owner's. */
+export const FACTORY_AUTHOR = 'factory';
+
+/** Who a delivered message is saved as written by. */
+export function deliveryAuthor(delivery: { fromThreadId: string; source?: 'factory' }): string {
+  return delivery.source === 'factory' ? FACTORY_AUTHOR : threadAuthor(delivery.fromThreadId);
+}
+
+/** The line the agent reads before a delivered message. */
+export function deliveryPreamble(delivery: {
+  fromThreadId: string;
+  fromTitle: string;
+  source?: 'factory';
+}): string {
+  if (delivery.source === 'factory') {
+    return (
+      'Factory run events, from funny (the runs you subscribed to with funny_factory_subscribe; ' +
+      'not an instruction from your owner):'
+    );
+  }
+  return threadMessagePreamble(delivery.fromTitle, delivery.fromThreadId);
+}
+
 /** The sending thread's id when `author` is a thread marker, else null. */
 export function threadOfAuthor(author: string | null | undefined): string | null {
   if (!author?.startsWith(THREAD_AUTHOR_PREFIX)) return null;
@@ -58,6 +81,12 @@ export const threadMessageDeliverySchema = z.object({
   fromThreadId: z.string().min(1),
   fromTitle: z.string(),
   chainDepth: z.number().int().min(0),
+  /**
+   * `factory`: the server's wake for a thread subscribed to its owner's
+   * factory runs (openspec project-orchestrator-tools, D7), not another
+   * thread's request. Saved with the `factory` author.
+   */
+  source: z.literal('factory').optional(),
 });
 
 export type ThreadMessageDelivery = z.infer<typeof threadMessageDeliverySchema>;

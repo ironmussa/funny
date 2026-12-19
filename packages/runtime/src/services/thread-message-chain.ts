@@ -14,7 +14,7 @@
 
 import {
   threadMessageDeliverySchema,
-  threadMessagePreamble,
+  deliveryPreamble,
   type ThreadMessageDelivery,
 } from '@funny/shared/contracts/thread-messages';
 import { parseStoredJson } from '@funny/shared/json-validation';
@@ -34,7 +34,7 @@ export function turnChainDepth(threadId: string): number {
 
 /** What the receiving agent reads: who sent it, then the message. */
 export function threadMessagePrompt(delivery: ThreadMessageDelivery, content: string): string {
-  return `${threadMessagePreamble(delivery.fromTitle, delivery.fromThreadId)}\n\n${content}`;
+  return `${deliveryPreamble(delivery)}\n\n${content}`;
 }
 
 /** The thread message a queued row carries, or null for an ordinary follow-up. */

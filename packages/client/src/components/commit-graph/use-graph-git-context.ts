@@ -1,6 +1,8 @@
+import { useMemo } from 'react';
+
+import { useThreadRowField } from '@/data/threads/hooks';
 import { useWorktreeMissing } from '@/data/worktree-state/hooks';
 import { useRightPaneProjectId, useRightPaneThreadId } from '@/hooks/use-right-pane-target';
-import { useThreadById } from '@/lib/thread-selectors';
 import { canLoadGitHistory } from '@/lib/thread-variant';
 import {
   useThreadProjectId,
@@ -29,17 +31,24 @@ export function useGraphGitContext() {
   const effectiveThreadId = useRightPaneThreadId() || undefined;
   const projectModeId = !effectiveThreadId ? selectedProjectId : null;
   const threadProjectId = useThreadProjectId();
-  const lightThread = useThreadById(effectiveThreadId);
+  // Two fields, not the row: a row changes on every status, cost or message
+  // patch, and each change re-rendered the whole graph.
+  const rowProjectId = useThreadRowField(effectiveThreadId, (t) => t?.projectId);
+  const rowIsScratch = useThreadRowField(effectiveThreadId, (t) => t?.isScratch);
   const threadIsScratch = useThreadSelector((t) => t?.isScratch);
   const threadBranchField = useThreadViewSelect(effectiveThreadId, (t) => t?.branch ?? null);
   const workspace = useThreadWorkspaceFields(effectiveThreadId);
-  const gitThread = effectiveThreadId
-    ? {
-        projectId: threadProjectId ?? lightThread?.projectId ?? '',
-        isScratch: threadIsScratch ?? lightThread?.isScratch,
-        ...workspace,
-      }
-    : null;
+  const { mode, worktreePath, runtime } = workspace;
+  const gitProjectId = threadProjectId ?? rowProjectId ?? '';
+  const gitIsScratch = threadIsScratch ?? rowIsScratch;
+  // One object per change of its fields: the graph's hooks take it as a dependency.
+  const gitThread = useMemo(
+    () =>
+      effectiveThreadId
+        ? { projectId: gitProjectId, isScratch: gitIsScratch, mode, worktreePath, runtime }
+        : null,
+    [effectiveThreadId, gitProjectId, gitIsScratch, mode, worktreePath, runtime],
+  );
   const hasGitContext = !!projectModeId || canLoadGitHistory(gitThread);
   // The checkout is gone (missing-worktree-state): there is no history to read.
   const worktreeMissing = useWorktreeMissing(gitThread, effectiveThreadId);

@@ -46,12 +46,13 @@ import {
 import type { ParsedNode, ParsedWorkflow } from '../schema.js';
 import type {
   ActionResult,
+  MemberRequest,
   PipelineContext,
   RegressionProofOpts,
   ReviewOpts,
   SpawnAgentDefaults,
 } from './action-provider.js';
-import { approvalNode } from './approval.js';
+import { ApprovalRejectedError } from './approval.js';
 
 // ── Compile-time errors ─────────────────────────────────────
 
@@ -199,15 +200,9 @@ function buildEngineNode(
   };
   const when = yamlNode.when ? makePredicate(yamlNode.when, parsed.name) : undefined;
 
-  // Approval has its own helper that already wires WS + capture_response.
   if (yamlNode.approval) {
     return {
-      ...approvalNode<YamlPipelineContext>(yamlNode.id, {
-        message: (ctx) => render(yamlNode.approval!.message, scopeOf(ctx)),
-        captureResponse: yamlNode.approval.capture_response ?? false,
-        timeoutMs: yamlNode.approval.timeout_ms,
-        when,
-      }),
+      ...approvalEngineNode(yamlNode, yamlNode.approval, parsed, when),
       ...graphFields,
     };
   }
@@ -229,6 +224,102 @@ function buildEngineNode(
     },
     { when, retry: compileRetry(yamlNode, parsed, options), ...graphFields },
   );
+}
+
+/** What a gate's step outputs: `<gate>.json.answer` and `<gate>.json.comment` for later conditions. */
+function gateOutput(answer: 'approved' | 'rejected', comment: string | undefined): NodeOutput {
+  const text = comment?.trim() ? comment : null;
+  return { output: answer, json: { answer, comment: text } };
+}
+
+/**
+ * Whether `expression` reads the output of node `nodeId` (`<id>.json…`,
+ * `<id>.output…`, or with the id in backticks, as JSONata needs for an id
+ * with a hyphen). Node ids are `[a-z][a-z0-9-]*`: nothing to escape.
+ */
+function readsNode(expression: string, nodeId: string): boolean {
+  return new RegExp(`(?:^|[^a-z0-9_\`-])(?:${nodeId}|\`${nodeId}\`)\\.(?:json|output)\\b`).test(
+    expression,
+  );
+}
+
+/**
+ * An `approval` step (openspec factory-definition-and-measurement, D4): asks the
+ * host for a member's answer and outputs `{ answer, comment }`. A rejection
+ * goes on only when a later step's `when` reads this gate and holds for the
+ * rejection (that step handles it); otherwise it ends the run
+ * (`ApprovalRejectedError`), and the host recorded why.
+ */
+function approvalEngineNode(
+  yamlNode: ParsedNode,
+  approval: NonNullable<ParsedNode['approval']>,
+  parsed: ParsedWorkflow,
+  when: ((ctx: YamlPipelineContext) => Promise<boolean>) | undefined,
+): PipelineNode<YamlPipelineContext> {
+  const gateId = yamlNode.id;
+  const routes = parsed.nodes
+    .filter((other) => other.id !== gateId && other.when && readsNode(other.when, gateId))
+    .map((other) => makePredicate(other.when!, parsed.name));
+  const withAnswer = (ctx: YamlPipelineContext, output: NodeOutput): YamlPipelineContext => ({
+    ...ctx,
+    outputs: { ...ctx.outputs, [gateId]: output },
+  });
+  const routed = async (ctx: YamlPipelineContext, comment: string | null) => {
+    const rejected = withAnswer(ctx, gateOutput('rejected', comment ?? undefined));
+    for (const holds of routes) if (await holds(rejected)) return true;
+    return false;
+  };
+
+  return engineNode<YamlPipelineContext>(
+    gateId,
+    async (ctx, _signal, info) => {
+      const scoped = { ...ctx, execution: info };
+      ctx.progress.onStepProgress(gateId, {
+        status: 'running',
+        metadata: { workflowStatus: 'waiting_approval' },
+      });
+      const decision = await ctx.provider.requestApproval({
+        gateId,
+        message: render(approval.message, scopeOf(scoped)),
+        captureResponse: approval.capture_response,
+        timeoutMs: approval.timeout_ms,
+        visit: info?.iteration,
+        rejectionRouted: (comment) => routed(ctx, comment),
+      });
+      if (decision.decision === 'approve') {
+        ctx.progress.onStepProgress(gateId, { status: 'completed' });
+        return withAnswer(ctx, gateOutput('approved', decision.comment));
+      }
+      if (await routed(ctx, decision.reason)) {
+        ctx.progress.onStepProgress(gateId, { status: 'completed' });
+        return withAnswer(ctx, gateOutput('rejected', decision.reason));
+      }
+      ctx.progress.onStepProgress(gateId, { status: 'failed', error: decision.reason });
+      throw new ApprovalRejectedError(gateId, decision.reason);
+    },
+    { when },
+  );
+}
+
+/**
+ * The comments of the rejected gates a step handles: the gates it depends on
+ * or whose answer its `when` reads, rejected with a comment.
+ */
+function memberRequestsOf(
+  yamlNode: ParsedNode,
+  ctx: YamlPipelineContext,
+  parsed: ParsedWorkflow,
+): MemberRequest[] | undefined {
+  const requests = parsed.nodes.flatMap((gate): MemberRequest[] => {
+    if (!gate.approval || gate.id === yamlNode.id) return [];
+    const handles =
+      yamlNode.depends_on.includes(gate.id) ||
+      (yamlNode.when !== undefined && readsNode(yamlNode.when, gate.id));
+    const json = ctx.outputs[gate.id]?.json;
+    if (!handles || json?.answer !== 'rejected' || !isJsonString(json.comment)) return [];
+    return [{ gateId: gate.id, text: json.comment }];
+  });
+  return requests.length > 0 ? requests : undefined;
 }
 
 /** A YAML `loop` as an engine loop on the node. */
@@ -526,6 +617,7 @@ async function dispatch(
       disallowedTools: opts.denied_tools,
       defaults: flowDefaults(parsed),
       execution: ctx.execution,
+      memberRequests: memberRequestsOf(yamlNode, ctx, parsed),
     });
     if (!result.ok) throw new Error(`spawn_agent[${yamlNode.id}] failed: ${result.error}`);
 

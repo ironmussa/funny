@@ -127,4 +127,108 @@ export const FACTORY_OPERATIONS = [
       ...(value.flowName && { flowName: value.flowName }),
     }),
   }),
+  // project-orchestrator-tools (D8): what the thread implementing a run
+  // noticed outside its ticket. The run comes from the thread's row. Allowed
+  // from the thread's own sandbox, where most implementers run: the content is
+  // data, shown as another agent's report, and no gate reads it.
+  defineDataOperation({
+    name: 'data:factory_report_finding',
+    kind: 'factoryReportFinding',
+    scope: 'refs',
+    sandbox: 'allowed',
+    persistent: false,
+    // The kind and the sizes are checked by the service, with an answer the agent reads.
+    input: z.object({
+      threadId: id,
+      kind: text,
+      title: text,
+      detail: text,
+      paths: z.array(z.string()),
+    }),
+    output: returns<AgentToolAnswer<'data:factory_report_finding_response', { finding: Row }>>(),
+    toWire: (input) => {
+      const value: JsonFields = {
+        threadId: input.threadId,
+        kind: input.kind,
+        title: input.title,
+        paths: input.paths,
+      };
+      if (input.detail) value.detail = input.detail;
+      return value;
+    },
+    fromWire: (value) => ({
+      threadId: value.threadId,
+      kind: value.kind ?? '',
+      title: value.title ?? '',
+      detail: value.detail ?? '',
+      // proto3 drops an empty list.
+      paths: Array.isArray(value.paths) ? value.paths : [],
+    }),
+  }),
+  defineDataOperation({
+    name: 'data:factory_dismiss_finding',
+    kind: 'factoryDismissFinding',
+    scope: 'refs',
+    sandbox: 'never',
+    persistent: false,
+    input: z.object({ threadId: id, findingId: id, reason: text }),
+    output: returns<AgentToolAnswer<'data:factory_dismiss_finding_response', { finding: Row }>>(),
+    toWire: (input) => ({
+      threadId: input.threadId,
+      findingId: input.findingId,
+      reason: input.reason,
+    }),
+    fromWire: (value) => ({
+      threadId: value.threadId,
+      findingId: value.findingId,
+      reason: value.reason ?? '',
+    }),
+  }),
+  // project-orchestrator-tools (D7): the thread follows its owner's runs and
+  // the server wakes it with their events. Never from a sandbox runner.
+  defineDataOperation({
+    name: 'data:factory_subscribe',
+    kind: 'factorySubscribe',
+    scope: 'refs',
+    sandbox: 'never',
+    persistent: false,
+    // The bounds are checked by the service, with an answer the agent reads.
+    input: z.object({
+      threadId: id,
+      runIds: z.array(z.string()),
+      hours: z.number().nonnegative(),
+      wakes: z.number().int().nonnegative(),
+    }),
+    output:
+      returns<
+        AgentToolAnswer<
+          'data:factory_subscribe_response',
+          { runs: string | string[]; wakes: number; expiresAt: string; alreadyWaiting: Row[] }
+        >
+      >(),
+    toWire: (input) => {
+      const value: JsonFields = { threadId: input.threadId, runIds: input.runIds };
+      // proto3 reads a zero as absent: the defaults.
+      if (input.hours) value.hours = input.hours;
+      if (input.wakes) value.wakes = input.wakes;
+      return value;
+    },
+    fromWire: (value) => ({
+      threadId: value.threadId,
+      runIds: Array.isArray(value.runIds) ? value.runIds : [],
+      hours: value.hours ?? 0,
+      wakes: value.wakes ?? 0,
+    }),
+  }),
+  defineDataOperation({
+    name: 'data:factory_unsubscribe',
+    kind: 'factoryUnsubscribe',
+    scope: 'refs',
+    sandbox: 'never',
+    persistent: false,
+    input: threadCommand,
+    output: returns<AgentToolAnswer<'data:factory_unsubscribe_response', { ended: boolean }>>(),
+    toWire: sendInputThreadId,
+    fromWire: readThreadId,
+  }),
 ] as const;

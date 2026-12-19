@@ -232,6 +232,103 @@ describe('funny_factory_run', () => {
     expect(result.text).toContain('factory.stop (succeeded, asked by an agent in thread t-agent)');
   });
 
+  // openspec factory-definition-and-measurement, 4.8.
+  test('shows an open gate and says only a member answers it', async () => {
+    request.mockResolvedValue({
+      run: {
+        ...held,
+        state: 'reviewing',
+        currentStep: 'confirm-schema',
+        failureReason: 'waiting at gate confirm-schema: Approve the migration?',
+        risk: null,
+        awaitsApproval: false,
+        controls: ['stop'],
+        issueTitle: null,
+        flowName: null,
+        flowSteps: [],
+        startedAt: '2026-11-26T01:49:41Z',
+        admittedAt: null,
+        completedAt: null,
+        triage: null,
+        reviews: [],
+        threads: [],
+        history: [],
+        openGates: [
+          {
+            stepId: 'confirm-schema',
+            visit: '1',
+            message: 'Approve the migration?',
+            headSha: 'c2b585c51b2e99',
+            openedAt: '2026-11-26T02:00:00Z',
+            expiresAt: null,
+          },
+        ],
+      },
+    });
+    const result = await tool('funny_factory_run')({ runId: 'run-1' });
+    expect(result.text).toContain(
+      'gate confirm-schema open for c2b585c since 2026-11-26T02:00:00Z: Approve the migration?',
+    );
+    expect(result.text).toContain('only a member answers it, on the factory board');
+    expect(result.text).toContain('controls: stop');
+  });
+
+  // openspec project-orchestrator-tools, 4.4.
+  test("lists the run's findings, marked as another agent's report, and none when it has none", async () => {
+    const detail = {
+      ...held,
+      state: 'merged',
+      awaitsApproval: false,
+      issueTitle: null,
+      flowName: null,
+      flowSteps: [],
+      startedAt: '2026-11-26T01:49:41Z',
+      admittedAt: null,
+      completedAt: null,
+      triage: null,
+      reviews: [],
+      threads: [],
+      history: [],
+    };
+    request.mockResolvedValueOnce({
+      run: {
+        ...detail,
+        findings: [
+          {
+            id: 'f1',
+            kind: 'flaky-test',
+            title: 'Flaky login e2e',
+            detail: 'Fails 1 in 5',
+            paths: ['e2e/login.spec.ts'],
+            state: 'open',
+            issueNumber: null,
+            dismissReason: null,
+          },
+          {
+            id: 'f2',
+            kind: 'bug',
+            title: 'Null deref',
+            detail: '',
+            paths: [],
+            state: 'issue_opened',
+            issueNumber: 91,
+            dismissReason: null,
+          },
+        ],
+      },
+    });
+    const withFindings = await tool('funny_factory_run')({ runId: 'run-1' });
+    expect(withFindings.text).toContain("findings (reported by the run's implementing agent):");
+    expect(withFindings.text).toContain('finding f1 — flaky-test — open');
+    expect(withFindings.text).toContain('paths: e2e/login.spec.ts');
+    expect(withFindings.text).toMatch(/<<<finding f1 by another agent nonce=[0-9a-f]+/);
+    expect(withFindings.text).toContain('finding f2 — bug — became #91');
+
+    request.mockResolvedValueOnce({ run: { ...detail, findings: [] } });
+    const none = await tool('funny_factory_run')({ runId: 'run-1' });
+    expect(none.text).not.toContain('findings');
+  });
+
   test('a run of another factory is an error the agent can read', async () => {
     request.mockResolvedValue({ error: 'not-found', message: 'Run not found.' });
     expect(await tool('funny_factory_run')({ runId: 'nope' })).toEqual({

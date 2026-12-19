@@ -103,8 +103,13 @@ Each writable flow step may declare:
   - **Claude:** enforces any host allow-list via the SDK OS sandbox (`strictAllowlist: true`) while keeping the checkout writable.
   - **Codex:** enforces an empty list (`[]`) via `network_access=false`; non-empty host lists fail closed.
   - **Other providers / older runners:** fail closed and refuse to start the step rather than running with open network access.
+  - **A refused connection** shows on the run: when the step ends, the factory reads the hosts the Claude sandbox refused its commands (the `<sandbox_violations>` block Claude Code adds to a command's result) and records them on the step (`refusedHosts`). The run panel's Flow tab and `funny_factory_run` name them, and a failed step's reason ends with them.
 
 Read-only stages (`triage`, `review`, `sentinel`, `scorer`, etc.) always run with no project secrets and no network; declaring `stages.<role>.secrets` or `stages.<role>.network` fails validation.
+
+## Findings of the implementing agent
+
+Every implementing step's agent is told to report what it notices outside its task with `funny_factory_report_finding` instead of fixing it. A flow does not configure this, and a finding never changes its run: no gate reads one, and a run with open findings merges as it would without them. A member dismisses one on the board, or an orchestrator thread opens an issue from it (`funny_issue_create` with `findingId`).
 
 ## Security
 

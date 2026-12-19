@@ -29,6 +29,10 @@ import {
   type FactoryRunReason,
   type FactoryRunState,
   FACTORY_RUN_SLOT_STATES,
+  gateOpenReason,
+  gateRejectedReason,
+  gateTimedOutReason,
+  isFactoryRunAtGate,
 } from '../contracts/factory-run-vocabulary.js';
 
 const sorted = (states: readonly FactoryRunState[]) => [...states].sort();
@@ -288,4 +292,70 @@ describe('isFactoryRunInDelivery', () => {
       expect(isFactoryRunInDelivery({ state, failureReason: null, prUrl: pr })).toBe(false);
     }
   });
+});
+
+describe('declared gates (openspec factory-definition-and-measurement, 4.4)', () => {
+  test.each<[FactoryRunReason, string]>([
+    [
+      gateOpenReason('confirm-schema', 'Approve the migration?'),
+      'waiting at gate confirm-schema: Approve the migration?',
+    ],
+    [
+      gateRejectedReason('confirm-schema', 'Keep the old column'),
+      'gate confirm-schema rejected: Keep the old column',
+    ],
+    [gateRejectedReason('confirm-schema', null), 'gate confirm-schema rejected'],
+    [gateTimedOutReason('confirm-schema'), 'gate confirm-schema timed out'],
+  ])('%j is stored as %j and read back', (reason, text) => {
+    expect(encodeFactoryRunReason(reason)).toBe(text);
+    expect(decodeFactoryRunReason(text)).toEqual(reason);
+  });
+
+  test('a message or comment over several lines, or naming a CI verdict, stays the gate’s', () => {
+    const message = `Check the plan:\n- ${CI_BLOCKED_REASON}\n- then approve`;
+    const text = encodeFactoryRunReason(gateOpenReason('plan', message));
+    expect(decodeFactoryRunReason(text)).toEqual(gateOpenReason('plan', message));
+  });
+
+  test('a blank comment is no comment', () => {
+    expect(gateRejectedReason('plan', '   ')).toEqual({
+      kind: 'gate-rejected',
+      step: 'plan',
+      comment: null,
+    });
+  });
+
+  const open = encodeFactoryRunReason(gateOpenReason('plan', 'Go on?'));
+
+  test('a run in flight at an open gate offers stop alone: the answer is no run control', () => {
+    const run = { state: 'reviewing' as const, failureReason: open, prUrl: null, risk: null };
+    expect(isFactoryRunAtGate(run)).toBe(true);
+    expect(offeredFactoryRunControls(run, { replacement: null })).toEqual(['stop']);
+  });
+
+  test('a parked run is not at a gate, even with a stale gate reason', () => {
+    expect(isFactoryRunAtGate({ state: 'waiting_human', failureReason: open })).toBe(false);
+  });
+
+  test.each([
+    encodeFactoryRunReason(gateRejectedReason('plan', 'No')),
+    encodeFactoryRunReason(gateTimedOutReason('plan')),
+  ])(
+    'a run parked by its gate (%s) offers retry and hold, and is not delivery',
+    (failureReason) => {
+      const run = {
+        state: 'waiting_human' as const,
+        failureReason,
+        prUrl: 'https://github.com/o/r/pull/3',
+        risk: null,
+      };
+      expect(offeredFactoryRunControls(run, { replacement: null })).toEqual([
+        'retry',
+        'stop',
+        'hold',
+      ]);
+      expect(isFactoryRunInDelivery(run)).toBe(false);
+      expect(isFactoryRunAtGate(run)).toBe(false);
+    },
+  );
 });

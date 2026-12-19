@@ -24,7 +24,6 @@ import {
 } from '@funny/core/github-app';
 import { errAsync, okAsync, ResultAsync } from 'neverthrow';
 
-import { isString } from '../../../lib/value-guards.js';
 import type {
   FactoryIssueText,
   FactoryPullRequestFound,
@@ -32,6 +31,7 @@ import type {
 } from '../host/index.js';
 import { createFactoryBranchReads } from './factory-branch-reads.js';
 import { createDurabilityReads } from './factory-durability-reads.js';
+import { authorRoleOf, createFactoryIssueWrites, labelNames } from './factory-issue-writes.js';
 import { createFactoryLanePicks } from './factory-lane-picks.js';
 import { createFactoryLaneReportReads } from './factory-lane-report-reads.js';
 
@@ -48,13 +48,6 @@ export interface RepoIssue {
   updatedAt?: string;
   /** The issue's label names. */
   labels?: string[];
-}
-
-/** Label names from GitHub's issue payload, which lists labels as objects or strings. */
-export function labelNames(labels: Array<string | { name?: string }> | undefined): string[] {
-  return (labels ?? [])
-    .map((l) => (isString(l) ? l : (l.name ?? '')))
-    .filter((name) => name.length > 0);
 }
 
 export interface FactoryRepoReadCache {
@@ -192,20 +185,32 @@ export function createFactoryRepoReads(
     issueText(issueNumber: number): ResultAsync<FactoryIssueText, GithubCallError> {
       const base = `/repos/${repo}/issues/${issueNumber}`;
       return github
-        .json<{ title: string; body?: string | null }>(repo, 'GET', base)
+        .json<{
+          title: string;
+          body?: string | null;
+          user?: { login?: string } | null;
+          author_association?: string | null;
+        }>(repo, 'GET', base)
         .andThen((issue) =>
           github
-            .json<Array<{ body?: string | null; user?: { login?: string } | null }>>(
-              repo,
-              'GET',
-              `${base}/comments?per_page=100`,
-            )
+            .json<
+              Array<{
+                body?: string | null;
+                user?: { login?: string } | null;
+                author_association?: string | null;
+              }>
+            >(repo, 'GET', `${base}/comments?per_page=100`)
             .map((comments) => ({
               title: issue.title,
               body: issue.body ?? '',
+              author: {
+                login: issue.user?.login ?? 'unknown',
+                role: authorRoleOf(issue.author_association),
+              },
               comments: comments.map((comment) => ({
                 author: comment.user?.login ?? 'unknown',
                 body: comment.body ?? '',
+                role: authorRoleOf(comment.author_association),
               })),
             })),
         );
@@ -233,6 +238,7 @@ export function createFactoryRepoReads(
     ...createFactoryBranchReads(repo, github, mergeTarget),
     ...createFactoryLanePicks(repo, github),
     ...createFactoryLaneReportReads(repo, github),
+    ...createFactoryIssueWrites(repo, github),
 
     /** The commit a branch is at, and the verdict of its checks. */
     branchState(branch: string): ResultAsync<{ sha: string; ci: CiState }, GithubCallError> {

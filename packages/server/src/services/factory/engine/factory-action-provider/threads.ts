@@ -27,6 +27,7 @@ import {
   DEFAULT_STEP_TIMEOUT_MS,
   noCheckpoint,
   outcomeResult,
+  firstPrompted,
   prompted,
   refused,
   STEP_CHECKPOINT,
@@ -67,6 +68,39 @@ function applyStageNetworkPolicy(
   return null;
 }
 
+/**
+ * A step whose stage declares `network.allow`: the hosts the sandbox refused
+ * its commands are recorded on its step options (the run shows them), and a
+ * failed step's error names them, since the refusal is often why it failed.
+ */
+async function withRefusedHosts(
+  deps: {
+    threads: Pick<ThreadCapabilities['threads'], 'refusedHosts'>;
+    record: Pick<ThreadCapabilities['record'], 'noteRefusedHosts'>;
+    stages: ActionCore['flow']['stages'];
+    runId: string;
+  },
+  result: ActionResult,
+  step: { stepId: string; threadId: string; since: string },
+): Promise<ActionResult> {
+  const read = deps.threads.refusedHosts;
+  if (!deps.stages?.[step.stepId]?.network || !read) return result;
+  const hosts = await read(step.threadId, step.since);
+  if (hosts.length === 0) return result;
+  await deps.record.noteRefusedHosts(step.stepId, step.threadId, hosts);
+  log.info('Issue factory step had connections refused by its network policy', {
+    namespace: 'factory',
+    runId: deps.runId,
+    step: step.stepId,
+    hosts,
+  });
+  if (result.ok) return result;
+  return {
+    ...result,
+    error: `${result.error ?? 'The step failed.'} The sandbox refused connections to ${hosts.join(', ')} (not in the stage's network.allow).`,
+  };
+}
+
 /** What the held implement thread of a preparing run uses of its step. */
 interface HeldThreadDeps {
   threads: ThreadCapabilities['threads'];
@@ -80,6 +114,8 @@ interface HeldThreadDeps {
     opts: SpawnAgentOpts,
     options: ResolvedStepOptions,
     checkpoint?: Checkpoint,
+    /** The thread's first message (a held thread): the findings instruction goes with it. */
+    starts?: boolean,
   ) => Promise<StepThread | ActionResult>;
 }
 
@@ -110,7 +146,8 @@ function heldThreadsOf(deps: HeldThreadDeps) {
       adopt: deps.recordThread,
       start: () =>
         threads.continuation
-          ? deps.followUp(threads.continuation, threadId, opts, options, checkpoint)
+          ? // The held thread's first message: the step's prompt, as its launch would have sent it.
+            deps.followUp(threads.continuation, threadId, opts, options, checkpoint, true)
           : Promise.resolve({ ok: false, error: 'The agent could not start: no follow-ups.' }),
     });
   return {
@@ -171,7 +208,8 @@ function launchBody(
     mode: scope.mode,
     ...base,
     source: 'factory',
-    prompt: prompted(opts),
+    // A step on its own (read-only) thread implements nothing: it reports no finding.
+    prompt: own ? prompted(opts) : firstPrompted(opts),
     ...stepAgentBody(options),
   };
   // A step on its own thread may only read: the runner holds it to that
@@ -247,6 +285,7 @@ export function createStepThreads(
     opts: SpawnAgentOpts,
     options: ResolvedStepOptions,
     checkpoint: Checkpoint = noCheckpoint,
+    starts = false,
   ): Promise<StepThread | ActionResult> {
     const since = core.state.pendingLaunch;
     core.state.pendingLaunch = null;
@@ -261,7 +300,8 @@ export function createStepThreads(
     const sentAt = new Date().toISOString();
     await checkpoint({ phase: 'following-up', threadId: first, since: sentAt, before });
     await record.write({ launchStartedAt: sentAt });
-    const sent = await continuation.followUp(first, prompted(opts), stepAgentBody(options));
+    const prompt = starts ? firstPrompted(opts) : prompted(opts);
+    const sent = await continuation.followUp(first, prompt, stepAgentBody(options));
     if (sent.isErr()) {
       await record.write({ launchStartedAt: null });
       return { ok: false, error: `The agent could not continue: ${sent.error}` };
@@ -441,6 +481,7 @@ export function createStepThreads(
 
   /** An agent step: a thread on the enabler's runner (the first, or a follow-up on it). */
   async function agentStep(opts: SpawnAgentOpts): Promise<ActionResult> {
+    const startedAt = new Date().toISOString();
     const index = core.state.agentSteps++;
     const options = await optionsOf(opts, index);
     const step = record.legacyReplay
@@ -456,7 +497,11 @@ export function createStepThreads(
     }
     const outcome = await threads.wait(step.threadId, signal, step.after);
     const resent = await resendAfterLostSession(step, outcome, opts, options);
-    const result = outcomeResult(step.threadId, resent ?? outcome);
+    const result = await withRefusedHosts(
+      { threads, record, stages: core.flow.stages, runId: scope.runId },
+      outcomeResult(step.threadId, resent ?? outcome),
+      { stepId: options.stepId, threadId: step.threadId, since: startedAt },
+    );
     // The agent's fix is done: the run is back on its pull request (proof, CI,
     // review), not `fixing` until CI next writes a state. The board kept such a
     // run in Implementing as "Fixing CI" through its proof and integration (#619).

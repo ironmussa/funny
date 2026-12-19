@@ -3455,6 +3455,76 @@ const migrations: Migration[] = [
       await ctx().addColumn('threads', 'tool_policy', 'TEXT');
     },
   },
+  {
+    // Openspec project-orchestrator-tools (D8): what a run's implementing
+    // agent noticed outside its ticket. No gate reads it.
+    name: '190_factory_run_findings',
+    async up() {
+      await ctx().exec(sql`
+        CREATE TABLE IF NOT EXISTS factory_run_findings (
+          id TEXT PRIMARY KEY,
+          run_id TEXT NOT NULL REFERENCES factory_runs(id) ON DELETE CASCADE,
+          factory_id TEXT NOT NULL REFERENCES factory_settings(id) ON DELETE CASCADE,
+          thread_id TEXT NOT NULL,
+          kind TEXT NOT NULL,
+          title TEXT NOT NULL,
+          detail TEXT NOT NULL DEFAULT '',
+          paths TEXT NOT NULL DEFAULT '[]',
+          state TEXT NOT NULL DEFAULT 'open',
+          issue_number INTEGER,
+          claimed_at TEXT,
+          dismiss_reason TEXT,
+          dismissed_by TEXT,
+          created_at TEXT NOT NULL,
+          updated_at TEXT NOT NULL
+        )
+      `);
+      await ctx().exec(sql`
+        CREATE INDEX IF NOT EXISTS factory_run_findings_run
+        ON factory_run_findings (run_id, created_at)
+      `);
+      await ctx().exec(sql`
+        CREATE INDEX IF NOT EXISTS factory_run_findings_factory
+        ON factory_run_findings (factory_id, created_at)
+      `);
+    },
+  },
+  {
+    // Openspec project-orchestrator-tools (D7): a thread's subscription to
+    // its owner's factory runs, read by the watcher's tick.
+    name: '191_factory_run_wakes',
+    async up() {
+      await ctx().exec(sql`
+        CREATE TABLE IF NOT EXISTS factory_run_wakes (
+          thread_id TEXT PRIMARY KEY,
+          user_id TEXT NOT NULL,
+          project_id TEXT NOT NULL,
+          factory_id TEXT NOT NULL REFERENCES factory_settings(id) ON DELETE CASCADE,
+          run_ids TEXT,
+          cursor TEXT NOT NULL,
+          seen TEXT NOT NULL DEFAULT '{}',
+          wakes_left INTEGER NOT NULL,
+          expires_at TEXT NOT NULL,
+          created_at TEXT NOT NULL
+        )
+      `);
+      await ctx().exec(sql`
+        CREATE INDEX IF NOT EXISTS factory_run_wakes_factory
+        ON factory_run_wakes (factory_id)
+      `);
+    },
+  },
+  {
+    // board-artifacts: a board artifact is edited in place; each accepted edit
+    // bumps `version` (compare-and-set) and stores its summary in `last_edit`,
+    // which the canvas animates. Forms stay at version 1 with no edit. (Written
+    // as 190 on its branch; it was left out when that number was taken.)
+    name: '192_artifacts_version',
+    async up() {
+      await ctx().addColumn('artifacts', 'version', 'INTEGER NOT NULL', '1');
+      await ctx().addColumn('artifacts', 'last_edit', 'TEXT');
+    },
+  },
 ];
 
 /**

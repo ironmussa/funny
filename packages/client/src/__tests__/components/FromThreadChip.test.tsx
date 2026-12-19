@@ -4,7 +4,12 @@
  */
 import { describe, expect, test, mock } from 'bun:test';
 
-import { threadAuthor, threadOfAuthor } from '@funny/shared/contracts/thread-messages';
+import {
+  deliveryAuthor,
+  FACTORY_AUTHOR,
+  threadAuthor,
+  threadOfAuthor,
+} from '@funny/shared/contracts/thread-messages';
 import { render, screen } from '@testing-library/react';
 import { MemoryRouter } from 'react-router-dom';
 
@@ -19,7 +24,7 @@ mock.module('react-i18next', () => ({
   }),
 }));
 
-import { FromThreadChip } from '@/components/thread/FromThreadChip';
+import { FromFactoryChip, FromThreadChip } from '@/components/thread/FromThreadChip';
 
 describe('thread author marker', () => {
   test('round-trips a thread id and ignores any other author', () => {
@@ -51,5 +56,19 @@ describe('FromThreadChip', () => {
     const chip = screen.getByTestId('from-thread-chip-gone');
     expect(chip.textContent).toBe('From thread Old thread');
     expect(chip.getAttribute('href')).toBeNull();
+  });
+});
+
+// openspec project-orchestrator-tools, 5.4: the factory's wake is the factory's, not a thread's.
+describe("the factory's wake", () => {
+  test('is saved with the factory author, never as a thread', () => {
+    expect(deliveryAuthor({ fromThreadId: 't1', source: 'factory' })).toBe(FACTORY_AUTHOR);
+    expect(threadOfAuthor(FACTORY_AUTHOR)).toBeNull();
+    expect(deliveryAuthor({ fromThreadId: 't1' })).toBe(threadAuthor('t1'));
+  });
+
+  test('is shown as from the factory', () => {
+    render(<FromFactoryChip />);
+    expect(screen.getByTestId('message-from-factory')).toHaveTextContent('From the factory');
   });
 });

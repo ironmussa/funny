@@ -8,11 +8,20 @@
  * in a factory flow (openspec factory-definition-and-measurement, tasks 4.3,
  * 4.4, 4.6). Opens an idempotent row in `factory_gate_answers`, waits until a
  * member settles it from the browser (or it times out / the run is stopped),
- * and returns the `ApprovalDecision` so downstream `when` expressions can read
- * `<node>.output.decision` and `<node>.output.comment`.
+ * and returns the `ApprovalDecision`; the flow's compiler makes it the step's
+ * output, `<step>.json.answer` (`approved` | `rejected`) and
+ * `<step>.json.comment`, for later conditions. A rejection no later step
+ * handles, or a gate nobody answered in time, parks the run for a person with
+ * the gate's reason (the member's comment).
  */
 
 import type { FactoryGateAnswer } from '@funny/shared/contracts/factory-gates';
+import {
+  encodeFactoryRunReason,
+  gateOpenReason,
+  gateRejectedReason,
+  gateTimedOutReason,
+} from '@funny/shared/contracts/factory-run-vocabulary';
 import {
   ApprovalTimeoutError,
   type ApprovalDecision,
@@ -31,7 +40,7 @@ function toDecision(gate: FactoryGateAnswer, timeoutMs: number | undefined): App
   if (gate.state === 'timed_out') {
     throw new ApprovalTimeoutError(gate.stepId, timeoutMs ?? 0);
   }
-  return { decision: 'reject', reason: gate.comment ?? 'Rejected at approval gate' };
+  return { decision: 'reject', reason: gate.comment ?? '' };
 }
 
 function sleepWithAbort(ms: number, signal: AbortSignal): Promise<void> {
@@ -54,6 +63,18 @@ export interface ApprovalGateHandlerDeps {
   getHeadSha?: () => Promise<string | null>;
   pollIntervalMs?: number;
   now?: () => number;
+  /**
+   * Write the run's reason while it stays in its step: the open gate's
+   * (`gate`, so the board and the agent tools see what it waits for), then
+   * null once the gate is answered.
+   */
+  note?: (failureReason: string | null) => Promise<void>;
+  /**
+   * Park the run for a person with this reason: a rejection no later step
+   * handles, or a gate nobody answered in time. The flow then ends, and the
+   * run keeps the reason (its settlement is `parked-by-step`).
+   */
+  park?: (failureReason: string) => Promise<void>;
 }
 
 export function createApprovalGateHandler(
@@ -85,17 +106,35 @@ export function createApprovalGateHandler(
     const opened = await gates.open({
       runId: core.scope.runId,
       stepId: opts.gateId,
-      visit: '1',
+      // A loop back to the gate asks again: each visit is its own answer.
+      visit: String(opts.visit ?? 1),
       message: opts.message,
       headSha,
       expiresAt,
     });
     if (opened.isErr()) return { decision: 'reject', reason: opened.error.message };
 
+    const note = deps.note ?? (async () => {});
+    const park = deps.park ?? (async () => {});
+    if (opened.value.state === 'open') {
+      await note(encodeFactoryRunReason(gateOpenReason(opts.gateId, opened.value.message)));
+    }
     const settled = await waitUntilSettled(opened.value);
     if (!settled) {
       return { decision: 'reject', reason: 'Run stopped while awaiting gate approval' };
     }
+    if (settled.state === 'timed_out') {
+      await park(encodeFactoryRunReason(gateTimedOutReason(opts.gateId)));
+      return toDecision(settled, opts.timeoutMs);
+    }
+    if (settled.state === 'rejected') {
+      const routed = opts.rejectionRouted ? await opts.rejectionRouted(settled.comment) : false;
+      if (!routed) {
+        await park(encodeFactoryRunReason(gateRejectedReason(opts.gateId, settled.comment)));
+        return toDecision(settled, opts.timeoutMs);
+      }
+    }
+    await note(null);
     return toDecision(settled, opts.timeoutMs);
   }
 

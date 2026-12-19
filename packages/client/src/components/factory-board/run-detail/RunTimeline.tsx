@@ -53,7 +53,9 @@ export function RunTimeline({ run }: { run: FactoryQueueRun }) {
   const delivered = factoryRunDeliveryStatus(run, laneInDelivery);
   const entries = stepTimeline(run, now);
   const untimed = untimedSteps(run);
-  if (entries.length === 0 && untimed.length === 0) return null;
+  if (entries.length === 0 && untimed.length === 0 && refusedConnections(run).length === 0) {
+    return null;
+  }
   const statuses: Record<FactoryStepTimingStatus, string> = {
     running: t('factoryRunDetail.timeline.running', 'running'),
     succeeded: t('factoryRunDetail.timeline.succeeded', 'done'),
@@ -129,6 +131,32 @@ export function RunTimeline({ run }: { run: FactoryQueueRun }) {
           )}
         </li>
       )}
+      {refusedConnections(run).map((refused) => (
+        <li
+          key={`refused-${refused.stepId}`}
+          className="text-status-warning"
+          data-testid={`factory-run-detail-refused-${refused.stepId}`}
+        >
+          {t(
+            'factoryRunDetail.timeline.refusedHosts',
+            '{{step}}: the sandbox refused connections to {{hosts}} (not in its network.allow)',
+            { step: refused.stepId, hosts: refused.hosts.join(', ') },
+          )}
+        </li>
+      ))}
     </ol>
   );
+}
+
+/**
+ * The hosts the sandbox refused each step's commands under its stage's
+ * `network.allow` (openspec factory-definition-and-measurement, D3), the
+ * newest record of each step.
+ */
+function refusedConnections(run: FactoryQueueRun): { stepId: string; hosts: string[] }[] {
+  const byStep = new Map<string, string[]>();
+  for (const step of run.stepOptions) {
+    if (step.refusedHosts?.length) byStep.set(step.stepId, step.refusedHosts);
+  }
+  return [...byStep].map(([stepId, hosts]) => ({ stepId, hosts }));
 }

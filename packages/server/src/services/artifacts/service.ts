@@ -50,6 +50,8 @@ export type ArtifactError =
   | { kind: 'invalid'; message: string }
   /** A limit of the artifact was reached. */
   | { kind: 'limit'; message: string }
+  /** A board changed under the write more than once (compare-and-set lost twice). */
+  | { kind: 'conflict'; message: string }
   | { kind: 'storage'; message: string };
 
 type ArtifactRow = typeof artifacts.$inferSelect;
@@ -103,9 +105,37 @@ const toLinkInfo = (row: LinkRow, answered: number): ArtifactLinkInfo => ({
   answered,
 });
 
+/** Boards have no form content, links or answers (openspec board-artifacts). */
+const notAForm = (): ArtifactError => ({
+  kind: 'invalid',
+  message: 'A board has no links or answers; open it from its thread',
+});
+
 function contentOf(row: ArtifactRow): ResultAsync<FormContent, ArtifactError> {
+  if (row.type !== 'form') return errAsync(notAForm());
   const parsed = parseStoredJson(formContentSchema, row.content, `artifact ${row.id}`);
   return parsed.ok ? okAsync(parsed.value) : errAsync({ kind: 'storage', message: parsed.error });
+}
+
+const boardInfo = (row: ArtifactRow): ArtifactInfo => ({
+  id: row.id,
+  type: 'board',
+  title: row.title,
+  projectId: row.projectId ?? undefined,
+  threadId: row.threadId ?? undefined,
+  createdAt: row.createdAt,
+  questionCount: 0,
+  version: row.version,
+  links: [],
+});
+
+/** Any artifact as listed: a board without parsing its document, a form with its question count. */
+function infoOf(
+  row: ArtifactRow,
+  links: ArtifactLinkInfo[],
+): ResultAsync<ArtifactInfo, ArtifactError> {
+  if (row.type === 'board') return okAsync(boardInfo(row));
+  return contentOf(row).map((content) => toInfo(row, content, links));
 }
 
 const toInfo = (
@@ -203,6 +233,8 @@ export function createArtifactService(overrides: Partial<ArtifactDeps> = {}) {
         title: content.title,
         content: JSON.stringify(content),
         createdAt: now.toISOString(),
+        version: 1,
+        lastEdit: null,
       };
       const link = newLink(row.id, input.linkLabel, now);
       return stored(
@@ -240,11 +272,7 @@ export function createArtifactService(overrides: Partial<ArtifactDeps> = {}) {
         return { rows, links: await linksOf(rows.map((row) => row.id)) };
       })(),
     ).andThen(({ rows, links }) =>
-      ResultAsync.combine(
-        rows.map((row) =>
-          contentOf(row).map((content) => toInfo(row, content, links.get(row.id) ?? [])),
-        ),
-      ),
+      ResultAsync.combine(rows.map((row) => infoOf(row, links.get(row.id) ?? []))),
     );
   }
 
@@ -279,8 +307,14 @@ export function createArtifactService(overrides: Partial<ArtifactDeps> = {}) {
     label?: string,
   ): ResultAsync<CreatedArtifactLink, ArtifactError> {
     return ownedArtifact(userId, id).andThen((row) =>
-      stored(
-        db.select({ links: count() }).from(artifactLinks).where(eq(artifactLinks.artifactId, id)),
+      (row.type === 'form'
+        ? stored(
+            db
+              .select({ links: count() })
+              .from(artifactLinks)
+              .where(eq(artifactLinks.artifactId, id)),
+          )
+        : errAsync<{ links: number }[], ArtifactError>(notAForm())
       ).andThen(([counted]) => {
         if (Number(counted?.links ?? 0) >= ARTIFACT_MAX_LINKS) {
           return errAsync<CreatedArtifactLink, ArtifactError>({

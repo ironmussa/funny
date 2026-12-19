@@ -12,6 +12,7 @@ Giving the agent the board's controls as they are would also give it the merge a
   - `funny_factory_runs` lists the thread owner's factory runs in the thread's project: issue number, pull request, state, why a run waits, its risk class and whether its head commit is approved.
   - `funny_factory_control` retries or stops one run, as the thread owner, through the same use case as the board. It needs the owner's `steer` on the project, is audited and shown in the owner's activities, and records the thread that asked.
   - `funny_factory_request_approval` asks the member to approve merging a held high-risk change. It never approves.
+  - Added later by `project-orchestrator-tools`: `funny_factory_subscribe` / `funny_factory_unsubscribe` (the run wake), `funny_factory_dismiss_finding`, and `funny_factory_report_finding` (listed only to a run's implementing thread).
 - A merge approval request is a server record bound to one run and one commit. It appears as a card in the thread that asked and on the run's card on the board, with facts the server computed (commit, size, risk reasons, pull request link), never text the agent wrote.
 - The member answers the card with their own browser session, through the existing `factory.approveMerge`. Nothing sent over the runner's data channel or the MCP server counts as an approval.
 - `factory.approveMerge` takes the commit the member saw (`expectedSha`) and refuses when the run's held commit is another one. The board sends it too.

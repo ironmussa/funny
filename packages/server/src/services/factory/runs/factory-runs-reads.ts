@@ -393,5 +393,31 @@ export function runReadOperations() {
         storage,
       ).map((rows) => rows.map(toView).filter((run) => run.threadIds.includes(threadId)));
     },
+
+    byImplementingThread,
   };
+}
+
+/**
+ * The run whose implementing agent's threads (`threadIds`) include
+ * `threadId`, in any state, or null. Never a role thread's run (triage,
+ * review and the other roles are not in `threadIds`).
+ */
+function byImplementingThread(
+  threadId: string,
+): ResultAsync<FactoryRunView | null, FactoryRunsError> {
+  return ResultAsync.fromPromise(
+    db
+      .select()
+      .from(factoryRuns)
+      // Narrowed in SQL (thread_ids is a JSON array); the exact match is below.
+      .where(like(factoryRuns.threadIds, `%${JSON.stringify(threadId)}%`)),
+    storage,
+  ).map(
+    (rows) =>
+      rows
+        .map(toView)
+        .filter((run) => run.threadIds.includes(threadId))
+        .sort((a, b) => b.startedAt.localeCompare(a.startedAt))[0] ?? null,
+  );
 }

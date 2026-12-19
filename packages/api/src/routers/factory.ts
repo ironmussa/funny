@@ -25,6 +25,10 @@ import {
   startBenchmarkSuiteInput,
 } from '@funny/shared/contracts/factory-benchmarks';
 import { dropFactoryOverrideInput } from '@funny/shared/contracts/factory-definition';
+import {
+  dismissFindingSchema,
+  factoryFindingsInput,
+} from '@funny/shared/contracts/factory-findings';
 import { answerFactoryGateInput } from '@funny/shared/contracts/factory-gates';
 import { setFactoryLaneBranchesInput } from '@funny/shared/contracts/factory-lane-branches';
 import {
@@ -32,6 +36,10 @@ import {
   factoryOutcomesInputSchema,
   outcomesSelectionOf,
 } from '@funny/shared/contracts/factory-outcomes';
+import {
+  factoryRunsSince,
+  factoryRunsSinceInput,
+} from '@funny/shared/contracts/factory-runs-version';
 
 import { unwrap } from '../failure.js';
 import { projectProcedure, protectedProcedure, router } from '../trpc.js';
@@ -66,6 +74,16 @@ export const factoryRouter = router({
     .query(async ({ ctx, input }) =>
       unwrap(await ctx.ports.factory.runs(ctx.userId, input.projectId)),
     ),
+  // The same list, answered without its runs when it is still the caller's
+  // `version` (the board's poll; `runs` stays for clients that predate it).
+  runsSince: projectProcedure('view')
+    .input(factoryRunsSinceInput)
+    .query(async ({ ctx, input }) =>
+      factoryRunsSince(
+        unwrap(await ctx.ports.factory.runs(ctx.userId, input.projectId)),
+        input.version,
+      ),
+    ),
   outcomes: projectProcedure('view')
     .input(factoryOutcomesInputSchema)
     .query(async ({ ctx, input }) =>
@@ -95,6 +113,18 @@ export const factoryRouter = router({
     .input(answerFactoryGateInput)
     .mutation(async ({ ctx, input }) =>
       unwrap(await ctx.ports.factory.answerGate(ctx.userId, input)),
+    ),
+  // What the run's implementing agent noticed outside its ticket (openspec
+  // project-orchestrator-tools). Dismissing one changes no run.
+  findings: projectProcedure('view')
+    .input(factoryFindingsInput)
+    .query(async ({ ctx, input }) =>
+      unwrap(await ctx.ports.factory.findings(ctx.userId, input.projectId, input.runId)),
+    ),
+  dismissFinding: projectProcedure('steer', CONTROL_FORBIDDEN)
+    .input(dismissFindingSchema)
+    .mutation(async ({ ctx, input }) =>
+      unwrap(await ctx.ports.factory.dismissFinding(ctx.userId, input)),
     ),
   listBenchmarkRuns: projectProcedure('view')
     .input(factoryProjectInput)

@@ -6,9 +6,11 @@ export { detectReadOnlySandboxMode, type ReadOnlySandboxMode } from './read-only
 export {
   canEnforceNetworkPolicy,
   codexNetworkPolicyOverrides,
+  refusedConnectionsIn,
   writableNetworkSandboxSettings,
   type AgentNetworkPolicy,
   type NetworkPolicySupport,
+  type RefusedConnection,
 } from './network-policy.js';
 export { CHECK_TOOL, checkRedirectReason } from './check-redirect.js';
 export { CodexProcess } from './codex-process.js';

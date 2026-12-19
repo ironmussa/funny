@@ -32,6 +32,7 @@ import { okAsync, ResultAsync } from 'neverthrow';
 
 import { db } from '../../../db/index.js';
 import { factoryRuns } from '../../../db/schema.js';
+import { noticeFactoryChange } from '../notices/index.js';
 import { recordRunCost } from './factory-run-cost.js';
 import { mergeApprovalOperations } from './factory-runs-approvals.js';
 import {
@@ -106,9 +107,10 @@ export function createFactoryRunsRepository(
       lane: input.lane ?? null,
       ...triggerFieldsOf(input),
     });
-    return ResultAsync.fromPromise(db.insert(factoryRuns).values(row), storage).map(() =>
-      toView(row),
-    );
+    return ResultAsync.fromPromise(db.insert(factoryRuns).values(row), storage).map(() => {
+      noticeFactoryChange({ factoryId: input.factoryId, runId: row.id, kind: 'run' });
+      return toView(row);
+    });
   };
 
   return {
@@ -272,9 +274,13 @@ export function createFactoryRunsRepository(
           .update(factoryRuns)
           .set({ failureReason: waiting ? RUNNER_INTERRUPTED_WAIT : null })
           .where(where)
-          .returning({ id: factoryRuns.id }),
+          .returning({ id: factoryRuns.id, factoryId: factoryRuns.factoryId }),
         storage,
-      ).map((rows) => rows.length > 0);
+      ).map((rows) => {
+        if (rows.length > 0)
+          noticeFactoryChange({ factoryId: rows[0].factoryId, runId, kind: 'run' });
+        return rows.length > 0;
+      });
     },
 
     /**
@@ -304,9 +310,13 @@ export function createFactoryRunsRepository(
             failureReason: wait ? encodeFactoryRunReason(accountLimitReason(wait.resetsAt)) : null,
           })
           .where(where)
-          .returning({ id: factoryRuns.id }),
+          .returning({ id: factoryRuns.id, factoryId: factoryRuns.factoryId }),
         storage,
-      ).map((rows) => rows.length > 0);
+      ).map((rows) => {
+        if (rows.length > 0)
+          noticeFactoryChange({ factoryId: rows[0].factoryId, runId, kind: 'run' });
+        return rows.length > 0;
+      });
     },
 
     ...parkedOperations(),
@@ -341,9 +351,13 @@ export function createFactoryRunsRepository(
               inArray(factoryRuns.state, [...FACTORY_RUN_MARK_DONE_STATES]),
             ),
           )
-          .returning({ id: factoryRuns.id }),
+          .returning({ id: factoryRuns.id, factoryId: factoryRuns.factoryId }),
         storage,
-      ).map((rows) => rows.length > 0);
+      ).map((rows) => {
+        if (rows.length > 0)
+          noticeFactoryChange({ factoryId: rows[0].factoryId, runId, kind: 'run' });
+        return rows.length > 0;
+      });
     },
 
     ...mergeApprovalOperations(),
@@ -359,9 +373,13 @@ export function createFactoryRunsRepository(
           .update(factoryRuns)
           .set({ baseBranch: to })
           .where(and(eq(factoryRuns.id, runId), eq(factoryRuns.baseBranch, from)))
-          .returning({ id: factoryRuns.id }),
+          .returning({ id: factoryRuns.id, factoryId: factoryRuns.factoryId }),
         storage,
-      ).map((rows) => rows.length > 0);
+      ).map((rows) => {
+        if (rows.length > 0)
+          noticeFactoryChange({ factoryId: rows[0].factoryId, runId, kind: 'run' });
+        return rows.length > 0;
+      });
     },
 
     /** Drop a run that never started (its launch failed before any agent ran). */
@@ -379,11 +397,14 @@ export function createFactoryRunsRepository(
         db
           .update(factoryRuns)
           .set({ state: 'stopped', completedAt: new Date().toISOString() })
-          .where(inArray(factoryRuns.id, runIds)),
+          .where(inArray(factoryRuns.id, runIds))
+          .returning({ id: factoryRuns.id, factoryId: factoryRuns.factoryId }),
         storage,
-      ).andThen(() =>
-        ResultAsync.combine(runIds.map((id) => recordRunCost(id))).map(() => undefined),
-      );
+      ).andThen((rows) => {
+        for (const row of rows)
+          noticeFactoryChange({ factoryId: row.factoryId, runId: row.id, kind: 'run' });
+        return ResultAsync.combine(runIds.map((id) => recordRunCost(id))).map(() => undefined);
+      });
     },
   };
 }

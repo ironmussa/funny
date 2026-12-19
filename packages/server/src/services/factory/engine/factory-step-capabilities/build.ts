@@ -10,6 +10,7 @@
  * enabler (`scope.userId`): runner isolation holds here, once per attempt.
  */
 
+import type { RefusedConnection } from '@funny/core/agents';
 import { sleep } from '@funny/shared/async';
 import { factoryEffortLevelSchema, lintCleanupSource } from '@funny/shared/contracts/factory';
 
@@ -36,6 +37,7 @@ import {
 import {
   FACTORY_RESUME_PROMPT,
   lastAgentError,
+  refusedConnectionsSince,
   lastThreadMessage,
   readLastTurn,
   roleThreadWait,
@@ -50,6 +52,10 @@ import type { RunGates } from './gates.js';
 import type { StepCapabilities } from './index.js';
 import type { RunRecord } from './record.js';
 import type { RunThreads, StepRole, WorktreePreparation } from './threads.js';
+
+/** A refused connection as the run records it: `host:port`, or the host alone. */
+const hostOf = (refused: RefusedConnection): string =>
+  refused.port === null ? refused.host : `${refused.host}:${refused.port}`;
 
 /** The step capabilities of `attempt`, built once. */
 export function buildStepCapabilities(ctx: FlowRunsContext, attempt: RunAttempt): StepCapabilities {
@@ -94,6 +100,14 @@ function runRecordOf(ctx: FlowRunsContext, attempt: RunAttempt): RunRecord {
     },
     noteStepOptions: async (entry) => {
       attempt.stepOptions.push(entry);
+      await attempt.record({ stepOptions: [...attempt.stepOptions] });
+    },
+    noteRefusedHosts: async (stepId, threadId, hosts) => {
+      const entry = [...attempt.stepOptions]
+        .reverse()
+        .find((one) => one.stepId === stepId && one.threadId === threadId);
+      if (!entry || hosts.length === 0) return;
+      entry.refusedHosts = [...new Set([...(entry.refusedHosts ?? []), ...hosts])];
       await attempt.record({ stepOptions: [...attempt.stepOptions] });
     },
     noteRoleThread: async (role, threadId, agent?: RoleAgent) => {
@@ -260,6 +274,8 @@ function runThreadsOf(ctx: FlowRunsContext, attempt: RunAttempt, record: RunReco
     lastMessage,
     lastTurn: readLastTurn,
     lastError: lastAgentError,
+    refusedHosts: async (threadId, since) =>
+      (await refusedConnectionsSince(threadId, since)).map(hostOf),
     agentOptions: {
       // Read at every agent step: a change saved mid-run reaches the steps not started yet.
       overrides: async () =>

@@ -62,12 +62,12 @@ _Alternative considered:_ treat any request list as narrowing only. Rejected: a 
 
 Offered (`agent-startup/`):
 
-| Server / group                                                                                                                                                                         | Orchestrator |
-| -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------ |
-| `funny`: `funny_spawn_thread`, `funny_read_thread`, `funny_thread_changes`, `funny_search_threads`, `funny_send_to_thread`, `funny_thread_set_stage`, `funny_watch`, `funny_factory_*` | offered      |
-| `funny`: `funny_run_command`, `funny_stop_command`, `funny_run_checks`, `funny_move_to_worktree`, `funny_request_secret`, `funny_automation_*`                                         | not listed   |
-| `funny_browser`, `funny_desktop`                                                                                                                                                       | not added    |
-| project and user MCP servers (`loadProjectMcpServers`)                                                                                                                                 | not loaded   |
+| Server / group                                                                                                                                                                                                                                  | Orchestrator |
+| ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------ |
+| `funny`: `funny_spawn_thread`, `funny_read_thread`, `funny_thread_changes`, `funny_search_threads`, `funny_send_to_thread`, `funny_thread_set_stage`, `funny_watch`, `funny_factory_*`, `funny_issue_*` (added by `project-orchestrator-tools`) | offered      |
+| `funny`: `funny_run_command`, `funny_stop_command`, `funny_run_checks`, `funny_move_to_worktree`, `funny_request_secret`, `funny_automation_*`                                                                                                  | not listed   |
+| `funny_browser`, `funny_desktop`                                                                                                                                                                                                                | not added    |
+| project and user MCP servers (`loadProjectMcpServers`)                                                                                                                                                                                          | not loaded   |
 
 The `funny` server's grant (`grantAgentMcpHttp`) already carries flags per tool group (`scheduledWakes`, `factoryTools`, `automationTools`, `secretRequests`); it gets one more, `commandTools`, and the orchestrator's grant turns the last three off. A tool that is not listed cannot be called even if the model names it.
 

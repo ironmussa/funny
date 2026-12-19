@@ -76,6 +76,11 @@ describe('the Orchestrator policy', () => {
     'mcp__funny__funny_read_thread',
     'mcp__funny__funny_watch',
     'mcp__funny__funny_factory_runs',
+    'mcp__funny__funny_issue_list',
+    'mcp__funny__funny_issue_read',
+    'mcp__funny__funny_issue_create',
+    'mcp__funny__funny_issue_comment',
+    'mcp__funny__funny_issue_update',
   ])('lets %s through', (tool) => {
     expect(toolPolicyDenial('orchestrator', tool)).toBeNull();
   });
@@ -104,9 +109,11 @@ describe('the Orchestrator policy', () => {
     expect(ORCHESTRATOR_REFUSAL).toContain('funny_spawn_thread');
   });
 
-  test('offers the thread, watcher and factory tools of funny, and no other', () => {
+  test('offers the thread, watcher, issue and factory tools of funny, and no other', () => {
     expect(orchestratorOffersFunnyTool('funny_spawn_thread')).toBe(true);
     expect(orchestratorOffersFunnyTool('funny_factory_control')).toBe(true);
+    // It runs no command: the issue tools are how it opens and keeps issues.
+    expect(orchestratorOffersFunnyTool('funny_issue_create')).toBe(true);
     expect(orchestratorOffersFunnyTool('funny_run_command')).toBe(false);
     expect(orchestratorOffersFunnyTool('funny_request_secret')).toBe(false);
     // Names only: it names in a brief the secrets a task needs, and asks for none.

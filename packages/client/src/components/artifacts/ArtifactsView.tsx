@@ -19,12 +19,66 @@ import type { ArtifactInfo } from '@/lib/api/artifacts';
 import { cn } from '@/lib/utils';
 
 import { ArtifactDetail } from './ArtifactDetail';
+import { BoardArtifactDetail } from './BoardArtifactDetail';
 import { NewFormDialog } from './NewFormDialog';
 import { NewLinkNotice, type NewLink } from './NewLinkNotice';
 
 /** The most answers any link of the artifact holds. */
 const bestAnswered = (artifact: ArtifactInfo) =>
   artifact.links.reduce((best, link) => Math.max(best, link.answered), 0);
+
+/** One artifact in the list: a form's progress, or a board's version. */
+function ArtifactListItem({
+  artifact,
+  selected,
+  onSelect,
+}: {
+  artifact: ArtifactInfo;
+  selected: boolean;
+  onSelect: (id: string) => void;
+}) {
+  const { t } = useTranslation();
+  return (
+    <li>
+      <button
+        type="button"
+        onClick={() => onSelect(artifact.id)}
+        data-testid={`artifact-item-${artifact.id}`}
+        className={cn(
+          'flex w-full flex-col gap-0.5 rounded-md px-2 py-1.5 text-left text-sm hover:bg-accent',
+          selected && 'bg-accent',
+        )}
+      >
+        <span className="truncate font-medium">{artifact.title}</span>
+        <span className="text-muted-foreground text-xs tabular-nums">
+          {artifact.type === 'board'
+            ? t('artifacts.boardVersion', 'Board, version {{version}}', {
+                version: artifact.version ?? 1,
+              })
+            : t('artifacts.itemProgress', '{{answered}} of {{total}} answered', {
+                answered: bestAnswered(artifact),
+                total: artifact.questionCount,
+              })}
+        </span>
+      </button>
+    </li>
+  );
+}
+
+/** The chosen artifact: a board drawn, or a form with its links and answers. */
+function SelectedArtifact({
+  artifact,
+  onNewLink,
+}: {
+  artifact: ArtifactInfo;
+  onNewLink: (link: NewLink) => void;
+}) {
+  return artifact.type === 'board' ? (
+    <BoardArtifactDetail artifact={artifact} />
+  ) : (
+    <ArtifactDetail artifactId={artifact.id} onNewLink={onNewLink} />
+  );
+}
 
 export function ArtifactsView() {
   const { t } = useTranslation();
@@ -83,30 +137,17 @@ export function ArtifactsView() {
           <ScrollArea variant="divided-end" className="w-72 shrink-0">
             <ul className="flex flex-col gap-0.5 p-2">
               {shown.map((artifact) => (
-                <li key={artifact.id}>
-                  <button
-                    type="button"
-                    onClick={() => setSelectedId(artifact.id)}
-                    data-testid={`artifact-item-${artifact.id}`}
-                    className={cn(
-                      'flex w-full flex-col gap-0.5 rounded-md px-2 py-1.5 text-left text-sm hover:bg-accent',
-                      artifact.id === selected?.id && 'bg-accent',
-                    )}
-                  >
-                    <span className="truncate font-medium">{artifact.title}</span>
-                    <span className="text-muted-foreground text-xs tabular-nums">
-                      {t('artifacts.itemProgress', '{{answered}} of {{total}} answered', {
-                        answered: bestAnswered(artifact),
-                        total: artifact.questionCount,
-                      })}
-                    </span>
-                  </button>
-                </li>
+                <ArtifactListItem
+                  key={artifact.id}
+                  artifact={artifact}
+                  selected={artifact.id === selected?.id}
+                  onSelect={setSelectedId}
+                />
               ))}
             </ul>
           </ScrollArea>
           {selected && (
-            <ArtifactDetail key={selected.id} artifactId={selected.id} onNewLink={setNewLink} />
+            <SelectedArtifact key={selected.id} artifact={selected} onNewLink={setNewLink} />
           )}
         </div>
       )}

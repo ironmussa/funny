@@ -18,6 +18,7 @@ import { err, errAsync, ok, okAsync, ResultAsync } from 'neverthrow';
 
 import { log } from '../../../lib/logger.js';
 import { NO_CHANGE_LINE } from '../../../services/factory/engine/factory-action-provider.js';
+import { FINDINGS_INSTRUCTION } from '../../../services/factory/engine/factory-action-provider/shared.js';
 import { noteOwnerFollowUp } from '../../../services/factory/engine/factory-follow-ups.js';
 import {
   createFactoryRunControl,
@@ -308,6 +309,9 @@ function fakeGithub(
       port.ensuredFrom.push(reader.baseBranch ?? null);
       return okAsync(existed ? ('exists' as const) : ('created' as const));
     },
+    listIssues: () => okAsync({ issues: [], nextCursor: null }),
+    editLabels: () => okAsync(undefined),
+    reopenIssue: () => okAsync(undefined),
     resolveRepo: async () => repo,
     createIssue: (_reader: unknown, issue: { title: string; body: string }) => {
       if (
@@ -344,6 +348,8 @@ function fakeGithub(
           ? errAsync({ kind: 'transient' as const, message: 'GitHub answered 500' })
           : okAsync(blockers);
       },
+      addBlocker: () => okAsync(undefined),
+      removeBlocker: () => okAsync(undefined),
     },
     listDefaultBranchDir: (_reader: unknown, path: string, kind: 'file' | 'dir' = 'file') => {
       const prefix = path.endsWith('/') ? path : `${path}/`;
@@ -2905,7 +2911,7 @@ describe('factory flow', () => {
       finishedThreads('completed'),
     );
     await eventually(factoryId, (r) => r.state === 'waiting_human');
-    expect(launcher.calls[0]!.body.prompt).toBe('CUSTOM 7');
+    expect(launcher.calls[0]!.body.prompt).toBe(`CUSTOM 7\n\n${FINDINGS_INSTRUCTION}`);
     // Read for the admission check and for the run: only ever the default branch's copy.
     expect([...new Set(github.fileReads)]).toEqual([
       '.funny/factory.yaml',
@@ -2963,7 +2969,7 @@ describe('factory flow', () => {
         finishedThreads('completed'),
       );
       await eventually(factoryId, (r) => r.state !== 'queued' && r.state !== 'working');
-      expect(launcher.calls[0]!.body.prompt).toBe('CUSTOM 7');
+      expect(launcher.calls[0]!.body.prompt).toBe(`CUSTOM 7\n\n${FINDINGS_INSTRUCTION}`);
       const logged = warned.find((w) => w.message === 'Issue factory flow has a warning');
       expect(logged?.meta).toMatchObject({
         flow: 'issue-to-merge',
@@ -4532,6 +4538,7 @@ describe('factory capacity between admission and run controls (#328)', () => {
       number === issue ? ResultAsync.fromSafePromise(during()).andThen(read) : read();
     github.getIssue = (reader, number) => hooked(number, () => getIssue(reader, number));
     github.dependencies = dependencies && {
+      ...dependencies,
       blockers: (reader, number) => hooked(number, () => dependencies.blockers(reader, number)),
     };
     await startWatcherWithProof({

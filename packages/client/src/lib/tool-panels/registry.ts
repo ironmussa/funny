@@ -15,6 +15,7 @@ import {
   Monitor,
   PlayCircle,
   Route,
+  Presentation,
   Terminal,
 } from 'lucide-react';
 
@@ -316,6 +317,7 @@ export type ToolId =
   | 'desktop'
   | 'comments'
   | 'activity'
+  | 'board'
   | 'lanes'
   | 'terminal'
   | 'tests';
@@ -551,6 +553,19 @@ export const TOOLS: readonly ToolDef[] = [
     urlParams: ['activity'],
     defaultArea: 'right',
     isAvailable: () => true,
+  },
+  {
+    // board-artifacts: a board a thread's agent drew, opened from its card.
+    id: 'board',
+    group: 'thread',
+    icon: Presentation,
+    titleKey: 'workbench.tools.board',
+    titleFallback: 'Board',
+    keywords: ['whiteboard', 'diagram', 'drawing', 'sequence', 'flow'],
+    instances: 'singleton',
+    urlParams: ['board'],
+    defaultArea: 'right',
+    isAvailable: (ctx) => ctx.hasThread,
   },
   {
     id: 'lanes',

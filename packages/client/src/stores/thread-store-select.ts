@@ -12,6 +12,7 @@ import { isProjectListed } from '@/data/threads/read';
 import { createClientLogger, isClientLogLevelEnabled } from '@/lib/client-logger';
 import { markMemoryPhase } from '@/lib/memory-phase';
 import { metric, startSpan } from '@/lib/telemetry';
+import { threadLoadCommits } from '@/lib/thread-load-commit-telemetry';
 
 import { markThreadSeen } from './mark-thread-seen';
 import { settlePreSendStateFromFetch } from './optimistic-run-state';
@@ -220,6 +221,12 @@ function landSelectedThread(
       set((state) => mutations.setThreadData(state, threadId, hydrated)),
     );
   };
+  threadLoadCommits.published(
+    threadId,
+    'select',
+    prevActive ? 'transition' : 'urgent',
+    messageCount,
+  );
   if (prevActive) startTransition(publishHydratedThread);
   else publishHydratedThread();
   // The store holds the payload now: the data actor's copy would only double it.

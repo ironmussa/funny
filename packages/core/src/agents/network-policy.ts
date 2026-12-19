@@ -96,3 +96,35 @@ export async function resolveWritableNetworkSandbox(
     sandbox: writableNetworkSandboxSettings(cwd, mode, process.getuid?.() ?? 0, policy),
   };
 }
+
+/** A connection the sandbox refused, as a sandboxed command's result reports it. */
+export interface RefusedConnection {
+  host: string;
+  /** Null when the report names no port. */
+  port: number | null;
+}
+
+const VIOLATIONS_BLOCK = /<sandbox_violations>([\s\S]*?)(?:<\/sandbox_violations>|$)/g;
+/** `deny network-outbound <host>:<port> (<reason>)`; an IPv6 host is in brackets. */
+const NETWORK_DENIAL = /^deny network-outbound (\[[^\]]+\]|[^\s:]+)(?::(\d+))?(?:\s|$)/;
+
+/**
+ * The connections the Claude sandbox refused, from a command's result: Claude
+ * Code appends a `<sandbox_violations>` block to the result of a sandboxed
+ * command, one line per violation, a refused connection written
+ * `deny network-outbound <host>:<port> (<reason>)`. Each host and port once,
+ * in the order first seen. Other violations (file reads, writes) are left out.
+ */
+export function refusedConnectionsIn(output: string): RefusedConnection[] {
+  const seen = new Map<string, RefusedConnection>();
+  for (const block of output.matchAll(VIOLATIONS_BLOCK)) {
+    for (const line of block[1].split(/\r?\n/)) {
+      const denial = NETWORK_DENIAL.exec(line.trim());
+      if (!denial) continue;
+      const port = denial[2] ? Number(denial[2]) : null;
+      const key = `${denial[1]}:${port ?? ''}`;
+      if (!seen.has(key)) seen.set(key, { host: denial[1], port });
+    }
+  }
+  return [...seen.values()];
+}

@@ -132,7 +132,7 @@ export const ORCHESTRATOR_BUILTIN_TOOLS: readonly string[] = [
   'ExitPlanMode',
 ];
 
-/** funny's own tools an orchestrator is offered: threads, watchers and the factory. */
+/** funny's own tools an orchestrator is offered: threads, watchers, issues and the factory. */
 const ORCHESTRATOR_FUNNY_TOOLS: readonly string[] = [
   'funny_spawn_thread',
   'funny_read_thread',
@@ -144,7 +144,9 @@ const ORCHESTRATOR_FUNNY_TOOLS: readonly string[] = [
   // Names only, never a value: which credentials exist, to name them in a brief.
   'funny_list_secrets',
 ];
-const ORCHESTRATOR_FUNNY_PREFIXES: readonly string[] = ['funny_factory_'];
+// The issue tools (openspec project-orchestrator-tools): an orchestrator runs
+// no command, so this is how it opens and keeps the project's issues.
+const ORCHESTRATOR_FUNNY_PREFIXES: readonly string[] = ['funny_factory_', 'funny_issue_'];
 
 /** True for a tool of funny's MCP server (by its bare name) an orchestrator is offered. */
 export function orchestratorOffersFunnyTool(name: string): boolean {

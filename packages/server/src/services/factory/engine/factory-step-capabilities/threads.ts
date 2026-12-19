@@ -87,6 +87,11 @@ export interface RunThreads {
   lastTurn(threadId: string): Promise<LastTurn | null>;
   /** The last error the thread's agent reported since `since`; null: not readable on this host. */
   lastError: ((threadId: string, since: string) => Promise<string | null>) | null;
+  /**
+   * The connections the sandbox refused the thread's commands since `since`
+   * (`host:port`); null: not readable on this host.
+   */
+  refusedHosts: ((threadId: string, since: string) => Promise<string[]>) | null;
   agentOptions: AgentOptionSources;
   /** Remove the run's unchanged worktrees; the ones holding work found nowhere else are returned. */
   removeUnchanged(): Promise<KeptWorktree[]>;

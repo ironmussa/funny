@@ -28,10 +28,11 @@ afterAll(() => stopAgentMcpHttp());
 const dir = mkdtempSync(join(tmpdir(), 'funny-artifact-'));
 
 /** Not `spawnSync`: the route under test is served by this process. */
-async function run(env: Record<string, string>, args: string[]) {
+async function run(env: Record<string, string>, args: string[], input?: string) {
   const child = Bun.spawn([env.FUNNY_ARTIFACT ?? '', ...args], {
     cwd: dir,
     env: { ...process.env, ...env },
+    stdin: input === undefined ? 'ignore' : new Blob([input]),
     stdout: 'pipe',
     stderr: 'pipe',
   });
@@ -133,6 +134,91 @@ describe('funny-artifact', () => {
     const other = await grantArtifactCommand({ threadId: 'b', userId: 'u1' });
     expect(again.FUNNY_AGENT_API_TOKEN).toBe(first.FUNNY_AGENT_API_TOKEN);
     expect(other.FUNNY_AGENT_API_TOKEN).not.toBe(first.FUNNY_AGENT_API_TOKEN);
+  });
+});
+
+describe('funny-artifact board (board-artifacts)', () => {
+  const board = (version: number) => ({
+    id: 'b1',
+    title: 'Checkout',
+    version,
+    document: [{ id: 'diagram-x1', type: 'flow_diagram', title: 'F', nodes: [], edges: [] }],
+  });
+
+  test('create: posts the title and the blocks file, prints the board and its block ids', async () => {
+    const request = vi.fn(async () => ({ board: board(1) }));
+    const env = await grantArtifactCommand({ threadId: 't1', userId: 'u1' }, request);
+    writeFileSync(join(dir, 'blocks.json'), '[{"type":"divider"}]');
+
+    const done = await run(env, ['board', 'create', '--title', 'Checkout', 'blocks.json']);
+
+    expect(done.stderr).toBe('');
+    expect(done.stdout).toContain('Board created: Checkout');
+    expect(done.stdout).toContain('Board id: b1');
+    expect(done.stdout).toContain('- diagram-x1 (flow_diagram)');
+    expect(request).toHaveBeenCalledWith('data:create_board_artifact', {
+      threadId: 't1',
+      title: 'Checkout',
+      documentJson: '[{"type":"divider"}]',
+    });
+  });
+
+  test('edit: reads the edit from standard input and prints the ids it wrote', async () => {
+    const request = vi.fn(async () => ({
+      board: board(2),
+      targetId: 'node-a1',
+      childIds: ['edge-b2'],
+    }));
+    const env = await grantArtifactCommand({ threadId: 't1', userId: 'u1' }, request);
+    const edit = '{"type":"insert","parentId":"diagram-x1","content":{"type":"flow_node"}}';
+
+    const done = await run(env, ['board', 'edit', 'b1', '-'], edit);
+
+    expect(done.status).toBe(0);
+    expect(done.stdout).toContain('Version: 2');
+    expect(done.stdout).toContain('Target: node-a1');
+    expect(done.stdout).toContain('Also written: edge-b2');
+    expect(request).toHaveBeenCalledWith('data:edit_board_artifact', {
+      threadId: 't1',
+      artifactId: 'b1',
+      editJson: edit,
+    });
+  });
+
+  test('show: writes the document to a file and prints its path, not the document', async () => {
+    const request = vi.fn(async () => ({ board: board(3) }));
+    const env = await grantArtifactCommand({ threadId: 't1', userId: 'u1' }, request);
+
+    const done = await run(env, ['board', 'show', 'b1', '--out', 'boards']);
+
+    expect(done.status).toBe(0);
+    expect(done.stdout).toContain('Checkout (version 3)');
+    expect(done.stdout).not.toContain('diagram-x1');
+    expect(readFileSync(join(dir, 'boards', 'board-b1.json'), 'utf8')).toContain('diagram-x1');
+    expect(request).toHaveBeenCalledWith('data:get_board_artifact', {
+      threadId: 't1',
+      artifactId: 'b1',
+    });
+  });
+
+  test("a refused edit prints the server's reason and fails", async () => {
+    const request = vi.fn(async () => ({
+      error: 'invalid',
+      message: 'content: "code_peek" blocks are not available on funny boards',
+    }));
+    const env = await grantArtifactCommand({ threadId: 't1', userId: 'u1' }, request);
+    const done = await run(env, ['board', 'edit', 'b1', '-'], '{"type":"insert"}');
+    expect(done.status).toBe(1);
+    expect(done.stderr).toContain('"code_peek" blocks are not available');
+  });
+
+  test('a file outside the working directory is refused before anything is sent', async () => {
+    const request = vi.fn(async () => ({ board: board(1) }));
+    const env = await grantArtifactCommand({ threadId: 't1', userId: 'u1' }, request);
+    const done = await run(env, ['board', 'create', '--title', 'X', '../../etc/passwd']);
+    expect(done.status).toBe(1);
+    expect(done.stderr).toContain('outside the working directory');
+    expect(request).not.toHaveBeenCalled();
   });
 });
 

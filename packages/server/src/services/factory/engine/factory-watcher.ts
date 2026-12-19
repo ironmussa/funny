@@ -22,8 +22,7 @@
  * @domain layer: application
  */
 
-import type { FactoryTrigger } from '@funny/shared/contracts/factory';
-import { contractOf } from '@funny/shared/contracts/factory';
+import { contractOf, type FactoryTrigger } from '@funny/shared/contracts/factory';
 import { errorMessage } from '@funny/shared/errors';
 import { err, ok, type Result } from 'neverthrow';
 
@@ -72,6 +71,7 @@ import {
   type FactoryTriggersRepository,
 } from '../settings/index.js';
 import { accountPauseOf } from './factory-account-limit.js';
+import { startChangeRelay, stopChangeRelay } from './factory-change-relay.js';
 import { integrateEarly, integrateStacked } from './factory-early-watch.js';
 import { createFactoryFlowRuns } from './factory-flow-runs.js';
 import { laneAgent, laneFinishAnalyst } from './factory-lane-agent.js';
@@ -209,6 +209,7 @@ export async function startFactoryWatcher(d: FactoryWatcherDeps): Promise<void> 
     stopped: false,
   };
   current = w;
+  startChangeRelay(w);
   setFactorySpecHost(
     createSpecHost(d, repository, async (factory) => (w.stopped ? null : targetOf(w, factory))),
   );
@@ -238,6 +239,7 @@ export async function startFactoryWatcher(d: FactoryWatcherDeps): Promise<void> 
 }
 
 export function stopFactoryWatcher(): void {
+  stopChangeRelay();
   const w = current;
   current = null;
   if (!w) return;
@@ -680,14 +682,13 @@ async function superviseBases(
   mode: LaunchMode,
 ): Promise<Map<string, string>> {
   const d = w.deps;
-  const repository = w.runs;
   const reader = { repo, ownerId: factory.userId, projectId: factory.projectId };
   const sentinel = createFactorySentinel(
     {
       incidents: d.incidents ?? createFactoryIncidentsRepository(),
       agent: () => stageAgentOf(d, factory, 'sentinel'),
       recentMerges: async (ofRepo, since) => {
-        const merged = await repository.mergedSince(ofRepo, since);
+        const merged = await w.runs.mergedSince(ofRepo, since);
         if (merged.isErr()) return [];
         return merged.value.flatMap((run) =>
           run.prUrl && run.issueNumber !== null
@@ -788,13 +789,12 @@ async function closeParentsOf(
 ): Promise<void> {
   const all = await w.runs.list(factory.id);
   if (all.isErr()) return;
-  const repository = w.runs;
   await closeFinishedParents(
     {
       github: w.deps.github,
       activities: w.deps.activities ?? serverActivities,
       recordTriage: async (runId, triage) => {
-        const saved = await repository.update(runId, { triage });
+        const saved = await w.runs.update(runId, { triage });
         if (saved.isErr()) {
           log.warn('Issue factory could not mark a closed parent issue', {
             namespace: 'factory',

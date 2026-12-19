@@ -6,6 +6,7 @@ export type {
   ArtifactDetail,
   ArtifactInfo,
   ArtifactLinkInfo,
+  BoardArtifact,
   CreatedArtifact,
   CreatedArtifactLink,
 } from '@funny/shared/contracts/artifacts';
@@ -27,4 +28,6 @@ export const artifactsApi = {
     trpcCall(() => procedures.revokeLink.mutate({ id, linkId })),
   artifactAnswersMarkdown: (id: string, linkId: string) =>
     trpcCall(() => procedures.answersMarkdown.query({ id, linkId })),
+  /** A board (board-artifacts), for its owner or a viewer of its thread. */
+  getBoard: (id: string) => trpcCall(() => procedures.board.query({ id })),
 };

@@ -740,6 +740,108 @@ pub struct FactorySubmitIssues {
     #[prost(string, tag="3")]
     pub flow_name: ::prost::alloc::string::String,
 }
+/// project-orchestrator-tools: an agent works with the issues of its thread's
+/// project as the thread's owner. The server takes the actor, the project and
+/// the repository from the thread's row; the agent names issue numbers only.
+/// An empty `state` lists open issues; an empty `cursor` is the first page.
+#[derive(Clone, PartialEq, Eq, Hash, ::prost::Message)]
+pub struct IssueList {
+    #[prost(string, tag="1")]
+    pub thread_id: ::prost::alloc::string::String,
+    #[prost(string, tag="2")]
+    pub state: ::prost::alloc::string::String,
+    #[prost(string, repeated, tag="3")]
+    pub labels: ::prost::alloc::vec::Vec<::prost::alloc::string::String>,
+    #[prost(string, tag="4")]
+    pub cursor: ::prost::alloc::string::String,
+    #[prost(uint32, tag="5")]
+    pub limit: u32,
+}
+#[derive(Clone, PartialEq, Eq, Hash, ::prost::Message)]
+pub struct IssueRead {
+    #[prost(string, tag="1")]
+    pub thread_id: ::prost::alloc::string::String,
+    #[prost(int32, tag="2")]
+    pub issue_number: i32,
+}
+/// `finding_id` opens the issue from a factory run's finding (empty: none).
+#[derive(Clone, PartialEq, Eq, Hash, ::prost::Message)]
+pub struct IssueCreate {
+    #[prost(string, tag="1")]
+    pub thread_id: ::prost::alloc::string::String,
+    #[prost(string, tag="2")]
+    pub title: ::prost::alloc::string::String,
+    #[prost(string, tag="3")]
+    pub body: ::prost::alloc::string::String,
+    #[prost(string, repeated, tag="4")]
+    pub labels: ::prost::alloc::vec::Vec<::prost::alloc::string::String>,
+    #[prost(string, tag="5")]
+    pub finding_id: ::prost::alloc::string::String,
+}
+#[derive(Clone, PartialEq, Eq, Hash, ::prost::Message)]
+pub struct IssueComment {
+    #[prost(string, tag="1")]
+    pub thread_id: ::prost::alloc::string::String,
+    #[prost(int32, tag="2")]
+    pub issue_number: i32,
+    #[prost(string, tag="3")]
+    pub body: ::prost::alloc::string::String,
+}
+/// `changes`: addLabels, removeLabels, addBlockers, removeBlockers, close
+/// ({ reason, comment }) and reopen; the handler checks them.
+#[derive(Clone, PartialEq, ::prost::Message)]
+pub struct IssueUpdate {
+    #[prost(string, tag="1")]
+    pub thread_id: ::prost::alloc::string::String,
+    #[prost(int32, tag="2")]
+    pub issue_number: i32,
+    #[prost(message, optional, tag="3")]
+    pub changes: ::core::option::Option<::prost_types::Struct>,
+}
+/// The thread implementing a factory run reports what it noticed outside its
+/// ticket. The server finds the run from the thread's row; a sandbox runner
+/// may send it for its own thread. `kind`: bug, flaky-test, debt, follow-up.
+#[derive(Clone, PartialEq, Eq, Hash, ::prost::Message)]
+pub struct FactoryReportFinding {
+    #[prost(string, tag="1")]
+    pub thread_id: ::prost::alloc::string::String,
+    #[prost(string, tag="2")]
+    pub kind: ::prost::alloc::string::String,
+    #[prost(string, tag="3")]
+    pub title: ::prost::alloc::string::String,
+    #[prost(string, tag="4")]
+    pub detail: ::prost::alloc::string::String,
+    #[prost(string, repeated, tag="5")]
+    pub paths: ::prost::alloc::vec::Vec<::prost::alloc::string::String>,
+}
+/// An agent that may control its owner's runs dismisses an open finding.
+#[derive(Clone, PartialEq, Eq, Hash, ::prost::Message)]
+pub struct FactoryDismissFinding {
+    #[prost(string, tag="1")]
+    pub thread_id: ::prost::alloc::string::String,
+    #[prost(string, tag="2")]
+    pub finding_id: ::prost::alloc::string::String,
+    #[prost(string, tag="3")]
+    pub reason: ::prost::alloc::string::String,
+}
+/// A thread follows its owner's factory runs: the server wakes it with their
+/// events. Empty `run_ids`: every run; zero `hours` / `wakes`: the defaults.
+#[derive(Clone, PartialEq, ::prost::Message)]
+pub struct FactorySubscribe {
+    #[prost(string, tag="1")]
+    pub thread_id: ::prost::alloc::string::String,
+    #[prost(string, repeated, tag="2")]
+    pub run_ids: ::prost::alloc::vec::Vec<::prost::alloc::string::String>,
+    #[prost(double, tag="3")]
+    pub hours: f64,
+    #[prost(uint32, tag="4")]
+    pub wakes: u32,
+}
+#[derive(Clone, PartialEq, Eq, Hash, ::prost::Message)]
+pub struct FactoryUnsubscribe {
+    #[prost(string, tag="1")]
+    pub thread_id: ::prost::alloc::string::String,
+}
 /// automation-agent-tools: what an agent in a thread may do on its owner's
 /// automations in the thread's project. The server takes the actor and project
 /// from the thread's row.
@@ -854,6 +956,33 @@ pub struct GetArtifactAnswers {
     #[prost(string, tag="2")]
     pub artifact_id: ::prost::alloc::string::String,
 }
+/// board-artifacts: an agent draws a board in its own thread, as the thread's
+/// owner. Documents and edits travel as JSON text in Whiteboard's format.
+#[derive(Clone, PartialEq, Eq, Hash, ::prost::Message)]
+pub struct CreateBoardArtifact {
+    #[prost(string, tag="1")]
+    pub thread_id: ::prost::alloc::string::String,
+    #[prost(string, tag="2")]
+    pub title: ::prost::alloc::string::String,
+    #[prost(string, optional, tag="3")]
+    pub document_json: ::core::option::Option<::prost::alloc::string::String>,
+}
+#[derive(Clone, PartialEq, Eq, Hash, ::prost::Message)]
+pub struct EditBoardArtifact {
+    #[prost(string, tag="1")]
+    pub thread_id: ::prost::alloc::string::String,
+    #[prost(string, tag="2")]
+    pub artifact_id: ::prost::alloc::string::String,
+    #[prost(string, tag="3")]
+    pub edit_json: ::prost::alloc::string::String,
+}
+#[derive(Clone, PartialEq, Eq, Hash, ::prost::Message)]
+pub struct GetBoardArtifact {
+    #[prost(string, tag="1")]
+    pub thread_id: ::prost::alloc::string::String,
+    #[prost(string, tag="2")]
+    pub artifact_id: ::prost::alloc::string::String,
+}
 /// agent-spawn-thread: an agent starts a thread in ANOTHER project of its
 /// thread's owner. The owner and the parent come from the thread's row; `project`
 /// is a project id or name, resolved on the server, which starts the thread on
@@ -940,7 +1069,7 @@ pub struct OperationsRequest {
     pub session: ::core::option::Option<SessionContext>,
     #[prost(message, optional, tag="2")]
     pub metadata: ::core::option::Option<RequestMetadata>,
-    #[prost(oneof="operations_request::Operation", tags="10, 11, 12, 13, 14, 15, 16, 30, 31, 32, 33, 34, 35, 36, 37, 38, 39, 40, 41, 42, 43, 44, 45, 46, 47, 48, 49, 50, 51, 52, 53, 54, 55, 56, 57, 58, 59, 60, 61, 62, 63, 64, 65, 66, 67, 68, 69, 70, 71, 72, 73, 74, 75, 76, 77, 78, 79, 80, 81, 82, 83, 84, 85, 86, 87, 88, 89, 90, 91, 92, 93, 94, 95, 96, 97, 98, 99, 100, 101, 102, 103, 104, 105, 106, 107, 108")]
+    #[prost(oneof="operations_request::Operation", tags="10, 11, 12, 13, 14, 15, 16, 30, 31, 32, 33, 34, 35, 36, 37, 38, 39, 40, 41, 42, 43, 44, 45, 46, 47, 48, 49, 50, 51, 52, 53, 54, 55, 56, 57, 58, 59, 60, 61, 62, 63, 64, 65, 66, 67, 68, 69, 70, 71, 72, 73, 74, 75, 76, 77, 78, 79, 80, 81, 82, 83, 84, 85, 86, 87, 88, 89, 90, 91, 92, 93, 94, 95, 96, 97, 98, 99, 100, 101, 102, 103, 104, 105, 106, 107, 108, 109, 110, 111, 112, 113, 114, 115, 116, 117, 118, 119, 120")]
     pub operation: ::core::option::Option<operations_request::Operation>,
 }
 /// Nested message and enum types in `OperationsRequest`.
@@ -1119,6 +1248,30 @@ pub mod operations_request {
         SetThreadStage(super::SetThreadStage),
         #[prost(message, tag="108")]
         FactorySubmitIssues(super::FactorySubmitIssues),
+        #[prost(message, tag="109")]
+        IssueList(super::IssueList),
+        #[prost(message, tag="110")]
+        IssueRead(super::IssueRead),
+        #[prost(message, tag="111")]
+        IssueCreate(super::IssueCreate),
+        #[prost(message, tag="112")]
+        IssueComment(super::IssueComment),
+        #[prost(message, tag="113")]
+        IssueUpdate(super::IssueUpdate),
+        #[prost(message, tag="114")]
+        FactoryReportFinding(super::FactoryReportFinding),
+        #[prost(message, tag="115")]
+        FactoryDismissFinding(super::FactoryDismissFinding),
+        #[prost(message, tag="116")]
+        FactorySubscribe(super::FactorySubscribe),
+        #[prost(message, tag="117")]
+        FactoryUnsubscribe(super::FactoryUnsubscribe),
+        #[prost(message, tag="118")]
+        CreateBoardArtifact(super::CreateBoardArtifact),
+        #[prost(message, tag="119")]
+        EditBoardArtifact(super::EditBoardArtifact),
+        #[prost(message, tag="120")]
+        GetBoardArtifact(super::GetBoardArtifact),
     }
 }
 #[derive(Clone, PartialEq, ::prost::Message)]

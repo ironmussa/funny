@@ -71,6 +71,7 @@ const THREAD_TOOLS: readonly ToolId[] = [
   'tests',
   'comments',
   'activity',
+  'board',
 ];
 
 /** Inbox, kanban and factory: no local-checkout tools (stash, worktrees) and no test runner. */

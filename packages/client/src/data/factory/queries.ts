@@ -15,6 +15,7 @@ import type {
   FactoryStepOverrides,
   FactoryTrigger,
 } from '@funny/shared/contracts/factory';
+import type { FactoryRunFinding } from '@funny/shared/contracts/factory-findings';
 import type { FactoryGateAnswer } from '@funny/shared/contracts/factory-gates';
 import type { FactoryOutcomePeriod } from '@funny/shared/contracts/factory-outcome-periods';
 import type {
@@ -86,15 +87,50 @@ export function refetchFactorySettings(
 const factoryRunsKey = (projectId: string) => ['factory', 'runs', projectId] as const;
 
 /**
- * The caller's factory runs for a project. The server's watcher advances them
- * with no realtime event, so a reader polls while it is shown.
+ * The version of each project's cached run list, per data layer: what the next
+ * poll sends so an unchanged list comes back without its runs. A version is
+ * kept only while the cache holds the list it names: a local write
+ * (`writeFactoryRun`) drops it, and a read with nothing cached sends none.
  */
-export function factoryRunsQuery(projectId: string) {
+const runListVersions = new WeakMap<DataLayer, Map<string, string>>();
+
+function runListVersionsOf(layer: DataLayer): Map<string, string> {
+  let versions = runListVersions.get(layer);
+  if (!versions) {
+    versions = new Map();
+    runListVersions.set(layer, versions);
+  }
+  return versions;
+}
+
+/** Read a project's runs, reusing the cached list when the server says it did not change. */
+async function readFactoryRuns(projectId: string, layer: DataLayer): Promise<FactoryRun[]> {
+  const versions = runListVersionsOf(layer);
+  const cached = layer.queryClient.getQueryData<FactoryRun[]>(factoryRunsKey(projectId));
+  const held = cached ? versions.get(projectId) : undefined;
+  const answer = await unwrapResult(factoryApi.listRunsSince(projectId, held));
+  if (answer.runs === null) {
+    // Read again: a write may have replaced the cached list while the request ran.
+    const current = layer.queryClient.getQueryData<FactoryRun[]>(factoryRunsKey(projectId));
+    if (current && versions.get(projectId) === answer.version) return current;
+    versions.delete(projectId);
+    return unwrapResult(factoryApi.listRuns(projectId));
+  }
+  versions.set(projectId, answer.version);
+  return answer.runs;
+}
+
+/**
+ * The caller's factory runs for a project. The server's watcher advances them
+ * with no realtime event, so a reader polls while it is shown; a poll that
+ * finds the list unchanged downloads no runs.
+ */
+export function factoryRunsQuery(projectId: string, layer: () => DataLayer = getDataLayer) {
   return {
     queryKey: factoryRunsKey(projectId),
-    queryFn: (): Promise<FactoryRun[]> => unwrapResult(factoryApi.listRuns(projectId)),
+    queryFn: (): Promise<FactoryRun[]> => readFactoryRuns(projectId, layer()),
     staleTime: 10_000,
-    refetchInterval: 15_000,
+    refetchInterval: FACTORY_FALLBACK_POLL_MS,
   };
 }
 
@@ -150,7 +186,7 @@ export function factoryGatesQuery(projectId: string, runId: string) {
     queryFn: (): Promise<FactoryGateAnswer[]> =>
       unwrapResult(factoryApi.listGates(projectId, runId)),
     staleTime: 5_000,
-    refetchInterval: 10_000,
+    refetchInterval: FACTORY_FALLBACK_POLL_MS,
   };
 }
 
@@ -161,6 +197,29 @@ export function refreshFactoryGates(
 ): void {
   if (layer.disposed) return;
   void layer.queryClient.invalidateQueries({ queryKey: factoryGatesKey(projectId, runId) });
+}
+
+const factoryFindingsKey = (projectId: string, runId: string) =>
+  ['factory', 'findings', projectId, runId] as const;
+
+/** What a run's implementing agent noticed outside its ticket (openspec project-orchestrator-tools). */
+export function factoryFindingsQuery(projectId: string, runId: string) {
+  return {
+    queryKey: factoryFindingsKey(projectId, runId),
+    queryFn: (): Promise<FactoryRunFinding[]> =>
+      unwrapResult(factoryApi.listFindings(projectId, runId)),
+    staleTime: 5_000,
+    refetchInterval: FACTORY_FALLBACK_POLL_MS,
+  };
+}
+
+export function refreshFactoryFindings(
+  projectId: string,
+  runId: string,
+  layer: DataLayer = getDataLayer(),
+): void {
+  if (layer.disposed) return;
+  void layer.queryClient.invalidateQueries({ queryKey: factoryFindingsKey(projectId, runId) });
 }
 
 const activeFactoryRunsKey = ['factory', 'active-runs'] as const;
@@ -176,7 +235,7 @@ export function activeFactoryRunsQuery() {
     queryKey: activeFactoryRunsKey,
     queryFn: (): Promise<FactoryRun[]> => unwrapResult(factoryApi.listActiveRuns()),
     staleTime: 10_000,
-    refetchInterval: 15_000,
+    refetchInterval: FACTORY_FALLBACK_POLL_MS,
   };
 }
 
@@ -192,7 +251,7 @@ export function factoryQueueRunsQuery() {
     queryKey: queueRunsKey,
     queryFn: (): Promise<FactoryQueueRun[]> => unwrapResult(factoryApi.listQueueRuns()),
     staleTime: 10_000,
-    refetchInterval: 15_000,
+    refetchInterval: FACTORY_FALLBACK_POLL_MS,
   };
 }
 
@@ -236,16 +295,16 @@ const approvalRequestsKey = (projectId: string) =>
 
 /**
  * What agents asked the caller to approve in a project (openspec
- * factory-agent-tools), newest first. An agent makes a request with no
- * realtime event, so a reader polls while it is shown, like the run list.
+ * factory-agent-tools), newest first. The relay sends `factory:changed` with
+ * kind `approval` when one changes; the interval is a slow fallback.
  */
 export function factoryApprovalRequestsQuery(projectId: string) {
   return {
     queryKey: approvalRequestsKey(projectId),
     queryFn: (): Promise<FactoryApprovalRequest[]> =>
       unwrapResult(factoryApi.listApprovalRequests(projectId)),
-    staleTime: 10_000,
-    refetchInterval: 15_000,
+    staleTime: 30_000,
+    refetchInterval: FACTORY_FALLBACK_POLL_MS,
   };
 }
 
@@ -455,6 +514,8 @@ export function writeFactoryRun(
   layer: DataLayer = getDataLayer(),
 ): void {
   if (layer.disposed) return;
+  // The cached list is no longer the one its version names.
+  runListVersionsOf(layer).delete(projectId);
   layer.queryClient.setQueryData<FactoryRun[]>(factoryRunsKey(projectId), (runs) =>
     runs?.map((r) => (r.id === run.id ? run : r)),
   );
@@ -490,7 +551,7 @@ export function factoryFlowSetupQuery(projectId: string, flowName?: string) {
     queryFn: (): Promise<FactoryFlowSetupView | null> =>
       unwrapResult(factoryApi.getFlowSetup(projectId, flowName)),
     staleTime: 10_000,
-    refetchInterval: 10_000,
+    refetchInterval: FACTORY_FALLBACK_POLL_MS,
   };
 }
 
@@ -518,6 +579,61 @@ export function refreshFactoryFlowSetup(
 ): void {
   if (layer.disposed) return;
   void layer.queryClient.invalidateQueries({ queryKey: factoryFlowSetupPrefix(projectId) });
+}
+
+/** How often a factory query re-reads while no realtime event arrives. */
+const FACTORY_FALLBACK_POLL_MS = 90_000;
+
+function invalidatePerRun(
+  layer: DataLayer,
+  projectId: string,
+  runIds: string[] | null,
+  keyFn: (projectId: string, runId: string) => readonly unknown[],
+  prefix: readonly unknown[],
+): void {
+  if (runIds) {
+    for (const runId of runIds) {
+      void layer.queryClient.invalidateQueries({ queryKey: keyFn(projectId, runId) });
+    }
+  } else {
+    void layer.queryClient.invalidateQueries({ queryKey: prefix });
+  }
+}
+
+/**
+ * Apply a realtime `factory:changed` event (openspec factory-change-events,
+ * D4): invalidate the affected queries so mounted readers refetch.
+ */
+export function applyFactoryChanged(
+  data: { projectId?: string; runIds?: string[] | null; kinds?: string[] } | null | undefined,
+  layer: DataLayer = getDataLayer(),
+): void {
+  const projectId = data?.projectId;
+  if (!projectId || layer.disposed) return;
+  const kinds = new Set(data?.kinds ?? []);
+  const runIds = data?.runIds ?? null;
+  let runsInvalidated = false;
+
+  if (kinds.has('run')) {
+    refreshFactoryRuns(projectId, layer);
+    runsInvalidated = true;
+  }
+  if (kinds.has('gate')) {
+    invalidatePerRun(layer, projectId, runIds, factoryGatesKey, ['factory', 'gates', projectId]);
+  }
+  if (kinds.has('finding')) {
+    invalidatePerRun(layer, projectId, runIds, factoryFindingsKey, [
+      'factory',
+      'findings',
+      projectId,
+    ]);
+  }
+  if (kinds.has('approval')) {
+    void layer.queryClient.invalidateQueries({ queryKey: approvalRequestsKey(projectId) });
+  }
+  if (!runsInvalidated && (kinds.has('gate') || kinds.has('finding') || kinds.has('approval'))) {
+    void layer.queryClient.invalidateQueries({ queryKey: factoryRunsKey(projectId) });
+  }
 }
 
 /**

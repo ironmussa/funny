@@ -13,7 +13,10 @@ import type {
   PermissionMode,
   ImageAttachment,
 } from '@funny/shared';
-import { threadAuthor, type ThreadMessageDelivery } from '@funny/shared/contracts/thread-messages';
+import {
+  deliveryAuthor,
+  type ThreadMessageDelivery,
+} from '@funny/shared/contracts/thread-messages';
 import { errorMessage } from '@funny/shared/errors';
 import { parseStoredJson } from '@funny/shared/json-validation';
 import { DEFAULT_MODEL, DEFAULT_PROVIDER, DEFAULT_FOLLOW_UP_MODE } from '@funny/shared/models';
@@ -550,7 +553,7 @@ async function isLatestThreadMessage(
   const latest = messages[0];
   return (
     latest?.role === 'user' &&
-    latest.author === threadAuthor(threadMessage.fromThreadId) &&
+    latest.author === deliveryAuthor(threadMessage) &&
     latest.content === content
   );
 }
@@ -787,7 +790,7 @@ async function persistFollowUpMessage(
   if (params.threadMessage) {
     // A retry after a failed launch finds its row already saved: reuse it.
     if (await isLatestThreadMessage(params.threadId, params.threadMessage, msg.content)) return;
-    const author = threadAuthor(params.threadMessage.fromThreadId);
+    const author = deliveryAuthor(params.threadMessage);
     const messageId = await tm.insertMessage({
       threadId: params.threadId,
       role: 'user',

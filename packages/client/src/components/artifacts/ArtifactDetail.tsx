@@ -1,17 +1,7 @@
-import { Link2Off, Plus, Trash2 } from 'lucide-react';
+import { Link2Off, Plus } from 'lucide-react';
 import { useState } from 'react';
 import { useTranslation } from 'react-i18next';
 
-import {
-  AlertDialog,
-  AlertDialogAction,
-  AlertDialogCancel,
-  AlertDialogContent,
-  AlertDialogDescription,
-  AlertDialogFooter,
-  AlertDialogHeader,
-  AlertDialogTitle,
-} from '@/components/ui/alert-dialog';
 import { Button } from '@/components/ui/button';
 import { CopyButton } from '@/components/ui/copy-button';
 import { Input } from '@/components/ui/input';
@@ -19,7 +9,7 @@ import { LabelBadge } from '@/components/ui/label-badge';
 import { LoadingState } from '@/components/ui/loading-state';
 import { ScrollArea } from '@/components/ui/scroll-area';
 import { toast } from '@/components/ui/toast';
-import { createArtifactLink, removeArtifact, revokeArtifactLink } from '@/data/artifacts/actions';
+import { createArtifactLink, revokeArtifactLink } from '@/data/artifacts/actions';
 import { useArtifact } from '@/data/artifacts/hooks';
 import {
   artifactsApi,
@@ -28,6 +18,7 @@ import {
 } from '@/lib/api/artifacts';
 import { cn } from '@/lib/utils';
 
+import { ArtifactDeleteButton } from './ArtifactDeleteButton';
 import type { NewLink } from './NewLinkNotice';
 
 interface Props {
@@ -67,7 +58,6 @@ export function ArtifactDetail({ artifactId, onNewLink }: Props) {
   const artifact = useArtifact(artifactId);
   const [linkId, setLinkId] = useState<string | null>(null);
   const [label, setLabel] = useState('');
-  const [confirmDelete, setConfirmDelete] = useState(false);
 
   if (!artifact) return <LoadingState testId="artifact-detail-loading" />;
 
@@ -90,11 +80,6 @@ export function ArtifactDetail({ artifactId, onNewLink }: Props) {
     if (revoked.isErr()) toast.error(revoked.error.message);
   };
 
-  const remove = async () => {
-    const removed = await removeArtifact(artifact.id);
-    if (removed.isErr()) toast.error(removed.error.message);
-  };
-
   return (
     <div className="flex min-w-0 flex-1 flex-col" data-testid={`artifact-detail-${artifact.id}`}>
       <div className="border-border flex items-center gap-3 border-b px-4 py-3">
@@ -104,15 +89,14 @@ export function ArtifactDetail({ artifactId, onNewLink }: Props) {
             {t('artifacts.questionCount', '{{count}} questions', { count: artifact.questionCount })}
           </span>
         </div>
-        <Button
-          variant="ghost"
-          size="sm"
-          onClick={() => setConfirmDelete(true)}
-          data-testid="artifact-delete"
-        >
-          <Trash2 />
-          {t('common.delete', 'Delete')}
-        </Button>
+        <ArtifactDeleteButton
+          artifactId={artifact.id}
+          title={t('artifacts.deleteTitle', 'Delete this form?')}
+          hint={t(
+            'artifacts.deleteHint',
+            'Its links stop working and every answer is deleted. This cannot be undone.',
+          )}
+        />
       </div>
 
       <div className="border-border flex flex-col gap-2 border-b px-4 py-3">
@@ -188,28 +172,6 @@ export function ArtifactDetail({ artifactId, onNewLink }: Props) {
       <ScrollArea className="min-h-0 flex-1">
         <Answers artifact={artifact} answers={answers} />
       </ScrollArea>
-
-      <AlertDialog open={confirmDelete} onOpenChange={setConfirmDelete}>
-        <AlertDialogContent data-testid="artifact-delete-dialog">
-          <AlertDialogHeader>
-            <AlertDialogTitle>{t('artifacts.deleteTitle', 'Delete this form?')}</AlertDialogTitle>
-            <AlertDialogDescription>
-              {t(
-                'artifacts.deleteHint',
-                'Its links stop working and every answer is deleted. This cannot be undone.',
-              )}
-            </AlertDialogDescription>
-          </AlertDialogHeader>
-          <AlertDialogFooter>
-            <AlertDialogCancel data-testid="artifact-delete-cancel">
-              {t('common.cancel', 'Cancel')}
-            </AlertDialogCancel>
-            <AlertDialogAction onClick={() => void remove()} data-testid="artifact-delete-confirm">
-              {t('common.delete', 'Delete')}
-            </AlertDialogAction>
-          </AlertDialogFooter>
-        </AlertDialogContent>
-      </AlertDialog>
     </div>
   );
 }

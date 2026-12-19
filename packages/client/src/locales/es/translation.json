@@ -3233,7 +3233,10 @@
       "inProgress": "En curso",
       "opened": "Abierto",
       "notOpened": "Sin abrir"
-    }
+    },
+    "boardVersion": "Pizarra, versión {{version}}",
+    "deleteBoardTitle": "¿Borrar esta pizarra?",
+    "deleteBoardHint": "Desaparece de su hilo para todos los que lo ven. No se puede deshacer."
   },
   "dock": {
     "float": "Flotar sobre el diseño",
@@ -3379,7 +3382,8 @@
       "comments": "Comentarios",
       "activity": "Actividad",
       "lanes": "Carriles de la fábrica",
-      "mergeQueue": "Cola de merge"
+      "mergeQueue": "Cola de merge",
+      "board": "Pizarra"
     },
     "groups": {
       "git": "Git",
@@ -3444,5 +3448,11 @@
       "title": "Este hilo no tiene worktree",
       "description": "Su checkout ya no existe. El aviso bajo la conversación dice qué puedes hacer."
     }
+  },
+  "board": {
+    "unavailable": "Esta pizarra ya no está disponible.",
+    "loading": "Cargando la pizarra…",
+    "paneEmpty": "Abre una pizarra desde su tarjeta en la conversación.",
+    "openInTab": "Abrir en una pestaña"
   }
 }

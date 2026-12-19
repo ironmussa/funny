@@ -296,4 +296,12 @@ describe('isWorktreeMissing', () => {
       }),
     ).toBe(false);
   });
+
+  test('never a done thread — the worktree was removed intentionally', () => {
+    expect(
+      isWorktreeMissing(makeThread({ mode: 'worktree', stage: 'done' }), {
+        worktreeMissing: true,
+      }),
+    ).toBe(false);
+  });
 });

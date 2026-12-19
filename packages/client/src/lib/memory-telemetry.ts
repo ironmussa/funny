@@ -20,6 +20,6 @@ export const MEMORY_METRIC_PREFIX = 'client.memory';
  */
 export function publishMemorySample(sample: MemoryProfilerSample): void {
   for (const point of toMemoryProfilerMetrics(sample, { prefix: MEMORY_METRIC_PREFIX })) {
-    metric(point.name, point.value, { type: 'gauge', attributes: point.attributes });
+    metric(point.name, point.value, { unit: 'By', type: 'gauge', attributes: point.attributes });
   }
 }

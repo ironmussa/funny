@@ -117,7 +117,7 @@ export function startReverseLinkDialer(options: ReverseLinkDialerOptions): Rever
 
   const failed = () => {
     failures += 1;
-    metric('reverse_link.dialer.failed', 1);
+    metric('reverse_link.dialer.failed', 1, { unit: '1' });
     if (failures === unhealthyAfter) {
       log.warn('Reverse link: sandbox unreachable', { namespace: 'reverse-link', label, failures });
       options.onUnhealthy?.();
@@ -128,7 +128,7 @@ export function startReverseLinkDialer(options: ReverseLinkDialerOptions): Rever
   const startPipe = (link: Link) => {
     link.piped = true;
     failures = 0;
-    metric('reverse_link.dialer.piped', 1);
+    metric('reverse_link.dialer.piped', 1, { unit: '1' });
     connect({
       ...options.target,
       handlers: {

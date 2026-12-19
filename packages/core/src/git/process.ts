@@ -7,6 +7,10 @@ import { processError, internal, type DomainError } from '@funny/shared/errors';
 import { buildChildEnv, scrubSensitiveEnv } from '@funny/shared/lib/child-env';
 import { ResultAsync } from 'neverthrow';
 
+import { createDebugLogger } from '../debug.js';
+
+const log = createDebugLogger('git');
+
 /** Whether we're running under Bun (vs Node/vitest) */
 const hasBun = typeof globalThis.Bun !== 'undefined';
 
@@ -748,16 +752,14 @@ export async function executeWithLogging(
 ): Promise<{ stdout: string; stderr: string; exitCode: number }> {
   const start = Date.now();
   const argsStr = args.join(' ');
-  console.debug(`[exec] ${command} ${argsStr}`);
+  log.debug('exec start', { command: `${command} ${argsStr}`, cwd: options.cwd });
 
   try {
     const result = await execute(command, args, options);
-    const duration = Date.now() - start;
-    console.debug(`[exec] done ${command} (${duration}ms)`);
+    log.debug('exec done', { command, ms: Date.now() - start });
     return result;
   } catch (error) {
-    const duration = Date.now() - start;
-    console.error(`[exec] fail ${command} (${duration}ms)`, error);
+    log.error('exec failed', { command, ms: Date.now() - start, error: String(error) });
     throw error;
   }
 }

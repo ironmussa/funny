@@ -187,7 +187,7 @@ export class AgentLifecycleManager {
           pids,
         }),
       );
-      if (reaped > 0) metric('agent.orphans_reaped', reaped);
+      if (reaped > 0) metric('agent.orphans_reaped', reaped, { unit: '1' });
     } catch (err) {
       log.warn('Orphaned-agent reaper failed', {
         namespace: 'agent',
@@ -209,7 +209,7 @@ export class AgentLifecycleManager {
       this.runSpans.delete(threadId);
     }
     clearThreadTrace(threadId);
-    metric('agents.running', this.runSpans.size, { type: 'gauge' });
+    metric('agents.running', this.runSpans.size, { unit: '1', type: 'gauge' });
   }
 
   /** Forward one structured provider permission decision to the current live
@@ -322,6 +322,7 @@ export class AgentLifecycleManager {
       provider: last.provider,
     });
     metric('agent.resume_lost_recovered', 1, {
+      unit: '1',
       type: 'sum',
       attributes: { provider: last.provider },
     });
@@ -862,8 +863,8 @@ export class AgentLifecycleManager {
     });
     this.runSpans.set(threadId, runSpan);
     setThreadTrace(threadId, { traceId: runSpan.traceId, spanId: runSpan.spanId });
-    metric('agents.running', this.runSpans.size, { type: 'gauge' });
-    metric('threads.started', 1, { type: 'sum', attributes: { model, provider } });
+    metric('agents.running', this.runSpans.size, { unit: '1', type: 'gauge' });
+    metric('threads.started', 1, { unit: '1', type: 'sum', attributes: { model, provider } });
   }
 
   /**

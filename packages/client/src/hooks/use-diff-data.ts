@@ -361,6 +361,13 @@ function useDeferredRefresh(
   }, [reviewPaneOpen, runDeferredRefresh]);
 }
 
+function emitRefreshOutcome(outcome: string, threadId: string, extra?: Record<string, string>) {
+  metric('review.refresh_outcome', 1, {
+    unit: '1',
+    attributes: { outcome, threadId, ...extra },
+  });
+}
+
 export function useDiffData({
   hasGitContext,
   effectiveThreadId,
@@ -489,9 +496,7 @@ export function useDiffData({
         // the Changes tab shows "No changes" on a dirty tree (result arrived
         // but was thrown away by the epoch/abort guard). See instrumentation
         // notes in packages/client/CLAUDE.md.
-        metric('review.refresh_outcome', 1, {
-          attributes: { outcome: signal.aborted ? 'aborted' : 'superseded', threadId: target },
-        });
+        emitRefreshOutcome(signal.aborted ? 'aborted' : 'superseded', target);
         // This refresh's result was thrown away, so `summaries` may still be the
         // empty array the reset effect left behind. Release the ensure-loaded
         // latch so its backstop effect re-fires and reloads the *settled*
@@ -502,21 +507,15 @@ export function useDiffData({
 
       const reportLoadError = (error: { message: string }) => {
         console.error('Failed to load diff summary:', error);
-        metric('review.refresh_outcome', 1, {
-          attributes: { outcome: 'error', error: error.message, threadId: target },
-        });
+        emitRefreshOutcome('error', target, { error: error.message });
         setLoadError(true);
         setLoadErrorMessage(error.message);
       };
 
       const applySummary = async (data: DiffSummaryResponse) => {
-        metric('review.refresh_outcome', 1, {
-          attributes: {
-            outcome: 'applied',
-            files: String(data.files.length),
-            threadId: target,
-            source: reused ? 'reused' : 'fetched',
-          },
+        emitRefreshOutcome('applied', target, {
+          files: String(data.files.length),
+          source: reused ? 'reused' : 'fetched',
         });
         appliedContextRef.current = contextKey;
         if (!reused) summaryCache.put(contextKey, snapshot, data);

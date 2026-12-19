@@ -94,7 +94,7 @@ interface CspReportDeps {
 }
 
 function recordViolation(violation: CspViolation, repeated: boolean): void {
-  metric('csp.violation', 1, { attributes: { directive: violation.directive } });
+  metric('csp.violation', 1, { unit: '1', attributes: { directive: violation.directive } });
   if (repeated) return;
   log.warn('Content Security Policy blocked a request', { namespace: 'csp', ...violation });
 }

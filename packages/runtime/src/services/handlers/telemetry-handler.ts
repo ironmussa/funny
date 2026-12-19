@@ -32,7 +32,7 @@ export const gitCommitTelemetryHandler: EventHandler<'git:committed'> = {
       threadSpanOpts(payload.threadId, { amend: String(!!payload.amend) }),
     );
     span.end('ok');
-    metric('git.operations', 1, { type: 'sum', attributes: { operation: 'commit' } });
+    metric('git.operations', 1, { unit: '1', type: 'sum', attributes: { operation: 'commit' } });
   },
 };
 
@@ -42,7 +42,7 @@ export const gitPushTelemetryHandler: EventHandler<'git:pushed'> = {
   action(payload) {
     const span = startSpan('git.push', threadSpanOpts(payload.threadId));
     span.end('ok');
-    metric('git.operations', 1, { type: 'sum', attributes: { operation: 'push' } });
+    metric('git.operations', 1, { unit: '1', type: 'sum', attributes: { operation: 'push' } });
   },
 };
 
@@ -58,7 +58,7 @@ export const gitMergeTelemetryHandler: EventHandler<'git:merged'> = {
       }),
     );
     span.end('ok');
-    metric('git.operations', 1, { type: 'sum', attributes: { operation: 'merge' } });
+    metric('git.operations', 1, { unit: '1', type: 'sum', attributes: { operation: 'merge' } });
   },
 };
 
@@ -68,7 +68,7 @@ export const gitPullTelemetryHandler: EventHandler<'git:pulled'> = {
   action(payload) {
     const span = startSpan('git.pull', threadSpanOpts(payload.threadId));
     span.end('ok');
-    metric('git.operations', 1, { type: 'sum', attributes: { operation: 'pull' } });
+    metric('git.operations', 1, { unit: '1', type: 'sum', attributes: { operation: 'pull' } });
   },
 };
 
@@ -77,6 +77,7 @@ export const gitStageTelemetryHandler: EventHandler<'git:staged'> = {
   event: 'git:staged',
   action(payload) {
     metric('git.operations', 1, {
+      unit: '1',
       type: 'sum',
       attributes: { operation: 'stage', fileCount: String(payload.paths.length) },
     });
@@ -88,6 +89,7 @@ export const gitUnstageTelemetryHandler: EventHandler<'git:unstaged'> = {
   event: 'git:unstaged',
   action(payload) {
     metric('git.operations', 1, {
+      unit: '1',
       type: 'sum',
       attributes: { operation: 'unstage', fileCount: String(payload.paths.length) },
     });
@@ -99,6 +101,7 @@ export const gitRevertTelemetryHandler: EventHandler<'git:reverted'> = {
   event: 'git:reverted',
   action(payload) {
     metric('git.operations', 1, {
+      unit: '1',
       type: 'sum',
       attributes: { operation: 'revert', fileCount: String(payload.paths.length) },
     });
@@ -109,7 +112,7 @@ export const gitStashTelemetryHandler: EventHandler<'git:stashed'> = {
   name: 'telemetry:git-stash',
   event: 'git:stashed',
   action() {
-    metric('git.operations', 1, { type: 'sum', attributes: { operation: 'stash' } });
+    metric('git.operations', 1, { unit: '1', type: 'sum', attributes: { operation: 'stash' } });
   },
 };
 
@@ -117,7 +120,7 @@ export const gitStashPopTelemetryHandler: EventHandler<'git:stash-popped'> = {
   name: 'telemetry:git-stash-pop',
   event: 'git:stash-popped',
   action() {
-    metric('git.operations', 1, { type: 'sum', attributes: { operation: 'stash-pop' } });
+    metric('git.operations', 1, { unit: '1', type: 'sum', attributes: { operation: 'stash-pop' } });
   },
 };
 
@@ -125,6 +128,10 @@ export const gitResetSoftTelemetryHandler: EventHandler<'git:reset-soft'> = {
   name: 'telemetry:git-reset-soft',
   event: 'git:reset-soft',
   action() {
-    metric('git.operations', 1, { type: 'sum', attributes: { operation: 'reset-soft' } });
+    metric('git.operations', 1, {
+      unit: '1',
+      type: 'sum',
+      attributes: { operation: 'reset-soft' },
+    });
   },
 };

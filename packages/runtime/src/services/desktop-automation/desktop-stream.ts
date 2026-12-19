@@ -449,6 +449,7 @@ export class DesktopStreamManager {
       }
     });
     metric('desktop_stream.starts', 1, {
+      unit: '1',
       type: 'sum',
       attributes: { backend, codec: video ? 'auto' : 'jpeg', source },
     });

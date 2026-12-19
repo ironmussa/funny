@@ -70,12 +70,12 @@ export async function tracingMiddleware(c: Context, next: Next) {
 
   // Track active requests
   activeRequests++;
-  metric('http.server.active_requests', activeRequests, { type: 'gauge' });
+  metric('http.server.active_requests', activeRequests, { unit: '1', type: 'gauge' });
 
   await next();
 
   activeRequests--;
-  metric('http.server.active_requests', activeRequests, { type: 'gauge' });
+  metric('http.server.active_requests', activeRequests, { unit: '1', type: 'gauge' });
 
   // Resolve the actual matched route pattern (e.g. /api/projects/:id)
   // After next(), matchedRoutes() returns all matched handlers including middleware.
@@ -98,6 +98,7 @@ export async function tracingMiddleware(c: Context, next: Next) {
   });
 
   metric('http.server.requests', 1, {
+    unit: '1',
     type: 'sum',
     attributes: { method, route, status },
   });

@@ -46,7 +46,7 @@ export function useReportOpenFit({
           hasMoreAfter,
         });
         recordThreadFitsInView(threadId, openedAt, fits);
-        metric('thread.open_fits_in_view', 1, { attributes: { fits: String(fits) } });
+        metric('thread.open_fits_in_view', 1, { unit: '1', attributes: { fits: String(fits) } });
       });
     });
     return () => {

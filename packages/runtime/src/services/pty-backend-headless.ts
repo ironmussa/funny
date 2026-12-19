@@ -84,7 +84,7 @@ function accountWrite(byteLen: number): void {
   ptyBytesWritten += byteLen;
   if (++ptyWriteCount >= PTY_WRITE_FLUSH_EVERY) {
     metric('pty.write.bytes', ptyBytesWritten, { type: 'sum', unit: 'By' });
-    metric('pty.write.count', ptyWriteCount, { type: 'sum' });
+    metric('pty.write.count', ptyWriteCount, { unit: '1', type: 'sum' });
     ptyBytesWritten = 0;
     ptyWriteCount = 0;
   }
@@ -293,7 +293,7 @@ export class HeadlessPtyBackend implements PtyBackend {
     if (!session) return null;
 
     if (!session.dirty && session.cachedSerialization !== null) {
-      metric('pty.capturePane.cache_hit', 1, { type: 'sum' });
+      metric('pty.capturePane.cache_hit', 1, { unit: '1', type: 'sum' });
       return session.cachedSerialization;
     }
 

@@ -189,7 +189,7 @@ threadRoutes.post('/', async (c) => {
     span.end('error', result.error.message);
     return handleServiceError(c, result.error);
   }
-  metric('threads.created', 1, { type: 'sum' });
+  metric('threads.created', 1, { unit: '1', type: 'sum' });
   span.end('ok');
   return c.json(result.value, 201);
 });
@@ -300,7 +300,7 @@ threadRoutes.post('/:id/fork', (c) =>
       userId,
     });
     if (result.isErr()) return failThreadOp(c, span, 'Failed to fork thread', id, result.error);
-    metric('threads.forked', 1, { type: 'sum' });
+    metric('threads.forked', 1, { unit: '1', type: 'sum' });
     span.end('ok');
     return c.json(result.value, 201);
   }),

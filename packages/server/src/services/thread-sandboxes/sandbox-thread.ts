@@ -355,7 +355,7 @@ export function createSandboxThreadLauncher(deps: SandboxThreadDeps) {
           sandboxErrorEventData('start', `The agent could not be started: ${message}`),
         );
     if (started.isOk()) {
-      metric('thread_sandboxes.threads_started', 1);
+      metric('thread_sandboxes.threads_started', 1, { unit: '1' });
       return;
     }
     log.warn('Sandbox thread could not start', {
@@ -366,6 +366,7 @@ export function createSandboxThreadLauncher(deps: SandboxThreadDeps) {
       error: started.error.message,
     });
     metric('thread_sandboxes.threads_failed', 1, {
+      unit: '1',
       attributes: { phase: started.error.phase, kind: started.error.kind ?? 'unknown' },
     });
     await deps.markFailed(threadId, started.error);
@@ -498,7 +499,7 @@ export function createSandboxThreadLauncher(deps: SandboxThreadDeps) {
     const initialPrompt = await saveUnansweredInitialPrompt(userId, threadId, thread, parsed.data);
     const initialImages = initialPrompt ? await deps.firstMessageImages(threadId) : null;
     await deps.markSettingUp(threadId);
-    metric('thread_sandboxes.threads_retried', 1);
+    metric('thread_sandboxes.threads_retried', 1, { unit: '1' });
     const started = startInBackground(
       userId,
       threadId,

@@ -86,6 +86,6 @@ function afterNextFrame(fn: () => void): void {
 export const threadLoadCommits = createThreadLoadCommitTracker({
   now: () => performance.now(),
   emit: (name, valueMs, attributes) =>
-    metric(name, Math.round(valueMs), { type: 'gauge', attributes }),
+    metric(name, Math.round(valueMs), { unit: 'ms', type: 'gauge', attributes }),
   afterNextFrame,
 });

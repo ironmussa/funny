@@ -73,6 +73,7 @@ describe('agent.start.refused', () => {
   ] as const)('counts %s with its reason', (reason) => {
     countRefusedClaudeStart(new ClaudeCodeStartError(reason, 'refused'));
     expect(mocks.metric).toHaveBeenCalledWith('agent.start.refused', 1, {
+      unit: '1',
       type: 'sum',
       attributes: { reason },
     });

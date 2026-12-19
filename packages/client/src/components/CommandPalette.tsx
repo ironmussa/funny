@@ -88,8 +88,8 @@ function usePaletteOpenTiming(open: boolean, projectCount: number) {
         paint_ms: Math.round(paintMs),
         project_count: projectCount,
       });
-      metric('palette.open.commit_ms', Math.round(commitMs), { type: 'gauge' });
-      metric('palette.open.paint_ms', Math.round(paintMs), { type: 'gauge' });
+      metric('palette.open.commit_ms', Math.round(commitMs), { unit: 'ms', type: 'gauge' });
+      metric('palette.open.paint_ms', Math.round(paintMs), { unit: 'ms', type: 'gauge' });
       w.__paletteOpenTs = undefined;
     });
   }, [open, projectCount]);

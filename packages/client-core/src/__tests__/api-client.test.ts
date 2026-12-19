@@ -1,6 +1,11 @@
 import { describe, expect, test } from 'bun:test';
 
-import { createApiClient, type ApiClientDependencies, type ApiClientError } from '../api-client';
+import {
+  createApiClient,
+  normalizeRoute,
+  type ApiClientDependencies,
+  type ApiClientError,
+} from '../api-client';
 import { createEndpointPolicy } from '../endpoint-policy';
 import type { CircuitState } from '../stores/circuit-breaker';
 import { createInMemoryPlatform } from '../testing/in-memory-platform';
@@ -273,5 +278,41 @@ describe('API client', () => {
     ).rejects.toBeDefined();
     await expect(fixture.client.request('/trpc/threads.list?input=%7B%7D')).rejects.toBeDefined();
     expect(fixture.unauthorized).toEqual(['/trpc/profile.update', '/trpc/threads.list']);
+  });
+
+  test('normalizes ID segments in metric path and route attributes', async () => {
+    const cuid = 'clh3am1qy0000p9fma7n45f4a';
+    const fixture = createDependencies(async () => response(200, { ok: true }));
+    await fixture.client.request(`/threads/${cuid}/messages?projectId=${cuid}`);
+    const duration = fixture.metrics.find((m) => m.name === 'http.client.duration');
+    expect(duration?.attributes.path).toBe('/threads/:id/messages');
+    const chars = fixture.metrics.find((m) => m.name === 'http.client.response_chars');
+    expect(chars?.attributes.route).toBe('/threads/:id/messages');
+  });
+});
+
+describe('normalizeRoute', () => {
+  test('replaces CUID-like segments with :id', () => {
+    expect(normalizeRoute('/threads/clh3am1qy0000p9fma7n45f4a/messages')).toBe(
+      '/threads/:id/messages',
+    );
+  });
+
+  test('replaces UUID segments with :id', () => {
+    expect(normalizeRoute('/projects/123e4567-e89b-12d3-a456-426614174000')).toBe('/projects/:id');
+  });
+
+  test('strips query string before normalizing', () => {
+    expect(normalizeRoute('/threads?projectId=abc')).toBe('/threads');
+  });
+
+  test('leaves short named segments unchanged', () => {
+    expect(normalizeRoute('/trpc/threads.get')).toBe('/trpc/threads.get');
+    expect(normalizeRoute('/profile')).toBe('/profile');
+    expect(normalizeRoute('/git/status')).toBe('/git/status');
+  });
+
+  test('leaves segments without digits unchanged regardless of length', () => {
+    expect(normalizeRoute('/trpc/automations.get')).toBe('/trpc/automations.get');
   });
 });

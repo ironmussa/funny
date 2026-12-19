@@ -176,6 +176,7 @@ export function useSlashSuggestion(
           commandProvider: commandProviderRef.current,
         });
         metric('palette.slash.filter_ms', performance.now() - t0, {
+          unit: 'ms',
           type: 'gauge',
           attributes: {
             query_len: String(fullQuery.length),
@@ -254,6 +255,7 @@ export function useWorkflowSuggestion(
           query: workflowQuery,
         });
         metric('palette.workflow.filter_ms', performance.now() - t0, {
+          unit: 'ms',
           type: 'gauge',
           attributes: {
             query_len: String(workflowQuery.length),

@@ -79,7 +79,10 @@ export function createSandboxIdleSweeper(deps: {
         const result = await deps.control.stop(candidate.threadId, { idleSince });
         if (result.isOk()) {
           stopped.push(candidate.threadId);
-          metric('thread_sandboxes.idle_stopped', 1, { attributes: { state: result.value } });
+          metric('thread_sandboxes.idle_stopped', 1, {
+            unit: '1',
+            attributes: { state: result.value },
+          });
         } else {
           log.warn('Failed to stop idle sandbox', {
             namespace: 'thread-sandboxes',

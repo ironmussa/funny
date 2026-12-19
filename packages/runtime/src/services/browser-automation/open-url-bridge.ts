@@ -103,7 +103,7 @@ async function openDrop(userId: string, file: string): Promise<void> {
   try {
     const url = normalizeUrl(request.url);
     await browserSessionManager.openForThread(userId, request.threadId, url);
-    metric('browser_open_url.opened', 1, { type: 'sum' });
+    metric('browser_open_url.opened', 1, { unit: '1', type: 'sum' });
     log.info('Opened URL from agent process', { namespace: NS, threadId: request.threadId });
   } catch (err) {
     log.warn('Could not open URL from agent process', {

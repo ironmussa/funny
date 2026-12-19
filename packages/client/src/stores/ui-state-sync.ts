@@ -179,6 +179,7 @@ function hydrate(server: UiStateEntries, late: boolean): void {
     clientComposition.platform.storage.write(key, value);
   }
   metric('ui_state.hydrated', 1, {
+    unit: '1',
     type: 'sum',
     attributes: { changed: changed > 0 ? 'true' : 'false', late: late ? 'true' : 'false' },
   });
@@ -205,7 +206,7 @@ export function patchedKeys(patch: UiStatePatch): { key: string; op: 'set' | 're
  */
 function recordPatchedKeys(patch: UiStatePatch): void {
   for (const attributes of patchedKeys(patch)) {
-    metric('ui_state.patched_key', 1, { type: 'sum', attributes });
+    metric('ui_state.patched_key', 1, { unit: '1', type: 'sum', attributes });
   }
 }
 

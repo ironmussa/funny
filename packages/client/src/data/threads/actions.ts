@@ -42,7 +42,10 @@ interface ThreadWriteStep {
 }
 
 function notifyFailure(threadId: string, operation: string, error: DomainError): void {
-  metric('data.threads.write_failed', 1, { attributes: { operation, type: error.type } });
+  metric('data.threads.write_failed', 1, {
+    unit: '1',
+    attributes: { operation, type: error.type },
+  });
   log.warn('thread write rolled back', { threadId, operation, error: error.message });
   clientComposition.platform.effects.emit({
     type: 'toast',

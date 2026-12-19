@@ -579,7 +579,7 @@ function panelActions(set: SetPanelState, get: GetPanelState) {
       const opening = !get().open;
       if (opening) {
         log.info('panel opened');
-        metric('browser_panel.opened', 1, { type: 'sum' });
+        metric('browser_panel.opened', 1, { unit: '1', type: 'sum' });
         set({ open: true });
         // On a thread, show its (agent-shared) session if it already has one.
         const { panelThreadId, sessionId } = get();
@@ -618,6 +618,7 @@ function panelActions(set: SetPanelState, get: GetPanelState) {
       const id = newId();
       log.debug('annotation added', { kind: a.kind, id });
       metric('browser_panel.annotation_added', 1, {
+        unit: '1',
         type: 'sum',
         attributes: { kind: a.kind },
       });
@@ -738,6 +739,7 @@ function sessionLifecycleActions(set: SetPanelState, get: GetPanelState) {
       });
 
       metric('browser_panel.url_loaded', 1, {
+        unit: '1',
         type: 'sum',
         attributes: { protocol: urlProtocol(url) },
       });
@@ -894,6 +896,7 @@ function sessionControlActions(set: SetPanelState, get: GetPanelState) {
       const { browserSessionClient } = await loadClient();
       browserSessionClient.input(sessionId, { kind: 'audio', muted });
       metric('browser_panel.audio_toggled', 1, {
+        unit: '1',
         type: 'sum',
         attributes: { muted: String(muted) },
       });
@@ -907,6 +910,7 @@ function sessionControlActions(set: SetPanelState, get: GetPanelState) {
       }
       set({ streamQuality: quality });
       metric('browser_panel.stream_quality_changed', 1, {
+        unit: '1',
         type: 'sum',
         attributes: { quality },
       });
@@ -919,6 +923,7 @@ function sessionControlActions(set: SetPanelState, get: GetPanelState) {
       // The runner answers with `browser-session:viewport`, which updates `viewport`.
       browserSessionClient.input(sessionId, { kind: 'viewport', width, height });
       metric('browser_panel.viewport_resized', 1, {
+        unit: '1',
         type: 'sum',
         attributes: { size: `${width}x${height}` },
       });
@@ -927,6 +932,7 @@ function sessionControlActions(set: SetPanelState, get: GetPanelState) {
     setNativeDevice: (device) => {
       set({ nativeDevice: device });
       metric('browser_panel.native_device', 1, {
+        unit: '1',
         type: 'sum',
         attributes: { size: device ? `${device.width}x${device.height}` : 'fill' },
       });
@@ -941,6 +947,7 @@ function sessionControlActions(set: SetPanelState, get: GetPanelState) {
         kind: userControls ? 'takeControl' : 'releaseControl',
       });
       metric('browser_panel.control_changed', 1, {
+        unit: '1',
         type: 'sum',
         attributes: { controller: userControls ? 'user' : 'agent' },
       });
@@ -962,7 +969,7 @@ function sessionControlActions(set: SetPanelState, get: GetPanelState) {
         const { clearLatestFrame } = await loadFrames();
         clearLatestFrame(sessionId);
       }
-      metric('browser_panel.profile_cleared', 1, { type: 'sum' });
+      metric('browser_panel.profile_cleared', 1, { unit: '1', type: 'sum' });
       set({ ...DETACHED, url: '', loadedUrl: null });
     },
 

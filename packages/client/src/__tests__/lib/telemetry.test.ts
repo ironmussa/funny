@@ -55,12 +55,12 @@ describe('startSpan (disabled mode)', () => {
 
 describe('metric (disabled mode)', () => {
   test('does not throw when called with valid args', () => {
-    expect(() => metric('test.counter', 1)).not.toThrow();
+    expect(() => metric('test.counter', 1, { unit: '1' })).not.toThrow();
   });
 
-  test('accepts optional type and attributes', () => {
+  test('accepts type, unit and attributes', () => {
     expect(() =>
-      metric('test.gauge', 42, { type: 'gauge', attributes: { env: 'test' } }),
+      metric('test.gauge', 42, { unit: 'ms', type: 'gauge', attributes: { env: 'test' } }),
     ).not.toThrow();
   });
 });

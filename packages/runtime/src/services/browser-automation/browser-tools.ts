@@ -142,14 +142,22 @@ export function run(
   const started = Date.now();
   return ResultAsync.fromPromise(withControlNotice(ctx, fn), toToolError)
     .map((content) => {
-      metric('browser_tool.calls', 1, { type: 'sum', attributes: { tool, outcome: 'ok' } });
+      metric('browser_tool.calls', 1, {
+        unit: '1',
+        type: 'sum',
+        attributes: { tool, outcome: 'ok' },
+      });
       // Downloads that started or ended since the last call (openspec `browser-downloads`).
       const session = browserSessionManager.findByThread(ctx.userId, ctx.threadId);
       const downloads = session ? downloadNote(session.downloads.takeUnreported()) : null;
       return downloads ? [...content, text(downloads)] : content;
     })
     .mapErr((error) => {
-      metric('browser_tool.calls', 1, { type: 'sum', attributes: { tool, outcome: error.code } });
+      metric('browser_tool.calls', 1, {
+        unit: '1',
+        type: 'sum',
+        attributes: { tool, outcome: error.code },
+      });
       log.info('Browser tool failed', {
         namespace: NS,
         tool,

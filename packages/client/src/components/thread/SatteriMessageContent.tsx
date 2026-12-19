@@ -345,7 +345,7 @@ class SatteriErrorBoundary extends Component<
   }
 
   componentDidCatch() {
-    metric('markdown.satteri_error', 1, { attributes: { reason: 'render' } });
+    metric('markdown.satteri_error', 1, { unit: '1', attributes: { reason: 'render' } });
   }
 
   render() {
@@ -475,7 +475,7 @@ function SatteriMessageContentInner({
       })
       .catch(() => {
         if (!cancelled) {
-          metric('markdown.satteri_error', 1, { attributes: { reason: 'compile' } });
+          metric('markdown.satteri_error', 1, { unit: '1', attributes: { reason: 'compile' } });
           setAsyncResult({ segments, state: { status: 'failed' } });
         }
       });

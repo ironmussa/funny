@@ -69,6 +69,7 @@ export function useGraphAuthors({
       }
       setLoaded({ key, authors: result.value.authors });
       metric('git.graph_authors.loaded', performance.now() - started, {
+        unit: 'ms',
         attributes: { count: String(result.value.authors.length) },
       });
     });

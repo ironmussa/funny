@@ -22,6 +22,7 @@ export function timeThreadApply<T>(
     return work();
   } finally {
     metric('thread.load.apply_ms', performance.now() - startedAt, {
+      unit: 'ms',
       type: 'gauge',
       attributes: { phase, path, messages: String(messages) },
     });

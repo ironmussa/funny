@@ -43,5 +43,5 @@ export function claudeBinaryPath(): string {
  */
 export function countRefusedClaudeStart(error: Error): void {
   const reason = claudeCodeRefusalOf(error);
-  if (reason) metric('agent.start.refused', 1, { type: 'sum', attributes: { reason } });
+  if (reason) metric('agent.start.refused', 1, { unit: '1', type: 'sum', attributes: { reason } });
 }

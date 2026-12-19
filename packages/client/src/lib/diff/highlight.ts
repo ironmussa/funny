@@ -26,12 +26,12 @@ let hCalls = 0;
 const HIGHLIGHT_FLUSH_EVERY = 2000;
 
 function flushHighlightMetrics(): void {
-  if (hCacheHits) metric('diff.highlight.cache.hits', hCacheHits, { type: 'sum' });
-  if (hCacheMisses) metric('diff.highlight.cache.misses', hCacheMisses, { type: 'sum' });
+  if (hCacheHits) metric('diff.highlight.cache.hits', hCacheHits, { unit: '1', type: 'sum' });
+  if (hCacheMisses) metric('diff.highlight.cache.misses', hCacheMisses, { unit: '1', type: 'sum' });
   if (hMissTotalMs)
-    metric('diff.highlight.miss.total_ms', Math.round(hMissTotalMs), { type: 'sum' });
-  if (hEvictions) metric('diff.highlight.cache.evictions', hEvictions, { type: 'sum' });
-  metric('diff.highlight.cache.size', highlightCache.size, { type: 'gauge' });
+    metric('diff.highlight.miss.total_ms', Math.round(hMissTotalMs), { unit: 'ms', type: 'sum' });
+  if (hEvictions) metric('diff.highlight.cache.evictions', hEvictions, { unit: '1', type: 'sum' });
+  metric('diff.highlight.cache.size', highlightCache.size, { unit: '1', type: 'gauge' });
   hCacheHits = 0;
   hCacheMisses = 0;
   hMissTotalMs = 0;

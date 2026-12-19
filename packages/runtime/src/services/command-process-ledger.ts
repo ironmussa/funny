@@ -224,7 +224,7 @@ export function createCommandProcessLedger(deps: LedgerDeps): CommandProcessLedg
           cwd: command.cwd,
         })),
       });
-      metric('command.orphans_swept', swept.length, { type: 'sum' });
+      metric('command.orphans_swept', swept.length, { unit: '1', type: 'sum' });
     }
     return swept;
   }

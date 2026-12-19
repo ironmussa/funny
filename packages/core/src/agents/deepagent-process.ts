@@ -24,12 +24,15 @@ const __dirname = dirname(fileURLToPath(import.meta.url));
 
 import { buildChildEnv } from '@funny/shared/lib/child-env';
 
+import { createDebugLogger } from '../debug.js';
 import { toACPImageBlocks, type ACPImageBlock } from './acp-image.js';
 import { toACPMcpServers } from './acp-mcp.js';
 import { childAcpStream } from './acp-stream.js';
 import { inferACPToolName, buildACPToolInput, extractACPToolOutput } from './acp-tool-input.js';
 import { BaseAgentProcess, killProcessTree, type ResultSubtype } from './base-process.js';
 import type { CLIMessage } from './types.js';
+
+const log = createDebugLogger('deepagent');
 
 type Uuid = `${string}-${string}-${string}-${string}-${string}`;
 
@@ -314,10 +317,9 @@ export class DeepAgentProcess extends BaseAgentProcess {
         if (supportsImages) {
           promptBlocks.push(...imageBlocks);
         } else {
-          console.warn(
-            '[deepagent-acp] agent does not advertise promptCapabilities.image — dropping images',
-            { count: imageBlocks.length },
-          );
+          log.warn('agent does not advertise promptCapabilities.image — dropping images', {
+            count: imageBlocks.length,
+          });
         }
       }
       const promptParams: ACPPromptRequest = {
@@ -459,9 +461,11 @@ export class DeepAgentProcess extends BaseAgentProcess {
     toolCallsSeen: Map<string, string>,
   ): void {
     const toolCallId = update.toolCallId;
-    console.debug(
-      `[deepagent-acp] tool_call_update: id=${toolCallId}, status=${update.status}, title=${update.title ?? ''}`,
-    );
+    log.debug('tool_call_update', {
+      toolCallId,
+      status: update.status,
+      title: update.title ?? '',
+    });
 
     if (update.status === 'completed' || update.status === 'failed') {
       toolCallsSeen.set(toolCallId, 'done');
@@ -504,10 +508,10 @@ export class DeepAgentProcess extends BaseAgentProcess {
       update.sessionUpdate !== 'available_commands_update' &&
       update.sessionUpdate !== 'current_mode_update'
     ) {
-      console.debug(
-        `[deepagent-acp] update: ${update.sessionUpdate}`,
-        JSON.stringify(update).slice(0, 500),
-      );
+      log.debug('session update', {
+        type: update.sessionUpdate,
+        payload: JSON.stringify(update).slice(0, 500),
+      });
     }
 
     switch (update.sessionUpdate) {

@@ -35,6 +35,10 @@ import { existsSync, readdirSync, statSync } from 'fs';
 import { dirname, join as pathJoin } from 'path';
 import { fileURLToPath } from 'url';
 
+import { createDebugLogger } from '../debug.js';
+
+const log = createDebugLogger('acp-server');
+
 const __dirname = dirname(fileURLToPath(import.meta.url));
 
 /** Directory containing built-in skills shipped with funny */
@@ -189,18 +193,16 @@ async function main(): Promise<void> {
   try {
     const acpModule = await import('deepagents-acp');
     DeepAgentsServer = acpModule.DeepAgentsServer;
-  } catch {
-    console.error(
-      '[funny-deepagent] Failed to import deepagents-acp.\nInstall it: bun add deepagents-acp',
-    );
+  } catch (err) {
+    log.error('failed to import deepagents-acp', { error: String(err) });
     process.exit(1);
   }
 
   try {
     const deepagentsModule = await import('deepagents');
     LocalShellBackend = deepagentsModule.LocalShellBackend;
-  } catch {
-    console.error('[funny-deepagent] Failed to import deepagents.\nInstall it: bun add deepagents');
+  } catch (err) {
+    log.error('failed to import deepagents', { error: String(err) });
     process.exit(1);
   }
 
@@ -228,18 +230,19 @@ async function main(): Promise<void> {
   });
 
   if (debug) {
-    console.error('[funny-deepagent] Starting ACP server...');
-    console.error(`[funny-deepagent] Workspace: ${workspaceRoot}`);
-    console.error(`[funny-deepagent] Model: ${model ?? 'default'}`);
-    console.error(`[funny-deepagent] Skills: ${skillPaths.join(', ') || 'none'}`);
-    console.error(`[funny-deepagent] Memory: ${memoryPaths.join(', ') || 'none'}`);
-    console.error(`[funny-deepagent] System prompt: ${systemPrompt ? 'custom' : 'default'}`);
+    log.info('starting ACP server', {
+      workspace: workspaceRoot,
+      model: model ?? 'default',
+      skills: skillPaths.join(', ') || 'none',
+      memory: memoryPaths.join(', ') || 'none',
+      systemPrompt: systemPrompt ? 'custom' : 'default',
+    });
   }
 
   await server.start();
 }
 
 main().catch((err) => {
-  console.error('[funny-deepagent] Fatal error:', err);
+  log.error('fatal error', { error: String(err) });
   process.exit(1);
 });

@@ -48,7 +48,7 @@ export interface ApiTelemetry {
   metric(
     name: string,
     value: number,
-    options: { type: 'gauge'; attributes: Record<string, string> },
+    options: { type: 'gauge'; unit: string; attributes: Record<string, string> },
   ): void;
 }
 
@@ -88,6 +88,22 @@ export interface ApiClient {
  */
 function isSessionProbe(pathname: string): boolean {
   return pathname === '/profile' || pathname === '/trpc/profile.get';
+}
+
+/**
+ * Replace ID-like path segments with `:id` so metric attributes have bounded
+ * cardinality (tens of route templates instead of thousands of raw paths).
+ * Strips the query string first. A segment is treated as an ID when it is at
+ * least 8 characters and contains a digit — that catches CUIDs, UUIDs, nanoids
+ * and similar identifiers while leaving named segments (`threads`, `diff`, …)
+ * unchanged.
+ */
+export function normalizeRoute(raw: string): string {
+  const path = raw.split('?')[0];
+  return path
+    .split('/')
+    .map((s) => (s.length >= 8 && /\d/.test(s) ? ':id' : s))
+    .join('/');
 }
 
 function isGitDiffReadRequest(method: string, path: string): boolean {
@@ -261,7 +277,8 @@ export function createApiClient(dependencies: ApiClientDependencies): ApiClient 
         reportFailure('network', 0, String(error));
         dependencies.telemetry.metric('http.client.duration', dependencies.clock() - startedAt, {
           type: 'gauge',
-          attributes: { method, path, status: '0' },
+          unit: 'ms',
+          attributes: { method, path: normalizeRoute(path), status: '0' },
         });
         throw {
           type: 'INTERNAL',
@@ -272,7 +289,8 @@ export function createApiClient(dependencies: ApiClientDependencies): ApiClient 
 
       dependencies.telemetry.metric('http.client.duration', dependencies.clock() - startedAt, {
         type: 'gauge',
-        attributes: { method, path, status: String(response.status) },
+        unit: 'ms',
+        attributes: { method, path: normalizeRoute(path), status: String(response.status) },
       });
       if (!response.ok) {
         span.end('ERROR');
@@ -326,14 +344,16 @@ function recordResponseCost(
   parseStartedAt: number,
 ): void {
   const parsedAt = dependencies.clock();
-  const attributes = { method, route: path.split('?')[0] };
+  const attributes = { method, route: normalizeRoute(path) };
   try {
     dependencies.telemetry.metric('http.client.response_chars', length, {
       type: 'gauge',
+      unit: '{character}',
       attributes,
     });
     dependencies.telemetry.metric('http.client.parse_ms', parsedAt - parseStartedAt, {
       type: 'gauge',
+      unit: 'ms',
       attributes,
     });
     dependencies.nextTask?.(() => {
@@ -341,6 +361,7 @@ function recordResponseCost(
       if (handlingMs < SLOW_RESPONSE_HANDLING_MS) return;
       dependencies.telemetry.metric('http.client.handling_ms', handlingMs, {
         type: 'gauge',
+        unit: 'ms',
         attributes,
       });
     });

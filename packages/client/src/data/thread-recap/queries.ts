@@ -72,11 +72,17 @@ export function threadRecapQuery(
       dropOlderRecaps(layer, threadId, body.newestMessageId);
       try {
         const { recap } = await unwrapResult(threadRecapApi.generate(threadId, body));
-        metric('thread.recap.received', 1, { attributes: { empty: String(recap === null) } });
+        metric('thread.recap.received', 1, {
+          unit: '1',
+          attributes: { empty: String(recap === null) },
+        });
         return recap;
       } catch (error) {
         const unavailable = isUtilityModelUnavailable(error);
-        metric('thread.recap.failed', 1, { attributes: { unavailable: String(unavailable) } });
+        metric('thread.recap.failed', 1, {
+          unit: '1',
+          attributes: { unavailable: String(unavailable) },
+        });
         log.warn('thread recap failed', {
           threadId,
           error: error instanceof Error ? error.message : String(error),

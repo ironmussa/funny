@@ -190,7 +190,11 @@ async function handle(req: Request): Promise<Response> {
   if (!spec) return new Response('Not found', { status: 404 });
   const ctx = contextFor(req);
   if (!ctx) {
-    metric('agent_mcp_http.unauthorized', 1, { type: 'sum', attributes: { server: spec.name } });
+    metric('agent_mcp_http.unauthorized', 1, {
+      unit: '1',
+      type: 'sum',
+      attributes: { server: spec.name },
+    });
     return new Response('Unauthorized', { status: 401 });
   }
   const server = new McpServer(

@@ -151,7 +151,7 @@ export function createDesktopOverlays(
       );
       if (result.isErr()) return markUnsupported(o, userId, result.error.message);
       if (result.value.rendered === false) return markUnsupported(o, userId, 'rendered: false');
-      if (!o.shown) metric('desktop_overlay.shown', 1, { type: 'sum' });
+      if (!o.shown) metric('desktop_overlay.shown', 1, { unit: '1', type: 'sum' });
       o.shown = true;
     };
     return ResultAsync.fromSafePromise(enqueue(o, task));

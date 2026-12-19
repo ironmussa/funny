@@ -58,6 +58,7 @@ export function BrowserUrlBar() {
     setError(null);
     void openBrowserSession(result.url);
     metric('browser_panel.url_loaded', 1, {
+      unit: '1',
       type: 'sum',
       attributes: { protocol: result.protocol },
     });

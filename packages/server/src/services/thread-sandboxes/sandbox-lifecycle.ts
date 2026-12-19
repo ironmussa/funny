@@ -68,7 +68,7 @@ export function createSandboxWaker(deps: {
           });
       })
       .map((runnerId) => {
-        metric('thread_sandboxes.woken', 1);
+        metric('thread_sandboxes.woken', 1, { unit: '1' });
         return runnerId;
       });
 

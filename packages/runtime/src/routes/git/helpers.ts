@@ -91,7 +91,7 @@ const pendingStatusChanges = new Map<string, { threadId: string; timer: Timer }>
 export function notifyStatusChanged(userId: string, projectId: string, threadId = '') {
   return () => {
     // Counts stale summaries that turned out wrong: how often SWR served old data.
-    metric('git.status.stale_changed', 1, { attributes: { projectId } });
+    metric('git.status.stale_changed', 1, { unit: '1', attributes: { projectId } });
     const key = `${userId}|${projectId}`;
     const pending = pendingStatusChanges.get(key);
     if (pending) {

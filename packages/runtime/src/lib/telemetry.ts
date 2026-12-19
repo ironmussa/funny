@@ -34,32 +34,32 @@ const telemetry: AbbacchioClient = createClient({
   interval: 2000,
 });
 
-/** Record a metric (counter or gauge) */
+/** Record a metric (counter or gauge). Every metric must declare its unit. */
 export function metric(
   name: string,
   value: number,
-  opts?: { type?: 'sum' | 'gauge'; unit?: string; attributes?: TelemetryAttributes },
+  opts: { unit: string; type?: 'sum' | 'gauge'; attributes?: TelemetryAttributes },
 ) {
   telemetry.addMetric({
     name,
     value,
-    type: opts?.type ?? 'sum',
-    unit: opts?.unit,
-    attributes: opts?.attributes,
+    type: opts.type ?? 'sum',
+    unit: opts.unit,
+    attributes: opts.attributes,
   });
 }
 
-/** Record a histogram data point (uses OTLP native histogram via addHistogram) */
+/** Record a histogram data point. Every histogram must declare its unit. */
 export function recordHistogram(
   name: string,
   value: number,
-  opts?: { unit?: string; attributes?: TelemetryAttributes },
+  opts: { unit: string; attributes?: TelemetryAttributes },
 ): void {
   telemetry.addHistogram({
     name,
     value,
-    unit: opts?.unit,
-    attributes: opts?.attributes,
+    unit: opts.unit,
+    attributes: opts.attributes,
   });
 }
 

@@ -156,6 +156,7 @@ async function fetchSelectedThread(
   const fromCache = isThreadDataPrefetched(threadId);
   const networkMetric = () =>
     metric('thread.select.network_ms', Date.now() - startMs, {
+      unit: 'ms',
       attributes: { 'thread.from_cache': fromCache ? '1' : '0' },
     });
   try {
@@ -320,7 +321,7 @@ export function createSelectActions(
         if (dropIfSuperseded(threadId, gen)) return;
 
         landSelectedThread(get, set, threadId, snapshot, swap);
-        metric('thread.select.total_ms', Date.now() - startMs);
+        metric('thread.select.total_ms', Date.now() - startMs, { unit: 'ms' });
       } finally {
         span?.end();
         releaseSelectLock(threadId, gen);

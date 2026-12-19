@@ -334,7 +334,7 @@ export class RunnerGrpcClient {
         ? `runner.v${String(message.hello.selectedVersion.major ?? 0)}.${String(message.hello.selectedVersion.minor ?? 0)}`
         : 'runner.v2';
       const attributes = { protocolVersion: protocol, status: 'active' };
-      metric('runner.grpc.connection.events', 1, { attributes });
+      metric('runner.grpc.connection.events', 1, { unit: '1', attributes });
       recordHistogram('runner.grpc.connection.latency', Date.now() - this.connectStartedAt, {
         unit: 'ms',
         attributes,
@@ -416,6 +416,7 @@ export class RunnerGrpcClient {
     const maximum = this.options.reconnectMaximumMs ?? 30_000;
     const delay = Math.min(maximum, minimum * 2 ** Math.min(this.reconnectAttempt++, 10));
     metric('runner.grpc.reconnects', 1, {
+      unit: '1',
       attributes: {
         protocolVersion: 'runner.v2',
         status: 'scheduled',

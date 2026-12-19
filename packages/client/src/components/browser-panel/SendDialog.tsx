@@ -150,6 +150,7 @@ function SendDialog({
         }
 
         metric('browser_panel.sent', 1, {
+          unit: '1',
           type: 'sum',
           attributes: { annotation_count: String(annotationCount) },
         });

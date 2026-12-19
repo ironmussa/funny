@@ -29,6 +29,7 @@ if (import.meta.env.DEV) {
       // Metric — count by component
       telemetry.then(({ metric }) => {
         metric('client.rerender.unnecessary', 1, {
+          unit: '1',
           type: 'sum',
           attributes: { component },
         });

@@ -365,7 +365,7 @@ export class SDKClaudeProcess extends BaseAgentProcess {
         Promise.resolve(unattendedPermissionDenial(toolName, decisionReason)),
       stderr: (data: string) => {
         const trimmed = data.trimEnd();
-        console.error('[sdk-claude-process:stderr]', trimmed);
+        dlog.error('process stderr', { output: trimmed });
         appendStderrTail(this.stderrBuffer, trimmed);
       },
     };

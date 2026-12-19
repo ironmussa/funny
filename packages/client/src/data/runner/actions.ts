@@ -24,7 +24,10 @@ import { projectSandboxQuery, setProjectSandbox } from './queries';
 const log = createClientLogger('project-sandbox');
 
 function notifyFailure(operation: string, error: DomainError): void {
-  metric('data.project_sandbox.write_failed', 1, { attributes: { operation, type: error.type } });
+  metric('data.project_sandbox.write_failed', 1, {
+    unit: '1',
+    attributes: { operation, type: error.type },
+  });
   log.warn('project sandbox write failed', { operation, error: error.message });
   clientComposition.platform.effects.emit({
     type: 'toast',

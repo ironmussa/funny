@@ -33,17 +33,18 @@ function randomHex(bytes: number): string {
   return Array.from(arr, (b) => b.toString(16).padStart(2, '0')).join('');
 }
 
-/** Record a counter/gauge metric. */
+/** Record a counter/gauge metric. Every metric must declare its unit. */
 export function metric(
   name: string,
   value: number,
-  opts?: { type?: 'sum' | 'gauge'; attributes?: Record<string, string> },
+  opts: { unit: string; type?: 'sum' | 'gauge'; attributes?: Record<string, string> },
 ): void {
   getClient()?.addMetric?.({
     name,
     value,
-    type: opts?.type ?? 'sum',
-    attributes: opts?.attributes,
+    type: opts.type ?? 'sum',
+    unit: opts.unit,
+    attributes: opts.attributes,
   });
 }
 

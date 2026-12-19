@@ -163,7 +163,7 @@ export class AgentEventRouter {
     this.orchestrator.on('agent:message', (threadId: string, msg: any) => {
       this.afterThreadMessages(threadId, 'agent:message', async () => {
         await this.messageHandler.handle(threadId, msg);
-        metric('agent.messages', 1, { type: 'sum', attributes: { threadId } });
+        metric('agent.messages', 1, { unit: '1', type: 'sum', attributes: { threadId } });
       });
     });
 
@@ -270,7 +270,7 @@ export class AgentEventRouter {
       // The process that held the MCP bearer token is gone, and the next start
       // grants a fresh one, so the grant (and its tool context) can go now.
       revokeAgentMcpHttp(threadId);
-      metric('agent.idle_reaped', 1, { type: 'sum', attributes: { provider } });
+      metric('agent.idle_reaped', 1, { unit: '1', type: 'sum', attributes: { provider } });
     });
   }
 
@@ -326,7 +326,11 @@ export class AgentEventRouter {
         threadId,
         status,
       });
-      metric('agent.completed_emit_suppressed', 1, { type: 'sum', attributes: { status } });
+      metric('agent.completed_emit_suppressed', 1, {
+        unit: '1',
+        type: 'sum',
+        attributes: { status },
+      });
       return;
     }
     this.state.completedEmitted.add(threadId);
@@ -496,7 +500,7 @@ export class AgentEventRouter {
       threadId,
       outcome,
     });
-    metric('agent.superseded_run_end', 1, { type: 'sum', attributes: { outcome } });
+    metric('agent.superseded_run_end', 1, { unit: '1', type: 'sum', attributes: { outcome } });
     return true;
   }
 

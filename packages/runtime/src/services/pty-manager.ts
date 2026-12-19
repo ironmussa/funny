@@ -222,7 +222,7 @@ function flushCoalesce(ptyId: string, reason: 'size' | 'timer' | 'close'): void 
   const session = activeSessions.get(ptyId);
   if (!session?.userId) {
     // Session was already torn down — drop silently. Counters still recorded.
-    metric('pty.flush', 1, { attributes: { reason, dropped: 'true' } });
+    metric('pty.flush', 1, { unit: '1', attributes: { reason, dropped: 'true' } });
     return;
   }
 
@@ -237,8 +237,8 @@ function flushCoalesce(ptyId: string, reason: 'size' | 'timer' | 'close'): void 
     data: { ptyId, data: payload },
   });
 
-  metric('pty.flush', 1, { attributes: { reason } });
-  recordHistogram('pty.flush_chunks', chunkCount);
+  metric('pty.flush', 1, { unit: '1', attributes: { reason } });
+  recordHistogram('pty.flush_chunks', chunkCount, { unit: '1' });
   recordHistogram('pty.flush_bytes', payload.byteLength, { unit: 'By' });
 }
 

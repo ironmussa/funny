@@ -19,10 +19,13 @@ import { parseStoredJson } from '@funny/shared/json-validation';
 import { z } from 'zod';
 import { zodToJsonSchema } from 'zod-to-json-schema';
 
+import { createDebugLogger } from '../../debug.js';
 import { executeShell } from '../../git/process.js';
 import type { AgentRole, AgentContext, AgentResult, Finding } from './agent-context.js';
 import { createBrowserTools, type BrowserToolsHandle } from './browser-tools.js';
 import { loadContextDocs } from './context-loader.js';
+
+const log = createDebugLogger('llm');
 
 /**
  * Security HI-5 — minimal SSRF guard for the LLM provider URL.
@@ -350,9 +353,11 @@ export class AgentExecutor {
 
     if (!response.ok) {
       const errBody = await response.text().catch(() => 'Unknown error');
-      console.error(
-        `[AgentExecutor] ERROR ${response.status} from ${url}: ${errBody.slice(0, 500)}`,
-      );
+      log.error('LLM endpoint error', {
+        status: response.status,
+        url,
+        body: errBody.slice(0, 500),
+      });
       throw new Error(`the LLM endpoint returned ${response.status}: ${errBody}`);
     }
 

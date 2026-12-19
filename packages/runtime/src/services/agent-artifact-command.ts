@@ -531,14 +531,14 @@ function createArtifactCommandRoute(request: RemoteDataRequest = sendRemoteData)
     const token = /^Bearer\s+(\S+)$/i.exec(req.headers.get('authorization') ?? '')?.[1];
     const grant = token ? grants.get(token) : undefined;
     if (!grant) {
-      metric('agent_artifact_command.unauthorized', 1, { type: 'sum' });
+      metric('agent_artifact_command.unauthorized', 1, { unit: '1', type: 'sum' });
       return json(401, { error: 'funny-artifact is not available in this thread.' });
     }
     if (req.method !== 'POST') return json(405, { error: 'Method not allowed.' });
     const action = url.pathname.slice(ROUTE_PREFIX.length);
     const run = isAction(action) ? ACTIONS[action] : undefined;
     if (!run) return json(404, { error: 'Not found.' });
-    metric('agent_artifact_command.calls', 1, { type: 'sum', attributes: { action } });
+    metric('agent_artifact_command.calls', 1, { unit: '1', type: 'sum', attributes: { action } });
     return run(request, grant, req);
   };
 }

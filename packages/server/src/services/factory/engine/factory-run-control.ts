@@ -259,6 +259,21 @@ async function cancelPendingMerge(
   engine: FactoryEngine,
   why: 'stopped' | 'taken over',
 ): Promise<void> {
+  // Best effort: nothing here may keep the Stop or the take-over from happening.
+  await takeBackPendingMerge(run, engine, why).catch((cause: unknown) => {
+    log.warn(`Issue factory could not take back the merge of a run ${why}`, {
+      namespace: 'factory',
+      runId: run.id,
+      error: String(cause),
+    });
+  });
+}
+
+async function takeBackPendingMerge(
+  run: FactoryRunView,
+  engine: FactoryEngine,
+  why: 'stopped' | 'taken over',
+): Promise<void> {
   const number = prNumberOf(run.prUrl);
   const cancel = engine.github()?.pullRequests.cancelMerge;
   if (number === null || !cancel) return;

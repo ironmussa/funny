@@ -1,8 +1,9 @@
 import type { ActionJob, ActionJobLog, ActionRun, ActionRunsPage } from '@funny/shared';
+import { useMemo } from 'react';
 
 import { useDataLayer, useDataQuery } from '../hooks';
 import { githubRateLimitQuery } from '../pull-requests/queries';
-import { actionJobLogQuery, actionJobsQuery, actionRunsQuery } from './queries';
+import { actionJobLogQuery, actionJobsQuery, actionRunsQuery, activeRunsOfBranch } from './queries';
 
 /** Poll fast while a run is going, slowly otherwise; unchanged polls are free (ETag). */
 const ACTIVE_POLL_MS = 15_000;
@@ -38,6 +39,20 @@ export function useActionRuns(
     error: query.error ? query.error.message : null,
     rateLimited,
   };
+}
+
+/**
+ * The workflow runs of one branch that have not ended. Reads the project's
+ * all-branch list (the Actions tab's), so every row of one project shares one
+ * request; none while `enabled` is false.
+ */
+export function useBranchActiveRuns(
+  projectId: string | undefined,
+  branch: string | undefined,
+  enabled: boolean,
+): ActionRun[] {
+  const { page } = useActionRuns(projectId, null, enabled && Boolean(branch));
+  return useMemo(() => (branch ? activeRunsOfBranch(page, branch) : []), [page, branch]);
 }
 
 /** A GitHub query's data, whether it is fetching, and its error message. */

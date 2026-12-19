@@ -1,0 +1,154 @@
+/**
+ * The thread row shows the GitHub Actions runs working on its branch, like its
+ * running commands: an icon, the count when there are several, and each run
+ * in the tooltip. Only for a thread whose branch has an open pull request.
+ */
+import { afterEach, beforeEach, describe, expect, mock, test, vi } from 'bun:test';
+
+import type { ActionRun, ActionRunsPage, GitStatusInfo } from '@funny/shared';
+import { render, screen, waitFor } from '@testing-library/react';
+import { okAsync } from 'neverthrow';
+
+import { installTestDataLayer, resetTestDataLayer } from '../helpers/data-layer-harness';
+
+const githubActionRuns = vi.fn();
+mock.module('@/lib/api/github', () => ({ githubApi: { githubActionRuns } }));
+
+const { ActionRunsTooltip, ThreadActionRunsIndicator, formatElapsed } =
+  await import('@/components/thread/ThreadActionRunsIndicator');
+const { TooltipProvider } = await import('@/components/ui/tooltip');
+const { activeRunsOfBranch } = await import('@/data/github-actions/queries');
+const { buildThread } = await import('@/data/threads/testing');
+const { followsActionRuns } = await import('@/lib/thread-variant');
+
+const minutesAgo = (minutes: number) => new Date(Date.now() - minutes * 60_000).toISOString();
+
+const run = (over: Partial<ActionRun>): ActionRun =>
+  ({
+    id: 1,
+    name: 'CI',
+    display_title: 'feat: repeat',
+    event: 'pull_request',
+    status: 'in_progress',
+    conclusion: null,
+    head_branch: 'feat/repeat',
+    html_url: 'https://github.com/o/r/actions/runs/1',
+    created_at: minutesAgo(5),
+    run_started_at: minutesAgo(4),
+    ...over,
+  }) as ActionRun;
+
+const page = (runs: ActionRun[]): ActionRunsPage => ({
+  runs,
+  total_count: runs.length,
+  hasMore: false,
+});
+
+const thread = buildThread({
+  id: 't1',
+  projectId: 'p1',
+  mode: 'worktree',
+  branch: 'feat/repeat',
+  stage: 'review',
+});
+const openPr = { prState: 'OPEN', prNumber: 7 } as GitStatusInfo;
+
+beforeEach(() => {
+  installTestDataLayer();
+  githubActionRuns.mockReset();
+});
+afterEach(() => resetTestDataLayer());
+
+describe('activeRunsOfBranch', () => {
+  test("keeps the branch's runs that have not ended, oldest first", () => {
+    const runs = activeRunsOfBranch(
+      page([
+        run({ id: 1, created_at: minutesAgo(1) }),
+        run({ id: 2, status: 'completed', conclusion: 'success' }),
+        run({ id: 3, head_branch: 'main' }),
+        run({ id: 4, status: 'queued', created_at: minutesAgo(9) }),
+      ]),
+      'feat/repeat',
+    );
+    expect(runs.map((r) => r.id)).toEqual([4, 1]);
+  });
+});
+
+describe('followsActionRuns', () => {
+  test('only a thread with git, a branch and an open pull request, not done', () => {
+    expect(followsActionRuns(thread, openPr)).toBe(true);
+    expect(followsActionRuns(thread, { prState: 'MERGED' } as GitStatusInfo)).toBe(false);
+    expect(followsActionRuns(thread, undefined)).toBe(false);
+    expect(followsActionRuns({ ...thread, stage: 'done' }, openPr)).toBe(false);
+    expect(followsActionRuns({ ...thread, isScratch: true, projectId: '' }, openPr)).toBe(false);
+  });
+});
+
+describe('ThreadActionRunsIndicator', () => {
+  const renderIndicator = (gitStatus: GitStatusInfo | undefined) =>
+    render(
+      <TooltipProvider>
+        <ThreadActionRunsIndicator thread={thread} gitStatus={gitStatus} />
+      </TooltipProvider>,
+    );
+
+  test('shows the count of running runs and each one in the tooltip', async () => {
+    githubActionRuns.mockReturnValue(
+      okAsync(
+        page([
+          run({ id: 11, name: 'CI' }),
+          run({ id: 12, name: 'E2E Tests', status: 'queued', run_started_at: null }),
+          run({ id: 13, status: 'completed', conclusion: 'success' }),
+        ]),
+      ),
+    );
+    renderIndicator(openPr);
+
+    const chip = await screen.findByTestId('thread-action-runs-indicator-t1');
+    // One request for the project's runs, every branch: rows share it.
+    expect(githubActionRuns).toHaveBeenCalledWith('p1', { branch: null });
+    expect(screen.getByTestId('thread-action-runs-count-t1')).toHaveTextContent('×2');
+    expect(chip).toHaveAttribute('aria-label', '2 GitHub Actions runs in progress');
+  });
+
+  test('the tooltip names each run with its workflow, title, state and time', () => {
+    render(
+      <ActionRunsTooltip
+        label="2 GitHub Actions runs in progress"
+        runs={[
+          run({ id: 11, name: 'CI' }),
+          run({ id: 12, name: 'E2E Tests', status: 'queued', run_started_at: null }),
+        ]}
+      />,
+    );
+    expect(screen.getByTestId('thread-action-run-11')).toHaveTextContent('CI · feat: repeat');
+    expect(screen.getByTestId('thread-action-run-11')).toHaveTextContent('Running · 4 min');
+    expect(screen.getByTestId('thread-action-run-12')).toHaveTextContent('Queued · 5 min');
+  });
+
+  test('nothing when no run is going', async () => {
+    githubActionRuns.mockReturnValue(
+      okAsync(page([run({ status: 'completed', conclusion: 'success' })])),
+    );
+    renderIndicator(openPr);
+    await waitFor(() => expect(githubActionRuns).toHaveBeenCalled());
+    expect(screen.queryByTestId('thread-action-runs-indicator-t1')).toBeNull();
+  });
+
+  test('no request for a thread without an open pull request', async () => {
+    renderIndicator(undefined);
+    await new Promise((resolve) => setTimeout(resolve, 20));
+    expect(githubActionRuns).not.toHaveBeenCalled();
+    expect(screen.queryByTestId('thread-action-runs-indicator-t1')).toBeNull();
+  });
+});
+
+describe('formatElapsed', () => {
+  test.each([
+    [45_000, '45 s'],
+    [3 * 60_000, '3 min'],
+    [72 * 60_000, '1 h 12 min'],
+  ])('%d ms reads %s', (ms, text) => {
+    expect(formatElapsed(ms)).toBe(text);
+  });
+});

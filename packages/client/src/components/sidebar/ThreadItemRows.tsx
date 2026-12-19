@@ -4,6 +4,7 @@ import type { ReactNode } from 'react';
 import { useTranslation } from 'react-i18next';
 
 import { GitStatsChip } from '@/components/git/GitStatsChip';
+import { ThreadActionRunsIndicator } from '@/components/thread/ThreadActionRunsIndicator';
 import { ThreadTitle } from '@/components/thread/ThreadAttachmentsBadge';
 import {
   ThreadWatcherIndicator,
@@ -420,6 +421,8 @@ export function ThreadItemMetaRow(props: ThreadItemMetaRowProps) {
       )}
       {/* Background jobs (funny_run_command) / watchers (funny_watch) */}
       <ThreadWatcherIndicator threadId={thread.id} />
+      {/* GitHub Actions runs working on the thread's branch */}
+      <ThreadActionRunsIndicator thread={thread} gitStatus={gitStatus} />
       {liveBrowser && <LiveBrowserIcon threadId={thread.id} />}
       {usesDesktop && <DesktopInUseIcon threadId={thread.id} />}
       {row.scratch && <ScratchBadge threadId={thread.id} />}

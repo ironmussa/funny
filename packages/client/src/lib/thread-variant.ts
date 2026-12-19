@@ -190,6 +190,19 @@ export function isDoneThread(thread: Pick<Thread, 'stage'> | null | undefined): 
   return thread?.stage === 'done';
 }
 
+/**
+ * Whether a thread's row follows the GitHub Actions runs of its branch: a
+ * thread with git whose branch has an open pull request and that is not done.
+ * A thread on the base branch (no pull request) would show the base's CI.
+ */
+export function followsActionRuns(
+  thread: Pick<Thread, 'isScratch' | 'projectId' | 'stage' | 'branch'> | null | undefined,
+  status: Pick<GitStatusInfo, 'prState'> | null | undefined,
+): boolean {
+  if (!thread?.branch || !thread.projectId || isDoneThread(thread)) return false;
+  return canDoGitOps(thread) && status?.prState === 'OPEN';
+}
+
 export function isWorktreeMissing(
   thread:
     | { mode?: Thread['mode']; isScratch?: boolean; stage?: Thread['stage'] }

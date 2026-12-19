@@ -1,4 +1,4 @@
-import type { ActionJob, ActionJobLog, ActionRunsPage } from '@funny/shared';
+import type { ActionJob, ActionJobLog, ActionRun, ActionRunsPage } from '@funny/shared';
 
 import { githubApi } from '@/lib/api/github';
 
@@ -99,4 +99,15 @@ export function forgetActionRun(
           }
         : page,
   );
+}
+
+/**
+ * The runs of `branch` that have not ended (queued or in progress), oldest
+ * first: what a thread row shows while CI works on its branch.
+ */
+export function activeRunsOfBranch(page: ActionRunsPage | undefined, branch: string): ActionRun[] {
+  if (!page) return [];
+  return page.runs
+    .filter((run) => run.head_branch === branch && run.status !== 'completed')
+    .sort((a, b) => Date.parse(a.created_at) - Date.parse(b.created_at));
 }

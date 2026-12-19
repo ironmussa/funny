@@ -30,10 +30,7 @@ jobs:
       - name: Setup Bun
         uses: ./.github/actions/setup-bun
         with:
-          # canary, not the pinned 1.4.4 of the other jobs: `bun lint` (the
-          # built-in linter `lint` runs) is only in the canary builds so far.
-          # Pin this back to an exact version once a release has it.
-          bun-version: canary
+          bun-version: 1.5.0
 
       - name: Cache bun dependencies
         uses: actions/cache@v6
@@ -71,7 +68,7 @@ jobs:
       - name: Setup Bun
         uses: ./.github/actions/setup-bun
         with:
-          bun-version: 1.4.4
+          bun-version: 1.5.0
 
       - name: Cache bun dependencies
         uses: actions/cache@v6
@@ -116,7 +113,7 @@ jobs:
       - name: Setup Bun
         uses: ./.github/actions/setup-bun
         with:
-          bun-version: 1.4.4
+          bun-version: 1.5.0
 
       - name: Cache bun dependencies
         uses: actions/cache@v6
@@ -221,7 +218,7 @@ jobs:
       - name: Setup Bun
         uses: ./.github/actions/setup-bun
         with:
-          bun-version: 1.4.4
+          bun-version: 1.5.0
 
       - name: Cache bun dependencies
         uses: actions/cache@v6
@@ -248,7 +245,7 @@ jobs:
       - name: Setup Bun
         uses: ./.github/actions/setup-bun
         with:
-          bun-version: 1.4.4
+          bun-version: 1.5.0
 
       - name: Cache bun dependencies
         uses: actions/cache@v6
@@ -275,7 +272,7 @@ jobs:
       - name: Setup Bun
         uses: ./.github/actions/setup-bun
         with:
-          bun-version: 1.4.4
+          bun-version: 1.5.0
 
       - name: Cache bun dependencies
         uses: actions/cache@v6
@@ -302,7 +299,7 @@ jobs:
       - name: Setup Bun
         uses: ./.github/actions/setup-bun
         with:
-          bun-version: 1.4.4
+          bun-version: 1.5.0
 
       - name: Cache bun dependencies
         uses: actions/cache@v6

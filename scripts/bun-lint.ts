@@ -9,13 +9,13 @@
 //   bun scripts/bun-lint.ts --fix .      apply safe fixes
 //   bun scripts/bun-lint.ts a.ts b.tsx   only these files (the pre-commit hook)
 
-/** First Bun with `bun lint` (1.4.6 canary). */
+/** First Bun with `bun lint` (1.4.6 canary; the first release with it is 1.5.0). */
 const MIN_BUN = '1.4.6';
 
 if (Bun.semver.order(Bun.version, MIN_BUN) < 0) {
   console.error(
-    `bun lint needs Bun ${MIN_BUN} or newer (canary), this is ${Bun.version}.\n` +
-      'Install it with: bun upgrade --canary',
+    `bun lint needs Bun ${MIN_BUN} or newer, this is ${Bun.version}.\n` +
+      'Install it with: bun upgrade',
   );
   process.exit(1);
 }

@@ -394,6 +394,8 @@ describe('AgentRunner class', () => {
       await runner.startAgent('t1', 'test', '/tmp');
       await flush(); // let the auto-init from MockClaudeProcess.start() settle
       wsMock.events.length = 0;
+      // A recovery the start asked for is done once the agent holds a session.
+      tmMock.threads.get('t1')!.contextRecoveryReason = 'stale-session';
 
       const msg: CLISystemMessage = {
         type: 'system',
@@ -408,6 +410,7 @@ describe('AgentRunner class', () => {
       await flush();
 
       expect(tmMock.threads.get('t1')?.sessionId).toBe('sess-xyz');
+      expect(tmMock.threads.get('t1')?.contextRecoveryReason).toBeNull();
 
       const initEvents = wsMock.events.filter((e) => e.type === 'agent:init');
       expect(initEvents).toHaveLength(1);

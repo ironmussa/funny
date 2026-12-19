@@ -1155,33 +1155,30 @@ export class AgentOrchestrator extends EventEmitter {
     const failWithRecovery = () => {
       this.emit('agent:session-cleared', threadId);
       if (this.listenerCount('agent:resume-lost') > 0) {
-        dlog.warn('Resume produced immediate error — restarting with recovered context', {
-          threadId,
-          sessionId,
-        });
+        dlog.warn('Resume failed — restarting with recovered context', { threadId, sessionId });
         this.emit('agent:resume-lost', threadId);
         return;
       }
-      dlog.warn('Resume produced immediate error — failing with context recovery flag', {
-        threadId,
-        sessionId,
-      });
-      this.emit(
-        'agent:error',
-        threadId,
-        new Error(
-          'Session resume failed (0 turns). Re-send your message to continue with full conversation context.',
-        ),
-      );
+      dlog.warn('Resume failed — failing with context recovery flag', { threadId, sessionId });
+      const msg =
+        'Session resume failed (0 turns). Re-send your message to continue with full conversation context.';
+      this.emit('agent:error', threadId, new Error(msg));
     };
 
-    this.wireResumeHandlers(resumeProc, threadId, retryFresh, failWithRecovery);
+    // A resume that ends before any message (a stale session, or a process that
+    // could not launch) is restarted with the conversation rebuilt into the
+    // prompt when the runtime listens: retrying fresh sends the latest message
+    // alone, and the new agent loses the whole conversation.
+    const onNoMessage = () =>
+      this.listenerCount('agent:resume-lost') > 0 ? failWithRecovery() : retryFresh();
+
+    this.wireResumeHandlers(resumeProc, threadId, onNoMessage, failWithRecovery);
 
     try {
       resumeProc.start();
       this.emit('agent:started', threadId);
     } catch {
-      retryFresh();
+      onNoMessage();
     }
   }
 }

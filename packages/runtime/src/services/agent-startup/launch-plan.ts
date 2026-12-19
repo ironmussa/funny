@@ -98,6 +98,11 @@ export interface LaunchSessionInput {
   sessionId?: string;
   resumePrefix?: string;
   projectSystemPrompt?: string | null;
+  /**
+   * Images of an interrupted request the recovered history only names. They go
+   * before the request's own images.
+   */
+  recoveredImages?: any[];
 }
 
 /** Everything the start loaded before it plans the launch. */
@@ -256,6 +261,12 @@ export function secretsKeyOf(
     .digest('hex');
 }
 
+/** The images the start sends: the recovered ones, then the request's own. */
+function launchImages(recovered: any[] | undefined, own: any[] | undefined): any[] | undefined {
+  if (!recovered?.length) return own;
+  return [...recovered, ...(own ?? [])];
+}
+
 export function planLaunch(inputs: LaunchInputs): LaunchPlan {
   const { request, thread, cwd, tooling, profile } = inputs;
   const { layers, env } = planEnv(inputs);
@@ -269,7 +280,7 @@ export function planLaunch(inputs: LaunchInputs): LaunchPlan {
       cwd,
       model: request.model,
       permissionMode: request.permissionMode,
-      images: request.images,
+      images: launchImages(inputs.session.recoveredImages, request.images),
       disallowedTools: tooling.disallowedTools,
       allowedTools: request.allowedTools,
       toolPolicy: request.toolPolicy,

@@ -78,13 +78,13 @@ describe('recoverThreadContext', () => {
       ),
       effectiveSessionId: undefined,
       needsRecovery: true,
+      recoveredImages: [],
     });
     expect(result.effectivePrompt).toContain('USER:\nImplement the login page');
     expect(result.effectivePrompt).toContain('ASSISTANT:\nI will implement it.');
-    expect(mocks.threadManager.updateThread).toHaveBeenCalledWith('fork-1', {
-      sessionId: null,
-      contextRecoveryReason: null,
-    });
+    // The reason stays until the new agent reports its session, so a start
+    // that fails before then rebuilds the history again.
+    expect(mocks.threadManager.updateThread).toHaveBeenCalledWith('fork-1', { sessionId: null });
   });
 
   test('gives an interrupted first start the user request, not only `continue`', async () => {
@@ -110,5 +110,61 @@ describe('recoverThreadContext', () => {
 
     expect(result.needsRecovery).toBe(true);
     expect(result.effectivePrompt).toContain('USER:\nFix the desktop snapshot');
+  });
+
+  test('sends again the screenshot of a request a usage limit cut before its answer', async () => {
+    const screenshot = {
+      type: 'image',
+      source: { type: 'base64', media_type: 'image/png', data: 'AAAA' },
+    } as const;
+    mocks.tm.getThread.mockResolvedValue({
+      id: 't-2',
+      sessionId: null,
+      contextRecoveryReason: 'process_lost',
+      mergedAt: null,
+    });
+    mocks.tm.getThreadWithMessages.mockResolvedValue({
+      messages: [
+        { role: 'user', content: 'Plot the retention', images: null, toolCalls: [] },
+        { role: 'assistant', content: 'Done, the chart is up.', toolCalls: [] },
+        { role: 'user', content: 'it looks wrong', images: [screenshot], toolCalls: [] },
+        // The provider error the limit left: an assistant row with no text.
+        { role: 'assistant', content: '', toolCalls: [{ name: 'ProviderError' }] },
+        { role: 'user', content: 'Continue', toolCalls: [] },
+      ],
+    });
+
+    const result = await recoverThreadContext({
+      threadId: 't-2',
+      prompt: 'Continue',
+      thread: { sessionId: null, contextRecoveryReason: 'process_lost' },
+      threadManager: createThreadManagerFake(mocks.threadManager),
+    });
+
+    expect(result.recoveredImages).toEqual([screenshot]);
+  });
+
+  test('does not send again an image the agent already answered', async () => {
+    mocks.tm.getThread.mockResolvedValue({
+      id: 't-3',
+      sessionId: null,
+      contextRecoveryReason: 'process_lost',
+      mergedAt: null,
+    });
+    mocks.tm.getThreadWithMessages.mockResolvedValue({
+      messages: [
+        { role: 'user', content: 'look', images: [{ type: 'image' }], toolCalls: [] },
+        { role: 'assistant', content: 'The axis is reversed.', toolCalls: [] },
+      ],
+    });
+
+    const result = await recoverThreadContext({
+      threadId: 't-3',
+      prompt: 'fix it',
+      thread: { sessionId: null, contextRecoveryReason: 'process_lost' },
+      threadManager: createThreadManagerFake(mocks.threadManager),
+    });
+
+    expect(result.recoveredImages).toEqual([]);
   });
 });

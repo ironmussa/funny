@@ -1,6 +1,8 @@
+import type { ImageAttachment } from '@funny/shared';
+
 import { log } from '../../lib/logger.js';
 import type { IThreadManager } from '../server-interfaces.js';
-import { buildThreadContext, needsContextRecovery } from '../thread-context-builder.js';
+import { buildThreadRecovery, needsContextRecovery } from '../thread-context-builder.js';
 
 interface Args {
   threadId: string;
@@ -16,6 +18,8 @@ interface Result {
   effectivePrompt: string;
   effectiveSessionId: string | undefined;
   needsRecovery: boolean;
+  /** Images of the interrupted request the rebuilt history only names; sent again with the prompt. */
+  recoveredImages: ImageAttachment[];
 }
 
 /** Why an auto-resumed thread is restarted from its stored history. */
@@ -51,6 +55,7 @@ export async function recoverThreadContext({
 }: Args): Promise<Result> {
   let effectivePrompt = prompt;
   let effectiveSessionId = thread?.sessionId ?? undefined;
+  let recoveredImages: ImageAttachment[] = [];
   const needsRecovery = await needsContextRecovery(threadId);
 
   if (needsRecovery) {
@@ -61,16 +66,18 @@ export async function recoverThreadContext({
       isPostMerge: !!thread?.mergedAt,
       reason: recoveryReason,
     });
-    const context = await buildThreadContext(threadId);
-    if (context) {
-      effectivePrompt = `${context}\n\nUSER (new message):\n${prompt}`;
+    const recovery = await buildThreadRecovery(threadId);
+    if (recovery) {
+      effectivePrompt = `${recovery.context}\n\nUSER (new message):\n${prompt}`;
+      recoveredImages = recovery.images;
     }
-    await threadManager.updateThread(threadId, {
-      sessionId: null,
-      contextRecoveryReason: null,
-    });
+    // The reason stays until the new agent reports its session
+    // (`handleSystemInit` clears it): a start that fails before then (a usage
+    // limit, a launch error) leaves the next start rebuilding the history too,
+    // never a fresh agent that saw only the latest message.
+    await threadManager.updateThread(threadId, { sessionId: null });
     effectiveSessionId = undefined;
   }
 
-  return { effectivePrompt, effectiveSessionId, needsRecovery };
+  return { effectivePrompt, effectiveSessionId, needsRecovery, recoveredImages };
 }

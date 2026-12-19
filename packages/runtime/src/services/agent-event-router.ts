@@ -45,6 +45,20 @@ export type WSEventData<T extends WSEvent['type']> = Extract<WSEvent, { type: T 
  *   dropping the reason would start the next run without the conversation.
  * - The expired-permission marker of an earlier failure is cleared.
  */
+/**
+ * The `contextRecoveryReason` field of a failure's update, or nothing when the
+ * reason does not change. `current` was read before the failure's write, so
+ * writing it back would undo a reason set meanwhile (the session cleared by a
+ * failed resume), and the next start would begin a fresh agent with no history.
+ */
+export function recoveryReasonUpdate(
+  current: string | null | undefined,
+  lostPermissionContinuation: boolean,
+): { contextRecoveryReason?: string | null } {
+  const next = recoveryReasonAfterFailure(current, lostPermissionContinuation);
+  return next === (current ?? null) ? {} : { contextRecoveryReason: next };
+}
+
 export function recoveryReasonAfterFailure(
   current: string | null | undefined,
   lostPermissionContinuation: boolean,
@@ -432,10 +446,7 @@ export class AgentEventRouter {
     await this.threadManager.updateThread(threadId, {
       status,
       completedAt: new Date().toISOString(),
-      contextRecoveryReason: recoveryReasonAfterFailure(
-        thread.contextRecoveryReason,
-        lostPermissionContinuation,
-      ),
+      ...recoveryReasonUpdate(thread.contextRecoveryReason, lostPermissionContinuation),
     });
     this.emitWSToUser(threadId, thread.userId, 'agent:status', {
       status,
@@ -470,10 +481,7 @@ export class AgentEventRouter {
     await this.threadManager.updateThread(threadId, {
       status,
       completedAt: new Date().toISOString(),
-      contextRecoveryReason: recoveryReasonAfterFailure(
-        thread?.contextRecoveryReason,
-        lostPermissionContinuation,
-      ),
+      ...recoveryReasonUpdate(thread?.contextRecoveryReason, lostPermissionContinuation),
     });
     if (this.supersededRun(threadId, run, 'failed')) return;
     this.emitWSToUser(threadId, userId, 'agent:error', { error: errorMessage });

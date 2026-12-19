@@ -16,7 +16,11 @@ import { describe, test, expect, vi, beforeEach, afterEach, mock } from 'bun:tes
 
 import { waitFor } from '@funny/test-kit';
 
-import { AgentEventRouter, recoveryReasonAfterFailure } from '../../services/agent-event-router.js';
+import {
+  AgentEventRouter,
+  recoveryReasonAfterFailure,
+  recoveryReasonUpdate,
+} from '../../services/agent-event-router.js';
 import { AgentStateTracker } from '../../services/agent-state.js';
 import { threadEventBus, type AgentCompletedEvent } from '../../services/thread-event-bus.js';
 import { createOrchestrator, createMessageHandler } from '../helpers/builders-handlers.js';
@@ -56,7 +60,7 @@ function makeRecoveryRouter(state: AgentStateTracker) {
     getThread: vi.fn(async () =>
       buildThreadRecord({ id: 't-1', projectId: 'p-1', userId: 'u-1', status: 'waiting', cost: 0 }),
     ),
-    updateThread: vi.fn(async () => undefined),
+    updateThread: vi.fn(async (_id: string, _fields: Record<string, unknown>) => undefined),
     expirePendingPermissionRequest: vi.fn(async (_requestId: string) => undefined),
     getThreadWithMessages: vi.fn(async () => null),
   };
@@ -185,13 +189,53 @@ describe('AgentEventRouter — a failed run keeps a pending context recovery', (
     );
     try {
       await router['handleAgentFailure']('t-1', 'process crashed');
-      expect(threadManager.updateThread).toHaveBeenCalledWith(
-        't-1',
-        expect.objectContaining({ status: 'failed', contextRecoveryReason: 'worktree-convert' }),
-      );
+      // Left in place: the failure does not write the reason back.
+      const update = threadManager.updateThread.mock.calls.find(
+        ([, fields]: [string, Record<string, unknown>]) => fields.status === 'failed',
+      )?.[1];
+      expect(update).toBeDefined();
+      expect(update).not.toHaveProperty('contextRecoveryReason');
     } finally {
       router.destroy();
     }
+  });
+
+  test('a failure does not undo a reason set after it read the thread', async () => {
+    // A failed resume clears the session and sets `stale-session` while the
+    // failure handler already holds the thread read before it. Writing that
+    // read's null back made the next start a fresh agent with no history.
+    const state = new AgentStateTracker();
+    const { router, threadManager } = makeRecoveryRouter(state);
+    threadManager.getThread.mockResolvedValue(
+      buildThreadRecord({
+        id: 't-1',
+        projectId: 'p-1',
+        userId: 'u-1',
+        status: 'running',
+        cost: 0,
+        contextRecoveryReason: null,
+      }),
+    );
+    try {
+      await router['handleAgentFailure']('t-1', 'Claude Code native binary not found');
+      for (const [, fields] of threadManager.updateThread.mock.calls) {
+        expect(fields).not.toHaveProperty('contextRecoveryReason');
+      }
+    } finally {
+      router.destroy();
+    }
+  });
+
+  test('the update a failure writes changes the reason only when it must', () => {
+    expect(recoveryReasonUpdate('stale-session', false)).toEqual({});
+    expect(recoveryReasonUpdate(null, false)).toEqual({});
+    expect(recoveryReasonUpdate(undefined, false)).toEqual({});
+    expect(recoveryReasonUpdate('permission-request-expired', false)).toEqual({
+      contextRecoveryReason: null,
+    });
+    expect(recoveryReasonUpdate(null, true)).toEqual({
+      contextRecoveryReason: 'permission-request-expired',
+    });
   });
 
   test('the reason a failure leaves', () => {
@@ -222,7 +266,7 @@ describe('AgentEventRouter — changed-files summary on runs that end without a 
           cost: 0,
         }),
       ),
-      updateThread: vi.fn(async () => undefined),
+      updateThread: vi.fn(async (_id: string, _fields: Record<string, unknown>) => undefined),
       getThreadWithMessages: vi.fn(async () => null),
     });
     const router = new AgentEventRouter(
@@ -421,7 +465,7 @@ describe('AgentEventRouter: the end of a run a newer run replaced', () => {
           cost: 0,
         });
       }),
-      updateThread: vi.fn(async () => undefined),
+      updateThread: vi.fn(async (_id: string, _fields: Record<string, unknown>) => undefined),
       getThreadWithMessages: vi.fn(async () => null),
     });
     const router = new AgentEventRouter(

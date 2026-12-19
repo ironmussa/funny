@@ -713,6 +713,25 @@ describe('AgentOrchestrator', () => {
       expect(freshProc.started).toBe(true);
     });
 
+    test('a resume that ends before any message restarts with recovered context when someone listens', async () => {
+      // A launch error (Claude Code binary missing) or a stale session: retrying
+      // fresh would send the latest message alone and lose the conversation.
+      factory = createFactory(SilentMockProcess);
+      orchestrator = new AgentOrchestrator(factory);
+      const lost: string[] = [];
+      const cleared: string[] = [];
+      orchestrator.on('agent:resume-lost', (id) => lost.push(id));
+      orchestrator.on('agent:session-cleared', (id) => cleared.push(id));
+
+      await orchestrator.startAgent(baseOpts({ sessionId: 'good-sess' }));
+      factory.lastProcess.simulateError(new Error('Claude Code native binary not found'));
+      factory.lastProcess.simulateExit(0);
+
+      expect(lost).toEqual(['t1']);
+      expect(cleared).toEqual(['t1']);
+      expect(factory.processes).toHaveLength(1);
+    });
+
     test('emits agent:session-cleared when resume process reports session-invalidated', async () => {
       const clearedSessions: string[] = [];
       orchestrator.on('agent:session-cleared', (id) => clearedSessions.push(id));

@@ -250,6 +250,8 @@ export class AgentMessageHandler {
       initTools: JSON.stringify(msg.tools ?? []),
       initCwd: msg.cwd ?? '',
       initSlashCommands: JSON.stringify(msg.slashCommands ?? []),
+      // The agent now holds the conversation: a recovery the start asked for is done.
+      contextRecoveryReason: null,
     });
     log.info('Session ID persisted to server', {
       namespace: 'agent',

@@ -336,6 +336,22 @@ describe('planSession', () => {
 });
 
 describe('planLaunch', () => {
+  test('sends the recovered images before the request own', () => {
+    const recovered = { type: 'image', id: 'recovered' };
+    const own = { type: 'image', id: 'own' };
+    const withOwn = planLaunch(
+      inputs({
+        request: { ...inputs().request, images: [own] },
+        session: { prompt: 'hello', recoveredImages: [recovered] },
+      }),
+    );
+    expect(withOwn.options.images).toEqual([recovered, own]);
+    const alone = planLaunch(
+      inputs({ session: { prompt: 'hello', recoveredImages: [recovered] } }),
+    );
+    expect(alone.options.images).toEqual([recovered]);
+  });
+
   test('every planned field reaches the orchestrator options', () => {
     const plan = planLaunch(
       inputs({

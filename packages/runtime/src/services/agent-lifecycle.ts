@@ -655,6 +655,7 @@ export class AgentLifecycleManager {
         sessionId: recovered.effectiveSessionId,
         resumePrefix,
         projectSystemPrompt: project?.systemPrompt,
+        recoveredImages: recovered.recoveredImages,
       },
       needsRecovery: recovered.needsRecovery,
       isPostMerge,

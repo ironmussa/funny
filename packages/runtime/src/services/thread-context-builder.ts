@@ -8,7 +8,12 @@
  * Constructs conversation history for session recovery.
  */
 
-import { isRunnerPromptAuthor, type Message, type ToolCall } from '@funny/shared';
+import {
+  isRunnerPromptAuthor,
+  type ImageAttachment,
+  type Message,
+  type ToolCall,
+} from '@funny/shared';
 import { parseStoredJson } from '@funny/shared/json-validation';
 import { z } from 'zod';
 
@@ -74,7 +79,37 @@ async function findEarlierUserRequest(
   return null;
 }
 
+/** The rebuilt history, and the images the new start must send again. */
+export interface ThreadRecovery {
+  context: string;
+  /**
+   * The images of the user's latest request with images that no assistant text
+   * answered. The rebuilt history only names them (`[User provided N image(s)]`),
+   * so without these a request interrupted before its answer (a usage limit, a
+   * lost session) reaches the new agent without its screenshot.
+   */
+  images: ImageAttachment[];
+}
+
+/**
+ * The images of the latest user message with images, when no assistant message
+ * with text comes after it. An assistant row with no text (a provider error, a
+ * tool call alone) is not an answer.
+ */
+function unansweredRequestImages(messages: ContextMessage[]): ImageAttachment[] {
+  for (let i = messages.length - 1; i >= 0; i--) {
+    const msg = messages[i];
+    if (msg.role === 'assistant' && msg.content?.trim()) return [];
+    if (msg.role === 'user' && msg.images?.length) return msg.images;
+  }
+  return [];
+}
+
 export async function buildThreadContext(threadId: string): Promise<string | null> {
+  return (await buildThreadRecovery(threadId))?.context ?? null;
+}
+
+export async function buildThreadRecovery(threadId: string): Promise<ThreadRecovery | null> {
   // Only the most recent messages are used (avoids OOM in the agent
   // subprocess), so only those are fetched: loading the whole history over the
   // runner tunnel just to drop most of it was the old cost.
@@ -134,7 +169,7 @@ export async function buildThreadContext(threadId: string): Promise<string | nul
     result = '[...context truncated for length...]\n' + result;
   }
 
-  return result;
+  return { context: result, images: unansweredRequestImages(messages) };
 }
 
 function abbreviateToolValue(value: string): string {

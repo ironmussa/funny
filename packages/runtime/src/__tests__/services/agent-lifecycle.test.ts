@@ -988,6 +988,70 @@ describe('AgentLifecycleManager', () => {
     });
   });
 
+  // A Stop pressed while the start is still preparing (seconds: workspace,
+  // tooling, environment) found no process to kill and was lost: the start
+  // then spawned the agent anyway.
+  describe('stop during a start', () => {
+    function deferred() {
+      let resolve!: () => void;
+      const promise = new Promise<void>((r) => (resolve = r));
+      return { promise, resolve };
+    }
+
+    test('a stop while the start prepares ends it without a process', async () => {
+      seedProjectThread();
+      const tooling = deferred();
+      let toolingStarted!: () => void;
+      const reachedTooling = new Promise<void>((r) => (toolingStarted = r));
+      mocks.launchInputs.loadTooling.mockImplementationOnce(async () => {
+        toolingStarted();
+        await tooling.promise;
+        return { profile: { profile: null, env: {} }, tooling: {}, tools: DEFAULT_TOOLS };
+      });
+      const manager = createManager();
+
+      const starting = manager.startAgent('thread-1', 'hello', '/tmp/repo');
+      await reachedTooling;
+      const stopping = manager.stopAgent('thread-1');
+      // The stop waits for the start to settle before it stops the thread.
+      await Promise.resolve();
+      expect(mocks.orchestrator.stopAgent).not.toHaveBeenCalled();
+      tooling.resolve();
+
+      expect((await starting).isOk()).toBe(true);
+      expect((await stopping).isOk()).toBe(true);
+      expect(mocks.orchestrator.startAgent).not.toHaveBeenCalled();
+      expect(mocks.orchestrator.stopAgent).toHaveBeenCalledWith('thread-1');
+      expect(mocks.threadManager.updateThread).not.toHaveBeenCalledWith(
+        'thread-1',
+        expect.objectContaining({ status: 'failed' }),
+      );
+    });
+
+    test('a stop during the hand-off stops the process once it is launched', async () => {
+      seedProjectThread();
+      const launch = deferred();
+      const order: string[] = [];
+      mocks.orchestrator.startAgent.mockImplementationOnce(async () => {
+        await launch.promise;
+        order.push('launched');
+      });
+      mocks.orchestrator.stopAgent.mockImplementationOnce(async () => {
+        order.push('stopped');
+      });
+      const manager = createManager();
+
+      const starting = manager.startAgent('thread-1', 'hello', '/tmp/repo');
+      while (mocks.orchestrator.startAgent.mock.calls.length === 0) await Promise.resolve();
+      const stopping = manager.stopAgent('thread-1');
+      launch.resolve();
+      await starting;
+      await stopping;
+
+      expect(order).toEqual(['launched', 'stopped']);
+    });
+  });
+
   describe('stop / cleanup helpers', () => {
     test('stopAgent no-ops for external provider threads', async () => {
       mocks.threadManager.getThread.mockResolvedValue({ provider: 'external' });

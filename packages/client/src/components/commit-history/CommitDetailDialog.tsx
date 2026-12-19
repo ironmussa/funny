@@ -5,7 +5,9 @@ import { useTranslation } from 'react-i18next';
 
 import { AuthorBadge } from '@/components/AuthorBadge';
 import { CommitActionConfirm } from '@/components/CommitActionConfirm';
+import { DiffStats } from '@/components/DiffStats';
 import { FileTree } from '@/components/FileTree';
+import { PRCommitSelect } from '@/components/pull-requests/PRCommitSelect';
 import { ExpandedDiffView } from '@/components/tool-cards/ExpandedDiffDialog';
 import { Button } from '@/components/ui/button';
 import { Dialog, DialogContent, DialogDescription, DialogTitle } from '@/components/ui/dialog';
@@ -27,6 +29,8 @@ import { parseDiffNew, parseDiffOld } from '@/lib/diff-parse';
 import { shortTimeAgo } from '@/lib/thread-utils';
 import { whilePending, withCleanup } from '@/lib/while-pending';
 
+import { prFilesToSummaries, useSquashPrCommits } from './use-squash-pr-commits';
+
 interface LogEntry {
   hash: string;
   shortHash: string;
@@ -35,6 +39,11 @@ interface LogEntry {
   authoredAt: number;
   message: string;
   body: string;
+  squash?: {
+    pullRequest: number;
+    title: string;
+    commits: string[];
+  };
 }
 
 interface CommitFile {
@@ -54,6 +63,7 @@ interface Props {
   selectedHash: string | null;
   effectiveThreadId: string | undefined;
   projectModeId: string | null;
+  remoteProjectId?: string | null;
   githubAvatarBySha: Map<string, string>;
   onClose: () => void;
   onAfterAction: () => void;
@@ -269,7 +279,6 @@ function useCommitDetailData({
   };
 }
 
-type CommitDetailData = ReturnType<typeof useCommitDetailData>;
 type CommitActions = ReturnType<typeof useCommitActions>;
 type HeaderActionKind = 'checkout' | 'revert' | 'reset';
 
@@ -457,10 +466,24 @@ function CommitDetailHeader({ selectedCommit, commitBody, ...rowProps }: CommitD
   );
 }
 
-function CommitFileSidebar({ data, width }: { data: CommitDetailData; width: number }) {
+interface ActiveCommitView {
+  totalFiles: number;
+  treeFiles: FileDiffSummary[];
+  fileSearch: string;
+  setFileSearch: (value: string) => void;
+  fileSearchCaseSensitive: boolean;
+  setFileSearchCaseSensitive: (value: boolean) => void;
+  expandedFile: string | null;
+  diffContent: string | null;
+  diffLoading: boolean;
+  handleFileClick: (filePath: string) => void;
+  diffCache: Map<string, string>;
+}
+
+function CommitFileSidebar({ view, width }: { view: ActiveCommitView; width: number }) {
   const { t } = useTranslation();
   const {
-    commitFiles,
+    totalFiles,
     treeFiles,
     fileSearch,
     setFileSearch,
@@ -468,21 +491,21 @@ function CommitFileSidebar({ data, width }: { data: CommitDetailData; width: num
     setFileSearchCaseSensitive,
     expandedFile,
     handleFileClick,
-  } = data;
+  } = view;
   return (
     <div
       className="flex w-[var(--commit-detail-sidebar-width)] shrink-0 flex-col"
       style={{ '--commit-detail-sidebar-width': `${width}px` }}
       data-testid="commit-detail-file-tree"
     >
-      {commitFiles.length > 0 && (
+      {totalFiles > 0 && (
         <div className="border-sidebar-border shrink-0 border-b px-2 py-1">
           <SearchBar
             query={fileSearch}
             onQueryChange={setFileSearch}
             placeholder={t('review.searchFiles', 'Filter files…')}
             totalMatches={treeFiles.length}
-            resultLabel={fileSearch ? `${treeFiles.length}/${commitFiles.length}` : ''}
+            resultLabel={fileSearch ? `${treeFiles.length}/${totalFiles}` : ''}
             caseSensitive={fileSearchCaseSensitive}
             onCaseSensitiveChange={setFileSearchCaseSensitive}
             onClose={fileSearch ? () => setFileSearch('') : undefined}
@@ -492,7 +515,7 @@ function CommitFileSidebar({ data, width }: { data: CommitDetailData; width: num
         </div>
       )}
       <div className="min-h-0 flex-1">
-        {commitFiles.length === 0 ? (
+        {totalFiles === 0 ? (
           <EmptyState fill={false} title={t('history.noFiles', 'No files changed')} />
         ) : treeFiles.length === 0 ? (
           <EmptyState fill={false} title={t('history.noMatchingFiles', 'No matching files')} />
@@ -511,10 +534,9 @@ function CommitFileSidebar({ data, width }: { data: CommitDetailData; width: num
   );
 }
 
-function CommitDiffPane({ data }: { data: CommitDetailData }) {
+function CommitDiffPane({ view }: { view: ActiveCommitView }) {
   const { t } = useTranslation();
-  const { expandedFile, diffContent, diffLoading, treeFiles, handleFileClick, historyDiffCache } =
-    data;
+  const { expandedFile, diffContent, diffLoading, treeFiles, handleFileClick, diffCache } = view;
   return (
     <div className="flex min-w-0 flex-1 flex-col" data-testid="commit-detail-diff-pane">
       {!expandedFile ? (
@@ -531,29 +553,112 @@ function CommitDiffPane({ data }: { data: CommitDetailData }) {
           rawDiff={diffContent ?? undefined}
           files={treeFiles}
           onFileSelect={handleFileClick}
-          diffCache={historyDiffCache}
+          diffCache={diffCache}
         />
       )}
     </div>
   );
 }
 
+function filterFilesBySearch(
+  files: FileDiffSummary[],
+  search: string,
+  caseSensitive: boolean,
+): FileDiffSummary[] {
+  if (!search.trim()) return files;
+  if (caseSensitive) return files.filter((f) => f.path.includes(search));
+  const q = search.toLowerCase();
+  return files.filter((f) => f.path.toLowerCase().includes(q));
+}
+
+type SquashPrCommits = ReturnType<typeof useSquashPrCommits>;
+
+function sumFileStats(files: ReadonlyArray<{ additions: number; deletions: number }>) {
+  let additions = 0;
+  let deletions = 0;
+  for (const f of files) {
+    additions += f.additions;
+    deletions += f.deletions;
+  }
+  return { additions, deletions, fileCount: files.length };
+}
+
+function useActiveCommitView(
+  data: ReturnType<typeof useCommitDetailData>,
+  squash: SquashPrCommits,
+) {
+  const prTreeFiles = useMemo(() => {
+    if (!squash.isViewingPrCommit || !squash.prCommitFiles) return [];
+    return filterFilesBySearch(
+      prFilesToSummaries(squash.prCommitFiles),
+      data.fileSearch,
+      data.fileSearchCaseSensitive,
+    );
+  }, [
+    squash.isViewingPrCommit,
+    squash.prCommitFiles,
+    data.fileSearch,
+    data.fileSearchCaseSensitive,
+  ]);
+
+  const activeStats = useMemo(
+    () => sumFileStats(squash.isViewingPrCommit ? (squash.prCommitFiles ?? []) : data.commitFiles),
+    [squash.isViewingPrCommit, squash.prCommitFiles, data.commitFiles],
+  );
+
+  const activeCommitBody = useMemo(() => {
+    if (!squash.isViewingPrCommit) return data.commitBody;
+    return squash.prCommits.find((c) => c.sha === squash.selectedPrCommit)?.message ?? null;
+  }, [squash.isViewingPrCommit, squash.prCommits, squash.selectedPrCommit, data.commitBody]);
+
+  const sharedSearch = {
+    fileSearch: data.fileSearch,
+    setFileSearch: data.setFileSearch,
+    fileSearchCaseSensitive: data.fileSearchCaseSensitive,
+    setFileSearchCaseSensitive: data.setFileSearchCaseSensitive,
+  };
+
+  const activeView: ActiveCommitView = squash.isViewingPrCommit
+    ? {
+        ...sharedSearch,
+        totalFiles: squash.prCommitFiles?.length ?? 0,
+        treeFiles: prTreeFiles,
+        expandedFile: squash.selectedPrFile,
+        diffContent: squash.selectedPrFile
+          ? (squash.prDiffCache.get(squash.selectedPrFile) ?? null)
+          : null,
+        diffLoading: false,
+        handleFileClick: squash.setSelectedPrFile,
+        diffCache: squash.prDiffCache,
+      }
+    : {
+        ...sharedSearch,
+        totalFiles: data.commitFiles.length,
+        treeFiles: data.treeFiles,
+        expandedFile: data.expandedFile,
+        diffContent: data.diffContent,
+        diffLoading: data.diffLoading,
+        handleFileClick: data.handleFileClick,
+        diffCache: data.historyDiffCache,
+      };
+
+  const isLoadingFiles = squash.isViewingPrCommit ? squash.prCommitFilesLoading : data.filesLoading;
+  return { activeView, activeStats, activeCommitBody, isLoadingFiles };
+}
+
 /**
  * Modal that opens when the user clicks a commit row: shows commit metadata,
  * a filtered file tree on the left, the diff for the selected file on the
  * right, plus checkout/revert/reset actions (each gated by a ConfirmDialog).
- *
- * Owns its own loaded-files / commit-body / file-search / diff-content
- * state and the 3 destructive-action handlers, so its parent doesn't have
- * to import the Dialog cluster, FileTree, ExpandedDiffView,
- * diff-parse, ScrollArea, SearchBar, AuthorBadge, ConfirmDialog, or the
- * checkout/revert/reset icons.
+ * For GitHub squash-merge commits, also shows a commits dropdown to inspect
+ * individual PR commits.
  */
 export function CommitDetailDialog({
   selectedCommit,
   selectedHash,
   effectiveThreadId,
   projectModeId,
+  remoteProjectId,
   githubAvatarBySha,
   onClose,
   onAfterAction,
@@ -567,6 +672,15 @@ export function CommitDetailDialog({
     effectiveThreadId,
     projectModeId,
   });
+  const squash = useSquashPrCommits({
+    selectedHash,
+    prNumber: selectedCommit?.squash?.pullRequest ?? null,
+    projectId: remoteProjectId ?? projectModeId ?? null,
+  });
+  const { activeView, activeStats, activeCommitBody, isLoadingFiles } = useActiveCommitView(
+    data,
+    squash,
+  );
 
   // Shared checkout / revert / hard-reset logic (also used by the graph context
   // menu). Closes the dialog on success; the confirm UI is <CommitActionConfirm>.
@@ -598,20 +712,41 @@ export function CommitDetailDialog({
           <CommitDetailHeader
             selectedCommit={selectedCommit}
             selectedHash={selectedHash}
-            commitBody={data.commitBody}
-            fileCount={data.commitFiles.length}
+            commitBody={activeCommitBody}
+            fileCount={activeStats.fileCount}
             githubAvatarBySha={githubAvatarBySha}
             actions={actions}
             onClose={handleClose}
           />
-          {data.filesLoading ? (
+          {squash.showCommitSelect && (
+            <div
+              className="border-border flex shrink-0 items-center gap-2 border-b px-4 py-2"
+              data-testid="commit-detail-squash-bar"
+            >
+              <PRCommitSelect
+                commits={squash.prCommits}
+                value={squash.selectedPrCommit}
+                onValueChange={squash.setSelectedPrCommit}
+                loading={squash.prCommitsLoading}
+                testIdPrefix="commit-detail-commit"
+              />
+              <DiffStats
+                linesAdded={activeStats.additions}
+                linesDeleted={activeStats.deletions}
+                dirtyFileCount={activeStats.fileCount}
+                variant="pr"
+                tooltips
+              />
+            </div>
+          )}
+          {isLoadingFiles ? (
             <LoadingState
               testId="commit-detail-loading"
               label={t('review.loading', 'Loading changes…')}
             />
           ) : (
             <div className="flex min-h-0 flex-1">
-              <CommitFileSidebar data={data} width={sidebarWidth} />
+              <CommitFileSidebar view={activeView} width={sidebarWidth} />
               <ResizeHandle
                 direction="horizontal"
                 resizing={resizing}
@@ -620,7 +755,7 @@ export function CommitDetailDialog({
                 onPointerUp={handlePointerUp}
                 data-testid="commit-detail-sidebar-resize"
               />
-              <CommitDiffPane data={data} />
+              <CommitDiffPane view={activeView} />
             </div>
           )}
         </DialogContent>

@@ -113,9 +113,6 @@ function readsHistory(context: { hasGitContext: boolean; worktreeMissing?: boole
 // the review pane's state, and a render of the graph costs 100-400 ms.
 export const CommitGraphTab = memo(function CommitGraphTab({ visible }: CommitGraphTabProps) {
   const { t } = useTranslation();
-  const baseRowH = GRAPH_BASE_ROW_H;
-  const refsRowH = GRAPH_REFS_ROW_H;
-  const rowHeightFor = graphRowHeight;
   const graphContext = useGraphGitContext();
   const { effectiveThreadId, projectModeId, gitThread, threadBranchField } = graphContext;
   const canReadHistory = readsHistory(graphContext);
@@ -208,9 +205,9 @@ export const CommitGraphTab = memo(function CommitGraphTab({ visible }: CommitGr
     // The infinite-scroll sentinel only applies to the full (unfiltered) list;
     // while filtering we page eagerly in the background instead (see useCommitGraphLog).
     showSentinel: !isFiltering && hasMore,
-    baseRowH,
-    refsRowH,
-    rowHeightFor,
+    baseRowH: GRAPH_BASE_ROW_H,
+    refsRowH: GRAPH_REFS_ROW_H,
+    rowHeightFor: graphRowHeight,
     loadMore,
   });
 
@@ -325,7 +322,7 @@ export const CommitGraphTab = memo(function CommitGraphTab({ visible }: CommitGr
           gutterWidth={gutterWidth}
           graphViewportWidth={graphViewportWidth}
           graphScrollLeft={clampedGraphScrollLeft}
-          rowHeight={baseRowH}
+          rowHeight={GRAPH_BASE_ROW_H}
         />
       )}
 
@@ -344,8 +341,8 @@ export const CommitGraphTab = memo(function CommitGraphTab({ visible }: CommitGr
             virtualItems={virtualItems}
             view={view}
             rowProps={rowProps}
-            baseRowH={baseRowH}
-            rowHeightFor={rowHeightFor}
+            baseRowH={GRAPH_BASE_ROW_H}
+            rowHeightFor={graphRowHeight}
             selectedHash={selectedHash}
             onSelectHash={setSelectedHash}
             githubAvatarBySha={githubAvatarBySha}
@@ -385,6 +382,7 @@ export const CommitGraphTab = memo(function CommitGraphTab({ visible }: CommitGr
         selectedHash={selectedHash}
         effectiveThreadId={effectiveThreadId}
         projectModeId={projectModeId}
+        remoteProjectId={remoteProjectId}
         githubAvatarBySha={githubAvatarBySha}
         onClose={() => setSelectedHash(null)}
         onAfterAction={refreshLog}

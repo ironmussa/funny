@@ -1,21 +1,13 @@
 import type { FileDiffSummary, GitHubPR, PRCommit, PRDetail, PRFile } from '@funny/shared';
-import { FileCode, GitCommitHorizontal, X } from 'lucide-react';
+import { FileCode, X } from 'lucide-react';
 import { useCallback, useEffect, useMemo, useState } from 'react';
 
-import { AuthorBadge } from '@/components/AuthorBadge';
 import { Button } from '@/components/ui/button';
 import { Dialog, DialogContent, DialogDescription, DialogTitle } from '@/components/ui/dialog';
 import { EmptyState } from '@/components/ui/empty-state';
 import { LoadingState } from '@/components/ui/loading-state';
 import { ScrollArea } from '@/components/ui/scroll-area';
 import { SearchBar } from '@/components/ui/search-bar';
-import {
-  Select,
-  SelectContent,
-  SelectItem,
-  SelectTrigger,
-  SelectValue,
-} from '@/components/ui/select';
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
 import { toast } from '@/components/ui/toast';
 import { usePRDetail } from '@/data/pull-requests/hooks';
@@ -27,20 +19,13 @@ import { withCleanup } from '@/lib/while-pending';
 import { DiffStats } from './DiffStats';
 import { FileTree } from './FileTree';
 import { PinnedPRCard } from './PinnedPRCard';
+import { PRCommitSelect } from './pull-requests/PRCommitSelect';
 import { PRCompactIdentity } from './pull-requests/PRCompactIdentity';
 import { ExpandedDiffView } from './tool-cards/ExpandedDiffDialog';
 
 const log = createClientLogger('pr-detail-dialog');
 
 // ── Helpers ──
-
-function shortSha(sha: string): string {
-  return sha.slice(0, 7);
-}
-
-function firstLine(message: string): string {
-  return message.split('\n')[0];
-}
 
 /** Convert PRFile[] to FileDiffSummary[] so we can reuse the existing FileTree component. */
 function toFileDiffSummaries(files: PRFile[]): FileDiffSummary[] {
@@ -120,62 +105,12 @@ function PRDetailInfoTab({
   return (
     <TabsContent value="info" className="mt-0 flex min-h-0 flex-1 flex-col">
       <div className="border-border flex shrink-0 items-center gap-2 border-b px-4 py-2">
-        <Select value={selectedCommit} onValueChange={onSelectedCommitChange}>
-          <SelectTrigger
-            textSize="compact"
-            className="h-6 w-auto max-w-[400px]"
-            data-testid="pr-detail-commit-select"
-          >
-            <GitCommitHorizontal className="text-muted-foreground mr-1 size-3 shrink-0" />
-            <SelectValue placeholder="All commits">
-              {selectedCommit === 'all' ? (
-                <span className="text-compact">All commits ({commits.length})</span>
-              ) : (
-                <span className="text-compact truncate">
-                  {firstLine(
-                    commits.find((c) => c.sha === selectedCommit)?.message ?? selectedCommit,
-                  )}
-                </span>
-              )}
-            </SelectValue>
-          </SelectTrigger>
-          <SelectContent className="max-w-[480px]">
-            <SelectItem value="all" data-testid="pr-detail-commit-all">
-              <span className="text-compact">All commits ({commits.length})</span>
-            </SelectItem>
-            {commits.map((c) => (
-              <SelectItem
-                key={c.sha}
-                value={c.sha}
-                data-testid={`pr-detail-commit-${shortSha(c.sha)}`}
-              >
-                <div className="flex flex-col gap-0.5 py-0.5">
-                  <span className="text-compact truncate">{firstLine(c.message)}</span>
-                  <span className="text-muted-foreground text-2xs flex items-center gap-1">
-                    <span className="font-mono">{shortSha(c.sha)}</span>
-                    {c.author?.login && (
-                      <>
-                        <span>&middot;</span>
-                        {/* No link: a click here picks the commit. */}
-                        <AuthorBadge
-                          name={c.author.login}
-                          avatarUrl={c.author.avatar_url}
-                          className="shrink-0"
-                        />
-                      </>
-                    )}
-                    {c.date && (
-                      <>
-                        <span>&middot;</span>
-                        <span>{new Date(c.date).toLocaleDateString()}</span>
-                      </>
-                    )}
-                  </span>
-                </div>
-              </SelectItem>
-            ))}
-          </SelectContent>
-        </Select>
+        <PRCommitSelect
+          commits={commits}
+          value={selectedCommit}
+          onValueChange={onSelectedCommitChange}
+          testIdPrefix="pr-detail-commit"
+        />
         <DiffStats
           linesAdded={totalAdditions}
           linesDeleted={totalDeletions}

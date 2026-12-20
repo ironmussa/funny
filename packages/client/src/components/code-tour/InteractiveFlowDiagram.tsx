@@ -135,12 +135,12 @@ function computeLayout(diagram: CodeTourFlowDiagram) {
 }
 
 const KIND_ACCENT: Record<CodeTourNodeKind, string> = {
-  entry: 'var(--primary)',
-  process: 'var(--muted-foreground)',
-  data: 'var(--chart-2, var(--primary))',
-  decision: 'var(--chart-4, var(--primary))',
-  risk: 'var(--destructive)',
-  external: 'var(--muted-foreground)',
+  entry: 'hsl(var(--primary))',
+  process: 'hsl(var(--muted-foreground))',
+  data: 'hsl(var(--chart-2, var(--primary)))',
+  decision: 'hsl(var(--chart-4, var(--primary)))',
+  risk: 'hsl(var(--destructive))',
+  external: 'hsl(var(--muted-foreground))',
 };
 
 function edgePath(from: PositionedNode, to: PositionedNode, direction: 'LR' | 'TD') {
@@ -173,9 +173,9 @@ function truncate(text: string, max: number): string {
 }
 
 function nodeStroke(isSelected: boolean, isHovered: boolean, kind: CodeTourNodeKind): string {
-  if (isSelected || isHovered) return 'var(--primary)';
-  if (kind === 'risk') return 'var(--destructive)';
-  return 'var(--border)';
+  if (isSelected || isHovered) return 'hsl(var(--primary))';
+  if (kind === 'risk') return 'hsl(var(--destructive))';
+  return 'hsl(var(--border))';
 }
 
 function FlowNodeDetails({
@@ -194,7 +194,7 @@ function FlowNodeDetails({
       <text
         x={12}
         y={22}
-        fill="var(--foreground)"
+        fill="hsl(var(--foreground))"
         fontSize={12}
         fontWeight={600}
         className="font-sans"
@@ -202,18 +202,24 @@ function FlowNodeDetails({
         {truncate(node.label, 23)}
       </text>
       {node.sublabel && (
-        <text x={12} y={38} fill="var(--muted-foreground)" fontSize={10.5} className="font-mono">
+        <text
+          x={12}
+          y={38}
+          fill="hsl(var(--muted-foreground))"
+          fontSize={10.5}
+          className="font-mono"
+        >
           {truncate(node.sublabel, 25)}
         </text>
       )}
       {node.ref && (
-        <text x={12} y={53} fill="var(--primary)" fontSize={9.5} className="font-mono">
+        <text x={12} y={53} fill="hsl(var(--primary))" fontSize={9.5} className="font-mono">
           {truncate(formatCodeRef(node.ref), 28)}
         </text>
       )}
       {clickable && (
         <g transform={`translate(${width - 18}, 8)`} opacity={isHovered ? 1 : 0.6}>
-          <ExternalLink width={11} height={11} color="var(--primary)" />
+          <ExternalLink width={11} height={11} color="hsl(var(--primary))" />
         </g>
       )}
     </>
@@ -271,7 +277,7 @@ function FlowNodeItem({
         width={width}
         height={height}
         rx={8}
-        fill="var(--card)"
+        fill="hsl(var(--card))"
         stroke={nodeStroke(isSelected, isHovered, kind)}
         strokeWidth={strokeWidth}
         strokeDasharray={dash}
@@ -303,7 +309,7 @@ function FlowEdgeItem({
       <path
         d={d}
         fill="none"
-        stroke={active ? 'var(--primary)' : 'var(--border)'}
+        stroke={active ? 'hsl(var(--primary))' : 'hsl(var(--border))'}
         strokeWidth={active ? 2 : 1.5}
         strokeDasharray={edge.style === 'dashed' ? '5 4' : undefined}
         markerEnd={`url(#${markerId}-${active ? 'arrow-active' : 'arrow'})`}
@@ -313,7 +319,7 @@ function FlowEdgeItem({
           x={labelX}
           y={labelY}
           textAnchor="middle"
-          fill="var(--muted-foreground)"
+          fill="hsl(var(--muted-foreground))"
           fontSize={10}
           className="font-sans"
         >
@@ -401,7 +407,7 @@ export function InteractiveFlowDiagram({
               markerHeight="6"
               orient="auto-start-reverse"
             >
-              <path d="M 0 1.5 L 8.5 5 L 0 8.5 z" fill="var(--muted-foreground)" />
+              <path d="M 0 1.5 L 8.5 5 L 0 8.5 z" fill="hsl(var(--muted-foreground))" />
             </marker>
             <marker
               id={`${markerId}-arrow-active`}
@@ -412,7 +418,7 @@ export function InteractiveFlowDiagram({
               markerHeight="6"
               orient="auto-start-reverse"
             >
-              <path d="M 0 1.5 L 8.5 5 L 0 8.5 z" fill="var(--primary)" />
+              <path d="M 0 1.5 L 8.5 5 L 0 8.5 z" fill="hsl(var(--primary))" />
             </marker>
           </defs>
 

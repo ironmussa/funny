@@ -22,7 +22,7 @@ import { randomBytes } from 'crypto';
 import { chmod, mkdir, writeFile } from 'fs/promises';
 import { join } from 'path';
 
-import { BOARD_MAX_TITLE_LENGTH, FORM_MAX_SOURCE_LENGTH } from '@funny/shared/contracts/artifacts';
+import { FORM_MAX_SOURCE_LENGTH } from '@funny/shared/contracts/artifacts';
 import { parseStoredJson } from '@funny/shared/json-validation';
 import { z } from 'zod';
 
@@ -41,18 +41,14 @@ const MAX_BODY_BYTES = FORM_MAX_SOURCE_LENGTH * 4 + 4096;
 const OLD_SERVER_MESSAGE = 'This funny server does not serve artifacts yet.';
 
 /** The script behind the command. Plain JavaScript, run by the runner's own Bun. */
-const SCRIPT = `// Funny: make a form artifact from a questionnaire, or read its answers;
-// draw a board in this thread (board-artifacts).
+const SCRIPT = `// Funny: make a form artifact from a questionnaire, or read its answers.
 import { mkdir, readFile, writeFile } from 'node:fs/promises';
-import { join, resolve, sep } from 'node:path';
+import { join, resolve } from 'node:path';
 
 const USAGE = [
   'Usage:',
   '  funny-artifact form <questionnaire.md> [--label <who the link is for>]',
   '  funny-artifact answers <artifact-id> [--out <directory>]',
-  '  funny-artifact board create --title <title> [<blocks.json>]',
-  '  funny-artifact board edit <board-id> <edit.json | ->',
-  '  funny-artifact board show <board-id> [--out <directory>]',
 ].join('\\n');
 
 function fail(message) {
@@ -92,66 +88,6 @@ async function call(path, body) {
   const answer = await response.json().catch(() => ({}));
   if (!response.ok) fail(typeof answer.error === 'string' ? answer.error : 'The request failed.');
   return answer;
-}
-
-/** A file of the working directory: a board never reads or writes outside it. */
-function inside(file) {
-  const cwd = resolve('.');
-  const path = resolve(file);
-  if (path !== cwd && !path.startsWith(cwd + sep)) fail(file + ' is outside the working directory.');
-  return path;
-}
-
-async function readInput(file) {
-  if (file === '-') {
-    const chunks = [];
-    for await (const chunk of process.stdin) chunks.push(chunk);
-    return Buffer.concat(chunks).toString('utf8');
-  }
-  try {
-    return await readFile(inside(file), 'utf8');
-  } catch (error) {
-    fail('Could not read ' + file + ': ' + String(error));
-  }
-}
-
-function describeWrite(got, heading) {
-  const lines = [heading, 'Board id: ' + got.board.id, 'Version: ' + got.board.version];
-  if (got.targetId) lines.push('Target: ' + got.targetId);
-  if (got.childIds && got.childIds.length) lines.push('Also written: ' + got.childIds.join(', '));
-  if (!got.targetId) {
-    for (const block of got.board.document) lines.push('- ' + block.id + ' (' + block.type + ')');
-  }
-  return lines.join('\\n') + '\\n';
-}
-
-async function board(sub, positional, flags) {
-  if (sub === 'create') {
-    if (!flags.title) fail(USAGE);
-    const documentJson = positional[0] ? await readInput(positional[0]) : undefined;
-    const got = await call('/agent/artifacts/board-create', { title: flags.title, documentJson });
-    process.stdout.write(describeWrite(got, 'Board created: ' + got.board.title));
-  } else if (sub === 'edit') {
-    const [id, file] = positional;
-    if (!id || !file) fail(USAGE);
-    const editJson = await readInput(file);
-    const got = await call('/agent/artifacts/board-edit', { artifactId: id, editJson });
-    process.stdout.write(describeWrite(got, 'Board edited: ' + got.board.title));
-  } else if (sub === 'show') {
-    const id = positional[0];
-    if (!id) fail(USAGE);
-    const got = await call('/agent/artifacts/board-show', { artifactId: id });
-    const out = inside(flags.out || '.');
-    await mkdir(out, { recursive: true });
-    const path = join(out, 'board-' + got.board.id + '.json');
-    await writeFile(path, JSON.stringify(got.board.document, null, 2) + '\\n');
-    process.stdout.write(
-      [got.board.title + ' (version ' + got.board.version + ')', 'Document -> ' + path].join('\\n') +
-        '\\n',
-    );
-  } else {
-    fail(USAGE);
-  }
 }
 
 const slug = (text) =>
@@ -200,8 +136,6 @@ if (command === 'form') {
   }
   if (got.links.length === 0) lines.push('No links.');
   process.stdout.write(lines.join('\\n') + '\\n');
-} else if (command === 'board') {
-  await board(positional[0], positional.slice(1), flags);
 } else {
   fail(USAGE);
 }
@@ -266,14 +200,6 @@ const formBody = z.object({
   label: z.string().trim().max(120).optional(),
 });
 const answersBody = z.object({ artifactId: z.string().min(1).max(64) });
-const boardCreateBody = z.object({
-  title: z.string().trim().min(1).max(BOARD_MAX_TITLE_LENGTH),
-  documentJson: z.string().optional(),
-});
-const boardEditBody = z.object({
-  artifactId: z.string().min(1).max(64),
-  editJson: z.string().min(1),
-});
 
 /** What the server answers (`@funny/shared/runner-data-operations/artifacts`). */
 const refusalAnswer = z.object({ error: z.string(), message: z.string().optional() });
@@ -299,24 +225,11 @@ const answersAnswer = z.object({
   ),
 });
 
-const boardAnswer = z.object({
-  id: z.string(),
-  title: z.string(),
-  version: z.number(),
-  document: z.array(z.object({ id: z.string().optional(), type: z.string() }).passthrough()),
-});
-const boardWriteAnswer = z.object({
-  board: boardAnswer,
-  targetId: z.string().optional(),
-  childIds: z.array(z.string()).optional(),
-});
-
 /** What the route answers the command. */
 type CommandAnswer =
   | { error: string }
   | { id: string; title: string; questionCount: number; url: string }
-  | z.infer<typeof answersAnswer>
-  | z.infer<typeof boardWriteAnswer>;
+  | z.infer<typeof answersAnswer>;
 
 const json = (status: number, body: CommandAnswer) =>
   new Response(JSON.stringify(body), {
@@ -357,16 +270,7 @@ type ArtifactOperation =
       name: 'data:create_form_artifact';
       payload: { threadId: string; markdown: string; linkLabel?: string };
     }
-  | { name: 'data:get_artifact_answers'; payload: { threadId: string; artifactId: string } }
-  | {
-      name: 'data:create_board_artifact';
-      payload: { threadId: string; title: string; documentJson?: string };
-    }
-  | {
-      name: 'data:edit_board_artifact';
-      payload: { threadId: string; artifactId: string; editJson: string };
-    }
-  | { name: 'data:get_board_artifact'; payload: { threadId: string; artifactId: string } };
+  | { name: 'data:get_artifact_answers'; payload: { threadId: string; artifactId: string } };
 
 /** Ask the server; a transport failure or a refusal becomes the command's error line. */
 async function ask<Answer>(
@@ -464,23 +368,6 @@ async function readAnswers(
   return got.ok ? json(200, got.value) : got.response;
 }
 
-/** Ask for one board operation and answer what the server wrote or read. */
-async function answerBoard(
-  request: RemoteDataRequest,
-  operation: ArtifactOperation,
-): Promise<Response> {
-  const got = await ask(request, operation, boardWriteAnswer);
-  if (!got.ok) return got.response;
-  log.info('board command done', {
-    namespace: NS,
-    threadId: operation.payload.threadId,
-    operation: operation.name,
-    artifactId: got.value.board.id,
-    version: got.value.board.version,
-  });
-  return json(200, got.value);
-}
-
 type RouteAction = (
   request: RemoteDataRequest,
   grant: ArtifactGrant,
@@ -492,35 +379,6 @@ const ACTIONS = {
   form: async (request, grant, req) => createForm(request, grant, await readBody(req, formBody)),
   answers: async (request, grant, req) =>
     readAnswers(request, grant, await readBody(req, answersBody)),
-  // board-artifacts: a board of this thread.
-  'board-create': async (request, { threadId }, req) => {
-    const input = await readBody(req, boardCreateBody);
-    if (!input) return json(400, { error: 'A board needs a title; its blocks may be too large.' });
-    return answerBoard(request, {
-      name: 'data:create_board_artifact',
-      payload: {
-        threadId,
-        title: input.title,
-        ...(input.documentJson !== undefined && { documentJson: input.documentJson }),
-      },
-    });
-  },
-  'board-edit': async (request, { threadId }, req) => {
-    const input = await readBody(req, boardEditBody);
-    if (!input) return json(400, { error: 'A board id and an edit are required.' });
-    return answerBoard(request, {
-      name: 'data:edit_board_artifact',
-      payload: { threadId, ...input },
-    });
-  },
-  'board-show': async (request, { threadId }, req) => {
-    const input = await readBody(req, answersBody);
-    if (!input) return json(400, { error: 'A board id is required.' });
-    return answerBoard(request, {
-      name: 'data:get_board_artifact',
-      payload: { threadId, ...input },
-    });
-  },
 } satisfies Record<string, RouteAction>;
 
 const isAction = (action: string): action is keyof typeof ACTIONS => Object.hasOwn(ACTIONS, action);

@@ -12,10 +12,7 @@ import { beforeAll, beforeEach, describe, expect, test } from 'bun:test';
 
 import { sql } from 'drizzle-orm';
 
-import { parseBoardBlocks } from '../../services/artifacts/board-document.js';
-import { boardService } from '../../services/artifacts/index.js';
 import { createTestApp, type TestApp } from '../helpers/test-app.js';
-import { seedProject, seedResourceGrant, seedThread } from '../helpers/test-db.js';
 
 const MARKDOWN = `# Pricing discovery
 
@@ -291,35 +288,5 @@ describe('artifacts', () => {
     expect((await publicRequest(token)).status).toBe(404);
     const left = t.db.all(sql`SELECT link_id FROM artifact_answers`);
     expect(left).toEqual([]);
-  });
-  test('a board is read by its owner and a viewer of its thread over tRPC, and by no one else', async () => {
-    t.db.run(sql`DELETE FROM resource_grants`);
-    seedProject(t.db, { id: 'bp1', userId: 'alice' });
-    seedThread(t.db, { id: 'bt1', projectId: 'bp1', userId: 'alice' });
-    const created = await boardService().create({
-      userId: 'alice',
-      threadId: 'bt1',
-      projectId: 'bp1',
-      title: 'Flow',
-      blocks: parseBoardBlocks('[{"type":"markdown","markdown":"Hello"}]')._unsafeUnwrap(),
-    });
-    const id = created._unsafeUnwrap().board.id;
-
-    const owner = await query('alice', 'artifacts.board', { id });
-    expect(owner.status).toBe(200);
-    expect(owner.body.result.data).toMatchObject({ id, threadId: 'bt1', version: 1 });
-    expect((await query('bob', 'artifacts.board', { id })).status).toBe(404);
-
-    seedResourceGrant(t.db, {
-      subjectId: 'bob',
-      resourceId: 'bt1',
-      role: 'viewer',
-      grantedBy: 'alice',
-    });
-    expect((await query('bob', 'artifacts.board', { id })).status).toBe(200);
-    // A sharee reads the board, not the owner's artifacts.
-    expect((await query('bob', 'artifacts.list', {})).body.result.data).toEqual([]);
-    expect((await mutate('bob', 'artifacts.remove', { id })).status).toBe(404);
-    expect((await mutate('alice', 'artifacts.createLink', { id })).status).toBe(400);
   });
 });

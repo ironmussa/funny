@@ -19,7 +19,6 @@ import type { ArtifactInfo } from '@/lib/api/artifacts';
 import { cn } from '@/lib/utils';
 
 import { ArtifactDetail } from './ArtifactDetail';
-import { BoardArtifactDetail } from './BoardArtifactDetail';
 import { NewFormDialog } from './NewFormDialog';
 import { NewLinkNotice, type NewLink } from './NewLinkNotice';
 
@@ -27,7 +26,7 @@ import { NewLinkNotice, type NewLink } from './NewLinkNotice';
 const bestAnswered = (artifact: ArtifactInfo) =>
   artifact.links.reduce((best, link) => Math.max(best, link.answered), 0);
 
-/** One artifact in the list: a form's progress, or a board's version. */
+/** One artifact in the list: a form's progress. */
 function ArtifactListItem({
   artifact,
   selected,
@@ -51,32 +50,13 @@ function ArtifactListItem({
       >
         <span className="truncate font-medium">{artifact.title}</span>
         <span className="text-muted-foreground text-xs tabular-nums">
-          {artifact.type === 'board'
-            ? t('artifacts.boardVersion', 'Board, version {{version}}', {
-                version: artifact.version ?? 1,
-              })
-            : t('artifacts.itemProgress', '{{answered}} of {{total}} answered', {
-                answered: bestAnswered(artifact),
-                total: artifact.questionCount,
-              })}
+          {t('artifacts.itemProgress', '{{answered}} of {{total}} answered', {
+            answered: bestAnswered(artifact),
+            total: artifact.questionCount,
+          })}
         </span>
       </button>
     </li>
-  );
-}
-
-/** The chosen artifact: a board drawn, or a form with its links and answers. */
-function SelectedArtifact({
-  artifact,
-  onNewLink,
-}: {
-  artifact: ArtifactInfo;
-  onNewLink: (link: NewLink) => void;
-}) {
-  return artifact.type === 'board' ? (
-    <BoardArtifactDetail artifact={artifact} />
-  ) : (
-    <ArtifactDetail artifactId={artifact.id} onNewLink={onNewLink} />
   );
 }
 
@@ -147,7 +127,7 @@ export function ArtifactsView() {
             </ul>
           </ScrollArea>
           {selected && (
-            <SelectedArtifact key={selected.id} artifact={selected} onNewLink={setNewLink} />
+            <ArtifactDetail key={selected.id} artifactId={selected.id} onNewLink={setNewLink} />
           )}
         </div>
       )}

@@ -47,26 +47,6 @@ describe('ArtifactsView', () => {
     expect(screen.getByTestId('artifact-answers').textContent).toContain('Who approves discounts?');
   });
 
-  test('a board is listed with its version and shown drawn, not as a form', async () => {
-    seedArtifacts([
-      buildArtifact(),
-      buildArtifact({
-        id: 'board-1',
-        type: 'board',
-        title: 'Checkout flow',
-        version: 3,
-        links: [],
-      }),
-    ]);
-    renderWithProviders(<ArtifactsView />, { route: '/artifacts' });
-    const item = await screen.findByTestId('artifact-item-board-1');
-    expect(item.textContent).toContain('Board, version 3');
-    fireEvent.click(item);
-    expect(await screen.findByTestId('artifact-detail-board-1')).toBeTruthy();
-    // No form detail: no answers list for a board.
-    expect(screen.queryByTestId('artifact-answers')).toBeNull();
-  });
-
   test('choosing another artifact shows it', async () => {
     seedArtifacts([
       buildArtifact(),

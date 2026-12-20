@@ -166,16 +166,6 @@ An **artifact** is something a member makes in funny and hands to someone else (
 - **Agent:** no MCP tool. A thread that is not read-only and not a sandbox (`canUseArtifactCommand`) gets `$FUNNY_ARTIFACT` and a per-thread token for plain routes on the loopback listener of `agent-mcp-http.ts` (`runtime/services/agent-artifact-command.ts`). `"$FUNNY_ARTIFACT" form <file.md>` sends the file's Markdown with `data:create_form_artifact`; the server makes the form as the thread's owner under the thread's project (`services/artifacts/agent.ts`). `"$FUNNY_ARTIFACT" answers <id>` writes each link's answers to a file and prints only paths and counts, so a respondent's text does not enter the conversation unread.
 - **Skill:** `skills/to-form/SKILL.md` tells any provider's agent to run the command once per questionnaire file. It disables model invocation, so it costs no context until the member asks for it.
 
-### Boards (`board-artifacts`)
-
-The second type is `board`: a document in Whiteboard's format (`@dev.fast/whiteboard-document`, server only), drawn in the browser with Whiteboard's renderer (`@dev.fast/canvas`, client only). Funny keeps storage, writing, access and display.
-
-- **Writes:** only a thread's agent, as the thread's owner, through `"$FUNNY_ARTIFACT" board create | edit | show` (data operations `data:create_board_artifact`, `data:edit_board_artifact`, `data:get_board_artifact`, `sandbox: 'never'`), and only to a board of its own thread. The edit is Whiteboard's own format (insert, replace, update, move, remove of a block or a diagram's unit), parsed and applied by Whiteboard's package and validated whole (`services/artifacts/board-document.ts`). Funny refuses block kinds outside `BOARD_BLOCK_TYPES` (markdown, code, divider, section, callout, sequence, flow_diagram), source anchors, pins and `whiteboard:` links: v1 boards do not quote code. 512 KB per document, 2,000 versions per board.
-- **Versions:** `artifacts.version` and `artifacts.last_edit` (migration 190). Each accepted edit writes the next version by compare-and-set and re-applies once on a lost race (`board-service.ts`); `last_edit` is Whiteboard's edit summary, which the canvas animates.
-- **Reads:** `artifacts.board` answers the owner, or anyone who can view the board's thread while it exists (`canUserViewThread`, checked on every read, so a revoked share or a deleted thread takes effect at once). A board outlives its thread, as a claude.ai artifact outlives its chat: the owner keeps it in the Artifacts view and deletes it there. A board has no link.
-- **Live:** creating a board saves a `board:created` thread event (its card in the conversation) and each version sends `artifact:board_updated` to the owner's room and the thread's stream room (`board-events.ts`).
-- **Skill:** `skills/to-board/SKILL.md`, whose block reference is generated from Whiteboard's package without the fields funny refuses (`bun run generate:board-skill`; `board-skill.test.ts` fails when it is stale).
-
 ## Thread modes and git operations
 
 - **`local` mode** runs the agent directly in the project directory; **`worktree` mode** creates an isolated git worktree + branch per thread (`packages/core/src/git/worktree.ts`).

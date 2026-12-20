@@ -82,6 +82,10 @@
   --color-git-icon-unpushed: var(--git-icon-unpushed, var(--color-blue-400));
   --color-git-icon-pushed: var(--git-icon-pushed, var(--color-green-500));
   --color-git-icon-merged: var(--git-icon-merged, var(--color-purple-400));
+  /* Tooltips default to the popover surface; a theme can invert them. */
+  --color-tooltip: var(--tooltip, hsl(var(--popover)));
+  --color-tooltip-foreground: var(--tooltip-foreground, hsl(var(--popover-foreground)));
+  --color-tooltip-border: var(--tooltip-border, hsl(var(--border)));
 
   --color-diff-added: hsl(var(--diff-added));
   --color-diff-removed: hsl(var(--diff-removed));
@@ -1080,6 +1084,11 @@ mark.md-search-match[data-active='true'] {
     /* The right side (the workbench) has the left side's gray, a step above
        the center, so it reads apart from the thread grid. */
     --right-panel-background: 240 8.1% 7.3%;
+
+    /* Tooltips invert against the dark surfaces: white background, black text. */
+    --tooltip: hsl(0 0% 100%);
+    --tooltip-foreground: hsl(0 0% 0%);
+    --tooltip-border: hsl(0 0% 100%);
   }
 
   /* Inside the right side, its surface is the background, and hover / selected

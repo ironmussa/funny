@@ -42,6 +42,12 @@ describe('ThreadBranchBar', () => {
     expect(screen.queryByTestId('thread-branch-bar-pr')).not.toBeInTheDocument();
   });
 
+  test('labels the branch as the current one', () => {
+    renderWithProviders(<ThreadBranchBar branch="main" projectId="project-1" pr={null} />);
+
+    expect(screen.getByTestId('thread-branch-bar-label')).toHaveTextContent('Current branch');
+  });
+
   test('is a line of its own above the search row (unified-tool-workbench)', () => {
     renderWithProviders(<ThreadBranchBar branch="main" projectId="project-1" pr={null} />);
 

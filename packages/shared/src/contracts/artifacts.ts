@@ -9,7 +9,7 @@
 import { z } from 'zod';
 
 /** The artifact types funny serves. Add a type here and its content schema below. */
-export const ARTIFACT_TYPES = ['form', 'board'] as const;
+export const ARTIFACT_TYPES = ['form'] as const;
 export type ArtifactType = (typeof ARTIFACT_TYPES)[number];
 
 // ── Limits ───────────────────────────────────────────────────────────────
@@ -106,59 +106,6 @@ export const createArtifactLinkBody = z.object({ id, label: linkLabel.optional()
 
 export const revokeArtifactLinkBody = z.object({ id, linkId: id }).strict();
 
-// ── Boards (openspec board-artifacts) ───────────────────────────────────
-
-/**
- * The block kinds a board holds: the ones funny draws without the code or a
- * host resource. The server refuses any other kind; the agent's instructions
- * list exactly these.
- */
-export const BOARD_BLOCK_TYPES = [
-  'markdown',
-  'code',
-  'divider',
-  'section',
-  'callout',
-  'sequence',
-  'flow_diagram',
-] as const;
-export type BoardBlockType = (typeof BOARD_BLOCK_TYPES)[number];
-
-/** The largest board document, as JSON. */
-export const BOARD_MAX_DOCUMENT_BYTES = 512 * 1024;
-/** The most versions (edits plus creation) one board reaches. */
-export const BOARD_MAX_VERSIONS = 2000;
-/** The longest board title. */
-export const BOARD_MAX_TITLE_LENGTH = 200;
-
-/**
- * What one version's edit did, as Whiteboard's canvas animates it: the edit's
- * kind, the element it landed on and the block that element belongs to.
- */
-export interface BoardEditSummary {
-  type: string;
-  targetId: string;
-  blockId: string;
-  kind: string;
-  unit?: string;
-  linkId?: string;
-  fields?: string[];
-  units?: string[];
-}
-
-/** A board as its readers get it: the current version only. */
-export interface BoardArtifact {
-  id: string;
-  /** The thread whose agent drew it. */
-  threadId?: string;
-  title: string;
-  version: number;
-  /** A Whiteboard document, validated by the server on every write. */
-  document: unknown[];
-  lastEdit?: BoardEditSummary;
-  createdAt: string;
-}
-
 // ── Owner answers ────────────────────────────────────────────────────────
 
 /** A link as its owner sees it: never the token or its hash. */
@@ -184,10 +131,7 @@ export interface ArtifactInfo {
   /** The thread whose agent made it, when one did. */
   threadId?: string;
   createdAt: string;
-  /** Questions of a form; 0 for a board. */
   questionCount: number;
-  /** A board's current version; absent for a form. */
-  version?: number;
   links: ArtifactLinkInfo[];
 }
 

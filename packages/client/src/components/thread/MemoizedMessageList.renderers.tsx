@@ -1,8 +1,13 @@
 import { isRunnerPromptAuthor, type ThreadEvent } from '@funny/shared';
+import {
+  codeTourUpdatedEventDataSchema,
+  type CodeTourUpdatedEventData,
+} from '@funny/shared/contracts/code-tour';
 import { FACTORY_AUTHOR, threadOfAuthor } from '@funny/shared/contracts/thread-messages';
+import { parseStoredJson } from '@funny/shared/json-validation';
 import { type ComponentProps, useContext, useMemo } from 'react';
 
-import { BoardEventCard } from '@/components/board/BoardEventCard';
+import { CodeTourEventCard } from '@/components/code-tour/CodeTourEventCard';
 import { WorktreeCreatedEventCard } from '@/components/worktree/WorktreeCreatedCard';
 import { getItemKey, type RenderItem, type ToolItem } from '@/lib/render-items';
 import { turnOutcomesFromEvents } from '@/lib/turn-outcomes-from-events';
@@ -129,11 +134,22 @@ function ToolItemRenderer({
 
 type ThreadEventRenderItem = Extract<RenderItem, { type: 'thread-event' }>;
 
+function parseCodeTourEvent(raw: string): CodeTourUpdatedEventData | null {
+  const parsed = parseStoredJson(codeTourUpdatedEventDataSchema, raw, 'code_tour:updated');
+  return parsed.ok ? parsed.value : null;
+}
+
+function CodeTourThreadEventCard({ event }: { event: ThreadEventRenderItem['event'] }) {
+  const data = parseCodeTourEvent(event.data);
+  if (!data) return null;
+  return <CodeTourEventCard data={data} threadId={event.threadId} />;
+}
+
 function ThreadEventItem({ event }: { event: ThreadEventRenderItem['event'] }) {
   if (event.type === 'turn_outcome') return <StoppedOutcomeRow event={event} />;
   if (event.type === 'sandbox:error') return <SandboxErrorCard event={event} />;
   if (event.type === 'worktree:created') return <WorktreeCreatedEventCard event={event} />;
-  if (event.type === 'board:created') return <BoardEventCard event={event} />;
+  if (event.type === 'code_tour:updated') return <CodeTourThreadEventCard event={event} />;
   return <GitEventCard event={event} />;
 }
 

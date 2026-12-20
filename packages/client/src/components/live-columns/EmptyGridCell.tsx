@@ -1,4 +1,4 @@
-import { ListTree, Search, Sparkles, SquarePen, X } from 'lucide-react';
+import { Search, Sparkles, SquarePen, X } from 'lucide-react';
 import { memo, useCallback, useEffect, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 
@@ -135,23 +135,6 @@ export const EmptyGridCell = memo(function EmptyGridCell({
         onSeeded={onSeeded}
         onCreateFailed={handleProjectFailed}
         initialPrompt={initialPrompt}
-      />
-      <div className="border-border/40 flex shrink-0 items-center justify-center border-t px-3 py-1.5">
-        <Button
-          variant="muted"
-          size="sm"
-          className="h-7"
-          data-testid={`grid-load-existing-${cellIndex}`}
-          onClick={() => setThreadPickerOpen(true)}
-        >
-          <ListTree className="icon-sm" />
-          {t('live.loadExisting', 'Load existing thread')}
-        </Button>
-      </div>
-      <ThreadSearchDialog
-        open={threadPickerOpen}
-        onOpenChange={setThreadPickerOpen}
-        onSelect={onLoadExisting}
       />
     </div>
   );

@@ -1,3 +1,5 @@
+import { useTranslation } from 'react-i18next';
+
 import { BranchBadge } from '@/components/BranchBadge';
 import { PRBadge } from '@/components/PRBadge';
 
@@ -19,6 +21,7 @@ export interface ThreadBranchBarProps {
  * request: a line of its own above the Changes tab's search row.
  */
 export function ThreadBranchBar({ branch, projectId, pr }: ThreadBranchBarProps) {
+  const { t } = useTranslation();
   if (!branch && !pr) return null;
   return (
     <div
@@ -26,7 +29,15 @@ export function ThreadBranchBar({ branch, projectId, pr }: ThreadBranchBarProps)
       data-testid="thread-branch-bar"
     >
       {branch ? (
-        <BranchBadge branch={branch} size="xs" data-testid="thread-branch-bar-branch" />
+        <>
+          <span
+            className="text-muted-foreground text-2xs shrink-0 font-medium tracking-wide uppercase"
+            data-testid="thread-branch-bar-label"
+          >
+            {t('review.currentBranchLabel', 'Current branch')}
+          </span>
+          <BranchBadge branch={branch} size="xs" data-testid="thread-branch-bar-branch" />
+        </>
       ) : null}
       {pr ? (
         <PRBadge

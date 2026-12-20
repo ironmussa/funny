@@ -22,6 +22,7 @@ const mocks = (() => ({
     githubUser: vi.fn(),
     githubRepos: vi.fn(),
     cloneRepo: vi.fn(),
+    addAllowedBrowseRoot: vi.fn(),
   },
   loadProjects: vi.fn(),
   setAddProjectOpen: vi.fn(),
@@ -197,4 +198,74 @@ test('a retried clone opens the form filled from the failed activity and starts 
     '/home/me/code',
     'widget',
   ]);
+});
+
+test('offers to allow a destination outside $HOME and retries cloning once allowed', async () => {
+  mocks.api.cloneRepo
+    .mockResolvedValueOnce(
+      err({
+        type: 'FORBIDDEN',
+        code: 'outside-home',
+        message: '/mnt/windows/GitHub is outside your home folder (/home/me)',
+      }),
+    )
+    .mockResolvedValueOnce(ok({ cloneId: 'retried' }));
+  mocks.api.addAllowedBrowseRoot.mockResolvedValue(
+    ok({ roots: [], home: '/home/me', added: '/mnt/windows/GitHub' }),
+  );
+
+  render(
+    <MemoryRouter>
+      <CloneRepoView />
+    </MemoryRouter>,
+  );
+  fireEvent.click(await screen.findByTestId(`clone-repo-item-${REPO.id}`));
+  fireEvent.change(screen.getByTestId('clone-config-destination'), {
+    target: { value: '/mnt/windows/GitHub' },
+  });
+  fireEvent.click(screen.getByTestId('clone-config-submit'));
+
+  const refusal = await screen.findByTestId('clone-config-refusal');
+  expect(refusal.textContent).toContain('/mnt/windows/GitHub is outside your home folder');
+  expect(mocks.toastError).not.toHaveBeenCalled();
+
+  fireEvent.click(screen.getByTestId('clone-config-allow-location'));
+
+  await waitFor(() => {
+    expect(mocks.api.addAllowedBrowseRoot).toHaveBeenCalledWith('/mnt/windows/GitHub');
+    expect(mocks.api.cloneRepo).toHaveBeenCalledTimes(2);
+  });
+});
+
+test('shows the backend error if allowing an outside-home location is refused', async () => {
+  mocks.api.cloneRepo.mockResolvedValueOnce(
+    err({
+      type: 'FORBIDDEN',
+      code: 'outside-home',
+      message: '/mnt/windows is outside your home folder (/home/me)',
+    }),
+  );
+  mocks.api.addAllowedBrowseRoot.mockResolvedValueOnce(
+    err({ type: 'BAD_REQUEST', message: 'Folder is too broad to allow' }),
+  );
+
+  render(
+    <MemoryRouter>
+      <CloneRepoView />
+    </MemoryRouter>,
+  );
+  fireEvent.click(await screen.findByTestId(`clone-repo-item-${REPO.id}`));
+  fireEvent.change(screen.getByTestId('clone-config-destination'), {
+    target: { value: '/mnt/windows' },
+  });
+  fireEvent.click(screen.getByTestId('clone-config-submit'));
+
+  fireEvent.click(await screen.findByTestId('clone-config-allow-location'));
+
+  await waitFor(() => {
+    expect(screen.getByTestId('clone-config-refusal').textContent).toContain(
+      'Folder is too broad to allow',
+    );
+  });
+  expect(screen.queryByTestId('clone-config-allow-location')).toBeNull();
 });

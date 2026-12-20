@@ -1,6 +1,7 @@
 import type { FileDiffSummary, GitStatusInfo } from '@funny/shared';
 import {
   Archive,
+  BookOpenCheck,
   EyeOff,
   GitMerge,
   GitPullRequest,
@@ -68,6 +69,9 @@ interface ChangesToolbarProps {
 
   /** The commit popover's button, placed between pull and push. */
   commitSlot?: ReactNode;
+
+  /** Open or generate the thread's native code tour. */
+  onOpenCodeTour?: () => void;
 }
 
 /**
@@ -412,7 +416,9 @@ export function ChangesToolbar({
   isAgentRunning,
   readOnly,
   commitSlot,
+  onOpenCodeTour,
 }: ChangesToolbarProps) {
+  const { t } = useTranslation();
   // Refresh comes first on the toolbar of every review-pane tab.
   const refreshButton = (
     <TabToolbarRefresh
@@ -463,6 +469,21 @@ export function ChangesToolbar({
           baseBranch={baseBranch}
           isAgentRunning={isAgentRunning}
         />
+      )}
+      {onOpenCodeTour && (
+        <Tooltip>
+          <TooltipTrigger asChild>
+            <Button
+              variant="muted"
+              size="icon-sm"
+              onClick={onOpenCodeTour}
+              data-testid="code-tour-toolbar"
+            >
+              <BookOpenCheck className="icon-base" />
+            </Button>
+          </TooltipTrigger>
+          <TooltipContent side="top">{t('review.codeTour', 'Code tour')}</TooltipContent>
+        </Tooltip>
       )}
       <SelectionActions
         summaries={summaries}

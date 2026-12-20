@@ -53,7 +53,6 @@ import type {
   ArtifactAnswersMarkdown,
   ArtifactDetail,
   ArtifactInfo,
-  BoardArtifact,
   CreatedArtifact,
   CreatedArtifactLink,
   CreateFormArtifactBody,
@@ -62,6 +61,14 @@ import type {
   CreateAutomationRequest,
   UpdateAutomationRequest,
 } from '@funny/shared/contracts/automations';
+import type {
+  CodeTourDocument,
+  CodeTourListItem,
+  CodeTourProgress,
+  CodeTourRecord,
+  GenerateCodeTourInput,
+  GeneratedCodeTourRun,
+} from '@funny/shared/contracts/code-tour';
 import type { CreateDesignBody } from '@funny/shared/contracts/designs';
 import type {
   FactoryFlowDefinition,
@@ -473,11 +480,6 @@ export interface ArtifactsPort {
   /** 404 when the link is not the artifact's or is already revoked. */
   revokeLink(userId: string, id: string, linkId: string): PortResult<Ok>;
   answersMarkdown(userId: string, id: string, linkId: string): PortResult<ArtifactAnswersMarkdown>;
-  /**
-   * A board's current version (board-artifacts): for its owner, or anyone who
-   * can view its thread while the thread exists; 404 for anyone else.
-   */
-  board(userId: string, id: string): PortResult<BoardArtifact>;
 }
 
 /** The caller of a runner operation: an instance admin reaches every runner. */
@@ -935,6 +937,19 @@ export interface StorageCleanupPort {
   ): PortResult<ProjectWorktreeCleanup>;
 }
 
+export interface CodeToursPort {
+  list(userId: string, projectId?: string): PortResult<CodeTourListItem[]>;
+  getForThread(userId: string, threadId: string): PortResult<CodeTourRecord | null>;
+  save(userId: string, threadId: string, document: CodeTourDocument): PortResult<CodeTourRecord>;
+  updateProgress(
+    userId: string,
+    threadId: string,
+    progress: CodeTourProgress,
+  ): PortResult<CodeTourRecord>;
+  remove(userId: string, threadId: string): PortResult<{ ok: true }>;
+  generate(userId: string, input: GenerateCodeTourInput): PortResult<GeneratedCodeTourRun>;
+}
+
 export interface ApiPorts {
   automations: AutomationsPort;
   pipelines: PipelinesPort;
@@ -955,6 +970,7 @@ export interface ApiPorts {
   personalTokens: PersonalTokensPort;
   uiState: UiStatePort;
   artifacts: ArtifactsPort;
+  codeTours: CodeToursPort;
   projectRunners: ProjectRunnersPort;
   factory: FactoryPort;
   projectSecrets: ProjectSecretsPort;

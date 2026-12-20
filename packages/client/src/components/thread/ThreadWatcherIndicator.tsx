@@ -1,6 +1,6 @@
 import type { Job } from '@funny/shared';
-import { AlarmClock, SquareTerminal, type LucideIcon } from 'lucide-react';
-import { useEffect, useMemo, useState, type ReactNode, type SyntheticEvent } from 'react';
+import { AlarmClock, SquareTerminal } from 'lucide-react';
+import { useEffect, useMemo, useState, type SyntheticEvent } from 'react';
 
 import { badgeVariants } from '@/components/ui/badge';
 import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover';
@@ -27,8 +27,9 @@ import { SCRATCH_TERMINAL_SCOPE_ID } from '@/stores/terminal-store';
  * - a terminal chip while a background job is RUNNING (funny_run_command), `×n` when
  *   several run; a click opens the list of jobs, and a click on a job opens its
  *   output in the terminal panel;
- * - an alarm clock while a watcher is PENDING (funny_watch snooze), with the
- *   countdown to its next wake in the tooltip.
+ * - an alarm clock chip, styled like the jobs chip, while a watcher is PENDING
+ *   (funny_watch snooze), `×n` when several wait, with the countdown to its next
+ *   wake in the tooltip.
  *
  * Each kind has its own icon so the user can tell "a process is running" from
  * "the agent will wake up later". Renders nothing when there is no active
@@ -178,7 +179,10 @@ function JobsList({ jobs, onOpenLog }: { jobs: Job[]; onOpenLog: (job: Job) => v
   );
 }
 
-/** The alarm clock, whose tooltip counts down to the next wake. */
+/**
+ * The pending watchers as a chip with the jobs chip's look: the alarm clock,
+ * plus `×n` when more than one waits. Its tooltip counts down to the next wake.
+ */
 function WatcherIcon({
   threadId,
   count,
@@ -190,7 +194,7 @@ function WatcherIcon({
 }) {
   const [now, setNow] = useState(() => Date.now());
 
-  // Tick the countdown only while this icon is mounted (a watcher is pending).
+  // Tick the countdown only while this chip is mounted (a watcher is pending).
   useEffect(() => {
     const timer = setInterval(() => setNow(Date.now()), 1000);
     return () => clearInterval(timer);
@@ -198,35 +202,24 @@ function WatcherIcon({
 
   const noun = count === 1 ? 'watcher' : 'watchers';
   return (
-    <IndicatorIcon
-      icon={AlarmClock}
-      className="text-status-warning"
-      testId={`thread-watcher-indicator-${threadId}`}
-      tooltip={`${count} ${noun} · next wake ${formatCountdown(nextWakeAt, now)}`}
-    />
-  );
-}
-
-function IndicatorIcon({
-  icon: GlyphIcon,
-  className,
-  testId,
-  tooltip,
-}: {
-  icon: LucideIcon;
-  className: string;
-  testId: string;
-  tooltip: ReactNode;
-}) {
-  return (
     <Tooltip>
       <TooltipTrigger asChild>
-        <span className="flex shrink-0 items-center" data-testid={testId}>
-          {/* icon-sm to match the thread status icon in ThreadStatusPin */}
-          <GlyphIcon className={cn('icon-sm', className)} />
+        <span
+          className={cn(
+            badgeVariants({ variant: 'chip', size: 'stat-group' }),
+            'text-status-warning',
+          )}
+          data-testid={`thread-watcher-indicator-${threadId}`}
+        >
+          <AlarmClock className="icon-xs" aria-hidden="true" />
+          {count > 1 && (
+            <span className="font-mono" data-testid={`thread-watcher-count-${threadId}`}>
+              ×{count}
+            </span>
+          )}
         </span>
       </TooltipTrigger>
-      <TooltipContent side="top">{tooltip}</TooltipContent>
+      <TooltipContent side="top">{`${count} ${noun} · next wake ${formatCountdown(nextWakeAt, now)}`}</TooltipContent>
     </Tooltip>
   );
 }

@@ -516,8 +516,8 @@ function isStandaloneTimelineEvent(event: ThreadEvent): boolean {
     event.type === 'sandbox:error' ||
     // The worktree a new worktree thread was given (or the live setup card).
     event.type === 'worktree:created' ||
-    // A board the thread's agent drew (board-artifacts).
-    event.type === 'board:created'
+    // A code tour created or updated for this thread.
+    event.type === 'code_tour:updated'
   );
 }
 

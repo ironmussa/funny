@@ -64,6 +64,7 @@ export function OverlayDialogs() {
   const internalEditorOpen = useInternalEditorStore((s) => s.isOpen);
   const internalEditorFilePath = useInternalEditorStore((s) => s.filePath);
   const internalEditorContent = useInternalEditorStore((s) => s.initialContent);
+  const internalEditorLine = useInternalEditorStore((s) => s.initialLine);
   const mediaPreviewOpen = useMediaPreviewStore((s) => s.isOpen);
   const mediaPreviewPath = useMediaPreviewStore((s) => s.filePath);
   const githubItemOpen = useGitHubItemViewerStore((s) => s.target !== null);
@@ -110,6 +111,7 @@ export function OverlayDialogs() {
             }}
             filePath={internalEditorFilePath || ''}
             initialContent={internalEditorContent}
+            initialLine={internalEditorLine}
           />
         )}
       </Suspense>

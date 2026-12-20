@@ -77,6 +77,7 @@
     "noProjects": "No projects yet. Click + to add one.",
     "analytics": "Analytics",
     "artifacts": "Artifacts",
+    "codeTours": "Code Tours",
     "threadsView": "Threads",
     "workflows": "Workflows",
     "githubIssues": "GitHub Issues",
@@ -369,6 +370,7 @@
     "linkLoading": "Thread {{id}}"
   },
   "review": {
+    "currentBranchLabel": "Current branch",
     "searchStashes": "Filter stashes…",
     "noMatchingStashes": "No stash matches the search",
     "title": "Review",
@@ -2274,7 +2276,7 @@
       "PROCESS_ERROR": "{{message}}",
       "BAD_REQUEST": "{{message}}",
       "CONFLICT": "{{message}}",
-      "FORBIDDEN": "Cannot access this repository. Check your GitHub credentials."
+      "FORBIDDEN": "{{message}}"
     },
     "createThread": {
       "INTERNAL": "Failed to create the thread. The server may be experiencing issues.",
@@ -3239,10 +3241,7 @@
       "inProgress": "In progress",
       "opened": "Opened",
       "notOpened": "Not opened"
-    },
-    "boardVersion": "Board, version {{version}}",
-    "deleteBoardTitle": "Delete this board?",
-    "deleteBoardHint": "It disappears from its thread for everyone who can see it. This cannot be undone."
+    }
   },
   "dock": {
     "float": "Float above the layout",
@@ -3375,6 +3374,7 @@
   "workbench": {
     "tools": {
       "changes": "Changes",
+      "codeTour": "Code Tour",
       "history": "History",
       "stash": "Stash",
       "worktrees": "Worktrees",
@@ -3389,8 +3389,7 @@
       "comments": "Comments",
       "activity": "Activity",
       "lanes": "Factory lanes",
-      "mergeQueue": "Merge queue",
-      "board": "Board"
+      "mergeQueue": "Merge queue"
     },
     "groups": {
       "git": "Git",
@@ -3455,11 +3454,5 @@
       "title": "This thread has no worktree",
       "description": "Its checkout no longer exists. The notice under the conversation says what you can do."
     }
-  },
-  "board": {
-    "unavailable": "This board is no longer available.",
-    "loading": "Loading board…",
-    "paneEmpty": "Open a board from its card in the conversation.",
-    "openInTab": "Open in a tab"
   }
 }

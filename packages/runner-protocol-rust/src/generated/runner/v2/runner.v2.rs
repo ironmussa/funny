@@ -956,32 +956,23 @@ pub struct GetArtifactAnswers {
     #[prost(string, tag="2")]
     pub artifact_id: ::prost::alloc::string::String,
 }
-/// board-artifacts: an agent draws a board in its own thread, as the thread's
-/// owner. Documents and edits travel as JSON text in Whiteboard's format.
+/// code-tour: an agent saves or reads the thread's native PR / code
+/// code tour.
 #[derive(Clone, PartialEq, Eq, Hash, ::prost::Message)]
-pub struct CreateBoardArtifact {
+pub struct UpsertCodeTour {
     #[prost(string, tag="1")]
     pub thread_id: ::prost::alloc::string::String,
     #[prost(string, tag="2")]
-    pub title: ::prost::alloc::string::String,
+    pub document_json: ::prost::alloc::string::String,
     #[prost(string, optional, tag="3")]
-    pub document_json: ::core::option::Option<::prost::alloc::string::String>,
+    pub target_thread_id: ::core::option::Option<::prost::alloc::string::String>,
 }
 #[derive(Clone, PartialEq, Eq, Hash, ::prost::Message)]
-pub struct EditBoardArtifact {
+pub struct GetCodeTour {
     #[prost(string, tag="1")]
     pub thread_id: ::prost::alloc::string::String,
-    #[prost(string, tag="2")]
-    pub artifact_id: ::prost::alloc::string::String,
-    #[prost(string, tag="3")]
-    pub edit_json: ::prost::alloc::string::String,
-}
-#[derive(Clone, PartialEq, Eq, Hash, ::prost::Message)]
-pub struct GetBoardArtifact {
-    #[prost(string, tag="1")]
-    pub thread_id: ::prost::alloc::string::String,
-    #[prost(string, tag="2")]
-    pub artifact_id: ::prost::alloc::string::String,
+    #[prost(string, optional, tag="2")]
+    pub target_thread_id: ::core::option::Option<::prost::alloc::string::String>,
 }
 /// agent-spawn-thread: an agent starts a thread in ANOTHER project of its
 /// thread's owner. The owner and the parent come from the thread's row; `project`
@@ -1069,7 +1060,7 @@ pub struct OperationsRequest {
     pub session: ::core::option::Option<SessionContext>,
     #[prost(message, optional, tag="2")]
     pub metadata: ::core::option::Option<RequestMetadata>,
-    #[prost(oneof="operations_request::Operation", tags="10, 11, 12, 13, 14, 15, 16, 30, 31, 32, 33, 34, 35, 36, 37, 38, 39, 40, 41, 42, 43, 44, 45, 46, 47, 48, 49, 50, 51, 52, 53, 54, 55, 56, 57, 58, 59, 60, 61, 62, 63, 64, 65, 66, 67, 68, 69, 70, 71, 72, 73, 74, 75, 76, 77, 78, 79, 80, 81, 82, 83, 84, 85, 86, 87, 88, 89, 90, 91, 92, 93, 94, 95, 96, 97, 98, 99, 100, 101, 102, 103, 104, 105, 106, 107, 108, 109, 110, 111, 112, 113, 114, 115, 116, 117, 118, 119, 120")]
+    #[prost(oneof="operations_request::Operation", tags="10, 11, 12, 13, 14, 15, 16, 30, 31, 32, 33, 34, 35, 36, 37, 38, 39, 40, 41, 42, 43, 44, 45, 46, 47, 48, 49, 50, 51, 52, 53, 54, 55, 56, 57, 58, 59, 60, 61, 62, 63, 64, 65, 66, 67, 68, 69, 70, 71, 72, 73, 74, 75, 76, 77, 78, 79, 80, 81, 82, 83, 84, 85, 86, 87, 88, 89, 90, 91, 92, 93, 94, 95, 96, 97, 98, 99, 100, 101, 102, 103, 104, 105, 106, 107, 108, 109, 110, 111, 112, 113, 114, 115, 116, 117, 121, 122")]
     pub operation: ::core::option::Option<operations_request::Operation>,
 }
 /// Nested message and enum types in `OperationsRequest`.
@@ -1266,12 +1257,10 @@ pub mod operations_request {
         FactorySubscribe(super::FactorySubscribe),
         #[prost(message, tag="117")]
         FactoryUnsubscribe(super::FactoryUnsubscribe),
-        #[prost(message, tag="118")]
-        CreateBoardArtifact(super::CreateBoardArtifact),
-        #[prost(message, tag="119")]
-        EditBoardArtifact(super::EditBoardArtifact),
-        #[prost(message, tag="120")]
-        GetBoardArtifact(super::GetBoardArtifact),
+        #[prost(message, tag="121")]
+        UpsertCodeTour(super::UpsertCodeTour),
+        #[prost(message, tag="122")]
+        GetCodeTour(super::GetCodeTour),
     }
 }
 #[derive(Clone, PartialEq, ::prost::Message)]

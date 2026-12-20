@@ -3542,6 +3542,30 @@ const migrations: Migration[] = [
       `);
     },
   },
+  {
+    // Native PR / code code tours, one active codeTour per thread.
+    name: '194_code_tours',
+    async up() {
+      await ctx().exec(sql`
+        CREATE TABLE IF NOT EXISTS code_tours (
+          id TEXT PRIMARY KEY,
+          thread_id TEXT NOT NULL UNIQUE REFERENCES threads(id) ON DELETE CASCADE,
+          project_id TEXT,
+          user_id TEXT NOT NULL,
+          title TEXT NOT NULL,
+          version INTEGER NOT NULL DEFAULT 1,
+          document TEXT NOT NULL,
+          progress TEXT NOT NULL DEFAULT '{"checkedStepIds":[],"checkedFiles":[]}',
+          created_at TEXT NOT NULL,
+          updated_at TEXT NOT NULL
+        )
+      `);
+      await ctx().exec(sql`
+        CREATE INDEX IF NOT EXISTS idx_code_tours_user
+        ON code_tours (user_id, updated_at)
+      `);
+    },
+  },
 ];
 
 /**

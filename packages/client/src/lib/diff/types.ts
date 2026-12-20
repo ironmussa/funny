@@ -58,6 +58,8 @@ export interface VirtualDiffProps {
   onHunkToggle?: (hunkLineIndices: number[]) => void;
   /** Called during drag-select with the range of line indices (start, current) and mode (select/deselect). */
   onDragSelect?: (startLineIdx: number, endLineIdx: number, select: boolean) => void;
+  /** Optional 1-indexed new-file line number to scroll into view. */
+  targetLine?: number | null;
   className?: string;
   'data-testid'?: string;
 }

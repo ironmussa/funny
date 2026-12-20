@@ -37,8 +37,8 @@ export type ThreadEventType =
   | 'sandbox:error'
   // The worktree a new worktree thread was given, as its creation ended.
   | 'worktree:created'
-  // A board the thread's agent drew (board-artifacts): its card in the timeline.
-  | 'board:created';
+  // A code tour created or updated for this thread.
+  | 'code_tour:updated';
 
 /**
  * The prefix of the runner's durable agent events (`agent:tool_output`,

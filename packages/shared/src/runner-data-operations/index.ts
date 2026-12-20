@@ -14,6 +14,7 @@ import type { JsonObject } from '../json.js';
 import { ACTIVITY_OPERATIONS } from './activities.js';
 import { ARTIFACT_OPERATIONS } from './artifacts.js';
 import { AUTOMATION_OPERATIONS } from './automations.js';
+import { CODE_TOUR_OPERATIONS } from './code-tours.js';
 import type { OperationKind, OutputType } from './define.js';
 import { FACTORY_OPERATIONS } from './factory.js';
 import { ISSUE_OPERATIONS } from './issues.js';
@@ -38,7 +39,8 @@ export type {
 export { decodeStruct, encodeStruct, type WireStruct } from './struct-codec.js';
 export { type DataRequestFields, type DataRequestValue } from './wire.js';
 export type { SecretFileValue } from './secret-requests.js';
-export type { ArtifactLinkAnswersValue, BoardWriteValue } from './artifacts.js';
+export type { ArtifactLinkAnswersValue } from './artifacts.js';
+export type { CodeTourSummaryValue } from './code-tours.js';
 
 export const DATA_OPERATIONS = [
   ...THREAD_OPERATIONS,
@@ -54,6 +56,7 @@ export const DATA_OPERATIONS = [
   ...AUTOMATION_OPERATIONS,
   ...SECRET_REQUEST_OPERATIONS,
   ...ARTIFACT_OPERATIONS,
+  ...CODE_TOUR_OPERATIONS,
 ] as const;
 
 /** Any entry of the catalog. */

@@ -15,6 +15,7 @@ import { agentTemplatesRouter } from './routers/agent-templates.js';
 import { artifactsRouter } from './routers/artifacts.js';
 import { automationsRouter } from './routers/automations.js';
 import { jobsRouter, watchersRouter } from './routers/background.js';
+import { codeToursRouter } from './routers/code-tours.js';
 import { designsRouter } from './routers/designs.js';
 import { factoryRouter } from './routers/factory.js';
 import { githubAppRouter } from './routers/github-app.js';
@@ -57,6 +58,7 @@ export const appRouter = router({
   projectSecrets: projectSecretsRouter,
   secretRequests: secretRequestsRouter,
   artifacts: artifactsRouter,
+  codeTours: codeToursRouter,
   storageCleanup: storageCleanupRouter,
 });
 
@@ -87,6 +89,7 @@ export type {
   PersonalTokensPort,
   UiStatePort,
   ArtifactsPort,
+  CodeToursPort,
   PipelinesPort,
   ProfilePort,
   ProjectCommand,

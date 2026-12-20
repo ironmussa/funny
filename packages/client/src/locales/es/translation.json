@@ -76,6 +76,7 @@
     "noProjects": "No hay proyectos. Presiona + para agregar uno.",
     "analytics": "Analíticas",
     "artifacts": "Artifacts",
+    "codeTours": "Code Tours",
     "threadsView": "Hilos",
     "workflows": "Workflows",
     "githubIssues": "GitHub Issues",
@@ -368,6 +369,7 @@
     "linkLoading": "Hilo {{id}}"
   },
   "review": {
+    "currentBranchLabel": "Rama actual",
     "searchStashes": "Filtrar stashes…",
     "noMatchingStashes": "Ningún stash coincide con la búsqueda",
     "title": "Revisión",
@@ -2268,7 +2270,7 @@
       "PROCESS_ERROR": "{{message}}",
       "BAD_REQUEST": "{{message}}",
       "CONFLICT": "{{message}}",
-      "FORBIDDEN": "No se puede acceder a este repositorio. Revisa tus credenciales de GitHub."
+      "FORBIDDEN": "{{message}}"
     },
     "createThread": {
       "INTERNAL": "Error al crear el hilo. El servidor puede estar experimentando problemas.",
@@ -3233,10 +3235,7 @@
       "inProgress": "En curso",
       "opened": "Abierto",
       "notOpened": "Sin abrir"
-    },
-    "boardVersion": "Pizarra, versión {{version}}",
-    "deleteBoardTitle": "¿Borrar esta pizarra?",
-    "deleteBoardHint": "Desaparece de su hilo para todos los que lo ven. No se puede deshacer."
+    }
   },
   "dock": {
     "float": "Flotar sobre el diseño",
@@ -3369,6 +3368,7 @@
   "workbench": {
     "tools": {
       "changes": "Cambios",
+      "codeTour": "Code Tour",
       "history": "Historial",
       "stash": "Stash",
       "worktrees": "Worktrees",
@@ -3383,8 +3383,7 @@
       "comments": "Comentarios",
       "activity": "Actividad",
       "lanes": "Carriles de la fábrica",
-      "mergeQueue": "Cola de merge",
-      "board": "Pizarra"
+      "mergeQueue": "Cola de merge"
     },
     "groups": {
       "git": "Git",
@@ -3449,11 +3448,5 @@
       "title": "Este hilo no tiene worktree",
       "description": "Su checkout ya no existe. El aviso bajo la conversación dice qué puedes hacer."
     }
-  },
-  "board": {
-    "unavailable": "Esta pizarra ya no está disponible.",
-    "loading": "Cargando la pizarra…",
-    "paneEmpty": "Abre una pizarra desde su tarjeta en la conversación.",
-    "openInTab": "Abrir en una pestaña"
   }
 }

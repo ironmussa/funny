@@ -138,8 +138,7 @@
     "lint:proofs": "bun scripts/fitness/check-proof-lint.ts",
     "typecheck:proofs": "tsc -p packages/server/tsconfig.proofs.json --noEmit && tsc -p packages/server/tsconfig.json --noEmit",
     "fitness:trpc-api": "bun scripts/fitness/check-trpc-api.ts --self-test",
-    "factory:gate-audit": "bun scripts/factory-gate-audit.ts",
-    "generate:board-skill": "bun packages/server/scripts/generate-board-skill.ts"
+    "factory:gate-audit": "bun scripts/factory-gate-audit.ts"
   },
   "dependencies": {
     "@agentclientprotocol/sdk": "^2.6.0",

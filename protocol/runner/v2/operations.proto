@@ -259,11 +259,10 @@ message CreateFormArtifact { string thread_id = 1; string markdown = 2; optional
 // The answers of an artifact of the thread's owner: the questionnaire's
 // Markdown per link, answers quoted.
 message GetArtifactAnswers { string thread_id = 1; string artifact_id = 2; }
-// board-artifacts: an agent draws a board in its own thread, as the thread's
-// owner. Documents and edits travel as JSON text in Whiteboard's format.
-message CreateBoardArtifact { string thread_id = 1; string title = 2; optional string document_json = 3; }
-message EditBoardArtifact { string thread_id = 1; string artifact_id = 2; string edit_json = 3; }
-message GetBoardArtifact { string thread_id = 1; string artifact_id = 2; }
+// code-tour: an agent saves or reads the thread's native PR / code
+// code tour.
+message UpsertCodeTour { string thread_id = 1; string document_json = 2; optional string target_thread_id = 3; }
+message GetCodeTour { string thread_id = 1; optional string target_thread_id = 2; }
 // agent-spawn-thread: an agent starts a thread in ANOTHER project of its
 // thread's owner. The owner and the parent come from the thread's row; `project`
 // is a project id or name, resolved on the server, which starts the thread on
@@ -398,10 +397,10 @@ message OperationsRequest {
     FactoryDismissFinding factory_dismiss_finding = 115;
     FactorySubscribe factory_subscribe = 116;
     FactoryUnsubscribe factory_unsubscribe = 117;
-    CreateBoardArtifact create_board_artifact = 118;
-    EditBoardArtifact edit_board_artifact = 119;
-    GetBoardArtifact get_board_artifact = 120;
+    UpsertCodeTour upsert_code_tour = 121;
+    GetCodeTour get_code_tour = 122;
   }
+  reserved 118, 119, 120;
 }
 
 message ThreadRecord {

@@ -25,6 +25,7 @@ interface ShellState {
   settingsOpen: boolean;
   analyticsOpen: boolean;
   artifactsOpen: boolean;
+  codeToursOpen: boolean;
   liveColumnsOpen: boolean;
   testRunnerOpen: boolean;
   automationInboxOpen: boolean;
@@ -58,6 +59,7 @@ export function useAppShell(): ShellState {
   const addProjectOpen = useUIStore((s) => s.addProjectOpen);
   const analyticsOpen = useUIStore((s) => s.analyticsOpen);
   const artifactsOpen = useUIStore((s) => s.artifactsOpen);
+  const codeToursOpen = useUIStore((s) => s.codeToursOpen);
   const liveColumnsOpen = useGridOpen();
   const designViewDesignId = useUIStore((s) => s.designViewDesignId);
   const designViewProjectId = useUIStore((s) => s.designViewProjectId);
@@ -71,6 +73,7 @@ export function useAppShell(): ShellState {
     generalSettingsOpen ||
     analyticsOpen ||
     artifactsOpen ||
+    codeToursOpen ||
     liveColumnsOpen ||
     testRunnerOpen ||
     automationInboxOpen ||
@@ -114,6 +117,7 @@ export function useAppShell(): ShellState {
     settingsOpen,
     analyticsOpen,
     artifactsOpen,
+    codeToursOpen,
     liveColumnsOpen,
     testRunnerOpen,
     automationInboxOpen,

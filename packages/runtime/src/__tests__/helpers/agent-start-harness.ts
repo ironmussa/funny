@@ -159,6 +159,10 @@ mock.module('../../services/agent-artifact-command.js', () => ({
   grantArtifactCommand: async () => ({}),
   revokeArtifactCommand: () => {},
 }));
+mock.module('../../services/agent-code-tour-command.js', () => ({
+  grantCodeTourCommand: async () => ({}),
+  revokeCodeTourCommand: () => {},
+}));
 mock.module('../../services/browser-automation/browser-mcp-server.js', () => ({
   BROWSER_MCP_SERVER: { name: 'funny-browser' },
 }));

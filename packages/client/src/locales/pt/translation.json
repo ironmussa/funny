@@ -76,6 +76,7 @@
     "noProjects": "Nenhum projeto ainda. Clique em + para adicionar.",
     "analytics": "Analíticas",
     "artifacts": "Artifacts",
+    "codeTours": "Code Tours",
     "threadsView": "Threads",
     "workflows": "Workflows",
     "githubIssues": "GitHub Issues",
@@ -362,6 +363,7 @@
     "linkLoading": "Thread {{id}}"
   },
   "review": {
+    "currentBranchLabel": "Branch atual",
     "searchStashes": "Filtrar stashes…",
     "noMatchingStashes": "Nenhum stash corresponde à busca",
     "title": "Revisão",
@@ -2234,7 +2236,7 @@
       "PROCESS_ERROR": "{{message}}",
       "BAD_REQUEST": "{{message}}",
       "CONFLICT": "{{message}}",
-      "FORBIDDEN": "Não é possível acessar este repositório. Verifique suas credenciais do GitHub."
+      "FORBIDDEN": "{{message}}"
     },
     "createThread": {
       "INTERNAL": "Falha ao criar a thread. O servidor pode estar com problemas.",
@@ -3199,10 +3201,7 @@
       "inProgress": "Em andamento",
       "opened": "Aberto",
       "notOpened": "Não aberto"
-    },
-    "boardVersion": "Quadro, versão {{version}}",
-    "deleteBoardTitle": "Excluir este quadro?",
-    "deleteBoardHint": "Ele some da conversa para todos que a veem. Não dá para desfazer."
+    }
   },
   "dock": {
     "float": "Flutuar sobre o layout",
@@ -3335,6 +3334,7 @@
   "workbench": {
     "tools": {
       "changes": "Alterações",
+      "codeTour": "Code Tour",
       "history": "Histórico",
       "stash": "Stash",
       "worktrees": "Worktrees",
@@ -3349,8 +3349,7 @@
       "comments": "Comentários",
       "activity": "Atividade",
       "lanes": "Faixas da fábrica",
-      "mergeQueue": "Fila de merge",
-      "board": "Quadro"
+      "mergeQueue": "Fila de merge"
     },
     "groups": {
       "git": "Git",
@@ -3415,11 +3414,5 @@
       "title": "Esta thread não tem worktree",
       "description": "O checkout não existe mais. O aviso abaixo da conversa diz o que você pode fazer."
     }
-  },
-  "board": {
-    "unavailable": "Este quadro não está mais disponível.",
-    "loading": "Carregando o quadro…",
-    "paneEmpty": "Abra um quadro pelo cartão dele na conversa.",
-    "openInTab": "Abrir em uma aba"
   }
 }

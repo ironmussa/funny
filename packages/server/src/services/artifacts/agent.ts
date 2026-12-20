@@ -9,15 +9,12 @@
 import type { ArtifactLinkInfo } from '@funny/shared/contracts/artifacts';
 import { errorMessage } from '@funny/shared/errors';
 import type { ArtifactLinkAnswersValue } from '@funny/shared/runner-data-operations';
-import type { BoardWriteValue } from '@funny/shared/runner-data-operations';
 import { eq } from 'drizzle-orm';
-import { errAsync, okAsync, ResultAsync, type Result } from 'neverthrow';
+import { errAsync, okAsync, ResultAsync } from 'neverthrow';
 
 import { db } from '../../db/index.js';
 import { threads } from '../../db/schema.js';
-import { parseBoardBlocks, parseBoardEdit } from './board-document.js';
-import type { WrittenBoard } from './board-service.js';
-import { artifactService, boardService, type ArtifactError } from './index.js';
+import { artifactService, type ArtifactError } from './index.js';
 
 interface ArtifactAgentContext {
   threadId: string;
@@ -147,61 +144,4 @@ export const artifactAgentTools = {
         ),
     );
   },
-
-  /** A new board in the agent's thread, as its owner (board-artifacts). */
-  createBoard(
-    ctx: ArtifactAgentContext,
-    input: { title: string; documentJson?: string },
-  ): ResultAsync<BoardWriteValue, ArtifactError> {
-    return authorizedThread(ctx).andThen((thread) =>
-      invalidAsArtifactError(parseBoardBlocks(input.documentJson)).asyncAndThen((blocks) =>
-        boardService()
-          .create({
-            userId: thread.userId,
-            threadId: ctx.threadId,
-            projectId: thread.projectId,
-            title: input.title,
-            blocks,
-          })
-          .map(toBoardWrite),
-      ),
-    );
-  },
-
-  /** One edit to a board drawn in the agent's own thread. */
-  editBoard(
-    ctx: ArtifactAgentContext,
-    input: { artifactId: string; editJson: string },
-  ): ResultAsync<BoardWriteValue, ArtifactError> {
-    return authorizedThread(ctx).andThen((thread) =>
-      invalidAsArtifactError(parseBoardEdit(input.editJson)).asyncAndThen((edit) =>
-        boardService()
-          .edit({ userId: thread.userId, threadId: ctx.threadId, boardId: input.artifactId, edit })
-          .map(toBoardWrite),
-      ),
-    );
-  },
-
-  /** A board drawn in the agent's own thread, as it is now. */
-  readBoard(ctx: ArtifactAgentContext, artifactId: string) {
-    return authorizedThread(ctx).andThen((thread) =>
-      boardService()
-        .readForThread({ userId: thread.userId, threadId: ctx.threadId, boardId: artifactId })
-        .map((board) => ({ board })),
-    );
-  },
 };
-
-const invalidAsArtifactError = <T>(result: Result<T, string>): Result<T, ArtifactError> =>
-  result.mapErr((message): ArtifactError => ({ kind: 'invalid', message }));
-
-const toBoardWrite = (written: WrittenBoard): BoardWriteValue => ({
-  board: written.board,
-  ...(written.applied && {
-    targetId: written.applied.targetId,
-    childIds: [
-      ...(written.applied.children ?? []).map((child) => child.id),
-      ...(written.applied.linkId ? [written.applied.linkId] : []),
-    ],
-  }),
-});

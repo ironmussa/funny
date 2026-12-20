@@ -57,3 +57,25 @@ export const artifactAnswers = sqliteTable(
   },
   (t) => [primaryKey({ columns: [t.linkId, t.questionId] })],
 );
+
+// ── Code Tours ────────────────────────────────────────
+// Dialect mirror: schema.pg.ts and schema.sqlite.ts must declare the same columns.
+// fallow-ignore-next-line code-duplication
+export const codeTours = sqliteTable(
+  'code_tours',
+  {
+    id: text('id').primaryKey(),
+    threadId: text('thread_id').notNull().unique(),
+    projectId: text('project_id'),
+    userId: text('user_id').notNull(),
+    title: text('title').notNull(),
+    version: integer('version').notNull().default(1),
+    /** JSON `CodeTourDocument`. */
+    document: text('document').notNull(),
+    /** JSON `CodeTourProgress`. */
+    progress: text('progress').notNull().default('{"checkedStepIds":[],"checkedFiles":[]}'),
+    createdAt: text('created_at').notNull(),
+    updatedAt: text('updated_at').notNull(),
+  },
+  (t) => [index('idx_code_tours_user').on(t.userId, t.updatedAt)],
+);

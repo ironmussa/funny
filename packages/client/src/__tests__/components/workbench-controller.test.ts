@@ -195,6 +195,15 @@ describe('workbench backend', () => {
     expect(useWorkbenchStore.getState().shown).toBe(true);
     expect(f.ids()).toEqual(['tool:changes']);
   });
+
+  test('attaching a dock prunes retired tool tabs while keeping registered tools and launchers', () => {
+    const f = fakeDock();
+    f.userAdd('tool:changes');
+    f.userAdd('tool:code-tour');
+    f.userAdd('tool:launcher:1');
+    attachWorkbenchDock(f.dock);
+    expect(f.ids()).toEqual(['tool:changes', 'tool:launcher:1']);
+  });
 });
 
 describe('launcher and visibility', () => {

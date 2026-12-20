@@ -28,6 +28,7 @@ export function useViewRouteSync(
       ui.generalSettingsOpen ||
       ui.analyticsOpen ||
       ui.artifactsOpen ||
+      ui.codeToursOpen ||
       ui.testRunnerOpen ||
       ui.automationInboxOpen ||
       ui.addProjectOpen ||
@@ -40,6 +41,7 @@ export function useViewRouteSync(
         activePreferencesPage: null,
         analyticsOpen: false,
         artifactsOpen: false,
+        codeToursOpen: false,
         testRunnerOpen: false,
         automationInboxOpen: false,
         addProjectOpen: false,
@@ -113,6 +115,17 @@ export function useViewRouteSync(
       ui.setArtifactsOpen(false);
     }
   }, [initialized, parsed.artifacts]);
+
+  useEffect(() => {
+    if (!initialized) return;
+    const ui = useUIStore.getState();
+    if (parsed.codeTours) {
+      if (!ui.codeToursOpen) ui.setCodeToursOpen(true);
+      if (ui.allThreadsProjectId) ui.closeAllThreads();
+    } else if (ui.codeToursOpen) {
+      ui.setCodeToursOpen(false);
+    }
+  }, [initialized, parsed.codeTours]);
 
   useEffect(() => {
     if (!initialized) return;

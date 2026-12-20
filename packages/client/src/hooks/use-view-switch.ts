@@ -23,6 +23,7 @@ export type SwitchableView =
   | 'tests'
   | 'analytics'
   | 'artifacts'
+  | 'code-tours'
   | 'workflows';
 
 /**
@@ -69,6 +70,7 @@ const SCOPED_VIEW_PATHS: Record<Exclude<PathView, 'threads' | 'workflows'>, stri
   ...LEFT_VIEW_ROUTES,
   analytics: '/analytics',
   artifacts: '/artifacts',
+  'code-tours': '/code-tours',
 };
 
 /** Where a view other than the tests and the grid opens (null: it cannot open now). */
@@ -117,6 +119,7 @@ export function useViewSwitch(): ViewSwitch {
         id === 'inbox' ||
         id === 'analytics' ||
         id === 'artifacts' ||
+        id === 'code-tours' ||
         id === 'workflows'
       ? id
       : null;

@@ -162,10 +162,22 @@ export function isWorkbenchTool(toolId: ToolId): boolean {
   return workbenchTools.has(toolId);
 }
 
+/** True for a restored `tool:<id>` tab whose tool id has since been retired. */
+function isRetiredToolPanelId(panelId: string): boolean {
+  return (
+    panelId.startsWith(PANEL_PREFIX) &&
+    !panelId.startsWith(LAUNCHER_PREFIX) &&
+    !toolOfPanelId(panelId)
+  );
+}
+
 /** Attach the Dockview-backed dock (on Dockview's `onReady`); runs the queued intents. */
 export function attachWorkbenchDock(next: WorkbenchDock): () => void {
   detachDock?.();
   dock = next;
+  for (const panel of next.panels()) {
+    if (isRetiredToolPanelId(panel.id)) next.close(panel.id);
+  }
   const unsubscribe = next.onDidChange(mirror);
   detachDock = () => {
     unsubscribe();

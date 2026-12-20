@@ -37,6 +37,7 @@ interface MonacoEditorDialogProps {
   onOpenChange: (open: boolean) => void;
   filePath: string;
   initialContent: string | null;
+  initialLine?: number | null;
 }
 
 const MonacoCodeView = lazy(() =>
@@ -48,6 +49,7 @@ export function MonacoEditorDialog({
   onOpenChange,
   filePath,
   initialContent,
+  initialLine,
 }: MonacoEditorDialogProps) {
   const { t } = useTranslation();
   const { resolvedTheme } = useTheme();
@@ -173,6 +175,10 @@ export function MonacoEditorDialog({
       editorRef.current = editor;
       detachEditor();
       bindEditor(editor);
+      if (initialLine && initialLine > 0) {
+        editor.setPosition({ lineNumber: initialLine, column: 1 });
+        editor.revealLineInCenter(initialLine);
+      }
 
       // Synchronously tokenize the initial viewport before the browser paints.
       // Monaco 0.55 tokenizes lazily in the background, so the first painted frame
@@ -197,7 +203,7 @@ export function MonacoEditorDialog({
         model.tokenization?.forceTokenization?.(target);
       }
     },
-    [bindEditor, detachEditor],
+    [bindEditor, detachEditor, initialLine],
   );
 
   const revealHistoryEntry = useCallback(

@@ -1,5 +1,10 @@
 import { create } from 'zustand';
 
+interface ReviewJumpTarget {
+  path: string;
+  line: number | null;
+}
+
 interface ReviewPaneState {
   /**
    * Monotonically increasing counter. Each increment signals that a
@@ -15,17 +20,23 @@ interface ReviewPaneState {
    */
   generatingCommitMsg: Record<string, boolean>;
 
+  /** Target file and 1-indexed line requested by a codeTour or diagram jump. */
+  jumpTarget: ReviewJumpTarget | null;
+
   /** Call when a file-modifying tool call is detected for a thread. */
   notifyDirty: (threadId: string) => void;
 
   /** Set or clear the generating flag for a specific draft. */
   setGeneratingCommitMsg: (id: string, value: boolean) => void;
+
+  setJumpTarget: (target: ReviewJumpTarget | null) => void;
 }
 
 export const useReviewPaneStore = create<ReviewPaneState>((set) => ({
   dirtySignal: 0,
   dirtyThreadId: null,
   generatingCommitMsg: {},
+  jumpTarget: null,
 
   notifyDirty: (threadId) =>
     set((s) => ({ dirtySignal: s.dirtySignal + 1, dirtyThreadId: threadId })),
@@ -38,4 +49,6 @@ export const useReviewPaneStore = create<ReviewPaneState>((set) => ({
       const { [id]: _, ...rest } = s.generatingCommitMsg;
       return { generatingCommitMsg: rest };
     }),
+
+  setJumpTarget: (target) => set({ jumpTarget: target }),
 }));

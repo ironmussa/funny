@@ -121,6 +121,8 @@ interface UIState {
   addProjectOpen: boolean;
   analyticsOpen: boolean;
   artifactsOpen: boolean;
+  codeToursOpen: boolean;
+  selectedCodeTourThreadId: string | null;
   /**
    * The thread currently selected in the grid view (`LiveColumnsView`). The
    * grid's consolidated header action bar and the global right pane act on this
@@ -229,6 +231,8 @@ interface UIState {
   showGlobalSearch: () => void;
   setAnalyticsOpen: (open: boolean) => void;
   setArtifactsOpen: (open: boolean) => void;
+  setCodeToursOpen: (open: boolean) => void;
+  setSelectedCodeTourThreadId: (threadId: string | null) => void;
   /**
    * Entering the grid (`/threads`), called by the route sync: no thread is
    * selected and no other window-filling view stays open. The URL alone says
@@ -306,6 +310,8 @@ export function readInitialUIState() {
     addProjectOpen: false,
     analyticsOpen: false,
     artifactsOpen: false,
+    codeToursOpen: false,
+    selectedCodeTourThreadId: null,
     gridSelectedThreadId: (() => {
       try {
         const stored = localStorage.getItem(GRID_SELECTED_THREAD_KEY);
@@ -567,6 +573,7 @@ function rightPaneActions(set: SetUIState, get: GetUIState) {
               automationInboxOpen: false,
               analyticsOpen: false,
               artifactsOpen: false,
+              codeToursOpen: false,
               generalSettingsOpen: false,
             }
           : { testRunnerOpen: false },
@@ -614,6 +621,7 @@ function navigationActions(set: SetUIState, get: GetUIState) {
               allThreadsProjectId: null,
               analyticsOpen: false,
               artifactsOpen: false,
+              codeToursOpen: false,
               testRunnerOpen: false,
             }
           : { generalSettingsOpen: false, activePreferencesPage: null, settingsReturnPath: null },
@@ -725,52 +733,29 @@ function navigationActions(set: SetUIState, get: GetUIState) {
         settingsOpen: false,
         analyticsOpen: false,
         artifactsOpen: false,
+        codeToursOpen: false,
         openPanels: withRightClosed(get().openPanels),
         testRunnerOpen: false,
       });
     },
 
     setAnalyticsOpen: (open) => {
-      if (open) {
-        clearSelectedThread();
-      }
-      set(
-        open
-          ? {
-              analyticsOpen: true,
-              artifactsOpen: false,
-              openPanels: withRightClosed(get().openPanels),
-              settingsOpen: false,
-              activeSettingsPage: null,
-              allThreadsProjectId: null,
-              addProjectOpen: false,
-              automationInboxOpen: false,
-              testRunnerOpen: false,
-            }
-          : { analyticsOpen: false },
-      );
+      if (!open) return set({ analyticsOpen: false });
+      clearSelectedThread();
+      set(openSingleViewState(get().openPanels, 'analyticsOpen'));
+    },
+    setArtifactsOpen: (open) => {
+      if (!open) return set({ artifactsOpen: false });
+      clearSelectedThread();
+      set(openSingleViewState(get().openPanels, 'artifactsOpen'));
+    },
+    setCodeToursOpen: (open) => {
+      if (!open) return set({ codeToursOpen: false });
+      clearSelectedThread();
+      set(openSingleViewState(get().openPanels, 'codeToursOpen'));
     },
 
-    setArtifactsOpen: (open) => {
-      if (open) {
-        clearSelectedThread();
-      }
-      set(
-        open
-          ? {
-              artifactsOpen: true,
-              analyticsOpen: false,
-              openPanels: withRightClosed(get().openPanels),
-              settingsOpen: false,
-              activeSettingsPage: null,
-              allThreadsProjectId: null,
-              addProjectOpen: false,
-              automationInboxOpen: false,
-              testRunnerOpen: false,
-            }
-          : { artifactsOpen: false },
-      );
-    },
+    setSelectedCodeTourThreadId: (threadId) => set({ selectedCodeTourThreadId: threadId }),
 
     enterGrid: () => {
       clearSelectedThread();
@@ -782,6 +767,7 @@ function navigationActions(set: SetUIState, get: GetUIState) {
         automationInboxOpen: false,
         analyticsOpen: false,
         artifactsOpen: false,
+        codeToursOpen: false,
         testRunnerOpen: false,
       });
     },
@@ -805,6 +791,7 @@ function designAndMiscActions(set: SetUIState, get: GetUIState) {
         automationInboxOpen: false,
         analyticsOpen: false,
         artifactsOpen: false,
+        codeToursOpen: false,
         testRunnerOpen: false,
       });
     },
@@ -832,6 +819,7 @@ function designAndMiscActions(set: SetUIState, get: GetUIState) {
         automationInboxOpen: false,
         analyticsOpen: false,
         artifactsOpen: false,
+        codeToursOpen: false,
         testRunnerOpen: false,
       });
     },
@@ -903,6 +891,24 @@ function designAndMiscActions(set: SetUIState, get: GetUIState) {
     claimRecapHint: (openKey) =>
       set((s) => (s.recapHintOpenKey === null ? { recapHintOpenKey: openKey } : s)),
   } satisfies Partial<UIState>;
+}
+
+function openSingleViewState(
+  openPanels: OpenPanels,
+  active: 'analyticsOpen' | 'artifactsOpen' | 'codeToursOpen',
+) {
+  return {
+    analyticsOpen: active === 'analyticsOpen',
+    artifactsOpen: active === 'artifactsOpen',
+    codeToursOpen: active === 'codeToursOpen',
+    openPanels: withRightClosed(openPanels),
+    settingsOpen: false,
+    activeSettingsPage: null,
+    allThreadsProjectId: null,
+    addProjectOpen: false,
+    automationInboxOpen: false,
+    testRunnerOpen: false,
+  };
 }
 
 export const useUIStore = create<UIState>((set, get) => ({

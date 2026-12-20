@@ -1,5 +1,5 @@
 import type { FileDiffSummary, GitHubPR, PRCommit, PRDetail, PRFile } from '@funny/shared';
-import { FileCode, X } from 'lucide-react';
+import { BookOpenCheck, FileCode, X } from 'lucide-react';
 import { useCallback, useEffect, useMemo, useState } from 'react';
 
 import { Button } from '@/components/ui/button';
@@ -12,10 +12,13 @@ import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
 import { toast } from '@/components/ui/toast';
 import { usePRDetail } from '@/data/pull-requests/hooks';
 import { fetchPRDetail } from '@/data/pull-requests/queries';
+import { useViewSwitch } from '@/hooks/use-view-switch';
 import { api } from '@/lib/api';
 import { createClientLogger } from '@/lib/client-logger';
 import { withCleanup } from '@/lib/while-pending';
+import { useThreadId } from '@/stores/thread-context';
 
+import { requestCodeTourFromAgent } from './code-tour/code-tour-prompt';
 import { DiffStats } from './DiffStats';
 import { FileTree } from './FileTree';
 import { PinnedPRCard } from './PinnedPRCard';
@@ -43,6 +46,35 @@ function toFileDiffSummaries(files: PRFile[]): FileDiffSummary[] {
     additions: f.additions,
     deletions: f.deletions,
   }));
+}
+
+function PRDetailCodeTourButton({ pr, onClose }: { pr: GitHubPR; onClose: () => void }) {
+  const threadId = useThreadId();
+  const { open: openView } = useViewSwitch();
+  if (!threadId) return null;
+  return (
+    <Button
+      type="button"
+      size="xs"
+      variant="outline"
+      onClick={() => {
+        onClose();
+        void requestCodeTourFromAgent({
+          threadId,
+          prNumber: pr.number,
+          prTitle: pr.title,
+          baseBranch: pr.base.ref,
+          headBranch: pr.head.ref,
+        }).then((id) => {
+          if (id) openView('code-tours');
+        });
+      }}
+      data-testid="pr-detail-code-tour-button"
+    >
+      <BookOpenCheck className="mr-1.5 h-3.5 w-3.5" />
+      Code Tour
+    </Button>
+  );
 }
 
 // ── Component ──
@@ -496,7 +528,7 @@ export function PRDetailDialog({
           onValueChange={(value) => setActiveTab(value as 'info' | 'conversation')}
           className="flex min-h-0 flex-1 flex-col"
         >
-          <div className="border-border shrink-0 border-b px-4 py-2">
+          <div className="border-border flex shrink-0 items-center justify-between gap-2 border-b px-4 py-2">
             <TabsList size="sm" corners="md" data-testid="pr-detail-tabs">
               <TabsTrigger
                 value="info"
@@ -513,6 +545,7 @@ export function PRDetailDialog({
                 Conversation
               </TabsTrigger>
             </TabsList>
+            <PRDetailCodeTourButton pr={pr} onClose={() => onOpenChange(false)} />
           </div>
 
           <PRDetailInfoTab

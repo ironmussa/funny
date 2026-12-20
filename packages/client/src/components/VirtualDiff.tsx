@@ -40,6 +40,32 @@ import { useSettingsStore, DIFF_FONT_SIZE_PX, DIFF_ROW_HEIGHT_PX } from '@/store
 
 export type { DiffViewMode, ConflictResolution, VirtualDiffProps } from '@/lib/diff/types';
 
+function pairLineNumber(
+  left: import('@/lib/diff/types').DiffLine | undefined,
+  right: import('@/lib/diff/types').DiffLine | undefined,
+): number | undefined {
+  if (right && right.newNo !== undefined) return right.newNo;
+  return left ? left.oldNo : undefined;
+}
+
+function rowLineNumber(row: import('@/lib/diff/types').RenderRow): number | undefined {
+  if (row.type === 'unified-line') return row.line.newNo ?? row.line.oldNo;
+  if (row.type === 'split-pair') return pairLineNumber(row.pair.left, row.pair.right);
+  if (row.type === 'three-pane-triple') return pairLineNumber(row.triple.left, row.triple.right);
+  return undefined;
+}
+
+function findTargetLineRowIndex(
+  renderRows: ReadonlyArray<import('@/lib/diff/types').RenderRow>,
+  targetLine: number,
+): number {
+  for (let i = 0; i < renderRows.length; i += 1) {
+    const ln = rowLineNumber(renderRows[i]!);
+    if (ln !== undefined && ln >= targetLine) return i;
+  }
+  return -1;
+}
+
 /* ── Main component ── */
 
 export const VirtualDiff = memo(function VirtualDiff({
@@ -61,6 +87,7 @@ export const VirtualDiff = memo(function VirtualDiff({
   onLineToggle,
   onHunkToggle,
   onDragSelect,
+  targetLine,
   className,
   ...props
 }: VirtualDiffProps) {
@@ -224,6 +251,15 @@ export const VirtualDiff = memo(function VirtualDiff({
       virtualizer.scrollToIndex(rowIdx, { align: 'center' });
     }
   }, [currentMatchIndex, searchMatchData, virtualizer]);
+
+  // Scroll to a requested 1-indexed new-file line (e.g. from a codeTour jump)
+  useEffect(() => {
+    if (!targetLine || targetLine <= 0 || renderRows.length === 0) return;
+    const rowIdx = findTargetLineRowIndex(renderRows, targetLine);
+    if (rowIdx >= 0) {
+      virtualizer.scrollToIndex(rowIdx, { align: 'center' });
+    }
+  }, [targetLine, renderRows, virtualizer]);
 
   // Estimated max content width (canvas measurement), for the range of the custom
   // horizontal scrollbar of split/three-pane.

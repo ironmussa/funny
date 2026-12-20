@@ -1,5 +1,6 @@
 import {
   BarChart3,
+  BookOpenCheck,
   ClipboardList,
   ChevronsUpDown,
   Columns3,
@@ -59,11 +60,11 @@ interface ViewItem {
 }
 
 /**
- * The views, in switcher order: the composed ones, then analytics and, with
- * one project picked, its workflows. The test runner opens from the workbench's
- * launcher (`ToolLauncher`).
+ * The primary views, in switcher order: the composed ones and, with one project
+ * picked, its workflows. The test runner opens from the workbench's launcher
+ * (`ToolLauncher`).
  */
-const VIEW_ITEMS: readonly ViewItem[] = [
+const PRIMARY_VIEW_ITEMS: readonly ViewItem[] = [
   {
     id: 'grid',
     icon: MessagesSquare,
@@ -72,6 +73,17 @@ const VIEW_ITEMS: readonly ViewItem[] = [
   },
   { id: 'kanban', icon: Columns3, labelKey: 'sidebar.kanbanView', labelFallback: 'Kanban' },
   { id: 'factory', icon: Factory, labelKey: 'sidebar.factory', labelFallback: 'Factory' },
+  {
+    id: 'workflows',
+    icon: Workflow,
+    labelKey: 'sidebar.workflows',
+    labelFallback: 'Workflows',
+    needsProject: true,
+  },
+];
+
+/** Utility views anchored to the bottom of the sidebar content above the footer. */
+const SECONDARY_VIEW_ITEMS: readonly ViewItem[] = [
   {
     id: 'inbox',
     icon: Inbox,
@@ -86,11 +98,10 @@ const VIEW_ITEMS: readonly ViewItem[] = [
     labelFallback: 'Artifacts',
   },
   {
-    id: 'workflows',
-    icon: Workflow,
-    labelKey: 'sidebar.workflows',
-    labelFallback: 'Workflows',
-    needsProject: true,
+    id: 'code-tours',
+    icon: BookOpenCheck,
+    labelKey: 'sidebar.codeTours',
+    labelFallback: 'Code Tours',
   },
 ];
 
@@ -102,8 +113,14 @@ const initials = (name: string | undefined) =>
     .slice(0, 2)
     .toUpperCase();
 
-/** The views, then the activity panel's button, in one menu. */
-function ViewMenu({ items }: { items: readonly ViewItem[] }) {
+/** A group of view entries, optionally followed by the activity panel's button. */
+function ViewMenu({
+  items,
+  includeActivity = false,
+}: {
+  items: readonly ViewItem[];
+  includeActivity?: boolean;
+}) {
   const { t } = useTranslation();
   const { active, open } = useViewSwitch();
   const { pendingCount } = useAutomationInbox();
@@ -134,7 +151,7 @@ function ViewMenu({ items }: { items: readonly ViewItem[] }) {
           </SidebarMenuItem>
         );
       })}
-      <ActivityPanelButton />
+      {includeActivity && <ActivityPanelButton />}
     </SidebarMenu>
   );
 }
@@ -220,9 +237,14 @@ export function AppSidebar() {
         <PaneToggles />
       </SidebarHeader>
       <SidebarContent>
-        <SidebarGroup>
+        <SidebarGroup data-testid="app-sidebar-primary-group">
           <SidebarGroupContent>
-            <ViewMenu items={VIEW_ITEMS} />
+            <ViewMenu items={PRIMARY_VIEW_ITEMS} />
+          </SidebarGroupContent>
+        </SidebarGroup>
+        <SidebarGroup className="mt-auto" data-testid="app-sidebar-secondary-group">
+          <SidebarGroupContent>
+            <ViewMenu items={SECONDARY_VIEW_ITEMS} includeActivity />
           </SidebarGroupContent>
         </SidebarGroup>
       </SidebarContent>

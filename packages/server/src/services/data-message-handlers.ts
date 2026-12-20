@@ -33,6 +33,7 @@ import { relayToThreadStream, relayToUser } from './browser-events.js';
 import type { DataOperationHandler, DataOperationHandlers } from './data-message-handler-types.js';
 import { ARTIFACT_DATA_HANDLERS } from './data-message-handlers-artifacts.js';
 import { AUTOMATION_DATA_HANDLERS } from './data-message-handlers-automations.js';
+import { CODE_TOUR_DATA_HANDLERS } from './data-message-handlers-code-tours.js';
 import { FACTORY_DATA_HANDLERS } from './data-message-handlers-factory.js';
 import { ISSUE_DATA_HANDLERS } from './data-message-handlers-issues.js';
 import { SECRET_REQUEST_DATA_HANDLERS } from './data-message-handlers-secret-requests.js';
@@ -712,6 +713,7 @@ const DATA_MESSAGE_HANDLERS = {
   ...AUTOMATION_DATA_HANDLERS,
   ...SECRET_REQUEST_DATA_HANDLERS,
   ...ARTIFACT_DATA_HANDLERS,
+  ...CODE_TOUR_DATA_HANDLERS,
   'data:get_minimax_api_key': async ({ ownerId }) => {
     const { getProviderKey } = await import('./profile-service.js');
     const key = await getProviderKey(ownerId, 'minimax');

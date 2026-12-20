@@ -2146,61 +2146,32 @@ export const DATA_OPERATION_SAMPLES: { readonly [name: string]: DataOperationSam
       },
     ],
   },
-  'data:create_board_artifact': {
-    kind: 'createBoardArtifact',
+  'data:upsert_code_tour': {
+    kind: 'upsertCodeTour',
     cases: [
       {
-        body: { threadId: 't1', title: 'Flow' },
-        value: { threadId: 't1', title: 'Flow' },
-        received: { threadId: 't1', title: 'Flow' },
-        request: { type: 'data:create_board_artifact', threadId: 't1', title: 'Flow' },
-      },
-      {
-        body: { threadId: 't1', title: 'Flow', documentJson: '[{"type":"divider"}]' },
-        value: { threadId: 't1', title: 'Flow', documentJson: '[{"type":"divider"}]' },
+        body: { threadId: 't1', documentJson: '{"title":"PR Review","summary":"S","steps":[]}' },
+        value: { threadId: 't1', documentJson: '{"title":"PR Review","summary":"S","steps":[]}' },
         received: {
           threadId: 't1',
-          title: 'Flow',
-          documentJson: '[{"type":"divider"}]',
-          _documentJson: 'documentJson',
+          documentJson: '{"title":"PR Review","summary":"S","steps":[]}',
         },
         request: {
-          type: 'data:create_board_artifact',
+          type: 'data:upsert_code_tour',
           threadId: 't1',
-          title: 'Flow',
-          documentJson: '[{"type":"divider"}]',
+          documentJson: '{"title":"PR Review","summary":"S","steps":[]}',
         },
       },
     ],
   },
-  'data:edit_board_artifact': {
-    kind: 'editBoardArtifact',
+  'data:get_code_tour': {
+    kind: 'getCodeTour',
     cases: [
       {
-        body: { threadId: 't1', artifactId: 'a1', editJson: '{"type":"remove","targetId":"b1"}' },
-        value: { threadId: 't1', artifactId: 'a1', editJson: '{"type":"remove","targetId":"b1"}' },
-        received: {
-          threadId: 't1',
-          artifactId: 'a1',
-          editJson: '{"type":"remove","targetId":"b1"}',
-        },
-        request: {
-          type: 'data:edit_board_artifact',
-          threadId: 't1',
-          artifactId: 'a1',
-          editJson: '{"type":"remove","targetId":"b1"}',
-        },
-      },
-    ],
-  },
-  'data:get_board_artifact': {
-    kind: 'getBoardArtifact',
-    cases: [
-      {
-        body: { threadId: 't1', artifactId: 'a1' },
-        value: { threadId: 't1', artifactId: 'a1' },
-        received: { threadId: 't1', artifactId: 'a1' },
-        request: { type: 'data:get_board_artifact', threadId: 't1', artifactId: 'a1' },
+        body: { threadId: 't1' },
+        value: { threadId: 't1' },
+        received: { threadId: 't1' },
+        request: { type: 'data:get_code_tour', threadId: 't1' },
       },
     ],
   },

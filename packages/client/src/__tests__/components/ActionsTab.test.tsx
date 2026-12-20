@@ -288,7 +288,12 @@ describe('ActionsTab', () => {
     await flushAsyncUpdates();
 
     const trigger = screen.getByTestId('actions-run-trigger-3');
-    expect(trigger.textContent).toBe('Security Audit: Pull request #650 by octocat');
+    expect(trigger.textContent).toContain('Security Audit: Pull request');
+    // The PR and the actor are the Pull Requests list's chips.
+    expect(screen.getByTestId('actions-run-pr-3')).toHaveTextContent('#650');
+    const actor = screen.getByTestId('actions-run-actor-3');
+    expect(actor).toHaveTextContent('octocat');
+    expect(actor).toHaveAttribute('href', 'https://github.com/octocat');
     // The run number is a chip at the start of the title, a link to the run.
     const number = screen.getByTestId('actions-run-number-3');
     expect(number).toHaveAttribute('href', 'https://github.com/acme/repo/actions/runs/3');
@@ -298,12 +303,11 @@ describe('ActionsTab', () => {
     expect(commit).toHaveAttribute('href', 'https://github.com/acme/repo/commit/abcdef1234');
     expect(commit).toHaveTextContent('abcdef1');
     const pr = screen.getByTestId('actions-run-pr-3');
-    expect(pr).toHaveAttribute('href', 'https://github.com/acme/repo/pull/650');
-    expect(pr).toHaveAttribute('target', '_blank');
+    const prLink = screen.getByTestId('actions-run-pr-3-external');
+    expect(prLink).toHaveAttribute('href', 'https://github.com/acme/repo/pull/650');
+    expect(prLink).toHaveAttribute('target', '_blank');
     // When it ended and how long it took (10:00:00 → 10:03:04), at the right edge.
     expect(screen.getByTestId('actions-run-timing-3')).toHaveTextContent('3m 4s');
-    // No avatar.
-    expect(document.querySelector('img[src="https://x/a.png"]')).toBeNull();
     // The link is not inside the button that expands the run.
     expect(screen.getByTestId('actions-run-title-3')).not.toContainElement(pr);
     fireEvent.click(pr);
@@ -456,23 +460,22 @@ describe('ActionsTab', () => {
 });
 
 describe('ActionsTab PR checks', () => {
-  test('the PR number links to the PR on GitHub when its URL is known', async () => {
+  test('the PR is the PR chip, with a link to GitHub when its URL is known', async () => {
     seedPR('project-1', 51, { detail: DETAIL });
     const { unmount } = renderTab({ prNumber: 51, prUrl: 'https://github.com/acme/repo/pull/51' });
     await flushAsyncUpdates();
 
-    const link = screen.getByTestId('actions-pr-number-link');
-    expect(link).toHaveTextContent('#51');
+    expect(screen.getByTestId('actions-pr-number')).toHaveTextContent('#51');
+    const link = screen.getByTestId('actions-pr-number-external');
     expect(link).toHaveAttribute('href', 'https://github.com/acme/repo/pull/51');
     expect(link).toHaveAttribute('target', '_blank');
-    expect(link).toHaveAttribute('rel', 'noopener noreferrer');
     // Following the link does not open the check list.
     expect(screen.getByTestId('actions-pr-checks-toggle')).not.toContainElement(link);
     unmount();
 
     renderTab({ prNumber: 51 });
     await flushAsyncUpdates();
-    expect(screen.queryByTestId('actions-pr-number-link')).toBeNull();
+    expect(screen.queryByTestId('actions-pr-number-external')).toBeNull();
     expect(screen.getByTestId('actions-pr-number')).toHaveTextContent('#51');
   });
 

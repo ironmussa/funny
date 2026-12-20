@@ -7,14 +7,16 @@ import {
   RotateCcw,
   Trash2,
 } from 'lucide-react';
-import { useMemo, useState, type ReactNode } from 'react';
+import { useMemo, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 
 import { RunCommitBadge, RunNumberBadge, RunTiming } from '@/components/ActionRunParts';
 import { ActionsFilters } from '@/components/ActionsFilters';
+import { AuthorBadge } from '@/components/AuthorBadge';
 import { BranchBadge } from '@/components/BranchBadge';
 import { ConfirmDialog } from '@/components/ConfirmDialog';
 import { ListRowMenu } from '@/components/ListRowMenu';
+import { PRBadge } from '@/components/PRBadge';
 import { CheckIcon, MergeStatus, ReviewDecisionBadge } from '@/components/PRSummaryCard';
 import {
   TabSearchRow,
@@ -39,6 +41,7 @@ import { usePRDetail, usePRPolling } from '@/data/pull-requests/hooks';
 import { fetchPRDetail } from '@/data/pull-requests/queries';
 import { createAnsiConverter } from '@/lib/ansi-to-html';
 import { sortChecks } from '@/lib/ci-checks';
+import type { PRState } from '@/lib/git-icons';
 import {
   actionRunMatchesText,
   actionRunTrigger,
@@ -289,7 +292,13 @@ function PRChecksSection({
               <GitPullRequest className="icon-sm text-muted-foreground shrink-0" />
             </button>
           </CollapsibleTrigger>
-          <PRNumberLink prNumber={prNumber} prUrl={prUrl} />
+          <PRBadge
+            prNumber={prNumber}
+            prState={cachedPRState(detail)}
+            prUrl={prUrl}
+            projectId={projectId}
+            data-testid="actions-pr-number"
+          />
           <CollapsibleTrigger asChild>
             <button
               type="button"
@@ -336,25 +345,11 @@ function PRChecksSection({
 }
 
 /** `#N`, a link to the pull request on GitHub when its URL is known. */
-function PRNumberLink({ prNumber, prUrl }: { prNumber: number; prUrl?: string }) {
-  if (!prUrl) {
-    return (
-      <span className="shrink-0 font-medium" data-testid="actions-pr-number">
-        #{prNumber}
-      </span>
-    );
-  }
-  return (
-    <a
-      href={prUrl}
-      target="_blank"
-      rel="noopener noreferrer"
-      className="hover:text-foreground shrink-0 font-medium hover:underline"
-      data-testid="actions-pr-number-link"
-    >
-      #{prNumber}
-    </a>
-  );
+/** A PR's state from its cached detail; an uncached PR shows as open. */
+function cachedPRState(detail: PRDetail | undefined): PRState {
+  if (detail?.merged) return 'MERGED';
+  if (detail?.state === 'closed') return 'CLOSED';
+  return 'OPEN';
 }
 
 function CISummaryCounts({ detail, total }: { detail: PRDetail; total: number }) {
@@ -517,7 +512,7 @@ function RunRow({
                 </CollapsibleTrigger>
               </WithTooltip>
             </span>
-            <RunTrigger run={run} />
+            <RunTrigger projectId={projectId} run={run} />
             <RunBranchAndCommit run={run} />
           </span>
         </div>
@@ -580,50 +575,64 @@ function RunRow({
 
 /**
  * Under a run's title, as on GitHub's run list: the workflow, what triggered
- * it (a pull request links to it) and who. The run number is the title's chip.
+ * it and who. A pull request is the PR chip and the actor the author chip, the
+ * same widgets as the Pull Requests list. The run number is the title's chip.
  */
-function RunTrigger({ run }: { run: ActionRun }) {
+function RunTrigger({ projectId, run }: { projectId: string; run: ActionRun }) {
   const { t } = useTranslation();
   const trigger = actionRunTrigger(run.event);
-  const prUrl = runPullRequestUrl(run);
   const login = trigger === 'schedule' ? null : (run.actor?.login ?? null);
-
-  let what: ReactNode;
-  if (trigger === 'pull_request' && run.pull_request_number !== null) {
-    const number = `#${run.pull_request_number}`;
-    what = (
-      <>
-        {t('review.actions.trigger.pullRequest', 'Pull request')}{' '}
-        {prUrl ? (
-          <a
-            href={prUrl}
-            target="_blank"
-            rel="noopener noreferrer"
-            className="hover:text-foreground underline-offset-2 hover:underline"
-            data-testid={`actions-run-pr-${run.id}`}
-          >
-            {number}
-          </a>
-        ) : (
-          number
-        )}
-      </>
-    );
-  } else {
-    what = triggerLabel(trigger, run.event, t);
-  }
+  const pr = trigger === 'pull_request' ? run.pull_request_number : null;
 
   return (
-    <span className="text-muted-foreground truncate" data-testid={`actions-run-trigger-${run.id}`}>
-      <span className="text-foreground/80 font-medium">{run.name}</span>: {what}
+    <span
+      className="text-muted-foreground flex min-w-0 flex-wrap items-center gap-1"
+      data-testid={`actions-run-trigger-${run.id}`}
+    >
+      <span className="min-w-0 truncate">
+        <span className="text-foreground/80 font-medium">{run.name}</span>:{' '}
+        {triggerLabel(trigger, run.event, t)}
+      </span>
+      {pr !== null && <RunPullRequestChip projectId={projectId} run={run} prNumber={pr} />}
       {login ? (
         <>
-          {' '}
-          {t('review.actions.triggeredBy', 'by')}{' '}
-          <span data-testid={`actions-run-actor-${run.id}`}>{login}</span>
+          <span>{t('review.actions.triggeredBy', 'by')}</span>
+          <AuthorBadge
+            name={login}
+            avatarUrl={run.actor?.avatar_url || null}
+            githubLogin={login}
+            size="xs"
+            data-testid={`actions-run-actor-${run.id}`}
+          />
         </>
       ) : null}
     </span>
+  );
+}
+
+/**
+ * The run's pull request as the PR chip. Its state color comes from the PR
+ * already cached by another view (never fetched here, one request per row
+ * would be too many); an uncached PR shows as open.
+ */
+function RunPullRequestChip({
+  projectId,
+  run,
+  prNumber,
+}: {
+  projectId: string;
+  run: ActionRun;
+  prNumber: number;
+}) {
+  const { detail } = usePRDetail(projectId, prNumber);
+  return (
+    <PRBadge
+      prNumber={prNumber}
+      prState={cachedPRState(detail)}
+      prUrl={runPullRequestUrl(run) ?? undefined}
+      projectId={projectId}
+      data-testid={`actions-run-pr-${run.id}`}
+    />
   );
 }
 

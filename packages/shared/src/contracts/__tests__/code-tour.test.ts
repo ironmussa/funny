@@ -4,6 +4,7 @@ import {
   formatCodeRef,
   reconcileCodeTourProgress,
   codeTourDocumentSchema,
+  codeTourNoteCount,
   codeTourReferencedFiles,
   codeTourRiskCount,
 } from '../code-tour.js';
@@ -72,7 +73,8 @@ describe('codeTour contracts', () => {
   test('accepts a valid codeTour document and computes helpers', () => {
     const parsed = codeTourDocumentSchema.parse(validDoc);
     expect(parsed.steps).toHaveLength(2);
-    expect(codeTourRiskCount(parsed)).toBe(2);
+    expect(codeTourRiskCount(parsed)).toBe(1);
+    expect(codeTourNoteCount(parsed)).toBe(1);
     expect(codeTourReferencedFiles(parsed)).toEqual([
       'packages/server/src/db/migrate.ts',
       'packages/api/src/routers/code-tours.ts',

@@ -311,13 +311,22 @@ export function codeTourReferencedFiles(doc: CodeTourDocument): string[] {
   return [...seen];
 }
 
-/** Total risks/callouts across top-level risks and step callouts. */
-export function codeTourRiskCount(doc: CodeTourDocument): number {
-  let total = doc.risks.length;
+function allCallouts(doc: CodeTourDocument): CodeTourRisk[] {
+  const items: CodeTourRisk[] = [...doc.risks];
   for (const step of doc.steps) {
-    total += step.callouts?.length ?? 0;
+    if (step.callouts) items.push(...step.callouts);
   }
-  return total;
+  return items;
+}
+
+/** Total warning/critical risks across top-level risks and step callouts. */
+export function codeTourRiskCount(doc: CodeTourDocument): number {
+  return allCallouts(doc).filter((r) => r.severity !== 'info').length;
+}
+
+/** Total informational notes (`info`) across top-level risks and step callouts. */
+export function codeTourNoteCount(doc: CodeTourDocument): number {
+  return allCallouts(doc).filter((r) => r.severity === 'info').length;
 }
 
 /**

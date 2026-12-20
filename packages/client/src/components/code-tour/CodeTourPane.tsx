@@ -3,12 +3,17 @@ import type {
   CodeTourDocument,
   CodeTourProgress,
 } from '@funny/shared/contracts/code-tour';
-import { codeTourReferencedFiles, codeTourRiskCount } from '@funny/shared/contracts/code-tour';
+import {
+  codeTourNoteCount,
+  codeTourReferencedFiles,
+  codeTourRiskCount,
+} from '@funny/shared/contracts/code-tour';
 import {
   AlertTriangle,
   BookOpenCheck,
   CheckCircle2,
   GitBranch,
+  Info,
   RefreshCw,
   Sparkles,
   Trash2,
@@ -124,6 +129,7 @@ function CodeTourProgressBar({
   reviewedFiles,
   totalFiles,
   riskCount,
+  noteCount,
   filter,
   onFilterChange,
 }: {
@@ -132,6 +138,7 @@ function CodeTourProgressBar({
   reviewedFiles: number;
   totalFiles: number;
   riskCount: number;
+  noteCount: number;
   filter: 'all' | 'remaining';
   onFilterChange: (filter: 'all' | 'remaining') => void;
 }) {
@@ -160,6 +167,12 @@ function CodeTourProgressBar({
             <span className="text-status-warning inline-flex items-center gap-1">
               <AlertTriangle className="h-3 w-3" />
               {riskCount} {riskCount === 1 ? 'risk' : 'risks'}
+            </span>
+          )}
+          {noteCount > 0 && (
+            <span className="text-muted-foreground inline-flex items-center gap-1">
+              <Info className="h-3 w-3" />
+              {noteCount} {noteCount === 1 ? 'note' : 'notes'}
             </span>
           )}
         </div>
@@ -524,6 +537,7 @@ export function CodeTourPane() {
           reviewedFiles={checkedFileSet.size}
           totalFiles={referencedFiles.length}
           riskCount={codeTourRiskCount(doc)}
+          noteCount={codeTourNoteCount(doc)}
           filter={filter}
           onFilterChange={setFilter}
         />

@@ -109,7 +109,7 @@ function CodeRefChip({
   return (
     <div
       className={cn(
-        'border-border bg-muted/40 text-2xs inline-flex items-center overflow-hidden rounded-md border',
+        'border-border bg-muted/40 text-2xs flex w-full min-w-0 items-center overflow-hidden rounded-md border',
         isOpen && 'border-primary/60 bg-primary/5',
       )}
     >
@@ -118,7 +118,7 @@ function CodeRefChip({
         onClick={() => onToggleFile(codeRef.path)}
         aria-label={fileChecked ? 'Mark file unreviewed' : 'Mark file reviewed'}
         className={cn(
-          'border-border hover:bg-muted flex h-6 w-6 items-center justify-center border-r transition-colors',
+          'border-border hover:bg-muted flex h-6 w-6 shrink-0 items-center justify-center border-r transition-colors',
           fileChecked ? 'text-primary' : 'text-muted-foreground/50',
         )}
       >
@@ -127,20 +127,24 @@ function CodeRefChip({
       <button
         type="button"
         onClick={() => onToggleDiff(codeRef)}
-        className="hover:bg-muted/70 flex items-center gap-1 px-2 py-1 font-mono transition-colors"
+        className="hover:bg-muted/70 flex min-w-0 flex-1 items-center gap-1.5 px-2 py-1 text-left transition-colors"
         aria-label={`Toggle inline diff for ${codeRef.path}`}
       >
         <FileCode2 className="text-muted-foreground h-3 w-3 shrink-0" />
-        <span className="text-foreground">{formatCodeRef(codeRef)}</span>
+        <span className="text-foreground min-w-0 flex-1 truncate font-mono">
+          {formatCodeRef(codeRef)}
+        </span>
         {codeRef.label && (
-          <span className="text-muted-foreground font-sans">({codeRef.label})</span>
+          <span className="text-muted-foreground max-w-[40%] shrink-0 truncate font-sans">
+            ({codeRef.label})
+          </span>
         )}
       </button>
       <button
         type="button"
         onClick={() => onJumpToRef(codeRef)}
         aria-label={`Open ${codeRef.path} in Changes diff viewer`}
-        className="border-border text-muted-foreground hover:bg-muted hover:text-foreground flex h-6 w-6 items-center justify-center border-l transition-colors"
+        className="border-border text-muted-foreground hover:bg-muted hover:text-foreground flex h-6 w-6 shrink-0 items-center justify-center border-l transition-colors"
       >
         <ExternalLink className="h-3 w-3" />
       </button>
@@ -226,7 +230,7 @@ function StepRefsSection({
   const openRef = openDiffPath ? refs.find((r) => r.path === openDiffPath) : undefined;
   return (
     <div className="space-y-2">
-      <div className="flex flex-wrap gap-1.5">
+      <div className="flex flex-col gap-1.5">
         {refs.map((ref) => (
           <CodeRefChip
             key={`${ref.path}:${ref.startLine ?? ''}:${ref.endLine ?? ''}:${ref.label ?? ''}`}

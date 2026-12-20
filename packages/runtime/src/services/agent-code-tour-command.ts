@@ -36,8 +36,8 @@ import { resolve } from 'node:path';
 
 const USAGE = [
   'Usage:',
-  '  funny-tour save <code-tour.json | ->',
-  '  funny-tour show',
+  '  funny-tour save <code-tour.json | -> [--thread <target-thread-id>]',
+  '  funny-tour show [--thread <target-thread-id>]',
 ].join('\\n');
 
 function fail(message) {
@@ -70,9 +70,27 @@ async function call(path, body) {
   return answer;
 }
 
-const [command, file] = process.argv.slice(2);
+function parseArgs(argv) {
+  const positional = [];
+  const flags = {};
+  for (let i = 0; i < argv.length; i += 1) {
+    const arg = argv[i];
+    if (arg.startsWith('--')) {
+      flags[arg.slice(2)] = argv[i + 1] ?? '';
+      i += 1;
+    } else {
+      positional.push(arg);
+    }
+  }
+  return { positional, flags };
+}
+
+const [command, ...rest] = process.argv.slice(2);
+const { positional, flags } = parseArgs(rest);
+const targetThreadId = flags.thread || undefined;
 
 if (command === 'save') {
+  const file = positional[0];
   if (!file) fail(USAGE);
   let documentJson;
   try {
@@ -80,7 +98,7 @@ if (command === 'save') {
   } catch (error) {
     fail('Could not read ' + file + ': ' + String(error));
   }
-  const saved = await call('/agent/code-tour/save', { documentJson });
+  const saved = await call('/agent/code-tour/save', { documentJson, targetThreadId });
   process.stdout.write(
     [
       'CodeTour saved: ' + saved.title + ' (v' + saved.version + ')',
@@ -89,7 +107,7 @@ if (command === 'save') {
     ].join('\\n') + '\\n',
   );
 } else if (command === 'show') {
-  const got = await call('/agent/code-tour/show', {});
+  const got = await call('/agent/code-tour/show', { targetThreadId });
   if (!got.codeTour) {
     process.stdout.write('No codeTour exists for this thread yet.\\n');
   } else {
@@ -158,6 +176,10 @@ function tokenFor(grant: CodeTourGrant): string {
 
 const saveBody = z.object({
   documentJson: z.string().min(2).max(CODE_TOUR_MAX_JSON_BYTES),
+  targetThreadId: z.string().trim().min(1).max(80).optional(),
+});
+const showBody = z.object({
+  targetThreadId: z.string().trim().min(1).max(80).optional(),
 });
 
 const refusalAnswer = z.object({ error: z.string(), message: z.string().optional() });
@@ -209,8 +231,11 @@ async function readBody<Schema extends z.ZodType>(
 }
 
 type CodeTourOperation =
-  | { name: 'data:upsert_code_tour'; payload: { threadId: string; documentJson: string } }
-  | { name: 'data:get_code_tour'; payload: { threadId: string } };
+  | {
+      name: 'data:upsert_code_tour';
+      payload: { threadId: string; documentJson: string; targetThreadId?: string };
+    }
+  | { name: 'data:get_code_tour'; payload: { threadId: string; targetThreadId?: string } };
 
 async function ask<Schema extends z.ZodType>(
   request: RemoteDataRequest,
@@ -266,7 +291,11 @@ function createCodeTourCommandRoute(request: RemoteDataRequest = sendRemoteData)
         request,
         {
           name: 'data:upsert_code_tour',
-          payload: { threadId: grant.threadId, documentJson: input.documentJson },
+          payload: {
+            threadId: grant.threadId,
+            documentJson: input.documentJson,
+            ...(input.targetThreadId && { targetThreadId: input.targetThreadId }),
+          },
         },
         savedAnswer,
       );
@@ -279,9 +308,16 @@ function createCodeTourCommandRoute(request: RemoteDataRequest = sendRemoteData)
       return json(200, saved.value);
     }
     if (action === 'show') {
+      const input = await readBody(req, showBody);
       const got = await ask(
         request,
-        { name: 'data:get_code_tour', payload: { threadId: grant.threadId } },
+        {
+          name: 'data:get_code_tour',
+          payload: {
+            threadId: grant.threadId,
+            ...(input?.targetThreadId && { targetThreadId: input.targetThreadId }),
+          },
+        },
         showAnswer,
       );
       if (!got.ok) return got.response;

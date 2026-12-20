@@ -4,6 +4,7 @@
  */
 
 import {
+  generateCodeTourInput,
   saveCodeTourInput,
   threadIdInput,
   updateCodeTourProgressInput,
@@ -32,5 +33,10 @@ export const codeToursRouter = router({
     .input(threadIdInput)
     .mutation(async ({ ctx, input }) =>
       unwrap(await ctx.ports.codeTours.remove(ctx.userId, input.threadId)),
+    ),
+  generate: protectedProcedure
+    .input(generateCodeTourInput)
+    .mutation(async ({ ctx, input }) =>
+      unwrap(await ctx.ports.codeTours.generate(ctx.userId, input)),
     ),
 });

@@ -8,7 +8,7 @@
 import { z } from 'zod';
 
 import { defineDataOperation, returns, type AgentToolAnswer } from './define.js';
-import { id, text } from './fields.js';
+import { id, optionalText, text } from './fields.js';
 
 export interface CodeTourSummaryValue {
   id: string;
@@ -28,7 +28,7 @@ export const CODE_TOUR_OPERATIONS = [
     scope: 'refs',
     sandbox: 'allowed',
     persistent: false,
-    input: z.object({ threadId: id, documentJson: text }),
+    input: z.object({ threadId: id, documentJson: text, targetThreadId: optionalText }),
     output: returns<
       AgentToolAnswer<
         'data:upsert_code_tour_response',
@@ -45,10 +45,12 @@ export const CODE_TOUR_OPERATIONS = [
     toWire: (input) => ({
       threadId: input.threadId,
       documentJson: input.documentJson,
+      targetThreadId: input.targetThreadId,
     }),
     fromWire: (value) => ({
       threadId: value.threadId,
       documentJson: value.documentJson,
+      targetThreadId: value.targetThreadId,
     }),
   }),
   defineDataOperation({
@@ -57,12 +59,12 @@ export const CODE_TOUR_OPERATIONS = [
     scope: 'refs',
     sandbox: 'allowed',
     persistent: false,
-    input: z.object({ threadId: id }),
+    input: z.object({ threadId: id, targetThreadId: optionalText }),
     output:
       returns<
         AgentToolAnswer<'data:get_code_tour_response', { codeTour: CodeTourSummaryValue | null }>
       >(),
-    toWire: (input) => ({ threadId: input.threadId }),
-    fromWire: (value) => ({ threadId: value.threadId }),
+    toWire: (input) => ({ threadId: input.threadId, targetThreadId: input.targetThreadId }),
+    fromWire: (value) => ({ threadId: value.threadId, targetThreadId: value.targetThreadId }),
   }),
 ] as const;

@@ -203,10 +203,12 @@ function CodeTourProgressBar({
 function CodeTourEmptyState({
   requesting,
   readOnly,
+  activeGeneratorId,
   onGenerate,
 }: {
   requesting: boolean;
   readOnly: boolean;
+  activeGeneratorId: string | null;
   onGenerate: () => void;
 }) {
   return (
@@ -231,8 +233,13 @@ function CodeTourEmptyState({
           data-testid="code-tour-generate-button"
         >
           <Sparkles className="mr-1.5 h-3.5 w-3.5" />
-          {requesting ? 'Requesting…' : 'Generate Code Tour'}
+          {requesting ? 'Launching thread…' : 'Generate Code Tour'}
         </Button>
+        {activeGeneratorId && (
+          <p className="text-muted-foreground text-2xs">
+            Building in dedicated thread <span className="font-mono">{activeGeneratorId}</span>…
+          </p>
+        )}
       </div>
     </div>
   );
@@ -343,6 +350,8 @@ function useCodeTourActions(
   ctx: ReturnType<typeof useReviewPaneContext>,
 ) {
   const [requesting, setRequesting] = useState(false);
+  const [generatorThreadId, setGeneratorThreadId] = useState<string | null>(null);
+  const [launchedAtVersion, setLaunchedAtVersion] = useState<number>(0);
 
   const persistProgress = useCallback(
     async (next: CodeTourProgress) => {
@@ -395,14 +404,19 @@ function useCodeTourActions(
   const handleRequestGenerate = useCallback(() => {
     if (!threadId || requesting) return;
     setRequesting(true);
+    setLaunchedAtVersion(codeTour?.version ?? 0);
     void requestCodeTourFromAgent({
       threadId,
       baseBranch: ctx.baseBranch,
       headBranch: ctx.threadBranch ?? ctx.currentBranch,
-    }).finally(() => {
-      setRequesting(false);
-    });
-  }, [threadId, requesting, ctx]);
+    })
+      .then((spawnedId) => {
+        if (spawnedId) setGeneratorThreadId(spawnedId);
+      })
+      .finally(() => {
+        setRequesting(false);
+      });
+  }, [threadId, requesting, codeTour?.version, ctx]);
 
   const handleDelete = useCallback(async () => {
     if (!threadId) return;
@@ -415,8 +429,12 @@ function useCodeTourActions(
     }
   }, [threadId]);
 
+  const activeGeneratorId =
+    generatorThreadId && (codeTour?.version ?? 0) <= launchedAtVersion ? generatorThreadId : null;
+
   return {
     requesting,
+    activeGeneratorId,
     handleToggleStep,
     handleToggleFile,
     handleJumpToRef,
@@ -467,6 +485,7 @@ export function CodeTourPane() {
       <CodeTourEmptyState
         requesting={actions.requesting}
         readOnly={ctx.viewerReadOnly}
+        activeGeneratorId={actions.activeGeneratorId}
         onGenerate={actions.handleRequestGenerate}
       />
     );

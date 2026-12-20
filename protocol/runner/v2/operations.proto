@@ -261,8 +261,8 @@ message CreateFormArtifact { string thread_id = 1; string markdown = 2; optional
 message GetArtifactAnswers { string thread_id = 1; string artifact_id = 2; }
 // code-tour: an agent saves or reads the thread's native PR / code
 // code tour.
-message UpsertCodeTour { string thread_id = 1; string document_json = 2; }
-message GetCodeTour { string thread_id = 1; }
+message UpsertCodeTour { string thread_id = 1; string document_json = 2; optional string target_thread_id = 3; }
+message GetCodeTour { string thread_id = 1; optional string target_thread_id = 2; }
 // agent-spawn-thread: an agent starts a thread in ANOTHER project of its
 // thread's owner. The owner and the parent come from the thread's row; `project`
 // is a project id or name, resolved on the server, which starts the thread on

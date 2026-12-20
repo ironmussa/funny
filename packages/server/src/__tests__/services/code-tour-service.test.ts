@@ -2,10 +2,12 @@ import { afterAll, beforeAll, beforeEach, describe, expect, test } from 'bun:tes
 
 import type { CodeTourDocument } from '@funny/shared/contracts/code-tour';
 import { eq } from 'drizzle-orm';
+import { ok } from 'neverthrow';
 
 import { closeDatabase, db, initDatabase } from '../../db/index.js';
 import { autoMigrate } from '../../db/migrate.js';
-import { codeTours, threads } from '../../db/schema.js';
+import { codeTours, projects, threads } from '../../db/schema.js';
+import { generateCodeTourThread } from '../../services/code-tours/generate.js';
 import { createCodeTourService } from '../../services/code-tours/service.js';
 
 const OWNER = 'user-code-tour-owner';
@@ -152,5 +154,52 @@ describe('codeTourService', () => {
 
     const after = await svc.getForThread(OWNER, THREAD_ID);
     expect(after._unsafeUnwrap()).toBeNull();
+  });
+
+  test('generateCodeTourThread spawns a dedicated thread targeting the source thread', async () => {
+    const projectId = 'proj-code-tour-gen';
+    const srcThreadId = 'thread-code-tour-src';
+    const now = new Date().toISOString();
+    await db
+      .insert(projects)
+      .values({ id: projectId, name: 'TourProj', path: '/tmp/tour', userId: OWNER, createdAt: now })
+      .onConflictDoNothing();
+    await db
+      .insert(threads)
+      .values({
+        id: srcThreadId,
+        projectId,
+        userId: OWNER,
+        title: 'Feature work',
+        mode: 'worktree',
+        branch: 'feat/tour',
+        baseBranch: 'master',
+        worktreePath: '/tmp/tour-wt',
+        status: 'idle',
+        readOnly: 0,
+        createdAt: now,
+        updatedAt: now,
+      })
+      .onConflictDoNothing();
+
+    let capturedPrompt = '';
+    const fakePorts = { requests: {} as never };
+    const result = await generateCodeTourThread(
+      OWNER,
+      { threadId: srcThreadId },
+      fakePorts,
+      async (input) => {
+        capturedPrompt = String(input.body.prompt ?? '');
+        return ok({ thread: {}, threadId: 'gen-thread-1', runnerId: 'r1' });
+      },
+    );
+
+    expect(result.isOk()).toBe(true);
+    expect(result._unsafeUnwrap()).toEqual({ generatorThreadId: 'gen-thread-1' });
+    expect(capturedPrompt).toContain(`--thread ${srcThreadId}`);
+    expect(capturedPrompt).toContain('/tmp/tour-wt');
+
+    await db.delete(threads).where(eq(threads.id, srcThreadId));
+    await db.delete(projects).where(eq(projects.id, projectId));
   });
 });

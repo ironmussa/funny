@@ -1,6 +1,6 @@
 import { toast } from '@/components/ui/toast';
 import { openTool } from '@/components/workbench/workbench-controller';
-import { api } from '@/lib/api';
+import { codeToursApi } from '@/lib/api/code-tours';
 
 interface RequestCodeTourOptions {
   threadId: string;
@@ -11,39 +11,30 @@ interface RequestCodeTourOptions {
 }
 
 /**
- * Ask the active thread's agent to inspect the diff and publish a structured
- * Code Tour via `$FUNNY_CODE_TOUR save`.
+ * Launch a dedicated background thread (like an automation run) to inspect the
+ * diff / PR and publish the Code Tour directly back to `threadId`.
  */
-export async function requestCodeTourFromAgent(opts: RequestCodeTourOptions): Promise<boolean> {
-  const scope = opts.prNumber
-    ? `Pull Request #${opts.prNumber}${opts.prTitle ? ` ("${opts.prTitle}")` : ''}`
-    : opts.headBranch && opts.baseBranch
-      ? `the changes on branch \`${opts.headBranch}\` relative to \`${opts.baseBranch}\``
-      : 'the current git changes in this workspace';
+export async function requestCodeTourFromAgent(
+  opts: RequestCodeTourOptions,
+): Promise<string | null> {
+  const result = await codeToursApi.generate({
+    threadId: opts.threadId,
+    prNumber: opts.prNumber,
+    prTitle: opts.prTitle,
+    baseBranch: opts.baseBranch,
+    headBranch: opts.headBranch,
+  });
 
-  const prompt = [
-    `Generate a structured Code/PR Code Tour for ${scope} using the \`code-tour\` skill and publish it with \`"$FUNNY_CODE_TOUR" save <file.json>\`.`,
-    '',
-    'Requirements:',
-    '- Inspect the real git diff and verify exact repository-relative file paths and 1-indexed line numbers.',
-    '- Order the guided steps logically for a reviewer (contracts/schema -> backend/logic -> UI -> tests).',
-    '- Include an `overviewFlow` interactive SVG diagram whose nodes carry real `ref` (`path`, `startLine`, `endLine`) so clicking nodes jumps to code.',
-    '- Include an `overviewMermaid` or step-level Mermaid diagram where sequence/state flow helps.',
-    '- Surface real risks, edge cases, and callouts (`critical` / `warning` / `info`).',
-    '- Remove any temporary JSON file after running `$FUNNY_CODE_TOUR save`.',
-  ].join('\n');
-
-  const result = await api.sendMessage(opts.threadId, prompt);
   if (result.isErr()) {
-    toast.error('Could not request code tour', {
+    toast.error('Could not launch Code Tour thread', {
       description: result.error.message,
     });
-    return false;
+    return null;
   }
 
   openTool('code-tour');
-  toast.success('Code Tour requested', {
-    description: 'The agent is building your code tour.',
+  toast.success('Code Tour thread started', {
+    description: 'A dedicated thread is building your Code Tour in parallel.',
   });
-  return true;
+  return result.value.generatorThreadId;
 }

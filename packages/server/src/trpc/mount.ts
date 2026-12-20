@@ -17,7 +17,7 @@ import { artifactsPort } from './ports/artifacts.js';
 import { authzPort } from './ports/authz.js';
 import { automationsPort } from './ports/automations.js';
 import { jobsPort, watchersPort } from './ports/background.js';
-import { codeToursPort } from './ports/code-tours.js';
+import { createCodeToursPort } from './ports/code-tours.js';
 import { designsPort } from './ports/designs.js';
 import { factoryPort } from './ports/factory.js';
 import { createGithubAppPort, defaultGithubAppDeps } from './ports/github-app.js';
@@ -66,7 +66,11 @@ function serverPorts(c: Context<ServerEnv>): ApiPorts {
     personalTokens: personalTokensPort,
     uiState: uiStatePort,
     artifacts: artifactsPort,
-    codeTours: codeToursPort,
+    codeTours: createCodeToursPort(
+      c.env?.runnerRequests
+        ? { requests: c.env.runnerRequests, presence: c.env.runnerPresence }
+        : undefined,
+    ),
     projectRunners: createProjectRunnersPort({
       requests: c.env?.runnerRequests,
       presence: c.env?.runnerPresence,

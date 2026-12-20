@@ -22,10 +22,10 @@ This works inside any writable funny thread where `$FUNNY_CODE_TOUR` is set.
 5. **Write the JSON document** and publish it with:
 
 ```sh
-"$FUNNY_CODE_TOUR" save <path-to-code-tour.json>
+"$FUNNY_CODE_TOUR" save <path-to-code-tour.json> [--thread <target-thread-id>]
 ```
 
-You can also pipe JSON on stdin via `"$FUNNY_CODE_TOUR" save -`. Delete any temporary JSON file after publishing so the working tree stays clean.
+Pass `--thread <target-thread-id>` when running in a dedicated Code Tour thread so the tour publishes directly into the source thread's Code Tour panel. You can also pipe JSON on stdin via `"$FUNNY_CODE_TOUR" save -`. Delete any temporary JSON file after publishing so the working tree stays clean.
 
 ## JSON schema
 

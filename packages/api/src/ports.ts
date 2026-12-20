@@ -65,6 +65,8 @@ import type {
   CodeTourDocument,
   CodeTourProgress,
   CodeTourRecord,
+  GenerateCodeTourInput,
+  GeneratedCodeTourRun,
 } from '@funny/shared/contracts/code-tour';
 import type { CreateDesignBody } from '@funny/shared/contracts/designs';
 import type {
@@ -943,6 +945,7 @@ export interface CodeToursPort {
     progress: CodeTourProgress,
   ): PortResult<CodeTourRecord>;
   remove(userId: string, threadId: string): PortResult<{ ok: true }>;
+  generate(userId: string, input: GenerateCodeTourInput): PortResult<GeneratedCodeTourRun>;
 }
 
 export interface ApiPorts {

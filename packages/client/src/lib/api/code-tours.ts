@@ -2,6 +2,8 @@ import type {
   CodeTourDocument,
   CodeTourProgress,
   CodeTourRecord,
+  GenerateCodeTourInput,
+  GeneratedCodeTourRun,
 } from '@funny/shared/contracts/code-tour';
 
 import { trpc, trpcCall } from './_trpc';
@@ -19,4 +21,6 @@ export const codeToursApi = {
     trpcCall<CodeTourRecord>(() => procedures.updateProgress.mutate({ threadId, progress })),
   remove: (threadId: string) =>
     trpcCall<{ ok: true }>(() => procedures.remove.mutate({ threadId })),
+  generate: (input: GenerateCodeTourInput) =>
+    trpcCall<GeneratedCodeTourRun>(() => procedures.generate.mutate(input)),
 };

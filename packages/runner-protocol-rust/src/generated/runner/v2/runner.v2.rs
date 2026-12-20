@@ -964,11 +964,15 @@ pub struct UpsertCodeTour {
     pub thread_id: ::prost::alloc::string::String,
     #[prost(string, tag="2")]
     pub document_json: ::prost::alloc::string::String,
+    #[prost(string, optional, tag="3")]
+    pub target_thread_id: ::core::option::Option<::prost::alloc::string::String>,
 }
 #[derive(Clone, PartialEq, Eq, Hash, ::prost::Message)]
 pub struct GetCodeTour {
     #[prost(string, tag="1")]
     pub thread_id: ::prost::alloc::string::String,
+    #[prost(string, optional, tag="2")]
+    pub target_thread_id: ::core::option::Option<::prost::alloc::string::String>,
 }
 /// agent-spawn-thread: an agent starts a thread in ANOTHER project of its
 /// thread's owner. The owner and the parent come from the thread's row; `project`

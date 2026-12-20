@@ -250,6 +250,21 @@ export const updateCodeTourProgressInput = z
   .strict();
 export type UpdateCodeTourProgressInput = z.input<typeof updateCodeTourProgressInput>;
 
+export const generateCodeTourInput = z
+  .object({
+    threadId: id,
+    prNumber: z.number().int().positive().optional(),
+    prTitle: shortText.optional(),
+    baseBranch: z.string().trim().min(1).max(200).optional(),
+    headBranch: z.string().trim().min(1).max(200).optional(),
+  })
+  .strict();
+export type GenerateCodeTourInput = z.input<typeof generateCodeTourInput>;
+
+export interface GeneratedCodeTourRun {
+  generatorThreadId: string;
+}
+
 export interface CodeTourRecord {
   id: string;
   threadId: string;

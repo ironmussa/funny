@@ -3,7 +3,7 @@ import type { QueryClient } from '@tanstack/query-core';
 
 import { jobsApi } from '@/lib/api/jobs';
 
-import { unwrapResult } from '../query-client';
+import { unwrapResult, type QueryStatusView } from '../query-client';
 
 /**
  * The last line a running job printed, as one shared `QueryClient` query per
@@ -16,12 +16,26 @@ import { unwrapResult } from '../query-client';
 const TAIL_BYTES = 4096;
 /** A running job's log grows without an event: poll it. */
 const POLL_MS = 5_000;
+/** The slowest poll of a job that prints nothing. */
+const MAX_POLL_MS = 30_000;
+
+/**
+ * How long to wait before the next read: `POLL_MS` while the log grows, twice
+ * as long after each read that found it unchanged (5 s, 10 s, 20 s, 30 s). A
+ * command that sits silent for minutes (a build step, a server waiting for
+ * requests) is not read every 5 seconds for a line that does not change.
+ */
+export function jobLogPollMs(unchangedReads: number): number {
+  return Math.min(POLL_MS * 2 ** Math.max(0, unchangedReads), MAX_POLL_MS);
+}
 
 export interface JobLastLine {
   /** Size of the log when it was read: the next read starts near it. */
   size: number;
   /** The last non-blank line, without colors; null for a log with none. */
   line: string | null;
+  /** Reads in a row that found the log the size it was. */
+  unchangedReads: number;
 }
 
 /**
@@ -38,15 +52,24 @@ export function lastOutputLine(text: string): string | null {
   return null;
 }
 
-/** Reads the end of the log. `knownSize` is its size at the previous read. */
-async function readJobLastLine(jobId: string, knownSize: number): Promise<JobLastLine> {
+/** Reads the end of the log. `previous` is what the read before this one found. */
+async function readJobLastLine(
+  jobId: string,
+  previous: JobLastLine | undefined,
+): Promise<JobLastLine> {
+  const knownSize = previous?.size ?? 0;
   const from = (size: number) => Math.max(0, size - TAIL_BYTES);
   let chunk = await unwrapResult(jobsApi.readLog(jobId, from(knownSize)));
   // The log grew by more than one read holds: read its end instead.
   if (chunk.offset < chunk.size) {
     chunk = await unwrapResult(jobsApi.readLog(jobId, from(chunk.size)));
   }
-  return { size: chunk.size, line: lastOutputLine(chunk.output) };
+  const unchanged = previous !== undefined && chunk.size === previous.size;
+  return {
+    size: chunk.size,
+    line: lastOutputLine(chunk.output),
+    unchangedReads: unchanged ? previous.unchangedReads + 1 : 0,
+  };
 }
 
 export function jobLastLineQuery(jobId: string) {
@@ -54,8 +77,10 @@ export function jobLastLineQuery(jobId: string) {
   return {
     queryKey,
     queryFn: ({ client }: { client: QueryClient }): Promise<JobLastLine> =>
-      readJobLastLine(jobId, client.getQueryData<JobLastLine>(queryKey)?.size ?? 0),
+      readJobLastLine(jobId, client.getQueryData<JobLastLine>(queryKey)),
     staleTime: 0,
-    refetchInterval: POLL_MS,
+    refetchInterval: (query: QueryStatusView) =>
+      // SAFETY: this key's data is only ever written by the queryFn above.
+      jobLogPollMs((query.state.data as JobLastLine | undefined)?.unchangedReads ?? 0),
   };
 }

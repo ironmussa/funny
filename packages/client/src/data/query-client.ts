@@ -29,7 +29,7 @@ export function createDataQueryClient(): QueryClient {
 
 /** The part of a query a `refetchInterval` function reads (any `Query` has it). */
 export interface QueryStatusView {
-  state: { status: 'pending' | 'error' | 'success' };
+  state: { status: 'pending' | 'error' | 'success'; data?: unknown };
 }
 
 /** Rejection reason for a query whose API call returned `err`. Carries the original `DomainError`. */

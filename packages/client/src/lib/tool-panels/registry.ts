@@ -1,6 +1,7 @@
 import {
   Activity,
   Archive,
+  BookOpenCheck,
   CircleDot,
   FileDiff,
   FlaskConical,
@@ -15,7 +16,6 @@ import {
   Monitor,
   PlayCircle,
   Route,
-  Presentation,
   Terminal,
 } from 'lucide-react';
 
@@ -305,6 +305,7 @@ export function findToolDock(id: string | null | undefined): ToolDockDef | undef
  */
 export type ToolId =
   | 'changes'
+  | 'walkthrough'
   | 'history'
   | 'stash'
   | 'worktrees'
@@ -317,7 +318,6 @@ export type ToolId =
   | 'desktop'
   | 'comments'
   | 'activity'
-  | 'board'
   | 'lanes'
   | 'terminal'
   | 'tests';
@@ -376,6 +376,18 @@ export const TOOLS: readonly ToolDef[] = [
     defaultArea: 'right',
     legacyReviewTab: 'changes',
     isAvailable: gitTools,
+  },
+  {
+    id: 'walkthrough',
+    group: 'git',
+    icon: BookOpenCheck,
+    titleKey: 'workbench.tools.walkthrough',
+    titleFallback: 'Walkthrough',
+    keywords: ['review', 'pr', 'walkthrough', 'diagram', 'guide', 'diff'],
+    instances: 'singleton',
+    urlParams: ['walkthrough'],
+    defaultArea: 'right',
+    isAvailable: (ctx) => ctx.hasThread && ctx.canShowGit,
   },
   {
     id: 'history',
@@ -553,19 +565,6 @@ export const TOOLS: readonly ToolDef[] = [
     urlParams: ['activity'],
     defaultArea: 'right',
     isAvailable: () => true,
-  },
-  {
-    // board-artifacts: a board a thread's agent drew, opened from its card.
-    id: 'board',
-    group: 'thread',
-    icon: Presentation,
-    titleKey: 'workbench.tools.board',
-    titleFallback: 'Board',
-    keywords: ['whiteboard', 'diagram', 'drawing', 'sequence', 'flow'],
-    instances: 'singleton',
-    urlParams: ['board'],
-    defaultArea: 'right',
-    isAvailable: (ctx) => ctx.hasThread,
   },
   {
     id: 'lanes',

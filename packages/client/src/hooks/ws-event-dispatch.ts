@@ -17,10 +17,10 @@ import {
 } from '@/data/activities/apply-event';
 import { applyApprovalRequested, applyApprovalResolved } from '@/data/approvals/store';
 import { handleRunCompleted, handleRunStarted, handleRunUpdated } from '@/data/automations/events';
-import { applyBoardUpdated } from '@/data/boards/queries';
 import { applyFactoryChanged, applyFactorySetupUpdated } from '@/data/factory/queries';
 import { applyThreadMessageEvent } from '@/data/thread-messages/queries';
 import { getThreadsData } from '@/data/threads/store';
+import { invalidateWalkthrough } from '@/data/walkthroughs/queries';
 import { validateContainerUrl } from '@/lib/api';
 import { createClientLogger } from '@/lib/client-logger';
 import type { BrowserSessionRealtimeEvent } from '@/lib/realtime/browser-session-v1-events';
@@ -615,10 +615,6 @@ const WEB_EVENT_HANDLERS: Record<WebEventType, WebEventHandler> = {
   'thread:created': handleThreadCreated,
   'thread:comment': handleThreadComment,
   'thread:comment_deleted': handleThreadCommentDeleted,
-  // board-artifacts: a board of the thread has a new version.
-  'artifact:board_updated': (_threadId, data) => {
-    applyBoardUpdated(data);
-  },
   'thread:stage-changed': handleThreadStageChanged,
   'thread:updated': handleThreadUpdated,
   // ── Thread sharing: presence + revoke ──────────────────────
@@ -639,6 +635,9 @@ const WEB_EVENT_HANDLERS: Record<WebEventType, WebEventHandler> = {
   'git:refs-updated': handleGitRefsUpdated,
   'git:workflow_progress': (threadId, data) => handleGitWorkflowProgress(threadId, data),
   'thread:event': (threadId, data) => handleThreadEvent(threadId, data),
+  'walkthrough:updated': (threadId) => {
+    if (threadId) invalidateWalkthrough(threadId);
+  },
   'pty:data': (_threadId, data) => {
     useTerminalStore.getState().emitPtyData(data.ptyId, data.data);
   },
@@ -749,7 +748,6 @@ const ALL_EVENT_TYPES = [
   'thread:created',
   'thread:comment',
   'thread:comment_deleted',
-  'artifact:board_updated',
   'thread:stage-changed',
   'thread:updated',
   // Thread sharing — presence + revoke
@@ -763,6 +761,7 @@ const ALL_EVENT_TYPES = [
   'git:refs-updated',
   'git:workflow_progress',
   'thread:event',
+  'walkthrough:updated',
   'pty:data',
   'pty:exit',
   'pty:error',

@@ -7,6 +7,7 @@ import { ExpandedDiffView } from '@/components/tool-cards/ExpandedDiffDialog';
 import { Dialog, DialogContent, DialogDescription, DialogTitle } from '@/components/ui/dialog';
 import { SearchBar } from '@/components/ui/search-bar';
 import { parseDiffOld, parseDiffNew } from '@/lib/diff-parse';
+import { useReviewPaneStore } from '@/stores/review-pane-store';
 
 export interface DiffViewerModalProps {
   // Which file is open (null = closed)
@@ -82,6 +83,8 @@ export function DiffViewerModal({
   deselectAllSignal,
 }: DiffViewerModalProps) {
   const { t } = useTranslation();
+  const jumpTarget = useReviewPaneStore((s) => s.jumpTarget);
+  const targetLine = jumpTarget && jumpTarget.path === expandedFile ? jumpTarget.line : null;
 
   return (
     <Dialog
@@ -163,6 +166,7 @@ export function DiffViewerModal({
                 onSelectionStateChange={handleSelectionStateChange}
                 selectAllSignal={selectAllSignal}
                 deselectAllSignal={deselectAllSignal}
+                targetLine={targetLine}
               />
             </div>
           </div>

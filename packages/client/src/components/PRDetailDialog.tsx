@@ -1,5 +1,5 @@
 import type { FileDiffSummary, GitHubPR, PRCommit, PRDetail, PRFile } from '@funny/shared';
-import { FileCode, X } from 'lucide-react';
+import { BookOpenCheck, FileCode, X } from 'lucide-react';
 import { useCallback, useEffect, useMemo, useState } from 'react';
 
 import { Button } from '@/components/ui/button';
@@ -15,6 +15,7 @@ import { fetchPRDetail } from '@/data/pull-requests/queries';
 import { api } from '@/lib/api';
 import { createClientLogger } from '@/lib/client-logger';
 import { withCleanup } from '@/lib/while-pending';
+import { useThreadId } from '@/stores/thread-context';
 
 import { DiffStats } from './DiffStats';
 import { FileTree } from './FileTree';
@@ -22,6 +23,7 @@ import { PinnedPRCard } from './PinnedPRCard';
 import { PRCommitSelect } from './pull-requests/PRCommitSelect';
 import { PRCompactIdentity } from './pull-requests/PRCompactIdentity';
 import { ExpandedDiffView } from './tool-cards/ExpandedDiffDialog';
+import { requestWalkthroughFromAgent } from './walkthrough/walkthrough-prompt';
 
 const log = createClientLogger('pr-detail-dialog');
 
@@ -43,6 +45,32 @@ function toFileDiffSummaries(files: PRFile[]): FileDiffSummary[] {
     additions: f.additions,
     deletions: f.deletions,
   }));
+}
+
+function PRDetailWalkthroughButton({ pr, onClose }: { pr: GitHubPR; onClose: () => void }) {
+  const threadId = useThreadId();
+  if (!threadId) return null;
+  return (
+    <Button
+      type="button"
+      size="xs"
+      variant="outline"
+      onClick={() => {
+        onClose();
+        void requestWalkthroughFromAgent({
+          threadId,
+          prNumber: pr.number,
+          prTitle: pr.title,
+          baseBranch: pr.base.ref,
+          headBranch: pr.head.ref,
+        });
+      }}
+      data-testid="pr-detail-walkthrough-button"
+    >
+      <BookOpenCheck className="mr-1.5 h-3.5 w-3.5" />
+      Walkthrough
+    </Button>
+  );
 }
 
 // ── Component ──
@@ -496,7 +524,7 @@ export function PRDetailDialog({
           onValueChange={(value) => setActiveTab(value as 'info' | 'conversation')}
           className="flex min-h-0 flex-1 flex-col"
         >
-          <div className="border-border shrink-0 border-b px-4 py-2">
+          <div className="border-border flex shrink-0 items-center justify-between gap-2 border-b px-4 py-2">
             <TabsList size="sm" corners="md" data-testid="pr-detail-tabs">
               <TabsTrigger
                 value="info"
@@ -513,6 +541,7 @@ export function PRDetailDialog({
                 Conversation
               </TabsTrigger>
             </TabsList>
+            <PRDetailWalkthroughButton pr={pr} onClose={() => onOpenChange(false)} />
           </div>
 
           <PRDetailInfoTab

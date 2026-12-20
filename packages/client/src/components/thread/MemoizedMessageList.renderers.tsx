@@ -1,8 +1,13 @@
 import { isRunnerPromptAuthor, type ThreadEvent } from '@funny/shared';
 import { FACTORY_AUTHOR, threadOfAuthor } from '@funny/shared/contracts/thread-messages';
+import {
+  walkthroughUpdatedEventDataSchema,
+  type WalkthroughUpdatedEventData,
+} from '@funny/shared/contracts/walkthrough';
+import { parseStoredJson } from '@funny/shared/json-validation';
 import { type ComponentProps, useContext, useMemo } from 'react';
 
-import { BoardEventCard } from '@/components/board/BoardEventCard';
+import { WalkthroughEventCard } from '@/components/walkthrough/WalkthroughEventCard';
 import { WorktreeCreatedEventCard } from '@/components/worktree/WorktreeCreatedCard';
 import { getItemKey, type RenderItem, type ToolItem } from '@/lib/render-items';
 import { turnOutcomesFromEvents } from '@/lib/turn-outcomes-from-events';
@@ -129,11 +134,22 @@ function ToolItemRenderer({
 
 type ThreadEventRenderItem = Extract<RenderItem, { type: 'thread-event' }>;
 
+function parseWalkthroughEvent(raw: string): WalkthroughUpdatedEventData | null {
+  const parsed = parseStoredJson(walkthroughUpdatedEventDataSchema, raw, 'walkthrough:updated');
+  return parsed.ok ? parsed.value : null;
+}
+
+function WalkthroughThreadEventCard({ event }: { event: ThreadEventRenderItem['event'] }) {
+  const data = parseWalkthroughEvent(event.data);
+  if (!data) return null;
+  return <WalkthroughEventCard data={data} />;
+}
+
 function ThreadEventItem({ event }: { event: ThreadEventRenderItem['event'] }) {
   if (event.type === 'turn_outcome') return <StoppedOutcomeRow event={event} />;
   if (event.type === 'sandbox:error') return <SandboxErrorCard event={event} />;
   if (event.type === 'worktree:created') return <WorktreeCreatedEventCard event={event} />;
-  if (event.type === 'board:created') return <BoardEventCard event={event} />;
+  if (event.type === 'walkthrough:updated') return <WalkthroughThreadEventCard event={event} />;
   return <GitEventCard event={event} />;
 }
 

@@ -6,6 +6,7 @@ import { useDockPanelVisible } from '@/components/dockview/panel-visibility';
 import { GitHubProjectGate } from '@/components/GitHubProjectGate';
 import { IssuesTab } from '@/components/IssuesTab';
 import { PullRequestsTab } from '@/components/PullRequestsTab';
+import { openTool } from '@/components/workbench/workbench-controller';
 
 import { buildBranchBar, fileCountLabel } from '../review-pane-props';
 import { ReviewChangesTabContent } from '../ReviewChangesTab';
@@ -67,6 +68,7 @@ export function ChangesPanel() {
           gitStatus: ctx.gitStatus,
           isAgentRunning: ctx.isAgentRunning,
           readOnly: ctx.viewerReadOnly,
+          onOpenWalkthrough: ctx.effectiveThreadId ? () => openTool('walkthrough') : undefined,
         }}
         filesPanel={{
           summaries: ctx.summaries,

@@ -97,6 +97,8 @@ export interface ExpandedDiffViewProps {
   /** Initial view mode before the user toggles it. Defaults to 'three-pane';
    *  the mobile diff view passes 'unified' since multi-pane is unusable on a phone. */
   initialViewMode?: DiffViewMode;
+  /** Optional 1-indexed new-file line number to scroll into view. */
+  targetLine?: number | null;
 }
 
 /* ── Diff content ── */
@@ -122,6 +124,7 @@ function DiffContent({
   onLineToggle,
   onHunkToggle,
   onDragSelect,
+  targetLine,
 }: {
   filePath: string;
   /** @deprecated Use viewMode instead */
@@ -146,6 +149,7 @@ function DiffContent({
   onLineToggle?: (lineIdx: number) => void;
   onHunkToggle?: (hunkLineIndices: number[]) => void;
   onDragSelect?: (startLineIdx: number, endLineIdx: number, select: boolean) => void;
+  targetLine?: number | null;
 }) {
   const { t } = useTranslation();
 
@@ -188,6 +192,7 @@ function DiffContent({
       onLineToggle={onLineToggle}
       onHunkToggle={onHunkToggle}
       onDragSelect={onDragSelect}
+      targetLine={targetLine}
       className="h-full"
       data-testid="expanded-diff-viewer"
     />
@@ -207,6 +212,7 @@ function DiffScrollPane({
   baseLine,
   onResolveConflict,
   selectionProps,
+  targetLine,
 }: {
   filePath: string;
   testIdPrefix: string;
@@ -218,6 +224,7 @@ function DiffScrollPane({
   baseLine?: number;
   onResolveConflict?: (blockId: number, resolution: ConflictResolution) => void;
   selectionProps?: ReturnType<typeof lineSelectionProps>;
+  targetLine?: number | null;
 }) {
   const { search, showFullFile } = controls;
   const { viewMode } = display;
@@ -245,6 +252,7 @@ function DiffScrollPane({
           currentMatchIndex={search.currentMatchIndex}
           onMatchCount={search.handleMatchCount}
           onResolveConflict={onResolveConflict}
+          targetLine={targetLine}
           {...selectionProps}
         />
       )}
@@ -561,6 +569,7 @@ export function ExpandedDiffView(props: ExpandedDiffViewProps) {
     loading = false,
     onClose,
     onResolveConflict,
+    targetLine,
   } = props;
   const { controls, display, effective, fileThreads, markdownContent, selectionProps } =
     useExpandedDiffViewModel(props);
@@ -590,6 +599,7 @@ export function ExpandedDiffView(props: ExpandedDiffViewProps) {
           loading={loading || controls.loadingFullDiff}
           onResolveConflict={onResolveConflict}
           selectionProps={selectionProps}
+          targetLine={targetLine}
         />
         <DiffReviewThreads threads={fileThreads} testId="diff-view-review-threads" />
       </div>

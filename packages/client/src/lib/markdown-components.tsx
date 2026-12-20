@@ -270,7 +270,7 @@ export const baseMarkdownComponents = {
     }
     return (
       <code
-        className="bg-muted-foreground/20 text-foreground rounded [box-decoration-break:clone] px-1 py-0.5 font-mono text-xs [-webkit-box-decoration-break:clone]"
+        className="bg-muted-foreground/20 text-foreground rounded [box-decoration-break:clone] px-1 py-0.5 font-mono text-xs [-webkit-box-decoration-break:clone] in-[a]:text-inherit"
         {...props}
       >
         {children}

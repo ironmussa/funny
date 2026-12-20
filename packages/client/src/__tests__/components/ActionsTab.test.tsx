@@ -389,7 +389,7 @@ describe('ActionsTab', () => {
     expect(screen.queryByTestId('actions-run-rerun-2')).toBeNull();
   });
 
-  test("expanding a run shows its jobs, the failed step and the job's log", async () => {
+  test("expanding a run shows its jobs, every step of a failed job and the job's log", async () => {
     renderTab();
     await flushAsyncUpdates();
 
@@ -397,8 +397,12 @@ describe('ActionsTab', () => {
     await flushAsyncUpdates();
 
     expect(api.githubActionJobs).toHaveBeenCalledWith('project-1', 2);
-    expect(screen.getByTestId('actions-job-70-failed-step-2').textContent).toContain('Run tests');
-    expect(screen.queryByTestId('actions-job-70-failed-step-1')).toBeNull();
+    // A failed job opens on all its steps; the failed one is marked.
+    expect(screen.getByTestId('actions-job-70-step-1').textContent).toContain('Set up job');
+    const failedStep = screen.getByTestId('actions-job-70-step-2');
+    expect(failedStep.textContent).toContain('Run tests');
+    expect(failedStep.dataset.failed).toBe('true');
+    expect(screen.getByTestId('actions-job-70-step-1').dataset.failed).toBeUndefined();
 
     fireEvent.click(screen.getByTestId('actions-job-log-toggle-70'));
     await flushAsyncUpdates();
@@ -408,6 +412,34 @@ describe('ActionsTab', () => {
     expect(log.textContent).toContain('Error: exit 1');
     // ANSI colors are rendered, not shown as raw escapes.
     expect(log.innerHTML).not.toContain('\x1b');
+  });
+
+  test('a passing job keeps its steps closed until its line is clicked', async () => {
+    api.githubActionJobs.mockReturnValue(
+      okAsync({
+        jobs: [
+          {
+            ...FAILED_JOB,
+            conclusion: 'success',
+            steps: FAILED_JOB.steps.map((step) => ({ ...step, conclusion: 'success' as const })),
+          },
+        ],
+      }),
+    );
+    renderTab();
+    await flushAsyncUpdates();
+
+    fireEvent.click(screen.getByTestId('actions-run-toggle-2'));
+    await flushAsyncUpdates();
+
+    expect(screen.queryByTestId('actions-job-70-step-1')).toBeNull();
+    expect(screen.queryByTestId('actions-job-log-toggle-70')).toBeNull();
+
+    fireEvent.click(screen.getByTestId('actions-job-toggle-70'));
+    await flushAsyncUpdates();
+
+    expect(screen.getByTestId('actions-job-70-step-1').textContent).toContain('Set up job');
+    expect(screen.getByTestId('actions-job-70-step-2').textContent).toContain('Run tests');
   });
 
   test("shows the PR's check summary and opens its checks failures first", async () => {

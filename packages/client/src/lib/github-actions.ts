@@ -35,7 +35,10 @@ export function runDurationMs(run: ActionRun, now = Date.now()): number | null {
   return elapsed(run.run_started_at ?? run.created_at, runFinishedAt(run), now);
 }
 
-export function jobDurationMs(job: ActionJob, now = Date.now()): number | null {
+export function jobDurationMs(
+  job: Pick<ActionJob, 'started_at' | 'completed_at'>,
+  now = Date.now(),
+): number | null {
   return elapsed(job.started_at, job.completed_at, now);
 }
 

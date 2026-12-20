@@ -1,4 +1,4 @@
-import type { ActionJob, ActionRun, CICheck, PRDetail } from '@funny/shared';
+import type { ActionJob, ActionRun, ActionStep, CICheck, PRDetail } from '@funny/shared';
 import {
   ChevronRight,
   CircleDashed,
@@ -694,49 +694,89 @@ function RunJobs({
   );
 }
 
+/**
+ * A job and its steps. A failed or unfinished job opens on its steps; a click
+ * on its line opens or closes them. A failed job also offers the end of its log.
+ */
 function JobRow({ projectId, job }: { projectId: string; job: ActionJob }) {
   const { t } = useTranslation();
-  const [showLog, setShowLog] = useState(false);
   const failed = isFailed(job);
+  const [open, setOpen] = useState(() => failed || job.status !== 'completed');
+  const [showLog, setShowLog] = useState(false);
   const duration = jobDurationMs(job);
-  const failedSteps = failed ? job.steps.filter(isFailed) : [];
 
   return (
-    <div className="flex flex-col text-xs" data-testid={`actions-job-${job.id}`}>
-      <div className="flex items-center gap-2 py-1 pr-3 pl-9">
-        <CheckIcon check={job} />
-        <span className="truncate">{job.name}</span>
-        {duration !== null && (
-          <span className="text-muted-foreground shrink-0 tabular-nums">
-            {formatActionDuration(duration)}
-          </span>
-        )}
-        <div className="min-w-0 flex-1" />
-        {failed && (
-          <Button
-            variant="muted"
-            size="2xs"
-            onClick={() => setShowLog((v) => !v)}
-            className="shrink-0"
-            data-testid={`actions-job-log-toggle-${job.id}`}
-          >
-            {showLog
-              ? t('review.actions.hideLog', 'Hide log')
-              : t('review.actions.showLog', 'Show log')}
-          </Button>
-        )}
-      </div>
-      {failedSteps.map((step) => (
-        <div
-          key={step.number}
-          className="text-muted-foreground flex items-center gap-2 py-0.5 pr-3 pl-14"
-          data-testid={`actions-job-${job.id}-failed-step-${step.number}`}
-        >
-          <CheckIcon check={step} />
-          <span className="truncate">{step.name}</span>
+    <Collapsible open={open} onOpenChange={setOpen}>
+      <div className="flex flex-col text-xs" data-testid={`actions-job-${job.id}`}>
+        <div className="flex items-center gap-2 py-1 pr-3 pl-5">
+          <CollapsibleTrigger asChild>
+            <button
+              type="button"
+              className="flex min-w-0 flex-1 items-center gap-2 text-left"
+              aria-label={job.name}
+              data-testid={`actions-job-toggle-${job.id}`}
+            >
+              <ChevronRight
+                className={cn(
+                  'icon-xs text-muted-foreground shrink-0 transition-transform',
+                  open && 'rotate-90',
+                )}
+              />
+              <CheckIcon check={job} />
+              <span className="truncate">{job.name}</span>
+              {duration !== null && (
+                <span className="text-muted-foreground shrink-0 tabular-nums">
+                  {formatActionDuration(duration)}
+                </span>
+              )}
+            </button>
+          </CollapsibleTrigger>
+          {failed && (
+            <Button
+              variant="muted"
+              size="2xs"
+              onClick={() => setShowLog((v) => !v)}
+              className="shrink-0"
+              data-testid={`actions-job-log-toggle-${job.id}`}
+            >
+              {showLog
+                ? t('review.actions.hideLog', 'Hide log')
+                : t('review.actions.showLog', 'Show log')}
+            </Button>
+          )}
         </div>
-      ))}
-      {showLog && <JobLog projectId={projectId} jobId={job.id} />}
+        <CollapsibleContent>
+          {job.steps.map((step) => (
+            <JobStepRow key={step.number} jobId={job.id} step={step} />
+          ))}
+        </CollapsibleContent>
+        {showLog && <JobLog projectId={projectId} jobId={job.id} />}
+      </div>
+    </Collapsible>
+  );
+}
+
+/** One step of a job: its state, name and duration. A failed one stands out. */
+function JobStepRow({ jobId, step }: { jobId: number; step: ActionStep }) {
+  const duration = jobDurationMs(step);
+  const failed = isFailed(step);
+  return (
+    <div
+      className={cn(
+        'flex items-center gap-2 py-0.5 pr-3 pl-14',
+        failed ? 'text-foreground' : 'text-muted-foreground',
+      )}
+      data-testid={`actions-job-${jobId}-step-${step.number}`}
+      data-failed={failed || undefined}
+    >
+      <CheckIcon check={step} />
+      <span className="truncate">{step.name}</span>
+      <div className="min-w-0 flex-1" />
+      {duration !== null && (
+        <span className="text-muted-foreground shrink-0 tabular-nums">
+          {formatActionDuration(duration)}
+        </span>
+      )}
     </div>
   );
 }

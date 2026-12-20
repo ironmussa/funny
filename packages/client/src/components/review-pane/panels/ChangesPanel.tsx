@@ -6,7 +6,8 @@ import { useDockPanelVisible } from '@/components/dockview/panel-visibility';
 import { GitHubProjectGate } from '@/components/GitHubProjectGate';
 import { IssuesTab } from '@/components/IssuesTab';
 import { PullRequestsTab } from '@/components/PullRequestsTab';
-import { openTool } from '@/components/workbench/workbench-controller';
+import { useViewSwitch } from '@/hooks/use-view-switch';
+import { useUIStore } from '@/stores/ui-store';
 
 import { buildBranchBar, fileCountLabel } from '../review-pane-props';
 import { ReviewChangesTabContent } from '../ReviewChangesTab';
@@ -19,6 +20,7 @@ import { StashTab } from '../StashTab';
 export function ChangesPanel() {
   const { t } = useTranslation();
   const ctx = useReviewPaneContext();
+  const { open: openView } = useViewSwitch();
 
   return (
     <div className="flex h-full w-full flex-col text-xs">
@@ -68,7 +70,12 @@ export function ChangesPanel() {
           gitStatus: ctx.gitStatus,
           isAgentRunning: ctx.isAgentRunning,
           readOnly: ctx.viewerReadOnly,
-          onOpenCodeTour: ctx.effectiveThreadId ? () => openTool('code-tour') : undefined,
+          onOpenCodeTour: ctx.effectiveThreadId
+            ? () => {
+                useUIStore.getState().setSelectedCodeTourThreadId(ctx.effectiveThreadId!);
+                openView('code-tours');
+              }
+            : undefined,
         }}
         filesPanel={{
           summaries: ctx.summaries,

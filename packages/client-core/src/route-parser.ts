@@ -11,6 +11,8 @@ export interface ParsedClientRoute {
   analytics: boolean;
   /** The caller's artifacts (`/artifacts`). */
   artifacts: boolean;
+  /** Full-screen Code Tours view (`/code-tours`). */
+  codeTours: boolean;
   workflowsProjectId: string | null;
   liveColumns: boolean;
   addProject: boolean;
@@ -33,6 +35,7 @@ const STATIC_ROUTES = new Set([
   'kanban',
   'analytics',
   'artifacts',
+  'code-tours',
   'factory',
   'grid',
   'threads',
@@ -77,6 +80,7 @@ function blank(orgSlug: string | null): ParsedClientRoute {
     inboxAutomations: false,
     analytics: false,
     artifacts: false,
+    codeTours: false,
     workflowsProjectId: null,
     liveColumns: false,
     addProject: false,
@@ -101,6 +105,7 @@ const SCOPED_VIEWS: ReadonlyArray<readonly [string, Partial<ParsedClientRoute>]>
   ['/kanban', { kanban: true }],
   ['/analytics', { analytics: true }],
   ['/artifacts', { artifacts: true }],
+  ['/code-tours', { codeTours: true }],
   ['/factory', { factory: true }],
 ];
 

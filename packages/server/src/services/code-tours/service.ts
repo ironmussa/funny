@@ -14,10 +14,12 @@ import {
   EMPTY_CODE_TOUR_PROGRESS,
   reconcileCodeTourProgress,
   codeTourDocumentSchema,
+  codeTourNoteCount,
   codeTourProgressSchema,
   codeTourReferencedFiles,
   codeTourRiskCount,
   type CodeTourDocument,
+  type CodeTourListItem,
   type CodeTourProgress,
   type CodeTourRecord,
   type CodeTourUpdatedEventData,
@@ -25,7 +27,7 @@ import {
 import { errorMessage } from '@funny/shared/errors';
 import { parseStoredJson } from '@funny/shared/json-validation';
 import type { CodeTourSummaryValue } from '@funny/shared/runner-data-operations';
-import { eq } from 'drizzle-orm';
+import { and, desc, eq } from 'drizzle-orm';
 import { nanoid } from 'nanoid';
 import { errAsync, okAsync, ResultAsync } from 'neverthrow';
 
@@ -233,8 +235,67 @@ async function writeCodeTourRow(
   });
 }
 
+function toListItem(record: CodeTourRecord): CodeTourListItem {
+  const { document: doc, progress } = record;
+  return {
+    id: record.id,
+    threadId: record.threadId,
+    projectId: record.projectId,
+    title: record.title,
+    version: record.version,
+    baseBranch: doc.baseBranch,
+    headBranch: doc.headBranch,
+    prNumber: doc.prNumber,
+    stepCount: doc.steps.length,
+    reviewedStepCount: progress.checkedStepIds.length,
+    fileCount: codeTourReferencedFiles(doc).length,
+    reviewedFileCount: progress.checkedFiles.length,
+    riskCount: codeTourRiskCount(doc),
+    noteCount: codeTourNoteCount(doc),
+    createdAt: record.createdAt,
+    updatedAt: record.updatedAt,
+  };
+}
+
 export function createCodeTourService(overrides: Partial<CodeTourDeps> = {}) {
   const deps: CodeTourDeps = { ...defaultDeps, ...overrides };
+
+  function listForUser(
+    userId: string,
+    projectId?: string,
+  ): ResultAsync<CodeTourListItem[], CodeTourError> {
+    const whereClause = projectId
+      ? and(eq(codeTours.userId, userId), eq(codeTours.projectId, projectId))
+      : eq(codeTours.userId, userId);
+    return stored(
+      db.select().from(codeTours).where(whereClause).orderBy(desc(codeTours.updatedAt)),
+    ).andThen((rows) => {
+      const items: CodeTourListItem[] = [];
+      for (const row of rows) {
+        const doc = parseStoredJson(codeTourDocumentSchema, row.document, `codeTour ${row.id}`);
+        if (!doc.ok) continue;
+        const progress = parseStoredJson(
+          codeTourProgressSchema,
+          row.progress,
+          `codeTour progress ${row.id}`,
+        );
+        items.push(
+          toListItem({
+            id: row.id,
+            threadId: row.threadId,
+            projectId: row.projectId ?? null,
+            title: row.title,
+            version: row.version,
+            document: doc.value,
+            progress: progress.ok ? progress.value : EMPTY_CODE_TOUR_PROGRESS,
+            createdAt: row.createdAt,
+            updatedAt: row.updatedAt,
+          }),
+        );
+      }
+      return okAsync(items);
+    });
+  }
 
   function getForThread(
     userId: string,
@@ -395,6 +456,7 @@ export function createCodeTourService(overrides: Partial<CodeTourDeps> = {}) {
   }
 
   return {
+    listForUser,
     getForThread,
     upsertForThread,
     updateProgress,

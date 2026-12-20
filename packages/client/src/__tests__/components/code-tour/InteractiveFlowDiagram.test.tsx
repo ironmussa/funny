@@ -2,6 +2,7 @@ import { describe, expect, mock, test } from 'bun:test';
 
 import type { CodeTourCodeRef, CodeTourFlowDiagram } from '@funny/shared/contracts/code-tour';
 import { fireEvent, render, screen } from '@testing-library/react';
+import { MemoryRouter } from 'react-router-dom';
 
 import { CodeTourEventCard } from '@/components/code-tour/CodeTourEventCard';
 import { InteractiveFlowDiagram } from '@/components/code-tour/InteractiveFlowDiagram';
@@ -53,16 +54,18 @@ describe('InteractiveFlowDiagram', () => {
 describe('CodeTourEventCard', () => {
   test('displays codeTour metadata and open button', () => {
     render(
-      <CodeTourEventCard
-        data={{
-          codeTourId: 'wt-1',
-          title: 'PR #99 Review',
-          version: 2,
-          stepCount: 4,
-          fileCount: 6,
-          riskCount: 1,
-        }}
-      />,
+      <MemoryRouter>
+        <CodeTourEventCard
+          data={{
+            codeTourId: 'wt-1',
+            title: 'PR #99 Review',
+            version: 2,
+            stepCount: 4,
+            fileCount: 6,
+            riskCount: 1,
+          }}
+        />
+      </MemoryRouter>,
     );
 
     expect(screen.getByText('PR #99 Review')).toBeTruthy();

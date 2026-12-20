@@ -22,6 +22,9 @@ const done = () => ({ ok: true as const });
 
 export function createCodeToursPort(runnerPorts?: RunnerPorts): CodeToursPort {
   return {
+    async list(userId, projectId) {
+      return codeTourService.listForUser(userId, projectId).mapErr(codeTourFailure);
+    },
     async getForThread(userId, threadId) {
       return codeTourService.getForThread(userId, threadId).mapErr(codeTourFailure);
     },

@@ -265,6 +265,27 @@ export interface GeneratedCodeTourRun {
   generatorThreadId: string;
 }
 
+export interface CodeTourListItem {
+  id: string;
+  threadId: string;
+  projectId: string | null;
+  title: string;
+  version: number;
+  baseBranch?: string;
+  headBranch?: string;
+  prNumber?: number;
+  stepCount: number;
+  reviewedStepCount: number;
+  fileCount: number;
+  reviewedFileCount: number;
+  riskCount: number;
+  noteCount: number;
+  createdAt: string;
+  updatedAt: string;
+}
+
+export const listCodeToursQuery = z.object({ projectId: id.optional() }).strict();
+
 export interface CodeTourRecord {
   id: string;
   threadId: string;

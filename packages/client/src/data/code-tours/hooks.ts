@@ -1,5 +1,17 @@
 import { useDataQuery } from '../hooks';
-import { codeTourQuery } from './queries';
+import { codeTourQuery, codeToursListQuery } from './queries';
+
+/** All code tours for the signed-in user, newest first. */
+export function useCodeTours() {
+  const query = useDataQuery(codeToursListQuery());
+  return {
+    tours: query.data,
+    isLoading: query.isLoading,
+    refetch: () => {
+      void query.refetch();
+    },
+  };
+}
 
 /** The thread's code tour: `undefined` while loading, `null` when none exists. */
 export function useCodeTour(threadId: string | undefined) {

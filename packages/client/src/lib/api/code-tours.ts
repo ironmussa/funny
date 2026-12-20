@@ -1,5 +1,6 @@
 import type {
   CodeTourDocument,
+  CodeTourListItem,
   CodeTourProgress,
   CodeTourRecord,
   GenerateCodeTourInput,
@@ -8,11 +9,13 @@ import type {
 
 import { trpc, trpcCall } from './_trpc';
 
-export type { CodeTourRecord } from '@funny/shared/contracts/code-tour';
+export type { CodeTourListItem, CodeTourRecord } from '@funny/shared/contracts/code-tour';
 
 const procedures = trpc.codeTours;
 
 export const codeToursApi = {
+  list: (projectId?: string) =>
+    trpcCall<CodeTourListItem[]>(() => procedures.list.query({ projectId })),
   getForThread: (threadId: string) =>
     trpcCall<CodeTourRecord | null>(() => procedures.getForThread.query({ threadId })),
   save: (threadId: string, document: CodeTourDocument) =>

@@ -26,6 +26,9 @@ const AnalyticsView = lazy(() =>
 const ArtifactsView = lazy(() =>
   import('@/components/artifacts/ArtifactsView').then((m) => ({ default: m.ArtifactsView })),
 );
+const CodeToursView = lazy(() =>
+  import('@/components/code-tour/CodeToursView').then((m) => ({ default: m.CodeToursView })),
+);
 const WorkflowsView = lazy(() =>
   import('@/components/WorkflowsSettings').then((m) => ({ default: m.WorkflowsView })),
 );
@@ -45,6 +48,7 @@ const SINGLE_VIEWS: Record<SingleViewId, ViewRenderer> = {
   'project-settings': () => <SettingsDetailView />,
   analytics: () => <AnalyticsView />,
   artifacts: () => <ArtifactsView />,
+  'code-tours': () => <CodeToursView />,
   'external-session': (route) =>
     route.externalClaudeSessionId ? (
       <ExternalClaudeSessionView sessionId={route.externalClaudeSessionId} />

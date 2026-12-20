@@ -63,6 +63,7 @@ import type {
 } from '@funny/shared/contracts/automations';
 import type {
   CodeTourDocument,
+  CodeTourListItem,
   CodeTourProgress,
   CodeTourRecord,
   GenerateCodeTourInput,
@@ -937,6 +938,7 @@ export interface StorageCleanupPort {
 }
 
 export interface CodeToursPort {
+  list(userId: string, projectId?: string): PortResult<CodeTourListItem[]>;
   getForThread(userId: string, threadId: string): PortResult<CodeTourRecord | null>;
   save(userId: string, threadId: string, document: CodeTourDocument): PortResult<CodeTourRecord>;
   updateProgress(

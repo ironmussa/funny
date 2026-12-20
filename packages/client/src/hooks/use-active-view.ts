@@ -22,6 +22,7 @@ export function useActiveView(): ActiveView {
       generalSettingsOpen: s.generalSettingsOpen,
       analyticsOpen: s.analyticsOpen,
       artifactsOpen: s.artifactsOpen,
+      codeToursOpen: s.codeToursOpen,
       testRunnerOpen: s.testRunnerOpen,
       automationInboxOpen: s.automationInboxOpen,
       addProjectOpen: s.addProjectOpen,

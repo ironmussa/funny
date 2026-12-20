@@ -18,6 +18,7 @@ export type SingleViewId =
   | 'workflows'
   | 'analytics'
   | 'artifacts'
+  | 'code-tours'
   | 'external-session'
   | 'add-project'
   | 'all-threads';
@@ -57,7 +58,6 @@ export type ViewDef = SingleViewDef | ComposedViewDef;
 /** The threads and grid views accept every tool but the factory's lanes. */
 const THREAD_TOOLS: readonly ToolId[] = [
   'changes',
-  'code-tour',
   'history',
   'stash',
   'worktrees',
@@ -80,7 +80,7 @@ const BOARD_TOOLS: readonly ToolId[] = THREAD_TOOLS.filter(
 );
 
 /** On a board, Changes and History are the open thread's, never the local checkout's. */
-const BOARD_THREAD_TOOLS: readonly ToolId[] = ['changes', 'code-tour', 'history'];
+const BOARD_THREAD_TOOLS: readonly ToolId[] = ['changes', 'history'];
 
 /** The factory alone has its lanes, and shows them from the start. */
 const FACTORY_ONLY_TOOLS: readonly ToolId[] = ['lanes'];
@@ -122,6 +122,7 @@ export const VIEWS: readonly ViewDef[] = [
   single('workflows'),
   single('analytics'),
   single('artifacts'),
+  single('code-tours'),
   single('external-session'),
   single('add-project'),
   single('all-threads'),
@@ -182,6 +183,7 @@ export interface ViewInputs {
   generalSettingsOpen: boolean;
   analyticsOpen: boolean;
   artifactsOpen: boolean;
+  codeToursOpen: boolean;
   testRunnerOpen: boolean;
   automationInboxOpen: boolean;
   addProjectOpen: boolean;
@@ -223,23 +225,33 @@ export function resolveActiveView(i: ViewInputs): ActiveView {
   return base;
 }
 
+const TOP_VIEW_RULES: ReadonlyArray<[(i: ViewInputs) => boolean, ViewId]> = [
+  [(i) => Boolean(i.workflowsProjectId), 'workflows'],
+  [(i) => i.generalSettingsOpen, 'preferences'],
+  [(i) => i.settingsOpen, 'project-settings'],
+  [(i) => i.analyticsOpen, 'analytics'],
+  [(i) => i.artifactsOpen, 'artifacts'],
+  [(i) => i.codeToursOpen, 'code-tours'],
+  [(i) => Boolean(i.externalClaudeSessionId), 'external-session'],
+];
+
+const LOWER_VIEW_RULES: ReadonlyArray<[(i: ViewInputs) => boolean, ViewId]> = [
+  [(i) => i.addProjectOpen, 'add-project'],
+  [(i) => i.allThreadsOpen, 'all-threads'],
+  [(i) => i.liveColumnsOpen, 'grid'],
+];
+
 function resolveBaseView(i: ViewInputs): ActiveView {
-  if (i.workflowsProjectId) return active('workflows');
-  if (i.generalSettingsOpen) return active('preferences');
-  if (i.settingsOpen) return active('project-settings');
-  if (i.analyticsOpen) return active('analytics');
-  if (i.artifactsOpen) return active('artifacts');
-  if (i.externalClaudeSessionId) return active('external-session');
-  // `/inbox` names the inbox before the route sync sets its flag.
-  const inboxRoute = i.leftView.view === 'inbox' && i.leftView.fillsWindow;
-  if (i.automationInboxOpen || inboxRoute) return active('inbox', true);
-  if (i.addProjectOpen) return active('add-project');
-  if (i.allThreadsOpen) return active('all-threads');
-  if (i.liveColumnsOpen) return active('grid');
+  for (const [match, id] of TOP_VIEW_RULES) {
+    if (match(i)) return active(id);
+  }
   const { view, fillsWindow } = i.leftView;
+  if (i.automationInboxOpen || (view === 'inbox' && fillsWindow)) return active('inbox', true);
+  for (const [match, id] of LOWER_VIEW_RULES) {
+    if (match(i)) return active(id);
+  }
   if (view === 'kanban' || view === 'factory') return active(view, fillsWindow);
-  if (view === 'inbox') return active('inbox');
-  return active('threads');
+  return active(view === 'inbox' ? 'inbox' : 'threads');
 }
 
 /** The board view of an active view, if it is one. */

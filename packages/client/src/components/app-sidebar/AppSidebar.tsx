@@ -1,5 +1,6 @@
 import {
   BarChart3,
+  BookOpenCheck,
   ClipboardList,
   ChevronsUpDown,
   Columns3,
@@ -84,6 +85,12 @@ const VIEW_ITEMS: readonly ViewItem[] = [
     icon: ClipboardList,
     labelKey: 'sidebar.artifacts',
     labelFallback: 'Artifacts',
+  },
+  {
+    id: 'code-tours',
+    icon: BookOpenCheck,
+    labelKey: 'sidebar.codeTours',
+    labelFallback: 'Code Tours',
   },
   {
     id: 'workflows',

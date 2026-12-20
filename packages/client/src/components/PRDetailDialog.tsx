@@ -12,6 +12,7 @@ import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
 import { toast } from '@/components/ui/toast';
 import { usePRDetail } from '@/data/pull-requests/hooks';
 import { fetchPRDetail } from '@/data/pull-requests/queries';
+import { useViewSwitch } from '@/hooks/use-view-switch';
 import { api } from '@/lib/api';
 import { createClientLogger } from '@/lib/client-logger';
 import { withCleanup } from '@/lib/while-pending';
@@ -49,6 +50,7 @@ function toFileDiffSummaries(files: PRFile[]): FileDiffSummary[] {
 
 function PRDetailCodeTourButton({ pr, onClose }: { pr: GitHubPR; onClose: () => void }) {
   const threadId = useThreadId();
+  const { open: openView } = useViewSwitch();
   if (!threadId) return null;
   return (
     <Button
@@ -63,6 +65,8 @@ function PRDetailCodeTourButton({ pr, onClose }: { pr: GitHubPR; onClose: () => 
           prTitle: pr.title,
           baseBranch: pr.base.ref,
           headBranch: pr.head.ref,
+        }).then((id) => {
+          if (id) openView('code-tours');
         });
       }}
       data-testid="pr-detail-code-tour-button"

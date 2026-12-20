@@ -1,7 +1,6 @@
 import {
   Activity,
   Archive,
-  BookOpenCheck,
   CircleDot,
   FileDiff,
   FlaskConical,
@@ -305,7 +304,6 @@ export function findToolDock(id: string | null | undefined): ToolDockDef | undef
  */
 export type ToolId =
   | 'changes'
-  | 'code-tour'
   | 'history'
   | 'stash'
   | 'worktrees'
@@ -376,18 +374,6 @@ export const TOOLS: readonly ToolDef[] = [
     defaultArea: 'right',
     legacyReviewTab: 'changes',
     isAvailable: gitTools,
-  },
-  {
-    id: 'code-tour',
-    group: 'git',
-    icon: BookOpenCheck,
-    titleKey: 'workbench.tools.codeTour',
-    titleFallback: 'Code Tour',
-    keywords: ['review', 'pr', 'tour', 'code-tour', 'diagram', 'guide', 'diff'],
-    instances: 'singleton',
-    urlParams: ['code-tour'],
-    defaultArea: 'right',
-    isAvailable: (ctx) => ctx.hasThread && ctx.canShowGit,
   },
   {
     id: 'history',

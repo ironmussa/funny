@@ -142,7 +142,7 @@ function parseCodeTourEvent(raw: string): CodeTourUpdatedEventData | null {
 function CodeTourThreadEventCard({ event }: { event: ThreadEventRenderItem['event'] }) {
   const data = parseCodeTourEvent(event.data);
   if (!data) return null;
-  return <CodeTourEventCard data={data} />;
+  return <CodeTourEventCard data={data} threadId={event.threadId} />;
 }
 
 function ThreadEventItem({ event }: { event: ThreadEventRenderItem['event'] }) {

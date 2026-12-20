@@ -1,6 +1,6 @@
 import { toast } from '@/components/ui/toast';
-import { openTool } from '@/components/workbench/workbench-controller';
 import { codeToursApi } from '@/lib/api/code-tours';
+import { useUIStore } from '@/stores/ui-store';
 
 interface RequestCodeTourOptions {
   threadId: string;
@@ -32,7 +32,7 @@ export async function requestCodeTourFromAgent(
     return null;
   }
 
-  openTool('code-tour');
+  useUIStore.getState().setSelectedCodeTourThreadId(opts.threadId);
   toast.success('Code Tour thread started', {
     description: 'A dedicated thread is building your Code Tour in parallel.',
   });

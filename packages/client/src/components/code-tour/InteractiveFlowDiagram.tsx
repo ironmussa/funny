@@ -6,166 +6,41 @@ import type {
   CodeTourNodeKind,
 } from '@funny/shared/contracts/code-tour';
 import { formatCodeRef } from '@funny/shared/contracts/code-tour';
-import { ExternalLink, Maximize2, ZoomIn, ZoomOut } from 'lucide-react';
-import { useId, useMemo, useState } from 'react';
+import { ExternalLink, Focus, Maximize2, Move, ZoomIn, ZoomOut } from 'lucide-react';
+import { useCallback, useEffect, useId, useLayoutEffect, useMemo, useRef, useState } from 'react';
 
 import { Button } from '@/components/ui/button';
 import { cn } from '@/lib/utils';
+
+import {
+  computeCanvasLayout,
+  computeEdgePath,
+  type GroupBox,
+  type PositionedNode,
+} from './canvas-layout';
 
 interface InteractiveFlowDiagramProps {
   diagram: CodeTourFlowDiagram;
   selectedPath?: string | null;
   onSelectRef?: (ref: CodeTourCodeRef) => void;
+  fillHeight?: boolean;
   className?: string;
 }
 
-interface PositionedNode {
-  node: CodeTourFlowNode;
-  x: number;
-  y: number;
-  width: number;
-  height: number;
-}
+const MIN_SCALE = 0.35;
+const MAX_SCALE = 2.4;
 
-const NODE_W = 196;
-const NODE_H = 62;
-const GAP_X = 68;
-const GAP_Y = 36;
-const PAD = 28;
-
-function buildAdjacency(nodes: CodeTourFlowNode[], edges: CodeTourFlowEdge[]) {
-  const inDegree = new Map<string, number>(nodes.map((n) => [n.id, 0]));
-  const outgoing = new Map<string, string[]>(nodes.map((n) => [n.id, []]));
-  for (const edge of edges) {
-    if (edge.from === edge.to) continue;
-    outgoing.get(edge.from)?.push(edge.to);
-    inDegree.set(edge.to, (inDegree.get(edge.to) ?? 0) + 1);
-  }
-  return { inDegree, outgoing };
-}
-
-function relaxOutgoing(
-  cur: string,
-  outgoing: Map<string, string[]>,
-  layer: Map<string, number>,
-  visits: Map<string, number>,
-  maxNodes: number,
-  queue: string[],
-) {
-  const nextLayer = (layer.get(cur) ?? 0) + 1;
-  for (const next of outgoing.get(cur) ?? []) {
-    const count = (visits.get(next) ?? 0) + 1;
-    if (count > maxNodes) continue;
-    visits.set(next, count);
-    if (nextLayer > (layer.get(next) ?? -1)) {
-      layer.set(next, nextLayer);
-      queue.push(next);
-    }
-  }
-}
-
-function assignLayers(nodes: CodeTourFlowNode[], edges: CodeTourFlowEdge[]) {
-  const { inDegree, outgoing } = buildAdjacency(nodes, edges);
-  const layer = new Map<string, number>();
-  const queue = nodes.flatMap((n) => ((inDegree.get(n.id) ?? 0) === 0 ? [n.id] : []));
-  if (queue.length === 0 && nodes.length > 0) queue.push(nodes[0]!.id);
-  for (const id of queue) layer.set(id, 0);
-
-  const visits = new Map<string, number>();
-  while (queue.length > 0) {
-    relaxOutgoing(queue.shift()!, outgoing, layer, visits, nodes.length, queue);
-  }
-  for (const n of nodes) {
-    if (!layer.has(n.id)) layer.set(n.id, 0);
-  }
-  return layer;
-}
-
-function groupByLayer(nodes: CodeTourFlowNode[], layer: Map<string, number>) {
-  const columns = new Map<number, CodeTourFlowNode[]>();
-  for (const node of nodes) {
-    const col = layer.get(node.id) ?? 0;
-    const list = columns.get(col) ?? [];
-    list.push(node);
-    columns.set(col, list);
-  }
-  return columns;
-}
-
-function nodeCoords(direction: 'LR' | 'TD', colIdx: number, idx: number, offset: number) {
-  if (direction === 'LR') {
-    return {
-      x: PAD + colIdx * (NODE_W + GAP_X),
-      y: PAD + offset + idx * (NODE_H + GAP_Y),
-    };
-  }
-  return {
-    x: PAD + offset + idx * (NODE_W + GAP_X),
-    y: PAD + colIdx * (NODE_H + GAP_Y),
-  };
-}
-
-function computeLayout(diagram: CodeTourFlowDiagram) {
-  const direction = diagram.direction ?? 'LR';
-  const columns = groupByLayer(diagram.nodes, assignLayers(diagram.nodes, diagram.edges));
-  const sortedCols = [...columns.keys()].sort((a, b) => a - b);
-  const maxStack = Math.max(1, ...sortedCols.map((c) => columns.get(c)!.length));
-  const unit = direction === 'LR' ? NODE_H : NODE_W;
-  const gap = direction === 'LR' ? GAP_Y : GAP_X;
-  const maxSpan = maxStack * unit + (maxStack - 1) * gap;
-
-  const positioned: PositionedNode[] = [];
-  const byId = new Map<string, PositionedNode>();
-
-  for (const colIdx of sortedCols) {
-    const items = columns.get(colIdx)!;
-    const stackSpan = items.length * unit + (items.length - 1) * gap;
-    const offset = (maxSpan - stackSpan) / 2;
-    items.forEach((node, idx) => {
-      const { x, y } = nodeCoords(direction, colIdx, idx, offset);
-      const item: PositionedNode = { node, x, y, width: NODE_W, height: NODE_H };
-      positioned.push(item);
-      byId.set(node.id, item);
-    });
-  }
-
-  const width = Math.max(360, ...positioned.map((p) => p.x + p.width + PAD));
-  const height = Math.max(140, ...positioned.map((p) => p.y + p.height + PAD));
-  return { nodes: positioned, byId, width, height, direction };
-}
-
-const KIND_ACCENT: Record<CodeTourNodeKind, string> = {
-  entry: 'hsl(var(--primary))',
-  process: 'hsl(var(--muted-foreground))',
-  data: 'hsl(var(--chart-2, var(--primary)))',
-  decision: 'hsl(var(--chart-4, var(--primary)))',
-  risk: 'hsl(var(--destructive))',
-  external: 'hsl(var(--muted-foreground))',
+const KIND_META: Record<CodeTourNodeKind, { accent: string; pill: string }> = {
+  entry: { accent: 'hsl(var(--primary))', pill: 'ENTRY' },
+  process: { accent: 'hsl(var(--muted-foreground))', pill: 'STEP' },
+  data: { accent: 'hsl(var(--chart-2, var(--primary)))', pill: 'DATA' },
+  decision: { accent: 'hsl(var(--chart-4, var(--primary)))', pill: 'BRANCH' },
+  risk: { accent: 'hsl(var(--destructive))', pill: 'RISK' },
+  external: { accent: 'hsl(var(--muted-foreground))', pill: 'EXT' },
 };
 
-function edgePath(from: PositionedNode, to: PositionedNode, direction: 'LR' | 'TD') {
-  if (direction === 'LR') {
-    const x1 = from.x + from.width;
-    const y1 = from.y + from.height / 2;
-    const x2 = to.x;
-    const y2 = to.y + to.height / 2;
-    const dx = Math.max(28, Math.abs(x2 - x1) * 0.45);
-    return {
-      d: `M ${x1} ${y1} C ${x1 + dx} ${y1}, ${x2 - dx} ${y2}, ${x2} ${y2}`,
-      labelX: (x1 + x2) / 2,
-      labelY: (y1 + y2) / 2 - 6,
-    };
-  }
-  const x1 = from.x + from.width / 2;
-  const y1 = from.y + from.height;
-  const x2 = to.x + to.width / 2;
-  const y2 = to.y;
-  const dy = Math.max(24, Math.abs(y2 - y1) * 0.45);
-  return {
-    d: `M ${x1} ${y1} C ${x1} ${y1 + dy}, ${x2} ${y2 - dy}, ${x2} ${y2}`,
-    labelX: (x1 + x2) / 2,
-    labelY: (y1 + y2) / 2 - 4,
-  };
+function clampScale(s: number): number {
+  return Math.min(MAX_SCALE, Math.max(MIN_SCALE, s));
 }
 
 function truncate(text: string, max: number): string {
@@ -176,54 +51,6 @@ function nodeStroke(isSelected: boolean, isHovered: boolean, kind: CodeTourNodeK
   if (isSelected || isHovered) return 'hsl(var(--primary))';
   if (kind === 'risk') return 'hsl(var(--destructive))';
   return 'hsl(var(--border))';
-}
-
-function FlowNodeDetails({
-  node,
-  width,
-  clickable,
-  isHovered,
-}: {
-  node: CodeTourFlowNode;
-  width: number;
-  clickable: boolean;
-  isHovered: boolean;
-}) {
-  return (
-    <>
-      <text
-        x={12}
-        y={22}
-        fill="hsl(var(--foreground))"
-        fontSize={12}
-        fontWeight={600}
-        className="font-sans"
-      >
-        {truncate(node.label, 23)}
-      </text>
-      {node.sublabel && (
-        <text
-          x={12}
-          y={38}
-          fill="hsl(var(--muted-foreground))"
-          fontSize={10.5}
-          className="font-mono"
-        >
-          {truncate(node.sublabel, 25)}
-        </text>
-      )}
-      {node.ref && (
-        <text x={12} y={53} fill="hsl(var(--primary))" fontSize={9.5} className="font-mono">
-          {truncate(formatCodeRef(node.ref), 28)}
-        </text>
-      )}
-      {clickable && (
-        <g transform={`translate(${width - 18}, 8)`} opacity={isHovered ? 1 : 0.6}>
-          <ExternalLink width={11} height={11} color="hsl(var(--primary))" />
-        </g>
-      )}
-    </>
-  );
 }
 
 function nodeAriaLabel(node: CodeTourFlowNode): string {
@@ -237,16 +64,214 @@ function handleNodeKeyDown(e: React.KeyboardEvent, onActivate: () => void) {
   }
 }
 
+function useCanvasViewport(contentWidth: number, contentHeight: number) {
+  const viewportRef = useRef<HTMLDivElement | null>(null);
+  const [scale, setScale] = useState(1);
+  const [pan, setPan] = useState({ x: 0, y: 0 });
+  const [dragging, setDragging] = useState(false);
+  const dragOrigin = useRef<{ x: number; y: number; panX: number; panY: number } | null>(null);
+  const stateRef = useRef({ scale, pan });
+  useLayoutEffect(() => {
+    stateRef.current = { scale, pan };
+  }, [scale, pan]);
+
+  const fitToView = useCallback(() => {
+    const el = viewportRef.current;
+    if (!el) return;
+    const rect = el.getBoundingClientRect();
+    if (rect.width === 0 || rect.height === 0) return;
+    const fitScale = clampScale(
+      Math.min((rect.width - 32) / contentWidth, (rect.height - 32) / contentHeight, 1.15),
+    );
+    const x = (rect.width - contentWidth * fitScale) / 2;
+    const y = (rect.height - contentHeight * fitScale) / 2;
+    setScale(Number(fitScale.toFixed(2)));
+    setPan({ x: Math.round(x), y: Math.round(y) });
+  }, [contentWidth, contentHeight]);
+
+  useEffect(() => {
+    fitToView();
+  }, [fitToView]);
+
+  const zoomAt = useCallback((factor: number, clientX?: number, clientY?: number) => {
+    const el = viewportRef.current;
+    const { scale: prevScale, pan: prevPan } = stateRef.current;
+    const nextScale = clampScale(Number((prevScale * factor).toFixed(3)));
+    if (nextScale === prevScale) return;
+
+    if (!el || clientX === undefined || clientY === undefined) {
+      const rect = el?.getBoundingClientRect();
+      const cx = rect ? rect.width / 2 : 0;
+      const cy = rect ? rect.height / 2 : 0;
+      const worldX = (cx - prevPan.x) / prevScale;
+      const worldY = (cy - prevPan.y) / prevScale;
+      setScale(nextScale);
+      setPan({ x: cx - worldX * nextScale, y: cy - worldY * nextScale });
+      return;
+    }
+
+    const rect = el.getBoundingClientRect();
+    const mx = clientX - rect.left;
+    const my = clientY - rect.top;
+    const worldX = (mx - prevPan.x) / prevScale;
+    const worldY = (my - prevPan.y) / prevScale;
+    setScale(nextScale);
+    setPan({ x: mx - worldX * nextScale, y: my - worldY * nextScale });
+  }, []);
+
+  useEffect(() => {
+    const el = viewportRef.current;
+    if (!el) return;
+    const onWheel = (e: WheelEvent) => {
+      e.preventDefault();
+      const factor = e.deltaY < 0 ? 1.12 : 0.89;
+      zoomAt(factor, e.clientX, e.clientY);
+    };
+    el.addEventListener('wheel', onWheel, { passive: false });
+    return () => el.removeEventListener('wheel', onWheel);
+  }, [zoomAt]);
+
+  const onPointerDown = (e: React.PointerEvent<HTMLDivElement>) => {
+    if (e.button !== 0) return;
+    if (e.target instanceof Element && e.target.closest('[data-canvas-node="true"]')) return;
+    e.currentTarget.setPointerCapture(e.pointerId);
+    dragOrigin.current = { x: e.clientX, y: e.clientY, panX: pan.x, panY: pan.y };
+    setDragging(true);
+  };
+
+  const onPointerMove = (e: React.PointerEvent<HTMLDivElement>) => {
+    if (!dragOrigin.current) return;
+    const dx = e.clientX - dragOrigin.current.x;
+    const dy = e.clientY - dragOrigin.current.y;
+    setPan({ x: dragOrigin.current.panX + dx, y: dragOrigin.current.panY + dy });
+  };
+
+  const endDrag = () => {
+    dragOrigin.current = null;
+    setDragging(false);
+  };
+
+  return {
+    viewportRef,
+    scale,
+    pan,
+    dragging,
+    fitToView,
+    zoomAt,
+    reset: () => {
+      setScale(1);
+      setPan({ x: 16, y: 16 });
+    },
+    onPointerDown,
+    onPointerMove,
+    onPointerUp: endDrag,
+    onPointerCancel: endDrag,
+  };
+}
+
+function FlowGroupFrame({ box }: { box: GroupBox }) {
+  return (
+    <g>
+      <rect
+        x={box.x}
+        y={box.y}
+        width={box.width}
+        height={box.height}
+        rx={12}
+        fill="hsl(var(--muted) / 0.35)"
+        stroke="hsl(var(--border))"
+        strokeWidth={1}
+        strokeDasharray="6 4"
+      />
+      <text
+        x={box.x + 12}
+        y={box.y + 18}
+        fill="hsl(var(--muted-foreground))"
+        fontSize={10}
+        fontWeight={600}
+        letterSpacing="0.06em"
+        className="font-sans uppercase"
+      >
+        {truncate(box.name, 26)}
+      </text>
+    </g>
+  );
+}
+
+function FlowNodeDetails({
+  node,
+  kind,
+  width,
+  clickable,
+  isHovered,
+}: {
+  node: CodeTourFlowNode;
+  kind: CodeTourNodeKind;
+  width: number;
+  clickable: boolean;
+  isHovered: boolean;
+}) {
+  const meta = KIND_META[kind];
+  return (
+    <>
+      <text
+        x={14}
+        y={16}
+        fill={meta.accent}
+        fontSize={8.5}
+        fontWeight={700}
+        letterSpacing="0.06em"
+        className="font-sans"
+      >
+        {meta.pill}
+      </text>
+      <text
+        x={14}
+        y={34}
+        fill="hsl(var(--foreground))"
+        fontSize={12.5}
+        fontWeight={600}
+        className="font-sans"
+      >
+        {truncate(node.label, 25)}
+      </text>
+      {node.sublabel && (
+        <text
+          x={14}
+          y={50}
+          fill="hsl(var(--muted-foreground))"
+          fontSize={10.5}
+          className="font-mono"
+        >
+          {truncate(node.sublabel, 28)}
+        </text>
+      )}
+      {node.ref && (
+        <text x={14} y={65} fill="hsl(var(--primary))" fontSize={9.5} className="font-mono">
+          {truncate(formatCodeRef(node.ref), 32)}
+        </text>
+      )}
+      {clickable && (
+        <g transform={`translate(${width - 20}, 9)`} opacity={isHovered ? 1 : 0.65}>
+          <ExternalLink width={11} height={11} color="hsl(var(--primary))" />
+        </g>
+      )}
+    </>
+  );
+}
+
 function FlowNodeItem({
   item,
   isSelected,
   isHovered,
+  shadowId,
   onHover,
   onSelectRef,
 }: {
   item: PositionedNode;
   isSelected: boolean;
   isHovered: boolean;
+  shadowId: string;
   onHover: (id: string | null) => void;
   onSelectRef?: (ref: CodeTourCodeRef) => void;
 }) {
@@ -263,6 +288,7 @@ function FlowNodeItem({
   return (
     <g
       transform={`translate(${x}, ${y})`}
+      data-canvas-node="true"
       onMouseEnter={() => onHover(node.id)}
       onMouseLeave={() => onHover(null)}
       onClick={activate}
@@ -276,14 +302,59 @@ function FlowNodeItem({
       <rect
         width={width}
         height={height}
-        rx={8}
+        rx={10}
         fill="hsl(var(--card))"
         stroke={nodeStroke(isSelected, isHovered, kind)}
         strokeWidth={strokeWidth}
         strokeDasharray={dash}
+        filter={`url(#${shadowId})`}
       />
-      <rect x={0} y={6} width={3.5} height={height - 12} rx={2} fill={KIND_ACCENT[kind]} />
-      <FlowNodeDetails node={node} width={width} clickable={clickable} isHovered={isHovered} />
+      <rect x={0} y={8} width={4} height={height - 16} rx={2} fill={KIND_META[kind].accent} />
+      <FlowNodeDetails
+        node={node}
+        kind={kind}
+        width={width}
+        clickable={clickable}
+        isHovered={isHovered}
+      />
+    </g>
+  );
+}
+
+function EdgeLabelPill({
+  label,
+  x,
+  y,
+  active,
+}: {
+  label: string;
+  x: number;
+  y: number;
+  active: boolean;
+}) {
+  const pillW = Math.max(44, label.length * 6.2 + 12);
+  return (
+    <g transform={`translate(${x}, ${y})`}>
+      <rect
+        x={-pillW / 2}
+        y={-11}
+        width={pillW}
+        height={16}
+        rx={8}
+        fill="hsl(var(--background))"
+        stroke={active ? 'hsl(var(--primary))' : 'hsl(var(--border))'}
+        strokeWidth={1}
+      />
+      <text
+        x={0}
+        y={0.5}
+        textAnchor="middle"
+        fill={active ? 'hsl(var(--foreground))' : 'hsl(var(--muted-foreground))'}
+        fontSize={9.5}
+        className="font-sans"
+      >
+        {label}
+      </text>
     </g>
   );
 }
@@ -303,29 +374,22 @@ function FlowEdgeItem({
   active: boolean;
   markerId: string;
 }) {
-  const { d, labelX, labelY } = edgePath(from, to, direction);
+  const { d, labelX, labelY } = computeEdgePath(from, to, direction);
+  const label = edge.label ? truncate(edge.label, 24) : null;
+  const stroke = active ? 'hsl(var(--primary))' : 'hsl(var(--border))';
+  const marker = `url(#${markerId}-${active ? 'arrow-active' : 'arrow'})`;
+
   return (
     <g>
       <path
         d={d}
         fill="none"
-        stroke={active ? 'hsl(var(--primary))' : 'hsl(var(--border))'}
-        strokeWidth={active ? 2 : 1.5}
+        stroke={stroke}
+        strokeWidth={active ? 2.25 : 1.6}
         strokeDasharray={edge.style === 'dashed' ? '5 4' : undefined}
-        markerEnd={`url(#${markerId}-${active ? 'arrow-active' : 'arrow'})`}
+        markerEnd={marker}
       />
-      {edge.label && (
-        <text
-          x={labelX}
-          y={labelY}
-          textAnchor="middle"
-          fill="hsl(var(--muted-foreground))"
-          fontSize={10}
-          className="font-sans"
-        >
-          {truncate(edge.label, 22)}
-        </text>
-      )}
+      {label && <EdgeLabelPill label={label} x={labelX} y={labelY} active={active} />}
     </g>
   );
 }
@@ -334,44 +398,66 @@ export function InteractiveFlowDiagram({
   diagram,
   selectedPath,
   onSelectRef,
+  fillHeight = false,
   className,
 }: InteractiveFlowDiagramProps) {
-  const markerId = useId();
-  const [zoom, setZoom] = useState(1);
+  const idPrefix = useId();
   const [hoveredId, setHoveredId] = useState<string | null>(null);
-
-  const layout = useMemo(() => computeLayout(diagram), [diagram]);
+  const layout = useMemo(() => computeCanvasLayout(diagram), [diagram]);
+  const {
+    viewportRef,
+    scale,
+    pan,
+    dragging,
+    fitToView,
+    zoomAt,
+    reset,
+    onPointerDown,
+    onPointerMove,
+    onPointerUp,
+    onPointerCancel,
+  } = useCanvasViewport(layout.width, layout.height);
 
   return (
     <div
-      className={cn('border-border bg-card/50 overflow-hidden rounded-md border', className)}
+      className={cn(
+        'border-border bg-background relative flex flex-col overflow-hidden rounded-lg border',
+        fillHeight ? 'h-full min-h-[360px]' : 'h-[380px]',
+        className,
+      )}
       data-testid="code-tour-flow-diagram"
     >
-      <div className="border-border bg-muted/30 flex items-center justify-between gap-2 border-b px-2.5 py-1.5">
+      <div className="border-border bg-muted/30 flex shrink-0 items-center justify-between gap-2 border-b px-3 py-1.5">
         <div className="flex min-w-0 items-center gap-2">
           <span className="text-foreground truncate text-xs font-medium">
-            {diagram.title ?? 'Interactive Flow'}
+            {diagram.title ?? 'Interactive Canvas'}
           </span>
-          <span className="text-muted-foreground text-2xs">{diagram.nodes.length} nodes</span>
+          <span className="text-muted-foreground text-2xs">
+            {diagram.nodes.length} nodes · {diagram.edges.length} edges
+          </span>
+          <span className="text-muted-foreground text-2xs hidden items-center gap-1 sm:inline-flex">
+            <Move className="h-3 w-3" />
+            Drag to pan · Scroll to zoom
+          </span>
         </div>
         <div className="flex items-center gap-0.5">
           <Button
             type="button"
             variant="ghost"
             size="icon-xs"
-            onClick={() => setZoom((z) => Math.max(0.6, Number((z - 0.15).toFixed(2))))}
+            onClick={() => zoomAt(0.85)}
             aria-label="Zoom out"
           >
             <ZoomOut className="icon-xs" />
           </Button>
-          <span className="text-muted-foreground text-3xs min-w-[36px] text-center tabular-nums">
-            {Math.round(zoom * 100)}%
+          <span className="text-muted-foreground text-3xs min-w-[38px] text-center tabular-nums">
+            {Math.round(scale * 100)}%
           </span>
           <Button
             type="button"
             variant="ghost"
             size="icon-xs"
-            onClick={() => setZoom((z) => Math.min(1.8, Number((z + 0.15).toFixed(2))))}
+            onClick={() => zoomAt(1.18)}
             aria-label="Zoom in"
           >
             <ZoomIn className="icon-xs" />
@@ -380,26 +466,66 @@ export function InteractiveFlowDiagram({
             type="button"
             variant="ghost"
             size="icon-xs"
-            onClick={() => setZoom(1)}
-            aria-label="Reset zoom"
+            onClick={fitToView}
+            aria-label="Fit to view"
+          >
+            <Focus className="icon-xs" />
+          </Button>
+          <Button
+            type="button"
+            variant="ghost"
+            size="icon-xs"
+            onClick={reset}
+            aria-label="Reset zoom to 100%"
           >
             <Maximize2 className="icon-xs" />
           </Button>
         </div>
       </div>
 
-      <div className="overflow-auto p-2">
+      <div
+        ref={viewportRef}
+        onPointerDown={onPointerDown}
+        onPointerMove={onPointerMove}
+        onPointerUp={onPointerUp}
+        onPointerCancel={onPointerCancel}
+        className={cn(
+          'relative min-h-0 flex-1 overflow-hidden select-none',
+          dragging ? 'cursor-grabbing' : 'cursor-grab',
+        )}
+      >
         <svg
-          width={Math.round(layout.width * zoom)}
-          height={Math.round(layout.height * zoom)}
-          viewBox={`0 0 ${layout.width} ${layout.height}`}
-          className="block select-none"
+          className="h-full w-full"
           role="img"
           aria-label={diagram.title ?? 'Interactive flow diagram'}
         >
           <defs>
+            <pattern
+              id={`${idPrefix}-dots`}
+              width={20 * scale}
+              height={20 * scale}
+              patternUnits="userSpaceOnUse"
+              x={pan.x % (20 * scale)}
+              y={pan.y % (20 * scale)}
+            >
+              <circle
+                cx={1.5}
+                cy={1.5}
+                r={Math.max(0.8, 1.1 * scale)}
+                fill="hsl(var(--border) / 0.7)"
+              />
+            </pattern>
+            <filter id={`${idPrefix}-shadow`} x="-10%" y="-10%" width="120%" height="130%">
+              <feDropShadow
+                dx="0"
+                dy="2"
+                stdDeviation="3"
+                floodColor="hsl(var(--foreground))"
+                floodOpacity="0.08"
+              />
+            </filter>
             <marker
-              id={`${markerId}-arrow`}
+              id={`${idPrefix}-arrow`}
               viewBox="0 0 10 10"
               refX="8"
               refY="5"
@@ -410,7 +536,7 @@ export function InteractiveFlowDiagram({
               <path d="M 0 1.5 L 8.5 5 L 0 8.5 z" fill="hsl(var(--muted-foreground))" />
             </marker>
             <marker
-              id={`${markerId}-arrow-active`}
+              id={`${idPrefix}-arrow-active`}
               viewBox="0 0 10 10"
               refX="8"
               refY="5"
@@ -422,33 +548,42 @@ export function InteractiveFlowDiagram({
             </marker>
           </defs>
 
-          {diagram.edges.map((edge) => {
-            const from = layout.byId.get(edge.from);
-            const to = layout.byId.get(edge.to);
-            if (!from || !to) return null;
-            return (
-              <FlowEdgeItem
-                key={`${edge.from}->${edge.to}:${edge.label ?? ''}`}
-                edge={edge}
-                from={from}
-                to={to}
-                direction={layout.direction}
-                active={hoveredId === edge.from || hoveredId === edge.to}
-                markerId={markerId}
-              />
-            );
-          })}
+          <rect width="100%" height="100%" fill={`url(#${idPrefix}-dots)`} />
 
-          {layout.nodes.map((item) => (
-            <FlowNodeItem
-              key={item.node.id}
-              item={item}
-              isSelected={Boolean(selectedPath && item.node.ref?.path === selectedPath)}
-              isHovered={hoveredId === item.node.id}
-              onHover={setHoveredId}
-              onSelectRef={onSelectRef}
-            />
-          ))}
+          <g transform={`translate(${pan.x}, ${pan.y}) scale(${scale})`}>
+            {layout.groups.map((box) => (
+              <FlowGroupFrame key={box.name} box={box} />
+            ))}
+
+            {diagram.edges.map((edge) => {
+              const from = layout.byId.get(edge.from);
+              const to = layout.byId.get(edge.to);
+              if (!from || !to) return null;
+              return (
+                <FlowEdgeItem
+                  key={`${edge.from}->${edge.to}:${edge.label ?? ''}`}
+                  edge={edge}
+                  from={from}
+                  to={to}
+                  direction={layout.direction}
+                  active={hoveredId === edge.from || hoveredId === edge.to}
+                  markerId={idPrefix}
+                />
+              );
+            })}
+
+            {layout.nodes.map((item) => (
+              <FlowNodeItem
+                key={item.node.id}
+                item={item}
+                isSelected={Boolean(selectedPath && item.node.ref?.path === selectedPath)}
+                isHovered={hoveredId === item.node.id}
+                shadowId={`${idPrefix}-shadow`}
+                onHover={setHoveredId}
+                onSelectRef={onSelectRef}
+              />
+            ))}
+          </g>
         </svg>
       </div>
     </div>

@@ -3,13 +3,17 @@ import { AlertTriangle, BookOpenCheck, FileCode2, ListChecks } from 'lucide-reac
 
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
-import { openTool } from '@/components/workbench/workbench-controller';
+import { useViewSwitch } from '@/hooks/use-view-switch';
+import { useUIStore } from '@/stores/ui-store';
 
 interface CodeTourEventCardProps {
   data: CodeTourUpdatedEventData;
+  threadId?: string;
 }
 
-export function CodeTourEventCard({ data }: CodeTourEventCardProps) {
+export function CodeTourEventCard({ data, threadId }: CodeTourEventCardProps) {
+  const { open } = useViewSwitch();
+
   return (
     <div
       className="border-border bg-card my-2 flex flex-wrap items-center justify-between gap-3 rounded-lg border px-3.5 py-2.5 shadow-xs"
@@ -49,7 +53,10 @@ export function CodeTourEventCard({ data }: CodeTourEventCardProps) {
         type="button"
         size="xs"
         variant="secondary"
-        onClick={() => openTool('code-tour')}
+        onClick={() => {
+          if (threadId) useUIStore.getState().setSelectedCodeTourThreadId(threadId);
+          open('code-tours');
+        }}
         data-testid="code-tour-event-open"
       >
         Open Code Tour

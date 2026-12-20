@@ -5,6 +5,7 @@
 
 import {
   generateCodeTourInput,
+  listCodeToursQuery,
   saveCodeTourInput,
   threadIdInput,
   updateCodeTourProgressInput,
@@ -14,6 +15,11 @@ import { unwrap } from '../failure.js';
 import { protectedProcedure, router } from '../trpc.js';
 
 export const codeToursRouter = router({
+  list: protectedProcedure
+    .input(listCodeToursQuery)
+    .query(async ({ ctx, input }) =>
+      unwrap(await ctx.ports.codeTours.list(ctx.userId, input.projectId)),
+    ),
   getForThread: protectedProcedure
     .input(threadIdInput)
     .query(async ({ ctx, input }) =>

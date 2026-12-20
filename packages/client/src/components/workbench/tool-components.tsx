@@ -22,11 +22,6 @@ const reviewPanel = (
 
 const TOOL_COMPONENTS: Readonly<Record<Exclude<ToolId, 'tests' | 'terminal'>, ToolComponent>> = {
   changes: reviewPanel('ChangesPanel'),
-  'code-tour': lazy(() =>
-    import('@/components/code-tour/CodeTourPane').then((m) => ({
-      default: m.CodeTourPane,
-    })),
-  ),
   history: reviewPanel('GraphPanel'),
   stash: reviewPanel('StashPanel'),
   worktrees: lazy(() =>

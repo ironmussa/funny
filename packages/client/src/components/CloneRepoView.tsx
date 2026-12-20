@@ -5,7 +5,6 @@ import { useNavigate } from 'react-router-dom';
 
 import { LoadingState } from '@/components/ui/loading-state';
 import { toast } from '@/components/ui/toast';
-import { useCopyToClipboard } from '@/hooks/use-copy-to-clipboard';
 import { useMinuteTick } from '@/hooks/use-minute-tick';
 import { api } from '@/lib/api';
 import { toastError } from '@/lib/toast-error';
@@ -14,13 +13,14 @@ import { useProjectStore } from '@/stores/project-store';
 import { useUIStore } from '@/stores/ui-store';
 
 import type { ViewState } from './clone-repo/clone-view-state';
-import { CloneConfigForm } from './clone-repo/CloneConfigForm';
+import { CloneConfigForm, type CloneDestinationRefusal } from './clone-repo/CloneConfigForm';
 import { CloneProgressView } from './clone-repo/CloneProgressView';
 import { ConnectGithubView } from './clone-repo/ConnectGithubView';
 import { ConnectionErrorView } from './clone-repo/ConnectionErrorView';
 import { DeviceFlowView } from './clone-repo/DeviceFlowView';
 import { RepoBrowser } from './clone-repo/RepoBrowser';
 import { useCloneProgress } from './clone-repo/use-clone-progress';
+import { useDeviceFlow } from './clone-repo/use-device-flow';
 import { useRepoFeed, useRepoListState } from './clone-repo/use-repo-feed';
 
 interface CloneRepoViewProps {
@@ -53,6 +53,103 @@ function repoFromCloneUrl(cloneUrl: string, name?: string): GitHubRepo {
   };
 }
 
+interface CloneSubmissionDeps {
+  selectedRepo: GitHubRepo | null;
+  destinationPath: string;
+  projectName: string;
+  activeCloneIdRef: React.MutableRefObject<string | null>;
+  setIsCloning: (cloning: boolean) => void;
+  setClonePhase: (phase: string) => void;
+  setClonePercent: (percent: number | undefined) => void;
+  setView: (view: ViewState) => void;
+  setDestinationPath: (path: string) => void;
+}
+
+/** Submits `POST /clone` and handles outside-$HOME destination refusals inline. */
+function useCloneSubmission({
+  selectedRepo,
+  destinationPath,
+  projectName,
+  activeCloneIdRef,
+  setIsCloning,
+  setClonePhase,
+  setClonePercent,
+  setView,
+  setDestinationPath,
+}: CloneSubmissionDeps) {
+  const [destinationRefusal, setDestinationRefusal] = useState<CloneDestinationRefusal | null>(
+    null,
+  );
+  const [allowingLocation, setAllowingLocation] = useState(false);
+
+  const handleClone = async () => {
+    if (!selectedRepo || !destinationPath || !projectName) return;
+    setDestinationRefusal(null);
+    setIsCloning(true);
+    setClonePhase('');
+    setClonePercent(undefined);
+    setView('cloning');
+
+    // Chosen here, so events that arrive before the response still match.
+    const cloneId = crypto.randomUUID();
+    activeCloneIdRef.current = cloneId;
+    const result = await api.cloneRepo(
+      selectedRepo.clone_url,
+      destinationPath,
+      projectName,
+      cloneId,
+    );
+    if (result.isErr()) {
+      activeCloneIdRef.current = null;
+      const outsideHome = 'code' in result.error && result.error.code === 'outside-home';
+      if (outsideHome) {
+        setDestinationRefusal({
+          path: destinationPath,
+          message: result.error.message,
+          outsideHome: true,
+        });
+      } else {
+        toastError(result.error, 'cloneRepo');
+      }
+      setIsCloning(false);
+      setView('clone-config');
+    }
+    // Success and failure arrive as the clone's last `clone:progress` event.
+  };
+
+  const handleAllowLocation = async () => {
+    if (!destinationRefusal || allowingLocation) return;
+    setAllowingLocation(true);
+    const result = await api.addAllowedBrowseRoot(destinationRefusal.path);
+    setAllowingLocation(false);
+    if (result.isErr()) {
+      setDestinationRefusal({
+        path: destinationRefusal.path,
+        message: result.error.message,
+        outsideHome: false,
+      });
+      return;
+    }
+    setDestinationRefusal(null);
+    await handleClone();
+  };
+
+  return {
+    destinationRefusal,
+    allowingLocation,
+    handleClone,
+    allowLocation: () => void handleAllowLocation(),
+    changeDestination: (path: string) => {
+      setDestinationPath(path);
+      setDestinationRefusal(null);
+    },
+    backToRepos: () => {
+      setDestinationRefusal(null);
+      setView('repos');
+    },
+  };
+}
+
 export function CloneRepoView({ onCloningChange, initialValues }: CloneRepoViewProps = {}) {
   const { t } = useTranslation();
   const now = useMinuteTick();
@@ -72,14 +169,6 @@ export function CloneRepoView({ onCloningChange, initialValues }: CloneRepoViewP
     name: string | null;
   } | null>(null);
   const [tokenSource, setTokenSource] = useState<'profile' | 'cli' | null>(null);
-
-  // Device flow state
-  const [_deviceCode, setDeviceCode] = useState('');
-  const [userCode, setUserCode] = useState('');
-  const [verificationUri, setVerificationUri] = useState('');
-  const [_pollInterval, setPollInterval] = useState(5);
-  const [codeCopied, copyCode] = useCopyToClipboard();
-  const pollTimerRef = useRef<ReturnType<typeof setInterval> | null>(null);
 
   // Repos state
   const repoList = useRepoListState();
@@ -167,93 +256,19 @@ export function CloneRepoView({ onCloningChange, initialValues }: CloneRepoViewP
   };
   const { handleSearchKeyDown } = useRepoFeed(view, repoList, selectRepo);
 
-  // Cleanup poll timer on unmount
-  useEffect(() => {
-    return () => {
-      if (pollTimerRef.current) clearInterval(pollTimerRef.current);
-    };
-  }, []);
+  const deviceFlow = useDeviceFlow({ t, loadGhUser, setView });
 
-  // ── Start Device Flow ──────────────────────────
-
-  const startDeviceFlow = async () => {
-    const result = await api.githubStartDevice();
-    if (result.isErr()) {
-      toastError(result.error, 'cloneRepo');
-      return;
-    }
-
-    const data = result.value;
-    setDeviceCode(data.device_code);
-    setUserCode(data.user_code);
-    setVerificationUri(data.verification_uri);
-    setPollInterval(data.interval);
-    setView('device-flow');
-
-    // Start polling
-    startPolling(data.device_code, data.interval);
-  };
-
-  const startPolling = (code: string, interval: number) => {
-    if (pollTimerRef.current) clearInterval(pollTimerRef.current);
-
-    pollTimerRef.current = setInterval(
-      async () => {
-        const result = await api.githubPoll(code);
-        if (result.isErr()) return;
-
-        const data = result.value;
-        if (data.status === 'success') {
-          if (pollTimerRef.current) clearInterval(pollTimerRef.current);
-          await loadGhUser();
-          setView('repos');
-          toast.success(t('github.connected', { login: '' }));
-        } else if (data.status === 'expired' || data.status === 'denied') {
-          if (pollTimerRef.current) clearInterval(pollTimerRef.current);
-          toast.error(
-            data.status === 'expired'
-              ? t('github.deviceFlow.expired')
-              : t('github.deviceFlow.denied'),
-          );
-          setView('connect');
-        } else if (data.interval) {
-          // slow_down: increase interval
-          if (pollTimerRef.current) clearInterval(pollTimerRef.current);
-          startPolling(code, data.interval);
-        }
-      },
-      (interval + 1) * 1000,
-    );
-  };
-
-  // ── Clone repo ─────────────────────────────────
-
-  const handleClone = async () => {
-    if (!selectedRepo || !destinationPath || !projectName) return;
-    setIsCloning(true);
-    setClonePhase('');
-    setClonePercent(undefined);
-    setView('cloning');
-
-    // Chosen here, so events that arrive before the response still match.
-    const cloneId = crypto.randomUUID();
-    activeCloneIdRef.current = cloneId;
-    const result = await api.cloneRepo(
-      selectedRepo.clone_url,
-      destinationPath,
-      projectName,
-      cloneId,
-    );
-    if (result.isErr()) {
-      activeCloneIdRef.current = null;
-      toastError(result.error, 'cloneRepo');
-      setIsCloning(false);
-      setView('clone-config');
-    }
-    // Success and failure arrive as the clone's last `clone:progress` event.
-  };
-
-  // ── Disconnect ─────────────────────────────────
+  const submission = useCloneSubmission({
+    selectedRepo,
+    destinationPath,
+    projectName,
+    activeCloneIdRef,
+    setIsCloning,
+    setClonePhase,
+    setClonePercent,
+    setView,
+    setDestinationPath,
+  });
 
   const disconnect = async () => {
     await api.githubDisconnect();
@@ -286,7 +301,7 @@ export function CloneRepoView({ onCloningChange, initialValues }: CloneRepoViewP
   if (view === 'connect') {
     return (
       <ConnectGithubView
-        onConnect={startDeviceFlow}
+        onConnect={deviceFlow.startDeviceFlow}
         onUseToken={() => navigate(buildPath('/preferences/github'))}
       />
     );
@@ -296,14 +311,11 @@ export function CloneRepoView({ onCloningChange, initialValues }: CloneRepoViewP
   if (view === 'device-flow') {
     return (
       <DeviceFlowView
-        userCode={userCode}
-        verificationUri={verificationUri}
-        codeCopied={codeCopied}
-        onCopyCode={() => copyCode(userCode)}
-        onCancel={() => {
-          if (pollTimerRef.current) clearInterval(pollTimerRef.current);
-          setView('connect');
-        }}
+        userCode={deviceFlow.userCode}
+        verificationUri={deviceFlow.verificationUri}
+        codeCopied={deviceFlow.codeCopied}
+        onCopyCode={deviceFlow.copyCode}
+        onCancel={deviceFlow.cancel}
       />
     );
   }
@@ -339,11 +351,14 @@ export function CloneRepoView({ onCloningChange, initialValues }: CloneRepoViewP
         projectName={projectName}
         onProjectNameChange={setProjectName}
         destinationPath={destinationPath}
-        onDestinationPathChange={setDestinationPath}
+        onDestinationPathChange={submission.changeDestination}
+        destinationRefusal={submission.destinationRefusal}
+        allowingLocation={submission.allowingLocation}
+        onAllowLocation={submission.allowLocation}
         folderPickerOpen={folderPickerOpen}
         onFolderPickerOpenChange={setFolderPickerOpen}
-        onBack={() => setView('repos')}
-        onClone={handleClone}
+        onBack={submission.backToRepos}
+        onClone={submission.handleClone}
       />
     );
   }

@@ -2276,7 +2276,7 @@
       "PROCESS_ERROR": "{{message}}",
       "BAD_REQUEST": "{{message}}",
       "CONFLICT": "{{message}}",
-      "FORBIDDEN": "Cannot access this repository. Check your GitHub credentials."
+      "FORBIDDEN": "{{message}}"
     },
     "createThread": {
       "INTERNAL": "Failed to create the thread. The server may be experiencing issues.",

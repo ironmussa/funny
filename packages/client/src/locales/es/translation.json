@@ -2270,7 +2270,7 @@
       "PROCESS_ERROR": "{{message}}",
       "BAD_REQUEST": "{{message}}",
       "CONFLICT": "{{message}}",
-      "FORBIDDEN": "No se puede acceder a este repositorio. Revisa tus credenciales de GitHub."
+      "FORBIDDEN": "{{message}}"
     },
     "createThread": {
       "INTERNAL": "Error al crear el hilo. El servidor puede estar experimentando problemas.",

@@ -362,6 +362,9 @@ export interface WSThreadUpdatedData {
   worktreePath?: string | null;
   mode?: string;
   mergedAt?: string;
+  /** A follow-up switched the thread's agent provider or model. */
+  provider?: string;
+  model?: string;
 }
 
 export interface WSThreadDeletedData {

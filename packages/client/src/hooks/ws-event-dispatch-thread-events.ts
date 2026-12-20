@@ -1,4 +1,4 @@
-import type { WSThreadDeletedData } from '@funny/shared';
+import type { AgentModel, Thread, WSThreadDeletedData } from '@funny/shared';
 import { startTransition } from 'react';
 
 import { applyJobEvent, applyWatcherEvent } from '@/data/background/loaders';
@@ -139,6 +139,24 @@ export function handleThreadUpdated(threadId: string, data: any): void {
   if (data.permissionMode) {
     patchPermissionMode(threadId, data.permissionMode);
   }
+  if (data.provider || data.model) {
+    patchAgentSelection(threadId, data);
+  }
+}
+
+/** A follow-up switched provider or model: the row and the loaded payload take it. */
+function patchAgentSelection(threadId: string, data: { provider?: string; model?: string }): void {
+  const apply = <T extends Thread>(thread: T): T => {
+    const next = { ...thread };
+    if (data.provider) next.provider = data.provider;
+    if (data.model) {
+      // SAFETY: the runner persisted this model after the send route validated it.
+      next.model = data.model as AgentModel;
+    }
+    return next;
+  };
+  patchThreadRow(threadId, apply);
+  useThreadStore.setState((state) => threadMutations.applyThreadDataPatch(state, threadId, apply));
 }
 
 /**

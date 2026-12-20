@@ -66,6 +66,7 @@ import {
   extractShellEscapeCommand,
   formatShellEscapeOutput,
 } from './shell-escape.js';
+import { applyThreadSettingChanges } from './thread-setting-changes.js';
 
 export { approveToolCall, respondPermissionRequest } from './messaging-approvals.js';
 
@@ -449,51 +450,6 @@ async function findComposerResource(
   return resolved.value.resources.find(
     (r) => r.name === query.name && (r.kind === 'skill' || r.kind === 'slash-command'),
   );
-}
-
-/** True when the caller supplied a value that differs from the stored one. */
-function isChanged(next: string | undefined, current: string | null | undefined): boolean {
-  return !!(next && next !== current);
-}
-
-/** Collect permission mode, model, provider, and baseBranch changes. */
-function collectThreadSettingUpdates(
-  params: SendMessageParams,
-  thread: SendThread,
-): RuntimeThreadUpdate {
-  const updates: RuntimeThreadUpdate = {};
-  const modelChanged = isChanged(params.model, thread.model);
-  const providerChanged = isChanged(params.provider, thread.provider);
-
-  if (isChanged(params.permissionMode, thread.permissionMode)) {
-    updates.permissionMode = params.permissionMode;
-  }
-  if (modelChanged) {
-    updates.model = params.model;
-  }
-  if (providerChanged) {
-    updates.provider = params.provider;
-  }
-  if (isChanged(params.baseBranch, thread.baseBranch)) {
-    updates.baseBranch = params.baseBranch;
-  }
-  // Clear sessionId when model or provider changes — the old session is incompatible
-  if ((modelChanged || providerChanged) && thread.sessionId) {
-    updates.sessionId = null;
-    updates.contextRecoveryReason = providerChanged ? 'provider_changed' : 'model_changed';
-  }
-  return updates;
-}
-
-/** Persist permission mode, model, provider, and baseBranch if they changed. */
-async function applyThreadSettingChanges(
-  params: SendMessageParams,
-  thread: SendThread,
-): Promise<void> {
-  const updates = collectThreadSettingUpdates(params, thread);
-  if (Object.keys(updates).length > 0) {
-    await tm.updateThread(params.threadId, updates);
-  }
 }
 
 /**

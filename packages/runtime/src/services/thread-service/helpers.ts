@@ -80,6 +80,18 @@ export function emitThreadUpdated(
   wsBroker.emitToUser(userId, { type: 'thread:updated', threadId, data });
 }
 
+/**
+ * A follow-up switched the thread's provider or model: the browser's row
+ * (prompt selector, the context ring's account header) follows it.
+ */
+export function emitAgentSelection(
+  userId: string,
+  threadId: string,
+  { provider, model }: RuntimeThreadUpdate,
+): void {
+  if (provider || model) emitThreadUpdated(userId, threadId, { provider, model });
+}
+
 export function emitAgentFailed(userId: string, threadId: string): void {
   const event: WSEvent = {
     type: 'agent:status' as const,

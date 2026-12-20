@@ -238,6 +238,29 @@ describe('ws-event-dispatch — thread/git/terminal events', () => {
     expect(useThreadStore.getState().activeThread?.permissionMode).toBe('plan');
   });
 
+  // Regression: after a follow-up switched provider and model, the context
+  // ring's account header still named the previous provider.
+  test('thread:updated patches provider and model on the row and the payload', () => {
+    useThreadStore.setState(
+      withThreadIndex({
+        threadsById: { t1: buildThread({ provider: 'antigravity' as any, model: 'x' as any }) },
+        threadDataById: { t1: buildThreadWithMessages({ provider: 'antigravity' as any }) },
+        selectedThreadId: 't1',
+        activeThread: buildThreadWithMessages({ provider: 'antigravity' as any }),
+      }),
+    );
+
+    captureHandlers()['thread:updated']({
+      threadId: 't1',
+      data: { provider: 'claude', model: 'opus' },
+    });
+
+    expect(readThreadIndex().threadsById.t1.provider).toBe('claude');
+    expect(readThreadIndex().threadsById.t1.model).toBe('opus');
+    expect(useThreadStore.getState().threadDataById.t1.provider).toBe('claude');
+    expect(useThreadStore.getState().activeThread?.provider).toBe('claude');
+  });
+
   // Regression: a local thread's agent checked out another branch; the thread
   // showed it, but the review pane kept the project's old branch (it reads the
   // project's branch listing, which nothing refetched).

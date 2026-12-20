@@ -1444,6 +1444,13 @@ describe('sendMessage — queue and interactive tool flows', () => {
         contextRecoveryReason: 'provider_changed',
       }),
     );
+    // Regression: the browser kept the old provider (the context ring's
+    // account header said the previous provider after a switch).
+    expect(wsBroker.emitToUser).toHaveBeenCalledWith('u-1', {
+      type: 'thread:updated',
+      threadId: 't-completed',
+      data: { provider: 'codex' },
+    });
   });
 
   test('clears sessionId when model changes mid-thread', async () => {

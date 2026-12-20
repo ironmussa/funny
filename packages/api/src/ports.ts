@@ -53,7 +53,6 @@ import type {
   ArtifactAnswersMarkdown,
   ArtifactDetail,
   ArtifactInfo,
-  BoardArtifact,
   CreatedArtifact,
   CreatedArtifactLink,
   CreateFormArtifactBody,
@@ -165,6 +164,11 @@ import type {
   ToolCallOutputResponse,
 } from '@funny/shared/contracts/threads';
 import type { UiStatePatchBody, UiStateResponse } from '@funny/shared/contracts/ui-state';
+import type {
+  WalkthroughDocument,
+  WalkthroughProgress,
+  WalkthroughRecord,
+} from '@funny/shared/contracts/walkthrough';
 import type {
   EnrollmentInfo,
   ProjectRunnerSettingsResponse,
@@ -473,11 +477,6 @@ export interface ArtifactsPort {
   /** 404 when the link is not the artifact's or is already revoked. */
   revokeLink(userId: string, id: string, linkId: string): PortResult<Ok>;
   answersMarkdown(userId: string, id: string, linkId: string): PortResult<ArtifactAnswersMarkdown>;
-  /**
-   * A board's current version (board-artifacts): for its owner, or anyone who
-   * can view its thread while the thread exists; 404 for anyone else.
-   */
-  board(userId: string, id: string): PortResult<BoardArtifact>;
 }
 
 /** The caller of a runner operation: an instance admin reaches every runner. */
@@ -935,6 +934,21 @@ export interface StorageCleanupPort {
   ): PortResult<ProjectWorktreeCleanup>;
 }
 
+export interface WalkthroughsPort {
+  getForThread(userId: string, threadId: string): PortResult<WalkthroughRecord | null>;
+  save(
+    userId: string,
+    threadId: string,
+    document: WalkthroughDocument,
+  ): PortResult<WalkthroughRecord>;
+  updateProgress(
+    userId: string,
+    threadId: string,
+    progress: WalkthroughProgress,
+  ): PortResult<WalkthroughRecord>;
+  remove(userId: string, threadId: string): PortResult<{ ok: true }>;
+}
+
 export interface ApiPorts {
   automations: AutomationsPort;
   pipelines: PipelinesPort;
@@ -955,6 +969,7 @@ export interface ApiPorts {
   personalTokens: PersonalTokensPort;
   uiState: UiStatePort;
   artifacts: ArtifactsPort;
+  walkthroughs: WalkthroughsPort;
   projectRunners: ProjectRunnersPort;
   factory: FactoryPort;
   projectSecrets: ProjectSecretsPort;

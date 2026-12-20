@@ -31,6 +31,7 @@ import { storageCleanupRouter } from './routers/storage-cleanup.js';
 import { threadMessagesRouter } from './routers/thread-messages.js';
 import { threadsRouter } from './routers/threads.js';
 import { uiStateRouter } from './routers/ui-state.js';
+import { walkthroughsRouter } from './routers/walkthroughs.js';
 import { router } from './trpc.js';
 
 export const appRouter = router({
@@ -57,6 +58,7 @@ export const appRouter = router({
   projectSecrets: projectSecretsRouter,
   secretRequests: secretRequestsRouter,
   artifacts: artifactsRouter,
+  walkthroughs: walkthroughsRouter,
   storageCleanup: storageCleanupRouter,
 });
 
@@ -87,6 +89,7 @@ export type {
   PersonalTokensPort,
   UiStatePort,
   ArtifactsPort,
+  WalkthroughsPort,
   PipelinesPort,
   ProfilePort,
   ProjectCommand,

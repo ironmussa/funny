@@ -38,6 +38,7 @@ import { ISSUE_DATA_HANDLERS } from './data-message-handlers-issues.js';
 import { SECRET_REQUEST_DATA_HANDLERS } from './data-message-handlers-secret-requests.js';
 import { SPAWN_THREAD_DATA_HANDLERS } from './data-message-handlers-spawn-thread.js';
 import { THREAD_TOOL_DATA_HANDLERS } from './data-message-handlers-thread-tools.js';
+import { WALKTHROUGH_DATA_HANDLERS } from './data-message-handlers-walkthroughs.js';
 import { WATCHER_JOB_DATA_HANDLERS } from './data-message-handlers-watchers-jobs.js';
 import { forgetThreadOwnership } from './data-ownership.js';
 import {
@@ -712,6 +713,7 @@ const DATA_MESSAGE_HANDLERS = {
   ...AUTOMATION_DATA_HANDLERS,
   ...SECRET_REQUEST_DATA_HANDLERS,
   ...ARTIFACT_DATA_HANDLERS,
+  ...WALKTHROUGH_DATA_HANDLERS,
   'data:get_minimax_api_key': async ({ ownerId }) => {
     const { getProviderKey } = await import('./profile-service.js');
     const key = await getProviderKey(ownerId, 'minimax');

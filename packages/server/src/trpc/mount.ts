@@ -35,6 +35,7 @@ import { threadAccessPort } from './ports/thread-access.js';
 import { threadMessagesPort } from './ports/thread-messages.js';
 import { createThreadsPort } from './ports/threads.js';
 import { uiStatePort } from './ports/ui-state.js';
+import { walkthroughsPort } from './ports/walkthroughs.js';
 
 /**
  * The server's ports for one request: writes broadcast through the request's
@@ -65,6 +66,7 @@ function serverPorts(c: Context<ServerEnv>): ApiPorts {
     personalTokens: personalTokensPort,
     uiState: uiStatePort,
     artifacts: artifactsPort,
+    walkthroughs: walkthroughsPort,
     projectRunners: createProjectRunnersPort({
       requests: c.env?.runnerRequests,
       presence: c.env?.runnerPresence,

@@ -343,12 +343,6 @@ export interface WSThreadCreatedData {
   source?: string;
 }
 
-/** A board got a new version (board-artifacts); readers refetch it. */
-export interface WSBoardUpdatedData {
-  artifactId: string;
-  version: number;
-}
-
 export interface WSCommentDeletedData {
   commentId: string;
 }
@@ -499,7 +493,6 @@ export type WSEvent =
   | { type: 'thread:deleted'; threadId: string; data: WSThreadDeletedData }
   | { type: 'thread:stage-changed'; threadId: string; data: WSThreadStageChangedData }
   | { type: 'thread:comment_deleted'; threadId: string; data: WSCommentDeletedData }
-  | { type: 'artifact:board_updated'; threadId: string; data: WSBoardUpdatedData }
   | { type: 'thread:updated'; threadId: string; data: WSThreadUpdatedData }
   | { type: 'thread:queue_update'; threadId: string; data: WSQueueUpdateData }
   | { type: 'workflow:step'; threadId: string; data: WSWorkflowStepData }
@@ -573,7 +566,14 @@ export type WSEvent =
     }
   | { type: 'browser-session:navigated'; threadId: ''; data: WSBrowserSessionNavigatedData }
   | { type: 'browser-session:audio'; threadId: ''; data: WSBrowserSessionAudioData }
-  | { type: 'browser-session:download'; threadId: ''; data: WSBrowserSessionDownloadData };
+  | { type: 'browser-session:download'; threadId: ''; data: WSBrowserSessionDownloadData }
+  | { type: 'walkthrough:updated'; threadId: string; data: WSWalkthroughUpdatedData };
+
+export interface WSWalkthroughUpdatedData {
+  walkthroughId: string | null;
+  version?: number;
+  title?: string;
+}
 
 export interface WSOrgMemberData {
   organizationId: string;

@@ -3542,6 +3542,30 @@ const migrations: Migration[] = [
       `);
     },
   },
+  {
+    // Native PR / code review walkthroughs, one active walkthrough per thread.
+    name: '194_review_walkthroughs',
+    async up() {
+      await ctx().exec(sql`
+        CREATE TABLE IF NOT EXISTS review_walkthroughs (
+          id TEXT PRIMARY KEY,
+          thread_id TEXT NOT NULL UNIQUE REFERENCES threads(id) ON DELETE CASCADE,
+          project_id TEXT,
+          user_id TEXT NOT NULL,
+          title TEXT NOT NULL,
+          version INTEGER NOT NULL DEFAULT 1,
+          document TEXT NOT NULL,
+          progress TEXT NOT NULL DEFAULT '{"checkedStepIds":[],"checkedFiles":[]}',
+          created_at TEXT NOT NULL,
+          updated_at TEXT NOT NULL
+        )
+      `);
+      await ctx().exec(sql`
+        CREATE INDEX IF NOT EXISTS idx_review_walkthroughs_user
+        ON review_walkthroughs (user_id, updated_at)
+      `);
+    },
+  },
 ];
 
 /**

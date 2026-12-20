@@ -64,7 +64,7 @@ interface Props {
   effectiveThreadId: string | undefined;
   projectModeId: string | null;
   remoteProjectId?: string | null;
-  githubAvatarBySha: Map<string, string>;
+  githubAvatarBySha: ReadonlyMap<string, string>;
   onClose: () => void;
   onAfterAction: () => void;
 }
@@ -328,7 +328,7 @@ interface CommitMetaRowProps {
   selectedCommit: LogEntry;
   selectedHash: string | null;
   fileCount: number;
-  githubAvatarBySha: Map<string, string>;
+  githubAvatarBySha: ReadonlyMap<string, string>;
   actions: CommitActions;
   onClose: () => void;
 }

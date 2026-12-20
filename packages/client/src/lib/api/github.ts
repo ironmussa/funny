@@ -186,6 +186,8 @@ export const githubApi = {
     const p = githubListQuery(projectId, params);
     return request<{
       authors: Array<{ sha: string; login: string | null; avatar_url: string }>;
+      /** Every commit of the page, with or without an author; absent from an older runner. */
+      shas?: string[];
     }>(`/github/commit-authors?${p.toString()}`);
   },
 

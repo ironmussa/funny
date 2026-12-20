@@ -1,6 +1,7 @@
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useMemo, useState } from 'react';
 
 import type { GraphEntry } from '@/components/commit-graph/graph-entry';
+import { useCommitAvatars } from '@/data/commit-avatars/hooks';
 import { api } from '@/lib/api';
 import type { GitRebaseReflogEventDTO } from '@/lib/api/git';
 import { createClientLogger } from '@/lib/client-logger';
@@ -73,53 +74,15 @@ export function useGithubBrowseBaseUrl(projectId: string | null | undefined): st
 }
 
 /**
- * GitHub avatar URL per commit SHA. Walks the GitHub commit-author endpoint,
- * anchored at the first uncovered SHA, to fill in avatar URLs; resets when the
- * git context changes.
+ * GitHub avatar URL per commit SHA of the graph's rows. The project keeps what
+ * it learned for the session, so another git context of the same project asks
+ * nothing again. Unpushed commits are not on GitHub: they are never asked about.
  */
-export function useGithubCommitAvatars(
+export function useGraphCommitAvatars(
   projectId: string | null | undefined,
   entries: GraphEntry[],
-  gitContextKey: string,
-): Map<string, string> {
-  const [githubAvatarBySha, setGithubAvatarBySha] = useState<Map<string, string>>(new Map());
-  const anchoredShasRef = useRef<Set<string>>(new Set());
-  const [prevGitContextKey, setPrevGitContextKey] = useState(gitContextKey);
-  if (prevGitContextKey !== gitContextKey) {
-    setPrevGitContextKey(gitContextKey);
-    setGithubAvatarBySha(new Map());
-  }
-  // Runs before the fetch effect below, so a new git context anchors afresh.
-  useEffect(() => {
-    anchoredShasRef.current = new Set();
-  }, [gitContextKey]);
-
-  useEffect(() => {
-    if (!projectId || entries.length === 0) return;
-    const firstMissing = entries.find(
-      (e) => !githubAvatarBySha.has(e.hash) && !anchoredShasRef.current.has(e.hash),
-    );
-    if (!firstMissing) return;
-    anchoredShasRef.current.add(firstMissing.hash);
-    let cancelled = false;
-    api
-      .githubCommitAuthors(projectId, {
-        sha: firstMissing.hash,
-        per_page: 100,
-      })
-      .then((result) => {
-        if (cancelled || result.isErr()) return;
-        const authors = result.value.authors;
-        if (authors.length === 0) return;
-        setGithubAvatarBySha((prev) => {
-          const next = new Map(prev);
-          for (const a of authors) if (a.avatar_url) next.set(a.sha, a.avatar_url);
-          return next;
-        });
-      });
-    return () => {
-      cancelled = true;
-    };
-  }, [projectId, entries, githubAvatarBySha]);
-  return githubAvatarBySha;
+  unpushed: ReadonlySet<string>,
+): ReadonlyMap<string, string> {
+  const hashes = useMemo(() => entries.map((entry) => entry.hash), [entries]);
+  return useCommitAvatars(projectId, hashes, unpushed);
 }

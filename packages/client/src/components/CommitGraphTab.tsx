@@ -21,7 +21,7 @@ import { useGraphGitContext } from '@/components/commit-graph/use-graph-git-cont
 import { useGraphHorizontalScroll } from '@/components/commit-graph/use-graph-horizontal-scroll';
 import {
   useGithubBrowseBaseUrl,
-  useGithubCommitAvatars,
+  useGraphCommitAvatars,
   useRebaseEvents,
 } from '@/components/commit-graph/use-graph-remote-data';
 import { useGraphView } from '@/components/commit-graph/use-graph-view';
@@ -158,7 +158,7 @@ export const CommitGraphTab = memo(function CommitGraphTab({ visible }: CommitGr
       remoteProjectId ? (branch: string) => startThreadOnBranch(remoteProjectId, branch) : null,
     [remoteProjectId, startThreadOnBranch],
   );
-  const githubAvatarBySha = useGithubCommitAvatars(remoteProjectId, entries, gitContextKey);
+  const githubAvatarBySha = useGraphCommitAvatars(remoteProjectId, entries, unpushed);
 
   const view = useGraphView({
     entries,

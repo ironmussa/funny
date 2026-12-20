@@ -124,7 +124,7 @@ export function GraphCommitList({
   rowHeightFor: (entry: GraphEntry) => number;
   selectedHash: string | null;
   onSelectHash: (hash: string | null) => void;
-  githubAvatarBySha: Map<string, string>;
+  githubAvatarBySha: ReadonlyMap<string, string>;
   avatarByEmail: Map<string, string>;
   unpushed: Set<string>;
   unpulled: Set<string>;

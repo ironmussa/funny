@@ -363,6 +363,7 @@
     "linkLoading": "Thread {{id}}"
   },
   "review": {
+    "currentBranchLabel": "Branch atual",
     "searchStashes": "Filtrar stashes…",
     "noMatchingStashes": "Nenhum stash corresponde à busca",
     "title": "Revisão",

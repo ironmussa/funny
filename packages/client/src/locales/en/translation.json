@@ -370,6 +370,7 @@
     "linkLoading": "Thread {{id}}"
   },
   "review": {
+    "currentBranchLabel": "Current branch",
     "searchStashes": "Filter stashes…",
     "noMatchingStashes": "No stash matches the search",
     "title": "Review",

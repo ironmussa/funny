@@ -1889,15 +1889,15 @@ mark.md-search-match[data-active='true'] {
      invalid, falls back to auto, and the list opens hidden under the tab strip. */
   --dv-overlay-z-index: 999;
 
-  /* Panel content + tab bar surfaces. Only the side docks (review, terminal)
-     show tabs, and their panels have the thread's background (`RIGHT_PANEL_SURFACE`
-     in App.tsx), so the tab bar and the active tab keep it too: the underline marks it. */
+  /* Panel content + tab bar surfaces. Panels keep the thread's background
+     (`RIGHT_PANEL_SURFACE` in App.tsx); the tab bar and its tabs take the
+     sidebar's gray, and the underline marks the active tab. */
   --dv-group-view-background-color: hsl(var(--background));
-  --dv-tabs-and-actions-container-background-color: hsl(var(--background));
-  --dv-activegroup-visiblepanel-tab-background-color: hsl(var(--background));
-  --dv-activegroup-hiddenpanel-tab-background-color: hsl(var(--background));
-  --dv-inactivegroup-visiblepanel-tab-background-color: hsl(var(--background));
-  --dv-inactivegroup-hiddenpanel-tab-background-color: hsl(var(--background));
+  --dv-tabs-and-actions-container-background-color: hsl(var(--sidebar-background));
+  --dv-activegroup-visiblepanel-tab-background-color: hsl(var(--sidebar-background));
+  --dv-activegroup-hiddenpanel-tab-background-color: hsl(var(--sidebar-background));
+  --dv-inactivegroup-visiblepanel-tab-background-color: hsl(var(--sidebar-background));
+  --dv-inactivegroup-hiddenpanel-tab-background-color: hsl(var(--sidebar-background));
 
   /* Tab labels */
   --dv-activegroup-visiblepanel-tab-color: hsl(var(--foreground));
@@ -1972,6 +1972,16 @@ mark.md-search-match[data-active='true'] {
   .dv-tabs-container
   > .dv-tab.dv-inactive-tab {
   border: none;
+}
+
+/* No vertical rule between the side panes (navigator, workbench) and the
+   center: the sidebar's gray already sets them apart. Horizontal rules (the
+   terminal's top edge) stay. */
+.dockview-theme-funny
+  .dv-split-view-container.dv-horizontal.dv-separator-border
+  > .dv-view-container
+  > .dv-view::before {
+  display: none;
 }
 
 /* No vertical rules between tabs — VS Code keeps the strip clean. */

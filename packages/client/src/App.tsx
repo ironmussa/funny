@@ -122,7 +122,7 @@ function SidebarPlaceholder() {
   return (
     <div
       style={{ '--sidebar-placeholder-width': `${w}px` }}
-      className="border-sidebar-border bg-sidebar w-[var(--sidebar-placeholder-width)] shrink-0 border-r"
+      className="bg-sidebar w-[var(--sidebar-placeholder-width)] shrink-0"
     />
   );
 }

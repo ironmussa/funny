@@ -15,6 +15,7 @@ import { agentTemplatesRouter } from './routers/agent-templates.js';
 import { artifactsRouter } from './routers/artifacts.js';
 import { automationsRouter } from './routers/automations.js';
 import { jobsRouter, watchersRouter } from './routers/background.js';
+import { codeToursRouter } from './routers/code-tours.js';
 import { designsRouter } from './routers/designs.js';
 import { factoryRouter } from './routers/factory.js';
 import { githubAppRouter } from './routers/github-app.js';
@@ -31,7 +32,6 @@ import { storageCleanupRouter } from './routers/storage-cleanup.js';
 import { threadMessagesRouter } from './routers/thread-messages.js';
 import { threadsRouter } from './routers/threads.js';
 import { uiStateRouter } from './routers/ui-state.js';
-import { walkthroughsRouter } from './routers/walkthroughs.js';
 import { router } from './trpc.js';
 
 export const appRouter = router({
@@ -58,7 +58,7 @@ export const appRouter = router({
   projectSecrets: projectSecretsRouter,
   secretRequests: secretRequestsRouter,
   artifacts: artifactsRouter,
-  walkthroughs: walkthroughsRouter,
+  codeTours: codeToursRouter,
   storageCleanup: storageCleanupRouter,
 });
 
@@ -89,7 +89,7 @@ export type {
   PersonalTokensPort,
   UiStatePort,
   ArtifactsPort,
-  WalkthroughsPort,
+  CodeToursPort,
   PipelinesPort,
   ProfilePort,
   ProjectCommand,

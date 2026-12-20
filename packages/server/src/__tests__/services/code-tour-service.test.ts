@@ -1,19 +1,19 @@
 import { afterAll, beforeAll, beforeEach, describe, expect, test } from 'bun:test';
 
-import type { WalkthroughDocument } from '@funny/shared/contracts/walkthrough';
+import type { CodeTourDocument } from '@funny/shared/contracts/code-tour';
 import { eq } from 'drizzle-orm';
 
 import { closeDatabase, db, initDatabase } from '../../db/index.js';
 import { autoMigrate } from '../../db/migrate.js';
-import { reviewWalkthroughs, threads } from '../../db/schema.js';
-import { createWalkthroughService } from '../../services/walkthroughs/service.js';
+import { codeTours, threads } from '../../db/schema.js';
+import { createCodeTourService } from '../../services/code-tours/service.js';
 
-const OWNER = 'user-walkthrough-owner';
-const OTHER = 'user-walkthrough-other';
-const THREAD_ID = 'thread-walkthrough-1';
-const RO_THREAD_ID = 'thread-walkthrough-ro';
+const OWNER = 'user-code-tour-owner';
+const OTHER = 'user-code-tour-other';
+const THREAD_ID = 'thread-code-tour-1';
+const RO_THREAD_ID = 'thread-code-tour-ro';
 
-const sampleDoc: WalkthroughDocument = {
+const sampleDoc: CodeTourDocument = {
   title: 'Auth refactor review',
   summary: 'Splits token verification from session loading.',
   risks: [],
@@ -33,10 +33,10 @@ const sampleDoc: WalkthroughDocument = {
   ],
 };
 
-describe('walkthroughService', () => {
+describe('codeTourService', () => {
   const emitted: Array<{ userId: string; type: string }> = [];
   const recordedEvents: Array<{ threadId: string; eventType: string }> = [];
-  const svc = createWalkthroughService({
+  const svc = createCodeTourService({
     canViewThread: async () => false,
     emit: (userId, event) => {
       emitted.push({ userId, type: event.type });
@@ -57,7 +57,7 @@ describe('walkthroughService', () => {
           id: THREAD_ID,
           projectId: null,
           userId: OWNER,
-          title: 'Walkthrough test thread',
+          title: 'CodeTour test thread',
           mode: 'local',
           status: 'idle',
           readOnly: 0,
@@ -82,7 +82,7 @@ describe('walkthroughService', () => {
   beforeEach(async () => {
     emitted.length = 0;
     recordedEvents.length = 0;
-    await db.delete(reviewWalkthroughs).where(eq(reviewWalkthroughs.threadId, THREAD_ID));
+    await db.delete(codeTours).where(eq(codeTours.threadId, THREAD_ID));
   });
 
   afterAll(async () => {
@@ -98,8 +98,8 @@ describe('walkthroughService', () => {
     expect(created.isOk()).toBe(true);
     const v1 = created._unsafeUnwrap();
     expect(v1.version).toBe(1);
-    expect(emitted.map((e) => e.type)).toEqual(['walkthrough:updated', 'thread:event']);
-    expect(recordedEvents).toEqual([{ threadId: THREAD_ID, eventType: 'walkthrough:updated' }]);
+    expect(emitted.map((e) => e.type)).toEqual(['code_tour:updated', 'thread:event']);
+    expect(recordedEvents).toEqual([{ threadId: THREAD_ID, eventType: 'code_tour:updated' }]);
 
     const prog = await svc.updateProgress(OWNER, THREAD_ID, {
       checkedStepIds: ['step-1', 'step-2'],

@@ -2146,8 +2146,8 @@ export const DATA_OPERATION_SAMPLES: { readonly [name: string]: DataOperationSam
       },
     ],
   },
-  'data:upsert_walkthrough': {
-    kind: 'upsertWalkthrough',
+  'data:upsert_code_tour': {
+    kind: 'upsertCodeTour',
     cases: [
       {
         body: { threadId: 't1', documentJson: '{"title":"PR Review","summary":"S","steps":[]}' },
@@ -2157,21 +2157,21 @@ export const DATA_OPERATION_SAMPLES: { readonly [name: string]: DataOperationSam
           documentJson: '{"title":"PR Review","summary":"S","steps":[]}',
         },
         request: {
-          type: 'data:upsert_walkthrough',
+          type: 'data:upsert_code_tour',
           threadId: 't1',
           documentJson: '{"title":"PR Review","summary":"S","steps":[]}',
         },
       },
     ],
   },
-  'data:get_walkthrough': {
-    kind: 'getWalkthrough',
+  'data:get_code_tour': {
+    kind: 'getCodeTour',
     cases: [
       {
         body: { threadId: 't1' },
         value: { threadId: 't1' },
         received: { threadId: 't1' },
-        request: { type: 'data:get_walkthrough', threadId: 't1' },
+        request: { type: 'data:get_code_tour', threadId: 't1' },
       },
     ],
   },

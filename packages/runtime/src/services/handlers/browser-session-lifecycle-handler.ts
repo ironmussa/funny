@@ -14,9 +14,9 @@
  */
 
 import { revokeArtifactCommand } from '../agent-artifact-command.js';
+import { revokeCodeTourCommand } from '../agent-code-tour-command.js';
 import { revokeAgentMcpHttp } from '../agent-mcp-http.js';
 import { isAgentRunning } from '../agent-runner-control.js';
-import { revokeWalkthroughCommand } from '../agent-walkthrough-command.js';
 import { browserSessionManager } from '../browser-session-manager.js';
 import type { ThreadDeletedEvent, ThreadStageChangedEvent } from '../thread-event-bus.js';
 import type { EventHandler } from './types.js';
@@ -28,7 +28,7 @@ export const browserSessionThreadDeletedHandler: EventHandler<'thread:deleted'> 
   action(event: ThreadDeletedEvent) {
     revokeAgentMcpHttp(event.threadId);
     revokeArtifactCommand(event.threadId);
-    revokeWalkthroughCommand(event.threadId);
+    revokeCodeTourCommand(event.threadId);
     return browserSessionManager.closeForThread(event.userId, event.threadId);
   },
 };

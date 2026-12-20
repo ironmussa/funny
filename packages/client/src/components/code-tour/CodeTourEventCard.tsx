@@ -1,19 +1,19 @@
-import type { WalkthroughUpdatedEventData } from '@funny/shared/contracts/walkthrough';
+import type { CodeTourUpdatedEventData } from '@funny/shared/contracts/code-tour';
 import { AlertTriangle, BookOpenCheck, FileCode2, ListChecks } from 'lucide-react';
 
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { openTool } from '@/components/workbench/workbench-controller';
 
-interface WalkthroughEventCardProps {
-  data: WalkthroughUpdatedEventData;
+interface CodeTourEventCardProps {
+  data: CodeTourUpdatedEventData;
 }
 
-export function WalkthroughEventCard({ data }: WalkthroughEventCardProps) {
+export function CodeTourEventCard({ data }: CodeTourEventCardProps) {
   return (
     <div
       className="border-border bg-card my-2 flex flex-wrap items-center justify-between gap-3 rounded-lg border px-3.5 py-2.5 shadow-xs"
-      data-testid="walkthrough-event-card"
+      data-testid="code-tour-event-card"
     >
       <div className="flex min-w-0 items-start gap-2.5">
         <div className="bg-primary/10 text-primary mt-0.5 flex h-7 w-7 shrink-0 items-center justify-center rounded-md">
@@ -49,10 +49,10 @@ export function WalkthroughEventCard({ data }: WalkthroughEventCardProps) {
         type="button"
         size="xs"
         variant="secondary"
-        onClick={() => openTool('walkthrough')}
-        data-testid="walkthrough-event-open"
+        onClick={() => openTool('code-tour')}
+        data-testid="code-tour-event-open"
       >
-        Open Walkthrough
+        Open Code Tour
       </Button>
     </div>
   );

@@ -1,13 +1,13 @@
 ---
-name: review-walkthrough
-description: Build and publish a structured, interactive PR / Code Review Walkthrough in funny with guided steps, real file:line references, risks/callouts, Mermaid diagrams, and clickable SVG flow graphs.
+name: code-tour
+description: Build and publish a structured, interactive PR / Code Code Tour in funny with guided steps, real file:line references, risks/callouts, Mermaid diagrams, and clickable SVG flow graphs.
 ---
 
-Create or update the active thread's **Review Walkthrough** in funny so the reviewer can walk through the changes step by step with inline diffs, direct jumps to `Changes`, interactive diagrams, and persisted review progress.
+Create or update the active thread's **Code Tour** in funny so the reviewer can walk through the changes step by step with inline diffs, direct jumps to `Changes`, interactive diagrams, and persisted review progress.
 
-This works inside any writable funny thread where `$FUNNY_WALKTHROUGH` is set.
+This works inside any writable funny thread where `$FUNNY_CODE_TOUR` is set.
 
-## How to build a high-signal walkthrough
+## How to build a high-signal codeTour
 
 1. **Inspect the actual diff first** (`git status`, `git diff --stat`, `git diff`, or `gh pr diff <number>`). Never invent file paths or line numbers — verify exact repository-relative paths and 1-indexed line numbers in the current working tree.
 2. **Order steps for a human reviewer**, not alphabetically:
@@ -22,10 +22,10 @@ This works inside any writable funny thread where `$FUNNY_WALKTHROUGH` is set.
 5. **Write the JSON document** and publish it with:
 
 ```sh
-"$FUNNY_WALKTHROUGH" save <path-to-walkthrough.json>
+"$FUNNY_CODE_TOUR" save <path-to-code-tour.json>
 ```
 
-You can also pipe JSON on stdin via `"$FUNNY_WALKTHROUGH" save -`. Delete any temporary JSON file after publishing so the working tree stays clean.
+You can also pipe JSON on stdin via `"$FUNNY_CODE_TOUR" save -`. Delete any temporary JSON file after publishing so the working tree stays clean.
 
 ## JSON schema
 
@@ -99,8 +99,8 @@ Allowed values:
 - `edge.style`: `"solid" | "dashed"`
 - `direction`: `"LR" | "TD"`
 
-To check current reviewer progress on an existing walkthrough:
+To check current reviewer progress on an existing codeTour:
 
 ```sh
-"$FUNNY_WALKTHROUGH" show
+"$FUNNY_CODE_TOUR" show
 ```

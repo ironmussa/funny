@@ -9,7 +9,7 @@ import type { AgentProvider } from '@funny/shared';
 import type { SecretValue } from '@funny/shared/project-secrets';
 
 import { grantArtifactCommand } from '../agent-artifact-command.js';
-import { grantWalkthroughCommand } from '../agent-walkthrough-command.js';
+import { grantCodeTourCommand } from '../agent-code-tour-command.js';
 import { prepareAgentGithub } from '../sandbox-github-auth.js';
 import type { RuntimeThreadRecord } from '../server-interfaces.js';
 import { canUseArtifactCommand, receivesProjectSecrets } from '../thread-context.js';
@@ -97,7 +97,7 @@ export interface LaunchInputsSources {
     userId: string;
   }) => ReturnType<typeof takeSecretFiles>;
   grantArtifactCommand: typeof grantArtifactCommand;
-  grantWalkthroughCommand: typeof grantWalkthroughCommand;
+  grantCodeTourCommand: typeof grantCodeTourCommand;
 }
 
 const DEFAULT_SOURCES: LaunchInputsSources = {
@@ -111,7 +111,7 @@ const DEFAULT_SOURCES: LaunchInputsSources = {
   loadFactoryGitConfig,
   takeSecretFiles: (input) => takeSecretFiles(input),
   grantArtifactCommand,
-  grantWalkthroughCommand,
+  grantCodeTourCommand,
 };
 
 /** The `funny-artifact` variables of a thread that gets the command, else none. */
@@ -192,7 +192,7 @@ export function createLaunchInputsLoader(
       if (userId && !readOnly) {
         baseEnv = {
           ...baseEnv,
-          ...(await sources.grantWalkthroughCommand({ threadId, userId })),
+          ...(await sources.grantCodeTourCommand({ threadId, userId })),
         };
       }
       // Written to disk only for a thread that gets it.

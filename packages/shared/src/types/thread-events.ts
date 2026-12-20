@@ -37,8 +37,8 @@ export type ThreadEventType =
   | 'sandbox:error'
   // The worktree a new worktree thread was given, as its creation ended.
   | 'worktree:created'
-  // A review walkthrough created or updated for this thread.
-  | 'walkthrough:updated';
+  // A code tour created or updated for this thread.
+  | 'code_tour:updated';
 
 /**
  * The prefix of the runner's durable agent events (`agent:tool_output`,

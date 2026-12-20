@@ -3543,11 +3543,11 @@ const migrations: Migration[] = [
     },
   },
   {
-    // Native PR / code review walkthroughs, one active walkthrough per thread.
-    name: '194_review_walkthroughs',
+    // Native PR / code code tours, one active codeTour per thread.
+    name: '194_code_tours',
     async up() {
       await ctx().exec(sql`
-        CREATE TABLE IF NOT EXISTS review_walkthroughs (
+        CREATE TABLE IF NOT EXISTS code_tours (
           id TEXT PRIMARY KEY,
           thread_id TEXT NOT NULL UNIQUE REFERENCES threads(id) ON DELETE CASCADE,
           project_id TEXT,
@@ -3561,8 +3561,8 @@ const migrations: Migration[] = [
         )
       `);
       await ctx().exec(sql`
-        CREATE INDEX IF NOT EXISTS idx_review_walkthroughs_user
-        ON review_walkthroughs (user_id, updated_at)
+        CREATE INDEX IF NOT EXISTS idx_code_tours_user
+        ON code_tours (user_id, updated_at)
       `);
     },
   },

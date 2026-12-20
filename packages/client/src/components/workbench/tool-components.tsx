@@ -22,9 +22,9 @@ const reviewPanel = (
 
 const TOOL_COMPONENTS: Readonly<Record<Exclude<ToolId, 'tests' | 'terminal'>, ToolComponent>> = {
   changes: reviewPanel('ChangesPanel'),
-  walkthrough: lazy(() =>
-    import('@/components/walkthrough/WalkthroughPane').then((m) => ({
-      default: m.WalkthroughPane,
+  'code-tour': lazy(() =>
+    import('@/components/code-tour/CodeTourPane').then((m) => ({
+      default: m.CodeTourPane,
     })),
   ),
   history: reviewPanel('GraphPanel'),

@@ -3366,7 +3366,7 @@
   "workbench": {
     "tools": {
       "changes": "Cambios",
-      "walkthrough": "Recorrido",
+      "codeTour": "Code Tour",
       "history": "Historial",
       "stash": "Stash",
       "worktrees": "Worktrees",

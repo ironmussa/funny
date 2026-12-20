@@ -2,7 +2,7 @@ import { toast } from '@/components/ui/toast';
 import { openTool } from '@/components/workbench/workbench-controller';
 import { api } from '@/lib/api';
 
-interface RequestWalkthroughOptions {
+interface RequestCodeTourOptions {
   threadId: string;
   prNumber?: number;
   prTitle?: string;
@@ -12,11 +12,9 @@ interface RequestWalkthroughOptions {
 
 /**
  * Ask the active thread's agent to inspect the diff and publish a structured
- * Review Walkthrough via `$FUNNY_WALKTHROUGH save`.
+ * Code Tour via `$FUNNY_CODE_TOUR save`.
  */
-export async function requestWalkthroughFromAgent(
-  opts: RequestWalkthroughOptions,
-): Promise<boolean> {
+export async function requestCodeTourFromAgent(opts: RequestCodeTourOptions): Promise<boolean> {
   const scope = opts.prNumber
     ? `Pull Request #${opts.prNumber}${opts.prTitle ? ` ("${opts.prTitle}")` : ''}`
     : opts.headBranch && opts.baseBranch
@@ -24,7 +22,7 @@ export async function requestWalkthroughFromAgent(
       : 'the current git changes in this workspace';
 
   const prompt = [
-    `Generate a structured Code/PR Review Walkthrough for ${scope} using the \`review-walkthrough\` skill and publish it with \`"$FUNNY_WALKTHROUGH" save <file.json>\`.`,
+    `Generate a structured Code/PR Code Tour for ${scope} using the \`code-tour\` skill and publish it with \`"$FUNNY_CODE_TOUR" save <file.json>\`.`,
     '',
     'Requirements:',
     '- Inspect the real git diff and verify exact repository-relative file paths and 1-indexed line numbers.',
@@ -32,20 +30,20 @@ export async function requestWalkthroughFromAgent(
     '- Include an `overviewFlow` interactive SVG diagram whose nodes carry real `ref` (`path`, `startLine`, `endLine`) so clicking nodes jumps to code.',
     '- Include an `overviewMermaid` or step-level Mermaid diagram where sequence/state flow helps.',
     '- Surface real risks, edge cases, and callouts (`critical` / `warning` / `info`).',
-    '- Remove any temporary JSON file after running `$FUNNY_WALKTHROUGH save`.',
+    '- Remove any temporary JSON file after running `$FUNNY_CODE_TOUR save`.',
   ].join('\n');
 
   const result = await api.sendMessage(opts.threadId, prompt);
   if (result.isErr()) {
-    toast.error('Could not request walkthrough', {
+    toast.error('Could not request code tour', {
       description: result.error.message,
     });
     return false;
   }
 
-  openTool('walkthrough');
-  toast.success('Walkthrough requested', {
-    description: 'The agent is building your review walkthrough.',
+  openTool('code-tour');
+  toast.success('Code Tour requested', {
+    description: 'The agent is building your code tour.',
   });
   return true;
 }

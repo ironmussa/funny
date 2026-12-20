@@ -956,17 +956,17 @@ pub struct GetArtifactAnswers {
     #[prost(string, tag="2")]
     pub artifact_id: ::prost::alloc::string::String,
 }
-/// review-walkthrough: an agent saves or reads the thread's native PR / code
-/// review walkthrough.
+/// code-tour: an agent saves or reads the thread's native PR / code
+/// code tour.
 #[derive(Clone, PartialEq, Eq, Hash, ::prost::Message)]
-pub struct UpsertWalkthrough {
+pub struct UpsertCodeTour {
     #[prost(string, tag="1")]
     pub thread_id: ::prost::alloc::string::String,
     #[prost(string, tag="2")]
     pub document_json: ::prost::alloc::string::String,
 }
 #[derive(Clone, PartialEq, Eq, Hash, ::prost::Message)]
-pub struct GetWalkthrough {
+pub struct GetCodeTour {
     #[prost(string, tag="1")]
     pub thread_id: ::prost::alloc::string::String,
 }
@@ -1254,9 +1254,9 @@ pub mod operations_request {
         #[prost(message, tag="117")]
         FactoryUnsubscribe(super::FactoryUnsubscribe),
         #[prost(message, tag="121")]
-        UpsertWalkthrough(super::UpsertWalkthrough),
+        UpsertCodeTour(super::UpsertCodeTour),
         #[prost(message, tag="122")]
-        GetWalkthrough(super::GetWalkthrough),
+        GetCodeTour(super::GetCodeTour),
     }
 }
 #[derive(Clone, PartialEq, ::prost::Message)]

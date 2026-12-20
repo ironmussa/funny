@@ -3372,7 +3372,7 @@
   "workbench": {
     "tools": {
       "changes": "Changes",
-      "walkthrough": "Walkthrough",
+      "codeTour": "Code Tour",
       "history": "History",
       "stash": "Stash",
       "worktrees": "Worktrees",

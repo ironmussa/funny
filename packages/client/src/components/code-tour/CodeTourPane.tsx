@@ -1,12 +1,9 @@
 import type {
-  WalkthroughCodeRef,
-  WalkthroughDocument,
-  WalkthroughProgress,
-} from '@funny/shared/contracts/walkthrough';
-import {
-  walkthroughReferencedFiles,
-  walkthroughRiskCount,
-} from '@funny/shared/contracts/walkthrough';
+  CodeTourCodeRef,
+  CodeTourDocument,
+  CodeTourProgress,
+} from '@funny/shared/contracts/code-tour';
+import { codeTourReferencedFiles, codeTourRiskCount } from '@funny/shared/contracts/code-tour';
 import {
   AlertTriangle,
   BookOpenCheck,
@@ -27,17 +24,17 @@ import { LoadingState } from '@/components/ui/loading-state';
 import { ScrollArea } from '@/components/ui/scroll-area';
 import { toast } from '@/components/ui/toast';
 import { openTool } from '@/components/workbench/workbench-controller';
-import { useWalkthrough } from '@/data/walkthroughs/hooks';
-import { setWalkthroughCache } from '@/data/walkthroughs/queries';
-import { walkthroughsApi } from '@/lib/api/walkthroughs';
+import { useCodeTour } from '@/data/code-tours/hooks';
+import { setCodeTourCache } from '@/data/code-tours/queries';
+import { codeToursApi } from '@/lib/api/code-tours';
 import { cn } from '@/lib/utils';
 import { useReviewPaneStore } from '@/stores/review-pane-store';
 
+import { requestCodeTourFromAgent } from './code-tour-prompt';
+import { CodeTourRiskCallout, CodeTourStepCard } from './CodeTourStepCard';
 import { InteractiveFlowDiagram } from './InteractiveFlowDiagram';
-import { requestWalkthroughFromAgent } from './walkthrough-prompt';
-import { WalkthroughRiskCallout, WalkthroughStepCard } from './WalkthroughStepCard';
 
-function WalkthroughBranchLine({
+function CodeTourBranchLine({
   baseBranch,
   headBranch,
   fallbackBranch,
@@ -57,7 +54,7 @@ function WalkthroughBranchLine({
   );
 }
 
-function WalkthroughTitleBar({
+function CodeTourTitleBar({
   doc,
   version,
   fallbackBranch,
@@ -66,7 +63,7 @@ function WalkthroughTitleBar({
   onRegenerate,
   onDelete,
 }: {
-  doc: WalkthroughDocument;
+  doc: CodeTourDocument;
   version: number;
   fallbackBranch?: string;
   requesting: boolean;
@@ -88,7 +85,7 @@ function WalkthroughTitleBar({
             </Badge>
           )}
         </div>
-        <WalkthroughBranchLine
+        <CodeTourBranchLine
           baseBranch={doc.baseBranch}
           headBranch={doc.headBranch}
           fallbackBranch={fallbackBranch}
@@ -101,7 +98,7 @@ function WalkthroughTitleBar({
           size="icon-xs"
           onClick={onRegenerate}
           disabled={requesting || readOnly}
-          aria-label="Regenerate walkthrough with agent"
+          aria-label="Regenerate code tour with agent"
         >
           <RefreshCw className={cn('icon-xs', requesting && 'animate-spin')} />
         </Button>
@@ -111,7 +108,7 @@ function WalkthroughTitleBar({
             variant="ghost"
             size="icon-xs"
             onClick={onDelete}
-            aria-label="Delete walkthrough"
+            aria-label="Delete code tour"
           >
             <Trash2 className="icon-xs" />
           </Button>
@@ -121,7 +118,7 @@ function WalkthroughTitleBar({
   );
 }
 
-function WalkthroughProgressBar({
+function CodeTourProgressBar({
   reviewedSteps,
   totalSteps,
   reviewedFiles,
@@ -203,7 +200,7 @@ function WalkthroughProgressBar({
   );
 }
 
-function WalkthroughEmptyState({
+function CodeTourEmptyState({
   requesting,
   readOnly,
   onGenerate,
@@ -213,15 +210,15 @@ function WalkthroughEmptyState({
   onGenerate: () => void;
 }) {
   return (
-    <div className="flex h-full items-center justify-center p-6" data-testid="walkthrough-empty">
+    <div className="flex h-full items-center justify-center p-6" data-testid="code-tour-empty">
       <div className="flex max-w-sm flex-col items-center gap-3 text-center">
         <div className="bg-muted flex h-10 w-10 items-center justify-center rounded-full">
           <BookOpenCheck className="text-muted-foreground h-5 w-5" />
         </div>
         <div className="space-y-1">
-          <h3 className="text-foreground text-sm font-semibold">No review walkthrough yet</h3>
+          <h3 className="text-foreground text-sm font-semibold">No code tour yet</h3>
           <p className="text-muted-foreground text-xs leading-relaxed">
-            Ask the agent to inspect this branch&apos;s diff and build a guided walkthrough with
+            Ask the agent to inspect this branch&apos;s diff and build a guided code tour with
             interactive flow diagrams, real <span className="font-mono">file:line</span> jumps, and
             risk callouts.
           </p>
@@ -231,17 +228,17 @@ function WalkthroughEmptyState({
           size="sm"
           onClick={onGenerate}
           disabled={requesting || readOnly}
-          data-testid="walkthrough-generate-button"
+          data-testid="code-tour-generate-button"
         >
           <Sparkles className="mr-1.5 h-3.5 w-3.5" />
-          {requesting ? 'Requesting…' : 'Generate Walkthrough'}
+          {requesting ? 'Requesting…' : 'Generate Code Tour'}
         </Button>
       </div>
     </div>
   );
 }
 
-function WalkthroughBody({
+function CodeTourBody({
   doc,
   visibleSteps,
   selectedFile,
@@ -253,8 +250,8 @@ function WalkthroughBody({
   onToggleFile,
   onJumpToRef,
 }: {
-  doc: WalkthroughDocument;
-  visibleSteps: WalkthroughDocument['steps'];
+  doc: CodeTourDocument;
+  visibleSteps: CodeTourDocument['steps'];
   selectedFile: string | null;
   checkedStepSet: ReadonlySet<string>;
   checkedFileSet: ReadonlySet<string>;
@@ -262,7 +259,7 @@ function WalkthroughBody({
   loadDiffForFile: (path: string) => Promise<void>;
   onToggleStep: (stepId: string) => void;
   onToggleFile: (path: string) => void;
-  onJumpToRef: (ref: WalkthroughCodeRef) => void;
+  onJumpToRef: (ref: CodeTourCodeRef) => void;
 }) {
   return (
     <ScrollArea className="min-h-0 flex-1">
@@ -278,7 +275,7 @@ function WalkthroughBody({
             </h3>
             <div className="space-y-1.5">
               {doc.risks.map((risk) => (
-                <WalkthroughRiskCallout key={risk.id} risk={risk} onJumpToRef={onJumpToRef} />
+                <CodeTourRiskCallout key={risk.id} risk={risk} onJumpToRef={onJumpToRef} />
               ))}
             </div>
           </section>
@@ -313,7 +310,7 @@ function WalkthroughBody({
             </div>
           ) : (
             visibleSteps.map((step) => (
-              <WalkthroughStepCard
+              <CodeTourStepCard
                 key={step.id}
                 step={step}
                 index={doc.steps.findIndex((s) => s.id === step.id)}
@@ -340,52 +337,52 @@ function toggleInList(list: readonly string[], item: string): string[] {
   return [...next];
 }
 
-function useWalkthroughActions(
+function useCodeTourActions(
   threadId: string | undefined,
-  walkthrough: ReturnType<typeof useWalkthrough>['walkthrough'],
+  codeTour: ReturnType<typeof useCodeTour>['codeTour'],
   ctx: ReturnType<typeof useReviewPaneContext>,
 ) {
   const [requesting, setRequesting] = useState(false);
 
   const persistProgress = useCallback(
-    async (next: WalkthroughProgress) => {
-      if (!threadId || !walkthrough) return;
-      setWalkthroughCache(threadId, { ...walkthrough, progress: next });
-      const res = await walkthroughsApi.updateProgress(threadId, next);
+    async (next: CodeTourProgress) => {
+      if (!threadId || !codeTour) return;
+      setCodeTourCache(threadId, { ...codeTour, progress: next });
+      const res = await codeToursApi.updateProgress(threadId, next);
       if (res.isOk()) {
-        setWalkthroughCache(threadId, res.value);
+        setCodeTourCache(threadId, res.value);
       } else {
-        setWalkthroughCache(threadId, walkthrough);
+        setCodeTourCache(threadId, codeTour);
         toast.error('Failed to save review progress', { description: res.error.message });
       }
     },
-    [threadId, walkthrough],
+    [threadId, codeTour],
   );
 
   const handleToggleStep = useCallback(
     (stepId: string) => {
-      if (!walkthrough) return;
+      if (!codeTour) return;
       void persistProgress({
-        ...walkthrough.progress,
-        checkedStepIds: toggleInList(walkthrough.progress.checkedStepIds, stepId),
+        ...codeTour.progress,
+        checkedStepIds: toggleInList(codeTour.progress.checkedStepIds, stepId),
       });
     },
-    [walkthrough, persistProgress],
+    [codeTour, persistProgress],
   );
 
   const handleToggleFile = useCallback(
     (path: string) => {
-      if (!walkthrough) return;
+      if (!codeTour) return;
       void persistProgress({
-        ...walkthrough.progress,
-        checkedFiles: toggleInList(walkthrough.progress.checkedFiles, path),
+        ...codeTour.progress,
+        checkedFiles: toggleInList(codeTour.progress.checkedFiles, path),
       });
     },
-    [walkthrough, persistProgress],
+    [codeTour, persistProgress],
   );
 
   const handleJumpToRef = useCallback(
-    (ref: WalkthroughCodeRef) => {
+    (ref: CodeTourCodeRef) => {
       useReviewPaneStore.getState().setJumpTarget({ path: ref.path, line: ref.startLine ?? null });
       ctx.setSelectedFile(ref.path);
       ctx.setExpandedFile(ref.path);
@@ -398,7 +395,7 @@ function useWalkthroughActions(
   const handleRequestGenerate = useCallback(() => {
     if (!threadId || requesting) return;
     setRequesting(true);
-    void requestWalkthroughFromAgent({
+    void requestCodeTourFromAgent({
       threadId,
       baseBranch: ctx.baseBranch,
       headBranch: ctx.threadBranch ?? ctx.currentBranch,
@@ -409,12 +406,12 @@ function useWalkthroughActions(
 
   const handleDelete = useCallback(async () => {
     if (!threadId) return;
-    const res = await walkthroughsApi.remove(threadId);
+    const res = await codeToursApi.remove(threadId);
     if (res.isOk()) {
-      setWalkthroughCache(threadId, null);
-      toast.success('Walkthrough deleted');
+      setCodeTourCache(threadId, null);
+      toast.success('Code tour deleted');
     } else {
-      toast.error('Failed to delete walkthrough', { description: res.error.message });
+      toast.error('Failed to delete code tour', { description: res.error.message });
     }
   }, [threadId]);
 
@@ -428,33 +425,30 @@ function useWalkthroughActions(
   };
 }
 
-export function WalkthroughPane() {
+export function CodeTourPane() {
   const ctx = useReviewPaneContext();
   const threadId = ctx.effectiveThreadId;
-  const { walkthrough, isLoading } = useWalkthrough(threadId);
+  const { codeTour, isLoading } = useCodeTour(threadId);
   const [filter, setFilter] = useState<'all' | 'remaining'>('all');
-  const actions = useWalkthroughActions(threadId, walkthrough, ctx);
+  const actions = useCodeTourActions(threadId, codeTour, ctx);
 
   const referencedFiles = useMemo(
-    () => (walkthrough ? walkthroughReferencedFiles(walkthrough.document) : []),
-    [walkthrough],
+    () => (codeTour ? codeTourReferencedFiles(codeTour.document) : []),
+    [codeTour],
   );
   const checkedStepSet = useMemo(
-    () => new Set(walkthrough?.progress.checkedStepIds ?? []),
-    [walkthrough],
+    () => new Set(codeTour?.progress.checkedStepIds ?? []),
+    [codeTour],
   );
-  const checkedFileSet = useMemo(
-    () => new Set(walkthrough?.progress.checkedFiles ?? []),
-    [walkthrough],
-  );
+  const checkedFileSet = useMemo(() => new Set(codeTour?.progress.checkedFiles ?? []), [codeTour]);
 
   if (!threadId) {
     return (
       <div className="flex h-full items-center justify-center p-6">
         <EmptyState
           icon={BookOpenCheck}
-          title="Open a thread to view its walkthrough"
-          description="Review walkthroughs are scoped to a thread and link directly into its Changes diff."
+          title="Open a thread to view its code tour"
+          description="Code tours are scoped to a thread and link directly into its Changes diff."
         />
       </div>
     );
@@ -463,14 +457,14 @@ export function WalkthroughPane() {
   if (isLoading) {
     return (
       <div className="flex h-full items-center justify-center">
-        <LoadingState label="Loading review walkthrough…" />
+        <LoadingState label="Loading code tour…" />
       </div>
     );
   }
 
-  if (!walkthrough) {
+  if (!codeTour) {
     return (
-      <WalkthroughEmptyState
+      <CodeTourEmptyState
         requesting={actions.requesting}
         readOnly={ctx.viewerReadOnly}
         onGenerate={actions.handleRequestGenerate}
@@ -478,34 +472,34 @@ export function WalkthroughPane() {
     );
   }
 
-  const { document: doc } = walkthrough;
+  const { document: doc } = codeTour;
   const visibleSteps =
     filter === 'remaining' ? doc.steps.filter((s) => !checkedStepSet.has(s.id)) : doc.steps;
 
   return (
-    <div className="flex h-full w-full flex-col text-xs" data-testid="walkthrough-pane">
+    <div className="flex h-full w-full flex-col text-xs" data-testid="code-tour-pane">
       <div className="border-border shrink-0 space-y-2 border-b px-3 py-2.5">
-        <WalkthroughTitleBar
+        <CodeTourTitleBar
           doc={doc}
-          version={walkthrough.version}
+          version={codeTour.version}
           fallbackBranch={ctx.threadBranch}
           requesting={actions.requesting}
           readOnly={ctx.viewerReadOnly}
           onRegenerate={actions.handleRequestGenerate}
           onDelete={() => void actions.handleDelete()}
         />
-        <WalkthroughProgressBar
+        <CodeTourProgressBar
           reviewedSteps={checkedStepSet.size}
           totalSteps={doc.steps.length}
           reviewedFiles={checkedFileSet.size}
           totalFiles={referencedFiles.length}
-          riskCount={walkthroughRiskCount(doc)}
+          riskCount={codeTourRiskCount(doc)}
           filter={filter}
           onFilterChange={setFilter}
         />
       </div>
 
-      <WalkthroughBody
+      <CodeTourBody
         doc={doc}
         visibleSteps={visibleSteps}
         selectedFile={ctx.selectedFile}

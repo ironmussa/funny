@@ -17,6 +17,7 @@ import { artifactsPort } from './ports/artifacts.js';
 import { authzPort } from './ports/authz.js';
 import { automationsPort } from './ports/automations.js';
 import { jobsPort, watchersPort } from './ports/background.js';
+import { codeToursPort } from './ports/code-tours.js';
 import { designsPort } from './ports/designs.js';
 import { factoryPort } from './ports/factory.js';
 import { createGithubAppPort, defaultGithubAppDeps } from './ports/github-app.js';
@@ -35,7 +36,6 @@ import { threadAccessPort } from './ports/thread-access.js';
 import { threadMessagesPort } from './ports/thread-messages.js';
 import { createThreadsPort } from './ports/threads.js';
 import { uiStatePort } from './ports/ui-state.js';
-import { walkthroughsPort } from './ports/walkthroughs.js';
 
 /**
  * The server's ports for one request: writes broadcast through the request's
@@ -66,7 +66,7 @@ function serverPorts(c: Context<ServerEnv>): ApiPorts {
     personalTokens: personalTokensPort,
     uiState: uiStatePort,
     artifacts: artifactsPort,
-    walkthroughs: walkthroughsPort,
+    codeTours: codeToursPort,
     projectRunners: createProjectRunnersPort({
       requests: c.env?.runnerRequests,
       presence: c.env?.runnerPresence,

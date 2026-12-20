@@ -252,7 +252,7 @@ export const VirtualDiff = memo(function VirtualDiff({
     }
   }, [currentMatchIndex, searchMatchData, virtualizer]);
 
-  // Scroll to a requested 1-indexed new-file line (e.g. from a walkthrough jump)
+  // Scroll to a requested 1-indexed new-file line (e.g. from a codeTour jump)
   useEffect(() => {
     if (!targetLine || targetLine <= 0 || renderRows.length === 0) return;
     const rowIdx = findTargetLineRowIndex(renderRows, targetLine);

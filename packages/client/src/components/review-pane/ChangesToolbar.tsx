@@ -70,8 +70,8 @@ interface ChangesToolbarProps {
   /** The commit popover's button, placed between pull and push. */
   commitSlot?: ReactNode;
 
-  /** Open or generate the thread's native review walkthrough. */
-  onOpenWalkthrough?: () => void;
+  /** Open or generate the thread's native code tour. */
+  onOpenCodeTour?: () => void;
 }
 
 /**
@@ -416,7 +416,7 @@ export function ChangesToolbar({
   isAgentRunning,
   readOnly,
   commitSlot,
-  onOpenWalkthrough,
+  onOpenCodeTour,
 }: ChangesToolbarProps) {
   const { t } = useTranslation();
   // Refresh comes first on the toolbar of every review-pane tab.
@@ -470,21 +470,19 @@ export function ChangesToolbar({
           isAgentRunning={isAgentRunning}
         />
       )}
-      {onOpenWalkthrough && (
+      {onOpenCodeTour && (
         <Tooltip>
           <TooltipTrigger asChild>
             <Button
               variant="muted"
               size="icon-sm"
-              onClick={onOpenWalkthrough}
-              data-testid="review-walkthrough-toolbar"
+              onClick={onOpenCodeTour}
+              data-testid="code-tour-toolbar"
             >
               <BookOpenCheck className="icon-base" />
             </Button>
           </TooltipTrigger>
-          <TooltipContent side="top">
-            {t('review.walkthrough', 'Review walkthrough')}
-          </TooltipContent>
+          <TooltipContent side="top">{t('review.codeTour', 'Code tour')}</TooltipContent>
         </Tooltip>
       )}
       <SelectionActions

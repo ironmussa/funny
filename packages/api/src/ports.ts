@@ -61,6 +61,11 @@ import type {
   CreateAutomationRequest,
   UpdateAutomationRequest,
 } from '@funny/shared/contracts/automations';
+import type {
+  CodeTourDocument,
+  CodeTourProgress,
+  CodeTourRecord,
+} from '@funny/shared/contracts/code-tour';
 import type { CreateDesignBody } from '@funny/shared/contracts/designs';
 import type {
   FactoryFlowDefinition,
@@ -164,11 +169,6 @@ import type {
   ToolCallOutputResponse,
 } from '@funny/shared/contracts/threads';
 import type { UiStatePatchBody, UiStateResponse } from '@funny/shared/contracts/ui-state';
-import type {
-  WalkthroughDocument,
-  WalkthroughProgress,
-  WalkthroughRecord,
-} from '@funny/shared/contracts/walkthrough';
 import type {
   EnrollmentInfo,
   ProjectRunnerSettingsResponse,
@@ -934,18 +934,14 @@ export interface StorageCleanupPort {
   ): PortResult<ProjectWorktreeCleanup>;
 }
 
-export interface WalkthroughsPort {
-  getForThread(userId: string, threadId: string): PortResult<WalkthroughRecord | null>;
-  save(
-    userId: string,
-    threadId: string,
-    document: WalkthroughDocument,
-  ): PortResult<WalkthroughRecord>;
+export interface CodeToursPort {
+  getForThread(userId: string, threadId: string): PortResult<CodeTourRecord | null>;
+  save(userId: string, threadId: string, document: CodeTourDocument): PortResult<CodeTourRecord>;
   updateProgress(
     userId: string,
     threadId: string,
-    progress: WalkthroughProgress,
-  ): PortResult<WalkthroughRecord>;
+    progress: CodeTourProgress,
+  ): PortResult<CodeTourRecord>;
   remove(userId: string, threadId: string): PortResult<{ ok: true }>;
 }
 
@@ -969,7 +965,7 @@ export interface ApiPorts {
   personalTokens: PersonalTokensPort;
   uiState: UiStatePort;
   artifacts: ArtifactsPort;
-  walkthroughs: WalkthroughsPort;
+  codeTours: CodeToursPort;
   projectRunners: ProjectRunnersPort;
   factory: FactoryPort;
   projectSecrets: ProjectSecretsPort;

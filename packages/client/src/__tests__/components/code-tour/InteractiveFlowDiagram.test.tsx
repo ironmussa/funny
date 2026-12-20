@@ -1,15 +1,12 @@
 import { describe, expect, mock, test } from 'bun:test';
 
-import type {
-  WalkthroughCodeRef,
-  WalkthroughFlowDiagram,
-} from '@funny/shared/contracts/walkthrough';
+import type { CodeTourCodeRef, CodeTourFlowDiagram } from '@funny/shared/contracts/code-tour';
 import { fireEvent, render, screen } from '@testing-library/react';
 
-import { InteractiveFlowDiagram } from '@/components/walkthrough/InteractiveFlowDiagram';
-import { WalkthroughEventCard } from '@/components/walkthrough/WalkthroughEventCard';
+import { CodeTourEventCard } from '@/components/code-tour/CodeTourEventCard';
+import { InteractiveFlowDiagram } from '@/components/code-tour/InteractiveFlowDiagram';
 
-const sampleDiagram: WalkthroughFlowDiagram = {
+const sampleDiagram: CodeTourFlowDiagram = {
   title: 'Request Flow',
   direction: 'LR',
   nodes: [
@@ -36,8 +33,8 @@ const sampleDiagram: WalkthroughFlowDiagram = {
 
 describe('InteractiveFlowDiagram', () => {
   test('renders nodes and fires onSelectRef when a linked node is clicked', () => {
-    const selected: WalkthroughCodeRef[] = [];
-    const onSelectRef = mock((ref: WalkthroughCodeRef) => {
+    const selected: CodeTourCodeRef[] = [];
+    const onSelectRef = mock((ref: CodeTourCodeRef) => {
       selected.push(ref);
     });
 
@@ -47,18 +44,18 @@ describe('InteractiveFlowDiagram', () => {
     expect(screen.getByText('Route Handler')).toBeTruthy();
     expect(screen.getByText('Validator')).toBeTruthy();
 
-    fireEvent.click(screen.getByTestId('walkthrough-flow-node-n1'));
+    fireEvent.click(screen.getByTestId('code-tour-flow-node-n1'));
     expect(onSelectRef).toHaveBeenCalledTimes(1);
     expect(selected[0]).toEqual({ path: 'src/routes/save.ts', startLine: 14, endLine: 30 });
   });
 });
 
-describe('WalkthroughEventCard', () => {
-  test('displays walkthrough metadata and open button', () => {
+describe('CodeTourEventCard', () => {
+  test('displays codeTour metadata and open button', () => {
     render(
-      <WalkthroughEventCard
+      <CodeTourEventCard
         data={{
-          walkthroughId: 'wt-1',
+          codeTourId: 'wt-1',
           title: 'PR #99 Review',
           version: 2,
           stepCount: 4,
@@ -73,6 +70,6 @@ describe('WalkthroughEventCard', () => {
     expect(screen.getByText('4 steps')).toBeTruthy();
     expect(screen.getByText('6 files')).toBeTruthy();
     expect(screen.getByText('1 risk')).toBeTruthy();
-    expect(screen.getByTestId('walkthrough-event-open')).toBeTruthy();
+    expect(screen.getByTestId('code-tour-event-open')).toBeTruthy();
   });
 });

@@ -1,11 +1,11 @@
 import type {
-  WalkthroughCodeRef,
-  WalkthroughFlowDiagram,
-  WalkthroughFlowEdge,
-  WalkthroughFlowNode,
-  WalkthroughNodeKind,
-} from '@funny/shared/contracts/walkthrough';
-import { formatCodeRef } from '@funny/shared/contracts/walkthrough';
+  CodeTourCodeRef,
+  CodeTourFlowDiagram,
+  CodeTourFlowEdge,
+  CodeTourFlowNode,
+  CodeTourNodeKind,
+} from '@funny/shared/contracts/code-tour';
+import { formatCodeRef } from '@funny/shared/contracts/code-tour';
 import { ExternalLink, Maximize2, ZoomIn, ZoomOut } from 'lucide-react';
 import { useId, useMemo, useState } from 'react';
 
@@ -13,14 +13,14 @@ import { Button } from '@/components/ui/button';
 import { cn } from '@/lib/utils';
 
 interface InteractiveFlowDiagramProps {
-  diagram: WalkthroughFlowDiagram;
+  diagram: CodeTourFlowDiagram;
   selectedPath?: string | null;
-  onSelectRef?: (ref: WalkthroughCodeRef) => void;
+  onSelectRef?: (ref: CodeTourCodeRef) => void;
   className?: string;
 }
 
 interface PositionedNode {
-  node: WalkthroughFlowNode;
+  node: CodeTourFlowNode;
   x: number;
   y: number;
   width: number;
@@ -33,7 +33,7 @@ const GAP_X = 68;
 const GAP_Y = 36;
 const PAD = 28;
 
-function buildAdjacency(nodes: WalkthroughFlowNode[], edges: WalkthroughFlowEdge[]) {
+function buildAdjacency(nodes: CodeTourFlowNode[], edges: CodeTourFlowEdge[]) {
   const inDegree = new Map<string, number>(nodes.map((n) => [n.id, 0]));
   const outgoing = new Map<string, string[]>(nodes.map((n) => [n.id, []]));
   for (const edge of edges) {
@@ -64,7 +64,7 @@ function relaxOutgoing(
   }
 }
 
-function assignLayers(nodes: WalkthroughFlowNode[], edges: WalkthroughFlowEdge[]) {
+function assignLayers(nodes: CodeTourFlowNode[], edges: CodeTourFlowEdge[]) {
   const { inDegree, outgoing } = buildAdjacency(nodes, edges);
   const layer = new Map<string, number>();
   const queue = nodes.flatMap((n) => ((inDegree.get(n.id) ?? 0) === 0 ? [n.id] : []));
@@ -81,8 +81,8 @@ function assignLayers(nodes: WalkthroughFlowNode[], edges: WalkthroughFlowEdge[]
   return layer;
 }
 
-function groupByLayer(nodes: WalkthroughFlowNode[], layer: Map<string, number>) {
-  const columns = new Map<number, WalkthroughFlowNode[]>();
+function groupByLayer(nodes: CodeTourFlowNode[], layer: Map<string, number>) {
+  const columns = new Map<number, CodeTourFlowNode[]>();
   for (const node of nodes) {
     const col = layer.get(node.id) ?? 0;
     const list = columns.get(col) ?? [];
@@ -105,7 +105,7 @@ function nodeCoords(direction: 'LR' | 'TD', colIdx: number, idx: number, offset:
   };
 }
 
-function computeLayout(diagram: WalkthroughFlowDiagram) {
+function computeLayout(diagram: CodeTourFlowDiagram) {
   const direction = diagram.direction ?? 'LR';
   const columns = groupByLayer(diagram.nodes, assignLayers(diagram.nodes, diagram.edges));
   const sortedCols = [...columns.keys()].sort((a, b) => a - b);
@@ -134,7 +134,7 @@ function computeLayout(diagram: WalkthroughFlowDiagram) {
   return { nodes: positioned, byId, width, height, direction };
 }
 
-const KIND_ACCENT: Record<WalkthroughNodeKind, string> = {
+const KIND_ACCENT: Record<CodeTourNodeKind, string> = {
   entry: 'var(--primary)',
   process: 'var(--muted-foreground)',
   data: 'var(--chart-2, var(--primary))',
@@ -172,7 +172,7 @@ function truncate(text: string, max: number): string {
   return text.length > max ? `${text.slice(0, max - 1)}…` : text;
 }
 
-function nodeStroke(isSelected: boolean, isHovered: boolean, kind: WalkthroughNodeKind): string {
+function nodeStroke(isSelected: boolean, isHovered: boolean, kind: CodeTourNodeKind): string {
   if (isSelected || isHovered) return 'var(--primary)';
   if (kind === 'risk') return 'var(--destructive)';
   return 'var(--border)';
@@ -184,7 +184,7 @@ function FlowNodeDetails({
   clickable,
   isHovered,
 }: {
-  node: WalkthroughFlowNode;
+  node: CodeTourFlowNode;
   width: number;
   clickable: boolean;
   isHovered: boolean;
@@ -220,7 +220,7 @@ function FlowNodeDetails({
   );
 }
 
-function nodeAriaLabel(node: WalkthroughFlowNode): string {
+function nodeAriaLabel(node: CodeTourFlowNode): string {
   return node.ref ? `${node.label} — open ${formatCodeRef(node.ref)}` : node.label;
 }
 
@@ -242,7 +242,7 @@ function FlowNodeItem({
   isSelected: boolean;
   isHovered: boolean;
   onHover: (id: string | null) => void;
-  onSelectRef?: (ref: WalkthroughCodeRef) => void;
+  onSelectRef?: (ref: CodeTourCodeRef) => void;
 }) {
   const { node, x, y, width, height } = item;
   const kind = node.kind ?? 'process';
@@ -265,7 +265,7 @@ function FlowNodeItem({
       role={clickable ? 'button' : undefined}
       aria-label={nodeAriaLabel(node)}
       className={cn(clickable && 'cursor-pointer outline-none')}
-      data-testid={`walkthrough-flow-node-${node.id}`}
+      data-testid={`code-tour-flow-node-${node.id}`}
     >
       <rect
         width={width}
@@ -290,7 +290,7 @@ function FlowEdgeItem({
   active,
   markerId,
 }: {
-  edge: WalkthroughFlowEdge;
+  edge: CodeTourFlowEdge;
   from: PositionedNode;
   to: PositionedNode;
   direction: 'LR' | 'TD';
@@ -339,7 +339,7 @@ export function InteractiveFlowDiagram({
   return (
     <div
       className={cn('border-border bg-card/50 overflow-hidden rounded-md border', className)}
-      data-testid="walkthrough-flow-diagram"
+      data-testid="code-tour-flow-diagram"
     >
       <div className="border-border bg-muted/30 flex items-center justify-between gap-2 border-b px-2.5 py-1.5">
         <div className="flex min-w-0 items-center gap-2">

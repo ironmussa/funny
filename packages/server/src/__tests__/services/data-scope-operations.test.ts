@@ -590,14 +590,14 @@ const ADDED: { readonly [type: string]: Row } = {
     'data:get_artifact_answers is not available to a sandbox runner',
     'data:get_artifact_answers is not available to a sandbox runner',
   ],
-  'data:upsert_walkthrough': [
+  'data:upsert_code_tour': [
     'refs',
     'ok',
     'project p1 outside runner scope',
     'ok',
     'thread t1 outside sandbox runner scope',
   ],
-  'data:get_walkthrough': [
+  'data:get_code_tour': [
     'refs',
     'ok',
     'project p1 outside runner scope',

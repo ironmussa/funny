@@ -2163,11 +2163,11 @@ export const userUiState = pgTable(
   (t) => [primaryKey({ columns: [t.userId, t.key] })],
 );
 
-// ── Review Walkthroughs ────────────────────────────────────────
+// ── Code Tours ────────────────────────────────────────
 // Dialect mirror: schema.pg.ts and schema.sqlite.ts must declare the same columns.
 // fallow-ignore-next-line code-duplication
-export const reviewWalkthroughs = pgTable(
-  'review_walkthroughs',
+export const codeTours = pgTable(
+  'code_tours',
   {
     id: text('id').primaryKey(),
     threadId: text('thread_id').notNull().unique(),
@@ -2175,12 +2175,12 @@ export const reviewWalkthroughs = pgTable(
     userId: text('user_id').notNull(),
     title: text('title').notNull(),
     version: integer('version').notNull().default(1),
-    /** JSON `WalkthroughDocument`. */
+    /** JSON `CodeTourDocument`. */
     document: text('document').notNull(),
-    /** JSON `WalkthroughProgress`. */
+    /** JSON `CodeTourProgress`. */
     progress: text('progress').notNull().default('{"checkedStepIds":[],"checkedFiles":[]}'),
     createdAt: text('created_at').notNull(),
     updatedAt: text('updated_at').notNull(),
   },
-  (t) => [index('idx_review_walkthroughs_user').on(t.userId, t.updatedAt)],
+  (t) => [index('idx_code_tours_user').on(t.userId, t.updatedAt)],
 );

@@ -17,10 +17,10 @@ import {
 } from '@/data/activities/apply-event';
 import { applyApprovalRequested, applyApprovalResolved } from '@/data/approvals/store';
 import { handleRunCompleted, handleRunStarted, handleRunUpdated } from '@/data/automations/events';
+import { invalidateCodeTour } from '@/data/code-tours/queries';
 import { applyFactoryChanged, applyFactorySetupUpdated } from '@/data/factory/queries';
 import { applyThreadMessageEvent } from '@/data/thread-messages/queries';
 import { getThreadsData } from '@/data/threads/store';
-import { invalidateWalkthrough } from '@/data/walkthroughs/queries';
 import { validateContainerUrl } from '@/lib/api';
 import { createClientLogger } from '@/lib/client-logger';
 import type { BrowserSessionRealtimeEvent } from '@/lib/realtime/browser-session-v1-events';
@@ -635,8 +635,8 @@ const WEB_EVENT_HANDLERS: Record<WebEventType, WebEventHandler> = {
   'git:refs-updated': handleGitRefsUpdated,
   'git:workflow_progress': (threadId, data) => handleGitWorkflowProgress(threadId, data),
   'thread:event': (threadId, data) => handleThreadEvent(threadId, data),
-  'walkthrough:updated': (threadId) => {
-    if (threadId) invalidateWalkthrough(threadId);
+  'code_tour:updated': (threadId) => {
+    if (threadId) invalidateCodeTour(threadId);
   },
   'pty:data': (_threadId, data) => {
     useTerminalStore.getState().emitPtyData(data.ptyId, data.data);
@@ -761,7 +761,7 @@ const ALL_EVENT_TYPES = [
   'git:refs-updated',
   'git:workflow_progress',
   'thread:event',
-  'walkthrough:updated',
+  'code_tour:updated',
   'pty:data',
   'pty:exit',
   'pty:error',

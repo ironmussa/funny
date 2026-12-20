@@ -131,7 +131,7 @@ function estimateMessageHeight(
 /** Cards of thread events: one line, or the taller error and worktree cards. */
 function threadEventHeight(type: string): number {
   if (type === 'worktree:created') return 140;
-  if (type === 'walkthrough:updated') return 72;
+  if (type === 'code_tour:updated') return 72;
   return type === 'sandbox:error' ? 80 : 32;
 }
 

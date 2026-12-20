@@ -1,46 +1,46 @@
 /**
- * @domain subdomain: Review Walkthroughs
+ * @domain subdomain: Code Tours
  * @domain subdomain-type: supporting
  * @domain type: service
  * @domain layer: application
  *
- * Persisted PR / Code Review Walkthroughs, one active walkthrough per thread.
- * Both the browser (tRPC) and a thread's agent (`funny-walkthrough` via runner
+ * Persisted PR / Code Code Tours, one active codeTour per thread.
+ * Both the browser (tRPC) and a thread's agent (`funny-tour` via runner
  * data operations) go through this service so validation, progress preservation,
  * timeline cards, and live WebSocket updates stay consistent.
  */
 
 import {
-  EMPTY_WALKTHROUGH_PROGRESS,
-  reconcileWalkthroughProgress,
-  walkthroughDocumentSchema,
-  walkthroughProgressSchema,
-  walkthroughReferencedFiles,
-  walkthroughRiskCount,
-  type WalkthroughDocument,
-  type WalkthroughProgress,
-  type WalkthroughRecord,
-  type WalkthroughUpdatedEventData,
-} from '@funny/shared/contracts/walkthrough';
+  EMPTY_CODE_TOUR_PROGRESS,
+  reconcileCodeTourProgress,
+  codeTourDocumentSchema,
+  codeTourProgressSchema,
+  codeTourReferencedFiles,
+  codeTourRiskCount,
+  type CodeTourDocument,
+  type CodeTourProgress,
+  type CodeTourRecord,
+  type CodeTourUpdatedEventData,
+} from '@funny/shared/contracts/code-tour';
 import { errorMessage } from '@funny/shared/errors';
 import { parseStoredJson } from '@funny/shared/json-validation';
-import type { WalkthroughSummaryValue } from '@funny/shared/runner-data-operations';
+import type { CodeTourSummaryValue } from '@funny/shared/runner-data-operations';
 import { eq } from 'drizzle-orm';
 import { nanoid } from 'nanoid';
 import { errAsync, okAsync, ResultAsync } from 'neverthrow';
 
 import { db } from '../../db/index.js';
-import { reviewWalkthroughs, threads } from '../../db/schema.js';
+import { codeTours, threads } from '../../db/schema.js';
 import { authorizer } from '../../lib/server-authorizer.js';
 import { relayToUser } from '../browser-events.js';
 import { saveThreadEvent } from '../thread-event-repository.js';
 
-export type WalkthroughError =
+export type CodeTourError =
   | { kind: 'not-found'; message: string }
   | { kind: 'invalid'; message: string }
   | { kind: 'storage'; message: string };
 
-type WalkthroughRow = typeof reviewWalkthroughs.$inferSelect;
+type CodeTourRow = typeof codeTours.$inferSelect;
 
 interface ThreadAccessRow {
   id: string;
@@ -49,38 +49,38 @@ interface ThreadAccessRow {
   readOnly: number;
 }
 
-export interface WalkthroughDeps {
+export interface CodeTourDeps {
   canViewThread: (userId: string, threadId: string) => Promise<boolean>;
   now: () => Date;
   emit: (userId: string, event: Parameters<typeof relayToUser>[1]) => void;
   recordEvent: typeof saveThreadEvent;
 }
 
-const defaultDeps: WalkthroughDeps = {
+const defaultDeps: CodeTourDeps = {
   canViewThread: (userId, threadId) => authorizer.authorize(userId, 'thread', threadId, 'view'),
   now: () => new Date(),
   emit: (userId, event) => relayToUser(userId, event),
   recordEvent: saveThreadEvent,
 };
 
-const notFound = (message = 'Thread not found'): WalkthroughError => ({
+const notFound = (message = 'Thread not found'): CodeTourError => ({
   kind: 'not-found',
   message,
 });
 
 const stored = <T>(work: Promise<T>) =>
-  ResultAsync.fromPromise(work, (error): WalkthroughError => ({
+  ResultAsync.fromPromise(work, (error): CodeTourError => ({
     kind: 'storage',
     message: errorMessage(error),
   }));
 
-function parseRow(row: WalkthroughRow): ResultAsync<WalkthroughRecord, WalkthroughError> {
-  const doc = parseStoredJson(walkthroughDocumentSchema, row.document, `walkthrough ${row.id}`);
+function parseRow(row: CodeTourRow): ResultAsync<CodeTourRecord, CodeTourError> {
+  const doc = parseStoredJson(codeTourDocumentSchema, row.document, `codeTour ${row.id}`);
   if (!doc.ok) return errAsync({ kind: 'storage', message: doc.error });
   const progress = parseStoredJson(
-    walkthroughProgressSchema,
+    codeTourProgressSchema,
     row.progress,
-    `walkthrough progress ${row.id}`,
+    `codeTour progress ${row.id}`,
   );
   return okAsync({
     id: row.id,
@@ -89,13 +89,13 @@ function parseRow(row: WalkthroughRow): ResultAsync<WalkthroughRecord, Walkthrou
     title: row.title,
     version: row.version,
     document: doc.value,
-    progress: progress.ok ? progress.value : EMPTY_WALKTHROUGH_PROGRESS,
+    progress: progress.ok ? progress.value : EMPTY_CODE_TOUR_PROGRESS,
     createdAt: row.createdAt,
     updatedAt: row.updatedAt,
   });
 }
 
-function loadThread(threadId: string): ResultAsync<ThreadAccessRow, WalkthroughError> {
+function loadThread(threadId: string): ResultAsync<ThreadAccessRow, CodeTourError> {
   return stored(
     db
       .select({
@@ -112,8 +112,8 @@ function loadThread(threadId: string): ResultAsync<ThreadAccessRow, WalkthroughE
 function requireViewAccess(
   userId: string,
   threadId: string,
-  deps: WalkthroughDeps,
-): ResultAsync<ThreadAccessRow, WalkthroughError> {
+  deps: CodeTourDeps,
+): ResultAsync<ThreadAccessRow, CodeTourError> {
   return loadThread(threadId).andThen((thread) => {
     if (thread.userId === userId) return okAsync(thread);
     return stored(deps.canViewThread(userId, threadId)).andThen((allowed) =>
@@ -125,50 +125,50 @@ function requireViewAccess(
 function requireWriteAccess(
   userId: string,
   threadId: string,
-): ResultAsync<ThreadAccessRow, WalkthroughError> {
+): ResultAsync<ThreadAccessRow, CodeTourError> {
   return loadThread(threadId).andThen((thread) => {
-    if (thread.userId !== userId) return errAsync<ThreadAccessRow, WalkthroughError>(notFound());
+    if (thread.userId !== userId) return errAsync<ThreadAccessRow, CodeTourError>(notFound());
     if (thread.readOnly === 1) {
-      return errAsync<ThreadAccessRow, WalkthroughError>({
+      return errAsync<ThreadAccessRow, CodeTourError>({
         kind: 'invalid',
-        message: 'Walkthroughs cannot be modified in a read-only thread.',
+        message: 'CodeTours cannot be modified in a read-only thread.',
       });
     }
-    return okAsync<ThreadAccessRow, WalkthroughError>(thread);
+    return okAsync<ThreadAccessRow, CodeTourError>(thread);
   });
 }
 
 function emitUpdated(
-  deps: WalkthroughDeps,
+  deps: CodeTourDeps,
   userId: string,
   threadId: string,
-  record: WalkthroughRecord | null,
+  record: CodeTourRecord | null,
 ): void {
   deps.emit(userId, {
-    type: 'walkthrough:updated',
+    type: 'code_tour:updated',
     threadId,
     data: record
-      ? { walkthroughId: record.id, version: record.version, title: record.title }
-      : { walkthroughId: null },
+      ? { codeTourId: record.id, version: record.version, title: record.title }
+      : { codeTourId: null },
   });
 }
 
 function emitTimelineCard(
-  deps: WalkthroughDeps,
+  deps: CodeTourDeps,
   userId: string,
-  record: WalkthroughRecord,
-): ResultAsync<WalkthroughRecord, WalkthroughError> {
+  record: CodeTourRecord,
+): ResultAsync<CodeTourRecord, CodeTourError> {
   const { document, threadId, updatedAt } = record;
-  const eventData: WalkthroughUpdatedEventData = {
-    walkthroughId: record.id,
+  const eventData: CodeTourUpdatedEventData = {
+    codeTourId: record.id,
     title: record.title,
     version: record.version,
     stepCount: document.steps.length,
-    riskCount: walkthroughRiskCount(document),
-    fileCount: walkthroughReferencedFiles(document).length,
+    riskCount: codeTourRiskCount(document),
+    fileCount: codeTourReferencedFiles(document).length,
   };
   const eventId = crypto.randomUUID();
-  return stored(deps.recordEvent(threadId, 'walkthrough:updated', { ...eventData }, eventId)).map(
+  return stored(deps.recordEvent(threadId, 'code_tour:updated', { ...eventData }, eventId)).map(
     () => {
       deps.emit(userId, {
         type: 'thread:event',
@@ -177,7 +177,7 @@ function emitTimelineCard(
           event: {
             id: eventId,
             threadId,
-            type: 'walkthrough:updated',
+            type: 'code_tour:updated',
             data: JSON.stringify(eventData),
             createdAt: updatedAt,
           },
@@ -189,26 +189,26 @@ function emitTimelineCard(
 }
 
 function nextProgressForDocument(
-  existing: WalkthroughRow | undefined,
-  document: WalkthroughDocument,
-): WalkthroughProgress {
-  if (!existing) return EMPTY_WALKTHROUGH_PROGRESS;
+  existing: CodeTourRow | undefined,
+  document: CodeTourDocument,
+): CodeTourProgress {
+  if (!existing) return EMPTY_CODE_TOUR_PROGRESS;
   const prev = parseStoredJson(
-    walkthroughProgressSchema,
+    codeTourProgressSchema,
     existing.progress,
-    `walkthrough progress ${existing.id}`,
+    `codeTour progress ${existing.id}`,
   );
-  return prev.ok ? reconcileWalkthroughProgress(document, prev.value) : EMPTY_WALKTHROUGH_PROGRESS;
+  return prev.ok ? reconcileCodeTourProgress(document, prev.value) : EMPTY_CODE_TOUR_PROGRESS;
 }
 
-async function writeWalkthroughRow(
-  existing: WalkthroughRow | undefined,
+async function writeCodeTourRow(
+  existing: CodeTourRow | undefined,
   userId: string,
-  record: WalkthroughRecord,
+  record: CodeTourRecord,
 ): Promise<void> {
   if (existing) {
     await db
-      .update(reviewWalkthroughs)
+      .update(codeTours)
       .set({
         title: record.title,
         version: record.version,
@@ -216,10 +216,10 @@ async function writeWalkthroughRow(
         progress: JSON.stringify(record.progress),
         updatedAt: record.updatedAt,
       })
-      .where(eq(reviewWalkthroughs.id, existing.id));
+      .where(eq(codeTours.id, existing.id));
     return;
   }
-  await db.insert(reviewWalkthroughs).values({
+  await db.insert(codeTours).values({
     id: record.id,
     threadId: record.threadId,
     projectId: record.projectId,
@@ -233,27 +233,27 @@ async function writeWalkthroughRow(
   });
 }
 
-export function createWalkthroughService(overrides: Partial<WalkthroughDeps> = {}) {
-  const deps: WalkthroughDeps = { ...defaultDeps, ...overrides };
+export function createCodeTourService(overrides: Partial<CodeTourDeps> = {}) {
+  const deps: CodeTourDeps = { ...defaultDeps, ...overrides };
 
   function getForThread(
     userId: string,
     threadId: string,
-  ): ResultAsync<WalkthroughRecord | null, WalkthroughError> {
+  ): ResultAsync<CodeTourRecord | null, CodeTourError> {
     return requireViewAccess(userId, threadId, deps).andThen(() =>
-      stored(
-        db.select().from(reviewWalkthroughs).where(eq(reviewWalkthroughs.threadId, threadId)),
-      ).andThen(([row]) => (row ? parseRow(row) : okAsync(null))),
+      stored(db.select().from(codeTours).where(eq(codeTours.threadId, threadId))).andThen(
+        ([row]) => (row ? parseRow(row) : okAsync(null)),
+      ),
     );
   }
 
   function upsertForThread(
     userId: string,
     threadId: string,
-    documentInput: WalkthroughDocument,
+    documentInput: CodeTourDocument,
     options: { emitTimelineEvent?: boolean } = {},
-  ): ResultAsync<WalkthroughRecord, WalkthroughError> {
-    const parsedDoc = walkthroughDocumentSchema.safeParse(documentInput);
+  ): ResultAsync<CodeTourRecord, CodeTourError> {
+    const parsedDoc = codeTourDocumentSchema.safeParse(documentInput);
     if (!parsedDoc.success) {
       return errAsync({
         kind: 'invalid',
@@ -263,38 +263,38 @@ export function createWalkthroughService(overrides: Partial<WalkthroughDeps> = {
     const document = parsedDoc.data;
 
     return requireWriteAccess(userId, threadId).andThen((thread) =>
-      stored(
-        db.select().from(reviewWalkthroughs).where(eq(reviewWalkthroughs.threadId, threadId)),
-      ).andThen(([existing]) => {
-        const nowIso = deps.now().toISOString();
-        const record: WalkthroughRecord = {
-          id: existing?.id ?? nanoid(),
-          threadId,
-          projectId: thread.projectId ?? null,
-          title: document.title,
-          version: existing ? existing.version + 1 : 1,
-          document,
-          progress: nextProgressForDocument(existing, document),
-          createdAt: existing?.createdAt ?? nowIso,
-          updatedAt: nowIso,
-        };
+      stored(db.select().from(codeTours).where(eq(codeTours.threadId, threadId))).andThen(
+        ([existing]) => {
+          const nowIso = deps.now().toISOString();
+          const record: CodeTourRecord = {
+            id: existing?.id ?? nanoid(),
+            threadId,
+            projectId: thread.projectId ?? null,
+            title: document.title,
+            version: existing ? existing.version + 1 : 1,
+            document,
+            progress: nextProgressForDocument(existing, document),
+            createdAt: existing?.createdAt ?? nowIso,
+            updatedAt: nowIso,
+          };
 
-        return stored(writeWalkthroughRow(existing, thread.userId, record)).andThen(() => {
-          emitUpdated(deps, thread.userId, threadId, record);
-          return options.emitTimelineEvent
-            ? emitTimelineCard(deps, thread.userId, record)
-            : okAsync(record);
-        });
-      }),
+          return stored(writeCodeTourRow(existing, thread.userId, record)).andThen(() => {
+            emitUpdated(deps, thread.userId, threadId, record);
+            return options.emitTimelineEvent
+              ? emitTimelineCard(deps, thread.userId, record)
+              : okAsync(record);
+          });
+        },
+      ),
     );
   }
 
   function updateProgress(
     userId: string,
     threadId: string,
-    progressInput: WalkthroughProgress,
-  ): ResultAsync<WalkthroughRecord, WalkthroughError> {
-    const parsedProgress = walkthroughProgressSchema.safeParse(progressInput);
+    progressInput: CodeTourProgress,
+  ): ResultAsync<CodeTourRecord, CodeTourError> {
+    const parsedProgress = codeTourProgressSchema.safeParse(progressInput);
     if (!parsedProgress.success) {
       return errAsync({
         kind: 'invalid',
@@ -303,42 +303,40 @@ export function createWalkthroughService(overrides: Partial<WalkthroughDeps> = {
     }
 
     return requireViewAccess(userId, threadId, deps).andThen((thread) =>
-      stored(
-        db.select().from(reviewWalkthroughs).where(eq(reviewWalkthroughs.threadId, threadId)),
-      ).andThen(([existing]) => {
-        if (!existing) return errAsync(notFound('Walkthrough not found'));
-        return parseRow(existing).andThen((current) => {
-          const nextProgress = reconcileWalkthroughProgress(current.document, parsedProgress.data);
-          const nowIso = deps.now().toISOString();
-          return stored(
-            db
-              .update(reviewWalkthroughs)
-              .set({
-                progress: JSON.stringify(nextProgress),
+      stored(db.select().from(codeTours).where(eq(codeTours.threadId, threadId))).andThen(
+        ([existing]) => {
+          if (!existing) return errAsync(notFound('CodeTour not found'));
+          return parseRow(existing).andThen((current) => {
+            const nextProgress = reconcileCodeTourProgress(current.document, parsedProgress.data);
+            const nowIso = deps.now().toISOString();
+            return stored(
+              db
+                .update(codeTours)
+                .set({
+                  progress: JSON.stringify(nextProgress),
+                  updatedAt: nowIso,
+                })
+                .where(eq(codeTours.id, existing.id)),
+            ).map(() => {
+              const updated: CodeTourRecord = {
+                ...current,
+                progress: nextProgress,
                 updatedAt: nowIso,
-              })
-              .where(eq(reviewWalkthroughs.id, existing.id)),
-          ).map(() => {
-            const updated: WalkthroughRecord = {
-              ...current,
-              progress: nextProgress,
-              updatedAt: nowIso,
-            };
-            emitUpdated(deps, thread.userId, threadId, updated);
-            return updated;
+              };
+              emitUpdated(deps, thread.userId, threadId, updated);
+              return updated;
+            });
           });
-        });
-      }),
+        },
+      ),
     );
   }
 
-  function deleteForThread(userId: string, threadId: string): ResultAsync<void, WalkthroughError> {
+  function deleteForThread(userId: string, threadId: string): ResultAsync<void, CodeTourError> {
     return requireWriteAccess(userId, threadId).andThen((thread) =>
-      stored(db.delete(reviewWalkthroughs).where(eq(reviewWalkthroughs.threadId, threadId))).map(
-        () => {
-          emitUpdated(deps, thread.userId, threadId, null);
-        },
-      ),
+      stored(db.delete(codeTours).where(eq(codeTours.threadId, threadId))).map(() => {
+        emitUpdated(deps, thread.userId, threadId, null);
+      }),
     );
   }
 
@@ -356,10 +354,10 @@ export function createWalkthroughService(overrides: Partial<WalkthroughDeps> = {
       riskCount: number;
       fileCount: number;
     },
-    WalkthroughError
+    CodeTourError
   > {
     if (!runnerOwnerId) return errAsync(notFound());
-    const parsed = parseStoredJson(walkthroughDocumentSchema, documentJson, 'walkthrough input');
+    const parsed = parseStoredJson(codeTourDocumentSchema, documentJson, 'codeTour input');
     if (!parsed.ok) {
       return errAsync({ kind: 'invalid', message: parsed.error });
     }
@@ -370,15 +368,15 @@ export function createWalkthroughService(overrides: Partial<WalkthroughDeps> = {
       title: record.title,
       version: record.version,
       stepCount: record.document.steps.length,
-      riskCount: walkthroughRiskCount(record.document),
-      fileCount: walkthroughReferencedFiles(record.document).length,
+      riskCount: codeTourRiskCount(record.document),
+      fileCount: codeTourReferencedFiles(record.document).length,
     }));
   }
 
   function getFromAgent(
     runnerOwnerId: string | null,
     threadId: string,
-  ): ResultAsync<WalkthroughSummaryValue | null, WalkthroughError> {
+  ): ResultAsync<CodeTourSummaryValue | null, CodeTourError> {
     if (!runnerOwnerId) return errAsync(notFound());
     return getForThread(runnerOwnerId, threadId).map((record) =>
       record
@@ -387,8 +385,8 @@ export function createWalkthroughService(overrides: Partial<WalkthroughDeps> = {
             title: record.title,
             version: record.version,
             stepCount: record.document.steps.length,
-            riskCount: walkthroughRiskCount(record.document),
-            fileCount: walkthroughReferencedFiles(record.document).length,
+            riskCount: codeTourRiskCount(record.document),
+            fileCount: codeTourReferencedFiles(record.document).length,
             checkedStepCount: record.progress.checkedStepIds.length,
             checkedFileCount: record.progress.checkedFiles.length,
           }
@@ -406,4 +404,4 @@ export function createWalkthroughService(overrides: Partial<WalkthroughDeps> = {
   };
 }
 
-export const walkthroughService = createWalkthroughService();
+export const codeTourService = createCodeTourService();

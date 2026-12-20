@@ -567,10 +567,10 @@ export type WSEvent =
   | { type: 'browser-session:navigated'; threadId: ''; data: WSBrowserSessionNavigatedData }
   | { type: 'browser-session:audio'; threadId: ''; data: WSBrowserSessionAudioData }
   | { type: 'browser-session:download'; threadId: ''; data: WSBrowserSessionDownloadData }
-  | { type: 'walkthrough:updated'; threadId: string; data: WSWalkthroughUpdatedData };
+  | { type: 'code_tour:updated'; threadId: string; data: WSCodeTourUpdatedData };
 
-export interface WSWalkthroughUpdatedData {
-  walkthroughId: string | null;
+export interface WSCodeTourUpdatedData {
+  codeTourId: string | null;
   version?: number;
   title?: string;
 }

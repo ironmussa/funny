@@ -1,8 +1,8 @@
 /**
- * Review walkthroughs: a thread's agent saves or reads the thread's native
- * code/PR review walkthrough via the runner's `funny-walkthrough` command.
+ * Code tours: a thread's agent saves or reads the thread's native
+ * code/PR code tour via the runner's `funny-tour` command.
  * The server validates the document, persists it, appends a timeline card, and
- * broadcasts `walkthrough:updated` to connected clients.
+ * broadcasts `code_tour:updated` to connected clients.
  */
 
 import { z } from 'zod';
@@ -10,7 +10,7 @@ import { z } from 'zod';
 import { defineDataOperation, returns, type AgentToolAnswer } from './define.js';
 import { id, text } from './fields.js';
 
-export interface WalkthroughSummaryValue {
+export interface CodeTourSummaryValue {
   id: string;
   title: string;
   version: number;
@@ -21,17 +21,17 @@ export interface WalkthroughSummaryValue {
   checkedFileCount: number;
 }
 
-export const WALKTHROUGH_OPERATIONS = [
+export const CODE_TOUR_OPERATIONS = [
   defineDataOperation({
-    name: 'data:upsert_walkthrough',
-    kind: 'upsertWalkthrough',
+    name: 'data:upsert_code_tour',
+    kind: 'upsertCodeTour',
     scope: 'refs',
     sandbox: 'allowed',
     persistent: false,
     input: z.object({ threadId: id, documentJson: text }),
     output: returns<
       AgentToolAnswer<
-        'data:upsert_walkthrough_response',
+        'data:upsert_code_tour_response',
         {
           id: string;
           title: string;
@@ -52,18 +52,15 @@ export const WALKTHROUGH_OPERATIONS = [
     }),
   }),
   defineDataOperation({
-    name: 'data:get_walkthrough',
-    kind: 'getWalkthrough',
+    name: 'data:get_code_tour',
+    kind: 'getCodeTour',
     scope: 'refs',
     sandbox: 'allowed',
     persistent: false,
     input: z.object({ threadId: id }),
     output:
       returns<
-        AgentToolAnswer<
-          'data:get_walkthrough_response',
-          { walkthrough: WalkthroughSummaryValue | null }
-        >
+        AgentToolAnswer<'data:get_code_tour_response', { codeTour: CodeTourSummaryValue | null }>
       >(),
     toWire: (input) => ({ threadId: input.threadId }),
     fromWire: (value) => ({ threadId: value.threadId }),

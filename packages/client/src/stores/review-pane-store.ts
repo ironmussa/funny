@@ -20,7 +20,7 @@ interface ReviewPaneState {
    */
   generatingCommitMsg: Record<string, boolean>;
 
-  /** Target file and 1-indexed line requested by a walkthrough or diagram jump. */
+  /** Target file and 1-indexed line requested by a codeTour or diagram jump. */
   jumpTarget: ReviewJumpTarget | null;
 
   /** Call when a file-modifying tool call is detected for a thread. */

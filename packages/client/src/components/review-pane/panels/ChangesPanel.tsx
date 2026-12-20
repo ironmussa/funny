@@ -68,7 +68,7 @@ export function ChangesPanel() {
           gitStatus: ctx.gitStatus,
           isAgentRunning: ctx.isAgentRunning,
           readOnly: ctx.viewerReadOnly,
-          onOpenWalkthrough: ctx.effectiveThreadId ? () => openTool('walkthrough') : undefined,
+          onOpenCodeTour: ctx.effectiveThreadId ? () => openTool('code-tour') : undefined,
         }}
         filesPanel={{
           summaries: ctx.summaries,

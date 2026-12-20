@@ -57,7 +57,7 @@ export type ViewDef = SingleViewDef | ComposedViewDef;
 /** The threads and grid views accept every tool but the factory's lanes. */
 const THREAD_TOOLS: readonly ToolId[] = [
   'changes',
-  'walkthrough',
+  'code-tour',
   'history',
   'stash',
   'worktrees',
@@ -80,7 +80,7 @@ const BOARD_TOOLS: readonly ToolId[] = THREAD_TOOLS.filter(
 );
 
 /** On a board, Changes and History are the open thread's, never the local checkout's. */
-const BOARD_THREAD_TOOLS: readonly ToolId[] = ['changes', 'walkthrough', 'history'];
+const BOARD_THREAD_TOOLS: readonly ToolId[] = ['changes', 'code-tour', 'history'];
 
 /** The factory alone has its lanes, and shows them from the start. */
 const FACTORY_ONLY_TOOLS: readonly ToolId[] = ['lanes'];

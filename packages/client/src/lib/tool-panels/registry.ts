@@ -305,7 +305,7 @@ export function findToolDock(id: string | null | undefined): ToolDockDef | undef
  */
 export type ToolId =
   | 'changes'
-  | 'walkthrough'
+  | 'code-tour'
   | 'history'
   | 'stash'
   | 'worktrees'
@@ -378,14 +378,14 @@ export const TOOLS: readonly ToolDef[] = [
     isAvailable: gitTools,
   },
   {
-    id: 'walkthrough',
+    id: 'code-tour',
     group: 'git',
     icon: BookOpenCheck,
-    titleKey: 'workbench.tools.walkthrough',
-    titleFallback: 'Walkthrough',
-    keywords: ['review', 'pr', 'walkthrough', 'diagram', 'guide', 'diff'],
+    titleKey: 'workbench.tools.codeTour',
+    titleFallback: 'Code Tour',
+    keywords: ['review', 'pr', 'tour', 'code-tour', 'diagram', 'guide', 'diff'],
     instances: 'singleton',
-    urlParams: ['walkthrough'],
+    urlParams: ['code-tour'],
     defaultArea: 'right',
     isAvailable: (ctx) => ctx.hasThread && ctx.canShowGit,
   },

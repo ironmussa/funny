@@ -1,7 +1,7 @@
 /**
- * Native PR / Code Review Walkthrough contracts.
+ * Native PR / Code Code Tour contracts.
  *
- * A walkthrough belongs to a thread and guides a reviewer through a branch or
+ * A codeTour belongs to a thread and guides a reviewer through a branch or
  * PR change with ordered steps, real `path:line` code references, risks and
  * callouts, Mermaid diagrams, interactive SVG node graphs, and persisted
  * reviewer progress.
@@ -13,13 +13,13 @@ import { z } from 'zod';
 
 // ── Limits ───────────────────────────────────────────────────────────────
 
-export const WALKTHROUGH_MAX_STEPS = 50;
-export const WALKTHROUGH_MAX_REFS_PER_STEP = 25;
-export const WALKTHROUGH_MAX_RISKS = 40;
-export const WALKTHROUGH_MAX_FLOW_NODES = 40;
-export const WALKTHROUGH_MAX_FLOW_EDGES = 80;
-export const WALKTHROUGH_MAX_MERMAID_LENGTH = 30_000;
-export const WALKTHROUGH_MAX_JSON_BYTES = 512 * 1024;
+export const CODE_TOUR_MAX_STEPS = 50;
+export const CODE_TOUR_MAX_REFS_PER_STEP = 25;
+export const CODE_TOUR_MAX_RISKS = 40;
+export const CODE_TOUR_MAX_FLOW_NODES = 40;
+export const CODE_TOUR_MAX_FLOW_EDGES = 80;
+export const CODE_TOUR_MAX_MERMAID_LENGTH = 30_000;
+export const CODE_TOUR_MAX_JSON_BYTES = 512 * 1024;
 
 // ── Primitives ───────────────────────────────────────────────────────────
 
@@ -28,10 +28,10 @@ const shortText = z.string().trim().min(1).max(200);
 const mediumText = z.string().trim().min(1).max(600);
 const longText = z.string().trim().min(1).max(6000);
 
-export const WALKTHROUGH_SEVERITIES = ['info', 'warning', 'critical'] as const;
-export type WalkthroughSeverity = (typeof WALKTHROUGH_SEVERITIES)[number];
+export const CODE_TOUR_SEVERITIES = ['info', 'warning', 'critical'] as const;
+export type CodeTourSeverity = (typeof CODE_TOUR_SEVERITIES)[number];
 
-export const WALKTHROUGH_STEP_CATEGORIES = [
+export const CODE_TOUR_STEP_CATEGORIES = [
   'architecture',
   'logic',
   'data',
@@ -40,9 +40,9 @@ export const WALKTHROUGH_STEP_CATEGORIES = [
   'test',
   'config',
 ] as const;
-export type WalkthroughStepCategory = (typeof WALKTHROUGH_STEP_CATEGORIES)[number];
+export type CodeTourStepCategory = (typeof CODE_TOUR_STEP_CATEGORIES)[number];
 
-export const WALKTHROUGH_NODE_KINDS = [
+export const CODE_TOUR_NODE_KINDS = [
   'entry',
   'process',
   'data',
@@ -50,11 +50,11 @@ export const WALKTHROUGH_NODE_KINDS = [
   'risk',
   'external',
 ] as const;
-export type WalkthroughNodeKind = (typeof WALKTHROUGH_NODE_KINDS)[number];
+export type CodeTourNodeKind = (typeof CODE_TOUR_NODE_KINDS)[number];
 
 // ── Code reference ───────────────────────────────────────────────────────
 
-export const walkthroughCodeRefSchema = z
+export const codeTourCodeRefSchema = z
   .object({
     /** Repository-relative path (e.g. `packages/server/src/index.ts`). */
     path: z.string().trim().min(1).max(500),
@@ -76,47 +76,47 @@ export const walkthroughCodeRefSchema = z
     }
   });
 
-export type WalkthroughCodeRef = z.infer<typeof walkthroughCodeRefSchema>;
+export type CodeTourCodeRef = z.infer<typeof codeTourCodeRefSchema>;
 
 // ── Risks & callouts ─────────────────────────────────────────────────────
 
-export const walkthroughRiskSchema = z
+export const codeTourRiskSchema = z
   .object({
     id,
-    severity: z.enum(WALKTHROUGH_SEVERITIES),
+    severity: z.enum(CODE_TOUR_SEVERITIES),
     title: shortText,
     detail: longText,
-    ref: walkthroughCodeRefSchema.optional(),
+    ref: codeTourCodeRefSchema.optional(),
   })
   .strict();
 
-export type WalkthroughRisk = z.infer<typeof walkthroughRiskSchema>;
+export type CodeTourRisk = z.infer<typeof codeTourRiskSchema>;
 
 // ── Diagrams ─────────────────────────────────────────────────────────────
 
-export const walkthroughMermaidDiagramSchema = z
+export const codeTourMermaidDiagramSchema = z
   .object({
     title: shortText.optional(),
-    chart: z.string().trim().min(1).max(WALKTHROUGH_MAX_MERMAID_LENGTH),
+    chart: z.string().trim().min(1).max(CODE_TOUR_MAX_MERMAID_LENGTH),
   })
   .strict();
 
-export type WalkthroughMermaidDiagram = z.infer<typeof walkthroughMermaidDiagramSchema>;
+export type CodeTourMermaidDiagram = z.infer<typeof codeTourMermaidDiagramSchema>;
 
-export const walkthroughFlowNodeSchema = z
+export const codeTourFlowNodeSchema = z
   .object({
     id,
     label: shortText,
     sublabel: z.string().trim().min(1).max(160).optional(),
-    kind: z.enum(WALKTHROUGH_NODE_KINDS).optional(),
+    kind: z.enum(CODE_TOUR_NODE_KINDS).optional(),
     group: z.string().trim().min(1).max(80).optional(),
-    ref: walkthroughCodeRefSchema.optional(),
+    ref: codeTourCodeRefSchema.optional(),
   })
   .strict();
 
-export type WalkthroughFlowNode = z.infer<typeof walkthroughFlowNodeSchema>;
+export type CodeTourFlowNode = z.infer<typeof codeTourFlowNodeSchema>;
 
-export const walkthroughFlowEdgeSchema = z
+export const codeTourFlowEdgeSchema = z
   .object({
     from: id,
     to: id,
@@ -125,14 +125,14 @@ export const walkthroughFlowEdgeSchema = z
   })
   .strict();
 
-export type WalkthroughFlowEdge = z.infer<typeof walkthroughFlowEdgeSchema>;
+export type CodeTourFlowEdge = z.infer<typeof codeTourFlowEdgeSchema>;
 
-export const walkthroughFlowDiagramSchema = z
+export const codeTourFlowDiagramSchema = z
   .object({
     title: shortText.optional(),
     direction: z.enum(['LR', 'TD']).optional(),
-    nodes: z.array(walkthroughFlowNodeSchema).min(1).max(WALKTHROUGH_MAX_FLOW_NODES),
-    edges: z.array(walkthroughFlowEdgeSchema).max(WALKTHROUGH_MAX_FLOW_EDGES).default([]),
+    nodes: z.array(codeTourFlowNodeSchema).min(1).max(CODE_TOUR_MAX_FLOW_NODES),
+    edges: z.array(codeTourFlowEdgeSchema).max(CODE_TOUR_MAX_FLOW_EDGES).default([]),
   })
   .strict()
   .superRefine((diagram, ctx) => {
@@ -165,36 +165,36 @@ export const walkthroughFlowDiagramSchema = z
     }
   });
 
-export type WalkthroughFlowDiagram = z.infer<typeof walkthroughFlowDiagramSchema>;
+export type CodeTourFlowDiagram = z.infer<typeof codeTourFlowDiagramSchema>;
 
 // ── Step & Document ──────────────────────────────────────────────────────
 
-export const walkthroughStepSchema = z
+export const codeTourStepSchema = z
   .object({
     id,
     title: shortText,
     summary: longText,
-    category: z.enum(WALKTHROUGH_STEP_CATEGORIES).optional(),
-    refs: z.array(walkthroughCodeRefSchema).max(WALKTHROUGH_MAX_REFS_PER_STEP).default([]),
-    callouts: z.array(walkthroughRiskSchema).max(WALKTHROUGH_MAX_RISKS).optional(),
-    mermaid: walkthroughMermaidDiagramSchema.optional(),
-    flow: walkthroughFlowDiagramSchema.optional(),
+    category: z.enum(CODE_TOUR_STEP_CATEGORIES).optional(),
+    refs: z.array(codeTourCodeRefSchema).max(CODE_TOUR_MAX_REFS_PER_STEP).default([]),
+    callouts: z.array(codeTourRiskSchema).max(CODE_TOUR_MAX_RISKS).optional(),
+    mermaid: codeTourMermaidDiagramSchema.optional(),
+    flow: codeTourFlowDiagramSchema.optional(),
   })
   .strict();
 
-export type WalkthroughStep = z.infer<typeof walkthroughStepSchema>;
+export type CodeTourStep = z.infer<typeof codeTourStepSchema>;
 
-export const walkthroughDocumentSchema = z
+export const codeTourDocumentSchema = z
   .object({
     title: shortText,
     summary: longText,
     baseBranch: z.string().trim().min(1).max(200).optional(),
     headBranch: z.string().trim().min(1).max(200).optional(),
     prNumber: z.number().int().positive().optional(),
-    overviewMermaid: walkthroughMermaidDiagramSchema.optional(),
-    overviewFlow: walkthroughFlowDiagramSchema.optional(),
-    risks: z.array(walkthroughRiskSchema).max(WALKTHROUGH_MAX_RISKS).default([]),
-    steps: z.array(walkthroughStepSchema).min(1).max(WALKTHROUGH_MAX_STEPS),
+    overviewMermaid: codeTourMermaidDiagramSchema.optional(),
+    overviewFlow: codeTourFlowDiagramSchema.optional(),
+    risks: z.array(codeTourRiskSchema).max(CODE_TOUR_MAX_RISKS).default([]),
+    steps: z.array(codeTourStepSchema).min(1).max(CODE_TOUR_MAX_STEPS),
   })
   .strict()
   .superRefine((doc, ctx) => {
@@ -203,7 +203,7 @@ export const walkthroughDocumentSchema = z
       if (stepIds.has(step.id)) {
         ctx.addIssue({
           code: 'custom',
-          message: `Duplicate walkthrough step id "${step.id}"`,
+          message: `Duplicate codeTour step id "${step.id}"`,
           path: ['steps'],
         });
       }
@@ -211,21 +211,21 @@ export const walkthroughDocumentSchema = z
     }
   });
 
-export type WalkthroughDocument = z.infer<typeof walkthroughDocumentSchema>;
+export type CodeTourDocument = z.infer<typeof codeTourDocumentSchema>;
 
 // ── Reviewer progress ────────────────────────────────────────────────────
 
-export const walkthroughProgressSchema = z
+export const codeTourProgressSchema = z
   .object({
-    checkedStepIds: z.array(id).max(WALKTHROUGH_MAX_STEPS).default([]),
+    checkedStepIds: z.array(id).max(CODE_TOUR_MAX_STEPS).default([]),
     checkedFiles: z.array(z.string().trim().min(1).max(500)).max(500).default([]),
     notes: z.record(id, mediumText).optional(),
   })
   .strict();
 
-export type WalkthroughProgress = z.infer<typeof walkthroughProgressSchema>;
+export type CodeTourProgress = z.infer<typeof codeTourProgressSchema>;
 
-export const EMPTY_WALKTHROUGH_PROGRESS: WalkthroughProgress = {
+export const EMPTY_CODE_TOUR_PROGRESS: CodeTourProgress = {
   checkedStepIds: [],
   checkedFiles: [],
 };
@@ -234,36 +234,36 @@ export const EMPTY_WALKTHROUGH_PROGRESS: WalkthroughProgress = {
 
 export const threadIdInput = z.object({ threadId: id }).strict();
 
-export const saveWalkthroughInput = z
+export const saveCodeTourInput = z
   .object({
     threadId: id,
-    document: walkthroughDocumentSchema,
+    document: codeTourDocumentSchema,
   })
   .strict();
-export type SaveWalkthroughInput = z.input<typeof saveWalkthroughInput>;
+export type SaveCodeTourInput = z.input<typeof saveCodeTourInput>;
 
-export const updateWalkthroughProgressInput = z
+export const updateCodeTourProgressInput = z
   .object({
     threadId: id,
-    progress: walkthroughProgressSchema,
+    progress: codeTourProgressSchema,
   })
   .strict();
-export type UpdateWalkthroughProgressInput = z.input<typeof updateWalkthroughProgressInput>;
+export type UpdateCodeTourProgressInput = z.input<typeof updateCodeTourProgressInput>;
 
-export interface WalkthroughRecord {
+export interface CodeTourRecord {
   id: string;
   threadId: string;
   projectId: string | null;
   title: string;
   version: number;
-  document: WalkthroughDocument;
-  progress: WalkthroughProgress;
+  document: CodeTourDocument;
+  progress: CodeTourProgress;
   createdAt: string;
   updatedAt: string;
 }
 
-export const walkthroughUpdatedEventDataSchema = z.object({
-  walkthroughId: z.string().min(1),
+export const codeTourUpdatedEventDataSchema = z.object({
+  codeTourId: z.string().min(1),
   title: z.string().min(1),
   version: z.number().int().positive(),
   stepCount: z.number().int().nonnegative(),
@@ -271,15 +271,15 @@ export const walkthroughUpdatedEventDataSchema = z.object({
   fileCount: z.number().int().nonnegative(),
 });
 
-/** Persisted payload of a `walkthrough:updated` thread event. */
-export type WalkthroughUpdatedEventData = z.infer<typeof walkthroughUpdatedEventDataSchema>;
+/** Persisted payload of a `code_tour:updated` thread event. */
+export type CodeTourUpdatedEventData = z.infer<typeof codeTourUpdatedEventDataSchema>;
 
 // ── Pure helpers ─────────────────────────────────────────────────────────
 
-/** Unique repository-relative file paths referenced anywhere in a walkthrough. */
-export function walkthroughReferencedFiles(doc: WalkthroughDocument): string[] {
+/** Unique repository-relative file paths referenced anywhere in a codeTour. */
+export function codeTourReferencedFiles(doc: CodeTourDocument): string[] {
   const seen = new Set<string>();
-  const add = (ref?: WalkthroughCodeRef) => {
+  const add = (ref?: CodeTourCodeRef) => {
     if (ref?.path) seen.add(ref.path);
   };
   for (const risk of doc.risks) add(risk.ref);
@@ -297,7 +297,7 @@ export function walkthroughReferencedFiles(doc: WalkthroughDocument): string[] {
 }
 
 /** Total risks/callouts across top-level risks and step callouts. */
-export function walkthroughRiskCount(doc: WalkthroughDocument): number {
+export function codeTourRiskCount(doc: CodeTourDocument): number {
   let total = doc.risks.length;
   for (const step of doc.steps) {
     total += step.callouts?.length ?? 0;
@@ -306,15 +306,15 @@ export function walkthroughRiskCount(doc: WalkthroughDocument): number {
 }
 
 /**
- * Preserve reviewer progress across walkthrough regenerations by keeping
+ * Preserve reviewer progress across codeTour regenerations by keeping
  * step IDs, file paths, and notes that still exist in the updated document.
  */
-export function reconcileWalkthroughProgress(
-  doc: WalkthroughDocument,
-  previous: WalkthroughProgress,
-): WalkthroughProgress {
+export function reconcileCodeTourProgress(
+  doc: CodeTourDocument,
+  previous: CodeTourProgress,
+): CodeTourProgress {
   const validStepIds = new Set(doc.steps.map((s) => s.id));
-  const validFiles = new Set(walkthroughReferencedFiles(doc));
+  const validFiles = new Set(codeTourReferencedFiles(doc));
   const checkedStepIds = [...new Set(previous.checkedStepIds.filter((s) => validStepIds.has(s)))];
   const checkedFiles = [...new Set(previous.checkedFiles.filter((f) => validFiles.has(f)))];
   const notes = previous.notes
@@ -322,7 +322,7 @@ export function reconcileWalkthroughProgress(
         Object.entries(previous.notes).filter(([stepId]) => validStepIds.has(stepId)),
       )
     : undefined;
-  const result: WalkthroughProgress = { checkedStepIds, checkedFiles };
+  const result: CodeTourProgress = { checkedStepIds, checkedFiles };
   if (notes && Object.keys(notes).length > 0) {
     result.notes = notes;
   }
@@ -330,7 +330,7 @@ export function reconcileWalkthroughProgress(
 }
 
 /** Format a code ref as `path:startLine-endLine` or `path:startLine` or `path`. */
-export function formatCodeRef(ref: WalkthroughCodeRef): string {
+export function formatCodeRef(ref: CodeTourCodeRef): string {
   if (ref.startLine === undefined) return ref.path;
   if (ref.endLine !== undefined && ref.endLine !== ref.startLine) {
     return `${ref.path}:${ref.startLine}-${ref.endLine}`;

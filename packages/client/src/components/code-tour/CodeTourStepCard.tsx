@@ -1,10 +1,10 @@
 import type {
-  WalkthroughCodeRef,
-  WalkthroughRisk,
-  WalkthroughSeverity,
-  WalkthroughStep,
-} from '@funny/shared/contracts/walkthrough';
-import { formatCodeRef } from '@funny/shared/contracts/walkthrough';
+  CodeTourCodeRef,
+  CodeTourRisk,
+  CodeTourSeverity,
+  CodeTourStep,
+} from '@funny/shared/contracts/code-tour';
+import { formatCodeRef } from '@funny/shared/contracts/code-tour';
 import {
   AlertCircle,
   AlertTriangle,
@@ -27,19 +27,19 @@ import { cn } from '@/lib/utils';
 
 import { InteractiveFlowDiagram } from './InteractiveFlowDiagram';
 
-interface WalkthroughStepCardProps {
-  step: WalkthroughStep;
+interface CodeTourStepCardProps {
+  step: CodeTourStep;
   index: number;
   checked: boolean;
   checkedFiles: ReadonlySet<string>;
   onToggleStep: (stepId: string) => void;
   onToggleFile: (path: string) => void;
-  onJumpToRef: (ref: WalkthroughCodeRef) => void;
+  onJumpToRef: (ref: CodeTourCodeRef) => void;
   diffCache: Map<string, string>;
   loadDiffForFile: (path: string) => Promise<void>;
 }
 
-function SeverityIcon({ severity }: { severity: WalkthroughSeverity }) {
+function SeverityIcon({ severity }: { severity: CodeTourSeverity }) {
   if (severity === 'critical') {
     return <AlertCircle className="text-destructive mt-0.5 h-3.5 w-3.5 shrink-0" />;
   }
@@ -49,18 +49,18 @@ function SeverityIcon({ severity }: { severity: WalkthroughSeverity }) {
   return <Info className="text-muted-foreground mt-0.5 h-3.5 w-3.5 shrink-0" />;
 }
 
-const SEVERITY_CONTAINER: Record<WalkthroughSeverity, string> = {
+const SEVERITY_CONTAINER: Record<CodeTourSeverity, string> = {
   critical: 'border-destructive/40 bg-destructive/10 text-foreground',
   warning: 'border-status-warning/30 bg-status-warning/10 text-foreground',
   info: 'border-border bg-muted/40 text-foreground',
 };
 
-export function WalkthroughRiskCallout({
+export function CodeTourRiskCallout({
   risk,
   onJumpToRef,
 }: {
-  risk: WalkthroughRisk;
-  onJumpToRef: (ref: WalkthroughCodeRef) => void;
+  risk: CodeTourRisk;
+  onJumpToRef: (ref: CodeTourCodeRef) => void;
 }) {
   return (
     <div
@@ -68,7 +68,7 @@ export function WalkthroughRiskCallout({
         'flex items-start gap-2 rounded-md border px-2.5 py-2 text-xs',
         SEVERITY_CONTAINER[risk.severity],
       )}
-      data-testid={`walkthrough-risk-${risk.id}`}
+      data-testid={`code-tour-risk-${risk.id}`}
     >
       <SeverityIcon severity={risk.severity} />
       <div className="min-w-0 flex-1 space-y-1">
@@ -99,12 +99,12 @@ function CodeRefChip({
   onToggleDiff,
   onJumpToRef,
 }: {
-  codeRef: WalkthroughCodeRef;
+  codeRef: CodeTourCodeRef;
   isOpen: boolean;
   fileChecked: boolean;
   onToggleFile: (path: string) => void;
-  onToggleDiff: (ref: WalkthroughCodeRef) => void;
-  onJumpToRef: (ref: WalkthroughCodeRef) => void;
+  onToggleDiff: (ref: CodeTourCodeRef) => void;
+  onJumpToRef: (ref: CodeTourCodeRef) => void;
 }) {
   return (
     <div
@@ -212,15 +212,15 @@ function StepRefsSection({
   onCloseDiff,
   onJumpToRef,
 }: {
-  refs: WalkthroughCodeRef[];
+  refs: CodeTourCodeRef[];
   checkedFiles: ReadonlySet<string>;
   openDiffPath: string | null;
   loadingPath: string | null;
   diffCache: Map<string, string>;
   onToggleFile: (path: string) => void;
-  onToggleInlineDiff: (ref: WalkthroughCodeRef) => void;
+  onToggleInlineDiff: (ref: CodeTourCodeRef) => void;
   onCloseDiff: () => void;
-  onJumpToRef: (ref: WalkthroughCodeRef) => void;
+  onJumpToRef: (ref: CodeTourCodeRef) => void;
 }) {
   if (refs.length === 0) return null;
   const openRef = openDiffPath ? refs.find((r) => r.path === openDiffPath) : undefined;
@@ -254,7 +254,7 @@ function StepRefsSection({
   );
 }
 
-function WalkthroughStepBody({
+function CodeTourStepBody({
   step,
   checkedFiles,
   openDiffPath,
@@ -265,15 +265,15 @@ function WalkthroughStepBody({
   onCloseDiff,
   onJumpToRef,
 }: {
-  step: WalkthroughStep;
+  step: CodeTourStep;
   checkedFiles: ReadonlySet<string>;
   openDiffPath: string | null;
   loadingPath: string | null;
   diffCache: Map<string, string>;
   onToggleFile: (path: string) => void;
-  onToggleInlineDiff: (ref: WalkthroughCodeRef) => void;
+  onToggleInlineDiff: (ref: CodeTourCodeRef) => void;
   onCloseDiff: () => void;
-  onJumpToRef: (ref: WalkthroughCodeRef) => void;
+  onJumpToRef: (ref: CodeTourCodeRef) => void;
 }) {
   return (
     <div className="border-border/60 space-y-3 border-t px-3 py-2.5">
@@ -313,7 +313,7 @@ function WalkthroughStepBody({
       {step.callouts && step.callouts.length > 0 && (
         <div className="space-y-1.5">
           {step.callouts.map((callout) => (
-            <WalkthroughRiskCallout key={callout.id} risk={callout} onJumpToRef={onJumpToRef} />
+            <CodeTourRiskCallout key={callout.id} risk={callout} onJumpToRef={onJumpToRef} />
           ))}
         </div>
       )}
@@ -329,7 +329,7 @@ function StepHeaderRow({
   onToggleStep,
   onToggleExpand,
 }: {
-  step: WalkthroughStep;
+  step: CodeTourStep;
   index: number;
   checked: boolean;
   expanded: boolean;
@@ -344,7 +344,7 @@ function StepHeaderRow({
         onCheckedChange={onToggleStep}
         aria-label={`Mark step ${index + 1} reviewed`}
         className="mt-0.5"
-        data-testid={`walkthrough-step-check-${step.id}`}
+        data-testid={`code-tour-step-check-${step.id}`}
       />
       <button
         type="button"
@@ -375,7 +375,7 @@ function StepHeaderRow({
   );
 }
 
-export function WalkthroughStepCard({
+export function CodeTourStepCard({
   step,
   index,
   checked,
@@ -385,13 +385,13 @@ export function WalkthroughStepCard({
   onJumpToRef,
   diffCache,
   loadDiffForFile,
-}: WalkthroughStepCardProps) {
+}: CodeTourStepCardProps) {
   const [userExpanded, setUserExpanded] = useState<boolean | null>(null);
   const expanded = userExpanded ?? !checked;
   const [openDiffPath, setOpenDiffPath] = useState<string | null>(null);
   const [loadingPath, setLoadingPath] = useState<string | null>(null);
 
-  const handleToggleInlineDiff = (ref: WalkthroughCodeRef) => {
+  const handleToggleInlineDiff = (ref: CodeTourCodeRef) => {
     if (openDiffPath === ref.path) {
       setOpenDiffPath(null);
       return;
@@ -411,7 +411,7 @@ export function WalkthroughStepCard({
         'border-border bg-card rounded-lg border transition-colors',
         checked && 'opacity-75',
       )}
-      data-testid={`walkthrough-step-${step.id}`}
+      data-testid={`code-tour-step-${step.id}`}
     >
       <StepHeaderRow
         step={step}
@@ -423,7 +423,7 @@ export function WalkthroughStepCard({
       />
 
       {expanded && (
-        <WalkthroughStepBody
+        <CodeTourStepBody
           step={step}
           checkedFiles={checkedFiles}
           openDiffPath={openDiffPath}

@@ -17,13 +17,13 @@ import { createClientLogger } from '@/lib/client-logger';
 import { withCleanup } from '@/lib/while-pending';
 import { useThreadId } from '@/stores/thread-context';
 
+import { requestCodeTourFromAgent } from './code-tour/code-tour-prompt';
 import { DiffStats } from './DiffStats';
 import { FileTree } from './FileTree';
 import { PinnedPRCard } from './PinnedPRCard';
 import { PRCommitSelect } from './pull-requests/PRCommitSelect';
 import { PRCompactIdentity } from './pull-requests/PRCompactIdentity';
 import { ExpandedDiffView } from './tool-cards/ExpandedDiffDialog';
-import { requestWalkthroughFromAgent } from './walkthrough/walkthrough-prompt';
 
 const log = createClientLogger('pr-detail-dialog');
 
@@ -47,7 +47,7 @@ function toFileDiffSummaries(files: PRFile[]): FileDiffSummary[] {
   }));
 }
 
-function PRDetailWalkthroughButton({ pr, onClose }: { pr: GitHubPR; onClose: () => void }) {
+function PRDetailCodeTourButton({ pr, onClose }: { pr: GitHubPR; onClose: () => void }) {
   const threadId = useThreadId();
   if (!threadId) return null;
   return (
@@ -57,7 +57,7 @@ function PRDetailWalkthroughButton({ pr, onClose }: { pr: GitHubPR; onClose: () 
       variant="outline"
       onClick={() => {
         onClose();
-        void requestWalkthroughFromAgent({
+        void requestCodeTourFromAgent({
           threadId,
           prNumber: pr.number,
           prTitle: pr.title,
@@ -65,10 +65,10 @@ function PRDetailWalkthroughButton({ pr, onClose }: { pr: GitHubPR; onClose: () 
           headBranch: pr.head.ref,
         });
       }}
-      data-testid="pr-detail-walkthrough-button"
+      data-testid="pr-detail-code-tour-button"
     >
       <BookOpenCheck className="mr-1.5 h-3.5 w-3.5" />
-      Walkthrough
+      Code Tour
     </Button>
   );
 }
@@ -541,7 +541,7 @@ export function PRDetailDialog({
                 Conversation
               </TabsTrigger>
             </TabsList>
-            <PRDetailWalkthroughButton pr={pr} onClose={() => onOpenChange(false)} />
+            <PRDetailCodeTourButton pr={pr} onClose={() => onOpenChange(false)} />
           </div>
 
           <PRDetailInfoTab

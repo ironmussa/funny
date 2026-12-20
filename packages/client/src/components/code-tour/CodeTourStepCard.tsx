@@ -170,7 +170,7 @@ function InlineDiffPreview({
         <div className="flex items-center gap-1">
           <Button type="button" variant="ghost" size="xs" onClick={onOpenInChanges}>
             <ExternalLink className="mr-1 h-3 w-3" />
-            Open in Changes
+            {diff ? 'Open in Diff' : 'Open file'}
           </Button>
           <Button type="button" variant="ghost" size="xs" onClick={onHide}>
             Hide
@@ -192,8 +192,8 @@ function InlineDiffPreview({
           />
         ) : (
           <div className="text-muted-foreground px-3 py-4 text-xs">
-            No uncommitted diff cached for this file. Use &ldquo;Open in Changes&rdquo; to inspect
-            it in the full viewer.
+            No uncommitted diff for this file. Use &ldquo;Open file&rdquo; to inspect it directly in
+            the editor.
           </div>
         )}
       </div>

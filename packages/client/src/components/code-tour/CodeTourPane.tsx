@@ -23,11 +23,11 @@ import { EmptyState } from '@/components/ui/empty-state';
 import { LoadingState } from '@/components/ui/loading-state';
 import { ScrollArea } from '@/components/ui/scroll-area';
 import { toast } from '@/components/ui/toast';
-import { openTool } from '@/components/workbench/workbench-controller';
 import { useCodeTour } from '@/data/code-tours/hooks';
 import { setCodeTourCache } from '@/data/code-tours/queries';
 import { codeToursApi } from '@/lib/api/code-tours';
 import { cn } from '@/lib/utils';
+import { useInternalEditorStore } from '@/stores/internal-editor-store';
 import { useReviewPaneStore } from '@/stores/review-pane-store';
 
 import { requestCodeTourFromAgent } from './code-tour-prompt';
@@ -392,11 +392,22 @@ function useCodeTourActions(
 
   const handleJumpToRef = useCallback(
     (ref: CodeTourCodeRef) => {
-      useReviewPaneStore.getState().setJumpTarget({ path: ref.path, line: ref.startLine ?? null });
-      ctx.setSelectedFile(ref.path);
-      ctx.setExpandedFile(ref.path);
-      void ctx.loadDiffForFile(ref.path);
-      openTool('changes');
+      const hasWorkingTreeDiff = ctx.summaries.some((s) => s.path === ref.path);
+      if (hasWorkingTreeDiff) {
+        useReviewPaneStore
+          .getState()
+          .setJumpTarget({ path: ref.path, line: ref.startLine ?? null });
+        ctx.setSelectedFile(ref.path);
+        ctx.setExpandedFile(ref.path);
+        void ctx.loadDiffForFile(ref.path);
+        return;
+      }
+      const isAbsolute = ref.path.startsWith('/') || /^[A-Za-z]:[\\/]/.test(ref.path);
+      const fullPath =
+        isAbsolute || !ctx.basePath
+          ? ref.path
+          : `${ctx.basePath.replace(/\/$/, '')}/${ref.path.replace(/^\//, '')}`;
+      void useInternalEditorStore.getState().openFile(fullPath, { line: ref.startLine });
     },
     [ctx],
   );

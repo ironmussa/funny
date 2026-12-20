@@ -145,6 +145,23 @@ describe('AppSidebar', () => {
     expect(screen.getByTestId('location')).toHaveTextContent('/analytics');
   });
 
+  test('places inbox, analytics, artifacts, code tours, and activity in the bottom group', () => {
+    useSidebarProjectStore.getState().setProjectId('p1');
+    renderSidebar('/');
+    const primary = screen.getByTestId('app-sidebar-primary-group');
+    const secondary = screen.getByTestId('app-sidebar-secondary-group');
+
+    expect(secondary.className).toContain('mt-auto');
+
+    for (const id of ['grid', 'kanban', 'factory', 'workflows']) {
+      expect(primary).toContainElement(view(id));
+    }
+    for (const id of ['inbox', 'analytics', 'artifacts', 'code-tours']) {
+      expect(secondary).toContainElement(view(id));
+    }
+    expect(secondary).toContainElement(screen.getByTestId('sidebar-activity'));
+  });
+
   test('folded to icons, the views and the activity panel stay reachable', async () => {
     localStorage.setItem('sidebar_state', 'false');
     renderSidebar('/');

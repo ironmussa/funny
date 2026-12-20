@@ -791,7 +791,7 @@ describe('ThreadItem', () => {
     });
   });
   describe('background activity', () => {
-    test('a running job and a pending watcher each show their own icon, in the row below the title', () => {
+    test('a running job and a pending watcher each show their own icon in the same chip, in the row below the title', () => {
       seedBackgroundActivity({
         jobs: [buildJob({ id: 'j1', threadId: 'scratch-1', status: 'running' })],
         watchers: [buildWatcher({ id: 'w1', threadId: 'scratch-1', status: 'pending' })],
@@ -817,6 +817,9 @@ describe('ThreadItem', () => {
       expect(job.querySelector('svg')?.getAttribute('class')).not.toBe(
         watcher.querySelector('svg')?.getAttribute('class'),
       );
+      // Both are the same chip widget: the watcher looks like the jobs chip.
+      expect(job).toHaveClass('bg-chip');
+      expect(watcher).toHaveClass('bg-chip');
       act(() => seedBackgroundActivity({}));
     });
 

@@ -106,19 +106,31 @@ const COMMIT_AUTHORS_REF_TTL_MS = 5 * 60_000;
 const COMMIT_AUTHORS_CACHE_MAX = 200;
 const HEX_SHA_RE = /^[0-9a-f]{7,40}$/i;
 
-const commitAuthorsCache = new Map<string, { authors: CommitAuthorEntry[]; expiresAt: number }>();
-const commitAuthorsInflight = new Map<string, Promise<CommitAuthorEntry[] | null>>();
+/**
+ * One page of GitHub's commit list. `shas` names every commit of the page,
+ * `authors` only those GitHub links to an account: a reader needs both to tell
+ * "this commit has no avatar" from "this commit was not asked about yet".
+ */
+interface CommitAuthorsPage {
+  authors: CommitAuthorEntry[];
+  shas: string[];
+}
+
+const NO_COMMIT_AUTHORS: CommitAuthorsPage = { authors: [], shas: [] };
+
+const commitAuthorsCache = new Map<string, { page: CommitAuthorsPage; expiresAt: number }>();
+const commitAuthorsInflight = new Map<string, Promise<CommitAuthorsPage | null>>();
 
 function commitAuthorsTtlMs(sha: string | undefined): number {
   return sha && HEX_SHA_RE.test(sha) ? COMMIT_AUTHORS_SHA_TTL_MS : COMMIT_AUTHORS_REF_TTL_MS;
 }
 
-function storeCommitAuthors(key: string, authors: CommitAuthorEntry[], ttlMs: number): void {
+function storeCommitAuthors(key: string, page: CommitAuthorsPage, ttlMs: number): void {
   if (commitAuthorsCache.size >= COMMIT_AUTHORS_CACHE_MAX) {
     const oldest = commitAuthorsCache.keys().next().value;
     if (oldest !== undefined) commitAuthorsCache.delete(oldest);
   }
-  commitAuthorsCache.set(key, { authors, expiresAt: Date.now() + ttlMs });
+  commitAuthorsCache.set(key, { page, expiresAt: Date.now() + ttlMs });
 }
 
 export function resetCommitAuthorsCacheForTests(): void {
@@ -140,16 +152,16 @@ prFileRoutes.get('/commit-authors', async (c) => {
 
   const cached = commitAuthorsCache.get(cacheKey);
   if (cached && cached.expiresAt > Date.now()) {
-    return c.json({ authors: cached.authors });
+    return c.json(cached.page);
   }
 
   let inflight = commitAuthorsInflight.get(cacheKey);
   if (!inflight) {
-    inflight = (async (): Promise<CommitAuthorEntry[] | null> => {
+    inflight = (async (): Promise<CommitAuthorsPage | null> => {
       const remoteResult = await getRemoteUrl(project.path);
-      if (remoteResult.isErr() || !remoteResult.value) return [];
+      if (remoteResult.isErr() || !remoteResult.value) return NO_COMMIT_AUTHORS;
       const parsed = parseGithubOwnerRepo(remoteResult.value);
-      if (!parsed) return [];
+      if (!parsed) return NO_COMMIT_AUTHORS;
 
       const resolved = await resolveGithubToken(userId);
       const token = resolved?.token ?? null;
@@ -178,8 +190,12 @@ prFileRoutes.get('/commit-authors', async (c) => {
             avatar_url: item.author?.avatar_url ?? null,
           }))
           .filter((a): a is CommitAuthorEntry => Boolean(a.sha && a.avatar_url));
-        storeCommitAuthors(cacheKey, authors, commitAuthorsTtlMs(sha));
-        return authors;
+        const shas = data
+          .map((item: any) => item.sha)
+          .filter((value): value is string => typeof value === 'string' && value.length > 0);
+        const page: CommitAuthorsPage = { authors, shas };
+        storeCommitAuthors(cacheKey, page, commitAuthorsTtlMs(sha));
+        return page;
       } catch {
         return null;
       }
@@ -193,8 +209,7 @@ prFileRoutes.get('/commit-authors', async (c) => {
     inflight.then(clear, clear);
   }
 
-  const authors = await inflight;
-  return c.json({ authors: authors ?? [] });
+  return c.json((await inflight) ?? NO_COMMIT_AUTHORS);
 });
 
 // ── PR File Content (get full file content from base and head branches) ──────

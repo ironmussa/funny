@@ -42,7 +42,14 @@ function createApp() {
 
 const SAMPLE_COMMITS = [
   { sha: 'abc1234', author: { login: 'octocat', avatar_url: 'https://avatars/octocat.png' } },
+  // A commit GitHub links to no account: it has no avatar, but the page names it.
+  { sha: 'def5678', author: null },
 ];
+
+const SAMPLE_PAGE = {
+  authors: [{ sha: 'abc1234', login: 'octocat', avatar_url: 'https://avatars/octocat.png' }],
+  shas: ['abc1234', 'def5678'],
+};
 
 describe('GET /commit-authors caching', () => {
   beforeEach(() => {
@@ -73,15 +80,11 @@ describe('GET /commit-authors caching', () => {
 
     const first = await app.request('/commit-authors?projectId=p1&sha=abcdef1');
     expect(first.status).toBe(200);
-    expect(await first.json()).toEqual({
-      authors: [{ sha: 'abc1234', login: 'octocat', avatar_url: 'https://avatars/octocat.png' }],
-    });
+    expect(await first.json()).toEqual(SAMPLE_PAGE);
 
     const second = await app.request('/commit-authors?projectId=p1&sha=abcdef1');
     expect(second.status).toBe(200);
-    expect(await second.json()).toEqual({
-      authors: [{ sha: 'abc1234', login: 'octocat', avatar_url: 'https://avatars/octocat.png' }],
-    });
+    expect(await second.json()).toEqual(SAMPLE_PAGE);
 
     expect(getRemoteUrlMock).toHaveBeenCalledTimes(1);
     expect(githubApiFetchMock).toHaveBeenCalledTimes(1);
@@ -120,12 +123,10 @@ describe('GET /commit-authors caching', () => {
 
     const app = createApp();
     const first = await app.request('/commit-authors?projectId=p1');
-    expect(await first.json()).toEqual({ authors: [] });
+    expect(await first.json()).toEqual({ authors: [], shas: [] });
 
     const second = await app.request('/commit-authors?projectId=p1');
-    expect(await second.json()).toEqual({
-      authors: [{ sha: 'abc1234', login: 'octocat', avatar_url: 'https://avatars/octocat.png' }],
-    });
+    expect(await second.json()).toEqual(SAMPLE_PAGE);
     expect(githubApiFetchMock).toHaveBeenCalledTimes(2);
   });
 

@@ -91,7 +91,10 @@ export const FONT_CATALOG: readonly CatalogFont[] = [
     category: 'mono',
     family: 'Iosevka',
     load: async () => {
-      await import('@fontsource/iosevka/latin.css');
+      await Promise.all([
+        import('@fontsource/iosevka/latin-400.css'),
+        import('@fontsource/iosevka/latin-700.css'),
+      ]);
     },
   },
   { id: 'noto-sans-mono', label: 'Noto Sans Mono', category: 'mono', family: 'Noto Sans Mono' },

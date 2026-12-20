@@ -32,6 +32,7 @@ const EXTERNALS = [
   'electron',
   'node-pty',
   '@openai/codex-sdk',
+  '@earendil-works/pi-coding-agent',
   'agent-desktop',
 ];
 
@@ -102,7 +103,10 @@ await run([
 ]);
 console.log(`  executable: ${await sizeMb(exe)}`);
 
-await cp(clientDist, join(assetsDir, 'client'), { recursive: true });
+await cp(clientDist, join(assetsDir, 'client'), {
+  recursive: true,
+  filter: (src) => !src.endsWith('.gz') && !src.endsWith('.br') && !src.endsWith('.woff'),
+});
 await cp(join(ROOT, 'protocol'), join(assetsDir, 'protocol'), { recursive: true });
 await cp(join(ROOT, 'packages', 'workflows', 'defaults'), join(assetsDir, 'defaults'), {
   recursive: true,

@@ -126,13 +126,27 @@ curl -s localhost:4000/api/sql -H 'content-type: application/json' -d '{
 ```
 
 Do NOT use `curl` for these queries in this repository — the `rtk` shell hook
-truncates its output and silently corrupts the JSON. Prefer the analysis script,
-which ranks every series by post-GC floor movement and lists the phase marks:
+truncates its output and silently corrupts the JSON. Use the `abbacchio-query`
+skill's `sql.ts` instead, which calls the same endpoint and prints a table (or
+full rows with `--json`):
 
 ```bash
-bun .claude/skills/query-logs/analyze-memory.ts --list
-bun .claude/skills/query-logs/analyze-memory.ts [sessionId]
+# Sessions with memory samples, newest first
+bun .claude/skills/abbacchio-query/sql.ts "SELECT json_extract(attributes, '$.sessionId') AS session,
+  COUNT(*) AS points, datetime(MAX(time_unix_nano) / 1000000000, 'unixepoch') AS last
+  FROM metrics WHERE name = 'client.memory.heap.used_bytes'
+  GROUP BY session ORDER BY last DESC"
+
+# Heap used over one session, with its phase labels
+bun .claude/skills/abbacchio-query/sql.ts "SELECT datetime(time_unix_nano / 1000000000, 'unixepoch') AS at,
+  json_extract(attributes, '$.label') AS label, ROUND(value / 1048576.0, 1) AS used_mb
+  FROM metrics WHERE name = 'client.memory.heap.used_bytes'
+    AND json_extract(attributes, '$.sessionId') = '<session-id>'
+  ORDER BY time_unix_nano"
 ```
+
+To find leaks from these series and fix them, use the `improve-from-telemetry`
+skill.
 
 The [Abbacchio memory profiling guide](https://github.com/ironmussa/abbacchio/blob/master/docs/memory-profiling.md)
 has the remaining recipes: listing runs, ranking counters by growth, and

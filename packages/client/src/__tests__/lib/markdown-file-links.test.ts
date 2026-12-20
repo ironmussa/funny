@@ -1,6 +1,7 @@
 import { describe, expect, test } from 'bun:test';
 
 import {
+  findBareFilePaths,
   getMarkdownFileLinkPath,
   isLikelyMarkdownFilePath,
   markdownFileBasePath,
@@ -64,5 +65,31 @@ describe('markdownFileBasePath', () => {
     expect(markdownFileBasePath('C:\\notes\\a.md')).toBe('C:/notes');
     expect(markdownFileBasePath('/a.md')).toBe('/');
     expect(markdownFileBasePath('a.md')).toBeNull();
+  });
+});
+
+describe('findBareFilePaths', () => {
+  const paths = (text: string) => findBareFilePaths(text).map((m) => m.path);
+
+  test('finds absolute and folder-relative file paths in prose', () => {
+    expect(paths('Aquí tienes el PDF: /tmp/funny-u1/informe.pdf.')).toEqual([
+      '/tmp/funny-u1/informe.pdf',
+    ]);
+    expect(paths('See packages/client/src/a.ts:12, and ./b.md')).toEqual([
+      'packages/client/src/a.ts:12',
+      './b.md',
+    ]);
+  });
+
+  test('reports where each path sits in the text', () => {
+    expect(findBareFilePaths('x /home/u/a.ts y')).toEqual([
+      { start: 2, end: 14, path: '/home/u/a.ts' },
+    ]);
+  });
+
+  test('leaves versions, domains, URLs, bare names and folders as text', () => {
+    expect(
+      paths('v1.2 example.com https://example.com/a.ts README.md and/or /home/u example.com/a.js'),
+    ).toEqual([]);
   });
 });

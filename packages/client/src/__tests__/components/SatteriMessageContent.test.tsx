@@ -92,6 +92,27 @@ describe('SatteriMessageContent', () => {
     useMediaPreviewStore.getState().close();
   });
 
+  // A path the agent wrote as text (not a Markdown link) used to stay plain text.
+  test('a file path written as plain text opens in the preview popup', async () => {
+    useMediaPreviewStore.getState().close();
+    markdown.renderReadyMarkdownToSafeHtml.mockReturnValue(
+      '<p>Aquí tienes el PDF: <strong>/tmp/funny-u1/informe.pdf</strong>. Ver <code>src/a.ts</code> y <code>v1.2</code></p>',
+    );
+
+    const { container } = render(<SatteriMessageContent content="pdf" />);
+
+    const link = screen.getByRole('link', { name: '/tmp/funny-u1/informe.pdf' });
+    expect(link).toHaveAttribute('data-satteri-file-path', '/tmp/funny-u1/informe.pdf');
+    expect(container.querySelector('a > code')?.textContent).toBe('src/a.ts');
+    expect(screen.queryByRole('link', { name: 'v1.2' })).toBeNull();
+
+    fireEvent.click(link);
+    await waitFor(() =>
+      expect(useMediaPreviewStore.getState().filePath).toBe('/tmp/funny-u1/informe.pdf'),
+    );
+    useMediaPreviewStore.getState().close();
+  });
+
   test('a file:// link opens its path in the preview popup', async () => {
     useMediaPreviewStore.getState().close();
     markdown.renderReadyMarkdownToSafeHtml.mockReturnValue(

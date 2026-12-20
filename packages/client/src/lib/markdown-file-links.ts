@@ -66,6 +66,37 @@ function findLocalPathInText(text: string): string | null {
   return null;
 }
 
+/** A file path written as plain text in a message, with its place in the text. */
+export interface TextFilePathMatch {
+  start: number;
+  end: number;
+  path: string;
+}
+
+/**
+ * Whether a bare word of prose names a file. Stricter than a link's target:
+ * it needs a file extension and a folder (`/tmp/a.pdf`, `src/a.ts:12`), so
+ * versions (`v1.2`), domains (`example.com`) and file names alone stay text.
+ */
+function isBareTextFilePath(path: string): boolean {
+  if (!isLikelyMarkdownFilePath(path) || !hasFileExtension(path)) return false;
+  if (isAbsoluteFilePath(path)) return true;
+  return /^\.{0,2}[\w.-]*[\\/][^\\/]/.test(path) && !/^[\w-]+\.[a-z]{2,}\//i.test(path);
+}
+
+/** The file paths written as plain text in `text`, in order. */
+export function findBareFilePaths(text: string): TextFilePathMatch[] {
+  const matches: TextFilePathMatch[] = [];
+  for (const match of text.matchAll(TEXT_TOKEN_RE)) {
+    const token = match[0].replace(/[.,;:!?*_]+$/, '');
+    if (!token || (SCHEME_RE.test(token) && !WINDOWS_ABSOLUTE_PATH_RE.test(token))) continue;
+    if (!isBareTextFilePath(token)) continue;
+    const start = match.index ?? 0;
+    matches.push({ start, end: start + token.length, path: token });
+  }
+  return matches;
+}
+
 export function getMarkdownFileLinkPath(
   href: string | null | undefined,
   text: string | null | undefined,

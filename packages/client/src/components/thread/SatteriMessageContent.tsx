@@ -21,6 +21,7 @@ import { ensureHighlight, highlightCode } from '@/hooks/use-highlight';
 import { toEditorUriWithLine, openFileInEditor, openFilePreview } from '@/lib/editor-utils';
 import { MarkdownImage, markdownProseClassName } from '@/lib/markdown-components';
 import {
+  findBareFilePaths,
   getMarkdownFileLinkPath,
   isAbsoluteFilePath,
   resolveMarkdownFilePath,
@@ -192,6 +193,71 @@ function enhanceLink(link: HTMLAnchorElement, linkBase: string | null): void {
   }
 }
 
+/** Text inside these is left alone: links, code blocks, controls and mounted chips. */
+const NO_BARE_PATH_LINKS = 'a, pre, button, script, style, [data-satteri-thread-host]';
+
+function fileLinkFor(path: string, linkBase: string | null): HTMLAnchorElement {
+  const link = document.createElement('a');
+  link.setAttribute('href', path);
+  link.dataset.satteriBarePath = 'true';
+  enhanceFileLink(link, path, linkBase);
+  return link;
+}
+
+/**
+ * File paths the agent wrote as plain text (`/tmp/…/report.pdf`, `src/a.ts:12`)
+ * open like file links: each becomes a link, and an inline code span holding
+ * only a path is wrapped in one.
+ */
+function linkifyBareFilePaths(root: HTMLElement, linkBase: string | null): void {
+  for (const code of root.querySelectorAll<HTMLElement>('code')) {
+    wrapPathCodeSpan(code, linkBase);
+  }
+  for (const node of proseTextNodes(root)) {
+    linkifyTextNode(node, linkBase);
+  }
+}
+
+/** Wraps an inline code span that holds only a file path in a file link. */
+function wrapPathCodeSpan(code: HTMLElement, linkBase: string | null): void {
+  if (code.closest(NO_BARE_PATH_LINKS)) return;
+  const text = (code.textContent ?? '').trim();
+  const [match] = findBareFilePaths(text);
+  if (match?.path !== text) return;
+  const link = fileLinkFor(match.path, linkBase);
+  code.replaceWith(link);
+  link.append(code);
+}
+
+/** The text nodes of `root` outside links, code and the other skipped elements. */
+function proseTextNodes(root: HTMLElement): Text[] {
+  const skipped = `${NO_BARE_PATH_LINKS}, code`;
+  const walker = document.createTreeWalker(root, NodeFilter.SHOW_TEXT);
+  const nodes: Text[] = [];
+  for (let node = walker.nextNode(); node; node = walker.nextNode()) {
+    if (node instanceof Text && !node.parentElement?.closest(skipped)) nodes.push(node);
+  }
+  return nodes;
+}
+
+/** Replaces each file path in a text node with a file link. */
+function linkifyTextNode(node: Text, linkBase: string | null): void {
+  const text = node.data;
+  const matches = findBareFilePaths(text);
+  if (matches.length === 0) return;
+  const fragment = document.createDocumentFragment();
+  let cursor = 0;
+  for (const { start, end, path } of matches) {
+    fragment.append(text.slice(cursor, start));
+    const link = fileLinkFor(path, linkBase);
+    link.textContent = path;
+    fragment.append(link);
+    cursor = end;
+  }
+  fragment.append(text.slice(cursor));
+  node.replaceWith(fragment);
+}
+
 /**
  * `basePath` is the folder relative links resolve against: the previewed file's
  * own folder for a Markdown file preview, else the active thread's workspace.
@@ -200,6 +266,7 @@ function enhanceStaticHtml(root: HTMLElement, linkBase: string | null): void {
   for (const link of root.querySelectorAll<HTMLAnchorElement>('a[href]')) {
     enhanceLink(link, linkBase);
   }
+  linkifyBareFilePaths(root, linkBase);
 
   for (const table of root.querySelectorAll<HTMLTableElement>('table')) {
     if (table.parentElement?.classList.contains('overflow-x-auto')) continue;

@@ -47,6 +47,7 @@ function sources(overrides: Partial<LaunchInputsSources> = {}) {
       ok({ dir: '/home/u/.funny/secret-files/user-1/t1', values: [], files: [] }),
     ),
     grantArtifactCommand: vi.fn(async () => ({ FUNNY_ARTIFACT: '/bin/funny-artifact' })),
+    grantCodeTourCommand: vi.fn(async () => ({})),
     ...overrides,
   };
   return { fakes, loader: createLaunchInputsLoader(fakes as LaunchInputsSources) };

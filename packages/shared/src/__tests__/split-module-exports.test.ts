@@ -193,6 +193,7 @@ describe('split shared entry points keep their exports', () => {
       'automationOccurrenceClaims',
       'automationRuns',
       'automations',
+      'codeTours',
       'designs',
       'factoryAccountPauses',
       'factoryApprovalRequests',

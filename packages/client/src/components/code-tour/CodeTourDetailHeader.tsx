@@ -18,6 +18,7 @@ import {
 
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
+import { Spinner } from '@/components/ui/spinner';
 import { cn } from '@/lib/utils';
 
 export type LayoutMode = 'split' | 'canvas' | 'steps';
@@ -208,7 +209,7 @@ export function CodeTourDetailHeader({
             disabled={requesting}
             aria-label="Regenerate code tour"
           >
-            <RefreshCw className={cn('icon-xs', requesting && 'animate-spin')} />
+            <Spinner icon={RefreshCw} size="xs" spinning={requesting} />
           </Button>
           <Button
             type="button"

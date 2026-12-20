@@ -339,6 +339,7 @@ export abstract class BaseAgentProcess extends EventEmitter {
     size?: number;
   }): boolean {
     if (update.sessionUpdate !== 'usage_update') return false;
+    this.reportsContextUsage = true;
     if (isNumber(update.used)) {
       this.emitContextUsageMessage({
         inputTokens: update.used,
@@ -348,8 +349,21 @@ export abstract class BaseAgentProcess extends EventEmitter {
     return true;
   }
 
-  /** Map ACP `PromptResponse.usage` (camelCase) to a context-usage CLIMessage. */
+  /**
+   * True once the agent sent a `usage_update`: its `used` is the context
+   * occupancy, so the turn's `PromptResponse.usage` is no longer needed.
+   */
+  private reportsContextUsage = false;
+
+  /**
+   * Map ACP `PromptResponse.usage` (camelCase) to a context-usage CLIMessage,
+   * only for an agent that sends no `usage_update`. `PromptResponse.usage` is
+   * the turn's total over every model call (a turn with many tool calls
+   * reports millions of input tokens), not what the context holds, so it
+   * must not replace the `usage_update` value.
+   */
   protected emitAcpPromptResponseUsage(usage: AcpPromptUsage | null | undefined): void {
+    if (this.reportsContextUsage) return;
     if (!usage || !isObject(usage)) return;
     this.emitContextUsageMessage({
       inputTokens: usage.inputTokens ?? 0,

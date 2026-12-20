@@ -545,6 +545,24 @@ describe('CursorACPProcess context usage', () => {
     });
   });
 
+  test('turn-total PromptResponse usage does not replace usage_update', () => {
+    const { proc, messages } = makeProcess();
+
+    translate(proc, { sessionUpdate: 'usage_update', used: 120_000, size: 1_048_576 });
+    // A turn with many tool calls sums input over every model call.
+    proc['emitAcpPromptResponseUsage']({
+      inputTokens: 11_000_000,
+      outputTokens: 20_000,
+      cachedReadTokens: 0,
+      cachedWriteTokens: 0,
+    });
+
+    expect(messages).toHaveLength(1);
+    const m = messages[0];
+    if (m.type !== 'assistant') throw new Error('unreachable');
+    expect(m.message.usage?.input_tokens).toBe(120_000);
+  });
+
   test('usage_update is still emitted while replaying session history', () => {
     const { proc, messages } = makeProcess();
 

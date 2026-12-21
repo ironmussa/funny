@@ -42,6 +42,8 @@ export interface DeviceStatusDTO {
   emulatorPath: string | null;
   devices: ConnectedDeviceDTO[];
   avds: string[];
+  /** AVDs whose own configuration always starts them cold: they cannot save their state. */
+  coldBootAvds?: string[];
 }
 
 interface DeviceInputBody {

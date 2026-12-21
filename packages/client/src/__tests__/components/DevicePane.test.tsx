@@ -498,6 +498,32 @@ describe('DevicePane', () => {
     );
   });
 
+  test('an AVD that always starts cold offers no "save state" and says how to change it', async () => {
+    mockStatus.mockReturnValueOnce(
+      okAsync({
+        available: true,
+        adbPath: '/sdk/platform-tools/adb',
+        emulatorPath: '/sdk/emulator/emulator',
+        devices: [],
+        avds: ['Pixel_8_API_35'],
+        coldBootAvds: ['Pixel_8_API_35'],
+      }),
+    );
+    useEmulatorStartStore.setState({ saveState: true });
+    renderWithProviders(<DevicePane />);
+    await screen.findByTestId('device-start-avd-Pixel_8_API_35');
+
+    await openMenu('device-avd-menu-Pixel_8_API_35');
+    const saveState = screen.getByTestId('device-avd-option-save-state');
+    expect(saveState).toHaveAttribute('aria-checked', 'false');
+    expect(saveState).toHaveAttribute('aria-disabled', 'true');
+    expect(screen.getByTestId('device-avd-always-cold-Pixel_8_API_35')).toHaveTextContent(
+      'Quick boot',
+    );
+    // It always boots cold: there is no separate cold boot to offer.
+    expect(screen.queryByTestId('device-avd-cold-boot-Pixel_8_API_35')).toBeNull();
+  });
+
   test('wiping an AVD’s data needs a confirmation', async () => {
     mockStatus.mockReturnValueOnce(
       okAsync({

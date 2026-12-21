@@ -44,10 +44,13 @@ export function useEmulatorStartOptions(): EmulatorStartOptions {
  */
 export function AvdStartMenu({
   avd,
+  alwaysCold,
   disabled,
   onStart,
 }: {
   avd: string;
+  /** Its own configuration always starts it cold: it can neither save nor load its state. */
+  alwaysCold: boolean;
   disabled: boolean;
   /** Starts the AVD with these one-off options (the saved ones are added by the caller). */
   onStart: (avd: string, options: EmulatorStartOptions) => void;
@@ -93,21 +96,35 @@ export function AvdStartMenu({
           </DropdownMenuCheckboxItem>
           <DropdownMenuCheckboxItem
             size="xs"
-            checked={saveState}
+            checked={saveState && !alwaysCold}
+            disabled={alwaysCold}
             onCheckedChange={(checked) => setPreference('saveState', checked === true)}
             data-testid="device-avd-option-save-state"
           >
             {t('devicePanel.optionSaveState', 'Save its state when it stops')}
           </DropdownMenuCheckboxItem>
+          {alwaysCold && (
+            <p
+              className="text-muted-foreground text-2xs max-w-64 px-1.5 pb-1"
+              data-testid={`device-avd-always-cold-${avd}`}
+            >
+              {t(
+                'devicePanel.alwaysColdHint',
+                'This AVD always starts cold, so it cannot save its state. To change it, open Android Studio › Device Manager › Edit › Boot option: Quick boot.',
+              )}
+            </p>
+          )}
           <DropdownMenuSeparator />
-          <DropdownMenuItem
-            size="xs"
-            onClick={() => onStart(avd, { coldBoot: true })}
-            data-testid={`device-avd-cold-boot-${avd}`}
-          >
-            <Snowflake />
-            {t('devicePanel.coldBoot', 'Cold boot')}
-          </DropdownMenuItem>
+          {!alwaysCold && (
+            <DropdownMenuItem
+              size="xs"
+              onClick={() => onStart(avd, { coldBoot: true })}
+              data-testid={`device-avd-cold-boot-${avd}`}
+            >
+              <Snowflake />
+              {t('devicePanel.coldBoot', 'Cold boot')}
+            </DropdownMenuItem>
+          )}
           <DropdownMenuItem
             size="xs"
             variant="destructive"

@@ -22,6 +22,7 @@ import { DEFAULT_STREAM_QUALITY, STREAM_QUALITIES } from '@funny/shared/stream-q
 import { Hono } from 'hono';
 import { z } from 'zod';
 
+import { coldBootAvds } from '../services/device-automation/avd-config.js';
 import {
   listAvds,
   listConnectedDevices,
@@ -60,12 +61,15 @@ deviceRoutes.get('/status', async (c) => {
     return c.json({ available: false, adbPath: null, emulatorPath, devices: [], avds: [] });
   }
   const [devicesRes, avdsRes] = await Promise.all([listConnectedDevices(), listAvds()]);
+  const avds = avdsRes.unwrapOr([]);
   return c.json({
     available: true,
     adbPath,
     emulatorPath,
     devices: devicesRes.unwrapOr([]),
-    avds: avdsRes.unwrapOr([]),
+    avds,
+    // Their own configuration starts them cold: the panel offers no "save state" for them.
+    coldBootAvds: await coldBootAvds(avds),
   });
 });
 

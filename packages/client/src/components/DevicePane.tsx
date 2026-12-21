@@ -441,12 +441,17 @@ function DeviceLogcatPanel({ serial }: { serial: string }) {
   );
 }
 
+/** No AVD: the stable default of an absent list. */
+const NO_AVDS: readonly string[] = [];
+
 function AvdLauncherList({
   avds,
+  coldBootAvds = NO_AVDS,
   startingAvd,
   onStart,
 }: {
   avds: readonly string[];
+  coldBootAvds?: readonly string[];
   startingAvd: string | null;
   onStart: (avd: string, options?: EmulatorStartOptions) => void;
 }) {
@@ -494,7 +499,12 @@ function AvdLauncherList({
                   ? t('devicePanel.starting', 'Starting…')
                   : t('devicePanel.start', 'Start')}
               </Button>
-              <AvdStartMenu avd={avd} disabled={startingAvd !== null} onStart={onStart} />
+              <AvdStartMenu
+                avd={avd}
+                alwaysCold={coldBootAvds.includes(avd)}
+                disabled={startingAvd !== null}
+                onStart={onStart}
+              />
             </div>
           </div>
         ))}
@@ -726,7 +736,12 @@ export function DevicePane() {
           {showLogs && <DeviceLogcatPanel serial={activeDevice.serial} />}
         </>
       ) : (
-        <AvdLauncherList avds={status.avds} startingAvd={startingAvd} onStart={handleStartAvd} />
+        <AvdLauncherList
+          avds={status.avds}
+          coldBootAvds={status.coldBootAvds}
+          startingAvd={startingAvd}
+          onStart={handleStartAvd}
+        />
       )}
     </div>
   );

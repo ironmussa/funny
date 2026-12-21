@@ -32,6 +32,10 @@ import type { Get, Set } from './thread-ws-handlers/shared';
 
 const refreshLog = createClientLogger('thread-refresh');
 
+// Deduplicate concurrent `refreshActiveThread` calls for the same thread
+// (e.g. a WS reconnect + multiple thread-event resyncs firing in the same tick).
+const inFlightRefreshes = new Map<string, Promise<void>>();
+
 /** The thread detail `api.getThread` answers with. */
 type FetchedThread =
   Awaited<ReturnType<typeof api.getThread>> extends Result<infer T, unknown> ? T : never;
@@ -142,53 +146,67 @@ export function createRefreshActions(
       const active = getActiveThread(get());
       if (!active) return;
       const threadId = active.id;
-      const requestSeq = beginThreadRequest();
-      const [result, eventsResult] = await Promise.all([
-        api.getThread(
-          threadId,
-          THREAD_MESSAGE_PAGE_SIZE,
-          undefined,
-          loadThreadScrollFetchOptions(threadId),
-        ),
-        api.getThreadEvents(threadId),
-      ]);
-      if (result.isErr()) return; // silently ignore
-      const thread = result.value;
-      settlePreSendStateFromFetch(threadId, thread.status);
-      const eventsFallback = active.threadEvents;
-      const threadEvents = eventsResult.isOk() ? eventsResult.value.events : eventsFallback;
-      const persistedCompaction = reconstructCompactionEvents(threadEvents ?? []);
+      const existing = inFlightRefreshes.get(threadId);
+      if (existing) return existing;
 
-      // Use the functional set() form so the merge base + spread base read the
-      // freshest payload from the map. Without this, a WS agent:message that
-      // arrives during the await above gets clobbered.
-      set((state) => {
-        // Sidebar row fields go to the threads collection (fenced against
-        // confirmed user writes); threadsById is projected from it.
-        applyThreadDetail(
-          threadId,
-          {
-            status: thread.status,
-            cost: thread.cost,
-            stage: thread.stage,
-            completedAt: thread.completedAt,
-            updatedAt: thread.updatedAt,
-            archived: thread.archived,
-            pinned: thread.pinned,
-            mode: thread.mode,
-            branch: thread.branch,
-            worktreePath: thread.worktreePath,
-            baseBranch: thread.baseBranch,
-          },
-          requestSeq,
-        );
-
-        return {
-          ...mutations.applyThreadDataPatch(state, threadId, (current) =>
-            mergeRefreshedPayload(threadId, current, thread, threadEvents, persistedCompaction),
+      const promise = (async () => {
+        const requestSeq = beginThreadRequest();
+        const [result, eventsResult] = await Promise.all([
+          api.getThread(
+            threadId,
+            THREAD_MESSAGE_PAGE_SIZE,
+            undefined,
+            loadThreadScrollFetchOptions(threadId),
           ),
-        };
-      });
+          api.getThreadEvents(threadId),
+        ]);
+        if (result.isErr()) return; // silently ignore
+        const thread = result.value;
+        settlePreSendStateFromFetch(threadId, thread.status);
+        const eventsFallback = active.threadEvents;
+        const threadEvents = eventsResult.isOk() ? eventsResult.value.events : eventsFallback;
+        const persistedCompaction = reconstructCompactionEvents(threadEvents ?? []);
+
+        // Use the functional set() form so the merge base + spread base read the
+        // freshest payload from the map. Without this, a WS agent:message that
+        // arrives during the await above gets clobbered.
+        set((state) => {
+          // Sidebar row fields go to the threads collection (fenced against
+          // confirmed user writes); threadsById is projected from it.
+          applyThreadDetail(
+            threadId,
+            {
+              status: thread.status,
+              cost: thread.cost,
+              stage: thread.stage,
+              completedAt: thread.completedAt,
+              updatedAt: thread.updatedAt,
+              archived: thread.archived,
+              pinned: thread.pinned,
+              mode: thread.mode,
+              branch: thread.branch,
+              worktreePath: thread.worktreePath,
+              baseBranch: thread.baseBranch,
+            },
+            requestSeq,
+          );
+
+          return {
+            ...mutations.applyThreadDataPatch(state, threadId, (current) =>
+              mergeRefreshedPayload(threadId, current, thread, threadEvents, persistedCompaction),
+            ),
+          };
+        });
+      })();
+
+      inFlightRefreshes.set(threadId, promise);
+      try {
+        await promise;
+      } finally {
+        if (inFlightRefreshes.get(threadId) === promise) {
+          inFlightRefreshes.delete(threadId);
+        }
+      }
     },
 
     refreshAllLoadedThreads: async () => {

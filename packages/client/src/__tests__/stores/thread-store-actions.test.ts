@@ -1559,6 +1559,29 @@ describe('thread store actions', () => {
       expect(remove).toHaveBeenCalledWith('t1');
       useGridThreadOpener.getState().setRemove(null);
     });
+
+    test('deduplicates in-flight fetch across unmount/remount (StrictMode double-mount)', async () => {
+      let resolveThread!: (value: typeof baseThread) => void;
+      const pendingThread = new Promise<typeof baseThread>((resolve) => {
+        resolveThread = resolve;
+      });
+      mockGetThread.mockImplementation(() =>
+        ResultAsync.fromPromise(pendingThread, (e) => ({ type: 'INTERNAL', message: String(e) })),
+      );
+      mockGetThreadEvents.mockReturnValue(okAsync({ events: [] }));
+
+      const first = useThreadStore.getState().registerLiveThread('t1');
+      useThreadStore.getState().unregisterLiveThread('t1');
+      const second = useThreadStore.getState().registerLiveThread('t1');
+
+      resolveThread({ ...baseThread, title: 'Single fetch' });
+      await Promise.all([first, second]);
+
+      expect(mockGetThread).toHaveBeenCalledTimes(1);
+      expect(mockGetThreadEvents).toHaveBeenCalledTimes(1);
+      expect(useThreadStore.getState().threadDataById.t1?.title).toBe('Single fetch');
+      useThreadStore.getState().unregisterLiveThread('t1');
+    });
   });
 
   describe('loadOlderMessages', () => {

@@ -41,9 +41,16 @@ import type { Get, Set } from './thread-ws-handlers/shared';
 // Ref-count for explicit registrations from live columns.
 const liveThreadRefCounts = new Map<string, number>();
 
+// In-flight fetches started by `registerLiveThread`, keyed by threadId.
+// Keeps React StrictMode double-mounts (mount -> unmount -> remount while the
+// first request is still pending) and racing columns from firing duplicate
+// `threads.get` + `getThreadEvents` requests for the same thread.
+const inFlightLiveFetches = new Map<string, Promise<void>>();
+
 /** Forget a thread's explicit registrations. */
 export function dropLiveRef(threadId: string): void {
   liveThreadRefCounts.delete(threadId);
+  inFlightLiveFetches.delete(threadId);
 }
 
 /**
@@ -153,36 +160,52 @@ export function createLiveThreadActions(
       // Already hydrated (either by a previous register or because it's the
       // selected thread) — just hold the anchor.
       if (get().threadDataById[threadId]) return;
-      if (prev > 0) return; // a sibling registration is racing the same fetch
-
-      // The thread list prefetches a row on hover, so a thread clicked into
-      // the grid is usually already loading (or loaded) in its data actor:
-      // land that snapshot instead of fetching the thread and its events again.
-      if (isThreadDataPrefetched(threadId)) {
-        const snapshot = await loadThreadData(threadId).catch(() => null);
-        if (snapshot) {
-          landLiveThread(set, get, threadId, snapshot.thread, snapshot.events);
-          return;
-        }
-        // The prefetch failed: fetch it here, which also tells a missing thread.
-      }
-
-      const [result, eventsResult] = await Promise.all([
-        api.getThread(
-          threadId,
-          THREAD_MESSAGE_PAGE_SIZE,
-          undefined,
-          loadThreadScrollFetchOptions(threadId),
-        ),
-        api.getThreadEvents(threadId),
-      ]);
-      if (result.isErr()) {
-        // A thread that no longer exists for this user (deleted while the grid
-        // was not shown, or its share revoked) would keep its column loading.
-        if (result.error.type === 'NOT_FOUND') removeThreadFromGrid(threadId);
+      const existingFetch = inFlightLiveFetches.get(threadId);
+      if (existingFetch) {
+        await existingFetch;
         return;
       }
-      landLiveThread(set, get, threadId, result.value, eventsOf(eventsResult));
+      if (prev > 0) return; // a sibling registration is racing the same fetch
+
+      const fetchPromise = (async () => {
+        // The thread list prefetches a row on hover, so a thread clicked into
+        // the grid is usually already loading (or loaded) in its data actor:
+        // land that snapshot instead of fetching the thread and its events again.
+        if (isThreadDataPrefetched(threadId)) {
+          const snapshot = await loadThreadData(threadId).catch(() => null);
+          if (snapshot) {
+            landLiveThread(set, get, threadId, snapshot.thread, snapshot.events);
+            return;
+          }
+          // The prefetch failed: fetch it here, which also tells a missing thread.
+        }
+
+        const [result, eventsResult] = await Promise.all([
+          api.getThread(
+            threadId,
+            THREAD_MESSAGE_PAGE_SIZE,
+            undefined,
+            loadThreadScrollFetchOptions(threadId),
+          ),
+          api.getThreadEvents(threadId),
+        ]);
+        if (result.isErr()) {
+          // A thread that no longer exists for this user (deleted while the grid
+          // was not shown, or its share revoked) would keep its column loading.
+          if (result.error.type === 'NOT_FOUND') removeThreadFromGrid(threadId);
+          return;
+        }
+        landLiveThread(set, get, threadId, result.value, eventsOf(eventsResult));
+      })();
+
+      inFlightLiveFetches.set(threadId, fetchPromise);
+      try {
+        await fetchPromise;
+      } finally {
+        if (inFlightLiveFetches.get(threadId) === fetchPromise) {
+          inFlightLiveFetches.delete(threadId);
+        }
+      }
     },
 
     unregisterLiveThread: release,

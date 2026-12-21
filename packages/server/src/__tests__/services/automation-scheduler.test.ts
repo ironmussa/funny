@@ -410,6 +410,42 @@ describe('automation scheduler', () => {
         expect(recorded).toEqual([]);
       });
 
+      describe('the occurrence after a schedule edit, whose following one an earlier claim shares', () => {
+        const between = new Date(NEXT.getTime() + DAY_MS / 2).toISOString();
+        /** Take NEXT, finish its run, then edit the schedule so `between` comes next. */
+        const editedAfterAClaim = async () => {
+          const started = await start();
+          await started.job.onTick();
+          t.db.update(schema.automationRuns).set({ status: 'completed' }).run();
+          t.db.update(schema.automations).set({ nextRunAt: between }).run();
+          return started;
+        };
+
+        test('two processes reaching it at once start one run', async () => {
+          const { job, launcher } = await editedAfterAClaim();
+
+          await Promise.all([job.onPeerTick(), job.onPeerTick()]);
+
+          expect(launcher.calls).toHaveLength(2);
+          expect(runs()).toHaveLength(2);
+        });
+
+        test('it starts no second run when scheduling moves the next run time back to it', async () => {
+          const { job, launcher, recorded } = await editedAfterAClaim();
+          await job.onPeerTick();
+          expect(launcher.calls).toHaveLength(2);
+          t.db.update(schema.automationRuns).set({ status: 'completed' }).run();
+          // A peer's scheduling write, computed before `between`, lands after it was taken.
+          t.db.update(schema.automations).set({ nextRunAt: between }).run();
+
+          await job.onPeerTick();
+
+          expect(launcher.calls).toHaveLength(2);
+          expect(runs()).toHaveLength(2);
+          expect(recorded).toEqual([]);
+        });
+      });
+
       test('a manual run takes no occurrence: the scheduled one still runs', async () => {
         const { job, launcher } = await start();
 

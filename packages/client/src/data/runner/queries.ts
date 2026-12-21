@@ -180,10 +180,13 @@ function modelsUnavailable(
   reason: ProviderModels['reason'],
   message: ProviderModels['message'],
 ): ProviderModels {
-  // A provider that is not installed is how most runners are, on every page
-  // load: a milestone of nothing. Any other failure is worth a warning.
+  // A provider that is not installed, or installed but never signed in, is how
+  // most runners are, on every page load: a milestone of nothing. Any other
+  // failure is worth a warning.
   if (reason === 'spawn_failed') log.debug('acp provider not installed', { provider, message });
-  else log.warn('acp model discovery failed', { provider, reason, message });
+  else if (reason === 'auth_required') {
+    log.debug('acp provider not signed in', { provider, message });
+  } else log.warn('acp model discovery failed', { provider, reason, message });
   return { ...IDLE_MODELS, status: 'error', reason, message };
 }
 

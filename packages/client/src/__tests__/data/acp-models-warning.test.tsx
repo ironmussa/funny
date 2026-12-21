@@ -16,7 +16,7 @@ mock.module('@/lib/client-logger', () => ({
 }));
 
 const getAcpModels = vi.fn(() =>
-  okAsync({ ok: false, reason: 'auth_required', message: 'sign in', discoveredAt: 1 }),
+  okAsync({ ok: false, reason: 'agent_error', message: 'crashed', discoveredAt: 1 }),
 );
 mock.module('@/lib/api/system', () => ({ systemApi: { getAcpModels } }));
 
@@ -40,7 +40,7 @@ test('a failed discovery is logged once per request, not once per reader', async
   const failures = warn.mock.calls.filter(([message]) => message === 'acp model discovery failed');
 
   expect(failures).toHaveLength(DYNAMIC_MODEL_PROVIDER_IDS.length);
-  expect(failures[0]?.[1]).toMatchObject({ reason: 'auth_required', message: 'sign in' });
+  expect(failures[0]?.[1]).toMatchObject({ reason: 'agent_error', message: 'crashed' });
 });
 
 // Regression: every page load warned once per provider whose CLI is not on the
@@ -56,4 +56,19 @@ test('a provider that is not installed is not a warning', async () => {
 
   expect(warn).not.toHaveBeenCalled();
   expect(debug).toHaveBeenCalledWith('acp provider not installed', expect.anything());
+});
+
+// Regression: a provider installed but never signed in (cursor) warned on
+// every page load, 84 times a day.
+test('a provider that is not signed in is not a warning', async () => {
+  getAcpModels.mockImplementation(() =>
+    okAsync({ ok: false, reason: 'auth_required', message: 'sign in', discoveredAt: 1 }),
+  );
+  const reader = renderHook(() => useAcpModels());
+  const [provider] = DYNAMIC_MODEL_PROVIDER_IDS;
+
+  await waitFor(() => expect(reader.result.current[provider!]?.status).toBe('error'));
+
+  expect(warn).not.toHaveBeenCalled();
+  expect(debug).toHaveBeenCalledWith('acp provider not signed in', expect.anything());
 });

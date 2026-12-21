@@ -80,6 +80,7 @@ function makeCtx(overrides: Partial<HandlerServiceContext> = {}): HandlerService
     queueCount: vi.fn(async () => 0),
     peekMessage: vi.fn(async () => null),
     hasRunningJob: vi.fn(async () => false),
+    isTurnOpen: vi.fn(() => false),
     startAgent: vi.fn(() => okAsync(undefined)),
     emitToUser: vi.fn(),
     broadcast: vi.fn(),
@@ -459,6 +460,32 @@ describe('the queue while a background command runs', () => {
 
     expect(ctx.startAgent).toHaveBeenCalledTimes(1);
     expect(mocked(ctx.startAgent).mock.calls[0][1]).toBe('Queued prompt');
+  });
+
+  test('a direct send that starts while the drain prepares keeps the queued message', async () => {
+    let releaseProject!: () => void;
+    const projectRead = new Promise<void>((r) => (releaseProject = r));
+    let turnOpen = false;
+    const ctx = makeCtx({
+      getProject: vi.fn(async () => {
+        await projectRead;
+        return { id: 'p-1', path: '/projects/test', followUpMode: 'queue' };
+      }),
+      dequeueMessage: vi.fn(async () => makeQueueEntry({ content: 'Queued prompt' })),
+      isTurnOpen: vi.fn(() => turnOpen),
+    });
+
+    const draining = agentCompletedQueueHandler.action(makeEvent(), ctx);
+    // The user's direct send starts the agent while the drain reads the project.
+    turnOpen = true;
+    releaseProject();
+    await draining;
+
+    expect(ctx.startAgent).not.toHaveBeenCalled();
+    expect(ctx.enqueueMessage).toHaveBeenCalledWith(
+      't-1',
+      expect.objectContaining({ content: 'Queued prompt' }),
+    );
   });
 
   test('two drains at once (a stop ends the turn and the command) send one message', async () => {

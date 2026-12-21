@@ -71,10 +71,10 @@ export const runnersPort: RunnersPort = {
   },
 
   async enrollment(userId, userCode) {
-    if (enroll.enrollmentLocked(userId)) {
+    const info = await enroll.getByUserCode(userCode, userId);
+    if (info === 'locked') {
       return err({ ...failure(429, 'Too many wrong codes; try again later'), code: 'locked' });
     }
-    const info = await enroll.getByUserCode(userCode, userId);
     return info ? ok(info) : err(failure(404, 'Unknown or expired code'));
   },
 

@@ -65,6 +65,49 @@ function noteWrongCode(userId: string): void {
   wrongCodes.set(userId, [...recentWrongCodes(userId), Date.now()]);
 }
 
+/** Code attempts of each user still being checked: each counts against the limit until it settles. */
+const attemptsInFlight = new Map<string, number>();
+
+/**
+ * Take a place for one code attempt of `userId` in the same step as the
+ * limit check: null when its recent wrong codes and its attempts still being
+ * checked reach the limit, so a burst of parallel guesses cannot all pass the
+ * check before the first miss is counted. The returned function settles the
+ * attempt once, counting it as a wrong code when `wrong`.
+ */
+function admitCodeAttempt(userId: string): ((wrong: boolean) => void) | null {
+  const inFlight = attemptsInFlight.get(userId) ?? 0;
+  if (recentWrongCodes(userId).length + inFlight >= ENROLLMENT_MAX_WRONG_CODES) return null;
+  attemptsInFlight.set(userId, inFlight + 1);
+  let settled = false;
+  return (wrong) => {
+    if (settled) return;
+    settled = true;
+    const left = (attemptsInFlight.get(userId) ?? 1) - 1;
+    if (left > 0) attemptsInFlight.set(userId, left);
+    else attemptsInFlight.delete(userId);
+    if (wrong) noteWrongCode(userId);
+  };
+}
+
+/** Run one code attempt of `userId` under `admitCodeAttempt`; `locked` when it is refused. */
+async function codeAttempt<T>(
+  userId: string,
+  attempt: () => Promise<T>,
+  isWrong: (result: T) => boolean,
+): Promise<T | 'locked'> {
+  const settle = admitCodeAttempt(userId);
+  if (!settle) return 'locked';
+  try {
+    const result = await attempt();
+    settle(isWrong(result));
+    return result;
+  } catch (error) {
+    settle(false);
+    throw error;
+  }
+}
+
 /**
  * User-code alphabet: uppercase + digits with visually ambiguous characters
  * removed (no O/0, I/1, L). Keeps the code easy to read aloud and type while
@@ -156,12 +199,20 @@ export async function startEnrollment(input: {
 
 /**
  * Look up a pending enrollment's metadata for the approval confirm dialog. An
- * unknown code counts against `userId` (`enrollmentLocked`).
+ * unknown code counts against `userId`; `locked` once it tried too many.
  */
-export async function getByUserCode(
+export function getByUserCode(
   userCode: string,
   userId: string,
-): Promise<EnrollmentInfo | null> {
+): Promise<EnrollmentInfo | null | 'locked'> {
+  return codeAttempt(
+    userId,
+    () => lookUp(userCode),
+    (info) => info === null,
+  );
+}
+
+async function lookUp(userCode: string): Promise<EnrollmentInfo | null> {
   await sweepExpired();
   const code = normalizeUserCode(userCode);
   const rows = await db
@@ -170,10 +221,7 @@ export async function getByUserCode(
     .where(and(eq(runnerEnrollments.userCode, code), eq(runnerEnrollments.status, 'pending')))
     .limit(1);
   const row = rows[0];
-  if (!row) {
-    noteWrongCode(userId);
-    return null;
-  }
+  if (!row) return null;
   return {
     userCode: row.userCode,
     hostname: row.hostname,
@@ -192,7 +240,15 @@ export type ApproveResult =
  * approving user and stages its credentials for one-time delivery via poll.
  */
 export async function approve(userCode: string, userId: string): Promise<ApproveResult> {
-  if (enrollmentLocked(userId)) return { ok: false, reason: 'locked' };
+  const result = await codeAttempt(
+    userId,
+    () => approveCode(userCode, userId),
+    (r) => !r.ok && (r.reason === 'not_found' || r.reason === 'expired'),
+  );
+  return result === 'locked' ? { ok: false, reason: 'locked' } : result;
+}
+
+async function approveCode(userCode: string, userId: string): Promise<ApproveResult> {
   await sweepExpired();
   const code = normalizeUserCode(userCode);
 
@@ -203,17 +259,11 @@ export async function approve(userCode: string, userId: string): Promise<Approve
     .limit(1);
   const row = rows[0];
 
-  if (!row) {
-    noteWrongCode(userId);
-    return { ok: false, reason: 'not_found' };
-  }
+  if (!row) return { ok: false, reason: 'not_found' };
   if (row.status === 'approved' || row.status === 'consumed') {
     return { ok: false, reason: 'already_approved' };
   }
-  if (Date.parse(row.expiresAt) <= Date.now()) {
-    noteWrongCode(userId);
-    return { ok: false, reason: 'expired' };
-  }
+  if (Date.parse(row.expiresAt) <= Date.now()) return { ok: false, reason: 'expired' };
 
   // Claim the approval first: pending → approved is a compare-and-set, so of
   // two approvals at once only one registers a runner. The credentials are

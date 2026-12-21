@@ -82,10 +82,7 @@ describe('Runner Enrollment (device-link)', () => {
         ip: '10.0.0.2',
       });
       const info = await enroll.getByUserCode(started.userCode, 'user-1');
-      expect(info).not.toBeNull();
-      expect(info!.hostname).toBe('box.local');
-      expect(info!.os).toBe('darwin');
-      expect(info!.ip).toBe('10.0.0.2');
+      expect(info).toMatchObject({ hostname: 'box.local', os: 'darwin', ip: '10.0.0.2' });
     });
 
     test('approve binds a runner to the approver and poll delivers creds once', async () => {
@@ -193,6 +190,29 @@ describe('Runner Enrollment (device-link)', () => {
       });
       // Another user is not locked out by the guesser.
       expect((await enroll.approve(started.userCode, 'owner')).ok).toBe(true);
+    });
+
+    // CodeRabbit on PR #666: the limit was checked before the first await and
+    // the miss counted after it, so parallel guesses all passed the check.
+    test('a burst of parallel wrong codes cannot pass the limit', async () => {
+      for (let i = 0; i < 9; i++) {
+        expect(await enroll.getByUserCode(`ZZZZ-ZZ${i + 22}`, 'burst')).toBeNull();
+      }
+      const burst = await Promise.all(
+        Array.from({ length: 6 }, (_, i) =>
+          i % 2 === 0
+            ? enroll.getByUserCode(`WWWW-WW${i + 22}`, 'burst')
+            : enroll.approve(`XXXX-XX${i + 22}`, 'burst'),
+        ),
+      );
+      const locked = burst.filter(
+        (result) =>
+          result === 'locked' ||
+          (result !== null && 'reason' in result && result.reason === 'locked'),
+      );
+      // One more code may be tried (the tenth); every other one is refused.
+      expect(locked).toHaveLength(5);
+      expect(enroll.enrollmentLocked('burst')).toBe(true);
     });
 
     test('an invalid poll token is rejected', async () => {

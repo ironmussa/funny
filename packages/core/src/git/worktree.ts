@@ -5,6 +5,7 @@ import { homedir } from 'os';
 import { resolve, dirname, basename, normalize, join, isAbsolute } from 'path';
 
 import { badRequest, internal, type DomainError } from '@funny/shared/errors';
+import type { SparseExcludePatterns } from '@funny/shared/funny-config-schema';
 import { errAsync, okAsync, ResultAsync } from 'neverthrow';
 
 import type { SetupProgressFn } from '../ports/setup-progress.js';
@@ -194,6 +195,12 @@ export interface CreateWorktreeOptions {
    * exist. A stale registration of a folder that is gone is pruned first.
    */
   worktreePath?: string;
+  /**
+   * Leave these paths out of the checkout (openspec worktree-sparse-checkout):
+   * the result of `sparseExcludePatterns` for the project's `.funny.json`.
+   * No pattern means a full checkout. `ignored` is only reported.
+   */
+  sparseExclude?: SparseExcludePatterns;
 }
 
 /** How long the fetch of a remote base may take before the last known ref is used. */
@@ -275,6 +282,7 @@ export function createWorktree(
     reuseExistingBranch = false,
     fromRemote = false,
     worktreePath: givenPath,
+    sparseExclude,
   }: CreateWorktreeOptions = {},
 ): ResultAsync<string, DomainError> {
   return ResultAsync.fromPromise(
@@ -350,7 +358,14 @@ export function createWorktree(
       const source = reuse ? branchName : (effectiveBase ?? 'HEAD');
       onProgress?.('worktree:create', `Creating worktree from ${source}`, 'running');
       const result = await validatePath(projectPath).andThen((cwd) =>
-        addWorktree(cwd, worktreePath, branchName, reuse ? null : (effectiveBase ?? 'HEAD')),
+        addCheckout(
+          cwd,
+          worktreePath,
+          branchName,
+          reuse ? null : (effectiveBase ?? 'HEAD'),
+          sparseExclude,
+          onProgress,
+        ),
       );
       if (result.isErr()) {
         onProgress?.('worktree:create', `Creating worktree from ${source}`, 'failed');
@@ -421,6 +436,77 @@ function addWorktree(
     .andThen((outcome) =>
       outcome.created ? ResultAsync.fromSafePromise(Promise.resolve()) : cli(),
     );
+}
+
+/** A sparse worktree when `sparse` has patterns, else a full one. */
+function addCheckout(
+  cwd: string,
+  worktreePath: string,
+  branchName: string,
+  startPoint: string | null,
+  sparse: SparseExcludePatterns | undefined,
+  onProgress?: SetupProgressFn,
+): ResultAsync<void, DomainError> {
+  return sparse && sparse.patterns.length > 0
+    ? addSparseWorktree(cwd, worktreePath, branchName, startPoint, sparse, onProgress)
+    : addWorktree(cwd, worktreePath, branchName, startPoint);
+}
+
+/** The progress label of the sparse checkout step. */
+function sparseStepLabel({ patterns, ignored }: SparseExcludePatterns): string {
+  const excluded = Math.max(patterns.length - 1, 0);
+  const label = `Sparse checkout: ${excluded} ${excluded === 1 ? 'path' : 'paths'} excluded`;
+  return ignored.length > 0
+    ? `${label} (ignored: ${ignored.map((entry) => JSON.stringify(entry)).join(', ')})`
+    : label;
+}
+
+/**
+ * `addWorktree` with only the files `sparse` keeps (openspec
+ * worktree-sparse-checkout): `git worktree add --no-checkout`, then the
+ * patterns written to the new worktree's own sparse-checkout file (from stdin,
+ * never as arguments), then `read-tree -mu HEAD`, which fills the index and
+ * writes the files the patterns keep. Always the git CLI: gitoxide's add has no
+ * sparse checkout. A failure is returned for the caller to roll back; there is
+ * no fallback to a full checkout.
+ */
+function addSparseWorktree(
+  cwd: string,
+  worktreePath: string,
+  branchName: string,
+  startPoint: string | null,
+  sparse: SparseExcludePatterns,
+  onProgress?: SetupProgressFn,
+): ResultAsync<void, DomainError> {
+  const label = sparseStepLabel(sparse);
+  const addArgs =
+    startPoint === null
+      ? ['worktree', 'add', '--no-checkout', worktreePath, branchName]
+      : ['worktree', 'add', '--no-checkout', '-b', branchName, worktreePath, startPoint];
+  return ResultAsync.fromPromise(
+    (async () => {
+      await gitWrite(addArgs, { cwd });
+      onProgress?.('worktree:sparse', label, 'running');
+      try {
+        await gitWrite(['sparse-checkout', 'set', '--no-cone', '--stdin'], {
+          cwd: worktreePath,
+          stdin: `${sparse.patterns.join('\n')}\n`,
+        });
+        // No deadline: writing the kept files of a large repository can take minutes.
+        await gitWrite(['read-tree', '-mu', 'HEAD'], { cwd: worktreePath, timeout: 0 });
+      } catch (error) {
+        onProgress?.('worktree:sparse', label, 'failed');
+        throw internal(`Sparse checkout failed: ${toDomainError(error).message}`);
+      }
+      onProgress?.('worktree:sparse', label, 'completed');
+    })(),
+    (error) => {
+      // SAFETY: the block throws DomainErrors from internal(); anything else is
+      // a process error, which toDomainError maps.
+      const candidate = error as DomainError;
+      return candidate.type ? candidate : toDomainError(error);
+    },
+  );
 }
 
 /** A path in a form two spellings of one folder share (symlinks resolved when it exists). */

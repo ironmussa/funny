@@ -73,4 +73,20 @@ describe('config-reader', () => {
     expect(config!.postCreate).toEqual(['bun install', 'bun run build']);
     expect(config!.portGroups).toBeUndefined();
   });
+
+  test('a malformed worktree key keeps postCreate and portGroups', () => {
+    writeFileSync(
+      resolve(TMP, '.funny.json'),
+      JSON.stringify({
+        postCreate: ['bun install'],
+        portGroups: [{ name: 'api', basePort: 3000, envVars: ['API_PORT'] }],
+        worktree: { exclude: [1, 2] },
+      }),
+    );
+
+    const config = readProjectConfig(TMP);
+    expect(config!.postCreate).toEqual(['bun install']);
+    expect(config!.portGroups).toHaveLength(1);
+    expect(config!.worktree).toBeUndefined();
+  });
 });

@@ -233,6 +233,12 @@ type PendingPermissionInput = Parameters<ReturnType<typeof repos.pendingPermissi
 type NewThreadRow = Parameters<ReturnType<typeof repos.threads>['createThread']>[0];
 
 /** Dispatch table: one executor per operation of the runner data operation catalog. */
+const SUPERSEDED_SESSION = {
+  type: 'data:ack',
+  success: false,
+  error: 'runner session was superseded',
+} as const;
+
 const DATA_MESSAGE_HANDLERS = {
   'data:insert_message': async ({ input }) => {
     const messageRepo = repos.messages();
@@ -260,14 +266,20 @@ const DATA_MESSAGE_HANDLERS = {
     );
     return { type: 'data:update_thread_response', ok: true };
   },
-  'data:create_pending_permission_request': async ({ input }) => {
+  'data:create_pending_permission_request': async ({ input, sessionCurrent }) => {
+    // The request's continuation lives in the session that sent it. A request
+    // that waited in the guards while the runner reconnected would be stamped
+    // after the new session started and so escape the offline expiry's cutoff:
+    // refuse it while its session is gone, and expire it when its session ends
+    // while it is written (the expiry may have looked before the row existed).
+    if (!sessionCurrent()) return SUPERSEDED_SESSION;
+    const request = storedAsSent<PendingPermissionInput>(input.payload);
     // Stamped with the server's clock, the one a runner-offline expiry compares
     // against (`expireForRunner`'s `createdBefore`), never the runner's.
-    await repos.pendingPermissions().create({
-      ...storedAsSent<PendingPermissionInput>(input.payload),
-      requestedAt: new Date().toISOString(),
-    });
-    return { type: 'data:ack', success: true };
+    await repos.pendingPermissions().create({ ...request, requestedAt: new Date().toISOString() });
+    if (sessionCurrent()) return { type: 'data:ack', success: true };
+    await repos.pendingPermissions().expire(request.requestId);
+    return SUPERSEDED_SESSION;
   },
   'data:resolve_pending_permission_request': async ({ input }) => {
     // SAFETY: the decision is stored as sent, as it always was; the input check
@@ -851,6 +863,7 @@ export async function executeDataMessage(
   runnerId: string,
   runnerUserId: string | null,
   data: any,
+  session: { sessionCurrent: () => boolean } = { sessionCurrent: () => true },
 ): Promise<any> {
   const type = data.type;
   // Declared operations only: a prototype name like `toString` is not one.
@@ -866,5 +879,11 @@ export async function executeDataMessage(
   // of that type, so the handler reads the input it declares. Seen together the
   // handlers have no common input, which is why the table is read as one handler.
   const handler = DATA_MESSAGE_HANDLERS[type] as DataOperationHandler<DataOperationName>;
-  return handler({ runnerId, runnerUserId, ownerId: runnerUserId ?? '', input: data });
+  return handler({
+    runnerId,
+    runnerUserId,
+    ownerId: runnerUserId ?? '',
+    sessionCurrent: session.sessionCurrent,
+    input: data,
+  });
 }

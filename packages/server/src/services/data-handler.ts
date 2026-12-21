@@ -57,6 +57,14 @@ export async function expirePendingPermissionRequestsForRunner(
   return expired;
 }
 
+/** The runner session that accepted a data request. */
+export interface DataSession {
+  /** Whether that session is still the runner's active one. */
+  sessionCurrent: () => boolean;
+}
+
+const ALWAYS_CURRENT: DataSession = { sessionCurrent: () => true };
+
 /**
  * Handle a data persistence message from an authenticated runner request.
  * Returns the serializable response data to the active gRPC operation.
@@ -68,6 +76,7 @@ export async function handleDataMessageWithAck(
   runnerId: string,
   runnerUserId: string | null,
   data: any,
+  session: DataSession = ALWAYS_CURRENT,
 ): Promise<any> {
   try {
     const ownership = await assertDataOwnership(runnerUserId, data);
@@ -118,7 +127,7 @@ export async function handleDataMessageWithAck(
       return { type: 'data:ack', success: false, error: 'Forbidden' };
     }
 
-    const response = await executeDataMessage(runnerId, runnerUserId, data);
+    const response = await executeDataMessage(runnerId, runnerUserId, data, session);
     return await filterDataResponse(runnerId, data.type, response);
   } catch (err) {
     log.error('Failed to handle data message from runner', {

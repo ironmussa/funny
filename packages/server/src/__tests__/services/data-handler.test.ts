@@ -2232,5 +2232,40 @@ describe('data-handler handleDataMessageWithAck', () => {
       expect(thread?.contextRecoveryReason).toBe('permission-request-expired');
       expect(capture.userRoomEmits.some((e) => e.event === 'agent:status')).toBe(true);
     });
+
+    const create = (sessionCurrent: () => boolean) =>
+      handleDataMessageWithAck(
+        'runner-1',
+        'user-1',
+        {
+          type: 'data:create_pending_permission_request',
+          payload: request('late', 'run-1'),
+        },
+        { sessionCurrent },
+      );
+
+    test('a request from a session superseded while it waited is not stored', async () => {
+      const res = await create(() => false);
+
+      expect(res).toMatchObject({ type: 'data:ack', success: false });
+      expect(status('late')).toBeUndefined();
+    });
+
+    test('a request whose session ends while it is written is expired', async () => {
+      // Current when the write starts, gone once it lands: the offline expiry
+      // may already have looked for active requests before the row existed.
+      let checks = 0;
+      const res = await create(() => checks++ === 0);
+
+      expect(res).toMatchObject({ type: 'data:ack', success: false });
+      expect(status('late')).toBe('expired');
+    });
+
+    test('a request from the active session is stored', async () => {
+      const res = await create(() => true);
+
+      expect(res).toEqual({ type: 'data:ack', success: true });
+      expect(status('late')).toBe('active');
+    });
   });
 });

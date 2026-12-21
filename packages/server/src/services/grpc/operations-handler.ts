@@ -80,6 +80,8 @@ export interface OperationExecution {
   /** The request, checked against its operation's input schema. */
   request: CheckedDataRequest;
   signal: AbortSignal;
+  /** Whether the session that accepted the operation is still the runner's active one. */
+  sessionCurrent: () => boolean;
 }
 
 /**
@@ -210,6 +212,7 @@ export function createOperationsHandler(
         context.principal.runnerId,
         context.principal.userId,
         operation.request,
+        { sessionCurrent: operation.sessionCurrent },
       ));
   const idempotency =
     options.idempotency ??
@@ -295,6 +298,7 @@ export function createOperationsHandler(
           return;
         }
         const dataRequest = checked.request;
+        const sessionCurrent = () => sessions.isActive(context.principal.runnerId, epoch);
         const idempotencyKey = request.metadata?.idempotencyKey;
         const persistentMutation = operation.persistent;
         if (
@@ -331,7 +335,12 @@ export function createOperationsHandler(
                 idempotencyKey: idempotencyKey!,
                 request: request[kind],
               },
-              () => execute(context, { request: dataRequest, signal: controller.signal }),
+              () =>
+                execute(context, {
+                  request: dataRequest,
+                  signal: controller.signal,
+                  sessionCurrent,
+                }),
             );
             const result = await runAsync(() => execution, { signal: controller.signal });
             if (closed) return;
@@ -351,6 +360,7 @@ export function createOperationsHandler(
             const execution = execute(context, {
               request: dataRequest,
               signal: controller.signal,
+              sessionCurrent,
             });
             operationResult = await runAsync(() => execution, { signal: controller.signal });
             if (closed) return;

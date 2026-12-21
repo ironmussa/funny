@@ -45,7 +45,13 @@ const PORT_SCAN = 200;
 const COMMANDS = [
   { label: 'server', cwd: 'packages/server', cmd: ['bun', '--watch', 'src/index.ts'] },
   { label: 'runner', cwd: 'packages/runtime', cmd: ['bun', 'src/dev-watch.ts'] },
-  { label: 'client', cwd: 'packages/client', cmd: ['npx', 'vite', '--strictPort'] },
+  // Vite 8 refuses a second dev server of the same project (its command lock);
+  // the instance runs on its own ports, so it bypasses that check.
+  {
+    label: 'client',
+    cwd: 'packages/client',
+    cmd: ['npx', 'vite', '--strictPort', '--bypass-lock'],
+  },
 ];
 
 function git(args: string[], cwd: string): string {

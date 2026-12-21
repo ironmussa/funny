@@ -111,8 +111,10 @@ function watchGithub(
       return head.isOk() ? ok(head.value.sha) : err(head.error.message);
     },
     cancelAutoMerge: async (prNumber) => {
-      if (!port.cancelMerge) return ok(undefined);
-      return (await port.cancelMerge(ref(prNumber))).map(() => undefined).mapErr((e) => e.message);
+      if (!port.cancelMerge) return ok('off');
+      return (await port.cancelMerge(ref(prNumber)))
+        .map((outcome) => (outcome === 'merged' ? 'merged' : 'off'))
+        .mapErr((e) => e.message);
     },
   };
 }

@@ -143,6 +143,8 @@ function harness(
     agentError?: string;
     /** GitHub refuses to turn the pull request's auto-merge off. */
     cancelError?: string;
+    /** GitHub merged the pull request before its auto-merge could be turned off. */
+    mergedFirst?: boolean;
   } = {},
 ) {
   const comments = createPrCommentsRepository();
@@ -177,7 +179,8 @@ function harness(
       head: async () => ok(heads.length > 1 ? heads.shift()! : heads[0]!),
       cancelAutoMerge: async () => {
         order.push('cancel');
-        return options.cancelError ? err(options.cancelError) : ok(undefined);
+        if (options.cancelError) return err(options.cancelError);
+        return ok(options.mergedFirst ? 'merged' : 'off');
       },
     },
     implementer: {
@@ -386,6 +389,19 @@ describe('a parked run', () => {
     const [stored] = (await h.comments.ofRun('run-1'))._unsafeUnwrap();
     expect(stored?.state).toBe('failed');
     expect(h.notices.at(-1)).toContain('auto-merge could not be turned off');
+  });
+
+  // CodeRabbit on PR #666: the cancel's `merged` answer was read as success,
+  // so the changes went to the implementer on a pull request GitHub had merged.
+  test('changes are not sent when GitHub merged the pull request first', async () => {
+    const h = harness({ mergedFirst: true });
+    await h.watch.watch(run(), 7);
+    answer(h, { comments: [{ id: 'c1', decision: 'change', reply: 'Ok.', change: 'Rename foo' }] });
+    await h.watch.watch(run(), 7);
+    expect(h.order).toEqual(['cancel']);
+    expect(h.sent).toEqual([]);
+    expect(h.reopened).toEqual([]);
+    expect((await h.comments.hasUnhandled('run-1'))._unsafeUnwrap()).toBe(false);
   });
 
   test('changes past the round limit are answered, not sent', async () => {

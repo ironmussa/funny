@@ -1,4 +1,5 @@
 import { execFile } from 'node:child_process';
+import { existsSync } from 'node:fs';
 import { homedir } from 'node:os';
 import { join } from 'node:path';
 import { promisify } from 'node:util';
@@ -53,12 +54,21 @@ class TgrepProjectSearchProvider implements ProjectSearchProvider {
     readonly cwd: string,
     private readonly options: TgrepProviderOptions,
   ) {
-    if (options.refreshIntervalMs !== false) {
-      this.timer = setInterval(() => {
-        void this.refreshGitStatus();
-      }, options.refreshIntervalMs ?? 2_000);
-      this.timer.unref?.();
-    }
+    this.startRefreshTimer();
+  }
+
+  private startRefreshTimer() {
+    if (this.options.refreshIntervalMs === false || this.timer || this.disposed) return;
+    this.timer = setInterval(() => {
+      void this.refreshGitStatus();
+    }, this.options.refreshIntervalMs ?? 2_000);
+    this.timer.unref?.();
+  }
+
+  /** A removed checkout has nothing to list: stop asking every 2 s until a rescan finds it. */
+  private stopRefreshTimer() {
+    clearInterval(this.timer);
+    this.timer = undefined;
   }
 
   listFiles() {
@@ -186,9 +196,11 @@ class TgrepProjectSearchProvider implements ProjectSearchProvider {
           this.version++;
         }
         this.scanFailed = false;
+        this.startRefreshTimer();
       })
       .catch((cause: unknown) => {
         this.scanFailed = true;
+        if (cause instanceof MissingCheckoutError) this.stopRefreshTimer();
         throw cause;
       })
       .finally(() => {
@@ -198,7 +210,16 @@ class TgrepProjectSearchProvider implements ProjectSearchProvider {
   }
 }
 
+/** The checkout's directory no longer exists (a removed worktree). */
+class MissingCheckoutError extends Error {
+  constructor(readonly cwd: string) {
+    super(`Checkout not found: ${cwd}`);
+    this.name = 'MissingCheckoutError';
+  }
+}
+
 async function listProjectFiles(cwd: string): Promise<string[]> {
+  if (!existsSync(cwd)) throw new MissingCheckoutError(cwd);
   const commandOptions = { cwd, timeout: 10_000, maxBuffer: 16 * 1024 * 1024 };
   try {
     await executeFile('git', ['rev-parse', '--show-toplevel'], commandOptions);

@@ -22,6 +22,12 @@ export interface DataMessageContext<Name extends DataOperationName = DataOperati
    */
   ownerId: string;
   /**
+   * Whether the runner session that sent the request is still its active one:
+   * a write whose meaning lives in that session (a permission request's
+   * continuation) checks it right before and after it commits.
+   */
+  sessionCurrent: () => boolean;
+  /**
    * The request: the operation's `type` and the fields its input schema
    * returned. The gRPC operations handler checks every request before the
    * guards and the handler see it (`checkDataRequest`).

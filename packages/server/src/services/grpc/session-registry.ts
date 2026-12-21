@@ -36,6 +36,9 @@ interface ActiveSession {
   heartbeatTimer: ReturnType<typeof setTimeout>;
 }
 
+/** How long a deleted runner is remembered: far longer than any hello takes. */
+const REVOKED_RUNNER_MEMORY_MS = 60 * 60 * 1000;
+
 /**
  * Owns the single active gRPC control session for each authenticated runner.
  * Replacement is synchronous: the new epoch becomes authoritative before the
@@ -46,6 +49,12 @@ export class RunnerGrpcSessionRegistry implements RunnerPresencePort {
   private readonly active = new Map<string, ActiveSession>();
   private readonly runnersByUser = new Map<string, Set<string>>();
   private readonly transitions = new Map<string, Promise<void>>();
+  /**
+   * Runners whose row was deleted, with when: a hello that was already past
+   * authentication when the row went must not open a session afterwards.
+   * Runner ids are never reused, so an entry only has to outlive a hello.
+   */
+  private readonly revoked = new Map<string, number>();
   private nextEpoch: bigint;
 
   constructor(private readonly options: RunnerGrpcSessionRegistryOptions) {
@@ -119,6 +128,8 @@ export class RunnerGrpcSessionRegistry implements RunnerPresencePort {
    * so a removed runner keeps no access through a stream it opened before.
    */
   revoke(runnerId: string): boolean {
+    // Remembered even without a session: a hello still on its way is refused.
+    this.revoked.set(runnerId, Date.now());
     const session = this.active.get(runnerId);
     if (!session) return false;
 
@@ -130,6 +141,17 @@ export class RunnerGrpcSessionRegistry implements RunnerPresencePort {
     );
     session.connection.invalidate('runner-deleted');
     return true;
+  }
+
+  /**
+   * Whether the runner's row was deleted (`revoke`), with or without a session
+   * then. Checked right before `activate`, with no await between the two, so a
+   * hello that waited while the row went opens no session.
+   */
+  isRevoked(runnerId: string): boolean {
+    const cutoff = Date.now() - REVOKED_RUNNER_MEMORY_MS;
+    for (const [id, at] of this.revoked) if (at < cutoff) this.revoked.delete(id);
+    return this.revoked.has(runnerId);
   }
 
   isActive(runnerId: string, epoch: bigint): boolean {

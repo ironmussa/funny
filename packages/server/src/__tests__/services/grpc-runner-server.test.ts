@@ -17,6 +17,7 @@ import {
   type RunnerGrpcHandler,
 } from '../../services/grpc/runner-grpc-server.js';
 import { RunnerGrpcSessionRegistry } from '../../services/grpc/session-registry.js';
+import { runnersDeleted } from '../../services/runner-scope.js';
 
 const protocolRoot = resolve(import.meta.dir, '..', '..', '..', '..', '..', 'protocol');
 
@@ -526,6 +527,43 @@ describe('runner gRPC control negotiation', () => {
       },
     });
     expect(resolvedCursors).toBe(false);
+  });
+
+  // CodeRabbit on PR #666: a runner deleted while its hello waited found no
+  // session to revoke, and the hello then opened one for the deleted runner.
+  test('a runner deleted while its hello waits opens no session', async () => {
+    let releaseCursors = () => {};
+    const cursorsAsked = Promise.withResolvers<void>();
+    endpoint = await startRunnerGrpcEndpoint({
+      config: config(),
+      dependencies: {
+        authenticateRunner: async () => 'runner-1',
+        getRunnerUserId: async () => 'user-1',
+      },
+      controlNegotiation: {
+        resolveResumeCursors: async () => {
+          cursorsAsked.resolve();
+          await new Promise<void>((release) => {
+            releaseCursors = release;
+          });
+          return { eventCursors: [], terminalCursors: [] };
+        },
+      },
+    });
+    client = createClient(endpoint!.port);
+    const stream = client.control(metadata('good-token'));
+    const response = nextMessage(stream);
+    stream.write({ hello: runnerHello() });
+    await cursorsAsked.promise;
+
+    await runnersDeleted(['runner-1']);
+    releaseCursors();
+
+    expect(await response).toMatchObject({
+      message: 'failure',
+      failure: { code: 'FAILURE_CODE_UNAVAILABLE', retryable: false },
+    });
+    expect(await endpoint!.presence.isAvailable('runner-1')).toBe(false);
   });
 
   test('rejects control traffic before RunnerHello', async () => {

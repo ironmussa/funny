@@ -260,7 +260,9 @@ describe('the guards and the handler read the checked request', () => {
       };
       expect(ownership.mock.calls).toEqual([['user-1', checked]]);
       expect(scope.mock.calls).toEqual([['runner-1', checked]]);
-      expect(execute.mock.calls).toEqual([['runner-1', 'user-1', checked]]);
+      expect(execute.mock.calls).toEqual([
+        ['runner-1', 'user-1', checked, { sessionCurrent: expect.any(Function) }],
+      ]);
       // One object, not three equal copies: nothing between the guards and the
       // handler can read a different request.
       const request = ownership.mock.calls[0]?.[1];
@@ -271,5 +273,53 @@ describe('the guards and the handler read the checked request', () => {
       scope.mockRestore();
       execute.mockRestore();
     }
+  });
+});
+
+describe('an operation knows whether the session that accepted it is still active', () => {
+  test('sessionCurrent follows the epoch the operation arrived with', async () => {
+    let activeEpoch = 1n;
+    let sessionCurrent: (() => boolean) | null = null;
+    const call = new FakeCall();
+    const replies: Reply[] = [];
+    call.write = (message) => replies.push(stub<Reply>(message));
+    const handler = createOperationsHandler(
+      resolveRunnerGrpcConfig({}),
+      stub<RunnerGrpcSessionRegistry>({
+        isActive: (_runnerId: string, epoch: bigint) => epoch === activeEpoch,
+      }),
+      {
+        execute: async (_context, operation) => {
+          sessionCurrent = operation.sessionCurrent;
+          return { type: 'data:ack', success: true };
+        },
+        idempotency: {
+          execute: async (_input, run) => ({ kind: 'executed', outcome: await run() }),
+          cleanupExpired: async () => 0,
+        },
+      },
+    );
+    handler(stub<RunnerGrpcCall>(call), {
+      correlationId: 'stream-1',
+      method: 'operations',
+      principal: { runnerId: 'runner-1', userId: 'user-1', tenantId: null },
+    });
+
+    call.emit('data', {
+      operation: 'getProject',
+      getProject: { projectId: 'p1' },
+      session: { sessionEpoch: '1' },
+      metadata: {
+        correlationId: 'corr-1',
+        idempotencyKey: 'idem-1',
+        deadline: { seconds: String(Math.floor(Date.now() / 1000) + 600) },
+      },
+    });
+    for (let waited = 0; waited < 200 && !sessionCurrent; waited += 1) await Bun.sleep(1);
+
+    expect(sessionCurrent!()).toBe(true);
+    // The runner reconnected: the operation's session is no longer the active one.
+    activeEpoch = 2n;
+    expect(sessionCurrent!()).toBe(false);
   });
 });

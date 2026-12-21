@@ -6,8 +6,12 @@ import { afterAll, beforeAll, beforeEach, describe, expect, test } from 'bun:tes
 
 import { eq } from 'drizzle-orm';
 
+import { repos } from '../../db/repos.js';
 import { setIO } from '../../services/browser-events.js';
-import { handleDataMessageWithAck } from '../../services/data-handler.js';
+import {
+  expirePendingPermissionRequestsForRunner,
+  handleDataMessageWithAck,
+} from '../../services/data-handler.js';
 import { resetDataOwnershipCache } from '../../services/data-ownership.js';
 import { resetDataScopeCache } from '../../services/data-scope.js';
 import { SqlOperationIdempotencyStore } from '../../services/grpc/operation-idempotency.js';
@@ -2155,6 +2159,113 @@ describe('data-handler handleDataMessageWithAck', () => {
         .where(eq(schema.projects.name, 'Sneaky'))
         .all();
       expect(rows).toHaveLength(0);
+    });
+  });
+
+  describe('pending permission requests and runner sessions', () => {
+    const request = (requestId: string, runId: string) => ({
+      requestId,
+      threadId: 't1',
+      runId,
+      transport: 'codex-acp' as const,
+      toolCallId: `call-${requestId}`,
+      toolName: 'Bash',
+      canAlwaysAllow: true,
+      canDeny: true,
+    });
+    const status = (requestId: string) =>
+      db
+        .select({ status: schema.pendingPermissionRequests.status })
+        .from(schema.pendingPermissionRequests)
+        .where(eq(schema.pendingPermissionRequests.requestId, requestId))
+        .get()?.status;
+    let capture: ReturnType<typeof createMockIo>['capture'];
+
+    beforeEach(() => {
+      // The expiry finds a runner's requests through the thread's runner.
+      db.update(schema.threads)
+        .set({ runnerId: 'runner-1' })
+        .where(eq(schema.threads.id, 't1'))
+        .run();
+      const mockIo = createMockIo();
+      capture = mockIo.capture;
+      setIO(mockIo.io);
+    });
+
+    afterAll(() => {
+      setIO(null!);
+    });
+
+    test("expiring an old run's request keeps a newer run's approval card", async () => {
+      await repos.pendingPermissions().create({
+        ...request('old', 'run-1'),
+        requestedAt: '2026-01-01T00:00:00.000Z',
+      });
+      await repos.pendingPermissions().create({
+        ...request('new', 'run-2'),
+        requestedAt: '2026-01-01T00:02:00.000Z',
+      });
+      await repos.threads().updateThread('t1', { status: 'waiting' });
+
+      // The runner reconnected at 00:01: only the old session's request expires.
+      const expired = await expirePendingPermissionRequestsForRunner(
+        'runner-1',
+        '2026-01-01T00:01:00.000Z',
+      );
+
+      expect(expired.map((e) => e.requestId)).toEqual(['old']);
+      expect(status('new')).toBe('active');
+      const thread = await repos.threads().getThread('t1');
+      expect(thread?.contextRecoveryReason ?? null).toBeNull();
+      expect(capture.userRoomEmits.some((e) => e.event === 'agent:status')).toBe(false);
+    });
+
+    test('the recovery event is still sent when no newer request waits', async () => {
+      await repos.pendingPermissions().create({
+        ...request('old', 'run-1'),
+        requestedAt: '2026-01-01T00:00:00.000Z',
+      });
+
+      await expirePendingPermissionRequestsForRunner('runner-1', '2026-01-01T00:01:00.000Z');
+
+      const thread = await repos.threads().getThread('t1');
+      expect(thread?.contextRecoveryReason).toBe('permission-request-expired');
+      expect(capture.userRoomEmits.some((e) => e.event === 'agent:status')).toBe(true);
+    });
+
+    const create = (sessionCurrent: () => boolean) =>
+      handleDataMessageWithAck(
+        'runner-1',
+        'user-1',
+        {
+          type: 'data:create_pending_permission_request',
+          payload: request('late', 'run-1'),
+        },
+        { sessionCurrent },
+      );
+
+    test('a request from a session superseded while it waited is not stored', async () => {
+      const res = await create(() => false);
+
+      expect(res).toMatchObject({ type: 'data:ack', success: false });
+      expect(status('late')).toBeUndefined();
+    });
+
+    test('a request whose session ends while it is written is expired', async () => {
+      // Current when the write starts, gone once it lands: the offline expiry
+      // may already have looked for active requests before the row existed.
+      let checks = 0;
+      const res = await create(() => checks++ === 0);
+
+      expect(res).toMatchObject({ type: 'data:ack', success: false });
+      expect(status('late')).toBe('expired');
+    });
+
+    test('a request from the active session is stored', async () => {
+      const res = await create(() => true);
+
+      expect(res).toEqual({ type: 'data:ack', success: true });
+      expect(status('late')).toBe('active');
     });
   });
 });

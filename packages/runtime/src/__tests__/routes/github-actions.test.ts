@@ -33,8 +33,9 @@ mock.module('@funny/core/git', () => ({
   execute: vi.fn(async () => ({ stdout: '', stderr: '', exitCode: 1 })),
 }));
 
+import { githubGateway } from '@funny/core/github-api';
+
 import { actionRoutes, extractFailureTail } from '../../routes/github/actions.js';
-import { resetGithubCache } from '../../routes/github/github-cache.js';
 import type { HonoEnv } from '../../types/hono-env.js';
 
 function app() {
@@ -78,7 +79,7 @@ const RAW_RUN = {
 
 beforeEach(() => {
   vi.clearAllMocks();
-  resetGithubCache();
+  githubGateway.reset();
   stubGlobal('fetch', fetchMock);
   mocks.getProject.mockResolvedValue({ id: 'p-1', userId: 'u-1', path: '/repo' });
   mocks.getRemoteUrl.mockResolvedValue(ok('https://github.com/acme/repo.git'));

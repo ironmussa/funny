@@ -8,7 +8,6 @@ import { recordedGithubWrite } from '../../services/github-write-activity.js';
 import type { HonoEnv } from '../../types/hono-env.js';
 import { parseJsonBody } from '../../validation/request.js';
 import {
-  GITHUB_API,
   githubApiFetch,
   githubPrFor,
   githubRepoFor,
@@ -141,13 +140,7 @@ export async function addLastCommitToPRs(
 
 // ── GET /prs — list GitHub pull requests for a project ──────
 
-const anonymousFetch = (path: string): Promise<Response> =>
-  fetch(`${GITHUB_API}${path}`, {
-    headers: {
-      Accept: 'application/vnd.github+json',
-      'X-GitHub-Api-Version': '2022-11-28',
-    },
-  });
+const anonymousFetch = (path: string): Promise<Response> => githubApiFetch(path, null);
 
 /** Without a token GraphQL is unavailable: the anonymous REST list, last commit per PR. */
 async function anonymousPRList(
@@ -237,7 +230,7 @@ prRoutes.get('/prs-search', async (c) => {
     const resolved = await resolveGithubToken(userId);
     const token = resolved?.token ?? null;
 
-    const res = token ? await githubApiFetch(apiPath, token) : await anonymousFetch(apiPath);
+    const res = await githubApiFetch(apiPath, token);
 
     if (!res.ok) {
       return c.json({ error: `GitHub API error: ${res.status}` }, 502);
@@ -286,15 +279,7 @@ prRoutes.get('/pr-filter-options', async (c) => {
     const resolved = await resolveGithubToken(userId);
     const token = resolved?.token ?? null;
 
-    const fetchPath = (path: string): Promise<Response> =>
-      token
-        ? githubApiFetch(path, token)
-        : fetch(`${GITHUB_API}${path}`, {
-            headers: {
-              Accept: 'application/vnd.github+json',
-              'X-GitHub-Api-Version': '2022-11-28',
-            },
-          });
+    const fetchPath = (path: string): Promise<Response> => githubApiFetch(path, token);
 
     // Labels + assignable users (collaborators/org members). The assignable
     // list feeds the author, assignee, and reviewer pickers alike.

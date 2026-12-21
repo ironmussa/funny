@@ -13,7 +13,7 @@
  * part of a result.
  */
 
-import { createRepoGithub } from '@funny/core/github-app';
+import { createGithubRest, createRepoGithub, type GithubRest } from '@funny/core/github-app';
 import { errAsync, ResultAsync } from 'neverthrow';
 
 import { accessCapToken } from '../../github-app/access-cap-token.js';
@@ -38,7 +38,6 @@ import { createFactoryRepoReads, type FactoryRepoReadCache } from './factory-rep
 export type { FactoryIssue, FactoryRepoReader } from '../host/index.js';
 export type FactoryGithubPort = FactoryHost;
 
-const GITHUB_API = 'https://api.github.com';
 const USER_AGENT = 'funny-issue-factory';
 
 interface RawIssue {
@@ -59,7 +58,7 @@ interface RawIssue {
 export const READY_ISSUES_PAGE = 100;
 
 function fetchIssues(
-  fetchImpl: typeof fetch,
+  rest: GithubRest,
   repoToken: RepoToken,
   repo: string,
   label: string,
@@ -72,38 +71,33 @@ function fetchIssues(
     per_page: String(READY_ISSUES_PAGE),
   });
   const githubError = (message: string): HostAccessError => ({ kind: 'github-error', message });
-  return ResultAsync.fromPromise(
-    fetchImpl(`${GITHUB_API}/repos/${repo}/issues?${query.toString()}`, {
-      method: 'GET',
-      headers: {
-        Authorization: `Bearer ${repoToken.token}`,
-        Accept: 'application/vnd.github+json',
-        'User-Agent': USER_AGENT,
-      },
-    }),
-    (e) => githubError(e instanceof Error ? e.message : String(e)),
-  ).andThen((res) => {
-    if (!res.ok) {
-      return errAsync<FactoryIssue[], HostAccessError>(
-        githubError(`GitHub answered ${res.status} for ${repo}`),
+  return rest(`/repos/${repo}/issues?${query.toString()}`, {
+    method: 'GET',
+    auth: `Bearer ${repoToken.token}`,
+  })
+    .mapErr((e) => githubError(e.message))
+    .andThen((res) => {
+      if (!res.ok) {
+        return errAsync<FactoryIssue[], HostAccessError>(
+          githubError(`GitHub answered ${res.status} for ${repo}`),
+        );
+      }
+      // SAFETY: res.ok held; GitHub's list-issues endpoint answers a JSON array of issue objects.
+      return ResultAsync.fromPromise(res.json() as Promise<RawIssue[]>, () =>
+        githubError('unreadable issues response'),
+      ).map((raw) =>
+        // GitHub's issues endpoint also returns PRs; they carry `pull_request`.
+        raw
+          .filter((i) => !i.pull_request)
+          .map((i) => ({
+            number: i.number,
+            title: i.title,
+            url: i.html_url,
+            labels: labelNames(i.labels),
+            updatedAt: i.updated_at,
+          })),
       );
-    }
-    // SAFETY: res.ok held; GitHub's list-issues endpoint answers a JSON array of issue objects.
-    return ResultAsync.fromPromise(res.json() as Promise<RawIssue[]>, () =>
-      githubError('unreadable issues response'),
-    ).map((raw) =>
-      // GitHub's issues endpoint also returns PRs; they carry `pull_request`.
-      raw
-        .filter((i) => !i.pull_request)
-        .map((i) => ({
-          number: i.number,
-          title: i.title,
-          url: i.html_url,
-          labels: labelNames(i.labels),
-          updatedAt: i.updated_at,
-        })),
-    );
-  });
+    });
 }
 
 /**
@@ -123,8 +117,9 @@ export function createFactoryGithub(
   ports: RunnerPorts,
   /** The factory's "merge into" branch setting for an enabler's project, or null. */
   baseBranchOf: (ownerId: string, projectId: string) => Promise<string | null>,
-  fetchImpl: typeof fetch = fetch,
+  fetchImpl?: typeof fetch,
 ): FactoryHost {
+  const rest = createGithubRest({ fetch: fetchImpl, userAgent: USER_AGENT });
   const runnerCalls = createSandboxRunnerCalls({
     requests: ports.requests,
     presence: ports.presence,
@@ -157,7 +152,6 @@ export function createFactoryGithub(
             .andThen((token) => issue(repo, token))
             .map((repoToken) => repoToken.token),
         fetch: fetchImpl,
-        api: GITHUB_API,
         userAgent: USER_AGENT,
       }),
       () => readerBaseBranch(reader, baseBranchOf),
@@ -196,7 +190,7 @@ export function createFactoryGithub(
             .issue(repo, token)
             .mapErr((e): HostAccessError => ({ kind: e.kind, message: e.message })),
         )
-        .andThen((repoToken) => fetchIssues(fetchImpl, repoToken, repo, label));
+        .andThen((repoToken) => fetchIssues(rest, repoToken, repo, label));
     },
 
     getIssue: (reader, issueNumber) => hostResult(reads(reader).getIssue(issueNumber)),

@@ -13,9 +13,9 @@
  * does not read the repository again.
  */
 
+import { credentialFingerprint } from '@funny/core/github-api';
 import type { GitHubIssue } from '@funny/shared';
 
-import { cacheKey } from './github-cache.js';
 import type { IssueFilters } from './issue-filters.js';
 import type { LinkablePR } from './issue-links.js';
 import { fetchIssuesWithLinks, type IssuesWithLinks } from './issues-graphql.js';
@@ -84,11 +84,9 @@ async function readAllPages(req: TitleScanRequest, fetchPage: FetchPage): Promis
 }
 
 function scanFor(req: TitleScanRequest, fetchPage: FetchPage, now: number): Promise<Scan> {
-  const key = cacheKey(
-    req.token,
-    `${req.owner}/${req.repo}:${req.state}:${JSON.stringify({ ...req.filters, search: '' })}`,
-    'issue-title-scan',
-  );
+  const key = `${credentialFingerprint(req.token)}:${req.owner}/${req.repo}:${req.state}:${JSON.stringify(
+    { ...req.filters, search: '' },
+  )}`;
   const known = scans.get(key);
   if (known && now - known.at < SCAN_TTL_MS) return known.scan;
 

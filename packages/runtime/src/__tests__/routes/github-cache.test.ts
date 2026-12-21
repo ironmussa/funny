@@ -1,9 +1,9 @@
 import { afterEach, beforeEach, describe, expect, test, vi, type Mock } from 'bun:test';
 
+import { githubGateway } from '@funny/core/github-api';
 import { stubGlobal, unstubAllGlobals } from '@funny/test-kit';
 
-import { FRESH_TTL_MS, resetGithubCache } from '../../routes/github/github-cache.js';
-import { githubApiFetch } from '../../routes/github/helpers.js';
+import { FRESH_TTL_MS, githubApiFetch } from '../../routes/github/helpers.js';
 
 const TOKEN = 'gho_test_token';
 
@@ -32,7 +32,7 @@ describe('githubApiFetch caching', () => {
     fetchMock.mock.calls.filter((c) => String(c[0]).includes('api.github.com'));
 
   beforeEach(() => {
-    resetGithubCache();
+    githubGateway.reset();
     vi.useFakeTimers();
     ghQueue = [];
     fetchMock = vi.fn(async (url: string, _init?: RequestInit) => {
@@ -146,5 +146,49 @@ describe('githubApiFetch caching', () => {
     const other = await githubApiFetch('/repos/o/r/pulls', 'gho_other_user');
     expect(githubCalls()).toHaveLength(2);
     expect(await other.json()).toEqual([{ number: 99 }]);
+  });
+  test('keeps a "not found" for the fresh window, or for as long as the caller says', async () => {
+    ghQueue.push(ghResponse({ message: 'No commit found for SHA' }, { status: 422 }));
+    const path = '/repos/o/r/commits?sha=deadbeef';
+
+    expect((await githubApiFetch(path, TOKEN, undefined, { negativeMs: 120_000 })).status).toBe(
+      422,
+    );
+    // Past the fresh window, still inside the caller's own: GitHub is not asked again.
+    vi.advanceTimersByTime(FRESH_TTL_MS * 5);
+    expect((await githubApiFetch(path, TOKEN, undefined, { negativeMs: 120_000 })).status).toBe(
+      422,
+    );
+    expect(githubCalls()).toHaveLength(1);
+
+    ghQueue.push(ghResponse([{ sha: 'deadbeef' }]));
+    vi.advanceTimersByTime(120_000);
+    const found = await githubApiFetch(path, TOKEN, undefined, { negativeMs: 120_000 });
+    expect(found.status).toBe(200);
+    expect(githubCalls()).toHaveLength(2);
+  });
+
+  test('shares one request between concurrent reads of the same path', async () => {
+    ghQueue.push(ghResponse([{ number: 1 }]));
+
+    const [a, b] = await Promise.all([
+      githubApiFetch('/repos/o/r/pulls', TOKEN),
+      githubApiFetch('/repos/o/r/pulls', TOKEN),
+    ]);
+
+    expect(await a.json()).toEqual([{ number: 1 }]);
+    expect(await b.json()).toEqual([{ number: 1 }]);
+    expect(githubCalls()).toHaveLength(1);
+  });
+
+  test('asks anonymously without a token, through the same cache', async () => {
+    ghQueue.push(ghResponse([{ name: 'bug' }]));
+
+    await githubApiFetch('/repos/o/r/labels', null);
+    await githubApiFetch('/repos/o/r/labels', null);
+
+    const calls = githubCalls();
+    expect(calls).toHaveLength(1);
+    expect(new Headers(calls[0][1]?.headers).has('authorization')).toBe(false);
   });
 });

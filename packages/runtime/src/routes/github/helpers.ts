@@ -1,28 +1,16 @@
 import { execute, getRemoteUrl } from '@funny/core/git';
+import { githubGateway, type ReadPolicy } from '@funny/core/github-api';
 import type { GitHubIssue, PRIssueComment, PRReactionSummary } from '@funny/shared';
 import type { JsonValue } from '@funny/shared/json-validation';
 import type { Context } from 'hono';
 
 import { parseGithubOwnerRepo } from '../../lib/github-remote.js';
-import { log } from '../../lib/logger.js';
 import { getServices } from '../../services/service-registry.js';
 import type { HonoEnv } from '../../types/hono-env.js';
 import { requireProject } from '../../utils/route-helpers.js';
-import {
-  cacheKey,
-  cooldownRemainingSec,
-  getEntry,
-  inCooldown,
-  isFresh,
-  isRateLimited,
-  responseFromEntry,
-  setCooldownFrom,
-  setEntry,
-  touchEntry,
-} from './github-cache.js';
+import './gateway-telemetry.js';
 import { positiveIntParam } from './query.js';
 
-export const GITHUB_API = 'https://api.github.com';
 export const DEVICE_CODE_URL = 'https://github.com/login/device/code';
 export const ACCESS_TOKEN_URL = 'https://github.com/login/oauth/access_token';
 
@@ -32,104 +20,57 @@ export function getClientId(): string | null {
   return process.env.GITHUB_CLIENT_ID || null;
 }
 
+/** An answer younger than this is served again without asking GitHub. */
+export const FRESH_TTL_MS = 12_000;
+
 /**
- * Make an authenticated request to the GitHub API.
- *
- * GET requests are transparently served through the in-memory cache in
- * {@link file://./github-cache.ts}: a short fresh-TTL window, ETag conditional
- * re-validation (304s are free against the primary rate limit), and a
- * `Retry-After`-honoring cooldown when GitHub rate-limits us. Callers always
- * receive a normal {@link Response} — cache hits are reconstructed bodies.
- * Non-GET requests (merge, etc.) always go straight to the network.
+ * How the runner's routes read GitHub: they feed panels that poll, so a short
+ * fresh window absorbs the burst of one screen (`pr-detail` asks 3-4 things at
+ * once), a "not found" is kept as long, and the last answer is shown while
+ * GitHub is unreachable or the token is rate limited.
+ */
+const PANEL_READ: ReadPolicy = {
+  freshMs: FRESH_TTL_MS,
+  negativeMs: FRESH_TTL_MS,
+  serveStale: true,
+};
+
+/** What a GitHub request may set: the body is JSON text. */
+export interface GithubRequestInit {
+  method?: string;
+  headers?: HeadersInit;
+  body?: string;
+  redirect?: RequestRedirect;
+  /** A POST that only reads (a GraphQL query): it waits out a rate limit like a GET. */
+  reads?: boolean;
+}
+
+/**
+ * A request to GitHub's API through the process's gateway
+ * (`@funny/core/github-api`), which shares concurrent reads, keeps answers,
+ * confirms them with their ETag and waits out a rate limit; `read` changes how
+ * long a GET's answer is kept. `token: null` asks anonymously. Callers get a
+ * normal {@link Response} whatever answered it, and a rejection when GitHub
+ * gave no answer.
  */
 export async function githubApiFetch(
   path: string,
-  token: string,
-  init?: RequestInit,
+  token: string | null,
+  init?: GithubRequestInit,
+  read?: Partial<ReadPolicy>,
 ): Promise<Response> {
-  const method = (init?.method ?? 'GET').toUpperCase();
-  const baseHeaders = new Headers(init?.headers);
-  if (!baseHeaders.has('Accept')) baseHeaders.set('Accept', 'application/vnd.github+json');
-  baseHeaders.set('Authorization', `Bearer ${token}`);
-  baseHeaders.set('X-GitHub-Api-Version', '2022-11-28');
-
-  // Writes are never cached and must not be short-circuited by a cooldown.
-  if (method !== 'GET') {
-    return fetch(`${GITHUB_API}${path}`, { ...init, headers: baseHeaders });
-  }
-
-  const now = Date.now();
-  const key = cacheKey(token, path, baseHeaders.get('Accept') ?? '');
-  const cached = getEntry(key);
-
-  // 1. Fresh window — serve cached with zero network cost.
-  if (cached && isFresh(cached, now)) {
-    return responseFromEntry(cached);
-  }
-
-  // 2. Cooldown after a rate-limit hit — avoid GitHub entirely.
-  if (inCooldown(token, now)) {
-    if (cached) return responseFromEntry(cached);
-    return new Response(
-      JSON.stringify({
-        message: 'GitHub rate limit — backing off',
-        retryAfter: cooldownRemainingSec(token, now),
-      }),
-      {
-        status: 429,
-        headers: {
-          'Content-Type': 'application/json',
-          'Retry-After': String(cooldownRemainingSec(token, now)),
-        },
-      },
-    );
-  }
-
-  // 3. Conditional re-validation when we have a prior ETag.
-  const headers = new Headers(baseHeaders);
-  if (cached?.etag) headers.set('If-None-Match', cached.etag);
-
-  let res: Response;
-  try {
-    res = await fetch(`${GITHUB_API}${path}`, { ...init, headers });
-  } catch (err) {
-    // Network blip — prefer stale data over a hard failure.
-    if (cached) return responseFromEntry(cached);
-    throw err;
-  }
-
-  // 4. Not modified — refresh the freshness stamp and serve cache.
-  if (res.status === 304 && cached) {
-    touchEntry(cached, now);
-    return responseFromEntry(cached);
-  }
-
-  // 5. Rate limited — start a cooldown; serve stale if we have it.
-  if (isRateLimited(res)) {
-    setCooldownFrom(token, res, now);
-    if (cached) return responseFromEntry(cached);
-    return res;
-  }
-
-  // 6. Fresh 200 — cache the body and hand back a re-readable response.
-  if (res.ok) {
-    const bodyText = await res.text();
-    setEntry(key, {
-      etag: res.headers.get('ETag'),
-      link: res.headers.get('Link'),
-      bodyText,
-      storedAt: now,
-    });
-    const out = new Headers(res.headers);
-    out.set('X-Funny-Cache', 'miss');
-    return new Response(bodyText, { status: res.status, headers: out });
-  }
-
-  // Other errors pass through untouched.
-  if (res.status >= 500) {
-    log.warn('github upstream error', { namespace: 'github-cache', status: res.status, path });
-  }
-  return res;
+  const result = await githubGateway.request({
+    method: init?.method,
+    path,
+    authorization: token ? `Bearer ${token}` : null,
+    headers: Object.fromEntries(new Headers(init?.headers)),
+    body: init?.body,
+    redirect: init?.redirect,
+    reads: init?.reads,
+    read: { ...PANEL_READ, ...read },
+  });
+  if (result.isErr()) throw new Error(result.error.message);
+  return result.value;
 }
 
 /**
@@ -144,14 +85,10 @@ export async function githubGraphQL<T = any>(
   variables: Record<string, GraphQLVariableValue>,
   token: string,
 ): Promise<T> {
-  const res = await fetch('https://api.github.com/graphql', {
+  const res = await githubApiFetch('/graphql', token, {
     method: 'POST',
-    headers: {
-      Accept: 'application/vnd.github+json',
-      Authorization: `Bearer ${token}`,
-      'Content-Type': 'application/json',
-    },
     body: JSON.stringify({ query, variables }),
+    reads: !/^\s*mutation\b/.test(query),
   });
   if (!res.ok) throw new Error(`GitHub GraphQL error: ${res.status}`);
   // SAFETY: a GraphQL response carries `data` and/or `errors`; the caller's
@@ -201,14 +138,7 @@ export async function fetchRepoIssues(
     : 'sort=created&order=desc';
   const apiPath = `/search/issues?q=${q}&${sortParams}&page=${page}&per_page=${perPage}`;
 
-  const res = token
-    ? await githubApiFetch(apiPath, token)
-    : await fetch(`${GITHUB_API}${apiPath}`, {
-        headers: {
-          Accept: 'application/vnd.github+json',
-          'X-GitHub-Api-Version': '2022-11-28',
-        },
-      });
+  const res = await githubApiFetch(apiPath, token);
   if (!res.ok) return null;
 
   // SAFETY: the shape of GitHub's issue search response. Not validated: a

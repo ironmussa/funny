@@ -15,7 +15,8 @@
     "./chrome": "./src/chrome/index.ts",
     "./ports": "./src/ports/index.ts",
     "./symbols": "./src/symbols/index.ts",
-    "./github-app": "./src/github-app/index.ts"
+    "./github-app": "./src/github-app/index.ts",
+    "./github-api": "./src/github-api/index.ts"
   },
   "scripts": {
     "test": "bun test --parallel --timeout 20000"

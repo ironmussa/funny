@@ -9,7 +9,7 @@ import { parseStoredJson } from '@funny/shared/json-validation';
 import { errAsync, okAsync, ResultAsync } from 'neverthrow';
 import { z } from 'zod';
 
-import { etagKey, sharedEtagCache, type EtagCache } from './etag-cache.js';
+import type { GithubGateway } from '../github-api/index.js';
 import { createGithubRest } from './installation-tokens.js';
 
 export interface GithubCallError {
@@ -104,65 +104,39 @@ function refusalDetail(text: string): string | undefined {
   return (parsed.ok ? parsed.value.message : text).slice(0, MAX_DETAIL);
 }
 
+/** A job log may be large and slow to arrive. */
+const TEXT_TIMEOUT_MS = 120_000;
+
 export function createRepoGithub(deps: {
   tokenFor: RepoTokenSource;
   fetch?: typeof fetch;
   api?: string;
   userAgent?: string;
-  /** GET answers kept by their ETag (`sharedEtagCache` by default; `null`: none). */
-  etags?: EtagCache | null;
+  /** The gateway the calls go through; the process's by default. */
+  gateway?: GithubGateway;
 }): RepoGithub {
-  const rest = createGithubRest({ fetch: deps.fetch, api: deps.api, userAgent: deps.userAgent });
-  const etags = deps.etags === undefined ? sharedEtagCache : deps.etags;
+  // The gateway asks GitHub on every GET and answers a 304 from what it kept:
+  // the factory acts on what it reads, so it never gets an answer GitHub has
+  // not just given or confirmed.
+  const rest = createGithubRest(deps);
 
-  /**
-   * A GET sends the ETag of its last answer: a 304 (free, GitHub's rate limit
-   * does not count it) gives that answer again; a new answer with an ETag is
-   * kept for the next time.
-   */
-  const conditional = (token: string, path: string) =>
-    ResultAsync.fromSafePromise(Promise.resolve(etags?.get(etagKey(token, path)))).andThen(
-      (cached) =>
-        rest(path, { method: 'GET', auth: `token ${token}`, ifNoneMatch: cached?.etag })
-          .mapErr((e) => fail(e.message))
-          .andThen((res): ResultAsync<Response, GithubCallError> => {
-            if (res.status === 304 && cached) {
-              return okAsync(
-                new Response(cached.body, {
-                  status: cached.status,
-                  headers: cached.contentType ? { 'content-type': cached.contentType } : {},
-                }),
-              );
-            }
-            const etag = res.headers.get('etag');
-            if (!etags || !res.ok || res.status === 204 || !etag) return okAsync(res);
-            return ResultAsync.fromPromise(res.text(), () =>
-              fail(`unreadable answer to GET ${path}`),
-            ).map((text) => {
-              const contentType = res.headers.get('content-type');
-              etags.set(etagKey(token, path), {
-                etag,
-                status: res.status,
-                body: text,
-                contentType,
-              });
-              return new Response(text, { status: res.status, headers: res.headers });
-            });
-          }),
-    );
-
-  const request = (repo: string, method: string, path: string, body?: GithubRequestBody) =>
+  const request = (
+    repo: string,
+    method: string,
+    path: string,
+    body?: GithubRequestBody,
+    timeoutMs?: number,
+  ) =>
     deps
       .tokenFor(repo)
       .mapErr((e) => fail(e.message, undefined, e.kind))
       .andThen((token) =>
-        method === 'GET'
-          ? conditional(token, path)
-          : rest(path, {
-              method,
-              auth: `token ${token}`,
-              body: body === undefined ? undefined : JSON.stringify(body),
-            }).mapErr((e) => fail(e.message)),
+        rest(path, {
+          method,
+          auth: `token ${token}`,
+          body: body === undefined ? undefined : JSON.stringify(body),
+          timeoutMs,
+        }).mapErr((e) => fail(e.message)),
       )
       .andThen((res) => {
         if (res.ok) return okAsync(res);
@@ -196,7 +170,7 @@ export function createRepoGithub(deps: {
         );
       }),
     text: (repo, path) =>
-      request(repo, 'GET', path).andThen((res) =>
+      request(repo, 'GET', path, undefined, TEXT_TIMEOUT_MS).andThen((res) =>
         ResultAsync.fromPromise(res.text(), () => fail(`unreadable answer to GET ${path}`)),
       ),
   };

@@ -13,4 +13,3 @@ export * from './merge-queue.js';
 export * from './pull-request-revert.js';
 export * from './integration.js';
 export * from './pull-request-states.js';
-export * from './etag-cache.js';

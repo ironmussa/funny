@@ -228,6 +228,16 @@ describe('funny_run_command', () => {
     );
   });
 
+  test('gives the agent no log path to poll: funny wakes it with the output', async () => {
+    spawnJob.mockResolvedValue(launched);
+
+    const res = await toolNamed('funny_run_command').handler({ command: 'make' });
+
+    expect(res.content[0].text).toContain('(id job-1,');
+    expect(res.content[0].text).not.toContain(launched.logPath);
+    expect(res.content[0].text).toContain('Do not sleep, poll or read its log');
+  });
+
   test('refuses an expression that does not compile, and launches nothing', async () => {
     const res = await toolNamed('funny_run_command').handler({
       command: 'make',

@@ -155,7 +155,9 @@ describe('GET /merge-queue', () => {
     const call = graphqlCall(0);
     expect(call.variables).toMatchObject({ owner: 'acme', repo: 'repo' });
     expect(call.variables.branch).toBeUndefined();
-    expect(fetchMock.mock.calls[0][1]?.headers).toMatchObject({ Authorization: 'Bearer tok' });
+    expect(new Headers(fetchMock.mock.calls[0][1]?.headers).get('authorization')).toBe(
+      'Bearer tok',
+    );
   });
 
   test('forwards a branch and reports a branch without a merge queue', async () => {

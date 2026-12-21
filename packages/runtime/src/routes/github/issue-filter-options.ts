@@ -13,7 +13,7 @@
 import type { GitHubUserRef, IssueFilterOptions } from '@funny/shared';
 
 import { log } from '../../lib/logger.js';
-import { GITHUB_API, githubGraphQL } from './helpers.js';
+import { githubApiFetch, githubGraphQL } from './helpers.js';
 
 const REPO_OPTIONS_QUERY = `
   query IssueFilterOptions($owner: String!, $repo: String!) {
@@ -91,9 +91,7 @@ export function mapIssueFilterOptions(
 }
 
 async function anonymousJson<T>(path: string): Promise<T | null> {
-  const res = await fetch(`${GITHUB_API}${path}`, {
-    headers: { Accept: 'application/vnd.github+json', 'X-GitHub-Api-Version': '2022-11-28' },
-  });
+  const res = await githubApiFetch(path, null);
   // SAFETY: GitHub's REST list responses; the callers read only the fields they map.
   return res.ok ? ((await res.json()) as T) : null;
 }

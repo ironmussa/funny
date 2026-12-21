@@ -339,7 +339,8 @@ function jobToolDefinitions(threadId: string, userId: string): AgentToolDefiniti
         '`quietMinutes`, or its output matches `wakeOnOutput`; you then let it ' +
         'run or stop it with funny_stop_command. Make the command print its progress ' +
         'and its failures: you are told only what it prints. Never relaunch a ' +
-        'command that is still running.',
+        'command that is still running, and never wait for it with `sleep` or read ' +
+        'its log yourself: end your turn and let funny wake you.',
       schema: {
         command: z.string().describe('The shell command to run (executed via bash -c).'),
         cwd: z
@@ -410,9 +411,10 @@ function jobToolDefinitions(threadId: string, userId: string): AgentToolDefiniti
               type: 'text' as const,
               text:
                 `Launched command ${job.label ? `"${job.label}" ` : ''}(id ${job.id}, ` +
-                `pid ${job.pid}). Output → ${job.logPath}. It runs detached, and the user ` +
-                `sees its output in the thread. I'll wake you when it finishes, or sooner ` +
-                `if it needs a decision. You can end your turn now.`,
+                `pid ${job.pid}). It runs detached, and the user sees its output in the ` +
+                `thread. I'll wake you with its exit code and output when it finishes, or ` +
+                `sooner if it needs a decision. Do not sleep, poll or read its log ` +
+                `yourself: end your turn now.`,
             },
           ],
         };

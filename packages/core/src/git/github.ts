@@ -34,7 +34,8 @@ export interface BranchPRInfo {
   prState: 'OPEN' | 'MERGED' | 'CLOSED';
 }
 
-function branchHeadRefName(branch: string): string {
+/** A branch name without its `owner:` prefix: what GitHub calls the head ref. */
+export function branchHeadRefName(branch: string): string {
   const ownerSeparator = branch.indexOf(':');
   return ownerSeparator === -1 ? branch : branch.slice(ownerSeparator + 1);
 }
@@ -275,7 +276,7 @@ export function lookupPRForBranch(
   });
 }
 
-function toBranchPRInfo(pr: z.infer<typeof GH_PR_LIST_SCHEMA>[number]): BranchPRInfo {
+export function toBranchPRInfo(pr: z.infer<typeof GH_PR_LIST_SCHEMA>[number]): BranchPRInfo {
   return {
     prNumber: pr.number,
     prUrl: pr.url,
@@ -344,26 +345,22 @@ export function listRepoPRs(
   });
 }
 
+/** A pull request as the GraphQL queries here ask for it. */
+export const PR_NODE_SCHEMA = z.object({
+  number: z.number(),
+  url: z.string(),
+  state: z.string().optional(),
+  headRefName: z.string().optional(),
+});
+
 const GH_PR_BATCH_SCHEMA = z.object({
   data: z.object({
-    repository: z.record(
-      z.string(),
-      z.object({
-        nodes: z.array(
-          z.object({
-            number: z.number(),
-            url: z.string(),
-            state: z.string().optional(),
-            headRefName: z.string().optional(),
-          }),
-        ),
-      }),
-    ),
+    repository: z.record(z.string(), z.object({ nodes: z.array(PR_NODE_SCHEMA) })),
   }),
 });
 
 /** The GraphQL query {@link lookupPRsForBranches} sends for `count` branches. */
-function prBatchQuery(count: number): string {
+export function prBatchQuery(count: number): string {
   const vars = Array.from({ length: count }, (_, i) => `$b${i}:String!`).join(',');
   const fields = Array.from(
     { length: count },
@@ -378,18 +375,20 @@ function prBatchQuery(count: number): string {
  * Parse the answer of {@link prBatchQuery}: each branch's newest PR, `null` when
  * it has none. A branch missing from the answer makes the whole answer a failure.
  */
-function parsePRBatch(
+export function parsePRBatch(
   stdout: string,
   branches: readonly string[],
+  /** Who answered, for the error message. */
+  source = 'gh api graphql',
 ): ResultAsync<Map<string, BranchPRInfo | null>, DomainError> {
-  if (!stdout.trim()) return errAsync(internal('gh api graphql returned no output'));
-  const parsed = parseStoredJson(GH_PR_BATCH_SCHEMA, stdout, 'gh api graphql');
+  if (!stdout.trim()) return errAsync(internal(`${source} returned no output`));
+  const parsed = parseStoredJson(GH_PR_BATCH_SCHEMA, stdout, source);
   if (!parsed.ok) return errAsync(internal(parsed.error));
   const repository = parsed.value.data.repository;
   const answers = new Map<string, BranchPRInfo | null>();
   for (const [i, branch] of branches.entries()) {
     const field = repository[`b${i}`];
-    if (!field) return errAsync(internal(`gh api graphql: no answer for branch ${branch}`));
+    if (!field) return errAsync(internal(`${source}: no answer for branch ${branch}`));
     const expectedHeadRef = branchHeadRefName(branch);
     const pr = field.nodes.find((candidate) => candidate.headRefName === expectedHeadRef);
     answers.set(branch, pr ? toBranchPRInfo(pr) : null);

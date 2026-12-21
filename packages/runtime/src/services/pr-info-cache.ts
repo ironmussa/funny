@@ -5,24 +5,20 @@
  * @domain layer: application
  *
  * Per-branch PR info cache shared by the git routes and the `git:changed`
- * status path. `gh pr list` is a GitHub API call (~320ms, rate limited) that
- * runs on the shared process pool; without this cache the status refresh
- * after every file-changing tool call issued one. `null` is a valid cached
- * value meaning "no PR exists for this branch".
+ * status path. A PR lookup is a GitHub API call (rate limited); without this
+ * cache the status refresh after every file-changing tool call issued one.
+ * `null` is a valid cached value meaning "no PR exists for this branch". Where
+ * a lookup is asked (the GitHub gateway, or `gh` for a repository it cannot
+ * ask about) is `pr-lookup-source.ts`'s decision.
  */
 
-import {
-  listRepoPRs,
-  lookupPRForBranch,
-  lookupPRsForBranches,
-  type BranchPRInfo,
-  type RepoPRListing,
-} from '@funny/core/git';
+import type { BranchPRInfo, RepoPRListing } from '@funny/core/git';
 import type { DomainError } from '@funny/shared/errors';
 import { err, ok, type Result } from 'neverthrow';
 
 import { log } from '../lib/logger.js';
 import { startSpan } from '../lib/telemetry.js';
+import { listRepoPRs, lookupPRForBranch, lookupPRsForBranches } from './pr-lookup-source.js';
 
 const PR_INFO_CACHE_TTL_MS = 5 * 60_000; // 5 minutes
 // How long an expired answer may still be shown while a fresh lookup runs, so a

@@ -9,7 +9,7 @@ const core = (() => ({
   lookupPRsForBranches: vi.fn(),
   listRepoPRs: vi.fn(),
 }))();
-mock.module('@funny/core/git', () => core);
+mock.module('../../services/pr-lookup-source.js', () => core);
 
 import {
   resetPRInfoCacheForTests,

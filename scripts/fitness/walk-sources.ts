@@ -48,3 +48,53 @@ export function scanSources(
   }
   return violations;
 }
+
+/**
+ * A check's self-test: `classify` must find nothing in each `allowed` fixture
+ * and something in each `forbidden` one. Throws on the first that differs.
+ */
+export function checkFixtures(
+  classify: (file: string, source: string) => string[],
+  allowed: ReadonlyArray<readonly [string, string]>,
+  forbidden: ReadonlyArray<readonly [string, string]>,
+): void {
+  for (const [file, source] of allowed) {
+    const violations = classify(file, source);
+    if (violations.length > 0) {
+      throw new Error(`self-test: expected no violation for ${source}:\n${violations.join('\n')}`);
+    }
+  }
+  for (const [file, source] of forbidden) {
+    if (classify(file, source).length === 0) {
+      throw new Error(`self-test: expected a violation for ${file}: ${source}`);
+    }
+  }
+}
+
+/**
+ * A check's entry point: its self-test when `--self-test` is given, then the
+ * scan of `roots`; prints the violations under `failure` and exits non-zero
+ * when there are any.
+ */
+export function runCheck(check: {
+  root: string;
+  roots: string[];
+  exclude: RegExp;
+  classify: (file: string, source: string) => string[];
+  selfTest: () => void;
+  /** What the check is called in its output (`github gateway`). */
+  name: string;
+  /** The line above the violations. */
+  failure: string;
+}): void {
+  if (process.argv.includes('--self-test')) {
+    check.selfTest();
+    console.log(`${check.name} self-test ok`);
+  }
+  const violations = scanSources(check.root, check.roots, check.exclude, check.classify);
+  if (violations.length > 0) {
+    console.error(`${check.failure}:\n${violations.join('\n')}`);
+    process.exit(1);
+  }
+  console.log(`${check.name} ok`);
+}

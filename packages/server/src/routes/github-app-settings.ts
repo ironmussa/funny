@@ -13,6 +13,7 @@
  * describes the flow.
  */
 
+import { createGithubFetch, type GithubFetch } from '@funny/core/github-app';
 import { user } from '@funny/shared/db/schema-sqlite';
 import { parseStoredJson } from '@funny/shared/json-validation';
 import { eq } from 'drizzle-orm';
@@ -61,15 +62,10 @@ async function isAdminInDb(userId: string): Promise<boolean> {
 }
 
 /** Exchange GitHub's one-time manifest code for the new App, or null on any failure. */
-async function convertManifest(
-  doFetch: typeof fetch,
-  api: string,
-  code: string,
-): Promise<StoredGithubApp | null> {
+async function convertManifest(github: GithubFetch, code: string): Promise<StoredGithubApp | null> {
   try {
-    const res = await doFetch(`${api}/app-manifests/${encodeURIComponent(code)}/conversions`, {
+    const res = await github(`/app-manifests/${encodeURIComponent(code)}/conversions`, {
       method: 'POST',
-      headers: { accept: 'application/vnd.github+json', 'user-agent': 'funny' },
     });
     if (!res.ok) throw new Error(`GitHub answered ${res.status}`);
     const body: {
@@ -99,8 +95,7 @@ async function convertManifest(
 export function createGithubAppSettingsRoutes(
   deps: GithubAppDeps & { isAdmin?: (userId: string) => Promise<boolean> },
 ) {
-  const doFetch = deps.fetch ?? fetch;
-  const api = deps.api ?? 'https://api.github.com';
+  const github = createGithubFetch({ fetch: deps.fetch, api: deps.api, userAgent: 'funny' });
   const now = deps.now ?? Date.now;
   const isAdmin = deps.isAdmin ?? isAdminInDb;
   const routes = new Hono<ServerEnv>();
@@ -126,7 +121,7 @@ export function createGithubAppSettingsRoutes(
     const origin = flow.origin;
     const back = (outcome: string) => c.redirect(`${origin}${RETURN_PAGE}?githubApp=${outcome}`);
 
-    const app = await convertManifest(doFetch, api, code);
+    const app = await convertManifest(github, code);
     if (!app) return back('error');
     const stored = await saveGithubApp(deps.store, app);
     if (stored.isErr()) return back('error');

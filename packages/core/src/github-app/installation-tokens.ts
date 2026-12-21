@@ -12,6 +12,7 @@
 import { GITHUB_APP_TOKEN_REUSE_MARGIN_MS } from '@funny/shared/github-app-token';
 import { errAsync, okAsync, ResultAsync } from 'neverthrow';
 
+import { createGithubGateway, githubGateway, type GithubGateway } from '../github-api/index.js';
 import { signAppJwt } from './app-jwt.js';
 
 export type GithubPermissionLevel = 'read' | 'write';
@@ -44,40 +45,93 @@ export interface InstallationToken {
 }
 
 export interface GithubRestOptions {
+  /** A `fetch` of the caller's own (tests): the calls then go through a gateway of their own. */
   fetch?: typeof fetch;
   /** API root, `https://api.github.com` by default. */
   api?: string;
   userAgent?: string;
+  /** The gateway the calls go through; the process's by default. */
+  gateway?: GithubGateway;
 }
 
 export type GithubRest = (
   path: string,
-  init: { method: string; auth: string; body?: string; ifNoneMatch?: string },
+  init: {
+    method: string;
+    /** The full `Authorization` value; `null` asks without one. */
+    auth: string | null;
+    body?: string;
+    timeoutMs?: number;
+  },
 ) => ResultAsync<Response, GithubAppError>;
 
-/** A GitHub REST caller with GitHub's headers; a network failure is a `github-error`. */
+const DEFAULT_API = 'https://api.github.com';
+
+/** One gateway per injected `fetch` and API root, so its callers share what it keeps. */
+const injectedGateways = new WeakMap<typeof fetch, Map<string, GithubGateway>>();
+
+/**
+ * The gateway a caller's options name: the one given; else the process's,
+ * unless the caller brought a `fetch` of its own or another API root (tests,
+ * GitHub Enterprise), which get one gateway per `fetch` and root. A caller
+ * that passes the global `fetch` and GitHub's own root still shares the
+ * process's: what is kept and a credential's cooldown must not depend on how
+ * a caller spelled the defaults.
+ */
+export function githubGatewayFor(options: GithubRestOptions): GithubGateway {
+  if (options.gateway) return options.gateway;
+  const api = options.api ?? DEFAULT_API;
+  const ownFetch = options.fetch && options.fetch !== globalThis.fetch ? options.fetch : undefined;
+  if (!ownFetch && api === DEFAULT_API) return githubGateway;
+  if (!ownFetch) return createGithubGateway({ api });
+  let byApi = injectedGateways.get(ownFetch);
+  if (!byApi) {
+    byApi = new Map();
+    injectedGateways.set(ownFetch, byApi);
+  }
+  let gateway = byApi.get(api);
+  if (!gateway) {
+    gateway = createGithubGateway({ fetch: ownFetch, api });
+    byApi.set(api, gateway);
+  }
+  return gateway;
+}
+
+/**
+ * A GitHub REST caller through the gateway (`@funny/core/github-api`): a GET
+ * is confirmed with its ETag, and a rate-limited credential is not asked
+ * again before its time. No answer at all is a `github-error`.
+ */
 export function createGithubRest(options: GithubRestOptions = {}): GithubRest {
-  const doFetch = options.fetch ?? fetch;
-  const api = options.api ?? 'https://api.github.com';
+  const gateway = githubGatewayFor(options);
   const userAgent = options.userAgent ?? 'funny-github-app';
   return (path, init) =>
-    ResultAsync.fromPromise(
-      doFetch(`${api}${path}`, {
+    gateway
+      .request({
         method: init.method,
+        path,
+        authorization: init.auth,
         body: init.body,
-        headers: Object.assign(
-          {
-            accept: 'application/vnd.github+json',
-            'x-github-api-version': '2022-11-28',
-            'user-agent': userAgent,
-            authorization: init.auth,
-          },
-          init.body ? { 'content-type': 'application/json' } : undefined,
-          init.ifNoneMatch ? { 'if-none-match': init.ifNoneMatch } : undefined,
-        ),
-      }),
-      (error) => githubAppError('github-error', `GitHub unreachable: ${String(error)}`),
-    );
+        headers: { 'user-agent': userAgent },
+        timeoutMs: init.timeoutMs,
+      })
+      .mapErr((error) => githubAppError('github-error', error.message));
+}
+
+/** A GitHub call that answers a `Response`, and rejects when GitHub gave no answer. */
+export type GithubFetch = (
+  path: string,
+  init?: { method?: string; auth?: string | null },
+) => Promise<Response>;
+
+/** {@link createGithubRest} for a caller that handles a failure with `try` / `catch`. */
+export function createGithubFetch(options: GithubRestOptions = {}): GithubFetch {
+  const rest = createGithubRest(options);
+  return async (path, init) => {
+    const result = await rest(path, { method: init?.method ?? 'GET', auth: init?.auth ?? null });
+    if (result.isErr()) throw new Error(result.error.message);
+    return result.value;
+  };
 }
 
 export interface InstallationTokenIssuerOptions extends GithubRestOptions {

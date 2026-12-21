@@ -7,7 +7,12 @@ import {
   codexNetworkPolicyOverrides,
   writableNetworkSandboxSettings,
 } from '../agents/network-policy.js';
-import { createEtagCache, etagKey, type CachedAnswer } from '../github-app/etag-cache.js';
+import {
+  createResponseCache,
+  credentialFingerprint,
+  responseKey,
+  type CachedAnswer,
+} from '../github-api/response-cache.js';
 
 describe('agents/network-policy properties', () => {
   const hostArb = fc.stringMatching(/^[a-z0-9-]{1,12}\.[a-z]{2,6}$/);
@@ -51,15 +56,15 @@ describe('agents/network-policy properties', () => {
   });
 });
 
-describe('github-app/etag-cache properties', () => {
-  test('etagKey isolates distinct tokens and never exposes raw token in the key', () => {
+describe('github-api/response-cache properties', () => {
+  test('a response key isolates distinct tokens and never exposes the raw token', () => {
     const tokenArb = fc.string({ minLength: 12, maxLength: 64 });
     const pathArb = fc.stringMatching(/^\/repos\/[a-z0-9_-]{1,12}\/[a-z0-9_-]{1,12}$/);
 
     fc.assert(
       fc.property(tokenArb, tokenArb, pathArb, (t1, t2, path) => {
-        const k1 = etagKey(t1, path);
-        const k2 = etagKey(t2, path);
+        const k1 = responseKey(credentialFingerprint(t1), '', path);
+        const k2 = responseKey(credentialFingerprint(t2), '', path);
         expect(k1.includes(t1)).toBe(false);
         expect(k1.endsWith(` ${path}`)).toBe(true);
         if (t1 !== t2) {
@@ -69,7 +74,7 @@ describe('github-app/etag-cache properties', () => {
     );
   });
 
-  test('createEtagCache never stores bodies > maxBody and respects maxEntries LRU bound', () => {
+  test('the cache never stores bodies > maxBody and respects its maxEntries LRU bound', () => {
     type Op =
       | { kind: 'set'; key: string; bodyLen: number; etag: string }
       | { kind: 'get'; key: string };
@@ -91,7 +96,7 @@ describe('github-app/etag-cache properties', () => {
         fc.integer({ min: 5, max: 20 }),
         fc.array(opArb, { maxLength: 40 }),
         (maxEntries, maxBody, ops) => {
-          const cache = createEtagCache(maxEntries, maxBody);
+          const cache = createResponseCache(maxEntries, maxBody);
           const model = new Map<string, CachedAnswer>();
 
           for (const op of ops) {
@@ -107,11 +112,13 @@ describe('github-app/etag-cache properties', () => {
               const answer: CachedAnswer = {
                 etag: op.etag,
                 status: 200,
-                body: 'x'.repeat(op.bodyLen),
+                body: new ArrayBuffer(op.bodyLen),
                 contentType: 'application/json',
+                link: null,
+                confirmedAt: 0,
               };
               cache.set(op.key, answer);
-              if (answer.body.length > maxBody) {
+              if (answer.body.byteLength > maxBody) {
                 model.delete(op.key);
               } else {
                 model.delete(op.key);

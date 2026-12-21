@@ -25,7 +25,7 @@ import { isNumber, isString } from '../../lib/value-guards.js';
 import { recordedGithubWrite } from '../../services/github-write-activity.js';
 import type { HonoEnv } from '../../types/hono-env.js';
 import { parseJsonBody, parseQuery } from '../../validation/request.js';
-import { fetchAllPages, GITHUB_API, githubApiFetch, githubRepoFor } from './helpers.js';
+import { fetchAllPages, githubApiFetch, githubRepoFor } from './helpers.js';
 import { positiveIntParam, readPaging } from './query.js';
 
 export const actionRoutes = new Hono<HonoEnv>();
@@ -259,12 +259,7 @@ async function fetchJobLog(
   jobId: number,
   token: string,
 ): Promise<Response> {
-  const res = await fetch(`${GITHUB_API}/repos/${owner}/${repo}/actions/jobs/${jobId}/logs`, {
-    headers: {
-      Accept: 'application/vnd.github+json',
-      Authorization: `Bearer ${token}`,
-      'X-GitHub-Api-Version': '2022-11-28',
-    },
+  const res = await githubApiFetch(`/repos/${owner}/${repo}/actions/jobs/${jobId}/logs`, token, {
     redirect: 'manual',
   });
   const location = res.headers.get('Location');

@@ -8,7 +8,6 @@ import { recordedGithubWrite } from '../../services/github-write-activity.js';
 import type { HonoEnv } from '../../types/hono-env.js';
 import { parseJsonBody } from '../../validation/request.js';
 import {
-  GITHUB_API,
   fetchAllPages,
   githubApiFetch,
   githubPrFor,
@@ -103,6 +102,8 @@ interface CommitAuthorEntry {
 
 const COMMIT_AUTHORS_SHA_TTL_MS = 30 * 60_000; // commit history from a SHA is immutable
 const COMMIT_AUTHORS_REF_TTL_MS = 5 * 60_000;
+/** How long GitHub is not asked again about commits it did not know. */
+const COMMIT_AUTHORS_UNKNOWN_TTL_MS = 2 * 60_000;
 const COMMIT_AUTHORS_CACHE_MAX = 200;
 const HEX_SHA_RE = /^[0-9a-f]{7,40}$/i;
 
@@ -171,14 +172,11 @@ prFileRoutes.get('/commit-authors', async (c) => {
       const apiPath = `/repos/${parsed.owner}/${parsed.repo}/commits?${qs.toString()}`;
 
       try {
-        const res = token
-          ? await githubApiFetch(apiPath, token)
-          : await fetch(`${GITHUB_API}${apiPath}`, {
-              headers: {
-                Accept: 'application/vnd.github+json',
-                'X-GitHub-Api-Version': '2022-11-28',
-              },
-            });
+        // A SHA GitHub does not know (a commit not pushed yet) answers 404 or
+        // 422 on every refresh of the graph: the gateway keeps that answer.
+        const res = await githubApiFetch(apiPath, token, undefined, {
+          negativeMs: COMMIT_AUTHORS_UNKNOWN_TTL_MS,
+        });
         if (!res.ok) return null;
         // SAFETY: GitHub's list-commits response for a 2xx answer (checked above)
         // is an array of commits; each field is read optionally below.

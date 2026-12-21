@@ -23,7 +23,7 @@
 import { randomBytes } from 'node:crypto';
 
 import { failure, type ApiFailure, type GithubAppPort } from '@funny/api';
-import { signAppJwt } from '@funny/core/github-app';
+import { createGithubFetch, signAppJwt, type GithubFetch } from '@funny/core/github-app';
 import {
   GITHUB_APP_WEBHOOK_EVENTS,
   type GithubAppAccount,
@@ -139,20 +139,13 @@ const githubAppInstallationsSchema = z.array(githubAppInstallationSchema).catch(
  * accepts it. Null when GitHub could not be asked: the screen then says nothing.
  */
 async function appPermissionGaps(
-  doFetch: typeof fetch,
-  api: string,
+  github: GithubFetch,
   app: { appId: string; privateKey: string },
 ): Promise<AppPermissionGaps | null> {
   const jwt = signAppJwt(app.appId, app.privateKey);
   if (jwt.isErr()) return null;
   const get = async <T>(path: string, schema: z.ZodType<T>): Promise<T> => {
-    const res = await doFetch(`${api}${path}`, {
-      headers: {
-        accept: 'application/vnd.github+json',
-        authorization: `Bearer ${jwt.value}`,
-        'user-agent': 'funny',
-      },
-    });
+    const res = await github(path, { auth: `Bearer ${jwt.value}` });
     if (!res.ok) throw new Error(`GitHub answered ${res.status} for ${path}`);
     return schema.parse(await res.json());
   };
@@ -194,21 +187,14 @@ type AppIdentity =
  * key does not belong to the ID (or the App was deleted): refused, never stored.
  */
 async function appIdentity(
-  doFetch: typeof fetch,
-  api: string,
+  github: GithubFetch,
   appId: string,
   privateKey: string,
 ): Promise<AppIdentity> {
   const jwt = signAppJwt(appId, privateKey);
   if (jwt.isErr()) return { kind: 'refused', message: 'The private key cannot sign a token' };
   try {
-    const res = await doFetch(`${api}/app`, {
-      headers: {
-        accept: 'application/vnd.github+json',
-        authorization: `Bearer ${jwt.value}`,
-        'user-agent': 'funny',
-      },
-    });
+    const res = await github('/app', { auth: `Bearer ${jwt.value}` });
     if (res.status === 401 || res.status === 404) {
       return {
         kind: 'refused',
@@ -237,19 +223,9 @@ async function appIdentity(
  * an org admin can create an App there), read with their own token. Empty
  * when they have no token or GitHub refuses it: the form then asks for a name.
  */
-async function listAccounts(
-  doFetch: typeof fetch,
-  api: string,
-  token: string,
-): Promise<GithubAppAccount[]> {
+async function listAccounts(github: GithubFetch, token: string): Promise<GithubAppAccount[]> {
   const get = async (path: string) => {
-    const res = await doFetch(`${api}${path}`, {
-      headers: {
-        accept: 'application/vnd.github+json',
-        authorization: `Bearer ${token}`,
-        'user-agent': 'funny',
-      },
-    });
+    const res = await github(path, { auth: `Bearer ${token}` });
     if (!res.ok) throw new Error(`GitHub answered ${res.status} for ${path}`);
     return res.json();
   };
@@ -302,8 +278,7 @@ export function createGithubAppPort(
   deps: GithubAppDeps,
   originHeader: string | undefined,
 ): GithubAppPort {
-  const doFetch = deps.fetch ?? fetch;
-  const api = deps.api ?? 'https://api.github.com';
+  const github = createGithubFetch({ fetch: deps.fetch, api: deps.api, userAgent: 'funny' });
   const now = deps.now ?? Date.now;
   const githubToken = deps.githubToken ?? ((userId) => getProviderKey(userId, 'github'));
 
@@ -314,7 +289,7 @@ export function createGithubAppPort(
     }
     const app = config.value;
     if (!app) return ok({ configured: false, source: 'none' as const });
-    const gaps = await appPermissionGaps(doFetch, api, app);
+    const gaps = await appPermissionGaps(github, app);
     const status: GithubAppStatus = {
       configured: true,
       source: app.source,
@@ -338,7 +313,7 @@ export function createGithubAppPort(
 
     async accounts(userId) {
       const token = await githubToken(userId);
-      const accounts = token ? await listAccounts(doFetch, api, token) : [];
+      const accounts = token ? await listAccounts(github, token) : [];
       return ok({ accounts, hasToken: !!token });
     },
 
@@ -372,7 +347,7 @@ export function createGithubAppPort(
       if (!looksLikePem(privateKey)) {
         return err(failure(400, 'The private key is not a PEM private key'));
       }
-      const identity = await appIdentity(doFetch, api, appId, privateKey);
+      const identity = await appIdentity(github, appId, privateKey);
       if (identity.kind === 'refused') return err(failure(400, identity.message));
       if (identity.kind === 'unreachable') {
         return err(failure(502, 'GitHub could not be asked about the App. Try again.'));

@@ -5,6 +5,7 @@ import { act, renderHook } from '@testing-library/react';
 import { displaySizeOf, useStreamSettings } from '@/components/browser-panel/use-stream-settings';
 import { browserSessionClient } from '@/lib/browser-session-client';
 import { useBrowserPanelStore } from '@/stores/browser-panel-store';
+import { useStreamQualityStore } from '@/stores/stream-quality-store';
 
 describe('displaySizeOf', () => {
   test('is the CSS size in device pixels', () => {
@@ -34,7 +35,10 @@ describe('useStreamSettings', () => {
       disconnect() {}
     };
     input = vi.spyOn(browserSessionClient, 'input').mockImplementation(() => {});
-    useBrowserPanelStore.setState({ sessionId: 'thread:t1', streamQuality: 'auto' });
+    useBrowserPanelStore.setState({ sessionId: 'thread:t1' });
+    useStreamQualityStore.setState({
+      quality: { browser: 'auto', desktop: 'auto', device: 'auto' },
+    });
   });
 
   afterEach(() => {
@@ -74,7 +78,7 @@ describe('useStreamSettings', () => {
 
   test('a new quality is sent at once; an unchanged size is not sent again', async () => {
     renderWithCanvas();
-    act(() => useBrowserPanelStore.setState({ streamQuality: 'high' }));
+    act(() => useStreamQualityStore.getState().setQuality('browser', 'high'));
     expect(input).toHaveBeenLastCalledWith(
       'thread:t1',
       expect.objectContaining({ streamQuality: 'high' }),

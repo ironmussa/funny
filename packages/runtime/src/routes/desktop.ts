@@ -12,11 +12,12 @@
  * GET /api/desktop/threads: the caller's threads whose agent used the desktop
  * since the runner started, for the sidebar's desktop marks.
  *
- * POST /api/desktop/stream `{ action: 'start' | 'stop', source?, pick? }`: the
+ * POST /api/desktop/stream `{ action: 'start' | 'stop', quality?, source?, pick? }`: the
  * Desktop panel starts (and every ~15 s renews) or stops the live stream of
  * the caller's screen, or of one window they pick (desktop-stream.ts). Only when the caller turned on both "Let agents
  * use my desktop" and "Show my screen in the desktop panel".
  */
+import { STREAM_QUALITIES } from '@funny/shared/stream-quality';
 import { Hono } from 'hono';
 import { z } from 'zod';
 
@@ -53,6 +54,8 @@ const streamBody = z.object({
   action: z.enum(['start', 'stop']),
   /** Whether the panel's browser decodes H.264; false asks for JPEG frames. */
   video: z.boolean().optional(),
+  /** Frame rate, size and bitrate; another level restarts a running stream. */
+  quality: z.enum(STREAM_QUALITIES).optional(),
   /** The whole screen (default) or one window the user picks on the desktop. */
   source: z.enum(['screen', 'window']).optional(),
   /** Ask the user to pick the window again (with `source: 'window'`). */
@@ -74,6 +77,6 @@ desktopRoutes.post('/stream', async (c) => {
   if (!profile?.desktopToolsEnabled || profile.desktopFramesEnabled === false) {
     return c.json({ state: 'unavailable', reason: 'disabled-in-preferences' });
   }
-  const { video, source, pick, app } = parsed.data;
-  return c.json(desktopStream.start(userId, { video, source, pick, app }));
+  const { video, quality, source, pick, app } = parsed.data;
+  return c.json(desktopStream.start(userId, { video, quality, source, pick, app }));
 });

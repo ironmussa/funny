@@ -16,11 +16,15 @@ mock.module('@/data/profile/hooks', () => ({
 
 import { useDesktopStream } from '@/hooks/use-desktop-stream';
 import { useDesktopPanelStore } from '@/stores/desktop-panel-store';
+import { useStreamQualityStore } from '@/stores/stream-quality-store';
 
 describe('useDesktopStream', () => {
   beforeEach(() => {
     desktopStream.mockClear();
     useDesktopPanelStore.setState({ streamSource: 'screen' });
+    useStreamQualityStore.setState({
+      quality: { browser: 'auto', desktop: 'auto', device: 'auto' },
+    });
   });
 
   test('opens with the live view off and starts it only when asked', () => {
@@ -32,12 +36,37 @@ describe('useDesktopStream', () => {
     act(() => result.current.setPaused(false));
     expect(desktopStream).toHaveBeenCalledWith('start', {
       video: expect.any(Boolean),
+      quality: 'auto',
       source: 'screen',
       pick: false,
     });
 
     unmount();
     expect(desktopStream).toHaveBeenLastCalledWith('stop');
+  });
+
+  test('another quality is sent at once to a running stream, and kept for the next start', () => {
+    const { result, unmount } = renderHook(() => useDesktopStream());
+    // Stopped: choosing a quality sends nothing.
+    act(() => useStreamQualityStore.getState().setQuality('desktop', 'saver'));
+    expect(desktopStream).not.toHaveBeenCalled();
+
+    act(() => result.current.setPaused(false));
+    expect(desktopStream).toHaveBeenLastCalledWith(
+      'start',
+      expect.objectContaining({ quality: 'saver' }),
+    );
+    const calls = desktopStream.mock.calls.length;
+    act(() => useStreamQualityStore.getState().setQuality('desktop', 'high'));
+    expect(desktopStream.mock.calls.length).toBe(calls + 1);
+    expect(desktopStream).toHaveBeenLastCalledWith(
+      'start',
+      expect.objectContaining({ quality: 'high' }),
+    );
+    // The browser's quality is its own: the desktop stream is not asked again.
+    act(() => useStreamQualityStore.getState().setQuality('browser', 'saver'));
+    expect(desktopStream.mock.calls.length).toBe(calls + 1);
+    unmount();
   });
 
   test('switching to one window restarts a running stream, and pick asks for another', () => {

@@ -6,6 +6,7 @@ import { act, fireEvent, screen } from '@testing-library/react';
 import { BrowserControlBar } from '@/components/browser-panel/BrowserControlBar';
 import { clientComposition } from '@/platform/client-composition';
 import { useBrowserPanelStore } from '@/stores/browser-panel-store';
+import { useStreamQualityStore } from '@/stores/stream-quality-store';
 
 import { renderWithProviders as render } from '../helpers/render';
 
@@ -186,6 +187,9 @@ describe('BrowserControlBar', () => {
 
   test('its own menu picks the image quality, Auto by default, and remembers it', async () => {
     localStorage.removeItem('browser_panel_stream_quality');
+    useStreamQualityStore.setState({
+      quality: { browser: 'auto', desktop: 'auto', device: 'auto' },
+    });
     useBrowserPanelStore.setState({ sessionId: 'thread:t1', sessionThreadId: 't1' });
     render(<BrowserControlBar />);
     const openMenu = () =>
@@ -200,7 +204,12 @@ describe('BrowserControlBar', () => {
       'true',
     );
     fireEvent.click(screen.getByTestId('browser-panel-stream-quality-saver'));
-    expect(useBrowserPanelStore.getState().streamQuality).toBe('saver');
+    // The browser's choice only: the desktop's and the device's are their own.
+    expect(useStreamQualityStore.getState().quality).toEqual({
+      browser: 'saver',
+      desktop: 'auto',
+      device: 'auto',
+    });
     expect(localStorage.getItem('browser_panel_stream_quality')).toBe('saver');
 
     await openMenu();

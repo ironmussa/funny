@@ -1,25 +1,25 @@
 import type { WSDesktopStreamFrameData } from '@funny/shared';
 
 import { createClientLogger } from '@/lib/client-logger';
-import { useDesktopPanelStore } from '@/stores/desktop-panel-store';
 
 /**
- * The live desktop stream as video: each `desktop-session:stream` event with
- * `codec: 'h264'` carries one Annex B access unit, decoded here with WebCodecs
- * and drawn on the Desktop panel's canvas.
+ * A live stream as video, for every panel that shows one (the Desktop panel's
+ * screen, the Device panel's Android screen): each stream event carries one
+ * H.264 Annex B access unit, decoded here with WebCodecs and drawn on the
+ * panel's canvas. Each stream has its own decoder (`createWebCodecsStreamVideo`).
  *
  * A delta frame needs every frame since the last keyframe. So decoding starts
  * at a keyframe, and after a gap in `seq`, a decoder error or a decoder that
- * fell behind, frames are dropped until the next keyframe (the runner sends
- * one every two seconds).
+ * fell behind, frames are dropped until the next keyframe (the desktop's
+ * encoder sends one every two seconds; a device's is asked for one, `onKeyNeeded`).
  */
 
-const log = createClientLogger('desktop-stream');
+const log = createClientLogger('stream-video');
 /** More frames than this waiting in the decoder: it fell behind, start again at a keyframe. */
 const MAX_DECODE_QUEUE = 30;
 
 /** Whether this browser decodes video with WebCodecs. */
-export function canDecodeDesktopVideo(): boolean {
+export function canDecodeStreamVideo(): boolean {
   return typeof VideoDecoder !== 'undefined' && typeof EncodedVideoChunk !== 'undefined';
 }
 
@@ -56,16 +56,25 @@ export interface FrameDecoder {
   close(): void;
 }
 
-export interface DesktopStreamVideoDeps<F extends DecodedFrame> {
+export interface StreamVideoDeps<F extends DecodedFrame> {
   createDecoder: (onFrame: (frame: F) => void, onError: (error: Error) => void) => FrameDecoder;
   draw: (canvas: HTMLCanvasElement, frame: F) => void;
   /** The decoded size, on every frame (the receiver ignores an unchanged one). */
   onSize: (size: { width: number; height: number }) => void;
+  /**
+   * A delta frame was dropped because the decoder waits for a keyframe. For a
+   * source that sends one only when asked (a device's recorder); called for
+   * every dropped frame, so the receiver limits how often it asks.
+   */
+  onKeyNeeded?: () => void;
 }
 
-export interface DesktopStreamVideo {
+/** What the decoder reads of a stream frame: its place, its time, and its bytes (base64). */
+export type StreamVideoFrame = Pick<WSDesktopStreamFrameData, 'seq' | 'at' | 'key' | 'data'>;
+
+export interface StreamVideo {
   /** A video frame arrived from the server. */
-  push(data: WSDesktopStreamFrameData): void;
+  push(data: StreamVideoFrame): void;
   /** Draw on this canvas from now on (and the latest frame at once). Returns the detach. */
   attach(canvas: HTMLCanvasElement): () => void;
   /** The stream stopped: drop the decoder and the latest frame. */
@@ -83,15 +92,14 @@ function fromBase64(text: string): Uint8Array | null {
   }
 }
 
-export function createDesktopStreamVideo<F extends DecodedFrame>(
-  deps: DesktopStreamVideoDeps<F>,
-): DesktopStreamVideo {
+export function createStreamVideo<F extends DecodedFrame>(deps: StreamVideoDeps<F>): StreamVideo {
   let decoder: FrameDecoder | null = null;
   let codec: string | null = null;
   let lastSeq = 0;
   let needKey = true;
   let latest: F | null = null;
   let canvas: HTMLCanvasElement | null = null;
+  const onKeyNeeded = deps.onKeyNeeded ?? (() => {});
 
   const dropDecoder = () => {
     if (decoder && decoder.state !== 'closed') {
@@ -114,7 +122,7 @@ export function createDesktopStreamVideo<F extends DecodedFrame>(
   };
 
   const onError = (error: Error) => {
-    log.warn('desktop stream decoder failed', { error: error.message });
+    log.warn('stream video decoder failed', { error: error.message });
     dropDecoder();
   };
 
@@ -135,7 +143,10 @@ export function createDesktopStreamVideo<F extends DecodedFrame>(
       if (data.seq !== lastSeq + 1) needKey = true;
       lastSeq = data.seq;
       const key = data.key === true;
-      if (needKey && !key) return;
+      if (needKey && !key) {
+        onKeyNeeded();
+        return;
+      }
       const bytes = fromBase64(data.data);
       if (!bytes) {
         needKey = true;
@@ -187,22 +198,26 @@ function drawVideoFrame(canvas: HTMLCanvasElement, frame: VideoFrame): void {
   canvas.getContext('2d')?.drawImage(frame, 0, 0, canvas.width, canvas.height);
 }
 
-/** The decoder of this tab's live desktop stream. */
-export const desktopStreamVideo: DesktopStreamVideo = createDesktopStreamVideo<VideoFrame>({
-  createDecoder: (onFrame, onError) => {
-    const decoder = new VideoDecoder({ output: onFrame, error: onError });
-    return {
-      get state() {
-        return decoder.state;
-      },
-      get decodeQueueSize() {
-        return decoder.decodeQueueSize;
-      },
-      configure: (config) => decoder.configure(config),
-      decode: (chunk) => decoder.decode(new EncodedVideoChunk(chunk)),
-      close: () => decoder.close(),
-    };
-  },
-  draw: drawVideoFrame,
-  onSize: (size) => useDesktopPanelStore.getState().applyStreamVideo(size),
-});
+/** A stream decoded with this browser's WebCodecs and drawn on a canvas. */
+export function createWebCodecsStreamVideo(
+  hooks: Pick<StreamVideoDeps<VideoFrame>, 'onSize' | 'onKeyNeeded'>,
+): StreamVideo {
+  return createStreamVideo<VideoFrame>({
+    createDecoder: (onFrame, onError) => {
+      const decoder = new VideoDecoder({ output: onFrame, error: onError });
+      return {
+        get state() {
+          return decoder.state;
+        },
+        get decodeQueueSize() {
+          return decoder.decodeQueueSize;
+        },
+        configure: (config) => decoder.configure(config),
+        decode: (chunk) => decoder.decode(new EncodedVideoChunk(chunk)),
+        close: () => decoder.close(),
+      };
+    },
+    draw: drawVideoFrame,
+    ...hooks,
+  });
+}

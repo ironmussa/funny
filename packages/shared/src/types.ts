@@ -145,7 +145,6 @@ export type {
 export type {
   BrowserSessionHostKind,
   BrowserSessionInputKind,
-  BrowserStreamQuality,
   BrowserSessionClosedReason,
   BrowserSessionNavAction,
   WSBrowserSessionOpenData,
@@ -181,6 +180,7 @@ export type {
   BrowserSessionAgentActionKind,
 } from './types/browser-session.js';
 export { threadBrowserSessionId, threadIdFromBrowserSessionId } from './types/browser-session.js';
+export type { StreamQuality } from './stream-quality.js';
 export type { DesktopAvailability, DesktopUnavailableReason } from './types/desktop.js';
 export { DESKTOP_HOLD_MS } from './types/desktop.js';
 

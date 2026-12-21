@@ -195,13 +195,20 @@ every 2 s, and cuts the window out with `videocrop`. A window keeps the size
 it had when the stream started (a resized window is scaled in, with borders), and closing it
 ends the stream. Switching between the screen and a window restarts the stream.
 
-The stream is **H.264 video** (up to 1280 px wide, 5 fps, a keyframe every 2 s, constant
-quality under a 2.5 Mbit/s ceiling; measured at 15 fps on a mostly still 1280×800 desktop:
-about 90 KB/s). It falls back to **JPEG frames** (960 px, 4 fps; about 1.4 MB/s at 8 fps on the
-same desktop)
+The stream is **H.264 video** (at the default quality, Auto: up to 1280 px wide, 5 fps, a
+keyframe every 2 s, constant quality under a 2.5 Mbit/s ceiling; measured at 15 fps on a mostly
+still 1280×800 desktop: about 90 KB/s). It falls back to **JPEG frames** (960 px, 4 fps; about
+1.4 MB/s at 8 fps on the same desktop)
 when the runner's GStreamer has no `x264enc`, or when the panel's browser has no WebCodecs
 (`VideoDecoder`): the panel says so on every start (`video: false`), and a running video
 stream then restarts as JPEG and stays JPEG.
+
+**Picture quality.** The panel's quality menu (Auto, High, Data saver; the same menu and store as
+the Browser and Device panels, `components/StreamQualityMenu.tsx`, `stores/stream-quality-store.ts`)
+sends its level with every start. The runner reads what a level means from the one table of all
+three streams, `runtime/services/stream-profiles.ts` (High: up to 1920 px, 30 fps, 8 Mbit/s, for a
+person working on the desktop from elsewhere; Data saver: 960 px, 3 fps, 0.8 Mbit/s), and a running
+stream restarts when the level changes.
 
 - **Runner** (`services/desktop-automation/desktop-stream.ts`): one stream per user, started
   and renewed by the panel (`POST /api/desktop/stream`, every 15 s); a stream nobody renewed for
@@ -224,7 +231,7 @@ stream then restarts as JPEG and stays JPEG.
   mounts; Start starts it, Stop or closing the panel stops the capture on the runner. Every
   start and renewal sends the source (`POST /api/desktop/stream { source, pick }`); the
   runner restarts its stream when the source changes or `pick` is set.
-  - Video (`lib/realtime/desktop-stream-video.ts`): WebCodecs decodes each frame and draws
+  - Video (`lib/realtime/stream-video.ts`, shared with the Device panel): WebCodecs decodes each frame and draws
     it on the panel's canvas. The codec string comes from the keyframe's parameter set.
     Decoding starts at a keyframe; after a gap in `seq`, a decoder error or a decoder more
     than 30 frames behind, frames are dropped until the next keyframe. There is no request

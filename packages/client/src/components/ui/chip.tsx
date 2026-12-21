@@ -1,4 +1,13 @@
-import { Code2, ExternalLink, FileText, FolderOpen, MessageSquare, X, Zap } from 'lucide-react';
+import {
+  Code2,
+  ExternalLink,
+  FileText,
+  FolderGit2,
+  FolderOpen,
+  MessageSquare,
+  X,
+  Zap,
+} from 'lucide-react';
 import type { ComponentType, MouseEvent, ReactNode } from 'react';
 
 import { Spinner } from '@/components/ui/spinner';
@@ -105,6 +114,37 @@ export function Chip({
       {content}
     </span>,
     title,
+  );
+}
+
+interface ProjectChipProps {
+  name: string;
+  path?: string;
+  variant?: ChipVariant;
+  size?: ChipSize;
+  className?: string;
+  'data-testid'?: string;
+}
+
+/** Chip for cross-project references (`@@project`). */
+export function ProjectChip({
+  name,
+  path,
+  variant,
+  size,
+  className,
+  'data-testid': testId = 'project-chip',
+}: ProjectChipProps) {
+  return (
+    <Chip
+      icon={FolderGit2}
+      label={name}
+      title={path}
+      variant={variant}
+      size={size}
+      className={className}
+      data-testid={testId}
+    />
   );
 }
 

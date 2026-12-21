@@ -20,11 +20,12 @@ import {
 } from 'react';
 import { useTranslation } from 'react-i18next';
 
+import { IssueChip } from '@/components/IssueChip';
 import { LinearIssueBadge } from '@/components/LinearIssueBadge';
 import { PRBadge } from '@/components/PRBadge';
 import { MessageThreadLink } from '@/components/thread/MessageThreadLink';
 import { Button } from '@/components/ui/button';
-import { CommandLineChip, FileChip, SkillChip } from '@/components/ui/chip';
+import { CommandLineChip, FileChip, ProjectChip, SkillChip } from '@/components/ui/chip';
 import {
   DropdownMenu,
   DropdownMenuContent,
@@ -32,6 +33,7 @@ import {
   DropdownMenuTrigger,
 } from '@/components/ui/dropdown-menu';
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip';
+import { useProjects } from '@/data/projects/hooks';
 import { useCopyToClipboard } from '@/hooks/use-copy-to-clipboard';
 import { useTimeAgo } from '@/hooks/use-time-ago';
 import { claudeMessagePresentation } from '@/lib/claude-message-presentation';
@@ -40,7 +42,11 @@ import { getMarkdownThreadLinkId } from '@/lib/markdown-thread-links';
 import type { ReferencedItem } from '@/lib/parse-referenced-files';
 import { parseReferencedFiles } from '@/lib/parse-referenced-files';
 import { EFFORT_LEVELS } from '@/lib/providers';
-import { parseGitHubPullRequestReference, parseLinearIssueReference } from '@/lib/thread-title';
+import {
+  parseGitHubIssueReference,
+  parseGitHubPullRequestReference,
+  parseLinearIssueReference,
+} from '@/lib/thread-title';
 import { resolveModelLabel } from '@/lib/thread-utils';
 import { cn } from '@/lib/utils';
 import { useOptionalThreadProjectId } from '@/stores/thread-context';
@@ -150,6 +156,18 @@ function renderInlineUrl(url: string, index: number, projectId: string | undefin
       />
     );
   }
+  const githubIssue = parseGitHubIssueReference(url);
+  if (githubIssue) {
+    return (
+      <IssueChip
+        key={`github-issue-${index}`}
+        projectId={projectId}
+        number={githubIssue.issueNumber}
+        githubUrl={githubIssue.url}
+        data-testid="user-message-github-issue"
+      />
+    );
+  }
   const plainLink = (
     <a
       key={`url-${index}`}
@@ -174,94 +192,127 @@ function renderInlineUrl(url: string, index: number, projectId: string | undefin
   );
 }
 
+interface ProjectRef {
+  name: string;
+  path: string;
+}
+
+function escapeRegExp(value: string): string {
+  return value.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+}
+
+function buildProjectTokenLookup(projects: readonly ProjectRef[]) {
+  const map = new Map<string, ProjectRef>();
+  for (const project of projects) {
+    if (!project.name) continue;
+    if (project.path) map.set(`${project.name} (${project.path})`, project);
+    map.set(`@@${project.name}`, project);
+  }
+  return map;
+}
+
+function alternationForKeys(keys: Iterable<string>): string {
+  return Array.from(keys)
+    .sort((a, b) => b.length - a.length)
+    .map(escapeRegExp)
+    .join('|');
+}
+
+function buildInlineContentPattern(
+  fileMap: Map<string, ReferencedItem>,
+  projectMap: Map<string, ProjectRef>,
+): RegExp {
+  const fileGroup = fileMap.size > 0 ? `@(${alternationForKeys(fileMap.keys())})` : '()(?!)';
+  const projectGroup =
+    projectMap.size > 0
+      ? `(?<=^|\\s)(${alternationForKeys(projectMap.keys())})(?=$|[\\s.,;:!?)\\]])`
+      : '()(?!)';
+  const regexParts = [
+    // Group 1: leading !command line
+    '(?<=^|\\n)!\\s*([^\\n]+)',
+    // Group 2: /slash-command at start of text or after whitespace
+    '(?<=^|\\s)\\/([\\w:.-]+)(?![\\w/:.-])',
+    // Group 3: @path mentions
+    fileGroup,
+    // Group 4: http(s) URLs
+    '(https?:\\/\\/[^\\s<]+)',
+    // Group 5: serialized `name (path)` or raw `@@name` project references
+    projectGroup,
+  ];
+  return new RegExp(regexParts.join('|'), 'g');
+}
+
+function appendUrlMatch(
+  parts: ReactNode[],
+  rawUrl: string,
+  index: number,
+  projectId: string | undefined,
+): void {
+  const trailingMatch = rawUrl.match(/[)\]}.,;:!?'"]+$/);
+  const trailing = trailingMatch ? trailingMatch[0] : '';
+  const url = trailing ? rawUrl.slice(0, -trailing.length) : rawUrl;
+  parts.push(renderInlineUrl(url, index, projectId));
+  if (trailing) parts.push(trailing);
+}
+
+function appendInlineMatch(
+  parts: ReactNode[],
+  match: RegExpExecArray,
+  fileMap: Map<string, ReferencedItem>,
+  projectMap: Map<string, ProjectRef>,
+  projectId: string | undefined,
+): void {
+  if (match[1] !== undefined) {
+    parts.push(
+      <UserMessageCommandLineChip key={`command-line-${match.index}`} command={match[1].trim()} />,
+    );
+  } else if (match[2] !== undefined) {
+    parts.push(<UserMessageSkillChip key={`slash-${match.index}`} name={match[2]} />);
+  } else if (match[3] !== undefined) {
+    const item = fileMap.get(match[3]);
+    if (item) parts.push(<ReferencedFileChip key={`chip-${match.index}`} item={item} />);
+  } else if (match[4] !== undefined) {
+    appendUrlMatch(parts, match[4], match.index, projectId);
+  } else if (match[5] !== undefined) {
+    const project = projectMap.get(match[5]);
+    if (project) {
+      parts.push(
+        <ProjectChip
+          key={`project-${match.index}`}
+          name={project.name}
+          path={project.path}
+          variant="inverse"
+          data-testid="user-message-project"
+        />,
+      );
+    }
+  }
+}
+
 /**
- * Splits text on @path mentions, /slash-command prefixes, and leading
- * !command lines, replacing them with inline chips.
- * Returns an array of ReactNode (strings and chip elements).
+ * Splits text on @path mentions, @@project / `name (path)` project references,
+ * /slash-command prefixes, URLs (PRs, issues, threads), and leading !command
+ * lines, replacing them with inline chips.
  */
 function renderInlineContent(
   text: string,
   fileMap: Map<string, ReferencedItem>,
   projectId: string | undefined,
+  projects: readonly ProjectRef[],
 ): ReactNode[] {
-  // Build combined regex: leading command lines + slash commands + @path mentions
-  const regexParts: string[] = [];
-
-  // Command line: !cmd at the start of the message or line. The command consumes
-  // that line, because this prefix is used to send shell commands.
-  regexParts.push('(?<=^|\\n)!\\s*([^\\n]+)');
-
-  // Slash command: /name at start of text or after whitespace, not adjacent to
-  // any path-continuation char (so /home/user/... isn't mistaken for a command,
-  // and the regex can't backtrack to /hom + "e/..." either).
-  // Match /word characters, colons, dots, hyphens (e.g. /skill-creator:skill-creator)
-  regexParts.push('(?<=^|\\s)\\/([\\w:.-]+)(?![\\w/:.-])');
-
-  // @path mentions — always present as group 3, even if empty (use a never-matching
-  // pattern so URL stays as group 4 regardless of fileMap size).
-  if (fileMap.size > 0) {
-    const escapedPaths = Array.from(fileMap.keys())
-      .sort((a, b) => b.length - a.length)
-      .map((p) => p.replace(/[.*+?^${}()|[\]\\]/g, '\\$&'));
-    regexParts.push(`@(${escapedPaths.join('|')})`);
-  } else {
-    regexParts.push('()(?!)');
-  }
-
-  // URLs (http/https) — trailing punctuation is stripped after match.
-  regexParts.push('(https?:\\/\\/[^\\s<]+)');
-
-  const pattern = new RegExp(regexParts.join('|'), 'g');
+  const projectMap = buildProjectTokenLookup(projects);
+  const pattern = buildInlineContentPattern(fileMap, projectMap);
   const parts: ReactNode[] = [];
   let lastIndex = 0;
   let match: RegExpExecArray | null;
 
   while ((match = pattern.exec(text)) !== null) {
-    if (match.index > lastIndex) {
-      parts.push(text.slice(lastIndex, match.index));
-    }
-
-    if (match[1] !== undefined) {
-      // Command-line match (group 1)
-      parts.push(
-        <UserMessageCommandLineChip
-          key={`command-line-${match.index}`}
-          command={match[1].trim()}
-        />,
-      );
-      lastIndex = match.index + match[0].length;
-    } else if (match[2] !== undefined) {
-      // Slash command match (group 2)
-      parts.push(<UserMessageSkillChip key={`slash-${match.index}`} name={match[2]} />);
-      lastIndex = match.index + match[0].length;
-    } else if (match[3] !== undefined) {
-      // @path mention match (group 3)
-      const item = fileMap.get(match[3]);
-      if (item) {
-        parts.push(<ReferencedFileChip key={`chip-${match.index}`} item={item} />);
-      }
-      lastIndex = match.index + match[0].length;
-    } else if (match[4] !== undefined) {
-      // URL match (group 4) — strip trailing punctuation so ")", ".", "," etc. stay as text
-      let url = match[4];
-      let trailing = '';
-      const trailingMatch = url.match(/[)\]}.,;:!?'"]+$/);
-      if (trailingMatch) {
-        trailing = trailingMatch[0];
-        url = url.slice(0, -trailing.length);
-      }
-      parts.push(renderInlineUrl(url, match.index, projectId));
-      if (trailing) parts.push(trailing);
-      lastIndex = match.index + match[0].length;
-    } else {
-      lastIndex = match.index + match[0].length;
-    }
+    if (match.index > lastIndex) parts.push(text.slice(lastIndex, match.index));
+    appendInlineMatch(parts, match, fileMap, projectMap, projectId);
+    lastIndex = match.index + match[0].length;
   }
 
-  if (lastIndex < text.length) {
-    parts.push(text.slice(lastIndex));
-  }
-
+  if (lastIndex < text.length) parts.push(text.slice(lastIndex));
   return parts;
 }
 
@@ -281,9 +332,10 @@ function UserMessageContent({
   const containerRef = useRef<HTMLDivElement>(null);
 
   const projectId = useOptionalThreadProjectId();
+  const projects = useProjects();
   const inlineNodes = useMemo(
-    () => renderInlineContent(content, fileMap, projectId),
-    [content, fileMap, projectId],
+    () => renderInlineContent(content, fileMap, projectId, projects),
+    [content, fileMap, projectId, projects],
   );
 
   const checkScrollEnd = useCallback(() => {

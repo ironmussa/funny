@@ -4,6 +4,8 @@ const LINEAR_ISSUE_URL_RE =
   /https?:\/\/linear\.app\/[^\s)]+\/issue\/([a-z][a-z0-9]+-\d+)(?:\/[^\s)]*)?/i;
 const GITHUB_PULL_REQUEST_URL_RE =
   /https?:\/\/github\.com\/([^/\s)]+)\/([^/\s)]+)\/pull\/(\d+)(?:\/[^\s)]*)?/i;
+const GITHUB_ISSUE_URL_RE =
+  /https?:\/\/github\.com\/([^/\s)]+)\/([^/\s)]+)\/issues\/(\d+)(?:[/?#][^\s)]*)?/i;
 const TRAILING_URL_PUNCTUATION_RE = /[.,;:!?)\]]+$/;
 
 export interface LinearIssueReference {
@@ -16,6 +18,14 @@ export interface GitHubPullRequestReference {
   owner: string;
   repo: string;
   prNumber: number;
+  url: string;
+  displayTitle: string;
+}
+
+export interface GitHubIssueReference {
+  owner: string;
+  repo: string;
+  issueNumber: number;
   url: string;
   displayTitle: string;
 }
@@ -90,41 +100,49 @@ export function cleanThreadTitle(title: string): CleanThreadTitle {
   return { displayTitle: title, attachedFiles: files };
 }
 
-export function parseLinearIssueReference(title: string): LinearIssueReference | null {
-  const match = LINEAR_ISSUE_URL_RE.exec(title);
+function matchTitleUrl(title: string, regex: RegExp) {
+  const match = regex.exec(title);
   if (!match) return null;
-
   const matchedUrl = match[0];
   const url = matchedUrl.replace(TRAILING_URL_PUNCTUATION_RE, '');
   const displayTitle =
     `${title.slice(0, match.index)} ${title.slice(match.index + matchedUrl.length)}`
       .replace(/\s+/g, ' ')
       .trim();
+  return { match, url, displayTitle };
+}
 
+export function parseLinearIssueReference(title: string): LinearIssueReference | null {
+  const found = matchTitleUrl(title, LINEAR_ISSUE_URL_RE);
+  if (!found) return null;
   return {
-    issueKey: match[1].toUpperCase(),
-    url,
-    displayTitle,
+    issueKey: found.match[1].toUpperCase(),
+    url: found.url,
+    displayTitle: found.displayTitle,
   };
 }
 
 export function parseGitHubPullRequestReference(title: string): GitHubPullRequestReference | null {
-  const match = GITHUB_PULL_REQUEST_URL_RE.exec(title);
-  if (!match) return null;
-
-  const matchedUrl = match[0];
-  const url = matchedUrl.replace(TRAILING_URL_PUNCTUATION_RE, '');
-  const displayTitle =
-    `${title.slice(0, match.index)} ${title.slice(match.index + matchedUrl.length)}`
-      .replace(/\s+/g, ' ')
-      .trim();
-
+  const found = matchTitleUrl(title, GITHUB_PULL_REQUEST_URL_RE);
+  if (!found) return null;
   return {
-    owner: match[1],
-    repo: match[2],
-    prNumber: Number(match[3]),
-    url,
-    displayTitle,
+    owner: found.match[1],
+    repo: found.match[2],
+    prNumber: Number(found.match[3]),
+    url: found.url,
+    displayTitle: found.displayTitle,
+  };
+}
+
+export function parseGitHubIssueReference(title: string): GitHubIssueReference | null {
+  const found = matchTitleUrl(title, GITHUB_ISSUE_URL_RE);
+  if (!found) return null;
+  return {
+    owner: found.match[1],
+    repo: found.match[2],
+    issueNumber: Number(found.match[3]),
+    url: found.url,
+    displayTitle: found.displayTitle,
   };
 }
 

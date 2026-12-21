@@ -17,6 +17,7 @@ import type { ReactNode } from 'react';
 import { UserMessageCard } from '@/components/thread/UserMessageCard';
 import { toast } from '@/components/ui/toast';
 import { createDataLayer } from '@/data/data-layer';
+import { buildProject, seedProjects } from '@/data/projects/testing';
 import { replaceDataLayer } from '@/data/runtime';
 import { buildThread, seedProjectThreads } from '@/data/threads/testing';
 import { threadsApi } from '@/lib/api/threads';
@@ -246,6 +247,40 @@ describe('UserMessageCard', () => {
     expect(screen.queryByRole('link', { name: url })).not.toBeInTheDocument();
     expect(screen.getByText(/puedes revisar este PR/)).toBeInTheDocument();
     expect(screen.getByText(/pero eta contra QA/)).toBeInTheDocument();
+  });
+
+  test('renders GitHub issue URLs as parsed issue chips inline', () => {
+    const url = 'https://github.com/67Bits/DVB-10-26/issues/7';
+    renderWithProviders(
+      <UserMessageCard
+        content={`Implementa el issue ${url} (P2, enhancement).`}
+        data-testid="msg-github-issue-url"
+      />,
+    );
+
+    const issueChip = screen.getByTestId('user-message-github-issue');
+    expect(issueChip).toHaveTextContent('#7');
+    expect(issueChip).toHaveAttribute('href', url);
+    expect(issueChip.closest('[data-slot="badge"]')).toHaveClass('h-chip', 'bg-chip');
+    expect(screen.queryByRole('link', { name: url })).not.toBeInTheDocument();
+    expect(screen.getByText(/Implementa el issue/)).toBeInTheDocument();
+  });
+
+  test('renders @@project and serialized project mentions as project chips inline', () => {
+    const projectPath = '/home/argenisleon/Documents/Link to ARGENIS.RDC/Github/DVB-10-26';
+    seedProjects([buildProject({ id: 'p-gz', name: 'GZ-10-26', path: projectPath })]);
+
+    renderWithProviders(
+      <UserMessageCard
+        content={`Abre un hilo en GZ-10-26 (${projectPath}) y revisa @@GZ-10-26.`}
+        data-testid="msg-project-mention"
+      />,
+    );
+
+    const chips = screen.getAllByTestId('user-message-project');
+    expect(chips).toHaveLength(2);
+    expect(chips[0]).toHaveTextContent('GZ-10-26');
+    expect(chips[1]).toHaveTextContent('GZ-10-26');
   });
 
   test('renders model and permission badges', () => {

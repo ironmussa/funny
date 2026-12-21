@@ -6,9 +6,9 @@ import { ToolCallGroup, type ToolCallItem } from '@/components/ToolCallGroup';
 import { AskQuestionCard } from './AskQuestionCard';
 import { BashCard } from './BashCard';
 import { CheckRunCard } from './check-cards';
-import { CommandCard } from './CommandCard';
 import { EditFileCard } from './EditFileCard';
 import { ExitPlanModeCard } from './ExitPlanModeCard';
+import { JobCommandCard } from './JobCommandCard';
 import { parseMcpToolName } from './mcp-tool';
 import { McpToolCard } from './McpToolCard';
 import { PlanCard } from './PlanCard';
@@ -44,7 +44,7 @@ interface Args {
 type CardRenderer = (args: Args) => ReactNode;
 
 const renderCommand: CardRenderer = ({ parsed, output, running, hideLabel, displayTime }) => (
-  <CommandCard
+  <JobCommandCard
     parsed={parsed}
     output={output}
     running={running}

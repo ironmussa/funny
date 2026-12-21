@@ -2,6 +2,7 @@ import { isRunnerAgentEventType, isRunnerPromptAuthor, type ThreadEvent } from '
 
 import type { CompactionEvent } from '@/stores/thread-store';
 
+import { foldCommandJobCards } from './command-job-cards';
 import {
   factoryCardKey,
   isTrailingFactoryCard,
@@ -344,6 +345,7 @@ function flattenMessages(messages: any[], relations: AgentRelations): FlatItem[]
   const flat: FlatItem[] = [];
   // Collect Write tool calls that wrote plan files, so ExitPlanMode can use their content
   let lastWrittenPlanContent: string | undefined;
+  const jobCards = foldCommandJobCards(messages);
   for (const msg of messages) {
     const hasExitPlanMode = msg.toolCalls?.some((tc: any) => tc.name === 'ExitPlanMode');
     pushThinkToolCalls(msg, relations, flat);
@@ -352,8 +354,9 @@ function flattenMessages(messages: any[], relations: AgentRelations): FlatItem[]
     }
     for (const tc of msg.toolCalls ?? []) {
       if (!isMainPassToolCall(tc, relations.loadedAgentIds)) continue;
+      if (jobCards.hidden.has(tc)) continue;
       lastWrittenPlanContent = annotateToolCall(tc, msg, relations, lastWrittenPlanContent);
-      flat.push({ type: 'toolcall', tc });
+      flat.push({ type: 'toolcall', tc: jobCards.replaced.get(tc) ?? tc });
     }
   }
   return flat;

@@ -2,19 +2,33 @@ import { Filter } from 'lucide-react';
 import { useTranslation } from 'react-i18next';
 
 import { Button } from '@/components/ui/button';
-import { CountBadge } from '@/components/ui/count-badge';
 import { colorFromName } from '@/components/ui/project-chip';
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip';
 import { useProjects } from '@/data/projects/hooks';
 import { useProjectScope } from '@/hooks/use-project-scope';
+import { cn } from '@/lib/utils';
 import { useSidebarProjectStore } from '@/stores/sidebar-project-store';
 import { useUIStore } from '@/stores/ui-store';
+
+function ScopeIndicator({ testId, color }: { testId: string; color: string | null }) {
+  return (
+    <span
+      data-testid={color ? `${testId}-color` : `${testId}-active`}
+      className={cn(
+        'ring-background absolute right-0.5 bottom-0.5 size-2 rounded-[3px] ring-1',
+        color ? 'bg-[color:var(--project-dot)]' : 'bg-primary',
+      )}
+      style={color ? { '--project-dot': color } : undefined}
+    />
+  );
+}
 
 /**
  * The project filter of a view's header: opens the project filter (the same
  * window as Ctrl+K), where one or several projects are picked. With no pick it
- * is a plain icon; with one project it carries that project's color, and with
- * several, how many. Its tooltip names the picked projects.
+ * is a plain icon; with one project it carries a dot in that project's color,
+ * and with several (or Quick Chats) a bottom signal dot. Its tooltip names the
+ * picked projects.
  */
 export function ProjectScopeButton({ testId }: { testId: string }) {
   const { t } = useTranslation();
@@ -50,14 +64,7 @@ export function ProjectScopeButton({ testId }: { testId: string }) {
           onClick={() => useUIStore.getState().setCommandPaletteOpen(true)}
         >
           <Filter className="icon-base" />
-          {singleColor && (
-            <span
-              data-testid={`${testId}-color`}
-              className="ring-background absolute right-0.5 bottom-0.5 size-2 rounded-[3px] bg-[color:var(--project-dot)] ring-1"
-              style={{ '--project-dot': singleColor }}
-            />
-          )}
-          {count > 1 && <CountBadge count={count} data-testid={`${testId}-count`} />}
+          {count > 0 && <ScopeIndicator testId={testId} color={singleColor} />}
         </Button>
       </TooltipTrigger>
       <TooltipContent side="bottom">{label} · Ctrl+K</TooltipContent>

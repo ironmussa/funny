@@ -12,9 +12,12 @@
  * - POST /api/device/stream         — start, renew or stop the live video (device-stream.ts)
  * - POST /api/device/input          — forward tap, swipe, key, or text to `adb shell input`
  * - GET  /api/device/logs?serial=   — read recent `adb logcat` lines
+ * - GET  /api/device/emulator?serial= — a running emulator's network profile and snapshots
+ * - POST /api/device/emulator       — rotate, change the network, save/load/delete a snapshot
  */
 
 import { deviceTouchBodySchema } from '@funny/shared/device-touch';
+import { emulatorControlBodySchema } from '@funny/shared/emulator-controls';
 import { DEFAULT_STREAM_QUALITY, STREAM_QUALITIES } from '@funny/shared/stream-quality';
 import { Hono } from 'hono';
 import { z } from 'zod';
@@ -35,6 +38,10 @@ import {
 import { deviceStream } from '../services/device-automation/device-stream.js';
 import { deviceAct, deviceLogs } from '../services/device-automation/device-tools.js';
 import { deviceTouch } from '../services/device-automation/device-touch.js';
+import {
+  controlEmulator,
+  readEmulatorState,
+} from '../services/device-automation/emulator-controls.js';
 import { DEVICE_STREAM_PROFILES } from '../services/stream-profiles.js';
 import type { HonoEnv } from '../types/hono-env.js';
 import { parseQuery } from '../validation/request.js';
@@ -65,16 +72,16 @@ deviceRoutes.get('/status', async (c) => {
 const startBodySchema = z.object({
   avd: z.string().trim().min(1).max(200),
   headless: z.boolean().optional(),
+  saveState: z.boolean().optional(),
+  coldBoot: z.boolean().optional(),
   wipeData: z.boolean().optional(),
 });
 
 deviceRoutes.post('/start', async (c) => {
   const parsed = startBodySchema.safeParse(await c.req.json().catch(() => null));
   if (!parsed.success) return c.json({ error: 'Invalid body' }, 400);
-  const res = await spawnEmulatorAvd(parsed.data.avd, {
-    headless: parsed.data.headless,
-    wipeData: parsed.data.wipeData,
-  });
+  const { avd, ...options } = parsed.data;
+  const res = await spawnEmulatorAvd(avd, options);
   return res.match(
     ({ pid }) => c.json({ ok: true, pid: pid ?? null }),
     (error) => c.json({ error: error.message, code: error.code }, 400),
@@ -181,6 +188,29 @@ deviceRoutes.post('/touch', async (c) => {
   const res = await deviceTouch.apply(parsed.data.serial, parsed.data.ops);
   return res.match(
     () => c.json({ ok: true }),
+    (error) => c.json({ error: error.message, code: error.code }, 400),
+  );
+});
+
+const emulatorQuerySchema = z.object({ serial: z.string().trim().min(1).max(200) });
+
+deviceRoutes.get('/emulator', async (c) => {
+  const query = parseQuery(c, emulatorQuerySchema);
+  if (query.isErr()) return c.json({ error: query.error.message }, 400);
+  const res = await readEmulatorState(query.value.serial);
+  return res.match(
+    (state) => c.json(state),
+    (error) => c.json({ error: error.message, code: error.code }, 400),
+  );
+});
+
+/** One control of a running emulator (`emulator-controls.ts`); answers its state afterwards. */
+deviceRoutes.post('/emulator', async (c) => {
+  const parsed = emulatorControlBodySchema.safeParse(await c.req.json().catch(() => null));
+  if (!parsed.success) return c.json({ error: 'Invalid body' }, 400);
+  const res = await controlEmulator(parsed.data);
+  return res.match(
+    (state) => c.json(state),
     (error) => c.json({ error: error.message, code: error.code }, 400),
   );
 });

@@ -1,5 +1,10 @@
 import type { DeviceStreamState, StreamQuality } from '@funny/shared';
 import type { DeviceTouchOp } from '@funny/shared/device-touch';
+import type {
+  EmulatorControlBody,
+  EmulatorStartOptions,
+  EmulatorState,
+} from '@funny/shared/emulator-controls';
 import type { DomainError } from '@funny/shared/errors';
 import { ResultAsync } from 'neverthrow';
 
@@ -64,7 +69,7 @@ export interface DeviceStreamAnswer {
 
 export const deviceApi = {
   status: (signal?: AbortSignal) => request<DeviceStatusDTO>('/device/status', { signal }),
-  start: (avd: string, options?: { headless?: boolean; wipeData?: boolean }) =>
+  start: (avd: string, options?: EmulatorStartOptions) =>
     request<{ ok: boolean; pid: number | null }>('/device/start', {
       method: 'POST',
       body: JSON.stringify({ avd, ...options }),
@@ -73,6 +78,15 @@ export const deviceApi = {
     request<{ ok: boolean }>('/device/stop', {
       method: 'POST',
       body: JSON.stringify({ serial }),
+    }),
+  /** A running emulator's network profile and snapshots. */
+  emulatorState: (serial: string, signal?: AbortSignal) =>
+    request<EmulatorState>(`/device/emulator?serial=${encodeURIComponent(serial)}`, { signal }),
+  /** Rotate, change the network, or save / load / delete a snapshot; answers the state afterwards. */
+  emulatorControl: (body: EmulatorControlBody) =>
+    request<EmulatorState>('/device/emulator', {
+      method: 'POST',
+      body: JSON.stringify(body),
     }),
   /**
    * Live touch: a gesture's operations as they happen. The runner answers once

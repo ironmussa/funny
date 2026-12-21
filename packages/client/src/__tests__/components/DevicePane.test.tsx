@@ -1,9 +1,10 @@
 import { afterEach, beforeEach, describe, expect, mock, test, vi } from 'bun:test';
 
 import type { DeviceTouchOp } from '@funny/shared/device-touch';
+import type { EmulatorControlBody, EmulatorState } from '@funny/shared/emulator-controls';
 import { internal, type DomainError } from '@funny/shared/errors';
 import type { StreamQuality } from '@funny/shared/stream-quality';
-import { cleanup, fireEvent, screen, waitFor } from '@testing-library/react';
+import { act, cleanup, fireEvent, screen, waitFor } from '@testing-library/react';
 import { ResultAsync, errAsync, okAsync } from 'neverthrow';
 
 import type { DeviceScreenFrame, DeviceStatusDTO, DeviceStreamAnswer } from '@/lib/api/device';
@@ -46,6 +47,16 @@ const mockStart = vi.fn(() => okAsync({ ok: true, pid: 1234 }));
 const mockStop = vi.fn(() => okAsync({ ok: true }));
 const mockInput = vi.fn(() => okAsync({ ok: true }));
 const mockTouch = vi.fn((_serial: string, _ops: DeviceTouchOp[]) => okAsync({ ok: true }));
+const EMULATOR_STATE: EmulatorState = {
+  network: 'full',
+  snapshots: [{ name: 'before-login', savedAt: '2026-12-21 03:35:37' }],
+};
+const mockEmulatorState = vi.fn((): ResultAsync<EmulatorState, DomainError> =>
+  okAsync(EMULATOR_STATE),
+);
+const mockEmulatorControl = vi.fn(
+  (_body: EmulatorControlBody): ResultAsync<EmulatorState, DomainError> => okAsync(EMULATOR_STATE),
+);
 const mockLogs = vi.fn(() => okAsync({ logs: '12-20 23:00:00 E MyApp: test error' }));
 
 const mockStream = vi.fn(
@@ -64,6 +75,8 @@ mock.module('@/lib/api/device', () => ({
     stop: mockStop,
     input: mockInput,
     touch: mockTouch,
+    emulatorState: mockEmulatorState,
+    emulatorControl: mockEmulatorControl,
     logs: mockLogs,
     screenFrame: mockScreenFrame,
     stream: mockStream,
@@ -74,6 +87,14 @@ const { DevicePane } = await import('@/components/DevicePane');
 const { applyDeviceStreamState, pushDeviceStreamFrame } =
   await import('@/lib/realtime/device-stream');
 const { useStreamQualityStore } = await import('@/stores/stream-quality-store');
+const { useEmulatorStartStore } = await import('@/stores/emulator-start-store');
+
+/** Opens a menu or popover and lets it render. */
+const openMenu = (testId: string) =>
+  act(async () => {
+    fireEvent.click(screen.getByTestId(testId));
+    await new Promise((resolve) => setTimeout(resolve, 0));
+  });
 
 /** An Annex B keyframe (a sequence parameter set) and a delta frame, as the runner sends them. */
 const KEYFRAME = btoa(String.fromCharCode(0, 0, 0, 1, 0x67, 0x42, 0xc0, 0x2a, 0xaa));
@@ -128,10 +149,14 @@ afterEach(() => {
   mockStop.mockClear();
   mockInput.mockClear();
   mockTouch.mockClear();
+  mockEmulatorState.mockClear();
+  mockEmulatorControl.mockClear();
   mockLogs.mockClear();
   mockScreenFrame.mockClear();
   mockStream.mockClear();
   useStreamQualityStore.setState({ quality: { browser: 'auto', desktop: 'auto', device: 'auto' } });
+  useEmulatorStartStore.setState({ headless: false, saveState: false });
+  localStorage.removeItem('device_panel_emulator_start');
 });
 
 describe('DevicePane', () => {
@@ -414,7 +439,131 @@ describe('DevicePane', () => {
 
     const startBtn = await screen.findByTestId('device-start-avd-Pixel_8_API_35');
     fireEvent.click(startBtn);
-    await waitFor(() => expect(mockStart).toHaveBeenCalledWith('Pixel_8_API_35'));
+    await waitFor(() =>
+      expect(mockStart).toHaveBeenCalledWith('Pixel_8_API_35', { saveState: false }),
+    );
+  });
+
+  test('the menu beside Start keeps how emulators start and offers cold boot and wipe', async () => {
+    mockStatus.mockReturnValueOnce(
+      okAsync({
+        available: true,
+        adbPath: '/sdk/platform-tools/adb',
+        emulatorPath: '/sdk/emulator/emulator',
+        devices: [],
+        avds: ['Pixel_8_API_35'],
+      }),
+    );
+    renderWithProviders(<DevicePane />);
+    await screen.findByTestId('device-start-avd-Pixel_8_API_35');
+
+    await openMenu('device-avd-menu-Pixel_8_API_35');
+    fireEvent.click(screen.getByTestId('device-avd-option-save-state'));
+    await openMenu('device-avd-menu-Pixel_8_API_35');
+    fireEvent.click(screen.getByTestId('device-avd-option-headless'));
+    expect(JSON.parse(localStorage.getItem('device_panel_emulator_start') ?? '{}')).toEqual({
+      headless: true,
+      saveState: true,
+    });
+
+    fireEvent.click(screen.getByTestId('device-start-avd-Pixel_8_API_35'));
+    await waitFor(() =>
+      expect(mockStart).toHaveBeenLastCalledWith('Pixel_8_API_35', {
+        headless: true,
+        saveState: true,
+      }),
+    );
+  });
+
+  test('cold boot starts at once; wipe data asks first', async () => {
+    mockStatus.mockReturnValueOnce(
+      okAsync({
+        available: true,
+        adbPath: '/sdk/platform-tools/adb',
+        emulatorPath: '/sdk/emulator/emulator',
+        devices: [],
+        avds: ['Pixel_8_API_35'],
+      }),
+    );
+    renderWithProviders(<DevicePane />);
+    await screen.findByTestId('device-start-avd-Pixel_8_API_35');
+
+    await openMenu('device-avd-menu-Pixel_8_API_35');
+    fireEvent.click(screen.getByTestId('device-avd-cold-boot-Pixel_8_API_35'));
+    await waitFor(() =>
+      expect(mockStart).toHaveBeenLastCalledWith('Pixel_8_API_35', {
+        saveState: false,
+        coldBoot: true,
+      }),
+    );
+  });
+
+  test('wiping an AVD’s data needs a confirmation', async () => {
+    mockStatus.mockReturnValueOnce(
+      okAsync({
+        available: true,
+        adbPath: '/sdk/platform-tools/adb',
+        emulatorPath: '/sdk/emulator/emulator',
+        devices: [],
+        avds: ['Pixel_8_API_35'],
+      }),
+    );
+    renderWithProviders(<DevicePane />);
+    await screen.findByTestId('device-start-avd-Pixel_8_API_35');
+
+    await openMenu('device-avd-menu-Pixel_8_API_35');
+    fireEvent.click(screen.getByTestId('device-avd-wipe-Pixel_8_API_35'));
+    expect(await screen.findByTestId('device-avd-wipe-dialog')).toBeInTheDocument();
+    expect(mockStart).not.toHaveBeenCalled();
+    fireEvent.click(screen.getByTestId('device-avd-wipe-confirm'));
+    await waitFor(() =>
+      expect(mockStart).toHaveBeenCalledWith('Pixel_8_API_35', {
+        saveState: false,
+        wipeData: true,
+      }),
+    );
+  });
+
+  test('a running emulator rotates, slows its network and goes back to a snapshot', async () => {
+    renderWithProviders(<DevicePane />);
+    await waitFor(() => expect(mockEmulatorState).toHaveBeenCalled());
+    const serial = 'emulator-5554';
+
+    await waitFor(() => expect(screen.getByTestId('device-emulator-rotate')).toBeEnabled());
+    fireEvent.click(screen.getByTestId('device-emulator-rotate'));
+    await waitFor(() =>
+      expect(mockEmulatorControl).toHaveBeenLastCalledWith({ serial, action: 'rotate' }),
+    );
+
+    await waitFor(() => expect(screen.getByTestId('device-emulator-network')).toBeEnabled());
+    await openMenu('device-emulator-network');
+    fireEvent.click(screen.getByTestId('device-network-gprs'));
+    await waitFor(() =>
+      expect(mockEmulatorControl).toHaveBeenLastCalledWith({
+        serial,
+        action: 'network',
+        profile: 'gprs',
+      }),
+    );
+
+    await openMenu('device-emulator-snapshots');
+    fireEvent.click(await screen.findByTestId('device-snapshot-load-before-login'));
+    await waitFor(() =>
+      expect(mockEmulatorControl).toHaveBeenLastCalledWith({
+        serial,
+        action: 'snapshot-load',
+        name: 'before-login',
+      }),
+    );
+    await waitFor(() => expect(screen.getByTestId('device-snapshot-save')).toBeEnabled());
+    fireEvent.click(screen.getByTestId('device-snapshot-save'));
+    await waitFor(() =>
+      expect(mockEmulatorControl).toHaveBeenLastCalledWith(
+        expect.objectContaining({ serial, action: 'snapshot-save' }),
+      ),
+    );
+    const saved = mockEmulatorControl.mock.lastCall?.[0];
+    expect(saved?.action === 'snapshot-save' && saved.name).toMatch(/^funny-\d{8}-\d{6}$/);
   });
 
   test('shows unavailable state when adb is not installed', async () => {

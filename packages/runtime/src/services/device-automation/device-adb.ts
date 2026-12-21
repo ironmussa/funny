@@ -15,6 +15,7 @@ import { existsSync } from 'fs';
 import { homedir } from 'os';
 import { join } from 'path';
 
+import type { EmulatorStartOptions } from '@funny/shared/emulator-controls';
 import { errAsync, okAsync, ResultAsync } from 'neverthrow';
 
 const DEFAULT_TIMEOUT_MS = 15_000;
@@ -226,7 +227,7 @@ function hasDisplay(env: NodeJS.ProcessEnv = process.env): boolean {
 /** Spawn an Android AVD detached and return its process id. */
 export function spawnEmulatorAvd(
   avd: string,
-  options: { headless?: boolean; wipeData?: boolean } = {},
+  options: EmulatorStartOptions = {},
 ): ResultAsync<{ pid: number | undefined }, DeviceToolError> {
   const emulator = resolveEmulatorBinary();
   if (!emulator) {
@@ -236,7 +237,10 @@ export function spawnEmulatorAvd(
     });
   }
   const headless = options.headless ?? !hasDisplay();
-  const args = ['-avd', avd, '-no-boot-anim', '-no-snapshot-save'];
+  const args = ['-avd', avd, '-no-boot-anim'];
+  // Without "save state" the emulator starts from its saved state but leaves it as it was.
+  if (!options.saveState) args.push('-no-snapshot-save');
+  if (options.coldBoot) args.push('-no-snapshot-load');
   if (headless) args.push('-no-window', '-no-audio');
   if (options.wipeData) args.push('-wipe-data');
 

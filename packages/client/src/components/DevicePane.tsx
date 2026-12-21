@@ -1,3 +1,4 @@
+import type { EmulatorStartOptions } from '@funny/shared/emulator-controls';
 import {
   ArrowLeft,
   Circle,
@@ -16,6 +17,8 @@ import {
 import { type KeyboardEvent, useCallback, useEffect, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 
+import { AvdStartMenu, useEmulatorStartOptions } from '@/components/device-panel/AvdStartMenu';
+import { EmulatorControls } from '@/components/device-panel/EmulatorControls';
 import { StreamQualityMenu } from '@/components/StreamQualityMenu';
 import { Button } from '@/components/ui/button';
 import { EmptyState } from '@/components/ui/empty-state';
@@ -445,7 +448,7 @@ function AvdLauncherList({
 }: {
   avds: readonly string[];
   startingAvd: string | null;
-  onStart: (avd: string) => void;
+  onStart: (avd: string, options?: EmulatorStartOptions) => void;
 }) {
   const { t } = useTranslation();
   if (avds.length === 0) {
@@ -478,18 +481,21 @@ function AvdLauncherList({
             className="border-border flex items-center justify-between rounded-md border px-2.5 py-1.5"
           >
             <span className="truncate font-mono text-xs">{avd}</span>
-            <Button
-              variant="secondary"
-              size="xs"
-              onClick={() => onStart(avd)}
-              disabled={startingAvd !== null}
-              data-testid={`device-start-avd-${avd}`}
-            >
-              <Play className="icon-xs" />
-              {startingAvd === avd
-                ? t('devicePanel.starting', 'Starting…')
-                : t('devicePanel.start', 'Start')}
-            </Button>
+            <div className="flex shrink-0 items-center gap-0.5">
+              <Button
+                variant="secondary"
+                size="xs"
+                onClick={() => onStart(avd)}
+                disabled={startingAvd !== null}
+                data-testid={`device-start-avd-${avd}`}
+              >
+                <Play className="icon-xs" />
+                {startingAvd === avd
+                  ? t('devicePanel.starting', 'Starting…')
+                  : t('devicePanel.start', 'Start')}
+              </Button>
+              <AvdStartMenu avd={avd} disabled={startingAvd !== null} onStart={onStart} />
+            </div>
           </div>
         ))}
       </div>
@@ -586,17 +592,20 @@ function DeviceToolbar({
             </Button>
           </WithTooltip>
           {activeDevice.isEmulator && (
-            <WithTooltip label={stopLabel}>
-              <Button
-                variant="ghost-destructive"
-                size="icon-xs"
-                onClick={onStop}
-                aria-label={stopLabel}
-                data-testid="device-stop-btn"
-              >
-                <Square className="icon-xs" />
-              </Button>
-            </WithTooltip>
+            <>
+              <EmulatorControls serial={activeDevice.serial} />
+              <WithTooltip label={stopLabel}>
+                <Button
+                  variant="ghost-destructive"
+                  size="icon-xs"
+                  onClick={onStop}
+                  aria-label={stopLabel}
+                  data-testid="device-stop-btn"
+                >
+                  <Square className="icon-xs" />
+                </Button>
+              </WithTooltip>
+            </>
           )}
         </>
       )}
@@ -620,9 +629,11 @@ export function DevicePane() {
 
   const bumpFrame = useCallback(() => setFrameNonce((n) => n + 1), []);
 
-  const handleStartAvd = async (avd: string) => {
+  const startOptions = useEmulatorStartOptions();
+
+  const handleStartAvd = async (avd: string, oneOff?: EmulatorStartOptions) => {
     setStartingAvd(avd);
-    const res = await deviceApi.start(avd);
+    const res = await deviceApi.start(avd, { ...startOptions, ...oneOff });
     if (res.isErr()) {
       toast.error(res.error.message);
       setStartingAvd(null);

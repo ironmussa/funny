@@ -221,6 +221,38 @@ describe('Cursor updateTodos → TodoWrite', () => {
   });
 });
 
+describe('Antigravity built-in task tools', () => {
+  const steps = [
+    { status: 'done', title: 'Add routes' },
+    { status: 'in_progress', title: 'Add tests' },
+    { status: 'pending', title: 'Verify' },
+  ];
+
+  test('`Run update_steps` is the TodoWrite checklist', () => {
+    const name = inferACPToolName(undefined, 'Run update_steps', undefined, {
+      rawInput: { steps },
+    });
+    expect(name).toBe('TodoWrite');
+    expect(buildACPToolInput(name, { title: 'Run update_steps', rawInput: { steps } })).toEqual({
+      todos: [
+        { content: 'Add routes', status: 'completed' },
+        { content: 'Add tests', status: 'in_progress' },
+        { content: 'Verify', status: 'pending' },
+      ],
+    });
+  });
+
+  test('`update_steps` is a TodoWrite also when ACP sends no input yet', () => {
+    expect(inferACPToolName('other', 'Run update_steps')).toBe('TodoWrite');
+  });
+
+  test('`Run manage_task` is a plain tool, never a sub-agent', () => {
+    const rawInput = { Action: 'status', TaskId: 'session/task-472' };
+    expect(inferACPToolName(undefined, 'Run manage_task', undefined, { rawInput })).toBe('Tool');
+    expect(inferACPToolName('think', 'Run manage_task')).toBe('Tool');
+  });
+});
+
 describe('buildACPToolInput — per-tool canonical fields', () => {
   test('file path priority: raw alias > locations > diff > content > title', () => {
     expect(

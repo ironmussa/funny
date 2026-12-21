@@ -38,7 +38,30 @@ export interface ACPToolResultData {
  * - DeepAgent maps `think` → `'Think'` (via `{ thinkToolName: 'Think' }`)
  */
 /** Cursor ACP / provider todo tool names → canonical `TodoWrite` for the UI. */
-const TODO_TOOL_ALIASES = new Set(['todowrite', 'updatetodos', 'todo_write', 'towrite']);
+const TODO_TOOL_ALIASES = new Set([
+  'todowrite',
+  'updatetodos',
+  'todo_write',
+  'towrite',
+  // Antigravity (`agy`) reports its plan with `update_steps` (`{ steps: [{ title, status }] }`).
+  'updatesteps',
+]);
+
+/**
+ * Antigravity (`agy`) built-in tools that are neither a sub-agent nor a todo
+ * list, though their names contain "task": `manage_task` checks or kills one of
+ * the agent's background commands (`{ Action, TaskId }`). Shown as a plain tool.
+ */
+const PLAIN_PROVIDER_TOOLS = new Set(['manage_task']);
+
+/** The provider's own tool name: ACP `name`, else the `"Run <name>"` title `agy` sends. */
+function rawProviderToolName(
+  title: string,
+  call: Pick<ACPToolCallData, 'name'> | undefined,
+): string {
+  if (call?.name) return call.name;
+  return title.startsWith('Run ') ? title.slice('Run '.length).trim() : '';
+}
 
 function isTodoToolName(name: string): boolean {
   return TODO_TOOL_ALIASES.has(name.toLowerCase().replace(/[_-]/g, ''));
@@ -124,6 +147,10 @@ export function inferACPToolName(
   const thinkName = overrides?.thinkToolName ?? 'Task';
 
   if (inferTodoToolFromRawInput(call)) return 'TodoWrite';
+
+  const providerName = rawProviderToolName(title, call);
+  if (providerName && isTodoToolName(providerName)) return 'TodoWrite';
+  if (PLAIN_PROVIDER_TOOLS.has(providerName)) return 'Tool';
 
   const mcpName = inferMcpToolName(title, call, overrides?.mcpServerNames);
   if (mcpName) return mcpName;
@@ -420,7 +447,7 @@ function parseTodoItemsFromArray(entries: unknown[] | undefined): ACPTodoItem[] 
     const status =
       e.status === 'completed' || e.status === 'in_progress'
         ? e.status
-        : e.status === 'cancelled'
+        : e.status === 'cancelled' || e.status === 'done'
           ? 'completed'
           : 'pending';
     todos.push({ content, status });
@@ -442,7 +469,7 @@ export function buildTodoWriteInputFromPlanEntries(entries: unknown[] | undefine
  * into the `{ todos: [{ content, status }] }` shape the client TodoList expects.
  */
 export function buildTodoWriteInputFromRaw(raw: JsonObject): TodoWriteInput | null {
-  for (const key of ['todos', 'entries', 'items'] as const) {
+  for (const key of ['todos', 'entries', 'items', 'steps'] as const) {
     const arr = raw[key];
     if (Array.isArray(arr)) {
       const todos = parseTodoItemsFromArray(arr);

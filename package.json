@@ -67,6 +67,7 @@
     "capture:visual-parity": "bun run --cwd packages/client-gpuix capture:parity",
     "test:renderer-benchmark": "bun test packages/client-benchmark packages/client-gpuix-benchmark packages/client/src/__tests__/benchmarks scripts/renderer-benchmark/__tests__ && bun run --cwd packages/client-gpuix-benchmark build",
     "test": "bun scripts/run-tests.ts",
+    "test:models": "bun scripts/check-models.ts",
     "steps": "bun scripts/run-steps.ts",
     "test:pre-push": "bun scripts/pre-push.ts",
     "prepare": "sh scripts/git-hooks/install.sh",
@@ -171,6 +172,7 @@
     "oxc-parser": "0.148.0",
     "railway": "^3.17.0",
     "react-doctor": "0.9.23",
+    "tla-ts": "0.0.22",
     "typescript": "7.0.2",
     "vitepress": "^2.0.0-alpha.17"
   },

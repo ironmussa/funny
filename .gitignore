@@ -55,3 +55,7 @@ fallow-viz.html
 
 # FUSE placeholders for files deleted while still open (ntfs-3g mounts)
 .fuse_hidden*
+
+# tla-ts trace outputs from manual runs
+Program_TTrace_*.tla
+Program_TTrace_*.bin

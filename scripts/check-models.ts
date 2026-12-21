@@ -1,0 +1,411 @@
+#!/usr/bin/env bun
+/**
+ * Runs every formal concurrency model in `formal/` with `tla-ts` and verifies
+ * that:
+ *   1. All referenced source files and symbols still exist (drift check).
+ *   2. Models marked `expect: 'pass'` pass with exit code 0.
+ *   3. Models marked `expect: 'fail'` fail with exit code 12 and report the
+ *      expected violated invariant.
+ *
+ * Each model runs in its own temporary working directory so TLC trace files
+ * (`Program_TTrace_*.tla`) never pollute the repository.
+ */
+import { copyFileSync, mkdtempSync, readFileSync, rmSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { basename, join, resolve } from 'node:path';
+
+interface CodeRef {
+  file: string;
+  symbols: readonly string[];
+}
+
+interface ModelSpec {
+  path: string;
+  expect: 'pass' | 'fail';
+  invariant: string;
+  status: 'verified' | 'fixed-in-666' | 'open-issue';
+  issue?: number;
+  codeRefs: readonly CodeRef[];
+}
+
+const MODELS: readonly ModelSpec[] = [
+  {
+    path: 'formal/scheduler/occurrence-bug.tla.ts',
+    expect: 'fail',
+    invariant: 'oneRunPerOccurrence',
+    status: 'fixed-in-666',
+    codeRefs: [
+      {
+        file: 'packages/server/src/services/automation-scheduler.ts',
+        symbols: ['recordNextRun', 'takeOccurrence'],
+      },
+      {
+        file: 'packages/server/src/services/schedules.ts',
+        symbols: ['occurrenceTaken'],
+      },
+    ],
+  },
+  {
+    path: 'formal/scheduler/occurrence-claims.tla.ts',
+    expect: 'pass',
+    invariant: 'oneRunPerOccurrence',
+    status: 'verified',
+    codeRefs: [
+      {
+        file: 'packages/server/src/services/automation-scheduler.ts',
+        symbols: ['recordNextRun', 'takeOccurrence'],
+      },
+      {
+        file: 'packages/server/src/services/automation-repository.ts',
+        symbols: ['claimOccurrence', 'recordOccurrenceClaim'],
+      },
+    ],
+  },
+  {
+    path: 'formal/scheduler/occurrence-monotonic.tla.ts',
+    expect: 'pass',
+    invariant: 'oneRunPerOccurrence',
+    status: 'verified',
+    codeRefs: [
+      {
+        file: 'packages/server/src/services/automation-scheduler.ts',
+        symbols: ['recordNextRun'],
+      },
+    ],
+  },
+  {
+    path: 'formal/scheduler/stale-pattern.tla.ts',
+    expect: 'fail',
+    invariant: 'everyNewOccurrenceRuns',
+    status: 'open-issue',
+    issue: 680,
+    codeRefs: [
+      {
+        file: 'packages/server/src/services/automation-scheduler.ts',
+        symbols: ['rescheduleAutomation', 'recordNextRun'],
+      },
+    ],
+  },
+  {
+    path: 'formal/factory/batch-stopped.tla.ts',
+    expect: 'fail',
+    invariant: 'stoppedNeverMerges',
+    status: 'fixed-in-666',
+    codeRefs: [
+      {
+        file: 'packages/server/src/services/factory/landing/factory-batch-leader.ts',
+        symbols: ['stillAsTested'],
+      },
+    ],
+  },
+  {
+    path: 'formal/factory/stop-revived.tla.ts',
+    expect: 'fail',
+    invariant: 'stopIsFinal',
+    status: 'fixed-in-666',
+    codeRefs: [
+      {
+        file: 'packages/server/src/services/factory/engine/factory-pr-comment-sweep.ts',
+        symbols: ['reopen'],
+      },
+    ],
+  },
+  {
+    path: 'formal/runners/deleted-sandbox-runner.tla.ts',
+    expect: 'fail',
+    invariant: 'sandboxNeverGetsPat',
+    status: 'fixed-in-666',
+    codeRefs: [
+      {
+        file: 'packages/server/src/services/runner-manager.ts',
+        symbols: ['removeRunner', 'removeRunnerForUser'],
+      },
+    ],
+  },
+  {
+    path: 'formal/runners/scope-cache-bump.tla.ts',
+    expect: 'fail',
+    invariant: 'noStaleAllowServed',
+    status: 'open-issue',
+    issue: 679,
+    codeRefs: [
+      {
+        file: 'packages/server/src/services/runner-scope.ts',
+        symbols: ['invalidateRunnerScope', 'currentRunnerPolicyVersion'],
+      },
+    ],
+  },
+  {
+    path: 'formal/runners/scope-cache-bump-ok.tla.ts',
+    expect: 'pass',
+    invariant: 'noStaleAllowServed',
+    status: 'verified',
+    codeRefs: [
+      {
+        file: 'packages/server/src/services/runner-scope.ts',
+        symbols: ['invalidateRunnerScope'],
+      },
+    ],
+  },
+  {
+    path: 'formal/runners/thread-route-tag.tla.ts',
+    expect: 'fail',
+    invariant: 'cachedRouteIsCurrentPolicy',
+    status: 'open-issue',
+    issue: 678,
+    codeRefs: [
+      {
+        file: 'packages/server/src/services/runner-resolver.ts',
+        symbols: ['cacheThreadRunner', 'currentRunnerPolicyVersion'],
+      },
+    ],
+  },
+  {
+    path: 'formal/runtime/orch-unconditional-delete.tla.ts',
+    expect: 'fail',
+    invariant: 'noOrphan',
+    status: 'fixed-in-666',
+    codeRefs: [
+      {
+        file: 'packages/core/src/agents/orchestrator.ts',
+        symbols: ['stopAgent', 'startAgent'],
+      },
+    ],
+  },
+  {
+    path: 'formal/runtime/port-allocation.tla.ts',
+    expect: 'fail',
+    invariant: 'distinctPorts',
+    status: 'fixed-in-666',
+    codeRefs: [
+      {
+        file: 'packages/core/src/ports/index.ts',
+        symbols: ['allocatePorts'],
+      },
+    ],
+  },
+  {
+    path: 'formal/runtime/stale-stop-handler.tla.ts',
+    expect: 'fail',
+    invariant: 'runOutcomeIsOwn',
+    status: 'fixed-in-666',
+    codeRefs: [
+      {
+        file: 'packages/runtime/src/services/agent-event-router.ts',
+        symbols: ['agent:stopped', 'emitAgentCompleted'],
+      },
+    ],
+  },
+  {
+    path: 'formal/runtime/stop-during-start.tla.ts',
+    expect: 'fail',
+    invariant: 'stopHonoured',
+    status: 'fixed-in-666',
+    codeRefs: [
+      {
+        file: 'packages/runtime/src/services/agent-lifecycle.ts',
+        symbols: ['startAgentImpl', 'stopAgentImpl'],
+      },
+    ],
+  },
+  {
+    path: 'formal/threads/held-cap.tla.ts',
+    expect: 'fail',
+    invariant: 'capHolds',
+    status: 'fixed-in-666',
+    codeRefs: [
+      {
+        file: 'packages/server/src/services/thread-messages/thread-message-service.ts',
+        symbols: ['send'],
+      },
+    ],
+  },
+  {
+    path: 'formal/threads/idle-sweep.tla.ts',
+    expect: 'fail',
+    invariant: 'noStopUnderRunningAgent',
+    status: 'fixed-in-666',
+    codeRefs: [
+      {
+        file: 'packages/server/src/services/thread-sandboxes/idle-sweeper.ts',
+        symbols: ['sweep'],
+      },
+    ],
+  },
+  {
+    path: 'formal/threads/queue-cancel.tla.ts',
+    expect: 'fail',
+    invariant: 'cancelledNeverDelivered',
+    status: 'fixed-in-666',
+    codeRefs: [
+      {
+        file: 'packages/server/src/services/message-queue-repository.ts',
+        symbols: ['dequeue', 'cancel'],
+      },
+    ],
+  },
+  {
+    path: 'formal/threads/sandbox-put.tla.ts',
+    expect: 'fail',
+    invariant: 'noLeakedMachine',
+    status: 'open-issue',
+    issue: 681,
+    codeRefs: [
+      {
+        file: 'packages/server/src/services/thread-sandboxes/thread-sandbox-service.ts',
+        symbols: ['nextGeneration', 'provision'],
+      },
+    ],
+  },
+  {
+    path: 'formal/threads/secret-siblings.tla.ts',
+    expect: 'fail',
+    invariant: 'someCardOpen',
+    status: 'fixed-in-666',
+    codeRefs: [
+      {
+        file: 'packages/server/src/services/secret-requests/service.ts',
+        symbols: ['create'],
+      },
+    ],
+  },
+];
+
+const REPO_ROOT = resolve(import.meta.dir, '..');
+const TLA_CLI = resolve(REPO_ROOT, 'node_modules/tla-ts/dist/cli.js');
+const CONCURRENCY = 4;
+
+interface ModelResult {
+  spec: ModelSpec;
+  ok: boolean;
+  detail: string;
+  durationMs: number;
+}
+
+function checkCodeRefs(spec: ModelSpec): string[] {
+  const errors: string[] = [];
+  for (const ref of spec.codeRefs) {
+    const abs = resolve(REPO_ROOT, ref.file);
+    let content: string;
+    try {
+      content = readFileSync(abs, 'utf8');
+    } catch {
+      errors.push(`missing referenced file: ${ref.file}`);
+      continue;
+    }
+    for (const sym of ref.symbols) {
+      if (!content.includes(sym)) {
+        errors.push(`missing symbol "${sym}" in ${ref.file}`);
+      }
+    }
+  }
+  return errors;
+}
+
+function evaluateOutcome(
+  spec: ModelSpec,
+  exitCode: number,
+  output: string,
+  durationMs: number,
+): ModelResult {
+  if (spec.expect === 'pass') {
+    const ok = exitCode === 0;
+    return {
+      spec,
+      ok,
+      detail: ok
+        ? `pass (${spec.invariant})`
+        : `expected pass (exit 0), got exit ${exitCode}:\n${output.slice(-600)}`,
+      durationMs,
+    };
+  }
+  const ok = exitCode === 12 && output.includes(`Invariant ${spec.invariant} is violated`);
+  const tag = spec.issue ? `open #${spec.issue}` : spec.status;
+  return {
+    spec,
+    ok,
+    detail: ok
+      ? `violated ${spec.invariant} as expected (${tag})`
+      : `expected exit 12 violating "${spec.invariant}", got exit ${exitCode}:\n${output.slice(-600)}`,
+    durationMs,
+  };
+}
+
+async function runModel(spec: ModelSpec): Promise<ModelResult> {
+  const started = performance.now();
+  const refErrors = checkCodeRefs(spec);
+  if (refErrors.length > 0) {
+    return {
+      spec,
+      ok: false,
+      detail: `code-ref drift: ${refErrors.join('; ')}`,
+      durationMs: performance.now() - started,
+    };
+  }
+
+  const workDir = mkdtempSync(join(tmpdir(), 'funny-tla-'));
+  try {
+    // Copy the model into workDir because tla-ts writes Program_TTrace_*.tla
+    // beside the input file path.
+    const stagedModel = join(workDir, basename(spec.path));
+    copyFileSync(resolve(REPO_ROOT, spec.path), stagedModel);
+    const proc = Bun.spawn(['node', TLA_CLI, stagedModel], {
+      cwd: workDir,
+      stdout: 'pipe',
+      stderr: 'pipe',
+    });
+    const [stdout, stderr, exitCode] = await Promise.all([
+      new Response(proc.stdout).text(),
+      new Response(proc.stderr).text(),
+      proc.exited,
+    ]);
+    return evaluateOutcome(spec, exitCode, `${stdout}\n${stderr}`, performance.now() - started);
+  } finally {
+    rmSync(workDir, { recursive: true, force: true });
+  }
+}
+
+async function runPool<T, R>(
+  items: readonly T[],
+  limit: number,
+  fn: (item: T) => Promise<R>,
+): Promise<R[]> {
+  const results: R[] = [];
+  let index = 0;
+  async function worker() {
+    while (index < items.length) {
+      const current = index;
+      index += 1;
+      results[current] = await fn(items[current]);
+    }
+  }
+  await Promise.all(Array.from({ length: Math.min(limit, items.length) }, () => worker()));
+  return results;
+}
+
+const filter = process.argv[2];
+const selected = filter ? MODELS.filter((m) => m.path.includes(filter)) : MODELS;
+if (selected.length === 0) {
+  console.error(`No models matched filter "${filter}"`);
+  process.exit(1);
+}
+
+const startedAll = performance.now();
+const results = await runPool(selected, CONCURRENCY, runModel);
+let failures = 0;
+
+for (const res of results) {
+  const icon = res.ok ? 'PASS' : 'FAIL';
+  const secs = (res.durationMs / 1000).toFixed(1);
+  console.log(`[${icon}] ${res.spec.path} (${secs}s) — ${res.detail}`);
+  if (!res.ok) failures += 1;
+}
+
+const totalSecs = ((performance.now() - startedAll) / 1000).toFixed(1);
+console.log(
+  `\nChecked ${results.length} formal model(s) in ${totalSecs}s: ${results.length - failures} passed, ${failures} failed.`,
+);
+
+if (failures > 0) {
+  process.exit(1);
+}

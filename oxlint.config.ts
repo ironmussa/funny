@@ -302,6 +302,13 @@ const existing = {
       },
     },
     {
+      // tla-ts formal models use module-level state variables inspected in traces.
+      files: ['formal/**/*.tla.ts'],
+      rules: {
+        'no-unused-vars': 'off',
+      },
+    },
+    {
       // Vendored napi-rs WASI glue (see its THIRD_PARTY.md): not ours to edit.
       files: ['packages/client/vendor/satteri-wasm32-wasi/**'],
       rules: {

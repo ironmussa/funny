@@ -50,7 +50,12 @@ function emitDiffChanged(userId: string, projectId: string, threadId: string): v
  */
 function requireContainedPath(cwd: string, rawPath: string): Result<string, DomainError> {
   const safePath = resolveRepoRelativePath(cwd, rawPath);
-  return safePath.isOk() ? ok(safePath.value) : err(badRequest(`Invalid path: ${rawPath}`));
+  return safePath.isOk() ? ok(safePath.value) : err(invalidPath(rawPath, safePath.error));
+}
+
+/** A 400 that says why the path was refused, so a refusal can be diagnosed from its log. */
+function invalidPath(rawPath: string, cause: DomainError): DomainError {
+  return badRequest(`Invalid path: ${rawPath} (${cause.message})`);
 }
 
 /** Resolves the request's working directory plus the span attributes naming it. */
@@ -99,7 +104,7 @@ function requireContainedDiffPath(cwd: string, rawPath: string): Result<string, 
   if (linkPath.isOk() && isSymbolicLinkPath(join(cwd, linkPath.value))) {
     return ok(linkPath.value);
   }
-  return err(badRequest(`Invalid path: ${rawPath}`));
+  return err(invalidPath(rawPath, safePath.error));
 }
 
 /**

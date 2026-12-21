@@ -143,6 +143,18 @@ describe('git path / ref guards', () => {
       });
     }
 
+    // A refusal said only "Invalid path: <path>": 46 of them in a day could not
+    // be told apart from their logs.
+    test('the refusal says why the path was refused', async () => {
+      const res = await makeSteerApp().request(
+        `/api/git/t1/diff/file?path=${q('../../x')}&staged=false`,
+      );
+      expect(res.status).toBe(400);
+      expect((await res.json()).error).toBe(
+        'Invalid path: ../../x (File path must not contain ".." segments)',
+      );
+    });
+
     // Windows refuses symlinks without Developer Mode.
     test.skipIf(!canCreateSymlinks())(
       'submodule routes reject a symlinked "submodule" that points outside the cwd',

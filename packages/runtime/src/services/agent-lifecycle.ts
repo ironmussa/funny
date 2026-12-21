@@ -944,10 +944,12 @@ export class AgentLifecycleManager {
     threadEventBus.off('agent:turn-ended', this.forgetFinishedStart);
     // A start still on its way must not spawn after the shutdown: it ends at
     // its next checkpoint, and its thread is interrupted like the others.
+    // Wait for each to settle: the interruption reads the stored status, and a
+    // start's `running` write landing after that read would stay with no process.
     const starting = [...this.startsInFlight.keys()];
-    for (const starts of this.startsInFlight.values()) {
-      for (const start of starts) start.stopped = true;
-    }
+    const inFlight = [...this.startsInFlight.values()].flatMap((starts) => [...starts]);
+    for (const start of inFlight) start.stopped = true;
+    await Promise.all(inFlight.map((start) => start.settled));
     const stopped = await this.orchestrator.stopAll();
     await Promise.allSettled(
       [...new Set([...stopped, ...starting])].map(async (threadId) => {

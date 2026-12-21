@@ -1076,6 +1076,38 @@ describe('AgentLifecycleManager', () => {
 
       expect(order).toEqual(['launched', 'stopped']);
     });
+
+    test('a shutdown interrupts a starting thread only once its start settled', async () => {
+      seedProjectThread();
+      const tooling = deferred();
+      let toolingStarted!: () => void;
+      const reachedTooling = new Promise<void>((r) => (toolingStarted = r));
+      const order: string[] = [];
+      mocks.launchInputs.loadTooling.mockImplementationOnce(async () => {
+        toolingStarted();
+        await tooling.promise;
+        order.push('start settled');
+        return { profile: { profile: null, env: {} }, tooling: {}, tools: DEFAULT_TOOLS };
+      });
+      mocks.eventRouter.interruptForShutdown.mockImplementation(async (threadId: string) => {
+        order.push(`interrupted ${threadId}`);
+      });
+      const manager = createManager();
+
+      const starting = manager.startAgent('thread-1', 'hello', '/tmp/repo');
+      await reachedTooling;
+      const stopping = manager.stopAllAgents();
+      await Promise.resolve();
+      await Promise.resolve();
+      // Still preparing: the interruption must not read the status yet.
+      expect(order).toEqual([]);
+      tooling.resolve();
+      await starting;
+      await stopping;
+
+      expect(order).toEqual(['start settled', 'interrupted thread-1']);
+      expect(mocks.orchestrator.startAgent).not.toHaveBeenCalled();
+    });
   });
 
   describe('stop / cleanup helpers', () => {

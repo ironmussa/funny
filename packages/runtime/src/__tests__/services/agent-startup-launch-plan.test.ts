@@ -335,6 +335,21 @@ describe('planSession', () => {
   });
 });
 
+describe('planSession — sparse checkout', () => {
+  test('a sparse worktree names its excluded paths and how to bring one back', () => {
+    const { systemPrefix } = planSession(inputs({ sparseExcluded: ['production/qa/', '*.mp4'] }));
+    expect(systemPrefix).toContain('[SPARSE CHECKOUT]');
+    expect(systemPrefix).toContain('- production/qa/');
+    expect(systemPrefix).toContain('- *.mp4');
+    expect(systemPrefix).toContain('git sparse-checkout add <path>');
+  });
+
+  test('a full checkout gets no block', () => {
+    expect(planSession(inputs({ sparseExcluded: [] })).systemPrefix).toBeUndefined();
+    expect(planSession(inputs({})).systemPrefix).toBeUndefined();
+  });
+});
+
 describe('planLaunch', () => {
   test('sends the recovered images before the request own', () => {
     const recovered = { type: 'image', id: 'recovered' };

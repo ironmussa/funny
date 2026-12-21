@@ -119,6 +119,8 @@ export interface LaunchInputs {
   secrets: readonly SecretValue[];
   /** The thread's live secret files (agent-secret-requests), listed in the system prefix. */
   secretFiles?: readonly SecretFileEntry[];
+  /** The paths a sparse worktree leaves off disk, named in the system prefix. */
+  sparseExcluded?: readonly string[];
   /** What `buildAgentEnv` computed (undefined without a user or values). */
   baseEnv: Record<string, string> | undefined;
   /** The factory's `GIT_CONFIG_*` variables, loaded only when `receivesFactoryGit`. */
@@ -175,10 +177,10 @@ export interface PlannedEnv {
 export function planSession(
   inputs: Pick<
     LaunchInputs,
-    'session' | 'thread' | 'tooling' | 'assetsDir' | 'secrets' | 'secretFiles'
+    'session' | 'thread' | 'tooling' | 'assetsDir' | 'secrets' | 'secretFiles' | 'sparseExcluded'
   >,
 ): PlannedSession {
-  const { session, thread, tooling, assetsDir, secrets, secretFiles } = inputs;
+  const { session, thread, tooling, assetsDir, secrets, secretFiles, sparseExcluded } = inputs;
   // The project instructions go in the first prompt only; a resumed session already has them.
   const prompt =
     session.projectSystemPrompt && !session.sessionId
@@ -195,6 +197,7 @@ export function planSession(
     secrets,
     secretFiles,
     toolPolicy: toolPolicyIdOf(thread),
+    sparseExcluded,
   });
   return { prompt, sessionId: session.sessionId, systemPrefix };
 }

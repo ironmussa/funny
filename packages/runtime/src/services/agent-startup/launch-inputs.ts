@@ -28,6 +28,7 @@ import { loadProjectSecrets } from './project-secrets.js';
 import { prepareReadOnlyStart, type ReadOnlyStart } from './read-only-fetch.js';
 import type { AgentTemplateResolution } from './resolve-agent-template.js';
 import { takeSecretFiles, type SecretFileEntry } from './secret-files.js';
+import { readSparseExcludedPaths } from './sparse-checkout.js';
 
 export interface LaunchToolingRequest {
   threadId: string;
@@ -70,6 +71,8 @@ export interface LaunchEnvironment {
   secretFiles: SecretFileEntry[];
   baseEnv: Record<string, string> | undefined;
   factoryGit: Record<string, string> | null;
+  /** The paths a sparse worktree leaves off disk; empty for a full checkout. */
+  sparseExcluded: string[];
 }
 
 /**
@@ -98,6 +101,7 @@ export interface LaunchInputsSources {
   }) => ReturnType<typeof takeSecretFiles>;
   grantArtifactCommand: typeof grantArtifactCommand;
   grantCodeTourCommand: typeof grantCodeTourCommand;
+  readSparseExcludedPaths: (cwd: string) => Promise<string[]>;
 }
 
 const DEFAULT_SOURCES: LaunchInputsSources = {
@@ -112,6 +116,7 @@ const DEFAULT_SOURCES: LaunchInputsSources = {
   takeSecretFiles: (input) => takeSecretFiles(input),
   grantArtifactCommand,
   grantCodeTourCommand,
+  readSparseExcludedPaths,
 };
 
 /** The `funny-artifact` variables of a thread that gets the command, else none. */
@@ -199,7 +204,18 @@ export function createLaunchInputsLoader(
       const factoryGit = receivesFactoryGit(thread, readOnly !== null)
         ? await sources.loadFactoryGitConfig()
         : null;
-      return { readOnly, secrets, secretFileValues, secretFiles, baseEnv, factoryGit };
+      // Only funny's worktrees are made sparse; a local thread's checkout is the user's.
+      const sparseExcluded =
+        thread?.mode === 'worktree' ? await sources.readSparseExcludedPaths(cwd) : [];
+      return {
+        readOnly,
+        secrets,
+        secretFileValues,
+        secretFiles,
+        baseEnv,
+        factoryGit,
+        sparseExcluded,
+      };
     },
   };
 }

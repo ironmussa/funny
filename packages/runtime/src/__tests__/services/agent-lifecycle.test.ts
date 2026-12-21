@@ -28,6 +28,7 @@ const noEnvironment: LaunchEnvironment = {
   secretFiles: [],
   baseEnv: undefined,
   factoryGit: null,
+  sparseExcluded: [],
 };
 
 /** A failed start is an `Err` carrying the cause, never a rejection (#230). */
@@ -547,6 +548,7 @@ describe('AgentLifecycleManager', () => {
         secretFiles: [],
         baseEnv: { GIT_AUTHOR_NAME: 'Ada' },
         factoryGit: null,
+        sparseExcluded: [],
       });
       const manager = createManager();
 
@@ -583,6 +585,7 @@ describe('AgentLifecycleManager', () => {
         secretFiles: [],
         baseEnv: undefined,
         factoryGit: null,
+        sparseExcluded: [],
       });
       mocks.launchInputs.loadEnvironment
         .mockResolvedValueOnce(environment([]))

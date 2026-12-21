@@ -48,6 +48,7 @@ function sources(overrides: Partial<LaunchInputsSources> = {}) {
     ),
     grantArtifactCommand: vi.fn(async () => ({ FUNNY_ARTIFACT: '/bin/funny-artifact' })),
     grantCodeTourCommand: vi.fn(async () => ({})),
+    readSparseExcludedPaths: vi.fn(async (_cwd: string) => ['production/qa/']),
     ...overrides,
   };
   return { fakes, loader: createLaunchInputsLoader(fakes as LaunchInputsSources) };
@@ -111,6 +112,7 @@ describe('loadEnvironment', () => {
         FUNNY_ARTIFACT: '/bin/funny-artifact',
       },
       factoryGit: null,
+      sparseExcluded: [],
     });
   });
 
@@ -219,5 +221,21 @@ describe('the funny-artifact command', () => {
       expect(fakes.grantArtifactCommand).not.toHaveBeenCalled();
       expect(loaded.baseEnv?.FUNNY_ARTIFACT).toBeUndefined();
     }
+  });
+
+  test("a worktree thread reads its checkout's sparse state, a local one does not", async () => {
+    const worktree = sources();
+    const loaded = await worktree.loader.loadEnvironment({
+      ...environmentRequest,
+      cwd: '/wt',
+      thread: thread({ mode: 'worktree', worktreePath: '/wt' }),
+    });
+    expect(worktree.fakes.readSparseExcludedPaths).toHaveBeenCalledWith('/wt');
+    expect(loaded.sparseExcluded).toEqual(['production/qa/']);
+
+    const local = sources();
+    const full = await local.loader.loadEnvironment({ ...environmentRequest, thread: thread() });
+    expect(local.fakes.readSparseExcludedPaths).not.toHaveBeenCalled();
+    expect(full.sparseExcluded).toEqual([]);
   });
 });

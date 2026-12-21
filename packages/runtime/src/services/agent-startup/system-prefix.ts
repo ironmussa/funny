@@ -2,6 +2,7 @@ import { secretNamesPromptBlock, type SecretValue } from '@funny/shared/project-
 import type { ToolPolicyId } from '@funny/shared/tool-policy';
 
 import type { SecretFileEntry } from './secret-files.js';
+import { sparseCheckoutPromptBlock } from './sparse-checkout.js';
 
 /** Wrap project-level instructions in the tag block the agent recognizes. */
 export function projectInstructionsBlock(projectSystemPrompt: string): string {
@@ -76,11 +77,13 @@ export function buildSystemPrefix(parts: {
   secretFiles?: readonly SecretFileEntry[];
   /** The thread's tool policy: an orchestrator is told how it works. */
   toolPolicy?: ToolPolicyId;
+  /** The paths a sparse worktree leaves off disk (worktree-sparse-checkout). */
+  sparseExcluded?: readonly string[];
 }): string | undefined {
   const { templateSystemPrompt, projectSystemPrompt, assetsDir, resumePrefix, secrets } = parts;
   const { secretFiles } = parts;
   // The policy's id as the caller resolved it (`toolPolicyIdOf`), not the thread's column.
-  const { toolPolicy } = parts;
+  const { toolPolicy, sparseExcluded } = parts;
   return (
     [
       templateSystemPrompt
@@ -91,6 +94,7 @@ export function buildSystemPrefix(parts: {
       assetsDir ? assetsBlock(assetsDir) : undefined,
       secrets ? secretNamesPromptBlock(secrets) : undefined,
       secretFiles ? secretFilesPromptBlock(secretFiles) : undefined,
+      sparseExcluded ? sparseCheckoutPromptBlock(sparseExcluded) : undefined,
       resumePrefix,
     ]
       .filter(Boolean)

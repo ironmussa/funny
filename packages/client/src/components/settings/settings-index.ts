@@ -800,7 +800,6 @@ export const SETTINGS_PAGE_KEYWORDS: Record<
     hooks: ['git hooks', 'pre-commit', 'lefthook'],
     automations: ['cron', 'schedule', 'automatizaciones'],
     pipelines: ['review', 'lint', 'tests'],
-    'archived-threads': ['archive', 'archivados'],
     factory: ['issue factory', 'fábrica'],
     security: ['secrets', 'env', 'environment variables', 'secretos'],
     collaborators: ['members', 'share', 'colaboradores'],

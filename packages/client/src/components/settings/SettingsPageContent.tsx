@@ -2,7 +2,6 @@ import { lazy, Suspense } from 'react';
 import { useTranslation } from 'react-i18next';
 
 import { AgentResourcesSettings } from '@/components/AgentResourcesSettings';
-import { ArchivedThreadsSettings } from '@/components/ArchivedThreadsSettings';
 import { AutomationSettings } from '@/components/AutomationSettings';
 import { GeneralSettings } from '@/components/GeneralSettings';
 import { McpServerSettings } from '@/components/McpServerSettings';
@@ -61,8 +60,6 @@ export function SettingsPageContent({ page, label }: Props) {
       return <AutomationSettings />;
     case 'pipelines':
       return <PipelineSettings />;
-    case 'archived-threads':
-      return <ArchivedThreadsSettings />;
     case 'factory':
       return <ProjectFactorySettings />;
     case 'security':

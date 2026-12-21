@@ -81,7 +81,7 @@ export const ProjectSettings: Story = {
   },
 };
 
-/** Global settings panel (no project selected). Shows archived-threads + admin items. */
+/** Global settings panel (no project selected). Shows the base + admin items. */
 export const GlobalSettings: Story = {
   render: () => {
     seedStores({ selectedProjectId: null, activeSettingsPage: 'general', role: 'admin' });

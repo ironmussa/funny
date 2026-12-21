@@ -8,7 +8,6 @@ import {
   FileJson2,
   Webhook,
   Timer,
-  Archive,
   Workflow,
   UserPlus,
   Cpu,
@@ -28,7 +27,6 @@ const baseSettingsItems = [
   { id: 'hooks', label: 'Hooks', icon: Webhook },
   { id: 'automations', label: 'Automations', icon: Timer },
   { id: 'pipelines', label: 'Pipelines', icon: Workflow },
-  { id: 'archived-threads', label: 'Archived Threads', icon: Archive },
 ] as const;
 
 /**
@@ -120,7 +118,6 @@ export const settingsLabelKeys: Record<SettingsItemId, string> = {
   hooks: 'hooks.title',
   automations: 'settings.automations',
   pipelines: 'settings.pipelines',
-  'archived-threads': 'settings.archivedThreads',
   factory: 'settings.factory',
   security: 'settings.security',
   collaborators: 'Collaborators',

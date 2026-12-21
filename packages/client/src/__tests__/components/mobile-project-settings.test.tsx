@@ -59,12 +59,9 @@ describe('ProjectSettingsView — list → detail → back', () => {
 
     await flushAsyncUpdates();
 
-    // The list shows multiple options (general, mcp-server, …). Archived
-    // Threads is now a per-project view (scoped to the active project), so it
-    // appears within project settings.
+    // The list shows multiple options (general, mcp-server, …).
     expect(screen.getByTestId('mobile-settings-nav-general')).toBeTruthy();
     expect(screen.getByTestId('mobile-settings-nav-mcp-server')).toBeTruthy();
-    expect(screen.getByTestId('mobile-settings-nav-archived-threads')).toBeTruthy();
 
     // Drill into MCP Server.
     fireEvent.click(screen.getByTestId('mobile-settings-nav-mcp-server'));

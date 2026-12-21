@@ -26,11 +26,9 @@ describe('Settings surfaces — admin-global pages live in Preferences', () => {
     expect(globalIds).not.toContain('team-members');
     expect(globalIds).not.toContain('collaborators');
 
-    // Per-project admin: Collaborators is the only access-management tab,
-    // and Archived Threads is a per-project tab (not a global view).
+    // Per-project admin: Collaborators is the only access-management tab.
     const projectAdmin = buildSettingsItems({ selectedProjectId: 'p1', isProjectAdmin: true });
     expect(projectAdmin.map((i) => i.id)).toContain('collaborators');
-    expect(projectAdmin.map((i) => i.id)).toContain('archived-threads');
   });
 
   it('every settings tab buildSettingsItems can show is a routable page (else it bounces to threads)', () => {

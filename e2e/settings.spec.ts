@@ -25,7 +25,6 @@ test.describe('8. Settings Panel', () => {
     await expect(page.getByTestId('settings-nav-worktrees')).toBeVisible();
     await expect(page.getByTestId('settings-nav-startup-commands')).toBeVisible();
     await expect(page.getByTestId('settings-nav-automations')).toBeVisible();
-    await expect(page.getByTestId('settings-nav-archived-threads')).toBeVisible();
   });
 
   test('8.1b Settings back button navigates away', async ({ authedPage: page }) => {
@@ -59,10 +58,6 @@ test.describe('8. Settings Panel', () => {
     // Navigate to Automations
     await page.getByTestId('settings-nav-automations').click();
     await expect(page).toHaveURL(/settings\/automations/);
-
-    // Navigate to Archived Threads
-    await page.getByTestId('settings-nav-archived-threads').click();
-    await expect(page).toHaveURL(/settings\/archived-threads/);
 
     // Back to General
     await page.getByTestId('settings-nav-general').click();

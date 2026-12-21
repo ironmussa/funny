@@ -2,7 +2,12 @@ import type { AgentProvider } from '@funny/shared';
 
 import type { RuntimeThreadRecord } from '../server-interfaces.js';
 import { isReadOnlyThread, offersBrowser, offersProjectMcp } from '../thread-context.js';
-import { withBrowserMcpServer, withDesktopMcpServer, withWatchMcpServer } from './agent-profile.js';
+import {
+  withBrowserMcpServer,
+  withDesktopMcpServer,
+  withDeviceMcpServer,
+  withWatchMcpServer,
+} from './agent-profile.js';
 import { loadProjectMcpServers, type AgentMcpServers } from './load-mcp-servers.js';
 import { resolveAgentTemplate, type AgentTemplateResolution } from './resolve-agent-template.js';
 
@@ -58,8 +63,9 @@ export async function resolveAgentTooling(input: {
         thread ? isReadOnlyThread(thread) : false,
       )
     : withWatch;
+  const withDesktop = await withDesktopMcpServer(threadId, thread, withBrowser);
   return {
     ...template,
-    mcpServers: await withDesktopMcpServer(threadId, thread, withBrowser),
+    mcpServers: await withDeviceMcpServer(threadId, thread, withDesktop, input.cwd),
   };
 }

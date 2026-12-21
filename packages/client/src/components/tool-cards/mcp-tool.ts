@@ -37,6 +37,7 @@ const SERVER_NAMES = new Map<string, string>(
     funny: 'funny',
     funny_browser: 'Browser',
     funny_desktop: 'Desktop',
+    funny_device: 'Device',
     cua_repl: 'REPL',
     'coplay-mcp': 'Coplay',
   } satisfies Record<string, string>),

@@ -148,6 +148,37 @@ export async function withDesktopMcpServer(
 }
 
 /**
+ * Add the `funny_device` server (Android emulators and connected physical
+ * devices via adb) when `adb` is installed on the runner and the thread is
+ * allowed to use local host devices (same gate as desktop tools). Kill switch:
+ * `FUNNY_DEVICE_TOOLS=0`.
+ */
+export async function withDeviceMcpServer(
+  threadId: string,
+  thread: RuntimeThreadRecord | undefined,
+  mcpServers: AgentMcpServers | undefined,
+  cwd?: string,
+): Promise<AgentMcpServers | undefined> {
+  const userId = thread?.userId;
+  if (!userId) return mcpServers;
+  const { canUseDesktop, offersDesktop, tmpAssetsPathFor } = await import('../thread-context.js');
+  if (!canUseDesktop(thread) || !offersDesktop(thread)) return mcpServers;
+  const { canOfferDeviceTools } = await import('../device-automation/device-adb.js');
+  if (!canOfferDeviceTools()) return mcpServers;
+  const { DEVICE_MCP_SERVER } = await import('../device-automation/device-mcp-server.js');
+  const { grantAgentMcpHttp } = await import('../agent-mcp-http.js');
+  return {
+    ...(mcpServers ?? {}),
+    [DEVICE_MCP_SERVER.name]: grantAgentMcpHttp(DEVICE_MCP_SERVER, {
+      threadId,
+      userId,
+      assetsDir: tmpAssetsPathFor(userId),
+      cwd,
+    }),
+  };
+}
+
+/**
  * Inject the `funny_browser` server (agent browser tools over the thread's
  * browser session). Every agent gets the same loopback HTTP server, whatever
  * its provider. Kill switch: `FUNNY_BROWSER_TOOLS=0`.

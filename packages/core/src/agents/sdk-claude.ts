@@ -75,6 +75,7 @@ const dlog = createDebugLogger('sdk');
 const PERMISSION_GATED_MCP_SERVERS: ReadonlySet<string> = new Set([
   'funny_browser',
   'funny_desktop',
+  'funny_device',
 ]);
 
 /** `mcp__<server>__*` allow-list entries for every server that is not permission-gated. */

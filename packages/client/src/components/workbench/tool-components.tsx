@@ -44,6 +44,7 @@ const TOOL_COMPONENTS: Readonly<Record<Exclude<ToolId, 'tests' | 'terminal'>, To
     import('@/components/browser-panel/BrowserPanel').then((m) => ({ default: m.BrowserPanel })),
   ),
   desktop: lazy(() => import('@/components/DesktopPane').then((m) => ({ default: m.DesktopPane }))),
+  device: lazy(() => import('@/components/DevicePane').then((m) => ({ default: m.DevicePane }))),
   comments: lazy(() =>
     import('@/components/CommentsPane').then((m) => ({ default: m.CommentsPane })),
   ),

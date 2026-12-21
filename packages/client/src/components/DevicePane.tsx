@@ -1,0 +1,586 @@
+import {
+  ArrowLeft,
+  Circle,
+  Pause,
+  Play,
+  Power,
+  RefreshCw,
+  ScrollText,
+  Smartphone,
+  Square,
+  Trash2,
+  Volume1,
+  Volume2,
+} from 'lucide-react';
+import {
+  type KeyboardEvent,
+  type PointerEvent,
+  useCallback,
+  useEffect,
+  useRef,
+  useState,
+} from 'react';
+import { useTranslation } from 'react-i18next';
+
+import { Button } from '@/components/ui/button';
+import { EmptyState } from '@/components/ui/empty-state';
+import { LoadingState } from '@/components/ui/loading-state';
+import { ScrollArea } from '@/components/ui/scroll-area';
+import {
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from '@/components/ui/select';
+import { toast } from '@/components/ui/toast';
+import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip';
+import { type ConnectedDeviceDTO, deviceApi, type DeviceStatusDTO } from '@/lib/api/device';
+import { cn } from '@/lib/utils';
+
+const STREAM_INTERVAL_MS = 600;
+const SWIPE_THRESHOLD_PX = 12;
+
+interface Point {
+  x: number;
+  y: number;
+}
+
+function mapPointerToDevice(
+  event: PointerEvent<HTMLImageElement>,
+  img: HTMLImageElement,
+): Point | null {
+  if (!img.naturalWidth || !img.naturalHeight) return null;
+  const rect = img.getBoundingClientRect();
+  if (!rect.width || !rect.height) return null;
+  const rx = Math.max(0, Math.min(1, (event.clientX - rect.left) / rect.width));
+  const ry = Math.max(0, Math.min(1, (event.clientY - rect.top) / rect.height));
+  return {
+    x: Math.round(rx * img.naturalWidth),
+    y: Math.round(ry * img.naturalHeight),
+  };
+}
+
+function deviceLabel(device: ConnectedDeviceDTO): string {
+  const name = device.model || device.device || device.serial;
+  return device.isEmulator ? `${name} (${device.serial})` : `${name} · USB`;
+}
+
+function useDeviceStatus() {
+  const [status, setStatus] = useState<DeviceStatusDTO | null>(null);
+  const [loading, setLoading] = useState(true);
+  const [selectedSerial, setSelectedSerial] = useState<string | null>(null);
+
+  const applyStatus = useCallback((value: DeviceStatusDTO) => {
+    setStatus(value);
+    const online = value.devices.filter((d) => d.state === 'device');
+    setSelectedSerial((prev) => {
+      if (prev && online.some((d) => d.serial === prev)) return prev;
+      return online[0]?.serial ?? null;
+    });
+  }, []);
+
+  const refresh = useCallback(async () => {
+    const res = await deviceApi.status();
+    if (res.isOk()) applyStatus(res.value);
+    else toast.error(`Failed to check Android devices: ${res.error.message}`);
+    setLoading(false);
+  }, [applyStatus]);
+
+  useEffect(() => {
+    const controller = new AbortController();
+    void deviceApi.status(controller.signal).then((res) => {
+      if (controller.signal.aborted) return;
+      if (res.isOk()) applyStatus(res.value);
+      else if (res.error.message !== 'Request aborted') {
+        toast.error(`Failed to check Android devices: ${res.error.message}`);
+      }
+      setLoading(false);
+    });
+    return () => controller.abort();
+  }, [applyStatus]);
+
+  return { status, loading, selectedSerial, setSelectedSerial, refresh };
+}
+
+function DeviceScreen({
+  serial,
+  live,
+  frameNonce,
+  onBumpFrame,
+}: {
+  serial: string;
+  live: boolean;
+  frameNonce: number;
+  onBumpFrame: () => void;
+}) {
+  const { t } = useTranslation();
+  const imgRef = useRef<HTMLImageElement>(null);
+  const dragStartRef = useRef<{
+    clientX: number;
+    clientY: number;
+    device: Point;
+    at: number;
+  } | null>(null);
+  const inFlightRef = useRef(false);
+
+  // Poll frames sequentially: next tick starts only after the previous image finishes loading.
+  useEffect(() => {
+    if (!live) return;
+    const id = window.setInterval(() => {
+      if (document.hidden || inFlightRef.current) return;
+      inFlightRef.current = true;
+      onBumpFrame();
+    }, STREAM_INTERVAL_MS);
+    return () => window.clearInterval(id);
+  }, [live, onBumpFrame]);
+
+  const sendInput = useCallback(
+    async (body: Parameters<typeof deviceApi.input>[0]) => {
+      const res = await deviceApi.input(body);
+      if (res.isErr()) {
+        toast.error(res.error.message);
+        return;
+      }
+      window.setTimeout(onBumpFrame, 120);
+    },
+    [onBumpFrame],
+  );
+
+  const handlePointerDown = (event: PointerEvent<HTMLImageElement>) => {
+    const img = imgRef.current;
+    if (!img) return;
+    const pt = mapPointerToDevice(event, img);
+    if (!pt) return;
+    dragStartRef.current = {
+      clientX: event.clientX,
+      clientY: event.clientY,
+      device: pt,
+      at: Date.now(),
+    };
+  };
+
+  const handlePointerUp = (event: PointerEvent<HTMLImageElement>) => {
+    const start = dragStartRef.current;
+    const img = imgRef.current;
+    dragStartRef.current = null;
+    if (!start || !img) return;
+    const end = mapPointerToDevice(event, img);
+    if (!end) return;
+    const dist = Math.hypot(event.clientX - start.clientX, event.clientY - start.clientY);
+    if (dist >= SWIPE_THRESHOLD_PX) {
+      const durationMs = Math.max(120, Math.min(1_500, Date.now() - start.at));
+      void sendInput({
+        serial,
+        action: 'swipe',
+        x: start.device.x,
+        y: start.device.y,
+        toX: end.x,
+        toY: end.y,
+        durationMs,
+      });
+    } else {
+      void sendInput({ serial, action: 'tap', x: end.x, y: end.y });
+    }
+  };
+
+  const handleKeyDown = (event: KeyboardEvent<HTMLDivElement>) => {
+    if (event.metaKey || event.ctrlKey || event.altKey) return;
+    if (event.key === 'Enter') {
+      event.preventDefault();
+      void sendInput({ serial, action: 'key', key: 'enter' });
+    } else if (event.key === 'Backspace') {
+      event.preventDefault();
+      void sendInput({ serial, action: 'key', key: 'delete' });
+    } else if (event.key === 'Escape') {
+      event.preventDefault();
+      void sendInput({ serial, action: 'key', key: 'back' });
+    } else if (event.key.length === 1) {
+      event.preventDefault();
+      void sendInput({ serial, action: 'type', text: event.key });
+    }
+  };
+
+  const hardwareButtons: Array<{ key: string; label: string; icon: typeof ArrowLeft }> = [
+    { key: 'back', label: t('devicePanel.back', 'Back'), icon: ArrowLeft },
+    { key: 'home', label: t('devicePanel.home', 'Home'), icon: Circle },
+    { key: 'recents', label: t('devicePanel.recents', 'Recents'), icon: Square },
+    { key: 'volume_down', label: t('devicePanel.volDown', 'Volume down'), icon: Volume1 },
+    { key: 'volume_up', label: t('devicePanel.volUp', 'Volume up'), icon: Volume2 },
+    { key: 'power', label: t('devicePanel.power', 'Power'), icon: Power },
+  ];
+
+  return (
+    <div
+      className="flex min-h-0 flex-1 flex-col outline-hidden"
+      tabIndex={0}
+      onKeyDown={handleKeyDown}
+      data-testid="device-screen-container"
+    >
+      <div className="bg-muted/30 flex min-h-0 flex-1 items-center justify-center overflow-hidden p-2">
+        <img
+          ref={imgRef}
+          src={deviceApi.screenUrl(serial, frameNonce)}
+          alt={`Android device ${serial}`}
+          draggable={false}
+          onLoad={() => {
+            inFlightRef.current = false;
+          }}
+          onError={() => {
+            inFlightRef.current = false;
+          }}
+          onPointerDown={handlePointerDown}
+          onPointerUp={handlePointerUp}
+          className="border-border max-h-full max-w-full cursor-pointer rounded-md border object-contain select-none"
+          data-testid="device-screen-img"
+        />
+      </div>
+      <div
+        className="border-border flex shrink-0 items-center justify-center gap-1 border-t px-2 py-1.5"
+        data-testid="device-hardware-bar"
+      >
+        {hardwareButtons.map(({ key, label, icon: Icon }) => (
+          <Tooltip key={key}>
+            <TooltipTrigger asChild>
+              <Button
+                variant="ghost"
+                size="icon-xs"
+                onClick={() => void sendInput({ serial, action: 'key', key })}
+                aria-label={label}
+                data-testid={`device-key-${key}`}
+              >
+                <Icon className="icon-xs" />
+              </Button>
+            </TooltipTrigger>
+            <TooltipContent side="top">{label}</TooltipContent>
+          </Tooltip>
+        ))}
+      </div>
+    </div>
+  );
+}
+
+function DeviceLogcatPanel({ serial }: { serial: string }) {
+  const { t } = useTranslation();
+  const [logs, setLogs] = useState('');
+  const [level, setLevel] = useState('W');
+  const [loading, setLoading] = useState(false);
+
+  const loadLogs = useCallback(async () => {
+    setLoading(true);
+    const res = await deviceApi.logs(serial, {
+      lines: 150,
+      level: level === 'ALL' ? undefined : level,
+    });
+    if (res.isOk()) setLogs(res.value.logs);
+    else toast.error(res.error.message);
+    setLoading(false);
+  }, [serial, level]);
+
+  useEffect(() => {
+    const controller = new AbortController();
+    void deviceApi
+      .logs(serial, { lines: 150, level: level === 'ALL' ? undefined : level }, controller.signal)
+      .then((res) => {
+        if (controller.signal.aborted) return;
+        if (res.isOk()) setLogs(res.value.logs);
+        else if (res.error.message !== 'Request aborted') toast.error(res.error.message);
+      });
+    return () => controller.abort();
+  }, [serial, level]);
+
+  const handleClear = async () => {
+    const res = await deviceApi.logs(serial, { clear: true });
+    if (res.isOk()) setLogs('');
+    else toast.error(res.error.message);
+  };
+
+  return (
+    <div
+      className="border-border flex h-48 shrink-0 flex-col border-t"
+      data-testid="device-logcat-panel"
+    >
+      <div className="border-border flex shrink-0 items-center gap-1.5 border-b px-2 py-1">
+        <span className="text-muted-foreground text-xs font-medium">Logcat</span>
+        <Select value={level} onValueChange={setLevel}>
+          <SelectTrigger className="h-6 w-20" data-testid="device-logcat-level">
+            <SelectValue />
+          </SelectTrigger>
+          <SelectContent>
+            <SelectItem value="ALL">All</SelectItem>
+            <SelectItem value="I">Info+</SelectItem>
+            <SelectItem value="W">Warn+</SelectItem>
+            <SelectItem value="E">Error+</SelectItem>
+          </SelectContent>
+        </Select>
+        <div className="ml-auto flex items-center gap-1">
+          <Button
+            variant="ghost"
+            size="icon-xs"
+            onClick={() => void loadLogs()}
+            disabled={loading}
+            aria-label={t('common.refresh', 'Refresh')}
+          >
+            <RefreshCw className={cn('icon-xs', loading && 'animate-spin')} />
+          </Button>
+          <Button
+            variant="ghost"
+            size="icon-xs"
+            onClick={() => void handleClear()}
+            aria-label={t('devicePanel.clearLogs', 'Clear logcat')}
+          >
+            <Trash2 className="icon-xs" />
+          </Button>
+        </div>
+      </div>
+      <ScrollArea className="min-h-0 flex-1">
+        <pre className="text-muted-foreground text-compact p-2 font-mono leading-snug whitespace-pre-wrap">
+          {logs || t('devicePanel.noLogs', '(no logs)')}
+        </pre>
+      </ScrollArea>
+    </div>
+  );
+}
+
+function AvdLauncherList({
+  avds,
+  startingAvd,
+  onStart,
+}: {
+  avds: readonly string[];
+  startingAvd: string | null;
+  onStart: (avd: string) => void;
+}) {
+  const { t } = useTranslation();
+  if (avds.length === 0) {
+    return (
+      <EmptyState
+        icon={Smartphone}
+        fill
+        title={t('devicePanel.noDevicesTitle', 'No Android devices connected')}
+        description={t(
+          'devicePanel.noDevicesDesc',
+          'Connect a phone with USB Debugging or create an AVD in Android Studio Device Manager.',
+        )}
+        testId="device-pane-empty"
+      />
+    );
+  }
+  return (
+    <div
+      className="flex flex-1 flex-col items-center justify-center gap-3 p-4"
+      data-testid="device-avd-list"
+    >
+      <Smartphone className="text-muted-foreground size-8 opacity-40" />
+      <p className="text-muted-foreground text-xs">
+        {t('devicePanel.pickAvd', 'Start an Android Virtual Device or connect a physical phone')}
+      </p>
+      <div className="flex w-full max-w-xs flex-col gap-1.5">
+        {avds.map((avd) => (
+          <div
+            key={avd}
+            className="border-border flex items-center justify-between rounded-md border px-2.5 py-1.5"
+          >
+            <span className="truncate font-mono text-xs">{avd}</span>
+            <Button
+              variant="secondary"
+              size="xs"
+              onClick={() => onStart(avd)}
+              disabled={startingAvd !== null}
+              data-testid={`device-start-avd-${avd}`}
+            >
+              <Play className="icon-xs" />
+              {startingAvd === avd
+                ? t('devicePanel.starting', 'Starting…')
+                : t('devicePanel.start', 'Start')}
+            </Button>
+          </div>
+        ))}
+      </div>
+    </div>
+  );
+}
+
+function DeviceToolbar({
+  onlineDevices,
+  selectedSerial,
+  activeDevice,
+  live,
+  showLogs,
+  onSelectSerial,
+  onRefresh,
+  onToggleLive,
+  onToggleLogs,
+  onStop,
+}: {
+  onlineDevices: readonly ConnectedDeviceDTO[];
+  selectedSerial: string | null;
+  activeDevice: ConnectedDeviceDTO | null;
+  live: boolean;
+  showLogs: boolean;
+  onSelectSerial: (serial: string) => void;
+  onRefresh: () => void;
+  onToggleLive: () => void;
+  onToggleLogs: () => void;
+  onStop: () => void;
+}) {
+  const { t } = useTranslation();
+  return (
+    <div className="border-border flex shrink-0 items-center gap-1.5 border-b px-2 py-1.5">
+      {onlineDevices.length > 0 ? (
+        <Select value={selectedSerial ?? ''} onValueChange={onSelectSerial}>
+          <SelectTrigger className="h-7 min-w-0 flex-1" data-testid="device-select">
+            <SelectValue placeholder={t('devicePanel.selectDevice', 'Select device')} />
+          </SelectTrigger>
+          <SelectContent>
+            {onlineDevices.map((d) => (
+              <SelectItem key={d.serial} value={d.serial}>
+                {deviceLabel(d)}
+              </SelectItem>
+            ))}
+          </SelectContent>
+        </Select>
+      ) : (
+        <span className="text-muted-foreground flex-1 truncate text-xs">
+          {t('devicePanel.title', 'Android Device')}
+        </span>
+      )}
+      <Button
+        variant="ghost"
+        size="icon-xs"
+        onClick={onRefresh}
+        aria-label={t('common.refresh', 'Refresh')}
+        data-testid="device-refresh-btn"
+      >
+        <RefreshCw className="icon-xs" />
+      </Button>
+      {activeDevice && (
+        <>
+          <Button
+            variant="ghost"
+            size="icon-xs"
+            onClick={onToggleLive}
+            aria-label={live ? 'Pause stream' : 'Resume stream'}
+            data-testid="device-live-toggle"
+          >
+            {live ? <Pause className="icon-xs" /> : <Play className="icon-xs" />}
+          </Button>
+          <Button
+            variant={showLogs ? 'secondary' : 'ghost'}
+            size="icon-xs"
+            onClick={onToggleLogs}
+            aria-label="Toggle logcat"
+            data-testid="device-logcat-toggle"
+          >
+            <ScrollText className="icon-xs" />
+          </Button>
+          {activeDevice.isEmulator && (
+            <Button
+              variant="ghost-destructive"
+              size="icon-xs"
+              onClick={onStop}
+              aria-label="Stop emulator"
+              data-testid="device-stop-btn"
+            >
+              <Square className="icon-xs" />
+            </Button>
+          )}
+        </>
+      )}
+    </div>
+  );
+}
+
+/**
+ * The Device workbench panel: live interactive Android emulator / physical
+ * device screen (tap, swipe, keyboard, hardware buttons), AVD start/stop, and
+ * collapsible `adb logcat` viewer.
+ */
+export function DevicePane() {
+  const { t } = useTranslation();
+  const { status, loading, selectedSerial, setSelectedSerial, refresh } = useDeviceStatus();
+  const [live, setLive] = useState(true);
+  const [frameNonce, setFrameNonce] = useState(0);
+  const [showLogs, setShowLogs] = useState(false);
+  const [startingAvd, setStartingAvd] = useState<string | null>(null);
+
+  const bumpFrame = useCallback(() => setFrameNonce((n) => n + 1), []);
+
+  const handleStartAvd = async (avd: string) => {
+    setStartingAvd(avd);
+    const res = await deviceApi.start(avd);
+    if (res.isErr()) {
+      toast.error(res.error.message);
+      setStartingAvd(null);
+      return;
+    }
+    toast.success(`Starting emulator ${avd}…`);
+    window.setTimeout(() => {
+      void refresh();
+      setStartingAvd(null);
+    }, 4_000);
+  };
+
+  const handleStop = async () => {
+    if (!selectedSerial) return;
+    const res = await deviceApi.stop(selectedSerial);
+    if (res.isErr()) {
+      toast.error(res.error.message);
+      return;
+    }
+    toast.success(`Stopped ${selectedSerial}`);
+    void refresh();
+  };
+
+  if (loading) {
+    return <LoadingState label={t('devicePanel.loading', 'Checking Android devices…')} />;
+  }
+
+  if (!status?.available) {
+    return (
+      <EmptyState
+        icon={Smartphone}
+        fill
+        title={t('devicePanel.adbMissingTitle', 'Android SDK tools not found')}
+        description={t(
+          'devicePanel.adbMissingDesc',
+          'Install Android SDK Platform-Tools (adb) and set ANDROID_HOME on the runner.',
+        )}
+        testId="device-pane-unavailable"
+      />
+    );
+  }
+
+  const onlineDevices = status.devices.filter((d) => d.state === 'device');
+  const activeDevice = onlineDevices.find((d) => d.serial === selectedSerial) ?? null;
+
+  return (
+    <div className="flex h-full min-h-0 flex-col" data-testid="device-pane">
+      <DeviceToolbar
+        onlineDevices={onlineDevices}
+        selectedSerial={selectedSerial}
+        activeDevice={activeDevice}
+        live={live}
+        showLogs={showLogs}
+        onSelectSerial={setSelectedSerial}
+        onRefresh={() => void refresh()}
+        onToggleLive={() => setLive((v) => !v)}
+        onToggleLogs={() => setShowLogs((v) => !v)}
+        onStop={() => void handleStop()}
+      />
+      {activeDevice ? (
+        <>
+          <DeviceScreen
+            serial={activeDevice.serial}
+            live={live}
+            frameNonce={frameNonce}
+            onBumpFrame={bumpFrame}
+          />
+          {showLogs && <DeviceLogcatPanel serial={activeDevice.serial} />}
+        </>
+      ) : (
+        <AvdLauncherList avds={status.avds} startingAvd={startingAvd} onStart={handleStartAvd} />
+      )}
+    </div>
+  );
+}

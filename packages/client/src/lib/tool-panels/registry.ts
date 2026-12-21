@@ -15,6 +15,7 @@ import {
   Monitor,
   PlayCircle,
   Route,
+  Smartphone,
   Terminal,
 } from 'lucide-react';
 
@@ -314,6 +315,7 @@ export type ToolId =
   | 'files'
   | 'browser'
   | 'desktop'
+  | 'device'
   | 'comments'
   | 'activity'
   | 'lanes'
@@ -502,6 +504,18 @@ export const TOOLS: readonly ToolDef[] = [
     urlParams: ['desktop'],
     defaultArea: 'right',
     isAvailable: (ctx) => ctx.hasThread,
+  },
+  {
+    id: 'device',
+    group: 'workspace',
+    icon: Smartphone,
+    titleKey: 'workbench.tools.device',
+    titleFallback: 'Device',
+    keywords: ['android', 'emulator', 'mobile', 'phone', 'adb'],
+    instances: 'singleton',
+    urlParams: ['device'],
+    defaultArea: 'right',
+    isAvailable: (ctx) => ctx.hasThread || !!ctx.projectId,
   },
   {
     id: 'terminal',

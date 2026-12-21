@@ -43,6 +43,12 @@ mock.module('../../services/desktop-automation/desktop-mcp-server.js', () => ({
 mock.module('../../services/desktop-automation/desktop-availability.js', () => ({
   canOfferDesktopTools: () => true,
 }));
+mock.module('../../services/device-automation/device-mcp-server.js', () => ({
+  DEVICE_MCP_SERVER: { name: 'funny_device' },
+}));
+mock.module('../../services/device-automation/device-adb.js', () => ({
+  canOfferDeviceTools: () => true,
+}));
 mock.module('../../services/service-registry.js', () => ({
   getServices: () => ({
     profile: { getProfile: async () => ({ desktopToolsEnabled: true }) },
@@ -127,6 +133,7 @@ describe.each([
       'funny',
       'funny_browser',
       'funny_desktop',
+      'funny_device',
       'project-server',
     ]);
   });

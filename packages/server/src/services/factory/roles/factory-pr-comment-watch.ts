@@ -334,6 +334,10 @@ async function sendChanges(
       `Reviewers asked for changes, but GitHub's auto-merge could not be turned off first: ${cancelled.error}`,
     );
   }
+  // GitHub merged the pull request after this tick read it open: a turn on the
+  // merged branch would be undone by nothing, so its comments are dropped as
+  // for any merged pull request.
+  if (cancelled.value === 'merged') return dropUnhandled(deps.comments, { runId: run.id });
   const head = await deps.github.head(prNumber);
   const sentAt = new Date(ctx.now()).toISOString();
   const sent = await deps.implementer.send(

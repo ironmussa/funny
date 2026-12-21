@@ -163,8 +163,9 @@ export interface PrCommentDeps {
     /**
      * Turn off GitHub's auto-merge (and leave the merge queue): the head the
      * implementer pushes for the changes is reviewed before anything merges it.
+     * `merged` when GitHub merged the pull request first: nothing may be sent.
      */
-    cancelAutoMerge(prNumber: number): Promise<Result<void, string>>;
+    cancelAutoMerge(prNumber: number): Promise<Result<'off' | 'merged', string>>;
   };
   implementer: {
     /** Send a follow-up to the implementing thread as the enabler. */

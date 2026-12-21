@@ -24,6 +24,7 @@ import { resolveThreadCwd } from '../thread-context.js';
 import * as tm from '../thread-manager.js';
 import { wsBroker } from '../ws-broker.js';
 import { ThreadServiceError, toThreadServiceError } from './helpers.js';
+import { admitTurn } from './rewind-claims.js';
 
 // ── Approve / Deny Tool ─────────────────────────────────────────
 
@@ -93,11 +94,15 @@ async function approveToolCallImpl(params: ApproveToolParams): Promise<void> {
   if (answering.has(params.threadId)) {
     throw new ThreadServiceError('This approval is already being answered', 409);
   }
+  // Held through the restart's preparation and start, like a send: a rewind
+  // must not clear the session or the status of the run it starts.
+  const release = admitTurn(params.threadId);
   answering.add(params.threadId);
   try {
     await answerToolApproval(params);
   } finally {
     answering.delete(params.threadId);
+    release();
   }
 }
 

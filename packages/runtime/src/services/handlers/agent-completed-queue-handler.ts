@@ -70,6 +70,18 @@ async function drainCwd(thread: Thread, ctx: Ctx): Promise<string | null> {
   return null;
 }
 
+/** A turn opened while the drain prepared: the message goes back on the queue. */
+class TurnAlreadyOpen extends Error {
+  constructor(threadId: string) {
+    super(`a turn of thread ${threadId} opened while the queue drained`);
+  }
+}
+
+/** A message from another thread, saved as written by it. */
+function savedAs(threadId: string, next: Queued, author: string) {
+  return { threadId, role: 'user' as const, content: next.content, author };
+}
+
 /**
  * Start the agent with a dequeued message. A message from another thread
  * (thread-to-thread-messages) is saved as written by that thread, and the agent
@@ -81,16 +93,13 @@ async function startQueued(thread: Thread, next: Queued, cwd: string, ctx: Ctx):
   const permissionMode = next.permissionMode || thread.permissionMode || DEFAULT_PERMISSION_MODE;
   const fromThread = queuedThreadMessage(next.threadMessage);
   const author = fromThread ? deliveryAuthor(fromThread) : undefined;
-  if (author) {
-    await ctx.insertMessage({
-      threadId,
-      role: 'user',
-      content: next.content,
-      author,
-      model,
-      permissionMode,
-    });
-  }
+  // A direct send may have started a turn while the drain read the thread, its
+  // project and the queue: a second start would reset that turn's run state.
+  if (ctx.isTurnOpen(threadId)) throw new TurnAlreadyOpen(threadId);
+  if (author)
+    await ctx.insertMessage({ ...savedAs(threadId, next, author), model, permissionMode });
+  // Checked again with no await before `startAgent`, which takes the turn at once.
+  if (ctx.isTurnOpen(threadId)) throw new TurnAlreadyOpen(threadId);
   startTurnChain(threadId, fromThread);
   // skipMessageInsert: false — when sendMessage decided to queue, it
   // intentionally did NOT persist the user message to the messages
@@ -113,9 +122,21 @@ async function startQueued(thread: Thread, next: Queued, cwd: string, ctx: Ctx):
   // A failed start must re-enqueue the message, not report it sent.
   if (started.isErr()) throw new Error(started.error.message);
 
-  // Emit queue update with the dequeued message content so the client
-  // can inject the user message into the thread (optimistic rendering
-  // is skipped for queued messages to avoid showing them prematurely)
+  await emitDequeued(thread, next, author, ctx);
+}
+
+/**
+ * Tell the user's browsers the message left the queue, with its content: the
+ * client injects it into the thread (optimistic rendering is skipped for queued
+ * messages to avoid showing them prematurely).
+ */
+async function emitDequeued(
+  thread: Thread,
+  next: Queued,
+  author: string | undefined,
+  ctx: Ctx,
+): Promise<void> {
+  const threadId = thread.id;
   const queueEvent = {
     type: 'thread:queue_update' as const,
     threadId,

@@ -92,6 +92,7 @@ function makeCtx(overrides: Partial<HandlerServiceContext> = {}): HandlerService
     queueCount: vi.fn(async () => 0),
     peekMessage: vi.fn(async () => null),
     hasRunningJob: vi.fn(async () => false),
+    isTurnOpen: vi.fn(() => false),
     startAgent: vi.fn(() => okAsync(undefined)),
     emitToUser: vi.fn(),
     broadcast: vi.fn(),

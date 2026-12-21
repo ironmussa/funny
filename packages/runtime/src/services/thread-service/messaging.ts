@@ -60,7 +60,7 @@ import {
   releaseStagedUploadsOnSuccess,
   withStagedUploads,
 } from './helpers.js';
-import { refuseWhileRewinding } from './rewind-claims.js';
+import { admitTurn } from './rewind-claims.js';
 import {
   executeShellEscape,
   extractShellEscapeCommand,
@@ -129,7 +129,7 @@ export interface SendMessageResult {
 export function sendMessage(
   params: SendMessageParams,
 ): ResultAsync<SendMessageResult, ThreadServiceError> {
-  return ResultAsync.fromPromise(sendMessageImpl(params), toThreadServiceError).map(
+  return ResultAsync.fromPromise(sendAdmittedMessage(params), toThreadServiceError).map(
     releaseStagedUploadsOnSuccess(params),
   );
 }
@@ -147,6 +147,17 @@ function requireCheckout(thread: SendThread): void {
   }
 }
 
+async function sendAdmittedMessage(rawParams: SendMessageParams): Promise<SendMessageResult> {
+  // Held until the message is saved and the agent started: a rewind cannot
+  // delete the one or clear the session of the other in between.
+  const release = admitTurn(rawParams.threadId);
+  try {
+    return await sendMessageImpl(rawParams);
+  } finally {
+    release();
+  }
+}
+
 async function sendMessageImpl(rawParams: SendMessageParams): Promise<SendMessageResult> {
   // Read the thread fresh: the server may have just changed it (a sandbox thread
   // leaves `setting_up` right before its first message), and a stale copy would
@@ -154,7 +165,6 @@ async function sendMessageImpl(rawParams: SendMessageParams): Promise<SendMessag
   invalidateThreadCache(rawParams.threadId);
   const thread = await tm.getThread(rawParams.threadId);
   if (!thread) throw new ThreadServiceError('Thread not found', 404);
-  refuseWhileRewinding(rawParams.threadId);
 
   log.info('sendMessage called', {
     namespace: 'thread-service',

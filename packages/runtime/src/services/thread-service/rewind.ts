@@ -38,7 +38,7 @@ import { canDoGitOps } from '../thread-context.js';
 import * as tm from '../thread-manager.js';
 import { forkThread } from './fork.js';
 import { ThreadServiceError } from './helpers.js';
-import { claimRewind, releaseRewind } from './rewind-claims.js';
+import { claimRewind, isPreparingTurn, releaseRewind } from './rewind-claims.js';
 
 /** Messages read around a rewind anchor: enough to hold it wherever it sits in the window. */
 const ANCHOR_WINDOW = 21;
@@ -182,8 +182,12 @@ export function rewindCode(
 }
 
 async function rewindCodeImpl(params: RewindCodeParams): Promise<RewindCodeResult> {
-  // Claimed before the first await, so a follow-up arriving at any point of
-  // the rewind is refused (`isRewinding` in sendMessage).
+  // Claimed before the first await, so a follow-up or an approval arriving at
+  // any point of the rewind is refused (`admitTurn`), and refused while one of
+  // them is still preparing its turn.
+  if (isPreparingTurn(params.threadId)) {
+    throw new ThreadServiceError('A message is being sent to this thread; rewind after it', 409);
+  }
   if (!claimRewind(params.threadId)) {
     throw new ThreadServiceError('This thread is already being rewound', 409);
   }

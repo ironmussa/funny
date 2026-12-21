@@ -52,6 +52,7 @@ import { getServices } from './service-registry.js';
 import { tmpAssetsPathFor } from './thread-context.js';
 import { threadEventBus } from './thread-event-bus.js';
 import { transitionStatus } from './thread-status-machine.js';
+import { isWorktreeBeingRemoved } from './worktree-reservations.js';
 
 type StartProject = Awaited<ReturnType<ReturnType<typeof getServices>['projects']['getProject']>>;
 
@@ -353,6 +354,11 @@ export class AgentLifecycleManager {
 
   private async startAgentImpl(req: StartRequest): Promise<void> {
     const { threadId, prompt, model, permissionMode, images, provider, skipMessageInsert } = req;
+    // Its worktree is being removed (`worktree-reservations`): the folder is
+    // about to go, so no agent starts in it.
+    if (isWorktreeBeingRemoved(threadId)) {
+      throw new Error("The thread's worktree is being removed");
+    }
     this.lastStarts.set(threadId, req);
     log.info('startAgent called', {
       namespace: 'agent',
@@ -944,10 +950,12 @@ export class AgentLifecycleManager {
     threadEventBus.off('agent:turn-ended', this.forgetFinishedStart);
     // A start still on its way must not spawn after the shutdown: it ends at
     // its next checkpoint, and its thread is interrupted like the others.
+    // Wait for each to settle: the interruption reads the stored status, and a
+    // start's `running` write landing after that read would stay with no process.
     const starting = [...this.startsInFlight.keys()];
-    for (const starts of this.startsInFlight.values()) {
-      for (const start of starts) start.stopped = true;
-    }
+    const inFlight = [...this.startsInFlight.values()].flatMap((starts) => [...starts]);
+    for (const start of inFlight) start.stopped = true;
+    await Promise.all(inFlight.map((start) => start.settled));
     const stopped = await this.orchestrator.stopAll();
     await Promise.allSettled(
       [...new Set([...stopped, ...starting])].map(async (threadId) => {

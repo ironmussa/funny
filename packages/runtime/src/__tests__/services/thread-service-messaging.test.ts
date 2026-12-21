@@ -157,7 +157,11 @@ import {
   updateQueuedMessage,
   deleteComment,
 } from '../../services/thread-service/messaging.js';
-import { claimRewind, releaseRewind } from '../../services/thread-service/rewind-claims.js';
+import {
+  claimRewind,
+  isPreparingTurn,
+  releaseRewind,
+} from '../../services/thread-service/rewind-claims.js';
 import { wsBroker } from '../../services/ws-broker.js';
 import { augmentPromptWithFiles, hydrateReferencedFiles } from '../../utils/file-mentions.js';
 import { buildPermissionRule } from '../helpers/builders-services.js';
@@ -451,6 +455,40 @@ describe('sendMessage while the thread is being rewound', () => {
     } finally {
       releaseRewind('t-rewind');
     }
+  });
+
+  // The send checked for a rewind only once: a rewind claimed during its
+  // project lookup then deleted the message the send saved and cleared the
+  // session of the turn it started.
+  test('a send holds the thread against a rewind until the agent started', async () => {
+    vi.clearAllMocks();
+    mocks.tm.getThread.mockResolvedValue({
+      id: 't-rewind',
+      userId: 'u-1',
+      projectId: 'p-1',
+      status: 'completed',
+      provider: 'claude',
+      model: 'sonnet',
+      worktreePath: null,
+    });
+    let releaseProject!: () => void;
+    const projectRead = new Promise<void>((r) => (releaseProject = r));
+    mocks.projects.getProject.mockImplementationOnce(async () => {
+      await projectRead;
+      return { path: '/projects/test', followUpMode: 'interrupt' };
+    });
+
+    const sending = sendMessage({ threadId: 't-rewind', userId: 'u-1', content: 'go' });
+    while (mocks.projects.getProject.mock.calls.length === 0) await Promise.resolve();
+    try {
+      expect(isPreparingTurn('t-rewind')).toBe(true);
+    } finally {
+      releaseProject();
+    }
+    expect((await sending).isOk()).toBe(true);
+
+    expect(startAgent).toHaveBeenCalled();
+    expect(isPreparingTurn('t-rewind')).toBe(false);
   });
 });
 
@@ -1963,6 +2001,64 @@ describe('stopThread', () => {
     expect(result.isOk()).toBe(true);
     expect(cleanupExternalThread).toHaveBeenCalledWith('t-ext');
     expect(stopAgent).not.toHaveBeenCalled();
+  });
+});
+
+describe('approveToolCall during a rewind', () => {
+  beforeEach(() => {
+    vi.clearAllMocks();
+    mocks.tm.getThread.mockResolvedValue({
+      id: 't-1',
+      userId: 'u-1',
+      projectId: 'p-1',
+      status: 'waiting',
+      provider: 'claude',
+      model: 'sonnet',
+      permissionMode: 'autoEdit',
+      worktreePath: null,
+    });
+  });
+
+  test('is refused while the thread is being rewound', async () => {
+    expect(claimRewind('t-1')).toBe(true);
+    try {
+      const result = await approveToolCall({
+        threadId: 't-1',
+        userId: 'u-1',
+        toolName: 'Bash',
+        approved: true,
+      });
+      expect(result._unsafeUnwrapErr().statusCode).toBe(409);
+      expect(startAgent).not.toHaveBeenCalled();
+    } finally {
+      releaseRewind('t-1');
+    }
+  });
+
+  test('holds the thread against a rewind until the agent restarted', async () => {
+    let releaseProject!: () => void;
+    const projectRead = new Promise<void>((r) => (releaseProject = r));
+    mocks.projects.getProject.mockImplementationOnce(async () => {
+      await projectRead;
+      return { id: 'p-1', path: '/projects/test' };
+    });
+
+    const approving = approveToolCall({
+      threadId: 't-1',
+      userId: 'u-1',
+      toolName: 'Bash',
+      approved: true,
+    });
+    while (mocks.projects.getProject.mock.calls.length === 0) await Promise.resolve();
+    try {
+      expect(isPreparingTurn('t-1')).toBe(true);
+    } finally {
+      releaseProject();
+    }
+    expect((await approving).isOk()).toBe(true);
+
+    expect(startAgent).toHaveBeenCalled();
+    expect(isPreparingTurn('t-1')).toBe(false);
   });
 });
 

@@ -130,6 +130,8 @@ export interface HandlerServiceContext {
   // Background commands (funny_run_command)
   /** Whether one of the thread's background commands is still running: its queue then waits. */
   hasRunningJob(threadId: string): Promise<boolean>;
+  /** Whether a turn of the thread's agent is open or starting (`isTurnOpen`). */
+  isTurnOpen(threadId: string): boolean;
 
   // Logging
   log(message: string): void;

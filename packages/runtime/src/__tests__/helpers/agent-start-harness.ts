@@ -331,6 +331,7 @@ export function createStartHarness() {
     queueCount: async (threadId) => queues.get(threadId)?.length ?? 0,
     peekMessage: async (threadId) => queues.get(threadId)?.[0] ?? null,
     hasRunningJob: async () => false,
+    isTurnOpen: () => false,
     log: vi.fn(),
   };
 

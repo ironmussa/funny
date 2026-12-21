@@ -51,7 +51,7 @@ import { ok, err } from 'neverthrow';
 
 import { registerAgentRunnerControl } from '../../services/agent-runner-control.js';
 import { ThreadServiceError } from '../../services/thread-service/helpers.js';
-import { isRewinding } from '../../services/thread-service/rewind-claims.js';
+import { admitTurn, isRewinding } from '../../services/thread-service/rewind-claims.js';
 import { rewindCode, forkAndRewind } from '../../services/thread-service/rewind.js';
 
 const claudeThread = {
@@ -390,6 +390,20 @@ describe('rewindCode — a live agent or a rewind in progress', () => {
     await Bun.sleep(5);
     release();
     expect((await first).isOk()).toBe(true);
+    expect(isRewinding('t-1')).toBe(false);
+  });
+
+  test('is refused while a send or an approval prepares a turn of the thread', async () => {
+    seedAnchorMocks();
+    const release = admitTurn('t-1');
+    try {
+      const refused = await rewindCode({ threadId: 't-1', messageId: 'm-user-1', userId: 'u-1' });
+      expect(refused._unsafeUnwrapErr().statusCode).toBe(409);
+      expect(mocks.restoreGitCheckpoint).not.toHaveBeenCalled();
+      expect(mocks.tm.deleteMessagesAfter).not.toHaveBeenCalled();
+    } finally {
+      release();
+    }
     expect(isRewinding('t-1')).toBe(false);
   });
 });

@@ -86,6 +86,11 @@ setupMiddleware(app, { clientPort, corsOrigin });
 registerSystemRoutes(app);
 registerRoutes(app);
 
+// An API path no route answered is a 404, never the client's index.html: the
+// HTML would reach a caller that expects JSON (e.g. a route this process
+// predates) as an unreadable "Unexpected token '<'".
+app.all('/api/*', (c) => c.json({ error: 'Not found' }, 404));
+
 if (existsSync(clientDistDir)) {
   app.use('/*', serveStatic({ root: clientDistDir }));
   app.get('*', async (c) => {

@@ -1,5 +1,5 @@
 import type { GitStatusInfo, Thread } from '@funny/shared';
-import { Bot, Factory, FolderX, Globe, Monitor, NotebookPen } from 'lucide-react';
+import { Bot, Factory, FolderX, Globe, Monitor, NotebookPen, Smartphone } from 'lucide-react';
 import type { ReactNode } from 'react';
 import { useTranslation } from 'react-i18next';
 
@@ -26,6 +26,7 @@ import { cn } from '@/lib/utils';
 import { useThreadHasLiveBrowser } from '@/stores/browser-live-threads-store';
 import { useBrowserPanelStore } from '@/stores/browser-panel-store';
 import { useThreadUsesDesktop } from '@/stores/desktop-panel-store';
+import { useThreadUsesDevice } from '@/stores/device-usage-store';
 
 // ── Row 1: title + badges ────────────────────────────────────────────
 
@@ -304,6 +305,36 @@ function DesktopInUseIcon({ threadId }: { threadId: string }) {
   );
 }
 
+/**
+ * The thread's agent used an Android emulator or device (`funny_device`).
+ * Clicking it shows the Device panel; the click goes on to the row, which
+ * opens the thread. A `span` for the same reason as the browser icon.
+ */
+function DeviceInUseIcon({ threadId }: { threadId: string }) {
+  const { t } = useTranslation();
+  return (
+    <Tooltip>
+      <TooltipTrigger asChild>
+        <span
+          data-testid={`thread-device-open-${threadId}`}
+          onClick={(e) => {
+            if (e.ctrlKey || e.metaKey) return;
+            openTool('device');
+          }}
+          className="text-muted-foreground hover:text-foreground flex shrink-0 cursor-pointer items-center leading-none"
+        >
+          <Smartphone className="icon-xs" />
+        </span>
+      </TooltipTrigger>
+      <TooltipContent side="top">
+        {t('thread.deviceInUseTooltip', {
+          defaultValue: 'Using an Android device — click to show it',
+        })}
+      </TooltipContent>
+    </Tooltip>
+  );
+}
+
 interface ThreadItemMetaRowProps {
   thread: Thread;
   subtitle?: string;
@@ -396,8 +427,9 @@ export function ThreadItemMetaRow(props: ThreadItemMetaRowProps) {
   const { thread, subtitle, projectColor, projectPath, gitStatus, metadataBadge, search } = props;
   const liveBrowser = useThreadHasLiveBrowser(thread.id);
   const usesDesktop = useThreadUsesDesktop(thread.id);
+  const usesDevice = useThreadUsesDevice(thread.id);
   const hasBackground = useThreadHasBackgroundActivity(thread.id);
-  const row = resolveMetaRow(props, liveBrowser || usesDesktop || hasBackground);
+  const row = resolveMetaRow(props, liveBrowser || usesDesktop || usesDevice || hasBackground);
   if (!row.visible) return null;
 
   return (
@@ -428,6 +460,7 @@ export function ThreadItemMetaRow(props: ThreadItemMetaRowProps) {
       <ThreadActionRunsIndicator thread={thread} gitStatus={gitStatus} />
       {liveBrowser && <LiveBrowserIcon threadId={thread.id} />}
       {usesDesktop && <DesktopInUseIcon threadId={thread.id} />}
+      {usesDevice && <DeviceInUseIcon threadId={thread.id} />}
       {row.scratch && <ScratchBadge threadId={thread.id} />}
       {metadataBadge}
       <ThreadSnippet kind={row.snippetKind} text={row.snippetText ?? ''} search={search} />

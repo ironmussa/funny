@@ -24,6 +24,7 @@ import type { FactoryRun } from '@/lib/api/factory';
 import { useBrowserLiveThreadsStore } from '@/stores/browser-live-threads-store';
 import { useBrowserPanelStore } from '@/stores/browser-panel-store';
 import { useDesktopPanelStore } from '@/stores/desktop-panel-store';
+import { noteDeviceToolCall, useDeviceUsageStore } from '@/stores/device-usage-store';
 import { useProjectStore } from '@/stores/project-store';
 import { useTerminalStore } from '@/stores/terminal-store';
 import { memoryWorkbenchDock } from '@/test-fixtures/workbench-dock';
@@ -632,6 +633,36 @@ describe('ThreadItem', () => {
 
     act(() => useDesktopPanelStore.getState().clearThread('t-6'));
     expect(screen.queryByTestId('thread-desktop-open-t-6')).not.toBeInTheDocument();
+    detach();
+    resetWorkbenchControllerForTests();
+  });
+
+  test('shows a phone icon on a thread whose agent used funny_device, and opens the Device dock', () => {
+    useDeviceUsageStore.setState({ usedBy: {} });
+    resetWorkbenchControllerForTests();
+    const detach = enableWorkbench(['device']);
+    attachWorkbenchDock(memoryWorkbenchDock().dock);
+    const onSelect = vi.fn();
+    renderWithProviders(
+      <ThreadItem
+        thread={makeThread({ id: 't-7', projectId: 'p-1', isScratch: false, status: 'idle' })}
+        projectPath="/repo"
+        isSelected={false}
+        onSelect={onSelect}
+      />,
+    );
+
+    // Another MCP server's tool, or the desktop's, is not the device.
+    act(() => noteDeviceToolCall('t-7', 'mcp__funny_desktop__desktop_screenshot'));
+    expect(screen.queryByTestId('thread-device-open-t-7')).not.toBeInTheDocument();
+
+    act(() => noteDeviceToolCall('t-7', 'mcp__funny_device__device_act'));
+    fireEvent.click(screen.getByTestId('thread-device-open-t-7'));
+    expect(isToolOpen('device')).toBe(true);
+    expect(onSelect).toHaveBeenCalled();
+
+    act(() => useDeviceUsageStore.getState().clearThread('t-7'));
+    expect(screen.queryByTestId('thread-device-open-t-7')).not.toBeInTheDocument();
     detach();
     resetWorkbenchControllerForTests();
   });

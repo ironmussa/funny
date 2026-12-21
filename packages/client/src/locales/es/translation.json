@@ -189,6 +189,7 @@
     "closeBesideBoard": "Cerrar hilo",
     "browserOpenTooltip": "Navegador abierto — haz clic para verlo",
     "desktopInUseTooltip": "Usando tu escritorio — haz clic para verlo",
+    "deviceInUseTooltip": "Usando un dispositivo Android — haz clic para verlo",
     "claudeContext": "Claude Code · Contexto automático",
     "claudeContextDescription": "Instrucciones proporcionadas a Claude Code; no es un mensaje escrito por ti.",
     "status": {

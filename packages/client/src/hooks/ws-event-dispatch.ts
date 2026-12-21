@@ -34,6 +34,7 @@ import { clearAgentActivity, useAgentActivityStore } from '@/stores/agent-activi
 import { clearAgentStartup, useAgentStartupStore } from '@/stores/agent-startup-store';
 import { useCheckRunsStore } from '@/stores/check-runs-store';
 import { useDesktopPanelStore } from '@/stores/desktop-panel-store';
+import { noteDeviceToolCall } from '@/stores/device-usage-store';
 import { markTurnEnded, markTurnOpen } from '@/stores/open-turn-store';
 import { useProjectStore } from '@/stores/project-store';
 import { notifyPtySessionLost, useTerminalStore } from '@/stores/terminal-store';
@@ -476,6 +477,7 @@ function handleAgentResult(threadId: string, data: any): void {
 
 function handleAgentToolCall(threadId: string, data: any): void {
   clearAgentProgress(threadId);
+  noteDeviceToolCall(threadId, data.name);
   if (data.name === 'AskUserQuestion' || data.name === 'ExitPlanMode') {
     wsLog.info('interactive tool_call received', {
       threadId,

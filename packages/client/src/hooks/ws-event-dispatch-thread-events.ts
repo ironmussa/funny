@@ -8,6 +8,7 @@ import { turnOutcomesFromEvents } from '@/lib/turn-outcomes-from-events';
 import { buildPath } from '@/lib/url';
 import { clientComposition } from '@/platform/client-composition';
 import { useDesktopPanelStore } from '@/stores/desktop-panel-store';
+import { useDeviceUsageStore } from '@/stores/device-usage-store';
 import { findThreadById } from '@/stores/store-bridge';
 import * as threadMutations from '@/stores/thread-mutations';
 import { patchThreadRow } from '@/stores/thread-row-writes';
@@ -193,6 +194,7 @@ export function handleThreadDeleted(
   const wasOpen = clientComposition.platform.navigation.current().pathname.includes(threadId);
   withPresenceStore((store) => store.clearThread(threadId));
   useDesktopPanelStore.getState().clearThread(threadId);
+  useDeviceUsageStore.getState().clearThread(threadId);
   useThreadStore.getState().handleThreadDeleted(threadId);
   if (!wasOpen) return;
   const navigate = getNavigate();

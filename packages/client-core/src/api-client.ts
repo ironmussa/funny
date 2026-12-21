@@ -112,6 +112,19 @@ function isGitDiffReadRequest(method: string, path: string): boolean {
   return /^\/git\/(?:project\/[^/]+|[^/]+)\/diff(?:\/|$)/.test(pathname);
 }
 
+/** A 401 that means the session expired (the session probe's only means "signed out"). */
+function endsSession(method: string, pathname: string, status: number): boolean {
+  return status === 401 && !(method === 'GET' && isSessionProbe(pathname));
+}
+
+/**
+ * A server failure that counts toward opening the circuit: not a gateway's
+ * (502 / 504, the runner behind the server) and not a git diff read's.
+ */
+function countsAsOutage(method: string, path: string, status: number): boolean {
+  return status >= 500 && status !== 502 && status !== 504 && !isGitDiffReadRequest(method, path);
+}
+
 /** Any non-null object can be read for `.name` (a thrown abort is a DOMException or a plain object). */
 function hasName(value: unknown): value is { name?: unknown } {
   return typeof value === 'object' && value !== null;
@@ -207,6 +220,104 @@ function asApiError(cause: unknown): ApiClientError {
   return { type: 'INTERNAL', message: String(cause) };
 }
 
+/**
+ * An identical GET that starts within this long of another one shares its
+ * answer instead of going out again. Different parts of the UI ask for the same
+ * thing in the same tick: measured over a day, 15% of the requests repeated one
+ * in flight, 94% of them within 50 ms. It is short on purpose: a caller that
+ * asks later (after a realtime event, after a write) must get an answer read
+ * after it asked.
+ */
+export const SHARED_GET_WINDOW_MS = 100;
+
+/** A GET on the wire, and the callers waiting for it. */
+interface Flight {
+  startedAt: number;
+  text: Promise<string>;
+  /** Adds a caller: the request is cancelled only when every caller has given up. */
+  join(cancellation: ClientCancellation | undefined): void;
+}
+
+function abortedError(): ApiClientError {
+  return { type: 'INTERNAL', message: 'Request aborted' };
+}
+
+/** What makes two GETs the same request: the path with its query, and the caller's headers. */
+function flightKey(path: string, headers: Readonly<Record<string, string>> | undefined): string {
+  const entries = Object.entries(headers ?? {})
+    .map(([name, value]) => `${name.toLowerCase()}:${value}`)
+    .sort();
+  return [path, ...entries].join('\n');
+}
+
+/**
+ * The cancellation of a shared request: aborted once every caller has aborted.
+ * A caller without a cancellation never gives up, so the request then runs to
+ * its end.
+ */
+function createFlightCancellation() {
+  const listeners = new Set<() => void>();
+  const unsubscribes: (() => void)[] = [];
+  let waiting = 0;
+  let keep = false;
+  let aborted = false;
+  const settle = () => {
+    if (aborted || keep || waiting > 0) return;
+    aborted = true;
+    for (const listener of listeners) listener();
+  };
+  const cancellation: ClientCancellation = {
+    get aborted() {
+      return aborted;
+    },
+    subscribe(listener) {
+      listeners.add(listener);
+      return () => {
+        listeners.delete(listener);
+      };
+    },
+  };
+  return {
+    cancellation,
+    join(caller: ClientCancellation | undefined): void {
+      if (!caller) {
+        keep = true;
+        return;
+      }
+      if (caller.aborted) return settle();
+      waiting++;
+      unsubscribes.push(
+        caller.subscribe(() => {
+          waiting--;
+          settle();
+        }),
+      );
+    },
+    release(): void {
+      for (const unsubscribe of unsubscribes) unsubscribe();
+    },
+  };
+}
+
+/** The shared answer, unless this caller aborts first. */
+function untilAborted<T>(answer: Promise<T>, caller: ClientCancellation | undefined): Promise<T> {
+  if (!caller) return answer;
+  return new Promise<T>((resolve, reject) => {
+    if (caller.aborted) return reject(abortedError());
+    const unsubscribe = caller.subscribe(() => reject(abortedError()));
+    answer.then(
+      (value) => {
+        unsubscribe();
+        resolve(value);
+      },
+      (error) => {
+        unsubscribe();
+        reject(error);
+      },
+    );
+  });
+}
+
 export function createApiClient(dependencies: ApiClientDependencies): ApiClient {
   // One connection drop fails every request in flight at that moment (a thread
   // switch fires several in parallel). Count that burst as a single failure:
@@ -220,106 +331,164 @@ export function createApiClient(dependencies: ApiClientDependencies): ApiClient 
     dependencies.circuitBreaker.recordFailure();
   };
 
-  return {
-    async request<T>(path: string, init: ApiRequestInit = {}): Promise<T> {
-      const method = init.method ?? 'GET';
-      const span = dependencies.telemetry.startSpan('http.client', {
-        attributes: { 'http.method': method, 'http.url': path },
-      });
-      const startedAt = dependencies.clock();
-      const reportFailure = (kind: 'http' | 'network', status: number, error: string) => {
-        // Keep request bodies, headers, and arbitrary query values out of logs.
-        const [pathname, query] = path.split('?');
-        try {
-          dependencies.telemetry.reportFailure?.({
-            kind,
-            method,
-            path: pathname,
-            projectId: new URLSearchParams(query).get('projectId') ?? undefined,
-            status,
-            error: error.slice(0, 2048),
-            durationMs: dependencies.clock() - startedAt,
-            traceparent: span.traceparent,
-          });
-        } catch {
-          // A diagnostic sink must never change the request's result.
-        }
-      };
-
-      if (dependencies.circuitBreaker.snapshot().state === 'open') {
-        span.end('ERROR');
-        throw {
-          type: 'INTERNAL',
-          message: 'Server unavailable (circuit open)',
-          friendlyMessage: dependencies.networkFriendlyMessage(),
-        } satisfies ApiClientError;
-      }
-
-      let response;
+  /** Sends one request and resolves to the text of its successful answer. */
+  const exchange = async (path: string, init: ApiRequestInit): Promise<string> => {
+    const method = init.method ?? 'GET';
+    const span = dependencies.telemetry.startSpan('http.client', {
+      attributes: { 'http.method': method, 'http.url': path },
+    });
+    const startedAt = dependencies.clock();
+    const reportFailure = (kind: 'http' | 'network', status: number, error: string) => {
+      // Keep request bodies, headers, and arbitrary query values out of logs.
+      const [pathname, query] = path.split('?');
       try {
-        response = await dependencies.transport.request({
-          url: `${dependencies.endpointPolicy.apiBase}${path}`,
+        dependencies.telemetry.reportFailure?.({
+          kind,
           method,
-          body: init.body,
-          cancellation: init.cancellation,
-          headers: {
-            'Content-Type': 'application/json',
-            traceparent: span.traceparent,
-            ...init.headers,
-          },
+          path: pathname,
+          projectId: new URLSearchParams(query).get('projectId') ?? undefined,
+          status,
+          error: error.slice(0, 2048),
+          durationMs: dependencies.clock() - startedAt,
+          traceparent: span.traceparent,
         });
-      } catch (error) {
-        if (init.cancellation?.aborted || (hasName(error) && error.name === 'AbortError')) {
-          // Client-initiated cancellations (e.g. superseded git polls) are not
-          // transport failures; ending them as ERROR inflates failed-span counts.
-          span.end('OK');
-          throw { type: 'INTERNAL', message: 'Request aborted' } satisfies ApiClientError;
-        }
-        span.end('ERROR');
-        recordFailure(startedAt);
-        reportFailure('network', 0, String(error));
-        dependencies.telemetry.metric('http.client.duration', dependencies.clock() - startedAt, {
-          type: 'gauge',
-          unit: 'ms',
-          attributes: { method, path: normalizeRoute(path), status: '0' },
-        });
-        throw {
-          type: 'INTERNAL',
-          message: String(error),
-          friendlyMessage: dependencies.networkFriendlyMessage(),
-        } satisfies ApiClientError;
+      } catch {
+        // A diagnostic sink must never change the request's result.
       }
+    };
 
+    /** The error of a request that got no answer: aborted by its callers, or a network failure. */
+    const unanswered = (abortError: boolean, message: string): ApiClientError => {
+      if (init.cancellation?.aborted || abortError) {
+        // Client-initiated cancellations (e.g. superseded git polls) are not
+        // transport failures; ending them as ERROR inflates failed-span counts.
+        span.end('OK');
+        return abortedError();
+      }
+      span.end('ERROR');
+      recordFailure(startedAt);
+      reportFailure('network', 0, message);
       dependencies.telemetry.metric('http.client.duration', dependencies.clock() - startedAt, {
         type: 'gauge',
         unit: 'ms',
-        attributes: { method, path: normalizeRoute(path), status: String(response.status) },
+        attributes: { method, path: normalizeRoute(path), status: '0' },
       });
-      if (!response.ok) {
-        span.end('ERROR');
-        const pathNoQuery = path.split('?')[0];
-        if (response.status === 401 && !(method === 'GET' && isSessionProbe(pathNoQuery))) {
-          dependencies.onUnauthorized(pathNoQuery);
-        }
-        if (
-          response.status >= 500 &&
-          response.status !== 502 &&
-          response.status !== 504 &&
-          !isGitDiffReadRequest(method, path)
-        ) {
-          recordFailure(startedAt);
-        }
-        const responseText = await response.text().catch(() => '');
-        const body = flattenTrpcError(parseBody(responseText));
-        const message = httpErrorMessage(body, response.status);
-        reportFailure('http', response.status, message);
-        throw httpError(body, response.status, message);
-      }
+      return {
+        type: 'INTERNAL',
+        message,
+        friendlyMessage: dependencies.networkFriendlyMessage(),
+      };
+    };
 
-      span.end('OK');
-      dependencies.circuitBreaker.recordSuccess();
+    if (dependencies.circuitBreaker.snapshot().state === 'open') {
+      span.end('ERROR');
+      throw {
+        type: 'INTERNAL',
+        message: 'Server unavailable (circuit open)',
+        friendlyMessage: dependencies.networkFriendlyMessage(),
+      } satisfies ApiClientError;
+    }
+
+    let response;
+    try {
+      response = await dependencies.transport.request({
+        url: `${dependencies.endpointPolicy.apiBase}${path}`,
+        method,
+        body: init.body,
+        cancellation: init.cancellation,
+        headers: {
+          'Content-Type': 'application/json',
+          traceparent: span.traceparent,
+          ...init.headers,
+        },
+      });
+    } catch (error) {
+      throw unanswered(hasName(error) && error.name === 'AbortError', String(error));
+    }
+
+    dependencies.telemetry.metric('http.client.duration', dependencies.clock() - startedAt, {
+      type: 'gauge',
+      unit: 'ms',
+      attributes: { method, path: normalizeRoute(path), status: String(response.status) },
+    });
+    if (!response.ok) {
+      span.end('ERROR');
+      const pathNoQuery = path.split('?')[0];
+      if (endsSession(method, pathNoQuery, response.status)) {
+        dependencies.onUnauthorized(pathNoQuery);
+      }
+      if (countsAsOutage(method, path, response.status)) recordFailure(startedAt);
+      const responseText = await response.text().catch(() => '');
+      const body = flattenTrpcError(parseBody(responseText));
+      const message = httpErrorMessage(body, response.status);
+      reportFailure('http', response.status, message);
+      throw httpError(body, response.status, message);
+    }
+
+    span.end('OK');
+    dependencies.circuitBreaker.recordSuccess();
+    try {
+      return await response.text();
+    } catch (error) {
+      throw asApiError(error);
+    }
+  };
+
+  const flights = new Map<string, Flight>();
+
+  /** Starts a GET that later identical callers may share. */
+  const startFlight = (key: string, path: string, init: ApiRequestInit): Flight => {
+    const shared = createFlightCancellation();
+    // Before the request goes out, so a caller that already gave up sends an aborted one.
+    shared.join(init.cancellation);
+    const text = exchange(path, { headers: init.headers, cancellation: shared.cancellation });
+    const flight: Flight = { startedAt: dependencies.clock(), text, join: shared.join };
+    const forget = () => {
+      if (flights.get(key) === flight) flights.delete(key);
+    };
+    // An aborted request is never joined.
+    if (!shared.cancellation.aborted) {
+      flights.set(key, flight);
+      shared.cancellation.subscribe(forget);
+    }
+    const finish = () => {
+      shared.release();
+      forget();
+    };
+    text.then(finish, finish);
+    return flight;
+  };
+
+  /** A GET's answer: the one of an identical GET that just started, else its own. */
+  const sharedGet = (path: string, init: ApiRequestInit): Promise<string> => {
+    const key = flightKey(path, init.headers);
+    const current = flights.get(key);
+    const joins =
+      current !== undefined && dependencies.clock() - current.startedAt < SHARED_GET_WINDOW_MS;
+    if (joins) {
+      dependencies.telemetry.metric('http.client.shared', 1, {
+        type: 'gauge',
+        unit: '1',
+        attributes: { method: 'GET', path: normalizeRoute(path) },
+      });
+    }
+    if (!joins) return untilAborted(startFlight(key, path, init).text, init.cancellation);
+    current.join(init.cancellation);
+    return untilAborted(current.text, init.cancellation);
+  };
+
+  const send = (method: string, path: string, init: ApiRequestInit): Promise<string> => {
+    if (method === 'GET') return sharedGet(path, init);
+    // A read that starts after a write must not get an answer asked before it.
+    flights.clear();
+    return exchange(path, init);
+  };
+
+  return {
+    async request<T>(path: string, init: ApiRequestInit = {}): Promise<T> {
+      const method = init.method ?? 'GET';
+      const responseText = await send(method, path, init);
       try {
-        const responseText = await response.text();
         const parseStartedAt = dependencies.clock();
         // SAFETY: `T` is the response shape the caller declares for this endpoint; the client
         // does not validate response bodies (the server contracts own that shape).

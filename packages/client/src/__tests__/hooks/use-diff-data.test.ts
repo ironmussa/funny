@@ -36,6 +36,7 @@ function useDiffHarness({
   linesDeleted,
   currentBranch,
   threadId = 't1',
+  managedContextReset,
 }: {
   threadId?: string;
   initialSummaries?: FileDiffSummary[];
@@ -44,6 +45,7 @@ function useDiffHarness({
   linesAdded?: number;
   linesDeleted?: number;
   currentBranch?: string;
+  managedContextReset?: boolean;
 } = {}) {
   const [summaries, setSummaries] = useState<FileDiffSummary[]>(initialSummaries);
   const [selectedFile, setSelectedFile] = useState<string | null>(initialSelectedFile);
@@ -65,6 +67,7 @@ function useDiffHarness({
     dirtyFileCount,
     linesAdded,
     linesDeleted,
+    managedContextReset,
   });
 
   return { ...diffData, selectedFile, summaries };
@@ -358,5 +361,33 @@ describe('useDiffData', () => {
 
       expect(gitApiMock.getDiffSummary).toHaveBeenCalledTimes(2);
     });
+  });
+
+  test('with managedContextReset, defers mount and context switches to parent but still recovers on status change', async () => {
+    const { rerender } = renderHook(
+      (props: { threadId: string; dirtyFileCount: number }) =>
+        useDiffHarness({
+          threadId: props.threadId,
+          initialSummaries: [],
+          initialSelectedFile: null,
+          dirtyFileCount: props.dirtyFileCount,
+          managedContextReset: true,
+        }),
+      { initialProps: { threadId: 't1', dirtyFileCount: 0 } },
+    );
+
+    // Mount: parent's reset effect owns the initial fetch, so ensure-loaded stays quiet.
+    await Promise.resolve();
+    expect(gitApiMock.getDiffSummary).not.toHaveBeenCalled();
+
+    // Context switch: parent's reset effect owns the switch fetch too.
+    rerender({ threadId: 't2', dirtyFileCount: 0 });
+    await Promise.resolve();
+    expect(gitApiMock.getDiffSummary).not.toHaveBeenCalled();
+
+    // Same context, later git status reports dirty files while summaries is still empty:
+    // ensure-loaded recovers with one fetch.
+    rerender({ threadId: 't2', dirtyFileCount: 3 });
+    await waitFor(() => expect(gitApiMock.getDiffSummary).toHaveBeenCalledTimes(1));
   });
 });

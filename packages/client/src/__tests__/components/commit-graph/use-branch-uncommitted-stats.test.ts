@@ -123,4 +123,32 @@ describe('useBranchUncommittedStats', () => {
     expect(spy).not.toHaveBeenCalled();
     expect(result.current.size).toBe(0);
   });
+
+  test('waits until branch summaries exist before fetching', async () => {
+    const spy = spyOn(api, 'getBranchUncommittedStats').mockImplementation(() =>
+      okAsync({ stats }),
+    );
+    restore.push(() => spy.mockRestore());
+
+    const { result, rerender } = renderHook(
+      ({ summaries }) =>
+        useBranchUncommittedStats({
+          visible: true,
+          hasGitContext: true,
+          effectiveThreadId: 't1',
+          projectModeId: null,
+          status: clean,
+          summaries,
+        }),
+      { initialProps: { summaries: [] as GraphBranchSummary[] } },
+    );
+
+    await Promise.resolve();
+    expect(spy).not.toHaveBeenCalled();
+    expect(result.current.size).toBe(0);
+
+    rerender({ summaries: [summary('feat', 'synced')] });
+    await waitFor(() => expect(result.current.get('feat')?.linesAdded).toBe(2));
+    expect(spy).toHaveBeenCalledTimes(1);
+  });
 });

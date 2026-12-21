@@ -38,7 +38,7 @@ import {
   setSelectingThreadId,
   notifyThreadSelected,
 } from './thread-store-internals';
-import { evictIfUnreferenced } from './thread-store-live-refs';
+import { evictIfUnreferenced, getInFlightLiveFetch } from './thread-store-live-refs';
 import type { ThreadWithMessages } from './thread-types';
 import type { Get, Set } from './thread-ws-handlers/shared';
 
@@ -46,6 +46,12 @@ const SELECT_LOG_NS = 'thread-select';
 const selectLog = createClientLogger(SELECT_LOG_NS);
 
 type ThreadSnapshot = Awaited<ReturnType<typeof loadThreadData>>;
+
+interface SelectedThreadLoad {
+  snapshot: ThreadSnapshot;
+  /** True when a joined `registerLiveThread` fetch already hydrated and published the snapshot. */
+  alreadyLanded: boolean;
+}
 
 /**
  * Diagnostic: who is driving selection? Surfaces the caller chain behind the
@@ -152,17 +158,25 @@ async function fetchSelectedThread(
   threadId: string,
   gen: number,
   startMs: number,
-): Promise<ThreadSnapshot | null> {
-  const fromCache = isThreadDataPrefetched(threadId);
+): Promise<SelectedThreadLoad | null> {
+  const liveFetch = getInFlightLiveFetch(threadId);
+  const fromCache = Boolean(liveFetch) || isThreadDataPrefetched(threadId);
   const networkMetric = () =>
     metric('thread.select.network_ms', Date.now() - startMs, {
       unit: 'ms',
       attributes: { 'thread.from_cache': fromCache ? '1' : '0' },
     });
   try {
-    const snapshot = await loadThreadData(threadId);
+    let loaded: SelectedThreadLoad;
+    if (liveFetch) {
+      const outcome = await liveFetch;
+      if (!outcome.ok) throw outcome.error;
+      loaded = { snapshot: outcome.snapshot, alreadyLanded: outcome.landed };
+    } else {
+      loaded = { snapshot: await loadThreadData(threadId), alreadyLanded: false };
+    }
     networkMetric();
-    return snapshot;
+    return loaded;
   } catch (error) {
     networkMetric();
     if (getSelectGeneration() === gen) {
@@ -181,26 +195,16 @@ async function fetchSelectedThread(
   }
 }
 
-/** Publish a fetched thread as the selected payload, then mark it opened and
- *  replay the WebSocket events that arrived while it loaded. */
-function landSelectedThread(
+/** Hydrate and publish a newly fetched snapshot for `selectThread`. */
+function publishSelectedSnapshot(
   get: Get,
   set: Set,
   threadId: string,
   snapshot: ThreadSnapshot,
-  swap: SelectionSwap,
+  prevActive: ThreadWithMessages | null,
 ): void {
-  const { prevSelectedId, prevActive, keepStale } = swap;
   // The queue summary lives in the data layer (`data/queue`), not in the payload.
   const { queuedCount, queuedNextMessage, ...thread } = snapshot.thread;
-  const projectId = thread.projectId;
-
-  // Ensure project is expanded and threads are loaded
-  expandProject(projectId);
-  if (!isProjectListed(projectId)) {
-    get().loadThreadsForProject(projectId);
-  }
-
   const messageCount = thread.messages?.length ?? 0;
   const hydrated = timeThreadApply('hydrate', 'select', messageCount, () =>
     hydrateThreadSnapshot(get, threadId, thread, snapshot.events),
@@ -232,6 +236,41 @@ function landSelectedThread(
   else publishHydratedThread();
   // The store holds the payload now: the data actor's copy would only double it.
   releaseThreadData(threadId);
+}
+
+/** Publish a fetched thread as the selected payload, then mark it opened and
+ *  replay the WebSocket events that arrived while it loaded. */
+function landSelectedThread(
+  get: Get,
+  set: Set,
+  threadId: string,
+  loaded: SelectedThreadLoad,
+  swap: SelectionSwap,
+): void {
+  const { snapshot, alreadyLanded } = loaded;
+  const { prevSelectedId, prevActive, keepStale } = swap;
+  const thread = snapshot.thread;
+  const projectId = thread.projectId;
+
+  // Ensure project is expanded and threads are loaded
+  expandProject(projectId);
+  if (!isProjectListed(projectId)) {
+    get().loadThreadsForProject(projectId);
+  }
+
+  const existing = alreadyLanded ? get().threadDataById[threadId] : undefined;
+  if (existing) {
+    // A joined `registerLiveThread` fetch already hydrated and published this
+    // snapshot. Ensure `activeThread` points at it if `swapSelection` kept
+    // the previous thread visible while waiting.
+    if (get().activeThread !== existing) {
+      const mirrorActive = () => set({ activeThread: existing });
+      if (prevActive) startTransition(mirrorActive);
+      else mirrorActive();
+    }
+  } else {
+    publishSelectedSnapshot(get, set, threadId, snapshot, prevActive);
+  }
 
   // Deferred eviction for the `keepStale` path: we skipped it in
   // `swapSelection` so the back-fill subscriber wouldn't see `activeThread`
@@ -315,12 +354,12 @@ export function createSelectActions(
         const swap = swapSelection(get, set, threadId);
         if (!threadId) return;
 
-        const snapshot = await fetchSelectedThread(get, set, threadId, gen, startMs);
-        if (!snapshot) return;
+        const loaded = await fetchSelectedThread(get, set, threadId, gen, startMs);
+        if (!loaded) return;
 
         if (dropIfSuperseded(threadId, gen)) return;
 
-        landSelectedThread(get, set, threadId, snapshot, swap);
+        landSelectedThread(get, set, threadId, loaded, swap);
         metric('thread.select.total_ms', Date.now() - startMs, { unit: 'ms' });
       } finally {
         span?.end();

@@ -442,6 +442,7 @@ export function useReviewState(args: UseReviewStateArgs) {
     dirtyFileCount: gitStatus?.dirtyFileCount,
     linesAdded: gitStatus?.linesAdded,
     linesDeleted: gitStatus?.linesDeleted,
+    managedContextReset: true,
   });
   const { abortRef, needsRefreshRef, refresh, loadDiffForFile, setDiffCache, loading } = diffData;
 

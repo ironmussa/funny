@@ -2,6 +2,7 @@ import { describe, expect, test } from 'bun:test';
 
 import {
   createApiClient,
+  SHARED_GET_WINDOW_MS,
   normalizeRoute,
   type ApiClientDependencies,
   type ApiClientError,
@@ -75,6 +76,159 @@ function createDependencies(
     nextTasks,
   };
 }
+
+/** A transport whose answers the test releases, and what it was asked. */
+function heldTransport() {
+  const asked: { url: string; method: string; aborted: () => boolean }[] = [];
+  const releases: ((body: unknown) => void)[] = [];
+  const request: Parameters<typeof createDependencies>[0] = (sent) => {
+    asked.push({
+      url: sent.url,
+      method: sent.method,
+      aborted: () => sent.cancellation?.aborted === true,
+    });
+    return new Promise((resolve) => {
+      releases.push((body) => resolve(response(200, body)));
+    });
+  };
+  return { asked, request, release: (index: number, body: unknown) => releases[index](body) };
+}
+
+/** A cancellation the test aborts. */
+function cancellable() {
+  const listeners = new Set<() => void>();
+  const state = { aborted: false };
+  return {
+    cancellation: {
+      get aborted() {
+        return state.aborted;
+      },
+      subscribe(listener: () => void) {
+        listeners.add(listener);
+        return () => {
+          listeners.delete(listener);
+        };
+      },
+    },
+    abort() {
+      state.aborted = true;
+      for (const listener of listeners) listener();
+    },
+  };
+}
+
+describe('identical GETs in the same instant', () => {
+  test('share one request, and each caller gets its own value', async () => {
+    const transport = heldTransport();
+    const fixture = createDependencies(transport.request);
+    const first = fixture.client.request<{ n: number[] }>('/worktrees?projectId=p1');
+    fixture.time.now += 8;
+    const second = fixture.client.request<{ n: number[] }>('/worktrees?projectId=p1');
+    expect(transport.asked).toHaveLength(1);
+    transport.release(0, { n: [1] });
+    const [a, b] = await Promise.all([first, second]);
+    expect(a).toEqual({ n: [1] });
+    expect(b).toEqual({ n: [1] });
+    // One caller changing its value must not change the other's.
+    expect(a).not.toBe(b);
+    expect(fixture.metrics.filter((m) => m.name === 'http.client.shared')).toHaveLength(1);
+  });
+
+  test('do not share across paths, queries or headers', async () => {
+    const transport = heldTransport();
+    const fixture = createDependencies(transport.request);
+    void fixture.client.request('/files?path=a');
+    void fixture.client.request('/files?path=b');
+    void fixture.client.request('/files?path=a', { headers: { 'X-Funny-Thread-Id': 't1' } });
+    void fixture.client.request('/files?path=a', { headers: { 'X-Funny-Thread-Id': 't2' } });
+    expect(transport.asked).toHaveLength(4);
+  });
+
+  test('a GET that starts later asks again', async () => {
+    const transport = heldTransport();
+    const fixture = createDependencies(transport.request);
+    void fixture.client.request('/git/t1/status');
+    fixture.time.now += SHARED_GET_WINDOW_MS;
+    void fixture.client.request('/git/t1/status');
+    expect(transport.asked).toHaveLength(2);
+  });
+
+  test('a GET that starts after a write asks again', async () => {
+    const transport = heldTransport();
+    const fixture = createDependencies(transport.request);
+    void fixture.client.request('/git/t1/status');
+    void fixture.client.request('/git/t1/commit', { method: 'POST', body: '{}' });
+    void fixture.client.request('/git/t1/status');
+    expect(transport.asked.map((call) => call.method)).toEqual(['GET', 'POST', 'GET']);
+  });
+
+  test('writes are never shared', async () => {
+    const transport = heldTransport();
+    const fixture = createDependencies(transport.request);
+    void fixture.client.request('/threads/t1/message', { method: 'POST', body: '{}' });
+    void fixture.client.request('/threads/t1/message', { method: 'POST', body: '{}' });
+    expect(transport.asked).toHaveLength(2);
+  });
+
+  test('a caller that aborts leaves the request to the others', async () => {
+    const transport = heldTransport();
+    const fixture = createDependencies(transport.request);
+    const leaving = cancellable();
+    const staying = cancellable();
+    const gone = fixture.client
+      .request('/git/t1/diff/summary', { cancellation: leaving.cancellation })
+      .catch((error: ApiClientError) => error);
+    const kept = fixture.client.request('/git/t1/diff/summary', {
+      cancellation: staying.cancellation,
+    });
+    leaving.abort();
+    expect(await gone).toMatchObject({ type: 'INTERNAL', message: 'Request aborted' });
+    expect(transport.asked[0].aborted()).toBe(false);
+    transport.release(0, { files: 2 });
+    expect(await kept).toEqual({ files: 2 });
+  });
+
+  test('the request is cancelled once every caller aborted, and is not joined after', async () => {
+    const transport = heldTransport();
+    const fixture = createDependencies(transport.request);
+    const one = cancellable();
+    const two = cancellable();
+    const settled = Promise.allSettled([
+      fixture.client.request('/git/t1/log', { cancellation: one.cancellation }),
+      fixture.client.request('/git/t1/log', { cancellation: two.cancellation }),
+    ]);
+    one.abort();
+    two.abort();
+    expect(transport.asked[0].aborted()).toBe(true);
+    expect((await settled).map((result) => result.status)).toEqual(['rejected', 'rejected']);
+    void fixture.client.request('/git/t1/log');
+    expect(transport.asked).toHaveLength(2);
+  });
+
+  test('a caller without a cancellation keeps the request alive', async () => {
+    const transport = heldTransport();
+    const fixture = createDependencies(transport.request);
+    const leaving = cancellable();
+    void fixture.client
+      .request('/projects', { cancellation: leaving.cancellation })
+      .catch(() => undefined);
+    const kept = fixture.client.request('/projects');
+    leaving.abort();
+    expect(transport.asked[0].aborted()).toBe(false);
+    transport.release(0, []);
+    expect(await kept).toEqual([]);
+  });
+
+  test('a failure reaches every caller once', async () => {
+    const fixture = createDependencies(async () => response(404, { error: 'missing' }));
+    const results = await Promise.allSettled([
+      fixture.client.request('/threads/x'),
+      fixture.client.request('/threads/x'),
+    ]);
+    expect(results.map((result) => result.status)).toEqual(['rejected', 'rejected']);
+    expect(fixture.failures).toHaveLength(1);
+  });
+});
 
 describe('API client', () => {
   test('records the size, parse time and slow handling of a response per route', async () => {

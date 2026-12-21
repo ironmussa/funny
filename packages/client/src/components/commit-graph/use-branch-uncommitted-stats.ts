@@ -101,7 +101,11 @@ export function useBranchUncommittedStats({
   );
   const target = effectiveThreadId ? `thread:${effectiveThreadId}` : `project:${projectModeId}`;
   const requestKey = [target, refreshKey].join(KEY_SEP);
-  const enabled = !!visible && hasGitContext && (!!effectiveThreadId || !!projectModeId);
+  // Wait until the graph log has populated branch summaries: firing on mount
+  // with `summaries = []` gets aborted as soon as the commits arrive (~35 ms
+  // later) and there are no branch chips to attach stats to until then.
+  const enabled =
+    !!visible && hasGitContext && summaries.length > 0 && (!!effectiveThreadId || !!projectModeId);
   const [loaded, setLoaded] = useState<{
     key: string;
     stats: ReadonlyMap<string, BranchUncommittedStatsDTO>;

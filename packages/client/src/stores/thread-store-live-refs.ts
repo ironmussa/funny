@@ -41,11 +41,25 @@ import type { Get, Set } from './thread-ws-handlers/shared';
 // Ref-count for explicit registrations from live columns.
 const liveThreadRefCounts = new Map<string, number>();
 
+/**
+ * Outcome of an in-flight fetch started by `registerLiveThread`, shared with a
+ * concurrent `selectThread` for the same thread so both surfaces reuse one
+ * network call and one hydration pass.
+ */
+export type LiveFetchOutcome =
+  | { ok: true; snapshot: ThreadDataSnapshot; landed: boolean }
+  | { ok: false; error: unknown };
+
 // In-flight fetches started by `registerLiveThread`, keyed by threadId.
 // Keeps React StrictMode double-mounts (mount -> unmount -> remount while the
-// first request is still pending) and racing columns from firing duplicate
-// `threads.get` + `getThreadEvents` requests for the same thread.
-const inFlightLiveFetches = new Map<string, Promise<void>>();
+// first request is still pending), racing columns, and concurrent `selectThread`
+// calls from firing duplicate `threads.get` + `getThreadEvents` requests.
+const inFlightLiveFetches = new Map<string, Promise<LiveFetchOutcome>>();
+
+/** Active fetch started by `registerLiveThread`, if one is currently in flight. */
+export function getInFlightLiveFetch(threadId: string): Promise<LiveFetchOutcome> | undefined {
+  return inFlightLiveFetches.get(threadId);
+}
 
 /** Forget a thread's explicit registrations. */
 export function dropLiveRef(threadId: string): void {
@@ -104,10 +118,10 @@ function landLiveThread(
   threadId: string,
   detail: LiveThreadDetail,
   threadEvents: ThreadDataSnapshot['events'],
-): void {
+): boolean {
   // Refcount may have dropped while fetching (unmount, race) — only land
   // the data if someone still wants it.
-  if ((liveThreadRefCounts.get(threadId) ?? 0) <= 0) return;
+  if ((liveThreadRefCounts.get(threadId) ?? 0) <= 0) return false;
   const { queuedCount, queuedNextMessage, ...thread } = detail;
   const messageCount = thread.messages?.length ?? 0;
   const hydrated = timeThreadApply('hydrate', 'live', messageCount, () =>
@@ -123,6 +137,7 @@ function landLiveThread(
   // A hover prefetch of this thread is superseded by the payload just landed.
   releaseThreadData(threadId);
   flushWSBuffer(threadId, get());
+  return true;
 }
 
 // ── Thread data registration ────────────────────────────────
@@ -167,15 +182,18 @@ export function createLiveThreadActions(
       }
       if (prev > 0) return; // a sibling registration is racing the same fetch
 
-      const fetchPromise = (async () => {
-        // The thread list prefetches a row on hover, so a thread clicked into
-        // the grid is usually already loading (or loaded) in its data actor:
-        // land that snapshot instead of fetching the thread and its events again.
+      const fetchPromise = (async (): Promise<LiveFetchOutcome> => {
+        // The thread list prefetches a row on hover, and a concurrent
+        // `selectThread` may already be loading the thread in its data actor:
+        // reuse that snapshot instead of fetching the thread and its events again.
         if (isThreadDataPrefetched(threadId)) {
           const snapshot = await loadThreadData(threadId).catch(() => null);
           if (snapshot) {
-            landLiveThread(set, get, threadId, snapshot.thread, snapshot.events);
-            return;
+            // Skip hydration if `selectThread` already landed the same snapshot.
+            const landed = get().threadDataById[threadId]
+              ? true
+              : landLiveThread(set, get, threadId, snapshot.thread, snapshot.events);
+            return { ok: true, snapshot, landed };
           }
           // The prefetch failed: fetch it here, which also tells a missing thread.
         }
@@ -193,9 +211,16 @@ export function createLiveThreadActions(
           // A thread that no longer exists for this user (deleted while the grid
           // was not shown, or its share revoked) would keep its column loading.
           if (result.error.type === 'NOT_FOUND') removeThreadFromGrid(threadId);
-          return;
+          return { ok: false, error: result.error };
         }
-        landLiveThread(set, get, threadId, result.value, eventsOf(eventsResult));
+        const snapshot: ThreadDataSnapshot = {
+          thread: result.value,
+          events: eventsOf(eventsResult),
+        };
+        const landed = get().threadDataById[threadId]
+          ? true
+          : landLiveThread(set, get, threadId, snapshot.thread, snapshot.events);
+        return { ok: true, snapshot, landed };
       })();
 
       inFlightLiveFetches.set(threadId, fetchPromise);

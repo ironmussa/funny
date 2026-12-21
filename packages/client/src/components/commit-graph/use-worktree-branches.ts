@@ -62,7 +62,9 @@ function useProjectCheckouts({
   const projectId = inSandbox ? null : graphProjectId;
   // Branch names never contain a space.
   const refreshKey = summaries.map((summary) => summary.branch).join(' ');
-  const enabled = !!visible && !!projectId;
+  // Wait until branch summaries exist: firing on mount with `summaries = []`
+  // would immediately refetch when the graph commits arrive and populate `refreshKey`.
+  const enabled = !!visible && !!projectId && summaries.length > 0;
   const [loaded, setLoaded] = useState<{ projectId: string; checkouts: ProjectCheckouts } | null>(
     null,
   );

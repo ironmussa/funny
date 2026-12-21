@@ -41,6 +41,13 @@ interface UseDiffDataArgs {
   dirtyFileCount?: number;
   linesAdded?: number;
   linesDeleted?: number;
+  /**
+   * True when the parent owns mount and context-change refreshes (e.g.
+   * `useReviewState`'s `useResetOnContextChange`), so `useEnsureSummaryLoaded`
+   * only runs as a recovery backstop instead of firing a duplicate request in
+   * the same commit before the parent's reset effect aborts it.
+   */
+  managedContextReset?: boolean;
 }
 
 export interface UseDiffDataResult {
@@ -228,6 +235,8 @@ function fetchEntryDiff(
 interface EnsureSummaryLoadedArgs {
   ensureLoadedKeyRef: React.MutableRefObject<string | null>;
   appliedContextRef: React.MutableRefObject<string | null>;
+  refreshingRef: React.MutableRefObject<boolean>;
+  managedContextReset: boolean;
   contextKey: string;
   reviewPaneOpen: boolean;
   hasGitContext: boolean;
@@ -246,6 +255,8 @@ interface EnsureSummaryLoadedArgs {
 function useEnsureSummaryLoaded({
   ensureLoadedKeyRef,
   appliedContextRef,
+  refreshingRef,
+  managedContextReset,
   contextKey,
   reviewPaneOpen,
   hasGitContext,
@@ -260,11 +271,14 @@ function useEnsureSummaryLoaded({
   loadError,
   refresh,
 }: EnsureSummaryLoadedArgs): void {
+  const prevContextKeyRef = useRef<string | null>(null);
+
   // Ensure the visible Changes tab loads its summary, once per (context +
   // git-status snapshot). This single effect covers two cases that used to be
   // separate (and raced each other):
   //   1. Initial mount while already open — status may not be hydrated yet
-  //      (snapshot 0:0:0); we still fire one load.
+  //      (snapshot 0:0:0); we still fire one load when not managed by a parent
+  //      context-reset effect.
   //   2. Recovery — git status later reports a dirty worktree while the summary
   //      is still empty (an earlier refresh was missed/aborted during thread or
   //      right-pane hydration); the changed snapshot re-fires the load once.
@@ -273,12 +287,15 @@ function useEnsureSummaryLoaded({
   // Keying on the status snapshot caps it at one refresh per snapshot, so a
   // genuinely empty worktree can't loop.
   useEffect(() => {
+    const contextChanged = contextKey !== prevContextKeyRef.current;
+    prevContextKeyRef.current = contextKey;
+
     // NOTE: `loadError` is intentionally NOT a bail condition. A failed initial
     // refresh (e.g. the runner was still reconnecting on app entry) must not
     // permanently block recovery — when fresh git-status info later arrives the
     // key below changes and we retry. The per-snapshot key still caps retries to
     // one per status change, so a genuinely failing context can't tight-loop.
-    if (!reviewPaneOpen || !hasGitContext || summaryCount > 0 || loading) {
+    if (!reviewPaneOpen || !hasGitContext || summaryCount > 0 || loading || refreshingRef.current) {
       if (!hasGitContext || summaryCount > 0) {
         ensureLoadedKeyRef.current = null;
       }
@@ -294,6 +311,10 @@ function useEnsureSummaryLoaded({
     ].join(':');
     if (ensureLoadedKeyRef.current === key) return;
     ensureLoadedKeyRef.current = key;
+    // The parent's context-reset effect runs later in this same commit and owns
+    // mount + context-change refreshes (including summaryCache reuse); firing
+    // here would only start a request that gets aborted 0ms later.
+    if (managedContextReset && contextChanged) return;
     // The refresh that just ran for this context found no changes and git
     // status agrees: asking again would only repeat its answer.
     if (appliedContextRef.current === contextKey && dirtyFileCount === 0) return;
@@ -314,6 +335,8 @@ function useEnsureSummaryLoaded({
     contextKey,
     ensureLoadedKeyRef,
     appliedContextRef,
+    refreshingRef,
+    managedContextReset,
   ]);
 }
 
@@ -384,6 +407,7 @@ export function useDiffData({
   dirtyFileCount,
   linesAdded,
   linesDeleted,
+  managedContextReset = false,
 }: UseDiffDataArgs): UseDiffDataResult {
   // Reconstruct the submodule resolver locally. Identical to the one in
   // useFileTreeState, duplicated to avoid a circular dependency: useFileTreeState
@@ -645,6 +669,8 @@ export function useDiffData({
   useEnsureSummaryLoaded({
     ensureLoadedKeyRef,
     appliedContextRef,
+    refreshingRef,
+    managedContextReset,
     contextKey,
     reviewPaneOpen,
     hasGitContext,

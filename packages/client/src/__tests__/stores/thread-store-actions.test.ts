@@ -1582,6 +1582,100 @@ describe('thread store actions', () => {
       expect(useThreadStore.getState().threadDataById.t1?.title).toBe('Single fetch');
       useThreadStore.getState().unregisterLiveThread('t1');
     });
+
+    test('concurrent selectThread joins an in-flight registerLiveThread without calling loadThreadData', async () => {
+      let resolveThread!: (value: typeof baseThread) => void;
+      const pendingThread = new Promise<typeof baseThread>((resolve) => {
+        resolveThread = resolve;
+      });
+      mockGetThread.mockImplementation(() =>
+        ResultAsync.fromPromise(pendingThread, (e) => ({ type: 'INTERNAL', message: String(e) })),
+      );
+      mockGetThreadEvents.mockReturnValue(okAsync({ events: [] }));
+
+      const live = useThreadStore.getState().registerLiveThread('t1');
+      const select = useThreadStore.getState().selectThread('t1');
+
+      resolveThread({ ...baseThread, title: 'Shared load' });
+      await Promise.all([live, select]);
+
+      expect(mockGetThread).toHaveBeenCalledTimes(1);
+      expect(mockGetThreadEvents).toHaveBeenCalledTimes(1);
+      expect(mockLoadThreadData).not.toHaveBeenCalled();
+      expect(useThreadStore.getState().selectedThreadId).toBe('t1');
+      expect(useThreadStore.getState().activeThread?.title).toBe('Shared load');
+      expect(useThreadStore.getState().activeThread).toBe(
+        useThreadStore.getState().threadDataById.t1,
+      );
+      useThreadStore.getState().unregisterLiveThread('t1');
+    });
+
+    test('selectThread still lands the shared snapshot if the live column unmounts mid-flight', async () => {
+      let resolveThread!: (value: typeof baseThread) => void;
+      const pendingThread = new Promise<typeof baseThread>((resolve) => {
+        resolveThread = resolve;
+      });
+      mockGetThread.mockImplementation(() =>
+        ResultAsync.fromPromise(pendingThread, (e) => ({ type: 'INTERNAL', message: String(e) })),
+      );
+      mockGetThreadEvents.mockReturnValue(okAsync({ events: [] }));
+
+      const live = useThreadStore.getState().registerLiveThread('t1');
+      const select = useThreadStore.getState().selectThread('t1');
+      useThreadStore.getState().unregisterLiveThread('t1');
+
+      resolveThread({ ...baseThread, title: 'Selected after unmount' });
+      await Promise.all([live, select]);
+
+      expect(mockGetThread).toHaveBeenCalledTimes(1);
+      expect(mockLoadThreadData).not.toHaveBeenCalled();
+      expect(useThreadStore.getState().selectedThreadId).toBe('t1');
+      expect(useThreadStore.getState().activeThread?.title).toBe('Selected after unmount');
+    });
+
+    test('selectThread surfaces a failed in-flight registerLiveThread without refetching', async () => {
+      let resolveThread!: (
+        value: ResultAsync<typeof baseThread, { type: 'NOT_FOUND'; message: string }>,
+      ) => void;
+      const pending = new Promise<typeof baseThread>((_resolve, reject) => {
+        resolveThread = () => reject(new Error('not found'));
+      });
+      mockGetThread.mockImplementation(() =>
+        ResultAsync.fromPromise(pending, () => ({ type: 'NOT_FOUND' as const, message: 'gone' })),
+      );
+      mockGetThreadEvents.mockReturnValue(okAsync({ events: [] }));
+
+      const live = useThreadStore.getState().registerLiveThread('t1');
+      const select = useThreadStore.getState().selectThread('t1');
+
+      resolveThread(errAsync({ type: 'NOT_FOUND', message: 'gone' }));
+      await Promise.all([live, select]);
+
+      expect(mockGetThread).toHaveBeenCalledTimes(1);
+      expect(mockLoadThreadData).not.toHaveBeenCalled();
+      expect(useThreadStore.getState().threadLoadFailedId).toBe('t1');
+      expect(useThreadStore.getState().selectedThreadId).toBeNull();
+      useThreadStore.getState().unregisterLiveThread('t1');
+    });
+
+    test('registerLiveThread joining an in-flight selectThread skips redundant publish', async () => {
+      const pending = deferred<{ thread: typeof baseThread; events: [] }>();
+      mockIsThreadDataPrefetched.mockReturnValue(true);
+      mockLoadThreadData.mockReturnValue(pending.promise);
+
+      const select = useThreadStore.getState().selectThread('t1');
+      const live = useThreadStore.getState().registerLiveThread('t1');
+
+      pending.resolve({ thread: { ...baseThread, title: 'From select' }, events: [] });
+      await Promise.all([select, live]);
+
+      expect(mockGetThread).not.toHaveBeenCalled();
+      expect(useThreadStore.getState().activeThread?.title).toBe('From select');
+      expect(useThreadStore.getState().activeThread).toBe(
+        useThreadStore.getState().threadDataById.t1,
+      );
+      useThreadStore.getState().unregisterLiveThread('t1');
+    });
   });
 
   describe('loadOlderMessages', () => {

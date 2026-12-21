@@ -23,7 +23,7 @@ describe('ScrollArea', () => {
     expect(screen.queryByTestId('scroll-area-fade-bottom')).not.toBeInTheDocument();
   });
 
-  test('keeps edge fade overlays disabled for opt-in scroll areas', async () => {
+  test('edgeFade fades the viewport with the CSS-only scroll fade, no overlay elements', async () => {
     const { container } = render(
       <ScrollArea edgeFade viewportProps={{ className: 'test-scroll-area-viewport' }}>
         <div>Content</div>
@@ -32,6 +32,7 @@ describe('ScrollArea', () => {
     await settle();
 
     const viewport = container.querySelector<HTMLDivElement>('.test-scroll-area-viewport')!;
+    expect(viewport.className).toContain('scroll-fade-y');
     Object.defineProperty(viewport, 'clientHeight', { configurable: true, value: 100 });
     Object.defineProperty(viewport, 'scrollHeight', { configurable: true, value: 220 });
     Object.defineProperty(viewport, 'scrollTop', {

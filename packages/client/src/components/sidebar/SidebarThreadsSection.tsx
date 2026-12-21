@@ -31,6 +31,7 @@ export function SidebarThreadsSection({
     <div className="flex min-h-20 flex-1 flex-col contain-paint">
       <ScrollArea
         viewportRef={scrollRef}
+        edgeFade
         className="relative min-h-0 flex-1"
         viewportProps={{ className: 'px-2 pt-1 pb-2' }}
       >

@@ -12,7 +12,8 @@ export const TOOL_TAB_COMPONENT = 'tool-tab';
 
 /**
  * Tab renderer for workbench tools (openspec `unified-tool-workbench`):
- * shows the tool's catalog icon beside its title and Dockview's close control.
+ * shows the tool's catalog icon beside its title and a close control that
+ * appears while the pointer is over the tab (`data-tab-close`, globals.css).
  */
 export function WorkbenchToolTab({ api, params }: IDockviewPanelHeaderProps<{ toolId?: ToolId }>) {
   const [title, setTitle] = useState(() => api.title ?? '');
@@ -28,7 +29,7 @@ export function WorkbenchToolTab({ api, params }: IDockviewPanelHeaderProps<{ to
 
   return (
     <div
-      className="flex h-full items-center gap-1.5 px-2.5 select-none"
+      className="flex h-full items-center gap-1.5 select-none"
       onAuxClick={(e) => {
         if (e.button === 1) {
           e.preventDefault();
@@ -40,8 +41,10 @@ export function WorkbenchToolTab({ api, params }: IDockviewPanelHeaderProps<{ to
       <span className="truncate">{title}</span>
       <Button
         variant="muted"
-        size="icon-xs"
+        size="icon-2xs"
         tabIndex={-1}
+        data-tab-close
+        data-testid={`workbench-tab-close-${api.id}`}
         aria-label={`Close ${title}`}
         onPointerDown={(e) => e.stopPropagation()}
         onClick={(e) => {

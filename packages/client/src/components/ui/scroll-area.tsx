@@ -24,6 +24,7 @@ const SCROLL_AREA_VARIANT = {
 } as const;
 
 interface ScrollAreaProps extends React.ComponentProps<typeof ScrollAreaPrimitive.Root> {
+  /** Fade the top and bottom edges while there is more content beyond them (`.scroll-fade-y`). */
   edgeFade?: boolean;
   variant?: keyof typeof SCROLL_AREA_VARIANT;
   viewportRef?: React.Ref<HTMLDivElement>;
@@ -37,7 +38,7 @@ interface ScrollAreaProps extends React.ComponentProps<typeof ScrollAreaPrimitiv
 function ScrollArea({
   className,
   children,
-  edgeFade: _edgeFade,
+  edgeFade = false,
   variant = 'default',
   viewportRef,
   viewportProps,
@@ -61,7 +62,11 @@ function ScrollArea({
       <ScrollAreaPrimitive.Viewport
         ref={viewportRef}
         data-slot="scroll-area-viewport"
-        className={cn('h-full w-full rounded-[inherit]', viewportClassName)}
+        className={cn(
+          'h-full w-full rounded-[inherit]',
+          edgeFade && 'scroll-fade-y',
+          viewportClassName,
+        )}
         onScroll={handleViewportScroll}
         {...restViewportProps}
       >

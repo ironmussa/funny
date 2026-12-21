@@ -541,6 +541,23 @@ function scanCodexSkillsTree(
 }
 
 /**
+ * Deduplicate resources sharing the same `(origin, name)` (for example, a skill
+ * installed in both `~/.codex/skills` and `~/.agents/skills`), keeping the first
+ * occurrence so Settings lists don't render duplicate rows or React keys.
+ */
+function dedupeByOriginAndName(resources: AgentResource[]): AgentResource[] {
+  const seen = new Set<string>();
+  const out: AgentResource[] = [];
+  for (const r of resources) {
+    const key = `${r.origin}:${r.name}`;
+    if (seen.has(key)) continue;
+    seen.add(key);
+    out.push(r);
+  }
+  return out;
+}
+
+/**
  * All Codex skills (model-invoked) from:
  * - ~/.codex/skills and {project}/.codex/skills
  * - ~/.agents/skills and {project}/.agents/skills
@@ -554,7 +571,7 @@ export function listCodexSkillResources(projectPath?: string): AgentResource[] {
       ...scanCodexSkillsTree(join(projectPath, '.agents', 'skills'), 'codex-project', 'project'),
     );
   }
-  return resources;
+  return dedupeByOriginAndName(resources);
 }
 
 /**

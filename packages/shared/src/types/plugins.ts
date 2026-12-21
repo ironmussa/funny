@@ -6,6 +6,8 @@ export interface PluginCommand {
 }
 
 export interface Plugin {
+  /** Unique installation key (e.g. `name@marketplace`), when known. */
+  id?: string;
   name: string;
   description: string;
   author: string;

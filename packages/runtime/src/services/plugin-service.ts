@@ -122,6 +122,7 @@ export function listPlugins(): Plugin[] {
       const commands = readPluginCommands(entry.installPath);
 
       plugins.push({
+        id: key,
         name: pluginMeta.name,
         description: pluginMeta.description || '',
         author: pluginMeta.author?.name || '',

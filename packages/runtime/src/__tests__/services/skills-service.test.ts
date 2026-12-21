@@ -159,6 +159,43 @@ describe('listCodexSkillResources', () => {
     });
   });
 
+  test('deduplicates skills present in both ~/.codex/skills and ~/.agents/skills', () => {
+    existsSync.mockImplementation((p?: string) => {
+      const s = posix(p);
+      return (
+        s.endsWith('/.codex/skills') ||
+        s.endsWith('/.agents/skills') ||
+        s.endsWith('/.codex/skills/use-railway/SKILL.md') ||
+        s.endsWith('/.agents/skills/use-railway/SKILL.md')
+      );
+    });
+    readdirSync.mockImplementation((p?: string) => {
+      const s = posix(p);
+      if (s.endsWith('/.codex/skills') || s.endsWith('/.agents/skills')) {
+        return [{ name: 'use-railway', isDirectory: () => true, isSymbolicLink: () => false }];
+      }
+      return [];
+    });
+    readFileSync.mockImplementation((p?: string) => {
+      const s = posix(p);
+      if (s.endsWith('/.codex/skills/use-railway/SKILL.md')) {
+        return '---\nname: use-railway\ndescription: From codex\n---\n';
+      }
+      if (s.endsWith('/.agents/skills/use-railway/SKILL.md')) {
+        return '---\nname: use-railway\ndescription: From agents\n---\n';
+      }
+      return '';
+    });
+
+    const resources = listCodexSkillResources();
+    expect(resources).toHaveLength(1);
+    expect(resources[0]).toMatchObject({
+      name: 'use-railway',
+      description: 'From codex',
+      origin: 'codex-global',
+    });
+  });
+
   test('returns [] when ~/.codex/skills does not exist', () => {
     existsSync.mockReturnValue(false);
     expect(listCodexSkillResources()).toEqual([]);

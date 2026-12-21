@@ -412,9 +412,9 @@ export function WorktreeCleanupSettings() {
       {lastReport ? (
         <CleanupReportView report={lastReport} />
       ) : (
-        <p className="text-muted-foreground text-xs">
+        <div className="text-muted-foreground text-xs">
           <Badge variant="secondary">{t('cleanup.neverRun')}</Badge>
-        </p>
+        </div>
       )}
     </>
   );

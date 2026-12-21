@@ -443,7 +443,7 @@ export function SkillsSettings() {
         ) : (
           <div className="space-y-1.5">
             {plugins.map((plugin) => (
-              <PluginCard key={plugin.name} plugin={plugin} />
+              <PluginCard key={plugin.id ?? plugin.name} plugin={plugin} />
             ))}
           </div>
         )}

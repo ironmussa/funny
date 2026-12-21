@@ -5,7 +5,7 @@
  * @domain layer: infrastructure
  */
 
-import { existsSync } from 'fs';
+import { existsSync, lstatSync } from 'fs';
 import { join } from 'path';
 
 import {
@@ -78,6 +78,29 @@ function requireSubmoduleCwd(cwd: string, relPath: string): Result<string, Domai
   });
 }
 
+function isSymbolicLinkPath(absPath: string): boolean {
+  try {
+    return lstatSync(absPath).isSymbolicLink();
+  } catch {
+    return false;
+  }
+}
+
+/**
+ * Validate a cwd-relative path for single-file diff: allows a symlink whose
+ * parent directories are contained in `cwd` (diffed as its link target without
+ * following it), while rejecting any non-symlink path escaping `cwd`.
+ */
+function requireContainedDiffPath(cwd: string, rawPath: string): Result<string, DomainError> {
+  const safePath = resolveRepoRelativePath(cwd, rawPath);
+  if (safePath.isOk()) return ok(safePath.value);
+  const linkPath = resolveRepoRelativePath(cwd, rawPath, { followFinalSymlink: false });
+  if (linkPath.isOk() && isSymbolicLinkPath(join(cwd, linkPath.value))) {
+    return ok(linkPath.value);
+  }
+  return err(badRequest(`Invalid path: ${rawPath}`));
+}
+
 /**
  * Single-file diff. Security (H5): `?path=` is confined to `cwd` (no absolute
  * path outside it, no `..`, no symlink escape) BEFORE it reaches the native
@@ -91,7 +114,7 @@ async function respondFileDiff(
   spanName: string,
   spanAttrs: TelemetryAttributes,
 ) {
-  const safePath = requireContainedPath(cwd, rawPath);
+  const safePath = requireContainedDiffPath(cwd, rawPath);
   if (safePath.isErr()) return resultToResponse(c, safePath);
   const filePath = safePath.value;
   const staged = c.req.query('staged') === 'true';

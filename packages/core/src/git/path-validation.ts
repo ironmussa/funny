@@ -140,6 +140,7 @@ const WINDOWS_ABSOLUTE = /^[A-Za-z]:[\\/]/;
 export function resolveRepoRelativePath(
   cwd: string,
   userPath: string,
+  options: ContainmentOptions = { followFinalSymlink: true },
 ): Result<string, DomainError> {
   if (!isString(userPath) || userPath.length === 0) {
     return err(badRequest('File path must be a non-empty string'));
@@ -170,7 +171,7 @@ export function resolveRepoRelativePath(
   if (rel.split(/[\\/]/).includes('..')) {
     return err(forbidden('File path must not contain ".." segments'));
   }
-  if (!isContainedPath(resolvedCwd, resolve(resolvedCwd, rel), { followFinalSymlink: true })) {
+  if (!isContainedPath(resolvedCwd, resolve(resolvedCwd, rel), options)) {
     return err(forbidden(`File path is outside the working directory: ${userPath}`));
   }
   return ok(rel);

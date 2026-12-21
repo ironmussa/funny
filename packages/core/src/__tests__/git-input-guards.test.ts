@@ -3,7 +3,7 @@
  * routes validate first; these make sure a caller that forgets cannot read
  * arbitrary files or smuggle options into git.
  */
-import { existsSync, mkdirSync, rmSync, writeFileSync } from 'fs';
+import { existsSync, mkdirSync, rmSync, symlinkSync, writeFileSync } from 'fs';
 import { tmpdir } from 'os';
 import { join, resolve } from 'path';
 
@@ -31,6 +31,21 @@ describe('file diff path guard (H5)', () => {
         expect(result.isErr()).toBe(true);
       });
     }
+
+    test(`${fn.name} diffs an untracked symlink pointing outside cwd as its target text without reading the target`, async () => {
+      const linkRel = `outside-link-${fn.name}`;
+      const linkAbs = join(CWD, linkRel);
+      rmSync(linkAbs, { force: true });
+      symlinkSync(OUTSIDE, linkAbs);
+
+      const result = await fn(CWD, linkRel, false);
+      expect(result.isOk()).toBe(true);
+      if (result.isOk()) {
+        expect(result.value).toContain('new file mode 120000');
+        expect(result.value).toContain(`+${OUTSIDE}`);
+        expect(result.value).not.toContain('top secret');
+      }
+    });
   }
 });
 

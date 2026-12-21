@@ -2,7 +2,15 @@
  * Diff operations: full diff, diff summary, single-file diff.
  */
 
-import { existsSync, statSync, openSync, readSync, closeSync } from 'node:fs';
+import {
+  existsSync,
+  lstatSync,
+  readlinkSync,
+  statSync,
+  openSync,
+  readSync,
+  closeSync,
+} from 'node:fs';
 import { readFile, stat } from 'node:fs/promises';
 import { join, dirname, isAbsolute, relative, sep } from 'node:path';
 
@@ -808,12 +816,65 @@ export function getExternalRepoFileStats(
 
 type FileDiffContext = 'default' | 'full';
 
+function isSymbolicLinkPath(absPath: string): boolean {
+  try {
+    return lstatSync(absPath).isSymbolicLink();
+  } catch {
+    return false;
+  }
+}
+
+/**
+ * Format an untracked symlink diff from its link target text without ever
+ * following the link or reading the target file.
+ */
+function formatUntrackedSymlinkDiff(filePath: string, target: string): string {
+  const posixPath = filePath.replaceAll('\\', '/');
+  return [
+    `diff --git a/${posixPath} b/${posixPath}`,
+    'new file mode 120000',
+    '--- /dev/null',
+    `+++ b/${posixPath}`,
+    '@@ -0,0 +1 @@',
+    `+${target}`,
+    '\\ No newline at end of file',
+    '',
+  ].join('\n');
+}
+
+/**
+ * Diff a symlink whose parent directories are contained in `cwd`. Never reads
+ * the symlink's target file: untracked links are formatted from `readlinkSync`,
+ * and tracked/staged links use `git diff` (which compares the mode-120000 blob).
+ */
+async function symlinkFileDiff(
+  cwd: string,
+  filePath: string,
+  staged: boolean,
+  context: FileDiffContext,
+): Promise<string> {
+  if (!staged && (await shouldUseNoIndexDiff(cwd, filePath))) {
+    const target = readlinkSync(join(cwd, filePath));
+    return formatUntrackedSymlinkDiff(filePath, target);
+  }
+  const ctxArgs = context === 'full' ? ['-U99999'] : [];
+  const stagedArgs = staged ? ['--staged'] : [];
+  const tracked = await gitRead(['diff', ...stagedArgs, ...ctxArgs, '--', filePath], {
+    cwd,
+    reject: false,
+    maxOutputBytes: LARGE_OUTPUT_BYTES,
+  });
+  return tracked.exitCode === 0 ? tracked.stdout : '';
+}
+
 /**
  * Shared implementation of {@link getSingleFileDiff} / {@link getFullContextFileDiff}.
  *
  * Security: `rawFilePath` comes from a request (`?path=`). Absolute paths and
  * `..` segments would let the native reader / `git diff --no-index` read any
  * file on the host, so it is confined to `cwd` before touching disk.
+ * Symlinks whose parent directories are inside `cwd` are diffed as their link
+ * target text (mode 120000) without ever following the link.
  */
 function fileDiffWithContext(
   cwd: string,
@@ -822,7 +883,16 @@ function fileDiffWithContext(
   context: FileDiffContext,
 ): ResultAsync<string, DomainError> {
   const safePath = resolveRepoRelativePath(cwd, rawFilePath);
-  if (safePath.isErr()) return errAsync(safePath.error);
+  if (safePath.isErr()) {
+    const linkPath = resolveRepoRelativePath(cwd, rawFilePath, { followFinalSymlink: false });
+    if (linkPath.isOk() && isSymbolicLinkPath(join(cwd, linkPath.value))) {
+      return ResultAsync.fromPromise(
+        symlinkFileDiff(cwd, linkPath.value, staged, context),
+        (error) => processError(String(error), 1, ''),
+      );
+    }
+    return errAsync(safePath.error);
+  }
   const filePath = safePath.value;
   return ResultAsync.fromPromise(
     (async () =>

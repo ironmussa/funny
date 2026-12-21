@@ -280,7 +280,24 @@ describe('useBranchCheckouts', () => {
       () => worktrees.mockRestore(),
     );
     const refreshLog = () => {};
-    const entries: GraphEntry[] = [];
+    // The stats are asked for once the graph shows a local branch to put them on.
+    const entries: GraphEntry[] = [
+      {
+        hash: 'f1',
+        shortHash: 'f1',
+        author: 'Ada',
+        authorEmail: 'ada@example.com',
+        authoredAt: 1,
+        committer: 'Ada',
+        committerEmail: 'ada@example.com',
+        committedAt: '2026-01-01T00:00:00.000Z',
+        message: 'feat',
+        body: '',
+        parentHashes: [],
+        refs: [{ name: 'feat', kind: 'local' }],
+        headBranch: null,
+      },
+    ];
     const { result, rerender } = renderHook(
       ({ status }) =>
         useBranchCheckouts({

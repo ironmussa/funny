@@ -9,6 +9,7 @@ import type {
 
 const SLASH_RESULTS_LIMIT = 50;
 const WORKFLOW_RESULTS_LIMIT = 50;
+const PROJECT_RESULTS_LIMIT = 50;
 export const WORKFLOW_SUGGESTION_MATCH_OPTIONS = {
   char: '>',
   allowSpaces: false,
@@ -48,6 +49,48 @@ interface WorkflowSuggestionOptions {
 
 export function normalizeWorkflowQuery(query: string): string {
   return query.startsWith('>') ? query.slice(1) : query;
+}
+
+export function normalizeProjectQuery(query: string): string {
+  return query.startsWith('@') ? query.slice(1) : query;
+}
+
+interface ProjectSuggestionOptions {
+  projects: readonly { id: string; name: string; path: string }[];
+  query: string;
+  currentCwd?: string;
+  limit?: number;
+}
+
+export function buildProjectSuggestionItems({
+  projects,
+  query,
+  currentCwd,
+  limit = PROJECT_RESULTS_LIMIT,
+}: ProjectSuggestionOptions): SuggestionItem[] {
+  const q = normalizeProjectQuery(query).trim().toLowerCase();
+  const normalizedCwd = currentCwd?.replace(/[\\/]+$/, '');
+  const others: SuggestionItem[] = [];
+  const current: SuggestionItem[] = [];
+
+  for (const project of projects) {
+    const haystack = `${project.name} ${project.path}`.toLowerCase();
+    if (q && !haystack.includes(q)) continue;
+    const item: SuggestionItem = {
+      id: project.id,
+      label: project.name,
+      path: project.path,
+      description: project.path,
+      type: 'project',
+    };
+    const normalizedPath = project.path.replace(/[\\/]+$/, '');
+    const isCurrent =
+      normalizedCwd !== undefined &&
+      (normalizedPath === normalizedCwd || normalizedCwd.startsWith(`${normalizedPath}/`));
+    (isCurrent ? current : others).push(item);
+  }
+
+  return [...others, ...current].slice(0, limit);
 }
 
 export function buildWorkflowSuggestionItems({
@@ -152,6 +195,9 @@ function matchSlashSuggestions(
 export function getSuggestionLoadingLabel(type: SuggestionMenuType) {
   if (type === 'file') {
     return { key: 'prompt.loadingFiles', fallback: 'Loading files...' };
+  }
+  if (type === 'project') {
+    return { key: 'prompt.loadingProjects', fallback: 'Loading projects...' };
   }
   if (type === 'symbol') {
     return { key: 'prompt.loadingSymbols', fallback: 'Loading symbols...' };

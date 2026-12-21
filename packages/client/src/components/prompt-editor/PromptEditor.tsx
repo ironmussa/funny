@@ -19,7 +19,7 @@ import {
   handlePromptPaste,
   scheduleCaretScroll,
 } from './editor-handlers';
-import { FileMention, SymbolMention } from './extensions';
+import { FileMention, ProjectMention, SymbolMention } from './extensions';
 import { SuggestionPopup } from './SuggestionPopup';
 import type { PromptEditorHandle, PromptEditorProps } from './types';
 import { usePromptEditorHandle } from './use-prompt-editor-handle';
@@ -35,6 +35,7 @@ import {
 const log = createClientLogger('prompt-editor');
 
 export {
+  buildProjectSuggestionItems,
   buildSlashSuggestionItems,
   buildWorkflowSuggestionItems,
   getSuggestionLoadingLabel,
@@ -83,11 +84,15 @@ export const PromptEditor = forwardRef<PromptEditorHandle, PromptEditorProps>(
         // Keep the hint visible while disabled (e.g. the prompt dock shown
         // during thread preparation), not just while editable.
         Placeholder.configure({ placeholder: placeholder ?? '', showOnlyWhenEditable: false }),
-        // File mentions (@ trigger)
+        // File (@) & project (@@) mentions
         FileMention.configure({
           HTMLAttributes: { class: 'file-mention' },
           suggestion: fileSuggestion(),
           deleteTriggerWithBackspace: true,
+        }),
+        // Project mention chip node (inserted by the @@ trigger above)
+        ProjectMention.configure({
+          HTMLAttributes: { class: 'project-mention' },
         }),
         // Slash commands (/ trigger)
         Mention.extend({

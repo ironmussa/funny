@@ -50,6 +50,15 @@ export function serializeEditorContent(json: JSONContent): SerializedContent {
       return `@${path}`;
     }
 
+    if (node.type === 'projectMention') {
+      // SAFETY: PromptEditor creates projectMention nodes with string label and id.
+      const name = (node.attrs?.label as string) ?? (node.attrs?.id as string) ?? '';
+      // SAFETY: PromptEditor creates projectMention nodes with a string path (default null,
+      // replaced by '').
+      const path = (node.attrs?.path as string) ?? '';
+      return path ? `${name} (${path})` : name;
+    }
+
     if (node.type === 'symbolMention') {
       // SAFETY: PromptEditor creates symbolMention nodes with a string path (default null,
       // replaced by '').

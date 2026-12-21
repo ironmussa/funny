@@ -97,7 +97,7 @@ export interface SuggestionItem {
   path?: string;
   fileType?: 'file' | 'folder';
   description?: string;
-  type: 'file' | 'slash' | 'skill' | 'symbol' | 'workflow';
+  type: 'file' | 'project' | 'slash' | 'skill' | 'symbol' | 'workflow';
   /** Symbol kind (function, class, etc.) — only for type='symbol' */
   symbolKind?: string;
   /** Line number in the file — only for type='symbol' */
@@ -107,4 +107,4 @@ export interface SuggestionItem {
 }
 
 /** Which trigger opened the (single, shared) suggestion menu. */
-export type SuggestionMenuType = 'file' | 'slash' | 'symbol' | 'workflow';
+export type SuggestionMenuType = 'file' | 'project' | 'slash' | 'symbol' | 'workflow';

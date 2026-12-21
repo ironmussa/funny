@@ -6,6 +6,18 @@ import { findSuggestionMatch } from '@tiptap/suggestion';
 import { createRef, StrictMode } from 'react';
 
 import type { PromptEditorHandle } from '@/components/prompt-editor/PromptEditor';
+import { serializeEditorContent } from '@/components/prompt-editor/serialize';
+
+const mockProjects = [
+  { id: 'proj-current', name: 'funny', path: '/repo' },
+  { id: 'proj-backend', name: 'backend-api', path: '/work/backend-api' },
+  { id: 'proj-mobile', name: 'mobile-app', path: '/work/mobile-app' },
+];
+
+mock.module('@/data/projects/read', () => ({
+  readProjects: () => mockProjects,
+  readProject: (id: string) => mockProjects.find((p) => p.id === id),
+}));
 
 const actualLibApi = { ...(await import('@/lib/api')) };
 mock.module('@/lib/api', () => {
@@ -23,6 +35,7 @@ mock.module('@/lib/api', () => {
 });
 
 const {
+  buildProjectSuggestionItems,
   buildSlashSuggestionItems,
   buildWorkflowSuggestionItems,
   getSuggestionLoadingLabel,
@@ -310,6 +323,39 @@ describe('PromptEditor', () => {
     expect(onSubmit).not.toHaveBeenCalled();
   });
 
+  test('typing @@ opens the project menu and Enter inserts a projectMention chip', async () => {
+    const ref = createRef<PromptEditorHandle>();
+    const onSubmit = vi.fn();
+
+    render(<PromptEditor ref={ref} cwd="/repo" onSubmit={onSubmit} />);
+
+    await waitFor(() => expect(ref.current).not.toBeNull());
+    act(() => {
+      ref.current?.insertText('@@back');
+    });
+
+    const editor = screen.getByTestId('prompt-editor');
+    await screen.findByTestId('project-item-proj-backend');
+    fireEvent.keyDown(editor, { key: 'Enter' });
+
+    await waitFor(() => {
+      const paragraph = ref.current?.getJSON()?.content?.[0];
+      expect(paragraph?.content).toEqual(
+        expect.arrayContaining([
+          expect.objectContaining({
+            type: 'projectMention',
+            attrs: expect.objectContaining({
+              id: 'proj-backend',
+              label: 'backend-api',
+              path: '/work/backend-api',
+            }),
+          }),
+        ]),
+      );
+    });
+    expect(onSubmit).not.toHaveBeenCalled();
+  });
+
   test('selecting a slash command with Enter keeps the text after the caret', async () => {
     const ref = createRef<PromptEditorHandle>();
 
@@ -534,5 +580,50 @@ describe('buildWorkflowSuggestionItems', () => {
       key: 'prompt.loadingWorkflows',
       fallback: 'Loading workflows...',
     });
+  });
+});
+
+describe('buildProjectSuggestionItems and projectMention serialization', () => {
+  test('lists other projects before the current checkout and filters after the second @', () => {
+    const all = buildProjectSuggestionItems({
+      projects: mockProjects,
+      query: '@',
+      currentCwd: '/repo',
+    });
+    expect(all.map((p) => p.id)).toEqual(['proj-backend', 'proj-mobile', 'proj-current']);
+
+    const filtered = buildProjectSuggestionItems({
+      projects: mockProjects,
+      query: '@mob',
+      currentCwd: '/repo',
+    });
+    expect(filtered).toEqual([
+      {
+        id: 'proj-mobile',
+        label: 'mobile-app',
+        path: '/work/mobile-app',
+        description: '/work/mobile-app',
+        type: 'project',
+      },
+    ]);
+  });
+
+  test('serializes projectMention nodes with name and absolute path', () => {
+    const serialized = serializeEditorContent({
+      type: 'doc',
+      content: [
+        {
+          type: 'paragraph',
+          content: [
+            { type: 'text', text: 'Compare auth with ' },
+            {
+              type: 'projectMention',
+              attrs: { id: 'proj-backend', label: 'backend-api', path: '/work/backend-api' },
+            },
+          ],
+        },
+      ],
+    });
+    expect(serialized.text).toBe('Compare auth with backend-api (/work/backend-api)');
   });
 });

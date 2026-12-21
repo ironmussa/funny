@@ -1,5 +1,6 @@
 import {
   FileText,
+  FolderGit2,
   FolderOpen,
   Zap,
   Code2,
@@ -53,6 +54,81 @@ function SymbolKindIcon({ kind, className }: { kind?: string; className?: string
     default: // function, method, module
       return <Code2 className={className} />;
   }
+}
+
+function suggestionEmptyMessage(
+  type: SuggestionMenuType,
+  t: ReturnType<typeof useTranslation>['t'],
+): string {
+  switch (type) {
+    case 'file':
+      return t('prompt.noFilesMatch', 'No files match');
+    case 'project':
+      return t('prompt.noProjectsMatch', 'No projects match');
+    case 'symbol':
+      return t('prompt.noSymbolsMatch', 'No symbols match');
+    case 'workflow':
+      return t('prompt.noWorkflowsMatch', 'No workflows match');
+    default:
+      return t('skills.noSkillsFound', 'No skills found');
+  }
+}
+
+function suggestionItemTestId(type: SuggestionMenuType, id: string): string {
+  switch (type) {
+    case 'symbol':
+      return `symbol-item-${id}`;
+    case 'file':
+      return `mention-item-${id}`;
+    case 'project':
+      return `project-item-${id}`;
+    case 'workflow':
+      return `workflow-item-${id}`;
+    default:
+      return `slash-item-${id}`;
+  }
+}
+
+function suggestionItemLabel(type: SuggestionMenuType, label: string): string {
+  switch (type) {
+    case 'slash':
+      return `/${label}`;
+    case 'workflow':
+      return `>> ${label}`;
+    case 'symbol':
+    case 'project':
+      return label;
+    default:
+      return middleTruncate(label);
+  }
+}
+
+function SuggestionItemIcon({ type, item }: { type: SuggestionMenuType; item: SuggestionItem }) {
+  if (type === 'symbol') {
+    return (
+      <SymbolKindIcon
+        kind={item.symbolKind}
+        className="icon-sm text-muted-foreground mt-0.5 shrink-0"
+      />
+    );
+  }
+  if (type === 'project') {
+    return <FolderGit2 className="icon-sm text-muted-foreground mt-0.5 shrink-0" />;
+  }
+  if (type === 'file') {
+    return item.fileType === 'folder' ? (
+      <FolderOpen className="icon-sm text-muted-foreground mt-0.5 shrink-0" />
+    ) : (
+      <FileText className="icon-sm text-muted-foreground mt-0.5 shrink-0" />
+    );
+  }
+  if (item.type === 'workflow') {
+    return <WorkflowIcon className="icon-base text-muted-foreground mt-0.5 shrink-0" />;
+  }
+  if (item.type === 'skill') {
+    return <Sparkles className="icon-base text-muted-foreground mt-0.5 shrink-0" />;
+  }
+  return <Zap className="icon-base text-muted-foreground mt-0.5 shrink-0" />;
 }
 
 /**
@@ -167,16 +243,7 @@ export function SuggestionPopup({
     return (
       <SuggestionPopupFrame ref={popupRef}>
         <div className="text-muted-foreground px-3 py-2 text-xs">
-          {
-            // oxlint-disable-next-line anti-slop-effect/prefer-effect-match -- plain literal ternary, not an Effect tagged union
-            type === 'file'
-              ? t('prompt.noFilesMatch', 'No files match')
-              : type === 'symbol'
-                ? t('prompt.noSymbolsMatch', 'No symbols match')
-                : type === 'workflow'
-                  ? t('prompt.noWorkflowsMatch', 'No workflows match')
-                  : t('skills.noSkillsFound', 'No skills found')
-          }
+          {suggestionEmptyMessage(type, t)}
         </div>
       </SuggestionPopupFrame>
     );
@@ -188,16 +255,7 @@ export function SuggestionPopup({
         <button
           type="button"
           key={`${item.type}:${item.id}`}
-          data-testid={
-            // oxlint-disable-next-line anti-slop-effect/prefer-effect-match -- plain literal ternary, not an Effect tagged union
-            type === 'symbol'
-              ? `symbol-item-${item.id}`
-              : type === 'file'
-                ? `mention-item-${item.id}`
-                : type === 'workflow'
-                  ? `workflow-item-${item.id}`
-                  : `slash-item-${item.id}`
-          }
+          data-testid={suggestionItemTestId(type, item.id)}
           className={cn(
             'flex w-full items-start gap-2 px-3 py-1.5 text-left text-sm transition-colors hover:bg-accent',
             i === selectedIndex && 'bg-accent',
@@ -208,36 +266,10 @@ export function SuggestionPopup({
           }}
           onMouseEnter={() => onHover(i)}
         >
-          {type === 'symbol' ? (
-            <SymbolKindIcon
-              kind={item.symbolKind}
-              className="icon-sm text-muted-foreground mt-0.5 shrink-0"
-            />
-          ) : type === 'file' ? (
-            item.fileType === 'folder' ? (
-              <FolderOpen className="icon-sm text-muted-foreground mt-0.5 shrink-0" />
-            ) : (
-              <FileText className="icon-sm text-muted-foreground mt-0.5 shrink-0" />
-            )
-          ) : item.type === 'workflow' ? (
-            <WorkflowIcon className="icon-base text-muted-foreground mt-0.5 shrink-0" />
-          ) : item.type === 'skill' ? (
-            <Sparkles className="icon-base text-muted-foreground mt-0.5 shrink-0" />
-          ) : (
-            <Zap className="icon-base text-muted-foreground mt-0.5 shrink-0" />
-          )}
+          <SuggestionItemIcon type={type} item={item} />
           <div className="min-w-0">
             <HighlightText
-              text={
-                // oxlint-disable-next-line anti-slop-effect/prefer-effect-match -- plain literal ternary, not an Effect tagged union
-                type === 'slash'
-                  ? `/${item.label}`
-                  : type === 'workflow'
-                    ? `>> ${item.label}`
-                    : type === 'symbol'
-                      ? item.label
-                      : middleTruncate(item.label)
-              }
+              text={suggestionItemLabel(type, item.label)}
               query={query}
               className="block truncate font-mono text-xs font-medium"
             />

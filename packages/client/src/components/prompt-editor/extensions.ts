@@ -50,6 +50,27 @@ export const FileMention = Mention.extend({
   },
 });
 
+export const ProjectMention = Mention.extend({
+  name: 'projectMention',
+  addAttributes() {
+    return {
+      ...this.parent?.(),
+      path: { default: null },
+    };
+  },
+  renderHTML({ node, HTMLAttributes }) {
+    return [
+      'span',
+      {
+        ...HTMLAttributes,
+        class: 'project-mention',
+        'data-project-path': node.attrs.path || '',
+      },
+      node.attrs.label || node.attrs.id,
+    ];
+  },
+});
+
 export const SymbolMention = Mention.extend({
   name: 'symbolMention',
   addAttributes() {

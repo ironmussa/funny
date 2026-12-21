@@ -1,12 +1,15 @@
 import { useCallback, useEffect, useRef } from 'react';
 
+import { readProjects } from '@/data/projects/read';
 import { api } from '@/lib/api';
 import { metric } from '@/lib/telemetry';
 
 import { insertInlineNodeWithTrailingSpace, isString } from './extensions';
 import {
+  buildProjectSuggestionItems,
   buildSlashSuggestionItems,
   buildWorkflowSuggestionItems,
+  normalizeProjectQuery,
   normalizeWorkflowQuery,
   WORKFLOW_SUGGESTION_MATCH_OPTIONS,
 } from './suggestion-items';
@@ -54,7 +57,22 @@ function makeMenuRender(
   });
 }
 
-// ── File suggestion config (@ trigger) ──
+function syncAtSuggestionState(actions: SuggestionMenuActions, props: any, isInitial: boolean) {
+  const fullQuery = actions.getFullQuery(props.query ?? '');
+  const isProject = fullQuery.startsWith('@');
+  actions.setSuggestionType(isProject ? 'project' : 'file');
+  if (isInitial) {
+    actions.setSuggestionItems(props.items);
+    actions.setSuggestionIndex(0);
+  } else {
+    actions.applySuggestionItems(props.items);
+  }
+  actions.setSuggestionQuery(isProject ? normalizeProjectQuery(fullQuery) : fullQuery);
+  actions.setSuggestionRect(() => props.clientRect);
+  actions.suggestionCommandRef.current = props.command;
+}
+
+// ── File (@) & Project (@@) suggestion config ──
 export function useFileSuggestion(
   actions: SuggestionMenuActions,
   cwdRef: RefOf<string | undefined>,
@@ -66,14 +84,31 @@ export function useFileSuggestion(
     () => ({
       char: '@',
       allowSpaces: false,
+      allowToIncludeChar: true,
       allowedPrefixes: [' ', '\n'],
       items: ({ query }: { query: string }) => {
         // Use the full text after @ (up to next space) instead of TipTap's
         // caret-dependent query, so moving the caret doesn't change results
         const fullQuery = actions.getFullQuery(query);
+        if (fullQuery.startsWith('@')) {
+          if (fileTimerRef.current) clearTimeout(fileTimerRef.current);
+          const projectQuery = normalizeProjectQuery(fullQuery);
+          queueMicrotask(() => {
+            actions.setSuggestionType('project');
+            actions.setSuggestionQuery(projectQuery);
+            actions.setSuggestionLoading(false);
+            actions.setSuggestionTruncated(false);
+          });
+          return buildProjectSuggestionItems({
+            projects: readProjects(),
+            query: projectQuery,
+            currentCwd: cwdRef.current,
+          });
+        }
         // Defer state updates out of TipTap's render cycle to avoid
         // "Cannot update a component while rendering a different component"
         queueMicrotask(() => {
+          actions.setSuggestionType('file');
           actions.setSuggestionQuery(fullQuery);
           actions.setSuggestionLoading(true);
         });
@@ -88,6 +123,10 @@ export function useFileSuggestion(
               return;
             }
             const result = await api.browseFiles(path, fullQuery || undefined);
+            if (actions.suggestionTypeRef.current === 'project') {
+              resolve([]);
+              return;
+            }
             let items: SuggestionItem[] = [];
             if (result.isOk()) {
               items = result.value.files.map((f) => {
@@ -108,6 +147,14 @@ export function useFileSuggestion(
         });
       },
       command: ({ editor, range, props }: any) => {
+        if (props.type === 'project') {
+          insertInlineNodeWithTrailingSpace(editor, range, 'projectMention', {
+            id: props.id,
+            label: props.label,
+            path: props.path ?? '',
+          });
+          return;
+        }
         insertInlineNodeWithTrailingSpace(editor, range, 'fileMention', {
           id: props.path ?? props.id,
           label: props.label.split('/').pop() ?? props.label,
@@ -115,7 +162,20 @@ export function useFileSuggestion(
           fileType: props.fileType ?? 'file',
         });
       },
-      render: makeMenuRender(actions, 'file', actions.closeSuggestions),
+      render: () => ({
+        onStart: (props: any) => {
+          actions.triggerPosRef.current = props.range?.from ?? null;
+          syncAtSuggestionState(actions, props, true);
+        },
+        onUpdate: (props: any) => {
+          syncAtSuggestionState(actions, props, false);
+        },
+        onKeyDown: actions.makeSuggestionKeyDown(['file', 'project']),
+        onExit: () => {
+          if (fileTimerRef.current) clearTimeout(fileTimerRef.current);
+          actions.closeSuggestions();
+        },
+      }),
     }),
     // Intentionally minimal: cwd/loadSkills accessed via refs
     [actions, cwdRef],

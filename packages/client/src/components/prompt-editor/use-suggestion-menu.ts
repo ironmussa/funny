@@ -105,9 +105,14 @@ interface SuggestionKeyDownDeps {
  * The key handler of one trigger's suggestion plugin. Every trigger renders
  * the same popup, so a plugin claims keys only while its own menu is open.
  */
-function createSuggestionKeyDown(menuType: SuggestionMenuType, deps: SuggestionKeyDownDeps) {
+function createSuggestionKeyDown(
+  menuType: SuggestionMenuType | readonly SuggestionMenuType[],
+  deps: SuggestionKeyDownDeps,
+) {
+  const accepted = Array.isArray(menuType) ? menuType : [menuType];
   return ({ event }: { event: KeyboardEvent }) => {
-    if (deps.suggestionTypeRef.current !== menuType) return false;
+    const active = deps.suggestionTypeRef.current;
+    if (!active || !accepted.includes(active)) return false;
     return handleSuggestionMenuKey(event, {
       items: deps.suggestionItemsRef.current,
       index: deps.suggestionIndexRef.current,
@@ -240,7 +245,7 @@ export function useSuggestionMenu() {
   ]);
 
   const makeSuggestionKeyDown = useCallback(
-    (menuType: SuggestionMenuType) =>
+    (menuType: SuggestionMenuType | readonly SuggestionMenuType[]) =>
       createSuggestionKeyDown(menuType, {
         suggestionTypeRef,
         suggestionItemsRef,

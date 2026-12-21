@@ -242,6 +242,18 @@ export interface ContextBreakdown {
   /** MCP tool tokens aggregated per server. */
   mcpServers: { name: string; tools: number; tokens: number }[];
   memoryFiles: { path: string; type: string; tokens: number }[];
+  /**
+   * Each MCP tool, largest first, by its name without the `mcp__<server>__`
+   * prefix. `deferred` ones are outside the window until tool search loads them.
+   * Absent from snapshots taken before it was kept.
+   */
+  mcpTools?: { name: string; server: string; tokens: number; deferred: boolean }[];
+  /** Skills whose frontmatter is in the window, largest first; `source` is the plugin or scope. */
+  skills?: { name: string; source: string; tokens: number }[];
+  /** Custom agents (sub-agent types) in the window, largest first. */
+  agents?: { name: string; source: string; tokens: number }[];
+  /** Built-in tools outside the window until tool search loads them, largest first. */
+  deferredSystemTools?: { name: string; tokens: number }[];
   /** ISO timestamp of when the snapshot was taken. */
   capturedAt: string;
 }

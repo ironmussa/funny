@@ -72,4 +72,57 @@ describe('toContextBreakdown', () => {
     );
     expect(b.categories).toEqual([{ name: 'Messages', tokens: 10, kind: 'used' }]);
   });
+
+  test('keeps each MCP tool, by its short name, split into loaded and deferred', () => {
+    const b = toContextBreakdown(
+      usage({
+        mcpTools: [
+          { name: 'mcp__fallow__audit', serverName: 'fallow', tokens: 1_000 },
+          { name: 'mcp__funny__watch', serverName: 'funny', tokens: 5_000, isLoaded: true },
+          { name: 'mcp__fallow__trace', serverName: 'fallow', tokens: 3_000, isLoaded: false },
+        ],
+      }),
+    );
+    expect(b.mcpTools).toEqual([
+      { name: 'watch', server: 'funny', tokens: 5_000, deferred: false },
+      { name: 'trace', server: 'fallow', tokens: 3_000, deferred: true },
+      { name: 'audit', server: 'fallow', tokens: 1_000, deferred: false },
+    ]);
+  });
+
+  test('keeps skills, custom agents and deferred built-in tools, largest first', () => {
+    const b = toContextBreakdown(
+      usage({
+        skills: {
+          totalSkills: 2,
+          includedSkills: 2,
+          tokens: 300,
+          skillFrontmatter: [
+            { name: 'tdd', source: 'user', tokens: 100 },
+            { name: 'pr', source: 'plugin', pluginName: 'mattpocock-skills', tokens: 200 },
+          ],
+        },
+        agents: [{ agentType: 'Explore', source: 'built-in', tokens: 400 }],
+        deferredBuiltinTools: [
+          { name: 'WebFetch', tokens: 50, isLoaded: false },
+          { name: 'Monitor', tokens: 90, isLoaded: true },
+        ],
+      }),
+    );
+    expect(b.skills).toEqual([
+      { name: 'pr', source: 'mattpocock-skills', tokens: 200 },
+      { name: 'tdd', source: 'user', tokens: 100 },
+    ]);
+    expect(b.agents).toEqual([{ name: 'Explore', source: 'built-in', tokens: 400 }]);
+    expect(b.deferredSystemTools).toEqual([{ name: 'WebFetch', tokens: 50 }]);
+  });
+
+  test('bounds each detail list so the snapshot stays small', () => {
+    const many = Array.from({ length: 500 }, (_, i) => ({
+      name: `mcp__s__t${i}`,
+      serverName: 's',
+      tokens: i,
+    }));
+    expect(toContextBreakdown(usage({ mcpTools: many })).mcpTools).toHaveLength(200);
+  });
 });

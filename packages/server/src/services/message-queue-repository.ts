@@ -108,18 +108,17 @@ export async function peek(threadId: string): Promise<QueueEntry | null> {
   return row ?? null;
 }
 
-/** How often `dequeue` reads the head again when another writer took it first. */
-const DEQUEUE_ATTEMPTS = 5;
-
 /**
  * Take the first message of the thread's queue. The row is deleted and read
  * in one statement (`DELETE … RETURNING`): the message delivered is the one
  * stored at that moment, so an edit or a cancel either lands before it or
- * finds the message gone and says so. Another dequeue that took the same
- * head first makes this one look at the next.
+ * finds the message gone and says so. Another writer that removed the head
+ * first makes this one look at the next, until the queue is empty: every
+ * miss means a row left the queue, so the loop ends, and it never answers
+ * "empty" while a message is still queued.
  */
 export async function dequeue(threadId: string): Promise<QueueEntry | null> {
-  for (let attempt = 0; attempt < DEQUEUE_ATTEMPTS; attempt++) {
+  for (;;) {
     const head = await peek(threadId);
     if (!head) return null;
     const [row] = await db.delete(messageQueue).where(eq(messageQueue.id, head.id)).returning();
@@ -128,7 +127,6 @@ export async function dequeue(threadId: string): Promise<QueueEntry | null> {
       return row;
     }
   }
-  return null;
 }
 
 /** Remove a queued message of the thread; false when it is not queued (any more). */

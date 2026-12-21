@@ -9,6 +9,7 @@ import { eq } from 'drizzle-orm';
 
 import * as schema from '../../db/schema.js';
 import { log } from '../../lib/logger.js';
+import * as automationRepo from '../../services/automation-repository.js';
 import {
   OCCURRENCE_CLAIM_RETENTION_MS,
   STALE_RUN_MS,
@@ -409,6 +410,42 @@ describe('automation scheduler', () => {
         expect(recorded).toEqual([]);
       });
 
+      describe('the occurrence after a schedule edit, whose following one an earlier claim shares', () => {
+        const between = new Date(NEXT.getTime() + DAY_MS / 2).toISOString();
+        /** Take NEXT, finish its run, then edit the schedule so `between` comes next. */
+        const editedAfterAClaim = async () => {
+          const started = await start();
+          await started.job.onTick();
+          t.db.update(schema.automationRuns).set({ status: 'completed' }).run();
+          t.db.update(schema.automations).set({ nextRunAt: between }).run();
+          return started;
+        };
+
+        test('two processes reaching it at once start one run', async () => {
+          const { job, launcher } = await editedAfterAClaim();
+
+          await Promise.all([job.onPeerTick(), job.onPeerTick()]);
+
+          expect(launcher.calls).toHaveLength(2);
+          expect(runs()).toHaveLength(2);
+        });
+
+        test('it starts no second run when scheduling moves the next run time back to it', async () => {
+          const { job, launcher, recorded } = await editedAfterAClaim();
+          await job.onPeerTick();
+          expect(launcher.calls).toHaveLength(2);
+          t.db.update(schema.automationRuns).set({ status: 'completed' }).run();
+          // A peer's scheduling write, computed before `between`, lands after it was taken.
+          t.db.update(schema.automations).set({ nextRunAt: between }).run();
+
+          await job.onPeerTick();
+
+          expect(launcher.calls).toHaveLength(2);
+          expect(runs()).toHaveLength(2);
+          expect(recorded).toEqual([]);
+        });
+      });
+
       test('a manual run takes no occurrence: the scheduled one still runs', async () => {
         const { job, launcher } = await start();
 
@@ -618,6 +655,38 @@ describe('automation scheduler', () => {
       });
       expect((await runAutomation(automation('a1'))).isOk()).toBe(true);
       expect(runs().map((r) => r.status)).toEqual(['failed']);
+    });
+
+    // CodeRabbit on PR #666: the reconciliation after the launch rejected
+    // runAutomation, so a manual trigger reported a failure for a run that had
+    // started and was announced.
+    test('a failed check of an ended thread is logged, and the started run is still answered', async () => {
+      seedAutomation(t.db, { id: 'a1', projectId: 'p1', schedule: '0 9 * * *' });
+      const endedAtOnce = (id: string) =>
+        seedThread(t.db, { id, projectId: 'p1', userId: 'alice', status: 'failed' });
+      await startAutomationScheduler({
+        ports,
+        createJob: fakeCron().createJob,
+        launch: fakeLauncher('ok', endedAtOnce).launch,
+      });
+      const lookup = spyOn(automationRepo, 'getRunByThreadId').mockRejectedValue(
+        new Error('database unavailable'),
+      );
+      const logged = spyOn(log, 'error');
+      try {
+        const result = await runAutomation(automation('a1'));
+
+        expect(result.isOk()).toBe(true);
+        expect(result._unsafeUnwrap().threadId).toBe('t-1');
+        expect(runs()).toHaveLength(1);
+        expect(logged).toHaveBeenCalledWith(
+          'Could not check whether the automation run already ended',
+          expect.objectContaining({ automationId: 'a1', threadId: 't-1' }),
+        );
+      } finally {
+        lookup.mockRestore();
+        logged.mockRestore();
+      }
     });
 
     test('a dispatched run is recorded as running and the thread is read-only', async () => {

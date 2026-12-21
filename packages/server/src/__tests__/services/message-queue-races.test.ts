@@ -53,6 +53,20 @@ describe('a queued message raced by the dequeue at the end of a turn', () => {
     expect([first?.content, second?.content].sort()).toEqual(['a', 'b']);
   });
 
+  // CodeRabbit on PR #666: dequeue gave up after five heads taken by another
+  // writer and answered "empty" with messages still queued, so the turn-end
+  // drain stopped. Seven dequeues read the same head each round; the last one
+  // loses six times before it gets its message.
+  test('a dequeue that keeps losing the head never answers empty while messages remain', async () => {
+    const contents = ['a', 'b', 'c', 'd', 'e', 'f', 'g'];
+    for (const content of contents) await enqueue('t1', { content });
+
+    const delivered = await Promise.all(contents.map(() => dequeue('t1')));
+
+    expect(delivered.map((entry) => entry?.content).sort()).toEqual(contents);
+    expect(await listQueue('t1')).toEqual([]);
+  });
+
   test('another thread cannot cancel or edit the message', async () => {
     const queued = await enqueue('t1', { content: 'original' });
     expect(await cancel(queued.id, 't2')).toBe(false);

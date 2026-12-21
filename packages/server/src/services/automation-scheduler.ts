@@ -425,7 +425,16 @@ export async function runAutomation(
     runId,
     threadId,
   });
-  await completeRunIfThreadEnded(threadId);
+  // The run started; a failure to reconcile it is logged, never the launch's.
+  await completeRunIfThreadEnded(threadId).catch((error) =>
+    log.error('Could not check whether the automation run already ended', {
+      namespace: 'automation',
+      automationId: automation.id,
+      runId,
+      threadId,
+      error: errorMessage(error),
+    }),
+  );
   return ok({ runId, threadId });
 }
 

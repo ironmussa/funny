@@ -319,6 +319,12 @@ export function createControlNegotiationHandler(
         const capabilities = enabledCapabilities(hello.capabilities, supportedCapabilities);
         const limits = effectiveLimits(hello.requestedLimits, config);
         const cursors = await resolveResumeCursors(context, hello);
+        // The runner was deleted while its hello waited: open no session.
+        if (sessions.isRevoked(runnerId)) {
+          state = 'closed';
+          writeFailure(call, FailureCode.UNAVAILABLE, SESSION_END_MESSAGE['runner-deleted']);
+          return;
+        }
         sessionEpoch = sessions.activate(
           runnerId,
           {

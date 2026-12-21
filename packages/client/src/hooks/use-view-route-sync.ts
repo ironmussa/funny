@@ -1,16 +1,21 @@
 import { useEffect, type RefObject } from 'react';
-import { useLocation } from 'react-router-dom';
+import { useNavigate } from 'react-router-dom';
 
 import { routableSettingsIds } from '@/components/settings/items';
+import { buildPath } from '@/lib/url';
 import { useUIStore } from '@/stores/ui-store';
 
-import type { ParsedRoute } from './route-parser';
+import { parseRoute, type ParsedRoute } from './route-parser';
 
-function saveSettingsReturnPath(prevPath: string | null, search: string) {
-  const ui = useUIStore.getState();
-  if (prevPath && ui.settingsReturnPath === null) {
-    ui.setSettingsReturnPath(prevPath + (search || ''));
-  }
+/**
+ * Where an old settings URL goes once its dialog is open: the page the member
+ * was on, unless project settings name another project (then that project).
+ */
+function settingsExitPath(parsed: ParsedRoute, prevPath: string | null): string {
+  const projectId = parsed.settingsPage ? parsed.projectId : null;
+  if (!projectId) return prevPath ?? '/';
+  if (prevPath && parseRoute(prevPath).projectId === projectId) return prevPath;
+  return `/projects/${projectId}`;
 }
 
 export function useViewRouteSync(
@@ -18,7 +23,7 @@ export function useViewRouteSync(
   parsed: ParsedRoute,
   prevNonSettingsPathRef: RefObject<string | null>,
 ) {
-  const location = useLocation();
+  const navigate = useNavigate();
 
   useEffect(() => {
     if (!initialized || !parsed.workflowsProjectId) return;
@@ -50,38 +55,21 @@ export function useViewRouteSync(
     }
   }, [initialized, parsed.workflowsProjectId]);
 
+  // Settings and Preferences are a dialog over the current view: an old
+  // settings URL (a bookmark, a link) opens it and goes back to the page under it.
   useEffect(() => {
     if (!initialized) return;
+    if (!parsed.preferencesPage && !parsed.settingsPage) return;
     const ui = useUIStore.getState();
     if (parsed.preferencesPage) {
-      if (!ui.generalSettingsOpen) {
-        saveSettingsReturnPath(prevNonSettingsPathRef.current, location.search);
-        ui.setGeneralSettingsOpen(true);
-      }
-      if (ui.activePreferencesPage !== parsed.preferencesPage) {
-        ui.setActivePreferencesPage(parsed.preferencesPage);
-      }
-    } else if (ui.generalSettingsOpen) {
-      ui.setGeneralSettingsOpen(false);
+      ui.openPreferences(parsed.preferencesPage);
+    } else if (parsed.settingsPage && routableSettingsIds.has(parsed.settingsPage)) {
+      ui.openProjectSettings(parsed.projectId, parsed.settingsPage);
     }
-  }, [initialized, parsed.preferencesPage, location.search, prevNonSettingsPathRef]);
-
-  useEffect(() => {
-    if (!initialized) return;
-    const ui = useUIStore.getState();
-    const valid = parsed.settingsPage && routableSettingsIds.has(parsed.settingsPage);
-    if (valid) {
-      if (!ui.settingsOpen) {
-        saveSettingsReturnPath(prevNonSettingsPathRef.current, location.search);
-        ui.setSettingsOpen(true);
-      }
-      if (ui.activeSettingsPage !== parsed.settingsPage) {
-        ui.setActiveSettingsPage(parsed.settingsPage!);
-      }
-    } else if (ui.settingsOpen) {
-      ui.setSettingsOpen(false);
-    }
-  }, [initialized, parsed.settingsPage, location.search, prevNonSettingsPathRef]);
+    navigate(buildPath(settingsExitPath(parsed, prevNonSettingsPathRef.current)), {
+      replace: true,
+    });
+  }, [initialized, parsed, navigate, prevNonSettingsPathRef]);
 
   useEffect(() => {
     if (!initialized) return;

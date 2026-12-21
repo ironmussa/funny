@@ -8,7 +8,7 @@ Defines the window's frame (a global sidebar with the project, the views and the
 
 ### Requirement: Every view is single or composed
 
-Each view SHALL be exactly one of two kinds. A **single view** fills the window beside the global sidebar with its own content and shows no tool and no workbench. A **composed view** shows a navigator on the left, a main dock in the center and a workbench of the tools it accepts. The single views SHALL be: settings, preferences, project settings, workflows, analytics, the all-threads list, an external Claude session, and the add-project, clone, login, invitation and setup screens. The composed views SHALL be: threads, grid, inbox, kanban and factory.
+Each view SHALL be exactly one of two kinds. A **single view** fills the window beside the global sidebar with its own content and shows no tool and no workbench. A **composed view** shows a navigator on the left, a main dock in the center and a workbench of the tools it accepts. The single views SHALL be: workflows, analytics, the all-threads list, an external Claude session, and the add-project, clone, login, invitation and setup screens. The composed views SHALL be: threads, grid, inbox, kanban and factory. Settings and Preferences SHALL NOT be views: they open in a dialog over the current view, which does not change.
 
 #### Scenario: Analytics is a single view
 

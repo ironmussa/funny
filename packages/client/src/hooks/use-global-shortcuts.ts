@@ -169,13 +169,11 @@ function cycleProjectThreads(e: KeyboardEvent, ctx: ShortcutContext): void {
   showThreadInGrid(next.id, ctx.navigate);
 }
 
-function openProjectSettings(e: KeyboardEvent, ctx: ShortcutContext): void {
+function openProjectSettings(e: KeyboardEvent, _ctx: ShortcutContext): void {
   consume(e);
   const projectId = activeProjectId();
   log.info('shortcut.project_settings', { projectId });
-  ctx.navigate(
-    buildPath(projectId ? `/projects/${projectId}/settings/general` : `/settings/general`),
-  );
+  useUIStore.getState().openProjectSettings(projectId, 'general');
 }
 
 function startNewThread(e: KeyboardEvent, ctx: ShortcutContext): void {

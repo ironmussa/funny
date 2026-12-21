@@ -1,7 +1,5 @@
-import { ArrowLeft } from 'lucide-react';
 import { useMemo } from 'react';
 import { useTranslation } from 'react-i18next';
-import { useNavigate } from 'react-router-dom';
 
 import {
   PREFERENCES_NAV_ITEMS,
@@ -12,14 +10,11 @@ import {
   SettingsNavFilter,
   type OtherSettingsSurface,
 } from '@/components/settings/SettingsNavFilter';
-import { useLeaveSettings } from '@/components/settings/use-leave-settings';
 import {
   usePreferencesNavPages,
   useProjectSettingsNavPages,
 } from '@/components/settings/use-settings-filter';
 import { Sidebar, SidebarContent, SidebarHeader } from '@/components/ui/sidebar';
-import { TooltipIconButton } from '@/components/ui/tooltip-icon-button';
-import { buildPath } from '@/lib/url';
 import { useUIStore } from '@/stores/ui-store';
 
 export {
@@ -34,11 +29,12 @@ export function preferencesPageLabel(page: GeneralPage, t: (key: string) => stri
   return preferencesItemLabel(item.label, t);
 }
 
+/** The Preferences page list of the settings dialog. */
 export function PreferencesPanelBody() {
-  const navigate = useNavigate();
   const { t } = useTranslation();
   const activePreferencesPage = useUIStore((s) => s.activePreferencesPage);
-  const leave = useLeaveSettings('/');
+  const openPreferences = useUIStore((s) => s.openPreferences);
+  const openProjectSettings = useUIStore((s) => s.openProjectSettings);
   const pages = usePreferencesNavPages();
   const project = useProjectSettingsNavPages();
 
@@ -50,25 +46,16 @@ export function PreferencesPanelBody() {
         ? {
             scope: 'project',
             pages: project.pages,
-            openPage: (id) => navigate(buildPath(`/projects/${projectId}/settings/${id}`)),
+            openPage: (id) => openProjectSettings(projectId, id),
           }
         : null,
-    [projectId, project.pages, navigate],
+    [projectId, project.pages, openProjectSettings],
   );
 
   return (
     <>
       <SidebarHeader>
         <div className="flex items-center gap-2 px-2 py-1">
-          <TooltipIconButton
-            variant="muted"
-            onClick={leave}
-
-            data-testid="preferences-back"
-            tooltip={t('common.back')}
-          >
-            <ArrowLeft className="icon-sm" />
-          </TooltipIconButton>
           <h1 className="text-sm font-medium">{t('settings.title')}</h1>
         </div>
       </SidebarHeader>
@@ -78,7 +65,7 @@ export function PreferencesPanelBody() {
           scope="preferences"
           pages={pages}
           activePageId={activePreferencesPage}
-          openPage={(id) => navigate(buildPath(`/preferences/${id}`))}
+          openPage={openPreferences}
           testIdPrefix="preferences"
           other={other}
         />

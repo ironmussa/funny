@@ -18,8 +18,6 @@ export function useActiveView(): ActiveView {
   const leftView = useLeftView();
   const flags = useUIStore(
     useShallow((s) => ({
-      settingsOpen: s.settingsOpen,
-      generalSettingsOpen: s.generalSettingsOpen,
       analyticsOpen: s.analyticsOpen,
       artifactsOpen: s.artifactsOpen,
       codeToursOpen: s.codeToursOpen,

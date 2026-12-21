@@ -22,6 +22,7 @@ import { SidebarProvider } from '@/components/ui/sidebar';
 import { buildProject, seedProjects } from '@/data/projects/testing';
 import { useAuthStore } from '@/stores/auth-store';
 import { useNavigatorStore } from '@/stores/navigator-store';
+import { useProjectStore } from '@/stores/project-store';
 import { useSidebarProjectStore } from '@/stores/sidebar-project-store';
 import { useThreadHistoryStore } from '@/stores/thread-history-store';
 import { useUIStore } from '@/stores/ui-store';
@@ -74,6 +75,7 @@ describe('AppSidebar', () => {
       automationInboxOpen: false,
       testRunnerOpen: false,
     });
+    useUIStore.getState().closeSettings();
     useThreadHistoryStore.setState({ past: [{ threadId: 't1', projectId: 'p1' }], future: [] });
     useAuthStore.setState({
       user: { id: 'u1', username: 'ana', displayName: 'Ana Ruiz', role: 'user' } as never,
@@ -178,7 +180,10 @@ describe('AppSidebar', () => {
     fireEvent.click(screen.getByTestId('app-sidebar-user-menu'));
     await flushAsyncUpdates();
     fireEvent.click(screen.getByTestId('app-sidebar-preferences'));
-    expect(screen.getByTestId('location')).toHaveTextContent('/preferences/general');
+    // A dialog over the current view: the URL does not change.
+    expect(screen.getByTestId('location')).toHaveTextContent(/^\/$/);
+    expect(useUIStore.getState().generalSettingsOpen).toBe(true);
+    expect(useUIStore.getState().activePreferencesPage).toBe('general');
     expect(screen.getByTestId('app-sidebar-user-menu')).toHaveTextContent('Ana Ruiz');
   });
 
@@ -210,7 +215,10 @@ describe('AppSidebar', () => {
       fireEvent.click(screen.getByTestId('app-sidebar-project-settings'));
       await flushAsyncUpdates();
       fireEvent.click(screen.getByTestId('app-sidebar-project-settings-p2'));
-      expect(screen.getByTestId('location')).toHaveTextContent('/projects/p2/settings/general');
+      expect(screen.getByTestId('location')).toHaveTextContent('/kanban');
+      expect(useUIStore.getState().settingsOpen).toBe(true);
+      expect(useUIStore.getState().activeSettingsPage).toBe('general');
+      expect(useProjectStore.getState().selectedProjectId).toBe('p2');
       // Opening settings never changes what the views show.
       expect(useSidebarProjectStore.getState().projectIds).toEqual(['p1']);
     });

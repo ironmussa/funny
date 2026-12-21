@@ -13,8 +13,6 @@ import type { ToolId } from '@/lib/tool-panels/registry';
 
 export type ComposedViewId = 'threads' | 'grid' | 'inbox' | 'kanban' | 'factory';
 export type SingleViewId =
-  | 'preferences'
-  | 'project-settings'
   | 'workflows'
   | 'analytics'
   | 'artifacts'
@@ -117,8 +115,6 @@ export const VIEWS: readonly ViewDef[] = [
   composed('inbox', true),
   composed('kanban', true),
   composed('factory', true),
-  single('preferences'),
-  single('project-settings'),
   single('workflows'),
   single('analytics'),
   single('artifacts'),
@@ -138,11 +134,11 @@ export function viewDef(id: ViewId): ViewDef {
 
 /**
  * Whether `view` has a navigator column between the global sidebar and its
- * content: the thread list or the board in a composed view, the page list in
- * the settings and preferences. The other single views have none.
+ * content: the thread list or the board in a composed view. Single views have
+ * none (Settings and Preferences are a dialog, not a view).
  */
 export function viewHasNavigator(view: ViewDef): boolean {
-  return view.kind === 'composed' || view.id === 'preferences' || view.id === 'project-settings';
+  return view.kind === 'composed';
 }
 
 /**
@@ -179,8 +175,6 @@ export function viewAcceptsTool(view: ViewDef, tool: ToolId): boolean {
 
 /** The window state the active view is resolved from. */
 export interface ViewInputs {
-  settingsOpen: boolean;
-  generalSettingsOpen: boolean;
   analyticsOpen: boolean;
   artifactsOpen: boolean;
   codeToursOpen: boolean;
@@ -227,8 +221,6 @@ export function resolveActiveView(i: ViewInputs): ActiveView {
 
 const TOP_VIEW_RULES: ReadonlyArray<[(i: ViewInputs) => boolean, ViewId]> = [
   [(i) => Boolean(i.workflowsProjectId), 'workflows'],
-  [(i) => i.generalSettingsOpen, 'preferences'],
-  [(i) => i.settingsOpen, 'project-settings'],
   [(i) => i.analyticsOpen, 'analytics'],
   [(i) => i.artifactsOpen, 'artifacts'],
   [(i) => i.codeToursOpen, 'code-tours'],

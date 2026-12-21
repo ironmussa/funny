@@ -13,8 +13,6 @@ import {
 } from '@/lib/views/registry';
 
 const inputs = (patch: Partial<ViewInputs> = {}): ViewInputs => ({
-  settingsOpen: false,
-  generalSettingsOpen: false,
   analyticsOpen: false,
   artifactsOpen: false,
   codeToursOpen: false,
@@ -78,10 +76,9 @@ describe('view registry', () => {
     }
   });
 
-  test('the composed views and the settings have a navigator; workflows and analytics none', () => {
+  test('the composed views have a navigator; workflows and analytics none', () => {
     expect(viewHasNavigator(viewDef('threads'))).toBe(true);
     expect(viewHasNavigator(viewDef('factory'))).toBe(true);
-    expect(viewHasNavigator(viewDef('project-settings'))).toBe(true);
     expect(viewHasNavigator(viewDef('workflows'))).toBe(false);
     expect(viewHasNavigator(viewDef('analytics'))).toBe(false);
   });
@@ -118,18 +115,8 @@ describe('resolveActiveView precedence', () => {
     ['nothing open', {}, { id: 'threads', fills: false, tests: false }],
     [
       'workflows wins over everything',
-      { workflowsProjectId: 'p', generalSettingsOpen: true, analyticsOpen: true },
+      { workflowsProjectId: 'p', analyticsOpen: true },
       { id: 'workflows', fills: false, tests: false },
-    ],
-    [
-      'preferences over project settings',
-      { generalSettingsOpen: true, settingsOpen: true },
-      { id: 'preferences', fills: false, tests: false },
-    ],
-    [
-      'project settings over analytics',
-      { settingsOpen: true, analyticsOpen: true },
-      { id: 'project-settings', fills: false, tests: false },
     ],
     [
       'analytics over an external session',

@@ -2,7 +2,6 @@ import { normalizeSearchText } from '@funny/shared/lib/text-search';
 import { FolderCog, FolderOpen } from 'lucide-react';
 import { useMemo, useState } from 'react';
 import { useTranslation } from 'react-i18next';
-import { useNavigate } from 'react-router-dom';
 
 import {
   Command,
@@ -17,7 +16,7 @@ import { colorFromName } from '@/components/ui/project-chip';
 import { SidebarMenuButton } from '@/components/ui/sidebar';
 import { useProjects } from '@/data/projects/hooks';
 import { createClientLogger } from '@/lib/client-logger';
-import { buildPath } from '@/lib/url';
+import { useUIStore } from '@/stores/ui-store';
 
 const log = createClientLogger('project-settings-launcher');
 
@@ -32,7 +31,6 @@ const MAX_SHOWN = 50;
  */
 export function ProjectSettingsLauncher() {
   const { t } = useTranslation();
-  const navigate = useNavigate();
   const projects = useProjects();
   const [open, setOpen] = useState(false);
   const [search, setSearch] = useState('');
@@ -53,7 +51,7 @@ export function ProjectSettingsLauncher() {
   const openSettings = (projectId: string) => {
     log.info('project_settings.open', { projectId });
     setOpen(false);
-    navigate(buildPath(`/projects/${projectId}/settings/general`));
+    useUIStore.getState().openProjectSettings(projectId, 'general');
   };
 
   return (

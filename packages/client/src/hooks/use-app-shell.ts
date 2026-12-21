@@ -69,8 +69,6 @@ export function useAppShell(): ShellState {
   const designViewOpen = !!designViewDesignId;
   const designsListOpen = !!designsListProjectId;
   const isFullScreenView =
-    settingsOpen ||
-    generalSettingsOpen ||
     analyticsOpen ||
     artifactsOpen ||
     codeToursOpen ||

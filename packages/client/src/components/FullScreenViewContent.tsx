@@ -11,12 +11,6 @@ const AllThreadsView = lazy(preloadAllThreadsView);
 const TestRunnerPane = lazy(() =>
   import('@/components/TestRunnerPane').then((m) => ({ default: m.TestRunnerPane })),
 );
-const SettingsDetailView = lazy(() =>
-  import('@/components/SettingsDetailView').then((m) => ({ default: m.SettingsDetailView })),
-);
-const GeneralSettingsView = lazy(() =>
-  import('@/components/GeneralSettingsView').then((m) => ({ default: m.GeneralSettingsView })),
-);
 const AddProjectView = lazy(() =>
   import('@/components/AddProjectView').then((m) => ({ default: m.AddProjectView })),
 );
@@ -44,8 +38,6 @@ type ViewRenderer = (route: ParsedRoute) => ReactNode;
 const SINGLE_VIEWS: Record<SingleViewId, ViewRenderer> = {
   workflows: (route) =>
     route.workflowsProjectId ? <WorkflowsView projectId={route.workflowsProjectId} /> : null,
-  preferences: () => <GeneralSettingsView />,
-  'project-settings': () => <SettingsDetailView />,
   analytics: () => <AnalyticsView />,
   artifacts: () => <ArtifactsView />,
   'code-tours': () => <CodeToursView />,

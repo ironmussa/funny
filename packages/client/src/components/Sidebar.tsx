@@ -6,13 +6,9 @@ import { useProjects } from '@/data/projects/hooks';
 import { useSidebarActions } from '@/hooks/use-sidebar-actions';
 import { useSidebarDragDrop } from '@/hooks/use-sidebar-drag-drop';
 import { useThreadsByProject } from '@/lib/thread-selectors';
-import { cn } from '@/lib/utils';
 import { useSidebarProjectStore } from '@/stores/sidebar-project-store';
 import { useThreadStore } from '@/stores/thread-store';
-import { useUIStore } from '@/stores/ui-store';
 
-import { PreferencesPanelBody } from './PreferencesPanel';
-import { SettingsPanelBody } from './SettingsPanel';
 import { SidebarDialogs } from './sidebar/SidebarDialogs';
 import { SidebarSharedSection } from './sidebar/SidebarSharedSection';
 import { SidebarThreadsSection } from './sidebar/SidebarThreadsSection';
@@ -30,9 +26,6 @@ export function ThreadSidebar({ singleProjectId }: { singleProjectId?: string | 
 function AppSidebarBody({ singleProjectId }: { singleProjectId?: string | null }) {
   const allProjects = useProjects();
   const pickedProjectIds = useSidebarProjectStore((s) => s.projectIds);
-  const settingsOpen = useUIStore((s) => s.settingsOpen);
-  const generalSettingsOpen = useUIStore((s) => s.generalSettingsOpen);
-  const settingsNavOpen = settingsOpen || generalSettingsOpen;
 
   useActivityThreadsLoaded(allProjects, singleProjectId ? [singleProjectId] : pickedProjectIds);
 
@@ -66,27 +59,16 @@ function AppSidebarBody({ singleProjectId }: { singleProjectId?: string | null }
     // `<Sidebar>` owns its color, so the variable is redefined here.
     <div className="sidebar-focus-scope contents [--sidebar-background:var(--thread-list-background,var(--background))]">
       <Sidebar collapsible="none" className="h-full w-full select-none">
-        {/* Project settings nav — rendered alongside the projects tree so the
-          tree stays mounted (avoiding a costly remount when returning). */}
-        {settingsOpen && <SettingsPanelBody />}
-        {generalSettingsOpen && <PreferencesPanelBody />}
+        <SidebarTopBar />
 
-        {/* Thread list — always mounted; hidden via display:none
-          when settings nav is open so toggling is instant. Uses
-          `display:contents` so the wrapper is layout-transparent inside
-          the Sidebar's flex column. */}
-        <div className={cn(settingsNavOpen ? 'hidden' : 'contents')}>
-          <SidebarTopBar />
+        <SidebarThreadsSection
+          scrollRef={threadsScrollRef}
+          onRenameThread={handleRenameThread}
+          onArchiveThread={handleArchiveThreadFromList}
+          onDeleteThread={handleDeleteThreadFromList}
+        />
 
-          <SidebarThreadsSection
-            scrollRef={threadsScrollRef}
-            onRenameThread={handleRenameThread}
-            onArchiveThread={handleArchiveThreadFromList}
-            onDeleteThread={handleDeleteThreadFromList}
-          />
-
-          <SidebarSharedSection />
-        </div>
+        <SidebarSharedSection />
 
         <SidebarDialogs
           archiveConfirm={archiveConfirm}

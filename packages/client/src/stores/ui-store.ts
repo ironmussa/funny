@@ -100,10 +100,9 @@ interface UIState {
   openPanels: OpenPanels;
   reviewPaneWidth: number; // percentage of viewport width
   reviewPaneResizing: boolean;
+  /** The settings dialog shows a project's settings (`activeSettingsPage`). */
   settingsOpen: boolean;
   activeSettingsPage: string | null;
-  /** Path the user came from before entering Settings — restored on back-arrow click. */
-  settingsReturnPath: string | null;
   newThreadProjectId: string | null;
   newThreadIdleOnly: boolean;
   /** Branch preselected when opening the next normal new-thread compose. */
@@ -137,6 +136,7 @@ interface UIState {
   /** Active design context for thread creation — when set, new threads are linked to this design. */
   activeDesignId: string | null;
   designsListProjectId: string | null;
+  /** The settings dialog shows the Preferences (`activePreferencesPage`). */
   generalSettingsOpen: boolean;
   activePreferencesPage: string | null;
   timelineVisible: boolean;
@@ -218,9 +218,14 @@ interface UIState {
   setReviewPaneResizing: (resizing: boolean) => void;
   setSettingsOpen: (open: boolean) => void;
   setActiveSettingsPage: (page: string | null) => void;
-  setSettingsReturnPath: (path: string | null) => void;
   setGeneralSettingsOpen: (open: boolean) => void;
   setActivePreferencesPage: (page: string | null) => void;
+  /** Open the settings dialog on a Preferences page, over the current view. */
+  openPreferences: (page: string) => void;
+  /** Open the settings dialog on a page of `projectId`'s settings (selecting that project). */
+  openProjectSettings: (projectId: string | null, page: string) => void;
+  /** Close the settings dialog, whichever surface it shows. */
+  closeSettings: () => void;
   startNewThread: (projectId: string, idleOnly?: boolean, baseBranch?: string | null) => void;
   /** Open the compose form in scratch mode (no project, no git). */
   startNewScratchThread: () => void;
@@ -299,7 +304,6 @@ export function readInitialUIState() {
     reviewPaneResizing: false,
     settingsOpen: false,
     activeSettingsPage: null,
-    settingsReturnPath: null,
     newThreadProjectId: null,
     newThreadIdleOnly: false,
     newThreadBaseBranch: null,
@@ -593,40 +597,47 @@ function rightPaneActions(set: SetUIState, get: GetUIState) {
 /** Full-page views: settings, automations, new thread compose, search, analytics. */
 function navigationActions(set: SetUIState, get: GetUIState) {
   return {
+    // Settings and Preferences are a dialog over the current view, so opening
+    // them leaves every view flag as it is.
     setSettingsOpen: (open) =>
       set(
         open
-          ? {
-              settingsOpen: true,
-              generalSettingsOpen: false,
-              activePreferencesPage: null,
-              automationInboxOpen: false,
-              addProjectOpen: false,
-              testRunnerOpen: false,
-            }
-          : { settingsOpen: false, activeSettingsPage: null, settingsReturnPath: null },
+          ? { settingsOpen: true, generalSettingsOpen: false, activePreferencesPage: null }
+          : { settingsOpen: false, activeSettingsPage: null },
       ),
     setActiveSettingsPage: (page) => set({ activeSettingsPage: page }),
-    setSettingsReturnPath: (path) => set({ settingsReturnPath: path }),
-    setGeneralSettingsOpen: (open) => {
+    setGeneralSettingsOpen: (open) =>
       set(
         open
-          ? {
-              generalSettingsOpen: true,
-              settingsOpen: false,
-              activeSettingsPage: null,
-              openPanels: withRightClosed(get().openPanels),
-              automationInboxOpen: false,
-              addProjectOpen: false,
-              allThreadsProjectId: null,
-              analyticsOpen: false,
-              artifactsOpen: false,
-              codeToursOpen: false,
-              testRunnerOpen: false,
-            }
-          : { generalSettingsOpen: false, activePreferencesPage: null, settingsReturnPath: null },
-      );
+          ? { generalSettingsOpen: true, settingsOpen: false, activeSettingsPage: null }
+          : { generalSettingsOpen: false, activePreferencesPage: null },
+      ),
+    openPreferences: (page) =>
+      set({
+        generalSettingsOpen: true,
+        activePreferencesPage: page,
+        settingsOpen: false,
+        activeSettingsPage: null,
+      }),
+    openProjectSettings: (projectId, page) => {
+      // The project settings pages read the selected project.
+      if (projectId && useProjectStore.getState().selectedProjectId !== projectId) {
+        useProjectStore.getState().selectProject(projectId);
+      }
+      set({
+        settingsOpen: true,
+        activeSettingsPage: page,
+        generalSettingsOpen: false,
+        activePreferencesPage: null,
+      });
     },
+    closeSettings: () =>
+      set({
+        settingsOpen: false,
+        activeSettingsPage: null,
+        generalSettingsOpen: false,
+        activePreferencesPage: null,
+      }),
     setActivePreferencesPage: (page) => set({ activePreferencesPage: page }),
     setAutomationInboxOpen: (open) => {
       if (open) {

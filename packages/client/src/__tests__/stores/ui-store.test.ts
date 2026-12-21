@@ -52,7 +52,6 @@ describe('useUIStore', () => {
       reviewSubTabByPanel: { review: 'changes', github: 'prs' },
       settingsOpen: false,
       activeSettingsPage: null,
-      settingsReturnPath: null,
       newThreadProjectId: null,
       newThreadIdleOnly: false,
       newThreadBaseBranch: null,
@@ -181,12 +180,12 @@ describe('useUIStore', () => {
   });
 
   describe('setSettingsOpen', () => {
-    test('opening settings closes automationInbox and addProject', () => {
+    test('opening settings, a dialog, leaves the view under it', () => {
       useUIStore.setState({ automationInboxOpen: true, addProjectOpen: true });
       useUIStore.getState().setSettingsOpen(true);
       expect(useUIStore.getState().settingsOpen).toBe(true);
-      expect(useUIStore.getState().automationInboxOpen).toBe(false);
-      expect(useUIStore.getState().addProjectOpen).toBe(false);
+      expect(useUIStore.getState().automationInboxOpen).toBe(true);
+      expect(useUIStore.getState().addProjectOpen).toBe(true);
     });
 
     test('closing settings clears activeSettingsPage', () => {
@@ -680,12 +679,12 @@ describe('useUIStore', () => {
       expect(useUIStore.getState().analyticsOpen).toBe(false);
     });
 
-    test('setGeneralSettingsOpen closes review pane and settings', () => {
+    test('setGeneralSettingsOpen switches the dialog from project settings and keeps the panels', () => {
       useUIStore.setState({ settingsOpen: true, openPanels: { right: 'review' } });
       useUIStore.getState().setGeneralSettingsOpen(true);
       expect(useUIStore.getState().generalSettingsOpen).toBe(true);
       expect(useUIStore.getState().settingsOpen).toBe(false);
-      expect(useUIStore.getState().openPanels.right !== undefined).toBe(false);
+      expect(useUIStore.getState().openPanels.right !== undefined).toBe(true);
     });
 
     test('setTestRunnerOpen closes review pane and clears thread selection', () => {
@@ -787,9 +786,33 @@ describe('useUIStore', () => {
   });
 
   describe('settings navigation', () => {
-    test('setSettingsReturnPath stores back navigation target', () => {
-      useUIStore.getState().setSettingsReturnPath('/projects/p1');
-      expect(useUIStore.getState().settingsReturnPath).toBe('/projects/p1');
+    test('openPreferences opens the dialog on a Preferences page', () => {
+      useUIStore.setState({ settingsOpen: true, activeSettingsPage: 'general' });
+      useUIStore.getState().openPreferences('github');
+      const s = useUIStore.getState();
+      expect(s.generalSettingsOpen).toBe(true);
+      expect(s.activePreferencesPage).toBe('github');
+      expect(s.settingsOpen).toBe(false);
+      expect(s.activeSettingsPage).toBeNull();
+    });
+
+    test('openProjectSettings selects the project and opens its page', () => {
+      mockSelectProject.mockClear();
+      useUIStore.getState().openProjectSettings('p9', 'automations');
+      const s = useUIStore.getState();
+      expect(mockSelectProject).toHaveBeenCalledWith('p9');
+      expect(s.settingsOpen).toBe(true);
+      expect(s.activeSettingsPage).toBe('automations');
+      expect(s.generalSettingsOpen).toBe(false);
+    });
+
+    test('closeSettings closes either surface', () => {
+      useUIStore.getState().openPreferences('general');
+      useUIStore.getState().closeSettings();
+      const s = useUIStore.getState();
+      expect(s.generalSettingsOpen).toBe(false);
+      expect(s.settingsOpen).toBe(false);
+      expect(s.activePreferencesPage).toBeNull();
     });
 
     test('setTimelineVisible persists visibility flag', () => {

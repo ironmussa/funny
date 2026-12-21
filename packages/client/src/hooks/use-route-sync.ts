@@ -1,12 +1,11 @@
 import { useEffect, useMemo, useRef } from 'react';
 import { useLocation, useNavigate } from 'react-router-dom';
 
-import { routableSettingsIds } from '@/components/settings/items';
 import { setGridRoute } from '@/lib/grid-route';
 import { useProjectStore } from '@/stores/project-store';
 import { setUrlThreadId } from '@/stores/thread-store';
 
-import { parseRoute, type ParsedRoute } from './route-parser';
+import { isSettingsRoute, parseRoute, type ParsedRoute } from './route-parser';
 import { useOrgAutoSwitch } from './use-org-auto-switch';
 import { useThreadProjectSync } from './use-thread-project-sync';
 import { useViewRouteSync } from './use-view-route-sync';
@@ -32,13 +31,18 @@ function isAnyRouteActive(parsed: ParsedRoute): boolean {
   );
 }
 
-function restoreLastRoute(navigate: (path: string, opts: { replace: boolean }) => void) {
+function readLastRoute(): string | null {
   try {
     const lastRoute = localStorage.getItem(LAST_ROUTE_KEY);
-    if (lastRoute && lastRoute.startsWith('/')) {
-      navigate(lastRoute, { replace: true });
-    }
-  } catch {}
+    return lastRoute && lastRoute.startsWith('/') ? lastRoute : null;
+  } catch {
+    return null;
+  }
+}
+
+function restoreLastRoute(navigate: (path: string, opts: { replace: boolean }) => void) {
+  const lastRoute = readLastRoute();
+  if (lastRoute) navigate(lastRoute, { replace: true });
 }
 
 function persistCurrentRoute(pathname: string) {
@@ -79,6 +83,10 @@ export function useRouteSync() {
     if (!initialized) return;
     if (restoredRef.current) return;
     restoredRef.current = true;
+    // A settings URL opened cold opens the dialog over the last visited page.
+    if (isSettingsRoute(parsed) && prevNonSettingsPathRef.current === null) {
+      prevNonSettingsPathRef.current = readLastRoute();
+    }
     if (isAnyRouteActive(parsed)) return;
     restoreLastRoute(navigate);
   }, [initialized, parsed, navigate]);
@@ -90,12 +98,12 @@ export function useRouteSync() {
     persistCurrentRoute(location.pathname);
   }, [initialized, parsed.threadId, parsed.projectId, location.pathname]);
 
-  // Track the last non-settings path so the back-arrow can return to it
+  // Track the last non-settings path: an old settings URL opens the settings
+  // dialog over it.
   useEffect(() => {
-    if (parsed.preferencesPage) return;
-    if (parsed.settingsPage && routableSettingsIds.has(parsed.settingsPage)) return;
+    if (isSettingsRoute(parsed)) return;
     prevNonSettingsPathRef.current = location.pathname;
-  }, [parsed.preferencesPage, parsed.settingsPage, location.pathname]);
+  }, [parsed, location.pathname]);
 
   useOrgAutoSwitch(initialized, parsed.orgSlug);
   useViewRouteSync(initialized, parsed, prevNonSettingsPathRef);

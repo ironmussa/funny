@@ -15,7 +15,6 @@ import {
   type LucideIcon,
 } from 'lucide-react';
 import { useTranslation } from 'react-i18next';
-import { useNavigate } from 'react-router-dom';
 
 import { PaneToggles } from '@/components/app-sidebar/PaneToggles';
 import { ProjectSettingsLauncher } from '@/components/app-sidebar/ProjectSettingsLauncher';
@@ -46,7 +45,6 @@ import {
 import { useAutomationInbox } from '@/data/automations/hooks';
 import { useProjectScope } from '@/hooks/use-project-scope';
 import { type SwitchableView, useViewSwitch } from '@/hooks/use-view-switch';
-import { buildPath } from '@/lib/url';
 import { useAuthStore } from '@/stores/auth-store';
 import { useUIStore } from '@/stores/ui-store';
 
@@ -159,10 +157,10 @@ function ViewMenu({
 /** The user's avatar and menu: profile, settings, keyboard shortcuts, logout. */
 function UserMenu() {
   const { t } = useTranslation();
-  const navigate = useNavigate();
   const authUser = useAuthStore((s) => s.user);
   const logout = useAuthStore((s) => s.logout);
   const openShortcuts = useUIStore((s) => s.setKeyboardShortcutsOpen);
+  const openPreferences = useUIStore((s) => s.openPreferences);
   if (!authUser) return null;
   return (
     <DropdownMenu>
@@ -187,14 +185,14 @@ function UserMenu() {
       <DropdownMenuContent side="right" align="end" className="w-52">
         <DropdownMenuItem
           data-testid="app-sidebar-user-profile"
-          onClick={() => navigate(buildPath('/preferences/github'))}
+          onClick={() => openPreferences('github')}
         >
           <User className="icon-sm" />
           {t('settings.profile', 'Profile')}
         </DropdownMenuItem>
         <DropdownMenuItem
           data-testid="app-sidebar-preferences"
-          onClick={() => navigate(buildPath('/preferences/general'))}
+          onClick={() => openPreferences('general')}
         >
           <Settings className="icon-sm" />
           {t('settings.title')}

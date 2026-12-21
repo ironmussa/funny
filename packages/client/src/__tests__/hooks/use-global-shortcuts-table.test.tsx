@@ -61,6 +61,7 @@ describe('useGlobalShortcuts — shortcut table precedence and actions', () => {
     useProjectStore.setState({ selectedProjectId: null });
     useThreadHistoryStore.getState().clear();
     useUIStore.setState({ keyboardShortcutsOpen: false });
+    useUIStore.getState().closeSettings();
   });
 
   afterEach(() => {
@@ -173,14 +174,16 @@ describe('useGlobalShortcuts — shortcut table precedence and actions', () => {
     expect(mockNavigate).not.toHaveBeenCalled();
   });
 
-  test('Ctrl+, opens project settings, or global settings without a project', () => {
+  test('Ctrl+, opens the settings dialog on the active project, without navigating', () => {
     renderShortcuts();
     press({ key: ',', ctrlKey: true });
-    expect(mockNavigate).toHaveBeenLastCalledWith('/settings/general');
+    expect(useUIStore.getState().settingsOpen).toBe(true);
+    expect(useUIStore.getState().activeSettingsPage).toBe('general');
 
     useThreadStore.setState({ activeThread: thread('t1', 'p9') });
     press({ key: ',', ctrlKey: true });
-    expect(mockNavigate).toHaveBeenLastCalledWith('/projects/p9/settings/general');
+    expect(useProjectStore.getState().selectedProjectId).toBe('p9');
+    expect(mockNavigate).not.toHaveBeenCalled();
   });
 
   test('a scratch thread (projectId "") falls back to the selected project', () => {
@@ -190,7 +193,8 @@ describe('useGlobalShortcuts — shortcut table precedence and actions', () => {
     renderShortcuts();
 
     press({ key: ',', ctrlKey: true });
-    expect(mockNavigate).toHaveBeenLastCalledWith('/projects/p2/settings/general');
+    expect(useProjectStore.getState().selectedProjectId).toBe('p2');
+    expect(useUIStore.getState().settingsOpen).toBe(true);
   });
 
   test('Alt+N starts a new thread only when a project is active', () => {

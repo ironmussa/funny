@@ -40,6 +40,9 @@ const MonacoEditorDialog = lazy(monacoEditorImport);
 const GitHubItemViewer = lazy(() =>
   import('@/components/GitHubItemViewer').then((m) => ({ default: m.GitHubItemViewer })),
 );
+const SettingsDialog = lazy(() =>
+  import('@/components/settings/SettingsDialog').then((m) => ({ default: m.SettingsDialog })),
+);
 const MediaPreviewDialog = lazy(() =>
   import('@/components/MediaPreviewDialog').then((m) => ({ default: m.MediaPreviewDialog })),
 );
@@ -50,7 +53,7 @@ scheduleShortcutTargetPreloads();
  * Stack of global, lazy-loaded overlays rendered once at the root of App.tsx
  * (inside ThreadProvider, so dialogs that read thread context still work):
  * Toaster, workflow error modal, pipeline approval, circuit breaker, command
- * palette, file/text/thread search, the internal Monaco editor, and media preview.
+ * palette, file/text/thread search, settings, the internal Monaco editor, and media preview.
  */
 export function OverlayDialogs() {
   const commandPaletteOpen = useUIStore((s) => s.commandPaletteOpen);
@@ -95,6 +98,7 @@ export function OverlayDialogs() {
           <TextSearchDialog open={textSearchOpen} onOpenChange={setTextSearchOpen} />
         )}
       </Suspense>
+      <SettingsOverlay />
       <Suspense>
         {threadSearchOpen && (
           <ThreadSearchDialog open={threadSearchOpen} onOpenChange={setThreadSearchOpen} />
@@ -132,5 +136,16 @@ export function OverlayDialogs() {
         )}
       </Suspense>
     </>
+  );
+}
+
+/** The Settings / Preferences dialog, mounted (and its chunk loaded) only while open. */
+function SettingsOverlay() {
+  const open = useUIStore((s) => s.settingsOpen || s.generalSettingsOpen);
+  if (!open) return null;
+  return (
+    <Suspense>
+      <SettingsDialog />
+    </Suspense>
   );
 }

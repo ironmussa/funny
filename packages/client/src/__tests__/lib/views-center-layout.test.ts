@@ -5,8 +5,6 @@ import { type ViewInputs, resolveActiveView } from '@/lib/views/registry';
 
 const view = (patch: Partial<ViewInputs> = {}) =>
   resolveActiveView({
-    settingsOpen: false,
-    generalSettingsOpen: false,
     analyticsOpen: false,
     artifactsOpen: false,
     codeToursOpen: false,

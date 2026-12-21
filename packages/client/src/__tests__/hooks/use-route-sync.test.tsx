@@ -3,7 +3,7 @@ import { afterEach, beforeEach, describe, expect, spyOn, test, vi } from 'bun:te
 import { renderHook, waitFor } from '@testing-library/react';
 import { errAsync } from 'neverthrow';
 import type { ReactNode } from 'react';
-import { MemoryRouter } from 'react-router-dom';
+import { MemoryRouter, useLocation } from 'react-router-dom';
 
 import { buildThreadWithMessages } from '@/data/threads/testing';
 import { useRouteSync } from '@/hooks/use-route-sync';
@@ -138,5 +138,45 @@ describe('useRouteSync — URL thread id mirror', () => {
       expect(useUIStore.getState().analyticsOpen).toBe(false);
     });
     expect(selectProject).toHaveBeenCalledWith('p1');
+  });
+});
+
+// Settings and Preferences are a dialog over the current view: an old settings
+// URL opens the dialog and leaves for the page that goes under it.
+describe('useRouteSync — settings URLs open the settings dialog', () => {
+  beforeEach(() => {
+    useProjectStore.setState({ initialized: true, selectProject: vi.fn() });
+    useUIStore.getState().closeSettings();
+    localStorage.clear();
+    stubProjectLoads();
+  });
+  afterEach(async () => {
+    await flushAsyncUpdates();
+    restoreProjectLoads();
+    vi.restoreAllMocks();
+  });
+
+  const syncAndRead = (route: string) =>
+    renderHook(
+      () => {
+        useRouteSync();
+        return useLocation().pathname;
+      },
+      { wrapper: wrapperFor(route) },
+    );
+
+  test('a Preferences URL opens the dialog over the last visited page', async () => {
+    localStorage.setItem('funny_last_route', '/projects/p1/threads/t1');
+    const { result } = syncAndRead('/preferences/github');
+    await waitFor(() => expect(result.current).toBe('/projects/p1/threads/t1'));
+    expect(useUIStore.getState().generalSettingsOpen).toBe(true);
+    expect(useUIStore.getState().activePreferencesPage).toBe('github');
+  });
+
+  test("a project settings URL opens the dialog over that project's page", async () => {
+    const { result } = syncAndRead('/projects/p1/settings/automations');
+    await waitFor(() => expect(result.current).toBe('/projects/p1'));
+    expect(useUIStore.getState().settingsOpen).toBe(true);
+    expect(useUIStore.getState().activeSettingsPage).toBe('automations');
   });
 });

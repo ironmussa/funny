@@ -66,6 +66,7 @@ const THREAD_TOOLS: readonly ToolId[] = [
   'files',
   'browser',
   'desktop',
+  'device',
   'terminal',
   'tests',
   'comments',

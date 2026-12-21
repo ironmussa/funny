@@ -1,5 +1,6 @@
 import { describe, expect, test } from 'bun:test';
 
+import { TOOLS } from '@/lib/tool-panels/registry';
 import {
   type ViewInputs,
   VIEWS,
@@ -39,6 +40,13 @@ describe('view registry', () => {
     for (const v of VIEWS) {
       if (v.kind === 'composed') expect(v.tools.length).toBeGreaterThan(0);
     }
+  });
+
+  test('the threads view accepts every catalog tool but the lanes, so the launcher lists it', () => {
+    const missing = TOOLS.map((t) => t.id).filter(
+      (id) => id !== 'lanes' && !viewAcceptsTool(viewDef('threads'), id),
+    );
+    expect(missing).toEqual([]);
   });
 
   test('the board views share their tools; the factory adds its lanes', () => {

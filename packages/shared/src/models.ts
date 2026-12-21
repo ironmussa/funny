@@ -107,6 +107,13 @@ const claudeModels = {
     i18nKey: 'opus55',
     minClaudeCode: '2.1.280',
   },
+  'opus-5.6': {
+    id: 'claude-opus-5-6',
+    label: 'Opus 5.6',
+    contextWindow: 1_000_000,
+    i18nKey: 'opus56',
+    minClaudeCode: '2.1.354',
+  },
   'mythos-5.2': {
     id: 'claude-mythos-5-2',
     label: 'Mythos 5.2',

@@ -212,6 +212,7 @@ const MODEL_ID_TO_KEY = new Map<string, string>(
     'claude-opus-4-8[1m]': 'opus48',
     'claude-opus-5': 'opus5',
     'claude-opus-5-5': 'opus55',
+    'claude-opus-5-6': 'opus56',
     'claude-mythos-5-2': 'mythos52',
     'claude-mythos-5-2[1m]': 'mythos52',
     'claude-fable-5-2': 'fable52',

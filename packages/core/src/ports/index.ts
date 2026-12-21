@@ -1,4 +1,5 @@
 import {
+  copyFileSync,
   cpSync,
   existsSync,
   lstatSync,
@@ -7,16 +8,16 @@ import {
   readFileSync,
   realpathSync,
 } from 'fs';
-import { dirname, resolve } from 'path';
+import { dirname, isAbsolute, resolve } from 'path';
 
-import type { FunnyPortGroup } from '@funny/shared';
+import type { FunnyPortGroup, FunnyProjectConfig } from '@funny/shared';
 import { internal, type DomainError } from '@funny/shared/errors';
 import { ResultAsync } from 'neverthrow';
 
 import { executeShell, executeSync } from '../git/process.js';
 import { getWorktreeBasePaths } from '../git/worktree.js';
 import { commandQueues, ordinal, type CommandQueues, type QueueRelease } from './command-queues.js';
-import { readProjectConfig } from './config-reader.js';
+import { loadProjectConfig } from './config-reader.js';
 import { copyAndOverrideEnv, readAllocatedPorts } from './env-writer.js';
 import { allocatePorts } from './port-allocator.js';
 import {
@@ -28,7 +29,12 @@ import {
 } from './setup-settings.js';
 
 export type { PortAllocation } from './port-allocator.js';
-export { readProjectConfig, worktreeSparseExclude } from './config-reader.js';
+export {
+  loadProjectConfig,
+  readProjectConfig,
+  worktreeSparseExclude,
+  type LoadedProjectConfig,
+} from './config-reader.js';
 export { readProcfile } from './procfile-reader.js';
 export { isPortAvailable, findAvailablePort, allocatePorts } from './port-allocator.js';
 export { copyAndOverrideEnv, readAllocatedPorts } from './env-writer.js';
@@ -99,7 +105,6 @@ export function setupWorktree(
     (async () => {
       syncClaudeProjectAssets(projectPath, worktreePath);
 
-      const config = readProjectConfig(projectPath);
       const result: SetupWorktreeResult = {
         ports: [],
         postCreateErrors: [],
@@ -107,23 +112,11 @@ export function setupWorktree(
         attempts: 0,
       };
 
+      const config = readConfigStep(projectPath, result, onProgress);
       if (!config) return result;
 
       // 1. Port allocation + .env copy
-      if (config.portGroups?.length && config.envFiles?.length) {
-        const { portGroups, envFiles } = config;
-        onProgress?.('ports', 'Allocating ports', 'running');
-        result.ports = await onePortStepAtATime(() =>
-          allocateAndWritePorts(
-            projectPath,
-            worktreePath,
-            portGroups,
-            envFiles,
-            options.isPortAvailable,
-          ),
-        );
-        onProgress?.('ports', 'Allocating ports', 'completed');
-      }
+      result.ports = await writeEnvFiles(projectPath, worktreePath, config, onProgress, options);
 
       // 2. Post-create commands (best-effort — failures are collected, not fatal)
       await runPostCreate(projectPath, worktreePath, config, result, onProgress, options);
@@ -131,6 +124,56 @@ export function setupWorktree(
     })(),
     (err) => internal(`Worktree setup failed: ${err}`),
   );
+}
+
+/**
+ * The `envFiles` step: with `portGroups`, each file gets the worktree's ports
+ * (one setup at a time, see `onePortStepAtATime`); without, they are copied.
+ */
+async function writeEnvFiles(
+  projectPath: string,
+  worktreePath: string,
+  config: FunnyProjectConfig,
+  onProgress: SetupProgressFn | undefined,
+  options: SetupWorktreeOptions,
+): Promise<SetupWorktreeResult['ports']> {
+  const { portGroups = [], envFiles = [] } = config;
+  if (envFiles.length === 0) return [];
+  if (portGroups.length === 0) {
+    copyEnvFiles(projectPath, worktreePath, envFiles);
+    return [];
+  }
+  onProgress?.('ports', 'Allocating ports', 'running');
+  const ports = await onePortStepAtATime(() =>
+    allocateAndWritePorts(projectPath, worktreePath, portGroups, envFiles, options.isPortAvailable),
+  );
+  onProgress?.('ports', 'Allocating ports', 'completed');
+  return ports;
+}
+
+/**
+ * Reads `.funny.json` and says so on the thread when something in it is
+ * wrong. An invalid file is a setup failure (nothing of it runs), named with
+ * its errors, so the worktree does not silently come up with no setup; a
+ * warning only shows on the step.
+ */
+function readConfigStep(
+  projectPath: string,
+  result: SetupWorktreeResult,
+  onProgress: SetupProgressFn | undefined,
+): FunnyProjectConfig | null {
+  const loaded = loadProjectConfig(projectPath);
+  if (loaded.errors.length > 0) {
+    const message = `.funny.json is ignored: ${loaded.errors.join('; ')}`;
+    onProgress?.('config', 'Reading .funny.json', 'failed', message);
+    result.postCreateErrors.push(message);
+    return null;
+  }
+  if (loaded.warnings.length > 0) {
+    const more = loaded.warnings.length > 1 ? ` (+${loaded.warnings.length - 1} more)` : '';
+    onProgress?.('config', `.funny.json: ${loaded.warnings[0]}${more}`, 'completed');
+  }
+  return loaded.config;
 }
 
 /**
@@ -166,15 +209,39 @@ async function allocateAndWritePorts(
 
     if (filtered.length > 0) {
       copyAndOverrideEnv(projectPath, worktreePath, relPath, filtered);
+    } else {
+      // A file with none of the port variables is still the worktree's .env.
+      copyEnvFiles(projectPath, worktreePath, [relPath]);
     }
   }
   return ports;
 }
 
+/**
+ * Copies `envFiles` from the main checkout as they are, for the files no port
+ * is written to. A file the worktree already has (tracked, or kept from an
+ * earlier setup of a reused worktree) is left alone, and so is a path that
+ * leaves the checkout. Best-effort: one unreadable file does not stop setup.
+ */
+function copyEnvFiles(projectPath: string, worktreePath: string, envFiles: string[]): void {
+  for (const relPath of envFiles) {
+    if (isAbsolute(relPath) || relPath.split(/[\\/]/).includes('..')) continue;
+    const source = resolve(projectPath, relPath);
+    const target = resolve(worktreePath, relPath);
+    if (!existsSync(source) || existsSync(target)) continue;
+    try {
+      mkdirSync(dirname(target), { recursive: true });
+      copyFileSync(source, target);
+    } catch {
+      // Best-effort, like the rest of the .env step.
+    }
+  }
+}
+
 async function runPostCreate(
   projectPath: string,
   worktreePath: string,
-  config: NonNullable<ReturnType<typeof readProjectConfig>>,
+  config: FunnyProjectConfig,
   result: SetupWorktreeResult,
   onProgress: SetupProgressFn | undefined,
   options: SetupWorktreeOptions,

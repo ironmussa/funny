@@ -13,39 +13,41 @@ import { existsSync, readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 
 import type { FunnyProjectConfig } from '@funny/shared';
-import {
-  funnyProjectConfigSchema,
-  type ValidatedFunnyProjectConfig,
-} from '@funny/shared/funny-config-schema';
-import { parseStoredJson } from '@funny/shared/json-validation';
+import { conflict, internal, type DomainError } from '@funny/shared/errors';
+import { checkFunnyProjectConfig } from '@funny/shared/funny-config-schema';
+import { err, ok, Result } from 'neverthrow';
 
 const CONFIG_FILENAME = '.funny.json';
 
-/** Read `.funny.json` from a project directory */
+/** Read `.funny.json` from a project directory; `{}` when it is missing or invalid. */
 export function getConfig(projectPath: string): FunnyProjectConfig {
   const filePath = join(projectPath, CONFIG_FILENAME);
   if (!existsSync(filePath)) return {};
-  const parsed = parseStoredJson(
-    funnyProjectConfigSchema,
-    readFileSync(filePath, 'utf-8'),
-    filePath,
-  );
-  return parsed.ok ? parsed.value : {};
+  return checkFunnyProjectConfig(readFileSync(filePath, 'utf-8')).config ?? {};
 }
 
-/** Update `.funny.json` — merges with existing content to preserve unknown fields */
-export function updateConfig(projectPath: string, config: FunnyProjectConfig): void {
+/**
+ * Update `.funny.json`, merged with the file's content so unknown fields are
+ * kept. A file funny cannot read is refused (409, with its errors), never
+ * replaced: merging into `{}` would erase everything the form does not show.
+ */
+export function updateConfig(
+  projectPath: string,
+  config: FunnyProjectConfig,
+): Result<void, DomainError> {
   const filePath = join(projectPath, CONFIG_FILENAME);
 
-  // Read existing file to preserve unknown fields (the schema passes them through)
-  let existing: ValidatedFunnyProjectConfig = {};
+  let existing: FunnyProjectConfig = {};
   if (existsSync(filePath)) {
-    const parsed = parseStoredJson(
-      funnyProjectConfigSchema,
-      readFileSync(filePath, 'utf-8'),
-      filePath,
-    );
-    if (parsed.ok) existing = parsed.value;
+    const check = checkFunnyProjectConfig(readFileSync(filePath, 'utf-8'));
+    if (!check.config) {
+      return err(
+        conflict(
+          `.funny.json has errors, so it was not changed: ${check.errors.join('; ')}. Fix the file first.`,
+        ),
+      );
+    }
+    existing = check.config;
   }
 
   // Merge known fields
@@ -53,5 +55,8 @@ export function updateConfig(projectPath: string, config: FunnyProjectConfig): v
   if (config.portGroups !== undefined) existing.portGroups = config.portGroups;
   if (config.postCreate !== undefined) existing.postCreate = config.postCreate;
 
-  writeFileSync(filePath, JSON.stringify(existing, null, 2) + '\n', 'utf-8');
+  return Result.fromThrowable(
+    () => writeFileSync(filePath, JSON.stringify(existing, null, 2) + '\n', 'utf-8'),
+    (e) => internal(`Cannot write .funny.json: ${e instanceof Error ? e.message : String(e)}`),
+  )().andThen(() => ok(undefined));
 }

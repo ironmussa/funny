@@ -50,6 +50,8 @@
     "packages/desktop/scripts/relay-harness.ts",
     "packages/desktop/scripts/relay-integration.ts",
     "scripts/build-server-binary.ts",
+    "scripts/check-funny-config.ts",
+    "scripts/generate-funny-config-schema.ts",
     "scripts/fitness/check-portal-imports.ts"
   ]
 }

@@ -66,6 +66,8 @@ export interface FunnyWorktreeConfig {
 }
 
 export interface FunnyProjectConfig {
+  /** JSON Schema of the file, for editors (`funny.schema.json`). */
+  $schema?: string;
   /** Relative paths to .env files to copy into worktrees (e.g. "packages/runtime/.env") */
   envFiles?: string[];
   /** Port groups — each group gets one unique port shared across its envVars */

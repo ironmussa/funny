@@ -3,6 +3,9 @@ import { readFileSync } from 'fs';
 import { resolve } from 'path';
 
 import {
+  checkFunnyProjectConfig,
+  FUNNY_CONFIG_SCHEMA_URL,
+  funnyConfigJsonSchema,
   funnyProjectConfigSchema,
   postCreateEntryCommand,
   postCreateEntryQueue,
@@ -116,4 +119,54 @@ describe('the documented worktree.exclude example', () => {
       ignored: [],
     });
   });
+});
+
+describe('checkFunnyProjectConfig', () => {
+  test('a wrong type is an error that names its path, and drops the config', () => {
+    const check = checkFunnyProjectConfig(
+      JSON.stringify({ postCreate: ['ok', 3], portGroups: [{ name: 'web' }] }),
+    );
+    expect(check.config).toBeNull();
+    expect(check.errors.some((e) => e.startsWith('postCreate[1]:'))).toBe(true);
+    expect(check.errors.some((e) => e.startsWith('portGroups[0].basePort:'))).toBe(true);
+  });
+
+  test('bad JSON and a non-object root are errors', () => {
+    expect(checkFunnyProjectConfig('{').errors[0]).toStartWith('invalid JSON');
+    expect(checkFunnyProjectConfig('[]').errors[0]).toStartWith('(root):');
+  });
+
+  test('parts funny ignores are warnings, and the config is kept', () => {
+    const check = checkFunnyProjectConfig(
+      JSON.stringify({
+        $schema: FUNNY_CONFIG_SCHEMA_URL,
+        envfiles: ['.env'],
+        worktree: 'x',
+        setup: { retries: 9, queues: { install: 0 } },
+        postCreate: ['  '],
+        portGroups: [{ name: 'web', basePort: 3000, envVars: ['PORT'] }],
+      }),
+    );
+    expect(check.errors).toEqual([]);
+    expect(check.config).not.toBeNull();
+    expect(check.warnings).toEqual([
+      'unknown key "envfiles" is ignored; did you mean "envFiles"?',
+      'worktree is malformed: it is ignored and worktrees are full checkouts',
+      'setup.retries = 9 is outside 0-3: the default is used',
+      'setup.queues.install = 0 is outside 1-16: the default is used',
+      'postCreate[0] is blank: it is skipped',
+      'portGroups without envFiles: ports are allocated but written nowhere',
+    ]);
+  });
+
+  test("the repository's own .funny.json is clean", () => {
+    const raw = readFileSync(resolve(import.meta.dir, '../../../../.funny.json'), 'utf-8');
+    expect(checkFunnyProjectConfig(raw)).toMatchObject({ errors: [], warnings: [] });
+  });
+});
+
+test('funny.schema.json is generated from the current schema', () => {
+  // Regenerate with: bun scripts/generate-funny-config-schema.ts
+  const committed = readFileSync(resolve(import.meta.dir, '../../funny.schema.json'), 'utf-8');
+  expect(JSON.parse(committed)).toEqual(funnyConfigJsonSchema());
 });

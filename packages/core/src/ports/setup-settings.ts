@@ -5,7 +5,7 @@
  * of the file.
  */
 import type { FunnyProjectConfig } from '@funny/shared';
-import { normalizePostCreateEntry } from '@funny/shared/funny-config-schema';
+import { normalizePostCreateEntry, SETUP_RANGES } from '@funny/shared/funny-config-schema';
 import { z } from 'zod';
 
 /** The queue a `postCreate` command waits in unless it names another. */
@@ -27,8 +27,15 @@ export interface PostCreateCommand {
   queue: string;
 }
 
-const DEFAULTS = { concurrency: 2, timeoutMs: 120_000, retries: 1, checks: 2, otherQueue: 1 };
-const LIMIT_RANGE = [1, 16] as const;
+const DEFAULTS = {
+  concurrency: SETUP_RANGES.concurrency.default,
+  timeoutMs: SETUP_RANGES.timeoutMs.default,
+  retries: SETUP_RANGES.retries.default,
+  checks: 2,
+  otherQueue: 1,
+};
+const range = (r: { min: number; max: number }) => [r.min, r.max] as const;
+const LIMIT_RANGE = range(SETUP_RANGES.queueLimit);
 
 function inRange(
   value: number | undefined,
@@ -47,9 +54,9 @@ export function resolveSetupSettings(config: FunnyProjectConfig | null | undefin
     if (name.trim() && valid > 0) queues[name.trim()] = valid;
   }
   return {
-    concurrency: inRange(setup?.concurrency, LIMIT_RANGE, DEFAULTS.concurrency),
-    timeoutMs: inRange(setup?.timeoutMs, [10_000, 1_800_000], DEFAULTS.timeoutMs),
-    retries: inRange(setup?.retries, [0, 3], DEFAULTS.retries),
+    concurrency: inRange(setup?.concurrency, range(SETUP_RANGES.concurrency), DEFAULTS.concurrency),
+    timeoutMs: inRange(setup?.timeoutMs, range(SETUP_RANGES.timeoutMs), DEFAULTS.timeoutMs),
+    retries: inRange(setup?.retries, range(SETUP_RANGES.retries), DEFAULTS.retries),
     queues,
   };
 }

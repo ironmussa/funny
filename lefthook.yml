@@ -51,6 +51,17 @@ pre-commit:
           - name: conflict-markers
             run: sh scripts/git-hooks/conflict-markers.sh {staged_files}
 
+          # funny ignores a whole .funny.json with one wrong field, silently, so
+          # the error is caught here instead of as a worktree with no setup.
+          - name: funny-config
+            glob: '**/.funny.json'
+            run: bun scripts/check-funny-config.ts {staged_files}
+
+          # The published JSON Schema of .funny.json follows its zod schema.
+          - name: funny-config-json-schema
+            glob: 'packages/shared/{src/funny-config-schema.ts,funny.schema.json}'
+            run: bun scripts/generate-funny-config-schema.ts --check
+
           # fallow audit of the staged diff: fails only on findings it adds, so
           # they are fixed in the commit that introduces them, not at push time.
           # ~10 s warm (more on a cold cache), in parallel with the typecheck.

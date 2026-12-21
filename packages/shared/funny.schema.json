@@ -1,0 +1,185 @@
+{
+  "$schema": "http://json-schema.org/draft-07/schema#",
+  "type": "object",
+  "properties": {
+    "$schema": {
+      "description": "JSON Schema of this file, for editors.",
+      "type": "string"
+    },
+    "envFiles": {
+      "description": ".env files copied from the main checkout into every new worktree, with the `portGroups` variables replaced.",
+      "type": "array",
+      "items": {
+        "type": "string"
+      }
+    },
+    "portGroups": {
+      "description": "One group per thing that listens: each worktree gets its own port per group.",
+      "type": "array",
+      "items": {
+        "type": "object",
+        "properties": {
+          "name": {
+            "type": "string",
+            "minLength": 1,
+            "description": "Name of the group, e.g. \"server\"."
+          },
+          "basePort": {
+            "type": "integer",
+            "minimum": -9007199254740991,
+            "maximum": 9007199254740991,
+            "description": "First port tried; each worktree gets the next free one, avoiding its siblings."
+          },
+          "envVars": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "Variables written with the allocated port in every file of `envFiles`."
+          }
+        },
+        "required": ["name", "basePort", "envVars"]
+      }
+    },
+    "postCreate": {
+      "description": "Commands run in order in every new worktree. A string waits in the `setup` queue; an object names its queue.",
+      "type": "array",
+      "items": {
+        "anyOf": [
+          {
+            "type": "string"
+          },
+          {
+            "type": "object",
+            "properties": {
+              "cmd": {
+                "type": "string"
+              },
+              "queue": {
+                "description": "Queue it waits in; default `setup`.",
+                "type": "string"
+              }
+            },
+            "required": ["cmd"]
+          }
+        ]
+      }
+    },
+    "setup": {
+      "description": "Limits of the setup queues.",
+      "type": "object",
+      "properties": {
+        "concurrency": {
+          "description": "Commands of the `setup` queue run at once per project (1-16, default 2).",
+          "type": "number"
+        },
+        "timeoutMs": {
+          "description": "How long one `postCreate` command may run, in ms (10000-1800000, default 120000).",
+          "type": "number"
+        },
+        "retries": {
+          "description": "How many more times a failed `postCreate` command runs (0-3, default 1).",
+          "type": "number"
+        },
+        "queues": {
+          "description": "Limits of named queues (1-16); `checks` defaults to 2, any other to 1.",
+          "type": "object",
+          "propertyNames": {
+            "type": "string"
+          },
+          "additionalProperties": {
+            "type": "number"
+          }
+        }
+      }
+    },
+    "processes": {
+      "description": "Long-running processes started with the project.",
+      "type": "array",
+      "items": {
+        "type": "object",
+        "properties": {
+          "name": {
+            "type": "string",
+            "minLength": 1
+          },
+          "command": {
+            "type": "string",
+            "minLength": 1
+          },
+          "autoRestart": {
+            "type": "boolean"
+          },
+          "maxRestarts": {
+            "type": "integer",
+            "exclusiveMinimum": 0,
+            "maximum": 9007199254740991
+          },
+          "restartWindowSec": {
+            "type": "integer",
+            "exclusiveMinimum": 0,
+            "maximum": 9007199254740991
+          }
+        },
+        "required": ["name", "command"]
+      }
+    },
+    "automations": {
+      "description": "Scheduled agent runs, synced when the project loads.",
+      "type": "array",
+      "items": {
+        "type": "object",
+        "properties": {
+          "name": {
+            "type": "string",
+            "minLength": 1
+          },
+          "prompt": {
+            "type": "string",
+            "minLength": 1
+          },
+          "schedule": {
+            "type": "string",
+            "minLength": 1,
+            "description": "Five-field cron expression."
+          },
+          "provider": {
+            "type": "string"
+          },
+          "model": {
+            "type": "string"
+          },
+          "permissionMode": {
+            "type": "string"
+          }
+        },
+        "required": ["name", "prompt", "schedule"]
+      }
+    },
+    "checkpointExclude": {
+      "description": "Extra gitignore patterns kept out of rewind checkpoints and undo snapshots.",
+      "type": "array",
+      "items": {
+        "type": "string"
+      }
+    },
+    "worktree": {
+      "description": "How new worktrees are checked out.",
+      "type": "object",
+      "properties": {
+        "exclude": {
+          "description": "Tracked paths left out of every new worktree (gitignore syntax, relative to the root). They stay in every commit.",
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        }
+      },
+      "additionalProperties": {}
+    }
+  },
+  "additionalProperties": {},
+  "$id": "https://raw.githubusercontent.com/ironmussa/funny/master/packages/shared/funny.schema.json",
+  "title": ".funny.json",
+  "description": "How funny prepares the git worktree of each agent thread of this project."
+}

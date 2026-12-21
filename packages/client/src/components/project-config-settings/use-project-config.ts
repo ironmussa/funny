@@ -49,7 +49,8 @@ export function useProjectConfigSettings() {
       setConfig(updated);
       toast.success(t('projectConfig.saved'));
     } else {
-      toast.error(t('projectConfig.saveError'));
+      // The runner names what is wrong (e.g. a .funny.json it refuses to overwrite).
+      toast.error(result.error.message || t('projectConfig.saveError'));
     }
   };
 

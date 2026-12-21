@@ -3,25 +3,40 @@ import { resolve } from 'path';
 
 import type { FunnyProjectConfig } from '@funny/shared';
 import {
-  funnyProjectConfigSchema,
+  checkFunnyProjectConfig,
   sparseExcludePatterns,
+  type FunnyConfigCheck,
   type SparseExcludePatterns,
 } from '@funny/shared/funny-config-schema';
-import { parseStoredJson } from '@funny/shared/json-validation';
 
 const CONFIG_FILENAME = '.funny.json';
 
-export function readProjectConfig(projectPath: string): FunnyProjectConfig | null {
-  const configPath = resolve(projectPath, CONFIG_FILENAME);
-  if (!existsSync(configPath)) return null;
+/** The project's `.funny.json` as funny reads it; `found: false` when there is none. */
+export interface LoadedProjectConfig extends FunnyConfigCheck {
+  found: boolean;
+}
 
+/**
+ * Reads `.funny.json` from the project root with what is wrong in it: an error
+ * means the whole file is ignored (`config` is null), a warning names a part
+ * that is. Setup reports both on the thread; `readProjectConfig` keeps only the
+ * config.
+ */
+export function loadProjectConfig(projectPath: string): LoadedProjectConfig {
+  const configPath = resolve(projectPath, CONFIG_FILENAME);
+  if (!existsSync(configPath)) return { found: false, config: null, errors: [], warnings: [] };
+  let raw: string;
   try {
-    const raw = readFileSync(configPath, 'utf-8');
-    const parsed = parseStoredJson(funnyProjectConfigSchema, raw, configPath);
-    return parsed.ok ? parsed.value : null;
-  } catch {
-    return null;
+    raw = readFileSync(configPath, 'utf-8');
+  } catch (err) {
+    const reason = err instanceof Error ? err.message : String(err);
+    return { found: true, config: null, errors: [`cannot read: ${reason}`], warnings: [] };
   }
+  return { found: true, ...checkFunnyProjectConfig(raw) };
+}
+
+export function readProjectConfig(projectPath: string): FunnyProjectConfig | null {
+  return loadProjectConfig(projectPath).config;
 }
 
 /**

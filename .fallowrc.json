@@ -3,7 +3,12 @@
   "workspaces": {
     "patterns": ["packages/evflow/viewer"]
   },
-  "ignorePatterns": ["packages/client/vendor/**", "tools/oxlint/anti-slop/**", "spikes/**"],
+  "ignorePatterns": [
+    "packages/client/vendor/**",
+    "tools/oxlint/anti-slop/**",
+    "spikes/**",
+    "formal/**"
+  ],
   "ignoreBinaries": ["portless"],
   "ignoreDependencies": [
     "@agentclientprotocol/sdk",
@@ -31,7 +36,8 @@
     "@chromatic-com/storybook",
     "@funny/native-git-*",
     "@shadcn/lint",
-    "@oxlint/plugins"
+    "@oxlint/plugins",
+    "tla-ts"
   ],
   "entry": [
     "packages/runtime/src/services/checks/vitest-progress-reporter.mjs",

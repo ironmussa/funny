@@ -9,8 +9,10 @@
  * check: a send or an approval holds an admission (`admitTurn`) from its first
  * read through the persistence of its message and the start of the agent, and
  * a rewind is refused while one is held; an admission is refused while the
- * thread is claimed for a rewind. Both are taken with no await before them.
+ * thread is claimed for a rewind, or its worktree reserved for removal. Both
+ * are taken with no await before them.
  */
+import { isWorktreeBeingRemoved } from '../worktree-reservations.js';
 import { ThreadServiceError } from './helpers.js';
 
 const rewinding = new Set<string>();
@@ -51,6 +53,10 @@ export function refuseWhileRewinding(threadId: string): void {
  */
 export function admitTurn(threadId: string): () => void {
   refuseWhileRewinding(threadId);
+  // Its worktree is being removed (`worktree-reservations`): nothing to start in.
+  if (isWorktreeBeingRemoved(threadId)) {
+    throw new ThreadServiceError("The thread's worktree is being removed", 409);
+  }
   preparing.set(threadId, (preparing.get(threadId) ?? 0) + 1);
   let released = false;
   return () => {

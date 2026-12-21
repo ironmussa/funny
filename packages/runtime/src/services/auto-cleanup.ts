@@ -42,7 +42,9 @@ import type {
 import { log } from '../lib/logger.js';
 import { isTurnOpen } from './agent-runner-control.js';
 import { getPRInfoCached } from './pr-info-cache.js';
+import { isPreparingTurn } from './thread-service/rewind-claims.js';
 import { cleanupWorkspace, removeScratchWorkspace } from './workspace-cleanup.js';
+import { reserveForRemoval } from './worktree-reservations.js';
 
 export interface AutoCleanupCandidate {
   threadId: string | null;
@@ -67,8 +69,11 @@ export interface AutoCleanupDeps {
     ghEnv?: Record<string, string>,
   ) => Promise<string | null>;
   cleanupWorkspace: typeof cleanupWorkspace;
-  /** Whether a turn of the thread's agent is open: its worktree is in use. */
-  isTurnOpen: (threadId: string) => boolean;
+  /**
+   * Reserve the thread's worktree for its removal, held until the removal
+   * ended; null while a turn of its agent is open or preparing (in use).
+   */
+  reserveRemoval: (threadId: string) => (() => void) | null;
 }
 
 const defaultDeps: AutoCleanupDeps = {
@@ -81,7 +86,8 @@ const defaultDeps: AutoCleanupDeps = {
   prState: async (projectPath, branch, ghEnv) =>
     (await getPRInfoCached(projectPath, branch, ghEnv))?.prState ?? null,
   cleanupWorkspace,
-  isTurnOpen,
+  reserveRemoval: (threadId) =>
+    reserveForRemoval(threadId, isTurnOpen(threadId) || isPreparingTurn(threadId)),
 };
 
 export interface AutoCleanupInput {
@@ -213,20 +219,66 @@ export function createAutoCleanup(overrides: Partial<AutoCleanupDeps> = {}) {
   }
 
   /**
-   * `judge`, then whether a turn of the thread's agent is open, read last
-   * after the slow checks: an agent started meanwhile (a follow-up after
-   * Done) works in this worktree, so it is kept.
+   * `judge`, then the thread's reservation, taken last after the slow checks
+   * and held through the removal: an agent started meanwhile (a follow-up
+   * after Done) works in this worktree, so it is kept, and none can start
+   * until the removal ended.
    */
   async function judgeNow(
     input: AutoCleanupInput,
     candidate: AutoCleanupCandidate,
     defaultBranch: string | null,
-  ): Promise<Verdict> {
+  ): Promise<{ verdict: Verdict; release: () => void }> {
     const verdict = await judge(input, candidate, defaultBranch);
-    if (!verdict.remove || !candidate.threadId || !deps.isTurnOpen(candidate.threadId)) {
-      return verdict;
+    if (!verdict.remove || !candidate.threadId) return { verdict, release: () => {} };
+    const release = deps.reserveRemoval(candidate.threadId);
+    if (release) return { verdict, release };
+    return { verdict: { remove: false, reason: 'agent-running' }, release: () => {} };
+  }
+
+  /** Keep the candidate with its verdict's reason, or remove it and note the outcome. */
+  async function settleCandidate(
+    input: AutoCleanupInput,
+    candidate: AutoCleanupCandidate,
+    verdict: Verdict,
+    result: AutoCleanupResult,
+  ): Promise<void> {
+    if (!verdict.remove) {
+      const kept: AutoCleanupResult['kept'][number] = {
+        path: candidate.worktreePath,
+        threadId: candidate.threadId,
+        reason: verdict.reason,
+      };
+      if (verdict.detail) kept.detail = verdict.detail;
+      result.kept.push(kept);
+      return;
     }
-    return { remove: false, reason: 'agent-running' };
+    const cleaned = await deps.cleanupWorkspace({
+      userId: input.userId,
+      projectId: input.projectId,
+      projectPath: input.projectPath,
+      threadId: candidate.threadId,
+      worktreePath: candidate.worktreePath,
+      branch: candidate.branch,
+      deleteBranch: verdict.deleteBranch,
+      reason: cleanupReason(candidate.triggers),
+      origin: 'implicit',
+    });
+    if (cleaned.isErr()) {
+      result.kept.push({
+        path: candidate.worktreePath,
+        threadId: candidate.threadId,
+        reason: 'failed',
+        detail: cleaned.error.message,
+      });
+      return;
+    }
+    result.removed.push({
+      path: candidate.worktreePath,
+      threadId: candidate.threadId,
+      triggers: verdict.triggers,
+      branchDeleted: verdict.deleteBranch && !!candidate.branch,
+    });
   }
 
   async function run(input: AutoCleanupInput): Promise<AutoCleanupResult> {
@@ -238,43 +290,12 @@ export function createAutoCleanup(overrides: Partial<AutoCleanupDeps> = {}) {
 
     // One at a time: each removal stops processes and runs git on the project.
     for (const candidate of input.candidates) {
-      const verdict = await judgeNow(input, candidate, defaultBranch);
-      if (!verdict.remove) {
-        const kept: AutoCleanupResult['kept'][number] = {
-          path: candidate.worktreePath,
-          threadId: candidate.threadId,
-          reason: verdict.reason,
-        };
-        if (verdict.detail) kept.detail = verdict.detail;
-        result.kept.push(kept);
-        continue;
+      const { verdict, release } = await judgeNow(input, candidate, defaultBranch);
+      try {
+        await settleCandidate(input, candidate, verdict, result);
+      } finally {
+        release();
       }
-      const cleaned = await deps.cleanupWorkspace({
-        userId: input.userId,
-        projectId: input.projectId,
-        projectPath: input.projectPath,
-        threadId: candidate.threadId,
-        worktreePath: candidate.worktreePath,
-        branch: candidate.branch,
-        deleteBranch: verdict.deleteBranch,
-        reason: cleanupReason(candidate.triggers),
-        origin: 'implicit',
-      });
-      if (cleaned.isErr()) {
-        result.kept.push({
-          path: candidate.worktreePath,
-          threadId: candidate.threadId,
-          reason: 'failed',
-          detail: cleaned.error.message,
-        });
-        continue;
-      }
-      result.removed.push({
-        path: candidate.worktreePath,
-        threadId: candidate.threadId,
-        triggers: verdict.triggers,
-        branchDeleted: verdict.deleteBranch && !!candidate.branch,
-      });
     }
 
     if (input.listOrphans) {

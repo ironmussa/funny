@@ -166,6 +166,7 @@ import { AgentStateTracker } from '../../services/agent-state.js';
 import type { RuntimeThreadRecord } from '../../services/server-interfaces.js';
 import { scratchPathFor } from '../../services/thread-context.js';
 import { cleanupThreadActor } from '../../services/thread-status-machine.js';
+import { reserveForRemoval } from '../../services/worktree-reservations.js';
 import { expectDefined, FakeAgentProcess, stubMethods } from '../helpers/builders-agents.js';
 import {
   clearGlobal,
@@ -1075,6 +1076,20 @@ describe('AgentLifecycleManager', () => {
       await stopping;
 
       expect(order).toEqual(['launched', 'stopped']);
+    });
+
+    test("no start while the thread's worktree is being removed", async () => {
+      seedProjectThread();
+      const release = reserveForRemoval('thread-1', false)!;
+      const manager = createManager();
+      try {
+        const refused = await manager.startAgent('thread-1', 'hello', '/tmp/repo');
+        expect(refused.isErr()).toBe(true);
+        expect(mocks.orchestrator.startAgent).not.toHaveBeenCalled();
+      } finally {
+        release();
+      }
+      expect((await manager.startAgent('thread-1', 'hello', '/tmp/repo')).isOk()).toBe(true);
     });
 
     test('a shutdown interrupts a starting thread only once its start settled', async () => {

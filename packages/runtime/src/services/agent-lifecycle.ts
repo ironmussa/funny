@@ -52,6 +52,7 @@ import { getServices } from './service-registry.js';
 import { tmpAssetsPathFor } from './thread-context.js';
 import { threadEventBus } from './thread-event-bus.js';
 import { transitionStatus } from './thread-status-machine.js';
+import { isWorktreeBeingRemoved } from './worktree-reservations.js';
 
 type StartProject = Awaited<ReturnType<ReturnType<typeof getServices>['projects']['getProject']>>;
 
@@ -353,6 +354,11 @@ export class AgentLifecycleManager {
 
   private async startAgentImpl(req: StartRequest): Promise<void> {
     const { threadId, prompt, model, permissionMode, images, provider, skipMessageInsert } = req;
+    // Its worktree is being removed (`worktree-reservations`): the folder is
+    // about to go, so no agent starts in it.
+    if (isWorktreeBeingRemoved(threadId)) {
+      throw new Error("The thread's worktree is being removed");
+    }
     this.lastStarts.set(threadId, req);
     log.info('startAgent called', {
       namespace: 'agent',

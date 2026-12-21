@@ -4,7 +4,7 @@ import { tmpdir } from 'os';
 import { join } from 'path';
 
 import { forbidden } from '@funny/shared/errors';
-import { errAsync, okAsync } from 'neverthrow';
+import { ResultAsync, errAsync, okAsync } from 'neverthrow';
 
 import {
   type AutoCleanupCandidate,
@@ -15,6 +15,8 @@ import {
   createScratchCleanup,
 } from '../../services/auto-cleanup.js';
 import { sweepCaptures, sweepDownloads } from '../../services/capture-retention.js';
+import { admitTurn } from '../../services/thread-service/rewind-claims.js';
+import { isWorktreeBeingRemoved, reserveForRemoval } from '../../services/worktree-reservations.js';
 
 function candidate(overrides: Partial<AutoCleanupCandidate> = {}): AutoCleanupCandidate {
   return {
@@ -41,7 +43,7 @@ function deps(overrides: Partial<AutoCleanupDeps> = {}) {
     listOrphanWorktrees: () => okAsync(['/wt/orphan']),
     prState: async () => null,
     cleanupWorkspace,
-    isTurnOpen: () => false,
+    reserveRemoval: () => () => {},
     ...overrides,
   };
   return { run: createAutoCleanup(all).run, cleanupWorkspace };
@@ -77,12 +79,53 @@ describe('runAutoCleanup', () => {
         open = true;
         return 'MERGED';
       },
-      isTurnOpen: (threadId) => open && threadId === 't1',
+      reserveRemoval: (threadId: string) => (open && threadId === 't1' ? null : () => {}),
     });
     const result = await run(input([candidate({ conditional: ['merged-pr'] })]));
     expect(result.removed).toHaveLength(0);
     expect(result.kept[0]).toMatchObject({ threadId: 't1', reason: 'agent-running' });
     expect(cleanupWorkspace).not.toHaveBeenCalled();
+  });
+
+  // The turn check passed, then `cleanupWorkspace` awaited the target check and
+  // the stop of processes before it removed the folder: a follow-up could start
+  // its agent in the worktree during those waits.
+  test('holds the thread through the removal, so no turn starts in the worktree', async () => {
+    let releaseRemoval!: () => void;
+    const removal = new Promise<void>((r) => (releaseRemoval = r));
+    let removing!: () => void;
+    const reachedRemoval = new Promise<void>((r) => (removing = r));
+    const { run } = deps({
+      reserveRemoval: (threadId: string) => reserveForRemoval(threadId, false),
+      cleanupWorkspace: mock<AutoCleanupDeps['cleanupWorkspace']>(() => {
+        removing();
+        return ResultAsync.fromSafePromise(removal.then(() => ({ effects: [] })));
+      }),
+    });
+
+    const cleaning = run(input([candidate({ triggers: ['inactive'] })]));
+    await reachedRemoval;
+    try {
+      expect(isWorktreeBeingRemoved('t1')).toBe(true);
+      // A follow-up arriving now is refused before it saves anything.
+      expect(() => admitTurn('t1')).toThrow("The thread's worktree is being removed");
+    } finally {
+      releaseRemoval();
+      await cleaning;
+    }
+
+    expect(isWorktreeBeingRemoved('t1')).toBe(false);
+    admitTurn('t1')();
+  });
+
+  test('a turn open or preparing keeps the reservation from being taken', () => {
+    expect(reserveForRemoval('t1', true)).toBeNull();
+    const release = reserveForRemoval('t1', false);
+    expect(release).not.toBeNull();
+    // One removal at a time.
+    expect(reserveForRemoval('t1', false)).toBeNull();
+    release!();
+    expect(isWorktreeBeingRemoved('t1')).toBe(false);
   });
 
   test('keeps a worktree with local changes the mode protects', async () => {

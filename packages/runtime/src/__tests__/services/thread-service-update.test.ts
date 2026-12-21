@@ -78,6 +78,7 @@ mock.module('@funny/core/git', () => ({
 
 mock.module('@funny/core/ports', () => ({
   setupWorktree: mocks.setupWorktree,
+  worktreeSparseExclude: () => ({ patterns: [], ignored: [] }),
 }));
 
 mock.module('../../services/command-runner.js', () => ({
@@ -445,7 +446,7 @@ describe('convertToWorktree', () => {
         expect.stringContaining('my-app/my-thread'),
         'main',
         expect.any(Function),
-        { reuseExistingBranch: undefined },
+        { reuseExistingBranch: undefined, sparseExclude: { patterns: [], ignored: [] } },
       );
       expect(mocks.tm.updateThread).toHaveBeenCalledWith(
         't-1',

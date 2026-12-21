@@ -20,7 +20,7 @@
  */
 
 import { configuredWorktreeRoot, createWorktree } from '@funny/core/git';
-import { setupWorktree, type SetupProgressFn } from '@funny/core/ports';
+import { setupWorktree, worktreeSparseExclude, type SetupProgressFn } from '@funny/core/ports';
 import type { DomainError } from '@funny/shared/errors';
 import { err, ok, type Result } from 'neverthrow';
 
@@ -167,6 +167,7 @@ async function runPreparation(
             reuseExistingBranch,
             fromRemote: params.baseFromRemote,
             worktreePath: params.worktreePath,
+            sparseExclude: worktreeSparseExclude(projectPath),
           }),
         );
     if (created.isErr()) {

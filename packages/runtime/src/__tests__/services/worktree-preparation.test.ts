@@ -5,6 +5,10 @@ import { waitFor } from '@funny/test-kit';
 const mocks = (() => ({
   createWorktree: vi.fn(),
   setupWorktree: vi.fn(),
+  worktreeSparseExclude: vi.fn((_projectPath: string) => ({
+    patterns: [] as string[],
+    ignored: [] as string[],
+  })),
   emitToUser: vi.fn(),
   spans: [] as Array<{
     name: string;
@@ -25,7 +29,10 @@ mock.module('@funny/core/git', () => ({
   createWorktree: mocks.createWorktree,
   configuredWorktreeRoot: () => '/fast',
 }));
-mock.module('@funny/core/ports', () => ({ setupWorktree: mocks.setupWorktree }));
+mock.module('@funny/core/ports', () => ({
+  setupWorktree: mocks.setupWorktree,
+  worktreeSparseExclude: mocks.worktreeSparseExclude,
+}));
 mock.module('../../lib/logger.js', () => ({
   log: { info: vi.fn(), warn: vi.fn(), error: vi.fn(), debug: vi.fn() },
 }));
@@ -217,5 +224,17 @@ describe('prepareWorktree', () => {
         error: 'Setup failed: "bun install": exit 1',
       });
     });
+  });
+
+  test("passes the project's worktree.exclude patterns to createWorktree", async () => {
+    const sparse = { patterns: ['/*', '!/design/art/'], ignored: ['../outside'] };
+    mocks.worktreeSparseExclude.mockImplementation(() => sparse);
+    mocks.createWorktree.mockImplementation(async () => ok('/fast/.funny-worktrees/repo-1/wt'));
+    mocks.setupWorktree.mockImplementation(async () => ok({ ports: [], postCreateErrors: [] }));
+
+    await prepareWorktree(params);
+
+    expect(mocks.worktreeSparseExclude).toHaveBeenCalledWith('/repo');
+    expect(mocks.createWorktree.mock.calls[0]?.[4]).toMatchObject({ sparseExclude: sparse });
   });
 });

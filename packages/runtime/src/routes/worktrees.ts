@@ -16,6 +16,7 @@ import {
   previewWorktree,
   worktreeUnsavedWork,
 } from '@funny/core/git';
+import { worktreeSparseExclude } from '@funny/core/ports';
 import { badRequest } from '@funny/shared/errors';
 import { autoCleanupRequest } from '@funny/shared/worktree-cleanup';
 import { Hono, type Context } from 'hono';
@@ -118,7 +119,10 @@ worktreeRoutes.post('/', async (c) => {
   const projectResult = await callerProject(c, projectId);
   if (projectResult.isErr()) return resultToResponse(c, projectResult);
 
-  const wtResult = await createWorktree(projectResult.value.path, branchName, baseBranch);
+  const projectPath = projectResult.value.path;
+  const wtResult = await createWorktree(projectPath, branchName, baseBranch, undefined, {
+    sparseExclude: worktreeSparseExclude(projectPath),
+  });
   if (wtResult.isErr()) return resultToResponse(c, wtResult);
   return c.json({ path: wtResult.value, branch: branchName }, 201);
 });

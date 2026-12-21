@@ -149,6 +149,7 @@ mock.module('@funny/core/git', () => ({
 
 mock.module('@funny/core/ports', () => ({
   setupWorktree: mocks.setupWorktree,
+  worktreeSparseExclude: () => ({ patterns: [], ignored: [] }),
 }));
 
 import { internal, type DomainError } from '@funny/shared/errors';
@@ -786,7 +787,11 @@ describe('createAndStartThread', () => {
       expect.any(String),
       'master',
       expect.any(Function),
-      { reuseExistingBranch: false, fromRemote: true },
+      {
+        reuseExistingBranch: false,
+        fromRemote: true,
+        sparseExclude: { patterns: [], ignored: [] },
+      },
     );
   });
 
@@ -866,7 +871,11 @@ describe('createAndStartThread', () => {
       'main',
       expect.any(Function),
       // The checkout's branch is the default base: never taken from the remote.
-      { reuseExistingBranch: false, fromRemote: false },
+      {
+        reuseExistingBranch: false,
+        fromRemote: false,
+        sparseExclude: { patterns: [], ignored: [] },
+      },
     );
     expect(mocks.setupWorktree).toHaveBeenCalledWith(
       '/projects/my-app',

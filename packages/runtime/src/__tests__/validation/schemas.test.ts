@@ -169,6 +169,19 @@ describe('createThreadSchema', () => {
     }
   });
 
+  test('accepts source "agent-spawn" for cross-project funny_spawn_thread', () => {
+    const result = createThreadSchema.safeParse({
+      ...validThread,
+      source: 'agent-spawn',
+      parentThreadId: 'parent-1',
+    });
+    expect(result.success).toBe(true);
+    if (result.success) {
+      expect(result.data.source).toBe('agent-spawn');
+      expect(result.data.parentThreadId).toBe('parent-1');
+    }
+  });
+
   test('accepts a client-chosen id and leaves it absent when not sent', () => {
     const withId = createThreadSchema.safeParse({ ...validThread, id: 'V1StGXR8_Z5jdHi6B-myT' });
     expect(withId.success && withId.data.id).toBe('V1StGXR8_Z5jdHi6B-myT');

@@ -91,6 +91,7 @@ const threadSourceSchema = z.enum([
   'ingest',
   'factory',
   'factory-setup',
+  'agent-spawn',
 ]);
 
 // ── Image attachment ─────────────────────────────────────────────

@@ -34,6 +34,8 @@ export type ThreadSource =
   | 'factory'
   // Started by a member to bootstrap a factory flow's regression_proof rules.
   | 'factory-setup'
+  // Started by another agent via `funny_spawn_thread`.
+  | 'agent-spawn'
   // Forked from another thread at one of its user messages (runtime `forkThread`).
   | 'fork';
 

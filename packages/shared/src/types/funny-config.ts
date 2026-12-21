@@ -52,6 +52,19 @@ export interface FunnySetupConfig {
   queues?: Record<string, number>;
 }
 
+/**
+ * `.funny.json` `worktree` (openspec worktree-sparse-checkout). Read the
+ * patterns with `sparseExcludePatterns` (`@funny/shared/funny-config-schema`).
+ */
+export interface FunnyWorktreeConfig {
+  /**
+   * Paths left out of every worktree funny creates (gitignore syntax, relative
+   * to the repository root, e.g. ["assets/big/"]). They stay in the repository
+   * and in every commit; only their files are not written to disk.
+   */
+  exclude?: string[];
+}
+
 export interface FunnyProjectConfig {
   /** Relative paths to .env files to copy into worktrees (e.g. "packages/runtime/.env") */
   envFiles?: string[];
@@ -75,6 +88,8 @@ export interface FunnyProjectConfig {
    * Rewind never deletes the files they match.
    */
   checkpointExclude?: string[];
+  /** How new worktrees are checked out. */
+  worktree?: FunnyWorktreeConfig;
 }
 
 /** Source of an automation: created in UI or synced from .funny.json config */

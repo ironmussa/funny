@@ -45,6 +45,16 @@ export const funnySetupConfigSchema = z.object({
   queues: z.record(z.string(), z.number()).optional(),
 });
 
+/**
+ * Lenient: a malformed `worktree` key reads as absent (a full checkout) instead
+ * of discarding the rest of the file.
+ */
+export const funnyWorktreeConfigSchema = z
+  .object({ exclude: z.array(z.string()).optional() })
+  .passthrough()
+  .optional()
+  .catch(undefined);
+
 export const funnyProjectConfigSchema = z
   .object({
     envFiles: z.array(z.string()).optional(),
@@ -54,6 +64,7 @@ export const funnyProjectConfigSchema = z
     processes: z.array(funnyProcessConfigSchema).optional(),
     automations: z.array(funnyAutomationConfigSchema).optional(),
     checkpointExclude: z.array(z.string()).optional(),
+    worktree: funnyWorktreeConfigSchema,
   })
   .passthrough();
 
@@ -91,4 +102,51 @@ export function withPostCreateCommand(
 ): FunnyPostCreateEntry {
   const queue = postCreateEntryQueue(entry);
   return queue ? { cmd, queue } : cmd;
+}
+
+/** The sparse-checkout patterns of `worktree.exclude`, and the entries left out. */
+export interface SparseExcludePatterns {
+  /** Lines for `git sparse-checkout set --no-cone --stdin`; empty for a full checkout. */
+  patterns: string[];
+  /** Entries that were not valid, as written. */
+  ignored: string[];
+}
+
+/** Why an exclude entry cannot be used, or null when it can. */
+function invalidExcludeEntry(entry: string): string | null {
+  if (/[\r\n]/.test(entry)) return 'line break';
+  const trimmed = entry.trim();
+  if (!trimmed) return 'empty';
+  if (trimmed.startsWith('-') || trimmed.startsWith('!')) return 'leading - or !';
+  if (trimmed.startsWith('//') || trimmed.startsWith('\\') || /^[A-Za-z]:/.test(trimmed)) {
+    return 'absolute';
+  }
+  if (trimmed.split(/[\\/]/).some((segment) => segment === '..')) return '..';
+  if (trimmed.replace(/^\/+/, '') === '' || /^\/*\*+\/*$/.test(trimmed)) return 'whole tree';
+  return null;
+}
+
+/**
+ * The sparse-checkout patterns for a config's `worktree.exclude`
+ * (openspec worktree-sparse-checkout): `/*` plus one `!/<entry>` per valid
+ * entry, each anchored at the repository root. Invalid entries (empty, absolute,
+ * a `..` segment, a leading `-` or `!`, a line break, the whole tree) are
+ * returned in `ignored`. No valid entry gives no pattern: a full checkout.
+ */
+export function sparseExcludePatterns(
+  config: Pick<FunnyProjectConfig, 'worktree'> | null | undefined,
+): SparseExcludePatterns {
+  const entries = config?.worktree?.exclude ?? [];
+  const ignored: string[] = [];
+  const excluded: string[] = [];
+  for (const entry of entries) {
+    if (invalidExcludeEntry(entry) !== null) {
+      ignored.push(entry);
+      continue;
+    }
+    const path = entry.trim().replace(/^\/+/, '');
+    const line = `!/${path}`;
+    if (!excluded.includes(line)) excluded.push(line);
+  }
+  return { patterns: excluded.length > 0 ? ['/*', ...excluded] : [], ignored };
 }

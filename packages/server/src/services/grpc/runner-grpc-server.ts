@@ -269,7 +269,7 @@ function createRunnerGrpcInterceptor(
           status: 'ok',
           runnerId,
           correlationId,
-          latencyMs: Date.now() - openedAt,
+          streamDurationMs: Date.now() - openedAt,
         });
       };
       call.once('cancelled', observeClose);

@@ -269,10 +269,13 @@ export function createApiClient(dependencies: ApiClientDependencies): ApiClient 
           },
         });
       } catch (error) {
-        span.end('ERROR');
         if (init.cancellation?.aborted || (hasName(error) && error.name === 'AbortError')) {
+          // Client-initiated cancellations (e.g. superseded git polls) are not
+          // transport failures; ending them as ERROR inflates failed-span counts.
+          span.end('OK');
           throw { type: 'INTERNAL', message: 'Request aborted' } satisfies ApiClientError;
         }
+        span.end('ERROR');
         recordFailure(startedAt);
         reportFailure('network', 0, String(error));
         dependencies.telemetry.metric('http.client.duration', dependencies.clock() - startedAt, {

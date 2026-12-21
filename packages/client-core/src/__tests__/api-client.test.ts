@@ -33,6 +33,7 @@ function createDependencies(
   const time = { now: 100 };
   const unauthorized: string[] = [];
   const metrics: { name: string; value: number; attributes: Record<string, string> }[] = [];
+  const spanStatuses: (string | undefined)[] = [];
   const nextTasks: (() => void)[] = [];
   const failures: Parameters<
     NonNullable<ApiClientDependencies['telemetry']['reportFailure']>
@@ -42,7 +43,12 @@ function createDependencies(
     endpointPolicy: createEndpointPolicy(host.platform.transport.environment),
     clock: () => time.now,
     telemetry: {
-      startSpan: () => ({ traceparent: 'trace', end: () => undefined }),
+      startSpan: () => ({
+        traceparent: 'trace',
+        end: (status) => {
+          spanStatuses.push(status);
+        },
+      }),
       metric: (name, value, options) => {
         metrics.push({ name, value, attributes: options.attributes });
       },
@@ -65,6 +71,7 @@ function createDependencies(
     dependencies,
     time,
     metrics,
+    spanStatuses,
     nextTasks,
   };
 }
@@ -238,6 +245,7 @@ describe('API client', () => {
     expect(error).toMatchObject({ type: 'INTERNAL', message: 'Request aborted' });
     expect(fixture.circuit.failures).toBe(0);
     expect(fixture.failures).toEqual([]);
+    expect(fixture.spanStatuses).toEqual(['OK']);
   });
 
   test('reads a tRPC error body like a REST one', async () => {

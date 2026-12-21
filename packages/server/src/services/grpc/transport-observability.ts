@@ -26,6 +26,7 @@ export interface RunnerGrpcObservation {
   receiptLag?: number;
   gapSize?: number;
   latencyMs?: number;
+  streamDurationMs?: number;
 }
 
 /**
@@ -63,6 +64,7 @@ export function observeRunnerGrpc(observation: RunnerGrpcObservation): void {
     receiptLag: observation.receiptLag,
     gapSize: observation.gapSize,
     latencyMs: observation.latencyMs,
+    streamDurationMs: observation.streamDurationMs,
   });
 }
 
@@ -98,6 +100,12 @@ function recordObservationMetrics(
   }
   if (observation.latencyMs !== undefined) {
     recordHistogram('runner.grpc.latency', observation.latencyMs, {
+      unit: 'ms',
+      attributes: metricAttributes,
+    });
+  }
+  if (observation.streamDurationMs !== undefined) {
+    recordHistogram('runner.grpc.stream.duration', observation.streamDurationMs, {
       unit: 'ms',
       attributes: metricAttributes,
     });

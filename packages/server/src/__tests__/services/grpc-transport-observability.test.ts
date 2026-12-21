@@ -113,4 +113,30 @@ describe('runner gRPC transport observability', () => {
       gapSize: 2,
     });
   });
+
+  test('records stream-closed lifetime under runner.grpc.stream.duration, not runner.grpc.latency', () => {
+    const info = spyOn(log, 'info').mockImplementation(() => log);
+    spyOn(telemetry, 'addMetric').mockImplementation(() => undefined);
+    const addHistogram = spyOn(telemetry, 'addHistogram').mockImplementation(() => undefined);
+
+    observeRunnerGrpc({
+      event: 'stream-closed',
+      streamClass: 'control',
+      status: 'ok',
+      runnerId: 'runner-1',
+      streamDurationMs: 82_600,
+    });
+
+    expect(info).toHaveBeenCalledTimes(1);
+    expect(addHistogram).toHaveBeenCalledTimes(1);
+    expect(addHistogram.mock.calls[0]?.[0]).toMatchObject({
+      name: 'runner.grpc.stream.duration',
+      value: 82_600,
+      attributes: {
+        streamClass: 'control',
+        event: 'stream-closed',
+        status: 'ok',
+      },
+    });
+  });
 });

@@ -31,6 +31,9 @@ export async function expirePendingPermissionRequestsForRunner(
 ): Promise<Array<{ requestId: string; threadId: string; userId: string }>> {
   const expired = await repos.pendingPermissions().expireForRunner(runnerId, createdBefore);
   for (const request of expired) {
+    // A newer run of the same thread may wait on a request that survived the
+    // cutoff: its card and the thread's status are that request's, not this one's.
+    if (await repos.pendingPermissions().getActive(request.threadId)) continue;
     await repos.threads().updateThread(request.threadId, {
       status: 'waiting',
       contextRecoveryReason: 'permission-request-expired',

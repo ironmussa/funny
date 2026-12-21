@@ -188,7 +188,8 @@ export async function createServerApp(opts: ServerAppOptions): Promise<Hono<Serv
   });
 
   // ── Rate limiting on auth endpoints ───────────────────────
-  const { rateLimit } = await import('./middleware/rate-limit.js');
+  const { hasOwnRateLimit, OWN_BUCKET_LIMITS, rateLimit } =
+    await import('./middleware/rate-limit.js');
   // Lenient limit for read-only session checks (get-session is polled after login)
   app.use('/api/auth/get-session', rateLimit({ windowMs: 60_000, max: 600 }));
   // Strict rate limit on auth credential mutations only (sign-in, sign-up).
@@ -264,11 +265,12 @@ export async function createServerApp(opts: ServerAppOptions): Promise<Hono<Serv
   // Auth middleware for all API routes
   app.use('/api/*', authMiddleware);
 
-  // Browser-panel screencast frames are fetched by reference, one GET per frame:
-  // a playing video means tens per second. They get their own bucket so the
-  // panel can never use up the API limit and lock the rest of the UI out (429).
-  const BROWSER_V1_RESOURCES_PREFIX = '/api/browser-v1/resources/';
-  app.use(`${BROWSER_V1_RESOURCES_PREFIX}*`, rateLimit({ windowMs: 60_000, max: 6000 }));
+  // Browser-panel frames and Device-panel touch send tens of requests a second:
+  // each has its own bucket, so it can never use up the API limit below and
+  // lock the rest of the UI out (429).
+  for (const { prefix, windowMs, max } of OWN_BUCKET_LIMITS) {
+    app.use(prefix.endsWith('/') ? `${prefix}*` : prefix, rateLimit({ windowMs, max }));
+  }
 
   // Per-user rate limit on authenticated API endpoints (runs after auth so the
   // limiter can key off userId; otherwise every request looks anonymous).
@@ -278,7 +280,7 @@ export async function createServerApp(opts: ServerAppOptions): Promise<Hono<Serv
       windowMs: 60_000,
       max: 1200,
       perUser: true,
-      skip: (c) => c.req.path.startsWith(BROWSER_V1_RESOURCES_PREFIX),
+      skip: (c) => hasOwnRateLimit(c.req.path),
     }),
   );
 

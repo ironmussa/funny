@@ -8,11 +8,14 @@
  * - GET  /api/device/status         — adb/emulator availability, connected devices, AVDs
  * - POST /api/device/start          — launch an AVD detached
  * - POST /api/device/stop           — stop a running emulator-*
- * - GET  /api/device/screen?serial= — live PNG frame from `adb exec-out screencap -p`
+ * - GET  /api/device/screen?serial= — one frame (scaled JPEG, see device-screen.ts)
+ * - POST /api/device/stream         — start, renew or stop the live video (device-stream.ts)
  * - POST /api/device/input          — forward tap, swipe, key, or text to `adb shell input`
  * - GET  /api/device/logs?serial=   — read recent `adb logcat` lines
  */
 
+import { deviceTouchBodySchema } from '@funny/shared/device-touch';
+import { DEFAULT_STREAM_QUALITY, STREAM_QUALITIES } from '@funny/shared/stream-quality';
 import { Hono } from 'hono';
 import { z } from 'zod';
 
@@ -22,11 +25,17 @@ import {
   resolveAdbBinary,
   resolveEmulatorBinary,
   runAdb,
-  runAdbBinary,
   spawnEmulatorAvd,
   stopEmulatorDevice,
 } from '../services/device-automation/device-adb.js';
+import {
+  captureDeviceFrame,
+  type DeviceFrame,
+} from '../services/device-automation/device-screen.js';
+import { deviceStream } from '../services/device-automation/device-stream.js';
 import { deviceAct, deviceLogs } from '../services/device-automation/device-tools.js';
+import { deviceTouch } from '../services/device-automation/device-touch.js';
+import { DEVICE_STREAM_PROFILES } from '../services/stream-profiles.js';
 import type { HonoEnv } from '../types/hono-env.js';
 import { parseQuery } from '../validation/request.js';
 
@@ -36,13 +45,6 @@ deviceRoutes.use('*', async (c, next) => {
   if (!c.get('userId')) return c.json({ error: 'Unauthorized' }, 401);
   return next();
 });
-
-const PNG_SIG = Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]);
-
-function pngDimensions(buf: Buffer): { width: number; height: number } | null {
-  if (buf.length < 24 || !buf.subarray(0, 8).equals(PNG_SIG)) return null;
-  return { width: buf.readUInt32BE(16), height: buf.readUInt32BE(20) };
-}
 
 deviceRoutes.get('/status', async (c) => {
   const adbPath = resolveAdbBinary();
@@ -92,21 +94,58 @@ deviceRoutes.post('/stop', async (c) => {
     : c.json({ error: res.error.message, code: res.error.code }, 400);
 });
 
-deviceRoutes.get('/screen', async (c) => {
-  const serial = c.req.query('serial')?.trim();
-  if (!serial) return c.json({ error: 'Missing required query parameter: serial' }, 400);
-  const res = await runAdbBinary(['exec-out', 'screencap', '-p'], { serial, timeoutMs: 10_000 });
-  if (res.isErr()) return c.json({ error: res.error.message, code: res.error.code }, 502);
-  const dims = pngDimensions(res.value);
-  const headers = new Headers({
-    'Content-Type': 'image/png',
-    'Cache-Control': 'no-store',
-  });
-  if (dims) {
-    headers.set('X-Device-Width', String(dims.width));
-    headers.set('X-Device-Height', String(dims.height));
+/** A captured frame as a response, with the device's size (not the picture's) for mapping taps. */
+function frameResponse({ bytes, contentType, width, height }: DeviceFrame): Response {
+  const headers = new Headers({ 'Content-Type': contentType, 'Cache-Control': 'no-store' });
+  if (width && height) {
+    headers.set('X-Device-Width', String(width));
+    headers.set('X-Device-Height', String(height));
   }
-  return new Response(new Uint8Array(res.value), { status: 200, headers });
+  return new Response(new Uint8Array(bytes), { status: 200, headers });
+}
+
+const streamQualitySchema = z.enum(STREAM_QUALITIES);
+
+const screenQuerySchema = z.object({
+  serial: z.string().trim().min(1),
+  /** How sharp the capture is (`stream-profiles.ts`). */
+  quality: streamQualitySchema.default(DEFAULT_STREAM_QUALITY),
+});
+
+deviceRoutes.get('/screen', async (c) => {
+  const query = parseQuery(c, screenQuerySchema);
+  if (query.isErr()) return c.json({ error: query.error.message }, 400);
+  const { serial, quality } = query.value;
+  const frame = await captureDeviceFrame(serial, DEVICE_STREAM_PROFILES[quality].jpeg);
+  return frame.match(frameResponse, (error) =>
+    c.json({ error: error.message, code: error.code }, 502),
+  );
+});
+
+const streamBodySchema = z.object({
+  action: z.enum(['start', 'stop']),
+  serial: z.string().trim().min(1).max(200),
+  /** How sharp the video is; another level starts the device's recorder again. */
+  quality: streamQualitySchema.optional(),
+  /** The browser needs a keyframe (it just opened, or lost a frame). */
+  fresh: z.boolean().optional(),
+});
+
+/**
+ * The live video of a device's screen, sent to the caller's browsers as
+ * `device-session:stream` events. The panel calls `start` again every few
+ * seconds while it shows the device; a stream nobody renews stops.
+ */
+deviceRoutes.post('/stream', async (c) => {
+  const userId = c.get('userId')!;
+  const parsed = streamBodySchema.safeParse(await c.req.json().catch(() => null));
+  if (!parsed.success) return c.json({ error: 'Invalid body' }, 400);
+  const { action, serial, quality, fresh } = parsed.data;
+  if (action === 'stop') {
+    deviceStream.stop(userId, serial);
+    return c.json({ state: 'stopped' });
+  }
+  return c.json(await deviceStream.start(userId, { serial, quality, fresh }));
 });
 
 const inputBodySchema = z.object({
@@ -126,6 +165,20 @@ deviceRoutes.post('/input', async (c) => {
   const parsed = inputBodySchema.safeParse(await c.req.json().catch(() => null));
   if (!parsed.success) return c.json({ error: 'Invalid body' }, 400);
   const res = await deviceAct({ userId, threadId: `panel:${userId}` }, parsed.data);
+  return res.match(
+    () => c.json({ ok: true }),
+    (error) => c.json({ error: error.message, code: error.code }, 400),
+  );
+});
+
+/**
+ * Live touch from the panel: a gesture's operations as they happen. Answers once
+ * they ran, so the panel sends the next batch only then (`device-touch.ts`).
+ */
+deviceRoutes.post('/touch', async (c) => {
+  const parsed = deviceTouchBodySchema.safeParse(await c.req.json().catch(() => null));
+  if (!parsed.success) return c.json({ error: 'Invalid body' }, 400);
+  const res = await deviceTouch.apply(parsed.data.serial, parsed.data.ops);
   return res.match(
     () => c.json({ ok: true }),
     (error) => c.json({ error: error.message, code: error.code }, 400),

@@ -60,3 +60,28 @@ export const DESKTOP_STREAM_PROFILES: Record<StreamQuality, DesktopStreamProfile
     jpeg: { fps: 2, width: 800, quality: 35 },
   },
 };
+
+/**
+ * The Device panel's Android screen: the device encoder's H.264 at the rate
+ * the screen changes, or one JPEG capture after another when the device or the
+ * browser has no video. A screen narrower than `maxWidth` is not enlarged.
+ */
+export interface DeviceStreamProfile {
+  video: { maxWidth: number; bitsPerSecond: number };
+  jpeg: { maxWidth: number; quality: number };
+}
+
+export const DEVICE_STREAM_PROFILES: Record<StreamQuality, DeviceStreamProfile> = {
+  auto: {
+    video: { maxWidth: 720, bitsPerSecond: 4_000_000 },
+    jpeg: { maxWidth: 720, quality: 70 },
+  },
+  high: {
+    video: { maxWidth: 1080, bitsPerSecond: 8_000_000 },
+    jpeg: { maxWidth: 1080, quality: 85 },
+  },
+  saver: {
+    video: { maxWidth: 480, bitsPerSecond: 1_500_000 },
+    jpeg: { maxWidth: 480, quality: 50 },
+  },
+};

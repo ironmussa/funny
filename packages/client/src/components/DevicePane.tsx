@@ -1,6 +1,7 @@
 import {
   ArrowLeft,
   Circle,
+  Hand,
   Pause,
   Play,
   Power,
@@ -12,16 +13,10 @@ import {
   Volume1,
   Volume2,
 } from 'lucide-react';
-import {
-  type KeyboardEvent,
-  type PointerEvent,
-  useCallback,
-  useEffect,
-  useRef,
-  useState,
-} from 'react';
+import { type KeyboardEvent, useCallback, useEffect, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 
+import { StreamQualityMenu } from '@/components/StreamQualityMenu';
 import { Button } from '@/components/ui/button';
 import { EmptyState } from '@/components/ui/empty-state';
 import { LoadingState } from '@/components/ui/loading-state';
@@ -35,33 +30,17 @@ import {
 } from '@/components/ui/select';
 import { Spinner } from '@/components/ui/spinner';
 import { toast } from '@/components/ui/toast';
-import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip';
+import { Tooltip, TooltipContent, TooltipTrigger, WithTooltip } from '@/components/ui/tooltip';
+import { useDeviceStream } from '@/hooks/use-device-stream';
+import { useDeviceTouch } from '@/hooks/use-device-touch';
 import { type ConnectedDeviceDTO, deviceApi, type DeviceStatusDTO } from '@/lib/api/device';
+import { deviceStreamVideo } from '@/lib/realtime/device-stream';
+import { useStreamQuality } from '@/stores/stream-quality-store';
 
-const STREAM_INTERVAL_MS = 600;
+/** How long to wait before looking again while the tab is hidden or a frame failed. */
+const FRAME_RETRY_MS = 750;
 /** How often the panel looks for devices, so one that boots or is plugged in later shows up. */
 const STATUS_POLL_MS = 3_000;
-const SWIPE_THRESHOLD_PX = 12;
-
-interface Point {
-  x: number;
-  y: number;
-}
-
-function mapPointerToDevice(
-  event: PointerEvent<HTMLImageElement>,
-  img: HTMLImageElement,
-): Point | null {
-  if (!img.naturalWidth || !img.naturalHeight) return null;
-  const rect = img.getBoundingClientRect();
-  if (!rect.width || !rect.height) return null;
-  const rx = Math.max(0, Math.min(1, (event.clientX - rect.left) / rect.width));
-  const ry = Math.max(0, Math.min(1, (event.clientY - rect.top) / rect.height));
-  return {
-    x: Math.round(rx * img.naturalWidth),
-    y: Math.round(ry * img.naturalHeight),
-  };
-}
 
 function deviceLabel(device: ConnectedDeviceDTO): string {
   const name = device.model || device.device || device.serial;
@@ -124,6 +103,116 @@ function useDeviceStatus() {
   return { status, loading, loadError, selectedSerial, setSelectedSerial, refresh };
 }
 
+interface ShownFrame {
+  src: string;
+  width: number;
+  height: number;
+}
+
+/** Resolves after `ms`, or at once when the signal aborts. */
+function pause(ms: number, signal: AbortSignal): Promise<void> {
+  return new Promise((resolve) => {
+    const id = window.setTimeout(resolve, ms);
+    signal.addEventListener(
+      'abort',
+      () => {
+        window.clearTimeout(id);
+        resolve();
+      },
+      { once: true },
+    );
+  });
+}
+
+/**
+ * The device's screen, one frame after another: the next is asked for as soon
+ * as the previous one arrived, so the rate is what the device and the network
+ * allow. Paused, it shows one frame; a new `nonce` (after an input) asks for a
+ * fresh one at once. Not `enabled` (the live video shows the screen), it asks
+ * for nothing.
+ */
+function useDeviceFrames(
+  serial: string,
+  live: boolean,
+  nonce: number,
+  enabled: boolean,
+): ShownFrame | null {
+  const [frame, setFrame] = useState<ShownFrame | null>(null);
+  const quality = useStreamQuality('device');
+
+  useEffect(() => {
+    if (!enabled) return;
+    const controller = new AbortController();
+    const { signal } = controller;
+    const run = async () => {
+      do {
+        if (document.hidden) {
+          await pause(FRAME_RETRY_MS, signal);
+          continue;
+        }
+        const res = await deviceApi.screenFrame(serial, quality, signal);
+        if (signal.aborted) return;
+        if (res.isOk()) {
+          const { blob, deviceWidth, deviceHeight } = res.value;
+          setFrame({ src: URL.createObjectURL(blob), width: deviceWidth, height: deviceHeight });
+        } else {
+          await pause(FRAME_RETRY_MS, signal);
+        }
+      } while (live && !signal.aborted);
+    };
+    void run();
+    return () => controller.abort();
+  }, [serial, live, nonce, enabled, quality]);
+
+  // A frame's object URL is freed once a newer frame replaced it, or on unmount.
+  useEffect(
+    () => () => {
+      if (frame) URL.revokeObjectURL(frame.src);
+    },
+    [frame],
+  );
+
+  return frame;
+}
+
+const SCREEN_SURFACE_CLASS =
+  'border-border max-h-full max-w-full cursor-pointer touch-none rounded-md border object-contain select-none';
+
+/** What the surface takes from `useDeviceTouch`: its pointer handlers and its mark. */
+type SurfaceProps = ReturnType<typeof useDeviceTouch>['surfaceProps'];
+
+/** The device's live video: the decoder draws each frame on this canvas. */
+function DeviceVideo({
+  serial,
+  size,
+  surfaceProps,
+}: {
+  serial: string;
+  size: { width: number; height: number };
+  surfaceProps: SurfaceProps;
+}) {
+  const canvasRef = useRef<HTMLCanvasElement>(null);
+
+  useEffect(() => {
+    const canvas = canvasRef.current;
+    if (!canvas) return;
+    return deviceStreamVideo.attach(canvas);
+  }, []);
+
+  return (
+    <canvas
+      ref={canvasRef}
+      role="img"
+      aria-label={`Android device ${serial}`}
+      width={size.width}
+      height={size.height}
+      {...surfaceProps}
+      className={SCREEN_SURFACE_CLASS}
+      data-testid="device-screen-video"
+    />
+  );
+}
+
 function DeviceScreen({
   serial,
   live,
@@ -136,25 +225,14 @@ function DeviceScreen({
   onBumpFrame: () => void;
 }) {
   const { t } = useTranslation();
-  const imgRef = useRef<HTMLImageElement>(null);
-  const dragStartRef = useRef<{
-    clientX: number;
-    clientY: number;
-    device: Point;
-    at: number;
-  } | null>(null);
-  const inFlightRef = useRef(false);
-
-  // Poll frames sequentially: next tick starts only after the previous image finishes loading.
-  useEffect(() => {
-    if (!live) return;
-    const id = window.setInterval(() => {
-      if (document.hidden || inFlightRef.current) return;
-      inFlightRef.current = true;
-      onBumpFrame();
-    }, STREAM_INTERVAL_MS);
-    return () => window.clearInterval(id);
-  }, [live, onBumpFrame]);
+  const stageRef = useRef<HTMLDivElement>(null);
+  // The device's own video when the browser decodes it; captures until its
+  // first frame, while paused, and when the device cannot send video.
+  const stream = useDeviceStream(serial, live);
+  const frame = useDeviceFrames(serial, live, frameNonce, !stream.video);
+  const deviceSize = stream.video
+    ? (stream.device ?? stream.video)
+    : { width: frame?.width ?? 0, height: frame?.height ?? 0 };
 
   const sendInput = useCallback(
     async (body: Parameters<typeof deviceApi.input>[0]) => {
@@ -168,42 +246,13 @@ function DeviceScreen({
     [onBumpFrame],
   );
 
-  const handlePointerDown = (event: PointerEvent<HTMLImageElement>) => {
-    const img = imgRef.current;
-    if (!img) return;
-    const pt = mapPointerToDevice(event, img);
-    if (!pt) return;
-    dragStartRef.current = {
-      clientX: event.clientX,
-      clientY: event.clientY,
-      device: pt,
-      at: Date.now(),
-    };
-  };
-
-  const handlePointerUp = (event: PointerEvent<HTMLImageElement>) => {
-    const start = dragStartRef.current;
-    const img = imgRef.current;
-    dragStartRef.current = null;
-    if (!start || !img) return;
-    const end = mapPointerToDevice(event, img);
-    if (!end) return;
-    const dist = Math.hypot(event.clientX - start.clientX, event.clientY - start.clientY);
-    if (dist >= SWIPE_THRESHOLD_PX) {
-      const durationMs = Math.max(120, Math.min(1_500, Date.now() - start.at));
-      void sendInput({
-        serial,
-        action: 'swipe',
-        x: start.device.x,
-        y: start.device.y,
-        toX: end.x,
-        toY: end.y,
-        durationMs,
-      });
-    } else {
-      void sendInput({ serial, action: 'tap', x: end.x, y: end.y });
-    }
-  };
+  // Captures (no video) are not live while paused: show the screen after a gesture.
+  const touch = useDeviceTouch({
+    serial,
+    deviceSize,
+    stageRef,
+    onGestureEnd: () => window.setTimeout(onBumpFrame, 120),
+  });
 
   const handleKeyDown = (event: KeyboardEvent<HTMLDivElement>) => {
     if (event.metaKey || event.ctrlKey || event.altKey) return;
@@ -238,28 +287,54 @@ function DeviceScreen({
       onKeyDown={handleKeyDown}
       data-testid="device-screen-container"
     >
-      <div className="bg-muted/30 flex min-h-0 flex-1 items-center justify-center overflow-hidden p-2">
-        <img
-          ref={imgRef}
-          src={deviceApi.screenUrl(serial, frameNonce)}
-          alt={`Android device ${serial}`}
-          draggable={false}
-          onLoad={() => {
-            inFlightRef.current = false;
-          }}
-          onError={() => {
-            inFlightRef.current = false;
-          }}
-          onPointerDown={handlePointerDown}
-          onPointerUp={handlePointerUp}
-          className="border-border max-h-full max-w-full cursor-pointer rounded-md border object-contain select-none"
-          data-testid="device-screen-img"
-        />
+      <div
+        ref={stageRef}
+        className="bg-muted/30 relative flex min-h-0 flex-1 items-center justify-center overflow-hidden p-2"
+        data-testid="device-screen-stage"
+      >
+        {stream.video ? (
+          <DeviceVideo serial={serial} size={stream.video} surfaceProps={touch.surfaceProps} />
+        ) : (
+          <img
+            src={frame?.src}
+            alt={`Android device ${serial}`}
+            draggable={false}
+            {...touch.surfaceProps}
+            className={SCREEN_SURFACE_CLASS}
+            data-testid="device-screen-img"
+          />
+        )}
+        {touch.fingerMarks?.map((mark) => (
+          <span
+            key={mark.finger}
+            className="border-primary bg-primary/30 pointer-events-none absolute top-[var(--finger-top)] left-[var(--finger-left)] size-6 -translate-x-1/2 -translate-y-1/2 rounded-full border-2"
+            style={{ '--finger-left': `${mark.left}px`, '--finger-top': `${mark.top}px` }}
+            data-testid="device-finger-mark"
+          />
+        ))}
       </div>
       <div
         className="border-border flex shrink-0 items-center justify-center gap-1 border-t px-2 py-1.5"
         data-testid="device-hardware-bar"
       >
+        <Tooltip>
+          <TooltipTrigger asChild>
+            <Button
+              variant="ghost"
+              size="icon-xs"
+              aria-label={t('devicePanel.gestures', 'Gestures')}
+              data-testid="device-gesture-help"
+            >
+              <Hand className="icon-xs" />
+            </Button>
+          </TooltipTrigger>
+          <TooltipContent side="top" className="max-w-64">
+            {t(
+              'devicePanel.gestureHelp',
+              'Drag to swipe or scroll; hold to long-press. Ctrl+drag (⌘+drag) or a trackpad pinch zooms, on an emulator. The wheel scrolls.',
+            )}
+          </TooltipContent>
+        </Tooltip>
         {hardwareButtons.map(({ key, label, icon: Icon }) => (
           <Tooltip key={key}>
             <TooltipTrigger asChild>
@@ -446,6 +521,14 @@ function DeviceToolbar({
   onStop: () => void;
 }) {
   const { t } = useTranslation();
+  const refreshLabel = t('devicePanel.refreshDevices', 'Look for devices again');
+  const liveLabel = live
+    ? t('devicePanel.pauseStream', 'Pause the live screen')
+    : t('devicePanel.resumeStream', 'Resume the live screen');
+  const logsLabel = showLogs
+    ? t('devicePanel.hideLogs', 'Hide logcat')
+    : t('devicePanel.showLogs', 'Show logcat');
+  const stopLabel = t('devicePanel.stopEmulator', 'Stop emulator');
   return (
     <div className="border-border flex shrink-0 items-center gap-1.5 border-b px-2 py-1.5">
       {onlineDevices.length > 0 ? (
@@ -466,45 +549,54 @@ function DeviceToolbar({
           {t('devicePanel.title', 'Android Device')}
         </span>
       )}
-      <Button
-        variant="ghost"
-        size="icon-xs"
-        onClick={onRefresh}
-        aria-label={t('common.refresh', 'Refresh')}
-        data-testid="device-refresh-btn"
-      >
-        <RefreshCw className="icon-xs" />
-      </Button>
+      <WithTooltip label={refreshLabel}>
+        <Button
+          variant="ghost"
+          size="icon-xs"
+          onClick={onRefresh}
+          aria-label={refreshLabel}
+          data-testid="device-refresh-btn"
+        >
+          <RefreshCw className="icon-xs" />
+        </Button>
+      </WithTooltip>
       {activeDevice && (
         <>
-          <Button
-            variant="ghost"
-            size="icon-xs"
-            onClick={onToggleLive}
-            aria-label={live ? 'Pause stream' : 'Resume stream'}
-            data-testid="device-live-toggle"
-          >
-            {live ? <Pause className="icon-xs" /> : <Play className="icon-xs" />}
-          </Button>
-          <Button
-            variant={showLogs ? 'secondary' : 'ghost'}
-            size="icon-xs"
-            onClick={onToggleLogs}
-            aria-label="Toggle logcat"
-            data-testid="device-logcat-toggle"
-          >
-            <ScrollText className="icon-xs" />
-          </Button>
-          {activeDevice.isEmulator && (
+          <StreamQualityMenu source="device" testIdPrefix="device" />
+          <WithTooltip label={liveLabel}>
             <Button
-              variant="ghost-destructive"
+              variant="ghost"
               size="icon-xs"
-              onClick={onStop}
-              aria-label="Stop emulator"
-              data-testid="device-stop-btn"
+              onClick={onToggleLive}
+              aria-label={liveLabel}
+              data-testid="device-live-toggle"
             >
-              <Square className="icon-xs" />
+              {live ? <Pause className="icon-xs" /> : <Play className="icon-xs" />}
             </Button>
+          </WithTooltip>
+          <WithTooltip label={logsLabel}>
+            <Button
+              variant={showLogs ? 'secondary' : 'ghost'}
+              size="icon-xs"
+              onClick={onToggleLogs}
+              aria-label={logsLabel}
+              data-testid="device-logcat-toggle"
+            >
+              <ScrollText className="icon-xs" />
+            </Button>
+          </WithTooltip>
+          {activeDevice.isEmulator && (
+            <WithTooltip label={stopLabel}>
+              <Button
+                variant="ghost-destructive"
+                size="icon-xs"
+                onClick={onStop}
+                aria-label={stopLabel}
+                data-testid="device-stop-btn"
+              >
+                <Square className="icon-xs" />
+              </Button>
+            </WithTooltip>
           )}
         </>
       )}

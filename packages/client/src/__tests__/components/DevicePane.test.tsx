@@ -1,10 +1,12 @@
-import { afterEach, describe, expect, mock, test, vi } from 'bun:test';
+import { afterEach, beforeEach, describe, expect, mock, test, vi } from 'bun:test';
 
+import type { DeviceTouchOp } from '@funny/shared/device-touch';
 import { internal, type DomainError } from '@funny/shared/errors';
+import type { StreamQuality } from '@funny/shared/stream-quality';
 import { cleanup, fireEvent, screen, waitFor } from '@testing-library/react';
-import { errAsync, okAsync, type ResultAsync } from 'neverthrow';
+import { ResultAsync, errAsync, okAsync } from 'neverthrow';
 
-import type { DeviceStatusDTO } from '@/lib/api/device';
+import type { DeviceScreenFrame, DeviceStatusDTO, DeviceStreamAnswer } from '@/lib/api/device';
 
 import { renderWithProviders } from '../helpers/render';
 
@@ -24,10 +26,36 @@ const mockStatus = vi.fn((): ResultAsync<DeviceStatusDTO, DomainError> =>
     avds: ['Pixel_8_API_35'],
   }),
 );
+// A frame takes a moment, as a real capture does, so the stream loop yields.
+const mockScreenFrame = vi.fn((): ResultAsync<DeviceScreenFrame, DomainError> =>
+  ResultAsync.fromSafePromise(
+    new Promise<DeviceScreenFrame>((resolve) =>
+      setTimeout(
+        () =>
+          resolve({
+            blob: new Blob(['frame'], { type: 'image/jpeg' }),
+            deviceWidth: 1080,
+            deviceHeight: 2400,
+          }),
+        20,
+      ),
+    ),
+  ),
+);
 const mockStart = vi.fn(() => okAsync({ ok: true, pid: 1234 }));
 const mockStop = vi.fn(() => okAsync({ ok: true }));
 const mockInput = vi.fn(() => okAsync({ ok: true }));
+const mockTouch = vi.fn((_serial: string, _ops: DeviceTouchOp[]) => okAsync({ ok: true }));
 const mockLogs = vi.fn(() => okAsync({ logs: '12-20 23:00:00 E MyApp: test error' }));
+
+const mockStream = vi.fn(
+  (
+    _action: 'start' | 'stop',
+    _serial: string,
+    _options?: { quality?: StreamQuality; fresh?: boolean },
+  ): ResultAsync<DeviceStreamAnswer, DomainError> =>
+    okAsync({ state: 'live', width: 720, height: 1600, deviceWidth: 1080, deviceHeight: 2400 }),
+);
 
 mock.module('@/lib/api/device', () => ({
   deviceApi: {
@@ -35,12 +63,63 @@ mock.module('@/lib/api/device', () => ({
     start: mockStart,
     stop: mockStop,
     input: mockInput,
+    touch: mockTouch,
     logs: mockLogs,
-    screenUrl: (serial: string, nonce: number) => `/api/device/screen?serial=${serial}&t=${nonce}`,
+    screenFrame: mockScreenFrame,
+    stream: mockStream,
   },
 }));
 
 const { DevicePane } = await import('@/components/DevicePane');
+const { applyDeviceStreamState, pushDeviceStreamFrame } =
+  await import('@/lib/realtime/device-stream');
+const { useStreamQualityStore } = await import('@/stores/stream-quality-store');
+
+/** An Annex B keyframe (a sequence parameter set) and a delta frame, as the runner sends them. */
+const KEYFRAME = btoa(String.fromCharCode(0, 0, 0, 1, 0x67, 0x42, 0xc0, 0x2a, 0xaa));
+const DELTA = btoa(String.fromCharCode(0, 0, 0, 1, 0x41, 0x9a));
+const videoFrame = (seq: number, key: boolean, serial = 'emulator-5554') => ({
+  serial,
+  seq,
+  width: 720,
+  height: 1600,
+  at: seq,
+  key,
+  data: key ? KEYFRAME : DELTA,
+});
+
+interface FakeVideoFrame {
+  displayWidth: number;
+  displayHeight: number;
+  close(): void;
+}
+
+/** A browser that decodes video: every decoded chunk comes out as a 720×1600 frame. */
+function installVideoDecoder(): () => void {
+  const scope = globalThis as Record<string, unknown>;
+  const before = { decoder: scope.VideoDecoder, chunk: scope.EncodedVideoChunk };
+  scope.EncodedVideoChunk = class {
+    constructor(readonly init: { type: string }) {}
+  };
+  scope.VideoDecoder = class {
+    state = 'unconfigured';
+    decodeQueueSize = 0;
+    constructor(private readonly init: { output: (frame: FakeVideoFrame) => void }) {}
+    configure() {
+      this.state = 'configured';
+    }
+    decode() {
+      this.init.output({ displayWidth: 720, displayHeight: 1600, close() {} });
+    }
+    close() {
+      this.state = 'closed';
+    }
+  };
+  return () => {
+    scope.VideoDecoder = before.decoder;
+    scope.EncodedVideoChunk = before.chunk;
+  };
+}
 
 afterEach(() => {
   cleanup();
@@ -48,7 +127,11 @@ afterEach(() => {
   mockStart.mockClear();
   mockStop.mockClear();
   mockInput.mockClear();
+  mockTouch.mockClear();
   mockLogs.mockClear();
+  mockScreenFrame.mockClear();
+  mockStream.mockClear();
+  useStreamQualityStore.setState({ quality: { browser: 'auto', desktop: 'auto', device: 'auto' } });
 });
 
 describe('DevicePane', () => {
@@ -56,7 +139,8 @@ describe('DevicePane', () => {
     renderWithProviders(<DevicePane />);
 
     const img = await screen.findByTestId('device-screen-img');
-    expect(img).toHaveAttribute('src', '/api/device/screen?serial=emulator-5554&t=0');
+    await waitFor(() => expect(img.getAttribute('src')).toStartWith('blob:'));
+    expect(mockScreenFrame).toHaveBeenCalledWith('emulator-5554', 'auto', expect.anything());
 
     fireEvent.click(screen.getByTestId('device-key-back'));
     await waitFor(() => {
@@ -73,6 +157,215 @@ describe('DevicePane', () => {
 
     fireEvent.click(screen.getByTestId('device-stop-btn'));
     await waitFor(() => expect(mockStop).toHaveBeenCalledWith('emulator-5554'));
+  });
+
+  /** The touch operations sent so far, in order, across requests. */
+  const sentOps = () => mockTouch.mock.calls.flatMap(([, ops]) => ops);
+
+  /** The picture, loaded and shown at 360×800 (the device is 1080×2400). */
+  async function shownPicture() {
+    renderWithProviders(<DevicePane />);
+    const img = await screen.findByTestId('device-screen-img');
+    await waitFor(() => expect(img.getAttribute('src')).toStartWith('blob:'));
+    img.getBoundingClientRect = () => ({ left: 0, top: 0, width: 360, height: 800 }) as DOMRect;
+    return img;
+  }
+
+  test('a tap on the scaled-down picture lands on the device pixel under it', async () => {
+    const img = await shownPicture();
+
+    fireEvent.pointerDown(img, { clientX: 180, clientY: 400 });
+    fireEvent.pointerUp(img, { clientX: 180, clientY: 400 });
+    await waitFor(() =>
+      expect(sentOps()).toEqual([{ kind: 'down', points: [{ x: 540, y: 1200 }] }, { kind: 'up' }]),
+    );
+    expect(mockTouch.mock.calls[0][0]).toBe('emulator-5554');
+  });
+
+  test('a drag moves the finger while the button is held, not after it is let go', async () => {
+    const img = await shownPicture();
+
+    fireEvent.pointerDown(img, { clientX: 180, clientY: 700 });
+    fireEvent.pointerMove(img, { clientX: 180, clientY: 500 });
+    fireEvent.pointerMove(img, { clientX: 200, clientY: 300 });
+    // Still held: the finger is already where the mouse went.
+    await waitFor(() =>
+      expect(sentOps().at(-1)).toEqual({ kind: 'move', points: [{ x: 600, y: 900 }] }),
+    );
+    expect(sentOps().some((op) => op.kind === 'up')).toBe(false);
+
+    fireEvent.pointerUp(img, { clientX: 200, clientY: 300 });
+    await waitFor(() => expect(sentOps().at(-1)).toEqual({ kind: 'up' }));
+    expect(sentOps()[0]).toEqual({ kind: 'down', points: [{ x: 540, y: 2100 }] });
+  });
+
+  test('Ctrl + drag pinches: a second finger mirrored through the screen’s center', async () => {
+    const img = await shownPicture();
+
+    fireEvent.pointerDown(img, { clientX: 90, clientY: 200, ctrlKey: true });
+    await waitFor(() =>
+      expect(sentOps()[0]).toEqual({
+        kind: 'down',
+        points: [
+          { x: 270, y: 600 },
+          { x: 810, y: 1800 },
+        ],
+      }),
+    );
+    expect(screen.getAllByTestId('device-finger-mark')).toHaveLength(2);
+
+    fireEvent.pointerMove(img, { clientX: 0, clientY: 0, ctrlKey: true });
+    fireEvent.pointerUp(img, { clientX: 0, clientY: 0 });
+    await waitFor(() => expect(sentOps().at(-1)).toEqual({ kind: 'up' }));
+    expect(sentOps()).toContainEqual({
+      kind: 'move',
+      points: [
+        { x: 0, y: 0 },
+        { x: 1080, y: 2400 },
+      ],
+    });
+    expect(screen.queryByTestId('device-finger-mark')).toBeNull();
+  });
+
+  test('the wheel scrolls what is under the pointer, a notch at a time', async () => {
+    const img = await shownPicture();
+
+    fireEvent.wheel(img, { clientX: 180, clientY: 400, deltaY: 100 });
+    // Less than a notch waits for more.
+    fireEvent.wheel(img, { clientX: 180, clientY: 400, deltaY: 40 });
+    await waitFor(() =>
+      expect(sentOps()).toEqual([{ kind: 'scroll', x: 540, y: 1200, dx: 0, dy: 1 }]),
+    );
+  });
+
+  describe('in a browser that decodes video', () => {
+    let restore: () => void;
+    beforeEach(() => {
+      restore = installVideoDecoder();
+    });
+    afterEach(() => restore());
+
+    test('shows the device’s video in place of captures, and stops it when the panel closes', async () => {
+      const { unmount } = renderWithProviders(<DevicePane />);
+      await waitFor(() =>
+        expect(mockStream).toHaveBeenCalledWith('start', 'emulator-5554', {
+          quality: 'auto',
+          fresh: true,
+        }),
+      );
+      // Captures until the video's first frame.
+      expect(await screen.findByTestId('device-screen-img')).toBeInTheDocument();
+
+      pushDeviceStreamFrame(videoFrame(1, true));
+      expect(await screen.findByTestId('device-screen-video')).toBeInTheDocument();
+      expect(screen.queryByTestId('device-screen-img')).toBeNull();
+      await new Promise((resolve) => setTimeout(resolve, 60));
+      const captures = mockScreenFrame.mock.calls.length;
+      await new Promise((resolve) => setTimeout(resolve, 80));
+      expect(mockScreenFrame.mock.calls.length).toBe(captures);
+
+      unmount();
+      expect(mockStream).toHaveBeenCalledWith('stop', 'emulator-5554');
+    });
+
+    test('another quality is asked of the runner at once, without stopping the video', async () => {
+      renderWithProviders(<DevicePane />);
+      await waitFor(() => expect(mockStream).toHaveBeenCalledTimes(1));
+      pushDeviceStreamFrame(videoFrame(1, true));
+      await screen.findByTestId('device-screen-video');
+
+      fireEvent.click(screen.getByTestId('device-stream-quality-menu'));
+      fireEvent.click(await screen.findByTestId('device-stream-quality-high'));
+      await waitFor(() =>
+        expect(mockStream).toHaveBeenLastCalledWith('start', 'emulator-5554', {
+          quality: 'high',
+          fresh: false,
+        }),
+      );
+      expect(mockStream.mock.calls.some(([action]) => action === 'stop')).toBe(false);
+      expect(screen.getByTestId('device-screen-video')).toBeInTheDocument();
+    });
+
+    test('a tap on the video lands on the device pixel under it', async () => {
+      renderWithProviders(<DevicePane />);
+      await waitFor(() => expect(mockStream).toHaveBeenCalled());
+      pushDeviceStreamFrame(videoFrame(1, true));
+      const video = await screen.findByTestId('device-screen-video');
+      // The video is 720×1600, shown at 360×800; the device is 1080×2400.
+      video.getBoundingClientRect = () => ({ left: 0, top: 0, width: 360, height: 800 }) as DOMRect;
+
+      fireEvent.pointerDown(video, { clientX: 90, clientY: 200 });
+      fireEvent.pointerUp(video, { clientX: 90, clientY: 200 });
+      await waitFor(() =>
+        expect(mockTouch.mock.calls.flatMap(([, ops]) => ops)).toEqual([
+          { kind: 'down', points: [{ x: 270, y: 600 }] },
+          { kind: 'up' },
+        ]),
+      );
+    });
+
+    test('a frame that cannot be decoded without a keyframe asks the runner for one', async () => {
+      renderWithProviders(<DevicePane />);
+      await waitFor(() => expect(mockStream).toHaveBeenCalledTimes(1));
+      // The first request was long enough ago for another to be worth it.
+      const realNow = Date.now;
+      Date.now = () => realNow() + 5_000;
+      try {
+        pushDeviceStreamFrame(videoFrame(7, false));
+        pushDeviceStreamFrame(videoFrame(8, false));
+      } finally {
+        Date.now = realNow;
+      }
+      // One request for the two frames, and nothing is shown from them.
+      expect(mockStream.mock.calls.filter(([action]) => action === 'start')).toHaveLength(2);
+      expect(mockStream.mock.calls[1]).toEqual([
+        'start',
+        'emulator-5554',
+        { quality: 'auto', fresh: true },
+      ]);
+      expect(screen.queryByTestId('device-screen-video')).toBeNull();
+    });
+
+    test('frames of another device are ignored', async () => {
+      renderWithProviders(<DevicePane />);
+      await waitFor(() => expect(mockStream).toHaveBeenCalled());
+      pushDeviceStreamFrame(videoFrame(1, true, 'emulator-5556'));
+      await new Promise((resolve) => setTimeout(resolve, 30));
+      expect(screen.queryByTestId('device-screen-video')).toBeNull();
+    });
+
+    test('a device that cannot send video stays on captures', async () => {
+      renderWithProviders(<DevicePane />);
+      await waitFor(() => expect(mockStream).toHaveBeenCalled());
+      pushDeviceStreamFrame(videoFrame(1, true));
+      await screen.findByTestId('device-screen-video');
+
+      applyDeviceStreamState({ serial: 'emulator-5554', state: 'unavailable', at: 1 });
+      const img = await screen.findByTestId('device-screen-img');
+      await waitFor(() => expect(img.getAttribute('src')).toStartWith('blob:'));
+      expect(screen.queryByTestId('device-screen-video')).toBeNull();
+    });
+  });
+
+  test('the quality chosen in the toolbar is the one captures are asked at', async () => {
+    renderWithProviders(<DevicePane />);
+    const img = await screen.findByTestId('device-screen-img');
+    await waitFor(() => expect(img.getAttribute('src')).toStartWith('blob:'));
+
+    fireEvent.click(screen.getByTestId('device-stream-quality-menu'));
+    fireEvent.click(await screen.findByTestId('device-stream-quality-saver'));
+    await waitFor(() =>
+      expect(mockScreenFrame).toHaveBeenLastCalledWith('emulator-5554', 'saver', expect.anything()),
+    );
+    expect(localStorage.getItem('device_panel_stream_quality')).toBe('saver');
+  });
+
+  test('the toolbar buttons have tooltips', async () => {
+    // Hover after the first frame: a tooltip opening as the picture arrives hangs happy-dom.
+    await shownPicture();
+    fireEvent.mouseEnter(await screen.findByTestId('device-live-toggle'));
+    fireEvent.pointerEnter(screen.getByTestId('device-live-toggle'));
+    expect(await screen.findByText('Pause the live screen')).toBeInTheDocument();
   });
 
   test('a failed status check shows its error and a retry, not a missing SDK', async () => {

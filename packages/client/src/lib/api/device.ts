@@ -1,4 +1,25 @@
+import type { DeviceStreamState, StreamQuality } from '@funny/shared';
+import type { DeviceTouchOp } from '@funny/shared/device-touch';
+import type { DomainError } from '@funny/shared/errors';
+import { ResultAsync } from 'neverthrow';
+
 import { request, urlInThread } from './_core';
+
+/** One frame of the device's screen, with the device's own size for mapping taps. */
+export interface DeviceScreenFrame {
+  blob: Blob;
+  /** Device pixels, which may be more than the picture's (it is scaled down). */
+  deviceWidth: number;
+  deviceHeight: number;
+}
+
+async function fetchScreenFrame(url: string, signal?: AbortSignal): Promise<DeviceScreenFrame> {
+  const res = await fetch(url, { credentials: 'include', signal });
+  if (!res.ok) throw new Error(`Screen capture failed (${res.status})`);
+  const deviceWidth = Number(res.headers.get('X-Device-Width')) || 0;
+  const deviceHeight = Number(res.headers.get('X-Device-Height')) || 0;
+  return { blob: await res.blob(), deviceWidth, deviceHeight };
+}
 
 export interface ConnectedDeviceDTO {
   serial: string;
@@ -30,6 +51,17 @@ interface DeviceInputBody {
   text?: string;
 }
 
+/** The live video's state after a start, with the sizes the panel maps taps with. */
+export interface DeviceStreamAnswer {
+  state: DeviceStreamState;
+  reason?: string;
+  width?: number;
+  height?: number;
+  /** The device screen's size in its own pixels. */
+  deviceWidth?: number;
+  deviceHeight?: number;
+}
+
 export const deviceApi = {
   status: (signal?: AbortSignal) => request<DeviceStatusDTO>('/device/status', { signal }),
   start: (avd: string, options?: { headless?: boolean; wipeData?: boolean }) =>
@@ -41,6 +73,15 @@ export const deviceApi = {
     request<{ ok: boolean }>('/device/stop', {
       method: 'POST',
       body: JSON.stringify({ serial }),
+    }),
+  /**
+   * Live touch: a gesture's operations as they happen. The runner answers once
+   * it played them (`lib/device-touch-sender.ts` keeps one request in flight).
+   */
+  touch: (serial: string, ops: DeviceTouchOp[]) =>
+    request<{ ok: boolean }>('/device/touch', {
+      method: 'POST',
+      body: JSON.stringify({ serial, ops }),
     }),
   input: (body: DeviceInputBody) =>
     request<{ ok: boolean }>('/device/input', {
@@ -58,6 +99,31 @@ export const deviceApi = {
     if (options?.clear) params.set('clear', 'true');
     return request<{ logs: string }>(`/device/logs?${params.toString()}`, { signal });
   },
-  screenUrl: (serial: string, nonce: number) =>
-    urlInThread(`/api/device/screen?serial=${encodeURIComponent(serial)}&t=${nonce}`),
+  /**
+   * Start, renew or stop the device's live video (`device-session:stream`
+   * events). `fresh` asks for a keyframe: the panel just opened, or lost a frame.
+   */
+  stream: (
+    action: 'start' | 'stop',
+    serial: string,
+    options?: { quality?: StreamQuality; fresh?: boolean },
+  ) =>
+    request<DeviceStreamAnswer>('/device/stream', {
+      method: 'POST',
+      body: JSON.stringify({ action, serial, ...options }),
+    }),
+  /** One capture at the chosen quality (the device's size comes with it). */
+  screenFrame: (serial: string, quality: StreamQuality, signal?: AbortSignal) =>
+    ResultAsync.fromPromise(
+      fetchScreenFrame(
+        urlInThread(
+          `/api/device/screen?serial=${encodeURIComponent(serial)}&quality=${quality}&t=${Date.now()}`,
+        ),
+        signal,
+      ),
+      (error): DomainError => ({
+        type: 'INTERNAL',
+        message: error instanceof Error ? error.message : String(error),
+      }),
+    ),
 };

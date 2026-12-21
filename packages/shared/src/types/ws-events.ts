@@ -507,6 +507,8 @@ export type WSEvent =
   | { type: 'desktop-session:frame'; threadId: ''; data: WSDesktopFrameData }
   | { type: 'desktop-session:stream'; threadId: ''; data: WSDesktopStreamFrameData }
   | { type: 'desktop-session:stream-state'; threadId: ''; data: WSDesktopStreamStateData }
+  | { type: 'device-session:stream'; threadId: ''; data: WSDeviceStreamFrameData }
+  | { type: 'device-session:stream-state'; threadId: ''; data: WSDeviceStreamStateData }
   | { type: 'activity:updated'; threadId: ''; data: WSActivityUpdatedData }
   | { type: 'activity:removed'; threadId: ''; data: WSActivityRemovedData }
   | { type: 'activity:progress'; threadId: ''; data: WSActivityProgressData }
@@ -660,6 +662,38 @@ export type DesktopStreamSource = 'screen' | 'window';
 
 export interface WSDesktopStreamStateData {
   state: DesktopStreamState;
+  /** Why it stopped or is unavailable, for the panel. */
+  reason?: string;
+  at: number;
+}
+
+/**
+ * One frame of an Android device's live screen (the Device panel's video),
+ * base64 in `data`: one H.264 Annex B access unit, as the device's own encoder
+ * made it. It reaches the browser inline and in order, like a desktop video
+ * frame: after a gap in `seq` the browser waits for the next `key` frame, and
+ * asks the runner for one.
+ */
+export interface WSDeviceStreamFrameData {
+  /** The device the frame is of (`adb` serial). */
+  serial: string;
+  /** Monotonic per stream, starting at 1. */
+  seq: number;
+  /** The video's size: the device's screen, scaled down. */
+  width: number;
+  height: number;
+  at: number;
+  /** A keyframe, decodable without the frames before it. */
+  key: boolean;
+  data: string;
+}
+
+/** Where a device's live video is: frames are coming, it was stopped, or the device cannot make it. */
+export type DeviceStreamState = 'live' | 'stopped' | 'unavailable';
+
+export interface WSDeviceStreamStateData {
+  serial: string;
+  state: DeviceStreamState;
   /** Why it stopped or is unavailable, for the panel. */
   reason?: string;
   at: number;

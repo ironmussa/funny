@@ -4,7 +4,10 @@ import type { ThreadWithMessages } from '@funny/shared';
 import { okAsync, errAsync, ResultAsync } from 'neverthrow';
 
 import { buildThreadWithMessages } from '@/data/threads/testing';
-import { saveThreadScrollPosition } from '@/lib/thread-scroll-position';
+import {
+  loadThreadScrollFetchOptions,
+  saveThreadScrollPosition,
+} from '@/lib/thread-scroll-position';
 
 import { buildMessage } from '../helpers/builders-stores';
 
@@ -18,6 +21,13 @@ mock.module('@/lib/api', () => ({
     getThread: mockGetThread,
     getThreadEvents: mockGetThreadEvents,
   },
+}));
+
+// These tests are about the data actors' lifecycle: every load goes to the
+// network. Reusing a kept snapshot is tested in thread-snapshot-reuse.test.ts.
+mock.module('@/lib/thread-snapshot-reuse', () => ({
+  fetchThreadForOpen: (threadId: string, _source: string, signal?: AbortSignal) =>
+    mockGetThread(threadId, 200, signal, loadThreadScrollFetchOptions(threadId)),
 }));
 
 const {

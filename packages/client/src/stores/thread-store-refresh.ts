@@ -150,6 +150,11 @@ export function createRefreshActions(
       if (existing) return existing;
 
       const promise = (async () => {
+        // The resync refetches in full: it exists to recover missed messages.
+        metric('thread.load.fetch', 1, {
+          unit: '1',
+          attributes: { source: 'refresh', mode: 'full' },
+        });
         const requestSeq = beginThreadRequest();
         const [result, eventsResult] = await Promise.all([
           api.getThread(

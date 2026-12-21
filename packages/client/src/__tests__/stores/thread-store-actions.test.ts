@@ -148,6 +148,7 @@ const { getThreadsData } = await import('@/data/threads/store');
 const { buildThread, buildThreadWithMessages, withThreadIndex } =
   await import('@/data/threads/testing');
 const { prefetchThreadData } = await import('@/stores/thread-machine-bridge');
+const { resetThreadSnapshots } = await import('@/lib/thread-snapshot-reuse');
 const { useThreadStore } = await import('@/stores/thread-store');
 const { MAX_LOADED_MESSAGES } = await import('@/stores/thread-store-messages');
 const { noteSkippedLiveMessage } = await import('@/stores/thread-live-skips');
@@ -167,6 +168,8 @@ const baseThread = buildThreadWithMessages({ title: 'thread' });
 describe('thread store actions', () => {
   beforeEach(() => {
     vi.clearAllMocks();
+    // A thread loaded by an earlier test would be reopened from its kept snapshot.
+    resetThreadSnapshots();
     useThreadStore.setState(
       withThreadIndex({
         threadsById: {},

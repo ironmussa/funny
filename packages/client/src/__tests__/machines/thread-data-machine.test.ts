@@ -8,6 +8,7 @@ import { createActor, fromPromise, waitFor } from 'xstate';
 
 import { buildThreadWithMessages } from '@/data/threads/testing';
 import { api } from '@/lib/api';
+import { resetThreadSnapshots } from '@/lib/thread-snapshot-reuse';
 import { threadDataMachine, type ThreadDataSnapshot } from '@/machines/thread-data-machine';
 
 mock.module('@/lib/api', () => ({
@@ -285,6 +286,7 @@ describe('threadDataMachine', () => {
 
     beforeEach(() => {
       vi.clearAllMocks();
+      resetThreadSnapshots();
       mocked(api.getThreadEvents).mockReturnValue(okAsync({ events: [] }));
       mocked(api.importExternalClaudeSession).mockReturnValue(
         okAsync({ imported: true, thread: { id: 't1' } }),

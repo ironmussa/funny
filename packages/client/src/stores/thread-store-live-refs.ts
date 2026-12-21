@@ -20,7 +20,7 @@ import { api } from '@/lib/api';
 import { removeContextUsage } from '@/lib/context-usage-storage';
 import { threadLoadCommits } from '@/lib/thread-load-commit-telemetry';
 import { THREAD_MESSAGE_PAGE_SIZE } from '@/lib/thread-message-page';
-import { loadThreadScrollFetchOptions } from '@/lib/thread-scroll-position';
+import { fetchThreadForOpen, forgetThreadSnapshot } from '@/lib/thread-snapshot-reuse';
 
 import { settlePreSendStateFromFetch } from './optimistic-run-state';
 import { optimisticThreadPayload, optimisticThreadRow } from './optimistic-thread';
@@ -89,6 +89,7 @@ export function evictIfUnreferenced(get: Get, set: Set, threadId: string): void 
  */
 export function forgetThread(get: Get, set: Set, threadId: string): void {
   cleanupThreadActor(threadId);
+  forgetThreadSnapshot(threadId);
   clearSkippedLiveMessages(threadId);
   removeContextUsage(threadId);
   dropLiveRef(threadId);
@@ -199,12 +200,7 @@ export function createLiveThreadActions(
         }
 
         const [result, eventsResult] = await Promise.all([
-          api.getThread(
-            threadId,
-            THREAD_MESSAGE_PAGE_SIZE,
-            undefined,
-            loadThreadScrollFetchOptions(threadId),
-          ),
+          fetchThreadForOpen(threadId, 'live'),
           api.getThreadEvents(threadId),
         ]);
         if (result.isErr()) {

@@ -39,6 +39,8 @@ import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip
 import { type ConnectedDeviceDTO, deviceApi, type DeviceStatusDTO } from '@/lib/api/device';
 
 const STREAM_INTERVAL_MS = 600;
+/** How often the panel looks for devices, so one that boots or is plugged in later shows up. */
+const STATUS_POLL_MS = 3_000;
 const SWIPE_THRESHOLD_PX = 12;
 
 interface Point {
@@ -69,10 +71,14 @@ function deviceLabel(device: ConnectedDeviceDTO): string {
 function useDeviceStatus() {
   const [status, setStatus] = useState<DeviceStatusDTO | null>(null);
   const [loading, setLoading] = useState(true);
+  /** Why the last status check failed; a failed check is not a missing SDK. */
+  const [loadError, setLoadError] = useState<string | null>(null);
   const [selectedSerial, setSelectedSerial] = useState<string | null>(null);
 
   const applyStatus = useCallback((value: DeviceStatusDTO) => {
-    setStatus(value);
+    setLoadError(null);
+    // A poll that finds nothing new keeps the same object, so nothing re-renders.
+    setStatus((prev) => (prev && JSON.stringify(prev) === JSON.stringify(value) ? prev : value));
     const online = value.devices.filter((d) => d.state === 'device');
     setSelectedSerial((prev) => {
       if (prev && online.some((d) => d.serial === prev)) return prev;
@@ -83,24 +89,39 @@ function useDeviceStatus() {
   const refresh = useCallback(async () => {
     const res = await deviceApi.status();
     if (res.isOk()) applyStatus(res.value);
-    else toast.error(`Failed to check Android devices: ${res.error.message}`);
+    else {
+      // A device already on screen stays; the failure still needs to be seen.
+      setLoadError(res.error.message);
+      toast.error(`Failed to check Android devices: ${res.error.message}`);
+    }
     setLoading(false);
   }, [applyStatus]);
 
+  // Check now, then keep checking: an emulator that boots, a phone plugged in or
+  // a runner restarted after a failure appears without a manual refresh.
   useEffect(() => {
     const controller = new AbortController();
-    void deviceApi.status(controller.signal).then((res) => {
+    // One check at a time: a slow answer is not overtaken by the next tick.
+    let inFlight = false;
+    const poll = async () => {
+      if (inFlight || document.hidden) return;
+      inFlight = true;
+      const res = await deviceApi.status(controller.signal);
+      inFlight = false;
       if (controller.signal.aborted) return;
       if (res.isOk()) applyStatus(res.value);
-      else if (res.error.message !== 'Request aborted') {
-        toast.error(`Failed to check Android devices: ${res.error.message}`);
-      }
+      else if (res.error.message !== 'Request aborted') setLoadError(res.error.message);
       setLoading(false);
-    });
-    return () => controller.abort();
+    };
+    void poll();
+    const interval = window.setInterval(() => void poll(), STATUS_POLL_MS);
+    return () => {
+      controller.abort();
+      window.clearInterval(interval);
+    };
   }, [applyStatus]);
 
-  return { status, loading, selectedSerial, setSelectedSerial, refresh };
+  return { status, loading, loadError, selectedSerial, setSelectedSerial, refresh };
 }
 
 function DeviceScreen({
@@ -498,7 +519,8 @@ function DeviceToolbar({
  */
 export function DevicePane() {
   const { t } = useTranslation();
-  const { status, loading, selectedSerial, setSelectedSerial, refresh } = useDeviceStatus();
+  const { status, loading, loadError, selectedSerial, setSelectedSerial, refresh } =
+    useDeviceStatus();
   const [live, setLive] = useState(true);
   const [frameNonce, setFrameNonce] = useState(0);
   const [showLogs, setShowLogs] = useState(false);
@@ -534,6 +556,28 @@ export function DevicePane() {
 
   if (loading) {
     return <LoadingState label={t('devicePanel.loading', 'Checking Android devices…')} />;
+  }
+
+  if (loadError && !status) {
+    return (
+      <EmptyState
+        icon={Smartphone}
+        fill
+        title={t('devicePanel.checkFailedTitle', 'Could not check Android devices')}
+        description={loadError}
+        action={
+          <Button
+            size="sm"
+            variant="outline"
+            onClick={() => void refresh()}
+            data-testid="device-pane-retry"
+          >
+            {t('devicePanel.retry', 'Retry')}
+          </Button>
+        }
+        testId="device-pane-check-failed"
+      />
+    );
   }
 
   if (!status?.available) {

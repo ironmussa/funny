@@ -1,14 +1,15 @@
 import { afterEach, describe, expect, mock, test, vi } from 'bun:test';
 
+import { internal, type DomainError } from '@funny/shared/errors';
 import { cleanup, fireEvent, screen, waitFor } from '@testing-library/react';
-import { okAsync } from 'neverthrow';
+import { errAsync, okAsync, type ResultAsync } from 'neverthrow';
 
 import type { DeviceStatusDTO } from '@/lib/api/device';
 
 import { renderWithProviders } from '../helpers/render';
 
-const mockStatus = vi.fn(() =>
-  okAsync<DeviceStatusDTO>({
+const mockStatus = vi.fn((): ResultAsync<DeviceStatusDTO, DomainError> =>
+  okAsync({
     available: true,
     adbPath: '/sdk/platform-tools/adb',
     emulatorPath: '/sdk/emulator/emulator',
@@ -73,6 +74,37 @@ describe('DevicePane', () => {
     fireEvent.click(screen.getByTestId('device-stop-btn'));
     await waitFor(() => expect(mockStop).toHaveBeenCalledWith('emulator-5554'));
   });
+
+  test('a failed status check shows its error and a retry, not a missing SDK', async () => {
+    mockStatus.mockReturnValueOnce(errAsync(internal('Not found')));
+    renderWithProviders(<DevicePane />);
+
+    expect(await screen.findByTestId('device-pane-check-failed')).toBeInTheDocument();
+    expect(screen.getByText('Not found')).toBeInTheDocument();
+    expect(screen.queryByTestId('device-pane-unavailable')).toBeNull();
+
+    fireEvent.click(screen.getByTestId('device-pane-retry'));
+    expect(await screen.findByTestId('device-screen-img')).toBeInTheDocument();
+  });
+
+  test('a device that comes online after the panel opened appears without a refresh', async () => {
+    mockStatus.mockReturnValueOnce(
+      okAsync({
+        available: true,
+        adbPath: '/sdk/platform-tools/adb',
+        emulatorPath: '/sdk/emulator/emulator',
+        devices: [],
+        avds: ['Pixel_8_API_35'],
+      }),
+    );
+    renderWithProviders(<DevicePane />);
+    expect(await screen.findByTestId('device-avd-list')).toBeInTheDocument();
+
+    // The next check (the default mock) finds the booted emulator.
+    expect(
+      await screen.findByTestId('device-screen-img', {}, { timeout: 5_000 }),
+    ).toBeInTheDocument();
+  }, 10_000);
 
   test('lists available AVDs with Start buttons when no device is online', async () => {
     mockStatus.mockReturnValueOnce(

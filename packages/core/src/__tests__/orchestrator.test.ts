@@ -582,6 +582,22 @@ describe('AgentOrchestrator', () => {
       expect(errors[0].err.message).toBe('boom');
     });
 
+    test('an error followed by its exit is one failure, not two', async () => {
+      // A refused start (Claude Code too old for the model) emits `error`, then
+      // `exit` with no result: the thread should get the error alone.
+      const errors: Error[] = [];
+      const unexpectedExits: string[] = [];
+      orchestrator.on('agent:error', (_id, err) => errors.push(err));
+      orchestrator.on('agent:unexpected-exit', (id) => unexpectedExits.push(id));
+
+      await orchestrator.startAgent(baseOpts());
+      factory.lastProcess.simulateError(new Error('Claude Code 2.1.353 is too old'));
+      factory.lastProcess.simulateExit(1);
+
+      expect(errors.map((e) => e.message)).toEqual(['Claude Code 2.1.353 is too old']);
+      expect(unexpectedExits).toEqual([]);
+    });
+
     test('suppresses error after result received', async () => {
       const errors: Error[] = [];
       orchestrator.on('agent:error', (_id, err) => errors.push(err));
@@ -824,6 +840,20 @@ describe('AgentOrchestrator', () => {
 
       expect(errors).toHaveLength(1);
       expect(errors[0].message).toContain('Session resume failed (0 turns)');
+    });
+
+    test('a resume error after messages, followed by its exit, is one failure', async () => {
+      const errors: Error[] = [];
+      const unexpectedExits: string[] = [];
+      orchestrator.on('agent:error', (_id, err) => errors.push(err));
+      orchestrator.on('agent:unexpected-exit', (id) => unexpectedExits.push(id));
+
+      await orchestrator.startAgent(baseOpts({ sessionId: 'sess-1' }));
+      factory.lastProcess.simulateError(new Error('boom'));
+      factory.lastProcess.simulateExit(1);
+
+      expect(errors.map((e) => e.message)).toEqual(['boom']);
+      expect(unexpectedExits).toEqual([]);
     });
 
     test('resume error after messages is forwarded', async () => {

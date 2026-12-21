@@ -347,6 +347,8 @@ export class AgentOrchestrator extends EventEmitter {
   private activeAgents = new Map<string, IAgentProcess>();
   private resultReceived = new Set<string>();
   private manuallyStopped = new WeakSet<IAgentProcess>();
+  /** Processes whose failure was already reported as `agent:error`: their exit is not a second one. */
+  private errorReported = new WeakSet<IAgentProcess>();
   /**
    * Last process options applied per thread, used to gate process reuse.
    * Reusing via `sendPrompt()` is only safe when the new request matches
@@ -882,6 +884,7 @@ export class AgentOrchestrator extends EventEmitter {
       }
       dlog.error('Process error', { threadId, error: String(err).slice(0, 200) });
       if (!this.resultReceived.has(threadId)) {
+        this.errorReported.add(proc);
         this.emit('agent:error', threadId, err);
       }
     });
@@ -921,7 +924,7 @@ export class AgentOrchestrator extends EventEmitter {
         return;
       }
 
-      if (!this.resultReceived.has(threadId)) {
+      if (!this.resultReceived.has(threadId) && !this.errorReported.has(proc)) {
         dlog.warn('Unexpected exit (no result received)', { threadId, code });
         this.emit('agent:unexpected-exit', threadId, code);
       }
@@ -1038,6 +1041,7 @@ export class AgentOrchestrator extends EventEmitter {
         error: String(err).slice(0, 200),
       });
       if (!this.resultReceived.has(threadId)) {
+        this.errorReported.add(proc);
         this.emit('agent:error', threadId, err);
       }
     });
@@ -1089,7 +1093,7 @@ export class AgentOrchestrator extends EventEmitter {
         return;
       }
 
-      if (!this.resultReceived.has(threadId)) {
+      if (!this.resultReceived.has(threadId) && !this.errorReported.has(proc)) {
         dlog.warn('Resume unexpected exit (no result)', { threadId, code });
         this.emit('agent:unexpected-exit', threadId, code);
       }

@@ -40,7 +40,7 @@ export function isPreparingTurn(threadId: string): boolean {
 }
 
 /** A follow-up during a rewind: 409 (the rewind would delete it and clear its session). */
-export function refuseWhileRewinding(threadId: string): void {
+function refuseWhileRewinding(threadId: string): void {
   if (rewinding.has(threadId)) {
     throw new ThreadServiceError('The thread is being rewound; send the message after it', 409);
   }

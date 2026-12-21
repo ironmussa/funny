@@ -129,7 +129,7 @@ export interface SendMessageResult {
 export function sendMessage(
   params: SendMessageParams,
 ): ResultAsync<SendMessageResult, ThreadServiceError> {
-  return ResultAsync.fromPromise(sendMessageImpl(params), toThreadServiceError).map(
+  return ResultAsync.fromPromise(sendAdmittedMessage(params), toThreadServiceError).map(
     releaseStagedUploadsOnSuccess(params),
   );
 }
@@ -147,18 +147,18 @@ function requireCheckout(thread: SendThread): void {
   }
 }
 
-async function sendMessageImpl(rawParams: SendMessageParams): Promise<SendMessageResult> {
+async function sendAdmittedMessage(rawParams: SendMessageParams): Promise<SendMessageResult> {
   // Held until the message is saved and the agent started: a rewind cannot
   // delete the one or clear the session of the other in between.
   const release = admitTurn(rawParams.threadId);
   try {
-    return await sendAdmitted(rawParams);
+    return await sendMessageImpl(rawParams);
   } finally {
     release();
   }
 }
 
-async function sendAdmitted(rawParams: SendMessageParams): Promise<SendMessageResult> {
+async function sendMessageImpl(rawParams: SendMessageParams): Promise<SendMessageResult> {
   // Read the thread fresh: the server may have just changed it (a sandbox thread
   // leaves `setting_up` right before its first message), and a stale copy would
   // make startAgent write the old status back.

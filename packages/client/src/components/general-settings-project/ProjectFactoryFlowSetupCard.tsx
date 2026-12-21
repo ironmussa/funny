@@ -82,7 +82,7 @@ function RuleVerdictSection({ rules }: { rules: FactoryFlowSetupRuleVerdict[] })
         >
           <div className="flex items-center justify-between gap-2">
             <div className="font-mono text-xs">{rule.globs.join(', ')}</div>
-            <Badge variant={rule.accepted ? 'default' : 'destructive'}>
+            <Badge size="xs" variant={rule.accepted ? 'default' : 'destructive'}>
               {rule.accepted
                 ? t('settings.factorySetupRuleAccepted', 'Accepted')
                 : t('settings.factorySetupRuleRejected', 'Rejected')}
@@ -385,7 +385,9 @@ export function ProjectFactoryFlowSetupCard({
             flow: setup.flowName,
           })}
         </div>
-        <Badge variant="outline">{setup.state}</Badge>
+        <Badge size="xs" variant="outline">
+          {setup.state}
+        </Badge>
       </div>
 
       {actionError && (

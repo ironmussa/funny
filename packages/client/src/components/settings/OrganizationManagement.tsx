@@ -241,7 +241,11 @@ export function OrganizationManagement() {
                     <Badge size="xs" variant="secondary">
                       {role}
                     </Badge>
-                    {isActive && <Badge variant="success">Active</Badge>}
+                    {isActive && (
+                      <Badge size="xs" variant="success">
+                        Active
+                      </Badge>
+                    )}
                   </div>
                   <p className="text-muted-foreground ml-6 text-xs">{org.slug}</p>
                 </div>
@@ -260,8 +264,7 @@ export function OrganizationManagement() {
                   {isOwner && (
                     <Button
                       variant="muted-destructive"
-                      size="icon"
-                      className="size-8"
+                      size="icon-xs"
                       onClick={() => setDeleteConfirm(org)}
                       data-testid={`org-delete-${org.id}`}
                     >

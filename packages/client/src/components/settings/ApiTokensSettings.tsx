@@ -199,6 +199,7 @@ export function ApiTokensSettings() {
                     <code className="text-muted-foreground font-mono text-xs">{token.prefix}…</code>
                     {state !== 'active' && (
                       <Badge
+                        size="xs"
                         variant={state === 'revoked' ? 'destructive' : 'secondary'}
                         data-testid={`settings-api-tokens-state-${token.id}`}
                       >

@@ -48,7 +48,7 @@ export function StartupCommandRow({
         {isRunning ? (
           <Tooltip>
             <TooltipTrigger asChild>
-              <Button variant="ghost-error" size="icon-sm" onClick={() => stopStartupCommand(cmd)}>
+              <Button variant="ghost-error" size="icon-xs" onClick={() => stopStartupCommand(cmd)}>
                 <Square className="icon-sm" />
               </Button>
             </TooltipTrigger>
@@ -57,7 +57,7 @@ export function StartupCommandRow({
         ) : (
           <Tooltip>
             <TooltipTrigger asChild>
-              <Button variant="ghost-success" size="icon-sm" onClick={() => onRun(cmd)}>
+              <Button variant="ghost-success" size="icon-xs" onClick={() => onRun(cmd)}>
                 <Play className="icon-sm" />
               </Button>
             </TooltipTrigger>
@@ -66,7 +66,7 @@ export function StartupCommandRow({
         )}
         <Tooltip>
           <TooltipTrigger asChild>
-            <Button variant="muted" size="icon-sm" onClick={() => onEdit(cmd)}>
+            <Button variant="muted" size="icon-xs" onClick={() => onEdit(cmd)}>
               <Pencil className="icon-sm" />
             </Button>
           </TooltipTrigger>
@@ -74,7 +74,7 @@ export function StartupCommandRow({
         </Tooltip>
         <Tooltip>
           <TooltipTrigger asChild>
-            <Button variant="muted-destructive" size="icon-sm" onClick={() => onDelete(cmd.id)}>
+            <Button variant="muted-destructive" size="icon-xs" onClick={() => onDelete(cmd.id)}>
               <Trash2 className="icon-sm" />
             </Button>
           </TooltipTrigger>

@@ -7,6 +7,7 @@ import type {
 import { Pencil, Plus, Server, Trash2 } from 'lucide-react';
 import { useState } from 'react';
 
+import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import {
@@ -72,9 +73,9 @@ export function McpServersSection({
               >
                 <Server className="text-muted-foreground size-3 shrink-0" />
                 <span className="font-medium">{srv.name}</span>
-                <span className="bg-muted text-muted-foreground text-2xs rounded px-1 py-0.5">
+                <Badge size="xs" variant="subtle">
                   {srv.type}
-                </span>
+                </Badge>
                 <span className="text-muted-foreground truncate">
                   {srv.type === 'stdio' ? srv.command : srv.url}
                 </span>

@@ -95,7 +95,7 @@ export function ProjectFactoryFlows({ projectId }: { projectId: string }) {
             >
               <div className="flex min-w-0 items-center gap-2">
                 <span className="text-foreground truncate font-mono text-sm">{flow.name}</span>
-                <Badge variant="secondary">
+                <Badge size="xs" variant="secondary">
                   {flow.source === 'repository'
                     ? t('settings.projectFactoryFlowRepository', 'Repository')
                     : t('settings.projectFactoryFlowBuiltInBadge', 'Built-in')}

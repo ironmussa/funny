@@ -1,5 +1,6 @@
 import type { Automation, AutomationRun } from '@funny/shared';
 
+import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { cn } from '@/lib/utils';
 
@@ -54,7 +55,7 @@ function AutomationRunHistory({ runs, onOpenThread, onClose }: AutomationRunHist
           </div>
         ))
       )}
-      <Button variant="ghost" size="xs" className="h-5 w-full" onClick={onClose}>
+      <Button variant="ghost" size="xs" className="w-full" onClick={onClose}>
         Close
       </Button>
     </div>
@@ -72,20 +73,17 @@ function AutomationSummary({ a }: { a: Automation }) {
           )}
         />
         <span className="truncate text-sm font-medium">{a.name}</span>
-        <span className="bg-muted text-muted-foreground shrink-0 rounded-full px-1.5 py-0.5 text-xs">
+        <Badge size="xs" variant="subtle">
           {getScheduleLabel(a.schedule)}
-        </span>
-        <span className="bg-muted text-muted-foreground shrink-0 rounded-full px-1.5 py-0.5 text-xs">
+        </Badge>
+        <Badge size="xs" variant="subtle">
           {a.model}
           {a.effort ? ` · ${a.effort}` : ''}
-        </span>
+        </Badge>
         {a.source === 'config' && (
-          <span
-            className="bg-status-info/15 text-status-info shrink-0 rounded-full px-1.5 py-0.5 text-xs"
-            data-testid={`automation-config-badge-${a.id}`}
-          >
+          <Badge size="xs" variant="info" data-testid={`automation-config-badge-${a.id}`}>
             .funny.json
-          </span>
+          </Badge>
         )}
       </div>
       <p className="text-muted-foreground mt-0.5 truncate pl-4 text-xs">{a.prompt}</p>

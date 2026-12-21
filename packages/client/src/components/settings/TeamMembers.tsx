@@ -456,7 +456,7 @@ function InviteLinkSection({
                         <code className="text-muted-foreground truncate text-xs">
                           {window.location.origin}/invite/{link.token}
                         </code>
-                        <Badge variant={isActive ? 'success' : 'error'}>
+                        <Badge size="xs" variant={isActive ? 'success' : 'error'}>
                           {isExpired ? 'expired' : isMaxed ? 'maxed' : link.role}
                         </Badge>
                       </div>
@@ -467,8 +467,8 @@ function InviteLinkSection({
                       </p>
                     </div>
                     <TooltipIconButton
-                      size="icon"
-                      className="size-7 shrink-0"
+                      size="icon-xs"
+                      className="shrink-0"
                       onClick={() => handleCopyLink(link)}
                       disabled={!isActive}
                       data-testid={`team-link-copy-${link.id}`}
@@ -482,8 +482,8 @@ function InviteLinkSection({
                     </TooltipIconButton>
                     <TooltipIconButton
                       variant="muted-destructive"
-                      size="icon"
-                      className="size-7 shrink-0"
+                      size="icon-xs"
+                      className="shrink-0"
                       onClick={() => handleRevokeLink(link.id)}
                       data-testid={`team-link-revoke-${link.id}`}
                       tooltip={t('common.revoke')}
@@ -537,6 +537,7 @@ function MembersSection({
                     )}
                   </p>
                   <Badge
+                    size="xs"
                     variant="secondary"
                     className={cn(
                       // oxlint-disable-next-line shadcn/require-static-classes -- ROLE_COLORS values are static literals
@@ -572,8 +573,7 @@ function MembersSection({
                 </Select>
                 <Button
                   variant="muted-destructive"
-                  size="icon"
-                  className="size-8"
+                  size="icon-xs"
                   onClick={() => onRemove(member)}
                   disabled={isLastOwner}
                   data-testid={`team-member-remove-${member.userId}`}
@@ -612,11 +612,12 @@ function PendingInvitationsSection({
               </p>
             </div>
             <div className="flex items-center gap-2">
-              <Badge variant="secondary">{inv.role}</Badge>
+              <Badge size="xs" variant="secondary">
+                {inv.role}
+              </Badge>
               <Button
                 variant="muted-destructive"
-                size="icon"
-                className="size-7"
+                size="icon-xs"
                 onClick={() => onCancelInvitation(inv.id)}
                 data-testid={`team-invitation-cancel-${inv.id}`}
               >

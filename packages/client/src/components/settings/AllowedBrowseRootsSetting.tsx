@@ -70,8 +70,8 @@ export function AllowedBrowseRootsSetting() {
                 </span>
               ) : (
                 <TooltipIconButton
-                  size="icon"
-                  className="size-6 shrink-0"
+                  size="icon-xs"
+                  className="shrink-0"
                   tooltip={t('settings.allowedBrowseRootsRemove')}
                   disabled={removing === root.path}
                   onClick={() => void remove(root.path)}

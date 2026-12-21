@@ -82,7 +82,11 @@ function SettingSourceRow({
     >
       <span className="text-foreground">{FIELD_LABELS[field]}</span>
       <div className="flex items-center gap-2">
-        <Badge variant={SOURCE_BADGE_VARIANT[source]} data-testid={`factory-source-badge-${field}`}>
+        <Badge
+          size="xs"
+          variant={SOURCE_BADGE_VARIANT[source]}
+          data-testid={`factory-source-badge-${field}`}
+        >
           {t(labelKey, fallback)}
         </Badge>
         {source === 'member' && canDrop ? (

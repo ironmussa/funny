@@ -137,7 +137,7 @@ function AddConnectionForm({
         />
         <Button
           size="xs"
-          className="h-6 self-start"
+          className="self-start"
           disabled={!canSubmit}
           onClick={handleAdd}
           data-testid="sandbox-connection-add"
@@ -246,7 +246,9 @@ function ConnectionRow({
       <div className="min-w-0 flex-1">
         <div className="flex items-center gap-2">
           <ConnectionName connection={connection} onRenamed={onChanged} />
-          <Badge variant="secondary">{providerName}</Badge>
+          <Badge size="xs" variant="secondary">
+            {providerName}
+          </Badge>
         </div>
         {connection.accountLabel && (
           <p className="text-muted-foreground truncate text-xs">{connection.accountLabel}</p>
@@ -255,7 +257,6 @@ function ConnectionRow({
       <Button
         size="xs"
         variant="ghost"
-        className="h-6"
         disabled={testing}
         onClick={handleTest}
         data-testid={`sandbox-connection-test-${connection.id}`}
@@ -266,7 +267,6 @@ function ConnectionRow({
       <Button
         size="xs"
         variant="ghost-destructive"
-        className="h-6"
         onClick={() => setConfirmOpen(true)}
         data-testid={`sandbox-connection-remove-${connection.id}`}
       >

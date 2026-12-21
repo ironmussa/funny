@@ -43,13 +43,13 @@ export function ModelCombobox({
     <Popover open={open} onOpenChange={setOpen}>
       <PopoverTrigger asChild>
         <Button
-          size="xs"
+          size="sm"
           variant="outline"
           role="combobox"
           aria-expanded={open}
           aria-controls={listId}
           data-testid={testId}
-          className="h-8 w-[160px] justify-between"
+          className="w-[160px] justify-between"
         >
           <span className="truncate">{selected?.label ?? placeholder}</span>
           <ChevronsUpDown className="icon-xs ml-1 shrink-0 opacity-50" />

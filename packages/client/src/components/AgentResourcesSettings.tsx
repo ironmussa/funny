@@ -3,6 +3,7 @@ import { Server, Sparkles, SlashSquare, EyeOff } from 'lucide-react';
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 
+import { Badge } from '@/components/ui/badge';
 import { EmptyState } from '@/components/ui/empty-state';
 import { LoadingState } from '@/components/ui/loading-state';
 import { colorFromName } from '@/components/ui/project-chip';
@@ -70,9 +71,9 @@ function ResourceRow({ resource, dimmed }: { resource: AgentResource; dimmed?: b
             {resource.kind === 'slash-command' ? `/${resource.name}` : resource.name}
           </span>
           {resource.commandTier && (
-            <span className="bg-muted text-muted-foreground text-2xs rounded px-1.5 py-0.5 font-medium">
+            <Badge size="xs" variant="subtle">
               {resource.commandTier}
-            </span>
+            </Badge>
           )}
         </div>
         {resource.description && (

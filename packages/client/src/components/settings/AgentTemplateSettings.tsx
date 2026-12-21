@@ -7,6 +7,7 @@ import { DEEPAGENT_TOOLS } from '@funny/shared';
 import { Bot, Copy, Download, Plus, Trash2, ChevronDown, Upload, Lock, Share2 } from 'lucide-react';
 import { useState, useCallback, useEffect } from 'react';
 
+import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { Checkbox } from '@/components/ui/checkbox';
 import { Collapsible, CollapsibleContent, CollapsibleTrigger } from '@/components/ui/collapsible';
@@ -266,8 +267,7 @@ function TemplateCard({
       <div className="flex shrink-0 gap-1 opacity-0 group-focus-within:opacity-100 group-hover:opacity-100">
         <Button
           variant="ghost"
-          size="icon"
-          className="size-6"
+          size="icon-xs"
           onClick={onExport}
           data-testid={`agent-template-export-${template.id}`}
           aria-label={`Export ${template.name}`}
@@ -276,8 +276,7 @@ function TemplateCard({
         </Button>
         <Button
           variant="ghost"
-          size="icon"
-          className="size-6"
+          size="icon-xs"
           onClick={onDuplicate}
           data-testid={`agent-template-duplicate-${template.id}`}
           aria-label={`Duplicate ${template.name}`}
@@ -287,8 +286,7 @@ function TemplateCard({
         {!isBuiltin && (
           <Button
             variant="ghost-destructive"
-            size="icon"
-            className="size-6"
+            size="icon-xs"
             onClick={onDelete}
             data-testid={`agent-template-delete-${template.id}`}
             aria-label={`Delete ${template.name}`}
@@ -322,9 +320,9 @@ function TemplateCardSummary({
         <span className="flex items-center gap-1.5">
           <span className="truncate text-sm font-medium">{template.name}</span>
           {isBuiltin && (
-            <span className="bg-muted text-muted-foreground text-3xs shrink-0 rounded px-1.5 py-0.5 font-medium">
+            <Badge size="xs" variant="subtle">
               Built-in
-            </span>
+            </Badge>
           )}
         </span>
         {template.description && (
@@ -340,9 +338,9 @@ function TemplateCardSummary({
         {threadCount} {threadCount === 1 ? 'thread' : 'threads'}
       </span>
       {template.model && (
-        <span className="bg-muted text-muted-foreground text-2xs shrink-0 rounded px-1.5 py-0.5">
+        <Badge size="xs" variant="subtle">
           {template.model}
-        </span>
+        </Badge>
       )}
     </>
   );

@@ -163,7 +163,7 @@ function ConnectedApp({
     >
       <div className="flex items-center gap-2">
         <span className="text-sm font-medium">{status.slug ?? `App ${status.appId}`}</span>
-        <Badge variant="secondary" data-testid="github-app-source">
+        <Badge size="xs" variant="secondary" data-testid="github-app-source">
           {fromEnvironment ? 'Server variables' : 'Connected'}
         </Badge>
       </div>

@@ -96,7 +96,7 @@ function StageRow({
       <div className="flex flex-wrap items-center gap-2">
         <span className="min-w-[180px]">{stageLabel(t, stage)}</span>
         {readOnly && (
-          <Badge variant="outline" data-testid={`${testId}-read-only`}>
+          <Badge size="xs" variant="outline" data-testid={`${testId}-read-only`}>
             {t('settings.factoryStageReadOnly', 'Read-only')}
           </Badge>
         )}

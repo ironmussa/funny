@@ -89,7 +89,7 @@ function SecretRow({
         <div className="text-foreground flex flex-wrap items-center gap-2 text-sm font-medium">
           <span className="font-mono break-all">{secret.name}</span>
           {overridden && (
-            <Badge variant="outline" data-testid={`settings-secret-override-${key}`}>
+            <Badge size="xs" variant="outline" data-testid={`settings-secret-override-${key}`}>
               {secret.scope === 'user'
                 ? t('projectSecrets.overridesShared', 'Overrides shared')
                 : t('projectSecrets.overriddenByYours', 'Overridden by yours')}

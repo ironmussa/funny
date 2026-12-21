@@ -22,7 +22,6 @@ import { Switch } from '@/components/ui/switch';
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip';
 import { TooltipIconButton } from '@/components/ui/tooltip-icon-button';
 import { openClaudeSettingsInEditor } from '@/lib/claude-settings';
-import { cn } from '@/lib/utils';
 
 export interface RecommendedServer {
   name: string;
@@ -44,7 +43,7 @@ function ClaudeSettingsEditorButton({ className }: { className?: string }) {
       type="button"
       variant="outline"
       size="xs"
-      className={cn('h-6', className)}
+      className={className}
       data-testid="mcp-edit-claude-settings"
       onClick={() => void openClaudeSettingsInEditor()}
     >
@@ -246,7 +245,6 @@ export function InstalledServerCard({
               size="xs"
               onClick={onAuthenticate}
               disabled={authenticating || settingToken}
-              className="h-6"
               data-testid={`mcp-oauth-${server.name}`}
             >
               {authenticating ? (

@@ -125,7 +125,6 @@ function AssignProjectForm({ runnerId, onAssigned }: AssignFormProps) {
       />
       <Button
         size="xs"
-        className="h-6"
         disabled={!projectId || !localPath.trim() || saving}
         onClick={handleAssign}
         data-testid={`runner-assign-submit-${runnerId}`}
@@ -219,7 +218,7 @@ function RunnerCard({ runner, onDeleted }: RunnerCardProps) {
             <div className="flex items-center gap-2">
               <span className="truncate text-sm font-medium">{runner.name}</span>
               <span className="text-xs">{osEmoji(runner.os)}</span>
-              <Badge variant={runnerBadgeVariant(runner.status)} size="xxs">
+              <Badge variant={runnerBadgeVariant(runner.status)} size="xs">
                 {statusLabel(runner.status)}
               </Badge>
             </div>
@@ -243,8 +242,7 @@ function RunnerCard({ runner, onDeleted }: RunnerCardProps) {
                   render={
                     <Button
                       variant="ghost"
-                      size="icon"
-                      className="size-6"
+                      size="icon-xs"
                       data-testid={`runner-item-${runner.runnerId}-expand`}
                     />
                   }
@@ -260,8 +258,7 @@ function RunnerCard({ runner, onDeleted }: RunnerCardProps) {
             </Tooltip>
             <TooltipIconButton
               variant="ghost-destructive"
-              size="icon"
-              className="size-6"
+              size="icon-xs"
               onClick={() => setConfirmDelete(true)}
               disabled={deleting}
               data-testid={`runner-item-${runner.runnerId}-delete`}
@@ -299,8 +296,7 @@ function RunnerCard({ runner, onDeleted }: RunnerCardProps) {
                       <span className="truncate">{project?.name ?? a.projectId}</span>
                       <TooltipIconButton
                         variant="ghost-destructive"
-                        size="icon"
-                        className="size-5"
+                        size="icon-xs"
                         onClick={() => handleUnassign(a.projectId)}
                         data-testid={`runner-item-${runner.runnerId}-unassign-${a.projectId}`}
                         tooltip={t('common.unassign')}
@@ -471,7 +467,6 @@ export function RunnersSettings() {
             variant="ghost"
             onClick={loadRunners}
             disabled={loadingRunners}
-            className="h-6"
             data-testid="runners-refresh"
           >
             <Spinner icon={RefreshCw} size="xs" spinning={loadingRunners} className="mr-1" />

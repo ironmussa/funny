@@ -176,7 +176,11 @@ function StepRow({
     >
       <span className="min-w-[140px] font-mono">{step.stepId}</span>
       {step.thread === 'new' && (
-        <Badge variant="outline" data-testid={`settings-factory-step-${step.stepId}-own-thread`}>
+        <Badge
+          size="xs"
+          variant="outline"
+          data-testid={`settings-factory-step-${step.stepId}-own-thread`}
+        >
           {t('settings.projectFactoryOwnThread', 'Own read-only thread')}
         </Badge>
       )}

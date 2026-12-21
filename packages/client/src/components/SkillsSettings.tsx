@@ -12,6 +12,7 @@ import {
 import { useEffect, useState, useCallback } from 'react';
 import { useTranslation } from 'react-i18next';
 
+import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { Collapsible, CollapsibleContent, CollapsibleTrigger } from '@/components/ui/collapsible';
 import { EmptyState } from '@/components/ui/empty-state';
@@ -174,10 +175,10 @@ function PluginCard({ plugin }: { plugin: Plugin }) {
                 <div className="flex items-center gap-2">
                   <span className="truncate text-sm font-medium">{plugin.name}</span>
                   {hasCommands && (
-                    <span className="bg-muted text-muted-foreground rounded px-1.5 py-0.5 text-xs font-medium">
+                    <Badge size="xs" variant="subtle">
                       {plugin.commands.length}{' '}
                       {plugin.commands.length === 1 ? t('plugins.command') : t('plugins.commands')}
-                    </span>
+                    </Badge>
                   )}
                 </div>
                 {plugin.description && (
@@ -349,7 +350,7 @@ export function SkillsSettings() {
           <h3 className="text-muted-foreground text-xs font-semibold tracking-wider uppercase">
             {t('skills.globalSkills')}
           </h3>
-          <Button variant="ghost" size="sm-tight" onClick={() => setShowCustom(!showCustom)}>
+          <Button variant="ghost" size="sm" onClick={() => setShowCustom(!showCustom)}>
             {showCustom ? (
               <ChevronUp className="icon-xs mr-1" />
             ) : (
@@ -379,10 +380,9 @@ export function SkillsSettings() {
                 onKeyDown={(e) => e.key === 'Enter' && handleAddCustom()}
               />
               <Button
-                size="xs"
+                size="sm"
                 onClick={handleAddCustom}
                 disabled={!customId.trim() || addingCustom}
-                className="h-8"
               >
                 {addingCustom ? (
                   <Spinner size="xs" className="mr-1" />

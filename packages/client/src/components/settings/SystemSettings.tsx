@@ -111,7 +111,7 @@ export function SystemSettings() {
               {nativeGit && (
                 <Badge
                   variant={nativeGitBadgeVariant(isActive, nativeGit.disabled)}
-                  size="xxs"
+                  size="xs"
                   data-testid="system-native-git-status"
                 >
                   {isActive ? 'Active' : nativeGit.disabled ? 'Disabled' : 'Inactive'}
@@ -281,13 +281,13 @@ function BuildIdentityCard() {
         <div className="flex items-center justify-between">
           <div className="flex items-center gap-2">
             <p className="settings-row-title">Build</p>
-            <Badge size="xxs" variant="outline" mono data-testid="system-build-number">
+            <Badge size="xs" variant="outline" mono data-testid="system-build-number">
               {/* Canonical identity = short commit SHA. Identical in local and
                   in the Railway deploy for the same commit. */}
               {BUILD_INFO.commit}
             </Badge>
             {BUILD_INFO.dirty && (
-              <Badge variant="warning" size="xxs">
+              <Badge variant="warning" size="xs">
                 dirty
               </Badge>
             )}

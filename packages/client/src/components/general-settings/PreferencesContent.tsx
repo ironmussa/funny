@@ -19,10 +19,10 @@ import { TeamMembers } from '@/components/settings/TeamMembers';
 import { useSettingFocusScroll } from '@/components/settings/use-settings-filter';
 import { UserManagement } from '@/components/settings/UserManagement';
 import { WorktreeCleanupSettings } from '@/components/settings/WorktreeCleanupSettings';
+import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { ScrollArea } from '@/components/ui/scroll-area';
-import { cn } from '@/lib/utils';
 import { useAuthStore } from '@/stores/auth-store';
 import { useSettingsStore } from '@/stores/settings-store';
 
@@ -395,15 +395,13 @@ function SmtpStatusBadge({ source }: { source: SmtpSource }) {
   if (source === 'none') return null;
   const fromDatabase = source === 'database';
   return (
-    <span
-      className={cn(
-        'rounded-full px-2 py-0.5 text-2xs font-medium',
-        fromDatabase ? 'bg-primary/10 text-primary' : 'bg-muted text-muted-foreground',
-      )}
+    <Badge
+      size="xs"
+      variant={fromDatabase ? 'info' : 'subtle'}
       data-testid="preferences-smtp-status"
     >
       {fromDatabase ? 'Configured' : 'Env vars'}
-    </span>
+    </Badge>
   );
 }
 

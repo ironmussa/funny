@@ -34,7 +34,7 @@ function RowAction({
       <TooltipTrigger asChild>
         <Button
           variant={variant}
-          size="icon-sm"
+          size="icon-xs"
           aria-label={label}
           aria-busy={busy}
           disabled={busy}

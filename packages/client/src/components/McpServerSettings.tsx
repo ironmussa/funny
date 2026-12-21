@@ -153,7 +153,7 @@ export function McpServerSettings() {
                 ))}
               </SelectContent>
             </Select>
-            <Button variant="ghost" size="sm-tight" onClick={() => setShowAddForm(!showAddForm)}>
+            <Button variant="ghost" size="sm" onClick={() => setShowAddForm(!showAddForm)}>
               {showAddForm ? (
                 <ChevronUp className="icon-xs mr-1" />
               ) : (

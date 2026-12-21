@@ -35,13 +35,29 @@ const log = createClientLogger('project-collaborators');
 function RoleBadge({ role }: { role: string }) {
   switch (role) {
     case 'owner':
-      return <Badge variant="violet">{role}</Badge>;
+      return (
+        <Badge size="xs" variant="violet">
+          {role}
+        </Badge>
+      );
     case 'admin':
-      return <Badge variant="info">{role}</Badge>;
+      return (
+        <Badge size="xs" variant="info">
+          {role}
+        </Badge>
+      );
     case 'member':
-      return <Badge variant="success">{role}</Badge>;
+      return (
+        <Badge size="xs" variant="success">
+          {role}
+        </Badge>
+      );
     default:
-      return <Badge variant="muted">{role}</Badge>;
+      return (
+        <Badge size="xs" variant="muted">
+          {role}
+        </Badge>
+      );
   }
 }
 
@@ -287,7 +303,11 @@ export function ProjectCollaborators() {
                         </SelectContent>
                       </Select>
                     )}
-                    {!m.localPath && !isOwner && <Badge variant="warning">needs setup</Badge>}
+                    {!m.localPath && !isOwner && (
+                      <Badge size="xs" variant="warning">
+                        needs setup
+                      </Badge>
+                    )}
                   </div>
                   {m.user?.username && (
                     <p className="text-muted-foreground truncate text-xs">@{m.user.username}</p>
@@ -298,8 +318,8 @@ export function ProjectCollaborators() {
                 {!isOwner && !isSelf && (
                   <Button
                     variant="muted-destructive"
-                    size="icon"
-                    className="size-7 shrink-0"
+                    size="icon-xs"
+                    className="shrink-0"
                     onClick={() => handleRemove(m)}
                     data-testid={`collaborators-remove-${m.userId}`}
                     aria-label="Remove collaborator"

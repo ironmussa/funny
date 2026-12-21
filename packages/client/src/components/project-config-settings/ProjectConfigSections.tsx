@@ -55,13 +55,7 @@ export function EnvFilesSection({ state }: { state: ProjectConfigState }) {
           onKeyDown={(e) => e.key === 'Enter' && addEnvFile()}
           data-testid="env-file-input"
         />
-        <Button
-          variant="outline"
-          size="sm"
-          className="h-8"
-          onClick={addEnvFile}
-          data-testid="env-file-add"
-        >
+        <Button variant="outline" size="sm" onClick={addEnvFile} data-testid="env-file-add">
           <Plus className="icon-sm" />
         </Button>
       </div>
@@ -208,7 +202,6 @@ export function PortGroupsSection({ state }: { state: ProjectConfigState }) {
           <Button
             variant="outline"
             size="sm"
-            className="h-8"
             onClick={addPortGroup}
             data-testid="port-group-add-confirm"
           >
@@ -217,7 +210,6 @@ export function PortGroupsSection({ state }: { state: ProjectConfigState }) {
           <Button
             variant="ghost"
             size="sm"
-            className="h-8"
             onClick={() => {
               setAddingGroup(false);
               setGroupName('');
@@ -284,7 +276,7 @@ export function PostCreateSection({ state }: { state: ProjectConfigState }) {
               data-testid={`post-create-edit-${i}`}
             />
             {postCreateEntryQueue(entry) && (
-              <Badge variant="outline" data-testid={`post-create-queue-${i}`}>
+              <Badge size="xs" variant="outline" data-testid={`post-create-queue-${i}`}>
                 {postCreateEntryQueue(entry)}
               </Badge>
             )}
@@ -311,13 +303,7 @@ export function PostCreateSection({ state }: { state: ProjectConfigState }) {
           onKeyDown={(e) => e.key === 'Enter' && addPostCreate()}
           data-testid="post-create-input"
         />
-        <Button
-          variant="outline"
-          size="sm"
-          className="h-8"
-          onClick={addPostCreate}
-          data-testid="post-create-add"
-        >
+        <Button variant="outline" size="sm" onClick={addPostCreate} data-testid="post-create-add">
           <Plus className="icon-sm" />
         </Button>
       </div>

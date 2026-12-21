@@ -109,7 +109,7 @@ export function ProjectPathSetting({ projectId, currentPath }: Props) {
           <TooltipIconButton
             data-testid="settings-project-path-browse"
             variant="outline"
-            size="icon"
+            size="icon-sm"
             onClick={() => setPickerOpen(true)}
             tooltip={t('sidebar.browseFolder', 'Browse folder')}
             aria-label={t('sidebar.browseFolder', 'Browse folder')}

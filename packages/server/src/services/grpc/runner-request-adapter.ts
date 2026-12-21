@@ -108,7 +108,8 @@ export class GrpcRunnerRequestAdapter implements RunnerRequestPort {
     if (!this.dispatcher.isConnected(runnerId)) {
       throw new Error(`Runner ${runnerId} has no active gRPC tunnel`);
     }
-    const deadlineAt = request.deadlineAt ?? Date.now() + this.timeoutMs;
+    const startedAt = Date.now();
+    const deadlineAt = request.deadlineAt ?? startedAt + this.timeoutMs;
     try {
       const dispatchRequest = {
         method: request.method,
@@ -164,7 +165,9 @@ export class GrpcRunnerRequestAdapter implements RunnerRequestPort {
       };
     } catch (error) {
       if (error instanceof TunnelDispatchError && error.code === FailureCode.DEADLINE_EXCEEDED) {
-        throw new RunnerRequestTimeoutError(runnerId, Math.max(1, deadlineAt - Date.now()));
+        // The request's whole budget, not what was left of it when it ran out
+        // (that read "timed out after 1ms").
+        throw new RunnerRequestTimeoutError(runnerId, Math.max(1, deadlineAt - startedAt));
       }
       throw error;
     }

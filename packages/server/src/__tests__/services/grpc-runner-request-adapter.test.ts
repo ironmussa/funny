@@ -208,6 +208,27 @@ describe('GrpcRunnerRequestAdapter', () => {
     ).rejects.toBeInstanceOf(RunnerRequestTimeoutError);
   });
 
+  test('a timeout names the request budget, not the time left when it ran out', async () => {
+    const adapter = adapterWith(() => {
+      throw new TunnelDispatchError(
+        'active tunnel limit exceeded',
+        FailureCode.RESOURCE_EXHAUSTED,
+        true,
+      );
+    });
+
+    const error = await adapter
+      .request('r1', {
+        method: 'GET',
+        path: '/api/git/thread-1/log',
+        headers: {},
+        deadlineAt: Date.now() + 40,
+      })
+      .catch((e: unknown) => e);
+    expect(error).toBeInstanceOf(RunnerRequestTimeoutError);
+    expect((error as RunnerRequestTimeoutError).timeoutMs).toBeGreaterThanOrEqual(35);
+  });
+
   describe('streamBody', () => {
     /** A body the test feeds chunk by chunk, like a slow runner. */
     function controllableExchange() {

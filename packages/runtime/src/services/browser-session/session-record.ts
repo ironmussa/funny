@@ -101,6 +101,11 @@ export interface BrowserSession {
   /** When the user last acted on the page from the panel (navigation, input). */
   lastUserActivity: number;
   /**
+   * When the idle sweep last saw the thread's agent running, used or not the
+   * browser: the idle time counts from when it stops (`idle-rules.ts`).
+   */
+  agentRunSeenAt: number;
+  /**
    * When the user took the page by driving it (click, key, scroll, typed URL,
    * Take over), 0 while they do not hold it; a mouse move or a resize is not
    * driving. The agent waits until they hand it back (`control.ts`).
@@ -180,6 +185,7 @@ export function newSessionRecord(init: {
     panelAttached: init.origin === 'panel',
     lastAgentActivity: init.origin === 'agent' ? now : 0,
     lastUserActivity: init.origin === 'panel' ? now : 0,
+    agentRunSeenAt: 0,
     // Opening a tab is not driving it: the agent may act on it until the user
     // does (`control.ts`).
     userHeldSince: 0,

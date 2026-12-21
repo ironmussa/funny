@@ -108,6 +108,8 @@ export interface AgentBrowserSession extends BrowserEngineSession {
   lastHeartbeat: number;
   lastAgentActivity: number;
   lastUserActivity: number;
+  /** When the idle sweep last saw the thread's agent running (`idle-rules.ts`). */
+  agentRunSeenAt: number;
 }
 
 interface UserHost {
@@ -351,6 +353,7 @@ export class AgentBrowserEngine implements BrowserEngine {
           lastHeartbeat: now,
           lastAgentActivity: options.origin === 'agent' ? now : 0,
           lastUserActivity: options.origin === 'panel' ? now : 0,
+          agentRunSeenAt: 0,
         };
         this.sessions.set(sessionId, session);
         metric('browser_session.opened', 1, {

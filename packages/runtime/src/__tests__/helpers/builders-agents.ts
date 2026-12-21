@@ -91,6 +91,7 @@ export function buildAgentBrowserSession(
     lastHeartbeat: 0,
     lastAgentActivity: 0,
     lastUserActivity: 0,
+    agentRunSeenAt: 0,
     ...overrides,
   };
 }
@@ -120,6 +121,7 @@ export function buildBrowserSession(overrides: Partial<BrowserSession> = {}): Br
     panelAttached: true,
     lastAgentActivity: 0,
     lastUserActivity: 0,
+    agentRunSeenAt: 0,
     userHeldSince: 0,
     returnedControl: null,
     takeoverRequest: null,

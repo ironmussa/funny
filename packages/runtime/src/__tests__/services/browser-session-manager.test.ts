@@ -193,10 +193,64 @@ describe('BrowserSessionManager lifecycle', () => {
       expect(close).not.toHaveBeenCalled();
     });
 
-    test('the agent using it keeps it open', () => {
-      watched({ lastAgentActivity: 20 * MIN });
-      browserSessionManager.reap(31 * MIN);
+    test('the user acting after the agent keeps it open for 30 minutes', () => {
+      watched({ lastAgentActivity: 20 * MIN, lastUserActivity: 21 * MIN });
+      browserSessionManager.reap(50 * MIN);
       expect(close).not.toHaveBeenCalled();
+      browserSessionManager.reap(52 * MIN);
+      expect(close).toHaveBeenCalledWith('thread:t1', 'idle');
+    });
+  });
+
+  describe('once the agent finished with the browser', () => {
+    const usedByAgent = (over: Partial<BrowserSession> = {}) =>
+      addSession({
+        sessionId: 'thread:t1',
+        threadId: 't1',
+        owner: 'thread',
+        panelAttached: true,
+        lastHeartbeat: 60 * MIN,
+        lastAgentActivity: 10 * MIN,
+        lastUserActivity: 0,
+        ...over,
+      });
+
+    const withAgent = (run: (setRunning: (r: boolean) => void) => void) => {
+      let running = true;
+      const restore = manager['agentRunning'];
+      manager['agentRunning'] = (threadId) => running && threadId === 't1';
+      try {
+        run((r) => {
+          running = r;
+        });
+      } finally {
+        manager['agentRunning'] = restore;
+      }
+    };
+
+    test('it closes a minute after the agent stops, even with a panel open', () => {
+      usedByAgent();
+      withAgent((setRunning) => {
+        browserSessionManager.reap(20 * MIN);
+        expect(close).not.toHaveBeenCalled();
+        setRunning(false);
+        browserSessionManager.reap(20 * MIN + 30_000);
+        expect(close).not.toHaveBeenCalled();
+        browserSessionManager.reap(21 * MIN + 30_000);
+        expect(close).toHaveBeenCalledWith('thread:t1', 'idle');
+      });
+    });
+
+    test('a running agent that never used it does not close the browser the user opened', () => {
+      usedByAgent({ lastAgentActivity: 0, lastUserActivity: 5 * MIN });
+      withAgent((setRunning) => {
+        browserSessionManager.reap(20 * MIN);
+        setRunning(false);
+        browserSessionManager.reap(25 * MIN);
+        expect(close).not.toHaveBeenCalled();
+        browserSessionManager.reap(51 * MIN);
+        expect(close).toHaveBeenCalledWith('thread:t1', 'idle');
+      });
     });
   });
 
@@ -339,7 +393,7 @@ describe('BrowserSessionManager lifecycle', () => {
     expect(s.userHeldSince).toBe(0);
   });
 
-  test('recent agent activity keeps a thread session open', () => {
+  test('recent agent activity keeps a thread session open for a minute', () => {
     addSession({
       sessionId: 'thread:t1',
       threadId: 't1',
@@ -348,8 +402,10 @@ describe('BrowserSessionManager lifecycle', () => {
       lastHeartbeat: 0,
       lastAgentActivity: 12 * MIN,
     });
-    browserSessionManager.reap(16 * MIN);
+    browserSessionManager.reap(12 * MIN + 30_000);
     expect(close).not.toHaveBeenCalled();
+    browserSessionManager.reap(13 * MIN + 30_000);
+    expect(close).toHaveBeenCalledWith('thread:t1', 'idle');
   });
 
   test('detach keeps a thread session; close from a panel-owned session closes it', async () => {

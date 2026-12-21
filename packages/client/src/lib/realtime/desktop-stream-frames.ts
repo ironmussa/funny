@@ -1,13 +1,13 @@
 import type { WSDesktopStreamFrameData } from '@funny/shared';
 
 import { createClientLogger } from '@/lib/client-logger';
-import { desktopStreamVideo } from '@/lib/realtime/desktop-stream-video';
 import { createLatestFrameFetcher } from '@/lib/realtime/latest-frame-fetcher';
+import { createWebCodecsStreamVideo } from '@/lib/realtime/stream-video';
 import { useDesktopPanelStore } from '@/stores/desktop-panel-store';
 
 /**
  * Video frames of the live desktop stream go to the decoder
- * (desktop-stream-video.ts). JPEG frames arrive as references
+ * (stream-video.ts). JPEG frames arrive as references
  * (`desktop-session:stream` with a `url`). At most one fetch runs at a time
  * and only the newest reference waits behind it, so a slow connection skips
  * frames instead of queueing them. Each fetched JPEG becomes an object URL
@@ -15,6 +15,11 @@ import { useDesktopPanelStore } from '@/stores/desktop-panel-store';
  */
 
 const log = createClientLogger('desktop-stream');
+
+/** The decoder of this tab's live desktop video. */
+export const desktopStreamVideo = createWebCodecsStreamVideo({
+  onSize: (size) => useDesktopPanelStore.getState().applyStreamVideo(size),
+});
 const RESOURCE_PREFIX = '/api/browser-v1/resources/';
 /** Metadata of references not fetched yet; skipped ones fall off the oldest end. */
 const MAX_WAITING = 8;

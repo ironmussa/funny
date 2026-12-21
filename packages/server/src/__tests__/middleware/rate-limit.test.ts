@@ -2,7 +2,7 @@ import { describe, expect, test } from 'bun:test';
 
 import { Hono } from 'hono';
 
-import { rateLimit } from '../../middleware/rate-limit.js';
+import { hasOwnRateLimit, rateLimit } from '../../middleware/rate-limit.js';
 
 function app(skip?: (path: string) => boolean) {
   const hono = new Hono<{ Variables: { userId: string } }>();
@@ -30,6 +30,13 @@ describe('rateLimit', () => {
     expect((await hono.request('/api/x')).status).toBe(200);
     expect((await hono.request('/api/x')).status).toBe(200);
     expect((await hono.request('/api/x')).status).toBe(429);
+  });
+
+  test('device touch and browser frames have their own bucket, other API paths do not', () => {
+    expect(hasOwnRateLimit('/api/device/touch')).toBe(true);
+    expect(hasOwnRateLimit('/api/browser-v1/resources/abc')).toBe(true);
+    expect(hasOwnRateLimit('/api/device/input')).toBe(false);
+    expect(hasOwnRateLimit('/api/threads')).toBe(false);
   });
 });
 

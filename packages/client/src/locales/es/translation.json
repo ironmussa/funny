@@ -3449,5 +3449,14 @@
       "title": "Este hilo no tiene worktree",
       "description": "Su checkout ya no existe. El aviso bajo la conversación dice qué puedes hacer."
     }
+  },
+  "streamQuality": {
+    "label": "Calidad de imagen",
+    "auto": "Auto",
+    "high": "Alta",
+    "saver": "Ahorro de datos",
+    "autoHint": "Equilibrada",
+    "highHint": "Más nítida, más datos",
+    "saverHint": "Menos datos"
   }
 }

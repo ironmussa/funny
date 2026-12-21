@@ -9,6 +9,7 @@
  *
  * See: openspec/changes/browser-panel-cdp-runtime/
  */
+import type { StreamQuality } from '../stream-quality.js';
 
 // ─── Client → runner messages ──────────────────────────────────────────────
 
@@ -46,14 +47,6 @@ export type BrowserSessionInputKind =
    */
   | 'stream';
 
-/**
- * How the panel's frames are sized. `auto`: the panel's size on screen (in
- * device pixels), at most the viewport. `high`: the viewport's own size, sharper
- * and heavier. `saver`: half of `auto`, lower JPEG quality, every other frame.
- * A recording always streams at `high`.
- */
-export type BrowserStreamQuality = 'auto' | 'high' | 'saver';
-
 export interface WSBrowserSessionInputData {
   sessionId: string;
   kind: BrowserSessionInputKind;
@@ -87,8 +80,13 @@ export interface WSBrowserSessionInputData {
   /** For `viewport`: the new page viewport size in CSS pixels. */
   width?: number;
   height?: number;
-  /** For `stream`: the chosen quality. */
-  streamQuality?: BrowserStreamQuality;
+  /**
+   * For `stream`: the chosen quality. For the browser, `auto` is the panel's
+   * size on screen (in device pixels), at most the viewport; `high` the
+   * viewport's own size, sharper and heavier; `saver` half of `auto`, a lower
+   * JPEG quality and every other frame. A recording always streams at `high`.
+   */
+  streamQuality?: StreamQuality;
   /** For `stream`: the panel's canvas size on screen, in device pixels. */
   displayWidth?: number;
   displayHeight?: number;

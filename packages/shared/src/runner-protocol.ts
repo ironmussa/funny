@@ -55,6 +55,8 @@ export function isRunnerUserEventType(type: string): boolean {
     type === 'desktop-session:frame' ||
     type === 'desktop-session:stream' ||
     type === 'desktop-session:stream-state' ||
+    type === 'device-session:stream' ||
+    type === 'device-session:stream-state' ||
     type === 'clone:progress' ||
     type === 'activity:progress'
   );

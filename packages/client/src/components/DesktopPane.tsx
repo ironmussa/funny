@@ -21,6 +21,7 @@ import {
 import { type MutableRefObject, type RefObject, useEffect, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 
+import { StreamQualityMenu } from '@/components/StreamQualityMenu';
 import { Button } from '@/components/ui/button';
 import { EmptyState } from '@/components/ui/empty-state';
 import { ScrollArea } from '@/components/ui/scroll-area';
@@ -41,7 +42,7 @@ import {
   type LiveFrameElement,
 } from '@/lib/desktop-frame-capture';
 import { toRawFileSrc } from '@/lib/raw-file-src';
-import { desktopStreamVideo } from '@/lib/realtime/desktop-stream-video';
+import { desktopStreamVideo } from '@/lib/realtime/desktop-stream-frames';
 import { cn } from '@/lib/utils';
 import {
   type DesktopPanelNote,
@@ -456,9 +457,15 @@ function useIsFullscreen(ref: RefObject<HTMLElement | null>): boolean {
   return fullscreen;
 }
 
+/** The quality menu's button beside the live controls of each size. */
+const QUALITY_BUTTON = {
+  xs: { size: 'icon-xs', iconClassName: 'icon-xs' },
+  sm: { size: 'icon-sm', iconClassName: 'icon-base' },
+} as const;
+
 /**
  * Start / stop the live view, what it shows (the whole screen or one window),
- * and, while one window streams, picking another one.
+ * its picture quality, and, while one window streams, picking another one.
  */
 function StreamControls({
   control,
@@ -509,6 +516,12 @@ function StreamControls({
           </SelectItem>
         </SelectContent>
       </Select>
+      <StreamQualityMenu
+        source="desktop"
+        testIdPrefix="desktop-pane"
+        variant="muted"
+        {...QUALITY_BUTTON[size]}
+      />
       {!paused && source === 'window' ? (
         <ToolButton
           icon={AppWindow}

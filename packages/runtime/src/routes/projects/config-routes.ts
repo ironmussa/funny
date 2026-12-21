@@ -47,6 +47,8 @@ projectConfigRoutes.put('/:id/config', async (c) => {
   const parsed = await parseJsonBody(c, projectConfigSchema);
   if (parsed.isErr()) return resultToResponse(c, parsed);
 
-  pc.updateConfig(projectResult.value.path, parsed.value);
-  return c.json({ ok: true });
+  return resultToResponse(
+    c,
+    pc.updateConfig(projectResult.value.path, parsed.value).map(() => ({ ok: true })),
+  );
 });

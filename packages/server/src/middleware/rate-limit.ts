@@ -49,6 +49,25 @@ export function createSlidingWindowLimiter(opts: {
   };
 }
 
+/**
+ * Paths that send many small requests by design and so have a bucket of their
+ * own, mounted before the per-user API limit, which skips them: they can never
+ * use up that limit and lock the rest of the UI out (429).
+ *
+ * - Browser-panel screencast frames, fetched by reference, one GET per frame.
+ * - The Device panel's live touch: a drag sends a request per frame
+ *   (the panel paces itself to `DEVICE_TOUCH_MAX_PER_SECOND` on the client).
+ */
+export const OWN_BUCKET_LIMITS = [
+  { prefix: '/api/browser-v1/resources/', windowMs: 60_000, max: 6000 },
+  { prefix: '/api/device/touch', windowMs: 60_000, max: 6000 },
+] as const;
+
+/** Whether a request is counted by its own bucket instead of the per-user API limit. */
+export function hasOwnRateLimit(path: string): boolean {
+  return OWN_BUCKET_LIMITS.some(({ prefix }) => path.startsWith(prefix));
+}
+
 export function rateLimit(opts: {
   windowMs: number;
   max: number;

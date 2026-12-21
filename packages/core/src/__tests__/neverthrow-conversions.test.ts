@@ -3,6 +3,7 @@ import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync
 import { tmpdir } from 'os';
 import { join } from 'path';
 
+import type { FunnyProjectConfig } from '@funny/shared';
 import { mocked } from '@funny/test-kit';
 
 mock.module('../git/process.js', () => ({
@@ -14,7 +15,9 @@ mock.module('../git/process.js', () => ({
 }));
 
 mock.module('../ports/config-reader.js', () => ({
+  loadProjectConfig: vi.fn(),
   readProjectConfig: vi.fn(),
+  worktreeSparseExclude: vi.fn(),
 }));
 mock.module('../ports/port-allocator.js', () => ({
   allocatePorts: vi.fn(),
@@ -31,13 +34,16 @@ import { runHookCommand } from '../git/commit.js';
 // Must import after mocks
 import { execute, executeShell } from '../git/process.js';
 import { getWorktreeBasePaths } from '../git/worktree.js';
-import { readProjectConfig } from '../ports/config-reader.js';
+import { loadProjectConfig } from '../ports/config-reader.js';
 import { setupWorktree, syncClaudeProjectAssets } from '../ports/index.js';
 import { allocatePorts } from '../ports/port-allocator.js';
 
 const mockExecute = mocked(execute);
 const mockExecuteShell = mocked(executeShell);
-const mockReadProjectConfig = mocked(readProjectConfig);
+const mockLoadProjectConfig = mocked(loadProjectConfig);
+/** The setup reads `.funny.json` through `loadProjectConfig`: a valid file. */
+const givenConfig = (config: FunnyProjectConfig) =>
+  mockLoadProjectConfig.mockReturnValue({ found: true, config, errors: [], warnings: [] });
 const mockAllocatePorts = mocked(allocatePorts);
 const mockGetWorktreeBasePaths = mocked(getWorktreeBasePaths);
 
@@ -116,7 +122,7 @@ describe('setupWorktree', () => {
   });
 
   test('returns ok(result) with empty result when no config exists', async () => {
-    mockReadProjectConfig.mockReturnValue(null);
+    givenConfig(null);
 
     const result = await setupWorktree('/project', '/worktree');
 
@@ -129,7 +135,7 @@ describe('setupWorktree', () => {
   test('returns ok(result) with ports when config has portGroups', async () => {
     const mockPorts = [{ groupName: 'web', port: 3000, envVars: ['PORT'] }];
 
-    mockReadProjectConfig.mockReturnValue({
+    givenConfig({
       portGroups: [{ name: 'web', basePort: 3000, envVars: ['PORT'] }],
       envFiles: ['.env'],
     });
@@ -145,7 +151,7 @@ describe('setupWorktree', () => {
   });
 
   test('collects postCreateErrors without failing the whole operation', async () => {
-    mockReadProjectConfig.mockReturnValue({
+    givenConfig({
       postCreate: ['npm install', 'broken-cmd'],
     });
 
@@ -164,7 +170,7 @@ describe('setupWorktree', () => {
   });
 
   test('returns err(DomainError) when port allocation throws', async () => {
-    mockReadProjectConfig.mockReturnValue({
+    givenConfig({
       portGroups: [{ name: 'web', basePort: 3000, envVars: ['PORT'] }],
       envFiles: ['.env'],
     });

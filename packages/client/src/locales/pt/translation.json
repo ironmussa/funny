@@ -3415,5 +3415,14 @@
       "title": "Esta thread não tem worktree",
       "description": "O checkout não existe mais. O aviso abaixo da conversa diz o que você pode fazer."
     }
+  },
+  "streamQuality": {
+    "label": "Qualidade da imagem",
+    "auto": "Auto",
+    "high": "Alta",
+    "saver": "Economia de dados",
+    "autoHint": "Equilibrada",
+    "highHint": "Mais nítida, mais dados",
+    "saverHint": "Menos dados"
   }
 }

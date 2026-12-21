@@ -27,15 +27,18 @@ import { join } from 'path';
 import type {
   DesktopStreamSource,
   DesktopStreamState,
+  StreamQuality,
   WSDesktopStreamFrameData,
   WSDesktopStreamStateData,
 } from '@funny/shared';
 import { parseStoredJson } from '@funny/shared/json-validation';
+import { DEFAULT_STREAM_QUALITY } from '@funny/shared/stream-quality';
 import { z } from 'zod';
 
 import { DATA_DIR } from '../../lib/data-dir.js';
 import { log } from '../../lib/logger.js';
 import { metric } from '../../lib/telemetry.js';
+import { DESKTOP_STREAM_PROFILES } from '../stream-profiles.js';
 import { wsBroker } from '../ws-broker.js';
 import {
   DESKTOP_STREAM_HELPER_SOURCE,
@@ -51,24 +54,15 @@ const KIND_H264_DELTA = 2;
 /** A frame larger than this is a broken helper, not a screen. */
 const MAX_FRAME_BYTES = 4 * 1024 * 1024;
 const DESKTOP_STREAM_KEEPALIVE_MS = 45_000;
-/**
- * Low on purpose: the agent acts through the accessibility tree, so the screen
- * changes in steps (one per action), not as motion worth 15 fps.
- */
-const DESKTOP_STREAM_FPS = 5;
-const DESKTOP_STREAM_WIDTH = 1280;
-/** The video's bitrate ceiling; a still screen uses far less. */
-const VIDEO_MAX_KBPS = 2500;
 /** A keyframe this often: how long a browser that joined late or lost a frame waits. */
 const VIDEO_KEYFRAME_SECONDS = 2;
-const JPEG_FPS = 4;
-const JPEG_WIDTH = 960;
-const JPEG_QUALITY = 50;
 
 /** What a `start` asks for. */
 export interface DesktopStreamStartOptions {
   /** The panel's browser decodes H.264 (WebCodecs). False asks for JPEG frames. */
   video?: boolean;
+  /** Frame rate, size and bitrate (`stream-profiles.ts`). Another level restarts the stream. */
+  quality?: StreamQuality;
   /** The whole screen (default) or one window the user picks. Another source restarts the stream. */
   source?: DesktopStreamSource;
   /**
@@ -226,6 +220,7 @@ interface Stream {
   seq: number;
   /** Whether the helper may encode video (false: JPEG frames only). */
   video: boolean;
+  quality: StreamQuality;
   source: DesktopStreamSource;
   /** The app whose window a `window` stream follows; absent for a window the user picked. */
   app?: string;
@@ -284,6 +279,7 @@ function forgetToken(path: string): void {
 /** What a `start` asks for, with its defaults applied. */
 interface WantedStream {
   video: boolean;
+  quality: StreamQuality;
   source: DesktopStreamSource;
   pick: boolean;
   app?: string;
@@ -292,9 +288,12 @@ interface WantedStream {
 /** A `start`'s options with their defaults: `pick` and `app` only mean something for a window. */
 function wantedStream(options: DesktopStreamStartOptions): WantedStream {
   const source = options.source ?? 'screen';
-  if (source !== 'window') return { video: options.video !== false, source, pick: false };
+  const video = options.video !== false;
+  const quality = options.quality ?? DEFAULT_STREAM_QUALITY;
+  if (source !== 'window') return { video, quality, source, pick: false };
   return {
-    video: options.video !== false,
+    video,
+    quality,
     source,
     pick: options.pick === true,
     app: options.app?.trim() || undefined,
@@ -312,6 +311,7 @@ function restartReason(stream: Stream, wanted: WantedStream): string | null {
   // A browser that cannot decode video joined: restart as JPEG frames, which
   // every browser shows. It never switches back while it runs.
   if (stream.video && !wanted.video) return 'Restarting for a browser without video decoding.';
+  if (stream.quality !== wanted.quality) return 'Changing the picture quality.';
   if (stream.source !== wanted.source) {
     return wanted.source === 'window'
       ? 'Switching to one window.'
@@ -357,10 +357,11 @@ export class DesktopStreamManager {
    * the call: `unavailable` (with a reason) when this runner has no screen.
    */
   start(userId: string, options: DesktopStreamStartOptions = {}): DesktopStreamStartResult {
-    const { video, source, pick, app } = wantedStream(options);
+    const { video, quality, source, pick, app } = wantedStream(options);
+    const profile = DESKTOP_STREAM_PROFILES[quality];
     const existing = this.streams.get(userId);
     if (existing && existing.state !== 'stopped') {
-      const restart = restartReason(existing, { video, source, pick, app });
+      const restart = restartReason(existing, { video, quality, source, pick, app });
       if (!restart) {
         existing.renewedAt = Date.now();
         return { state: existing.state };
@@ -388,6 +389,7 @@ export class DesktopStreamManager {
       state: 'starting',
       seq: 0,
       video,
+      quality,
       source,
       app,
       renewedAt: Date.now(),
@@ -410,19 +412,19 @@ export class DesktopStreamManager {
         '--codec',
         video ? 'auto' : 'jpeg',
         '--fps',
-        String(DESKTOP_STREAM_FPS),
+        String(profile.video.fps),
         '--width',
-        String(DESKTOP_STREAM_WIDTH),
+        String(profile.video.width),
         '--max-kbps',
-        String(VIDEO_MAX_KBPS),
+        String(profile.video.maxKbps),
         '--keyframe-seconds',
         String(VIDEO_KEYFRAME_SECONDS),
         '--jpeg-fps',
-        String(JPEG_FPS),
+        String(profile.jpeg.fps),
         '--jpeg-width',
-        String(JPEG_WIDTH),
+        String(profile.jpeg.width),
         '--quality',
-        String(JPEG_QUALITY),
+        String(profile.jpeg.quality),
       ]);
     } catch (error) {
       const reason = `python3 could not start: ${error instanceof Error ? error.message : String(error)}`;
@@ -451,9 +453,9 @@ export class DesktopStreamManager {
     metric('desktop_stream.starts', 1, {
       unit: '1',
       type: 'sum',
-      attributes: { backend, codec: video ? 'auto' : 'jpeg', source },
+      attributes: { backend, codec: video ? 'auto' : 'jpeg', source, quality },
     });
-    log.info('Desktop stream started', { namespace: NS, userId, backend, video, source });
+    log.info('Desktop stream started', { namespace: NS, userId, backend, video, source, quality });
     return { state: 'starting' };
   }
 

@@ -1,8 +1,9 @@
-import type { BrowserStreamQuality } from '@funny/shared';
+import type { StreamQuality } from '@funny/shared/stream-quality';
 import { useEffect, useRef } from 'react';
 
 import { browserSessionClient } from '@/lib/browser-session-client';
 import { useBrowserPanelStore } from '@/stores/browser-panel-store';
+import { useStreamQuality } from '@/stores/stream-quality-store';
 
 /** Wait this long after the panel stops resizing before telling the runner. */
 const RESIZE_SETTLE_MS = 300;
@@ -25,7 +26,7 @@ export function displaySizeOf(
  */
 export function useStreamSettings(canvasRef: React.RefObject<HTMLCanvasElement | null>) {
   const sessionId = useBrowserPanelStore((s) => s.sessionId);
-  const quality = useBrowserPanelStore((s) => s.streamQuality);
+  const quality = useStreamQuality('browser');
   const lastSent = useRef<string | null>(null);
 
   useEffect(() => {
@@ -33,7 +34,7 @@ export function useStreamSettings(canvasRef: React.RefObject<HTMLCanvasElement |
     if (!sessionId || !canvas) return;
     lastSent.current = null;
 
-    const send = (q: BrowserStreamQuality) => {
+    const send = (q: StreamQuality) => {
       const size = displaySizeOf(canvas.getBoundingClientRect(), window.devicePixelRatio || 1);
       if (!size) return;
       const key = `${q}:${size.width}x${size.height}`;

@@ -135,6 +135,11 @@ shutdownManager.register('desktop-stream', async () => {
   const { desktopStream } = await import('./services/desktop-automation/desktop-stream.js');
   desktopStream.stopAll();
 });
+// Stop the recorders the Device panel's live video started on devices.
+shutdownManager.register('device-stream', async () => {
+  const { deviceStream } = await import('./services/device-automation/device-stream.js');
+  deviceStream.stopAll();
+});
 // Take the agent's cursor overlays off the user's screen.
 shutdownManager.register('desktop-sessions', async () => {
   const { desktopOverlays } = await import('./services/desktop-automation/desktop-overlay.js');

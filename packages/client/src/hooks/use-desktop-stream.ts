@@ -1,11 +1,13 @@
 import type { DesktopStreamSource } from '@funny/shared';
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 
 import { useProfile } from '@/data/profile/hooks';
 import { systemApi } from '@/lib/api/system';
 import { createClientLogger } from '@/lib/client-logger';
-import { canDecodeDesktopVideo, desktopStreamVideo } from '@/lib/realtime/desktop-stream-video';
+import { desktopStreamVideo } from '@/lib/realtime/desktop-stream-frames';
+import { canDecodeStreamVideo } from '@/lib/realtime/stream-video';
 import { useDesktopPanelStore } from '@/stores/desktop-panel-store';
+import { useStreamQuality, useStreamQualityStore } from '@/stores/stream-quality-store';
 
 const log = createClientLogger('desktop-stream');
 
@@ -26,12 +28,13 @@ export interface DesktopStreamControl {
 /** Under the runner's 45 s keepalive, so a live stream never lapses while the panel is open. */
 const RENEW_MS = 15_000;
 
-/** Start or renew the stream with the source the panel shows now; `pick` asks for the window again. */
+/** Start or renew the stream with the source and quality the panel shows now; `pick` asks for the window again. */
 function requestStream(pick = false): void {
   const { streamSource: source, streamApp } = useDesktopPanelStore.getState();
   const app = source === 'window' && streamApp ? streamApp : undefined;
+  const quality = useStreamQualityStore.getState().quality.desktop;
   void systemApi
-    .desktopStream('start', { video: canDecodeDesktopVideo(), source, pick, app })
+    .desktopStream('start', { video: canDecodeStreamVideo(), quality, source, pick, app })
     .match(
       (answer) => {
         if (answer.state === 'unavailable') {
@@ -58,10 +61,19 @@ export function useDesktopStream(): DesktopStreamControl {
   const app = useDesktopPanelStore((state) => state.streamApp);
   const active = allowed && !paused;
 
+  const quality = useStreamQuality('desktop');
   // The agent moved to another app: a running live view follows its window.
   useEffect(() => {
     if (active && app) requestStream();
   }, [active, app]);
+
+  // Another quality: the runner restarts a running stream with it.
+  const sentQuality = useRef(quality);
+  useEffect(() => {
+    const changed = sentQuality.current !== quality;
+    sentQuality.current = quality;
+    if (active && changed) requestStream();
+  }, [active, quality]);
 
   useEffect(() => {
     if (!active) return;

@@ -19,7 +19,7 @@ import { create } from 'zustand';
  *
  * Also the live stream of the user's screen (one per user, not per thread):
  * its state and, for a video stream, the decoded size (the decoder draws on
- * the panel's canvas, desktop-stream-video.ts), or for a JPEG stream its
+ * the panel's canvas, stream-video.ts), or for a JPEG stream its
  * latest frame, as an object URL this store owns (it revokes the previous
  * one when a newer frame arrives).
  */

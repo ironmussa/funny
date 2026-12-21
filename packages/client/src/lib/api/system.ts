@@ -4,6 +4,7 @@ import type {
   DesktopStreamState,
   ExternalClaudeSession,
   ExternalClaudeTranscript,
+  StreamQuality,
   Thread,
 } from '@funny/shared';
 import type { AdvertisedProvider } from '@funny/shared/runner-protocol';
@@ -132,7 +133,13 @@ export const systemApi = {
    */
   desktopStream: (
     action: 'start' | 'stop',
-    options: { video?: boolean; source?: DesktopStreamSource; pick?: boolean; app?: string } = {},
+    options: {
+      video?: boolean;
+      quality?: StreamQuality;
+      source?: DesktopStreamSource;
+      pick?: boolean;
+      app?: string;
+    } = {},
   ) =>
     request<{ state: DesktopStreamState; reason?: string }>('/desktop/stream', {
       method: 'POST',

@@ -7,16 +7,18 @@
  * the pixels. `auto` sizes the frame to the panel on screen instead. Clicks are
  * unaffected: the panel maps them through the viewport size, not the frame's.
  */
-import type { BrowserStreamQuality, WSBrowserSessionInputData } from '@funny/shared';
+import type { StreamQuality, WSBrowserSessionInputData } from '@funny/shared';
+import { parseStreamQuality } from '@funny/shared/stream-quality';
 
 import { log } from '../../lib/logger.js';
+import { BROWSER_STREAM_PROFILES } from '../stream-profiles.js';
 import type { BrowserSession } from './session-record.js';
 
 /** The browser session log namespace (NS in session-record.ts, which imports this module). */
 const NS = 'browser-session';
 
 export interface StreamSettings {
-  quality: BrowserStreamQuality;
+  quality: StreamQuality;
   /** The panel's canvas size on screen in device pixels; null until it reports one. */
   display: { width: number; height: number } | null;
 }
@@ -39,9 +41,6 @@ const WIDTH_STEP = 160;
 const MIN_WIDTH = 320;
 const MAX_DISPLAY = 16_384;
 
-const JPEG_QUALITY: Record<BrowserStreamQuality, number> = { auto: 60, high: 80, saver: 40 };
-const QUALITIES = new Set<string>(Object.keys(JPEG_QUALITY));
-
 /** The screencast for these settings, the session's viewport and whether it records. */
 export function planScreencast(
   settings: StreamSettings,
@@ -49,21 +48,21 @@ export function planScreencast(
   recording: boolean,
 ): ScreencastPlan {
   // A recording keeps one sharp frame size from start to end, whatever the panel shows.
-  const quality: BrowserStreamQuality = recording ? 'high' : settings.quality;
+  const profile = BROWSER_STREAM_PROFILES[recording ? 'high' : settings.quality];
   const full = {
     maxWidth: viewport.width,
     maxHeight: viewport.height,
-    quality: JPEG_QUALITY[quality],
+    quality: profile.jpegQuality,
     everyNthFrame: 1,
   };
-  if (quality === 'high' || !settings.display) return full;
+  if (profile.size === 'viewport' || !settings.display) return full;
 
   const fit = Math.min(
     1,
     settings.display.width / viewport.width,
     settings.display.height / viewport.height,
   );
-  const scale = quality === 'saver' ? fit / 2 : fit;
+  const scale = profile.size === 'half-panel' ? fit / 2 : fit;
   const width = Math.min(
     viewport.width,
     Math.max(MIN_WIDTH, Math.ceil((viewport.width * scale) / WIDTH_STEP) * WIDTH_STEP),
@@ -72,8 +71,8 @@ export function planScreencast(
     maxWidth: width,
     // The same aspect as the viewport: CDP fits the frame inside both bounds.
     maxHeight: Math.ceil((viewport.height * width) / viewport.width),
-    quality: JPEG_QUALITY[quality],
-    everyNthFrame: quality === 'saver' ? 2 : 1,
+    quality: profile.jpegQuality,
+    everyNthFrame: profile.everyNthFrame,
   };
 }
 
@@ -95,13 +94,14 @@ function displaySize(n: number | undefined): n is number {
 export function panelStreamSettings(
   input: Pick<WSBrowserSessionInputData, 'streamQuality' | 'displayWidth' | 'displayHeight'>,
 ): StreamSettings | null {
-  const { streamQuality, displayWidth, displayHeight } = input;
-  if (streamQuality === undefined || !QUALITIES.has(streamQuality)) return null;
+  const { displayWidth, displayHeight } = input;
+  const quality = parseStreamQuality(input.streamQuality);
+  if (!quality) return null;
   if (displayWidth === undefined && displayHeight === undefined) {
-    return { quality: streamQuality, display: null };
+    return { quality, display: null };
   }
   if (!displaySize(displayWidth) || !displaySize(displayHeight)) return null;
-  return { quality: streamQuality, display: { width: displayWidth, height: displayHeight } };
+  return { quality, display: { width: displayWidth, height: displayHeight } };
 }
 
 /** The screencast a new CDP client for the session starts with (a popup switch re-attaches). */

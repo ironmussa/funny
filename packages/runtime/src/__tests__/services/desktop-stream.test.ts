@@ -208,6 +208,20 @@ describe('desktop stream', () => {
     expect(helpers).toHaveLength(2);
   });
 
+  test('the quality decides the frame rate, size and bitrate, and another one restarts the stream', () => {
+    manager.start('u1');
+    expect(helpers[0]!.args.join(' ')).toContain('--fps 5 --width 1280 --max-kbps 2500');
+    manager.start('u1', { quality: 'high' });
+    expect(helpers).toHaveLength(2);
+    expect(helpers[0]!.killed()).toBe(true);
+    const high = helpers[1]!.args.join(' ');
+    expect(high).toContain('--fps 30 --width 1920 --max-kbps 8000');
+    expect(high).toContain('--jpeg-fps 10 --jpeg-width 1280 --quality 70');
+    // The same quality again is a renewal.
+    manager.start('u1', { quality: 'high' });
+    expect(helpers).toHaveLength(2);
+  });
+
   test('one window: its own restore token, and another source restarts the stream', () => {
     manager.start('u1', { source: 'window' });
     expect(helpers[0]!.args.join(' ')).toContain('--source window');

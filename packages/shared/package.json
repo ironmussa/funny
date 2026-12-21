@@ -88,8 +88,11 @@
     "./role-inputs": "./src/role-inputs.ts",
     "./tool-output": "./src/tool-output.ts",
     "./tool-policy": "./src/tool-policy.ts",
+    "./stream-quality": "./src/stream-quality.ts",
     "./job-kinds": "./src/job-kinds.ts",
-    "./worktree-state": "./src/worktree-state.ts"
+    "./worktree-state": "./src/worktree-state.ts",
+    "./device-touch": "./src/device-touch.ts",
+    "./emulator-controls": "./src/emulator-controls.ts"
   },
   "scripts": {
     "test": "bun test"

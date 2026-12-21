@@ -1,8 +1,6 @@
-import type { BrowserStreamQuality } from '@funny/shared';
 import {
   Bot,
   Check,
-  Gauge,
   Hand,
   MessageSquareWarning,
   Monitor,
@@ -15,6 +13,7 @@ import {
 } from 'lucide-react';
 import { useState } from 'react';
 
+import { StreamQualityMenu } from '@/components/StreamQualityMenu';
 import { Button } from '@/components/ui/button';
 import { FIELD_SIZE } from '@/components/ui/control-size';
 import {
@@ -206,7 +205,16 @@ function SessionActions() {
     <div className="flex items-center">
       <BrowserDownloadsMenu sessionId={sessionId} />
       <ViewportMenu native={native} />
-      {!native && <StreamQualityMenu />}
+      {!native && (
+        <StreamQualityMenu
+          source="browser"
+          testIdPrefix="browser-panel"
+          hints={BROWSER_QUALITY_HINTS}
+          variant="muted"
+          size="icon-sm"
+          iconClassName="icon-base"
+        />
+      )}
       <Tooltip>
         <TooltipTrigger asChild>
           <Button
@@ -359,70 +367,13 @@ function ViewportMenu({ native }: { native: boolean }) {
   );
 }
 
-/** Image quality menu: how sharp the streamed frames are, apart from the page size. */
-function StreamQualityMenu() {
-  const streamQuality = useBrowserPanelStore((s) => s.streamQuality);
-  const menu = useTooltipMenu();
-  const current = STREAM_QUALITY_OPTIONS.find((o) => o.quality === streamQuality);
-  return (
-    <DropdownMenu {...menu.menuProps}>
-      <Tooltip {...menu.tooltipProps}>
-        <TooltipTrigger asChild>
-          <DropdownMenuTrigger asChild>
-            <Button
-              variant="muted"
-              size="icon-sm"
-              aria-label="Image quality"
-              data-testid="browser-panel-stream-quality-menu"
-            >
-              <Gauge className="icon-base" />
-            </Button>
-          </DropdownMenuTrigger>
-        </TooltipTrigger>
-        <TooltipContent side="top">
-          Image quality{current ? `: ${current.name}` : ''}
-        </TooltipContent>
-      </Tooltip>
-      <DropdownMenuContent align="start" size="xs" {...menu.contentProps}>
-        <DropdownMenuLabel size="xs">Image quality</DropdownMenuLabel>
-        <StreamQualityItems />
-      </DropdownMenuContent>
-    </DropdownMenu>
-  );
-}
-
-const STREAM_QUALITY_OPTIONS: { quality: BrowserStreamQuality; name: string; hint: string }[] = [
-  { quality: 'auto', name: 'Auto', hint: 'Panel size' },
-  { quality: 'high', name: 'High', hint: 'Full viewport' },
-  { quality: 'saver', name: 'Data saver', hint: 'Half size' },
-];
-
 /**
- * How sharp the frames are, apart from the page size above: Auto sends them at
- * the panel's size on screen, High at the full viewport, Data saver at half the
- * panel size. A recording by the agent always streams at High.
+ * What each image quality means for the page's frames, apart from the page
+ * size: Auto sends them at the panel's size on screen, High at the full
+ * viewport, Data saver at half the panel size. A recording by the agent always
+ * streams at High.
  */
-function StreamQualityItems() {
-  const streamQuality = useBrowserPanelStore((s) => s.streamQuality);
-  const setStreamQuality = useBrowserPanelStore((s) => s.setStreamQuality);
-  return STREAM_QUALITY_OPTIONS.map(({ quality, name, hint }) => {
-    const selected = quality === streamQuality;
-    return (
-      <DropdownMenuItem
-        key={quality}
-        size="xs"
-        onClick={() => setStreamQuality(quality)}
-        aria-checked={selected}
-        role="menuitemradio"
-        data-testid={`browser-panel-stream-quality-${quality}`}
-      >
-        <Check className={cn(!selected && 'invisible')} />
-        <span className="flex-1">{name}</span>
-        <span className="text-muted-foreground ml-4">{hint}</span>
-      </DropdownMenuItem>
-    );
-  });
-}
+const BROWSER_QUALITY_HINTS = { auto: 'Panel size', high: 'Full viewport', saver: 'Half size' };
 
 function BrowserDialogPrompt({
   dialog,

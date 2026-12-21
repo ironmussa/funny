@@ -1,4 +1,5 @@
 {
+  "$schema": "https://raw.githubusercontent.com/ironmussa/funny/master/packages/shared/funny.schema.json",
   "envFiles": ["packages/runtime/.env", "packages/client/.env"],
   "portGroups": [
     {
@@ -13,7 +14,7 @@
     }
   ],
   "postCreate": [
-    "bun install",
+    "bun install --frozen-lockfile",
     "cp -n \"$(git rev-parse --path-format=absolute --git-common-dir)/../packages/native-git/\"*.node packages/native-git/ 2>/dev/null || cp -n /opt/funny/packages/native-git/*.node packages/native-git/ 2>/dev/null || true"
   ]
 }

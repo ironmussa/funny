@@ -1,12 +1,12 @@
 import { beforeEach, describe, expect, test } from 'bun:test';
 
 import {
-  createDesktopStreamVideo,
+  createStreamVideo,
   type DecodedFrame,
-  type DesktopStreamVideo,
+  type StreamVideo,
   type FrameDecoder,
   h264CodecString,
-} from '@/lib/realtime/desktop-stream-video';
+} from '@/lib/realtime/stream-video';
 
 /** An Annex B keyframe: a sequence parameter set (constrained baseline, level 3.2). */
 const KEY = new Uint8Array([0, 0, 0, 1, 0x67, 0x42, 0xc0, 0x20, 0xaa]);
@@ -26,11 +26,12 @@ interface FakeDecoder extends FrameDecoder {
   fail(): void;
 }
 
-describe('desktop stream video', () => {
+describe('stream video', () => {
   let decoders: FakeDecoder[];
   let sizes: Array<{ width: number; height: number }>;
   let drawn: FakeFrame[];
-  let video: DesktopStreamVideo;
+  let video: StreamVideo;
+  let keysNeeded: number;
 
   const frame = (seq: number, key: boolean) => ({
     seq,
@@ -46,7 +47,8 @@ describe('desktop stream video', () => {
     decoders = [];
     sizes = [];
     drawn = [];
-    video = createDesktopStreamVideo<FakeFrame>({
+    keysNeeded = 0;
+    video = createStreamVideo<FakeFrame>({
       createDecoder: (onFrame, onError) => {
         const decoder: FakeDecoder = {
           state: 'unconfigured',
@@ -75,7 +77,21 @@ describe('desktop stream video', () => {
       },
       draw: (_canvas, decoded) => void drawn.push(decoded),
       onSize: (size) => void sizes.push(size),
+      onKeyNeeded: () => void (keysNeeded += 1),
     });
+  });
+
+  test('says when a frame was dropped for want of a keyframe', () => {
+    video.push(frame(1, true));
+    video.push(frame(2, false));
+    expect(keysNeeded).toBe(0);
+    // A gap: the frames after it wait for a keyframe.
+    video.push(frame(4, false));
+    video.push(frame(5, false));
+    expect(keysNeeded).toBe(2);
+    video.push(frame(6, true));
+    video.push(frame(7, false));
+    expect(keysNeeded).toBe(2);
   });
 
   test('reads the codec string from the keyframe’s parameter set', () => {

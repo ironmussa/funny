@@ -9,6 +9,12 @@ describe('isRunnerUserEventType', () => {
     expect(isRunnerUserEventType('activity:progress')).toBe(true);
   });
 
+  test('allows the live device video and its state', () => {
+    expect(isRunnerUserEventType('device-session:stream')).toBe(true);
+    expect(isRunnerUserEventType('device-session:stream-state')).toBe(true);
+    expect(isRunnerUserEventType('device-session:input')).toBe(false);
+  });
+
   test('refuses thread events, which must be scoped to a thread', () => {
     expect(isRunnerUserEventType('agent:message')).toBe(false);
     expect(isRunnerUserEventType('thread:updated')).toBe(false);

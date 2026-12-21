@@ -26,12 +26,32 @@ describe('updateConfig (worktree-setup-queue)', () => {
       setup: { concurrency: 3, queues: { install: 1 } },
     });
     const config = getConfig(dir);
-    updateConfig(dir, {
-      postCreate: [...(config.postCreate ?? []), 'bun run codegen'],
-    });
+    expect(
+      updateConfig(dir, {
+        postCreate: [...(config.postCreate ?? []), 'bun run codegen'],
+      }).isOk(),
+    ).toBe(true);
     expect(JSON.parse(readFileSync(join(dir, '.funny.json'), 'utf8'))).toEqual({
       postCreate: [{ cmd: 'bun install', queue: 'install' }, 'bun run codegen'],
       setup: { concurrency: 3, queues: { install: 1 } },
     });
+  });
+});
+
+describe('updateConfig on a file funny cannot read', () => {
+  test('refuses with its errors and leaves the file as it was', () => {
+    // Regression: the invalid file was read as {} and replaced, erasing every
+    // field the settings form does not show.
+    const dir = mkdtempSync(join(tmpdir(), 'funny-config-'));
+    dirs.push(dir);
+    const raw = JSON.stringify({ postCreate: ['bun install', 3], automations: [{ name: 'x' }] });
+    writeFileSync(join(dir, '.funny.json'), raw);
+
+    const result = updateConfig(dir, { envFiles: ['.env'] });
+
+    expect(result.isErr()).toBe(true);
+    expect(result._unsafeUnwrapErr().type).toBe('CONFLICT');
+    expect(result._unsafeUnwrapErr().message).toContain('postCreate[1]');
+    expect(readFileSync(join(dir, '.funny.json'), 'utf8')).toBe(raw);
   });
 });

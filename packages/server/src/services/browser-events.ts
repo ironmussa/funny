@@ -38,6 +38,7 @@ import {
   isSymbol,
 } from '../lib/value-guards.js';
 import { desktopStreamPublication } from './desktop-stream-frames.js';
+import { deviceStreamPublication } from './device-stream-frames.js';
 import type {
   BrowserDeliveryClass,
   BrowserEvent,
@@ -97,6 +98,11 @@ export function relayToUser(userId: string, event: BrowserEvent): void {
   if (event.type === 'desktop-session:stream') {
     // A JPEG's bytes never travel in the event (a reference does); video frames do.
     const frame = desktopStreamPublication(userId, event);
+    if (frame) browserEvents?.toUser(userId, frame);
+    return;
+  }
+  if (event.type === 'device-session:stream') {
+    const frame = deviceStreamPublication(event);
     if (frame) browserEvents?.toUser(userId, frame);
     return;
   }

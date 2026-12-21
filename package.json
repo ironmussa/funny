@@ -120,6 +120,8 @@
     "fitness:runner-transport:test": "bun scripts/fitness/check-runner-transport.ts --self-test",
     "fitness:circular": "bun scripts/fitness/check-circular.ts",
     "fitness:size": "bun scripts/fitness/check-file-size.ts",
+    "check:funny-config": "bun scripts/check-funny-config.ts",
+    "funny-config:schema": "bun scripts/generate-funny-config-schema.ts",
     "fitness:growth": "bun scripts/fitness/check-file-growth.ts",
     "fitness:boundary-validation": "bun scripts/fitness/check-boundary-validation.ts",
     "fitness:boundary-validation:refresh": "bun scripts/fitness/check-boundary-validation.ts --refresh",

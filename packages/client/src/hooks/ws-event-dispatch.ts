@@ -24,8 +24,8 @@ import { getThreadsData } from '@/data/threads/store';
 import { validateContainerUrl } from '@/lib/api';
 import { createClientLogger } from '@/lib/client-logger';
 import type { BrowserSessionRealtimeEvent } from '@/lib/realtime/browser-session-v1-events';
-import { pushDesktopStreamFrame } from '@/lib/realtime/desktop-stream-frames';
-import { desktopStreamVideo } from '@/lib/realtime/desktop-stream-video';
+import { desktopStreamVideo, pushDesktopStreamFrame } from '@/lib/realtime/desktop-stream-frames';
+import { applyDeviceStreamState, pushDeviceStreamFrame } from '@/lib/realtime/device-stream';
 import { metric, startSpan } from '@/lib/telemetry';
 import { openThreadId } from '@/lib/thread-context-source';
 import { clientComposition } from '@/platform/client-composition';
@@ -672,6 +672,8 @@ const WEB_EVENT_HANDLERS: Record<WebEventType, WebEventHandler> = {
     useDesktopPanelStore.getState().applyStreamState(data.state, data.reason);
     if (data.state === 'stopped' || data.state === 'unavailable') desktopStreamVideo.reset();
   },
+  'device-session:stream': (_threadId, data) => pushDeviceStreamFrame(data),
+  'device-session:stream-state': (_threadId, data) => applyDeviceStreamState(data),
   'activity:updated': (_threadId, data) => {
     const outcome = applyActivityUpdated(data);
     if (outcome?.becameFailed) notifyActivityFailed(outcome.activity);
@@ -781,6 +783,8 @@ const ALL_EVENT_TYPES = [
   'desktop-session:frame',
   'desktop-session:stream',
   'desktop-session:stream-state',
+  'device-session:stream',
+  'device-session:stream-state',
   'activity:updated',
   'activity:removed',
   'activity:progress',

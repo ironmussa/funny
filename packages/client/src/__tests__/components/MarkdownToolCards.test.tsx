@@ -36,7 +36,7 @@ describe('Markdown tool card previews', () => {
       <ReadFileCard parsed={{ file_path: 'docs/guide.mdx' }} output={'   1→# Guide\n   2→Body'} />,
     );
 
-    fireEvent.click(screen.getByText('Read File').closest('button')!);
+    fireEvent.click(screen.getByRole('button', { name: /Read File/ }));
 
     const toggle = screen.getByTestId('read-file-toggle-markdown');
     expect(toggle).toHaveAttribute('aria-label', 'View source');

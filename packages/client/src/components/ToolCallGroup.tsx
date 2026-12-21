@@ -1,5 +1,5 @@
 import type { JsonObject } from '@funny/shared/json';
-import { ChevronRight, Wrench, ListTodo, Bot } from 'lucide-react';
+import { ChevronRight } from 'lucide-react';
 import { useState, memo, type ReactNode } from 'react';
 import { useTranslation } from 'react-i18next';
 
@@ -50,15 +50,6 @@ function toolCallGroupAreEqual(prev: ToolCallGroupProps, next: ToolCallGroupProp
     if (prev.calls[i] !== next.calls[i]) return false;
   }
   return true;
-}
-
-/** The group's header icon, by the tool's kind. A component, not a lookup in
- * render: React Compiler refuses a component picked during render. */
-function GroupIcon({ name }: { name: string }) {
-  const className = 'icon-xs text-muted-foreground shrink-0';
-  if (isTodoToolName(name)) return <ListTodo className={className} />;
-  if (name === 'Task' || name === 'Agent') return <Bot className={className} />;
-  return <Wrench className={className} />;
 }
 
 /**
@@ -115,10 +106,6 @@ export const ToolCallGroup = memo(function ToolCallGroup({
         className="hover:bg-accent/30 w-full overflow-hidden rounded-md px-3 py-1.5 text-left text-xs"
       >
         <div className="flex items-center gap-2">
-          <ChevronRight
-            className={cn('icon-xs shrink-0 text-muted-foreground', expanded && 'rotate-90')}
-          />
-          <GroupIcon name={name} />
           <span className="text-foreground shrink-0 font-mono font-medium">{label}</span>
           <span className="bg-muted-foreground/20 text-muted-foreground inline-flex items-center justify-center rounded-full px-1.5 text-xs leading-4 font-medium">
             ×{calls.length}
@@ -133,17 +120,22 @@ export const ToolCallGroup = memo(function ToolCallGroup({
               </span>
             </WithTooltip>
           )}
-          {displayTime && (
-            <WithTooltip label={expanded ? t('tools.groupTotalTime') : undefined}>
-              <span
-                data-testid="tool-call-group-time"
-                className="text-muted-foreground text-2xs ml-auto shrink-0 tabular-nums"
-              >
-                {displayTime}
-              </span>
-            </WithTooltip>
-          )}
-          {running && <Spinner data-testid="tool-call-group-running" size="xs" tone="muted" />}
+          <span className="ml-auto flex shrink-0 items-center gap-2">
+            {displayTime && (
+              <WithTooltip label={expanded ? t('tools.groupTotalTime') : undefined}>
+                <span
+                  data-testid="tool-call-group-time"
+                  className="text-muted-foreground text-2xs shrink-0 tabular-nums"
+                >
+                  {displayTime}
+                </span>
+              </WithTooltip>
+            )}
+            {running && <Spinner data-testid="tool-call-group-running" size="xs" tone="muted" />}
+            <ChevronRight
+              className={cn('icon-xs shrink-0 text-muted-foreground', expanded && 'rotate-90')}
+            />
+          </span>
         </div>
       </button>
       {expanded && renderCall && (

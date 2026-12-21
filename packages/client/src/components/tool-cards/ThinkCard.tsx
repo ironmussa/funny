@@ -1,5 +1,5 @@
 import type { JsonObject } from '@funny/shared/json';
-import { Brain, ChevronRight } from 'lucide-react';
+import { ChevronRight } from 'lucide-react';
 import { Suspense, lazy, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 
@@ -62,10 +62,6 @@ export function ThinkCard({
         onClick={() => setExpanded((prev) => !prev)}
         className="hover:bg-accent/30 flex w-full items-center gap-2 overflow-hidden rounded-md px-3 py-1.5 text-left text-xs"
       >
-        <ChevronRight
-          className={cn('icon-xs text-muted-foreground shrink-0', expanded && 'rotate-90')}
-        />
-        {!hideLabel && <Brain className="icon-xs text-muted-foreground shrink-0" />}
         {!hideLabel && (
           <span className="text-foreground shrink-0 font-mono font-medium">
             {t('tools.thinking')}
@@ -79,11 +75,16 @@ export function ThinkCard({
             {preview}
           </span>
         )}
-        {displayTime && (
-          <span className="text-muted-foreground text-2xs ml-auto shrink-0 tabular-nums">
-            {displayTime}
-          </span>
-        )}
+        <span className="ml-auto flex shrink-0 items-center gap-2">
+          {displayTime && (
+            <span className="text-muted-foreground text-2xs shrink-0 tabular-nums">
+              {displayTime}
+            </span>
+          )}
+          <ChevronRight
+            className={cn('icon-xs text-muted-foreground shrink-0', expanded && 'rotate-90')}
+          />
+        </span>
       </button>
       {expanded && (
         <ToolContentArea viewportProps={{ className: 'max-h-[50vh] scroll-fade-none' }}>

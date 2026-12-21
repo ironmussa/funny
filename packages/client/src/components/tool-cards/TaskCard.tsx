@@ -1,5 +1,5 @@
 import type { JsonObject } from '@funny/shared/json';
-import { ChevronRight, Bot } from 'lucide-react';
+import { ChevronRight } from 'lucide-react';
 import { Suspense, lazy, useState, useMemo, memo, type ReactNode } from 'react';
 import { useTranslation } from 'react-i18next';
 
@@ -208,10 +208,6 @@ function TaskCardHeader({
       onClick={onToggle}
       className="hover:bg-accent/30 flex w-full items-center gap-2 overflow-hidden rounded-md px-3 py-1.5 text-left text-xs"
     >
-      <ChevronRight
-        className={cn('icon-xs shrink-0 text-muted-foreground', expanded && 'rotate-90')}
-      />
-      <Bot className="icon-xs text-muted-foreground shrink-0" />
       {!hideLabel && (
         <span className="text-foreground shrink-0 font-mono font-medium">
           {t('tools.subagent')}
@@ -225,12 +221,17 @@ function TaskCardHeader({
           {childCount} tool calls
         </span>
       )}
-      {displayTime && (
-        <span className="text-muted-foreground text-2xs ml-auto shrink-0 tabular-nums">
-          {displayTime}
-        </span>
-      )}
-      {spinning && <Spinner size="xs" tone="muted" />}
+      <span className="ml-auto flex shrink-0 items-center gap-2">
+        {displayTime && (
+          <span className="text-muted-foreground text-2xs shrink-0 tabular-nums">
+            {displayTime}
+          </span>
+        )}
+        {spinning && <Spinner size="xs" tone="muted" />}
+        <ChevronRight
+          className={cn('icon-xs shrink-0 text-muted-foreground', expanded && 'rotate-90')}
+        />
+      </span>
     </button>
   );
 }

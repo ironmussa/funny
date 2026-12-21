@@ -20,7 +20,7 @@ describe('ReadFileCard', () => {
     expect(screen.queryByText(/unknown/i)).not.toBeInTheDocument();
     expect(screen.queryByTestId('read-file-open-link')).not.toBeInTheDocument();
 
-    fireEvent.click(screen.getByText('Read File').closest('button')!);
+    fireEvent.click(screen.getByRole('button', { name: /Read File/ }));
 
     expect(screen.getAllByText('path unavailable')).toHaveLength(2);
     expect(screen.queryByText(/unknown/i)).not.toBeInTheDocument();
@@ -41,7 +41,7 @@ describe('ReadFileCard', () => {
     expect(screen.getByTestId('read-file-open-link')).toBeInTheDocument();
     expect(screen.queryByTestId('read-file-path-unavailable')).not.toBeInTheDocument();
 
-    fireEvent.click(screen.getByText('Read File').closest('button')!);
+    fireEvent.click(screen.getByRole('button', { name: /Read File/ }));
 
     expect(screen.getByText('answer.ts')).toBeInTheDocument();
     expect(screen.getByText('ts')).toBeInTheDocument();

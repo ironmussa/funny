@@ -132,7 +132,7 @@ describe('Subagent tool calls', () => {
   });
 
   test.each(['Task', 'Agent'])(
-    '%s keeps agent icons in groups and cards with hidden labels',
+    '%s renders groups and cards without leading tool icons and with right-side chevrons',
     async (name) => {
       const call = { id: 'agent', name, input: { description: 'Inspect dependencies' } };
       renderWithProviders(
@@ -143,12 +143,13 @@ describe('Subagent tool calls', () => {
         />,
       );
       const group = screen.getByRole('button', { name: /Subagent/ });
-      expect(group.querySelector('.lucide-bot')).toBeInTheDocument();
+      expect(group.querySelector('.lucide-bot')).not.toBeInTheDocument();
+      expect(group.querySelector('.lucide-chevron-right')).toBeInTheDocument();
       fireEvent.click(group);
       const card = screen.getByTestId('task-card');
-      expect(
-        within(card).getByTestId('task-card-toggle').querySelector('.lucide-bot'),
-      ).toBeInTheDocument();
+      const toggle = within(card).getByTestId('task-card-toggle');
+      expect(toggle.querySelector('.lucide-bot')).not.toBeInTheDocument();
+      expect(toggle.querySelector('.lucide-chevron-right')).toBeInTheDocument();
       await flushAsyncUpdates();
     },
   );

@@ -1,5 +1,5 @@
 import type { JsonObject } from '@funny/shared/json';
-import { ChevronRight, FileText } from 'lucide-react';
+import { ChevronRight } from 'lucide-react';
 import { useMemo, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 
@@ -148,37 +148,42 @@ export function WriteFileCard({
       data-expanded={expanded}
       className="tool-card-frame max-w-full overflow-hidden rounded-lg text-sm"
     >
-      <div className="hover:bg-accent/30 flex w-full items-center gap-2 overflow-hidden rounded-md px-3 py-1.5 text-left text-xs">
+      <div className="hover:bg-accent/30 relative w-full rounded-md text-left">
         <button
           type="button"
           aria-expanded={expanded}
+          aria-label={`${expanded ? 'Collapse' : 'Expand'} ${t('tools.writeFile')}`}
           onClick={() => setExpanded(!expanded)}
-          className="flex shrink-0 items-center gap-2 text-left"
-        >
-          <ChevronRight
-            className={cn('icon-xs shrink-0 text-muted-foreground', expanded && 'rotate-90')}
-          />
-          {!hideLabel && <FileText className="icon-xs text-muted-foreground shrink-0" />}
+          className="absolute inset-0 z-0 w-full cursor-pointer rounded-md"
+        />
+        <div className="pointer-events-none relative z-10 flex w-full items-center gap-2 overflow-hidden px-3 py-1.5 text-left text-xs">
           {!hideLabel && (
             <span className="text-foreground shrink-0 font-mono font-medium">
               {t('tools.writeFile')}
             </span>
           )}
-        </button>
-        {filePath && (
-          <EditFilePathLink
-            filePath={filePath}
-            displayPath={displayPath}
-            hasDiff={false}
-            defaultEditor={defaultEditor}
-            onExpand={noop}
-          />
-        )}
-        {displayTime && (
-          <span className="text-muted-foreground text-2xs ml-auto shrink-0 tabular-nums">
-            {displayTime}
+          {filePath && (
+            <span className="pointer-events-auto flex min-w-0 items-center">
+              <EditFilePathLink
+                filePath={filePath}
+                displayPath={displayPath}
+                hasDiff={false}
+                defaultEditor={defaultEditor}
+                onExpand={noop}
+              />
+            </span>
+          )}
+          <span className="ml-auto flex shrink-0 items-center gap-2">
+            {displayTime && (
+              <span className="text-muted-foreground text-2xs shrink-0 tabular-nums">
+                {displayTime}
+              </span>
+            )}
+            <ChevronRight
+              className={cn('icon-xs shrink-0 text-muted-foreground', expanded && 'rotate-90')}
+            />
           </span>
-        )}
+        </div>
       </div>
       {expanded && content != null && (
         <ToolContentArea viewportProps={{ className: 'max-h-[50vh] scroll-fade-none' }}>

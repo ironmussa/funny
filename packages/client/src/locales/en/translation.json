@@ -3383,6 +3383,7 @@
       "files": "Project Files",
       "browser": "Browser",
       "desktop": "Desktop",
+      "device": "Device",
       "terminal": "Terminal",
       "tests": "Tests",
       "comments": "Comments",

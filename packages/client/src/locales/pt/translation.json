@@ -3343,6 +3343,7 @@
       "files": "Arquivos do projeto",
       "browser": "Navegador",
       "desktop": "Área de trabalho",
+      "device": "Dispositivo",
       "terminal": "Terminal",
       "tests": "Testes",
       "comments": "Comentários",

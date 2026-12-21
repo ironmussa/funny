@@ -3377,6 +3377,7 @@
       "files": "Archivos del proyecto",
       "browser": "Navegador",
       "desktop": "Escritorio",
+      "device": "Dispositivo",
       "terminal": "Terminal",
       "tests": "Tests",
       "comments": "Comentarios",

@@ -33,10 +33,10 @@ import {
   SelectTrigger,
   SelectValue,
 } from '@/components/ui/select';
+import { Spinner } from '@/components/ui/spinner';
 import { toast } from '@/components/ui/toast';
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip';
 import { type ConnectedDeviceDTO, deviceApi, type DeviceStatusDTO } from '@/lib/api/device';
-import { cn } from '@/lib/utils';
 
 const STREAM_INTERVAL_MS = 600;
 const SWIPE_THRESHOLD_PX = 12;
@@ -321,7 +321,7 @@ function DeviceLogcatPanel({ serial }: { serial: string }) {
             disabled={loading}
             aria-label={t('common.refresh', 'Refresh')}
           >
-            <RefreshCw className={cn('icon-xs', loading && 'animate-spin')} />
+            <Spinner icon={RefreshCw} size="xs" spinning={loading} />
           </Button>
           <Button
             variant="ghost"

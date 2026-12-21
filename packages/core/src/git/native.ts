@@ -115,6 +115,15 @@ export interface NativeBranchSummaryResult {
   isMergedIntoBase: boolean;
 }
 
+export interface NativeBranchUncommittedStats {
+  branch: string;
+  worktreePath: string;
+  isCurrent: boolean;
+  filesChanged: number;
+  linesAdded: number;
+  linesDeleted: number;
+}
+
 interface NativeGitModule {
   ping(): string;
   getStatusSummary(
@@ -139,6 +148,13 @@ interface NativeGitModule {
   getCommitFileDiff(cwd: string, hash: string, filePath: string): Promise<string>;
   getCommitFiles(cwd: string, hash: string): Promise<NativeCommitFileEntry[]>;
   getUnpushedHashes(cwd: string): Promise<string[]>;
+  /** Absent in a binary built before it existed. */
+  getUnpulledHashes?(cwd: string): Promise<string[]>;
+  /** Absent in a binary built before it existed. */
+  getBranchUncommittedStats?(
+    cwd: string,
+    branches?: string[] | null,
+  ): Promise<NativeBranchUncommittedStats[]>;
   resetSoft(cwd: string): Promise<void>;
   listFiles(cwd: string, options?: NativeListFilesOptions | null): Promise<string[]>;
   getStashList(cwd: string): Promise<NativeStashEntry[]>;
@@ -202,6 +218,13 @@ export interface PooledNativeGitModule {
   getCommitFileDiff(cwd: string, hash: string, filePath: string): Promise<string>;
   getCommitFiles(cwd: string, hash: string): Promise<NativeCommitFileEntry[]>;
   getUnpushedHashes(cwd: string): Promise<string[]>;
+  /** Absent in a binary built before it existed. */
+  getUnpulledHashes?(cwd: string): Promise<string[]>;
+  /** Absent in a binary built before it existed. */
+  getBranchUncommittedStats?(
+    cwd: string,
+    branches?: string[] | null,
+  ): Promise<NativeBranchUncommittedStats[]>;
   resetSoft(cwd: string): Promise<void>;
   listFiles(cwd: string, options?: NativeListFilesOptions | null): Promise<string[]>;
   getStashList(cwd: string): Promise<NativeStashEntry[]>;
@@ -244,6 +267,12 @@ function createPooledModule(mod: NativeGitModule): PooledNativeGitModule {
     getCommitFileDiff: (...args) => heavyPool(() => mod.getCommitFileDiff(...args)),
     getCommitFiles: (...args) => heavyPool(() => mod.getCommitFiles(...args)),
     getUnpushedHashes: (...args) => lightPool(() => mod.getUnpushedHashes(...args)),
+    getUnpulledHashes: mod.getUnpulledHashes
+      ? (...args) => lightPool(() => mod.getUnpulledHashes!(...args))
+      : undefined,
+    getBranchUncommittedStats: mod.getBranchUncommittedStats
+      ? (...args) => heavyPool(() => mod.getBranchUncommittedStats!(...args))
+      : undefined,
     resetSoft: (...args) => heavyPool(() => mod.resetSoft(...args)),
     listFiles: (...args) => heavyPool(() => mod.listFiles(...args)),
     getStashList: (...args) => lightPool(() => mod.getStashList(...args)),

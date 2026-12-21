@@ -761,6 +761,15 @@ export function getUnpushedHashes(cwd: string): ResultAsync<Set<string>, DomainE
 export function getUnpulledHashes(cwd: string): ResultAsync<Set<string>, DomainError> {
   return ResultAsync.fromPromise(
     (async () => {
+      const native = getNativeGit();
+      if (native?.getUnpulledHashes) {
+        try {
+          const hashes = await native.getUnpulledHashes(cwd);
+          return new Set(hashes);
+        } catch {
+          // Native module failed — fall through to CLI
+        }
+      }
       const result = await gitRead(['rev-list', '--remotes', '--not', '--branches'], {
         cwd,
         reject: false,

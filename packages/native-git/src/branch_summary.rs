@@ -1,7 +1,7 @@
 use std::collections::HashMap;
-use std::path::Path;
 use std::sync::{LazyLock, Mutex};
 
+use crate::log::{collect_remote_tips, count_commits_excluding};
 use crate::repo_cache::with_repo;
 
 /// Summary of committed-only changes between `base_branch` and `branch`,
@@ -124,33 +124,13 @@ fn remember_line_counts(key: (gix::ObjectId, gix::ObjectId), counts: (u32, u32))
   map.insert(key, counts);
 }
 
-/// Count commits via `git rev-list --count <range>` (or arbitrary args). The
-/// gix `rev_walk` approach miscounts when merge commits are involved, so we
-/// shell out — same trade-off as `status_summary::rev_list_count`.
-fn rev_list_count_args(cwd: &Path, args: &[&str]) -> u32 {
-  std::process::Command::new("git")
-    .args(args)
-    .current_dir(cwd)
-    .output()
-    .ok()
-    .and_then(|o| {
-      if o.status.success() {
-        String::from_utf8(o.stdout).ok()?.trim().parse::<u32>().ok()
-      } else {
-        None
-      }
-    })
-    .unwrap_or(0)
-}
-
 #[napi]
 pub async fn get_branch_summary(
   cwd: String,
   base_branch: String,
   branch: String,
 ) -> napi::Result<BranchSummaryResult> {
-  let cwd_clone = cwd.clone();
-  let result = with_repo(&cwd, |repo| {
+  with_repo(&cwd, |repo| {
     // Resolve refs using rev_parse_single so it falls back to remote refs
     // (refs/remotes/origin/<name>) when no local head exists.
     let base_id = repo
@@ -196,44 +176,36 @@ pub async fn get_branch_summary(
     };
 
     // Upstream check: has refs/remotes/origin/<branch> ?
-    let has_remote_branch = repo
+    let remote_ref_id = repo
       .find_reference(&format!("refs/remotes/origin/{}", branch))
-      .is_ok();
+      .ok()
+      .and_then(|r| r.into_fully_peeled_id().ok())
+      .map(|id| id.detach());
+    let has_remote_branch = remote_ref_id.is_some();
 
-    Ok::<_, napi::Error>((
+    let branch_oid = branch_id.detach();
+    let base_oid = base_id.detach();
+    let (unpushed_commit_count, unpulled_commit_count) = match remote_ref_id {
+      Some(remote_oid) => {
+        // Match the History tab: commits on this branch not on any remote ref.
+        let remote_tips = collect_remote_tips(repo);
+        let ahead = count_commits_excluding(repo, [branch_oid], remote_tips);
+        let behind = count_commits_excluding(repo, [remote_oid], [branch_oid]);
+        (ahead, behind)
+      }
+      None => {
+        let ahead = count_commits_excluding(repo, [branch_oid], [base_oid]);
+        (ahead, 0)
+      }
+    };
+
+    Ok(BranchSummaryResult {
       lines_added,
       lines_deleted,
+      unpushed_commit_count,
+      unpulled_commit_count,
       has_remote_branch,
       is_merged_into_base,
-    ))
-  })?;
-
-  let (lines_added, lines_deleted, has_remote_branch, is_merged_into_base) = result;
-
-  // Commit counts use rev-list outside of with_repo to avoid blocking the
-  // repo lock while shelling out.
-  let cwd_path = Path::new(&cwd_clone);
-  let (unpushed_commit_count, unpulled_commit_count) = if has_remote_branch {
-    // Match the History tab: commits on this branch not on any remote ref.
-    let ahead = rev_list_count_args(
-      cwd_path,
-      &["rev-list", "--count", branch.as_str(), "--not", "--remotes"],
-    );
-    let behind_range = format!("{}..origin/{}", branch, branch);
-    let behind = rev_list_count_args(cwd_path, &["rev-list", "--count", behind_range.as_str()]);
-    (ahead, behind)
-  } else {
-    let range = format!("{}..{}", base_branch, branch);
-    let ahead = rev_list_count_args(cwd_path, &["rev-list", "--count", range.as_str()]);
-    (ahead, 0)
-  };
-
-  Ok(BranchSummaryResult {
-    lines_added,
-    lines_deleted,
-    unpushed_commit_count,
-    unpulled_commit_count,
-    has_remote_branch,
-    is_merged_into_base,
+    })
   })
 }

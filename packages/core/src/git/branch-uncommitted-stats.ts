@@ -5,9 +5,10 @@
  */
 
 import { createConcurrencyLimiter } from '@funny/shared/async';
-import type { DomainError } from '@funny/shared/errors';
+import { processError, type DomainError } from '@funny/shared/errors';
 import { ResultAsync } from 'neverthrow';
 
+import { getNativeGit } from './native.js';
 import { getStatusSummary } from './status.js';
 import { isSameCheckoutPath, readWorktreeEntries } from './worktree.js';
 
@@ -56,6 +57,20 @@ export function checkedOutBranches(
  * lines). A clean checkout, or one that cannot be read, is left out.
  */
 export function getBranchUncommittedStats(
+  cwd: string,
+  branches?: readonly string[],
+): ResultAsync<BranchUncommittedStats[], DomainError> {
+  const native = getNativeGit();
+  if (native?.getBranchUncommittedStats) {
+    return ResultAsync.fromPromise(
+      native.getBranchUncommittedStats(cwd, branches ? [...branches] : null),
+      (error) => processError(String(error), 1, ''),
+    ).orElse(() => getBranchUncommittedStatsFallback(cwd, branches));
+  }
+  return getBranchUncommittedStatsFallback(cwd, branches);
+}
+
+function getBranchUncommittedStatsFallback(
   cwd: string,
   branches?: readonly string[],
 ): ResultAsync<BranchUncommittedStats[], DomainError> {

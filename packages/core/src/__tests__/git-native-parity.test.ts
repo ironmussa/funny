@@ -13,6 +13,7 @@ import { resolve } from 'path';
 
 import {
   getBlame,
+  getBranchUncommittedStats,
   getCommitBody,
   getCommitFileDiff,
   getCommitFiles,
@@ -23,6 +24,7 @@ import {
   getLog,
   getSingleFileDiff,
   getStatusSummary,
+  getUnpulledHashes,
   invalidateStatusCache,
   stageFiles,
   stashFileDiff,
@@ -941,5 +943,124 @@ describe.skipIf(!nativeAvailable)('native vs CLI parity', () => {
 
     const result = await getBlame(untracked);
     expect(result.isErr()).toBe(true);
+  });
+
+  // ─── merge-commit rev_walk parity (status_summary + branch_summary) ──
+
+  test('getStatusSummary + getCommittedBranchSummary: merge commits match CLI rev-list counts', async () => {
+    const bare = resolve(TMP, 'merge-bare.git');
+    mkdirSync(bare, { recursive: true });
+    executeSync('git', ['init', '--bare', '-b', 'master'], { cwd: bare });
+
+    const repo = initRepo('merge-repo');
+    executeSync('git', ['remote', 'add', 'origin', bare], { cwd: repo });
+    writeFileSync(resolve(repo, 'base.txt'), 'v1\n');
+    commitAll(repo, 'base');
+    executeSync('git', ['push', '-u', 'origin', 'master'], { cwd: repo });
+
+    // Create a feature branch, diverge master, and merge master into feature.
+    executeSync('git', ['checkout', '-b', 'feat'], { cwd: repo });
+    writeFileSync(resolve(repo, 'feat1.txt'), 'a\n');
+    commitAll(repo, 'feat 1');
+    executeSync('git', ['push', '-u', 'origin', 'feat'], { cwd: repo });
+
+    executeSync('git', ['checkout', 'master'], { cwd: repo });
+    writeFileSync(resolve(repo, 'master2.txt'), 'm2\n');
+    commitAll(repo, 'master 2');
+    executeSync('git', ['push', 'origin', 'master'], { cwd: repo });
+
+    executeSync('git', ['checkout', 'feat'], { cwd: repo });
+    executeSync('git', ['merge', '--no-ff', 'master', '-m', 'merge master into feat'], {
+      cwd: repo,
+    });
+    writeFileSync(resolve(repo, 'feat2.txt'), 'b\n');
+    commitAll(repo, 'feat 2');
+
+    const cliStatus = (await runCli(() => getStatusSummary(repo, 'master', repo)))._unsafeUnwrap();
+    const nativeStatus = (
+      await runNative(() => getStatusSummary(repo, 'master', repo))
+    )._unsafeUnwrap();
+    expect(nativeStatus).toEqual(cliStatus);
+    expect(nativeStatus.unpushedCommitCount).toBe(2); // merge commit + feat 2
+    expect(nativeStatus.unpulledCommitCount).toBe(0);
+
+    const cliBranch = (
+      await runCli(() => getCommittedBranchSummary(repo, 'master', 'feat'))
+    )._unsafeUnwrap();
+    const nativeBranch = (
+      await runNative(() => getCommittedBranchSummary(repo, 'master', 'feat'))
+    )._unsafeUnwrap();
+    expect(nativeBranch).toEqual(cliBranch);
+    expect(nativeBranch.unpushedCommitCount).toBe(2);
+    expect(nativeBranch.unpulledCommitCount).toBe(0);
+  });
+
+  // ─── getUnpulledHashes ───────────────────────────────────────
+
+  test('getUnpulledHashes: matches CLI when remote is ahead of local branch', async () => {
+    const bare = resolve(TMP, 'unpulled-bare.git');
+    mkdirSync(bare, { recursive: true });
+    executeSync('git', ['init', '--bare', '-b', 'master'], { cwd: bare });
+
+    const repoA = initRepo('unpulled-a');
+    executeSync('git', ['remote', 'add', 'origin', bare], { cwd: repoA });
+    writeFileSync(resolve(repoA, 'a.txt'), '1\n');
+    commitAll(repoA, 'init');
+    executeSync('git', ['push', '-u', 'origin', 'master'], { cwd: repoA });
+
+    const repoB = resolve(TMP, 'unpulled-b');
+    executeSync('git', ['clone', bare, repoB], { cwd: TMP });
+    executeSync('git', ['config', 'user.email', 'test@test.com'], { cwd: repoB });
+    executeSync('git', ['config', 'user.name', 'Test'], { cwd: repoB });
+    writeFileSync(resolve(repoB, 'b.txt'), '2\n');
+    commitAll(repoB, 'remote commit 1');
+    writeFileSync(resolve(repoB, 'c.txt'), '3\n');
+    commitAll(repoB, 'remote commit 2');
+    executeSync('git', ['push', 'origin', 'master'], { cwd: repoB });
+
+    executeSync('git', ['fetch', 'origin'], { cwd: repoA });
+
+    const cli = (await runCli(() => getUnpulledHashes(repoA)))._unsafeUnwrap();
+    const native = (await runNative(() => getUnpulledHashes(repoA)))._unsafeUnwrap();
+    expect(native.size).toBe(2);
+    expect([...native].sort()).toEqual([...cli].sort());
+  });
+
+  // ─── getBranchUncommittedStats ───────────────────────────────
+
+  test('getBranchUncommittedStats: matches CLI across main checkout and linked worktrees', async () => {
+    const repo = initRepo('uncommitted-main');
+    writeFileSync(resolve(repo, 'tracked.txt'), 'one\ntwo\n');
+    commitAll(repo, 'init');
+
+    const wtDirty = resolve(TMP, 'uncommitted-wt-dirty');
+    const wtClean = resolve(TMP, 'uncommitted-wt-clean');
+    executeSync('git', ['worktree', 'add', '-b', 'dirty-branch', wtDirty], { cwd: repo });
+    executeSync('git', ['worktree', 'add', '-b', 'clean-branch', wtClean], { cwd: repo });
+
+    // Dirty main checkout + dirty worktree; clean worktree stays clean.
+    writeFileSync(resolve(repo, 'tracked.txt'), 'one\ntwo\nthree\n');
+    writeFileSync(resolve(wtDirty, 'new-file.txt'), 'alpha\nbeta\n');
+
+    const cliAll = (await runCli(() => getBranchUncommittedStats(repo)))._unsafeUnwrap();
+    const nativeAll = (await runNative(() => getBranchUncommittedStats(repo)))._unsafeUnwrap();
+    expect(nativeAll).toEqual(cliAll);
+    expect(nativeAll.map((s) => s.branch)).toEqual(['master', 'dirty-branch']);
+
+    const cliFiltered = (
+      await runCli(() => getBranchUncommittedStats(repo, ['dirty-branch']))
+    )._unsafeUnwrap();
+    const nativeFiltered = (
+      await runNative(() => getBranchUncommittedStats(repo, ['dirty-branch']))
+    )._unsafeUnwrap();
+    expect(nativeFiltered).toEqual(cliFiltered);
+    expect(nativeFiltered).toHaveLength(1);
+    expect(nativeFiltered[0]).toMatchObject({
+      branch: 'dirty-branch',
+      isCurrent: false,
+      filesChanged: 1,
+      linesAdded: 2,
+      linesDeleted: 0,
+    });
   });
 });

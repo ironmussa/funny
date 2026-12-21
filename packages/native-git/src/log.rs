@@ -101,6 +101,59 @@ pub async fn get_commit_body(cwd: String, hash: String) -> napi::Result<String> 
   })
 }
 
+/// Collect peeled commit IDs for all remote-tracking branches (`refs/remotes/*`).
+pub(crate) fn collect_remote_tips(repo: &gix::Repository) -> Vec<gix::ObjectId> {
+  let Ok(refs) = repo.references() else {
+    return Vec::new();
+  };
+  let Ok(remote_refs) = refs.remote_branches() else {
+    return Vec::new();
+  };
+  let mut tips = Vec::new();
+  for r in remote_refs.flatten() {
+    if let Ok(peeled) = r.into_fully_peeled_id() {
+      tips.push(peeled.detach());
+    }
+  }
+  tips
+}
+
+/// Collect peeled commit IDs for all local branches (`refs/heads/*`).
+pub(crate) fn collect_local_branch_tips(repo: &gix::Repository) -> Vec<gix::ObjectId> {
+  let Ok(refs) = repo.references() else {
+    return Vec::new();
+  };
+  let Ok(local_refs) = refs.local_branches() else {
+    return Vec::new();
+  };
+  let mut tips = Vec::new();
+  for r in local_refs.flatten() {
+    if let Ok(peeled) = r.into_fully_peeled_id() {
+      tips.push(peeled.detach());
+    }
+  }
+  tips
+}
+
+/// Count commits reachable from `tips` that are not reachable from `hidden`,
+/// matching `git rev-list --count <tips> --not <hidden>`.
+pub(crate) fn count_commits_excluding(
+  repo: &gix::Repository,
+  tips: impl IntoIterator<Item = gix::ObjectId>,
+  hidden: impl IntoIterator<Item = gix::ObjectId>,
+) -> u32 {
+  let Ok(iter) = repo.rev_walk(tips).with_hidden(hidden).all() else {
+    return 0;
+  };
+  let mut count: u32 = 0;
+  for ci in iter {
+    if ci.is_ok() {
+      count = count.saturating_add(1);
+    }
+  }
+  count
+}
+
 #[napi]
 pub async fn get_unpushed_hashes(cwd: String) -> napi::Result<Vec<String>> {
   with_repo(&cwd, |repo| {
@@ -109,36 +162,19 @@ pub async fn get_unpushed_hashes(cwd: String) -> napi::Result<Vec<String>> {
       Err(_) => return Ok(Vec::new()),
     };
 
-    // Collect all remote ref commit IDs
-    let refs = repo
-      .references()
-      .map_err(|e| napi::Error::from_reason(format!("Failed to get references: {e}")))?;
-    let remote_refs = match refs.remote_branches() {
-      Ok(r) => r,
-      Err(_) => return Ok(Vec::new()),
-    };
-
-    let mut remote_tips: Vec<gix::ObjectId> = Vec::new();
-    for r in remote_refs {
-      if let Ok(r) = r {
-        if let Ok(peeled) = r.into_fully_peeled_id() {
-          remote_tips.push(peeled.detach());
-        }
-      }
-    }
+    let remote_tips = collect_remote_tips(repo);
 
     // Use with_hidden to mark remote tips as "uninteresting" — gix will
     // walk from HEAD and automatically exclude commits reachable from
     // remote tips. This is equivalent to `git rev-list HEAD --not --remotes`.
-    // The old approach used two separate walks with a shared MAX_WALK=1000
-    // budget, which broke on repos with many remote branches (the budget
-    // was exhausted visiting unique commits across branches).
     const MAX_UNPUSHED: usize = 1000;
     let mut unpushed = Vec::new();
     let walk = repo.rev_walk([head_commit.id()]).with_hidden(remote_tips);
     if let Ok(iter) = walk.all() {
       for ci in iter {
-        if unpushed.len() >= MAX_UNPUSHED { break; }
+        if unpushed.len() >= MAX_UNPUSHED {
+          break;
+        }
         if let Ok(info) = ci {
           unpushed.push(info.id.to_string());
         }
@@ -146,5 +182,33 @@ pub async fn get_unpushed_hashes(cwd: String) -> napi::Result<Vec<String>> {
     }
 
     Ok(unpushed)
+  })
+}
+
+#[napi]
+pub async fn get_unpulled_hashes(cwd: String) -> napi::Result<Vec<String>> {
+  with_repo(&cwd, |repo| {
+    let remote_tips = collect_remote_tips(repo);
+    if remote_tips.is_empty() {
+      return Ok(Vec::new());
+    }
+    let local_tips = collect_local_branch_tips(repo);
+
+    // Equivalent to `git rev-list --remotes --not --branches`.
+    const MAX_UNPULLED: usize = 1000;
+    let mut unpulled = Vec::new();
+    let walk = repo.rev_walk(remote_tips).with_hidden(local_tips);
+    if let Ok(iter) = walk.all() {
+      for ci in iter {
+        if unpulled.len() >= MAX_UNPULLED {
+          break;
+        }
+        if let Ok(info) = ci {
+          unpulled.push(info.id.to_string());
+        }
+      }
+    }
+
+    Ok(unpulled)
   })
 }

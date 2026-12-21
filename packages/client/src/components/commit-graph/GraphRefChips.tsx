@@ -674,6 +674,7 @@ export function GraphRefChips({
   searchCaseSensitive,
   threadBranch = null,
   trailing,
+  onRefLineClick,
   onFocusBranch,
   onPushBranch,
   onPullCurrentBranch,
@@ -692,6 +693,12 @@ export function GraphRefChips({
   threadBranch?: string | null;
   /** Shown after a ref's chip, on its line (its pull request badge). */
   trailing?: (gitRef: FoldedRef) => ReactNode;
+  /**
+   * Optional click handler for the ref line itself (clicks not stopped by the
+   * chip or trailing controls). Returning `true` consumes the click so it does
+   * not bubble to the commit row underneath.
+   */
+  onRefLineClick?: (gitRef: FoldedRef) => boolean;
   /** Click on a branch chip: focus the graph on that branch. */
   onFocusBranch?: (branch: string) => void;
   onPushBranch: (branch: string) => void;
@@ -729,6 +736,16 @@ export function GraphRefChips({
             // group/ref-line: its branch ⋮ menu shows on hover of this line only.
             className="group/ref-line relative flex h-[var(--graph-ref-chip-height)] max-w-full min-w-0 items-center gap-1 [&_[data-slot=badge]]:h-[var(--graph-ref-chip-height)]"
             style={{ '--graph-ref-chip-height': `${GRAPH_REF_CHIP_HEIGHT_PX}px` }}
+            data-testid={`graph-ref-line-${gitRef.name}`}
+            onClick={
+              onRefLineClick
+                ? (event) => {
+                    if (onRefLineClick(gitRef)) {
+                      event.stopPropagation();
+                    }
+                  }
+                : undefined
+            }
           >
             {/* The marker hangs in the gap LEFT of the chip (absolute), so
                 marking the thread's branch never shifts its chip out of line. */}

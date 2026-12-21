@@ -1,21 +1,15 @@
 import type { FileDiffSummary, FileStatus } from '@funny/shared';
-import { FileCode, GitBranch, GitCommit, History, RotateCcw, X } from 'lucide-react';
-import { type ReactNode, useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { GitBranch, GitCommit, History, RotateCcw, X } from 'lucide-react';
+import { type ReactNode, useCallback, useEffect, useMemo, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 
 import { AuthorBadge } from '@/components/AuthorBadge';
 import { CommitActionConfirm } from '@/components/CommitActionConfirm';
 import { DiffStats } from '@/components/DiffStats';
-import { FileTree } from '@/components/FileTree';
 import { PRCommitSelect } from '@/components/pull-requests/PRCommitSelect';
-import { ExpandedDiffView } from '@/components/tool-cards/ExpandedDiffDialog';
 import { Button } from '@/components/ui/button';
 import { Dialog, DialogContent, DialogDescription, DialogTitle } from '@/components/ui/dialog';
-import { EmptyState } from '@/components/ui/empty-state';
-import { LoadingState } from '@/components/ui/loading-state';
-import { ResizeHandle, useResizeHandle } from '@/components/ui/resize-handle';
 import { ScrollArea } from '@/components/ui/scroll-area';
-import { SearchBar } from '@/components/ui/search-bar';
 import { Spinner } from '@/components/ui/spinner';
 import { toast } from '@/components/ui/toast';
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip';
@@ -25,10 +19,10 @@ import { useAdjustOnChange } from '@/hooks/use-resettable-state';
 import { api } from '@/lib/api';
 import { reflowCommitBody } from '@/lib/commit-body';
 import { copyCommitHashToClipboard } from '@/lib/commit-hash-copy';
-import { parseDiffNew, parseDiffOld } from '@/lib/diff-parse';
 import { shortTimeAgo } from '@/lib/thread-utils';
 import { whilePending, withCleanup } from '@/lib/while-pending';
 
+import { type ActiveDiffView, DiffDetailBody, filterFilesBySearch } from './DiffDetailBody';
 import { prFilesToSummaries, useSquashPrCommits } from './use-squash-pr-commits';
 
 interface LogEntry {
@@ -53,11 +47,6 @@ interface CommitFile {
   deletions: number;
 }
 
-const SIDEBAR_WIDTH_STORAGE_KEY = 'commit-detail-dialog:sidebar-width';
-const SIDEBAR_MIN_WIDTH = 180;
-const SIDEBAR_MAX_WIDTH = 600;
-const SIDEBAR_DEFAULT_WIDTH = 280;
-
 interface Props {
   selectedCommit: LogEntry | undefined;
   selectedHash: string | null;
@@ -67,36 +56,6 @@ interface Props {
   githubAvatarBySha: ReadonlyMap<string, string>;
   onClose: () => void;
   onAfterAction: () => void;
-}
-
-function useSidebarWidth() {
-  const [sidebarWidth, setSidebarWidth] = useState<number>(() => {
-    const stored = Number(localStorage.getItem(SIDEBAR_WIDTH_STORAGE_KEY));
-    return Number.isFinite(stored) && stored >= SIDEBAR_MIN_WIDTH && stored <= SIDEBAR_MAX_WIDTH
-      ? stored
-      : SIDEBAR_DEFAULT_WIDTH;
-  });
-  const sidebarWidthAtDragStart = useRef(sidebarWidth);
-  const { resizing, handlePointerDown, handlePointerMove, handlePointerUp } = useResizeHandle({
-    direction: 'horizontal',
-    onResizeStart: () => {
-      sidebarWidthAtDragStart.current = sidebarWidth;
-    },
-    onResize: (delta) => {
-      const next = Math.max(
-        SIDEBAR_MIN_WIDTH,
-        Math.min(SIDEBAR_MAX_WIDTH, sidebarWidthAtDragStart.current + delta),
-      );
-      setSidebarWidth(next);
-    },
-  });
-
-  useEffect(() => {
-    if (resizing) return;
-    localStorage.setItem(SIDEBAR_WIDTH_STORAGE_KEY, String(sidebarWidth));
-  }, [resizing, sidebarWidth]);
-
-  return { sidebarWidth, resizing, handlePointerDown, handlePointerMove, handlePointerUp };
 }
 
 interface CommitDetailDataArgs {
@@ -466,111 +425,6 @@ function CommitDetailHeader({ selectedCommit, commitBody, ...rowProps }: CommitD
   );
 }
 
-interface ActiveCommitView {
-  totalFiles: number;
-  treeFiles: FileDiffSummary[];
-  fileSearch: string;
-  setFileSearch: (value: string) => void;
-  fileSearchCaseSensitive: boolean;
-  setFileSearchCaseSensitive: (value: boolean) => void;
-  expandedFile: string | null;
-  diffContent: string | null;
-  diffLoading: boolean;
-  handleFileClick: (filePath: string) => void;
-  diffCache: Map<string, string>;
-}
-
-function CommitFileSidebar({ view, width }: { view: ActiveCommitView; width: number }) {
-  const { t } = useTranslation();
-  const {
-    totalFiles,
-    treeFiles,
-    fileSearch,
-    setFileSearch,
-    fileSearchCaseSensitive,
-    setFileSearchCaseSensitive,
-    expandedFile,
-    handleFileClick,
-  } = view;
-  return (
-    <div
-      className="flex w-[var(--commit-detail-sidebar-width)] shrink-0 flex-col"
-      style={{ '--commit-detail-sidebar-width': `${width}px` }}
-      data-testid="commit-detail-file-tree"
-    >
-      {totalFiles > 0 && (
-        <div className="border-sidebar-border shrink-0 border-b px-2 py-1">
-          <SearchBar
-            query={fileSearch}
-            onQueryChange={setFileSearch}
-            placeholder={t('review.searchFiles', 'Filter files…')}
-            totalMatches={treeFiles.length}
-            resultLabel={fileSearch ? `${treeFiles.length}/${totalFiles}` : ''}
-            caseSensitive={fileSearchCaseSensitive}
-            onCaseSensitiveChange={setFileSearchCaseSensitive}
-            onClose={fileSearch ? () => setFileSearch('') : undefined}
-            autoFocus={false}
-            testIdPrefix="commit-detail-file-filter"
-          />
-        </div>
-      )}
-      <div className="min-h-0 flex-1">
-        {totalFiles === 0 ? (
-          <EmptyState fill={false} title={t('history.noFiles', 'No files changed')} />
-        ) : treeFiles.length === 0 ? (
-          <EmptyState fill={false} title={t('history.noMatchingFiles', 'No matching files')} />
-        ) : (
-          <FileTree
-            files={treeFiles}
-            selectedFile={expandedFile}
-            onFileClick={handleFileClick}
-            testIdPrefix="commit-detail"
-            virtualize
-            searchQuery={fileSearch || undefined}
-          />
-        )}
-      </div>
-    </div>
-  );
-}
-
-function CommitDiffPane({ view }: { view: ActiveCommitView }) {
-  const { t } = useTranslation();
-  const { expandedFile, diffContent, diffLoading, treeFiles, handleFileClick, diffCache } = view;
-  return (
-    <div className="flex min-w-0 flex-1 flex-col" data-testid="commit-detail-diff-pane">
-      {!expandedFile ? (
-        <div className="text-muted-foreground flex flex-1 flex-col items-center justify-center gap-2">
-          <FileCode className="size-8 opacity-30" />
-          <p className="text-xs">{t('history.selectFile', 'Select a file to view changes')}</p>
-        </div>
-      ) : (
-        <ExpandedDiffView
-          filePath={expandedFile}
-          oldValue={diffContent ? parseDiffOld(diffContent) : ''}
-          newValue={diffContent ? parseDiffNew(diffContent) : ''}
-          loading={diffLoading}
-          rawDiff={diffContent ?? undefined}
-          files={treeFiles}
-          onFileSelect={handleFileClick}
-          diffCache={diffCache}
-        />
-      )}
-    </div>
-  );
-}
-
-function filterFilesBySearch(
-  files: FileDiffSummary[],
-  search: string,
-  caseSensitive: boolean,
-): FileDiffSummary[] {
-  if (!search.trim()) return files;
-  if (caseSensitive) return files.filter((f) => f.path.includes(search));
-  const q = search.toLowerCase();
-  return files.filter((f) => f.path.toLowerCase().includes(q));
-}
-
 type SquashPrCommits = ReturnType<typeof useSquashPrCommits>;
 
 function sumFileStats(files: ReadonlyArray<{ additions: number; deletions: number }>) {
@@ -618,7 +472,7 @@ function useActiveCommitView(
     setFileSearchCaseSensitive: data.setFileSearchCaseSensitive,
   };
 
-  const activeView: ActiveCommitView = squash.isViewingPrCommit
+  const activeView: ActiveDiffView = squash.isViewingPrCommit
     ? {
         ...sharedSearch,
         totalFiles: squash.prCommitFiles?.length ?? 0,
@@ -663,9 +517,6 @@ export function CommitDetailDialog({
   onClose,
   onAfterAction,
 }: Props) {
-  const { t } = useTranslation();
-  const { sidebarWidth, resizing, handlePointerDown, handlePointerMove, handlePointerUp } =
-    useSidebarWidth();
   const data = useCommitDetailData({
     selectedCommit,
     selectedHash,
@@ -739,25 +590,7 @@ export function CommitDetailDialog({
               />
             </div>
           )}
-          {isLoadingFiles ? (
-            <LoadingState
-              testId="commit-detail-loading"
-              label={t('review.loading', 'Loading changes…')}
-            />
-          ) : (
-            <div className="flex min-h-0 flex-1">
-              <CommitFileSidebar view={activeView} width={sidebarWidth} />
-              <ResizeHandle
-                direction="horizontal"
-                resizing={resizing}
-                onPointerDown={handlePointerDown}
-                onPointerMove={handlePointerMove}
-                onPointerUp={handlePointerUp}
-                data-testid="commit-detail-sidebar-resize"
-              />
-              <CommitDiffPane view={activeView} />
-            </div>
-          )}
+          <DiffDetailBody loading={isLoadingFiles} view={activeView} testIdPrefix="commit-detail" />
         </DialogContent>
       </Dialog>
 

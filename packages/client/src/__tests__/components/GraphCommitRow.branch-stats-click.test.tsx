@@ -86,16 +86,59 @@ function renderRow(over: Partial<GraphCommitRowProps>) {
 describe('GraphCommitRow: the uncommitted stats beside each branch of a commit', () => {
   // Regression: every ref line of a commit is inside its row, and the stats did
   // not stop the click, so each branch's stats opened the same commit.
-  test('a click acts on its own branch, not on the commit', () => {
+  test('a click opens the uncommitted dialog for its own branch, not the commit', () => {
     const onSelect = mock(() => {});
     const onFocusBranch = mock((_branch: string) => {});
-    renderRow({ onSelect, onFocusBranch });
+    const onSelectUncommittedBranch = mock((_stats: BranchUncommittedStatsDTO) => {});
+    renderRow({ onSelect, onFocusBranch, onSelectUncommittedBranch });
 
     fireEvent.click(screen.getByTestId('graph-branch-uncommitted-stats-feat/8-gate'));
     fireEvent.click(screen.getByTestId('graph-branch-uncommitted-stats-feat/9-repeatable-turn'));
 
     expect(onSelect).not.toHaveBeenCalled();
-    expect(onFocusBranch.mock.calls).toEqual([['feat/8-gate'], ['feat/9-repeatable-turn']]);
+    expect(onFocusBranch).not.toHaveBeenCalled();
+    expect(onSelectUncommittedBranch.mock.calls.map(([s]) => s.branch)).toEqual([
+      'feat/8-gate',
+      'feat/9-repeatable-turn',
+    ]);
+  });
+
+  test('clicking uncommitted stats on the current checkout opens the uncommitted dialog instead of the commit', () => {
+    const onSelect = mock(() => {});
+    const onFocusBranch = mock((_branch: string) => {});
+    const onSelectUncommittedBranch = mock((_stats: BranchUncommittedStatsDTO) => {});
+    const currentStats = { ...stats('feat/9-repeatable-turn', 7), isCurrent: true };
+    renderRow({
+      onSelect,
+      onFocusBranch,
+      onSelectUncommittedBranch,
+      branchUncommittedStats: new Map([['feat/9-repeatable-turn', currentStats]]),
+    });
+
+    fireEvent.click(screen.getByTestId('graph-branch-uncommitted-stats-feat/9-repeatable-turn'));
+
+    expect(onSelect).not.toHaveBeenCalled();
+    expect(onFocusBranch).not.toHaveBeenCalled();
+    expect(onSelectUncommittedBranch.mock.calls).toEqual([[currentStats]]);
+  });
+
+  test('clicking anywhere on the ref line of a dirty branch opens the uncommitted dialog instead of the commit', () => {
+    const onSelect = mock(() => {});
+    const onFocusBranch = mock((_branch: string) => {});
+    const onSelectUncommittedBranch = mock((_stats: BranchUncommittedStatsDTO) => {});
+    const currentStats = { ...stats('feat/9-repeatable-turn', 7), isCurrent: true };
+    renderRow({
+      onSelect,
+      onFocusBranch,
+      onSelectUncommittedBranch,
+      branchUncommittedStats: new Map([['feat/9-repeatable-turn', currentStats]]),
+    });
+
+    fireEvent.click(screen.getByTestId('graph-ref-line-feat/9-repeatable-turn'));
+
+    expect(onSelect).not.toHaveBeenCalled();
+    expect(onFocusBranch).not.toHaveBeenCalled();
+    expect(onSelectUncommittedBranch.mock.calls).toEqual([[currentStats]]);
   });
 
   test('the commit title still selects the commit', () => {

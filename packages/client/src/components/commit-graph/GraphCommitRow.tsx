@@ -78,6 +78,8 @@ export interface GraphCommitRowProps {
   branchSummaryByName: ReadonlyMap<string, GraphBranchSummary>;
   /** Line stats of each local branch's unpushed commits, shown beside its chip. */
   branchUncommittedStats?: ReadonlyMap<string, BranchUncommittedStatsDTO>;
+  /** Opens the uncommitted-changes dialog for a branch with dirty working-tree files. */
+  onSelectUncommittedBranch?: (stats: BranchUncommittedStatsDTO) => void;
   /** Branches checked out in a linked worktree: their chip shows a worktree icon. */
   worktreeBranches?: ReadonlySet<string>;
   /** What the ⋮ menu needs to offer removing worktrees and deleting branches. */
@@ -311,6 +313,7 @@ export function GraphCommitRow({
     onFocusBranch,
     branchSummaryByName,
     branchUncommittedStats,
+    onSelectUncommittedBranch,
     worktreeBranches,
     branchCleanupContext,
     onAfterBranchCleanup,
@@ -469,6 +472,7 @@ export function GraphCommitRow({
               prProjectId={prProjectId}
               branchSummaryByName={branchSummaryByName}
               branchUncommittedStats={branchUncommittedStats}
+              onSelectUncommittedBranch={onSelectUncommittedBranch}
               worktreeBranches={worktreeBranches}
               githubBrowseBaseUrl={githubBrowseBaseUrl}
               branchActionInProgress={branchActionInProgress}
@@ -701,6 +705,7 @@ interface GraphCommitRefsLineProps extends Pick<
   GraphCommitRowProps,
   | 'branchSummaryByName'
   | 'branchUncommittedStats'
+  | 'onSelectUncommittedBranch'
   | 'worktreeBranches'
   | 'githubBrowseBaseUrl'
   | 'branchActionInProgress'
@@ -726,18 +731,19 @@ function folderName(path: string): string {
 
 /**
  * The files and lines not committed yet where a branch is checked out, beside
- * its chip. A click acts on that branch, like its chip (focus the graph on it),
- * never on the commit row: every ref line of a commit is inside that row, so
+ * its chip. A click opens the uncommitted-changes dialog for that branch,
+ * never the commit row: every ref line of a commit is inside that row, so
  * the row's click opened the same commit for whichever branch was clicked.
  */
 function BranchUncommittedDiffStats({
   stats,
-  onFocusBranch,
+  onSelectUncommittedBranch,
 }: {
   stats: BranchUncommittedStatsDTO;
-  onFocusBranch?: (branch: string) => void;
+  onSelectUncommittedBranch?: (stats: BranchUncommittedStatsDTO) => void;
 }) {
   const { t } = useTranslation();
+  const clickable = !!onSelectUncommittedBranch;
   const where = stats.isCurrent
     ? t('graph.thisCheckout', 'this checkout')
     : folderName(stats.worktreePath);
@@ -748,12 +754,12 @@ function BranchUncommittedDiffStats({
           type="button"
           className={cn(
             'focus-visible:ring-ring/70 inline-flex shrink-0 items-center rounded-full outline-hidden focus-visible:ring-1',
-            onFocusBranch ? 'cursor-pointer' : 'cursor-default',
+            clickable ? 'cursor-pointer' : 'cursor-default',
           )}
           onPointerDown={(event) => event.stopPropagation()}
           onClick={(event) => {
             event.stopPropagation();
-            onFocusBranch?.(stats.branch);
+            onSelectUncommittedBranch?.(stats);
           }}
           data-testid={`graph-branch-uncommitted-stats-${stats.branch}`}
         >
@@ -786,6 +792,7 @@ function refLineTrailing(
     prProjectId,
     syncMarkers,
     branchUncommittedStats,
+    onSelectUncommittedBranch,
     branchMenu,
   }: Pick<
     GraphCommitRefsLineProps,
@@ -794,6 +801,7 @@ function refLineTrailing(
     | 'prProjectId'
     | 'syncMarkers'
     | 'branchUncommittedStats'
+    | 'onSelectUncommittedBranch'
     | 'branchMenu'
   >,
 ): ReactNode {
@@ -807,7 +815,10 @@ function refLineTrailing(
   return (
     <>
       {uncommitted ? (
-        <BranchUncommittedDiffStats stats={uncommitted} onFocusBranch={branchMenu.onFocusBranch} />
+        <BranchUncommittedDiffStats
+          stats={uncommitted}
+          onSelectUncommittedBranch={onSelectUncommittedBranch}
+        />
       ) : null}
       {sync}
       {showPr && (
@@ -838,6 +849,7 @@ function GraphCommitRefsLine({
   prProjectId,
   branchSummaryByName,
   branchUncommittedStats,
+  onSelectUncommittedBranch,
   worktreeBranches,
   githubBrowseBaseUrl,
   branchActionInProgress,
@@ -877,6 +889,15 @@ function GraphCommitRefsLine({
         searchQuery={searchQuery}
         searchCaseSensitive={searchCaseSensitive}
         threadBranch={threadBranch}
+        onRefLineClick={(gitRef) => {
+          const uncommitted =
+            gitRef.kind === 'local' ? branchUncommittedStats?.get(gitRef.name) : undefined;
+          if (uncommitted && onSelectUncommittedBranch) {
+            onSelectUncommittedBranch(uncommitted);
+            return true;
+          }
+          return false;
+        }}
         trailing={(gitRef) =>
           refLineTrailing(gitRef, {
             foldedRefs,
@@ -884,6 +905,7 @@ function GraphCommitRefsLine({
             prProjectId,
             syncMarkers,
             branchUncommittedStats,
+            onSelectUncommittedBranch,
             branchMenu,
           })
         }

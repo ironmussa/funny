@@ -144,6 +144,7 @@ export {
 
 export {
   getBranchUncommittedStats,
+  resolveBranchWorktreePath,
   type BranchUncommittedStats,
 } from './branch-uncommitted-stats.js';
 
@@ -244,3 +245,9 @@ export {
   sweepTempWorktrees,
   TEMP_WORKTREE_PREFIX,
 } from './temp-worktree.js';
+
+export {
+  lookupPRsForBranchesWithToken,
+  listRepoPRsWithToken,
+  type GithubRepoTarget,
+} from './github-pr-api.js';

@@ -13,9 +13,10 @@ import {
   getDiffSummary,
   getSingleFileDiff,
   getFullContextFileDiff,
+  resolveBranchWorktreePath,
   resolveRepoRelativePath,
 } from '@funny/core/git';
-import { badRequest, type DomainError } from '@funny/shared/errors';
+import { badRequest, notFound, type DomainError } from '@funny/shared/errors';
 import { Hono, type Context } from 'hono';
 import { err, ok, type Result } from 'neverthrow';
 
@@ -25,7 +26,7 @@ import * as tm from '../../services/thread-manager.js';
 import { wsBroker } from '../../services/ws-broker.js';
 import type { HonoEnv } from '../../types/hono-env.js';
 import { resultToResponse } from '../../utils/result-response.js';
-import { traced } from './checkout-route.js';
+import { onBothCheckouts, traced } from './checkout-route.js';
 import {
   requireGitWorkingTree,
   requireProjectCwdFromContext,
@@ -293,4 +294,50 @@ diffRoutes.get('/:threadId/diff', async (c) => {
   );
   if (diffResult.isErr()) return resultToResponse(c, diffResult);
   return c.json(diffResult.value);
+});
+
+async function requireBranchWorktree(
+  c: Context<HonoEnv>,
+  cwd: string,
+): Promise<Result<{ branch: string; worktreePath: string }, DomainError>> {
+  const branch = c.req.query('branch')?.trim();
+  if (!branch) {
+    return err(badRequest('Missing required query parameter: branch'));
+  }
+  const resolved = await resolveBranchWorktreePath(cwd, branch);
+  if (resolved.isErr()) return err(resolved.error);
+  if (!resolved.value) {
+    return err(notFound(`Branch '${branch}' is not checked out in any worktree`));
+  }
+  return ok({ branch, worktreePath: resolved.value });
+}
+
+// GET /api/git/(project/:projectId | :threadId)/branch-uncommitted/files?branch=<branch>
+// Lists uncommitted files in the worktree where `branch` is checked out.
+// Not on the server's steer allow-list, matching branch-uncommitted-stats.
+onBothCheckouts(diffRoutes, 'GET', '/branch-uncommitted/files', async (c, { cwd, ids }) => {
+  const target = await requireBranchWorktree(c, cwd);
+  if (target.isErr()) return resultToResponse(c, target);
+  const { branch, worktreePath } = target.value;
+  const notWorkTree = await rejectNonWorkTree(c, worktreePath);
+  if (notWorkTree) return notWorkTree;
+  return respondSummary(c, 'git.branch_uncommitted_files', { ...ids, branch }, () =>
+    getDiffSummary(worktreePath),
+  );
+});
+
+// GET /api/git/(project/:projectId | :threadId)/branch-uncommitted/file?branch=<branch>&path=<path>&staged=<true|false>
+// Returns the single-file diff in the worktree where `branch` is checked out.
+onBothCheckouts(diffRoutes, 'GET', '/branch-uncommitted/file', async (c, { cwd, ids }) => {
+  const target = await requireBranchWorktree(c, cwd);
+  if (target.isErr()) return resultToResponse(c, target);
+  const filePath = c.req.query('path');
+  if (!filePath) {
+    return resultToResponse(c, err(badRequest('Missing required query parameter: path')));
+  }
+  const { branch, worktreePath } = target.value;
+  return respondFileDiff(c, worktreePath, filePath, 'git.branch_uncommitted_file', {
+    ...ids,
+    branch,
+  });
 });

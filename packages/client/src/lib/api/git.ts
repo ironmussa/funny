@@ -1,4 +1,4 @@
-import type { FileDiff, GitStatusInfo } from '@funny/shared';
+import type { DiffSummaryResponse, FileDiff, GitStatusInfo } from '@funny/shared';
 
 import { request, type PullStrategy } from './_core';
 
@@ -342,6 +342,22 @@ export const gitApi = {
     request<{ stats: BranchUncommittedStatsDTO[] }>(`/git/${threadId}/branch-uncommitted-stats`, {
       signal,
     }),
+  getBranchUncommittedFiles: (threadId: string, branch: string, signal?: AbortSignal) =>
+    request<DiffSummaryResponse>(
+      `/git/${threadId}/branch-uncommitted/files?branch=${encodeURIComponent(branch)}`,
+      { signal },
+    ),
+  getBranchUncommittedFileDiff: (
+    threadId: string,
+    branch: string,
+    filePath: string,
+    staged = false,
+    signal?: AbortSignal,
+  ) =>
+    request<{ diff: string }>(
+      `/git/${threadId}/branch-uncommitted/file?branch=${encodeURIComponent(branch)}&path=${encodeURIComponent(filePath)}&staged=${staged}`,
+      { signal },
+    ),
   getReflogEvents: (threadId: string, signal?: AbortSignal) =>
     request<{ events: GitRebaseReflogEventDTO[] }>(`/git/${threadId}/reflog-events`, { signal }),
   getCommitFiles: (threadId: string, hash: string) =>
@@ -682,6 +698,22 @@ export const gitApi = {
   projectBranchUncommittedStats: (projectId: string, signal?: AbortSignal) =>
     request<{ stats: BranchUncommittedStatsDTO[] }>(
       `/git/project/${projectId}/branch-uncommitted-stats`,
+      { signal },
+    ),
+  projectBranchUncommittedFiles: (projectId: string, branch: string, signal?: AbortSignal) =>
+    request<DiffSummaryResponse>(
+      `/git/project/${projectId}/branch-uncommitted/files?branch=${encodeURIComponent(branch)}`,
+      { signal },
+    ),
+  projectBranchUncommittedFileDiff: (
+    projectId: string,
+    branch: string,
+    filePath: string,
+    staged = false,
+    signal?: AbortSignal,
+  ) =>
+    request<{ diff: string }>(
+      `/git/project/${projectId}/branch-uncommitted/file?branch=${encodeURIComponent(branch)}&path=${encodeURIComponent(filePath)}&staged=${staged}`,
       { signal },
     ),
   projectReflogEvents: (projectId: string, signal?: AbortSignal) =>

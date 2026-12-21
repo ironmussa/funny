@@ -28,6 +28,7 @@ import { useGraphView } from '@/components/commit-graph/use-graph-view';
 import { useGraphVirtualizer } from '@/components/commit-graph/use-graph-virtualizer';
 import { useScrollToThreadBranch } from '@/components/commit-graph/use-scroll-to-thread-branch';
 import { useBranchCheckouts } from '@/components/commit-graph/use-worktree-branches';
+import { BranchUncommittedDialog } from '@/components/commit-history/BranchUncommittedDialog';
 import { CommitDetailDialog } from '@/components/commit-history/CommitDetailDialog';
 import {
   TabSearchRow,
@@ -38,6 +39,7 @@ import { Button } from '@/components/ui/button';
 import { EmptyState } from '@/components/ui/empty-state';
 import { useStartThreadOnBranch } from '@/hooks/use-start-thread-on-branch';
 import { useWorkingTreeStatus } from '@/hooks/use-working-tree-status';
+import type { BranchUncommittedStatsDTO } from '@/lib/api/git';
 import { graphHeadHash } from '@/lib/graph-refs';
 
 // The graph's pieces live in `commit-graph/`; these are re-exported for the
@@ -103,6 +105,91 @@ function readsHistory(context: { hasGitContext: boolean; worktreeMissing?: boole
 }
 
 /**
+ * Working-tree status driving the WIP "Uncommitted changes" node above the list
+ * and the dashed stub that ties the HEAD row up to it.
+ */
+function useGraphWipState({
+  effectiveThreadId,
+  projectModeId,
+  enabled,
+  isFiltering,
+  displayEntries,
+}: {
+  effectiveThreadId: string | undefined;
+  projectModeId: string | null;
+  enabled: boolean;
+  isFiltering: boolean;
+  displayEntries: Parameters<typeof graphHeadHash>[0];
+}) {
+  const { status: wipRawStatus, dirty: wipDirty } = useWorkingTreeStatus(
+    effectiveThreadId,
+    projectModeId,
+    enabled,
+  );
+  const wipStatus = !isFiltering && wipDirty ? wipRawStatus : undefined;
+  const headIndex = useMemo(() => {
+    const headHash = graphHeadHash(displayEntries);
+    return headHash ? displayEntries.findIndex((entry) => entry.hash === headHash) : -1;
+  }, [displayEntries]);
+  return {
+    wipRawStatus,
+    wipStatus,
+    headIndex,
+    lastWipRowIndex: wipStatus ? Math.max(headIndex, 0) : -1,
+  };
+}
+
+function GraphDialogs({
+  selectedCommit,
+  selectedHash,
+  selectedUncommittedBranch,
+  selectedRebaseEvent,
+  effectiveThreadId,
+  projectModeId,
+  remoteProjectId,
+  githubAvatarBySha,
+  onCloseCommit,
+  onCloseUncommitted,
+  onCloseRebase,
+  onAfterAction,
+}: {
+  selectedCommit: Parameters<typeof CommitDetailDialog>[0]['selectedCommit'];
+  selectedHash: string | null;
+  selectedUncommittedBranch: BranchUncommittedStatsDTO | null;
+  selectedRebaseEvent: Parameters<typeof RebaseEventDialog>[0]['event'];
+  effectiveThreadId: string | undefined;
+  projectModeId: string | null;
+  remoteProjectId: string | null | undefined;
+  githubAvatarBySha: ReadonlyMap<string, string>;
+  onCloseCommit: () => void;
+  onCloseUncommitted: () => void;
+  onCloseRebase: () => void;
+  onAfterAction: () => void;
+}) {
+  return (
+    <>
+      <CommitDetailDialog
+        selectedCommit={selectedCommit}
+        selectedHash={selectedHash}
+        effectiveThreadId={effectiveThreadId}
+        projectModeId={projectModeId}
+        remoteProjectId={remoteProjectId}
+        githubAvatarBySha={githubAvatarBySha}
+        onClose={onCloseCommit}
+        onAfterAction={onAfterAction}
+      />
+      <BranchUncommittedDialog
+        stats={selectedUncommittedBranch}
+        effectiveThreadId={effectiveThreadId}
+        projectModeId={projectModeId}
+        onClose={onCloseUncommitted}
+      />
+      <RebaseEventDialog event={selectedRebaseEvent} onClose={onCloseRebase} />
+    </>
+  );
+}
+
+/**
  * Branch-graph view of git history: a GitKraken-style lane graph on the left
  * of each commit, from `git log --all --date-order` data (parents + refs).
  * Each commit shows GitHub avatar(s), copy-hash, a remote commit link when
@@ -118,6 +205,8 @@ export const CommitGraphTab = memo(function CommitGraphTab({ visible }: CommitGr
   const canReadHistory = readsHistory(graphContext);
 
   const [selectedHash, setSelectedHash] = useState<string | null>(null);
+  const [selectedUncommittedBranch, setSelectedUncommittedBranch] =
+    useState<BranchUncommittedStatsDTO | null>(null);
   const filters = useGraphFilters();
   const { searchQuery, caseSensitive, syncFilter, authors } = filters;
   const { rebaseEvents, selectedRebaseEvent, setSelectedRebaseEvent, resetRebaseEvents } =
@@ -181,23 +270,13 @@ export const CommitGraphTab = memo(function CommitGraphTab({ visible }: CommitGr
     updateGraphScrollLeft,
   } = useGraphHorizontalScroll(rootRef, gutterWidth);
 
-  // Working-tree status drives the WIP "Uncommitted changes" node above the list
-  // and the dashed stub that ties the HEAD row up to it. Lifted here (rather than
-  // inside GraphWipRow) so the HEAD commit row can also know whether to draw the
-  // connector — `wipStatus` is non-null only when there are changes worth showing.
-  const { status: wipRawStatus, dirty: wipDirty } = useWorkingTreeStatus(
+  const { wipRawStatus, wipStatus, headIndex, lastWipRowIndex } = useGraphWipState({
     effectiveThreadId,
     projectModeId,
-    !!visible && canReadHistory && entries.length > 0,
-  );
-  const wipStatus = !isFiltering && wipDirty ? wipRawStatus : undefined;
-  // Rows from the top down to HEAD carry the dashed line to the WIP node. When
-  // HEAD is not in the window, only the first row does (a stub to the top edge).
-  const headIndex = useMemo(() => {
-    const headHash = graphHeadHash(displayEntries);
-    return headHash ? displayEntries.findIndex((entry) => entry.hash === headHash) : -1;
-  }, [displayEntries]);
-  const lastWipRowIndex = wipStatus ? Math.max(headIndex, 0) : -1;
+    enabled: !!visible && canReadHistory && entries.length > 0,
+    isFiltering,
+    displayEntries,
+  });
 
   const { scrollRef, virtualizer, virtualItems, totalSize } = useGraphVirtualizer({
     displayEntries,
@@ -262,6 +341,7 @@ export const CommitGraphTab = memo(function CommitGraphTab({ visible }: CommitGr
     onAfterAction: refreshLog,
     onCreateThreadFromBranch: createThreadFromBranch,
     onFocusBranch: focus.focusBranch,
+    onSelectUncommittedBranch: setSelectedUncommittedBranch,
     ...checkoutRowProps,
     branchActionInProgress,
     onPushBranch: pushBranch,
@@ -377,17 +457,20 @@ export const CommitGraphTab = memo(function CommitGraphTab({ visible }: CommitGr
         />
       )}
 
-      <CommitDetailDialog
+      <GraphDialogs
         selectedCommit={selectedCommit}
         selectedHash={selectedHash}
+        selectedUncommittedBranch={selectedUncommittedBranch}
+        selectedRebaseEvent={selectedRebaseEvent}
         effectiveThreadId={effectiveThreadId}
         projectModeId={projectModeId}
         remoteProjectId={remoteProjectId}
         githubAvatarBySha={githubAvatarBySha}
-        onClose={() => setSelectedHash(null)}
+        onCloseCommit={() => setSelectedHash(null)}
+        onCloseUncommitted={() => setSelectedUncommittedBranch(null)}
+        onCloseRebase={() => setSelectedRebaseEvent(null)}
         onAfterAction={refreshLog}
       />
-      <RebaseEventDialog event={selectedRebaseEvent} onClose={() => setSelectedRebaseEvent(null)} />
     </div>
   );
 });

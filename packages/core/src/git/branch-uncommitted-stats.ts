@@ -50,6 +50,20 @@ export function checkedOutBranches(
 }
 
 /**
+ * Resolves the worktree path where `branch` is currently checked out (main
+ * checkout or linked worktree), from `git worktree list`. Returns `null` when
+ * the branch is not checked out in any worktree.
+ */
+export function resolveBranchWorktreePath(
+  cwd: string,
+  branch: string,
+): ResultAsync<string | null, DomainError> {
+  return readWorktreeEntries(cwd).map(
+    (entries) => checkedOutBranches(entries, [branch])[0]?.path ?? null,
+  );
+}
+
+/**
  * For each branch checked out in a worktree of the repository at `cwd` (the
  * worktrees come from git, never from the caller), the uncommitted stats of
  * that worktree, computed like the graph's WIP row (`getStatusSummary`:

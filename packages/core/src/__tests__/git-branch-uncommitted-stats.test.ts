@@ -6,7 +6,11 @@ import { tmpdir } from 'os';
 import { basename, resolve } from 'path';
 
 import { checkedOutBranches } from '../git/branch-uncommitted-stats.js';
-import { getBranchUncommittedStats, getStatusSummary } from '../git/index.js';
+import {
+  getBranchUncommittedStats,
+  getStatusSummary,
+  resolveBranchWorktreePath,
+} from '../git/index.js';
 import { executeSync } from '../git/process.js';
 
 const TMP = resolve(tmpdir(), 'core-branch-uncommitted-stats-' + Date.now());
@@ -99,6 +103,14 @@ describe('getBranchUncommittedStats', () => {
       await getBranchUncommittedStats(repo, ['feat', 'not-checked-out', '--evil'])
     )._unsafeUnwrap();
     expect(stats.map((entry) => entry.branch)).toEqual(['feat']);
+  });
+
+  it('resolves the worktree path for a checked-out branch and null for others', async () => {
+    const featPath = (await resolveBranchWorktreePath(repo, 'feat'))._unsafeUnwrap();
+    expect(featPath).not.toBeNull();
+    expect(basename(featPath!)).toBe('feat-tree');
+    const missing = (await resolveBranchWorktreePath(repo, 'not-checked-out'))._unsafeUnwrap();
+    expect(missing).toBeNull();
   });
 });
 

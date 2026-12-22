@@ -1,7 +1,16 @@
 import type { Project } from '@funny/shared';
 import { DEFAULT_PROVIDER } from '@funny/shared/models';
 import type { TFunction } from 'i18next';
-import { useState, useCallback, useMemo, useRef, useEffect, type RefObject } from 'react';
+import {
+  useState,
+  useCallback,
+  useMemo,
+  useRef,
+  useEffect,
+  type ComponentProps,
+  type ReactNode,
+  type RefObject,
+} from 'react';
 import { useTranslation } from 'react-i18next';
 import { useNavigate } from 'react-router-dom';
 
@@ -15,6 +24,7 @@ import { useThreadCreation, type OptimisticCreateHandlers } from '@/hooks/use-th
 import { api } from '@/lib/api';
 import { createClientLogger } from '@/lib/client-logger';
 import { pickWithCreatedThread } from '@/lib/project-scope';
+import { cn } from '@/lib/utils';
 import { whilePending } from '@/lib/while-pending';
 import {
   buildWorkflowRunBody,
@@ -317,14 +327,12 @@ export function NewThreadInput(props: NewThreadInputProps = {}) {
         return whilePending(setWorkflowSubmitting, () =>
           createWorkflowThread({
             invocation,
-            prompt,
             opts,
             images,
             projectId: effectiveProjectId,
             defaultThreadMode,
             designId: activeDesignId,
             t,
-            setRestoredPrompt,
             onThreadCreated: handleThreadCreated,
           }),
         );
@@ -338,11 +346,9 @@ export function NewThreadInput(props: NewThreadInputProps = {}) {
       const ok = await createThreadFromHook(prompt, opts, images).finally(() => {
         setRequestPending(false);
       });
-      if (!ok) {
-        // Restore the user's text so they don't lose it on a failed submit.
-        setRestoredPrompt(prompt);
-        return ok;
-      }
+      // A failed submit: the mounted composer gives back its own content
+      // (text, chips, attachments), so nothing is restored here.
+      if (!ok) return ok;
       // Only pin the loader when onSuccess will navigate away (and thus unmount
       // this component). Idle threads and design-view creates stay on this
       // screen, so pinning there would strand the loader forever. Mirrors the
@@ -377,28 +383,6 @@ export function NewThreadInput(props: NewThreadInputProps = {}) {
     ],
   );
 
-  if (creating || requestPending || submitted || workflowSubmitting) {
-    return (
-      <NewThreadCreatingView
-        prompt={submittedPrompt}
-        metadata={submittedMetadata}
-        projectId={effectiveProjectId || undefined}
-      />
-    );
-  }
-
-  if (newThreadIsScratch) {
-    // The handleCreate() branch above routes to api.createScratchThread().
-    return (
-      <ScratchComposeView
-        onSubmit={handleCreate}
-        loading={creating}
-        onContentChange={handleContentChange}
-        initialPrompt={restoredPrompt ?? undefined}
-      />
-    );
-  }
-
   // Context bar content (branch picker, plus the new worktree's
   // branch name in worktree mode) — rendered by the prompt input at the top,
   // next to the worktree switch. Shared with the kanban "Add thread" dialog
@@ -410,33 +394,105 @@ export function NewThreadInput(props: NewThreadInputProps = {}) {
     />
   );
 
+  // The composer stays mounted (hidden) while the create is in flight, so a
+  // failed create gives back the prompt, attachments and picks (provider,
+  // model, mode, effort, runtime) as the user left them. Unmounting it reset
+  // the picks to the project's defaults.
+  const pending = creating || requestPending || submitted || workflowSubmitting;
+
+  return (
+    <>
+      {pending && (
+        <NewThreadCreatingView
+          prompt={submittedPrompt}
+          metadata={submittedMetadata}
+          projectId={effectiveProjectId || undefined}
+        />
+      )}
+      <div className={cn('contents', pending && 'hidden')}>
+        {newThreadIsScratch ? (
+          // The handleCreate() branch above routes to api.createScratchThread().
+          <ScratchComposeView
+            onSubmit={handleCreate}
+            loading={creating}
+            onContentChange={handleContentChange}
+            initialPrompt={restoredPrompt ?? undefined}
+          />
+        ) : (
+          <ProjectComposeView
+            projectId={effectiveProjectId || undefined}
+            projectPath={projectPath || undefined}
+            issueContext={issueContext}
+            onDismissIssue={clearIssueContext}
+            leave={leave}
+            onSubmit={handleCreate}
+            loading={creating}
+            contextBar={contextBar}
+            onContentChange={handleContentChange}
+            onWorktreeModeChange={setIsWorktreeMode}
+            mcpProvider={mcpProvider}
+            onProviderChange={setMcpProvider}
+          />
+        )}
+      </div>
+    </>
+  );
+}
+
+/** The project composer: greeting, issue context, prompt, MCP servers, leave guard. */
+function ProjectComposeView({
+  projectId,
+  projectPath,
+  issueContext,
+  onDismissIssue,
+  leave,
+  onSubmit,
+  loading,
+  contextBar,
+  onContentChange,
+  onWorktreeModeChange,
+  mcpProvider,
+  onProviderChange,
+}: {
+  projectId: string | undefined;
+  projectPath: string | undefined;
+  issueContext: { title: string } | null | undefined;
+  onDismissIssue: () => void;
+  leave: ReturnType<typeof useComposeLeaveGuard>;
+  onSubmit: ComponentProps<typeof PromptInput>['onSubmit'];
+  loading: boolean;
+  contextBar: ReactNode;
+  onContentChange: ComponentProps<typeof PromptInput>['onContentChange'];
+  onWorktreeModeChange: (enabled: boolean) => void;
+  mcpProvider: ComponentProps<typeof AvailableMcpServers>['provider'];
+  onProviderChange: ComponentProps<typeof PromptInput>['onProviderChange'];
+}) {
   return (
     <div className="text-muted-foreground flex flex-1 items-center justify-center px-4">
       <div className="w-full max-w-3xl min-w-0">
-        <NewThreadGreeting projectId={effectiveProjectId || undefined} />
+        <NewThreadGreeting projectId={projectId} />
         {issueContext && (
-          <IssueContextBanner title={issueContext.title} onDismiss={clearIssueContext} />
+          <IssueContextBanner title={issueContext.title} onDismiss={onDismissIssue} />
         )}
         <PromptInput
           key={leave.promptKey}
-          onSubmit={handleCreate}
-          loading={creating}
+          onSubmit={onSubmit}
+          loading={loading}
           isNewThread
           showBacklog
           newThreadContextBar={contextBar}
-          projectId={effectiveProjectId || undefined}
+          projectId={projectId}
           initialPrompt={leave.initialPrompt}
-          onContentChange={handleContentChange}
-          onWorktreeModeChange={setIsWorktreeMode}
-          onProviderChange={setMcpProvider}
+          onContentChange={onContentChange}
+          onWorktreeModeChange={onWorktreeModeChange}
+          onProviderChange={onProviderChange}
         />
         <AvailableMcpServers
-          projectPath={projectPath || undefined}
-          projectId={effectiveProjectId || undefined}
+          projectPath={projectPath}
+          projectId={projectId}
           provider={mcpProvider}
         />
       </div>
-
       <SaveBacklogDialog
         open={leave.blocker.state === 'blocked'}
         loading={leave.savingBacklog}
@@ -682,25 +738,21 @@ type CreateThreadOpts = Parameters<ReturnType<typeof useThreadCreation>['createT
 /** Creates an idle thread for a workflow invocation and starts the workflow on it. */
 async function createWorkflowThread({
   invocation,
-  prompt,
   opts,
   images,
   projectId,
   defaultThreadMode,
   designId,
   t,
-  setRestoredPrompt,
   onThreadCreated,
 }: {
   invocation: WorkflowInvocation;
-  prompt: string;
   opts: CreateThreadOpts;
   images: any[] | undefined;
   projectId: string;
   defaultThreadMode: 'local' | 'worktree';
   designId: string | null | undefined;
   t: TFunction;
-  setRestoredPrompt: (prompt: string | null) => void;
   onThreadCreated: (threadId: string, kind: 'normal', thread: any) => Promise<void>;
 }): Promise<boolean> {
   const workflowPrompt = invocation.prompt ?? `Run workflow ${invocation.workflowName}`;
@@ -716,9 +768,9 @@ async function createWorkflowThread({
     designId: designId || undefined,
   });
 
+  // On failure the composer gives back its own content (it stays mounted).
   if (createResult.isErr()) {
     toast.error(createResult.error.message);
-    setRestoredPrompt(prompt);
     return false;
   }
 

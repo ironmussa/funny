@@ -1,10 +1,12 @@
 import { Check, Send, PenLine, ChevronRight, Mic, MicOff } from 'lucide-react';
-import type { ComponentProps, RefObject } from 'react';
+import type { ComponentProps, ReactNode, RefObject } from 'react';
 import { useTranslation } from 'react-i18next';
 
 import type { PromptEditorHandle } from '@/components/prompt-editor/PromptEditor';
 import { PromptEditor } from '@/components/prompt-editor/PromptEditor';
 import { Button } from '@/components/ui/button';
+import { Checkbox } from '@/components/ui/checkbox';
+import { RadioGroup, RadioGroupItem } from '@/components/ui/radio-group';
 import { Spinner } from '@/components/ui/spinner';
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip';
 import { cn } from '@/lib/utils';
@@ -47,102 +49,110 @@ export function QuestionTabs({
   );
 }
 
-/** One of the question's predefined options. */
-export function QuestionOptionButton({
+/**
+ * The options of one question: a shadcn RadioGroup for a single choice, a
+ * group of Checkboxes for several. Each row is a label, so a click anywhere on
+ * it toggles its control. Values are option indexes as strings; `otherValue`
+ * is the free-text "Other" option.
+ */
+export function QuestionChoices({
+  multiSelect,
+  selected,
+  submitted,
+  ariaLabel,
+  onToggle,
+  children,
+}: {
+  multiSelect: boolean;
+  selected: ReadonlySet<number>;
+  submitted: boolean;
+  ariaLabel: string;
+  onToggle: (index: number) => void;
+  children: ReactNode;
+}) {
+  if (multiSelect) {
+    return (
+      <div role="group" aria-label={ariaLabel} className="space-y-1">
+        {children}
+      </div>
+    );
+  }
+  const [first] = selected;
+  return (
+    <RadioGroup
+      aria-label={ariaLabel}
+      value={first === undefined ? null : String(first)}
+      onValueChange={(value) => onToggle(Number(value))}
+      disabled={submitted}
+      density="tight"
+    >
+      {children}
+    </RadioGroup>
+  );
+}
+
+/** One row of `QuestionChoices`: a predefined option or the "Other" option. */
+export function QuestionChoice({
+  index,
   label,
   description,
   isSelected,
   multiSelect,
   submitted,
-  onClick,
+  isOther = false,
+  onToggle,
 }: {
+  index: number;
   label: string;
-  description: string;
+  description?: string;
   isSelected: boolean;
   multiSelect: boolean;
   submitted: boolean;
-  onClick: () => void;
+  isOther?: boolean;
+  onToggle: (index: number) => void;
 }) {
+  const testId = isOther ? 'ask-question-option-other' : `ask-question-option-${index}`;
   return (
-    <button
-      onClick={onClick}
-      disabled={submitted}
+    <label
+      data-testid={testId}
       className={cn(
-        'flex items-start gap-2 w-full text-left rounded-md px-2.5 py-1.5 transition-colors border',
+        'flex w-full cursor-pointer items-start gap-2 rounded-md border px-2.5 py-1.5 text-left transition-colors',
         isSelected
           ? 'border-primary/50 bg-primary/10'
           : 'border-border/40 bg-background/50 hover:border-border hover:bg-accent/30',
-        submitted && 'opacity-70 cursor-default',
+        submitted && 'cursor-default opacity-70',
       )}
     >
-      <div
-        className={cn(
-          'mt-0.5 shrink-0 size-3.5 rounded-full border-2 flex items-center justify-center',
-          multiSelect && 'rounded-sm',
-          isSelected ? 'border-primary bg-primary' : 'border-muted-foreground/40',
-        )}
-      >
-        {isSelected && <Check className="text-primary-foreground size-2" />}
-      </div>
-      <div className="min-w-0">
-        <span className="text-foreground text-xs font-medium">{label}</span>
-        <p className="text-muted-foreground text-xs leading-snug">{description}</p>
-      </div>
-    </button>
-  );
-}
-
-/** The free-text "Other" option. */
-export function OtherOptionButton({
-  isSelected,
-  multiSelect,
-  submitted,
-  onClick,
-}: {
-  isSelected: boolean;
-  multiSelect: boolean;
-  submitted: boolean;
-  onClick: () => void;
-}) {
-  const { t } = useTranslation();
-  return (
-    <button
-      onClick={onClick}
-      disabled={submitted}
-      className={cn(
-        'flex items-start gap-2 w-full text-left rounded-md px-2.5 py-1.5 transition-all border',
-        isSelected
-          ? 'border-primary bg-primary/10 ring-2 ring-primary/20'
-          : 'border-border/40 bg-background/50 hover:border-border hover:bg-accent/30',
-        submitted && 'opacity-70 cursor-default',
-      )}
-    >
-      <div
-        className={cn(
-          'mt-0.5 shrink-0 size-3.5 rounded-full border-2 flex items-center justify-center',
-          multiSelect && 'rounded-sm',
-          isSelected ? 'border-primary bg-primary' : 'border-muted-foreground/40',
-        )}
-      >
-        {isSelected && <Check className="text-primary-foreground size-2" />}
-      </div>
-      <div className="flex min-w-0 items-center gap-1.5">
-        <PenLine
-          className={cn(
-            'icon-xs shrink-0 transition-colors',
-            isSelected ? 'text-primary' : 'text-muted-foreground',
-          )}
+      {multiSelect ? (
+        <Checkbox
+          data-testid={`${testId}-checkbox`}
+          className="mt-0.5"
+          checked={isSelected}
+          disabled={submitted}
+          onCheckedChange={() => onToggle(index)}
         />
-        <span
-          className={cn(
-            'text-xs font-medium transition-colors',
-            isSelected ? 'text-foreground' : 'text-foreground',
-          )}
-        >
-          {t('tools.other')}
+      ) : (
+        <RadioGroupItem data-testid={`${testId}-radio`} className="mt-0.5" value={String(index)} />
+      )}
+      {isOther ? (
+        <span className="flex min-w-0 items-center gap-1.5">
+          <PenLine
+            className={cn(
+              'icon-xs shrink-0 transition-colors',
+              isSelected ? 'text-primary' : 'text-muted-foreground',
+            )}
+          />
+          <span className="text-foreground text-xs font-medium">{label}</span>
         </span>
-      </div>
-    </button>
+      ) : (
+        <span className="min-w-0">
+          <span className="text-foreground block text-xs font-medium">{label}</span>
+          {description && (
+            <span className="text-muted-foreground block text-xs leading-snug">{description}</span>
+          )}
+        </span>
+      )}
+    </label>
   );
 }
 

@@ -24,9 +24,9 @@ import { cn } from '@/lib/utils';
 
 import {
   OtherAnswerEditor,
-  OtherOptionButton,
   QuestionActions,
-  QuestionOptionButton,
+  QuestionChoice,
+  QuestionChoices,
   QuestionTabs,
 } from './AskQuestionCardParts';
 import {
@@ -452,28 +452,35 @@ export const AskQuestionCard = memo(function AskQuestionCard({
                   )}
                   style={{ '--ask-question-options-min-height': `${maxContentHeight}px` }}
                 >
-                  {activeQ.options.map((opt, oi) => {
-                    const isSelected = activeSelections.has(oi);
-                    return (
-                      <QuestionOptionButton
+                  <QuestionChoices
+                    multiSelect={activeQ.multiSelect}
+                    selected={activeSelections}
+                    submitted={submitted}
+                    ariaLabel={activeQ.question}
+                    onToggle={(index) => toggleOption(activeTab, index, activeQ.multiSelect)}
+                  >
+                    {activeQ.options.map((opt, oi) => (
+                      <QuestionChoice
                         key={opt.label}
+                        index={oi}
                         label={opt.label}
                         description={opt.description}
-                        isSelected={isSelected}
+                        isSelected={activeSelections.has(oi)}
                         multiSelect={activeQ.multiSelect}
                         submitted={submitted}
-                        onClick={() => toggleOption(activeTab, oi, activeQ.multiSelect)}
+                        onToggle={(index) => toggleOption(activeTab, index, activeQ.multiSelect)}
                       />
-                    );
-                  })}
-
-                  {/* Other option */}
-                  <OtherOptionButton
-                    isSelected={isOtherSelected}
-                    multiSelect={activeQ.multiSelect}
-                    submitted={submitted}
-                    onClick={() => toggleOption(activeTab, OTHER_INDEX, activeQ.multiSelect)}
-                  />
+                    ))}
+                    <QuestionChoice
+                      index={OTHER_INDEX}
+                      isOther
+                      label={t('tools.other')}
+                      isSelected={isOtherSelected}
+                      multiSelect={activeQ.multiSelect}
+                      submitted={submitted}
+                      onToggle={(index) => toggleOption(activeTab, index, activeQ.multiSelect)}
+                    />
+                  </QuestionChoices>
 
                   {/* Other text input — mini PromptEditor with @ mentions, / commands, and mic */}
                   {isOtherSelected && !submitted && (

@@ -136,6 +136,12 @@ export interface SandboxProvider {
    */
   writeFile?(handle: SandboxHandle, path: string, content: string): ResultAsync<void, SandboxError>;
   /**
+   * Keep a sandbox awake for as long as its runner runs; called once the
+   * runner is started (`resume` does it itself). Optional: only for a provider
+   * that suspends a machine it sees as idle, which a quiet runner is.
+   */
+  keepAwake?(handle: SandboxHandle): ResultAsync<void, SandboxError>;
+  /**
    * Publish `port` of a running sandbox on an HTTPS URL that only the server
    * can use (WebSockets included). Idempotent per sandbox and port; each call
    * returns usable credentials, rotating them when the provider cannot show

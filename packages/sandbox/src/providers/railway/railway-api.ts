@@ -70,6 +70,14 @@ const RAILWAY_ERROR_RULES: ErrorRule<RailwayErrorContext>[] = [
       message: `${e.message} (use a Railway project token: project > Settings > Tokens)`,
     }),
   },
+  // The session endpoint refuses a sandbox that is gone, or not up yet, as if by access.
+  {
+    when: says(/sandbox is not running/i),
+    map: (e) => ({
+      kind: /destroy/i.test(e.message) ? 'not-found' : 'unavailable',
+      message: e.message.trim(),
+    }),
+  },
   credentialErrorRule<RailwayErrorContext>(),
   ...transientErrorRules<RailwayErrorContext>(() => true),
   // The gateway's 404 is a command session, not the sandbox.
@@ -234,6 +242,24 @@ export function createRailwayApi(
     );
   };
 
+  /** Start a command and leave it running; `timeoutSec` bounds it. */
+  const startCommand = (
+    handle: SandboxHandle,
+    command: string,
+    sessionName: string,
+    timeoutSec: number,
+  ): ResultAsync<void, SandboxError> =>
+    poll('command start', requestTimeoutMs * 3, () =>
+      gateway(handle)
+        .andThen((api) =>
+          api.call('POST', '/http/exec', {
+            body: { command, sessionName, timeoutSec },
+            timeoutMs: requestTimeoutMs,
+          }),
+        )
+        .map(() => true),
+    ).map(() => undefined);
+
   /** Over stdin: Railway lists the text of every command in the sandbox's sessions. */
   const writeFile = (handle: SandboxHandle, path: string, content: string) => {
     const session = `funny-write-${randomUUID()}`;
@@ -260,5 +286,5 @@ export function createRailwayApi(
     );
   };
 
-  return { graphql, inEnvironment, tokenScope, listSessions, run, writeFile, poll };
+  return { graphql, inEnvironment, tokenScope, listSessions, run, startCommand, writeFile, poll };
 }

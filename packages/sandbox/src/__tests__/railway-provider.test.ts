@@ -127,8 +127,21 @@ describe('railway stop and resume', () => {
     expectOk(await provider.stop(handle));
     sandbox.status = 'SLEEPING';
     expectOk(await provider.resume(handle));
-    expect(sandbox.sessions.at(-1)!.body.command).toContain('funny-runner-control start');
+    expect(sandbox.sessions.at(-2)!.body.command).toContain('funny-runner-control start');
+    expect(sandbox.sessions.at(-1)!.name).toStartWith('funny-awake-');
     expect(expectOk(await provider.status(handle)).state).toBe('running');
+  });
+
+  test('a command stays open while the runner runs, and does not hide a stop', async () => {
+    const { provider, handle, sandbox } = await withSandbox();
+    expectOk(await provider.keepAwake!(handle));
+    const awake = sandbox.sessions.at(-1)!;
+    // Not waited for: it ends with the runner, days later perhaps.
+    expect(awake.body).toMatchObject({ timeoutSec: 604_800 });
+    expect(awake.body.wait).toBeUndefined();
+    expect(awake.running).toBe(true);
+    expectOk(await provider.stop(handle));
+    expect(expectOk(await provider.status(handle)).state).toBe('stopped');
   });
 
   test('resume of a destroyed sandbox is not-found', async () => {
@@ -243,6 +256,19 @@ describe('railway errors', () => {
       const result = await provider.listTemplates!();
       expect([kind, result.isErr() && result.error.kind]).toEqual([kind, kind]);
     }
+  });
+
+  test('a machine that is gone is not-found, and one still coming up is worth a retry', async () => {
+    const kindFor = async (status: string) => {
+      const { provider, handle } = await withSandbox();
+      provider.api.respondOnce('shell-sessions', 403, {
+        error: `\r\nSandbox is not running (status: ${status}).\r\n`,
+      });
+      const run = await provider.exec(handle, 'true');
+      return run.isErr() ? run.error.kind : 'ok';
+    };
+    expect(await kindFor('DESTROYED')).toBe('not-found');
+    expect(await kindFor('CREATING')).toBe('ok');
   });
 
   test('a rate limit carries the wait Railway asks for', async () => {

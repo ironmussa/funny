@@ -113,9 +113,10 @@ fi
 
 # The browser engine's Chrome for Testing, its libraries and ffmpeg (recording),
 # in the template only (openspec agent-browser-engine, D8): a runner without
-# them downloads Chrome on first use. Bounded, and never fatal.
+# them downloads Chrome on first use. Bounded, and never fatal: a commit from
+# before that engine has no such module, and its install goes on without it.
 if [ "\${FUNNY_PREINSTALL_BROWSER:-}" = "1" ]; then
-  AB_BIN="$(cd packages/runtime && "$BUN" -e "import { resolveAgentBrowserBinary } from './src/services/browser-engine/agent-browser.ts'; process.stdout.write('AB_BIN=' + (resolveAgentBrowserBinary() ?? '') + String.fromCharCode(10))" 2>/dev/null | sed -n 's/^AB_BIN=//p' | tail -1)"
+  AB_BIN="$(cd packages/runtime && "$BUN" -e "import { resolveAgentBrowserBinary } from './src/services/browser-engine/agent-browser.ts'; process.stdout.write('AB_BIN=' + (resolveAgentBrowserBinary() ?? '') + String.fromCharCode(10))" 2>/dev/null | sed -n 's/^AB_BIN=//p' | tail -1)" || AB_BIN=""
   if [ -n "$AB_BIN" ]; then
     AB_HOME="$RUN_HOME/.funny-runner/provider-tools/agent-browser"
     mkdir -p "$AB_HOME"
@@ -260,6 +261,9 @@ const controlRunner = (action: 'start' | 'stop' | 'restart') =>
 export const STOP_RUNNER_COMMAND = `${controlRunner('stop')} && sync`;
 /** Start the runner again with the env file it already has; a no-op while it runs. */
 export const START_RUNNER_COMMAND = controlRunner('start');
+
+/** Lasts as long as a runner started without systemd; ends within seconds of its stop. */
+export const WAIT_FOR_RUNNER_END_COMMAND = `while grep -qs 'populated 1' ${RUNNER_CGROUP}/cgroup.events; do sleep 5; done`;
 
 const RESTART_RUNNER = controlRunner('restart');
 

@@ -7,8 +7,10 @@
  * things differ from the other providers:
  *
  *   - There is no stop call. A sandbox sleeps (VM off, disk kept) after some
- *     idle minutes, and a connected runner is never idle. So `stop` ends the
- *     runner service and lets the sandbox fall asleep; `resume` runs a command,
+ *     minutes without a running command; the runner's own process and traffic
+ *     do not count (measured 2026-12-22, whatever the docs say of traffic). So
+ *     `keepAwake` leaves a command open that lasts as long as the runner, and
+ *     `stop` ends the runner and lets the sandbox fall asleep; `resume` runs a command,
  *     which wakes it, and starts the runner (nothing starts it at boot: the
  *     standard image has no systemd). Until it sleeps Railway still says RUNNING, so `status`
  *     reads the requested stop from the sandbox's own command sessions.
@@ -41,7 +43,11 @@ import {
   type TemplateRef,
 } from '../../contract.js';
 import type { SandboxProviderEntry } from '../../registry.js';
-import { START_RUNNER_COMMAND, STOP_RUNNER_COMMAND } from '../../runner-install-script.js';
+import {
+  START_RUNNER_COMMAND,
+  STOP_RUNNER_COMMAND,
+  WAIT_FOR_RUNNER_END_COMMAND,
+} from '../../runner-install-script.js';
 import { ignoreNotFound, installRunner, withThrowawayMachine } from '../shared/json-api.js';
 import {
   createRailwayApi,
@@ -58,6 +64,8 @@ const DEFAULT_SLEEP_MINUTES = 5;
 /** A template machine left behind by a dead server destroys itself. */
 const TEMPLATE_IDLE_DESTROY_MINUTES = 60;
 const LIFECYCLE_TIMEOUT_MS = 2 * 60_000;
+/** The longest Railway lets a command run; funny stops an unused sandbox long before. */
+const KEEP_AWAKE_SECONDS = 7 * 24 * 60 * 60;
 /**
  * Sizes are ceilings, not what is billed. Hobby allows up to 8 vCPU / 8 GB and
  * Pro 24 / 24: one above the plan is refused by Railway.
@@ -171,6 +179,14 @@ export function createRailwayProvider(
           }),
     );
   };
+
+  const keepAwake = (handle: SandboxHandle) =>
+    api.startCommand(
+      handle,
+      WAIT_FOR_RUNNER_END_COMMAND,
+      `funny-awake-${randomUUID()}`,
+      KEEP_AWAKE_SECONDS,
+    );
 
   const createSandbox = (input: Omit<SandboxCreateInput, 'environmentId' | 'networkIsolation'>) =>
     tokenScope()
@@ -316,7 +332,9 @@ export function createRailwayProvider(
 
     // Asked first, so a destroyed sandbox is `not-found` and never a failed command.
     resume: (handle) =>
-      fetchSandbox(handle).andThen(() => lifecycle(handle, 'start', START_RUNNER_COMMAND)),
+      fetchSandbox(handle)
+        .andThen(() => lifecycle(handle, 'start', START_RUNNER_COMMAND))
+        .andThen(() => keepAwake(handle)),
 
     extendLifetime: () =>
       errAsync({ kind: 'unsupported', message: 'Railway has no extendable lifetime cap' }),
@@ -337,6 +355,8 @@ export function createRailwayProvider(
       run(handle, command, `funny-exec-${randomUUID()}`, opts?.timeoutMs),
 
     writeFile: api.writeFile,
+
+    keepAwake,
 
     listTemplates: () =>
       listCheckpoints().map((checkpoints) =>

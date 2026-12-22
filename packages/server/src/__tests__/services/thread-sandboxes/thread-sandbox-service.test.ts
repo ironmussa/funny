@@ -183,6 +183,21 @@ describe('thread sandbox provisioning', () => {
     );
   });
 
+  test('a provider that suspends idle machines keeps this one awake once its runner is started', async () => {
+    const { provider, service } = setup({ templates: [build.version] });
+    const startedWhenAsked: boolean[] = [];
+    Object.assign(provider, {
+      keepAwake: () => {
+        startedWhenAsked.push(
+          provider.commands.some((c) => c.command.includes('funny-runner-control restart')),
+        );
+        return okAsync(undefined);
+      },
+    });
+    expectOk(await service.provision(input));
+    expect(startedWhenAsked).toEqual([true]);
+  });
+
   test('with a provider that writes files, no command carries the runner tokens', async () => {
     const files = new Map<string, string>();
     const secretKey = Buffer.from('k'.repeat(32));

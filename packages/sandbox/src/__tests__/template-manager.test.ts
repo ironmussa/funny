@@ -251,10 +251,18 @@ describe('runner template manager', () => {
 
   test('a failed build is reported and a later call retries', async () => {
     const provider = freshProvider();
-    const manager = createRunnerTemplateManager(build);
+    const warnings: string[] = [];
+    const manager = createRunnerTemplateManager(build, {
+      log: {
+        info: () => {},
+        warn: (message, fields) => warnings.push(`${message}: ${fields?.error}`),
+      },
+    });
     provider.failNext({ kind: 'unavailable', message: 'boat down' });
     const first = await manager.ensure('conn-1', provider);
     expect(first.isErr() && first.error.kind).toBe('unavailable');
+    // Nobody waits for a background build: the log is where its failure shows.
+    expect(warnings).toEqual(['Runner template is not ready: boat down']);
     expectOk(await manager.ensure('conn-1', provider));
   });
 

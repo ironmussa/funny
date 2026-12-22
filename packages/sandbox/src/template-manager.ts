@@ -116,6 +116,15 @@ export function createRunnerTemplateManager(
           ref ? okAsync<TemplateRef, SandboxError>(ref) : buildNow(provider),
         );
         inFlight.delete(key);
+        if (result.isErr()) {
+          log.warn('Runner template is not ready', {
+            namespace: 'thread-sandboxes',
+            provider: provider.id,
+            version: build.version,
+            kind: result.error.kind,
+            error: result.error.message,
+          });
+        }
         if (result.isErr() && TEMPLATES_UNAVAILABLE.has(result.error.kind)) {
           unavailable.set(key, { error: result.error, until: Date.now() + UNAVAILABLE_TTL_MS });
           log.warn('Runner templates unavailable for this provider account', {

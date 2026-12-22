@@ -1,4 +1,7 @@
 import { describe, expect, test } from 'bun:test';
+import { mkdtempSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
 
 import type { RunnerBuild } from '../runner-build.js';
 import {
@@ -19,6 +22,23 @@ describe('runnerInstallEnv', () => {
       ['FUNNY_REPO_URL', build.repoUrl],
       ['FUNNY_COMMIT', build.commit],
     ]);
+  });
+
+  test('a commit without the browser engine still installs, only without a browser', () => {
+    // Regression: under pipefail the failed import ended the whole install, silently.
+    const step = RUNNER_INSTALL_SCRIPT.split('\n').find((line) => line.includes('AB_BIN="$(cd'));
+    const run = Bun.spawnSync(
+      [
+        'bash',
+        '-c',
+        `set -euo pipefail\nmkdir -p packages/runtime\n${step}\necho "went on:$AB_BIN"`,
+      ],
+      {
+        cwd: mkdtempSync(join(tmpdir(), 'runner-install-')),
+        env: { PATH: process.env.PATH, BUN: process.execPath },
+      },
+    );
+    expect(run.stdout.toString()).toBe('went on:\n');
   });
 
   test('asks for the native build and the browser preinstall last, only for a template', () => {

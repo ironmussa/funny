@@ -160,7 +160,7 @@ function requireInstallSuccess(result: ExecResult): ResultAsync<void, SandboxErr
     ? okAsync(undefined)
     : errAsync({
         kind: 'provider',
-        message: `runner install failed (exit ${result.exitCode}): ${result.stderr.slice(-500)}`,
+        message: `runner install failed (exit ${result.exitCode}): ${(result.stderr.trim() || result.stdout.trim()).slice(-500)}`,
       });
 }
 

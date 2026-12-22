@@ -12,6 +12,7 @@ import {
   BreadcrumbSeparator,
 } from '@/components/ui/breadcrumb';
 import { Button } from '@/components/ui/button';
+import { Input } from '@/components/ui/input';
 import { toast } from '@/components/ui/toast';
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip';
 import { useProjectById } from '@/data/projects/hooks';
@@ -189,8 +190,10 @@ export function ProjectHeaderLeftContent({ leading }: ProjectHeaderLeftContentPr
                   >
                     {titleDraft || ' '}
                   </span>
-                  <input
+                  <Input
                     aria-label="Thread title"
+                    variant="bare-strong"
+                    weight="medium"
                     ref={titleInputRef}
                     data-testid="header-thread-title-input"
                     value={titleDraft}
@@ -206,7 +209,7 @@ export function ProjectHeaderLeftContent({ leading }: ProjectHeaderLeftContentPr
                         cancelTitleEdit();
                       }
                     }}
-                    className="text-foreground col-start-1 row-start-1 w-full min-w-0 border-0 bg-transparent p-0 text-left text-sm font-medium ring-0 outline-hidden focus:ring-0 focus:outline-hidden"
+                    className="col-start-1 row-start-1 h-auto min-w-0 text-left"
                   />
                 </span>
               ) : (

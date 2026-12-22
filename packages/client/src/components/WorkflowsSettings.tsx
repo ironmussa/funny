@@ -33,6 +33,13 @@ import { useTranslation } from 'react-i18next';
 
 import { Input } from '@/components/ui/input';
 import { LoadingState } from '@/components/ui/loading-state';
+import {
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from '@/components/ui/select';
 import { Spinner } from '@/components/ui/spinner';
 import { Textarea } from '@/components/ui/textarea';
 import { toast } from '@/components/ui/toast';
@@ -463,11 +470,7 @@ function Inspector({
         <span className="text-muted-foreground text-xs">{action.type}</span>
       </div>
       <div className="grid gap-2">
-        <Input
-          value={node.id}
-          onChange={(event) => updateNode({ id: event.target.value })}
-          className="h-8"
-        />
+        <Input value={node.id} onChange={(event) => updateNode({ id: event.target.value })} />
         <Input
           value={node.depends_on.join(', ')}
           onChange={(event) =>
@@ -478,39 +481,43 @@ function Inspector({
                 .filter(Boolean),
             })
           }
-          className="h-8"
         />
-        <select
-          aria-label="Action type"
+        <Select
           value={action.type}
-          // SAFETY: the options of this select are the entries of ACTION_KEYS.
-          onChange={(event) => changeActionType(event.target.value as (typeof ACTION_KEYS)[number])}
-          className="border-input bg-background h-8 rounded-md border px-2 text-sm"
+          // SAFETY: the items of this select are the entries of ACTION_KEYS.
+          onValueChange={(value) => changeActionType(value as (typeof ACTION_KEYS)[number])}
         >
-          {ACTION_KEYS.map((key) => (
-            <option key={key} value={key}>
-              {key}
-            </option>
-          ))}
-        </select>
+          <SelectTrigger aria-label="Action type" data-testid="workflow-inspector-action-type">
+            <SelectValue />
+          </SelectTrigger>
+          <SelectContent>
+            {ACTION_KEYS.map((key) => (
+              <SelectItem key={key} value={key}>
+                {key}
+              </SelectItem>
+            ))}
+          </SelectContent>
+        </Select>
         <Input
           value={node.when ?? ''}
           onChange={(event) => updateNode({ when: event.target.value || undefined })}
-          className="h-8"
         />
-        <select
-          aria-label="Error handling"
+        <Select
           value={node.on_error}
-          onChange={(event) =>
-            // SAFETY: the options of this select are 'fail', 'continue' and 'retry', the on_error enum values.
-            updateNode({ on_error: event.target.value as ParsedNode['on_error'] })
+          onValueChange={(value) =>
+            // SAFETY: the items of this select are 'fail', 'continue' and 'retry', the on_error enum values.
+            updateNode({ on_error: value as ParsedNode['on_error'] })
           }
-          className="border-input bg-background h-8 rounded-md border px-2 text-sm"
         >
-          <option value="fail">fail</option>
-          <option value="continue">continue</option>
-          <option value="retry">retry</option>
-        </select>
+          <SelectTrigger aria-label="Error handling" data-testid="workflow-inspector-on-error">
+            <SelectValue />
+          </SelectTrigger>
+          <SelectContent>
+            <SelectItem value="fail">fail</SelectItem>
+            <SelectItem value="continue">continue</SelectItem>
+            <SelectItem value="retry">retry</SelectItem>
+          </SelectContent>
+        </Select>
         <Textarea
           value={actionSource}
           onChange={(event) => setActionSource(event.target.value)}

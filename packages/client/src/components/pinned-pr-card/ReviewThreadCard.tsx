@@ -3,6 +3,7 @@ import { Check, CircleDot, Reply, Send, X } from 'lucide-react';
 
 import { Button } from '@/components/ui/button';
 import { Spinner } from '@/components/ui/spinner';
+import { Textarea } from '@/components/ui/textarea';
 import { cn } from '@/lib/utils';
 
 import { EditableComment } from './PRComments';
@@ -29,9 +30,9 @@ function ThreadReplyForm({
       >
         Reply
       </label>
-      <textarea
+      <Textarea
         id={`pinned-pr-thread-reply-${th.id}`}
-        className="border-border bg-background focus:ring-ring w-full rounded-md border p-2 text-xs focus:ring-1 focus:outline-hidden"
+        size="xs"
         rows={2}
         value={replyBody}
         onChange={(e) => setReplyBody(e.target.value)}

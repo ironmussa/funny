@@ -2,6 +2,7 @@ import { useState } from 'react';
 
 import { Button } from '@/components/ui/button';
 import { Spinner } from '@/components/ui/spinner';
+import { Textarea } from '@/components/ui/textarea';
 
 /** Inline form that edits a comment's body. */
 export function EditForm({
@@ -20,9 +21,9 @@ export function EditForm({
   const [value, setValue] = useState(initial);
   return (
     <div className="flex flex-col gap-1.5">
-      <textarea
+      <Textarea
         aria-label="Comment body"
-        className="border-border bg-background focus:ring-ring w-full rounded-md border p-2 text-xs focus:ring-1 focus:outline-hidden"
+        size="xs"
         rows={3}
         value={value}
         onChange={(e) => setValue(e.target.value)}

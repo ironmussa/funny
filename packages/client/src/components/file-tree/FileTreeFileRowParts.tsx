@@ -1,7 +1,8 @@
 import type { FileDiffSummary } from '@funny/shared';
-import { Check, ChevronRight, GitBranch } from 'lucide-react';
+import { ChevronRight, GitBranch } from 'lucide-react';
 import { useTranslation } from 'react-i18next';
 
+import { Checkbox } from '@/components/ui/checkbox';
 import { FileName } from '@/components/ui/file-name';
 import { FileExtensionIcon } from '@/lib/file-icons';
 import { cn } from '@/lib/utils';
@@ -47,9 +48,9 @@ interface FileCheckboxProps {
 export function FileCheckbox({ path, checked, testIdPrefix, onToggle }: FileCheckboxProps) {
   const { t } = useTranslation();
   return (
-    <button
-      role="checkbox"
-      aria-checked={checked}
+    <Checkbox
+      size="sm"
+      checked={checked}
       aria-label={t('review.selectFile', {
         file: path,
         defaultValue: `Select ${path}`,
@@ -58,11 +59,8 @@ export function FileCheckbox({ path, checked, testIdPrefix, onToggle }: FileChec
         e.stopPropagation();
         onToggle(path);
       }}
-      className="bg-primary border-primary text-primary-foreground flex size-3.5 shrink-0 items-center justify-center rounded border transition-colors"
       data-testid={`${testIdPrefix}-check-${path}`}
-    >
-      {checked && <Check className="icon-2xs" />}
-    </button>
+    />
   );
 }
 

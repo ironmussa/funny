@@ -20,6 +20,7 @@ import {
   SelectTrigger,
   SelectValue,
 } from '@/components/ui/select';
+import { Textarea } from '@/components/ui/textarea';
 import { toast } from '@/components/ui/toast';
 import {
   createTemplate,
@@ -650,9 +651,10 @@ function SystemPromptSection({
         >
           Prompt
         </label>
-        <textarea
+        <Textarea
           id="agent-template-system-prompt"
-          className="bg-background placeholder:text-muted-foreground focus:ring-ring w-full rounded-md border px-3 py-2 text-xs leading-relaxed focus:ring-1 focus:outline-hidden"
+          size="sm"
+          textSize="xs"
           rows={6}
           value={promptText}
           onChange={(e) => setPromptText(e.target.value)}

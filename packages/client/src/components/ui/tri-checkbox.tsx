@@ -1,18 +1,22 @@
-import { Check, Minus } from 'lucide-react';
-
-import { cn } from '@/lib/utils';
+import { Checkbox } from '@/components/ui/checkbox';
 
 type TriCheckboxState = 'checked' | 'unchecked' | 'indeterminate';
 
 interface TriCheckboxProps {
   state: TriCheckboxState;
-  onToggle?: (e: React.MouseEvent<HTMLButtonElement>) => void;
+  onToggle?: (e: React.MouseEvent<HTMLElement>) => void;
   size?: 'sm' | 'default';
   className?: string;
   'data-testid'?: string;
   'aria-label'?: string;
 }
 
+/**
+ * A checkbox whose state the caller owns, with a third "some selected" state:
+ * the shadcn Checkbox at the dense list sizes. The caller decides the next
+ * state from the click (`onToggle` gets the event, for shift-click ranges and
+ * `stopPropagation` inside clickable rows).
+ */
 export function TriCheckbox({
   state,
   onToggle,
@@ -21,31 +25,15 @@ export function TriCheckbox({
   'data-testid': testId,
   'aria-label': ariaLabel,
 }: TriCheckboxProps) {
-  const sizeClass = size === 'sm' ? 'h-3 w-3' : 'h-3.5 w-3.5';
-  const iconClass = size === 'sm' ? 'h-2 w-2' : 'icon-2xs';
-
   return (
-    <button
-      role="checkbox"
-      aria-checked={state === 'indeterminate' ? 'mixed' : state === 'checked'}
-      aria-label={ariaLabel}
+    <Checkbox
+      size={size === 'sm' ? 'xs' : 'sm'}
+      checked={state === 'checked'}
+      indeterminate={state === 'indeterminate'}
       onClick={onToggle}
-      className={cn(
-        // Every state has the primary fill (white in dark themes); only the mark differs.
-        'flex items-center justify-center cursor-pointer rounded border transition-colors shrink-0 bg-primary border-primary text-primary-foreground',
-        sizeClass,
-        className,
-      )}
+      aria-label={ariaLabel}
+      className={className}
       data-testid={testId}
-    >
-      {
-        // oxlint-disable-next-line anti-slop-effect/prefer-effect-match -- plain literal ternary, not an Effect tagged union
-        state === 'indeterminate' ? (
-          <Minus className={cn(iconClass, 'stroke-3')} />
-        ) : state === 'checked' ? (
-          <Check className={iconClass} />
-        ) : null
-      }
-    </button>
+    />
   );
 }

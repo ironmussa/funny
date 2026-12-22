@@ -146,4 +146,51 @@ describe('AskQuestionCard', () => {
     expect(editorState.setContentCalls).toEqual([]);
     expect(editor.value).toBe('two words ');
   });
+
+  test('a single-choice question offers radios and checks the option clicked', () => {
+    render(<AskQuestionCard parsed={parsed} onRespond={vi.fn()} />);
+
+    const radios = screen.getAllByRole('radio');
+    expect(radios).toHaveLength(2); // SQLite + Other
+    fireEvent.click(screen.getByText('SQLite'));
+
+    expect(screen.getByTestId('ask-question-option-0-radio')).toHaveAttribute(
+      'aria-checked',
+      'true',
+    );
+    expect(screen.getByTestId('ask-question-option-other-radio')).toHaveAttribute(
+      'aria-checked',
+      'false',
+    );
+  });
+
+  test('a multiple-choice question offers checkboxes that toggle independently', () => {
+    const multi = {
+      questions: [
+        {
+          question: 'Which features?',
+          header: 'Features',
+          options: [
+            { label: 'Auth', description: '' },
+            { label: 'Billing', description: '' },
+          ],
+          multiSelect: true,
+        },
+      ],
+    };
+    render(<AskQuestionCard parsed={multi} onRespond={vi.fn()} />);
+
+    expect(screen.queryAllByRole('radio')).toHaveLength(0);
+    fireEvent.click(screen.getByText('Auth'));
+    fireEvent.click(screen.getByText('Billing'));
+
+    expect(screen.getByTestId('ask-question-option-0-checkbox')).toHaveAttribute(
+      'aria-checked',
+      'true',
+    );
+    expect(screen.getByTestId('ask-question-option-1-checkbox')).toHaveAttribute(
+      'aria-checked',
+      'true',
+    );
+  });
 });

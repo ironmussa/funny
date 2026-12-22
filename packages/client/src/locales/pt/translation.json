@@ -1832,6 +1832,13 @@
     "providerManaged": "Gerenciado pelo provedor"
   },
   "prompt": {
+    "sharedTemplate": {
+      "notice": "Outra pessoa escreveu este modelo. A thread o mantém como está agora.",
+      "show": "Ver o conteúdo",
+      "systemPrompt": "Instruções",
+      "mcpServers": "Servidores MCP",
+      "skillPaths": "Pastas de skills"
+    },
     "plan": "Modo Plano",
     "auto": "Modo Auto",
     "autoEdit": "Edição Automática",
@@ -3427,5 +3434,11 @@
     "autoHint": "Equilibrada",
     "highHint": "Mais nítida, mais dados",
     "saverHint": "Menos dados"
+  },
+  "workflows": {
+    "started": "Workflow iniciado",
+    "differs": "O checkout desta thread tem sua própria versão de {{name}}. Leia-a antes de executá-la.",
+    "differsBuiltIn": "O checkout usa a versão integrada do funny, não a do seu projeto.",
+    "runThreadVersion": "Executar essa versão"
   }
 }

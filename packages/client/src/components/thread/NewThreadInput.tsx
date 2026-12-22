@@ -24,13 +24,10 @@ import { useThreadCreation, type OptimisticCreateHandlers } from '@/hooks/use-th
 import { api } from '@/lib/api';
 import { createClientLogger } from '@/lib/client-logger';
 import { pickWithCreatedThread } from '@/lib/project-scope';
+import { startWorkflowInvocation } from '@/lib/start-workflow-invocation';
 import { cn } from '@/lib/utils';
 import { whilePending } from '@/lib/while-pending';
-import {
-  buildWorkflowRunBody,
-  parseWorkflowInvocation,
-  type WorkflowInvocation,
-} from '@/lib/workflow-invocation';
+import { parseWorkflowInvocation, type WorkflowInvocation } from '@/lib/workflow-invocation';
 import { buildThreadPath } from '@/navigation/thread-paths';
 import { useProjectStore } from '@/stores/project-store';
 import { useSidebarProjectStore } from '@/stores/sidebar-project-store';
@@ -774,16 +771,12 @@ async function createWorkflowThread({
     return false;
   }
 
-  const runResult = await api.runWorkflow(invocation.workflowName, {
-    threadId: createResult.value.id,
-    ...buildWorkflowRunBody(invocation, {
-      fileReferences: opts.fileReferences,
-      symbolReferences: opts.symbolReferences,
-    }),
-  });
-
-  if (runResult.isErr()) toast.error(runResult.error.message);
-  else toast.success(t('workflows.started', { defaultValue: 'Workflow started' }));
+  await startWorkflowInvocation(
+    { id: createResult.value.id, projectId },
+    invocation,
+    { fileReferences: opts.fileReferences, symbolReferences: opts.symbolReferences },
+    t,
+  );
 
   await onThreadCreated(createResult.value.id, 'normal', createResult.value);
   return true;

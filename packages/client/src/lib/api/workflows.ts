@@ -19,6 +19,11 @@ export const workflowsApi = {
     request<WorkflowDefinitionResponse>(
       `/workflows/${encodeURIComponent(name)}?projectId=${encodeURIComponent(projectId)}`,
     ),
+  /** The workflow as the thread's own checkout has it: what a run there executes. */
+  getThreadWorkflow: (thread: { id: string; projectId: string }, name: string) =>
+    request<WorkflowDefinitionResponse>(
+      `/workflows/${encodeURIComponent(name)}?projectId=${encodeURIComponent(thread.projectId)}&threadId=${encodeURIComponent(thread.id)}`,
+    ),
   validateWorkflow: (yaml: string) =>
     request<WorkflowValidateResponse>('/workflows/validate', {
       method: 'POST',
@@ -31,7 +36,7 @@ export const workflowsApi = {
     }),
   runWorkflow: (
     name: string,
-    body: { threadId: string; prompt?: string; inputs?: WorkflowRunInputs },
+    body: { threadId: string; prompt?: string; inputs?: WorkflowRunInputs; digest?: string },
   ) =>
     request<WorkflowRunResponse>(`/workflows/${encodeURIComponent(name)}/run`, {
       method: 'POST',

@@ -14,7 +14,7 @@ import { gitRead, runHookCommand, invalidateStatusCache } from '@funny/core/git'
  * existing infrastructure without importing it directly.
  */
 import type { ProgressReporter, StepProgressData } from '@funny/pipelines';
-import type { PermissionMode, WSEvent, WorkflowNodeRunStatus } from '@funny/shared';
+import type { WSEvent, WorkflowNodeRunStatus } from '@funny/shared';
 import { definedJsonFields } from '@funny/shared/json';
 import { ApprovalTimeoutError } from '@funny/workflows/compiler';
 import type {
@@ -43,6 +43,7 @@ import {
   createPullRequest as gitServiceCreatePR,
   resolveIdentity,
 } from './git-service.js';
+import { stepAgentOptions } from './pipeline-agent-options.js';
 import { pipelineApprovalStore } from './pipeline-approval-store.js';
 import * as tm from './thread-manager.js';
 import { createAndStartThread } from './thread-service/create.js';
@@ -136,31 +137,18 @@ export class RuntimeActionProvider implements ActionProvider {
         ? `${agentOpts.prompt}\n\nContext from previous step:\n${agentOpts.context}`
         : agentOpts.prompt;
 
-      // Resolve model and permission mode: explicit opts > agent definition > defaults
-      const effectiveMode = agentOpts.mode ?? agentOpts.agent?.permissionMode ?? 'autoEdit';
-      const permissionMode: PermissionMode =
-        // oxlint-disable-next-line anti-slop-effect/prefer-effect-match -- plain literal ternary, not an Effect tagged union
-        effectiveMode === 'plan' ? 'plan' : effectiveMode === 'autoEdit' ? 'autoEdit' : 'autoEdit';
-
-      // Resolve tool boundaries: explicit opts > agent definition > undefined.
-      // Passing `undefined` lets `createAndStartThread` use its defaults; it
-      // already merges user-level "always allow" rules into allowedTools.
-      const allowedTools = agentOpts.allowedTools ?? agentOpts.agent?.allowedTools;
-      const disallowedTools = agentOpts.disallowedTools ?? agentOpts.agent?.disallowedTools;
+      const resolved = stepAgentOptions(agentOpts);
+      if (resolved.isErr()) return { ok: false, error: resolved.error };
 
       const childThreadResult = await createAndStartThread({
         projectId,
         userId,
         title: agentOpts.agent ? `Pipeline: ${agentOpts.agent.label}` : `Pipeline agent`,
         mode: 'local',
-        provider: agentOpts.provider ?? agentOpts.agent?.provider ?? 'claude',
-        model: agentOpts.model ?? agentOpts.agent?.model ?? 'sonnet',
-        permissionMode,
+        ...resolved.value,
         source: 'automation',
         prompt,
         parentThreadId: threadId,
-        allowedTools,
-        disallowedTools,
       });
       if (childThreadResult.isErr()) throw childThreadResult.error;
       const childThread = childThreadResult.value;

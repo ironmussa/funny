@@ -8,9 +8,12 @@
  * tools, part of the dispatch table in `data-message-handlers.ts`: a message to
  * another thread of the owner (`funny_send_to_thread`) and a kanban stage move
  * (`funny_thread_set_stage`). Each service takes the owner from the sending
- * thread's row and decides every refusal.
+ * thread's row and decides every refusal. Also the title a runner generated for
+ * a new thread.
  */
 
+import { repos } from '../db/repos.js';
+import { relayToThreadStream, relayToUser } from './browser-events.js';
 import type { DataOperationHandlers } from './data-message-handler-types.js';
 
 export const THREAD_TOOL_DATA_HANDLERS = {
@@ -50,5 +53,17 @@ export const THREAD_TOOL_DATA_HANDLERS = {
     return moved.isOk()
       ? { type, ...moved.value }
       : { type, error: moved.error.kind, message: moved.error.message };
+  },
+  // Written only while the title is still the one the runner read, so a rename
+  // made while the model ran is kept.
+  'data:set_generated_title': async ({ ownerId, input }) => {
+    const { threadId, expectedTitle, title } = input;
+    const applied = await repos.threads().replaceTitle(threadId, expectedTitle, title);
+    if (applied) {
+      const event = { type: 'thread:updated', threadId, data: { title } };
+      relayToUser(ownerId, event);
+      relayToThreadStream(threadId, event);
+    }
+    return { type: 'data:set_generated_title_response', applied };
   },
 } satisfies Partial<DataOperationHandlers>;

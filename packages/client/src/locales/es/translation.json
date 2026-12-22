@@ -1174,7 +1174,7 @@
     "projectFactoryMergeDriver": "Merge driver en el runner: {{driver}}",
     "projectFactoryQueueCiTime": "El CI de un lote tarda {{ci}} (mediana); la espera del lote es {{wait}}",
     "utilityModel": "Modelo utilitario",
-    "utilityModelDesc": "El modelo que funny usa para textos auxiliares, como los resúmenes de hilos y los mensajes de commit.",
+    "utilityModelDesc": "El modelo que funny usa para textos auxiliares, como los títulos y resúmenes de hilos y los mensajes de commit.",
     "threadRecap": "Mostrar resúmenes de hilos",
     "threadRecapDesc": "Al volver a un hilo después de un tiempo fuera, muestra un breve resumen de lo que hizo el agente.",
     "threadRecapAbsence": "Resumen tras ausencia de",

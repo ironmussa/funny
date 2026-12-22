@@ -16,6 +16,7 @@
 import { ResultAsync } from 'neverthrow';
 
 import { writeRoleInputs } from '../agent-startup/role-inputs.js';
+import { generateThreadTitle } from '../thread-title-generator.js';
 import { resolveProjectThreadContext, type CreateAndStartThreadParams } from './create-context.js';
 import { createLocalThread } from './create-local.js';
 import { createAndStartScratchThread } from './create-scratch.js';
@@ -32,7 +33,19 @@ export function createAndStartThread(
 ): ResultAsync<Awaited<ReturnType<typeof createAndStartThreadImpl>>, ThreadServiceError> {
   return ResultAsync.fromPromise(createAndStartThreadImpl(params), (err) =>
     err instanceof ThreadServiceError ? err : new ThreadServiceError(String(err), 500),
-  ).map(releaseStagedUploadsOnSuccess(params));
+  )
+    .map(releaseStagedUploadsOnSuccess(params))
+    .map((thread) => {
+      // In the background: neither the answer nor the agent waits for the title.
+      void generateThreadTitle({
+        threadId: thread.id,
+        userId: params.userId,
+        title: thread.title,
+        prompt: params.prompt,
+        readOnly: params.readOnly,
+      });
+      return thread;
+    });
 }
 
 async function createAndStartThreadImpl(params: CreateAndStartThreadParams) {

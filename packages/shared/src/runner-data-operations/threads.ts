@@ -367,4 +367,26 @@ export const THREAD_OPERATIONS = [
       excludeResponse: value.excludeResponse,
     }),
   }),
+  // A title generated from the thread's first message replaces the one the
+  // runner read (`expectedTitle`), and nothing else: the server compares and
+  // sets, so a rename made while the model ran is kept (`applied: false`).
+  defineDataOperation({
+    name: 'data:set_generated_title',
+    kind: 'setGeneratedTitle',
+    scope: 'refs',
+    sandbox: 'never',
+    persistent: false,
+    input: z.object({ threadId: id, expectedTitle: id, title: id }),
+    output: returns<{ type: 'data:set_generated_title_response'; applied: boolean }>(),
+    toWire: (input) => ({
+      threadId: input.threadId,
+      expectedTitle: input.expectedTitle,
+      title: input.title,
+    }),
+    fromWire: (value) => ({
+      threadId: value.threadId,
+      expectedTitle: value.expectedTitle,
+      title: value.title,
+    }),
+  }),
 ] as const;

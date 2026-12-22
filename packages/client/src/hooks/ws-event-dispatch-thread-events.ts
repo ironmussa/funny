@@ -143,6 +143,16 @@ export function handleThreadUpdated(threadId: string, data: any): void {
   if (data.provider || data.model) {
     patchAgentSelection(threadId, data);
   }
+  if (data.title) {
+    patchTitle(threadId, data.title);
+  }
+}
+
+/** A generated title replaced the prompt's: the row and the loaded payload take it. */
+function patchTitle(threadId: string, title: string): void {
+  const apply = <T extends Thread>(thread: T): T => ({ ...thread, title });
+  patchThreadRow(threadId, apply);
+  useThreadStore.setState((state) => threadMutations.applyThreadDataPatch(state, threadId, apply));
 }
 
 /** A follow-up switched provider or model: the row and the loaded payload take it. */

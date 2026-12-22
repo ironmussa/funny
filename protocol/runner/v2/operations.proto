@@ -268,6 +268,10 @@ message GetCodeTour { string thread_id = 1; optional string target_thread_id = 2
 // is a project id or name, resolved on the server, which starts the thread on
 // the runner that serves that project. `mode` is `local` or `worktree`.
 message SpawnThread { string thread_id = 1; string project = 2; string title = 3; string prompt = 4; string mode = 5; string model = 6; }
+// A title the runner generated for a thread from its first message. The server
+// writes it only while the thread's title is still `expected_title`, so a
+// rename made in the meantime is kept.
+message SetGeneratedTitle { string thread_id = 1; string expected_title = 2; string title = 3; }
 // fork: the server copies the messages and tool calls of `source_thread_id`
 // into `thread_id` (the fork), through the turn of the user message
 // `message_id`, or through that message alone with `exclude_response`. Both
@@ -399,6 +403,7 @@ message OperationsRequest {
     FactoryUnsubscribe factory_unsubscribe = 117;
     UpsertCodeTour upsert_code_tour = 121;
     GetCodeTour get_code_tour = 122;
+    SetGeneratedTitle set_generated_title = 123;
   }
   reserved 118, 119, 120;
 }

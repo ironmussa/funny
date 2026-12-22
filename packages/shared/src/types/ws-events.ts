@@ -361,6 +361,8 @@ export interface WSCommentDeletedData {
 
 export interface WSThreadUpdatedData {
   status?: string;
+  /** The thread's generated title replaced the one cut from its prompt. */
+  title?: string;
   /** Forces clients to reload durable state after a recoverable stream gap. */
   resync?: boolean;
   archived?: number;

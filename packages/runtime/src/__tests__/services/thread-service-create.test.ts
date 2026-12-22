@@ -6,6 +6,8 @@ import { mocked, waitFor } from '@funny/test-kit';
 import { unmockedExport } from '../helpers/unmocked-export.js';
 
 const mocks = (() => ({
+  // Never resolves: nothing on a create or a send may wait for the title.
+  generateThreadTitle: vi.fn((_request: unknown) => new Promise<void>(() => {})),
   releaseStagedUploads: vi.fn(),
   tm: {
     createThread: vi.fn(async (_row: { toolPolicy?: string }) => undefined),
@@ -77,6 +79,10 @@ mock.module('../../services/ws-broker.js', () => ({
 }));
 
 mock.module('nanoid', () => ({ nanoid: () => 'fixed-thread-id' }));
+
+mock.module('../../services/thread-title-generator.js', () => ({
+  generateThreadTitle: mocks.generateThreadTitle,
+}));
 
 mock.module('../../lib/logger.js', () => ({
   log: { info: vi.fn(), warn: vi.fn(), error: vi.fn(), debug: vi.fn() },
@@ -368,6 +374,26 @@ describe('createAndStartThread', () => {
       expect(result.error.statusCode).toBe(400);
       expect(result.error.message).toContain('projectId is required');
     }
+  });
+
+  test('generates the title in the background, and answers without waiting for it', async () => {
+    const result = await createAndStartThread({
+      projectId: 'p-1',
+      userId: 'u-1',
+      mode: 'local',
+      prompt: 'Fix the bug',
+    });
+
+    expect(result.isOk() && result.value.title).toBe('Fix the bug');
+    expect(mocks.startAgent).toHaveBeenCalledTimes(1);
+    expect(mocks.generateThreadTitle).toHaveBeenCalledWith(
+      expect.objectContaining({
+        threadId: 'fixed-thread-id',
+        userId: 'u-1',
+        title: 'Fix the bug',
+        prompt: 'Fix the bug',
+      }),
+    );
   });
 
   test('creates a pending local thread and starts the agent', async () => {

@@ -19,6 +19,7 @@ import { stripInlineReferencedContent, type FileRef } from '../../utils/file-men
 import { getServices } from '../service-registry.js';
 import { threadEventBus } from '../thread-event-bus.js';
 import * as tm from '../thread-manager.js';
+import { generateThreadTitle } from '../thread-title-generator.js';
 import { storedToolPolicyFor, threadIdFor } from './create-context.js';
 import {
   ThreadServiceError,
@@ -84,7 +85,17 @@ export function createIdleThread(
 ): ResultAsync<Awaited<ReturnType<typeof createIdleThreadImpl>>, ThreadServiceError> {
   return ResultAsync.fromPromise(createIdleThreadImpl(params), (err) =>
     err instanceof ThreadServiceError ? err : new ThreadServiceError(String(err), 500),
-  ).map(releaseStagedUploadsOnSuccess(params));
+  )
+    .map(releaseStagedUploadsOnSuccess(params))
+    .map((thread) => {
+      void generateThreadTitle({
+        threadId: thread.id,
+        userId: params.userId,
+        title: thread.title,
+        prompt: params.prompt ?? '',
+      });
+      return thread;
+    });
 }
 
 /**

@@ -19,6 +19,8 @@ gix = { version = "0.91", default-features = false, features = [
   "attributes",
   "sha1",
   "worktree-mutation",
+  # Repository-aware filesystem monitor (monitor.rs).
+  "notify",
   # Send + Sync handles: repo_cache.rs shares one cache across worker threads.
   "parallel",
 ] }

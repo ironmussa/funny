@@ -23,6 +23,21 @@ export interface NativeGitStatusSummary {
   linesDeleted: number;
 }
 
+/** What may have changed in a checkout, from gitoxide's repository monitor. */
+export interface NativeRepositoryChange {
+  references: boolean;
+  index: boolean;
+  operations: boolean;
+  layout: boolean;
+  configuration: boolean;
+  errors: string[];
+  recoveryPending: boolean;
+}
+
+export interface NativeRepositoryMonitor {
+  close(): void;
+}
+
 export interface NativeWorktreeEntry {
   path: string;
   commit: string;
@@ -161,6 +176,13 @@ interface NativeGitModule {
   getRefFingerprint(cwd: string, extraRefs: string[]): Promise<string>;
   /** Absent in a binary built before it existed. */
   isAncestor?(cwd: string, ancestor: string, descendant: string): Promise<boolean>;
+  /** Absent in a binary built before it existed. */
+  monitorRepository?(
+    cwd: string,
+    onChange: (change: NativeRepositoryChange) => void,
+  ): NativeRepositoryMonitor;
+  /** Absent in a binary built before it existed. */
+  monitoredRepositoryCount?(): number;
   listWorktrees(cwd: string): Promise<NativeWorktreeEntry[]>;
   /** Absent in a binary built before it existed. */
   addWorktree?(
@@ -238,6 +260,11 @@ export interface PooledNativeGitModule {
   getRefFingerprint(cwd: string, extraRefs: string[]): Promise<string>;
   /** Absent in a binary built before it existed. */
   isAncestor?(cwd: string, ancestor: string, descendant: string): Promise<boolean>;
+  /** Absent in a binary built before it existed. */
+  monitorRepository?(
+    cwd: string,
+    onChange: (change: NativeRepositoryChange) => void,
+  ): NativeRepositoryMonitor;
   listWorktrees(cwd: string): Promise<NativeWorktreeEntry[]>;
   /** Absent in a binary built before it existed. */
   addWorktree?(
@@ -305,6 +332,8 @@ function createPooledModule(mod: NativeGitModule): PooledNativeGitModule {
     listUnmergedFiles: (...args) => lightPool(() => mod.listUnmergedFiles(...args)),
     getRefFingerprint: (...args) => lightPool(() => mod.getRefFingerprint(...args)),
     isAncestor: mod.isAncestor ? (...args) => lightPool(() => mod.isAncestor!(...args)) : undefined,
+    // Starts a watch; nothing to throttle.
+    monitorRepository: mod.monitorRepository?.bind(mod),
     listWorktrees: (...args) => lightPool(() => mod.listWorktrees(...args)),
     // Writes: callers run them through `nativeGitWrite`, not a read pool.
     addWorktree: mod.addWorktree?.bind(mod),
@@ -367,6 +396,11 @@ export function releaseIdleNativeRepositories(maxIdleMs?: number): number {
 }
 
 /** How many repositories native git holds open (0 without the native module). */
+/** Repository monitors running in the native module (0 without it). */
+export function nativeRepositoryMonitorCount(): number {
+  return nativeModule?.monitoredRepositoryCount?.() ?? 0;
+}
+
 export function cachedNativeRepositoryCount(): number {
   return nativeModule?.cachedRepositoryCount?.() ?? 0;
 }

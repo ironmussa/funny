@@ -1,7 +1,11 @@
 import { heapStats } from 'bun:jsc';
 import { readFile } from 'node:fs/promises';
 
-import { cachedNativeRepositoryCount, releaseIdleNativeRepositories } from '@funny/core/git';
+import {
+  cachedNativeRepositoryCount,
+  nativeRepositoryMonitorCount,
+  releaseIdleNativeRepositories,
+} from '@funny/core/git';
 import { errorMessage } from '@funny/shared/errors';
 
 import { log } from '../lib/logger.js';
@@ -90,6 +94,7 @@ async function sampleNativeGit(): Promise<void> {
   const smaps = await readProc('smaps');
   if (smaps) gauge('git_pack_bytes', gitPackBytesFromSmaps(smaps));
   gauge('native_git_repositories', cachedNativeRepositoryCount(), '{repository}');
+  gauge('native_git_monitors', nativeRepositoryMonitorCount(), '{monitor}');
   if (released > 0) gauge('native_git_released', released, '{repository}');
 }
 

@@ -4,7 +4,7 @@
 
 import { afterAll, beforeAll, describe, expect, test } from 'bun:test';
 import { execFileSync } from 'child_process';
-import { mkdirSync, rmSync } from 'fs';
+import { mkdirSync, rmSync, writeFileSync } from 'fs';
 import { tmpdir } from 'os';
 import { resolve } from 'path';
 
@@ -84,5 +84,25 @@ describe.skipIf(!nativeAvailable)('git watcher fingerprint filtering', () => {
     expect(
       await changedDuring(() => git(MAIN, 'commit', '--allow-empty', '-m', 'on master')),
     ).toEqual(['thread-a', 'thread-b']);
+  });
+
+  test('staging in a worktree notifies its thread every time', async () => {
+    for (const name of ['one.txt', 'two.txt', 'three.txt']) {
+      expect(
+        await changedDuring(() => {
+          writeFileSync(resolve(WB, name), name);
+          git(WB, 'add', name);
+        }),
+      ).toEqual(['thread-b']);
+    }
+  });
+
+  test('switching the branch of a worktree notifies its thread every time', async () => {
+    expect(await changedDuring(() => git(WA, 'checkout', '-q', '-b', 'a2'))).toEqual(['thread-a']);
+    expect(await changedDuring(() => git(WA, 'checkout', '-q', 'a'))).toEqual(['thread-a']);
+  });
+
+  test('editing a file without staging it notifies nobody', async () => {
+    expect(await changedDuring(() => writeFileSync(resolve(WA, 'draft.txt'), 'draft'))).toEqual([]);
   });
 });

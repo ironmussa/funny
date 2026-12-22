@@ -811,3 +811,6 @@ module.exports.ping = nativeBinding.ping;
 module.exports.releaseIdleRepositories = nativeBinding.releaseIdleRepositories;
 module.exports.removeWorktree = nativeBinding.removeWorktree;
 module.exports.resetSoft = nativeBinding.resetSoft;
+module.exports.RepositoryMonitor = nativeBinding.RepositoryMonitor;
+module.exports.monitoredRepositoryCount = nativeBinding.monitoredRepositoryCount;
+module.exports.monitorRepository = nativeBinding.monitorRepository;

@@ -335,3 +335,44 @@ export interface WorktreeEntry {
   /** Short branch name; `None` when `HEAD` is detached. */
   branch?: string;
 }
+
+/** What may have changed in a checkout since the previous notification. */
+export interface RepositoryChange {
+  /** `HEAD` or a reference (loose or packed) may have changed. */
+  references: boolean;
+  /** The checkout's index may have changed (staging, commit, checkout). */
+  index: boolean;
+  /** Operation state (rebase, merge, cherry-pick) may have changed. */
+  operations: boolean;
+  /** The repository layout or its linked-worktree registry may have changed. */
+  layout: boolean;
+  /** Configuration may have changed. */
+  configuration: boolean;
+  /** Watcher failures in this pass; the monitor retries on its own. */
+  errors: Array<string>;
+  /** Coverage is degraded and the monitor is still recovering it. */
+  recoveryPending: boolean;
+}
+
+/**
+ * A running monitor; `close()` stops it. Dropping it without `close()` keeps
+ * it running until the process ends.
+ */
+export declare class RepositoryMonitor {
+  /** Stop watching. Idempotent. */
+  close(): void;
+}
+
+/**
+ * Watch the checkout at `cwd` (a repository or a linked worktree root) and
+ * call `onChange` when its refs, `HEAD`, index, operation state or worktree
+ * registry may have changed. The first call comes right away, as gitoxide
+ * publishes everything on startup. The callback never keeps the event loop alive.
+ */
+export declare function monitorRepository(
+  cwd: string,
+  onChange: (change: RepositoryChange) => void,
+): RepositoryMonitor;
+
+/** How many monitors are running, for tests and gauges. */
+export declare function monitoredRepositoryCount(): number;

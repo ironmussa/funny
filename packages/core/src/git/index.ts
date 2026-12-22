@@ -43,9 +43,15 @@ export {
   cachedNativeRepositoryCount,
   getNativeGit,
   getNativeGitStatus,
+  nativeRepositoryMonitorCount,
   releaseIdleNativeRepositories,
   type NativeGitStatus,
 } from './native.js';
+export {
+  watchRepository,
+  type RepositoryChange,
+  type RepositoryWatch,
+} from './repository-monitor.js';
 export { baseBranchRefs, getRefFingerprint } from './ref-fingerprint.js';
 
 export { toDomainError } from './errors.js';

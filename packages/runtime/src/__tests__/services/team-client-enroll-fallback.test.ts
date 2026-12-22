@@ -85,7 +85,7 @@ describe('team-client device-link fallback on 401', () => {
   beforeEach(() => {
     vi.clearAllMocks();
     h.credStore.value = null;
-    process.env.RUNNER_GRPC_ENDPOINT = 'grpc.test:50051';
+    process.env.RUNNER_GRPC_ENDPOINT = 'grpc.internal:50051';
     // Stale secret in env so maybeEnroll skips and we exercise the FALLBACK.
     process.env.RUNNER_AUTH_SECRET = 'stale-secret';
     delete process.env.RUNNER_INVITE_TOKEN;

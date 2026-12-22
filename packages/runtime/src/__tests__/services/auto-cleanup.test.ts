@@ -41,7 +41,7 @@ function deps(overrides: Partial<AutoCleanupDeps> = {}) {
     compareBranchWithDefault: () => okAsync({ commitsAhead: 2, mergedByAncestry: false }),
     getDefaultBranch: () => okAsync('main'),
     listOrphanWorktrees: () => okAsync(['/wt/orphan']),
-    prState: async () => null,
+    isMergedByPullRequest: async () => false,
     cleanupWorkspace,
     reserveRemoval: () => () => {},
     ...overrides,
@@ -75,9 +75,9 @@ describe('runAutoCleanup', () => {
   test('keeps a worktree whose agent turn opened during the checks', async () => {
     let open = false;
     const { run, cleanupWorkspace } = deps({
-      prState: async () => {
+      isMergedByPullRequest: async () => {
         open = true;
-        return 'MERGED';
+        return true;
       },
       reserveRemoval: (threadId: string) => (open && threadId === 't1' ? null : () => {}),
     });
@@ -137,13 +137,13 @@ describe('runAutoCleanup', () => {
   });
 
   test('a squash-merged pull request removes the worktree and its branch', async () => {
-    const { run } = deps({ prState: async () => 'MERGED' });
+    const { run } = deps({ isMergedByPullRequest: async () => true });
     const result = await run(input([candidate({ conditional: ['merged-pr'] })]));
     expect(result.removed[0]).toMatchObject({ triggers: ['merged-pr'], branchDeleted: true });
   });
 
   test('an unmerged branch with commits is kept', async () => {
-    const { run } = deps({ prState: async () => 'OPEN' });
+    const { run } = deps({ isMergedByPullRequest: async () => false });
     const result = await run(input([candidate({ conditional: ['merged-pr', 'no-commits'] })]));
     expect(result.kept[0].reason).toBe('not-merged');
   });

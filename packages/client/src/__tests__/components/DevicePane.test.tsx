@@ -480,7 +480,7 @@ describe('DevicePane', () => {
 
     await openMenu('device-avd-menu-Pixel_8_API_35');
     fireEvent.click(screen.getByTestId('device-avd-option-save-state'));
-    await openMenu('device-avd-menu-Pixel_8_API_35');
+    // Ticking an option leaves the menu open: another click on its button would close it.
     fireEvent.click(screen.getByTestId('device-avd-option-headless'));
     expect(JSON.parse(localStorage.getItem('device_panel_emulator_start') ?? '{}')).toEqual({
       headless: true,

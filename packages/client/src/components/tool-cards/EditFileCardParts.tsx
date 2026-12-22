@@ -145,6 +145,7 @@ export function EditFileInlineDiff({
             filePath={filePath}
             codeFolding={true}
             contextLines={contextLines}
+            edgeFade
             className="h-full max-h-[50vh]"
             data-testid="edit-file-inline-diff"
           />

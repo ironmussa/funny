@@ -77,6 +77,7 @@ export const VirtualDiff = memo(function VirtualDiff({
   contextLines = 3,
   showMinimap = false,
   wordWrap = false,
+  edgeFade = false,
   searchQuery,
   searchCaseSensitive = false,
   currentMatchIndex = -1,
@@ -307,6 +308,7 @@ export const VirtualDiff = memo(function VirtualDiff({
       hScrollBarRef={hScrollBarRef}
       hSpacerWidth={hSpacerWidth}
       needsHScroll={needsHScroll}
+      edgeFade={edgeFade}
       drag={drag}
       stickyHunk={stickyHunk}
       virtualizer={virtualizer}

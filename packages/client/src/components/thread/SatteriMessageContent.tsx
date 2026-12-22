@@ -282,9 +282,10 @@ function enhanceStaticHtml(root: HTMLElement, linkBase: string | null): void {
     if (!code) continue;
     pre.dataset.satteriEnhanced = 'true';
     pre.classList.add(
-      'bg-muted',
-      'overflow-x-auto',
-      'rounded',
+      'scroll-fade-xy',
+      'm-0',
+      'max-h-[50vh]',
+      'overflow-auto',
       'p-2',
       'font-mono',
       // The chat's code scale: JetBrains Mono at text-sm read as large as the prose.
@@ -297,14 +298,13 @@ function enhanceStaticHtml(root: HTMLElement, linkBase: string | null): void {
     code.classList.add(
       'hljs',
       'block',
-      'overflow-x-auto',
       'font-mono',
       'text-[length:var(--code-font-size)]',
       'leading-relaxed',
     );
 
     const group = document.createElement('div');
-    group.className = 'group/codeblock relative my-2';
+    group.className = 'group/codeblock bg-muted relative my-2 rounded';
     pre.replaceWith(group);
     group.append(pre);
 

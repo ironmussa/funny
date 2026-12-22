@@ -159,6 +159,8 @@ interface NativeGitModule {
   checkIgnore(cwd: string, paths: string[]): Promise<string[]>;
   listUnmergedFiles(cwd: string): Promise<string[]>;
   getRefFingerprint(cwd: string, extraRefs: string[]): Promise<string>;
+  /** Absent in a binary built before it existed. */
+  isAncestor?(cwd: string, ancestor: string, descendant: string): Promise<boolean>;
   listWorktrees(cwd: string): Promise<NativeWorktreeEntry[]>;
   /** Absent in a binary built before it existed. */
   addWorktree?(
@@ -234,6 +236,8 @@ export interface PooledNativeGitModule {
   checkIgnore(cwd: string, paths: string[]): Promise<string[]>;
   listUnmergedFiles(cwd: string): Promise<string[]>;
   getRefFingerprint(cwd: string, extraRefs: string[]): Promise<string>;
+  /** Absent in a binary built before it existed. */
+  isAncestor?(cwd: string, ancestor: string, descendant: string): Promise<boolean>;
   listWorktrees(cwd: string): Promise<NativeWorktreeEntry[]>;
   /** Absent in a binary built before it existed. */
   addWorktree?(
@@ -300,6 +304,7 @@ function createPooledModule(mod: NativeGitModule): PooledNativeGitModule {
     checkIgnore: (...args) => lightPool(() => mod.checkIgnore(...args)),
     listUnmergedFiles: (...args) => lightPool(() => mod.listUnmergedFiles(...args)),
     getRefFingerprint: (...args) => lightPool(() => mod.getRefFingerprint(...args)),
+    isAncestor: mod.isAncestor ? (...args) => lightPool(() => mod.isAncestor!(...args)) : undefined,
     listWorktrees: (...args) => lightPool(() => mod.listWorktrees(...args)),
     // Writes: callers run them through `nativeGitWrite`, not a read pool.
     addWorktree: mod.addWorktree?.bind(mod),

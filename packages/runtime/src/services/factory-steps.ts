@@ -19,6 +19,7 @@ import {
   factoryGitConfigEnv,
   LARGE_OUTPUT_BYTES,
   SHELL,
+  isAncestor,
 } from '@funny/core/git';
 
 import { log } from '../lib/logger.js';
@@ -401,16 +402,10 @@ async function followRemoteBranch(
     if (/couldn't find remote ref/i.test(fetched.stderr)) return null;
     return `Could not fetch ${request.branch}: ${fetched.stderr.trim()}`;
   }
-  const behind = await evidenceGit.read(['merge-base', '--is-ancestor', remote, 'HEAD'], {
-    cwd,
-    reject: false,
-  });
-  if (behind.exitCode === 0) return null;
-  const forward = await evidenceGit.read(['merge-base', '--is-ancestor', 'HEAD', remote], {
-    cwd,
-    reject: false,
-  });
-  if (forward.exitCode !== 0) return followRewrittenBranch(cwd, request, remote, env);
+  if ((await isAncestor(cwd, remote, 'HEAD')).unwrapOr(false)) return null;
+  if (!(await isAncestor(cwd, 'HEAD', remote)).unwrapOr(false)) {
+    return followRewrittenBranch(cwd, request, remote, env);
+  }
   const moved = await evidenceGit.write(['merge', '--ff-only', '--no-verify', remote], {
     cwd,
     env,
@@ -432,11 +427,7 @@ async function rewrittenOnOrigin(cwd: string, remote: string): Promise<boolean> 
   const log = await evidenceGit.read(['log', '-g', '--format=%H', remote], { cwd, reject: false });
   if (log.exitCode !== 0) return false;
   for (const earlier of new Set(lines(log.stdout))) {
-    const held = await evidenceGit.read(['merge-base', '--is-ancestor', 'HEAD', earlier], {
-      cwd,
-      reject: false,
-    });
-    if (held.exitCode === 0) return true;
+    if ((await isAncestor(cwd, 'HEAD', earlier)).unwrapOr(false)) return true;
   }
   return false;
 }
@@ -523,11 +514,7 @@ async function integrateStep(
       message: `Could not fetch ${base}: ${fetched.stderr.trim()}`,
     });
   }
-  const contains = await evidenceGit.read(['merge-base', '--is-ancestor', base, 'HEAD'], {
-    cwd,
-    reject: false,
-  });
-  if (contains.exitCode === 0) {
+  if ((await isAncestor(cwd, base, 'HEAD')).unwrapOr(false)) {
     return result({ outcome: 'up-to-date', message: `The branch already contains ${base}.` });
   }
 

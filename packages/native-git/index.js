@@ -801,6 +801,7 @@ module.exports.getStatusSummary = nativeBinding.getStatusSummary;
 module.exports.getUncommittedStats = nativeBinding.getUncommittedStats;
 module.exports.getUnpulledHashes = nativeBinding.getUnpulledHashes;
 module.exports.getUnpushedHashes = nativeBinding.getUnpushedHashes;
+module.exports.isAncestor = nativeBinding.isAncestor;
 module.exports.listBranches = nativeBinding.listBranches;
 module.exports.listBranchesDetailed = nativeBinding.listBranchesDetailed;
 module.exports.listFiles = nativeBinding.listFiles;

@@ -238,6 +238,18 @@ export interface GitStatusSummary {
   linesDeleted: number;
 }
 
+/**
+ * `git merge-base --is-ancestor <ancestor> <descendant>` in-process: true when
+ * `ancestor` is reachable from `descendant` (a commit is its own ancestor),
+ * false for unrelated histories. Fails when either revision does not resolve
+ * to a commit, where git exits with 128: callers fall back to the CLI then.
+ */
+export declare function isAncestor(
+  cwd: string,
+  ancestor: string,
+  descendant: string,
+): Promise<boolean>;
+
 export declare function listBranches(cwd: string): Promise<Array<string>>;
 
 export declare function listBranchesDetailed(cwd: string): Promise<Array<BranchDetailedInfo>>;

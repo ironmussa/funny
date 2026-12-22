@@ -159,6 +159,8 @@ export {
   type GraphFocusRequest,
 } from './graph-focus.js';
 
+export { isAncestor } from './ancestry.js';
+
 export {
   stash,
   stashFiles,

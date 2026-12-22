@@ -33,6 +33,13 @@ import { useTranslation } from 'react-i18next';
 
 import { Input } from '@/components/ui/input';
 import { LoadingState } from '@/components/ui/loading-state';
+import {
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from '@/components/ui/select';
 import { Spinner } from '@/components/ui/spinner';
 import { Textarea } from '@/components/ui/textarea';
 import { toast } from '@/components/ui/toast';
@@ -49,14 +56,6 @@ import { useWorkflowRunStore } from '@/stores/workflow-run-store';
 import { decorateGraph, WorkflowNodeView, type WorkflowNode } from './workflows/WorkflowNodeView';
 import { WorkflowsHeader } from './workflows/WorkflowsHeader';
 import { WorkflowsSidebar } from './workflows/WorkflowsSidebar';
-
-import {
-  Select,
-  SelectContent,
-  SelectItem,
-  SelectTrigger,
-  SelectValue,
-} from '@/components/ui/select';
 
 const nodeTypes = { workflowNode: WorkflowNodeView };
 

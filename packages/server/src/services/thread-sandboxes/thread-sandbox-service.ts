@@ -290,25 +290,25 @@ export function createThreadSandboxService(deps: ThreadSandboxDeps) {
           yield* ops.update(input.threadId, { sandboxId: handle.sandboxId });
           yield* waitRunning(provider, handle);
 
-        // No template: install the runner on the fly.
-        if (!template) {
-          step('Installing the runner');
-          yield* ops.transition(input.threadId, 'INSTALL');
-          yield* exec(provider, handle, runnerInstallCommand(deps.build), 'runner install');
-        }
-        const start = yield* providerCall(() =>
-          runnerStartCommand(provider, handle, envFile.value),
-        );
-        yield* exec(provider, handle, start, 'runner start');
-        if (provider.keepAwake) yield* providerCall(() => provider.keepAwake!(handle));
-        // The connect timeout starts here, once the runner is started.
-        step('Connecting the runner');
-        yield* ops.transition(input.threadId, 'CONNECT');
-        const runnerId = yield* waitForSandboxRunner(
-          deps,
-          input.threadId,
-          'sandbox runner connection',
-        );
+          // No template: install the runner on the fly.
+          if (!template) {
+            step('Installing the runner');
+            yield* ops.transition(input.threadId, 'INSTALL');
+            yield* exec(provider, handle, runnerInstallCommand(deps.build), 'runner install');
+          }
+          const start = yield* providerCall(() =>
+            runnerStartCommand(provider, handle, envFile.value),
+          );
+          yield* exec(provider, handle, start, 'runner start');
+          if (provider.keepAwake) yield* providerCall(() => provider.keepAwake!(handle));
+          // The connect timeout starts here, once the runner is started.
+          step('Connecting the runner');
+          yield* ops.transition(input.threadId, 'CONNECT');
+          const runnerId = yield* waitForSandboxRunner(
+            deps,
+            input.threadId,
+            'sandbox runner connection',
+          );
 
           step('Checking out the project');
           yield* checkoutProject(input, provider, handle);

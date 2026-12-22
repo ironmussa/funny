@@ -5,6 +5,7 @@ import type {
   Thread,
   ThreadStage,
 } from '@funny/shared';
+import { SEARCH_QUERY_MAX_LENGTH } from '@funny/shared/contracts/threads';
 import type { ToolPolicyId } from '@funny/shared/tool-policy';
 import type { WorktreeState } from '@funny/shared/worktree-state';
 
@@ -81,7 +82,7 @@ export const threadsApi = {
     trpcCall(() =>
       procedures.searchContent.query(
         {
-          q: query,
+          q: query.slice(0, SEARCH_QUERY_MAX_LENGTH),
           projectId: projectId || undefined,
           caseSensitive: caseSensitive || undefined,
         },
@@ -122,7 +123,7 @@ export const threadsApi = {
     trpcCall(() =>
       procedures.searchMessages.query({
         id: threadId,
-        q: query,
+        q: query.slice(0, SEARCH_QUERY_MAX_LENGTH),
         limit,
         caseSensitive: caseSensitive || undefined,
       }),

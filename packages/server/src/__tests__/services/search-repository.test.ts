@@ -1,11 +1,14 @@
+import type { Database } from 'bun:sqlite';
 /**
  * search-repository: the case-insensitive search must narrow rows in SQL
  * (issue #191) instead of loading every message of the user, while keeping
  * accent-insensitive matching (`nina` → `niña`).
  */
-import { describe, test, expect, beforeAll, beforeEach } from 'bun:test';
+import { describe, test, expect, beforeAll, beforeEach, spyOn } from 'bun:test';
 
+import { SEARCH_QUERY_MAX_LENGTH, threadQueries } from '@funny/shared/contracts/threads';
 import { normalizeSearchText } from '@funny/shared/lib/text-search';
+import { dataOperationNamed } from '@funny/shared/runner-data-operations';
 import { eq } from 'drizzle-orm';
 
 import { createTestApp, type TestApp } from '../helpers/test-app.js';
@@ -252,6 +255,44 @@ describe('message_search_text', () => {
     const res = await repo.searchThreadIdsByContent({ query: 'terraform', userId: 'user-1' });
     expect([...res.keys()].sort()).toEqual(['new', 'old']);
     expect(res.get('new')).toBe('Más TERRAFORM');
+  });
+});
+
+describe('the cost of one search', () => {
+  test('the folded text of other users is never compared', async () => {
+    seed({ t1: 'Probé Terraform' });
+    await repo.backfillMessageSearchText();
+    // SAFETY: drizzle keeps the bun:sqlite database it runs on as `$client`.
+    const client: Database = (t.db as any).$client;
+    const prepared = spyOn(client, 'prepare');
+    await repo.searchThreadMessages({ userId: 'user-1', query: 'terraform' });
+    await repo.searchThreadIdsByContent({ query: 'terra_form', userId: 'user-1' });
+    const statements = prepared.mock.calls
+      .map(([sql]) => sql)
+      .filter((sql) => sql.includes('message_search_text') && sql.includes('like'));
+    prepared.mockRestore();
+
+    expect(statements).toHaveLength(2);
+    for (const sql of statements) {
+      const plan = client
+        .query<{ detail: string }, null[]>(`explain query plan ${sql}`)
+        .all(...Array.from(sql.matchAll(/\?/g), () => null))
+        .map((step) => step.detail);
+      expect(plan.join('\n')).toContain('SEARCH message_search_text');
+      expect(plan.filter((step) => /^SCAN (message|thread)/.test(step))).toEqual([]);
+    }
+  });
+
+  test('a longer text than anyone searches for is refused before the database', () => {
+    const q = 'x'.repeat(SEARCH_QUERY_MAX_LENGTH + 1);
+    const agentSearch = dataOperationNamed('data:search_threads')?.input;
+    for (const text of [q, q.slice(1)]) {
+      const accepted = text !== q;
+      expect(threadQueries.searchContent.safeParse({ q: text }).success).toBe(accepted);
+      expect(threadQueries.searchMessages.safeParse({ q: text }).success).toBe(accepted);
+      expect(agentSearch?.safeParse({ query: text }).success).toBe(accepted);
+      expect(agentSearch?.safeParse({ author: text }).success).toBe(accepted);
+    }
   });
 });
 

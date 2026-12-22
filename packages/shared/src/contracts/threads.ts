@@ -148,14 +148,19 @@ export const threadCommentsQuery = z.object({
   offset: clampedInt(0, 0, Number.MAX_SAFE_INTEGER),
 });
 
+/** The longest text a thread search accepts: the database compares all of it with every message. */
+export const SEARCH_QUERY_MAX_LENGTH = 200;
+
+const searchText = z.string().max(SEARCH_QUERY_MAX_LENGTH).optional();
+
 const messageSearchQuery = z.object({
-  q: z.string().optional(),
+  q: searchText,
   limit: clampedInt(100, 1, 200),
   caseSensitive: queryFlag,
 });
 
 const contentSearchQuery = z.object({
-  q: z.string().optional(),
+  q: searchText,
   projectId: z.string().optional(),
   caseSensitive: queryFlag,
 });

@@ -93,14 +93,22 @@ export function forgetSearchTextBackfill(): void {
 }
 
 /**
- * The messages whose folded text contains the folded query: exact for a
- * case-insensitive search. Written as `id IN (…)` so the database reads the
- * small `message_search_text` table first, never the whole `messages` table.
+ * The scoped threads' messages whose folded text contains the folded query:
+ * exact for a case-insensitive search. Written as `id IN (…)` so the content
+ * is read of the matches only. The subquery goes from the scoped threads to
+ * their messages to their folded text, and `cross join` holds SQLite to that
+ * order: the text of other users' messages is never compared.
  */
-function foldedMatch(query: string): SQL {
-  const searchText = schema.messageSearchText;
+function foldedMatch(query: string, scope: readonly SQL[]): SQL {
+  const { messages, threads, messageSearchText } = schema;
   const pattern = `%${escapeLike(normalizeSearchText(query.trim()))}%`;
-  return sql`${schema.messages.id} in (select ${searchText.messageId} from ${searchText} where ${searchText.text} like ${pattern} escape '\\')`;
+  const matches = and(
+    ...scope,
+    eq(messages.threadId, threads.id),
+    withSearchText(),
+    sql`${messageSearchText.text} like ${pattern} escape '\\'`,
+  );
+  return sql`${messages.id} in (select ${messageSearchText.messageId} from ${threads} cross join ${messages} cross join ${messageSearchText} where ${matches})`;
 }
 
 /** Messages without folded text yet that may match: left to the JS check. */
@@ -113,10 +121,10 @@ function unfoldedCandidate(query: string): SQL {
  * Case-insensitive: {@link foldedMatch}, plus, until the backfill has run,
  * {@link unfoldedCandidate} (which needs the {@link withSearchText} join).
  */
-function contentFilter(query: string, caseSensitive: boolean): SQL {
+function contentFilter(query: string, caseSensitive: boolean, scope: readonly SQL[]): SQL {
   if (caseSensitive) return textFilter(schema.messages.content, query, true);
-  if (searchTextComplete) return foldedMatch(query);
-  return or(foldedMatch(query), unfoldedCandidate(query))!;
+  if (searchTextComplete) return foldedMatch(query, scope);
+  return or(foldedMatch(query, scope), unfoldedCandidate(query))!;
 }
 
 /** Joins each message's folded search text, which {@link unfoldedCandidate} reads. */
@@ -340,9 +348,9 @@ export async function searchThreadMessages(opts: {
   if (!userId) return [];
   if (!query && !author && !since && !until) return [];
 
-  const filters: SQL[] = [eq(schema.threads.userId, userId)];
-  if (projectId) filters.push(eq(schema.threads.projectId, projectId));
-  if (query) filters.push(contentFilter(query, caseSensitive));
+  const scope = threadScope(userId, projectId);
+  const filters: SQL[] = [...scope];
+  if (query) filters.push(contentFilter(query, caseSensitive, scope));
   if (author) {
     filters.push(sql`${schema.messages.author} like ${`%${escapeLike(author)}%`} escape '\\'`);
   }
@@ -552,7 +560,7 @@ async function firstFoldedMatches(
     })
     .from(messages)
     .innerJoin(schema.threads, eq(messages.threadId, schema.threads.id))
-    .where(and(...scope, foldedMatch(query)))
+    .where(and(...scope, foldedMatch(query, scope)))
     .as('ranked');
   return dbAll(
     db

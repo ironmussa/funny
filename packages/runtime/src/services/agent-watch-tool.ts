@@ -22,6 +22,7 @@
  * Tool name as seen by the model: `mcp__funny__funny_watch`.
  */
 
+import { SEARCH_QUERY_MAX_LENGTH } from '@funny/shared/contracts/threads';
 import { FUNNY_COMMAND_TOOLS } from '@funny/shared/tool-policy';
 import { z } from 'zod';
 
@@ -514,10 +515,12 @@ export function watchToolDefinitions(ctx: AgentToolContext): AgentToolDefinition
       schema: {
         query: z
           .string()
+          .max(SEARCH_QUERY_MAX_LENGTH)
           .optional()
           .describe('Substring to find in message text (case-insensitive by default).'),
         author: z
           .string()
+          .max(SEARCH_QUERY_MAX_LENGTH)
           .optional()
           .describe('Filter by message author (substring match), e.g. a model name or username.'),
         since: z

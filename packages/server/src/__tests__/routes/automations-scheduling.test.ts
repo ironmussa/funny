@@ -19,7 +19,7 @@ import type {
 } from '../../services/runner-thread-launcher.js';
 import { unreachableRunnerRequests } from '../helpers/builders-routes.js';
 import { createTestApp, type TestApp } from '../helpers/test-app.js';
-import { seedAutomation, seedProject, seedThread } from '../helpers/test-db.js';
+import { seedAutomation, seedProject, seedThread, seedUser } from '../helpers/test-db.js';
 
 describe('automation procedures ↔ scheduler', () => {
   let t: TestApp;
@@ -48,6 +48,7 @@ describe('automation procedures ↔ scheduler', () => {
 
   beforeEach(async () => {
     t.cleanup();
+    for (const id of ['user-1', 'user-2']) seedUser(t.db, id);
     seedProject(t.db, { id: 'p1', userId: 'user-1', path: '/tmp/p1' });
     seedProject(t.db, { id: 'p2', userId: 'user-2', path: '/tmp/p2' });
     launches = [];

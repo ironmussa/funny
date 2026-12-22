@@ -30,6 +30,7 @@ import { err, ok, type Result } from 'neverthrow';
 
 import { db, dbAll, dbRun } from '../db/index.js';
 import * as schema from '../db/schema.js';
+import { audit } from '../lib/audit.js';
 import { log } from '../lib/logger.js';
 import { serverActivities, type ServerActivities } from './activities/server-activities.js';
 import * as automationRepo from './automation-repository.js';
@@ -41,6 +42,7 @@ import {
   type StartThreadError,
 } from './runner-thread-launcher.js';
 import { occurrenceTaken, scheduleProblem } from './schedules.js';
+import { mayStartWork } from './work-access.js';
 
 type Automation = typeof schema.automations.$inferSelect;
 
@@ -70,6 +72,8 @@ export interface AutomationSchedulerDeps {
   now?: () => Date;
   /** Records skips and unscheduled automations (default: the server's activities). */
   activities?: Pick<ServerActivities, 'recordServerActivity'>;
+  /** Whether the owner may still start work in the project (default: `mayStartWork`). */
+  checkAccess?: (userId: string, projectId: string) => Promise<boolean>;
 }
 
 /** A run still `running` after this long gets marked failed (startup and every sweep). */
@@ -356,6 +360,31 @@ export interface StartedRun {
   threadId: string;
 }
 
+/** The owner lost the project or the account: nothing runs for them until they turn it on again. */
+async function turnOff(automation: Automation): Promise<StartThreadError> {
+  const message = 'Its owner can no longer start threads in this project';
+  await automationRepo.updateAutomationRow(automation.id, { enabled: 0, nextRunAt: null });
+  unscheduleAutomation(automation.id);
+  audit({
+    action: 'automation.disabled_access_lost',
+    actorId: automation.userId,
+    detail: message,
+    meta: { automationId: automation.id, projectId: automation.projectId },
+  });
+  await activities().recordServerActivity(
+    {
+      kind: 'automation.unscheduled',
+      userId: automation.userId,
+      projectId: automation.projectId,
+      title: `Automation "${automation.name}" was turned off`,
+      input: { automationId: automation.id, schedule: automation.schedule },
+      origin: 'system',
+    },
+    { ok: false, error: message },
+  );
+  return { kind: 'access-lost', status: 403, message };
+}
+
 /**
  * Start one run now (scheduled tick or manual trigger). A dispatch failure is
  * still recorded as a failed run so it shows in the owner's history.
@@ -365,6 +394,9 @@ export async function runAutomation(
 ): Promise<Result<StartedRun, StartThreadError>> {
   if (!deps) {
     return err({ kind: 'runner-unavailable', status: 502, message: 'Scheduler not started' });
+  }
+  if (!(await (deps.checkAccess ?? mayStartWork)(automation.userId, automation.projectId))) {
+    return err(await turnOff(automation));
   }
   const runId = nanoid();
   const startedAt = now().toISOString();

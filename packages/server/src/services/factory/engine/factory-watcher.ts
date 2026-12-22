@@ -28,10 +28,9 @@ import { err, ok, type Result } from 'neverthrow';
 
 import { audit } from '../../../lib/audit.js';
 import { log } from '../../../lib/logger.js';
-import { projectRole } from '../../../lib/server-authorizer.js';
-import { decideProjectAccess } from '../../../middleware/project-access.js';
 import { serverActivities } from '../../activities/server-activities.js';
 import { sendPush } from '../../web-push.js';
+import { mayStartWork } from '../../work-access.js';
 import {
   deleteLease,
   dropExpired,
@@ -886,7 +885,7 @@ async function enablerCanStillSteer(
   w: FactoryWatcherContext,
   factory: WatchedFactory,
 ): Promise<boolean> {
-  const check = w.deps.checkAccess ?? defaultCheckAccess;
+  const check = w.deps.checkAccess ?? mayStartWork;
   if (await check(factory.userId, factory.projectId)) return true;
   await disableFactory(factory.id);
   unscheduleFactory(w, factory.id);
@@ -924,10 +923,6 @@ async function stopOpenRuns(w: FactoryWatcherContext, factory: WatchedFactory): 
     factory.userId,
     open.flatMap((run) => threadsOf(run)),
   );
-}
-
-async function defaultCheckAccess(userId: string, projectId: string): Promise<boolean> {
-  return (await decideProjectAccess(projectRole, 'steer', projectId, userId)) === null;
 }
 
 /**

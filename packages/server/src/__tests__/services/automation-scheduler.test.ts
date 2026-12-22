@@ -32,7 +32,14 @@ import {
   type LaunchResult,
 } from '../helpers/builders-services.js';
 import { createTestApp, type TestApp } from '../helpers/test-app.js';
-import { seedAutomation, seedAutomationRun, seedProject, seedThread } from '../helpers/test-db.js';
+import {
+  seedAutomation,
+  seedAutomationRun,
+  seedProject,
+  seedProjectMember,
+  seedThread,
+  seedUser,
+} from '../helpers/test-db.js';
 
 const NEXT = new Date('2030-01-01T09:00:00.000Z');
 const DAY_MS = 24 * 60 * 60 * 1000;
@@ -119,7 +126,9 @@ describe('automation scheduler', () => {
 
   beforeEach(() => {
     t.cleanup();
+    for (const id of ['alice', 'user-1']) seedUser(t.db, id);
     seedProject(t.db, { id: 'p1', userId: 'alice', path: '/repo' });
+    seedProjectMember(t.db, { projectId: 'p1', userId: 'user-1', role: 'member' });
   });
 
   afterEach(() => stopAutomationScheduler());
@@ -280,6 +289,36 @@ describe('automation scheduler', () => {
         );
       } finally {
         logged.mockRestore();
+      }
+    });
+
+    describe('an owner who can no longer start work in the project', () => {
+      const cases: Array<[string, () => void]> = [
+        ['left the project', () => t.db.delete(schema.projectMembers).run()],
+        ['became a viewer', () => t.db.update(schema.projectMembers).set({ role: 'viewer' }).run()],
+        ['was banned', () => setBanned(true)],
+      ];
+      const setBanned = (banned: boolean) =>
+        t.db.update(schema.user).set({ banned }).where(eq(schema.user.id, 'user-1')).run();
+      afterEach(() => setBanned(false));
+
+      for (const [name, lose] of cases) {
+        test(`${name}: the tick starts nothing and turns the automation off`, async () => {
+          seedAutomation(t.db, { id: 'on', projectId: 'p1', schedule: '0 9 * * *' });
+          const cron = fakeCron();
+          const { calls, launch } = fakeLauncher();
+          const { recorded, activities } = fakeActivities();
+          await startAutomationScheduler({ ports, createJob: cron.createJob, launch, activities });
+          lose();
+
+          const job = cron.live.get('0 9 * * *')!;
+          await job.onTick();
+
+          expect(calls).toEqual([]);
+          expect(automation('on').enabled).toBe(0);
+          expect(job.stopped).toBe(true);
+          expect(recorded.map((r) => r.spec.kind)).toEqual(['automation.unscheduled']);
+        });
       }
     });
 

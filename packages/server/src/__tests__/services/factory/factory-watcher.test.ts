@@ -73,6 +73,7 @@ import {
   seedProject,
   seedProjectMember,
   seedThread,
+  seedUser,
 } from '../../helpers/test-db.js';
 
 let testDb: ReturnType<typeof createTestDb>;
@@ -561,6 +562,7 @@ beforeEach(async () => {
     mode: 'sqlite',
     close: async () => testDb.sqlite.close(),
   });
+  for (const id of ['alice', 'bob']) seedUser(testDb.db, id);
   seedProject(testDb.db, { id: 'p1', userId: 'alice' });
 });
 
@@ -2255,6 +2257,26 @@ describe('factory watcher', () => {
 
     expect(launcher.calls).toHaveLength(0);
     expect((await settings.get('alice', 'bob-project'))._unsafeUnwrap()?.enabled).toBe(false);
+    expect(scheduledFactoryCount()).toBe(0);
+  });
+
+  test('a factory whose enabler was banned is turned off and starts nothing', async () => {
+    await enableFactory();
+    testDb.sqlite.query("UPDATE user SET banned = 1 WHERE id = 'alice'").run();
+    const poll = fakePoll();
+    const launcher = fakeLauncher();
+    await startWatcherWithProof({
+      ports,
+      github: fakeGithub('acme/repo', [{ number: 7, title: 'Fix it', url: 'u/7' }]),
+      createPoll: poll.createPoll,
+      launch: launcher.launch,
+      resolveRuntime,
+      waitThread: pendingThreads,
+    });
+
+    await poll.ticks[0]!();
+
+    expect(launcher.calls).toHaveLength(0);
     expect(scheduledFactoryCount()).toBe(0);
   });
 

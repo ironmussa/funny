@@ -41,7 +41,7 @@ import {
   unusedRunnerPorts,
   type LaunchResult,
 } from '../../helpers/builders-services.js';
-import { createTestDb, seedProject, seedThread } from '../../helpers/test-db.js';
+import { createTestDb, seedProject, seedThread, seedUser } from '../../helpers/test-db.js';
 
 let testDb: ReturnType<typeof createTestDb>;
 
@@ -342,6 +342,7 @@ beforeEach(async () => {
     mode: 'sqlite',
     close: async () => testDb.sqlite.close(),
   });
+  seedUser(testDb.db, 'alice');
   seedProject(testDb.db, { id: 'p1', userId: 'alice' });
 });
 

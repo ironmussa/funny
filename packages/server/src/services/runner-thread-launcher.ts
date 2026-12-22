@@ -45,7 +45,9 @@ export interface StartThreadInput {
 
 export type StartThreadError =
   | { kind: 'runner-unavailable'; status: 502; message: string }
-  | { kind: 'runner-error'; status: number; message: string };
+  | { kind: 'runner-error'; status: number; message: string }
+  /** The user can no longer start threads in the project. */
+  | { kind: 'access-lost'; status: 403; message: string };
 
 export interface StartedThread {
   /** The runner's response body (the created thread). */

@@ -29,7 +29,7 @@ import {
   unusedRunnerPorts,
 } from '../helpers/builders-services.js';
 import { createTestApp, type TestApp } from '../helpers/test-app.js';
-import { seedProject, seedProjectMember } from '../helpers/test-db.js';
+import { seedProject, seedProjectMember, seedUser } from '../helpers/test-db.js';
 
 describe('factory over tRPC', () => {
   let t: TestApp;
@@ -83,6 +83,7 @@ describe('factory over tRPC', () => {
 
   beforeEach(async () => {
     t.cleanup();
+    for (const id of ['alice', 'bob']) seedUser(t.db, id);
     seedProject(t.db, { id: 'p1', userId: 'alice', path: '/repo-a' });
     seedProject(t.db, { id: 'bob-project', userId: 'bob', path: '/repo-b' });
     await startProofReadyWatcher();

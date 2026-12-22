@@ -231,17 +231,27 @@ prFileRoutes.get('/pr-file-content', async (c) => {
     }
     const prData = await prRes.json();
     const baseRef = prData.base?.ref;
-    const headRef = prData.head?.ref;
+    // By commit, not by name: a fork's branch can have the name of one of this
+    // repository's branches, and GitHub serves a fork's head commit here.
+    const headSha = prData.head?.sha;
 
     // Fetch both base and head versions in parallel
     const encodedPath = encodeURIComponent(filePath);
     const [baseRes, headRes] = await Promise.all([
-      githubApiFetch(`/repos/${owner}/${repo}/contents/${encodedPath}?ref=${baseRef}`, token, {
-        headers: { Accept: 'application/vnd.github.raw+json' },
-      }),
-      githubApiFetch(`/repos/${owner}/${repo}/contents/${encodedPath}?ref=${headRef}`, token, {
-        headers: { Accept: 'application/vnd.github.raw+json' },
-      }),
+      githubApiFetch(
+        `/repos/${owner}/${repo}/contents/${encodedPath}?ref=${encodeURIComponent(baseRef)}`,
+        token,
+        {
+          headers: { Accept: 'application/vnd.github.raw+json' },
+        },
+      ),
+      githubApiFetch(
+        `/repos/${owner}/${repo}/contents/${encodedPath}?ref=${encodeURIComponent(headSha)}`,
+        token,
+        {
+          headers: { Accept: 'application/vnd.github.raw+json' },
+        },
+      ),
     ]);
 
     const baseContent = baseRes.ok ? await baseRes.text() : '';
@@ -304,10 +314,18 @@ async function revertPullRequestFile(
     if (!baseRef || !headRef) {
       return c.json({ error: 'Could not determine PR branches' }, 400);
     }
+    // The branch below is written in this repository, where a fork's branch
+    // name may be another branch.
+    if (!prData.head.repo || prData.head.repo.full_name !== prData.base.repo?.full_name) {
+      return c.json(
+        { error: 'This pull request comes from a fork: its files cannot be reverted from funny' },
+        409,
+      );
+    }
 
     // 2. Get the file content from the base branch
     const baseFileRes = await githubApiFetch(
-      `/repos/${owner}/${repo}/contents/${encodeURIComponent(filePath)}?ref=${baseRef}`,
+      `/repos/${owner}/${repo}/contents/${encodeURIComponent(filePath)}?ref=${encodeURIComponent(baseRef)}`,
       token,
     );
 
@@ -336,7 +354,7 @@ interface PullRequestFile {
 /** The file's blob sha on the head branch (GitHub needs it to change the file), or a response. */
 async function headFileSha(c: Context<HonoEnv>, f: PullRequestFile): Promise<string | Response> {
   const res = await githubApiFetch(
-    `/repos/${f.owner}/${f.repo}/contents/${encodeURIComponent(f.filePath)}?ref=${f.headRef}`,
+    `/repos/${f.owner}/${f.repo}/contents/${encodeURIComponent(f.filePath)}?ref=${encodeURIComponent(f.headRef)}`,
     f.token,
   );
   if (res.status === 404) return c.json({ error: 'File not found on head branch' }, 404);

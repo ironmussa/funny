@@ -110,4 +110,15 @@ describe('ProjectThreadModeSetting', () => {
     expect(pressed('sandbox')).toBe('true');
     expect(pressed('local')).toBe('false');
   });
+
+  test('an empty stored size is left out, so the server picks the default one', () => {
+    mocks.settings = { ...configured('local'), sizeId: '' };
+    renderRow();
+    fireEvent.click(screen.getByTestId('settings-thread-mode-sandbox'));
+    expect(mocks.save).toHaveBeenCalledWith('p1', {
+      mode: 'sandbox',
+      connectionId: 'c1',
+      sizeId: undefined,
+    });
+  });
 });

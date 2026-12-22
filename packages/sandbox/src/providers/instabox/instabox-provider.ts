@@ -4,7 +4,8 @@
  * Thin adapter over InstaBox's public REST API (https://api.instabox.sh,
  * `X-API-Key: ibk_…`). Each sandbox is a Firecracker microVM ("machine") with
  * systemd, sudo, git and Bun on the default `agent-browser` template, so the
- * provider-neutral runner install script runs as is. Lifecycle calls are
+ * provider-neutral runner install script runs as is; the `android` variant is
+ * InstaBox's `android` template, with the same tools. Lifecycle calls are
  * asynchronous operations: the adapter fires them and the lifecycle polls
  * `status`, like every other provider. Uses `fetch` directly (injectable for
  * tests) to keep the server free of a provider-specific dependency.
@@ -16,6 +17,7 @@
 
 import { randomUUID } from 'node:crypto';
 
+import { SANDBOX_VARIANTS, type SandboxVariant } from '@funny/shared/sandbox-variant';
 import { errAsync, okAsync, ResultAsync } from 'neverthrow';
 import { z } from 'zod';
 
@@ -77,6 +79,8 @@ const instaboxCapabilities: SandboxCapabilities = {
     { id: 'large', vcpu: 8, memoryGb: 16 },
     { id: 'xlarge', vcpu: 16, memoryGb: 32 },
   ],
+  // Android takes 1 to 2 GB itself: InstaBox asks for the default size or larger.
+  variants: [{ id: 'base' }, { id: 'android', minMemoryGb: 8 }],
   env: { maxVars: 128, maxBytes: 32 * 1024 },
   // `stop` is a clean systemd shutdown, so units get their stop hooks.
   preStopHook: 'native',
@@ -115,10 +119,19 @@ const instaboxConfigSchema = z
 
 type InstaboxConfig = z.infer<typeof instaboxConfigSchema>;
 
-/** Snapshot name of the funny runner template for a server version. */
-export function instaboxTemplateName(serverVersion: string): string {
+/** Snapshot name of the funny runner template for a server version and variant. */
+export function instaboxTemplateName(
+  serverVersion: string,
+  variant: SandboxVariant = 'base',
+): string {
   const version = serverVersion.toLowerCase().replace(/[^a-z0-9-]/g, '-');
-  return `${TEMPLATE_PREFIX}${version}`.slice(0, 63);
+  const kind = variant === 'base' ? '' : `${variant}-`;
+  return `${TEMPLATE_PREFIX}${kind}${version}`.slice(0, 63);
+}
+
+/** InstaBox's own template of a variant; undefined: its default (`agent-browser`). */
+function instaboxTemplateId(variant: SandboxVariant | undefined): string | undefined {
+  return variant === 'android' ? 'android' : undefined;
 }
 
 /** `ms` as whole seconds within InstaBox's deadline bounds. */
@@ -338,8 +351,8 @@ export function createInstaboxProvider(
           : okAsync({ accountLabel: `instabox (${body?.login ?? body?.email ?? 'account'})` }),
       ),
 
-    resolveTemplate: (serverVersion) => {
-      const name = instaboxTemplateName(serverVersion);
+    resolveTemplate: (serverVersion, variant) => {
+      const name = instaboxTemplateName(serverVersion, variant);
       return listSnapshots().andThen((snapshots): ResultAsync<TemplateRef, SandboxError> => {
         const snapshot = snapshots.find((s) => s?.name === name);
         if (!snapshot || snapshot.status === 'failed') {
@@ -364,7 +377,9 @@ export function createInstaboxProvider(
       return call('POST', '/v1/machines', {
         headers: { 'Idempotency-Key': req.idempotencyKey },
         body: {
+          // At most one of the two: a snapshot already holds its template.
           snapshotId: req.template ? req.template.ref : undefined,
+          templateId: req.template ? undefined : instaboxTemplateId(req.variant),
           vcpus: size ? size.vcpu : undefined,
           memMiB: size ? size.memoryGb * 1024 : undefined,
           env: Object.keys(req.env).length ? req.env : undefined,
@@ -431,12 +446,17 @@ export function createInstaboxProvider(
         return okAsync({ url: body.url, headers: { Authorization: `Bearer ${body.token}` } });
       }),
 
-    listTemplates: () =>
-      listSnapshots().map((snapshots): TemplateRef[] =>
+    listStaleTemplates: (serverVersion) => {
+      const current = new Set(SANDBOX_VARIANTS.map((v) => instaboxTemplateName(serverVersion, v)));
+      return listSnapshots().map((snapshots): TemplateRef[] =>
         snapshots
-          .filter((s) => String(s?.name ?? '').startsWith(TEMPLATE_PREFIX))
+          .filter((s) => {
+            const name = String(s?.name ?? '');
+            return name.startsWith(TEMPLATE_PREFIX) && !current.has(name);
+          })
           .map((s) => ({ providerId: INSTABOX_PROVIDER_ID, ref: String(s.id) })),
-      ),
+      );
+    },
 
     deleteTemplate: (template) => deleteSnapshot(template.ref),
 
@@ -446,7 +466,7 @@ export function createInstaboxProvider(
      * carries a `deleteAfterSeconds` deadline in case the server dies mid-build.
      */
     buildTemplate: (req) => {
-      const name = instaboxTemplateName(req.serverVersion);
+      const name = instaboxTemplateName(req.serverVersion, req.variant);
       // Snapshot names are unique: settle one that already holds the name first.
       return settleExistingSnapshot(name).andThen((existing) =>
         existing
@@ -454,6 +474,7 @@ export function createInstaboxProvider(
           : call('POST', '/v1/machines', {
               headers: { 'Idempotency-Key': `funny-template:${name}:${newKey()}` },
               body: {
+                templateId: instaboxTemplateId(req.variant),
                 deleteAfterSeconds: 2 * 3600,
                 metadata: { 'funny-template': req.serverVersion },
               },

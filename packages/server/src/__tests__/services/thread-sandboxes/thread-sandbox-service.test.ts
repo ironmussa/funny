@@ -1,6 +1,11 @@
 import { describe, expect, test } from 'bun:test';
 
-import { resolveRunnerBuild, createRunnerTemplateManager, type SandboxError } from '@funny/sandbox';
+import {
+  resolveRunnerBuild,
+  createRunnerTemplateManager,
+  type SandboxError,
+  type SandboxVariantSupport,
+} from '@funny/sandbox';
 import { createFakeSandboxProvider, type FakeSandboxProvider } from '@funny/sandbox/providers/fake';
 import { expectOk } from '@funny/sandbox/testing';
 import { REVERSE_LINK_LOOPBACK_PORT } from '@funny/shared/reverse-link';
@@ -67,6 +72,8 @@ interface Setup {
 function setup(
   opts: {
     templates?: string[];
+    /** What the provider declares; absent: only `base`. */
+    variants?: SandboxVariantSupport[];
     runnerConnects?: boolean;
     checkoutFails?: boolean;
     runnerLink?: RunnerLink;
@@ -78,6 +85,7 @@ function setup(
   const order: string[] = [];
   const fake = createFakeSandboxProvider('fake-valid', {
     templates: opts.templates ?? [],
+    variants: opts.variants,
     exec: files
       ? (_id: string, command: string) => ({
           exitCode: 0,
@@ -296,6 +304,39 @@ describe('thread sandbox provisioning', () => {
     expect(foreign.isErr() && foreign.error.kind).toBe('connection');
     const size = await service.provision({ ...input, sizeId: 'huge' });
     expect(size.isErr() && size.error.kind).toBe('invalid-size');
+    expect(provider.sandboxes.size).toBe(0);
+  });
+
+  test('an android sandbox starts from its own template and tells its runner', async () => {
+    const { provider, service } = setup({
+      templates: [build.version, `android-${build.version}`],
+      variants: [{ id: 'base' }, { id: 'android', minMemoryGb: 8 }],
+    });
+    const row = expectOk(await service.provision({ ...input, variant: 'android' }));
+    expect(row.variant).toBe('android');
+    const [sandbox] = [...provider.sandboxes.values()];
+    expect(sandbox.request).toMatchObject({
+      variant: 'android',
+      template: { ref: `funny-runner-android-${build.version}` },
+    });
+    expect(provider.commands.some((c) => c.command.includes('FUNNY_SANDBOX_VARIANT=android'))).toBe(
+      true,
+    );
+    // A size with too little memory for Android is refused before anything is created.
+    const small = await service.provision({
+      ...input,
+      threadId: 't-2',
+      variant: 'android',
+      sizeId: 'small',
+    });
+    expect(small.isErr() && small.error.kind).toBe('invalid-size');
+    expect(provider.sandboxes.size).toBe(1);
+  });
+
+  test('a variant the provider lacks is refused before anything is created', async () => {
+    const { provider, service } = setup({ templates: [build.version] });
+    const result = await service.provision({ ...input, variant: 'android' });
+    expect(result.isErr() && result.error.kind).toBe('invalid-variant');
     expect(provider.sandboxes.size).toBe(0);
   });
 

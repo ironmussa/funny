@@ -85,6 +85,7 @@ export function buildThreadSandboxRow(overrides: Partial<ThreadSandboxRow> = {})
     sandboxId: null,
     runnerId: null,
     sizeId: 'default',
+    variant: 'base',
     repoUrl: null,
     llmTokenHash: null,
     runnerLink: null,

@@ -21,6 +21,7 @@ import {
   isScratch,
   isDoneThread,
   isWorktreeMissing,
+  runsInSandbox,
 } from '@/lib/thread-variant';
 import { cn } from '@/lib/utils';
 import { useThreadHasLiveBrowser } from '@/stores/browser-live-threads-store';
@@ -418,7 +419,9 @@ export function ThreadItemMetaRow(props: ThreadItemMetaRowProps) {
   const { thread, subtitle, projectColor, projectPath, gitStatus, metadataBadge, search } = props;
   const liveBrowser = useThreadHasLiveBrowser(thread.id);
   const usesDesktop = useThreadUsesDesktop(thread.id);
-  const usesDevice = useThreadUsesDevice(thread.id);
+  const deviceUsed = useThreadUsesDevice(thread.id);
+  // The Device panel shows the devices of the user's own runner, not a sandbox's Android.
+  const usesDevice = deviceUsed && !runsInSandbox(thread);
   const hasBackground = useThreadHasBackgroundActivity(thread.id);
   const row = resolveMetaRow(props, liveBrowser || usesDesktop || usesDevice || hasBackground);
   if (!row.visible) return null;

@@ -460,6 +460,18 @@ const ENTRIES = [
     titleDefault: 'Sandbox',
   },
   {
+    id: 'project-general.sandbox-variant',
+    scope: 'project',
+    page: 'general',
+    kind: 'row',
+    title: 'settings.projectSandboxVariant',
+    titleDefault: 'Sandbox type',
+    description: 'settings.projectSandboxVariantDesc',
+    descriptionDefault:
+      'Android adds an Android device the agent can install apps on and take screenshots of (x86_64 apps, no Google Play)',
+    keywords: ['android', 'apk', 'adb', 'emulator', 'emulador'],
+  },
+  {
     id: 'project-general.sandbox-size',
     scope: 'project',
     page: 'general',

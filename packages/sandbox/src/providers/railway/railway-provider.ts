@@ -80,6 +80,7 @@ const railwayCapabilities: SandboxCapabilities = {
     { id: 'large', vcpu: 8, memoryGb: 16 },
     { id: 'xlarge', vcpu: 16, memoryGb: 24 },
   ],
+  variants: [{ id: 'base' }],
   // Railway documents no limit; the runner's bootstrap env is far below this.
   env: { maxVars: 64, maxBytes: 32 * 1024 },
   // `stop` ends the runner with SIGTERM first, so it can finish its work.
@@ -356,9 +357,14 @@ export function createRailwayProvider(
 
     keepAwake,
 
-    listTemplates: () =>
+    listStaleTemplates: (serverVersion) =>
       listCheckpoints().map((checkpoints) =>
-        checkpoints.filter((c) => c.key.startsWith(TEMPLATE_PREFIX)).map((c) => templateRef(c.key)),
+        checkpoints
+          .filter(
+            (c) =>
+              c.key.startsWith(TEMPLATE_PREFIX) && c.key !== railwayTemplateName(serverVersion),
+          )
+          .map((c) => templateRef(c.key)),
       ),
 
     deleteTemplate: (template) =>

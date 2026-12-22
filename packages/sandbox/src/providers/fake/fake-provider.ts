@@ -4,6 +4,7 @@
  * ephemeral one, and to inject provider failures.
  */
 
+import { SANDBOX_VARIANTS, type SandboxVariant } from '@funny/shared/sandbox-variant';
 import { errAsync, okAsync, ResultAsync } from 'neverthrow';
 import { z } from 'zod';
 
@@ -16,12 +17,14 @@ import type {
   SandboxIngress,
   SandboxProvider,
   SandboxStatus,
+  SandboxVariantSupport,
   TemplateBuildRequest,
   TemplateRef,
 } from '../../contract.js';
 import type { SandboxProviderEntry } from '../../registry.js';
 
 const FAKE_PROVIDER_ID = 'fake';
+const TEMPLATE_PREFIX = 'funny-runner-';
 
 type FakeState = 'running' | 'stopped';
 
@@ -37,7 +40,10 @@ export interface FakeProviderOptions {
   stopPreservesDisk?: boolean;
   maxLifetimeMs?: number | null;
   validCredential?: string;
+  /** Versions with a ready template; `android-<version>` for that variant's. */
   templates?: string[];
+  /** Absent: only `base`. */
+  variants?: SandboxVariantSupport[];
   /** Base URL `exposePort` publishes on (`<base>/<sandboxId>/<port>`); absent: no ingress. */
   ingressBaseUrl?: string;
   /**
@@ -59,10 +65,15 @@ function fakeCapabilities(opts: FakeProviderOptions = {}): SandboxCapabilities {
       { id: 'small', vcpu: 2, memoryGb: 4 },
       { id: 'default', vcpu: 4, memoryGb: 8, default: true },
     ],
+    variants: opts.variants ?? [{ id: 'base' }],
     env: { maxVars: 100, maxBytes: 64 * 1024 },
     preStopHook: 'none',
   };
 }
+
+/** The version part of a template's name, as `FakeProviderOptions.templates` lists it. */
+const templateKey = (serverVersion: string, variant: SandboxVariant = 'base') =>
+  variant === 'base' ? serverVersion : `${variant}-${serverVersion}`;
 
 export interface FakeSandboxProvider extends SandboxProvider {
   /** Test controls. */
@@ -127,12 +138,13 @@ export function createFakeSandboxProvider(
 
     validate: () => guard(() => okAsync({ accountLabel: 'fake-account' })),
 
-    resolveTemplate: (serverVersion) =>
-      guard((): ResultAsync<TemplateRef, SandboxError> =>
-        templates.has(serverVersion)
-          ? okAsync({ providerId: FAKE_PROVIDER_ID, ref: `funny-runner-${serverVersion}` })
-          : errAsync({ kind: 'template-missing', message: `no template for ${serverVersion}` }),
-      ),
+    resolveTemplate: (serverVersion, variant) =>
+      guard((): ResultAsync<TemplateRef, SandboxError> => {
+        const key = templateKey(serverVersion, variant);
+        return templates.has(key)
+          ? okAsync({ providerId: FAKE_PROVIDER_ID, ref: `${TEMPLATE_PREFIX}${key}` })
+          : errAsync({ kind: 'template-missing', message: `no template for ${key}` });
+      }),
 
     create: (req) =>
       guard(() => {
@@ -248,30 +260,30 @@ export function createFakeSandboxProvider(
           )
       : undefined,
 
-    listTemplates: () =>
-      guard(() =>
-        okAsync(
-          [...templates].map((version) => ({
-            providerId: FAKE_PROVIDER_ID,
-            ref: `funny-runner-${version}`,
-          })),
-        ),
-      ),
+    listStaleTemplates: (serverVersion) =>
+      guard(() => {
+        const current = new Set(SANDBOX_VARIANTS.map((v) => templateKey(serverVersion, v)));
+        return okAsync(
+          [...templates].flatMap((key) =>
+            current.has(key)
+              ? []
+              : [{ providerId: FAKE_PROVIDER_ID, ref: `${TEMPLATE_PREFIX}${key}` }],
+          ),
+        );
+      }),
 
     deleteTemplate: (template) =>
       guard(() => {
-        templates.delete(template.ref.replace(/^funny-runner-/, ''));
+        templates.delete(template.ref.slice(TEMPLATE_PREFIX.length));
         return okAsync(undefined);
       }),
 
     buildTemplate: (req) =>
       guard(() => {
         templateBuilds.push(req);
-        templates.add(req.serverVersion);
-        return okAsync({
-          providerId: FAKE_PROVIDER_ID,
-          ref: `funny-runner-${req.serverVersion}`,
-        });
+        const key = templateKey(req.serverVersion, req.variant);
+        templates.add(key);
+        return okAsync({ providerId: FAKE_PROVIDER_ID, ref: `${TEMPLATE_PREFIX}${key}` });
       }),
   };
 }

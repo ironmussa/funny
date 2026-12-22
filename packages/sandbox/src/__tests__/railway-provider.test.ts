@@ -231,7 +231,7 @@ describe('railway templates', () => {
   test('only funny templates are listed, and deleting is idempotent', async () => {
     const provider = providerWith();
     provider.api.checkpoints.set('someone-elses', 'cp_other');
-    const [listed, ...rest] = expectOk(await provider.listTemplates!());
+    const [listed, ...rest] = expectOk(await provider.listStaleTemplates!('v-next'));
     expect([listed.ref, rest.length]).toEqual(['funny-runner-0.0.0-test', 0]);
     expectOk(await provider.deleteTemplate!(listed));
     expectOk(await provider.deleteTemplate!(listed));
@@ -254,7 +254,7 @@ describe('railway errors', () => {
     for (const [status, body, kind] of cases) {
       const provider = providerWith();
       provider.api.respondOnce('sandboxCheckpoints', status, body);
-      const result = await provider.listTemplates!();
+      const result = await provider.listStaleTemplates!('v-next');
       expect([kind, result.isErr() && result.error.kind]).toEqual([kind, kind]);
     }
   });

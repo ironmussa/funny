@@ -4,6 +4,7 @@ import type { SandboxError, SandboxProvider, TemplateRef } from '@funny/sandbox'
 import { createSandboxProviderRegistry } from '@funny/sandbox';
 import { fakeSandboxProviderEntry } from '@funny/sandbox/providers/fake';
 import { expectOk } from '@funny/sandbox/testing';
+import type { SandboxVariant } from '@funny/shared/sandbox-variant';
 import { errAsync, okAsync, ResultAsync } from 'neverthrow';
 
 import { createInfraConnectionService } from '../../../services/thread-sandboxes/infra-connections.js';
@@ -11,7 +12,11 @@ import { createProjectSandboxSettingsService } from '../../../services/thread-sa
 import { createTemplatePrewarmer } from '../../../services/thread-sandboxes/template-prewarm.js';
 import { createTestDb, seedProject } from '../../helpers/test-db.js';
 
-const registry = expectOk(createSandboxProviderRegistry([fakeSandboxProviderEntry()]));
+const registry = expectOk(
+  createSandboxProviderRegistry([
+    fakeSandboxProviderEntry({ variants: [{ id: 'base' }, { id: 'android' }] }),
+  ]),
+);
 const ready: TemplateRef = { providerId: 'fake', ref: 'funny-runner-x' };
 
 let connections: ReturnType<typeof createInfraConnectionService>;
@@ -39,11 +44,12 @@ const connect = async (label: string) =>
   expectOk(await connections.add('alice', { provider: 'fake', label, credential: 'fake-valid' }))
     .id;
 
-const choose = async (projectId: string, connectionId: string) =>
+const choose = async (projectId: string, connectionId: string, variant?: SandboxVariant) =>
   expectOk(
     await createProjectSandboxSettingsService(connections).save('alice', projectId, {
       mode: 'sandbox',
       connectionId,
+      variant,
     }),
   );
 
@@ -51,8 +57,8 @@ const prewarmer = (build: () => ResultAsync<TemplateRef, SandboxError>) =>
   createTemplatePrewarmer({
     connections,
     templates: async () => ({
-      ensure: (connectionId: string, _provider: SandboxProvider) => {
-        asked.push(connectionId);
+      ensure: (connectionId: string, _provider: SandboxProvider, variant: SandboxVariant) => {
+        asked.push(variant === 'base' ? connectionId : `${connectionId}:${variant}`);
         return build();
       },
     }),
@@ -73,6 +79,42 @@ describe('template prewarm', () => {
       await warm.pass()
     ).builds;
     expect(asked).toEqual([used]);
+  });
+
+  test('builds android only where a project uses it', async () => {
+    const id = await connect('both');
+    await choose('p1', id);
+    const warm = prewarmer(() => okAsync(ready));
+    await (
+      await warm.pass()
+    ).builds;
+    expect(asked).toEqual([id]);
+
+    await choose('p2', id, 'android');
+    await (
+      await warm.pass()
+    ).builds;
+    expect(asked).toEqual([id, `${id}:android`]);
+  });
+
+  test('builds of one connection run one at a time', async () => {
+    const id = await connect('both');
+    await choose('p1', id);
+    await choose('p2', id, 'android');
+    let running = 0;
+    let most = 0;
+    const warm = prewarmer(() => {
+      most = Math.max(most, ++running);
+      return ResultAsync.fromSafePromise(Bun.sleep(5)).map(() => {
+        running--;
+        return ready;
+      });
+    });
+    await (
+      await warm.pass()
+    ).builds;
+    expect(asked).toHaveLength(2);
+    expect(most).toBe(1);
   });
 
   test('a connection chosen later is picked up by a later pass', async () => {

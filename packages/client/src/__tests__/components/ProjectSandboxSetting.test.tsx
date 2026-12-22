@@ -19,6 +19,7 @@ interface SandboxMocks {
     projectId: string;
     connectionId: string;
     sizeId: string;
+    variant: 'base' | 'android';
     mode: 'local' | 'worktree' | 'sandbox';
     factorySandbox: boolean;
   };
@@ -42,10 +43,20 @@ mock.module('@/data/runner/hooks', () => ({
       id: 'instabox',
       displayName: 'InstaBox',
       capabilities: {
+        variants: [{ id: 'base' }, { id: 'android', minMemoryGb: 8 }],
         sizes: [
+          { id: 'small', vcpu: 2, memoryGb: 4 },
           { id: 'default', vcpu: 4, memoryGb: 8, default: true },
           { id: 'large', vcpu: 8, memoryGb: 16 },
         ],
+      },
+    },
+    {
+      id: 'railway',
+      displayName: 'Railway',
+      capabilities: {
+        variants: [{ id: 'base' }],
+        sizes: [{ id: 'default', vcpu: 4, memoryGb: 8, default: true }],
       },
     },
   ],
@@ -121,6 +132,7 @@ describe('ProjectSandboxSetting', () => {
       projectId: 'p1',
       connectionId: 'c1',
       sizeId: 'large',
+      variant: 'base',
       mode: 'sandbox',
       factorySandbox: false,
     };
@@ -138,6 +150,7 @@ describe('ProjectSandboxSetting', () => {
       projectId: 'p1',
       connectionId: 'c1',
       sizeId: 'large',
+      variant: 'base',
       mode: 'worktree',
       factorySandbox: false,
     };
@@ -152,5 +165,56 @@ describe('ProjectSandboxSetting', () => {
       sizeId: 'large',
       factorySandbox: true,
     });
+  });
+
+  const configured = (over: Partial<NonNullable<SandboxMocks['settings']>> = {}) => ({
+    projectId: 'p1',
+    connectionId: 'c1',
+    sizeId: 'small',
+    variant: 'base' as const,
+    mode: 'sandbox' as const,
+    factorySandbox: false,
+    ...over,
+  });
+
+  const pick = async (trigger: string, name: string) => {
+    Element.prototype.scrollIntoView = vi.fn();
+    fireEvent.click(screen.getByTestId(trigger));
+    const option = await screen.findByRole('option', { name });
+    fireEvent.pointerDown(option);
+    fireEvent.pointerUp(option);
+    fireEvent.click(option);
+  };
+
+  test('choosing Android moves a size too small for it to the default one', async () => {
+    mocks.settings = configured();
+    render(<ProjectSandboxSetting projectId="p1" />);
+    await flushAsyncUpdates();
+    await pick('settings-project-sandbox-variant', 'Android');
+    expect(mocks.save).toHaveBeenCalledWith('p1', {
+      mode: 'sandbox',
+      connectionId: 'c1',
+      variant: 'android',
+      sizeId: 'default',
+    });
+  });
+
+  test('an Android sandbox offers only the sizes it can run on', async () => {
+    mocks.settings = configured({ variant: 'android', sizeId: 'large' });
+    render(<ProjectSandboxSetting projectId="p1" />);
+    await flushAsyncUpdates();
+    Element.prototype.scrollIntoView = vi.fn();
+    fireEvent.click(screen.getByTestId('settings-project-sandbox-size'));
+    expect(await screen.findByTestId('settings-project-sandbox-size-default')).toBeInTheDocument();
+    expect(screen.queryByTestId('settings-project-sandbox-size-small')).toBeNull();
+  });
+
+  test('a provider with one kind of machine shows no choice', async () => {
+    mocks.connections = [{ id: 'c1', provider: 'railway', label: 'rail' }];
+    mocks.settings = configured({ sizeId: 'default' });
+    render(<ProjectSandboxSetting projectId="p1" />);
+    await flushAsyncUpdates();
+    expect(screen.getByTestId('settings-project-sandbox-size')).toBeInTheDocument();
+    expect(screen.queryByTestId('settings-project-sandbox-variant')).toBeNull();
   });
 });

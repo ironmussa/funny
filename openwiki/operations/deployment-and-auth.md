@@ -148,6 +148,15 @@ GitHub rulesets. Code: `packages/server/src/services/github-app/`,
 `packages/server/src/routes/github-app-settings.ts`,
 `packages/runtime/src/services/sandbox-github-auth.ts`.
 
+## Sandbox variants
+
+A sandbox is one of the kinds of machine in `@funny/shared/sandbox-variant` (openspec `sandbox-variants`): `base`, a Linux box with the runner, or `android`, which also runs Android. Each user picks it per project in **Project settings > Sandbox type**; it shows only when the connection's provider has more than one. Today only InstaBox has `android`: its own `android` machine (Android 14 in a container, x86_64 apps only, no Google Play services, 8 GB or larger).
+
+- **Providers** declare the variants and the memory each needs (`capabilities().variants`); the provider's own template id stays in its adapter.
+- **Templates** are kept per variant and server build. A build deletes the templates of other builds, never the other variant's of the same build. The prewarmer builds `android` only on a connection a project uses with it.
+- **The thread keeps its variant** (`thread_sandboxes.variant`): a retry or a recovery makes the same kind of machine, whatever the project uses by then.
+- **Tools:** the server names the variant to the sandbox's runner (`FUNNY_SANDBOX_VARIANT`). In an `android` sandbox `canUseDevice` offers `funny_device` for that machine's Android, without `device_start` / `device_stop`; the first call waits for it to boot (`runtime/services/device-automation/sandbox-android.ts`). The Device panel does not show it: it lists the devices of the user's own runner.
+
 ## Copies of a sandbox thread's work
 
 A sandbox's disk is the only place its uncommitted work exists, and a provider can lose it. The sandbox's runner therefore keeps a copy in the thread's repository, at `refs/funny/backup/<threadId>`: not a branch, and GitHub Actions does not run for it.

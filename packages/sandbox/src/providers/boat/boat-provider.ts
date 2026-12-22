@@ -53,6 +53,7 @@ const boatCapabilities: SandboxCapabilities = {
     { id: 'large', vcpu: 8, memoryGb: 16 },
     { id: 'xlarge', vcpu: 16, memoryGb: 32 },
   ],
+  variants: [{ id: 'base' }],
   env: { maxVars: 100, maxBytes: 64 * 1024 },
   preStopHook: 'native',
 };
@@ -309,12 +310,12 @@ export function createBoatProvider(
             }),
       ),
 
-    listTemplates: () =>
+    listStaleTemplates: (serverVersion) =>
       call('GET', '/saved-snapshots').map((body): TemplateRef[] => {
         const items: any[] = body?.savedSnapshots ?? body?.snapshots ?? body?.items ?? [];
         return items.flatMap((item) => {
           const name = String(item?.name ?? '');
-          return name.startsWith(TEMPLATE_PREFIX)
+          return name.startsWith(TEMPLATE_PREFIX) && name !== boatTemplateName(serverVersion)
             ? [{ providerId: BOAT_PROVIDER_ID, ref: name }]
             : [];
         });

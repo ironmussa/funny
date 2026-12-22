@@ -44,6 +44,80 @@ const connect = async (
     await connections.add(userId, { provider: 'fake', label: 'Fake', credential: 'fake-valid' }),
   ).id;
 
+describe('sandbox variant of a project', () => {
+  const withAndroid = () => {
+    const androidRegistry = expectOk(
+      createSandboxProviderRegistry([
+        fakeSandboxProviderEntry({
+          variants: [{ id: 'base' }, { id: 'android', minMemoryGb: 8 }],
+        }),
+      ]),
+    );
+    const connections = createInfraConnectionService(androidRegistry);
+    return { connections, settings: createProjectSandboxSettingsService(connections) };
+  };
+
+  test('is base by default, and stays as chosen when other settings change', async () => {
+    const { connections, settings } = withAndroid();
+    const connectionId = await connect(connections);
+    // Choosing a connection while threads run locally stores a usable machine at once.
+    const picked = expectOk(await settings.save('alice', 'p1', { mode: 'local', connectionId }));
+    expect(picked).toMatchObject({ variant: 'base', sizeId: 'default' });
+
+    expectOk(
+      await settings.save('alice', 'p1', { mode: 'local', connectionId, variant: 'android' }),
+    );
+    const later = expectOk(
+      await settings.save('alice', 'p1', { mode: 'sandbox', connectionId, sizeId: 'default' }),
+    );
+    expect(later.variant).toBe('android');
+    expect(expectOk(await settings.get('alice', 'p1'))?.variant).toBe('android');
+  });
+
+  test('refuses a variant the provider lacks and a size too small for it', async () => {
+    const plain = services();
+    const plainId = await connect(plain.connections);
+    const lacking = await plain.settings.save('alice', 'p1', {
+      mode: 'local',
+      connectionId: plainId,
+      variant: 'android',
+    });
+    expect(lacking.isErr() && lacking.error.kind).toBe('invalid-variant');
+
+    const { settings } = withAndroid();
+    const small = await settings.save('alice', 'p1', {
+      mode: 'sandbox',
+      connectionId: plainId,
+      variant: 'android',
+      sizeId: 'small',
+    });
+    expect(small.isErr() && small.error.kind).toBe('invalid-size');
+    expect(expectOk(await settings.get('alice', 'p1'))).toBeNull();
+  });
+
+  test('another connection, or none, starts again at base', async () => {
+    const { connections, settings } = withAndroid();
+    const first = await connect(connections);
+    const second = await connect(connections);
+    const useAndroid = async () =>
+      expectOk(
+        await settings.save('alice', 'p1', {
+          mode: 'sandbox',
+          connectionId: first,
+          variant: 'android',
+        }),
+      );
+    await useAndroid();
+    const moved = expectOk(
+      await settings.save('alice', 'p1', { mode: 'sandbox', connectionId: second }),
+    );
+    expect(moved.variant).toBe('base');
+    await useAndroid();
+    expectOk(await settings.clear('alice', 'p1'));
+    expect(expectOk(await settings.get('alice', 'p1'))?.variant).toBe('base');
+  });
+});
+
 describe('project sandbox settings service', () => {
   test('saves a sandbox connection, size and mode, and reads it back', async () => {
     const { connections, settings } = services();

@@ -27,15 +27,22 @@ import {
   type SandboxError,
   type SandboxHandle,
   type SandboxProvider,
+  type SandboxSize,
   type TemplateRef,
   pollUntil,
   type RunnerBuild,
   runnerInstallCommand,
   runnerEnvFile,
   runnerStartCommand,
+  variantSupport,
   type RunnerTemplateManager,
 } from '@funny/sandbox';
 import { ACTIVE_SANDBOX_STATES } from '@funny/shared/sandbox-machine';
+import {
+  SANDBOX_VARIANT_ENV,
+  sandboxVariantOf,
+  type SandboxVariant,
+} from '@funny/shared/sandbox-variant';
 import { Effect, Exit } from 'effect';
 import { errAsync, okAsync, ResultAsync } from 'neverthrow';
 
@@ -69,6 +76,7 @@ export type ProvisionError =
   | { kind: 'already-provisioned'; message: string }
   | { kind: 'connection'; message: string }
   | { kind: 'invalid-size'; message: string }
+  | { kind: 'invalid-variant'; message: string }
   | { kind: 'token'; message: string }
   | { kind: 'checkout'; message: string }
   | { kind: 'sandbox'; message: string; cause: SandboxError['kind'] }
@@ -102,6 +110,8 @@ export interface ProvisionInput {
   threadId: string;
   connectionId: string;
   sizeId?: string;
+  /** The kind of machine (openspec sandbox-variants); absent: `base`. */
+  variant?: SandboxVariant;
   /** The project to materialize at its canonical path once the runner is up. */
   checkout?: { path: string; repoUrl: string; branch?: string; restoreBackup?: boolean };
   /** Aborting it (the thread was deleted) interrupts the preparation. */
@@ -164,6 +174,27 @@ const endingAccessOnFailure = <A, R>(
   Effect.onExit(effect, (exit) =>
     Exit.isSuccess(exit) ? Effect.void : Effect.ignore(revokeRunners(deps, threadId)),
   );
+
+/** The variant and size to create, refused when the provider does not declare them. */
+const machineFor = (
+  provider: SandboxProvider,
+  { variant = 'base', sizeId }: Pick<ProvisionInput, 'variant' | 'sizeId'>,
+): Effect.Effect<{ size: SandboxSize; variant: SandboxVariant }, ProvisionError> => {
+  const caps = provider.capabilities();
+  if (!variantSupport(caps, variant)) {
+    return Effect.fail({
+      kind: 'invalid-variant',
+      message: `${provider.id} has no ${variant} sandboxes`,
+    });
+  }
+  const size = resolveSandboxSize(caps, sizeId, variant);
+  return size
+    ? Effect.succeed({ size, variant })
+    : Effect.fail({
+        kind: 'invalid-size',
+        message: `${provider.id} has no size ${sizeId} for ${variant} sandboxes`,
+      });
+};
 
 export function createThreadSandboxService(deps: ThreadSandboxDeps) {
   const control = createThreadSandboxControl(deps);
@@ -239,6 +270,7 @@ export function createThreadSandboxService(deps: ThreadSandboxDeps) {
         provider.create({
           ownerKey: input.threadId,
           sizeId: row.sizeId,
+          variant: sandboxVariantOf(row.variant),
           template: template ?? undefined,
           env: {},
           lifetimeMs: deps.lifetimeMs ?? DEFAULT_SANDBOX_LIFETIME_MS,
@@ -277,6 +309,8 @@ export function createThreadSandboxService(deps: ThreadSandboxDeps) {
             RUNNER_PROVISION_TOKEN: provisionToken,
             // Model calls go through the server's LLM proxy with this token (llm-proxy).
             FUNNY_LLM_PROXY_TOKEN: llmToken,
+            // Which tools of its own machine the runner may offer (`canUseDevice`).
+            [SANDBOX_VARIANT_ENV]: row.variant,
           });
           if (envFile.isErr()) {
             return yield* Effect.fail<ProvisionError>({
@@ -347,13 +381,7 @@ export function createThreadSandboxService(deps: ThreadSandboxDeps) {
       const { provider } = yield* fromResult(() =>
         providerForConnection(deps.connections, input.userId, input.connectionId),
       );
-      const size = resolveSandboxSize(provider.capabilities(), input.sizeId);
-      if (!size) {
-        return yield* Effect.fail<ProvisionError>({
-          kind: 'invalid-size',
-          message: `${provider.id} has no size ${input.sizeId}`,
-        });
-      }
+      const { size, variant } = yield* machineFor(provider, input);
 
       const now = new Date().toISOString();
       const llm = mintLlmProxyToken();
@@ -365,6 +393,7 @@ export function createThreadSandboxService(deps: ThreadSandboxDeps) {
         sandboxId: null,
         runnerId: null,
         sizeId: size.id,
+        variant,
         repoUrl: input.checkout?.repoUrl ?? null,
         llmTokenHash: llm.hash,
         runnerLink: deps.runnerLink.kind,
@@ -384,7 +413,7 @@ export function createThreadSandboxService(deps: ThreadSandboxDeps) {
             [
               fromResult(() =>
                 deps.templates
-                  .current(provider)
+                  .current(provider, variant)
                   .orElse(() => okAsync<TemplateRef | null, never>(null)),
               ),
               fromResult(() =>
@@ -396,13 +425,13 @@ export function createThreadSandboxService(deps: ThreadSandboxDeps) {
             { concurrency: 'unbounded' },
           );
           // No template yet: install on the fly now, build it for the next thread.
-          if (!template) void deps.templates.ensure(input.connectionId, provider);
+          if (!template) void deps.templates.ensure(input.connectionId, provider, variant);
 
           yield* bringUp(input, row, provider, template, token, llm.token, step);
           metric('thread_sandboxes.provision_ms', Date.now() - startedAt, {
             type: 'gauge',
             unit: 'ms',
-            attributes: { provider: provider.id },
+            attributes: { provider: provider.id, variant },
           });
           return (yield* ops.get(input.threadId)) ?? row;
         }),

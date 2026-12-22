@@ -1,11 +1,13 @@
 /**
  * The project's sandbox for the current user (change project-runtime-settings):
- * which of their provider connections new threads use and at what size. Whether
+ * which of their provider connections new threads use, which kind of machine
+ * (openspec sandbox-variants) and at what size. Whether
  * new threads start in it is the Sandbox option of the default thread mode
  * (`ProjectThreadModeSetting`). Whether the member's issue factory runs in it is
  * its own switch, apart from that mode. Every member configures their own
  * connection.
  */
+import type { SandboxVariant } from '@funny/shared/sandbox-variant';
 import { useTranslation } from 'react-i18next';
 import { useNavigate } from 'react-router-dom';
 
@@ -21,6 +23,7 @@ import { Switch } from '@/components/ui/switch';
 import { useCanSteerProject } from '@/data/projects/hooks';
 import { clearProjectSandbox, saveProjectSandbox } from '@/data/runner/actions';
 import { useProjectSandbox, useSandboxConnections, useSandboxProviders } from '@/data/runner/hooks';
+import type { ProjectSandboxSettings } from '@/lib/api/infra';
 import { buildPath } from '@/lib/url';
 
 import { ProjectSettingRow } from './setting-primitives';
@@ -32,14 +35,120 @@ function connectionValue(settings: { connectionId: string } | null): string {
   return settings?.connectionId || NO_SANDBOX;
 }
 
-/** The sizes the attached connection's provider offers. */
-function sizesFor(
+/** What the attached connection's provider offers. */
+function capabilitiesFor(
   connectionId: string | undefined,
   connections: ReturnType<typeof useSandboxConnections>['connections'],
   providers: ReturnType<typeof useSandboxProviders>,
 ) {
   const connection = connections.find((c) => c.id === connectionId);
-  return providers.find((p) => p.id === connection?.provider)?.capabilities.sizes ?? [];
+  return providers.find((p) => p.id === connection?.provider)?.capabilities;
+}
+
+type Capabilities = NonNullable<ReturnType<typeof capabilitiesFor>>;
+
+/** The sizes with the memory a variant needs. */
+function sizesFor(capabilities: Capabilities | undefined, variant: SandboxVariant | undefined) {
+  const minMemoryGb = capabilities?.variants.find((v) => v.id === variant)?.minMemoryGb ?? 0;
+  return capabilities?.sizes.filter((s) => s.memoryGb >= minMemoryGb) ?? [];
+}
+
+interface VariantRowProps {
+  projectId: string;
+  settings: ProjectSandboxSettings;
+  capabilities: Capabilities;
+}
+
+/** The kind of machine; shown only when the provider has more than one. */
+function SandboxVariantRow({ projectId, settings, capabilities }: VariantRowProps) {
+  const { t } = useTranslation();
+  const labels: Record<SandboxVariant, string> = {
+    base: t('settings.projectSandboxVariantBase', 'Standard'),
+    android: t('settings.projectSandboxVariantAndroid', 'Android'),
+  };
+
+  const onVariantChange = (value: string) => {
+    const variant = capabilities.variants.find((v) => v.id === value)?.id;
+    if (!variant) return;
+    // Keep the size when the new kind can run on it, else start from the default one.
+    const keepsSize = sizesFor(capabilities, variant).some((s) => s.id === settings.sizeId);
+    const defaultSize = capabilities.sizes.find((s) => s.default)?.id;
+    void saveProjectSandbox(projectId, {
+      mode: settings.mode,
+      connectionId: settings.connectionId,
+      variant,
+      sizeId: keepsSize ? settings.sizeId : defaultSize,
+    });
+  };
+
+  return (
+    <ProjectSettingRow
+      settingId="project-general.sandbox-variant"
+      title={t('settings.projectSandboxVariant', 'Sandbox type')}
+      description={t(
+        'settings.projectSandboxVariantDesc',
+        'Android adds an Android device the agent can install apps on and take screenshots of (x86_64 apps, no Google Play)',
+      )}
+    >
+      <Select value={settings.variant} onValueChange={onVariantChange}>
+        <SelectTrigger className="w-[220px]" data-testid="settings-project-sandbox-variant">
+          <SelectValue />
+        </SelectTrigger>
+        <SelectContent>
+          {capabilities.variants.map((v) => (
+            <SelectItem
+              key={v.id}
+              value={v.id}
+              data-testid={`settings-project-sandbox-variant-${v.id}`}
+            >
+              {labels[v.id]}
+            </SelectItem>
+          ))}
+        </SelectContent>
+      </Select>
+    </ProjectSettingRow>
+  );
+}
+
+function SandboxSizeRow({
+  projectId,
+  settings,
+  capabilities,
+}: Omit<VariantRowProps, 'capabilities'> & Partial<Pick<VariantRowProps, 'capabilities'>>) {
+  const { t } = useTranslation();
+  return (
+    <ProjectSettingRow
+      settingId="project-general.sandbox-size"
+      title={t('settings.projectSandboxSize', 'Sandbox size')}
+      description={t('settings.projectSandboxSizeDesc', 'Machine size for new sandboxes')}
+    >
+      <Select
+        value={settings.sizeId}
+        onValueChange={(sizeId) =>
+          void saveProjectSandbox(projectId, {
+            mode: settings.mode,
+            connectionId: settings.connectionId,
+            sizeId,
+          })
+        }
+      >
+        <SelectTrigger className="w-[220px]" data-testid="settings-project-sandbox-size">
+          <SelectValue />
+        </SelectTrigger>
+        <SelectContent>
+          {sizesFor(capabilities, settings.variant).map((s) => (
+            <SelectItem
+              key={s.id}
+              value={s.id}
+              data-testid={`settings-project-sandbox-size-${s.id}`}
+            >
+              {`${s.id} · ${s.vcpu} vCPU · ${s.memoryGb} GB`}
+            </SelectItem>
+          ))}
+        </SelectContent>
+      </Select>
+    </ProjectSettingRow>
+  );
 }
 
 function ProjectSandboxSettingRows({ projectId }: { projectId: string }) {
@@ -72,7 +181,7 @@ function ProjectSandboxSettingRows({ projectId }: { projectId: string }) {
     );
   }
 
-  const sizes = sizesFor(settings?.connectionId, connections, providers);
+  const capabilities = capabilitiesFor(settings?.connectionId, connections, providers);
   // Two connections can share a name: the provider tells them apart.
   const providerName = (id: string) => providers.find((p) => p.id === id)?.displayName ?? id;
 
@@ -120,38 +229,11 @@ function ProjectSandboxSettingRows({ projectId }: { projectId: string }) {
           </SelectContent>
         </Select>
       </ProjectSettingRow>
+      {settings?.connectionId && capabilities && capabilities.variants.length > 1 && (
+        <SandboxVariantRow projectId={projectId} settings={settings} capabilities={capabilities} />
+      )}
       {settings?.connectionId && (
-        <ProjectSettingRow
-          settingId="project-general.sandbox-size"
-          title={t('settings.projectSandboxSize', 'Sandbox size')}
-          description={t('settings.projectSandboxSizeDesc', 'Machine size for new sandboxes')}
-        >
-          <Select
-            value={settings.sizeId}
-            onValueChange={(sizeId) =>
-              void saveProjectSandbox(projectId, {
-                mode: settings.mode,
-                connectionId: settings.connectionId,
-                sizeId,
-              })
-            }
-          >
-            <SelectTrigger className="w-[220px]" data-testid="settings-project-sandbox-size">
-              <SelectValue />
-            </SelectTrigger>
-            <SelectContent>
-              {sizes.map((s) => (
-                <SelectItem
-                  key={s.id}
-                  value={s.id}
-                  data-testid={`settings-project-sandbox-size-${s.id}`}
-                >
-                  {`${s.id} · ${s.vcpu} vCPU · ${s.memoryGb} GB`}
-                </SelectItem>
-              ))}
-            </SelectContent>
-          </Select>
-        </ProjectSettingRow>
+        <SandboxSizeRow projectId={projectId} settings={settings} capabilities={capabilities} />
       )}
       {settings?.connectionId && (
         <ProjectSettingRow
@@ -168,7 +250,7 @@ function ProjectSandboxSettingRows({ projectId }: { projectId: string }) {
               void saveProjectSandbox(projectId, {
                 mode: settings.mode,
                 connectionId: settings.connectionId,
-                sizeId: settings.sizeId,
+                sizeId: settings.sizeId || undefined,
                 factorySandbox,
               })
             }

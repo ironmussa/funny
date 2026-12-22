@@ -689,6 +689,20 @@ describe('ThreadItem', () => {
     resetWorkbenchControllerForTests();
   });
 
+  test('shows no phone icon on a sandbox thread: its Android is not in the Device dock', () => {
+    useDeviceUsageStore.setState({ usedBy: {} });
+    renderWithProviders(
+      <ThreadItem
+        thread={makeThread({ id: 't-8', projectId: 'p-1', runtime: 'sandbox', status: 'idle' })}
+        projectPath="/repo"
+        isSelected={false}
+        onSelect={vi.fn()}
+      />,
+    );
+    act(() => noteDeviceToolCall('t-8', 'mcp__funny_device__device_act'));
+    expect(screen.queryByTestId('thread-device-open-t-8')).not.toBeInTheDocument();
+  });
+
   describe('a factory thread whose run works outside the agent', () => {
     const run = (over: Partial<FactoryRun> = {}): FactoryRun =>
       buildFactoryRun({

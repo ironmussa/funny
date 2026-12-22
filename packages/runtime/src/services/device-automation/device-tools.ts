@@ -32,6 +32,7 @@ import {
 } from './device-adb.js';
 import { componentArg, keycodeArg, packageArg, typeCommands } from './device-shell-args.js';
 import { parseUiAutomatorXml, type DeviceUiRef } from './device-tree.js';
+import { isAndroidSandbox, waitForSandboxAndroid } from './sandbox-android.js';
 
 const NS = 'device-tools';
 const UI_DUMP_REMOTE_PATH = '/sdcard/funny-ui-dump.xml';
@@ -115,7 +116,8 @@ function formatDeviceLine(d: ConnectedDevice): string {
 /**
  * Pick the target device serial: explicit arg → thread's remembered serial (if
  * still online) → the sole online device. Fails with a helpful message when 0
- * or multiple devices are online.
+ * or multiple devices are online. In an `android` sandbox it is the machine's own
+ * Android, waited for while it boots.
  */
 function resolveTargetSerial(
   ctx: DeviceToolContext,
@@ -131,6 +133,11 @@ function resolveTargetSerial(
     const remembered = stateOf(ctx.threadId).serial;
     if (remembered && online.some((d) => d.serial === remembered)) {
       return okAsync(remembered);
+    }
+    if (isAndroidSandbox()) {
+      return waitForSandboxAndroid(deps).andTee((serial) => {
+        stateOf(ctx.threadId).serial = serial;
+      });
     }
     if (online.length === 1) {
       stateOf(ctx.threadId).serial = online[0].serial;

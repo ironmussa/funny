@@ -199,7 +199,7 @@ describe('boat adapter specifics', () => {
   test('templates are listed and deleted by name', async () => {
     const provider = providerWith('boat_test_key');
     provider.api.savedSnapshots.add('unrelated-snapshot');
-    const listed = expectOk(await provider.listTemplates!()).map((t) => t.ref);
+    const listed = expectOk(await provider.listStaleTemplates!('v-next')).map((t) => t.ref);
     expect(listed).toEqual(['funny-runner-0.0.0-test']);
     expectOk(await provider.deleteTemplate!(listed.map((ref) => ({ providerId: 'boat', ref }))[0]));
     expectOk(await provider.deleteTemplate!({ providerId: 'boat', ref: 'funny-runner-gone' }));

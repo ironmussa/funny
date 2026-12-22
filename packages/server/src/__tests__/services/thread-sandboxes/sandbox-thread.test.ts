@@ -1,5 +1,6 @@
 import { describe, expect, test } from 'bun:test';
 
+import type { SandboxVariant } from '@funny/shared/sandbox-variant';
 import { err, errAsync, ok, okAsync } from 'neverthrow';
 
 import type { SandboxErrorEventData } from '../../../services/thread-sandboxes/sandbox-events.js';
@@ -21,7 +22,7 @@ function setup(
     refusal?: { code: string; message: string };
     provisionError?: ProvisionError;
     messageFails?: boolean;
-    projectSandbox?: { connectionId: string; sizeId: string } | null;
+    projectSandbox?: { connectionId: string; sizeId: string; variant: SandboxVariant } | null;
     thread?: RetryableSandboxThread | null;
     /** The thread already has a message, so saveFirstMessage saves nothing. */
     hasMessages?: boolean;
@@ -30,6 +31,7 @@ function setup(
     previousSandbox?: {
       connectionId: string;
       sizeId: string | null;
+      variant: string;
       repoUrl: string | null;
       state?: string;
     } | null;
@@ -128,25 +130,32 @@ describe('sandbox thread creation', () => {
     expect(refused.isErr()).toBe(true);
   });
 
-  test("without a connection it uses the caller's project sandbox (connection and size)", async () => {
+  test("without a connection it uses the caller's project sandbox (connection, size and variant)", async () => {
     const { launcher, prepared } = setup({
-      projectSandbox: { connectionId: 'conn-instabox', sizeId: 'large' },
+      projectSandbox: { connectionId: 'conn-instabox', sizeId: 'large', variant: 'android' },
     });
     const { sandbox: _sandbox, ...rest } = payload;
     expectOkCreate(await launcher.create('alice', rest));
-    expect(prepared[0]).toMatchObject({ connectionId: 'conn-instabox', sizeId: 'large' });
+    expect(prepared[0]).toMatchObject({
+      connectionId: 'conn-instabox',
+      sizeId: 'large',
+      variant: 'android',
+    });
 
-    const sized = setup({ projectSandbox: { connectionId: 'conn-instabox', sizeId: 'large' } });
+    const sized = setup({
+      projectSandbox: { connectionId: 'conn-instabox', sizeId: 'large', variant: 'android' },
+    });
     expectOkCreate(await sized.launcher.create('alice', { ...rest, sandbox: { sizeId: 'small' } }));
     expect(sized.prepared[0]).toMatchObject({ connectionId: 'conn-instabox', sizeId: 'small' });
   });
 
   test('an explicit connection wins over the project sandbox', async () => {
     const { launcher, prepared } = setup({
-      projectSandbox: { connectionId: 'conn-instabox', sizeId: 'large' },
+      projectSandbox: { connectionId: 'conn-instabox', sizeId: 'large', variant: 'android' },
     });
     expectOkCreate(await launcher.create('alice', payload));
     expect(prepared[0]).toMatchObject({ connectionId: 'conn-1', sizeId: 'default' });
+    expect(prepared[0]!.variant).toBeUndefined();
   });
 
   test('a caller whose role cannot steer the project gets a 403 and nothing is created', async () => {
@@ -341,6 +350,7 @@ describe('retrying a sandbox thread whose setup failed', () => {
   const lastMachine = {
     connectionId: 'conn-1',
     sizeId: 'large',
+    variant: 'android',
     repoUrl: 'https://github.com/acme/app.git',
   };
 
@@ -364,6 +374,7 @@ describe('retrying a sandbox thread whose setup failed', () => {
         projectPath: '/home/alice/app',
         connectionId: 'conn-1',
         sizeId: 'large',
+        variant: 'android',
         repoUrl: 'https://github.com/acme/app.git',
       },
     ]);
@@ -447,7 +458,7 @@ describe('retrying a sandbox thread whose setup failed', () => {
   test('without a previous sandbox row it uses the project sandbox', async () => {
     const { launcher, prepared } = setup({
       thread: failedThread,
-      projectSandbox: { connectionId: 'conn-instabox', sizeId: 'small' },
+      projectSandbox: { connectionId: 'conn-instabox', sizeId: 'small', variant: 'android' },
     });
     expectOkCreate(await launcher.retry('alice', 't-failed', { content: 'go' }));
     expect(prepared[0]).toMatchObject({ connectionId: 'conn-instabox', sizeId: 'small' });
@@ -517,6 +528,7 @@ describe('recovering a sandbox thread whose machine is gone', () => {
   const lost = {
     connectionId: 'conn-1',
     sizeId: 'large',
+    variant: 'android',
     repoUrl: 'https://github.com/acme/app.git',
     state: 'lost',
   };
@@ -532,6 +544,7 @@ describe('recovering a sandbox thread whose machine is gone', () => {
       restoreBackup: true,
       connectionId: 'conn-1',
       sizeId: 'large',
+      variant: 'android',
       repoUrl: lost.repoUrl,
       branch: 'main',
     });

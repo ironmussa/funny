@@ -24,6 +24,21 @@ describe('issueMarkdown', () => {
     expect(text.indexOf('first')).toBeLessThan(text.indexOf('second'));
   });
 
+  test('says which authors have no write access', () => {
+    const text = issueMarkdown(9, {
+      title: 'Crash',
+      body: 'It crashes.',
+      author: { login: 'stranger', role: 'other' },
+      comments: [
+        { author: 'member', body: 'first', role: 'writer' },
+        { author: 'passerby', body: 'second', role: 'other' },
+      ],
+    });
+    expect(text).toContain('Opened by stranger (no write access to the repository)');
+    expect(text).toContain('## Comment by member\n');
+    expect(text).toContain('## Comment by passerby (no write access to the repository)');
+  });
+
   test('a long body and a long thread are cut', () => {
     const text = issueMarkdown(9, {
       title: 'Long',

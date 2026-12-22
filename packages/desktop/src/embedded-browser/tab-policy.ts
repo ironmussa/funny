@@ -134,6 +134,25 @@ export function pickTabSession<S>(
   return ephemeralSessions.get(browserContextId);
 }
 
+/**
+ * What a page in the embedded browser may use without anyone being asked:
+ * fullscreen, and writing to the clipboard on a click (copy buttons).
+ */
+const EMBEDDED_PAGE_PERMISSIONS: ReadonlySet<string> = new Set([
+  'fullscreen',
+  'clipboard-sanitized-write',
+]);
+
+/**
+ * Whether a page of the embedded browser gets `permission`. Any site can be
+ * open there, also one an agent chose, so everything else is refused: camera,
+ * microphone, screen, reading the clipboard, location, notifications, devices
+ * and opening another app (`openExternal`).
+ */
+export function isEmbeddedPagePermissionAllowed(permission: string): boolean {
+  return EMBEDDED_PAGE_PERMISSIONS.has(permission);
+}
+
 /** Electron's `DownloadItem` states, as its `updated` and `done` events report them. */
 export type ElectronDownloadState = 'progressing' | 'interrupted' | 'completed' | 'cancelled';
 

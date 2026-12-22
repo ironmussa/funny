@@ -27,6 +27,7 @@ import {
   type ContentSize,
   type ElectronDownloadState,
   ephemeralPartitionForContext,
+  isEmbeddedPagePermissionAllowed,
   persistentPartitionForUser,
   pickTabSession,
   resolveDownloadTargetPath,
@@ -385,9 +386,19 @@ export class EmbeddedTabManager implements RelayAdapter {
     this.tabs.clear();
   }
 
-  /** A session of `profileKey`: downloads follow that profile's behavior only. */
+  /**
+   * A session of `profileKey`: pages get only the permissions of
+   * `isEmbeddedPagePermissionAllowed` (Electron grants all of them to a session
+   * without handlers), and downloads follow that profile's behavior only.
+   */
   private configureSession(targetSession: Session, profileKey: ProfileKey): void {
     targetSession.setUserAgent(this.userAgent);
+    targetSession.setPermissionRequestHandler((_webContents, permission, callback) =>
+      callback(isEmbeddedPagePermissionAllowed(permission)),
+    );
+    targetSession.setPermissionCheckHandler((_webContents, permission) =>
+      isEmbeddedPagePermissionAllowed(permission),
+    );
     if (this.wiredDownloadSessions.has(targetSession)) return;
     this.wiredDownloadSessions.add(targetSession);
 

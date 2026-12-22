@@ -11,6 +11,8 @@
 
 import { createConcurrencyLimiter } from '@funny/shared/async';
 
+import { createCheckoutScanner } from './checkout-scan.js';
+
 export interface NativeGitStatusSummary {
   dirtyFileCount: number;
   unpushedCommitCount: number;
@@ -115,10 +117,7 @@ export interface NativeBranchSummaryResult {
   isMergedIntoBase: boolean;
 }
 
-export interface NativeBranchUncommittedStats {
-  branch: string;
-  worktreePath: string;
-  isCurrent: boolean;
+export interface NativeUncommittedStats {
   filesChanged: number;
   linesAdded: number;
   linesDeleted: number;
@@ -151,10 +150,7 @@ interface NativeGitModule {
   /** Absent in a binary built before it existed. */
   getUnpulledHashes?(cwd: string): Promise<string[]>;
   /** Absent in a binary built before it existed. */
-  getBranchUncommittedStats?(
-    cwd: string,
-    branches?: string[] | null,
-  ): Promise<NativeBranchUncommittedStats[]>;
+  getUncommittedStats?(cwd: string): Promise<NativeUncommittedStats>;
   resetSoft(cwd: string): Promise<void>;
   listFiles(cwd: string, options?: NativeListFilesOptions | null): Promise<string[]>;
   getStashList(cwd: string): Promise<NativeStashEntry[]>;
@@ -187,6 +183,14 @@ interface NativeGitModule {
 const heavyPool = createConcurrencyLimiter(8);
 // Lightweight ops (branch lookup, log) — higher concurrency since they're fast
 const lightPool = createConcurrencyLimiter(20);
+
+/**
+ * One scan at a time per checkout. A scan stats every file, so several of one
+ * checkout together (its status, diff and branch chips) only compete for the
+ * same disk; one after another, the later ones find the metadata in memory. A
+ * waiting scan holds no slot of `heavyPool`.
+ */
+const scanCheckout = createCheckoutScanner((work) => heavyPool(work));
 
 let nativeModule: NativeGitModule | null = null;
 let pooledModule: PooledNativeGitModule | null = null;
@@ -221,10 +225,7 @@ export interface PooledNativeGitModule {
   /** Absent in a binary built before it existed. */
   getUnpulledHashes?(cwd: string): Promise<string[]>;
   /** Absent in a binary built before it existed. */
-  getBranchUncommittedStats?(
-    cwd: string,
-    branches?: string[] | null,
-  ): Promise<NativeBranchUncommittedStats[]>;
+  getUncommittedStats?(cwd: string): Promise<NativeUncommittedStats>;
   resetSoft(cwd: string): Promise<void>;
   listFiles(cwd: string, options?: NativeListFilesOptions | null): Promise<string[]>;
   getStashList(cwd: string): Promise<NativeStashEntry[]>;
@@ -253,8 +254,20 @@ export interface PooledNativeGitModule {
 function createPooledModule(mod: NativeGitModule): PooledNativeGitModule {
   return {
     ping: () => mod.ping(),
-    getStatusSummary: (...args) => heavyPool(() => mod.getStatusSummary(...args)),
-    getDiffSummary: (...args) => heavyPool(() => mod.getDiffSummary(...args)),
+    getStatusSummary: (...args) =>
+      scanCheckout(
+        'status_summary',
+        args[0],
+        () => mod.getStatusSummary(...args),
+        (summary) => summary.dirtyFileCount,
+      ),
+    getDiffSummary: (...args) =>
+      scanCheckout(
+        'diff_summary',
+        args[0],
+        () => mod.getDiffSummary(...args),
+        (summary) => summary.total,
+      ),
     getCurrentBranch: (...args) => lightPool(() => mod.getCurrentBranch(...args)),
     listBranches: (...args) => lightPool(() => mod.listBranches(...args)),
     getDefaultBranch: (...args) => lightPool(() => mod.getDefaultBranch(...args)),
@@ -270,8 +283,14 @@ function createPooledModule(mod: NativeGitModule): PooledNativeGitModule {
     getUnpulledHashes: mod.getUnpulledHashes
       ? (...args) => lightPool(() => mod.getUnpulledHashes!(...args))
       : undefined,
-    getBranchUncommittedStats: mod.getBranchUncommittedStats
-      ? (...args) => heavyPool(() => mod.getBranchUncommittedStats!(...args))
+    getUncommittedStats: mod.getUncommittedStats
+      ? (cwd) =>
+          scanCheckout(
+            'uncommitted_stats',
+            cwd,
+            () => mod.getUncommittedStats!(cwd),
+            (stats) => stats.filesChanged,
+          )
       : undefined,
     resetSoft: (...args) => heavyPool(() => mod.resetSoft(...args)),
     listFiles: (...args) => heavyPool(() => mod.listFiles(...args)),

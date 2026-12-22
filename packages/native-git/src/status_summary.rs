@@ -8,7 +8,6 @@ use crate::blob_diff::count_diff_lines;
 use crate::head_index::diff_head_index;
 use crate::log::{collect_remote_tips, count_commits_excluding};
 use crate::repo_cache::with_repo;
-use crate::worktree_list::list_worktrees_in_repo;
 
 const MAX_UNTRACKED_TO_COUNT: usize = 200;
 const MAX_UNTRACKED_FILE_SIZE: u64 = 512 * 1024; // 512 KB
@@ -141,7 +140,7 @@ fn is_nested_repo_dirty_status(nested_path: &Path) -> bool {
 /// Phase 1: scan a single worktree for uncommitted dirty files and line counts
 /// (staged + unstaged changes against HEAD, plus untracked files and dirty
 /// stranded gitlinks). Used by both `get_status_summary` and
-/// `get_branch_uncommitted_stats`.
+/// `get_uncommitted_stats`.
 fn scan_worktree_uncommitted(
   repo: &gix::Repository,
   worktree_path: &Path,
@@ -415,75 +414,24 @@ pub async fn get_status_summary(
   })
 }
 
-/// Uncommitted line stats of one checked-out branch, for the commit graph's
-/// branch chips. Mirrors TS `BranchUncommittedStats`.
+/// What a checkout has not committed yet.
 #[napi(object)]
 #[derive(Debug, Clone)]
-pub struct BranchUncommittedStats {
-  pub branch: String,
-  pub worktree_path: String,
-  pub is_current: bool,
+pub struct UncommittedStats {
   pub files_changed: u32,
   pub lines_added: u32,
   pub lines_deleted: u32,
 }
 
-fn is_same_checkout_path(a: &str, b: &str) -> bool {
-  let ca = std::fs::canonicalize(a).unwrap_or_else(|_| PathBuf::from(a));
-  let cb = std::fs::canonicalize(b).unwrap_or_else(|_| PathBuf::from(b));
-  ca == cb
-}
-
-/// Uncommitted stats for each branch checked out in a worktree of the repo at
-/// `cwd`. Runs Phase 1 (`scan_worktree_uncommitted`) only — skipping branch
-/// rev-walks and merge-base checks — and avoids per-worktree JS/N-API round
-/// trips. Clean or unreadable worktrees are omitted.
+/// The working-tree part of `get_status_summary` alone, for the commit graph's
+/// branch chips: no rev-walks and no merge-base check.
 #[napi]
-pub async fn get_branch_uncommitted_stats(
-  cwd: String,
-  branches: Option<Vec<String>>,
-) -> napi::Result<Vec<BranchUncommittedStats>> {
-  let entries = with_repo(&cwd, list_worktrees_in_repo)?;
-  let wanted: Option<HashSet<String>> = branches
-    .filter(|b| !b.is_empty())
-    .map(|b| b.into_iter().collect());
-
-  let mut seen: HashSet<String> = HashSet::new();
-  let mut targets: Vec<(String, String)> = Vec::new();
-  for entry in entries {
-    let Some(branch) = entry.branch else {
-      continue;
-    };
-    if !seen.insert(branch.clone()) {
-      continue;
-    }
-    if let Some(ref set) = wanted {
-      if !set.contains(&branch) {
-        continue;
-      }
-    }
-    targets.push((entry.path, branch));
-  }
-
-  let mut out = Vec::new();
-  for (worktree_path, branch) in targets {
-    let path_buf = PathBuf::from(&worktree_path);
-    let scan = with_repo(&worktree_path, |repo| scan_worktree_uncommitted(repo, &path_buf));
-    let Ok((dirty_file_count, lines_added, lines_deleted)) = scan else {
-      continue;
-    };
-    if dirty_file_count == 0 && lines_added == 0 && lines_deleted == 0 {
-      continue;
-    }
-    out.push(BranchUncommittedStats {
-      branch,
-      is_current: is_same_checkout_path(&worktree_path, &cwd),
-      worktree_path,
-      files_changed: dirty_file_count,
-      lines_added,
-      lines_deleted,
-    });
-  }
-
-  Ok(out)
+pub async fn get_uncommitted_stats(cwd: String) -> napi::Result<UncommittedStats> {
+  let (files_changed, lines_added, lines_deleted) =
+    with_repo(&cwd, |repo| scan_worktree_uncommitted(repo, Path::new(&cwd)))?;
+  Ok(UncommittedStats {
+    files_changed,
+    lines_added,
+    lines_deleted,
+  })
 }

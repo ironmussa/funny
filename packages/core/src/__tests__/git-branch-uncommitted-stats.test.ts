@@ -9,9 +9,10 @@ import { checkedOutBranches } from '../git/branch-uncommitted-stats.js';
 import {
   getBranchUncommittedStats,
   getStatusSummary,
+  invalidateStatusCache,
   resolveBranchWorktreePath,
 } from '../git/index.js';
-import { executeSync } from '../git/process.js';
+import { executeSync, gitWrite } from '../git/process.js';
 
 const TMP = resolve(tmpdir(), 'core-branch-uncommitted-stats-' + Date.now());
 const repo = resolve(TMP, 'repo');
@@ -103,6 +104,35 @@ describe('getBranchUncommittedStats', () => {
       await getBranchUncommittedStats(repo, ['feat', 'not-checked-out', '--evil'])
     )._unsafeUnwrap();
     expect(stats.map((entry) => entry.branch)).toEqual(['feat']);
+  });
+
+  it('with onChanged, serves the last stats while it scans again, but never past a write', async () => {
+    const tree = resolve(TMP, 'cached-tree');
+    git(['worktree', 'add', '-b', 'cached', tree]);
+    const ask = async (onChanged = () => {}) =>
+      (await getBranchUncommittedStats(repo, ['cached'], { onChanged }))._unsafeUnwrap()[0]
+        ?.linesAdded;
+
+    writeLines(tree, 'edit.txt', 1);
+    expect(await ask()).toBe(1);
+
+    // An edit funny did not make: the last answer first, then the notice.
+    writeLines(tree, 'edit.txt', 2);
+    await Bun.sleep(1_050);
+    const changed = Promise.withResolvers<void>();
+    expect(await ask(changed.resolve)).toBe(1);
+    await changed.promise;
+    expect(await ask()).toBe(2);
+
+    // A git write through funny in that worktree: the next answer waits.
+    writeLines(tree, 'edit.txt', 3);
+    await gitWrite(['add', '-A'], { cwd: tree });
+    expect(await ask()).toBe(3);
+
+    // So does a change the caller announces.
+    writeLines(tree, 'edit.txt', 4);
+    invalidateStatusCache(tree);
+    expect(await ask()).toBe(4);
   });
 
   it('resolves the worktree path for a checked-out branch and null for others', async () => {

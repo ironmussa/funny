@@ -42,7 +42,7 @@ export function MobileContentPreview({
         <div inert className="pointer-events-none" aria-hidden="true">
           {children}
         </div>
-        <div className="from-card pointer-events-none absolute inset-x-0 bottom-0 h-6 bg-gradient-to-t" />
+        <div className="from-card pointer-events-none absolute inset-x-0 bottom-0 h-6 bg-linear-to-t" />
       </div>
       <Button
         size="touch-row"

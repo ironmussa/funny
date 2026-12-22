@@ -12,6 +12,7 @@ import {
   type SpawnThreadRequest,
 } from '../../services/agent-spawn-thread.js';
 import type { StartThreadInput } from '../../services/runner-thread-launcher.js';
+import { OWN_LINEAGE } from '../../services/thread-lineage.js';
 
 const OWNER = 'user-1';
 
@@ -22,6 +23,7 @@ const parent: SpawnParentThread = {
   readOnly: false,
   runtime: 'local',
   source: 'web',
+  lineage: OWN_LINEAGE,
 };
 
 const projects = [
@@ -45,6 +47,7 @@ function request(overrides: Partial<SpawnThreadRequest> = {}): SpawnThreadReques
 
 function setup(overrides: Partial<AgentSpawnThreadDeps> & { row?: SpawnParentThread | null } = {}) {
   const launched: StartThreadInput[] = [];
+  const recorded: Array<{ childId: string; parentThreadId: string }> = [];
   const deps: AgentSpawnThreadDeps = {
     loadParent: async () => (overrides.row === undefined ? parent : overrides.row),
     isSteerShared: async () => false,
@@ -54,13 +57,16 @@ function setup(overrides: Partial<AgentSpawnThreadDeps> & { row?: SpawnParentThr
     canRunnerAccessProject: async () => true,
     crossProjectSpawnsSince: async () => 0,
     now: () => new Date('2026-12-08T12:00:00Z'),
+    recordParent: async (childId, parentThreadId) => {
+      recorded.push({ childId, parentThreadId });
+    },
     launch: async (input) => {
       launched.push(input);
       return ok({ thread: {}, threadId: 'child-1', runnerId: 'r1' });
     },
     ...overrides,
   };
-  return { spawn: createAgentSpawnThread(deps), launched };
+  return { spawn: createAgentSpawnThread(deps), launched, recorded };
 }
 
 describe('spawnThreadAccess', () => {
@@ -92,6 +98,24 @@ describe('spawnThreadAccess', () => {
   });
 });
 
+describe('the line a thread comes from', () => {
+  const facts = { runnerOwnerId: OWNER, sandboxRunner: false, steerShared: false };
+
+  test('a fork or a child of a refused thread is refused like it', () => {
+    for (const source of ['factory', 'automation']) {
+      const lineage = { ancestorIds: ['t0'], sources: [source], complete: true };
+      expect(spawnThreadAccess({ ...parent, source: 'fork', lineage }, facts)).not.toBeNull();
+    }
+  });
+
+  test('a thread whose origin is gone is refused', () => {
+    const lineage = { ancestorIds: [], sources: [], complete: false };
+    expect(spawnThreadAccess({ ...parent, source: 'fork', lineage }, facts)).toContain(
+      'no longer exists',
+    );
+  });
+});
+
 describe('resolveSpawnProject', () => {
   test('finds by id, then by name ignoring case', () => {
     expect(resolveSpawnProject('p-goliiive', projects)._unsafeUnwrap().id).toBe('p-goliiive');
@@ -114,8 +138,9 @@ describe('resolveSpawnProject', () => {
 
 describe('createAgentSpawnThread', () => {
   test('starts the thread for the stored owner, in the named project', async () => {
-    const { spawn, launched } = setup();
+    const { spawn, launched, recorded } = setup();
     const result = await spawn(request());
+    expect(recorded).toEqual([{ childId: 'child-1', parentThreadId: 't1' }]);
     expect(result._unsafeUnwrap()).toEqual({
       threadId: 'child-1',
       projectId: 'p-goliiive',

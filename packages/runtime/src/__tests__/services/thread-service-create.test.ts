@@ -482,6 +482,23 @@ describe('createAndStartThread', () => {
     );
   });
 
+  test.each(['agent-spawn', 'automation', 'factory', 'api'])(
+    'a prompt that starts with ! from %s goes to the agent, never to a shell',
+    async (source) => {
+      const result = await createAndStartThread({
+        projectId: 'p-1',
+        userId: 'u-1',
+        mode: 'local',
+        prompt: '!printf "hello"',
+        source,
+      });
+      expect(result.isOk()).toBe(true);
+      expect(mocks.executeShellEscape).not.toHaveBeenCalled();
+      expect(mocks.tm.insertToolCall).not.toHaveBeenCalled();
+      expect(mocks.startAgent).toHaveBeenCalledTimes(1);
+    },
+  );
+
   test('executes initial ! commands locally without starting the agent', async () => {
     mocks.tm.insertMessage
       .mockResolvedValueOnce('msg-user-shell')
@@ -1482,6 +1499,21 @@ describe('createAndStartThread', () => {
         toolPolicy: 'orchestrator',
       });
       expect(storedPolicy().id).toBe('orchestrator');
+    });
+
+    test("an automation's limits are stored, so a later wake holds them too", async () => {
+      await create({ source: 'automation', disallowedTools: ['Edit', 'Bash'] });
+      const policy = storedPolicy();
+      expect(policy).toMatchObject({ id: 'default', limitedBy: 'automation' });
+      expect(policy.disallowedTools).toEqual(['Edit', 'Bash']);
+      expect(policy.allowedTools).toContain('Read');
+      expect(policy.allowedTools).not.toContain('Bash');
+    });
+
+    test('an automation-sourced thread without lists keeps the Default policy', async () => {
+      await create({ source: 'automation' });
+      expect(storedPolicy().limitedBy).toBeUndefined();
+      expect(storedPolicy().disallowedTools).toEqual([]);
     });
 
     test('an unknown policy is refused and no thread row is written', async () => {

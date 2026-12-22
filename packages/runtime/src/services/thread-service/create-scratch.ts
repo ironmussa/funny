@@ -24,7 +24,7 @@ import {
 } from './create-context.js';
 import { createScratchShellEscapeThread } from './create-shell-escape.js';
 import { stripReferencedFilesBlock, withStagedUploads } from './helpers.js';
-import { extractShellEscapeCommand } from './shell-escape.js';
+import { creationShellEscape } from './shell-escape.js';
 import { startCreatedAgent } from './start-created-agent.js';
 
 // ── Create and Start Scratch Thread ─────────────────────────────
@@ -96,7 +96,7 @@ export async function createAndStartScratchThread(rawParams: CreateAndStartThrea
     updatedAt: new Date().toISOString(),
   };
 
-  const shellCommand = extractShellEscapeCommand(params.prompt);
+  const shellCommand = creationShellEscape(params);
   if (shellCommand !== null) {
     return createScratchShellEscapeThread(thread, shellCommand, {
       params,

@@ -1,5 +1,7 @@
 import type { AgentProvider, McpServer } from '@funny/shared';
 import { errorMessage } from '@funny/shared/errors';
+import { parseStoredJson } from '@funny/shared/json-validation';
+import { z } from 'zod';
 
 import { log } from '../../lib/logger.js';
 import { isObject, isString } from '../../lib/value-guards.js';
@@ -22,6 +24,9 @@ interface ResolveAgentTemplateInput {
   disallowedTools?: string[];
   mcpServers?: AgentMcpServers;
 }
+
+/** The template row a thread keeps, as the server stored it. */
+const storedTemplateSchema = z.record(z.string(), z.json());
 
 /** A template's list column: JSON text from the database, or a list already parsed. */
 type StoredListColumn = string | readonly unknown[] | null | undefined;
@@ -54,12 +59,42 @@ function interpolateTemplatePrompt(prompt: string, rawVars: StoredTemplateVariab
   );
 }
 
-async function loadAgentTemplate(templateId: string): Promise<any> {
+/**
+ * The template the thread runs with: funny's built-in one, else the copy the
+ * thread keeps. A thread from before the copy takes the template as it is now
+ * and keeps that, so its owner's later edits do not reach the agent.
+ */
+async function loadAgentTemplate(
+  threadId: string,
+  templateId: string,
+  copy: string | null | undefined,
+): Promise<any> {
   // Check builtin templates first (no remote call needed)
   const { BUILTIN_AGENT_TEMPLATES } = await import('@funny/shared');
   const builtinTpl = BUILTIN_AGENT_TEMPLATES.find((t: { id: string }) => t.id === templateId);
-  const { remoteGetAgentTemplate } = await import('../remote-thread-data-client.js');
-  return builtinTpl ?? (await remoteGetAgentTemplate(templateId));
+  if (builtinTpl) return builtinTpl;
+  if (copy) {
+    const kept = parseStoredJson(storedTemplateSchema, copy, 'agent template copy');
+    if (!kept.ok) throw new Error(kept.error);
+    return kept.value;
+  }
+  const { remoteGetAgentTemplate, remoteUpdateThread } =
+    await import('../remote-thread-data-client.js');
+  const current = await remoteGetAgentTemplate(templateId);
+  if (current) {
+    // Without the copy the next start asks again; the agent must not lose its template for it.
+    try {
+      await remoteUpdateThread(threadId, { agentTemplateCopy: JSON.stringify(current) });
+    } catch (err) {
+      log.warn('Could not keep the thread’s copy of its agent template', {
+        namespace: 'agent',
+        threadId,
+        templateId,
+        error: errorMessage(err),
+      });
+    }
+  }
+  return current;
 }
 
 /**
@@ -136,7 +171,11 @@ export async function resolveAgentTemplate(
   if (!thread?.agentTemplateId || input.provider !== 'deepagent') return out;
 
   try {
-    const tpl = await loadAgentTemplate(thread.agentTemplateId);
+    const tpl = await loadAgentTemplate(
+      input.threadId,
+      thread.agentTemplateId,
+      thread.agentTemplateCopy,
+    );
     if (tpl) applyTemplate(out, tpl, input.threadId, thread.templateVariables);
   } catch (err) {
     log.warn('Failed to resolve agent template', {

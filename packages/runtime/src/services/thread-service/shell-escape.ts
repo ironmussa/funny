@@ -25,6 +25,16 @@ export function extractShellEscapeCommand(content: string): string | null {
 }
 
 /**
+ * The `!cmd` a new thread's prompt asks for. Only from a prompt its owner typed:
+ * one an agent, an automation, the factory or an API client wrote reaches the
+ * new thread's agent as text, under that thread's tool policy.
+ */
+export function creationShellEscape(params: { source?: string; prompt: string }): string | null {
+  if (params.source !== undefined && params.source !== 'web') return null;
+  return extractShellEscapeCommand(params.prompt);
+}
+
+/**
  * Run a `!cmd` shell escape in `cwd`.
  *
  * The shell leads its own process group (`detached` on POSIX), so a timeout

@@ -141,6 +141,18 @@ describe('forkThread', () => {
     );
   });
 
+  test.each([
+    [1, 1],
+    [0, 0],
+  ])('a fork of a thread with readOnly %p has readOnly %p', async (readOnly, forked) => {
+    mocks.tm.getThread.mockResolvedValue({ ...sourceThread, readOnly });
+    const result = await forkThread({ sourceThreadId: 'src-1', messageId: 'm-1', userId: 'u-1' });
+    expect(result.isOk()).toBe(true);
+    expect(mocks.tm.createThread).toHaveBeenCalledWith(
+      expect.objectContaining({ readOnly: forked }),
+    );
+  });
+
   test('returns 400 when fork point is not a user message', async () => {
     const result = await forkThread({
       sourceThreadId: 'src-1',

@@ -6,6 +6,7 @@ import {
   resolveThreadCwd,
   canDoGitOps,
   canScheduleWakes,
+  canSpawnThreads,
   canUseAutomationTools,
   canUseFactoryTools,
   isReadOnlyThread,
@@ -237,5 +238,21 @@ describe('tool policy predicates', () => {
       disallowedTools: ['WebSearch'],
     });
     expect(toolPolicyOf({ toolPolicy: null })).toBeNull();
+  });
+});
+
+describe('canSpawnThreads', () => {
+  const limited = JSON.stringify({
+    id: 'default',
+    allowedTools: ['Read'],
+    disallowedTools: ['Bash'],
+    limitedBy: 'automation',
+  });
+
+  test('not from an automation, an ask-mode start, or a fork that keeps its limits', () => {
+    expect(canSpawnThreads({ source: 'web' }, 'autoEdit')).toBe(true);
+    expect(canSpawnThreads({ source: 'web' }, 'ask')).toBe(false);
+    expect(canSpawnThreads({ source: 'automation' }, 'autoEdit')).toBe(false);
+    expect(canSpawnThreads({ source: 'fork', toolPolicy: limited }, 'autoEdit')).toBe(false);
   });
 });

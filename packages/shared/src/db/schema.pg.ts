@@ -159,6 +159,8 @@ export const threads = pgTable('threads', {
   agentProfileProvider: text('agent_profile_provider'),
   agentTemplateId: text('agent_template_id'), // agent template used (Deep Agent only)
   templateVariables: text('template_variables'), // JSON: filled variable values
+  /** The template as it was when the thread was created (JSON row), so its owner's later edits do not reach the thread. */
+  agentTemplateCopy: text('agent_template_copy'),
   fileCheckpointingEnabled: integer('file_checkpointing_enabled').notNull().default(0),
   /** The owner lets messages from other threads reach the agent without holding them (migration 153). */
   acceptsThreadMessages: integer('accepts_thread_messages').notNull().default(0),

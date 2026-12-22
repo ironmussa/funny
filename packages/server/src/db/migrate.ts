@@ -3566,6 +3566,14 @@ const migrations: Migration[] = [
       `);
     },
   },
+  {
+    // The agent template a thread was created with, copied: a shared template
+    // belongs to another user, who may change it afterwards.
+    name: '195_threads_agent_template_copy',
+    async up() {
+      await ctx().addColumn('threads', 'agent_template_copy', 'TEXT');
+    },
+  },
 ];
 
 /**

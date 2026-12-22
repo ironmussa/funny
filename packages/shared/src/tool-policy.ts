@@ -31,8 +31,33 @@ export const storedToolPolicySchema = z.object({
   id: toolPolicyIdSchema,
   allowedTools: z.array(z.string()),
   disallowedTools: z.array(z.string()),
+  /**
+   * Set when an automation or a workflow step created the thread with limits of
+   * its own: they are in the lists above, so every start holds them, and the
+   * thread stays below its owner's Default policy.
+   */
+  limitedBy: z.literal('automation').optional(),
 });
 export type StoredToolPolicy = z.infer<typeof storedToolPolicySchema>;
+
+/**
+ * The policy a thread stores when its creator limits it for good (an
+ * automation, a workflow step): its allowed list replaces the policy's and its
+ * denied list adds to it, as they do for one start (`ToolOverride`).
+ */
+export function limitedToolPolicy(base: StoredToolPolicy, limits: ToolOverride): StoredToolPolicy {
+  const disallowedTools = [
+    ...new Set([...base.disallowedTools, ...(limits.disallowedTools ?? [])]),
+  ];
+  return {
+    id: base.id,
+    allowedTools: (limits.allowedTools ?? base.allowedTools).filter(
+      (tool) => !disallowedTools.includes(tool),
+    ),
+    disallowedTools,
+    limitedBy: 'automation',
+  };
+}
 
 /** The stored column's value, or null when it is absent or unreadable. */
 export function parseStoredToolPolicy(raw: string | null | undefined): StoredToolPolicy | null {

@@ -18,6 +18,7 @@ mock.module('../../services/agent-startup/load-mcp-servers.js', () => ({
 }));
 mock.module('../../services/remote-thread-data-client.js', () => ({
   remoteGetAgentTemplate: (...args: unknown[]) => mocks.remoteGetAgentTemplate(...args),
+  remoteUpdateThread: vi.fn(async () => undefined),
 }));
 
 import { resolveAgentTooling } from '../../services/agent-startup/agent-tooling.js';

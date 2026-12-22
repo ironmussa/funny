@@ -41,6 +41,7 @@ import { SPAWN_THREAD_DATA_HANDLERS } from './data-message-handlers-spawn-thread
 import { THREAD_TOOL_DATA_HANDLERS } from './data-message-handlers-thread-tools.js';
 import { WATCHER_JOB_DATA_HANDLERS } from './data-message-handlers-watchers-jobs.js';
 import { forgetThreadOwnership } from './data-ownership.js';
+import { canRunnerActOnThread } from './data-scope.js';
 import {
   onFactoryFlowSetupThreadTerminal,
   onFactoryThreadTerminal,
@@ -79,6 +80,8 @@ const RUNNER_IMMUTABLE_THREAD_FIELDS = new Set([
   'createdBy',
   'externalRequestId',
   'parentThreadId',
+  // Where its text came from, which the owner's tools are decided by.
+  'source',
   'runnerId',
   'createdAt',
 ]);
@@ -93,7 +96,6 @@ const SANDBOX_IMMUTABLE_THREAD_FIELDS = new Set([
   'worktreePath',
   'readOnly',
   'toolPolicy',
-  'source',
   'acceptsThreadMessages',
   'containerUrl',
   'containerName',
@@ -108,6 +110,43 @@ type RunnerThreadUpdates = z.output<typeof runnerThreadUpdatesSchema>;
 
 /** A string field of a runner's message; any other value reads as absent. */
 const optionalString = z.string().optional().catch(undefined);
+
+/**
+ * The parent a runner may give a thread it creates: one it acts on itself. A
+ * parent and the child it spawned message each other without their owner, so a
+ * dedicated runner must not pair its thread with one of another project. The
+ * server records the parent of a spawn across projects itself
+ * (`agent-spawn-thread.ts`).
+ */
+async function statedParent(
+  row: NewThreadRow,
+  runnerId: string,
+  ownerId: string,
+): Promise<string | null> {
+  const parentThreadId = row.parentThreadId || null;
+  if (!parentThreadId || (await canRunnerActOnThread(runnerId, ownerId, parentThreadId))) {
+    return parentThreadId;
+  }
+  log.warn('Runner created a thread under a parent it does not act on; parent not stored', {
+    namespace: 'data-handler',
+    runnerId,
+    threadId: row.id,
+    parentThreadId,
+  });
+  return null;
+}
+
+/** The template a new thread keeps, or null without one (a built-in is funny's own, and stays live). */
+async function templateCopy(
+  templateId: string | null | undefined,
+  ownerId: string,
+): Promise<string | null> {
+  if (!templateId) return null;
+  const { BUILTIN_AGENT_TEMPLATES } = await import('@funny/shared');
+  if (BUILTIN_AGENT_TEMPLATES.some((builtin) => builtin.id === templateId)) return null;
+  const template = await findAgentTemplateForRunner(ownerId, templateId);
+  return template ? JSON.stringify(template) : null;
+}
 
 function stripRunnerImmutableThreadFields(
   runnerUserId: string | null,
@@ -624,6 +663,8 @@ const DATA_MESSAGE_HANDLERS = {
     // SAFETY: the runner's thread row, stored as sent as it always was: the input
     // check says it is a JSON record, and its fields are not described yet.
     const row = { ...input.payload, userId: ownerId, runnerId } as NewThreadRow;
+    row.parentThreadId = await statedParent(row, runnerId, ownerId);
+    row.agentTemplateCopy = await templateCopy(row.agentTemplateId, ownerId);
     await tRepo.createThread(row);
     return { type: 'data:ack', success: true };
   },

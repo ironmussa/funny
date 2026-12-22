@@ -19,6 +19,7 @@ import {
   createFindingsRepository,
 } from '../../../services/factory/runs/index.js';
 import { createFactorySettingsService } from '../../../services/factory/settings/index.js';
+import { OWN_LINEAGE } from '../../../services/thread-lineage.js';
 import { createTestDb, seedProject } from '../../helpers/test-db.js';
 
 const implementer = (over: Partial<ToolThread> = {}): ToolThread => ({
@@ -29,6 +30,7 @@ const implementer = (over: Partial<ToolThread> = {}): ToolThread => ({
   readOnly: false,
   runtime: 'local',
   source: 'factory',
+  lineage: OWN_LINEAGE,
   ...over,
 });
 

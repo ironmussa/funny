@@ -67,6 +67,8 @@ export interface RuntimeThreadRecord {
   agentTemplateId?: string | null;
   /** The template's filled variable values: the column's JSON text, or already parsed. */
   templateVariables?: string | Record<string, string> | null;
+  /** The template as it was when the thread was created (JSON), set by the server. */
+  agentTemplateCopy?: string | null;
   contextRecoveryReason?: string | null;
   fileCheckpointingEnabled?: number | boolean | null;
   completedAt?: string | null;

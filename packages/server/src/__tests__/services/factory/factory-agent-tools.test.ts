@@ -22,6 +22,7 @@ import {
   type FactoryRunView,
 } from '../../../services/factory/runs/factory-runs.js';
 import { createFactorySettingsService } from '../../../services/factory/settings/factory-settings.js';
+import { OWN_LINEAGE } from '../../../services/thread-lineage.js';
 import { createTestDb, seedProject, seedProjectMember } from '../../helpers/test-db.js';
 
 const thread = (over: Partial<ToolThread> = {}): ToolThread => ({
@@ -32,6 +33,7 @@ const thread = (over: Partial<ToolThread> = {}): ToolThread => ({
   readOnly: false,
   runtime: 'local',
   source: 'web',
+  lineage: OWN_LINEAGE,
   ...over,
 });
 const facts = { runnerOwnerId: 'alice', sandboxRunner: false, steerShared: false };

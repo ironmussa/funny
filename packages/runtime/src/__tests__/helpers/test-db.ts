@@ -95,6 +95,7 @@ export function createTestDb() {
       parent_thread_id TEXT,
       design_id TEXT,
       agent_template_id TEXT,
+      agent_template_copy TEXT,
       template_variables TEXT,
       runtime TEXT NOT NULL DEFAULT 'local',
       container_url TEXT,

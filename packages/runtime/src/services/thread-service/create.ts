@@ -22,7 +22,7 @@ import { createAndStartScratchThread } from './create-scratch.js';
 import { createShellEscapeProjectThread } from './create-shell-escape.js';
 import { createNewWorktreeThread } from './create-worktree.js';
 import { ThreadServiceError, releaseStagedUploadsOnSuccess } from './helpers.js';
-import { extractShellEscapeCommand } from './shell-escape.js';
+import { creationShellEscape } from './shell-escape.js';
 
 export { createIdleThread } from './create-idle.js';
 export type { CreateAndStartThreadParams } from './create-context.js';
@@ -43,7 +43,7 @@ async function createAndStartThreadImpl(params: CreateAndStartThreadParams) {
   // Before the agent can start: it reads them at its first turn.
   if (params.readOnly && params.roleInputs) await writeRoleInputs(ctx.threadId, params.roleInputs);
 
-  const shellCommand = extractShellEscapeCommand(params.prompt);
+  const shellCommand = creationShellEscape(params);
   if (shellCommand !== null) {
     return createShellEscapeProjectThread(ctx, shellCommand);
   }

@@ -200,15 +200,15 @@ export function canScheduleWakes(thread: { source?: string | null } | undefined)
 /**
  * Returns true for a thread whose agent may start another one
  * (`funny_spawn_thread`). A spawned thread gets its owner's Default policy, so
- * a thread held below it (an automation, or a start in `ask` mode) would get
- * back the shell and the edits it is denied. The thread's source decides for an
- * automation, not its denied tools: a later wake does not carry those.
+ * a thread held below it (an automation, its fork, or a start in `ask` mode)
+ * would get back the shell and the edits it is denied.
  */
 export function canSpawnThreads(
-  thread: { source?: string | null } | undefined,
+  thread: (ToolPolicyThread & { source?: string | null }) | undefined,
   permissionMode: PermissionMode | undefined,
 ): boolean {
-  return thread?.source !== 'automation' && permissionMode !== 'ask';
+  if (thread?.source === 'automation' || permissionMode === 'ask') return false;
+  return toolPolicyOf(thread)?.limitedBy === undefined;
 }
 
 /** The thread fields that decide whether the factory and automation tools are listed. */

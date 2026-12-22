@@ -86,6 +86,7 @@ export function createTestDb() {
       parent_thread_id TEXT,
       design_id TEXT,
       agent_template_id TEXT,
+      agent_template_copy TEXT,
       template_variables TEXT,
       file_checkpointing_enabled INTEGER NOT NULL DEFAULT 0,
       accepts_thread_messages INTEGER NOT NULL DEFAULT 0,

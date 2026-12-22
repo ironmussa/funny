@@ -14,7 +14,7 @@
  */
 import { createHash } from 'node:crypto';
 
-import type { AgentNetworkPolicy, ApprovedCall, StartAgentOptions } from '@funny/core/agents';
+import type { ApprovedCall, StartAgentOptions } from '@funny/core/agents';
 import { appendGitConfigEnv } from '@funny/core/git';
 import type { AgentModel, AgentProvider, PermissionMode } from '@funny/shared';
 import type { SecretValue } from '@funny/shared/project-secrets';
@@ -25,7 +25,10 @@ import type { RuntimeThreadRecord } from '../server-interfaces.js';
 import {
   canDoGitOps,
   hasLazyCwd,
+  isReadOnlyThread,
+  offersCommandTools,
   resolveThreadCwd,
+  stageNetworkOf,
   toolPolicyIdOf,
   type ThreadContextError,
 } from '../thread-context.js';
@@ -89,8 +92,6 @@ export interface LaunchRequest {
   toolPolicy?: ToolPolicyId;
   effort?: string;
   steer?: boolean;
-  /** Outbound host allow-list for writable factory steps (openspec factory-definition-and-measurement, D3). */
-  networkPolicy?: AgentNetworkPolicy;
 }
 
 /** The session the start resumes (or not), after context recovery. */
@@ -200,6 +201,7 @@ export function planSession(
     secretFiles,
     toolPolicy: toolPolicyIdOf(thread),
     sparseExcluded,
+    network: thread && isReadOnlyThread(thread) ? undefined : stageNetworkOf(thread),
   });
   return { prompt, sessionId: session.sessionId, systemPrefix };
 }
@@ -233,11 +235,11 @@ export function planEnv(
 }
 
 /** The project's run flags; scratch threads (no project) get the defaults. */
-function projectRunFlags(project: LaunchProject | null | undefined) {
+function projectRunFlags(project: LaunchProject | null | undefined, checksTool: boolean) {
   return {
     fastMode: project?.fastMode ?? false,
-    // On unless the project turned it off.
-    redirectChecks: project?.redirectChecks ?? true,
+    // On unless the project turned it off, or the thread has no tool to send them to.
+    redirectChecks: checksTool && (project?.redirectChecks ?? true),
     steerable: project?.followUpMode === 'steer',
   };
 }
@@ -275,6 +277,7 @@ function launchImages(recovered: any[] | undefined, own: any[] | undefined): any
 export function planLaunch(inputs: LaunchInputs): LaunchPlan {
   const { request, thread, cwd, tooling, profile } = inputs;
   const { layers, env } = planEnv(inputs);
+  const network = stageNetworkOf(thread);
   const session = planSession(inputs);
   const userId = thread?.userId;
   return {
@@ -297,9 +300,9 @@ export function planLaunch(inputs: LaunchInputs): LaunchPlan {
       env,
       secretsKey: secretsKeyOf(inputs.secrets, inputs.secretFiles),
       effort: request.effort,
-      ...projectRunFlags(inputs.project),
+      ...projectRunFlags(inputs.project, offersCommandTools(thread)),
       ...inputs.readOnly?.options,
-      networkPolicy: inputs.readOnly ? undefined : request.networkPolicy,
+      networkPolicy: inputs.readOnly ? undefined : network,
       steer: !!request.steer,
       builtinSkillsDisabled: tooling.builtinSkillsDisabled,
       customSkillPaths: tooling.customSkillPaths,

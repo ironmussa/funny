@@ -4,6 +4,7 @@
  */
 import { describe, expect, test } from 'bun:test';
 
+import { codexThreadSandbox } from '../../agents/codex-config.js';
 import {
   canEnforceNetworkPolicy,
   codexNetworkPolicyOverrides,
@@ -68,10 +69,41 @@ describe('writableNetworkSandboxSettings', () => {
   });
 });
 
+describe('a linked worktree under a network policy', () => {
+  test('may write its Git metadata, never the hooks and configuration git runs on the host', () => {
+    const settings = writableNetworkSandboxSettings('/work/tree', 'strict', 1000, { allow: [] }, [
+      '/work/repo/.git',
+    ]);
+    expect(settings?.filesystem).toEqual({
+      allowWrite: ['/work/tree', '/work/repo/.git'],
+      denyWrite: [
+        '/work/repo/.git/hooks',
+        '/work/repo/.git/config',
+        '/work/repo/.git/config.worktree',
+      ],
+    });
+  });
+});
+
+describe('codexThreadSandbox under a network policy', () => {
+  test.each(['autoEdit', 'bypassPermissions', 'confirmEdit'])(
+    'never gives full access in %s mode',
+    (mode) => {
+      const options = { prompt: '', cwd: '/work', networkPolicy: { allow: [] } };
+      expect(codexThreadSandbox(options, mode)).toEqual({
+        sandboxMode: 'workspace-write',
+        approvalPolicy: 'never',
+        networkAccessEnabled: false,
+      });
+    },
+  );
+});
+
 describe('codexNetworkPolicyOverrides', () => {
   test('maps empty list to network_access=false and throws on non-empty list', () => {
     expect(codexNetworkPolicyOverrides({ allow: [] })).toEqual([
       'sandbox_workspace_write.network_access=false',
+      'web_search="disabled"',
     ]);
     expect(() => codexNetworkPolicyOverrides({ allow: ['github.com'] })).toThrow(/codex/i);
   });

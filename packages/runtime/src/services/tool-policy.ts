@@ -11,6 +11,7 @@
  * message are not an input here.
  */
 
+import { canEnforceNetworkPolicy } from '@funny/core/agents';
 import type { AgentProvider, PermissionMode, UserProfile } from '@funny/shared';
 import { permissionModeProviderProblem } from '@funny/shared/models';
 import {
@@ -30,7 +31,7 @@ import { err, ok, type Result } from 'neverthrow';
 import { log } from '../lib/logger.js';
 import { listPermissionRules } from './permission-rules-client.js';
 import { getServices } from './service-registry.js';
-import { isReadOnlyThread, toolPolicyOf } from './thread-context.js';
+import { isReadOnlyThread, stageNetworkOf, toolPolicyOf } from './thread-context.js';
 
 export type ToolPolicyError =
   | { kind: 'unknown-policy'; message: string }
@@ -182,8 +183,13 @@ export type { ToolOverride };
 export function unenforceableLimits(
   { provider, permissionMode }: { provider: AgentProvider; permissionMode: PermissionMode },
   tools: StartTools,
-  thread: Parameters<typeof isReadOnlyThread>[0] | undefined,
+  thread:
+    | (Parameters<typeof isReadOnlyThread>[0] & Parameters<typeof stageNetworkOf>[0])
+    | undefined,
 ): string | null {
+  const network = stageNetworkOf(thread);
+  const support = network ? canEnforceNetworkPolicy(provider, network) : null;
+  if (support && !support.ok) return `${support.reason}.`;
   return (
     permissionModeProviderProblem(provider, permissionMode) ??
     toolPolicyProviderProblem(tools.policy, provider) ??

@@ -124,6 +124,8 @@ describe('factory flow runs across lanes (openspec factory-lanes 4.4)', () => {
     const github: FactoryGithubPort = {
       defaultBranch: (reader: { baseBranch?: string | null }) =>
         okAsync(reader.baseBranch ?? 'main'),
+      defaultBranchHead: () => okAsync({ sha: 'base-1', branch: 'main' }),
+      readFileAt: () => okAsync(null),
       branchAhead: () => okAsync(true),
       commentOnIssue: () => okAsync(undefined),
       closeIssue: () => okAsync(undefined),

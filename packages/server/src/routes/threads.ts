@@ -367,6 +367,10 @@ async function handleCreateThread(c: Context<ServerEnv>, intent: CreationIntent)
   if ('toolOverride' in payload) {
     return c.json({ error: 'A thread creation cannot set a tool override.' }, 400);
   }
+  // Nor what a factory stage allows its agent.
+  if ('stageEnvironment' in payload) {
+    return c.json({ error: 'A thread creation cannot set a stage environment.' }, 400);
+  }
   const requested = requestedIdSchema.safeParse(payload);
   if (!requested.success) {
     return c.json({ error: 'Invalid thread id', code: 'invalid-thread-id' }, 400);

@@ -222,6 +222,39 @@ describe('AgentOrchestrator', () => {
       ]);
     });
 
+    test('an agent held to a network policy gets it, and no web tool', async () => {
+      await orchestrator.startAgent(
+        baseOpts({ networkPolicy: { allow: ['github.com'] }, disallowedTools: ['Task'] }),
+      );
+      expect(factory.lastProcess.options.networkPolicy).toEqual({ allow: ['github.com'] });
+      expect(factory.lastProcess.options.disallowedTools).toEqual([
+        'Task',
+        'WebFetch',
+        'WebSearch',
+      ]);
+    });
+
+    test('a live process does not serve a start with other hosts', async () => {
+      const live = createFactory(SteerableMockProcess);
+      const reusing = new AgentOrchestrator(live);
+      await reusing.startAgent(baseOpts({ networkPolicy: { allow: ['a.example', 'b.example'] } }));
+      await reusing.startAgent(baseOpts({ networkPolicy: { allow: ['b.example', 'a.example'] } }));
+      expect(live.processes).toHaveLength(1);
+      await reusing.startAgent(baseOpts({ networkPolicy: { allow: ['a.example'] } }));
+      expect(live.processes).toHaveLength(2);
+      await reusing.startAgent(baseOpts());
+      expect(live.processes).toHaveLength(3);
+      expect(live.lastProcess.options.networkPolicy).toBeUndefined();
+    });
+
+    test('a provider that cannot hold a network policy does not start', async () => {
+      const start = orchestrator.startAgent(
+        baseOpts({ provider: 'gemini', networkPolicy: { allow: [] } }),
+      );
+      await expect(start).rejects.toThrow(/cannot enforce a network policy/);
+      expect(factory.processes).toHaveLength(0);
+    });
+
     test('creates and starts a process', async () => {
       await orchestrator.startAgent(baseOpts());
 

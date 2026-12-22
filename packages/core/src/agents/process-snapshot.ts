@@ -3,6 +3,7 @@
  * process (`AgentOrchestrator`), or needs a new one.
  */
 import type { McpServerEntry, McpServerMap } from './mcp-server-map.js';
+import type { AgentNetworkPolicy } from './network-policy.js';
 import type { ClaudeProcessOptions } from './types.js';
 
 /**
@@ -21,6 +22,8 @@ export interface ProcessOptionsSnapshot {
   mcpServersKey: string;
   /** `StartAgentOptions.secretsKey` — '' when the start delivers no secret. */
   secretsKey: string;
+  /** The hosts its commands may reach — '' when they are not limited. */
+  networkPolicyKey: string;
   /** The tool lists and policy, which a process applies only as it was created: `toolLimitsKeyOf`. */
   toolLimitsKey: string;
 }
@@ -60,6 +63,7 @@ export function snapshotProcessOptions(
     redirectChecks?: boolean;
     mcpServers?: McpServerMap;
     secretsKey?: string;
+    networkPolicy?: AgentNetworkPolicy;
   },
 ): ProcessOptionsSnapshot {
   return {
@@ -72,6 +76,9 @@ export function snapshotProcessOptions(
     redirectChecks: opts.redirectChecks ?? false,
     mcpServersKey: mcpServersKeyOf(opts.mcpServers),
     secretsKey: opts.secretsKey ?? '',
+    networkPolicyKey: opts.networkPolicy
+      ? JSON.stringify([...opts.networkPolicy.allow].sort())
+      : '',
     toolLimitsKey: toolLimitsKeyOf(opts),
   };
 }

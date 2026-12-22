@@ -1233,6 +1233,14 @@ refused it (`refusedConnectionsIn`, `@funny/core/agents`, read from the stored t
 `refusedConnectionsSince`) are recorded on its step options (`refusedHosts`), shown in the run
 panel's Flow tab and by `funny_factory_run`, and appended to a failed step's reason.
 
+The environment lives in one column, `threads.stage_environment`, that no runner can change
+(`runner-thread-updates.ts`) and no browser can set. `engine/factory-stage-environment.ts` reads the
+stages when a run starts (a resumed run reads the commit it recorded; a file that cannot be read
+starts no agent), sends the stage's environment with the launch, checks that the created thread holds
+it, and rewrites it before each later step's follow-up. `resolveThreadSecrets` filters by it, and the
+runner reads the hosts at every start through `stageNetworkOf` (`thread-context.ts`). A value that
+cannot be parsed allows nothing.
+
 ## Declared gates (`approval` steps)
 
 Factory flows may declare `approval` steps before `merge` with deterministic `when` conditions

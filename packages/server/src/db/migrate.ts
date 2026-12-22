@@ -3590,6 +3590,14 @@ const migrations: Migration[] = [
       await moveInheritedLocalPaths((q) => ctx().exec(q));
     },
   },
+  {
+    // The secrets and hosts a factory stage allows its agent. Written by the
+    // server only; null for a thread no stage limits.
+    name: '197_threads_stage_environment',
+    async up() {
+      await ctx().addColumn('threads', 'stage_environment', 'TEXT');
+    },
+  },
 ];
 
 /**

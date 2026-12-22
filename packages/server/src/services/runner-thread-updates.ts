@@ -38,6 +38,7 @@ const RUNNER_IMMUTABLE_THREAD_FIELDS = new Set([
   // What its agent is held to. Set when the thread is created, never after.
   'readOnly',
   'toolPolicy',
+  'stageEnvironment',
   'acceptsThreadMessages',
 ]);
 

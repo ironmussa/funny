@@ -125,6 +125,11 @@ export function appendStderrTail(buffer: string[], chunk: string): void {
   if (buffer.length > STDERR_TAIL_CHUNKS) buffer.splice(0, buffer.length - STDERR_TAIL_CHUNKS);
 }
 
+/** An agent held to a policy (its tools, its network) gets no MCP server but the ones funny passes. */
+function getsOnlyFunnysServers(options: ClaudeProcessOptions): boolean {
+  return isRestrictingToolPolicy(options.toolPolicy ?? 'default') || !!options.networkPolicy;
+}
+
 export class SDKClaudeProcess extends BaseAgentProcess {
   private activeQuery: Query | null = null;
   private stderrBuffer: string[] = [];
@@ -259,6 +264,19 @@ export class SDKClaudeProcess extends BaseAgentProcess {
 
   // ── Provider-specific run loop ─────────────────────────────────
 
+  /** Put a writable agent's commands in the sandbox its network policy asks for, when it has one. */
+  private async holdToNetworkPolicy(sdkOptions: Options): Promise<void> {
+    const { networkPolicy, cwd } = this.options;
+    if (!networkPolicy) return;
+    const { mode, sandbox } = await resolveWritableNetworkSandbox(cwd, networkPolicy);
+    sdkOptions.sandbox = sandbox;
+    // The checkout's settings could name commands to run outside the sandbox
+    // or more hosts, and its hooks run on the host; the agent writes there.
+    sdkOptions.settingSources = ['user'];
+    sdkOptions.settings = withSettingsHooksOff(sdkOptions.settings);
+    dlog.info('Writable agent network sandbox', { mode, cwd });
+  }
+
   protected async runProcess(): Promise<void> {
     const promptInput = this.buildPromptInput();
 
@@ -381,7 +399,8 @@ export class SDKClaudeProcess extends BaseAgentProcess {
 
     // A policy that refuses tools (an orchestrator) gets the servers funny
     // passes and no other: not the user's, a plugin's or the checkout's.
-    if (isRestrictingToolPolicy(this.options.toolPolicy ?? 'default')) {
+    // The same for an agent held to a network policy: such a server has the network.
+    if (getsOnlyFunnysServers(this.options)) {
       sdkOptions.strictMcpConfig = true;
     }
 
@@ -405,13 +424,8 @@ export class SDKClaudeProcess extends BaseAgentProcess {
         this.options.readOnlyHiddenPaths ?? [],
       );
       dlog.info('Read-only agent sandbox', { mode, cwd: this.options.cwd });
-    } else if (this.options.networkPolicy) {
-      const { mode, sandbox } = await resolveWritableNetworkSandbox(
-        this.options.cwd,
-        this.options.networkPolicy,
-      );
-      sdkOptions.sandbox = sandbox;
-      dlog.info('Writable agent network sandbox', { mode, cwd: this.options.cwd });
+    } else {
+      await this.holdToNetworkPolicy(sdkOptions);
     }
 
     // Custom spawn wrapper to:

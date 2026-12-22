@@ -1,3 +1,4 @@
+import { parseStageEnvironment } from '@funny/shared/contracts/factory-definition';
 import type { ProjectSecretSummary } from '@funny/shared/contracts/project-secrets';
 /**
  * @domain subdomain: Projects
@@ -66,8 +67,6 @@ export interface ProjectSecretsDeps {
   now: () => Date;
   crypto: Pick<typeof keyring, 'encrypt' | 'decrypt' | 'isEncryptedWithActiveKey'>;
   sandboxThreadOfRunner: (runnerId: string) => Promise<string | null>;
-  /** Optional per-step secret allow-list for a factory thread (openspec factory-definition-and-measurement, D3). */
-  secretAllowListForThread?: (threadId: string) => Promise<readonly string[] | null>;
 }
 
 type Row = typeof projectSecrets.$inferSelect;
@@ -393,23 +392,25 @@ export function createProjectSecretsService(overrides: Partial<ProjectSecretsDep
 
       let sandbox = false;
       let delivered: Row[] = [];
+      // The secrets the thread's factory stage may have; null: all of them.
       let allowList: readonly string[] | null = null;
       return ResultAsync.fromPromise(
         Promise.all([
           db
-            .select({ projectId: threads.projectId, userId: threads.userId })
+            .select({
+              projectId: threads.projectId,
+              userId: threads.userId,
+              stageEnvironment: threads.stageEnvironment,
+            })
             .from(threads)
             .where(eq(threads.id, threadId)),
           deps.sandboxThreadOfRunner(runnerId),
-          deps.secretAllowListForThread
-            ? deps.secretAllowListForThread(threadId)
-            : Promise.resolve(null),
         ]),
         storage,
       )
-        .andThen(([[thread], boundThread, threadAllowList]) => {
-          allowList = threadAllowList;
+        .andThen(([[thread], boundThread]) => {
           if (!thread) return refuse('thread not found');
+          allowList = parseStageEnvironment(thread.stageEnvironment)?.secrets ?? null;
           if (boundThread !== null) {
             if (boundThread !== threadId) return refuse('thread outside sandbox runner scope');
             sandbox = true;

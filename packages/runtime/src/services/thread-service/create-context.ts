@@ -11,6 +11,7 @@
  */
 
 import type { AgentProvider, AgentModel, PermissionMode, ImageAttachment } from '@funny/shared';
+import type { FactoryStageEnvironment } from '@funny/shared/contracts/factory-definition';
 import { DEFAULT_PROVIDER, getDefaultModel } from '@funny/shared/models';
 import { limitedToolPolicy, type StoredToolPolicy } from '@funny/shared/tool-policy';
 import { nanoid } from 'nanoid';
@@ -62,6 +63,8 @@ export interface CreateAndStartThreadParams {
   readOnly?: boolean;
   /** The requested tool policy's id; Default when absent (`resolveToolPolicy`). */
   toolPolicy?: string;
+  /** What the factory stage its agent works for allows it. */
+  stageEnvironment?: FactoryStageEnvironment;
   /** What a read-only agent reads besides its checkout (`agent-startup/role-inputs.ts`). */
   roleInputs?: Record<string, string>;
   /** Branch for a `worktree` thread's worktree; generated from the title when absent. */
@@ -234,6 +237,7 @@ export function baseProjectThreadRow(ctx: ProjectThreadContext) {
     source: params.source || 'web',
     readOnly: params.readOnly ? 1 : 0,
     toolPolicy: JSON.stringify(ctx.toolPolicy),
+    stageEnvironment: params.stageEnvironment ? JSON.stringify(params.stageEnvironment) : null,
     parentThreadId: params.parentThreadId,
     designId: params.designId,
     agentTemplateId: params.agentTemplateId,

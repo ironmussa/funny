@@ -5,6 +5,7 @@
  */
 
 import { WORKSPACE_CLEANUP_REASONS } from '@funny/shared/activities';
+import { factoryStageEnvironmentSchema } from '@funny/shared/contracts/factory-definition';
 import { threadMessageDeliverySchema } from '@funny/shared/contracts/thread-messages';
 import { validationErr, type DomainError } from '@funny/shared/errors';
 import type { JsonValue } from '@funny/shared/json-validation';
@@ -339,6 +340,12 @@ export const createThreadSchema = z
      * owner's per-tool permissions as stored now.
      */
     toolPolicy: toolPolicyIdSchema.optional(),
+    /**
+     * The secrets and hosts the agent's factory stage allows it, stored on the
+     * thread and held at every start (`stageNetworkOf`). Only the server's
+     * factory sends it.
+     */
+    stageEnvironment: factoryStageEnvironmentSchema.optional(),
     /**
      * Files the read-only agent reads besides its checkout (the issue's text):
      * written outside the checkout and named in `FUNNY_ROLE_INPUTS`, see

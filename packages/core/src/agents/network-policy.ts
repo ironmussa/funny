@@ -6,8 +6,11 @@
  * enforce the requested policy.
  */
 
+import { join } from 'node:path';
+
 import type { Options } from '@anthropic-ai/claude-agent-sdk';
 
+import { gitMetadataDirectories } from './git-metadata.js';
 import {
   detectReadOnlySandboxMode,
   escapeSocketPaths,
@@ -45,9 +48,22 @@ export function canEnforceNetworkPolicy(
   };
 }
 
+/** The provider's own web tools: they reach any host, outside the sandbox that holds the commands. */
+const WEB_TOOLS = ['WebFetch', 'WebSearch'];
+
+/** The denied tools of a start held to a network policy: the web tools on top of the caller's. */
+export function deniedUnderNetworkPolicy(
+  denied: string[] | undefined,
+  policy: AgentNetworkPolicy | undefined,
+): string[] | undefined {
+  return policy ? [...new Set([...(denied ?? []), ...WEB_TOOLS])] : denied;
+}
+
 /**
  * Claude SDK sandbox settings for a writable thread with a host allow-list:
- * writes to `cwd` stay allowed, unsandboxed commands are refused, and outbound
+ * writes to `cwd` stay allowed, and to `gitDirs` (a linked worktree keeps its
+ * index and objects outside its folder) but for the hooks and configuration git
+ * runs outside the sandbox. Unsandboxed commands are refused, and outbound
  * network is limited strictly to `policy.allow`.
  */
 export function writableNetworkSandboxSettings(
@@ -55,16 +71,22 @@ export function writableNetworkSandboxSettings(
   mode: ReadOnlySandboxMode,
   uid: number,
   policy: AgentNetworkPolicy,
+  gitDirs: readonly string[] = [],
 ): Options['sandbox'] {
+  const allowWrite = [cwd, ...gitDirs];
+  const denyWrite = gitDirs.flatMap((dir) => [
+    join(dir, 'hooks'),
+    join(dir, 'config'),
+    join(dir, 'config.worktree'),
+  ]);
+  const filesystem = denyWrite.length > 0 ? { allowWrite, denyWrite } : { allowWrite };
   const denylist = mode === 'socket-denylist';
   return {
     enabled: true,
     failIfUnavailable: true,
     autoAllowBashIfSandboxed: true,
     allowUnsandboxedCommands: false,
-    filesystem: denylist
-      ? { allowWrite: [cwd], denyRead: escapeSocketPaths(uid) }
-      : { allowWrite: [cwd] },
+    filesystem: denylist ? { ...filesystem, denyRead: escapeSocketPaths(uid) } : filesystem,
     network: denylist
       ? { allowedDomains: [...policy.allow], strictAllowlist: true, allowAllUnixSockets: true }
       : { allowedDomains: [...policy.allow], strictAllowlist: true },
@@ -72,9 +94,9 @@ export function writableNetworkSandboxSettings(
 }
 
 /**
- * Codex `--config` overrides for a network policy. Only an empty allow-list is
- * supported (maps to `sandbox_workspace_write.network_access=false`); a
- * non-empty list fails closed.
+ * Codex `--config` overrides for a network policy: no network for its commands
+ * and no web search. Only an empty allow-list is supported; a non-empty list
+ * fails closed.
  */
 export function codexNetworkPolicyOverrides(policy: AgentNetworkPolicy): string[] {
   if (policy.allow.length > 0) {
@@ -82,7 +104,7 @@ export function codexNetworkPolicyOverrides(policy: AgentNetworkPolicy): string[
       `Provider "codex" cannot enforce a non-empty host allow-list (${policy.allow.join(', ')})`,
     );
   }
-  return ['sandbox_workspace_write.network_access=false'];
+  return ['sandbox_workspace_write.network_access=false', 'web_search="disabled"'];
 }
 
 /** Build Claude SDK sandbox settings for a writable thread using this runner's detected sandbox mode. */
@@ -90,11 +112,12 @@ export async function resolveWritableNetworkSandbox(
   cwd: string,
   policy: AgentNetworkPolicy,
 ): Promise<{ mode: ReadOnlySandboxMode; sandbox: Options['sandbox'] }> {
-  const mode = await detectReadOnlySandboxMode();
-  return {
-    mode,
-    sandbox: writableNetworkSandboxSettings(cwd, mode, process.getuid?.() ?? 0, policy),
-  };
+  const [mode, gitDirs] = await Promise.all([
+    detectReadOnlySandboxMode(),
+    gitMetadataDirectories(cwd),
+  ]);
+  const uid = process.getuid?.() ?? 0;
+  return { mode, sandbox: writableNetworkSandboxSettings(cwd, mode, uid, policy, gitDirs) };
 }
 
 /** A connection the sandbox refused, as a sandboxed command's result reports it. */

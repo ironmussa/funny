@@ -40,6 +40,8 @@ export interface RuntimeThreadRecord {
   readOnly?: number | boolean | null;
   /** `threads.tool_policy`: the stored copy (JSON), null before `agent-tool-policy`. Read it through `thread-context.ts`. */
   toolPolicy?: string | null;
+  /** `threads.stage_environment` (JSON). Read it through `thread-context.ts`. */
+  stageEnvironment?: string | null;
   /** Who started it (`threads.source`): `factory` for the issue factory's threads. */
   source?: string | null;
   status?: string;

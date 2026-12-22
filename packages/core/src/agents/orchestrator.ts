@@ -12,7 +12,6 @@ import type { AgentProvider, AgentModel, PermissionMode } from '@funny/shared';
 import type { ToolPolicyId } from '@funny/shared/tool-policy';
 
 import { createDebugLogger } from '../debug.js';
-import type { AgentNetworkPolicy } from './network-policy.js';
 
 const dlog = createDebugLogger('orch');
 import {
@@ -28,6 +27,11 @@ import {
 
 import type { AgentProcessOptions, IAgentProcess, IAgentProcessFactory } from './interfaces.js';
 import type { McpServerMap } from './mcp-server-map.js';
+import {
+  canEnforceNetworkPolicy,
+  deniedUnderNetworkPolicy,
+  type AgentNetworkPolicy,
+} from './network-policy.js';
 import {
   isCompatibleSnapshot,
   snapshotProcessOptions,
@@ -47,6 +51,21 @@ function assertReadOnlyProvider(provider: AgentProvider, readOnly: boolean | und
   throw new Error(
     `This thread may only read, and ${provider} cannot be held to that: use ${READ_ONLY_PROVIDERS.join(' or ')}.`,
   );
+}
+
+/**
+ * The network policy the start is held to (a read-only agent has no network
+ * anyway). One the provider cannot hold refuses the start: it never runs
+ * without it.
+ */
+function heldNetworkPolicy(
+  provider: AgentProvider,
+  { readOnly, networkPolicy }: Pick<StartAgentOptions, 'readOnly' | 'networkPolicy'>,
+): AgentNetworkPolicy | undefined {
+  if (readOnly || !networkPolicy) return undefined;
+  const support = canEnforceNetworkPolicy(provider, networkPolicy);
+  if (!support.ok) throw new Error(support.reason);
+  return networkPolicy;
 }
 
 /**
@@ -337,6 +356,7 @@ export class AgentOrchestrator extends EventEmitter {
     return this.isReusable(threadId, {
       ...next,
       secretsKey: prev?.secretsKey ?? '',
+      networkPolicyKey: prev?.networkPolicyKey ?? '',
       toolLimitsKey: prev?.toolLimitsKey ?? '',
     });
   }
@@ -381,6 +401,7 @@ export class AgentOrchestrator extends EventEmitter {
     } = options;
     // Before anything else: a provider that cannot hold the agent to reading does not start.
     assertReadOnlyProvider(provider, options.readOnly);
+    const networkPolicy = heldNetworkPolicy(provider, options);
 
     dlog.info('startAgent', {
       threadId,
@@ -403,6 +424,7 @@ export class AgentOrchestrator extends EventEmitter {
       redirectChecks,
       mcpServers,
       secretsKey: options.secretsKey,
+      networkPolicy,
       allowedTools,
       disallowedTools,
       toolPolicy,
@@ -508,7 +530,8 @@ export class AgentOrchestrator extends EventEmitter {
       permissionMode: effectivePermissionMode,
       originalPermissionMode: permissionMode,
       allowedTools: effectiveAllowedTools,
-      disallowedTools: effectiveDisallowedTools,
+      disallowedTools: deniedUnderNetworkPolicy(effectiveDisallowedTools, networkPolicy),
+      networkPolicy,
       // From the lists as given: ask mode replaces the allowed one below them.
       askTools: toolsSetToAsk(allowedTools, disallowedTools),
       approvedCall: options.approvedCall,

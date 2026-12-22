@@ -125,6 +125,8 @@ export const threads = pgTable('threads', {
   readOnly: integer('read_only').notNull().default(0),
   /** The agent's tool policy, copied at creation (JSON `StoredToolPolicy`); null before `agent-tool-policy`. */
   toolPolicy: text('tool_policy'),
+  /** What the factory stage its agent works for allows it (JSON `FactoryStageEnvironment`); null: no limits. */
+  stageEnvironment: text('stage_environment'),
   createdBy: text('created_by'),
   title: text('title').notNull(),
   mode: text('mode').notNull(),

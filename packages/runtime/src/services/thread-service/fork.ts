@@ -301,6 +301,7 @@ async function forkThreadImpl(params: ForkThreadParams) {
     parentThreadId: source.id,
     // The same conversation goes on: it keeps the policy it was created with.
     toolPolicy: source.toolPolicy,
+    stageEnvironment: source.stageEnvironment,
     // And a conversation that only reads goes on only reading.
     readOnly: Number(isReadOnlyThread(source)),
     // Set once the source's checkpoints are copied below.

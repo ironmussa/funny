@@ -40,12 +40,7 @@ import {
   type JsonValue,
 } from './codex-app-server.js';
 import { runCodexCommand } from './codex-commands.js';
-import {
-  codexConfigOverrides,
-  codexThreadSandbox,
-  normalizeEffort,
-  resolveCodexSandboxWritableDirectories,
-} from './codex-config.js';
+import { codexConfigOverrides, codexThreadSandbox, normalizeEffort } from './codex-config.js';
 import { CodexFileChangeTracker } from './codex-file-diffs.js';
 import { buildCodexInput } from './codex-input.js';
 import {
@@ -61,6 +56,7 @@ import {
   type CodexUserInputRequest,
 } from './codex-items.js';
 import { codexMcpSettings } from './codex-mcp.js';
+import { gitMetadataDirectories } from './git-metadata.js';
 import type { CLIAssistantMessage, CLIMessage, PermissionDecision } from './types.js';
 
 /** The `tool_use` half of a tool pair, as the CLI protocol carries it: `input` is forwarded as-is. */
@@ -286,7 +282,7 @@ export class CodexProcess extends BaseAgentProcess {
     const sandbox = codexThreadSandbox(this.options, permissionMode);
     const roots =
       sandbox?.sandboxMode === 'workspace-write'
-        ? await resolveCodexSandboxWritableDirectories(this.options.cwd)
+        ? await gitMetadataDirectories(this.options.cwd)
         : [];
     return definedJsonFields({
       threadId: this.options.sessionId,

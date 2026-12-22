@@ -34,6 +34,7 @@ import {
   recordApprovalMove,
   threadCompletedAt,
 } from '../factory-flow-runs-support.js';
+import { heldToStage, setStageEnvironment } from '../factory-stage-environment.js';
 import {
   FACTORY_RESUME_PROMPT,
   lastAgentError,
@@ -213,15 +214,19 @@ function runThreadsOf(ctx: FlowRunsContext, attempt: RunAttempt, record: RunReco
   const { deps } = ctx;
   const { job, scope } = attempt;
   const { userId } = scope;
-  const launch: RunThreads['launch'] = (body) => deps.launch({ userId, body });
   const abandon = async (threadId: string) => deps.stopThreads?.(userId, [threadId]);
+  const launch: RunThreads['launch'] = async (body) =>
+    heldToStage(await deps.launch({ userId, body }), body.stageEnvironment, abandon);
   const lastMessage = deps.lastThreadMessage ?? lastThreadMessage;
   const followUp = deps.followUp;
   const continuation: FactoryContinuation | null = followUp
     ? {
         // The run's branch: a worktree switched away refuses the step.
-        followUp: (threadId, content, options) =>
-          followUp(userId, threadId, content, scope.branch, { ...options }),
+        followUp: async (threadId, content, options, environment) => {
+          // Before the message starts its agent, which reads it.
+          if (environment) await setStageEnvironment(threadId, environment);
+          return followUp(userId, threadId, content, scope.branch, { ...options });
+        },
         completedAt: threadCompletedAt,
         followedUpSince,
         // A reviewer's thread is on its own branch: no branch guard.

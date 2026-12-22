@@ -11,6 +11,8 @@ import { log } from './logger.js';
 type AuditAction =
   | 'user.create'
   | 'user.delete'
+  /** The runners and registration tokens of a removed or banned account ended. */
+  | 'user.access_revoked'
   | 'user.login'
   | 'user.login_failed'
   | 'user.password_change'

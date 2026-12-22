@@ -62,7 +62,13 @@ import {
 } from '../../middleware/auth.js';
 import { inviteLinkPublicRoutes } from '../../routes/invite-links.js';
 import { createTestApp, type TestApp } from '../helpers/test-app.js';
-import { seedInviteLink, seedProject, seedRunner, seedThread } from '../helpers/test-db.js';
+import {
+  seedInviteLink,
+  seedProject,
+  seedRunner,
+  seedThread,
+  seedUser,
+} from '../helpers/test-db.js';
 
 function protectedApp() {
   const app = new Hono<ServerEnv>();
@@ -109,6 +115,7 @@ describe('authMiddleware (integration)', () => {
     authMockState.permissionCheckThrows = false;
     resetAuthInstanceForTests();
     await resetAuthMiddlewareCache();
+    for (const id of ['user-1', 'invite-user', 'prov-user']) seedUser(t.db, id);
   });
 
   test('allows public /api/health without credentials', async () => {

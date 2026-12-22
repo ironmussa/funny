@@ -33,6 +33,7 @@ import { nanoid } from 'nanoid';
 import { db } from '../db/index.js';
 import { runnerEnrollments } from '../db/schema.js';
 import { log } from '../lib/logger.js';
+import { isActiveAccount } from './account-state.js';
 import * as rm from './runner-manager.js';
 
 /** How long a pending enrollment stays valid before it must be restarted. */
@@ -346,6 +347,8 @@ export async function pollByToken(pollToken: string): Promise<PollResult> {
     // 'consumed' or a malformed approved row — credentials already delivered.
     return { status: 'invalid' };
   }
+  // The approver was removed or banned before the runner collected its credentials.
+  if (!(await isActiveAccount(row.approverUserId))) return { status: 'invalid' };
 
   const rootSecret = process.env.RUNNER_AUTH_SECRET ?? '';
   if (!rootSecret) {

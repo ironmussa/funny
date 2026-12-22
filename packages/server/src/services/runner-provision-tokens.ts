@@ -22,6 +22,7 @@ import { errAsync, okAsync, ResultAsync } from 'neverthrow';
 
 import { db } from '../db/index.js';
 import { runnerProvisionTokens, threads } from '../db/schema.js';
+import { isActiveAccount } from './account-state.js';
 
 const RUNNER_PROVISION_TOKEN_TTL_MS = 60 * 60 * 1000;
 const TOKEN_PREFIX = 'rprov_';
@@ -32,6 +33,8 @@ export type ProvisionTokenError =
   | { kind: 'used' }
   /** The thread is gone or no longer owned by the token's user. */
   | { kind: 'thread-mismatch' }
+  /** The token's user was removed or is banned. */
+  | { kind: 'account-inactive' }
   | { kind: 'storage'; message: string };
 
 export interface ProvisionGrant {
@@ -118,6 +121,13 @@ export function consumeProvisionToken(
         claimed.length === 0
           ? errAsync<never, ProvisionTokenError>({ kind: 'used' })
           : ResultAsync.fromPromise(ownedThread(row.threadId, row.userId), storageError),
+      )
+      .andThen((thread) =>
+        ResultAsync.fromPromise(isActiveAccount(row.userId), storageError).andThen((active) =>
+          active
+            ? okAsync<typeof thread, ProvisionTokenError>(thread)
+            : errAsync<typeof thread, ProvisionTokenError>({ kind: 'account-inactive' }),
+        ),
       )
       .andThen((thread) =>
         thread

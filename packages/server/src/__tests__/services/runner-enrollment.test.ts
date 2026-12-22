@@ -26,6 +26,7 @@ import {
 import { deriveRunnerForwardingKey } from '@funny/shared/auth/runner-keys';
 
 import { createTestApp, type TestApp } from '../helpers/test-app.js';
+import { seedUser } from '../helpers/test-db.js';
 
 /**
  * The user side of enrollment (lookup, approval, listing) is served by the
@@ -56,6 +57,7 @@ describe('Runner Enrollment (device-link)', () => {
 
   beforeEach(() => {
     t.cleanup();
+    for (const id of ['user-1', 'user-2', 'user-approver']) seedUser(t.db, id);
   });
 
   // ── Service ────────────────────────────────────────────
@@ -146,6 +148,13 @@ describe('Runner Enrollment (device-link)', () => {
 
       expect((await enroll.approve(started.userCode, 'user-1')).ok).toBe(true);
       expect((await enroll.pollByToken(started.pollToken)).status).toBe('approved');
+    });
+
+    test('credentials are not handed out once the approver is banned', async () => {
+      const started = await enroll.startEnrollment({ hostname: 'h', os: 'linux', ip: '' });
+      expect((await enroll.approve(started.userCode, 'user-1')).ok).toBe(true);
+      t.db.update(t.schema.user).set({ banned: true }).run();
+      expect(await enroll.pollByToken(started.pollToken)).toEqual({ status: 'invalid' });
     });
 
     test('two polls at once deliver the credentials to only one of them', async () => {

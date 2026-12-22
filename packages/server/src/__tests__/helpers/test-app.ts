@@ -182,6 +182,7 @@ export async function createTestApp(opts: TestAppOptions = {}): Promise<TestApp>
       'user_profiles',
       'instance_settings',
       'invite_links',
+      '"user"',
     ];
     for (const table of tables) {
       try {

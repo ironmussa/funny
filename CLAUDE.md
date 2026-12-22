@@ -176,6 +176,7 @@ The admin can create additional users from **Settings > Users** in the UI. Self-
 - Auth secret is auto-generated and stored at `~/.funny/auth-secret`
 - Each user only sees their own projects, threads, and automations
 - WebSocket events are filtered per user
+- Removing or banning a user ends every credential of the account, not only its sessions: `isActiveAccount` (`server/services/account-state.ts`) is asked by runner bearer authentication, invite tokens, provisioning tokens and enrollment polling, and Better Auth's `databaseHooks` run `services/account-revocation.ts` (removal deletes the runners, registration tokens and memberships; a ban ends the open runner sessions and keeps the rows). A new kind of credential must ask `isActiveAccount` too
 - SQLite is the default database; PostgreSQL is optional (set `DATABASE_URL`)
 
 ### Deployment Architecture

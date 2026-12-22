@@ -9,6 +9,7 @@
 import { describe, test, expect, beforeAll, beforeEach } from 'bun:test';
 
 import { createTestApp, type TestApp } from '../helpers/test-app.js';
+import { seedUser } from '../helpers/test-db.js';
 
 describe('runner invite token (H5)', () => {
   let t: TestApp;
@@ -21,6 +22,7 @@ describe('runner invite token (H5)', () => {
 
   beforeEach(() => {
     t.cleanup();
+    for (const id of ['user-h5-a', 'user-h5-b', 'user-h5-c', 'user-h5-d']) seedUser(t.db, id);
   });
 
   test('a freshly issued token validates exactly once', async () => {
@@ -63,6 +65,18 @@ describe('runner invite token (H5)', () => {
     });
 
     expect(await ps.validateRunnerInviteToken('utkn_expired_xyz')).toBeNull();
+  });
+
+  test('a token of a removed or banned account is rejected', async () => {
+    const orphan = await ps.getOrCreateRunnerInviteToken('user-h5-removed');
+    expect(await ps.validateRunnerInviteToken(orphan)).toBeNull();
+
+    const token = await ps.getOrCreateRunnerInviteToken('user-h5-a');
+    t.db.update(t.schema.user).set({ banned: true }).run();
+    expect(await ps.validateRunnerInviteToken(token)).toBeNull();
+    // Refused before it was consumed: lifting the ban makes it usable again.
+    t.db.update(t.schema.user).set({ banned: false }).run();
+    expect(await ps.validateRunnerInviteToken(token)).toBe('user-h5-a');
   });
 
   test('unknown token is rejected', async () => {

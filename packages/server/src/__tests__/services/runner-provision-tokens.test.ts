@@ -18,7 +18,7 @@ import {
   sandboxThreadOfRunner,
 } from '../../services/runner-scope.js';
 import { present } from '../helpers/builders-services.js';
-import { createTestDb, seedProject, seedRunner, seedThread } from '../helpers/test-db.js';
+import { createTestDb, seedProject, seedRunner, seedThread, seedUser } from '../helpers/test-db.js';
 
 let testDb: ReturnType<typeof createTestDb>;
 
@@ -33,6 +33,7 @@ beforeEach(async () => {
     close: async () => testDb.sqlite.close(),
   });
   resetRunnerScopeCache();
+  seedUser(testDb.db, 'alice');
   seedProject(testDb.db, { id: 'px', userId: 'alice', path: '/home/alice/x' });
   seedThread(testDb.db, { id: 't-box', projectId: 'px', userId: 'alice' });
 });
@@ -94,6 +95,12 @@ describe('provisioning tokens', () => {
     const token = await issue();
     testDb.sqlite.run("DELETE FROM threads WHERE id = 't-box'");
     expect(await kindOf(token)).toBe('thread-mismatch');
+  });
+
+  test('a token of a removed account is refused', async () => {
+    const token = await issue();
+    testDb.sqlite.run(`DELETE FROM "user" WHERE id = 'alice'`);
+    expect(await kindOf(token)).toBe('account-inactive');
   });
 });
 

@@ -8,7 +8,12 @@ import { eq } from 'drizzle-orm';
 
 import { buildStartAgentPayload } from '../helpers/builders-services.js';
 import { createTestApp, type TestApp } from '../helpers/test-app.js';
-import { seedProject, seedRunner, seedRunnerProjectAssignment } from '../helpers/test-db.js';
+import {
+  seedProject,
+  seedRunner,
+  seedRunnerProjectAssignment,
+  seedUser,
+} from '../helpers/test-db.js';
 
 describe('runner-manager service', () => {
   let t: TestApp;
@@ -65,8 +70,29 @@ describe('runner-manager service', () => {
 
   describe('authenticateRunner', () => {
     test('returns runnerId for valid token', async () => {
+      seedUser(t.db, 'user-1');
       seedRunner(t.db, { id: 'r-auth', token: 'runner_valid', userId: 'user-1' });
       expect(await rm.authenticateRunner('runner_valid')).toBe('r-auth');
+    });
+
+    test('returns null when the owner is missing, removed or banned', async () => {
+      seedRunner(t.db, { id: 'r-none', token: 'runner_none', userId: null, hostname: 'a' });
+      seedRunner(t.db, { id: 'r-gone', token: 'runner_gone', userId: 'gone', hostname: 'b' });
+      seedUser(t.db, 'banned', { banned: true });
+      seedRunner(t.db, { id: 'r-ban', token: 'runner_ban', userId: 'banned', hostname: 'c' });
+      for (const token of ['runner_none', 'runner_gone', 'runner_ban']) {
+        expect(await rm.authenticateRunner(token)).toBeNull();
+      }
+    });
+
+    test('a ban with an expiry holds only until then', async () => {
+      const at = (ms: number) => new Date(Date.now() + ms).toISOString();
+      seedUser(t.db, 'until', { banned: true, banExpires: at(60_000) });
+      seedUser(t.db, 'over', { banned: true, banExpires: at(-60_000) });
+      seedRunner(t.db, { id: 'r-until', token: 'runner_until', userId: 'until', hostname: 'd' });
+      seedRunner(t.db, { id: 'r-over', token: 'runner_over', userId: 'over', hostname: 'e' });
+      expect(await rm.authenticateRunner('runner_until')).toBeNull();
+      expect(await rm.authenticateRunner('runner_over')).toBe('r-over');
     });
 
     test('returns null for unknown token', async () => {

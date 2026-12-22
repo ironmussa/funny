@@ -264,6 +264,27 @@ export function seedProjectMember(
   return member;
 }
 
+/** Seed a Better Auth account; an account that exists is left as it is. */
+export function seedUser(
+  db: SeedDb,
+  id: string,
+  overrides: Partial<typeof schema.user.$inferInsert> = {},
+) {
+  const now = new Date().toISOString();
+  db.insert(schema.user)
+    .values({
+      id,
+      name: id,
+      email: `${id}@local.host`,
+      emailVerified: false,
+      createdAt: now,
+      updatedAt: now,
+      ...overrides,
+    })
+    .onConflictDoNothing()
+    .run();
+}
+
 /**
  * Seed a Better Auth org membership (`member` row), creating the user and org
  * rows its foreign keys need when missing.
@@ -279,17 +300,7 @@ export function seedOrgMember(
     .values({ id: organizationId, name: organizationId, createdAt: now })
     .onConflictDoNothing()
     .run();
-  db.insert(schema.user)
-    .values({
-      id: userId,
-      name: userId,
-      email: `${userId}@local.host`,
-      emailVerified: false,
-      createdAt: now,
-      updatedAt: now,
-    })
-    .onConflictDoNothing()
-    .run();
+  seedUser(db, userId);
   const row = {
     id: `m-${organizationId}-${userId}`,
     organizationId,

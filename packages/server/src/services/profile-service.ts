@@ -20,6 +20,7 @@ import { z } from 'zod';
 import { db } from '../db/index.js';
 import { userProfiles } from '../db/schema.js';
 import { encrypt, decrypt, isLegacyCiphertext, reencrypt } from '../lib/crypto.js';
+import { isActiveAccount } from './account-state.js';
 
 // ── Helpers ──────────────────────────────────────────────────
 
@@ -442,7 +443,7 @@ export async function rotateRunnerInviteToken(userId: string): Promise<string> {
  * Validate a runner invite token and return the userId it belongs to.
  *
  * Returns null if the token is unknown, expired, or has already been
- * consumed. On success the token is marked as used (single-use): subsequent
+ * consumed, or if its account was removed or is banned. On success the token is marked as used (single-use): subsequent
  * presentations are rejected. Legacy tokens (no `expires_at`) are treated as
  * expired so they must be rotated.
  */
@@ -461,6 +462,7 @@ export async function validateRunnerInviteToken(token: string): Promise<string |
   if (row.usedAt) return null;
   if (!row.expiresAt) return null;
   if (Date.parse(row.expiresAt) <= Date.now()) return null;
+  if (!(await isActiveAccount(row.userId))) return null;
 
   // Mark consumed before returning so a replayed token after this point is
   // rejected even if the caller re-uses it concurrently. Conditional update

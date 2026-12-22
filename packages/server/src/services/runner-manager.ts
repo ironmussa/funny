@@ -24,15 +24,17 @@ import { nanoid } from 'nanoid';
 import { z } from 'zod';
 
 import { db } from '../db/index.js';
-import { runners, runnerTasks, runnerProjectAssignments } from '../db/schema.js';
+import { runners, runnerTasks, runnerProjectAssignments, user } from '../db/schema.js';
 import { log } from '../lib/logger.js';
 import { isString } from '../lib/value-guards.js';
+import { isBanActive } from './account-state.js';
 import { interruptActivitiesOfRunner } from './activities/activity-service.js';
 import {
   bindSandboxRunner,
   canRunnerAccessProject,
   pinnedRunnerIdsForProject,
   runnersDeleted,
+  runnersSuspended,
 } from './runner-scope.js';
 
 const HEARTBEAT_TIMEOUT_MS = 60_000;
@@ -335,9 +337,19 @@ export async function registerSandboxRunner(
 
 // ── Authentication ──────────────────────────────────────
 
+/**
+ * The runner a bearer token belongs to, or null when the token is unknown or
+ * its owner's account was removed or is banned. A runner without an owner (a
+ * row from before per-user runners) is refused too: registering it again gives
+ * it one.
+ */
 export async function authenticateRunner(token: string): Promise<string | null> {
-  const rows = await db.select({ id: runners.id }).from(runners).where(eq(runners.token, token));
-  return rows[0]?.id ?? null;
+  const [row] = await db
+    .select({ id: runners.id, banned: user.banned, banExpires: user.banExpires })
+    .from(runners)
+    .innerJoin(user, eq(user.id, runners.userId))
+    .where(eq(runners.token, token));
+  return row && !isBanActive(row) ? row.id : null;
 }
 
 // ── Heartbeat ───────────────────────────────────────────
@@ -723,6 +735,25 @@ async function deleteRunners(runnerIds: string[]): Promise<void> {
     .where(inArray(runnerProjectAssignments.runnerId, runnerIds));
   await db.delete(runners).where(inArray(runners.id, runnerIds));
   await onRunnersDeleted(runnerIds);
+}
+
+async function runnerIdsOfUser(userId: string): Promise<string[]> {
+  const rows = await db.select({ id: runners.id }).from(runners).where(eq(runners.userId, userId));
+  return rows.map((r) => r.id);
+}
+
+/** Delete every runner of a removed account and end its sessions. Returns how many. */
+export async function deleteRunnersOfUser(userId: string): Promise<number> {
+  const runnerIds = await runnerIdsOfUser(userId);
+  await deleteRunners(runnerIds);
+  return runnerIds.length;
+}
+
+/** End the open sessions of a banned account's runners, keeping their rows. Returns how many. */
+export async function suspendRunnersOfUser(userId: string): Promise<number> {
+  const runnerIds = await runnerIdsOfUser(userId);
+  await runnersSuspended(runnerIds);
+  return runnerIds.length;
 }
 
 /** Remove all runners that have been offline longer than the given threshold. */

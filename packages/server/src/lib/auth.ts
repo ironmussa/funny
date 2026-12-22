@@ -203,6 +203,25 @@ export async function initBetterAuth(): Promise<void> {
         }
       }),
     },
+    databaseHooks: {
+      user: {
+        // Better Auth ends the sessions; the runners, their registration tokens
+        // and the memberships are funny's to end. A failure is logged there: the
+        // credentials are refused on their own check either way.
+        delete: {
+          after: async (removed) => {
+            const { revokeRemovedAccount } = await import('../services/account-revocation.js');
+            await revokeRemovedAccount(removed.id);
+          },
+        },
+        update: {
+          after: async (updated) => {
+            const { suspendIfBanned } = await import('../services/account-revocation.js');
+            await suspendIfBanned(updated);
+          },
+        },
+      },
+    },
     session: {
       expiresIn: 7 * 24 * 60 * 60, // 7 days
       cookieCache: {

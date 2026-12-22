@@ -28,6 +28,8 @@ import { refreshSandboxConnections } from '@/data/runner/queries';
 import { api } from '@/lib/api';
 import type { InfraConnection, SandboxProviderInfo } from '@/lib/api/infra';
 
+import { ActiveSandboxes } from './ActiveSandboxes';
+
 function canSubmitConnection(form: {
   provider: string;
   label: string;
@@ -303,6 +305,8 @@ export function SandboxesSettings() {
 
   return (
     <div className="space-y-6">
+      <ActiveSandboxes providerName={providerName} />
+
       <AddConnectionForm providers={providers} onAdded={refresh} />
 
       <div className="space-y-2">

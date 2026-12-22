@@ -26,6 +26,7 @@ import { profileRouter } from './routers/profile.js';
 import { projectSecretsRouter } from './routers/project-secrets.js';
 import { projectsRouter } from './routers/projects.js';
 import { projectRunnersRouter, runnersRouter } from './routers/runners.js';
+import { sandboxesRouter } from './routers/sandboxes.js';
 import { secretRequestsRouter } from './routers/secret-requests.js';
 import { settingsRouter } from './routers/settings.js';
 import { storageCleanupRouter } from './routers/storage-cleanup.js';
@@ -53,6 +54,7 @@ export const appRouter = router({
   projectRunners: projectRunnersRouter,
   githubApp: githubAppRouter,
   personalTokens: personalTokensRouter,
+  sandboxes: sandboxesRouter,
   uiState: uiStateRouter,
   factory: factoryRouter,
   projectSecrets: projectSecretsRouter,
@@ -87,6 +89,7 @@ export type {
   GithubAppPort,
   JobsPort,
   PersonalTokensPort,
+  SandboxesPort,
   UiStatePort,
   ArtifactsPort,
   CodeToursPort,

@@ -154,6 +154,7 @@ import type {
   AssignRunnerProjectBody,
   UpdateProjectRunnerSettingsBody,
 } from '@funny/shared/contracts/runners';
+import type { ThreadSandboxSummary } from '@funny/shared/contracts/sandboxes';
 import type { SecretRequestView } from '@funny/shared/contracts/secret-requests';
 import type { SmtpSettingsRequest, SmtpSettingsResponse } from '@funny/shared/contracts/settings';
 import type {
@@ -451,6 +452,12 @@ export interface PersonalTokensPort {
   create(userId: string, data: CreatePersonalTokenBody): PortResult<CreatedPersonalToken>;
   /** 404 when the token is not the caller's or is already revoked. */
   revoke(userId: string, id: string): PortResult<Ok>;
+}
+
+/** The caller's thread sandboxes that exist at a provider (thread-sandboxes). */
+export interface SandboxesPort {
+  /** Newest first; failed and lost sandboxes are left out. */
+  list(userId: string): PortResult<ThreadSandboxSummary[]>;
 }
 
 /**
@@ -968,6 +975,7 @@ export interface ApiPorts {
   runners: RunnersPort;
   githubApp: GithubAppPort;
   personalTokens: PersonalTokensPort;
+  sandboxes: SandboxesPort;
   uiState: UiStatePort;
   artifacts: ArtifactsPort;
   codeTours: CodeToursPort;

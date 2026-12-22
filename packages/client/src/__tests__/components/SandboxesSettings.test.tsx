@@ -29,6 +29,7 @@ mock.module('@/lib/api', () => ({
 mock.module('@/components/ui/toast', () => ({ toast: { success: vi.fn(), error: vi.fn() } }));
 
 mock.module('@/data/runner/hooks', () => ({ useSandboxConnections: () => mocks.storeState }));
+mock.module('@/components/settings/ActiveSandboxes', () => ({ ActiveSandboxes: () => null }));
 mock.module('@/data/runner/queries', () => ({ refreshSandboxConnections: mocks.fetch }));
 
 import { SandboxesSettings } from '@/components/settings/SandboxesSettings';

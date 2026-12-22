@@ -3,6 +3,7 @@ import { DYNAMIC_MODEL_PROVIDER_IDS } from '@funny/shared/provider-manifests';
 import { useMemo } from 'react';
 
 import type { InfraConnection, ProjectSandboxSettings, SandboxProviderInfo } from '@/lib/api/infra';
+import type { ThreadSandboxSummary } from '@/lib/api/sandboxes';
 
 import { useDataQueries, useDataQuery } from '../hooks';
 import {
@@ -12,6 +13,7 @@ import {
   projectSandboxQuery,
   runnerProvidersQuery,
   sandboxConnectionsQuery,
+  sandboxesQuery,
   sandboxProvidersQuery,
   UNKNOWN_RUNNER_PROVIDERS,
   type ProviderModels,
@@ -56,6 +58,18 @@ interface SandboxConnectionsRead {
 export function useSandboxConnections(options: { enabled?: boolean } = {}): SandboxConnectionsRead {
   const { data, isFetching } = useDataQuery({ ...sandboxConnectionsQuery, ...options });
   return { connections: data ?? NO_CONNECTIONS, loading: isFetching };
+}
+
+/** What `useSandboxes` returns; `sandboxes` is undefined until a first load succeeds. */
+interface SandboxesRead {
+  sandboxes: ThreadSandboxSummary[] | undefined;
+  failed: boolean;
+}
+
+/** The user's sandboxes that exist at a provider, awake or asleep. */
+export function useSandboxes(): SandboxesRead {
+  const { data, isError } = useDataQuery(sandboxesQuery);
+  return { sandboxes: data, failed: isError };
 }
 
 /** Registered sandbox providers with their sizes. */

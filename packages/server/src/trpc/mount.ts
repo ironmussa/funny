@@ -29,6 +29,7 @@ import { createProjectRunnersPort } from './ports/project-runners.js';
 import { projectSecretsPort } from './ports/project-secrets.js';
 import { createProjectsPort } from './ports/projects.js';
 import { runnersPort } from './ports/runners.js';
+import { sandboxesPort } from './ports/sandboxes.js';
 import { secretRequestsPort } from './ports/secret-requests.js';
 import { settingsPort } from './ports/settings.js';
 import { storageCleanupPort } from './ports/storage-cleanup.js';
@@ -64,6 +65,7 @@ function serverPorts(c: Context<ServerEnv>): ApiPorts {
     runners: runnersPort,
     githubApp: createGithubAppPort(defaultGithubAppDeps(), c.req.header('origin')),
     personalTokens: personalTokensPort,
+    sandboxes: sandboxesPort,
     uiState: uiStatePort,
     artifacts: artifactsPort,
     codeTours: createCodeToursPort(

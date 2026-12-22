@@ -46,6 +46,15 @@ const AI_PROVIDER_LABELS = PROVIDER_KEY_REGISTRY.filter(
 ).map((k) => k.label);
 
 const ENTRIES = [
+  // ── Preferences › Sandboxes ───────────────────────────────────────────
+  {
+    id: 'sandboxes.active',
+    scope: 'preferences',
+    page: 'sandboxes',
+    kind: 'section',
+    title: 'Active sandboxes',
+    keywords: ['running', 'asleep', 'machines', 'sandboxes activos'],
+  },
   // ── Preferences › General ─────────────────────────────────────────────
   {
     id: 'general.default-editor',

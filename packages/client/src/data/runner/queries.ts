@@ -8,6 +8,7 @@ import {
   type ProjectSandboxSettings,
   type SandboxProviderInfo,
 } from '@/lib/api/infra';
+import { sandboxesApi, type ThreadSandboxSummary } from '@/lib/api/sandboxes';
 import {
   systemApi,
   type AcpModelEntry,
@@ -115,6 +116,15 @@ export function refreshSandboxConnections(layer: DataLayer = getDataLayer()): Pr
   void layer.queryClient.invalidateQueries({ queryKey: [PROJECT_SANDBOX_KEY] });
   return refetch(layer, sandboxConnectionsQuery);
 }
+
+/** The user's sandboxes, awake or asleep. Polled while shown: no event covers every change. */
+export const sandboxesQuery = {
+  queryKey: ['sandboxes'] as const,
+  queryFn: (): Promise<ThreadSandboxSummary[]> =>
+    unwrapResult(sandboxesApi.listSandboxes()).catch(warnAndRethrow('sandboxes')),
+  staleTime: 0,
+  refetchInterval: 15_000,
+};
 
 /** Registered sandbox providers with their sizes. */
 export const sandboxProvidersQuery = {

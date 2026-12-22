@@ -192,6 +192,14 @@ values), `packages/shared/src/project-secrets.ts` (name rules, redactor),
 `packages/runtime/src/services/agent-startup/project-secrets.ts`. Design:
 `openspec/changes/project-secrets/`.
 
+## The list of active sandboxes
+
+**Preferences > Sandboxes** lists the user's sandboxes that exist at a provider
+(`sandboxes.list` over tRPC, `services/thread-sandboxes/sandbox-list.ts`): the ones
+that are on, then the ones asleep. Failed and lost ones are left out. It reads this
+server's rows, which the reconciler keeps true to the providers, and refreshes every
+15 seconds while open. A row opens its thread.
+
 ## Trust boundaries — runners are not sandboxed
 
 A runner pointed at a remote `TEAM_SERVER_URL` effectively grants that server shell execution in the runner's `$HOME` — git operations, pre-commit hooks, agent CLI spawning, PTY shells, and access to saved GitHub tokens / provider keys. Only connect runners to central servers you trust, and prefer running each runner under a dedicated OS user, VM, or container. Runner-side required configuration:

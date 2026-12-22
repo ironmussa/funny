@@ -173,6 +173,8 @@ describe('funny_automation_trigger', () => {
       threadId: THREAD,
     });
     expect(result.isError).toBeFalsy();
-    expect(result.text).toBe('Triggered automation "Morning triage" (run run-9, thread thread-9).');
+    expect(result.text).toBe(
+      'Triggered automation "Morning triage" (run run-9, thread thread-9, link /threads?thread=thread-9).',
+    );
   });
 });

@@ -57,6 +57,7 @@ import { compilePattern } from './job-check-in.js';
 import { sendRemoteData } from './remote-data-channel.js';
 import type { RemoteDataRequest } from './remote-thread-data-client.js';
 import { isScratchThread } from './thread-context.js';
+import { threadLinkPath } from './thread-link.js';
 import { getThread } from './thread-manager.js';
 import { createAndStartThread } from './thread-service/create.js';
 
@@ -301,7 +302,7 @@ function spawnThreadToolDefinition(threadId: string, userId: string): AgentToolD
           {
             type: 'text' as const,
             text:
-              `Spawned thread "${args.title}" (id ${result.childId}) in ${result.mode} mode` +
+              `Spawned thread "${args.title}" (id ${result.childId}, link ${threadLinkPath(result.childId)}) in ${result.mode} mode` +
               ('projectName' in result && result.projectName
                 ? ` in project "${result.projectName}". `
                 : '. ') +
@@ -568,7 +569,7 @@ export function watchToolDefinitions(ctx: AgentToolContext): AgentToolDefinition
         const lines = results.map(
           (r) =>
             `• [${r.timestamp}] ${r.role}${r.author ? ` (${r.author})` : ''} in ` +
-            `"${r.threadTitle}" (thread ${r.threadId}, msg ${r.messageId})\n    ${r.snippet}`,
+            `"${r.threadTitle}" (thread ${r.threadId}, link ${threadLinkPath(r.threadId)}, msg ${r.messageId})\n    ${r.snippet}`,
         );
         return {
           content: [

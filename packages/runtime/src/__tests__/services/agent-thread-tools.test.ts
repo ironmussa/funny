@@ -73,6 +73,13 @@ describe('parseThreadRef', () => {
     expect(parseThreadRef('/scratch/s9')).toBe('s9');
     expect(parseThreadRef('  abc-2 ')).toBe('abc-2');
   });
+
+  test("takes the id out of the grid's link, relative or full", () => {
+    expect(parseThreadRef('/threads?thread=abc-3')).toBe('abc-3');
+    expect(parseThreadRef('https://funny.example/threads?left=kanban&thread=abc-4#x')).toBe(
+      'abc-4',
+    );
+  });
 });
 
 describe('funny_read_thread', () => {

@@ -7,11 +7,20 @@ import { dirname, relative } from 'node:path';
 import { badRequest, processError, type DomainError } from '@funny/shared/errors';
 import { errAsync, ResultAsync } from 'neverthrow';
 
+import {
+  graphWalkArgs,
+  isSafeRemoteName,
+  nativeGraphWalk,
+  type GraphRefSelection,
+  type GraphWalk,
+} from './graph-walk.js';
 import { getNativeGit } from './native.js';
 import { gitRead, LARGE_OUTPUT_BYTES } from './process.js';
 import { enrichRebaseEventsWithCommitPairs } from './rebase-commit-pairs.js';
 import { isSafeGitRefArg, withSafeGitRef } from './ref-guard.js';
 import { detectSquashCommit, type GitSquashInfo } from './squash-commit.js';
+
+export { isSafeRemoteName, type GraphRefSelection };
 
 // ─── Types ──────────────────────────────────────────────
 
@@ -302,8 +311,9 @@ function parseRefs(decoration: string): CommitRefs {
  * `--topo-order` produces. `--date-order` still never shows a parent before all
  * of its children, the one invariant the lane layout (`computeGraphRows`)
  * needs. When `all` is set, walks refs except internal T3 checkpoints so divergent / unmerged
- * branches appear; otherwise walks HEAD only. Bypasses the native fast-path
- * (which doesn't return parents or refs) and goes straight to `git log`.
+ * branches appear; otherwise walks HEAD only. Walked in-process by the native
+ * module when it has `getGraphLog` (same commits, order and fields), else by
+ * `git log`; always by `git log` with `boundary`, whose marks only git gives.
  */
 /**
  * Every branch and remote-tracking branch with the commit it points at; remote
@@ -332,76 +342,6 @@ export interface BranchRefTip {
   ref: string;
   /** Hash of the commit the ref points at. */
   tip: string;
-}
-
-/** A full branch / remote ref name, safe to pass as an `--exclude` pattern. */
-function isFullRefName(ref: string): boolean {
-  return /^refs\/(heads|remotes)\/[\w./-]+$/.test(ref) && !ref.includes('..');
-}
-
-/**
- * With `all`, which refs the graph walks: the local branches (and tags and
- * HEAD), the remote-tracking branches of every remote or of the named ones.
- * Absent: every ref (`--all`).
- */
-export interface GraphRefSelection {
-  local: boolean;
-  remotes: 'all' | readonly string[];
-}
-
-/** A remote name git accepts and a `--remotes=<name>` pattern cannot widen. */
-export function isSafeRemoteName(name: string): boolean {
-  return /^[A-Za-z0-9._-]+$/.test(name) && !name.startsWith('-') && !name.startsWith('.');
-}
-
-/** Which commits the graph walks: HEAD, every ref, or a focus's revisions. */
-interface GraphWalk {
-  all?: boolean;
-  /** With `all`: full ref names left out of the traversal. */
-  excludeRefs?: readonly string[];
-  /** With `all`: the refs to walk instead of every ref. */
-  refs?: GraphRefSelection;
-  /** Revisions to walk instead of HEAD or `--all`. Overrides `all`. */
-  revisions?: readonly string[];
-}
-
-/**
- * The trailing `git log` arguments of a graph walk. Checkpoint refs are excluded
- * before traversal so they neither create graph lanes nor consume pagination
- * slots; commits reachable from normal branches remain. `refs/funny/*` holds
- * funny's own snapshots (rewind checkpoints, undo snapshots): parentless commits
- * that would show up as unconnected nodes.
- */
-function graphWalkArgs({
-  all = false,
-  excludeRefs = [],
-  revisions = [],
-  refs,
-}: GraphWalk): string[] {
-  if (revisions.length > 0) return [...revisions, '--'];
-  if (!all) return [];
-  const excludes = excludeRefs.filter(isFullRefName).map((ref) => `--exclude=${ref}`);
-  if (!refs || (refs.local && refs.remotes === 'all')) {
-    return ['--exclude=refs/t3/*', '--exclude=refs/funny/*', ...excludes, '--all'];
-  }
-  return selectedRefArgs(refs, excludes);
-}
-
-/**
- * The walk of a ref selection. git clears `--exclude` after each ref option,
- * so the exclusions are repeated before every one. Nothing selected walks HEAD.
- */
-function selectedRefArgs(refs: GraphRefSelection, excludes: readonly string[]): string[] {
-  const args: string[] = [];
-  if (refs.local) args.push(...excludes, '--branches', ...excludes, '--tags', 'HEAD');
-  if (refs.remotes === 'all') {
-    args.push(...excludes, '--remotes');
-  } else {
-    for (const name of refs.remotes.filter(isSafeRemoteName)) {
-      args.push(...excludes, `--remotes=${name}`);
-    }
-  }
-  return args.length > 0 ? args : ['HEAD'];
 }
 
 /** An author of the commits a graph walk reaches. */
@@ -446,6 +386,53 @@ export function getGraphAuthors(
     })(),
     (error) => processError(String(error), 1, ''),
   );
+}
+
+/** The fields of one graph commit, from `git log` or the native walk. */
+interface RawGraphCommit {
+  /** A `--boundary` commit: its parents are the hidden base, so they are dropped. */
+  boundary: boolean;
+  hash: string;
+  shortHash: string;
+  author: string;
+  authorEmail: string;
+  authoredAtSeconds: number;
+  committer: string;
+  committerEmail: string;
+  committedAt: string;
+  parentHashes: string[];
+  /** `%D` with `--decorate=full`. */
+  decoration: string;
+  message: string;
+  body: string;
+}
+
+function graphLogEntry(raw: RawGraphCommit): GitGraphLogEntry {
+  const { refs, headBranch } = parseRefs(raw.decoration);
+  const squash = detectSquashCommit({
+    message: raw.message,
+    body: raw.body,
+    committerEmail: raw.committerEmail,
+    parentHashes: raw.parentHashes,
+  });
+  return {
+    hash: raw.hash,
+    shortHash: raw.shortHash,
+    author: raw.author,
+    authorEmail: raw.authorEmail,
+    authoredAt: raw.authoredAtSeconds * 1000,
+    committer: raw.committer,
+    committerEmail: raw.committerEmail,
+    committedAt: raw.committedAt,
+    message: raw.message,
+    body: raw.body.trim(),
+    // A boundary ends the line: what is under it is the hidden base.
+    parentHashes: raw.boundary ? [] : raw.parentHashes,
+    refs,
+    headBranch,
+    ...(squash ? { squash } : null),
+    ...(raw.boundary ? { boundary: true as const } : null),
+  };
 }
 
 export function getGraphLog(
@@ -503,8 +490,24 @@ export function getGraphLog(
   if (skip > 0) args.push(`--skip=${skip}`);
   if (withBoundary) args.push('--boundary');
   args.push(...graphWalkArgs({ all, excludeRefs, revisions, refs }));
+  // `--boundary` marks only git gives: the native walk has no boundary commits.
+  const native = withBoundary ? undefined : getNativeGit()?.getGraphLog;
   return ResultAsync.fromPromise(
     (async () => {
+      if (native) {
+        const options = { limit, skip, ...nativeGraphWalk({ all, excludeRefs, revisions, refs }) };
+        const entries = await native(cwd, options).catch(() => null);
+        if (entries) {
+          return entries.map((entry) =>
+            graphLogEntry({
+              ...entry,
+              authoredAtSeconds: entry.authoredAt,
+              message: entry.subject,
+              boundary: false,
+            }),
+          );
+        }
+      }
       const result = await gitRead(args, { cwd, reject: false });
       // Empty repo (no commits yet) returns exit code 128 — treat as empty log
       if (result.exitCode !== 0 || !result.stdout.trim()) return [];
@@ -528,33 +531,21 @@ export function getGraphLog(
             message,
             body = '',
           ] = record.split(FIELD_SEP);
-          const { refs: refNames, headBranch } = parseRefs(refs);
-          const allParents = parents.trim().split(' ').filter(Boolean);
-          // A boundary ends the line: what is under it is the hidden base.
-          const parentHashes = mark === '-' ? [] : allParents;
-          const squash = detectSquashCommit({
-            message,
-            body,
-            committerEmail,
-            parentHashes: allParents,
-          });
-          return {
+          return graphLogEntry({
+            boundary: mark === '-',
             hash,
             shortHash,
             author,
             authorEmail,
-            authoredAt: Number(authoredAt) * 1000,
+            authoredAtSeconds: Number(authoredAt),
             committer,
             committerEmail,
             committedAt,
+            parentHashes: parents.trim().split(' ').filter(Boolean),
+            decoration: refs,
             message,
-            body: body.trim(),
-            parentHashes,
-            refs: refNames,
-            headBranch,
-            ...(squash ? { squash } : null),
-            ...(mark === '-' ? { boundary: true as const } : null),
-          };
+            body,
+          });
         });
       if (!withBoundary) return entries;
       const walked = entries.filter((entry) => !entry.boundary);

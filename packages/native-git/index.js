@@ -790,6 +790,7 @@ module.exports.getCurrentBranch = nativeBinding.getCurrentBranch;
 module.exports.getDefaultBranch = nativeBinding.getDefaultBranch;
 module.exports.getDiffSummary = nativeBinding.getDiffSummary;
 module.exports.getFullContextFileDiff = nativeBinding.getFullContextFileDiff;
+module.exports.getGraphLog = nativeBinding.getGraphLog;
 module.exports.getLog = nativeBinding.getLog;
 module.exports.getRefFingerprint = nativeBinding.getRefFingerprint;
 module.exports.getRemoteUrl = nativeBinding.getRemoteUrl;

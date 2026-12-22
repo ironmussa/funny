@@ -23,6 +23,35 @@ export interface NativeGitStatusSummary {
   linesDeleted: number;
 }
 
+/** The walk of the native graph log; see `nativeGraphWalk` in log.ts. */
+export interface NativeGraphLogOptions {
+  limit: number;
+  skip: number;
+  revisions: string[];
+  refPrefixes: string[];
+  excludeRefs: string[];
+  includeHead: boolean;
+  worktreeHeads: boolean;
+}
+
+/** One commit of the native graph log, with git's `%`-placeholders' values. */
+export interface NativeGraphLogEntry {
+  hash: string;
+  shortHash: string;
+  author: string;
+  authorEmail: string;
+  /** Seconds since the epoch. */
+  authoredAt: number;
+  committer: string;
+  committerEmail: string;
+  committedAt: string;
+  parentHashes: string[];
+  /** `%D` with `--decorate=full`. */
+  decoration: string;
+  subject: string;
+  body: string;
+}
+
 /** What may have changed in a checkout, from gitoxide's repository monitor. */
 export interface NativeRepositoryChange {
   references: boolean;
@@ -154,6 +183,8 @@ interface NativeGitModule {
   listBranches(cwd: string): Promise<string[]>;
   getDefaultBranch(cwd: string): Promise<string | null>;
   getLog(cwd: string, limit?: number | null): Promise<NativeGitLogEntry[]>;
+  /** Absent in a binary built before it existed. */
+  getGraphLog?(cwd: string, options: NativeGraphLogOptions): Promise<NativeGraphLogEntry[]>;
   getCommitBody(cwd: string, hash: string): Promise<string>;
   getRemoteUrl(cwd: string): Promise<string | null>;
   listBranchesDetailed(cwd: string): Promise<NativeBranchDetailedInfo[]>;
@@ -238,6 +269,8 @@ export interface PooledNativeGitModule {
   listBranches(cwd: string): Promise<string[]>;
   getDefaultBranch(cwd: string): Promise<string | null>;
   getLog(cwd: string, limit?: number | null): Promise<NativeGitLogEntry[]>;
+  /** Absent in a binary built before it existed. */
+  getGraphLog?(cwd: string, options: NativeGraphLogOptions): Promise<NativeGraphLogEntry[]>;
   getCommitBody(cwd: string, hash: string): Promise<string>;
   getRemoteUrl(cwd: string): Promise<string | null>;
   listBranchesDetailed(cwd: string): Promise<NativeBranchDetailedInfo[]>;
@@ -303,6 +336,10 @@ function createPooledModule(mod: NativeGitModule): PooledNativeGitModule {
     listBranches: (...args) => lightPool(() => mod.listBranches(...args)),
     getDefaultBranch: (...args) => lightPool(() => mod.getDefaultBranch(...args)),
     getLog: (...args) => lightPool(() => mod.getLog(...args)),
+    // Walks the whole visible history to sort it, like `git log --date-order`.
+    getGraphLog: mod.getGraphLog
+      ? (...args) => heavyPool(() => mod.getGraphLog!(...args))
+      : undefined,
     getCommitBody: (...args) => lightPool(() => mod.getCommitBody(...args)),
     getRemoteUrl: (...args) => lightPool(() => mod.getRemoteUrl(...args)),
     listBranchesDetailed: (...args) => lightPool(() => mod.listBranchesDetailed(...args)),

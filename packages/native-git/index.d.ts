@@ -376,3 +376,47 @@ export declare function monitorRepository(
 
 /** How many monitors are running, for tests and gauges. */
 export declare function monitoredRepositoryCount(): number;
+
+export interface GraphLogOptions {
+  limit: number;
+  skip: number;
+  /** Revisions to walk instead of refs: names, hashes and `^<rev>` exclusions. */
+  revisions: Array<string>;
+  /** Walk the refs whose full name starts with one of these (`refs/` for every ref). */
+  refPrefixes: Array<string>;
+  /** Refs left out of `refPrefixes`: a full name, or `<prefix>/*` for every ref under it. */
+  excludeRefs: Array<string>;
+  /** Also walk `HEAD`. */
+  includeHead: boolean;
+  /** Also walk the `HEAD` of every other worktree, as `git log --all` does. */
+  worktreeHeads: boolean;
+}
+
+export interface GraphLogEntry {
+  hash: string;
+  shortHash: string;
+  author: string;
+  authorEmail: string;
+  /** Author time in seconds since the epoch (`%at`). */
+  authoredAt: number;
+  committer: string;
+  committerEmail: string;
+  /** Committer time in strict ISO 8601 with its offset (`%cI`). */
+  committedAt: string;
+  parentHashes: Array<string>;
+  /** The decorations as `%D` prints them with `--decorate=full`. */
+  decoration: string;
+  /** `%s`: the first paragraph, its lines joined with spaces. */
+  subject: string;
+  /** `%b`: what follows the subject paragraph. */
+  body: string;
+}
+
+/**
+ * The commit graph's log in-process: what `git log --date-order
+ * --decorate=full` gives, without `--boundary`.
+ */
+export declare function getGraphLog(
+  cwd: string,
+  options: GraphLogOptions,
+): Promise<Array<GraphLogEntry>>;

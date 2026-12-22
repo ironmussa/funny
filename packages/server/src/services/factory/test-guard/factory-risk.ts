@@ -31,13 +31,21 @@ export const MAX_LOW_RISK_LINES = DEFAULT_MAX_LOW_RISK_LINES;
 
 /**
  * Paths that make any change high risk, whatever the factory configures: CI
- * and repository settings, the factory's own configuration, database
- * migrations, and authentication code.
+ * and repository settings, the factory's own configuration, the files whose
+ * commands run on the machine of whoever works on the repository next (git
+ * hooks, an agent's hooks and MCP servers), database migrations, and
+ * authentication code.
  */
 const DEFAULT_SENSITIVE_PATHS = [
   '.github/**',
   '.funny/**',
   '.funny.json',
+  '.husky/**',
+  '**/{.,}lefthook{-local,}.{yml,yaml,toml,json}',
+  '**/.claude/settings*.json',
+  '**/.claude/hooks/**',
+  '**/.codex/**',
+  '**/.mcp.json',
   '**/migrations/**',
   '**/migrate.ts',
   '**/auth/**',

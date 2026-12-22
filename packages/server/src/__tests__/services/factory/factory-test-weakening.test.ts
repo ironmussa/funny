@@ -442,6 +442,18 @@ describe('classifyRisk', () => {
     });
   });
 
+  test.each([
+    '.husky/pre-commit',
+    'lefthook.yml',
+    'packages/app/.lefthook-local.yaml',
+    '.claude/settings.json',
+    '.claude/hooks/check.sh',
+    '.codex/config.toml',
+    '.mcp.json',
+  ])('%s, whose commands run on the next machine, is high', (path) => {
+    expect(risk([file(path, ['+x'])]).level).toBe('high');
+  });
+
   test('a file moved out of a sensitive path still counts', () => {
     const moved = file('src/session.ts', [], {
       status: 'renamed',

@@ -50,7 +50,6 @@ import { buildChildEnv } from '@funny/shared/lib/child-env';
 import { DEFAULT_MODEL, DEFAULT_PERMISSION_MODE, DEFAULT_PROVIDER } from '@funny/shared/models';
 import { nanoid } from 'nanoid';
 
-import { DATA_DIR } from '../lib/data-dir.js';
 import { log } from '../lib/logger.js';
 import { metric, recordHistogram } from '../lib/telemetry.js';
 import { isAgentRunning, startAgent } from './agent-runner-control.js';
@@ -67,6 +66,7 @@ import {
   observe,
   renderCheckIn,
 } from './job-check-in.js';
+import { jobDir, localJob, recordJobPid } from './job-files.js';
 import { buildLogTail } from './job-log-tail.js';
 import { getServices } from './service-registry.js';
 import { shutdownManager, ShutdownPhase } from './shutdown-manager.js';
@@ -107,10 +107,6 @@ let scanner: ReturnType<typeof setTimeout> | null = null;
 let started = false;
 let scanning = false;
 let scanRequested = false;
-
-function jobDir(id: string): string {
-  return join(DATA_DIR, 'jobs', id);
-}
 
 function emit(
   userId: string,
@@ -248,6 +244,7 @@ export async function spawnJob(args: SpawnArgs): Promise<Job> {
   });
   child.unref();
   const pid = child.pid ?? null;
+  recordJobPid(id, pid);
 
   const now = new Date().toISOString();
   const job: Job = {
@@ -326,7 +323,8 @@ async function scanOnce(): Promise<void> {
   try {
     const running = await getServices().jobs.listRunningJobs();
     forgetWatchesExcept(running);
-    for (const job of running) {
+    for (const listed of running) {
+      const job = localJob(listed);
       if (isAgentTaskJob(job)) {
         await settleAgentTaskJob(job);
         continue;
@@ -806,7 +804,7 @@ export async function cancelJob(
   // A finished job keeps its outcome, and its pid may belong to another process by now.
   if (job.status !== 'running') return job.status;
   if (isAgentTaskJob(job)) await stopAgentTask(job);
-  else if (job.pid != null) signalJob(job.pid);
+  else signalLocalJob(job);
   watches.delete(jobId);
   const applied = await getServices().jobs.updateJob(jobId, { status: 'cancelled' });
   if (!applied) {
@@ -825,6 +823,12 @@ export async function cancelJob(
     await settleAfter(job.threadId, 'command-gone');
   }
   return 'cancelled';
+}
+
+/** Signals a job this runner started and that has not recorded its end (its pid could be reused). */
+function signalLocalJob(job: Job): void {
+  const local = localJob(job);
+  if (local.pid !== null && deriveStatus(local).status === 'running') signalJob(local.pid);
 }
 
 /** `settleHeldThread` for a caller whose own result must not depend on it. */
@@ -928,19 +932,20 @@ export async function readJobLog(
   const job = await getServices().jobs.getJob(jobId);
   if (!job || job.userId !== userId) return null;
 
+  const { logPath } = localJob(job);
   const safeOffset = Number.isFinite(offset) ? Math.max(0, Math.floor(offset)) : 0;
   let size = 0;
   let output = '';
   let nextOffset = safeOffset;
 
   try {
-    const stats = await stat(job.logPath);
+    const stats = await stat(logPath);
     size = stats.size;
     const readOffset = Math.min(safeOffset, size);
     const bytesToRead = Math.min(MAX_LOG_READ_BYTES, size - readOffset);
 
     if (bytesToRead > 0) {
-      const handle = await open(job.logPath, 'r');
+      const handle = await open(logPath, 'r');
       try {
         const buffer = Buffer.alloc(bytesToRead);
         const { bytesRead } = await handle.read(buffer, 0, bytesToRead, readOffset);

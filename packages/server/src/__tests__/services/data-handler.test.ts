@@ -1996,6 +1996,18 @@ describe('data-handler handleDataMessageWithAck', () => {
       expect(allJobs().map((j) => j.userId)).toEqual(['user-1']);
     });
 
+    test('job_update cannot set the pid of every process', async () => {
+      await handleDataMessageWithAck('runner-1', 'user-1', {
+        type: 'data:job_insert',
+        payload: { threadId: 't1', row: jobRow() },
+      });
+      await handleDataMessageWithAck('runner-1', 'user-1', {
+        type: 'data:job_update',
+        payload: { id: 'j-1', patch: { pid: 1 } },
+      });
+      expect(allJobs()[0]?.pid).toBe(4242);
+    });
+
     test('job_update cannot change logPath, exitPath, userId or threadId', async () => {
       await handleDataMessageWithAck('runner-1', 'user-1', {
         type: 'data:job_insert',

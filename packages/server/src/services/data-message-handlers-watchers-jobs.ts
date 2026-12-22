@@ -9,6 +9,7 @@
  * guards apply: callers run the ownership and project-scope checks first.
  */
 
+import { isJobPid } from '@funny/shared/job-kinds';
 import type { JobPatch, WatcherPatch } from '@funny/shared/repositories';
 import { z } from 'zod';
 
@@ -17,7 +18,6 @@ import { isNumber, isString } from '../lib/value-guards.js';
 import type { DataOperationHandlers } from './data-message-handler-types.js';
 
 type WatcherRow = Parameters<ReturnType<typeof repos.watchers>['insert']>[0];
-type JobRow = Parameters<ReturnType<typeof repos.jobs>['insert']>[0];
 
 // ── Watcher / job patch allow-lists ──────────────────────────────
 
@@ -36,6 +36,7 @@ function copyIf<K extends string, T>(
 }
 const isNum = (v: unknown): v is number => isNumber(v) && Number.isFinite(v);
 const isNumOrNull = (v: unknown): v is number | null => v === null || isNum(v);
+const isPidOrNull = (v: unknown): v is number | null => v === null || (isNum(v) && isJobPid(v));
 const isStr = (v: unknown): v is string => isString(v);
 /** A job's kind changes one way only: a command becomes a service (the user stopped waiting). */
 const isServiceKind = (v: unknown): v is 'service' => v === 'service';
@@ -70,12 +71,12 @@ function pickWatcherPatch(patch: RunnerPatch): WatcherPatch {
  */
 function pickJobPatch(patch: RunnerPatch): JobPatch {
   const out: Partial<Record<keyof JobPatch, string | number | null>> = {};
-  copyIf(out, patch, 'pid', isNumOrNull);
+  copyIf(out, patch, 'pid', isPidOrNull);
   copyIf(out, patch, 'status', isStr);
   copyIf(out, patch, 'exitCode', isNumOrNull);
   copyIf(out, patch, 'kind', isServiceKind);
   copyIf(out, patch, 'updatedAt', isStr);
-  // SAFETY: `pid` / `exitCode` passed `isNumOrNull`; `status` is any string the
+  // SAFETY: `pid` passed `isPidOrNull` and `exitCode` `isNumOrNull`; `status` is any string the
   // runner sent, stored unchecked as it always was.
   return out as JobPatch;
 }
@@ -146,10 +147,15 @@ export const WATCHER_JOB_DATA_HANDLERS = {
 
   // ── Agent jobs ───────────────────────────────────────────────
   'data:job_insert': async ({ ownerId, input }) => {
-    // SAFETY: the runner's job row, stored as sent as it always was: the input
-    // check says it is a JSON record, and its fields are not described yet.
-    const row = { ...input.payload.row, userId: ownerId } as JobRow;
-    await repos.jobs().insert(row);
+    const { row } = input.payload;
+    await repos.jobs().insert({
+      ...row,
+      userId: ownerId,
+      cwd: row.cwd ?? null,
+      label: row.label ?? null,
+      pid: row.pid ?? null,
+      exitCode: null,
+    });
     return { type: 'data:job_insert_response', ok: true };
   },
   'data:job_get': async ({ input }) => {

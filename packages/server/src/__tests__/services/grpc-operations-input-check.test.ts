@@ -152,6 +152,32 @@ describe('a malformed data operation is refused before anything runs', () => {
     expect(stream.executed).toEqual([]);
   });
 
+  test.each<[string, JsonObject]>([
+    ['a path as its id', { id: '../../.ssh' }],
+    ['the pid of every process', { pid: 1 }],
+    ["the server's own group as pid", { pid: 0 }],
+    ['a negative pid', { pid: -4242 }],
+    ['an ended status', { status: 'exited' }],
+    ['a kind that does not exist', { kind: 'root' }],
+  ])('a job row with %s is refused', async (_name, forged) => {
+    const row: JsonObject = {
+      id: 'j1',
+      threadId: 't1',
+      command: 'true',
+      pid: 4242,
+      logPath: '/jobs/j1/log',
+      exitPath: '/jobs/j1/exit',
+      status: 'running',
+      startedAt: '2026-12-01T00:00:00.000Z',
+      updatedAt: '2026-12-01T00:00:00.000Z',
+    };
+    const stream = openStream();
+    const insert = (job: JsonObject) => stream.send('jobInsert', { threadId: 't1', job });
+    expect((await insert({ ...row, ...forged })).failure?.code).toBe(FailureCode.INVALID_ARGUMENT);
+    expect(stream.executed).toEqual([]);
+    expect((await insert(row)).failure).toBeUndefined();
+  });
+
   test('an empty required identifier is refused like a missing one', async () => {
     const stream = openStream();
     const refused = await stream.send('deleteThread', { threadId: '' });

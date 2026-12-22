@@ -9,16 +9,7 @@ import {
   vi,
   mock,
 } from 'bun:test';
-import {
-  existsSync,
-  mkdirSync,
-  mkdtempSync,
-  readFileSync,
-  readdirSync,
-  rmSync,
-  writeFileSync,
-} from 'fs';
-import { tmpdir } from 'os';
+import { existsSync, mkdirSync, readFileSync, readdirSync, rmSync, writeFileSync } from 'fs';
 import { join } from 'path';
 
 import { internal, type DomainError } from '@funny/shared/errors';
@@ -41,7 +32,7 @@ const { fakeJobs, fakeThreads, agentState, startAgentMock } = (() => ({
     })),
   },
   fakeJobs: {
-    listRunningJobs: vi.fn<() => Promise<Array<{ pid: number; exitPath: string }>>>(async () => []),
+    listRunningJobs: vi.fn<() => Promise<Array<{ id: string; pid: number }>>>(async () => []),
     getJob: vi.fn<(id: string) => Promise<Record<string, unknown> | undefined>>(),
     updateJob: vi.fn<(id: string, patch: Record<string, unknown>) => Promise<boolean>>(),
   },
@@ -66,6 +57,7 @@ mock.module('../../services/shutdown-manager.js', () => ({
   ShutdownPhase: { SERVICES: 'services' },
 }));
 
+import { DATA_DIR } from '../../lib/data-dir.js';
 import {
   cancelJob,
   cancelThreadJobs,
@@ -75,6 +67,7 @@ import {
   jobShell,
   jobWrapper,
   registerHeldRunPort,
+  readJobLog,
   releaseJob,
   settleHeldThread,
   startAgentJobs,
@@ -82,11 +75,14 @@ import {
   stopThreadJob,
   threadHasHoldingJob,
 } from '../../services/agent-job-manager.js';
+import { recordJobPid, recordTaskOutputFile } from '../../services/job-files.js';
 import { threadEventBus } from '../../services/thread-event-bus.js';
 
 let dir: string;
 beforeAll(() => {
-  dir = mkdtempSync(join(tmpdir(), 'funny-job-test-'));
+  // Where the manager keeps its jobs' files: a job's paths are derived, never read from its row.
+  dir = join(DATA_DIR, 'jobs');
+  mkdirSync(dir, { recursive: true });
 });
 afterAll(() => {
   rmSync(dir, { recursive: true, force: true });
@@ -230,9 +226,8 @@ describe('job scanner lifecycle', () => {
 
   test('continues polling while a job is running', async () => {
     vi.useFakeTimers();
-    fakeJobs.listRunningJobs.mockResolvedValue([
-      { pid: process.pid, exitPath: join(dir, 'still-running') },
-    ]);
+    mkdirSync(join(dir, 'still-running'));
+    fakeJobs.listRunningJobs.mockResolvedValue([{ id: 'still-running', pid: process.pid }]);
 
     startAgentJobs();
     await flushMicrotasks();
@@ -246,7 +241,8 @@ describe('job scanner lifecycle', () => {
 describe('job completion during an open turn', () => {
   /** A job of thread-1 whose command already ended with exit 0. */
   function endedJob(id: string) {
-    const exitPath = join(dir, `exit-${id}`);
+    mkdirSync(join(dir, id), { recursive: true });
+    const exitPath = join(dir, id, 'exit');
     writeFileSync(exitPath, 'EXIT=0\n');
     return {
       id,
@@ -255,7 +251,7 @@ describe('job completion during an open turn', () => {
       command: 'sleep 40',
       label: null,
       pid: 1,
-      logPath: join(dir, 'no-log'),
+      logPath: join(dir, id, 'log'),
       exitPath,
       status: 'running',
     };
@@ -378,8 +374,9 @@ describe('job completion during an open turn', () => {
 
   test("the card shows the job's own output, the agent the whole completion", async () => {
     vi.useFakeTimers();
-    const exitPath = join(dir, 'exit-card-output');
-    const logPath = join(dir, 'card-output.log');
+    mkdirSync(join(dir, 'job-2'));
+    const exitPath = join(dir, 'job-2', 'exit');
+    const logPath = join(dir, 'job-2', 'log');
     writeFileSync(exitPath, 'EXIT=0\n');
     writeFileSync(logPath, 'build PASSED (exit 0, 1.0s)\n');
     const job = {
@@ -605,6 +602,92 @@ describe('a running job reports to its agent', () => {
   });
 });
 
+describe('a job row this runner did not write', () => {
+  /** Every path and the pid chosen by whoever wrote the row, as a sandbox could. */
+  function foreignJob(id: string) {
+    const secret = join(dir, '..', 'id_ed25519');
+    writeFileSync(secret, 'PRIVATE KEY\nEXIT=0\n');
+    return {
+      id,
+      threadId: 'thread-1',
+      userId: 'u1',
+      command: 'true',
+      label: null,
+      pid: process.pid,
+      logPath: secret,
+      exitPath: secret,
+      status: 'running',
+    };
+  }
+
+  test('its paths are not read: neither the exit code nor the output', async () => {
+    vi.useFakeTimers();
+    const job = foreignJob('foreign');
+    fakeJobs.listRunningJobs.mockResolvedValueOnce([job]);
+    fakeJobs.updateJob.mockResolvedValue(true);
+    fakeThreads.updateToolCallOutput.mockClear();
+
+    startAgentJobs();
+    await flushMicrotasks();
+
+    expect(fakeJobs.updateJob).toHaveBeenCalledWith('foreign', {
+      status: 'killed',
+      exitCode: null,
+    });
+    expect(fakeThreads.updateToolCallOutput).toHaveBeenCalledWith('tc-1', '(no output captured)');
+    expect(JSON.stringify(startAgentMock.mock.calls)).not.toContain('PRIVATE KEY');
+  });
+
+  test('its log is empty, a path in its id included', async () => {
+    for (const id of ['foreign', '../../etc', '..']) {
+      fakeJobs.getJob.mockResolvedValue(foreignJob(id));
+      expect(await readJobLog(id, 'u1')).toMatchObject({ output: '', size: 0 });
+    }
+  });
+
+  test('an agent task reads the file recorded here, not the one in its row', async () => {
+    const task = { ...foreignJob('task-1'), kind: 'agent_task', pid: null };
+    fakeJobs.getJob.mockResolvedValue(task);
+    expect((await readJobLog('task-1', 'u1'))?.output).toBe('');
+
+    const output = join(dir, '..', 'b1.output');
+    writeFileSync(output, 'suite passed\n');
+    recordTaskOutputFile('task-1', output);
+    expect((await readJobLog('task-1', 'u1'))?.output).toBe('suite passed\n');
+  });
+
+  test('cancelling it signals no process', async () => {
+    const kill = vi.spyOn(process, 'kill').mockImplementation(() => true);
+    fakeJobs.getJob.mockResolvedValue(foreignJob('foreign'));
+    fakeJobs.updateJob.mockResolvedValue(true);
+    expect(await cancelJob('foreign', 'u1')).toBe('cancelled');
+    expect(kill).not.toHaveBeenCalled();
+    kill.mockRestore();
+  });
+
+  test('cancelling a job started here signals the recorded process, whatever its row says', async () => {
+    const signals: unknown[][] = [];
+    const kill = vi.spyOn(process, 'kill').mockImplementation((...args) => {
+      signals.push(args);
+      return true;
+    });
+    mkdirSync(join(dir, 'mine'));
+    recordJobPid('mine', 777_777);
+    fakeJobs.getJob.mockResolvedValue(foreignJob('mine'));
+    fakeJobs.updateJob.mockResolvedValue(true);
+
+    await cancelJob('mine', 'u1');
+    expect(signals).toContainEqual([-777_777, 'SIGTERM']);
+
+    // Ended since: the pid may belong to another process by now.
+    signals.length = 0;
+    writeFileSync(join(dir, 'mine', 'exit'), 'EXIT=0\n');
+    await cancelJob('mine', 'u1');
+    expect(signals).toEqual([]);
+    kill.mockRestore();
+  });
+});
+
 describe('stopThreadJob', () => {
   test("refuses a job of another thread, even the same user's", async () => {
     fakeJobs.getJob.mockResolvedValue({
@@ -688,9 +771,11 @@ describe('a command that stops holding its thread', () => {
   });
   const job = { id: 'j1', userId: 'u1', threadId: 't1', pid: null, status: 'running' };
   const endedJob = (name: string) => {
-    const exitPath = join(dir, name);
+    const exitPath = join(dir, name, 'exit');
+    mkdirSync(join(dir, name));
     writeFileSync(exitPath, 'EXIT=0\n');
-    return { ...job, command: 'sleep 1', label: 'x', pid: 1, logPath: join(dir, 'none'), exitPath };
+    const logPath = join(dir, name, 'log');
+    return { ...job, id: name, command: 'sleep 1', label: 'x', pid: 1, logPath, exitPath };
   };
 
   test('the only command cancelled, with no turn open: the held thread ends', async () => {

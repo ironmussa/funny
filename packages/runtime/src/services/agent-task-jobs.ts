@@ -28,6 +28,7 @@ import { nanoid } from 'nanoid';
 
 import { log } from '../lib/logger.js';
 import { stopAgentBackgroundTask } from './agent-runner-control.js';
+import { recordTaskOutputFile } from './job-files.js';
 import { getServices } from './service-registry.js';
 import { wsBroker } from './ws-broker.js';
 
@@ -96,7 +97,7 @@ export async function recordAgentTaskStarted(
     cwd: null,
     label: msg.description,
     pid: null,
-    // No file yet reads as no output (`readJobLog`).
+    // Shown only: the log is read from the file recorded below (`job-files.ts`).
     logPath: msg.outputFile ?? '',
     exitPath: '',
     kind: 'agent_task',
@@ -105,6 +106,7 @@ export async function recordAgentTaskStarted(
     startedAt: now,
     updatedAt: now,
   };
+  if (msg.outputFile) recordTaskOutputFile(job.id, msg.outputFile);
   tracked.set(job.id, { threadId, userId, taskId: msg.taskId, job });
   await getServices().jobs.insertJob(job);
   emit(job);

@@ -7,7 +7,7 @@
  * The project a caller may start a sandbox thread on. Starting a thread needs
  * `steer` on the project — the same capability as any other thread start —
  * decided by `decideProjectAccess` with the server's role resolver, so a viewer
- * (an org share, or the viewer row `setMemberLocalPath` writes) is refused.
+ * (an org share, say) is refused.
  */
 import { eq } from 'drizzle-orm';
 

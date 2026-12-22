@@ -31,6 +31,8 @@ nodes:
 // SAFETY: the merge-only flow calls only the methods below; the rest of the port is never reached.
 const github: FactoryGithubPort = {
   defaultBranch: () => okAsync('main'),
+  defaultBranchHead: () => okAsync({ sha: 'base-1', branch: 'main' }),
+  readFileAt: () => okAsync(null),
   branchAhead: () => okAsync(true),
   commentOnIssue: () => okAsync(undefined),
   closeIssue: () => okAsync(undefined),

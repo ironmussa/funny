@@ -84,7 +84,7 @@ export function createApprovalMoves(
     const risk = change?.sha === sha ? { ...change.risk, headSha: sha } : null;
     if (risk?.level !== 'high') return { risk, approvedSha: null, refusal: '' };
     if (await approvals.approved(sha)) return { risk, approvedSha: sha, refusal: '' };
-    const refusal = await approvalNotMoved(sha, risk.keys);
+    const refusal = await approvalNotMoved(sha, risk);
     return { risk, approvedSha: refusal === null ? sha : null, refusal: refusal ?? '' };
   }
 
@@ -100,7 +100,7 @@ export function createApprovalMoves(
    */
   async function approvalNotMoved(
     sha: string,
-    riskKeys: readonly string[] | undefined,
+    risk: Pick<FactoryRisk, 'keys' | 'paths'>,
   ): Promise<string | null> {
     const approval = await approvals.current();
     if (!approval || approval.sha === sha) return '';
@@ -112,7 +112,9 @@ export function createApprovalMoves(
       delta: await changeSince(approved, sha),
       maxAdjustLines: gates.policy.approvalAdjustMaxLines,
       approvedRiskKeys: approval.riskKeys,
-      riskKeys,
+      riskKeys: risk.keys,
+      approvedPaths: approval.paths,
+      paths: risk.paths,
     };
     const coverage = approvalCovers(input);
     const reason = coverage.covers ? await moveApproval(approval, sha, coverage) : coverage.reason;

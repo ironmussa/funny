@@ -171,7 +171,11 @@ function reloadOnce(reason: string): void {
  * set when stores outside the entry module may already have read the old
  * values: the page then reloads once if anything changed.
  */
-function hydrate(server: UiStateEntries, late: boolean): void {
+function hydrate(
+  server: UiStateEntries,
+  late: boolean,
+  whenAuthenticated: (callback: () => void) => void,
+): void {
   if (stopped) return;
   const writes = hydrationWrites(readSyncedEntries(localStorage), server);
   const changed = Object.keys(writes).length;
@@ -184,7 +188,9 @@ function hydrate(server: UiStateEntries, late: boolean): void {
     attributes: { changed: changed > 0 ? 'true' : 'false', late: late ? 'true' : 'false' },
   });
   confirmed = { ...server };
-  startUploading();
+  // Not before the session check: this browser may still hold the state of
+  // another account, which must not be uploaded to this one.
+  whenAuthenticated(startUploading);
   if (changed === 0) return;
   rereadStoredUIState();
   rereadExpandedProjects();
@@ -257,7 +263,7 @@ function onVisibilityChange(): void {
 }
 
 function startUploading(): void {
-  if (timer !== null) return;
+  if (timer !== null || stopped) return;
   timer = setInterval(upload, SYNC_INTERVAL_MS);
   document.addEventListener('visibilitychange', onVisibilityChange);
   window.addEventListener('pagehide', flushOnExit);
@@ -276,14 +282,14 @@ export function startUiStateSync(deps: {
     : requestStoredState();
   const boot = request.then((server) => {
     if (server) {
-      hydrate(server, bootSettled);
+      hydrate(server, bootSettled, deps.whenAuthenticated);
       return;
     }
     // Not signed in (or the server did not answer): try again after the login.
     deps.whenAuthenticated(() => {
       if (confirmed || stopped) return;
       void uiStateApi.getUiState().match(
-        (response) => hydrate(response.entries, true),
+        (response) => hydrate(response.entries, true, deps.whenAuthenticated),
         (error) => log.warn('could not load the interface state', { error: error.message }),
       );
     });
@@ -317,7 +323,7 @@ export async function finishUiStateSync(): Promise<void> {
 }
 
 /** Stop uploading: what the browser clears next stays on the server. */
-function stopUiStateSync(): void {
+export function stopUiStateSync(): void {
   stopped = true;
   confirmed = null;
   if (timer !== null) clearInterval(timer);

@@ -124,7 +124,7 @@ function HighlightedCode({ code, language }: { code: string; language: string })
   if (html) {
     return (
       <code
-        className="hljs block overflow-x-auto font-mono text-[length:var(--code-font-size)] leading-relaxed"
+        className="hljs block font-mono text-[length:var(--code-font-size)] leading-relaxed"
         dangerouslySetInnerHTML={{ __html: html }}
       />
     );
@@ -132,9 +132,7 @@ function HighlightedCode({ code, language }: { code: string; language: string })
 
   return (
     <code
-      className={cn(
-        'block bg-muted p-2 rounded text-[length:var(--code-font-size)] font-mono overflow-x-auto',
-      )}
+      className={cn('block bg-muted p-2 rounded text-[length:var(--code-font-size)] font-mono')}
     >
       {code}
     </code>
@@ -261,7 +259,7 @@ export const baseMarkdownComponents = {
     if (text.includes('\n')) {
       return (
         <code
-          className="block overflow-x-auto font-mono text-[length:var(--code-font-size)] leading-relaxed"
+          className="block font-mono text-[length:var(--code-font-size)] leading-relaxed"
           {...props}
         >
           {children}
@@ -322,8 +320,8 @@ export const baseMarkdownComponents = {
     const label = prettyJson ? 'json' : language;
 
     return (
-      <div className="group/codeblock relative my-2">
-        <pre className="bg-muted overflow-x-auto rounded p-2 font-mono text-[length:var(--code-font-size)] leading-relaxed">
+      <div className="group/codeblock bg-muted relative my-2 rounded">
+        <pre className="scroll-fade-xy m-0 max-h-[50vh] overflow-auto p-2 font-mono text-[length:var(--code-font-size)] leading-relaxed">
           {label && (
             <div className="text-muted-foreground/80 text-2xs mb-1 tracking-wider uppercase select-none">
               {label}

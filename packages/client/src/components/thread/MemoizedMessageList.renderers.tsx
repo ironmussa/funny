@@ -498,9 +498,9 @@ function AssistantMessageItem({ item }: { item: MessageItem }) {
               <MessageContent content={msg.content.trim()} />
             )}
           </div>
-          <CopyButton content={msg.content} />
         </div>
       </div>
+      <CopyButton content={msg.content} />
     </div>
   );
 }

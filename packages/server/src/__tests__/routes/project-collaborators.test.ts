@@ -305,6 +305,12 @@ describe('project collaborators', () => {
 
       const { authorizer } = await import('../../lib/server-authorizer.js');
       expect(await authorizer.effectiveRole('olga', 'project', 'p1')).toBe('viewer');
+      // The access is the organization's: leaving it ends it, path or not.
+      const { projectRole } = await import('../../lib/server-authorizer.js');
+      expect(await projectRole('olga', 'p1')).toBe('viewer');
+      t.db.run(sql`DELETE FROM member WHERE user_id = 'olga'`);
+      expect(await projectRole('olga', 'p1')).toBeNull();
+      seedOrgMember(t.db, { organizationId: 'org-1', userId: 'olga', role: 'member' });
       // Still cannot do anything that needs more than read access.
       const cmd = await createCommand('olga');
       expect(cmd.status).toBe(403);

@@ -10,6 +10,7 @@
  */
 
 import { canEnforceNetworkPolicy } from '@funny/core/agents';
+import type { FactoryStageEnvironment } from '@funny/shared/contracts/factory-definition';
 import type { ActionResult, RunCommandOpts, SpawnAgentOpts } from '@funny/workflows/compiler';
 import { okAsync } from 'neverthrow';
 
@@ -53,23 +54,30 @@ interface StepThreadLinks {
 /** What the runner's agent says when it could not resume a thread's session (`orchestrator.ts`). */
 const SESSION_LOST = /Session resume failed/i;
 
-/** Apply a writable stage's declared network policy or return a fail-closed error. */
-function applyStageNetworkPolicy(
-  body: FactoryLaunchBody,
-  own: boolean,
+/**
+ * What the step's stage allows its agent, or why its provider cannot be held
+ * to that. A retry's fix step (`<node>.before_retry`) has its node's stage.
+ * Undefined when the factory names no stage for the step: a thread it continues
+ * keeps the limits it has, since the same session holds what an earlier step
+ * was given. A step on its own read-only thread has neither secrets nor network
+ * whatever a stage says.
+ */
+function stageEnvironmentOf(
   stages: ActionCore['flow']['stages'],
   options: ResolvedStepOptions,
-): string | null {
-  const stageNetwork = own ? undefined : stages?.[options.stepId]?.network;
-  if (!stageNetwork) return null;
-  const check = canEnforceNetworkPolicy(options.provider, stageNetwork);
-  if (!check.ok) return check.reason;
-  body.networkPolicy = stageNetwork;
-  return null;
+): { environment?: FactoryStageEnvironment } | { error: string } {
+  if (!stages || options.thread === 'new') return {};
+  const node = options.stepId.replace(/\.(before_retry|on_reject)$/, '');
+  const environment = stages[options.stepId] ?? stages[node];
+  if (environment?.network) {
+    const support = canEnforceNetworkPolicy(options.provider, environment.network);
+    if (!support.ok) return { error: support.reason };
+  }
+  return { environment };
 }
 
 /**
- * A step whose stage declares `network.allow`: the hosts the sandbox refused
+ * A step of a factory whose stages declare `network.allow`: the hosts the sandbox refused
  * its commands are recorded on its step options (the run shows them), and a
  * failed step's error names them, since the refusal is often why it failed.
  */
@@ -84,7 +92,9 @@ async function withRefusedHosts(
   step: { stepId: string; threadId: string; since: string },
 ): Promise<ActionResult> {
   const read = deps.threads.refusedHosts;
-  if (!deps.stages?.[step.stepId]?.network || !read) return result;
+  // Any of them: a step the file does not name keeps the limits of the one before.
+  const limited = Object.values(deps.stages ?? {}).some((stage) => stage.network);
+  if (!limited || !read) return result;
   const hosts = await read(step.threadId, step.since);
   if (hosts.length === 0) return result;
   await deps.record.noteRefusedHosts(step.stepId, step.threadId, hosts);
@@ -296,12 +306,19 @@ export function createStepThreads(
         after: await interruptedAfter(continuation, first, since),
       };
     }
+    const stage = stageEnvironmentOf(core.flow.stages, options);
+    if ('error' in stage) return { ok: false, error: stage.error };
     const before = await continuation.completedAt(first);
     const sentAt = new Date().toISOString();
     await checkpoint({ phase: 'following-up', threadId: first, since: sentAt, before });
     await record.write({ launchStartedAt: sentAt });
     const prompt = starts ? firstPrompted(opts) : prompted(opts);
-    const sent = await continuation.followUp(first, prompt, stepAgentBody(options));
+    const sent = await continuation.followUp(
+      first,
+      prompt,
+      stepAgentBody(options),
+      stage.environment,
+    );
     if (sent.isErr()) {
       await record.write({ launchStartedAt: null });
       return { ok: false, error: `The agent could not continue: ${sent.error}` };
@@ -369,17 +386,17 @@ export function createStepThreads(
     const since = new Date().toISOString();
     await checkpoint({ phase: 'launching', since });
     await record.write({ launchStartedAt: since });
-    const own = options.thread === 'new';
     const body = launchBody(scope, titleOf(options), base, opts, options);
     // Its worktree is prepared before the run takes a slot (openspec
     // worktree-setup-queue): the agent is held until the slot is taken.
     const preparation = body.requireSetup ? held.preparation() : null;
     if (preparation) body.holdAgent = true;
-    const networkError = applyStageNetworkPolicy(body, own, core.flow.stages, options);
-    if (networkError) {
+    const stage = stageEnvironmentOf(core.flow.stages, options);
+    if ('error' in stage) {
       await record.write({ launchStartedAt: null });
-      return { ok: false, error: networkError };
+      return { ok: false, error: stage.error };
     }
+    if (stage.environment) body.stageEnvironment = stage.environment;
     if (preparation) {
       // The slot goes back while the worktree is prepared.
       await record.write({ state: 'preparing', failureReason: PREPARING });

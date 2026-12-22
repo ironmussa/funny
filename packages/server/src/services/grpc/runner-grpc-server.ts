@@ -10,7 +10,7 @@ import { log } from '../../lib/logger.js';
 import { isString } from '../../lib/value-guards.js';
 import { relayToUser } from '../browser-events.js';
 import type { RunnerPresencePort, RunnerRequestPort, RunnerTerminalPort } from '../runner-ports.js';
-import { onRunnersDeleted } from '../runner-scope.js';
+import { onRunnersDeleted, onRunnersSuspended } from '../runner-scope.js';
 import type { RunnerGrpcConfig } from './config.js';
 import { resolveRunnerGrpcConfig } from './config.js';
 import {
@@ -500,6 +500,16 @@ export async function startRunnerGrpcEndpoint(
       }
     }
   });
+  const stopEndingSuspended = onRunnersSuspended((runnerIds) => {
+    for (const runnerId of runnerIds) {
+      if (sessions.suspend(runnerId)) {
+        log.info('Ended the gRPC session of a suspended account', {
+          namespace: 'runner-grpc',
+          runnerId,
+        });
+      }
+    }
+  });
   log.info('Runner gRPC endpoint listening', {
     namespace: 'runner-grpc',
     host: config.host,
@@ -517,6 +527,7 @@ export async function startRunnerGrpcEndpoint(
     shutdown: (graceMs = 4_000) =>
       new Promise<void>((resolveShutdown) => {
         stopRevokingDeleted();
+        stopEndingSuspended();
         sessions.closeAll();
         let settled = false;
         const finish = () => {

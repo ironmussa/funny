@@ -99,7 +99,15 @@ async function respond(
   return Promise.race([settled, aborted]);
 }
 
+/** The tools the thread is offered: without a shell, none that starts a program. */
 function desktopToolDefinitions(ctx: DesktopToolContext): AgentToolDefinition[] {
+  const tools = allDesktopTools(ctx);
+  return ctx.desktopLaunch === false
+    ? tools.filter((tool) => tool.name !== 'desktop_launch')
+    : tools;
+}
+
+function allDesktopTools(ctx: DesktopToolContext): AgentToolDefinition[] {
   return [
     {
       name: 'desktop_status',
@@ -122,7 +130,7 @@ function desktopToolDefinitions(ctx: DesktopToolContext): AgentToolDefinition[] 
     },
     {
       name: 'desktop_launch',
-      description: 'Open an app (or attach to it if it is running).',
+      description: 'Open an installed app (or attach to it if it is running). Not a terminal.',
       schema: launchArgs,
       run: (args, extra) => respond(desktopLaunch(ctx, args), extra),
     },

@@ -127,6 +127,37 @@ describe('Thread Routes (Integration)', () => {
     });
   });
 
+  describe('threads.list by stage', () => {
+    test('pages one kanban column over several projects', async () => {
+      for (const id of ['p1', 'p2', 'p3']) {
+        seedProject(t.db, { id, userId: 'user-1', path: `/${id}` });
+        seedThread(t.db, { id: `${id}-review`, projectId: id, userId: 'user-1', stage: 'review' });
+        seedThread(t.db, { id: `${id}-done`, projectId: id, userId: 'user-1', stage: 'done' });
+      }
+      seedThread(t.db, {
+        id: 'gone',
+        projectId: 'p1',
+        userId: 'user-1',
+        stage: 'review',
+        archived: 1,
+      });
+      seedThread(t.db, { id: 'theirs', projectId: 'p1', userId: 'user-2', stage: 'review' });
+
+      const list = async (query: Record<string, unknown>) => {
+        const res = await threads('user-1').query('list', { projectIds: ['p1', 'p2'], ...query });
+        expect(res.status).toBe(200);
+        const body = await res.json();
+        return { ...body, ids: body.threads.map((th: { id: string }) => th.id).sort() };
+      };
+
+      const review = await list({ stage: 'review' });
+      expect(review.ids).toEqual(['p1-review', 'p2-review']);
+      expect(review.total).toBe(2);
+      expect(await list({ stage: 'review', limit: 1 })).toMatchObject({ total: 2, hasMore: true });
+      expect((await list({ stage: 'archived' })).ids).toEqual(['gone']);
+    });
+  });
+
   // ── threads.projectLists ──────────────────────────────
 
   describe('threads.projectLists', () => {

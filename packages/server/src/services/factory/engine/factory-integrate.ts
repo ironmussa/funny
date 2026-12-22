@@ -53,6 +53,14 @@ export interface FactoryIntegrateDeps {
   /** The merge only brought the base in: the review and proof of `from` hold for `to`. */
   carry(from: string, to: string): Promise<void>;
   /**
+   * What the code host says of the merge the runner reports, which is a claim:
+   * the job runs in the checkout the implementing agent writes. `clean`: `to`
+   * is exactly `from` with the base merged in. `base-merge`: it merges the base
+   * into `from`, and may hold more. `other`: it is no such merge, or it could
+   * not be read.
+   */
+  mergeOnHost(from: string, to: string): Promise<'clean' | 'base-merge' | 'other'>;
+  /**
    * A conflict is about to go to the implementing agent: counts the round, or
    * returns the result that parks the run when its merge rounds are spent.
    */
@@ -120,6 +128,20 @@ export function createFactoryIntegrate(deps: FactoryIntegrateDeps) {
     await deps.decided(integrateGateDecision(result, parked, settled));
   }
 
+  /**
+   * What the merge leaves of the review before it: all of it, only what the
+   * merge settled to look at, or nothing (the whole change is reviewed again).
+   */
+  async function noteMerge(result: IntegrateStepResult): Promise<void> {
+    const paths = [...new Set([...result.resolvedPaths, ...result.regeneratedPaths])];
+    const found = await deps.mergeOnHost(result.headBefore, result.headAfter);
+    if (paths.length === 0 && found === 'clean') {
+      await deps.carry(result.headBefore, result.headAfter);
+    } else if (paths.length > 0 && found !== 'other') {
+      integrations.set(result.headAfter, { from: result.headBefore, paths });
+    }
+  }
+
   /** The step's result for the flow, after review freshness is applied. */
   async function resultOf(result: IntegrateStepResult, base: string): Promise<ActionResult> {
     const metadata = {
@@ -142,9 +164,7 @@ export function createFactoryIntegrate(deps: FactoryIntegrateDeps) {
       return { ok: true, output: 'conflict', metadata: { ...metadata, feedback } };
     }
     if (result.outcome === 'merged') {
-      const paths = [...new Set([...result.resolvedPaths, ...result.regeneratedPaths])];
-      if (paths.length === 0) await deps.carry(result.headBefore, result.headAfter);
-      else integrations.set(result.headAfter, { from: result.headBefore, paths });
+      await noteMerge(result);
     }
     return { ok: true, output: result.outcome, metadata };
   }

@@ -26,6 +26,7 @@ test('an existing user accepts an invite link with real Better Auth', async () =
           const { autoMigrate } = await import('./src/db/migrate.ts');
           const { initBetterAuth, auth } = await import('./src/lib/auth.ts');
           const schema = await import('./src/db/schema.ts');
+          const { hashToken } = await import('./src/lib/stored-token.ts');
           const { inviteLinkPublicRoutes, inviteLinkRoutes } = await import('./src/routes/invite-links.ts');
 
           const fail = (msg) => { throw new Error(msg); };
@@ -45,7 +46,7 @@ test('an existing user accepts an invite link with real Better Auth', async () =
 
             const seedLink = async (id, organizationId, role) => {
               await db.insert(schema.inviteLinks).values({
-                id, organizationId, token: 'token-' + id, role,
+                id, organizationId, tokenHash: hashToken('token-' + id), role,
                 createdBy: admin.id, maxUses: '5', useCount: '0', revoked: '0',
                 createdAt: new Date().toISOString(),
               });

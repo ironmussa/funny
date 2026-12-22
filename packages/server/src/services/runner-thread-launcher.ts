@@ -45,7 +45,9 @@ export interface StartThreadInput {
 
 export type StartThreadError =
   | { kind: 'runner-unavailable'; status: 502; message: string }
-  | { kind: 'runner-error'; status: number; message: string };
+  | { kind: 'runner-error'; status: number; message: string }
+  /** The user can no longer start threads in the project. */
+  | { kind: 'access-lost'; status: 403; message: string };
 
 export interface StartedThread {
   /** The runner's response body (the created thread). */
@@ -87,6 +89,8 @@ export async function startThreadOnRunner(
   switch (failure.kind) {
     case 'rejected':
       return err({ kind: 'runner-error', status: 400, message: failure.message });
+    case 'project-refused':
+      return err({ kind: 'runner-error', status: failure.status, message: failure.message });
     case 'no-runner':
       return err({
         kind: 'runner-unavailable',

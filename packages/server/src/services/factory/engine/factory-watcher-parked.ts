@@ -384,6 +384,46 @@ async function reproveMovedHead(
     .finally(() => w.reproving.delete(run.id));
 }
 
+/**
+ * A run waiting on GitHub's auto-merge with no proof to hold it (its flow asks
+ * for neither a review nor a proof) whose head is no longer the commit its
+ * risk was classified for: auto-merge is turned off, and the run says why, so
+ * a retry asks its gates about the new head. Resolves whether it did.
+ * Only the factory's own auto-merge: its flow then ends with the run waiting
+ * for no reason (`parked-ready`). A run that failed or is held says why, and an
+ * auto-merge on its pull request is a person's.
+ */
+async function stopUnprovedAutoMerge(
+  w: FactoryWatcherContext,
+  factory: WatchedFactory,
+  repo: string,
+  run: FactoryRunView,
+  number: number,
+  head: FactoryPullState,
+): Promise<boolean> {
+  if (!head.autoMerge || run.regressionProof) return false;
+  if (run.state !== 'waiting_human' || run.failureReason) return false;
+  if (!run.risk?.headSha || run.risk.headSha === head.sha) return false;
+  const pullRequests = w.deps.github.pullRequests;
+  const pr = { repo, number, userId: factory.userId, projectId: factory.projectId };
+  const cancelled = await pullRequests.cancelMerge?.(pr);
+  if (!cancelled || cancelled.isErr()) {
+    log.warn("Issue factory could not turn off a moved head's auto-merge", {
+      namespace: 'factory',
+      runId: run.id,
+      headSha: head.sha,
+      error: cancelled ? cancelled.error.message : 'the host takes nothing back',
+    });
+    return false;
+  }
+  if (cancelled.value === 'merged') return false;
+  await w.runs.recordParkedReason(
+    run.id,
+    `The pull request moved to ${head.sha} while GitHub waited to merge ${run.risk.headSha}: auto-merge was turned off. Retry the run to check the new commit.`,
+  );
+  return true;
+}
+
 /** The run's pull request number: the recorded one, else the one on its branch (then recorded). */
 async function pullRequestOf(
   w: FactoryWatcherContext,
@@ -417,6 +457,7 @@ async function reconcileRun(
   const pr = await pullStateOf(w, factory, repo, number, states);
   if (!pr) return;
   if (pr.state === 'open') {
+    if (await stopUnprovedAutoMerge(w, factory, repo, run, number, pr)) return;
     await reproveMovedHead(w, factory, repo, run, number, pr);
     await recoverBlockedCi(w, factory, repo, run, number, pr, blockedCi);
     return;

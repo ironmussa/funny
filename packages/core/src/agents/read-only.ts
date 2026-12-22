@@ -32,6 +32,7 @@
  * outside the sandbox).
  */
 import { realpathSync } from 'node:fs';
+import { homedir } from 'node:os';
 import { dirname, isAbsolute, join, relative, resolve } from 'node:path';
 
 import type { Options, Settings } from '@anthropic-ai/claude-agent-sdk';
@@ -74,6 +75,26 @@ const CREDENTIAL_FILES = [
   '.claude/.credentials.json',
   '.codex/auth.json',
 ];
+
+/** The login file of a Claude Code or Codex configuration kept outside its default folder. */
+const LOGIN_FILES = [
+  ['CLAUDE_CONFIG_DIR', '.credentials.json'],
+  ['CODEX_HOME', 'auth.json'],
+] as const;
+
+/**
+ * The agent provider's logins in the configuration folders `env` names (an
+ * agent profile's, or the runner's own): the defaults of `CREDENTIAL_FILES` do
+ * not cover them, and the agent reads its folder's name from its environment.
+ */
+export function providerLoginPaths(env: Record<string, string | undefined>): string[] {
+  const paths: string[] = [];
+  for (const [variable, file] of LOGIN_FILES) {
+    const folder = env[variable];
+    if (folder) paths.push(join(folder, file));
+  }
+  return paths;
+}
 
 /** The paths a read-only agent's commands never read: credentials, funny's data, more `hidden`. */
 function hiddenPathsFor(home: string, hidden: readonly string[] = []): string[] {
@@ -128,16 +149,21 @@ export function readOnlySandboxSettings(
   uid = 0,
   /** More paths a command never reads (funny's data folder when it is not `~/.funny`). */
   hidden: readonly string[] = [],
+  /**
+   * The repository's git folders (`gitMetadataDirectories`). A linked worktree
+   * keeps its branches in the main repository, outside `cwd`, and Claude Code
+   * lets a sandboxed command write there.
+   */
+  gitDirectories: readonly string[] = [],
 ): NonNullable<Options['sandbox']> {
   const denylist = mode === 'socket-denylist';
+  const denyWrite = [...new Set([cwd, ...gitDirectories])];
   return {
     enabled: true,
     failIfUnavailable: true,
     autoAllowBashIfSandboxed: true,
     allowUnsandboxedCommands: false,
-    filesystem: denylist
-      ? { denyWrite: [cwd], denyRead: escapeSocketPaths(uid) }
-      : { denyWrite: [cwd] },
+    filesystem: denylist ? { denyWrite, denyRead: escapeSocketPaths(uid) } : { denyWrite },
     network: denylist
       ? { allowedDomains: [], strictAllowlist: true, allowAllUnixSockets: true }
       : { allowedDomains: [], strictAllowlist: true },
@@ -255,22 +281,36 @@ function text(input: JsonObject, field: string): string | null {
   return isNonEmptyString(value) ? value : null;
 }
 
-/** The folder an absolute glob pattern starts in (its part before the first wildcard). */
-function patternRoot(pattern: string | null): string[] {
-  if (!pattern || !isAbsolute(pattern)) return [];
-  const start = pattern.search(/[*?[{]/);
-  return [start === -1 ? pattern : dirname(`${pattern.slice(0, start)}x`)];
+/**
+ * A path as the reading tools take it: they trim it and expand a leading `~`,
+ * so `~/.ssh` is not a folder of the checkout.
+ */
+function asToolPath(path: string): string {
+  const trimmed = path.trim();
+  return /^~($|[\\/])/.test(trimmed) ? join(homedir(), trimmed.slice(1)) : trimmed;
+}
+
+/** A `..` in a pattern: what it reaches cannot be told from where the pattern starts. */
+const CLIMBS = /(^|[\\/{,])\.\.($|[\\/},])/;
+
+/** Where a glob pattern looks from `base`: its part before the first wildcard. */
+function patternRoot(base: string, pattern: string | null): string {
+  const path = asToolPath(pattern ?? '');
+  if (CLIMBS.test(path)) return dirname(resolve(base, '/'));
+  const start = path.search(/[*?[{]/);
+  return resolve(base, start === -1 ? path : dirname(`${path.slice(0, start)}x`));
 }
 
 /** The pattern field of each searching tool. */
 const PATTERN_FIELD = new Map(Object.entries({ Glob: 'pattern', Grep: 'glob' }));
 
-/** Where a reading tool looks: its file or folder, or where an absolute pattern starts. */
+/** Where a reading tool looks: its file or folder, and where its pattern starts. */
 function targetsOf(toolName: string, input: JsonObject, cwd: string): string[] {
-  if (toolName === 'Read') return [text(input, 'file_path') ?? ''];
+  if (toolName === 'Read') return [resolve(cwd, asToolPath(text(input, 'file_path') ?? ''))];
   const field = PATTERN_FIELD.get(toolName);
   if (!field) return [];
-  return [text(input, 'path') ?? cwd, ...patternRoot(text(input, field))];
+  const base = resolve(cwd, asToolPath(text(input, 'path') ?? ''));
+  return [base, patternRoot(base, text(input, field))];
 }
 
 /** A path with its symlinks resolved, as far as it exists (a link inside the checkout can point out). */
@@ -316,9 +356,9 @@ export function readOnlyDenial(
   const [cwd = '/'] = roots;
   const realRoots = roots.map(realOf);
   for (const target of targetsOf(toolName, input, cwd)) {
-    const real = realOf(resolve(cwd, target));
+    const real = realOf(target);
     if (!realRoots.some((root) => inside(real, root))) {
-      return `This thread may only read its checkout: ${target || '(no path)'} is outside it.`;
+      return `This thread may only read its checkout: ${target} is outside it.`;
     }
   }
   return null;

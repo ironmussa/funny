@@ -13,7 +13,9 @@
     "tooltipBaseBranch": "Branch base: {{branch}}",
     "tooltipWorktree": "Branch do worktree: {{branch}}",
     "tooltipFromBase": "(de {{branch}})",
-    "tooltipSandbox": "{{project}} — executando em um sandbox na nuvem, sobre um clone do repositório"
+    "tooltipSandbox": "{{project}} — executando em um sandbox na nuvem, sobre um clone do repositório",
+    "openFolder": "Abrir pasta",
+    "openOnGithub": "Abrir no GitHub"
   },
   "sidebar": {
     "more": "Mais",
@@ -218,6 +220,7 @@
       "opus48": "Opus 4.8",
       "opus5": "Opus 5",
       "opus55": "Opus 5.5",
+      "opus56": "Opus 5.6",
       "fable5": "Fable 5",
       "fable51": "Fable 5.1",
       "fable52": "Fable 5.2",
@@ -1303,6 +1306,9 @@
     "authHint": "Este servidor requer autenticacao OAuth.",
     "authenticate": "Autenticar",
     "authenticating": "Autenticando...",
+    "signInElsewhere": "Entrar por outro site?",
+    "signInElsewhereDescription": "{{server}} é o servidor MCP e receberá o token de acesso. Ele envia você para entrar em {{hosts}}. Continue somente se você confia em {{server}} para usar sua conta de lá.",
+    "continueSignIn": "Ir para o login",
     "authFailed": "A autenticacao falhou. Tente novamente.",
     "manualToken": "Token Manual",
     "tokenPlaceholder": "Cole seu token aqui",
@@ -1627,6 +1633,9 @@
     "command": "Comando",
     "commandPlaceholder": "ex. bun test",
     "hookType": "Tipo",
+    "reviewNotice": "Estes comandos vieram com o repositório e o Git não os usa, então o funny não os executa ao fazer commit. Leia-os e depois permita-os.",
+    "reviewAllow": "Permitir estes comandos",
+    "reviewError": "O arquivo de hooks mudou. Leia-o novamente antes de permitir.",
     "pre-commit": "Pré-Commit",
     "commit-msg": "Mensagem de Commit",
     "pre-push": "Pré-Push",
@@ -1829,6 +1838,13 @@
     "providerManaged": "Gerenciado pelo provedor"
   },
   "prompt": {
+    "sharedTemplate": {
+      "notice": "Outra pessoa escreveu este modelo. A thread o mantém como está agora.",
+      "show": "Ver o conteúdo",
+      "systemPrompt": "Instruções",
+      "mcpServers": "Servidores MCP",
+      "skillPaths": "Pastas de skills"
+    },
     "plan": "Modo Plano",
     "auto": "Modo Auto",
     "autoEdit": "Edição Automática",
@@ -3432,5 +3448,11 @@
     "autoHint": "Equilibrada",
     "highHint": "Mais nítida, mais dados",
     "saverHint": "Menos dados"
+  },
+  "workflows": {
+    "started": "Workflow iniciado",
+    "differs": "O checkout desta thread tem sua própria versão de {{name}}. Leia-a antes de executá-la.",
+    "differsBuiltIn": "O checkout usa a versão integrada do funny, não a do seu projeto.",
+    "runThreadVersion": "Executar essa versão"
   }
 }

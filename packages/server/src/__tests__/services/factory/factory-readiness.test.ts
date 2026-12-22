@@ -50,6 +50,21 @@ jobs: {}
     expect(workflowRunsOnQueueBranches('not: [valid')).toBe(false);
   });
 
+  // Security audit: a filter is the repository's text, matched on the server.
+  test('a filter with many stars is answered at once', () => {
+    const runsOn = (filter: string) =>
+      workflowRunsOnQueueBranches(`on:\n  push:\n    branches: ['${filter}']\n`);
+    const started = performance.now();
+    expect(runsOn(`${'**a'.repeat(300)}Z`)).toBe(false);
+    expect(runsOn(`${'*'.repeat(900)}Z`)).toBe(false);
+    expect(runsOn('*'.repeat(100_000))).toBe(false);
+    expect(performance.now() - started).toBeLessThan(1000);
+    expect(runsOn('**/queue/*')).toBe(true);
+    expect(runsOn('factory/*')).toBe(false);
+    expect(runsOn('factory/**h')).toBe(true);
+    expect(runsOn('f*/q*e/b*')).toBe(true);
+  });
+
   test('one workflow that runs there is enough', () => {
     expect(ciRunsOnQueueBranches(['on: pull_request\n', 'on: push\n'])).toBe(true);
     expect(ciRunsOnQueueBranches([])).toBe(false);

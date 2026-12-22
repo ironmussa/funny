@@ -166,6 +166,24 @@ describe('factoryFlowSetupRoutes', () => {
     expect(await delRes.json()).toEqual({ state: 'cancelled' });
   });
 
+  test('a publication in the shape older runners knew is refused, as they refuse the new one', async () => {
+    for (const route of ['commit', 'pull-request']) {
+      const res = await makeApp().request(`/api/threads/t-setup/factory-flow-setup/${route}`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          defaultBranch: 'main',
+          files: [{ path: '.funny/workflows/issue-to-merge.yaml', content: 'name: x' }],
+          expectedFlowSha: 'a'.repeat(64),
+          commitMessage: 'chore: setup',
+          title: 'Configure regression proof',
+          body: 'Summary',
+        }),
+      });
+      expect(res.status).toBe(400);
+    }
+  });
+
   test('POST commit and pull-request delegate to setup git service', async () => {
     mocks.commitAndPushSetup.mockResolvedValue({ ok: true, commitSha: '1234abcd' });
     mocks.pushSetupBranchAndOpenPR.mockResolvedValue({
@@ -179,7 +197,8 @@ describe('factoryFlowSetupRoutes', () => {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({
-        defaultBranch: 'main',
+        targetBranch: 'main',
+        baseSha: 'b'.repeat(40),
         files: [{ path: '.funny/workflows/issue-to-merge.yaml', content: 'name: x' }],
         expectedFlowSha: 'a'.repeat(64),
         commitMessage: 'chore: setup',
@@ -192,7 +211,11 @@ describe('factoryFlowSetupRoutes', () => {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({
-        defaultBranch: 'main',
+        targetBranch: 'main',
+        baseSha: 'b'.repeat(40),
+        files: [{ path: '.funny/workflows/issue-to-merge.yaml', content: 'name: x' }],
+        expectedFlowSha: 'a'.repeat(64),
+        commitMessage: 'chore: setup',
         title: 'Configure regression proof',
         body: 'Summary',
       }),
@@ -207,7 +230,11 @@ describe('factoryFlowSetupRoutes', () => {
       expect.objectContaining({
         setupBranch: 'funny/factory-setup/s1',
         githubToken: 'ghp_123',
+        defaultBranch: 'main',
       }),
+    );
+    expect(mocks.commitAndPushSetup).toHaveBeenCalledWith(
+      expect.objectContaining({ defaultBranch: 'main' }),
     );
   });
 });

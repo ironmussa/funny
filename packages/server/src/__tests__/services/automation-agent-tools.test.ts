@@ -12,6 +12,7 @@ import {
   type AutomationToolAction,
   type AutomationToolThread,
 } from '../../services/automation-agent-tools.js';
+import { OWN_LINEAGE } from '../../services/thread-lineage.js';
 
 const thread = (over: Partial<AutomationToolThread> = {}): AutomationToolThread => ({
   id: 't1',
@@ -21,6 +22,7 @@ const thread = (over: Partial<AutomationToolThread> = {}): AutomationToolThread 
   readOnly: false,
   runtime: 'local',
   source: 'web',
+  lineage: OWN_LINEAGE,
   ...over,
 });
 

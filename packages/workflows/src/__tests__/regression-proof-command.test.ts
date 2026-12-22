@@ -27,8 +27,11 @@ nodes:
           command: 'bun test --parallel {{files}}'
       setup_command: 'echo {{repo}}'
   - id: merge
-    depends_on: [proof]
+    depends_on: [ci]
     merge: { method: squash }
+  - id: ci
+    depends_on: [proof]
+    wait_ci: { required_checks: [build], interval_ms: 1000 }
 `.trim();
 
 describe('regression_proof rule commands', () => {
@@ -36,7 +39,10 @@ describe('regression_proof rule commands', () => {
     const parsed = parseWorkflowYaml(FLOW);
     if (!parsed.ok) throw new Error(parsed.error.message);
     const proofs: Array<{ rules: Array<{ command: string }>; setupCommand?: string }> = [];
-    const merges: Array<{ regressionProof?: { rules: Array<{ command: string }> } }> = [];
+    const merges: Array<{
+      waitCi?: unknown;
+      regressionProof?: { rules: Array<{ command: string }> };
+    }> = [];
     const provider: ActionProvider = {
       spawnAgent: async () => ok,
       runCommand: async () => ok,
@@ -70,5 +76,7 @@ describe('regression_proof rule commands', () => {
     expect(proofs[0]!.rules[0]!.command).toBe('bun test --parallel {{files}}');
     expect(proofs[0]!.setupCommand).toBe('echo o/r');
     expect(merges[0]!.regressionProof!.rules[0]!.command).toBe('bun test --parallel {{files}}');
+    // The merge is told the flow's checks: a run resumed there had no wait_ci.
+    expect(merges[0]!.waitCi).toMatchObject({ requiredChecks: ['build'], intervalMs: 1000 });
   });
 });

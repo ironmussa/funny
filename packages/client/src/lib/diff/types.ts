@@ -38,6 +38,8 @@ export interface VirtualDiffProps {
   showMinimap?: boolean;
   /** Enable word wrap for long lines (uses pretext for height measurement). Default: false */
   wordWrap?: boolean;
+  /** Fade scrolled edges on inline diff cards. Default: false */
+  edgeFade?: boolean;
   /** Search query to highlight in diff content */
   searchQuery?: string;
   /** Whether the search should be case-sensitive. Default: false */

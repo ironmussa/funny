@@ -62,7 +62,7 @@ const SCANNED_DIRS = [
   'packages/harness',
   'packages/reviewbot',
   'packages/workflows',
-  'packages/sdk',
+  'packages/ingest-client',
   'packages/plugin-sdk',
   'packages/ui-contracts',
   'packages/runner-grpc-harness',

@@ -314,15 +314,18 @@ export function createThreadMessageDelivery(deps: ThreadMessageDeliveryDeps) {
       });
     },
 
-    /** The receiver's held messages, with their senders' titles. */
     /** The owner's threads with a message waiting for them to send or discard. */
     heldThreadIds(ownerId: string): ResultAsync<string[], ThreadMessageError> {
       return deps.store.heldReceiverIds(ownerId).mapErr(fromStore);
     },
 
-    listHeld(toThreadId: string): ResultAsync<ThreadMessage[], ThreadMessageError> {
+    /** The messages held for the owner's thread, with their senders' titles. */
+    listHeld(
+      ownerId: string,
+      toThreadId: string,
+    ): ResultAsync<ThreadMessage[], ThreadMessageError> {
       return deps.store
-        .listHeld(toThreadId)
+        .listHeld(ownerId, toThreadId)
         .mapErr(fromStore)
         .andThen((held) =>
           threadsById([...new Set(held.map((m) => m.fromThreadId))]).map((found) =>

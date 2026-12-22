@@ -5,6 +5,7 @@ use gix::bstr::{BString, ByteSlice};
 
 use crate::blob_diff::count_diff_lines;
 use crate::commit_info::count_lines;
+use crate::head_index::diff_head_index;
 use crate::repo_cache::with_repo;
 
 /// Skip line-counting for untracked/working-tree files larger than this.
@@ -85,16 +86,16 @@ pub async fn get_diff_summary(
     let max = max_files.unwrap_or(0) as usize;
     let cwd_path = Path::new(&cwd);
 
-    // Open the index up front so Phase 1 can look up old blobs without an
-    // O(n²) scan inside the status loop (build path -> oid map once).
     let index = repo
       .open_index()
       .map_err(|e| napi::Error::from_reason(format!("Failed to open index: {e}")))?;
-    let index_oid_by_path: std::collections::HashMap<String, gix::ObjectId> = index
-      .entries()
-      .iter()
-      .map(|e| (e.path(&index).to_str_lossy().to_string(), e.id))
-      .collect();
+    // The staged content of a tracked file, empty when it has none.
+    let read_index_blob = |path: &str| {
+      index
+        .entry_by_path(path.into())
+        .map(|entry| read_blob(repo, entry.id))
+        .unwrap_or_default()
+    };
 
     let status_platform = repo
       .status(gix::progress::Discard)
@@ -166,10 +167,7 @@ pub async fn get_diff_summary(
         (0, 0)
       } else if status == "deleted" {
         // Deleted in worktree: lines = old blob's line count.
-        let old = index_oid_by_path
-          .get(&path)
-          .map(|oid| read_blob(repo, *oid))
-          .unwrap_or_default();
+        let old = read_index_blob(&path);
         (0, count_lines(&old))
       } else if status == "renamed" {
         // Renames: rename detection isn't enabled by default in
@@ -189,10 +187,7 @@ pub async fn get_diff_summary(
         (0, 0)
       } else {
         // Modified tracked file: index blob vs worktree file.
-        let old = index_oid_by_path
-          .get(&path)
-          .map(|oid| read_blob(repo, *oid))
-          .unwrap_or_default();
+        let old = read_index_blob(&path);
         match read_worktree_file(cwd_path, &path) {
           Some(new) => count_diff_lines(&old, &new),
           None => (0, 0),
@@ -220,42 +215,26 @@ pub async fn get_diff_summary(
     let head_tree = repo.head_commit().ok().and_then(|c| c.tree().ok());
     let mut staged: Vec<FileDiffSummaryItem> = Vec::new();
 
-    for entry in index.entries().iter() {
+    let staged_diff = diff_head_index(repo, head_tree.as_ref(), &index)?;
+
+    for changed in &staged_diff.entries {
+      let entry = &index.entries()[changed.index];
       // `git add -N` entries are not staged content; Phase 1 reports them.
       if entry.flags.contains(gix::index::entry::Flags::INTENT_TO_ADD) {
         continue;
       }
       let path_str = entry.path(&index).to_str_lossy().to_string();
-
-      // Returns (is_staged, status, head_blob_oid).
-      let (is_staged, status, head_oid) = match &head_tree {
-        Some(tree) => match tree.lookup_entry_by_path(&path_str) {
-          Ok(Some(tree_entry)) => {
-            if tree_entry.object_id() == entry.id {
-              (false, "", None)
-            } else {
-              (true, "modified", Some(tree_entry.object_id()))
-            }
-          }
-          _ => (true, "added", None),
-        },
-        None => (true, "added", None),
-      };
-
-      if !is_staged {
-        continue;
-      }
-
       if !exclude.is_empty() && matches_any_pattern(&path_str, &exclude) {
         continue;
       }
+      let status = if changed.head_id.is_some() { "modified" } else { "added" };
 
       // Compute additions/deletions for staged-only changes.
       let (additions, deletions) = if entry.mode.is_submodule() {
         (0, 0)
       } else {
         let new = read_blob(repo, entry.id);
-        match head_oid {
+        match changed.head_id {
           Some(oid) => {
             let old = read_blob(repo, oid);
             count_diff_lines(&old, &new)
@@ -275,36 +254,23 @@ pub async fn get_diff_summary(
 
     // Staged deletions: in HEAD but no longer in the index. They have no index
     // entry, so neither the worktree status nor the loop above can see them.
-    if let Some(tree) = &head_tree {
-      let mut recorder = gix::traverse::tree::Recorder::default();
-      tree
-        .traverse()
-        .breadthfirst(&mut recorder)
-        .map_err(|e| napi::Error::from_reason(format!("Failed to walk HEAD tree: {e}")))?;
-      for record in recorder.records {
-        if record.mode.is_tree() {
-          continue;
-        }
-        let path_str = record.filepath.to_str_lossy().to_string();
-        if index_oid_by_path.contains_key(&path_str) {
-          continue;
-        }
-        if !exclude.is_empty() && matches_any_pattern(&path_str, &exclude) {
-          continue;
-        }
-        let deletions = if record.mode.is_commit() {
-          0
-        } else {
-          count_lines(&read_blob(repo, record.oid))
-        };
-        staged.push(FileDiffSummaryItem {
-          path: path_str,
-          status: "deleted".to_string(),
-          staged: true,
-          additions: 0,
-          deletions,
-        });
+    for deleted in staged_diff.deletions {
+      let path_str = deleted.path.to_str_lossy().to_string();
+      if !exclude.is_empty() && matches_any_pattern(&path_str, &exclude) {
+        continue;
       }
+      let deletions = if deleted.is_submodule {
+        0
+      } else {
+        count_lines(&read_blob(repo, deleted.id))
+      };
+      staged.push(FileDiffSummaryItem {
+        path: path_str,
+        status: "deleted".to_string(),
+        staged: true,
+        additions: 0,
+        deletions,
+      });
     }
 
     // Same order as the CLI so `max_files` truncates the same entries:

@@ -27,7 +27,7 @@
  */
 
 import { sleep as interruptibleSleep } from '@funny/shared/async';
-import type { MergeGateHoldReason } from '@funny/shared/contracts/factory';
+import type { FACTORY_RUN_REASON_TEXT, MergeGateHoldReason } from '@funny/shared/contracts/factory';
 
 import { log } from '../../../lib/logger.js';
 import {
@@ -56,6 +56,9 @@ export interface QueueMember extends FactoryBatchMember {
   paths?: string[];
 }
 
+/** The merge gate's reason kinds, and the merge step's own comments hold. */
+type MemberHoldReason = MergeGateHoldReason | (typeof FACTORY_RUN_REASON_TEXT)['pr-comments'];
+
 /** What happened to one member. */
 export type MemberVerdict =
   /** Landed: its pull request merged as commit `sha`. */
@@ -67,13 +70,13 @@ export type MemberVerdict =
    * `holdReason`: the merge gate's reason kind, stored as the run's
    * `failureReason`; absent for the queue's own holds, which store `reason`.
    */
-  | { kind: 'held'; reason: string; holdReason?: MergeGateHoldReason }
+  | { kind: 'held'; reason: string; holdReason?: MemberHoldReason }
   /** Not decided by this batch: it waits in the queue again. */
   | { kind: 'requeued'; why: string };
 
 /** What `MergeQueueDeps.hold` answers about a member that may not merge now. */
 export type MemberHold =
-  | { kind: 'hold'; reason: string; holdReason?: MergeGateHoldReason }
+  | { kind: 'hold'; reason: string; holdReason?: MemberHoldReason }
   | { kind: 'not-ready'; why: string }
   | null;
 

@@ -5,13 +5,14 @@
 import type { GitSyncState } from '@funny/shared';
 import { badRequest, processError, type DomainError } from '@funny/shared/errors';
 import { createStaleWhileRevalidate } from '@funny/shared/stale-while-revalidate';
-import { err, errAsync, ok, ResultAsync, type Result } from 'neverthrow';
+import { errAsync, ResultAsync } from 'neverthrow';
 
 import { countUntrackedTextFileLines, invalidateDiffSummaryCache } from './diff.js';
 import { getNativeGit } from './native.js';
 import { getGitWriteGeneration, gitRead } from './process.js';
 import { unquoteGitPath } from './quoted-path.js';
 import { isSafeGitRefArg } from './ref-guard.js';
+import { invalidateUncommittedStats } from './uncommitted-stats-cache.js';
 
 // ─── Types ──────────────────────────────────────────────
 
@@ -52,13 +53,14 @@ function statusCacheKey(cwd: string, baseBranch?: string, projectCwd?: string): 
   return `${cwd}|${baseBranch ?? ''}|${projectCwd ?? ''}`;
 }
 
-/** Invalidate status (and diff summary) caches for a worktree path, or all entries. */
+/** Invalidate status (and diff summary, and uncommitted stats) caches for a worktree path, or all entries. */
 export function invalidateStatusCache(cwd?: string): void {
   if (cwd) statusCache.invalidateWhere((key) => key.startsWith(cwd + '|'));
   else statusCache.clear();
   // Every caller invalidates after changing the working tree, which also
-  // changes its diff summary.
+  // changes its diff summary and its uncommitted stats.
   invalidateDiffSummaryCache(cwd);
+  invalidateUncommittedStats(cwd);
 }
 
 async function countUntrackedLines(cwd: string, paths: string[]): Promise<number> {
@@ -347,6 +349,21 @@ export interface StatusSummaryOptions {
   onChanged?: (summary: GitStatusSummary) => void;
 }
 
+/** The summary scanned now, past the cache; `getStatusSummary` is what callers want. */
+export function scanStatusSummary(
+  worktreeCwd: string,
+  baseBranch?: string,
+  projectCwd?: string,
+): ResultAsync<GitStatusSummary, DomainError> {
+  const native = getNativeGit();
+  return ResultAsync.fromPromise(
+    nativeStatusSummary(native, worktreeCwd, baseBranch, projectCwd).then(
+      (summary) => summary ?? cliStatusSummary(worktreeCwd, baseBranch, projectCwd),
+    ),
+    (error) => processError(String(error), 1, ''),
+  );
+}
+
 /**
  * Get a summary of the git status for a worktree. May return the last known
  * summary while a newer one is computed in the background; see `onChanged`.
@@ -362,20 +379,9 @@ export function getStatusSummary(
   // option. Treat an unsafe value as "no base branch" instead of failing the
   // whole status call.
   const baseBranch = isSafeGitRefArg(rawBaseBranch) ? rawBaseBranch : undefined;
-  const native = getNativeGit();
-  const lookup = async (): Promise<Result<GitStatusSummary, DomainError>> => {
-    try {
-      return ok(
-        (await nativeStatusSummary(native, worktreeCwd, baseBranch, projectCwd)) ??
-          (await cliStatusSummary(worktreeCwd, baseBranch, projectCwd)),
-      );
-    } catch (error) {
-      return err(processError(String(error), 1, ''));
-    }
-  };
   return new ResultAsync(
     statusCache.get(statusCacheKey(worktreeCwd, baseBranch, projectCwd), {
-      lookup,
+      lookup: async () => scanStatusSummary(worktreeCwd, baseBranch, projectCwd),
       onChanged: options?.onChanged,
       // A merge or checkout in the project checkout changes this worktree's
       // ahead/behind and merged state, so it counts too.

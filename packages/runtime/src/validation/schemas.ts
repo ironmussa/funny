@@ -5,6 +5,7 @@
  */
 
 import { WORKSPACE_CLEANUP_REASONS } from '@funny/shared/activities';
+import { factoryStageEnvironmentSchema } from '@funny/shared/contracts/factory-definition';
 import { threadMessageDeliverySchema } from '@funny/shared/contracts/thread-messages';
 import { validationErr, type DomainError } from '@funny/shared/errors';
 import type { JsonValue } from '@funny/shared/json-validation';
@@ -340,6 +341,12 @@ export const createThreadSchema = z
      */
     toolPolicy: toolPolicyIdSchema.optional(),
     /**
+     * The secrets and hosts the agent's factory stage allows it, stored on the
+     * thread and held at every start (`stageNetworkOf`). Only the server's
+     * factory sends it.
+     */
+    stageEnvironment: factoryStageEnvironmentSchema.optional(),
+    /**
      * Files the read-only agent reads besides its checkout (the issue's text):
      * written outside the checkout and named in `FUNNY_ROLE_INPUTS`, see
      * `agent-startup/role-inputs.ts`. Only with `readOnly`.
@@ -597,6 +604,9 @@ export const updateHookSchema = z.object({
   command: z.string().min(1).optional(),
   enabled: z.boolean().optional(),
 });
+
+/** `ProjectHook.review` of the file the user was shown. */
+export const acceptHooksSchema = z.object({ review: z.string().min(1).max(200) });
 
 export const reorderHooksSchema = z.object({
   hookType: hookTypeSchema,
@@ -878,7 +888,14 @@ export const verifyFlowSetupSchema = z.object({
 });
 
 export const commitFlowSetupSchema = z.object({
-  defaultBranch: factoryBranchSchema,
+  /**
+   * The default branch. Named `defaultBranch` until the commit was built from
+   * the confirmed files: a runner from before that would publish the agent's
+   * branch, and refuses this body instead.
+   */
+  targetBranch: factoryBranchSchema,
+  /** The default branch's commit the setup started from. */
+  baseSha: factoryCommitSchema,
   files: z
     .array(
       z.object({
@@ -893,13 +910,12 @@ export const commitFlowSetupSchema = z.object({
   remote: factoryBranchSchema.optional(),
 });
 
-export const openFlowSetupPRSchema = z.object({
+/** The pull request carries the confirmed files too: its commit is built from them. */
+export const openFlowSetupPRSchema = commitFlowSetupSchema.extend({
   setupBranch: factoryBranchSchema.optional(),
-  defaultBranch: factoryBranchSchema,
   title: z.string().min(1).max(300),
   body: z.string().max(65_000),
   githubToken: z.string().min(1).max(500).optional(),
-  remote: factoryBranchSchema.optional(),
 });
 
 // Answers of the setup routes, read by the server's runner client

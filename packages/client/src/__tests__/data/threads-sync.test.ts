@@ -11,6 +11,7 @@ import {
   applyThreadDetail,
   beginThreadRequest,
   loadMoreProjectThreads,
+  loadMoreStageThreads,
   loadProjectThreads,
   loadSharedThreads,
   removeThreadLocally,
@@ -22,6 +23,7 @@ import { deferred, installTestDataLayer, resetTestDataLayer } from '../helpers/d
 
 const mockApi = (() => ({
   listThreads: vi.fn(),
+  listStageThreads: vi.fn(),
   listScratchThreads: vi.fn(),
   listSharedWithMe: vi.fn(),
   archiveThread: vi.fn(),
@@ -70,6 +72,53 @@ const data = () => getThreadsData(layer);
 const visible = (id: string) => data().readThread(id);
 const members = (source: 'project:p1' | 'scratch' | 'shared') =>
   data().meta.getState().members[source];
+
+// Regression: the kanban showed only the first page of each project's list, so
+// a column ended at a few dozen cards while the server had hundreds.
+describe('kanban column pages', () => {
+  const listed = () => data().meta.getState();
+  const SOURCE = 'stage:review:p1,p2' as const;
+  const review = (id: string) => thread(id, { stage: 'review' });
+  const page = (ids: string[], total: number) => okAsync({ threads: ids.map(review), total });
+
+  test('appends the next page of the stage, whatever the order of the projects', async () => {
+    mockApi.listStageThreads.mockReturnValueOnce(page(['a', 'b'], 3));
+    expect(await loadMoreStageThreads(['p2', 'p1'], 'review')).toBe(true);
+    expect(listed().totals[SOURCE]).toBe(3);
+
+    mockApi.listStageThreads.mockReturnValueOnce(page(['c'], 3));
+    await loadMoreStageThreads(['p1', 'p2'], 'review');
+    expect(mockApi.listStageThreads).toHaveBeenLastCalledWith(['p1', 'p2'], 'review', 50, 2);
+    expect(listed().members[SOURCE]).toEqual(['a', 'b', 'c']);
+    expect(listed().totals[SOURCE]).toBe(3);
+  });
+
+  test('does not skip a thread after a loaded one left the stage, and ends', async () => {
+    mockApi.listStageThreads.mockReturnValueOnce(page(['a', 'b'], 3));
+    await loadMoreStageThreads(['p1', 'p2'], 'review');
+    data().upsertFresh([thread('a', { stage: 'done' })]);
+
+    mockApi.listStageThreads.mockReturnValueOnce(page(['c'], 2));
+    await loadMoreStageThreads(['p1', 'p2'], 'review');
+    expect(mockApi.listStageThreads).toHaveBeenLastCalledWith(['p1', 'p2'], 'review', 50, 1);
+    expect(listed().totals[SOURCE]).toBe(listed().members[SOURCE]?.length);
+  });
+
+  test('reads on past a page of known threads', async () => {
+    mockApi.listStageThreads.mockReturnValueOnce(page(['a'], 2));
+    await loadMoreStageThreads(['p1', 'p2'], 'review');
+    mockApi.listStageThreads
+      .mockReturnValueOnce(page(['a'], 3))
+      .mockReturnValueOnce(page(['b'], 3));
+    await loadMoreStageThreads(['p1', 'p2'], 'review');
+    expect(listed().members[SOURCE]).toEqual(['a', 'b']);
+  });
+
+  test('reports a failed page', async () => {
+    mockApi.listStageThreads.mockReturnValueOnce(errAsync({ type: 'INTERNAL', message: 'x' }));
+    expect(await loadMoreStageThreads(['p1'], 'review')).toBe(false);
+  });
+});
 
 describe('loaders', () => {
   test('concurrent loads of the same list issue one request', async () => {

@@ -8,9 +8,11 @@ import { z } from 'zod';
 
 import { toACPImageBlocks, type ACPImageBlock, type ImageAttachments } from './acp-image.js';
 import { BaseAgentProcess } from './base-process.js';
+import { isJsonPayloadObject } from './json-payload.js';
 import { connectMcpTools, type McpToolBridge } from './mcp-tool-bridge.js';
 import { createPiSessionManager } from './pi-sdk-session.js';
-import type { CLIMessage } from './types.js';
+import { askedCallOf, holdToMode, ToolApprovals } from './tool-approval.js';
+import type { CLIMessage, PermissionDecision } from './types.js';
 
 const PI_BUILTIN_TOOLS = ['read', 'bash', 'edit', 'write', 'grep', 'find', 'ls'];
 const CODEX_HARNESS_TOOLS = [
@@ -46,6 +48,11 @@ const FUNNY_TOOL_TO_PI_TOOLS = new Map(
     TodoWrite: ['update_plan'],
   }),
 );
+/** Codex harness tools under the names permissions and saved rules use. */
+const GATED_AS = new Map([
+  ['apply_patch', 'Edit'],
+  ['write_stdin', 'Bash'],
+]);
 const THINKING_LEVELS = new Set(['off', 'minimal', 'low', 'medium', 'high', 'xhigh']);
 const PI_GPT_56_MODELS = [
   { id: 'gpt-5.6-sol', name: 'GPT-5.6 Sol', inputCost: 5, outputCost: 30 },
@@ -79,6 +86,7 @@ const PI_EXTENSION_PACKAGE_SCHEMA = z
 type PiSdk = typeof import('@earendil-works/pi-coding-agent');
 type AgentSession = Awaited<ReturnType<PiSdk['createAgentSession']>>['session'];
 type ModelRuntime = Awaited<ReturnType<PiSdk['ModelRuntime']['create']>>;
+type PiExtensionApi = import('@earendil-works/pi-coding-agent').ExtensionAPI;
 type PiSessionEvent = import('@earendil-works/pi-coding-agent').AgentSessionEvent;
 type PiAssistantMessageEvent = Extract<
   PiSessionEvent,
@@ -111,19 +119,53 @@ export class PiSDKProcess extends BaseAgentProcess {
   private accumulatedText = '';
   private pendingThought: { id: string; text: string } | null = null;
   private seenToolCalls = new Set<string>();
+  private readonly approvals = new ToolApprovals((card) => this.emit('message', card));
 
   async sendPrompt(prompt: string, images?: unknown[]): Promise<void> {
+    // A call that waits for an answer would hold the turn, and this message with it.
+    this.approvals.cancelAll();
     return this.enqueuePrompt(prompt, images);
   }
 
   async steerPrompt(prompt: string, images?: unknown[]): Promise<void> {
+    this.approvals.cancelAll();
     if (!this.session) return this.enqueuePrompt(prompt, images);
     await this.session.steer(prompt, toPiImages(images));
   }
 
   async kill(): Promise<void> {
+    this.approvals.cancelAll();
     await super.kill();
     await this.session?.abort();
+  }
+
+  // fallow-ignore-next-line unused-class-member -- called through IAgentProcess by the orchestrator
+  async respondToPermission(requestId: string, decision: PermissionDecision): Promise<boolean> {
+    return this.approvals.respond(requestId, decision);
+  }
+
+  // fallow-ignore-next-line unused-class-member -- called through IAgentProcess by the orchestrator
+  getPendingPermission(requestId: string) {
+    return this.approvals.get(requestId);
+  }
+
+  /** funny's extension in the session: every call is held to the thread's permission mode. */
+  private gateToolCalls(pi: Pick<PiExtensionApi, 'on'>): void {
+    pi.on('tool_call', async (event) => {
+      // SAFETY: pi validated `input` against the tool's JSON Schema; it is the model's JSON object.
+      const call = normalizePiToolCall(event.toolName, event.input as PiJsonObject);
+      const input = isJsonPayloadObject(call.input) ? call.input : undefined;
+      const answer = await holdToMode(
+        this.options,
+        this.approvals,
+        {
+          ...askedCallOf(GATED_AS.get(call.name) ?? call.name, input),
+          toolCallId: event.toolCallId,
+        },
+        this.abortController.signal,
+      );
+      return answer.allowed ? undefined : { block: true, reason: answer.reason };
+    });
   }
 
   protected async runProcess(): Promise<void> {
@@ -150,6 +192,7 @@ export class PiSDKProcess extends BaseAgentProcess {
         this.options.cwd,
         agentDir,
         settingsManager,
+        (pi) => this.gateToolCalls(pi),
       );
 
       // funny's own tools (and other HTTP MCP servers) as pi custom tools.
@@ -161,7 +204,7 @@ export class PiSDKProcess extends BaseAgentProcess {
         modelRuntime,
         settingsManager,
         sessionManager,
-        resourceLoader: resourceLoader ?? undefined,
+        resourceLoader,
         model: model ?? undefined,
         thinkingLevel: thinkingLevel ?? undefined,
         ...piToolOptions(this.options.allowedTools, this.options.disallowedTools, this.mcpBridge),
@@ -811,19 +854,20 @@ async function createResourceLoader(
   cwd: string,
   agentDir: string,
   settingsManager: ReturnType<PiSdk['SettingsManager']['create']>,
-): Promise<InstanceType<PiSdk['DefaultResourceLoader']> | undefined> {
+  toolGate: (pi: PiExtensionApi) => void,
+): Promise<InstanceType<PiSdk['DefaultResourceLoader']>> {
   const additionalExtensionPaths = resolvePiExtensionPaths(cwd);
-  if (additionalExtensionPaths.length === 0) return undefined;
 
   const loader = new sdk.DefaultResourceLoader({
     cwd,
     agentDir,
     settingsManager,
     additionalExtensionPaths,
+    extensionFactories: [{ name: 'funny-tool-gate', factory: toolGate, hidden: true }],
     // The codex harness injects AGENTS.md into its own system prompt; skip pi's
     // context-file injection to avoid double-loading it (mirrors pi-codex's
     // `--no-context-files`).
-    noContextFiles: true,
+    noContextFiles: additionalExtensionPaths.length > 0,
   });
   await loader.reload();
   return loader;

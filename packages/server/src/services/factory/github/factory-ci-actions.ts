@@ -21,8 +21,12 @@
  *   `MERGE_PENDING_TIMEOUT_MS`, and the merge is tried again: a check that
  *   finishes seconds after the merge's look is not a reason for a person.
  *   Anything else is not ok and leaves the PR alone.
+ *   A head with no checks at all gets the same grace period as in `wait_ci`,
+ *   then merges as "no CI": the factory's own check and status do not count.
  * - `required_checks` narrows both to the named checks (a named check not
- *   reported yet is pending); `merge` uses the names of the last `wait_ci`.
+ *   reported yet is pending); `merge` uses the names of the last `wait_ci`,
+ *   or the flow's own when none ran in this process (a run resumed after a
+ *   restart).
  */
 
 import type { CiState, FailingCheck, MergeMethod } from '@funny/core/github-app';
@@ -79,6 +83,10 @@ export interface MergeOptions {
   sha?: string;
   /** With `sha`: auto-merge when GitHub holds the proof's check (`FactoryMergeOptions`). */
   autoMergeWhenHeld?: boolean;
+  /** With `sha`: auto-merge that exact head without a proof (`FactoryMergeOptions`). */
+  autoMergeAtSha?: boolean;
+  /** The flow's `wait_ci` settings, for a merge reached without a `wait_ci` in this process. */
+  waitCi?: WaitCiOptions;
 }
 
 /** How much of each failing check's excerpt the error keeps (its start: the failures; see `excerptOfJobLog`). */
@@ -209,9 +217,17 @@ export function createFactoryCiActions(deps: FactoryCiActionsDeps) {
   /** The last `wait_ci`'s polling interval; `merge` looks at pending checks as often. */
   let interval = DEFAULT_CI_INTERVAL_MS;
 
-  async function waitCi(options: WaitCiOptions = {}): Promise<CiActionResult> {
+  /** Whether `required` and `interval` are a `wait_ci`'s, and not only their defaults. */
+  let waited = false;
+
+  function holdTo(options: WaitCiOptions): void {
     required = options.requiredChecks?.length ? options.requiredChecks : undefined;
     interval = options.intervalMs ?? DEFAULT_CI_INTERVAL_MS;
+    waited = true;
+  }
+
+  async function waitCi(options: WaitCiOptions = {}): Promise<CiActionResult> {
+    holdTo(options);
     const pr = deps.pullRequest();
     if (!pr) return noPullRequest;
     return poll(
@@ -262,42 +278,53 @@ export function createFactoryCiActions(deps: FactoryCiActionsDeps) {
   async function merge(options: MergeOptions = {}): Promise<CiActionResult> {
     const pr = deps.pullRequest();
     if (!pr) return noPullRequest;
+    if (!waited && options.waitCi) holdTo(options.waitCi);
     const started = now();
+    let noChecks = false;
     for (let round = 1; ; round++) {
-      const result = await mergeOnce(pr, options);
-      if (result.metadata?.ci !== 'pending') return result;
-      const ended = await waitForPending(pr, result, started, round);
-      if (ended) return ended;
+      const result = await mergeOnce(pr, options, noChecks);
+      const ci = result.metadata?.ci;
+      if (ci !== 'pending' && ci !== 'none') return result;
+      const waitedFor = await waitForPending(pr, result, started, round);
+      if (waitedFor.kind === 'ended') return waitedFor.result;
+      noChecks = waitedFor.noChecks;
     }
   }
 
   /**
-   * Wait for the checks a merge found still running. Null: try the merge
-   * again; otherwise the step's end (checks failed, or waited too long).
+   * Wait for the checks a merge found still running, or not reported yet:
+   * try the merge again (`noChecks`: the head reported none for the grace
+   * period), or the step's end (checks failed, or waited too long).
    */
   async function waitForPending(
     pr: FactoryPullRequestRef,
     pending: CiActionResult,
     started: number,
     round: number,
-  ): Promise<CiActionResult | null> {
+  ): Promise<{ kind: 'again'; noChecks: boolean } | { kind: 'ended'; result: CiActionResult }> {
     const remaining = MERGE_PENDING_TIMEOUT_MS - (now() - started);
     if (remaining <= 0 || round >= MAX_PENDING_MERGE_ROUNDS) {
       const minutes = Math.round((now() - started) / 60_000);
       return {
-        ...pending,
-        error: `Not merged: the checks were still running after ${minutes} min of waiting (pending).`,
+        kind: 'ended',
+        result: {
+          ...pending,
+          error: `Not merged: the checks were still running after ${minutes} min of waiting (pending).`,
+        },
       };
     }
     const settled = await poll(pr, remaining, interval);
     // The wait's own timeout: the next round reports it as checks still running.
-    if (settled.ok || settled.metadata?.verdict === 'timeout') return null;
-    return settled;
+    if (settled.ok || settled.metadata?.verdict === 'timeout') {
+      return { kind: 'again', noChecks: settled.metadata?.verdict === 'no-checks' };
+    }
+    return { kind: 'ended', result: settled };
   }
 
   async function mergeOnce(
     pr: FactoryPullRequestRef,
     options: MergeOptions,
+    allowNoChecks: boolean,
   ): Promise<CiActionResult> {
     const merged = await deps.prs.merge(pr, {
       method: options.method,
@@ -305,6 +332,8 @@ export function createFactoryCiActions(deps: FactoryCiActionsDeps) {
       requiredChecks: required,
       sha: options.sha,
       autoMergeWhenHeld: options.autoMergeWhenHeld,
+      autoMergeAtSha: options.autoMergeAtSha,
+      allowNoChecks: allowNoChecks || undefined,
       signal: deps.signal,
     });
     if (merged.isErr()) {

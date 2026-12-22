@@ -95,19 +95,6 @@ export interface BranchSummaryResult {
   isMergedIntoBase: boolean;
 }
 
-/**
- * Uncommitted line stats of one checked-out branch, for the commit graph's
- * branch chips. Mirrors TS `BranchUncommittedStats`.
- */
-export interface BranchUncommittedStats {
-  branch: string;
-  worktreePath: string;
-  isCurrent: boolean;
-  filesChanged: number;
-  linesAdded: number;
-  linesDeleted: number;
-}
-
 /** Number of repositories the cache holds open. */
 export declare function cachedRepositoryCount(): number;
 
@@ -147,17 +134,6 @@ export declare function getBranchSummary(
   baseBranch: string,
   branch: string,
 ): Promise<BranchSummaryResult>;
-
-/**
- * Uncommitted stats for each branch checked out in a worktree of the repo at
- * `cwd`. Runs Phase 1 (`scan_worktree_uncommitted`) only — skipping branch
- * rev-walks and merge-base checks — and avoids per-worktree JS/N-API round
- * trips. Clean or unreadable worktrees are omitted.
- */
-export declare function getBranchUncommittedStats(
-  cwd: string,
-  branches?: Array<string> | undefined | null,
-): Promise<Array<BranchUncommittedStats>>;
 
 export declare function getCommitBody(cwd: string, hash: string): Promise<string>;
 
@@ -232,6 +208,12 @@ export declare function getStatusSummary(
   baseBranch?: string | undefined | null,
   projectCwd?: string | undefined | null,
 ): Promise<GitStatusSummary>;
+
+/**
+ * The working-tree part of `get_status_summary` alone, for the commit graph's
+ * branch chips: no rev-walks and no merge-base check.
+ */
+export declare function getUncommittedStats(cwd: string): Promise<UncommittedStats>;
 
 export declare function getUnpulledHashes(cwd: string): Promise<Array<string>>;
 
@@ -321,6 +303,13 @@ export interface StashFileEntry {
   path: string;
   additions: number;
   deletions: number;
+}
+
+/** What a checkout has not committed yet. */
+export interface UncommittedStats {
+  filesChanged: number;
+  linesAdded: number;
+  linesDeleted: number;
 }
 
 /** One entry of `git worktree list --porcelain`. */

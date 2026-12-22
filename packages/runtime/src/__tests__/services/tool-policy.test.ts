@@ -8,6 +8,11 @@ mock.module('../../lib/logger.js', () => ({
   log: { info: vi.fn(), warn: vi.fn(), error: vi.fn(), debug: vi.fn() },
 }));
 
+const savedRules = vi.fn(async (): Promise<object[]> => []);
+mock.module('../../services/permission-rules-client.js', () => ({
+  listPermissionRules: savedRules,
+}));
+
 import { STANDARD_TOOLS } from '@funny/shared/tool-policy';
 
 import { effectiveToolLists, resolveToolPolicy } from '../../services/tool-policy.js';
@@ -124,16 +129,17 @@ describe('effectiveToolLists', () => {
     expect(lists.disallowedTools).toEqual(['WebSearch']);
   });
 
-  test("an approval adds the approved tool on top of the thread's lists", async () => {
-    const lists = await effectiveToolLists(
-      {
-        thread: thread(stored({ id: 'default', allowedTools: ['Read'] })),
-        projectPath: '/repo',
-        approvedTool: 'Bash',
-      },
-      noRules,
-    );
-    expect(lists.allowedTools).toEqual(['Read', 'Bash']);
+  test('a rule with a pattern allows no tool by name: the hook looks it up per call', async () => {
+    savedRules.mockResolvedValueOnce([
+      { toolName: 'Bash', pattern: 'git', decision: 'allow' },
+      { toolName: 'WebFetch', pattern: null, decision: 'allow' },
+      { toolName: 'Edit', pattern: null, decision: 'deny' },
+    ]);
+    const lists = await effectiveToolLists({
+      thread: thread(stored({ id: 'default', allowedTools: ['Read'] })),
+      projectPath: '/repo',
+    });
+    expect(lists.allowedTools).toEqual(['Read', 'WebFetch']);
   });
 
   test("a trusted creator's lists: its allowed list replaces the policy's, its denied list adds to it", async () => {
@@ -156,7 +162,6 @@ describe('effectiveToolLists', () => {
       {
         thread: thread(stored({ id: 'orchestrator' })),
         projectPath: '/repo',
-        approvedTool: 'Bash',
         override: { allowedTools: ['Edit', 'Read'] },
       },
       { savedAllowRules: async () => ['Bash', 'Write', 'Grep'] },

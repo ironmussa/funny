@@ -26,7 +26,7 @@ import {
 /** What the merge holds read of the rest of the provider. */
 interface MergeHoldLinks {
   reviewer: Pick<ReturnType<typeof createFactoryReviewer>, 'verdicts'>;
-  lane: Pick<ReturnType<typeof createMergeLane>, 'isBaseMergeOf' | 'updateBase'>;
+  lane: Pick<ReturnType<typeof createMergeLane>, 'isBaseMergeOf' | 'updateBase' | 'uncheckedMerge'>;
   riskRecords(sha: string): Promise<RiskRecords>;
   carryChecks(from: string, to: string): Promise<void>;
 }
@@ -134,9 +134,13 @@ export function createMergeHolds(
     const verdict = await verdictOf(sha);
     const answer = reviewCheck(sha, verdict ? [verdict] : []);
     if (answer?.kind === 'not-ready') {
+      // A base merge keeps the review of the commit before it only once it is checked.
+      const unchecked = lane.uncheckedMerge();
       return holdMerge(
         MERGE_HOLD_REASONS.noReview,
-        `Not merged: commit ${sha} has no review. A flow's merge needs a passing review step for the commit it merges, or \`require_review: false\`.`,
+        unchecked
+          ? `Not merged: commit ${sha} has no review of its own, and whether it only merges the base branch into the reviewed commit could not be checked: ${unchecked} The check makes that merge again on a temporary \`factory/merge-check/…\` branch, so the factory's GitHub App must be allowed to create and delete it.`
+          : `Not merged: commit ${sha} has no review. A flow's merge needs a passing review step for the commit it merges, or \`require_review: false\`.`,
       );
     }
     if (answer) {
@@ -256,5 +260,5 @@ export function createMergeHolds(
     );
   }
 
-  return { holdMerge, mergeHeld, heldOnEntry, mergeRoundToImplementer, sentBack };
+  return { holdMerge, mergeHeld, heldOnEntry, commentsHeld, mergeRoundToImplementer, sentBack };
 }

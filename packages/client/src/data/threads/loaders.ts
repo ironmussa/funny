@@ -1,4 +1,4 @@
-import type { Thread } from '@funny/shared';
+import type { Thread, ThreadStage } from '@funny/shared';
 
 import { api } from '@/lib/api';
 import { metric } from '@/lib/telemetry';
@@ -12,9 +12,11 @@ import {
   projectSource,
   removeFromSources,
   setSourceMembers,
+  stageSource,
   type ThreadSourceKey,
 } from './list-meta';
 import { getThreadsData, type ThreadsData } from './store';
+import { boardStageOf } from './views';
 
 /**
  * Thread list loaders. Each one stamps its request with a fencing sequence,
@@ -205,6 +207,50 @@ export async function loadMoreProjectThreads(
       return null;
     },
   ).catch(() => undefined);
+}
+
+/**
+ * Load the next page of a kanban column: the threads of `projectIds` in
+ * `stage`. Resolves to false when the request failed.
+ *
+ * The offset counts the column's rows that are still in the stage, since the
+ * server's list lost the ones that moved out. New threads on the server push
+ * rows down, so a page may bring only known ones: it then reads on until it
+ * finds a new row or the end.
+ */
+export async function loadMoreStageThreads(
+  projectIds: readonly string[],
+  stage: ThreadStage,
+  layer: DataLayer = getDataLayer(),
+): Promise<boolean> {
+  if (projectIds.length === 0) return true;
+  const data = getThreadsData(layer);
+  const source = stageSource(projectIds, stage);
+  const membersNow = () => data.meta.getState().members[source] ?? [];
+  const inStage = (id: string) => {
+    const row = data.collection.get(id);
+    return !!row && boardStageOf(row) === stage;
+  };
+  return fetchOnce(layer, ['threads', 'stage-page', source], async () => {
+    let offset = membersNow().filter(inStage).length;
+    for (;;) {
+      const seq = data.beginRequest();
+      const page = await unwrapResult(
+        api.listStageThreads([...projectIds], stage, PROJECT_PAGE_SIZE, offset),
+      );
+      data.upsertFromServer(page.threads, seq);
+      const existing = membersNow();
+      const known = new Set(existing);
+      const ids = [...existing, ...uniqueIds(page.threads).filter((id) => !known.has(id))];
+      offset += page.threads.length;
+      const atEnd = page.threads.length === 0 || offset >= page.total;
+      // At the end the total is what is listed, so rows that moved out of the
+      // stage cannot leave the column asking for more forever.
+      const total = atEnd ? ids.length : Math.max(page.total, ids.length + 1);
+      setSourceMembers(data.meta, source, ids, total);
+      if (atEnd || ids.length > existing.length) return true;
+    }
+  }).catch(() => false);
 }
 
 /** How many of the last changed threads a tab reads when it comes back. */

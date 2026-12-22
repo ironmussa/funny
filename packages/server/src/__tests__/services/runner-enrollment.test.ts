@@ -26,6 +26,7 @@ import {
 import { deriveRunnerForwardingKey } from '@funny/shared/auth/runner-keys';
 
 import { createTestApp, type TestApp } from '../helpers/test-app.js';
+import { seedUser } from '../helpers/test-db.js';
 
 /**
  * The user side of enrollment (lookup, approval, listing) is served by the
@@ -56,6 +57,7 @@ describe('Runner Enrollment (device-link)', () => {
 
   beforeEach(() => {
     t.cleanup();
+    for (const id of ['user-1', 'user-2', 'user-approver']) seedUser(t.db, id);
   });
 
   // ── Service ────────────────────────────────────────────
@@ -101,6 +103,10 @@ describe('Runner Enrollment (device-link)', () => {
       expect(body.runners).toHaveLength(1);
       expect(body.runners[0].hostname).toBe('box.local');
 
+      // The staged credential is not readable in the database (audit N10).
+      const staged = t.db.select().from(t.schema.runnerEnrollments).all();
+      expect(staged[0].runnerTokenEnc).toMatch(/^v1:/);
+
       // First poll after approval delivers the credentials + secret.
       const poll1 = await enroll.pollByToken(started.pollToken);
       expect(poll1.status).toBe('approved');
@@ -118,6 +124,8 @@ describe('Runner Enrollment (device-link)', () => {
       // Second poll must NOT re-issue (consumed).
       const poll2 = await enroll.pollByToken(started.pollToken);
       expect(poll2.status).toBe('invalid');
+      const [collected] = t.db.select().from(t.schema.runnerEnrollments).all();
+      expect(collected.runnerTokenEnc).toBeNull();
     });
 
     test('two approvals at once register one runner', async () => {
@@ -146,6 +154,13 @@ describe('Runner Enrollment (device-link)', () => {
 
       expect((await enroll.approve(started.userCode, 'user-1')).ok).toBe(true);
       expect((await enroll.pollByToken(started.pollToken)).status).toBe('approved');
+    });
+
+    test('credentials are not handed out once the approver is banned', async () => {
+      const started = await enroll.startEnrollment({ hostname: 'h', os: 'linux', ip: '' });
+      expect((await enroll.approve(started.userCode, 'user-1')).ok).toBe(true);
+      t.db.update(t.schema.user).set({ banned: true }).run();
+      expect(await enroll.pollByToken(started.pollToken)).toEqual({ status: 'invalid' });
     });
 
     test('two polls at once deliver the credentials to only one of them', async () => {

@@ -12,6 +12,7 @@ import {
   id,
   noFields,
   optionalCount,
+  optionalSearchText,
   optionalText,
   struct,
   text,
@@ -123,8 +124,8 @@ export const THREAD_OPERATIONS = [
     sandbox: 'allowed',
     persistent: false,
     input: z.object({
-      query: optionalText,
-      author: optionalText,
+      query: optionalSearchText,
+      author: optionalSearchText,
       since: optionalText,
       until: optionalText,
       projectId: optionalText,

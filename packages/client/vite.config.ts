@@ -137,6 +137,11 @@ export default defineConfig(({ mode }) => {
 
   return {
     envDir: monorepoRoot,
+    // Isolated dev instances (see scripts/dev-instance.ts) bypass Vite's
+    // command lock and must keep their own prebundle cache so they never
+    // overwrite the main dev server's `.vite/deps` on disk (which would serve a
+    // second copy of React to any lazy chunk loaded afterwards).
+    cacheDir: env.VITE_CACHE_DIR ? resolve(env.VITE_CACHE_DIR) : undefined,
     // Inject the git-derived build identity as a compile-time constant so the
     // built bundle carries the build number two users can compare. See
     // scripts/build-info.ts and the __BUILD_INFO__ declaration in vite-env.d.ts.
@@ -152,6 +157,7 @@ export default defineConfig(({ mode }) => {
       ...httpsPlugins(httpsEnabled, httpsCert),
     ],
     resolve: {
+      dedupe: ['react', 'react-dom'],
       alias: {
         '@': resolve(__dirname, './src'),
         '@funny/client-core/stores/circuit-breaker': resolve(
@@ -199,10 +205,15 @@ export default defineConfig(({ mode }) => {
     optimizeDeps: {
       // Abbacchio is now a published dependency. Prebundle both entry points
       // instead of serving its dist files with references to unpublished sources.
+      // Prebundle `@monaco-editor/react` up front too: it is only reached via a
+      // nested `React.lazy()` in MonacoEditorDialog, so discovering it on first
+      // click would trigger an on-the-fly re-optimization and a mismatched React
+      // chunk in the running tab.
       include: [
         'decimal.js-light',
         'socket.io-client',
         'lucide-react',
+        '@monaco-editor/react',
         '@abbacchio/browser-transport',
         '@abbacchio/browser-transport/react',
       ],

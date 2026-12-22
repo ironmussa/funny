@@ -1,7 +1,8 @@
 /**
  * Thread creation use case (normal and idle).
  *
- * Sequence: normalize → resolve the actor's runner → create remotely →
+ * Sequence: normalize → check the actor may start work in the project →
+ * resolve the actor's runner → create remotely →
  * register (when applicable) → cache routing → return the runner's body.
  *
  * Failure semantics match the legacy route handler:
@@ -24,6 +25,7 @@ import { createdThreadId, type RunnerId, type ThreadId } from '../domain/ids.js'
 import type {
   CreateThreadCommand,
   CreateThreadPorts,
+  ProjectRefusal,
   RunnerJson,
   RunnerUnavailableReason,
   ThreadRegistration,
@@ -34,6 +36,7 @@ export const DEFAULT_RUNNER_ID = '__default__';
 
 export type CreateThreadFailure =
   | ({ readonly kind: 'rejected' } & CreationRejection)
+  | ({ readonly kind: 'project-refused' } & ProjectRefusal)
   | {
       readonly kind: 'no-runner';
       readonly scope: 'project' | 'user';
@@ -65,6 +68,11 @@ export function makeCreateThread(ports: CreateThreadPorts): CreateThread {
     const normalized = normalizeCreationRequest(rawPayload);
     if (normalized.isErr()) return err({ kind: 'rejected', ...normalized.error });
     const { target, payload } = normalized.value;
+
+    if (target.kind === 'project') {
+      const refusal = await ports.projects.refusalToStart(actor, target.projectId);
+      if (refusal) return err({ kind: 'project-refused', ...refusal });
+    }
 
     const resolution = await ports.runners.resolve(actor, target, intent);
     if (!resolution.ok) {

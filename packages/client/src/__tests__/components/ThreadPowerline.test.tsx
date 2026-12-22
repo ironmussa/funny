@@ -184,6 +184,52 @@ describe('ThreadPowerline', () => {
     expect(diffChip!.className).not.toContain('border-border');
   });
 
+  describe('the diff chip as a button', () => {
+    const dirty: GitStatusInfo = {
+      threadId: 'thread-1',
+      branchKey: 'thread-1:master',
+      state: 'dirty',
+      dirtyFileCount: 4,
+      unpushedCommitCount: 0,
+      unpulledCommitCount: 0,
+      hasRemoteBranch: true,
+      isMergedIntoBase: false,
+      linesAdded: 70,
+      linesDeleted: 13,
+    };
+
+    test('opens the uncommitted changes when the footer asks for it', () => {
+      const onDiffClick = mock(() => {});
+      renderWithProviders(
+        <ThreadPowerline
+          thread={mockThread({ mode: 'local', baseBranch: 'master' })}
+          projectName="funny"
+          gitStatus={dirty}
+          onDiffClick={onDiffClick}
+          data-testid="prompt-powerline"
+        />,
+      );
+      const button = screen.getByTestId('prompt-powerline-diff');
+      expect(button.tagName).toBe('BUTTON');
+      expect(button).toHaveTextContent('+70');
+      fireEvent.click(button);
+      expect(onDiffClick).toHaveBeenCalledTimes(1);
+    });
+
+    test('stays a plain chip elsewhere (sidebar, kanban)', () => {
+      renderWithProviders(
+        <ThreadPowerline
+          thread={mockThread({ mode: 'local', baseBranch: 'master' })}
+          projectName="funny"
+          gitStatus={dirty}
+          data-testid="prompt-powerline"
+        />,
+      );
+      expect(screen.queryByTestId('prompt-powerline-diff')).toBeNull();
+      expect(screen.getByText('+70').closest('button')).toBeNull();
+    });
+  });
+
   // Regression: the dim came only from a missing worktree, so a done thread
   // dimmed while funny removed its worktree, then went back to normal.
   describe('a thread moved to Done', () => {

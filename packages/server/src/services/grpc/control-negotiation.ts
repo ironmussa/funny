@@ -201,6 +201,7 @@ const SESSION_END_MESSAGE: Record<
 > = {
   'session-replaced': 'runner session was superseded by a newer connection',
   'runner-deleted': 'runner was removed',
+  'account-suspended': 'the account of this runner is suspended',
   'heartbeat-expired': 'runner session is no longer active',
   'server-shutdown': 'runner session is no longer active',
 };

@@ -28,6 +28,7 @@ import type {
   HostCallError,
   TrackerIssue,
 } from '../../services/factory/host/index.js';
+import { OWN_LINEAGE } from '../../services/thread-lineage.js';
 
 const NOW = Date.parse('2026-12-18T12:00:00Z');
 const request = { threadId: 't1', runnerId: 'r1', runnerOwnerId: 'u1' };
@@ -40,6 +41,7 @@ const thread = (over: Partial<ToolThread> = {}): ToolThread => ({
   readOnly: false,
   runtime: 'local',
   source: 'web',
+  lineage: OWN_LINEAGE,
   ...over,
 });
 

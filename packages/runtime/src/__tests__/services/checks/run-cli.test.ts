@@ -1,6 +1,6 @@
 import { afterEach, beforeEach, expect, test } from 'bun:test';
 import { spawnSync } from 'node:child_process';
-import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 
@@ -44,6 +44,7 @@ test('a background run prints only the summary and exits with the check code', (
   const run = spawnSync('bun', [CLI, spec], { encoding: 'utf8' });
 
   expect(run.status).toBe(2);
+  expect(existsSync(spec)).toBe(false);
   expect(run.stdout).toContain('typecheck FAILED (exit 2');
   expect(run.stdout).toContain('error src/a.ts:3:5 TS2322: nope');
   // The step's own output stays out: only the summary is printed.

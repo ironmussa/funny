@@ -42,6 +42,14 @@ describe('VirtualDiff', () => {
     expect(screen.queryByTestId('diff-fade-right')).not.toBeInTheDocument();
   });
 
+  test('applies scroll-fade-xy on unified inline diffs when edgeFade is enabled', async () => {
+    render(<VirtualDiff unifiedDiff={SIMPLE_DIFF} viewMode="unified" edgeFade />);
+    await flushAsyncUpdates();
+
+    expect(screen.getByTestId('diff-scroll-area')).toHaveClass('scroll-fade-xy');
+    expect(screen.getByTestId('diff-scroll-area')).not.toHaveClass('scroll-fade-none');
+  });
+
   test('positions rows with top, not translateY, so tinted rows have no seams', async () => {
     // A translated row lands on half a device pixel at a fractional DPR (125% / 150%)
     // and is painted with antialiased edges: a dark line between two +/- rows.

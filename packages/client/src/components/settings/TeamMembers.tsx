@@ -65,7 +65,8 @@ const INVITE_ROLES: { value: InviteRole; label: string }[] = [
 
 interface InviteLink {
   id: string;
-  token: string;
+  /** Null when the link grants more than the member's own role. */
+  token: string | null;
   role: string;
   expiresAt: string | null;
   maxUses: number | null;
@@ -454,7 +455,7 @@ function InviteLinkSection({
                     <div className="min-w-0 flex-1">
                       <div className="flex items-center gap-2">
                         <code className="text-muted-foreground truncate text-xs">
-                          {window.location.origin}/invite/{link.token}
+                          {window.location.origin}/invite/{link.token ?? '…'}
                         </code>
                         <Badge size="xs" variant={isActive ? 'success' : 'error'}>
                           {isExpired ? 'expired' : isMaxed ? 'maxed' : link.role}
@@ -470,7 +471,7 @@ function InviteLinkSection({
                       size="icon-xs"
                       className="shrink-0"
                       onClick={() => handleCopyLink(link)}
-                      disabled={!isActive}
+                      disabled={!isActive || !link.token}
                       data-testid={`team-link-copy-${link.id}`}
                       tooltip={t('common.copyLink')}
                     >

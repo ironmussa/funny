@@ -41,7 +41,7 @@ interface ProviderState {
   /** Whether the run waits for or holds the merge slot (an early integration leaves it to the queue). */
   atMerge: boolean;
   /** The `wait_ci` options of the flow's last look, reused when the merge waits on a new head. */
-  lastWaitCi: WaitCiOptions;
+  lastWaitCi: WaitCiOptions | null;
 }
 
 /** What the run's flow sets for its steps. */
@@ -50,8 +50,11 @@ export interface FlowSettings {
   integrate: IntegrateConfig;
   /** The flow has an `integrate` step: a conflict `merge` sends back goes to it first. */
   integrates: boolean;
-  /** Optional per-stage environment (`secrets`, `network`) from `.funny/factory.yaml`. */
-  stages?: Record<string, FactoryStageEnvironment>;
+  /**
+   * What each stage allows its agent (`stages` of `.funny/factory.yaml`, read
+   * when the run started); null when the file limits no stage.
+   */
+  stages: Record<string, FactoryStageEnvironment> | null;
 }
 
 /** The run's scope, progress and the helpers every step uses. */
@@ -80,7 +83,7 @@ export function createActionCore(
     lastProof: null,
     classified: null,
     atMerge: false,
-    lastWaitCi: {},
+    lastWaitCi: null,
   };
 
   async function count(next: FactoryRunMetrics | null, attributes: Record<string, string>) {

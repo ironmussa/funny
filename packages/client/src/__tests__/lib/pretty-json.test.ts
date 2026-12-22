@@ -1,6 +1,6 @@
 import { describe, expect, test } from 'bun:test';
 
-import { prettyJsonFence } from '@/lib/pretty-json';
+import { fenceBareJsonBlocks, prettyJsonFence } from '@/lib/pretty-json';
 import { splitSatteriMarkdownSegments } from '@/lib/satteri-markdown-segments';
 
 describe('prettyJsonFence', () => {
@@ -21,6 +21,40 @@ describe('prettyJsonFence', () => {
   });
 });
 
+describe('fenceBareJsonBlocks', () => {
+  test('wraps standalone unfenced JSON paragraphs in a json code fence', () => {
+    const markdown = 'Four hunters are still running.\n\n{"units":[{"id":1}]}';
+    expect(fenceBareJsonBlocks(markdown)).toBe(
+      'Four hunters are still running.\n\n```json\n{\n  "units": [\n    {\n      "id": 1\n    }\n  ]\n}\n```',
+    );
+  });
+
+  test('wraps a bare JSON line even without a blank line before it', () => {
+    const markdown = 'Result:\n{"type":"api-result","ok":true}';
+    expect(fenceBareJsonBlocks(markdown)).toBe(
+      'Result:\n```json\n{\n  "type": "api-result",\n  "ok": true\n}\n```',
+    );
+  });
+
+  test('uses a longer fence when JSON string values contain triple backticks', () => {
+    const markdown = '{"snippet":"```ts\\nconst x = 1;\\n```"}';
+    expect(fenceBareJsonBlocks(markdown)).toBe(
+      '````json\n{\n  "snippet": "```ts\\nconst x = 1;\\n```"\n}\n````',
+    );
+  });
+
+  test('still fences malformed bare JSON objects instead of spilling them into prose', () => {
+    const malformed = '{"units":[{"id":1}}]}';
+    expect(fenceBareJsonBlocks(malformed)).toBe(`\`\`\`json\n${malformed}\n\`\`\``);
+  });
+
+  test('leaves prose, empty containers, and footnote-like arrays untouched', () => {
+    expect(fenceBareJsonBlocks('Here is {"a":1} inline.')).toBe('Here is {"a":1} inline.');
+    expect(fenceBareJsonBlocks('{}\n\n[]\n\n[1]')).toBe('{}\n\n[]\n\n[1]');
+    expect(fenceBareJsonBlocks('{ not json }')).toBe('{ not json }');
+  });
+});
+
 describe('splitSatteriMarkdownSegments with one-line JSON', () => {
   test('rewrites the fence as indented json', () => {
     const segments = splitSatteriMarkdownSegments(
@@ -36,5 +70,13 @@ describe('splitSatteriMarkdownSegments with one-line JSON', () => {
     const markdown = '```\n{ not json }\n```\n';
     const segments = splitSatteriMarkdownSegments(markdown, () => false);
     expect(segments.map((s) => (s.type === 'html' ? s.markdown : '')).join('')).toBe(markdown);
+  });
+
+  test('fences bare JSON in prose without touching non-json code fences', () => {
+    const markdown = '```ts\n{"a":1}\n```\n\n{"units":[{"id":1}]}';
+    const segments = splitSatteriMarkdownSegments(markdown, () => false);
+    expect(segments.map((s) => (s.type === 'html' ? s.markdown : '')).join('')).toBe(
+      '```ts\n{"a":1}\n```\n\n```json\n{\n  "units": [\n    {\n      "id": 1\n    }\n  ]\n}\n```',
+    );
   });
 });

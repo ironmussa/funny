@@ -18,7 +18,7 @@ import { Hono } from 'hono';
 import * as auditModule from '../../lib/audit.js';
 import type { ServerEnv } from '../../lib/types.js';
 import { createTestApp, type TestApp } from '../helpers/test-app.js';
-import { seedProject } from '../helpers/test-db.js';
+import { seedProject, seedUser } from '../helpers/test-db.js';
 
 const DAY = 24 * 60 * 60 * 1000;
 
@@ -55,11 +55,32 @@ describe('personal API tokens', () => {
   beforeEach(() => {
     t.cleanup();
     t.db.run(sql`DELETE FROM personal_access_tokens`);
+    for (const id of ['alice', 'bob']) seedUser(t.db, id);
     seedProject(t.db, { id: 'p1', userId: 'alice', name: 'Alpha', path: '/home/alice/p1' });
     audits = spyOn(auditModule, 'audit').mockImplementation(() => {});
   });
 
   afterEach(() => audits.mockRestore());
+
+  test('a banned owner’s token is refused until the ban is lifted', async () => {
+    const { token } = await create('bob');
+    const ban = (banned: boolean) =>
+      t.db.run(sql`UPDATE "user" SET banned = ${banned ? 1 : 0} WHERE id = 'bob'`);
+    ban(true);
+    try {
+      expect((await listProjects(`Bearer ${token}`)).status).toBe(401);
+      expect(rejections()).toEqual(['inactive-account']);
+    } finally {
+      ban(false);
+    }
+    expect((await listProjects(`Bearer ${token}`)).status).toBe(200);
+  });
+
+  test('a removed owner’s token is refused', async () => {
+    const { token } = await create('nobody');
+    expect((await listProjects(`Bearer ${token}`)).status).toBe(401);
+    expect(rejections()).toEqual(['inactive-account']);
+  });
 
   test('a token authenticates the public API as its owner', async () => {
     const { token } = await create('alice');

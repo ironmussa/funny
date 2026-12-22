@@ -31,7 +31,7 @@ import { and, eq, gte, inArray, isNotNull } from 'drizzle-orm';
 import { err, ok, type Result } from 'neverthrow';
 
 import { db } from '../db/index.js';
-import { threads, threadShares } from '../db/schema.js';
+import { threads } from '../db/schema.js';
 import { audit } from '../lib/audit.js';
 import { log } from '../lib/logger.js';
 import { projectRole } from '../lib/server-authorizer.js';
@@ -43,6 +43,12 @@ import {
   type RunnerPorts,
   type StartThreadInput,
 } from './runner-thread-launcher.js';
+import {
+  LINEAGE_UNKNOWN,
+  lineHasSteerShare,
+  threadLineage,
+  type ThreadLineage,
+} from './thread-lineage.js';
 
 /** The parent thread fields the access decision reads. */
 export interface SpawnParentThread {
@@ -52,6 +58,8 @@ export interface SpawnParentThread {
   readOnly: boolean;
   runtime: string;
   source: string;
+  /** The threads its text came from: the strictest refusal of any of them applies. */
+  lineage: ThreadLineage;
 }
 
 export interface SpawnProject {
@@ -112,8 +120,13 @@ export function spawnThreadAccess(
     return 'A sandbox thread cannot start threads in other projects.';
   }
   if (thread.readOnly) return 'A read-only thread cannot start threads.';
-  const bySource = sourceRefusal(thread.source);
-  if (bySource) return bySource;
+  for (const source of [thread.source, ...thread.lineage.sources]) {
+    const bySource = sourceRefusal(source);
+    if (bySource) return bySource;
+  }
+  if (!thread.lineage.complete) {
+    return `This thread cannot start threads in other projects: ${LINEAGE_UNKNOWN}.`;
+  }
   if (facts.steerShared) {
     return 'This thread is shared for steering, so its agent cannot start threads in other projects.';
   }
@@ -167,6 +180,8 @@ export interface AgentSpawnThreadDeps {
    */
   crossProjectSpawnsSince(userId: string, sinceIso: string): Promise<number>;
   now(): Date;
+  /** Store which thread started a child this service launched. */
+  recordParent(childId: string, parentThreadId: string): Promise<void>;
   launch(input: StartThreadInput): ReturnType<typeof startThreadOnRunner>;
 }
 
@@ -245,6 +260,7 @@ export function createAgentSpawnThread(deps: AgentSpawnThreadDeps) {
     }
     const childId = started.value.threadId;
     if (!childId) return err({ kind: 'runner', message: 'The runner did not return the thread.' });
+    await deps.recordParent(childId, parent.id);
 
     audit({
       action: 'agent.thread_spawned',
@@ -293,16 +309,20 @@ async function loadParent(threadId: string): Promise<SpawnParentThread | null> {
     readOnly: row.readOnly === 1,
     runtime: row.runtime,
     source: row.source,
+    lineage: await threadLineage(row.id),
   };
 }
 
-async function isSteerShared(threadId: string): Promise<boolean> {
-  const rows = await db
-    .select({ id: threadShares.threadId })
-    .from(threadShares)
-    .where(and(eq(threadShares.threadId, threadId), eq(threadShares.level, 'steer')))
-    .limit(1);
-  return rows.length > 0;
+/**
+ * Name the parent of a child this server launched. The runner that created the
+ * row may not serve the parent's project, so what it says about the parent is
+ * not stored (`data:create_thread`).
+ */
+async function recordParent(childId: string, parentThreadId: string): Promise<void> {
+  await db
+    .update(threads)
+    .set({ parentThreadId, source: 'agent-spawn' })
+    .where(eq(threads.id, childId));
 }
 
 async function crossProjectSpawnsSince(userId: string, sinceIso: string): Promise<number> {
@@ -361,7 +381,8 @@ export function configureAgentSpawnThread(deps: { ports: RunnerPorts }): void {
 /** The production service. */
 export const spawnThreadInProject = createAgentSpawnThread({
   loadParent,
-  isSteerShared,
+  isSteerShared: lineHasSteerShare,
+  recordParent,
   sandboxThreadOfRunner,
   ownerProjects,
   projectRefusal,

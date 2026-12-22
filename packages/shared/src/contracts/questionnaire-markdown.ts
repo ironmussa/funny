@@ -57,10 +57,12 @@ interface DraftSection {
   questions: DraftQuestion[];
 }
 
-const HEADING = /^(#{1,3})\s+(.*?)\s*#*\s*$/;
+// The text around a marker is trimmed with string operations, never by a second
+// quantifier over the same characters: a lazy group followed by `\s*…$` retries
+// every run of spaces from each of its characters (quadratic, or worse).
+const HEADING_MARKER = /^(#{1,3})\s/;
 const LIST_ITEM = /^\s*(?:[-*+]|\d+[.)])\s+(.*\S)\s*$/;
-const WHY = /^[_*]+\s*why this matters\s*:?\s*[_*]*\s*(.*?)\s*[_*]*$/i;
-const FIELD = /\*\*\s*([^*:]+?)\s*:\s*\*\*\s*([^*]*?)\s*(?=,?\s*\*\*|$)/g;
+const WHY_MARKER = /^[_*]+\s*why this matters/i;
 const FENCE = /^\s*(```|~~~)/;
 
 const clip = (text: string, max: number) =>
@@ -68,6 +70,34 @@ const clip = (text: string, max: number) =>
 const inline = (text: string) => text.replace(/\s+/g, ' ').trim();
 const paragraph = (lines: string[]) => inline(lines.join(' '));
 const isSection = (title: string, name: RegExp) => name.test(title.trim());
+
+/** `text` without the characters of `chars` at its end. */
+function trimEndOf(text: string, chars: string): string {
+  let end = text.length;
+  while (end > 0 && chars.includes(text.charAt(end - 1))) end -= 1;
+  return text.slice(0, end);
+}
+
+interface Heading {
+  level: number;
+  text: string;
+}
+
+/** The heading a line is, without its marker and its closing `#`s. */
+function headingOf(line: string): Heading | null {
+  const marker = HEADING_MARKER.exec(line);
+  if (!marker) return null;
+  const text = trimEndOf(line.slice(marker[0].length).trim(), '#');
+  return { level: (marker[1] ?? '').length, text: inline(text) };
+}
+
+/** The text of a `_Why this matters: …_` line; empty when the line is not one. */
+function whyOf(line: string): string {
+  const marker = WHY_MARKER.exec(line);
+  if (!marker) return '';
+  const rest = line.slice(marker[0].length).trimStart().replace(/^:/, '').trimStart();
+  return inline(trimEndOf(rest.replace(/^[_*]+/, ''), '_*'));
+}
 
 interface ScannedQuestionnaire {
   title: string;
@@ -102,8 +132,8 @@ function takeLine(state: ScanState, line: string): void {
     state.section.body.push(line);
   } else if (!state.question.why) {
     // Under a question: the hint is kept, the answer stub and anything else is not.
-    const why = WHY.exec(line.trim());
-    if (why?.[1]) state.question.why = inline(why[1]);
+    const why = whyOf(line.trim());
+    if (why) state.question.why = why;
   }
 }
 
@@ -114,8 +144,8 @@ function scan(markdown: string): ScannedQuestionnaire {
   for (const raw of markdown.replace(/\r\n?/g, '\n').split('\n')) {
     const line = raw.trimEnd();
     if (FENCE.test(line)) fenced = !fenced;
-    const heading = fenced ? null : HEADING.exec(line);
-    if (heading) takeHeading(state, (heading[1] ?? '').length, inline(heading[2] ?? ''));
+    const heading = fenced ? null : headingOf(line);
+    if (heading) takeHeading(state, heading.level, heading.text);
     else takeLine(state, line);
   }
   return state;
@@ -124,9 +154,19 @@ function scan(markdown: string): ScannedQuestionnaire {
 /** The `**Name:** value` fields before the first section, by lower-case name. */
 function preambleFields(preamble: string[]): Map<string, string> {
   const fields = new Map<string, string>();
-  for (const match of preamble.join('\n').matchAll(FIELD)) {
-    const [, name = '', value = ''] = match;
-    fields.set(name.toLowerCase(), inline(value).replace(/,$/, '').trim());
+  // Between two `**`: a name that ends in its only colon, then its value.
+  const parts = preamble.join('\n').split('**');
+  let at = 1;
+  while (at < parts.length - 1) {
+    const name = (parts[at] ?? '').trim();
+    const value = parts[at + 1] ?? '';
+    const named = name.length > 1 && name.indexOf(':') === name.length - 1 && !name.includes('*');
+    if (!named || value.includes('*')) {
+      at += 1;
+      continue;
+    }
+    fields.set(name.slice(0, -1).trim().toLowerCase(), inline(value).replace(/,$/, '').trim());
+    at += 2;
   }
   return fields;
 }

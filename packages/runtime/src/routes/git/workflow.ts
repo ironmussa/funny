@@ -30,7 +30,7 @@ import {
   withProjectCheckout,
   withThreadCheckout,
 } from './checkout-route.js';
-import { invalidateGitStatusCache } from './helpers.js';
+import { hooksDirOf, invalidateGitStatusCache } from './helpers.js';
 
 export const workflowRoutes = new Hono<HonoEnv>();
 
@@ -198,6 +198,7 @@ workflowRoutes.post('/:threadId/workflow', async (c) => {
       projectId: thread.projectId,
       userId,
       cwd: cwdResult.value,
+      projectRoot: await hooksDirOf(threadId, userId, c.get('organizationId'), cwdResult.value),
       ...parsed.value,
     });
     return c.json({ workflowId }, 202);
@@ -234,6 +235,7 @@ workflowRoutes.post('/project/:projectId/workflow', (c) =>
         projectId,
         userId,
         cwd: cwd,
+        projectRoot: cwd,
         ...parsed.value,
       });
       return c.json({ workflowId }, 202);

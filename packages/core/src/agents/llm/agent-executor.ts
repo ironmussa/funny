@@ -15,12 +15,15 @@ import { readFileSync, existsSync, writeFileSync } from 'fs';
 import { isIP } from 'net';
 import { join } from 'path';
 
+import type { JsonObject } from '@funny/shared/json';
 import { parseStoredJson } from '@funny/shared/json-validation';
+import { addressScope } from '@funny/shared/lib/network-address';
 import { z } from 'zod';
 import { zodToJsonSchema } from 'zod-to-json-schema';
 
 import { createDebugLogger } from '../../debug.js';
 import { executeShell } from '../../git/process.js';
+import { isJsonPayloadObject } from '../json-payload.js';
 import type { AgentRole, AgentContext, AgentResult, Finding } from './agent-context.js';
 import { createBrowserTools, type BrowserToolsHandle } from './browser-tools.js';
 import { loadContextDocs } from './context-loader.js';
@@ -43,23 +46,7 @@ const log = createDebugLogger('llm');
  * If a stricter policy is desired the runtime-side `safeFetchUserUrl`
  * already exists; this inline check is just the floor.
  */
-function isImdsOrAliasV4(ip: string): boolean {
-  const parts = ip.split('.').map(Number);
-  if (parts.length !== 4 || parts.some((p) => Number.isNaN(p))) return false;
-  // 169.254.0.0/16 — link-local incl. AWS/GCP/Azure IMDS at 169.254.169.254
-  if (parts[0] === 169 && parts[1] === 254) return true;
-  // 0.0.0.0/8 — "this network"; some IMDS endpoints accept it as an alias
-  if (parts[0] === 0) return true;
-  return false;
-}
-
-function isImdsOrAliasV6(ip: string): boolean {
-  const lower = ip.toLowerCase();
-  if (lower.startsWith('fe80:')) return true; // link-local
-  const v4MappedMatch = lower.match(/^::ffff:([\d.]+)$/);
-  if (v4MappedMatch && isIP(v4MappedMatch[1]) === 4) return isImdsOrAliasV4(v4MappedMatch[1]);
-  return false;
-}
+const isMetadataAddress = (address: string) => addressScope(address) === 'metadata';
 
 export async function assertNotImds(rawUrl: string): Promise<void> {
   let parsed: URL;
@@ -78,26 +65,17 @@ export async function assertNotImds(rawUrl: string): Promise<void> {
   if (!rawHost) throw new Error('AgentExecutor: baseURL has no hostname');
   const hostname =
     rawHost.startsWith('[') && rawHost.endsWith(']') ? rawHost.slice(1, -1) : rawHost;
-  const literalFamily = isIP(hostname);
-  if (literalFamily === 4) {
-    if (isImdsOrAliasV4(hostname)) {
+  if (isIP(hostname) !== 0) {
+    if (isMetadataAddress(hostname)) {
       throw new Error(
         `AgentExecutor: baseURL points at cloud-metadata / this-network (${hostname})`,
       );
     }
     return;
   }
-  if (literalFamily === 6) {
-    if (isImdsOrAliasV6(hostname)) {
-      throw new Error(`AgentExecutor: baseURL points at link-local IPv6 (${hostname})`);
-    }
-    return;
-  }
   const records = await lookup(hostname, { all: true });
   for (const r of records) {
-    const family: 4 | 6 = r.family === 6 ? 6 : 4;
-    const bad = family === 4 ? isImdsOrAliasV4(r.address) : isImdsOrAliasV6(r.address);
-    if (bad) {
+    if (isMetadataAddress(r.address)) {
       throw new Error(
         `AgentExecutor: baseURL host ${hostname} resolves to cloud-metadata/link-local (${r.address})`,
       );
@@ -108,7 +86,7 @@ export async function assertNotImds(rawUrl: string): Promise<void> {
 // ── Types ────────────────────────────────────────────────────
 
 /** Tool call from run result */
-interface ToolCallInfo {
+export interface ToolCallInfo {
   id: string;
   type: 'function';
   function: { name: string; arguments: string };
@@ -181,13 +159,17 @@ function toChatCompletionTools(tools: Record<string, ToolDef>) {
 /** Run each requested tool locally and append its `tool` message. */
 async function executeToolCalls(
   toolCalls: ToolCallInfo[],
-  tools: Record<string, ToolDef>,
-  messages: ChatMessage[],
+  run: {
+    tools: Record<string, ToolDef>;
+    messages: ChatMessage[];
+    options: Pick<AgentExecutorOptions, 'beforeTool'>;
+  },
 ): Promise<ToolResult[]> {
+  const { tools, messages, options } = run;
   const toolResults: ToolResult[] = [];
   for (const tc of toolCalls) {
     const toolName = tc.function.name;
-    const result = await runToolCall(tools[toolName], toolName, tc.function.arguments);
+    const result = await runToolCall(tools[toolName], tc, options.beforeTool);
     toolResults.push({ toolCallId: tc.id, toolName, result });
     messages.push({ role: 'tool', tool_call_id: tc.id, content: result });
   }
@@ -196,13 +178,16 @@ async function executeToolCalls(
 
 async function runToolCall(
   toolDef: ToolDef | undefined,
-  toolName: string,
-  rawArgs: string,
+  call: ToolCallInfo,
+  beforeTool: AgentExecutorOptions['beforeTool'],
 ): Promise<string> {
+  const { name: toolName, arguments: rawArgs } = call.function;
   if (!toolDef) return `Error: Unknown tool "${toolName}"`;
   const args = parseStoredJson(toolDef.parameters, rawArgs, `${toolName} arguments`);
   if (!args.ok) return `Error executing ${toolName}: ${args.error}`;
   try {
+    const refusal = await beforeTool?.(call, isJsonPayloadObject(args.value) ? args.value : {});
+    if (refusal) return `Error executing ${toolName}: ${refusal}`;
     return await toolDef.execute(args.value);
   } catch (err: any) {
     return `Error executing ${toolName}: ${err.message}`;
@@ -216,6 +201,8 @@ export interface AgentExecutorOptions {
   signal?: AbortSignal;
   /** Callback fired after each step (LLM call + tool execution). May return a Promise. */
   onStepFinish?: (step: StepInfo) => Promise<void> | void;
+  /** Decides a call before it runs: the reason it may not, or null to run it. */
+  beforeTool?: (call: ToolCallInfo, args: JsonObject) => Promise<string | null>;
   /** Tools beyond the built-in ones (funny's MCP servers), by name. */
   extraTools?: Record<string, ToolDef>;
   /** Appended to the system prompt (the extra tools' instructions). */
@@ -295,7 +282,7 @@ export class AgentExecutor {
         }
 
         messages.push({ role: 'assistant', content: message.content, tool_calls: runToolCalls });
-        const toolResults = await executeToolCalls(runToolCalls, tools, messages);
+        const toolResults = await executeToolCalls(runToolCalls, { tools, messages, options });
 
         steps++;
 
@@ -341,6 +328,8 @@ export class AgentExecutor {
     if (this.apiKey) headers.set('Authorization', `Bearer ${this.apiKey}`);
     const response = await fetch(url, {
       method: 'POST',
+      // The address was checked, not the ones it could send this request to.
+      redirect: 'error',
       headers,
       body: JSON.stringify({
         model: this.modelId,

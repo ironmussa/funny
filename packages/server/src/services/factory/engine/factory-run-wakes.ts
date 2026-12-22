@@ -35,7 +35,6 @@ import { createFactorySettingsService } from '../settings/index.js';
 import {
   factoryToolAccess,
   loadThreadRow,
-  threadHasSteerShare,
   type FactoryToolError,
   type FactoryToolRequest,
   type ToolThread,
@@ -419,11 +418,12 @@ let liveTools: ReturnType<typeof createRunWakeTools> | null = null;
 export async function liveRunWakeTools() {
   if (liveTools) return liveTools;
   const { sandboxThreadOfRunner } = await import('../../runner-scope.js');
+  const { lineHasSteerShare } = await import('../../thread-lineage.js');
   const settings = createFactorySettingsService();
   const runs = createFactoryRunsRepository();
   liveTools = createRunWakeTools({
     loadThread: loadThreadRow,
-    hasSteerShare: threadHasSteerShare,
+    hasSteerShare: lineHasSteerShare,
     sandboxThreadOfRunner,
     factoryId: (userId, projectId) => settings.factoryId(userId, projectId),
     runs: (factoryId) => runs.list(factoryId),

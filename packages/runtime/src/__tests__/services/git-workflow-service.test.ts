@@ -11,12 +11,39 @@ mock.module('../../services/ws-broker.js', () => ({ wsBroker: { emitToUser: mock
 mock.module('../../services/pipeline-manager.js', () => ({
   getPipelineForProject: mocks.getPipelineForProject,
 }));
-mock.module('../../services/project-hooks-service.js', () => ({ listHooks: () => [] }));
+mock.module('../../services/commit-hooks.js', () => ({
+  planCommitHooks: async () => ({ commands: [], replacesGitHook: false, needsReview: true }),
+}));
 mock.module('../../services/workflow-event-helpers.js', () => ({ emitWorkflowEvent: vi.fn() }));
 
 import { executeWorkflow } from '../../services/git-workflow-service.js';
 
 describe('executeWorkflow', () => {
+  test('a commit without the hooks the user has not reviewed says so', async () => {
+    mocks.getPipelineForProject.mockResolvedValue(null);
+    executeWorkflow({
+      contextId: 'thread-hooks',
+      userId: 'u1',
+      cwd: '/nonexistent/funny-test',
+      projectRoot: '/nonexistent/funny-test',
+      action: 'commit',
+      message: 'x',
+    });
+    const step = expect.objectContaining({
+      id: 'hooks',
+      label: expect.stringContaining('review and allow them in Project settings'),
+    });
+    await waitFor(() =>
+      expect(mocks.emitToUser).toHaveBeenCalledWith(
+        'u1',
+        expect.objectContaining({
+          threadId: 'thread-hooks',
+          data: expect.objectContaining({ steps: expect.arrayContaining([step]) }),
+        }),
+      ),
+    );
+  });
+
   test('a workflow whose setup fails tells the client it failed', async () => {
     mocks.getPipelineForProject.mockRejectedValue(new Error('db down'));
 
@@ -26,6 +53,7 @@ describe('executeWorkflow', () => {
       projectId: 'p1',
       userId: 'u1',
       cwd: '/tmp',
+      projectRoot: '/tmp',
       action: 'push',
     });
 

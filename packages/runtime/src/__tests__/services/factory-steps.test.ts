@@ -299,7 +299,10 @@ describe('integrate', () => {
     git(seed, 'push', '-q', 'origin', 'main');
     const ran = join(work, '.git', 'hooks-ran');
     mkdirSync(join(work, '.test-hooks'));
-    for (const hook of ['pre-merge-commit', 'commit-msg', 'pre-commit']) {
+    // `--no-verify` skips the first three only: the others ran after the merge
+    // and could add a commit nobody reviewed.
+    const hooks = ['pre-merge-commit', 'commit-msg', 'pre-commit', 'prepare-commit-msg'];
+    for (const hook of [...hooks, 'post-merge', 'post-commit', 'reference-transaction']) {
       write(work, `.test-hooks/${hook}`, `#!/bin/sh\necho ${hook} >> "${ran}"\nexit 1\n`);
       chmodSync(join(work, `.test-hooks/${hook}`), 0o755);
     }

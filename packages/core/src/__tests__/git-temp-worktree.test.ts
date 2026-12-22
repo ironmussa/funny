@@ -4,7 +4,7 @@
  */
 
 import { afterEach, describe, expect, test } from 'bun:test';
-import { existsSync, mkdtempSync, rmSync, writeFileSync } from 'fs';
+import { existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'fs';
 import { tmpdir } from 'os';
 import { join, basename } from 'path';
 
@@ -65,6 +65,27 @@ function sourceRepo(): { path: string; baseCommit: string; headCommit: string } 
 }
 
 describe('createTempWorktree', () => {
+  // The proof runs on commits the implementing agent wrote, in a repository it
+  // can write: neither a replace ref nor a hook of it may change what is tested.
+  test('checks out the commit named, whatever the repository replaces or hooks', async () => {
+    const { chmodSync } = require('fs') as typeof import('fs');
+    const repo = sourceRepo();
+    git(repo.path, 'replace', repo.baseCommit, repo.headCommit);
+    const hooks = tempDir('funny-proof-hooks-');
+    const hook = join(hooks, 'post-checkout');
+    writeFileSync(hook, '#!/bin/sh\necho hooked > src/hooked.ts\n');
+    chmodSync(hook, 0o755);
+    git(repo.path, 'config', 'core.hooksPath', hooks);
+
+    const created = await createTempWorktree(repo.path, repo.baseCommit, 'replaced');
+    const worktreePath = created._unsafeUnwrap();
+    expect(readFileSync(join(worktreePath, 'src', 'lib.ts'), 'utf8')).toBe('export const x = 1;\n');
+    expect(existsSync(join(worktreePath, 'src', 'hooked.ts'))).toBe(false);
+    const changed = await changedFilesBetween(repo.path, repo.baseCommit, repo.headCommit);
+    expect(changed._unsafeUnwrap()).toContain('src/lib.ts');
+    await removeTempWorktree(repo.path, worktreePath);
+  });
+
   test('creates a detached worktree at the given commit', async () => {
     const repo = sourceRepo();
     const result = await createTempWorktree(repo.path, repo.baseCommit, 'base');

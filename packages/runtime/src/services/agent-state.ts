@@ -5,6 +5,7 @@
  * @domain layer: domain
  */
 
+import type { ApprovedCall } from '@funny/core/agents';
 import type {
   AgentProvider,
   FileDiffSummary,
@@ -305,6 +306,16 @@ export class AgentStateTracker {
     if (cliMap && cliMap.size > trimAt) dropOldest(cliMap, max);
     const names = this.toolCallNames.get(threadId);
     if (names && names.size > trimAt) dropOldest(names, max);
+  }
+
+  /**
+   * The approved call with the input the agent sent: the card shows a long
+   * input cut short, and the approval is only for the whole of it.
+   */
+  wholeCall(threadId: string, approved: ApprovedCall): ApprovedCall {
+    const pending = this.pendingPermissionRequest.get(threadId);
+    if (pending?.toolName !== approved.toolName) return approved;
+    return { toolName: pending.toolName, toolInput: pending.toolInput };
   }
 
   /** Completely remove all in-memory state for a thread. */

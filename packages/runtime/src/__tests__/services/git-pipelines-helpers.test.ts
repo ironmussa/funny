@@ -25,6 +25,7 @@ function makeCtx(overrides: Partial<GitPipelineContext> = {}): GitPipelineContex
     cwd: '/repo',
     action: 'commit',
     hooks: [],
+    hooksReplaceGitHook: false,
     pipelineEnabled: false,
     precommitFixEnabled: false,
     precommitFixModel: 'sonnet',

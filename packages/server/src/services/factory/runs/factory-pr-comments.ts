@@ -436,3 +436,13 @@ export function createPrCommentsRepository(
 }
 
 export type PrCommentsRepository = ReturnType<typeof createPrCommentsRepository>;
+
+/**
+ * The comments gate of a merge: whether the run's pull request has a comment
+ * the factory has not acted on. A store that cannot be read holds the merge:
+ * what was not read was not checked.
+ */
+export async function hasUnhandledComments(runId: string): Promise<boolean> {
+  const held = await createPrCommentsRepository().hasUnhandled(runId);
+  return held.isErr() || held.value;
+}

@@ -74,7 +74,7 @@ export function useThreadHandlers(refs: Refs) {
       const invocation = workflowParse.invocation;
       if (invocation) {
         return whilePending(setSendingSafely, () =>
-          startWorkflowInvocation(thread.id, invocation, opts, t),
+          startWorkflowInvocation(thread, invocation, opts, t),
         );
       }
       const queuedCount = readQueuedCount(thread.id);

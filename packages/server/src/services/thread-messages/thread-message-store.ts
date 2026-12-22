@@ -149,13 +149,30 @@ export function createThreadMessageStore(
       ).map(() => undefined);
     },
 
-    /** The receiver's held messages, oldest first. */
-    listHeld(toThreadId: string): ResultAsync<ThreadMessageRecord[], ThreadMessageStoreError> {
+    /** Forget the messages of a deleted thread: a later thread may get its id. */
+    deleteForReceiver(toThreadId: string): ResultAsync<void, ThreadMessageStoreError> {
+      return ResultAsync.fromPromise(
+        db.delete(threadMessages).where(eq(threadMessages.toThreadId, toThreadId)),
+        storage,
+      ).map(() => undefined);
+    },
+
+    /** The messages held for the owner's thread, oldest first. */
+    listHeld(
+      ownerId: string,
+      toThreadId: string,
+    ): ResultAsync<ThreadMessageRecord[], ThreadMessageStoreError> {
       return ResultAsync.fromPromise(
         db
           .select()
           .from(threadMessages)
-          .where(and(eq(threadMessages.toThreadId, toThreadId), eq(threadMessages.state, 'held')))
+          .where(
+            and(
+              eq(threadMessages.ownerId, ownerId),
+              eq(threadMessages.toThreadId, toThreadId),
+              eq(threadMessages.state, 'held'),
+            ),
+          )
           .orderBy(asc(threadMessages.createdAt)),
         storage,
       ).map((rows) => rows.map(toRecord));

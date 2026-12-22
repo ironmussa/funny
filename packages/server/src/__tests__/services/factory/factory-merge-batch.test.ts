@@ -14,6 +14,7 @@ import { mergeAsBatch } from '../../../services/factory/engine/factory-merge-bat
 import {
   createFactoryQueuePort,
   type FactoryQueuePort,
+  type FactoryQueuePortDeps,
 } from '../../../services/factory/engine/factory-queue-port.js';
 import type {
   MemberVerdict,
@@ -21,6 +22,7 @@ import type {
 } from '../../../services/factory/landing/factory-merge-queue.js';
 import { createFactoryBatchesRepository } from '../../../services/factory/landing/store/factory-batches-store.js';
 import type { FactoryRunView } from '../../../services/factory/runs/index.js';
+import { nothingHolds } from '../../helpers/factory-landing-fake.js';
 import { createFakeHost } from '../../helpers/fake-integration.js';
 import { createTestDb } from '../../helpers/test-db.js';
 
@@ -183,6 +185,7 @@ describe('which base branches batch', () => {
       factory: async () => null,
       record: async () => undefined,
       integrationFor: (owner) => host.as(owner.userId),
+      ...nothingHolds,
       signal: new AbortController().signal,
     });
   }
@@ -206,6 +209,7 @@ describe('which base branches batch', () => {
         factory: async () => null,
         record: async () => undefined,
         integrationFor: (owner) => host.as(owner.userId),
+        ...nothingHolds,
         workflows: async () => workflows,
         signal: new AbortController().signal,
       });
@@ -248,6 +252,7 @@ describe('which base branches batch', () => {
       factory: async () => null,
       record: async () => undefined,
       integrationFor: (owner) => host.as(owner.userId),
+      ...nothingHolds,
       signal: new AbortController().signal,
       pollMs: 1,
     });
@@ -312,6 +317,7 @@ describe('which base branches batch', () => {
       factory: async () => null,
       record: async () => undefined,
       integrationFor: (owner) => host.as(owner.userId),
+      ...nothingHolds,
       signal: new AbortController().signal,
       pollMs: 1,
     });
@@ -335,7 +341,11 @@ describe('which base branches batch', () => {
  */
 describe('a batch member and the merge gate', () => {
   /** Lead r1 (the leader) with r2 and r3, whose runs differ from ready by `runs`. */
-  async function leadWith(runs: Record<string, Partial<FactoryRunView>>, leaderGates = gates) {
+  async function leadWith(
+    runs: Record<string, Partial<FactoryRunView>>,
+    leaderGates = gates,
+    holds: Partial<Pick<FactoryQueuePortDeps, 'unhandledComments' | 'contains'>> = {},
+  ) {
     const testDb = createTestDb();
     const { setConnection } = await import('../../../db/index.js');
     setConnection({
@@ -360,6 +370,8 @@ describe('a batch member and the merge gate', () => {
         recorded.push({ runId, failureReason: input.failureReason });
       },
       integrationFor: (owner) => host.as(owner.userId),
+      ...nothingHolds,
+      ...holds,
       signal: new AbortController().signal,
       pollMs: 1,
     });
@@ -372,6 +384,36 @@ describe('a batch member and the merge gate', () => {
   // a member stopped while the batch was tested was merged anyway.
   test('a member whose run was stopped while the batch was tested is not merged', async () => {
     const { kinds } = await leadWith({ r2: { state: 'stopped' } });
+    expect(kinds).toEqual({ r1: 'merged', r2: 'requeued', r3: 'merged' });
+  });
+
+  // The batch replaces the member's own merge step, whose comments hold it skipped.
+  test('a member with a review comment not acted on yet waits for a person', async () => {
+    const { kinds, outcome } = await leadWith({}, gates, {
+      unhandledComments: async (runId) => runId === 'r2',
+    });
+    expect(kinds).toEqual({ r1: 'merged', r2: 'held', r3: 'merged' });
+    expect(outcome.verdicts.get('r2')).toMatchObject({ holdReason: 'pull request comments' });
+  });
+
+  test('a comment that arrives while the batch is tested keeps the member out', async () => {
+    let asked = 0;
+    const { kinds } = await leadWith({}, gates, {
+      unhandledComments: async (runId) => runId === 'r2' && ++asked > 1,
+    });
+    expect(kinds.r2).toBe('requeued');
+  });
+
+  test('a member whose head lost a reviewed commit goes to its own merge step', async () => {
+    const review = (sha: string) => ({
+      sha,
+      verdict: 'pass' as const,
+      findings: [],
+      reviewedAt: at,
+    });
+    const { kinds } = await leadWith({ r2: { reviews: [review('old'), review('h2')] } }, gates, {
+      contains: async () => false,
+    });
     expect(kinds).toEqual({ r1: 'merged', r2: 'requeued', r3: 'merged' });
   });
 

@@ -58,7 +58,8 @@ interface Setup {
   store: ReturnType<typeof memoryStore>;
   service: ReturnType<typeof createThreadSandboxService>;
   issued: string[];
-  removedRunners: string[];
+  /** Revocations and machine destructions, in order. */
+  order: string[];
   /** The `sandbox.provision` activities: spec, steps and outcome. */
   activities: Array<{ spec: { kind: string; userId: string }; steps: string[]; outcome?: string }>;
 }
@@ -74,7 +75,8 @@ function setup(
   } = {},
 ): Setup {
   const files = opts.files;
-  const provider = createFakeSandboxProvider('fake-valid', {
+  const order: string[] = [];
+  const fake = createFakeSandboxProvider('fake-valid', {
     templates: opts.templates ?? [],
     exec: files
       ? (_id: string, command: string) => ({
@@ -89,10 +91,16 @@ function setup(
         }
       : undefined,
   });
+  const provider: FakeSandboxProvider = {
+    ...fake,
+    destroy: (handle) => {
+      order.push('destroy');
+      return fake.destroy(handle);
+    },
+  };
   const store = memoryStore();
   const issued: string[] = [];
   const checkouts: Setup['checkouts'] = [];
-  const removedRunners: string[] = [];
   const activities: Setup['activities'] = [];
   // The runner "connects" once the start command ran in the sandbox.
   const started = () => provider.commands.some((c) => c.command.includes('systemctl restart'));
@@ -123,8 +131,8 @@ function setup(
     pollMs: 1,
     readyTimeoutMs: 1_000,
     connectTimeoutMs: 200,
-    removeRunner: async (runnerId) => {
-      removedRunners.push(runnerId);
+    revokeRunners: async (threadId) => {
+      order.push(`revoke ${threadId}`);
     },
     activities: {
       trackServerActivity: async (spec, run) => {
@@ -145,7 +153,7 @@ function setup(
       },
     },
   });
-  return { provider, store, service, issued, checkouts, removedRunners, activities };
+  return { provider, store, service, issued, checkouts, order, activities };
 }
 
 const input = { userId: 'alice', threadId: 't-1', connectionId: 'conn-1' };
@@ -355,6 +363,7 @@ describe('stop and resume edge cases (state machine + Effect)', () => {
       issueToken: () => okAsync({ token: 'rprov_x' }),
       sandboxRunnerIdForThread: async () => 'r-box',
       presence: { isAvailable: async () => runner.online },
+      revokeRunners: async () => {},
       store,
       sleep: async () => {},
       pollMs: 1,
@@ -380,13 +389,49 @@ describe('stop and resume edge cases (state machine + Effect)', () => {
   });
 });
 
-describe("destroying a deleted thread's sandbox", () => {
-  test('destroys the machine, revokes the runner and drops the row', async () => {
-    const { provider, store, service, removedRunners } = setup({ templates: [build.version] });
+describe('a machine that vanished', () => {
+  const gone: SandboxError = { kind: 'not-found', message: 'no such sandbox' };
+
+  test('settles as lost, not running, when a stop finds it gone', async () => {
+    const { provider, store, service } = setup({ templates: [build.version] });
     expectOk(await service.provision(input));
+    provider.failNext(gone);
+    expect(expectOk(await service.stop('t-1'))).toBe('lost');
+    expect(store.rows.get('t-1')?.state).toBe('lost');
+  });
+
+  test('is found by comparing a running row with its provider', async () => {
+    const { provider, store, service } = setup({ templates: [build.version] });
+    expectOk(await service.provision(input));
+    expect(expectOk(await service.verify('t-1'))).toBe('running');
+
+    // Slept on its own, at the provider's lifetime cap.
+    [...provider.sandboxes.values()][0]!.state = 'stopped';
+    expect(expectOk(await service.verify('t-1'))).toBe('stopped');
+    expectOk(await service.resume('t-1'));
+
+    provider.failNext(gone);
+    expect(expectOk(await service.verify('t-1'))).toBe('lost');
+    expect(store.rows.get('t-1')?.state).toBe('lost');
+  });
+
+  test('a provider that does not answer changes nothing', async () => {
+    const { provider, store, service } = setup({ templates: [build.version] });
+    expectOk(await service.provision(input));
+    provider.failNext({ kind: 'provider', message: 'provider down' });
+    expect((await service.verify('t-1')).isErr()).toBe(true);
+    expect(store.rows.get('t-1')?.state).toBe('running');
+  });
+});
+
+describe("destroying a deleted thread's sandbox", () => {
+  test('revokes the runners, destroys the machine and drops the row', async () => {
+    const { provider, store, service, order } = setup({ templates: [build.version] });
+    expectOk(await service.provision(input));
+    order.length = 0;
     expectOk(await service.destroy('t-1'));
     expect(provider.sandboxes.size).toBe(0);
-    expect(removedRunners).toEqual(['r-box']);
+    expect(order).toEqual(['revoke t-1', 'destroy']);
     expect(store.rows.has('t-1')).toBe(false);
   });
 
@@ -409,12 +454,36 @@ describe("destroying a deleted thread's sandbox", () => {
   });
 
   test('a provider failure keeps the row as failed so the leak stays visible', async () => {
-    const { provider, store, service, removedRunners } = setup({ templates: [build.version] });
+    const { provider, store, service, order } = setup({ templates: [build.version] });
     expectOk(await service.provision(input));
+    order.length = 0;
     provider.failNext({ kind: 'provider', message: 'provider down' });
     expect((await service.destroy('t-1')).isErr()).toBe(true);
     expect(store.rows.get('t-1')?.state).toBe('failed');
-    expect(removedRunners).toEqual([]);
+    // The machine may live on, but not what it was given.
+    expect(order[0]).toBe('revoke t-1');
+  });
+
+  test('a removed provider connection does not keep the runner registered', async () => {
+    const { store, service, order } = setup({ templates: [build.version] });
+    expectOk(await service.provision(input));
+    store.rows.set('t-1', { ...store.rows.get('t-1')!, connectionId: 'gone' });
+    order.length = 0;
+    expect((await service.destroy('t-1')).isErr()).toBe(true);
+    expect(order).toEqual(['revoke t-1']);
+  });
+
+  test('a failed setup and a new generation each end the access of the runners before them', async () => {
+    const { store, service, order } = setup({ templates: [build.version], checkoutFails: true });
+    const checkout = { path: '/data/projects/acme', repoUrl: 'https://github.com/acme/app.git' };
+    expect((await service.provision({ ...input, checkout })).isErr()).toBe(true);
+    expect(order).toEqual(['revoke t-1', 'revoke t-1', 'destroy']);
+
+    // Its machine is gone, so nothing but the revocation tells it apart.
+    expect(store.rows.get('t-1')).toMatchObject({ state: 'failed', sandboxId: null });
+    order.length = 0;
+    expectOk(await service.provision(input));
+    expect(order).toEqual(['revoke t-1']);
   });
 });
 
@@ -446,6 +515,7 @@ describe('step ordering and cancellation', () => {
       issueToken: () => okAsync({ token: 'rprov_x' }),
       sandboxRunnerIdForThread: async () => (started() ? 'r-box' : null),
       presence: { isAvailable: async (id) => id === 'r-box' },
+      revokeRunners: async () => {},
       store,
       sleep: async () => {},
       pollMs: 1,
@@ -490,6 +560,7 @@ describe('ephemeral providers', () => {
       issueToken: () => okAsync({ token: 'rprov_x' }),
       sandboxRunnerIdForThread: async () => 'r-box',
       presence: { isAvailable: async () => true },
+      revokeRunners: async () => {},
       store,
       sleep: async () => {},
       pollMs: 1,
@@ -528,6 +599,7 @@ describe('resilience: transient retries, release, abandon, recover', () => {
     const store = memoryStore();
     const waits: number[] = [];
     const runner = { online: true };
+    const endedJobsOf: string[] = [];
     const service = createThreadSandboxService({
       connections: { providerFor: (_u, id) => okAsync({ connectionId: id, provider }) },
       templates: createRunnerTemplateManager(build),
@@ -536,6 +608,10 @@ describe('resilience: transient retries, release, abandon, recover', () => {
       issueToken: () => okAsync({ token: 'rprov_x' }),
       sandboxRunnerIdForThread: async () => 'r-box',
       presence: { isAvailable: async () => runner.online },
+      revokeRunners: async () => {},
+      endThreadJobs: async (threadId) => {
+        endedJobsOf.push(threadId);
+      },
       store,
       sleep: async (ms) => {
         waits.push(ms);
@@ -543,7 +619,7 @@ describe('resilience: transient retries, release, abandon, recover', () => {
       pollMs: 1,
       connectTimeoutMs: 200,
     });
-    return { fake, service, store, failing, calls, waits, runner };
+    return { fake, service, store, failing, calls, waits, runner, endedJobsOf };
   }
 
   test('a transient provider error is retried, honoring its retryAfterMs', async () => {
@@ -582,7 +658,7 @@ describe('resilience: transient retries, release, abandon, recover', () => {
   });
 
   test('release frees the machine a failed setup could not destroy', async () => {
-    const { fake, service, store, failing } = resilientSetup();
+    const { fake, service, store, failing, endedJobsOf } = resilientSetup();
     failing.exec = 1;
     failing.destroy = 99; // the setup's own cleanup fails too
     expect((await service.provision(input)).isErr()).toBe(true);
@@ -594,6 +670,8 @@ describe('resilience: transient retries, release, abandon, recover', () => {
     expect(expectOk(await service.release('t-1'))).toBe(true);
     expect(fake.sandboxes.size).toBe(0);
     expect(store.rows.get('t-1')).toMatchObject({ state: 'failed', sandboxId: null });
+    // Nobody else may settle the jobs that ran on it.
+    expect(endedJobsOf).toEqual(['t-1']);
     expect(expectOk(await service.release('t-1'))).toBe(false);
   });
 

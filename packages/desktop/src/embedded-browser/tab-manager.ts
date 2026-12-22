@@ -27,6 +27,7 @@ import {
   type ContentSize,
   type ElectronDownloadState,
   ephemeralPartitionForContext,
+  isEmbeddedPagePermissionAllowed,
   persistentPartitionForUser,
   pickTabSession,
   resolveDownloadTargetPath,
@@ -102,6 +103,9 @@ export class EmbeddedTabManager implements RelayAdapter {
     ProfileKey,
     { behavior: string; path: string | null }
   >();
+
+  /** The running downloads by guid, each with the profile it belongs to. */
+  private readonly downloads = new Map<string, { profileKey: ProfileKey; item: DownloadItem }>();
 
   constructor(opts: EmbeddedTabManagerOptions) {
     this.hostWindow = opts.window;
@@ -328,6 +332,13 @@ export class EmbeddedTabManager implements RelayAdapter {
     this.downloadSettings.set(profileKey, { behavior, path: downloadPath ?? null });
   }
 
+  cancelDownload(guid: string, profileKey: ProfileKey): boolean {
+    const download = this.downloads.get(guid);
+    if (download?.profileKey !== profileKey) return false;
+    download.item.cancel();
+    return true;
+  }
+
   async clearProfile(profileKey: ProfileKey): Promise<void> {
     const profile = this.profileSession(profileKey);
     await profile.clearStorageData();
@@ -385,9 +396,19 @@ export class EmbeddedTabManager implements RelayAdapter {
     this.tabs.clear();
   }
 
-  /** A session of `profileKey`: downloads follow that profile's behavior only. */
+  /**
+   * A session of `profileKey`: pages get only the permissions of
+   * `isEmbeddedPagePermissionAllowed` (Electron grants all of them to a session
+   * without handlers), and downloads follow that profile's behavior only.
+   */
   private configureSession(targetSession: Session, profileKey: ProfileKey): void {
     targetSession.setUserAgent(this.userAgent);
+    targetSession.setPermissionRequestHandler((_webContents, permission, callback) =>
+      callback(isEmbeddedPagePermissionAllowed(permission)),
+    );
+    targetSession.setPermissionCheckHandler((_webContents, permission) =>
+      isEmbeddedPagePermissionAllowed(permission),
+    );
     if (this.wiredDownloadSessions.has(targetSession)) return;
     this.wiredDownloadSessions.add(targetSession);
 
@@ -407,6 +428,8 @@ export class EmbeddedTabManager implements RelayAdapter {
             : resolveDownloadTargetPath(settings.path, item.getFilename()),
         );
       }
+      this.downloads.set(guid, { profileKey, item });
+      item.once('done', () => this.downloads.delete(guid));
       this.reportDownload(profileKey, guid, item, webContents);
     });
   }

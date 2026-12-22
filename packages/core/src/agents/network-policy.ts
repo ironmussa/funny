@@ -8,6 +8,7 @@
 
 import type { Options } from '@anthropic-ai/claude-agent-sdk';
 
+import { gitMetadataDirectories, gitWritePaths, type GitWritePaths } from './git-metadata.js';
 import {
   detectReadOnlySandboxMode,
   escapeSocketPaths,
@@ -45,9 +46,21 @@ export function canEnforceNetworkPolicy(
   };
 }
 
+/** The provider's own web tools: they reach any host, outside the sandbox that holds the commands. */
+const WEB_TOOLS = ['WebFetch', 'WebSearch'];
+
+/** The denied tools of a start held to a network policy: the web tools on top of the caller's. */
+export function deniedUnderNetworkPolicy(
+  denied: string[] | undefined,
+  policy: AgentNetworkPolicy | undefined,
+): string[] | undefined {
+  return policy ? [...new Set([...(denied ?? []), ...WEB_TOOLS])] : denied;
+}
+
 /**
  * Claude SDK sandbox settings for a writable thread with a host allow-list:
- * writes to `cwd` stay allowed, unsandboxed commands are refused, and outbound
+ * writes to `cwd` stay allowed, and to what a commit needs of its git folders
+ * (`gitWritePaths`). Unsandboxed commands are refused, and outbound
  * network is limited strictly to `policy.allow`.
  */
 export function writableNetworkSandboxSettings(
@@ -55,34 +68,56 @@ export function writableNetworkSandboxSettings(
   mode: ReadOnlySandboxMode,
   uid: number,
   policy: AgentNetworkPolicy,
+  git: GitWritePaths = { write: [], protect: [] },
 ): Options['sandbox'] {
+  const allowWrite = [cwd, ...git.write];
+  const denyWrite = git.protect;
+  const filesystem = denyWrite.length > 0 ? { allowWrite, denyWrite } : { allowWrite };
   const denylist = mode === 'socket-denylist';
   return {
     enabled: true,
     failIfUnavailable: true,
     autoAllowBashIfSandboxed: true,
     allowUnsandboxedCommands: false,
-    filesystem: denylist
-      ? { allowWrite: [cwd], denyRead: escapeSocketPaths(uid) }
-      : { allowWrite: [cwd] },
+    filesystem: denylist ? { ...filesystem, denyRead: escapeSocketPaths(uid) } : filesystem,
     network: denylist
       ? { allowedDomains: [...policy.allow], strictAllowlist: true, allowAllUnixSockets: true }
       : { allowedDomains: [...policy.allow], strictAllowlist: true },
   };
 }
 
+/** The Codex permission profile of an agent held to a network policy. */
+const CODEX_PROFILE = 'funny_no_network';
+
 /**
- * Codex `--config` overrides for a network policy. Only an empty allow-list is
- * supported (maps to `sandbox_workspace_write.network_access=false`); a
- * non-empty list fails closed.
+ * Codex `--config` overrides for a network policy: a permission profile that
+ * works in the checkout without network and writes only what a commit needs of
+ * `git`, and no web search. A profile, because `sandbox_workspace_write` opens
+ * whole folders and cannot keep a file of one closed; as in
+ * `codexReadOnlyOverrides`, the thread must not pass a sandbox as well (checked
+ * with Codex 0.162). Only an empty allow-list is supported; a non-empty list
+ * fails closed.
  */
-export function codexNetworkPolicyOverrides(policy: AgentNetworkPolicy): string[] {
+export function codexNetworkPolicyOverrides(
+  policy: AgentNetworkPolicy,
+  git: GitWritePaths = { write: [], protect: [] },
+): string[] {
   if (policy.allow.length > 0) {
     throw new Error(
       `Provider "codex" cannot enforce a non-empty host allow-list (${policy.allow.join(', ')})`,
     );
   }
-  return ['sandbox_workspace_write.network_access=false'];
+  const access = [
+    ...git.write.map((path) => `${JSON.stringify(path)} = "write"`),
+    ...git.protect.map((path) => `${JSON.stringify(path)} = "read"`),
+  ];
+  return [
+    `permissions.${CODEX_PROFILE}.extends=":workspace"`,
+    `permissions.${CODEX_PROFILE}.filesystem={ ${access.join(', ')} }`,
+    `default_permissions="${CODEX_PROFILE}"`,
+    'approval_policy="never"',
+    'web_search="disabled"',
+  ];
 }
 
 /** Build Claude SDK sandbox settings for a writable thread using this runner's detected sandbox mode. */
@@ -90,11 +125,13 @@ export async function resolveWritableNetworkSandbox(
   cwd: string,
   policy: AgentNetworkPolicy,
 ): Promise<{ mode: ReadOnlySandboxMode; sandbox: Options['sandbox'] }> {
-  const mode = await detectReadOnlySandboxMode();
-  return {
-    mode,
-    sandbox: writableNetworkSandboxSettings(cwd, mode, process.getuid?.() ?? 0, policy),
-  };
+  const [mode, gitDirs] = await Promise.all([
+    detectReadOnlySandboxMode(),
+    gitMetadataDirectories(cwd),
+  ]);
+  const uid = process.getuid?.() ?? 0;
+  const git = gitWritePaths(cwd, gitDirs);
+  return { mode, sandbox: writableNetworkSandboxSettings(cwd, mode, uid, policy, git) };
 }
 
 /** A connection the sandbox refused, as a sandboxed command's result reports it. */

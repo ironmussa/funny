@@ -1,3 +1,4 @@
+import { THREAD_CONTEXT_HEADER } from '@funny/shared/thread-context';
 import type {
   WorkflowCancelResponse,
   WorkflowDefinitionResponse,
@@ -9,7 +10,7 @@ import type {
 
 import type { WorkflowRunInputs } from '@/lib/workflow-invocation';
 
-import { request } from './_core';
+import { request, requestInThread } from './_core';
 
 export const workflowsApi = {
   listWorkflows: (projectId: string) =>
@@ -17,6 +18,11 @@ export const workflowsApi = {
   getWorkflow: (projectId: string, name: string) =>
     request<WorkflowDefinitionResponse>(
       `/workflows/${encodeURIComponent(name)}?projectId=${encodeURIComponent(projectId)}`,
+    ),
+  /** The workflow as the thread's own checkout has it: what a run there executes. */
+  getThreadWorkflow: (thread: { id: string; projectId: string }, name: string) =>
+    request<WorkflowDefinitionResponse>(
+      `/workflows/${encodeURIComponent(name)}?projectId=${encodeURIComponent(thread.projectId)}&threadId=${encodeURIComponent(thread.id)}`,
     ),
   validateWorkflow: (yaml: string) =>
     request<WorkflowValidateResponse>('/workflows/validate', {
@@ -30,14 +36,16 @@ export const workflowsApi = {
     }),
   runWorkflow: (
     name: string,
-    body: { threadId: string; prompt?: string; inputs?: WorkflowRunInputs },
+    body: { threadId: string; prompt?: string; inputs?: WorkflowRunInputs; digest?: string },
   ) =>
     request<WorkflowRunResponse>(`/workflows/${encodeURIComponent(name)}/run`, {
       method: 'POST',
+      // Where the thread runs: a sandbox thread's workflow goes to its sandbox.
+      headers: { [THREAD_CONTEXT_HEADER]: body.threadId },
       body: JSON.stringify(body),
     }),
   cancelWorkflowRun: (runId: string) =>
-    request<WorkflowCancelResponse>(`/workflows/runs/${encodeURIComponent(runId)}/cancel`, {
+    requestInThread<WorkflowCancelResponse>(`/workflows/runs/${encodeURIComponent(runId)}/cancel`, {
       method: 'POST',
     }),
 };

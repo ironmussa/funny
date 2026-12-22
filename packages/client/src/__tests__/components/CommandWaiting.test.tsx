@@ -139,6 +139,7 @@ describe('a thread whose turn ended with a background job running', () => {
       // A service too: nothing waits for it, but it still runs and can be stopped.
       seedBackgroundActivity({ jobs: [job(), job({ id: 'job-2', kind: 'service' })] });
       render(tail());
+      fireEvent.click(screen.getByTestId('command-waiting-group-toggle'));
 
       expect(screen.getByTestId('command-waiting-stop-job-2')).toBeTruthy();
       fireEvent.click(screen.getByTestId('command-waiting-stop-job-1'));
@@ -148,6 +149,33 @@ describe('a thread whose turn ended with a background job running', () => {
       expect(screen.getByTestId('command-waiting-job-2')).toBeTruthy();
     } finally {
       cancel.mockRestore();
+      reads.mockRestore();
+    }
+  });
+
+  test("several commands fold into one group, like a tool's calls in the stream", () => {
+    const reads = logReads('');
+    try {
+      const earlier = new Date(Date.now() - 60_000).toISOString();
+      seedBackgroundActivity({
+        jobs: [
+          job({ startedAt: earlier, label: 'first hunt' }),
+          job({ id: 'job-2', label: 'latest hunt' }),
+        ],
+      });
+      render(tail());
+
+      // Collapsed: one header with the count and the latest command, no cards.
+      const group = screen.getByTestId('command-waiting-group');
+      expect(group).toHaveTextContent('×2');
+      expect(screen.getByTestId('tool-call-group-last-summary')).toHaveTextContent('latest hunt');
+      expect(screen.queryByTestId('command-waiting-job-1')).toBeNull();
+
+      // Open: every card, without repeating the tool's label.
+      fireEvent.click(screen.getByTestId('command-waiting-group-toggle'));
+      expect(screen.getByTestId('command-waiting-job-1')).toHaveTextContent('first hunt');
+      expect(screen.getByTestId('command-waiting-job-2')).toBeInTheDocument();
+    } finally {
       reads.mockRestore();
     }
   });

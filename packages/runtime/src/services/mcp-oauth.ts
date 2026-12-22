@@ -12,13 +12,19 @@ import { ResultAsync } from 'neverthrow';
 
 import { log } from '../lib/logger.js';
 import { safeFetch } from '../lib/ssrf-guard.js';
+import {
+  authorizationUrl,
+  signInConfirmation,
+  tokenResource,
+  type SignInConfirmation,
+} from './mcp-oauth-binding.js';
 import { addMcpServer, removeMcpServer } from './mcp-service.js';
 import { getServices } from './service-registry.js';
 
 // ── Types ─────────────────────────────────────────────────────
 
 interface ProtectedResourceMetadata {
-  resource: string;
+  resource?: string;
   authorization_servers?: string[];
 }
 
@@ -49,6 +55,8 @@ interface OAuthPendingState {
   serverName: string;
   projectPath: string;
   serverUrl: string;
+  /** The `resource` the code was asked for; the token is asked for the same. */
+  resource: string;
   claudeConfigDir?: string;
   codeVerifier: string;
   tokenEndpoint: string;
@@ -132,7 +140,7 @@ async function discoverResourceMetadata(serverUrl: string): Promise<string> {
     // optional `authorization_servers` list is read, and only its first entry is used
     // if present; a `null` body throws here, as it always has.
     const meta = (await fallbackRes.json()) as ProtectedResourceMetadata;
-    if (meta.authorization_servers?.[0]) return meta.authorization_servers[0];
+    if (meta.authorization_servers?.[0]) return wellKnownUrl;
   }
 
   throw new Error(`Could not discover OAuth metadata from ${serverUrl}`);
@@ -199,13 +207,20 @@ interface OAuthFlowOptions {
   state?: string;
 }
 
+export interface StartedOAuthFlow {
+  authUrl: string;
+  state: string;
+  /** Set when the sign-in leaves the MCP server's host: the member confirms it first. */
+  confirm?: SignInConfirmation;
+}
+
 export function startOAuthFlow(
   serverName: string,
   serverUrl: string,
   projectPath: string,
   callbackBaseUrl: string,
   opts: OAuthFlowOptions = {},
-): ResultAsync<{ authUrl: string; state: string }, DomainError> {
+): ResultAsync<StartedOAuthFlow, DomainError> {
   return ResultAsync.fromPromise(
     startOAuthFlowImpl(serverName, serverUrl, projectPath, callbackBaseUrl, opts),
     (err) => {
@@ -226,7 +241,7 @@ async function startOAuthFlowImpl(
   projectPath: string,
   callbackBaseUrl: string,
   opts: OAuthFlowOptions,
-): Promise<{ authUrl: string; state: string }> {
+): Promise<StartedOAuthFlow> {
   const redirectUri = `${callbackBaseUrl}/api/mcp/oauth/callback`;
 
   log.info('OAuth flow starting', {
@@ -255,13 +270,16 @@ async function startOAuthFlowImpl(
 
   // Step 2: Get protected resource metadata → auth server URL
   let authServerUrl: string;
+  let statedResource: string | undefined;
   try {
     const resourceMeta = await safeFetch(resourceMetadataUrl);
     if (resourceMeta.ok) {
       // SAFETY: unvalidated protected-resource metadata (2xx checked). Only the
-      // optional first `authorization_servers` entry is read, with the server origin
-      // as fallback; a non-object body throws into the catch below, as before.
+      // optional `resource` (checked by tokenResource) and first `authorization_servers`
+      // entry are read, with the server origin as fallback; a non-object body throws
+      // into the catch below, as before.
       const meta = (await resourceMeta.json()) as ProtectedResourceMetadata;
+      statedResource = meta.resource;
       authServerUrl = meta.authorization_servers?.[0] || new URL(serverUrl).origin;
     } else {
       authServerUrl = new URL(serverUrl).origin;
@@ -270,8 +288,11 @@ async function startOAuthFlowImpl(
     authServerUrl = new URL(serverUrl).origin;
   }
 
+  const resource = tokenResource(serverUrl, statedResource);
+
   // Step 3: Get auth server metadata
   const authMeta = await fetchAuthServerMetadata(authServerUrl);
+  const confirm = signInConfirmation(serverUrl, authMeta);
 
   log.info('OAuth auth server resolved', {
     namespace: 'mcp-oauth',
@@ -316,6 +337,7 @@ async function startOAuthFlowImpl(
     serverName,
     projectPath,
     serverUrl,
+    resource,
     claudeConfigDir: opts.claudeConfigDir,
     codeVerifier,
     tokenEndpoint: authMeta.token_endpoint,
@@ -326,20 +348,16 @@ async function startOAuthFlowImpl(
   });
 
   // Build authorization URL
-  const authParams = new URLSearchParams({
+  const authUrl = authorizationUrl(authMeta.authorization_endpoint, {
     response_type: 'code',
     client_id: clientId,
     redirect_uri: redirectUri,
     state,
     code_challenge: codeChallenge,
     code_challenge_method: 'S256',
+    resource,
+    ...(authMeta.scopes_supported?.length && { scope: authMeta.scopes_supported.join(' ') }),
   });
-
-  if (authMeta.scopes_supported?.length) {
-    authParams.set('scope', authMeta.scopes_supported.join(' '));
-  }
-
-  const authUrl = `${authMeta.authorization_endpoint}?${authParams.toString()}`;
   log.info('OAuth authorization URL built; awaiting callback', {
     namespace: 'mcp-oauth',
     serverName,
@@ -347,7 +365,7 @@ async function startOAuthFlowImpl(
     redirectUri,
     authUrl,
   });
-  return { authUrl, state };
+  return { authUrl, state, confirm };
 }
 
 export async function handleOAuthCallback(
@@ -385,6 +403,7 @@ export async function handleOAuthCallback(
       redirect_uri: pending.redirectUri,
       client_id: pending.clientId,
       code_verifier: pending.codeVerifier,
+      resource: pending.resource,
     });
 
     if (pending.clientSecret) {

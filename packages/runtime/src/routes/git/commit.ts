@@ -13,15 +13,14 @@ import { err, ok, type Result } from 'neverthrow';
 
 import { log } from '../../lib/logger.js';
 import { requestSpan } from '../../middleware/tracing.js';
+import { planCommitHooks } from '../../services/commit-hooks.js';
 import { generateCommitMessage } from '../../services/commit-message-generator.js';
 import { commitChanges as gitServiceCommit, resolveIdentity } from '../../services/git-service.js';
 import { getPipelineForProject } from '../../services/pipeline-manager.js';
 import { buildCommitMessagePrompt } from '../../services/pipeline-prompts.js';
-import { listHooks } from '../../services/project-hooks-service.js';
-import * as tm from '../../services/thread-manager.js';
 import type { HonoEnv } from '../../types/hono-env.js';
 import { resultToResponse } from '../../utils/result-response.js';
-import { requireThread, requireProject } from '../../utils/route-helpers.js';
+import { requireThread } from '../../utils/route-helpers.js';
 import { readBody } from '../../validation/request.js';
 import {
   commitSchema,
@@ -36,7 +35,7 @@ import {
   withProjectCheckout,
   withThreadCheckout,
 } from './checkout-route.js';
-import { gitStatusCache } from './helpers.js';
+import { gitStatusCache, hooksDirOf } from './helpers.js';
 
 export const commitRoutes = new Hono<HonoEnv>();
 
@@ -117,22 +116,6 @@ commitRoutes.post('/:threadId/generate-commit-message', (c) =>
 
 // ── Pre-commit hooks (shared by the project and thread routes) ────────────
 
-/**
- * Where a thread's hook config lives: its project's root, since a worktree
- * checkout may differ from it; the checkout itself when there is no project.
- */
-async function hooksDirOf(
-  threadId: string,
-  userId: string,
-  orgId: string | null,
-  cwd: string,
-): Promise<string> {
-  const projectId = (await tm.getThread(threadId))?.projectId;
-  if (!projectId) return cwd;
-  const project = await requireProject(projectId, userId, orgId);
-  return project.isOk() ? project.value.path : cwd;
-}
-
 /** Runs the body's `hookIndex`-th enabled pre-commit hook of `hooksDir`, in `cwd`. */
 async function runPreCommitHook(
   c: Context<HonoEnv>,
@@ -142,7 +125,7 @@ async function runPreCommitHook(
   const parsed = await readBody(c, runHookCommandSchema);
   if (parsed.isErr()) return resultToResponse(c, parsed);
   const { hookIndex } = parsed.value;
-  const hooks = listHooks(hooksDir, 'pre-commit').filter((h) => h.enabled);
+  const { commands: hooks } = await planCommitHooks(hooksDir, cwd);
   if (hookIndex >= hooks.length) {
     return resultToResponse(c, err(badRequest(`Invalid hookIndex: ${hookIndex}`)));
   }

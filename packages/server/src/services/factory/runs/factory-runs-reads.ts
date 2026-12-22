@@ -301,6 +301,7 @@ export function runReadOperations() {
       repo: string,
       since: string,
     ): ResultAsync<Array<FactoryRunView & { userId: string }>, FactoryRunsError> {
+      const pulls = `https://github.com/${repo.toLowerCase()}/pull/`;
       return ResultAsync.fromPromise(
         db
           .select({ run: factoryRuns, userId: factorySettings.userId })
@@ -311,10 +312,8 @@ export function runReadOperations() {
               eq(factoryRuns.state, 'merged'),
               gte(factoryRuns.completedAt, since),
               // The repository is known in lowercase; GitHub's URL keeps its own case.
-              like(
-                sql`lower(${factoryRuns.prUrl})`,
-                `https://github.com/${repo.toLowerCase()}/pull/%`,
-              ),
+              // Compared as text, not with LIKE: `_` in a name would match any character.
+              sql`substr(lower(${factoryRuns.prUrl}), 1, ${pulls.length}) = ${pulls}`,
             ),
           )
           .orderBy(desc(factoryRuns.completedAt)),

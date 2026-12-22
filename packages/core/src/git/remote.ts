@@ -12,8 +12,8 @@ import { gitRead, gitWrite, execute, ProcessExecutionError } from './process.js'
 
 /**
  * Push to remote.
- * When identity.githubToken is provided, configures GIT_ASKPASS so that
- * `git push` can authenticate over HTTPS without interactive prompts.
+ * With identity.githubToken, `git push` authenticates to github.com over HTTPS
+ * without interactive prompts (see `gitRemote`).
  */
 export function push(cwd: string, identity?: GitIdentityOptions): ResultAsync<string, DomainError> {
   return getCurrentBranch(cwd).andThen((branch) =>

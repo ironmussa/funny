@@ -53,7 +53,7 @@ describe('getPRForBranch', () => {
         '--state',
         'all',
         '--json',
-        'number,url,state,headRefName',
+        'number,url,state,headRefName,headRefOid,baseRefName',
         '--limit',
         '10',
       ],
@@ -197,7 +197,7 @@ describe('listRepoPRs', () => {
       '--state',
       'all',
       '--json',
-      'number,url,state,headRefName',
+      'number,url,state,headRefName,headRefOid,baseRefName',
       '--limit',
       '10',
     ]);

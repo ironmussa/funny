@@ -19,6 +19,7 @@ import { githubGateway, type GithubGateway } from '../github-api/index.js';
 import {
   branchHeadRefName,
   parsePRBatch,
+  PR_FIELDS,
   PR_NODE_SCHEMA,
   prBatchQuery,
   toBranchPRInfo,
@@ -99,7 +100,9 @@ export function lookupPRsForBranchesWithToken(
 const PR_LIST_QUERY =
   'query($owner:String!,$name:String!,$after:String){repository(owner:$owner,name:$name){' +
   `pullRequests(first:${LIST_PAGE},after:$after,states:[OPEN,CLOSED,MERGED],` +
-  'orderBy:{field:CREATED_AT,direction:DESC}){nodes{number url state headRefName}' +
+  'orderBy:{field:CREATED_AT,direction:DESC}){nodes{' +
+  PR_FIELDS.join(' ') +
+  '}' +
   ' pageInfo{hasNextPage endCursor}}}}';
 
 const PR_LIST_SCHEMA = z.object({

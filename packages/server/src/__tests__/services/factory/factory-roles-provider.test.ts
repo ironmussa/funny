@@ -29,6 +29,7 @@ import {
   reviewComment,
 } from '../../../services/factory/roles/factory-review.js';
 import type { UpdateRunInput } from '../../../services/factory/runs/factory-runs.js';
+import { cleanMergeHost } from '../../helpers/factory-landing-fake.js';
 
 type ProviderDeps = StepTestHost;
 type PullRequestsPort = ProviderDeps['github']['pullRequests'];
@@ -93,6 +94,7 @@ function providerWith(pullRequests: Partial<PullRequestsPort>, over: Partial<Pro
           enqueue: () => okAsync({ kind: 'queued' as const }),
           state: () => okAsync({ kind: 'merged' as const, position: null }),
         },
+        integrationFor: cleanMergeHost().integrationFor,
         pullHead: () => okAsync({ sha: 'sha-1', baseRef: 'main', autoMerge: false }),
         publishProofCheck: () => okAsync(undefined),
         ciState: () => okAsync({ kind: 'green' as const }),
@@ -212,6 +214,8 @@ const failOf = (sha: string, severity = 'high') =>
   });
 
 interface ReviewScript {
+  /** SHA_B merges a commit of the base into SHA_A. */
+  mergedBase?: boolean;
   /** The pull request's head commit, read on each look. */
   head?: () => string;
   /** What each reviewer thread says, by launch order: its final message, then after each follow-up. */
@@ -238,6 +242,9 @@ interface ReviewScript {
 }
 
 /** A provider whose reviewer threads answer from a script; records what the server did. */
+/** A commit of the base branch. */
+const BASE = 'e'.repeat(40);
+
 function reviewing(script: ReviewScript) {
   const bodies: Record<string, unknown>[] = [];
   const followUps: Array<{ threadId: string; content: string }> = [];
@@ -260,6 +267,8 @@ function reviewing(script: ReviewScript) {
     {
       pullHead: () => okAsync({ sha: script.head?.() ?? SHA_A, baseRef: 'main', autoMerge: false }),
       changedFiles: () => okAsync({ files: script.files ?? [], truncated: false }),
+      commitParents: (_pr, sha) => okAsync(script.mergedBase && sha === SHA_B ? [SHA_A, BASE] : []),
+      baseDistance: (_pr, _base, sha) => okAsync({ behindBy: 0, aheadBy: sha === BASE ? 0 : 1 }),
       publishReview: (_pr, review) => {
         published.push(review);
         return script.publishes === 'fails'
@@ -1989,6 +1998,16 @@ describe('merge brings the branch up to date with its base first', () => {
       expect(merges).toEqual([]);
     });
 
+    test('a comment that came after the gates passed holds the merge', async () => {
+      let asked = 0;
+      const { merge, merges } = lane({ deps: { unhandledComments: async () => ++asked > 1 } });
+      expect(await merge()).toMatchObject({
+        ok: false,
+        metadata: { reason: MERGE_HOLD_REASONS.prComments },
+      });
+      expect(merges).toEqual([]);
+    });
+
     test('an unreviewed commit is not enqueued', async () => {
       const { merge, enqueued } = lane({ reviews: [], queue: { state: 'merged' } });
       expect(await merge()).toMatchObject({
@@ -2146,6 +2165,7 @@ describe('the review after integrate', () => {
       head: () => SHA_B,
       says: [],
       reviews: reviewed,
+      mergedBase: true,
       extra: integrated({}),
     });
     expect(await provider.integrate!({})).toMatchObject({ ok: true, output: 'merged' });
@@ -2159,6 +2179,7 @@ describe('the review after integrate', () => {
       head: () => SHA_B,
       says: [[passOf(SHA_B)]],
       reviews: reviewed,
+      mergedBase: true,
       extra: integrated({ resolvedPaths: ['src/sum.ts'], regeneratedPaths: ['bun.lock'] }),
     });
     await provider.integrate!({});
@@ -2169,5 +2190,20 @@ describe('the review after integrate', () => {
     expect(prompt).toContain('  - src/sum.ts\n  - bun.lock');
     expect(prompt).toContain('--remerge-diff');
     expect(prompt).not.toContain('git merge-base origin/HEAD');
+  });
+
+  // The runner reports a clean merge, but SHA_B is not one: a hook of the
+  // checkout added a commit after it.
+  test('a head the host does not know as a merge of the base gets a full review', async () => {
+    const { provider, bodies } = reviewing({
+      head: () => SHA_B,
+      says: [[passOf(SHA_B)]],
+      reviews: reviewed,
+      extra: integrated({}),
+    });
+    await provider.integrate!({});
+    expect(await provider.review!({})).toMatchObject({ ok: true, output: 'pass' });
+    expect(bodies).toHaveLength(1);
+    expect(String(bodies[0]!.prompt)).not.toContain('merges the base branch into');
   });
 });

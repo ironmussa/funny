@@ -16,6 +16,7 @@ import { nanoid } from 'nanoid';
 import { log } from '../lib/logger.js';
 import { metric, recordHistogram } from '../lib/telemetry.js';
 import { isString } from '../lib/value-guards.js';
+import { parseGrpcEndpoint } from './grpc-endpoint.js';
 import { isWebSocketEndpoint, startGrpcWebSocketBridge } from './grpc-websocket-bridge.js';
 
 function isDuplexMethod(
@@ -70,20 +71,6 @@ export interface RunnerGrpcClientOptions {
   onStreamMessage?: (name: RunnerGrpcStreamName, message: RunnerGrpcWireMessage) => void;
 }
 
-interface GrpcEndpoint {
-  address: string;
-  secure: boolean;
-}
-
-function normalizeEndpoint(raw: string): GrpcEndpoint {
-  const value = raw.trim();
-  if (!value) throw new Error('runner gRPC endpoint is required');
-  if (!value.includes('://')) return { address: value, secure: false };
-  const url = new URL(value);
-  if (!url.port) throw new Error('runner gRPC endpoint must include a port');
-  return { address: `${url.hostname}:${url.port}`, secure: url.protocol === 'https:' };
-}
-
 export function grpcMethodDefinition(
   method: DescMethodStreaming,
 ): grpc.MethodDefinition<RunnerGrpcWireMessage, RunnerGrpcWireMessage> {
@@ -115,8 +102,14 @@ const runnerTransportDefinition: grpc.ServiceDefinition = Object.fromEntries(
   ]),
 );
 
-export function runnerGrpcChannelOptions(): grpc.ChannelOptions {
+/**
+ * `secure: false` is the loopback bridge or a private address. grpc-js would
+ * send that channel, bearer token included, through an `http_proxy` of the
+ * environment, off the host or network it was meant to stay in.
+ */
+export function runnerGrpcChannelOptions(secure: boolean): grpc.ChannelOptions {
   return {
+    ...(!secure && { 'grpc.enable_http_proxy': 0 }),
     'grpc.keepalive_time_ms': 15_000,
     'grpc.keepalive_timeout_ms': 10_000,
     'grpc.keepalive_permit_without_calls': 1,
@@ -136,14 +129,14 @@ function createGrpcTransport(endpoint: string, token: string): RunnerGrpcTranspo
     : null;
   const { address, secure } = bridge
     ? { address: bridge.address, secure: false }
-    : normalizeEndpoint(endpoint);
+    : parseGrpcEndpoint(endpoint);
   // SAFETY: makeGenericClientConstructor adds one method per definition key
   // (the rpc local names); each bidi-streaming method takes metadata and
   // returns a ClientDuplexStream, which RunnerGrpcDuplexStream describes.
   const client = new service(
     address,
     secure ? grpc.credentials.createSsl() : grpc.credentials.createInsecure(),
-    runnerGrpcChannelOptions(),
+    runnerGrpcChannelOptions(secure),
   ) as grpc.Client & Record<string, (metadata: grpc.Metadata) => RunnerGrpcDuplexStream>;
   const metadata = new grpc.Metadata();
   metadata.set('authorization', `Bearer ${token}`);

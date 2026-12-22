@@ -52,6 +52,7 @@ import {
   DEFAULT_SANDBOX_LIFETIME_MS,
   exitFailure,
   providerCall,
+  revokeRunners,
   sandboxError,
   sandboxOps,
   type ThreadSandboxControlDeps,
@@ -150,6 +151,16 @@ const waitSandboxRunning = (
         sleep: deps.sleep,
       },
     ).mapErr(sandboxError),
+  );
+
+/** A setup that fails revokes what its machine was given before the machine is destroyed. */
+const endingAccessOnFailure = <A, R>(
+  deps: Pick<ThreadSandboxDeps, 'revokeRunners'>,
+  threadId: string,
+  effect: Effect.Effect<A, ProvisionError, R>,
+) =>
+  Effect.onExit(effect, (exit) =>
+    Exit.isSuccess(exit) ? Effect.void : Effect.ignore(revokeRunners(deps, threadId)),
   );
 
 export function createThreadSandboxService(deps: ThreadSandboxDeps) {
@@ -254,46 +265,53 @@ export function createThreadSandboxService(deps: ThreadSandboxDeps) {
     step: (label: string) => void,
   ) =>
     Effect.scoped(
-      Effect.gen(function* () {
-        const envFile = runnerEnvFile({
-          ...runnerLinkEnv(deps.runnerLink, row),
-          RUNNER_PROVISION_TOKEN: provisionToken,
-          // Model calls go through the server's LLM proxy with this token (llm-proxy).
-          FUNNY_LLM_PROXY_TOKEN: llmToken,
-        });
-        if (envFile.isErr()) {
-          return yield* Effect.fail<ProvisionError>({ kind: 'connection', message: envFile.error });
-        }
+      endingAccessOnFailure(
+        deps,
+        input.threadId,
+        Effect.gen(function* () {
+          const envFile = runnerEnvFile({
+            ...runnerLinkEnv(deps.runnerLink, row),
+            RUNNER_PROVISION_TOKEN: provisionToken,
+            // Model calls go through the server's LLM proxy with this token (llm-proxy).
+            FUNNY_LLM_PROXY_TOKEN: llmToken,
+          });
+          if (envFile.isErr()) {
+            return yield* Effect.fail<ProvisionError>({
+              kind: 'connection',
+              message: envFile.error,
+            });
+          }
 
-        step('Creating the machine');
-        const handle = yield* acquireMachine(input, row, provider, template);
-        yield* ops.update(input.threadId, { sandboxId: handle.sandboxId });
-        yield* waitRunning(provider, handle);
+          step('Creating the machine');
+          const handle = yield* acquireMachine(input, row, provider, template);
+          yield* ops.update(input.threadId, { sandboxId: handle.sandboxId });
+          yield* waitRunning(provider, handle);
 
-        // No template: install the runner on the fly.
-        if (!template) {
-          step('Installing the runner');
-          yield* ops.transition(input.threadId, 'INSTALL');
-          yield* exec(provider, handle, runnerInstallCommand(deps.build), 'runner install');
-        }
-        const start = yield* providerCall(() =>
-          runnerStartCommand(provider, handle, envFile.value),
-        );
-        yield* exec(provider, handle, start, 'runner start');
-        // The connect timeout starts here, once the runner is started.
-        step('Connecting the runner');
-        yield* ops.transition(input.threadId, 'CONNECT');
-        const runnerId = yield* waitForSandboxRunner(
-          deps,
-          input.threadId,
-          'sandbox runner connection',
-        );
+          // No template: install the runner on the fly.
+          if (!template) {
+            step('Installing the runner');
+            yield* ops.transition(input.threadId, 'INSTALL');
+            yield* exec(provider, handle, runnerInstallCommand(deps.build), 'runner install');
+          }
+          const start = yield* providerCall(() =>
+            runnerStartCommand(provider, handle, envFile.value),
+          );
+          yield* exec(provider, handle, start, 'runner start');
+          // The connect timeout starts here, once the runner is started.
+          step('Connecting the runner');
+          yield* ops.transition(input.threadId, 'CONNECT');
+          const runnerId = yield* waitForSandboxRunner(
+            deps,
+            input.threadId,
+            'sandbox runner connection',
+          );
 
-        step('Checking out the project');
-        yield* checkoutProject(input, provider, handle);
-        yield* ops.transition(input.threadId, 'READY', { runnerId, error: null });
-        return runnerId;
-      }),
+          step('Checking out the project');
+          yield* checkoutProject(input, provider, handle);
+          yield* ops.transition(input.threadId, 'READY', { runnerId, error: null });
+          return runnerId;
+        }),
+      ),
     );
 
   /** Refuse a thread with an active sandbox; otherwise yield the next row generation. */
@@ -307,6 +325,9 @@ export function createThreadSandboxService(deps: ThreadSandboxDeps) {
           message: `thread already has a ${existing.state} sandbox`,
         });
       }
+      // Every sandbox enrolls its own runner: end the earlier ones' access, also
+      // when their machine is already gone, or nothing would track them.
+      yield* revokeRunners(deps, threadId);
       // The new row replaces the old one: release a machine it still holds first
       // (a failed setup whose cleanup did not finish), or nothing would track it.
       if (existing?.sandboxId && existing.state !== 'lost') {

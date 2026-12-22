@@ -232,14 +232,16 @@ export async function followedUpSince(threadId: string, since: string): Promise<
  * The factory thread an interrupted launch started: the enabler's, in the
  * project, with the step's title, created since the launch began. One run per
  * issue is in flight and its steps run one at a time, so the title and the time
- * identify it.
+ * identify it. For a role (`role`), only a read-only thread, and the newest one
+ * (an older one may be a stopped attempt): the implementing thread, whose agent
+ * a role judges, is never taken for it. A runner cannot change `read_only`, nor
+ * a factory thread's title.
  */
 export async function findLaunchedThread(
   scope: { userId: string; projectId: string },
   titlePrefix: string,
   since: string,
-  /** The newest match instead of the oldest (a review thread: an older one may be a stopped attempt). */
-  newest = false,
+  role = false,
 ): Promise<string | null> {
   const after = slackBefore(since);
   const [row] = await db
@@ -253,9 +255,10 @@ export async function findLaunchedThread(
         // The prefix (`[Factory] #N `) is stable; the issue title may have changed.
         like(threads.title, `${titlePrefix}%`),
         gte(threads.createdAt, after),
+        role ? eq(threads.readOnly, 1) : undefined,
       ),
     )
-    .orderBy(newest ? desc(threads.createdAt) : asc(threads.createdAt))
+    .orderBy(role ? desc(threads.createdAt) : asc(threads.createdAt))
     .limit(1);
   return row?.id ?? null;
 }

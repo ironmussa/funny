@@ -11,6 +11,7 @@ import { preferDisjoint } from '../../../services/factory/engine/factory-merge-b
 import { createFactoryQueuePort } from '../../../services/factory/engine/factory-queue-port.js';
 import type { QueueMember } from '../../../services/factory/landing/factory-merge-queue.js';
 import { createFactoryBatchesRepository } from '../../../services/factory/landing/store/factory-batches-store.js';
+import { nothingHolds } from '../../helpers/factory-landing-fake.js';
 import { createFakeHost } from '../../helpers/fake-integration.js';
 
 /** Waiters in the order the gate grants them: ascending priority. */
@@ -108,6 +109,7 @@ describe('regenerable runs', () => {
           ({ id: 'f1', userId: 'alice', projectId: 'p1', autoMerge: 'low_risk' }) as never,
         record: async () => undefined,
         integrationFor: (owner) => host.as(owner.userId),
+        ...nothingHolds,
         signal: new AbortController().signal,
       });
     const at = { repo: 'o/r', baseBranch: 'main' };

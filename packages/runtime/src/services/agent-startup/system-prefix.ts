@@ -61,6 +61,17 @@ function toolPolicyBlock(policy: ToolPolicyId | undefined): string | undefined {
   return policy === 'orchestrator' ? ORCHESTRATOR_BLOCK : undefined;
 }
 
+/** What an agent held to a network policy cannot do, and what it must read itself. */
+function networkBlock(allow: readonly string[]): string {
+  const hosts = allow.length > 0 ? `reach only ${allow.join(', ')}` : 'have no network access';
+  return [
+    '[NETWORK]',
+    `Your commands run in a sandbox and ${hosts}. Web fetch, web search, the browser and funny's command tools are not available: run checks with your shell.`,
+    "The project's own instructions are not loaded: read CLAUDE.md or AGENTS.md in the checkout first, if there is one.",
+    '[/NETWORK]',
+  ].join('\n');
+}
+
 /**
  * Assemble the system prefix sent alongside the prompt. Returns undefined when
  * no section applies.
@@ -79,6 +90,8 @@ export function buildSystemPrefix(parts: {
   toolPolicy?: ToolPolicyId;
   /** The paths a sparse worktree leaves off disk (worktree-sparse-checkout). */
   sparseExcluded?: readonly string[];
+  /** The hosts its commands may reach, when its factory stage limits them. */
+  network?: { allow: readonly string[] };
 }): string | undefined {
   const { templateSystemPrompt, projectSystemPrompt, assetsDir, resumePrefix, secrets } = parts;
   const { secretFiles } = parts;
@@ -94,6 +107,7 @@ export function buildSystemPrefix(parts: {
       assetsDir ? assetsBlock(assetsDir) : undefined,
       secrets ? secretNamesPromptBlock(secrets) : undefined,
       secretFiles ? secretFilesPromptBlock(secretFiles) : undefined,
+      parts.network ? networkBlock(parts.network.allow) : undefined,
       sparseExcluded ? sparseCheckoutPromptBlock(sparseExcluded) : undefined,
       resumePrefix,
     ]

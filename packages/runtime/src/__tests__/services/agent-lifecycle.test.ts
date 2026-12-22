@@ -132,6 +132,9 @@ mock.module('../../services/agent-startup/recover-context.js', () => ({
   recoverThreadContext: (opts: any) => mocks.recoverThreadContext(opts),
 }));
 
+mock.module('../../services/assets-dir.js', () => ({
+  usableAssetsDir: (userId: string) => `/tmp/funny-${userId}`,
+}));
 const actualThreadContext = { ...(await import('../../services/thread-context.js')) };
 mock.module('../../services/thread-context.js', () => ({
   ...actualThreadContext,
@@ -430,6 +433,39 @@ describe('AgentLifecycleManager', () => {
         'thread-1',
         expect.objectContaining({ contextRecoveryReason: 'process_lost' }),
       );
+    });
+  });
+
+  describe('startAgent — sandbox threads', () => {
+    const start = () =>
+      createManager().startAgent(
+        'thread-1',
+        'text the sandbox chose',
+        '/tmp/repo',
+        'default',
+        'autoEdit',
+        undefined,
+        undefined,
+        undefined,
+        'claude',
+      );
+    afterEach(() => {
+      delete process.env.FUNNY_LLM_PROXY_TOKEN;
+    });
+
+    test('are refused on a host runner, which writes nothing on the thread', async () => {
+      seedProjectThread({ status: 'completed', runtime: 'sandbox' });
+      expectStartFailed(await start(), 'runs in its own sandbox');
+      expect(mocks.orchestrator.startAgent).not.toHaveBeenCalled();
+      expect(mocks.threadManager.updateThread).not.toHaveBeenCalled();
+      expect(mocks.threadManager.insertMessage).not.toHaveBeenCalled();
+    });
+
+    test('start on their sandbox runner', async () => {
+      process.env.FUNNY_LLM_PROXY_TOKEN = 'tok';
+      seedProjectThread({ status: 'completed', runtime: 'sandbox' });
+      expect((await start()).isOk()).toBe(true);
+      expect(mocks.orchestrator.startAgent).toHaveBeenCalledTimes(1);
     });
   });
 

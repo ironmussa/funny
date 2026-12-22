@@ -5,7 +5,7 @@ import { render, screen } from '@testing-library/react';
 import { GraphPanel, IssuesPanel, PRsPanel } from '@/components/review-pane/panels/ChangesPanel';
 
 const context = (() => ({ reviewSubTab: 'changes', reviewPaneOpen: true }))();
-mock.module('@/components/review-pane/ReviewPaneStateContext', () => ({
+mock.module('@/components/review-pane/review-pane-context', () => ({
   useReviewPaneContext: () => context,
 }));
 mock.module('@/components/CommitGraphTab', () => ({

@@ -1,5 +1,5 @@
 import type { JsonObject } from '@funny/shared/json';
-import { ChevronRight, Wrench, ListTodo, Bot } from 'lucide-react';
+import { ChevronRight } from 'lucide-react';
 import { useState, memo, type ReactNode } from 'react';
 import { useTranslation } from 'react-i18next';
 
@@ -52,15 +52,6 @@ function toolCallGroupAreEqual(prev: ToolCallGroupProps, next: ToolCallGroupProp
   return true;
 }
 
-/** The group's header icon, by the tool's kind. A component, not a lookup in
- * render: React Compiler refuses a component picked during render. */
-function GroupIcon({ name }: { name: string }) {
-  const className = 'icon-xs text-muted-foreground shrink-0';
-  if (isTodoToolName(name)) return <ListTodo className={className} />;
-  if (name === 'Task' || name === 'Agent') return <Bot className={className} />;
-  return <Wrench className={className} />;
-}
-
 /**
  * The group header's times, and whether one of its calls is running. While a
  * call runs, the collapsed header times that call; otherwise it dates the
@@ -104,53 +95,99 @@ export const ToolCallGroup = memo(function ToolCallGroup({
   const lastSummary = useCallHeaderSummary(calls.at(-1), t);
 
   return (
+    <ToolGroupFrame
+      label={label}
+      count={calls.length}
+      summary={lastSummary}
+      displayTime={displayTime}
+      timeTooltip={expanded ? t('tools.groupTotalTime') : undefined}
+      running={running}
+      expanded={expanded}
+      onToggle={() => setExpanded(!expanded)}
+    >
+      {renderCall ? calls.map((tc) => renderCall(tc)) : null}
+    </ToolGroupFrame>
+  );
+}, toolCallGroupAreEqual);
+
+/**
+ * The frame of a group of calls of one tool: the tool's label, how many, and
+ * (collapsed) what the latest one is doing, its time and a spinner while one
+ * runs; open, the calls' own cards. The stream's groups and the running
+ * commands pinned above the composer share it, so both read the same.
+ */
+export function ToolGroupFrame({
+  label,
+  count,
+  summary,
+  displayTime,
+  timeTooltip,
+  running,
+  expanded,
+  onToggle,
+  children,
+  testId,
+}: {
+  label: string;
+  count: number;
+  summary?: string | null;
+  displayTime?: ReactNode;
+  timeTooltip?: string;
+  running: boolean;
+  expanded: boolean;
+  onToggle: () => void;
+  children?: ReactNode;
+  testId?: string;
+}) {
+  return (
     <div
       data-expanded={expanded}
       className="tool-card-frame max-w-full overflow-hidden rounded-lg text-sm"
+      data-testid={testId}
     >
       <button
         type="button"
         aria-expanded={expanded}
-        onClick={() => setExpanded(!expanded)}
+        onClick={onToggle}
+        data-testid={testId ? `${testId}-toggle` : undefined}
         className="hover:bg-accent/30 w-full overflow-hidden rounded-md px-3 py-1.5 text-left text-xs"
       >
         <div className="flex items-center gap-2">
-          <ChevronRight
-            className={cn('icon-xs shrink-0 text-muted-foreground', expanded && 'rotate-90')}
-          />
-          <GroupIcon name={name} />
           <span className="text-foreground shrink-0 font-mono font-medium">{label}</span>
           <span className="bg-muted-foreground/20 text-muted-foreground inline-flex items-center justify-center rounded-full px-1.5 text-xs leading-4 font-medium">
-            ×{calls.length}
+            ×{count}
           </span>
-          {!expanded && lastSummary && (
-            <WithTooltip label={lastSummary} variant="mono">
+          {!expanded && summary && (
+            <WithTooltip label={summary} variant="mono">
               <span
                 data-testid="tool-call-group-last-summary"
                 className="text-muted-foreground min-w-0 flex-1 truncate font-mono"
               >
-                {lastSummary}
+                {summary}
               </span>
             </WithTooltip>
           )}
-          {displayTime && (
-            <WithTooltip label={expanded ? t('tools.groupTotalTime') : undefined}>
-              <span
-                data-testid="tool-call-group-time"
-                className="text-muted-foreground text-2xs ml-auto shrink-0 tabular-nums"
-              >
-                {displayTime}
-              </span>
-            </WithTooltip>
-          )}
-          {running && <Spinner data-testid="tool-call-group-running" size="xs" tone="muted" />}
+          <span className="ml-auto flex shrink-0 items-center gap-2">
+            {displayTime && (
+              <WithTooltip label={timeTooltip}>
+                <span
+                  data-testid="tool-call-group-time"
+                  className="text-muted-foreground text-2xs shrink-0 tabular-nums"
+                >
+                  {displayTime}
+                </span>
+              </WithTooltip>
+            )}
+            {running && <Spinner data-testid="tool-call-group-running" size="xs" tone="muted" />}
+            <ChevronRight
+              className={cn('icon-xs shrink-0 text-muted-foreground', expanded && 'rotate-90')}
+            />
+          </span>
         </div>
       </button>
-      {expanded && renderCall && (
-        <div className="border-border/40 space-y-1.5 border-t px-2 pt-1 pb-2">
-          {calls.map((tc) => renderCall(tc))}
-        </div>
+      {expanded && children != null && (
+        <div className="border-border/40 space-y-1.5 border-t px-2 pt-1 pb-2">{children}</div>
       )}
     </div>
   );
-}, toolCallGroupAreEqual);
+}

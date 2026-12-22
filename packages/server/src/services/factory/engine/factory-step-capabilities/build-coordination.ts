@@ -17,7 +17,7 @@ import { log } from '../../../../lib/logger.js';
 import { dependenciesOf } from '../../admission/index.js';
 import { createFactoryBatchesRepository, type QueueMember } from '../../landing/index.js';
 import { busyPathsOf, startSpecWriter } from '../../roles/index.js';
-import { threadsOf, type FactoryRunView } from '../../runs/index.js';
+import { hasUnhandledComments, threadsOf, type FactoryRunView } from '../../runs/index.js';
 import { getWatchedFactory, readWorkflowFiles } from '../../settings/index.js';
 import type { FlowRunsContext, RunAttempt } from '../factory-flow-runs-provider.js';
 import {
@@ -186,6 +186,20 @@ function queueFor(ctx: FlowRunsContext, signal: AbortSignal): FactoryQueuePort |
       if (merged && factory) await deps.cleanupMerged(factory.userId, threadsOf(merged));
     },
     integrationFor: (owner) => integrationFor(owner),
+    unhandledComments: hasUnhandledComments,
+    contains: async (member, sha) => {
+      const distance = await deps.github.pullRequests.baseDistance(
+        {
+          userId: member.userId,
+          projectId: member.projectId,
+          repo: member.repo,
+          number: member.prNumber,
+        },
+        sha,
+        member.headSha,
+      );
+      return distance.isOk() && distance.value.behindBy === 0;
+    },
     workflows: (leader) => readWorkflows(leader),
     signal,
   });

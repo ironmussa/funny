@@ -121,6 +121,11 @@ export interface FactoryPortDeps {
   control: ReturnType<typeof createFactoryRunControl>;
   queue: ReturnType<typeof createFactoryQueue>;
   incidents: ReturnType<typeof createFactoryIncidentsRepository>;
+  /** Whether the member may write to `repo` now, with their own access; null when it cannot be said. */
+  mayWriteRepo(
+    member: { userId: string; projectId: string },
+    repo: string,
+  ): Promise<boolean | null>;
   requests: ReturnType<typeof createFactoryApprovalRequestsRepository>;
   /** The account usage limit pauses (openspec factory-account-limit-pause). */
   accountPauses: ReturnType<typeof createAccountPausesRepository>;

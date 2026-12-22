@@ -106,3 +106,69 @@ describe('the pre-tool hook of a Default thread', () => {
     expect(lookups).toBe(1);
   });
 });
+
+/** funny's tools that run a command follow the thread's decision about Bash. */
+describe("the pre-tool hook on funny's command tools", () => {
+  const RUN = 'mcp__funny__funny_run_command';
+  const CHECKS = 'mcp__funny__funny_run_checks';
+  type CallInput = Record<string, string | string[]>;
+  type ProcOptions = ConstructorParameters<typeof SDKClaudeProcess>[0];
+  const thread = (options: Partial<ProcOptions>) =>
+    new SDKClaudeProcess({
+      prompt: 'work',
+      cwd: '/work/tree',
+      toolPolicy: 'default',
+      originalPermissionMode: 'autoEdit',
+      ...options,
+    });
+  const decide = async (proc: SDKClaudeProcess, tool_name: string, tool_input: CallInput) =>
+    (await hook(proc, { tool_name, tool_input })).hookSpecificOutput.permissionDecision;
+  /** `paused` when the hook holds the call until the process is replaced. */
+  const decideOrPause = (proc: SDKClaudeProcess, tool: string, input: CallInput) =>
+    Promise.race([decide(proc, tool, input), Bun.sleep(20).then(() => 'paused')]);
+
+  test.each([RUN, CHECKS, 'mcp__funny__funny_stop_command', 'mcp__funny__funny_move_to_worktree'])(
+    '%s is denied with Bash, saved rule or not',
+    async (tool) => {
+      const proc = thread({
+        disallowedTools: ['Bash'],
+        permissionRuleLookup: async () => ({ decision: 'allow' }),
+      });
+      expect(await decide(proc, tool, { command: 'id' })).toBe('deny');
+      expect(await decide(proc, 'mcp__funny__funny_read_thread', {})).toBe('allow');
+    },
+  );
+
+  test('they run where Bash is not denied', async () => {
+    const proc = thread({ disallowedTools: ['WebFetch'] });
+    expect(await decideOrPause(proc, RUN, { command: 'id' })).toBe('allow');
+  });
+
+  test('confirmEdit pauses them like Bash, whatever the allow-list says', async () => {
+    const asks = { originalPermissionMode: 'confirmEdit' } as const;
+    for (const tool of ['Bash', RUN, CHECKS]) {
+      expect(await decideOrPause(thread(asks), tool, { command: 'id' })).toBe('paused');
+      const listed = thread({ ...asks, allowedTools: ['Bash'] });
+      expect(await decideOrPause(listed, tool, { command: 'id' })).toBe('paused');
+    }
+  });
+
+  test('a saved Bash rule is matched against the command they would run', async () => {
+    const asked: { toolName: string; toolInput?: string }[] = [];
+    const proc = thread({
+      originalPermissionMode: 'confirmEdit',
+      permissionRuleLookup: async (query) => {
+        asked.push(query);
+        return query.toolInput?.startsWith('git') ? { decision: 'allow' } : null;
+      },
+    });
+    expect(await decideOrPause(proc, RUN, { command: 'git status' })).toBe('allow');
+    expect(await decideOrPause(proc, RUN, { command: 'rm -rf x' })).toBe('paused');
+    expect(await decideOrPause(proc, CHECKS, { kind: 'test', scope: ['a.ts'] })).toBe('paused');
+    expect(asked).toEqual([
+      { toolName: 'Bash', toolInput: 'git status' },
+      { toolName: 'Bash', toolInput: 'rm -rf x' },
+      { toolName: 'Bash', toolInput: 'funny_run_checks test a.ts' },
+    ]);
+  });
+});

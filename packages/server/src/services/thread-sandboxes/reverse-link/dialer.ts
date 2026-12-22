@@ -30,6 +30,8 @@ export interface ReverseLinkDialerOptions {
   /** The server's reverse-link listener (see `ingress-listener.ts`). */
   target: { hostname: string; port: number };
   spares?: number;
+  /** WebSockets open at once, spares and pipes together (default 32). */
+  maxLinks?: number;
   maxBufferedBytes?: number;
   backoff?: { baseMs: number; maxMs: number };
   unhealthyAfter?: number;
@@ -49,6 +51,13 @@ export interface ReverseLinkDialer {
 const WS_OPEN = 1;
 /** A spare that lived this long was healthy: its close is not a failure. */
 const HEALTHY_SPARE_MS = 30_000;
+
+/**
+ * A runner keeps one or two gRPC connections, so a relay that asks for more
+ * than this is not a runner: the sandbox decides when a spare becomes a pipe,
+ * and each one costs the server a socket on both ends.
+ */
+const DEFAULT_MAX_LINKS = 32;
 
 /** `wss://<ingress host><REVERSE_LINK_PATH>?<ingress query>`. */
 export function reverseLinkUrl(ingressUrl: string): string {
@@ -80,6 +89,7 @@ interface Link {
 
 export function startReverseLinkDialer(options: ReverseLinkDialerOptions): ReverseLinkDialer {
   const spares = options.spares ?? REVERSE_LINK_SPARES;
+  const maxLinks = options.maxLinks ?? DEFAULT_MAX_LINKS;
   const maxBuffered = options.maxBufferedBytes ?? REVERSE_LINK_MAX_BUFFERED_BYTES;
   const backoff = options.backoff ?? { baseMs: 1_000, maxMs: 30_000 };
   const unhealthyAfter = options.unhealthyAfter ?? 5;
@@ -201,15 +211,16 @@ export function startReverseLinkDialer(options: ReverseLinkDialerOptions): Rever
       const wasIdle = !link.piped;
       const healthy = link.openedAt !== null && Date.now() - link.openedAt >= HEALTHY_SPARE_MS;
       shut(link, 'sandbox closed');
-      if (stopped || !wasIdle) return;
-      if (!healthy) failed();
+      if (stopped) return;
+      if (wasIdle && !healthy) failed();
+      // A pipe that ends may leave room for a spare that the limit held back.
       scheduleFill();
     };
   };
 
   function fill() {
     if (stopped) return;
-    for (let idle = idleCount(); idle < spares; idle++) dial();
+    for (let idle = idleCount(); idle < spares && links.size < maxLinks; idle++) dial();
   }
 
   fill();

@@ -1,12 +1,12 @@
-import { Database } from 'bun:sqlite';
-import { chmodSync, mkdirSync } from 'node:fs';
-import { dirname, resolve } from 'node:path';
+import type { Database } from 'bun:sqlite';
+import { resolve } from 'node:path';
 
 import { parseStoredJson, type JsonValue } from '@funny/shared/json-validation';
 import { canonicalJson } from '@funny/shared/lib/canonical-json';
 import { z } from 'zod';
 
 import { DATA_DIR } from '../lib/data-dir.js';
+import { openPrivateDatabase } from './private-database.js';
 
 export interface GrpcOutboxOperation {
   idempotencyKey: string;
@@ -131,10 +131,7 @@ export class GrpcOperationOutbox {
   private readonly database: Database;
 
   constructor(path = resolve(DATA_DIR, 'runner-grpc-outbox.db')) {
-    if (path !== ':memory:') mkdirSync(dirname(path), { recursive: true });
-    this.database = new Database(path, { create: true, strict: true });
-    this.database.exec('PRAGMA journal_mode = WAL');
-    this.database.exec('PRAGMA synchronous = FULL');
+    this.database = openPrivateDatabase(path);
     this.database.exec(`
       CREATE TABLE IF NOT EXISTS grpc_operation_outbox (
         idempotency_key TEXT PRIMARY KEY,
@@ -145,7 +142,6 @@ export class GrpcOperationOutbox {
         last_attempt_at TEXT
       )
     `);
-    if (path !== ':memory:') chmodSync(path, 0o600);
   }
 
   enqueue(input: {

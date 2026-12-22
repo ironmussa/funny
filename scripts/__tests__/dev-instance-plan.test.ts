@@ -59,6 +59,7 @@ describe('the environment of an instance', () => {
       PORT: '5010',
       VITE_SERVER_PORT: '5010',
       VITE_PORT: '5180',
+      VITE_CACHE_DIR: '/home/me/.funny-dev/x/vite-cache',
       RUNNER_PORT: '3010',
       RUNNER_GRPC_PORT: '50060',
       RUNNER_GRPC_ENDPOINT: '127.0.0.1:50060',

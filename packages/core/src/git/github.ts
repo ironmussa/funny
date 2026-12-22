@@ -32,6 +32,9 @@ export interface BranchPRInfo {
   prNumber: number;
   prUrl: string;
   prState: 'OPEN' | 'MERGED' | 'CLOSED';
+  /** The pull request's last commit: what was merged, when it is. */
+  headSha?: string;
+  baseBranch?: string;
 }
 
 /** A branch name without its `owner:` prefix: what GitHub calls the head ref. */
@@ -222,6 +225,9 @@ export function publishRepo(
 
 // ── PR Queries ──────────────────────────────────────────────
 
+/** The fields every pull request lookup of a branch asks for. */
+export const PR_FIELDS = ['number', 'url', 'state', 'headRefName', 'headRefOid', 'baseRefName'];
+
 const GH_PR_LIST_SCHEMA = z.array(
   z
     .object({
@@ -229,6 +235,8 @@ const GH_PR_LIST_SCHEMA = z.array(
       url: z.string(),
       state: z.string().optional(),
       headRefName: z.string().optional(),
+      headRefOid: z.string().optional(),
+      baseRefName: z.string().optional(),
     })
     .passthrough(),
 );
@@ -254,7 +262,7 @@ export function lookupPRForBranch(
         '--state',
         'all',
         '--json',
-        'number,url,state,headRefName',
+        PR_FIELDS.join(','),
         '--limit',
         '10',
       ],
@@ -277,13 +285,16 @@ export function lookupPRForBranch(
 }
 
 export function toBranchPRInfo(pr: z.infer<typeof GH_PR_LIST_SCHEMA>[number]): BranchPRInfo {
-  return {
+  const info: BranchPRInfo = {
     prNumber: pr.number,
     prUrl: pr.url,
     // SAFETY: `gh pr list --json state` reports a PR's state as OPEN, CLOSED
     // or MERGED, the prState values; the schema only checks it is a string.
     prState: (pr.state ?? 'OPEN') as BranchPRInfo['prState'],
   };
+  if (pr.headRefOid) info.headSha = pr.headRefOid;
+  if (pr.baseRefName) info.baseBranch = pr.baseRefName;
+  return info;
 }
 
 /** The repository's PRs read by {@link listRepoPRs}. */
@@ -310,16 +321,7 @@ export function listRepoPRs(
   return ResultAsync.fromPromise(
     execute(
       'gh',
-      [
-        'pr',
-        'list',
-        '--state',
-        'all',
-        '--json',
-        'number,url,state,headRefName',
-        '--limit',
-        String(limit),
-      ],
+      ['pr', 'list', '--state', 'all', '--json', PR_FIELDS.join(','), '--limit', String(limit)],
       // Pages of 100 through the GraphQL API: far slower than one branch's query.
       { cwd, timeout: 60_000, reject: false, env },
     ),
@@ -351,6 +353,8 @@ export const PR_NODE_SCHEMA = z.object({
   url: z.string(),
   state: z.string().optional(),
   headRefName: z.string().optional(),
+  headRefOid: z.string().optional(),
+  baseRefName: z.string().optional(),
 });
 
 const GH_PR_BATCH_SCHEMA = z.object({
@@ -366,7 +370,7 @@ export function prBatchQuery(count: number): string {
     { length: count },
     (_, i) =>
       `b${i}:pullRequests(headRefName:$b${i},first:1,states:[OPEN,CLOSED,MERGED],` +
-      `orderBy:{field:CREATED_AT,direction:DESC}){nodes{number url state headRefName}}`,
+      `orderBy:{field:CREATED_AT,direction:DESC}){nodes{${PR_FIELDS.join(' ')}}}`,
   ).join(' ');
   return `query($owner:String!,$name:String!,${vars}){repository(owner:$owner,name:$name){${fields}}}`;
 }

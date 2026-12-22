@@ -45,7 +45,7 @@ const PROJECTS = [
   'packages/shared/tsconfig.json',
   'packages/api/tsconfig.json',
   'packages/harness/tsconfig.json',
-  'packages/sdk/tsconfig.json',
+  'packages/ingest-client/tsconfig.json',
   'packages/sandbox/tsconfig.json',
   'packages/test-kit/tsconfig.json',
   'packages/desktop/tsconfig.json',

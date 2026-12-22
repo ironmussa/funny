@@ -36,6 +36,7 @@ export type {
   DataScopeRule,
   OperationKind,
 } from './define.js';
+export { WATCHER_JOB_OPERATIONS };
 export { decodeStruct, encodeStruct, type WireStruct } from './struct-codec.js';
 export { type DataRequestFields, type DataRequestValue } from './wire.js';
 export type { SecretFileValue } from './secret-requests.js';

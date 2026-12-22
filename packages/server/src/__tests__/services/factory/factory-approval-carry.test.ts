@@ -41,6 +41,19 @@ describe('approvalCovers', () => {
       { delta: delta(), maxAdjustLines: 0 },
       'same',
     ],
+    // The delta is the runner's word; the files and risk reasons are the server's reading.
+    [
+      'a change said to be the same with a new risk reason is not covered',
+      { delta: delta(), maxAdjustLines: 0, approvedRiskKeys: ['size'], riskKeys: ['size', 'ci'] },
+      false,
+      /risk reason the approved commit did not have \(ci\)/,
+    ],
+    [
+      'a change said to be the same that touches another file is not covered',
+      { delta: delta(), maxAdjustLines: 0, approvedPaths: ['a.ts'], paths: ['a.ts', 'b.ts'] },
+      false,
+      /now touches b\.ts/,
+    ],
     [
       'a delta that is not available is not covered',
       { delta: null, maxAdjustLines: 50 },

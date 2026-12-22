@@ -281,6 +281,41 @@ describe('resolveThreadSecrets', () => {
     info.mockRestore();
   });
 
+  // Security audit 2026-12-21: owning a thread outlives the project role.
+  test('refuses a thread owner who was removed from the project, on both runners', async () => {
+    const svc = service();
+    (await svc.set('alice', shared('API_KEY', 'before', true)))._unsafeUnwrap();
+    expect((await ask('t-carol', 'r-carol', 'carol')).isOk()).toBe(true);
+    const { removeMember } = await import('../../services/project-manager.js');
+    await removeMember('p1', 'carol');
+    (await svc.set('alice', shared('API_KEY', 'rotated', true)))._unsafeUnwrap();
+
+    const info = spyOn(log, 'info');
+    for (const [thread, runner] of [
+      ['t-carol', 'r-carol'],
+      ['t-sandbox', 'r-sandbox'],
+    ]) {
+      const result = await ask(thread, runner, 'carol');
+      expect(result.isErr() && result.error.kind).toBe('refused');
+    }
+    expect(auditEntries(info, 'secret.delivery_refused')).toHaveLength(2);
+    info.mockRestore();
+  });
+
+  test('refuses a viewer who owns a thread, and delivers to a contributor, an admin and the owner', async () => {
+    (await service().set('alice', shared('API_KEY', 'shared-api')))._unsafeUnwrap();
+    for (const userId of ['alice', 'bob', 'dave']) {
+      seedThread(testDb.db, { id: `t-${userId}`, projectId: 'p1', userId });
+    }
+    const viewer = await ask('t-dave', 'r-dave', 'dave');
+    expect(viewer.isErr() && viewer.error.kind).toBe('refused');
+    for (const userId of ['alice', 'bob', 'carol']) {
+      expect((await ask(`t-${userId}`, `r-${userId}`, userId))._unsafeUnwrap()).toEqual([
+        { name: 'API_KEY', value: 'shared-api' },
+      ]);
+    }
+  });
+
   test('refuses an unknown thread', async () => {
     const result = await ask('nope', 'r-carol', 'carol');
     expect(result.isErr() && result.error.kind).toBe('refused');

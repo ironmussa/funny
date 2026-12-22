@@ -70,7 +70,7 @@ export function ToolLauncher({ panelId }: { panelId: string }) {
   };
 
   return (
-    <div className="bg-background flex h-full w-full justify-center overflow-auto p-6">
+    <div className="bg-popover flex h-full w-full justify-center overflow-auto p-6">
       <Command
         filter={matchTool}
         className="h-fit w-full max-w-md"
@@ -80,6 +80,7 @@ export function ToolLauncher({ panelId }: { panelId: string }) {
         data-testid="tool-launcher"
       >
         <CommandInput
+          variant="field"
           autoFocus
           placeholder={t('workbench.searchTools', 'Search tools…')}
           data-testid="tool-launcher-search"

@@ -22,6 +22,8 @@
  * Tool name as seen by the model: `mcp__funny__funny_watch`.
  */
 
+import { SEARCH_QUERY_MAX_LENGTH } from '@funny/shared/contracts/threads';
+import { FUNNY_COMMAND_TOOLS } from '@funny/shared/tool-policy';
 import { z } from 'zod';
 
 import { log } from '../lib/logger.js';
@@ -102,14 +104,6 @@ export function funnyInstructions(ctx: AgentToolContext): string {
     .filter((part) => part !== false)
     .join(' ');
 }
-
-/** The tools that run something on the thread's checkout (`commandTools`). */
-const COMMAND_TOOLS = [
-  'funny_run_command',
-  'funny_stop_command',
-  'funny_run_checks',
-  'funny_move_to_worktree',
-] as const;
 
 /** Args the model supplies to `funny_spawn_thread`. */
 export interface SpawnThreadArgs {
@@ -521,10 +515,12 @@ export function watchToolDefinitions(ctx: AgentToolContext): AgentToolDefinition
       schema: {
         query: z
           .string()
+          .max(SEARCH_QUERY_MAX_LENGTH)
           .optional()
           .describe('Substring to find in message text (case-insensitive by default).'),
         author: z
           .string()
+          .max(SEARCH_QUERY_MAX_LENGTH)
           .optional()
           .describe('Filter by message author (substring match), e.g. a model name or username.'),
         since: z
@@ -613,7 +609,8 @@ export function watchToolDefinitions(ctx: AgentToolContext): AgentToolDefinition
   const hidden = new Set<string>();
   // Not listed rather than refused: the agent plans around the tools it sees.
   if (ctx.scheduledWakes === false) hidden.add('funny_watch');
-  if (ctx.commandTools === false) for (const name of COMMAND_TOOLS) hidden.add(name);
+  if (ctx.spawnTool === false) hidden.add('funny_spawn_thread');
+  if (ctx.commandTools === false) for (const name of FUNNY_COMMAND_TOOLS) hidden.add(name);
   return tools.filter((tool) => !hidden.has(tool.name));
 }
 

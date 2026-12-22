@@ -13,8 +13,13 @@
      no scroll listener. A scroller that does not overflow has no timeline and
      no fade, and a browser without scroll timelines shows none either. */
   .scroll-fade-x,
-  .scroll-fade-y {
+  .scroll-fade-y,
+  .scroll-fade-xy {
     --scroll-fade-size: 24px;
+  }
+
+  .scroll-fade-x,
+  .scroll-fade-y {
     animation: scroll-fade-edges linear both;
   }
 
@@ -52,6 +57,40 @@
       transparent 100%
     );
     animation-timeline: scroll(self block);
+  }
+
+  .scroll-fade-xy {
+    --scroll-fade-size: 48px;
+    --scroll-fade-mask-x: linear-gradient(
+      to right,
+      transparent 0,
+      transparent calc(var(--scroll-fade-x-start) * 0.2),
+      rgb(0 0 0 / 0.35) calc(var(--scroll-fade-x-start) * 0.55),
+      black var(--scroll-fade-x-start),
+      black calc(100% - var(--scroll-fade-x-end)),
+      rgb(0 0 0 / 0.35) calc(100% - var(--scroll-fade-x-end) * 0.55),
+      transparent calc(100% - var(--scroll-fade-x-end) * 0.2),
+      transparent 100%
+    );
+    --scroll-fade-mask-y: linear-gradient(
+      to bottom,
+      transparent 0,
+      transparent calc(var(--scroll-fade-start) * 0.2),
+      rgb(0 0 0 / 0.35) calc(var(--scroll-fade-start) * 0.55),
+      black var(--scroll-fade-start),
+      black calc(100% - var(--scroll-fade-end)),
+      rgb(0 0 0 / 0.35) calc(100% - var(--scroll-fade-end) * 0.55),
+      transparent calc(100% - var(--scroll-fade-end) * 0.2),
+      transparent 100%
+    );
+    -webkit-mask-image: var(--scroll-fade-mask-x), var(--scroll-fade-mask-y);
+    -webkit-mask-composite: source-in;
+    mask-image: var(--scroll-fade-mask-x), var(--scroll-fade-mask-y);
+    mask-composite: intersect;
+    animation:
+      scroll-fade-edges-x linear both,
+      scroll-fade-edges linear both;
+    animation-timeline: scroll(self inline), scroll(self block);
   }
 
   .scroll-fade-none {
@@ -1976,6 +2015,18 @@ mark.md-search-match[data-active='true'] {
   initial-value: 0px;
 }
 
+@property --scroll-fade-x-start {
+  syntax: '<length>';
+  inherits: false;
+  initial-value: 0px;
+}
+
+@property --scroll-fade-x-end {
+  syntax: '<length>';
+  inherits: false;
+  initial-value: 0px;
+}
+
 @keyframes scroll-fade-edges {
   0% {
     --scroll-fade-start: 0px;
@@ -1989,6 +2040,22 @@ mark.md-search-match[data-active='true'] {
   100% {
     --scroll-fade-start: var(--scroll-fade-size);
     --scroll-fade-end: 0px;
+  }
+}
+
+@keyframes scroll-fade-edges-x {
+  0% {
+    --scroll-fade-x-start: 0px;
+    --scroll-fade-x-end: var(--scroll-fade-size);
+  }
+  10%,
+  90% {
+    --scroll-fade-x-start: var(--scroll-fade-size);
+    --scroll-fade-x-end: var(--scroll-fade-size);
+  }
+  100% {
+    --scroll-fade-x-start: var(--scroll-fade-size);
+    --scroll-fade-x-end: 0px;
   }
 }
 
@@ -2146,14 +2213,21 @@ mark.md-search-match[data-active='true'] {
   }
 }
 
-/* No vertical rule between the side panes (navigator, workbench) and the
-   center: the sidebar's gray already sets them apart. Horizontal rules (the
-   terminal's top edge) stay. */
+/* No vertical rule between the left side pane (navigator) and the center: the
+   sidebar's gray already sets them apart. Horizontal rules (the terminal's top
+   edge) stay. */
 .dockview-theme-funny
   .dv-split-view-container.dv-horizontal.dv-separator-border
   > .dv-view-container
   > .dv-view::before {
   display: none;
+}
+
+/* Left border on the right sidebar (workbench) so it stays visually separated
+   from the center even when its panel background matches the center. */
+.dockview-theme-funny .dv-groupview:has(.dv-funny-right-tab, .right-panel-surface) {
+  box-sizing: border-box;
+  border-left: 1px solid hsl(var(--border));
 }
 
 /* No vertical rules between tabs — VS Code keeps the strip clean. */

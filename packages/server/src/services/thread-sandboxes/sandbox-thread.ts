@@ -19,6 +19,7 @@
  * after it.
  */
 
+import { factoryStageEnvironmentSchema } from '@funny/shared/contracts/factory-definition';
 import { isThreadId } from '@funny/shared/thread-id';
 import { err, ok, type Result, type ResultAsync } from 'neverthrow';
 import { z } from 'zod';
@@ -60,6 +61,8 @@ const createSandboxThreadSchema = z
     source: z.enum(['web', 'factory']).optional(),
     // The agent may only read, at every start (`threads.read_only`).
     readOnly: z.boolean().optional(),
+    // What the factory stage it works for allows it (the browser route refuses the field).
+    stageEnvironment: factoryStageEnvironmentSchema.optional(),
   })
   // The compose payload carries more fields; only the ones above are used here,
   // plus the message extras forwarded below.
@@ -135,6 +138,8 @@ export interface NewSandboxThreadRow {
   source: 'web' | 'factory';
   /** `threads.read_only`: 1 when the agent may only read. */
   readOnly: 0 | 1;
+  /** `threads.stage_environment` (JSON); null: no limits. */
+  stageEnvironment: string | null;
   createdAt: string;
   updatedAt: string;
 }
@@ -253,6 +258,7 @@ function newSandboxThreadRow(
     initialPrompt: input.prompt,
     source: input.source ?? 'web',
     readOnly: input.readOnly ? 1 : 0,
+    stageEnvironment: input.stageEnvironment ? JSON.stringify(input.stageEnvironment) : null,
     createdAt,
     updatedAt: createdAt,
   };

@@ -8,7 +8,7 @@
  * conditional (Security ME-5).
  */
 
-import { failure, type AutomationsPort } from '@funny/api';
+import { failure, type ApiFailure, type AutomationsPort } from '@funny/api';
 import type {
   AgentModel,
   AgentProvider,
@@ -22,6 +22,7 @@ import type {
 } from '@funny/shared';
 import type { UpdateAutomationRequest } from '@funny/shared/contracts/automations';
 import {
+  AUTOMATION_PROVIDERS,
   DEFAULT_MODEL,
   DEFAULT_PROVIDER,
   DEFAULT_THREAD_MODE,
@@ -29,11 +30,10 @@ import {
 } from '@funny/shared/models';
 import { eq, and, desc, inArray, sql, type SQL } from 'drizzle-orm';
 import { nanoid } from 'nanoid';
-import { err, ok } from 'neverthrow';
+import { err, ok, type Result } from 'neverthrow';
 
 import { db } from '../../db/index.js';
 import { automations, automationRuns, threads } from '../../db/schema.js';
-import { authorizer } from '../../lib/server-authorizer.js';
 import type { AutomationRowUpdate } from '../../services/automation-repository.js';
 import {
   parseAutomationSchedule,
@@ -42,7 +42,7 @@ import {
   unscheduleAutomation,
 } from '../../services/automation-scheduler.js';
 import { definedFields } from './defined-fields.js';
-import { requireVisibleProject } from './project-gate.js';
+import { requireSteerableProject } from './project-gate.js';
 
 // ── Rows → contract types ────────────────────────────────────────
 // The columns are plain text/integer; these are the one place they become the
@@ -126,13 +126,13 @@ async function findOwnedAutomation(id: string, userId: string) {
  * Moving an automation to another project re-runs the same gate as create:
  * the run acts on that project with the owner's identity.
  */
-async function canMoveToProject(
+async function requireMoveToProject(
   userId: string,
   currentProjectId: string | null,
   nextProjectId: string | undefined,
-): Promise<boolean> {
-  if (nextProjectId === undefined || nextProjectId === currentProjectId) return true;
-  return authorizer.authorize(userId, 'project', nextProjectId, 'view');
+): Promise<Result<void, ApiFailure>> {
+  if (nextProjectId === undefined || nextProjectId === currentProjectId) return ok(undefined);
+  return requireSteerableProject(userId, nextProjectId);
 }
 
 function buildAutomationUpdates(
@@ -155,6 +155,18 @@ function invalidSchedule(schedule: string) {
   if (!reason) return null;
   // `friendlyMessage` is what the client's save toast shows.
   const message = `"${schedule}" is not a valid cron schedule: ${reason}`;
+  return failure(400, message, message);
+}
+
+/**
+ * A provider funny cannot hold to read-only is refused on save: each run would
+ * only fail to start (`deniedToolsProviderProblem` on the runner).
+ */
+function unheldProvider(provider: string | undefined) {
+  if (!provider || AUTOMATION_PROVIDERS.includes(provider)) return null;
+  const message =
+    `Automations are read-only, and funny cannot hold ${provider} to that. ` +
+    `Use ${AUTOMATION_PROVIDERS.join(', ')}.`;
   return failure(400, message, message);
 }
 
@@ -208,9 +220,9 @@ export const automationsPort: AutomationsPort = {
   },
 
   async create(userId, data) {
-    const visible = await requireVisibleProject(userId, data.projectId);
-    if (visible.isErr()) return err(visible.error);
-    const invalid = invalidSchedule(data.schedule);
+    const allowed = await requireSteerableProject(userId, data.projectId);
+    if (allowed.isErr()) return err(allowed.error);
+    const invalid = invalidSchedule(data.schedule) ?? unheldProvider(data.provider);
     if (invalid) return err(invalid);
 
     const id = nanoid();
@@ -243,10 +255,11 @@ export const automationsPort: AutomationsPort = {
     if (!existing) return notFound();
 
     const { enabled, ...fields } = data;
-    if (!(await canMoveToProject(userId, existing.projectId, fields.projectId))) {
-      return err(failure(404, 'Project not found'));
-    }
-    const invalid = fields.schedule === undefined ? null : invalidSchedule(fields.schedule);
+    const movable = await requireMoveToProject(userId, existing.projectId, fields.projectId);
+    if (movable.isErr()) return err(movable.error);
+    const invalid =
+      (fields.schedule === undefined ? null : invalidSchedule(fields.schedule)) ??
+      unheldProvider(fields.provider);
     if (invalid) return err(invalid);
 
     const updates = buildAutomationUpdates(fields, enabled);

@@ -92,6 +92,33 @@ describe('KanbanColumn pagination', () => {
     expect(asked.ids).toHaveLength(40);
   });
 
+  test('asks the server for more once the loaded cards ran out', () => {
+    const onLoadMore = vi.fn();
+    const props = {
+      ...baseProps,
+      threads: threads.slice(0, 25),
+      hasMoreOnServer: true,
+      onLoadMore,
+    };
+    render(<KanbanColumn {...props} />);
+    expect(screen.getByTestId('kanban-column-backlog')).toHaveTextContent('(25+)');
+
+    scrollToEnd();
+    expect(screen.getAllByTestId('kanban-test-card')).toHaveLength(25);
+    expect(onLoadMore).not.toHaveBeenCalled();
+
+    intersectionCallbacks = intersectionCallbacks.slice(-1);
+    scrollToEnd();
+    expect(onLoadMore).toHaveBeenCalledWith('backlog');
+  });
+
+  test('a column with no loaded card still loads the ones the server has', () => {
+    const onLoadMore = vi.fn();
+    render(<KanbanColumn {...baseProps} threads={[]} hasMoreOnServer onLoadMore={onLoadMore} />);
+    scrollToEnd();
+    expect(onLoadMore).toHaveBeenCalledWith('backlog');
+  });
+
   test('passes search settings to a custom card renderer', () => {
     const card = vi.fn(({ thread }: { thread: Thread; caseSensitive?: boolean }) => (
       <div>{thread.id}</div>

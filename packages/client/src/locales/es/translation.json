@@ -13,7 +13,9 @@
     "tooltipBaseBranch": "Rama base: {{branch}}",
     "tooltipWorktree": "Rama de worktree: {{branch}}",
     "tooltipFromBase": "(desde {{branch}})",
-    "tooltipSandbox": "{{project}} — se ejecuta en un sandbox en la nube, sobre un clon del repositorio"
+    "tooltipSandbox": "{{project}} — se ejecuta en un sandbox en la nube, sobre un clon del repositorio",
+    "openFolder": "Abrir carpeta",
+    "openOnGithub": "Abrir en GitHub"
   },
   "sidebar": {
     "more": "Más",
@@ -219,6 +221,7 @@
       "opus48": "Opus 4.8",
       "opus5": "Opus 5",
       "opus55": "Opus 5.5",
+      "opus56": "Opus 5.6",
       "fable5": "Fable 5",
       "fable51": "Fable 5.1",
       "fable52": "Fable 5.2",
@@ -1313,6 +1316,9 @@
     "authHint": "Este servidor requiere autenticacion OAuth.",
     "authenticate": "Autenticar",
     "authenticating": "Autenticando...",
+    "signInElsewhere": "¿Iniciar sesión en otro sitio?",
+    "signInElsewhereDescription": "{{server}} es el servidor MCP y recibirá el token de acceso. Te envía a iniciar sesión en {{hosts}}. Continúa solo si confías en {{server}} para usar tu cuenta de ahí.",
+    "continueSignIn": "Ir a iniciar sesión",
     "authFailed": "La autenticacion fallo. Intenta de nuevo.",
     "manualToken": "Token Manual",
     "tokenPlaceholder": "Pega tu token aqui",
@@ -1637,6 +1643,9 @@
     "command": "Comando",
     "commandPlaceholder": "ej. bun test",
     "hookType": "Tipo",
+    "reviewNotice": "Estos comandos vinieron con el repositorio y Git no los usa, así que funny no los ejecuta al hacer commit. Léelos y luego permítelos.",
+    "reviewAllow": "Permitir estos comandos",
+    "reviewError": "El archivo de hooks cambió. Léelo de nuevo antes de permitirlo.",
     "pre-commit": "Pre-Commit",
     "commit-msg": "Commit Message",
     "pre-push": "Pre-Push",
@@ -1847,6 +1856,13 @@
     "providerManaged": "Administrado por el proveedor"
   },
   "prompt": {
+    "sharedTemplate": {
+      "notice": "Otra persona escribió esta plantilla. El hilo la conserva tal como está ahora.",
+      "show": "Ver su contenido",
+      "systemPrompt": "Instrucciones",
+      "mcpServers": "Servidores MCP",
+      "skillPaths": "Carpetas de skills"
+    },
     "mobileSelectors": {
       "mode": "Modo",
       "model": "Modelo",
@@ -3466,5 +3482,11 @@
     "autoHint": "Equilibrada",
     "highHint": "Más nítida, más datos",
     "saverHint": "Menos datos"
+  },
+  "workflows": {
+    "started": "Workflow iniciado",
+    "differs": "El checkout de este hilo tiene su propia versión de {{name}}. Léela antes de ejecutarla.",
+    "differsBuiltIn": "El checkout usa la versión integrada de funny, no la de tu proyecto.",
+    "runThreadVersion": "Ejecutar esa versión"
   }
 }

@@ -35,3 +35,19 @@ test('Abbacchio entries produce optimized modules with self-contained source map
     await rm(cacheDir, { recursive: true, force: true });
   }
 }, 30_000);
+
+test('prebundles lazy React editor deps, deduplicates React, and honors VITE_CACHE_DIR', async () => {
+  const root = resolve(import.meta.dirname, '../..');
+  const customCacheDir = resolve(tmpdir(), 'funny-vite-custom-cache');
+  const previous = process.env.VITE_CACHE_DIR;
+  process.env.VITE_CACHE_DIR = customCacheDir;
+  try {
+    const config = await resolveConfig({ root, logLevel: 'silent' }, 'serve');
+    expect(config.optimizeDeps.include).toContain('@monaco-editor/react');
+    expect(config.resolve.dedupe).toEqual(expect.arrayContaining(['react', 'react-dom']));
+    expect(config.cacheDir).toBe(customCacheDir);
+  } finally {
+    if (previous === undefined) delete process.env.VITE_CACHE_DIR;
+    else process.env.VITE_CACHE_DIR = previous;
+  }
+});

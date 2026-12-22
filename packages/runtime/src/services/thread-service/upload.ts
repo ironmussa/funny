@@ -16,6 +16,7 @@
 import { mkdir, writeFile } from 'fs/promises';
 import { join, relative, resolve, sep } from 'path';
 
+import { resolveInCheckout } from '@funny/core/git';
 import type { AgentProvider } from '@funny/shared';
 import { type DomainError, badRequest, internal, errorMessage } from '@funny/shared/errors';
 import { getAttachmentLimits } from '@funny/shared/models';
@@ -99,8 +100,13 @@ export async function prepareThreadUploadPath(
   if (!resolve(fullPath).startsWith(resolve(cwd) + sep)) {
     return err(badRequest('Upload path escapes thread cwd'));
   }
+  // Before the mkdir: the branch may track `.funny`, or a file in it, as a link.
+  const gitignore = resolveInCheckout(cwd, join('.funny', '.gitignore'));
+  if (gitignore.isErr()) return err(gitignore.error);
+  const target = resolveInCheckout(cwd, fullPath);
+  if (target.isErr()) return err(target.error);
   await mkdir(uploadDir, { recursive: true });
-  await writeFile(join(cwd, '.funny', '.gitignore'), GITIGNORE_CONTENTS);
+  await writeFile(gitignore.value, GITIGNORE_CONTENTS);
   return ok({ fullPath, relPath: relative(cwd, fullPath) });
 }
 

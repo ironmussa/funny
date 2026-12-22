@@ -197,7 +197,8 @@ factoryFlowSetupRoutes.delete('/:id/factory-flow-setup/verify/:jobId', (c) =>
 
 factoryFlowSetupRoutes.post('/:id/factory-flow-setup/commit', (c) =>
   withSetupBody(c, commitFlowSetupSchema, async (_thread, worktreePath, body) => {
-    const result = await commitAndPushSetup({ worktreePath, ...body });
+    const { targetBranch: defaultBranch, ...commit } = body;
+    const result = await commitAndPushSetup({ worktreePath, defaultBranch, ...commit });
     return c.json(result satisfies z.input<typeof commitFlowSetupAnswerSchema>, 200);
   }),
 );
@@ -210,14 +211,13 @@ factoryFlowSetupRoutes.post('/:id/factory-flow-setup/pull-request', (c) =>
     }
     const githubToken =
       body.githubToken ?? (await resolveGithubToken(c.get('userId')))?.token ?? undefined;
+    const { targetBranch: defaultBranch, ...commit } = body;
     const result = await pushSetupBranchAndOpenPR({
+      ...commit,
+      defaultBranch,
       worktreePath,
       setupBranch,
-      defaultBranch: body.defaultBranch,
-      title: body.title,
-      body: body.body,
       githubToken,
-      remote: body.remote,
     });
     return c.json(result satisfies z.input<typeof openFlowSetupPRAnswerSchema>, 200);
   }),

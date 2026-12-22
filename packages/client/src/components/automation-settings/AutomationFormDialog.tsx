@@ -24,9 +24,9 @@ import {
 } from '@/components/ui/select';
 import { Textarea } from '@/components/ui/textarea';
 import { ToggleGroup, ToggleGroupItem } from '@/components/ui/toggle-group';
-import { getEffortLevels, normalizeEffort, PROVIDERS } from '@/lib/providers';
+import { getEffortLevels, normalizeEffort } from '@/lib/providers';
 
-import { SCHEDULE_PRESETS, type FormState } from './automation-form';
+import { automationProviderOptions, SCHEDULE_PRESETS, type FormState } from './automation-form';
 
 interface AutomationFormDialogProps {
   open: boolean;
@@ -56,7 +56,7 @@ function ModelFields({ form, setForm }: Pick<AutomationFormDialogProps, 'form' |
           <ModelCombobox
             value={form.provider}
             onChange={(v) => {
-              // SAFETY: the combobox only offers PROVIDERS, whose values are AgentProviders.
+              // SAFETY: the combobox only offers automationProviderOptions, whose values are AgentProviders.
               const provider = v as AgentProvider;
               const model = getDefaultModel(provider);
               setForm((f) => ({
@@ -66,7 +66,7 @@ function ModelFields({ form, setForm }: Pick<AutomationFormDialogProps, 'form' |
                 effort: normalizeEffort(model, provider, f.effort),
               }));
             }}
-            options={PROVIDERS.map((p) => ({ value: p.value, label: p.label }))}
+            options={automationProviderOptions(form.provider)}
             placeholder={t('settings.selectProvider')}
             searchPlaceholder={t('settings.searchProvider')}
           />

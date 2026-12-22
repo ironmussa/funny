@@ -1,6 +1,6 @@
 import type { Thread, GitStatusInfo } from '@funny/shared';
 import { Cloud, Folder, FolderGit2, GitBranch } from 'lucide-react';
-import { useMemo, type ReactNode } from 'react';
+import { useMemo, type ReactElement, type ReactNode } from 'react';
 import { useTranslation } from 'react-i18next';
 
 import { DiffStats } from '@/components/DiffStats';
@@ -22,10 +22,20 @@ export interface ThreadPowerlineProps {
   projectColor?: string;
   /** Tooltip for the project segment (e.g. the full path) */
   projectTooltip?: string;
+  /**
+   * Makes the project segment open a menu (the prompt's footer: open the
+   * folder, open the repository on GitHub). Receives the segment's button.
+   */
+  renderProjectMenu?: (trigger: ReactElement) => ReactNode;
   /** Git status for DiffStats chip — omit to hide */
   gitStatus?: GitStatusInfo;
   /** Render the DiffStats chip (default true). The sidebar shows a git-state icon instead. */
   showDiffStats?: boolean;
+  /**
+   * Makes the DiffStats chip a button (the prompt's footer opens the thread's
+   * uncommitted changes, as the History graph's chip does).
+   */
+  onDiffClick?: () => void;
   /** Render the PR badge (default true). The sidebar shows it on the title row instead. */
   showPRBadge?: boolean;
   /** data-testid for the PR badge (kept explicit so callers can preserve stable selectors) */
@@ -69,8 +79,10 @@ export function ThreadPowerline({
   projectName,
   projectColor,
   projectTooltip,
+  renderProjectMenu,
   gitStatus,
   showDiffStats = true,
+  onDiffClick,
   prBadgeTestId,
   variant,
   showTooltips = true,
@@ -84,7 +96,7 @@ export function ThreadPowerline({
   const { isWorktree, branchName, worktreeBranchLabel, worktreePathShort } =
     resolveBranchLabels(thread);
 
-  const rawColor = projectColor || (projectName ? colorFromName(projectName) : '#52525b');
+  const rawColor = segmentColor(projectColor, projectName);
 
   // A worktree thread shows its own branch; the base branch goes in that
   // segment's tooltip. Only a worktree with no branch yet shows the base.
@@ -106,6 +118,7 @@ export function ThreadPowerline({
         : fullSegments({
             projectName,
             projectTooltip,
+            renderProjectMenu,
             inSandbox,
             branchName,
             showBaseBranch,
@@ -123,6 +136,7 @@ export function ThreadPowerline({
       inSandbox,
       rawColor,
       projectTooltip,
+      renderProjectMenu,
       branchName,
       isWorktree,
       showBaseBranch,
@@ -150,10 +164,10 @@ export function ThreadPowerline({
         />
       </PowerlineDim>
       {diffStatus && (
-        <DiffStats
-          linesAdded={diffStatus.linesAdded}
-          linesDeleted={diffStatus.linesDeleted}
-          dirtyFileCount={diffStatus.dirtyFileCount}
+        <PowerlineDiffStats
+          gitStatus={diffStatus}
+          onClick={onDiffClick}
+          powerlineTestId={props['data-testid']}
         />
       )}
       {prStatus && (
@@ -166,6 +180,43 @@ export function ThreadPowerline({
         />
       )}
     </div>
+  );
+}
+
+/** The project's color, else one derived from its name, else a neutral gray. */
+function segmentColor(projectColor: string | undefined, projectName: string | undefined) {
+  return projectColor || (projectName ? colorFromName(projectName) : '#52525b');
+}
+
+/** The uncommitted changes chip; a button when it opens them. */
+function PowerlineDiffStats({
+  gitStatus,
+  onClick,
+  powerlineTestId,
+}: {
+  gitStatus: GitStatusInfo;
+  onClick?: () => void;
+  powerlineTestId?: string;
+}) {
+  const { t } = useTranslation();
+  const chip = (
+    <DiffStats
+      linesAdded={gitStatus.linesAdded}
+      linesDeleted={gitStatus.linesDeleted}
+      dirtyFileCount={gitStatus.dirtyFileCount}
+    />
+  );
+  if (!onClick) return chip;
+  return (
+    <button
+      type="button"
+      onClick={onClick}
+      aria-label={t('graph.uncommittedChangesTitle', 'Uncommitted changes')}
+      className="focus-visible:ring-ring/70 inline-flex shrink-0 cursor-pointer items-center rounded-full outline-hidden focus-visible:ring-1"
+      data-testid={powerlineTestId && `${powerlineTestId}-diff`}
+    >
+      {chip}
+    </button>
   );
 }
 
@@ -214,6 +265,7 @@ function compactSegments(
 function fullSegments(p: {
   projectName?: string;
   projectTooltip?: string;
+  renderProjectMenu?: (trigger: ReactElement) => ReactNode;
   inSandbox: boolean;
   branchName?: string;
   showBaseBranch: boolean;
@@ -234,6 +286,7 @@ function fullSegments(p: {
       projectSegment({
         projectName: p.projectName,
         projectTooltip: p.projectTooltip,
+        renderProjectMenu: p.renderProjectMenu,
         inSandbox: p.inSandbox,
         color: baseColor,
         iconColor: p.rawColor,
@@ -304,6 +357,7 @@ function worktreeSegment(p: {
 function projectSegment(p: {
   projectName: string;
   projectTooltip?: string;
+  renderProjectMenu?: (trigger: ReactElement) => ReactNode;
   inSandbox: boolean;
   color: string;
   iconColor: string;
@@ -317,6 +371,7 @@ function projectSegment(p: {
     color: p.color,
     iconColor: p.iconColor,
     tooltip: p.inSandbox ? p.t('powerline.tooltipSandbox', { project: p.projectName }) : localLabel,
+    renderTrigger: p.renderProjectMenu,
   };
 }
 

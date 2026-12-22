@@ -9,7 +9,10 @@ import {
 } from '@/data/git-status/actions';
 import { readGitStatusMaps } from '@/data/git-status/read';
 import { fetchProjectBranches } from '@/data/projects/branches';
-import { notifyGitHistoryChanged } from '@/lib/git-history-invalidation';
+import {
+  notifyGitHistoryChanged,
+  notifyUncommittedStatsChanged,
+} from '@/lib/git-history-invalidation';
 import { useProjectStore } from '@/stores/project-store';
 import { useThreadStore } from '@/stores/thread-store';
 import { getProjectIdForThread, getUrlThreadId } from '@/stores/thread-store-internals';
@@ -47,6 +50,7 @@ function refetchChangedGitViews(
   if (changed.includes('diff')) notifyReviewDirty(threadId || projectId);
   if (changed.includes('branches')) void fetchProjectBranches(projectId, { force: true });
   if (changed.includes('history')) notifyGitHistoryChanged(threadId || projectId);
+  if (changed.includes('uncommitted-stats')) notifyUncommittedStatsChanged(threadId || projectId);
 }
 
 function refetchGitStatusAfterRefsMoved(projectId: string): void {

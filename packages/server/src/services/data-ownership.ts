@@ -16,12 +16,14 @@
  */
 
 import type { DataOperationName } from '@funny/shared/runner-data-operations';
-import { and, eq } from 'drizzle-orm';
+import { eq } from 'drizzle-orm';
 import { z } from 'zod';
 
 import { db, dbGet } from '../db/index.js';
 import * as schema from '../db/schema.js';
+import { projectRole } from '../lib/server-authorizer.js';
 import { isString } from '../lib/value-guards.js';
+import { decideProjectAccess } from '../middleware/project-access.js';
 import * as projectRepo from './project-repository.js';
 
 type Denial = { ok: false; reason: string };
@@ -199,21 +201,14 @@ async function checkThread({ userId, data, payload }: OwnershipContext): Promise
   return null;
 }
 
-async function isProjectMember(projectId: string, userId: string): Promise<boolean> {
-  const member = await dbGet(
-    db
-      .select({ userId: schema.projectMembers.userId })
-      .from(schema.projectMembers)
-      .where(
-        and(
-          eq(schema.projectMembers.projectId, projectId),
-          eq(schema.projectMembers.userId, userId),
-        ),
-      ),
-  );
-  return !!member;
-}
+/** Operations that start work in the project they name; every other one only reads it. */
+const STEER_PROJECT_TYPES = new Set<DataOperationName>([CREATE_THREAD]);
 
+/**
+ * The runner's user must hold the capability the operation needs on the project
+ * it names, decided like a request from their browser (`decideProjectAccess`):
+ * a membership row alone proves nothing, since a viewer has one too.
+ */
 async function checkProject({ userId, data, payload }: OwnershipContext): Promise<Denial | null> {
   const projectId =
     nonEmptyString.parse(data?.projectId) ?? nonEmptyString.parse(payload?.projectId);
@@ -221,10 +216,14 @@ async function checkProject({ userId, data, payload }: OwnershipContext): Promis
   const p = await projectRepo.getProject(projectId);
   if (!p) return deny(`project ${projectId} not found`);
   if (p.userId === userId) return null;
-  // Allow if the runner's user is a member (per project_members).
-  return (await isProjectMember(projectId, userId))
-    ? null
-    : deny(`project ${projectId} owned by ${p.userId}`);
+  const capability = STEER_PROJECT_TYPES.has(data?.type) ? 'steer' : 'view';
+  const refused = await decideProjectAccess(projectRole, capability, projectId, userId);
+  if (!refused) return null;
+  return deny(
+    refused.status === 404
+      ? `project ${projectId} owned by ${p.userId}`
+      : `project ${projectId} needs ${capability}`,
+  );
 }
 
 // ── Type-specific steps ─────────────────────────────────────────

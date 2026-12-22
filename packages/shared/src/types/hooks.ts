@@ -31,4 +31,10 @@ export interface ProjectHook {
   label: string;
   command: string;
   enabled: boolean;
+  /**
+   * Set while funny does not run this command: the hook file came with the
+   * repository and git does not use it. Names the file as shown; the user
+   * accepts it with this value.
+   */
+  review?: string;
 }

@@ -24,6 +24,7 @@ test('invite registration joins the org with real Better Auth, or fails and rele
           const { autoMigrate } = await import('./src/db/migrate.ts');
           const { initBetterAuth, auth } = await import('./src/lib/auth.ts');
           const schema = await import('./src/db/schema.ts');
+          const { hashToken } = await import('./src/lib/stored-token.ts');
           const { inviteLinkPublicRoutes } = await import('./src/routes/invite-links.ts');
 
           const fail = (msg) => { throw new Error(msg); };
@@ -40,7 +41,7 @@ test('invite registration joins the org with real Better Auth, or fails and rele
 
             const seedLink = async (id, organizationId) => {
               await db.insert(schema.inviteLinks).values({
-                id, organizationId, token: 'token-' + id, role: 'member',
+                id, organizationId, tokenHash: hashToken('token-' + id), role: 'member',
                 createdBy: admin.id, maxUses: '5', useCount: '0', revoked: '0',
                 createdAt: new Date().toISOString(),
               });

@@ -26,7 +26,12 @@ export async function startRemoteContainerThread(
   }
 
   const branch = threadBranch || 'main';
-  const githubToken = await getServices().profile.getGithubToken(params.userId);
+  // The project's owner chose the launcher's host. Only their own token goes
+  // there: another member never agreed to give it theirs.
+  const githubToken =
+    project.userId === params.userId
+      ? await getServices().profile.getGithubToken(params.userId)
+      : undefined;
 
   // Launch container in background
   void launchRemoteContainer(ctx, {

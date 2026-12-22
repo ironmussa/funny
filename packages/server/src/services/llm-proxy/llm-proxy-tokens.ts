@@ -11,11 +11,13 @@
 
 import { createHash, randomBytes } from 'node:crypto';
 
+import { errorMessage } from '@funny/shared/errors';
 import { eq } from 'drizzle-orm';
-import { ResultAsync } from 'neverthrow';
+import { okAsync, ResultAsync } from 'neverthrow';
 
 import { db } from '../../db/index.js';
 import { threadSandboxes } from '../../db/schema.js';
+import { isActiveAccount } from '../account-state.js';
 
 const TOKEN_PREFIX = 'llmp_';
 
@@ -43,9 +45,13 @@ export interface LlmProxyGrant {
   threadId: string;
 }
 
-/** The sandbox a token belongs to, or null when unknown, revoked or not usable now. */
+/**
+ * The sandbox a token belongs to, or null when unknown, revoked or not usable
+ * now. A removed or banned account's token is not usable either: its sandbox
+ * may still be running, with an agent in it.
+ */
 export function resolveLlmProxyToken(token: string): ResultAsync<LlmProxyGrant | null, string> {
-  if (!token.startsWith(TOKEN_PREFIX)) return ResultAsync.fromSafePromise(Promise.resolve(null));
+  if (!token.startsWith(TOKEN_PREFIX)) return okAsync(null);
   return ResultAsync.fromPromise(
     db
       .select({
@@ -55,8 +61,12 @@ export function resolveLlmProxyToken(token: string): ResultAsync<LlmProxyGrant |
       })
       .from(threadSandboxes)
       .where(eq(threadSandboxes.llmTokenHash, hashLlmProxyToken(token))),
-    (error) => (error instanceof Error ? error.message : String(error)),
-  ).map(([row]) =>
-    row && USABLE_STATES.has(row.state) ? { userId: row.userId, threadId: row.threadId } : null,
-  );
+    errorMessage,
+  ).andThen(([row]) => {
+    if (!row || !USABLE_STATES.has(row.state)) return okAsync(null);
+    const { userId, threadId } = row;
+    return ResultAsync.fromPromise(isActiveAccount(userId), errorMessage).map((active) =>
+      active ? { userId, threadId } : null,
+    );
+  });
 }

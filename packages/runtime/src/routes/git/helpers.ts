@@ -17,6 +17,7 @@ import {
   gitRuntimeService,
   gitStatusCache,
 } from '../../services/git-runtime-service.js';
+import * as tm from '../../services/thread-manager.js';
 import { wsBroker } from '../../services/ws-broker.js';
 import type { HonoEnv } from '../../types/hono-env.js';
 import { requireProject, requireThreadCwd, steerFromContext } from '../../utils/route-helpers.js';
@@ -212,4 +213,20 @@ export async function requireGitWorkingTree(cwd: string): Promise<Result<void, D
       `Git working tree unavailable: ${detail}. This path may be a bare repository or not a checked-out worktree.`,
     ),
   );
+}
+
+/**
+ * Where a thread's hook config lives: its project's root, since a worktree
+ * checkout may differ from it; the checkout itself when there is no project.
+ */
+export async function hooksDirOf(
+  threadId: string,
+  userId: string,
+  orgId: string | null,
+  cwd: string,
+): Promise<string> {
+  const projectId = (await tm.getThread(threadId))?.projectId;
+  if (!projectId) return cwd;
+  const project = await requireProject(projectId, userId, orgId);
+  return project.isOk() ? project.value.path : cwd;
 }

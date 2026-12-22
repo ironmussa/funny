@@ -129,6 +129,7 @@ export interface ThreadState {
    */
   loadOlderMessages: (threadId?: string) => Promise<void>;
   loadNewerMessages: (threadId?: string) => Promise<void>;
+  jumpToLatestMessages: (threadId?: string) => Promise<void>;
   /**
    * Load older message pages for a thread until the given message id is
    * present in the loaded window (or there is nothing left to load).

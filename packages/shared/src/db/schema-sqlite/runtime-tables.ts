@@ -78,6 +78,8 @@ export const threads = sqliteTable('threads', {
   readOnly: integer('read_only').notNull().default(0),
   /** The agent's tool policy, copied at creation (JSON `StoredToolPolicy`); null before `agent-tool-policy`. */
   toolPolicy: text('tool_policy'),
+  /** What the factory stage its agent works for allows it (JSON `FactoryStageEnvironment`); null: no limits. */
+  stageEnvironment: text('stage_environment'),
   createdBy: text('created_by'),
   title: text('title').notNull(),
   mode: text('mode').notNull(),
@@ -112,6 +114,8 @@ export const threads = sqliteTable('threads', {
   agentProfileProvider: text('agent_profile_provider'),
   agentTemplateId: text('agent_template_id'), // agent template used (Deep Agent only)
   templateVariables: text('template_variables'), // JSON: filled variable values
+  /** The template as it was when the thread was created (JSON row), so its owner's later edits do not reach the thread. */
+  agentTemplateCopy: text('agent_template_copy'),
   fileCheckpointingEnabled: integer('file_checkpointing_enabled').notNull().default(0),
   /** The owner lets messages from other threads reach the agent without holding them (migration 153). */
   acceptsThreadMessages: integer('accepts_thread_messages').notNull().default(0),
@@ -395,7 +399,10 @@ export const userProfiles = sqliteTable('user_profiles', {
    *  (all built-ins active — the FUNNY_PROVIDERS default). Persists the
    *  Settings > Providers toggle across runner restarts. */
   activeBuiltinProviders: text('active_builtin_providers'),
-  runnerInviteToken: text('runner_invite_token'),
+  /** SHA-256 of the invite token, in the column that once held it in clear. */
+  runnerInviteTokenHash: text('runner_invite_token'),
+  /** The invite token encrypted with the keyring, to show it again. */
+  runnerInviteTokenEnc: text('runner_invite_token_enc'),
   /** ISO timestamp when the invite token expires; null = no expiry (legacy) */
   runnerInviteTokenExpiresAt: text('runner_invite_token_expires_at'),
   /** ISO timestamp when the invite token was first consumed; null = unused */

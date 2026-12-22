@@ -236,7 +236,7 @@ export function createThreadsPort(
 
   const port: ThreadsPort = {
     async list({ userId, organizationId }, query) {
-      const { projectId, designId, includeArchived, limit, offset, sort } = query;
+      const { projectId, projectIds, stage, designId, limit, offset } = query;
 
       // Span on the native list path (mirrors get). Its start_time_ms reveals
       // WHEN the server began handling each sidebar list during app refresh — if the
@@ -246,21 +246,19 @@ export function createThreadsPort(
       const span = startSpan('GET /api/threads', {
         attributes: {
           'thread.project_id': projectId ?? null,
+          'thread.stage': stage ?? null,
           'thread.limit': limit,
           'thread.offset': offset,
         },
       });
       try {
         const { threads, total } = await threadRepo.listThreads({
+          ...query,
           projectId: projectId || undefined,
           designId: designId || undefined,
           userId,
-          includeArchived,
           organizationId,
-          isScratch: scratchFilter(query.isScratch, projectId),
-          sort,
-          limit,
-          offset,
+          isScratch: scratchFilter(query.isScratch, projectId || projectIds?.[0]),
         });
 
         span.attributes['thread.count'] = threads.length;

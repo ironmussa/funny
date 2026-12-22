@@ -126,6 +126,19 @@ function decodeJson<TSchema extends z.ZodTypeAny>(
   return ok(parsed.value);
 }
 
+/** A runner that refuses the shape of a publication is from before this server. */
+function decodePublication<TSchema extends z.ZodTypeAny>(
+  sent: { status: number; body: string | null },
+  schema: TSchema,
+  label: string,
+): Result<z.infer<TSchema>, SetupRunnerError> {
+  return decodeJson(sent, schema, label).mapErr((error) =>
+    sent.status === 400
+      ? { ...error, message: `${error.message}. Update this runner to publish the setup.` }
+      : error,
+  );
+}
+
 /** Decode the runner's poll answer and map a finished job to the contract's verdict shape. */
 export function decodeVerifyPoll(sent: {
   status: number;
@@ -264,7 +277,7 @@ export function createFactoryFlowSetupRunnerClient(
         { body },
       );
       return sent.andThen((v) =>
-        decodeJson(v, commitFlowSetupAnswerSchema, 'commit setup response'),
+        decodePublication(v, commitFlowSetupAnswerSchema, 'commit setup response'),
       );
     },
 
@@ -277,7 +290,7 @@ export function createFactoryFlowSetupRunnerClient(
         { body },
       );
       return sent.andThen((v) =>
-        decodeJson(v, openFlowSetupPRAnswerSchema, 'open setup PR response'),
+        decodePublication(v, openFlowSetupPRAnswerSchema, 'open setup PR response'),
       );
     },
   };

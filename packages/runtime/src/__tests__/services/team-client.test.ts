@@ -83,7 +83,7 @@ describe('team-client', () => {
   beforeEach(() => {
     vi.clearAllMocks();
     process.env.RUNNER_AUTH_SECRET = 'test-secret';
-    process.env.RUNNER_GRPC_ENDPOINT = 'grpc.test:50051';
+    process.env.RUNNER_GRPC_ENDPOINT = 'grpc.internal:50051';
     stubGlobal(
       'fetch',
       vi.fn(async (input: RequestInfo) => {

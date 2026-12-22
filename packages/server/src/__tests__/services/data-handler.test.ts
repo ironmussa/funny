@@ -17,6 +17,7 @@ import { resetDataScopeCache } from '../../services/data-scope.js';
 import { SqlOperationIdempotencyStore } from '../../services/grpc/operation-idempotency.js';
 import { upsertProfile } from '../../services/profile-service.js';
 import { resetRunnerScopeCache } from '../../services/runner-scope.js';
+import { lineHasSteerShare, OWN_LINEAGE, threadLineage } from '../../services/thread-lineage.js';
 import { createMockIo } from '../helpers/socketio-test-mocks.js';
 import {
   seedProject,
@@ -52,6 +53,7 @@ describe('data-handler handleDataMessageWithAck', () => {
       'message_queue',
       'stage_history',
       'thread_events',
+      'thread_shares',
       'threads',
       'agent_templates',
       'project_agent_profile_bindings',
@@ -801,6 +803,119 @@ describe('data-handler handleDataMessageWithAck', () => {
     expect(row?.userId).toBe('user-1');
   });
 
+  describe('what a runner says about where a thread came from', () => {
+    const now = new Date().toISOString();
+    const createChild = async (over: Record<string, unknown>) => {
+      await handleDataMessageWithAck('runner-1', 'user-1', {
+        type: 'data:create_thread',
+        payload: {
+          id: 't-child',
+          projectId: 'p1',
+          userId: 'user-1',
+          title: 'Child',
+          mode: 'local',
+          provider: 'claude',
+          permissionMode: 'autoEdit',
+          status: 'pending',
+          model: 'sonnet',
+          source: 'agent-spawn',
+          createdAt: now,
+          updatedAt: now,
+          ...over,
+        },
+      });
+      return db.select().from(schema.threads).where(eq(schema.threads.id, 't-child')).get();
+    };
+
+    test('a parent the runner acts on is stored', async () => {
+      expect((await createChild({ parentThreadId: 't1' }))?.parentThreadId).toBe('t1');
+    });
+
+    test("another user's thread, or a missing one, is not stored as the parent", async () => {
+      seedProject(db, { id: 'p-other', userId: 'user-2', path: '/tmp/other' });
+      seedThread(db, { id: 't-foreign', projectId: 'p-other', userId: 'user-2' });
+      expect((await createChild({ parentThreadId: 't-foreign' }))?.parentThreadId).toBeNull();
+      await db.delete(schema.threads).where(eq(schema.threads.id, 't-child'));
+      expect((await createChild({ parentThreadId: 'missing' }))?.parentThreadId).toBeNull();
+    });
+
+    test('the source of a stored thread cannot be changed', async () => {
+      await createChild({ parentThreadId: 't1' });
+      await handleDataMessageWithAck('runner-1', 'user-1', {
+        type: 'data:update_thread',
+        threadId: 't-child',
+        payload: { threadId: 't-child', updates: { source: 'web', title: 'New' } },
+      });
+      const row = await db
+        .select()
+        .from(schema.threads)
+        .where(eq(schema.threads.id, 't-child'))
+        .get();
+      expect(row?.title).toBe('New');
+      expect(row?.source).toBe('agent-spawn');
+    });
+
+    test("a thread keeps its template as it was, whatever the template's owner changes", async () => {
+      await db.insert(schema.agentTemplates).values({
+        id: 'tpl-shared',
+        userId: 'user-1',
+        name: 'Shared',
+        systemPrompt: 'as shown',
+        createdAt: now,
+        updatedAt: now,
+      });
+      const row = await createChild({
+        agentTemplateId: 'tpl-shared',
+        agentTemplateCopy: '{"forged":1}',
+      });
+      expect(JSON.parse(row?.agentTemplateCopy ?? '{}')).toMatchObject({
+        id: 'tpl-shared',
+        systemPrompt: 'as shown',
+      });
+    });
+  });
+
+  describe('threadLineage', () => {
+    const child = (id: string, parentThreadId: string | null, source = 'agent-spawn') =>
+      seedThread(db, { id, projectId: 'p1', userId: 'user-1', source, parentThreadId });
+
+    test('climbs forks and spawned threads up to the one its owner started', async () => {
+      child('t-auto', null, 'automation');
+      child('t-mid', 't-auto');
+      child('t-leaf', 't-mid', 'fork');
+      expect(await threadLineage('t-leaf')).toEqual({
+        ancestorIds: ['t-mid', 't-auto'],
+        sources: ['agent-spawn', 'automation'],
+        complete: true,
+      });
+      child('t-own', 't-auto', 'web');
+      expect(await threadLineage('t-own')).toEqual(OWN_LINEAGE);
+    });
+
+    test("is unknown when an ancestor is gone, another user's, or in a loop", async () => {
+      child('t-orphan', 'gone');
+      expect((await threadLineage('t-orphan')).complete).toBe(false);
+      seedThread(db, { id: 't-theirs', projectId: 'p1', userId: 'user-2' });
+      child('t-under-theirs', 't-theirs');
+      expect((await threadLineage('t-under-theirs')).complete).toBe(false);
+      child('t-loop', 't-loop');
+      expect((await threadLineage('t-loop')).complete).toBe(false);
+    });
+
+    test('a steer share of an ancestor counts for the whole line', async () => {
+      child('t-kid', 't1');
+      expect(await lineHasSteerShare('t-kid')).toBe(false);
+      await db.insert(schema.threadShares).values({
+        threadId: 't1',
+        sharedByUserId: 'user-1',
+        sharedWithUserId: 'user-2',
+        level: 'steer',
+        createdAt: new Date().toISOString(),
+      });
+      expect(await lineHasSteerShare('t-kid')).toBe(true);
+    });
+  });
+
   test('a thread the runner creates is resumed after that runner restarts', async () => {
     // Regression: threads created by the runner itself (spawned by an agent,
     // ingested) had no runner_id, so the restart recovery skipped them and
@@ -1150,6 +1265,27 @@ describe('data-handler handleDataMessageWithAck', () => {
     const row = await db.select().from(schema.threads).where(eq(schema.threads.id, 't1')).get();
     expect(row?.status).toBe('running');
     expect(row?.title).toBe('Renamed from runner');
+  });
+
+  // The factory takes a thread an interrupted step started by its title, and a
+  // role's only when read-only: a runner that could write either would have its
+  // implementing thread answer as its own reviewer.
+  test('update_thread cannot pass a factory thread off as another', async () => {
+    await db
+      .update(schema.threads)
+      .set({ source: 'factory', title: '[Factory] #7 Fix it' })
+      .where(eq(schema.threads.id, 't1'));
+    await handleDataMessageWithAck('runner-1', 'user-1', {
+      type: 'data:update_thread',
+      threadId: 't1',
+      payload: {
+        threadId: 't1',
+        updates: { status: 'running', title: '[Factory review] #7', readOnly: 1, toolPolicy: '{}' },
+      },
+    });
+    const row = await db.select().from(schema.threads).where(eq(schema.threads.id, 't1')).get();
+    expect(row).toMatchObject({ status: 'running', title: '[Factory] #7 Fix it', readOnly: 0 });
+    expect(row?.toolPolicy).not.toBe('{}');
   });
 
   test('update_thread cannot reassign the thread to another owner or project', async () => {
@@ -1994,6 +2130,18 @@ describe('data-handler handleDataMessageWithAck', () => {
       });
       expect(res).toEqual({ type: 'data:job_insert_response', ok: true });
       expect(allJobs().map((j) => j.userId)).toEqual(['user-1']);
+    });
+
+    test('job_update cannot set the pid of every process', async () => {
+      await handleDataMessageWithAck('runner-1', 'user-1', {
+        type: 'data:job_insert',
+        payload: { threadId: 't1', row: jobRow() },
+      });
+      await handleDataMessageWithAck('runner-1', 'user-1', {
+        type: 'data:job_update',
+        payload: { id: 'j-1', patch: { pid: 1 } },
+      });
+      expect(allJobs()[0]?.pid).toBe(4242);
     });
 
     test('job_update cannot change logPath, exitPath, userId or threadId', async () => {

@@ -544,7 +544,7 @@ export function testProvider(host: StepTestHost): ActionProvider {
     flow: {
       integrate: host.integrateConfig ?? EMPTY_INTEGRATE_CONFIG,
       integrates: host.flowIntegrates ?? false,
-      ...(host.flowStages && { stages: host.flowStages }),
+      stages: host.flowStages ?? null,
     },
     signal: host.signal,
   });

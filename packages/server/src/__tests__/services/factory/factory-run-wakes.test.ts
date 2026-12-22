@@ -29,6 +29,7 @@ import {
   type RunWakesRepository,
 } from '../../../services/factory/runs/index.js';
 import { createFactorySettingsService } from '../../../services/factory/settings/index.js';
+import { OWN_LINEAGE } from '../../../services/thread-lineage.js';
 import { createTestDb, seedProject } from '../../helpers/test-db.js';
 
 const T0 = '2026-12-18T10:00:00.000Z';
@@ -316,6 +317,7 @@ describe('funny_factory_subscribe on the server', () => {
     readOnly: false,
     runtime: 'local',
     source: 'web',
+    lineage: OWN_LINEAGE,
   };
 
   function tools(over: { sandbox?: boolean; runtime?: string } = {}) {

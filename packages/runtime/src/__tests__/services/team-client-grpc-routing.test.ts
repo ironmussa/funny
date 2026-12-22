@@ -77,7 +77,7 @@ describe('team-client gRPC routing', () => {
     vi.clearAllMocks();
     h.grpcOptions = undefined;
     process.env.RUNNER_AUTH_SECRET = 'test-secret';
-    process.env.RUNNER_GRPC_ENDPOINT = 'grpc.example.test:50051';
+    process.env.RUNNER_GRPC_ENDPOINT = 'grpc.internal:50051';
     stubGlobal(
       'fetch',
       vi.fn(async (input: RequestInfo | URL) => {
@@ -145,6 +145,6 @@ describe('team-client gRPC routing', () => {
   test('prefers the explicit private gRPC endpoint', async () => {
     await initTeamMode('https://central.test');
 
-    expect(h.grpcOptions?.endpoint).toBe('grpc.example.test:50051');
+    expect(h.grpcOptions?.endpoint).toBe('grpc.internal:50051');
   });
 });

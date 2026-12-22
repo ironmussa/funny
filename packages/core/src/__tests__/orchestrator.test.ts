@@ -208,6 +208,53 @@ describe('AgentOrchestrator', () => {
   // ── startAgent ─────────────────────────────────────────────
 
   describe('startAgent', () => {
+    test('ask mode removes its tools on top of the ones the thread denies', async () => {
+      await orchestrator.startAgent(
+        baseOpts({ permissionMode: 'ask', disallowedTools: ['WebFetch', 'Bash'] }),
+      );
+      expect(factory.lastProcess.options.disallowedTools).toEqual([
+        'Edit',
+        'Write',
+        'Bash',
+        'NotebookEdit',
+        'TodoWrite',
+        'WebFetch',
+      ]);
+    });
+
+    test('an agent held to a network policy gets it, and no web tool', async () => {
+      await orchestrator.startAgent(
+        baseOpts({ networkPolicy: { allow: ['github.com'] }, disallowedTools: ['Task'] }),
+      );
+      expect(factory.lastProcess.options.networkPolicy).toEqual({ allow: ['github.com'] });
+      expect(factory.lastProcess.options.disallowedTools).toEqual([
+        'Task',
+        'WebFetch',
+        'WebSearch',
+      ]);
+    });
+
+    test('a live process does not serve a start with other hosts', async () => {
+      const live = createFactory(SteerableMockProcess);
+      const reusing = new AgentOrchestrator(live);
+      await reusing.startAgent(baseOpts({ networkPolicy: { allow: ['a.example', 'b.example'] } }));
+      await reusing.startAgent(baseOpts({ networkPolicy: { allow: ['b.example', 'a.example'] } }));
+      expect(live.processes).toHaveLength(1);
+      await reusing.startAgent(baseOpts({ networkPolicy: { allow: ['a.example'] } }));
+      expect(live.processes).toHaveLength(2);
+      await reusing.startAgent(baseOpts());
+      expect(live.processes).toHaveLength(3);
+      expect(live.lastProcess.options.networkPolicy).toBeUndefined();
+    });
+
+    test('a provider that cannot hold a network policy does not start', async () => {
+      const start = orchestrator.startAgent(
+        baseOpts({ provider: 'gemini', networkPolicy: { allow: [] } }),
+      );
+      await expect(start).rejects.toThrow(/cannot enforce a network policy/);
+      expect(factory.processes).toHaveLength(0);
+    });
+
     test('creates and starts a process', async () => {
       await orchestrator.startAgent(baseOpts());
 
@@ -473,6 +520,33 @@ describe('AgentOrchestrator', () => {
       expect(steerFactory.lastProcess.options.permissionMode).toBe('plan');
     });
 
+    test.each([
+      ['a tool denied since', { disallowedTools: ['Bash', 'Edit'] }],
+      ['a tool no longer allowed', { allowedTools: ['Read'] }],
+      ['another tool policy', { toolPolicy: 'orchestrator' as const }],
+      ['an approved call', { approvedCall: { toolName: 'Bash', toolInput: 'ls' } }],
+    ])('regression: %s respawns a live process, in its mode', async (_name, change) => {
+      const limits = { allowedTools: ['Read', 'Bash'], disallowedTools: ['Edit'] };
+      const plan = { steerable: true, permissionMode: 'plan' as const, sessionId: 's1' };
+      await orch.startAgent(baseOpts({ ...plan, ...limits }));
+      const first = steerFactory.lastProcess;
+
+      await orch.startAgent(baseOpts({ ...plan, ...limits, ...change, prompt: 'next' }));
+
+      expect(first.sendPromptCalls).toEqual([]);
+      expect(first.exited).toBe(true);
+      expect(steerFactory.lastProcess.options.permissionMode).toBe('plan');
+    });
+
+    test('the same tool lists in another order keep reusing the live process', async () => {
+      await orch.startAgent(baseOpts({ steerable: true, allowedTools: ['Read', 'Bash'] }));
+      const proc = steerFactory.lastProcess;
+      await orch.startAgent(
+        baseOpts({ steerable: true, allowedTools: ['Bash', 'Read'], prompt: 'again' }),
+      );
+      expect(proc.sendPromptCalls).toEqual(['again']);
+    });
+
     test('the same delivered secrets keep reusing the live process', async () => {
       await orch.startAgent(baseOpts({ steerable: true, secretsKey: 'k1' }));
       const proc = steerFactory.lastProcess;
@@ -580,6 +654,22 @@ describe('AgentOrchestrator', () => {
 
       expect(errors).toHaveLength(1);
       expect(errors[0].err.message).toBe('boom');
+    });
+
+    test('an error followed by its exit is one failure, not two', async () => {
+      // A refused start (Claude Code too old for the model) emits `error`, then
+      // `exit` with no result: the thread should get the error alone.
+      const errors: Error[] = [];
+      const unexpectedExits: string[] = [];
+      orchestrator.on('agent:error', (_id, err) => errors.push(err));
+      orchestrator.on('agent:unexpected-exit', (id) => unexpectedExits.push(id));
+
+      await orchestrator.startAgent(baseOpts());
+      factory.lastProcess.simulateError(new Error('Claude Code 2.1.353 is too old'));
+      factory.lastProcess.simulateExit(1);
+
+      expect(errors.map((e) => e.message)).toEqual(['Claude Code 2.1.353 is too old']);
+      expect(unexpectedExits).toEqual([]);
     });
 
     test('suppresses error after result received', async () => {
@@ -824,6 +914,20 @@ describe('AgentOrchestrator', () => {
 
       expect(errors).toHaveLength(1);
       expect(errors[0].message).toContain('Session resume failed (0 turns)');
+    });
+
+    test('a resume error after messages, followed by its exit, is one failure', async () => {
+      const errors: Error[] = [];
+      const unexpectedExits: string[] = [];
+      orchestrator.on('agent:error', (_id, err) => errors.push(err));
+      orchestrator.on('agent:unexpected-exit', (id) => unexpectedExits.push(id));
+
+      await orchestrator.startAgent(baseOpts({ sessionId: 'sess-1' }));
+      factory.lastProcess.simulateError(new Error('boom'));
+      factory.lastProcess.simulateExit(1);
+
+      expect(errors.map((e) => e.message)).toEqual(['boom']);
+      expect(unexpectedExits).toEqual([]);
     });
 
     test('resume error after messages is forwarded', async () => {

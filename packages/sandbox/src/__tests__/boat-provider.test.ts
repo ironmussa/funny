@@ -6,14 +6,15 @@ import { expectOk, runSandboxProviderContract } from '../testing/provider-contra
 import { createBoatApiFake, type BoatApiFake } from './boat-api-fake.js';
 import { createProviderDoubles } from './test-helpers.js';
 
-const BASE = { apiBaseUrl: 'https://boat.test/api/v1' };
+const BASE = { baseUrl: 'https://boat.test/api/v1' };
 
 // One fake API per provider so every contract test starts clean.
 const boatApis = createProviderDoubles<BoatApiFake>();
 const providerWith = (key: string) => {
   const api = createBoatApiFake();
   const provider = Object.assign(
-    createBoatProvider(key, BASE, {
+    createBoatProvider(key, {
+      ...BASE,
       fetch: api.fetch,
       sleep: async () => {},
       pollMs: 1,
@@ -211,7 +212,8 @@ describe('boat adapter specifics', () => {
       new Promise<Response>((_resolve, reject) => {
         init?.signal?.addEventListener('abort', () => reject(init.signal!.reason));
       });
-    const provider = createBoatProvider('boat_test_key', BASE, {
+    const provider = createBoatProvider('boat_test_key', {
+      ...BASE,
       fetch: hung,
       requestTimeoutMs: 20,
     });

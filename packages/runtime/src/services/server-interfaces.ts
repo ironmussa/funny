@@ -40,6 +40,8 @@ export interface RuntimeThreadRecord {
   readOnly?: number | boolean | null;
   /** `threads.tool_policy`: the stored copy (JSON), null before `agent-tool-policy`. Read it through `thread-context.ts`. */
   toolPolicy?: string | null;
+  /** `threads.stage_environment` (JSON). Read it through `thread-context.ts`. */
+  stageEnvironment?: string | null;
   /** Who started it (`threads.source`): `factory` for the issue factory's threads. */
   source?: string | null;
   status?: string;
@@ -67,6 +69,8 @@ export interface RuntimeThreadRecord {
   agentTemplateId?: string | null;
   /** The template's filled variable values: the column's JSON text, or already parsed. */
   templateVariables?: string | Record<string, string> | null;
+  /** The template as it was when the thread was created (JSON), set by the server. */
+  agentTemplateCopy?: string | null;
   contextRecoveryReason?: string | null;
   fileCheckpointingEnabled?: number | boolean | null;
   completedAt?: string | null;

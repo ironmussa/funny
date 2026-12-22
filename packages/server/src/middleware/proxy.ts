@@ -67,6 +67,11 @@ export interface ProxyTransport {
   presence?: RunnerPresencePort;
   /** Wakes a stopped thread sandbox. Default: the server's sandbox lifecycle. */
   sandboxWaker?: SandboxWaker | null;
+  /**
+   * The thread the request runs for, when the server knows it from its own rows
+   * (a job's thread). It wins over the client's thread context.
+   */
+  threadId?: string;
 }
 
 const defaultTransport: ProxyTransport = {};
@@ -371,6 +376,7 @@ async function proxyToRunnerImpl(c: Context<ServerEnv>, deps: ProxyTransport): P
 
   const { access, presence, sink } = resolveTransport(c, deps);
   const query = routingQuery(c, url);
+  if (deps.threadId) query.threadId = deps.threadId;
   const request: UnsignedRunnerRequest = {
     method: c.req.method,
     path: `${path}${url.search}`,

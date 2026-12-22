@@ -75,6 +75,16 @@ interface BinaryCommand {
   args?: string[];
 }
 
+/**
+ * Whether cmd.exe would take part of `argument` as its own syntax. On Windows
+ * the agent starts through a shell (its command is a `.cmd`), which joins the
+ * arguments without escaping them, and an agent template's come from the user
+ * who shared it. Refused, not escaped: a `.cmd` parses its arguments twice.
+ */
+export function isUnsafeForCmd(argument: string): boolean {
+  return /["&|<>^%\r\n]/.test(argument);
+}
+
 export class DeepAgentProcess extends BaseAgentProcess {
   private childProcess: ChildProcess | null = null;
 
@@ -199,6 +209,13 @@ export class DeepAgentProcess extends BaseAgentProcess {
     // We fix this by ensuring a symlink exists in the langchain package's
     // node_modules/@langchain directory.
     this.ensureLangChainPeerLinks();
+
+    const unsafe = process.platform === 'win32' ? args.find(isUnsafeForCmd) : undefined;
+    if (unsafe !== undefined) {
+      throw new Error(
+        `The Deep Agent cannot start: "${unsafe}" has characters the Windows shell would run. Change the model, name or skill paths of its template.`,
+      );
+    }
 
     // Spawn deepagents-acp subprocess with stdio pipes
     const child = spawn(bin.command, args, {

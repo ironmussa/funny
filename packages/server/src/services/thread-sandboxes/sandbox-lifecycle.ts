@@ -10,9 +10,10 @@ import { productionSandboxProviders } from '@funny/sandbox';
 import { Effect, Fiber, Schedule } from 'effect';
 import { errAsync, ResultAsync } from 'neverthrow';
 
+import { repos } from '../../db/repos.js';
 import { log } from '../../lib/logger.js';
 import { metric } from '../../lib/telemetry.js';
-import { removeRunner } from '../runner-manager.js';
+import { revokeThreadSandboxRunners } from '../runner-manager.js';
 import type { BrowserEvent } from '../runner-ports.js';
 import { sandboxRunnerIdForThread } from '../runner-scope.js';
 import { createSandboxIdleSweeper, DEFAULT_SANDBOX_IDLE_MS } from './idle-sweeper.js';
@@ -154,7 +155,8 @@ export function startSandboxLifecycle(deps: {
     sandboxRunnerIdForThread,
     presence: deps.presence,
     store: sqlThreadSandboxStore,
-    removeRunner,
+    revokeRunners: revokeThreadSandboxRunners,
+    endThreadJobs: (threadId) => repos.jobs().killRunningByThread(threadId),
   });
   // Each caller records what it does to a sandbox, with its own reason.
   const recordFor = (destroyReason: SandboxDestroyReason, origin: 'implicit' | 'system') =>

@@ -2,14 +2,23 @@
  * Commit creation with hook wrapper support.
  */
 
-import { existsSync, mkdirSync, writeFileSync, readFileSync, rmSync, chmodSync } from 'fs';
+import {
+  existsSync,
+  mkdirSync,
+  mkdtempSync,
+  writeFileSync,
+  readFileSync,
+  rmSync,
+  chmodSync,
+} from 'fs';
 import { tmpdir } from 'os';
 import { join } from 'path';
 
 import { processError, type DomainError, errorMessage } from '@funny/shared/errors';
-import { ResultAsync } from 'neverthrow';
+import { type Result, ResultAsync } from 'neverthrow';
 
 import { git, type GitIdentityOptions } from './base.js';
+import { effectiveHooksDir, runnableHooks } from './git-hooks.js';
 import { execute, SHELL } from './process.js';
 
 /**
@@ -36,23 +45,21 @@ export function commit(
     args.push('--author', `${identity.author.name} <${identity.author.email}>`);
   }
 
-  // Set up hook wrapper to capture pre-commit output (skip if --no-verify)
-  const hookWrapper = noVerify ? null : createHookWrapper(cwd);
-  if (hookWrapper) {
-    args.unshift('-c', `core.hooksPath=${hookWrapper.dir.replace(/\\/g, '/')}`);
-  }
-
-  return git(args, cwd).mapErr((error) => {
-    // Read captured hook output and clean up
-    if (hookWrapper) {
-      const hookOutput = readHookOutput(hookWrapper.outputFile);
-      cleanupHookWrapper(hookWrapper.dir);
-      if (hookOutput && error.type === 'PROCESS_ERROR') {
-        return processError(error.message, error.exitCode, hookOutput);
-      }
-    }
-    return error;
-  });
+  const run = async (): Promise<Result<string, DomainError>> => {
+    // Wrap the hooks to capture the pre-commit output (skipped with --no-verify)
+    const wrapper = noVerify ? null : await createHookWrapper(cwd);
+    if (!wrapper) return git(args, cwd);
+    const hooksPath = `core.hooksPath=${wrapper.dir.replace(/\\/g, '/')}`;
+    const result = await git(['-c', hooksPath, ...args], cwd);
+    const hookOutput = readHookOutput(wrapper.outputFile);
+    cleanupHookWrapper(wrapper.dir);
+    return result.mapErr((error) =>
+      hookOutput && error.type === 'PROCESS_ERROR'
+        ? processError(error.message, error.exitCode, hookOutput)
+        : error,
+    );
+  };
+  return new ResultAsync(run());
 }
 
 /** Hard cap on the size of a hook command body to avoid pathological payloads. */
@@ -126,43 +133,26 @@ export function runHookCommand(
 // ─── Hook wrapper helpers ───────────────────────────────
 
 /**
- * Create a temporary hooks directory with a wrapper that captures pre-commit output.
- * Returns null if no pre-commit hook exists.
+ * A temporary hooks folder that runs the hooks git would run here, and captures
+ * the output of its pre-commit. Null when git would run no pre-commit: a hook
+ * file that is only in the checkout (`.husky/pre-commit`) is not one of git's.
  */
-function createHookWrapper(cwd: string): { dir: string; outputFile: string } | null {
-  // Find the original hook
-  const hookCandidates = [
-    join(cwd, '.husky', 'pre-commit'),
-    join(cwd, '.git', 'hooks', 'pre-commit'),
-  ];
-  let originalHook: string | null = null;
-  for (const h of hookCandidates) {
-    if (existsSync(h)) {
-      originalHook = h;
-      break;
-    }
-  }
-  if (!originalHook) return null;
-
-  const id = `git-hook-${crypto.randomUUID()}`;
-  const wrapperDir = join(tmpdir(), id);
-  const outputFile = join(tmpdir(), `${id}-output.log`);
+async function createHookWrapper(cwd: string): Promise<{ dir: string; outputFile: string } | null> {
+  const hooksDir = await effectiveHooksDir(cwd);
+  const hooks = hooksDir ? runnableHooks(hooksDir) : [];
+  if (!hooksDir || !hooks.includes('pre-commit')) return null;
 
   try {
-    mkdirSync(wrapperDir, { recursive: true });
-    const hookPath = originalHook.replace(/\\/g, '/');
-    const outPath = outputFile.replace(/\\/g, '/');
-    // Wrapper script: runs the original hook, tees all output to a temp file
-    const wrapper = `#!/bin/bash
-"${hookPath}" 2>&1 | tee "${outPath}"
-exit \${PIPESTATUS[0]:-$?}
-`;
-    const wrapperFile = join(wrapperDir, 'pre-commit');
-    writeFileSync(wrapperFile, wrapper, 'utf-8');
-    try {
-      chmodSync(wrapperFile, 0o755);
-    } catch {
-      /* Windows may ignore chmod */
+    const wrapperDir = mkdtempSync(join(tmpdir(), 'git-hook-'));
+    const outputFile = join(wrapperDir, 'output.log');
+    // `core.hooksPath` replaces the whole folder, so every hook gets a script.
+    for (const name of hooks) {
+      const hook = join(hooksDir, name).replace(/\\/g, '/');
+      const body =
+        name === 'pre-commit'
+          ? `"${hook}" "$@" 2>&1 | tee "${outputFile.replace(/\\/g, '/')}"\nexit \${PIPESTATUS[0]:-$?}`
+          : `exec "${hook}" "$@"`;
+      writeFileSync(join(wrapperDir, name), `#!/bin/bash\n${body}\n`, { mode: 0o755 });
     }
     return { dir: wrapperDir, outputFile };
   } catch {
@@ -183,14 +173,6 @@ function readHookOutput(outputFile: string): string | null {
 function cleanupHookWrapper(dir: string) {
   try {
     rmSync(dir, { recursive: true, force: true });
-  } catch {
-    /* best-effort */
-  }
-  // Also clean up the output file (which is in tmpdir, not inside the wrapper dir)
-  const base = dir.replace(/\\/g, '/').split('/').pop() || '';
-  const outputFile = join(tmpdir(), `${base}-output.log`);
-  try {
-    rmSync(outputFile, { force: true });
   } catch {
     /* best-effort */
   }

@@ -289,7 +289,9 @@ describe('ThreadList', () => {
     renderWithProviders(<ThreadList {...noopHandlers} />);
 
     expect(screen.getByTestId('thread-item-scratch-1')).toBeInTheDocument();
-    expect(screen.getByTestId('thread-scratch-badge-scratch-1')).toBeInTheDocument();
+    const badge = screen.getByTestId('thread-scratch-badge-scratch-1');
+    expect(badge).toBeInTheDocument();
+    expect(badge).toHaveTextContent('Scratch');
   });
 
   describe('pinned group', () => {

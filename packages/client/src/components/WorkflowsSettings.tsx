@@ -29,6 +29,7 @@ import {
 import { AlertCircle, AlertTriangle, CircleDashed } from 'lucide-react';
 import '@xyflow/react/dist/style.css';
 import { useCallback, useEffect, useMemo, useState, useTransition } from 'react';
+import { useTranslation } from 'react-i18next';
 
 import { Input } from '@/components/ui/input';
 import { LoadingState } from '@/components/ui/loading-state';
@@ -38,6 +39,7 @@ import { toast } from '@/components/ui/toast';
 import { invalidateProjectWorkflows } from '@/data/workflows/queries';
 import { useResettableState } from '@/hooks/use-resettable-state';
 import { api } from '@/lib/api';
+import { runWorkflowOnThread } from '@/lib/run-workflow';
 import { whilePending } from '@/lib/while-pending';
 import { useProjectStore } from '@/stores/project-store';
 import { useActiveThreadView } from '@/stores/thread-context';
@@ -66,7 +68,24 @@ export function WorkflowsSettings() {
   return <WorkflowsView />;
 }
 
+/** The inputs typed for a run, or null (with a toast) when they are not JSON. */
+function parseInputs(source: string): JsonObject | null {
+  try {
+    // SAFETY: not checked here on purpose; POST /workflows/:name/run validates inputs with z.record and refuses any other JSON value.
+    return JSON.parse(source) as JsonObject;
+  } catch {
+    toast.error('Inputs must be valid JSON');
+    return null;
+  }
+}
+
+/** The thread a run goes to, or null when none is open. */
+function runTarget(id: string | null, projectId: string | null | undefined) {
+  return id && projectId ? { id, projectId } : null;
+}
+
 function WorkflowsDesigner({ projectId }: { projectId: string | null }) {
+  const { t } = useTranslation();
   const storeSelectedProjectId = useProjectStore((s) => s.selectedProjectId);
   const selectedProjectId = projectId ?? storeSelectedProjectId;
   const selectedThreadId = useThreadStore((s) => s.selectedThreadId);
@@ -197,26 +216,28 @@ function WorkflowsDesigner({ projectId }: { projectId: string | null }) {
   ]);
 
   const runWorkflow = useCallback(async () => {
-    if (!selectedName || hasErrors || !selectedThreadId) return;
-    let inputs: JsonObject;
-    try {
-      // SAFETY: not checked here on purpose; POST /workflows/:name/run validates inputs with z.record and refuses any other JSON value.
-      inputs = JSON.parse(inputsSource) as JsonObject;
-    } catch {
-      toast.error('Inputs must be valid JSON');
-      return;
-    }
-    const result = await api.runWorkflow(selectedName, {
-      threadId: selectedThreadId,
-      inputs,
-    });
-    if (result.isErr()) {
-      toast.error(result.error.message);
-      return;
-    }
-    setActiveRun(result.value.runId);
-    toast.success('Workflow started');
-  }, [hasErrors, inputsSource, selectedName, selectedThreadId, setActiveRun]);
+    const thread = runTarget(selectedThreadId, activeThread?.projectId ?? selectedProjectId);
+    if (!selectedName || hasErrors || !thread) return;
+    const inputs = parseInputs(inputsSource);
+    if (!inputs) return;
+    await runWorkflowOnThread(
+      thread,
+      selectedName,
+      { inputs, digest: definition?.summary.digest },
+      t,
+      setActiveRun,
+    );
+  }, [
+    activeThread?.projectId,
+    definition?.summary.digest,
+    hasErrors,
+    inputsSource,
+    selectedName,
+    selectedProjectId,
+    selectedThreadId,
+    setActiveRun,
+    t,
+  ]);
 
   const cancelRun = useCallback(async () => {
     if (!activeRunId) return;

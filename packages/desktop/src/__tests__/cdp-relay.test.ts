@@ -200,6 +200,7 @@ function createFakeAdapter() {
     async disposeBrowserContext(id) {
       contextSessions.delete(id);
     },
+    cancelDownload: (guid, profileKey) => guid === `${profileKey}-guid`,
     setDownloadBehavior(behavior, downloadPath, profileKey) {
       downloadCalls.push({ behavior, downloadPath, profileKey });
     },
@@ -550,6 +551,24 @@ describe('CdpRelayServer', () => {
     } finally {
       alice.close();
       bob.close();
+      await relay.close();
+    }
+  });
+
+  test("a connection cancels its own profile's downloads only", async () => {
+    const { adapter } = createFakeAdapter();
+    const relay = new CdpRelayServer({ instanceId: 'inst-cancel', adapter });
+    const descriptor = await relay.start();
+    const alice = await openWs(
+      `ws://127.0.0.1:${descriptor.port}/${descriptor.token}/profile/alice/devtools/browser`,
+    );
+    try {
+      const cancel = (id: number, guid: string) =>
+        sendCdp(alice, id, 'Browser.cancelDownload', { guid });
+      expect(await cancel(1, 'alice-guid')).toMatchObject({ result: {} });
+      expect(await cancel(2, 'bob-guid')).toMatchObject({ error: { code: -32000 } });
+    } finally {
+      alice.close();
       await relay.close();
     }
   });

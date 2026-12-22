@@ -1,10 +1,12 @@
-import type { Thread } from '@funny/shared';
+import type { GitStatusInfo, Thread } from '@funny/shared';
 import type { ToolPolicyId } from '@funny/shared/tool-policy';
 import { Boxes } from 'lucide-react';
+import { lazy, Suspense, useMemo, useState, type ReactElement } from 'react';
 
 import { ToolPolicySelect } from '@/components/prompt-input/ToolPolicySelect';
 import { ModeSelect } from '@/components/PromptSelectors';
 import { FactoryRunIndicator } from '@/components/thread/FactoryRunIndicator';
+import { ProjectSegmentMenu } from '@/components/thread/ProjectSegmentMenu';
 import { ThreadPowerline } from '@/components/ThreadPowerline';
 import { ToggleGroup, ToggleGroupItem } from '@/components/ui/toggle-group';
 import { useOpenThreadGitStatus } from '@/data/git-status/hooks';
@@ -12,6 +14,14 @@ import { useProjectById } from '@/data/projects/hooks';
 import type { SandboxToggle } from '@/hooks/use-prompt-model-state';
 import { useThreadById } from '@/lib/thread-selectors';
 import { canShowPowerline, isFactoryThread } from '@/lib/thread-variant';
+import { resolveThreadBranch } from '@/lib/utils';
+
+// Loaded on its first open: it carries the diff viewer.
+const BranchUncommittedDialog = lazy(() =>
+  import('@/components/commit-history/BranchUncommittedDialog').then((m) => ({
+    default: m.BranchUncommittedDialog,
+  })),
+);
 
 export interface RuntimeMode {
   value: string;
@@ -114,20 +124,79 @@ function FollowUpFooter({ thread: snapshot }: { thread: Thread }) {
   );
 }
 
-/** The thread's powerline in the footer, with its project and live git status. */
+/**
+ * The thread's powerline in the footer, with its project and live git status.
+ * Its uncommitted changes chip opens them in the dialog the History graph's
+ * chip opens, for the thread's own checkout.
+ */
 function FooterPowerline({ thread }: { thread: Thread }) {
   const project = useProjectById(thread.projectId || undefined);
   const gitStatus = useOpenThreadGitStatus(thread.id);
+  const [diffOpen, setDiffOpen] = useState(false);
+  const projectId = project?.id;
+  const projectPath = project?.path;
+  const renderProjectMenu = useMemo(
+    () =>
+      projectId
+        ? (trigger: ReactElement) => (
+            <ProjectSegmentMenu trigger={trigger} projectId={projectId} projectPath={projectPath} />
+          )
+        : undefined,
+    [projectId, projectPath],
+  );
   return (
-    <ThreadPowerline
-      thread={thread}
-      projectName={project?.name}
-      projectColor={project?.color}
-      projectTooltip={project?.path}
-      gitStatus={gitStatus}
-      prBadgeTestId="prompt-powerline-pr"
-      data-testid="prompt-powerline"
-    />
+    <>
+      <ThreadPowerline
+        thread={thread}
+        projectName={project?.name}
+        projectColor={project?.color}
+        projectTooltip={projectPath}
+        renderProjectMenu={renderProjectMenu}
+        gitStatus={gitStatus}
+        onDiffClick={() => setDiffOpen(true)}
+        prBadgeTestId="prompt-powerline-pr"
+        data-testid="prompt-powerline"
+      />
+      {diffOpen && gitStatus && (
+        <FooterUncommittedDialog
+          thread={thread}
+          projectPath={projectPath}
+          gitStatus={gitStatus}
+          onClose={() => setDiffOpen(false)}
+        />
+      )}
+    </>
+  );
+}
+
+/** The thread checkout's uncommitted changes, as the History graph's chip shows them. */
+function FooterUncommittedDialog({
+  thread,
+  projectPath,
+  gitStatus,
+  onClose,
+}: {
+  thread: Thread;
+  projectPath: string | undefined;
+  gitStatus: GitStatusInfo;
+  onClose: () => void;
+}) {
+  return (
+    <Suspense fallback={null}>
+      <BranchUncommittedDialog
+        stats={{
+          branch: resolveThreadBranch(thread) ?? '',
+          worktreePath: thread.worktreePath ?? projectPath ?? '',
+          isCurrent: true,
+          filesChanged: gitStatus.dirtyFileCount,
+          linesAdded: gitStatus.linesAdded,
+          linesDeleted: gitStatus.linesDeleted,
+        }}
+        effectiveThreadId={thread.id}
+        projectModeId={null}
+        onClose={onClose}
+      />
+    </Suspense>
   );
 }
 

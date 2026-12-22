@@ -107,6 +107,13 @@ const claudeModels = {
     i18nKey: 'opus55',
     minClaudeCode: '2.1.280',
   },
+  'opus-5.6': {
+    id: 'claude-opus-5-6',
+    label: 'Opus 5.6',
+    contextWindow: 1_000_000,
+    i18nKey: 'opus56',
+    minClaudeCode: '2.1.354',
+  },
   'mythos-5.2': {
     id: 'claude-mythos-5-2',
     label: 'Mythos 5.2',
@@ -677,6 +684,27 @@ export function getAskModeTools(): string[] {
 }
 
 /**
+ * Providers whose agent funny cannot stop before a tool runs, nor hold to
+ * reading: Deep Agent runs every tool without asking. They only run in the mode
+ * that approves everything.
+ */
+const UNHELD_PROVIDERS: readonly string[] = ['deepagent'];
+
+/** Whether `provider` can hold its agent to `mode`. */
+export function providerHoldsMode(provider: string, mode: PermissionMode): boolean {
+  return mode === 'autoEdit' || !UNHELD_PROVIDERS.includes(provider);
+}
+
+/** Why an agent of `provider` cannot start in `mode`, or null when it can. */
+export function permissionModeProviderProblem(
+  provider: string,
+  mode: PermissionMode,
+): string | null {
+  if (providerHoldsMode(provider, mode)) return null;
+  return `Deep Agent runs every tool without asking, so it cannot be held to this permission mode (${mode}). Choose Auto Edit, or another provider.`;
+}
+
+/**
  * Why `model` cannot run on `provider`, or null when it can (or when there is
  * nothing to check). Pi and providers with a dynamic catalog (manifest
  * `models.kind: 'dynamic'`) accept any non-empty id, discovered at runtime;
@@ -741,3 +769,18 @@ export const AUTOMATION_DISALLOWED_TOOLS: readonly string[] = [
   'Bash',
   'NotebookEdit',
 ];
+
+/**
+ * Providers an automation can run on: the ones that apply
+ * `AUTOMATION_DISALLOWED_TOOLS`, and Codex, whose run is a read-only thread
+ * (`automationRunsReadOnly`).
+ */
+export const AUTOMATION_PROVIDERS: readonly AgentProvider[] = ['claude', 'pi', 'codex'];
+
+/**
+ * True when an automation's thread must be read-only to hold its agent: Codex
+ * ignores a list of denied tools, but has a read-only permission profile.
+ */
+export function automationRunsReadOnly(provider: string): boolean {
+  return provider === 'codex';
+}

@@ -5,6 +5,7 @@ import { join } from 'path';
 
 import type { FunnyProjectConfig } from '@funny/shared';
 import { mocked } from '@funny/test-kit';
+import { ok } from 'neverthrow';
 
 mock.module('../git/process.js', () => ({
   executeShell: vi.fn(),
@@ -23,7 +24,7 @@ mock.module('../ports/port-allocator.js', () => ({
   allocatePorts: vi.fn(),
 }));
 mock.module('../ports/env-writer.js', () => ({
-  copyAndOverrideEnv: vi.fn(),
+  copyAndOverrideEnv: () => ok('/worktree/.env'),
   readAllocatedPorts: vi.fn(),
 }));
 mock.module('../git/worktree.js', () => ({

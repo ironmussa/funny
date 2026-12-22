@@ -8,7 +8,9 @@
 
 import { describe, test, expect, beforeAll, beforeEach } from 'bun:test';
 
+import { hashToken } from '../../lib/stored-token.js';
 import { createTestApp, type TestApp } from '../helpers/test-app.js';
+import { seedUser } from '../helpers/test-db.js';
 
 describe('runner invite token (H5)', () => {
   let t: TestApp;
@@ -21,6 +23,7 @@ describe('runner invite token (H5)', () => {
 
   beforeEach(() => {
     t.cleanup();
+    for (const id of ['user-h5-a', 'user-h5-b', 'user-h5-c', 'user-h5-d']) seedUser(t.db, id);
   });
 
   test('a freshly issued token validates exactly once', async () => {
@@ -47,6 +50,18 @@ describe('runner invite token (H5)', () => {
     expect(await ps.validateRunnerInviteToken(token2)).toBe('user-h5-b');
   });
 
+  test('the database keeps no usable token (audit N10)', async () => {
+    const token = await ps.getOrCreateRunnerInviteToken('user-h5-a');
+    expect(JSON.stringify(t.db.select().from(t.schema.userProfiles).all())).not.toContain(token);
+    // The settings page shows the same token again, and rotating replaces it.
+    expect(await ps.getOrCreateRunnerInviteToken('user-h5-a')).toBe(token);
+    const rotated = await ps.rotateRunnerInviteToken('user-h5-a');
+    expect(JSON.stringify(t.db.select().from(t.schema.userProfiles).all())).not.toContain(rotated);
+    // What the database holds is not accepted as the token.
+    expect(await ps.validateRunnerInviteToken(hashToken(rotated))).toBeNull();
+    expect(await ps.validateRunnerInviteToken(rotated)).toBe('user-h5-a');
+  });
+
   test('an expired token is rejected even if unused', async () => {
     // Seed a user_profiles row with an expired token.
     const schema = t.schema;
@@ -55,7 +70,7 @@ describe('runner invite token (H5)', () => {
     await db.insert(schema.userProfiles).values({
       id: 'p-exp',
       userId: 'user-h5-c',
-      runnerInviteToken: 'utkn_expired_xyz',
+      runnerInviteTokenHash: hashToken('utkn_expired_xyz'),
       runnerInviteTokenExpiresAt: past,
       setupCompleted: 0,
       createdAt: past,
@@ -63,6 +78,18 @@ describe('runner invite token (H5)', () => {
     });
 
     expect(await ps.validateRunnerInviteToken('utkn_expired_xyz')).toBeNull();
+  });
+
+  test('a token of a removed or banned account is rejected', async () => {
+    const orphan = await ps.getOrCreateRunnerInviteToken('user-h5-removed');
+    expect(await ps.validateRunnerInviteToken(orphan)).toBeNull();
+
+    const token = await ps.getOrCreateRunnerInviteToken('user-h5-a');
+    t.db.update(t.schema.user).set({ banned: true }).run();
+    expect(await ps.validateRunnerInviteToken(token)).toBeNull();
+    // Refused before it was consumed: lifting the ban makes it usable again.
+    t.db.update(t.schema.user).set({ banned: false }).run();
+    expect(await ps.validateRunnerInviteToken(token)).toBe('user-h5-a');
   });
 
   test('unknown token is rejected', async () => {

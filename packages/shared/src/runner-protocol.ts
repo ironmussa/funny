@@ -63,6 +63,33 @@ export function isRunnerUserEventType(type: string): boolean {
 }
 
 /**
+ * Kinds of event a runner may send for a thread (the part before `:`). The
+ * others never belong to one: browser, desktop and device sessions, clones and
+ * activities are user events (above), terminals have their own stream, and the
+ * server makes the organization events.
+ */
+const RUNNER_THREAD_EVENT_KINDS = new Set([
+  'agent',
+  'automation',
+  'code_tour',
+  'command',
+  'git',
+  'job',
+  'pipeline',
+  'test',
+  'thread',
+  'watcher',
+  'workflow',
+  'worktree',
+]);
+
+/** Whether a runner may send this event type scoped to a thread. The server enforces it. */
+export function isRunnerThreadEventType(type: string): boolean {
+  const [kind = '', name] = type.split(':', 2);
+  return Boolean(name) && RUNNER_THREAD_EVENT_KINDS.has(kind);
+}
+
+/**
  * How a tunneled response body string is encoded on the wire.
  *
  * The central proxy represents the assembled body as a string. A `utf8` body is the

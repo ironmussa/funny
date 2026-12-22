@@ -28,6 +28,8 @@ export {
   validateProjectRootPath,
 } from './path-validation.js';
 
+export { appendGitConfigEnv, evidenceGit } from './evidence-git.js';
+
 export { isSafeGitRefArg } from './ref-guard.js';
 
 export {
@@ -84,6 +86,8 @@ export {
 } from './stage.js';
 
 export { commit, runHookCommand } from './commit.js';
+export { resolveInCheckout } from './checkout-path.js';
+export { effectivePreCommitHook } from './git-hooks.js';
 
 export { push, pushBranch, pull, createPR, mergeBranch, setOrigin, listRemotes } from './remote.js';
 export {

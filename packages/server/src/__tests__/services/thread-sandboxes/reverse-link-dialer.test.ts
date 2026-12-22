@@ -189,3 +189,35 @@ describe('reverse link dialer', () => {
     expect(reverseLinkUrl('http://127.0.0.1:9')).toBe(`ws://127.0.0.1:9${REVERSE_LINK_PATH}`);
   });
 });
+
+test('a relay that announces every spare holds a bounded number of pipes', async () => {
+  const relay = startFakeRelay();
+  const dialer = startReverseLinkDialer({
+    ingress: { url: relay.url, headers: {} },
+    secret: 's',
+    target: startTarget(),
+    spares: 2,
+    maxLinks: 6,
+  });
+  cleanups.push(() => dialer.close());
+
+  const announced = new Set<unknown>();
+  const announceAll = async () => {
+    for (let round = 0; round < 40; round += 1) {
+      for (const { ws } of relay.spares) {
+        if (announced.has(ws)) continue;
+        announced.add(ws);
+        ws.send(REVERSE_LINK_OPEN);
+      }
+      await Bun.sleep(5);
+    }
+  };
+  await announceAll();
+  expect(dialer.pipeCount()).toBe(6);
+  expect(dialer.spareCount()).toBe(0);
+
+  // One ends: its place goes to a new spare, so the runner can connect again.
+  relay.spares[0]!.ws.close();
+  await until(() => dialer.spareCount() === 1);
+  expect(dialer.pipeCount()).toBe(5);
+});

@@ -11,6 +11,7 @@
     "./agents/claude-executable": "./src/agents/claude-executable.ts",
     "./extensions": "./src/extensions/index.ts",
     "./git": "./src/git/index.ts",
+    "./git/checkout-scan": "./src/git/checkout-scan.ts",
     "./git/path-validation": "./src/git/path-validation.ts",
     "./chrome": "./src/chrome/index.ts",
     "./ports": "./src/ports/index.ts",
@@ -22,7 +23,7 @@
     "test": "bun test --parallel --timeout 20000"
   },
   "dependencies": {
-    "@anthropic-ai/claude-agent-sdk": "^0.3.322",
+    "@anthropic-ai/claude-agent-sdk": "^0.3.354",
     "@earendil-works/pi-coding-agent": "^1.5.2",
     "@funny/shared": "workspace:*",
     "@modelcontextprotocol/sdk": "^1.31.0",

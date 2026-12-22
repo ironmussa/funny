@@ -18,6 +18,7 @@ import { threadSandboxes, threads } from '../../db/schema.js';
 import { deriveServerKey } from '../../lib/auth.js';
 import { log } from '../../lib/logger.js';
 import { metric } from '../../lib/telemetry.js';
+import { revokeThreadSandboxRunners } from '../runner-manager.js';
 import type { RunnerPresencePort, RunnerRequestPort } from '../runner-ports.js';
 import { issueThreadProvisionToken } from '../runner-provision-tokens.js';
 import { sandboxRunnerIdForThread } from '../runner-scope.js';
@@ -161,6 +162,7 @@ export async function prepareSandboxLaunch(
     sandboxRunnerIdForThread,
     requestCheckout: calls.checkout,
     presence: ports.presence,
+    revokeRunners: revokeThreadSandboxRunners,
     store: sqlThreadSandboxStore,
   });
   const checkout = { path: req.projectPath, repoUrl, branch: req.branch };

@@ -8,17 +8,26 @@ import { createThreadLoadCommitTracker } from '@/lib/thread-load-commit-telemetr
 
 function setup() {
   let now = 0;
+  let hidden = false;
+  let timesHidden = 0;
   const emitted: Array<{ name: string; value: number; attributes: Record<string, string> }> = [];
   const frames: Array<() => void> = [];
   const tracker = createThreadLoadCommitTracker({
     now: () => now,
     emit: (name, value, attributes) => emitted.push({ name, value, attributes }),
     afterNextFrame: (fn) => frames.push(fn),
+    isHidden: () => hidden,
+    hiddenCount: () => timesHidden,
   });
   return {
     tracker,
     emitted,
     advance: (ms: number) => (now += ms),
+    hide: () => {
+      hidden = true;
+      timesHidden += 1;
+    },
+    show: () => (hidden = false),
     paint: () => frames.splice(0).forEach((fn) => fn()),
   };
 }
@@ -52,6 +61,29 @@ describe('thread load commit telemetry', () => {
     tracker.published('t1', 'live', 'urgent', 5);
     advance(60_000);
     tracker.committed('t1');
+    expect(emitted).toEqual([]);
+  });
+
+  test('a page hidden before the frame reports no paint', () => {
+    const { tracker, emitted, advance, paint, hide, show } = setup();
+    tracker.published('t1', 'select', 'urgent', 5);
+    tracker.committed('t1');
+    hide();
+    advance(600_000);
+    show();
+    paint();
+    expect(emitted.map((e) => e.name)).toEqual(['thread.load.commit_ms']);
+  });
+
+  test('a load published or committed around a hidden page is not reported', () => {
+    const { tracker, emitted, paint, hide, show } = setup();
+    tracker.published('t1', 'live', 'urgent', 5);
+    hide();
+    tracker.published('t2', 'live', 'urgent', 5);
+    show();
+    tracker.committed('t1');
+    tracker.committed('t2');
+    paint();
     expect(emitted).toEqual([]);
   });
 

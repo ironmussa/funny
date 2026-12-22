@@ -14,7 +14,7 @@
  */
 
 import { createGithubRest, createRepoGithub, type GithubRest } from '@funny/core/github-app';
-import { errAsync, ResultAsync } from 'neverthrow';
+import { errAsync, okAsync, ResultAsync } from 'neverthrow';
 
 import { accessCapToken } from '../../github-app/access-cap-token.js';
 import { loadGithubAppConfig, sqlSettingsStore } from '../../github-app/app-config.js';
@@ -228,6 +228,14 @@ export function createFactoryGithub(
     mergeCommit: (reader, number) => hostResult(reads(reader).mergeCommit(number)),
     laneBranches: (reader) => hostLaneBranches(reads(reader)),
     laneReports: (reader) => hostLaneReports(reads(reader)),
+    mayWrite: (reader) =>
+      hostResult(
+        ResultAsync.fromSafePromise(ownerToken(reader.ownerId, reader.projectId))
+          .andThen((token) => issue(reader.repo, token))
+          .map((repoToken) => repoToken.level === 'write')
+          // No token at all: they cannot even read it.
+          .orElse((error) => (error.kind === 'no-access' ? okAsync(false) : errAsync(error))),
+      ),
     branchState: (reader, branch) => hostResult(reads(reader).branchState(branch)),
     mergeCommitState: (reader, number) => hostResult(reads(reader).mergeCommitState(number)),
     issueText: (reader, issueNumber) => hostResult(reads(reader).issueText(issueNumber)),

@@ -1,5 +1,5 @@
 import type { JsonObject } from '@funny/shared/json';
-import { ChevronRight, Terminal } from 'lucide-react';
+import { ChevronRight } from 'lucide-react';
 import { useState, useMemo } from 'react';
 import { useTranslation } from 'react-i18next';
 
@@ -66,10 +66,6 @@ export function BashCard({
         onClick={() => setExpanded(!expanded)}
         className="hover:bg-accent/30 flex w-full items-center gap-2 overflow-hidden rounded-md px-3 py-1.5 text-left text-xs"
       >
-        <ChevronRight
-          className={cn('icon-xs shrink-0 text-muted-foreground', expanded && 'rotate-90')}
-        />
-        {!hideLabel && <Terminal className="icon-xs text-muted-foreground shrink-0" />}
         {!hideLabel && (
           <span className="text-foreground shrink-0 font-mono font-medium">
             {t('tools.runCommand')}
@@ -80,13 +76,20 @@ export function BashCard({
             {command}
           </span>
         )}
-        {displayTime && (
-          <span className="text-muted-foreground text-2xs ml-auto shrink-0 tabular-nums">
-            {displayTime}
-          </span>
-        )}
-        {/* Open, the spinner sits beside "Waiting for output…" instead. */}
-        {running && !expanded && <Spinner data-testid="bash-card-running" size="xs" tone="muted" />}
+        <span className="ml-auto flex shrink-0 items-center gap-2">
+          {displayTime && (
+            <span className="text-muted-foreground text-2xs shrink-0 tabular-nums">
+              {displayTime}
+            </span>
+          )}
+          {/* Open, the spinner sits beside "Waiting for output…" instead. */}
+          {running && !expanded && (
+            <Spinner data-testid="bash-card-running" size="xs" tone="muted" />
+          )}
+          <ChevronRight
+            className={cn('icon-xs shrink-0 text-muted-foreground', expanded && 'rotate-90')}
+          />
+        </span>
       </button>
       {expanded && command && (
         <ToolContentArea viewportProps={{ className: 'max-h-[50vh] scroll-fade-none' }}>

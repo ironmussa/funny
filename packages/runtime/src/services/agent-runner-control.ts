@@ -1,5 +1,5 @@
 import type { ActiveAgentSnapshot } from '@funny/core/agents';
-import type { PermissionDecision } from '@funny/core/agents';
+import type { ApprovedCall, PermissionDecision } from '@funny/core/agents';
 import type { AgentModel, AgentProvider, PermissionMode } from '@funny/shared';
 import type { DomainError } from '@funny/shared/errors';
 import type { ResultAsync } from 'neverthrow';
@@ -20,7 +20,7 @@ type StartAgent = (
   skipMessageInsert?: boolean,
   effort?: string,
   steer?: boolean,
-  approvedTool?: string,
+  approvedCall?: ApprovedCall,
 ) => ResultAsync<void, DomainError>;
 
 export interface AgentRunnerControl {
@@ -45,6 +45,8 @@ export interface AgentRunnerControl {
     threadId: string,
     requestId: string,
   ) => { toolName: string; toolInput?: string } | undefined;
+  /** The approved call with the input the agent sent (`AgentStateTracker.wholeCall`). */
+  wholePermissionCall: (threadId: string, approved: ApprovedCall) => ApprovedCall;
   /** Stop a background task of the thread's live agent; false when it could not. */
   stopBackgroundTask: (threadId: string, taskId: string) => Promise<boolean>;
 }
@@ -110,6 +112,10 @@ export function getPendingPermission(
   requestId: string,
 ): { toolName: string; toolInput?: string } | undefined {
   return currentControl().getPendingPermission(threadId, requestId);
+}
+
+export function wholePermissionCall(threadId: string, approved: ApprovedCall): ApprovedCall {
+  return currentControl().wholePermissionCall(threadId, approved);
 }
 
 export function stopAgentBackgroundTask(threadId: string, taskId: string): Promise<boolean> {

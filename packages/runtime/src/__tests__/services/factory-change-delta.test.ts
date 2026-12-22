@@ -124,6 +124,18 @@ describe('change-delta', () => {
     });
   });
 
+  // The agent writes the checkout: a replace ref made git read the new commit
+  // as the approved one, and the member's approval followed any change.
+  test('a replace ref or a graft of the checkout does not hide a change', async () => {
+    const { work, a } = repos();
+    write(work, 'a.txt', 'one\ntwo\nthree\nfour\nunreviewed\n');
+    const b = commit(work, 'sneak');
+    git(work, 'push', '-q', 'origin', 'feature');
+    git(work, 'replace', b, git(work, 'commit-tree', `${a}^{tree}`, '-p', a, '-m', 'same'));
+
+    expect(await delta(work, a, b)).toMatchObject({ ancestor: true, lines: 1 });
+  });
+
   // What weave or a person does with two additions at the same place: both stay.
   test('a conflict settled by keeping both sides leaves the change the same', async () => {
     const { seed, work, a } = repos();

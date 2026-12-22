@@ -140,7 +140,7 @@ export function createThreadMessageService(deps: ThreadMessageServiceDeps) {
   /** The refusal the limits give, or null when the message fits. */
   const limitRefusal = (
     input: SendThreadMessageInput,
-    receiverId: string,
+    receiver: Pick<ThreadRow, 'id' | 'userId'>,
   ): ResultAsync<string | null, ThreadMessageError> => {
     if (input.chainDepth > THREAD_MESSAGE_MAX_CHAIN_DEPTH) {
       return okAsync(
@@ -150,7 +150,7 @@ export function createThreadMessageService(deps: ThreadMessageServiceDeps) {
     }
     const since = new Date(deps.now().getTime() - HOUR_MS).toISOString();
     return deps.store
-      .listHeld(receiverId)
+      .listHeld(receiver.userId, receiver.id)
       .andThen((held) => {
         if (held.length >= THREAD_MESSAGE_MAX_HELD) {
           return okAsync<string | null, ThreadMessageError>(
@@ -222,7 +222,7 @@ export function createThreadMessageService(deps: ThreadMessageServiceDeps) {
             if (!receiver || receiver.userId !== sender.userId) return errAsync(notFound());
             const why = receiverRefusal(receiver, sender.id);
             if (why) return errAsync(refused(why));
-            return limitRefusal(input, receiver.id).andThen((limit) =>
+            return limitRefusal(input, receiver).andThen((limit) =>
               limit ? errAsync(refused(limit)) : okAsync({ sender, receiver }),
             );
           })

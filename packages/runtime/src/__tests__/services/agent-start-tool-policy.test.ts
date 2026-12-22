@@ -226,6 +226,48 @@ describe("every start runs under the thread's tool policy", () => {
     expect(spawned().allowedTools).toEqual(['Read', 'Edit']);
   });
 
+  describe('a provider that applies no tool list', () => {
+    const startOn = (h: Harness, provider: string, denied?: string[]) =>
+      h.lifecycle.startAgent(
+        THREAD_ID,
+        'go',
+        '/tmp/repo',
+        'default',
+        'autoEdit',
+        undefined,
+        denied,
+        undefined,
+        provider,
+      );
+
+    test.each(['codex', 'gemini', 'deepagent', 'llm-api'])(
+      '%s does not start with a tool its owner denied',
+      async (provider) => {
+        const h = setup({ toolPolicy: stored({ id: 'default', disallowedTools: ['Bash'] }) });
+        const result = await startOn(h, provider);
+        expect(result.isErr() && result.error.message).toContain('denies Bash');
+        expect(edges.spawn).not.toHaveBeenCalled();
+      },
+    );
+
+    test("codex does not start with a creator's denied list, unless the thread is read-only", async () => {
+      const denied = ['Edit', 'Write', 'Bash', 'NotebookEdit'];
+      const writable = setup({ toolPolicy: stored({ id: 'default' }) });
+      expect((await startOn(writable, 'codex', denied)).isErr()).toBe(true);
+
+      resetEdges();
+      cleanupThreadActor(THREAD_ID);
+      const readOnly = setup({ toolPolicy: stored({ id: 'default' }), readOnly: 1 });
+      const started = await startOn(readOnly, 'codex', denied);
+      expect(started.isErr() ? started.error.message : null).toBeNull();
+    });
+
+    test('codex starts when nothing is denied', async () => {
+      const h = setup({ toolPolicy: stored({ id: 'default' }) });
+      expect((await startOn(h, 'codex')).isOk()).toBe(true);
+    });
+  });
+
   describe('an approval (approveToolCall)', () => {
     const approve = (h: Harness, tool: string) =>
       h.lifecycle.startAgent(
@@ -242,10 +284,10 @@ describe("every start runs under the thread's tool policy", () => {
         undefined,
         undefined,
         undefined,
-        tool,
+        { toolName: tool, toolInput: 'git push' },
       );
 
-    test("adds the approved tool on top of the thread's lists", async () => {
+    test("hands the approved call to the agent, and leaves the thread's lists alone", async () => {
       const h = setup({
         toolPolicy: stored({
           id: 'default',
@@ -254,8 +296,21 @@ describe("every start runs under the thread's tool policy", () => {
         }),
       });
       expect((await approve(h, 'Bash')).isOk()).toBe(true);
-      expect(spawned().allowedTools).toEqual(['Read', 'Bash']);
+      expect(spawned().allowedTools).toEqual(['Read']);
+      expect(spawned().approvedCall).toEqual({ toolName: 'Bash', toolInput: 'git push' });
       expect(spawned().disallowedTools).toEqual(['WebSearch']);
+    });
+
+    test('names the whole input when the card showed it cut short', async () => {
+      const h = setup({ toolPolicy: stored({ id: 'default' }) });
+      const whole = JSON.stringify({ file_path: '/x', content: 'y'.repeat(4000) });
+      h.state.pendingPermissionRequest.set(THREAD_ID, {
+        toolName: 'Write',
+        toolInput: whole,
+        toolUseId: 'tu-1',
+      });
+      expect((await approve(h, 'Write')).isOk()).toBe(true);
+      expect(spawned().approvedCall).toEqual({ toolName: 'Write', toolInput: whole });
     });
 
     test('cannot add a tool the policy refuses (an orchestrator and Bash)', async () => {
@@ -264,6 +319,21 @@ describe("every start runs under the thread's tool policy", () => {
       expect(spawned().allowedTools).not.toContain('Bash');
       expect(spawned().toolPolicy).toBe('orchestrator');
     });
+  });
+
+  test('Deep Agent starts only in the mode that approves everything', async () => {
+    for (const mode of ['plan', 'ask', 'confirmEdit'] as const) {
+      cleanupThreadActor(THREAD_ID);
+      const h = setup({ provider: 'deepagent', toolPolicy: stored({ id: 'default' }) });
+      const none = undefined;
+      const started = await h.lifecycle.startAgent(
+        ...([THREAD_ID, 'go', '/tmp/repo', 'sonnet', mode, none, none, none, 'deepagent'] as const),
+      );
+      expect(started._unsafeUnwrapErr().message).toContain(
+        'cannot be held to this permission mode',
+      );
+      expect(edges.spawn).not.toHaveBeenCalled();
+    }
   });
 
   describe('a policy that refuses tools starts only where funny can refuse the call', () => {

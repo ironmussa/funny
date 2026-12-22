@@ -154,7 +154,7 @@ mock.module('@funny/core/ports', () => ({
 
 import { internal, type DomainError } from '@funny/shared/errors';
 import { DEFAULT_MODEL } from '@funny/shared/models';
-import { ok, err, okAsync, errAsync } from 'neverthrow';
+import { ok, err, okAsync, errAsync, ResultAsync } from 'neverthrow';
 
 // Released on success; the create/send flows await it.
 mocks.releaseStagedUploads.mockImplementation(() => okAsync(undefined));
@@ -165,6 +165,7 @@ import { wsBroker } from '../../services/ws-broker.js';
 
 const baseProject = {
   id: 'p-1',
+  userId: 'u-1',
   name: 'My App',
   path: '/projects/my-app',
   defaultProvider: 'claude',
@@ -406,7 +407,7 @@ describe('createAndStartThread', () => {
       undefined,
       'claude',
       undefined,
-      undefined,
+      true, // skipMessageInsert: stored before the create answered
       undefined,
     );
   });
@@ -481,6 +482,23 @@ describe('createAndStartThread', () => {
       expect.objectContaining({ readOnly: 0 }),
     );
   });
+
+  test.each(['agent-spawn', 'automation', 'factory', 'api'])(
+    'a prompt that starts with ! from %s goes to the agent, never to a shell',
+    async (source) => {
+      const result = await createAndStartThread({
+        projectId: 'p-1',
+        userId: 'u-1',
+        mode: 'local',
+        prompt: '!printf "hello"',
+        source,
+      });
+      expect(result.isOk()).toBe(true);
+      expect(mocks.executeShellEscape).not.toHaveBeenCalled();
+      expect(mocks.tm.insertToolCall).not.toHaveBeenCalled();
+      expect(mocks.startAgent).toHaveBeenCalledTimes(1);
+    },
+  );
 
   test('executes initial ! commands locally without starting the agent', async () => {
     mocks.tm.insertMessage
@@ -601,6 +619,23 @@ describe('createAndStartThread', () => {
     );
   });
 
+  test('answers a scratch thread before its agent has started', async () => {
+    mocks.startAgent.mockReturnValueOnce(new ResultAsync(new Promise(() => {})));
+
+    const result = await createAndStartThread({
+      projectId: null,
+      userId: 'u-1',
+      mode: 'local',
+      prompt: 'Sketch',
+      isScratch: true,
+    });
+
+    expect(result.isOk()).toBe(true);
+    expect(mocks.tm.insertMessage).toHaveBeenCalledWith(
+      expect.objectContaining({ role: 'user', content: 'Sketch' }),
+    );
+  });
+
   test('creates scratch thread without project lookup and skips duplicate message insert', async () => {
     const result = await createAndStartThread({
       projectId: null,
@@ -639,26 +674,49 @@ describe('createAndStartThread', () => {
     );
   });
 
+  test('answers before the agent has started, with the message stored', async () => {
+    // A start that outlasts the server's 30 s tunnel (a rewind checkpoint on a
+    // slow disk) made an existing, running thread look like a failed create.
+    mocks.startAgent.mockReturnValueOnce(new ResultAsync(new Promise(() => {})));
+
+    const result = await createAndStartThread({
+      projectId: 'p-1',
+      userId: 'u-1',
+      mode: 'local',
+      prompt: 'Fix the bug',
+    });
+
+    expect(result.isOk()).toBe(true);
+    expect(mocks.tm.insertMessage).toHaveBeenCalledWith(
+      expect.objectContaining({
+        threadId: 'fixed-thread-id',
+        role: 'user',
+        content: 'Fix the bug',
+      }),
+    );
+    expect(mocks.startAgent.mock.lastCall?.[10]).toBe(true);
+  });
+
+  test('a failed start leaves the create answered; a start that throws fails the thread', async () => {
+    mocks.startAgent.mockImplementationOnce(() => {
+      throw new Error('spawn exploded');
+    });
+
+    const result = await createAndStartThread({
+      projectId: 'p-1',
+      userId: 'u-1',
+      mode: 'local',
+      prompt: 'Go',
+    });
+
+    expect(result.isOk()).toBe(true);
+    await waitFor(() =>
+      expect(mocks.tm.updateThread).toHaveBeenCalledWith('fixed-thread-id', { status: 'failed' }),
+    );
+  });
+
   describe('staged uploads', () => {
     const stagedId = '0b6f4a8e-3c2d-4e5f-9a1b-2c3d4e5f6a7b';
-
-    test('keeps staged files for a retry when the agent fails to start', async () => {
-      mocks.adoptStagedUploads.mockReturnValue(
-        okAsync([{ path: '.funny/uploads/fixed-thread-id/spec.pdf' }]),
-      );
-      mocks.startAgent.mockReturnValueOnce(errAsync(internal('spawn failed')));
-
-      const result = await createAndStartThread({
-        projectId: 'p-1',
-        userId: 'u-1',
-        mode: 'local',
-        prompt: 'Read it',
-        stagedUploads: [stagedId],
-      });
-
-      expect(result.isErr()).toBe(true);
-      expect(mocks.releaseStagedUploads).not.toHaveBeenCalled();
-    });
 
     test('adopts staged files into the local cwd before creating the thread', async () => {
       mocks.adoptStagedUploads.mockReturnValue(
@@ -1219,7 +1277,7 @@ describe('createAndStartThread', () => {
       undefined,
       'claude',
       undefined,
-      undefined,
+      true, // skipMessageInsert: stored before the create answered
       undefined,
     );
   });
@@ -1259,7 +1317,7 @@ describe('createAndStartThread', () => {
       undefined,
       'claude',
       undefined,
-      undefined,
+      true, // skipMessageInsert: stored before the create answered
       undefined,
     );
   });
@@ -1297,7 +1355,7 @@ describe('createAndStartThread', () => {
       undefined,
       'claude',
       undefined,
-      undefined,
+      true, // skipMessageInsert: stored before the create answered
       undefined,
     );
   });
@@ -1444,6 +1502,21 @@ describe('createAndStartThread', () => {
       expect(storedPolicy().id).toBe('orchestrator');
     });
 
+    test("an automation's limits are stored, so a later wake holds them too", async () => {
+      await create({ source: 'automation', disallowedTools: ['Edit', 'Bash'] });
+      const policy = storedPolicy();
+      expect(policy).toMatchObject({ id: 'default', limitedBy: 'automation' });
+      expect(policy.disallowedTools).toEqual(['Edit', 'Bash']);
+      expect(policy.allowedTools).toContain('Read');
+      expect(policy.allowedTools).not.toContain('Bash');
+    });
+
+    test('an automation-sourced thread without lists keeps the Default policy', async () => {
+      await create({ source: 'automation' });
+      expect(storedPolicy().limitedBy).toBeUndefined();
+      expect(storedPolicy().disallowedTools).toEqual([]);
+    });
+
     test('an unknown policy is refused and no thread row is written', async () => {
       const result = await create({ toolPolicy: 'admin' });
       expect(result.isErr()).toBe(true);
@@ -1484,6 +1557,30 @@ describe('createAndStartThread', () => {
       expect(result.error.statusCode).toBe(400);
       expect(result.error.message).toContain('launcher URL');
     }
+  });
+
+  test('a member who does not own the project launches without their GitHub token', async () => {
+    mocks.projects.getProject.mockResolvedValue({
+      ...baseProject,
+      userId: 'someone-else',
+      launcherUrl: 'http://launcher:8080',
+    });
+    mocks.launchContainer.mockResolvedValue(
+      ok({ containerUrl: 'http://container:3000', containerName: 'funny-t-fixed' }),
+    );
+    mocks.safeFetchUserUrl.mockResolvedValue({ ok: true, text: async () => '' });
+
+    const result = await createAndStartThread({
+      projectId: 'p-1',
+      userId: 'u-1',
+      mode: 'local',
+      runtime: 'remote',
+      prompt: 'Remote run',
+    });
+
+    expect(result.isOk()).toBe(true);
+    await new Promise((r) => setTimeout(r, 0));
+    expect(mocks.launchContainer.mock.calls.at(-1)?.[0].githubToken).toBeUndefined();
   });
 
   test('launches remote container and forwards prompt in background', async () => {

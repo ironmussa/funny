@@ -61,6 +61,8 @@ export interface DispatchInput {
   pipelineName: string;
   /** Values supplied to the YAML pipeline's declared `inputs` contract. */
   inputs?: PipelineInputs;
+  /** The definition that was checked for this run: another one on disk by now is refused. */
+  expectedDigest?: string;
 }
 
 /** A YAML pipeline's input values by name: what its context's `inputs` holds. */
@@ -81,6 +83,8 @@ export type PipelineInputDefinition = ParsedInputDef;
 export interface PipelineLoadResult<C> {
   definition: PipelineDefinition<C>;
   inputs?: Record<string, PipelineInputDefinition>;
+  /** Identifies the definition loaded (`DispatchInput.expectedDigest`). */
+  digest?: string;
 }
 
 export interface PipelineLoader<C> {
@@ -167,6 +171,10 @@ export class PipelineDispatcher<C> {
     });
     if (!loaded) {
       return { ok: false, error: { message: `pipeline "${pipelineName}" not found` } };
+    }
+
+    if (input.expectedDigest !== undefined && input.expectedDigest !== loaded.digest) {
+      return { ok: false, error: { message: `workflow "${pipelineName}" changed; run it again` } };
     }
 
     const resolvedInputs = resolvePipelineInputs({

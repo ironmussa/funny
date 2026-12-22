@@ -14,7 +14,7 @@ import {
   type FactoryRisk,
   type FactoryRunMetrics,
 } from '@funny/shared/contracts/factory';
-import type { FactoryStageNetworkPolicy } from '@funny/shared/contracts/factory-definition';
+import type { FactoryStageEnvironment } from '@funny/shared/contracts/factory-definition';
 import type { ActionResult, MemberRequest, SpawnAgentOpts } from '@funny/workflows/compiler';
 import { okAsync, type Result, type ResultAsync } from 'neverthrow';
 import { z } from 'zod';
@@ -175,11 +175,16 @@ export function stepAgentBody(options: ResolvedStepOptions): StepAgentBody {
 
 /** Following up on a run's thread, as the enabler. */
 export interface FactoryContinuation {
-  /** Send `content` with the step's agent options (provider, model, permission mode, …). */
+  /**
+   * Send `content` with the step's agent options (provider, model, permission
+   * mode, …). `environment` is what the step's stage allows it from now on;
+   * absent: the thread keeps what it has.
+   */
   followUp(
     threadId: string,
     content: string,
     options?: StepAgentBody,
+    environment?: FactoryStageEnvironment,
   ): Promise<Result<void, string>>;
   /** The thread's `completedAt` now (before a follow-up runs it again). */
   completedAt(threadId: string): Promise<string | null>;
@@ -217,8 +222,8 @@ export type FactoryLaunchBody = {
   holdAgent?: boolean;
   /** The agent may only read (`threads.read_only`). */
   readOnly?: boolean;
-  /** Outbound host allow-list enforced by the runner's OS sandbox (`stages.<step>.network`). */
-  networkPolicy?: FactoryStageNetworkPolicy;
+  /** The secrets and hosts its stage allows it (`threads.stage_environment`). */
+  stageEnvironment?: FactoryStageEnvironment;
   /** What a read-only agent reads besides its checkout (the issue's text). */
   roleInputs?: Record<string, string>;
   provider?: string;

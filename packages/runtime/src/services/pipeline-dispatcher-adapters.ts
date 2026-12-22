@@ -73,6 +73,7 @@ export class YamlPipelineLoader implements PipelineLoader<YamlPipelineContext> {
       ? {
           definition: found.definition,
           inputs: found.parsed.inputs,
+          digest: found.digest,
         }
       : null;
   }

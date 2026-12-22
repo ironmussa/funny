@@ -27,7 +27,9 @@ import { auth } from '../lib/auth.js';
 import { log } from '../lib/logger.js';
 import { authRequestPasswordsSchema, validatePasswordStrength } from '../lib/password-policy.js';
 import { authorizer } from '../lib/server-authorizer.js';
+import { hashToken, readStoredToken, storeToken } from '../lib/stored-token.js';
 import type { ServerEnv } from '../lib/types.js';
+import { isActiveAccount } from '../services/account-state.js';
 import { parseJsonBody } from '../validation/request.js';
 
 // ── Helpers ──────────────────────────────────────────────
@@ -42,7 +44,7 @@ async function validateToken(token: string) {
   const [link] = await db
     .select()
     .from(inviteLinks)
-    .where(and(eq(inviteLinks.token, token), eq(inviteLinks.revoked, '0')));
+    .where(and(eq(inviteLinks.tokenHash, hashToken(token)), eq(inviteLinks.revoked, '0')));
 
   if (!link) return { error: 'Invalid or expired invite link' as const, status: 404 as const };
 
@@ -59,7 +61,34 @@ async function validateToken(token: string) {
     };
   }
 
+  if (!(await creatorMayStillGrant(link))) {
+    audit({
+      action: 'invite.creator_lost_authority',
+      actorId: link.createdBy,
+      detail: 'Invite link refused: its creator can no longer grant its role',
+      meta: { linkId: link.id, orgId: link.organizationId, role: link.role },
+    });
+    return { error: 'Invalid or expired invite link' as const, status: 404 as const };
+  }
+
   return { link, useCount };
+}
+
+/**
+ * Whether the link's creator could still make it: their account is in use and
+ * they are an admin of the organization, with at least the role it grants. A
+ * member who was removed or demoted knows the links they made.
+ */
+async function creatorMayStillGrant(link: typeof inviteLinks.$inferSelect): Promise<boolean> {
+  if (!(await isActiveAccount(link.createdBy))) return false;
+  const role = await authorizer.effectiveRole(link.createdBy, 'org', link.organizationId);
+  return role !== null && roleAtLeast(role, 'admin') && mayGrant(role, link.role);
+}
+
+/** Whether a member with `role` may hand out a link that grants `linkRole`. */
+function mayGrant(role: Role, linkRole: string): boolean {
+  // SAFETY: invite_links.role is written only below, from INVITE_LINK_ROLES.
+  return roleAtLeast(role, orgRoleToRole(linkRole as OrgRole));
 }
 
 /**
@@ -425,7 +454,7 @@ inviteLinkRoutes.post('/', async (c) => {
 
   const role = body.role ?? 'member';
   // A link can never grant more than the creator holds.
-  if (!roleAtLeast(manager.role, orgRoleToRole(role))) {
+  if (!mayGrant(manager.role, role)) {
     return c.json({ error: `Cannot create an invite link with role "${role}"` }, 403);
   }
   const token = randomBytes(24).toString('base64url');
@@ -437,7 +466,7 @@ inviteLinkRoutes.post('/', async (c) => {
   const link = {
     id: nanoid(),
     organizationId: orgId,
-    token,
+    ...storeToken(token),
     role,
     createdBy: userId,
     expiresAt,
@@ -459,7 +488,7 @@ inviteLinkRoutes.post('/', async (c) => {
 
   return c.json({
     id: link.id,
-    token: link.token,
+    token,
     role: link.role,
     expiresAt: link.expiresAt,
     maxUses: parseNum(link.maxUses),
@@ -482,7 +511,8 @@ inviteLinkRoutes.get('/', async (c) => {
   return c.json(
     links.map((l) => ({
       id: l.id,
-      token: l.token,
+      // The token grants the link's role: only a member who may grant it sees it.
+      token: mayGrant(manager.role, l.role) ? readStoredToken(l) : null,
       role: l.role,
       expiresAt: l.expiresAt,
       maxUses: parseNum(l.maxUses),

@@ -79,8 +79,15 @@ const queryFlag = z
   .optional()
   .transform((value) => value === true || value === 'true');
 
+/** Most projects one `list` call covers with `projectIds`. */
+const LIST_PROJECT_IDS_MAX = 500;
+
 const listQuery = z.object({
   projectId: z.string().optional(),
+  /** Threads of any of these projects (a kanban column over several projects). */
+  projectIds: z.array(z.string().min(1)).min(1).max(LIST_PROJECT_IDS_MAX).optional(),
+  /** One kanban column: `archived` is the archived threads, whatever `includeArchived` says. */
+  stage: z.enum(THREAD_STAGE_VALUES).optional(),
   designId: z.string().optional(),
   includeArchived: queryFlag,
   isScratch: queryFlag,
@@ -141,14 +148,19 @@ export const threadCommentsQuery = z.object({
   offset: clampedInt(0, 0, Number.MAX_SAFE_INTEGER),
 });
 
+/** The longest text a thread search accepts: the database compares all of it with every message. */
+export const SEARCH_QUERY_MAX_LENGTH = 200;
+
+const searchText = z.string().max(SEARCH_QUERY_MAX_LENGTH).optional();
+
 const messageSearchQuery = z.object({
-  q: z.string().optional(),
+  q: searchText,
   limit: clampedInt(100, 1, 200),
   caseSensitive: queryFlag,
 });
 
 const contentSearchQuery = z.object({
-  q: z.string().optional(),
+  q: searchText,
   projectId: z.string().optional(),
   caseSensitive: queryFlag,
 });

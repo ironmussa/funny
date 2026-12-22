@@ -16,15 +16,11 @@ import { activities, user } from '../../db/schema.js';
 import { projectRole } from '../../lib/server-authorizer.js';
 import { decideProjectAccess } from '../../middleware/project-access.js';
 import { createServerActivities } from '../activities/server-activities.js';
-import {
-  loadThreadRow,
-  ownerToolAccess,
-  processFactoryEngine,
-  threadHasSteerShare,
-} from '../factory/engine/index.js';
+import { loadThreadRow, ownerToolAccess, processFactoryEngine } from '../factory/engine/index.js';
 import { createFactoryRunsRepository, createFindingsRepository } from '../factory/runs/index.js';
 import { createFactorySettingsService } from '../factory/settings/index.js';
 import { sandboxThreadOfRunner } from '../runner-scope.js';
+import { lineHasSteerShare } from '../thread-lineage.js';
 import {
   createAgentIssues,
   ISSUE_TOOL_WORDS,
@@ -153,7 +149,7 @@ export function agentIssues(): AgentIssues {
   const { recordServerActivity } = createServerActivities();
   live = createAgentIssues({
     loadThread: loadThreadRow,
-    hasSteerShare: threadHasSteerShare,
+    hasSteerShare: lineHasSteerShare,
     sandboxThreadOfRunner,
     access: (thread, writes, facts) => ownerToolAccess(thread, writes, facts, ISSUE_TOOL_WORDS),
     canSteer: async (userId, projectId) =>

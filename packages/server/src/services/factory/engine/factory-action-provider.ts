@@ -156,7 +156,7 @@ export function createFactoryActionProvider(input: FactoryProviderInput): Action
     signal,
     noteWait: noteMergeWait,
     waitChecks: async () => {
-      const result = await watchingMergeChecks(() => ci.waitCi(state.lastWaitCi));
+      const result = await watchingMergeChecks(() => ci.waitCi(state.lastWaitCi ?? {}));
       const verdict = result.metadata?.verdict;
       await count(countCiResult(state.metrics, result), {
         event: 'ci_round',
@@ -181,7 +181,8 @@ export function createFactoryActionProvider(input: FactoryProviderInput): Action
   const proof = createProofGate(core, caps, { lane });
   const approvals = createApprovalMoves(core, caps, { classifyHead });
   /**
-   * `to` merges only the base branch into `from` and settled nothing: what was
+   * `to` merges only the base branch into `from` and settled nothing (its
+   * caller checked that on the host, `lane.isBaseMergeOf`): what was
    * judged of `from` holds for `to`, its review, its proof, and a member's
    * approval to merge it although it is high risk. Without the approval, every
    * base merge of an approved commit would wait for a person again.
@@ -268,6 +269,10 @@ export function createFactoryActionProvider(input: FactoryProviderInput): Action
     count: (next, attributes) => count(next, attributes),
     decided: (decision) => record.gates.decided({ gate: 'integrate', ...decision }),
     carry: (from, to) => carryChecks(from, to),
+    mergeOnHost: async (from, to) => {
+      if (await lane.isBaseMergeOf(from, to)) return 'clean';
+      return (await lane.mergesBaseInto(from, to)) ? 'base-merge' : 'other';
+    },
     toImplementer: () => holds.mergeRoundToImplementer(),
   });
   const approvalGates = createApprovalGateHandler(core, {
@@ -315,7 +320,13 @@ export function createFactoryActionProvider(input: FactoryProviderInput): Action
       return stuck ? { ok: false, error: stuck, metadata: { outcome: 'blocker-gone' } } : result;
     },
 
-    merge: async (opts) => (scope.issueNumber === null ? needsIssue('merge') : provedMerge(opts)),
+    async merge(opts) {
+      if (scope.issueNumber === null) return needsIssue('merge');
+      // A run resumed at its merge had its `wait_ci` in another process: the
+      // lane's own wait is held to the flow's checks too.
+      state.lastWaitCi ??= opts.waitCi ?? null;
+      return provedMerge(opts);
+    },
 
     regressionProof: async (opts) =>
       scope.issueNumber === null ? needsIssue('regression_proof') : proof.runRegressionProof(opts),

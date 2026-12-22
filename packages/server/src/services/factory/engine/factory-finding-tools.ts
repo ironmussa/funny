@@ -19,9 +19,6 @@ import { errAsync, okAsync, ResultAsync } from 'neverthrow';
 
 import { audit } from '../../../lib/audit.js';
 import { log } from '../../../lib/logger.js';
-import { projectRole } from '../../../lib/server-authorizer.js';
-import { decideProjectAccess } from '../../../middleware/project-access.js';
-import { sandboxThreadOfRunner } from '../../runner-scope.js';
 import {
   createFactoryRunsRepository,
   createFindingsRepository,
@@ -33,8 +30,7 @@ import {
 import { createFactorySettingsService } from '../settings/index.js';
 import {
   factoryToolAccess,
-  loadThreadRow,
-  threadHasSteerShare,
+  liveThreadFacts,
   type FactoryToolRequest,
   type ToolThread,
 } from './factory-agent-tools.js';
@@ -272,11 +268,7 @@ export function liveFindingTools(): FindingTools {
   if (live) return live;
   const settings = createFactorySettingsService();
   live = createFindingTools({
-    loadThread: loadThreadRow,
-    hasSteerShare: threadHasSteerShare,
-    sandboxThreadOfRunner,
-    canSteer: async (userId, projectId) =>
-      (await decideProjectAccess(projectRole, 'steer', projectId, userId)) === null,
+    ...liveThreadFacts,
     factoryId: (userId, projectId) => settings.factoryId(userId, projectId),
     runs: createFactoryRunsRepository(),
     findings: createFindingsRepository(),

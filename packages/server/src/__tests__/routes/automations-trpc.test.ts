@@ -16,7 +16,13 @@ import { csrf } from 'hono/csrf';
 
 import type { ServerEnv } from '../../lib/types.js';
 import { createTestApp, type TestApp } from '../helpers/test-app.js';
-import { seedAutomation, seedAutomationRun, seedProject, seedThread } from '../helpers/test-db.js';
+import {
+  seedAutomation,
+  seedAutomationRun,
+  seedProject,
+  seedProjectMember,
+  seedThread,
+} from '../helpers/test-db.js';
 
 const headersFor = (userId: string) => ({
   'X-Test-User-Id': userId,
@@ -58,6 +64,17 @@ describe('automations tRPC procedures', () => {
     t.cleanup();
     seedProject(t.db, { id: 'p1', userId: 'user-1', path: '/tmp/p1' });
     seedProject(t.db, { id: 'p2', userId: 'user-2', path: '/tmp/p2' });
+  });
+
+  describe('a provider funny cannot hold to read-only', () => {
+    const body = { projectId: 'p1', name: 'n', prompt: 'p', schedule: '0 9 * * *' };
+
+    test('is refused on create, naming the ones that work', async () => {
+      const res = await mutate('user-1', 'create', { ...body, provider: 'gemini' });
+      expect(res.status).toBe(400);
+      expect(JSON.stringify(res.body)).toContain('claude, pi, codex');
+      expect((await mutate('user-1', 'create', { ...body, provider: 'codex' })).status).toBe(200);
+    });
   });
 
   describe('mount', () => {
@@ -138,6 +155,18 @@ describe('automations tRPC procedures', () => {
       });
       expect(res.status).toBe(404);
       expect(res.body.error.message).toBe('Project not found');
+    });
+
+    test('a viewer of the project can neither create an automation there nor move one to it', async () => {
+      seedProjectMember(t.db, { projectId: 'p2', userId: 'user-1', role: 'viewer' });
+      seedAutomation(t.db, { id: 'a1', projectId: 'p1', userId: 'user-1' });
+      const input = { projectId: 'p2', name: 'n', prompt: 'p', schedule: '0 * * * *' };
+      expect((await mutate('user-1', 'create', input)).status).toBe(403);
+      const move = { id: 'a1', data: { projectId: 'p2' } };
+      expect((await mutate('user-1', 'update', move)).status).toBe(403);
+
+      t.db.update(t.schema.projectMembers).set({ role: 'member' }).run();
+      expect((await mutate('user-1', 'update', move)).status).toBe(200);
     });
   });
 

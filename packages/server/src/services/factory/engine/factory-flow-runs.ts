@@ -53,6 +53,7 @@ import {
   flowReadsOf,
   loadFactoryFlow,
   type FactoryFlowContext,
+  type ProjectAgentDefaults,
 } from '../flow/index.js';
 import type { UpdateRunInput } from '../runs/index.js';
 import { projectAgentDefaults, type WatchedFactory } from '../settings/index.js';
@@ -84,6 +85,7 @@ import {
   type FactoryRunStart,
   type FlowTrace,
 } from './factory-flow-runs-support.js';
+import { loadStageEnvironments } from './factory-stage-environment.js';
 import { createThreadWaits, ROLE_QUIET_ANSWER_MS } from './factory-thread-waits.js';
 
 export {
@@ -174,6 +176,19 @@ export function createFactoryFlowRuns(deps: FactoryFlowRunsDeps) {
     waitRoleThread,
   };
 
+  /** The flow the run executes, and what its stages allow their agents. */
+  async function loadPlan(job: FactoryRunJob, project: ProjectAgentDefaults | undefined) {
+    const flow = await loadFlow(job, {
+      project,
+      overrides: job.factory.stepOverrides,
+      batch: job.factory.batch,
+      dependencies: job.factory.dependencies,
+    });
+    if (flow.isErr()) return err(flow.error);
+    const stages = await loadStageEnvironments(deps.github, job);
+    return stages.map((value) => ({ flow: flow.value, stages: value }));
+  }
+
   async function execute(
     job: FactoryRunJob,
     controller: AbortController,
@@ -181,18 +196,14 @@ export function createFactoryFlowRuns(deps: FactoryFlowRunsDeps) {
   ): Promise<FactoryRunStart> {
     await recordIssueTitle(job);
     const projectDefaults = await projectAgentDefaults(job.factory.projectId);
-    const flow = await loadFlow(job, {
-      project: projectDefaults,
-      overrides: job.factory.stepOverrides,
-      batch: job.factory.batch,
-      dependencies: job.factory.dependencies,
-    });
-    if (flow.isErr()) {
-      await flowUnavailable(job, flow.error);
+    const loaded = await loadPlan(job, projectDefaults);
+    if (loaded.isErr()) {
+      await flowUnavailable(job, loaded.error);
       return 'not-started';
     }
-    logFlowWarnings(job, flow.value);
-    if (await refusedWithoutIssue(job, flow.value)) return 'not-started';
+    const { flow, stages } = loaded.value;
+    logFlowWarnings(job, flow);
+    if (await refusedWithoutIssue(job, flow)) return 'not-started';
     priorities.set(job.run.id, admissionPriority(job.run));
     mergeOrder.set(job.run.id, { blocker: await blocksOthers(deps, job) });
     stageLimits.set(job.factory.id, job.factory.stageLimits);
@@ -222,13 +233,13 @@ export function createFactoryFlowRuns(deps: FactoryFlowRunsDeps) {
     // applied), so the board knows whether a high-risk head waits for an
     // approval (openspec factory-run-waits).
     await record({
-      flowSteps: flow.value.pipeline.nodes.map((node) => node.name),
+      flowSteps: flow.pipeline.nodes.map((node) => node.name),
       autoMerge: job.factory.autoMerge,
     });
     // Where the flow came from: written when the run first starts and on a
     // retry (it runs the flow as read now); a resumed run keeps what it had.
     if (job.run.flowSource === null || wasReopened(job)) {
-      await record(flowOriginFields(flow.value, job.factory.definitionCommit ?? null));
+      await record(flowOriginFields(flow, job.factory.definitionCommit ?? null));
     }
     // What each agent step ran with, after the steps an earlier attempt recorded.
     const stepOptions = [...job.run.stepOptions];
@@ -249,7 +260,8 @@ export function createFactoryFlowRuns(deps: FactoryFlowRunsDeps) {
       job,
       scope,
       controller,
-      flow: flow.value,
+      flow,
+      stages,
       projectDefaults,
       stepOptions,
       roleThreads: [...job.run.roleThreads],
@@ -276,7 +288,7 @@ export function createFactoryFlowRuns(deps: FactoryFlowRunsDeps) {
       }),
       outputs: {},
     };
-    const result = await runPipeline(flow.value.pipeline, context, {
+    const result = await runPipeline(flow.pipeline, context, {
       signal: controller.signal,
       runId: job.run.id,
       gate,

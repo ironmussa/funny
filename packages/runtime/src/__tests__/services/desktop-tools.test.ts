@@ -40,6 +40,11 @@ mock.module('../../services/ws-broker.js', () => ({ wsBroker: { emitToUser } }))
 
 import { stopAgentMcpHttp } from '../../services/agent-mcp-http.js';
 import { withDesktopMcpServer } from '../../services/agent-startup/agent-profile.js';
+import { binaryPlistString } from '../../services/desktop-automation/binary-plist.js';
+import {
+  installedApps,
+  parseDesktopEntry,
+} from '../../services/desktop-automation/desktop-apps.js';
 import {
   bundledBinary,
   envelopeError,
@@ -50,6 +55,7 @@ import {
 import {
   ambiguousShotError,
   desktopAct,
+  desktopLaunch,
   desktopSnapshot,
   desktopThreadsOf,
   releaseDesktopThread,
@@ -287,6 +293,89 @@ esac
       expect(emitToUser.mock.calls[0][0]).toBe('u1');
     },
   );
+
+  describe.skipIf(process.platform !== 'linux')('desktop_launch', () => {
+    const dataHome = process.env.XDG_DATA_HOME;
+    const entry = (name: string, exec: string, extra = '') =>
+      `[Desktop Entry]\nType=Application\nName=${name}\nExec=${exec}\n${extra}`;
+    let apps: string;
+
+    beforeAll(() => {
+      process.env.XDG_DATA_HOME = join(dir, 'data');
+      apps = join(dir, 'data', 'applications');
+      mkdirSync(apps, { recursive: true });
+      writeFileSync(join(apps, 'org.test.Calc.desktop'), entry('Test Calc', 'test-calc %U'));
+      writeFileSync(join(apps, 'test-term.desktop'), entry('Test Term', '/usr/bin/xterm'));
+      writeFileSync(join(apps, 'test-top.desktop'), entry('Test Top', 'top', 'Terminal=true\n'));
+    });
+
+    afterAll(() => {
+      if (dataHome === undefined) delete process.env.XDG_DATA_HOME;
+      else process.env.XDG_DATA_HOME = dataHome;
+    });
+
+    test.skipIf(cannotRunScriptFixture)('opens an installed app by its name', async () => {
+      const result = await desktopLaunch(ctx, { app: 'test calc', args: ['--new-window'] });
+      expect(result.isOk()).toBe(true);
+      expect(readFileSync(callLog, 'utf8')).toContain(
+        `launch ${join(apps, 'org.test.Calc.desktop')} --arg=--new-window`,
+      );
+    });
+
+    test.each([
+      ['a bare command', 'bash', ['-c', 'id']],
+      ['a path', '/bin/sh', []],
+      ['a terminal', 'Test Term', []],
+      ['an app that runs in a terminal', 'Test Top', []],
+      ['an argument the app would act on', 'Test Calc', ['--exec=id']],
+    ])('refuses %s without calling the CLI', async (_what, app, args) => {
+      const result = await desktopLaunch(ctx, { app, args });
+      expect(result._unsafeUnwrapErr().code).toBe('invalid-arguments');
+      expect(readFileSync(callLog, 'utf8')).toBe('');
+    });
+
+    test('finds an app by the name in the language of the desktop', () => {
+      const app = parseDesktopEntry(
+        '/a/files.desktop',
+        entry('Files', 'nautilus', 'Name[es]=Archivos\n[Desktop Action new]\nName[es]=Ventana\n'),
+      );
+      expect(app?.names).toEqual(['files.desktop', 'files', 'Files', 'Archivos']);
+    });
+
+    test('finds Flatpak apps without the variable a desktop session sets', () => {
+      const saved = process.env.XDG_DATA_DIRS;
+      const exported = join(dir, '.local/share/flatpak/exports/share/applications');
+      mkdirSync(exported, { recursive: true });
+      writeFileSync(join(exported, 'org.test.Flat.desktop'), entry('Test Flat', 'flatpak run x'));
+      process.env.XDG_DATA_DIRS = '/usr/share';
+      try {
+        const found = installedApps('linux', dir).some((app) => app.names.includes('Test Flat'));
+        expect(found).toBe(true);
+      } finally {
+        if (saved === undefined) delete process.env.XDG_DATA_DIRS;
+        else process.env.XDG_DATA_DIRS = saved;
+      }
+    });
+
+    test('an app that is a script is an app; a bare interpreter is not', () => {
+      const runs = (exec: string) =>
+        parseDesktopEntry('/a/x.desktop', entry('X', exec))?.runsCommands;
+      expect(runs('python3 /usr/share/x/main.py')).toBe(false);
+      expect(runs('env FOO=1 python3 %F')).toBe(true);
+    });
+  });
+
+  test('reads the bundle id of a binary Info.plist', () => {
+    // Written with Python's plistlib (FMT_BINARY).
+    const plist = Buffer.from(
+      'YnBsaXN0MDDTAQIDBAUGXxASQ0ZCdW5kbGVJZGVudGlmaWVyXENGQnVuZGxlTmFtZVFOXxAcY29tLmV4YW1wbGUuZWRpdG9yLmxvbmcubmFtZWMA3ABuAO8QAwgPJDEzUlkAAAAAAAABAQAAAAAAAAAHAAAAAAAAAAAAAAAAAAAAWw==',
+      'base64',
+    );
+    expect(binaryPlistString(plist, 'CFBundleIdentifier')).toBe('com.example.editor.long.name');
+    expect(binaryPlistString(plist, 'CFBundleName')).toBe('Ünï');
+    expect(binaryPlistString(plist, 'N')).toBeNull();
+    expect(binaryPlistString(plist.subarray(0, 60), 'CFBundleName')).toBeNull();
+  });
 
   test('a ref not from the latest snapshot is stale, without calling the CLI', async () => {
     await desktopSnapshot(ctx, { app: 'calc' });

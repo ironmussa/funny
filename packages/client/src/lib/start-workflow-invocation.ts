@@ -1,7 +1,6 @@
 import type { TFunction } from 'i18next';
 
-import { toast } from '@/components/ui/toast';
-import { api } from '@/lib/api';
+import { runWorkflowOnThread } from '@/lib/run-workflow';
 import type { FileRef, SymbolRef } from '@/lib/thread-payload';
 import { buildWorkflowRunBody, type WorkflowInvocation } from '@/lib/workflow-invocation';
 
@@ -10,19 +9,11 @@ import { buildWorkflowRunBody, type WorkflowInvocation } from '@/lib/workflow-in
  * Answers whether the workflow started.
  */
 export async function startWorkflowInvocation(
-  threadId: string,
+  thread: { id: string; projectId: string },
   invocation: WorkflowInvocation,
   refs: { fileReferences?: FileRef[]; symbolReferences?: SymbolRef[] },
   t: TFunction,
 ): Promise<boolean> {
-  const result = await api.runWorkflow(invocation.workflowName, {
-    threadId,
-    ...buildWorkflowRunBody(invocation, refs),
-  });
-  if (result.isErr()) {
-    toast.error(result.error.message);
-    return false;
-  }
-  toast.success(t('workflows.started', { defaultValue: 'Workflow started' }));
-  return true;
+  const body = buildWorkflowRunBody(invocation, refs);
+  return (await runWorkflowOnThread(thread, invocation.workflowName, body, t)) !== null;
 }

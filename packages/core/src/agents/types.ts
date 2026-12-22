@@ -218,6 +218,12 @@ export type CLIMessage =
   | CLIBackgroundTaskEndedMessage
   | CLIActivityMessage;
 
+/** The call an approval names: a tool and its input, as saved rules read them. */
+export interface ApprovedCall {
+  toolName: string;
+  toolInput?: string;
+}
+
 // ── Process Options ────────────────────────────────────────────────
 
 export interface ClaudeProcessOptions {
@@ -226,6 +232,13 @@ export interface ClaudeProcessOptions {
   model?: string;
   allowedTools?: string[];
   disallowedTools?: string[];
+  /** Standard tools the owner set to Ask: `confirmEdit` and `ask` ask before each call. */
+  askTools?: string[];
+  /**
+   * The call the user just approved for this start, when the approval had to
+   * restart the agent: it runs once without asking, and no other call does.
+   */
+  approvedCall?: ApprovedCall;
   /**
    * The thread's tool policy (openspec `agent-tool-policy`). The pre-tool hook
    * refuses what it refuses before any saved rule or permission mode, for the

@@ -1,6 +1,6 @@
 import { threadBrowserSessionId } from '@funny/shared';
 import type { JsonObject, JsonValue } from '@funny/shared/json';
-import { CircleAlert, ChevronRight, Globe, Plug } from 'lucide-react';
+import { CircleAlert, ChevronRight, Globe } from 'lucide-react';
 import { useMemo, useState, type ReactNode } from 'react';
 import { useTranslation } from 'react-i18next';
 
@@ -220,10 +220,12 @@ function McpToolCardMeta({
   isError,
   durationMs,
   displayTime,
+  expanded,
 }: {
   isError: boolean;
   durationMs: number | null;
   displayTime: string | null;
+  expanded: boolean;
 }) {
   const { t } = useTranslation();
   return (
@@ -243,6 +245,9 @@ function McpToolCardMeta({
       {displayTime && (
         <span className="text-muted-foreground text-2xs tabular-nums">{displayTime}</span>
       )}
+      <ChevronRight
+        className={cn('icon-xs shrink-0 text-muted-foreground', expanded && 'rotate-90')}
+      />
     </span>
   );
 }
@@ -297,20 +302,19 @@ function McpToolCardHeader({
         data-testid="mcp-tool-card-toggle"
       />
       <div className="pointer-events-none relative z-10 flex w-full items-center gap-2 overflow-hidden px-3 py-1.5 text-left text-xs">
-        <ChevronRight
-          className={cn('icon-xs shrink-0 text-muted-foreground', expanded && 'rotate-90')}
-        />
         {!hideLabel && (
-          <>
-            <Plug className="icon-xs text-muted-foreground shrink-0" />
-            <span className="text-foreground shrink-0 font-mono font-medium">{label}</span>
-          </>
+          <span className="text-foreground shrink-0 font-mono font-medium">{label}</span>
         )}
         {summaryText && (
           <span className="text-muted-foreground min-w-0 truncate">{summaryText}</span>
         )}
         {action}
-        <McpToolCardMeta isError={isError} durationMs={durationMs} displayTime={displayTime} />
+        <McpToolCardMeta
+          isError={isError}
+          durationMs={durationMs}
+          displayTime={displayTime}
+          expanded={expanded}
+        />
       </div>
       {preview && <McpToolCardPreview preview={preview} isError={isError} />}
     </div>

@@ -37,10 +37,12 @@ import {
   projects,
   runnerPolicyVersion,
   runners,
+  user,
   userProfiles,
 } from '../db/schema.js';
 import { decrypt, encrypt } from '../lib/crypto.js';
 import { log } from '../lib/logger.js';
+import { isBanActive, type BanColumns } from './account-state.js';
 
 export type RunnerRole = 'general' | 'dedicated' | 'sandbox';
 
@@ -100,7 +102,12 @@ interface CacheEntry<T> {
   version: number;
 }
 
-const runnerCache = new Map<string, CacheEntry<RunnerScopeRecord | null>>();
+interface CachedRunner {
+  record: RunnerScopeRecord;
+  ownerBan: BanColumns;
+}
+
+const runnerCache = new Map<string, CacheEntry<CachedRunner | null>>();
 const policyCache = new Map<string, CacheEntry<ProjectRunnerPolicy | null>>();
 const sandboxByThreadCache = new Map<string, CacheEntry<string | null>>();
 /** Threads `sandboxByThreadCache` keeps at most; full, it starts over (like data-scope's). */
@@ -262,14 +269,28 @@ export function onRunnersDeleted(listener: RunnersDeletedListener): () => void {
   return () => deletedListeners.delete(listener);
 }
 
-export async function runnersDeleted(runnerIds: string[]): Promise<void> {
+const suspendedListeners = new Set<RunnersDeletedListener>();
+
+/**
+ * Subscribe to runners losing their access while their row stays (the owner's
+ * account was banned). Returns unsubscribe.
+ */
+export function onRunnersSuspended(listener: RunnersDeletedListener): () => void {
+  suspendedListeners.add(listener);
+  return () => suspendedListeners.delete(listener);
+}
+
+async function notifyRunnersEnded(
+  runnerIds: string[],
+  toNotify: ReadonlySet<RunnersDeletedListener>,
+): Promise<void> {
   if (runnerIds.length === 0) return;
   for (const runnerId of runnerIds) clearLocal({ runnerId });
-  for (const listener of deletedListeners) {
+  for (const listener of toNotify) {
     try {
       listener(runnerIds);
     } catch (e) {
-      log.warn('Runner deletion listener failed', {
+      log.warn('Runner end-of-access listener failed', {
         namespace: 'runner-scope',
         error: errorMessage(e),
       });
@@ -277,6 +298,15 @@ export async function runnersDeleted(runnerIds: string[]): Promise<void> {
   }
   sandboxByThreadCache.clear();
   await invalidateRunnerScope({});
+}
+
+export async function runnersDeleted(runnerIds: string[]): Promise<void> {
+  await notifyRunnersEnded(runnerIds, deletedListeners);
+}
+
+/** Record that the owner of these runners was banned: they have no scope while the ban holds. */
+export async function runnersSuspended(runnerIds: string[]): Promise<void> {
+  await notifyRunnersEnded(runnerIds, suspendedListeners);
 }
 
 /** Test helper. */
@@ -302,7 +332,18 @@ function parseRunnerRole(role: string): RunnerRole {
   return role === 'dedicated' || role === 'sandbox' ? role : 'general';
 }
 
+/**
+ * A runner's scope record; null when its row is gone or its owner is banned
+ * (an open stream on another instance outlives the ban, so it must have no
+ * scope here either). The ban is evaluated on each read, so one with an expiry
+ * ends on time whatever the cache holds.
+ */
 async function getRunnerScopeRecord(runnerId: string): Promise<RunnerScopeRecord | null> {
+  const row = await readRunnerRow(runnerId);
+  return row && !isBanActive(row.ownerBan) ? row.record : null;
+}
+
+async function readRunnerRow(runnerId: string): Promise<CachedRunner | null> {
   const version = await syncRunnerPolicyVersion();
   const cached = runnerCache.get(runnerId);
   if (fresh(cached)) return cached.value;
@@ -312,15 +353,21 @@ async function getRunnerScopeRecord(runnerId: string): Promise<RunnerScopeRecord
       userId: runners.userId,
       role: runners.role,
       threadId: runners.threadId,
+      banned: user.banned,
+      banExpires: user.banExpires,
     })
     .from(runners)
+    .leftJoin(user, eq(user.id, runners.userId))
     .where(eq(runners.id, runnerId));
-  const value: RunnerScopeRecord | null = row
+  const value: CachedRunner | null = row
     ? {
-        id: row.id,
-        userId: row.userId,
-        role: parseRunnerRole(row.role),
-        threadId: row.role === 'sandbox' ? row.threadId : null,
+        record: {
+          id: row.id,
+          userId: row.userId,
+          role: parseRunnerRole(row.role),
+          threadId: row.role === 'sandbox' ? row.threadId : null,
+        },
+        ownerBan: { banned: row.banned, banExpires: row.banExpires },
       }
     : null;
   runnerCache.set(runnerId, { value, at: Date.now(), version });
@@ -366,7 +413,7 @@ export async function canRunnerAccessProject(runnerId: string, projectId: string
   return evaluateRunnerAccess(runner, policy);
 }
 
-/** Whether `runnerId` still has a row (it is not deleted). */
+/** Whether `runnerId` still has a row (it is not deleted) and its owner is not banned. */
 export async function runnerIsRegistered(runnerId: string): Promise<boolean> {
   return (await getRunnerScopeRecord(runnerId)) !== null;
 }
@@ -628,9 +675,11 @@ async function soleDedicatedProject(runnerId: string): Promise<string | null> {
 }
 
 /**
- * GitHub token for a git operation: the project's own token when it has one
- * (and `runnerId` may access the project), otherwise `null` so the caller
- * falls back to the user's personal token.
+ * GitHub token for a git operation: the project's own token when it has one,
+ * `runnerId` may access the project and belongs to the project's OWNER. The
+ * token is the owner's credential (only they set it), so a collaborator of any
+ * role gets `null` and the caller falls back to that user's personal token,
+ * the same rule as `github-app/access-cap-token.ts`.
  */
 export async function resolveProjectGithubToken(
   runnerId: string,
@@ -638,6 +687,11 @@ export async function resolveProjectGithubToken(
 ): Promise<string | null> {
   const pid = projectId || (await soleDedicatedProject(runnerId));
   if (!pid || !(await canRunnerAccessProject(runnerId, pid))) return null;
+  const [runner, policy] = await Promise.all([
+    getRunnerScopeRecord(runnerId),
+    getProjectRunnerPolicy(pid),
+  ]);
+  if (!runner?.userId || runner.userId !== policy?.ownerId) return null;
   const ciphertext = await getProjectGithubTokenCiphertext(pid);
   return ciphertext ? decrypt(ciphertext) : null;
 }

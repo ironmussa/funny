@@ -6,6 +6,7 @@ import {
   createSandboxReconciler,
   reconcileAction,
   STALE_IN_FLIGHT_MS,
+  VERIFY_RUNNING_MS,
   type ReconcileCandidate,
 } from '../../../services/thread-sandboxes/sandbox-reconciler.js';
 
@@ -61,9 +62,12 @@ describe('reconcileAction', () => {
     expect(reconcileAction(row({ threadExists: false, updatedAt: fresh }), clock)).toBeNull();
   });
 
-  test('running and stopped sandboxes are never touched', () => {
+  test('a stopped sandbox is never touched, a running one checked once it is quiet', () => {
     expect(reconcileAction(row({ state: 'running', updatedAt: before }), clock)).toBeNull();
     expect(reconcileAction(row({ state: 'stopped', updatedAt: before }), clock)).toBeNull();
+    const later = { nowMs: NOW + VERIFY_RUNNING_MS, bootedAtMs: BOOT };
+    expect(reconcileAction(row({ state: 'running' }), later)).toBe('verify');
+    expect(reconcileAction(row({ state: 'stopped' }), later)).toBeNull();
   });
 });
 
@@ -98,11 +102,42 @@ describe('sandbox reconciler', () => {
           ran.push(`destroy:${threadId}`);
           return okAsync(undefined);
         },
+        verify: () => okAsync('running'),
       },
     });
     const report = await reconciler.reconcile();
     expect(ran.sort()).toEqual(['abandon:setup', 'destroy:gone', 'recover:wake', 'release:dead']);
-    expect(report).toEqual({ done: { destroy: 1, abandon: 1, recover: 1, release: 0 }, failed: 1 });
+    expect(report).toEqual({
+      done: { destroy: 1, abandon: 1, recover: 1, release: 0, verify: 0 },
+      failed: 1,
+    });
+  });
+
+  test('a quiet running sandbox is compared with its provider once per window, not every pass', async () => {
+    let nowMs = NOW + VERIFY_RUNNING_MS;
+    let checks = 0;
+    const reconciler = createSandboxReconciler({
+      bootedAtMs: BOOT,
+      now: () => nowMs,
+      listCandidates: () => okAsync([row({ state: 'running' })]),
+      control: {
+        abandon: () => okAsync(true),
+        recover: () => okAsync('stopped'),
+        release: () => okAsync(true),
+        destroy: () => okAsync(undefined),
+        verify: () => {
+          checks += 1;
+          return okAsync('running');
+        },
+      },
+    });
+    await reconciler.reconcile();
+    nowMs += 60_000;
+    await reconciler.reconcile();
+    expect(checks).toBe(1);
+    nowMs += VERIFY_RUNNING_MS;
+    await reconciler.reconcile();
+    expect(checks).toBe(2);
   });
 
   test('a listing failure is a no-op pass', async () => {
@@ -114,6 +149,7 @@ describe('sandbox reconciler', () => {
         recover: () => okAsync('stopped'),
         release: () => okAsync(true),
         destroy: () => okAsync(undefined),
+        verify: () => okAsync('running'),
       },
     });
     expect((await reconciler.reconcile()).failed).toBe(0);

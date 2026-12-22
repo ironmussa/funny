@@ -7,9 +7,8 @@
  * Shared project-access gate for per-(project, user) settings services
  * (project-sandbox-settings, issue-factory). It decides through the same
  * role resolver and capability lattice as the REST `requireProjectAccess`
- * guard and the tRPC `projectProcedure` (`decideProjectAccess`), so a viewer
- * row in `project_members` (written by `setMemberLocalPath`) or an org share
- * grants only what the viewer role allows: no role → not found, a role
+ * guard and the tRPC `projectProcedure` (`decideProjectAccess`), so an
+ * org share grants only what the viewer role allows: no role → not found, a role
  * without the capability → forbidden.
  */
 import type { Capability } from '@funny/shared/auth/roles';

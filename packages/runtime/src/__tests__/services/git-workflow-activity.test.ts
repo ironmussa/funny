@@ -22,7 +22,9 @@ mock.module('../../services/ws-broker.js', () => ({ wsBroker: { emitToUser: vi.f
 mock.module('../../services/pipeline-manager.js', () => ({
   getPipelineForProject: async () => null,
 }));
-mock.module('../../services/project-hooks-service.js', () => ({ listHooks: () => [] }));
+mock.module('../../services/commit-hooks.js', () => ({
+  planCommitHooks: async () => ({ commands: [], replacesGitHook: false, needsReview: false }),
+}));
 mock.module('../../services/workflow-event-helpers.js', () => ({ emitWorkflowEvent: vi.fn() }));
 mock.module('../../services/remote-data-channel.js', () => ({
   sendRemoteData: mocks.sendRemoteData,
@@ -47,6 +49,7 @@ function run(action: 'push' | 'create-pr', contextId: string) {
     projectId: 'p1',
     userId: 'u1',
     cwd: '/tmp',
+    projectRoot: '/tmp',
     action,
   });
 }

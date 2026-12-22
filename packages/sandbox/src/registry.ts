@@ -10,7 +10,7 @@
  */
 
 import { err, ok, type Result } from 'neverthrow';
-import type { z } from 'zod';
+import { z } from 'zod';
 
 import type { SandboxCapabilities, SandboxProvider } from './contract.js';
 
@@ -39,6 +39,12 @@ export interface SandboxProviderRegistry {
   }): Result<SandboxProvider, SandboxRegistryError>;
 }
 
+/** Connections could be saved with the provider's address once; the server calls only its own. */
+const savedAddressSchema = z.object({ apiBaseUrl: z.string() });
+
+const OWN_ADDRESS_REFUSED =
+  "This connection was saved with its own server address (apiBaseUrl), which is no longer accepted: the provider's address is fixed. Remove the connection and add it again.";
+
 export function createSandboxProviderRegistry(
   entries: SandboxProviderEntry<any>[],
 ): Result<SandboxProviderRegistry, SandboxRegistryError> {
@@ -61,7 +67,13 @@ export function createSandboxProviderRegistry(
       if (!entry) return err({ kind: 'unknown-provider', providerId });
       const parsed = entry.configSchema.safeParse(config ?? {});
       if (!parsed.success) {
-        return err({ kind: 'invalid-config', providerId, message: parsed.error.message });
+        return err({
+          kind: 'invalid-config',
+          providerId,
+          message: savedAddressSchema.safeParse(config).success
+            ? OWN_ADDRESS_REFUSED
+            : parsed.error.message,
+        });
       }
       return ok(entry.create({ credential, config: parsed.data }));
     },

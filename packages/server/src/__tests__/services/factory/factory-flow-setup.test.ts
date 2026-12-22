@@ -521,6 +521,27 @@ describe('factory-flow-setup service', () => {
       const prOpened = (
         await h.service.openFlowSetupPullRequest({ userId: 'u1' }, proposed.id)
       )._unsafeUnwrap();
+      // The pull request's commit is built from the confirmed files, like the direct push.
+      expect(h.runner.openPullRequest).toHaveBeenCalledWith(
+        'u1',
+        proposed.threadId!,
+        expect.objectContaining({
+          baseSha: proposed.baseSha,
+          expectedFlowSha: proposed.proposedFileSha!,
+          files: expect.arrayContaining([
+            { path: '.funny/workflows/issue-to-merge.yaml', content: proposed.proposedFile! },
+          ]),
+        }),
+      );
+      // A runner from before that would publish the agent's branch: it asks for
+      // `defaultBranch`, so it refuses both bodies.
+      const bodies = [h.runner.commitAndPush, h.runner.openPullRequest].map(
+        (send) => (send as any).mock.calls[0][2],
+      );
+      for (const body of bodies) {
+        expect(body.targetBranch).toBe('main');
+        expect(body).not.toHaveProperty('defaultBranch');
+      }
       expect(prOpened.state).toBe('pr_open');
       expect(prOpened.prNumber).toBe(42);
       expect(prOpened.prUrl).toBe('https://github.com/o/r/pull/42');

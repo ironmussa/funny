@@ -297,6 +297,51 @@ describe.skipIf(!nativeAvailable)('native vs CLI parity', () => {
     expect(native.value.total).toBe(cli.value.total);
   });
 
+  test('staged changes beside folders the index knows as equal to HEAD', async () => {
+    const repo = initRepo('head-index');
+    // `a-b` sorts between `a/` and `a.txt` differently in a tree and in the index.
+    for (const dir of ['a', 'a-b', 'a/deep', 'same']) {
+      mkdirSync(resolve(repo, dir), { recursive: true });
+      writeFileSync(resolve(repo, dir, 'one.txt'), `${dir}\n`);
+      writeFileSync(resolve(repo, dir, 'two.txt'), `${dir}\n`);
+    }
+    writeFileSync(resolve(repo, 'a.txt'), 'root\n');
+    commitAll(repo, 'init');
+
+    const git = (...args: string[]) => executeSync('git', args, { cwd: repo });
+    const scan = async () => {
+      invalidateStatusCache(repo);
+      const diff = (await getDiffSummary(repo))._unsafeUnwrap();
+      const status = (await getStatusSummary(repo))._unsafeUnwrap();
+      return {
+        diff: diff.files.map(
+          (f) => `${f.staged ? 'S' : 'U'} ${f.status} ${f.path} +${f.additions}-${f.deletions}`,
+        ),
+        dirty: status.dirtyFileCount,
+        lines: [status.linesAdded, status.linesDeleted],
+      };
+    };
+
+    // Nothing staged: no folder differs.
+    expect((await runNative(scan)).diff).toEqual([]);
+
+    writeFileSync(resolve(repo, 'a/deep/one.txt'), 'changed\n');
+    writeFileSync(resolve(repo, 'a-b/new.txt'), 'new\n');
+    git('add', '-A');
+    const staged = ['S added a-b/new.txt +1-0', 'S modified a/deep/one.txt +1-1'];
+    expect(await runNative(scan)).toEqual({ diff: staged, dirty: 2, lines: [2, 1] });
+    expect((await runCli(scan)).diff).toEqual(staged);
+
+    // `write-tree` makes every folder's record valid again, with its new id.
+    git('write-tree');
+    expect((await runNative(scan)).diff).toEqual(staged);
+
+    git('rm', '-q', '-r', 'same');
+    const withDeletions = [...staged, 'S deleted same/one.txt +0-1', 'S deleted same/two.txt +0-1'];
+    expect((await runNative(scan)).diff).toEqual(withDeletions);
+    expect((await runCli(scan)).diff).toEqual(withDeletions);
+  });
+
   test('getDiffSummary: a staged rename shows as delete + add on both paths', async () => {
     const repo = initRepo();
     writeFileSync(resolve(repo, 'old.txt'), 'r1\nr2\nr3\nr4\n');

@@ -18,9 +18,13 @@
 
 import { z } from 'zod';
 
+import { SEARCH_QUERY_MAX_LENGTH } from '../contracts/threads.js';
+
 export const id = z.string().min(1);
 export const text = z.string().default('');
 export const optionalText = z.string().optional();
+/** A text the server compares with stored messages (`SEARCH_QUERY_MAX_LENGTH`). */
+export const optionalSearchText = z.string().max(SEARCH_QUERY_MAX_LENGTH).optional();
 export const optionalCount = z.number().int().nonnegative().optional();
 export const struct = z.record(z.string(), z.json());
 export const principal = z.string().nullable();

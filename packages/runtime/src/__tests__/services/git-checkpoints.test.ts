@@ -1,8 +1,10 @@
 import { afterEach, describe, expect, test } from 'bun:test';
 import { execFileSync } from 'node:child_process';
-import { mkdir, mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
+import { mkdir, mkdtemp, readFile, rm, utimes, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
+
+import { getGitWriteGeneration } from '@funny/core/git';
 
 import {
   captureGitCheckpoint,
@@ -11,6 +13,8 @@ import {
   removeThreadCheckpoints,
   restoreGitCheckpoint,
   SNAPSHOT_MAX_UNTRACKED_BYTES,
+  snapshotWorktreeTrees,
+  type SnapshotTimer,
 } from '../../services/git-checkpoints.js';
 
 const repos: string[] = [];
@@ -242,5 +246,179 @@ describe('what a checkpoint leaves out', () => {
     await rewind(cwd);
     expect(await readFile(join(cwd, 'data.sqlite'), 'utf8')).toBe('db v2');
     expect(await readFile(join(cwd, 'personal.env'), 'utf8')).toBe('secret');
+  });
+});
+
+describe('a snapshot started from the real index', () => {
+  const show = (cwd: string, tree: string, path: string) => git(cwd, 'show', `${tree}:${path}`);
+  const paths = (cwd: string, tree: string) =>
+    git(cwd, 'ls-tree', '-r', '--name-only', tree).trim().split('\n').filter(Boolean);
+
+  /** A change git cannot see from the file's size and times. */
+  async function editUnseen(cwd: string, path: string, content: string, seconds: number) {
+    await writeFile(join(cwd, path), content);
+    await utimes(join(cwd, path), seconds, seconds);
+  }
+
+  test('files the index knows as unchanged are not read again', async () => {
+    const cwd = await createRepo();
+    git(cwd, 'config', 'core.trustctime', 'false');
+    const past = Math.floor(Date.now() / 1000) - 3600;
+    await utimes(join(cwd, 'tracked.txt'), past, past);
+    git(cwd, 'update-index', '--refresh');
+
+    // Only a snapshot that reads the file again would find this content.
+    await editUnseen(cwd, 'tracked.txt', 'INITIAL\n', past);
+
+    const { worktreeTree } = await snapshotWorktreeTrees(cwd);
+    expect(show(cwd, worktreeTree, 'tracked.txt')).toBe('initial\n');
+  });
+
+  test('a file changed in the same second the index was written is captured', async () => {
+    const cwd = await createRepo();
+    git(cwd, 'config', 'core.trustctime', 'false');
+    const past = Math.floor(Date.now() / 1000) - 3600;
+    await utimes(join(cwd, 'tracked.txt'), past, past);
+    git(cwd, 'update-index', '--refresh');
+    await utimes(join(cwd, '.git/index'), past, past);
+    await editUnseen(cwd, 'tracked.txt', 'INITIAL\n', past);
+
+    const { worktreeTree } = await snapshotWorktreeTrees(cwd);
+    expect(show(cwd, worktreeTree, 'tracked.txt')).toBe('INITIAL\n');
+  });
+
+  test('captures staged, unstaged, deleted and untracked files and leaves the real index alone', async () => {
+    const cwd = await createRepo();
+    await writeFile(join(cwd, 'gone.txt'), 'gone\n');
+    await writeFile(join(cwd, 'gone-staged.txt'), 'gone\n');
+    git(cwd, 'add', '-A');
+    git(cwd, 'commit', '-m', 'more');
+    await writeFile(join(cwd, 'tracked.txt'), 'staged\n');
+    await writeFile(join(cwd, 'new-staged.txt'), 'new\n');
+    git(cwd, 'add', '-A');
+    git(cwd, 'rm', '-q', 'gone-staged.txt');
+    await writeFile(join(cwd, 'tracked.txt'), 'edited after staging\n');
+    await rm(join(cwd, 'gone.txt'));
+    await writeFile(join(cwd, 'untracked.txt'), 'untracked\n');
+    const index = await readFile(join(cwd, '.git/index'));
+
+    const { worktreeTree, indexTree } = await snapshotWorktreeTrees(cwd);
+
+    expect(paths(cwd, worktreeTree)).toEqual(['new-staged.txt', 'tracked.txt', 'untracked.txt']);
+    expect(show(cwd, worktreeTree, 'tracked.txt')).toBe('edited after staging\n');
+    expect(paths(cwd, indexTree)).toEqual(['gone.txt', 'new-staged.txt', 'tracked.txt']);
+    expect(show(cwd, indexTree, 'tracked.txt')).toBe('staged\n');
+    expect(await readFile(join(cwd, '.git/index'))).toEqual(index);
+  });
+
+  test('an ignored file added with `add -f` is captured and restored', async () => {
+    const cwd = await createRepo();
+    await writeFile(join(cwd, '.gitignore'), '*.env\n');
+    await writeFile(join(cwd, 'forced.env'), 'v1\n');
+    await writeFile(join(cwd, 'ignored.env'), 'v1\n');
+    git(cwd, 'add', '-f', 'forced.env');
+
+    await captureGitCheckpoint({ threadId: 't1', messageId: 'm1', cwd });
+    await writeFile(join(cwd, 'forced.env'), 'v2\n');
+    await writeFile(join(cwd, 'ignored.env'), 'v2\n');
+    await restoreGitCheckpoint({ threadId: 't1', messageId: 'm1', cwd });
+
+    expect(await readFile(join(cwd, 'forced.env'), 'utf8')).toBe('v1\n');
+    expect(await readFile(join(cwd, 'ignored.env'), 'utf8')).toBe('v2\n');
+  });
+
+  test('edits hidden by assume-unchanged or skip-worktree are captured', async () => {
+    const cwd = await createRepo();
+    await writeFile(join(cwd, 'assumed.txt'), 'a\n');
+    await writeFile(join(cwd, 'skipped.txt'), 's\n');
+    git(cwd, 'add', '-A');
+    git(cwd, 'commit', '-m', 'more');
+    git(cwd, 'update-index', '--assume-unchanged', 'assumed.txt');
+    git(cwd, 'update-index', '--skip-worktree', 'skipped.txt');
+    await writeFile(join(cwd, 'assumed.txt'), 'local a\n');
+    await writeFile(join(cwd, 'skipped.txt'), 'local s\n');
+
+    const { worktreeTree } = await snapshotWorktreeTrees(cwd);
+
+    expect(show(cwd, worktreeTree, 'assumed.txt')).toBe('local a\n');
+    expect(show(cwd, worktreeTree, 'skipped.txt')).toBe('local s\n');
+    expect(git(cwd, 'ls-files', '-v')).toBe('h assumed.txt\nS skipped.txt\nH tracked.txt\n');
+  });
+
+  test('a linked sparse worktree keeps the files it leaves out', async () => {
+    const cwd = await createRepo();
+    await mkdir(join(cwd, 'big'));
+    await writeFile(join(cwd, 'big/asset.txt'), 'asset\n');
+    git(cwd, 'add', '-A');
+    git(cwd, 'commit', '-m', 'asset');
+    const linked = `${cwd}-linked`;
+    repos.push(linked);
+    git(cwd, 'worktree', 'add', '-q', linked);
+    git(linked, 'sparse-checkout', 'set', '--no-cone', '/*', '!/big/');
+    await expect(readFile(join(linked, 'big/asset.txt'))).rejects.toMatchObject({ code: 'ENOENT' });
+    await writeFile(join(linked, 'tracked.txt'), 'linked\n');
+
+    const { worktreeTree } = await snapshotWorktreeTrees(linked);
+
+    expect(paths(linked, worktreeTree)).toEqual(['big/asset.txt', 'tracked.txt']);
+    expect(show(linked, worktreeTree, 'tracked.txt')).toBe('linked\n');
+  });
+
+  test('an unresolved merge is refused, as its index has no tree to go back to', async () => {
+    const cwd = await createRepo();
+    git(cwd, 'checkout', '-q', '-b', 'other');
+    await writeFile(join(cwd, 'tracked.txt'), 'theirs\n');
+    git(cwd, 'commit', '-qam', 'theirs');
+    git(cwd, 'checkout', '-q', '-');
+    await writeFile(join(cwd, 'tracked.txt'), 'ours\n');
+    git(cwd, 'commit', '-qam', 'ours');
+    expect(() => execFileSync('git', ['merge', 'other'], { cwd, stdio: 'pipe' })).toThrow();
+    const unmerged = git(cwd, 'ls-files', '-u');
+
+    await expect(snapshotWorktreeTrees(cwd)).rejects.toThrow();
+    expect(git(cwd, 'ls-files', '-u')).toBe(unmerged);
+  });
+
+  test('a repository without an index or a commit is captured', async () => {
+    const cwd = await mkdtemp(join(tmpdir(), 'funny-checkpoints-test-'));
+    repos.push(cwd);
+    git(cwd, 'init');
+    await writeFile(join(cwd, 'first.txt'), 'first\n');
+
+    const { worktreeTree, indexTree } = await snapshotWorktreeTrees(cwd);
+
+    expect(paths(cwd, worktreeTree)).toEqual(['first.txt']);
+    expect(paths(cwd, indexTree)).toEqual([]);
+  });
+
+  test('a checkpoint leaves the cached status and diff of the checkout valid', async () => {
+    const cwd = await createRepo();
+    await writeFile(join(cwd, 'untracked.txt'), 'new\n');
+    const generation = getGitWriteGeneration(cwd);
+
+    await captureGitCheckpoint({ threadId: 't1', messageId: 'm1', cwd });
+
+    expect(getGitWriteGeneration(cwd)).toBe(generation);
+  });
+
+  test('notes what each step cost, also those before a failure', async () => {
+    const cwd = await createRepo();
+    const timer: SnapshotTimer = {};
+    await snapshotWorktreeTrees(cwd, timer);
+    expect(Object.keys(timer).sort()).toEqual([
+      'add_ms',
+      'excludes_ms',
+      'flags_ms',
+      'index_ms',
+      'index_seed',
+      'index_tree_ms',
+      'worktree_tree_ms',
+    ]);
+    expect(timer.index_seed).toBe('copy');
+
+    await writeFile(join(cwd, '.git/index'), 'not an index');
+    const failed: SnapshotTimer = {};
+    await expect(snapshotWorktreeTrees(cwd, failed)).rejects.toThrow();
+    expect(Object.keys(failed)).toEqual(['index_ms', 'index_seed', 'index_tree_ms']);
   });
 });

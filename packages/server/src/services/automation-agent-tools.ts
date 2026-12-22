@@ -19,14 +19,20 @@
 
 import type { Automation } from '@funny/shared';
 import { createAutomationBody, updateAutomationBody } from '@funny/shared/contracts/automations';
-import { and, eq } from 'drizzle-orm';
+import { eq } from 'drizzle-orm';
 import { err, ok, type Result } from 'neverthrow';
 import { z } from 'zod';
 
 import { db } from '../db/index.js';
-import { threads, threadShares } from '../db/schema.js';
+import { threads } from '../db/schema.js';
 import { automationsPort } from '../trpc/ports/automations.js';
 import { sandboxThreadOfRunner } from './runner-scope.js';
+import {
+  LINEAGE_UNKNOWN,
+  lineHasSteerShare,
+  threadLineage,
+  type ThreadLineage,
+} from './thread-lineage.js';
 
 export type AutomationToolAction = 'list' | 'create' | 'update' | 'delete' | 'trigger';
 
@@ -44,6 +50,8 @@ export interface AutomationToolThread {
   readOnly: boolean;
   runtime: string;
   source: string;
+  /** The threads its text came from: the strictest refusal of any of them applies. */
+  lineage: ThreadLineage;
 }
 
 interface AutomationToolContext {
@@ -75,12 +83,15 @@ export function automationToolAccess(
   if (thread.isScratch || !thread.projectId) {
     return 'The automation tools need a thread in a project.';
   }
-  if (thread.source === 'factory') {
+  const sources = [thread.source, ...thread.lineage.sources];
+  if (sources.includes('factory')) {
     return 'A thread the factory started cannot manage automations.';
   }
-  if (thread.source === 'automation') {
+  if (sources.includes('automation')) {
     return 'A thread started by an automation cannot manage automations.';
   }
+  if (!thread.lineage.complete)
+    return `The automation tools are not available: ${LINEAGE_UNKNOWN}.`;
   if (action !== 'list' && facts.steerShared) {
     return 'This thread is shared for steering, so its agent can only list automations.';
   }
@@ -141,19 +152,12 @@ async function resolveAuthorizedThread(
         readOnly: row.readOnly === 1,
         runtime: row.runtime,
         source: row.source,
+        lineage: await threadLineage(row.id),
       }
     : null;
 
   const sandboxRunner = (await sandboxThreadOfRunner(ctx.runnerId)) !== null;
-  let steerShared = false;
-  if (thread && action !== 'list') {
-    const shareRows = await db
-      .select({ id: threadShares.threadId })
-      .from(threadShares)
-      .where(and(eq(threadShares.threadId, thread.id), eq(threadShares.level, 'steer')))
-      .limit(1);
-    steerShared = shareRows.length > 0;
-  }
+  const steerShared = thread && action !== 'list' ? await lineHasSteerShare(thread.id) : false;
 
   const denied = automationToolAccess(thread, action, {
     runnerOwnerId: ctx.runnerOwnerId,

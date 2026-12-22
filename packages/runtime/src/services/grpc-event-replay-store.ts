@@ -1,6 +1,5 @@
-import { Database } from 'bun:sqlite';
-import { chmodSync, mkdirSync } from 'node:fs';
-import { dirname, resolve } from 'node:path';
+import type { Database } from 'bun:sqlite';
+import { resolve } from 'node:path';
 
 import type { JsonObject } from '@bufbuild/protobuf';
 import { parseStoredJson } from '@funny/shared/json-validation';
@@ -9,6 +8,7 @@ import { EventDurability } from '@funny/shared/runner-v2/events';
 import { z } from 'zod';
 
 import { DATA_DIR } from '../lib/data-dir.js';
+import { openPrivateDatabase } from './private-database.js';
 
 export interface GrpcEventScope {
   threadId: string;
@@ -134,10 +134,7 @@ export class GrpcEventReplayStore {
       throw new Error('terminal event reserve byte limit must be positive');
     }
 
-    if (path !== ':memory:') mkdirSync(dirname(path), { recursive: true });
-    this.database = new Database(path, { create: true, strict: true });
-    this.database.exec('PRAGMA journal_mode = WAL');
-    this.database.exec('PRAGMA synchronous = FULL');
+    this.database = openPrivateDatabase(path);
     this.database.exec(`
       CREATE TABLE IF NOT EXISTS grpc_event_scopes (
         thread_id TEXT NOT NULL,
@@ -178,7 +175,6 @@ export class GrpcEventReplayStore {
         )
       `);
     }
-    if (path !== ':memory:') chmodSync(path, 0o600);
   }
 
   append(input: {

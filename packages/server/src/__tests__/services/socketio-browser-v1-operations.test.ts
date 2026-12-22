@@ -135,6 +135,46 @@ describe('browser.v1 operations carrier', () => {
     });
   });
 
+  test('bounds the ownership lookups one operation, and one socket, can start', async () => {
+    const releases: Array<() => void> = [];
+    const lookup = mock(
+      () => new Promise<string>((resolve) => releases.push(() => resolve('user-1'))),
+    );
+    const socket = activeSocket(2);
+    setupBrowserV1Operations(socket, 'user-1', {
+      terminals: new FakeRunnerTerminalPort(),
+      runnerAccess: fakeRunnerAccess({ runnerFor: () => null, owners: {} }),
+      getRunnerUserId: lookup,
+    });
+    const codes: unknown[] = [];
+    const send = (requestId: string, count: number) => {
+      const resources = Array.from({ length: count }, (_, n) => ({
+        kind: ResourceKind.RUNNER,
+        id: `runner-${n}`,
+      }));
+      return socket.triggerRpc<Uint8Array>(
+        BROWSER_V1_CARRIER_EVENTS.operation,
+        operationWire({ requestId, resources }),
+        (wire) => {
+          const { outcome } = decodeOutcome(wire);
+          codes.push(outcome.case === 'status' ? outcome.value.code : outcome.case);
+        },
+      );
+    };
+
+    await send('too-many', 33);
+    expect(codes).toEqual([StatusCode.RESOURCE_EXHAUSTED]);
+    expect(lookup).not.toHaveBeenCalled();
+
+    const waiting = [send('a', 1), send('b', 1)];
+    await send('c', 1);
+    expect(codes).toHaveLength(2);
+    expect(codes[1]).toBe(StatusCode.RESOURCE_EXHAUSTED);
+    expect(lookup).toHaveBeenCalledTimes(2);
+    for (const release of releases) release();
+    await Promise.all(waiting);
+  });
+
   test('returns a retryable unavailable outcome when pty:list has no runner', async () => {
     const socket = activeSocket();
     setupBrowserV1Operations(socket, 'user-1', {

@@ -22,9 +22,12 @@ import { ordinal } from '@funny/core/ports';
 import type { WSEvent } from '@funny/shared';
 import { checkInputKey } from '@funny/shared/checks';
 import { nanoid } from 'nanoid';
+import type { Result } from 'neverthrow';
 import { z } from 'zod';
 
+import { DATA_DIR } from '../../lib/data-dir.js';
 import { log } from '../../lib/logger.js';
+import { ensurePrivateDirectory } from '../../lib/private-directory.js';
 import type { AgentToolDefinition, AgentToolExtra, AgentToolResult } from '../agent-mcp-http.js';
 import { getServices } from '../service-registry.js';
 import { resolveThreadCwd, tmpAssetsPathFor } from '../thread-context.js';
@@ -104,10 +107,23 @@ async function threadCwd(
 }
 
 /** Where a run's progress file goes: the user's previewable-assets dir. */
-function progressPathFor(userId: string, runId: string): string {
-  const dir = join(tmpAssetsPathFor(userId), 'checks');
+function progressPathFor(userId: string, runId: string): Result<string, string> {
+  const assets = tmpAssetsPathFor(userId);
+  return ensurePrivateDirectory(assets)
+    .andThen(() => ensurePrivateDirectory(join(assets, 'checks')))
+    .map((dir) => join(dir, `${runId}.json`));
+}
+
+/**
+ * Write the plan a background run executes, in the runner's own data directory:
+ * its commands run as this user, so nobody else may put another plan there.
+ */
+function writeCheckSpec(runId: string, plan: CheckPlan, progressPath: string): string {
+  const dir = join(DATA_DIR, 'check-plans');
   mkdirSync(dir, { recursive: true, mode: 0o700 });
-  return join(dir, `${runId}.json`);
+  const spec = join(dir, `${runId}.plan.json`);
+  writeFileSync(spec, JSON.stringify({ plan, progressPath }), { mode: 0o600 });
+  return spec;
 }
 
 function announce(
@@ -132,10 +148,9 @@ async function startInBackground(
   userId: string,
   plan: CheckPlan,
   progressPath: string,
+  spec: string,
   projectPath: string | null,
 ): Promise<AgentToolResult> {
-  const spec = `${progressPath.replace(/\.json$/, '')}.plan.json`;
-  writeFileSync(spec, JSON.stringify({ plan, progressPath }), { mode: 0o600 });
   if (!projectPath) return spawnBackgroundJob(threadId, userId, plan, progressPath, spec);
   // The job runs in another process: the runner holds its `checks` place from
   // spawn to the job's end, and spawns it only once it has one.
@@ -238,7 +253,9 @@ async function runChecks(
   const plan = planned.value;
 
   const runId = nanoid(10);
-  const progressPath = progressPathFor(userId, runId);
+  const progressFile = progressPathFor(userId, runId);
+  if (progressFile.isErr()) return text(progressFile.error, true);
+  const progressPath = progressFile.value;
   const inputKey = checkInputKey(args);
   announce(userId, threadId, {
     runId,
@@ -256,7 +273,8 @@ async function runChecks(
   });
 
   if (args.background) {
-    return startInBackground(threadId, userId, plan, progressPath, projectPath);
+    const spec = writeCheckSpec(runId, plan, progressPath);
+    return startInBackground(threadId, userId, plan, progressPath, spec, projectPath);
   }
   let place: ChecksPlace | null = null;
   if (projectPath) {

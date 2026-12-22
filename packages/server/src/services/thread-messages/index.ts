@@ -10,6 +10,7 @@
 import { err } from 'neverthrow';
 
 import { db } from '../../db/index.js';
+import { log } from '../../lib/logger.js';
 import { serverActivities } from '../activities/server-activities.js';
 import { canRunnerActOnThread } from '../data-scope.js';
 import type { BrowserEvent } from '../runner-ports.js';
@@ -85,6 +86,18 @@ function build() {
       toUser: (userId, event) => configured?.browserEvents?.toUser(userId, event),
     }),
   };
+}
+
+/** A deleted thread's messages go with it: a later thread may get its id. */
+export async function forgetThreadMessages(threadId: string): Promise<void> {
+  const deleted = await createThreadMessageStore(db).deleteForReceiver(threadId);
+  if (deleted.isErr()) {
+    log.warn('Could not delete the messages of a deleted thread', {
+      namespace: 'thread-messages',
+      threadId,
+      error: deleted.error.message,
+    });
+  }
 }
 
 /** The process's thread message services, on the server's database. */

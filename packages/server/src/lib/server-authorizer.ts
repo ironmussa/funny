@@ -35,7 +35,7 @@ const grants = repos.grants();
 /**
  * Collaborator role on a project. `project_members` stays authoritative for
  * project reads until the grants cutover (see `isProjectMember`): rows written
- * before the dual-write — or lazily by `setMemberLocalPath` — have no grant.
+ * before the dual-write may have no grant.
  */
 async function getProjectMemberRole(userId: string, projectId: string): Promise<Role | null> {
   const rows = await dbAll<{ role: string }>(

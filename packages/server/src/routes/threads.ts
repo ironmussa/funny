@@ -54,6 +54,7 @@ import * as messageQueueRepo from '../services/message-queue-repository.js';
 import * as runnerResolver from '../services/runner-resolver.js';
 import { liveDeletedThreadCleanup } from '../services/storage-cleanup/deleted-thread.js';
 import * as threadEventRepo from '../services/thread-event-repository.js';
+import { forgetThreadMessages } from '../services/thread-messages/index.js';
 import * as threadRegistry from '../services/thread-registry.js';
 import { destroyThreadSandbox } from '../services/thread-sandboxes/sandbox-lifecycle.js';
 import { sandboxThreadLauncherFor } from '../services/thread-sandboxes/sandbox-thread-wiring.js';
@@ -727,6 +728,7 @@ threadRoutes.delete('/:id', requireThreadOwner, async (c) => {
   const workspace = workspaceToRemoveOnDelete(thread);
 
   await threadRepo.deleteThread(threadId);
+  await forgetThreadMessages(threadId);
   forgetThreadOwnership(threadId);
   await threadRegistry.unregisterThread(threadId);
   runnerResolver.uncacheThread(threadId);

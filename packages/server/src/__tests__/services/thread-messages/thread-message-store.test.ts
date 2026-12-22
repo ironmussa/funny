@@ -105,7 +105,19 @@ describe('thread message store', () => {
       await store.transition(stored.id, 'deliveryFailed', 'runner offline')
     )._unsafeUnwrap();
     expect(held).toMatchObject({ state: 'held', failure: 'runner offline' });
-    expect((await store.listHeld('b'))._unsafeUnwrap().map((m) => m.id)).toEqual([stored.id]);
+    expect((await store.listHeld('user-1', 'b'))._unsafeUnwrap().map((m) => m.id)).toEqual([
+      stored.id,
+    ]);
+  });
+
+  test('a thread id used again by another member does not show the messages held for the first one', async () => {
+    const { store } = setup();
+    const held = (await store.insert({ ...message, state: 'held' }))._unsafeUnwrap();
+    expect((await store.listHeld('user-2', 'b'))._unsafeUnwrap()).toEqual([]);
+    expect((await store.listHeld('user-1', 'b'))._unsafeUnwrap()).toHaveLength(1);
+
+    (await store.deleteForReceiver('b'))._unsafeUnwrap();
+    expect((await store.get(held.id))._unsafeUnwrap()).toBeNull();
   });
 
   test('counts what a sender stored in a window', async () => {

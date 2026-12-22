@@ -52,6 +52,7 @@ import * as projectRepo from './project-repository.js';
 import { runnerMessageLimit } from './runner-message-limit.js';
 import { sandboxThreadOfRunner } from './runner-scope.js';
 import * as startupCommandsRepo from './startup-commands-repository.js';
+import { forgetThreadMessages } from './thread-messages/index.js';
 
 /**
  * @domain subdomain: Team Collaboration
@@ -671,6 +672,7 @@ const DATA_MESSAGE_HANDLERS = {
   'data:delete_thread': async ({ input }) => {
     const tRepo = repos.threads();
     await tRepo.deleteThread(input.threadId);
+    await forgetThreadMessages(input.threadId);
     forgetThreadOwnership(input.threadId);
     return { type: 'data:ack', success: true };
   },

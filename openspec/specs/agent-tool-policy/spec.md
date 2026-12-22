@@ -95,12 +95,17 @@ The system SHALL let the user choose the policy of a new thread among Default an
 
 ### Requirement: A thread started by an agent gets its owner's Default policy
 
-A thread an agent starts with `funny_spawn_thread` SHALL get the Default policy built from its owner's Preferences at that moment, whatever the policy of the thread that started it.
+A thread an agent starts with `funny_spawn_thread` SHALL get the Default policy built from its owner's Preferences at that moment, whatever the policy of the thread that started it. An agent held below that policy (an automation's thread, or a start in `ask` mode) SHALL NOT be offered `funny_spawn_thread`.
 
 #### Scenario: An orchestrator starts an implementer
 
 - **WHEN** the agent of an Orchestrator thread starts a thread to implement a task
 - **THEN** the new thread's agent may edit files and run commands as its owner's Preferences allow
+
+#### Scenario: An agent in ask mode
+
+- **WHEN** a thread's agent starts in `ask` mode
+- **THEN** it is not offered `funny_spawn_thread`
 
 ### Requirement: The policy is a ceiling for the permission mode
 

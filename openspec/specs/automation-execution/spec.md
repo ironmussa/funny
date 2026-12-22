@@ -63,6 +63,11 @@ Each run SHALL create a new thread in the automation's project with source `auto
 - **WHEN** a run's agent attempts to edit or write a file or run a shell command
 - **THEN** the tool is unavailable to the agent
 
+#### Scenario: Run cannot delegate
+
+- **WHEN** an automation's agent runs, at its start or on a later wake
+- **THEN** it is not offered the tool that starts another thread, whose agent would have the denied tools
+
 #### Scenario: Run on Codex
 
 - **WHEN** an automation on Codex runs

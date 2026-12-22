@@ -606,6 +606,7 @@ export function watchToolDefinitions(ctx: AgentToolContext): AgentToolDefinition
   const hidden = new Set<string>();
   // Not listed rather than refused: the agent plans around the tools it sees.
   if (ctx.scheduledWakes === false) hidden.add('funny_watch');
+  if (ctx.spawnTool === false) hidden.add('funny_spawn_thread');
   if (ctx.commandTools === false) for (const name of FUNNY_COMMAND_TOOLS) hidden.add(name);
   return tools.filter((tool) => !hidden.has(tool.name));
 }

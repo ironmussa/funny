@@ -1,4 +1,5 @@
-import type { AgentProvider } from '@funny/shared';
+import type { AgentProvider, PermissionMode } from '@funny/shared';
+import { deniesShell } from '@funny/shared/tool-policy';
 
 import { log } from '../../lib/logger.js';
 import { claudeProfileEnv } from '../../utils/claude-profile-paths.js';
@@ -58,8 +59,8 @@ export async function withWatchMcpServer(
     source?: string | null;
     toolPolicy?: string | null;
   },
-  /** The start has no shell (`deniesShell`): funny's command tools are left out. */
-  shellDenied = false,
+  /** What this start denies: decides funny's command tools and `funny_spawn_thread`. */
+  start: { disallowedTools?: string[]; permissionMode?: PermissionMode } = {},
 ): Promise<AgentMcpServers | undefined> {
   if (!userId) return mcpServers;
   const {
@@ -67,6 +68,7 @@ export async function withWatchMcpServer(
     canUseAutomationTools,
     canUseFactoryTools,
     canReportFindings,
+    canSpawnThreads,
     offersAutomationTools,
     offersCommandTools,
     offersSecretRequests,
@@ -91,7 +93,9 @@ export async function withWatchMcpServer(
       // factory tools only (openspec agent-tool-policy).
       automationTools: canUseAutomationTools(thread) && offersAutomationTools(thread),
       secretRequests: secretRequestsSupported() && offersSecretRequests(thread),
-      commandTools: offersCommandTools(thread) && !shellDenied,
+      commandTools:
+        offersCommandTools(thread) && !deniesShell(start.disallowedTools, start.permissionMode),
+      spawnTool: canSpawnThreads(thread, start.permissionMode),
     }),
   };
 }

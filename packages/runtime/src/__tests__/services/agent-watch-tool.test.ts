@@ -323,6 +323,14 @@ describe('the funny server instructions', () => {
     }
   });
 
+  test('funny_spawn_thread is listed unless the thread may not start others', () => {
+    const listed = (ctx: Parameters<typeof watchToolDefinitions>[0]) =>
+      watchToolDefinitions(ctx).map((tool) => tool.name);
+    expect(listed(base)).toContain('funny_spawn_thread');
+    expect(listed({ ...base, spawnTool: false })).not.toContain('funny_spawn_thread');
+    expect(listed({ ...base, spawnTool: false })).toContain('funny_read_thread');
+  });
+
   // openspec agent-tool-policy: what an orchestrator's grant lists.
   describe('for an orchestrator (commandTools, automationTools and secretRequests off)', () => {
     const orchestrator = {

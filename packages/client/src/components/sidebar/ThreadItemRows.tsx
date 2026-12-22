@@ -62,22 +62,12 @@ function FactoryThreadIcon({ thread }: { thread: Thread }) {
   );
 }
 
+/** A sandbox thread has no badge: its powerline's cloud icon says so. */
 function RuntimeBadge({ thread }: { thread: Thread }) {
   if (thread.runtime === 'remote') {
     return (
       <span className="bg-status-violet/15 text-status-violet chip-text h-chip flex shrink-0 items-center rounded px-1 leading-none font-medium">
         Remote
-      </span>
-    );
-  }
-  // Sandbox runtime badge (thread-sandboxes)
-  if (thread.runtime === 'sandbox') {
-    return (
-      <span
-        data-testid={`thread-item-sandbox-badge-${thread.id}`}
-        className="bg-primary/15 text-primary chip-text h-chip flex shrink-0 items-center rounded px-1 leading-none font-medium"
-      >
-        Sandbox
       </span>
     );
   }
@@ -140,7 +130,7 @@ export function ThreadItemTitleRow({
       <CreatedByIcon createdBy={thread.createdBy} />
       {/* Issue factory thread */}
       <FactoryThreadIcon thread={thread} />
-      {/* Remote / sandbox runtime badge */}
+      {/* Remote runtime badge */}
       <RuntimeBadge thread={thread} />
       {/* Agent template badge */}
       <AgentTemplateBadge thread={thread} />

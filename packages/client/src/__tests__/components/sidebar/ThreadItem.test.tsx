@@ -73,6 +73,28 @@ describe('ThreadItem', () => {
     }
   });
 
+  test('a sandbox thread is marked by its powerline’s cloud icon, with no badge', () => {
+    renderWithProviders(
+      <ThreadItem
+        thread={makeThread({
+          projectId: 'p1',
+          isScratch: false,
+          runtime: 'sandbox',
+          baseBranch: 'main',
+        })}
+        projectPath="/tmp/funny"
+        subtitle="funny"
+        isSelected={false}
+        onSelect={vi.fn()}
+      />,
+    );
+
+    expect(screen.getByTestId('thread-item-scratch-1')).not.toHaveTextContent('Sandbox');
+    expect(
+      screen.getByTestId('thread-powerline-scratch-1').querySelector('.lucide-cloud'),
+    ).not.toBeNull();
+  });
+
   test('a thread row does not show the agent’s last message', () => {
     renderWithProviders(
       <ThreadItem

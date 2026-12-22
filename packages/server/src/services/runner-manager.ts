@@ -29,6 +29,7 @@ import { log } from '../lib/logger.js';
 import { isString } from '../lib/value-guards.js';
 import { isBanActive } from './account-state.js';
 import { interruptActivitiesOfRunner } from './activities/activity-service.js';
+import { revokeThreadProvisionTokens } from './runner-provision-tokens.js';
 import {
   bindSandboxRunner,
   canRunnerAccessProject,
@@ -740,6 +741,19 @@ async function deleteRunners(runnerIds: string[]): Promise<void> {
 async function runnerIdsOfUser(userId: string): Promise<string[]> {
   const rows = await db.select({ id: runners.id }).from(runners).where(eq(runners.userId, userId));
   return rows.map((r) => r.id);
+}
+
+/**
+ * End the access of every sandbox of a thread: the runners bound to it, and the
+ * provisioning tokens a copied environment could still enroll one with.
+ */
+export async function revokeThreadSandboxRunners(threadId: string): Promise<void> {
+  await revokeThreadProvisionTokens(threadId);
+  const rows = await db
+    .select({ id: runners.id })
+    .from(runners)
+    .where(and(eq(runners.threadId, threadId), eq(runners.role, 'sandbox')));
+  await deleteRunners(rows.map((row) => row.id));
 }
 
 /** Delete every runner of a removed account and end its sessions. Returns how many. */

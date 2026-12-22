@@ -8,6 +8,8 @@
  *     a stop or a wake is finished keeping the disk (`recover`); a setup is
  *     failed and its machine freed (`abandon`);
  *   - failed / lost sandbox still holding a machine → free it (`release`);
+ *   - `running` row nothing touched for a while → compare it with its provider
+ *     (`verify`): the machine may have vanished or slept on its own;
  *   - row of a deleted thread (its destroy failed) → `destroy` again.
  *
  * Runs at startup and on every lifecycle tick; a failed action is simply
@@ -52,7 +54,23 @@ export interface ReconcileCandidate {
   threadExists: boolean;
 }
 
-export type ReconcileAction = 'destroy' | 'abandon' | 'recover' | 'release';
+export type ReconcileAction = 'destroy' | 'abandon' | 'recover' | 'release' | 'verify';
+
+/** How old a `running` row is before it is checked, and how often it is checked again. */
+export const VERIFY_RUNNING_MS = 30 * 60_000;
+
+/** What an operation that was cut off needs, or null while it may still be running. */
+function orphanedAction(
+  candidate: ReconcileCandidate,
+  updatedMs: number,
+  clock: { nowMs: number; bootedAtMs: number },
+): ReconcileAction | null {
+  const orphaned = updatedMs < clock.bootedAtMs || clock.nowMs - updatedMs >= STALE_IN_FLIGHT_MS;
+  if (!orphaned) return null;
+  const stopOrWake =
+    candidate.state === 'stopping' || (candidate.state === 'connecting' && !!candidate.runnerId);
+  return stopOrWake && candidate.sandboxId ? 'recover' : 'abandon';
+}
 
 export function reconcileAction(
   candidate: ReconcileCandidate,
@@ -63,13 +81,14 @@ export function reconcileAction(
     return clock.nowMs - updatedMs >= ORPHAN_GRACE_MS ? 'destroy' : null;
   }
   if (IN_FLIGHT_STATES.has(candidate.state)) {
-    const orphaned = updatedMs < clock.bootedAtMs || clock.nowMs - updatedMs >= STALE_IN_FLIGHT_MS;
-    if (!orphaned) return null;
-    const stopOrWake =
-      candidate.state === 'stopping' || (candidate.state === 'connecting' && !!candidate.runnerId);
-    return stopOrWake && candidate.sandboxId ? 'recover' : 'abandon';
+    return orphanedAction(candidate, updatedMs, clock);
   }
-  if (DEAD_STATES.has(candidate.state) && candidate.sandboxId) return 'release';
+  if (DEAD_STATES.has(candidate.state) && (candidate.sandboxId || candidate.runnerId)) {
+    return 'release';
+  }
+  if (candidate.state === 'running' && clock.nowMs - updatedMs >= VERIFY_RUNNING_MS) {
+    return 'verify';
+  }
   return null;
 }
 
@@ -100,7 +119,7 @@ export interface ReconcileReport {
 }
 
 export function createSandboxReconciler(deps: {
-  control: Pick<ThreadSandboxControl, 'destroy' | 'release' | 'abandon' | 'recover'>;
+  control: Pick<ThreadSandboxControl, 'destroy' | 'release' | 'abandon' | 'recover' | 'verify'>;
   listCandidates?: () => ResultAsync<ReconcileCandidate[], string>;
   /** When this server process started: in-flight rows older than it are orphans. */
   bootedAtMs: number;
@@ -110,6 +129,8 @@ export function createSandboxReconciler(deps: {
 }) {
   const listCandidates = deps.listCandidates ?? listReconcileCandidates;
   const now = deps.now ?? Date.now;
+  /** When each running sandbox was last compared: a pass runs every minute, a check need not. */
+  const verifiedAt = new Map<string, number>();
 
   const run = (action: ReconcileAction, threadId: string): ResultAsync<unknown, ProvisionError> => {
     switch (action) {
@@ -124,6 +145,9 @@ export function createSandboxReconciler(deps: {
         return deps.control.recover(threadId);
       case 'release':
         return deps.control.release(threadId);
+      case 'verify':
+        verifiedAt.set(threadId, now());
+        return deps.control.verify(threadId);
     }
   };
 
@@ -131,7 +155,7 @@ export function createSandboxReconciler(deps: {
     /** One pass over every sandbox row. */
     async reconcile(): Promise<ReconcileReport> {
       const report: ReconcileReport = {
-        done: { destroy: 0, abandon: 0, recover: 0, release: 0 },
+        done: { destroy: 0, abandon: 0, recover: 0, release: 0, verify: 0 },
         failed: 0,
       };
       const candidates = await listCandidates();
@@ -143,9 +167,17 @@ export function createSandboxReconciler(deps: {
         return report;
       }
       const clock = { nowMs: now(), bootedAtMs: deps.bootedAtMs };
-      const work = candidates.value.flatMap((candidate) => {
-        const action = reconcileAction(candidate, clock);
-        return action ? [{ action, threadId: candidate.threadId }] : [];
+      const running = new Set(
+        candidates.value.flatMap((c) => (c.state === 'running' ? [c.threadId] : [])),
+      );
+      for (const threadId of verifiedAt.keys()) {
+        if (!running.has(threadId)) verifiedAt.delete(threadId);
+      }
+      const work = candidates.value.flatMap(({ threadId, ...candidate }) => {
+        const action = reconcileAction({ threadId, ...candidate }, clock);
+        const checkedRecently =
+          action === 'verify' && clock.nowMs - (verifiedAt.get(threadId) ?? 0) < VERIFY_RUNNING_MS;
+        return action && !checkedRecently ? [{ action, threadId }] : [];
       });
 
       await Effect.runPromise(

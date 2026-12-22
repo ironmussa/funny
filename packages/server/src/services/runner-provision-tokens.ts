@@ -142,6 +142,17 @@ export function consumeProvisionToken(
   });
 }
 
+/** Mark the thread's unused tokens as used, so none enrolls a runner any more. */
+export async function revokeThreadProvisionTokens(
+  threadId: string,
+  now: Date = new Date(),
+): Promise<void> {
+  await db
+    .update(runnerProvisionTokens)
+    .set({ usedAt: now.toISOString() })
+    .where(and(eq(runnerProvisionTokens.threadId, threadId), isNull(runnerProvisionTokens.usedAt)));
+}
+
 /** Record which runner a consumed token created (audit trail). */
 export function recordProvisionedRunner(
   tokenId: string,

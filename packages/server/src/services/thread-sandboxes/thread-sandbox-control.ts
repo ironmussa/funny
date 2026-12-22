@@ -13,6 +13,7 @@ import {
   isRetryableSandboxError,
   type SandboxError,
   type SandboxHandle,
+  type SandboxStatus,
   pollUntil,
 } from '@funny/sandbox';
 import type { SandboxEventType } from '@funny/shared/sandbox-machine';
@@ -41,8 +42,12 @@ export interface ThreadSandboxControlDeps {
   connectTimeoutMs?: number;
   /** Provider-side safety cap; the idle stopper normally stops the sandbox first. */
   lifetimeMs?: number;
-  /** Revokes the sandbox runner's registration (and with it its credentials). */
-  removeRunner?: (runnerId: string) => Promise<void>;
+  /**
+   * Ends every way into funny the thread's sandboxes were given: the
+   * registration of each runner bound to the thread (a sandbox enrolls its own)
+   * and any provisioning token not used yet.
+   */
+  revokeRunners(threadId: string): Promise<void>;
   /**
    * Ends the thread's running jobs once its machine is gone. No other runner
    * may settle them (`data-scope.ts`), so they would show as running for ever.
@@ -231,13 +236,39 @@ export const waitForSandboxRunner = (
     ).mapErr(sandboxError),
   );
 
+/** Revoke the thread's sandbox runners (`ThreadSandboxControlDeps.revokeRunners`). */
+export const revokeRunners = (
+  deps: Pick<ThreadSandboxControlDeps, 'revokeRunners'>,
+  threadId: string,
+) =>
+  Effect.tryPromise({
+    try: () => deps.revokeRunners(threadId),
+    catch: (e): ProvisionError => ({ kind: 'storage', message: String(e) }),
+  });
+
+/** The provider no longer has the machine, or its disk. */
+const isGone = (error: ProvisionError): boolean =>
+  error.kind === 'sandbox' && (error.cause === 'expired' || error.cause === 'not-found');
+
+/** `value` instead of a failure that says the machine is gone. */
+const unlessGone = <A, B>(effect: Effect.Effect<A, ProvisionError>, value: B) =>
+  Effect.catch(effect, (error) =>
+    isGone(error) ? Effect.succeed<A | B>(value) : Effect.fail(error),
+  );
+
+const LOST_STATUS = { state: 'lost', providerState: 'not found' } satisfies SandboxStatus;
+
+const failedStatusMessage = (status: SandboxStatus) =>
+  `sandbox ${status.detail ?? status.providerState}`;
+
 export function createThreadSandboxControl(deps: ThreadSandboxControlDeps) {
   const ops = sandboxOps(deps);
 
   /**
    * Stop an idle sandbox. Disk-preserving providers stop it (resume brings it
    * back); ephemeral ones destroy it and the next wake re-provisions. A stop the
-   * provider refuses leaves the machine — and the row — running. With
+   * provider refuses leaves the machine — and the row — running; a machine it
+   * no longer has is `lost`, which ends its LLM grant. With
    * `idleSince` the stop happens only if the sandbox is still idle when it is
    * claimed (`TransitionGuard`).
    */
@@ -246,14 +277,45 @@ export function createThreadSandboxControl(deps: ThreadSandboxControlDeps) {
       const { provider, handle } = yield* ops.loadMachine(threadId, ['running']);
       const preserves = provider.capabilities().stopPreservesDisk;
       yield* ops.transition(threadId, 'STOP', undefined, guard);
-      yield* Effect.onExit(
-        ops.call(() => (preserves ? provider.stop(handle) : provider.destroy(handle))),
+      const kept = yield* Effect.onExit(
+        unlessGone(
+          Effect.as(
+            ops.call(() => (preserves ? provider.stop(handle) : provider.destroy(handle))),
+            preserves,
+          ),
+          false,
+        ),
         (exit) =>
           Exit.isSuccess(exit)
             ? Effect.void
             : ops.settle(threadId, 'STOP_FAILED', { error: exitFailure(exit).message }),
       );
-      return yield* ops.transition(threadId, preserves ? 'STOPPED' : 'LOST');
+      return yield* ops.transition(threadId, kept ? 'STOPPED' : 'LOST');
+    });
+
+  /**
+   * Compare a `running` row with its provider: a machine that vanished, failed
+   * or slept on its own (its lifetime cap) while no operation was looking.
+   * Yields the state it ends in.
+   */
+  const verify = (threadId: string) =>
+    Effect.gen(function* () {
+      const { provider, handle } = yield* ops.loadMachine(threadId, ['running']);
+      const status = yield* unlessGone(
+        ops.call(() => provider.status(handle)),
+        LOST_STATUS,
+      );
+      switch (status.state) {
+        case 'lost':
+          return yield* ops.transition(threadId, 'LOST');
+        case 'failed':
+          return yield* ops.transition(threadId, 'FAIL', { error: failedStatusMessage(status) });
+        case 'stopped':
+          yield* ops.transition(threadId, 'STOP');
+          return yield* ops.transition(threadId, 'STOPPED');
+        default:
+          return 'running' as const;
+      }
     });
 
   /**
@@ -282,9 +344,7 @@ export function createThreadSandboxControl(deps: ThreadSandboxControlDeps) {
         (exit) => {
           if (Exit.isSuccess(exit)) return Effect.void;
           const error = exitFailure(exit);
-          const lost =
-            error.kind === 'sandbox' && (error.cause === 'expired' || error.cause === 'not-found');
-          return ops.settle(threadId, lost ? 'LOST' : 'FAIL', { error: error.message });
+          return ops.settle(threadId, isGone(error) ? 'LOST' : 'FAIL', { error: error.message });
         },
       );
     });
@@ -304,22 +364,11 @@ export function createThreadSandboxControl(deps: ThreadSandboxControlDeps) {
       );
     });
 
-  /** Revoke the sandbox runner's registration (and with it its credentials). */
-  const revokeRunner = (row: ThreadSandboxRow) =>
-    Effect.gen(function* () {
-      const runnerId =
-        row.runnerId ?? (yield* Effect.promise(() => deps.sandboxRunnerIdForThread(row.threadId)));
-      if (!runnerId || !deps.removeRunner) return;
-      const revoke = deps.removeRunner;
-      yield* Effect.tryPromise({
-        try: () => revoke(runnerId),
-        catch: (e): ProvisionError => ({ kind: 'storage', message: String(e) }),
-      });
-    });
-
   /**
-   * Tear down the thread's sandbox for good (thread deleted): destroy the
-   * machine, revoke its runner and drop the row. Any failure keeps the row
+   * Tear down the thread's sandbox for good (thread deleted): revoke its
+   * runners, destroy the machine and drop the row. The runners go first: the
+   * machine may be out of reach (its connection was removed, the provider is
+   * down), and a copy of its credentials works without it. Any failure keeps the row
    * (state `failed`) so the reconciler retries it; the provider lifetime cap
    * bounds the leak meanwhile.
    */
@@ -329,8 +378,8 @@ export function createThreadSandboxControl(deps: ThreadSandboxControlDeps) {
       if (!row) return;
       yield* Effect.onExit(
         Effect.gen(function* () {
+          yield* revokeRunners(deps, threadId);
           if (row.sandboxId) yield* destroyMachine(row, row.sandboxId);
-          yield* revokeRunner(row);
           yield* fromResult(() => deps.store.remove(threadId).mapErr(storageError));
         }),
         (exit) =>
@@ -344,7 +393,8 @@ export function createThreadSandboxControl(deps: ThreadSandboxControlDeps) {
     });
 
   /**
-   * Free the machine a dead sandbox (`failed` / `lost`) still holds: nothing
+   * Free the machine a dead sandbox (`failed` / `lost`) still holds, once its
+   * runners are revoked: nothing
    * can use it again (a new sandbox is a new generation) but it keeps costing
    * until its lifetime cap. The row stays, so the thread still shows the
    * failure. A failure leaves `sandboxId` set for the next attempt.
@@ -353,9 +403,13 @@ export function createThreadSandboxControl(deps: ThreadSandboxControlDeps) {
     Effect.gen(function* () {
       const row = yield* ops.get(threadId);
       // SAFETY: thread_sandboxes.state is written only by the store's put ('provisioning') and transition (a machine rule's target).
-      if (!row?.sandboxId || !RELEASABLE_STATES.has(row.state as ThreadSandboxState)) return false;
+      if (!row || !RELEASABLE_STATES.has(row.state as ThreadSandboxState)) return false;
+      yield* revokeRunners(deps, threadId);
+      if (!row.sandboxId) {
+        if (row.runnerId) yield* ops.update(threadId, { runnerId: null });
+        return false;
+      }
       yield* destroyMachine(row, row.sandboxId);
-      yield* revokeRunner(row);
       const endJobs = deps.endThreadJobs;
       if (endJobs) {
         yield* Effect.tryPromise({
@@ -401,12 +455,13 @@ export function createThreadSandboxControl(deps: ThreadSandboxControlDeps) {
         }
         yield* ops.transition(threadId, 'STOP');
       }
-      const status = yield* ops.call(() => provider.status(handle));
+      const status = yield* unlessGone(
+        ops.call(() => provider.status(handle)),
+        LOST_STATUS,
+      );
       if (status.state === 'lost') return yield* ops.transition(threadId, 'LOST');
       if (status.state === 'failed') {
-        return yield* ops.transition(threadId, 'FAIL', {
-          error: `sandbox ${status.detail ?? status.providerState}`,
-        });
+        return yield* ops.transition(threadId, 'FAIL', { error: failedStatusMessage(status) });
       }
       if (status.state === 'stopped') return yield* ops.transition(threadId, 'STOPPED');
       const preserves = provider.capabilities().stopPreservesDisk;
@@ -444,6 +499,11 @@ export function createThreadSandboxControl(deps: ThreadSandboxControlDeps) {
     /** Settle an orphaned stop or wake, keeping the disk. Yields the state it ends in. */
     recover(threadId: string): ResultAsync<ThreadSandboxState, ProvisionError> {
       return runToResult(recover(threadId), { onInterrupt: interrupted('recovery') });
+    },
+
+    /** Compare a running sandbox with its provider. Yields the state it ends in. */
+    verify(threadId: string): ResultAsync<ThreadSandboxState, ProvisionError> {
+      return runToResult(verify(threadId), { onInterrupt: interrupted('check') });
     },
 
     /** Fail an orphaned in-flight sandbox and free its machine. */

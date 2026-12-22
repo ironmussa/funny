@@ -410,6 +410,16 @@ describe('runner → server data channel', () => {
     expect(create.ok).toBe(false);
   });
 
+  test('a sandbox runner whose thread is gone gets nothing of its owner', async () => {
+    const providerKey = { type: 'data:get_provider_key', provider: 'openai' };
+    expect((await assertRunnerDataScope('r-box', providerKey)).ok).toBe(true);
+    testDb.sqlite.run("DELETE FROM threads WHERE id = 't-box'");
+    expect(await assertRunnerDataScope('r-box', providerKey)).toEqual({
+      ok: false,
+      reason: 'the thread of this sandbox runner is gone',
+    });
+  });
+
   describe('jobs and watchers of a sandbox thread', () => {
     const now = new Date().toISOString();
     const jobRow = (id: string, threadId: string) => ({

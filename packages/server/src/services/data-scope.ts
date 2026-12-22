@@ -111,6 +111,14 @@ async function threadInfo(threadId: string): Promise<ThreadInfo | undefined> {
   return info;
 }
 
+async function threadExists(threadId: string): Promise<boolean> {
+  const rows = await db
+    .select({ id: schema.threads.id })
+    .from(schema.threads)
+    .where(eq(schema.threads.id, threadId));
+  return rows.length > 0;
+}
+
 /** `undefined` = thread not found; `null` = projectless (scratch). */
 async function projectOfThread(threadId: string): Promise<string | null | undefined> {
   const info = await threadInfo(threadId);
@@ -358,7 +366,13 @@ export async function assertRunnerDataScope(
   // Projectless work (a scratch thread, a clone) is served only by general runners.
   const effectiveRule = isProjectlessWork(type, data) ? 'projectless' : rule;
   const boundThread = await sandboxThreadOfRunner(runnerId);
-  if (boundThread) return sandboxDataScope(boundThread, type, effectiveRule, data);
+  if (boundThread) {
+    // Asked of the store, not of a cache: nothing of the owner's outlives the thread.
+    if (!(await threadExists(boundThread))) {
+      return { ok: false, reason: 'the thread of this sandbox runner is gone' };
+    }
+    return sandboxDataScope(boundThread, type, effectiveRule, data);
+  }
   if (SANDBOX_ONLY_TYPES.has(type)) {
     return { ok: false, reason: `${type} is for sandbox runners only` };
   }

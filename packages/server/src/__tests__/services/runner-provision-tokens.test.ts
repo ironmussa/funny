@@ -7,7 +7,10 @@ import { describe, test, expect, beforeEach } from 'bun:test';
 import type { RunnerRegisterRequest } from '@funny/shared/runner-protocol';
 
 import { runners } from '../../db/schema.js';
-import { registerSandboxRunner } from '../../services/runner-manager.js';
+import {
+  registerSandboxRunner,
+  revokeThreadSandboxRunners,
+} from '../../services/runner-manager.js';
 import {
   consumeProvisionToken,
   issueThreadProvisionToken,
@@ -135,5 +138,22 @@ describe('registerSandboxRunner', () => {
       .find((r) => r.id === 'r-general');
     expect(general?.role).toBe('general');
     expect(general?.threadId ?? null).toBeNull();
+  });
+
+  test('revoking a thread ends every sandbox runner of it and its unused tokens, and no other runner', async () => {
+    seedThread(testDb.db, { id: 't-other', projectId: 'px', userId: 'alice' });
+    seedRunner(testDb.db, { id: 'r-general', userId: 'alice', token: 'tok', role: 'general' });
+    // Each generation enrolls its own runner.
+    await registerSandboxRunner(advertisement, 'alice', 't-box');
+    await registerSandboxRunner(advertisement, 'alice', 't-box');
+    const other = await registerSandboxRunner(advertisement, 'alice', 't-other');
+    const unused = await issue();
+
+    await revokeThreadSandboxRunners('t-box');
+
+    const left = testDb.db.select({ id: runners.id }).from(runners).all();
+    expect(left.map((r) => r.id).sort()).toEqual(['r-general', other.runnerId].sort());
+    expect(await sandboxRunnerIdForThread('t-box')).toBeNull();
+    expect(await kindOf(unused)).toBe('used');
   });
 });

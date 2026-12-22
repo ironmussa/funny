@@ -57,6 +57,9 @@ export interface ThreadSandboxControlDeps {
   retry?: Partial<TransientRetryPolicy>;
 }
 
+/** Between checks of a machine or a runner coming up: short, a start from a template takes seconds. */
+export const DEFAULT_POLL_MS = 750;
+
 /**
  * Provider-side lifetime of a sandbox per create/resume. Two hours fits the
  * strictest plan we know (Boat's trial refuses longer auto-stops); idle
@@ -229,7 +232,7 @@ export const waitForSandboxRunner = (
       {
         what,
         timeoutMs: deps.connectTimeoutMs ?? 3 * 60_000,
-        intervalMs: deps.pollMs ?? 2_000,
+        intervalMs: deps.pollMs ?? DEFAULT_POLL_MS,
         signal,
         sleep: deps.sleep,
       },

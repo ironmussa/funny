@@ -49,6 +49,7 @@ import { runnerLinkEnv, type RunnerLink } from './runner-link.js';
 import { providerForConnection } from './sandbox-store-ops.js';
 import {
   createThreadSandboxControl,
+  DEFAULT_POLL_MS,
   DEFAULT_SANDBOX_LIFETIME_MS,
   exitFailure,
   providerCall,
@@ -166,7 +167,7 @@ const endingAccessOnFailure = <A, R>(
 export function createThreadSandboxService(deps: ThreadSandboxDeps) {
   const control = createThreadSandboxControl(deps);
   const ops = sandboxOps(deps);
-  const pollMs = deps.pollMs ?? 2_000;
+  const pollMs = deps.pollMs ?? DEFAULT_POLL_MS;
 
   /** Best effort: if it fails, the provider lifetime cap still bounds the old machine. */
   const releaseMachine = (row: ThreadSandboxRow) =>

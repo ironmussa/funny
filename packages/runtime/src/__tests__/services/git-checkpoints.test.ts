@@ -4,6 +4,8 @@ import { mkdir, mkdtemp, readFile, rm, utimes, writeFile } from 'node:fs/promise
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 
+import { getGitWriteGeneration } from '@funny/core/git';
+
 import {
   captureGitCheckpoint,
   copyGitCheckpoint,
@@ -298,7 +300,7 @@ describe('a snapshot started from the real index', () => {
     await writeFile(join(cwd, 'tracked.txt'), 'edited after staging\n');
     await rm(join(cwd, 'gone.txt'));
     await writeFile(join(cwd, 'untracked.txt'), 'untracked\n');
-    const staged = git(cwd, 'ls-files', '--stage');
+    const index = await readFile(join(cwd, '.git/index'));
 
     const { worktreeTree, indexTree } = await snapshotWorktreeTrees(cwd);
 
@@ -306,7 +308,7 @@ describe('a snapshot started from the real index', () => {
     expect(show(cwd, worktreeTree, 'tracked.txt')).toBe('edited after staging\n');
     expect(paths(cwd, indexTree)).toEqual(['gone.txt', 'new-staged.txt', 'tracked.txt']);
     expect(show(cwd, indexTree, 'tracked.txt')).toBe('staged\n');
-    expect(git(cwd, 'ls-files', '--stage')).toBe(staged);
+    expect(await readFile(join(cwd, '.git/index'))).toEqual(index);
   });
 
   test('an ignored file added with `add -f` is captured and restored', async () => {
@@ -389,6 +391,16 @@ describe('a snapshot started from the real index', () => {
     expect(paths(cwd, indexTree)).toEqual([]);
   });
 
+  test('a checkpoint leaves the cached status and diff of the checkout valid', async () => {
+    const cwd = await createRepo();
+    await writeFile(join(cwd, 'untracked.txt'), 'new\n');
+    const generation = getGitWriteGeneration(cwd);
+
+    await captureGitCheckpoint({ threadId: 't1', messageId: 'm1', cwd });
+
+    expect(getGitWriteGeneration(cwd)).toBe(generation);
+  });
+
   test('notes what each step cost, also those before a failure', async () => {
     const cwd = await createRepo();
     const timer: SnapshotTimer = {};
@@ -396,6 +408,7 @@ describe('a snapshot started from the real index', () => {
     expect(Object.keys(timer).sort()).toEqual([
       'add_ms',
       'excludes_ms',
+      'flags_ms',
       'index_ms',
       'index_seed',
       'index_tree_ms',
@@ -406,6 +419,6 @@ describe('a snapshot started from the real index', () => {
     await writeFile(join(cwd, '.git/index'), 'not an index');
     const failed: SnapshotTimer = {};
     await expect(snapshotWorktreeTrees(cwd, failed)).rejects.toThrow();
-    expect(Object.keys(failed)).toEqual(['index_ms']);
+    expect(Object.keys(failed)).toEqual(['index_ms', 'index_seed', 'index_tree_ms']);
   });
 });

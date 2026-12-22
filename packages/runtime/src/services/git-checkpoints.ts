@@ -12,7 +12,7 @@ import { copyFile, lstat, mkdtemp, readFile, rm, stat, utimes, writeFile } from 
 import { homedir, tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
 
-import { gitWrite } from '@funny/core/git';
+import { gitRead, gitWrite } from '@funny/core/git';
 import { errorMessage } from '@funny/shared/errors';
 import { funnyProjectConfigSchema } from '@funny/shared/funny-config-schema';
 import { parseStoredJson } from '@funny/shared/json-validation';
@@ -52,6 +52,25 @@ async function runGit(args: string[], cwd: string, env?: Record<string, string>)
   return result.stdout.trim();
 }
 
+/**
+ * Run git for a snapshot, which changes neither the working tree nor the real
+ * index: objects, funny's private refs and a temporary index are all it writes.
+ * As a `gitWrite` each call would drop the checkout's cached status and diff,
+ * so every turn made the next reads scan the working tree again.
+ */
+async function snapshotGit(
+  args: string[],
+  cwd: string,
+  env?: Record<string, string>,
+  stdin?: string,
+): Promise<string> {
+  const result = await gitRead(args, { cwd, env, stdin, reject: false });
+  if (result.exitCode !== 0) {
+    throw new Error(result.stderr.trim() || `git ${args[0]} failed`);
+  }
+  return result.stdout.trim();
+}
+
 /** The two trees of a snapshot: the full working tree and the real index. */
 export interface WorktreeSnapshotTrees {
   worktreeTree: string;
@@ -86,14 +105,14 @@ export const SNAPSHOT_MAX_UNTRACKED_BYTES = 5 * 1024 * 1024;
 
 /** The checkout's root, or an error when `cwd` is not a git worktree. */
 async function worktreeRoot(cwd: string): Promise<string> {
-  const top = await gitWrite(['rev-parse', '--show-toplevel'], { cwd, reject: false });
+  const top = await gitRead(['rev-parse', '--show-toplevel'], { cwd, reject: false });
   if (top.exitCode !== 0 || !top.stdout.trim()) throw new Error('Rewind requires a Git worktree');
   return top.stdout.trim();
 }
 
 /** The user's own global ignore file, which `core.excludesFile` would otherwise replace. */
 async function userExcludes(cwd: string): Promise<string> {
-  const configured = await gitWrite(['config', '--path', '--get', 'core.excludesFile'], {
+  const configured = await gitRead(['config', '--path', '--get', 'core.excludesFile'], {
     cwd,
     reject: false,
   });
@@ -138,7 +157,7 @@ async function snapshotExcludeArgs(
   await writeFile(excludesFile, `${patterns.join('\n')}\n`);
   const args = ['-c', `core.excludesFile=${excludesFile}`];
 
-  const untracked = await runGit(
+  const untracked = await snapshotGit(
     [...args, 'ls-files', '-z', '--others', '--exclude-standard', '--full-name', '--', ':/'],
     cwd,
     env,
@@ -184,15 +203,12 @@ async function seedSnapshotIndex(
   alternateEnv: Record<string, string>,
 ): Promise<SnapshotIndexSeed> {
   // `--git-path` answers for a linked worktree too, relative to `cwd`.
-  const realIndex = resolve(cwd, await runGit(['rev-parse', '--git-path', 'index'], cwd));
-  if (await copyIndex(realIndex, alternateIndex)) {
-    await trackHiddenFiles(cwd, alternateEnv);
-    return 'copy';
-  }
+  const realIndex = resolve(cwd, await snapshotGit(['rev-parse', '--git-path', 'index'], cwd));
+  if (await copyIndex(realIndex, alternateIndex)) return 'copy';
   const options = { cwd, env: alternateEnv, reject: false };
-  const fromHead = await gitWrite(['read-tree', 'HEAD'], options);
+  const fromHead = await gitRead(['read-tree', 'HEAD'], options);
   if (fromHead.exitCode === 0) return 'head';
-  await runGit(['read-tree', '--empty'], cwd, alternateEnv);
+  await snapshotGit(['read-tree', '--empty'], cwd, alternateEnv);
   return 'empty';
 }
 
@@ -225,7 +241,7 @@ async function copyIndex(from: string, to: string): Promise<boolean> {
  */
 async function trackHiddenFiles(cwd: string, env: Record<string, string>): Promise<void> {
   // `-v` tags: `S` is skip-worktree, a lower-case letter is assume-unchanged.
-  const listed = await runGit(['ls-files', '-v', '-z', '--full-name', '--', ':/'], cwd, env);
+  const listed = await snapshotGit(['ls-files', '-v', '-z', '--full-name', '--', ':/'], cwd, env);
   const hidden = listed.split('\0').filter((line) => /^[a-zS] /.test(line));
   if (hidden.length === 0) return;
 
@@ -241,13 +257,7 @@ async function trackHiddenFiles(cwd: string, env: Record<string, string>): Promi
     ['--no-skip-worktree', skipped],
   ] as const) {
     if (paths.length === 0) continue;
-    const result = await gitWrite(['update-index', flag, '-z', '--stdin'], {
-      cwd: root,
-      env,
-      stdin: `${paths.join('\0')}\0`,
-      reject: false,
-    });
-    if (result.exitCode !== 0) throw new Error(result.stderr.trim() || 'git update-index failed');
+    await snapshotGit(['update-index', flag, '-z', '--stdin'], root, env, `${paths.join('\0')}\0`);
   }
 }
 
@@ -263,7 +273,7 @@ export async function snapshotWorktreeTrees(
   cwd: string,
   timer: SnapshotTimer = {},
 ): Promise<WorktreeSnapshotTrees> {
-  const repoCheck = await gitWrite(['rev-parse', '--is-inside-work-tree'], { cwd, reject: false });
+  const repoCheck = await gitRead(['rev-parse', '--is-inside-work-tree'], { cwd, reject: false });
   if (repoCheck.exitCode !== 0 || repoCheck.stdout.trim() !== 'true') {
     throw new Error('Rewind requires a Git worktree');
   }
@@ -278,16 +288,23 @@ export async function snapshotWorktreeTrees(
     timer.index_seed = await timed(timer, 'index', () =>
       seedSnapshotIndex(cwd, alternateIndex, alternateEnv),
     );
+    // Before the working tree goes in: until then the copy is the real index,
+    // which is never locked nor rewritten this way.
+    const indexTree = await timed(timer, 'index_tree', () =>
+      snapshotGit(['write-tree'], cwd, timer.index_seed === 'copy' ? alternateEnv : undefined),
+    );
+    if (timer.index_seed === 'copy') {
+      await timed(timer, 'flags', () => trackHiddenFiles(cwd, alternateEnv));
+    }
     const excludeArgs = await timed(timer, 'excludes', () =>
       snapshotExcludeArgs(cwd, tempDir, alternateEnv),
     );
     await timed(timer, 'add', () =>
-      runGit([...excludeArgs, 'add', '-A', '--', '.'], cwd, alternateEnv),
+      snapshotGit([...excludeArgs, 'add', '-A', '--', '.'], cwd, alternateEnv),
     );
     const worktreeTree = await timed(timer, 'worktree_tree', () =>
-      runGit(['write-tree'], cwd, alternateEnv),
+      snapshotGit(['write-tree'], cwd, alternateEnv),
     );
-    const indexTree = await timed(timer, 'index_tree', () => runGit(['write-tree'], cwd));
     return { worktreeTree, indexTree };
   } finally {
     await rm(tempDir, { recursive: true, force: true });
@@ -356,13 +373,19 @@ export async function captureGitCheckpoint(params: {
   try {
     const { worktreeTree, indexTree } = await snapshotWorktreeTrees(cwd, timer);
     await timed(timer, 'refs', async () => {
-      const commit = await runGit(
+      const commit = await snapshotGit(
         ['commit-tree', worktreeTree, '-m', `funny checkpoint ${threadId} ${messageId}`],
         cwd,
         SNAPSHOT_IDENTITY,
       );
-      await runGit(['update-ref', checkpointRef(threadId, messageId, 'worktree'), commit], cwd);
-      await runGit(['update-ref', checkpointRef(threadId, messageId, 'index'), indexTree], cwd);
+      await snapshotGit(
+        ['update-ref', checkpointRef(threadId, messageId, 'worktree'), commit],
+        cwd,
+      );
+      await snapshotGit(
+        ['update-ref', checkpointRef(threadId, messageId, 'index'), indexTree],
+        cwd,
+      );
     });
     timer.pruned = await timed(timer, 'prune', () => pruneGitCheckpoints(cwd).catch(() => 0));
     Object.assign(span.attributes, timer);
@@ -409,7 +432,7 @@ export async function pruneDatedRefs(params: {
   siblingOf: (name: string) => string | null;
 }): Promise<number> {
   const { cwd, prefix, siblingOf } = params;
-  const listed = await runGit(
+  const listed = await snapshotGit(
     ['for-each-ref', prefix, '--format=%(refname) %(objecttype) %(committerdate:unix)'],
     cwd,
   );
@@ -419,8 +442,8 @@ export async function pruneDatedRefs(params: {
     const [name, type, date] = line.split(' ');
     const sibling = name ? siblingOf(name) : null;
     if (!name || !sibling || type !== 'commit' || Number(date) >= cutoff) continue;
-    await runGit(['update-ref', '-d', name], cwd);
-    await gitWrite(['update-ref', '-d', sibling], { cwd, reject: false });
+    await snapshotGit(['update-ref', '-d', name], cwd);
+    await gitRead(['update-ref', '-d', sibling], { cwd, reject: false });
     removed++;
   }
   return removed;

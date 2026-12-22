@@ -13,6 +13,7 @@ import { basename, join } from 'path';
 
 import { err, ok, type Result } from 'neverthrow';
 
+import { binaryPlistString } from './binary-plist.js';
 import type { DesktopToolError } from './desktop-cli.js';
 
 /** An installed app, as far as the launch is concerned. */
@@ -68,16 +69,18 @@ export function parseDesktopEntry(path: string, content: string): InstalledApp |
   const exec = field('Exec');
   const name = field('Name');
   if (!exec || !name) return null;
+  // The desktop shows the name in the user's language.
+  const shown = [...main.matchAll(/^Name\[[^\]]+\]\s*=\s*(.+)$/gm)].map((match) => match[1].trim());
   const file = basename(path);
   const id = file.replace(/\.desktop$/, '');
   return {
     launchId: path,
-    names: [file, id, name],
+    names: [...new Set([file, id, name, ...shown])],
     runsCommands:
       field('Terminal') === 'true' ||
       (field('Categories') ?? '').split(';').includes('TerminalEmulator') ||
       execRunsCommands(exec) ||
-      [name, id.split('.').at(-1) ?? id].some(isCommandProgram),
+      [name, ...shown, id.split('.').at(-1) ?? id].some(isCommandProgram),
   };
 }
 
@@ -89,10 +92,17 @@ function listDir(dir: string): string[] {
   }
 }
 
-function linuxApps(): InstalledApp[] {
-  const dataHome = process.env.XDG_DATA_HOME || join(homedir(), '.local/share');
-  const dataDirs = (process.env.XDG_DATA_DIRS || '/usr/local/share:/usr/share').split(':');
-  return [dataHome, ...dataDirs].filter(Boolean).flatMap((base) => {
+function linuxApps(home: string): InstalledApp[] {
+  const dataHome = process.env.XDG_DATA_HOME || join(home, '.local/share');
+  const dataDirs = [
+    dataHome,
+    ...(process.env.XDG_DATA_DIRS || '/usr/local/share:/usr/share').split(':'),
+    // A runner started as a service has no session's XDG_DATA_DIRS, which names these.
+    join(home, '.local/share/flatpak/exports/share'),
+    '/var/lib/flatpak/exports/share',
+    '/var/lib/snapd/desktop',
+  ];
+  return [...new Set(dataDirs.filter(Boolean))].flatMap((base) => {
     const dir = join(base, 'applications');
     return listDir(dir)
       .filter((file) => file.endsWith('.desktop'))
@@ -126,11 +136,15 @@ function macApps(): InstalledApp[] {
   );
 }
 
-/** The bundle id in an app's `Info.plist`, when that is stored as text. */
+/** The bundle id in an app's `Info.plist`, stored as text or in the binary format. */
 function bundleIdOf(app: string): string | null {
   const plist = join(app, 'Contents', 'Info.plist');
   if (!existsSync(plist)) return null;
-  const text = readFileSync(plist, 'utf8');
+  const content = readFileSync(plist);
+  if (content.subarray(0, 6).toString('latin1') === 'bplist') {
+    return binaryPlistString(content, 'CFBundleIdentifier');
+  }
+  const text = content.toString('utf8');
   return /<key>CFBundleIdentifier<\/key>\s*<string>([^<]+)<\/string>/.exec(text)?.[1] ?? null;
 }
 
@@ -150,10 +164,13 @@ function windowsApps(): InstalledApp[] {
     .map((name) => ({ launchId: name, names: [name], runsCommands: isCommandProgram(name) }));
 }
 
-export function installedApps(platform: NodeJS.Platform = process.platform): InstalledApp[] {
+export function installedApps(
+  platform: NodeJS.Platform = process.platform,
+  home: string = homedir(),
+): InstalledApp[] {
   if (platform === 'darwin') return macApps();
   if (platform === 'win32') return windowsApps();
-  return linuxApps();
+  return linuxApps(home);
 }
 
 /** What agent-desktop is asked to launch for the agent's `app` and `args`, or why not. */

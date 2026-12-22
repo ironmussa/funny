@@ -40,7 +40,11 @@ mock.module('../../services/ws-broker.js', () => ({ wsBroker: { emitToUser } }))
 
 import { stopAgentMcpHttp } from '../../services/agent-mcp-http.js';
 import { withDesktopMcpServer } from '../../services/agent-startup/agent-profile.js';
-import { parseDesktopEntry } from '../../services/desktop-automation/desktop-apps.js';
+import { binaryPlistString } from '../../services/desktop-automation/binary-plist.js';
+import {
+  installedApps,
+  parseDesktopEntry,
+} from '../../services/desktop-automation/desktop-apps.js';
 import {
   bundledBinary,
   envelopeError,
@@ -330,12 +334,47 @@ esac
       expect(readFileSync(callLog, 'utf8')).toBe('');
     });
 
+    test('finds an app by the name in the language of the desktop', () => {
+      const app = parseDesktopEntry(
+        '/a/files.desktop',
+        entry('Files', 'nautilus', 'Name[es]=Archivos\n[Desktop Action new]\nName[es]=Ventana\n'),
+      );
+      expect(app?.names).toEqual(['files.desktop', 'files', 'Files', 'Archivos']);
+    });
+
+    test('finds Flatpak apps without the variable a desktop session sets', () => {
+      const saved = process.env.XDG_DATA_DIRS;
+      const exported = join(dir, '.local/share/flatpak/exports/share/applications');
+      mkdirSync(exported, { recursive: true });
+      writeFileSync(join(exported, 'org.test.Flat.desktop'), entry('Test Flat', 'flatpak run x'));
+      process.env.XDG_DATA_DIRS = '/usr/share';
+      try {
+        const found = installedApps('linux', dir).some((app) => app.names.includes('Test Flat'));
+        expect(found).toBe(true);
+      } finally {
+        if (saved === undefined) delete process.env.XDG_DATA_DIRS;
+        else process.env.XDG_DATA_DIRS = saved;
+      }
+    });
+
     test('an app that is a script is an app; a bare interpreter is not', () => {
       const runs = (exec: string) =>
         parseDesktopEntry('/a/x.desktop', entry('X', exec))?.runsCommands;
       expect(runs('python3 /usr/share/x/main.py')).toBe(false);
       expect(runs('env FOO=1 python3 %F')).toBe(true);
     });
+  });
+
+  test('reads the bundle id of a binary Info.plist', () => {
+    // Written with Python's plistlib (FMT_BINARY).
+    const plist = Buffer.from(
+      'YnBsaXN0MDDTAQIDBAUGXxASQ0ZCdW5kbGVJZGVudGlmaWVyXENGQnVuZGxlTmFtZVFOXxAcY29tLmV4YW1wbGUuZWRpdG9yLmxvbmcubmFtZWMA3ABuAO8QAwgPJDEzUlkAAAAAAAABAQAAAAAAAAAHAAAAAAAAAAAAAAAAAAAAWw==',
+      'base64',
+    );
+    expect(binaryPlistString(plist, 'CFBundleIdentifier')).toBe('com.example.editor.long.name');
+    expect(binaryPlistString(plist, 'CFBundleName')).toBe('Ünï');
+    expect(binaryPlistString(plist, 'N')).toBeNull();
+    expect(binaryPlistString(plist.subarray(0, 60), 'CFBundleName')).toBeNull();
   });
 
   test('a ref not from the latest snapshot is stale, without calling the CLI', async () => {

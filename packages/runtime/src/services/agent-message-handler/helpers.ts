@@ -14,6 +14,7 @@ import { log } from '../../lib/logger.js';
 import { isObject, isString } from '../../lib/value-guards.js';
 import { takeAgentMcpResult } from '../agent-mcp-http.js';
 import type { AgentStateTracker } from '../agent-state.js';
+import type { PermissionSubject } from '../permission-card.js';
 import type { IThreadManager } from '../server-interfaces.js';
 
 /**
@@ -111,12 +112,6 @@ function serializeToolInput(toolName: string, input: ToolInput): string | undefi
   }
 }
 
-/** The tool and input an approval card shows. */
-interface PermissionSubject {
-  toolName: string;
-  toolInput?: string;
-}
-
 /**
  * What the approval card asks about: the tool and its input, or for a funny
  * tool that runs a command, Bash with that command. Approving it then allows
@@ -126,12 +121,6 @@ export function permissionSubject(toolName: string, input: ToolInput): Permissio
   const command = shellCommandOfTool(toolName, isObject(input) ? input : undefined);
   if (command !== null) return { toolName: 'Bash', toolInput: command };
   return { toolName, toolInput: serializeToolInput(toolName, input) };
-}
-
-/** A pending request as the card shows it: a long input is cut short. */
-export function shownPermission({ toolName, toolInput }: PermissionSubject): PermissionSubject {
-  const long = toolInput !== undefined && toolInput.length > 2000;
-  return { toolName, toolInput: long ? toolInput.slice(0, 2000) + '…' : toolInput };
 }
 
 type ResultMessage = CLIMessage & { type: 'result' };

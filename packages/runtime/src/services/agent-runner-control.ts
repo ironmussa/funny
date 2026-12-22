@@ -45,6 +45,8 @@ export interface AgentRunnerControl {
     threadId: string,
     requestId: string,
   ) => { toolName: string; toolInput?: string } | undefined;
+  /** The approved call with the input the agent sent (`AgentStateTracker.wholeCall`). */
+  wholePermissionCall: (threadId: string, approved: ApprovedCall) => ApprovedCall;
   /** Stop a background task of the thread's live agent; false when it could not. */
   stopBackgroundTask: (threadId: string, taskId: string) => Promise<boolean>;
 }
@@ -110,6 +112,10 @@ export function getPendingPermission(
   requestId: string,
 ): { toolName: string; toolInput?: string } | undefined {
   return currentControl().getPendingPermission(threadId, requestId);
+}
+
+export function wholePermissionCall(threadId: string, approved: ApprovedCall): ApprovedCall {
+  return currentControl().wholePermissionCall(threadId, approved);
 }
 
 export function stopAgentBackgroundTask(threadId: string, taskId: string): Promise<boolean> {

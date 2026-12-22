@@ -20,7 +20,9 @@ import {
   isAgentStarting,
   respondToPermission,
   startAgent,
+  wholePermissionCall,
 } from '../agent-runner-control.js';
+import { isCutShort } from '../permission-card.js';
 import { getServices } from '../service-registry.js';
 import { resolveThreadCwd } from '../thread-context.js';
 import * as tm from '../thread-manager.js';
@@ -148,13 +150,22 @@ async function buildApprovedRun(
   cwd: string,
 ): Promise<ApprovalRun> {
   const projectPath = thread.worktreePath ?? cwd;
+  // The rule and the approval are for the call the agent made, not the card's text.
+  const { toolName, toolInput } = params;
+  const approvedCall = wholePermissionCall(params.threadId, { toolName, toolInput });
+  if (isCutShort(approvedCall)) {
+    throw new ThreadServiceError(
+      'Only the beginning of this call is known since the runner restarted, so it cannot be approved. Send the agent a message to ask for it again.',
+      409,
+    );
+  }
   // Persist "always allow in this project" rule when requested.
   if (params.scope === 'always') {
-    await persistApprovalRule(params, projectPath);
+    await persistApprovalRule({ ...params, ...approvedCall }, projectPath);
   }
   return {
     message: `The user has approved the use of ${params.toolName}. Please proceed with exactly the same call; another one needs a new approval.`,
-    approvedCall: { toolName: params.toolName, toolInput: params.toolInput },
+    approvedCall,
   };
 }
 

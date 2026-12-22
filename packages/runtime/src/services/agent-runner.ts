@@ -191,6 +191,10 @@ export class AgentRunner {
     return this.lifecycle.getPendingPermission(threadId, requestId);
   }
 
+  wholePermissionCall(threadId: string, approved: ApprovedCall): ApprovedCall {
+    return this.state.wholeCall(threadId, approved);
+  }
+
   stopBackgroundTask(threadId: string, taskId: string): Promise<boolean> {
     return this.lifecycle.stopBackgroundTask(threadId, taskId);
   }
@@ -224,6 +228,7 @@ registerAgentRunnerControl({
   getSupportedSlashCommands: defaultRunner.getSupportedSlashCommands.bind(defaultRunner),
   respondToPermission: defaultRunner.respondToPermission.bind(defaultRunner),
   getPendingPermission: defaultRunner.getPendingPermission.bind(defaultRunner),
+  wholePermissionCall: defaultRunner.wholePermissionCall.bind(defaultRunner),
   stopBackgroundTask: defaultRunner.stopBackgroundTask.bind(defaultRunner),
 });
 

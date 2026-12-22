@@ -85,6 +85,7 @@ mock.module('../../services/agent-runner-control.js', () => ({
   getSupportedSlashCommands: vi.fn((): any => undefined),
   getPendingPermission: vi.fn((): any => undefined),
   respondToPermission: vi.fn(async () => false),
+  wholePermissionCall: vi.fn((_threadId: string, approved: ApprovedCall) => approved),
 }));
 
 mock.module('../../services/ingest-mapper.js', () => ({
@@ -125,6 +126,7 @@ mock.module('../../services/service-registry.js', () => ({
   }),
 }));
 
+import type { ApprovedCall } from '@funny/core/agents';
 import { internal, type DomainError } from '@funny/shared/errors';
 import { DEFAULT_MODEL, DEFAULT_PERMISSION_MODE } from '@funny/shared/models';
 import { errAsync, ok, okAsync, ResultAsync } from 'neverthrow';
@@ -141,8 +143,10 @@ import {
   getSupportedSlashCommands,
   getPendingPermission,
   respondToPermission,
+  wholePermissionCall,
 } from '../../services/agent-runner-control.js';
 import { cleanupExternalThread } from '../../services/ingest-mapper.js';
+import { shownPermission } from '../../services/permission-card.js';
 import {
   createPermissionRule,
   listPermissionRules,
@@ -2180,6 +2184,39 @@ describe('approveToolCall', () => {
         decision: 'allow',
       }),
     );
+  });
+
+  test('a long call is approved, and its rule saved, whole and not as the card shows it', async () => {
+    const whole = `npm test -- ${'x'.repeat(3000)}`;
+    const shown = shownPermission({ toolName: 'Bash', toolInput: `cd a && ${whole}` });
+    mocked(wholePermissionCall).mockReturnValueOnce({
+      toolName: 'Bash',
+      toolInput: `cd a && ${whole}`,
+    });
+    const answer = () =>
+      approveToolCall({
+        threadId: 't-1',
+        userId: 'u-1',
+        toolName: 'Bash',
+        approved: true,
+        scope: 'always',
+        toolInput: shown.toolInput,
+      });
+    expect((await answer()).isOk()).toBe(true);
+    expect(createPermissionRule).toHaveBeenCalledWith(
+      expect.objectContaining({ pattern: `cd a && ${whole}` }),
+    );
+    expect(mocked(startAgent).mock.calls[0]?.[13]).toEqual({
+      toolName: 'Bash',
+      toolInput: `cd a && ${whole}`,
+    });
+
+    // After a runner restart only the card's text is left: it names no call.
+    mocked(createPermissionRule).mockClear();
+    mocked(startAgent).mockClear();
+    expect((await answer())._unsafeUnwrapErr().statusCode).toBe(409);
+    expect(createPermissionRule).not.toHaveBeenCalled();
+    expect(startAgent).not.toHaveBeenCalled();
   });
 
   test('restarts agent with denial message when not approved', async () => {

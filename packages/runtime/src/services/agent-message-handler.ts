@@ -43,7 +43,6 @@ import {
   resultErrorFields,
   resultEventType,
   permissionSubject,
-  shownPermission,
   type ToolInput,
 } from './agent-message-handler/helpers.js';
 import { continueAfterMaxTurns } from './agent-message-handler/max-turns-continuation.js';
@@ -51,6 +50,7 @@ import { handleToolUseBlocks } from './agent-message-handler/tool-use.js';
 import { redactDeep } from './agent-startup/project-secrets.js';
 import type { AgentStateTracker } from './agent-state.js';
 import { recordAgentTaskEnded, recordAgentTaskStarted } from './agent-task-jobs.js';
+import { shownPermission } from './permission-card.js';
 import { flushPendingMessageUpdates } from './remote-thread-data-client.js';
 import type { IThreadManager, IWSBroker } from './server-interfaces.js';
 import { getServices } from './service-registry.js';

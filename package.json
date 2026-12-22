@@ -150,7 +150,7 @@
     "@langchain/openai": "^1.4.7",
     "@xterm/addon-serialize": "^0.14.0",
     "@xterm/headless": "^6.0.0",
-    "better-auth": "^1.7.7",
+    "better-auth": "^1.7.16",
     "deepagents-acp": "^0.1.12",
     "drizzle-orm": "^0.45.2",
     "hono": "^4.13.18",

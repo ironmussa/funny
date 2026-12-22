@@ -235,6 +235,8 @@ export const factoryMergeApprovalSchema = z.object({
   carriedFrom: z.string().optional(),
   /** The stable keys of the risk reasons the approved commit had (`factory-risk`). */
   riskKeys: z.array(z.string()).optional(),
+  /** The files the approved commit changed, as the code host listed them. */
+  paths: z.array(z.string()).optional(),
   /**
    * Each time the approval moved to another commit (openspec
    * factory-approval-survives-integration): `same`, the pull request's change

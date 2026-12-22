@@ -181,7 +181,8 @@ export function createFactoryActionProvider(input: FactoryProviderInput): Action
   const proof = createProofGate(core, caps, { lane });
   const approvals = createApprovalMoves(core, caps, { classifyHead });
   /**
-   * `to` merges only the base branch into `from` and settled nothing: what was
+   * `to` merges only the base branch into `from` and settled nothing (its
+   * caller checked that on the host, `lane.isBaseMergeOf`): what was
    * judged of `from` holds for `to`, its review, its proof, and a member's
    * approval to merge it although it is high risk. Without the approval, every
    * base merge of an approved commit would wait for a person again.
@@ -268,6 +269,10 @@ export function createFactoryActionProvider(input: FactoryProviderInput): Action
     count: (next, attributes) => count(next, attributes),
     decided: (decision) => record.gates.decided({ gate: 'integrate', ...decision }),
     carry: (from, to) => carryChecks(from, to),
+    mergeOnHost: async (from, to) => {
+      if (await lane.isBaseMergeOf(from, to)) return 'clean';
+      return (await lane.mergesBaseInto(from, to)) ? 'base-merge' : 'other';
+    },
     toImplementer: () => holds.mergeRoundToImplementer(),
   });
   const approvalGates = createApprovalGateHandler(core, {

@@ -18,7 +18,7 @@ import { log } from '../../../../lib/logger.js';
 import { createRoleRunner, type RoleAgent, type RoleRunner } from '../../role-runner/index.js';
 import {
   createAccountPausesRepository,
-  createPrCommentsRepository,
+  hasUnhandledComments,
   NO_FREE_SLOT,
   noteGateOutcome,
   noteGateResolution,
@@ -375,10 +375,6 @@ function runGatesOf(ctx: FlowRunsContext, attempt: RunAttempt): RunGates {
       return now.isOk() && now.value !== null && lintCleanupSource(now.value) !== null;
     },
     // Read when `merge` is entered: a comment may arrive while the checks run.
-    unhandledComments: async () => {
-      const held = await createPrCommentsRepository().hasUnhandled(run.id);
-      // An unreadable store holds the merge: what was not read was not checked.
-      return held.isErr() || held.value;
-    },
+    unhandledComments: () => hasUnhandledComments(run.id),
   };
 }

@@ -27,6 +27,7 @@ import type {
   FactoryProofCheck,
 } from '../../../services/factory/github/factory-pull-requests.js';
 import type { HostCallError } from '../../../services/factory/host/index.js';
+import { cleanMergeHost } from '../../helpers/factory-landing-fake.js';
 
 const scope = {
   runId: 'r1',
@@ -1381,6 +1382,7 @@ describe('factory action provider: a head that merged the base after the review'
             enqueue: () => okAsync({ kind: 'queued' as const }),
             state: () => okAsync({ kind: 'merged' as const, position: null }),
           },
+          integrationFor: cleanMergeHost().integrationFor,
           pullHead: () => okAsync({ sha: 'sha-merge', baseRef: 'main', autoMerge: false }),
           publishProofCheck: () => okAsync(undefined),
           ciState: () => okAsync({ kind: 'green' as const }),

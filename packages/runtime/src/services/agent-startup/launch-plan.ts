@@ -15,6 +15,7 @@
 import { createHash } from 'node:crypto';
 
 import type { AgentNetworkPolicy, ApprovedCall, StartAgentOptions } from '@funny/core/agents';
+import { appendGitConfigEnv } from '@funny/core/git';
 import type { AgentModel, AgentProvider, PermissionMode } from '@funny/shared';
 import type { SecretValue } from '@funny/shared/project-secrets';
 import type { ToolPolicyId } from '@funny/shared/tool-policy';
@@ -29,7 +30,6 @@ import {
   type ThreadContextError,
 } from '../thread-context.js';
 import type { ActiveAgentProfile } from './agent-profile.js';
-import { appendGitConfigEnv } from './factory-git.js';
 import { composeAgentEnv } from './project-secrets.js';
 import type { ReadOnlyStart } from './read-only-fetch.js';
 import type { AgentTemplateResolution } from './resolve-agent-template.js';

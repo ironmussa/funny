@@ -921,6 +921,7 @@ export function createFactoryRunControl(
             at: new Date().toISOString(),
             // What the member accepted: an adjustment may add no risk key to these.
             riskKeys: run.risk?.keys,
+            paths: run.risk?.paths,
           })
           .mapErr(storage)
           .andThen((written) =>

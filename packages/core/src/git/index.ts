@@ -28,6 +28,8 @@ export {
   validateProjectRootPath,
 } from './path-validation.js';
 
+export { appendGitConfigEnv, evidenceGit } from './evidence-git.js';
+
 export { isSafeGitRefArg } from './ref-guard.js';
 
 export {

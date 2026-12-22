@@ -33,6 +33,7 @@ export type { FactoryRunScope, FactoryThreadMode, IssueRunScope } from './factor
 export type { FactoryRunControlError, KeptWorktree } from './factory-run-control-error.js';
 export {
   createPrCommentsRepository,
+  hasUnhandledComments,
   MAX_PR_COMMENT_TRIAGES,
   type NewPrComment,
   type PrCommentOwner,

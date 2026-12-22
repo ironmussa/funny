@@ -300,7 +300,10 @@ for high risk offers the approval, never a retry.
    `checks`, the merge commit and the push; a failing check resets the branch. A conflict left
    is aborted: `outcome: conflict` with the paths and the base's diff of them goes to `address`.
    Review freshness: a merge that settled nothing (no path changed on both sides, nothing
-   regenerated) keeps the review and the proof of the commit before it; one that settled
+   regenerated) keeps the review and the proof of the commit before it, once the server made
+   the same merge again on GitHub (a temporary `factory/merge-check/…` branch, deleted after)
+   and its tree is the same (`landing/factory-clean-merge.ts`): two parents alone, or the
+   runner's word, carry nothing, and a host that cannot say means a new review. One that settled
    something is reviewed again, the reviewer told to judge only the settled paths
    (`git show --remerge-diff`). `merge`'s sent-back round starts again at `integrate`, so a
    conflict it can settle never reaches the agent. The merge loop has 10 rounds; the third

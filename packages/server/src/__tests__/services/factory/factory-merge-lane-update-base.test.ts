@@ -9,6 +9,7 @@ import type { FactoryMergeWait } from '@funny/shared/contracts/factory-run-waits
 import { okAsync } from 'neverthrow';
 
 import { createMergeLane } from '../../../services/factory/landing/factory-merge-lane.js';
+import { cleanMergeHost } from '../../helpers/factory-landing-fake.js';
 
 const A = 'a'.repeat(40);
 const BASE = 'f'.repeat(40);
@@ -20,7 +21,14 @@ type Update = 'updating' | 'conflict';
  * a new head (a merge of the old one with the base); `movesAgain` puts the base
  * ahead again after each one.
  */
-function laneOn(input: { behind: number; update?: Update; movesAgain?: boolean }) {
+function laneOn(input: {
+  behind: number;
+  update?: Update;
+  movesAgain?: boolean;
+  /** The tree of a commit, when it is not a clean merge's. */
+  trees?: Record<string, string>;
+}) {
+  const host = cleanMergeHost(input.trees);
   let head = A;
   let behind = input.behind;
   let updates = 0;
@@ -48,6 +56,7 @@ function laneOn(input: { behind: number; update?: Update; movesAgain?: boolean }
       changedFiles: () => okAsync({ files: [], truncated: false }),
       // updateBase does not use the merge queue.
       queue: null,
+      integrationFor: host.integrationFor,
     },
     pullRequest: () => ({ repo: 'o/r', number: 2, userId: 'u1', projectId: 'p1' }),
     branch: 'factory/issue-1',
@@ -63,6 +72,7 @@ function laneOn(input: { behind: number; update?: Update; movesAgain?: boolean }
   });
   return {
     lane,
+    host,
     updates: () => updates,
     checksWaited: () => checksWaited,
     waits: () => waits,
@@ -82,6 +92,19 @@ describe('updateBase', () => {
     });
     expect(updates()).toBe(1);
     expect(checksWaited()).toBe(0);
+  });
+
+  // Two parents say nothing of the content: whoever pushes the branch picks the tree.
+  test('a merge with anything beyond the base brought in carries nothing', async () => {
+    const merged = '1'.repeat(40);
+    const { lane, host } = laneOn({ behind: 3, trees: { [merged]: 'something else' } });
+
+    expect(await lane.updateBase()).toEqual({ kind: 'current', sha: merged, carried: [] });
+    expect(await lane.isBaseMergeOf(A, merged)).toBe(false);
+    expect(await lane.mergesBaseInto(A, merged)).toBe(true);
+    // Made again on the host from the reviewed commit and the base; nothing is left behind.
+    expect(host.calls.slice(0, 2)).toEqual([`set start-${A}`, `merge ${BASE}`]);
+    expect(host.branches.size).toBe(0);
   });
 
   test('a head that has its base asks GitHub for no update', async () => {

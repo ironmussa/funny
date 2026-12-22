@@ -51,6 +51,10 @@ export interface FactoryQueuePortDeps {
   /** Write a member's run (only while it is in flight). */
   record(runId: string, input: UpdateRunInput): Promise<void>;
   integrationFor(owner: { userId: string; projectId: string }): FactoryLandingHost;
+  /** Whether the run's pull request has a comment not acted on yet; true when it cannot be read. */
+  unhandledComments(runId: string): Promise<boolean>;
+  /** Whether the member's head contains commit `sha`; false when the host cannot say. */
+  contains(member: QueueMember, sha: string): Promise<boolean>;
   /**
    * The default branch's GitHub Actions workflow files, as the leader's
    * enabler reads them; null when they cannot be read.
@@ -190,7 +194,40 @@ export function createFactoryQueuePort(deps: FactoryQueuePortDeps) {
     const culprit = await culpritHold(member);
     if (culprit) return { kind: 'hold', reason: culprit };
     const factory = await deps.factory(run.factoryId);
-    return gateHold(member, run, factory?.autoMerge, gates);
+    return (
+      (await commentsHold(member)) ??
+      gateHold(member, run, factory?.autoMerge, gates) ??
+      (await rewrittenHold(member, run))
+    );
+  }
+
+  /**
+   * The merge step's comments gate, for a member whose own merge step the
+   * batch replaces: comments not acted on yet, or that cannot be read, hold it.
+   */
+  async function commentsHold(member: QueueMember): Promise<MemberHold> {
+    if (!(await deps.unhandledComments(member.runId))) return null;
+    return {
+      kind: 'hold',
+      reason: 'the pull request has review comments the factory has not acted on yet',
+      holdReason: FACTORY_RUN_REASON_TEXT['pr-comments'],
+    };
+  }
+
+  /**
+   * The merge step's history gate: a head that no longer contains a commit
+   * reviewed before it goes back to the member's own merge step, which decides.
+   */
+  async function rewrittenHold(member: QueueMember, run: FactoryRunView): Promise<MemberHold> {
+    const previous = run.reviews.filter((review) => review.sha !== member.headSha).at(-1);
+    if (!previous) return null;
+    const contained = await deps.contains(member, previous.sha);
+    return contained
+      ? null
+      : {
+          kind: 'not-ready',
+          why: `commit ${member.headSha} does not contain ${previous.sha}, which was reviewed`,
+        };
   }
 
   /** Whether the stored run is still in flight: a stopped member is not merged. */
@@ -259,7 +296,12 @@ export function createFactoryQueuePort(deps: FactoryQueuePortDeps) {
         hold: (member: QueueMember) => holdOf(member, gates),
         // The leader's own record changes only on a failed settle: a member
         // stopped (or held, or taken over) meanwhile is read from its stored run.
-        left: async (member: QueueMember) => left(member) || !(await stillInFlight(member.runId)),
+        // A comment that arrived while the batch was tested takes it out too:
+        // the next batch holds it.
+        left: async (member: QueueMember) =>
+          left(member) ||
+          !(await stillInFlight(member.runId)) ||
+          (await deps.unhandledComments(member.runId)),
         onNoQueueCi: (repo: string) => {
           noQueueCi.add(repo);
           log.warn('Issue factory: CI did not run on a merge queue branch', {

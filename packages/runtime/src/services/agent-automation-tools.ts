@@ -20,6 +20,7 @@ import { isString } from '../lib/value-guards.js';
 import type { AgentToolContext, AgentToolDefinition, AgentToolResult } from './agent-mcp-http.js';
 import { sendRemoteData } from './remote-data-channel.js';
 import type { RemoteDataRequest } from './remote-thread-data-client.js';
+import { threadLinkPath } from './thread-link.js';
 
 export const AUTOMATION_TOOL_INSTRUCTIONS =
   'Create, edit, delete or trigger an automation (funny_automation_*) only when ' +
@@ -313,7 +314,7 @@ export function automationToolDefinitions(
         if (error) return error;
         const label = isString(response?.name) ? `"${response.name}"` : args.automationId;
         return text(
-          `Triggered automation ${label} (run ${response.runId}, thread ${response.threadId}).`,
+          `Triggered automation ${label} (run ${response.runId}, thread ${response.threadId}, link ${threadLinkPath(response.threadId)}).`,
         );
       },
     },

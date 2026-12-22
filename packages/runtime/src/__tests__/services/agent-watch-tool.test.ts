@@ -183,6 +183,8 @@ describe('funny_search_threads', () => {
     expect(res.content[0].text).toContain('Found 1 matching message');
     expect(res.content[0].text).toContain('Pipeline work');
     expect(res.content[0].text).toContain('th-1');
+    // The link the chat shows as a chip that opens the thread.
+    expect(res.content[0].text).toContain('link /threads?thread=th-1');
     expect(res.content[0].text).toContain('detect faces');
   });
 

@@ -101,6 +101,8 @@ export function Chip({
         onKeyDown={(e) => e.stopPropagation()}
         aria-label={ariaLabel}
         data-testid={props['data-testid']}
+        // Keeps the chip's own colors inside a message (globals.css `.prose a`).
+        data-chip=""
         className={chipClassName}
       >
         {content}

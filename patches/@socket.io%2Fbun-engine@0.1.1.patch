@@ -1,0 +1,23 @@
+diff --git a/dist/socket.js b/dist/socket.js
+index 0202d48b93b15dacafc8c24c0dfa72ecd5520774..5a285afabac8f920c3d4dd2c569b41dfa27a1b95 100644
+--- a/dist/socket.js
++++ b/dist/socket.js
+@@ -159,7 +159,9 @@ export class Socket extends EventEmitter {
+             }
+         };
+         transport.on("packet", (packet) => {
+-            if (packet.type === "ping" && packet.data === "probe") {
++            // funny patch: one probe per transport. Upstream starts an interval for every probe and
++            // clears only the last one, so the others wrote to the session for the process's life.
++            if (packet.type === "ping" && packet.data === "probe" && !fastUpgradeTimerId) {
+                 debug("got probe ping packet, sending pong");
+                 transport.send([{ type: "pong", data: "probe" }]);
+                 sendNoopPacket();
+@@ -180,6 +182,7 @@ export class Socket extends EventEmitter {
+             else {
+                 debug("invalid upgrade packet");
+                 clearTimeout(timeoutId);
++                clearInterval(fastUpgradeTimerId);
+                 transport.close();
+             }
+         });

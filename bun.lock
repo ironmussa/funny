@@ -607,6 +607,7 @@
   ],
   "patchedDependencies": {
     "dockview-core@8.3.1": "patches/dockview-core@8.3.1.patch",
+    "@socket.io/bun-engine@0.1.1": "patches/@socket.io%2Fbun-engine@0.1.1.patch",
   },
   "overrides": {
     "@anthropic-ai/claude-agent-sdk-darwin-arm64": "file:./scripts/stubs/empty-package",

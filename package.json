@@ -218,6 +218,7 @@
   },
   "packageManager": "bun@1.5.0",
   "patchedDependencies": {
+    "@socket.io/bun-engine@0.1.1": "patches/@socket.io%2Fbun-engine@0.1.1.patch",
     "dockview-core@8.3.1": "patches/dockview-core@8.3.1.patch"
   },
   "trustedDependencies": [

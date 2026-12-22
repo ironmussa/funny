@@ -1628,16 +1628,17 @@ mark.md-search-match[data-active='true'] {
     color: inherit;
   }
 
-  /* Monochrome themes: keep links subtle and on-palette */
-  .theme-monochrome .prose a,
-  .theme-monochrome-dark .prose a {
+  /* Monochrome themes: keep links subtle and on-palette. A chip link (a thread
+     link, `data-chip`) keeps its own colors: muted, it is hard to see. */
+  .theme-monochrome .prose a:not([data-chip]),
+  .theme-monochrome-dark .prose a:not([data-chip]) {
     color: hsl(var(--muted-foreground));
     text-decoration: underline;
     text-decoration-color: hsl(var(--muted-foreground) / 0.55);
   }
 
-  .theme-monochrome .prose a:hover,
-  .theme-monochrome-dark .prose a:hover {
+  .theme-monochrome .prose a:not([data-chip]):hover,
+  .theme-monochrome-dark .prose a:not([data-chip]):hover {
     color: hsl(var(--foreground));
     text-decoration-color: hsl(var(--foreground) / 0.75);
   }

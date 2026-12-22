@@ -60,6 +60,8 @@ describe('MessageThreadLink', () => {
     expect(chip.getAttribute('aria-label')).toContain('thread.status.failed');
     expect(chip.getAttribute('target')).toBeNull();
     expect(chip.getAttribute('href')).toBe('/threads?thread=t1');
+    // Marked as a chip, so a theme's message-link color does not dim it.
+    expect(chip.hasAttribute('data-chip')).toBe(true);
     expect(getThread).not.toHaveBeenCalled();
   });
 

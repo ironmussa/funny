@@ -601,6 +601,23 @@ describe('createAndStartThread', () => {
     );
   });
 
+  test('answers a scratch thread before its agent has started', async () => {
+    mocks.startAgent.mockReturnValueOnce(new ResultAsync(new Promise(() => {})));
+
+    const result = await createAndStartThread({
+      projectId: null,
+      userId: 'u-1',
+      mode: 'local',
+      prompt: 'Sketch',
+      isScratch: true,
+    });
+
+    expect(result.isOk()).toBe(true);
+    expect(mocks.tm.insertMessage).toHaveBeenCalledWith(
+      expect.objectContaining({ role: 'user', content: 'Sketch' }),
+    );
+  });
+
   test('creates scratch thread without project lookup and skips duplicate message insert', async () => {
     const result = await createAndStartThread({
       projectId: null,

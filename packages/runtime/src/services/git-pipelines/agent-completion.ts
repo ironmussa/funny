@@ -10,6 +10,7 @@
 import { sleep as effectSleep } from '@funny/shared/async';
 
 import { threadEventBus } from '../thread-event-bus.js';
+import * as tm from '../thread-manager.js';
 
 /**
  * Wait for an agent to complete via the event bus. Rejects with
@@ -47,17 +48,29 @@ export function waitForAgentCompletion(
   });
 }
 
-/** Poll-based agent completion (used for the test fixer and the pre-commit fixer). */
+/**
+ * Poll until the agent of a thread just created is done. The create answers
+ * before the agent's process exists, so a start in flight counts as running.
+ * Throws when the agent never ran because its start failed.
+ */
 export async function waitForAgentCompletionPoll(
   threadId: string,
   timeoutMs = 300_000,
 ): Promise<void> {
-  const { isAgentRunning } = await import('../agent-runner-control.js');
+  const { isAgentRunning, isAgentStarting } = await import('../agent-runner-control.js');
   const start = Date.now();
   const pollInterval = 1000;
+  let ran = false;
 
   while (Date.now() - start < timeoutMs) {
-    if (!isAgentRunning(threadId)) return;
+    const running = isAgentRunning(threadId);
+    ran ||= running;
+    if (!running && !isAgentStarting(threadId)) {
+      if (!ran && (await tm.getThread(threadId))?.status === 'failed') {
+        throw new Error('The agent could not start');
+      }
+      return;
+    }
     await effectSleep(pollInterval);
   }
 

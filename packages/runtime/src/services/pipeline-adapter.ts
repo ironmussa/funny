@@ -15,7 +15,6 @@ import { gitRead, runHookCommand, invalidateStatusCache } from '@funny/core/git'
  */
 import type { ProgressReporter, StepProgressData } from '@funny/pipelines';
 import type { PermissionMode, WSEvent, WorkflowNodeRunStatus } from '@funny/shared';
-import { sleep as effectSleep } from '@funny/shared/async';
 import { definedJsonFields } from '@funny/shared/json';
 import { ApprovalTimeoutError } from '@funny/workflows/compiler';
 import type {
@@ -37,6 +36,7 @@ import type {
 import { nanoid } from 'nanoid';
 
 import { log } from '../lib/logger.js';
+import { waitForAgentCompletionPoll } from './git-pipelines/agent-completion.js';
 import {
   commitChanges as gitServiceCommit,
   pushChanges as gitServicePush,
@@ -622,18 +622,4 @@ function workflowStatusOf(data: StepProgressData): WorkflowNodeRunStatus {
 /** A `set_status` / `set_stage` that applied: the value set, with its reason when it had one. */
 function lifecycleApplied(value: string, reason: string | undefined): ActionResult {
   return { ok: true, output: value, metadata: definedJsonFields({ reason }) };
-}
-
-/** Poll-based agent completion. */
-async function waitForAgentCompletionPoll(threadId: string, timeoutMs = 300_000): Promise<void> {
-  const { isAgentRunning } = await import('./agent-runner-control.js');
-  const start = Date.now();
-  const pollInterval = 1000;
-
-  while (Date.now() - start < timeoutMs) {
-    if (!isAgentRunning(threadId)) return;
-    await effectSleep(pollInterval);
-  }
-
-  throw new Error(`Agent timed out after ${timeoutMs}ms`);
 }

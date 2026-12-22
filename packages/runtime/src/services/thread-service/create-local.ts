@@ -16,7 +16,6 @@ import {
 
 import { log } from '../../lib/logger.js';
 import { stripInlineReferencedContent } from '../../utils/file-mentions.js';
-import { startAgent } from '../agent-runner-control.js';
 import { recordCheckoutSwitch } from '../checkout-activity.js';
 import { threadEventBus } from '../thread-event-bus.js';
 import * as tm from '../thread-manager.js';
@@ -24,11 +23,11 @@ import {
   augmentPromptReferences,
   baseProjectThreadRow,
   checkpointingFor,
-  markThreadFailed,
   type ProjectThreadContext,
 } from './create-context.js';
 import { startRemoteContainerThread } from './create-remote-container.js';
 import { ThreadServiceError, withStagedUploads } from './helpers.js';
+import { startCreatedAgent } from './start-created-agent.js';
 
 interface LocalPlacement {
   worktreePath: string | undefined;
@@ -196,45 +195,7 @@ export async function createLocalThread(baseCtx: ProjectThreadContext) {
     effort: params.effort ?? null,
   });
 
-  // The agent starts after the answer, as in a new worktree: its start (the
-  // rewind checkpoint's `git add -A` on a slow disk, the provider's spawn) can
-  // outlast the server's 30 s tunnel, which then reported a thread that exists
-  // and runs as a failed create. A failed start marks the thread failed and
-  // tells its owner (`failStart` in agent-lifecycle).
-  void startCreatedAgent(ctx, augmentedPrompt, cwd);
+  void startCreatedAgent({ threadId, params, prompt: augmentedPrompt, cwd, ...defaults });
 
   return thread;
-}
-
-async function startCreatedAgent(
-  ctx: ProjectThreadContext,
-  augmentedPrompt: string,
-  cwd: string,
-): Promise<void> {
-  const { params, defaults, threadId } = ctx;
-  try {
-    const started = await startAgent(
-      threadId,
-      augmentedPrompt,
-      cwd,
-      defaults.model,
-      defaults.permissionMode,
-      params.images,
-      params.disallowedTools,
-      params.allowedTools,
-      defaults.provider,
-      undefined,
-      true, // skipMessageInsert — inserted before the create answered
-      params.effort,
-    );
-    if (started.isErr()) {
-      log.error('Failed to start agent for a new local thread', {
-        threadId,
-        error: started.error.message,
-      });
-    }
-  } catch (err) {
-    log.error('Agent start threw for a new local thread', { threadId, error: String(err) });
-    await markThreadFailed(params.userId, threadId);
-  }
 }

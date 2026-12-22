@@ -13,7 +13,6 @@ import { DEFAULT_MODEL } from '@funny/shared/models';
 
 import { log } from '../../lib/logger.js';
 import { stripInlineReferencedContent } from '../../utils/file-mentions.js';
-import { startAgent } from '../agent-runner-control.js';
 import { scratchPathFor } from '../thread-context.js';
 import { threadEventBus } from '../thread-event-bus.js';
 import * as tm from '../thread-manager.js';
@@ -26,6 +25,7 @@ import {
 import { createScratchShellEscapeThread } from './create-shell-escape.js';
 import { stripReferencedFilesBlock, withStagedUploads } from './helpers.js';
 import { extractShellEscapeCommand } from './shell-escape.js';
+import { startCreatedAgent } from './start-created-agent.js';
 
 // ── Create and Start Scratch Thread ─────────────────────────────
 /**
@@ -137,21 +137,15 @@ export async function createAndStartScratchThread(rawParams: CreateAndStartThrea
   // startAgent will resolve the scratch cwd via resolveThreadCwd and
   // create the directory before spawning. The cwd we pass here is a
   // best-effort placeholder; agent-lifecycle overrides it.
-  const started = await startAgent(
+  void startCreatedAgent({
     threadId,
-    augmentedPrompt,
-    '',
-    resolvedModel,
-    resolvedPermissionMode,
-    params.images,
-    params.disallowedTools,
-    params.allowedTools,
-    resolvedProvider,
-    undefined,
-    true, // skipMessageInsert — we already inserted above
-    params.effort,
-  );
-  if (started.isErr()) throw new Error(started.error.message);
+    params,
+    prompt: augmentedPrompt,
+    cwd: '',
+    provider: resolvedProvider,
+    model: resolvedModel,
+    permissionMode: resolvedPermissionMode,
+  });
 
   return thread;
 }

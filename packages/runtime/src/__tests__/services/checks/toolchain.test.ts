@@ -113,6 +113,90 @@ describe('planCheck', () => {
     ).toEqual(['npx playwright test --grep login']);
   });
 
+  describe('a workspace whose root has Playwright for E2E', () => {
+    const workspace = () =>
+      project({
+        'package.json': {
+          scripts: { test: 'bun scripts/run-tests.ts' },
+          devDependencies: { '@playwright/test': '1' },
+        },
+        'bun.lock': '',
+        'e2e/login.spec.ts': "import { test } from '@playwright/test';",
+        'scripts/a.test.ts': "import { test } from 'bun:test';",
+        'packages/api/package.json': {
+          scripts: { test: 'bun test --parallel --timeout 20000' },
+        },
+        'packages/api/src/a.test.ts': '',
+        'packages/api/src/b.test.ts': '',
+        'packages/web/package.json': { scripts: { test: 'vitest run' } },
+        'packages/web/src/a.test.ts': '',
+      });
+
+    test("a package's test files run in the package, with its script's tool and flags", () => {
+      const dir = workspace();
+      const plan = planned(dir, {
+        kind: 'test',
+        scope: ['packages/api/src/a.test.ts', 'packages/api/src/b.test.ts'],
+        filter: 'adds',
+      });
+      expect(plan.cwd).toBe(dir);
+      expect(plan.steps).toEqual([
+        {
+          name: 'bun-test',
+          command:
+            'cd packages/api && bun test --parallel --timeout 20000 src/a.test.ts src/b.test.ts -t adds',
+          tool: 'bun-test',
+        },
+      ]);
+      expect(planned(dir, { kind: 'test', scope: ['packages/web/src/a.test.ts'] })).toMatchObject({
+        vitest: true,
+        steps: [{ command: 'cd packages/web && bunx vitest run src/a.test.ts' }],
+      });
+    });
+
+    test('a glob and the package directory itself', () => {
+      const dir = workspace();
+      expect(commands(dir, { kind: 'test', scope: ['packages/api/src/*.test.ts'] })).toEqual([
+        'cd packages/api && bun test --parallel --timeout 20000 src/*.test.ts',
+      ]);
+      expect(commands(dir, { kind: 'test', scope: ['packages/api'] })).toEqual([
+        'cd packages/api && bun test --parallel --timeout 20000',
+      ]);
+    });
+
+    test("the root's own files: E2E specs on Playwright, bun:test files on bun", () => {
+      const dir = workspace();
+      expect(commands(dir, { kind: 'test', scope: ['e2e/login.spec.ts'] })).toEqual([
+        'bunx playwright test e2e/login.spec.ts',
+      ]);
+      expect(commands(dir, { kind: 'test', scope: ['scripts/a.test.ts'] })).toEqual([
+        'bun test scripts/a.test.ts',
+      ]);
+    });
+
+    test('a scope across packages asks for one run per package', () => {
+      const error = notDetected(workspace(), {
+        kind: 'test',
+        scope: ['packages/api/src/a.test.ts', 'packages/web/src/a.test.ts'],
+      });
+      expect(error.kind).toBe('mixed-packages');
+      expect(error.message).toContain('packages/api, packages/web');
+    });
+  });
+
+  test('a scope across packages stays one run when the root has their tool', () => {
+    const dir = project({
+      'package.json': { devDependencies: { vitest: '4' } },
+      'packages/a/package.json': { scripts: { test: 'vitest run' } },
+      'packages/a/a.test.ts': '',
+      'packages/b/package.json': { scripts: { test: 'vitest run' } },
+      'packages/b/b.test.ts': '',
+    });
+    expect(
+      commands(dir, { kind: 'test', scope: ['packages/a/a.test.ts', 'packages/b/b.test.ts'] }),
+    ).toEqual(['npx vitest run packages/a/a.test.ts packages/b/b.test.ts']);
+  });
+
   test('python, rust and go defaults', () => {
     const py = project({ 'pyproject.toml': '[tool.ruff]\n[tool.mypy]\n', 'uv.lock': '' });
     expect(commands(py, { kind: 'test', filter: 'slow' })).toEqual(['uv run pytest -k slow']);

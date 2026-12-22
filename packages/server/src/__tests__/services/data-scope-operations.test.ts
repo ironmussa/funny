@@ -793,6 +793,21 @@ describe('data scope of every runner data operation', () => {
     });
   }
 
+  test('the thread a code tour is written on or read from is checked like the asking one', async () => {
+    for (const type of ['data:upsert_code_tour', 'data:get_code_tour']) {
+      const request = { type, threadId: 't1', targetThreadId: 't2', payload: {} };
+      const answers: Answer[] = [];
+      for (const runnerId of ['general', 'sandboxOwn'] as const) {
+        const decision = await assertRunnerDataScope(runnerId, request);
+        answers.push(decision.ok ? 'ok' : decision.reason);
+      }
+      expect(answers).toEqual([
+        'project p2 outside runner scope',
+        'thread t2 outside sandbox runner scope',
+      ]);
+    }
+  });
+
   test('each list operation filters its own field, and only list operations filter', async () => {
     const mixed = () => ({
       projects: [{ id: 'p1' }, { id: 'p2' }],

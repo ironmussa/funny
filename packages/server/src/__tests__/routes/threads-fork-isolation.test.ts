@@ -11,6 +11,8 @@ import { describe, test, expect, beforeAll, beforeEach, mock, spyOn, afterEach }
 
 process.env.RUNNER_AUTH_SECRET = 'test-secret';
 
+import type { JsonObject } from '@funny/shared/json';
+
 import type { RunnerRequest } from '../../services/runner-ports.js';
 import { resetRunnerScopeCache, setProjectDedicatedRunner } from '../../services/runner-scope.js';
 import * as threadRegistry from '../../services/thread-registry.js';
@@ -87,6 +89,42 @@ describe('Thread fork — authorization and runner isolation', () => {
   }
 
   const runnersCalled = () => tunnelFetch.mock.calls.map((call) => call[0]);
+
+  describe('the reply names a thread of someone else', () => {
+    const reply = (body: JsonObject) =>
+      tunnelFetch.mockResolvedValueOnce({ status: 201, headers: {}, body: JSON.stringify(body) });
+    const fork = async (variant: string) => {
+      const res = await t.requestAs('user-1').post(`/api/threads/t1/${variant}`, {});
+      expect(res.status).toBe(201);
+      return res.json();
+    };
+
+    beforeEach(() => {
+      seedSource();
+      seedProject(t.db, { id: 'p2', userId: 'user-2', path: '/b' });
+      seedThread(t.db, { id: 'theirs', projectId: 'p2', userId: 'user-2', title: 'Secret plan' });
+      seedThread(t.db, { id: 'mine', projectId: 'p1', userId: 'user-1', title: 'My fork' });
+      online.add('u1-general');
+    });
+
+    test('fork: the stored row is not returned', async () => {
+      reply({ id: 'theirs', title: 'Forked' });
+      expect(await fork('fork')).toEqual({ id: 'theirs', title: 'Forked' });
+    });
+
+    test('fork-and-rewind: only the registered thread is read, in its place', async () => {
+      reply({ id: 'theirs', thread: { id: 'mine', title: 'Forked' }, rewind: { ok: true } });
+      const body = await fork('fork-and-rewind');
+      expect(JSON.stringify(body)).not.toContain('Secret plan');
+      expect(body.thread.title).toBe('My fork');
+      expect(body.rewind).toEqual({ ok: true });
+    });
+
+    test('fork-and-rewind with only a top-level id reads no row', async () => {
+      reply({ id: 'theirs', rewind: { ok: true } });
+      expect(await fork('fork-and-rewind')).toEqual({ id: 'theirs', rewind: { ok: true } });
+    });
+  });
 
   for (const variant of ['fork', 'fork-and-rewind'] as const) {
     describe(variant, () => {

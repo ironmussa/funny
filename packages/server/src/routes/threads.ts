@@ -10,6 +10,7 @@
 import type { JsonObject } from '@bufbuild/protobuf';
 import type { CommentAuthor, CommentSource, Thread, ThreadComment } from '@funny/shared';
 import { threadCommentsQuery, threadDeleteQuery } from '@funny/shared/contracts/threads';
+import { isJsonObject } from '@funny/shared/json';
 import { THREAD_COMMENT_EVENT, THREAD_COMMENT_DELETED_EVENT } from '@funny/shared/socket-events';
 import { isThreadId } from '@funny/shared/thread-id';
 import { inArray } from 'drizzle-orm';
@@ -311,14 +312,14 @@ const createdThreadIdSchema = z.object({ id: z.string().min(1) });
 async function createdThreadResponse(
   c: Context<ServerEnv>,
   created: RunnerJson | undefined,
+  threadId: string | undefined,
   status: 201 | 202,
 ) {
-  const parsed = createdThreadIdSchema.safeParse(created);
-  const row = parsed.success ? await threadRepo.getThread(parsed.data.id) : undefined;
+  const row = await ownCreatedThread(c, threadId);
   if (!row) {
     log.warn('Created thread not found in the server DB; returning the runner payload', {
       namespace: 'threads',
-      threadId: parsed.success ? parsed.data.id : undefined,
+      threadId,
     });
     // Written as text: the runner's JSON goes back byte for byte, and Hono's
     // typed `c.json` cannot expand a recursive JSON type. No payload at all
@@ -328,6 +329,28 @@ async function createdThreadResponse(
     });
   }
   return c.json(toThread(row) satisfies Thread, status);
+}
+
+/**
+ * The stored row of a thread the caller just created. The id is the one the use
+ * case registered, and the row must be the caller's: a runner's reply can name
+ * any thread, and must not make the server answer with someone else's.
+ */
+async function ownCreatedThread(c: Context<ServerEnv>, threadId: string | undefined) {
+  const row = threadId ? await threadRepo.getThread(threadId) : undefined;
+  return row?.userId === c.get('userId') ? row : undefined;
+}
+
+/** A fork that also rewound the code answers `{ thread, rewind }`, the thread from the server's row. */
+async function forkAndRewindResponse(
+  c: Context<ServerEnv>,
+  created: RunnerJson | undefined,
+  threadId: string | undefined,
+) {
+  const row = await ownCreatedThread(c, threadId);
+  const body = row && isJsonObject(created) ? { ...created, thread: toThread(row) } : created;
+  // Written as text for the same reason as in `createdThreadResponse`.
+  return c.newResponse(JSON.stringify(body), 201, { 'Content-Type': 'application/json' });
 }
 
 /**
@@ -369,7 +392,7 @@ async function handleCreateThread(c: Context<ServerEnv>, intent: CreationIntent)
   });
   if (result.isOk()) {
     noteIgnoredRequestedId(requestedId, result.value.threadId);
-    return createdThreadResponse(c, result.value.thread, 201);
+    return createdThreadResponse(c, result.value.thread, result.value.threadId, 201);
   }
   return creationFailureResponse(c, intent, result.error);
 }
@@ -443,7 +466,8 @@ function sandboxLaunchResponse(
     const { message, code, status } = result.error;
     return c.json({ error: message, code, friendlyMessage: message }, status);
   }
-  return createdThreadResponse(c, result.value.thread, okStatus);
+  const created = createdThreadIdSchema.safeParse(result.value.thread);
+  return createdThreadResponse(c, result.value.thread, created.data?.id, okStatus);
 }
 
 // POST /api/threads — Create a new thread
@@ -596,7 +620,12 @@ async function handleForkThread(c: Context<ServerEnv>, variant: ForkVariant) {
       const ownership = threadOwnedBy(actor, namedSource);
       if (!ownership) return c.json({ error: 'Thread not found' }, 404);
       const result = await forkThread({ actor, source: namedSource, ownership, variant, body });
-      if (result.isOk()) return createdThreadResponse(c, result.value.thread, 201);
+      if (result.isOk()) {
+        const { thread, threadId } = result.value;
+        return variant === 'fork'
+          ? createdThreadResponse(c, thread, threadId, 201)
+          : forkAndRewindResponse(c, thread, threadId);
+      }
 
       const failure = result.error;
       switch (failure.kind) {

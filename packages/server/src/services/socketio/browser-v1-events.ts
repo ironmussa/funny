@@ -147,7 +147,9 @@ export function setupBrowserV1Events(
         if (scope.kind === ScopeKind.USER) authorized = scope.id === principalUserId;
         if (scope.kind === ScopeKind.THREAD_STREAM || scope.kind === ScopeKind.THREAD_PRESENCE) {
           authorized = await canUserViewThread(scope.id, principalUserId);
-          if (authorized) await openThreadForSocket(socket, principalUserId, scope.id);
+          if (authorized) {
+            ({ authorized } = await openThreadForSocket(socket, principalUserId, scope.id));
+          }
         }
         if (!authorized) {
           acknowledge(

@@ -292,6 +292,10 @@ async function referencedThreadIds(data: any): Promise<string[]> {
     nonEmptyString.parse(data?.threadId),
     nonEmptyString.parse(payload.threadId),
     nonEmptyString.parse(payload.row?.threadId),
+    // The thread a code tour belongs to, when it is not the asking one. (A copy of
+    // messages checks its own `sourceThreadId` against the fork's owner and project.)
+    nonEmptyString.parse(data?.targetThreadId),
+    nonEmptyString.parse(payload.targetThreadId),
   ].filter((x): x is string => !!x);
 
   const indirect = INDIRECT_THREAD_REFS.get(data?.type);

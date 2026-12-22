@@ -15,12 +15,17 @@ import { snapshotModule } from '../helpers/module-mocks.js';
 // Mutable fakes so each test can vary access/ownership.
 let canView = true;
 let isOwner = false;
+/** Runs while an open waits for a lookup. */
+let duringOpen = () => {};
 // mock.module is process-global and never undone by mock.restore(); put the
 // real module back once this file finishes so later files are unaffected.
 const realThreadAccess = snapshotModule(realThreadAccessModule);
 mock.module('../../services/thread-access-check.js', () => ({
   canUserViewThread: async () => canView,
-  isThreadOwnedBy: async () => isOwner,
+  isThreadOwnedBy: async () => {
+    duringOpen();
+    return isOwner;
+  },
   getUserDisplay: async () => ({ id: 'ana', name: 'Ana', image: 'https://img/ana.png' }),
 }));
 afterAll(() => {
@@ -73,6 +78,7 @@ describe('thread presence handler', () => {
   beforeEach(() => {
     canView = true;
     isOwner = false;
+    duringOpen = () => {};
     resetPresenceForTests();
   });
 
@@ -115,6 +121,20 @@ describe('thread presence handler', () => {
     await f.handlers[THREAD_OPEN_EVENT]({ threadId: 't1' });
 
     expect(f.joined.size).toBe(0);
+    expect(f.emitted).toHaveLength(0);
+    expect(f.toEmitted).toHaveLength(0);
+  });
+
+  test('a share revoked while the open waits: the socket ends in no room', async () => {
+    duringOpen = () => {
+      canView = false;
+    };
+    const f = makeSocket('s6');
+
+    const opened = await openThreadForSocket(f.socket, 'ana', 't1');
+
+    expect(opened.authorized).toBe(false);
+    expect(f.left).toEqual(expect.arrayContaining([PRESENCE, STREAM]));
     expect(f.emitted).toHaveLength(0);
     expect(f.toEmitted).toHaveLength(0);
   });

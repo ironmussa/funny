@@ -16,6 +16,7 @@ import type { ActivityOrigin } from '@funny/shared';
 import { ResultAsync } from 'neverthrow';
 
 import { serverActivities, type ServerActivities } from '../activities/server-activities.js';
+import { githubRepoOf } from '../github-app/repo-url.js';
 import type { ThreadSandboxControl } from './thread-sandbox-control.js';
 import type { ThreadSandboxStore } from './thread-sandbox-store.js';
 
@@ -29,6 +30,12 @@ export interface SandboxActivityContext {
   activities?: Pick<ServerActivities, 'recordServerActivity'>;
 }
 
+/** The sandbox row's owner and repository, read before the operation. */
+interface SandboxOwner {
+  id: string;
+  repo?: string;
+}
+
 type Control = Pick<
   ThreadSandboxControl,
   'stop' | 'resume' | 'destroy' | 'release' | 'recover' | 'abandon'
@@ -40,9 +47,10 @@ export function recordingSandboxControl<C extends Partial<Control>>(
 ): C {
   const activities = context.activities ?? serverActivities;
 
-  const ownerOf = async (threadId: string): Promise<string | null> => {
+  const ownerOf = async (threadId: string): Promise<SandboxOwner | null> => {
     const row = await context.store.get(threadId);
-    return row.isOk() ? (row.value?.userId ?? null) : null;
+    if (row.isErr() || !row.value) return null;
+    return { id: row.value.userId, repo: githubRepoOf(row.value.repoUrl) ?? undefined };
   };
 
   /**
@@ -53,17 +61,17 @@ export function recordingSandboxControl<C extends Partial<Control>>(
     threadId: string,
     op: () => ResultAsync<T, E>,
     record: (
-      ownerId: string,
+      owner: SandboxOwner,
       outcome: { ok: true; value: T } | { ok: false; error: E },
     ) => Promise<void>,
   ): ResultAsync<T, E> {
     return new ResultAsync(
       (async () => {
-        const ownerId = await ownerOf(threadId);
+        const owner = await ownerOf(threadId);
         const result = await op();
-        if (ownerId) {
+        if (owner) {
           await record(
-            ownerId,
+            owner,
             result.isOk() ? { ok: true, value: result.value } : { ok: false, error: result.error },
           );
         }
@@ -74,17 +82,19 @@ export function recordingSandboxControl<C extends Partial<Control>>(
 
   const destroyed = (
     threadId: string,
-    ownerId: string,
+    owner: SandboxOwner,
     outcome: { ok: boolean; error?: string },
     reason: SandboxDestroyReason = context.destroyReason,
   ) =>
     activities.recordServerActivity(
       {
         kind: 'sandbox.destroy',
-        userId: ownerId,
+        userId: owner.id,
         threadId,
         title: 'Destroyed the sandbox',
-        input: { reason },
+        // Once the row is gone, only this says where the thread's copy is
+        // (`sandbox-backup-cleanup.ts`).
+        input: { reason, repo: owner.repo },
         origin: context.origin,
       },
       outcome.ok
@@ -99,16 +109,16 @@ export function recordingSandboxControl<C extends Partial<Control>>(
       recorded(
         threadId,
         () => stop(threadId, guard),
-        async (ownerId, outcome) => {
+        async (owner, outcome) => {
           // An ephemeral provider destroys the machine instead of stopping it.
           if (outcome.ok && outcome.value !== 'stopped') {
-            await destroyed(threadId, ownerId, { ok: true });
+            await destroyed(threadId, owner, { ok: true });
             return;
           }
           await activities.recordServerActivity(
             {
               kind: 'sandbox.stop',
-              userId: ownerId,
+              userId: owner.id,
               threadId,
               title: 'Stop the sandbox',
               input: { reason: context.destroyReason === 'idle' ? 'idle' : 'requested' },
@@ -125,11 +135,11 @@ export function recordingSandboxControl<C extends Partial<Control>>(
       recorded(
         threadId,
         () => resume(threadId, signal),
-        (ownerId, outcome) =>
+        (owner, outcome) =>
           activities.recordServerActivity(
             {
               kind: 'sandbox.wake',
-              userId: ownerId,
+              userId: owner.id,
               threadId,
               title: 'Wake the sandbox',
               input: {},
@@ -145,10 +155,10 @@ export function recordingSandboxControl<C extends Partial<Control>>(
       recorded(
         threadId,
         () => destroy(threadId),
-        (ownerId, outcome) =>
+        (owner, outcome) =>
           destroyed(
             threadId,
-            ownerId,
+            owner,
             outcome.ok ? { ok: true } : { ok: false, error: outcome.error.message },
           ),
       );
@@ -159,12 +169,12 @@ export function recordingSandboxControl<C extends Partial<Control>>(
       recorded(
         threadId,
         () => release(threadId),
-        async (ownerId, outcome) => {
+        async (owner, outcome) => {
           // Nothing to free: nothing was destroyed.
           if (outcome.ok && !outcome.value) return;
           await destroyed(
             threadId,
-            ownerId,
+            owner,
             outcome.ok ? { ok: true } : { ok: false, error: outcome.error.message },
             'released',
           );
@@ -177,11 +187,11 @@ export function recordingSandboxControl<C extends Partial<Control>>(
       recorded(
         threadId,
         () => abandon(threadId, reason),
-        async (ownerId, outcome) => {
+        async (owner, outcome) => {
           if (outcome.ok && !outcome.value) return;
           await destroyed(
             threadId,
-            ownerId,
+            owner,
             outcome.ok ? { ok: true } : { ok: false, error: outcome.error.message },
           );
         },

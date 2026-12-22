@@ -90,6 +90,10 @@ export function exitFailure(exit: Exit.Exit<unknown, ProvisionError>): Provision
   return { kind: 'storage', message: String(Cause.squash(exit.cause)) };
 }
 
+/** The provider no longer has the machine, or its disk. */
+const isGone = (error: ProvisionError): boolean =>
+  error.kind === 'sandbox' && (error.cause === 'expired' || error.cause === 'not-found');
+
 /** Sandbox store and provider access shared by every lifecycle program. */
 export function sandboxOps(
   deps: Pick<ThreadSandboxControlDeps, 'store' | 'connections' | 'sleep' | 'retry'>,
@@ -250,10 +254,6 @@ export const revokeRunners = (
     catch: (e): ProvisionError => ({ kind: 'storage', message: String(e) }),
   });
 
-/** The provider no longer has the machine, or its disk. */
-const isGone = (error: ProvisionError): boolean =>
-  error.kind === 'sandbox' && (error.cause === 'expired' || error.cause === 'not-found');
-
 /** `value` instead of a failure that says the machine is gone. */
 const unlessGone = <A, B>(effect: Effect.Effect<A, ProvisionError>, value: B) =>
   Effect.catch(effect, (error) =>
@@ -371,6 +371,23 @@ export function createThreadSandboxControl(deps: ThreadSandboxControlDeps) {
             : backToSleep(threadId, provider, handle, error.message);
         },
       );
+    });
+
+  /**
+   * Whether a sandbox that should be running is gone, asked when its runner
+   * does not answer. A machine that vanished while in use is noticed nowhere
+   * else, and its thread could not go on. Any other answer changes nothing.
+   */
+  const noticeLoss = (threadId: string) =>
+    Effect.gen(function* () {
+      const { provider, handle } = yield* ops.loadMachine(threadId, ['running']);
+      const status = yield* Effect.exit(ops.call(() => provider.status(handle)));
+      const gone = Exit.isSuccess(status)
+        ? status.value.state === 'lost'
+        : isGone(exitFailure(status));
+      if (!gone) return false;
+      yield* ops.transition(threadId, 'LOST', { error: 'The sandbox no longer exists' });
+      return true;
     });
 
   /** Destroy a machine; one the provider no longer knows counts as destroyed. */
@@ -509,6 +526,11 @@ export function createThreadSandboxControl(deps: ThreadSandboxControlDeps) {
 
     resume(threadId: string, signal?: AbortSignal): ResultAsync<string, ProvisionError> {
       return runToResult(resume(threadId), { signal, onInterrupt: interrupted('resume') });
+    },
+
+    /** Mark a `running` sandbox the provider no longer has as lost. Yields whether it was. */
+    noticeLoss(threadId: string): ResultAsync<boolean, ProvisionError> {
+      return runToResult(noticeLoss(threadId), { onInterrupt: interrupted('check') });
     },
 
     destroy(threadId: string): ResultAsync<void, ProvisionError> {

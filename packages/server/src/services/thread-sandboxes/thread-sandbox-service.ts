@@ -90,6 +90,7 @@ export interface ThreadSandboxDeps extends ThreadSandboxControlDeps {
     path: string;
     repoUrl: string;
     branch?: string;
+    restoreBackup?: boolean;
   }): ResultAsync<void, string>;
   readyTimeoutMs?: number;
   /** Records the provisioning as a `sandbox.provision` activity (default: the server's). */
@@ -102,7 +103,7 @@ export interface ProvisionInput {
   connectionId: string;
   sizeId?: string;
   /** The project to materialize at its canonical path once the runner is up. */
-  checkout?: { path: string; repoUrl: string; branch?: string };
+  checkout?: { path: string; repoUrl: string; branch?: string; restoreBackup?: boolean };
   /** Aborting it (the thread was deleted) interrupts the preparation. */
   signal?: AbortSignal;
 }
@@ -216,6 +217,7 @@ export function createThreadSandboxService(deps: ThreadSandboxDeps) {
           path: checkout.path,
           repoUrl: checkout.repoUrl,
           branch: checkout.branch,
+          restoreBackup: checkout.restoreBackup,
         }).mapErr((message): ProvisionError => ({ kind: 'checkout', message })),
       );
     });

@@ -44,6 +44,11 @@ import {
   gitWatcherStopOnAgentCompletedHandler,
 } from './git-watcher-lifecycle-handler.js';
 import { pipelineTriggerHandler } from './pipeline-trigger-handler.js';
+import {
+  sandboxBackupOnCompletedHandler,
+  sandboxBackupOnStartedHandler,
+  sandboxBackupOnTurnEndedHandler,
+} from './sandbox-backup-handler.js';
 import { stageTransitionOnAgentStartHandler } from './stage-transition-on-agent-start-handler.js';
 import {
   gitCommitTelemetryHandler,
@@ -84,6 +89,9 @@ const allHandlers: EventHandler<any>[] = [
   agentTurnEndedGitStatusHandler,
   recordThreadHeadOnCompletedHandler,
   recordThreadHeadOnTurnEndedHandler,
+  sandboxBackupOnStartedHandler,
+  sandboxBackupOnCompletedHandler,
+  sandboxBackupOnTurnEndedHandler,
   agentCompletedQueueHandler,
   followUpQueuedHandler,
   jobsSettledQueueHandler,

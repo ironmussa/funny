@@ -357,6 +357,12 @@
     },
     "parentThread": "Thread pai",
     "backToParentNamed": "Criada a partir de “{{title}}”: abrir a thread pai",
+    "sandboxRecovered": {
+      "title": "Trabalho recuperado em um sandbox novo",
+      "noCopyTitle": "Sandbox novo, sem o trabalho anterior",
+      "from": "O sandbox anterior foi perdido. Seus arquivos estão como em {{date}}. Os arquivos ignorados pelo git não são copiados.",
+      "noCopy": "O sandbox anterior foi perdido e o GitHub não tem cópia do trabalho. Este parte do repositório."
+    },
     "sandboxSetup": {
       "preparing": "Preparando o sandbox…"
     },

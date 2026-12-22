@@ -61,6 +61,8 @@ export interface SandboxLaunchRequest {
   repoUrl?: string;
   /** Branch to check out; the remote's default branch when absent or missing. */
   branch?: string;
+  /** The sandbox replaces a lost one: put the copy of the thread's work back. */
+  restoreBackup?: boolean;
 }
 
 export interface SandboxLaunchPorts {
@@ -175,7 +177,12 @@ export async function prepareSandboxLaunch(
     revokeRunners: revokeThreadSandboxRunners,
     store: sqlThreadSandboxStore,
   });
-  const checkout = { path: req.projectPath, repoUrl, branch: req.branch };
+  const checkout = {
+    path: req.projectPath,
+    repoUrl,
+    branch: req.branch,
+    restoreBackup: req.restoreBackup,
+  };
   return ok({
     repoUrl,
     // Tracked so deleting the thread cancels the preparation (provision-registry).

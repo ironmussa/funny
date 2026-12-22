@@ -357,6 +357,31 @@ describe('thread sandbox provisioning', () => {
     expect(store.rows.get('t-1')?.state).toBe('lost');
   });
 
+  test('a machine that vanished while running is noticed as lost, a live one is not', async () => {
+    const { provider, store, service } = setup({ templates: [build.version] });
+    expectOk(await service.provision(input));
+    expect(expectOk(await service.noticeLoss('t-1'))).toBe(false);
+    expect(store.rows.get('t-1')?.state).toBe('running');
+
+    await provider.destroy({
+      providerId: provider.id,
+      sandboxId: [...provider.sandboxes.keys()][0]!,
+    });
+    expect(expectOk(await service.noticeLoss('t-1'))).toBe(true);
+    expect(store.rows.get('t-1')?.state).toBe('lost');
+  });
+
+  test('stopping a machine that vanished marks it lost instead of running for ever', async () => {
+    const { provider, store, service } = setup({ templates: [build.version] });
+    expectOk(await service.provision(input));
+    await provider.destroy({
+      providerId: provider.id,
+      sandboxId: [...provider.sandboxes.keys()][0]!,
+    });
+    expect((await service.stop('t-1')).isErr()).toBe(true);
+    expect(store.rows.get('t-1')?.state).toBe('lost');
+  });
+
   test('only a running sandbox can be stopped and only a stopped one resumed', async () => {
     const { service } = setup({ templates: [build.version] });
     expect((await service.stop('t-1')).isErr()).toBe(true);

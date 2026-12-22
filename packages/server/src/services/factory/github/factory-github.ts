@@ -18,7 +18,7 @@ import { errAsync, okAsync, ResultAsync } from 'neverthrow';
 
 import { accessCapToken } from '../../github-app/access-cap-token.js';
 import { loadGithubAppConfig, sqlSettingsStore } from '../../github-app/app-config.js';
-import { githubRepoOf } from '../../github-app/sandbox-tokens.js';
+import { githubRepoOf } from '../../github-app/repo-url.js';
 import { createGithubAppTokenIssuer, type RepoToken } from '../../github-app/token-issuer.js';
 import type { RunnerPorts } from '../../runner-thread-launcher.js';
 import { createSandboxRunnerCalls } from '../../thread-sandboxes/sandbox-runner-calls.js';

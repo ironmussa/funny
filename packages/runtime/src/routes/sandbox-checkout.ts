@@ -15,6 +15,7 @@ import { err, ok, type Result } from 'neverthrow';
 import { z } from 'zod';
 
 import { log } from '../lib/logger.js';
+import { announceRestoredWork, sandboxBackups } from '../services/sandbox-backup.js';
 import { checkoutProjectIntoSandbox } from '../services/sandbox-checkout.js';
 import { prepareSandboxGithub } from '../services/sandbox-github-auth.js';
 import { isSandboxRunner } from '../services/sandbox-runner.js';
@@ -30,23 +31,31 @@ const checkoutSchema = z
     path: z.string().min(1).max(4096),
     repoUrl: z.string().min(1).max(2048),
     branch: z.string().min(1).max(255).optional(),
+    // This sandbox replaces a lost one: put the copy of its work back.
+    restoreBackup: z.boolean().optional(),
   })
   .strict();
 
-/**
- * The thread's project, owned by `userId`, whose path is exactly the requested
- * checkout path.
- */
+/** The project the thread works in, both `userId`'s to use. */
+async function projectOf(
+  threadId: string,
+  userId: string,
+  organizationId: string | null,
+): Promise<Result<{ path: string }, DomainError>> {
+  const thread = await requireThread(threadId, userId);
+  if (thread.isErr()) return err(thread.error);
+  if (!thread.value.projectId) return err(badRequest('Scratch threads have no repository'));
+  return requireProject(thread.value.projectId, userId, organizationId);
+}
+
+/** {@link projectOf}, when its path is exactly the requested checkout path. */
 async function checkoutTarget(
   threadId: string,
   userId: string,
   organizationId: string | null,
   path: string,
-): Promise<Result<unknown, DomainError>> {
-  const thread = await requireThread(threadId, userId);
-  if (thread.isErr()) return err(thread.error);
-  if (!thread.value.projectId) return err(badRequest('Scratch threads have no repository'));
-  const project = await requireProject(thread.value.projectId, userId, organizationId);
+): Promise<Result<{ path: string }, DomainError>> {
+  const project = await projectOf(threadId, userId, organizationId);
   if (project.isErr()) return err(project.error);
   return normalize(path) === normalize(project.value.path)
     ? ok(project.value)
@@ -88,7 +97,12 @@ sandboxCheckoutRoutes.post('/:id/sandbox/checkout', async (c) => {
   if (target.isErr()) return resultToResponse(c, target);
 
   const token = await checkoutToken(threadId, userId);
-  const result = await checkoutProjectIntoSandbox({ ...parsed.value, token });
+  const { restoreBackup, ...checkout } = parsed.value;
+  const result = await checkoutProjectIntoSandbox({
+    ...checkout,
+    token,
+    ...(restoreBackup ? { restoreThreadId: threadId } : null),
+  });
   if (result.isErr()) {
     log.warn('Sandbox checkout failed', {
       namespace: 'thread-sandboxes',
@@ -97,6 +111,29 @@ sandboxCheckoutRoutes.post('/:id/sandbox/checkout', async (c) => {
     });
     return resultToResponse(c, result);
   }
-  await recordCheckedOutBranch(threadId, parsed.value.branch, result.value.branch);
+  if (result.value.restored) {
+    await announceRestoredWork(userId, threadId, result.value.restored);
+  }
+  // A restored checkout is on the work's own branch, not on its base.
+  if (!result.value.restored?.found) {
+    await recordCheckedOutBranch(threadId, parsed.value.branch, result.value.branch);
+  }
   return c.json(result.value);
+});
+
+/**
+ * POST /api/threads/:id/sandbox/backup: copy the thread's work to its GitHub
+ * repository now. Called by the server before it puts the sandbox to sleep.
+ * Owner only, on the thread's own checkout.
+ */
+sandboxCheckoutRoutes.post('/:id/sandbox/backup', async (c) => {
+  const userId = c.get('userId');
+  const threadId = c.req.param('id');
+  const project = await projectOf(threadId, userId, c.get('organizationId'));
+  if (project.isErr()) return resultToResponse(c, project);
+  const copied = await sandboxBackups.backup({ threadId, userId, cwd: project.value.path });
+  return resultToResponse(
+    c,
+    copied.map(() => ({ ok: true })),
+  );
 });

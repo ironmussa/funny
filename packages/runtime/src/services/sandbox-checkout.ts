@@ -17,6 +17,7 @@ import { errAsync, okAsync, ResultAsync } from 'neverthrow';
 
 import { log } from '../lib/logger.js';
 import { redactGithubToken } from '../utils/github-clone-url.js';
+import { restoreSandboxBackup, type RestoredBackup } from './sandbox-backup-git.js';
 
 /** Generous: a first `bun install` may build native modules. */
 const POST_CREATE_TIMEOUT_MS = 5 * 60_000;
@@ -39,6 +40,12 @@ export interface SandboxCheckoutInput {
    * have it (e.g. never pushed), the clone keeps the remote's default branch.
    */
   branch?: string;
+  /**
+   * The thread whose copied work to put back: this sandbox replaces one that
+   * was lost (`sandbox-backup-git.ts`). A copy that cannot be read fails the
+   * checkout, so the agent never works, and is never copied, over it.
+   */
+  restoreThreadId?: string;
 }
 
 export interface SandboxCheckout {
@@ -46,6 +53,8 @@ export interface SandboxCheckout {
   cloned: boolean;
   /** The branch the checkout is on, or null when it cannot be read (detached HEAD). */
   branch: string | null;
+  /** What came back of the lost sandbox's work, when `restoreThreadId` was given. */
+  restored?: RestoredBackup;
 }
 
 /** git's message when `clone --branch` names a branch the remote does not have. */
@@ -105,12 +114,20 @@ export function checkoutProjectIntoSandbox(
   if (input.branch !== undefined && !BRANCH_NAME.test(input.branch)) {
     return errAsync(badRequest('Invalid branch name'));
   }
+  const restore = (): ResultAsync<RestoredBackup | undefined, DomainError> =>
+    input.restoreThreadId
+      ? restoreSandboxBackup({
+          threadId: input.restoreThreadId,
+          cwd: path,
+          remote: { url: input.repoUrl, env: cloneAuthEnv(input.repoUrl, input.token) },
+        })
+      : okAsync(undefined);
+  const checkedOut = (cloned: boolean, restored: RestoredBackup | undefined) =>
+    ResultAsync.fromSafePromise(currentBranch(path)).map((branch): SandboxCheckout =>
+      restored ? { path, cloned, branch, restored } : { path, cloned, branch },
+    );
   if (existsSync(join(path, '.git'))) {
-    return ResultAsync.fromSafePromise(currentBranch(path)).map((branch) => ({
-      path,
-      cloned: false,
-      branch,
-    }));
+    return restore().andThen((restored) => checkedOut(false, restored));
   }
   if (existsSync(path) && readdirSync(path).length > 0) {
     return errAsync(conflict(`${path} exists and is not a git checkout`));
@@ -131,10 +148,14 @@ export function checkoutProjectIntoSandbox(
         ),
   );
 
+  // The copied work first: its dependencies are the ones to install.
   return clone
-    .andThen(() => ResultAsync.fromSafePromise(runSandboxPostCreate(path)))
-    .andThen(() => ResultAsync.fromSafePromise(currentBranch(path)))
-    .map((branch) => ({ path, cloned: true, branch }));
+    .andThen(restore)
+    .andThen((restored) =>
+      ResultAsync.fromSafePromise(runSandboxPostCreate(path)).andThen(() =>
+        checkedOut(true, restored),
+      ),
+    );
 }
 
 /**

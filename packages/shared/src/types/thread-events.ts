@@ -35,6 +35,8 @@ export type ThreadEventType =
   | 'pipeline:precommit_failed'
   // A sandbox / provider failure the user can act on (thread-sandboxes).
   | 'sandbox:error'
+  // A new sandbox took the place of a lost one, with the copy of its work (or none).
+  | 'sandbox:recovered'
   // The worktree a new worktree thread was given, as its creation ended.
   | 'worktree:created'
   // A code tour created or updated for this thread.

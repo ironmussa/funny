@@ -20,6 +20,7 @@ const ago = (ms: number) => new Date(NOW - ms).toISOString();
 
 const candidate = (patch: Partial<IdleCandidate> = {}): IdleCandidate => ({
   threadId: 't1',
+  userId: 'owner',
   threadStatus: 'completed',
   threadUpdatedAt: ago(IDLE_MS + 1),
   sandboxUpdatedAt: ago(IDLE_MS + 1),
@@ -79,6 +80,27 @@ describe('createSandboxIdleSweeper', () => {
 
     expect(await sweeper.sweep()).toEqual(['idle-ok']);
     expect(stopCalls).toEqual(['idle-fails', 'idle-ok']);
+  });
+
+  test('copies the work before stopping, and stops even when it cannot', async () => {
+    const steps: string[] = [];
+    const sweeper = createSandboxIdleSweeper({
+      idleMs: IDLE_MS,
+      now: () => NOW,
+      listRunning: () => okAsync([candidate({ threadId: 'a' }), candidate({ threadId: 'b' })]),
+      backup: ({ userId, threadId }) => {
+        steps.push(`copy ${threadId} for ${userId}`);
+        return threadId === 'a' ? errAsync('backup failed (404)') : okAsync(undefined);
+      },
+      control: {
+        stop: (threadId: string) => {
+          steps.push(`stop ${threadId}`);
+          return okAsync<ThreadSandboxState, ProvisionError>('stopped');
+        },
+      },
+    });
+    expect(await sweeper.sweep()).toEqual(['a', 'b']);
+    expect(steps).toEqual(['copy a for owner', 'stop a', 'copy b for owner', 'stop b']);
   });
 
   test('a listing failure stops nothing', async () => {

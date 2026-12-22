@@ -3,7 +3,7 @@
  * Every call goes through runner-access: the runner is certified for the actor
  * and target, and the forwarded identity is signed by the sink.
  *
- * - checkout / sendMessage: to the THREAD's sandbox runner (the `request`
+ * - checkout / backup / sendMessage: to the THREAD's sandbox runner (the `request`
  *   target resolves to the thread-sandbox route target, so no other runner can
  *   be certified).
  * - projectRemoteUrl: to the PROJECT's runner, to learn the repository URL.
@@ -26,16 +26,20 @@ import type { SandboxMessageBody } from './sandbox-thread.js';
 const remoteUrlSchema = z.object({ remoteUrl: z.string().nullable() });
 
 const CHECKOUT_TIMEOUT_MS = 10 * 60_000;
+/** A sandbox about to sleep waits this long for its work to be copied. */
+const BACKUP_TIMEOUT_MS = 2 * 60_000;
 
 /** The checkout request: clone `repoUrl` at `path`, on `branch` when given. */
 interface SandboxCheckoutBody {
   path: string;
   repoUrl: string;
   branch: string | undefined;
+  /** Put the copy of a lost sandbox's work back; absent otherwise (older runners refuse it). */
+  restoreBackup?: true;
 }
 
 /** A JSON body POSTed to the thread's sandbox runner. */
-type SandboxRunnerPostBody = SandboxCheckoutBody | SandboxMessageBody;
+type SandboxRunnerPostBody = SandboxCheckoutBody | SandboxMessageBody | Record<string, never>;
 
 export function createSandboxRunnerCalls(ports: {
   requests?: RunnerRequestPort;
@@ -91,16 +95,28 @@ export function createSandboxRunnerCalls(ports: {
       path: string;
       repoUrl: string;
       branch?: string;
+      restoreBackup?: boolean;
     }): ResultAsync<void, string> {
       const path = `/api/threads/${encodeURIComponent(input.threadId)}/sandbox/checkout`;
       const { path: checkoutPath, repoUrl, branch } = input;
       return postToThreadRunner(
         input.userId,
         path,
-        { path: checkoutPath, repoUrl, branch: branch ?? undefined },
+        {
+          path: checkoutPath,
+          repoUrl,
+          branch: branch ?? undefined,
+          ...(input.restoreBackup ? { restoreBackup: true } : null),
+        },
         'checkout',
         Date.now() + CHECKOUT_TIMEOUT_MS,
       );
+    },
+
+    /** Copy the thread's work to its GitHub repository now (sandbox-backup on the runner). */
+    backup(input: { userId: string; threadId: string }): ResultAsync<void, string> {
+      const path = `/api/threads/${encodeURIComponent(input.threadId)}/sandbox/backup`;
+      return postToThreadRunner(input.userId, path, {}, 'backup', Date.now() + BACKUP_TIMEOUT_MS);
     },
 
     /** Send a message to the thread on its sandbox runner (starts the agent). */

@@ -31,6 +31,7 @@ function setup(
       connectionId: string;
       sizeId: string | null;
       repoUrl: string | null;
+      state?: string;
     } | null;
   } = {},
 ) {
@@ -63,19 +64,25 @@ function setup(
     loadThread: async (id) => ({ id, status: 'setting_up' }),
     findOwnedThread: async (userId, threadId) =>
       userId === 'alice' && threadId === 't-failed' ? (opts.thread ?? null) : null,
-    previousSandbox: async () => opts.previousSandbox ?? null,
+    previousSandbox: async () =>
+      opts.previousSandbox ? { state: 'failed', ...opts.previousSandbox } : null,
     saveFirstMessage: async (input) => {
       if (opts.hasMessages) return null;
       events.push(`first-message:${input.threadId}`);
       recorded.push(input);
       return 'm-first';
     },
+    saveMessage: async (input) => {
+      events.push(`saved:${input.threadId}`);
+      recorded.push(input);
+      return 'm-saved';
+    },
     firstMessageImages: async (id) => (id === 't-failed' ? (opts.firstImages ?? null) : null),
     markSettingUp: async (id) => {
       events.push(`setting_up:${id}`);
     },
-    markReady: async (id) => {
-      events.push(`ready:${id}`);
+    markReady: async (id, { newSession }) => {
+      events.push(newSession ? `ready-new-session:${id}` : `ready:${id}`);
     },
     markFailed: async (id, reason) => {
       failed.push([id, reason]);
@@ -495,5 +502,90 @@ describe('retrying a sandbox thread whose setup failed', () => {
     const { launcher } = setup({ thread: failedThread, previousSandbox: lastMachine });
     const result = await launcher.retry('alice', 't-failed', { content: '' });
     expect(result._unsafeUnwrapErr()).toMatchObject({ status: 400, code: 'invalid' });
+  });
+});
+
+describe('recovering a sandbox thread whose machine is gone', () => {
+  const thread: RetryableSandboxThread = {
+    projectId: 'p1',
+    runtime: 'sandbox',
+    status: 'completed',
+    sessionId: 'sess-1',
+    initialPrompt: 'Fix the login bug',
+    baseBranch: 'main',
+  };
+  const lost = {
+    connectionId: 'conn-1',
+    sizeId: 'large',
+    repoUrl: 'https://github.com/acme/app.git',
+    state: 'lost',
+  };
+
+  test('puts the copied work back in the same kind of machine and starts a new session', async () => {
+    const { launcher, prepared, events, messages, recorded } = setup({
+      thread,
+      previousSandbox: lost,
+    });
+    const result = await launcher.recover('alice', 't-failed', { content: 'go on', model: 'opus' });
+    await result._unsafeUnwrap().started;
+    expect(prepared[0]).toMatchObject({
+      restoreBackup: true,
+      connectionId: 'conn-1',
+      sizeId: 'large',
+      repoUrl: lost.repoUrl,
+      branch: 'main',
+    });
+    // The message is saved before anything can fail, and the runner does not save it again.
+    expect(events).toEqual([
+      'saved:t-failed',
+      'setting_up:t-failed',
+      'ready-new-session:t-failed',
+      'message:t-failed',
+    ]);
+    expect(recorded[0]).toMatchObject({ content: 'go on', model: 'opus' });
+    expect(messages[0]!.body).toMatchObject({ content: 'go on', savedMessageId: 'm-saved' });
+  });
+
+  test('a recovery that fails can be tried again and never starts the agent', async () => {
+    const { launcher, events, failed } = setup({
+      thread: { ...thread, status: 'failed' },
+      previousSandbox: { ...lost, state: 'failed' },
+      provisionError: { kind: 'checkout', message: 'the copy is not readable' },
+    });
+    await (await launcher.recover('alice', 't-failed', { content: 'go' }))._unsafeUnwrap().started;
+    expect(events).not.toContain('message:t-failed');
+    expect(failed).toHaveLength(1);
+  });
+
+  test('never replaces a sandbox that still has its disk', async () => {
+    for (const state of ['running', 'stopped', 'stopping', 'connecting']) {
+      const { launcher, prepared } = setup({ thread, previousSandbox: { ...lost, state } });
+      const result = await launcher.recover('alice', 't-failed', { content: 'go' });
+      expect(result.isErr() && result.error.code).toBe('sandbox-not-lost');
+      expect(prepared).toHaveLength(0);
+    }
+  });
+
+  test("another user's thread is not found, and one that never ran is retried instead", async () => {
+    const { launcher } = setup({ thread, previousSandbox: lost });
+    const stranger = await launcher.recover('bob', 't-failed', { content: 'go' });
+    expect(stranger.isErr() && stranger.error.status).toBe(404);
+
+    const fresh = setup({ thread: { ...thread, sessionId: null }, previousSandbox: lost });
+    const never = await fresh.launcher.recover('alice', 't-failed', { content: 'go' });
+    expect(never.isErr() && never.error.code).toBe('sandbox-not-recoverable');
+  });
+
+  test('a thread waiting to rebuild its conversation is not a failed setup', async () => {
+    const { launcher } = setup({
+      thread: {
+        ...thread,
+        status: 'failed',
+        sessionId: null,
+        contextRecoveryReason: 'sandbox-lost',
+      },
+    });
+    const result = await launcher.retry('alice', 't-failed', { content: 'go' });
+    expect(result.isErr() && result.error.code).toBe('sandbox-not-retryable');
   });
 });

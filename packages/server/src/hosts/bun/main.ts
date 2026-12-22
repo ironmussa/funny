@@ -286,6 +286,7 @@ export async function startBunServer(opts: BunHostOptions) {
   if (runnerTransport) {
     sandboxLifecycle.startSandboxLifecycle({
       presence: runnerTransport.presence,
+      requests: runnerTransport.requests,
       browserEvents,
       reverseLinkTarget: reverseLinkListener?.target,
     });

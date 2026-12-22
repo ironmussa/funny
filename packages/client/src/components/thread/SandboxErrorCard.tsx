@@ -13,7 +13,7 @@ import { useMinuteTick } from '@/hooks/use-minute-tick';
 import { timeAgo } from '@/lib/thread-utils';
 
 interface SandboxErrorData {
-  phase?: 'setup' | 'start' | 'wake' | 'github';
+  phase?: 'setup' | 'start' | 'wake' | 'github' | 'backup';
   message?: string;
   hint?: string;
 }
@@ -23,6 +23,7 @@ const TITLES: Record<NonNullable<SandboxErrorData['phase']>, string> = {
   start: 'The agent could not start in the sandbox',
   wake: 'The sandbox could not be resumed',
   github: 'GitHub is not available in this sandbox',
+  backup: 'The work could not be copied to GitHub',
 };
 
 /** True for a string value. */

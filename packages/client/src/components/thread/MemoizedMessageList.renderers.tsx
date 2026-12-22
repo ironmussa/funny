@@ -28,6 +28,7 @@ import { GitEventCard } from './GitEventCard';
 import type { MessageItem, VirtualRow } from './MemoizedMessageList.virtualRows';
 import { MessageContent, CopyButton } from './MessageContent';
 import { SandboxErrorCard } from './SandboxErrorCard';
+import { SandboxRecoveredCard } from './SandboxRecoveredCard';
 import { UserMessageCard } from './UserMessageCard';
 import { WorkflowEventGroup } from './WorkflowEventGroup';
 
@@ -148,6 +149,7 @@ function CodeTourThreadEventCard({ event }: { event: ThreadEventRenderItem['even
 function ThreadEventItem({ event }: { event: ThreadEventRenderItem['event'] }) {
   if (event.type === 'turn_outcome') return <StoppedOutcomeRow event={event} />;
   if (event.type === 'sandbox:error') return <SandboxErrorCard event={event} />;
+  if (event.type === 'sandbox:recovered') return <SandboxRecoveredCard event={event} />;
   if (event.type === 'worktree:created') return <WorktreeCreatedEventCard event={event} />;
   if (event.type === 'code_tour:updated') return <CodeTourThreadEventCard event={event} />;
   return <GitEventCard event={event} />;

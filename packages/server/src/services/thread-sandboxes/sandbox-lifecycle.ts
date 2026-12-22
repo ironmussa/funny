@@ -14,16 +14,22 @@ import { repos } from '../../db/repos.js';
 import { log } from '../../lib/logger.js';
 import { metric } from '../../lib/telemetry.js';
 import { revokeThreadSandboxRunners } from '../runner-manager.js';
-import type { BrowserEvent } from '../runner-ports.js';
+import type { BrowserEvent, RunnerPresencePort, RunnerRequestPort } from '../runner-ports.js';
 import { sandboxRunnerIdForThread } from '../runner-scope.js';
 import { createSandboxIdleSweeper, DEFAULT_SANDBOX_IDLE_MS } from './idle-sweeper.js';
 import { createInfraConnectionService } from './infra-connections.js';
 import { cancelAllProvisions, cancelProvision } from './provision-registry.js';
 import { startReverseLinks, type ReverseLinks } from './reverse-link/wiring.js';
 import { recordingSandboxControl, type SandboxDestroyReason } from './sandbox-activities.js';
+import {
+  createGithubCopyDeleter,
+  createSandboxBackupCleanup,
+  deletedSandboxThreads,
+} from './sandbox-backup-cleanup.js';
 import { postSandboxError, sandboxErrorEventData } from './sandbox-events.js';
 import { serverRunnerTemplates } from './sandbox-launch.js';
 import { createSandboxReconciler } from './sandbox-reconciler.js';
+import { createSandboxRunnerCalls } from './sandbox-runner-calls.js';
 import { createTemplatePrewarmer } from './template-prewarm.js';
 import { createThreadSandboxControl, type ThreadSandboxControl } from './thread-sandbox-control.js';
 import type { ProvisionError } from './thread-sandbox-service.js';
@@ -123,6 +129,20 @@ export async function destroyThreadSandbox(threadId: string): Promise<void> {
   }
 }
 
+/**
+ * Whether the thread's sandbox is gone for good, so its next message needs a
+ * new one. A row that says `running` is checked with the provider: ask only
+ * after its runner did not answer.
+ */
+export async function sandboxIsLost(threadId: string): Promise<boolean> {
+  const row = await sqlThreadSandboxStore.get(threadId);
+  if (row.isErr() || !row.value) return false;
+  if (row.value.state === 'lost' || row.value.state === 'failed') return true;
+  if (row.value.state !== 'running' || !control) return false;
+  const lost = await control.noticeLoss(threadId);
+  return lost.isOk() && lost.value;
+}
+
 /** The running waker, or null when the lifecycle was not started. */
 export function sandboxWaker(): SandboxWaker | null {
   return waker;
@@ -134,7 +154,9 @@ function idleWindowMs(): number {
 }
 
 export function startSandboxLifecycle(deps: {
-  presence: { isAvailable(runnerId: string): Promise<boolean> } | undefined;
+  presence: RunnerPresencePort | undefined;
+  /** Reaches a sandbox's runner to copy its work before it stops. */
+  requests?: RunnerRequestPort;
   browserEvents?: { toUser(userId: string, event: BrowserEvent): void };
   /** The server's reverse-link listener; absent: no reverse links are dialed. */
   reverseLinkTarget?: { hostname: string; port: number };
@@ -175,12 +197,17 @@ export function startSandboxLifecycle(deps: {
   const sweeper = createSandboxIdleSweeper({
     control: recordFor('idle', 'system'),
     idleMs: idleWindowMs(),
+    backup: createSandboxRunnerCalls({ requests: deps.requests, presence: deps.presence }).backup,
   });
   const reconciler = createSandboxReconciler({
     control: recordFor('reconciled', 'system'),
     bootedAtMs: Date.now(),
   });
   const prewarmer = createTemplatePrewarmer({ connections, templates: serverRunnerTemplates });
+  const backupCleanup = createSandboxBackupCleanup({
+    deletedBetween: deletedSandboxThreads,
+    deleteCopy: createGithubCopyDeleter(),
+  });
   // Not on the first pass: a server that restarts again at once (a dev watcher)
   // would leave a template machine behind each time.
   let firstPass = true;
@@ -194,6 +221,7 @@ export function startSandboxLifecycle(deps: {
     if (acted) log.info('Sandbox reconcile pass', { namespace: 'thread-sandboxes', ...report });
     await sweeper.sweep();
     if (!firstPass) await prewarmer.pass();
+    await backupCleanup.pass();
     firstPass = false;
   });
   lifecycleFiber = Effect.runFork(

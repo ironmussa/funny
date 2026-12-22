@@ -70,9 +70,9 @@ const RAILWAY_ERROR_RULES: ErrorRule<RailwayErrorContext>[] = [
       message: `${e.message} (use a Railway project token: project > Settings > Tokens)`,
     }),
   },
-  // The session endpoint refuses a sandbox that is gone, or not up yet, as if by access.
+  // A sandbox that is gone, or not up yet (asleep and waking), is refused as if by access.
   {
-    when: says(/sandbox is not running/i),
+    when: says(/(sandbox|container) is not running/i),
     map: (e) => ({
       kind: /destroy/i.test(e.message) ? 'not-found' : 'unavailable',
       message: e.message.trim(),

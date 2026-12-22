@@ -82,17 +82,6 @@ if ! { command -v bwrap && command -v socat; } >/dev/null 2>&1 && command -v apt
     echo "bubblewrap install failed (read-only threads unavailable), see /tmp/funny-bwrap-install.log"
 fi
 
-# The Claude Code version this commit pins (openspec claude-cli-from-host): a
-# sandbox has none of a user's. Bounded, and never fatal: without it the runner
-# reports Claude as missing and other providers still run.
-CLAUDE_PREFIX="$INSTALL_DIR/packages/runtime/dist/tools/claude-code"
-CLAUDE_ENV_LINE=""
-if timeout 300 sh scripts/install-claude-code.sh "$CLAUDE_PREFIX" >/tmp/funny-claude-code-install.log 2>&1; then
-  CLAUDE_ENV_LINE="Environment=CLAUDE_BINARY_PATH=$CLAUDE_PREFIX/node_modules/.bin/claude"
-else
-  echo "Claude Code install failed, see /tmp/funny-claude-code-install.log"
-fi
-
 # Claude Code refuses to skip permission prompts as root unless told it is in a sandbox.
 SANDBOX_ENV_LINE=""
 if [ "$(id -u "$RUN_USER")" = "0" ]; then SANDBOX_ENV_LINE="Environment=IS_SANDBOX=1"; fi
@@ -109,6 +98,30 @@ if [ "\${FUNNY_BUILD_NATIVE:-}" = "1" ]; then
   else
     echo "native-git build failed (blame unavailable), see /tmp/funny-native-git.log"
   fi
+fi
+
+# In a template, run the runner from its bundle: a machine started from it reads
+# its disk cold, and thousands of small source files took 10 to 30 s (measured on
+# Railway). After native-git, whose binary the bundle copies, and before Claude
+# Code, since the build empties dist/. Never fatal: the sources run as well.
+RUNNER_ENTRY="src/index.ts"
+if [ "\${FUNNY_BUILD_NATIVE:-}" = "1" ]; then
+  if timeout 120 bun run --cwd packages/runtime build >/tmp/funny-runner-bundle.log 2>&1 && [ -f packages/runtime/dist/index.js ]; then
+    RUNNER_ENTRY="dist/index.js"
+  else
+    echo "runner bundle failed (slower starts), see /tmp/funny-runner-bundle.log"
+  fi
+fi
+
+# The Claude Code version this commit pins (openspec claude-cli-from-host): a
+# sandbox has none of a user's. Bounded, and never fatal: without it the runner
+# reports Claude as missing and other providers still run.
+CLAUDE_PREFIX="$INSTALL_DIR/packages/runtime/dist/tools/claude-code"
+CLAUDE_ENV_LINE=""
+if timeout 300 sh scripts/install-claude-code.sh "$CLAUDE_PREFIX" >/tmp/funny-claude-code-install.log 2>&1; then
+  CLAUDE_ENV_LINE="Environment=CLAUDE_BINARY_PATH=$CLAUDE_PREFIX/node_modules/.bin/claude"
+else
+  echo "Claude Code install failed, see /tmp/funny-claude-code-install.log"
 fi
 
 # The browser engine's Chrome for Testing, its libraries and ffmpeg (recording),
@@ -137,8 +150,11 @@ if [ -f /etc/environment ]; then set -a; . /etc/environment; set +a; fi
 while IFS= read -r line; do [ -z "\\$line" ] || export "\\$line"; done < $ENV_FILE
 export HOME=$RUN_HOME FUNNY_DATA_DIR=$RUN_HOME/.funny-runner \${CLAUDE_ENV_LINE#Environment=} \${SANDBOX_ENV_LINE#Environment=}
 cd $INSTALL_DIR/packages/runtime
+# Read ahead in one go what the start needs, then what the first message needs.
+cat $BUN dist/*.js dist/*.node >/dev/null 2>&1
+[ -z "\\\${CLAUDE_BINARY_PATH:-}" ] || cat "\\$CLAUDE_BINARY_PATH" >/dev/null 2>&1 &
 while :; do
-  runuser -u $RUN_USER -- $BUN src/index.ts
+  runuser -u $RUN_USER -- $BUN $RUNNER_ENTRY
   sleep 2
 done
 LOOP
@@ -187,7 +203,7 @@ Environment=HOME=$RUN_HOME
 Environment=FUNNY_DATA_DIR=$RUN_HOME/.funny-runner
 $CLAUDE_ENV_LINE
 $SANDBOX_ENV_LINE
-ExecStart=$BUN src/index.ts
+ExecStart=$BUN $RUNNER_ENTRY
 Restart=always
 RestartSec=2
 

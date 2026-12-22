@@ -65,6 +65,12 @@ describe('the pinned Claude Code in a sandbox (claude-cli-from-host)', () => {
     );
   });
 
+  test('comes after the runner bundle, whose build empties dist/', () => {
+    const bundle = script.indexOf('--cwd packages/runtime build');
+    expect(bundle).toBeGreaterThan(script.indexOf('bun run build:native'));
+    expect(step).toBeGreaterThan(bundle);
+  });
+
   test('is bounded by a timeout and never fatal', () => {
     const line = script.split('\n').find((l) => l.includes('scripts/install-claude-code.sh'))!;
     expect(line).toMatch(/^if timeout \d+ sh scripts\/install-claude-code\.sh "\$CLAUDE_PREFIX"/);
@@ -126,6 +132,7 @@ describe('starting the runner without systemd (Railway)', () => {
         RUN_USER: 'root',
         RUN_HOME: '/root',
         BUN: '/usr/local/bin/bun',
+        RUNNER_ENTRY: 'dist/index.js',
         CLAUDE_ENV_LINE: 'Environment=CLAUDE_BINARY_PATH=/opt/claude',
         SANDBOX_ENV_LINE: 'Environment=IS_SANDBOX=1',
       },
@@ -133,7 +140,8 @@ describe('starting the runner without systemd (Railway)', () => {
     expect(written).toContain('echo $$ > ');
     expect(written).toContain('export "$line"; done < /etc/funny/sandbox.env');
     expect(written).toContain('CLAUDE_BINARY_PATH=/opt/claude IS_SANDBOX=1\n');
-    expect(written).toContain('runuser -u root -- /usr/local/bin/bun src/index.ts');
+    expect(written).toContain('runuser -u root -- /usr/local/bin/bun dist/index.js');
+    expect(written).toContain('|| cat "$CLAUDE_BINARY_PATH" >/dev/null 2>&1 &\n');
     expect(Bun.spawnSync(['sh', '-n'], { stdin: Buffer.from(written) }).exitCode).toBe(0);
   });
 

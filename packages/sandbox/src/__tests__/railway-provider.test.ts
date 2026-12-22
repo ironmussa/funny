@@ -259,16 +259,18 @@ describe('railway errors', () => {
   });
 
   test('a machine that is gone is not-found, and one still coming up is worth a retry', async () => {
-    const kindFor = async (status: string) => {
+    const kindFor = async (status: string, what = 'Sandbox') => {
       const { provider, handle } = await withSandbox();
       provider.api.respondOnce('shell-sessions', 403, {
-        error: `\r\nSandbox is not running (status: ${status}).\r\n`,
+        error: `\r\n${what} is not running (status: ${status}).\r\n`,
       });
       const run = await provider.exec(handle, 'true');
       return run.isErr() ? run.error.kind : 'ok';
     };
     expect(await kindFor('DESTROYED')).toBe('not-found');
     expect(await kindFor('CREATING')).toBe('ok');
+    // What a sleeping machine answers to the request that wakes it.
+    expect(await kindFor('exited', "Your service's container")).toBe('ok');
   });
 
   test('a rate limit carries the wait Railway asks for', async () => {

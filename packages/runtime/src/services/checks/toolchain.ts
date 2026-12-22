@@ -8,14 +8,16 @@
  * `verify`) in a working directory, from its manifests: a project script for
  * the kind first (unless a scope or filter needs the tool itself), then a
  * known tool in the dependencies run with the lockfile's package manager, then
- * the language default (`pytest`, `cargo`, `go`). funny's own runners
+ * the language default (`pytest`, `cargo`, `go`). A test scope inside a
+ * workspace package runs in that package with its tool (`test-scope.ts`).
+ * funny's own runners
  * (`bun run test` → `scripts/run-tests.ts`, `bun run steps <task>`) write their
  * progress file themselves when given its path; every other plan is followed
  * by parsing its output.
  */
 
 import { existsSync, readFileSync } from 'node:fs';
-import { dirname, join } from 'node:path';
+import { dirname, join, relative } from 'node:path';
 
 import {
   classifyCheckCommand,
@@ -26,6 +28,14 @@ import {
 import { parseStoredJson } from '@funny/shared/json-validation';
 import { err, ok, type Result } from 'neverthrow';
 import { z } from 'zod';
+
+import {
+  bunTestCommand,
+  declaredTestTool,
+  importsBunTest,
+  owningPackages,
+  scopeFrom,
+} from './test-scope.js';
 
 export interface CheckRequest {
   kind: CheckKind;
@@ -66,7 +76,7 @@ export interface CheckPlan {
 }
 
 export interface CheckPlanError {
-  kind: 'not-detected';
+  kind: 'not-detected' | 'mixed-packages';
   message: string;
 }
 
@@ -246,6 +256,8 @@ interface Candidate {
     scope: string[];
     targets: string[];
     filter?: string;
+    /** The project's `test` script. */
+    testScript?: string;
   }) => string;
 }
 
@@ -303,7 +315,8 @@ const CANDIDATES: Partial<Record<CheckKind, Candidate[]>> = {
     {
       tool: 'bun-test',
       has: (project) => Boolean(project.pkg) && project.pm === 'bun',
-      command: (r) => `bun test ${spaced(paths(r.scope), args(named('-t', r.filter)))}`,
+      command: (r) =>
+        spaced(bunTestCommand(r.testScript), paths(r.scope), args(named('-t', r.filter))),
     },
     {
       tool: 'pytest',
@@ -352,14 +365,30 @@ const CANDIDATES: Partial<Record<CheckKind, Candidate[]>> = {
   build: [fixed('cargo', hasCargo, 'cargo build'), fixed('go', hasGo, 'go build ./...')],
 };
 
-/** The first tool the project has for `kind`, as a step; null when none fits. */
+/**
+ * The tool for `kind`: for tests, the one the scoped files or the `test` script
+ * name; otherwise the first the project has.
+ */
+function candidateFor(project: Project, kind: CheckKind, scope: string[]): Candidate | undefined {
+  const candidates = CANDIDATES[kind];
+  if (kind === 'test') {
+    const tool = importsBunTest(project.cwd, scope)
+      ? 'bun-test'
+      : declaredTestTool(project.pkg?.scripts?.test);
+    const declared = candidates?.find((c) => c.tool === tool);
+    if (declared) return declared;
+  }
+  return candidates?.find((c) => c.has(project));
+}
+
+/** The project's tool for `kind`, as a step; null when none fits. */
 function toolStep(
   project: Project,
   kind: CheckKind,
   scope: string[],
   filter?: string,
 ): CheckStep | null {
-  const candidate = CANDIDATES[kind]?.find((c) => c.has(project));
+  const candidate = candidateFor(project, kind, scope);
   if (!candidate) return null;
   const run = {
     bin: BIN[project.pm],
@@ -367,6 +396,7 @@ function toolStep(
     scope,
     targets: scope.length ? scope : ['.'],
     filter,
+    testScript: project.pkg?.scripts?.test,
   };
   return { name: candidate.tool, command: candidate.command(run).trim(), tool: candidate.tool };
 }
@@ -446,6 +476,42 @@ function stepsPlan(project: Project, kind: CheckKind, scope: string[]): CheckPla
   );
 }
 
+/** The packages of a test scope that declare a test tool of their own. */
+function testPackages(project: Project, scope: string[]): (Project | null)[] {
+  return owningPackages(project.cwd, scope).map((dir) => {
+    const owner = dir ? readProject(dir) : null;
+    return owner && declaredTestTool(owner.pkg?.scripts?.test) ? owner : null;
+  });
+}
+
+/** A test scope inside one workspace package, run there with that package's tool. */
+function packageTestPlan(project: Project, scope: string[], filter?: string): CheckPlan | null {
+  const [owner, ...others] = testPackages(project, scope);
+  if (!owner || others.length) return null;
+  const step = toolStep(owner, 'test', scopeFrom(project.cwd, owner.cwd, scope), filter);
+  if (!step) return null;
+  const command = `cd ${quote(relative(project.cwd, owner.cwd))} && ${step.command}`;
+  return plan(project, 'test', [{ ...step, command }], toolExtra(step.tool));
+}
+
+/**
+ * Why a test scope cannot be one run: it spans packages, and one of them tests
+ * with another tool than the one that would run at the root.
+ */
+function mixedPackages(project: Project, request: CheckRequest): string | null {
+  const { kind, scope = [] } = request;
+  if (kind !== 'test' && kind !== 'verify') return null;
+  const owners = testPackages(project, scope);
+  if (owners.length < 2) return null;
+  const rootTool = toolStep(project, 'test', scope)?.tool;
+  const other = owners.find(
+    (owner) => owner && declaredTestTool(owner.pkg?.scripts?.test) !== rootTool,
+  );
+  if (!other) return null;
+  const dirs = owners.map((owner) => (owner ? relative(project.cwd, owner.cwd) : '.'));
+  return `The scope spans packages that run their own tests (${dirs.join(', ')}). Run the check once per package.`;
+}
+
 /**
  * The plan for one kind, or null: a scope or filter needs the tool itself
  * (scripts cannot take them reliably); otherwise the project's own runner or
@@ -454,6 +520,8 @@ function stepsPlan(project: Project, kind: CheckKind, scope: string[]): CheckPla
 function kindPlan(project: Project, request: CheckRequest): CheckPlan | null {
   const { kind, scope = [], filter } = request;
   const narrowed = scope.length > 0 || Boolean(filter);
+  const inPackage = kind === 'test' ? packageTestPlan(project, scope, filter) : null;
+  if (inPackage) return inPackage;
   const direct = narrowed ? toolPlan(project, kind, scope, filter) : null;
   if (direct) return direct;
   const steps = stepsPlan(project, kind, scope);
@@ -505,6 +573,8 @@ function commandPlan(project: Project, request: CheckRequest, command: string): 
 export function planCheck(cwd: string, request: CheckRequest): Result<CheckPlan, CheckPlanError> {
   const project = readProject(cwd);
   if (request.command) return ok(commandPlan(project, request, request.command));
+  const mixed = mixedPackages(project, request);
+  if (mixed) return err({ kind: 'mixed-packages', message: mixed });
   const found =
     request.kind === 'verify' ? verifyPlan(project, request) : kindPlan(project, request);
   return found

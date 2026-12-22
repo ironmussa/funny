@@ -32,6 +32,7 @@ import type { AgentToolDefinition, AgentToolExtra, AgentToolResult } from '../ag
 import { getServices } from '../service-registry.js';
 import { resolveThreadCwd, tmpAssetsPathFor } from '../thread-context.js';
 import { wsBroker } from '../ws-broker.js';
+import { recordCheckRun } from './check-run-metric.js';
 import { acquireChecksPlace, type ChecksPlace } from './checks-queue.js';
 import { runCheck } from './runner.js';
 import { summarizeCheckRun } from './summary.js';
@@ -293,6 +294,7 @@ async function runChecks(
   } finally {
     place?.release();
   }
+  recordCheckRun(plan, result);
   log.info('check run finished', {
     namespace: NS,
     threadId,

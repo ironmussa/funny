@@ -16,6 +16,7 @@ import type {
 
 import { log } from '../lib/logger.js';
 import { metric } from '../lib/telemetry.js';
+import { ToolCallTimer } from './tool-call-timing.js';
 
 /** Delete the oldest entries (insertion order) until `max` remain. */
 function dropOldest(collection: Map<string, unknown> | Set<string>, max: number): void {
@@ -85,6 +86,9 @@ export class AgentStateTracker {
    * learn the name. Inputs are not kept (a Write input is a whole file).
    */
   readonly toolCallNames = new Map<string, Map<string, string>>();
+
+  /** Start times of the run's tool calls still waiting for their tool_result. */
+  readonly toolCallTimer = new ToolCallTimer();
 
   /** Threads waiting for user input (AskUserQuestion / ExitPlanMode) */
   readonly pendingUserInput = new Map<string, WaitingReason>();
@@ -345,6 +349,7 @@ export class AgentStateTracker {
     this.cumulativeInputTokens.delete(threadId);
     this.runDiffBaselines.delete(threadId);
     this.changedFilesSummaryPersisted.delete(threadId);
+    this.toolCallTimer.forget(threadId);
   }
 
   /**

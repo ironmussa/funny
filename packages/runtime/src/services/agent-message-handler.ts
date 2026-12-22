@@ -689,6 +689,7 @@ export class AgentMessageHandler {
 
     for (const block of msg.message.content) {
       if (block.type === 'tool_result' && block.tool_use_id) {
+        this.state.toolCallTimer.ended(threadId, block.tool_use_id, block.is_error === true);
         const toolCallId = seen.get(block.tool_use_id);
         const knownName = toolCallId ? this.state.toolCallName(threadId, toolCallId) : undefined;
         const rawContent = resolveToolResultContent(threadId, knownName, block.content);

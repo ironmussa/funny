@@ -221,6 +221,7 @@ async function handleToolUseBlock(
 ): Promise<void> {
   const { threadId } = scope;
   if (skipToolUse(ctx, scope, block)) return;
+  ctx.state.toolCallTimer.started(threadId, block.id, block.name);
 
   log.info(`tool_use: ${block.name}`, {
     ...(await ctx.threadCtx(threadId)),

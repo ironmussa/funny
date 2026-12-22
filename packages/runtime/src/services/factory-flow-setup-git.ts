@@ -26,7 +26,7 @@ import { log } from '../lib/logger.js';
 
 const ns = 'factory-flow-setup-git';
 
-export interface SetupFileEntry {
+interface SetupFileEntry {
   /** Repo-relative path under `.funny/`. */
   path: string;
   /** Exact UTF-8 content to write and commit. */

@@ -209,6 +209,12 @@ export function createInstallationTokenIssuer(
         : `The GitHub App is not installed on ${repo}`,
     );
 
+  const movedAway = (repo: string) =>
+    githubAppError(
+      'not-installed',
+      `${repo} was renamed or moved to another account on GitHub. Point the checkout's remote at its present address (git remote set-url origin <url>).`,
+    );
+
   function installationId(
     app: GithubAppCredentials,
     repo: string,
@@ -233,7 +239,7 @@ export function createInstallationTokenIssuer(
           if (!hasInstallationId(body)) {
             return errAsync(githubAppError('github-error', 'installation without id'));
           }
-          if (isOfAnotherAccount(body, repo)) return errAsync(notInstalled(repo, app.slug));
+          if (isOfAnotherAccount(body, repo)) return errAsync(movedAway(repo));
           installations.set(key, { id: body.id, until: now().getTime() + INSTALLATION_CACHE_MS });
           return okAsync(body.id);
         });

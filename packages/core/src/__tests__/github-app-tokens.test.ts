@@ -67,7 +67,10 @@ describe('installation token issuer', () => {
   test('a repository that now belongs to another account gets no token by its old name', async () => {
     const { issuer, calls } = setup(true, 'other-org');
     const token = await issuer.issue({ app, repo: 'acme/app', permissions: { contents: 'write' } });
-    expect(token._unsafeUnwrapErr().kind).toBe('not-installed');
+    expect(token._unsafeUnwrapErr()).toMatchObject({
+      kind: 'not-installed',
+      message: expect.stringContaining('moved to another account'),
+    });
     expect(calls.some((c) => c.url.endsWith('/access_tokens'))).toBe(false);
   });
 

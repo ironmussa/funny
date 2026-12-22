@@ -9,7 +9,7 @@ import { homedir } from 'os';
 import { isJsonObject, type JsonObject, type JsonValue } from '@funny/shared/json';
 
 import { codexNetworkPolicyOverrides } from './network-policy.js';
-import { codexReadOnlyOverrides } from './read-only.js';
+import { codexReadOnlyOverrides, providerLoginPaths } from './read-only.js';
 import type { ClaudeProcessOptions } from './types.js';
 
 export type CodexReasoningEffort = 'minimal' | 'low' | 'medium' | 'high' | 'xhigh' | 'max';
@@ -51,13 +51,15 @@ export function normalizeEffort(effort: string | undefined): CodexReasoningEffor
 export function codexConfigOverrides(
   options: Pick<
     ClaudeProcessOptions,
-    'readOnly' | 'readOnlyHiddenPaths' | 'disallowedTools' | 'networkPolicy'
+    'env' | 'readOnly' | 'readOnlyHiddenPaths' | 'disallowedTools' | 'networkPolicy'
   >,
   mcpConfig: JsonObject,
 ): string[] {
   const overrides = ['show_raw_agent_reasoning=true', ...tomlOverrides(mcpConfig)];
   if (options.readOnly) {
-    overrides.push(...codexReadOnlyOverrides(homedir(), options.readOnlyHiddenPaths ?? []));
+    const logins = providerLoginPaths({ ...process.env, ...options.env });
+    const hidden = [...(options.readOnlyHiddenPaths ?? []), ...logins];
+    overrides.push(...codexReadOnlyOverrides(homedir(), hidden));
   } else if (!options.disallowedTools?.includes('AskUserQuestion')) {
     overrides.push(REQUEST_USER_INPUT_FEATURE);
   }

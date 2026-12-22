@@ -27,11 +27,13 @@ import { BaseAgentProcess } from './base-process.js';
 import { claudeExecutableForStart } from './claude-executable.js';
 import { ClaudeToolGate } from './claude-tool-gate.js';
 import { toContextBreakdown } from './context-breakdown.js';
+import { gitMetadataDirectories } from './git-metadata.js';
 import type { IAgentProcess } from './interfaces.js';
 import { createActivityTracker } from './live-activity.js';
 import { resolveWritableNetworkSandbox } from './network-policy.js';
 import {
   detectReadOnlySandboxMode,
+  providerLoginPaths,
   readOnlySandboxSettings,
   withSettingsHooksOff,
 } from './read-only.js';
@@ -421,7 +423,11 @@ export class SDKClaudeProcess extends BaseAgentProcess {
         homedir(),
         mode,
         process.getuid?.() ?? 0,
-        this.options.readOnlyHiddenPaths ?? [],
+        [
+          ...(this.options.readOnlyHiddenPaths ?? []),
+          ...providerLoginPaths({ ...process.env, ...this.options.env }),
+        ],
+        await gitMetadataDirectories(this.options.cwd),
       );
       dlog.info('Read-only agent sandbox', { mode, cwd: this.options.cwd });
     } else {

@@ -96,6 +96,7 @@ interface JobCardFold {
 interface CachedCard {
   report: StreamToolCall | undefined;
   output: string | undefined;
+  timestamp: string | undefined;
   card: StreamToolCall;
 }
 const derivedCache = new WeakMap<StreamToolCall, CachedCard>();
@@ -112,27 +113,46 @@ function runningJobInput(launch: StreamToolCall): JsonObject {
   };
 }
 
-function jobCard(launch: StreamToolCall, report: StreamToolCall | undefined): StreamToolCall {
+/** The card derived before, while its report, output and time are the same. */
+function cachedCard(
+  launch: StreamToolCall,
+  report: StreamToolCall | undefined,
+  timestamp: string | undefined,
+): StreamToolCall | undefined {
   const cached = derivedCache.get(launch);
-  if (cached && cached.report === report && cached.output === report?.output) return cached.card;
+  if (!cached || cached.report !== report) return undefined;
+  if (cached.output !== report?.output || cached.timestamp !== timestamp) return undefined;
+  return cached.card;
+}
+
+function jobCard(
+  launch: StreamToolCall,
+  report: StreamToolCall | undefined,
+  fallbackTimestamp: string | undefined,
+): StreamToolCall {
+  const timestamp = launch.timestamp ?? fallbackTimestamp;
+  const cached = cachedCard(launch, report, timestamp);
+  if (cached) return cached;
   const input: JsonObject = report ? parseInput(report.input) : runningJobInput(launch);
   // The launch's id and time keep the row where it was; the output is the
   // report's (a log tail, never truncated: the launch's id would load the
   // launch's own output).
   const card: StreamToolCall = {
     id: launch.id,
-    timestamp: launch.timestamp,
+    timestamp,
     author: launch.author,
     name: 'Command',
     input: JSON.stringify(input),
     output: report?.output,
   };
-  derivedCache.set(launch, { report, output: report?.output, card });
+  derivedCache.set(launch, { report, output: report?.output, timestamp, card });
   return card;
 }
 
-function collectJobToolCalls(messages: readonly { toolCalls?: StreamToolCall[] }[]) {
-  const launches = new Map<string, StreamToolCall>();
+function collectJobToolCalls(
+  messages: readonly { timestamp?: string; toolCalls?: StreamToolCall[] }[],
+) {
+  const launches = new Map<string, { tc: StreamToolCall; messageTimestamp?: string }>();
   const reports = new Map<string, StreamToolCall>();
   const reportCalls: Array<{ jobId: string; tc: StreamToolCall }> = [];
   const polls: StreamToolCall[] = [];
@@ -140,7 +160,7 @@ function collectJobToolCalls(messages: readonly { toolCalls?: StreamToolCall[] }
     for (const tc of msg.toolCalls ?? []) {
       const launched = launchedJobId(tc);
       if (launched) {
-        launches.set(launched, tc);
+        launches.set(launched, { tc, messageTimestamp: msg.timestamp });
       } else {
         const reported = reportedJobId(tc);
         if (reported) {
@@ -157,15 +177,15 @@ function collectJobToolCalls(messages: readonly { toolCalls?: StreamToolCall[] }
 
 /** How the stream shows the thread's `funny_run_command` jobs (see the module comment). */
 export function foldCommandJobCards(
-  messages: readonly { toolCalls?: StreamToolCall[] }[],
+  messages: readonly { timestamp?: string; toolCalls?: StreamToolCall[] }[],
 ): JobCardFold {
   const { launches, reports, reportCalls, polls } = collectJobToolCalls(messages);
   const replaced = new Map<StreamToolCall, StreamToolCall>();
   const hidden = new Set<StreamToolCall>();
   if (launches.size === 0) return { replaced, hidden };
 
-  for (const [jobId, launch] of launches) {
-    replaced.set(launch, jobCard(launch, reports.get(jobId)));
+  for (const [jobId, { tc: launch, messageTimestamp }] of launches) {
+    replaced.set(launch, jobCard(launch, reports.get(jobId), messageTimestamp));
   }
   for (const { jobId, tc } of reportCalls) {
     if (launches.has(jobId)) hidden.add(tc);

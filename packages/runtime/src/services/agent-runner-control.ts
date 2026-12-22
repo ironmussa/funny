@@ -1,5 +1,5 @@
 import type { ActiveAgentSnapshot } from '@funny/core/agents';
-import type { PermissionDecision } from '@funny/core/agents';
+import type { ApprovedCall, PermissionDecision } from '@funny/core/agents';
 import type { AgentModel, AgentProvider, PermissionMode } from '@funny/shared';
 import type { DomainError } from '@funny/shared/errors';
 import type { ResultAsync } from 'neverthrow';
@@ -20,7 +20,7 @@ type StartAgent = (
   skipMessageInsert?: boolean,
   effort?: string,
   steer?: boolean,
-  approvedTool?: string,
+  approvedCall?: ApprovedCall,
 ) => ResultAsync<void, DomainError>;
 
 export interface AgentRunnerControl {

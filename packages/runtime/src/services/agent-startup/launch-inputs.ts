@@ -40,8 +40,6 @@ export interface LaunchToolingRequest {
   mcpServers?: AgentMcpServers;
   /** A trusted creator's lists for this start, on top of the thread's tool policy. */
   override?: ToolOverride;
-  /** The tool the owner just approved, allowed for this restart. */
-  approvedTool?: string;
   cwd: string;
 }
 
@@ -144,7 +142,6 @@ export function createLaunchInputsLoader(
         // The checkout the saved "always allow" rules were saved for.
         projectPath: thread?.worktreePath ?? cwd,
         override: request.override,
-        approvedTool: request.approvedTool,
       });
       const tooling = await sources.resolveAgentTooling({
         threadId,

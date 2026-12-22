@@ -268,18 +268,6 @@ describe("every start runs under the thread's tool policy", () => {
     });
   });
 
-  test("a start says whether funny's command tools wait for approval", async () => {
-    const asks = async (mode: 'autoEdit' | 'confirmEdit', allowedTools: string[]) => {
-      cleanupThreadActor(THREAD_ID);
-      const h = setup({ toolPolicy: stored({ id: 'default', allowedTools }) });
-      await h.lifecycle.startAgent(THREAD_ID, 'go', '/tmp/repo', 'sonnet', mode);
-      return h.state.asksForCommands.has(THREAD_ID);
-    };
-    expect(await asks('confirmEdit', ['Read'])).toBe(true);
-    expect(await asks('confirmEdit', ['Read', 'Bash'])).toBe(false);
-    expect(await asks('autoEdit', ['Read'])).toBe(false);
-  });
-
   describe('an approval (approveToolCall)', () => {
     const approve = (h: Harness, tool: string) =>
       h.lifecycle.startAgent(
@@ -296,10 +284,10 @@ describe("every start runs under the thread's tool policy", () => {
         undefined,
         undefined,
         undefined,
-        tool,
+        { toolName: tool, toolInput: 'git push' },
       );
 
-    test("adds the approved tool on top of the thread's lists", async () => {
+    test("hands the approved call to the agent, and leaves the thread's lists alone", async () => {
       const h = setup({
         toolPolicy: stored({
           id: 'default',
@@ -308,8 +296,21 @@ describe("every start runs under the thread's tool policy", () => {
         }),
       });
       expect((await approve(h, 'Bash')).isOk()).toBe(true);
-      expect(spawned().allowedTools).toEqual(['Read', 'Bash']);
+      expect(spawned().allowedTools).toEqual(['Read']);
+      expect(spawned().approvedCall).toEqual({ toolName: 'Bash', toolInput: 'git push' });
       expect(spawned().disallowedTools).toEqual(['WebSearch']);
+    });
+
+    test('names the whole input when the card showed it cut short', async () => {
+      const h = setup({ toolPolicy: stored({ id: 'default' }) });
+      const whole = JSON.stringify({ file_path: '/x', content: 'y'.repeat(4000) });
+      h.state.pendingPermissionRequest.set(THREAD_ID, {
+        toolName: 'Write',
+        toolInput: whole,
+        toolUseId: 'tu-1',
+      });
+      expect((await approve(h, 'Write')).isOk()).toBe(true);
+      expect(spawned().approvedCall).toEqual({ toolName: 'Write', toolInput: whole });
     });
 
     test('cannot add a tool the policy refuses (an orchestrator and Bash)', async () => {
@@ -318,6 +319,21 @@ describe("every start runs under the thread's tool policy", () => {
       expect(spawned().allowedTools).not.toContain('Bash');
       expect(spawned().toolPolicy).toBe('orchestrator');
     });
+  });
+
+  test('Deep Agent starts only in the mode that approves everything', async () => {
+    for (const mode of ['plan', 'ask', 'confirmEdit'] as const) {
+      cleanupThreadActor(THREAD_ID);
+      const h = setup({ provider: 'deepagent', toolPolicy: stored({ id: 'default' }) });
+      const none = undefined;
+      const started = await h.lifecycle.startAgent(
+        ...([THREAD_ID, 'go', '/tmp/repo', 'sonnet', mode, none, none, none, 'deepagent'] as const),
+      );
+      expect(started._unsafeUnwrapErr().message).toContain(
+        'cannot be held to this permission mode',
+      );
+      expect(edges.spawn).not.toHaveBeenCalled();
+    }
   });
 
   describe('a policy that refuses tools starts only where funny can refuse the call', () => {

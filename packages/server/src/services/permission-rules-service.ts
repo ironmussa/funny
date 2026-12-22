@@ -11,6 +11,7 @@
  * @domain layer: application
  */
 
+import { bashRuleAllows } from '@funny/shared/bash-rule';
 import { and, desc, eq } from 'drizzle-orm';
 import { nanoid } from 'nanoid';
 import { ResultAsync } from 'neverthrow';
@@ -64,7 +65,10 @@ function ruleMatches(rule: PermissionRule, toolInput: string | undefined): boole
   if (rule.pattern === null || rule.pattern === undefined) return true;
   if (toolInput === undefined) return false;
   if (rule.toolName === 'Bash') {
-    return toolInput.startsWith(rule.pattern);
+    // A deny covers every command that starts like it; an allow only what was approved.
+    return rule.decision === 'deny'
+      ? toolInput.startsWith(rule.pattern)
+      : bashRuleAllows(rule.pattern, toolInput);
   }
   return rule.pattern === toolInput;
 }

@@ -2157,7 +2157,7 @@ describe('approveToolCall', () => {
       undefined,
       undefined,
       undefined,
-      'Bash',
+      { toolName: 'Bash', toolInput: 'npm test' },
     );
   });
 
@@ -2238,7 +2238,7 @@ describe('approveToolCall', () => {
     expect(startAgent).not.toHaveBeenCalled();
   });
 
-  test('approved: the restart names the approved tool and sends no list of its own', async () => {
+  test('approved: the restart names the approved call and sends no list of its own', async () => {
     mocks.tm.getThread.mockResolvedValue({
       id: 't-1',
       userId: 'u-1',
@@ -2259,7 +2259,7 @@ describe('approveToolCall', () => {
     expect(listPermissionRules).not.toHaveBeenCalled();
     expect(startAgent).toHaveBeenCalledWith(
       't-1',
-      'The user has approved the use of mcp__x__y. Please proceed with using it.',
+      expect.stringContaining('The user has approved the use of mcp__x__y.'),
       '/wt/t-1',
       DEFAULT_MODEL,
       DEFAULT_PERMISSION_MODE,
@@ -2271,7 +2271,7 @@ describe('approveToolCall', () => {
       undefined,
       undefined,
       undefined,
-      'mcp__x__y',
+      { toolName: 'mcp__x__y', toolInput: undefined },
     );
   });
 

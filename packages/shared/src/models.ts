@@ -684,6 +684,27 @@ export function getAskModeTools(): string[] {
 }
 
 /**
+ * Providers whose agent funny cannot stop before a tool runs, nor hold to
+ * reading: Deep Agent runs every tool without asking. They only run in the mode
+ * that approves everything.
+ */
+const UNHELD_PROVIDERS: readonly string[] = ['deepagent'];
+
+/** Whether `provider` can hold its agent to `mode`. */
+export function providerHoldsMode(provider: string, mode: PermissionMode): boolean {
+  return mode === 'autoEdit' || !UNHELD_PROVIDERS.includes(provider);
+}
+
+/** Why an agent of `provider` cannot start in `mode`, or null when it can. */
+export function permissionModeProviderProblem(
+  provider: string,
+  mode: PermissionMode,
+): string | null {
+  if (providerHoldsMode(provider, mode)) return null;
+  return `Deep Agent runs every tool without asking, so it cannot be held to this permission mode (${mode}). Choose Auto Edit, or another provider.`;
+}
+
+/**
  * Why `model` cannot run on `provider`, or null when it can (or when there is
  * nothing to check). Pi and providers with a dynamic catalog (manifest
  * `models.kind: 'dynamic'`) accept any non-empty id, discovered at runtime;

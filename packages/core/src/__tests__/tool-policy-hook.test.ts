@@ -144,12 +144,12 @@ describe("the pre-tool hook on funny's command tools", () => {
     expect(await decideOrPause(proc, RUN, { command: 'id' })).toBe('allow');
   });
 
-  test('confirmEdit pauses them like Bash, and allows them once Bash is', async () => {
+  test('confirmEdit pauses them like Bash, whatever the allow-list says', async () => {
     const asks = { originalPermissionMode: 'confirmEdit' } as const;
     for (const tool of ['Bash', RUN, CHECKS]) {
       expect(await decideOrPause(thread(asks), tool, { command: 'id' })).toBe('paused');
-      const approved = thread({ ...asks, allowedTools: ['Bash'] });
-      expect(await decideOrPause(approved, tool, { command: 'id' })).toBe('allow');
+      const listed = thread({ ...asks, allowedTools: ['Bash'] });
+      expect(await decideOrPause(listed, tool, { command: 'id' })).toBe('paused');
     }
   });
 

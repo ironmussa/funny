@@ -11,12 +11,15 @@
  * message are not an input here.
  */
 
-import type { UserProfile } from '@funny/shared';
+import type { AgentProvider, PermissionMode, UserProfile } from '@funny/shared';
+import { permissionModeProviderProblem } from '@funny/shared/models';
 import {
+  deniedToolsProviderProblem,
   ORCHESTRATOR_BUILTIN_TOOLS,
   toolListsOfPermissions,
   toolPolicyDenial,
   toolPolicyIdSchema,
+  toolPolicyProviderProblem,
   type StoredToolPolicy,
   type ToolLists,
   type ToolOverride,
@@ -27,7 +30,7 @@ import { err, ok, type Result } from 'neverthrow';
 import { log } from '../lib/logger.js';
 import { listPermissionRules } from './permission-rules-client.js';
 import { getServices } from './service-registry.js';
-import { toolPolicyOf } from './thread-context.js';
+import { isReadOnlyThread, toolPolicyOf } from './thread-context.js';
 
 export type ToolPolicyError =
   | { kind: 'unknown-policy'; message: string }
@@ -71,8 +74,6 @@ export interface StartToolsInput {
   /** The checkout the saved "always allow" rules belong to; none for a scratch thread. */
   projectPath: string | undefined;
   override?: ToolOverride;
-  /** The tool the owner just approved: allowed for the restart the approval triggers. */
-  approvedTool?: string;
 }
 
 export interface StartTools extends ToolLists {
@@ -118,11 +119,17 @@ async function policyLists(
   }
 }
 
-/** The tools the owner's saved "always allow" rules name for this checkout. */
+/**
+ * The tools the owner's saved "always allow" rules allow whatever their input,
+ * for this checkout. A rule with a pattern allows some calls only: the pre-tool
+ * hook looks it up per call.
+ */
 async function savedAllowRules(userId: string, projectPath: string): Promise<string[]> {
   try {
     const rules = await listPermissionRules({ userId, projectPath });
-    return rules.filter((rule) => rule.decision === 'allow').map((rule) => rule.toolName);
+    return rules
+      .filter((rule) => rule.decision === 'allow' && !rule.pattern)
+      .map((rule) => rule.toolName);
   } catch (error) {
     log.warn('Could not read the saved permission rules', {
       namespace: 'tool-policy',
@@ -137,8 +144,8 @@ async function savedAllowRules(userId: string, projectPath: string): Promise<str
 /**
  * The allowed and denied tools one start of the thread's agent runs with:
  * its policy, then a trusted creator's lists for this start (its allowed list
- * replaces the policy's, its denied list adds to it), then the tool an
- * approval just allowed and the saved "always allow" rules. Nothing here
+ * replaces the policy's, its denied list adds to it), then the saved "always
+ * allow" rules without a pattern. Nothing here
  * removes a tool the policy denies, and an orchestrator's calls are decided by
  * `toolPolicyDenial` whatever these lists hold.
  */
@@ -149,7 +156,6 @@ export async function effectiveToolLists(
   const base = await policyLists(input.thread, sources.readProfile ?? readStoredProfile);
   const allowed = new Set(input.override?.allowedTools ?? base.allowedTools);
   const disallowed = new Set([...base.disallowedTools, ...(input.override?.disallowedTools ?? [])]);
-  if (input.approvedTool) allowed.add(input.approvedTool);
   const userId = input.thread?.userId;
   if (userId && input.projectPath) {
     const rules = await (sources.savedAllowRules ?? savedAllowRules)(userId, input.projectPath);
@@ -166,3 +172,25 @@ export async function effectiveToolLists(
 }
 
 export type { ToolOverride };
+
+/**
+ * Why a start's limits cannot be held on its provider, or null. The mode, the
+ * thread's policy, and the thread's and its creator's denied tools: a provider
+ * that ignores one of them would run what the user refused. (A Deep Agent
+ * template's own list is not here.)
+ */
+export function unenforceableLimits(
+  { provider, permissionMode }: { provider: AgentProvider; permissionMode: PermissionMode },
+  tools: StartTools,
+  thread: Parameters<typeof isReadOnlyThread>[0] | undefined,
+): string | null {
+  return (
+    permissionModeProviderProblem(provider, permissionMode) ??
+    toolPolicyProviderProblem(tools.policy, provider) ??
+    deniedToolsProviderProblem(
+      provider,
+      tools.disallowedTools,
+      thread ? isReadOnlyThread(thread) : false,
+    )
+  );
+}

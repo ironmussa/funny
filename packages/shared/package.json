@@ -18,6 +18,7 @@
     "./task-progress": "./src/task-progress.ts",
     "./checks": "./src/checks/index.ts",
     "./checks/progress-file": "./src/checks/progress-file.ts",
+    "./bash-rule": "./src/bash-rule.ts",
     "./attachments": "./src/attachments/index.ts",
     "./claude-code-version": "./src/claude-code-version.ts",
     "./claude-code-version.json": "./src/claude-code-version.json",

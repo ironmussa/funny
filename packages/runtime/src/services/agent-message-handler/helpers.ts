@@ -96,9 +96,8 @@ export function resolveToolResultContent(
 }
 
 /**
- * Serialize a tool's input to a short string for client display in the
- * permission approval card. Bash gets its raw command; other tools get
- * a truncated JSON representation.
+ * A tool's input as an approval compares it: Bash's raw command, any other
+ * tool's JSON (`ruleInputOf` in core reads the same).
  */
 function serializeToolInput(toolName: string, input: ToolInput): string | undefined {
   if (!isObject(input)) return undefined;
@@ -106,8 +105,7 @@ function serializeToolInput(toolName: string, input: ToolInput): string | undefi
     return input.command;
   }
   try {
-    const s = JSON.stringify(input);
-    return s.length > 2000 ? s.slice(0, 2000) + '…' : s;
+    return JSON.stringify(input);
   } catch {
     return undefined;
   }
@@ -116,7 +114,7 @@ function serializeToolInput(toolName: string, input: ToolInput): string | undefi
 /** The tool and input an approval card shows. */
 interface PermissionSubject {
   toolName: string;
-  toolInput: string | undefined;
+  toolInput?: string;
 }
 
 /**
@@ -128,6 +126,12 @@ export function permissionSubject(toolName: string, input: ToolInput): Permissio
   const command = shellCommandOfTool(toolName, isObject(input) ? input : undefined);
   if (command !== null) return { toolName: 'Bash', toolInput: command };
   return { toolName, toolInput: serializeToolInput(toolName, input) };
+}
+
+/** A pending request as the card shows it: a long input is cut short. */
+export function shownPermission({ toolName, toolInput }: PermissionSubject): PermissionSubject {
+  const long = toolInput !== undefined && toolInput.length > 2000;
+  return { toolName, toolInput: long ? toolInput.slice(0, 2000) + '…' : toolInput };
 }
 
 type ResultMessage = CLIMessage & { type: 'result' };

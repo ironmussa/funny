@@ -14,7 +14,7 @@
  */
 import { createHash } from 'node:crypto';
 
-import type { AgentNetworkPolicy, StartAgentOptions } from '@funny/core/agents';
+import type { AgentNetworkPolicy, ApprovedCall, StartAgentOptions } from '@funny/core/agents';
 import type { AgentModel, AgentProvider, PermissionMode } from '@funny/shared';
 import type { SecretValue } from '@funny/shared/project-secrets';
 import type { ToolPolicyId } from '@funny/shared/tool-policy';
@@ -83,6 +83,8 @@ export interface LaunchRequest {
   provider: AgentProvider;
   images?: any[];
   allowedTools?: string[];
+  /** The call the owner just approved: it runs once, and only it. */
+  approvedCall?: ApprovedCall;
   /** The thread's tool policy, enforced per call by the provider's pre-tool hook. */
   toolPolicy?: ToolPolicyId;
   effort?: string;
@@ -286,6 +288,7 @@ export function planLaunch(inputs: LaunchInputs): LaunchPlan {
       images: launchImages(inputs.session.recoveredImages, request.images),
       disallowedTools: tooling.disallowedTools,
       allowedTools: request.allowedTools,
+      approvedCall: request.approvedCall,
       toolPolicy: request.toolPolicy,
       provider: request.provider,
       sessionId: session.sessionId,

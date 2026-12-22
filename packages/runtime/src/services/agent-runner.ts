@@ -10,7 +10,7 @@
  */
 
 import { setLogSink } from '@funny/core';
-import { AgentOrchestrator, defaultProcessFactory } from '@funny/core/agents';
+import { AgentOrchestrator, type ApprovedCall, defaultProcessFactory } from '@funny/core/agents';
 import type { IAgentProcessFactory } from '@funny/core/agents';
 import type { AgentProvider, AgentModel, PermissionMode } from '@funny/shared';
 import type { DomainError } from '@funny/shared/errors';
@@ -101,7 +101,7 @@ export class AgentRunner {
     skipMessageInsert?: boolean,
     effort?: string,
     steer?: boolean,
-    approvedTool?: string,
+    approvedCall?: ApprovedCall,
   ): ResultAsync<void, DomainError> {
     return this.lifecycle.startAgent(
       threadId,
@@ -117,7 +117,7 @@ export class AgentRunner {
       skipMessageInsert,
       effort,
       steer,
-      approvedTool,
+      approvedCall,
     );
   }
 

@@ -27,7 +27,13 @@ import {
 } from '@funny/shared/models';
 
 import type { AgentProcessOptions, IAgentProcess, IAgentProcessFactory } from './interfaces.js';
-import type { McpServerEntry, McpServerMap } from './mcp-server-map.js';
+import type { McpServerMap } from './mcp-server-map.js';
+import {
+  isCompatibleSnapshot,
+  snapshotProcessOptions,
+  type ProcessOptionsSnapshot,
+} from './process-snapshot.js';
+import { toolsSetToAsk } from './tool-approval.js';
 import type { CLIMessage } from './types.js';
 
 /** What `ask` mode removes, on top of the tools the thread denies. */
@@ -103,6 +109,8 @@ export interface StartAgentOptions {
   images?: any[];
   disallowedTools?: string[];
   allowedTools?: string[];
+  /** The call the user just approved for this start (`ClaudeProcessOptions.approvedCall`). */
+  approvedCall?: AgentProcessOptions['approvedCall'];
   /** The thread's tool policy, enforced per call by the provider's pre-tool hook. */
   toolPolicy?: ToolPolicyId;
   provider?: AgentProvider;
@@ -201,24 +209,6 @@ export interface OrchestratorEvents {
   'agent:replaced': (threadId: string) => void;
 }
 
-/**
- * Subset of process options compared to decide whether a follow-up prompt
- * can be issued on a live process via `sendPrompt()` instead of respawning.
- */
-export interface ProcessOptionsSnapshot {
-  provider: string;
-  model: string;
-  cwd: string;
-  permissionMode: string;
-  effort?: string;
-  fastMode: boolean;
-  redirectChecks: boolean;
-  /** Stable JSON of mcpServers — '' when none. */
-  mcpServersKey: string;
-  /** `StartAgentOptions.secretsKey` — '' when the start delivers no secret. */
-  secretsKey: string;
-}
-
 export interface ActiveAgentSnapshot {
   agents: Map<string, IAgentProcess>;
   resultReceived: Set<string>;
@@ -244,42 +234,6 @@ function canSendPrompt(
   process: IAgentProcess,
 ): process is IAgentProcess & Required<Pick<IAgentProcess, 'sendPrompt'>> {
   return typeof process.sendPrompt === 'function';
-}
-
-/** Stable JSON of mcpServers (keys sorted) — '' when none. */
-function mcpServersKeyOf(mcpServers: StartAgentOptions['mcpServers']): string {
-  if (!mcpServers) return '';
-  try {
-    const sorted: Record<string, McpServerEntry> = {};
-    for (const k of Object.keys(mcpServers).sort()) sorted[k] = mcpServers[k];
-    return JSON.stringify(sorted);
-  } catch {
-    return '__unstable__';
-  }
-}
-
-function snapshotProcessOptions(opts: {
-  provider?: string;
-  model?: string;
-  cwd?: string;
-  permissionMode?: string;
-  effort?: string;
-  fastMode?: boolean;
-  redirectChecks?: boolean;
-  mcpServers?: StartAgentOptions['mcpServers'];
-  secretsKey?: string;
-}): ProcessOptionsSnapshot {
-  return {
-    provider: opts.provider ?? '',
-    model: opts.model ?? '',
-    cwd: opts.cwd ?? '',
-    permissionMode: opts.permissionMode ?? '',
-    effort: opts.effort,
-    fastMode: opts.fastMode ?? false,
-    redirectChecks: opts.redirectChecks ?? false,
-    mcpServersKey: mcpServersKeyOf(opts.mcpServers),
-    secretsKey: opts.secretsKey ?? '',
-  };
 }
 
 /**
@@ -373,31 +327,25 @@ export class AgentOrchestrator extends EventEmitter {
     super();
   }
 
-  /** Compare the subset of options that gate process reuse. */
-  private isCompatibleOptions(
-    prev: ProcessOptionsSnapshot | undefined,
-    next: ProcessOptionsSnapshot,
-  ): boolean {
-    if (!prev) return false;
-    // Every field of the snapshot gates reuse.
-    // SAFETY: `next` is built by snapshotProcessOptions as a plain object
-    // literal of exactly the ProcessOptionsSnapshot fields, so its own keys
-    // are keys of that type.
-    return (Object.keys(next) as (keyof ProcessOptionsSnapshot)[]).every(
-      (key) => prev[key] === next[key],
-    );
-  }
-
   /**
    * Whether the live process would be replaced only because the delivered
-   * secrets changed. It then keeps its permission mode on resume: the user
+   * secrets or the tool lists changed. It then keeps its permission mode on resume: the user
    * approved no plan, so `plan` must not become `acceptEdits`.
    */
-  private isReplacedForSecretsOnly(threadId: string, next: ProcessOptionsSnapshot): boolean {
+  private keepsModeOnReplace(threadId: string, next: ProcessOptionsSnapshot): boolean {
+    const prev = this.lastOptions.get(threadId);
+    return this.isReusable(threadId, {
+      ...next,
+      secretsKey: prev?.secretsKey ?? '',
+      toolLimitsKey: prev?.toolLimitsKey ?? '',
+    });
+  }
+
+  /** Whether the thread has a live process that was started with these options. */
+  private isReusable(threadId: string, next: ProcessOptionsSnapshot): boolean {
     const existing = this.activeAgents.get(threadId);
     if (!existing || existing.exited || this.manuallyStopped.has(existing)) return false;
-    const prev = this.lastOptions.get(threadId);
-    return this.isCompatibleOptions(prev, { ...next, secretsKey: prev?.secretsKey ?? '' });
+    return isCompatibleSnapshot(this.lastOptions.get(threadId), next);
   }
 
   // ── Public API ────────────────────────────────────────────────
@@ -455,6 +403,9 @@ export class AgentOrchestrator extends EventEmitter {
       redirectChecks,
       mcpServers,
       secretsKey: options.secretsKey,
+      allowedTools,
+      disallowedTools,
+      toolPolicy,
     });
 
     // Reuse gate: if a live process supports sendPrompt and the request is
@@ -467,12 +418,9 @@ export class AgentOrchestrator extends EventEmitter {
     // imply the process is gone. Watcher restarts preserve the compatibility
     // snapshot, so a re-adopted live process can still take the warm path.
     const existing = this.activeAgents.get(threadId);
-    const liveAndCompatible =
-      existing &&
-      !existing.exited &&
-      !this.manuallyStopped.has(existing) &&
-      this.isCompatibleOptions(this.lastOptions.get(threadId), nextSnapshot);
-    const replacedForSecretsOnly = this.isReplacedForSecretsOnly(threadId, nextSnapshot);
+    // Only a new process takes the approved call.
+    const liveAndCompatible = !options.approvedCall && this.isReusable(threadId, nextSnapshot);
+    const keepsMode = this.keepsModeOnReplace(threadId, nextSnapshot);
 
     // Steer path: cancel the in-flight turn, then queue the new prompt on
     // the same session. Requires steerPrompt — if the adapter doesn't
@@ -561,6 +509,9 @@ export class AgentOrchestrator extends EventEmitter {
       originalPermissionMode: permissionMode,
       allowedTools: effectiveAllowedTools,
       disallowedTools: effectiveDisallowedTools,
+      // From the lists as given: ask mode replaces the allowed one below them.
+      askTools: toolsSetToAsk(allowedTools, disallowedTools),
+      approvedCall: options.approvedCall,
       toolPolicy,
       maxTurns,
       images,
@@ -593,7 +544,7 @@ export class AgentOrchestrator extends EventEmitter {
       // execute after the user approved the plan.  Without this, the resumed
       // session stays in plan mode and immediately calls ExitPlanMode again.
       // A read-only agent stays read-only on resume: there is no plan to approve.
-      const resumePermission = resumePermissionOf(provider, processOpts, replacedForSecretsOnly);
+      const resumePermission = resumePermissionOf(provider, processOpts, keepsMode);
       if (resumePermission !== processOpts.permissionMode) {
         dlog.info('Downgrading permissionMode for resume', {
           threadId,

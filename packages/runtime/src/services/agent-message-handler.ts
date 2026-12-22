@@ -43,6 +43,7 @@ import {
   resultErrorFields,
   resultEventType,
   permissionSubject,
+  shownPermission,
   type ToolInput,
 } from './agent-message-handler/helpers.js';
 import { continueAfterMaxTurns } from './agent-message-handler/max-turns-continuation.js';
@@ -1001,9 +1002,7 @@ export class AgentMessageHandler {
       stage: knownStage(threadWithStage?.stage),
       ...(finalStatus === 'failed' ? resultErrorFields(msg, providerError, rejectedLimit) : null),
       waitingReason: waitingReason || undefined,
-      permissionRequest: permReq
-        ? { toolName: permReq.toolName, toolInput: permReq.toolInput }
-        : undefined,
+      permissionRequest: permReq ? shownPermission(permReq) : undefined,
       ...(continuesAutomatically ? { continuesAutomatically: true } : null),
     });
 

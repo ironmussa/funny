@@ -8,7 +8,9 @@
  * saved "always allow" rules they create. Split out of messaging.ts.
  */
 
+import type { ApprovedCall } from '@funny/core/agents';
 import type { AgentModel, PermissionMode } from '@funny/shared';
+import { bashRulePattern } from '@funny/shared/bash-rule';
 import { DEFAULT_MODEL, DEFAULT_PERMISSION_MODE, DEFAULT_PROVIDER } from '@funny/shared/models';
 import { ResultAsync } from 'neverthrow';
 
@@ -48,15 +50,6 @@ export interface RespondPermissionRequestParams {
   decision: import('@funny/shared').PermissionDecision;
 }
 
-/** Heuristic: derive a Bash command prefix to use as a permission pattern. */
-function deriveBashPrefix(toolInput: string | undefined): string | null {
-  if (!toolInput) return null;
-  const trimmed = toolInput.trim();
-  if (!trimmed) return null;
-  const firstToken = trimmed.split(/\s+/)[0];
-  return firstToken || null;
-}
-
 type ThreadRecord = NonNullable<Awaited<ReturnType<typeof tm.getThread>>>;
 type PendingPermission = NonNullable<ReturnType<typeof getPendingPermission>>;
 
@@ -78,8 +71,8 @@ async function resolveWorkdir(thread: ThreadRecord): Promise<string> {
 
 interface ApprovalRun {
   message: string;
-  /** Allowed for this restart, on top of the thread's tool policy; never a tool it refuses. */
-  approvedTool?: string;
+  /** The one call this restart may run without asking; never one the tool policy refuses. */
+  approvedCall?: ApprovedCall;
 }
 
 export function approveToolCall(params: ApproveToolParams): ResultAsync<void, ThreadServiceError> {
@@ -130,7 +123,7 @@ async function answerToolApproval(params: ApproveToolParams): Promise<void> {
     (thread.permissionMode as PermissionMode) || DEFAULT_PERMISSION_MODE,
     undefined,
     // The restart runs under the thread's policy, like every start; the
-    // approval only adds the approved tool.
+    // approval only adds the approved call.
     undefined,
     undefined,
     thread.provider || DEFAULT_PROVIDER,
@@ -138,7 +131,7 @@ async function answerToolApproval(params: ApproveToolParams): Promise<void> {
     undefined,
     undefined,
     undefined,
-    run.approvedTool,
+    run.approvedCall,
   );
   if (started.isErr()) throw new ThreadServiceError(started.error.message, 500);
 }
@@ -160,13 +153,13 @@ async function buildApprovedRun(
     await persistApprovalRule(params, projectPath);
   }
   return {
-    message: `The user has approved the use of ${params.toolName}. Please proceed with using it.`,
-    approvedTool: params.toolName,
+    message: `The user has approved the use of ${params.toolName}. Please proceed with exactly the same call; another one needs a new approval.`,
+    approvedCall: { toolName: params.toolName, toolInput: params.toolInput },
   };
 }
 
 function approvalRulePattern(params: ApproveToolParams): string | null {
-  return params.pattern ?? (params.toolName === 'Bash' ? deriveBashPrefix(params.toolInput) : null);
+  return params.pattern ?? (params.toolName === 'Bash' ? bashRulePattern(params.toolInput) : null);
 }
 
 async function persistApprovalRule(params: ApproveToolParams, projectPath: string): Promise<void> {
@@ -238,7 +231,7 @@ async function persistStructuredAllowRule(
   pending: PendingPermission,
 ): Promise<void> {
   const cwd = await resolveWorkdir(thread);
-  const pattern = pending.toolName === 'Bash' ? deriveBashPrefix(pending.toolInput) : null;
+  const pattern = pending.toolName === 'Bash' ? bashRulePattern(pending.toolInput) : null;
   const { createPermissionRule } = await import('../permission-rules-client.js');
   const rule = await createPermissionRule({
     userId: params.userId,

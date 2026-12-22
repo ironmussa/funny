@@ -1,4 +1,5 @@
 import type { PermissionMode } from '@funny/shared';
+import { providerHoldsMode } from '@funny/shared/models';
 import type { ToolPolicyId } from '@funny/shared/tool-policy';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
@@ -281,7 +282,7 @@ function usePromptModelSelection(args: ModelSelectionArgs) {
 function usePermissionModeOptions(currentProvider: string) {
   const { t } = useTranslation();
   return useMemo(() => {
-    const baseModes = [
+    const baseModes: { value: PermissionMode; label: string }[] = [
       { value: 'ask', label: t('prompt.ask') },
       { value: 'plan', label: t('prompt.plan') },
       { value: 'autoEdit', label: t('prompt.autoEdit') },
@@ -290,7 +291,7 @@ function usePermissionModeOptions(currentProvider: string) {
     if (currentProvider === 'claude') {
       baseModes.splice(2, 0, { value: 'auto', label: t('prompt.auto') });
     }
-    return baseModes;
+    return baseModes.filter(({ value }) => providerHoldsMode(currentProvider, value));
   }, [t, currentProvider]);
 }
 

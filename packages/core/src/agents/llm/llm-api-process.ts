@@ -14,14 +14,16 @@
 
 import { randomUUID } from 'crypto';
 
+import type { JsonObject } from '@funny/shared/json';
 import { z } from 'zod';
 
 import { BaseAgentProcess, type ResultSubtype } from '../base-process.js';
 import { isJsonPayloadObject } from '../json-payload.js';
 import { connectMcpTools, mcpInstructionsBlock, type McpToolBridge } from '../mcp-tool-bridge.js';
-import type { CLIMessage } from '../types.js';
+import { askedCallOf, holdToMode, ToolApprovals } from '../tool-approval.js';
+import type { CLIMessage, PermissionDecision } from '../types.js';
 import type { AgentRole, AgentContext, AgentResult } from './agent-context.js';
-import { AgentExecutor, type StepInfo } from './agent-executor.js';
+import { AgentExecutor, type StepInfo, type ToolCallInfo } from './agent-executor.js';
 import { ModelFactory } from './model-factory.js';
 import { defineTool, type ToolDef } from './types.js';
 
@@ -44,6 +46,15 @@ function bridgedToolDefs(bridge: McpToolBridge, signal: AbortSignal): Record<str
   );
 }
 
+/** This loop's built-in tools under the names saved rules and permissions use. */
+const LOOP_TOOL_NAMES = new Map([
+  ['bash', 'Bash'],
+  ['read', 'Read'],
+  ['edit', 'Edit'],
+  ['glob', 'Glob'],
+  ['grep', 'Grep'],
+]);
+
 /** The role and context a prompt carries (or the defaults for a plain-text prompt). */
 interface PromptPayload {
   role: AgentRole;
@@ -52,6 +63,7 @@ interface PromptPayload {
 
 export class LLMApiProcess extends BaseAgentProcess {
   private modelFactory: ModelFactory;
+  private readonly approvals = new ToolApprovals((card) => this.emit('message', card));
 
   constructor(options: import('../types.js').ClaudeProcessOptions, modelFactory?: ModelFactory) {
     super(options);
@@ -91,6 +103,7 @@ export class LLMApiProcess extends BaseAgentProcess {
       // Execute with step callbacks for CLIMessage bridging
       const agentResult = await executor.execute(role, context, {
         signal: this.abortController.signal,
+        beforeTool: (call, args) => this.refusalOf(call, args),
         extraTools: bridgedToolDefs(bridge, this.abortController.signal),
         extraInstructions: mcpInstructionsBlock(bridge.instructions),
         onStepFinish: (step: StepInfo) => {
@@ -132,6 +145,31 @@ export class LLMApiProcess extends BaseAgentProcess {
       await bridge?.close();
       this.finalize();
     }
+  }
+
+  // ── Approvals ───────────────────────────────────────────────
+
+  /** Hold a call to the thread's permission mode, under funny's name for the tool. */
+  private async refusalOf(call: ToolCallInfo, args: JsonObject): Promise<string | null> {
+    const name = call.function.name;
+    const asked = askedCallOf(LOOP_TOOL_NAMES.get(name) ?? name, args);
+    const answer = await holdToMode(
+      this.options,
+      this.approvals,
+      { ...asked, toolCallId: call.id },
+      this.abortController.signal,
+    );
+    return answer.allowed ? null : answer.reason;
+  }
+
+  // fallow-ignore-next-line unused-class-member -- called through IAgentProcess by the orchestrator
+  async respondToPermission(requestId: string, decision: PermissionDecision): Promise<boolean> {
+    return this.approvals.respond(requestId, decision);
+  }
+
+  // fallow-ignore-next-line unused-class-member -- called through IAgentProcess by the orchestrator
+  getPendingPermission(requestId: string) {
+    return this.approvals.get(requestId);
   }
 
   // ── Prompt parsing ──────────────────────────────────────────

@@ -487,6 +487,33 @@ describe('AgentOrchestrator', () => {
       expect(steerFactory.lastProcess.options.permissionMode).toBe('plan');
     });
 
+    test.each([
+      ['a tool denied since', { disallowedTools: ['Bash', 'Edit'] }],
+      ['a tool no longer allowed', { allowedTools: ['Read'] }],
+      ['another tool policy', { toolPolicy: 'orchestrator' as const }],
+      ['an approved call', { approvedCall: { toolName: 'Bash', toolInput: 'ls' } }],
+    ])('regression: %s respawns a live process, in its mode', async (_name, change) => {
+      const limits = { allowedTools: ['Read', 'Bash'], disallowedTools: ['Edit'] };
+      const plan = { steerable: true, permissionMode: 'plan' as const, sessionId: 's1' };
+      await orch.startAgent(baseOpts({ ...plan, ...limits }));
+      const first = steerFactory.lastProcess;
+
+      await orch.startAgent(baseOpts({ ...plan, ...limits, ...change, prompt: 'next' }));
+
+      expect(first.sendPromptCalls).toEqual([]);
+      expect(first.exited).toBe(true);
+      expect(steerFactory.lastProcess.options.permissionMode).toBe('plan');
+    });
+
+    test('the same tool lists in another order keep reusing the live process', async () => {
+      await orch.startAgent(baseOpts({ steerable: true, allowedTools: ['Read', 'Bash'] }));
+      const proc = steerFactory.lastProcess;
+      await orch.startAgent(
+        baseOpts({ steerable: true, allowedTools: ['Bash', 'Read'], prompt: 'again' }),
+      );
+      expect(proc.sendPromptCalls).toEqual(['again']);
+    });
+
     test('the same delivered secrets keep reusing the live process', async () => {
       await orch.startAgent(baseOpts({ steerable: true, secretsKey: 'k1' }));
       const proc = steerFactory.lastProcess;

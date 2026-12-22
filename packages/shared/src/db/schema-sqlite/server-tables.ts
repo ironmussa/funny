@@ -11,7 +11,10 @@ export const runners = sqliteTable('runners', {
   name: text('name').notNull(),
   hostname: text('hostname').notNull(),
   userId: text('user_id'),
-  token: text('token').notNull().unique(),
+  /** SHA-256 of the bearer (server `lib/stored-token.ts`), in the column that once held it in clear. */
+  tokenHash: text('token').notNull().unique(),
+  /** The bearer encrypted with the keyring. */
+  tokenEnc: text('token_enc'),
   status: text('status').notNull().default('offline'),
   os: text('os').notNull().default('unknown'),
   workspace: text('workspace'),
@@ -180,7 +183,10 @@ export const projectMemberConfig = sqliteTable(
 export const inviteLinks = sqliteTable('invite_links', {
   id: text('id').primaryKey(),
   organizationId: text('organization_id').notNull(),
-  token: text('token').notNull().unique(),
+  /** SHA-256 of the token (server `lib/stored-token.ts`), in the column that once held it in clear. */
+  tokenHash: text('token').notNull().unique(),
+  /** The token encrypted with the keyring. */
+  tokenEnc: text('token_enc'),
   role: text('role').notNull().default('member'),
   createdBy: text('created_by').notNull(),
   expiresAt: text('expires_at'),
@@ -206,8 +212,8 @@ export const runnerEnrollments = sqliteTable('runner_enrollments', {
   ip: text('ip'),
   /** Set on approval — the registered runner id to deliver. */
   runnerId: text('runner_id'),
-  /** Set on approval — the runner bearer token to deliver once. */
-  runnerToken: text('runner_token'),
+  /** Set on approval — the runner's bearer to deliver once, encrypted; cleared on delivery. */
+  runnerTokenEnc: text('runner_token'),
   approverUserId: text('approver_user_id'),
   /** Failed approval attempts against this code (lockout guard). */
   failedAttempts: integer('failed_attempts').notNull().default(0),

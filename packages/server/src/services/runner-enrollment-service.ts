@@ -32,6 +32,7 @@ import { nanoid } from 'nanoid';
 
 import { db } from '../db/index.js';
 import { runnerEnrollments } from '../db/schema.js';
+import { decrypt, encrypt } from '../lib/crypto.js';
 import { log } from '../lib/logger.js';
 import { isActiveAccount } from './account-state.js';
 import * as rm from './runner-manager.js';
@@ -287,14 +288,14 @@ async function approveCode(userCode: string, userId: string): Promise<ApproveRes
     runnerId = registered.runnerId;
     await db
       .update(runnerEnrollments)
-      .set({ runnerId, runnerToken: registered.token })
+      .set({ runnerId, runnerTokenEnc: encrypt(registered.token) })
       .where(eq(runnerEnrollments.id, row.id));
   } catch (error) {
     // Registering or staging failed: give the code back, so it can be approved
     // again instead of reading `pending` to the runner until it expires.
     await db
       .update(runnerEnrollments)
-      .set({ status: 'pending', approverUserId: null, runnerId: null, runnerToken: null })
+      .set({ status: 'pending', approverUserId: null, runnerId: null, runnerTokenEnc: null })
       .where(and(eq(runnerEnrollments.id, row.id), eq(runnerEnrollments.status, 'approved')));
     throw error;
   }
@@ -340,10 +341,10 @@ export async function pollByToken(pollToken: string): Promise<PollResult> {
   if (!row) return { status: 'invalid' };
   if (Date.parse(row.expiresAt) <= Date.now()) return { status: 'invalid' };
   // Approved but its credentials not staged yet: the approval is mid-flight.
-  if (row.status === 'pending' || (row.status === 'approved' && !row.runnerToken)) {
+  if (row.status === 'pending' || (row.status === 'approved' && !row.runnerTokenEnc)) {
     return { status: 'pending' };
   }
-  if (row.status !== 'approved' || !row.runnerId || !row.runnerToken) {
+  if (row.status !== 'approved' || !row.runnerId || !row.runnerTokenEnc) {
     // 'consumed' or a malformed approved row — credentials already delivered.
     return { status: 'invalid' };
   }
@@ -357,6 +358,14 @@ export async function pollByToken(pollToken: string): Promise<PollResult> {
       runnerId: row.runnerId,
     });
   }
+  const token = decrypt(row.runnerTokenEnc);
+  if (token === null) {
+    log.error('Approved enrollment cannot be delivered: its credential cannot be decrypted', {
+      namespace: 'runner',
+      runnerId: row.runnerId,
+    });
+    return { status: 'invalid' };
+  }
   // Per-runner key (security H1): the runner gets K_r, never the root secret.
   const forwardingKey = rootSecret ? deriveRunnerForwardingKey(rootSecret, row.runnerId) : '';
 
@@ -364,7 +373,7 @@ export async function pollByToken(pollToken: string): Promise<PollResult> {
   // that both read `approved` only the one that wins the write gets credentials.
   const consumed = await db
     .update(runnerEnrollments)
-    .set({ status: 'consumed' })
+    .set({ status: 'consumed', runnerTokenEnc: null })
     .where(and(eq(runnerEnrollments.id, row.id), eq(runnerEnrollments.status, 'approved')))
     .returning({ id: runnerEnrollments.id });
   if (consumed.length === 0) return { status: 'invalid' };
@@ -372,7 +381,7 @@ export async function pollByToken(pollToken: string): Promise<PollResult> {
   return {
     status: 'approved',
     runnerId: row.runnerId,
-    token: row.runnerToken,
+    token,
     forwardingKey,
     ownerUserId: row.approverUserId ?? '',
   };

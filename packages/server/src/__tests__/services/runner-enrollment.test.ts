@@ -103,6 +103,10 @@ describe('Runner Enrollment (device-link)', () => {
       expect(body.runners).toHaveLength(1);
       expect(body.runners[0].hostname).toBe('box.local');
 
+      // The staged credential is not readable in the database (audit N10).
+      const staged = t.db.select().from(t.schema.runnerEnrollments).all();
+      expect(staged[0].runnerTokenEnc).toMatch(/^v1:/);
+
       // First poll after approval delivers the credentials + secret.
       const poll1 = await enroll.pollByToken(started.pollToken);
       expect(poll1.status).toBe('approved');
@@ -120,6 +124,8 @@ describe('Runner Enrollment (device-link)', () => {
       // Second poll must NOT re-issue (consumed).
       const poll2 = await enroll.pollByToken(started.pollToken);
       expect(poll2.status).toBe('invalid');
+      const [collected] = t.db.select().from(t.schema.runnerEnrollments).all();
+      expect(collected.runnerTokenEnc).toBeNull();
     });
 
     test('two approvals at once register one runner', async () => {

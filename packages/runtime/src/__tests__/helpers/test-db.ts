@@ -218,6 +218,7 @@ export function createTestDb() {
       theme TEXT,
       active_builtin_providers TEXT,
       runner_invite_token TEXT,
+      runner_invite_token_enc TEXT,
       runner_invite_token_expires_at TEXT,
       runner_invite_token_used_at TEXT,
       created_at TEXT NOT NULL,

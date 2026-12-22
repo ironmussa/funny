@@ -384,6 +384,18 @@ describe('Invite Links Routes (Integration)', () => {
       expect(res.status).toBe(400);
     });
 
+    test('the database keeps no usable link token (audit N10)', async () => {
+      const as = t.requestAs(adminId, 'admin', { orgId });
+      const { token } = await (await as.post('/api/invite-links', {})).json();
+      const [row] = t.db.select().from(t.schema.inviteLinks).all();
+      expect(JSON.stringify(row)).not.toContain(token);
+      expect((await as.get(`/api/invite-links/verify/${row.tokenHash}`)).status).toBe(404);
+      expect((await as.get(`/api/invite-links/verify/${token}`)).status).toBe(200);
+      // An admin can still copy the link from the list.
+      const [listed] = await (await as.get('/api/invite-links')).json();
+      expect(listed.token).toBe(token);
+    });
+
     test('lists non-revoked links for the org', async () => {
       seedInviteLink(t.db, {
         id: 'link-1',

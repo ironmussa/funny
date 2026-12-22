@@ -26,6 +26,7 @@ import { z } from 'zod';
 import { db } from '../db/index.js';
 import { runners, runnerTasks, runnerProjectAssignments, user } from '../db/schema.js';
 import { log } from '../lib/logger.js';
+import { hashToken, readStoredToken, storeToken } from '../lib/stored-token.js';
 import { isString } from '../lib/value-guards.js';
 import { isBanActive } from './account-state.js';
 import { interruptActivitiesOfRunner } from './activities/activity-service.js';
@@ -238,7 +239,7 @@ export async function registerRunner(
   // Never a sandbox's runner: its identity belongs to its thread, and a machine
   // of the user that happens to have the same hostname would take it over.
   const existing = await db
-    .select({ id: runners.id, token: runners.token })
+    .select({ id: runners.id, tokenHash: runners.tokenHash, tokenEnc: runners.tokenEnc })
     .from(runners)
     .where(
       and(
@@ -251,7 +252,10 @@ export async function registerRunner(
 
   if (existing.length > 0) {
     const runnerId = existing[0].id;
-    const token = existing[0].token;
+    // The machine may already run with this bearer, so it gets the same one. It
+    // gets a new one only when the stored copy cannot be read.
+    const kept = readStoredToken(existing[0]);
+    const token = kept ?? newRunnerToken();
 
     // Update existing runner — mark online, refresh heartbeat.
     // Also update userId if provided (backfills runners registered without one).
@@ -266,6 +270,7 @@ export async function registerRunner(
     if (userId) {
       updateFields.userId = userId;
     }
+    if (kept === null) Object.assign(updateFields, storeToken(token));
     await db.update(runners).set(updateFields).where(eq(runners.id, runnerId));
 
     log.info('Runner reconnected (reusing existing registration)', {
@@ -282,6 +287,8 @@ export async function registerRunner(
   return insertNewRunner(req, userId, now);
 }
 
+const newRunnerToken = () => `runner_${nanoid(32)}`;
+
 async function insertNewRunner(
   req: RunnerRegisterRequest,
   userId: string | undefined,
@@ -289,14 +296,14 @@ async function insertNewRunner(
   sandboxThreadId?: string,
 ): Promise<RunnerRegisterResponse> {
   const runnerId = nanoid();
-  const token = `runner_${nanoid(32)}`;
+  const token = newRunnerToken();
 
   await db.insert(runners).values({
     id: runnerId,
     name: req.name,
     hostname: req.hostname,
     userId: userId ?? null,
-    token,
+    ...storeToken(token),
     status: 'online',
     os: req.os,
     workspace: req.workspace ?? null,
@@ -350,7 +357,7 @@ export async function authenticateRunner(token: string): Promise<string | null> 
     .select({ id: runners.id, banned: user.banned, banExpires: user.banExpires })
     .from(runners)
     .innerJoin(user, eq(user.id, runners.userId))
-    .where(eq(runners.token, token));
+    .where(eq(runners.tokenHash, hashToken(token)));
   return row && !isBanActive(row) ? row.id : null;
 }
 

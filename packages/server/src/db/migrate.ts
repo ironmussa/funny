@@ -19,7 +19,9 @@ import {
 } from '@funny/shared/db/migrate';
 import { getTableColumns } from 'drizzle-orm';
 
+import { encrypt } from '../lib/crypto.js';
 import { log } from '../lib/logger.js';
+import { storeToken } from '../lib/stored-token.js';
 import { db, dbDialect } from './index.js';
 import { factorySettings } from './schema.js';
 
@@ -3598,7 +3600,63 @@ const migrations: Migration[] = [
       await ctx().addColumn('threads', 'stage_environment', 'TEXT');
     },
   },
+  {
+    // Runner bearers and invite tokens were stored in clear: whoever read the
+    // database could present them. A server from before this migration does not
+    // recognize them afterwards.
+    name: '198_stored_tokens',
+    async up() {
+      await ctx().addColumn('runners', 'token_enc', 'TEXT');
+      await ctx().addColumn('invite_links', 'token_enc', 'TEXT');
+      await ctx().addColumn('user_profiles', 'runner_invite_token_enc', 'TEXT');
+      await protectStoredTokens(ctx());
+    },
+  },
 ];
+
+/** The columns that held a token in clear, and the ones of its encrypted copy. */
+const CLEAR_TOKEN_COLUMNS = [
+  { table: 'runners', token: 'token', enc: 'token_enc' },
+  { table: 'invite_links', token: 'token', enc: 'token_enc' },
+  { table: 'user_profiles', token: 'runner_invite_token', enc: 'runner_invite_token_enc' },
+] as const;
+
+/**
+ * Replace each token stored in clear with its hash and an encrypted copy
+ * (`lib/stored-token.ts`). A row is changed in one statement and has a copy
+ * afterwards, so a run that was cut short goes on where it stopped.
+ */
+export async function protectStoredTokens(
+  db: Pick<ReturnType<typeof createMigrationContext>, 'exec' | 'queryAll'>,
+): Promise<void> {
+  for (const { table, token, enc } of CLEAR_TOKEN_COLUMNS) {
+    const rows = await db.queryAll<{ id: string; token: string }>(
+      sql.raw(
+        `SELECT id, ${token} AS token FROM ${table} WHERE ${token} IS NOT NULL AND ${enc} IS NULL`,
+      ),
+    );
+    for (const row of rows) {
+      const stored = storeToken(row.token);
+      await db.exec(sql`
+        UPDATE ${sql.raw(table)}
+        SET ${sql.raw(token)} = ${stored.tokenHash}, ${sql.raw(enc)} = ${stored.tokenEnc}
+        WHERE id = ${row.id}
+      `);
+    }
+  }
+
+  // An approved enrollment keeps the bearer until the runner collects it; one
+  // that was collected does not need it.
+  await db.exec(sql`UPDATE runner_enrollments SET runner_token = NULL WHERE status = 'consumed'`);
+  const staged = await db.queryAll<{ id: string; token: string }>(
+    sql`SELECT id, runner_token AS token FROM runner_enrollments WHERE runner_token LIKE 'runner_%'`,
+  );
+  for (const row of staged) {
+    await db.exec(
+      sql`UPDATE runner_enrollments SET runner_token = ${encrypt(row.token)} WHERE id = ${row.id}`,
+    );
+  }
+}
 
 /**
  * Turn the memberships a local path created into plain paths. They are the

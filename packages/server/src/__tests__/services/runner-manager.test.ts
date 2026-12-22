@@ -67,6 +67,33 @@ describe('runner-manager service', () => {
       expect(second.token).toBe(first.token);
     });
 
+    test('the database keeps no usable bearer (audit N10)', async () => {
+      seedUser(t.db, 'user-1');
+      const { runnerId, token } = await rm.registerRunner(
+        { name: 'A', hostname: 'h', os: 'linux' },
+        'user-1',
+      );
+      const [row] = t.db.select().from(t.schema.runners).all();
+      expect(JSON.stringify(row)).not.toContain(token);
+      expect(await rm.authenticateRunner(token)).toBe(runnerId);
+      expect(await rm.authenticateRunner(row.tokenHash)).toBeNull();
+      expect(await rm.authenticateRunner(row.tokenEnc ?? '')).toBeNull();
+    });
+
+    test('a runner whose stored copy cannot be read keeps its bearer until it registers again', async () => {
+      seedUser(t.db, 'user-1');
+      const request = { name: 'A', hostname: 'h', os: 'linux' };
+      const first = await rm.registerRunner(request, 'user-1');
+      // As after the keyring was lost.
+      t.db.update(t.schema.runners).set({ tokenEnc: 'v1:gone:00:00:00' }).run();
+      expect(await rm.authenticateRunner(first.token)).toBe(first.runnerId);
+
+      const second = await rm.registerRunner(request, 'user-1');
+      expect(second.runnerId).toBe(first.runnerId);
+      expect(await rm.authenticateRunner(first.token)).toBeNull();
+      expect(await rm.authenticateRunner(second.token)).toBe(first.runnerId);
+    });
+
     test('backfills userId on legacy runner without owner', async () => {
       seedRunner(t.db, {
         id: 'legacy-r',

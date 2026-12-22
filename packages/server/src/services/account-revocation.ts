@@ -48,7 +48,11 @@ interface UpdatedUser {
 async function revokeRegistrationTokens(userId: string): Promise<void> {
   await db
     .update(userProfiles)
-    .set({ runnerInviteToken: null, runnerInviteTokenExpiresAt: null })
+    .set({
+      runnerInviteTokenHash: null,
+      runnerInviteTokenEnc: null,
+      runnerInviteTokenExpiresAt: null,
+    })
     .where(eq(userProfiles.userId, userId));
   await db.delete(runnerProvisionTokens).where(eq(runnerProvisionTokens.userId, userId));
   await db.delete(runnerEnrollments).where(eq(runnerEnrollments.approverUserId, userId));

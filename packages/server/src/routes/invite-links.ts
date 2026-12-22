@@ -27,6 +27,7 @@ import { auth } from '../lib/auth.js';
 import { log } from '../lib/logger.js';
 import { authRequestPasswordsSchema, validatePasswordStrength } from '../lib/password-policy.js';
 import { authorizer } from '../lib/server-authorizer.js';
+import { hashToken, readStoredToken, storeToken } from '../lib/stored-token.js';
 import type { ServerEnv } from '../lib/types.js';
 import { isActiveAccount } from '../services/account-state.js';
 import { parseJsonBody } from '../validation/request.js';
@@ -43,7 +44,7 @@ async function validateToken(token: string) {
   const [link] = await db
     .select()
     .from(inviteLinks)
-    .where(and(eq(inviteLinks.token, token), eq(inviteLinks.revoked, '0')));
+    .where(and(eq(inviteLinks.tokenHash, hashToken(token)), eq(inviteLinks.revoked, '0')));
 
   if (!link) return { error: 'Invalid or expired invite link' as const, status: 404 as const };
 
@@ -465,7 +466,7 @@ inviteLinkRoutes.post('/', async (c) => {
   const link = {
     id: nanoid(),
     organizationId: orgId,
-    token,
+    ...storeToken(token),
     role,
     createdBy: userId,
     expiresAt,
@@ -487,7 +488,7 @@ inviteLinkRoutes.post('/', async (c) => {
 
   return c.json({
     id: link.id,
-    token: link.token,
+    token,
     role: link.role,
     expiresAt: link.expiresAt,
     maxUses: parseNum(link.maxUses),
@@ -511,7 +512,7 @@ inviteLinkRoutes.get('/', async (c) => {
     links.map((l) => ({
       id: l.id,
       // The token grants the link's role: only a member who may grant it sees it.
-      token: mayGrant(manager.role, l.role) ? l.token : null,
+      token: mayGrant(manager.role, l.role) ? readStoredToken(l) : null,
       role: l.role,
       expiresAt: l.expiresAt,
       maxUses: parseNum(l.maxUses),

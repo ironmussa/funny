@@ -399,7 +399,10 @@ export const userProfiles = sqliteTable('user_profiles', {
    *  (all built-ins active — the FUNNY_PROVIDERS default). Persists the
    *  Settings > Providers toggle across runner restarts. */
   activeBuiltinProviders: text('active_builtin_providers'),
-  runnerInviteToken: text('runner_invite_token'),
+  /** SHA-256 of the invite token, in the column that once held it in clear. */
+  runnerInviteTokenHash: text('runner_invite_token'),
+  /** The invite token encrypted with the keyring, to show it again. */
+  runnerInviteTokenEnc: text('runner_invite_token_enc'),
   /** ISO timestamp when the invite token expires; null = no expiry (legacy) */
   runnerInviteTokenExpiresAt: text('runner_invite_token_expires_at'),
   /** ISO timestamp when the invite token was first consumed; null = unused */

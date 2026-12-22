@@ -19,7 +19,6 @@ import { z } from 'zod';
 import { db, dbAll, dbGet } from '../db/index.js';
 import { repos } from '../db/repos.js';
 import * as schema from '../db/schema.js';
-import { audit } from '../lib/audit.js';
 import { log } from '../lib/logger.js';
 import { isBoolean, isNumber, isString } from '../lib/value-guards.js';
 import {
@@ -51,63 +50,9 @@ import type { CreateRuleInput } from './permission-rules-service.js';
 import * as projectRepo from './project-repository.js';
 import { runnerMessageLimit } from './runner-message-limit.js';
 import { sandboxThreadOfRunner } from './runner-scope.js';
+import { allowedThreadUpdates, type RunnerThreadUpdates } from './runner-thread-updates.js';
 import * as startupCommandsRepo from './startup-commands-repository.js';
 import { forgetThreadMessages } from './thread-messages/index.js';
-
-/**
- * @domain subdomain: Team Collaboration
- * @domain subdomain-type: supporting
- * @domain type: handler
- * @domain layer: application
- *
- * Per-type executors for runner → server data messages. Callers MUST run the
- * ownership (`data-ownership.ts`) and project-scope (`data-scope.ts`) guards
- * before dispatching here — see `handleDataMessageWithAck` in data-handler.ts.
- */
-
-/**
- * Columns that decide who owns a thread, what it belongs to and which machine
- * it runs on. The data channel's ownership check runs on the thread as it is, so
- * a runner that could write these would move its own thread to another user or
- * into a project it cannot reach, or a sandbox thread (`runtime`) onto its
- * owner's machine. The runner never sets them; drop them and audit the attempt.
- */
-const RUNNER_IMMUTABLE_THREAD_FIELDS = new Set([
-  'id',
-  'userId',
-  'projectId',
-  'isScratch',
-  'runtime',
-  'createdBy',
-  'externalRequestId',
-  'parentThreadId',
-  // Where its text came from, which the owner's tools are decided by.
-  'source',
-  'runnerId',
-  'createdAt',
-]);
-
-/**
- * Columns a sandbox runner may not write either, on its own thread: what its
- * agent is held to and which checkout the owner's machine cleans up. A local
- * runner does write `mode` and `worktreePath`, when it creates the worktree.
- */
-const SANDBOX_IMMUTABLE_THREAD_FIELDS = new Set([
-  'mode',
-  'worktreePath',
-  'readOnly',
-  'toolPolicy',
-  'acceptsThreadMessages',
-  'containerUrl',
-  'containerName',
-]);
-
-/**
- * A runner's `data:update_thread` updates: an object of column changes. Any
- * other value (missing, a primitive, an array) changes nothing.
- */
-const runnerThreadUpdatesSchema = z.record(z.string(), z.json()).catch({});
-type RunnerThreadUpdates = z.output<typeof runnerThreadUpdatesSchema>;
 
 /** A string field of a runner's message; any other value reads as absent. */
 const optionalString = z.string().optional().catch(undefined);
@@ -147,34 +92,6 @@ async function templateCopy(
   if (BUILTIN_AGENT_TEMPLATES.some((builtin) => builtin.id === templateId)) return null;
   const template = await findAgentTemplateForRunner(ownerId, templateId);
   return template ? JSON.stringify(template) : null;
-}
-
-function stripRunnerImmutableThreadFields(
-  runnerUserId: string | null,
-  threadId: string,
-  updates: RunnerThreadUpdates,
-  fromSandbox: boolean,
-): JsonObject {
-  // The updates arrive as the decoded `Struct` of an `UpdateThread` operation.
-  const allowed: JsonObject = {};
-  const refused: string[] = [];
-  for (const [key, value] of Object.entries(updates)) {
-    if (
-      RUNNER_IMMUTABLE_THREAD_FIELDS.has(key) ||
-      (fromSandbox && SANDBOX_IMMUTABLE_THREAD_FIELDS.has(key))
-    )
-      refused.push(key);
-    else allowed[key] = value;
-  }
-  if (refused.length > 0) {
-    audit({
-      action: 'authz.cross_tenant_refused',
-      actorId: runnerUserId,
-      detail: 'Runner tried to change immutable thread fields',
-      meta: { threadId, fields: refused },
-    });
-  }
-  return allowed;
 }
 
 // Statuses that end a run. Only these are re-broadcast from the persistence
@@ -330,12 +247,9 @@ const DATA_MESSAGE_HANDLERS = {
   },
   'data:update_thread': async ({ runnerId, runnerUserId, input }) => {
     const threadRepo = repos.threads();
-    const requested = runnerThreadUpdatesSchema.parse(input.payload.updates);
-    const updates = stripRunnerImmutableThreadFields(
-      runnerUserId,
-      input.payload.threadId,
-      requested,
-      (await sandboxThreadOfRunner(runnerId)) !== null,
+    const { requested, updates } = await allowedThreadUpdates(
+      { userId: runnerUserId, sandbox: (await sandboxThreadOfRunner(runnerId)) !== null },
+      input.payload,
     );
     await threadRepo.updateThread(input.payload.threadId, updates);
     notifyTerminalStatusPersisted(

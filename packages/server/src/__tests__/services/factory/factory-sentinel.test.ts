@@ -10,6 +10,7 @@ import type { CiState } from '@funny/core/github-app';
 import type { FactoryIncidentCandidate } from '@funny/shared/contracts/factory';
 import { err, ok } from 'neverthrow';
 
+import type { HostCallErrorKind } from '../../../services/factory/host/index.js';
 import { createRoleRunner } from '../../../services/factory/role-runner/index.js';
 import { createFakeRoleThreads } from '../../../services/factory/role-runner/testing.js';
 import { createFactoryIncidentsRepository } from '../../../services/factory/roles/factory-incidents.js';
@@ -53,6 +54,10 @@ const json = (value: unknown) => ['```json', JSON.stringify(value), '```'].join(
 
 interface World {
   ci: CiState | null;
+  /** Why the branch cannot be read, when `ci` is null (default `transient`). */
+  unreadable?: HostCallErrorKind;
+  /** The factories whose enabler may only read the repository. */
+  readers?: string[];
   /** Per-branch CI override (falls back to `ci` when absent). */
   ciByBranch?: Record<string, CiState | null>;
   merges: Array<FactoryIncidentCandidate & { baseBranch?: string | null }>;
@@ -94,8 +99,9 @@ function sentinelFor(world: World, factory = { id: 'f-alice', userId: 'alice', p
       branchReads += 1;
       const ci =
         world.ciByBranch && branch in world.ciByBranch ? world.ciByBranch[branch] : world.ci;
-      return ci ? { sha: 'red-sha-0123456789', ci } : null;
+      return ci ? ok({ sha: 'red-sha-0123456789', ci }) : err(world.unreadable ?? 'transient');
     },
+    mayWrite: async () => !world.readers?.includes(factory.id),
     mergeState: async (pr) => {
       mergeReads.push(pr);
       const ci = world.mergeCi?.[pr];
@@ -280,6 +286,48 @@ describe('a base branch red after a factory merge', () => {
     await sentinel.superviseBase();
     shared.ci = null;
     expect(await sentinel.superviseBase()).toContain('Incident');
+  });
+
+  test('a user whose read is refused learns nothing of an incident of the repository', async () => {
+    const shared = world();
+    await sentinelFor(shared).sentinel.superviseBase();
+    const bob = { id: 'f-bob', userId: 'bob', projectId: 'p2' };
+    shared.ci = null;
+    for (const why of ['no-access', 'not-found', 'forbidden', 'transient'] as const) {
+      shared.unreadable = why;
+      expect(await sentinelFor(shared, bob).sentinel.superviseBase()).toBeNull();
+    }
+    // Paused by it before, and refused now: nothing either.
+    shared.unreadable = 'no-access';
+    expect(await sentinelFor(shared).sentinel.superviseBase()).toBeNull();
+  });
+
+  test('a factory that may only read the repository opens no incident, and is paused by one', async () => {
+    const shared = world({ readers: ['f-bob'] });
+    const bob = sentinelFor(shared, { id: 'f-bob', userId: 'bob', projectId: 'p2' });
+    expect(await bob.sentinel.superviseBase()).toBeNull();
+    expect(incidents()).toEqual([]);
+    await sentinelFor(shared).sentinel.superviseBase();
+    expect(await bob.sentinel.superviseBase()).toContain('Incident');
+    expect(bob.launches).toEqual([]);
+  });
+
+  test("an opener that lost its write access does not answer: another factory's sentinel does", async () => {
+    const shared = world();
+    const alice = sentinelFor(shared);
+    const bob = sentinelFor(shared, { id: 'f-bob', userId: 'bob', projectId: 'p2' });
+    await alice.sentinel.superviseBase();
+    shared.readers = ['f-alice'];
+    shared.threadStatus = 'completed';
+    shared.says = json({ decision: 'unrelated', reason: 'Trust me.' });
+    expect(await alice.sentinel.superviseBase()).toContain('Incident');
+    expect(incidents()).toMatchObject([{ state: 'open', result: null, opened_by_factory: '' }]);
+    // She does not take it back; Bob, who may write, does.
+    await alice.sentinel.superviseBase();
+    expect(alice.launches).toHaveLength(1);
+    await bob.sentinel.superviseBase();
+    expect(bob.launches).toHaveLength(1);
+    expect(incidents()).toMatchObject([{ state: 'investigating', opened_by_factory: 'f-bob' }]);
   });
 
   // openspec factory-lanes, D6: each base branch with recent factory merges has its own incident.

@@ -347,10 +347,65 @@ function listWithOffers(runs: FactoryPortDeps['runs'], factoryId: string | null)
 
 export type ControlledAction = ReturnType<typeof createRunControl>;
 
+/** A member closes the incident that pauses their factory. */
+function incidentCloser(
+  { incidents, mayWriteRepo }: FactoryPortDeps,
+  { configured, unblockedSettings }: FactoryScope,
+): FactoryPort['closeIncident'] {
+  return async (userId, projectId) => {
+    return (
+      configured(userId, projectId)
+        .andThen((factoryId) =>
+          incidents
+            .activeForFactory(factoryId)
+            .mapErr(storageFailure)
+            .andThen((incident) =>
+              incident
+                ? okAsync({ factoryId, incident })
+                : errAsync<never, ApiFailure>(
+                    failure(404, 'No incident is open for this factory.'),
+                  ),
+            ),
+        )
+        // It pauses every factory on the repository, other users' too: closing it
+        // takes what fixing the branch takes, not a project of one's own.
+        .andThen((open) =>
+          ResultAsync.fromSafePromise(
+            mayWriteRepo({ userId, projectId }, open.incident.repo),
+          ).andThen((may): ResultAsync<typeof open, ApiFailure> => {
+            if (may) return okAsync(open);
+            const { repo } = open.incident;
+            return errAsync(
+              may === null
+                ? failure(502, `Your access to ${repo} could not be checked. Try again.`)
+                : failure(403, `Closing the incident needs write access to ${repo}.`),
+            );
+          }),
+        )
+        .andThen(({ factoryId, incident }) =>
+          incidents
+            .close(incident.id, userId)
+            .mapErr(storageFailure)
+            .map(() => {
+              audit({
+                action: 'factory.incident_closed',
+                actorId: userId,
+                detail: `Incident on ${incident.baseBranch} of ${incident.repo} closed by a member`,
+                meta: { projectId, incidentId: incident.id, repo: incident.repo },
+              });
+              return factoryId;
+            }),
+        )
+        // The reason the watcher wrote goes with the incident; the next tick writes what holds now.
+        .andThen((factoryId) => unblockedSettings(factoryId, userId, projectId))
+    );
+  };
+}
+
 /** The settings, incident, run and approval-request methods of the port. */
 export function runPortMethods(
-  { settings, runs, control, incidents, requests, accountPauses }: FactoryPortDeps,
-  { ownFactory, ownFactoryOr, configured, settingsWithIncident, unblockedSettings }: FactoryScope,
+  deps: FactoryPortDeps,
+  scope: FactoryScope,
   controlled: ControlledAction,
 ): Pick<
   FactoryPort,
@@ -377,44 +432,14 @@ export function runPortMethods(
   | 'outcomes'
   | 'outcomeSeries'
 > {
+  const { settings, runs, control, incidents, requests, accountPauses } = deps;
+  const { ownFactory, ownFactoryOr, settingsWithIncident } = scope;
   return {
     async settings(userId, projectId) {
       return settingsWithIncident(userId, projectId);
     },
 
-    async closeIncident(userId, projectId) {
-      return (
-        configured(userId, projectId)
-          .andThen((factoryId) =>
-            incidents
-              .activeForFactory(factoryId)
-              .mapErr(storageFailure)
-              .andThen((incident) =>
-                incident
-                  ? okAsync({ factoryId, incident })
-                  : errAsync<never, ApiFailure>(
-                      failure(404, 'No incident is open for this factory.'),
-                    ),
-              ),
-          )
-          .andThen(({ factoryId, incident }) =>
-            incidents
-              .close(incident.id, userId)
-              .mapErr(storageFailure)
-              .map(() => {
-                audit({
-                  action: 'factory.incident_closed',
-                  actorId: userId,
-                  detail: `Incident on ${incident.baseBranch} of ${incident.repo} closed by a member`,
-                  meta: { projectId, incidentId: incident.id, repo: incident.repo },
-                });
-                return factoryId;
-              }),
-          )
-          // The reason the watcher wrote goes with the incident; the next tick writes what holds now.
-          .andThen((factoryId) => unblockedSettings(factoryId, userId, projectId))
-      );
-    },
+    closeIncident: incidentCloser(deps, scope),
 
     async save(userId, projectId, data) {
       const saved = await settings.save(userId, projectId, data).mapErr(settingsFailure);

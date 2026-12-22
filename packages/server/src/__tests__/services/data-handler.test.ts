@@ -1267,6 +1267,27 @@ describe('data-handler handleDataMessageWithAck', () => {
     expect(row?.title).toBe('Renamed from runner');
   });
 
+  // The factory takes a thread an interrupted step started by its title, and a
+  // role's only when read-only: a runner that could write either would have its
+  // implementing thread answer as its own reviewer.
+  test('update_thread cannot pass a factory thread off as another', async () => {
+    await db
+      .update(schema.threads)
+      .set({ source: 'factory', title: '[Factory] #7 Fix it' })
+      .where(eq(schema.threads.id, 't1'));
+    await handleDataMessageWithAck('runner-1', 'user-1', {
+      type: 'data:update_thread',
+      threadId: 't1',
+      payload: {
+        threadId: 't1',
+        updates: { status: 'running', title: '[Factory review] #7', readOnly: 1, toolPolicy: '{}' },
+      },
+    });
+    const row = await db.select().from(schema.threads).where(eq(schema.threads.id, 't1')).get();
+    expect(row).toMatchObject({ status: 'running', title: '[Factory] #7 Fix it', readOnly: 0 });
+    expect(row?.toolPolicy).not.toBe('{}');
+  });
+
   test('update_thread cannot reassign the thread to another owner or project', async () => {
     seedProject(db, { id: 'victim-project', userId: 'victim-user', path: '/tmp/victim' });
     const before = await db.select().from(schema.threads).where(eq(schema.threads.id, 't1')).get();

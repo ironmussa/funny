@@ -52,6 +52,21 @@ async function baseBranchExists(
   return exists.isOk() ? exists.value : null;
 }
 
+/** Whether a member may write to `repo` on the host now; null when it cannot be said. */
+async function mayWriteRepo(
+  member: { userId: string; projectId: string },
+  repo: string,
+): Promise<boolean | null> {
+  const host = processFactoryEngine.github();
+  if (!host) return null;
+  const answer = await host.mayWrite({
+    repo,
+    ownerId: member.userId,
+    projectId: member.projectId,
+  });
+  return answer.unwrapOr(null);
+}
+
 /** The factory port, and the run controls and the send an agent may use. */
 interface FactoryParts {
   port: FactoryPort;
@@ -80,6 +95,7 @@ function createFactoryParts(
     control,
     queue,
     incidents,
+    mayWriteRepo,
     requests,
     accountPauses,
   };

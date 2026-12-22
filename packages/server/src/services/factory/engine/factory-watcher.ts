@@ -708,9 +708,10 @@ async function superviseBases(
         return branch.isOk() ? branch.value : null;
       },
       branchState: async (branch) => {
-        const state = await d.github.branchState(reader, branch);
-        return state.isOk() ? state.value : null;
+        return (await d.github.branchState(reader, branch)).mapErr((error) => error.kind);
       },
+      // Unreadable: not now.
+      mayWrite: async () => (await d.github.mayWrite(reader)).unwrapOr(false),
       mergeState: async (prNumber) => {
         const state = await d.github.mergeCommitState(reader, prNumber);
         return state.isOk() ? state.value : null;

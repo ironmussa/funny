@@ -142,6 +142,7 @@ function fakeGithub(script: Script = {}): FakeGithub {
     branchAhead: () => okAsync(true),
     defaultBranch: () => okAsync('main'),
     branchState: () => okAsync({ sha: 'base-sha', ci: { kind: 'green' as const } }),
+    mayWrite: () => okAsync(true),
     mergeCommitState: () => okAsync(null),
     issueText: () => okAsync({ title: 'Issue', body: '', comments: [] }),
     revertPullRequest: () => okAsync({ url: 'https://github.com/o/r/pull/99', number: 99 }),

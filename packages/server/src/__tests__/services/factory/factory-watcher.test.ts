@@ -384,6 +384,7 @@ function fakeGithub(
       port.baseBranches.push(branch);
       return okAsync(branch);
     },
+    mayWrite: () => okAsync(true),
     branchState: (_reader: unknown, branch: string) =>
       okAsync({
         sha: 'base-sha',

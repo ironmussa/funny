@@ -89,6 +89,8 @@ export interface CodeHost {
   ): ResultAsync<boolean, HostCallError>;
   /** The name of the repository's DEFAULT branch: what a run's worktree starts from. */
   defaultBranch(reader: FactoryRepoReader): ResultAsync<string, HostCallError>;
+  /** Whether the reader may write to the repository, checked with their own access. */
+  mayWrite(reader: FactoryRepoReader): ResultAsync<boolean, HostCallError>;
   /** The commit `branch` is at and the verdict of its checks (the base branch after merges). */
   branchState(
     reader: FactoryRepoReader,

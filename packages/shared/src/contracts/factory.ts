@@ -1444,7 +1444,8 @@ export interface FactoryIncident {
   redSha: string;
   openedAt: string;
   closedAt: string | null;
-  candidates: FactoryIncidentCandidate[];
+  /** The merges that may have broken the branch (whose they are stays on the server). */
+  candidates: Array<Omit<FactoryIncidentCandidate, 'userId'>>;
   result: FactoryIncidentResult | null;
 }
 

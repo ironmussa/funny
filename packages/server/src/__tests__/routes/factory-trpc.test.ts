@@ -20,6 +20,7 @@ import {
   startFactoryWatcher,
   stopFactoryWatcher,
 } from '../../services/factory/engine/factory-watcher.js';
+import { processFactoryEngine } from '../../services/factory/engine/index.js';
 import type { FactoryGithubPort } from '../../services/factory/github/factory-github.js';
 import type { FactoryRunState } from '../../services/factory/runs/factory-runs.js';
 import { createAccountPausesRepository } from '../../services/factory/runs/index.js';
@@ -1249,6 +1250,9 @@ describe('factory over tRPC', () => {
       });
       expect(read.incident).not.toHaveProperty('affectedFactories');
       expect(read.incident).not.toHaveProperty('sentinelThreadId');
+      // Whose merge it was is another user's id.
+      expect(read.incident.candidates).toHaveLength(1);
+      expect(read.incident.candidates[0]).not.toHaveProperty('userId');
       // A save answers with it too, so the panel keeps showing it.
       const saved = await save('alice', { projectId: 'p1', enabled: true, maxConcurrent: 3 });
       expect(saved.body.incident).toMatchObject({ id: incident.id });
@@ -1256,12 +1260,33 @@ describe('factory over tRPC', () => {
 
     test('a member closes it and the factory is no longer paused by it', async () => {
       const { incidents, incident } = await openIncident();
+      const github = spyOn(processFactoryEngine, 'github');
+      const asked: unknown[] = [];
+      const access = (level: 'read' | 'write') => {
+        const host: Partial<FactoryGithubPort> = {
+          mayWrite: (reader) => {
+            asked.push(reader);
+            return okAsync(level === 'write');
+          },
+        };
+        // SAFETY: closing an incident asks the host nothing else.
+        github.mockReturnValueOnce(host as FactoryGithubPort);
+      };
+      // It pauses every factory on the repository: a reader of it cannot lift that.
+      access('read');
+      expect((await mutate('alice', 'closeIncident', { projectId: 'p1' })).status).toBe(403);
+      github.mockReturnValueOnce(null);
+      expect((await mutate('alice', 'closeIncident', { projectId: 'p1' })).status).toBe(502);
+      expect((await incidents.get(incident.id))._unsafeUnwrap()!.state).toBe('open');
+      access('write');
       const closed = await mutate('alice', 'closeIncident', { projectId: 'p1' });
+      expect(asked[0]).toEqual({ repo: 'o/r', ownerId: 'alice', projectId: 'p1' });
       expect(closed).toMatchObject({ status: 200, body: { incident: null } });
       const stored = (await incidents.get(incident.id))._unsafeUnwrap()!;
       expect(stored).toMatchObject({ state: 'closed' });
       // Nothing left to close.
       expect((await mutate('alice', 'closeIncident', { projectId: 'p1' })).status).toBe(404);
+      github.mockRestore();
     });
 
     test('closing needs steer, and another user cannot close it through their own project', async () => {

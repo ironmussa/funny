@@ -56,7 +56,7 @@ import {
   type CodexUserInputRequest,
 } from './codex-items.js';
 import { codexMcpSettings } from './codex-mcp.js';
-import { gitMetadataDirectories } from './git-metadata.js';
+import { gitMetadataDirectories, gitWritePaths } from './git-metadata.js';
 import type { CLIAssistantMessage, CLIMessage, PermissionDecision } from './types.js';
 
 /** The `tool_use` half of a tool pair, as the CLI protocol carries it: `input` is forwarded as-is. */
@@ -229,11 +229,13 @@ export class CodexProcess extends BaseAgentProcess {
     const apiKey = this.options.env?.OPENAI_API_KEY;
     if (apiKey) env.CODEX_API_KEY = apiKey;
 
+    const { cwd, networkPolicy } = this.options;
+    const git = networkPolicy ? gitWritePaths(cwd, await gitMetadataDirectories(cwd)) : undefined;
     const server = new CodexAppServer({
       cwd: this.options.cwd,
       env,
       signal: this.abortController.signal,
-      configOverrides: codexConfigOverrides(this.options, mcp.config),
+      configOverrides: codexConfigOverrides(this.options, mcp.config, git),
       onRequest: (request) => this.onServerRequest(request),
       executable: this.serverExecutable(),
     });

@@ -3,8 +3,12 @@
  * factory-definition-and-measurement, task 3.5).
  */
 import { describe, expect, test } from 'bun:test';
+import { mkdir, mkdtemp, rm } from 'node:fs/promises';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
 
 import { codexThreadSandbox } from '../../agents/codex-config.js';
+import { gitWritePaths } from '../../agents/git-metadata.js';
 import {
   canEnforceNetworkPolicy,
   codexNetworkPolicyOverrides,
@@ -69,40 +73,65 @@ describe('writableNetworkSandboxSettings', () => {
   });
 });
 
-describe('a linked worktree under a network policy', () => {
-  test('may write its Git metadata, never the hooks and configuration git runs on the host', () => {
-    const settings = writableNetworkSandboxSettings('/work/tree', 'strict', 1000, { allow: [] }, [
-      '/work/repo/.git',
-    ]);
-    expect(settings?.filesystem).toEqual({
-      allowWrite: ['/work/tree', '/work/repo/.git'],
-      denyWrite: [
+describe('what a sandboxed agent may write of the git folders', () => {
+  test('a linked worktree: its own folder and the shared data, never what chooses a program', async () => {
+    const root = await mkdtemp(join(tmpdir(), 'funny-git-write-'));
+    try {
+      const common = join(root, 'repo', '.git');
+      const own = join(common, 'worktrees', 'tree');
+      for (const name of ['objects', 'refs']) await mkdir(join(common, name), { recursive: true });
+      const tree = join(root, 'tree');
+      const git = gitWritePaths(tree, [own, common]);
+      expect(git).toEqual({
+        write: [own, join(common, 'objects'), join(common, 'refs')],
+        protect: [
+          join(own, 'commondir'),
+          join(own, 'gitdir'),
+          join(own, 'config.worktree'),
+          join(tree, '.git'),
+        ],
+      });
+      const settings = writableNetworkSandboxSettings(tree, 'strict', 1000, { allow: [] }, git);
+      expect(settings?.filesystem).toEqual({
+        allowWrite: [tree, ...git.write],
+        denyWrite: git.protect,
+      });
+    } finally {
+      await rm(root, { recursive: true, force: true });
+    }
+  });
+
+  test('a plain checkout keeps its hooks and configuration closed', () => {
+    expect(gitWritePaths('/work/repo', ['/work/repo/.git'])).toEqual({
+      write: ['/work/repo/.git'],
+      protect: [
         '/work/repo/.git/hooks',
         '/work/repo/.git/config',
         '/work/repo/.git/config.worktree',
       ],
     });
+    expect(gitWritePaths('/scratch', [])).toEqual({ write: [], protect: [] });
   });
 });
 
 describe('codexThreadSandbox under a network policy', () => {
   test.each(['autoEdit', 'bypassPermissions', 'confirmEdit'])(
-    'never gives full access in %s mode',
+    'passes no sandbox in %s mode, which would replace the profile',
     (mode) => {
       const options = { prompt: '', cwd: '/work', networkPolicy: { allow: [] } };
-      expect(codexThreadSandbox(options, mode)).toEqual({
-        sandboxMode: 'workspace-write',
-        approvalPolicy: 'never',
-        networkAccessEnabled: false,
-      });
+      expect(codexThreadSandbox(options, mode)).toBeNull();
     },
   );
 });
 
 describe('codexNetworkPolicyOverrides', () => {
-  test('maps empty list to network_access=false and throws on non-empty list', () => {
-    expect(codexNetworkPolicyOverrides({ allow: [] })).toEqual([
-      'sandbox_workspace_write.network_access=false',
+  test('a profile without network that opens the git folders but for what chooses a program', () => {
+    const git = { write: ['/r/.git/worktrees/w'], protect: ['/r/.git/worktrees/w/commondir'] };
+    expect(codexNetworkPolicyOverrides({ allow: [] }, git)).toEqual([
+      'permissions.funny_no_network.extends=":workspace"',
+      'permissions.funny_no_network.filesystem={ "/r/.git/worktrees/w" = "write", "/r/.git/worktrees/w/commondir" = "read" }',
+      'default_permissions="funny_no_network"',
+      'approval_policy="never"',
       'web_search="disabled"',
     ]);
     expect(() => codexNetworkPolicyOverrides({ allow: ['github.com'] })).toThrow(/codex/i);

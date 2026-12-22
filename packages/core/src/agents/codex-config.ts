@@ -8,6 +8,7 @@ import { homedir } from 'os';
 
 import { isJsonObject, type JsonObject, type JsonValue } from '@funny/shared/json';
 
+import type { GitWritePaths } from './git-metadata.js';
 import { codexNetworkPolicyOverrides } from './network-policy.js';
 import { codexReadOnlyOverrides, providerLoginPaths } from './read-only.js';
 import type { ClaudeProcessOptions } from './types.js';
@@ -54,6 +55,8 @@ export function codexConfigOverrides(
     'env' | 'readOnly' | 'readOnlyHiddenPaths' | 'disallowedTools' | 'networkPolicy'
   >,
   mcpConfig: JsonObject,
+  /** What an agent held to a network policy may write of the repository's git folders. */
+  git?: GitWritePaths,
 ): string[] {
   const overrides = ['show_raw_agent_reasoning=true', ...tomlOverrides(mcpConfig)];
   if (options.readOnly) {
@@ -63,7 +66,9 @@ export function codexConfigOverrides(
   } else if (!options.disallowedTools?.includes('AskUserQuestion')) {
     overrides.push(REQUEST_USER_INPUT_FEATURE);
   }
-  if (options.networkPolicy) overrides.push(...codexNetworkPolicyOverrides(options.networkPolicy));
+  if (options.networkPolicy) {
+    overrides.push(...codexNetworkPolicyOverrides(options.networkPolicy, git));
+  }
   return overrides;
 }
 
@@ -96,9 +101,9 @@ function tomlValue(value: JsonValue): string {
 /**
  * The sandbox a Codex thread asks for. A read-only agent asks for none: its
  * permission profile (`default_permissions`) holds it, and a `--sandbox` flag
- * would make Codex ignore that profile. An agent held to a network policy
- * never runs with full access, whatever its mode: it works in the workspace
- * sandbox without network, and nobody is asked to leave it.
+ * would make Codex ignore that profile. The same goes for an agent held to a
+ * network policy, whatever its mode: its profile works in the checkout without
+ * network. In plan mode it gets the read-only sandbox, which has none either.
  */
 export function codexThreadSandbox(
   options: ClaudeProcessOptions,
@@ -108,7 +113,7 @@ export function codexThreadSandbox(
   if (!options.networkPolicy || permissionMode === 'plan') {
     return resolveCodexSandboxOptions(permissionMode);
   }
-  return { sandboxMode: 'workspace-write', approvalPolicy: 'never', networkAccessEnabled: false };
+  return null;
 }
 
 /**

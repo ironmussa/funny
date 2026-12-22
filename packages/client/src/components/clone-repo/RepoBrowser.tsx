@@ -1,5 +1,5 @@
 import type { GitHubRepo } from '@funny/shared';
-import { Globe, Lock, LogOut } from 'lucide-react';
+import { Globe, Link2, Lock, LogOut } from 'lucide-react';
 import type { RefObject } from 'react';
 import { useTranslation } from 'react-i18next';
 
@@ -98,7 +98,40 @@ function RepoListItem({ repo, highlighted, query, now, onSelect, onHighlight }: 
   );
 }
 
+interface UrlRepoItemProps {
+  repo: GitHubRepo;
+  highlighted: boolean;
+  onSelect: () => void;
+  onHighlight: () => void;
+}
+
+/** The repository the search text names, whoever owns it. */
+function UrlRepoItem({ repo, highlighted, onSelect, onHighlight }: UrlRepoItemProps) {
+  const { t } = useTranslation();
+  return (
+    <button
+      data-repo-item
+      data-testid="clone-repo-url-item"
+      onClick={onSelect}
+      onMouseEnter={onHighlight}
+      className={cn(
+        'flex w-full flex-col gap-0.5 rounded-md px-3 py-2 text-left transition-colors hover:bg-accent',
+        highlighted && 'bg-accent',
+      )}
+    >
+      <div className="flex w-full items-center gap-2">
+        <Link2 className="icon-xs text-muted-foreground shrink-0" />
+        <span className="truncate text-sm font-medium">
+          {t('github.cloneUrl.cloneRepo', { repo: repo.full_name })}
+        </span>
+      </div>
+      <span className="text-muted-foreground w-full truncate text-xs">{repo.clone_url}</span>
+    </button>
+  );
+}
+
 interface RepoListProps {
+  urlRepo: GitHubRepo | null;
   repos: GitHubRepo[];
   loadingRepos: boolean;
   highlightedIndex: number;
@@ -112,6 +145,7 @@ interface RepoListProps {
 
 /** The scrolling repository list, with its loading and empty states and the infinite-scroll sentinel. */
 function RepoList({
+  urlRepo,
   repos,
   loadingRepos,
   highlightedIndex,
@@ -123,17 +157,26 @@ function RepoList({
   now,
 }: RepoListProps) {
   const { t } = useTranslation();
+  const offset = urlRepo ? 1 : 0;
   return (
     <ScrollArea viewportRef={listRef} className="-mx-1 max-h-[40vh] min-h-0 flex-1">
+      {urlRepo && (
+        <UrlRepoItem
+          repo={urlRepo}
+          highlighted={highlightedIndex === 0}
+          onSelect={() => onSelect(urlRepo)}
+          onHighlight={() => onHighlight(0)}
+        />
+      )}
       {repos.map((repo, index) => (
         <RepoListItem
           key={repo.id}
           repo={repo}
-          highlighted={highlightedIndex === index}
+          highlighted={highlightedIndex === index + offset}
           query={query}
           now={now}
           onSelect={() => onSelect(repo)}
-          onHighlight={() => onHighlight(index)}
+          onHighlight={() => onHighlight(index + offset)}
         />
       ))}
 
@@ -141,12 +184,44 @@ function RepoList({
         <LoadingState fill={false} className="my-4" testId="clone-repo-loading-repos" />
       )}
 
-      {!loadingRepos && repos.length === 0 && (
-        <EmptyState padding="md" fill={false} title={t('github.repos.noRepos')} />
+      {!loadingRepos && repos.length === 0 && !urlRepo && (
+        <EmptyState
+          padding="md"
+          fill={false}
+          title={t('github.repos.noRepos')}
+          description={t('github.cloneUrl.formats')}
+        />
       )}
 
       <div ref={sentinelRef} aria-hidden className="h-1 w-full" />
     </ScrollArea>
+  );
+}
+
+interface RepoSearchProps {
+  search: string;
+  onSearchChange: (query: string) => void;
+  onSearchKeyDown: (e: React.KeyboardEvent) => void;
+  matches: number;
+}
+
+/** The field that filters the list and takes a repository URL. */
+function RepoSearch({ search, onSearchChange, onSearchKeyDown, matches }: RepoSearchProps) {
+  const { t } = useTranslation();
+  return (
+    <SearchBar
+      query={search}
+      onQueryChange={onSearchChange}
+      placeholder={t('github.repos.searchPlaceholder')}
+      totalMatches={matches}
+      resultLabel={search ? `${matches}` : ''}
+      onClose={search ? () => onSearchChange('') : undefined}
+      onInputKeyDown={onSearchKeyDown}
+      autoFocus={false}
+      testIdPrefix="clone-repo-search"
+      variant="field"
+      className="h-8 [&_input]:h-full"
+    />
   );
 }
 
@@ -157,6 +232,8 @@ interface RepoBrowserProps {
   search: string;
   onSearchChange: (query: string) => void;
   debouncedSearch: string;
+  /** The repository the search text names, when it is not in `repos`. */
+  urlRepo: GitHubRepo | null;
   onSearchKeyDown: (e: React.KeyboardEvent) => void;
   repos: GitHubRepo[];
   loadingRepos: boolean;
@@ -168,7 +245,7 @@ interface RepoBrowserProps {
   now: number;
 }
 
-/** The searchable, infinitely scrolling list of the user's GitHub repositories. */
+/** The searchable, infinitely scrolling list of the user's GitHub repositories, which also takes a URL. */
 export function RepoBrowser({
   ghUser,
   tokenSource,
@@ -176,6 +253,7 @@ export function RepoBrowser({
   search,
   onSearchChange,
   debouncedSearch,
+  urlRepo,
   onSearchKeyDown,
   repos,
   loadingRepos,
@@ -186,7 +264,6 @@ export function RepoBrowser({
   sentinelRef,
   now,
 }: RepoBrowserProps) {
-  const { t } = useTranslation();
   return (
     <div className="flex h-full flex-col">
       {/* Header with user info */}
@@ -196,23 +273,17 @@ export function RepoBrowser({
 
       {/* Search */}
       <div className="mb-3">
-        <SearchBar
-          query={search}
-          onQueryChange={onSearchChange}
-          placeholder={t('github.repos.searchPlaceholder')}
-          totalMatches={repos.length}
-          resultLabel={search ? `${repos.length}` : ''}
-          onClose={search ? () => onSearchChange('') : undefined}
-          onInputKeyDown={onSearchKeyDown}
-          autoFocus={false}
-          testIdPrefix="clone-repo-search"
-          variant="field"
-          className="h-8 [&_input]:h-full"
+        <RepoSearch
+          search={search}
+          onSearchChange={onSearchChange}
+          onSearchKeyDown={onSearchKeyDown}
+          matches={repos.length}
         />
       </div>
 
       {/* Repo list */}
       <RepoList
+        urlRepo={urlRepo}
         repos={repos}
         loadingRepos={loadingRepos}
         highlightedIndex={highlightedIndex}

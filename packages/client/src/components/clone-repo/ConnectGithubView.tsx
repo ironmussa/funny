@@ -1,4 +1,4 @@
-import { Settings } from 'lucide-react';
+import { Link2, Settings } from 'lucide-react';
 import { Trans, useTranslation } from 'react-i18next';
 
 import { Button } from '@/components/ui/button';
@@ -7,10 +7,11 @@ import { SiGithub } from '@/lib/brand-icons';
 interface ConnectGithubViewProps {
   onConnect: () => void;
   onUseToken: () => void;
+  onCloneUrl: () => void;
 }
 
-/** Asks the user to connect GitHub, through the device flow or a token. */
-export function ConnectGithubView({ onConnect, onUseToken }: ConnectGithubViewProps) {
+/** Asks the user to connect GitHub (device flow or token), or to clone by URL without it. */
+export function ConnectGithubView({ onConnect, onUseToken, onCloneUrl }: ConnectGithubViewProps) {
   const { t } = useTranslation();
   return (
     <div className="flex flex-col items-center gap-4 py-8">
@@ -50,6 +51,15 @@ export function ConnectGithubView({ onConnect, onUseToken }: ConnectGithubViewPr
             }}
           />
         </p>
+        <Button
+          variant="ghost"
+          className="w-full"
+          onClick={onCloneUrl}
+          data-testid="clone-repo-use-url"
+        >
+          <Link2 className="icon-base mr-2" />
+          {t('github.cloneUrl.action')}
+        </Button>
       </div>
     </div>
   );

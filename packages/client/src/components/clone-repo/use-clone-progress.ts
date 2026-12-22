@@ -6,6 +6,7 @@ import { toast } from '@/components/ui/toast';
 import { useOpenAddedProject } from '@/hooks/use-open-added-project';
 import { useStableCallback } from '@/hooks/use-stable-callback';
 import { createClientLogger } from '@/lib/client-logger';
+import { isCloneAccessError } from '@/lib/clone-source';
 
 import type { ViewState } from './clone-view-state';
 
@@ -45,7 +46,12 @@ export function useCloneProgress({
     setIsCloning(false);
     if (data.status === 'failed') {
       log.warn('clone failed', { cloneId: data.cloneId, error: data.error });
-      toast.error(t('github.clone.failed', { error: data.error ?? '' }));
+      const error = data.error ?? '';
+      toast.error(
+        isCloneAccessError(error)
+          ? t('github.clone.noAccess')
+          : t('github.clone.failed', { error }),
+      );
       setView('clone-config');
       return;
     }

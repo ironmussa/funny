@@ -7,14 +7,22 @@ import { LoadingState } from '@/components/ui/loading-state';
 import { toast } from '@/components/ui/toast';
 import { useMinuteTick } from '@/hooks/use-minute-tick';
 import { api } from '@/lib/api';
+import { repoFromCloneUrl, repoSearchQuery, unlistedRepoFromInput } from '@/lib/clone-source';
 import { toastError } from '@/lib/toast-error';
 import { buildPath } from '@/lib/url';
 import { useProjectStore } from '@/stores/project-store';
 import { useUIStore } from '@/stores/ui-store';
 
-import type { ViewState } from './clone-repo/clone-view-state';
+import {
+  PICKER_BACK_LABEL,
+  startViews,
+  viewAfterCheck,
+  type PickerView,
+  type ViewState,
+} from './clone-repo/clone-view-state';
 import { CloneConfigForm, type CloneDestinationRefusal } from './clone-repo/CloneConfigForm';
 import { CloneProgressView } from './clone-repo/CloneProgressView';
+import { CloneUrlView } from './clone-repo/CloneUrlView';
 import { ConnectGithubView } from './clone-repo/ConnectGithubView';
 import { ConnectionErrorView } from './clone-repo/ConnectionErrorView';
 import { DeviceFlowView } from './clone-repo/DeviceFlowView';
@@ -27,30 +35,6 @@ interface CloneRepoViewProps {
   onCloningChange?: (cloning: boolean) => void;
   /** Values of an earlier clone to retry: the form opens filled with them. */
   initialValues?: { cloneUrl: string; destinationPath: string; name?: string };
-}
-
-/** The repository a retried clone names, from its clone URL. */
-function repoFromCloneUrl(cloneUrl: string, name?: string): GitHubRepo {
-  const path = cloneUrl
-    .replace(/\.git$/, '')
-    .replace(/^[a-z]+:\/\/[^/]+\//i, '')
-    .replace(/^[^@]+@[^:]+:/, '');
-  const fullName = path || name || cloneUrl;
-  const [owner = '', repoName = fullName] = fullName.split('/');
-  return {
-    id: 0,
-    full_name: fullName,
-    name: repoName,
-    description: null,
-    private: false,
-    html_url: cloneUrl.replace(/\.git$/, ''),
-    clone_url: cloneUrl,
-    language: null,
-    updated_at: '',
-    stargazers_count: 0,
-    default_branch: '',
-    owner: { login: owner, avatar_url: '' },
-  };
 }
 
 interface CloneSubmissionDeps {
@@ -143,9 +127,9 @@ function useCloneSubmission({
       setDestinationPath(path);
       setDestinationRefusal(null);
     },
-    backToRepos: () => {
+    leaveForm: (to: ViewState) => {
       setDestinationRefusal(null);
-      setView('repos');
+      setView(to);
     },
   };
 }
@@ -195,6 +179,8 @@ export function CloneRepoView({ onCloningChange, initialValues }: CloneRepoViewP
       initialValues?.name ?? (initialValues ? repoFromCloneUrl(initialValues.cloneUrl).name : ''),
   );
   const retryingRef = useRef(!!initialValues);
+  /** Where the form's Back goes: the list, or the URL input without GitHub. */
+  const [pickerView, setPickerView] = useState<PickerView>('repos');
   const [folderPickerOpen, setFolderPickerOpen] = useState(false);
   const [_isCloning, setIsCloning] = useState(false);
 
@@ -223,13 +209,13 @@ export function CloneRepoView({ onCloningChange, initialValues }: CloneRepoViewP
         if (result.value.connected) {
           setTokenSource(result.value.source ?? 'profile');
           await loadGhUser();
-          // A retried clone goes straight to its filled form.
-          setView(retryingRef.current ? 'clone-config' : 'repos');
-          retryingRef.current = false;
         } else {
           setTokenSource(null);
-          setView('connect');
         }
+        const start = startViews(result.value.connected, retryingRef.current);
+        retryingRef.current = false;
+        setPickerView(start.picker);
+        setView((current) => viewAfterCheck(current, start.view));
       } else {
         // API call itself failed (network error, server down, etc.)
         setView('error');
@@ -249,12 +235,15 @@ export function CloneRepoView({ onCloningChange, initialValues }: CloneRepoViewP
     }
   }, [generalSettingsOpen, view, checkConnection]);
 
-  const selectRepo = (repo: GitHubRepo) => {
+  const selectRepo = (repo: GitHubRepo, from: PickerView = 'repos') => {
+    setPickerView(from);
     setSelectedRepo(repo);
     setProjectName(repo.name);
     setView('clone-config');
   };
-  const { handleSearchKeyDown } = useRepoFeed(view, repoList, selectRepo);
+  // The repository the search text names, unless the list already shows it.
+  const urlRepo = unlistedRepoFromInput(search, repos);
+  const { handleSearchKeyDown } = useRepoFeed(view, repoList, urlRepo, selectRepo);
 
   const deviceFlow = useDeviceFlow({ t, loadGhUser, setView });
 
@@ -303,6 +292,17 @@ export function CloneRepoView({ onCloningChange, initialValues }: CloneRepoViewP
       <ConnectGithubView
         onConnect={deviceFlow.startDeviceFlow}
         onUseToken={() => navigate(buildPath('/preferences/github'))}
+        onCloneUrl={() => setView('url')}
+      />
+    );
+  }
+
+  // Clone by URL, without a GitHub connection
+  if (view === 'url') {
+    return (
+      <CloneUrlView
+        onBack={() => setView('connect')}
+        onSelect={(repo) => selectRepo(repo, 'url')}
       />
     );
   }
@@ -329,7 +329,8 @@ export function CloneRepoView({ onCloningChange, initialValues }: CloneRepoViewP
         onDisconnect={disconnect}
         search={search}
         onSearchChange={setSearch}
-        debouncedSearch={debouncedSearch}
+        debouncedSearch={repoSearchQuery(debouncedSearch)}
+        urlRepo={urlRepo}
         onSearchKeyDown={handleSearchKeyDown}
         repos={repos}
         loadingRepos={loadingRepos}
@@ -357,7 +358,8 @@ export function CloneRepoView({ onCloningChange, initialValues }: CloneRepoViewP
         onAllowLocation={submission.allowLocation}
         folderPickerOpen={folderPickerOpen}
         onFolderPickerOpenChange={setFolderPickerOpen}
-        onBack={submission.backToRepos}
+        backLabel={t(PICKER_BACK_LABEL[pickerView])}
+        onBack={() => submission.leaveForm(pickerView)}
         onClone={submission.handleClone}
       />
     );

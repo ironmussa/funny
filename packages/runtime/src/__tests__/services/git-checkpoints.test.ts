@@ -12,6 +12,7 @@ import {
   restoreGitCheckpoint,
   SNAPSHOT_MAX_UNTRACKED_BYTES,
   snapshotWorktreeTrees,
+  type SnapshotTimer,
 } from '../../services/git-checkpoints.js';
 
 const repos: string[] = [];
@@ -386,5 +387,25 @@ describe('a snapshot started from the real index', () => {
 
     expect(paths(cwd, worktreeTree)).toEqual(['first.txt']);
     expect(paths(cwd, indexTree)).toEqual([]);
+  });
+
+  test('notes what each step cost, also those before a failure', async () => {
+    const cwd = await createRepo();
+    const timer: SnapshotTimer = {};
+    await snapshotWorktreeTrees(cwd, timer);
+    expect(Object.keys(timer).sort()).toEqual([
+      'add_ms',
+      'excludes_ms',
+      'index_ms',
+      'index_seed',
+      'index_tree_ms',
+      'worktree_tree_ms',
+    ]);
+    expect(timer.index_seed).toBe('copy');
+
+    await writeFile(join(cwd, '.git/index'), 'not an index');
+    const failed: SnapshotTimer = {};
+    await expect(snapshotWorktreeTrees(cwd, failed)).rejects.toThrow();
+    expect(Object.keys(failed)).toEqual(['index_ms']);
   });
 });

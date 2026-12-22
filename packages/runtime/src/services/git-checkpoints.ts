@@ -17,6 +17,8 @@ import { errorMessage } from '@funny/shared/errors';
 import { funnyProjectConfigSchema } from '@funny/shared/funny-config-schema';
 import { parseStoredJson } from '@funny/shared/json-validation';
 
+import { startSpan } from '../lib/telemetry.js';
+
 // Kept under the original Codex-only name so checkpoints captured before
 // rewind became provider-agnostic stay restorable.
 const CHECKPOINT_REF_PREFIX = 'refs/funny/codex-checkpoints';
@@ -153,8 +155,21 @@ async function snapshotExcludeArgs(
   return args;
 }
 
+/** What a snapshot cost, filled in as it goes: `<step>_ms` and what its index started from. */
+export type SnapshotTimer = Record<string, string | number>;
+
+/** Run one step of a snapshot and note how long it took, also when it fails. */
+async function timed<T>(timer: SnapshotTimer, step: string, run: () => Promise<T>): Promise<T> {
+  const start = performance.now();
+  try {
+    return await run();
+  } finally {
+    timer[`${step}_ms`] = Math.round(performance.now() - start);
+  }
+}
+
 /** What a snapshot's temporary index started from. */
-export type SnapshotIndexSeed = 'copy' | 'head' | 'empty';
+type SnapshotIndexSeed = 'copy' | 'head' | 'empty';
 
 /**
  * Start the temporary index as a copy of the checkout's real one. The index
@@ -244,7 +259,10 @@ async function trackHiddenFiles(cwd: string, env: Record<string, string>): Promi
  * checkpoints and undo snapshots (`git-undo.ts`). Throws when `cwd` is not a
  * git worktree.
  */
-export async function snapshotWorktreeTrees(cwd: string): Promise<WorktreeSnapshotTrees> {
+export async function snapshotWorktreeTrees(
+  cwd: string,
+  timer: SnapshotTimer = {},
+): Promise<WorktreeSnapshotTrees> {
   const repoCheck = await gitWrite(['rev-parse', '--is-inside-work-tree'], { cwd, reject: false });
   if (repoCheck.exitCode !== 0 || repoCheck.stdout.trim() !== 'true') {
     throw new Error('Rewind requires a Git worktree');
@@ -257,11 +275,19 @@ export async function snapshotWorktreeTrees(cwd: string): Promise<WorktreeSnapsh
     // Build a temporary index from the working tree. This captures staged,
     // unstaged, deleted, and untracked (but intentionally not ignored or
     // excluded) files without mutating the user's real index.
-    await seedSnapshotIndex(cwd, alternateIndex, alternateEnv);
-    const excludeArgs = await snapshotExcludeArgs(cwd, tempDir, alternateEnv);
-    await runGit([...excludeArgs, 'add', '-A', '--', '.'], cwd, alternateEnv);
-    const worktreeTree = await runGit(['write-tree'], cwd, alternateEnv);
-    const indexTree = await runGit(['write-tree'], cwd);
+    timer.index_seed = await timed(timer, 'index', () =>
+      seedSnapshotIndex(cwd, alternateIndex, alternateEnv),
+    );
+    const excludeArgs = await timed(timer, 'excludes', () =>
+      snapshotExcludeArgs(cwd, tempDir, alternateEnv),
+    );
+    await timed(timer, 'add', () =>
+      runGit([...excludeArgs, 'add', '-A', '--', '.'], cwd, alternateEnv),
+    );
+    const worktreeTree = await timed(timer, 'worktree_tree', () =>
+      runGit(['write-tree'], cwd, alternateEnv),
+    );
+    const indexTree = await timed(timer, 'index_tree', () => runGit(['write-tree'], cwd));
     return { worktreeTree, indexTree };
   } finally {
     await rm(tempDir, { recursive: true, force: true });
@@ -325,15 +351,27 @@ export async function captureGitCheckpoint(params: {
   cwd: string;
 }): Promise<void> {
   const { threadId, messageId, cwd } = params;
-  const { worktreeTree, indexTree } = await snapshotWorktreeTrees(cwd);
-  const commit = await runGit(
-    ['commit-tree', worktreeTree, '-m', `funny checkpoint ${threadId} ${messageId}`],
-    cwd,
-    SNAPSHOT_IDENTITY,
-  );
-  await runGit(['update-ref', checkpointRef(threadId, messageId, 'worktree'), commit], cwd);
-  await runGit(['update-ref', checkpointRef(threadId, messageId, 'index'), indexTree], cwd);
-  await pruneGitCheckpoints(cwd).catch(() => 0);
+  const span = startSpan('git.checkpoint', { attributes: { threadId } });
+  const timer: SnapshotTimer = {};
+  try {
+    const { worktreeTree, indexTree } = await snapshotWorktreeTrees(cwd, timer);
+    await timed(timer, 'refs', async () => {
+      const commit = await runGit(
+        ['commit-tree', worktreeTree, '-m', `funny checkpoint ${threadId} ${messageId}`],
+        cwd,
+        SNAPSHOT_IDENTITY,
+      );
+      await runGit(['update-ref', checkpointRef(threadId, messageId, 'worktree'), commit], cwd);
+      await runGit(['update-ref', checkpointRef(threadId, messageId, 'index'), indexTree], cwd);
+    });
+    timer.pruned = await timed(timer, 'prune', () => pruneGitCheckpoints(cwd).catch(() => 0));
+    Object.assign(span.attributes, timer);
+    span.end('ok');
+  } catch (err) {
+    Object.assign(span.attributes, timer);
+    span.end('error', errorMessage(err));
+    throw err;
+  }
 }
 
 /**

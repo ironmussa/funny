@@ -104,6 +104,9 @@ export class EmbeddedTabManager implements RelayAdapter {
     { behavior: string; path: string | null }
   >();
 
+  /** The running downloads by guid, each with the profile it belongs to. */
+  private readonly downloads = new Map<string, { profileKey: ProfileKey; item: DownloadItem }>();
+
   constructor(opts: EmbeddedTabManagerOptions) {
     this.hostWindow = opts.window;
     this.onTabCreated = opts.onTabCreated;
@@ -329,6 +332,13 @@ export class EmbeddedTabManager implements RelayAdapter {
     this.downloadSettings.set(profileKey, { behavior, path: downloadPath ?? null });
   }
 
+  cancelDownload(guid: string, profileKey: ProfileKey): boolean {
+    const download = this.downloads.get(guid);
+    if (download?.profileKey !== profileKey) return false;
+    download.item.cancel();
+    return true;
+  }
+
   async clearProfile(profileKey: ProfileKey): Promise<void> {
     const profile = this.profileSession(profileKey);
     await profile.clearStorageData();
@@ -418,6 +428,8 @@ export class EmbeddedTabManager implements RelayAdapter {
             : resolveDownloadTargetPath(settings.path, item.getFilename()),
         );
       }
+      this.downloads.set(guid, { profileKey, item });
+      item.once('done', () => this.downloads.delete(guid));
       this.reportDownload(profileKey, guid, item, webContents);
     });
   }

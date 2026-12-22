@@ -7,6 +7,7 @@ import { delimiter, dirname, resolve } from 'path';
 import { fileURLToPath } from 'url';
 
 import { resolvePyVenv } from '../env/venv.js';
+import { executeSync } from '../git/process.js';
 
 const testDir = dirname(fileURLToPath(import.meta.url));
 const TMP = resolve(testDir, '__tmp_venv_test__');
@@ -53,6 +54,18 @@ describe('resolvePyVenv', () => {
     expect(result!.env.VIRTUAL_ENV_PROMPT).toBe('.venv');
     expect(result!.env.PYTHONHOME).toBeUndefined();
     expect(result!.env.PATH).toBe(`${resolve(venvPath, BIN_DIR)}${delimiter}/usr/bin`);
+  });
+
+  test('a venv the branch tracks is not activated, one git ignores is', () => {
+    const git = (...args: string[]) => executeSync('git', args, { cwd: TMP });
+    git('init', '-q');
+    makeVenv(TMP, '.venv');
+    git('add', '-f', '.venv');
+    expect(resolvePyVenv(TMP, {})).toBeNull();
+
+    const own = makeVenv(TMP, 'venv');
+    writeFileSync(resolve(TMP, '.gitignore'), 'venv\n');
+    expect(resolvePyVenv(TMP, {})?.venvPath).toBe(own);
   });
 
   test('detects venv (without dot) as fallback', () => {

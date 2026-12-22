@@ -17,6 +17,8 @@
 import { existsSync, statSync } from 'fs';
 import { basename, delimiter, resolve } from 'path';
 
+import { executeSync } from '../git/process.js';
+
 const CANDIDATE_DIRS = ['.venv', 'venv', '.virtualenv'];
 const IS_WINDOWS = process.platform === 'win32';
 const BIN_DIR = IS_WINDOWS ? 'Scripts' : 'bin';
@@ -66,6 +68,24 @@ function tryVenv(
 }
 
 /**
+ * Whether the repository brings `name` itself. A virtual environment is made on
+ * the machine and ignored by git; one that a branch tracks would run its own
+ * `activate` script, and put its own programs first in PATH, as soon as a
+ * terminal opens on that branch (a cloned repository, a fork's pull request).
+ */
+function isTrackedByGit(cwd: string, name: string): boolean {
+  try {
+    const listed = executeSync('git', ['ls-files', '--cached', '--', `:(literal)${name}`], {
+      cwd,
+      reject: false,
+    });
+    return listed.exitCode === 0 && listed.stdout.trim() !== '';
+  } catch {
+    return false; // no git: nothing here came from a branch funny checked out
+  }
+}
+
+/**
  * Look for a Python venv in `cwd` and return the env mutations needed to
  * activate it. Returns `null` if no venv is detected.
  *
@@ -88,7 +108,7 @@ export function resolvePyVenv(
 
   for (const name of CANDIDATE_DIRS) {
     const hit = tryVenv(resolve(cwd, name), parentEnv);
-    if (hit) return hit;
+    if (hit && !isTrackedByGit(cwd, name)) return hit;
   }
   return null;
 }

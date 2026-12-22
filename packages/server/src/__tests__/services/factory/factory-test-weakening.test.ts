@@ -446,12 +446,28 @@ describe('classifyRisk', () => {
     '.husky/pre-commit',
     'lefthook.yml',
     'packages/app/.lefthook-local.yaml',
+    '.lefthook/pre-commit/check.sh',
+    '.githooks/pre-push',
+    '.pre-commit-config.yaml',
+    '.envrc',
+    '.vscode/tasks.json',
+    '.cursor/mcp.json',
+    '.gemini/settings.json',
     '.claude/settings.json',
     '.claude/hooks/check.sh',
     '.codex/config.toml',
     '.mcp.json',
   ])('%s, whose commands run on the next machine, is high', (path) => {
     expect(risk([file(path, ['+x'])]).level).toBe('high');
+  });
+
+  test('a script that installing runs is high, any other package.json line is not', () => {
+    const scripts = risk([file('packages/app/package.json', ['+    "postinstall": "node x.js",'])]);
+    expect(scripts).toMatchObject({
+      level: 'high',
+      reasons: ['changes a script that installing runs: packages/app/package.json'],
+    });
+    expect(risk([file('package.json', ['+    "build": "vite build",'])]).level).toBe('low');
   });
 
   test('a file moved out of a sensitive path still counts', () => {

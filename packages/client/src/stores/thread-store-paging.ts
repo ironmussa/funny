@@ -152,7 +152,10 @@ async function stepMessagesUntil(
 export function createPagingActions(
   set: Set,
   get: Get,
-): Pick<ThreadState, 'loadOlderMessages' | 'loadNewerMessages' | 'loadMessagesUntil'> {
+): Pick<
+  ThreadState,
+  'loadOlderMessages' | 'loadNewerMessages' | 'jumpToLatestMessages' | 'loadMessagesUntil'
+> {
   return {
     loadOlderMessages: async (threadId) => {
       const active = pagedThread(get(), threadId);
@@ -213,6 +216,42 @@ export function createPagingActions(
             loadingMore: false,
           };
         }),
+      );
+    },
+
+    jumpToLatestMessages: async (requestedThreadId) => {
+      const active = pagedThread(get(), requestedThreadId);
+      if (!active || !active.hasMoreAfter || active.loadingMore) return;
+
+      const threadId = active.id;
+      const skippedBefore = skippedLiveMessageCount(threadId);
+      setLoadingMore(set, threadId, true);
+      const result = await api.getThread(threadId, THREAD_MESSAGE_PAGE_SIZE);
+
+      if (!get().threadDataById[threadId]) return;
+
+      if (result.isErr()) {
+        setLoadingMore(set, threadId, false);
+        return;
+      }
+
+      const latest = result.value;
+      // A live message skipped while the jump was in flight may be newer than it.
+      const skippedDuringFetch = skippedLiveMessageCount(threadId) !== skippedBefore;
+      const hasMoreAfter = (latest.hasMoreAfter ?? false) || skippedDuringFetch;
+      if (!hasMoreAfter) clearSkippedLiveMessages(threadId);
+      set((state) =>
+        mutations.applyThreadDataPatch(state, threadId, (t) => ({
+          ...t,
+          messages: latest.messages,
+          hasMore: latest.hasMore ?? false,
+          hasMoreAfter,
+          totalMessages: latest.total ?? latest.messages.length,
+          windowStart: latest.windowStart ?? 0,
+          leadingUserMessage: latest.leadingUserMessage ?? t.leadingUserMessage,
+          lastUserMessage: latest.lastUserMessage ?? t.lastUserMessage,
+          loadingMore: false,
+        })),
       );
     },
 

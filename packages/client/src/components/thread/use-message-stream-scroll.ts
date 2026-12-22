@@ -519,6 +519,11 @@ export function useMessageStreamScroll({
     userHasScrolledUp.current = false;
     if (scrollDownRef.current) scrollDownRef.current.style.display = 'none';
 
+    if (hasMoreAfter && pagination?.jumpToLatest) {
+      pendingLoadAfterBottomPinRef.current = true;
+      pagination.jumpToLatest();
+    }
+
     viewport.scrollTop = viewport.scrollHeight;
     rememberScrollTop(viewport);
     updateStickyMetrics(viewport);
@@ -536,7 +541,15 @@ export function useMessageStreamScroll({
         scrollingToBottomRef.current = false;
       });
     });
-  }, [compact, rememberScrollTop, saveThreadScrollPosition, threadId, updateStickyMetrics]);
+  }, [
+    compact,
+    hasMoreAfter,
+    pagination,
+    rememberScrollTop,
+    saveThreadScrollPosition,
+    threadId,
+    updateStickyMetrics,
+  ]);
 
   return {
     contentStackRef,

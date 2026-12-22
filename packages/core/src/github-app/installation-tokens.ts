@@ -166,6 +166,23 @@ export const githubAppError = (kind: GithubAppErrorKind, message: string): Githu
 });
 
 /** GitHub's installation response carries a numeric id; anything else is unusable. */
+/** GitHub's `GET /repos/{repo}/installation`, the fields read here. */
+interface InstallationBody {
+  id?: number;
+  account?: { login?: string } | null;
+}
+
+/**
+ * Whether the installation belongs to another account than the repository
+ * asked for: GitHub redirects the old name of a transferred repository, and a
+ * token minted there for the old bare name could open a repository of the new
+ * account that happens to have it.
+ */
+function isOfAnotherAccount(body: InstallationBody, repo: string): boolean {
+  const login = body.account?.login?.toLowerCase();
+  return login !== undefined && login !== repo.split('/')[0];
+}
+
 function hasInstallationId(body: { id?: unknown }): body is { id: number } {
   return typeof body.id === 'number';
 }
@@ -210,12 +227,13 @@ export function createInstallationTokenIssuer(
         }
         // SAFETY: unchecked GitHub body typed as optional fields only; `id` is
         // checked to be a number below before it is used or cached.
-        return ResultAsync.fromPromise(res.json() as Promise<{ id?: number }>, () =>
+        return ResultAsync.fromPromise(res.json() as Promise<InstallationBody>, () =>
           githubAppError('github-error', 'unreadable installation response'),
         ).andThen((body) => {
           if (!hasInstallationId(body)) {
             return errAsync(githubAppError('github-error', 'installation without id'));
           }
+          if (isOfAnotherAccount(body, repo)) return errAsync(notInstalled(repo, app.slug));
           installations.set(key, { id: body.id, until: now().getTime() + INSTALLATION_CACHE_MS });
           return okAsync(body.id);
         });

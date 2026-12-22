@@ -9,7 +9,7 @@ crate-type = ["cdylib"]
 [dependencies]
 napi = { version = "3.8", default-features = false, features = ["napi8", "async"] }
 napi-derive = "3.5"
-gix = { version = "0.90", default-features = false, features = [
+gix = { version = "0.91", default-features = false, features = [
   "status",
   "revision",
   "dirwalk",
@@ -22,7 +22,7 @@ gix = { version = "0.90", default-features = false, features = [
   # Send + Sync handles: repo_cache.rs shares one cache across worker threads.
   "parallel",
 ] }
-gix-status = "0.37"
+gix-status = "0.38"
 
 [build-dependencies]
 napi-build = "2.3"

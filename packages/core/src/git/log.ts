@@ -273,7 +273,7 @@ function parseRefs(decoration: string): CommitRefs {
   const stripHeads = (full: string) => full.replace(/^refs\/heads\//, '');
   for (const raw of trimmed.split(',')) {
     const token = raw.trim();
-    if (!token) continue;
+    if (!token || token === 'grafted' || token === 'replaced') continue;
     if (token.startsWith('HEAD -> ')) {
       // Current branch — record it and emit only the branch chip (drop `HEAD`).
       headBranch = stripHeads(token.slice('HEAD -> '.length).trim());

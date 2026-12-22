@@ -21,6 +21,7 @@ import { ResultAsync } from 'neverthrow';
 import { db } from '../db/index.js';
 import { personalAccessTokens } from '../db/schema.js';
 import { audit } from '../lib/audit.js';
+import { isActiveAccount } from './account-state.js';
 
 const TOKEN_PREFIX = 'funny_pat_';
 /** Characters of the token kept in clear, to tell tokens apart in the list. */
@@ -122,7 +123,7 @@ export function revokePersonalAccessToken(
   });
 }
 
-type Rejection = 'malformed' | 'unknown' | 'revoked' | 'expired';
+type Rejection = 'malformed' | 'unknown' | 'revoked' | 'expired' | 'inactive-account';
 
 /** The stored token a rejected presentation matched, when it matched one. */
 interface RejectedToken {
@@ -142,7 +143,8 @@ function reject(reason: Rejection, meta?: RejectedToken): null {
 
 /**
  * The owner of a presented token, or `null` (audited) when it is malformed,
- * unknown, revoked or expired. `authorization` is the request's header.
+ * unknown, revoked or expired, or its owner's account was removed or is banned.
+ * `authorization` is the request's header.
  */
 export async function verifyPersonalAccessToken(
   authorization: string | undefined,
@@ -161,6 +163,7 @@ export async function verifyPersonalAccessToken(
   const meta: RejectedToken = { tokenId: row.id, userId: row.userId };
   if (row.revokedAt) return reject('revoked', meta);
   if (Date.parse(row.expiresAt) <= now.getTime()) return reject('expired', meta);
+  if (!(await isActiveAccount(row.userId))) return reject('inactive-account', meta);
 
   if (!row.lastUsedAt || now.getTime() - Date.parse(row.lastUsedAt) > LAST_USED_RESOLUTION_MS) {
     await db

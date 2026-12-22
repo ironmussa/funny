@@ -32,11 +32,15 @@ import { describe, test, expect, beforeAll, beforeEach } from 'bun:test';
 import { eq } from 'drizzle-orm';
 
 import { createTestApp, type TestApp } from '../helpers/test-app.js';
-import { seedInviteLink, seedOrgMember } from '../helpers/test-db.js';
+import { seedInviteLink as insertInviteLink, seedOrgMember } from '../helpers/test-db.js';
 
 const VALID_PASSWORD = 'Password1234';
 const orgId = 'org-acme';
 const adminId = 'invite-admin';
+
+/** A link made by the org's admin, whose authority it depends on. */
+const seedInviteLink: typeof insertInviteLink = (db, overrides = {}) =>
+  insertInviteLink(db, { createdBy: adminId, ...overrides });
 
 describe('Invite Links Routes (Integration)', () => {
   let t: TestApp;
@@ -318,6 +322,59 @@ describe('Invite Links Routes (Integration)', () => {
         .requestAs(adminId, 'user', { orgId })
         .post('/api/invite-links', { role: 'superuser' });
       expect(res.status).toBe(400);
+    });
+  });
+
+  describe('a link lasts as long as its creator could make it', () => {
+    const cases: Array<[string, (schema: typeof import('../../db/schema.js')) => void]> = [
+      ['left the organization', (s) => t.db.delete(s.member).run()],
+      ['is no longer an admin', (s) => t.db.update(s.member).set({ role: 'member' }).run()],
+      ['was banned', (s) => setBanned(s, true)],
+    ];
+    const setBanned = (s: typeof import('../../db/schema.js'), banned: boolean) =>
+      t.db.update(s.user).set({ banned }).where(eq(s.user.id, adminId)).run();
+
+    for (const [name, lose] of cases) {
+      test(`refused everywhere once the creator ${name}`, async () => {
+        const schema = await import('../../db/schema.js');
+        await seedUser('joiner');
+        seedInviteLink(t.db, { id: 'link', token: 'kept-token', organizationId: orgId });
+        const as = t.requestAs('joiner');
+        expect((await as.get('/api/invite-links/verify/kept-token')).status).toBe(200);
+
+        lose(schema);
+        try {
+          expect((await as.get('/api/invite-links/verify/kept-token')).status).toBe(404);
+          const accepted = await as.post('/api/invite-links/accept', { token: 'kept-token' });
+          expect(accepted.status).toBe(404);
+          const registered = await as.post('/api/invite-links/register', {
+            token: 'kept-token',
+            username: 'newcomer',
+            password: VALID_PASSWORD,
+          });
+          expect(registered.status).toBe(404);
+          expect(await getUseCount('link')).toBe('0');
+        } finally {
+          setBanned(schema, false);
+        }
+      });
+    }
+
+    test('an admin does not see the token of a link that grants more than their role', async () => {
+      seedOrgMember(t.db, { organizationId: orgId, userId: 'org-owner', role: 'owner' });
+      seedInviteLink(t.db, {
+        id: 'owner-link',
+        token: 'owner-token',
+        organizationId: orgId,
+        role: 'owner',
+        createdBy: 'org-owner',
+      });
+      const tokens = async (userId: string) => {
+        const res = await t.requestAs(userId, 'user', { orgId }).get('/api/invite-links');
+        return (await res.json()).map((link: any) => link.token);
+      };
+      expect(await tokens(adminId)).toEqual([null]);
+      expect(await tokens('org-owner')).toEqual(['owner-token']);
     });
   });
 

@@ -177,6 +177,10 @@ The admin can create additional users from **Settings > Users** in the UI. Self-
 - Each user only sees their own projects, threads, and automations
 - WebSocket events are filtered per user
 - Removing or banning a user ends every credential of the account, not only its sessions: `isActiveAccount` (`server/services/account-state.ts`) is asked by runner bearer authentication, invite tokens, provisioning tokens and enrollment polling, and Better Auth's `databaseHooks` run `services/account-revocation.ts` (removal deletes the runners, registration tokens and memberships; a ban ends the open runner sessions and keeps the rows). A new kind of credential must ask `isActiveAccount` too
+- An invite link lasts as long as its creator could make it: `routes/invite-links.ts` asks on every use that the creator is an active org admin with at least the link's role, and lists a link's token only to a member who may grant its role
+- A session that says `admin` is read from the store, not from Better Auth's cookie cache (`middleware/auth.ts`)
+- Work that starts with nobody asking (an automation's tick, the factory's) asks `mayStartWork` (`server/services/work-access.ts`): an active account that still holds `steer` on the project. Otherwise the automation or factory is turned off, audited
+- A local path is not a membership: `setMemberLocalPath` keeps a non-member's path (someone who reaches the project through an organization) in `project_local_paths`, which no access decision reads
 - SQLite is the default database; PostgreSQL is optional (set `DATABASE_URL`)
 
 ### Deployment Architecture

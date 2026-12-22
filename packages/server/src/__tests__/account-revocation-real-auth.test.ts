@@ -27,6 +27,7 @@ test('removing or banning an account ends its runners, invite tokens and members
           const rm = await import('./src/services/runner-manager.ts');
           const ps = await import('./src/services/profile-service.ts');
           const pm = await import('./src/services/project-manager.ts');
+          const pat = await import('./src/services/personal-access-tokens.ts');
           const { RunnerGrpcSessionRegistry } = await import('./src/services/grpc/session-registry.ts');
           const { startRunnerGrpcEndpoint } = await import('./src/services/grpc/runner-grpc-server.ts');
           const { resolveRunnerGrpcConfig } = await import('./src/services/grpc/config.ts');
@@ -66,10 +67,13 @@ test('removing or banning an account ends its runners, invite tokens and members
               const runner = await rm.registerRunner({ name, hostname: name, os: 'linux' }, user.id);
               const ended = [];
               sessions.activate(runner.runnerId, { invalidate: (reason) => ended.push(reason) }, user.id);
+              (await pat.createPersonalAccessToken(user.id, 'script'))._unsafeUnwrap();
               const invite = await ps.getOrCreateRunnerInviteToken(user.id);
               check((await rm.authenticateRunner(runner.token)) === runner.runnerId, name + ': runner refused before');
               return { id: user.id, runner, ended, invite };
             };
+            const tokens = (id) =>
+              db.select().from(schema.personalAccessTokens).where(eq(schema.personalAccessTokens.userId, id));
             const memberships = (id) =>
               db.select().from(schema.projectMembers).where(eq(schema.projectMembers.userId, id));
             const refused = async (who, label) => {
@@ -85,11 +89,13 @@ test('removing or banning an account ends its runners, invite tokens and members
             await auth.api.removeUser({ headers, body: { userId: removed.id } });
             await refused(removed, 'removed');
             check((await rm.getRunner(removed.runner.runnerId)) === null, 'removed: the runner row stays');
+            check((await tokens(removed.id)).length === 0, 'removed: the API token stays');
             check((await memberships(removed.id)).length === 0, 'removed: the membership stays');
 
             const banned = await member('banned');
             await auth.api.banUser({ headers, body: { userId: banned.id } });
             await refused(banned, 'banned');
+            check((await tokens(banned.id)).length === 1, 'banned: the API token went');
             check((await memberships(banned.id)).length === 1, 'banned: the membership went');
             // A lifted ban gives the same runner its access back.
             await auth.api.unbanUser({ headers, body: { userId: banned.id } });

@@ -23,7 +23,8 @@ export const teamApi = {
     request<
       {
         id: string;
-        token: string;
+        /** Null when the link grants more than the caller's own role. */
+        token: string | null;
         role: string;
         expiresAt: string | null;
         maxUses: number | null;

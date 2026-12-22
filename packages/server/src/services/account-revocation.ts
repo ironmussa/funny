@@ -17,6 +17,7 @@ import { z } from 'zod';
 
 import { db } from '../db/index.js';
 import {
+  personalAccessTokens,
   projectMembers,
   runnerEnrollments,
   runnerProvisionTokens,
@@ -78,11 +79,12 @@ function settle(
     });
 }
 
-/** The account is gone: its runners, registration tokens and memberships go too. */
+/** The account is gone: its runners, registration and API tokens and memberships go too. */
 export function revokeRemovedAccount(userId: string): ResultAsync<void, string> {
   return settle(userId, 'removed', async () => {
     const runners = await deleteRunnersOfUser(userId);
     await revokeRegistrationTokens(userId);
+    await db.delete(personalAccessTokens).where(eq(personalAccessTokens.userId, userId));
     const memberships = await db
       .select({ projectId: projectMembers.projectId })
       .from(projectMembers)

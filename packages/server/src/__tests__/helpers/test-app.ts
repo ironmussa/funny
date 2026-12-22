@@ -159,6 +159,8 @@ export async function createTestApp(opts: TestAppOptions = {}): Promise<TestApp>
       'thread_shares',
       'resource_grants',
       'project_member_config',
+      'project_local_paths',
+      'personal_access_tokens',
       'stage_history',
       'message_queue',
       'thread_events',

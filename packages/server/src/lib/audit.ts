@@ -33,6 +33,10 @@ type AuditAction =
   | 'infra.project_sandbox_set'
   | 'factory.settings_set'
   | 'factory.disabled_access_lost'
+  /** An automation was turned off: its owner lost the account or the project. */
+  | 'automation.disabled_access_lost'
+  /** An invite link was refused: its creator can no longer grant its role. */
+  | 'invite.creator_lost_authority'
   | 'factory.run_stopped'
   | 'factory.run_retried'
   | 'factory.run_split'

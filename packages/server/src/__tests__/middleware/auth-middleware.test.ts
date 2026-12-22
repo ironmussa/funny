@@ -24,11 +24,24 @@ const realAuth = snapshotModule(realAuthModule);
 mock.module('../../lib/auth.js', () => ({
   auth: {
     api: createAuthApiMock({
-      getSession: async ({ headers }: { headers: Headers }) => {
+      getSession: async ({
+        headers,
+        query,
+      }: {
+        headers: Headers;
+        query?: { disableCookieCache?: boolean };
+      }) => {
         const cookie = headers.get('cookie') ?? '';
         if (cookie.includes('funny.session=valid')) {
           return {
             user: { id: sessionUserId, role: 'user' },
+            session: { activeOrganizationId: 'org-acme' },
+          };
+        }
+        // An admin who was demoted: the signed cookie still says admin.
+        if (cookie.includes('funny.session=demoted')) {
+          return {
+            user: { id: sessionUserId, role: query?.disableCookieCache ? 'user' : 'admin' },
             session: { activeOrganizationId: 'org-acme' },
           };
         }
@@ -68,6 +81,7 @@ import {
   seedRunner,
   seedThread,
   seedUser,
+  seedOrgMember,
 } from '../helpers/test-db.js';
 
 function protectedApp() {
@@ -125,6 +139,7 @@ describe('authMiddleware (integration)', () => {
   });
 
   test('allows public invite verify without credentials', async () => {
+    seedOrgMember(t.db, { organizationId: 'org-acme', userId: 'admin-1', role: 'admin' });
     seedInviteLink(t.db, { token: 'public-token', organizationId: 'org-acme' });
 
     const res = await app.request('/api/invite-links/verify/public-token');
@@ -149,6 +164,13 @@ describe('authMiddleware (integration)', () => {
       runnerId: null,
       userRole: 'user',
     });
+  });
+
+  test('a session cookie that still says admin is checked with the store', async () => {
+    const res = await app.request('/api/protected', {
+      headers: { cookie: 'funny.session=demoted' },
+    });
+    expect((await res.json()).userRole).toBe('user');
   });
 
   test('looks up the organization name once per user and org, not on every request', async () => {

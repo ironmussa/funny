@@ -346,6 +346,16 @@
         "@types/node": "^26.1.1",
       },
     },
+    "packages/ingest-client": {
+      "name": "@funny/ingest-client",
+      "version": "0.1.0",
+      "dependencies": {
+        "@funny/shared": "workspace:*",
+      },
+      "devDependencies": {
+        "@types/bun": "^1.4.0",
+      },
+    },
     "packages/memory": {
       "name": "@funny/memory",
       "version": "1.0.0",
@@ -410,7 +420,7 @@
       "version": "0.1.0",
       "dependencies": {
         "@funny/core": "workspace:*",
-        "@funny/sdk": "workspace:*",
+        "@funny/ingest-client": "workspace:*",
         "@funny/shared": "workspace:*",
         "hono": "^4.13.18",
         "nanoid": "^5.0.9",
@@ -488,16 +498,6 @@
         "@funny/shared": "workspace:*",
         "neverthrow": "^8.2.0",
         "zod": "^4.6.6",
-      },
-      "devDependencies": {
-        "@types/bun": "^1.4.0",
-      },
-    },
-    "packages/sdk": {
-      "name": "@funny/sdk",
-      "version": "0.1.0",
-      "dependencies": {
-        "@funny/shared": "workspace:*",
       },
       "devDependencies": {
         "@types/bun": "^1.4.0",
@@ -1047,6 +1047,8 @@
 
     "@funny/harness": ["@funny/harness@workspace:packages/harness"],
 
+    "@funny/ingest-client": ["@funny/ingest-client@workspace:packages/ingest-client"],
+
     "@funny/memory": ["@funny/memory@workspace:packages/memory"],
 
     "@funny/native-git": ["@funny/native-git@workspace:packages/native-git"],
@@ -1062,8 +1064,6 @@
     "@funny/runner-grpc-harness": ["@funny/runner-grpc-harness@workspace:packages/runner-grpc-harness"],
 
     "@funny/sandbox": ["@funny/sandbox@workspace:packages/sandbox"],
-
-    "@funny/sdk": ["@funny/sdk@workspace:packages/sdk"],
 
     "@funny/server": ["@funny/server@workspace:packages/server"],
 

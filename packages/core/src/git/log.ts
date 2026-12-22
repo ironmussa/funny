@@ -423,7 +423,7 @@ function graphLogEntry(raw: RawGraphCommit): GitGraphLogEntry {
     authoredAt: raw.authoredAtSeconds * 1000,
     committer: raw.committer,
     committerEmail: raw.committerEmail,
-    committedAt: raw.committedAt,
+    committedAt: raw.committedAt.replace(/\+00:00$/, 'Z'),
     message: raw.message,
     body: raw.body.trim(),
     // A boundary ends the line: what is under it is the hidden base.

@@ -8,8 +8,11 @@
  *    `worktree:created` event, so the card stays after the setup and across
  *    reloads.
  * 2. Run the thread in it: done with the worktree, with its branch.
+ *
+ * A sandbox thread has no worktree: while it is `setting_up` the live card
+ * shows its sandbox's steps instead.
  */
-import type { ThreadEvent, WorktreeCreatedEventData } from '@funny/shared';
+import type { Thread, ThreadEvent, WorktreeCreatedEventData } from '@funny/shared';
 import { parseWorktreeCreatedEventData } from '@funny/shared/contracts/worktree-created';
 import { useMemo } from 'react';
 import { useTranslation } from 'react-i18next';
@@ -18,7 +21,10 @@ import { BranchBadge } from '@/components/BranchBadge';
 import type { GitProgressStep } from '@/components/GitProgressModal';
 import { WithTooltip } from '@/components/ui/tooltip';
 import { useMinuteTick } from '@/hooks/use-minute-tick';
+import { useSandboxSetupSteps } from '@/hooks/use-sandbox-setup-steps';
+import { useThreadById } from '@/lib/thread-selectors';
 import { timeAgo } from '@/lib/thread-utils';
+import { runsInSandbox } from '@/lib/thread-variant';
 import { useThreadStore } from '@/stores/thread-store';
 
 import { SetupSteps } from './SetupSteps';
@@ -181,11 +187,29 @@ export function WorktreeCreatedCard({
   );
 }
 
+function SandboxSetupCard({ thread }: { thread: Pick<Thread, 'id' | 'runtime' | 'status'> }) {
+  const { t } = useTranslation();
+  const steps = useSandboxSetupSteps(thread) ?? NO_STEPS;
+  return (
+    <WorktreeCardFrame
+      title={t('thread.sandboxSetup.preparing', 'Preparing the sandbox…')}
+      failed={steps.some((step) => step.status === 'failed')}
+      testId="sandbox-setup-card"
+    >
+      <li>
+        <SetupSteps steps={steps} testId="sandbox-setup-steps" />
+      </li>
+    </WorktreeCardFrame>
+  );
+}
+
 /** A `worktree:created` event of the timeline (or the live card while it is prepared). */
 export function WorktreeCreatedEventCard({ event }: { event: ThreadEvent }) {
   const { t } = useTranslation();
   const now = useMinuteTick();
   const data = readWorktreeCreated(event);
+  const thread = useThreadById(event.threadId);
+  if (!data && thread && runsInSandbox(thread)) return <SandboxSetupCard thread={thread} />;
   return (
     <WorktreeCreatedCard
       threadId={event.threadId}

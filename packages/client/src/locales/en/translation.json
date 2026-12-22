@@ -364,6 +364,9 @@
     },
     "parentThread": "Parent thread",
     "backToParentNamed": "Spawned from “{{title}}”: open the parent thread",
+    "sandboxSetup": {
+      "preparing": "Preparing the sandbox…"
+    },
     "worktreeSetup": {
       "creating": "Creating the worktree…",
       "failed": "Could not create the worktree",

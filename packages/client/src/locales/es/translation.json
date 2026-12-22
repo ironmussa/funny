@@ -363,6 +363,9 @@
     },
     "parentThread": "Hilo padre",
     "backToParentNamed": "Creado desde «{{title}}»: abrir el hilo padre",
+    "sandboxSetup": {
+      "preparing": "Preparando el sandbox…"
+    },
     "worktreeSetup": {
       "creating": "Creando el worktree…",
       "failed": "No se pudo crear el worktree",

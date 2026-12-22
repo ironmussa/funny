@@ -307,6 +307,15 @@ describe('thread sandbox provisioning', () => {
     expect(provider.sandboxes.size).toBe(0);
   });
 
+  test('without a template: a thread whose machine is refused leaves no build taking its place', async () => {
+    const { provider, service } = setup({ templates: [] });
+    provider.create = () => errAsync({ kind: 'quota', message: 'sandbox limit reached (1 of 1)' });
+
+    expect((await service.provision(input)).isErr()).toBe(true);
+    await Bun.sleep(5);
+    expect(provider.templateBuilds).toHaveLength(0);
+  });
+
   test('an android sandbox starts from its own template and tells its runner', async () => {
     const { provider, service } = setup({
       templates: [build.version, `android-${build.version}`],

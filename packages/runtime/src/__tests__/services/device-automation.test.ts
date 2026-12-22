@@ -239,7 +239,17 @@ describe('device tools', () => {
 
     await deviceAct(ctx, { action: 'launch_app', packageName: 'com.example.game' }, deps);
     expect(runAdb).toHaveBeenLastCalledWith(
-      ['shell', 'monkey', '-p', 'com.example.game', '-c', 'android.intent.category.LAUNCHER', '1'],
+      [
+        'shell',
+        'monkey',
+        '-p',
+        'com.example.game',
+        '-c',
+        'android.intent.category.LAUNCHER',
+        '--pct-syskeys',
+        '0',
+        '1',
+      ],
       { serial: 'emulator-5554' },
     );
 

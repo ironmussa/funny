@@ -24,4 +24,5 @@
 ## 5. Integration
 
 - [x] 5.1 Docs (openwiki, CLAUDE.md), `bun run lint`, `bun run typecheck`.
-- [ ] 5.2 Real test: a thread on an InstaBox `android` sandbox installs an APK and shows a screenshot; the template saves and a second thread starts from it.
+- [x] 5.2 Real test: a thread on an InstaBox `android` sandbox installs an APK and shows a screenshot; the template saves and a second thread starts from it.
+- [x] 5.3 Fixes from the real test (2026-12-22, InstaBox): the template build starts after the thread's machine, so it cannot take its place in a one-machine plan; `launch_app` passes `--pct-syskeys 0`, since `monkey` refuses an Android without physical keys.

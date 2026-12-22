@@ -36,6 +36,6 @@ There the server lists no `device_start` / `device_stop`: the machine has one An
 
 ## Risks
 
-- InstaBox does not say that a snapshot of an `android` machine can start another with Android working. If saving fails, threads install the runner on the fly (minutes, not seconds). The real test checks it.
+- InstaBox does not say that a snapshot of an `android` machine can start another with Android working. If saving fails, threads install the runner on the fly (minutes, not seconds). Checked on 2026-12-22: it works. A second thread started from the snapshot with Android up and installed an app; it took 95 s against 45 s for the first one, which installed the runner on the fly.
 - The variant is chosen per project, not per thread: a project needing both must switch.
 - An app with ARM-only native code does not run on x86_64 Android.

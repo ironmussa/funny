@@ -424,10 +424,10 @@ export function createThreadSandboxService(deps: ThreadSandboxDeps) {
             ],
             { concurrency: 'unbounded' },
           );
-          // No template yet: install on the fly now, build it for the next thread.
-          if (!template) void deps.templates.ensure(input.connectionId, provider, variant);
-
           yield* bringUp(input, row, provider, template, token, llm.token, step);
+          // No template yet: this thread installed on the fly, the next one starts from it.
+          // Only now, so the build's machine never takes the thread's place in the plan's limit.
+          if (!template) void deps.templates.ensure(input.connectionId, provider, variant);
           metric('thread_sandboxes.provision_ms', Date.now() - startedAt, {
             type: 'gauge',
             unit: 'ms',

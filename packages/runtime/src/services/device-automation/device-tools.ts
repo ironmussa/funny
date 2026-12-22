@@ -600,6 +600,9 @@ function runAppAction(
         name,
         '-c',
         'android.intent.category.LAUNCHER',
+        // Without it, monkey refuses a device with no physical keys (a containerised Android).
+        '--pct-syskeys',
+        '0',
         '1',
       ]);
   return command.asyncAndThen((cmd) =>

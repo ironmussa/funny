@@ -9,11 +9,16 @@
  * Labels are stored as `# Label` comments; disabled commands use `# [DISABLED]` prefix.
  */
 
+import { createHash } from 'node:crypto';
 import { existsSync, mkdirSync, readFileSync, writeFileSync, unlinkSync } from 'node:fs';
 import { join } from 'node:path';
 
 import type { HookType, HookCommand, ProjectHook } from '@funny/shared';
 import { HOOK_TYPES } from '@funny/shared';
+import { parseStoredJson } from '@funny/shared/json-validation';
+import { z } from 'zod';
+
+import { DATA_DIR } from '../lib/data-dir.js';
 
 // ── Husky script helpers ────────────────────────────────
 
@@ -143,6 +148,42 @@ function writeHookCommands(projectPath: string, hookType: HookType, commands: Ho
 
   const script = generateHuskyScript(commands);
   writeFileSync(hookPath, script, { mode: 0o755 });
+  acceptHookFile(hookPath, script);
+}
+
+// ── Accepted hook files ─────────────────────────────────
+
+/**
+ * The hook files the user saved from funny, by path and content. A tracked
+ * `.husky` file changes with the branch that is checked out, so a file that
+ * neither git runs nor the user saved here is not run.
+ */
+const ACCEPTED_FILE = join(DATA_DIR, 'accepted-hooks.json');
+const acceptedSchema = z.array(z.string());
+
+const hookFingerprint = (hookPath: string, content: string) =>
+  createHash('sha256').update(`${hookPath}\0${content}`).digest('hex');
+
+function acceptedHooks(): string[] {
+  if (!existsSync(ACCEPTED_FILE)) return [];
+  const parsed = parseStoredJson(
+    acceptedSchema,
+    readFileSync(ACCEPTED_FILE, 'utf-8'),
+    'accepted hooks',
+  );
+  return parsed.ok ? parsed.value : [];
+}
+
+function acceptHookFile(hookPath: string, content: string): void {
+  const accepted = new Set(acceptedHooks()).add(hookFingerprint(hookPath, content));
+  writeFileSync(ACCEPTED_FILE, JSON.stringify([...accepted]), { mode: 0o600 });
+}
+
+/** Whether the project's hook file is, unchanged, one the user saved from funny. */
+export function isAcceptedHookFile(projectPath: string, hookType: HookType): boolean {
+  const hookPath = join(projectPath, '.husky', hookType);
+  if (!existsSync(hookPath)) return false;
+  return acceptedHooks().includes(hookFingerprint(hookPath, readFileSync(hookPath, 'utf-8')));
 }
 
 // ── Public API ──────────────────────────────────────────

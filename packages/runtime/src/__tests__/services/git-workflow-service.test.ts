@@ -11,7 +11,9 @@ mock.module('../../services/ws-broker.js', () => ({ wsBroker: { emitToUser: mock
 mock.module('../../services/pipeline-manager.js', () => ({
   getPipelineForProject: mocks.getPipelineForProject,
 }));
-mock.module('../../services/project-hooks-service.js', () => ({ listHooks: () => [] }));
+mock.module('../../services/commit-hooks.js', () => ({
+  planCommitHooks: async () => ({ commands: [], replacesGitHook: false }),
+}));
 mock.module('../../services/workflow-event-helpers.js', () => ({ emitWorkflowEvent: vi.fn() }));
 
 import { executeWorkflow } from '../../services/git-workflow-service.js';
@@ -26,6 +28,7 @@ describe('executeWorkflow', () => {
       projectId: 'p1',
       userId: 'u1',
       cwd: '/tmp',
+      projectRoot: '/tmp',
       action: 'push',
     });
 

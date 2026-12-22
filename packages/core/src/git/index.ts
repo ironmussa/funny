@@ -86,6 +86,7 @@ export {
 } from './stage.js';
 
 export { commit, runHookCommand } from './commit.js';
+export { effectivePreCommitHook } from './git-hooks.js';
 
 export { push, pushBranch, pull, createPR, mergeBranch, setOrigin, listRemotes } from './remote.js';
 export {

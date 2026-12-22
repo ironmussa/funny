@@ -19,9 +19,9 @@ import type {
 
 import { log } from '../lib/logger.js';
 import { beginActivity, type ActivityHandle } from './activity-tracker.js';
+import { planCommitHooks } from './commit-hooks.js';
 import { getActionPipeline, deriveSteps, type GitPipelineContext } from './git-pipelines.js';
 import { getPipelineForProject } from './pipeline-manager.js';
-import { listHooks } from './project-hooks-service.js';
 import { emitWorkflowEvent } from './workflow-event-helpers.js';
 import { wsBroker } from './ws-broker.js';
 
@@ -34,6 +34,8 @@ export interface WorkflowParams {
   projectId?: string;
   userId: string;
   cwd: string;
+  /** The project's own checkout, whose hook settings apply. */
+  projectRoot: string;
   action: GitWorkflowAction;
   message?: string;
   filesToStage?: string[];
@@ -136,11 +138,10 @@ export function executeWorkflow(params: WorkflowParams): StartedWorkflow {
   // Launch the workflow asynchronously so we can await the pipeline config
   void (async () => {
     // Discover hooks for commit actions
-    let hooks: { label: string; command: string }[] = [];
-    if (isCommitAction(params.action) && !params.noVerify) {
-      const projectHooks = listHooks(params.cwd, 'pre-commit').filter((h) => h.enabled);
-      hooks = projectHooks.map((h) => ({ label: h.label, command: h.command }));
-    }
+    const { commands: hooks, replacesGitHook } =
+      isCommitAction(params.action) && !params.noVerify
+        ? await planCommitHooks(params.projectRoot, params.cwd)
+        : { commands: [], replacesGitHook: false };
 
     // Check if pipeline is enabled for this project
     const pipelineConfig = params.projectId ? await getPipelineForProject(params.projectId) : null;
@@ -179,6 +180,7 @@ export function executeWorkflow(params: WorkflowParams): StartedWorkflow {
       targetBranch: params.targetBranch,
       cleanup: params.cleanup,
       hooks,
+      hooksReplaceGitHook: replacesGitHook,
       workflowId,
       steps,
       emit,

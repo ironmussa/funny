@@ -189,8 +189,8 @@ async function commitNode(ctx: GitPipelineContext): Promise<GitPipelineContext> 
   ctx.setStep('commit', { status: 'running' });
 
   const isAmend = ctx.action === 'amend';
-  // Skip built-in hooks since we already ran them individually
-  const noVerify = ctx.hooks.length > 0;
+  // Git's own hook is skipped only when its commands already ran one by one.
+  const noVerify = !!ctx.noVerify || (ctx.hooks.length > 0 && ctx.hooksReplaceGitHook);
 
   // While this workflow is active the pipeline-trigger-handler skips the
   // commit's git:committed event (isWorkflowActive), so no second review starts.

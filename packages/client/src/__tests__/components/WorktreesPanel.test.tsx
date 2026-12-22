@@ -25,7 +25,7 @@ const context = ((): ReviewPaneContextMock => ({
   viewerReadOnly: false,
   basePath: '/second/feature',
 }))();
-mock.module('@/components/review-pane/ReviewPaneStateContext', () => ({
+mock.module('@/components/review-pane/review-pane-context', () => ({
   useReviewPaneContext: () => context,
 }));
 mock.module('@/lib/api', () => ({

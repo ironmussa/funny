@@ -93,7 +93,6 @@ function list(virtualItems: VirtualItem[], onSelectHash: (hash: string | null) =
       virtualItems={virtualItems}
       view={view}
       rowProps={rowProps}
-      baseRowH={ROW_H}
       rowHeightFor={rowHeightFor}
       selectedHash={null}
       onSelectHash={onSelectHash}

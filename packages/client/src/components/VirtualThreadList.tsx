@@ -4,11 +4,11 @@ import { type ReactNode, useCallback, useEffect, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next';
 
 import { BranchBadge } from '@/components/BranchBadge';
+import { LoadingMoreBar } from '@/components/LoadingMoreBar';
 import { ThreadTitle } from '@/components/thread/ThreadAttachmentsBadge';
 import { ThreadStatusPin } from '@/components/thread/ThreadStatusPin';
 import { ThreadWatcherIndicator } from '@/components/thread/ThreadWatcherIndicator';
 import { HighlightText, normalize } from '@/components/ui/highlight-text';
-import { LoadingState } from '@/components/ui/loading-state';
 import { ThreadListEmptyState } from '@/components/ui/thread-list-empty-state';
 import { ThreadListViewport } from '@/components/ui/thread-list-viewport';
 import { useMinuteTick } from '@/hooks/use-minute-tick';
@@ -202,15 +202,7 @@ export function VirtualThreadList({
           );
         })}
       </div>
-      {loadingMore && (
-        <LoadingState
-          padding="sm"
-          fill={false}
-          layout="inline"
-          testId="virtual-thread-list-loading-more"
-          label={t('common.loading')}
-        />
-      )}
+      <LoadingMoreBar loading={loadingMore} testId="virtual-thread-list-loading-more" />
     </ThreadListViewport>
   );
 }

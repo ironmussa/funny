@@ -3,7 +3,7 @@ import { ArrowDown } from 'lucide-react';
 import type { ReactNode, RefObject } from 'react';
 
 import { REVEAL_SCROLLER_ATTR } from '@/components/live-columns/use-grid-offscreen-columns';
-import { LoadingState } from '@/components/ui/loading-state';
+import { LoadingMoreBar } from '@/components/LoadingMoreBar';
 import { cn } from '@/lib/utils';
 
 import { ThreadCommandsDock } from './CommandWaiting';
@@ -127,6 +127,7 @@ export function MessageStreamShell({
       ref={scrollViewportRef}
       {...{ [REVEAL_SCROLLER_ATTR]: '' }}
     >
+      <PaginationBar pagination={pagination} />
       <div
         ref={contentStackRef}
         className={cn(
@@ -135,9 +136,6 @@ export function MessageStreamShell({
         )}
       >
         {topSentinel}
-
-        {/* Loading indicator (pagination) */}
-        <PaginationLoading pagination={pagination} t={t} />
 
         {/* Message list wrapper keeps the virtualizer scroll-margin observer stable. */}
         <div>{list}</div>
@@ -210,15 +208,12 @@ export function MessageStreamShell({
   );
 }
 
-function PaginationLoading({ pagination, t }: Pick<MessageStreamShellProps, 'pagination' | 't'>) {
-  if (!pagination?.loadingMore) return null;
+function PaginationBar({ pagination }: Pick<MessageStreamShellProps, 'pagination'>) {
   return (
-    <LoadingState
-      padding="sm"
-      fill={false}
-      layout="inline"
+    <LoadingMoreBar
+      loading={pagination?.loadingMore ?? false}
+      edge="top"
       testId="message-stream-loading-more"
-      label={t('thread.loadingOlder', 'Loading older messages…')}
     />
   );
 }

@@ -181,6 +181,7 @@ function ProjectIssues({ projectId, visible }: IssuesTabProps & { projectId: str
           activeLabels: filters.labels,
           onToggleLabel: toggleLabel,
           hasMore: list.hasMore,
+          loadingMore: list.loadingMore,
           onLoadMore: list.loadMore,
           onOpenIssue: setSelectedIssue,
         }}
@@ -629,6 +630,7 @@ interface IssueRowsProps {
   /** Toggle a label in the Labels filter when its chip on a row is clicked. */
   onToggleLabel: (name: string) => void;
   hasMore: boolean;
+  loadingMore: boolean;
   onLoadMore: () => void;
   onOpenIssue: (issue: EnrichedGitHubIssue) => void;
 }
@@ -645,6 +647,7 @@ function IssuesList({
   activeLabels,
   onToggleLabel,
   hasMore,
+  loadingMore,
   onLoadMore,
   onOpenIssue,
 }: IssueRowsProps & { issues: EnrichedGitHubIssue[]; loading: boolean }) {
@@ -676,6 +679,7 @@ function IssuesList({
         <LoadMoreSentinel
           hasMore={hasMore}
           loading={loading}
+          loadingMore={loadingMore}
           itemCount={issues.length}
           onLoadMore={onLoadMore}
           testId="issues-load-more"

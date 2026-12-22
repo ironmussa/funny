@@ -87,4 +87,21 @@ describe('usePagedGitHubList', () => {
     await waitFor(() => expect(fetchPage).toHaveBeenCalledTimes(3));
     expect(fetchPage.mock.calls[2][2]).toBeUndefined();
   });
+
+  test('only the next page counts as loading more, not the first load or a refresh', async () => {
+    const fetchPage = vi
+      .fn<FetchGitHubListPage<string>>()
+      .mockImplementation(() => page(['a'], 'CUR1'));
+    const view = setup(fetchPage);
+    expect(view.result.current).toMatchObject({ loading: true, loadingMore: false });
+    await waitFor(() => expect(view.result.current.loading).toBe(false));
+
+    act(() => view.result.current.loadMore());
+    expect(view.result.current).toMatchObject({ loading: true, loadingMore: true });
+    await waitFor(() => expect(view.result.current.loadingMore).toBe(false));
+
+    act(() => view.result.current.refresh());
+    expect(view.result.current).toMatchObject({ loading: true, loadingMore: false });
+    await waitFor(() => expect(view.result.current.loading).toBe(false));
+  });
 });

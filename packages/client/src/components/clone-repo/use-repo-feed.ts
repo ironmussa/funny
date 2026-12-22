@@ -11,13 +11,16 @@ import type { ViewState } from './clone-view-state';
 
 const log = createClientLogger('clone-repo-view');
 
+/** What is loading: the first page of a search, or the next one on scroll. */
+export type RepoLoad = 'idle' | 'first' | 'more';
+
 /** The repo browser's state: results, search query, pagination and highlight. */
 export function useRepoListState() {
   const [repos, setRepos] = useState<GitHubRepo[]>([]);
   const [search, setSearch] = useState('');
   const [debouncedSearch, setDebouncedSearch] = useState('');
   const [hasMore, setHasMore] = useState(false);
-  const [loadingRepos, setLoadingRepos] = useState(false);
+  const [loadingRepos, setLoadingRepos] = useState<RepoLoad>('idle');
   // Highlight resets when the debounced query changes (new result set).
   const [highlightedIndex, setHighlightedIndex] = useResettableState(-1, [debouncedSearch]);
   const listRef = useRef<HTMLDivElement>(null);
@@ -109,7 +112,7 @@ export function useRepoFeed(
         () => {
           if (fetchId === fetchIdRef.current) {
             loadingRef.current = false;
-            setLoadingRepos(false);
+            setLoadingRepos('idle');
           }
         },
       );
@@ -157,7 +160,7 @@ export function useRepoFeed(
   const [prevReposFetchKey, setPrevReposFetchKey] = useState(reposFetchKey);
   if (prevReposFetchKey !== reposFetchKey) {
     setPrevReposFetchKey(reposFetchKey);
-    if (reposFetchKey !== null) setLoadingRepos(true);
+    if (reposFetchKey !== null) setLoadingRepos('first');
   }
 
   // Load repos when entering repo view or the debounced search changes.
@@ -182,7 +185,7 @@ export function useRepoFeed(
         if (loadingRef.current || !hasMore) return;
         const next = pageRef.current + 1;
         pageRef.current = next;
-        setLoadingRepos(true);
+        setLoadingRepos('more');
         fetchRepos(next, debouncedSearch, true);
       },
       { root, rootMargin: '0px 0px 200px 0px', threshold: 0 },

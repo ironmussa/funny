@@ -3,6 +3,7 @@ import { Globe, Link2, Lock, LogOut } from 'lucide-react';
 import type { RefObject } from 'react';
 import { useTranslation } from 'react-i18next';
 
+import { LoadingMoreBar } from '@/components/LoadingMoreBar';
 import { Button } from '@/components/ui/button';
 import { EmptyState } from '@/components/ui/empty-state';
 import { HighlightText } from '@/components/ui/highlight-text';
@@ -11,6 +12,8 @@ import { ScrollArea } from '@/components/ui/scroll-area';
 import { SearchBar } from '@/components/ui/search-bar';
 import { elapsedMinutesLabel } from '@/lib/thread-utils';
 import { cn } from '@/lib/utils';
+
+import type { RepoLoad } from './use-repo-feed';
 
 type GithubUser = { login: string; avatar_url: string; name: string | null };
 
@@ -133,7 +136,7 @@ function UrlRepoItem({ repo, highlighted, onSelect, onHighlight }: UrlRepoItemPr
 interface RepoListProps {
   urlRepo: GitHubRepo | null;
   repos: GitHubRepo[];
-  loadingRepos: boolean;
+  loadingRepos: RepoLoad;
   highlightedIndex: number;
   onHighlight: (index: number) => void;
   onSelect: (repo: GitHubRepo) => void;
@@ -180,11 +183,11 @@ function RepoList({
         />
       ))}
 
-      {loadingRepos && (
+      {loadingRepos === 'first' && (
         <LoadingState fill={false} className="my-4" testId="clone-repo-loading-repos" />
       )}
 
-      {!loadingRepos && repos.length === 0 && !urlRepo && (
+      {loadingRepos === 'idle' && repos.length === 0 && !urlRepo && (
         <EmptyState
           padding="md"
           fill={false}
@@ -194,6 +197,7 @@ function RepoList({
       )}
 
       <div ref={sentinelRef} aria-hidden className="h-1 w-full" />
+      <LoadingMoreBar loading={loadingRepos === 'more'} testId="clone-repo-loading-more" />
     </ScrollArea>
   );
 }
@@ -236,7 +240,7 @@ interface RepoBrowserProps {
   urlRepo: GitHubRepo | null;
   onSearchKeyDown: (e: React.KeyboardEvent) => void;
   repos: GitHubRepo[];
-  loadingRepos: boolean;
+  loadingRepos: RepoLoad;
   highlightedIndex: number;
   onHighlight: (index: number) => void;
   onSelect: (repo: GitHubRepo) => void;

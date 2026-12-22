@@ -118,6 +118,8 @@ export function usePagedGitHubList<T>({
   return {
     items,
     loading,
+    /** The next page is loading (not the first one, nor a refresh of it). */
+    loadingMore: loading && page > 1,
     error,
     hasMore,
     repoInfo,

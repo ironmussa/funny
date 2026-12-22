@@ -219,6 +219,7 @@ function PullRequestsContent({
   currentBranch,
   renderPRRow,
   hasMore,
+  loadingMore,
   onLoadMore,
 }: {
   loading: boolean;
@@ -232,6 +233,7 @@ function PullRequestsContent({
   currentBranch?: string;
   renderPRRow: (pr: GitHubPR) => ReactNode;
   hasMore: boolean;
+  loadingMore: boolean;
   onLoadMore: () => void;
 }) {
   const { t } = useTranslation();
@@ -325,6 +327,7 @@ function PullRequestsContent({
         <LoadMoreSentinel
           hasMore={hasMore}
           loading={loading}
+          loadingMore={loadingMore}
           itemCount={currentBranchPRs.length + otherPRs.length}
           onLoadMore={onLoadMore}
           testId="prs-load-more"
@@ -725,6 +728,7 @@ function PullRequestsProjectContent({ visible }: PullRequestsTabProps) {
         currentBranch={currentBranch}
         renderPRRow={renderPRRow}
         hasMore={list.hasMore}
+        loadingMore={list.loadingMore}
         onLoadMore={list.loadMore}
       />
 

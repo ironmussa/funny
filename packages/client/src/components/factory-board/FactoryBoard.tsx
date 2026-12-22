@@ -235,7 +235,6 @@ function FactoryBoardStage({
         itemCount={visible.length}
         onLoadMore={() => setLimit((value) => value + PAGE)}
         testId={`factory-board-more-${id}`}
-        className="py-0"
       />
     </BoardColumn>
   );

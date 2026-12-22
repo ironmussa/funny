@@ -66,6 +66,7 @@ export function IssuesDialog({ projectId, open, onOpenChange, onCreateThread }: 
     error,
     hasMore,
     repoInfo,
+    loadingMore,
     loadMore,
   } = usePagedGitHubList({
     visible: open,
@@ -218,6 +219,7 @@ export function IssuesDialog({ projectId, open, onOpenChange, onCreateThread }: 
               <LoadMoreSentinel
                 hasMore={hasMore}
                 loading={loading}
+                loadingMore={loadingMore}
                 itemCount={issues.length}
                 onLoadMore={loadMore}
                 testId="issues-load-more"

@@ -13,10 +13,10 @@ import {
 import { useTranslation } from 'react-i18next';
 import { useSearchParams } from 'react-router-dom';
 
+import { LoadingMoreBar } from '@/components/LoadingMoreBar';
 import { SidebarDialogs } from '@/components/sidebar/SidebarDialogs';
 import { ThreadItem } from '@/components/sidebar/ThreadItem';
 import { normalize } from '@/components/ui/highlight-text';
-import { LoadingState } from '@/components/ui/loading-state';
 import { ThreadListEmptyState } from '@/components/ui/thread-list-empty-state';
 import { ThreadListViewport } from '@/components/ui/thread-list-viewport';
 import { useGitStatuses } from '@/data/git-status/hooks';
@@ -282,15 +282,7 @@ export function AllThreadsThreadList({
             );
           })}
         </div>
-        {loadingMore && (
-          <LoadingState
-            padding="sm"
-            fill={false}
-            layout="inline"
-            testId="all-threads-thread-list-loading-more"
-            label={t('common.loading')}
-          />
-        )}
+        <LoadingMoreBar loading={loadingMore} testId="all-threads-thread-list-loading-more" />
       </ThreadListViewport>
 
       <AllThreadsActionDialogs actions={actions} />

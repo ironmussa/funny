@@ -1,14 +1,15 @@
 import { useEffect, useRef, useState } from 'react';
 
+import { LoadingMoreBar } from '@/components/LoadingMoreBar';
 import { Spinner } from '@/components/ui/spinner';
-import { cn } from '@/lib/utils';
 
 /** Start the next page this far before the end of the list comes into view. */
 const PRELOAD_MARGIN_PX = 200;
 
 /**
  * Infinite scroll for a paged list: placed after the last row, it calls
- * `onLoadMore` when it scrolls into view and shows a spinner while the page loads.
+ * `onLoadMore` when it scrolls into view and shows `LoadingMoreBar` while the page
+ * loads. A list with no rows yet is on its first load, and shows a spinner.
  *
  * It fires once, then is rebuilt when a load finishes or the row count changes
  * (lists that reveal rows they already hold have no loading phase). A new
@@ -23,18 +24,23 @@ const PRELOAD_MARGIN_PX = 200;
 export function LoadMoreSentinel({
   hasMore,
   loading = false,
+  loadingMore = loading,
   itemCount,
   onLoadMore,
   testId,
-  className,
+  padded,
 }: {
   hasMore: boolean;
+  /** Any load of the list, a refresh included: no page is asked for meanwhile. */
   loading?: boolean;
+  /** The load is of the next page (default: every load is). */
+  loadingMore?: boolean;
   /** Rows shown so far; a change re-arms the observer. */
   itemCount: number;
   onLoadMore: () => void;
   testId: string;
-  className?: string;
+  /** The list's scroll area has `p-2` (see `LoadingMoreBar`). */
+  padded?: boolean;
 }) {
   // A new row count remounts the element (`key` below), which re-arms the observer.
   const [el, setEl] = useState<HTMLDivElement | null>(null);
@@ -61,17 +67,23 @@ export function LoadMoreSentinel({
   }, [el, hasMore, loading]);
 
   if (!hasMore) return null;
+  const firstLoad = loading && itemCount === 0;
   return (
-    <div
-      key={itemCount}
-      ref={setEl}
-      className={cn('py-4', className)}
-      data-testid={testId}
-      aria-busy={loading}
-    >
-      <div className="flex min-h-4 items-center justify-center">
-        {loading ? <Spinner size="sm" tone="muted" /> : null}
+    <>
+      <div
+        key={itemCount}
+        ref={setEl}
+        className={firstLoad ? 'flex justify-center py-4' : 'h-px'}
+        data-testid={testId}
+        aria-busy={loading}
+      >
+        {firstLoad && <Spinner size="sm" tone="muted" />}
       </div>
-    </div>
+      <LoadingMoreBar
+        loading={loadingMore && !firstLoad}
+        testId={`${testId}-bar`}
+        padded={padded}
+      />
+    </>
   );
 }

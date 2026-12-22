@@ -187,6 +187,8 @@ interface UseCommitGraphLogOptions {
 /** Whether a page is being fetched or the last one failed, and the request's guards. */
 function useGraphLogRequestState() {
   const [logLoading, setLogLoading] = useState(false);
+  /** The request in flight, or the last one, adds a page (not a first load or a refresh). */
+  const [logAppending, setLogAppending] = useState(false);
   const [logErrorMessage, setLogErrorMessage] = useState<string | null>(null);
   const loadingRef = useRef(false);
   const loadedRef = useRef(false);
@@ -203,6 +205,8 @@ function useGraphLogRequestState() {
     resetRequest,
     logLoading,
     setLogLoading,
+    logAppending,
+    setLogAppending,
     logErrorMessage,
     setLogErrorMessage,
     loadingRef,
@@ -408,6 +412,8 @@ export function useCommitGraphLog({
     entries,
     logLoading,
     setLogLoading,
+    logAppending,
+    setLogAppending,
     logErrorMessage,
     setLogErrorMessage,
     hasMore,
@@ -442,6 +448,7 @@ export function useCommitGraphLog({
       if (!hasGitContext || loadingRef.current) return null;
       loadingRef.current = true;
       setLogLoading(true);
+      setLogAppending(append);
       if (!append) setLogErrorMessage(null);
       const started = performance.now();
       const signal = abortRef.current?.signal;
@@ -486,6 +493,7 @@ export function useCommitGraphLog({
       loadingRef,
       abortRef,
       setLogLoading,
+      setLogAppending,
       setLogErrorMessage,
     ],
   );
@@ -549,6 +557,8 @@ export function useCommitGraphLog({
   return {
     entries,
     logLoading,
+    /** The next page is loading. */
+    loadingMore: logLoading && logAppending,
     logErrorMessage,
     hasMore,
     branchScope,

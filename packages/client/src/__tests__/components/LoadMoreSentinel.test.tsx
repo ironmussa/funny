@@ -55,13 +55,41 @@ describe('LoadMoreSentinel', () => {
     expect(onLoadMore).toHaveBeenCalledTimes(1);
   });
 
-  test('does not load while a page is loading, and shows a spinner', () => {
+  test('does not load while a page is loading, and shows the bar', () => {
     const onLoadMore = vi.fn();
     render(<LoadMoreSentinel hasMore loading onLoadMore={onLoadMore} itemCount={10} testId="s" />);
 
     scrollIntoView();
     expect(onLoadMore).not.toHaveBeenCalled();
     expect(screen.getByTestId('s')).toHaveAttribute('aria-busy', 'true');
+    expect(screen.getByRole('progressbar')).toBeInTheDocument();
+    expect(screen.queryByRole('status')).toBeNull();
+  });
+
+  test('the first load, with no rows yet, shows a spinner and no bar', () => {
+    render(<LoadMoreSentinel hasMore loading onLoadMore={vi.fn()} itemCount={0} testId="s" />);
+
+    expect(screen.getByRole('status')).toBeInTheDocument();
+    expect(screen.queryByRole('progressbar')).toBeNull();
+  });
+
+  test('a refresh of the rows shown shows no bar, and asks for no page', () => {
+    const onLoadMore = vi.fn();
+    render(
+      <LoadMoreSentinel
+        hasMore
+        loading
+        loadingMore={false}
+        onLoadMore={onLoadMore}
+        itemCount={10}
+        testId="s"
+      />,
+    );
+
+    scrollIntoView();
+    expect(onLoadMore).not.toHaveBeenCalled();
+    expect(screen.queryByRole('progressbar')).toBeNull();
+    expect(screen.queryByRole('status')).toBeNull();
   });
 
   test('observes again after a page finishes loading', () => {

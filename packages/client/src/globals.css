@@ -240,6 +240,7 @@
   --animate-scale-in: scale-in 150ms ease-out;
   --animate-slide-in-right: slide-in-right 200ms ease-out;
   --animate-slide-down: slide-down 150ms ease-out;
+  --animate-loading-bar: loading-bar 1.4s ease-in-out infinite;
   --animate-mic-wave: mic-wave 1.5s ease-out infinite;
   --animate-mic-wave-delayed: mic-wave 1.5s ease-out 0.4s infinite;
 
@@ -297,6 +298,15 @@
     }
     to {
       opacity: 0;
+    }
+  }
+  @keyframes loading-bar {
+    /* The segment is 40% of the track: from just before its start to just past its end. */
+    from {
+      transform: translateX(-100%);
+    }
+    to {
+      transform: translateX(250%);
     }
   }
   @keyframes mic-wave {

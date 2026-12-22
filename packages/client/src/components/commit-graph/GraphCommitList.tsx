@@ -1,6 +1,5 @@
 import type { VirtualItem } from '@tanstack/react-virtual';
 import { memo, useMemo } from 'react';
-import { useTranslation } from 'react-i18next';
 
 import type { GraphEntry } from '@/components/commit-graph/graph-entry';
 import {
@@ -14,7 +13,6 @@ import {
 } from '@/components/commit-graph/RebaseCopyLinksOverlay';
 import { sameStatsForBranches } from '@/components/commit-graph/use-branch-uncommitted-stats';
 import type { GraphView } from '@/components/commit-graph/use-graph-view';
-import { LoadingState } from '@/components/ui/loading-state';
 import type { BranchUncommittedStatsDTO, GitRebaseReflogEventDTO } from '@/lib/api/git';
 import { syncRunCounts } from '@/lib/git-sync-runs';
 
@@ -98,13 +96,12 @@ export type GraphCommitListView = Pick<
   | 'inferredUnpulled'
 >;
 
-/** The virtualized commit rows, the rebase-copy links over them and the load-more sentinel. */
+/** The virtualized commit rows and the rebase-copy links over them. */
 export function GraphCommitList({
   totalSize,
   virtualItems,
   view,
   rowProps,
-  baseRowH,
   rowHeightFor,
   selectedHash,
   onSelectHash,
@@ -120,7 +117,6 @@ export function GraphCommitList({
   virtualItems: VirtualItem[];
   view: GraphCommitListView;
   rowProps: GraphCommitRowSharedProps;
-  baseRowH: number;
   rowHeightFor: (entry: GraphEntry) => number;
   selectedHash: string | null;
   onSelectHash: (hash: string | null) => void;
@@ -132,7 +128,6 @@ export function GraphCommitList({
   /** Uncommitted lines of each checked-out branch, beside its chip. */
   branchUncommittedStats?: ReadonlyMap<string, BranchUncommittedStatsDTO>;
 }) {
-  const { t } = useTranslation();
   const { displayEntries, layout } = view;
   // Each run of unpushed / unpulled commits shows its size once, on its newest commit.
   const unpushedCounts = useMemo(
@@ -159,25 +154,6 @@ export function GraphCommitList({
         rowHeightFor={rowHeightFor}
       />
       {virtualItems.map((virtualRow) => {
-        if (virtualRow.index >= displayEntries.length) {
-          return (
-            <div
-              key="__sentinel__"
-              style={{
-                '--graph-sentinel-height': `${baseRowH}px`,
-                '--graph-sentinel-top': `${virtualRow.start}px`,
-              }}
-              className="absolute top-0 left-0 flex h-[var(--graph-sentinel-height)] w-full [transform:translateY(var(--graph-sentinel-top))] items-center justify-center"
-            >
-              <LoadingState
-                fill={false}
-                layout="inline"
-                testId="graph-loading-more"
-                label={t('history.loadingMore', 'Loading more…')}
-              />
-            </div>
-          );
-        }
         const entry = displayEntries[virtualRow.index];
         return (
           <GraphCommitListRow

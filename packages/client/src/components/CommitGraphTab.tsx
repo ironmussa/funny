@@ -30,6 +30,7 @@ import { useScrollToThreadBranch } from '@/components/commit-graph/use-scroll-to
 import { useBranchCheckouts } from '@/components/commit-graph/use-worktree-branches';
 import { BranchUncommittedDialog } from '@/components/commit-history/BranchUncommittedDialog';
 import { CommitDetailDialog } from '@/components/commit-history/CommitDetailDialog';
+import { LoadingMoreBar } from '@/components/LoadingMoreBar';
 import {
   TabSearchRow,
   TabToolbarRefresh,
@@ -214,6 +215,7 @@ export const CommitGraphTab = memo(function CommitGraphTab({ visible }: CommitGr
   const {
     entries,
     logLoading,
+    loadingMore,
     logErrorMessage,
     hasMore,
     branchScope,
@@ -281,10 +283,8 @@ export const CommitGraphTab = memo(function CommitGraphTab({ visible }: CommitGr
   const { scrollRef, virtualizer, virtualItems, totalSize } = useGraphVirtualizer({
     displayEntries,
     loadedCount: entries.length,
-    // The infinite-scroll sentinel only applies to the full (unfiltered) list;
-    // while filtering we page eagerly in the background instead (see useCommitGraphLog).
-    showSentinel: !isFiltering && hasMore,
-    baseRowH: GRAPH_BASE_ROW_H,
+    // A filter pages eagerly in the background instead (see useCommitGraphLog).
+    pageOnScroll: !isFiltering && hasMore,
     refsRowH: GRAPH_REFS_ROW_H,
     rowHeightFor: graphRowHeight,
     loadMore,
@@ -421,7 +421,6 @@ export const CommitGraphTab = memo(function CommitGraphTab({ visible }: CommitGr
             virtualItems={virtualItems}
             view={view}
             rowProps={rowProps}
-            baseRowH={GRAPH_BASE_ROW_H}
             rowHeightFor={graphRowHeight}
             selectedHash={selectedHash}
             onSelectHash={setSelectedHash}
@@ -433,6 +432,7 @@ export const CommitGraphTab = memo(function CommitGraphTab({ visible }: CommitGr
             branchUncommittedStats={branchUncommittedStats}
           />
         )}
+        <LoadingMoreBar loading={loadingMore} testId="graph-loading-more" />
       </div>
 
       {isFiltering && hasMore && !logErrorMessage && (

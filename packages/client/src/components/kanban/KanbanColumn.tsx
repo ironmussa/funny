@@ -147,7 +147,7 @@ export const KanbanColumn = memo(function KanbanColumn({
           itemCount={visibleThreads.length}
           onLoadMore={showNextPage}
           testId={`kanban-load-more-${stage}`}
-          className="py-0"
+          padded
         />
       </>
     </KanbanColumnSurface>

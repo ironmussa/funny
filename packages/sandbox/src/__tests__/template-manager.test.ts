@@ -160,7 +160,7 @@ describe('runner install script', () => {
     );
     expect(command).toContain(SANDBOX_ENV_FILE);
     expect(command).toContain('RUNNER_PROVISION_TOKEN=rprov_Ab-9_x');
-    expect(command).toContain('systemctl restart funny-runner.service');
+    expect(command).toContain('funny-runner-control restart');
     expect(startRunnerCommand({ TEAM_SERVER_URL: 'x"; rm -rf /' }).isErr()).toBe(true);
     expect(startRunnerCommand({ 'bad-key': 'v' }).isErr()).toBe(true);
   });
@@ -204,7 +204,7 @@ describe('starting the runner with its env file', () => {
     expect(content).toContain('RUNNER_PROVISION_TOKEN=rprov_Ab-9_x');
     expect(command).toContain(`'${staged}'`);
     expect(command).toContain(SANDBOX_ENV_FILE);
-    expect(command).toContain('systemctl restart funny-runner.service');
+    expect(command).toContain('funny-runner-control restart');
     expect(Bun.spawnSync(['bash', '-n'], { stdin: Buffer.from(command) }).exitCode).toBe(0);
   });
 });

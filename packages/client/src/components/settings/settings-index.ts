@@ -479,7 +479,7 @@ const ENTRIES = [
     description: 'settings.projectFactorySandboxDesc',
     descriptionDefault:
       'Your issue factory runs its threads in this sandbox. Off, it runs them in worktrees. Your own new threads follow the default thread mode.',
-    keywords: ['issue factory', 'instabox', 'isolation', 'fábrica'],
+    keywords: ['issue factory', 'instabox', 'railway', 'isolation', 'fábrica'],
   },
   {
     id: 'project-general.default-template',
@@ -785,7 +785,7 @@ export const SETTINGS_PAGE_KEYWORDS: Record<
     email: ['smtp', 'mail', 'correo', 'resend'],
     users: ['accounts', 'password', 'usuarios'],
     runners: ['runner', 'machine', 'máquina'],
-    sandboxes: ['sandbox', 'boat', 'instabox'],
+    sandboxes: ['sandbox', 'boat', 'instabox', 'railway'],
     'agent-templates': ['deep agent', 'template', 'plantillas'],
     extensions: ['plugins', 'extensiones'],
     system: ['gitoxide', 'native', 'build'],

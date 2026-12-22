@@ -103,7 +103,8 @@ function setup(
   const checkouts: Setup['checkouts'] = [];
   const activities: Setup['activities'] = [];
   // The runner "connects" once the start command ran in the sandbox.
-  const started = () => provider.commands.some((c) => c.command.includes('systemctl restart'));
+  const started = () =>
+    provider.commands.some((c) => c.command.includes('funny-runner-control restart'));
   const service = createThreadSandboxService({
     connections: {
       providerFor: (userId, id) =>
@@ -506,7 +507,8 @@ describe('step ordering and cancellation', () => {
       },
     };
     const store = memoryStore();
-    const started = () => fake.commands.some((c) => c.command.includes('systemctl restart'));
+    const started = () =>
+      fake.commands.some((c) => c.command.includes('funny-runner-control restart'));
     const service = createThreadSandboxService({
       connections: { providerFor: (_u, id) => okAsync({ connectionId: id, provider }) },
       templates: createRunnerTemplateManager(build),
@@ -541,7 +543,9 @@ describe('step ordering and cancellation', () => {
     const result = await service.provision({ ...input, signal: controller.signal });
     expect(result.isErr() && result.error.kind).toBe('cancelled');
     expect(fake.sandboxes.size).toBe(0);
-    expect(fake.commands.some((c) => c.command.includes('systemctl restart'))).toBe(false);
+    expect(fake.commands.some((c) => c.command.includes('funny-runner-control restart'))).toBe(
+      false,
+    );
   });
 });
 

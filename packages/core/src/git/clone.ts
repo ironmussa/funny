@@ -129,7 +129,8 @@ export function cloneRepository(
     removingFailedClone(destination, () =>
       gitNetwork(['clone', '--progress', url, destination], {
         cwd: dirname(destination),
-        env: cloneAuthEnv(url, githubToken),
+        // Callers read git's errors, so they must not depend on the machine's language.
+        env: { ...cloneAuthEnv(url, githubToken), LC_ALL: 'C' },
         timeout,
         awaitEndOnCancel: true,
         signal: signal ? AbortSignal.any([signal, stall.signal]) : stall.signal,

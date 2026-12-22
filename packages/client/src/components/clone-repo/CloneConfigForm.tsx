@@ -13,6 +13,44 @@ export interface CloneDestinationRefusal {
   outsideHome: boolean;
 }
 
+interface DestinationRefusalNoticeProps {
+  refusal: CloneDestinationRefusal;
+  allowing: boolean;
+  onAllow?: () => void;
+}
+
+/** Says why the destination was refused, and offers to allow one outside $HOME. */
+function DestinationRefusalNotice({ refusal, allowing, onAllow }: DestinationRefusalNoticeProps) {
+  const { t } = useTranslation();
+  return (
+    <div
+      className="border-border bg-status-warning/10 mt-2 flex items-start gap-2 rounded-md border px-3 py-2 text-xs"
+      data-testid="clone-config-refusal"
+      role="alert"
+    >
+      <TriangleAlert className="icon-sm text-status-warning mt-0.5 shrink-0" />
+      <div className="min-w-0 flex-1">
+        <p className="text-foreground break-all">{refusal.message}</p>
+        {refusal.outsideHome && (
+          <p className="text-muted-foreground mt-0.5">{t('folderPicker.outsideHomeHint')}</p>
+        )}
+      </div>
+      {refusal.outsideHome && onAllow && (
+        <Button
+          size="xs"
+          variant="outline"
+          className="h-6 shrink-0"
+          onClick={onAllow}
+          disabled={allowing}
+          data-testid="clone-config-allow-location"
+        >
+          {t('folderPicker.allowLocation')}
+        </Button>
+      )}
+    </div>
+  );
+}
+
 interface CloneConfigFormProps {
   selectedRepo: GitHubRepo;
   projectName: string;
@@ -24,6 +62,8 @@ interface CloneConfigFormProps {
   onAllowLocation?: () => void;
   folderPickerOpen: boolean;
   onFolderPickerOpenChange: (open: boolean) => void;
+  /** Names where Back goes. */
+  backLabel: string;
   onBack: () => void;
   onClone: () => void;
 }
@@ -40,6 +80,7 @@ export function CloneConfigForm({
   onAllowLocation,
   folderPickerOpen,
   onFolderPickerOpenChange,
+  backLabel,
   onBack,
   onClone,
 }: CloneConfigFormProps) {
@@ -48,7 +89,7 @@ export function CloneConfigForm({
     <div className="space-y-4">
       <Button variant="muted" size="sm" className="-ml-2" onClick={onBack}>
         <ArrowLeft className="icon-sm mr-1" />
-        {t('github.repos.title')}
+        {backLabel}
       </Button>
 
       {/* Selected repo */}
@@ -58,7 +99,7 @@ export function CloneConfigForm({
           {selectedRepo.private && <Lock className="icon-xs text-status-pending" />}
         </div>
         {selectedRepo.description && (
-          <p className="text-muted-foreground text-xs">{selectedRepo.description}</p>
+          <p className="text-muted-foreground text-xs break-words">{selectedRepo.description}</p>
         )}
       </div>
 
@@ -99,31 +140,11 @@ export function CloneConfigForm({
           </Button>
         </div>
         {destinationRefusal && (
-          <div
-            className="border-border bg-status-warning/10 mt-2 flex items-start gap-2 rounded-md border px-3 py-2 text-xs"
-            data-testid="clone-config-refusal"
-            role="alert"
-          >
-            <TriangleAlert className="icon-sm text-status-warning mt-0.5 shrink-0" />
-            <div className="min-w-0 flex-1">
-              <p className="text-foreground break-all">{destinationRefusal.message}</p>
-              {destinationRefusal.outsideHome && (
-                <p className="text-muted-foreground mt-0.5">{t('folderPicker.outsideHomeHint')}</p>
-              )}
-            </div>
-            {destinationRefusal.outsideHome && onAllowLocation && (
-              <Button
-                size="xs"
-                variant="outline"
-                className="h-6 shrink-0"
-                onClick={onAllowLocation}
-                disabled={allowingLocation}
-                data-testid="clone-config-allow-location"
-              >
-                {t('folderPicker.allowLocation')}
-              </Button>
-            )}
-          </div>
+          <DestinationRefusalNotice
+            refusal={destinationRefusal}
+            allowing={allowingLocation}
+            onAllow={onAllowLocation}
+          />
         )}
       </div>
 

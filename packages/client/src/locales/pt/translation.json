@@ -2042,7 +2042,7 @@
     },
     "repos": {
       "title": "Seus Repositórios",
-      "searchPlaceholder": "Buscar repositórios...",
+      "searchPlaceholder": "Busque nos seus repositórios ou cole uma URL...",
       "noRepos": "Nenhum repositório encontrado",
       "loadMore": "Carregar mais"
     },
@@ -2053,7 +2053,15 @@
       "cloneAndCreate": "Clonar e Criar Projeto",
       "cloning": "Clonando {{repo}}...",
       "success": "Repositório clonado e projeto criado!",
-      "failed": "Falha ao clonar: {{error}}"
+      "failed": "Falha ao clonar: {{error}}",
+      "noAccess": "O repositório não existe ou você não tem acesso a ele."
+    },
+    "cloneUrl": {
+      "action": "Clonar com uma URL",
+      "label": "URL do repositório",
+      "cloneRepo": "Clonar {{repo}}",
+      "publicHint": "Repositórios públicos não precisam de conexão com o GitHub.",
+      "formats": "Para clonar qualquer outro repositório, digite owner/repo ou uma URL do GitHub, GitLab, Bitbucket ou Azure DevOps."
     }
   },
   "todoPanel": {

@@ -269,3 +269,81 @@ test('shows the backend error if allowing an outside-home location is refused', 
   });
   expect(screen.queryByTestId('clone-config-allow-location')).toBeNull();
 });
+
+/** Regression: only repositories of the user and their organizations could be cloned. */
+test('a pasted URL offers a repository outside the list, and Enter picks it', async () => {
+  render(
+    <MemoryRouter>
+      <CloneRepoView />
+    </MemoryRouter>,
+  );
+  await screen.findByTestId(`clone-repo-item-${REPO.id}`);
+  const input = screen.getByTestId('clone-repo-search-input');
+  fireEvent.change(input, { target: { value: 'https://github.com/facebook/react/tree/main' } });
+  expect(screen.getByTestId('clone-repo-url-item').textContent).toContain(
+    'https://github.com/facebook/react.git',
+  );
+
+  expect(screen.getByTestId('clone-repo-search-count').textContent).toBe('2');
+
+  // An Enter that confirms an input method's text picks nothing.
+  fireEvent.keyDown(input, { key: 'Enter', isComposing: true });
+  expect(screen.queryByTestId('clone-config-project-name')).toBeNull();
+
+  fireEvent.keyDown(input, { key: 'Enter' });
+  expect((await screen.findByTestId<HTMLInputElement>('clone-config-project-name')).value).toBe(
+    'react',
+  );
+  fireEvent.change(screen.getByTestId('clone-config-destination'), {
+    target: { value: '/home/me/code' },
+  });
+  fireEvent.click(screen.getByTestId('clone-config-submit'));
+  await waitFor(() => expect(mocks.api.cloneRepo).toHaveBeenCalledTimes(1));
+  expect(mocks.api.cloneRepo.mock.calls[0][0]).toBe('https://github.com/facebook/react.git');
+});
+
+test('a repository already in the list is not offered twice', async () => {
+  render(
+    <MemoryRouter>
+      <CloneRepoView />
+    </MemoryRouter>,
+  );
+  await screen.findByTestId(`clone-repo-item-${REPO.id}`);
+  fireEvent.change(screen.getByTestId('clone-repo-search-input'), {
+    target: { value: 'acme/widget' },
+  });
+  expect(screen.queryByTestId('clone-repo-url-item')).toBeNull();
+});
+
+test('clones by URL without a GitHub connection, and Back returns to the URL', async () => {
+  mocks.api.githubStatus.mockResolvedValue(ok({ connected: false }));
+  render(
+    <MemoryRouter>
+      <CloneRepoView />
+    </MemoryRouter>,
+  );
+  fireEvent.click(await screen.findByTestId('clone-repo-use-url'));
+  const input = screen.getByTestId('clone-url-input');
+  const next = screen.getByTestId<HTMLButtonElement>('clone-url-continue');
+  fireEvent.change(input, { target: { value: 'not a repo' } });
+  expect(next.disabled).toBe(true);
+  fireEvent.change(input, { target: { value: 'facebook/react' } });
+  fireEvent.click(next);
+  expect(await screen.findByText('facebook/react')).toBeTruthy();
+
+  fireEvent.click(screen.getByTestId('clone-config-cancel'));
+  expect(await screen.findByTestId('clone-url-input')).toBeTruthy();
+  expect(mocks.api.githubRepos).not.toHaveBeenCalled();
+});
+
+test('says a clone git cannot reach may be missing or closed to the user', async () => {
+  mocks.api.cloneRepo.mockResolvedValue(ok({ cloneId: 'ignored' }));
+  const cloneId = await startClone();
+  progress({
+    cloneId,
+    phase: 'Clone failed',
+    status: 'failed',
+    error: 'remote: Repository not found.',
+  });
+  await waitFor(() => expect(mocks.toastFailure).toHaveBeenCalledWith('github.clone.noAccess'));
+});

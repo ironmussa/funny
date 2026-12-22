@@ -4,6 +4,7 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import { useResettableState } from '@/hooks/use-resettable-state';
 import { api } from '@/lib/api';
 import { createClientLogger } from '@/lib/client-logger';
+import { repoSearchQuery } from '@/lib/clone-source';
 import { withCleanup } from '@/lib/while-pending';
 
 import type { ViewState } from './clone-view-state';
@@ -51,11 +52,13 @@ type RepoListState = ReturnType<typeof useRepoListState>;
 
 /**
  * Loads the repo browser's results: debounced server-side search, infinite
- * scroll, and keyboard navigation of the list. `onSelect` picks a repository.
+ * scroll, and keyboard navigation of the list. `urlRepo` is the repository the
+ * search text names, shown first. `onSelect` picks a repository.
  */
 export function useRepoFeed(
   view: ViewState,
   state: RepoListState,
+  urlRepo: GitHubRepo | null,
   onSelect: (repo: GitHubRepo) => void,
 ) {
   const {
@@ -84,14 +87,18 @@ export function useRepoFeed(
     async (pageNum: number, searchQuery: string, append: boolean) => {
       const fetchId = ++fetchIdRef.current;
       loadingRef.current = true;
-      log.debug('github repo search', { page: pageNum, query: searchQuery, append });
+      log.debug('github repo search', {
+        page: pageNum,
+        query: repoSearchQuery(searchQuery),
+        append,
+      });
       return withCleanup(
         async () => {
           const result = await api.githubRepos({
             page: pageNum,
             per_page: 30,
             sort: 'updated',
-            search: searchQuery || undefined,
+            search: repoSearchQuery(searchQuery) || undefined,
           });
           if (fetchId !== fetchIdRef.current) return;
           if (result.isOk()) {
@@ -121,17 +128,19 @@ export function useRepoFeed(
     };
   }, [search, debounceRef, setDebouncedSearch]);
 
-  // Keyboard navigation for repo list
+  // Keyboard navigation for repo list. Enter right after pasting a URL picks it.
+  const entries = urlRepo ? [urlRepo, ...repos] : repos;
+  const chosen = entries[highlightedIndex] ?? urlRepo;
   const handleSearchKeyDown = (e: React.KeyboardEvent) => {
     if (e.key === 'ArrowDown') {
       e.preventDefault();
-      setHighlightedIndex((prev) => Math.min(prev + 1, repos.length - 1));
+      setHighlightedIndex((prev) => Math.min(prev + 1, entries.length - 1));
     } else if (e.key === 'ArrowUp') {
       e.preventDefault();
       setHighlightedIndex((prev) => Math.max(prev - 1, 0));
-    } else if (e.key === 'Enter' && highlightedIndex >= 0 && highlightedIndex < repos.length) {
+    } else if (e.key === 'Enter' && !e.nativeEvent.isComposing && chosen) {
       e.preventDefault();
-      onSelect(repos[highlightedIndex]);
+      onSelect(chosen);
     }
   };
 

@@ -391,6 +391,16 @@ describe("the sentinel's answer", () => {
     expect(notices).toHaveLength(2);
   });
 
+  // Security audit: a candidate of another repository matched by its number alone.
+  test("another repository's merge of the same number is never reverted here", async () => {
+    const { reverts, result } = await answered(
+      json({ decision: 'revert', culprit: 113, reason: 'It removed the helper.' }),
+      { merges: [{ ...merge(13), prUrl: 'https://github.com/o/r-2/pull/113' }] },
+    );
+    expect(reverts).toEqual([]);
+    expect(result.decision).toBe('escalate');
+  });
+
   test('a merge that is not one of the factory candidates is never reverted', async () => {
     const { reverts, result } = await answered(
       json({ decision: 'revert', culprit: 4242, reason: 'Trust me.' }),

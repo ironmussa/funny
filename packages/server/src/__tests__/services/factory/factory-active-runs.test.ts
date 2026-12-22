@@ -77,6 +77,37 @@ describe('activeForOwner', () => {
   });
 });
 
+// Security audit: `_` in a repository's name matched any character.
+test('mergedSince lists the merges of exactly that repository', async () => {
+  testDb = createTestDb();
+  const { setConnection } = await import('../../../db/index.js');
+  setConnection({
+    db: testDb.db,
+    schema: testDb.schema,
+    sqlite: testDb.sqlite,
+    mode: 'sqlite',
+    close: async () => testDb.sqlite.close(),
+  });
+  seedProject(testDb.db, { id: 'p1', userId: 'alice' });
+  const factoryId = await factoryFor('alice', 'p1');
+  const runs = createFactoryRunsRepository();
+  const at = new Date(NOW).toISOString();
+  for (const [issueNumber, repo] of [
+    [1, 'Acme/my_repo'],
+    [2, 'acme/my-repo'],
+    [3, 'acme/my_repo2'],
+  ] as const) {
+    const run = (await runs.start({ factoryId, issueNumber }))._unsafeUnwrap();
+    testDb.db
+      .update(factoryRuns)
+      .set({ state: 'merged', completedAt: at, prUrl: `https://github.com/${repo}/pull/9` })
+      .where(eq(factoryRuns.id, run.id))
+      .run();
+  }
+  const merged = (await runs.mergedSince('acme/my_repo', at))._unsafeUnwrap();
+  expect(merged.map((run) => run.issueNumber)).toEqual([1]);
+});
+
 describe('listOpen', () => {
   beforeEach(async () => {
     testDb = createTestDb();

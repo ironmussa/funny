@@ -244,13 +244,30 @@ const MERGE_LANE_GROUP = `${MERGE_LANE_PREFIX}{{inputs.repo}}:{{inputs.base_bran
 export const isMergeLane = (group: string) => group.startsWith(MERGE_LANE_PREFIX);
 
 /**
+ * A step that is not a `merge`, with the group its author declared put under
+ * its repository: leases are keyed by the group's text alone, across every
+ * factory of the server, so a literal group could name the merge lane (or any
+ * group) of another repository and hold it. The group is prefixed whatever it
+ * says, since a template can render to any text. The stage form
+ * (`<step>:<factory id>`) is kept: the stage limits look it up, and a step id
+ * cannot name a merge lane.
+ */
+function withOwnRepositoryGroup(node: FlowNode): FlowNode {
+  const own = node.concurrency;
+  if (!own) return node;
+  const stageForms = [`${node.id}:{{factory_id}}`, `${node.id}:{{inputs.factory_id}}`];
+  if (stageForms.includes(own.group)) return node;
+  return { ...node, concurrency: { ...own, group: `flow:{{inputs.repo}}:${own.group}` } };
+}
+
+/**
  * The flow with every `merge` node in the merge lane, whatever group or limit
  * it declares (or none): a repository flow cannot merge two pull requests of
  * one repository at once. A batch policy the node declares is kept.
  */
 function withMergeLane(workflow: ParsedWorkflow, batch?: FactoryBatchSettings): ParsedWorkflow {
   const nodes = workflow.nodes.map((node) => {
-    if (!node.merge) return node;
+    if (!node.merge) return withOwnRepositoryGroup(node);
     const concurrency: NonNullable<FlowNode['concurrency']> = { group: MERGE_LANE_GROUP, limit: 1 };
     // The factory's batch setting decides (size 1: one at a time); without
     // one (a flow read for Validate flow), the flow's own batch, if any.

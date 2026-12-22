@@ -359,7 +359,11 @@ export function createFactorySentinel(deps: SentinelDeps, factory: SentinelFacto
 
   /** The candidate a `revert` answer names, when it is one of them. */
   const candidateOf = (incident: FactoryIncidentRecord, culprit: number) =>
-    incident.candidates.find((candidate) => prNumberOf(candidate.prUrl) === culprit);
+    incident.candidates.find(
+      (candidate) =>
+        candidate.prUrl.toLowerCase() ===
+        `https://github.com/${incident.repo.toLowerCase()}/pull/${culprit}`,
+    );
 
   /** Act on the sentinel's answer: open the revert it names, or tell the enablers. */
   async function conclude(

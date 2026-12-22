@@ -886,6 +886,8 @@ export const verifyFlowSetupSchema = z.object({
 
 export const commitFlowSetupSchema = z.object({
   defaultBranch: factoryBranchSchema,
+  /** The default branch's commit the setup started from. */
+  baseSha: factoryCommitSchema,
   files: z
     .array(
       z.object({
@@ -900,13 +902,12 @@ export const commitFlowSetupSchema = z.object({
   remote: factoryBranchSchema.optional(),
 });
 
-export const openFlowSetupPRSchema = z.object({
+/** The pull request carries the confirmed files too: its commit is built from them. */
+export const openFlowSetupPRSchema = commitFlowSetupSchema.extend({
   setupBranch: factoryBranchSchema.optional(),
-  defaultBranch: factoryBranchSchema,
   title: z.string().min(1).max(300),
   body: z.string().max(65_000),
   githubToken: z.string().min(1).max(500).optional(),
-  remote: factoryBranchSchema.optional(),
 });
 
 // Answers of the setup routes, read by the server's runner client

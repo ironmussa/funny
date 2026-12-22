@@ -211,13 +211,10 @@ factoryFlowSetupRoutes.post('/:id/factory-flow-setup/pull-request', (c) =>
     const githubToken =
       body.githubToken ?? (await resolveGithubToken(c.get('userId')))?.token ?? undefined;
     const result = await pushSetupBranchAndOpenPR({
+      ...body,
       worktreePath,
       setupBranch,
-      defaultBranch: body.defaultBranch,
-      title: body.title,
-      body: body.body,
       githubToken,
-      remote: body.remote,
     });
     return c.json(result satisfies z.input<typeof openFlowSetupPRAnswerSchema>, 200);
   }),

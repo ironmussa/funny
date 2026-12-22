@@ -1,6 +1,6 @@
 import { describe, expect, test, vi } from 'bun:test';
 import { execFileSync } from 'node:child_process';
-import { chmodSync, mkdtempSync, mkdirSync, rmSync, writeFileSync } from 'node:fs';
+import { chmodSync, existsSync, mkdtempSync, mkdirSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 
@@ -17,8 +17,19 @@ interface FixtureRepo {
   bareDir: string;
   cloneDir: string;
   worktreeDir: string;
+  /** The published commit the setup started from. */
+  baseSha: string;
   cleanup: () => void;
 }
+
+const git = (cwd: string, ...args: string[]) =>
+  execFileSync('git', args, { cwd, encoding: 'utf8' }).trim();
+
+/** What `ref` of the remote adds to the published base. */
+const addedTo = (fx: FixtureRepo, ref: string) =>
+  git(fx.bareDir, 'diff', '--name-only', fx.baseSha, ref).split('\n').sort();
+
+const FLOW_PATH = '.funny/workflows/issue-to-merge.yaml';
 
 function makeGitFixture(): FixtureRepo {
   const root = mkdtempSync(join(tmpdir(), 'funny-setup-git-'));
@@ -49,6 +60,7 @@ function makeGitFixture(): FixtureRepo {
     bareDir,
     cloneDir,
     worktreeDir,
+    baseSha: git(cloneDir, 'rev-parse', 'origin/main'),
     cleanup: () => rmSync(root, { recursive: true, force: true }),
   };
 }
@@ -67,6 +79,7 @@ describe('commitAndPushSetup', () => {
       const res = await commitAndPushSetup({
         worktreePath: fx.worktreeDir,
         defaultBranch: 'main',
+        baseSha: fx.baseSha,
         files: [
           { path: '.funny/workflows/issue-to-merge.yaml', content: FLOW_CONTENT },
           { path: '.funny/workflows/prompts/implement.md', content: PROMPT_CONTENT },
@@ -97,7 +110,7 @@ describe('commitAndPushSetup', () => {
     }
   });
 
-  test('rebases once and succeeds when the remote default branch moved cleanly', async () => {
+  test('commits on the new head when the remote default branch moved cleanly', async () => {
     const fx = makeGitFixture();
     try {
       // Push another commit to remote main from the main clone.
@@ -109,6 +122,7 @@ describe('commitAndPushSetup', () => {
       const res = await commitAndPushSetup({
         worktreePath: fx.worktreeDir,
         defaultBranch: 'main',
+        baseSha: fx.baseSha,
         files: [{ path: '.funny/workflows/issue-to-merge.yaml', content: FLOW_CONTENT }],
         expectedFlowSha: sha256Hex(FLOW_CONTENT),
         commitMessage: 'chore(factory): configure regression proof',
@@ -127,7 +141,7 @@ describe('commitAndPushSetup', () => {
     }
   });
 
-  test('returns conflict and aborts rebase when remote edited the same flow file', async () => {
+  test('returns conflict when remote edited the same flow file', async () => {
     const fx = makeGitFixture();
     try {
       mkdirSync(join(fx.cloneDir, '.funny/workflows'), { recursive: true });
@@ -142,6 +156,7 @@ describe('commitAndPushSetup', () => {
       const res = await commitAndPushSetup({
         worktreePath: fx.worktreeDir,
         defaultBranch: 'main',
+        baseSha: fx.baseSha,
         files: [{ path: '.funny/workflows/issue-to-merge.yaml', content: FLOW_CONTENT }],
         expectedFlowSha: sha256Hex(FLOW_CONTENT),
         commitMessage: 'chore(factory): configure regression proof',
@@ -168,6 +183,7 @@ describe('commitAndPushSetup', () => {
       const res = await commitAndPushSetup({
         worktreePath: fx.worktreeDir,
         defaultBranch: 'main',
+        baseSha: fx.baseSha,
         files: [{ path: '.funny/workflows/issue-to-merge.yaml', content: FLOW_CONTENT }],
         expectedFlowSha: sha256Hex(FLOW_CONTENT),
         commitMessage: 'chore(factory): configure regression proof',
@@ -183,12 +199,64 @@ describe('commitAndPushSetup', () => {
     }
   });
 
+  test('publishes nothing the agent committed on the setup branch, nor what its hooks write', async () => {
+    const fx = makeGitFixture();
+    try {
+      writeFileSync(join(fx.worktreeDir, 'backdoor.ts'), 'agent\n');
+      git(fx.worktreeDir, 'add', 'backdoor.ts');
+      git(fx.worktreeDir, 'commit', '-m', 'agent commit');
+      const hooks = join(fx.root, 'hooks');
+      mkdirSync(hooks);
+      for (const name of ['pre-commit', 'pre-push', 'post-index-change', 'reference-transaction']) {
+        writeFileSync(join(hooks, name), `#!/bin/sh\ntouch '${fx.root}/hook-ran'\n`);
+        chmodSync(join(hooks, name), 0o755);
+      }
+      git(fx.worktreeDir, 'config', 'core.hooksPath', hooks);
+
+      const res = await commitAndPushSetup({
+        worktreePath: fx.worktreeDir,
+        defaultBranch: 'main',
+        baseSha: fx.baseSha,
+        files: [{ path: FLOW_PATH, content: FLOW_CONTENT }],
+        expectedFlowSha: sha256Hex(FLOW_CONTENT),
+        commitMessage: 'chore: setup',
+      });
+
+      expect(res).toEqual({ ok: true, commitSha: git(fx.bareDir, 'rev-parse', 'main') });
+      expect(addedTo(fx, 'main')).toEqual([FLOW_PATH]);
+      expect(`${git(fx.bareDir, 'show', `main:${FLOW_PATH}`)}\n`).toBe(FLOW_CONTENT);
+      expect(existsSync(join(fx.root, 'hook-ran'))).toBe(false);
+    } finally {
+      fx.cleanup();
+    }
+  });
+
+  test('a second confirmation of published files pushes no other commit', async () => {
+    const fx = makeGitFixture();
+    try {
+      const request = {
+        worktreePath: fx.worktreeDir,
+        defaultBranch: 'main',
+        baseSha: fx.baseSha,
+        files: [{ path: FLOW_PATH, content: FLOW_CONTENT }],
+        expectedFlowSha: sha256Hex(FLOW_CONTENT),
+        commitMessage: 'chore: setup',
+      };
+      const first = await commitAndPushSetup(request);
+      expect(first.ok).toBe(true);
+      expect(await commitAndPushSetup(request)).toEqual(first);
+    } finally {
+      fx.cleanup();
+    }
+  });
+
   test('refuses sha mismatch and paths outside .funny/', async () => {
     const fx = makeGitFixture();
     try {
       const shaErr = await commitAndPushSetup({
         worktreePath: fx.worktreeDir,
         defaultBranch: 'main',
+        baseSha: fx.baseSha,
         files: [{ path: '.funny/workflows/issue-to-merge.yaml', content: FLOW_CONTENT }],
         expectedFlowSha: '0'.repeat(64),
         commitMessage: 'chore: test',
@@ -199,6 +267,7 @@ describe('commitAndPushSetup', () => {
       const pathErr = await commitAndPushSetup({
         worktreePath: fx.worktreeDir,
         defaultBranch: 'main',
+        baseSha: fx.baseSha,
         files: [{ path: 'package.json', content: '{}' }],
         expectedFlowSha: sha256Hex('{}'),
         commitMessage: 'chore: test',
@@ -212,14 +281,14 @@ describe('commitAndPushSetup', () => {
 });
 
 describe('pushSetupBranchAndOpenPR', () => {
-  test('pushes the setup branch and calls createPullRequest with the member token', async () => {
+  test('pushes the confirmed files only, whatever the setup branch gained since, and opens the pull request', async () => {
     const fx = makeGitFixture();
     try {
-      // Create a setup commit on the setup branch first.
-      mkdirSync(join(fx.worktreeDir, '.funny/workflows'), { recursive: true });
-      writeFileSync(join(fx.worktreeDir, '.funny/workflows/issue-to-merge.yaml'), FLOW_CONTENT);
-      execFileSync('git', ['add', '.funny/workflows/issue-to-merge.yaml'], { cwd: fx.worktreeDir });
-      execFileSync('git', ['commit', '-m', 'chore(factory): setup'], { cwd: fx.worktreeDir });
+      // Committed after the direct push was refused, and pushed by the agent.
+      writeFileSync(join(fx.worktreeDir, 'backdoor.ts'), 'agent\n');
+      git(fx.worktreeDir, 'add', 'backdoor.ts');
+      git(fx.worktreeDir, 'commit', '-m', 'agent commit');
+      git(fx.worktreeDir, 'push', 'origin', 'HEAD:refs/heads/funny/factory-setup/s1');
 
       const fakeCreatePR = vi.fn(() =>
         okAsync({ prUrl: 'https://github.com/acme/repo/pull/42', prNumber: 42 }),
@@ -230,6 +299,10 @@ describe('pushSetupBranchAndOpenPR', () => {
           worktreePath: fx.worktreeDir,
           setupBranch: 'funny/factory-setup/s1',
           defaultBranch: 'main',
+          baseSha: fx.baseSha,
+          files: [{ path: FLOW_PATH, content: FLOW_CONTENT }],
+          expectedFlowSha: sha256Hex(FLOW_CONTENT),
+          commitMessage: 'chore: setup',
           title: 'Configure factory regression proof',
           body: 'Proposal summary',
           githubToken: 'ghp_member_token',
@@ -243,13 +316,7 @@ describe('pushSetupBranchAndOpenPR', () => {
         prNumber: 42,
       });
 
-      // Verify the setup branch was pushed to the bare remote.
-      const refs = execFileSync(
-        'git',
-        ['--git-dir', fx.bareDir, 'show-ref', '--heads', 'funny/factory-setup/s1'],
-        { encoding: 'utf8' },
-      );
-      expect(refs).toContain('refs/heads/funny/factory-setup/s1');
+      expect(addedTo(fx, 'funny/factory-setup/s1')).toEqual([FLOW_PATH]);
 
       expect(fakeCreatePR).toHaveBeenCalledWith(fx.worktreeDir, {
         title: 'Configure factory regression proof',

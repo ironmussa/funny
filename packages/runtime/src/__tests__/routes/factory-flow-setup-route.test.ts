@@ -180,6 +180,7 @@ describe('factoryFlowSetupRoutes', () => {
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({
         defaultBranch: 'main',
+        baseSha: 'b'.repeat(40),
         files: [{ path: '.funny/workflows/issue-to-merge.yaml', content: 'name: x' }],
         expectedFlowSha: 'a'.repeat(64),
         commitMessage: 'chore: setup',
@@ -193,6 +194,10 @@ describe('factoryFlowSetupRoutes', () => {
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({
         defaultBranch: 'main',
+        baseSha: 'b'.repeat(40),
+        files: [{ path: '.funny/workflows/issue-to-merge.yaml', content: 'name: x' }],
+        expectedFlowSha: 'a'.repeat(64),
+        commitMessage: 'chore: setup',
         title: 'Configure regression proof',
         body: 'Summary',
       }),

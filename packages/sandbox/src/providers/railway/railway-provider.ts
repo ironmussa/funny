@@ -88,8 +88,6 @@ const railwayCapabilities: SandboxCapabilities = {
 
 const railwayConfigSchema = z
   .object({
-    /** Override for tests. */
-    apiBaseUrl: z.string().url().optional(),
     /** Idle minutes before a stopped sandbox sleeps (and stops being billed). */
     sleepAfterIdleMinutes: z.number().int().min(1).max(43_200).optional(),
     /** Region of new sandboxes, e.g. `us-east4-eqdc4a`; a template's own region wins. */
@@ -147,7 +145,7 @@ export function createRailwayProvider(
   config: RailwayConfig = {},
   options: RailwayProviderOptions = {},
 ): SandboxProvider {
-  const api = createRailwayApi(projectToken, { ...options, apiBaseUrl: config.apiBaseUrl });
+  const api = createRailwayApi(projectToken, options);
   const { graphql, inEnvironment, tokenScope, listSessions, run, poll } = api;
 
   const fetchSandbox = (handle: SandboxHandle) =>

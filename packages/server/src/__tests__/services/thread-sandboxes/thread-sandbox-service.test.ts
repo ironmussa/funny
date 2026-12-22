@@ -378,7 +378,7 @@ describe('thread sandbox provisioning', () => {
       providerId: provider.id,
       sandboxId: [...provider.sandboxes.keys()][0]!,
     });
-    expect((await service.stop('t-1')).isErr()).toBe(true);
+    expect(expectOk(await service.stop('t-1'))).toBe('lost');
     expect(store.rows.get('t-1')?.state).toBe('lost');
   });
 

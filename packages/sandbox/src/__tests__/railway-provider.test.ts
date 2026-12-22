@@ -15,11 +15,12 @@ import { createRailwayApiFake, ENVIRONMENT_ID, VALID_TOKEN } from './railway-api
 const providerWith = (token = VALID_TOKEN, config: Record<string, unknown> = {}) => {
   const api = createRailwayApiFake();
   const connect = () =>
-    createRailwayProvider(
-      token,
-      { apiBaseUrl: 'https://railway.test', ...config },
-      { fetch: api.fetch, sleep: async () => {}, pollMs: 1 },
-    );
+    createRailwayProvider(token, config, {
+      apiBaseUrl: 'https://railway.test',
+      fetch: api.fetch,
+      sleep: async () => {},
+      pollMs: 1,
+    });
   return Object.assign(connect(), { api, connect });
 };
 

@@ -125,6 +125,8 @@ interface GraphqlVariables {
 }
 
 export interface RailwayProviderOptions {
+  /** Override for tests; never exposed in user-supplied connection config. */
+  apiBaseUrl?: string;
   fetch?: Fetch;
   /** Injected wait for deterministic tests. */
   sleep?: (ms: number) => PromiseLike<void>;

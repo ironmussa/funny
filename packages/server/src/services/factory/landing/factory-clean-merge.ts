@@ -56,8 +56,11 @@ async function sameAsRemade(
   return actual.map((tree) => tree === expected.value);
 }
 
-/** Whether `merged` has the files of a clean merge of `from` and `base`; no when the host cannot say. */
-async function isCleanMerge(host: CleanMergeHost, merge: MergeToCheck): Promise<boolean> {
+/** Whether `merged` has the files of a clean merge of `from` and `base`, or why the host could not say. */
+async function isCleanMerge(
+  host: CleanMergeHost,
+  merge: MergeToCheck,
+): Promise<Result<boolean, HostCallError>> {
   const branch = `${CHECK_BRANCH_PREFIX}${merge.merged}-${crypto.randomUUID().slice(0, 8)}`;
   const same = await sameAsRemade(host, merge, branch);
   const deleted = await host.deleteBranch(merge.repo, branch);
@@ -70,27 +73,36 @@ async function isCleanMerge(host: CleanMergeHost, merge: MergeToCheck): Promise<
       error: failed.error.message,
     });
   }
-  return same.unwrapOr(false);
+  return same;
 }
 
 /**
- * `isCleanMerge`, remembering the merges found clean: a commit never changes.
- * Any other answer is asked again, since the host may not have been able to say.
+ * `isCleanMerge`, remembering the merges found clean (a commit never changes)
+ * and why the last one could not be checked. Any answer but a clean merge is
+ * asked again, since the host may not have been able to say.
  */
 export function cleanMergeCheck(
   hostFor: ((owner: { userId: string; projectId: string }) => FactoryLandingHost) | undefined,
 ) {
   const clean = new Set<string>();
-  return async (
-    owner: { userId: string; projectId: string },
-    merge: MergeToCheck,
-  ): Promise<boolean> => {
-    const key = `${merge.from}..${merge.merged}`;
-    if (clean.has(key)) return true;
-    // Without a host to make the merge on, nothing says what the commit holds.
-    if (!hostFor) return false;
-    const answer = await isCleanMerge(hostFor(owner), merge);
-    if (answer) clean.add(key);
-    return answer;
+  let unchecked: string | null = null;
+  return {
+    async isClean(
+      owner: { userId: string; projectId: string },
+      merge: MergeToCheck,
+    ): Promise<boolean> {
+      unchecked = null;
+      const key = `${merge.from}..${merge.merged}`;
+      if (clean.has(key)) return true;
+      // Without a host to make the merge on, nothing says what the commit holds.
+      if (!hostFor) return false;
+      const answer = await isCleanMerge(hostFor(owner), merge);
+      if (answer.isErr()) unchecked = answer.error.message;
+      if (!answer.unwrapOr(false)) return false;
+      clean.add(key);
+      return true;
+    },
+    /** Why the last merge asked about could not be checked on the host; null when it was. */
+    unchecked: (): string | null => unchecked,
   };
 }

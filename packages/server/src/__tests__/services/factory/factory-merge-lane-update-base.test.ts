@@ -6,7 +6,7 @@
 import { describe, expect, test } from 'bun:test';
 
 import type { FactoryMergeWait } from '@funny/shared/contracts/factory-run-waits';
-import { okAsync } from 'neverthrow';
+import { errAsync, okAsync } from 'neverthrow';
 
 import { createMergeLane } from '../../../services/factory/landing/factory-merge-lane.js';
 import { cleanMergeHost } from '../../helpers/factory-landing-fake.js';
@@ -27,8 +27,11 @@ function laneOn(input: {
   movesAgain?: boolean;
   /** The tree of a commit, when it is not a clean merge's. */
   trees?: Record<string, string>;
+  /** Why the host refuses the temporary branch of the clean-merge check. */
+  branchRefused?: string;
 }) {
   const host = cleanMergeHost(input.trees);
+  const refused = input.branchRefused;
   let head = A;
   let behind = input.behind;
   let updates = 0;
@@ -56,7 +59,13 @@ function laneOn(input: {
       changedFiles: () => okAsync({ files: [], truncated: false }),
       // updateBase does not use the merge queue.
       queue: null,
-      integrationFor: host.integrationFor,
+      integrationFor: (owner) => {
+        const landing = host.integrationFor(owner);
+        if (refused) {
+          landing.setBranch = () => errAsync({ kind: 'forbidden', message: refused });
+        }
+        return landing;
+      },
     },
     pullRequest: () => ({ repo: 'o/r', number: 2, userId: 'u1', projectId: 'p1' }),
     branch: 'factory/issue-1',
@@ -105,6 +114,13 @@ describe('updateBase', () => {
     // Made again on the host from the reviewed commit and the base; nothing is left behind.
     expect(host.calls.slice(0, 2)).toEqual([`set start-${A}`, `merge ${BASE}`]);
     expect(host.branches.size).toBe(0);
+  });
+
+  test('a merge the host would not check carries nothing, and the lane says why', async () => {
+    const { lane } = laneOn({ behind: 3, branchRefused: 'Repository rule violations found.' });
+    expect(lane.uncheckedMerge()).toBeNull();
+    expect(await lane.updateBase()).toMatchObject({ kind: 'current', carried: [] });
+    expect(lane.uncheckedMerge()).toBe('Repository rule violations found.');
   });
 
   test('a head that has its base asks GitHub for no update', async () => {

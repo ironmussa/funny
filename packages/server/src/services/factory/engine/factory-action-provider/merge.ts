@@ -59,7 +59,7 @@ export function createMergeStep(
   const pullRequest = () => caps.pullRequest.ref();
   const mergeQueue = caps.coordination.queue;
   const { holds, proof, lane, ci, stacking, carryChecks } = links;
-  const { holdMerge, mergeHeld, heldOnEntry, sentBack } = holds;
+  const { holdMerge, mergeHeld, heldOnEntry, commentsHeld, sentBack } = holds;
   const { proofOfHead, checkOnGithub } = proof;
   /**
    * The head to merge once the branch has its base and its checks are green
@@ -71,7 +71,9 @@ export function createMergeStep(
     if (current.kind === 'failed') return { ok: false, error: current.error };
     if (current.kind === 'sent-back') return sentBack(current.why, current.feedback);
     for (const step of current.carried) await carryChecks(step.from, step.to);
-    if (current.sha === sha) return sha;
+    // The gates passed for this commit, but a comment may have come since (a
+    // batch it led was tested meanwhile): the comments gate is asked again.
+    if (current.sha === sha) return (await commentsHeld()) ?? sha;
     return (await mergeHeld(opts, current.sha)) ?? current.sha;
   }
 

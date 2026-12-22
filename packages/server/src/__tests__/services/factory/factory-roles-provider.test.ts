@@ -1998,6 +1998,16 @@ describe('merge brings the branch up to date with its base first', () => {
       expect(merges).toEqual([]);
     });
 
+    test('a comment that came after the gates passed holds the merge', async () => {
+      let asked = 0;
+      const { merge, merges } = lane({ deps: { unhandledComments: async () => ++asked > 1 } });
+      expect(await merge()).toMatchObject({
+        ok: false,
+        metadata: { reason: MERGE_HOLD_REASONS.prComments },
+      });
+      expect(merges).toEqual([]);
+    });
+
     test('an unreviewed commit is not enqueued', async () => {
       const { merge, enqueued } = lane({ reviews: [], queue: { state: 'merged' } });
       expect(await merge()).toMatchObject({

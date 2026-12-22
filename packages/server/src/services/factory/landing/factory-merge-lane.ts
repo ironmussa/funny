@@ -215,15 +215,15 @@ export function createMergeLane(deps: MergeLaneDeps) {
     return distance.isOk() && distance.value.aheadBy === 0 ? other : null;
   }
 
-  const isClean = cleanMergeCheck(deps.prs.integrationFor);
+  const baseMerges = cleanMergeCheck(deps.prs.integrationFor);
 
   /**
    * Whether `updated` is `from` with only the base's commit `base` merged in
    * and nothing else changed. A host that cannot say is a no: the commit then
-   * needs its own review, proof and approval.
+   * needs its own review, proof and approval, and `uncheckedMerge` says why.
    */
   const isBaseMerge = (pr: FactoryPullRequestRef, from: string, base: string, updated: string) =>
-    isClean(pr, { repo: pr.repo, from, base, merged: updated });
+    baseMerges.isClean(pr, { repo: pr.repo, from, base, merged: updated });
 
   async function conflict(
     pr: FactoryPullRequestRef,
@@ -428,6 +428,9 @@ export function createMergeLane(deps: MergeLaneDeps) {
       const merge = await baseMergeOf(from, to);
       return merge !== null && isBaseMerge(merge.pr, from, merge.base, to);
     },
+
+    /** Why the last base merge looked at could not be checked on the host; null when it was. */
+    uncheckedMerge: baseMerges.unchecked,
 
     /**
      * Whether `to` merges a commit of the base into `from`, whatever it holds

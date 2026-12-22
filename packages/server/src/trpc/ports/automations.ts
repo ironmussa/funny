@@ -8,7 +8,7 @@
  * conditional (Security ME-5).
  */
 
-import { failure, type AutomationsPort } from '@funny/api';
+import { failure, type ApiFailure, type AutomationsPort } from '@funny/api';
 import type {
   AgentModel,
   AgentProvider,
@@ -29,11 +29,10 @@ import {
 } from '@funny/shared/models';
 import { eq, and, desc, inArray, sql, type SQL } from 'drizzle-orm';
 import { nanoid } from 'nanoid';
-import { err, ok } from 'neverthrow';
+import { err, ok, type Result } from 'neverthrow';
 
 import { db } from '../../db/index.js';
 import { automations, automationRuns, threads } from '../../db/schema.js';
-import { authorizer } from '../../lib/server-authorizer.js';
 import type { AutomationRowUpdate } from '../../services/automation-repository.js';
 import {
   parseAutomationSchedule,
@@ -42,7 +41,7 @@ import {
   unscheduleAutomation,
 } from '../../services/automation-scheduler.js';
 import { definedFields } from './defined-fields.js';
-import { requireVisibleProject } from './project-gate.js';
+import { requireSteerableProject } from './project-gate.js';
 
 // ── Rows → contract types ────────────────────────────────────────
 // The columns are plain text/integer; these are the one place they become the
@@ -126,13 +125,13 @@ async function findOwnedAutomation(id: string, userId: string) {
  * Moving an automation to another project re-runs the same gate as create:
  * the run acts on that project with the owner's identity.
  */
-async function canMoveToProject(
+async function requireMoveToProject(
   userId: string,
   currentProjectId: string | null,
   nextProjectId: string | undefined,
-): Promise<boolean> {
-  if (nextProjectId === undefined || nextProjectId === currentProjectId) return true;
-  return authorizer.authorize(userId, 'project', nextProjectId, 'view');
+): Promise<Result<void, ApiFailure>> {
+  if (nextProjectId === undefined || nextProjectId === currentProjectId) return ok(undefined);
+  return requireSteerableProject(userId, nextProjectId);
 }
 
 function buildAutomationUpdates(
@@ -208,8 +207,8 @@ export const automationsPort: AutomationsPort = {
   },
 
   async create(userId, data) {
-    const visible = await requireVisibleProject(userId, data.projectId);
-    if (visible.isErr()) return err(visible.error);
+    const allowed = await requireSteerableProject(userId, data.projectId);
+    if (allowed.isErr()) return err(allowed.error);
     const invalid = invalidSchedule(data.schedule);
     if (invalid) return err(invalid);
 
@@ -243,9 +242,8 @@ export const automationsPort: AutomationsPort = {
     if (!existing) return notFound();
 
     const { enabled, ...fields } = data;
-    if (!(await canMoveToProject(userId, existing.projectId, fields.projectId))) {
-      return err(failure(404, 'Project not found'));
-    }
+    const movable = await requireMoveToProject(userId, existing.projectId, fields.projectId);
+    if (movable.isErr()) return err(movable.error);
     const invalid = fields.schedule === undefined ? null : invalidSchedule(fields.schedule);
     if (invalid) return err(invalid);
 

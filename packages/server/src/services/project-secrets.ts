@@ -79,6 +79,20 @@ const storage = (cause: unknown): StorageFailure => ({
   message: errorMessage(cause),
 });
 
+type SecretAccessFailure = Extract<SecretDeliveryError, { kind: 'refused' | 'storage' }>;
+
+const NOT_A_STEERER: SecretAccessFailure = {
+  kind: 'refused',
+  message: 'the thread owner cannot start work in this project',
+};
+
+const requireSteer = (userId: string, projectId: string) =>
+  requireProjectAccess<SecretAccessFailure>(userId, projectId, 'steer', {
+    storage,
+    notFound: () => NOT_A_STEERER,
+    forbidden: () => NOT_A_STEERER,
+  });
+
 const accessErrors = (forbidden: string): ProjectAccessErrors<ProjectSecretError> => ({
   storage,
   notFound: () => ({ kind: 'not-found', message: 'Project not found' }),
@@ -357,7 +371,7 @@ export function createProjectSecretsService(overrides: Partial<ProjectSecretsDep
      * What the agent of `threadId` receives, for the runner that asks. The data
      * scope already checked that the runner may serve the thread's project;
      * this adds that the runner is the thread owner's, or the thread's own
-     * sandbox. The THREAD OWNER selects the personal secrets, so a steer
+     * sandbox, and that the thread owner still holds `steer` on the project. The THREAD OWNER selects the personal secrets, so a steer
      * sharee's follow-up, an automation and a factory run get what the owner's
      * own message would.
      */
@@ -404,7 +418,17 @@ export function createProjectSecretsService(overrides: Partial<ProjectSecretsDep
           }
           // Scratch threads have no project, hence no secrets.
           if (!thread.projectId) return okAsync<Row[], SecretDeliveryError>([]);
-          return select(visibleTo(thread.projectId, thread.userId));
+          const { projectId, userId } = thread;
+          // Owning the thread is not enough: its owner may have left the project
+          // or been demoted since. Decided on the role they hold now, for their
+          // own runner and for the thread's sandbox alike.
+          return requireSteer(userId, projectId)
+            .andThen(() => select(visibleTo(projectId, userId)))
+            .orElse((error) =>
+              error.kind === 'refused'
+                ? refuse(error.message)
+                : errAsync<Row[], SecretDeliveryError>(error),
+            );
         })
         .andThen((rows) => {
           // A personal row takes the place of the shared row of its name; only

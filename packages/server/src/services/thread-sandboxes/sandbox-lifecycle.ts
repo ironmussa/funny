@@ -22,7 +22,9 @@ import { cancelAllProvisions, cancelProvision } from './provision-registry.js';
 import { startReverseLinks, type ReverseLinks } from './reverse-link/wiring.js';
 import { recordingSandboxControl, type SandboxDestroyReason } from './sandbox-activities.js';
 import { postSandboxError, sandboxErrorEventData } from './sandbox-events.js';
+import { serverRunnerTemplates } from './sandbox-launch.js';
 import { createSandboxReconciler } from './sandbox-reconciler.js';
+import { createTemplatePrewarmer } from './template-prewarm.js';
 import { createThreadSandboxControl, type ThreadSandboxControl } from './thread-sandbox-control.js';
 import type { ProvisionError } from './thread-sandbox-service.js';
 import { sqlThreadSandboxStore, type ThreadSandboxStore } from './thread-sandbox-store.js';
@@ -178,6 +180,10 @@ export function startSandboxLifecycle(deps: {
     control: recordFor('reconciled', 'system'),
     bootedAtMs: Date.now(),
   });
+  const prewarmer = createTemplatePrewarmer({ connections, templates: serverRunnerTemplates });
+  // Not on the first pass: a server that restarts again at once (a dev watcher)
+  // would leave a template machine behind each time.
+  let firstPass = true;
 
   // Reconcile first (sandboxes a previous process left mid-operation), then
   // every interval; passes never overlap. A failing pass is logged and the
@@ -187,6 +193,8 @@ export function startSandboxLifecycle(deps: {
     const acted = Object.values(report.done).some((n) => n > 0) || report.failed > 0;
     if (acted) log.info('Sandbox reconcile pass', { namespace: 'thread-sandboxes', ...report });
     await sweeper.sweep();
+    if (!firstPass) await prewarmer.pass();
+    firstPass = false;
   });
   lifecycleFiber = Effect.runFork(
     Effect.repeat(

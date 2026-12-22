@@ -8,6 +8,7 @@ import {
   resolveServerRunnerBuild,
   createRunnerTemplateManager,
   type RunnerTemplateManager,
+  type RunnerBuild,
 } from '@funny/sandbox';
 import { ACTIVE_SANDBOX_STATES, type SandboxState } from '@funny/shared/sandbox-machine';
 import { and, desc, eq, isNotNull } from 'drizzle-orm';
@@ -34,6 +35,20 @@ const defaultReverseLinkKey = () => deriveServerKey('reverse-link');
 
 /** One template manager per server build, shared by every launch. */
 const templateManagers = new Map<string, RunnerTemplateManager>();
+
+function templatesOf(build: RunnerBuild): RunnerTemplateManager {
+  const existing = templateManagers.get(build.version);
+  if (existing) return existing;
+  const templates = createRunnerTemplateManager(build, { log, metric });
+  templateManagers.set(build.version, templates);
+  return templates;
+}
+
+/** The templates of this server's build, or null when sandboxes cannot install it. */
+export async function serverRunnerTemplates(): Promise<RunnerTemplateManager | null> {
+  const build = await resolveServerRunnerBuild();
+  return build.isOk() ? templatesOf(build.value) : null;
+}
 
 export interface SandboxLaunchRequest {
   userId: string;
@@ -148,14 +163,9 @@ export async function prepareSandboxLaunch(
     });
   }
 
-  let templates = templateManagers.get(build.value.version);
-  if (!templates) {
-    templates = createRunnerTemplateManager(build.value, { log, metric });
-    templateManagers.set(build.value.version, templates);
-  }
   const service = createThreadSandboxService({
     connections: ports.connections,
-    templates,
+    templates: templatesOf(build.value),
     build: build.value,
     runnerLink: runnerLink.value,
     issueToken: issueThreadProvisionToken,

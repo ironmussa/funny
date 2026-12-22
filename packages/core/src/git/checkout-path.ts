@@ -1,6 +1,6 @@
 /** Where a write into a checkout really lands. */
 
-import { lstatSync, realpathSync } from 'fs';
+import { existsSync, lstatSync, readlinkSync, realpathSync } from 'fs';
 import { basename, dirname, join, resolve, sep } from 'path';
 
 import { badRequest, type DomainError } from '@funny/shared/errors';
@@ -15,13 +15,25 @@ function exists(path: string): boolean {
   }
 }
 
-/** The real path of `path`, of which the last folders may not exist yet. Throws on a dangling link. */
-function realTarget(path: string): string {
+/** As many links as the kernel follows in one path. */
+const MAX_LINKS = 40;
+
+/**
+ * The real path of `path`, of which the last folders may not exist yet, nor
+ * what a link among them names. Throws on links that never end.
+ */
+function realTarget(path: string, links = 0): string {
   const missing: string[] = [];
   let existing = path;
   while (!exists(existing) && dirname(existing) !== existing) {
     missing.unshift(basename(existing));
     existing = dirname(existing);
+  }
+  if (exists(existing) && !existsSync(existing)) {
+    // A link to nothing yet: a write creates what it names.
+    if (links >= MAX_LINKS) throw new Error(`Too many links at ${path}`);
+    const named = resolve(realpathSync(dirname(existing)), readlinkSync(existing));
+    return realTarget(join(named, ...missing), links + 1);
   }
   return join(realpathSync(existing), ...missing);
 }
@@ -35,7 +47,7 @@ function realTarget(path: string): string {
 export function resolveInCheckout(checkout: string, path: string): Result<string, DomainError> {
   return Result.fromThrowable(
     () => ({ root: realTarget(resolve(checkout)), target: realTarget(resolve(checkout, path)) }),
-    () => badRequest(`${path} is a link to a path that does not exist`),
+    () => badRequest(`${path} is a link that leads nowhere`),
   )().andThen(({ root, target }) =>
     target.startsWith(root.endsWith(sep) ? root : root + sep)
       ? ok(target)

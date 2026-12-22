@@ -42,6 +42,21 @@ describe.skipIf(!canCreateSymlinks())('writes into a checkout whose branch track
     }
   });
 
+  test('a link to a file that is not there yet is followed to where it leads', () => {
+    mkdirSync(join(worktree, 'config'));
+    symlinkSync('config/new.env', join(worktree, '.env'));
+    symlinkSync('.env', join(worktree, '.env.local'));
+    symlinkSync('../../outside/new', join(worktree, 'config', 'out'));
+    symlinkSync('config/out', join(worktree, 'chain'));
+    symlinkSync('loop', join(worktree, 'loop'));
+    for (const path of ['.env', '.env.local']) {
+      const target = resolveInCheckout(worktree, path)._unsafeUnwrap();
+      expect(target).toEndWith(join('worktree', 'config', 'new.env'));
+    }
+    expect(resolveInCheckout(worktree, 'chain')._unsafeUnwrapErr().message).toContain('outside');
+    expect(resolveInCheckout(worktree, 'loop').isErr()).toBe(true);
+  });
+
   test('a new file, and a link inside the checkout, resolve to where they land', () => {
     mkdirSync(join(worktree, 'config'));
     symlinkSync(join(worktree, 'config'), join(worktree, 'link'));

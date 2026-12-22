@@ -67,6 +67,52 @@ export function toolPolicyProviderProblem(
   return `The Orchestrator policy needs Claude: funny cannot hold ${provider || 'this provider'} to it.`;
 }
 
+/**
+ * Providers whose agent process applies a list of denied tools
+ * (`core/agents/sdk-claude.ts`, `core/agents/pi-sdk.ts`). Another provider runs
+ * with its whole tool surface whatever the list says.
+ */
+export const TOOL_LIST_PROVIDERS: readonly AgentProvider[] = ['claude', 'pi'];
+
+/**
+ * The denied tools that Codex holds anyway. Its question tool is left out of
+ * every start that denies it (`codexConfigOverrides`). A read-only thread runs
+ * in Codex's read-only permission profile: nothing is written, there is no
+ * network, and nobody is asked. A shell command still runs there, confined.
+ */
+const CODEX_HELD_TOOLS: readonly string[] = ['AskUserQuestion'];
+const CODEX_READ_ONLY_HELD_TOOLS: readonly string[] = [
+  ...CODEX_HELD_TOOLS,
+  'Edit',
+  'Write',
+  'MultiEdit',
+  'NotebookEdit',
+  'Bash',
+  'WebFetch',
+  'ExitPlanMode',
+];
+
+/**
+ * Why a start that denies `deniedTools` cannot run on `provider`, or null when
+ * each of them is held there. A denied tool is unavailable or the agent does
+ * not start: it never runs with a denial nobody applies.
+ */
+export function deniedToolsProviderProblem(
+  provider: string | null | undefined,
+  deniedTools: readonly string[],
+  readOnly: boolean,
+): string | null {
+  if (TOOL_LIST_PROVIDERS.some((applies) => applies === provider)) return null;
+  const codexHeld = readOnly ? CODEX_READ_ONLY_HELD_TOOLS : CODEX_HELD_TOOLS;
+  const held = provider === 'codex' ? codexHeld : [];
+  const unheld = deniedTools.filter((tool) => !held.includes(tool));
+  if (unheld.length === 0) return null;
+  return (
+    `This thread denies ${unheld.join(', ')}, and funny cannot hold ${provider || 'this provider'} to that. ` +
+    `Use ${TOOL_LIST_PROVIDERS.join(' or ')}, or allow the tool in Preferences and start a new thread.`
+  );
+}
+
 /** The tools every user sets a permission for in Preferences. */
 export const STANDARD_TOOLS = [
   'Read',

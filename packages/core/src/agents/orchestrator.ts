@@ -30,6 +30,9 @@ import type { AgentProcessOptions, IAgentProcess, IAgentProcessFactory } from '.
 import type { McpServerEntry, McpServerMap } from './mcp-server-map.js';
 import type { CLIMessage } from './types.js';
 
+/** What `ask` mode removes, on top of the tools the thread denies. */
+const ASK_MODE_DISALLOWED_TOOLS = ['Edit', 'Write', 'Bash', 'NotebookEdit', 'TodoWrite'];
+
 // ── Read-only agents ──────────────────────────────────────────────
 
 /** Only these providers have a sandbox that holds a read-only agent to it. */
@@ -547,7 +550,7 @@ export class AgentOrchestrator extends EventEmitter {
       ? getAskModeTools()
       : (allowedTools ?? getDefaultAllowedTools(provider));
     const effectiveDisallowedTools = isAskMode
-      ? ['Edit', 'Write', 'Bash', 'NotebookEdit', 'TodoWrite']
+      ? [...new Set([...ASK_MODE_DISALLOWED_TOOLS, ...(disallowedTools ?? [])])]
       : disallowedTools;
     const fullOpts = {
       threadId,

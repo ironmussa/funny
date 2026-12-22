@@ -22,6 +22,7 @@ import type {
 } from '@funny/shared';
 import type { UpdateAutomationRequest } from '@funny/shared/contracts/automations';
 import {
+  AUTOMATION_PROVIDERS,
   DEFAULT_MODEL,
   DEFAULT_PROVIDER,
   DEFAULT_THREAD_MODE,
@@ -157,6 +158,18 @@ function invalidSchedule(schedule: string) {
   return failure(400, message, message);
 }
 
+/**
+ * A provider funny cannot hold to read-only is refused on save: each run would
+ * only fail to start (`deniedToolsProviderProblem` on the runner).
+ */
+function unheldProvider(provider: string | undefined) {
+  if (!provider || AUTOMATION_PROVIDERS.includes(provider)) return null;
+  const message =
+    `Automations are read-only, and funny cannot hold ${provider} to that. ` +
+    `Use ${AUTOMATION_PROVIDERS.join(', ')}.`;
+  return failure(400, message, message);
+}
+
 export const automationsPort: AutomationsPort = {
   async inbox(userId, query) {
     const conditions: (SQL | undefined)[] = [
@@ -209,7 +222,7 @@ export const automationsPort: AutomationsPort = {
   async create(userId, data) {
     const allowed = await requireSteerableProject(userId, data.projectId);
     if (allowed.isErr()) return err(allowed.error);
-    const invalid = invalidSchedule(data.schedule);
+    const invalid = invalidSchedule(data.schedule) ?? unheldProvider(data.provider);
     if (invalid) return err(invalid);
 
     const id = nanoid();
@@ -244,7 +257,9 @@ export const automationsPort: AutomationsPort = {
     const { enabled, ...fields } = data;
     const movable = await requireMoveToProject(userId, existing.projectId, fields.projectId);
     if (movable.isErr()) return err(movable.error);
-    const invalid = fields.schedule === undefined ? null : invalidSchedule(fields.schedule);
+    const invalid =
+      (fields.schedule === undefined ? null : invalidSchedule(fields.schedule)) ??
+      unheldProvider(fields.provider);
     if (invalid) return err(invalid);
 
     const updates = buildAutomationUpdates(fields, enabled);

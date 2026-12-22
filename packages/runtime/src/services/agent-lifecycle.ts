@@ -18,7 +18,7 @@ import { internal, type DomainError, errorMessage as caughtMessage } from '@funn
 import { createSecretRedactor } from '@funny/shared/project-secrets';
 import { getResumeSystemPrefix } from '@funny/shared/thread-machine';
 import type { ThreadEvent } from '@funny/shared/thread-machine';
-import { toolPolicyProviderProblem } from '@funny/shared/tool-policy';
+import { deniedToolsProviderProblem, toolPolicyProviderProblem } from '@funny/shared/tool-policy';
 import { ResultAsync } from 'neverthrow';
 
 import { log } from '../lib/logger.js';
@@ -50,7 +50,7 @@ import { captureGitCheckpoint } from './git-checkpoints.js';
 import { isSandboxRunner } from './sandbox-runner.js';
 import type { IThreadManager, RuntimeThreadRecord } from './server-interfaces.js';
 import { getServices } from './service-registry.js';
-import { runsInSandbox, tmpAssetsPathFor } from './thread-context.js';
+import { isReadOnlyThread, runsInSandbox, tmpAssetsPathFor } from './thread-context.js';
 import { threadEventBus } from './thread-event-bus.js';
 import { transitionStatus } from './thread-status-machine.js';
 import { isWorktreeBeingRemoved } from './worktree-reservations.js';
@@ -541,7 +541,15 @@ export class AgentLifecycleManager {
       cwd,
     });
     // A policy that refuses tools starts only where funny can refuse the call.
-    const unenforceable = toolPolicyProviderProblem(tools.policy, provider);
+    // The thread's and the creator's denials too: a provider that ignores the
+    // list would run the denied tool. (A Deep Agent template's own list is not here.)
+    const unenforceable =
+      toolPolicyProviderProblem(tools.policy, provider) ??
+      deniedToolsProviderProblem(
+        provider,
+        tools.disallowedTools,
+        thread ? isReadOnlyThread(thread) : false,
+      );
     if (unenforceable) throw new Error(unenforceable);
 
     // Per-user browser-previewable assets dir. Computed here so we can tell the

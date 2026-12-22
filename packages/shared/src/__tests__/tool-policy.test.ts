@@ -1,6 +1,13 @@
 import { describe, expect, test } from 'bun:test';
 
 import {
+  AUTOMATION_DISALLOWED_TOOLS,
+  AUTOMATION_PROVIDERS,
+  automationRunsReadOnly,
+  KNOWN_PROVIDER_IDS,
+} from '../models.js';
+import {
+  deniedToolsProviderProblem,
   ORCHESTRATOR_REFUSAL,
   STANDARD_TOOLS,
   orchestratorOffersFunnyTool,
@@ -136,5 +143,36 @@ describe('providers', () => {
     expect(toolPolicyProviderProblem('orchestrator', 'codex')).toContain('needs Claude');
     expect(toolPolicyProviderProblem('default', 'codex')).toBeNull();
     expect(toolPolicyProviderProblem('default', 'antigravity')).toBeNull();
+  });
+});
+
+describe('deniedToolsProviderProblem', () => {
+  const AUTOMATION = [...AUTOMATION_DISALLOWED_TOOLS];
+
+  // Every provider: a start that denies Bash either has the denial applied or fails.
+  test.each([...KNOWN_PROVIDER_IDS])('%s: a denied Bash is applied or refuses the start', (id) => {
+    const problem = deniedToolsProviderProblem(id, ['Bash'], false);
+    if (id === 'claude' || id === 'pi') expect(problem).toBeNull();
+    else expect(problem).toContain('denies Bash');
+  });
+
+  test('a start that denies nothing runs on every provider', () => {
+    for (const id of KNOWN_PROVIDER_IDS) {
+      expect(deniedToolsProviderProblem(id, [], false)).toBeNull();
+    }
+  });
+
+  test('Codex holds a denied question tool, and the write tools only when read-only', () => {
+    expect(deniedToolsProviderProblem('codex', ['AskUserQuestion'], false)).toBeNull();
+    expect(deniedToolsProviderProblem('codex', AUTOMATION, false)).not.toBeNull();
+    expect(deniedToolsProviderProblem('codex', AUTOMATION, true)).toBeNull();
+    // Its own web search is not part of the read-only profile.
+    expect(deniedToolsProviderProblem('codex', ['WebSearch'], true)).toContain('WebSearch');
+  });
+
+  test('every automation provider holds the automation list', () => {
+    for (const id of AUTOMATION_PROVIDERS) {
+      expect(deniedToolsProviderProblem(id, AUTOMATION, automationRunsReadOnly(id))).toBeNull();
+    }
   });
 });

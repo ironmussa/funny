@@ -56,12 +56,22 @@ Every run SHALL execute on a runner that belongs to the automation's owner and i
 
 ### Requirement: Runs are read-only threads
 
-Each run SHALL create a new thread in the automation's project with source `automation`, local mode, and the automation's prompt, provider, model, and permission mode. The agent in that thread MUST NOT be able to use file-editing, file-writing, notebook-editing, or shell tools.
+Each run SHALL create a new thread in the automation's project with source `automation`, local mode, and the automation's prompt, provider, model, and permission mode. The agent in that thread MUST NOT be able to use file-editing, file-writing, notebook-editing, or shell tools, on any provider. On a provider that applies no list of denied tools but has a read-only sandbox (Codex), the run's thread SHALL be a read-only thread: a command it runs writes nothing and has no network. A provider with neither SHALL be refused: saving an automation on it fails with the reason, and a run of one saved earlier fails to start with a reason the thread shows.
 
 #### Scenario: Run thread is restricted
 
 - **WHEN** a run's agent attempts to edit or write a file or run a shell command
 - **THEN** the tool is unavailable to the agent
+
+#### Scenario: Run on Codex
+
+- **WHEN** an automation on Codex runs
+- **THEN** its thread is read-only and the agent runs in Codex's read-only permission profile
+
+#### Scenario: Provider that cannot be held
+
+- **WHEN** a run starts on a provider that applies neither a list of denied tools nor a read-only sandbox
+- **THEN** no agent starts, and the run fails with the reason
 
 #### Scenario: Run thread is visible to its owner
 

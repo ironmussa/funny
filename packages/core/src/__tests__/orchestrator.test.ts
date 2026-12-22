@@ -208,6 +208,20 @@ describe('AgentOrchestrator', () => {
   // ── startAgent ─────────────────────────────────────────────
 
   describe('startAgent', () => {
+    test('ask mode removes its tools on top of the ones the thread denies', async () => {
+      await orchestrator.startAgent(
+        baseOpts({ permissionMode: 'ask', disallowedTools: ['WebFetch', 'Bash'] }),
+      );
+      expect(factory.lastProcess.options.disallowedTools).toEqual([
+        'Edit',
+        'Write',
+        'Bash',
+        'NotebookEdit',
+        'TodoWrite',
+        'WebFetch',
+      ]);
+    });
+
     test('creates and starts a process', async () => {
       await orchestrator.startAgent(baseOpts());
 

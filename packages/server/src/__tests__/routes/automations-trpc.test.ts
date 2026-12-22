@@ -66,6 +66,17 @@ describe('automations tRPC procedures', () => {
     seedProject(t.db, { id: 'p2', userId: 'user-2', path: '/tmp/p2' });
   });
 
+  describe('a provider funny cannot hold to read-only', () => {
+    const body = { projectId: 'p1', name: 'n', prompt: 'p', schedule: '0 9 * * *' };
+
+    test('is refused on create, naming the ones that work', async () => {
+      const res = await mutate('user-1', 'create', { ...body, provider: 'gemini' });
+      expect(res.status).toBe(400);
+      expect(JSON.stringify(res.body)).toContain('claude, pi, codex');
+      expect((await mutate('user-1', 'create', { ...body, provider: 'codex' })).status).toBe(200);
+    });
+  });
+
   describe('mount', () => {
     test('an unknown procedure answers tRPC 404 and never reaches the runner proxy', async () => {
       const res = await t.app.request('/api/trpc/nope.missing', { headers: headersFor('user-1') });

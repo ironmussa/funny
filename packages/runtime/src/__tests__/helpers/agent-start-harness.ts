@@ -13,6 +13,7 @@ import { mock, vi } from 'bun:test';
 
 import type { StartAgentOptions } from '@funny/core/agents';
 import type { ResolvedAgentExecutionProfileResponse } from '@funny/shared';
+import { ok } from 'neverthrow';
 
 import type { HandlerServiceContext } from '../../services/handlers/types.js';
 import type { RuntimeThreadRecord } from '../../services/server-interfaces.js';
@@ -84,6 +85,7 @@ const actualGit = { ...(await import('@funny/core/git')) };
 mock.module('@funny/core/git', () => ({
   ...actualGit,
   getDiffSummary: (...args: unknown[]) => edges.getDiffSummary(...args),
+  fetchRemote: async () => ok(true),
 }));
 
 mock.module('@funny/core/ports', () => ({
@@ -109,6 +111,8 @@ mock.module('../../services/service-registry.js', () => ({
     profile: {
       getProviderKey: (...args: unknown[]) => edges.getProviderKey(...args),
       getGitIdentity: vi.fn(async () => null),
+      // A read-only start fetches the repository with it.
+      getGithubToken: vi.fn(async () => null),
       getProfile: (userId: string) => edges.getProfile(userId),
     },
     agentProfiles: { resolveEffectiveProfile: () => edges.resolveEffectiveProfile() },

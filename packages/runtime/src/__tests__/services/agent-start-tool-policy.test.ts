@@ -226,6 +226,48 @@ describe("every start runs under the thread's tool policy", () => {
     expect(spawned().allowedTools).toEqual(['Read', 'Edit']);
   });
 
+  describe('a provider that applies no tool list', () => {
+    const startOn = (h: Harness, provider: string, denied?: string[]) =>
+      h.lifecycle.startAgent(
+        THREAD_ID,
+        'go',
+        '/tmp/repo',
+        'default',
+        'autoEdit',
+        undefined,
+        denied,
+        undefined,
+        provider,
+      );
+
+    test.each(['codex', 'gemini', 'deepagent', 'llm-api'])(
+      '%s does not start with a tool its owner denied',
+      async (provider) => {
+        const h = setup({ toolPolicy: stored({ id: 'default', disallowedTools: ['Bash'] }) });
+        const result = await startOn(h, provider);
+        expect(result.isErr() && result.error.message).toContain('denies Bash');
+        expect(edges.spawn).not.toHaveBeenCalled();
+      },
+    );
+
+    test("codex does not start with a creator's denied list, unless the thread is read-only", async () => {
+      const denied = ['Edit', 'Write', 'Bash', 'NotebookEdit'];
+      const writable = setup({ toolPolicy: stored({ id: 'default' }) });
+      expect((await startOn(writable, 'codex', denied)).isErr()).toBe(true);
+
+      resetEdges();
+      cleanupThreadActor(THREAD_ID);
+      const readOnly = setup({ toolPolicy: stored({ id: 'default' }), readOnly: 1 });
+      const started = await startOn(readOnly, 'codex', denied);
+      expect(started.isErr() ? started.error.message : null).toBeNull();
+    });
+
+    test('codex starts when nothing is denied', async () => {
+      const h = setup({ toolPolicy: stored({ id: 'default' }) });
+      expect((await startOn(h, 'codex')).isOk()).toBe(true);
+    });
+  });
+
   describe('an approval (approveToolCall)', () => {
     const approve = (h: Harness, tool: string) =>
       h.lifecycle.startAgent(

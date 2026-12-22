@@ -22,7 +22,7 @@
  */
 
 import { errorMessage } from '@funny/shared/errors';
-import { AUTOMATION_DISALLOWED_TOOLS } from '@funny/shared/models';
+import { AUTOMATION_DISALLOWED_TOOLS, automationRunsReadOnly } from '@funny/shared/models';
 import { Cron } from 'croner';
 import { and, asc, eq, gte, lt } from 'drizzle-orm';
 import { nanoid } from 'nanoid';
@@ -385,6 +385,8 @@ export async function runAutomation(
         permissionMode: automation.permissionMode,
         prompt: automation.prompt,
         disallowedTools: [...AUTOMATION_DISALLOWED_TOOLS],
+        // Codex applies no tool list: its read-only profile holds the run.
+        ...(automationRunsReadOnly(automation.provider) ? { readOnly: true } : null),
       },
     },
     deps.ports,

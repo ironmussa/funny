@@ -748,3 +748,18 @@ export const AUTOMATION_DISALLOWED_TOOLS: readonly string[] = [
   'Bash',
   'NotebookEdit',
 ];
+
+/**
+ * Providers an automation can run on: the ones that apply
+ * `AUTOMATION_DISALLOWED_TOOLS`, and Codex, whose run is a read-only thread
+ * (`automationRunsReadOnly`).
+ */
+export const AUTOMATION_PROVIDERS: readonly AgentProvider[] = ['claude', 'pi', 'codex'];
+
+/**
+ * True when an automation's thread must be read-only to hold its agent: Codex
+ * ignores a list of denied tools, but has a read-only permission profile.
+ */
+export function automationRunsReadOnly(provider: string): boolean {
+  return provider === 'codex';
+}

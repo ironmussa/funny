@@ -722,6 +722,21 @@ describe('automation scheduler', () => {
         prompt: 'look',
         disallowedTools: ['Edit', 'Write', 'Bash', 'NotebookEdit'],
       });
+      expect(launcher.calls[0].body).not.toHaveProperty('readOnly');
+    });
+
+    test('a Codex run is a read-only thread: Codex applies no list of denied tools', async () => {
+      const launcher = fakeLauncher('ok', register);
+      seedAutomation(t.db, { id: 'a', projectId: 'p1', userId: 'alice', provider: 'codex' });
+      await startAutomationScheduler({
+        ports,
+        createJob: fakeCron().createJob,
+        launch: launcher.launch,
+      });
+
+      await runAutomation(automation('a'));
+
+      expect(launcher.calls[0].body).toMatchObject({ provider: 'codex', readOnly: true });
     });
 
     test("owner's runner offline → failed run in history with the reason", async () => {

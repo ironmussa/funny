@@ -43,7 +43,6 @@ import {
 import { decrypt, encrypt } from '../lib/crypto.js';
 import { log } from '../lib/logger.js';
 import { isBanActive, type BanColumns } from './account-state.js';
-import { projectAccessAllows } from './project-access.js';
 
 export type RunnerRole = 'general' | 'dedicated' | 'sandbox';
 
@@ -677,9 +676,10 @@ async function soleDedicatedProject(runnerId: string): Promise<string | null> {
 
 /**
  * GitHub token for a git operation: the project's own token when it has one,
- * `runnerId` may access the project and its owner may work in it (`steer`: a
- * viewer's runner reads the project but never its credential). Otherwise
- * `null`, so the caller falls back to the user's personal token.
+ * `runnerId` may access the project and belongs to the project's OWNER. The
+ * token is the owner's credential (only they set it), so a collaborator of any
+ * role gets `null` and the caller falls back to that user's personal token,
+ * the same rule as `github-app/access-cap-token.ts`.
  */
 export async function resolveProjectGithubToken(
   runnerId: string,
@@ -687,8 +687,11 @@ export async function resolveProjectGithubToken(
 ): Promise<string | null> {
   const pid = projectId || (await soleDedicatedProject(runnerId));
   if (!pid || !(await canRunnerAccessProject(runnerId, pid))) return null;
-  const owner = (await getRunnerScopeRecord(runnerId))?.userId;
-  if (!owner || !(await projectAccessAllows(owner, pid, 'steer'))) return null;
+  const [runner, policy] = await Promise.all([
+    getRunnerScopeRecord(runnerId),
+    getProjectRunnerPolicy(pid),
+  ]);
+  if (!runner?.userId || runner.userId !== policy?.ownerId) return null;
   const ciphertext = await getProjectGithubTokenCiphertext(pid);
   return ciphertext ? decrypt(ciphertext) : null;
 }

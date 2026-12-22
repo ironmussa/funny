@@ -99,12 +99,17 @@ A dedicated runner SHALL receive the same user-level settings (providers, MCP se
 
 ### Requirement: Project git credential inheritance
 
-A project MAY define its own git hosting credential. When it does not, operations SHALL use the owner's user-level credential. Credentials SHALL be delivered per operation and SHALL NOT be persisted in runner configuration. When a dedicated runner uses an inherited user-level credential the project settings SHALL display a warning.
+A project MAY define its own git hosting credential. It is the project owner's credential: it SHALL be delivered only to runners of the project's owner. When the project defines none, or the runner belongs to a collaborator of any role, operations SHALL use the runner owner's user-level credential. Credentials SHALL be delivered per operation and SHALL NOT be persisted in runner configuration. When a dedicated runner uses an inherited user-level credential the project settings SHALL display a warning.
 
 #### Scenario: Project credential override
 
 - **WHEN** a project defines its own GitHub token and an agent pushes from that project
 - **THEN** the push uses the project token, not the user's
+
+#### Scenario: Collaborator of a project with its own credential
+
+- **WHEN** a project defines its own GitHub token and a collaborator's agent pushes from that project
+- **THEN** the push uses the collaborator's own token, and the project token is not delivered to their runner
 
 #### Scenario: Inherited personal token warning
 

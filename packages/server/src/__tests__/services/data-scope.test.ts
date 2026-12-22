@@ -186,28 +186,27 @@ describe('dedicated runner data scope', () => {
     expect(fallback.token).toBeNull();
   });
 
-  test('git credential: the project token goes to who may work in it, never to a viewer', async () => {
+  test('git credential: the project token goes to its owner only, a collaborator uses their own', async () => {
+    const { upsertProfile } = await import('../../services/profile-service.js');
     await setProjectGithubToken('py', 'ghp_project_y');
-    const roles = { 'c-admin': 'admin', 'c-member': 'member', 'c-viewer': 'viewer' };
-    for (const [userId, role] of Object.entries(roles)) {
-      seedRunner(db, { id: `r-${userId}`, userId, token: `tok-${userId}`, hostname: userId });
-      seedProjectMember(db, { projectId: 'py', userId, role });
-    }
-    const tokenFor = async (userId: string) =>
+    const tokenFor = async (runnerId: string, userId: string) =>
       (
-        await handleDataMessageWithAck(`r-${userId}`, userId, {
+        await handleDataMessageWithAck(runnerId, userId, {
           type: 'data:get_github_token',
           userId,
           projectId: 'py',
         })
       ).token;
-    expect(await tokenFor('c-admin')).toBe('ghp_project_y');
-    expect(await tokenFor('c-member')).toBe('ghp_project_y');
-    expect(await tokenFor('c-viewer')).toBeNull();
-    // A viewer's own token still answers, as in a project without one.
-    const { upsertProfile } = await import('../../services/profile-service.js');
-    await upsertProfile('c-viewer', { githubToken: 'ghp_viewer_own' });
-    expect(await tokenFor('c-viewer')).toBe('ghp_viewer_own');
+    expect(await tokenFor('laptop', 'alice')).toBe('ghp_project_y');
+
+    const roles = { 'c-admin': 'admin', 'c-member': 'member', 'c-viewer': 'viewer' };
+    for (const [userId, role] of Object.entries(roles)) {
+      seedRunner(db, { id: `r-${userId}`, userId, token: `tok-${userId}`, hostname: userId });
+      seedProjectMember(db, { projectId: 'py', userId, role });
+      expect(await tokenFor(`r-${userId}`, userId)).toBeNull();
+      await upsertProfile(userId, { githubToken: `ghp_own_${userId}` });
+      expect(await tokenFor(`r-${userId}`, userId)).toBe(`ghp_own_${userId}`);
+    }
   });
 
   test('project secrets: only a runner in the project scope that belongs to the thread owner', async () => {

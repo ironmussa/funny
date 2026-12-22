@@ -30,6 +30,20 @@ nodes:
     spawn_agent: { prompt: polish it }
 `;
 
+/** `polish` fails once, so its fix step runs. */
+const RETRY_FLOW = `
+name: two-steps
+nodes:
+  - id: implement
+    spawn_agent: { prompt: implement it }
+  - id: polish
+    depends_on: [implement]
+    spawn_agent: { prompt: polish it }
+    retry:
+      max_attempts: 2
+      before_retry: { prompt: fix it }
+`;
+
 const DEFINITION = `
 stages:
   implement:
@@ -49,7 +63,11 @@ const storedEnvironment = (threadId: string) =>
     .get()?.stored ?? null;
 
 /** Run the two-step flow over `definition`, on a runner that stores what it is sent (or not). */
-async function runFlow(definition: string | null, runner: 'current' | 'old' = 'current') {
+async function runFlow(
+  definition: string | null,
+  runner: 'current' | 'old' = 'current',
+  flow = FLOW,
+) {
   const settings = createFactorySettingsService();
   const saved = await settings.save('alice', 'p1', {
     enabled: true,
@@ -83,6 +101,7 @@ async function runFlow(definition: string | null, runner: 'current' | 'old' = 'c
   /** The environment on the thread when a follow-up reaches its runner. */
   const followedUpWith: (string | null)[] = [];
   const stopped: string[] = [];
+  let turns = 0;
   const blocked: string[] = [];
   const flowRuns = createFactoryFlowRuns({
     runs,
@@ -123,13 +142,17 @@ async function runFlow(definition: string | null, runner: 'current' | 'old' = 'c
     stopThreads: async (_userId, threadIds) => {
       stopped.push(...threadIds);
     },
-    waitThread: async () => ({ status: 'completed' as const, output: 'done' }),
+    // The second turn fails: `polish`, which RETRY_FLOW fixes and tries again.
+    waitThread: async () =>
+      flow === RETRY_FLOW && ++turns === 2
+        ? { status: 'failed' as const, output: 'red' }
+        : { status: 'completed' as const, output: 'done' },
     loadFlow: (_job, context) =>
       loadFactoryFlow(
         'two-steps',
         {
           readDefaultBranchFile: async (path) =>
-            okAsync(path === '.funny/workflows/two-steps.yml' ? FLOW : null),
+            okAsync(path === '.funny/workflows/two-steps.yml' ? flow : null),
         },
         context,
       ),
@@ -171,9 +194,15 @@ describe("a stage's limits reach the threads of its run", () => {
     expect(followedUpWith).toEqual(['{"secrets":["NPM_TOKEN"]}']);
   });
 
-  test('a step the file does not name drops the limits of the step before', async () => {
+  test('a step the file does not name keeps the limits of the thread it continues', async () => {
     const { followedUpWith } = await runFlow(DEFINITION.replace('polish:', 'other:'));
-    expect(followedUpWith).toEqual(['{}']);
+    expect(followedUpWith).toEqual(['{"secrets":[],"network":{"allow":["github.com"]}}']);
+  });
+
+  test("a retry's fix step has the limits of its node", async () => {
+    const { followedUpWith } = await runFlow(DEFINITION, 'current', RETRY_FLOW);
+    // `polish`, its fix step, `polish` again.
+    expect(followedUpWith).toEqual(Array(3).fill('{"secrets":["NPM_TOKEN"]}'));
   });
 
   test('a factory without the file limits nothing', async () => {

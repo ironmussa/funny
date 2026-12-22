@@ -56,18 +56,20 @@ const SESSION_LOST = /Session resume failed/i;
 
 /**
  * What the step's stage allows its agent, or why its provider cannot be held
- * to that. Undefined when the factory limits no stage; a stage it does not
- * name gets an empty (unlimited) environment, so the thread drops the limits of
- * the step before. A step on its own read-only thread has neither secrets nor
- * network whatever a stage says.
+ * to that. A retry's fix step (`<node>.before_retry`) has its node's stage.
+ * Undefined when the factory names no stage for the step: a thread it continues
+ * keeps the limits it has, since the same session holds what an earlier step
+ * was given. A step on its own read-only thread has neither secrets nor network
+ * whatever a stage says.
  */
 function stageEnvironmentOf(
   stages: ActionCore['flow']['stages'],
   options: ResolvedStepOptions,
 ): { environment?: FactoryStageEnvironment } | { error: string } {
   if (!stages || options.thread === 'new') return {};
-  const environment = stages[options.stepId] ?? {};
-  if (environment.network) {
+  const node = options.stepId.replace(/\.(before_retry|on_reject)$/, '');
+  const environment = stages[options.stepId] ?? stages[node];
+  if (environment?.network) {
     const support = canEnforceNetworkPolicy(options.provider, environment.network);
     if (!support.ok) return { error: support.reason };
   }
@@ -75,7 +77,7 @@ function stageEnvironmentOf(
 }
 
 /**
- * A step whose stage declares `network.allow`: the hosts the sandbox refused
+ * A step of a factory whose stages declare `network.allow`: the hosts the sandbox refused
  * its commands are recorded on its step options (the run shows them), and a
  * failed step's error names them, since the refusal is often why it failed.
  */
@@ -90,7 +92,9 @@ async function withRefusedHosts(
   step: { stepId: string; threadId: string; since: string },
 ): Promise<ActionResult> {
   const read = deps.threads.refusedHosts;
-  if (!deps.stages?.[step.stepId]?.network || !read) return result;
+  // Any of them: a step the file does not name keeps the limits of the one before.
+  const limited = Object.values(deps.stages ?? {}).some((stage) => stage.network);
+  if (!limited || !read) return result;
   const hosts = await read(step.threadId, step.since);
   if (hosts.length === 0) return result;
   await deps.record.noteRefusedHosts(step.stepId, step.threadId, hosts);

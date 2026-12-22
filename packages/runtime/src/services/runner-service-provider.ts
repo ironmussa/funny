@@ -15,6 +15,7 @@
 import { internal } from '@funny/shared/errors';
 import { ok, err, errAsync } from 'neverthrow';
 
+import { isSandboxRunner } from './sandbox-runner.js';
 import type { ThreadEventData } from './server-interfaces.js';
 import type { RuntimeServiceProvider } from './service-provider.js';
 import { wsBroker } from './ws-broker.js';
@@ -209,6 +210,9 @@ function runnerProfile(): RuntimeServiceProvider['profile'] {
       return remoteGetProviderKey(userId, provider);
     },
     async getGithubToken(userId, projectId) {
+      // The server refuses the owner's token to a sandbox runner, and a refusal
+      // rejects. git and gh there use the thread's GitHub App token (gh's login).
+      if (isSandboxRunner()) return null;
       const { remoteGetGithubToken } = await import('./remote-project-identity-client.js');
       return remoteGetGithubToken(userId, projectId);
     },

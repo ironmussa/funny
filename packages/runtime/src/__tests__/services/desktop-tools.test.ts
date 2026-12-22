@@ -40,6 +40,7 @@ mock.module('../../services/ws-broker.js', () => ({ wsBroker: { emitToUser } }))
 
 import { stopAgentMcpHttp } from '../../services/agent-mcp-http.js';
 import { withDesktopMcpServer } from '../../services/agent-startup/agent-profile.js';
+import { parseDesktopEntry } from '../../services/desktop-automation/desktop-apps.js';
 import {
   bundledBinary,
   envelopeError,
@@ -50,6 +51,7 @@ import {
 import {
   ambiguousShotError,
   desktopAct,
+  desktopLaunch,
   desktopSnapshot,
   desktopThreadsOf,
   releaseDesktopThread,
@@ -287,6 +289,54 @@ esac
       expect(emitToUser.mock.calls[0][0]).toBe('u1');
     },
   );
+
+  describe.skipIf(process.platform !== 'linux')('desktop_launch', () => {
+    const dataHome = process.env.XDG_DATA_HOME;
+    const entry = (name: string, exec: string, extra = '') =>
+      `[Desktop Entry]\nType=Application\nName=${name}\nExec=${exec}\n${extra}`;
+    let apps: string;
+
+    beforeAll(() => {
+      process.env.XDG_DATA_HOME = join(dir, 'data');
+      apps = join(dir, 'data', 'applications');
+      mkdirSync(apps, { recursive: true });
+      writeFileSync(join(apps, 'org.test.Calc.desktop'), entry('Test Calc', 'test-calc %U'));
+      writeFileSync(join(apps, 'test-term.desktop'), entry('Test Term', '/usr/bin/xterm'));
+      writeFileSync(join(apps, 'test-top.desktop'), entry('Test Top', 'top', 'Terminal=true\n'));
+    });
+
+    afterAll(() => {
+      if (dataHome === undefined) delete process.env.XDG_DATA_HOME;
+      else process.env.XDG_DATA_HOME = dataHome;
+    });
+
+    test.skipIf(cannotRunScriptFixture)('opens an installed app by its name', async () => {
+      const result = await desktopLaunch(ctx, { app: 'test calc', args: ['--new-window'] });
+      expect(result.isOk()).toBe(true);
+      expect(readFileSync(callLog, 'utf8')).toContain(
+        `launch ${join(apps, 'org.test.Calc.desktop')} --arg=--new-window`,
+      );
+    });
+
+    test.each([
+      ['a bare command', 'bash', ['-c', 'id']],
+      ['a path', '/bin/sh', []],
+      ['a terminal', 'Test Term', []],
+      ['an app that runs in a terminal', 'Test Top', []],
+      ['an argument the app would act on', 'Test Calc', ['--exec=id']],
+    ])('refuses %s without calling the CLI', async (_what, app, args) => {
+      const result = await desktopLaunch(ctx, { app, args });
+      expect(result._unsafeUnwrapErr().code).toBe('invalid-arguments');
+      expect(readFileSync(callLog, 'utf8')).toBe('');
+    });
+
+    test('an app that is a script is an app; a bare interpreter is not', () => {
+      const runs = (exec: string) =>
+        parseDesktopEntry('/a/x.desktop', entry('X', exec))?.runsCommands;
+      expect(runs('python3 /usr/share/x/main.py')).toBe(false);
+      expect(runs('env FOO=1 python3 %F')).toBe(true);
+    });
+  });
 
   test('a ref not from the latest snapshot is stale, without calling the CLI', async () => {
     await desktopSnapshot(ctx, { app: 'calc' });

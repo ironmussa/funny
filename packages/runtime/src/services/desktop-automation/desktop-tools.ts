@@ -34,6 +34,7 @@ import { z } from 'zod';
 import { log } from '../../lib/logger.js';
 import { metric } from '../../lib/telemetry.js';
 import { wsBroker } from '../ws-broker.js';
+import { installedApps, LAUNCH_ARGS, resolveLaunch } from './desktop-apps.js';
 import { runDesktop, type DesktopToolError, type RunDesktopOptions } from './desktop-cli.js';
 import { desktopOverlays } from './desktop-overlay.js';
 import {
@@ -90,6 +91,11 @@ export interface DesktopToolContext {
    * with their keyboard and bring the window to the front.
    */
   desktopHeaded?: boolean;
+  /**
+   * False for a start without a shell (`deniesShell`): `desktop_launch`, which
+   * starts programs, is not listed.
+   */
+  desktopLaunch?: boolean;
 }
 
 type ToolResult = ResultAsync<DesktopToolContent[], DesktopToolError>;
@@ -427,10 +433,13 @@ export function desktopListWindows(ctx: DesktopToolContext, args: { app?: string
 // ── desktop_launch ──────────────────────────────────────────
 
 export const launchArgs = {
-  app: z.string().min(1).describe('App name, desktop entry id or bundle id.'),
+  app: z
+    .string()
+    .min(1)
+    .describe('An installed app: the name the desktop shows, its desktop entry id or bundle id.'),
   args: z
-    .array(z.string())
-    .max(20)
+    .array(z.enum(LAUNCH_ARGS))
+    .max(LAUNCH_ARGS.length)
     .optional()
     .describe(
       'Command-line arguments for the app (e.g. --force-renderer-accessibility for Chrome).',
@@ -441,7 +450,9 @@ export function desktopLaunch(
   ctx: DesktopToolContext,
   args: { app: string; args?: string[] },
 ): ToolResult {
-  const cli = ['launch', args.app, ...(args.args ?? []).map((a) => `--arg=${a}`)];
+  const launch = resolveLaunch(args.app, args.args ?? [], installedApps());
+  if (launch.isErr()) return errAsync(launch.error);
+  const cli = launch.value;
   return run(
     'launch',
     ctx,

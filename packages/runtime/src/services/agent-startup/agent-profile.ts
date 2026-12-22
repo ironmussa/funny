@@ -129,6 +129,8 @@ export async function withDesktopMcpServer(
   threadId: string,
   thread: RuntimeThreadRecord | undefined,
   mcpServers: AgentMcpServers | undefined,
+  /** What this start denies: without a shell, `desktop_launch` is not offered. */
+  start: { disallowedTools?: string[]; permissionMode?: PermissionMode } = {},
 ): Promise<AgentMcpServers | undefined> {
   const userId = thread?.userId;
   if (!userId) return mcpServers;
@@ -149,6 +151,7 @@ export async function withDesktopMcpServer(
       desktopFrames: profile.desktopFramesEnabled !== false,
       desktopCursor: profile.desktopCursorEnabled !== false,
       desktopHeaded: profile.desktopHeadedEnabled === true,
+      desktopLaunch: !deniesShell(start.disallowedTools, start.permissionMode),
     }),
   };
 }

@@ -50,12 +50,13 @@ export async function resolveAgentTooling(input: {
     disallowedTools: input.disallowedTools,
     mcpServers,
   });
+  const start = { disallowedTools: input.disallowedTools, permissionMode: input.permissionMode };
   const withWatch = await withWatchMcpServer(
     threadId,
     thread?.userId,
     otherServers ? template.mcpServers : undefined,
     thread,
-    { disallowedTools: input.disallowedTools, permissionMode: input.permissionMode },
+    start,
   );
   const withBrowser = offersBrowser(thread)
     ? await withBrowserMcpServer(
@@ -66,7 +67,7 @@ export async function resolveAgentTooling(input: {
         thread ? isReadOnlyThread(thread) : false,
       )
     : withWatch;
-  const withDesktop = await withDesktopMcpServer(threadId, thread, withBrowser);
+  const withDesktop = await withDesktopMcpServer(threadId, thread, withBrowser, start);
   return {
     ...template,
     mcpServers: await withDeviceMcpServer(threadId, thread, withDesktop, input.cwd),

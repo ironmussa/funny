@@ -20,6 +20,9 @@ mod ref_fingerprint;
 mod worktree_list;
 mod worktree_add;
 mod worktree_remove;
+mod ancestry;
+mod monitor;
+mod graph_log;
 
 pub use status_summary::*;
 pub use diff_summary::*;

@@ -16,6 +16,7 @@ import { join, normalize, resolve } from 'path';
 import { badRequest, internal, type DomainError } from '@funny/shared/errors';
 import { errAsync, okAsync, ResultAsync } from 'neverthrow';
 
+import { isAncestor } from './ancestry.js';
 import { gitRead, gitWrite } from './process.js';
 import { isSafeGitRefArg } from './ref-guard.js';
 import { parseWorktreeListPorcelain } from './worktree.js';
@@ -143,11 +144,7 @@ async function staleRegistrationCommit(repo: string, worktreePath: string): Prom
  */
 export async function isCommitInBase(repo: string, sha: string, base: string): Promise<boolean> {
   if (!isSafeGitRefArg(sha) || !isSafeGitRefArg(base)) return false;
-  const ancestor = await gitRead(['merge-base', '--is-ancestor', sha, base], {
-    cwd: repo,
-    reject: false,
-  });
-  if (ancestor.exitCode === 0) return true;
+  if ((await isAncestor(repo, sha, base)).unwrapOr(false)) return true;
   const merged = await gitRead(['merge-tree', '--write-tree', base, sha], {
     cwd: repo,
     reject: false,

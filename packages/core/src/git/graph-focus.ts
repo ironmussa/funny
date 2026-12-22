@@ -7,6 +7,7 @@
 import { badRequest, processError, type DomainError } from '@funny/shared/errors';
 import { errAsync, okAsync, ResultAsync } from 'neverthrow';
 
+import { isAncestor as reachableFrom } from './ancestry.js';
 import { gitOptional } from './base.js';
 import { gitRead } from './process.js';
 import { isSafeGitRefArg } from './ref-guard.js';
@@ -62,13 +63,9 @@ function commitOf(cwd: string, fullRef: string): Promise<string | null> {
   return gitOptional(['rev-parse', '--verify', '--quiet', `${fullRef}^{commit}`], cwd);
 }
 
-/** True when `ancestor` is reachable from `descendant`. */
+/** True when `ancestor` is reachable from `descendant`; false when git cannot tell. */
 async function isAncestor(cwd: string, ancestor: string, descendant: string): Promise<boolean> {
-  const result = await gitRead(['merge-base', '--is-ancestor', ancestor, descendant], {
-    cwd,
-    reject: false,
-  });
-  return result.exitCode === 0;
+  return (await reachableFrom(cwd, ancestor, descendant)).unwrapOr(false);
 }
 
 interface ResolvedBranch {

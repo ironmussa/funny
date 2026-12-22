@@ -23,6 +23,50 @@ export interface NativeGitStatusSummary {
   linesDeleted: number;
 }
 
+/** The walk of the native graph log; see `nativeGraphWalk` in log.ts. */
+export interface NativeGraphLogOptions {
+  limit: number;
+  skip: number;
+  revisions: string[];
+  refPrefixes: string[];
+  excludeRefs: string[];
+  includeHead: boolean;
+  worktreeHeads: boolean;
+}
+
+/** One commit of the native graph log, with git's `%`-placeholders' values. */
+export interface NativeGraphLogEntry {
+  hash: string;
+  shortHash: string;
+  author: string;
+  authorEmail: string;
+  /** Seconds since the epoch. */
+  authoredAt: number;
+  committer: string;
+  committerEmail: string;
+  committedAt: string;
+  parentHashes: string[];
+  /** `%D` with `--decorate=full`. */
+  decoration: string;
+  subject: string;
+  body: string;
+}
+
+/** What may have changed in a checkout, from gitoxide's repository monitor. */
+export interface NativeRepositoryChange {
+  references: boolean;
+  index: boolean;
+  operations: boolean;
+  layout: boolean;
+  configuration: boolean;
+  errors: string[];
+  recoveryPending: boolean;
+}
+
+export interface NativeRepositoryMonitor {
+  close(): void;
+}
+
 export interface NativeWorktreeEntry {
   path: string;
   commit: string;
@@ -139,6 +183,8 @@ interface NativeGitModule {
   listBranches(cwd: string): Promise<string[]>;
   getDefaultBranch(cwd: string): Promise<string | null>;
   getLog(cwd: string, limit?: number | null): Promise<NativeGitLogEntry[]>;
+  /** Absent in a binary built before it existed. */
+  getGraphLog?(cwd: string, options: NativeGraphLogOptions): Promise<NativeGraphLogEntry[]>;
   getCommitBody(cwd: string, hash: string): Promise<string>;
   getRemoteUrl(cwd: string): Promise<string | null>;
   listBranchesDetailed(cwd: string): Promise<NativeBranchDetailedInfo[]>;
@@ -159,6 +205,15 @@ interface NativeGitModule {
   checkIgnore(cwd: string, paths: string[]): Promise<string[]>;
   listUnmergedFiles(cwd: string): Promise<string[]>;
   getRefFingerprint(cwd: string, extraRefs: string[]): Promise<string>;
+  /** Absent in a binary built before it existed. */
+  isAncestor?(cwd: string, ancestor: string, descendant: string): Promise<boolean>;
+  /** Absent in a binary built before it existed. */
+  monitorRepository?(
+    cwd: string,
+    onChange: (change: NativeRepositoryChange) => void,
+  ): NativeRepositoryMonitor;
+  /** Absent in a binary built before it existed. */
+  monitoredRepositoryCount?(): number;
   listWorktrees(cwd: string): Promise<NativeWorktreeEntry[]>;
   /** Absent in a binary built before it existed. */
   addWorktree?(
@@ -214,6 +269,8 @@ export interface PooledNativeGitModule {
   listBranches(cwd: string): Promise<string[]>;
   getDefaultBranch(cwd: string): Promise<string | null>;
   getLog(cwd: string, limit?: number | null): Promise<NativeGitLogEntry[]>;
+  /** Absent in a binary built before it existed. */
+  getGraphLog?(cwd: string, options: NativeGraphLogOptions): Promise<NativeGraphLogEntry[]>;
   getCommitBody(cwd: string, hash: string): Promise<string>;
   getRemoteUrl(cwd: string): Promise<string | null>;
   listBranchesDetailed(cwd: string): Promise<NativeBranchDetailedInfo[]>;
@@ -234,6 +291,13 @@ export interface PooledNativeGitModule {
   checkIgnore(cwd: string, paths: string[]): Promise<string[]>;
   listUnmergedFiles(cwd: string): Promise<string[]>;
   getRefFingerprint(cwd: string, extraRefs: string[]): Promise<string>;
+  /** Absent in a binary built before it existed. */
+  isAncestor?(cwd: string, ancestor: string, descendant: string): Promise<boolean>;
+  /** Absent in a binary built before it existed. */
+  monitorRepository?(
+    cwd: string,
+    onChange: (change: NativeRepositoryChange) => void,
+  ): NativeRepositoryMonitor;
   listWorktrees(cwd: string): Promise<NativeWorktreeEntry[]>;
   /** Absent in a binary built before it existed. */
   addWorktree?(
@@ -272,6 +336,10 @@ function createPooledModule(mod: NativeGitModule): PooledNativeGitModule {
     listBranches: (...args) => lightPool(() => mod.listBranches(...args)),
     getDefaultBranch: (...args) => lightPool(() => mod.getDefaultBranch(...args)),
     getLog: (...args) => lightPool(() => mod.getLog(...args)),
+    // Walks the whole visible history to sort it, like `git log --date-order`.
+    getGraphLog: mod.getGraphLog
+      ? (...args) => heavyPool(() => mod.getGraphLog!(...args))
+      : undefined,
     getCommitBody: (...args) => lightPool(() => mod.getCommitBody(...args)),
     getRemoteUrl: (...args) => lightPool(() => mod.getRemoteUrl(...args)),
     listBranchesDetailed: (...args) => lightPool(() => mod.listBranchesDetailed(...args)),
@@ -300,6 +368,9 @@ function createPooledModule(mod: NativeGitModule): PooledNativeGitModule {
     checkIgnore: (...args) => lightPool(() => mod.checkIgnore(...args)),
     listUnmergedFiles: (...args) => lightPool(() => mod.listUnmergedFiles(...args)),
     getRefFingerprint: (...args) => lightPool(() => mod.getRefFingerprint(...args)),
+    isAncestor: mod.isAncestor ? (...args) => lightPool(() => mod.isAncestor!(...args)) : undefined,
+    // Starts a watch; nothing to throttle.
+    monitorRepository: mod.monitorRepository?.bind(mod),
     listWorktrees: (...args) => lightPool(() => mod.listWorktrees(...args)),
     // Writes: callers run them through `nativeGitWrite`, not a read pool.
     addWorktree: mod.addWorktree?.bind(mod),
@@ -362,6 +433,11 @@ export function releaseIdleNativeRepositories(maxIdleMs?: number): number {
 }
 
 /** How many repositories native git holds open (0 without the native module). */
+/** Repository monitors running in the native module (0 without it). */
+export function nativeRepositoryMonitorCount(): number {
+  return nativeModule?.monitoredRepositoryCount?.() ?? 0;
+}
+
 export function cachedNativeRepositoryCount(): number {
   return nativeModule?.cachedRepositoryCount?.() ?? 0;
 }

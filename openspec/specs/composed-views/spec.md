@@ -124,12 +124,17 @@ The global sidebar SHALL never hide completely: it SHALL collapse to a column of
 
 ### Requirement: A view's navigator belongs to the view
 
-The column between the global sidebar and the main dock SHALL be the active view's navigator, and only the views that declare one SHALL show it (threads and grid: the thread list; a board view: the board, once a thread is open from it). The navigator SHALL NOT be opened or closed from the workbench or from the view switcher, and switching views SHALL NOT toggle it; its width SHALL be kept per view.
+The column between the global sidebar and the main dock SHALL be the active view's navigator, and only the views that declare one SHALL show it (threads and grid: the thread list; the inbox: the board, once a thread is open from it). A thread opened from the kanban board or the factory queue SHALL show in a popup over the board, which keeps its size and filters; the popup SHALL cover the board only, leaving the workbench and the terminal usable, and SHALL close with its close button, a click on the board behind it, or Escape outside a text field. The navigator SHALL NOT be opened or closed from the workbench or from the view switcher, and switching views SHALL NOT toggle it; its width SHALL be kept per view.
 
 #### Scenario: Board view with no thread
 
 - **WHEN** the factory view is open with no thread
 - **THEN** there is no navigator column: the queue fills the space next to the global sidebar
+
+#### Scenario: Opening a card
+
+- **WHEN** the user clicks a card of the kanban board
+- **THEN** the thread opens in a popup over the board, the board does not narrow, and closing the popup leaves the board with the filters it had
 
 #### Scenario: Switching to threads does not toggle the list
 
@@ -138,12 +143,12 @@ The column between the global sidebar and the main dock SHALL be the active view
 
 ### Requirement: Each composed view remembers its own state
 
-Each composed view SHALL keep its own state: where it was (the open thread and its URL, for a board view the item opened beside it) and its workbench (the open tools, their layout, the active tool and whether the workbench is shown, as described in `tool-workbench`). Leaving a view SHALL save that state. Entering a view from the view switcher SHALL restore the state it was left in. A link or URL that names a location or a tool (`?panel=`, a thread path) SHALL win over the saved state. The saved state SHALL survive a reload. A single view has no workbench and saves nothing; leaving it (its close button, or a view in the global sidebar) enters that composed view with its saved state.
+Each composed view SHALL keep its own state: where it was (the open thread and its URL, for a board view the item opened from it) and its workbench (the open tools, their layout, the active tool and whether the workbench is shown, as described in `tool-workbench`). Leaving a view SHALL save that state. Entering a view from the view switcher SHALL restore the state it was left in. A link or URL that names a location or a tool (`?panel=`, a thread path) SHALL win over the saved state. The saved state SHALL survive a reload. A single view has no workbench and saves nothing; leaving it (its close button, or a view in the global sidebar) enters that composed view with its saved state.
 
 #### Scenario: Leave the factory and come back
 
-- **WHEN** the user has a run's thread open beside the queue with Actions and a terminal open, switches to the threads view, and then back to the factory
-- **THEN** the factory shows the same run's thread beside the queue, with Actions and the terminal open
+- **WHEN** the user has a run's thread open over the queue with Actions and a terminal open, switches to the threads view, and then back to the factory
+- **THEN** the factory shows the same run's thread over the queue, with Actions and the terminal open
 
 #### Scenario: Each view keeps its own docks
 
@@ -163,7 +168,7 @@ Each composed view SHALL keep its own state: where it was (the open thread and i
 #### Scenario: A link wins over the saved state
 
 - **WHEN** the factory was left with Changes open and the user follows a link to a factory thread with `?panel=files`
-- **THEN** that thread opens beside the queue with the Files tab focused
+- **THEN** that thread opens over the queue with the Files tab focused
 
 #### Scenario: Analytics and back
 

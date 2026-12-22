@@ -83,7 +83,7 @@ interface RowProps {
   run: FactoryQueueRun;
   projectName: string | undefined;
   now: number;
-  /** Opens the run's detail panel. */
+  /** Opens the run's detail popup. */
   onSelect: (run: FactoryQueueRun) => void;
 }
 
@@ -600,7 +600,7 @@ function FactoryBoardArea({ layout, picked, singleProjectId, lanes, ...shared }:
   );
 }
 
-/** What the view shows under its toolbar: the board or the list, and the open run's panel. */
+/** What the view shows under its toolbar: the board or the list, and the open run's popup. */
 function FactoryQueueContent({
   runs,
   lanes,

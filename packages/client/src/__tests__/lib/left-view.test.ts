@@ -1,6 +1,6 @@
 import { describe, expect, test } from 'bun:test';
 
-import { leftViewOf, withLeftView } from '@/lib/left-view';
+import { leftViewOf, withBoardFilters, withLeftView } from '@/lib/left-view';
 
 describe('leftViewOf', () => {
   test('the board, the queue and the inbox fill the window on their own route', () => {
@@ -58,5 +58,18 @@ describe('withLeftView', () => {
     expect(withLeftView('/projects/p1/threads/t1?left=factory', null)).toBe(
       '/projects/p1/threads/t1',
     );
+  });
+});
+
+describe('withBoardFilters', () => {
+  test('keeps the filters of the board, not its scope, tools or open run', () => {
+    expect(
+      withBoardFilters(
+        '/projects/p/threads/t',
+        '?projects=p&run=r&panel=files&left=factory&status=failed&view=list',
+      ),
+    ).toBe('/projects/p/threads/t?status=failed&view=list');
+    expect(withBoardFilters('/kanban?projects=p', '?search=x')).toBe('/kanban?projects=p&search=x');
+    expect(withBoardFilters('/kanban', '')).toBe('/kanban');
   });
 });

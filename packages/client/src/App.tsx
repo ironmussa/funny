@@ -13,6 +13,7 @@ import { useNavigate } from 'react-router-dom';
 
 import { AppSidebar as GlobalSidebar } from '@/components/app-sidebar/AppSidebar';
 import { BoardOverlays, LEFT_PANEL_PROPS } from '@/components/BoardOverlay';
+import { BoardThreadPopup } from '@/components/BoardThreadPopup';
 import {
   STORAGE_KEY_FACTORY_LEFT_WIDTH,
   STORAGE_KEY_INBOX_LEFT_WIDTH,
@@ -236,7 +237,8 @@ function useRightPaneCanShowGit(liveColumnsOpen: boolean, gridSelectedThreadId: 
  * The left sidebar: the thread list, or the kanban board, factory queue or
  * automation inbox in its place. The URL decides which (`lib/left-view.ts`):
  * a thread opened from one of them carries `?left=<view>`, so the view stays
- * here beside the thread, and the back button undoes it. On its own route
+ * (under the thread's popup, or here beside it for the inbox), and the back
+ * button undoes it. On its own route
  * (`/kanban`, `/factory`, `/inbox`) the view fills the window instead.
  */
 function LeftSidebar() {
@@ -371,6 +373,56 @@ function hiddenDocks(viewDef: ViewDef) {
   };
 }
 
+/** The open thread in the center, hidden under other content; not built while a popup shows it. */
+function CenterThread({
+  center,
+  threadId,
+  onReady,
+  covered,
+}: {
+  center: CenterContentKind;
+  threadId: string | null;
+  onReady: () => void;
+  covered: boolean;
+}) {
+  if (center === 'popup') return null;
+  return (
+    <Suspense>
+      <div className={cn('flex min-h-0 min-w-0 flex-1', center !== 'thread' && 'hidden')}>
+        <ThreadProvider threadId={threadId}>
+          <ThreadView onReady={onReady} covered={covered} />
+        </ThreadProvider>
+      </div>
+    </Suspense>
+  );
+}
+
+/** The thread opened from the kanban board or the factory queue, in a popup over it. */
+function BoardThread({
+  shown,
+  threadId,
+  onReady,
+}: {
+  shown: boolean;
+  threadId: string | null;
+  onReady: () => void;
+}) {
+  if (!shown) return null;
+  return (
+    <BoardThreadPopup>
+      <ThreadPanel showHeader>
+        <ErrorBoundary area="main-content">
+          <Suspense fallback={<LoadingState testId="board-thread-popup-loading" />}>
+            <ThreadProvider threadId={threadId}>
+              <ThreadView onReady={onReady} />
+            </ThreadProvider>
+          </Suspense>
+        </ErrorBoundary>
+      </ThreadPanel>
+    </BoardThreadPopup>
+  );
+}
+
 /** The center: a single view over it, else the grid, else the open thread. */
 const CenterContent = memo(function CenterContent({
   center,
@@ -412,13 +464,12 @@ const CenterContent = memo(function CenterContent({
             </Suspense>
           </Activity>
         )}
-        <Suspense>
-          <div className={cn('flex min-h-0 min-w-0 flex-1', center !== 'thread' && 'hidden')}>
-            <ThreadProvider threadId={displayThreadId}>
-              <ThreadView onReady={onPrimaryViewReady} covered={boardCoversCenter} />
-            </ThreadProvider>
-          </div>
-        </Suspense>
+        <CenterThread
+          center={center}
+          threadId={displayThreadId}
+          onReady={onPrimaryViewReady}
+          covered={boardCoversCenter}
+        />
       </ErrorBoundary>
     </div>
   );
@@ -485,12 +536,12 @@ export function App() {
   // and whether the tools stay around it.
   const activeView = useActiveView();
   const leftView = useLeftView();
-  const { overlayBoard, boardFillingWindow, boardCoversCenter } = boardOverlayOf(
+  const { overlayBoard, boardFillingWindow, boardCoversCenter, threadInPopup } = boardOverlayOf(
     activeView,
     leftView.view,
   );
   // What fills the center: a single view or the tests (which also hide the navigator) over it, else the grid, else the thread.
-  const center = centerContentOf(activeView, liveColumnsOpen);
+  const center = centerContentOf(activeView, liveColumnsOpen, threadInPopup);
   // Note: right-pane resize is now handled by dockview's panel splitters.
 
   // Browser annotator panel — now lives as a native dockview panel; resize
@@ -615,8 +666,14 @@ export function App() {
             <BoardOverlays
               active={overlayBoard}
               fillsWindow={boardFillingWindow !== null}
+              inert={threadInPopup}
               views={LEFT_SIDEBAR_VIEWS}
               fallback={BOARD_FALLBACK}
+            />
+            <BoardThread
+              shown={threadInPopup}
+              threadId={displayThreadId}
+              onReady={markPrimaryViewReady}
             />
           </div>
         </div>

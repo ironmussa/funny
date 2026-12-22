@@ -23,7 +23,7 @@ mock.module('../../services/pipeline-manager.js', () => ({
   getPipelineForProject: async () => null,
 }));
 mock.module('../../services/commit-hooks.js', () => ({
-  planCommitHooks: async () => ({ commands: [], replacesGitHook: false }),
+  planCommitHooks: async () => ({ commands: [], replacesGitHook: false, needsReview: false }),
 }));
 mock.module('../../services/workflow-event-helpers.js', () => ({ emitWorkflowEvent: vi.fn() }));
 mock.module('../../services/remote-data-channel.js', () => ({

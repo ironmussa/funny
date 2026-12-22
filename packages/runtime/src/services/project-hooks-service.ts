@@ -148,7 +148,7 @@ function writeHookCommands(projectPath: string, hookType: HookType, commands: Ho
 
   const script = generateHuskyScript(commands);
   writeFileSync(hookPath, script, { mode: 0o755 });
-  acceptHookFile(hookPath, script);
+  acceptVersion(hookFingerprint(hookPath, script));
 }
 
 // ── Accepted hook files ─────────────────────────────────
@@ -174,16 +174,33 @@ function acceptedHooks(): string[] {
   return parsed.ok ? parsed.value : [];
 }
 
-function acceptHookFile(hookPath: string, content: string): void {
-  const accepted = new Set(acceptedHooks()).add(hookFingerprint(hookPath, content));
+function acceptVersion(version: string): void {
+  const accepted = new Set(acceptedHooks()).add(version);
   writeFileSync(ACCEPTED_FILE, JSON.stringify([...accepted]), { mode: 0o600 });
 }
 
-/** Whether the project's hook file is, unchanged, one the user saved from funny. */
-export function isAcceptedHookFile(projectPath: string, hookType: HookType): boolean {
+/** Names the project's hook file with its present content; null without one. */
+export function hookFileVersion(projectPath: string, hookType: HookType): string | null {
   const hookPath = join(projectPath, '.husky', hookType);
-  if (!existsSync(hookPath)) return false;
-  return acceptedHooks().includes(hookFingerprint(hookPath, readFileSync(hookPath, 'utf-8')));
+  if (!existsSync(hookPath)) return null;
+  return hookFingerprint(hookPath, readFileSync(hookPath, 'utf-8'));
+}
+
+/** Whether the project's hook file is, unchanged, one the user saved or accepted in funny. */
+export function isAcceptedHookFile(projectPath: string, hookType: HookType): boolean {
+  const version = hookFileVersion(projectPath, hookType);
+  return version !== null && acceptedHooks().includes(version);
+}
+
+/** The user accepts the hook file they were shown; false when it changed since. */
+export function acceptShownHookFile(
+  projectPath: string,
+  hookType: HookType,
+  shownVersion: string,
+): boolean {
+  if (hookFileVersion(projectPath, hookType) !== shownVersion) return false;
+  acceptVersion(shownVersion);
+  return true;
 }
 
 // ── Public API ──────────────────────────────────────────

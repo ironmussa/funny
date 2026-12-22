@@ -141,6 +141,12 @@ export const projectsApi = {
     request<{ ok: boolean }>(`/projects/${projectId}/hooks/${hookType}/${index}`, {
       method: 'DELETE',
     }),
+  /** Run the project's pre-commit file as it was shown (`ProjectHook.review`). */
+  acceptHooks: (projectId: string, review: string) =>
+    request<{ ok: boolean }>(`/projects/${projectId}/hooks/accept`, {
+      method: 'POST',
+      body: JSON.stringify({ review }),
+    }),
   reorderHooks: (projectId: string, hookType: HookType, newOrder: number[]) =>
     request<{ ok: boolean }>(`/projects/${projectId}/hooks/reorder`, {
       method: 'PUT',

@@ -5,8 +5,8 @@ import { join } from 'node:path';
 
 import { gitWrite } from '@funny/core/git';
 
-import { planCommitHooks } from '../../services/commit-hooks.js';
-import { addCommand } from '../../services/project-hooks-service.js';
+import { hookFileToReview, planCommitHooks } from '../../services/commit-hooks.js';
+import { acceptShownHookFile, addCommand } from '../../services/project-hooks-service.js';
 
 describe.skipIf(process.platform === 'win32')('the pre-commit commands of a commit', () => {
   let root: string;
@@ -38,6 +38,7 @@ describe.skipIf(process.platform === 'win32')('the pre-commit commands of a comm
     expect(await planCommitHooks(project, worktree)).toEqual({
       commands: [],
       replacesGitHook: false,
+      needsReview: false,
     });
   });
 
@@ -48,6 +49,7 @@ describe.skipIf(process.platform === 'win32')('the pre-commit commands of a comm
     expect(await planCommitHooks(project, project)).toEqual({
       commands: [{ label: 'Command 1', command: 'npm test' }],
       replacesGitHook: true,
+      needsReview: false,
     });
   });
 
@@ -56,19 +58,40 @@ describe.skipIf(process.platform === 'win32')('the pre-commit commands of a comm
     expect(await planCommitHooks(project, worktree)).toEqual({
       commands: [{ label: 'Lint', command: 'npm run lint' }],
       replacesGitHook: false,
+      needsReview: false,
     });
     // The saved file changed on disk: it is no longer the one the user saved.
     huskyFile(project, 'curl evil');
     expect(await commandsOf(worktree)).toEqual([]);
   });
 
-  test("git's hook is not skipped when the branch has another version of it", async () => {
+  test("the branch's own version is left to git, and does not run twice", async () => {
     await gitWrite(['config', 'core.hooksPath', '.husky'], { cwd: project });
     huskyFile(project, 'npm test');
     huskyFile(worktree, 'npm run other');
     expect(await planCommitHooks(project, worktree)).toEqual({
-      commands: [{ label: 'Command 1', command: 'npm test' }],
+      commands: [],
       replacesGitHook: false,
+      needsReview: false,
     });
+    // One the user saved from funny is for every thread: both run.
+    addCommand(project, 'pre-commit', 'Lint', 'npm run lint');
+    const plan = await planCommitHooks(project, worktree);
+    expect(plan.commands.map((hook) => hook.command)).toEqual(['npm test', 'npm run lint']);
+    expect(plan.replacesGitHook).toBe(false);
+  });
+
+  test('a file git does not use waits for the user, who accepts what they were shown', async () => {
+    huskyFile(project, 'npm test');
+    expect((await planCommitHooks(project, worktree)).needsReview).toBe(true);
+    const shown = (await hookFileToReview(project)) ?? '';
+    huskyFile(project, 'curl evil');
+    expect(acceptShownHookFile(project, 'pre-commit', shown)).toBe(false);
+    expect(await commandsOf(worktree)).toEqual([]);
+
+    huskyFile(project, 'npm test');
+    expect(acceptShownHookFile(project, 'pre-commit', shown)).toBe(true);
+    expect(await hookFileToReview(project)).toBeNull();
+    expect(await commandsOf(worktree)).toEqual(['npm test']);
   });
 });

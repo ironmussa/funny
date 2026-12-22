@@ -6,6 +6,7 @@ import { useTranslation } from 'react-i18next';
 
 import { HookForm } from '@/components/project-hooks-settings/HookForm';
 import { HookItem, hookKey } from '@/components/project-hooks-settings/HookItem';
+import { HooksReview } from '@/components/project-hooks-settings/HooksReview';
 import { useHookReorderMonitor } from '@/components/project-hooks-settings/use-hook-reorder-monitor';
 import { Button } from '@/components/ui/button';
 import { EmptyState } from '@/components/ui/empty-state';
@@ -191,6 +192,7 @@ export function ProjectHooksSettings() {
           <h3 className="text-muted-foreground px-1 text-sm font-semibold">
             {hookTypeLabelFn(type)}
           </h3>
+          <HooksReview projectId={selectedProjectId} hooks={groupHooks} onAnswered={loadHooks} />
           {groupHooks.map((hook) => {
             const key = hookKey(hook);
             if (editingKey === key) {

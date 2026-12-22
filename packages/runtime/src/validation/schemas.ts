@@ -605,6 +605,9 @@ export const updateHookSchema = z.object({
   enabled: z.boolean().optional(),
 });
 
+/** `ProjectHook.review` of the file the user was shown. */
+export const acceptHooksSchema = z.object({ review: z.string().min(1).max(200) });
+
 export const reorderHooksSchema = z.object({
   hookType: hookTypeSchema,
   newOrder: z.array(z.number().int().min(0)),
@@ -885,7 +888,12 @@ export const verifyFlowSetupSchema = z.object({
 });
 
 export const commitFlowSetupSchema = z.object({
-  defaultBranch: factoryBranchSchema,
+  /**
+   * The default branch. Named `defaultBranch` until the commit was built from
+   * the confirmed files: a runner from before that would publish the agent's
+   * branch, and refuses this body instead.
+   */
+  targetBranch: factoryBranchSchema,
   /** The default branch's commit the setup started from. */
   baseSha: factoryCommitSchema,
   files: z

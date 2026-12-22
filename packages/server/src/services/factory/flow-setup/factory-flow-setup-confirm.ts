@@ -239,7 +239,7 @@ function confirmedCommit(
   const builtinPrompts =
     parseSetupColumn(storedPromptFilesSchema, setup.builtinPrompts, 'builtin_prompts') ?? [];
   return {
-    defaultBranch: setup.defaultBranch,
+    targetBranch: setup.defaultBranch,
     baseSha: setup.baseSha,
     files: [{ path: flowFilePath(setup.flowName), content }, ...builtinPrompts],
     expectedFlowSha: sha,

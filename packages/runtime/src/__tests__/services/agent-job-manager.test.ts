@@ -9,7 +9,15 @@ import {
   vi,
   mock,
 } from 'bun:test';
-import { existsSync, mkdirSync, readFileSync, readdirSync, rmSync, writeFileSync } from 'fs';
+import {
+  appendFileSync,
+  existsSync,
+  mkdirSync,
+  readFileSync,
+  readdirSync,
+  rmSync,
+  writeFileSync,
+} from 'fs';
 import { join } from 'path';
 
 import { internal, type DomainError } from '@funny/shared/errors';
@@ -434,6 +442,36 @@ describe('job completion during an open turn', () => {
       expect((await readJobLog('job-read', 'u1'))?.output).toBe('token [secret:API_TOKEN]\n');
       // Reading an ended command's log keeps nothing of the thread's files.
       expect(existsSync(join(dir, 'job-read', 'secrets'))).toBe(false);
+    });
+
+    test('stay out of the log once it ended and its secrets are forgotten', async () => {
+      vi.useFakeTimers();
+      const ended = endedJob('job-ended');
+      const cancelled = { ...endedJob('job-cancelled'), pid: null };
+      deliver();
+      const raw = `é ${FILE_VALUE} then ${RUN_VALUE}\n`;
+      for (const { id } of [ended, cancelled]) writeFileSync(join(dir, id, 'log'), raw);
+      runningRows([ended]);
+      startAgentJobs();
+      await flushMicrotasks();
+      fakeJobs.getJob.mockResolvedValue(cancelled);
+      fakeJobs.updateJob.mockResolvedValue(true);
+      await cancelJob(cancelled.id, 'u1');
+      // Its processes print a little more before they end.
+      appendFileSync(join(dir, cancelled.id, 'log'), `${RUN_VALUE}\n`);
+      await advanceTimersByTimeAsync(1_000);
+
+      rmSync(filesDir(), { recursive: true });
+      noteRunSecrets('thread-1', []);
+      for (const job of [ended, cancelled]) {
+        fakeJobs.getJob.mockResolvedValue({ ...job, status: 'exited' });
+        const chunk = await readJobLog(job.id, 'u1');
+        expect(chunk?.output).toContain('é [secret:API_TOKEN]');
+        expect(chunk?.output).not.toContain('value-0123456789');
+        // No offset a reader has moved.
+        expect(readFileSync(join(dir, job.id, 'log')).length).toBe(chunk?.size ?? 0);
+        expect(chunk?.size).toBeGreaterThanOrEqual(Buffer.byteLength(raw));
+      }
     });
   });
 

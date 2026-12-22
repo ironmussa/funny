@@ -26,7 +26,11 @@ import {
 import { join } from 'path';
 
 import type { Job } from '@funny/shared';
-import { createSecretRedactor, type SecretValue } from '@funny/shared/project-secrets';
+import {
+  createSecretRedactor,
+  SECRET_REDACTION_MIN_LENGTH,
+  type SecretValue,
+} from '@funny/shared/project-secrets';
 
 import { secretFilesDirFor } from './agent-startup/secret-files.js';
 import { jobDir } from './job-files.js';
@@ -106,6 +110,59 @@ export interface JobRedaction {
   redactAfter: (bytes: Buffer, skip: number) => string;
   /** The most bytes a value has: what to read before a cut. */
   longest: number;
+  /** Where `bytes` ends in the beginning of a value that may still come; its length otherwise. */
+  beforeUnfinished: (bytes: Buffer) => number;
+  /** What to write over each value in `bytes`, as long as the value. */
+  masks: (bytes: Buffer) => { from: number; mask: Buffer }[];
+}
+
+/** What is looked for: a value, and the lines of one with several (as the redactor does). */
+function needlesOf(secrets: readonly SecretValue[]): SecretValue[] {
+  return secrets
+    .flatMap(({ name, value }) => [
+      { name, value },
+      ...value.split('\n').map((line) => ({ name, value: line.trim() })),
+    ])
+    .filter(({ value }) => value.length >= SECRET_REDACTION_MIN_LENGTH)
+    .sort((a, b) => b.value.length - a.value.length);
+}
+
+function startOfUnfinished(bytes: Buffer, values: readonly Buffer[]): number {
+  let end = bytes.length;
+  for (const value of values) {
+    let at = bytes.indexOf(value[0], Math.max(0, bytes.length - value.length + 1));
+    while (at !== -1 && at < end) {
+      if (bytes.subarray(at).equals(value.subarray(0, bytes.length - at))) end = at;
+      at = bytes.indexOf(value[0], at + 1);
+    }
+  }
+  return end;
+}
+
+/** `[secret:NAME]` cut or filled to the value's length. */
+function maskOf(name: string, length: number): Buffer {
+  const mask = Buffer.alloc(length, '*');
+  const label = Buffer.from(`[secret:${name}]`);
+  if (label.length <= length) label.copy(mask);
+  return mask;
+}
+
+function masksIn(
+  bytes: Buffer,
+  needles: readonly { name: string; bytes: Buffer }[],
+): { from: number; mask: Buffer }[] {
+  const left = Buffer.from(bytes);
+  const found: { from: number; mask: Buffer }[] = [];
+  for (const needle of needles) {
+    let at = left.indexOf(needle.bytes);
+    while (at !== -1) {
+      const mask = maskOf(needle.name, needle.bytes.length);
+      mask.copy(left, at);
+      found.push({ from: at, mask });
+      at = left.indexOf(needle.bytes, at + mask.length);
+    }
+  }
+  return found;
 }
 
 /** Move `at` past any of `values` that covers it. */
@@ -127,10 +184,18 @@ export function jobRedaction(job: JobOwner): JobRedaction {
     ...(live ? secretValuesIn(live) : []),
   ];
   const redact = createSecretRedactor(secrets);
-  const values = secrets.flatMap(({ value }) => (value ? [value] : []));
+  const needles = needlesOf(secrets);
+  const values = needles.map(({ value }) => value);
+  const byteNeedles = needles.map(({ name, value }) => ({ name, bytes: Buffer.from(value) }));
   return {
     redact,
-    longest: Math.max(0, ...values.map((value) => Buffer.byteLength(value))),
+    longest: Math.max(0, ...byteNeedles.map(({ bytes }) => bytes.length)),
+    beforeUnfinished: (bytes) =>
+      startOfUnfinished(
+        bytes,
+        byteNeedles.map((needle) => needle.bytes),
+      ),
+    masks: (bytes) => masksIn(bytes, byteNeedles),
     redactAfter: (bytes, skip) => {
       const text = bytes.toString('utf8');
       const at = bytes.subarray(0, skip).toString('utf8').length;

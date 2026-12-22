@@ -21,17 +21,7 @@
  */
 
 import { spawn } from 'child_process';
-import {
-  closeSync,
-  existsSync,
-  mkdirSync,
-  openSync,
-  readFileSync,
-  readSync,
-  statSync,
-  writeFileSync,
-} from 'fs';
-import { open, stat } from 'fs/promises';
+import { existsSync, mkdirSync, readFileSync, statSync, writeFileSync } from 'fs';
 import { dirname, join } from 'path';
 
 import { SHELL } from '@funny/core/git';
@@ -68,7 +58,8 @@ import {
 } from './job-check-in.js';
 import { jobDir, localJob, recordJobPid } from './job-files.js';
 import { buildLogTail } from './job-log-tail.js';
-import { dropJobSecrets, jobRedaction, keepJobSecrets, type JobRedaction } from './job-secrets.js';
+import { readLogChunk, readLogSpan, sealJobLog } from './job-log.js';
+import { jobRedaction, keepJobSecrets } from './job-secrets.js';
 import { getServices } from './service-registry.js';
 import { shutdownManager, ShutdownPhase } from './shutdown-manager.js';
 import { resolveThreadCwd } from './thread-context.js';
@@ -98,7 +89,6 @@ import { wsBroker } from './ws-broker.js';
  */
 
 const HEARTBEAT_MS = 5_000;
-const MAX_LOG_READ_BYTES = 128 * 1024;
 /** The most output one report reads, and the lines of it the agent is shown. */
 const CHECK_IN_READ_BYTES = 64 * 1024;
 const CHECK_IN_LINES = 40;
@@ -510,25 +500,6 @@ function logBytes(logPath: string): number {
   }
 }
 
-/** The redacted log between two sizes, its last `CHECK_IN_READ_BYTES` when it is longer. */
-function readLogSpan(logPath: string, from: number, to: number, redaction: JobRedaction): string {
-  // A log shorter than what was reported was replaced: all of it is new.
-  const start = Math.max(from > to ? 0 : from, to - CHECK_IN_READ_BYTES);
-  if (to <= start) return '';
-  const readFrom = Math.max(0, start - redaction.longest);
-  let fd: number | null = null;
-  try {
-    fd = openSync(logPath, 'r');
-    const buffer = Buffer.alloc(to - readFrom);
-    const read = readSync(fd, buffer, 0, buffer.length, readFrom);
-    return redaction.redactAfter(buffer.subarray(0, read), start - readFrom);
-  } catch {
-    return '';
-  } finally {
-    if (fd != null) closeSync(fd);
-  }
-}
-
 /**
  * One scan of a running job: note whether its log grew, and report to its
  * agent when `dueCheckIn` says so. Never during a turn: the report starts one.
@@ -552,7 +523,12 @@ async function checkIn(job: Job): Promise<void> {
   // Only a pattern needs the output to decide; the others read it to report.
   keepJobSecrets(job);
   const redaction = jobRedaction(job);
-  const unreported = () => readLogSpan(job.logPath, record.reportedBytes, size, redaction);
+  const unreported = () =>
+    readLogSpan(
+      job.logPath,
+      { from: record.reportedBytes, to: size, maxBytes: CHECK_IN_READ_BYTES },
+      redaction,
+    );
   const reason = dueCheckIn(
     { reports: record.reports, policy },
     watch,
@@ -598,7 +574,7 @@ async function onTerminal(job: Job, status: JobStatus, exitCode: number | null):
 
   const { redact } = jobRedaction(finished);
   const tail = tailLog(finished.logPath, redact);
-  dropJobSecrets(job.id);
+  sealLog(finished);
   const completion = renderCompletion(finished, tail);
   // The card shows the job's own output; its status, exit code and command are
   // in its input. The agent gets the whole completion message.
@@ -824,7 +800,7 @@ export async function cancelJob(
     return ended?.status ?? null;
   }
   settleEndWaiters(jobId);
-  dropJobSecrets(jobId);
+  sealLog(localJob(job));
   emit(userId, 'job:cancelled', { ...job, status: 'cancelled' });
   log.info('Job cancelled', { namespace: NS, jobId });
   if (opts.threadStopped) {
@@ -835,6 +811,27 @@ export async function cancelJob(
     await settleAfter(job.threadId, 'command-gone');
   }
   return 'cancelled';
+}
+
+const SEAL_AGAIN_MS = [1_000, 5_000, 15_000];
+
+/**
+ * The end of a job's secrets (`sealJobLog`), again after a while: a command's
+ * processes can print after it was cancelled or exited.
+ */
+function sealLog(job: Job): void {
+  const attempt = <T>(seal: () => T): T | null => {
+    try {
+      return seal();
+    } catch (err) {
+      const error = errorMessage(err);
+      log.warn('Secrets left in a job log', { namespace: NS, jobId: job.id, error });
+      return null;
+    }
+  };
+  const again = attempt(() => sealJobLog(job));
+  if (!again) return;
+  for (const delay of SEAL_AGAIN_MS) setTimeout(() => attempt(again), delay).unref();
 }
 
 /** Signals a job this runner started and that has not recorded its end (its pid could be reused). */
@@ -944,41 +941,10 @@ export async function readJobLog(
   const job = await getServices().jobs.getJob(jobId);
   if (!job || job.userId !== userId) return null;
 
-  const { logPath } = localJob(job);
-  const { redact } = jobRedaction(job);
-  const safeOffset = Number.isFinite(offset) ? Math.max(0, Math.floor(offset)) : 0;
-  let size = 0;
-  let output = '';
-  let nextOffset = safeOffset;
-
-  try {
-    const stats = await stat(logPath);
-    size = stats.size;
-    const readOffset = Math.min(safeOffset, size);
-    const bytesToRead = Math.min(MAX_LOG_READ_BYTES, size - readOffset);
-
-    if (bytesToRead > 0) {
-      const handle = await open(logPath, 'r');
-      try {
-        const buffer = Buffer.alloc(bytesToRead);
-        const { bytesRead } = await handle.read(buffer, 0, bytesToRead, readOffset);
-        output = redact(buffer.subarray(0, bytesRead).toString('utf8'));
-        nextOffset = readOffset + bytesRead;
-      } finally {
-        await handle.close();
-      }
-    } else {
-      nextOffset = readOffset;
-    }
-  } catch (err) {
-    // SAFETY: stat / open / read reject with Node system errors, which carry `code`.
-    if ((err as NodeJS.ErrnoException).code !== 'ENOENT') throw err;
-  }
-
+  const from = Number.isFinite(offset) ? Math.max(0, Math.floor(offset)) : 0;
+  const running = job.status === 'running';
   return {
-    output,
-    offset: Math.min(nextOffset, size),
-    size,
+    ...readLogChunk(localJob(job).logPath, from, jobRedaction(job), running),
     status: job.status,
     exitCode: job.exitCode,
   };

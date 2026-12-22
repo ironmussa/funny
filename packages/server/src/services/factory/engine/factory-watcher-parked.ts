@@ -389,6 +389,9 @@ async function reproveMovedHead(
  * for neither a review nor a proof) whose head is no longer the commit its
  * risk was classified for: auto-merge is turned off, and the run says why, so
  * a retry asks its gates about the new head. Resolves whether it did.
+ * Only the factory's own auto-merge: its flow then ends with the run waiting
+ * for no reason (`parked-ready`). A run that failed or is held says why, and an
+ * auto-merge on its pull request is a person's.
  */
 async function stopUnprovedAutoMerge(
   w: FactoryWatcherContext,
@@ -399,6 +402,7 @@ async function stopUnprovedAutoMerge(
   head: FactoryPullState,
 ): Promise<boolean> {
   if (!head.autoMerge || run.regressionProof) return false;
+  if (run.state !== 'waiting_human' || run.failureReason) return false;
   if (!run.risk?.headSha || run.risk.headSha === head.sha) return false;
   const pullRequests = w.deps.github.pullRequests;
   const pr = { repo, number, userId: factory.userId, projectId: factory.projectId };

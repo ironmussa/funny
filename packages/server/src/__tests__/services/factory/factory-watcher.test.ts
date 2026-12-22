@@ -3584,6 +3584,33 @@ describe('factory operator controls', () => {
     expect((await runById(run.id)).failureReason).toContain('auto-merge was turned off');
   });
 
+  test.each([
+    ['a failed run', 'failed', 'CI failed'],
+    ['a run held for its risk', 'waiting_human', 'high risk'],
+  ] as const)("the auto-merge of %s is a person's, and stays on", async (_what, state, reason) => {
+    const factoryId = await enableFactory();
+    const run = await seedRun(factoryId, state, ['t-1']);
+    await createFactoryRunsRepository().update(run.id, {
+      prUrl: 'https://github.com/o/r/pull/9',
+      currentStep: null,
+      failureReason: reason,
+      risk: { level: 'low', reasons: [], headSha: 'sha-old' },
+    });
+    const cancelled: number[] = [];
+    const { poll } = await watch({
+      issues: [],
+      github: {
+        head: { sha: 'sha-new', autoMerge: true },
+        cancelMerge: (number: number) => cancelled.push(number),
+      },
+    });
+
+    await poll.ticks[0]!();
+
+    expect(cancelled).toEqual([]);
+    expect((await runById(run.id)).failureReason).toBe(reason);
+  });
+
   describe('a re-proof that cannot be trusted or published (review of task 4.4)', () => {
     async function seedAutoMergeRun(factoryId: string) {
       const run = await seedRun(factoryId, 'waiting_human', ['t-1']);

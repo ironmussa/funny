@@ -57,6 +57,15 @@ mock.module('../../services/shutdown-manager.js', () => ({
   ShutdownPhase: { SERVICES: 'services' },
 }));
 
+const actualSecretFiles = { ...(await import('../../services/agent-startup/secret-files.js')) };
+/** The secret files of these tests: never the ones of the person who runs them. */
+const secretFilesDirFor = (userId: string, threadId: string) =>
+  actualSecretFiles.secretFilesDirFor(userId, threadId, join(DATA_DIR, 'home'));
+mock.module('../../services/agent-startup/secret-files.js', () => ({
+  ...actualSecretFiles,
+  secretFilesDirFor,
+}));
+
 import { DATA_DIR } from '../../lib/data-dir.js';
 import {
   cancelJob,
@@ -76,6 +85,7 @@ import {
   threadHasHoldingJob,
 } from '../../services/agent-job-manager.js';
 import { recordJobPid, recordTaskOutputFile } from '../../services/job-files.js';
+import { keepJobSecrets, noteRunSecrets } from '../../services/job-secrets.js';
 import { threadEventBus } from '../../services/thread-event-bus.js';
 
 let dir: string;
@@ -370,6 +380,61 @@ describe('job completion during an open turn', () => {
     await flushMicrotasks();
     expect(hasPendingWake('thread-1')).toBe(false);
     expect(startAgentMock).not.toHaveBeenCalled();
+  });
+
+  describe('the secrets a command can read', () => {
+    const FILE_VALUE = 'file-value-0123456789';
+    const RUN_VALUE = 'run-value-0123456789';
+    const filesDir = () => secretFilesDirFor('u1', 'thread-1');
+    const deliver = () => {
+      mkdirSync(filesDir(), { recursive: true });
+      writeFileSync(join(filesDir(), 'r1'), FILE_VALUE);
+      writeFileSync(join(filesDir(), 'r1.name'), 'API_TOKEN');
+      noteRunSecrets('thread-1', [{ name: 'DB_URL', value: RUN_VALUE }]);
+    };
+    afterEach(() => {
+      noteRunSecrets('thread-1', []);
+      rmSync(join(DATA_DIR, 'home'), { recursive: true, force: true });
+    });
+
+    test('are not in the output stored, shown or sent, also once the file expired', async () => {
+      vi.useFakeTimers();
+      const job = endedJob('job-secret');
+      deliver();
+      keepJobSecrets(job);
+      // The sweep removed the file and a later start had other secrets.
+      rmSync(filesDir(), { recursive: true });
+      noteRunSecrets('thread-1', []);
+      // The cut of the tail falls inside the value.
+      writeFileSync(
+        join(dir, 'job-secret', 'log'),
+        `${FILE_VALUE}${'x'.repeat(15_990)}\n${RUN_VALUE}\n`,
+      );
+      runningRows([job]);
+      fakeThreads.updateToolCallOutput.mockClear();
+
+      startAgentJobs();
+      await flushMicrotasks();
+
+      const sent = JSON.stringify([
+        fakeThreads.updateToolCallOutput.mock.calls,
+        startAgentMock.mock.calls,
+      ]);
+      expect(sent).toContain('[secret:DB_URL]');
+      expect(sent).not.toContain(RUN_VALUE);
+      expect(sent).not.toContain(FILE_VALUE.slice(-10));
+      expect(existsSync(join(dir, 'job-secret', 'secrets'))).toBe(false);
+    });
+
+    test('are not in the log the user reads', async () => {
+      const job = endedJob('job-read');
+      deliver();
+      writeFileSync(join(dir, 'job-read', 'log'), `token ${FILE_VALUE}\n`);
+      fakeJobs.getJob.mockResolvedValue(job);
+      expect((await readJobLog('job-read', 'u1'))?.output).toBe('token [secret:API_TOKEN]\n');
+      // Reading an ended command's log keeps nothing of the thread's files.
+      expect(existsSync(join(dir, 'job-read', 'secrets'))).toBe(false);
+    });
   });
 
   test("the card shows the job's own output, the agent the whole completion", async () => {

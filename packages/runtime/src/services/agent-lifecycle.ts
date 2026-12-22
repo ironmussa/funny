@@ -47,6 +47,7 @@ import { recoverThreadContext } from './agent-startup/recover-context.js';
 import type { AgentStateTracker } from './agent-state.js';
 import { usableAssetsDir } from './assets-dir.js';
 import { captureGitCheckpoint } from './git-checkpoints.js';
+import { noteRunSecrets } from './job-secrets.js';
 import { isSandboxRunner } from './sandbox-runner.js';
 import type { IThreadManager, RuntimeThreadRecord } from './server-interfaces.js';
 import { getServices } from './service-registry.js';
@@ -580,6 +581,7 @@ export class AgentLifecycleManager {
     // Also of the thread's secret files (agent-secret-requests), which never
     // enter the environment.
     const redacted = [...environment.secrets, ...environment.secretFileValues];
+    noteRunSecrets(threadId, redacted);
     if (redacted.length > 0) {
       this.state.secretRedactors.set(threadId, createSecretRedactor(redacted));
     }

@@ -43,7 +43,6 @@ function profile(overrides: Partial<UserProfile> = {}): UserProfile {
     terminalShell: null,
     toolPermissions: null,
     theme: null,
-    runnerInviteToken: null,
     utilityModel: null,
     threadRecapEnabled: true,
     threadRecapMinAbsenceMinutes: 5,

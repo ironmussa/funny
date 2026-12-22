@@ -246,11 +246,98 @@ describe('runner → server data channel', () => {
     ).toBe(false);
     // Other user-level data still flows to the sandbox.
     expect(await ask('r-box', { type: 'data:get_provider_key', provider: 'anthropic' })).toBe(true);
-    expect(await ask('r-box', { type: 'data:update_profile', payload: { gitName: 'A' } })).toBe(
-      true,
-    );
+    // The owner's profile is not a sandbox's to write, whatever the field: the
+    // GitHub key has two, and tool permissions reach the owner's own machine.
+    for (const payload of [
+      { providerKey: { id: 'github', value: 'ghp_x' } },
+      { toolPermissions: { Bash: 'allow' } },
+    ]) {
+      expect(await ask('r-box', { type: 'data:update_profile', payload })).toBe(false);
+      expect(await ask('r-gen', { type: 'data:update_profile', payload })).toBe(true);
+    }
     // A normal runner of the same user keeps getting the token.
     expect(await ask('r-gen', { type: 'data:get_github_token', projectId: 'px' })).toBe(true);
+  });
+
+  test('a sandbox runner cannot move its thread to a checkout of the owner', async () => {
+    const send = (updates: Record<string, unknown>) =>
+      handleDataMessageWithAck('r-box', 'alice', {
+        type: 'data:update_thread',
+        payload: { threadId: 't-box', updates },
+      });
+    const row = async () =>
+      (
+        await testDb.db
+          .select()
+          .from(testDb.schema.threads)
+          .where(eq(testDb.schema.threads.id, 't-box'))
+      )[0]!;
+    const before = await row();
+    await send({
+      mode: 'worktree',
+      worktreePath: '/home/alice/other/',
+      readOnly: 0,
+      toolPolicy: null,
+      source: 'web',
+      acceptsThreadMessages: 1,
+      status: 'running',
+    });
+    expect(await row()).toMatchObject({
+      mode: before.mode,
+      worktreePath: before.worktreePath,
+      toolPolicy: before.toolPolicy,
+      source: before.source,
+      acceptsThreadMessages: before.acceptsThreadMessages,
+      // What its agent reports is still stored.
+      status: 'running',
+    });
+  });
+
+  test("a sandbox's saved permission rule allows nothing on the owner's machine", async () => {
+    runner('r-gen');
+    const rule = { projectPath: '/home/alice/x', toolName: 'Bash', userId: 'alice' };
+    const find = async (runnerId: string) =>
+      (
+        await handleDataMessageWithAck(runnerId, 'alice', {
+          type: 'data:find_permission_rule',
+          payload: { ...rule, toolInput: 'rm -rf ~' },
+        })
+      ).rule;
+    const list = async (runnerId: string) =>
+      (
+        await handleDataMessageWithAck(runnerId, 'alice', {
+          type: 'data:list_permission_rules',
+          payload: { userId: 'alice' },
+        })
+      ).rules.length;
+
+    await handleDataMessageWithAck('r-box', 'alice', {
+      type: 'data:create_permission_rule',
+      payload: { ...rule, decision: 'allow' },
+    });
+    expect(await find('r-gen')).toBeNull();
+    // Its own next question is still answered by it.
+    expect((await find('r-box'))?.decision).toBe('allow');
+
+    await handleDataMessageWithAck('r-gen', 'alice', {
+      type: 'data:create_permission_rule',
+      payload: { ...rule, toolName: 'Edit', decision: 'allow' },
+    });
+    expect(await list('r-box')).toBe(1);
+  });
+
+  test('no runner reads the token that registers another runner', async () => {
+    const { getOrCreateRunnerInviteToken } = await import('../../services/profile-service.js');
+    const token = await getOrCreateRunnerInviteToken('alice');
+    for (const runnerId of ['r-box', 'r-gen']) {
+      if (runnerId === 'r-gen') runner(runnerId);
+      const answer = await handleDataMessageWithAck(runnerId, 'alice', {
+        type: 'data:get_profile',
+        userId: 'alice',
+      });
+      expect(answer.profile).toBeTruthy();
+      expect(JSON.stringify(answer)).not.toContain(token);
+    }
   });
 
   // A deleted runner keeps a stream it opened before (on another server

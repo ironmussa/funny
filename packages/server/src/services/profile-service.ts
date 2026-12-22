@@ -159,7 +159,6 @@ export async function getProfile(userId: string): Promise<UserProfile | null> {
     // SAFETY: tool_permissions is a text column, so a truthy value here is already a string.
     toolPermissions: r.toolPermissions ? JSON.parse(r.toolPermissions as string) : null,
     theme: r.theme ?? null,
-    runnerInviteToken: r.runnerInviteToken ?? null,
     utilityModel: parseUtilityModel(r.utilityModel),
     threadRecapEnabled: r.threadRecapEnabled !== 0,
     threadRecapMinAbsenceMinutes:

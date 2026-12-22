@@ -49,6 +49,7 @@ import * as messageQueueRepo from './message-queue-repository.js';
 import type { CreateRuleInput } from './permission-rules-service.js';
 import * as projectRepo from './project-repository.js';
 import { runnerMessageLimit } from './runner-message-limit.js';
+import { sandboxThreadOfRunner } from './runner-scope.js';
 import * as startupCommandsRepo from './startup-commands-repository.js';
 
 /**
@@ -83,6 +84,22 @@ const RUNNER_IMMUTABLE_THREAD_FIELDS = new Set([
 ]);
 
 /**
+ * Columns a sandbox runner may not write either, on its own thread: what its
+ * agent is held to and which checkout the owner's machine cleans up. A local
+ * runner does write `mode` and `worktreePath`, when it creates the worktree.
+ */
+const SANDBOX_IMMUTABLE_THREAD_FIELDS = new Set([
+  'mode',
+  'worktreePath',
+  'readOnly',
+  'toolPolicy',
+  'source',
+  'acceptsThreadMessages',
+  'containerUrl',
+  'containerName',
+]);
+
+/**
  * A runner's `data:update_thread` updates: an object of column changes. Any
  * other value (missing, a primitive, an array) changes nothing.
  */
@@ -96,12 +113,17 @@ function stripRunnerImmutableThreadFields(
   runnerUserId: string | null,
   threadId: string,
   updates: RunnerThreadUpdates,
+  fromSandbox: boolean,
 ): JsonObject {
   // The updates arrive as the decoded `Struct` of an `UpdateThread` operation.
   const allowed: JsonObject = {};
   const refused: string[] = [];
   for (const [key, value] of Object.entries(updates)) {
-    if (RUNNER_IMMUTABLE_THREAD_FIELDS.has(key)) refused.push(key);
+    if (
+      RUNNER_IMMUTABLE_THREAD_FIELDS.has(key) ||
+      (fromSandbox && SANDBOX_IMMUTABLE_THREAD_FIELDS.has(key))
+    )
+      refused.push(key);
     else allowed[key] = value;
   }
   if (refused.length > 0) {
@@ -234,6 +256,20 @@ function storedAsSent<Stored>(sent: JsonObject): Stored {
 type PendingPermissionInput = Parameters<ReturnType<typeof repos.pendingPermissions>['create']>[0];
 type NewThreadRow = Parameters<ReturnType<typeof repos.threads>['createThread']>[0];
 
+/**
+ * The checkout a permission rule is kept under. A path names a checkout of the
+ * owner's machine, so a sandbox runner's rules are kept under its thread
+ * instead of the path it sends: they allow nothing outside that sandbox, and
+ * the sandbox neither reads nor writes the owner's own rules.
+ */
+async function ruleScopePath<Path extends string | undefined>(
+  runnerId: string,
+  projectPath: Path,
+): Promise<Path | string> {
+  const sandboxThread = await sandboxThreadOfRunner(runnerId);
+  return sandboxThread ? `sandbox-thread:${sandboxThread}` : projectPath;
+}
+
 /** Dispatch table: one executor per operation of the runner data operation catalog. */
 const SUPERSEDED_SESSION = {
   type: 'data:ack',
@@ -252,13 +288,14 @@ const DATA_MESSAGE_HANDLERS = {
     const toolCallId = await toolCallRepo.insertToolCall(input.payload);
     return { type: 'data:insert_tool_call_response', toolCallId };
   },
-  'data:update_thread': async ({ runnerUserId, input }) => {
+  'data:update_thread': async ({ runnerId, runnerUserId, input }) => {
     const threadRepo = repos.threads();
     const requested = runnerThreadUpdatesSchema.parse(input.payload.updates);
     const updates = stripRunnerImmutableThreadFields(
       runnerUserId,
       input.payload.threadId,
       requested,
+      (await sandboxThreadOfRunner(runnerId)) !== null,
     );
     await threadRepo.updateThread(input.payload.threadId, updates);
     notifyTerminalStatusPersisted(
@@ -815,10 +852,11 @@ const DATA_MESSAGE_HANDLERS = {
   },
 
   // ── Durable permission rules ────────────────────────────────
-  'data:create_permission_rule': async ({ runnerUserId, input }) => {
+  'data:create_permission_rule': async ({ runnerId, runnerUserId, input }) => {
     const { createRule } = await import('./permission-rules-service.js');
     const result = await createRule({
       ...input.payload,
+      projectPath: await ruleScopePath(runnerId, input.payload.projectPath),
       // SAFETY: the decision is stored as sent, as it always was; the input check
       // says it is a non-empty string, not which decisions exist.
       decision: input.payload.decision as CreateRuleInput['decision'],
@@ -830,10 +868,11 @@ const DATA_MESSAGE_HANDLERS = {
       rule: result.value,
     };
   },
-  'data:find_permission_rule': async ({ runnerUserId, input }) => {
+  'data:find_permission_rule': async ({ runnerId, runnerUserId, input }) => {
     const { findMatch } = await import('./permission-rules-service.js');
     const result = await findMatch({
       ...input.payload,
+      projectPath: await ruleScopePath(runnerId, input.payload.projectPath),
       userId: runnerUserId!,
     });
     if (result.isErr()) throw result.error;
@@ -842,10 +881,11 @@ const DATA_MESSAGE_HANDLERS = {
       rule: result.value,
     };
   },
-  'data:list_permission_rules': async ({ runnerUserId, input }) => {
+  'data:list_permission_rules': async ({ runnerId, runnerUserId, input }) => {
     const { listRules } = await import('./permission-rules-service.js');
     const result = await listRules({
       ...input.payload,
+      projectPath: await ruleScopePath(runnerId, input.payload.projectPath),
       userId: runnerUserId!,
     });
     if (result.isErr()) throw result.error;

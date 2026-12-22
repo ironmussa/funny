@@ -322,9 +322,21 @@ const WRITTEN_BEFORE_THE_CATALOG: { readonly [type: string]: Row } = {
     'thread t1 outside sandbox runner scope',
   ],
   'data:get_minimax_api_key': ['user', 'ok', 'ok', 'ok', 'ok'],
-  'data:update_profile': ['user', 'ok', 'ok', 'ok', 'ok'],
+  'data:update_profile': [
+    'user',
+    'ok',
+    'ok',
+    'data:update_profile is not available to a sandbox runner',
+    'data:update_profile is not available to a sandbox runner',
+  ],
   'data:get_builtin_providers': ['user', 'ok', 'ok', 'ok', 'ok'],
-  'data:set_builtin_providers': ['user', 'ok', 'ok', 'ok', 'ok'],
+  'data:set_builtin_providers': [
+    'user',
+    'ok',
+    'ok',
+    'data:set_builtin_providers is not available to a sandbox runner',
+    'data:set_builtin_providers is not available to a sandbox runner',
+  ],
   'data:watcher_insert': [
     'refs',
     'ok',

@@ -100,11 +100,13 @@ export const PROFILE_OPERATIONS = [
     toWire: sendNothing,
     fromWire: readPrincipal,
   }),
+  // The owner's own settings, credentials and tool permissions: they reach the
+  // owner's machine, so a sandbox (its agent, a steer sharee) never writes them.
   defineDataOperation({
     name: 'data:update_profile',
     kind: 'updateProfile',
     scope: 'user',
-    sandbox: 'allowed',
+    sandbox: 'never',
     persistent: true,
     input: z.object({ userId: principal, payload: struct }),
     output: returns<{ type: 'data:update_profile_response'; profile: Row }>(),
@@ -129,7 +131,7 @@ export const PROFILE_OPERATIONS = [
     name: 'data:set_builtin_providers',
     kind: 'setBuiltinProviders',
     scope: 'user',
-    sandbox: 'allowed',
+    sandbox: 'never',
     persistent: true,
     input: z.object({ active: z.array(z.string()) }),
     output: returns<DataAck>(),

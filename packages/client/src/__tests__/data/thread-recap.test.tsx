@@ -61,7 +61,6 @@ function seedProfile(overrides: Partial<UserProfile> = {}) {
     terminalShell: null,
     toolPermissions: null,
     theme: null,
-    runnerInviteToken: null,
     utilityModel: null,
     threadRecapEnabled: true,
     threadRecapMinAbsenceMinutes: 5,

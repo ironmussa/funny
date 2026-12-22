@@ -13,7 +13,9 @@
     "tooltipBaseBranch": "Rama base: {{branch}}",
     "tooltipWorktree": "Rama de worktree: {{branch}}",
     "tooltipFromBase": "(desde {{branch}})",
-    "tooltipSandbox": "{{project}} — se ejecuta en un sandbox en la nube, sobre un clon del repositorio"
+    "tooltipSandbox": "{{project}} — se ejecuta en un sandbox en la nube, sobre un clon del repositorio",
+    "openFolder": "Abrir carpeta",
+    "openOnGithub": "Abrir en GitHub"
   },
   "sidebar": {
     "more": "Más",

@@ -13,7 +13,9 @@
     "tooltipBaseBranch": "Base branch: {{branch}}",
     "tooltipWorktree": "Worktree branch: {{branch}}",
     "tooltipFromBase": "(from {{branch}})",
-    "tooltipSandbox": "{{project}} — running in a cloud sandbox, on a clone of the repository"
+    "tooltipSandbox": "{{project}} — running in a cloud sandbox, on a clone of the repository",
+    "openFolder": "Open folder",
+    "openOnGithub": "Open on GitHub"
   },
   "sidebar": {
     "more": "More",

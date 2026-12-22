@@ -210,6 +210,8 @@ interface GithubScript {
   issuesUnreadable?: boolean;
   /** How many times publishing the proof check fails before it works. */
   publishFailures?: number;
+  /** Taking back a pull request's auto-merge; without it, nothing is taken back. */
+  cancelMerge?: (number: number) => void;
 }
 
 /** Fake GitHub side: a fixed repo and issue list, plus a scripted pull request. */
@@ -441,6 +443,10 @@ function fakeGithub(
         }
         port.checks.push(check);
         return okAsync(undefined);
+      },
+      cancelMerge: (pr: { number: number }) => {
+        script.cancelMerge?.(pr.number);
+        return okAsync('cancelled' as const);
       },
       ciState: (pr: { number: number }) => {
         port.ciReads.push(pr.number);
@@ -3551,6 +3557,30 @@ describe('factory operator controls', () => {
         expect(github.checks).toEqual([]);
       });
     }
+  });
+
+  // Security audit: with no review and no proof, nothing on GitHub holds the new head.
+  test('a moved head with no proof to hold it has its auto-merge turned off', async () => {
+    const factoryId = await enableFactory();
+    const run = await seedRun(factoryId, 'waiting_human', ['t-1']);
+    await createFactoryRunsRepository().update(run.id, {
+      prUrl: 'https://github.com/o/r/pull/9',
+      currentStep: null,
+      risk: { level: 'low', reasons: [], headSha: 'sha-old' },
+    });
+    const cancelled: number[] = [];
+    const { poll } = await watch({
+      issues: [],
+      github: {
+        head: { sha: 'sha-new', autoMerge: true },
+        cancelMerge: (number: number) => cancelled.push(number),
+      },
+    });
+
+    await poll.ticks[0]!();
+
+    expect(cancelled).toEqual([9]);
+    expect((await runById(run.id)).failureReason).toContain('auto-merge was turned off');
   });
 
   describe('a re-proof that cannot be trusted or published (review of task 4.4)', () => {

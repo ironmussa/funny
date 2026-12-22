@@ -66,6 +66,14 @@ export function parkedOperations() {
       return updateFromParked(runId, { prUrl });
     },
 
+    /** Why a parked run waits now. Only while it is parked. */
+    recordParkedReason(
+      runId: string,
+      failureReason: string,
+    ): ResultAsync<boolean, FactoryRunsError> {
+      return updateFromParked(runId, { failureReason });
+    },
+
     /**
      * The proof of a parked run's new head (re-proved while it waits on
      * auto-merge), and why it cannot merge, or null. Only while it is parked.

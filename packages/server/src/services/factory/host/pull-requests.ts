@@ -57,6 +57,17 @@ export interface FactoryMergeOptions {
    * when the check was published for `sha`.
    */
   autoMergeWhenHeld?: boolean;
+  /**
+   * With `sha`: when the host refuses the direct merge for an unmet
+   * requirement, enable auto-merge for exactly that head, though no proof
+   * holds it (a flow that asks for neither a review nor a proof).
+   */
+  autoMergeAtSha?: boolean;
+  /**
+   * The head reported no checks for the whole grace period: merge it as a
+   * repository with no CI. Otherwise no checks is not green.
+   */
+  allowNoChecks?: boolean;
   /** Stops the wait before a merge the host failed to answer is tried again (the run was stopped). */
   signal?: AbortSignal;
 }

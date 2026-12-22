@@ -314,6 +314,33 @@ describe('merge', () => {
     expect(marked).toBe(true);
   });
 
+  // Security audit: the factory's own check used to stand in for the CI here.
+  test('a head with no checks yet waits for them, and is merged without only after the grace', async () => {
+    const none = { kind: 'not-green', ci: { kind: 'none' } } as const;
+    const merged = { kind: 'merged', method: 'squash', branchDeleted: false } as const;
+    const late = scripted([{ kind: 'none' }, { kind: 'green' }], [none, merged]);
+    expect(await actionsFor(late.prs).merge()).toMatchObject({ ok: true, output: 'merged' });
+    expect(late.merges[1]).toMatchObject({ allowNoChecks: undefined });
+
+    const never = scripted([{ kind: 'none' }], [none, merged]);
+    expect(await actionsFor(never.prs).merge()).toMatchObject({ ok: true, output: 'merged' });
+    expect(never.merges[0]).toMatchObject({ allowNoChecks: undefined });
+    expect(never.merges[1]).toMatchObject({ allowNoChecks: true });
+  });
+
+  test('a merge reached without a wait_ci is held to the flow checks, not to all', async () => {
+    const waitCi = { requiredChecks: ['build'], intervalMs: 1000 };
+    const resumed = scripted([]);
+    await actionsFor(resumed.prs).merge({ waitCi });
+    expect(resumed.merges[0]).toMatchObject({ requiredChecks: ['build'] });
+
+    const waited = scripted([{ kind: 'green' }]);
+    const actions = actionsFor(waited.prs);
+    await actions.waitCi({ requiredChecks: ['test'] });
+    await actions.merge({ waitCi });
+    expect(waited.merges[0]).toMatchObject({ requiredChecks: ['test'] });
+  });
+
   test('checks that turn red while waited for end the merge with their failure', async () => {
     const failing: CiState = {
       kind: 'failing',

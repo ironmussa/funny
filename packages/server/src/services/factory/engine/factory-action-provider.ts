@@ -156,7 +156,7 @@ export function createFactoryActionProvider(input: FactoryProviderInput): Action
     signal,
     noteWait: noteMergeWait,
     waitChecks: async () => {
-      const result = await watchingMergeChecks(() => ci.waitCi(state.lastWaitCi));
+      const result = await watchingMergeChecks(() => ci.waitCi(state.lastWaitCi ?? {}));
       const verdict = result.metadata?.verdict;
       await count(countCiResult(state.metrics, result), {
         event: 'ci_round',
@@ -315,7 +315,13 @@ export function createFactoryActionProvider(input: FactoryProviderInput): Action
       return stuck ? { ok: false, error: stuck, metadata: { outcome: 'blocker-gone' } } : result;
     },
 
-    merge: async (opts) => (scope.issueNumber === null ? needsIssue('merge') : provedMerge(opts)),
+    async merge(opts) {
+      if (scope.issueNumber === null) return needsIssue('merge');
+      // A run resumed at its merge had its `wait_ci` in another process: the
+      // lane's own wait is held to the flow's checks too.
+      state.lastWaitCi ??= opts.waitCi ?? null;
+      return provedMerge(opts);
+    },
 
     regressionProof: async (opts) =>
       scope.issueNumber === null ? needsIssue('regression_proof') : proof.runRegressionProof(opts),

@@ -510,6 +510,9 @@ export function createFactoryPullRequests(deps: FactoryPullRequestsDeps): Github
           return okAsync({ kind: 'merged', method: result.method, branchDeleted: false });
         }
         const refused = `GitHub refused to merge the proved commit ${sha}: ${result.reason}`;
+        if (!result.headMoved && options.autoMergeAtSha) {
+          return autoMergeOrMerge(pullRequestsFor(pr, 'write'), pr, method, sha);
+        }
         if (result.headMoved || !options.autoMergeWhenHeld) {
           return okAsync({ kind: 'not-mergeable', reason: refused });
         }
@@ -671,7 +674,8 @@ export function createFactoryPullRequests(deps: FactoryPullRequestsDeps): Github
         .ciState(pr.repo, pr.number, options.requiredChecks)
         .mapErr(callError)
         .andThen((ci): ResultAsync<FactoryMergeOutcome, FactoryPullRequestError> => {
-          if (ci.kind !== 'green') return okAsync({ kind: 'not-green', ci });
+          const mergeable = ci.kind === 'green' || (ci.kind === 'none' && options.allowNoChecks);
+          if (!mergeable) return okAsync({ kind: 'not-green', ci });
           const merged = options.sha
             ? mergePinned(pr, options.sha, options.method ?? 'squash', options)
             : autoMergeOrMerge(github, pr, options.method);

@@ -707,6 +707,14 @@ describe('factory action provider merge gate', () => {
     expect(merges).toHaveLength(0);
   });
 
+  // Security audit: a run resumed at its merge forgot the flow's required checks.
+  test('a merge with no wait_ci before it is held to the flow checks', async () => {
+    const { provider, merges } = gated({});
+    const waitCi = { requiredChecks: ['build'] };
+    expect((await provider.merge({ regressionProof: proofConfig, waitCi })).ok).toBe(true);
+    expect(merges[0]).toMatchObject({ requiredChecks: ['build'] });
+  });
+
   test('a failing proof does not merge', async () => {
     const { provider, merges } = gated({ verdict: 'fail' });
     const merged = await provider.merge({ regressionProof: proofConfig });
@@ -724,11 +732,12 @@ describe('factory action provider merge gate', () => {
     expect(merges).toHaveLength(0);
   });
 
-  test('both gates opted out: merges as before, unpinned', async () => {
+  test('both gates opted out: still merges only the commit it checked', async () => {
     const { provider, merges } = gated({});
     const merged = await provider.merge({ requireRegressionProof: false, requireReview: false });
     expect(merged.ok).toBe(true);
-    expect(merges[0]?.sha).toBeUndefined();
+    // Security audit: unpinned, a push during the wait for checks was merged unclassified.
+    expect(merges[0]).toMatchObject({ sha: 'sha-head', autoMergeAtSha: true });
   });
 
   test('the proof opted out, the review kept: the reviewed commit is the one merged', async () => {

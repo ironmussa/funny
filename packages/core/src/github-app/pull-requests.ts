@@ -11,7 +11,9 @@
 import { ciBlockedCauseOf, type CiBlockedCause } from '@funny/shared/ci-blocked-cause';
 import { errAsync, okAsync, ResultAsync } from 'neverthrow';
 
+import { REGRESSION_PROOF_CHECK } from './check-runs.js';
 import { retargetPullRequestsOn } from './pull-request-base.js';
+import { REVIEW_STATUS_CONTEXT } from './pull-request-reviews.js';
 import type { GithubCallError, GithubRequestBody, RepoGithub } from './repo-github.js';
 
 /** A failed check and the end of its log (or its summary). */
@@ -442,6 +444,52 @@ function verdictOfFailures(failing: FailingCheck[], sha: string): CiState {
     : { kind: 'blocked', checks: failing, sha };
 }
 
+/** The most pages of checks read of one commit: more than GitHub's own limit of latest runs. */
+const MAX_CHECK_PAGES = 10;
+
+/**
+ * Every entry of a commit's list of checks, page after page: a verdict from
+ * the first page alone would miss a failed check behind it. `total` is what
+ * GitHub says there are; a list that cannot be read whole is an error, never
+ * a shorter list.
+ */
+function allPages<P extends { total_count?: number }, T>(
+  read: (page: number) => ResultAsync<P, GithubCallError>,
+  itemsOf: (page: P) => T[],
+  page = 1,
+  before: T[] = [],
+): ResultAsync<T[], GithubCallError> {
+  return read(page).andThen((answer) => {
+    const items = [...before, ...itemsOf(answer)];
+    if (items.length >= (answer.total_count ?? 0)) return okAsync(items);
+    if (page >= MAX_CHECK_PAGES || itemsOf(answer).length === 0) {
+      return errAsync<T[], GithubCallError>({
+        message: `GitHub reports ${answer.total_count} checks on the commit and gave ${items.length}`,
+      });
+    }
+    return allPages(read, itemsOf, page + 1, items);
+  });
+}
+
+/** The factory's own check and status: they say nothing of the project's CI. */
+const FACTORY_CHECKS: ReadonlySet<string> = new Set([
+  REGRESSION_PROOF_CHECK,
+  REVIEW_STATUS_CONTEXT,
+]);
+
+/** A commit's checks without the factory's own, except the ones `required` names. */
+function projectChecks(
+  runs: RestCheckRun[],
+  status: RestCombinedStatus,
+  required: readonly string[] | undefined,
+) {
+  const counts = (name: string) => !FACTORY_CHECKS.has(name) || !!required?.includes(name);
+  return {
+    runs: runs.filter((run) => counts(run.name)),
+    status: { statuses: status.statuses.filter((s) => counts(s.context)) },
+  };
+}
+
 /** Why one failed check run failed, and its first failed step. */
 interface RunFailure {
   failure: CheckFailure;
@@ -487,7 +535,9 @@ function failingChecksOf(
 /**
  * A commit's CI from its check runs and statuses: pending, none, or the
  * verdict of its failures, which `failingChecks` explains (reading what it
- * needs). Shared by the REST read and the batched GraphQL one.
+ * needs). Shared by the REST read and the batched GraphQL one. The factory's
+ * own proof check and review status do not count unless `required` names them:
+ * on a repository whose CI has not reported yet they would read as green.
  */
 function classifyCommit(
   sha: string,
@@ -499,7 +549,8 @@ function classifyCommit(
     status: RestCombinedStatus,
   ) => ResultAsync<FailingCheck[], GithubCallError>,
 ): ResultAsync<CiState, GithubCallError> {
-  const { runs, status, missing } = onlyRequired(allRuns, allStatus, required);
+  const own = projectChecks(allRuns, allStatus, required);
+  const { runs, status, missing } = onlyRequired(own.runs, own.status, required);
   // A required check that already failed is red even while another
   // required one has not reported: the fix loop should not wait on it.
   if (missing && !anyFailed(runs, status)) {
@@ -509,6 +560,31 @@ function classifyCommit(
   const running = pendingNames(runs, status);
   if (running.length > 0) return okAsync(pendingState(running));
   return failingChecks(runs, status).map((failing) => verdictOfFailures(failing, sha));
+}
+
+/** Every check run and status of a commit, over REST. */
+function checksOn(github: RepoGithub, repo: string, sha: string) {
+  const commit = `/repos/${repo}/commits/${sha}`;
+  const runs = allPages(
+    (page) =>
+      github.json<{ total_count?: number; check_runs: RestCheckRun[] }>(
+        repo,
+        'GET',
+        `${commit}/check-runs?per_page=100${page > 1 ? `&page=${page}` : ''}`,
+      ),
+    (answer) => answer.check_runs,
+  );
+  return runs.andThen((read) =>
+    allPages(
+      (page) =>
+        github.json<RestCombinedStatus & { total_count?: number }>(
+          repo,
+          'GET',
+          `${commit}/status${page > 1 ? `?page=${page}` : ''}`,
+        ),
+      (answer) => answer.statuses,
+    ).map((statuses) => ({ runs: read, status: { statuses } })),
+  );
 }
 
 export function createPullRequestCi(github: RepoGithub): PullRequestCi {
@@ -528,21 +604,11 @@ export function createPullRequestCi(github: RepoGithub): PullRequestCi {
     sha: string,
     required?: readonly string[],
   ): ResultAsync<CiState, GithubCallError> =>
-    github
-      .json<{ check_runs: RestCheckRun[] }>(
-        repo,
-        'GET',
-        `/repos/${repo}/commits/${sha}/check-runs?per_page=100`,
-      )
-      .andThen((checks) =>
-        github
-          .json<RestCombinedStatus>(repo, 'GET', `/repos/${repo}/commits/${sha}/status`)
-          .andThen((all) =>
-            classifyCommit(sha, checks.check_runs, all, required, (runs, status) =>
-              failingChecks(repo, runs, status),
-            ),
-          ),
-      );
+    checksOn(github, repo, sha).andThen((all) =>
+      classifyCommit(sha, all.runs, all.status, required, (runs, status) =>
+        failingChecks(repo, runs, status),
+      ),
+    );
 
   const pull = (repo: string, number: number) =>
     github.json<RestPull>(repo, 'GET', `/repos/${repo}/pulls/${number}`);
@@ -551,22 +617,9 @@ export function createPullRequestCi(github: RepoGithub): PullRequestCi {
     commitState: stateOfCommit,
 
     checkNames(repo, sha) {
-      return github
-        .json<{ check_runs: RestCheckRun[] }>(
-          repo,
-          'GET',
-          `/repos/${repo}/commits/${sha}/check-runs?per_page=100`,
-        )
-        .andThen((checks) =>
-          github
-            .json<RestCombinedStatus>(repo, 'GET', `/repos/${repo}/commits/${sha}/status`)
-            .map((all) => [
-              ...new Set([
-                ...checks.check_runs.map((run) => run.name),
-                ...all.statuses.map((status) => status.context),
-              ]),
-            ]),
-        );
+      return checksOn(github, repo, sha).map(({ runs, status }) => [
+        ...new Set([...runs.map((run) => run.name), ...status.statuses.map((s) => s.context)]),
+      ]);
     },
 
     refState(repo, ref) {
@@ -805,7 +858,10 @@ interface GraphqlStatusContext {
 interface GraphqlCommitCi {
   oid: string;
   statusCheckRollup: {
-    contexts: { nodes: Array<GraphqlCheckRun | GraphqlStatusContext> };
+    contexts: {
+      pageInfo?: { hasNextPage: boolean };
+      nodes: Array<GraphqlCheckRun | GraphqlStatusContext>;
+    };
   } | null;
 }
 
@@ -825,7 +881,7 @@ const CHECK_RUN_FIELDS =
   'databaseId name status conclusion url detailsUrl title summary text checkSuite { app { slug } } ' +
   'annotations(first: 5) { nodes { message } } steps(first: 30) { nodes { name conclusion } }';
 const COMMIT_CI_FIELDS =
-  'oid statusCheckRollup { contexts(first: 100) { nodes { ' +
+  'oid statusCheckRollup { contexts(first: 100) { pageInfo { hasNextPage } nodes { ' +
   `... on CheckRun { ${CHECK_RUN_FIELDS} } ` +
   '... on StatusContext { context state description targetUrl } } } }';
 
@@ -949,6 +1005,14 @@ function ciChunk(
         if (!pull || !commit) return [];
         if (pull.mergeable === 'CONFLICTING') {
           return [okAsync<[number, CiState], GithubCallError>([n, { kind: 'conflict' }])];
+        }
+        // More checks than one answer brings: this commit is read whole over REST.
+        if (commit.statusCheckRollup?.contexts.pageInfo?.hasNextPage) {
+          return [
+            createPullRequestCi(github)
+              .commitState(repo, commit.oid)
+              .map((ci): [number, CiState] => [n, ci]),
+          ];
         }
         const { runs, status } = checksOfCommit(commit);
         return [

@@ -226,6 +226,11 @@ export interface MergeOpts {
   /** The flow's `regression_proof` step configuration, when it has one. */
   regressionProof?: RegressionProofOpts;
   /**
+   * The flow's last `wait_ci` step's settings: the checks the merge is held to
+   * when no `wait_ci` ran in this process (a run resumed at its merge).
+   */
+  waitCi?: Pick<WaitCiOpts, 'requiredChecks' | 'intervalMs' | 'timeoutMs'>;
+  /**
    * Whether the merge needs a passing verdict of the flow's `review` step for
    * the head it merges (the step's `require_review`, default true).
    */

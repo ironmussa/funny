@@ -12,6 +12,7 @@ import {
   seedProject,
   seedRunner,
   seedRunnerProjectAssignment,
+  seedThread,
   seedUser,
 } from '../helpers/test-db.js';
 
@@ -40,6 +41,17 @@ describe('runner-manager service', () => {
       const runner = await rm.getRunner(result.runnerId);
       expect(runner?.name).toBe('Laptop');
       expect(await rm.getRunnerUserId(result.runnerId)).toBe('user-1');
+    });
+
+    test("a machine with the hostname of a sandbox does not get the sandbox's identity", async () => {
+      const request = { name: 'A', hostname: 'same.host', os: 'linux' };
+      seedProject(t.db, { id: 'p-sbx', userId: 'user-1', path: '/p-sbx' });
+      seedThread(t.db, { id: 'sbx-thread', projectId: 'p-sbx', userId: 'user-1' });
+      const sandbox = await rm.registerSandboxRunner(request, 'user-1', 'sbx-thread');
+      const machine = await rm.registerRunner(request, 'user-1');
+      expect(machine.runnerId).not.toBe(sandbox.runnerId);
+      expect(machine.token).not.toBe(sandbox.token);
+      expect((await rm.registerRunner(request, 'user-1')).runnerId).toBe(machine.runnerId);
     });
 
     test('reuses runner with same hostname for the same user', async () => {

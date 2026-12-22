@@ -19,7 +19,7 @@ import type {
   AssignProjectRequest,
   UnassignProjectRequest,
 } from '@funny/shared/runner-protocol';
-import { eq, and, lt, or, isNull, inArray, sql } from 'drizzle-orm';
+import { eq, and, lt, ne, or, isNull, inArray, sql } from 'drizzle-orm';
 import { nanoid } from 'nanoid';
 import { z } from 'zod';
 
@@ -235,16 +235,17 @@ export async function registerRunner(
   // Check if a runner with the same hostname already exists — reuse it.
   // When userId is provided, match runners owned by this user OR runners
   // that were previously registered without a userId (will be backfilled).
+  // Never a sandbox's runner: its identity belongs to its thread, and a machine
+  // of the user that happens to have the same hostname would take it over.
   const existing = await db
     .select({ id: runners.id, token: runners.token })
     .from(runners)
     .where(
-      userId
-        ? and(
-            eq(runners.hostname, req.hostname),
-            or(eq(runners.userId, userId), isNull(runners.userId)),
-          )
-        : eq(runners.hostname, req.hostname),
+      and(
+        eq(runners.hostname, req.hostname),
+        ne(runners.role, 'sandbox'),
+        userId ? or(eq(runners.userId, userId), isNull(runners.userId)) : undefined,
+      ),
     )
     .limit(1);
 

@@ -59,6 +59,9 @@ export const threadsApi = {
     trpcCall(() =>
       procedures.list.query({ projectId: projectId || undefined, includeArchived, limit, offset }),
     ),
+  /** One page of a kanban column: the threads of `projectIds` in `stage`. */
+  listStageThreads: (projectIds: string[], stage: ThreadStage, limit: number, offset: number) =>
+    trpcCall(() => procedures.list.query({ projectIds, stage, limit, offset })),
   /** The first page of several projects' lists, in one request. */
   listProjectThreadLists: (
     lists: ReadonlyArray<{ projectId: string; limit: number }>,

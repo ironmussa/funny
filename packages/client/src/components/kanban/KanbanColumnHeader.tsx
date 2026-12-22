@@ -15,12 +15,15 @@ export function KanbanColumnSurface({
   children,
   stage,
   count,
+  hasMore,
   projectId,
   projects,
   onAddThread,
 }: {
   stage: ThreadStage;
   count: number;
+  /** The server has more threads of this stage than `count`. */
+  hasMore?: boolean;
   projectId?: string;
   projects: Project[];
   onAddThread: (projectId: string, stage: ThreadStage) => void;
@@ -35,6 +38,7 @@ export function KanbanColumnSurface({
       testId={`kanban-column-${stage}`}
       title={t(stageConfig[stage].labelKey)}
       count={count}
+      hasMore={hasMore}
       columnRef={columnRef}
       scrollRef={scrollRef}
       highlighted={isDraggedOver}

@@ -3,6 +3,7 @@ import { type RefObject, useEffect, useMemo, useRef } from 'react';
 import { useSearchParams } from 'react-router-dom';
 
 import { AddThreadButton } from '@/components/kanban/AddThreadButton';
+import { useKanbanColumnPages } from '@/components/kanban/use-column-pages';
 import { useKanbanFilters } from '@/components/kanban/use-kanban-filters';
 import { KanbanView, type KanbanViewHandle } from '@/components/KanbanView';
 import { NewProjectButton } from '@/components/project-scope/NewProjectButton';
@@ -10,7 +11,7 @@ import { ProjectScopeButton } from '@/components/project-scope/ProjectScopeButto
 import { buttonVariants } from '@/components/ui/button';
 import { ThreadSearchButton, ViewHeaderBar } from '@/components/view-header/ViewToolbars';
 import { useProjects } from '@/data/projects/hooks';
-import { useLoadedThreadsIn } from '@/data/threads/hooks';
+import { useBoardThreads } from '@/data/threads/hooks';
 import { useProjectScope } from '@/hooks/use-project-scope';
 import { useThreadStore } from '@/stores/thread-store';
 
@@ -23,7 +24,8 @@ import { useThreadStore } from '@/stores/thread-store';
 export function KanbanSidebarView() {
   const projects = useProjects();
   const { projectIds, projectId, newThreadProjects, setProjectId } = useBoardProjects(projects);
-  const threads = useLoadedThreadsIn(projectIds);
+  const columnProjectIds = useMemo(() => newThreadProjects.map((p) => p.id), [newThreadProjects]);
+  const threads = useBoardThreads(projectIds, columnProjectIds);
   const [searchParams] = useSearchParams();
   const highlightThreadId = searchParams.get('highlight') ?? undefined;
   const boardRef = useRef<KanbanViewHandle>(null);
@@ -33,6 +35,8 @@ export function KanbanSidebarView() {
     projectId,
     setProjectId,
   });
+
+  const pages = useKanbanColumnPages(columnProjectIds, search.trim() !== '');
 
   useArchivedThreadsLoaded(projects, projectIds);
 
@@ -63,6 +67,7 @@ export function KanbanSidebarView() {
           caseSensitive={caseSensitive}
           contentSnippets={contentMatches}
           highlightThreadId={highlightThreadId}
+          pages={pages}
         />
       </div>
     </div>

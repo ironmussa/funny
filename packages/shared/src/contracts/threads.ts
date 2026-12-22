@@ -79,8 +79,15 @@ const queryFlag = z
   .optional()
   .transform((value) => value === true || value === 'true');
 
+/** Most projects one `list` call covers with `projectIds`. */
+const LIST_PROJECT_IDS_MAX = 500;
+
 const listQuery = z.object({
   projectId: z.string().optional(),
+  /** Threads of any of these projects (a kanban column over several projects). */
+  projectIds: z.array(z.string().min(1)).min(1).max(LIST_PROJECT_IDS_MAX).optional(),
+  /** One kanban column: `archived` is the archived threads, whatever `includeArchived` says. */
+  stage: z.enum(THREAD_STAGE_VALUES).optional(),
   designId: z.string().optional(),
   includeArchived: queryFlag,
   isScratch: queryFlag,

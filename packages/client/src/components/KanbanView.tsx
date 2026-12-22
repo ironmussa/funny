@@ -15,6 +15,7 @@ import { useNavigate } from 'react-router-dom';
 
 import { ConfirmDialog } from '@/components/ConfirmDialog';
 import { KanbanColumn } from '@/components/kanban/KanbanColumn';
+import type { KanbanColumnPages } from '@/components/kanban/use-column-pages';
 import { SlideUpPrompt } from '@/components/SlideUpPrompt';
 import { toast } from '@/components/ui/toast';
 import { readGitStatusOfThread } from '@/data/git-status/read';
@@ -35,6 +36,8 @@ interface KanbanViewProps {
   caseSensitive?: boolean;
   contentSnippets?: Map<string, string>;
   highlightThreadId?: string;
+  /** Loads more of a column from the server as it scrolls; without it only `threads` show. */
+  pages?: KanbanColumnPages;
   /** Lets the view's header start a thread on the board (in its backlog). */
   ref?: Ref<KanbanViewHandle>;
 }
@@ -70,6 +73,7 @@ export function KanbanView({
   caseSensitive,
   contentSnippets,
   highlightThreadId: initialHighlightId,
+  pages,
   ref,
 }: KanbanViewProps) {
   const { t } = useTranslation();
@@ -121,6 +125,9 @@ export function KanbanView({
             caseSensitive={caseSensitive}
             contentSnippets={contentSnippets}
             highlightThreadId={highlightThreadId}
+            hasMoreOnServer={pages?.withMore.has(stage)}
+            loadingMore={pages?.loading.has(stage)}
+            onLoadMore={pages?.loadMore}
           />
         ))}
       </div>

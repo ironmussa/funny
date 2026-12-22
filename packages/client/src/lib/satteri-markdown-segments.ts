@@ -1,4 +1,4 @@
-import { prettyJsonFence } from './pretty-json';
+import { fenceBareJsonBlocks, jsonCodeFence, prettyJsonFence } from './pretty-json';
 
 /** A static HTML portion, or an island that must keep the existing React UI. */
 export type SatteriMarkdownSegment =
@@ -45,7 +45,7 @@ export function splitSatteriMarkdownSegments(
 
   for (const match of markdown.matchAll(FENCE_RE)) {
     const index = match.index ?? 0;
-    appendHtmlWithImageIslands(output, markdown.slice(cursor, index));
+    appendHtmlWithImageIslands(output, fenceBareJsonBlocks(markdown.slice(cursor, index)));
 
     const language = (match[1] ?? '').trim().toLowerCase();
     const source = match[2] ?? '';
@@ -57,14 +57,11 @@ export function splitSatteriMarkdownSegments(
       const pretty = prettyJsonFence(language, source);
       // Keep what the closing-fence match swallowed after the ``` (its newline).
       const trailing = /\s*$/.exec(match[0])?.[0] ?? '';
-      appendHtmlWithImageIslands(
-        output,
-        pretty ? `\`\`\`json\n${pretty}\n\`\`\`${trailing}` : match[0],
-      );
+      appendHtmlWithImageIslands(output, pretty ? `${jsonCodeFence(pretty)}${trailing}` : match[0]);
     }
     cursor = index + match[0].length;
   }
 
-  appendHtmlWithImageIslands(output, markdown.slice(cursor));
+  appendHtmlWithImageIslands(output, fenceBareJsonBlocks(markdown.slice(cursor)));
   return output.length > 0 ? output : [{ type: 'html', markdown }];
 }

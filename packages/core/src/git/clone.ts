@@ -10,9 +10,8 @@ import { dirname } from 'path';
 import { internal, processError, type DomainError } from '@funny/shared/errors';
 import { ResultAsync } from 'neverthrow';
 
+import { GITHUB_HTTPS, githubAuthEnv } from './github-auth-env.js';
 import { gitNetwork, ProcessExecutionError, type EnvOverrides } from './process.js';
-
-const GITHUB_HTTPS = 'https://github.com/';
 
 /**
  * A clone that prints no progress for five minutes is stuck. There is no limit
@@ -40,13 +39,7 @@ export interface CloneOptions {
  * credential fails instead of hanging.
  */
 export function cloneAuthEnv(url: string, token: string | null | undefined): EnvOverrides {
-  const env: EnvOverrides = { GIT_TERMINAL_PROMPT: '0' };
-  if (!token || !url.startsWith(GITHUB_HTTPS)) return env;
-  const basic = Buffer.from(`x-access-token:${token}`).toString('base64');
-  env.GIT_CONFIG_COUNT = '1';
-  env.GIT_CONFIG_KEY_0 = `http.${GITHUB_HTTPS}.extraHeader`;
-  env.GIT_CONFIG_VALUE_0 = `Authorization: Basic ${basic}`;
-  return env;
+  return githubAuthEnv(url.startsWith(GITHUB_HTTPS) ? token : null);
 }
 
 /** Splits streamed stderr into lines (git rewrites progress in place with `\r`). */

@@ -41,8 +41,39 @@ describe('gitRemote credentials', () => {
     expect(helper.isOk() && helper.value.trim()).toBe('broker-helper');
   });
 
-  test('with a token it adds the GitHub auth header', async () => {
+  test('with a token it adds the auth header for github.com only', async () => {
     const dir = repoWithCredentialHelper();
-    expect(await config(dir, 'http.extraHeader', 'ghp_test')).toContain('Authorization: Basic');
+    expect(await config(dir, 'http.https://github.com/.extraHeader', 'ghp_test')).toContain(
+      'Authorization: Basic',
+    );
+    expect(await config(dir, 'http.extraHeader', 'ghp_test')).toBeNull();
+  });
+
+  test('another host never gets the token, even when it asks for credentials', async () => {
+    const seen: (string | null)[] = [];
+    const host = Bun.serve({
+      hostname: '127.0.0.1',
+      port: 0,
+      fetch(request) {
+        seen.push(request.headers.get('authorization'));
+        return new Response('', {
+          status: 401,
+          headers: { 'WWW-Authenticate': 'Basic realm="x"' },
+        });
+      },
+    });
+    try {
+      const dir = repoWithCredentialHelper();
+      executeSync('git', ['config', '--unset', 'credential.helper'], { cwd: dir });
+      executeSync('git', ['remote', 'add', 'origin', `http://127.0.0.1:${host.port}/a/b.git`], {
+        cwd: dir,
+      });
+      const fetched = await gitRemote(['fetch', 'origin'], dir, { githubToken: 'ghp_test' });
+      expect(fetched.isErr()).toBe(true);
+      expect(seen.length).toBeGreaterThan(0);
+      expect(seen.every((header) => header === null)).toBe(true);
+    } finally {
+      await host.stop(true);
+    }
   });
 });

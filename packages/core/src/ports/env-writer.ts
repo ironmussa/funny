@@ -1,6 +1,10 @@
 import { existsSync, readFileSync, writeFileSync, mkdirSync } from 'fs';
 import { resolve, dirname } from 'path';
 
+import type { DomainError } from '@funny/shared/errors';
+import { err, ok, type Result } from 'neverthrow';
+
+import { resolveInCheckout } from '../git/checkout-path.js';
 import type { PortAllocation } from './port-allocator.js';
 
 const MARKER = '# === Funny Port Allocation (auto-generated) ===';
@@ -9,6 +13,8 @@ const MARKER = '# === Funny Port Allocation (auto-generated) ===';
  * Copy an .env file from the original project into the worktree at the same
  * relative path, then override port variables with allocated values.
  *
+ * A path that leads outside the worktree (a link the branch tracks) is refused.
+ *
  * If the source .env doesn't exist, creates a new file with only the port vars.
  */
 export function copyAndOverrideEnv(
@@ -16,9 +22,11 @@ export function copyAndOverrideEnv(
   worktreePath: string,
   relativeEnvPath: string,
   allocations: PortAllocation[],
-): string {
+): Result<string, DomainError> {
   const sourcePath = resolve(projectPath, relativeEnvPath);
-  const targetPath = resolve(worktreePath, relativeEnvPath);
+  const target = resolveInCheckout(worktreePath, relativeEnvPath);
+  if (target.isErr()) return err(target.error);
+  const targetPath = target.value;
 
   // Ensure target directory exists
   mkdirSync(dirname(targetPath), { recursive: true });
@@ -65,7 +73,7 @@ export function copyAndOverrideEnv(
   filteredLines.push('');
 
   writeFileSync(targetPath, filteredLines.join('\n'), 'utf-8');
-  return targetPath;
+  return ok(targetPath);
 }
 
 /**

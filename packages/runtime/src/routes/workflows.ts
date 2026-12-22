@@ -9,6 +9,7 @@
 import { mkdir, writeFile } from 'node:fs/promises';
 import path from 'node:path';
 
+import { resolveInCheckout } from '@funny/core/git';
 import {
   WORKFLOW_DIFFERS,
   type WorkflowDefinitionResponse,
@@ -168,6 +169,8 @@ workflowRuntimeRoutes.put('/:name', async (c) => {
 
   const workflowDir = path.join(projectResult.value.path, '.funny', 'workflows');
   const filePath = path.join(workflowDir, `${name}.yaml`);
+  const target = resolveInCheckout(projectResult.value.path, filePath);
+  if (target.isErr()) return resultToResponse(c, target);
   await mkdir(workflowDir, { recursive: true });
   await writeFile(filePath, parsed.data.yaml, 'utf8');
 

@@ -20,4 +20,4 @@ console.debug(`[data-dir] FUNNY_DATA_DIR env = ${JSON.stringify(process.env.FUNN
 console.debug(`[data-dir] Resolved DATA_DIR = ${DATA_DIR}`);
 
 // Ensure the directory exists on import
-mkdirSync(DATA_DIR, { recursive: true });
+mkdirSync(DATA_DIR, { recursive: true, mode: 0o700 });

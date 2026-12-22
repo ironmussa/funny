@@ -10,6 +10,7 @@ import { ok, okAsync } from 'neverthrow';
 
 import type { FactoryLaunchBody } from '../../../services/factory/engine/factory-action-provider/shared.js';
 import { createFactoryFlowRuns } from '../../../services/factory/engine/factory-flow-runs.js';
+import { loadStageEnvironments } from '../../../services/factory/engine/factory-stage-environment.js';
 import { loadFactoryFlow } from '../../../services/factory/flow/factory-flow.js';
 import type { FactoryGithubPort } from '../../../services/factory/github/factory-github.js';
 import type { FactoryRepoReader } from '../../../services/factory/host/index.js';
@@ -216,6 +217,23 @@ describe("a stage's limits reach the threads of its run", () => {
     expect(launched).toEqual(['t-1']);
     expect(stopped).toEqual(['t-1']);
     expect(followedUpWith).toEqual([]);
+  });
+
+  test('a run that started without the file resumes without one added since', async () => {
+    // SAFETY: only the reads of the definition are reached.
+    const github = {
+      defaultBranchHead: () => okAsync({ sha: 'new', branch: 'main' }),
+      readFileAt: () => okAsync(DEFINITION),
+    } as never;
+    const job = (flowSource: string | null) =>
+      // SAFETY: the fields the loader reads of a job.
+      ({
+        repo: 'o/r',
+        factory: { userId: 'alice', projectId: 'p1', definitionCommit: null },
+        run: { flowSource, definitionCommit: null, attempt: 1 },
+      }) as never;
+    expect((await loadStageEnvironments(github, job('flow')))._unsafeUnwrap()).toBeNull();
+    expect((await loadStageEnvironments(github, job(null)))._unsafeUnwrap()).not.toBeNull();
   });
 
   test('a definition that is not valid starts no agent', async () => {

@@ -28,7 +28,8 @@ export type StageEnvironments = Record<string, FactoryStageEnvironment> | null;
 
 /**
  * The stages of the run's `.funny/factory.yaml`. A resumed run reads the commit
- * it recorded, so its limits do not change under it. A file that cannot be read
+ * it recorded, so its limits do not change under it; one that recorded none
+ * started without the file, and its threads keep the limits they have. A file that cannot be read
  * or is not valid starts no agent: the limits it sets are not known.
  */
 export async function loadStageEnvironments(
@@ -37,6 +38,7 @@ export async function loadStageEnvironments(
 ): Promise<Result<StageEnvironments, FactoryFlowError>> {
   const resumed = job.run.flowSource !== null && !wasReopened(job);
   const commit = resumed ? job.run.definitionCommit : job.factory.definitionCommit;
+  if (resumed && !commit) return ok(null);
   const { userId: ownerId, projectId } = job.factory;
   const loaded = await loadFactoryDefinition(
     flowReadsOf(github, { repo: job.repo, ownerId, projectId }),

@@ -84,7 +84,9 @@ export function parseCloneSource(input: string): CloneSource | null {
   const path = [...segments.slice(0, -1), last].join('/');
   const isAzure = host.endsWith('dev.azure.com');
   const overSsh = url.protocol === 'ssh:' && host !== 'github.com';
-  const origin = overSsh ? `ssh://git@${host}` : `https://${host}`;
+  // GitHub is only cloned from its default HTTPS port; an http port is not an https one.
+  const port = host === 'github.com' || url.protocol === 'http:' || !url.port ? '' : `:${url.port}`;
+  const origin = `${overSsh ? 'ssh://git@' : 'https://'}${host}${port}`;
   return {
     cloneUrl: `${origin}/${path}${isAzure ? '' : '.git'}`,
     fullName: path
@@ -149,7 +151,9 @@ export function repoSearchQuery(input: string): string {
  * Hosts answer both the same way, so the message cannot tell them apart.
  */
 export function isCloneAccessError(error: string): boolean {
+  // Git's first line names the destination folder, which may hold any words.
+  const diagnosis = error.replace(/^Cloning into .*$/gm, '');
   return /repository not found|repository '[^']*' not found|could not read (?:username|password)|authentication failed|access denied|permission denied \(publickey|project you were looking for could not be found/i.test(
-    error,
+    diagnosis,
   );
 }

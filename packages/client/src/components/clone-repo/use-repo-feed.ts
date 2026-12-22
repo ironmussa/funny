@@ -138,7 +138,7 @@ export function useRepoFeed(
     } else if (e.key === 'ArrowUp') {
       e.preventDefault();
       setHighlightedIndex((prev) => Math.max(prev - 1, 0));
-    } else if (e.key === 'Enter' && chosen) {
+    } else if (e.key === 'Enter' && !e.nativeEvent.isComposing && chosen) {
       e.preventDefault();
       onSelect(chosen);
     }

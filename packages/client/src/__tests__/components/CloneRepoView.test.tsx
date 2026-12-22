@@ -284,6 +284,12 @@ test('a pasted URL offers a repository outside the list, and Enter picks it', as
     'https://github.com/facebook/react.git',
   );
 
+  expect(screen.getByTestId('clone-repo-search-count').textContent).toBe('2');
+
+  // An Enter that confirms an input method's text picks nothing.
+  fireEvent.keyDown(input, { key: 'Enter', isComposing: true });
+  expect(screen.queryByTestId('clone-config-project-name')).toBeNull();
+
   fireEvent.keyDown(input, { key: 'Enter' });
   expect((await screen.findByTestId<HTMLInputElement>('clone-config-project-name')).value).toBe(
     'react',

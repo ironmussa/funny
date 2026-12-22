@@ -277,7 +277,7 @@ export function RepoBrowser({
           search={search}
           onSearchChange={onSearchChange}
           onSearchKeyDown={onSearchKeyDown}
-          matches={repos.length}
+          matches={repos.length + (urlRepo ? 1 : 0)}
         />
       </div>
 

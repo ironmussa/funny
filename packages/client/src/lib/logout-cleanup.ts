@@ -37,6 +37,21 @@ export function clearUserClientState(storage: Storage): void {
   for (const key of keys) storage.removeItem(key);
 }
 
+/** Whose account the stored state above belongs to. */
+const STATE_OWNER_KEY = 'funny:state-owner';
+
+/** Whether the stored state is of another account, whose session ended without a logout. */
+export function holdsAnotherAccount(storage: Storage, userId: string): boolean {
+  const owner = storage.getItem(STATE_OWNER_KEY);
+  return owner !== null && owner !== userId;
+}
+
+/** From now on this browser's stored state is `userId`'s; another account's is removed first. */
+export function claimClientState(storage: Storage, userId: string): void {
+  if (holdsAnotherAccount(storage, userId)) clearUserClientState(storage);
+  storage.setItem(STATE_OWNER_KEY, userId);
+}
+
 /**
  * Reload at the app root so no in-memory state (stores, drafts, data layer,
  * open terminals) outlives the session, and the URL no longer points at the

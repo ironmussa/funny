@@ -53,14 +53,11 @@ async function attemptLogin(
 /** Puts the signed-in user in the auth store; a response without a user changes nothing. */
 function storeSignedInUser(u: SignedInUser | undefined): void {
   if (!u) return;
-  useAuthStore.setState({
-    isAuthenticated: true,
-    user: {
-      id: u.id,
-      username: firstName(u.username, u.name, 'user'),
-      displayName: firstName(u.name, u.username, 'User'),
-      role: u.role || 'user',
-    },
+  useAuthStore.getState().adoptUser({
+    id: u.id,
+    username: firstName(u.username, u.name, 'user'),
+    displayName: firstName(u.name, u.username, 'User'),
+    role: u.role || 'user',
   });
 }
 
@@ -140,15 +137,7 @@ export function AcceptInvitePage({ token }: Props) {
 
           if (result.isOk()) {
             const { user } = result.value;
-            useAuthStore.setState({
-              isAuthenticated: true,
-              user: {
-                id: user.id,
-                username: user.username,
-                displayName: user.displayName,
-                role: 'user',
-              },
-            });
+            storeSignedInUser({ ...user, name: user.displayName });
             setStep('success');
           } else {
             setFormError(result.error.message || 'Registration failed');
@@ -180,12 +169,13 @@ export function AcceptInvitePage({ token }: Props) {
           setFormError(outcome.error);
           return;
         }
-        storeSignedInUser(outcome.user);
-        // Now accept the invite
+        // Accept the invite first: storing the user may reload the page, when
+        // this browser held another account's state.
         await acceptInvite().catch((cause: unknown) => {
           if (submissionIdRef.current === submissionId)
             setFormError(loginFailure(caughtMessage(cause)));
         });
+        storeSignedInUser(outcome.user);
       },
       () => {
         // The current submission owns this flag; the cleanup covers every exit path.

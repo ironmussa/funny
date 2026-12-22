@@ -115,4 +115,8 @@ Every implementing step's agent is told to report what it notices outside its ta
 
 ## Security
 
-Changes to `.funny/**` are treated as sensitive paths (high risk) and require a member's merge approval before landing on the default branch. Non-default branches are never read.
+Changes to `.funny/**` are treated as sensitive paths (high risk) and require a member's merge approval before landing on the default branch. Non-default branches are never read. So are the files whose commands run on the next machine that opens the repository: git hooks (`lefthook`, `.husky`, `.githooks`, `.pre-commit-config`), `.envrc`, agent settings and hooks (`.claude`, `.cursor`, `.gemini`), VS Code tasks and settings, and install scripts added to a `package.json` (the list is `test-guard/factory-risk.ts`).
+
+A network limit keeps an ordinary agent off the network; it does not contain one that tries to get out. The agent writes the checkout, and funny then runs git, the checks and the proof on it outside the sandbox. A nested repository with its own `.git/config`, for example, can name a program that git runs. Use a sandbox runner or a dedicated machine for code you do not trust.
+
+Guided flow setup publishes only the files the member confirmed. Update the server and its runners together: a server and a runner on different sides of that change refuse each other's publication.

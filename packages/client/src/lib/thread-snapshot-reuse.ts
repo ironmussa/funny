@@ -10,11 +10,19 @@
  * reopen first asks for the thread with one message (a few KB) and reuses the
  * kept messages when nothing they hold can have changed: the thread was and
  * still is settled, has as many messages, ends with the same message and that
- * message's tool calls are the same. Anything else, or a failed probe, loads
- * the thread in full as before. Every other field comes from the probe, so
- * status, title, cost, queue and pending approval are always current.
+ * message is the same. Every other field comes from the probe, so status,
+ * title, cost, queue and pending approval are always current.
+ *
+ * A thread that changed since it settled is brought up to date with one page of
+ * its newest messages (`updatePlan`, `joinMessages`): from a few messages before
+ * the kept end, or from the first tool call that had no output, whichever is
+ * earlier. The page is joined only when the message counts line up exactly, so
+ * a rewind, or a message slipped in earlier, is noticed. A snapshot kept while
+ * the thread ran is never extended: its agent could still add a tool call to an
+ * older message, which no count shows. Whatever cannot be confirmed loads the
+ * thread in full.
  */
-import type { ThreadStatus, ThreadWithMessages, ToolCall } from '@funny/shared';
+import type { Message, ThreadStatus, ThreadWithMessages, ToolCall } from '@funny/shared';
 import type { Result } from 'neverthrow';
 
 import { api } from '@/lib/api';
@@ -28,7 +36,15 @@ type ThreadDetail =
 /** Who loads the thread: the data actor (open, hover prefetch) or a grid column. */
 export type ThreadLoadSource = 'data-actor' | 'live';
 
-export const RETAINED_SNAPSHOTS = 4;
+type ThreadMessage = ThreadWithMessages['messages'][number];
+type MessagesPage =
+  Awaited<ReturnType<typeof api.getThreadMessages>> extends Result<infer T, unknown> ? T : never;
+
+/** About 600 KB of JSON each at most: a working set of threads, some 10 MB. */
+export const RETAINED_SNAPSHOTS = 16;
+
+/** Kept messages at the end that an update reads again. */
+const UPDATE_OVERLAP = 10;
 
 /** Statuses whose messages and tool calls no longer change without a new message. */
 const SETTLED_STATUSES: ReadonlySet<ThreadStatus> = new Set([
@@ -68,6 +84,21 @@ function toolCallsKey(toolCalls: ToolCall[] | undefined): string {
     .join(',');
 }
 
+function sameMessage(a: ThreadMessage, b: ThreadMessage): boolean {
+  return (
+    a.id === b.id &&
+    a.timestamp === b.timestamp &&
+    a.content === b.content &&
+    toolCallsKey(a.toolCalls) === toolCallsKey(b.toolCalls)
+  );
+}
+
+/** Whether the kept window reaches the newest message and holds the scroll anchor. */
+function coversOpenPosition(kept: ThreadWithMessages, anchorId: string | undefined): boolean {
+  // The server would centre its window on the anchor.
+  return !kept.hasMoreAfter && (!anchorId || kept.messages.some((m) => m.id === anchorId));
+}
+
 /**
  * Whether `kept`'s messages are still those the server would answer with,
  * judged from `probe` (the same thread fetched with one message).
@@ -78,15 +109,98 @@ export function canReuseMessages(
   anchorId: string | undefined,
 ): boolean {
   if (!SETTLED_STATUSES.has(kept.status) || !SETTLED_STATUSES.has(probe.status)) return false;
-  // The kept window must reach the newest message, and hold the message the
-  // scroll position anchors on (the server would centre its window on it).
-  if (kept.hasMoreAfter) return false;
-  if (anchorId && !kept.messages.some((m) => m.id === anchorId)) return false;
+  if (!coversOpenPosition(kept, anchorId)) return false;
   if (kept.total === undefined || kept.total !== probe.total) return false;
   const keptLast = kept.messages.at(-1);
   const probeLast = probe.messages.at(-1);
-  if (!keptLast || !probeLast || keptLast.id !== probeLast.id) return false;
-  return toolCallsKey(keptLast.toolCalls) === toolCallsKey(probeLast.toolCalls);
+  return !!keptLast && !!probeLast && sameMessage(keptLast, probeLast);
+}
+
+function hasUnansweredToolCall(message: ThreadMessage): boolean {
+  return (message.toolCalls ?? []).some((tc) => tc.output == null);
+}
+
+/**
+ * How many of `kept`'s messages can stay when the thread changed; the messages
+ * after them are read again. `null` when the thread must be loaded in full.
+ */
+function updatePlan(
+  kept: ThreadWithMessages,
+  probe: ThreadWithMessages,
+  anchorId: string | undefined,
+): { keep: number } | null {
+  if (!SETTLED_STATUSES.has(kept.status) || !coversOpenPosition(kept, anchorId)) return null;
+  if (kept.windowStart === undefined || probe.total === undefined) return null;
+  const unanswered = kept.messages.findIndex(hasUnansweredToolCall);
+  const overlapStart = kept.messages.length - UPDATE_OVERLAP;
+  const keep = unanswered === -1 ? overlapStart : Math.min(unanswered, overlapStart);
+  if (keep < 1) return null;
+  const toRead = probe.total - kept.windowStart - keep;
+  return toRead >= 1 && toRead <= THREAD_MESSAGE_PAGE_SIZE ? { keep } : null;
+}
+
+function lastUserMessageOf(messages: ThreadMessage[]): ThreadMessage | undefined {
+  return messages.findLast((m) => m.role === 'user');
+}
+
+/**
+ * `kept`'s first `keep` messages followed by `page` (the messages after the
+ * last of those), or `null` when the two do not join into the thread's history.
+ */
+function joinMessages(
+  kept: ThreadDetail,
+  page: MessagesPage,
+  keep: number,
+): ThreadMessage[] | null {
+  if (page.hasMoreAfter) return null;
+  const joined = [...kept.messages.slice(0, keep), ...page.messages];
+  // An edited message moves to the end of the history: it would be there twice.
+  if (new Set(joined.map((m) => m.id)).size !== joined.length) return null;
+  return (kept.windowStart ?? 0) + joined.length === page.total ? joined : null;
+}
+
+/** The window of the newest `THREAD_MESSAGE_PAGE_SIZE` of `joined`, as a full load answers it. */
+function newestWindow(kept: ThreadDetail, probe: ThreadDetail, joined: ThreadMessage[]) {
+  const dropped = Math.max(0, joined.length - THREAD_MESSAGE_PAGE_SIZE);
+  const messages = joined.slice(dropped);
+  const windowStart = (kept.windowStart ?? 0) + dropped;
+  const sectionUser = lastUserMessageOf(joined.slice(0, dropped)) ?? kept.leadingUserMessage;
+  const leadingUserMessage: Message | undefined =
+    messages[0]?.role === 'user' ? undefined : sectionUser;
+  return {
+    messages,
+    hasMore: windowStart > 0,
+    hasMoreAfter: false,
+    total: windowStart + messages.length,
+    windowStart,
+    leadingUserMessage,
+    // The page is newer than the probe.
+    lastUserMessage: lastUserMessageOf(messages) ?? probe.lastUserMessage,
+  };
+}
+
+/** The kept snapshot brought up to date, or `null` when it must be loaded in full. */
+async function updateSnapshot(
+  threadId: string,
+  kept: ThreadDetail,
+  probe: ThreadDetail,
+  anchorId: string | undefined,
+  signal: AbortSignal | undefined,
+): Promise<ThreadDetail | null> {
+  const plan = updatePlan(kept, probe, anchorId);
+  const cursor = plan && kept.messages[plan.keep - 1]?.timestamp;
+  if (!plan || !cursor) return null;
+  const page = await api.getThreadMessages(
+    threadId,
+    cursor,
+    THREAD_MESSAGE_PAGE_SIZE,
+    'after',
+    signal,
+  );
+  const joined = page.isOk() ? joinMessages(kept, page.value, plan.keep) : null;
+  if (!joined) return null;
+  const updated: ThreadDetail = { ...probe, ...newestWindow(kept, probe, joined) };
+  return coversOpenPosition(updated, anchorId) ? updated : null;
 }
 
 /** The probe's thread fields with the kept message window. */
@@ -102,13 +216,17 @@ function mergeKeptWindow(kept: ThreadDetail, probe: ThreadDetail): ThreadDetail 
   };
 }
 
-function recordLoad(source: ThreadLoadSource, mode: 'full' | 'reused' | 'changed'): void {
+function recordLoad(
+  source: ThreadLoadSource,
+  mode: 'full' | 'reused' | 'updated' | 'changed',
+): void {
   metric('thread.load.fetch', 1, { unit: '1', attributes: { source, mode } });
 }
 
 /**
  * `threads.get` for opening a thread: a kept snapshot confirmed by a
- * one-message probe when possible, else the full page of messages.
+ * one-message probe, or extended with the messages it lacks, when possible;
+ * else the full page of messages.
  */
 export async function fetchThreadForOpen(
   threadId: string,
@@ -128,6 +246,18 @@ export async function fetchThreadForOpen(
       retain(threadId, merged);
       recordLoad(source, 'reused');
       return probe.map(() => merged);
+    }
+    const updated = await updateSnapshot(
+      threadId,
+      kept,
+      probe.value,
+      scrollOptions.messageAnchorId,
+      signal,
+    );
+    if (updated) {
+      retain(threadId, updated);
+      recordLoad(source, 'updated');
+      return probe.map(() => updated);
     }
     recordLoad(source, 'changed');
   } else {

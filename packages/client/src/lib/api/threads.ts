@@ -107,7 +107,11 @@ export const threadsApi = {
     cursor: string,
     limit = THREAD_MESSAGE_PAGE_SIZE,
     direction: 'before' | 'after' = 'before',
-  ) => trpcCall(() => procedures.messages.query({ id: threadId, cursor, limit, direction })),
+    signal?: AbortSignal,
+  ) =>
+    trpcCall(() =>
+      procedures.messages.query({ id: threadId, cursor, limit, direction }, { signal }),
+    ),
   /** The whole output of a tool call the thread view holds truncated. */
   getToolCallOutput: (threadId: string, toolCallId: string) =>
     trpcCall(() => procedures.toolCallOutput.query({ id: threadId, toolCallId })),

@@ -1,6 +1,6 @@
 import { Select as SelectPrimitive } from '@base-ui/react/select';
 import { cva, type VariantProps } from 'class-variance-authority';
-import { Check, ChevronDown, ChevronUp } from 'lucide-react';
+import { Check, ChevronDown } from 'lucide-react';
 import * as React from 'react';
 
 import { FIELD_SIZE } from '@/components/ui/control-size';
@@ -126,42 +126,6 @@ function SelectTrigger({
   );
 }
 
-function SelectScrollUpButton({
-  className,
-  ref,
-  ...props
-}: React.ComponentPropsWithoutRef<typeof SelectPrimitive.ScrollUpArrow> & {
-  ref?: React.Ref<HTMLDivElement>;
-}) {
-  return (
-    <SelectPrimitive.ScrollUpArrow
-      ref={ref}
-      className={cn('flex cursor-default items-center justify-center py-1', className)}
-      {...props}
-    >
-      <ChevronUp className="icon-xs" />
-    </SelectPrimitive.ScrollUpArrow>
-  );
-}
-
-function SelectScrollDownButton({
-  className,
-  ref,
-  ...props
-}: React.ComponentPropsWithoutRef<typeof SelectPrimitive.ScrollDownArrow> & {
-  ref?: React.Ref<HTMLDivElement>;
-}) {
-  return (
-    <SelectPrimitive.ScrollDownArrow
-      ref={ref}
-      className={cn('flex cursor-default items-center justify-center py-1', className)}
-      {...props}
-    >
-      <ChevronDown className="icon-xs" />
-    </SelectPrimitive.ScrollDownArrow>
-  );
-}
-
 type SelectPositionerProps = React.ComponentPropsWithoutRef<typeof SelectPrimitive.Positioner>;
 
 type SelectContentProps = React.ComponentPropsWithoutRef<typeof SelectPrimitive.Popup> &
@@ -201,15 +165,16 @@ function SelectContent({
         <SelectPrimitive.Popup
           ref={ref}
           className={cn(
-            'relative z-50 max-h-96 min-w-32 overflow-hidden rounded-md border bg-popover text-popover-foreground shadow-md data-open:animate-in data-closed:animate-out data-closed:fade-out-0 data-open:fade-in-0 data-closed:zoom-out-95 data-open:zoom-in-95 data-[side=bottom]:slide-in-from-top-2 data-[side=left]:slide-in-from-right-2 data-[side=right]:slide-in-from-left-2 data-[side=top]:slide-in-from-bottom-2',
+            'relative z-50 flex max-h-[min(24rem,var(--available-height))] min-w-32 flex-col overflow-hidden rounded-md border bg-popover text-popover-foreground shadow-md outline-hidden data-open:animate-in data-closed:animate-out data-closed:fade-out-0 data-open:fade-in-0 data-closed:zoom-out-95 data-open:zoom-in-95 data-[side=bottom]:slide-in-from-top-2 data-[side=left]:slide-in-from-right-2 data-[side=right]:slide-in-from-left-2 data-[side=top]:slide-in-from-bottom-2',
             position === 'popper' && 'w-full min-w-(--anchor-width)',
             className,
           )}
           {...props}
         >
-          <SelectScrollUpButton />
-          <SelectPrimitive.List className="p-1">{children}</SelectPrimitive.List>
-          <SelectScrollDownButton />
+          {/* The list scrolls, with its scrollbar: Base UI's scroll arrows would hide it. */}
+          <SelectPrimitive.List className="min-h-0 flex-1 overflow-y-auto overscroll-contain p-1">
+            {children}
+          </SelectPrimitive.List>
         </SelectPrimitive.Popup>
       </SelectPrimitive.Positioner>
     </SelectPrimitive.Portal>
@@ -294,7 +259,7 @@ function SelectItem({
           <Check className={cn(size === 'xs' ? 'icon-2xs' : 'icon-xs')} />
         </SelectPrimitive.ItemIndicator>
       </span>
-      <SelectPrimitive.ItemText>{children}</SelectPrimitive.ItemText>
+      <SelectPrimitive.ItemText className="min-w-0">{children}</SelectPrimitive.ItemText>
     </SelectPrimitive.Item>
   );
 }

@@ -64,7 +64,7 @@ export function PRCommitSelect({
           )}
         </SelectValue>
       </SelectTrigger>
-      <SelectContent className="max-w-[480px]">
+      <SelectContent align="start" className="max-w-[480px]">
         <SelectItem value="all" data-testid={`${testIdPrefix}-all`}>
           <span className="text-compact">All commits ({commits.length})</span>
         </SelectItem>

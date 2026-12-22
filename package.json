@@ -201,6 +201,8 @@
     "esbuild": ">=0.28.1",
     "glob": "^14.0.6",
     "minimatch": "^11.0.12",
+    "parse5": ">=8.1.1",
+    "plist": ">=5.0.1",
     "prosemirror-model": "^1.25.9",
     "prosemirror-view": "^1.42.6",
     "protobufjs": "^7.6.6",

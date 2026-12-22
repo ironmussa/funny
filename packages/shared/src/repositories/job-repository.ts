@@ -14,7 +14,7 @@
  * `Result.fromThrowable` per CLAUDE.md's neverthrow boundary mandate.
  */
 
-import { and, eq } from 'drizzle-orm';
+import { and, eq, inArray } from 'drizzle-orm';
 
 import { JOB_STATUS_WRITTEN_FROM } from '../job-machine.js';
 import type { Job, JobKind, JobStatus } from '../types.js';
@@ -71,11 +71,23 @@ export function createJobRepository(deps: JobRepositoryDeps) {
     return updateWithStatusGuard(deps, table, id, patch, JOB_STATUS_WRITTEN_FROM);
   }
 
+  /** End a thread's running jobs as `killed`: the machine they ran on is gone. */
+  async function killRunningByThread(threadId: string): Promise<void> {
+    await dbRun(
+      db
+        .update(table)
+        .set({ status: 'killed', updatedAt: new Date().toISOString() })
+        .where(
+          and(eq(table.threadId, threadId), inArray(table.status, JOB_STATUS_WRITTEN_FROM.killed)),
+        ),
+    );
+  }
+
   async function deleteByThread(threadId: string): Promise<void> {
     await dbRun(db.delete(table).where(eq(table.threadId, threadId)));
   }
 
-  return { insert, getById, listRunning, listByUser, update, deleteByThread };
+  return { insert, getById, listRunning, listByUser, update, killRunningByThread, deleteByThread };
 }
 
 export type JobRepository = ReturnType<typeof createJobRepository>;

@@ -43,6 +43,11 @@ export interface ThreadSandboxControlDeps {
   lifetimeMs?: number;
   /** Revokes the sandbox runner's registration (and with it its credentials). */
   removeRunner?: (runnerId: string) => Promise<void>;
+  /**
+   * Ends the thread's running jobs once its machine is gone. No other runner
+   * may settle them (`data-scope.ts`), so they would show as running for ever.
+   */
+  endThreadJobs?: (threadId: string) => Promise<void>;
   /** Retry of transient provider errors (defaults: DEFAULT_TRANSIENT_RETRY, `sleep`). */
   retry?: Partial<TransientRetryPolicy>;
 }
@@ -351,6 +356,13 @@ export function createThreadSandboxControl(deps: ThreadSandboxControlDeps) {
       if (!row?.sandboxId || !RELEASABLE_STATES.has(row.state as ThreadSandboxState)) return false;
       yield* destroyMachine(row, row.sandboxId);
       yield* revokeRunner(row);
+      const endJobs = deps.endThreadJobs;
+      if (endJobs) {
+        yield* Effect.tryPromise({
+          try: () => endJobs(threadId),
+          catch: (e): ProvisionError => ({ kind: 'storage', message: String(e) }),
+        });
+      }
       yield* ops.update(threadId, { sandboxId: null, runnerId: null });
       return true;
     });

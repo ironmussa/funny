@@ -63,16 +63,18 @@ import * as startupCommandsRepo from './startup-commands-repository.js';
  */
 
 /**
- * Columns that decide who owns a thread and what it belongs to. The data
- * channel's ownership check runs on the thread as it is, so a runner that could
- * write these would move its own thread to another user or into a project it
- * cannot reach. The runner never sets them; drop them and audit the attempt.
+ * Columns that decide who owns a thread, what it belongs to and which machine
+ * it runs on. The data channel's ownership check runs on the thread as it is, so
+ * a runner that could write these would move its own thread to another user or
+ * into a project it cannot reach, or a sandbox thread (`runtime`) onto its
+ * owner's machine. The runner never sets them; drop them and audit the attempt.
  */
 const RUNNER_IMMUTABLE_THREAD_FIELDS = new Set([
   'id',
   'userId',
   'projectId',
   'isScratch',
+  'runtime',
   'createdBy',
   'externalRequestId',
   'parentThreadId',

@@ -72,6 +72,21 @@ describe('update', () => {
   });
 });
 
+describe('killRunningByThread', () => {
+  test("ends the thread's running jobs only, and leaves an ended one as it ended", async () => {
+    await repo.insert(makeRow({ id: 'run', threadId: 't1', status: 'running' }));
+    await repo.insert(makeRow({ id: 'done', threadId: 't1', status: 'exited' }));
+    await repo.insert(makeRow({ id: 'other', threadId: 't2', status: 'running' }));
+    await repo.killRunningByThread('t1');
+    const status = async (id: string) => (await repo.getById(id))?.status;
+    expect([await status('run'), await status('done'), await status('other')]).toEqual([
+      'killed',
+      'exited',
+      'running',
+    ]);
+  });
+});
+
 describe('update — status writes follow the job machine', () => {
   test('a cancel is not overwritten by the scanner’s late verdict', async () => {
     await repo.insert(makeRow({ id: 'j1', status: 'running' }));

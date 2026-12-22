@@ -10,6 +10,7 @@ import { productionSandboxProviders } from '@funny/sandbox';
 import { Effect, Fiber, Schedule } from 'effect';
 import { errAsync, ResultAsync } from 'neverthrow';
 
+import { repos } from '../../db/repos.js';
 import { log } from '../../lib/logger.js';
 import { metric } from '../../lib/telemetry.js';
 import { removeRunner } from '../runner-manager.js';
@@ -155,6 +156,7 @@ export function startSandboxLifecycle(deps: {
     presence: deps.presence,
     store: sqlThreadSandboxStore,
     removeRunner,
+    endThreadJobs: (threadId) => repos.jobs().killRunningByThread(threadId),
   });
   // Each caller records what it does to a sandbox, with its own reason.
   const recordFor = (destroyReason: SandboxDestroyReason, origin: 'implicit' | 'system') =>

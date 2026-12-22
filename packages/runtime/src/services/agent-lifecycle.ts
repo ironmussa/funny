@@ -47,9 +47,10 @@ import { ensureLazyCwd, syncWorktreeProjectAssets } from './agent-startup/prepar
 import { recoverThreadContext } from './agent-startup/recover-context.js';
 import type { AgentStateTracker } from './agent-state.js';
 import { captureGitCheckpoint } from './git-checkpoints.js';
+import { isSandboxRunner } from './sandbox-runner.js';
 import type { IThreadManager, RuntimeThreadRecord } from './server-interfaces.js';
 import { getServices } from './service-registry.js';
-import { tmpAssetsPathFor } from './thread-context.js';
+import { runsInSandbox, tmpAssetsPathFor } from './thread-context.js';
 import { threadEventBus } from './thread-event-bus.js';
 import { transitionStatus } from './thread-status-machine.js';
 import { isWorktreeBeingRemoved } from './worktree-reservations.js';
@@ -672,6 +673,12 @@ export class AgentLifecycleManager {
   private async transitionToRunning(threadId: string, provider: AgentProvider) {
     // Transition the thread status via the state machine
     const currentThread = await this.threadManager.getThread(threadId);
+    // Whatever asked for it (a watcher, a job's end, a request): the agent of a
+    // sandbox thread never starts on another machine. Checked before the first
+    // write, so the thread's own runner keeps its state.
+    if (currentThread && runsInSandbox(currentThread) && !isSandboxRunner()) {
+      throw new Error('This thread runs in its own sandbox: its agent cannot start on this runner');
+    }
 
     // Pre-cache userId so emitWSToUser doesn't hit the DB on every streaming event
     if (currentThread?.userId) {

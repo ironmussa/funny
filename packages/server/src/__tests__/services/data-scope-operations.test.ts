@@ -624,7 +624,35 @@ const ADDED: { readonly [type: string]: Row } = {
   ],
 };
 
-const EXPECTED: { readonly [type: string]: Row } = { ...WRITTEN_BEFORE_THE_CATALOG, ...ADDED };
+/**
+ * Changed on purpose after the table was written (security audit 2026-12): `t1`
+ * is bound to a sandbox runner, and the jobs and watchers of such a thread are
+ * its own runner's only, no longer any general runner's of its owner.
+ */
+const SANDBOX_WORK: Row = [
+  'refs',
+  'thread t1 runs in its own sandbox',
+  'project p1 outside runner scope',
+  'ok',
+  'thread t1 outside sandbox runner scope',
+];
+const CHANGED: { readonly [type: string]: Row } = {
+  'data:watcher_insert': SANDBOX_WORK,
+  'data:watcher_get': SANDBOX_WORK,
+  'data:watcher_get_live_by_thread_key': SANDBOX_WORK,
+  'data:watcher_update': SANDBOX_WORK,
+  'data:watcher_delete_by_thread': SANDBOX_WORK,
+  'data:job_insert': SANDBOX_WORK,
+  'data:job_get': SANDBOX_WORK,
+  'data:job_update': SANDBOX_WORK,
+  'data:job_delete_by_thread': SANDBOX_WORK,
+};
+
+const EXPECTED: { readonly [type: string]: Row } = {
+  ...WRITTEN_BEFORE_THE_CATALOG,
+  ...ADDED,
+  ...CHANGED,
+};
 
 /** The response field each `list` operation filters down to the runner's projects. */
 const LIST_FILTERS: { readonly [type: string]: string } = {
@@ -661,6 +689,8 @@ describe('data scope of every runner data operation', () => {
       sessionId: 's1',
     });
     seedThread(db, { id: 't2', projectId: 'p2', userId: OWNER });
+    // In p2 too, and in no sandbox: `t1` and `t2` each have a sandbox runner.
+    seedThread(db, { id: 't3', projectId: 'p2', userId: OWNER });
     seedMessage(db, { id: 'm1', threadId: 't1' });
     seedToolCall(db, { id: 'tc1', messageId: 'm1' });
     seedMessageQueue(db, { id: 'q1', threadId: 't1' });
@@ -754,9 +784,9 @@ describe('data scope of every runner data operation', () => {
   test('each list operation filters its own field, and only list operations filter', async () => {
     const mixed = () => ({
       projects: [{ id: 'p1' }, { id: 'p2' }],
-      results: [{ threadId: 't1' }, { threadId: 't2' }],
-      watchers: [{ threadId: 't1' }, { threadId: 't2' }],
-      jobs: [{ threadId: 't1' }, { threadId: 't2' }],
+      results: [{ threadId: 't1' }, { threadId: 't3' }],
+      watchers: [{ threadId: 't1' }, { threadId: 't3' }],
+      jobs: [{ threadId: 't1' }, { threadId: 't3' }],
     });
     for (const type of Object.keys(EXPECTED)) {
       const filtered = await filterDataResponse('elsewhere', type, mixed());
@@ -766,7 +796,7 @@ describe('data scope of every runner data operation', () => {
         changed: LIST_FILTERS[type] ? [LIST_FILTERS[type]] : [],
       });
       if (LIST_FILTERS[type]) {
-        expect(JSON.stringify(filtered[LIST_FILTERS[type]])).toContain('2');
+        expect(JSON.stringify(filtered[LIST_FILTERS[type]])).toMatch(/p2|t3/);
         expect(EXPECTED[type]?.[0]).toBe('list');
       }
     }

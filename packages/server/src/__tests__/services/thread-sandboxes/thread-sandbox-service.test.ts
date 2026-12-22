@@ -528,6 +528,7 @@ describe('resilience: transient retries, release, abandon, recover', () => {
     const store = memoryStore();
     const waits: number[] = [];
     const runner = { online: true };
+    const endedJobsOf: string[] = [];
     const service = createThreadSandboxService({
       connections: { providerFor: (_u, id) => okAsync({ connectionId: id, provider }) },
       templates: createRunnerTemplateManager(build),
@@ -536,6 +537,9 @@ describe('resilience: transient retries, release, abandon, recover', () => {
       issueToken: () => okAsync({ token: 'rprov_x' }),
       sandboxRunnerIdForThread: async () => 'r-box',
       presence: { isAvailable: async () => runner.online },
+      endThreadJobs: async (threadId) => {
+        endedJobsOf.push(threadId);
+      },
       store,
       sleep: async (ms) => {
         waits.push(ms);
@@ -543,7 +547,7 @@ describe('resilience: transient retries, release, abandon, recover', () => {
       pollMs: 1,
       connectTimeoutMs: 200,
     });
-    return { fake, service, store, failing, calls, waits, runner };
+    return { fake, service, store, failing, calls, waits, runner, endedJobsOf };
   }
 
   test('a transient provider error is retried, honoring its retryAfterMs', async () => {
@@ -582,7 +586,7 @@ describe('resilience: transient retries, release, abandon, recover', () => {
   });
 
   test('release frees the machine a failed setup could not destroy', async () => {
-    const { fake, service, store, failing } = resilientSetup();
+    const { fake, service, store, failing, endedJobsOf } = resilientSetup();
     failing.exec = 1;
     failing.destroy = 99; // the setup's own cleanup fails too
     expect((await service.provision(input)).isErr()).toBe(true);
@@ -594,6 +598,8 @@ describe('resilience: transient retries, release, abandon, recover', () => {
     expect(expectOk(await service.release('t-1'))).toBe(true);
     expect(fake.sandboxes.size).toBe(0);
     expect(store.rows.get('t-1')).toMatchObject({ state: 'failed', sandboxId: null });
+    // Nobody else may settle the jobs that ran on it.
+    expect(endedJobsOf).toEqual(['t-1']);
     expect(expectOk(await service.release('t-1'))).toBe(false);
   });
 

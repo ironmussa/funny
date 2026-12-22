@@ -433,6 +433,39 @@ describe('AgentLifecycleManager', () => {
     });
   });
 
+  describe('startAgent — sandbox threads', () => {
+    const start = () =>
+      createManager().startAgent(
+        'thread-1',
+        'text the sandbox chose',
+        '/tmp/repo',
+        'default',
+        'autoEdit',
+        undefined,
+        undefined,
+        undefined,
+        'claude',
+      );
+    afterEach(() => {
+      delete process.env.FUNNY_LLM_PROXY_TOKEN;
+    });
+
+    test('are refused on a host runner, which writes nothing on the thread', async () => {
+      seedProjectThread({ status: 'completed', runtime: 'sandbox' });
+      expectStartFailed(await start(), 'runs in its own sandbox');
+      expect(mocks.orchestrator.startAgent).not.toHaveBeenCalled();
+      expect(mocks.threadManager.updateThread).not.toHaveBeenCalled();
+      expect(mocks.threadManager.insertMessage).not.toHaveBeenCalled();
+    });
+
+    test('start on their sandbox runner', async () => {
+      process.env.FUNNY_LLM_PROXY_TOKEN = 'tok';
+      seedProjectThread({ status: 'completed', runtime: 'sandbox' });
+      expect((await start()).isOk()).toBe(true);
+      expect(mocks.orchestrator.startAgent).toHaveBeenCalledTimes(1);
+    });
+  });
+
   describe('startAgent — scratch threads', () => {
     test('creates scratch directory and skips project MCP loading', async () => {
       const scratchCwd = scratchPathFor('user-1', 'scratch-1');

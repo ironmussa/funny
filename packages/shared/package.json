@@ -64,6 +64,7 @@
     "./lib/crypto": "./src/lib/crypto.ts",
     "./lib/retention": "./src/lib/retention.ts",
     "./lib/byte-write-queue": "./src/lib/byte-write-queue.ts",
+    "./lib/network-address": "./src/lib/network-address.ts",
     "./lib/ansi": "./src/lib/ansi.ts",
     "./lib/child-env": "./src/lib/child-env.ts",
     "./lib/canonical-json": "./src/lib/canonical-json.ts",

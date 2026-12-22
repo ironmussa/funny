@@ -13,6 +13,10 @@ import { metric } from '@/lib/telemetry';
  * between them is layout and paint; a long `commit_ms` with a short render is
  * React waiting (a transition yielding to other work). Unlike `ui.react_commit`
  * this works in a production build.
+ *
+ * A hidden page produces no frame until it is shown again, so its samples would
+ * measure how long the user was away (15 of them added up to 3,927 s in one
+ * telemetry window). A load during which the page was hidden is not reported.
  */
 
 /** Which path landed the thread: a selection, or a grid column's live load. */
@@ -25,6 +29,8 @@ interface Pending {
   path: ThreadLoadPath;
   priority: PublishPriority;
   messages: number;
+  /** `hiddenCount` when it was published. */
+  hidden: number;
 }
 
 /** A publish that no conversation committed within this is dropped (the view closed). */
@@ -37,10 +43,15 @@ interface TrackerDeps {
   emit: (name: string, valueMs: number, attributes: Record<string, string>) => void;
   /** Runs `fn` once the frame after the current commit was produced. */
   afterNextFrame: (fn: () => void) => void;
+  /** Whether the page is hidden now. */
+  isHidden: () => boolean;
+  /** How many times the page was hidden so far. */
+  hiddenCount: () => number;
 }
 
 export function createThreadLoadCommitTracker(deps: TrackerDeps) {
   const pending = new Map<string, Pending>();
+  const visibleSince = (mark: Pending) => !deps.isHidden() && deps.hiddenCount() === mark.hidden;
 
   return {
     /** The fetched thread `threadId` is about to be written to the store. */
@@ -55,7 +66,14 @@ export function createThreadLoadCommitTracker(deps: TrackerDeps) {
         if (oldest !== undefined) pending.delete(oldest);
       }
       pending.delete(threadId);
-      pending.set(threadId, { at: deps.now(), path, priority, messages });
+      if (deps.isHidden()) return;
+      pending.set(threadId, {
+        at: deps.now(),
+        path,
+        priority,
+        messages,
+        hidden: deps.hiddenCount(),
+      });
     },
 
     /** A conversation committed with the payload of `threadId`. */
@@ -64,7 +82,7 @@ export function createThreadLoadCommitTracker(deps: TrackerDeps) {
       if (!mark) return;
       pending.delete(threadId);
       const committedAt = deps.now();
-      if (committedAt - mark.at > PENDING_TTL_MS) return;
+      if (committedAt - mark.at > PENDING_TTL_MS || !visibleSince(mark)) return;
       const attributes = {
         path: mark.path,
         priority: mark.priority,
@@ -72,6 +90,7 @@ export function createThreadLoadCommitTracker(deps: TrackerDeps) {
       };
       deps.emit('thread.load.commit_ms', committedAt - mark.at, attributes);
       deps.afterNextFrame(() => {
+        if (!visibleSince(mark)) return;
         deps.emit('thread.load.paint_ms', deps.now() - mark.at, attributes);
       });
     },
@@ -83,9 +102,18 @@ function afterNextFrame(fn: () => void): void {
   requestAnimationFrame(() => setTimeout(fn, 0));
 }
 
+let timesHidden = 0;
+if (typeof document !== 'undefined') {
+  document.addEventListener('visibilitychange', () => {
+    if (document.visibilityState === 'hidden') timesHidden += 1;
+  });
+}
+
 export const threadLoadCommits = createThreadLoadCommitTracker({
   now: () => performance.now(),
   emit: (name, valueMs, attributes) =>
     metric(name, Math.round(valueMs), { unit: 'ms', type: 'gauge', attributes }),
   afterNextFrame,
+  isHidden: () => typeof document !== 'undefined' && document.visibilityState === 'hidden',
+  hiddenCount: () => timesHidden,
 });

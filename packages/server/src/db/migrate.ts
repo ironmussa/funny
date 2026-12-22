@@ -3575,8 +3575,8 @@ const migrations: Migration[] = [
     },
   },
   {
-    // A local path set by an organization member used to store a `viewer`
-    // membership, which outlived the organization's access.
+    // A local path set by an organization member used to store a membership
+    // (`member`, later `viewer`), which outlived the organization's access.
     name: '196_project_local_paths',
     async up() {
       await ctx().exec(sql`
@@ -3602,15 +3602,16 @@ const migrations: Migration[] = [
 
 /**
  * Turn the memberships a local path created into plain paths. They are the
- * `viewer` rows with a path and no project grant: every member added by a
- * person has a grant (dual write, and `backfillResourceGrants` before it).
+ * `viewer` rows (`member` until October 2026) with a path and no project grant:
+ * every member added by a person has a grant (dual write, and
+ * `backfillResourceGrants` before it).
  * Whoever still reaches the project through an organization keeps that access.
  */
 export async function moveInheritedLocalPaths<ExecResult>(
   exec: (q: ReturnType<typeof sql>) => Promise<ExecResult>,
 ): Promise<void> {
   const inherited = sql`
-    role = 'viewer' AND local_path IS NOT NULL AND NOT EXISTS (
+    role IN ('viewer', 'member') AND local_path IS NOT NULL AND NOT EXISTS (
       SELECT 1 FROM resource_grants rg
       WHERE rg.subject_id = project_members.user_id
         AND rg.resource_type = 'project'

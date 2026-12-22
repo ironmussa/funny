@@ -1,14 +1,17 @@
 import type { JsonObject } from '@bufbuild/protobuf';
+import { threadIdFromBrowserSessionId } from '@funny/shared';
 import { canonicalJson } from '@funny/shared/lib/canonical-json';
-import { isRunnerUserEventType } from '@funny/shared/runner-protocol';
+import { isRunnerThreadEventType, isRunnerUserEventType } from '@funny/shared/runner-protocol';
 import { FailureCode } from '@funny/shared/runner-v2/common';
 import { EventDurability } from '@funny/shared/runner-v2/events';
+import { z } from 'zod';
 
 import { db } from '../../db/index.js';
 import { threadEvents } from '../../db/schema.js';
-import { isString } from '../../lib/value-guards.js';
+import { log } from '../../lib/logger.js';
 import { relayToThreadStream, relayToUser } from '../browser-events.js';
 import { canRunnerActOnThread } from '../data-scope.js';
+import { sandboxThreadOfRunner } from '../runner-scope.js';
 import {
   SqlEventReceiptStore,
   type EventReceiptStore,
@@ -72,6 +75,8 @@ export interface EventsHandlerOptions {
   publishEvent?: (context: RunnerGrpcCallContext, event: AcceptedAgentEvent) => void;
   /** May this runner emit events for `threadId`? (owner + project scope) */
   authorizeThread?: (context: RunnerGrpcCallContext, threadId: string) => Promise<boolean>;
+  /** Is this runner a thread's sandbox? */
+  isSandboxRunner?: (context: RunnerGrpcCallContext) => Promise<boolean>;
   publishUserEvent?: (userId: string, event: RunnerUserEvent) => void;
   /** Frames handled at once on one stream before it is paused (default 256). */
   maxInFlight?: number;
@@ -168,6 +173,38 @@ async function defaultApplyEvent(
     .onConflictDoNothing({ target: threadEvents.id });
 }
 
+async function defaultIsSandboxRunner(context: RunnerGrpcCallContext): Promise<boolean> {
+  return (await sandboxThreadOfRunner(context.principal.runnerId)) !== null;
+}
+
+const threadIdField = z.string().min(1).optional().catch(undefined);
+/** Where an event's data names a thread. */
+const namedThreadsSchema = z.object({
+  threadId: threadIdField,
+  sessionId: threadIdField,
+  statuses: z
+    .array(z.object({ threadId: threadIdField }))
+    .optional()
+    .catch(undefined),
+});
+
+/** Every thread an event's data names: its own, its browser session's and its git statuses'. */
+function threadsNamedBy(data: JsonObject): string[] {
+  const { threadId, sessionId, statuses = [] } = namedThreadsSchema.parse(data);
+  const ids = [
+    threadId,
+    sessionId && threadIdFromBrowserSessionId(sessionId),
+    ...statuses.map((status) => status.threadId),
+  ];
+  return [...new Set(ids.filter((id): id is string => Boolean(id)))];
+}
+
+/** A sandbox drives its own thread's browser only: no desktop, device or clone of its owner's. */
+function mayComeFromSandbox(type: string, threadIds: readonly string[]): boolean {
+  if (type.startsWith('browser-session:')) return threadIds.length > 0;
+  return type === 'activity:progress';
+}
+
 class ThreadResynchronizationDenied extends Error {}
 
 async function defaultResynchronizeThread(
@@ -196,6 +233,7 @@ export function createEventsHandler(
   const publishEvent = options.publishEvent ?? defaultPublishEvent;
   const authorizeThread = options.authorizeThread ?? defaultAuthorizeThread;
   const publishUserEvent = options.publishUserEvent ?? relayToUser;
+  const isSandboxRunner = options.isSandboxRunner ?? defaultIsSandboxRunner;
   const maxInFlight = Math.max(1, options.maxInFlight ?? DEFAULT_MAX_IN_FLIGHT);
 
   return (call: RunnerGrpcCall, context: RunnerGrpcCallContext) => {
@@ -212,16 +250,20 @@ export function createEventsHandler(
       threadAuthorizations.set(threadId, { at: Date.now(), allowed });
       return allowed;
     };
+    const allThreadsAllowed = async (threadIds: readonly string[]): Promise<boolean> =>
+      (await Promise.all(threadIds.map(userEventThreadAllowed))).every(Boolean);
     // Relay to the runner owner only; nothing is persisted, sequenced or
-    // acknowledged. A thread named in the payload must be one this runner may
-    // act on, so a runner cannot address its owner's other threads.
+    // acknowledged. A thread named in the payload, or by its browser session,
+    // must be one this runner may act on, so a runner cannot address its
+    // owner's other threads. A sandbox has no other session and no device.
     const relayUserEvent = async (userEvent: NonNullable<WireRequest['userEvent']>) => {
       const userId = context.principal.userId;
       const type = userEvent.eventType ?? '';
       if (!userId || !isRunnerUserEventType(type)) return;
       const data = decodeStruct(userEvent.data);
-      const threadId = isString(data.threadId) ? data.threadId : '';
-      if (threadId && !(await userEventThreadAllowed(threadId))) return;
+      const threadIds = threadsNamedBy(data);
+      if (!(await allThreadsAllowed(threadIds))) return;
+      if (!mayComeFromSandbox(type, threadIds) && (await isSandboxRunner(context))) return;
       publishUserEvent(userId, { type, threadId: '', data });
     };
     const close = () => {
@@ -370,6 +412,18 @@ export function createEventsHandler(
             durability: request.event.durability ?? 0,
             occurredAt: request.event.occurredAt ?? undefined,
           };
+          // Its receipt still advances, so the events after it are not held back.
+          const relayed =
+            isRunnerThreadEventType(event.eventType) &&
+            (await allThreadsAllowed(threadsNamedBy(event.data)));
+          if (!relayed) {
+            log.warn('Dropped a runner event outside its thread', {
+              namespace: 'runner-grpc',
+              runnerId: context.principal.runnerId,
+              threadId: scope.threadId,
+              eventType: event.eventType,
+            });
+          }
           const result = await receipts.accept(
             {
               runnerId: context.principal.runnerId,
@@ -379,9 +433,11 @@ export function createEventsHandler(
               // a custom one keeps the transactional path.
               durable: storesAgentEvent(event.durability) || options.applyEvent !== undefined,
             },
-            () => applyEvent(context, event),
+            async () => {
+              if (relayed) await applyEvent(context, event);
+            },
           );
-          if (result.kind === 'accepted') publishEvent(context, event);
+          if (result.kind === 'accepted' && relayed) publishEvent(context, event);
           if (closed) return;
           if (result.kind === 'out_of_order') {
             call.write({

@@ -171,12 +171,16 @@ describe('production TypeScript runner gRPC adapters', () => {
     fixture.transport.publish({
       type: 'browser-session:agent-opened',
       threadId: '',
-      data: { sessionId: 'thread:foreign', threadId: 'foreign-thread', url: 'https://x.test' },
+      data: {
+        sessionId: 'thread:foreign-thread',
+        threadId: 'foreign-thread',
+        url: 'https://x.test',
+      },
     });
     fixture.transport.publish({
       type: 'browser-session:agent-opened',
       threadId: '',
-      data: { sessionId: 'thread:own', threadId: 'own-thread', url: 'https://example.com' },
+      data: { sessionId: 'thread:own-thread', threadId: 'own-thread', url: 'https://example.com' },
     });
     fixture.transport.publish({
       type: 'browser-session:ready',

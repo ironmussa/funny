@@ -1,5 +1,5 @@
 /**
- * A factory run's detail panel (openspec factory-run-detail): the run's story
+ * A factory run's detail popup (openspec factory-run-detail): the run's story
  * in pipeline order, every agent step linked to its thread. A pure view of one
  * listed run, so it follows the run as it changes.
  */
@@ -9,14 +9,14 @@ import { useTranslation } from 'react-i18next';
 import { BranchBadge } from '@/components/BranchBadge';
 import { FactoryRunControls } from '@/components/thread/FactoryRunControls';
 import { RegressionProofDetails } from '@/components/thread/FactoryRunProofCard';
-import { LabelBadge } from '@/components/ui/label-badge';
 import {
-  Sheet,
-  SheetContent,
-  SheetDescription,
-  SheetHeader,
-  SheetTitle,
-} from '@/components/ui/sheet';
+  Dialog,
+  DialogContent,
+  DialogDescription,
+  DialogHeader,
+  DialogTitle,
+} from '@/components/ui/dialog';
+import { LabelBadge } from '@/components/ui/label-badge';
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
 import { toast } from '@/components/ui/toast';
 import { answerFactoryGate } from '@/data/factory/actions';
@@ -60,27 +60,20 @@ function RunHeader({
   const threadId = factoryRunCardThread(run);
   const thread = useThreadById(threadId);
   return (
-    <SheetHeader>
-      <SheetTitle className="mr-8" data-testid="factory-run-detail-title">
+    <DialogHeader>
+      <DialogTitle leading="snug" data-testid="factory-run-detail-title">
         {factoryRunTitle(t, run, thread?.title)}
-      </SheetTitle>
-      <SheetDescription asChild>
-        <div className="mr-8 flex flex-wrap items-center gap-1.5 text-xs">
+      </DialogTitle>
+      <DialogDescription asChild>
+        <div className="flex flex-wrap items-center gap-1.5 text-xs">
           {projectName && <span>{projectName}</span>}
           <span data-testid="factory-run-detail-ref">{factoryRunRef(t, run)}</span>
           <LabelBadge tone="info" data-testid="factory-run-detail-state">
             {factoryRunStateLabel(t, run.state)}
           </LabelBadge>
         </div>
-      </SheetDescription>
-      <div className="mr-8 flex flex-wrap items-center gap-1">
-        <FactoryRunControls
-          projectId={run.projectId}
-          run={run}
-          testId={(button) => `factory-run-detail-${button}`}
-        />
-      </div>
-    </SheetHeader>
+      </DialogDescription>
+    </DialogHeader>
   );
 }
 
@@ -375,6 +368,13 @@ function FactoryRunDetailBody({
   return (
     <div className="flex flex-col gap-4">
       <RunHeader run={run} projectName={projectName} />
+      <div className="flex flex-wrap items-center gap-1">
+        <FactoryRunControls
+          projectId={run.projectId}
+          run={run}
+          testId={(button) => `factory-run-detail-${button}`}
+        />
+      </div>
       <RunOutcome run={run} dependencies={dependencies} onSelect={onSelect} />
       <RunMergeCheck run={run} />
       <RunBranches run={run} />
@@ -403,10 +403,9 @@ export function FactoryRunDetail({
   onSelect?: (run: FactoryQueueRun) => void;
 }) {
   return (
-    <Sheet open={run !== undefined} onOpenChange={(open) => !open && onClose()}>
-      <SheetContent
-        side="right"
-        className="w-full overflow-y-auto sm:max-w-xl"
+    <Dialog open={run !== undefined} onOpenChange={(open) => !open && onClose()}>
+      <DialogContent
+        className="block max-h-[85vh] max-w-3xl overflow-y-auto"
         data-testid="factory-run-detail"
       >
         {run && (
@@ -417,7 +416,7 @@ export function FactoryRunDetail({
             onSelect={onSelect}
           />
         )}
-      </SheetContent>
-    </Sheet>
+      </DialogContent>
+    </Dialog>
   );
 }

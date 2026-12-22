@@ -189,6 +189,7 @@
     "openDesign": "Open design"
   },
   "thread": {
+    "boardPopup": "Thread",
     "closeBesideBoard": "Close thread",
     "browserOpenTooltip": "Browser open — click to show it",
     "desktopInUseTooltip": "Using your desktop — click to show it",

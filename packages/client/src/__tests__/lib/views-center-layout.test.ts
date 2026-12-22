@@ -24,6 +24,7 @@ describe('boardOverlayOf', () => {
     expect(boardOverlayOf(view(), 'threads')).toEqual({
       overlayBoard: null,
       boardFillingWindow: null,
+      threadInPopup: false,
       boardCoversCenter: false,
     });
   });
@@ -33,15 +34,30 @@ describe('boardOverlayOf', () => {
     expect(boardOverlayOf(kanban, 'kanban')).toEqual({
       overlayBoard: 'kanban',
       boardFillingWindow: 'kanban',
+      threadInPopup: false,
       boardCoversCenter: true,
     });
   });
 
-  test('a board beside a thread opened from it is drawn over the navigator only', () => {
-    const kanban = view({ leftView: { view: 'kanban', fillsWindow: false } });
-    expect(boardOverlayOf(kanban, 'kanban')).toEqual({
-      overlayBoard: 'kanban',
+  test.each(['kanban', 'factory'] as const)(
+    'a thread opened from %s shows in a popup, and the board keeps the window',
+    (board) => {
+      const active = view({ leftView: { view: board, fillsWindow: false } });
+      expect(boardOverlayOf(active, board)).toEqual({
+        overlayBoard: board,
+        boardFillingWindow: board,
+        threadInPopup: true,
+        boardCoversCenter: true,
+      });
+    },
+  );
+
+  test('the inbox beside a thread opened from it is drawn over the navigator only', () => {
+    const inbox = view({ leftView: { view: 'inbox', fillsWindow: false } });
+    expect(boardOverlayOf(inbox, 'inbox')).toEqual({
+      overlayBoard: 'inbox',
       boardFillingWindow: null,
+      threadInPopup: false,
       boardCoversCenter: false,
     });
   });
@@ -63,6 +79,11 @@ describe('centerContentOf', () => {
 
   test('the grid fills the center while it is shown', () => {
     expect(centerContentOf(view({ liveColumnsOpen: true }), true)).toBe('grid');
+  });
+
+  test('a thread in a popup over its board leaves the center empty', () => {
+    const kanban = view({ leftView: { view: 'kanban', fillsWindow: false } });
+    expect(centerContentOf(kanban, false, true)).toBe('popup');
   });
 
   test('otherwise the center is the open thread', () => {

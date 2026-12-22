@@ -188,6 +188,7 @@
     "openDesign": "Abrir diseño"
   },
   "thread": {
+    "boardPopup": "Hilo",
     "closeBesideBoard": "Cerrar hilo",
     "browserOpenTooltip": "Navegador abierto — haz clic para verlo",
     "desktopInUseTooltip": "Usando tu escritorio — haz clic para verlo",

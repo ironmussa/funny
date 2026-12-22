@@ -1031,7 +1031,7 @@ The search, project and state filters and the **Active** filter (hides `merged`,
   last 14 days (the view lists runs that ended within 14 days). The project settings no longer
   list runs or figures.
 - **Run detail panel** (openspec `factory-run-detail`, `components/factory-board/run-detail/`): a
-  board card, or a list row's details button, opens a side panel named by the `run` search
+  board card, or a list row's details button, opens a popup named by the `run` search
   parameter (`/factory?run=<id>`, `use-selected-factory-run.ts`), so it can be linked; an id that
   is not listed clears the parameter once the runs have loaded. It is a view of the listed run, so
   it follows it live: header with the run controls and why it stopped, the flow, triage's decision

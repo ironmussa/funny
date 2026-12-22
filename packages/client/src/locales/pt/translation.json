@@ -188,6 +188,7 @@
     "openDesign": "Abrir design"
   },
   "thread": {
+    "boardPopup": "Thread",
     "closeBesideBoard": "Fechar thread",
     "browserOpenTooltip": "Navegador aberto — clique para vê-lo",
     "desktopInUseTooltip": "Usando sua área de trabalho — clique para vê-la",

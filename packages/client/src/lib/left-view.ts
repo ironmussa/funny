@@ -8,7 +8,8 @@ import { parseRoute } from '@/hooks/route-parser';
  * copied link all show the same thing:
  *
  * - `/kanban`, `/factory`, `/inbox`: the view fills the window, with no thread.
- * - any other route with `?left=<view>`: the view is a column beside the thread.
+ * - any other route with `?left=<view>`: the thread was opened from the view,
+ *   and shows in a popup over it (kanban, factory) or beside it (inbox).
  * - anything else: the thread list.
  *
  * Do not keep a copy of this in a store.
@@ -48,6 +49,20 @@ export function leftViewOf(pathname: string, search: string): LeftViewState {
   if (route.inbox) return { view: 'inbox', fillsWindow: true };
   const beside = new URLSearchParams(search).get(LEFT_VIEW_PARAM);
   return isLeftViewColumn(beside) ? { view: beside, fillsWindow: false } : THREADS;
+}
+
+/** The parameters of a board's URL that are not its filters. */
+const NOT_BOARD_FILTERS = [LEFT_VIEW_PARAM, 'projects', 'project', 'panel', 'run', 'highlight'];
+
+/**
+ * `path` with the board filters of `search` (status, search text, layout…), so
+ * a board keeps them while a thread opened from it is open, and after it closes.
+ */
+export function withBoardFilters(path: string, search: string): string {
+  const filters = new URLSearchParams(search);
+  for (const param of NOT_BOARD_FILTERS) filters.delete(param);
+  if (filters.size === 0) return path;
+  return `${path}${path.includes('?') ? '&' : '?'}${filters.toString()}`;
 }
 
 /** `path` with `view` beside it (`?left=<view>`), or with the thread list (no parameter). */

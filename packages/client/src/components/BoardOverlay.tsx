@@ -25,20 +25,23 @@ export const LEFT_PANEL_PROPS = { [LEFT_PANEL_ATTR]: '' };
 /**
  * A board view (the inbox, the kanban board or the factory queue), drawn over
  * the navigator and the center on its own route (`/inbox`, `/kanban`,
- * `/factory`), or over the navigator only beside a thread opened from it
- * (`?left=<view>`, openspec `composed-views`). It is the same element in both
- * cases, so opening or closing a thread only moves its right edge: the board
+ * `/factory`) and under a thread's popup (kanban, factory), or over the
+ * navigator only beside a thread opened from it (the inbox; `?left=<view>`,
+ * openspec `composed-views`). It is the same element in every case, so opening or closing a thread only moves its right edge: the board
  * is not mounted again, and its cards are not built again.
  */
 export const BoardOverlay = memo(function BoardOverlay({
   mode,
   view: View,
   fillsWindow,
+  inert = false,
   fallback,
 }: {
   mode: BoardViewId;
   view: ComponentType;
   fillsWindow: boolean;
+  /** A thread's popup is open over the board: it takes no focus or clicks. */
+  inert?: boolean;
   fallback: ReactNode;
 }) {
   const [overlayRef, inset] = useCenterPanelInset(
@@ -55,6 +58,7 @@ export const BoardOverlay = memo(function BoardOverlay({
     // the terminal stay visible and usable beside it.
     <div
       ref={overlayRef}
+      inert={inert}
       className="bg-background absolute top-0 right-[var(--fw-right)] bottom-[var(--fw-bottom)] left-0 z-30 flex overflow-hidden"
       style={insetVars}
     >
@@ -90,6 +94,7 @@ const BOARD_IDS: readonly BoardViewId[] = ['inbox', 'kanban', 'factory'];
 export function BoardOverlays({
   active,
   fillsWindow,
+  inert = false,
   views,
   fallback,
 }: {
@@ -97,6 +102,8 @@ export function BoardOverlays({
   active: BoardViewId | null;
   /** Whether the shown board fills the window (else it sits beside a thread). */
   fillsWindow: boolean;
+  /** Whether a thread's popup is open over the shown board. */
+  inert?: boolean;
   views: Record<BoardViewId, ComponentType>;
   /** Must be stable: it is a prop of the memoized overlays. */
   fallback: ReactNode;
@@ -116,7 +123,13 @@ export function BoardOverlays({
     if (fills === undefined) return [];
     return [
       <Activity key={board} mode={board === active ? 'visible' : 'hidden'}>
-        <BoardOverlay mode={board} view={views[board]} fillsWindow={fills} fallback={fallback} />
+        <BoardOverlay
+          mode={board}
+          view={views[board]}
+          fillsWindow={fills}
+          inert={inert && board === active}
+          fallback={fallback}
+        />
       </Activity>,
     ];
   });

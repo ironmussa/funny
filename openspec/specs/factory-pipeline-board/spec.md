@@ -189,7 +189,7 @@ The factory view SHALL offer an "Active" filter, applied to both layouts, that h
 
 ### Requirement: Run detail panel
 
-The factory view SHALL show a run's detail in a side panel over the current layout, opened from a board card or from a list row's details button. While the panel is open the view's URL SHALL name the run (`run` search parameter), so the URL opens the same panel; closing the panel SHALL remove the parameter. A URL naming a run that is not among the listed runs SHALL show no panel and SHALL remove the parameter. The panel SHALL follow the run as it changes (state, steps, verdicts) without being reopened. The list row's title SHALL keep opening the run's thread.
+The factory view SHALL show a run's detail in a popup centered over the current layout, opened from a board card or from a list row's details button. While the panel is open the view's URL SHALL name the run (`run` search parameter), so the URL opens the same panel; closing the panel SHALL remove the parameter. A URL naming a run that is not among the listed runs SHALL show no panel and SHALL remove the parameter. The panel SHALL follow the run as it changes (state, steps, verdicts) without being reopened. The list row's title SHALL keep opening the run's thread.
 
 #### Scenario: Linking to a run
 

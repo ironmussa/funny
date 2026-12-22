@@ -49,6 +49,11 @@ export interface ComposedViewDef extends ViewBase {
   threadTools: readonly ToolId[];
   /** A board view: its board is the main dock until a thread is opened beside it. */
   board: boolean;
+  /**
+   * A thread opened from the board shows in a popup over it, and the board
+   * keeps its size. Otherwise (the inbox) the board narrows to a column beside it.
+   */
+  threadInPopup: boolean;
 }
 
 export type ViewDef = SingleViewDef | ComposedViewDef;
@@ -95,6 +100,7 @@ function composed(id: ComposedViewId, board: boolean): ComposedViewDef {
       defaultTools: NO_TOOLS,
       threadTools: NO_TOOLS,
       board,
+      threadInPopup: false,
     };
   }
   const factory = id === 'factory';
@@ -105,6 +111,7 @@ function composed(id: ComposedViewId, board: boolean): ComposedViewDef {
     defaultTools: factory ? FACTORY_ONLY_TOOLS : NO_TOOLS,
     threadTools: BOARD_THREAD_TOOLS,
     board,
+    threadInPopup: factory || id === 'kanban',
   };
 }
 

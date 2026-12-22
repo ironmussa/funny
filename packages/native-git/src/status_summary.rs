@@ -5,6 +5,7 @@ use gix::bstr::{BString, ByteSlice};
 use gix::worktree::stack::state::attributes::Source as AttrSource;
 
 use crate::blob_diff::count_diff_lines;
+use crate::head_index::diff_head_index;
 use crate::log::{collect_remote_tips, count_commits_excluding};
 use crate::repo_cache::with_repo;
 use crate::worktree_list::list_worktrees_in_repo;
@@ -214,32 +215,18 @@ fn scan_worktree_uncommitted(
   let mut staged_new_rel_paths: Vec<String> = Vec::new();
   let mut staged_modified_rel_paths: Vec<String> = Vec::new();
 
-  for idx_entry in index.entries().iter() {
-    let path_str = idx_entry.path(&index).to_str_lossy().to_string();
+  for staged in diff_head_index(repo, head_tree.as_ref(), &index)?.entries {
+    let path_str = index.entries()[staged.index].path(&index).to_str_lossy().to_string();
     if worktree_changed_paths.contains(&path_str) {
       continue;
     }
-
-    match &head_tree {
-      Some(tree) => match tree.lookup_entry_by_path(&path_str) {
-        Ok(Some(tree_entry)) => {
-          if tree_entry.object_id() != idx_entry.id {
-            dirty_file_count += 1;
-            staged_modified_rel_paths.push(path_str);
-          }
-        }
-        _ => {
-          dirty_file_count += 1;
-          staged_new_paths.push(worktree_path.join(&path_str));
-          staged_new_rel_paths.push(path_str);
-        }
-      },
-      None => {
-        dirty_file_count += 1;
-        staged_new_paths.push(worktree_path.join(&path_str));
-        staged_new_rel_paths.push(path_str);
-      }
-    };
+    dirty_file_count += 1;
+    if staged.head_id.is_some() {
+      staged_modified_rel_paths.push(path_str);
+    } else {
+      staged_new_paths.push(worktree_path.join(&path_str));
+      staged_new_rel_paths.push(path_str);
+    }
   }
 
   if let Some(ref tree) = head_tree {

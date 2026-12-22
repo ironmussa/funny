@@ -14,7 +14,7 @@ import { setup, transition } from 'xstate';
  *
  *   running ──STOP──▶ stopping ──STOPPED──▶ stopped ──RESUME──▶ connecting
  *                        └──STOP_FAILED──▶ running (the machine is still up)
- *   connecting ──STOP──▶ stopping (a wake abandoned by a server restart)
+ *   connecting ──STOP──▶ stopping (a wake that failed or was abandoned: the disk is kept)
  *
  * FAIL (→ failed) and LOST (→ lost: the machine is gone or its disk expired)
  * are accepted from every non-final state. A failed or lost sandbox is only

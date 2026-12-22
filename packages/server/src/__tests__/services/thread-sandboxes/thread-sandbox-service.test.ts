@@ -388,13 +388,38 @@ describe('stop and resume edge cases (state machine + Effect)', () => {
     return { provider, store, service, runner };
   }
 
-  test('a wake cut short by its timeout fails the sandbox instead of leaving it connecting', async () => {
-    const { store, service, runner } = await runningSandbox();
+  test('a wake cut short puts the sandbox back to sleep with its disk, and the next one works', async () => {
+    const { provider, store, service, runner } = await runningSandbox();
     expect(expectOk(await service.stop('t-1'))).toBe('stopped');
     runner.online = false; // the runner never comes back
     const result = await service.resume('t-1', AbortSignal.timeout(50));
     expect(result.isErr()).toBe(true);
-    expect(store.rows.get('t-1')?.state).toBe('failed');
+    // Never `failed`: the reconciler would destroy the machine and the work on its disk.
+    expect(store.rows.get('t-1')?.state).toBe('stopped');
+    expect([...provider.sandboxes.values()][0].state).toBe('stopped');
+    runner.online = true;
+    expect(expectOk(await service.resume('t-1'))).toBe('r-box');
+    expect(store.rows.get('t-1')).toMatchObject({ state: 'running', error: null });
+  });
+
+  test('a provider that refuses to wake or stop the machine costs no disk either', async () => {
+    const { provider, store, service } = await runningSandbox();
+    expectOk(await service.stop('t-1'));
+    provider.failNext({ kind: 'auth', message: 'refused' });
+    expect((await service.resume('t-1')).isErr()).toBe(true);
+    expect(store.rows.get('t-1')).toMatchObject({ state: 'stopped', error: 'refused' });
+
+    const stop = provider.stop;
+    Object.assign(provider, {
+      resume: () => errAsync({ kind: 'auth' as const, message: 'refused' }),
+      stop: () => errAsync({ kind: 'provider' as const, message: 'cannot stop' }),
+    });
+    expect((await service.resume('t-1')).isErr()).toBe(true);
+    // Left to the idle sweeper, which stops it once the provider answers.
+    expect(store.rows.get('t-1')?.state).toBe('running');
+    Object.assign(provider, { stop });
+    expect(expectOk(await service.stop('t-1'))).toBe('stopped');
+    expect(provider.sandboxes.size).toBe(1);
   });
 
   test('a stop the provider refuses leaves the sandbox running', async () => {

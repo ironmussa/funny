@@ -43,6 +43,10 @@ const HINTS: Partial<Record<SandboxError['kind'] | ProvisionError['kind'], strin
     'The project could not be cloned in the sandbox. Check that the repository is reachable with your GitHub token (Preferences > GitHub).',
 };
 
+/** A failed wake never costs the disk (`thread-sandbox-control.ts`). */
+const WAKE_HINT =
+  'The sandbox could not wake up. Its files are kept: send your message again in a minute.';
+
 /** The event payload for a provisioning / wake failure. */
 export function sandboxErrorEventData(
   phase: SandboxErrorPhase,
@@ -50,8 +54,8 @@ export function sandboxErrorEventData(
 ): SandboxErrorEventData {
   if (isString(error)) return { phase, message: error };
   const kind = error.kind === 'sandbox' ? error.cause : error.kind;
-  const hint = HINTS[kind];
-  return { phase, message: error.message, kind, hint: hint ?? undefined };
+  const hint = HINTS[kind] ?? (phase === 'wake' ? WAKE_HINT : undefined);
+  return { phase, message: error.message, kind, hint };
 }
 
 interface BrowserEventsPort {

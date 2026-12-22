@@ -15,6 +15,7 @@ import {
   type SandboxHandle,
   type SandboxStatus,
   pollUntil,
+  type SandboxProvider,
 } from '@funny/sandbox';
 import type { SandboxEventType } from '@funny/shared/sandbox-machine';
 import { Cause, Effect, Exit, Option } from 'effect';
@@ -297,6 +298,24 @@ export function createThreadSandboxControl(deps: ThreadSandboxControlDeps) {
     });
 
   /**
+   * After a failed wake: back to sleep, disk kept, so the next use tries again.
+   * Never `failed`: a failed sandbox is released, and its disk may hold work
+   * that exists nowhere else. A machine that cannot be stopped is `running`
+   * again, for the idle sweeper to stop.
+   */
+  const backToSleep = (
+    threadId: string,
+    provider: SandboxProvider,
+    handle: SandboxHandle,
+    error: string,
+  ) =>
+    Effect.gen(function* () {
+      yield* ops.transition(threadId, 'STOP', { error });
+      const stopped = yield* Effect.exit(ops.call(() => provider.stop(handle)));
+      yield* ops.transition(threadId, Exit.isSuccess(stopped) ? 'STOPPED' : 'STOP_FAILED');
+    }).pipe(Effect.ignore);
+
+  /**
    * Compare a `running` row with its provider: a machine that vanished, failed
    * or slept on its own (its lifetime cap) while no operation was looking.
    * Yields the state it ends in.
@@ -325,7 +344,7 @@ export function createThreadSandboxControl(deps: ThreadSandboxControlDeps) {
    * Wake a stopped sandbox and wait until its runner reconnects (the runner
    * service restarts on boot with the credentials kept on disk). An expired or
    * vanished machine is `lost` (the thread must be re-provisioned); any other
-   * failure — including the wake being cut short — is `failed`.
+   * failure — including the wake being cut short — puts it back to sleep.
    */
   const resume = (threadId: string) =>
     Effect.gen(function* () {
@@ -347,7 +366,9 @@ export function createThreadSandboxControl(deps: ThreadSandboxControlDeps) {
         (exit) => {
           if (Exit.isSuccess(exit)) return Effect.void;
           const error = exitFailure(exit);
-          return ops.settle(threadId, isGone(error) ? 'LOST' : 'FAIL', { error: error.message });
+          return isGone(error)
+            ? ops.settle(threadId, 'LOST', { error: error.message })
+            : backToSleep(threadId, provider, handle, error.message);
         },
       );
     });

@@ -75,14 +75,8 @@ const STATE_MAP: ProviderStates = {
   error: 'failed',
 };
 
-const boatConfigSchema = z
-  .object({
-    /** Override for tests or a self-hosted Boat API. */
-    apiBaseUrl: z.string().url().optional(),
-  })
-  .strict();
-
-type BoatConfig = z.infer<typeof boatConfigSchema>;
+/** Boat takes no config: a connection is its API key. */
+const boatConfigSchema = z.object({}).strict();
 
 /** Saved-snapshot name of the funny runner template for a server version. */
 export function boatTemplateName(serverVersion: string): string {
@@ -159,6 +153,11 @@ function mapBoatError(res: Response, body: any): SandboxError {
 }
 
 export interface BoatProviderOptions {
+  /**
+   * The API's address. Never part of a connection's config: the user writes that,
+   * and the server would send requests wherever it says.
+   */
+  baseUrl?: string;
   fetch?: Fetch;
   /** Injected wait for deterministic tests. */
   sleep?: (ms: number) => PromiseLike<void>;
@@ -172,12 +171,11 @@ export interface BoatProviderOptions {
 
 export function createBoatProvider(
   apiKey: string,
-  config: BoatConfig = {},
   options: BoatProviderOptions = {},
 ): SandboxProvider {
   const { call, requestTimeoutMs } = createJsonApi({
     label: 'Boat',
-    baseUrl: config.apiBaseUrl ?? DEFAULT_BASE_URL,
+    baseUrl: options.baseUrl ?? DEFAULT_BASE_URL,
     authHeaders: { Authorization: `Bearer ${apiKey}` },
     fetch: options.fetch,
     requestTimeoutMs: options.requestTimeoutMs,
@@ -382,10 +380,10 @@ export function createBoatProvider(
 }
 
 /** Production registry entry (registered in `provider-catalog.ts`). */
-export const boatProviderEntry: SandboxProviderEntry<BoatConfig> = {
+export const boatProviderEntry: SandboxProviderEntry<z.infer<typeof boatConfigSchema>> = {
   id: BOAT_PROVIDER_ID,
   displayName: 'Boat',
   configSchema: boatConfigSchema,
   capabilities: boatCapabilities,
-  create: ({ credential, config }) => createBoatProvider(credential, config),
+  create: ({ credential }) => createBoatProvider(credential),
 };

@@ -63,6 +63,8 @@ export function createJsonApi(options: JsonApiOptions): JsonApi {
       },
       body: opts.body !== undefined ? JSON.stringify(opts.body) : undefined,
       signal: AbortSignal.timeout(timeoutMs),
+      // The credential header is for the provider's own address.
+      redirect: 'error',
     });
     return ResultAsync.fromPromise(request, (error): SandboxError => ({
       kind: 'unavailable',

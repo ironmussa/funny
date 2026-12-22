@@ -8,17 +8,18 @@ import {
 import { expectOk, runSandboxProviderContract } from '../testing/provider-contract.js';
 import { createInstaboxApiFake, KNOWN_TEMPLATE_SNAPSHOT_ID } from './instabox-api-fake.js';
 
-const BASE = { apiBaseUrl: 'https://instabox.test' };
+const BASE = { baseUrl: 'https://instabox.test' };
 
 // One fake API per provider so every contract test starts clean.
 const providerWith = (key: string, config: Record<string, unknown> = {}) => {
   const api = createInstaboxApiFake();
   return Object.assign(
-    createInstaboxProvider(
-      key,
-      { ...BASE, ...config },
-      { fetch: api.fetch, sleep: async () => {}, pollMs: 1 },
-    ),
+    createInstaboxProvider(key, config, {
+      ...BASE,
+      fetch: api.fetch,
+      sleep: async () => {},
+      pollMs: 1,
+    }),
     { api },
   );
 };
@@ -262,10 +263,15 @@ describe('instabox adapter specifics', () => {
       new Promise<Response>((_resolve, reject) => {
         init?.signal?.addEventListener('abort', () => reject(init.signal!.reason));
       });
-    const provider = createInstaboxProvider('ibk_test_key', BASE, {
-      fetch: hung,
-      requestTimeoutMs: 20,
-    });
+    const provider = createInstaboxProvider(
+      'ibk_test_key',
+      {},
+      {
+        ...BASE,
+        fetch: hung,
+        requestTimeoutMs: 20,
+      },
+    );
     const result = await provider.status({ providerId: 'instabox', sandboxId: 'm_1' });
     expect(result.isErr() && result.error.kind).toBe('unavailable');
     expect(result.isErr() && result.error.message).toContain('timed out');

@@ -24,11 +24,14 @@ import {
   type WorkflowCatalogEntry,
 } from '@funny/workflows';
 import { Hono } from 'hono';
+import { ok, type Result } from 'neverthrow';
 import { z } from 'zod';
 
 import { log } from '../lib/logger.js';
 import { getPipelineDispatcher } from '../services/pipeline-dispatcher-bootstrap.js';
+import { isSandboxRunner } from '../services/sandbox-runner.js';
 import { getServices } from '../services/service-registry.js';
+import { runsInSandbox } from '../services/thread-context.js';
 import * as tm from '../services/thread-manager.js';
 import type { HonoEnv } from '../types/hono-env.js';
 import { resultToResponse } from '../utils/result-response.js';
@@ -164,6 +167,24 @@ workflowRuntimeRoutes.put('/:name', async (c) => {
   return c.json(body);
 });
 
+/** What the run works on: the owner's text, else what the thread was started with. */
+function runPrompt(
+  sent: string | undefined,
+  thread: { initialPrompt?: string | null; title?: string | null },
+): string {
+  return sent?.trim() || thread.initialPrompt?.trim() || thread.title?.trim() || 'Continue.';
+}
+
+/** The checkout a workflow of `thread` runs in, or why there is none. */
+async function threadCheckout(
+  thread: { projectId: string; worktreePath?: string | null },
+  userId: string,
+): Promise<Result<string, string>> {
+  if (thread.worktreePath) return ok(thread.worktreePath);
+  const project = await getServices().projects.resolveProjectPath(thread.projectId, userId);
+  return project.mapErr((error) => error.message);
+}
+
 workflowRuntimeRoutes.post('/:name/run', async (c) => {
   const userId = c.get('userId');
   if (!userId) return c.json({ error: 'Unauthenticated' }, 401);
@@ -182,25 +203,20 @@ workflowRuntimeRoutes.post('/:name/run', async (c) => {
   const thread = await tm.getThread(parsed.data.threadId);
   if (!thread) return c.json({ error: 'Thread not found' }, 404);
   if (thread.userId && thread.userId !== userId) return c.json({ error: 'Forbidden' }, 403);
-
-  let cwd: string;
-  if (thread.worktreePath) {
-    cwd = thread.worktreePath;
-  } else {
-    const pathResult = await getServices().projects.resolveProjectPath(thread.projectId, userId);
-    if (pathResult.isErr()) return c.json({ error: pathResult.error.message }, 400);
-    cwd = pathResult.value;
+  // Its commands would run in the owner's own checkout.
+  if (runsInSandbox(thread) && !isSandboxRunner()) {
+    return c.json({ error: 'This thread runs in its own sandbox: the workflow must too' }, 409);
   }
+
+  const checkout = await threadCheckout(thread, userId);
+  if (checkout.isErr()) return c.json({ error: checkout.error }, 400);
+  const cwd = checkout.value;
 
   const catalog = await loadWorkflowCatalog({ repoRoot: cwd });
   const entry = catalog.workflows.get(name);
   if (!entry) return c.json({ error: 'Workflow not found' }, 404);
 
-  const effectivePrompt =
-    parsed.data.prompt?.trim() ||
-    thread.initialPrompt?.trim() ||
-    thread.title?.trim() ||
-    'Continue.';
+  const effectivePrompt = runPrompt(parsed.data.prompt, thread);
   const inputs = {
     ...(parsed.data.inputs ?? {}),
     prompt: parsed.data.inputs?.prompt ?? effectivePrompt,

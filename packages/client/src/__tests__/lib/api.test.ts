@@ -50,6 +50,13 @@ describe('API Client', () => {
     }
   });
 
+  test("a workflow run names its thread, so a sandbox thread's goes to its sandbox", async () => {
+    mockFetch.mockResolvedValueOnce(mockJsonResponse({ runId: 'r1', pipelineRunId: 'r1' }));
+    await api.runWorkflow('fusion', { threadId: 't-box' });
+    const headers = new Headers(mockFetch.mock.calls[0]![1].headers);
+    expect(headers.get('X-Funny-Thread-Id')).toBe('t-box');
+  });
+
   describe('Projects', () => {
     test('listProjects is the projects.list tRPC query; null means personal', async () => {
       mockFetch.mockResolvedValueOnce(

@@ -238,6 +238,23 @@ nodes:
     );
   });
 
+  test("a sandbox thread's workflow never runs on the owner's machine", async () => {
+    mocks.getThread.mockResolvedValue({
+      id: 'thread-1',
+      userId: 'user-1',
+      projectId: 'project-1',
+      title: 'Run it',
+      runtime: 'sandbox',
+    });
+    const res = await makeApp().request('/workflows/fusion/run', {
+      method: 'POST',
+      body: JSON.stringify({ threadId: 'thread-1', inputs: { question: 'why?' } }),
+      headers: { 'Content-Type': 'application/json' },
+    });
+    expect(res.status).toBe(409);
+    expect(mocks.dispatch).not.toHaveBeenCalled();
+  });
+
   test('cancel aborts active runs', async () => {
     mocks.getActive.mockReturnValue({ abort: mocks.abort });
     const res = await makeApp().request('/workflows/runs/run-1/cancel', { method: 'POST' });

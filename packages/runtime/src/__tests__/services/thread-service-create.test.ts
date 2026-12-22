@@ -154,7 +154,7 @@ mock.module('@funny/core/ports', () => ({
 
 import { internal, type DomainError } from '@funny/shared/errors';
 import { DEFAULT_MODEL } from '@funny/shared/models';
-import { ok, err, okAsync, errAsync } from 'neverthrow';
+import { ok, err, okAsync, errAsync, ResultAsync } from 'neverthrow';
 
 // Released on success; the create/send flows await it.
 mocks.releaseStagedUploads.mockImplementation(() => okAsync(undefined));
@@ -406,7 +406,7 @@ describe('createAndStartThread', () => {
       undefined,
       'claude',
       undefined,
-      undefined,
+      true, // skipMessageInsert: stored before the create answered
       undefined,
     );
   });
@@ -639,26 +639,49 @@ describe('createAndStartThread', () => {
     );
   });
 
+  test('answers before the agent has started, with the message stored', async () => {
+    // A start that outlasts the server's 30 s tunnel (a rewind checkpoint on a
+    // slow disk) made an existing, running thread look like a failed create.
+    mocks.startAgent.mockReturnValueOnce(new ResultAsync(new Promise(() => {})));
+
+    const result = await createAndStartThread({
+      projectId: 'p-1',
+      userId: 'u-1',
+      mode: 'local',
+      prompt: 'Fix the bug',
+    });
+
+    expect(result.isOk()).toBe(true);
+    expect(mocks.tm.insertMessage).toHaveBeenCalledWith(
+      expect.objectContaining({
+        threadId: 'fixed-thread-id',
+        role: 'user',
+        content: 'Fix the bug',
+      }),
+    );
+    expect(mocks.startAgent.mock.lastCall?.[10]).toBe(true);
+  });
+
+  test('a failed start leaves the create answered; a start that throws fails the thread', async () => {
+    mocks.startAgent.mockImplementationOnce(() => {
+      throw new Error('spawn exploded');
+    });
+
+    const result = await createAndStartThread({
+      projectId: 'p-1',
+      userId: 'u-1',
+      mode: 'local',
+      prompt: 'Go',
+    });
+
+    expect(result.isOk()).toBe(true);
+    await waitFor(() =>
+      expect(mocks.tm.updateThread).toHaveBeenCalledWith('fixed-thread-id', { status: 'failed' }),
+    );
+  });
+
   describe('staged uploads', () => {
     const stagedId = '0b6f4a8e-3c2d-4e5f-9a1b-2c3d4e5f6a7b';
-
-    test('keeps staged files for a retry when the agent fails to start', async () => {
-      mocks.adoptStagedUploads.mockReturnValue(
-        okAsync([{ path: '.funny/uploads/fixed-thread-id/spec.pdf' }]),
-      );
-      mocks.startAgent.mockReturnValueOnce(errAsync(internal('spawn failed')));
-
-      const result = await createAndStartThread({
-        projectId: 'p-1',
-        userId: 'u-1',
-        mode: 'local',
-        prompt: 'Read it',
-        stagedUploads: [stagedId],
-      });
-
-      expect(result.isErr()).toBe(true);
-      expect(mocks.releaseStagedUploads).not.toHaveBeenCalled();
-    });
 
     test('adopts staged files into the local cwd before creating the thread', async () => {
       mocks.adoptStagedUploads.mockReturnValue(
@@ -1219,7 +1242,7 @@ describe('createAndStartThread', () => {
       undefined,
       'claude',
       undefined,
-      undefined,
+      true, // skipMessageInsert: stored before the create answered
       undefined,
     );
   });
@@ -1259,7 +1282,7 @@ describe('createAndStartThread', () => {
       undefined,
       'claude',
       undefined,
-      undefined,
+      true, // skipMessageInsert: stored before the create answered
       undefined,
     );
   });
@@ -1297,7 +1320,7 @@ describe('createAndStartThread', () => {
       undefined,
       'claude',
       undefined,
-      undefined,
+      true, // skipMessageInsert: stored before the create answered
       undefined,
     );
   });

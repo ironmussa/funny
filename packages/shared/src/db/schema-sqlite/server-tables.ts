@@ -11,7 +11,10 @@ export const runners = sqliteTable('runners', {
   name: text('name').notNull(),
   hostname: text('hostname').notNull(),
   userId: text('user_id'),
-  token: text('token').notNull().unique(),
+  /** SHA-256 of the bearer (server `lib/stored-token.ts`), in the column that once held it in clear. */
+  tokenHash: text('token').notNull().unique(),
+  /** The bearer encrypted with the keyring. */
+  tokenEnc: text('token_enc'),
   status: text('status').notNull().default('offline'),
   os: text('os').notNull().default('unknown'),
   workspace: text('workspace'),
@@ -118,6 +121,23 @@ export const projectMembers = sqliteTable(
 );
 
 /**
+ * Where a user without a `project_members` row (an organization member who
+ * opened a shared project) works on it. A path, never access: nothing decides
+ * a role from this table.
+ */
+export const projectLocalPaths = sqliteTable(
+  'project_local_paths',
+  {
+    projectId: text('project_id')
+      .notNull()
+      .references(() => projects.id, { onDelete: 'cascade' }),
+    userId: text('user_id').notNull(),
+    localPath: text('local_path').notNull(),
+  },
+  (t) => [primaryKey({ columns: [t.projectId, t.userId] })],
+);
+
+/**
  * Unified resource-access grants (unified-rbac-grants). One row = one subject's
  * canonical role on one resource. `resource_type` ∈ {'org','project','thread'};
  * `role` is the canonical lattice value {'owner','admin','contributor','viewer'}.
@@ -163,7 +183,10 @@ export const projectMemberConfig = sqliteTable(
 export const inviteLinks = sqliteTable('invite_links', {
   id: text('id').primaryKey(),
   organizationId: text('organization_id').notNull(),
-  token: text('token').notNull().unique(),
+  /** SHA-256 of the token (server `lib/stored-token.ts`), in the column that once held it in clear. */
+  tokenHash: text('token').notNull().unique(),
+  /** The token encrypted with the keyring. */
+  tokenEnc: text('token_enc'),
   role: text('role').notNull().default('member'),
   createdBy: text('created_by').notNull(),
   expiresAt: text('expires_at'),
@@ -189,8 +212,8 @@ export const runnerEnrollments = sqliteTable('runner_enrollments', {
   ip: text('ip'),
   /** Set on approval — the registered runner id to deliver. */
   runnerId: text('runner_id'),
-  /** Set on approval — the runner bearer token to deliver once. */
-  runnerToken: text('runner_token'),
+  /** Set on approval — the runner's bearer to deliver once, encrypted; cleared on delivery. */
+  runnerTokenEnc: text('runner_token'),
   approverUserId: text('approver_user_id'),
   /** Failed approval attempts against this code (lockout guard). */
   failedAttempts: integer('failed_attempts').notNull().default(0),

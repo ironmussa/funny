@@ -10,7 +10,9 @@
 import { Server as BunEngine } from '@socket.io/bun-engine';
 import { Server as SocketIOServer } from 'socket.io';
 
+import { callerAddress } from '../lib/client-ip.js';
 import { log } from '../lib/logger.js';
+import { createSlidingWindowLimiter } from '../middleware/rate-limit.js';
 import { setBrowserEventSink } from './browser-events.js';
 import { SocketIoBrowserEventSink } from './socketio/browser-event-sink.js';
 import { isAllowedBrowserOrigin } from './socketio/origin.js';
@@ -40,12 +42,31 @@ interface SocketIOHandles {
  */
 export const SOCKETIO_MAX_MESSAGE_BYTES = 4 * 1024 * 1024;
 
+/**
+ * New sessions one address may open per minute. The session is checked only
+ * when the client joins the namespace, and Socket.IO drops one that never does
+ * after 45 s, so this also bounds the sessions without a user an address can
+ * hold. A browser opens one per tab, and one more per reconnection.
+ */
+export const SOCKETIO_HANDSHAKES_PER_MINUTE = 240;
+
 export function createSocketIOServer(auth: any, corsOrigins: string[]): SocketIOHandles {
+  const handshakes = createSlidingWindowLimiter({
+    windowMs: 60_000,
+    max: SOCKETIO_HANDSHAKES_PER_MINUTE,
+  });
   const engine = new BunEngine({
     path: '/socket.io/',
     pingInterval: 25_000,
     pingTimeout: 20_000,
     maxHttpBufferSize: SOCKETIO_MAX_MESSAGE_BYTES,
+    allowRequest: (req, server) => {
+      // A request of an open session (polling, or its upgrade) is not a new one.
+      if (new URL(req.url).searchParams.has('sid')) return Promise.resolve();
+      const address = callerAddress(req.headers, server.requestIP(req)?.address);
+      if (!address || !handshakes.hit(address)) return Promise.resolve();
+      return Promise.reject('Too many connections');
+    },
     cors: {
       origin: corsOrigins,
       credentials: true,

@@ -5,7 +5,7 @@
  * @domain layer: infrastructure
  */
 
-import { mkdir, readFile, writeFile, stat, realpath } from 'fs/promises';
+import { lstat, mkdir, readFile, writeFile, stat, realpath } from 'fs/promises';
 import { homedir, tmpdir } from 'os';
 import { basename, dirname, join, normalize, resolve, sep } from 'path';
 
@@ -111,6 +111,13 @@ function deny(): Response {
   );
 }
 
+async function isLink(path: string): Promise<boolean> {
+  return lstat(path).then(
+    (stats) => stats.isSymbolicLink(),
+    () => false,
+  );
+}
+
 /**
  * Resolve the user-supplied path to its canonical form by following all
  * symlinks. Eliminates the TOCTOU between an lstat-based symlink check and
@@ -135,6 +142,9 @@ async function canonicalize(
   } catch (e: any) {
     if (e?.code !== 'ENOENT') return { ok: false, status: 500, error: 'File access error' };
     if (!allowMissing) return { ok: false, status: 404, error: 'File not found' };
+    // A link to a missing file: writing to its path would create the target,
+    // wherever that is.
+    if (await isLink(filePath)) return { ok: false, status: 404, error: 'File not found' };
     try {
       const parent = await realpath(dirname(filePath));
       return { ok: true, canonical: join(parent, basename(filePath)), existed: false };

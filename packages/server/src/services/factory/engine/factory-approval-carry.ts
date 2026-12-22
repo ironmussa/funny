@@ -15,7 +15,8 @@
  * on the runner) and from the two risk classifications. Pure: no I/O.
  *
  * - `same`: the new commit descends from the approved one and the change is
- *   the same. Always covered.
+ *   the same. Covered, unless what the host lists of the pull request (its
+ *   files, its risk reasons) has something the approved commit did not.
  * - `adjustment`: the change differs by at most the factory's limit of lines,
  *   only in files the approved change touched or files the base brought, with
  *   no risk reason the approved commit did not have. Covered only when the
@@ -53,6 +54,10 @@ export interface ApprovalCoverageInput {
   approvedRiskKeys?: readonly string[];
   /** The risk keys of the new commit. */
   riskKeys?: readonly string[];
+  /** The files the approved commit changed, as the host listed them; absent on an older approval. */
+  approvedPaths?: readonly string[];
+  /** The files the new commit changes, as the host lists them. */
+  paths?: readonly string[];
 }
 
 const refused = (reason: string): ApprovalCoverage => ({ covers: false, reason });
@@ -90,11 +95,34 @@ function adjustmentRefusal(input: ApprovalCoverageInput, delta: ChangeDelta): st
   return added ? `the change has a risk reason the approved commit did not have (${added})` : null;
 }
 
+/** What `now` has that `approved` does not; none when either was not recorded. */
+const addedTo = (approved: readonly string[] | undefined, now: readonly string[] | undefined) => {
+  const known = new Set(approved);
+  return approved && now ? now.find((one) => !known.has(one)) : undefined;
+};
+
+/**
+ * Why a delta of no lines is not believed: it is the runner's answer, computed
+ * where the implementing agent works, and the server's own reading of the pull
+ * request on the host says the change has a file or a risk reason the approved
+ * one did not.
+ */
+function notTheSame(input: ApprovalCoverageInput): string | null {
+  const key = addedTo(input.approvedRiskKeys, input.riskKeys);
+  if (key) return `the change has a risk reason the approved commit did not have (${key})`;
+  const path = addedTo(input.approvedPaths, input.paths);
+  return path ? `the change now touches ${path}, which the approved commit did not` : null;
+}
+
 export function approvalCovers(input: ApprovalCoverageInput): ApprovalCoverage {
   const { delta } = input;
   if (!delta) return refused('the change could not be compared with the approved commit');
   if (!delta.ancestor) return refused('the branch no longer contains the approved commit');
-  if (delta.lines === 0) return { covers: true, kind: 'same', lines: 0, files: [], baseFiles: [] };
+  if (delta.lines === 0) {
+    const contradicted = notTheSame(input);
+    if (contradicted) return refused(contradicted);
+    return { covers: true, kind: 'same', lines: 0, files: [], baseFiles: [] };
+  }
   const reason = adjustmentRefusal(input, delta);
   if (reason) return refused(reason);
   return {

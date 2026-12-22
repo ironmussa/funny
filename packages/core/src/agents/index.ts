@@ -38,8 +38,8 @@ export {
   type IdleReapPolicy,
   type ActiveAgentSnapshot,
   type AdoptedAgentState,
-  type ProcessOptionsSnapshot,
 } from './orchestrator.js';
+export type { ProcessOptionsSnapshot } from './process-snapshot.js';
 export {
   defaultProcessFactory,
   resolvePermissionApprovalCapability,

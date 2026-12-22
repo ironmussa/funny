@@ -1,8 +1,8 @@
 import { describe, test, expect, vi, beforeEach, mock } from 'bun:test';
 
-import { act, fireEvent, screen, waitFor } from '@testing-library/react';
+import { act, fireEvent, screen, waitFor, within } from '@testing-library/react';
 import { okAsync } from 'neverthrow';
-import type { ReactNode } from 'react';
+import { useState, type ReactNode } from 'react';
 
 import { buildProject, withProjects } from '@/data/projects/testing';
 import { readThreadRow } from '@/data/threads/read';
@@ -82,6 +82,16 @@ mock.module('@/lib/api', async () => {
   };
 });
 
+/** The composer's own picks (provider, model, …) live in its local state. */
+function MockModelPick() {
+  const [model, setModel] = useState('project-default');
+  return (
+    <button type="button" data-testid="mock-pick-model" onClick={() => setModel('gemini')}>
+      {model}
+    </button>
+  );
+}
+
 mock.module('@/components/PromptInput', () => ({
   PromptInput: (props: {
     onSubmit?: (
@@ -95,6 +105,7 @@ mock.module('@/components/PromptInput', () => ({
     newThreadContextBar?: ReactNode;
   }) => (
     <div data-testid="mock-prompt-input">
+      <MockModelPick />
       {props.newThreadContextBar ? (
         <div data-testid="new-thread-context-bar">{props.newThreadContextBar}</div>
       ) : null}
@@ -304,10 +315,16 @@ describe('NewThreadInput', () => {
     expect(screen.getByText('Build feature X')).toBeInTheDocument();
     expect(screen.getByText('gpt-5')).toBeInTheDocument();
     expect(screen.getByText('prompt.auto')).toBeInTheDocument();
-    expect(screen.getByTestId('mock-prompt-submit')).toBeDisabled();
+    // The hidden composer stays mounted beside the loader's disabled one.
+    expect(
+      within(screen.getByTestId('new-thread-creating')).getByTestId('mock-prompt-submit'),
+    ).toBeDisabled();
   });
 
-  test('shows the conversation immediately and restores the prompt if creation fails', async () => {
+  test('shows the conversation at once, and a failed create keeps the composer as it was', async () => {
+    // Regression: the composer was unmounted while the create was in flight, so
+    // a failed create brought it back with the project's default model instead
+    // of the one the user picked.
     let finish!: (ok: boolean) => void;
     mockCreateThread.mockReturnValueOnce(
       new Promise<boolean>((resolve) => {
@@ -315,6 +332,8 @@ describe('NewThreadInput', () => {
       }),
     );
     renderWithProviders(<NewThreadInput projectIdOverride="p1" />);
+    fireEvent.click(screen.getByTestId('mock-pick-model'));
+    expect(screen.getByTestId('mock-pick-model')).toHaveTextContent('gemini');
 
     fireEvent.click(screen.getByTestId('mock-prompt-submit'));
 
@@ -322,14 +341,17 @@ describe('NewThreadInput', () => {
     expect(screen.getByText('Build feature X')).toBeInTheDocument();
     expect(screen.getByText('gpt-5')).toBeInTheDocument();
     expect(screen.getByText('prompt.auto')).toBeInTheDocument();
-    expect(screen.getByTestId('mock-prompt-submit')).toBeDisabled();
+    // The hidden composer stays mounted beside the loader's disabled one.
+    expect(
+      within(screen.getByTestId('new-thread-creating')).getByTestId('mock-prompt-submit'),
+    ).toBeDisabled();
 
     await act(async () => {
       finish(false);
     });
 
     expect(screen.queryByTestId('thread-preparation-view')).not.toBeInTheDocument();
-    expect(screen.getByTestId('initial-prompt')).toHaveTextContent('Build feature X');
+    expect(screen.getByTestId('mock-pick-model')).toHaveTextContent('gemini');
     expect(screen.getByTestId('mock-prompt-submit')).not.toBeDisabled();
   });
 

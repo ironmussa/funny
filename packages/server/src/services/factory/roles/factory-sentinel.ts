@@ -43,14 +43,18 @@ import type { Result } from 'neverthrow';
 import { log } from '../../../lib/logger.js';
 import { metric } from '../../../lib/telemetry.js';
 import { prNumberOf } from '../host/index.js';
-import type { CiState } from '../host/index.js';
+import type { CiState, HostCallErrorKind } from '../host/index.js';
 import {
   READ_ONLY_SHELL_RULE,
   type RoleAgent,
   type RoleRead,
   type RoleRunner,
 } from '../role-runner/index.js';
-import type { FactoryIncidentRecord, FactoryIncidentsRepository } from './factory-incidents.js';
+import {
+  NO_OPENER,
+  type FactoryIncidentRecord,
+  type FactoryIncidentsRepository,
+} from './factory-incidents.js';
 
 /** A red base branch is the factory's to explain for this long after one of its merges. */
 export const INCIDENT_WINDOW_MS = 24 * 60 * 60 * 1000;
@@ -98,8 +102,14 @@ export interface SentinelDeps {
   recentMerges(repo: string, since: string): Promise<SentinelMerge[]>;
   /** The repository's default branch (the base the factory merges into), or null when unreadable. */
   defaultBranch(): Promise<string | null>;
-  /** The commit `branch` is at and its checks, or null when unreadable. */
-  branchState(branch: string): Promise<BaseBranchState | null>;
+  /** The commit `branch` is at and its checks, or why it could not be read. */
+  branchState(branch: string): Promise<Result<BaseBranchState, HostCallErrorKind>>;
+  /**
+   * Whether the factory's enabler may write to the repository now. An incident
+   * pauses every factory on the repository, other users' too: only one that may
+   * write there opens it or acts on its sentinel's answer.
+   */
+  mayWrite(): Promise<boolean>;
   /** The commit merged pull request `prNumber` made and its checks, or null when unreadable. */
   mergeState(prNumber: number): Promise<{ sha: string; ci: CiState } | null>;
   /**
@@ -306,6 +316,20 @@ async function knownIncidentBlock(
   return blocked;
 }
 
+/**
+ * The incident when its branch cannot be read now: it still pauses a factory it
+ * already paused while the host is down. A refusal says nothing of it: the
+ * repository's name is what the user's own runner says, not access to it.
+ */
+function stillKnown(
+  incident: FactoryIncidentRecord | null,
+  factoryId: string,
+  why: HostCallErrorKind,
+): FactoryIncidentRecord | null {
+  const passing = why === 'transient' || why === 'rate-limited';
+  return passing && incident?.affectedFactories.includes(factoryId) ? incident : null;
+}
+
 export function createFactorySentinel(deps: SentinelDeps, factory: SentinelFactory, repo: string) {
   const now = deps.now ?? Date.now;
   const count = (event: string) =>
@@ -359,7 +383,11 @@ export function createFactorySentinel(deps: SentinelDeps, factory: SentinelFacto
 
   /** The candidate a `revert` answer names, when it is one of them. */
   const candidateOf = (incident: FactoryIncidentRecord, culprit: number) =>
-    incident.candidates.find((candidate) => prNumberOf(candidate.prUrl) === culprit);
+    incident.candidates.find(
+      (candidate) =>
+        candidate.prUrl.toLowerCase() ===
+        `https://github.com/${incident.repo.toLowerCase()}/pull/${culprit}`,
+    );
 
   /** Act on the sentinel's answer: open the revert it names, or tell the enablers. */
   async function conclude(
@@ -460,10 +488,27 @@ export function createFactorySentinel(deps: SentinelDeps, factory: SentinelFacto
       return null;
     }
     await deps.incidents.noteAffected(incident, factory.id);
-    if (incident.state === 'investigating' && incident.openedByFactory === factory.id) {
-      await collect(incident);
-    }
+    if (incident.state === 'reported') return incident;
+    if (incident.openedByFactory === factory.id) await answerOrLetGo(incident);
+    else if (incident.openedByFactory === NO_OPENER) await takeOver(incident, state.ci);
     return incident;
+  }
+
+  /** Read the answer of this factory's sentinel, unless its enabler lost their write access. */
+  async function answerOrLetGo(incident: FactoryIncidentRecord): Promise<void> {
+    if (!(await deps.mayWrite())) {
+      await deps.incidents.release(incident.id, factory.id);
+      if (incident.sentinelThreadId) await deps.roles.abandon(incident.sentinelThreadId);
+      return;
+    }
+    if (incident.state === 'investigating') await collect(incident);
+  }
+
+  /** Investigate an incident whose factory let go of it. */
+  async function takeOver(incident: FactoryIncidentRecord, ci: CiState): Promise<void> {
+    if (ci.kind !== 'failing' || !(await deps.mayWrite())) return;
+    const claimed = await deps.incidents.claim(incident.id, factory.id);
+    if (claimed.isOk() && claimed.value) await investigate(incident, ci);
   }
 
   /** A red base branch after factory merges: open its incident unless a later commit broke it. */
@@ -474,6 +519,8 @@ export function createFactorySentinel(deps: SentinelDeps, factory: SentinelFacto
   ): Promise<FactoryIncidentRecord | null> {
     const clearedKey = `${repo}#${baseBranch}#${state.sha}#${merges[0]?.prUrl ?? ''}`;
     if (deps.cleared?.has(clearedKey)) return null;
+    // Whoever may only read the repository is paused by an incident, and opens none.
+    if (!(await deps.mayWrite())) return null;
     const suspects = await suspectsOf(deps, merges);
     if (suspects.length === 0) {
       // Green after the factory's last merge: whatever broke it came later.
@@ -522,11 +569,11 @@ export function createFactorySentinel(deps: SentinelDeps, factory: SentinelFacto
     // Without an incident, only a recent factory merge makes the branch worth reading.
     const merges = incident ? [] : await mergesToWatch(baseBranch, branchMerges);
     if (!incident && merges.length === 0) return null;
-    const state = await deps.branchState(baseBranch);
-    if (!state) return incident;
-    if (incident) return follow(incident, state);
-    if (state.ci.kind !== 'failing') return null;
-    return openFor(baseBranch, state, merges);
+    const read = await deps.branchState(baseBranch);
+    if (read.isErr()) return stillKnown(incident, factory.id, read.error);
+    if (incident) return follow(incident, read.value);
+    if (read.value.ci.kind !== 'failing') return null;
+    return openFor(baseBranch, read.value, merges);
   }
 
   /**

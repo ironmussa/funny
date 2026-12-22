@@ -5,6 +5,8 @@ import { useTranslation } from 'react-i18next';
 
 import { useProjects } from '@/data/projects/hooks';
 import { api } from '@/lib/api';
+import type { McpOAuthStart } from '@/lib/api/mcp';
+import { isWebUrl } from '@/lib/web-url';
 import { whilePending } from '@/lib/while-pending';
 import { useProjectStore } from '@/stores/project-store';
 
@@ -69,7 +71,8 @@ function useMcpOAuth(ctx: McpOAuthContext) {
   const { setAuthenticatingName } = ctx;
   const oauthCleanupRef = useRef<(() => void) | null>(null);
   useEffect(() => () => oauthCleanupRef.current?.(), []);
-  return async (server: McpServer) => {
+  const [pendingSignIn, setPendingSignIn] = useState<McpOAuthStart | null>(null);
+  const authenticate = async (server: McpServer) => {
     if (!projectPath) return;
     setAuthenticatingName(server.name);
     setError(null);
@@ -80,7 +83,17 @@ function useMcpOAuth(ctx: McpOAuthContext) {
       return;
     }
 
-    const { authUrl } = result.value;
+    if (result.value.confirm) setPendingSignIn(result.value);
+    else openSignIn(result.value.authUrl);
+  };
+
+  const openSignIn = (authUrl: string) => {
+    // The MCP server chose this address: a `javascript:` one would run in this page.
+    if (!isWebUrl(authUrl)) {
+      setError(t('mcp.authFailed'));
+      setAuthenticatingName(null);
+      return;
+    }
 
     oauthCleanupRef.current?.();
 
@@ -122,6 +135,19 @@ function useMcpOAuth(ctx: McpOAuthContext) {
       }
     }, 500);
     oauthCleanupRef.current = cleanupOAuth;
+  };
+
+  return {
+    authenticate,
+    pendingSignIn,
+    confirmSignIn: () => {
+      if (pendingSignIn) openSignIn(pendingSignIn.authUrl);
+      setPendingSignIn(null);
+    },
+    cancelSignIn: () => {
+      setPendingSignIn(null);
+      setAuthenticatingName(null);
+    },
   };
 }
 
@@ -394,7 +420,7 @@ export function useMcpServerSettings() {
   });
 
   const recommendedLoadedRef = useRef(false);
-  const handleAuthenticate = useMcpOAuth({
+  const oauth = useMcpOAuth({
     t,
     projectPath,
     projectId,
@@ -441,7 +467,7 @@ export function useMcpServerSettings() {
     selectedProvider,
     setSelectedProvider,
     addForm,
-    handleAuthenticate,
+    oauth,
     ...actions,
   };
 }

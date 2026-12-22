@@ -22,8 +22,8 @@ function options() {
 
 describe('RunnerConnectionSupervisor', () => {
   test('validates the configured endpoint', () => {
-    expect(requireRunnerGrpcEndpoint({ RUNNER_GRPC_ENDPOINT: ' grpc.test:443 ' })).toBe(
-      'grpc.test:443',
+    expect(requireRunnerGrpcEndpoint({ RUNNER_GRPC_ENDPOINT: ' https://grpc.test ' })).toBe(
+      'https://grpc.test',
     );
     expect(() => requireRunnerGrpcEndpoint({})).toThrow('RUNNER_GRPC_ENDPOINT is required');
   });

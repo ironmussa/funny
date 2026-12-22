@@ -15,10 +15,7 @@ import { isObject, isString } from '../../lib/value-guards.js';
 import { recordBashCheck } from '../checks/bash-check-metric.js';
 import { transitionStatus } from '../thread-status-machine.js';
 import type { MessageHandlerContext } from './context.js';
-import { serializeToolInput, type ToolUseBlock } from './helpers.js';
-
-/** Tools that require user approval in confirmEdit mode */
-const CONFIRM_EDIT_TOOLS = new Set(['Edit', 'Write', 'Bash', 'NotebookEdit']);
+import type { ToolUseBlock } from './helpers.js';
 
 /** The CLI→DB ids one assistant message's tool_use blocks are recorded against. */
 interface ToolUseScope {
@@ -27,17 +24,6 @@ interface ToolUseScope {
   cliMap: Map<string, string>;
   seen: Map<string, string>;
   parentToolCallId: string | null;
-}
-
-/** Check if the tool_use requires user approval (confirmEdit mode + file-editing tool) */
-async function isConfirmEditTool(
-  ctx: MessageHandlerContext,
-  threadId: string,
-  toolName: string,
-): Promise<boolean> {
-  if (!CONFIRM_EDIT_TOOLS.has(toolName)) return false;
-  const thread = await ctx.threadManager.getThread(threadId);
-  return thread?.permissionMode === 'confirmEdit';
 }
 
 /** Remember the provider's error text until the agent recovers or the run ends. */
@@ -199,39 +185,10 @@ async function waitForUserInput(
 }
 
 /**
- * In confirmEdit mode, the preToolUseHook pauses the SDK for
- * Edit/Write/Bash/NotebookEdit until the user approves. Transition
- * the thread to "waiting" immediately when we see the tool_use block
- * so the client can show the PermissionApprovalCard.
+ * Track whether this tool call means the agent is waiting for the user's words.
+ * A call that waits for an approval is announced by the provider itself, with
+ * the request the answer names (`permission_request`).
  */
-async function waitForPermission(
-  ctx: MessageHandlerContext,
-  scope: ToolUseScope,
-  block: ToolUseBlock,
-): Promise<void> {
-  const { threadId } = scope;
-  const dbToolCallId = scope.seen.get(block.id);
-  log.info(`confirmEdit: ${block.name} detected — transitioning to waiting`, {
-    ...(await ctx.threadCtx(threadId)),
-    tool: block.name,
-    toolCallId: dbToolCallId ?? 'unknown',
-  });
-  const serializedInput = serializeToolInput(block.name, block.input);
-  ctx.state.pendingPermissionRequest.set(threadId, {
-    toolName: block.name,
-    toolUseId: block.id,
-    toolInput: serializedInput,
-  });
-  const { status } = await transitionToWaiting(ctx, threadId);
-  await ctx.threadManager.updateThread(threadId, { status });
-  await ctx.emitWS(threadId, 'agent:status', {
-    status,
-    waitingReason: 'permission',
-    permissionRequest: { toolName: block.name, toolInput: serializedInput },
-  });
-}
-
-/** Track whether this tool call means the agent is waiting for the user. */
 async function trackWaitingState(
   ctx: MessageHandlerContext,
   scope: ToolUseScope,
@@ -242,8 +199,6 @@ async function trackWaitingState(
     await waitForUserInput(ctx, threadId, block, 'question');
   } else if (block.name === 'ExitPlanMode') {
     await waitForUserInput(ctx, threadId, block, 'plan');
-  } else if (await isConfirmEditTool(ctx, threadId, block.name)) {
-    await waitForPermission(ctx, scope, block);
   } else {
     if (ctx.state.pendingUserInput.has(threadId)) {
       log.warn(

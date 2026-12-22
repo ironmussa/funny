@@ -3,20 +3,19 @@
  * (openspec factory-flow-bootstrap, D4 / Task 3.4).
  *
  * Commits ONLY the exact setup files provided (the flow file and any built-in
- * prompt files), verified against `expectedFlowSha`, pushes
- * `HEAD:refs/heads/<defaultBranch>` without `--force` (rebasing once if the
- * remote moved), and classifies branch-protection / hook rejections so the
+ * prompt files), verified against `expectedFlowSha`, on the published default
+ * branch, pushes that commit by its id without `--force`, and classifies branch-protection / hook rejections so the
  * server can offer the pull-request fallback.
  */
 
 import { createHash } from 'node:crypto';
-import { mkdirSync, writeFileSync } from 'node:fs';
-import { dirname, normalize, resolve } from 'node:path';
+import { mkdtempSync, rmSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join, normalize } from 'node:path';
 
 import {
   createPullRequest,
-  gitRead,
-  gitWrite,
+  evidenceGit,
   isSafeGitRefArg,
   type CreatedPullRequest,
 } from '@funny/core/git';
@@ -27,21 +26,27 @@ import { log } from '../lib/logger.js';
 
 const ns = 'factory-flow-setup-git';
 
-export interface SetupFileEntry {
+interface SetupFileEntry {
   /** Repo-relative path under `.funny/`. */
   path: string;
   /** Exact UTF-8 content to write and commit. */
   content: string;
 }
 
-export interface CommitAndPushSetupRequest {
-  worktreePath: string;
+/** What the member confirmed, and the commit it was written on. */
+interface ConfirmedSetupFiles {
   defaultBranch: string;
+  /** The default branch's commit the setup started from. */
+  baseSha: string;
   /** Exact files to commit; `files[0]` is the flow file whose sha is checked. */
   files: SetupFileEntry[];
   /** Expected lowercase hex SHA-256 of `files[0].content`. */
   expectedFlowSha: string;
   commitMessage: string;
+}
+
+export interface CommitAndPushSetupRequest extends ConfirmedSetupFiles {
+  worktreePath: string;
   remote?: string;
 }
 
@@ -53,14 +58,11 @@ export type CommitAndPushSetupResult =
       message: string;
     };
 
-export interface OpenSetupPRRequest {
-  worktreePath: string;
+export interface OpenSetupPRRequest extends CommitAndPushSetupRequest {
   setupBranch: string;
-  defaultBranch: string;
   title: string;
   body: string;
   githubToken?: string;
-  remote?: string;
 }
 
 export type OpenSetupPRResult =
@@ -150,11 +152,6 @@ function extractGitPushMessage(stderr: string, stdout: string): string {
   return combined.trim().slice(0, 2000) || 'git push failed';
 }
 
-async function resolveHeadSha(cwd: string): Promise<string> {
-  const head = await gitRead(['rev-parse', 'HEAD'], { cwd, reject: false });
-  return head.exitCode === 0 ? head.stdout.trim() : '';
-}
-
 type CommitFailure = Extract<CommitAndPushSetupResult, { ok: false }>;
 
 const pushFailed = (message: string): CommitFailure => ({
@@ -167,10 +164,7 @@ const gitOutput = (res: { stderr: string; stdout: string }): string =>
   res.stderr.trim() || res.stdout.trim();
 
 /** Refuse a request outside `.funny/`, with bad refs, or whose flow file is not the confirmed one. */
-function validateCommitRequest(
-  request: CommitAndPushSetupRequest,
-  remote: string,
-): CommitFailure | null {
+function validateCommitRequest(request: ConfirmedSetupFiles, remote: string): CommitFailure | null {
   if (!isSafeGitRefArg(request.defaultBranch) || !isSafeGitRefArg(remote)) {
     return { ok: false, kind: 'invalid-path', message: 'Invalid git branch or remote name' };
   }
@@ -196,87 +190,131 @@ function validateCommitRequest(
   return null;
 }
 
-/**
- * Discard the agent's other edits and canaries, write ONLY the setup files and
- * commit them (no commit when nothing changed, so a retry is idempotent).
- */
-async function stageSetupFiles(
-  cwd: string,
-  request: CommitAndPushSetupRequest,
-): Promise<CommitFailure | null> {
-  const reset = await gitWrite(['reset', '--hard', 'HEAD'], { cwd, reject: false });
-  if (reset.exitCode !== 0)
-    return pushFailed(`Failed to clean setup worktree: ${gitOutput(reset)}`);
-  await gitWrite(['clean', '-fd'], { cwd, reject: false });
+type Built = { ok: true; commitSha: string } | CommitFailure;
 
-  const relPaths = request.files.map((file) => {
-    const normalizedRel = normalize(file.path).replace(/\\/g, '/');
-    const absPath = resolve(cwd, normalizedRel);
-    mkdirSync(dirname(absPath), { recursive: true });
-    writeFileSync(absPath, file.content, 'utf8');
-    return normalizedRel;
-  });
-
-  const add = await gitWrite(['add', '--', ...relPaths], { cwd, reject: false });
-  if (add.exitCode !== 0) return pushFailed(`Failed to stage setup files: ${gitOutput(add)}`);
-
-  const diffCached = await gitRead(['diff', '--cached', '--quiet'], { cwd, reject: false });
-  if (diffCached.exitCode === 0) return null;
-  const commitRes = await gitWrite(['commit', '-m', request.commitMessage, '--', ...relPaths], {
+/** The blob of `path` in `commit`; null when it is not there. */
+async function blobAt(cwd: string, commit: string, path: string): Promise<string | null> {
+  const res = await evidenceGit.read(['rev-parse', '--verify', '--quiet', `${commit}:${path}`], {
     cwd,
     reject: false,
   });
-  return commitRes.exitCode === 0
-    ? null
-    : pushFailed(`Failed to commit setup files: ${gitOutput(commitRes)}`);
+  return res.exitCode === 0 ? res.stdout.trim() : null;
 }
 
-/** Fetch the moved default branch and rebase the setup commit onto it, once. */
-async function rebaseOntoRemote(
-  cwd: string,
-  remote: string,
-  defaultBranch: string,
-): Promise<CommitFailure | null> {
-  log.info('Default branch moved; rebasing setup commit once', { namespace: ns, defaultBranch });
-  const fetchRes = await gitWrite(['fetch', remote, defaultBranch], {
-    cwd,
-    reject: false,
-    timeout: 60_000,
-  });
-  if (fetchRes.exitCode !== 0) {
+/** Fetch `branch` and answer the commit it is published at. */
+async function fetchPublished(cwd: string, remote: string, branch: string): Promise<Built> {
+  const fetched = await evidenceGit.network(
+    ['fetch', '--no-tags', remote, `refs/heads/${branch}`],
+    { cwd, reject: false, timeout: 60_000 },
+  );
+  if (fetched.exitCode !== 0) {
     return pushFailed(
-      `Failed to fetch ${remote}/${defaultBranch}: ${extractGitPushMessage(fetchRes.stderr, fetchRes.stdout)}`,
+      `Failed to fetch ${remote}/${branch}: ${extractGitPushMessage(fetched.stderr, fetched.stdout)}`,
     );
   }
-  const rebaseRes = await gitWrite(['rebase', `${remote}/${defaultBranch}`], {
+  const head = await evidenceGit.read(['rev-parse', '--verify', 'FETCH_HEAD^{commit}'], {
     cwd,
     reject: false,
   });
-  if (rebaseRes.exitCode === 0) return null;
-  await gitWrite(['rebase', '--abort'], { cwd, reject: false });
-  return {
-    ok: false,
-    kind: 'conflict',
-    message: `Rebase onto ${remote}/${defaultBranch} conflicted: ${extractGitPushMessage(rebaseRes.stderr, rebaseRes.stdout)}`,
-  };
+  if (head.exitCode !== 0) return pushFailed(`Failed to read ${remote}/${branch}`);
+  return { ok: true, commitSha: head.stdout.trim() };
 }
 
-async function pushed(
+/** Write a tree that is `tip`'s with the confirmed blobs in place, through an index of its own. */
+async function writeSetupTree(
   cwd: string,
-  defaultBranch: string,
-  logMessage: string,
-): Promise<CommitAndPushSetupResult> {
-  const commitSha = await resolveHeadSha(cwd);
-  log.info(logMessage, { namespace: ns, defaultBranch, commitSha });
-  return { ok: true, commitSha };
+  tip: string,
+  blobs: { path: string; blob: string }[],
+): Promise<{ ok: true; tree: string } | CommitFailure> {
+  const scratch = mkdtempSync(join(tmpdir(), 'funny-setup-index-'));
+  const options = { cwd, reject: false, env: { GIT_INDEX_FILE: join(scratch, 'index') } };
+  try {
+    const steps = [
+      ['read-tree', tip],
+      ...blobs.map(({ path, blob }) => [
+        'update-index',
+        '--add',
+        '--cacheinfo',
+        `100644,${blob},${path}`,
+      ]),
+    ];
+    for (const args of steps) {
+      const res = await evidenceGit.write(args, options);
+      if (res.exitCode !== 0) return pushFailed(`Failed to stage setup files: ${gitOutput(res)}`);
+    }
+    const tree = await evidenceGit.write(['write-tree'], options);
+    return tree.exitCode === 0
+      ? { ok: true, tree: tree.stdout.trim() }
+      : pushFailed(`Failed to stage setup files: ${gitOutput(tree)}`);
+  } finally {
+    rmSync(scratch, { recursive: true, force: true });
+  }
 }
 
 /**
- * Commits ONLY `request.files` on the setup worktree's current branch and
- * pushes `HEAD:refs/heads/<defaultBranch>` without force.
- *
- * If the remote moved (non-fast-forward), fetches and rebases the setup commit
- * onto `<remote>/<defaultBranch>` once, then retries the push.
+ * One commit on `tip` that holds the confirmed files and nothing else. It is
+ * made from the request's text, never from the setup worktree: the agent can
+ * write its files, its branch, its index and its hooks. Answers `tip` itself
+ * when the files are already published, so a retry is idempotent.
+ */
+async function buildSetupCommit(
+  cwd: string,
+  tip: string,
+  request: ConfirmedSetupFiles,
+): Promise<Built> {
+  const blobs: { path: string; blob: string }[] = [];
+  for (const file of request.files) {
+    const path = normalize(file.path).replace(/\\/g, '/');
+    const hashed = await evidenceGit.write(['hash-object', '-w', '--stdin'], {
+      cwd,
+      reject: false,
+      stdin: file.content,
+    });
+    if (hashed.exitCode !== 0) {
+      return pushFailed(`Failed to store ${path}: ${gitOutput(hashed)}`);
+    }
+    const blob = hashed.stdout.trim();
+    const published = await blobAt(cwd, tip, path);
+    if (published === blob) continue;
+    if (published !== (await blobAt(cwd, request.baseSha, path))) {
+      return {
+        ok: false,
+        kind: 'conflict',
+        message: `${path} changed on the default branch since this setup started.`,
+      };
+    }
+    blobs.push({ path, blob });
+  }
+  if (blobs.length === 0) return { ok: true, commitSha: tip };
+
+  const written = await writeSetupTree(cwd, tip, blobs);
+  if (!written.ok) return written;
+  const commit = await evidenceGit.write(
+    ['commit-tree', written.tree, '-p', tip, '-m', request.commitMessage],
+    { cwd, reject: false },
+  );
+  return commit.exitCode === 0
+    ? { ok: true, commitSha: commit.stdout.trim() }
+    : pushFailed(`Failed to commit setup files: ${gitOutput(commit)}`);
+}
+
+/** Fetch the default branch and build the confirmed commit on it. */
+async function commitOnPublished(
+  cwd: string,
+  remote: string,
+  request: ConfirmedSetupFiles,
+): Promise<Built> {
+  const tip = await fetchPublished(cwd, remote, request.defaultBranch);
+  return tip.ok ? buildSetupCommit(cwd, tip.commitSha, request) : tip;
+}
+
+const pushRef = (cwd: string, remote: string, refspec: string) =>
+  evidenceGit.network(['push', remote, refspec], { cwd, reject: false, timeout: 60_000 });
+
+/**
+ * Commits ONLY `request.files`, on the published default branch, and pushes
+ * that commit by its id, without force. When the branch moved between the
+ * fetch and the push, the commit is built again on the new head, once.
  */
 export async function commitAndPushSetup(
   request: CommitAndPushSetupRequest,
@@ -287,58 +325,62 @@ export async function commitAndPushSetup(
 
   const cwd = request.worktreePath;
   const { defaultBranch } = request;
-  const staged = await stageSetupFiles(cwd, request);
-  if (staged) return staged;
+  const attempt = async () => {
+    const built = await commitOnPublished(cwd, remote, request);
+    if (!built.ok) return { built, push: null };
+    const push = await pushRef(cwd, remote, `${built.commitSha}:refs/heads/${defaultBranch}`);
+    return { built, push };
+  };
 
-  const push = () =>
-    gitWrite(['push', remote, `HEAD:refs/heads/${defaultBranch}`], {
-      cwd,
-      reject: false,
-      timeout: 60_000,
+  let { built, push } = await attempt();
+  if (push && push.exitCode !== 0 && isNonFastForwardRejection(`${push.stderr}\n${push.stdout}`)) {
+    log.info('Default branch moved; building the setup commit again', {
+      namespace: ns,
+      defaultBranch,
     });
-
-  let pushRes = await push();
-  if (pushRes.exitCode === 0)
-    return pushed(cwd, defaultBranch, 'Committed and pushed factory setup');
-
-  if (isNonFastForwardRejection(`${pushRes.stderr}\n${pushRes.stdout}`)) {
-    const rebased = await rebaseOntoRemote(cwd, remote, defaultBranch);
-    if (rebased) return rebased;
-    pushRes = await push();
-    if (pushRes.exitCode === 0) {
-      return pushed(cwd, defaultBranch, 'Committed and pushed factory setup after rebase');
-    }
+    ({ built, push } = await attempt());
+  }
+  if (!built.ok || !push) return built;
+  if (push.exitCode === 0) {
+    log.info('Committed and pushed factory setup', {
+      namespace: ns,
+      defaultBranch,
+      commitSha: built.commitSha,
+    });
+    return built;
   }
 
-  const message = extractGitPushMessage(pushRes.stderr, pushRes.stdout);
-  if (!isBranchRuleRejection(`${pushRes.stderr}\n${pushRes.stdout}`)) return pushFailed(message);
+  const message = extractGitPushMessage(push.stderr, push.stdout);
+  if (!isBranchRuleRejection(`${push.stderr}\n${push.stdout}`)) return pushFailed(message);
   log.info('Direct push rejected by branch rule', { namespace: ns, defaultBranch, message });
   return { ok: false, kind: 'branch-rule-rejected', message };
 }
 
 /**
- * Pushes the setup branch to origin and opens a pull request to the default
- * branch using the member's token via `@funny/core/git`'s `createPullRequest`.
+ * Pushes the confirmed commit to the setup branch and opens a pull request to
+ * the default branch using the member's token via `@funny/core/git`'s
+ * `createPullRequest`. The push replaces what the setup branch holds: the
+ * branch is funny's own, and its agent may have pushed to it.
  */
 export async function pushSetupBranchAndOpenPR(
   request: OpenSetupPRRequest,
   deps: SetupGitDeps = defaultDeps,
 ): Promise<OpenSetupPRResult> {
   const remote = request.remote ?? 'origin';
-  if (
-    !isSafeGitRefArg(request.setupBranch) ||
-    !isSafeGitRefArg(request.defaultBranch) ||
-    !isSafeGitRefArg(remote)
-  ) {
+  if (!isSafeGitRefArg(request.setupBranch) || request.setupBranch === request.defaultBranch) {
     return { ok: false, message: 'Invalid git branch or remote name' };
   }
+  const invalid = validateCommitRequest(request, remote);
+  if (invalid) return { ok: false, message: invalid.message };
 
   const cwd = request.worktreePath;
-  const pushRes = await gitWrite(['push', '-u', remote, `HEAD:refs/heads/${request.setupBranch}`], {
+  const built = await commitOnPublished(cwd, remote, request);
+  if (!built.ok) return { ok: false, message: built.message };
+  const pushRes = await pushRef(
     cwd,
-    reject: false,
-    timeout: 60_000,
-  });
+    remote,
+    `+${built.commitSha}:refs/heads/${request.setupBranch}`,
+  );
   if (pushRes.exitCode !== 0) {
     return {
       ok: false,

@@ -49,6 +49,7 @@ import {
   answerPathDiff,
   onBothCheckouts,
   traced,
+  type Checkout,
   type ThreadGitTarget,
   withProjectCheckout,
   withThreadCheckout,
@@ -229,6 +230,33 @@ function emitGraphPRChanged({ userId, projectId, threadId }: GraphPRAudience): v
     threadId,
     data: { projectId, changed: ['history'] },
   });
+}
+
+/**
+ * A graph shows the stats of every checkout, and its agents keep changing
+ * them: one hint per view in this time, so a visible graph does not ask (and
+ * scan) in a loop.
+ */
+const UNCOMMITTED_STATS_NOTICE_MS = 2_000;
+const pendingStatsNotices = new Set<string>();
+
+/** Hint the client that branch stats it was served stale have changed. */
+function notifyUncommittedStatsChanged(userId: string, ids: Checkout['ids']): () => void {
+  const threadId = 'threadId' in ids ? ids.threadId : '';
+  const projectId = 'projectId' in ids ? ids.projectId : '';
+  const key = [userId, projectId, threadId].join('|');
+  return () => {
+    if (pendingStatsNotices.has(key)) return;
+    pendingStatsNotices.add(key);
+    setTimeout(() => {
+      pendingStatsNotices.delete(key);
+      wsBroker.emitToUser(userId, {
+        type: 'git:refs-updated',
+        threadId,
+        data: { projectId, changed: ['uncommitted-stats'] },
+      });
+    }, UNCOMMITTED_STATS_NOTICE_MS);
+  };
 }
 
 /** Branch names of the refs in the graph that may have a PR. */
@@ -713,13 +741,17 @@ onBothCheckouts(
 // worktree list`), the uncommitted lines of that worktree, for the graph's
 // branch chips. `branch` optionally limits the answer to those branches.
 // Not on the server's steer allow-list: a sharee's graph shows no stats.
-onBothCheckouts(logRoutes, 'GET', '/branch-uncommitted-stats', async (c, { cwd, ids }) => {
+onBothCheckouts(logRoutes, 'GET', '/branch-uncommitted-stats', async (c, { cwd, ids, userId }) => {
   const branches = (c.req.queries('branch') ?? []).filter(Boolean);
   const result = await traced(
     c,
     'git.branch_uncommitted_stats',
     { ...ids, branches: branches.length },
-    () => getBranchUncommittedStats(cwd, branches),
+    // May serve the last stats of a checkout while it is scanned again.
+    () =>
+      getBranchUncommittedStats(cwd, branches, {
+        onChanged: notifyUncommittedStatsChanged(userId, ids),
+      }),
   );
   if (result.isErr()) return resultToResponse(c, result);
   return c.json({ stats: result.value });

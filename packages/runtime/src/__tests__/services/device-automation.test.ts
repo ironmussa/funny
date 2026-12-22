@@ -1,4 +1,5 @@
 import { beforeEach, describe, expect, test, vi } from 'bun:test';
+import { execFileSync } from 'node:child_process';
 
 import { errAsync, okAsync } from 'neverthrow';
 
@@ -118,6 +119,77 @@ describe('parseUiAutomatorXml', () => {
     expect(parsed.text).toContain('@e1 Button "Play & Go" id=play_btn [clickable] (200,240)');
     expect(parsed.text).toContain('@e2 TextView "Score: 42" (60,40)');
   });
+});
+
+describe('what reaches the shell of the phone', () => {
+  const ctx = { userId: 'u-shell', threadId: 't-shell' };
+  /** The adb commands of an action, or null when it was refused before any ran. */
+  const commandsOf = async (args: Partial<Parameters<typeof deviceAct>[1]>) => {
+    const runAdb = vi.fn((_command: string[]) => okAsync(''));
+    const result = await deviceAct(ctx, { action: 'type', ...args }, makeDeps({ runAdb }));
+    const commands = runAdb.mock.calls.map(([command]) => command);
+    return result.isOk() ? commands : commands.length > 0 ? commands : null;
+  };
+  /** Runs an adb command as the phone does: its arguments joined, in a shell. */
+  const onPhone = (command: string[]) =>
+    execFileSync('sh', [
+      '-c',
+      `input() { printf '<%s>' "$@"; }; am() { printf '<%s>' "$@"; }; ${command.slice(1).join(' ')}`,
+    ]).toString();
+
+  test.skipIf(process.platform === 'win32')(
+    'typed text is one word, whatever it holds',
+    async () => {
+      const hostile = 'a; echo x & $(echo x) `echo x` "q" \'s\' \t* \\ | > ~#';
+      const [command] = (await commandsOf({ text: hostile }))!;
+      expect(onPhone(command)).toBe(`<text><${hostile.replaceAll(' ', '%s')}>`);
+    },
+  );
+
+  test('a line break in typed text is the Enter key, never a second command', async () => {
+    const commands = await commandsOf({ text: 'one\nreboot\r\ntwo' });
+    expect(commands).toEqual([
+      ['shell', 'input', 'text', "'one'"],
+      ['shell', 'input', 'keyevent', 'KEYCODE_ENTER'],
+      ['shell', 'input', 'text', "'reboot'"],
+      ['shell', 'input', 'keyevent', 'KEYCODE_ENTER'],
+      ['shell', 'input', 'text', "'two'"],
+    ]);
+  });
+
+  test.each([
+    'x;reboot',
+    'x\nreboot',
+    'x\treboot',
+    '$(reboot)',
+    '`reboot`',
+    'x|reboot',
+    'x reboot',
+  ])('a key, package or activity with a shell character is refused: %j', async (value) => {
+    expect(await commandsOf({ action: 'key', key: value })).toBeNull();
+    expect(await commandsOf({ action: 'stop_app', packageName: value })).toBeNull();
+    expect(await commandsOf({ action: 'launch_app', packageName: value })).toBeNull();
+    expect(
+      await commandsOf({ action: 'launch_app', packageName: 'com.a', activity: value }),
+    ).toBeNull();
+    const runAdb = vi.fn(() => okAsync(''));
+    expect((await deviceLogs(ctx, { packageName: value }, makeDeps({ runAdb }))).isErr()).toBe(
+      true,
+    );
+    expect(runAdb).not.toHaveBeenCalled();
+  });
+
+  test.skipIf(process.platform === 'win32')(
+    'an activity in an inner class keeps its name',
+    async () => {
+      const [command] = (await commandsOf({
+        action: 'launch_app',
+        packageName: 'com.example.app',
+        activity: '.Main$Inner',
+      }))!;
+      expect(onPhone(command)).toBe('<start><-n><com.example.app/.Main$Inner>');
+    },
+  );
 });
 
 describe('device tools', () => {

@@ -23,7 +23,7 @@
  * write to the branch.
  */
 
-import { gitNetwork, gitRead } from '@funny/core/git';
+import { evidenceGit } from '@funny/core/git';
 import { err, ok, type Result } from 'neverthrow';
 
 export interface ChangeDeltaRequest {
@@ -206,7 +206,12 @@ async function forkOf(
   env: Record<string, string>,
   signal: AbortSignal,
 ): Promise<Result<string, string>> {
-  const fork = await gitRead(['merge-base', commit, base], { cwd, env, reject: false, signal });
+  const fork = await evidenceGit.read(['merge-base', commit, base], {
+    cwd,
+    env,
+    reject: false,
+    signal,
+  });
   const forkSha = fork.stdout.trim().split('\n')[0] ?? '';
   if (fork.exitCode !== 0 || !forkSha) {
     return err(`${commit} and ${base} have no common commit here.`);
@@ -222,7 +227,7 @@ async function changeBetween(
   env: Record<string, string>,
   signal: AbortSignal,
 ): Promise<Result<Change, string>> {
-  const diff = await gitRead(
+  const diff = await evidenceGit.read(
     [
       '-c',
       'core.quotePath=false',
@@ -231,6 +236,8 @@ async function changeBetween(
       '--no-renames',
       '--no-ext-diff',
       '--no-textconv',
+      // A binary file is compared by its blob id: never by an abbreviated one.
+      '--full-index',
       '-U0',
       from,
       to,
@@ -328,25 +335,31 @@ export async function changeDelta(
   if (!SHA.test(request.from) || !SHA.test(request.to)) return err('A commit id is not valid.');
   const base = `origin/${request.baseBranch}`;
   // The later commit may be one GitHub made on the branch: bring both refs here.
-  const fetched = await gitNetwork(['fetch', 'origin', request.baseBranch, request.branch], {
-    cwd,
-    env,
-    reject: false,
-  });
+  const fetched = await evidenceGit.network(
+    ['fetch', 'origin', request.baseBranch, request.branch],
+    {
+      cwd,
+      env,
+      reject: false,
+    },
+  );
   if (fetched.exitCode !== 0) return err(`Could not fetch ${base}: ${fetched.stderr.trim()}`);
   for (const commit of [request.from, request.to]) {
-    const exists = await gitRead(['cat-file', '-e', `${commit}^{commit}`], {
+    const exists = await evidenceGit.read(['cat-file', '-e', `${commit}^{commit}`], {
       cwd,
       env,
       reject: false,
     });
     if (exists.exitCode !== 0) return err(`Commit ${commit} is not in this checkout.`);
   }
-  const descends = await gitRead(['merge-base', '--is-ancestor', request.from, request.to], {
-    cwd,
-    env,
-    reject: false,
-  });
+  const descends = await evidenceGit.read(
+    ['merge-base', '--is-ancestor', request.from, request.to],
+    {
+      cwd,
+      env,
+      reject: false,
+    },
+  );
   if (descends.exitCode !== 0 && descends.exitCode !== 1) {
     return err(`Could not compare ${request.from} and ${request.to}.`);
   }

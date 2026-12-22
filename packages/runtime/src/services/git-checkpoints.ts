@@ -8,14 +8,16 @@
  * does not turn every local change into a staged change.
  */
 
-import { lstat, mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
+import { copyFile, lstat, mkdtemp, readFile, rm, stat, utimes, writeFile } from 'node:fs/promises';
 import { homedir, tmpdir } from 'node:os';
-import { join } from 'node:path';
+import { join, resolve } from 'node:path';
 
-import { gitWrite } from '@funny/core/git';
+import { gitRead, gitWrite } from '@funny/core/git';
 import { errorMessage } from '@funny/shared/errors';
 import { funnyProjectConfigSchema } from '@funny/shared/funny-config-schema';
 import { parseStoredJson } from '@funny/shared/json-validation';
+
+import { startSpan } from '../lib/telemetry.js';
 
 // Kept under the original Codex-only name so checkpoints captured before
 // rewind became provider-agnostic stay restorable.
@@ -46,6 +48,25 @@ async function runGit(args: string[], cwd: string, env?: Record<string, string>)
   const result = await gitWrite(args, { cwd, env, reject: false });
   if (result.exitCode !== 0) {
     throw new Error(result.stderr.trim() || `git ${args.join(' ')} failed`);
+  }
+  return result.stdout.trim();
+}
+
+/**
+ * Run git for a snapshot, which changes neither the working tree nor the real
+ * index: objects, funny's private refs and a temporary index are all it writes.
+ * As a `gitWrite` each call would drop the checkout's cached status and diff,
+ * so every turn made the next reads scan the working tree again.
+ */
+async function snapshotGit(
+  args: string[],
+  cwd: string,
+  env?: Record<string, string>,
+  stdin?: string,
+): Promise<string> {
+  const result = await gitRead(args, { cwd, env, stdin, reject: false });
+  if (result.exitCode !== 0) {
+    throw new Error(result.stderr.trim() || `git ${args[0]} failed`);
   }
   return result.stdout.trim();
 }
@@ -84,14 +105,14 @@ export const SNAPSHOT_MAX_UNTRACKED_BYTES = 5 * 1024 * 1024;
 
 /** The checkout's root, or an error when `cwd` is not a git worktree. */
 async function worktreeRoot(cwd: string): Promise<string> {
-  const top = await gitWrite(['rev-parse', '--show-toplevel'], { cwd, reject: false });
+  const top = await gitRead(['rev-parse', '--show-toplevel'], { cwd, reject: false });
   if (top.exitCode !== 0 || !top.stdout.trim()) throw new Error('Rewind requires a Git worktree');
   return top.stdout.trim();
 }
 
 /** The user's own global ignore file, which `core.excludesFile` would otherwise replace. */
 async function userExcludes(cwd: string): Promise<string> {
-  const configured = await gitWrite(['config', '--path', '--get', 'core.excludesFile'], {
+  const configured = await gitRead(['config', '--path', '--get', 'core.excludesFile'], {
     cwd,
     reject: false,
   });
@@ -136,7 +157,7 @@ async function snapshotExcludeArgs(
   await writeFile(excludesFile, `${patterns.join('\n')}\n`);
   const args = ['-c', `core.excludesFile=${excludesFile}`];
 
-  const untracked = await runGit(
+  const untracked = await snapshotGit(
     [...args, 'ls-files', '-z', '--others', '--exclude-standard', '--full-name', '--', ':/'],
     cwd,
     env,
@@ -153,6 +174,93 @@ async function snapshotExcludeArgs(
   return args;
 }
 
+/** What a snapshot cost, filled in as it goes: `<step>_ms` and what its index started from. */
+export type SnapshotTimer = Record<string, string | number>;
+
+/** Run one step of a snapshot and note how long it took, also when it fails. */
+async function timed<T>(timer: SnapshotTimer, step: string, run: () => Promise<T>): Promise<T> {
+  const start = performance.now();
+  try {
+    return await run();
+  } finally {
+    timer[`${step}_ms`] = Math.round(performance.now() - start);
+  }
+}
+
+/** What a snapshot's temporary index started from. */
+type SnapshotIndexSeed = 'copy' | 'head' | 'empty';
+
+/**
+ * Start the temporary index as a copy of the checkout's real one. The index
+ * holds each file's size and times beside its hash, so `git add -A` then reads
+ * only the files that changed; an index made from HEAD has no such data and
+ * makes git read the whole repository again. Without a real index (a new
+ * repository) it starts from HEAD, or empty when there is no commit.
+ */
+async function seedSnapshotIndex(
+  cwd: string,
+  alternateIndex: string,
+  alternateEnv: Record<string, string>,
+): Promise<SnapshotIndexSeed> {
+  // `--git-path` answers for a linked worktree too, relative to `cwd`.
+  const realIndex = resolve(cwd, await snapshotGit(['rev-parse', '--git-path', 'index'], cwd));
+  if (await copyIndex(realIndex, alternateIndex)) return 'copy';
+  const options = { cwd, env: alternateEnv, reject: false };
+  const fromHead = await gitRead(['read-tree', 'HEAD'], options);
+  if (fromHead.exitCode === 0) return 'head';
+  await snapshotGit(['read-tree', '--empty'], cwd, alternateEnv);
+  return 'empty';
+}
+
+/**
+ * Copy an index with its modification time, or answer false when there is
+ * none. Git compares that time with each entry's to notice a file changed
+ * right after the index was written ("racy git"): a copy dated now would hide
+ * such a change. The time is read before the copy and cut to the second, so it
+ * can only be too old, which costs git a second look at a few files.
+ */
+async function copyIndex(from: string, to: string): Promise<boolean> {
+  try {
+    const seconds = Math.floor((await stat(from)).mtimeMs / 1000);
+    await copyFile(from, to);
+    await utimes(to, seconds, seconds);
+    return true;
+  } catch (err) {
+    if (err instanceof Error && 'code' in err && err.code === 'ENOENT') return false;
+    throw err;
+  }
+}
+
+/**
+ * Clear the flags that make git ignore a file's changes, in the temporary
+ * index only. A file marked `assume-unchanged`, or `skip-worktree` while it is
+ * on disk, may hold edits: left as marked, the snapshot would hold the
+ * committed version and a rewind would write it over them. A `skip-worktree`
+ * file that is not on disk (a sparse checkout) keeps its flag, or it would
+ * count as deleted.
+ */
+async function trackHiddenFiles(cwd: string, env: Record<string, string>): Promise<void> {
+  // `-v` tags: `S` is skip-worktree, a lower-case letter is assume-unchanged.
+  const listed = await snapshotGit(['ls-files', '-v', '-z', '--full-name', '--', ':/'], cwd, env);
+  const hidden = listed.split('\0').filter((line) => /^[a-zS] /.test(line));
+  if (hidden.length === 0) return;
+
+  const root = await worktreeRoot(cwd);
+  const assumed = hidden.filter((line) => /^[a-z]/.test(line)).map((line) => line.slice(2));
+  const skipped: string[] = [];
+  for (const line of hidden.filter((entry) => /^s/i.test(entry))) {
+    const path = line.slice(2);
+    if (await lstat(join(root, path)).catch(() => null)) skipped.push(path);
+  }
+  for (const [flag, paths] of [
+    ['--no-assume-unchanged', assumed],
+    ['--no-skip-worktree', skipped],
+  ] as const) {
+    if (paths.length === 0) continue;
+    await snapshotGit(['update-index', flag, '-z', '--stdin'], root, env, `${paths.join('\0')}\0`);
+  }
+}
+
 /**
  * Write the Git-visible state of `cwd` as two trees, without changing the
  * working tree or the real index. Untracked files matching
@@ -161,8 +269,11 @@ async function snapshotExcludeArgs(
  * checkpoints and undo snapshots (`git-undo.ts`). Throws when `cwd` is not a
  * git worktree.
  */
-export async function snapshotWorktreeTrees(cwd: string): Promise<WorktreeSnapshotTrees> {
-  const repoCheck = await gitWrite(['rev-parse', '--is-inside-work-tree'], { cwd, reject: false });
+export async function snapshotWorktreeTrees(
+  cwd: string,
+  timer: SnapshotTimer = {},
+): Promise<WorktreeSnapshotTrees> {
+  const repoCheck = await gitRead(['rev-parse', '--is-inside-work-tree'], { cwd, reject: false });
   if (repoCheck.exitCode !== 0 || repoCheck.stdout.trim() !== 'true') {
     throw new Error('Rewind requires a Git worktree');
   }
@@ -174,18 +285,26 @@ export async function snapshotWorktreeTrees(cwd: string): Promise<WorktreeSnapsh
     // Build a temporary index from the working tree. This captures staged,
     // unstaged, deleted, and untracked (but intentionally not ignored or
     // excluded) files without mutating the user's real index.
-    const fromHead = await gitWrite(['read-tree', 'HEAD'], {
-      cwd,
-      env: alternateEnv,
-      reject: false,
-    });
-    if (fromHead.exitCode !== 0) {
-      await runGit(['read-tree', '--empty'], cwd, alternateEnv);
+    timer.index_seed = await timed(timer, 'index', () =>
+      seedSnapshotIndex(cwd, alternateIndex, alternateEnv),
+    );
+    // Before the working tree goes in: until then the copy is the real index,
+    // which is never locked nor rewritten this way.
+    const indexTree = await timed(timer, 'index_tree', () =>
+      snapshotGit(['write-tree'], cwd, timer.index_seed === 'copy' ? alternateEnv : undefined),
+    );
+    if (timer.index_seed === 'copy') {
+      await timed(timer, 'flags', () => trackHiddenFiles(cwd, alternateEnv));
     }
-    const excludeArgs = await snapshotExcludeArgs(cwd, tempDir, alternateEnv);
-    await runGit([...excludeArgs, 'add', '-A', '--', '.'], cwd, alternateEnv);
-    const worktreeTree = await runGit(['write-tree'], cwd, alternateEnv);
-    const indexTree = await runGit(['write-tree'], cwd);
+    const excludeArgs = await timed(timer, 'excludes', () =>
+      snapshotExcludeArgs(cwd, tempDir, alternateEnv),
+    );
+    await timed(timer, 'add', () =>
+      snapshotGit([...excludeArgs, 'add', '-A', '--', '.'], cwd, alternateEnv),
+    );
+    const worktreeTree = await timed(timer, 'worktree_tree', () =>
+      snapshotGit(['write-tree'], cwd, alternateEnv),
+    );
     return { worktreeTree, indexTree };
   } finally {
     await rm(tempDir, { recursive: true, force: true });
@@ -249,15 +368,33 @@ export async function captureGitCheckpoint(params: {
   cwd: string;
 }): Promise<void> {
   const { threadId, messageId, cwd } = params;
-  const { worktreeTree, indexTree } = await snapshotWorktreeTrees(cwd);
-  const commit = await runGit(
-    ['commit-tree', worktreeTree, '-m', `funny checkpoint ${threadId} ${messageId}`],
-    cwd,
-    SNAPSHOT_IDENTITY,
-  );
-  await runGit(['update-ref', checkpointRef(threadId, messageId, 'worktree'), commit], cwd);
-  await runGit(['update-ref', checkpointRef(threadId, messageId, 'index'), indexTree], cwd);
-  await pruneGitCheckpoints(cwd).catch(() => 0);
+  const span = startSpan('git.checkpoint', { attributes: { threadId } });
+  const timer: SnapshotTimer = {};
+  try {
+    const { worktreeTree, indexTree } = await snapshotWorktreeTrees(cwd, timer);
+    await timed(timer, 'refs', async () => {
+      const commit = await snapshotGit(
+        ['commit-tree', worktreeTree, '-m', `funny checkpoint ${threadId} ${messageId}`],
+        cwd,
+        SNAPSHOT_IDENTITY,
+      );
+      await snapshotGit(
+        ['update-ref', checkpointRef(threadId, messageId, 'worktree'), commit],
+        cwd,
+      );
+      await snapshotGit(
+        ['update-ref', checkpointRef(threadId, messageId, 'index'), indexTree],
+        cwd,
+      );
+    });
+    timer.pruned = await timed(timer, 'prune', () => pruneGitCheckpoints(cwd).catch(() => 0));
+    Object.assign(span.attributes, timer);
+    span.end('ok');
+  } catch (err) {
+    Object.assign(span.attributes, timer);
+    span.end('error', errorMessage(err));
+    throw err;
+  }
 }
 
 /**
@@ -295,7 +432,7 @@ export async function pruneDatedRefs(params: {
   siblingOf: (name: string) => string | null;
 }): Promise<number> {
   const { cwd, prefix, siblingOf } = params;
-  const listed = await runGit(
+  const listed = await snapshotGit(
     ['for-each-ref', prefix, '--format=%(refname) %(objecttype) %(committerdate:unix)'],
     cwd,
   );
@@ -305,8 +442,8 @@ export async function pruneDatedRefs(params: {
     const [name, type, date] = line.split(' ');
     const sibling = name ? siblingOf(name) : null;
     if (!name || !sibling || type !== 'commit' || Number(date) >= cutoff) continue;
-    await runGit(['update-ref', '-d', name], cwd);
-    await gitWrite(['update-ref', '-d', sibling], { cwd, reject: false });
+    await snapshotGit(['update-ref', '-d', name], cwd);
+    await gitRead(['update-ref', '-d', sibling], { cwd, reject: false });
     removed++;
   }
   return removed;

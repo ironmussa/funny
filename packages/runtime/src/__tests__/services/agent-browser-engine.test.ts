@@ -144,8 +144,9 @@ function engine(): AgentBrowserEngine {
       const w = { url, dir, canceled: [] as string[], detached: false };
       watchers.push(w);
       return okAsync({
-        cancel: async (guid: string) => {
+        cancel: (guid: string) => {
           w.canceled.push(guid);
+          return okAsync(undefined);
         },
         detach: async () => {
           w.detached = true;

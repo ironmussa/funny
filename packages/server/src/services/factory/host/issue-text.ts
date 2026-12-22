@@ -15,7 +15,7 @@
  * so a long thread of comments stays a small file.
  */
 
-import type { FactoryIssueText } from './issue-tracker.js';
+import type { FactoryIssueText, IssueAuthorRole } from './issue-tracker.js';
 
 const MAX_BODY = 12_000;
 const MAX_COMMENT = 3_000;
@@ -27,18 +27,24 @@ const cut = (text: string, max: number) =>
 /** The role input that carries the issue's text. */
 const ISSUE_INPUT = 'issue.md';
 
+/** Who wrote a text, as the agent should weigh it: anyone can comment on an issue. */
+function byline(author: string, role: IssueAuthorRole | undefined): string {
+  return role === 'other' ? `${author} (no write access to the repository)` : author;
+}
+
 /** The issue as the Markdown file the agent reads. */
 export function issueMarkdown(issueNumber: number, issue: FactoryIssueText): string {
   const comments = issue.comments.slice(-MAX_COMMENTS);
   const skipped = issue.comments.length - comments.length;
   return [
     `# Issue #${issueNumber}: ${issue.title}`,
+    ...(issue.author ? ['', `Opened by ${byline(issue.author.login, issue.author.role)}`] : []),
     '',
     cut(issue.body.trim() || '(no description)', MAX_BODY),
     ...(skipped > 0 ? ['', `_${skipped} older comments not shown._`] : []),
     ...comments.flatMap((comment) => [
       '',
-      `## Comment by ${comment.author}`,
+      `## Comment by ${byline(comment.author, comment.role)}`,
       '',
       cut(comment.body.trim(), MAX_COMMENT),
     ]),

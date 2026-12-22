@@ -25,7 +25,7 @@ interface ToolPathFields {
 }
 
 /** A tool call's input: any non-null object, read only for the fields below. */
-export function isToolInput(value: unknown): value is ToolPathFields {
+function isToolInput(value: unknown): value is ToolPathFields {
   return typeof value === 'object' && value !== null;
 }
 
@@ -66,6 +66,20 @@ export function touchesSensitivePath(
   return pathTargets(toolName, toolInput).some((target) =>
     SENSITIVE_PATH_PATTERNS.some((rx) => rx.test(target)),
   );
+}
+
+/** A tool's input as the saved rules match it: Bash's command, else the input as JSON. */
+export function ruleInputOf(
+  toolName: string,
+  input: ToolPathFields | null | undefined,
+): string | undefined {
+  if (!input) return undefined;
+  if (toolName === 'Bash' && isString(input.command)) return input.command;
+  try {
+    return JSON.stringify(input);
+  } catch {
+    return undefined;
+  }
 }
 
 export function isSessionIdle(msg: any): boolean {

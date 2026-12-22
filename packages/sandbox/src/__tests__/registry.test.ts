@@ -1,6 +1,7 @@
 import { describe, expect, test } from 'bun:test';
 
 import { fitsEnvLimits, isRetryableSandboxError, resolveSandboxSize } from '../contract.js';
+import { productionSandboxProviders } from '../provider-catalog.js';
 import { fakeSandboxProviderEntry } from '../providers/fake/fake-provider.js';
 import { createSandboxProviderRegistry } from '../registry.js';
 import { expectOk } from '../testing/provider-contract.js';
@@ -36,6 +37,25 @@ describe('sandbox provider registry', () => {
       config: { unexpected: true },
     });
     expect(result.isErr() && result.error.kind).toBe('invalid-config');
+  });
+
+  test('no provider lets a connection choose the address the server calls', () => {
+    const registry = expectOk(productionSandboxProviders());
+    for (const { id } of registry.list()) {
+      expect(registry.instantiate({ providerId: id, credential: 'key', config: {} }).isOk()).toBe(
+        true,
+      );
+      const result = registry.instantiate({
+        providerId: id,
+        credential: 'key',
+        config: { apiBaseUrl: 'http://169.254.169.254/latest' },
+      });
+      // A connection saved before that says what to do.
+      expect(result.isErr() && 'message' in result.error && result.error.message).toContain(
+        'Remove the connection and add it again',
+      );
+      expect(result.isErr() && result.error.kind).toBe('invalid-config');
+    }
   });
 
   test('instantiates a working provider', async () => {

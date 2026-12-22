@@ -9,6 +9,11 @@ import { threadActivityTime } from './order';
 
 export type ThreadsByStage = Record<ThreadStage, Thread[]>;
 
+/** The kanban column a thread is in. */
+export function boardStageOf(thread: Thread): ThreadStage {
+  return thread.archived ? 'archived' : thread.stage || 'backlog';
+}
+
 /**
  * Kanban columns: archived threads go to `archived` whatever their stage,
  * the rest by `stage || 'backlog'`. Each column is pinned first, then most
@@ -24,8 +29,7 @@ export function groupThreadsByStage(threads: readonly Thread[]): ThreadsByStage 
     archived: [],
   };
   for (const thread of threads) {
-    const stage: ThreadStage = thread.archived ? 'archived' : thread.stage || 'backlog';
-    columns[stage]?.push(thread);
+    columns[boardStageOf(thread)]?.push(thread);
   }
   // Same order as `compareThreadsForList`, with each row's activity time
   // computed once instead of re-parsing dates on every comparison.
@@ -49,14 +53,17 @@ export function groupThreadsByStage(threads: readonly Thread[]): ThreadsByStage 
  * project list plus scratch. Shared-with-me threads are not part of it.
  * With `includeSearch`, the search results follow (they may belong to another
  * project: `useLoadedThreads` keeps only the filtered project's rows).
+ * `extraIds` (the pages a kanban column loaded) come last.
  */
 export function boardThreadIds(
   members: Partial<Record<string, string[]>>,
   projectFilter: string | null | undefined,
   includeSearch = false,
+  extraIds: readonly string[] = [],
 ): string[] {
   const searchIds = includeSearch ? (members.search ?? []) : [];
-  if (projectFilter && searchIds.length === 0) return members[`project:${projectFilter}`] ?? [];
+  if (projectFilter && searchIds.length === 0 && extraIds.length === 0)
+    return members[`project:${projectFilter}`] ?? [];
   const ids: string[] = [];
   const seen = new Set<string>();
   const add = (sourceIds: readonly string[]) => {
@@ -74,6 +81,7 @@ export function boardThreadIds(
     }
   }
   add(searchIds);
+  add(extraIds);
   return ids;
 }
 

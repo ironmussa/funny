@@ -11,13 +11,13 @@ import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 
 import { interpolate } from '@funny/pipelines/templates';
+import { TOOL_LIST_PROVIDERS } from '@funny/shared/tool-policy';
 import { parseWorkflowYaml } from '@funny/workflows';
 import { ok } from 'neverthrow';
 
 import { flowInputsOf } from '../../../services/factory/engine/factory-flow-runs.js';
 import {
   requiredFlowInputs,
-  TOOL_POLICY_PROVIDERS,
   validateFlowForIssuelessRun,
 } from '../../../services/factory/flow/factory-flow-validation.js';
 import {
@@ -215,7 +215,7 @@ describe("today's built-in flows", () => {
   });
 });
 
-describe('the tool-policy providers', () => {
+describe('the tool-list providers', () => {
   // A provider on the list must keep applying the deny-list in its agent
   // process; if it stops, a flow's restriction would be dropped without a word.
   const processes: Record<string, string> = {
@@ -223,9 +223,9 @@ describe('the tool-policy providers', () => {
     pi: 'packages/core/src/agents/pi-sdk.ts',
   };
 
-  test.each([...TOOL_POLICY_PROVIDERS])('%s reads disallowedTools', (provider) => {
+  test.each([...TOOL_LIST_PROVIDERS])('%s reads disallowedTools', (provider) => {
     const file = processes[provider];
-    if (!file) throw new Error(`no agent process listed for tool-policy provider ${provider}`);
+    if (!file) throw new Error(`no agent process listed for tool-list provider ${provider}`);
     const source = readFileSync(join(import.meta.dir, '../../../../../..', file), 'utf8');
     expect(source).toContain('disallowedTools');
   });

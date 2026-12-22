@@ -62,6 +62,18 @@ describe('RunnerGrpcSessionRegistry', () => {
     expect(registry.revoke('runner-1')).toBe(false);
   });
 
+  test('a suspended runner loses its session and may connect again later', () => {
+    const invalidations: string[] = [];
+    const registry = new RunnerGrpcSessionRegistry({ heartbeatTimeoutMs: 10_000 });
+    const epoch = registry.activate('runner-1', connection(invalidations), 'alice');
+
+    expect(registry.suspend('runner-1')).toBe(true);
+    expect(registry.isActive('runner-1', epoch)).toBe(false);
+    expect(invalidations).toEqual(['account-suspended']);
+    expect(registry.isRevoked('runner-1')).toBe(false);
+    registry.closeAll();
+  });
+
   test('rejects heartbeats from superseded epochs', () => {
     const registry = new RunnerGrpcSessionRegistry({ heartbeatTimeoutMs: 10_000 });
     const firstEpoch = registry.activate('runner-1', connection([]));

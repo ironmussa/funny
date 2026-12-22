@@ -14,6 +14,7 @@ import type { FunnyPortGroup, FunnyProjectConfig } from '@funny/shared';
 import { internal, type DomainError } from '@funny/shared/errors';
 import { ResultAsync } from 'neverthrow';
 
+import { resolveInCheckout } from '../git/checkout-path.js';
 import { executeShell, executeSync } from '../git/process.js';
 import { getWorktreeBasePaths } from '../git/worktree.js';
 import { commandQueues, ordinal, type CommandQueues, type QueueRelease } from './command-queues.js';
@@ -116,7 +117,9 @@ export function setupWorktree(
       if (!config) return result;
 
       // 1. Port allocation + .env copy
-      result.ports = await writeEnvFiles(projectPath, worktreePath, config, onProgress, options);
+      const env = await writeEnvFiles(projectPath, worktreePath, config, onProgress, options);
+      result.ports = env.ports;
+      result.postCreateErrors.push(...env.errors);
 
       // 2. Post-create commands (best-effort — failures are collected, not fatal)
       await runPostCreate(projectPath, worktreePath, config, result, onProgress, options);
@@ -124,6 +127,12 @@ export function setupWorktree(
     })(),
     (err) => internal(`Worktree setup failed: ${err}`),
   );
+}
+
+interface WrittenEnvFiles {
+  ports: SetupWorktreeResult['ports'];
+  /** The files that were not written, and why. */
+  errors: string[];
 }
 
 /**
@@ -136,19 +145,18 @@ async function writeEnvFiles(
   config: FunnyProjectConfig,
   onProgress: SetupProgressFn | undefined,
   options: SetupWorktreeOptions,
-): Promise<SetupWorktreeResult['ports']> {
+): Promise<WrittenEnvFiles> {
   const { portGroups = [], envFiles = [] } = config;
-  if (envFiles.length === 0) return [];
+  if (envFiles.length === 0) return { ports: [], errors: [] };
   if (portGroups.length === 0) {
-    copyEnvFiles(projectPath, worktreePath, envFiles);
-    return [];
+    return { ports: [], errors: copyEnvFiles(projectPath, worktreePath, envFiles) };
   }
   onProgress?.('ports', 'Allocating ports', 'running');
-  const ports = await onePortStepAtATime(() =>
+  const written = await onePortStepAtATime(() =>
     allocateAndWritePorts(projectPath, worktreePath, portGroups, envFiles, options.isPortAvailable),
   );
   onProgress?.('ports', 'Allocating ports', 'completed');
-  return ports;
+  return written;
 }
 
 /**
@@ -189,15 +197,19 @@ function onePortStepAtATime<T>(step: () => Promise<T>): Promise<T> {
   return run;
 }
 
+const envFileError = (relPath: string, error: DomainError) =>
+  `${relPath} was not written: ${error.message}`;
+
 async function allocateAndWritePorts(
   projectPath: string,
   worktreePath: string,
   portGroups: FunnyPortGroup[],
   envFiles: string[],
   isAvailable?: (port: number) => Promise<boolean>,
-) {
+): Promise<WrittenEnvFiles> {
   const exclude = await collectSiblingPorts(projectPath, worktreePath, envFiles);
   const ports = await allocatePorts(portGroups, exclude, isAvailable);
+  const errors: string[] = [];
   for (const relPath of envFiles) {
     const relevantVars = detectRelevantVars(projectPath, relPath, ports);
     const filtered = ports
@@ -208,34 +220,43 @@ async function allocateAndWritePorts(
       .filter((a) => a.envVars.length > 0);
 
     if (filtered.length > 0) {
-      copyAndOverrideEnv(projectPath, worktreePath, relPath, filtered);
+      const written = copyAndOverrideEnv(projectPath, worktreePath, relPath, filtered);
+      if (written.isErr()) errors.push(envFileError(relPath, written.error));
     } else {
       // A file with none of the port variables is still the worktree's .env.
-      copyEnvFiles(projectPath, worktreePath, [relPath]);
+      errors.push(...copyEnvFiles(projectPath, worktreePath, [relPath]));
     }
   }
-  return ports;
+  return { ports, errors };
 }
 
 /**
  * Copies `envFiles` from the main checkout as they are, for the files no port
  * is written to. A file the worktree already has (tracked, or kept from an
  * earlier setup of a reused worktree) is left alone, and so is a path that
- * leaves the checkout. Best-effort: one unreadable file does not stop setup.
+ * leaves the checkout, also through a link the branch tracks. Best-effort: one
+ * unreadable file does not stop setup. Returns why a file was refused.
  */
-function copyEnvFiles(projectPath: string, worktreePath: string, envFiles: string[]): void {
+function copyEnvFiles(projectPath: string, worktreePath: string, envFiles: string[]): string[] {
+  const errors: string[] = [];
   for (const relPath of envFiles) {
     if (isAbsolute(relPath) || relPath.split(/[\\/]/).includes('..')) continue;
     const source = resolve(projectPath, relPath);
     const target = resolve(worktreePath, relPath);
     if (!existsSync(source) || existsSync(target)) continue;
+    const inCheckout = resolveInCheckout(worktreePath, relPath);
+    if (inCheckout.isErr()) {
+      errors.push(envFileError(relPath, inCheckout.error));
+      continue;
+    }
     try {
-      mkdirSync(dirname(target), { recursive: true });
-      copyFileSync(source, target);
+      mkdirSync(dirname(inCheckout.value), { recursive: true });
+      copyFileSync(source, inCheckout.value);
     } catch {
       // Best-effort, like the rest of the .env step.
     }
   }
+  return errors;
 }
 
 async function runPostCreate(
@@ -346,6 +367,8 @@ export function syncClaudeProjectAssets(projectPath: string, worktreePath: strin
     tracked ??= trackedAssetPaths(worktreePath);
     const branchTracks = tracked;
 
+    // The branch may track `.claude` as a link to a folder outside the worktree.
+    if (resolveInCheckout(worktreePath, relPath).isErr()) continue;
     const destination = resolve(worktreePath, relPath);
     mkdirSync(dirname(destination), { recursive: true });
     cpSync(source, destination, {

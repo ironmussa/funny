@@ -8,24 +8,17 @@
  * - gitRemote()  — authenticated remote commands (push, pull, fetch)
  */
 
-import { mkdtempSync, writeFileSync, rmSync, realpathSync } from 'fs';
-import { tmpdir } from 'os';
-import { dirname, join, resolve } from 'path';
+import { realpathSync } from 'fs';
+import { resolve } from 'path';
 
 import type { DomainError } from '@funny/shared/errors';
 import { processError, internal } from '@funny/shared/errors';
 import { ResultAsync } from 'neverthrow';
 
 import { toDomainError } from './errors.js';
+import { githubAuthEnv } from './github-auth-env.js';
 import { validatePath, validatePathSync } from './path-validation.js';
-import {
-  gitNetwork,
-  gitRead,
-  gitWrite,
-  executeSync,
-  ProcessExecutionError,
-  type EnvOverrides,
-} from './process.js';
+import { gitNetwork, gitRead, gitWrite, executeSync, ProcessExecutionError } from './process.js';
 
 /** Per-user git identity for multi-user mode. */
 export interface GitIdentityOptions {
@@ -125,8 +118,12 @@ export async function isGitRepoRoot(path: string): Promise<boolean> {
 
 /**
  * Run a git command that requires remote access (push, pull, fetch).
- * Sets up GIT_ASKPASS for HTTPS token auth and GIT_TERMINAL_PROMPT=0
- * so git fails fast instead of hanging when no credentials are available.
+ *
+ * With a token, git sends it as an Authorization header to
+ * https://github.com/ only (`GITHUB_HTTPS`): the repository decides which hosts
+ * git contacts (`origin`, a push URL, a submodule), so an unscoped header or an
+ * askpass script would hand the token to any of them. Prompts are off, so git
+ * fails fast instead of hanging when no credentials are available.
  */
 export function gitRemote(
   args: string[],
@@ -134,49 +131,13 @@ export function gitRemote(
   identity?: GitIdentityOptions,
   timeout = 120_000,
 ): ResultAsync<string, DomainError> {
-  const env: EnvOverrides = {
-    GIT_TERMINAL_PROMPT: '0',
-  };
+  const env = githubAuthEnv(identity?.githubToken);
+  if (identity?.githubToken) env.GH_TOKEN = identity.githubToken;
 
-  let askpassPath: string | undefined;
-
-  if (identity?.githubToken) {
-    env.GH_TOKEN = identity.githubToken;
-
-    // Create a temporary GIT_ASKPASS script that returns the token for
-    // both Username and Password prompts. GitHub accepts the PAT as
-    // either the username (with any/empty password) or via the
-    // x-access-token convention. By always echoing the token we cover
-    // the "Username for ..." prompt that git issues first.
-    // Create askpass script in a private temporary directory atomically
-    const askpassDir = mkdtempSync(join(tmpdir(), 'funny-askpass-'));
-    askpassPath = join(askpassDir, 'askpass.sh');
-    const safeToken = identity.githubToken.replace(/'/g, "'\\''");
-    writeFileSync(askpassPath, `#!/bin/sh\necho '${safeToken}'\n`, { mode: 0o500 });
-    env.GIT_ASKPASS = askpassPath;
-
-    // Also set the Authorization header directly — this is the most
-    // reliable method for GitHub HTTPS and avoids the Username/Password
-    // prompt dance entirely.
-    env.GIT_CONFIG_COUNT = '1';
-    env.GIT_CONFIG_KEY_0 = 'http.extraHeader';
-    env.GIT_CONFIG_VALUE_0 = `Authorization: Basic ${Buffer.from(`x-access-token:${identity.githubToken}`).toString('base64')}`;
-  }
-
-  return ResultAsync.fromPromise(
-    gitNetwork(args, { cwd, env, timeout }).finally(() => {
-      if (askpassPath) {
-        try {
-          // Remove the entire private askpass directory
-          rmSync(dirname(askpassPath), { recursive: true, force: true });
-        } catch {}
-      }
-    }),
-    (error) => {
-      if (error instanceof ProcessExecutionError) {
-        return processError(error.message, error.exitCode, error.stderr);
-      }
-      return internal(String(error));
-    },
-  ).map((result) => result.stdout.trim());
+  return ResultAsync.fromPromise(gitNetwork(args, { cwd, env, timeout }), (error) => {
+    if (error instanceof ProcessExecutionError) {
+      return processError(error.message, error.exitCode, error.stderr);
+    }
+    return internal(String(error));
+  }).map((result) => result.stdout.trim());
 }

@@ -124,6 +124,33 @@ describe('AgentMessageHandler — tool call round trips', () => {
     });
   });
 
+  test('a confirmEdit tool call alone shows no card: the provider names the request it waits on', async () => {
+    const { state, tm, handler, emitted } = setup();
+    tm.getThread.mockResolvedValue(
+      buildThreadRecord({
+        ...{ id: THREAD_ID, userId: 'user-1', projectId: 'p1', status: 'running' },
+        permissionMode: 'confirmEdit',
+      }),
+    );
+    await handler.handle(THREAD_ID, toolUse('cli-1', 'tu-1', 'Bash', { command: 'git status' }));
+    expect(state.pendingPermissionRequest.has(THREAD_ID)).toBe(false);
+    expect(emitted.some((event) => event.type === 'agent:status')).toBe(false);
+
+    await handler.handle(THREAD_ID, {
+      ...{ type: 'permission_request', requestId: 'req-1', toolCallId: 'tu-1' },
+      ...{ toolName: 'Bash', toolInput: 'git status', canAlwaysAllow: true, canDeny: true },
+      transport: 'codex-acp',
+    });
+    expect(emitted.at(-1)).toMatchObject({
+      type: 'agent:status',
+      data: {
+        status: 'waiting',
+        waitingReason: 'permission',
+        pendingPermissionRequest: { requestId: 'req-1', toolName: 'Bash', toolInput: 'git status' },
+      },
+    });
+  });
+
   describe('changed-files summary at turn end', () => {
     function withThread(pages: any[]) {
       const ctx = setup();

@@ -25,9 +25,9 @@ import {
   changedFilesBetween,
   copyFilesFromCommit,
   createTempWorktree,
+  evidenceGit,
   execute,
   gitNetwork,
-  gitRead,
   mergeBase,
   removeTempWorktree,
   SHELL,
@@ -462,7 +462,7 @@ async function fetchCommits(projectPath: string, request: ProofRequest): Promise
   });
   // A head named by the server (the pull request's, pushed from elsewhere) may
   // not be here yet: fetch that commit (GitHub serves reachable SHAs).
-  const present = await gitRead(['cat-file', '-e', `${request.headSha}^{commit}`], {
+  const present = await evidenceGit.read(['cat-file', '-e', `${request.headSha}^{commit}`], {
     cwd: projectPath,
     reject: false,
   });

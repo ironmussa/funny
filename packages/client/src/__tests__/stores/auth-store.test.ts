@@ -39,7 +39,7 @@ const mockDropPush = (() => vi.fn())();
 mock.module('@/lib/web-push', () => ({ dropWebPushSubscription: mockDropPush }));
 
 const { setActiveOrgSlug } = await import('@/lib/url-state');
-const { useAuthStore } = await import('@/stores/auth-store');
+const { onAccountSwitched, useAuthStore } = await import('@/stores/auth-store');
 
 describe('auth-store', () => {
   beforeEach(() => {
@@ -192,6 +192,56 @@ describe('auth-store', () => {
       isAuthenticated: true,
       isLoading: false,
       user: expect.objectContaining({ id: 'u1' }),
+    });
+  });
+
+  describe('another account signs in on a browser that still holds state', () => {
+    const session = (id: string) => ({
+      data: { user: { id, username: id, name: id, role: 'user' }, session: {} },
+    });
+    const visit = async (id: string | null, how: 'initialize' | 'login') => {
+      mockAuth.getSession.mockResolvedValue(id ? session(id) : { data: null });
+      mockAuth.signIn.mockResolvedValue({});
+      const store = useAuthStore.getState();
+      await (how === 'login' ? store.login('name', 'pw') : store.initialize());
+      await advanceTimersByTimeAsync(0);
+    };
+    beforeEach(async () => {
+      vi.useFakeTimers();
+      await visit('alice', 'login');
+      localStorage.setItem('funny_last_route', '/projects/p1/threads/t1');
+      // Her session ended elsewhere: the page loads with none.
+      await visit(null, 'initialize');
+      expect(useAuthStore.getState().isAuthenticated).toBe(false);
+    });
+    afterEach(() => vi.useRealTimers());
+
+    for (const how of ['login', 'initialize'] as const) {
+      test(`${how}: the state is removed and the page reloads before the app starts`, async () => {
+        const seen: Array<string | null> = [];
+        const off = onAccountSwitched(() => seen.push(localStorage.getItem('funny_last_route')));
+        await visit('bob', how);
+        off();
+
+        // The sync stopped while the state was still there: it uploads no removal.
+        expect(seen).toEqual(['/projects/p1/threads/t1']);
+        expect(localStorage.getItem('funny_last_route')).toBeNull();
+        expect(mockDropPush).toHaveBeenCalledTimes(1);
+        expect(mockReload).toHaveBeenCalledTimes(1);
+        expect(useAuthStore.getState().isAuthenticated).toBe(false);
+
+        // After the reload the state is bob's: no second one.
+        await visit('bob', 'initialize');
+        expect(mockReload).toHaveBeenCalledTimes(1);
+        expect(useAuthStore.getState().user?.id).toBe('bob');
+      });
+    }
+
+    test('the same account keeps its state', async () => {
+      await visit('alice', 'login');
+      expect(localStorage.getItem('funny_last_route')).toBe('/projects/p1/threads/t1');
+      expect(mockReload).not.toHaveBeenCalled();
+      expect(useAuthStore.getState().user?.id).toBe('alice');
     });
   });
 

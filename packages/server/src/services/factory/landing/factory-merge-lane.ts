@@ -29,6 +29,7 @@ import type { ActionResult } from '@funny/workflows/compiler';
 
 import type { FactoryPullRequestRef, FactoryPullRequests } from '../host/index.js';
 import type { BaseChanges, PullRequestFiles } from '../host/index.js';
+import { cleanMergeCheck } from './factory-clean-merge.js';
 
 /** What a run through the host's merge queue ends with on a host that has none. */
 const NO_HOST_QUEUE = 'The code host has no merge queue.';
@@ -45,7 +46,10 @@ const LOCKFILE =
 const MIGRATION = /(^|\/)migrations?\/|(^|\/)migrate\.[cm]?[jt]s$/;
 
 export type UpToDate =
-  /** The head is up to date with its base. `carried`: each update-branch step that kept its review. */
+  /**
+   * The head is up to date with its base. `carried`: each update-branch step
+   * that kept its review (a clean merge, checked on the host).
+   */
   | { kind: 'current'; sha: string; carried: Array<{ from: string; to: string }> }
   /** Code stands in the way: the implementing agent gets `feedback`. */
   | { kind: 'sent-back'; why: 'conflict' | 'checks'; feedback: string }
@@ -92,6 +96,7 @@ export interface MergeLaneDeps {
     | 'baseChanges'
     | 'changedFiles'
     | 'queue'
+    | 'integrationFor'
   >;
   pullRequest(): FactoryPullRequestRef | null;
   /** The run's branch (named in the feedback). */
@@ -190,24 +195,35 @@ export function createMergeLane(deps: MergeLaneDeps) {
   }
 
   /**
-   * Whether `updated` is exactly a merge of `from` with a commit of the base:
-   * two parents, one of them `from`, the other with nothing the base lacks.
+   * The base's commit `updated` merges into `from`: it has two parents, one of
+   * them `from`, the other with nothing the base lacks. Null for any other
+   * commit. It says nothing of the files `updated` holds (`isBaseMerge`).
    */
-  async function isBaseMerge(
+  async function mergedBaseOf(
     pr: FactoryPullRequestRef,
     baseRef: string,
     from: string,
     updated: string,
-  ): Promise<boolean> {
+  ): Promise<string | null> {
     const parents = await deps.prs.commitParents(pr, updated);
     if (parents.isErr() || parents.value.length !== 2 || !parents.value.includes(from)) {
-      return false;
+      return null;
     }
     const other = parents.value.find((parent) => parent !== from);
-    if (!other) return false;
+    if (!other) return null;
     const distance = await deps.prs.baseDistance(pr, baseRef, other);
-    return distance.isOk() && distance.value.aheadBy === 0;
+    return distance.isOk() && distance.value.aheadBy === 0 ? other : null;
   }
+
+  const baseMerges = cleanMergeCheck(deps.prs.integrationFor);
+
+  /**
+   * Whether `updated` is `from` with only the base's commit `base` merged in
+   * and nothing else changed. A host that cannot say is a no: the commit then
+   * needs its own review, proof and approval, and `uncheckedMerge` says why.
+   */
+  const isBaseMerge = (pr: FactoryPullRequestRef, from: string, base: string, updated: string) =>
+    baseMerges.isClean(pr, { repo: pr.repo, from, base, merged: updated });
 
   async function conflict(
     pr: FactoryPullRequestRef,
@@ -235,7 +251,7 @@ export function createMergeLane(deps: MergeLaneDeps) {
     pr: FactoryPullRequestRef,
     baseRef: string,
     sha: string,
-  ): Promise<{ updated: string } | { retry: true } | UpToDate> {
+  ): Promise<{ updated: string; clean: boolean } | { retry: true } | UpToDate> {
     const asked = await deps.prs.updateBranch(pr, sha, deps.signal);
     if (asked.isErr()) return { kind: 'failed', error: asked.error.message };
     if (asked.value.kind === 'conflict') return conflict(pr, baseRef, sha);
@@ -254,13 +270,14 @@ export function createMergeLane(deps: MergeLaneDeps) {
         error: `GitHub accepted bringing the branch up to date with ${baseRef}, but its merge commit never appeared.`,
       };
     }
-    if (!(await isBaseMerge(pr, baseRef, sha, updated))) {
+    const base = await mergedBaseOf(pr, baseRef, sha, updated);
+    if (!base) {
       return {
         kind: 'failed',
         error: `The branch changed while it was being brought up to date: its head ${updated} is not a merge of ${sha} with ${baseRef}.`,
       };
     }
-    return { updated };
+    return { updated, clean: await isBaseMerge(pr, sha, base, updated) };
   }
 
   /**
@@ -336,7 +353,8 @@ export function createMergeLane(deps: MergeLaneDeps) {
     const step = await mergeBaseIn(pr, baseRef, sha);
     if ('kind' in step) return step;
     if ('retry' in step) return 'again';
-    carried.push({ from: sha, to: step.updated });
+    // Any other merge needs its own review: the merge gate asks for it.
+    if (step.clean) carried.push({ from: sha, to: step.updated });
     if (!awaitChecks) return 'again';
     // The checks that were green ran on the old base: wait for them on the new head.
     return (await checksOnNewHead(pr, baseRef, step.updated)) ?? 'again';
@@ -370,6 +388,16 @@ export function createMergeLane(deps: MergeLaneDeps) {
     return { sha, baseRef, behindBy: distance.value.behindBy };
   }
 
+  /** The pull request and the base commit `to` merges into `from`; null for any other commit. */
+  async function baseMergeOf(from: string, to: string) {
+    const pr = deps.pullRequest();
+    if (!pr) return null;
+    const head = await deps.prs.pullHead(pr);
+    if (head.isErr()) return null;
+    const base = await mergedBaseOf(pr, head.value.baseRef, from, to);
+    return base ? { pr, base } : null;
+  }
+
   /** The checks of a head just brought up to date: null when green, else why the merge stops. */
   async function checksOnNewHead(
     pr: FactoryPullRequestRef,
@@ -393,15 +421,23 @@ export function createMergeLane(deps: MergeLaneDeps) {
 
   return {
     /**
-     * Whether `to` is exactly a merge of `from` with a commit of the pull
-     * request's base branch, so it holds what was proved of `from`.
+     * Whether `to` is exactly a clean merge of `from` with a commit of the
+     * pull request's base branch, so it holds what was proved of `from`.
      */
     async isBaseMergeOf(from: string, to: string): Promise<boolean> {
-      const pr = deps.pullRequest();
-      if (!pr) return false;
-      const head = await deps.prs.pullHead(pr);
-      if (head.isErr()) return false;
-      return isBaseMerge(pr, head.value.baseRef, from, to);
+      const merge = await baseMergeOf(from, to);
+      return merge !== null && isBaseMerge(merge.pr, from, merge.base, to);
+    },
+
+    /** Why the last base merge looked at could not be checked on the host; null when it was. */
+    uncheckedMerge: baseMerges.unchecked,
+
+    /**
+     * Whether `to` merges a commit of the base into `from`, whatever it holds
+     * besides: enough to tell a reviewer what to read, never to skip a review.
+     */
+    async mergesBaseInto(from: string, to: string): Promise<boolean> {
+      return (await baseMergeOf(from, to)) !== null;
     },
 
     /**

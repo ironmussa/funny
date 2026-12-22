@@ -13,7 +13,9 @@
     "tooltipBaseBranch": "Base branch: {{branch}}",
     "tooltipWorktree": "Worktree branch: {{branch}}",
     "tooltipFromBase": "(from {{branch}})",
-    "tooltipSandbox": "{{project}} — running in a cloud sandbox, on a clone of the repository"
+    "tooltipSandbox": "{{project}} — running in a cloud sandbox, on a clone of the repository",
+    "openFolder": "Open folder",
+    "openOnGithub": "Open on GitHub"
   },
   "sidebar": {
     "more": "More",
@@ -220,6 +222,7 @@
       "opus48": "Opus 4.8",
       "opus5": "Opus 5",
       "opus55": "Opus 5.5",
+      "opus56": "Opus 5.6",
       "fable5": "Fable 5",
       "fable51": "Fable 5.1",
       "fable52": "Fable 5.2",
@@ -1314,6 +1317,9 @@
     "authHint": "This server requires OAuth authentication.",
     "authenticate": "Authenticate",
     "authenticating": "Authenticating...",
+    "signInElsewhere": "Sign in through another host?",
+    "signInElsewhereDescription": "{{server}} is the MCP server and will receive the access token. It sends you to sign in at {{hosts}}. Continue only if you trust {{server}} with your account there.",
+    "continueSignIn": "Continue to sign in",
     "authFailed": "Authentication failed. Please try again.",
     "manualToken": "Manual Token",
     "tokenPlaceholder": "Paste your bearer token here",
@@ -1638,6 +1644,9 @@
     "command": "Command",
     "commandPlaceholder": "e.g. bun test",
     "hookType": "Type",
+    "reviewNotice": "These commands came with the repository and Git does not use them, so funny does not run them on a commit. Read them, then allow them.",
+    "reviewAllow": "Allow these commands",
+    "reviewError": "The hooks file changed. Read it again before you allow it.",
     "pre-commit": "Pre-Commit",
     "commit-msg": "Commit Message",
     "pre-push": "Pre-Push",
@@ -1851,6 +1860,13 @@
     "providerManaged": "Managed by provider"
   },
   "prompt": {
+    "sharedTemplate": {
+      "notice": "Another user wrote this template. The thread keeps it as it is now.",
+      "show": "See what it contains",
+      "systemPrompt": "Instructions",
+      "mcpServers": "MCP servers",
+      "skillPaths": "Skill folders"
+    },
     "mobileSelectors": {
       "mode": "Mode",
       "model": "Model",
@@ -3464,5 +3480,11 @@
     "autoHint": "Balanced",
     "highHint": "Sharper, more data",
     "saverHint": "Less data"
+  },
+  "workflows": {
+    "started": "Workflow started",
+    "differs": "This thread's checkout has its own version of {{name}}. Read it before you run it.",
+    "differsBuiltIn": "The checkout uses funny's built-in version, not your project's.",
+    "runThreadVersion": "Run that version"
   }
 }

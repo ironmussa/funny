@@ -17,6 +17,7 @@ import {
   providerModelProblem,
   READ_ONLY_PROVIDERS,
 } from '@funny/shared/models';
+import { TOOL_LIST_PROVIDERS } from '@funny/shared/tool-policy';
 import {
   getWorkflowNodeAction,
   listAgentSteps,
@@ -34,14 +35,6 @@ import {
 
 /** One reason a flow cannot run as a factory flow (the contract's shape). */
 export type { FactoryFlowProblem };
-
-/**
- * Providers whose agent process applies `allowed_tools` / `denied_tools`
- * (`core/agents/sdk-claude.ts`, `core/agents/pi-sdk.ts`). Another provider
- * would run with the whole tool surface, so a tool list on it is refused. A
- * test fails if a listed provider's process stops reading `disallowedTools`.
- */
-export const TOOL_POLICY_PROVIDERS: ReadonlySet<string> = new Set(['claude', 'pi']);
 
 /** The agent-step fields the factory applies; any other one is refused. */
 const APPLIED_FIELDS = new Set([
@@ -120,7 +113,7 @@ function writtenProblems(action: FlowAgentStep['action'], parsed: ParsedWorkflow
 
 /** Tool lists on a provider whose agent process would not apply them. */
 function toolProblems(resolved: ResolvedStepOptions): StepProblem[] {
-  if (TOOL_POLICY_PROVIDERS.has(resolved.provider)) return [];
+  if (TOOL_LIST_PROVIDERS.some((applies) => applies === resolved.provider)) return [];
   const lists = [
     ['allowed_tools', resolved.allowedTools],
     ['denied_tools', resolved.disallowedTools],
@@ -131,7 +124,7 @@ function toolProblems(resolved: ResolvedStepOptions): StepProblem[] {
       : [
           {
             field,
-            message: `${field} cannot be applied on provider "${resolved.provider}": only ${[...TOOL_POLICY_PROVIDERS].join(' and ')} apply tool lists`,
+            message: `${field} cannot be applied on provider "${resolved.provider}": only ${TOOL_LIST_PROVIDERS.join(' and ')} apply tool lists`,
           },
         ],
   );

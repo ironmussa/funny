@@ -1,3 +1,4 @@
+import { parseStageEnvironment } from '@funny/shared/contracts/factory-definition';
 import type { ProjectSecretSummary } from '@funny/shared/contracts/project-secrets';
 /**
  * @domain subdomain: Projects
@@ -66,8 +67,6 @@ export interface ProjectSecretsDeps {
   now: () => Date;
   crypto: Pick<typeof keyring, 'encrypt' | 'decrypt' | 'isEncryptedWithActiveKey'>;
   sandboxThreadOfRunner: (runnerId: string) => Promise<string | null>;
-  /** Optional per-step secret allow-list for a factory thread (openspec factory-definition-and-measurement, D3). */
-  secretAllowListForThread?: (threadId: string) => Promise<readonly string[] | null>;
 }
 
 type Row = typeof projectSecrets.$inferSelect;
@@ -78,6 +77,20 @@ const storage = (cause: unknown): StorageFailure => ({
   kind: 'storage',
   message: errorMessage(cause),
 });
+
+type SecretAccessFailure = Extract<SecretDeliveryError, { kind: 'refused' | 'storage' }>;
+
+const NOT_A_STEERER: SecretAccessFailure = {
+  kind: 'refused',
+  message: 'the thread owner cannot start work in this project',
+};
+
+const requireSteer = (userId: string, projectId: string) =>
+  requireProjectAccess<SecretAccessFailure>(userId, projectId, 'steer', {
+    storage,
+    notFound: () => NOT_A_STEERER,
+    forbidden: () => NOT_A_STEERER,
+  });
 
 const accessErrors = (forbidden: string): ProjectAccessErrors<ProjectSecretError> => ({
   storage,
@@ -357,7 +370,7 @@ export function createProjectSecretsService(overrides: Partial<ProjectSecretsDep
      * What the agent of `threadId` receives, for the runner that asks. The data
      * scope already checked that the runner may serve the thread's project;
      * this adds that the runner is the thread owner's, or the thread's own
-     * sandbox. The THREAD OWNER selects the personal secrets, so a steer
+     * sandbox, and that the thread owner still holds `steer` on the project. The THREAD OWNER selects the personal secrets, so a steer
      * sharee's follow-up, an automation and a factory run get what the owner's
      * own message would.
      */
@@ -379,23 +392,25 @@ export function createProjectSecretsService(overrides: Partial<ProjectSecretsDep
 
       let sandbox = false;
       let delivered: Row[] = [];
+      // The secrets the thread's factory stage may have; null: all of them.
       let allowList: readonly string[] | null = null;
       return ResultAsync.fromPromise(
         Promise.all([
           db
-            .select({ projectId: threads.projectId, userId: threads.userId })
+            .select({
+              projectId: threads.projectId,
+              userId: threads.userId,
+              stageEnvironment: threads.stageEnvironment,
+            })
             .from(threads)
             .where(eq(threads.id, threadId)),
           deps.sandboxThreadOfRunner(runnerId),
-          deps.secretAllowListForThread
-            ? deps.secretAllowListForThread(threadId)
-            : Promise.resolve(null),
         ]),
         storage,
       )
-        .andThen(([[thread], boundThread, threadAllowList]) => {
-          allowList = threadAllowList;
+        .andThen(([[thread], boundThread]) => {
           if (!thread) return refuse('thread not found');
+          allowList = parseStageEnvironment(thread.stageEnvironment)?.secrets ?? null;
           if (boundThread !== null) {
             if (boundThread !== threadId) return refuse('thread outside sandbox runner scope');
             sandbox = true;
@@ -404,7 +419,17 @@ export function createProjectSecretsService(overrides: Partial<ProjectSecretsDep
           }
           // Scratch threads have no project, hence no secrets.
           if (!thread.projectId) return okAsync<Row[], SecretDeliveryError>([]);
-          return select(visibleTo(thread.projectId, thread.userId));
+          const { projectId, userId } = thread;
+          // Owning the thread is not enough: its owner may have left the project
+          // or been demoted since. Decided on the role they hold now, for their
+          // own runner and for the thread's sandbox alike.
+          return requireSteer(userId, projectId)
+            .andThen(() => select(visibleTo(projectId, userId)))
+            .orElse((error) =>
+              error.kind === 'refused'
+                ? refuse(error.message)
+                : errAsync<Row[], SecretDeliveryError>(error),
+            );
         })
         .andThen((rows) => {
           // A personal row takes the place of the shared row of its name; only

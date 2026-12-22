@@ -161,6 +161,28 @@ describe('getThreadWithMessages', () => {
     });
   });
 
+  test('a funny command waiting for approval is asked about as Bash', async () => {
+    seedThread(deps.db, { id: 'waiting-command', status: 'waiting' });
+    seedMessage(deps.db, {
+      id: 'assistant-command',
+      threadId: 'waiting-command',
+      role: 'assistant',
+      content: '',
+      timestamp: ts(1),
+    });
+    seedToolCall(deps.db, {
+      id: 'tc-command',
+      messageId: 'assistant-command',
+      name: 'mcp__funny__funny_run_command',
+      input: '{"command":"git push"}',
+      output: null,
+    });
+
+    const result = await repo.getThreadWithMessages('waiting-command');
+
+    expect(result!.pendingPermission).toEqual({ toolName: 'Bash', toolInput: 'git push' });
+  });
+
   test('reconstructs interactive wait before permission fallback', async () => {
     seedThread(deps.db, { id: 'waiting-question', status: 'waiting' });
     seedMessage(deps.db, {

@@ -17,6 +17,7 @@ interface DiffScrollBodyProps {
   hScrollBarRef: Ref<HTMLDivElement>;
   hSpacerWidth: number;
   needsHScroll: boolean;
+  edgeFade: boolean;
   drag: {
     handleDragMouseDown: (e: ReactMouseEvent) => void;
     handleDragMouseMove: (e: ReactMouseEvent) => void;
@@ -204,11 +205,17 @@ function DiffHScrollbar({
   );
 }
 
+function diffScrollFadeClass(edgeFade: boolean, needsHScroll: boolean): string {
+  if (!edgeFade) return 'scroll-fade-none';
+  return needsHScroll ? 'scroll-fade-y' : 'scroll-fade-xy';
+}
+
 /** The vertical scroll area: sticky hunk header over the virtualized rows. */
 function DiffScrollArea({
   scrollAreaId,
   scrollCallbackRef,
   needsHScroll,
+  edgeFade,
   drag,
   stickyHunk,
   virtualizer,
@@ -229,7 +236,8 @@ function DiffScrollArea({
       id={scrollAreaId}
       ref={scrollCallbackRef}
       className={cn(
-        'scroll-fade-none scrollbar-visible h-full min-h-0 relative',
+        diffScrollFadeClass(edgeFade, needsHScroll),
+        'scrollbar-visible h-full min-h-0 relative',
         needsHScroll ? 'overflow-y-auto overflow-x-hidden' : 'overflow-auto',
         '[scrollbar-gutter:stable]',
       )}
@@ -268,20 +276,9 @@ export function DiffScrollBody({
   showMinimap,
   className,
   testId,
-  scrollAreaId,
-  scrollCallbackRef,
   hScrollBarRef,
   hSpacerWidth,
-  needsHScroll,
-  drag,
-  stickyHunk,
-  virtualizer,
-  renderRows,
-  rowHeightMap,
-  totalSize,
-  sizerText,
-  matchOffsets,
-  rowContent,
+  ...areaProps
 }: DiffScrollBodyProps) {
   return (
     <div
@@ -292,28 +289,17 @@ export function DiffScrollBody({
         className="relative min-h-0 flex-1 overflow-hidden"
         style={{
           '--diff-scrollbar-gutter': '12px',
-          '--vdiff-row-height': `${rowContent.rowHeight}px`,
+          '--vdiff-row-height': `${areaProps.rowContent.rowHeight}px`,
         }}
         data-testid="diff-scroll-frame"
       >
         {/* Vertical scroll area */}
-        <DiffScrollArea
-          scrollAreaId={scrollAreaId}
-          scrollCallbackRef={scrollCallbackRef}
-          needsHScroll={needsHScroll}
-          drag={drag}
-          stickyHunk={stickyHunk}
-          virtualizer={virtualizer}
-          renderRows={renderRows}
-          rowHeightMap={rowHeightMap}
-          totalSize={totalSize}
-          sizerText={sizerText}
-          matchOffsets={matchOffsets}
-          rowContent={rowContent}
-        />
+        <DiffScrollArea {...areaProps} />
       </div>
       {/* Single horizontal scrollbar for split/three-pane mode */}
-      {needsHScroll && <DiffHScrollbar hScrollBarRef={hScrollBarRef} hSpacerWidth={hSpacerWidth} />}
+      {areaProps.needsHScroll && (
+        <DiffHScrollbar hScrollBarRef={hScrollBarRef} hSpacerWidth={hSpacerWidth} />
+      )}
     </div>
   );
 }

@@ -2,7 +2,9 @@ import type { WSEvent } from '@funny/shared';
 import type { DataOperationName } from '@funny/shared/runner-data-operations';
 import { RUNNER_GRPC_WS_PATH } from '@funny/shared/runner-protocol';
 
+import { parseGrpcEndpoint } from './grpc-endpoint.js';
 import type { GrpcTeamTransport } from './grpc-team-transport.js';
+import { isWebSocketEndpoint } from './grpc-websocket-bridge.js';
 
 export type RunnerConnectionOptions = ConstructorParameters<typeof GrpcTeamTransport>[0];
 
@@ -27,7 +29,11 @@ export function requireRunnerGrpcEndpoint(
   env: Readonly<Record<string, string | undefined>> = process.env,
 ): string {
   const endpoint = env.RUNNER_GRPC_ENDPOINT?.trim();
-  if (endpoint) return endpoint;
+  if (endpoint) {
+    // Refuse a bad endpoint at startup, not in the reconnect loop.
+    if (!isWebSocketEndpoint(endpoint)) parseGrpcEndpoint(endpoint);
+    return endpoint;
+  }
   const serverUrl = env.TEAM_SERVER_URL?.trim();
   if (serverUrl) {
     const url = new URL(serverUrl);

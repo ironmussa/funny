@@ -1,5 +1,5 @@
 /**
- * Types for the @funny/sdk package.
+ * Types for the @funny/ingest-client package.
  *
  * These mirror the IngestEvent contract accepted by the funny server
  * at POST /api/ingest/webhook.

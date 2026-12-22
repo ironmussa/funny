@@ -92,6 +92,7 @@ export function ThreadConversation({
   const stableCompactionEvents = useCompactionEvents();
   const loadOlderMessages = useThreadStore((s) => s.loadOlderMessages);
   const loadNewerMessages = useThreadStore((s) => s.loadNewerMessages);
+  const jumpToLatestMessages = useThreadStore((s) => s.jumpToLatestMessages);
   const refreshAfterRevert = useReviewPaneStore((s) => s.notifyDirty);
 
   // A sharee (viewing a thread they don't own) is read-only UNLESS their grant
@@ -164,6 +165,9 @@ export function ThreadConversation({
   const loadNewer = useCallback(() => {
     if (activeThreadId) void loadNewerMessages(activeThreadId);
   }, [activeThreadId, loadNewerMessages]);
+  const jumpToLatest = useCallback(() => {
+    if (activeThreadId) void jumpToLatestMessages(activeThreadId);
+  }, [activeThreadId, jumpToLatestMessages]);
 
   if (!activeThread) return null;
 
@@ -173,6 +177,7 @@ export function ThreadConversation({
     loadingMore: activeThread.loadingMore ?? false,
     load: loadOlder,
     loadAfter: loadNewer,
+    jumpToLatest,
     total: activeThread.totalMessages ?? 0,
     windowStart: activeThread.windowStart ?? 0,
   };

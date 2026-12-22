@@ -74,6 +74,7 @@ describe('SatteriMessageContent', () => {
 
     const link = screen.getByRole('link', { name: 'fresh-worktree' });
     expect(link).toHaveAttribute('data-satteri-file-path', '/home/u/memory/fresh-worktree.md');
+    expect(link).toHaveAttribute('title', expect.stringMatching(/^Open in /));
   });
 
   test('a click on a file link opens it in the preview popup, without the line suffix', async () => {
@@ -169,14 +170,10 @@ describe('SatteriMessageContent', () => {
     render(<SatteriMessageContent content={'```ts\nconst value = 1;\n```'} />);
 
     const root = await screen.findByTestId('satteri-markdown');
+    const pre = root.querySelector('pre');
+    expect(pre).toHaveClass('scroll-fade-xy', 'max-h-[50vh]', 'overflow-auto');
     const code = root.querySelector('pre > code');
-    expect(code).toHaveClass(
-      'hljs',
-      'block',
-      'overflow-x-auto',
-      'font-mono',
-      'text-[length:var(--code-font-size)]',
-    );
+    expect(code).toHaveClass('hljs', 'block', 'font-mono', 'text-[length:var(--code-font-size)]');
   });
 
   test('uses icons for code-block copy feedback', async () => {

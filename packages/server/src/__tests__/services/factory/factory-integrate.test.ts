@@ -36,7 +36,11 @@ const integrateResult = (over: Record<string, unknown> = {}) => ({
   ...over,
 });
 
-function setup(result: Record<string, unknown>, config: IntegrateConfig = EMPTY_INTEGRATE_CONFIG) {
+function setup(
+  result: Record<string, unknown>,
+  config: IntegrateConfig = EMPTY_INTEGRATE_CONFIG,
+  onHost: 'clean' | 'base-merge' | 'other' = 'clean',
+) {
   const started: Array<Record<string, unknown>> = [];
   const carried: Array<[string, string]> = [];
   const decisions: unknown[] = [];
@@ -63,6 +67,7 @@ function setup(result: Record<string, unknown>, config: IntegrateConfig = EMPTY_
     carry: async (from, to) => {
       carried.push([from, to]);
     },
+    mergeOnHost: async () => onHost,
     toImplementer: async () => null,
     decided: async (decision) => {
       decisions.push(decision);
@@ -99,6 +104,21 @@ describe('integrate', () => {
       conflictsResolvedWithoutLlm: 0,
       weaveIntegrations: 0,
     });
+  });
+
+  // The runner's word: a hook of the checkout may have added a commit, or files.
+  test('a merge the host does not confirm keeps no review', async () => {
+    for (const onHost of ['base-merge', 'other'] as const) {
+      const { integration, carried } = setup(integrateResult(), EMPTY_INTEGRATE_CONFIG, onHost);
+      expect((await integration.integrate()).ok).toBe(true);
+      expect(carried).toEqual([]);
+      expect(integration.integrationOf('b'.repeat(40))).toBeNull();
+    }
+    // Paths settled on a commit that is no merge of the base: the whole change is reviewed.
+    const settled = integrateResult({ resolvedPaths: ['src/a.ts'] });
+    const { integration } = setup(settled, EMPTY_INTEGRATE_CONFIG, 'other');
+    await integration.integrate();
+    expect(integration.integrationOf('b'.repeat(40))).toBeNull();
   });
 
   test('a round merged with weave as the driver is counted (the readiness check reads it)', async () => {

@@ -14,12 +14,15 @@ import { errAsync, okAsync, ResultAsync } from 'neverthrow';
 
 import { db } from '../../db/index.js';
 import { threads } from '../../db/schema.js';
+import { canRunnerAccessProject, canRunnerServeProjectless } from '../runner-scope.js';
 import { artifactService, type ArtifactError } from './index.js';
 
 interface ArtifactAgentContext {
   threadId: string;
   /** The owner of the runner that asked, from its authenticated connection. */
   runnerOwnerId: string | null;
+  /** The asking runner: it reads only the artifacts of projects in its scope. */
+  runnerId: string;
 }
 
 interface ArtifactAnswersForAgent {
@@ -100,6 +103,22 @@ const toLinkAnswers = (link: ArtifactLinkInfo, markdown: string): ArtifactLinkAn
   markdown: `${UNTRUSTED_ANSWERS_NOTICE}${markdown}`,
 });
 
+/** The artifact, when its project (or having none) is in the asking runner's scope. */
+function inRunnerScope<T extends { projectId?: string | null }>(
+  runnerId: string,
+  artifact: T,
+): ResultAsync<T, ArtifactError> {
+  const allowed = artifact.projectId
+    ? canRunnerAccessProject(runnerId, artifact.projectId)
+    : canRunnerServeProjectless(runnerId);
+  return ResultAsync.fromPromise(allowed, (error): ArtifactError => ({
+    kind: 'storage',
+    message: errorMessage(error),
+  })).andThen((ok) =>
+    ok ? okAsync(artifact) : errAsync(refused('This runner may not read that artifact.')),
+  );
+}
+
 export const artifactAgentTools = {
   /** Make a form from a questionnaire's Markdown, as the thread's owner, under its project. */
   createForm(ctx: ArtifactAgentContext, input: { markdown: string; linkLabel?: string }) {
@@ -129,6 +148,7 @@ export const artifactAgentTools = {
     return authorizedThread(ctx).andThen((thread) =>
       artifactService()
         .get(thread.userId, artifactId)
+        .andThen((artifact) => inRunnerScope(ctx.runnerId, artifact))
         .andThen((artifact) =>
           ResultAsync.combine(
             artifact.links.map((link) =>

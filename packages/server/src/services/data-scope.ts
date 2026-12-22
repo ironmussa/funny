@@ -23,6 +23,7 @@
 import {
   DATA_OPERATIONS,
   isDataOperationName,
+  WATCHER_JOB_OPERATIONS,
   type DataOperationName,
   type DataScopeRule,
   type ListOperationName,
@@ -37,6 +38,7 @@ import {
   canRunnerAccessProject,
   canRunnerServeProjectless,
   runnerIsRegistered,
+  sandboxRunnerIdForThread,
   sandboxThreadOfRunner,
 } from './runner-scope.js';
 
@@ -61,6 +63,16 @@ const SANDBOX_ONLY_TYPES = operationsWhereSandboxIs('only');
  */
 const NEVER_FROM_SANDBOX_TYPES = operationsWhereSandboxIs('never');
 
+/**
+ * Operations on a thread's jobs and watchers. They drive the thread where it
+ * runs (a job's process and files, an agent's wake), so a sandbox thread's are
+ * its sandbox runner's alone, unlike its messages, which the owner's other
+ * runners may read (`funny_read_thread`, thread search).
+ */
+const BACKGROUND_WORK_TYPES: ReadonlySet<DataOperationName> = new Set(
+  WATCHER_JOB_OPERATIONS.map((operation) => operation.name),
+);
+
 /** `data:*` operation → the scope rule its requests are checked against. */
 type DataScopeRules = { readonly [Name in DataOperationName]: DataScopeRule };
 
@@ -70,30 +82,53 @@ export const DATA_SCOPE_RULES = Object.fromEntries(
   DATA_OPERATIONS.map((operation) => [operation.name, operation.scope]),
 ) as DataScopeRules;
 
-// thread → owner/project never changes after creation, so it is safe to memoize.
-const THREAD_CACHE_MAX = 5_000;
-const threadCache = new Map<string, { projectId: string | null; userId: string }>();
+interface ThreadInfo {
+  projectId: string | null;
+  userId: string;
+  runtime: string | null;
+}
 
-async function threadInfo(
-  threadId: string,
-): Promise<{ projectId: string | null; userId: string } | undefined> {
+// thread → owner/project/runtime never changes after creation (a runner's write
+// to them is dropped, `RUNNER_IMMUTABLE_THREAD_FIELDS`), so it is safe to memoize.
+const THREAD_CACHE_MAX = 5_000;
+const threadCache = new Map<string, ThreadInfo>();
+
+async function threadInfo(threadId: string): Promise<ThreadInfo | undefined> {
   const cached = threadCache.get(threadId);
   if (cached) return cached;
   const [row] = await db
-    .select({ projectId: schema.threads.projectId, userId: schema.threads.userId })
+    .select({
+      projectId: schema.threads.projectId,
+      userId: schema.threads.userId,
+      runtime: schema.threads.runtime,
+    })
     .from(schema.threads)
     .where(eq(schema.threads.id, threadId));
   if (!row) return undefined;
   if (threadCache.size >= THREAD_CACHE_MAX) threadCache.clear();
-  const info = { projectId: row.projectId ?? null, userId: row.userId };
+  const info = { projectId: row.projectId ?? null, userId: row.userId, runtime: row.runtime };
   threadCache.set(threadId, info);
   return info;
+}
+
+async function threadExists(threadId: string): Promise<boolean> {
+  const rows = await db
+    .select({ id: schema.threads.id })
+    .from(schema.threads)
+    .where(eq(schema.threads.id, threadId));
+  return rows.length > 0;
 }
 
 /** `undefined` = thread not found; `null` = projectless (scratch). */
 async function projectOfThread(threadId: string): Promise<string | null | undefined> {
   const info = await threadInfo(threadId);
   return info === undefined ? undefined : info.projectId;
+}
+
+/** Whether the thread runs in a sandbox: marked so, or bound to a sandbox runner. */
+async function isSandboxThread(threadId: string): Promise<boolean> {
+  if ((await threadInfo(threadId))?.runtime === 'sandbox') return true;
+  return (await sandboxRunnerIdForThread(threadId)) !== null;
 }
 
 /**
@@ -265,6 +300,10 @@ async function referencedThreadIds(data: any): Promise<string[]> {
     nonEmptyString.parse(data?.threadId),
     nonEmptyString.parse(payload.threadId),
     nonEmptyString.parse(payload.row?.threadId),
+    // The thread a code tour belongs to, when it is not the asking one. (A copy of
+    // messages checks its own `sourceThreadId` against the fork's owner and project.)
+    nonEmptyString.parse(data?.targetThreadId),
+    nonEmptyString.parse(payload.targetThreadId),
   ].filter((x): x is string => !!x);
 
   const indirect = INDIRECT_THREAD_REFS.get(data?.type);
@@ -327,7 +366,13 @@ export async function assertRunnerDataScope(
   // Projectless work (a scratch thread, a clone) is served only by general runners.
   const effectiveRule = isProjectlessWork(type, data) ? 'projectless' : rule;
   const boundThread = await sandboxThreadOfRunner(runnerId);
-  if (boundThread) return sandboxDataScope(boundThread, type, effectiveRule, data);
+  if (boundThread) {
+    // Asked of the store, not of a cache: nothing of the owner's outlives the thread.
+    if (!(await threadExists(boundThread))) {
+      return { ok: false, reason: 'the thread of this sandbox runner is gone' };
+    }
+    return sandboxDataScope(boundThread, type, effectiveRule, data);
+  }
   if (SANDBOX_ONLY_TYPES.has(type)) {
     return { ok: false, reason: `${type} is for sandbox runners only` };
   }
@@ -336,7 +381,18 @@ export async function assertRunnerDataScope(
       ? { ok: true }
       : { ok: false, reason: `${type} is projectless work (general runners only)` };
   }
-  return refsScope(runnerId, data);
+  const inScope = await refsScope(runnerId, data);
+  return inScope.ok && BACKGROUND_WORK_TYPES.has(type) ? backgroundWorkScope(data) : inScope;
+}
+
+/** A runner of the owner's never handles the jobs and watchers of a sandbox thread. */
+async function backgroundWorkScope(data: any): Promise<DataScopeDecision> {
+  for (const threadId of await referencedThreadIds(data)) {
+    if (await isSandboxThread(threadId)) {
+      return { ok: false, reason: `thread ${threadId} runs in its own sandbox` };
+    }
+  }
+  return { ok: true };
 }
 
 /** `refs` scope: every referenced project, and any referenced scratch thread. */
@@ -429,6 +485,8 @@ interface ListAccess {
   allowProject(projectId: string | null | undefined): Promise<boolean>;
   /** A row without a string thread id is dropped (an empty id is still looked up). */
   allowThread(threadId: string | undefined): Promise<boolean>;
+  /** `allowThread` for the thread's jobs and watchers: a sandbox thread's are its runner's only. */
+  allowThreadWork(threadId: string | undefined): Promise<boolean>;
 }
 
 /** Returns `response` with the items of its collection the runner may not be given dropped. */
@@ -441,16 +499,16 @@ async function filterBy<T>(items: T[] | undefined, keep: (item: T) => Promise<bo
   return out;
 }
 
-const filterWatchers: ListFilter = async (response, { allowThread }) => ({
+const filterWatchers: ListFilter = async (response, { allowThreadWork }) => ({
   ...response,
   watchers: await filterBy(response.watchers, (w: any) =>
-    allowThread(threadIdOf.parse(w?.threadId)),
+    allowThreadWork(threadIdOf.parse(w?.threadId)),
   ),
 });
 
-const filterJobs: ListFilter = async (response, { allowThread }) => ({
+const filterJobs: ListFilter = async (response, { allowThreadWork }) => ({
   ...response,
-  jobs: await filterBy(response.jobs, (j: any) => allowThread(threadIdOf.parse(j?.threadId))),
+  jobs: await filterBy(response.jobs, (j: any) => allowThreadWork(threadIdOf.parse(j?.threadId))),
 });
 
 /**
@@ -498,8 +556,12 @@ export async function filterDataResponse(runnerId: string, type: string, respons
   const allowThread = async (threadId: string | undefined) =>
     threadId !== undefined &&
     (boundThread ? threadId === boundThread : allowProject(await projectOfThread(threadId)));
+  const allowThreadWork = async (threadId: string | undefined) =>
+    threadId !== undefined &&
+    (await allowThread(threadId)) &&
+    (boundThread !== null || !(await isSandboxThread(threadId)));
 
-  return LIST_FILTERS[type](response, { allowProject, allowThread });
+  return LIST_FILTERS[type](response, { allowProject, allowThread, allowThreadWork });
 }
 
 /** Test helper. */

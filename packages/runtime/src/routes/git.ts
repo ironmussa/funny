@@ -17,6 +17,7 @@ import { diffRoutes } from './git/diff.js';
 import { invalidateGitStatusCacheByProject } from './git/helpers.js';
 import { logRoutes } from './git/log.js';
 import { remoteRoutes } from './git/remote.js';
+import './git/scan-telemetry.js';
 import { stageRoutes } from './git/stage.js';
 import { stashRoutes } from './git/stash.js';
 import { statusRoutes } from './git/status.js';

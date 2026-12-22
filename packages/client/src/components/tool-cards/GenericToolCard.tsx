@@ -1,5 +1,5 @@
 import type { JsonObject } from '@funny/shared/json';
-import { Check, ChevronRight, ListTodo, Wrench } from 'lucide-react';
+import { Check, ChevronRight } from 'lucide-react';
 import { useMemo, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 
@@ -94,15 +94,6 @@ export function GenericToolCard({
           onClick={() => setExpanded(!expanded)}
         />
         <div className="pointer-events-none relative z-10 flex w-full items-center gap-2 overflow-hidden px-3 py-1.5 text-left text-xs">
-          <ChevronRight
-            className={cn('icon-xs shrink-0 text-muted-foreground', expanded && 'rotate-90')}
-          />
-          {!hideLabel &&
-            (isTodo ? (
-              <ListTodo className="icon-xs text-muted-foreground shrink-0" />
-            ) : (
-              <Wrench className="icon-xs text-muted-foreground shrink-0" />
-            ))}
           {!hideLabel && (
             <span className="text-foreground shrink-0 font-mono font-medium">{label}</span>
           )}
@@ -137,11 +128,16 @@ export function GenericToolCard({
               {summary}
             </span>
           )}
-          {displayTime && (
-            <span className="text-muted-foreground text-2xs ml-auto shrink-0 tabular-nums">
-              {displayTime}
-            </span>
-          )}
+          <span className="ml-auto flex shrink-0 items-center gap-2">
+            {displayTime && (
+              <span className="text-muted-foreground text-2xs shrink-0 tabular-nums">
+                {displayTime}
+              </span>
+            )}
+            <ChevronRight
+              className={cn('icon-xs shrink-0 text-muted-foreground', expanded && 'rotate-90')}
+            />
+          </span>
         </div>
         {!expanded && outputPreview && (
           <div className="pointer-events-none relative z-10 -mt-0.5 px-3 pb-1.5">

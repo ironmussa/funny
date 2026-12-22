@@ -3,6 +3,7 @@ import { useEffect, useMemo, useState } from 'react';
 import { api } from '@/lib/api';
 import type { BranchUncommittedStatsDTO } from '@/lib/api/git';
 import { createClientLogger } from '@/lib/client-logger';
+import { subscribeUncommittedStatsChanged } from '@/lib/git-history-invalidation';
 import type { GraphBranchSummary } from '@/lib/graph-refs';
 
 const log = createClientLogger('commit-graph');
@@ -75,7 +76,8 @@ export function sameStatsForBranches(
  * The uncommitted lines (+added −deleted) of each branch checked out in a
  * worktree of the project (the main checkout included), for its chip in the
  * graph. A branch not checked out anywhere has none. Reloads when the graph's
- * git status refreshes or a local tip moves.
+ * git status refreshes, a local tip moves, or the runtime says the stats it
+ * served changed (it may answer with the last known ones first).
  */
 export function useBranchUncommittedStats({
   visible,
@@ -111,6 +113,15 @@ export function useBranchUncommittedStats({
     stats: ReadonlyMap<string, BranchUncommittedStatsDTO>;
   } | null>(null);
 
+  const viewKey = effectiveThreadId ?? projectModeId;
+  const [changes, setChanges] = useState(0);
+  useEffect(() => {
+    if (!enabled) return;
+    return subscribeUncommittedStatsChanged((key) => {
+      if (key === viewKey) setChanges((count) => count + 1);
+    });
+  }, [enabled, viewKey]);
+
   useEffect(() => {
     if (!enabled) return;
     const controller = new AbortController();
@@ -132,7 +143,7 @@ export function useBranchUncommittedStats({
       }
     });
     return () => controller.abort();
-  }, [enabled, effectiveThreadId, projectModeId, requestKey]);
+  }, [enabled, effectiveThreadId, projectModeId, requestKey, changes]);
 
   // While a refresh reloads, the last stats of this checkout stay; another
   // checkout's never show.

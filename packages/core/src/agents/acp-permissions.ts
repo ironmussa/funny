@@ -8,13 +8,12 @@
  * follow-up) is answered `cancelled`, as ACP requires, and so is one whose
  * saved-rule lookup was still running when that happened.
  */
-import { randomUUID } from 'crypto';
-
 import type { DebugLogger } from '../debug.js';
 import type {
   ACPRequestPermissionRequest,
   ACPRequestPermissionResponse,
 } from './generic-acp-helpers.js';
+import { PermissionQueue, type AskedCall } from './permission-queue.js';
 import type { ClaudeProcessOptions, PermissionDecision } from './types.js';
 
 type PermissionRuleLookup = ClaudeProcessOptions['permissionRuleLookup'];
@@ -25,14 +24,6 @@ export interface ACPPermissionOptions {
   allow: string;
   allowAlways?: string;
   deny?: string;
-}
-
-interface PendingRequest {
-  toolName: string;
-  toolInput?: string;
-  options: ACPPermissionOptions;
-  resolve: (response: ACPRequestPermissionResponse) => void;
-  showCard: (requestId: string) => void;
 }
 
 /** The answer to a request the client gave up on. */
@@ -94,15 +85,11 @@ export async function lookupSavedRule(
 }
 
 /**
- * The requests one agent waits on. funny keeps one actionable card per thread,
- * so the cards are shown one at a time, in the order the agent asked: the next
- * one appears once the shown one is answered.
+ * The requests one agent waits on ({@link PermissionQueue}), answered with the
+ * option id the agent offered for each decision.
  */
 export class ACPPermissionRequests {
-  /** Waiting requests by request id, in the order they were asked. */
-  private readonly pending = new Map<string, PendingRequest>();
-  /** The request whose card is shown, or null. */
-  private shown: string | null = null;
+  private readonly queue = new PermissionQueue();
   /** Bumped by {@link cancelAll}; a request asked under an older value is stale. */
   private generation = 0;
 
@@ -119,51 +106,32 @@ export class ACPPermissionRequests {
     return token !== this.generation;
   }
 
-  /**
-   * Register a request and wait for its decision. `showCard` receives the
-   * request id the decision must name; it runs once the request is waiting and
-   * every earlier request is answered, so an answer never arrives before it.
-   */
-  ask(
+  /** Register a request and wait for its answer; see {@link PermissionQueue.ask}. */
+  async ask(
     token: number,
-    request: Omit<PendingRequest, 'resolve'>,
+    request: AskedCall & {
+      options: ACPPermissionOptions;
+      showCard: (requestId: string) => void;
+    },
   ): Promise<ACPRequestPermissionResponse> {
-    if (this.isStale(token)) return Promise.resolve(CANCELLED);
-    const requestId = randomUUID();
-    const decision = new Promise<ACPRequestPermissionResponse>((resolve) => {
-      this.pending.set(requestId, { ...request, resolve });
-    });
-    if (this.shown === null) this.show(requestId);
-    return decision;
+    if (this.isStale(token)) return CANCELLED;
+    const { options, ...call } = request;
+    const decision = await this.queue.ask(call);
+    return decision === null ? CANCELLED : responseFor(decision, options);
   }
 
   /** Answer the shown request; false when that request is not the one waiting on a card. */
   respond(requestId: string, decision: PermissionDecision): boolean {
-    const request = this.pending.get(requestId);
-    if (!request || this.shown !== requestId) return false;
-    this.pending.delete(requestId);
-    this.shown = null;
-    request.resolve(responseFor(decision, request.options));
-    const next = this.pending.keys().next();
-    if (!next.done) this.show(next.value);
-    return true;
+    return this.queue.respond(requestId, decision);
   }
 
-  get(requestId: string): { toolName: string; toolInput?: string } | undefined {
-    const request = this.shown === requestId ? this.pending.get(requestId) : undefined;
-    return request ? { toolName: request.toolName, toolInput: request.toolInput } : undefined;
+  get(requestId: string): AskedCall | undefined {
+    return this.queue.get(requestId);
   }
 
   /** Answer every waiting request `cancelled`, and make requests being decided stale. */
   cancelAll(): void {
     this.generation++;
-    this.shown = null;
-    for (const request of this.pending.values()) request.resolve(CANCELLED);
-    this.pending.clear();
-  }
-
-  private show(requestId: string): void {
-    this.shown = requestId;
-    this.pending.get(requestId)?.showCard(requestId);
+    this.queue.cancelAll();
   }
 }

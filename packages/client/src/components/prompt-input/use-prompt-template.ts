@@ -43,6 +43,7 @@ export function usePromptTemplate({
   return {
     templates,
     selectedTemplateId,
+    selectedTemplate,
     templateVars,
     templateVarValues,
     handleTemplateChange,

@@ -1,5 +1,6 @@
 import { z } from 'zod';
 
+import { isJobId, isJobPid } from '../job-kinds.js';
 import type { JsonFields } from '../json.js';
 import { defineDataOperation, returns, type Row } from './define.js';
 import { id, noFields, principal, struct, text } from './fields.js';
@@ -16,6 +17,27 @@ import {
 } from './wire.js';
 
 const rowInsert = z.object({ payload: z.object({ threadId: id, row: struct }) });
+/**
+ * A job as a runner inserts it. The server replaces `userId` with the runner's owner; `logPath` / `exitPath`
+ * are shown, and no runner opens them (`runtime/services/job-files.ts`).
+ */
+const jobRow = z.object({
+  id: z.string().refine(isJobId, 'not a job id'),
+  threadId: id,
+  userId: z.string().optional(),
+  command: z.string(),
+  cwd: z.string().nullish(),
+  label: z.string().nullish(),
+  pid: z.number().refine(isJobPid, 'not a job pid').nullish(),
+  logPath: z.string(),
+  exitPath: z.string(),
+  kind: z.enum(['command', 'service', 'agent_task']).optional(),
+  status: z.literal('running'),
+  exitCode: z.null().optional(),
+  startedAt: z.string(),
+  updatedAt: z.string(),
+});
+const jobInsert = z.object({ payload: z.object({ threadId: id, row: jobRow }) });
 const byId = z.object({ payload: z.object({ id }) });
 const byThread = z.object({ payload: z.object({ threadId: id }) });
 const emptyPayload = z.object({ payload: noFields });
@@ -138,7 +160,7 @@ export const WATCHER_JOB_OPERATIONS = [
     scope: 'refs',
     sandbox: 'allowed',
     persistent: true,
-    input: rowInsert,
+    input: jobInsert,
     output: returns<{ type: 'data:job_insert_response'; ok: true }>(),
     toWire: (_input, payload) => ({ threadId: payload.threadId, job: payload.row }),
     fromWire: readThreadRowPayload('job'),

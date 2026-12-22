@@ -15,7 +15,7 @@ import {
 } from '@funny/core/git';
 
 import { log } from '../../lib/logger.js';
-import { startAgent } from '../agent-runner-control.js';
+import { stripInlineReferencedContent } from '../../utils/file-mentions.js';
 import { recordCheckoutSwitch } from '../checkout-activity.js';
 import { threadEventBus } from '../thread-event-bus.js';
 import * as tm from '../thread-manager.js';
@@ -27,6 +27,7 @@ import {
 } from './create-context.js';
 import { startRemoteContainerThread } from './create-remote-container.js';
 import { ThreadServiceError, withStagedUploads } from './helpers.js';
+import { startCreatedAgent } from './start-created-agent.js';
 
 interface LocalPlacement {
   worktreePath: string | undefined;
@@ -183,22 +184,18 @@ export async function createLocalThread(baseCtx: ProjectThreadContext) {
     return thread;
   }
 
-  // Start agent (a failed start throws — caller handles HTTP error response)
-  const started = await startAgent(
+  // Before answering: the thread view loads its messages as soon as it opens.
+  await tm.insertMessage({
     threadId,
-    augmentedPrompt,
-    cwd,
-    defaults.model,
-    defaults.permissionMode,
-    params.images,
-    params.disallowedTools,
-    params.allowedTools,
-    defaults.provider,
-    undefined,
-    undefined,
-    params.effort,
-  );
-  if (started.isErr()) throw new Error(started.error.message);
+    role: 'user',
+    content: stripInlineReferencedContent(augmentedPrompt),
+    images: params.images?.length ? JSON.stringify(params.images) : null,
+    model: defaults.model,
+    permissionMode: defaults.permissionMode,
+    effort: params.effort ?? null,
+  });
+
+  void startCreatedAgent({ threadId, params, prompt: augmentedPrompt, cwd, ...defaults });
 
   return thread;
 }

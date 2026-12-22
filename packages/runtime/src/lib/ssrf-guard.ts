@@ -39,65 +39,9 @@
 import { lookup } from 'dns/promises';
 import { isIP } from 'net';
 
+import { addressScope } from '@funny/shared/lib/network-address';
+
 import { log } from './logger.js';
-
-const PRIVATE_V4_CIDRS: Array<{ network: number; mask: number; label: string }> = [
-  { network: ipv4ToInt('10.0.0.0'), mask: 0xff000000, label: 'rfc1918-10/8' },
-  { network: ipv4ToInt('172.16.0.0'), mask: 0xfff00000, label: 'rfc1918-172.16/12' },
-  { network: ipv4ToInt('192.168.0.0'), mask: 0xffff0000, label: 'rfc1918-192.168/16' },
-  { network: ipv4ToInt('127.0.0.0'), mask: 0xff000000, label: 'loopback' },
-  { network: ipv4ToInt('169.254.0.0'), mask: 0xffff0000, label: 'link-local' },
-  { network: ipv4ToInt('0.0.0.0'), mask: 0xff000000, label: 'this-network' },
-  { network: ipv4ToInt('100.64.0.0'), mask: 0xffc00000, label: 'cgnat' },
-];
-
-function ipv4ToInt(ip: string): number {
-  const parts = ip.split('.').map(Number);
-  return ((parts[0] << 24) | (parts[1] << 16) | (parts[2] << 8) | parts[3]) >>> 0;
-}
-
-/** True if `ip` is an IPv4 address in a private/loopback/link-local range. */
-function isPrivateV4(ip: string): boolean {
-  const n = ipv4ToInt(ip);
-  return PRIVATE_V4_CIDRS.some((c) => (n & c.mask) >>> 0 === c.network);
-}
-
-/** True if `ip` is an IPv6 address in a private/loopback/link-local range. */
-function isPrivateV6(ip: string): boolean {
-  const lower = ip.toLowerCase();
-  if (lower === '::1' || lower === '::' || lower === '0:0:0:0:0:0:0:1') return true;
-  if (lower.startsWith('fe80:')) return true; // link-local
-  if (lower.startsWith('fc') || lower.startsWith('fd')) return true; // unique-local fc00::/7
-  // IPv4-mapped IPv6 (::ffff:a.b.c.d)
-  const v4MappedMatch = lower.match(/^::ffff:([\d.]+)$/);
-  if (v4MappedMatch && isIP(v4MappedMatch[1]) === 4) {
-    return isPrivateV4(v4MappedMatch[1]);
-  }
-  return false;
-}
-
-/**
- * Always-blocked ranges, even when a caller opts into "LAN OK" mode. These
- * are the actual SSRF pivot vectors — cloud metadata services (IMDS) and
- * the `0.0.0.0` "this network" alias that some IMDS endpoints accept.
- */
-const ALWAYS_BLOCKED_V4_CIDRS: Array<{ network: number; mask: number; label: string }> = [
-  { network: ipv4ToInt('169.254.0.0'), mask: 0xffff0000, label: 'link-local/cloud-metadata' },
-  { network: ipv4ToInt('0.0.0.0'), mask: 0xff000000, label: 'this-network' },
-];
-
-function isAlwaysBlockedV4(ip: string): boolean {
-  const n = ipv4ToInt(ip);
-  return ALWAYS_BLOCKED_V4_CIDRS.some((c) => (n & c.mask) >>> 0 === c.network);
-}
-
-function isAlwaysBlockedV6(ip: string): boolean {
-  const lower = ip.toLowerCase();
-  if (lower.startsWith('fe80:')) return true; // link-local
-  const v4MappedMatch = lower.match(/^::ffff:([\d.]+)$/);
-  if (v4MappedMatch && isIP(v4MappedMatch[1]) === 4) return isAlwaysBlockedV4(v4MappedMatch[1]);
-  return false;
-}
 
 export type OutboundPolicy = {
   /**
@@ -178,15 +122,14 @@ function withPinnedHttpDestination(
   return { url: pinnedUrl.toString(), init: { ...init, headers } };
 }
 
-function isBlockedForPolicy(family: 4 | 6, ip: string, policy: OutboundPolicy): string | null {
-  // Always-blocked ranges run first; they apply even in LAN-OK mode.
-  if (family === 4 && isAlwaysBlockedV4(ip)) return 'cloud-metadata/link-local';
-  if (family === 6 && isAlwaysBlockedV6(ip)) return 'link-local/v4-mapped-blocked';
-  if (policy.rejectPrivate !== false) {
-    if (family === 4 && isPrivateV4(ip)) return 'private/loopback v4';
-    if (family === 6 && isPrivateV6(ip)) return 'private/loopback v6';
-  }
-  return null;
+/** Why `address` is refused under `policy`; null when it may be reached. */
+function blockedReason(address: string, policy: OutboundPolicy): string | null {
+  const scope = addressScope(address);
+  if (scope === 'public') return null;
+  // Never a legitimate destination, also where the LAN is.
+  if (scope === 'metadata') return 'cloud-metadata/link-local';
+  if (scope === null) return 'not an address';
+  return policy.rejectPrivate === false ? null : 'private/loopback';
 }
 
 /** Reject the URL if it points at a non-public destination. */
@@ -215,20 +158,10 @@ export async function assertSafeOutboundUrl(
   const hostname = normalizeHostname(parsed);
 
   // Literal IP — check directly without DNS.
-  const literalFamily = isIP(hostname);
-  if (literalFamily === 4) {
-    const reason = isBlockedForPolicy(4, hostname, policy);
+  if (isIP(hostname) !== 0) {
+    const reason = blockedReason(hostname, policy);
     if (reason) {
-      log.warn('SSRF blocked: IPv4 literal', { namespace: 'ssrf-guard', hostname, reason });
-      throw new Error(`Refusing address ${hostname}: ${reason}`);
-    }
-    rememberValidated(hostname, policy, [hostname]);
-    return;
-  }
-  if (literalFamily === 6) {
-    const reason = isBlockedForPolicy(6, hostname, policy);
-    if (reason) {
-      log.warn('SSRF blocked: IPv6 literal', { namespace: 'ssrf-guard', hostname, reason });
+      log.warn('SSRF blocked: IP literal', { namespace: 'ssrf-guard', hostname, reason });
       throw new Error(`Refusing address ${hostname}: ${reason}`);
     }
     rememberValidated(hostname, policy, [hostname]);
@@ -239,8 +172,7 @@ export async function assertSafeOutboundUrl(
   // `fetch` will fail anyway, so the lookup failure is allowed to bubble.
   const records = await lookup(hostname, { all: true });
   for (const r of records) {
-    const family: 4 | 6 = r.family === 6 ? 6 : 4;
-    const reason = isBlockedForPolicy(family, r.address, policy);
+    const reason = blockedReason(r.address, policy);
     if (reason) {
       log.warn('SSRF blocked: hostname resolves to forbidden range', {
         namespace: 'ssrf-guard',
@@ -271,13 +203,55 @@ export async function assertSafeOutboundUrl(
   }
 }
 
+const MAX_REDIRECTS = 5;
+
+/** The address a redirect answer names; null for any other answer. */
+function redirectTarget(response: Response, from: string): string | null {
+  if (![301, 302, 303, 307, 308].includes(response.status)) return null;
+  const location = response.headers.get('location');
+  return location ? new URL(location, from).toString() : null;
+}
+
+/** Credentials meant for one origin do not follow a redirect to another. */
+function withoutCredentials(init: RequestInit | undefined): RequestInit {
+  const headers = new Headers(init?.headers);
+  for (const name of ['authorization', 'cookie', 'proxy-authorization']) headers.delete(name);
+  return { ...init, headers };
+}
+
+/**
+ * Validate, connect, and validate again before following each redirect: the
+ * server that answers chooses the next address. Only a request without a body
+ * is redirected; the others carry codes and secrets for the address they name.
+ */
+async function guardedFetch(
+  url: string,
+  init: RequestInit | undefined,
+  policy: OutboundPolicy,
+): Promise<Response> {
+  let target = url;
+  let request = init;
+  for (let hop = 0; hop <= MAX_REDIRECTS; hop++) {
+    await assertSafeOutboundUrl(target, policy);
+    const pinned = withPinnedHttpDestination(target, request, policy);
+    const response = await fetch(pinned.url, { ...pinned.init, redirect: 'manual' });
+    const next = init?.redirect === 'manual' ? null : redirectTarget(response, target);
+    if (next === null) return response;
+    await response.body?.cancel();
+    const method = (init?.method ?? 'GET').toUpperCase();
+    if (method !== 'GET' && method !== 'HEAD') {
+      throw new Error(`Refusing to redirect a ${method} request to ${new URL(next).origin}`);
+    }
+    if (new URL(next).origin !== new URL(target).origin) request = withoutCredentials(request);
+    target = next;
+  }
+  throw new Error(`Refusing more than ${MAX_REDIRECTS} redirects from ${new URL(url).origin}`);
+}
+
 /** Convenience wrapper: validate then fetch. Use for URLs that should ONLY
  * reach public destinations (LLM provider endpoints, MCP discovery, etc.). */
 export async function safeFetch(url: string, init?: RequestInit): Promise<Response> {
-  const policy: OutboundPolicy = {};
-  await assertSafeOutboundUrl(url, policy);
-  const pinned = withPinnedHttpDestination(url, init, policy);
-  return fetch(pinned.url, pinned.init);
+  return guardedFetch(url, init, {});
 }
 
 /**
@@ -292,10 +266,7 @@ export async function safeFetch(url: string, init?: RequestInit): Promise<Respon
  */
 export async function safeFetchUserUrl(url: string, init?: RequestInit): Promise<Response> {
   const strict = process.env.FUNNY_STRICT_OUTBOUND_PRIVATE === '1';
-  const policy: OutboundPolicy = { rejectPrivate: strict };
-  await assertSafeOutboundUrl(url, policy);
-  const pinned = withPinnedHttpDestination(url, init, policy);
-  return fetch(pinned.url, pinned.init);
+  return guardedFetch(url, init, { rejectPrivate: strict });
 }
 
 /** Bun's `dns.prefetch`, when this Bun version has one. */

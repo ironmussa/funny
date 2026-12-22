@@ -5,11 +5,17 @@ export type RunnerGrpcSessionEndReason =
   | 'heartbeat-expired'
   | 'session-closed'
   | 'server-shutdown'
-  | 'runner-deleted';
+  | 'runner-deleted'
+  | 'account-suspended';
 
 export interface RunnerGrpcSessionConnection {
   invalidate(
-    reason: 'heartbeat-expired' | 'session-replaced' | 'server-shutdown' | 'runner-deleted',
+    reason:
+      | 'heartbeat-expired'
+      | 'session-replaced'
+      | 'server-shutdown'
+      | 'runner-deleted'
+      | 'account-suspended',
   ): void;
 }
 
@@ -130,6 +136,19 @@ export class RunnerGrpcSessionRegistry implements RunnerPresencePort {
   revoke(runnerId: string): boolean {
     // Remembered even without a session: a hello still on its way is refused.
     this.revoked.set(runnerId, Date.now());
+    return this.end(runnerId, 'runner-deleted');
+  }
+
+  /**
+   * End the session of a runner whose owner was banned. Not remembered like a
+   * deleted one: the row stays, authentication refuses it while the ban holds,
+   * and it may connect again once the ban is over.
+   */
+  suspend(runnerId: string): boolean {
+    return this.end(runnerId, 'account-suspended');
+  }
+
+  private end(runnerId: string, reason: 'runner-deleted' | 'account-suspended'): boolean {
     const session = this.active.get(runnerId);
     if (!session) return false;
 
@@ -137,9 +156,9 @@ export class RunnerGrpcSessionRegistry implements RunnerPresencePort {
     this.removeFromUserIndex(runnerId, session.userId);
     clearTimeout(session.heartbeatTimer);
     this.enqueue(runnerId, () =>
-      this.options.onUnavailable?.(runnerId, session.epoch, 'runner-deleted', session.userId),
+      this.options.onUnavailable?.(runnerId, session.epoch, reason, session.userId),
     );
-    session.connection.invalidate('runner-deleted');
+    session.connection.invalidate(reason);
     return true;
   }
 

@@ -101,9 +101,11 @@ Each writable flow step may declare:
 - **`secrets`** — allow-list of project secret names delivered to that step's agent. Omitting `secrets` delivers all project secrets visible to the run; `[]` delivers none. Missing secret names surface as a warning in the factory settings screen.
 - **`network.allow`** — outbound host allow-list enforced by the runner's sandbox:
   - **Claude:** enforces any host allow-list via the SDK OS sandbox (`strictAllowlist: true`) while keeping the checkout writable.
-  - **Codex:** enforces an empty list (`[]`) via `network_access=false`; non-empty host lists fail closed.
+  - **Codex:** enforces an empty list (`[]`) with a permission profile without network; non-empty host lists fail closed.
   - **Other providers / older runners:** fail closed and refuse to start the step rather than running with open network access.
   - **A refused connection** shows on the run: when the step ends, the factory reads the hosts the Claude sandbox refused its commands (the `<sandbox_violations>` block Claude Code adds to a command's result) and records them on the step (`refusedHosts`). The run panel's Flow tab and `funny_factory_run` name them, and a failed step's reason ends with them.
+
+The limits are read when a run starts and kept on the run's thread, so every start of its agent has them: a later step the file does not name, a retry's fix step (which has the limits of its step), a restart, or your own message in that thread. An agent held to `network.allow` gets no web fetch or search, no MCP server, no browser and none of funny's command tools, since those run outside its sandbox. The repository's own Claude settings, hooks and instructions are not loaded either; the agent is told to read `CLAUDE.md` or `AGENTS.md` itself. A runner too old to keep the limits is refused.
 
 Read-only stages (`triage`, `review`, `sentinel`, `scorer`, etc.) always run with no project secrets and no network; declaring `stages.<role>.secrets` or `stages.<role>.network` fails validation.
 
@@ -113,4 +115,8 @@ Every implementing step's agent is told to report what it notices outside its ta
 
 ## Security
 
-Changes to `.funny/**` are treated as sensitive paths (high risk) and require a member's merge approval before landing on the default branch. Non-default branches are never read.
+Changes to `.funny/**` are treated as sensitive paths (high risk) and require a member's merge approval before landing on the default branch. Non-default branches are never read. So are the files whose commands run on the next machine that opens the repository: git hooks (`lefthook`, `.husky`, `.githooks`, `.pre-commit-config`), `.envrc`, agent settings and hooks (`.claude`, `.cursor`, `.gemini`), VS Code tasks and settings, and install scripts added to a `package.json` (the list is `test-guard/factory-risk.ts`).
+
+A network limit keeps an ordinary agent off the network; it does not contain one that tries to get out. The agent writes the checkout, and funny then runs git, the checks and the proof on it outside the sandbox. A nested repository with its own `.git/config`, for example, can name a program that git runs. Use a sandbox runner or a dedicated machine for code you do not trust.
+
+Guided flow setup publishes only the files the member confirmed. Update the server and its runners together: a server and a runner on different sides of that change refuse each other's publication.

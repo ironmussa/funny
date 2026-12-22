@@ -42,7 +42,7 @@ import {
   resolveToolResultContent,
   resultErrorFields,
   resultEventType,
-  serializeToolInput,
+  permissionSubject,
   type ToolInput,
 } from './agent-message-handler/helpers.js';
 import { continueAfterMaxTurns } from './agent-message-handler/max-turns-continuation.js';
@@ -50,6 +50,7 @@ import { handleToolUseBlocks } from './agent-message-handler/tool-use.js';
 import { redactDeep } from './agent-startup/project-secrets.js';
 import type { AgentStateTracker } from './agent-state.js';
 import { recordAgentTaskEnded, recordAgentTaskStarted } from './agent-task-jobs.js';
+import { shownPermission } from './permission-card.js';
 import { flushPendingMessageUpdates } from './remote-thread-data-client.js';
 import type { IThreadManager, IWSBroker } from './server-interfaces.js';
 import { getServices } from './service-registry.js';
@@ -778,9 +779,8 @@ export class AgentMessageHandler {
             const parsed = input ? parseStoredJson(z.unknown(), input, 'tool input') : null;
             const parsedInput: ToolInput = parsed?.ok ? parsed.value : undefined;
             this.state.pendingPermissionRequest.set(threadId, {
-              toolName: tc.name,
+              ...permissionSubject(tc.name, parsedInput),
               toolUseId: block.tool_use_id,
-              toolInput: serializeToolInput(tc.name, parsedInput),
             });
           } else if (this.state.pendingPermissionRequest.has(threadId)) {
             // A tool succeeded without permission denial — the agent moved on,
@@ -1002,9 +1002,7 @@ export class AgentMessageHandler {
       stage: knownStage(threadWithStage?.stage),
       ...(finalStatus === 'failed' ? resultErrorFields(msg, providerError, rejectedLimit) : null),
       waitingReason: waitingReason || undefined,
-      permissionRequest: permReq
-        ? { toolName: permReq.toolName, toolInput: permReq.toolInput }
-        : undefined,
+      permissionRequest: permReq ? shownPermission(permReq) : undefined,
       ...(continuesAutomatically ? { continuesAutomatically: true } : null),
     });
 

@@ -10,6 +10,7 @@ import { join } from 'node:path';
 
 import { READ_ONLY_AGENT_TOOLS } from '@funny/shared/models';
 
+import { codexConfigOverrides } from '../agents/codex-config.js';
 import {
   detectReadOnlySandboxMode,
   escapeSocketPaths,
@@ -17,6 +18,7 @@ import {
   readOnlySandboxSettings,
   resetReadOnlySandboxMode,
   withSettingsHooksOff,
+  providerLoginPaths,
 } from '../agents/read-only.js';
 import { SDKClaudeProcess } from '../agents/sdk-claude.js';
 
@@ -93,10 +95,52 @@ describe('reading tools stay in the checkout (they run outside the sandbox)', ()
     ).toContain('outside');
   });
 
+  test('nor by the forms of a path the tools expand', () => {
+    for (const path of ['~', '~/.ssh', ' ~/.ssh ', ' /etc/passwd', '\t/etc']) {
+      expect(readOnlyDenial('Read', { file_path: path }, roots)).toContain('outside');
+      expect(readOnlyDenial('Grep', { pattern: 'x', path }, roots)).toContain('outside');
+      expect(readOnlyDenial('Glob', { pattern: '*', path }, roots)).toContain('outside');
+    }
+  });
+
+  test('nor by a pattern that leaves the folder it starts in', () => {
+    for (const pattern of ['../funny-data/*', '{src,../funny-data}/*', '~/.ssh/*', 'innocent/*']) {
+      expect(readOnlyDenial('Glob', { pattern }, roots)).toContain('outside');
+      expect(readOnlyDenial('Grep', { pattern: 'x', glob: pattern }, roots)).toContain('outside');
+    }
+    for (const pattern of ['**/*.ts', 'src/{a,b}..c/*', '!**/dist/**', '~backup/*']) {
+      expect(readOnlyDenial('Glob', { pattern }, roots)).toBeNull();
+    }
+  });
+
   test('nor through a symlink inside the checkout', () => {
     expect(
       readOnlyDenial('Read', { file_path: join(checkout, 'innocent/encryption.keys.json') }, roots),
     ).toContain('outside');
+  });
+});
+
+describe('what a profile or a linked worktree adds', () => {
+  test('the login of a configuration folder other than the default is hidden', () => {
+    const logins = providerLoginPaths({
+      CLAUDE_CONFIG_DIR: '/h/.claude-work',
+      CODEX_HOME: '/h/cx',
+    });
+    expect(logins).toEqual(['/h/.claude-work/.credentials.json', '/h/cx/auth.json']);
+    expect(providerLoginPaths({})).toEqual([]);
+    const overrides = codexConfigOverrides(
+      { readOnly: true, env: { CODEX_HOME: '/h/cx' } },
+      {},
+    ).join('\n');
+    expect(overrides).toContain('"/h/cx/auth.json" = "none"');
+  });
+
+  test("the main repository's git folder cannot be written from a linked worktree", () => {
+    const git = ['/repo/.git/worktrees/w', '/repo/.git'];
+    for (const mode of ['strict', 'socket-denylist'] as const) {
+      const settings = readOnlySandboxSettings('/w', '/h', mode, 1000, [], git);
+      expect(settings.filesystem?.denyWrite).toEqual(['/w', ...git]);
+    }
   });
 });
 

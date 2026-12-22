@@ -1,5 +1,7 @@
 import type { AgentProvider, AutomationSchedule, PermissionMode } from '@funny/shared';
-import { DEFAULT_PROVIDER, getDefaultModel } from '@funny/shared/models';
+import { AUTOMATION_PROVIDERS, DEFAULT_PROVIDER, getDefaultModel } from '@funny/shared/models';
+
+import { PROVIDERS } from '@/lib/providers';
 
 export const SCHEDULE_PRESETS: { value: string; label: string }[] = [
   { value: '*/15 * * * *', label: 'Every 15 min' },
@@ -16,6 +18,18 @@ export const SCHEDULE_PRESETS: { value: string; label: string }[] = [
 export function getScheduleLabel(cron: string): string {
   const preset = SCHEDULE_PRESETS.find((p) => p.value === cron);
   return preset?.label ?? cron;
+}
+
+/**
+ * The providers the form offers: the ones funny can hold to read-only. An
+ * automation saved earlier on another one still shows it, so it can be changed.
+ */
+export function automationProviderOptions(
+  current: AgentProvider,
+): { value: AgentProvider; label: string }[] {
+  return PROVIDERS.filter(
+    ({ value }) => AUTOMATION_PROVIDERS.includes(value) || value === current,
+  ).map(({ value, label }) => ({ value, label }));
 }
 
 export interface FormState {

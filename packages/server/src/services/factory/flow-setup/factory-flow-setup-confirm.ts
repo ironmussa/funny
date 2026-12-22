@@ -9,6 +9,7 @@ import { err, ok, type Result } from 'neverthrow';
 
 import { log } from '../../../lib/logger.js';
 import { flowFilePath, sha256Hex } from './factory-flow-setup-helpers.js';
+import type { CommitSetupBody } from './factory-flow-setup-runner.js';
 import {
   parseSetupColumn,
   storedPromptFilesSchema,
@@ -228,23 +229,38 @@ function recordPush(
   });
 }
 
+/** The confirmed files as the runner commits them, for the direct push and the pull request. */
+function confirmedCommit(
+  setup: FactoryFlowSetupRow,
+  content: string,
+  sha: string,
+  variant: string | null,
+): CommitSetupBody {
+  const builtinPrompts =
+    parseSetupColumn(storedPromptFilesSchema, setup.builtinPrompts, 'builtin_prompts') ?? [];
+  return {
+    targetBranch: setup.defaultBranch,
+    baseSha: setup.baseSha,
+    files: [{ path: flowFilePath(setup.flowName), content }, ...builtinPrompts],
+    expectedFlowSha: sha,
+    commitMessage:
+      variant === 'opt-out'
+        ? `chore(factory): configure ${setup.flowName} without regression proof`
+        : `chore(factory): configure regression proof for ${setup.flowName}`,
+  };
+}
+
 async function pushCommit(
   ctx: SetupServiceContext,
   setup: FactoryFlowSetupRow,
   plan: CommitPlan,
   variant: 'rules' | 'opt-out',
 ): Promise<SetupResult> {
-  const builtinPrompts =
-    parseSetupColumn(storedPromptFilesSchema, setup.builtinPrompts, 'builtin_prompts') ?? [];
-  const pushed = await ctx.deps.runner.commitAndPush(setup.userId, setup.threadId!, {
-    defaultBranch: setup.defaultBranch,
-    files: [{ path: flowFilePath(setup.flowName), content: plan.content }, ...builtinPrompts],
-    expectedFlowSha: plan.sha,
-    commitMessage:
-      variant === 'opt-out'
-        ? `chore(factory): configure ${setup.flowName} without regression proof`
-        : `chore(factory): configure regression proof for ${setup.flowName}`,
-  });
+  const pushed = await ctx.deps.runner.commitAndPush(
+    setup.userId,
+    setup.threadId!,
+    confirmedCommit(setup, plan.content, plan.sha, variant),
+  );
 
   if (pushed.isErr()) {
     await recordPush(ctx, setup, variant, { ok: false, error: pushed.error.message });
@@ -334,10 +350,13 @@ export async function openFlowSetupPullRequestOp(
   if (setup.state !== 'push_rejected' || !setup.threadId) {
     return err(invalidState(`Cannot open a pull request from state "${setup.state}".`));
   }
+  if (!setup.proposedFile || !setup.proposedFileSha) {
+    return err(invalidState('The setup has no confirmed flow file.'));
+  }
 
   const opened = await ctx.deps.runner.openPullRequest(setup.userId, setup.threadId, {
+    ...confirmedCommit(setup, setup.proposedFile, setup.proposedFileSha, setup.commitVariant),
     setupBranch: setup.branch,
-    defaultBranch: setup.defaultBranch,
     title:
       setup.commitVariant === 'opt-out'
         ? `Configure factory flow ${setup.flowName} (no regression proof)`

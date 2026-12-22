@@ -54,6 +54,10 @@ export function useFrozenScroll({
 
   const threadIdRef = useRef(threadId);
   const userHasScrolledUpRef = useRef(false);
+  // True after an explicit scrollToBottom until the user scrolls manually:
+  // keeps layout growth (content-visibility, unfreezing rows, jumpToLatest
+  // landing) from tripping `userHasScrolledUpRef` back to true mid-jump.
+  const pinningToBottomRef = useRef(false);
 
   // Latest pagination state, read from inside stable observers/listeners so
   // they never close over stale flags.
@@ -65,10 +69,14 @@ export function useFrozenScroll({
 
   /** Shows the scroll-down button away from the bottom; answers whether the viewport is at it. */
   const updateScrollDownButton = useCallback((viewport: HTMLDivElement) => {
+    const hasMoreAfter = paginationRef.current?.hasMoreAfter ?? false;
     const hasOverflow = viewport.scrollHeight > viewport.clientHeight + 10;
-    const atBottom = getDistanceFromBottom(viewport) <= STICKY_BOTTOM_THRESHOLD_PX;
+    const atBottom = getDistanceFromBottom(viewport) <= STICKY_BOTTOM_THRESHOLD_PX && !hasMoreAfter;
     if (scrollDownRef.current) {
-      scrollDownRef.current.style.display = hasOverflow && !atBottom ? 'block' : 'none';
+      scrollDownRef.current.style.display =
+        !pinningToBottomRef.current && ((hasOverflow && !atBottom) || hasMoreAfter)
+          ? 'block'
+          : 'none';
     }
     return atBottom;
   }, []);
@@ -89,13 +97,37 @@ export function useFrozenScroll({
     const viewport = scrollViewportRef.current;
     if (!viewport) return;
     userHasScrolledUpRef.current = false;
-    viewport.scrollTop = viewport.scrollHeight;
+    pinningToBottomRef.current = true;
     if (scrollDownRef.current) scrollDownRef.current.style.display = 'none';
+    const p = paginationRef.current;
+    if (p?.hasMoreAfter && p.jumpToLatest) {
+      p.jumpToLatest();
+    }
+    viewport.scrollTop = viewport.scrollHeight;
     saveScrollPosition(threadIdRef.current);
   }, [saveScrollPosition]);
 
+  // When a jumpToLatest finishes replacing the window with the newest page,
+  // pin straight to the bottom of the new content.
+  useLayoutEffect(() => {
+    if (!pinningToBottomRef.current) return;
+    if (pagination?.hasMoreAfter || pagination?.loadingMore) return;
+    const viewport = scrollViewportRef.current;
+    if (!viewport) return;
+    userHasScrolledUpRef.current = false;
+    viewport.scrollTop = viewport.scrollHeight;
+    updateScrollDownButton(viewport);
+    saveScrollPosition(threadIdRef.current);
+  }, [
+    pagination?.hasMoreAfter,
+    pagination?.loadingMore,
+    saveScrollPosition,
+    updateScrollDownButton,
+  ]);
+
   // ── Restore position on thread switch (§6.4) ────────────────────────────
   useLayoutEffect(() => {
+    pinningToBottomRef.current = false;
     const viewport = scrollViewportRef.current;
     if (!viewport || !threadId) return;
 
@@ -144,16 +176,30 @@ export function useFrozenScroll({
     let lastUserInputAt = Number.NEGATIVE_INFINITY;
     const onUserInput = () => {
       lastUserInputAt = performance.now();
+      pinningToBottomRef.current = false;
     };
     const onScroll = () => {
-      updateScrollDownButton(viewport);
       const scrollTop = viewport.scrollTop;
+      const userInput = performance.now() - lastUserInputAt <= USER_SCROLL_INTENT_MS;
+      if (pinningToBottomRef.current && !userInput) {
+        if (
+          !(paginationRef.current?.hasMoreAfter ?? false) &&
+          getDistanceFromBottom(viewport) > STICKY_BOTTOM_THRESHOLD_PX
+        ) {
+          viewport.scrollTop = viewport.scrollHeight;
+        }
+        userHasScrolledUpRef.current = false;
+        previousScrollTop = viewport.scrollTop;
+        updateScrollDownButton(viewport);
+        return;
+      }
+      updateScrollDownButton(viewport);
       userHasScrolledUpRef.current = resolveScrolledUp({
         wasScrolledUp: userHasScrolledUpRef.current,
         distanceFromBottom: getDistanceFromBottom(viewport),
         previousScrollTop,
         scrollTop,
-        userInput: performance.now() - lastUserInputAt <= USER_SCROLL_INTENT_MS,
+        userInput,
       });
       previousScrollTop = scrollTop;
       window.clearTimeout(saveTimer);

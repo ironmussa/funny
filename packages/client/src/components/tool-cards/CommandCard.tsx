@@ -1,5 +1,5 @@
 import type { JsonObject } from '@funny/shared/json';
-import { ChevronRight, Timer } from 'lucide-react';
+import { ChevronRight } from 'lucide-react';
 import { type ReactNode, useMemo, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 
@@ -123,7 +123,7 @@ export function CommandCard({
       {!expanded && preview && (
         <WithTooltip label={preview} variant="mono">
           <code
-            className="text-muted-foreground block truncate px-3 pb-1.5 pl-8 font-mono text-xs"
+            className="text-muted-foreground block truncate px-3 pb-1.5 font-mono text-xs"
             data-testid={`${testId}-preview`}
           >
             {preview}
@@ -172,16 +172,8 @@ function CommandCardHeader({
       data-testid="command-card-toggle"
       className="hover:bg-accent/30 flex min-w-0 flex-1 items-center gap-2 overflow-hidden rounded-md px-3 py-1.5 text-left text-xs"
     >
-      <ChevronRight
-        className={cn('icon-xs shrink-0 text-muted-foreground', expanded && 'rotate-90')}
-      />
       {!hideLabel && (
-        <>
-          <Timer className="icon-xs text-muted-foreground shrink-0" />
-          <span className="text-foreground shrink-0 font-mono font-medium">
-            {t('tools.command')}
-          </span>
-        </>
+        <span className="text-foreground shrink-0 font-mono font-medium">{t('tools.command')}</span>
       )}
       {summary && (
         <WithTooltip label={summary} variant="mono">
@@ -192,14 +184,19 @@ function CommandCardHeader({
       )}
       {/* A running job spins, like the other cards; a badge says how it ended. */}
       {status && status !== 'running' && <JobStatusBadge status={status} exitCode={exitCode} />}
-      {displayTime && (
-        <span className="text-muted-foreground text-2xs ml-auto shrink-0 tabular-nums">
-          {displayTime}
-        </span>
-      )}
-      {status === 'running' && (
-        <Spinner size="xs" tone="muted" data-testid="command-card-running" />
-      )}
+      <span className="ml-auto flex shrink-0 items-center gap-2">
+        {displayTime && (
+          <span className="text-muted-foreground text-2xs shrink-0 tabular-nums">
+            {displayTime}
+          </span>
+        )}
+        {status === 'running' && (
+          <Spinner size="xs" tone="muted" data-testid="command-card-running" />
+        )}
+        <ChevronRight
+          className={cn('icon-xs shrink-0 text-muted-foreground', expanded && 'rotate-90')}
+        />
+      </span>
     </button>
   );
 }

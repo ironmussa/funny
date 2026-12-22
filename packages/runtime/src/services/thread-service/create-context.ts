@@ -11,8 +11,9 @@
  */
 
 import type { AgentProvider, AgentModel, PermissionMode, ImageAttachment } from '@funny/shared';
+import type { FactoryStageEnvironment } from '@funny/shared/contracts/factory-definition';
 import { DEFAULT_PROVIDER, getDefaultModel } from '@funny/shared/models';
-import type { StoredToolPolicy } from '@funny/shared/tool-policy';
+import { limitedToolPolicy, type StoredToolPolicy } from '@funny/shared/tool-policy';
 import { nanoid } from 'nanoid';
 
 import { log } from '../../lib/logger.js';
@@ -62,6 +63,8 @@ export interface CreateAndStartThreadParams {
   readOnly?: boolean;
   /** The requested tool policy's id; Default when absent (`resolveToolPolicy`). */
   toolPolicy?: string;
+  /** What the factory stage its agent works for allows it. */
+  stageEnvironment?: FactoryStageEnvironment;
   /** What a read-only agent reads besides its checkout (`agent-startup/role-inputs.ts`). */
   roleInputs?: Record<string, string>;
   /** Branch for a `worktree` thread's worktree; generated from the title when absent. */
@@ -144,14 +147,25 @@ export async function resolveProjectThreadContext(
 
 /**
  * The policy copy a new thread stores, resolved before any row is written: an
- * unknown policy or an unreadable profile refuses the creation.
+ * unknown policy or an unreadable profile refuses the creation. The limits of
+ * an automation (or of a workflow's step) are for the thread's life, so they
+ * are stored: a watcher's or a command's wake carries none. A fixer thread has
+ * the same source and no limits; a factory step's lists are for that step only.
  */
-export async function storedToolPolicyFor(params: {
-  userId: string;
-  toolPolicy?: string;
-}): Promise<StoredToolPolicy> {
+export async function storedToolPolicyFor(
+  params: Pick<
+    CreateAndStartThreadParams,
+    'userId' | 'toolPolicy' | 'source' | 'allowedTools' | 'disallowedTools'
+  >,
+): Promise<StoredToolPolicy> {
   const resolved = await resolveToolPolicy(params.userId, params.toolPolicy);
-  if (resolved.isOk()) return resolved.value;
+  if (resolved.isOk()) {
+    const { source, allowedTools, disallowedTools } = params;
+    const limited = source === 'automation' && (allowedTools ?? disallowedTools) !== undefined;
+    return limited
+      ? limitedToolPolicy(resolved.value, { allowedTools, disallowedTools })
+      : resolved.value;
+  }
   throw new ThreadServiceError(
     resolved.error.message,
     resolved.error.kind === 'unknown-policy' ? 400 : 502,
@@ -223,6 +237,7 @@ export function baseProjectThreadRow(ctx: ProjectThreadContext) {
     source: params.source || 'web',
     readOnly: params.readOnly ? 1 : 0,
     toolPolicy: JSON.stringify(ctx.toolPolicy),
+    stageEnvironment: params.stageEnvironment ? JSON.stringify(params.stageEnvironment) : null,
     parentThreadId: params.parentThreadId,
     designId: params.designId,
     agentTemplateId: params.agentTemplateId,

@@ -19,7 +19,9 @@ import {
 } from '@funny/shared/db/migrate';
 import { getTableColumns } from 'drizzle-orm';
 
+import { encrypt } from '../lib/crypto.js';
 import { log } from '../lib/logger.js';
+import { storeToken } from '../lib/stored-token.js';
 import { db, dbDialect } from './index.js';
 import { factorySettings } from './schema.js';
 
@@ -3566,7 +3568,119 @@ const migrations: Migration[] = [
       `);
     },
   },
+  {
+    // The agent template a thread was created with, copied: a shared template
+    // belongs to another user, who may change it afterwards.
+    name: '195_threads_agent_template_copy',
+    async up() {
+      await ctx().addColumn('threads', 'agent_template_copy', 'TEXT');
+    },
+  },
+  {
+    // A local path set by an organization member used to store a membership
+    // (`member`, later `viewer`), which outlived the organization's access.
+    name: '196_project_local_paths',
+    async up() {
+      await ctx().exec(sql`
+        CREATE TABLE IF NOT EXISTS project_local_paths (
+          project_id TEXT NOT NULL REFERENCES projects(id) ON DELETE CASCADE,
+          user_id TEXT NOT NULL,
+          local_path TEXT NOT NULL,
+          PRIMARY KEY (project_id, user_id)
+        )
+      `);
+      await moveInheritedLocalPaths((q) => ctx().exec(q));
+    },
+  },
+  {
+    // The secrets and hosts a factory stage allows its agent. Written by the
+    // server only; null for a thread no stage limits.
+    name: '197_threads_stage_environment',
+    async up() {
+      await ctx().addColumn('threads', 'stage_environment', 'TEXT');
+    },
+  },
+  {
+    // Runner bearers and invite tokens were stored in clear: whoever read the
+    // database could present them. A server from before this migration does not
+    // recognize them afterwards.
+    name: '198_stored_tokens',
+    async up() {
+      await ctx().addColumn('runners', 'token_enc', 'TEXT');
+      await ctx().addColumn('invite_links', 'token_enc', 'TEXT');
+      await ctx().addColumn('user_profiles', 'runner_invite_token_enc', 'TEXT');
+      await protectStoredTokens(ctx());
+    },
+  },
 ];
+
+/** The columns that held a token in clear, and the ones of its encrypted copy. */
+const CLEAR_TOKEN_COLUMNS = [
+  { table: 'runners', token: 'token', enc: 'token_enc' },
+  { table: 'invite_links', token: 'token', enc: 'token_enc' },
+  { table: 'user_profiles', token: 'runner_invite_token', enc: 'runner_invite_token_enc' },
+] as const;
+
+/**
+ * Replace each token stored in clear with its hash and an encrypted copy
+ * (`lib/stored-token.ts`). A row is changed in one statement and has a copy
+ * afterwards, so a run that was cut short goes on where it stopped.
+ */
+export async function protectStoredTokens(
+  db: Pick<ReturnType<typeof createMigrationContext>, 'exec' | 'queryAll'>,
+): Promise<void> {
+  for (const { table, token, enc } of CLEAR_TOKEN_COLUMNS) {
+    const rows = await db.queryAll<{ id: string; token: string }>(
+      sql.raw(
+        `SELECT id, ${token} AS token FROM ${table} WHERE ${token} IS NOT NULL AND ${enc} IS NULL`,
+      ),
+    );
+    for (const row of rows) {
+      const stored = storeToken(row.token);
+      await db.exec(sql`
+        UPDATE ${sql.raw(table)}
+        SET ${sql.raw(token)} = ${stored.tokenHash}, ${sql.raw(enc)} = ${stored.tokenEnc}
+        WHERE id = ${row.id}
+      `);
+    }
+  }
+
+  // An approved enrollment keeps the bearer until the runner collects it; one
+  // that was collected does not need it.
+  await db.exec(sql`UPDATE runner_enrollments SET runner_token = NULL WHERE status = 'consumed'`);
+  const staged = await db.queryAll<{ id: string; token: string }>(
+    sql`SELECT id, runner_token AS token FROM runner_enrollments WHERE runner_token LIKE 'runner_%'`,
+  );
+  for (const row of staged) {
+    await db.exec(
+      sql`UPDATE runner_enrollments SET runner_token = ${encrypt(row.token)} WHERE id = ${row.id}`,
+    );
+  }
+}
+
+/**
+ * Turn the memberships a local path created into plain paths. They are the
+ * `viewer` rows (`member` until October 2026) with a path and no project grant:
+ * every member added by a person has a grant (dual write, and
+ * `backfillResourceGrants` before it).
+ * Whoever still reaches the project through an organization keeps that access.
+ */
+export async function moveInheritedLocalPaths<ExecResult>(
+  exec: (q: ReturnType<typeof sql>) => Promise<ExecResult>,
+): Promise<void> {
+  const inherited = sql`
+    role IN ('viewer', 'member') AND local_path IS NOT NULL AND NOT EXISTS (
+      SELECT 1 FROM resource_grants rg
+      WHERE rg.subject_id = project_members.user_id
+        AND rg.resource_type = 'project'
+        AND rg.resource_id = project_members.project_id
+    )`;
+  await exec(sql`
+    INSERT INTO project_local_paths (project_id, user_id, local_path)
+    SELECT project_id, user_id, local_path FROM project_members WHERE ${inherited}
+  `);
+  await exec(sql`DELETE FROM project_members WHERE ${inherited}`);
+}
 
 /**
  * Let a `factory_pr_comments` row belong to a lane: `run_id` becomes nullable,

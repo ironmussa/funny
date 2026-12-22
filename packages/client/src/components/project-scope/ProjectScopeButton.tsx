@@ -15,7 +15,7 @@ function ScopeIndicator({ testId, color }: { testId: string; color: string | nul
     <span
       data-testid={color ? `${testId}-color` : `${testId}-active`}
       className={cn(
-        'ring-background absolute right-0.5 bottom-0.5 size-2 rounded-[3px] ring-1',
+        'ring-background absolute right-0.5 bottom-0.5 size-2 rounded-full ring-1',
         color ? 'bg-[color:var(--project-dot)]' : 'bg-primary',
       )}
       style={color ? { '--project-dot': color } : undefined}
@@ -27,7 +27,7 @@ function ScopeIndicator({ testId, color }: { testId: string; color: string | nul
  * The project filter of a view's header: opens the project filter (the same
  * window as Ctrl+K), where one or several projects are picked. With no pick it
  * is a plain icon; with one project it carries a dot in that project's color,
- * and with several (or Quick Chats) a bottom signal dot. Its tooltip names the
+ * and with several (or Quick Chats) a round signal dot. Its tooltip names the
  * picked projects.
  */
 export function ProjectScopeButton({ testId }: { testId: string }) {

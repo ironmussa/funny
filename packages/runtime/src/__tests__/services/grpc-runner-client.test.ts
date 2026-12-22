@@ -81,7 +81,7 @@ describe('RunnerGrpcClient', () => {
   });
 
   test('allows operation payloads up to the shared 32 MiB transport ceiling', () => {
-    expect(runnerGrpcChannelOptions()).toMatchObject({
+    expect(runnerGrpcChannelOptions(true)).toMatchObject({
       'grpc.max_receive_message_length': RUNNER_GRPC_MAX_MESSAGE_BYTES,
       'grpc.max_send_message_length': RUNNER_GRPC_MAX_MESSAGE_BYTES,
     });

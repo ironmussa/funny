@@ -27,6 +27,7 @@ import {
   resolveMarkdownFilePath,
 } from '@/lib/markdown-file-links';
 import { getMarkdownThreadLinkId } from '@/lib/markdown-thread-links';
+import { isMediaFile } from '@/lib/media-preview';
 import { renderMarkdownToSafeHtml, renderReadyMarkdownToSafeHtml } from '@/lib/satteri-markdown';
 import {
   splitSatteriMarkdownSegments,
@@ -157,21 +158,22 @@ function setCopyButtonIcon(button: HTMLButtonElement, icon: 'copy' | 'check'): v
   button.replaceChildren(svg);
 }
 
-/** A link to a file opens it (preview, or the editor); see the container's onClick. */
+/** A link to a file opens media in preview, or code files in the configured editor. */
 function enhanceFileLink(link: HTMLAnchorElement, filePath: string, linkBase: string | null): void {
-  // A click opens the file in the preview popup; Ctrl/Cmd+click opens the
-  // configured external editor (see the container's onClick).
   const { defaultEditor, useInternalEditor } = useSettingsStore.getState();
   const resolvedPath = resolveMarkdownFilePath(filePath, linkBase);
+  const isMedia = isMediaFile(resolvedPath.replace(/:\d+$/, ''));
   // An editor URI needs an absolute path; a relative one is resolved on click.
-  const uri = isAbsoluteFilePath(resolvedPath)
-    ? toEditorUriWithLine(resolvedPath, defaultEditor)
-    : null;
+  const uri =
+    !isMedia && isAbsoluteFilePath(resolvedPath)
+      ? toEditorUriWithLine(resolvedPath, defaultEditor)
+      : null;
   link.dataset.satteriFilePath = resolvedPath;
   link.classList.add('hover:underline');
-  link.title = useInternalEditor
-    ? `Preview: ${resolvedPath}`
-    : `Preview: ${resolvedPath} (Ctrl+click: open in ${editorLabels[defaultEditor]})`;
+  link.title =
+    isMedia || useInternalEditor
+      ? `Preview: ${resolvedPath}`
+      : `Open in ${editorLabels[defaultEditor]}: ${resolvedPath}`;
   if (uri) link.href = uri;
 }
 
@@ -282,9 +284,10 @@ function enhanceStaticHtml(root: HTMLElement, linkBase: string | null): void {
     if (!code) continue;
     pre.dataset.satteriEnhanced = 'true';
     pre.classList.add(
-      'bg-muted',
-      'overflow-x-auto',
-      'rounded',
+      'scroll-fade-xy',
+      'm-0',
+      'max-h-[50vh]',
+      'overflow-auto',
       'p-2',
       'font-mono',
       // The chat's code scale: JetBrains Mono at text-sm read as large as the prose.
@@ -297,14 +300,13 @@ function enhanceStaticHtml(root: HTMLElement, linkBase: string | null): void {
     code.classList.add(
       'hljs',
       'block',
-      'overflow-x-auto',
       'font-mono',
       'text-[length:var(--code-font-size)]',
       'leading-relaxed',
     );
 
     const group = document.createElement('div');
-    group.className = 'group/codeblock relative my-2';
+    group.className = 'group/codeblock bg-muted relative my-2 rounded';
     pre.replaceWith(group);
     group.append(pre);
 
@@ -595,13 +597,14 @@ function SatteriMessageContentInner({
         });
         return;
       }
-      if (event.ctrlKey || event.metaKey) {
-        const uri = toEditorUriWithLine(resolvedPath);
-        if (uri) window.location.href = uri;
-        else openFileInEditor(resolvedPath);
+      const pathWithoutLine = resolvedPath.replace(/:\d+$/, '');
+      if (isMediaFile(pathWithoutLine) || useSettingsStore.getState().useInternalEditor) {
+        openFilePreview(resolvedPath, basePath ?? getActiveFileBasePath());
         return;
       }
-      openFilePreview(resolvedPath);
+      const uri = toEditorUriWithLine(resolvedPath);
+      if (uri) window.location.href = uri;
+      else openFileInEditor(resolvedPath);
     },
     [basePath, copyText],
   );

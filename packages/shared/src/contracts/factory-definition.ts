@@ -12,6 +12,7 @@
 
 import { z } from 'zod';
 
+import { parseStoredJson } from '../json-validation.js';
 import { factoryCommitSpecPathSchema } from './factory-spec.js';
 import { factoryStageAgentsSchema } from './factory-stage-agents.js';
 import {
@@ -106,19 +107,31 @@ const stageNetworkPolicySchema = z
   })
   .strict();
 
-export type FactoryStageNetworkPolicy = z.infer<typeof stageNetworkPolicySchema>;
-
-const stageEnvironmentSchema = z
+/** What a stage's agent may use: the project secrets it receives, the hosts it reaches. */
+export const factoryStageEnvironmentSchema = z
   .object({
     secrets: z.array(z.string().trim().min(1).max(128)).max(100).optional(),
     network: stageNetworkPolicySchema.optional(),
   })
   .strict();
 
-export type FactoryStageEnvironment = z.infer<typeof stageEnvironmentSchema>;
+export type FactoryStageEnvironment = z.infer<typeof factoryStageEnvironmentSchema>;
+
+/**
+ * The environment stored on a thread (`threads.stage_environment`), or null
+ * for a thread no stage limits. A value that cannot be read gives nothing: no
+ * secret and no network, never the unlimited default.
+ */
+export function parseStageEnvironment(
+  raw: string | null | undefined,
+): FactoryStageEnvironment | null {
+  if (raw === null || raw === undefined) return null;
+  const parsed = parseStoredJson(factoryStageEnvironmentSchema, raw, 'stage environment');
+  return parsed.ok ? parsed.value : { secrets: [], network: { allow: [] } };
+}
 
 const stagesSchema = z
-  .record(z.string().min(1).max(64), stageEnvironmentSchema)
+  .record(z.string().min(1).max(64), factoryStageEnvironmentSchema)
   .superRefine((stages, ctx) => {
     for (const [name, env] of Object.entries(stages)) {
       if (!READ_ONLY_STAGE_NAMES.has(name)) continue;

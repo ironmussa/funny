@@ -45,6 +45,8 @@ export interface AgentToolContext {
   desktopCursor?: boolean;
   /** `funny_desktop`: true when the thread owner allowed headed actions (their real mouse and keyboard). */
   desktopHeaded?: boolean;
+  /** funny_desktop: false for a start without a shell; `desktop_launch` is not listed. */
+  desktopLaunch?: boolean;
   /** False for a thread that may not schedule a deferred wake: `funny_watch` is not listed. */
   scheduledWakes?: boolean;
   /**
@@ -72,6 +74,8 @@ export interface AgentToolContext {
    * and `funny_move_to_worktree` are not listed.
    */
   commandTools?: boolean;
+  /** False for a thread that may not start others (`canSpawnThreads`): `funny_spawn_thread` is not listed. */
+  spawnTool?: boolean;
 }
 
 // A type alias, not an interface, so it is assignable to the MCP SDK's

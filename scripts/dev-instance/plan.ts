@@ -163,6 +163,7 @@ export function planInstanceEnv({ inherited, base, ports, dataDir }: InstanceEnv
     PORT: String(ports.server),
     VITE_SERVER_PORT: String(ports.server),
     VITE_PORT: String(ports.client),
+    VITE_CACHE_DIR: `${dataDir}/vite-cache`,
     CLIENT_PORT: String(ports.client),
     RUNNER_PORT: String(ports.runner),
     RUNNER_GRPC_HOST: '127.0.0.1',

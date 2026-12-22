@@ -37,7 +37,7 @@ import {
   type BrowserTargetEvent,
   type BrowserTargets,
 } from '@funny/core/chrome';
-import { errAsync, okAsync, ResultAsync } from 'neverthrow';
+import { errAsync, okAsync, ResultAsync, type Result } from 'neverthrow';
 import type { z } from 'zod';
 
 import { DATA_DIR } from '../../lib/data-dir.js';
@@ -735,9 +735,17 @@ export class AgentBrowserEngine implements BrowserEngine {
 
   /** Cancel a download of one of the user's browsers (the guid is unique to one of them). */
   cancelDownload(userId: string, guid: string): void {
+    const cancels: Array<PromiseLike<Result<void, Error>>> = [];
     for (const [key, watcher] of this.downloadWatchers) {
-      if (key.startsWith(`${userId}|`)) void watcher.cancel(guid);
+      if (key.startsWith(`${userId}|`)) cancels.push(watcher.cancel(guid));
     }
+    void Promise.all(cancels).then((results) => {
+      if (results.some((result) => result.isOk())) return;
+      log.warn('A browser download could not be canceled; its file is dropped when it ends', {
+        namespace: 'browser-session',
+        errors: results.flatMap((result) => (result.isErr() ? [result.error.message] : [])),
+      });
+    });
   }
 
   /**

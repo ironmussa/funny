@@ -110,7 +110,7 @@ export function openFileInExternalEditor(filePath: string, editor?: Editor): voi
  * (image, audio, video, PDF) in the media preview, anything else in the
  * internal editor dialog. A `path:line` suffix is dropped.
  */
-export function openFilePreview(filePath: string): void {
+export function openFilePreview(filePath: string, basePath?: string | null): void {
   const path = filePath.replace(/:\d+$/, '');
   void Promise.all([import('@/lib/media-preview'), import('@/stores/media-preview-store')]).then(
     ([{ isMediaFile }, { useMediaPreviewStore }]) => {
@@ -118,7 +118,7 @@ export function openFilePreview(filePath: string): void {
         useMediaPreviewStore.getState().open(path);
         return;
       }
-      openFileInInternalEditor(path);
+      openFileInInternalEditor(path, basePath);
     },
   );
 }
@@ -127,7 +127,7 @@ export function openFilePreview(filePath: string): void {
  * Open a file in the internal Monaco editor.
  * Only call this when the user explicitly requests to use the internal editor.
  */
-export function openFileInInternalEditor(filePath: string): void {
+export function openFileInInternalEditor(filePath: string, basePath?: string | null): void {
   // Dynamic import to avoid circular dependencies
   Promise.all([
     import('@/stores/internal-editor-store'),
@@ -140,6 +140,6 @@ export function openFileInInternalEditor(filePath: string): void {
       useInternalEditorStore.getState().openBinaryFile(filePath);
       return;
     }
-    useInternalEditorStore.getState().openFile(filePath);
+    useInternalEditorStore.getState().openFile(filePath, { basePath });
   });
 }

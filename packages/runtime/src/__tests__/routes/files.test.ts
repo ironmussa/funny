@@ -8,7 +8,16 @@
 
 import { describe, test, expect, beforeAll, afterAll } from 'bun:test';
 import { execFileSync } from 'child_process';
-import { mkdirSync, writeFileSync, symlinkSync, mkdtempSync, rmSync, realpathSync } from 'fs';
+import {
+  existsSync,
+  mkdirSync,
+  mkdtempSync,
+  readFileSync,
+  realpathSync,
+  rmSync,
+  symlinkSync,
+  writeFileSync,
+} from 'fs';
 import { tmpdir } from 'os';
 import { join } from 'path';
 
@@ -93,6 +102,27 @@ describe('files routes — symlink escape protection', () => {
         body: JSON.stringify({ path: escape, content: 'pwned' }),
       });
       expect(res.status).toBe(403);
+    },
+  );
+
+  // Windows refuses symlinks without Developer Mode.
+  test.skipIf(!canCreateSymlinks())(
+    'POST /write does not create the target of a dangling link, and still follows one inside',
+    async () => {
+      const write = (path: string) =>
+        app.request('/write', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ path, content: 'written' }),
+        });
+      symlinkSync(join(outsideDir, 'created.txt'), join(projectDir, 'dangling.txt'));
+      expect((await write(join(projectDir, 'dangling.txt'))).status).toBe(404);
+      expect(existsSync(join(outsideDir, 'created.txt'))).toBe(false);
+
+      writeFileSync(join(projectDir, 'real.txt'), 'before');
+      symlinkSync(join(projectDir, 'real.txt'), join(projectDir, 'alias.txt'));
+      expect((await write(join(projectDir, 'alias.txt'))).status).toBe(200);
+      expect(readFileSync(join(projectDir, 'real.txt'), 'utf8')).toBe('written');
     },
   );
 

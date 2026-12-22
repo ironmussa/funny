@@ -9,9 +9,9 @@ import { PullRequestsTab } from '@/components/PullRequestsTab';
 import { useViewSwitch } from '@/hooks/use-view-switch';
 import { useUIStore } from '@/stores/ui-store';
 
+import { useReviewPaneContext } from '../review-pane-context';
 import { buildBranchBar, fileCountLabel } from '../review-pane-props';
 import { ReviewChangesTabContent } from '../ReviewChangesTab';
-import { useReviewPaneContext } from '../ReviewPaneStateContext';
 import { StashTab } from '../StashTab';
 
 /** Dockview panel: Changes — the bulk of ReviewPane (file tree + commit draft).

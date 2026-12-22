@@ -7,6 +7,7 @@ import { delimiter, dirname, resolve } from 'path';
 import { fileURLToPath } from 'url';
 
 import { resolvePyVenv } from '../env/venv.js';
+import { executeSync } from '../git/process.js';
 
 const testDir = dirname(fileURLToPath(import.meta.url));
 const TMP = resolve(testDir, '__tmp_venv_test__');
@@ -53,6 +54,34 @@ describe('resolvePyVenv', () => {
     expect(result!.env.VIRTUAL_ENV_PROMPT).toBe('.venv');
     expect(result!.env.PYTHONHOME).toBeUndefined();
     expect(result!.env.PATH).toBe(`${resolve(venvPath, BIN_DIR)}${delimiter}/usr/bin`);
+  });
+
+  test('a venv the branch tracks is not activated, one git ignores is', () => {
+    const git = (...args: string[]) => executeSync('git', args, { cwd: TMP });
+    git('init', '-q');
+    makeVenv(TMP, '.venv');
+    git('add', '-f', '.venv');
+    expect(resolvePyVenv(TMP, {})).toBeNull();
+
+    const own = makeVenv(TMP, 'venv');
+    writeFileSync(resolve(TMP, '.gitignore'), 'venv\n');
+    expect(resolvePyVenv(TMP, {})?.venvPath).toBe(own);
+  });
+
+  test('a tracked venv in other letters, or one git cannot tell about, is not activated', () => {
+    const git = (...args: string[]) => executeSync('git', args, { cwd: TMP });
+    git('init', '-q');
+    // As a file system that ignores case shows a branch's `.VENV`.
+    const tracked = makeVenv(TMP, '.VENV');
+    git('add', '-f', '.VENV');
+    rmSync(tracked, { recursive: true });
+    makeVenv(TMP, '.venv');
+    expect(resolvePyVenv(TMP, {})).toBeNull();
+
+    git('rm', '-q', '-r', '--cached', '.VENV');
+    expect(resolvePyVenv(TMP, {})).not.toBeNull();
+    writeFileSync(resolve(TMP, '.git', 'index'), 'damaged');
+    expect(resolvePyVenv(TMP, {})).toBeNull();
   });
 
   test('detects venv (without dot) as fallback', () => {

@@ -24,6 +24,7 @@ describe('agent thread stage', () => {
   let t: TestApp;
   const browserEvents = new FakeBrowserEventSink();
   let runnerRunsSender = true;
+  const outOfScope = new Set<string>();
   let setStage: (input: {
     runnerId: string;
     runnerOwnerId: string | null;
@@ -39,7 +40,7 @@ describe('agent thread stage', () => {
     const { repos } = await import('../../db/repos.js');
     const threadRepo = repos.threads();
     setStage = createAgentThreadStage({
-      canRunnerActOnThread: async () => runnerRunsSender,
+      canRunnerActOnThread: async (_runner, _owner, id) => runnerRunsSender && !outOfScope.has(id),
       loadThread: (id) => threadRepo.getThread(id),
       setStage: (userId, thread, stage, reason) =>
         createThreadsPort(browserEvents).setStage(userId, thread, stage, reason),
@@ -51,6 +52,7 @@ describe('agent thread stage', () => {
   beforeEach(() => {
     t.cleanup();
     runnerRunsSender = true;
+    outOfScope.clear();
     browserEvents.deliveries.length = 0;
     browserEvents.publications.length = 0;
     t.db.run(sql`DELETE FROM stage_history`);
@@ -80,6 +82,12 @@ describe('agent thread stage', () => {
       fromStage: string | null;
       toStage: string;
     }>;
+
+  test('a thread outside the asking runner’s scope is refused and stays where it is', async () => {
+    outOfScope.add('target');
+    expect((await move('target', 'review'))._unsafeUnwrapErr().kind).toBe('refused');
+    expect(await stageOf('target')).toBe('backlog');
+  });
 
   test('moves an owned thread: stage, stage history and thread:stage-changed', async () => {
     const result = await move('https://funny.local/threads/target', 'review');

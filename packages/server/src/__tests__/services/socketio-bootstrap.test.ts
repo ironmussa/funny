@@ -1,8 +1,19 @@
-import { afterEach, describe, expect, test } from 'bun:test';
+import { afterEach, describe, expect, spyOn, test } from 'bun:test';
+
+import { z } from 'zod';
 
 import { resolveCorsOrigins } from '../../lib/cors-origins.js';
-import { closeSocketIO, createSocketIOServer, getEngine, getIO } from '../../services/socketio.js';
+import {
+  closeSocketIO,
+  createSocketIOServer,
+  getEngine,
+  getIO,
+  SOCKETIO_HANDSHAKES_PER_MINUTE,
+} from '../../services/socketio.js';
 import { allowedOrigins, authInstance } from '../../services/socketio/state.js';
+
+const realSetInterval = globalThis.setInterval;
+const realClearInterval = globalThis.clearInterval;
 
 describe('socketio bootstrap', () => {
   afterEach(async () => {
@@ -38,17 +49,75 @@ describe('socketio bootstrap', () => {
     });
     const { engine } = createSocketIOServer(auth, corsOrigins);
 
-    // SAFETY: a polling handshake never calls `server.upgrade`, the only use the
-    // engine makes of the Bun server here.
+    // SAFETY: a polling handshake only asks the Bun server for the peer's address.
     const res = await engine.handleRequest(
       new Request('http://127.0.0.1:3001/socket.io/?EIO=4&transport=polling', {
         headers: { origin: 'http://localhost:3001' },
       }),
-      {} as any,
+      { requestIP: () => null } as any,
     );
 
     expect(res.status).toBe(200);
     expect(res.headers.get('access-control-allow-origin')).toBe('http://localhost:3001');
     expect(res.headers.get('access-control-allow-credentials')).toBe('true');
+  });
+
+  test('one address opens a bounded number of sessions a minute, and keeps those it has', async () => {
+    const { engine } = createSocketIOServer({ api: {} }, []);
+    const request = (address: string, sid = '') =>
+      engine.handleRequest(
+        new Request(`http://127.0.0.1/socket.io/?EIO=4&transport=polling${sid && `&sid=${sid}`}`),
+        // SAFETY: see the handshake above.
+        { requestIP: () => ({ address }) } as any,
+      );
+
+    const opened = await (await request('192.0.2.1')).text();
+    for (let n = 1; n < SOCKETIO_HANDSHAKES_PER_MINUTE; n += 1) await request('192.0.2.1');
+    expect((await request('192.0.2.1')).status).toBe(403);
+    expect((await request('192.0.2.2')).status).toBe(200);
+
+    const { sid } = z.object({ sid: z.string() }).parse(JSON.parse(opened.slice(1)));
+    engine.close();
+    expect((await request('192.0.2.1', sid)).status).not.toBe(403);
+  });
+
+  test('several upgrade probes leave no timer behind once the socket closes', async () => {
+    const { engine } = createSocketIOServer({ api: {} }, []);
+    const server = Bun.serve({ hostname: '127.0.0.1', port: 0, ...engine.handler() });
+    // The engine keeps a polling session's request open with a 100 ms interval per probe.
+    const live = new Set<unknown>();
+    const starts = spyOn(globalThis, 'setInterval').mockImplementation(((
+      run: () => void,
+      ms: number,
+    ) => {
+      const timer = realSetInterval(run, ms);
+      if (ms === 100) live.add(timer);
+      return timer;
+    }) as typeof setInterval);
+    const ends = spyOn(globalThis, 'clearInterval').mockImplementation(((timer: Timer) => {
+      live.delete(timer);
+      realClearInterval(timer);
+    }) as typeof clearInterval);
+    try {
+      const at = `127.0.0.1:${server.port}/socket.io/?EIO=4`;
+      const opened = await (await fetch(`http://${at}&transport=polling`)).text();
+      const { sid } = z.object({ sid: z.string() }).parse(JSON.parse(opened.slice(1)));
+      const ws = new WebSocket(`ws://${at}&transport=websocket&sid=${sid}`);
+      await new Promise((resolve) => (ws.onopen = resolve));
+      const answered = new Promise((resolve) => (ws.onmessage = resolve));
+      ws.send('2probe');
+      await answered;
+      expect(live.size).toBe(1);
+      const closed = new Promise((resolve) => (ws.onclose = resolve));
+      for (let n = 0; n < 5; n += 1) ws.send('2probe');
+      await closed; // the server ends a transport that probes twice
+      await Bun.sleep(20);
+      expect(live.size).toBe(0);
+    } finally {
+      starts.mockRestore();
+      ends.mockRestore();
+      for (const timer of live) realClearInterval(timer as Timer);
+      server.stop(true);
+    }
   });
 });

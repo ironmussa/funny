@@ -88,7 +88,7 @@ export function ThreadIdleStarter({ activeThread }: Props) {
       const invocation = workflowParse.invocation;
       if (invocation) {
         setSending(true);
-        return startWorkflowInvocation(activeThread.id, invocation, opts, t).finally(() =>
+        return startWorkflowInvocation(activeThread, invocation, opts, t).finally(() =>
           setSending(false),
         );
       }
@@ -135,7 +135,7 @@ export function ThreadIdleStarter({ activeThread }: Props) {
         return true;
       })().finally(() => setSending(false));
     },
-    [activeThread.id, stored.entries, t],
+    [activeThread, stored.entries, t],
   );
 
   return (

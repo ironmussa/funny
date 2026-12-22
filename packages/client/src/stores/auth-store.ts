@@ -6,7 +6,12 @@ import { activeOrganizationIdFromSession } from '@/lib/active-organization';
 import { onUnauthorized } from '@/lib/api/auth-events';
 import { authClient } from '@/lib/auth-client';
 import { createClientLogger } from '@/lib/client-logger';
-import { clearUserClientState, reloadAfterLogout } from '@/lib/logout-cleanup';
+import {
+  claimClientState,
+  clearUserClientState,
+  holdsAnotherAccount,
+  reloadAfterLogout,
+} from '@/lib/logout-cleanup';
 import { setActiveOrgSlug } from '@/lib/url-state';
 import { dropWebPushSubscription } from '@/lib/web-push';
 
@@ -25,6 +30,15 @@ export function onBeforeSignOut(hook: () => Promise<void>): () => void {
   return () => beforeSignOut.delete(hook);
 }
 
+/** Work to give up, not save, when the stored state turns out to be another account's. */
+const onAccountSwitch = new Set<() => void>();
+
+/** Run `hook` when another account than the stored state's signs in, before that state is removed. */
+export function onAccountSwitched(hook: () => void): () => void {
+  onAccountSwitch.add(hook);
+  return () => onAccountSwitch.delete(hook);
+}
+
 /**
  * Bumped by every login and logout. A session check that started before one
  * of them is out of date when it resolves: it must not overwrite the identity
@@ -32,6 +46,30 @@ export function onBeforeSignOut(hook: () => Promise<void>): () => void {
  * login put the user back on the login screen).
  */
 let identityGeneration = 0;
+
+/** The active organization's fields of the store. */
+type ActiveOrgState = Pick<AuthState, 'activeOrgId' | 'activeOrgName' | 'activeOrgSlug'>;
+
+/** Remove another account's state from this browser and reload. False when there is none. */
+function leavePreviousAccount(userId: string): boolean {
+  try {
+    if (!holdsAnotherAccount(localStorage, userId)) {
+      claimClientState(localStorage, userId);
+      return false;
+    }
+    for (const hook of onAccountSwitch) hook();
+    claimClientState(localStorage, userId);
+  } catch (err) {
+    log.error('could not check whose state this browser holds', {
+      error: err instanceof Error ? err.message : String(err),
+    });
+    return false;
+  }
+  void dropWebPushSubscription()
+    .catch(() => {})
+    .finally(reloadAfterLogout);
+  return true;
+}
 
 interface AuthState {
   user: SafeUser | null;
@@ -42,6 +80,11 @@ interface AuthState {
   activeOrgName: string | null;
   activeOrgSlug: string | null;
 
+  /**
+   * Put the signed-in user in the store. False when this browser held another
+   * account's state: the page is then reloading, and the caller stops there.
+   */
+  adoptUser: (user: SafeUser, org?: ActiveOrgState) => boolean;
   /** Check Better Auth session */
   initialize: () => Promise<void>;
   /** Login with username + password */
@@ -52,6 +95,23 @@ interface AuthState {
   setActiveOrg: (id: string | null, name: string | null, slug?: string | null) => void;
 }
 
+/** The user of a Better Auth session. */
+function toSafeUser(u: {
+  id: string;
+  name?: string;
+  username?: string | null;
+  role?: string | null;
+}): SafeUser {
+  return {
+    id: u.id,
+    username: u.username || u.name || 'user',
+    displayName: u.name || u.username || 'User',
+    // SAFETY: Better Auth's admin plugin (server lib/auth.ts, default options) only
+    // assigns 'user' (defaultRole) or 'admin', which is exactly UserRole.
+    role: (u.role || 'user') as UserRole,
+  };
+}
+
 export const useAuthStore = create<AuthState>((set, get) => ({
   user: null,
   isAuthenticated: false,
@@ -59,6 +119,14 @@ export const useAuthStore = create<AuthState>((set, get) => ({
   activeOrgId: null,
   activeOrgName: null,
   activeOrgSlug: null,
+
+  adoptUser: (user, org) => {
+    // Nothing is set: whoever waits for the user must not start with the
+    // previous account's stores still in memory.
+    if (leavePreviousAccount(user.id)) return false;
+    set({ isAuthenticated: true, isLoading: false, user, ...org });
+    return true;
+  },
 
   initialize: async () => {
     set({ isLoading: true });
@@ -96,21 +164,8 @@ export const useAuthStore = create<AuthState>((set, get) => ({
         }
 
         if (superseded()) return;
-        set({
-          isAuthenticated: true,
-          isLoading: false,
-          activeOrgId,
-          activeOrgName,
-          activeOrgSlug,
-          user: {
-            id: u.id,
-            username: u.username || u.name || 'user',
-            displayName: u.name || u.username || 'User',
-            // SAFETY: Better Auth's admin plugin (server lib/auth.ts, default options) only
-            // assigns 'user' (defaultRole) or 'admin', which is exactly UserRole.
-            role: (u.role || 'user') as UserRole,
-          },
-        });
+        const org = { activeOrgId, activeOrgName, activeOrgSlug };
+        if (!get().adoptUser(toSafeUser(u), org)) return;
         setActiveOrgSlug(activeOrgSlug);
       } else {
         set({ isAuthenticated: false, isLoading: false, user: null });
@@ -158,17 +213,7 @@ export const useAuthStore = create<AuthState>((set, get) => ({
       );
     }
 
-    set({
-      isAuthenticated: true,
-      user: {
-        id: u.id,
-        username: u.username || u.name || 'user',
-        displayName: u.name || u.username || 'User',
-        // SAFETY: Better Auth's admin plugin (server lib/auth.ts, default options) only
-        // assigns 'user' (defaultRole) or 'admin', which is exactly UserRole.
-        role: (u.role || 'user') as UserRole,
-      },
-    });
+    get().adoptUser(toSafeUser(u));
   },
 
   logout: async () => {

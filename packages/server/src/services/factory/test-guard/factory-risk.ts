@@ -31,13 +31,29 @@ export const MAX_LOW_RISK_LINES = DEFAULT_MAX_LOW_RISK_LINES;
 
 /**
  * Paths that make any change high risk, whatever the factory configures: CI
- * and repository settings, the factory's own configuration, database
- * migrations, and authentication code.
+ * and repository settings, the factory's own configuration, the files whose
+ * commands run on the machine of whoever works on the repository next (git
+ * hooks, an agent's or an editor's hooks, tasks and MCP servers), database migrations, and
+ * authentication code.
  */
 const DEFAULT_SENSITIVE_PATHS = [
   '.github/**',
   '.funny/**',
   '.funny.json',
+  '.husky/**',
+  '**/{.,}lefthook{-local,}.{yml,yaml,toml,json}',
+  '**/.lefthook{,-local}/**',
+  '.githooks/**',
+  '**/.pre-commit-config.{yaml,yml}',
+  '**/.envrc',
+  '**/.vscode/{tasks,launch,settings}.json',
+  '**/.cursor/{mcp,hooks}.json',
+  '**/.cursor/hooks/**',
+  '**/.gemini/settings.json',
+  '**/.claude/settings*.json',
+  '**/.claude/hooks/**',
+  '**/.codex/**',
+  '**/.mcp.json',
   '**/migrations/**',
   '**/migrate.ts',
   '**/auth/**',
@@ -237,6 +253,21 @@ function sensitiveReasons(input: RiskInput): RiskReason[] {
   return reasons;
 }
 
+/** A `package.json` line that names a command installing the repository runs by itself. */
+const INSTALL_SCRIPT =
+  /^\+\s*"(preinstall|install|postinstall|preprepare|prepare|postprepare)"\s*:/m;
+
+function installScriptReasons(input: RiskInput): RiskReason[] {
+  return input.change.files
+    .filter(
+      ({ path, patch }) => /(^|\/)package\.json$/.test(path) && INSTALL_SCRIPT.test(patch ?? ''),
+    )
+    .map(({ path }) => ({
+      key: `install-script:${path}`,
+      text: `changes a script that installing runs: ${path}`,
+    }));
+}
+
 function sizeReasons(input: RiskInput): RiskReason[] {
   if (input.maxLowRiskLines === null) return [];
   const limit = input.maxLowRiskLines ?? MAX_LOW_RISK_LINES;
@@ -273,6 +304,7 @@ export function classifyRisk(input: RiskInput): FactoryRisk {
       text: `${finding.kind}${finding.path ? ` in ${finding.path}` : ''}: ${finding.detail}`,
     })),
     ...sensitiveReasons(input),
+    ...installScriptReasons(input),
   ];
   const refusals = input.lintCleanup ? lintCleanupRefusals(input) : [];
   const waived = input.lintCleanup && refusals.length === 0 ? waivable : [];

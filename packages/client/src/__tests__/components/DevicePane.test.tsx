@@ -28,7 +28,7 @@ const mockStatus = vi.fn((): ResultAsync<DeviceStatusDTO, DomainError> =>
   }),
 );
 // A frame takes a moment, as a real capture does, so the stream loop yields.
-const mockScreenFrame = vi.fn((): ResultAsync<DeviceScreenFrame, DomainError> =>
+const captureFrame = (): ResultAsync<DeviceScreenFrame, DomainError> =>
   ResultAsync.fromSafePromise(
     new Promise<DeviceScreenFrame>((resolve) =>
       setTimeout(
@@ -41,8 +41,8 @@ const mockScreenFrame = vi.fn((): ResultAsync<DeviceScreenFrame, DomainError> =>
         20,
       ),
     ),
-  ),
-);
+  );
+const mockScreenFrame = vi.fn(captureFrame);
 const mockStart = vi.fn(() => okAsync({ ok: true, pid: 1234 }));
 const mockStop = vi.fn(() => okAsync({ ok: true }));
 const mockInput = vi.fn(() => okAsync({ ok: true }));
@@ -153,6 +153,7 @@ afterEach(() => {
   mockEmulatorControl.mockClear();
   mockLogs.mockClear();
   mockScreenFrame.mockClear();
+  mockScreenFrame.mockImplementation(captureFrame);
   mockStream.mockClear();
   useStreamQualityStore.setState({ quality: { browser: 'auto', desktop: 'auto', device: 'auto' } });
   useEmulatorStartStore.setState({ headless: false, saveState: false });
@@ -182,6 +183,26 @@ describe('DevicePane', () => {
 
     fireEvent.click(screen.getByTestId('device-stop-btn'));
     await waitFor(() => expect(mockStop).toHaveBeenCalledWith('emulator-5554'));
+  });
+
+  test('a stopped emulator leaves the panel at once, never as a broken picture', async () => {
+    renderWithProviders(<DevicePane />);
+    const img = await screen.findByTestId('device-screen-img');
+    await waitFor(() => expect(img.getAttribute('src')).toStartWith('blob:'));
+
+    // Shutting down: adb still lists it, and its screen no longer answers.
+    mockScreenFrame.mockImplementation(() => errAsync(internal('device offline')));
+    fireEvent.click(screen.getByTestId('device-stop-btn'));
+
+    expect(await screen.findByTestId('device-avd-list')).toBeInTheDocument();
+    expect(screen.queryByTestId('device-screen-img')).toBeNull();
+  });
+
+  test('no picture yet shows a waiting state, not an image without a source', async () => {
+    mockScreenFrame.mockImplementation(() => errAsync(internal('no frame')));
+    renderWithProviders(<DevicePane />);
+    expect(await screen.findByTestId('device-screen-waiting')).toBeInTheDocument();
+    expect(screen.queryByTestId('device-screen-img')).toBeNull();
   });
 
   /** The touch operations sent so far, in order, across requests. */

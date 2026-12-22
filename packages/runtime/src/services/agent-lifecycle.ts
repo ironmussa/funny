@@ -10,7 +10,7 @@
  * memory injection, and process adoption across hot-reloads.
  */
 
-import type { ActiveAgentSnapshot, AgentOrchestrator } from '@funny/core/agents';
+import type { ActiveAgentSnapshot, AgentOrchestrator, ApprovedCall } from '@funny/core/agents';
 import { reapOrphanedAgents, resolvePermissionApprovalCapability } from '@funny/core/agents';
 import { getDiffSummary } from '@funny/core/git';
 import type { AgentProvider, AgentModel, PermissionMode, ThreadStatus } from '@funny/shared';
@@ -18,7 +18,6 @@ import { internal, type DomainError, errorMessage as caughtMessage } from '@funn
 import { createSecretRedactor } from '@funny/shared/project-secrets';
 import { getResumeSystemPrefix } from '@funny/shared/thread-machine';
 import type { ThreadEvent } from '@funny/shared/thread-machine';
-import { toolPolicyProviderProblem } from '@funny/shared/tool-policy';
 import { ResultAsync } from 'neverthrow';
 
 import { log } from '../lib/logger.js';
@@ -46,12 +45,16 @@ import {
 import { ensureLazyCwd, syncWorktreeProjectAssets } from './agent-startup/prepare-workspace.js';
 import { recoverThreadContext } from './agent-startup/recover-context.js';
 import type { AgentStateTracker } from './agent-state.js';
+import { usableAssetsDir } from './assets-dir.js';
 import { captureGitCheckpoint } from './git-checkpoints.js';
+import { noteRunSecrets } from './job-secrets.js';
+import { isSandboxRunner } from './sandbox-runner.js';
 import type { IThreadManager, RuntimeThreadRecord } from './server-interfaces.js';
 import { getServices } from './service-registry.js';
-import { tmpAssetsPathFor } from './thread-context.js';
+import { runsInSandbox } from './thread-context.js';
 import { threadEventBus } from './thread-event-bus.js';
 import { transitionStatus } from './thread-status-machine.js';
+import { unenforceableLimits } from './tool-policy.js';
 import { isWorktreeBeingRemoved } from './worktree-reservations.js';
 
 type StartProject = Awaited<ReturnType<ReturnType<typeof getServices>['projects']['getProject']>>;
@@ -81,8 +84,8 @@ interface StartRequest {
    */
   disallowedTools?: string[];
   allowedTools?: string[];
-  /** The tool the owner just approved, allowed for this restart. */
-  approvedTool?: string;
+  /** The call the owner just approved: it runs once in this restart, and only it. */
+  approvedCall?: ApprovedCall;
   provider: AgentProvider;
   mcpServers?: AgentMcpServers;
   skipMessageInsert?: boolean;
@@ -259,8 +262,8 @@ export class AgentLifecycleManager {
     /** Steer the live turn (interrupt + redirect) instead of respawning.
      *  Set by the caller when sending to a running thread in 'steer' mode. */
     steer?: boolean,
-    /** The tool the owner just approved (`approveToolCall`), allowed for this restart. */
-    approvedTool?: string,
+    /** The call the owner just approved (`approveToolCall`): it runs once in this restart. */
+    approvedCall?: ApprovedCall,
   ): ResultAsync<void, DomainError> {
     const req: StartRequest = {
       threadId,
@@ -276,7 +279,7 @@ export class AgentLifecycleManager {
       skipMessageInsert,
       effort,
       steer,
-      approvedTool,
+      approvedCall,
     };
     return ResultAsync.fromPromise(this.startAgentImpl(req), (error) =>
       internal(errorMessage(error, `Failed to start ${provider} agent process`)),
@@ -417,6 +420,8 @@ export class AgentLifecycleManager {
     // durable row before the run state forgets it, so a reload cannot show it.
     await this.eventRouter.expireStructuredPermission(threadId);
     checkpoint();
+    // The card's text may be cut short: the pending request has the whole input.
+    if (req.approvedCall) req.approvedCall = this.state.wholeCall(threadId, req.approvedCall);
     // Clear stale DB-mapping state from previous runs
     this.state.clearRunState(threadId);
 
@@ -534,20 +539,19 @@ export class AgentLifecycleManager {
       thread,
       projectPath: project?.path,
       provider,
+      permissionMode,
       mcpServers: req.mcpServers,
       override: { allowedTools: req.allowedTools, disallowedTools: req.disallowedTools },
-      approvedTool: req.approvedTool,
       cwd,
     });
-    // A policy that refuses tools starts only where funny can refuse the call.
-    const unenforceable = toolPolicyProviderProblem(tools.policy, provider);
+    const unenforceable = unenforceableLimits(req, tools, thread);
     if (unenforceable) throw new Error(unenforceable);
 
     // Per-user browser-previewable assets dir. Computed here so we can tell the
-    // agent about it in the system prefix; the directory itself is created
-    // (0700) and exported as FUNNY_ASSETS_DIR by buildAgentEnv below.
+    // agent about it in the system prefix; buildAgentEnv exports it as
+    // FUNNY_ASSETS_DIR.
     const userId = thread?.userId;
-    const assetsDir = userId ? tmpAssetsPathFor(userId) : undefined;
+    const assetsDir = userId ? usableAssetsDir(userId) : undefined;
 
     // Logged only: the prefix the agent gets (with its secret names) comes from planLaunch.
     const { systemPrefix } = planSession({
@@ -577,6 +581,7 @@ export class AgentLifecycleManager {
     // Also of the thread's secret files (agent-secret-requests), which never
     // enter the environment.
     const redacted = [...environment.secrets, ...environment.secretFileValues];
+    noteRunSecrets(threadId, redacted);
     if (redacted.length > 0) {
       this.state.secretRedactors.set(threadId, createSecretRedactor(redacted));
     }
@@ -672,6 +677,12 @@ export class AgentLifecycleManager {
   private async transitionToRunning(threadId: string, provider: AgentProvider) {
     // Transition the thread status via the state machine
     const currentThread = await this.threadManager.getThread(threadId);
+    // Whatever asked for it (a watcher, a job's end, a request): the agent of a
+    // sandbox thread never starts on another machine. Checked before the first
+    // write, so the thread's own runner keeps its state.
+    if (currentThread && runsInSandbox(currentThread) && !isSandboxRunner()) {
+      throw new Error('This thread runs in its own sandbox: its agent cannot start on this runner');
+    }
 
     // Pre-cache userId so emitWSToUser doesn't hit the DB on every streaming event
     if (currentThread?.userId) {

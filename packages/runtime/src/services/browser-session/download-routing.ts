@@ -95,6 +95,12 @@ export class DownloadRouter {
     const current = downloads.get(event.guid);
     if (!current) return undefined;
     const dir = this.deps.dirOf(userId);
+    if (current.outcome === 'canceled') {
+      // The host may finish it all the same (the cancel failed, or came too
+      // late): what was refused is not kept, however it ended.
+      if (event.state !== 'inProgress') discardDownload(dir, event.guid);
+      return undefined;
+    }
     if (event.state === 'completed') {
       const path = finalizeDownload(dir, event.guid, current.name);
       return path
@@ -103,9 +109,7 @@ export class DownloadRouter {
     }
     if (event.state === 'canceled') {
       discardDownload(dir, event.guid);
-      return current.outcome === 'canceled'
-        ? undefined
-        : downloads.update(event.guid, { outcome: 'canceled', bytes: event.receivedBytes });
+      return downloads.update(event.guid, { outcome: 'canceled', bytes: event.receivedBytes });
     }
     const others = downloads.totalBytes() - current.bytes;
     if (others + event.receivedBytes > DOWNLOAD_BYTE_CAP) {

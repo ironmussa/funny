@@ -19,7 +19,7 @@
 
 import { createHmac, timingSafeEqual } from 'crypto';
 
-import { FunnyClient } from '@funny/sdk';
+import { FunnyClient } from '@funny/ingest-client';
 import { Hono } from 'hono';
 import { cors } from 'hono/cors';
 import { logger } from 'hono/logger';

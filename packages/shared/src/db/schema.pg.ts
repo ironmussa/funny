@@ -125,6 +125,8 @@ export const threads = pgTable('threads', {
   readOnly: integer('read_only').notNull().default(0),
   /** The agent's tool policy, copied at creation (JSON `StoredToolPolicy`); null before `agent-tool-policy`. */
   toolPolicy: text('tool_policy'),
+  /** What the factory stage its agent works for allows it (JSON `FactoryStageEnvironment`); null: no limits. */
+  stageEnvironment: text('stage_environment'),
   createdBy: text('created_by'),
   title: text('title').notNull(),
   mode: text('mode').notNull(),
@@ -159,6 +161,8 @@ export const threads = pgTable('threads', {
   agentProfileProvider: text('agent_profile_provider'),
   agentTemplateId: text('agent_template_id'), // agent template used (Deep Agent only)
   templateVariables: text('template_variables'), // JSON: filled variable values
+  /** The template as it was when the thread was created (JSON row), so its owner's later edits do not reach the thread. */
+  agentTemplateCopy: text('agent_template_copy'),
   fileCheckpointingEnabled: integer('file_checkpointing_enabled').notNull().default(0),
   /** The owner lets messages from other threads reach the agent without holding them (migration 153). */
   acceptsThreadMessages: integer('accepts_thread_messages').notNull().default(0),
@@ -1322,7 +1326,10 @@ export const userProfiles = pgTable('user_profiles', {
    *  (all built-ins active — the FUNNY_PROVIDERS default). Persists the
    *  Settings > Providers toggle across runner restarts. */
   activeBuiltinProviders: text('active_builtin_providers'),
-  runnerInviteToken: text('runner_invite_token'),
+  /** SHA-256 of the invite token, in the column that once held it in clear. */
+  runnerInviteTokenHash: text('runner_invite_token'),
+  /** The invite token encrypted with the keyring, to show it again. */
+  runnerInviteTokenEnc: text('runner_invite_token_enc'),
   /** ISO timestamp when the invite token expires; null = no expiry (legacy) */
   runnerInviteTokenExpiresAt: text('runner_invite_token_expires_at'),
   /** ISO timestamp when the invite token was first consumed; null = unused */
@@ -1559,7 +1566,10 @@ export const runners = pgTable('runners', {
   name: text('name').notNull(),
   hostname: text('hostname').notNull(),
   userId: text('user_id'),
-  token: text('token').notNull().unique(),
+  /** SHA-256 of the bearer (server `lib/stored-token.ts`), in the column that once held it in clear. */
+  tokenHash: text('token').notNull().unique(),
+  /** The bearer encrypted with the keyring. */
+  tokenEnc: text('token_enc'),
   status: text('status').notNull().default('offline'),
   os: text('os').notNull().default('unknown'),
   workspace: text('workspace'),
@@ -1665,6 +1675,19 @@ export const projectMembers = pgTable(
   (t) => [primaryKey({ columns: [t.projectId, t.userId] })],
 );
 
+/** Where a user without a `project_members` row works on a project. See schema.sqlite.ts. */
+export const projectLocalPaths = pgTable(
+  'project_local_paths',
+  {
+    projectId: text('project_id')
+      .notNull()
+      .references(() => projects.id, { onDelete: 'cascade' }),
+    userId: text('user_id').notNull(),
+    localPath: text('local_path').notNull(),
+  },
+  (t) => [primaryKey({ columns: [t.projectId, t.userId] })],
+);
+
 /**
  * Unified resource-access grants (unified-rbac-grants). See schema.sqlite.ts for
  * the full contract. Mirror definition.
@@ -1702,7 +1725,10 @@ export const projectMemberConfig = pgTable(
 export const inviteLinks = pgTable('invite_links', {
   id: text('id').primaryKey(),
   organizationId: text('organization_id').notNull(),
-  token: text('token').notNull().unique(),
+  /** SHA-256 of the token (server `lib/stored-token.ts`), in the column that once held it in clear. */
+  tokenHash: text('token').notNull().unique(),
+  /** The token encrypted with the keyring. */
+  tokenEnc: text('token_enc'),
   role: text('role').notNull().default('member'),
   createdBy: text('created_by').notNull(),
   expiresAt: text('expires_at'),
@@ -1728,8 +1754,8 @@ export const runnerEnrollments = pgTable('runner_enrollments', {
   ip: text('ip'),
   /** Set on approval — the registered runner id to deliver. */
   runnerId: text('runner_id'),
-  /** Set on approval — the runner bearer token to deliver once. */
-  runnerToken: text('runner_token'),
+  /** Set on approval — the runner's bearer to deliver once, encrypted; cleared on delivery. */
+  runnerTokenEnc: text('runner_token'),
   approverUserId: text('approver_user_id'),
   /** Failed approval attempts against this code (lockout guard). */
   failedAttempts: integer('failed_attempts').notNull().default(0),

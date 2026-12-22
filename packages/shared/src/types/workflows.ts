@@ -33,6 +33,8 @@ export interface WorkflowSummary {
   source: WorkflowSource;
   filePath?: string;
   hasOverride: boolean;
+  /** Identifies the definition, with the workflows it calls: what a run says it was shown. */
+  digest?: string;
 }
 
 export interface WorkflowGraphDto {
@@ -79,7 +81,12 @@ export interface WorkflowRunRequest {
   workflowName?: string;
   prompt?: string;
   inputs?: JsonObject;
+  /** The definition the member was shown; the project's own when absent. */
+  digest?: string;
 }
+
+/** The `code` of a run refused because the thread's checkout has another definition. */
+export const WORKFLOW_DIFFERS = 'workflow-differs';
 
 export interface WorkflowRunResponse {
   runId: string;

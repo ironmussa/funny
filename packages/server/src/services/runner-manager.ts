@@ -19,20 +19,24 @@ import type {
   AssignProjectRequest,
   UnassignProjectRequest,
 } from '@funny/shared/runner-protocol';
-import { eq, and, lt, or, isNull, inArray, sql } from 'drizzle-orm';
+import { eq, and, lt, ne, or, isNull, inArray, sql } from 'drizzle-orm';
 import { nanoid } from 'nanoid';
 import { z } from 'zod';
 
 import { db } from '../db/index.js';
-import { runners, runnerTasks, runnerProjectAssignments } from '../db/schema.js';
+import { runners, runnerTasks, runnerProjectAssignments, user } from '../db/schema.js';
 import { log } from '../lib/logger.js';
+import { hashToken, readStoredToken, storeToken } from '../lib/stored-token.js';
 import { isString } from '../lib/value-guards.js';
+import { isBanActive } from './account-state.js';
 import { interruptActivitiesOfRunner } from './activities/activity-service.js';
+import { revokeThreadProvisionTokens } from './runner-provision-tokens.js';
 import {
   bindSandboxRunner,
   canRunnerAccessProject,
   pinnedRunnerIdsForProject,
   runnersDeleted,
+  runnersSuspended,
 } from './runner-scope.js';
 
 const HEARTBEAT_TIMEOUT_MS = 60_000;
@@ -232,22 +236,26 @@ export async function registerRunner(
   // Check if a runner with the same hostname already exists — reuse it.
   // When userId is provided, match runners owned by this user OR runners
   // that were previously registered without a userId (will be backfilled).
+  // Never a sandbox's runner: its identity belongs to its thread, and a machine
+  // of the user that happens to have the same hostname would take it over.
   const existing = await db
-    .select({ id: runners.id, token: runners.token })
+    .select({ id: runners.id, tokenHash: runners.tokenHash, tokenEnc: runners.tokenEnc })
     .from(runners)
     .where(
-      userId
-        ? and(
-            eq(runners.hostname, req.hostname),
-            or(eq(runners.userId, userId), isNull(runners.userId)),
-          )
-        : eq(runners.hostname, req.hostname),
+      and(
+        eq(runners.hostname, req.hostname),
+        ne(runners.role, 'sandbox'),
+        userId ? or(eq(runners.userId, userId), isNull(runners.userId)) : undefined,
+      ),
     )
     .limit(1);
 
   if (existing.length > 0) {
     const runnerId = existing[0].id;
-    const token = existing[0].token;
+    // The machine may already run with this bearer, so it gets the same one. It
+    // gets a new one only when the stored copy cannot be read.
+    const kept = readStoredToken(existing[0]);
+    const token = kept ?? newRunnerToken();
 
     // Update existing runner — mark online, refresh heartbeat.
     // Also update userId if provided (backfills runners registered without one).
@@ -262,6 +270,7 @@ export async function registerRunner(
     if (userId) {
       updateFields.userId = userId;
     }
+    if (kept === null) Object.assign(updateFields, storeToken(token));
     await db.update(runners).set(updateFields).where(eq(runners.id, runnerId));
 
     log.info('Runner reconnected (reusing existing registration)', {
@@ -278,6 +287,8 @@ export async function registerRunner(
   return insertNewRunner(req, userId, now);
 }
 
+const newRunnerToken = () => `runner_${nanoid(32)}`;
+
 async function insertNewRunner(
   req: RunnerRegisterRequest,
   userId: string | undefined,
@@ -285,14 +296,14 @@ async function insertNewRunner(
   sandboxThreadId?: string,
 ): Promise<RunnerRegisterResponse> {
   const runnerId = nanoid();
-  const token = `runner_${nanoid(32)}`;
+  const token = newRunnerToken();
 
   await db.insert(runners).values({
     id: runnerId,
     name: req.name,
     hostname: req.hostname,
     userId: userId ?? null,
-    token,
+    ...storeToken(token),
     status: 'online',
     os: req.os,
     workspace: req.workspace ?? null,
@@ -335,9 +346,19 @@ export async function registerSandboxRunner(
 
 // ── Authentication ──────────────────────────────────────
 
+/**
+ * The runner a bearer token belongs to, or null when the token is unknown or
+ * its owner's account was removed or is banned. A runner without an owner (a
+ * row from before per-user runners) is refused too: registering it again gives
+ * it one.
+ */
 export async function authenticateRunner(token: string): Promise<string | null> {
-  const rows = await db.select({ id: runners.id }).from(runners).where(eq(runners.token, token));
-  return rows[0]?.id ?? null;
+  const [row] = await db
+    .select({ id: runners.id, banned: user.banned, banExpires: user.banExpires })
+    .from(runners)
+    .innerJoin(user, eq(user.id, runners.userId))
+    .where(eq(runners.tokenHash, hashToken(token)));
+  return row && !isBanActive(row) ? row.id : null;
 }
 
 // ── Heartbeat ───────────────────────────────────────────
@@ -723,6 +744,38 @@ async function deleteRunners(runnerIds: string[]): Promise<void> {
     .where(inArray(runnerProjectAssignments.runnerId, runnerIds));
   await db.delete(runners).where(inArray(runners.id, runnerIds));
   await onRunnersDeleted(runnerIds);
+}
+
+async function runnerIdsOfUser(userId: string): Promise<string[]> {
+  const rows = await db.select({ id: runners.id }).from(runners).where(eq(runners.userId, userId));
+  return rows.map((r) => r.id);
+}
+
+/**
+ * End the access of every sandbox of a thread: the runners bound to it, and the
+ * provisioning tokens a copied environment could still enroll one with.
+ */
+export async function revokeThreadSandboxRunners(threadId: string): Promise<void> {
+  await revokeThreadProvisionTokens(threadId);
+  const rows = await db
+    .select({ id: runners.id })
+    .from(runners)
+    .where(and(eq(runners.threadId, threadId), eq(runners.role, 'sandbox')));
+  await deleteRunners(rows.map((row) => row.id));
+}
+
+/** Delete every runner of a removed account and end its sessions. Returns how many. */
+export async function deleteRunnersOfUser(userId: string): Promise<number> {
+  const runnerIds = await runnerIdsOfUser(userId);
+  await deleteRunners(runnerIds);
+  return runnerIds.length;
+}
+
+/** End the open sessions of a banned account's runners, keeping their rows. Returns how many. */
+export async function suspendRunnersOfUser(userId: string): Promise<number> {
+  const runnerIds = await runnerIdsOfUser(userId);
+  await runnersSuspended(runnerIds);
+  return runnerIds.length;
 }
 
 /** Remove all runners that have been offline longer than the given threshold. */

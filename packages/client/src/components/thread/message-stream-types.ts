@@ -60,6 +60,7 @@ export interface MessageStreamProps {
     loadingMore: boolean;
     load: () => void;
     loadAfter?: () => void;
+    jumpToLatest?: () => void;
     total?: number;
     windowStart?: number;
   };

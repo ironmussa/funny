@@ -90,7 +90,6 @@ export interface UserProfile {
   terminalShell: string | null;
   toolPermissions: Record<string, string> | null;
   theme: string | null;
-  runnerInviteToken: string | null;
   /** Model for helper generations (thread recap, commit message); null = the default. */
   utilityModel: UtilityModelSetting | null;
   /** Whether a recap card is shown when the user comes back to a thread. */

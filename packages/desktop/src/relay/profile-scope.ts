@@ -50,6 +50,7 @@ export function parseRelayPath(
  */
 export function scopeAdapterToProfile(base: RelayAdapter, profileKey: ProfileKey): ProfileAdapter {
   const setDownloadBehavior = base.setDownloadBehavior?.bind(base);
+  const cancelDownload = base.cancelDownload?.bind(base);
   const clearProfile = base.clearProfile?.bind(base);
   const owns = (tab: RelayTab | undefined): tab is RelayTab =>
     tab !== undefined && tab.profileKey === profileKey;
@@ -85,6 +86,7 @@ export function scopeAdapterToProfile(base: RelayAdapter, profileKey: ProfileKey
     setDownloadBehavior: setDownloadBehavior
       ? (behavior, downloadPath) => setDownloadBehavior(behavior, downloadPath, profileKey)
       : undefined,
+    cancelDownload: cancelDownload ? (guid) => cancelDownload(guid, profileKey) : undefined,
     clearProfile: clearProfile ? () => clearProfile(profileKey) : undefined,
   };
 }

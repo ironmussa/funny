@@ -15,7 +15,7 @@
   },
   "dependencies": {
     "@funny/core": "workspace:*",
-    "@funny/sdk": "workspace:*",
+    "@funny/ingest-client": "workspace:*",
     "@funny/shared": "workspace:*",
     "hono": "^4.13.18",
     "nanoid": "^5.0.9"

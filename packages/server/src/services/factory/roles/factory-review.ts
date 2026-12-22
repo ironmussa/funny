@@ -118,8 +118,9 @@ function howToRead(input: ReviewPromptInput): string[] {
     ];
   }
   return [
-    `- Commit ${input.sha} merges the base branch into ${scope.from}, which was already reviewed and passed. The merge settled changes on both sides by itself (a merge driver, recorded resolutions or a regenerated file) in these paths, and only that is yours to judge:`,
+    `- Commit ${input.sha} merges the base branch into ${scope.from}, which was already reviewed and passed. The merge settled changes on both sides by itself (a merge driver, recorded resolutions or a regenerated file) in these paths, as the merge itself reports:`,
     ...scope.paths.map((path) => `  - ${path}`),
+    `- That report is not proof. Read first everything the commit holds beyond a plain merge of its two parents, over all files: \`git show --remerge-diff --no-ext-diff --no-textconv ${input.sha}\`. A change there in any other path is a \`critical\` finding.`,
     `- The repository is already fetched, and your commands have no network and cannot write to the checkout. Read how the merge settled them with \`git show --remerge-diff ${input.sha} -- <path>\` (or \`git diff ${scope.from} ${input.sha} -- <path>\`), and the files with \`git show ${input.sha}:<path>\`. Check that both sides' changes survive and still work together; do not review the rest of the pull request again.`,
   ];
 }

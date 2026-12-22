@@ -73,6 +73,7 @@ import {
   seedProject,
   seedProjectMember,
   seedThread,
+  seedUser,
 } from '../../helpers/test-db.js';
 
 let testDb: ReturnType<typeof createTestDb>;
@@ -209,6 +210,8 @@ interface GithubScript {
   issuesUnreadable?: boolean;
   /** How many times publishing the proof check fails before it works. */
   publishFailures?: number;
+  /** Taking back a pull request's auto-merge; without it, nothing is taken back. */
+  cancelMerge?: (number: number) => void;
 }
 
 /** Fake GitHub side: a fixed repo and issue list, plus a scripted pull request. */
@@ -381,6 +384,7 @@ function fakeGithub(
       port.baseBranches.push(branch);
       return okAsync(branch);
     },
+    mayWrite: () => okAsync(true),
     branchState: (_reader: unknown, branch: string) =>
       okAsync({
         sha: 'base-sha',
@@ -440,6 +444,10 @@ function fakeGithub(
         }
         port.checks.push(check);
         return okAsync(undefined);
+      },
+      cancelMerge: (pr: { number: number }) => {
+        script.cancelMerge?.(pr.number);
+        return okAsync('cancelled' as const);
       },
       ciState: (pr: { number: number }) => {
         port.ciReads.push(pr.number);
@@ -561,6 +569,7 @@ beforeEach(async () => {
     mode: 'sqlite',
     close: async () => testDb.sqlite.close(),
   });
+  for (const id of ['alice', 'bob']) seedUser(testDb.db, id);
   seedProject(testDb.db, { id: 'p1', userId: 'alice' });
 });
 
@@ -2258,6 +2267,26 @@ describe('factory watcher', () => {
     expect(scheduledFactoryCount()).toBe(0);
   });
 
+  test('a factory whose enabler was banned is turned off and starts nothing', async () => {
+    await enableFactory();
+    testDb.sqlite.query("UPDATE user SET banned = 1 WHERE id = 'alice'").run();
+    const poll = fakePoll();
+    const launcher = fakeLauncher();
+    await startWatcherWithProof({
+      ports,
+      github: fakeGithub('acme/repo', [{ number: 7, title: 'Fix it', url: 'u/7' }]),
+      createPoll: poll.createPoll,
+      launch: launcher.launch,
+      resolveRuntime,
+      waitThread: pendingThreads,
+    });
+
+    await poll.ticks[0]!();
+
+    expect(launcher.calls).toHaveLength(0);
+    expect(scheduledFactoryCount()).toBe(0);
+  });
+
   test('the settings say why the factory is blocked, and clear it once it is not', async () => {
     await enableFactory();
     const poll = fakePoll();
@@ -3529,6 +3558,57 @@ describe('factory operator controls', () => {
         expect(github.checks).toEqual([]);
       });
     }
+  });
+
+  // Security audit: with no review and no proof, nothing on GitHub holds the new head.
+  test('a moved head with no proof to hold it has its auto-merge turned off', async () => {
+    const factoryId = await enableFactory();
+    const run = await seedRun(factoryId, 'waiting_human', ['t-1']);
+    await createFactoryRunsRepository().update(run.id, {
+      prUrl: 'https://github.com/o/r/pull/9',
+      currentStep: null,
+      risk: { level: 'low', reasons: [], headSha: 'sha-old' },
+    });
+    const cancelled: number[] = [];
+    const { poll } = await watch({
+      issues: [],
+      github: {
+        head: { sha: 'sha-new', autoMerge: true },
+        cancelMerge: (number: number) => cancelled.push(number),
+      },
+    });
+
+    await poll.ticks[0]!();
+
+    expect(cancelled).toEqual([9]);
+    expect((await runById(run.id)).failureReason).toContain('auto-merge was turned off');
+  });
+
+  test.each([
+    ['a failed run', 'failed', 'CI failed'],
+    ['a run held for its risk', 'waiting_human', 'high risk'],
+  ] as const)("the auto-merge of %s is a person's, and stays on", async (_what, state, reason) => {
+    const factoryId = await enableFactory();
+    const run = await seedRun(factoryId, state, ['t-1']);
+    await createFactoryRunsRepository().update(run.id, {
+      prUrl: 'https://github.com/o/r/pull/9',
+      currentStep: null,
+      failureReason: reason,
+      risk: { level: 'low', reasons: [], headSha: 'sha-old' },
+    });
+    const cancelled: number[] = [];
+    const { poll } = await watch({
+      issues: [],
+      github: {
+        head: { sha: 'sha-new', autoMerge: true },
+        cancelMerge: (number: number) => cancelled.push(number),
+      },
+    });
+
+    await poll.ticks[0]!();
+
+    expect(cancelled).toEqual([]);
+    expect((await runById(run.id)).failureReason).toBe(reason);
   });
 
   describe('a re-proof that cannot be trusted or published (review of task 4.4)', () => {

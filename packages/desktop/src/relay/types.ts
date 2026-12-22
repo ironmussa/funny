@@ -186,6 +186,8 @@ export interface RelayAdapter {
     downloadPath: string | undefined,
     profileKey: ProfileKey,
   ): void;
+  /** Cancel a running download of `profileKey`; false when that profile has none by this guid. */
+  cancelDownload?(guid: string, profileKey: ProfileKey): boolean;
   /** Clear the persistent profile of `profileKey`. */
   clearProfile?(profileKey: ProfileKey): Promise<void>;
 }
@@ -203,6 +205,7 @@ export interface ProfileAdapter {
   listBrowserContextIds(): string[];
   getSessionForContext(browserContextId?: string): TabSessionLike | undefined;
   setDownloadBehavior?(behavior: string, downloadPath?: string): void;
+  cancelDownload?(guid: string): boolean;
   clearProfile?(): Promise<void>;
 }
 

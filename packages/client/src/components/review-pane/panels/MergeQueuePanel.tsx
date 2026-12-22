@@ -2,7 +2,7 @@ import { useDockPanelVisible } from '@/components/dockview/panel-visibility';
 import { GitHubProjectGate } from '@/components/GitHubProjectGate';
 import { MergeQueueTab } from '@/components/MergeQueueTab';
 
-import { useReviewPaneContext } from '../ReviewPaneStateContext';
+import { useReviewPaneContext } from '../review-pane-context';
 
 /**
  * Workbench tool: Merge queue — the repository's GitHub merge queue. It is

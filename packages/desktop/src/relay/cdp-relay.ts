@@ -11,6 +11,7 @@ import {
   sessionIdParamsSchema,
   contextIdParamsSchema,
   createTargetParamsSchema,
+  cancelDownloadParamsSchema,
   downloadBehaviorParamsSchema,
   setCookiesParamsSchema,
 } from './cdp-params.js';
@@ -667,6 +668,18 @@ export class CdpRelayServer {
             const behavior = parsed.success ? (parsed.data.behavior ?? 'default') : 'default';
             const downloadPath = parsed.success ? parsed.data.downloadPath : undefined;
             adapter.setDownloadBehavior(behavior, downloadPath);
+          }
+          return {};
+        },
+      ],
+
+      [
+        'Browser.cancelDownload',
+        (ws, params) => {
+          const parsed = cancelDownloadParamsSchema.safeParse(params);
+          if (!parsed.success) throw new CdpProtocolError(-32602, 'guid is required');
+          if (!this.scoped(ws).cancelDownload?.(parsed.data.guid)) {
+            throw new CdpProtocolError(-32000, 'No download item found for the given GUID');
           }
           return {};
         },

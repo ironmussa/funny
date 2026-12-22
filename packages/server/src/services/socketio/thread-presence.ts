@@ -107,6 +107,13 @@ export async function openThreadForSocket(
 
   socket.join(threadPresenceRoom(threadId));
   if (!(await isThreadOwnedBy(threadId, userId))) socket.join(threadStreamRoom(threadId));
+  // A share revoked since the first check deleted its grant, and its eviction
+  // may have run before this socket joined: with the rooms joined, ask again.
+  if (!(await canUserViewThread(threadId, userId))) {
+    socket.leave(threadPresenceRoom(threadId));
+    socket.leave(threadStreamRoom(threadId));
+    return { authorized: false, revision: currentPresenceRevision(threadId) };
+  }
 
   let roster = presenceByThread.get(threadId);
   if (!roster) {

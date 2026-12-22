@@ -154,6 +154,56 @@ describe('FrozenMessageStream infinite scroll', () => {
     expect(viewport.scrollTop).toBe(5000);
   });
 
+  test('scrollToBottom jumps straight to the latest page when hasMoreAfter is true', () => {
+    const ref = createRef<MessageStreamHandle>();
+    const jumpToLatest = vi.fn();
+    const { container } = render(
+      <FrozenMessageStream
+        {...baseProps({
+          ref,
+          pagination: {
+            hasMore: true,
+            hasMoreAfter: true,
+            loadingMore: false,
+            load: () => {},
+            loadAfter: () => {},
+            jumpToLatest,
+          },
+        })}
+      />,
+    );
+    const viewport = expectInstance(container.firstElementChild, HTMLDivElement);
+    Object.defineProperty(viewport, 'scrollHeight', { configurable: true, get: () => 5000 });
+    Object.defineProperty(viewport, 'clientHeight', { configurable: true, get: () => 500 });
+
+    act(() => ref.current!.scrollToBottom());
+    expect(jumpToLatest).toHaveBeenCalledTimes(1);
+    expect(viewport.scrollTop).toBe(5000);
+  });
+
+  test('scrollToBottom stays pinned when bottom rows expand before ResizeObserver runs', () => {
+    const ref = createRef<MessageStreamHandle>();
+    const { container } = render(<FrozenMessageStream {...baseProps({ ref })} />);
+    const viewport = expectInstance(container.firstElementChild, HTMLDivElement);
+    const size = { scrollHeight: 5000 };
+    Object.defineProperty(viewport, 'scrollHeight', {
+      configurable: true,
+      get: () => size.scrollHeight,
+    });
+    Object.defineProperty(viewport, 'clientHeight', { configurable: true, get: () => 500 });
+
+    act(() => ref.current!.scrollToBottom());
+    expect(viewport.scrollTop).toBe(5000);
+
+    // Bottom rows expand after scrolling into view, firing a layout scroll event
+    // without user input: the viewport must re-pin to the new bottom.
+    size.scrollHeight = 7200;
+    act(() => {
+      viewport.dispatchEvent(new Event('scroll'));
+    });
+    expect(viewport.scrollTop).toBe(7200);
+  });
+
   describe('sticky bottom', () => {
     const resizeCallbacks: (() => void)[] = [];
     class MockResizeObserver {

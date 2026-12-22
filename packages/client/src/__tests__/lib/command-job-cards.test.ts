@@ -102,4 +102,43 @@ describe('one card per job', () => {
     const second = foldCommandJobCards(messages).replaced.get(messages[0].toolCalls[0]);
     expect(second).toBe(first);
   });
+
+  test('inherits parent message timestamp so folded Command runs stay after the first user card', () => {
+    const { timestamp: _omit, ...launchWithoutTimestamp } = launch();
+    const messages = [
+      {
+        id: 'u1',
+        role: 'user',
+        content: 'Revisa esto',
+        timestamp: '2026-12-20T09:59:00Z',
+      },
+      {
+        id: 'a1',
+        role: 'assistant',
+        content: '',
+        timestamp: '2026-12-20T10:00:00Z',
+        toolCalls: [
+          launchWithoutTimestamp,
+          { id: 'tc-2', name: 'Read', input: JSON.stringify({ file_path: 'a.ts' }) },
+        ],
+      },
+      msg('m2', [report()]),
+    ];
+    const events = [
+      {
+        id: 'ev-1',
+        threadId: 't1',
+        type: 'git:commit' as const,
+        data: '{}',
+        createdAt: '2026-12-20T10:05:00Z',
+      },
+    ];
+
+    const items = buildGroupedRenderItems(messages, events);
+    expect(items[0]).toMatchObject({ type: 'message', msg: { id: 'u1' } });
+    expect(items[1]).toMatchObject({ type: 'toolcall-run' });
+    if (items[1].type === 'toolcall-run' && items[1].items[0].type === 'toolcall') {
+      expect(items[1].items[0].tc.timestamp).toBe('2026-12-20T10:00:00Z');
+    }
+  });
 });

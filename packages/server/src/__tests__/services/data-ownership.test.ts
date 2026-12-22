@@ -265,6 +265,16 @@ describe('assertDataOwnership', () => {
       expect(await check({ type: 'data:get_project', projectId: 'p2' })).toEqual(OK);
     });
 
+    // Security audit 2026-12-21: any membership row used to pass, whatever its role.
+    test('a viewer reads a foreign project but creates no thread in it', async () => {
+      const create = { type: 'data:create_thread', payload: { id: 'n', projectId: 'p2' } };
+      seedProjectMember(db, { projectId: 'p2', userId: 'u1', role: 'viewer' });
+      expect(await check({ type: 'data:get_project', projectId: 'p2' })).toEqual(OK);
+      expect(await check(create)).toEqual(deny('project p2 needs steer'));
+      db.run(`UPDATE project_members SET role = 'member'`);
+      expect(await check(create)).toEqual(OK);
+    });
+
     test('missing project is refused', async () => {
       expect(await check({ type: 'data:get_project', projectId: 'nope' })).toEqual(
         deny('project nope not found'),

@@ -11,6 +11,7 @@ import { makeCreateThread, type CreateThread } from './application/create-thread
 // oxlint-disable-next-line anti-slop-effect/no-service-constructor-imports -- composition root — wires concrete adapters by design
 import { makeForkThread, type ForkThread } from './application/fork-thread.js';
 import {
+  projectAccessAdapter,
   threadRegistryAdapter,
   threadRoutingCacheAdapter,
 } from './infrastructure/registry-adapters.js';
@@ -38,6 +39,7 @@ function adapterDeps(env: ThreadCreationEnv | undefined): RunnerAdapterDeps {
 export function composeCreateThread(env: ThreadCreationEnv | undefined): CreateThread {
   const deps = adapterDeps(env);
   return makeCreateThread({
+    projects: projectAccessAdapter,
     runners: createRunnerResolutionAdapter(deps),
     remote: createRemoteCreationAdapter(deps),
     registry: threadRegistryAdapter,

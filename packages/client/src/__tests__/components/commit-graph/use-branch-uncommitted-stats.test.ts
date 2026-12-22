@@ -1,6 +1,6 @@
 import { afterEach, describe, expect, spyOn, test } from 'bun:test';
 
-import { renderHook, waitFor } from '@testing-library/react';
+import { act, renderHook, waitFor } from '@testing-library/react';
 import { okAsync } from 'neverthrow';
 
 import {
@@ -9,6 +9,7 @@ import {
 } from '@/components/commit-graph/use-branch-uncommitted-stats';
 import { api } from '@/lib/api';
 import type { BranchUncommittedStatsDTO } from '@/lib/api/git';
+import { notifyUncommittedStatsChanged } from '@/lib/git-history-invalidation';
 import type { GraphBranchSummary } from '@/lib/graph-refs';
 
 function summary(
@@ -28,6 +29,7 @@ function summary(
   };
 }
 
+const onlyFeat = [summary('feat', 'synced')];
 const clean = { state: 'clean', dirtyFileCount: 0, linesAdded: 0, linesDeleted: 0 };
 const dirty = { state: 'dirty', dirtyFileCount: 1, linesAdded: 4, linesDeleted: 1 };
 
@@ -103,6 +105,31 @@ describe('useBranchUncommittedStats', () => {
     await waitFor(() => expect(spy).toHaveBeenCalledTimes(2));
     // The stats stay shown while they reload.
     expect(result.current.get('feat')?.linesAdded).toBe(2);
+  });
+
+  test('asks again when the runtime says the stats of this view changed', async () => {
+    let linesAdded = 2;
+    const spy = spyOn(api, 'projectBranchUncommittedStats').mockImplementation(() =>
+      okAsync({ stats: [{ ...stats[0], linesAdded }] }),
+    );
+    restore.push(() => spy.mockRestore());
+    const { result } = renderHook(() =>
+      useBranchUncommittedStats({
+        visible: true,
+        hasGitContext: true,
+        effectiveThreadId: undefined,
+        projectModeId: 'p1',
+        status: clean,
+        summaries: onlyFeat,
+      }),
+    );
+    await waitFor(() => expect(result.current.get('feat')?.linesAdded).toBe(2));
+
+    linesAdded = 9;
+    act(() => notifyUncommittedStatsChanged('p2'));
+    expect(spy).toHaveBeenCalledTimes(1);
+    act(() => notifyUncommittedStatsChanged('p1'));
+    await waitFor(() => expect(result.current.get('feat')?.linesAdded).toBe(9));
   });
 
   test('asks nothing while hidden', () => {

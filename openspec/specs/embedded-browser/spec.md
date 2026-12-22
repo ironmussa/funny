@@ -138,6 +138,20 @@ Persistent embedded sessions SHALL use a persistent profile of the desktop app p
 - **WHEN** a page in an embedded tab evaluates `navigator.userAgent`
 - **THEN** the value SHALL contain `Chrome/<major>` and SHALL NOT contain `Electron` or `funny`
 
+### Requirement: Pages get no permission of the computer
+
+A page in the embedded browser SHALL be refused every browser permission but fullscreen and writing to the clipboard from a user's click, in the persistent profile and in an ephemeral context alike. The camera, the microphone, the screen, reading the clipboard, the location, notifications, devices and opening another app SHALL be refused.
+
+#### Scenario: A page asks for the microphone
+
+- **WHEN** a page opened in the embedded browser calls `getUserMedia`
+- **THEN** the call is rejected and nothing is recorded
+
+#### Scenario: A copy button
+
+- **WHEN** the user clicks a page's copy button
+- **THEN** the text is written to the clipboard
+
 ### Requirement: Popups and downloads stay in the embedded browser
 
 A page in an embedded tab that opens a new window SHALL get a new tab of the same session's profile, never a native window. Downloads SHALL be saved to the session user's runner downloads folder and captured and reported as `browser-downloads` describes, the same as on the headless host; a download the runner denies SHALL be canceled.

@@ -80,6 +80,19 @@ describe('provider-detection', () => {
     });
   });
 
+  test('sees a Claude Code that updated itself without a runner restart', async () => {
+    mocks.claude.mockReturnValue(ok({ path: '/tools/claude', version: '0.0.1', source: 'user' }));
+    const before = (await getAvailableProviders()).get('claude');
+    expect(before?.cliVersion).toBe('0.0.1');
+    expect(before?.droppedModels?.length).toBeGreaterThan(0);
+
+    // Same runner process, no resetProviderCache(): `claude update` swapped the binary.
+    mocks.claude.mockReturnValue(ok({ path: '/tools/claude', version: '9.9.9', source: 'user' }));
+    const after = (await getAvailableProviders()).get('claude');
+    expect(after?.cliVersion).toBe('9.9.9');
+    expect(after?.droppedModels).toEqual([]);
+  });
+
   test('Claude is unavailable without an executable, whatever the SDK import says', async () => {
     mocks.claude.mockReturnValue(err({ kind: 'missing' }));
     expect((await getAvailableProviders()).get('claude')).toMatchObject({
@@ -139,17 +152,17 @@ describe('provider-detection', () => {
     }
   });
 
-  test('results are cached after first call', async () => {
-    const first = await getAvailableProviders();
-    const second = await getAvailableProviders();
-    expect(first).toBe(second); // Same reference
+  test('Codex is detected once', async () => {
+    await getAvailableProviders();
+    await getAvailableProviders();
+    expect(mocks.codex).toHaveBeenCalledTimes(1);
   });
 
-  test('resetProviderCache clears cache', async () => {
-    const first = await getAvailableProviders();
+  test('resetProviderCache detects Codex again', async () => {
+    await getAvailableProviders();
     resetProviderCache();
-    const second = await getAvailableProviders();
-    expect(first).not.toBe(second); // New Map instance
+    await getAvailableProviders();
+    expect(mocks.codex).toHaveBeenCalledTimes(2);
   });
 });
 

@@ -162,12 +162,19 @@ export function createGithubAppTokenIssuer(deps: TokenIssuerDeps) {
           return errAsync(fail('github-error', `GitHub answered ${res.status} for ${repo}`));
         return ResultAsync.fromPromise(
           // SAFETY: res.ok held; GitHub's GET /repos/{repo} answers a repository object whose `permissions` maps permission names to booleans.
-          res.json() as Promise<{ permissions?: Record<string, boolean> }>,
+          res.json() as Promise<{ full_name?: string; permissions?: Record<string, boolean> }>,
           () => fail('github-error', 'unreadable repository response'),
-        ).map((body) => {
+        ).andThen((body) => {
+          // GitHub redirects a renamed or transferred repository. The access it
+          // reports is to the new one, but a token is minted by the asked name.
+          if (body.full_name && body.full_name.toLowerCase() !== repo) {
+            return errAsync(
+              fail('no-access', `${repo} is now ${body.full_name}: use its new address`),
+            );
+          }
           const level = levelOf(body.permissions);
           ownerLevels.set(key, { level, until: now().getTime() + CACHE_MS });
-          return level;
+          return okAsync(level);
         });
       },
     );

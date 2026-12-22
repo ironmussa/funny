@@ -232,6 +232,7 @@ describe('split shared entry points keep their exports', () => {
       'pipelineRuns',
       'pipelines',
       'projectAgentProfileBindings',
+      'projectLocalPaths',
       'projectMemberConfig',
       'projectMembers',
       'projectRunnerGrants',

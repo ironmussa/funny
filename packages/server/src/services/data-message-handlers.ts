@@ -19,7 +19,6 @@ import { z } from 'zod';
 import { db, dbAll, dbGet } from '../db/index.js';
 import { repos } from '../db/repos.js';
 import * as schema from '../db/schema.js';
-import { audit } from '../lib/audit.js';
 import { log } from '../lib/logger.js';
 import { isBoolean, isNumber, isString } from '../lib/value-guards.js';
 import {
@@ -41,6 +40,7 @@ import { SPAWN_THREAD_DATA_HANDLERS } from './data-message-handlers-spawn-thread
 import { THREAD_TOOL_DATA_HANDLERS } from './data-message-handlers-thread-tools.js';
 import { WATCHER_JOB_DATA_HANDLERS } from './data-message-handlers-watchers-jobs.js';
 import { forgetThreadOwnership } from './data-ownership.js';
+import { canRunnerActOnThread } from './data-scope.js';
 import {
   onFactoryFlowSetupThreadTerminal,
   onFactoryThreadTerminal,
@@ -49,68 +49,49 @@ import * as messageQueueRepo from './message-queue-repository.js';
 import type { CreateRuleInput } from './permission-rules-service.js';
 import * as projectRepo from './project-repository.js';
 import { runnerMessageLimit } from './runner-message-limit.js';
+import { sandboxThreadOfRunner } from './runner-scope.js';
+import { allowedThreadUpdates, type RunnerThreadUpdates } from './runner-thread-updates.js';
 import * as startupCommandsRepo from './startup-commands-repository.js';
-
-/**
- * @domain subdomain: Team Collaboration
- * @domain subdomain-type: supporting
- * @domain type: handler
- * @domain layer: application
- *
- * Per-type executors for runner → server data messages. Callers MUST run the
- * ownership (`data-ownership.ts`) and project-scope (`data-scope.ts`) guards
- * before dispatching here — see `handleDataMessageWithAck` in data-handler.ts.
- */
-
-/**
- * Columns that decide who owns a thread and what it belongs to. The data
- * channel's ownership check runs on the thread as it is, so a runner that could
- * write these would move its own thread to another user or into a project it
- * cannot reach. The runner never sets them; drop them and audit the attempt.
- */
-const RUNNER_IMMUTABLE_THREAD_FIELDS = new Set([
-  'id',
-  'userId',
-  'projectId',
-  'isScratch',
-  'createdBy',
-  'externalRequestId',
-  'parentThreadId',
-  'runnerId',
-  'createdAt',
-]);
-
-/**
- * A runner's `data:update_thread` updates: an object of column changes. Any
- * other value (missing, a primitive, an array) changes nothing.
- */
-const runnerThreadUpdatesSchema = z.record(z.string(), z.json()).catch({});
-type RunnerThreadUpdates = z.output<typeof runnerThreadUpdatesSchema>;
+import { forgetThreadMessages } from './thread-messages/index.js';
 
 /** A string field of a runner's message; any other value reads as absent. */
 const optionalString = z.string().optional().catch(undefined);
 
-function stripRunnerImmutableThreadFields(
-  runnerUserId: string | null,
-  threadId: string,
-  updates: RunnerThreadUpdates,
-): JsonObject {
-  // The updates arrive as the decoded `Struct` of an `UpdateThread` operation.
-  const allowed: JsonObject = {};
-  const refused: string[] = [];
-  for (const [key, value] of Object.entries(updates)) {
-    if (RUNNER_IMMUTABLE_THREAD_FIELDS.has(key)) refused.push(key);
-    else allowed[key] = value;
+/**
+ * The parent a runner may give a thread it creates: one it acts on itself. A
+ * parent and the child it spawned message each other without their owner, so a
+ * dedicated runner must not pair its thread with one of another project. The
+ * server records the parent of a spawn across projects itself
+ * (`agent-spawn-thread.ts`).
+ */
+async function statedParent(
+  row: NewThreadRow,
+  runnerId: string,
+  ownerId: string,
+): Promise<string | null> {
+  const parentThreadId = row.parentThreadId || null;
+  if (!parentThreadId || (await canRunnerActOnThread(runnerId, ownerId, parentThreadId))) {
+    return parentThreadId;
   }
-  if (refused.length > 0) {
-    audit({
-      action: 'authz.cross_tenant_refused',
-      actorId: runnerUserId,
-      detail: 'Runner tried to change immutable thread fields',
-      meta: { threadId, fields: refused },
-    });
-  }
-  return allowed;
+  log.warn('Runner created a thread under a parent it does not act on; parent not stored', {
+    namespace: 'data-handler',
+    runnerId,
+    threadId: row.id,
+    parentThreadId,
+  });
+  return null;
+}
+
+/** The template a new thread keeps, or null without one (a built-in is funny's own, and stays live). */
+async function templateCopy(
+  templateId: string | null | undefined,
+  ownerId: string,
+): Promise<string | null> {
+  if (!templateId) return null;
+  const { BUILTIN_AGENT_TEMPLATES } = await import('@funny/shared');
+  if (BUILTIN_AGENT_TEMPLATES.some((builtin) => builtin.id === templateId)) return null;
+  const template = await findAgentTemplateForRunner(ownerId, templateId);
+  return template ? JSON.stringify(template) : null;
 }
 
 // Statuses that end a run. Only these are re-broadcast from the persistence
@@ -232,6 +213,20 @@ function storedAsSent<Stored>(sent: JsonObject): Stored {
 type PendingPermissionInput = Parameters<ReturnType<typeof repos.pendingPermissions>['create']>[0];
 type NewThreadRow = Parameters<ReturnType<typeof repos.threads>['createThread']>[0];
 
+/**
+ * The checkout a permission rule is kept under. A path names a checkout of the
+ * owner's machine, so a sandbox runner's rules are kept under its thread
+ * instead of the path it sends: they allow nothing outside that sandbox, and
+ * the sandbox neither reads nor writes the owner's own rules.
+ */
+async function ruleScopePath<Path extends string | undefined>(
+  runnerId: string,
+  projectPath: Path,
+): Promise<Path | string> {
+  const sandboxThread = await sandboxThreadOfRunner(runnerId);
+  return sandboxThread ? `sandbox-thread:${sandboxThread}` : projectPath;
+}
+
 /** Dispatch table: one executor per operation of the runner data operation catalog. */
 const SUPERSEDED_SESSION = {
   type: 'data:ack',
@@ -250,13 +245,11 @@ const DATA_MESSAGE_HANDLERS = {
     const toolCallId = await toolCallRepo.insertToolCall(input.payload);
     return { type: 'data:insert_tool_call_response', toolCallId };
   },
-  'data:update_thread': async ({ runnerUserId, input }) => {
+  'data:update_thread': async ({ runnerId, runnerUserId, input }) => {
     const threadRepo = repos.threads();
-    const requested = runnerThreadUpdatesSchema.parse(input.payload.updates);
-    const updates = stripRunnerImmutableThreadFields(
-      runnerUserId,
-      input.payload.threadId,
-      requested,
+    const { requested, updates } = await allowedThreadUpdates(
+      { userId: runnerUserId, sandbox: (await sandboxThreadOfRunner(runnerId)) !== null },
+      input.payload,
     );
     await threadRepo.updateThread(input.payload.threadId, updates);
     notifyTerminalStatusPersisted(
@@ -585,12 +578,15 @@ const DATA_MESSAGE_HANDLERS = {
     // SAFETY: the runner's thread row, stored as sent as it always was: the input
     // check says it is a JSON record, and its fields are not described yet.
     const row = { ...input.payload, userId: ownerId, runnerId } as NewThreadRow;
+    row.parentThreadId = await statedParent(row, runnerId, ownerId);
+    row.agentTemplateCopy = await templateCopy(row.agentTemplateId, ownerId);
     await tRepo.createThread(row);
     return { type: 'data:ack', success: true };
   },
   'data:delete_thread': async ({ input }) => {
     const tRepo = repos.threads();
     await tRepo.deleteThread(input.threadId);
+    await forgetThreadMessages(input.threadId);
     forgetThreadOwnership(input.threadId);
     return { type: 'data:ack', success: true };
   },
@@ -813,10 +809,11 @@ const DATA_MESSAGE_HANDLERS = {
   },
 
   // ── Durable permission rules ────────────────────────────────
-  'data:create_permission_rule': async ({ runnerUserId, input }) => {
+  'data:create_permission_rule': async ({ runnerId, runnerUserId, input }) => {
     const { createRule } = await import('./permission-rules-service.js');
     const result = await createRule({
       ...input.payload,
+      projectPath: await ruleScopePath(runnerId, input.payload.projectPath),
       // SAFETY: the decision is stored as sent, as it always was; the input check
       // says it is a non-empty string, not which decisions exist.
       decision: input.payload.decision as CreateRuleInput['decision'],
@@ -828,10 +825,11 @@ const DATA_MESSAGE_HANDLERS = {
       rule: result.value,
     };
   },
-  'data:find_permission_rule': async ({ runnerUserId, input }) => {
+  'data:find_permission_rule': async ({ runnerId, runnerUserId, input }) => {
     const { findMatch } = await import('./permission-rules-service.js');
     const result = await findMatch({
       ...input.payload,
+      projectPath: await ruleScopePath(runnerId, input.payload.projectPath),
       userId: runnerUserId!,
     });
     if (result.isErr()) throw result.error;
@@ -840,10 +838,11 @@ const DATA_MESSAGE_HANDLERS = {
       rule: result.value,
     };
   },
-  'data:list_permission_rules': async ({ runnerUserId, input }) => {
+  'data:list_permission_rules': async ({ runnerId, runnerUserId, input }) => {
     const { listRules } = await import('./permission-rules-service.js');
     const result = await listRules({
       ...input.payload,
+      projectPath: await ruleScopePath(runnerId, input.payload.projectPath),
       userId: runnerUserId!,
     });
     if (result.isErr()) throw result.error;

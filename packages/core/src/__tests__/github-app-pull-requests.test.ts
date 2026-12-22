@@ -70,6 +70,69 @@ describe('pull request CI over GitHub (shared by the factory and the server)', (
     expect(state.kind).toBe('failing');
   });
 
+  // Security audit: a verdict read from the first page alone missed what is behind it.
+  test('a failure behind the first page of check runs or statuses counts', async () => {
+    const passed = Array.from({ length: 100 }, (_, i) => ({
+      id: i,
+      name: `c${i}`,
+      status: 'completed',
+      conclusion: 'success',
+    }));
+    const base = '/repos/o/r/commits/abc';
+    const statuses = Array.from({ length: 30 }, (_, i) => ({
+      context: `s${i}`,
+      state: 'success',
+      description: null,
+    }));
+    const runs = ciFor({
+      'GET /repos/o/r/pulls/7': pull,
+      [`GET ${base}/check-runs?per_page=100`]: { total_count: 101, check_runs: passed },
+      [`GET ${base}/check-runs?per_page=100&page=2`]: {
+        total_count: 101,
+        check_runs: [{ id: 101, name: 'late', status: 'completed', conclusion: 'failure' }],
+      },
+      [`GET ${base}/status`]: { statuses: [] },
+    });
+    expect((await runs.ci.ciState('o/r', 7))._unsafeUnwrap()).toMatchObject({
+      kind: 'failing',
+      checks: [{ name: 'late' }],
+    });
+    const status = {
+      'GET /repos/o/r/pulls/7': pull,
+      [`GET ${base}/check-runs?per_page=100`]: { total_count: 0, check_runs: [] },
+      [`GET ${base}/status`]: { total_count: 31, statuses },
+    };
+    const failed = { context: 'late', state: 'failure', description: null };
+    const second = ciFor({
+      ...status,
+      [`GET ${base}/status?page=2`]: { total_count: 31, statuses: [failed] },
+    });
+    expect((await second.ci.ciState('o/r', 7))._unsafeUnwrap().kind).toBe('failing');
+    // A list GitHub does not give whole is an error, never a green verdict.
+    const short = ciFor({
+      ...status,
+      [`GET ${base}/status?page=2`]: { total_count: 31, statuses: [] },
+    });
+    expect((await short.ci.ciState('o/r', 7)).isErr()).toBe(true);
+  });
+
+  test("the factory's own check and status are not the project's CI", async () => {
+    const own = (required?: string[]) =>
+      ciFor({
+        'GET /repos/o/r/pulls/7': pull,
+        'GET /repos/o/r/commits/abc/check-runs?per_page=100': {
+          check_runs: [
+            { id: 1, name: 'funny/regression-proof', status: 'completed', conclusion: 'success' },
+          ],
+        },
+        'GET /repos/o/r/commits/abc/status': {
+          statuses: [{ context: 'funny/review', state: 'success', description: null }],
+        },
+      }).ci.ciState('o/r', 7, required);
+    expect((await own())._unsafeUnwrap()).toEqual({ kind: 'none' });
+    expect((await own(['funny/review']))._unsafeUnwrap()).toEqual({ kind: 'green' });
+  });
+
   test('green when every check run completed successfully, with the given token', async () => {
     const { ci, calls } = ciFor({
       'GET /repos/o/r/pulls/7': pull,

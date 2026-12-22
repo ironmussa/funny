@@ -1,6 +1,6 @@
 import type { FileDiffSummary, FileStatus } from '@funny/shared';
 import { isJsonObject, type JsonObject } from '@funny/shared/json';
-import { ChevronRight, FilePen, Maximize2 } from 'lucide-react';
+import { ChevronRight, Maximize2 } from 'lucide-react';
 import { useState, useMemo, useCallback } from 'react';
 import { useTranslation } from 'react-i18next';
 
@@ -321,44 +321,49 @@ export function EditFileCard({
       className="tool-card-frame w-full min-w-0 overflow-hidden rounded-lg text-sm"
     >
       <div className="flex w-full items-center overflow-hidden">
-        <div className="flex min-w-0 flex-1 items-center overflow-hidden">
+        <div className="hover:bg-accent/30 relative flex min-w-0 flex-1 items-center overflow-hidden rounded-md">
           <button
             type="button"
-            onClick={() => setExpanded(!expanded)}
+            aria-expanded={expanded}
             aria-label={t('tools.editFile')}
-            className="hover:bg-accent/30 flex shrink-0 items-center gap-2 rounded-md px-3 py-1.5 text-left text-xs"
-          >
-            <ChevronRight
-              className={cn('icon-xs shrink-0 text-muted-foreground', expanded && 'rotate-90')}
-            />
-            {!hideLabel && <FilePen className="icon-xs text-muted-foreground shrink-0" />}
+            onClick={() => setExpanded(!expanded)}
+            className="absolute inset-0 z-0 w-full cursor-pointer rounded-md"
+          />
+          <div className="pointer-events-none relative z-10 flex min-w-0 flex-1 items-center gap-2 overflow-hidden px-3 py-1.5 text-left text-xs">
             {!hideLabel && (
               <span className="text-foreground shrink-0 font-mono font-medium">
                 {t('tools.editFile')}
               </span>
             )}
-          </button>
-          {filePath ? (
-            <EditFilePathLink
-              filePath={filePath}
-              displayPath={displayPath}
-              hasDiff={hasDiff}
-              defaultEditor={defaultEditor}
-              onExpand={openExpandedDiff}
-              onPreview={openMediaPreview}
-            />
-          ) : (
-            fallbackDescription && (
-              <span className="text-muted-foreground min-w-0 truncate font-mono text-xs">
-                {fallbackDescription}
+            {filePath ? (
+              <span className="pointer-events-auto flex min-w-0 items-center">
+                <EditFilePathLink
+                  filePath={filePath}
+                  displayPath={displayPath}
+                  hasDiff={hasDiff}
+                  defaultEditor={defaultEditor}
+                  onExpand={openExpandedDiff}
+                  onPreview={openMediaPreview}
+                />
               </span>
-            )
-          )}
-          {displayTime && (
-            <span className="text-muted-foreground text-2xs ml-auto shrink-0 tabular-nums">
-              {displayTime}
+            ) : (
+              fallbackDescription && (
+                <span className="text-muted-foreground min-w-0 truncate font-mono text-xs">
+                  {fallbackDescription}
+                </span>
+              )
+            )}
+            <span className="ml-auto flex shrink-0 items-center gap-2">
+              {displayTime && (
+                <span className="text-muted-foreground text-2xs shrink-0 tabular-nums">
+                  {displayTime}
+                </span>
+              )}
+              <ChevronRight
+                className={cn('icon-xs shrink-0 text-muted-foreground', expanded && 'rotate-90')}
+              />
             </span>
-          )}
+          </div>
         </div>
         {hasDiff && (
           <Tooltip>

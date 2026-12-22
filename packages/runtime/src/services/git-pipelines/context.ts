@@ -29,6 +29,8 @@ export interface GitPipelineContext {
 
   // ── Pre-commit hooks ───────────────────────────────────
   hooks: { label: string; command: string }[];
+  /** Git's own pre-commit is those same commands, so the commit skips it. */
+  hooksReplaceGitHook: boolean;
 
   // ── Pipeline config (for auto-fix + review) ────────────
   pipelineEnabled: boolean;

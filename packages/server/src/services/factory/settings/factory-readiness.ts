@@ -25,18 +25,33 @@ import type { BranchRules } from '../host/index.js';
 /** A branch a queue batch is tested on, to match a workflow's filters with. */
 const QUEUE_BRANCH = 'factory/queue/batch';
 
-/** GitHub's branch filter glob: `*` within a segment, `**` across them. */
-function matchesFilter(branch: string, pattern: string): boolean {
-  let regex = '';
-  for (let i = 0; i < pattern.length; i++) {
-    const ch = pattern[i]!;
-    if (ch === '*' && pattern[i + 1] === '*') {
-      regex += '.*';
-      i += 1;
-    } else if (ch === '*') regex += '[^/]*';
-    else regex += ch.replace(/[.+?^${}()|[\]\\]/g, '\\$&');
+/** A branch name has at most 255 bytes: a longer filter is no branch's. */
+const MAX_FILTER_LENGTH = 1000;
+
+/**
+ * GitHub's branch filter glob: `*` within a segment, `**` across them. The
+ * filter is a repository's text, so it is matched by the set of positions the
+ * branch may be at (at most filter × branch steps), never by a regular
+ * expression, whose backtracking grows without bound with the stars.
+ */
+function matchesBranchFilter(branch: string, pattern: string): boolean {
+  if (pattern.length > MAX_FILTER_LENGTH) return false;
+  // reached[i]: the pattern read so far matches the first i characters.
+  let reached = new Array<boolean>(branch.length + 1).fill(false);
+  reached[0] = true;
+  for (let p = 0; p < pattern.length; p++) {
+    const across = pattern[p] === '*' && pattern[p + 1] === '*';
+    const star = pattern[p] === '*';
+    const next = new Array<boolean>(branch.length + 1).fill(false);
+    for (let i = 0; i <= branch.length; i++) {
+      if (star) {
+        next[i] = reached[i]! || (i > 0 && next[i - 1]! && (across || branch[i - 1] !== '/'));
+      } else next[i] = i > 0 && reached[i - 1]! && branch[i - 1] === pattern[p];
+    }
+    if (across) p += 1;
+    reached = next;
   }
-  return new RegExp(`^${regex}$`).test(branch);
+  return reached[branch.length]!;
 }
 
 /** A workflow's `branches` / `branches-ignore` list: its strings, or none when it is not a list. */
@@ -50,8 +65,8 @@ function passesBranches(branch: string, patterns: string[]): boolean {
   let passes = false;
   for (const pattern of patterns) {
     if (pattern.startsWith('!')) {
-      if (matchesFilter(branch, pattern.slice(1))) passes = false;
-    } else if (matchesFilter(branch, pattern)) passes = true;
+      if (matchesBranchFilter(branch, pattern.slice(1))) passes = false;
+    } else if (matchesBranchFilter(branch, pattern)) passes = true;
   }
   return passes;
 }
@@ -68,7 +83,7 @@ function branchFiltersRunOn(branch: string, filters: BranchFilters): boolean {
   const ignored = branchFilterList.parse(
     'branches-ignore' in filters ? filters['branches-ignore'] : undefined,
   );
-  if (ignored.some((pattern) => matchesFilter(branch, pattern))) return false;
+  if (ignored.some((pattern) => matchesBranchFilter(branch, pattern))) return false;
   const branches = branchFilterList.parse('branches' in filters ? filters.branches : undefined);
   // Only tags: no branch event runs it.
   if (branches.length === 0) return !('tags' in filters) || 'branches-ignore' in filters;

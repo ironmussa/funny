@@ -18,6 +18,7 @@ import { drizzle } from 'drizzle-orm/bun-sqlite';
 
 import type { AppDatabase } from '../../db/index.js';
 import * as schema from '../../db/schema.js';
+import { storeToken } from '../../lib/stored-token.js';
 
 /** Where the migrated snapshots live; one file per key. */
 export const TEST_DB_TEMPLATE_DIR = join(tmpdir(), 'funny-server-test-db');
@@ -157,7 +158,10 @@ export function seedPipeline(
 
 export function seedRunner(
   db: SeedDb,
-  overrides: Partial<typeof schema.runners.$inferInsert> = {},
+  {
+    token = 'test-token-1',
+    ...overrides
+  }: Partial<typeof schema.runners.$inferInsert> & { token?: string } = {},
 ) {
   const now = new Date().toISOString();
   const runner = {
@@ -165,7 +169,7 @@ export function seedRunner(
     name: overrides.name ?? 'Test Runner',
     hostname: overrides.hostname ?? 'localhost',
     userId: overrides.userId ?? null,
-    token: overrides.token ?? 'test-token-1',
+    ...storeToken(token),
     status: overrides.status ?? 'online',
     httpUrl: overrides.httpUrl ?? 'http://localhost:3002',
     registeredAt: overrides.registeredAt ?? now,
@@ -173,7 +177,7 @@ export function seedRunner(
     ...overrides,
   };
   db.insert(schema.runners).values(runner).run();
-  return runner;
+  return { ...runner, token };
 }
 
 export function seedRunnerProjectAssignment(
@@ -264,6 +268,27 @@ export function seedProjectMember(
   return member;
 }
 
+/** Seed a Better Auth account; an account that exists is left as it is. */
+export function seedUser(
+  db: SeedDb,
+  id: string,
+  overrides: Partial<typeof schema.user.$inferInsert> = {},
+) {
+  const now = new Date().toISOString();
+  db.insert(schema.user)
+    .values({
+      id,
+      name: id,
+      email: `${id}@local.host`,
+      emailVerified: false,
+      createdAt: now,
+      updatedAt: now,
+      ...overrides,
+    })
+    .onConflictDoNothing()
+    .run();
+}
+
 /**
  * Seed a Better Auth org membership (`member` row), creating the user and org
  * rows its foreign keys need when missing.
@@ -279,17 +304,7 @@ export function seedOrgMember(
     .values({ id: organizationId, name: organizationId, createdAt: now })
     .onConflictDoNothing()
     .run();
-  db.insert(schema.user)
-    .values({
-      id: userId,
-      name: userId,
-      email: `${userId}@local.host`,
-      emailVerified: false,
-      createdAt: now,
-      updatedAt: now,
-    })
-    .onConflictDoNothing()
-    .run();
+  seedUser(db, userId);
   const row = {
     id: `m-${organizationId}-${userId}`,
     organizationId,
@@ -368,12 +383,15 @@ export function seedStageHistory(
 
 export function seedInviteLink(
   db: SeedDb,
-  overrides: Partial<typeof schema.inviteLinks.$inferInsert> = {},
+  {
+    token = `token-${crypto.randomUUID()}`,
+    ...overrides
+  }: Partial<typeof schema.inviteLinks.$inferInsert> & { token?: string } = {},
 ) {
   const link = {
     id: overrides.id ?? crypto.randomUUID(),
     organizationId: overrides.organizationId ?? 'org-acme',
-    token: overrides.token ?? `token-${crypto.randomUUID()}`,
+    ...storeToken(token),
     role: overrides.role ?? 'member',
     createdBy: overrides.createdBy ?? 'admin-1',
     expiresAt: overrides.expiresAt ?? null,
@@ -384,7 +402,7 @@ export function seedInviteLink(
     ...overrides,
   };
   db.insert(schema.inviteLinks).values(link).run();
-  return link;
+  return { ...link, token };
 }
 
 export function seedAutomation(

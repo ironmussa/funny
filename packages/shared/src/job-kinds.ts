@@ -19,3 +19,17 @@ export function jobHoldsThread(job: Pick<Job, 'kind' | 'status'>): boolean {
 export function isAgentTaskJob(job: Pick<Job, 'kind'>): boolean {
   return job.kind === 'agent_task';
 }
+
+/** Whether `value` can be a job's id: one path segment, since it names the job's folder. */
+export function isJobId(value: string): boolean {
+  return /^[A-Za-z0-9_-]{1,64}$/.test(value);
+}
+
+/**
+ * Whether `value` can be the pid of a job's session leader. Never 0 or 1:
+ * signalling the process group of those reaches the caller's own group, or
+ * every process of the user.
+ */
+export function isJobPid(value: number | null): value is number {
+  return value !== null && Number.isSafeInteger(value) && value > 1;
+}

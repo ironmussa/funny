@@ -38,10 +38,15 @@ import { resolveClientLogLevel } from './lib/client-logger';
 import { bindDataLayerToSession } from './lib/data-layer-session';
 import './lib/thread-context-source';
 import { otlpEnabled, otlpEndpoint } from './lib/otlp-config';
-import { onBeforeSignOut, useAuthStore } from './stores/auth-store';
+import { onAccountSwitched, onBeforeSignOut, useAuthStore } from './stores/auth-store';
 import { useProjectStore } from './stores/project-store';
 import { useSettingsStore } from './stores/settings-store';
-import { finishUiStateSync, startUiStateSync, uiStateReady } from './stores/ui-state-sync';
+import {
+  finishUiStateSync,
+  startUiStateSync,
+  stopUiStateSync,
+  uiStateReady,
+} from './stores/ui-state-sync';
 import '@fontsource/geist-sans/latin.css';
 import '@fontsource/geist-mono/latin.css';
 import '@fontsource/noto-sans/latin.css';
@@ -145,6 +150,7 @@ if (!formToken) {
     },
   });
   onBeforeSignOut(finishUiStateSync);
+  onAccountSwitched(stopUiStateSync);
   startSessionDataPrefetch();
   if (!mobileQuery.matches) void preloadAppModule();
 }

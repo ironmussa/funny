@@ -8,6 +8,7 @@ import type {
   ActorContext,
   CreateThreadPorts,
   CreationIntent,
+  ProjectRefusal,
   RemoteCreationResponse,
   ThreadRegistration,
 } from '../../../modules/threads/application/ports.js';
@@ -25,6 +26,7 @@ interface FakeOptions {
   remoteError?: Error;
   registerError?: Error;
   cacheError?: Error;
+  refusal?: ProjectRefusal;
 }
 
 function fakes(opts: FakeOptions = {}) {
@@ -38,7 +40,14 @@ function fakes(opts: FakeOptions = {}) {
   const registrations: ThreadRegistration[] = [];
   const cached: Array<[string, string, string]> = [];
 
+  const accessChecks: Array<[string, string]> = [];
   const ports: CreateThreadPorts = {
+    projects: {
+      async refusalToStart(checked, projectId) {
+        accessChecks.push([checked.userId, projectId]);
+        return opts.refusal ?? null;
+      },
+    },
     runners: {
       async resolve(actor, target, intent) {
         effects.push('resolve');
@@ -73,7 +82,7 @@ function fakes(opts: FakeOptions = {}) {
       },
     },
   };
-  return { ports, effects, resolveCalls, remoteCalls, registrations, cached };
+  return { ports, accessChecks, effects, resolveCalls, remoteCalls, registrations, cached };
 }
 
 const actor: ActorContext = { userId: authenticatedUserId('user-1') };
@@ -108,8 +117,24 @@ describe('createThread use case', () => {
     expect(f.effects).toEqual([]);
   });
 
+  test('an actor who may not start work in the project is refused before any effect', async () => {
+    const f = fakes({ refusal: { status: 403, message: 'no' } });
+    const result = await makeCreateThread(f.ports)({
+      actor,
+      intent: 'normal',
+      payload: { projectId: 'p1' },
+    });
+    expect(result._unsafeUnwrapErr()).toEqual({
+      kind: 'project-refused',
+      status: 403,
+      message: 'no',
+    });
+    expect(f.accessChecks).toEqual([['user-1', 'p1']]);
+    expect(f.effects).toEqual([]);
+  });
+
   test('scratch target is resolved and forwarded normalized', async () => {
-    const f = fakes();
+    const f = fakes({ refusal: { status: 403, message: 'no' } });
     await makeCreateThread(f.ports)({ actor, intent: 'normal', payload: { isScratch: true } });
     expect(f.resolveCalls[0].target).toEqual({ kind: 'scratch', mode: 'local' });
     expect(f.remoteCalls[0].payload).toEqual({ isScratch: true, projectId: null, mode: 'local' });

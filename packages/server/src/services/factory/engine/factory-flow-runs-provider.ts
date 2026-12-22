@@ -24,6 +24,7 @@ import {
   type FactoryFlowRunsDeps,
   type FactoryRunJob,
 } from './factory-flow-runs-support.js';
+import type { StageEnvironments } from './factory-stage-environment.js';
 import { buildStepCapabilities } from './factory-step-capabilities/build.js';
 import type { WaitThread } from './factory-thread-waits.js';
 
@@ -80,6 +81,8 @@ export interface RunAttempt {
   scope: FactoryRunScope;
   controller: AbortController;
   flow: FactoryFlow;
+  /** What each stage allows its agent; null when the factory limits none. */
+  stages: StageEnvironments;
   projectDefaults: Awaited<ReturnType<typeof projectAgentDefaults>>;
   /** What each agent step ran with, after the steps an earlier attempt recorded. */
   stepOptions: FactoryRunView['stepOptions'];
@@ -92,12 +95,13 @@ export interface RunAttempt {
 
 /** The factory action provider a run's flow executes with. */
 export function createRunProvider(ctx: FlowRunsContext, attempt: RunAttempt): ActionProvider {
-  const { flow, controller } = attempt;
+  const { flow, stages, controller } = attempt;
   return createFactoryActionProvider({
     ...buildStepCapabilities(ctx, attempt),
     flow: {
       integrate: flow.integrate ?? EMPTY_INTEGRATE_CONFIG,
       integrates: flow.workflow.nodes.some((node) => node.integrate),
+      stages,
     },
     signal: controller.signal,
   });

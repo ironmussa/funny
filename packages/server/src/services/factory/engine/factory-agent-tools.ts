@@ -42,12 +42,18 @@ import { errAsync, okAsync, ResultAsync } from 'neverthrow';
 import { z } from 'zod';
 
 import { db } from '../../../db/index.js';
-import { activities, threads, threadShares } from '../../../db/schema.js';
+import { activities, threads } from '../../../db/schema.js';
 import { audit } from '../../../lib/audit.js';
 import { log } from '../../../lib/logger.js';
 import { projectRole } from '../../../lib/server-authorizer.js';
 import { decideProjectAccess } from '../../../middleware/project-access.js';
 import { sandboxThreadOfRunner } from '../../runner-scope.js';
+import {
+  LINEAGE_UNKNOWN,
+  lineHasSteerShare,
+  threadLineage,
+  type ThreadLineage,
+} from '../../thread-lineage.js';
 import { createMergeChecksStore, mergeCheckView } from '../durability/index.js';
 import { createFactoryGatesRepository } from '../gates/index.js';
 import {
@@ -102,6 +108,8 @@ export interface ToolThread {
   readOnly: boolean;
   runtime: string;
   source: string;
+  /** The threads its text came from: the strictest refusal of any of them applies. */
+  lineage: ThreadLineage;
 }
 
 /** How a family of owner tools names itself in its refusals. */
@@ -145,7 +153,8 @@ export function ownerToolAccess(
   if (thread.isScratch || !thread.projectId) {
     return `${words.tools} need a thread in a project.`;
   }
-  if (thread.source === 'factory') return words.factoryThread;
+  if ([thread.source, ...thread.lineage.sources].includes('factory')) return words.factoryThread;
+  if (!thread.lineage.complete) return `${words.tools} are not available: ${LINEAGE_UNKNOWN}.`;
   if (writes && facts.steerShared) return words.steerShared;
   return null;
 }
@@ -577,17 +586,8 @@ export async function loadThreadRow(threadId: string): Promise<ToolThread | null
     projectId: row.projectId || null,
     isScratch: Boolean(row.isScratch),
     readOnly: Boolean(row.readOnly),
+    lineage: await threadLineage(row.id),
   };
-}
-
-/** Whether someone was given steer access to the thread. */
-export async function threadHasSteerShare(threadId: string): Promise<boolean> {
-  const rows = await db
-    .select({ id: threadShares.threadId })
-    .from(threadShares)
-    .where(and(eq(threadShares.threadId, threadId), eq(threadShares.level, 'steer')))
-    .limit(1);
-  return rows.length > 0;
 }
 
 /**
@@ -922,6 +922,18 @@ export function createFactoryAgentTools(deps: FactoryAgentToolsDeps) {
 
 export type FactoryAgentTools = ReturnType<typeof createFactoryAgentTools>;
 
+/** What the server knows of a calling thread and its owner, for the tools of the factory. */
+export const liveThreadFacts: Pick<
+  FactoryAgentToolsDeps,
+  'loadThread' | 'hasSteerShare' | 'sandboxThreadOfRunner' | 'canSteer'
+> = {
+  loadThread: loadThreadRow,
+  hasSteerShare: lineHasSteerShare,
+  sandboxThreadOfRunner,
+  canSteer: async (userId, projectId) =>
+    (await decideProjectAccess(projectRole, 'steer', projectId, userId)) === null,
+};
+
 /** The production wiring, given the board's control and send (they live with the tRPC port). */
 export function factoryAgentToolsWith(
   control: ControlRun,
@@ -929,11 +941,7 @@ export function factoryAgentToolsWith(
 ): FactoryAgentTools {
   const settings = createFactorySettingsService();
   return createFactoryAgentTools({
-    loadThread: loadThreadRow,
-    hasSteerShare: threadHasSteerShare,
-    sandboxThreadOfRunner,
-    canSteer: async (userId, projectId) =>
-      (await decideProjectAccess(projectRole, 'steer', projectId, userId)) === null,
+    ...liveThreadFacts,
     factoryId: (userId, projectId) => settings.factoryId(userId, projectId),
     runs: createFactoryRunsRepository(),
     requests: createFactoryApprovalRequestsRepository(),

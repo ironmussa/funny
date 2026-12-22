@@ -211,9 +211,10 @@ function ScratchBadge({ threadId }: { threadId: string }) {
       <TooltipTrigger asChild>
         <span
           data-testid={`thread-scratch-badge-${threadId}`}
-          className="bg-muted/60 text-muted-foreground h-chip flex shrink-0 items-center rounded px-1 leading-none"
+          className="bg-muted/60 text-muted-foreground chip-text h-chip flex shrink-0 items-center gap-1 rounded px-1.5 leading-none font-medium"
         >
-          <NotebookPen className="icon-chip" />
+          <NotebookPen className="icon-chip shrink-0" />
+          <span>{t('thread.scratchBadge', { defaultValue: 'Scratch' })}</span>
         </span>
       </TooltipTrigger>
       <TooltipContent side="top">

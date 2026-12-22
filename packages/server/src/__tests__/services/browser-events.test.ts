@@ -1,4 +1,5 @@
 import { beforeEach, describe, expect, test } from 'bun:test';
+import { EventEmitter } from 'node:events';
 
 import {
   broadcast,
@@ -8,6 +9,7 @@ import {
   setBrowserEventSink,
   setIO,
 } from '../../services/browser-events.js';
+import { createEventsHandler } from '../../services/grpc/events-handler.js';
 import { browserV1ResourceStore } from '../../services/socketio/browser-v1-resource-store.js';
 import { serverWithNamespace } from '../helpers/builders-services.js';
 import { FakeBrowserEventSink } from '../helpers/runner-port-fakes.js';
@@ -326,5 +328,47 @@ describe('browser-events Socket.IO delivery', () => {
     });
     expect(sink.publications).toEqual([]);
     expect(sink.deliveries).toEqual([]);
+  });
+});
+
+describe('browser frame numbers', () => {
+  /** Relays one frame of `user`'s session and answers its number (undefined when dropped). */
+  function frame(sessionId: string, user = 'alice'): bigint | undefined {
+    const sink = new FakeBrowserEventSink();
+    setBrowserEventSink(sink);
+    const data = { sessionId, data: Buffer.from('jpeg').toString('base64') };
+    relayToUser(user, { type: 'browser-session:frame', threadId: '', data });
+    const interactive = sink.publications[0]?.browserV1Interactive;
+    return interactive?.payload.case === 'browserSession' &&
+      interactive.payload.value.payload.case === 'frame'
+      ? interactive.payload.value.payload.value.sequence
+      : undefined;
+  }
+
+  test("a user keeps the counters of its latest sessions only, and never drops another user's", () => {
+    expect(frame('mine', 'bob-frames')).toBe(1n);
+    expect(frame('first')).toBe(1n);
+    for (let n = 0; n < 200; n += 1) frame(`invented-${n}`);
+    expect(frame('first')).toBe(1n);
+    expect(frame('invented-199')).toBe(2n);
+    expect(frame('mine', 'bob-frames')).toBe(2n);
+  });
+
+  test('a session id no session has is not relayed', () => {
+    expect(frame('x'.repeat(10_000))).toBeUndefined();
+  });
+
+  test("the end of the runner's event stream drops its counters", () => {
+    expect(frame('thread:t1', 'carol')).toBe(1n);
+    expect(frame('thread:t1', 'carol')).toBe(2n);
+    // SAFETY: the handler only listens to the call until a frame arrives.
+    const call = new EventEmitter() as never;
+    createEventsHandler({ isActive: () => true } as never)(call, {
+      correlationId: 'c',
+      method: 'events',
+      principal: { runnerId: 'r1', userId: 'carol', tenantId: null },
+    } as never);
+    (call as EventEmitter).emit('close');
+    expect(frame('thread:t1', 'carol')).toBe(1n);
   });
 });

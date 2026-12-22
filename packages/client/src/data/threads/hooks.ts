@@ -1,10 +1,16 @@
-import type { Thread } from '@funny/shared';
+import type { Thread, ThreadStage } from '@funny/shared';
+import { THREAD_STAGE_VALUES } from '@funny/shared/contracts/threads';
 import { useMemo, useSyncExternalStore } from 'react';
 import { useStore } from 'zustand';
 
 import { useDataLayer, useDataQuery } from '../hooks';
 import { linkedThreadQuery, NO_LINKED_THREAD } from './linked';
-import { projectSource, type ThreadListMetaState, type ThreadSourceKey } from './list-meta';
+import {
+  projectSource,
+  stageSource,
+  type ThreadListMetaState,
+  type ThreadSourceKey,
+} from './list-meta';
 import { selectRowsById, threadRowIndex } from './row-index';
 import { getThreadsData, type ThreadsData } from './store';
 import { boardThreadIds, deriveOrderedThreads, unionIds } from './views';
@@ -189,6 +195,50 @@ export function useLoadedThreadsIn(
       projectIds.length > 1 ? threads.filter((t) => projectIds.includes(t.projectId)) : threads,
     [threads, projectIds],
   );
+}
+
+/**
+ * The kanban board's threads: the loaded lists, as `useLoadedThreadsIn` reads
+ * them, plus the pages its columns loaded over `columnProjectIds`.
+ */
+export function useBoardThreads(
+  projectIds: readonly string[],
+  columnProjectIds: readonly string[],
+): Thread[] {
+  const data = useThreadsData();
+  const members = useMembers(data);
+  const listed = useMemo(() => {
+    const columnIds = unionIds(
+      THREAD_STAGE_VALUES.map((stage) => members[stageSource(columnProjectIds, stage)]),
+    );
+    const projectFilter = projectIds.length === 1 ? projectIds[0] : null;
+    return boardThreadIds(members, projectFilter, false, columnIds);
+  }, [members, projectIds, columnProjectIds]);
+  const ids = useStableIds(listed);
+  const byId = useRowsById(data, ids);
+  return useMemo(() => {
+    const threads = deriveOrderedThreads(byId, ids);
+    return projectIds.length > 1
+      ? threads.filter((t) => projectIds.includes(t.projectId))
+      : threads;
+  }, [byId, ids, projectIds]);
+}
+
+/** The kanban columns over `columnProjectIds` the server may have more threads for. */
+export function useStagesWithMore(columnProjectIds: readonly string[]): ReadonlySet<ThreadStage> {
+  const data = useThreadsData();
+  const members = useMembers(data);
+  const totals = useStore(data.meta, (state) => state.totals);
+  return useMemo(() => {
+    if (columnProjectIds.length === 0) return new Set<ThreadStage>();
+    return new Set(
+      THREAD_STAGE_VALUES.filter((stage) => {
+        const source = stageSource(columnProjectIds, stage);
+        const loaded = members[source];
+        return !loaded || loaded.length < (totals[source] ?? 0);
+      }),
+    );
+  }, [members, totals, columnProjectIds]);
 }
 
 const totalsCache = new WeakMap<object, Record<string, number>>();

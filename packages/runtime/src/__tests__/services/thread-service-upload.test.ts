@@ -1,5 +1,14 @@
 import { describe, test, expect, vi, beforeEach, afterEach, mock } from 'bun:test';
-import { mkdtempSync, readFileSync, rmSync, existsSync, writeFileSync } from 'node:fs';
+import {
+  mkdirSync,
+  mkdtempSync,
+  readdirSync,
+  readFileSync,
+  rmSync,
+  existsSync,
+  symlinkSync,
+  writeFileSync,
+} from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 
@@ -15,6 +24,7 @@ mock.module('../../utils/route-helpers.js', () => ({
   requireThreadCwd: mocks.requireThreadCwd,
 }));
 
+import { canCreateSymlinks } from '@funny/test-kit';
 import { ok, err } from 'neverthrow';
 
 import { uploadFile } from '../../services/thread-service/upload.js';
@@ -31,6 +41,35 @@ describe('uploadFile', () => {
   afterEach(() => {
     rmSync(cwd, { recursive: true, force: true });
   });
+
+  test.skipIf(!canCreateSymlinks())(
+    'does not write through a link the branch tracks at .funny or in it',
+    async () => {
+      const outside = mkdtempSync(join(tmpdir(), 'funny-upload-outside-'));
+      const attach = () =>
+        uploadFile({
+          threadId: 't-1',
+          userId: 'u-1',
+          provider: 'claude',
+          filename: 'notes.txt',
+          contentBase64: Buffer.from('hello').toString('base64'),
+        });
+      try {
+        symlinkSync(outside, join(cwd, '.funny'));
+        expect((await attach()).isErr()).toBe(true);
+        expect(readdirSync(outside)).toEqual([]);
+
+        rmSync(join(cwd, '.funny'));
+        writeFileSync(join(outside, 'victim'), 'original');
+        mkdirSync(join(cwd, '.funny'));
+        symlinkSync(join(outside, 'victim'), join(cwd, '.funny', '.gitignore'));
+        expect((await attach()).isErr()).toBe(true);
+        expect(readFileSync(join(outside, 'victim'), 'utf8')).toBe('original');
+      } finally {
+        rmSync(outside, { recursive: true, force: true });
+      }
+    },
+  );
 
   test('returns error when thread cwd cannot be resolved', async () => {
     mocks.requireThreadCwd.mockResolvedValue(

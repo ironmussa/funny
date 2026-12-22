@@ -20,7 +20,7 @@ import { mkdir, copyFile, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 
-import { gitRead, gitWrite, LARGE_OUTPUT_BYTES } from '@funny/core/git';
+import { gitRead, gitWrite, LARGE_OUTPUT_BYTES, resolveInCheckout } from '@funny/core/git';
 import { toolCallFilePath } from '@funny/shared';
 import { errorMessage } from '@funny/shared/errors';
 
@@ -121,6 +121,8 @@ async function applyPatch(projectPath: string, worktreePath: string, paths: stri
 async function copyUntracked(projectPath: string, worktreePath: string, file: string) {
   const target = path.join(worktreePath, file);
   if (await Bun.file(target).exists()) return 'the worktree already has this file';
+  const inCheckout = resolveInCheckout(worktreePath, file);
+  if (inCheckout.isErr()) return inCheckout.error.message;
   await mkdir(path.dirname(target), { recursive: true });
   await copyFile(path.join(projectPath, file), target);
   return null;

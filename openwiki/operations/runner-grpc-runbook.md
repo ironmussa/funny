@@ -38,6 +38,8 @@ TEAM_SERVER_URL=https://funny.example.com
 # (e.g. funny-server.railway.internal:50051). When unset, the runner derives
 # wss://funny.example.com/api/runner-grpc/ws from TEAM_SERVER_URL.
 # RUNNER_GRPC_ENDPOINT=funny-server.railway.internal:50051
+# A bare host:port has no TLS and is refused outside a private network: write
+# https://host:port for TLS, or http://host:port to accept cleartext.
 # Optional — operator-trusted runners only. Device-link / invite-token runners
 # receive their own per-runner key instead of the server's root secret.
 # RUNNER_AUTH_SECRET=<server root secret>

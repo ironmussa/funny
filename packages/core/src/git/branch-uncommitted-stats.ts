@@ -9,23 +9,30 @@ import { processError, type DomainError } from '@funny/shared/errors';
 import { ResultAsync } from 'neverthrow';
 
 import { getNativeGit } from './native.js';
-import { getStatusSummary } from './status.js';
+import { getGitWriteGeneration } from './process.js';
+import { scanStatusSummary } from './status.js';
+import { uncommittedStatsCache, type UncommittedStats } from './uncommitted-stats-cache.js';
 import { isSameCheckoutPath, readWorktreeEntries } from './worktree.js';
 
 /** Working trees read at once by one request. */
 const UNCOMMITTED_STATS_CONCURRENCY = 4;
 
 /** What is not committed yet in the checkout where a branch is checked out. */
-export interface BranchUncommittedStats {
+export interface BranchUncommittedStats extends UncommittedStats {
   branch: string;
   /** The checkout's folder, as `git worktree list` reports it. */
   worktreePath: string;
   /** The checkout the request was made from. */
   isCurrent: boolean;
-  /** Tracked dirty files plus untracked files, as the graph's WIP row counts them. */
-  filesChanged: number;
-  linesAdded: number;
-  linesDeleted: number;
+}
+
+export interface BranchUncommittedStatsOptions {
+  /**
+   * Serve each checkout's last stats at once and scan it again in the
+   * background, calling this for a checkout whose stats changed. Only for
+   * callers that ask again when told; without it every checkout is scanned.
+   */
+  onChanged?: () => void;
 }
 
 /**
@@ -73,20 +80,7 @@ export function resolveBranchWorktreePath(
 export function getBranchUncommittedStats(
   cwd: string,
   branches?: readonly string[],
-): ResultAsync<BranchUncommittedStats[], DomainError> {
-  const native = getNativeGit();
-  if (native?.getBranchUncommittedStats) {
-    return ResultAsync.fromPromise(
-      native.getBranchUncommittedStats(cwd, branches ? [...branches] : null),
-      (error) => processError(String(error), 1, ''),
-    ).orElse(() => getBranchUncommittedStatsFallback(cwd, branches));
-  }
-  return getBranchUncommittedStatsFallback(cwd, branches);
-}
-
-function getBranchUncommittedStatsFallback(
-  cwd: string,
-  branches?: readonly string[],
+  options: BranchUncommittedStatsOptions = {},
 ): ResultAsync<BranchUncommittedStats[], DomainError> {
   return readWorktreeEntries(cwd).andThen((entries) => {
     const limit = createConcurrencyLimiter(UNCOMMITTED_STATS_CONCURRENCY);
@@ -94,15 +88,18 @@ function getBranchUncommittedStatsFallback(
       Promise.all(
         checkedOutBranches(entries, branches).map((entry) =>
           limit(async (): Promise<BranchUncommittedStats | null> => {
-            const summary = await getStatusSummary(entry.path);
-            if (summary.isErr()) return null;
-            const { dirtyFileCount, linesAdded, linesDeleted } = summary.value;
-            if (dirtyFileCount === 0 && linesAdded === 0 && linesDeleted === 0) return null;
+            const isCurrent = isSameCheckoutPath(entry.path, cwd);
+            // The caller's own spelling of its checkout: funny's writes there,
+            // which drop the cached stats, name it that way (a symlink).
+            const stats = await uncommittedStatsOf(isCurrent ? cwd : entry.path, options);
+            if (stats.isErr()) return null;
+            const { filesChanged, linesAdded, linesDeleted } = stats.value;
+            if (filesChanged === 0 && linesAdded === 0 && linesDeleted === 0) return null;
             return {
               branch: entry.branch,
               worktreePath: entry.path,
-              isCurrent: isSameCheckoutPath(entry.path, cwd),
-              filesChanged: dirtyFileCount,
+              isCurrent,
+              filesChanged,
               linesAdded,
               linesDeleted,
             };
@@ -111,4 +108,34 @@ function getBranchUncommittedStatsFallback(
       ),
     ).map((all) => all.filter((stats): stats is BranchUncommittedStats => stats !== null));
   });
+}
+
+function uncommittedStatsOf(
+  checkout: string,
+  { onChanged }: BranchUncommittedStatsOptions,
+): ResultAsync<UncommittedStats, DomainError> {
+  if (!onChanged) return scanUncommittedStats(checkout);
+  return new ResultAsync(
+    uncommittedStatsCache.get(checkout, {
+      lookup: async () => scanUncommittedStats(checkout),
+      onChanged,
+      version: getGitWriteGeneration(checkout),
+    }),
+  );
+}
+
+function scanUncommittedStats(checkout: string): ResultAsync<UncommittedStats, DomainError> {
+  const native = getNativeGit();
+  if (!native?.getUncommittedStats) return statsFromStatus(checkout);
+  return ResultAsync.fromPromise(native.getUncommittedStats(checkout), (error) =>
+    processError(String(error), 1, ''),
+  ).orElse(() => statsFromStatus(checkout));
+}
+
+function statsFromStatus(checkout: string): ResultAsync<UncommittedStats, DomainError> {
+  return scanStatusSummary(checkout).map(({ dirtyFileCount, linesAdded, linesDeleted }) => ({
+    filesChanged: dirtyFileCount,
+    linesAdded,
+    linesDeleted,
+  }));
 }

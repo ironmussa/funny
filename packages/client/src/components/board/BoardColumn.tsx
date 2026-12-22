@@ -15,6 +15,8 @@ export interface BoardColumnProps {
   testId: string;
   title: ReactNode;
   count: number;
+  /** The list goes on past `count`: the header says so, and the children show even with no card yet. */
+  hasMore?: boolean;
   /** Shown after the count (a limit, an add button). */
   headerExtra?: ReactNode;
   columnRef?: Ref<HTMLDivElement>;
@@ -33,6 +35,7 @@ export function BoardColumn({
   testId,
   title,
   count,
+  hasMore = false,
   headerExtra,
   columnRef,
   scrollRef,
@@ -55,12 +58,15 @@ export function BoardColumn({
     >
       <div className="border-border/50 flex items-center gap-2 border-b px-3 py-2.5">
         <span className="text-sm font-medium">{title}</span>
-        <span className="text-muted-foreground text-xs">({count})</span>
+        <span className="text-muted-foreground text-xs">
+          ({count}
+          {hasMore && count > 0 ? '+' : ''})
+        </span>
         {headerExtra}
       </div>
       {!collapsed && (
         <div ref={scrollRef} className="min-h-[200px] flex-1 space-y-2 overflow-y-auto p-2">
-          {count === 0 ? (
+          {count === 0 && !hasMore ? (
             <EmptyState
               fill={false}
               padding="roomy"

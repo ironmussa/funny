@@ -14,7 +14,15 @@ import {
   type LaunchInputs,
 } from '../../services/agent-startup/launch-plan.js';
 import type { RuntimeThreadRecord } from '../../services/server-interfaces.js';
-import { scratchPathFor } from '../../services/thread-context.js';
+import {
+  canSpawnThreads,
+  offersBrowser,
+  offersCommandTools,
+  offersDesktop,
+  offersProjectMcp,
+  scratchPathFor,
+} from '../../services/thread-context.js';
+import { unenforceableLimits } from '../../services/tool-policy.js';
 
 const PROFILE = { id: 'profile-1', name: 'Work', provider: 'claude' };
 
@@ -542,5 +550,50 @@ describe('planWorkspace', () => {
 
   test('a project thread with no project has no cwd', () => {
     expect(planWorkspace(thread(), null)._unsafeUnwrapErr().kind).toBe('project-required');
+  });
+});
+
+describe('planLaunch — a thread its factory stage limits', () => {
+  const limited = (stageEnvironment: string, over: Partial<RuntimeThreadRecord> = {}) =>
+    thread({ mode: 'worktree', source: 'factory', stageEnvironment, ...over });
+
+  test('its agent gets the hosts of the stage, from the thread, at every start', () => {
+    const plan = planLaunch(
+      inputs({ thread: limited('{"network":{"allow":["github.com"]},"secrets":[]}') }),
+    );
+    expect(plan.options.networkPolicy).toEqual({ allow: ['github.com'] });
+    // Its checks run in its own shell: funny_run_checks is not offered.
+    expect(plan.options.redirectChecks).toBe(false);
+    expect(plan.options.systemPrefix).toContain('reach only github.com');
+  });
+
+  test('an environment that cannot be read leaves no network, not all of it', () => {
+    const plan = planLaunch(inputs({ thread: limited('{"network":') }));
+    expect(plan.options.networkPolicy).toEqual({ allow: [] });
+  });
+
+  test('a stage without hosts limits none', () => {
+    const plan = planLaunch(inputs({ thread: limited('{"secrets":[]}') }));
+    expect(plan.options.networkPolicy).toBeUndefined();
+    expect(plan.options.redirectChecks).toBe(true);
+  });
+
+  test('it is offered nothing that acts outside its sandbox', () => {
+    const held = limited('{"network":{"allow":[]}}');
+    for (const offers of [offersBrowser, offersDesktop, offersProjectMcp, offersCommandTools]) {
+      expect(offers(held)).toBe(false);
+      expect(offers(limited('{}'))).toBe(true);
+    }
+    // A thread it starts would have the secrets and the network its stage denies.
+    expect(canSpawnThreads(limited('{"secrets":[]}'), 'autoEdit')).toBe(false);
+  });
+
+  test('a provider that cannot hold it to its hosts refuses the start', () => {
+    const tools = { policy: 'default' as const, allowedTools: [], disallowedTools: [] };
+    const held = limited('{"network":{"allow":["github.com"]}}');
+    const refusal = (provider: 'claude' | 'codex') =>
+      unenforceableLimits({ provider, permissionMode: 'autoEdit' }, tools, held);
+    expect(refusal('claude')).toBeNull();
+    expect(refusal('codex')).toContain('cannot enforce a host allow-list');
   });
 });

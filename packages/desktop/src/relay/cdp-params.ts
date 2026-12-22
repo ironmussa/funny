@@ -41,6 +41,7 @@ export const downloadBehaviorParamsSchema = z
     eventsEnabled: z.boolean().optional(),
   })
   .passthrough();
+export const cancelDownloadParamsSchema = z.object({ guid: z.string().min(1) }).passthrough();
 export const setCookiesParamsSchema = z
   .object({
     browserContextId: z.string().optional(),

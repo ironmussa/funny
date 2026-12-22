@@ -136,6 +136,31 @@ describe('DownloadRouter', () => {
   });
 });
 
+describe('a refused download that ends all the same', () => {
+  test('is discarded and stays canceled', () => {
+    const { dir, router, cancel, changes, sessions } = setup();
+    const progress = (receivedBytes: number, state: 'inProgress' | 'completed') =>
+      router.handle('u1', { kind: 'progress', guid: 'g1', receivedBytes, totalBytes: 0, state });
+    router.handle('u1', {
+      kind: 'begin',
+      guid: 'g1',
+      url: 'u',
+      suggestedFilename: 'huge',
+      frameId: 'T1',
+    });
+    writeFileSync(join(dir, 'g1'), 'too much');
+    progress(DOWNLOAD_BYTE_CAP + 1, 'inProgress');
+    progress(DOWNLOAD_BYTE_CAP + 2, 'inProgress');
+    progress(DOWNLOAD_BYTE_CAP + 3, 'completed');
+
+    expect(cancel).toHaveBeenCalledTimes(1);
+    expect(existsSync(join(dir, 'g1'))).toBe(false);
+    expect(existsSync(join(dir, 'huge'))).toBe(false);
+    expect(sessions[0]!.downloads.get('g1')).toMatchObject({ outcome: 'canceled', path: null });
+    expect(changes.map(([, , outcome]) => outcome)).toEqual(['in-progress', 'canceled']);
+  });
+});
+
 describe('downloadEventOf', () => {
   test('tells the panel the session, name, size and outcome, never the saved path', () => {
     const event = downloadEventOf(

@@ -9,7 +9,7 @@ import { eq, and, inArray } from 'drizzle-orm';
 
 import { db } from '../db/index.js';
 import { repos } from '../db/repos.js';
-import { projectMembers, projectSecrets } from '../db/schema.js';
+import { projectLocalPaths, projectMembers, projectSecrets } from '../db/schema.js';
 import { log } from '../lib/logger.js';
 
 // unified-rbac-grants Phase 4: dual-write membership into `resource_grants`
@@ -119,60 +119,31 @@ export async function isProjectMember(projectId: string, userId: string): Promis
 }
 
 /**
- * Set the local path for a member on a project.
+ * Set the local path for a user on a project they can read.
  *
- * An existing project_members row only has its `localPath` updated — the role
- * is never touched. When no row exists (an org member opening a project shared
- * with their org, whose access is the inherited `viewer`), the row is created
- * with role `viewer` so recording a working directory can never escalate the
- * caller beyond the access they already had (Security C3 — this used to mint a
- * `member` row, i.e. `contributor`, for anyone with read access).
+ * On a `project_members` row only its `localPath` changes, never the role. A
+ * user without one (an organization member, whose access is inherited) gets a
+ * `project_local_paths` row, which is no access: it must not outlive the
+ * organization's share or their membership in it.
  */
 export async function setMemberLocalPath(
   projectId: string,
   userId: string,
   localPath: string,
 ): Promise<void> {
-  const now = new Date().toISOString();
-
-  // Try to update first (most common case)
-  const existing = await db
-    .select({ userId: projectMembers.userId })
-    .from(projectMembers)
-    .where(and(eq(projectMembers.projectId, projectId), eq(projectMembers.userId, userId)));
-
-  if (existing.length > 0) {
-    await db
-      .update(projectMembers)
-      .set({ localPath })
-      .where(and(eq(projectMembers.projectId, projectId), eq(projectMembers.userId, userId)));
-  } else {
-    // Lazy creation: create the member record with the localPath
-    await db.insert(projectMembers).values({
-      projectId,
-      userId,
-      role: 'viewer',
-      localPath,
-      joinedAt: now,
+  const updated = await db
+    .update(projectMembers)
+    .set({ localPath })
+    .where(and(eq(projectMembers.projectId, projectId), eq(projectMembers.userId, userId)))
+    .returning({ userId: projectMembers.userId });
+  if (updated.length > 0) return;
+  await db
+    .insert(projectLocalPaths)
+    .values({ projectId, userId, localPath })
+    .onConflictDoUpdate({
+      target: [projectLocalPaths.projectId, projectLocalPaths.userId],
+      set: { localPath },
     });
-    log.info('Member record created lazily via local-path assignment', {
-      namespace: 'project',
-      projectId,
-      userId,
-    });
-  }
 }
 
-/**
- * Get the local path configured by a specific member for a project.
- */
-export async function getMemberLocalPath(
-  projectId: string,
-  userId: string,
-): Promise<string | null> {
-  const rows = await db
-    .select({ localPath: projectMembers.localPath })
-    .from(projectMembers)
-    .where(and(eq(projectMembers.projectId, projectId), eq(projectMembers.userId, userId)));
-  return rows[0]?.localPath ?? null;
-}
+export { getMemberLocalPath } from './project-repository.js';

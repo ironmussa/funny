@@ -119,7 +119,12 @@ describe('GitHub App token issuer', () => {
   const T0 = new Date('2026-11-10T12:00:00Z');
 
   function setup(
-    opts: { permissions?: Record<string, boolean>; ownerStatus?: number; installed?: boolean } = {},
+    opts: {
+      permissions?: Record<string, boolean>;
+      ownerStatus?: number;
+      installed?: boolean;
+      fullName?: string;
+    } = {},
   ) {
     let clock = T0.getTime();
     const calls: Array<{ url: string; method: string; auth: string | undefined; body?: any }> = [];
@@ -137,7 +142,10 @@ describe('GitHub App token issuer', () => {
       if (url.endsWith('/repos/acme/app')) {
         return opts.ownerStatus
           ? json(opts.ownerStatus, {})
-          : json(200, { permissions: opts.permissions ?? { push: true, pull: true } });
+          : json(200, {
+              full_name: opts.fullName ?? 'Acme/App',
+              permissions: opts.permissions ?? { push: true, pull: true },
+            });
       }
       if (url.endsWith('/repos/acme/app/installation'))
         return opts.installed === false ? json(404, {}) : json(200, { id: 99 });
@@ -165,6 +173,14 @@ describe('GitHub App token issuer', () => {
     });
     return { issuer, calls, advance: (ms: number) => (clock += ms) };
   }
+
+  test('write access to a repository that moved gives no token for its old name', async () => {
+    const { issuer, calls } = setup({ fullName: 'acme/scratch' });
+    const refused = (await issuer.issue('acme/app', OWNER_PAT))._unsafeUnwrapErr();
+    expect(refused).toMatchObject({ kind: 'no-access' });
+    expect(refused.message).toContain('acme/scratch');
+    expect(calls.some((c) => c.url.endsWith('/access_tokens'))).toBe(false);
+  });
 
   test('an owner with push gets a write token for exactly that repository', async () => {
     const { issuer, calls } = setup();

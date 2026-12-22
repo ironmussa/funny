@@ -8,10 +8,13 @@
  * after a factory merge. A state machine with compare-and-set writers:
  *
  *   open ──▶ investigating ──▶ reported ──▶ closed
+ *     │  ◀── release ──┘            │
  *     └──────────────┴────────────┴──────────▶ closed
  *
  * - `open`: the base branch is red; nobody looks at it yet.
  * - `investigating`: the sentinel's thread runs.
+ *   Back to `open` with no opener when the factory that ran it lost its write
+ *   access to the repository: another affected factory that has it claims it.
  * - `reported`: the sentinel answered and the enablers were told (a revert
  *   pull request was opened when it named a merge).
  * - `closed`: the base branch is green again, the sentinel found that no
@@ -44,6 +47,8 @@ import { factoryIncidents } from '../../../db/schema.js';
 const INCIDENT_TRANSITIONS = {
   investigate: { from: ['open'], to: 'investigating' },
   report: { from: ['open', 'investigating'], to: 'reported' },
+  release: { from: ['open', 'investigating'], to: 'open' },
+  claim: { from: ['open'], to: 'open' },
   close: { from: ['open', 'investigating', 'reported'], to: 'closed' },
 } as const satisfies Record<
   string,
@@ -54,12 +59,16 @@ export type FactoryIncidentsError = { kind: 'storage'; message: string };
 
 /** An incident with what only the server reads. */
 export interface FactoryIncidentRecord extends FactoryIncident {
-  /** The factory that opened it and runs its sentinel. */
+  candidates: FactoryIncidentCandidate[];
+  /** The factory that opened it and runs its sentinel; `NO_OPENER` when it was let go. */
   openedByFactory: string;
   /** The factories whose admissions it paused. */
   affectedFactories: string[];
   sentinelThreadId: string | null;
 }
+
+/** An incident whose factory let go of it: the next one with write access claims it. */
+export const NO_OPENER = '';
 
 type Row = typeof factoryIncidents.$inferSelect;
 
@@ -100,7 +109,7 @@ const toRecord = (row: Row): FactoryIncidentRecord => ({
   sentinelThreadId: row.sentinelThreadId ?? null,
 });
 
-/** The incident as a member sees it (without the server's bookkeeping). */
+/** The incident as a member sees it (without the server's bookkeeping, nor other users' ids). */
 export function publicIncident(record: FactoryIncidentRecord): FactoryIncident {
   const {
     openedByFactory: _opener,
@@ -108,7 +117,10 @@ export function publicIncident(record: FactoryIncidentRecord): FactoryIncident {
     sentinelThreadId: _thread,
     ...incident
   } = record;
-  return incident;
+  return {
+    ...incident,
+    candidates: incident.candidates.map(({ userId: _user, ...candidate }) => candidate),
+  };
 }
 
 export interface OpenIncidentInput {
@@ -130,13 +142,21 @@ export function createFactoryIncidentsRepository(
     id: string,
     transition: keyof typeof INCIDENT_TRANSITIONS,
     changes: Partial<Row>,
+    /** Only while this factory is its opener. */
+    openedBy?: string,
   ): ResultAsync<boolean, FactoryIncidentsError> => {
     const { from, to } = INCIDENT_TRANSITIONS[transition];
     return ResultAsync.fromPromise(
       db
         .update(factoryIncidents)
         .set({ ...changes, state: to })
-        .where(and(eq(factoryIncidents.id, id), inArray(factoryIncidents.state, [...from])))
+        .where(
+          and(
+            eq(factoryIncidents.id, id),
+            inArray(factoryIncidents.state, [...from]),
+            openedBy === undefined ? undefined : eq(factoryIncidents.openedByFactory, openedBy),
+          ),
+        )
         .returning({ id: factoryIncidents.id }),
       storage,
     ).map((rows) => rows.length > 0);
@@ -280,6 +300,14 @@ export function createFactoryIncidentsRepository(
     /** `open → investigating`: the sentinel's thread started. */
     investigating: (id: string, threadId: string) =>
       move(id, 'investigate', { sentinelThreadId: threadId }),
+
+    /** `open | investigating → open`, with no opener: `factoryId` may not answer it any more. */
+    release: (id: string, factoryId: string) =>
+      move(id, 'release', { openedByFactory: NO_OPENER, sentinelThreadId: null }, factoryId),
+
+    /** Take over an incident its opener let go of; whether `factoryId` got it. */
+    claim: (id: string, factoryId: string) =>
+      move(id, 'claim', { openedByFactory: factoryId }, NO_OPENER),
 
     /** `open | investigating → reported`: what the sentinel answered and what was done. */
     report: (id: string, result: FactoryIncidentResult) =>

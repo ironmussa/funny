@@ -25,6 +25,7 @@ import {
   isNotNull,
 } from 'drizzle-orm';
 
+import type { ThreadStage } from '../primitives.js';
 import type { createCommentRepository } from './comment-repository.js';
 import type { RepoDeps } from './deps.js';
 import { createGrantRepository } from './grant-repository.js';
@@ -159,6 +160,10 @@ export function createThreadRepository(deps: ThreadRepositoryDeps) {
    */
   async function listThreads(opts: {
     projectId?: string;
+    /** Threads of any of these projects. */
+    projectIds?: string[];
+    /** One kanban column; `archived` is the archived threads, whatever their stage. */
+    stage?: ThreadStage;
     userId: string;
     includeArchived?: boolean;
     organizationId?: string | null;
@@ -189,7 +194,14 @@ export function createThreadRepository(deps: ThreadRepositoryDeps) {
     if (designId) {
       filters.push(eq(schema.threads.designId, designId));
     }
-    if (!includeArchived) {
+    if (opts.projectIds) {
+      filters.push(inArray(schema.threads.projectId, opts.projectIds));
+    }
+    if (opts.stage === 'archived') {
+      filters.push(eq(schema.threads.archived, 1));
+    } else if (opts.stage) {
+      filters.push(eq(schema.threads.archived, 0), eq(schema.threads.stage, opts.stage));
+    } else if (!includeArchived) {
       filters.push(eq(schema.threads.archived, 0));
     }
 

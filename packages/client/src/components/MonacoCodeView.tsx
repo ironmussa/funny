@@ -126,7 +126,9 @@ export function MonacoCodeView({
         automaticLayout: true,
         scrollBeyondLastLine: false,
         wordWrap,
-        fixedOverflowWidgets: true,
+        // Monaco mounts inside a CSS-transformed DialogContent; `fixedOverflowWidgets`
+        // computes viewport coordinates that get offset by the dialog's transform.
+        fixedOverflowWidgets: false,
       }}
     />
   );

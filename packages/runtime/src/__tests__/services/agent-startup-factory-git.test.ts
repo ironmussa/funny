@@ -5,8 +5,9 @@
  */
 import { describe, expect, test } from 'bun:test';
 
+import { appendGitConfigEnv } from '@funny/core/git';
+
 import {
-  appendGitConfigEnv,
   loadFactoryGitConfig,
   receivesFactoryGit,
 } from '../../services/agent-startup/factory-git.js';

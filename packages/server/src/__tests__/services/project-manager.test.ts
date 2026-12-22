@@ -72,18 +72,13 @@ describe('project-manager service', () => {
       expect(await pm.getMemberLocalPath('p1', 'user-1')).toBe('/home/user/p1');
     });
 
-    test('lazy-creates member row when assigning localPath', async () => {
+    test('a path for someone who is not a member gives no membership', async () => {
       await pm.setMemberLocalPath('p1', 'user-3', '/home/user/p3');
+      await pm.setMemberLocalPath('p1', 'user-3', '/home/user/p3-moved');
 
-      expect(await pm.isProjectMember('p1', 'user-3')).toBe(true);
-      expect(await pm.getMemberLocalPath('p1', 'user-3')).toBe('/home/user/p3');
-    });
-
-    test('lazy-created row is viewer — setting a path never escalates the role', async () => {
-      await pm.setMemberLocalPath('p1', 'user-3', '/home/user/p3');
-
-      const members = await pm.listMembers('p1');
-      expect(members.find((m) => m.userId === 'user-3')?.role).toBe('viewer');
+      expect(await pm.isProjectMember('p1', 'user-3')).toBe(false);
+      expect(await pm.listMembers('p1')).toEqual([]);
+      expect(await pm.getMemberLocalPath('p1', 'user-3')).toBe('/home/user/p3-moved');
     });
 
     test('updating the path keeps an existing role unchanged', async () => {

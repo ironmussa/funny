@@ -1401,7 +1401,9 @@ describe('gitRoutes (mounted)', () => {
     );
     expect(res.status).toBe(200);
     expect(await res.json()).toEqual({ stats });
-    expect(mocks.getBranchUncommittedStats).toHaveBeenCalledWith('/tmp/repo', ['feat/x', 'a,b']);
+    expect(mocks.getBranchUncommittedStats).toHaveBeenCalledWith('/tmp/repo', ['feat/x', 'a,b'], {
+      onChanged: expect.any(Function),
+    });
   });
 
   test('GET /api/git/project/:projectId/branch-uncommitted-stats answers every checked-out branch without a list', async () => {
@@ -1411,7 +1413,9 @@ describe('gitRoutes (mounted)', () => {
     const res = await app.request('/api/git/project/p1/branch-uncommitted-stats');
     expect(res.status).toBe(200);
     expect(await res.json()).toEqual({ stats: [] });
-    expect(mocks.getBranchUncommittedStats).toHaveBeenLastCalledWith('/tmp/repo', []);
+    expect(mocks.getBranchUncommittedStats).toHaveBeenLastCalledWith('/tmp/repo', [], {
+      onChanged: expect.any(Function),
+    });
   });
 
   test('GET /api/git/project/:projectId/graph-log returns work-tree errors', async () => {

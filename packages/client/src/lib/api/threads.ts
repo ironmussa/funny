@@ -5,6 +5,7 @@ import type {
   Thread,
   ThreadStage,
 } from '@funny/shared';
+import { SEARCH_QUERY_MAX_LENGTH } from '@funny/shared/contracts/threads';
 import type { ToolPolicyId } from '@funny/shared/tool-policy';
 import type { WorktreeState } from '@funny/shared/worktree-state';
 
@@ -59,6 +60,9 @@ export const threadsApi = {
     trpcCall(() =>
       procedures.list.query({ projectId: projectId || undefined, includeArchived, limit, offset }),
     ),
+  /** One page of a kanban column: the threads of `projectIds` in `stage`. */
+  listStageThreads: (projectIds: string[], stage: ThreadStage, limit: number, offset: number) =>
+    trpcCall(() => procedures.list.query({ projectIds, stage, limit, offset })),
   /** The first page of several projects' lists, in one request. */
   listProjectThreadLists: (
     lists: ReadonlyArray<{ projectId: string; limit: number }>,
@@ -78,7 +82,7 @@ export const threadsApi = {
     trpcCall(() =>
       procedures.searchContent.query(
         {
-          q: query,
+          q: query.slice(0, SEARCH_QUERY_MAX_LENGTH),
           projectId: projectId || undefined,
           caseSensitive: caseSensitive || undefined,
         },
@@ -107,7 +111,11 @@ export const threadsApi = {
     cursor: string,
     limit = THREAD_MESSAGE_PAGE_SIZE,
     direction: 'before' | 'after' = 'before',
-  ) => trpcCall(() => procedures.messages.query({ id: threadId, cursor, limit, direction })),
+    signal?: AbortSignal,
+  ) =>
+    trpcCall(() =>
+      procedures.messages.query({ id: threadId, cursor, limit, direction }, { signal }),
+    ),
   /** The whole output of a tool call the thread view holds truncated. */
   getToolCallOutput: (threadId: string, toolCallId: string) =>
     trpcCall(() => procedures.toolCallOutput.query({ id: threadId, toolCallId })),
@@ -115,7 +123,7 @@ export const threadsApi = {
     trpcCall(() =>
       procedures.searchMessages.query({
         id: threadId,
-        q: query,
+        q: query.slice(0, SEARCH_QUERY_MAX_LENGTH),
         limit,
         caseSensitive: caseSensitive || undefined,
       }),

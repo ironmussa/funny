@@ -10,7 +10,8 @@ The server binds `RUNNER_GRPC_HOST:RUNNER_GRPC_PORT` when
 `RUNNER_GRPC_ENABLED` is not `false`. Expose that listener through an ingress
 that terminates TLS 1.2 or newer, negotiates ALPN `h2`, and preserves HTTP/2 on
 the private hop. Configure every runner's `RUNNER_GRPC_ENDPOINT` with the
-externally reachable host and port.
+externally reachable host and port, as `https://host:port`: a bare `host:port`
+means no TLS and is refused outside a private network.
 
 The route must preserve bidirectional streaming, status/trailers, cancellation,
 and backpressure. Its idle timeout must exceed `RUNNER_GRPC_HEARTBEAT_TIMEOUT_MS`.

@@ -21,6 +21,8 @@
  * `commit` regardless of which layer each comes from.
  */
 
+import { createHash } from 'node:crypto';
+
 import type { PipelineDefinition } from '@funny/pipelines';
 import {
   loadWorkflowCatalog,
@@ -58,6 +60,8 @@ export interface LoadedPipeline {
   definition: PipelineDefinition<YamlPipelineContext>;
   /** The parsed (validated) shape, kept for introspection. */
   parsed: ParsedWorkflow;
+  /** `workflowDigest` of the files it was compiled from. */
+  digest: string;
 }
 
 export interface LoadResult {
@@ -114,6 +118,7 @@ export async function loadPipelines(opts: LoadOptions): Promise<LoadResult> {
         filePath: entry.filePath,
         definition,
         parsed: entry.workflow,
+        digest: workflowDigest(catalog.workflows, entry.workflow.name),
       });
     } catch (err) {
       const message = err instanceof Error ? err.message : String(err);
@@ -132,6 +137,23 @@ export async function loadPipelines(opts: LoadOptions): Promise<LoadResult> {
   }
 
   return { pipelines: compiled, warnings };
+}
+
+/**
+ * What a run of `name` would execute, as a digest: the file itself and every
+ * workflow it calls, since a checkout may replace only one of those.
+ */
+export function workflowDigest(
+  workflows: ReadonlyMap<string, WorkflowCatalogEntry>,
+  name: string,
+): string {
+  const reached = new Set<string>([name]);
+  for (const reachedName of reached) {
+    const entry = workflows.get(reachedName);
+    for (const ref of entry ? collectPipelineRefs(entry.workflow) : []) reached.add(ref);
+  }
+  const files = [...reached].sort().map((file) => [file, workflows.get(file)?.yaml ?? null]);
+  return createHash('sha256').update(JSON.stringify(files)).digest('hex');
 }
 
 // ── Internals ───────────────────────────────────────────────

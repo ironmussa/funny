@@ -9,12 +9,14 @@
 import { mkdir, writeFile } from 'node:fs/promises';
 import path from 'node:path';
 
-import type {
-  WorkflowDefinitionResponse,
-  WorkflowDiagnostic,
-  WorkflowListResponse,
-  WorkflowSaveResponse,
-  WorkflowValidateResponse,
+import { resolveInCheckout } from '@funny/core/git';
+import {
+  WORKFLOW_DIFFERS,
+  type WorkflowDefinitionResponse,
+  type WorkflowDiagnostic,
+  type WorkflowListResponse,
+  type WorkflowSaveResponse,
+  type WorkflowValidateResponse,
 } from '@funny/shared/types/workflows';
 import {
   loadWorkflowCatalog,
@@ -24,11 +26,16 @@ import {
   type WorkflowCatalogEntry,
 } from '@funny/workflows';
 import { Hono } from 'hono';
+import { err, ok, type Result } from 'neverthrow';
 import { z } from 'zod';
 
 import { log } from '../lib/logger.js';
+import { workflowDigest } from '../pipelines/yaml-loader.js';
+import { unattendedModeIssues } from '../services/pipeline-agent-options.js';
 import { getPipelineDispatcher } from '../services/pipeline-dispatcher-bootstrap.js';
+import { isSandboxRunner } from '../services/sandbox-runner.js';
 import { getServices } from '../services/service-registry.js';
+import { runsInSandbox } from '../services/thread-context.js';
 import * as tm from '../services/thread-manager.js';
 import type { HonoEnv } from '../types/hono-env.js';
 import { resultToResponse } from '../utils/result-response.js';
@@ -52,6 +59,8 @@ const runSchema = z.object({
   threadId: z.string().min(1),
   prompt: z.string().optional(),
   inputs: z.record(z.string(), z.json()).optional(),
+  /** The definition the member was shown (`WorkflowSummary.digest`). */
+  digest: z.string().optional(),
 });
 
 /** The run request's workflow inputs, as the caller sent them. */
@@ -70,7 +79,7 @@ workflowRuntimeRoutes.get('/', async (c) => {
   const catalog = await loadWorkflowCatalog({ repoRoot: projectResult.value.path });
   const body: WorkflowListResponse = {
     workflows: [...catalog.workflows.values()]
-      .map(summaryOf)
+      .map((entry) => summaryOf(entry, catalog.workflows))
       .sort((a, b) => a.name.localeCompare(b.name)),
     warnings: catalog.warnings,
   };
@@ -92,11 +101,18 @@ workflowRuntimeRoutes.get('/:name', async (c) => {
   const projectResult = await requireProject(projectId, userId, c.get('organizationId'));
   if (projectResult.isErr()) return resultToResponse(c, projectResult);
 
-  const catalog = await loadWorkflowCatalog({ repoRoot: projectResult.value.path });
+  // With a thread: the definition its checkout has, which is what a run there executes.
+  const threadId = c.req.query('threadId');
+  const checkout = threadId
+    ? await ownThreadCheckout(threadId, projectId, userId)
+    : ok(projectResult.value.path);
+  if (checkout.isErr()) return c.json({ error: checkout.error }, 404);
+
+  const catalog = await loadWorkflowCatalog({ repoRoot: checkout.value });
   const entry = catalog.workflows.get(name);
   if (!entry) return c.json({ error: 'Workflow not found' }, 404);
 
-  return c.json(definitionOf(entry));
+  return c.json(definitionOf(entry, catalog.workflows));
 });
 
 workflowRuntimeRoutes.post('/validate', async (c) => {
@@ -153,6 +169,8 @@ workflowRuntimeRoutes.put('/:name', async (c) => {
 
   const workflowDir = path.join(projectResult.value.path, '.funny', 'workflows');
   const filePath = path.join(workflowDir, `${name}.yaml`);
+  const target = resolveInCheckout(projectResult.value.path, filePath);
+  if (target.isErr()) return resultToResponse(c, target);
   await mkdir(workflowDir, { recursive: true });
   await writeFile(filePath, parsed.data.yaml, 'utf8');
 
@@ -160,9 +178,52 @@ workflowRuntimeRoutes.put('/:name', async (c) => {
   const entry = catalog.workflows.get(name);
   if (!entry) return c.json({ error: 'Saved workflow could not be reloaded' }, 500);
 
-  const body: WorkflowSaveResponse = { ok: true, workflow: definitionOf(entry) };
+  const body: WorkflowSaveResponse = { ok: true, workflow: definitionOf(entry, catalog.workflows) };
   return c.json(body);
 });
+
+/** What the run works on: the owner's text, else what the thread was started with. */
+function runPrompt(
+  sent: string | undefined,
+  thread: { initialPrompt?: string | null; title?: string | null },
+): string {
+  return sent?.trim() || thread.initialPrompt?.trim() || thread.title?.trim() || 'Continue.';
+}
+
+/** The checkout a workflow of `thread` runs in, or why there is none. */
+async function threadCheckout(
+  thread: { projectId: string; worktreePath?: string | null },
+  userId: string,
+): Promise<Result<string, string>> {
+  if (thread.worktreePath) return ok(thread.worktreePath);
+  const project = await getServices().projects.resolveProjectPath(thread.projectId, userId);
+  return project.mapErr((error) => error.message);
+}
+
+/** The checkout of the caller's own thread of the project, or why it shows none. */
+async function ownThreadCheckout(
+  threadId: string,
+  projectId: string,
+  userId: string,
+): Promise<Result<string, string>> {
+  const thread = await tm.getThread(threadId);
+  if (!thread || thread.userId !== userId || thread.projectId !== projectId) {
+    return err('Thread not found');
+  }
+  return threadCheckout(thread, userId);
+}
+
+/** The definition the member sees without a thread: the project checkout's, or null when it has none. */
+async function projectDigest(
+  projectId: string,
+  userId: string,
+  name: string,
+): Promise<string | null> {
+  const project = await getServices().projects.resolveProjectPath(projectId, userId);
+  if (project.isErr()) return null;
+  const { workflows } = await loadWorkflowCatalog({ repoRoot: project.value });
+  return workflows.has(name) ? workflowDigest(workflows, name) : null;
+}
 
 workflowRuntimeRoutes.post('/:name/run', async (c) => {
   const userId = c.get('userId');
@@ -182,30 +243,32 @@ workflowRuntimeRoutes.post('/:name/run', async (c) => {
   const thread = await tm.getThread(parsed.data.threadId);
   if (!thread) return c.json({ error: 'Thread not found' }, 404);
   if (thread.userId && thread.userId !== userId) return c.json({ error: 'Forbidden' }, 403);
-
-  let cwd: string;
-  if (thread.worktreePath) {
-    cwd = thread.worktreePath;
-  } else {
-    const pathResult = await getServices().projects.resolveProjectPath(thread.projectId, userId);
-    if (pathResult.isErr()) return c.json({ error: pathResult.error.message }, 400);
-    cwd = pathResult.value;
+  // Its commands would run in the owner's own checkout.
+  if (runsInSandbox(thread) && !isSandboxRunner()) {
+    return c.json({ error: 'This thread runs in its own sandbox: the workflow must too' }, 409);
   }
+
+  const checkout = await threadCheckout(thread, userId);
+  if (checkout.isErr()) return c.json({ error: checkout.error }, 400);
+  const cwd = checkout.value;
 
   const catalog = await loadWorkflowCatalog({ repoRoot: cwd });
   const entry = catalog.workflows.get(name);
   if (!entry) return c.json({ error: 'Workflow not found' }, 404);
 
-  const effectivePrompt =
-    parsed.data.prompt?.trim() ||
-    thread.initialPrompt?.trim() ||
-    thread.title?.trim() ||
-    'Continue.';
-  const inputs = {
-    ...(parsed.data.inputs ?? {}),
-    prompt: parsed.data.inputs?.prompt ?? effectivePrompt,
-    threadId: parsed.data.inputs?.threadId ?? thread.id,
-  };
+  const digest = workflowDigest(catalog.workflows, name);
+  if (digest !== (parsed.data.digest ?? (await projectDigest(thread.projectId, userId, name)))) {
+    return c.json(
+      {
+        code: WORKFLOW_DIFFERS,
+        error: `This thread's checkout has its own version of the workflow "${name}" (${entry.filePath})`,
+      },
+      409,
+    );
+  }
+
+  const effectivePrompt = runPrompt(parsed.data.prompt, thread);
+  const inputs = { prompt: effectivePrompt, threadId: thread.id, ...parsed.data.inputs };
   const missing = requiredInputsMissing(entry.workflow, inputs);
   if (missing.length > 0) {
     return c.json(
@@ -228,6 +291,7 @@ workflowRuntimeRoutes.post('/:name/run', async (c) => {
     prompt: effectivePrompt,
     pipelineName: name,
     inputs,
+    expectedDigest: digest,
   });
 
   if (!result.ok) {
@@ -258,23 +322,26 @@ workflowRuntimeRoutes.post('/runs/:runId/cancel', async (c) => {
   return c.json({ ok: true, found: true });
 });
 
-function definitionOf(entry: WorkflowCatalogEntry): WorkflowDefinitionResponse {
+type Catalog = ReadonlyMap<string, WorkflowCatalogEntry>;
+
+function definitionOf(entry: WorkflowCatalogEntry, catalog: Catalog): WorkflowDefinitionResponse {
   return {
-    summary: summaryOf(entry),
+    summary: summaryOf(entry, catalog),
     yaml: entry.yaml,
     parsed: entry.workflow,
     graph: workflowToGraph(entry.workflow),
-    diagnostics: asWarnings(entry.warnings),
+    diagnostics: asWarnings([...entry.warnings, ...unattendedModeIssues(entry.workflow)]),
   };
 }
 
-function summaryOf(entry: WorkflowCatalogEntry) {
+function summaryOf(entry: WorkflowCatalogEntry, catalog: Catalog) {
   return {
     name: entry.name,
     description: entry.workflow.description,
     source: entry.source,
     filePath: entry.source === 'user' ? entry.filePath : undefined,
     hasOverride: entry.source === 'user',
+    digest: workflowDigest(catalog, entry.name),
   };
 }
 
@@ -292,7 +359,7 @@ function validateWorkflowYaml(yaml: string): WorkflowValidateResponse {
     ok: true,
     parsed: result.workflow,
     graph: workflowToGraph(result.workflow),
-    diagnostics: asWarnings(result.warnings),
+    diagnostics: asWarnings([...result.warnings, ...unattendedModeIssues(result.workflow)]),
   };
 }
 

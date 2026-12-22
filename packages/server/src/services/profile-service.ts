@@ -20,6 +20,8 @@ import { z } from 'zod';
 import { db } from '../db/index.js';
 import { userProfiles } from '../db/schema.js';
 import { encrypt, decrypt, isLegacyCiphertext, reencrypt } from '../lib/crypto.js';
+import { hashToken, readStoredToken, storeToken } from '../lib/stored-token.js';
+import { isActiveAccount } from './account-state.js';
 
 // ── Helpers ──────────────────────────────────────────────────
 
@@ -158,7 +160,6 @@ export async function getProfile(userId: string): Promise<UserProfile | null> {
     // SAFETY: tool_permissions is a text column, so a truthy value here is already a string.
     toolPermissions: r.toolPermissions ? JSON.parse(r.toolPermissions as string) : null,
     theme: r.theme ?? null,
-    runnerInviteToken: r.runnerInviteToken ?? null,
     utilityModel: parseUtilityModel(r.utilityModel),
     threadRecapEnabled: r.threadRecapEnabled !== 0,
     threadRecapMinAbsenceMinutes:
@@ -345,6 +346,12 @@ export async function setBuiltinProviderSettings(
  */
 const RUNNER_INVITE_TOKEN_TTL_MS = 30 * 24 * 60 * 60 * 1000;
 
+/** The invite token's columns: its hash and its encrypted copy. */
+function storedInviteToken(token: string) {
+  const { tokenHash, tokenEnc } = storeToken(token);
+  return { runnerInviteTokenHash: tokenHash, runnerInviteTokenEnc: tokenEnc };
+}
+
 /**
  * Return the runner invite token for a user.
  *
@@ -356,7 +363,8 @@ const RUNNER_INVITE_TOKEN_TTL_MS = 30 * 24 * 60 * 60 * 1000;
 export async function getOrCreateRunnerInviteToken(userId: string): Promise<string> {
   const rows = await db
     .select({
-      runnerInviteToken: userProfiles.runnerInviteToken,
+      tokenHash: userProfiles.runnerInviteTokenHash,
+      tokenEnc: userProfiles.runnerInviteTokenEnc,
       runnerInviteTokenExpiresAt: userProfiles.runnerInviteTokenExpiresAt,
       runnerInviteTokenUsedAt: userProfiles.runnerInviteTokenUsedAt,
     })
@@ -366,11 +374,12 @@ export async function getOrCreateRunnerInviteToken(userId: string): Promise<stri
   const existing = rows[0];
   const nowMs = Date.now();
   const stillValid =
-    existing?.runnerInviteToken &&
+    existing &&
     !existing.runnerInviteTokenUsedAt &&
     existing.runnerInviteTokenExpiresAt &&
     Date.parse(existing.runnerInviteTokenExpiresAt) > nowMs;
-  if (stillValid) return existing.runnerInviteToken!;
+  const kept = stillValid ? readStoredToken(existing) : null;
+  if (kept !== null) return kept;
 
   const token = `utkn_${nanoid(32)}`;
   const now = new Date(nowMs).toISOString();
@@ -380,7 +389,7 @@ export async function getOrCreateRunnerInviteToken(userId: string): Promise<stri
     await db
       .update(userProfiles)
       .set({
-        runnerInviteToken: token,
+        ...storedInviteToken(token),
         runnerInviteTokenExpiresAt: expiresAt,
         runnerInviteTokenUsedAt: null,
         updatedAt: now,
@@ -390,7 +399,7 @@ export async function getOrCreateRunnerInviteToken(userId: string): Promise<stri
     await db.insert(userProfiles).values({
       id: nanoid(),
       userId,
-      runnerInviteToken: token,
+      ...storedInviteToken(token),
       runnerInviteTokenExpiresAt: expiresAt,
       setupCompleted: 0,
       createdAt: now,
@@ -417,7 +426,7 @@ export async function rotateRunnerInviteToken(userId: string): Promise<string> {
     await db
       .update(userProfiles)
       .set({
-        runnerInviteToken: token,
+        ...storedInviteToken(token),
         runnerInviteTokenExpiresAt: expiresAt,
         runnerInviteTokenUsedAt: null,
         updatedAt: now,
@@ -427,7 +436,7 @@ export async function rotateRunnerInviteToken(userId: string): Promise<string> {
     await db.insert(userProfiles).values({
       id: nanoid(),
       userId,
-      runnerInviteToken: token,
+      ...storedInviteToken(token),
       runnerInviteTokenExpiresAt: expiresAt,
       setupCompleted: 0,
       createdAt: now,
@@ -442,11 +451,12 @@ export async function rotateRunnerInviteToken(userId: string): Promise<string> {
  * Validate a runner invite token and return the userId it belongs to.
  *
  * Returns null if the token is unknown, expired, or has already been
- * consumed. On success the token is marked as used (single-use): subsequent
+ * consumed, or if its account was removed or is banned. On success the token is marked as used (single-use): subsequent
  * presentations are rejected. Legacy tokens (no `expires_at`) are treated as
  * expired so they must be rotated.
  */
 export async function validateRunnerInviteToken(token: string): Promise<string | null> {
+  const tokenHash = hashToken(token);
   const rows = await db
     .select({
       userId: userProfiles.userId,
@@ -454,13 +464,14 @@ export async function validateRunnerInviteToken(token: string): Promise<string |
       usedAt: userProfiles.runnerInviteTokenUsedAt,
     })
     .from(userProfiles)
-    .where(eq(userProfiles.runnerInviteToken, token));
+    .where(eq(userProfiles.runnerInviteTokenHash, tokenHash));
 
   const row = rows[0];
   if (!row) return null;
   if (row.usedAt) return null;
   if (!row.expiresAt) return null;
   if (Date.parse(row.expiresAt) <= Date.now()) return null;
+  if (!(await isActiveAccount(row.userId))) return null;
 
   // Mark consumed before returning so a replayed token after this point is
   // rejected even if the caller re-uses it concurrently. Conditional update
@@ -471,7 +482,10 @@ export async function validateRunnerInviteToken(token: string): Promise<string |
     .update(userProfiles)
     .set({ runnerInviteTokenUsedAt: usedAt })
     .where(
-      and(eq(userProfiles.runnerInviteToken, token), isNull(userProfiles.runnerInviteTokenUsedAt)),
+      and(
+        eq(userProfiles.runnerInviteTokenHash, tokenHash),
+        isNull(userProfiles.runnerInviteTokenUsedAt),
+      ),
     )
     .returning({ userId: userProfiles.userId });
 

@@ -21,17 +21,7 @@
  */
 
 import { spawn } from 'child_process';
-import {
-  closeSync,
-  existsSync,
-  mkdirSync,
-  openSync,
-  readFileSync,
-  readSync,
-  statSync,
-  writeFileSync,
-} from 'fs';
-import { open, stat } from 'fs/promises';
+import { existsSync, mkdirSync, readFileSync, statSync, writeFileSync } from 'fs';
 import { dirname, join } from 'path';
 
 import { SHELL } from '@funny/core/git';
@@ -50,7 +40,6 @@ import { buildChildEnv } from '@funny/shared/lib/child-env';
 import { DEFAULT_MODEL, DEFAULT_PERMISSION_MODE, DEFAULT_PROVIDER } from '@funny/shared/models';
 import { nanoid } from 'nanoid';
 
-import { DATA_DIR } from '../lib/data-dir.js';
 import { log } from '../lib/logger.js';
 import { metric, recordHistogram } from '../lib/telemetry.js';
 import { isAgentRunning, startAgent } from './agent-runner-control.js';
@@ -67,7 +56,10 @@ import {
   observe,
   renderCheckIn,
 } from './job-check-in.js';
+import { jobDir, localJob, recordJobPid } from './job-files.js';
 import { buildLogTail } from './job-log-tail.js';
+import { readLogChunk, readLogSpan, sealJobLog } from './job-log.js';
+import { jobRedaction, keepJobSecrets } from './job-secrets.js';
 import { getServices } from './service-registry.js';
 import { shutdownManager, ShutdownPhase } from './shutdown-manager.js';
 import { resolveThreadCwd } from './thread-context.js';
@@ -97,7 +89,6 @@ import { wsBroker } from './ws-broker.js';
  */
 
 const HEARTBEAT_MS = 5_000;
-const MAX_LOG_READ_BYTES = 128 * 1024;
 /** The most output one report reads, and the lines of it the agent is shown. */
 const CHECK_IN_READ_BYTES = 64 * 1024;
 const CHECK_IN_LINES = 40;
@@ -107,10 +98,6 @@ let scanner: ReturnType<typeof setTimeout> | null = null;
 let started = false;
 let scanning = false;
 let scanRequested = false;
-
-function jobDir(id: string): string {
-  return join(DATA_DIR, 'jobs', id);
-}
 
 function emit(
   userId: string,
@@ -240,6 +227,10 @@ export async function spawnJob(args: SpawnArgs): Promise<Job> {
 
   // detached:true → new session/group leader (setsid equivalent); stdio ignored
   // and unref() so the process is fully decoupled and survives the runner.
+  const owner = { id, threadId: args.threadId, userId: args.userId };
+  keepJobSecrets(owner);
+  const { redact } = jobRedaction(owner);
+
   const child = spawn(jobShell(), ['-c', wrapper], {
     cwd: args.cwd,
     env: jobEnv(args.threadId, args.userId),
@@ -248,13 +239,14 @@ export async function spawnJob(args: SpawnArgs): Promise<Job> {
   });
   child.unref();
   const pid = child.pid ?? null;
+  recordJobPid(id, pid);
 
   const now = new Date().toISOString();
   const job: Job = {
     id,
     threadId: args.threadId,
     userId: args.userId,
-    command: args.command,
+    command: redact(args.command),
     cwd: args.cwd ?? null,
     label: args.label ?? null,
     pid,
@@ -326,7 +318,8 @@ async function scanOnce(): Promise<void> {
   try {
     const running = await getServices().jobs.listRunningJobs();
     forgetWatchesExcept(running);
-    for (const job of running) {
+    for (const listed of running) {
+      const job = localJob(listed);
       if (isAgentTaskJob(job)) {
         await settleAgentTaskJob(job);
         continue;
@@ -507,24 +500,6 @@ function logBytes(logPath: string): number {
   }
 }
 
-/** The log between two sizes, its last `CHECK_IN_READ_BYTES` when it is longer. */
-function readLogSpan(logPath: string, from: number, to: number): string {
-  // A log shorter than what was reported was replaced: all of it is new.
-  const start = Math.max(from > to ? 0 : from, to - CHECK_IN_READ_BYTES);
-  if (to <= start) return '';
-  let fd: number | null = null;
-  try {
-    fd = openSync(logPath, 'r');
-    const buffer = Buffer.alloc(to - start);
-    const read = readSync(fd, buffer, 0, buffer.length, start);
-    return buffer.subarray(0, read).toString('utf8');
-  } catch {
-    return '';
-  } finally {
-    if (fd != null) closeSync(fd);
-  }
-}
-
 /**
  * One scan of a running job: note whether its log grew, and report to its
  * agent when `dueCheckIn` says so. Never during a turn: the report starts one.
@@ -546,7 +521,14 @@ async function checkIn(job: Job): Promise<void> {
   if (agentRunning) return;
 
   // Only a pattern needs the output to decide; the others read it to report.
-  const unreported = () => readLogSpan(job.logPath, record.reportedBytes, size);
+  keepJobSecrets(job);
+  const redaction = jobRedaction(job);
+  const unreported = () =>
+    readLogSpan(
+      job.logPath,
+      { from: record.reportedBytes, to: size, maxBytes: CHECK_IN_READ_BYTES },
+      redaction,
+    );
   const reason = dueCheckIn(
     { reports: record.reports, policy },
     watch,
@@ -590,7 +572,9 @@ async function onTerminal(job: Job, status: JobStatus, exitCode: number | null):
   emit(job.userId, status === 'killed' ? 'job:killed' : 'job:exited', finished);
   log.info('Job finished', { namespace: NS, jobId: job.id, status, exitCode });
 
-  const tail = tailLog(finished.logPath);
+  const { redact } = jobRedaction(finished);
+  const tail = tailLog(finished.logPath, redact);
+  sealLog(finished);
   const completion = renderCompletion(finished, tail);
   // The card shows the job's own output; its status, exit code and command are
   // in its input. The agent gets the whole completion message.
@@ -746,9 +730,10 @@ async function wakeAgent(threadId: string, prompt: string): Promise<void> {
   if (started.isErr()) throw new Error(started.error.message);
 }
 
-function tailLog(logPath: string, maxLines = 50): string {
+/** Redacted before it is cut: half a value would not be found. */
+function tailLog(logPath: string, redact: (text: string) => string, maxLines = 50): string {
   if (!existsSync(logPath)) return '(no output captured)';
-  return buildLogTail(readFileSync(logPath, 'utf8'), maxLines);
+  return buildLogTail(redact(readFileSync(logPath, 'utf8')), maxLines);
 }
 
 /** What wakes the agent: the verdict, the command and the log tail. */
@@ -806,7 +791,7 @@ export async function cancelJob(
   // A finished job keeps its outcome, and its pid may belong to another process by now.
   if (job.status !== 'running') return job.status;
   if (isAgentTaskJob(job)) await stopAgentTask(job);
-  else if (job.pid != null) signalJob(job.pid);
+  else signalLocalJob(job);
   watches.delete(jobId);
   const applied = await getServices().jobs.updateJob(jobId, { status: 'cancelled' });
   if (!applied) {
@@ -815,6 +800,7 @@ export async function cancelJob(
     return ended?.status ?? null;
   }
   settleEndWaiters(jobId);
+  sealLog(localJob(job));
   emit(userId, 'job:cancelled', { ...job, status: 'cancelled' });
   log.info('Job cancelled', { namespace: NS, jobId });
   if (opts.threadStopped) {
@@ -825,6 +811,33 @@ export async function cancelJob(
     await settleAfter(job.threadId, 'command-gone');
   }
   return 'cancelled';
+}
+
+const SEAL_AGAIN_MS = [1_000, 5_000, 15_000];
+
+/**
+ * The end of a job's secrets (`sealJobLog`), again after a while: a command's
+ * processes can print after it was cancelled or exited.
+ */
+function sealLog(job: Job): void {
+  const attempt = <T>(seal: () => T): T | null => {
+    try {
+      return seal();
+    } catch (err) {
+      const error = errorMessage(err);
+      log.warn('Secrets left in a job log', { namespace: NS, jobId: job.id, error });
+      return null;
+    }
+  };
+  const again = attempt(() => sealJobLog(job));
+  if (!again) return;
+  for (const delay of SEAL_AGAIN_MS) setTimeout(() => attempt(again), delay).unref();
+}
+
+/** Signals a job this runner started and that has not recorded its end (its pid could be reused). */
+function signalLocalJob(job: Job): void {
+  const local = localJob(job);
+  if (local.pid !== null && deriveStatus(local).status === 'running') signalJob(local.pid);
 }
 
 /** `settleHeldThread` for a caller whose own result must not depend on it. */
@@ -928,39 +941,10 @@ export async function readJobLog(
   const job = await getServices().jobs.getJob(jobId);
   if (!job || job.userId !== userId) return null;
 
-  const safeOffset = Number.isFinite(offset) ? Math.max(0, Math.floor(offset)) : 0;
-  let size = 0;
-  let output = '';
-  let nextOffset = safeOffset;
-
-  try {
-    const stats = await stat(job.logPath);
-    size = stats.size;
-    const readOffset = Math.min(safeOffset, size);
-    const bytesToRead = Math.min(MAX_LOG_READ_BYTES, size - readOffset);
-
-    if (bytesToRead > 0) {
-      const handle = await open(job.logPath, 'r');
-      try {
-        const buffer = Buffer.alloc(bytesToRead);
-        const { bytesRead } = await handle.read(buffer, 0, bytesToRead, readOffset);
-        output = buffer.subarray(0, bytesRead).toString('utf8');
-        nextOffset = readOffset + bytesRead;
-      } finally {
-        await handle.close();
-      }
-    } else {
-      nextOffset = readOffset;
-    }
-  } catch (err) {
-    // SAFETY: stat / open / read reject with Node system errors, which carry `code`.
-    if ((err as NodeJS.ErrnoException).code !== 'ENOENT') throw err;
-  }
-
+  const from = Number.isFinite(offset) ? Math.max(0, Math.floor(offset)) : 0;
+  const running = job.status === 'running';
   return {
-    output,
-    offset: Math.min(nextOffset, size),
-    size,
+    ...readLogChunk(localJob(job).logPath, from, jobRedaction(job), running),
     status: job.status,
     exitCode: job.exitCode,
   };

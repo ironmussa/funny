@@ -4,16 +4,14 @@
  * app server starts with (raw reasoning, funny's MCP servers, a read-only
  * agent's permission profile, Codex's question tool).
  */
-import { execFile } from 'child_process';
 import { homedir } from 'os';
-import { promisify } from 'util';
 
 import { isJsonObject, type JsonObject, type JsonValue } from '@funny/shared/json';
 
-import { codexReadOnlyOverrides } from './read-only.js';
+import type { GitWritePaths } from './git-metadata.js';
+import { codexNetworkPolicyOverrides } from './network-policy.js';
+import { codexReadOnlyOverrides, providerLoginPaths } from './read-only.js';
 import type { ClaudeProcessOptions } from './types.js';
-
-const execFileAsync = promisify(execFile);
 
 export type CodexReasoningEffort = 'minimal' | 'low' | 'medium' | 'high' | 'xhigh' | 'max';
 export type CodexSandboxMode = 'read-only' | 'workspace-write' | 'danger-full-access';
@@ -52,14 +50,24 @@ export function normalizeEffort(effort: string | undefined): CodexReasoningEffor
  * caller denies `AskUserQuestion`).
  */
 export function codexConfigOverrides(
-  options: Pick<ClaudeProcessOptions, 'readOnly' | 'readOnlyHiddenPaths' | 'disallowedTools'>,
+  options: Pick<
+    ClaudeProcessOptions,
+    'env' | 'readOnly' | 'readOnlyHiddenPaths' | 'disallowedTools' | 'networkPolicy'
+  >,
   mcpConfig: JsonObject,
+  /** What an agent held to a network policy may write of the repository's git folders. */
+  git?: GitWritePaths,
 ): string[] {
   const overrides = ['show_raw_agent_reasoning=true', ...tomlOverrides(mcpConfig)];
   if (options.readOnly) {
-    overrides.push(...codexReadOnlyOverrides(homedir(), options.readOnlyHiddenPaths ?? []));
+    const logins = providerLoginPaths({ ...process.env, ...options.env });
+    const hidden = [...(options.readOnlyHiddenPaths ?? []), ...logins];
+    overrides.push(...codexReadOnlyOverrides(homedir(), hidden));
   } else if (!options.disallowedTools?.includes('AskUserQuestion')) {
     overrides.push(REQUEST_USER_INPUT_FEATURE);
+  }
+  if (options.networkPolicy) {
+    overrides.push(...codexNetworkPolicyOverrides(options.networkPolicy, git));
   }
   return overrides;
 }
@@ -93,13 +101,19 @@ function tomlValue(value: JsonValue): string {
 /**
  * The sandbox a Codex thread asks for. A read-only agent asks for none: its
  * permission profile (`default_permissions`) holds it, and a `--sandbox` flag
- * would make Codex ignore that profile.
+ * would make Codex ignore that profile. The same goes for an agent held to a
+ * network policy, whatever its mode: its profile works in the checkout without
+ * network. In plan mode it gets the read-only sandbox, which has none either.
  */
 export function codexThreadSandbox(
   options: ClaudeProcessOptions,
   permissionMode: string | undefined,
 ): CodexSandboxOptions | null {
-  return options.readOnly ? null : resolveCodexSandboxOptions(permissionMode);
+  if (options.readOnly) return null;
+  if (!options.networkPolicy || permissionMode === 'plan') {
+    return resolveCodexSandboxOptions(permissionMode);
+  }
+  return null;
 }
 
 /**
@@ -134,30 +148,4 @@ export function resolveCodexSandboxOptions(
 function isCodexSandboxNetworkAccessEnabled(): boolean {
   const value = process.env.FUNNY_CODEX_SANDBOX_NETWORK_ACCESS?.trim().toLowerCase();
   return value === '1' || value === 'true';
-}
-
-/**
- * Linked Git worktrees keep their index and object store outside the checked
- * out directory. Codex's workspace-write sandbox otherwise makes `git add`
- * and `git commit` fail when they attempt to write that metadata.
- */
-export async function resolveCodexSandboxWritableDirectories(cwd: string): Promise<string[]> {
-  try {
-    const { stdout } = await execFileAsync(
-      'git',
-      ['rev-parse', '--path-format=absolute', '--git-dir', '--git-common-dir'],
-      { cwd },
-    );
-    return [
-      ...new Set(
-        stdout
-          .split(/\r?\n/)
-          .map((line) => line.trim())
-          .filter(Boolean),
-      ),
-    ];
-  } catch {
-    // Scratch threads and non-Git directories do not need extra writable roots.
-    return [];
-  }
 }

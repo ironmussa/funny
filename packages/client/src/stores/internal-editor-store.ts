@@ -1,6 +1,7 @@
 import { create } from 'zustand';
 
 import { toast } from '@/components/ui/toast';
+import { browseApi } from '@/lib/api/browse';
 import { systemApi } from '@/lib/api/system';
 
 interface OpenFileOptions {
@@ -9,6 +10,26 @@ interface OpenFileOptions {
   ifNotFound?: (message: string) => boolean;
   /** Optional 1-indexed line number to reveal when the editor opens. */
   line?: number;
+  /** Workspace root to search when a shortened relative path wasn't found at the root. */
+  basePath?: string | null;
+}
+
+/**
+ * When a message links a shortened monorepo path (e.g. `components/Foo.tsx`
+ * instead of `packages/client/src/components/Foo.tsx`), look up the unique
+ * suffix match under `basePath` so the preview still opens the real file.
+ */
+async function resolveShortenedPath(path: string, basePath: string): Promise<string | null> {
+  const normalizedBase = basePath.replace(/\/+$/, '');
+  const prefix = `${normalizedBase}/`;
+  if (!path.startsWith(prefix)) return null;
+  const suffix = path.slice(prefix.length);
+  if (!suffix) return null;
+  const search = await browseApi.searchFiles({ path: normalizedBase }, suffix, 10);
+  if (search.isErr()) return null;
+  const target = `/${suffix}`;
+  const exact = search.value.matches.find((m) => m.path === suffix || m.path.endsWith(target));
+  return exact ? `${normalizedBase}/${exact.path}` : null;
 }
 
 interface InternalEditorState {
@@ -52,6 +73,22 @@ export const useInternalEditorStore = create<InternalEditorState>((set) => ({
         initialLine: options?.line ?? null,
       });
       return;
+    }
+
+    if (options?.basePath) {
+      const resolved = await resolveShortenedPath(path, options.basePath);
+      if (resolved) {
+        const retry = await systemApi.readFile(resolved);
+        if (retry.isOk()) {
+          set({
+            isOpen: true,
+            filePath: resolved,
+            initialContent: retry.value.content,
+            initialLine: options?.line ?? null,
+          });
+          return;
+        }
+      }
     }
 
     toast.error('Failed to open file', {

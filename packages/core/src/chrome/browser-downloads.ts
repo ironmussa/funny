@@ -22,9 +22,13 @@ export type BrowserDownloadEvent =
     };
 
 export interface BrowserDownloads {
-  /** Cancel one download (a read-only session, or over the byte cap). */
-  cancel(guid: string): Promise<void>;
+  /** Cancel one download (a read-only session, or over the byte cap); fails when the browser refuses. */
+  cancel(guid: string): ResultAsync<void, Error>;
   detach(): Promise<void>;
+}
+
+function asError<T>(cause: T): Error {
+  return cause instanceof Error ? cause : new Error(String(cause));
 }
 
 /** Save the browser's downloads under their guid in `dir` and report each event. */
@@ -61,14 +65,13 @@ export function attachBrowserDownloads(
         eventsEnabled: true,
       });
       return {
-        cancel: async (guid: string) => {
-          await client.Browser.cancelDownload({ guid }).catch(() => {});
-        },
+        cancel: (guid: string) =>
+          ResultAsync.fromPromise(client.Browser.cancelDownload({ guid }), asError),
         detach: async () => {
           await client.close().catch(() => {});
         },
       };
     })(),
-    (cause) => (cause instanceof Error ? cause : new Error(String(cause))),
+    asError,
   );
 }

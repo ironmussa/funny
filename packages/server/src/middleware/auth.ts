@@ -313,11 +313,22 @@ async function getAuth(): Promise<any> {
   return authSingleton;
 }
 
+/**
+ * The request's session. Better Auth answers from a signed cookie for up to
+ * five minutes, so an admin who was demoted, banned or removed would keep the
+ * admin gates that long: a session that says admin is read from the store.
+ */
+async function currentSession(auth: any, headers: Headers): Promise<any> {
+  const session = await auth.api.getSession({ headers });
+  if (session?.user?.role !== 'admin') return session;
+  return auth.api.getSession({ headers, query: { disableCookieCache: true } });
+}
+
 // ── Better Auth session ────────────────────────────────────────
 async function sessionStep(c: Context<ServerEnv>, path: string): Promise<AuthStepResult> {
   const auth = await getAuth();
 
-  const session = await auth.api.getSession({ headers: c.req.raw.headers });
+  const session = await currentSession(auth, c.req.raw.headers);
   if (!session) {
     log.warn('Session validation failed', {
       namespace: 'auth',

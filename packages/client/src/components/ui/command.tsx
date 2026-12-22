@@ -3,6 +3,7 @@ import { Search } from 'lucide-react';
 import * as React from 'react';
 
 import { Dialog, DialogContent, DialogTitle } from '@/components/ui/dialog';
+import { Input } from '@/components/ui/input';
 import { cn } from '@/lib/utils';
 
 function Command({
@@ -77,13 +78,32 @@ function CommandDialog({
 function CommandInput({
   className,
   textSize = 'default',
+  variant = 'default',
   ref,
   ...props
 }: Omit<React.ComponentPropsWithoutRef<typeof CommandPrimitive.Input>, 'size'> & {
   ref?: React.Ref<React.ComponentRef<typeof CommandPrimitive.Input>>;
   /** `xs` for pickers inside dense popovers. */
   textSize?: 'default' | 'xs';
+  /** `field`: a framed shadcn Input instead of the borderless palette header. */
+  variant?: 'default' | 'field';
 }) {
+  if (variant === 'field') {
+    return (
+      <div className="p-1 pb-2" cmdk-input-wrapper="">
+        <div className="relative">
+          <Search className="icon-sm text-muted-foreground pointer-events-none absolute top-1/2 left-2.5 -translate-y-1/2" />
+          <CommandPrimitive.Input ref={ref} asChild {...props}>
+            <Input
+              inset="icon"
+              textSize={textSize === 'xs' ? 'xs' : 'default'}
+              className={className}
+            />
+          </CommandPrimitive.Input>
+        </div>
+      </div>
+    );
+  }
   return (
     <div className="border-border flex items-center border-b px-3" cmdk-input-wrapper="">
       <Search className="icon-base mr-2 shrink-0 opacity-50" />

@@ -16,9 +16,9 @@ import {
   codexConfigOverrides,
   normalizeEffort,
   resolveCodexSandboxOptions,
-  resolveCodexSandboxWritableDirectories,
 } from '../agents/codex-config.js';
 import { CodexProcess } from '../agents/codex-process.js';
+import { gitMetadataDirectories } from '../agents/git-metadata.js';
 import type { ClaudeProcessOptions, CLIMessage } from '../agents/types.js';
 
 const options = {
@@ -913,7 +913,7 @@ describe('Codex items', () => {
         gitOutput(worktree, ['rev-parse', '--path-format=absolute', '--git-common-dir']),
       ];
 
-      await expect(resolveCodexSandboxWritableDirectories(worktree)).resolves.toEqual(expected);
+      await expect(gitMetadataDirectories(worktree)).resolves.toEqual(expected);
     } finally {
       await rm(root, { recursive: true, force: true });
     }

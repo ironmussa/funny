@@ -159,7 +159,7 @@
     "nodemailer": "^10.1.4"
   },
   "devDependencies": {
-    "@anthropic-ai/claude-agent-sdk": "^0.3.322",
+    "@anthropic-ai/claude-agent-sdk": "^0.3.354",
     "@bufbuild/buf": "1.75.0",
     "@bufbuild/protobuf": "2.17.0",
     "@gdp-ts/core": "0.1.0",
@@ -201,6 +201,8 @@
     "esbuild": ">=0.28.1",
     "glob": "^14.0.6",
     "minimatch": "^11.0.12",
+    "parse5": ">=8.1.1",
+    "plist": ">=5.0.1",
     "prosemirror-model": "^1.25.9",
     "prosemirror-view": "^1.42.6",
     "protobufjs": "^7.6.6",
@@ -218,6 +220,7 @@
   },
   "packageManager": "bun@1.5.0",
   "patchedDependencies": {
+    "@socket.io/bun-engine@0.1.1": "patches/@socket.io%2Fbun-engine@0.1.1.patch",
     "dockview-core@8.3.1": "patches/dockview-core@8.3.1.patch"
   },
   "trustedDependencies": [

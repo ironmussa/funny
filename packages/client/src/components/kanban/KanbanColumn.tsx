@@ -31,6 +31,33 @@ interface Props {
   cardComponent?: ComponentType<ComponentProps<typeof KanbanCard> & { caseSensitive?: boolean }>;
   contentSnippets?: Map<string, string>;
   highlightThreadId?: string;
+  /** The server has more threads of this stage than `threads`. */
+  hasMoreOnServer?: boolean;
+  loadingMore?: boolean;
+  onLoadMore?: (stage: ThreadStage) => void;
+}
+
+const CARDS_PER_STEP = 20;
+
+/** The loaded cards a column shows: some at a time, always up to the highlighted one. */
+function useRevealedThreads(threads: Thread[], key: string, highlightThreadId?: string) {
+  const [pagination, setPagination] = useState({ key, visibleCount: CARDS_PER_STEP });
+  const storedVisibleCount = pagination.key === key ? pagination.visibleCount : CARDS_PER_STEP;
+  const highlightedIndex = highlightThreadId
+    ? threads.findIndex((thread) => thread.id === highlightThreadId)
+    : -1;
+  const visibleCount = Math.max(storedVisibleCount, highlightedIndex + 1);
+  if (pagination.key !== key || pagination.visibleCount !== visibleCount) {
+    setPagination({ key, visibleCount });
+  }
+
+  const visibleThreads = useMemo(() => threads.slice(0, visibleCount), [threads, visibleCount]);
+  const showMore = () =>
+    setPagination((prev) => ({
+      key,
+      visibleCount: (prev.key === key ? prev.visibleCount : CARDS_PER_STEP) + CARDS_PER_STEP,
+    }));
+  return { visibleThreads, hasHidden: threads.length > visibleCount, showMore };
 }
 
 export const KanbanColumn = memo(function KanbanColumn({
@@ -47,20 +74,18 @@ export const KanbanColumn = memo(function KanbanColumn({
   cardComponent: Card = KanbanCard,
   contentSnippets,
   highlightThreadId,
+  hasMoreOnServer = false,
+  loadingMore = false,
+  onLoadMore,
 }: Props) {
   const ref = useRef<HTMLDivElement>(null);
   const scrollRef = useRef<HTMLDivElement>(null);
   const [isDraggedOver, setIsDraggedOver] = useState(false);
-  const paginationKey = `${projectId}:${search}`;
-  const [pagination, setPagination] = useState({ key: paginationKey, visibleCount: 20 });
-  const storedVisibleCount = pagination.key === paginationKey ? pagination.visibleCount : 20;
-  const highlightedIndex = highlightThreadId
-    ? threads.findIndex((thread) => thread.id === highlightThreadId)
-    : -1;
-  const visibleCount = Math.max(storedVisibleCount, highlightedIndex + 1);
-  if (pagination.key !== paginationKey || pagination.visibleCount !== visibleCount) {
-    setPagination({ key: paginationKey, visibleCount });
-  }
+  const { visibleThreads, hasHidden, showMore } = useRevealedThreads(
+    threads,
+    `${projectId}:${search}`,
+    highlightThreadId,
+  );
 
   useEffect(() => {
     const el = ref.current;
@@ -81,10 +106,10 @@ export const KanbanColumn = memo(function KanbanColumn({
     return autoScrollForElements({ element: el });
   }, []);
 
-  const visibleThreads = useMemo(() => threads.slice(0, visibleCount), [threads, visibleCount]);
   // Only the cards on screen: a board of every project used to ask each one whole.
   const statusByThread = useGitStatuses(visibleThreads);
-  const hasMore = threads.length > visibleCount;
+  // Cards already loaded are revealed first; the server is asked once they ran out.
+  const showNextPage = () => (hasHidden ? showMore() : onLoadMore?.(stage));
 
   return (
     <KanbanColumnSurface
@@ -93,6 +118,7 @@ export const KanbanColumn = memo(function KanbanColumn({
       isDraggedOver={isDraggedOver}
       stage={stage}
       count={threads.length}
+      hasMore={hasMoreOnServer}
       projectId={projectId}
       projects={projects}
       onAddThread={onAddThread}
@@ -116,14 +142,10 @@ export const KanbanColumn = memo(function KanbanColumn({
           />
         ))}
         <LoadMoreSentinel
-          hasMore={hasMore}
+          hasMore={hasHidden || hasMoreOnServer}
+          loading={!hasHidden && loadingMore}
           itemCount={visibleThreads.length}
-          onLoadMore={() =>
-            setPagination((prev) => ({
-              key: paginationKey,
-              visibleCount: (prev.key === paginationKey ? prev.visibleCount : 20) + 20,
-            }))
-          }
+          onLoadMore={showNextPage}
           testId={`kanban-load-more-${stage}`}
           className="py-0"
         />

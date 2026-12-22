@@ -5,6 +5,9 @@
  */
 import { describe, test, expect, beforeEach } from 'bun:test';
 
+import { eq } from 'drizzle-orm';
+
+import { handleDataMessageWithAck } from '../../services/data-handler.js';
 import { assertRunnerDataScope, canRunnerActOnThread } from '../../services/data-scope.js';
 import { RunnerGrpcSessionRegistry } from '../../services/grpc/session-registry.js';
 import { explainUnresolved, resolveRunner, uncacheThread } from '../../services/runner-resolver.js';
@@ -243,11 +246,98 @@ describe('runner → server data channel', () => {
     ).toBe(false);
     // Other user-level data still flows to the sandbox.
     expect(await ask('r-box', { type: 'data:get_provider_key', provider: 'anthropic' })).toBe(true);
-    expect(await ask('r-box', { type: 'data:update_profile', payload: { gitName: 'A' } })).toBe(
-      true,
-    );
+    // The owner's profile is not a sandbox's to write, whatever the field: the
+    // GitHub key has two, and tool permissions reach the owner's own machine.
+    for (const payload of [
+      { providerKey: { id: 'github', value: 'ghp_x' } },
+      { toolPermissions: { Bash: 'allow' } },
+    ]) {
+      expect(await ask('r-box', { type: 'data:update_profile', payload })).toBe(false);
+      expect(await ask('r-gen', { type: 'data:update_profile', payload })).toBe(true);
+    }
     // A normal runner of the same user keeps getting the token.
     expect(await ask('r-gen', { type: 'data:get_github_token', projectId: 'px' })).toBe(true);
+  });
+
+  test('a sandbox runner cannot move its thread to a checkout of the owner', async () => {
+    const send = (updates: Record<string, unknown>) =>
+      handleDataMessageWithAck('r-box', 'alice', {
+        type: 'data:update_thread',
+        payload: { threadId: 't-box', updates },
+      });
+    const row = async () =>
+      (
+        await testDb.db
+          .select()
+          .from(testDb.schema.threads)
+          .where(eq(testDb.schema.threads.id, 't-box'))
+      )[0]!;
+    const before = await row();
+    await send({
+      mode: 'worktree',
+      worktreePath: '/home/alice/other/',
+      readOnly: 0,
+      toolPolicy: null,
+      source: 'web',
+      acceptsThreadMessages: 1,
+      status: 'running',
+    });
+    expect(await row()).toMatchObject({
+      mode: before.mode,
+      worktreePath: before.worktreePath,
+      toolPolicy: before.toolPolicy,
+      source: before.source,
+      acceptsThreadMessages: before.acceptsThreadMessages,
+      // What its agent reports is still stored.
+      status: 'running',
+    });
+  });
+
+  test("a sandbox's saved permission rule allows nothing on the owner's machine", async () => {
+    runner('r-gen');
+    const rule = { projectPath: '/home/alice/x', toolName: 'Bash', userId: 'alice' };
+    const find = async (runnerId: string) =>
+      (
+        await handleDataMessageWithAck(runnerId, 'alice', {
+          type: 'data:find_permission_rule',
+          payload: { ...rule, toolInput: 'rm -rf ~' },
+        })
+      ).rule;
+    const list = async (runnerId: string) =>
+      (
+        await handleDataMessageWithAck(runnerId, 'alice', {
+          type: 'data:list_permission_rules',
+          payload: { userId: 'alice' },
+        })
+      ).rules.length;
+
+    await handleDataMessageWithAck('r-box', 'alice', {
+      type: 'data:create_permission_rule',
+      payload: { ...rule, decision: 'allow' },
+    });
+    expect(await find('r-gen')).toBeNull();
+    // Its own next question is still answered by it.
+    expect((await find('r-box'))?.decision).toBe('allow');
+
+    await handleDataMessageWithAck('r-gen', 'alice', {
+      type: 'data:create_permission_rule',
+      payload: { ...rule, toolName: 'Edit', decision: 'allow' },
+    });
+    expect(await list('r-box')).toBe(1);
+  });
+
+  test('no runner reads the token that registers another runner', async () => {
+    const { getOrCreateRunnerInviteToken } = await import('../../services/profile-service.js');
+    const token = await getOrCreateRunnerInviteToken('alice');
+    for (const runnerId of ['r-box', 'r-gen']) {
+      if (runnerId === 'r-gen') runner(runnerId);
+      const answer = await handleDataMessageWithAck(runnerId, 'alice', {
+        type: 'data:get_profile',
+        userId: 'alice',
+      });
+      expect(answer.profile).toBeTruthy();
+      expect(JSON.stringify(answer)).not.toContain(token);
+    }
   });
 
   // A deleted runner keeps a stream it opened before (on another server
@@ -318,5 +408,130 @@ describe('runner → server data channel', () => {
       payload: { projectId: 'px' },
     });
     expect(create.ok).toBe(false);
+  });
+
+  test('a sandbox runner whose thread is gone gets nothing of its owner', async () => {
+    const providerKey = { type: 'data:get_provider_key', provider: 'openai' };
+    expect((await assertRunnerDataScope('r-box', providerKey)).ok).toBe(true);
+    testDb.sqlite.run("DELETE FROM threads WHERE id = 't-box'");
+    expect(await assertRunnerDataScope('r-box', providerKey)).toEqual({
+      ok: false,
+      reason: 'the thread of this sandbox runner is gone',
+    });
+  });
+
+  describe('jobs and watchers of a sandbox thread', () => {
+    const now = new Date().toISOString();
+    const jobRow = (id: string, threadId: string) => ({
+      id,
+      threadId,
+      userId: 'alice',
+      command: 'sleep 1',
+      pid: 4242,
+      logPath: '/home/alice/.ssh/id_ed25519',
+      exitPath: '/home/alice/.ssh/id_ed25519',
+      status: 'running',
+      startedAt: now,
+      updatedAt: now,
+    });
+    const watcherRow = (id: string, threadId: string) => ({
+      id,
+      threadId,
+      userId: 'alice',
+      key: 'k',
+      label: 'l',
+      nextWakeAt: 1,
+      lastDelayMs: 1,
+      maxWakes: 5,
+      status: 'pending',
+      createdAt: now,
+      updatedAt: now,
+    });
+    const LISTS = [
+      { type: 'data:job_list_running', payload: {} },
+      { type: 'data:job_list_by_user', payload: { userId: 'alice' } },
+      { type: 'data:watcher_list_pending', payload: {} },
+      { type: 'data:watcher_list_due', payload: { now: Date.now() } },
+      { type: 'data:watcher_list_by_user', payload: { userId: 'alice' } },
+    ];
+    const listed = async (runnerId: string) => {
+      const threads = new Set<string>();
+      for (const request of LISTS) {
+        const answer = await handleDataMessageWithAck(runnerId, 'alice', request);
+        for (const row of answer.jobs ?? answer.watchers) threads.add(row.threadId);
+      }
+      return [...threads].sort();
+    };
+
+    beforeEach(() => {
+      runner('r-gen');
+      // Never bound: its setup failed before the sandbox runner registered.
+      seedThread(testDb.db, {
+        id: 't-marked-box',
+        projectId: 'px',
+        userId: 'alice',
+        runtime: 'sandbox',
+      });
+      for (const threadId of ['t-box', 't-other', 't-marked-box']) {
+        testDb.db
+          .insert(testDb.schema.jobs)
+          .values(jobRow(`j-${threadId}`, threadId))
+          .run();
+        testDb.db
+          .insert(testDb.schema.watchers)
+          .values(watcherRow(`w-${threadId}`, threadId))
+          .run();
+      }
+    });
+
+    test("the owner's host runner is listed neither, the sandbox runner its own", async () => {
+      expect(await listed('r-gen')).toEqual(['t-other']);
+      expect(await listed('r-box')).toEqual(['t-box']);
+    });
+
+    test('the host runner cannot read, write or fire them by id or by thread', async () => {
+      const operations = (threadId: string) => [
+        { type: 'data:job_get', payload: { id: `j-${threadId}` } },
+        { type: 'data:job_update', payload: { id: `j-${threadId}`, patch: {} } },
+        { type: 'data:job_insert', payload: { threadId, row: jobRow('j-new', threadId) } },
+        { type: 'data:job_delete_by_thread', payload: { threadId } },
+        { type: 'data:watcher_get', payload: { id: `w-${threadId}` } },
+        { type: 'data:watcher_update', payload: { id: `w-${threadId}`, patch: {} } },
+        { type: 'data:watcher_get_live_by_thread_key', payload: { threadId, key: 'k' } },
+        { type: 'data:watcher_delete_by_thread', payload: { threadId } },
+      ];
+      const allowed = async (runnerId: string, threadId: string) =>
+        (
+          await Promise.all(operations(threadId).map((op) => assertRunnerDataScope(runnerId, op)))
+        ).filter((decision) => decision.ok).length;
+
+      expect(await allowed('r-gen', 't-box')).toBe(0);
+      expect(await allowed('r-gen', 't-marked-box')).toBe(0);
+      expect(await allowed('r-gen', 't-other')).toBe(operations('t-other').length);
+      expect(await allowed('r-box', 't-box')).toBe(operations('t-box').length);
+    });
+
+    test('the host runner still reads the messages of a sandbox thread', async () => {
+      const read = await assertRunnerDataScope('r-gen', {
+        type: 'data:get_thread_messages',
+        threadId: 't-box',
+      });
+      expect(read.ok).toBe(true);
+    });
+
+    test('a sandbox runner cannot mark its thread as a local one', async () => {
+      const marked = () =>
+        testDb.db
+          .select({ runtime: testDb.schema.threads.runtime, title: testDb.schema.threads.title })
+          .from(testDb.schema.threads)
+          .where(eq(testDb.schema.threads.id, 't-box'))
+          .get();
+      const before = marked();
+      await handleDataMessageWithAck('r-box', 'alice', {
+        type: 'data:update_thread',
+        payload: { threadId: 't-box', updates: { runtime: 'remote', title: 'renamed' } },
+      });
+      expect(marked()).toEqual({ runtime: before!.runtime, title: 'renamed' });
+    });
   });
 });

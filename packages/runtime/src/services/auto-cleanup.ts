@@ -11,8 +11,9 @@
  * request that removes it, so nothing is removed on a stale reading:
  *
  * - a worktree with local changes the protection mode covers is kept;
- * - `merged-pr` holds when the branch is in the default branch, or its pull
- *   request is MERGED (squash and rebase merges leave no ancestry);
+ * - `merged-pr` holds when the branch is in the default branch, or a merged
+ *   pull request took its commits there (squash and rebase merges leave no
+ *   ancestry);
  * - `no-commits` holds when the branch has no commit beyond the default branch.
  *
  * The branch is deleted only with a confirmed `merged-pr` or `no-commits`; a
@@ -41,7 +42,7 @@ import type {
 
 import { log } from '../lib/logger.js';
 import { isTurnOpen } from './agent-runner-control.js';
-import { getPRInfoCached } from './pr-info-cache.js';
+import { isMergedByPullRequest } from './merged-pull-request.js';
 import { isPreparingTurn } from './thread-service/rewind-claims.js';
 import { cleanupWorkspace, removeScratchWorkspace } from './workspace-cleanup.js';
 import { reserveForRemoval } from './worktree-reservations.js';
@@ -63,11 +64,7 @@ export interface AutoCleanupDeps {
   compareBranchWithDefault: typeof compareBranchWithDefault;
   getDefaultBranch: typeof getDefaultBranch;
   listOrphanWorktrees: typeof listOrphanWorktrees;
-  prState: (
-    projectPath: string,
-    branch: string,
-    ghEnv?: Record<string, string>,
-  ) => Promise<string | null>;
+  isMergedByPullRequest: typeof isMergedByPullRequest;
   cleanupWorkspace: typeof cleanupWorkspace;
   /**
    * Reserve the thread's worktree for its removal, held until the removal
@@ -83,8 +80,7 @@ const defaultDeps: AutoCleanupDeps = {
   compareBranchWithDefault,
   getDefaultBranch,
   listOrphanWorktrees,
-  prState: async (projectPath, branch, ghEnv) =>
-    (await getPRInfoCached(projectPath, branch, ghEnv))?.prState ?? null,
+  isMergedByPullRequest,
   cleanupWorkspace,
   reserveRemoval: (threadId) =>
     reserveForRemoval(threadId, isTurnOpen(threadId) || isPreparingTurn(threadId)),
@@ -140,12 +136,14 @@ export function createAutoCleanup(overrides: Partial<AutoCleanupDeps> = {}) {
   async function isMerged(
     input: AutoCleanupInput,
     branch: string,
+    defaultBranch: string,
     mergedByAncestry: boolean | undefined,
   ): Promise<boolean> {
     // A merge commit or fast-forward leaves the tip in the default
     // branch; a squash or rebase merge only shows on the pull request.
     if (mergedByAncestry === true) return true;
-    return (await deps.prState(input.projectPath, branch, input.ghEnv)) === 'MERGED';
+    const { projectPath, ghEnv } = input;
+    return deps.isMergedByPullRequest({ projectPath, branch, defaultBranch }, ghEnv);
   }
 
   /** The conditional triggers the comparison with the default branch confirms. */
@@ -153,6 +151,7 @@ export function createAutoCleanup(overrides: Partial<AutoCleanupDeps> = {}) {
     input: AutoCleanupInput,
     candidate: AutoCleanupCandidate,
     branch: string,
+    defaultBranch: string,
     vs: { commitsAhead?: number; mergedByAncestry?: boolean } | null | undefined,
   ): Promise<CleanupTrigger[]> {
     const held: CleanupTrigger[] = [];
@@ -161,7 +160,7 @@ export function createAutoCleanup(overrides: Partial<AutoCleanupDeps> = {}) {
     }
     if (
       candidate.conditional.includes('merged-pr') &&
-      (await isMerged(input, branch, vs?.mergedByAncestry))
+      (await isMerged(input, branch, defaultBranch, vs?.mergedByAncestry))
     ) {
       held.push('merged-pr');
     }
@@ -181,7 +180,7 @@ export function createAutoCleanup(overrides: Partial<AutoCleanupDeps> = {}) {
     if (!branch || !defaultBranch || candidate.conditional.length === 0) return { held: [] };
     const compared = await deps.compareBranchWithDefault(input.projectPath, branch, defaultBranch);
     if (compared.isErr()) return { error: compared.error.message };
-    return { held: await conditionsHeld(input, candidate, branch, compared.value) };
+    return { held: await conditionsHeld(input, candidate, branch, defaultBranch, compared.value) };
   }
 
   async function judge(

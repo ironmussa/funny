@@ -129,7 +129,7 @@ export function ContextUsageRing({
           <p className="font-medium">{remaining}% of context remaining until auto-compact.</p>
           <TokenLine usedTokens={usedTokens} maxTokens={maxTokens} />
           <p className="text-muted-foreground mt-1 text-xs">Click to compact now.</p>
-          {breakdown && <ContextBreakdownPanel breakdown={breakdown} />}
+          {breakdown && <ContextBreakdownPanel breakdown={breakdown} liveUsedTokens={usedTokens} />}
         </div>
       </HoverCardContent>
     </HoverCard>

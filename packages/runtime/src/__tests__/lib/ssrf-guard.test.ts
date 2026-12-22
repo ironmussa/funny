@@ -72,6 +72,15 @@ describe('assertSafeOutboundUrl', () => {
     await expect(assertSafeOutboundUrl('http://[::1]/x')).rejects.toThrow(/private\/loopback/);
   });
 
+  test('rejects an IPv4 address wrapped in an IPv6 one, however it is written', async () => {
+    for (const host of ['[::ffff:127.0.0.1]', '[::ffff:7f00:1]', '[64:ff9b::7f00:1]']) {
+      await expect(assertSafeOutboundUrl(`http://${host}/x`)).rejects.toThrow(/private\/loopback/);
+    }
+    await expect(
+      assertSafeOutboundUrl('http://[::ffff:169.254.169.254]/', { rejectPrivate: false }),
+    ).rejects.toThrow(/cloud-metadata/);
+  });
+
   test('rejects hostname that resolves to private IP', async () => {
     mockLookup.mockResolvedValueOnce([{ address: '10.0.0.5', family: 4 }]);
     await expect(assertSafeOutboundUrl('https://internal.example.com')).rejects.toThrow(
@@ -201,7 +210,9 @@ describe('safeFetch DNS rebinding pinning (security HI-6)', () => {
 
     await safeFetch('https://example.com/path');
 
-    expect(fetchMock).toHaveBeenCalledWith('https://example.com/path', undefined);
+    expect(fetchMock).toHaveBeenCalledWith('https://example.com/path', {
+      redirect: 'manual',
+    });
   });
 
   test('applies the same HTTP pinning to LAN-OK user URLs', async () => {
@@ -213,5 +224,51 @@ describe('safeFetch DNS rebinding pinning (security HI-6)', () => {
     const [url, init] = fetchMock.mock.calls[0];
     expect(url).toBe('http://192.168.1.50/start');
     expect(new Headers(init?.headers).get('Host')).toBe('launcher.example.test');
+  });
+});
+
+describe('redirects', () => {
+  let fetchMock: Mock<(url: string, init?: RequestInit) => Promise<Response>>;
+  const redirect = (location: string, status = 302) =>
+    new Response(null, { status, headers: { location } });
+
+  beforeEach(() => {
+    fetchMock = vi.fn(async (_url: string, _init?: RequestInit) => new Response('ok'));
+    stubGlobal('fetch', fetchMock);
+  });
+
+  afterEach(() => unstubAllGlobals());
+
+  test('are never followed to an address the first URL could not name', async () => {
+    fetchMock.mockResolvedValueOnce(redirect('http://127.0.0.1:9000/admin'));
+    await expect(safeFetch('https://8.8.8.8/start')).rejects.toThrow(/private\/loopback/);
+    fetchMock.mockResolvedValueOnce(redirect('http://169.254.169.254/latest'));
+    await expect(safeFetchUserUrl('http://192.168.1.50/start')).rejects.toThrow(/cloud-metadata/);
+    expect(fetchMock).toHaveBeenCalledTimes(2);
+  });
+
+  test('are followed to a public address, without the credentials of the first origin', async () => {
+    fetchMock.mockResolvedValueOnce(redirect('https://1.1.1.1/next'));
+    const response = await safeFetch('https://8.8.8.8/start', {
+      headers: { Authorization: 'Bearer secret', Accept: 'application/json' },
+    });
+    expect(await response.text()).toBe('ok');
+    const [url, init] = fetchMock.mock.calls[1]!;
+    expect(url).toBe('https://1.1.1.1/next');
+    expect(new Headers(init?.headers).has('authorization')).toBe(false);
+    expect(new Headers(init?.headers).get('accept')).toBe('application/json');
+  });
+
+  test('of a request with a body are refused', async () => {
+    fetchMock.mockResolvedValueOnce(redirect('https://1.1.1.1/token', 307));
+    await expect(
+      safeFetch('https://8.8.8.8/token', { method: 'POST', body: 'code=1' }),
+    ).rejects.toThrow(/Refusing to redirect a POST/);
+    expect(fetchMock).toHaveBeenCalledTimes(1);
+  });
+
+  test('end after a few hops', async () => {
+    fetchMock.mockImplementation(async () => redirect('https://8.8.8.8/again'));
+    await expect(safeFetch('https://8.8.8.8/start')).rejects.toThrow(/more than 5 redirects/);
   });
 });

@@ -134,7 +134,7 @@ ${mergeNode}
 `);
       const node = flow._unsafeUnwrap().pipeline.nodes.find((n) => n.name === 'land');
       const group = node?.concurrency?.group;
-      const inputs = { repo: 'o/r', base_branch: 'main' };
+      const inputs = { repo: 'o/r', base_branch: 'main', factory_id: 'f1' };
       return {
         // SAFETY: the group reads only the run's inputs.
         group: typeof group === 'function' ? group({ inputs } as never) : group,
@@ -150,6 +150,19 @@ ${mergeNode}
         limit: 1,
       });
     });
+
+    // Security audit: leases are keyed by the group's text across every factory.
+    for (const [declared, rendered] of [
+      ['merge:other/repo:main', 'flow:o/r:merge:other/repo:main'],
+      ['deploy-{{inputs.repo}}', 'flow:o/r:deploy-o/r'],
+      ['land:{{inputs.factory_id}}', 'land:f1'],
+    ] as const) {
+      test(`a step that does not merge stays in its repository's groups: ${declared}`, async () => {
+        const lane = await laneOf(`    concurrency: { group: "${declared}", limit: 2 }
+    notify: { message: hi }`);
+        expect(lane).toEqual({ group: rendered, limit: 2 });
+      });
+    }
 
     test("a merge's own group and limit are replaced: no flow merges two at once", async () => {
       expect(

@@ -81,6 +81,8 @@ async function post(options: CompleteOnceOptions, apiKey: string | undefined): P
   if (resolved.apiKey) headers.set('Authorization', `Bearer ${resolved.apiKey}`);
   const response = await fetch(url, {
     method: 'POST',
+    // The address was checked, not the ones it could send this request to.
+    redirect: 'error',
     headers,
     body: JSON.stringify({
       model: resolved.modelId,

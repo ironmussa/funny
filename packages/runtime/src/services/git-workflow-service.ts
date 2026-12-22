@@ -19,9 +19,9 @@ import type {
 
 import { log } from '../lib/logger.js';
 import { beginActivity, type ActivityHandle } from './activity-tracker.js';
+import { type CommitHooks, planCommitHooks } from './commit-hooks.js';
 import { getActionPipeline, deriveSteps, type GitPipelineContext } from './git-pipelines.js';
 import { getPipelineForProject } from './pipeline-manager.js';
-import { listHooks } from './project-hooks-service.js';
 import { emitWorkflowEvent } from './workflow-event-helpers.js';
 import { wsBroker } from './ws-broker.js';
 
@@ -34,6 +34,8 @@ export interface WorkflowParams {
   projectId?: string;
   userId: string;
   cwd: string;
+  /** The project's own checkout, whose hook settings apply. */
+  projectRoot: string;
   action: GitWorkflowAction;
   message?: string;
   filesToStage?: string[];
@@ -93,6 +95,11 @@ const TITLES: Record<GitWorkflowAction, string> = {
   'create-pr': 'Creating pull request',
 };
 
+const NO_HOOKS: CommitHooks = { commands: [], replacesGitHook: false, needsReview: false };
+
+const HOOKS_NEED_REVIEW =
+  'Pre-commit hooks not run: review and allow them in Project settings > Hooks';
+
 /** The message of a failed workflow: the pipeline's error, else the failed step's. */
 function workflowFailure(error: string | undefined, steps: GitWorkflowProgressStep[]): string {
   if (error) return error;
@@ -102,6 +109,19 @@ function workflowFailure(error: string | undefined, steps: GitWorkflowProgressSt
 
 function isCommitAction(action: GitWorkflowAction): boolean {
   return ['commit', 'amend', 'commit-push', 'commit-pr', 'commit-merge'].includes(action);
+}
+
+function hooksOf(params: WorkflowParams): Promise<CommitHooks> {
+  if (!isCommitAction(params.action) || params.noVerify) return Promise.resolve(NO_HOOKS);
+  return planCommitHooks(params.projectRoot, params.cwd);
+}
+
+/** Said where the user looks for them: the commit goes on without the project's hooks. */
+function sayHooksNeedReview(
+  needsReview: boolean,
+  steps: GitWorkflowProgressStep[],
+): GitWorkflowProgressStep[] {
+  return needsReview ? markStep(steps, 'hooks', { label: HOOKS_NEED_REVIEW }) : steps;
 }
 
 // ── Main executor ────────────────────────────────────────────
@@ -136,11 +156,7 @@ export function executeWorkflow(params: WorkflowParams): StartedWorkflow {
   // Launch the workflow asynchronously so we can await the pipeline config
   void (async () => {
     // Discover hooks for commit actions
-    let hooks: { label: string; command: string }[] = [];
-    if (isCommitAction(params.action) && !params.noVerify) {
-      const projectHooks = listHooks(params.cwd, 'pre-commit').filter((h) => h.enabled);
-      hooks = projectHooks.map((h) => ({ label: h.label, command: h.command }));
-    }
+    const { commands: hooks, replacesGitHook, needsReview } = await hooksOf(params);
 
     // Check if pipeline is enabled for this project
     const pipelineConfig = params.projectId ? await getPipelineForProject(params.projectId) : null;
@@ -179,6 +195,7 @@ export function executeWorkflow(params: WorkflowParams): StartedWorkflow {
       targetBranch: params.targetBranch,
       cleanup: params.cleanup,
       hooks,
+      hooksReplaceGitHook: replacesGitHook,
       workflowId,
       steps,
       emit,
@@ -224,7 +241,7 @@ export function executeWorkflow(params: WorkflowParams): StartedWorkflow {
     const pipeline = getActionPipeline(params.action);
 
     // Derive steps from the pipeline definition by walking nodes and evaluating guards
-    steps = deriveSteps(pipeline, initialCtx);
+    steps = sayHooksNeedReview(needsReview, deriveSteps(pipeline, initialCtx));
     initialCtx.steps = steps;
 
     emit('started');

@@ -4,12 +4,21 @@
  */
 
 import { eq, desc } from 'drizzle-orm';
+import { z } from 'zod';
 
+import { parseStoredJson } from '../../json-validation.js';
+import { shellCommandOfTool } from '../../tool-policy.js';
 import type { RepoDeps } from '../deps.js';
 
 const INTERACTIVE_TOOLS = new Set(['AskUserQuestion', 'ExitPlanMode']);
 const PERMISSION_PENDING_OUTPUT =
   /(?:requested permissions? to (?:use|edit)|is a sensitive file|hasn't been granted|hasn't granted|not in the allowed tools list|hook error:.*(?:approval|permission)|denied this tool|Blocked by hook|Waiting for user approval)/i;
+
+/** The command a stored call to a funny tool would run, or null for any other tool. */
+function storedShellCommand(name: string, input: string | null): string | null {
+  const parsed = input ? parseStoredJson(z.looseObject({}), input, 'tool input') : null;
+  return shellCommandOfTool(name, parsed?.ok ? parsed.value : undefined);
+}
 
 export async function findPendingWaitState(deps: RepoDeps, threadId: string, status: string) {
   if (status !== 'waiting') return {};
@@ -43,11 +52,13 @@ export async function findPendingWaitState(deps: RepoDeps, threadId: string, sta
   });
   if (!pendingPermission) return {};
 
+  // A funny tool that runs a command is asked about as Bash, as on the live card.
+  const command = storedShellCommand(pendingPermission.name, pendingPermission.input);
   return {
     waitingReason: 'permission',
     pendingPermission: {
-      toolName: pendingPermission.name,
-      toolInput: pendingPermission.input,
+      toolName: command === null ? pendingPermission.name : 'Bash',
+      toolInput: command ?? pendingPermission.input,
     },
   };
 }

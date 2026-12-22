@@ -7,9 +7,12 @@ import { buildThreadWithMessages } from '@/data/threads/testing';
 
 import { buildMessage } from '../helpers/builders-stores';
 
-const { mockGetThread } = (() => ({ mockGetThread: vi.fn() }))();
+const mockGetThread = vi.fn();
+const mockGetThreadMessages = vi.fn();
 
-mock.module('@/lib/api', () => ({ api: { getThread: mockGetThread } }));
+mock.module('@/lib/api', () => ({
+  api: { getThread: mockGetThread, getThreadMessages: mockGetThreadMessages },
+}));
 
 const {
   canReuseMessages,
@@ -18,6 +21,28 @@ const {
   resetThreadSnapshots,
   RETAINED_SNAPSHOTS,
 } = await import('@/lib/thread-snapshot-reuse');
+
+/** Message number `n` of a thread, a minute after the one before it. */
+function messageAt(threadId: string, n: number) {
+  return buildMessage({
+    id: `m${n}`,
+    threadId,
+    content: `message ${n}`,
+    timestamp: new Date(Date.UTC(2026, 0, 1) + n * 60_000).toISOString(),
+    toolCalls: [],
+  });
+}
+
+/** What `threads.messages` answers after message `after` of a thread with `total`. */
+function pageAfter(id: string, after: number, total: number) {
+  return {
+    messages: Array.from({ length: total - after - 1 }, (_, i) => messageAt(id, after + 1 + i)),
+    hasMore: true,
+    hasMoreAfter: false,
+    total,
+    windowStart: after + 1,
+  };
+}
 
 /** A thread whose newest `count` of `total` messages are loaded. */
 function threadWithLast(
@@ -31,7 +56,7 @@ function threadWithLast(
     status: 'completed',
     messages: Array.from({ length: count }, (_, i) => {
       const n = total - count + i;
-      return buildMessage({ id: `m${n}`, threadId: id, content: `message ${n}`, toolCalls: [] });
+      return messageAt(id, n);
     }),
     total,
     windowStart: total - count,
@@ -43,7 +68,9 @@ function threadWithLast(
 
 describe('fetchThreadForOpen', () => {
   beforeEach(() => {
-    vi.clearAllMocks();
+    // Not only cleared: an answer a test queued and did not use must not reach the next.
+    mockGetThread.mockReset();
+    mockGetThreadMessages.mockReset();
     resetThreadSnapshots();
   });
 
@@ -74,17 +101,95 @@ describe('fetchThreadForOpen', () => {
     expect(thread.title).toBe('renamed');
   });
 
-  test('a thread with a new message is loaded in full again', async () => {
-    mockGetThread.mockReturnValueOnce(okAsync(threadWithLast('t1', 200, 300)));
+  /** Opens t1 as `first`, then again when the probe answers `probe`. */
+  async function reopen(first: ThreadWithMessages, probe: ThreadWithMessages) {
+    mockGetThread.mockReturnValueOnce(okAsync(first));
     await fetchThreadForOpen('t1', 'data-actor');
+    mockGetThread.mockReturnValueOnce(okAsync(probe));
+    mockGetThread.mockReturnValueOnce(okAsync(threadWithLast('t1', 200, probe.total ?? 0)));
+    return (await fetchThreadForOpen('t1', 'data-actor'))._unsafeUnwrap();
+  }
 
-    mockGetThread.mockReturnValueOnce(okAsync(threadWithLast('t1', 1, 301)));
-    mockGetThread.mockReturnValueOnce(okAsync(threadWithLast('t1', 200, 301)));
-    const result = await fetchThreadForOpen('t1', 'data-actor');
+  test('a thread that grew reads only its newest messages', async () => {
+    mockGetThreadMessages.mockReturnValueOnce(okAsync(pageAfter('t1', 289, 305)));
+    const thread = await reopen(
+      threadWithLast('t1', 200, 300),
+      threadWithLast('t1', 1, 305, { status: 'running', title: 'renamed' }),
+    );
 
-    expect(mockGetThread).toHaveBeenCalledTimes(3);
+    expect(mockGetThread).toHaveBeenCalledTimes(2);
+    // After the last message it keeps: the ten newest kept ones are read again.
+    expect(mockGetThreadMessages.mock.calls[0].slice(0, 4)).toEqual([
+      't1',
+      messageAt('t1', 289).timestamp,
+      200,
+      'after',
+    ]);
+    // The same window a full load answers with.
+    const full = threadWithLast('t1', 200, 305);
+    expect(thread.messages).toEqual(full.messages);
+    expect(thread.windowStart).toBe(full.windowStart);
+    expect(thread.total).toBe(305);
+    expect(thread.hasMoreAfter).toBe(false);
+    expect(thread.status).toBe('running');
+    expect(thread.title).toBe('renamed');
+  });
+
+  test('reads again from a tool call that had no output', async () => {
+    const first = threadWithLast('t1', 200, 300);
+    first.messages[150] = {
+      ...first.messages[150],
+      toolCalls: [{ id: 'tc', messageId: 'm250', name: 'Task', input: '{}' }],
+    };
+    const page = pageAfter('t1', 249, 301);
+    page.messages[0].toolCalls = [
+      { id: 'tc', messageId: 'm250', name: 'Task', input: '{}', output: 'done' },
+    ];
+    mockGetThreadMessages.mockReturnValueOnce(okAsync(page));
+    const thread = await reopen(first, threadWithLast('t1', 1, 301));
+
+    expect(mockGetThread).toHaveBeenCalledTimes(2);
+    expect(mockGetThreadMessages.mock.calls[0][1]).toBe(messageAt('t1', 249).timestamp);
+    expect(thread.messages.find((m) => m.id === 'm250')?.toolCalls?.[0].output).toBe('done');
+  });
+
+  test('a rewound thread that grew again is loaded in full', async () => {
+    // Messages 280-299 were deleted and 25 new ones written: 305 in all.
+    const page = pageAfter('t1', 289, 305);
+    page.messages = Array.from({ length: 25 }, (_, i) => messageAt('t1', 400 + i));
+    mockGetThreadMessages.mockReturnValueOnce(okAsync(page));
+    await reopen(threadWithLast('t1', 200, 300), threadWithLast('t1', 1, 305));
     expect(mockGetThread.mock.calls[2][1]).toBe(200);
-    expect(result._unsafeUnwrap().messages.at(-1)?.id).toBe('m300');
+  });
+
+  test('an older message edited since is loaded in full, never shown twice', async () => {
+    const page = pageAfter('t1', 289, 305);
+    page.messages[page.messages.length - 1] = messageAt('t1', 150);
+    mockGetThreadMessages.mockReturnValueOnce(okAsync(page));
+    await reopen(threadWithLast('t1', 200, 300), threadWithLast('t1', 1, 305));
+    expect(mockGetThread.mock.calls[2][1]).toBe(200);
+  });
+
+  test('a snapshot kept while the thread ran is never extended', async () => {
+    await reopen(
+      threadWithLast('t1', 200, 300, { status: 'running' }),
+      threadWithLast('t1', 1, 305),
+    );
+    expect(mockGetThreadMessages).not.toHaveBeenCalled();
+    expect(mockGetThread.mock.calls[2][1]).toBe(200);
+  });
+
+  test('a thread that grew by more than a page is loaded in full at once', async () => {
+    await reopen(threadWithLast('t1', 200, 300), threadWithLast('t1', 1, 600));
+    expect(mockGetThreadMessages).not.toHaveBeenCalled();
+    expect(mockGetThread.mock.calls[2][1]).toBe(200);
+  });
+
+  test('a failed page loads the thread in full', async () => {
+    mockGetThreadMessages.mockReturnValueOnce(errAsync({ type: 'INTERNAL', message: 'x' }));
+    const thread = await reopen(threadWithLast('t1', 200, 300), threadWithLast('t1', 1, 305));
+    expect(mockGetThread.mock.calls[2][1]).toBe(200);
+    expect(thread.messages.at(-1)?.id).toBe('m304');
   });
 
   test('a failed probe is returned and the kept snapshot dropped', async () => {
@@ -145,6 +250,12 @@ describe('canReuseMessages', () => {
   test('needs the scroll anchor inside the kept window', () => {
     expect(canReuseMessages(kept, threadWithLast('t1', 1, 3), 'm1')).toBe(true);
     expect(canReuseMessages(kept, threadWithLast('t1', 1, 3), 'm-elsewhere')).toBe(false);
+  });
+
+  test('notices an edited last message', () => {
+    const probe = threadWithLast('t1', 1, 3);
+    probe.messages[0] = { ...probe.messages[0], content: 'edited draft' };
+    expect(canReuseMessages(kept, probe, undefined)).toBe(false);
   });
 
   test('notices a changed tool call on the last message', () => {

@@ -1,4 +1,4 @@
-import type { AgentProvider } from '@funny/shared';
+import type { AgentProvider, PermissionMode } from '@funny/shared';
 
 import type { RuntimeThreadRecord } from '../server-interfaces.js';
 import { isReadOnlyThread, offersBrowser, offersProjectMcp } from '../thread-context.js';
@@ -25,6 +25,8 @@ export async function resolveAgentTooling(input: {
   provider: AgentProvider;
   mcpServers?: AgentMcpServers;
   disallowedTools?: string[];
+  /** With the denied tools, decides whether funny's command and spawn tools are offered. */
+  permissionMode?: PermissionMode;
   claudeConfigDir?: string;
   /** Thread working directory (browser `upload` sandbox; project MCP servers are only injected when it is not the project directory). */
   cwd?: string;
@@ -48,11 +50,13 @@ export async function resolveAgentTooling(input: {
     disallowedTools: input.disallowedTools,
     mcpServers,
   });
+  const start = { disallowedTools: input.disallowedTools, permissionMode: input.permissionMode };
   const withWatch = await withWatchMcpServer(
     threadId,
     thread?.userId,
     otherServers ? template.mcpServers : undefined,
     thread,
+    start,
   );
   const withBrowser = offersBrowser(thread)
     ? await withBrowserMcpServer(
@@ -63,7 +67,7 @@ export async function resolveAgentTooling(input: {
         thread ? isReadOnlyThread(thread) : false,
       )
     : withWatch;
-  const withDesktop = await withDesktopMcpServer(threadId, thread, withBrowser);
+  const withDesktop = await withDesktopMcpServer(threadId, thread, withBrowser, start);
   return {
     ...template,
     mcpServers: await withDeviceMcpServer(threadId, thread, withDesktop, input.cwd),

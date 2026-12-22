@@ -123,7 +123,12 @@ When an agent starts for a thread that belongs to a project, its environment SHA
 
 ### Requirement: Only the runner that runs the thread receives the secrets
 
-Secret values SHALL be delivered only to a runner that is allowed to serve the thread's project and that belongs to the thread's owner, or to the thread's own sandbox runner. Any other request SHALL be refused.
+Secret values SHALL be delivered only to a runner that is allowed to serve the thread's project and that belongs to the thread's owner, or to the thread's own sandbox runner, and only while the thread's owner holds the `steer` capability on the project. The capability SHALL be evaluated when the values are asked for, not when the thread was created. Any other request SHALL be refused.
+
+#### Scenario: Thread owner removed from the project
+
+- **WHEN** a member who owns a thread is removed from the project, or becomes a viewer, and the runner of that thread asks for the project's secrets
+- **THEN** the request is refused, and the refusal is audited
 
 #### Scenario: Runner outside the project's scope
 

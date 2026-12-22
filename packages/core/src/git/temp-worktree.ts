@@ -3,7 +3,8 @@
  *
  * A temporary worktree is created at a commit (detached HEAD), lives under the
  * project's worktree base with a fixed name prefix, and is removed in `finally`.
- * No branch is created or deleted.
+ * No branch is created or deleted. Git runs through `evidenceGit`: the proof
+ * reads commits from a repository the implementing agent can write.
  */
 
 import { existsSync } from 'node:fs';
@@ -14,7 +15,7 @@ import { badRequest, internal, type DomainError } from '@funny/shared/errors';
 import { errAsync, ResultAsync } from 'neverthrow';
 
 import { toDomainError } from './errors.js';
-import { gitRead, gitWrite } from './process.js';
+import { evidenceGit } from './evidence-git.js';
 import { isSafeGitRefArg } from './ref-guard.js';
 import { getWorktreeBasePath } from './worktree.js';
 
@@ -44,10 +45,13 @@ export function createTempWorktree(
         throw internal(`Temporary worktree path already exists: ${worktreePath}`);
       }
 
-      const result = await gitWrite(['worktree', 'add', '--detach', worktreePath, commitSha], {
-        cwd: projectPath,
-        timeout: 0,
-      });
+      const result = await evidenceGit.write(
+        ['worktree', 'add', '--detach', worktreePath, commitSha],
+        {
+          cwd: projectPath,
+          timeout: 0,
+        },
+      );
       if (result.exitCode !== 0) {
         throw internal(`Failed to create temp worktree: ${result.stderr}`);
       }
@@ -88,7 +92,7 @@ export function removeTempWorktree(
         throw badRequest('Temp worktree path is outside the project worktree base');
       }
 
-      await gitWrite(['worktree', 'remove', '-f', worktreePath], {
+      await evidenceGit.write(['worktree', 'remove', '-f', worktreePath], {
         cwd: projectPath,
         reject: false,
       });
@@ -97,7 +101,7 @@ export function removeTempWorktree(
         await rm(worktreePath, { recursive: true, force: true });
       }
 
-      await gitWrite(['worktree', 'prune'], { cwd: projectPath, reject: false });
+      await evidenceGit.write(['worktree', 'prune'], { cwd: projectPath, reject: false });
     })(),
     (error) => {
       // SAFETY: the block above throws DomainErrors (internal / badRequest /
@@ -137,7 +141,7 @@ export function copyFilesFromCommit(
 
   return ResultAsync.fromPromise(
     (async () => {
-      const result = await gitWrite(['checkout', fromCommit, '--', ...files], {
+      const result = await evidenceGit.write(['checkout', fromCommit, '--', ...files], {
         cwd: worktreePath,
         timeout: 0,
       });
@@ -173,7 +177,7 @@ export function changedFilesBetween(
   }
 
   return ResultAsync.fromPromise(
-    gitRead(['diff', '--name-only', '--diff-filter=AM', base, head], {
+    evidenceGit.read(['diff', '--name-only', '--diff-filter=AM', base, head], {
       cwd: projectPath,
     }),
     toDomainError,
@@ -201,7 +205,7 @@ export function mergeBase(
   }
 
   return ResultAsync.fromPromise(
-    gitRead(['merge-base', ref1, ref2], { cwd: projectPath }),
+    evidenceGit.read(['merge-base', ref1, ref2], { cwd: projectPath }),
     toDomainError,
   ).map((result) => result.stdout.trim());
 }
@@ -221,7 +225,7 @@ export function sweepTempWorktrees(projectPath: string): ResultAsync<number, Dom
       for (const entry of entries) {
         if (entry.isDirectory() && entry.name.startsWith(TEMP_WORKTREE_PREFIX)) {
           const fullPath = join(base, entry.name);
-          await gitWrite(['worktree', 'remove', '-f', fullPath], {
+          await evidenceGit.write(['worktree', 'remove', '-f', fullPath], {
             cwd: projectPath,
             reject: false,
           });
@@ -233,7 +237,7 @@ export function sweepTempWorktrees(projectPath: string): ResultAsync<number, Dom
       }
 
       if (swept > 0) {
-        await gitWrite(['worktree', 'prune'], { cwd: projectPath, reject: false });
+        await evidenceGit.write(['worktree', 'prune'], { cwd: projectPath, reject: false });
       }
       return swept;
     })(),

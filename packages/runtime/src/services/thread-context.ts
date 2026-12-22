@@ -16,6 +16,8 @@ import { existsSync } from 'node:fs';
 import { homedir, tmpdir } from 'node:os';
 import { join } from 'node:path';
 
+import type { PermissionMode } from '@funny/shared';
+import { parseStageEnvironment } from '@funny/shared/contracts/factory-definition';
 import {
   parseStoredToolPolicy,
   type StoredToolPolicy,
@@ -146,19 +148,47 @@ function executesWork(thread: ToolPolicyThread | undefined): boolean {
   return toolPolicyIdOf(thread) !== 'orchestrator';
 }
 
+/** The thread fields that decide which tools outside its sandbox an agent is offered. */
+type ToolsThread = ToolPolicyThread & StageThread;
+
+/** The thread field that holds what a factory stage allows its agent (`threads.stage_environment`). */
+interface StageThread {
+  stageEnvironment?: string | null;
+}
+
+/**
+ * The hosts the commands of the thread's agent may reach, set by the factory
+ * stage it works for (`stages.<step>.network`); undefined: not limited. A
+ * read-only thread has no network at all, whatever a stage says.
+ */
+export function stageNetworkOf(
+  thread: StageThread | undefined,
+): { allow: readonly string[] } | undefined {
+  return parseStageEnvironment(thread?.stageEnvironment)?.network;
+}
+
+/**
+ * True for a thread held to a network policy. Its commands run in a sandbox,
+ * and it is offered no tool that acts outside it: an MCP server, the browser,
+ * and funny's own command tools have the runner's network.
+ */
+function hasLimitedNetwork(thread: StageThread | undefined): boolean {
+  return stageNetworkOf(thread) !== undefined;
+}
+
 /** True when the thread's policy offers its agent the browser tools (`funny_browser`). */
-export function offersBrowser(thread: ToolPolicyThread | undefined): boolean {
-  return executesWork(thread);
+export function offersBrowser(thread: ToolsThread | undefined): boolean {
+  return executesWork(thread) && !hasLimitedNetwork(thread);
 }
 
 /** True when the thread's policy offers its agent the desktop tools (`funny_desktop`). */
-export function offersDesktop(thread: ToolPolicyThread | undefined): boolean {
-  return executesWork(thread);
+export function offersDesktop(thread: ToolsThread | undefined): boolean {
+  return executesWork(thread) && !hasLimitedNetwork(thread);
 }
 
 /** True when the thread's policy offers its agent the project's and the user's MCP servers. */
-export function offersProjectMcp(thread: ToolPolicyThread | undefined): boolean {
-  return executesWork(thread);
+export function offersProjectMcp(thread: ToolsThread | undefined): boolean {
+  return executesWork(thread) && !hasLimitedNetwork(thread);
 }
 
 /**
@@ -166,8 +196,8 @@ export function offersProjectMcp(thread: ToolPolicyThread | undefined): boolean 
  * something on the thread's checkout: `funny_run_command`, `funny_stop_command`,
  * `funny_run_checks` and `funny_move_to_worktree`.
  */
-export function offersCommandTools(thread: ToolPolicyThread | undefined): boolean {
-  return executesWork(thread);
+export function offersCommandTools(thread: ToolsThread | undefined): boolean {
+  return executesWork(thread) && !hasLimitedNetwork(thread);
 }
 
 /** True when the thread's policy offers its agent the automation tools (`funny_automation_*`). */
@@ -194,6 +224,22 @@ export function offersSecretRequests(thread: ToolPolicyThread | undefined): bool
  */
 export function canScheduleWakes(thread: { source?: string | null } | undefined): boolean {
   return thread?.source !== 'factory';
+}
+
+/**
+ * Returns true for a thread whose agent may start another one
+ * (`funny_spawn_thread`). A spawned thread gets its owner's Default policy, so
+ * a thread held below it (an automation, its fork, or a start in `ask` mode)
+ * would get back the shell and the edits it is denied.
+ */
+export function canSpawnThreads(
+  thread: (ToolsThread & { source?: string | null }) | undefined,
+  permissionMode: PermissionMode | undefined,
+): boolean {
+  // The new thread would have the secrets and the network its stage denies it.
+  if (parseStageEnvironment(thread?.stageEnvironment)) return false;
+  if (thread?.source === 'automation' || permissionMode === 'ask') return false;
+  return toolPolicyOf(thread)?.limitedBy === undefined;
 }
 
 /** The thread fields that decide whether the factory and automation tools are listed. */

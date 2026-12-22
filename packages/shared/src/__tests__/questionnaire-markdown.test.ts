@@ -176,3 +176,35 @@ describe('sanitizeFormAnswer', () => {
     );
   });
 });
+
+describe('a hostile file', () => {
+  const N = 100_000;
+  const QUESTION = '\n## Theme\n### Question?\n';
+
+  // Each of these took minutes, or never ended, while the text was trimmed by a regex.
+  test.each([
+    ['a heading with a long run of spaces', `# a${' '.repeat(N)}b${QUESTION}`],
+    ['a heading with a long run of #', `# a ${'# '.repeat(N)}b${QUESTION}`],
+    ['a preamble of blank lines after **', `**${'\n'.repeat(N)}x${QUESTION}`],
+    ['a field name with a long run of spaces', `**a${' '.repeat(N)}b${QUESTION}`],
+    ['a field value with a long run of spaces', `**a:** b${' '.repeat(N)}*c${QUESTION}`],
+    ['many ** without a field', `${'** '.repeat(N)}${QUESTION}`],
+    ['a hint with a long run of spaces', `${QUESTION}_Why this matters: a${' '.repeat(N)}b\n`],
+    ['a list item with a long run of spaces', `## Theme\n- a${' '.repeat(N)}b\n`],
+  ])('%s is read in linear time', (_name, markdown) => {
+    const started = performance.now();
+    expect(parseQuestionnaireMarkdown(markdown).isOk()).toBe(true);
+    expect(performance.now() - started).toBeLessThan(1_000);
+  });
+
+  test('closing #s, emphasis around a hint and text in bold are still told apart', () => {
+    const content = parsed(
+      '# Title ##\n**Note** see **Purpose:** decide, **To:** Luis\n## Theme #\n### Why C#?\n__Why this matters: *cost*__\n',
+    );
+    expect(content).toMatchObject({ title: 'Title', purpose: 'decide', to: 'Luis' });
+    expect(content.sections[0]).toMatchObject({
+      title: 'Theme',
+      questions: [{ text: 'Why C#?', why: 'cost' }],
+    });
+  });
+});

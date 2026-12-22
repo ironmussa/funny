@@ -12,7 +12,8 @@
  * - the asking runner must run the sending thread (`canRunnerActOnThread`), and
  *   the owner is that thread's owner as stored, never the model;
  * - the target must be a thread of the same owner: another user's thread,
- *   shared or not, reads as not found, like a missing id;
+ *   shared or not, reads as not found, like a missing id. The asking runner must
+ *   be allowed to act on it too (a dedicated runner's project scope);
  * - an already-archived thread cannot be moved to another stage, and a read-only
  *   or external thread is refused;
  * - the stage must be one of `THREAD_STAGE_VALUES` (including `done` for
@@ -138,6 +139,10 @@ async function loadThreads(
   const target = await deps.loadThread(targetId);
   // Another user's thread, shared or not, reads as not found.
   if (!target || target.userId !== sender.userId) return err(notFound(targetId));
+  // A runner acts only on the threads in its scope, whichever thread asked.
+  if (!(await deps.canRunnerActOnThread(input.runnerId, input.runnerOwnerId, targetId))) {
+    return err(refused('This runner may not act on that thread.'));
+  }
   const why = targetRefusal(target, stage);
   return why ? err(refused(why)) : ok({ sender, target });
 }

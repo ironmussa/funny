@@ -1,7 +1,7 @@
 import { useDockPanelVisible } from '@/components/dockview/panel-visibility';
 import { WorktreeSettings } from '@/components/WorktreeSettings';
 
-import { useReviewPaneContext } from '../ReviewPaneStateContext';
+import { useReviewPaneContext } from '../review-pane-context';
 
 export function WorktreesPanel() {
   const { remoteCheckProjectId, viewerReadOnly, basePath } = useReviewPaneContext();

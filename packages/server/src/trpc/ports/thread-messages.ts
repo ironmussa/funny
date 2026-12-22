@@ -29,8 +29,8 @@ function createThreadMessagesPort(
     async listHeldThreads(userId) {
       return delivery().heldThreadIds(userId).mapErr(messageFailure);
     },
-    async listHeld(_userId, threadId) {
-      return delivery().listHeld(threadId).mapErr(messageFailure);
+    async listHeld(userId, threadId) {
+      return delivery().listHeld(userId, threadId).mapErr(messageFailure);
     },
     async send(userId, threadId, messageId) {
       return delivery().release(userId, threadId, messageId).mapErr(messageFailure);

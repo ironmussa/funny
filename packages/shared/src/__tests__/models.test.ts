@@ -44,6 +44,10 @@ describe('resolveModelId', () => {
       expect(resolveModelId('claude', 'opus-5.5')).toBe('claude-opus-5-5');
     });
 
+    test('resolves opus-5.6 to its official model ID', () => {
+      expect(resolveModelId('claude', 'opus-5.6')).toBe('claude-opus-5-6');
+    });
+
     test('resolves fable-5 to its full model ID (with 1M context alias)', () => {
       expect(resolveModelId('claude', 'fable-5')).toBe('claude-fable-5[1m]');
     });
@@ -262,12 +266,13 @@ describe('getProviderModels', () => {
     expect(models).toContain('opus-4.8');
     expect(models).toContain('opus-5');
     expect(models).toContain('opus-5.5');
+    expect(models).toContain('opus-5.6');
     expect(models).toContain('fable-5');
     expect(models).toContain('fable-5.1');
     expect(models).toContain('fable-5.2');
     expect(models).toContain('mythos-5.2');
     expect(models).toContain('haiku');
-    expect(models).toHaveLength(12);
+    expect(models).toHaveLength(13);
   });
 
   test('returns all codex models', () => {

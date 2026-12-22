@@ -14,11 +14,9 @@
 import { randomUUID } from 'node:crypto';
 
 import {
+  evidenceGit,
   execute,
   factoryGitConfigEnv,
-  gitNetwork,
-  gitRead,
-  gitWrite,
   LARGE_OUTPUT_BYTES,
   SHELL,
 } from '@funny/core/git';
@@ -216,12 +214,12 @@ const lines = (text: string) =>
     .filter(Boolean);
 
 async function headOf(cwd: string): Promise<string> {
-  const head = await gitRead(['rev-parse', 'HEAD'], { cwd, reject: false });
+  const head = await evidenceGit.read(['rev-parse', 'HEAD'], { cwd, reject: false });
   return head.stdout.trim();
 }
 
 async function conflictedPaths(cwd: string, env: Record<string, string>): Promise<string[]> {
-  const out = await gitRead(['diff', '--name-only', '--diff-filter=U'], {
+  const out = await evidenceGit.read(['diff', '--name-only', '--diff-filter=U'], {
     cwd,
     env,
     reject: false,
@@ -231,12 +229,12 @@ async function conflictedPaths(cwd: string, env: Record<string, string>): Promis
 
 /** Paths both the branch and the base changed since they split: where a merge had work to do. */
 async function bothChanged(cwd: string, base: string): Promise<string[]> {
-  const mergeBase = await gitRead(['merge-base', 'HEAD', base], { cwd, reject: false });
+  const mergeBase = await evidenceGit.read(['merge-base', 'HEAD', base], { cwd, reject: false });
   const fork = mergeBase.stdout.trim();
   if (!fork) return [];
   const [ours, theirs] = await Promise.all([
-    gitRead(['diff', '--name-only', fork, 'HEAD'], { cwd, reject: false }),
-    gitRead(['diff', '--name-only', fork, base], { cwd, reject: false }),
+    evidenceGit.read(['diff', '--name-only', fork, 'HEAD'], { cwd, reject: false }),
+    evidenceGit.read(['diff', '--name-only', fork, base], { cwd, reject: false }),
   ]);
   const theirSet = new Set(lines(theirs.stdout));
   return lines(ours.stdout).filter((path) => theirSet.has(path));
@@ -255,14 +253,14 @@ async function regenerate(
     const paths = conflicted.filter((path) => regenerator.paths.some((g) => matchesGlob(path, g)));
     if (paths.length === 0) continue;
     // Take the base's side, then let the command produce the file from the merged sources.
-    await gitWrite(['checkout', '--theirs', '--', ...paths], { cwd, env, reject: false });
+    await evidenceGit.write(['checkout', '--theirs', '--', ...paths], { cwd, env, reject: false });
     const run = await runShell(regenerator.run, cwd, signal, regenerator.timeoutMs, env);
     if (run.outcome !== 'passed') {
       return {
         error: `The regenerator \`${regenerator.run}\` ${run.outcome}: ${run.stderr.slice(-2000)}`,
       };
     }
-    await gitWrite(['add', '--', ...paths], { cwd, env, reject: false });
+    await evidenceGit.write(['add', '--', ...paths], { cwd, env, reject: false });
     produced.push(...paths);
   }
   return { paths: produced };
@@ -308,7 +306,7 @@ async function mergeBase(
   env: Record<string, string>,
 ): Promise<MergeOutcome> {
   const message = `Merge ${base} into ${request.branch}`;
-  await gitWrite(['merge', '--no-ff', '--no-edit', '--no-verify', '-m', message, base], {
+  await evidenceGit.write(['merge', '--no-ff', '--no-edit', '--no-verify', '-m', message, base], {
     cwd,
     env,
     reject: false,
@@ -318,7 +316,7 @@ async function mergeBase(
   const produced = await regenerate(cwd, conflicted, request.regenerators, signal, env);
   const left = 'error' in produced ? [] : await conflictedPaths(cwd, env);
   if ('error' in produced || left.length > 0) {
-    await gitWrite(['merge', '--abort'], { cwd, env, reject: false });
+    await evidenceGit.write(['merge', '--abort'], { cwd, env, reject: false });
   }
   if ('error' in produced) return { kind: 'failed', message: produced.error };
   if (left.length > 0) return { kind: 'conflict', paths: left };
@@ -332,15 +330,18 @@ async function mergeBase(
  * a file was regenerated, and its checks are the ones `integrate` declares.
  */
 async function commitOpenMerge(cwd: string, env: Record<string, string>): Promise<string | null> {
-  const open = await gitRead(['rev-parse', '-q', '--verify', 'MERGE_HEAD'], { cwd, reject: false });
+  const open = await evidenceGit.read(['rev-parse', '-q', '--verify', 'MERGE_HEAD'], {
+    cwd,
+    reject: false,
+  });
   if (open.exitCode !== 0) return null;
-  const committed = await gitWrite(['commit', '--no-edit', '--no-verify'], {
+  const committed = await evidenceGit.write(['commit', '--no-edit', '--no-verify'], {
     cwd,
     env,
     reject: false,
   });
   if (committed.exitCode === 0) return null;
-  await gitWrite(['merge', '--abort'], { cwd, env, reject: false });
+  await evidenceGit.write(['merge', '--abort'], { cwd, env, reject: false });
   return `Could not commit the merge: ${committed.stderr.trim()}`;
 }
 
@@ -357,15 +358,19 @@ async function checkAndPush(
     // --no-verify like the merge and commit above: the repository's pre-push
     // hook repeats what implement's push, regression-proof and CI check, and on
     // a merge that brings the base in it outlasts the push's timeout.
-    const pushed = await gitNetwork(['push', '--no-verify', 'origin', `HEAD:${request.branch}`], {
-      cwd,
-      env,
-      reject: false,
-    });
+    const pushed = await evidenceGit.network(
+      ['push', '--no-verify', 'origin', `HEAD:${request.branch}`],
+      {
+        cwd,
+        env,
+        reject: false,
+      },
+    );
     if (pushed.exitCode !== 0)
       failure = `Could not push ${request.branch}: ${pushed.stderr.trim()}`;
   }
-  if (failure) await gitWrite(['reset', '--hard', headBefore], { cwd, env, reject: false });
+  if (failure)
+    await evidenceGit.write(['reset', '--hard', headBefore], { cwd, env, reject: false });
   return failure;
 }
 
@@ -384,26 +389,29 @@ async function followRemoteBranch(
   env: Record<string, string>,
 ): Promise<string | null> {
   const remote = `refs/remotes/origin/${request.branch}`;
-  const fetched = await gitNetwork(['fetch', 'origin', `+refs/heads/${request.branch}:${remote}`], {
-    cwd,
-    env,
-    reject: false,
-  });
+  const fetched = await evidenceGit.network(
+    ['fetch', 'origin', `+refs/heads/${request.branch}:${remote}`],
+    {
+      cwd,
+      env,
+      reject: false,
+    },
+  );
   if (fetched.exitCode !== 0) {
     if (/couldn't find remote ref/i.test(fetched.stderr)) return null;
     return `Could not fetch ${request.branch}: ${fetched.stderr.trim()}`;
   }
-  const behind = await gitRead(['merge-base', '--is-ancestor', remote, 'HEAD'], {
+  const behind = await evidenceGit.read(['merge-base', '--is-ancestor', remote, 'HEAD'], {
     cwd,
     reject: false,
   });
   if (behind.exitCode === 0) return null;
-  const forward = await gitRead(['merge-base', '--is-ancestor', 'HEAD', remote], {
+  const forward = await evidenceGit.read(['merge-base', '--is-ancestor', 'HEAD', remote], {
     cwd,
     reject: false,
   });
   if (forward.exitCode !== 0) return followRewrittenBranch(cwd, request, remote, env);
-  const moved = await gitWrite(['merge', '--ff-only', '--no-verify', remote], {
+  const moved = await evidenceGit.write(['merge', '--ff-only', '--no-verify', remote], {
     cwd,
     env,
     reject: false,
@@ -421,10 +429,10 @@ async function followRemoteBranch(
  * it, so it holds whichever checkout of the repository fetched the rewrite.
  */
 async function rewrittenOnOrigin(cwd: string, remote: string): Promise<boolean> {
-  const log = await gitRead(['log', '-g', '--format=%H', remote], { cwd, reject: false });
+  const log = await evidenceGit.read(['log', '-g', '--format=%H', remote], { cwd, reject: false });
   if (log.exitCode !== 0) return false;
   for (const earlier of new Set(lines(log.stdout))) {
-    const held = await gitRead(['merge-base', '--is-ancestor', 'HEAD', earlier], {
+    const held = await evidenceGit.read(['merge-base', '--is-ancestor', 'HEAD', earlier], {
       cwd,
       reject: false,
     });
@@ -448,7 +456,7 @@ async function followRewrittenBranch(
 ): Promise<string | null> {
   const diverged = `The checkout and origin/${request.branch} have diverged: the branch moved on GitHub while this checkout has`;
   if (!(await rewrittenOnOrigin(cwd, remote))) return `${diverged} commits it does not.`;
-  const dirty = await gitRead(['status', '--porcelain', '--untracked-files=no'], {
+  const dirty = await evidenceGit.read(['status', '--porcelain', '--untracked-files=no'], {
     cwd,
     reject: false,
   });
@@ -456,7 +464,7 @@ async function followRewrittenBranch(
     return `${diverged} uncommitted changes.`;
   }
   const dropped = await headOf(cwd);
-  const moved = await gitWrite(['reset', '--hard', remote], { cwd, env, reject: false });
+  const moved = await evidenceGit.write(['reset', '--hard', remote], { cwd, env, reject: false });
   if (moved.exitCode !== 0) {
     return `Could not move to origin/${request.branch}: ${moved.stderr.trim()}`;
   }
@@ -471,7 +479,7 @@ async function followRewrittenBranch(
 
 /** What the base changed in `paths` since the branch left it (three dots: the base's side only). */
 async function baseDiffOf(cwd: string, base: string, paths: string[]): Promise<string> {
-  const diff = await gitRead(['diff', `HEAD...${base}`, '--', ...paths], {
+  const diff = await evidenceGit.read(['diff', `HEAD...${base}`, '--', ...paths], {
     cwd,
     reject: false,
     maxOutputBytes: LARGE_OUTPUT_BYTES,
@@ -504,7 +512,7 @@ async function integrateStep(
     }) satisfies IntegrateResult;
   if (followed) return result({ outcome: 'failed', message: followed });
 
-  const fetched = await gitNetwork(['fetch', 'origin', request.baseBranch], {
+  const fetched = await evidenceGit.network(['fetch', 'origin', request.baseBranch], {
     cwd,
     env,
     reject: false,
@@ -515,7 +523,7 @@ async function integrateStep(
       message: `Could not fetch ${base}: ${fetched.stderr.trim()}`,
     });
   }
-  const contains = await gitRead(['merge-base', '--is-ancestor', base, 'HEAD'], {
+  const contains = await evidenceGit.read(['merge-base', '--is-ancestor', base, 'HEAD'], {
     cwd,
     reject: false,
   });

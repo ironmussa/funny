@@ -23,6 +23,7 @@ import {
 import { PromptFooterBar, type RuntimeMode } from './prompt-input/PromptFooterBar';
 import { PromptToolbar } from './prompt-input/PromptToolbar';
 import { QueueIndicator } from './prompt-input/QueueIndicator';
+import { SharedTemplateNotice } from './prompt-input/SharedTemplateNotice';
 import { TemplateVariableInputs } from './prompt-input/TemplateVariableInputs';
 import { useMessageHistory } from './prompt-input/use-message-history';
 import {
@@ -471,6 +472,7 @@ export const PromptInputUI = memo(function PromptInputUI(rawProps: PromptInputUI
             containerRef={promptBoxRef}
           />
         </div>
+        <SharedTemplateNotice show={visible.templates} template={template.selectedTemplate} />
         <TemplateVariableInputs
           show={visible.templateVars}
           variables={template.templateVars}

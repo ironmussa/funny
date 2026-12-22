@@ -44,7 +44,7 @@ export interface ProviderAvailability {
   droppedModels?: { model: string; needs: string }[];
 }
 
-let cachedProviders: Map<AgentProvider, ProviderAvailability> | null = null;
+let cachedCodex: ProviderAvailability | null = null;
 
 /**
  * Claude is available when the runner has a Claude Code executable (openspec
@@ -130,27 +130,23 @@ async function checkCodexAvailability(): Promise<ProviderAvailability> {
 }
 
 /**
- * Get all available providers. Results are cached after first call.
- * Call resetProviderCache() to force re-detection.
+ * Get all available providers. Codex is detected once (it imports its SDK);
+ * call resetProviderCache() to force re-detection. Claude is resolved on every
+ * call: Claude Code updates itself, and the start check reads its version
+ * fresh, so what the runner advertises (`droppedModels`) must too. The
+ * resolver caches the version by the file's identity, so this costs a few stats.
  */
 export async function getAvailableProviders(): Promise<Map<AgentProvider, ProviderAvailability>> {
-  if (cachedProviders) return cachedProviders;
-
-  const [claude, codex] = await Promise.all([
-    Promise.resolve(checkClaudeAvailability()),
-    checkCodexAvailability(),
+  cachedCodex ??= await checkCodexAvailability();
+  return new Map<AgentProvider, ProviderAvailability>([
+    ['claude', checkClaudeAvailability()],
+    ['codex', cachedCodex],
   ]);
-
-  cachedProviders = new Map<AgentProvider, ProviderAvailability>();
-  cachedProviders.set('claude', claude);
-  cachedProviders.set('codex', codex);
-
-  return cachedProviders;
 }
 
 /** Reset the cached provider detection results. */
 export function resetProviderCache(): void {
-  cachedProviders = null;
+  cachedCodex = null;
   pathResolveCache.clear();
 }
 

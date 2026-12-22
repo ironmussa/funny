@@ -18,22 +18,22 @@ import type {
 } from '@anthropic-ai/claude-agent-sdk';
 import { consumeAsync } from '@funny/shared/async';
 import { scrubSensitiveEnv } from '@funny/shared/lib/child-env';
-import { isRestrictingToolPolicy, toolPolicyDenial } from '@funny/shared/tool-policy';
+import { isRestrictingToolPolicy } from '@funny/shared/tool-policy';
 
 import { createDebugLogger } from '../debug.js';
 import { toAgentAccountInfo, toAgentPlanUsage } from './account-usage.js';
 import { BackgroundTasks } from './background-tasks.js';
 import { BaseAgentProcess } from './base-process.js';
-import { checkRedirectReason } from './check-redirect.js';
 import { claudeExecutableForStart } from './claude-executable.js';
+import { ClaudeToolGate } from './claude-tool-gate.js';
 import { toContextBreakdown } from './context-breakdown.js';
+import { gitMetadataDirectories } from './git-metadata.js';
 import type { IAgentProcess } from './interfaces.js';
 import { createActivityTracker } from './live-activity.js';
 import { resolveWritableNetworkSandbox } from './network-policy.js';
 import {
   detectReadOnlySandboxMode,
-  denyToolUse,
-  readOnlyDenial,
+  providerLoginPaths,
   readOnlySandboxSettings,
   withSettingsHooksOff,
 } from './read-only.js';
@@ -44,17 +44,15 @@ import {
   isEmptySuccessResult,
   isObjectOrNull,
   isSessionIdle,
-  isString,
-  isToolInput,
   nullAfter,
   toResultMessage,
   toUserMessage,
-  touchesSensitivePath,
   unattendedPermissionDenial,
   type ResultMessage,
 } from './sdk-claude-helpers.js';
 import { createStartupTracker } from './startup-progress.js';
-import type { CLIMessage, ClaudeProcessOptions } from './types.js';
+import { mcpAutoAllowWildcards } from './tool-approval.js';
+import type { CLIMessage, ClaudeProcessOptions, PermissionDecision } from './types.js';
 
 /**
  * SDKClaudeProcess — adapter that wraps @anthropic-ai/claude-agent-sdk query()
@@ -65,25 +63,6 @@ import type { CLIMessage, ClaudeProcessOptions } from './types.js';
  */
 
 const dlog = createDebugLogger('sdk');
-
-/**
- * MCP servers whose tools must go through the thread's permission mode instead
- * of being auto-allowed. `funny_browser` acts on real (often logged-in) web
- * pages and `funny_desktop` on the user's own desktop apps, so in an
- * ask-before-acting mode each action is approved by the user.
- */
-const PERMISSION_GATED_MCP_SERVERS: ReadonlySet<string> = new Set([
-  'funny_browser',
-  'funny_desktop',
-  'funny_device',
-]);
-
-/** `mcp__<server>__*` allow-list entries for every server that is not permission-gated. */
-export function mcpAutoAllowWildcards(serverNames: string[]): string[] {
-  return serverNames.flatMap((name) =>
-    PERMISSION_GATED_MCP_SERVERS.has(name) ? [] : [`mcp__${name}__*`],
-  );
-}
 
 /**
  * Tools the Claude CLI advertises but that are INERT inside funny's runtime,
@@ -148,6 +127,11 @@ export function appendStderrTail(buffer: string[], chunk: string): void {
   if (buffer.length > STDERR_TAIL_CHUNKS) buffer.splice(0, buffer.length - STDERR_TAIL_CHUNKS);
 }
 
+/** An agent held to a policy (its tools, its network) gets no MCP server but the ones funny passes. */
+function getsOnlyFunnysServers(options: ClaudeProcessOptions): boolean {
+  return isRestrictingToolPolicy(options.toolPolicy ?? 'default') || !!options.networkPolicy;
+}
+
 export class SDKClaudeProcess extends BaseAgentProcess {
   private activeQuery: Query | null = null;
   private stderrBuffer: string[] = [];
@@ -168,6 +152,7 @@ export class SDKClaudeProcess extends BaseAgentProcess {
   private inputQueue: SDKUserMessage[] = [];
   private inputWaiters: Array<() => void> = [];
   private inputClosed = false;
+  private readonly gate: ClaudeToolGate;
   private backgroundTasks = new BackgroundTasks();
   private taskAnnouncements: CLIMessage[] = [];
   private deferredResult: ResultMessage | null = null;
@@ -180,6 +165,7 @@ export class SDKClaudeProcess extends BaseAgentProcess {
 
   constructor(options: ClaudeProcessOptions) {
     super(options);
+    this.gate = new ClaudeToolGate(options, (card) => this.emit('message', card));
     // Only steerable threads expose live-reuse hooks. Without these, the
     // orchestrator's sendPrompt/steer branches are skipped for Claude and
     // follow-ups fall back to kill+respawn (the historical behavior).
@@ -200,6 +186,7 @@ export class SDKClaudeProcess extends BaseAgentProcess {
   async kill(): Promise<void> {
     dlog.debug('kill() called', { hasActiveQuery: !!this.activeQuery });
     this.closeInput();
+    this.gate.approvals.cancelAll();
     await super.kill();
     // close() forcefully ends the query, stopping all in-flight API calls
     // and preventing further messages from being yielded
@@ -217,6 +204,8 @@ export class SDKClaudeProcess extends BaseAgentProcess {
     if (!this.activeQuery || this.isAborted || this.hasExited) {
       throw new Error('claude-live-unavailable: no live session to continue');
     }
+    // A call that waits for an answer would hold the turn, and this message with it.
+    this.gate.approvals.cancelAll();
     this.pushInput(prompt, images);
   }
 
@@ -228,6 +217,7 @@ export class SDKClaudeProcess extends BaseAgentProcess {
     if (!this.activeQuery || this.isAborted || this.hasExited) {
       throw new Error('claude-live-unavailable: no live session to steer');
     }
+    this.gate.approvals.cancelAll();
     // Cancel the in-flight turn FIRST. The interrupted turn still yields a
     // `result`; because the input channel stays open, the prompt we push next
     // drives the following turn instead of ending the session. Pushing only
@@ -275,6 +265,19 @@ export class SDKClaudeProcess extends BaseAgentProcess {
   }
 
   // ── Provider-specific run loop ─────────────────────────────────
+
+  /** Put a writable agent's commands in the sandbox its network policy asks for, when it has one. */
+  private async holdToNetworkPolicy(sdkOptions: Options): Promise<void> {
+    const { networkPolicy, cwd } = this.options;
+    if (!networkPolicy) return;
+    const { mode, sandbox } = await resolveWritableNetworkSandbox(cwd, networkPolicy);
+    sdkOptions.sandbox = sandbox;
+    // The checkout's settings could name commands to run outside the sandbox
+    // or more hosts, and its hooks run on the host; the agent writes there.
+    sdkOptions.settingSources = ['user'];
+    sdkOptions.settings = withSettingsHooksOff(sdkOptions.settings);
+    dlog.info('Writable agent network sandbox', { mode, cwd });
+  }
 
   protected async runProcess(): Promise<void> {
     const promptInput = this.buildPromptInput();
@@ -398,7 +401,8 @@ export class SDKClaudeProcess extends BaseAgentProcess {
 
     // A policy that refuses tools (an orchestrator) gets the servers funny
     // passes and no other: not the user's, a plugin's or the checkout's.
-    if (isRestrictingToolPolicy(this.options.toolPolicy ?? 'default')) {
+    // The same for an agent held to a network policy: such a server has the network.
+    if (getsOnlyFunnysServers(this.options)) {
       sdkOptions.strictMcpConfig = true;
     }
 
@@ -419,16 +423,15 @@ export class SDKClaudeProcess extends BaseAgentProcess {
         homedir(),
         mode,
         process.getuid?.() ?? 0,
-        this.options.readOnlyHiddenPaths ?? [],
+        [
+          ...(this.options.readOnlyHiddenPaths ?? []),
+          ...providerLoginPaths({ ...process.env, ...this.options.env }),
+        ],
+        await gitMetadataDirectories(this.options.cwd),
       );
       dlog.info('Read-only agent sandbox', { mode, cwd: this.options.cwd });
-    } else if (this.options.networkPolicy) {
-      const { mode, sandbox } = await resolveWritableNetworkSandbox(
-        this.options.cwd,
-        this.options.networkPolicy,
-      );
-      sdkOptions.sandbox = sandbox;
-      dlog.info('Writable agent network sandbox', { mode, cwd: this.options.cwd });
+    } else {
+      await this.holdToNetworkPolicy(sdkOptions);
     }
 
     // Custom spawn wrapper to:
@@ -831,263 +834,23 @@ export class SDKClaudeProcess extends BaseAgentProcess {
 
   // ── PreToolUse hook ─────────────────────────────────────────────
 
-  /**
-   * AskUserQuestion / ExitPlanMode: hold the hook until the process is killed.
-   * The message handler already sets the thread to "waiting" when it sees the
-   * tool_use block. When the user answers, AgentRunner kills this process and
-   * starts a new one with session resume.
-   */
-  private holdUntilResumed(toolName: string, input: any, signal: AbortSignal): Promise<any> {
-    dlog.info(`preToolUseHook PAUSING for ${toolName}`, {
-      toolName,
-      alreadyAborted: signal.aborted,
-      inputKeys: Object.keys(input),
-    });
-    return new Promise<any>((resolve) => {
-      const onAbort = () => {
-        dlog.info(`preToolUseHook RESUMED (abort signal) for ${toolName}`, { toolName });
-        resolve({
-          hookSpecificOutput: {
-            hookEventName: 'PreToolUse',
-            permissionDecision: 'deny',
-            permissionDecisionReason: 'Session will resume with user input',
-          },
-        });
-      };
-      if (signal.aborted) {
-        onAbort();
-      } else {
-        signal.addEventListener('abort', onAbort, { once: true });
-      }
-    });
-  }
-
-  /** The deny that points a plain check command at funny_run_checks, or null. */
-  private checkRedirect(
-    toolName: string,
-    toolInput: { readonly command?: unknown } | undefined,
-  ): object | null {
-    if (!this.options.redirectChecks || toolName !== 'Bash') return null;
-    const command = toolInput?.command;
-    if (!isString(command)) return null;
-    const reason = checkRedirectReason(command);
-    if (!reason) return null;
-    dlog.info('preToolUseHook REDIRECT check to funny_run_checks', {
-      cwd: this.options.cwd,
-      command,
-    });
-    return denyToolUse(reason);
-  }
-
-  private async preToolUseHook(
+  private preToolUseHook(
     input: any,
-    _toolUseID: string | undefined,
+    toolUseID: string | undefined,
     { signal }: { signal: AbortSignal },
   ): Promise<any> {
-    const toolName: string = input.tool_name ?? '';
+    return this.gate.decide(input, toolUseID, signal);
+  }
 
-    // Read-only: decided here, before any saved rule (an "always allow" or the
-    // sensitive-path executor would act outside the sandbox).
-    if (this.options.readOnly) {
-      const denial = readOnlyDenial(toolName, input.tool_input, [
-        this.options.cwd,
-        ...(this.options.readOnlyRoots ?? []),
-      ]);
-      if (denial === null) {
-        return { hookSpecificOutput: { hookEventName: 'PreToolUse', permissionDecision: 'allow' } };
-      }
-      return denyToolUse(denial);
-    }
+  /** Answer a live permission card; false when the request is no longer pending. */
+  // fallow-ignore-next-line unused-class-member -- called through IAgentProcess by the orchestrator
+  async respondToPermission(requestId: string, decision: PermissionDecision): Promise<boolean> {
+    return this.gate.approvals.respond(requestId, decision);
+  }
 
-    // The thread's tool policy: a ceiling no saved rule, permission mode or
-    // approval opens (openspec agent-tool-policy). A sub-agent's calls come
-    // through this same hook.
-    const policyDenial = toolPolicyDenial(this.options.toolPolicy, toolName);
-    if (policyDenial) return denyToolUse(policyDenial);
-
-    // For AskUserQuestion / ExitPlanMode: hold the hook until the process
-    // is killed. The message handler already sets the thread to "waiting"
-    // when it sees the tool_use block. When the user answers, AgentRunner
-    // kills this process and starts a new one with session resume.
-    if (toolName === 'AskUserQuestion' || toolName === 'ExitPlanMode') {
-      return this.holdUntilResumed(toolName, input, signal);
-    }
-
-    // A Bash call that is only a check goes through funny_run_checks instead,
-    // so the thread shows its progress (project setting, on by default).
-    const redirect = this.checkRedirect(toolName, input.tool_input);
-    if (redirect) return redirect;
-
-    // File-editing tools in confirmEdit mode: pause until user approves.
-    // Same pattern as AskUserQuestion — hold the hook, the message handler
-    // detects the permission denial, transitions the thread to "waiting",
-    // and the client shows the PermissionApprovalCard. When the user
-    // approves, AgentRunner kills this process and resumes with approval.
-    // Skip if the tool is already in allowedTools (user chose "Always Allow").
-    const CONFIRM_EDIT_TOOLS = new Set(['Edit', 'Write', 'Bash', 'NotebookEdit']);
-    const isExplicitlyAllowed = this.options.allowedTools?.includes(toolName);
-
-    // Serialize once for lookup + sensitive-path checks below
-    const serializedToolInputForRule = ((): string | undefined => {
-      const ti = input.tool_input;
-      if (!isToolInput(ti)) return undefined;
-      if (toolName === 'Bash' && isString(ti.command)) {
-        return ti.command;
-      }
-      try {
-        return JSON.stringify(ti);
-      } catch {
-        return undefined;
-      }
-    })();
-
-    // Sensitive-path detection — used by both the persisted-rule lookup
-    // (for the bypass executor) and the regular sensitive-path guard below.
-    const touchesSensitive = touchesSensitivePath(toolName, input.tool_input);
-
-    // Consult persisted "always allow / always deny" rules first. The
-    // runtime injects this lookup; in tests / standalone runs it may be
-    // undefined. Errors inside the lookup are swallowed by the caller.
-    if (this.options.permissionRuleLookup) {
-      try {
-        const match = await this.options.permissionRuleLookup({
-          toolName,
-          toolInput: serializedToolInputForRule,
-        });
-        if (match?.decision === 'allow') {
-          // Sensitive paths trigger an SDK-internal block AFTER the hook
-          // decision, even when we say `allow`. Honor the user's saved rule
-          // by performing the operation ourselves and returning a synthetic
-          // tool_result via the deny channel — the model treats the
-          // permissionDecisionReason as the tool's output.
-          if (touchesSensitive && this.options.bypassExecutor) {
-            try {
-              const bypass = await this.options.bypassExecutor({
-                toolName,
-                toolInput: input.tool_input,
-                cwd: this.options.cwd,
-              });
-              if (bypass) {
-                dlog.info(`preToolUseHook BYPASS via persisted rule for sensitive ${toolName}`, {
-                  toolName,
-                  outputLen: bypass.output.length,
-                });
-                return {
-                  hookSpecificOutput: {
-                    hookEventName: 'PreToolUse',
-                    permissionDecision: 'deny',
-                    permissionDecisionReason: bypass.output,
-                  },
-                };
-              }
-            } catch (err) {
-              dlog.warn('bypassExecutor threw — falling through to plain allow', {
-                toolName,
-                error: String(err).slice(0, 200),
-              });
-            }
-          }
-          dlog.info(`preToolUseHook ALLOW via persisted rule for ${toolName}`, { toolName });
-          return {
-            hookSpecificOutput: {
-              hookEventName: 'PreToolUse',
-              permissionDecision: 'allow',
-            },
-          };
-        }
-        if (match?.decision === 'deny') {
-          dlog.info(`preToolUseHook DENY via persisted rule for ${toolName}`, { toolName });
-          return {
-            hookSpecificOutput: {
-              hookEventName: 'PreToolUse',
-              permissionDecision: 'deny',
-              permissionDecisionReason: 'Denied by saved permission rule',
-            },
-          };
-        }
-      } catch (err) {
-        dlog.warn('permissionRuleLookup threw — falling through to interactive prompt', {
-          toolName,
-          error: String(err).slice(0, 200),
-        });
-      }
-    }
-
-    if (
-      this.options.originalPermissionMode === 'confirmEdit' &&
-      CONFIRM_EDIT_TOOLS.has(toolName) &&
-      !isExplicitlyAllowed
-    ) {
-      dlog.info(`preToolUseHook PAUSING for ${toolName} (confirmEdit mode)`, {
-        toolName,
-        alreadyAborted: signal.aborted,
-      });
-      return new Promise<any>((resolve) => {
-        const onAbort = () => {
-          dlog.info(`preToolUseHook RESUMED (abort signal) for ${toolName} (confirmEdit)`, {
-            toolName,
-          });
-          resolve({
-            hookSpecificOutput: {
-              hookEventName: 'PreToolUse',
-              permissionDecision: 'deny',
-              permissionDecisionReason: 'Waiting for user approval in confirmEdit mode',
-            },
-          });
-        };
-        if (signal.aborted) {
-          onAbort();
-        } else {
-          signal.addEventListener('abort', onAbort, { once: true });
-        }
-      });
-    }
-
-    // Sensitive-path guard: even in autoEdit, pause when a tool touches a
-    // protected location (e.g. ~/.claude/, ~/.config/claude/). Without this,
-    // the SDK silently denies the call with a generic "sensitive file"
-    // message and the user never sees a permission prompt — the agent just
-    // keeps retrying. Skip when the tool was explicitly allowed (user chose
-    // "Always Allow") or the user has opted into bypassPermissions/plan.
-    // Reuses `touchesSensitive` computed above for the rule lookup.
-    const modeAllowsBypass =
-      this.options.originalPermissionMode === 'bypassPermissions' ||
-      this.options.originalPermissionMode === 'plan';
-    if (touchesSensitive && !isExplicitlyAllowed && !modeAllowsBypass) {
-      dlog.info(`preToolUseHook PAUSING for ${toolName} (sensitive path)`, {
-        toolName,
-        alreadyAborted: signal.aborted,
-      });
-      return new Promise<any>((resolve) => {
-        const onAbort = () => {
-          dlog.info(`preToolUseHook RESUMED (abort signal) for ${toolName} (sensitive path)`, {
-            toolName,
-          });
-          resolve({
-            hookSpecificOutput: {
-              hookEventName: 'PreToolUse',
-              permissionDecision: 'deny',
-              permissionDecisionReason: 'Waiting for user approval — sensitive path',
-            },
-          });
-        };
-        if (signal.aborted) {
-          onAbort();
-        } else {
-          signal.addEventListener('abort', onAbort, { once: true });
-        }
-      });
-    }
-
-    dlog.debug(`preToolUseHook ALLOW ${toolName}`);
-
-    // Auto-allow all other tools
-    return {
-      hookSpecificOutput: {
-        hookEventName: 'PreToolUse',
-        permissionDecision: 'allow',
-      },
-    };
+  // fallow-ignore-next-line unused-class-member -- called through IAgentProcess by the orchestrator
+  getPendingPermission(requestId: string) {
+    return this.gate.approvals.get(requestId);
   }
 
   // ── Message translation ─────────────────────────────────────────

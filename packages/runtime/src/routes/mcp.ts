@@ -221,7 +221,8 @@ app.post('/oauth/start', async (c) => {
     state: boundState,
   });
   if (oauthResult.isErr()) return resultToResponse(c, oauthResult);
-  return c.json({ authUrl: oauthResult.value.authUrl });
+  const { authUrl, confirm } = oauthResult.value;
+  return c.json({ authUrl, confirm });
 });
 
 // Set a manual bearer token for an MCP server

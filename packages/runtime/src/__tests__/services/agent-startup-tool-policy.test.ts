@@ -148,3 +148,45 @@ describe.each([
     });
   });
 });
+
+describe("funny's command tools follow the start's decision about Bash", () => {
+  test.each([
+    ['an automation', ['Edit', 'Write', 'Bash', 'NotebookEdit'], 'autoEdit', false],
+    ['an owner who denied Bash', ['Bash'], 'confirmEdit', false],
+    ['ask mode', [], 'ask', false],
+    ['Bash on ask: offered, and paused by the hook', [], 'confirmEdit', true],
+    ['another tool denied', ['WebFetch'], 'autoEdit', true],
+  ] as const)('%s', async (_name, denied, permissionMode, offered) => {
+    const tooling = await resolveAgentTooling({
+      threadId: 't1',
+      thread: thread(stored('default')),
+      projectPath: '/tmp/repo',
+      provider: 'claude',
+      cwd: '/tmp/repo',
+      disallowedTools: [...denied],
+      permissionMode,
+    });
+    expect(funnyGrant(tooling.mcpServers).commandTools).toBe(offered);
+  });
+});
+
+// A child gets its owner's Default policy: a thread held below it may not start one.
+describe('funny_spawn_thread follows what holds the thread', () => {
+  test.each([
+    ['an ordinary thread', 'web', 'default', 'autoEdit', true],
+    ['an orchestrator', 'web', 'orchestrator', 'autoEdit', true],
+    ['an automation', 'automation', 'default', 'autoEdit', false],
+    ['ask mode', 'web', 'default', 'ask', false],
+  ] as const)('%s', async (_name, source, policy, permissionMode, offered) => {
+    const tooling = await resolveAgentTooling({
+      threadId: 't1',
+      // No denied tools: an automation's wake does not carry its override.
+      thread: { ...thread(stored(policy)), source },
+      projectPath: '/tmp/repo',
+      provider: 'claude',
+      cwd: '/tmp/repo',
+      permissionMode,
+    });
+    expect(funnyGrant(tooling.mcpServers).spawnTool).toBe(offered);
+  });
+});

@@ -166,7 +166,7 @@ describe('thread message delivery', () => {
   test('lists the held messages with their senders, and switches direct messages', async () => {
     const { db, delivery, message } = setup(() => ok(undefined));
     await delivery.accepted(await message('held'));
-    const held = (await delivery.listHeld('b'))._unsafeUnwrap();
+    const held = (await delivery.listHeld('owner', 'b'))._unsafeUnwrap();
     expect(held.map((m) => [m.fromTitle, m.state])).toEqual([['Sender', 'held']]);
     (await delivery.setDirect('b', true))._unsafeUnwrap();
     const row = db

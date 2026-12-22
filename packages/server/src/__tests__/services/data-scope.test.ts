@@ -14,7 +14,14 @@ import {
   setProjectDedicatedRunner,
   setProjectGithubToken,
 } from '../../services/runner-scope.js';
-import { seedMessage, seedProject, seedRunner, seedThread } from '../helpers/test-db.js';
+import {
+  seedMessage,
+  seedProject,
+  seedProjectMember,
+  seedRunner,
+  seedThread,
+  seedUser,
+} from '../helpers/test-db.js';
 
 // The keyring is resolved on first use, so this is in place before any secret is saved.
 process.env.FUNNY_ENCRYPTION_KEYS = JSON.stringify({ active: 'k1', keys: { k1: 'cd'.repeat(32) } });
@@ -122,6 +129,17 @@ describe('dedicated runner data scope', () => {
     );
   });
 
+  test('a banned owner’s runner has no scope left on a stream it already holds', async () => {
+    const ask = { type: 'data:get_thread', threadId: 'tx' };
+    expect((await send('rx', ask)).thread?.id).toBe('tx');
+    seedUser(db, 'alice', { banned: true });
+    const { suspendRunnersOfUser } = await import('../../services/runner-manager.js');
+    expect(await suspendRunnersOfUser('alice')).toBe(2);
+    expect(await send('rx', ask)).toEqual(FORBIDDEN);
+    expect(await canRunnerActOnThread('laptop', 'alice', 'ts')).toBe(false);
+    db.run(`DELETE FROM "user"`);
+  });
+
   test('an explicit grant opens access', async () => {
     await grantProjectRunner('py', 'alice', 'rx');
     expect((await send('rx', { type: 'data:get_thread', threadId: 'ty' })).thread?.id).toBe('ty');
@@ -166,6 +184,29 @@ describe('dedicated runner data scope', () => {
       projectId: 'py',
     });
     expect(fallback.token).toBeNull();
+  });
+
+  test('git credential: the project token goes to its owner only, a collaborator uses their own', async () => {
+    const { upsertProfile } = await import('../../services/profile-service.js');
+    await setProjectGithubToken('py', 'ghp_project_y');
+    const tokenFor = async (runnerId: string, userId: string) =>
+      (
+        await handleDataMessageWithAck(runnerId, userId, {
+          type: 'data:get_github_token',
+          userId,
+          projectId: 'py',
+        })
+      ).token;
+    expect(await tokenFor('laptop', 'alice')).toBe('ghp_project_y');
+
+    const roles = { 'c-admin': 'admin', 'c-member': 'member', 'c-viewer': 'viewer' };
+    for (const [userId, role] of Object.entries(roles)) {
+      seedRunner(db, { id: `r-${userId}`, userId, token: `tok-${userId}`, hostname: userId });
+      seedProjectMember(db, { projectId: 'py', userId, role });
+      expect(await tokenFor(`r-${userId}`, userId)).toBeNull();
+      await upsertProfile(userId, { githubToken: `ghp_own_${userId}` });
+      expect(await tokenFor(`r-${userId}`, userId)).toBe(`ghp_own_${userId}`);
+    }
   });
 
   test('project secrets: only a runner in the project scope that belongs to the thread owner', async () => {

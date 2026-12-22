@@ -85,7 +85,8 @@ You should get:
 On first startup the server creates a default admin:
 
 - **Username:** `admin`
-- **Password:** `admin`
+- **Password:** the path of the file that holds it is printed on that startup
+  (`admin-password.txt` in the data directory), or `ADMIN_PASSWORD` when you set one
 
 Change this immediately after your first login.
 
@@ -95,7 +96,9 @@ Each runner (machine running `packages/runtime`) needs to connect to the central
 
 ```env
 TEAM_SERVER_URL=https://your-app.railway.app
-RUNNER_GRPC_ENDPOINT=grpc.your-app.example:443
+# Optional: a direct gRPC address instead of the WebSocket carrier on TEAM_SERVER_URL.
+# https:// for TLS; a bare host:port (no TLS) is accepted on a private network only.
+# RUNNER_GRPC_ENDPOINT=https://grpc.your-app.example
 RUNNER_AUTH_SECRET=same-secret-as-server
 ```
 

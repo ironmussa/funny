@@ -488,6 +488,7 @@ export async function deleteProject(id: string): Promise<void> {
   await dbRun(db.delete(schema.projects).where(eq(schema.projects.id, id)));
 }
 
+/** Where the user works on the project. Says nothing about their access to it. */
 export async function getMemberLocalPath(
   projectId: string,
   userId: string,
@@ -503,7 +504,19 @@ export async function getMemberLocalPath(
         ),
       ),
   );
-  return row?.localPath ?? null;
+  if (row?.localPath) return row.localPath;
+  const inherited = await dbGet<{ localPath: string }>(
+    db
+      .select({ localPath: schema.projectLocalPaths.localPath })
+      .from(schema.projectLocalPaths)
+      .where(
+        and(
+          eq(schema.projectLocalPaths.projectId, projectId),
+          eq(schema.projectLocalPaths.userId, userId),
+        ),
+      ),
+  );
+  return inherited?.localPath ?? null;
 }
 
 export async function resolveProjectPath(

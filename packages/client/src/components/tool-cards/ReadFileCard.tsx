@@ -1,5 +1,5 @@
 import type { JsonObject } from '@funny/shared/json';
-import { ChevronRight, FileSearch } from 'lucide-react';
+import { ChevronRight } from 'lucide-react';
 import { useEffect, useMemo, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 
@@ -193,7 +193,7 @@ export function ReadFileCard({
     >
       <div
         className={cn(
-          'flex w-full items-center gap-2 overflow-hidden rounded-md px-3 py-1.5 text-left text-xs',
+          'relative w-full rounded-md text-left',
           hasOutput && 'transition-colors hover:bg-accent/30',
         )}
       >
@@ -201,57 +201,63 @@ export function ReadFileCard({
           type="button"
           disabled={!hasOutput}
           aria-expanded={hasOutput ? expanded : undefined}
+          aria-label={`${expanded ? 'Collapse' : 'Expand'} ${t('tools.readFile')}`}
           onClick={toggle}
-          className="flex shrink-0 items-center gap-2 text-left disabled:cursor-default"
-        >
-          {hasOutput ? (
-            <ChevronRight
-              className={cn('icon-xs shrink-0 text-muted-foreground', expanded && 'rotate-90')}
-            />
-          ) : (
-            <span className="icon-xs shrink-0" />
-          )}
-          {!hideLabel && <FileSearch className="icon-xs text-muted-foreground shrink-0" />}
+          className="absolute inset-0 z-0 w-full cursor-pointer rounded-md disabled:cursor-default"
+        />
+        <div className="pointer-events-none relative z-10 flex w-full items-center gap-2 overflow-hidden px-3 py-1.5 text-left text-xs">
           {!hideLabel && (
             <span className="text-foreground shrink-0 font-mono font-medium">
               {t('tools.readFile')}
             </span>
           )}
-        </button>
-        {!filePath && (
-          <PathUnavailableLabel className="min-w-0 flex-1" testId="read-file-path-unavailable" />
-        )}
-        {filePath && (
-          <Tooltip>
-            <TooltipTrigger asChild>
-              {editorUri ? (
-                <a
-                  href={editorUri}
-                  onClick={(e) => e.stopPropagation()}
-                  className="text-muted-foreground hover:text-primary min-w-0 flex-1 truncate font-mono text-xs hover:underline"
-                  data-testid="read-file-open-link"
-                >
-                  {displayPath}
-                </a>
-              ) : (
-                <button
-                  type="button"
-                  onClick={() => openFileInEditor(filePath, defaultEditor)}
-                  className="text-muted-foreground hover:text-primary min-w-0 flex-1 cursor-pointer truncate text-left font-mono text-xs hover:underline"
-                  data-testid="read-file-open-link"
-                >
-                  {displayPath}
-                </button>
+          {!filePath && (
+            <PathUnavailableLabel className="min-w-0 flex-1" testId="read-file-path-unavailable" />
+          )}
+          {filePath && (
+            <Tooltip>
+              <TooltipTrigger asChild>
+                {editorUri ? (
+                  <a
+                    href={editorUri}
+                    onClick={(e) => e.stopPropagation()}
+                    className="text-muted-foreground hover:text-primary pointer-events-auto min-w-0 flex-1 truncate font-mono text-xs hover:underline"
+                    data-testid="read-file-open-link"
+                  >
+                    {displayPath}
+                  </a>
+                ) : (
+                  <button
+                    type="button"
+                    onClick={(e) => {
+                      e.stopPropagation();
+                      openFileInEditor(filePath, defaultEditor);
+                    }}
+                    className="text-muted-foreground hover:text-primary pointer-events-auto min-w-0 flex-1 cursor-pointer truncate text-left font-mono text-xs hover:underline"
+                    data-testid="read-file-open-link"
+                  >
+                    {displayPath}
+                  </button>
+                )}
+              </TooltipTrigger>
+              <TooltipContent>{editorTitle}</TooltipContent>
+            </Tooltip>
+          )}
+          {(displayTime || hasOutput) && (
+            <span className="ml-auto flex shrink-0 items-center gap-2">
+              {displayTime && (
+                <span className="text-muted-foreground text-2xs shrink-0 tabular-nums">
+                  {displayTime}
+                </span>
               )}
-            </TooltipTrigger>
-            <TooltipContent>{editorTitle}</TooltipContent>
-          </Tooltip>
-        )}
-        {displayTime && (
-          <span className="text-muted-foreground text-2xs ml-auto shrink-0 tabular-nums">
-            {displayTime}
-          </span>
-        )}
+              {hasOutput && (
+                <ChevronRight
+                  className={cn('icon-xs shrink-0 text-muted-foreground', expanded && 'rotate-90')}
+                />
+              )}
+            </span>
+          )}
+        </div>
       </div>
       {expanded && hasOutput && (
         <ToolContentArea viewportProps={{ className: 'max-h-[50vh] scroll-fade-none' }}>

@@ -22,7 +22,7 @@ const { privateKey } = generateKeyPairSync('rsa', {
 const app = { appId: '5690396', privateKey };
 
 describe('installation token issuer', () => {
-  function setup(installed = true) {
+  function setup(installed = true, account = 'Acme') {
     let clock = Date.parse('2026-11-10T12:00:00Z');
     const calls: Array<{ url: string; auth: string | null; body?: any }> = [];
     let minted = 0;
@@ -35,7 +35,7 @@ describe('installation token issuer', () => {
       const json = (status: number, body: unknown) =>
         new Response(JSON.stringify(body), { status });
       if (url.endsWith('/repos/acme/app/installation'))
-        return installed ? json(200, { id: 99 }) : json(404, {});
+        return installed ? json(200, { id: 99, account: { login: account } }) : json(404, {});
       if (url.endsWith('/app/installations/99/access_tokens')) {
         minted++;
         return json(201, {
@@ -62,6 +62,16 @@ describe('installation token issuer', () => {
     expect(mint.body).toEqual({ repositories: ['app'], permissions });
     expect(mint.auth).toMatch(/^Bearer [\w-]+\.[\w-]+\.[\w-]+$/);
     expect(JSON.stringify(token)).not.toContain('PRIVATE KEY');
+  });
+
+  test('a repository that now belongs to another account gets no token by its old name', async () => {
+    const { issuer, calls } = setup(true, 'other-org');
+    const token = await issuer.issue({ app, repo: 'acme/app', permissions: { contents: 'write' } });
+    expect(token._unsafeUnwrapErr()).toMatchObject({
+      kind: 'not-installed',
+      message: expect.stringContaining('moved to another account'),
+    });
+    expect(calls.some((c) => c.url.endsWith('/access_tokens'))).toBe(false);
   });
 
   test('reuses a token per permission set until ten minutes before it expires', async () => {

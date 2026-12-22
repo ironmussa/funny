@@ -16,10 +16,10 @@ import type { DataOperationHandlers } from './data-message-handler-types.js';
 import { resolvePublicServerUrl } from './thread-sandboxes/public-server-url.js';
 
 export const ARTIFACT_DATA_HANDLERS = {
-  'data:create_form_artifact': async ({ ownerId, input }) => {
+  'data:create_form_artifact': async ({ ownerId, runnerId, input }) => {
     const type = 'data:create_form_artifact_response';
     const created = await artifactAgentTools.createForm(
-      { threadId: input.threadId, runnerOwnerId: ownerId },
+      { threadId: input.threadId, runnerOwnerId: ownerId, runnerId },
       { markdown: input.markdown, linkLabel: input.linkLabel || undefined },
     );
     // The link's origin, when this server knows its public address.
@@ -28,10 +28,10 @@ export const ARTIFACT_DATA_HANDLERS = {
       ? { type, ...created.value, ...(origin && { origin }) }
       : { type, error: created.error.kind, message: created.error.message };
   },
-  'data:get_artifact_answers': async ({ ownerId, input }) => {
+  'data:get_artifact_answers': async ({ ownerId, runnerId, input }) => {
     const type = 'data:get_artifact_answers_response';
     const answers = await artifactAgentTools.answers(
-      { threadId: input.threadId, runnerOwnerId: ownerId },
+      { threadId: input.threadId, runnerOwnerId: ownerId, runnerId },
       input.artifactId,
     );
     return answers.isOk()

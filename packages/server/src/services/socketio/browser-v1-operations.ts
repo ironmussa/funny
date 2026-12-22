@@ -16,6 +16,7 @@ import {
 import {
   OperationOutcomeSchema,
   OperationRequestSchema,
+  type OperationOutcome,
   type OperationRequest,
 } from '@funny/shared/browser-v1/operations';
 import { CarrierEnvelopeSchema } from '@funny/shared/browser-v1/transport';
@@ -254,12 +255,35 @@ async function executeThreadLifecycle(
   });
 }
 
+/** Resources one operation may name: each one costs an ownership lookup. */
+const MAX_OPERATION_RESOURCES = 32;
+
+/** The refusal of an operation that asks for too much, or while too many are pending; null to go on. */
+function exhaustedOutcome(
+  request: OperationRequest,
+  negotiated: BrowserOperationState,
+  pending: number,
+): OperationOutcome | null {
+  const requestId = request.metadata?.requestId ?? '';
+  const refuse = (reason: string, retryable: boolean) =>
+    operationStatus(requestId, StatusCode.RESOURCE_EXHAUSTED, reason, retryable);
+  if (request.resources.length > MAX_OPERATION_RESOURCES) {
+    return refuse('Too many resources in one operation', false);
+  }
+  if (pending >= (negotiated.maxPendingOperations ?? 32)) {
+    return refuse('Too many pending operations', true);
+  }
+  return null;
+}
+
 export function setupBrowserV1Operations(
   socket: Socket,
   principalUserId: string,
   dependencies: BrowserV1OperationDependencies,
 ): void {
   const active = new Map<string, ActiveOperation>();
+  /** Operations whose resources are being looked up: they count as pending too. */
+  let authorizing = 0;
 
   registerSocketRpc<Uint8Array, typeof browserCarrierPayloadSchema>(
     socket,
@@ -320,29 +344,27 @@ export function setupBrowserV1Operations(
           );
           return;
         }
-        const resourceAccess = await Promise.all(
-          request.resources.map((resource) =>
-            canAccessResource(principalUserId, resource, dependencies),
-          ),
-        );
+        // An operation being authorized holds its place, so the count needs no second check.
+        const exhausted = exhaustedOutcome(request, negotiated, active.size + authorizing);
+        if (exhausted) {
+          acknowledge(encodeOutcome(exhausted));
+          return;
+        }
+        authorizing += 1;
+        let resourceAccess: boolean[];
+        try {
+          resourceAccess = await Promise.all(
+            request.resources.map((resource) =>
+              canAccessResource(principalUserId, resource, dependencies),
+            ),
+          );
+        } finally {
+          authorizing -= 1;
+        }
         if (resourceAccess.some((allowed) => !allowed)) {
           acknowledge(
             encodeOutcome(
               operationStatus(requestId, StatusCode.NOT_FOUND, 'Operation resource is unavailable'),
-            ),
-          );
-          return;
-        }
-        const maxPending = negotiated.maxPendingOperations ?? 32;
-        if (active.size >= maxPending) {
-          acknowledge(
-            encodeOutcome(
-              operationStatus(
-                requestId,
-                StatusCode.RESOURCE_EXHAUSTED,
-                'Too many pending operations',
-                true,
-              ),
             ),
           );
           return;

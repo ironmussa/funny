@@ -105,8 +105,6 @@ const STATE_MAP: ProviderStates = {
 
 const instaboxConfigSchema = z
   .object({
-    /** Override for tests or a self-hosted InstaBox API. */
-    apiBaseUrl: z.string().url().optional(),
     /**
      * Idle pause in seconds. Absent: the plan's default (30 minutes). Paid
      * plans take 300-1800, or 0 (off) where the plan allows always-on.
@@ -214,6 +212,11 @@ function readySnapshotId(body: any, name: string): ResultAsync<string | null, Sa
 }
 
 export interface InstaboxProviderOptions {
+  /**
+   * The API's address. Never part of a connection's config: the user writes that,
+   * and the server would send requests wherever it says.
+   */
+  baseUrl?: string;
   fetch?: Fetch;
   /** Injected wait for deterministic tests. */
   sleep?: (ms: number) => PromiseLike<void>;
@@ -236,7 +239,7 @@ export function createInstaboxProvider(
   const newKey = options.newKey ?? (() => randomUUID());
   const { call, requestTimeoutMs } = createJsonApi({
     label: 'InstaBox',
-    baseUrl: config.apiBaseUrl ?? DEFAULT_BASE_URL,
+    baseUrl: options.baseUrl ?? DEFAULT_BASE_URL,
     authHeaders: { 'X-API-Key': apiKey },
     fetch: options.fetch,
     requestTimeoutMs: options.requestTimeoutMs,

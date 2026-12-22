@@ -2,6 +2,7 @@ import type { AgentProvider } from '@funny/shared';
 import { Plus, AlertCircle, ChevronUp } from 'lucide-react';
 import { useTranslation } from 'react-i18next';
 
+import { ConfirmDialog } from '@/components/ConfirmDialog';
 import { AddMcpServerForm } from '@/components/mcp-server-settings/AddMcpServerForm';
 import {
   InstalledServerCard,
@@ -95,10 +96,11 @@ export function McpServerSettings() {
     handleToggle,
     handleInstallRecommended,
     handleAddCustom,
-    handleAuthenticate,
+    oauth,
     handleSetToken,
   } = useMcpServerSettings();
 
+  const signIn = oauth.pendingSignIn?.confirm;
   const installedNames = new Set(servers.map((s) => s.name));
 
   if (!projectPath) {
@@ -187,7 +189,7 @@ export function McpServerSettings() {
                 removing={removingName === server.name}
                 onToggle={(disabled) => handleToggle(server.name, disabled)}
                 toggling={togglingName === server.name}
-                onAuthenticate={() => handleAuthenticate(server)}
+                onAuthenticate={() => oauth.authenticate(server)}
                 authenticating={authenticatingName === server.name}
                 onSetToken={(token) => handleSetToken(server, token)}
                 settingToken={settingTokenName === server.name}
@@ -221,6 +223,21 @@ export function McpServerSettings() {
         name={confirmRemoveName}
         onCancel={() => setConfirmRemoveName(null)}
         onConfirm={confirmRemove}
+      />
+
+      <ConfirmDialog
+        open={signIn !== undefined}
+        title={t('mcp.signInElsewhere')}
+        description={t('mcp.signInElsewhereDescription', {
+          server: signIn?.serverHost,
+          hosts: signIn?.signInHosts.join(', '),
+          interpolation: { escapeValue: false },
+        })}
+        variant="default"
+        cancelLabel={t('mcp.cancel')}
+        confirmLabel={t('mcp.continueSignIn')}
+        onCancel={oauth.cancelSignIn}
+        onConfirm={oauth.confirmSignIn}
       />
     </div>
   );

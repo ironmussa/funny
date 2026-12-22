@@ -1,9 +1,5 @@
-import { mkdirSync } from 'node:fs';
-
 import type { AgentProvider } from '@funny/shared';
-import { errorMessage } from '@funny/shared/errors';
 
-import { log } from '../../lib/logger.js';
 import { getServices } from '../service-registry.js';
 
 /** Environment variables to add to an agent subprocess. */
@@ -57,30 +53,6 @@ async function loadGitIdentityEnv(userId: string): Promise<EnvVars> {
 }
 
 /**
- * Per-user temp assets dir — a browser-previewable scratch space OUTSIDE the
- * project tree for dev assets the agent generates (screenshots, renders,
- * clips). Authorized for media serving by resolveProjectScope (routes/files.ts)
- * and announced to the agent in the system prefix. Created 0700 because the OS
- * tmpdir parent is world-writable; reads stay gated by the realpath/scope
- * re-check.
- */
-function prepareAssetsDirEnv(threadId: string, userId: string, assetsDir?: string): EnvVars {
-  if (!assetsDir) return {};
-  try {
-    mkdirSync(assetsDir, { recursive: true, mode: 0o700 });
-    return { FUNNY_ASSETS_DIR: assetsDir };
-  } catch (assetsErr) {
-    log.warn('Failed to prepare per-user assets dir', {
-      namespace: 'media',
-      threadId,
-      userId,
-      error: errorMessage(assetsErr),
-    });
-    return {};
-  }
-}
-
-/**
  * Resolve per-user API keys, git identity and the assets dir for agent
  * subprocesses. Returns undefined when nothing applies (no user, or no
  * configured values) so the orchestrator keeps the inherited environment.
@@ -104,8 +76,9 @@ export async function buildAgentEnv(input: {
     ...(await loadProviderKeyEnv(userId, provider)),
     ...llmProxyEnv(provider),
     ...(await loadGitIdentityEnv(userId)),
-    ...prepareAssetsDirEnv(threadId, userId, assetsDir),
     ...(await loadBrowserOpenEnv(userId, threadId)),
   };
+  // Created and checked by `usableAssetsDir`.
+  if (assetsDir) env.FUNNY_ASSETS_DIR = assetsDir;
   return Object.keys(env).length > 0 ? env : undefined;
 }

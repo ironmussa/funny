@@ -1,5 +1,14 @@
 import { afterEach, beforeEach, describe, expect, test, vi, mock } from 'bun:test';
-import { existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import {
+  chmodSync,
+  existsSync,
+  mkdtempSync,
+  readdirSync,
+  readFileSync,
+  rmSync,
+  statSync,
+  writeFileSync,
+} from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 
@@ -157,6 +166,32 @@ describe('funny_run_checks', () => {
       progressPath: progressPathOf(result),
     });
   });
+
+  test.skipIf(process.platform === 'win32')(
+    'the plan is not written where another user could replace it',
+    async () => {
+      testScript('      Tests  1 passed (1)');
+      const result = await run({ kind: 'test', background: true });
+      const [{ command }] = spawnJob.mock.calls[0];
+      const spec = /'([^']+\.plan\.json)'/.exec(command)![1];
+      expect(spec.startsWith(assets.dir)).toBe(false);
+      expect(statSync(spec).mode & 0o777).toBe(0o600);
+      expect(result.isError).toBeUndefined();
+    },
+  );
+
+  test.skipIf(process.platform === 'win32')(
+    'a folder every user can write to is refused, and no check starts',
+    async () => {
+      testScript('      Tests  1 passed (1)');
+      chmodSync(assets.dir, 0o777);
+      const result = await run({ kind: 'test', background: true });
+      expect(result.isError).toBe(true);
+      expect(textOf(result)).toContain('every user of this computer can write to it');
+      expect(spawnJob).not.toHaveBeenCalled();
+      expect(readdirSync(assets.dir)).toEqual([]);
+    },
+  );
 
   test('the cwd comes from the thread, never from the arguments', async () => {
     testScript('      Tests  1 passed (1)');

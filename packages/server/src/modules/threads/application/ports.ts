@@ -3,6 +3,8 @@
  * nothing more.
  *
  * Ownership:
+ *  - ProjectAccessPort: whether the actor may start work in the target project
+ *    (`steer`, the server's project access decision).
  *  - RunnerResolutionPort: the requesting user's runner selection for a new
  *    thread (runner-manager / runner-resolver). It must never return another
  *    user's runner.
@@ -99,7 +101,16 @@ export interface ThreadRoutingCachePort {
   remember(threadId: ThreadId, userId: UserId, runnerId: RunnerId): void;
 }
 
+/** Why the actor may not start work in a project (null: they may). */
+export type ProjectRefusal = { readonly status: 403 | 404; readonly message: string };
+
+export interface ProjectAccessPort {
+  /** Decide on the actor's current role on the project; 404 without one. */
+  refusalToStart(actor: ActorContext, projectId: string): Promise<ProjectRefusal | null>;
+}
+
 export interface CreateThreadPorts {
+  readonly projects: ProjectAccessPort;
   readonly runners: RunnerResolutionPort;
   readonly remote: RemoteThreadCreationPort;
   readonly registry: ThreadRegistryPort;

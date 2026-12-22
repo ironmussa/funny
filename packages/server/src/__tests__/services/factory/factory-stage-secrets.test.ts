@@ -4,10 +4,12 @@
  */
 import { beforeEach, describe, expect, test } from 'bun:test';
 
+import { eq } from 'drizzle-orm';
+
 import { createProjectSecretsService } from '../../../services/project-secrets.js';
 import { createTestDb, seedProject } from '../../helpers/test-db.js';
 
-let currentAllowList: readonly string[] | null = null;
+let testDb: ReturnType<typeof createTestDb>;
 let idCounter = 0;
 
 function makeService() {
@@ -20,15 +22,31 @@ function makeService() {
       isEncryptedWithActiveKey: () => true,
     },
     sandboxThreadOfRunner: async () => null,
-    secretAllowListForThread: async () => currentAllowList,
   });
+}
+
+/** What the thread's stage allows it now, as stored. */
+function stageAllows(stored: string | null) {
+  testDb.db
+    .update(testDb.schema.threads)
+    .set({ stageEnvironment: stored })
+    .where(eq(testDb.schema.threads.id, 't1'))
+    .run();
+}
+
+async function delivered(): Promise<string[]> {
+  const secrets = await makeService().resolveThreadSecrets({
+    threadId: 't1',
+    runnerId: 'r1',
+    runnerOwnerId: 'alice',
+  });
+  return secrets._unsafeUnwrap().map((secret) => secret.name);
 }
 
 describe('resolveThreadSecrets with stage secret allow-list', () => {
   beforeEach(async () => {
-    currentAllowList = null;
     idCounter = 0;
-    const testDb = createTestDb();
+    testDb = createTestDb();
     const { setConnection } = await import('../../../db/index.js');
     setConnection({
       db: testDb.db,
@@ -77,35 +95,21 @@ describe('resolveThreadSecrets with stage secret allow-list', () => {
     )._unsafeUnwrap();
   });
 
-  test('delivers all secrets when allow-list is null, only listed secrets when set, none when empty, and updates for a later step on the same thread', async () => {
-    const svc = makeService();
+  test('delivers what the stage stored on the thread allows, as it is at each start', async () => {
+    expect(await delivered()).toEqual(['NPM_TOKEN', 'STRIPE_KEY']);
+    stageAllows('{"secrets":["NPM_TOKEN"]}');
+    expect(await delivered()).toEqual(['NPM_TOKEN']);
+    stageAllows('{"secrets":[]}');
+    expect(await delivered()).toEqual([]);
+    // A later step on the same thread, with another list, then one without.
+    stageAllows('{"secrets":["STRIPE_KEY"]}');
+    expect(await delivered()).toEqual(['STRIPE_KEY']);
+    stageAllows('{}');
+    expect(await delivered()).toEqual(['NPM_TOKEN', 'STRIPE_KEY']);
+  });
 
-    // Omitted (null): all secrets delivered as before.
-    currentAllowList = null;
-    const all = (
-      await svc.resolveThreadSecrets({ threadId: 't1', runnerId: 'r1', runnerOwnerId: 'alice' })
-    )._unsafeUnwrap();
-    expect(all.map((s) => s.name)).toEqual(['NPM_TOKEN', 'STRIPE_KEY']);
-
-    // Allow-list with one secret.
-    currentAllowList = ['NPM_TOKEN'];
-    const filtered = (
-      await svc.resolveThreadSecrets({ threadId: 't1', runnerId: 'r1', runnerOwnerId: 'alice' })
-    )._unsafeUnwrap();
-    expect(filtered.map((s) => s.name)).toEqual(['NPM_TOKEN']);
-
-    // Empty allow-list: delivers none.
-    currentAllowList = [];
-    const none = (
-      await svc.resolveThreadSecrets({ threadId: 't1', runnerId: 'r1', runnerOwnerId: 'alice' })
-    )._unsafeUnwrap();
-    expect(none).toEqual([]);
-
-    // Later fix step on the same thread with a different list.
-    currentAllowList = ['STRIPE_KEY'];
-    const fixStep = (
-      await svc.resolveThreadSecrets({ threadId: 't1', runnerId: 'r1', runnerOwnerId: 'alice' })
-    )._unsafeUnwrap();
-    expect(fixStep.map((s) => s.name)).toEqual(['STRIPE_KEY']);
+  test('a stored environment that cannot be read delivers nothing', async () => {
+    stageAllows('{"secrets":');
+    expect(await delivered()).toEqual([]);
   });
 });

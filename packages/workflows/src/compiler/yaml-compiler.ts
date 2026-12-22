@@ -460,17 +460,23 @@ function githubOutput(yamlNode: ParsedNode, kind: string, result: ActionResult):
   return { output: result.output ?? '', json: result.metadata };
 }
 
+function waitCiSettings(step: NonNullable<ParsedNode['wait_ci']>, scope: TemplateScope) {
+  const opts = interpolateObject(step, scope);
+  return {
+    timeoutMs: opts.timeout_ms,
+    intervalMs: opts.interval_ms,
+    requiredChecks: opts.required_checks,
+  };
+}
+
 function waitCi(
   yamlNode: ParsedNode,
   ctx: YamlPipelineContext,
   scope: TemplateScope,
   parsed: ParsedWorkflow,
 ) {
-  const opts = interpolateObject(yamlNode.wait_ci!, scope);
   return ctx.provider.waitCi({
-    timeoutMs: opts.timeout_ms,
-    intervalMs: opts.interval_ms,
-    requiredChecks: opts.required_checks,
+    ...waitCiSettings(yamlNode.wait_ci!, scope),
     earlyReview: earlyReviewOpts(parsed, scope),
   });
 }
@@ -491,6 +497,7 @@ function merge(
 ) {
   const opts = interpolateObject(yamlNode.merge!, scope);
   const proofNode = parsed.nodes.find((n) => n.regression_proof !== undefined);
+  const waitCiStep = parsed.nodes.filter((n) => n.wait_ci !== undefined).at(-1)?.wait_ci;
   return ctx.provider.merge({
     method: opts.method,
     deleteBranch: opts.delete_branch,
@@ -499,6 +506,7 @@ function merge(
     requireRegressionProof: opts.require_regression_proof ?? true,
     requireReview: opts.require_review ?? true,
     regenerate: opts.regenerate,
+    waitCi: waitCiStep ? waitCiSettings(waitCiStep, scope) : undefined,
     regressionProof: proofNode
       ? regressionProofOpts(interpolateProofStep(proofNode.regression_proof!, scope))
       : undefined,

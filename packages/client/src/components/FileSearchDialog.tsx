@@ -6,6 +6,7 @@ import { useTranslation } from 'react-i18next';
 
 import { Dialog, DialogOverlay, DialogPortal, DialogTitle } from '@/components/ui/dialog';
 import { HighlightText } from '@/components/ui/highlight-text';
+import { Input } from '@/components/ui/input';
 import { SearchEmptyRow as EmptyRow, SearchLoadingRow } from '@/components/ui/search-placeholder';
 import { useProjects } from '@/data/projects/hooks';
 import { useRankedFileSearch } from '@/hooks/use-ranked-file-search';
@@ -173,14 +174,15 @@ function FileSearchDialogContent({ open, onOpenChange }: FileSearchDialogProps) 
 
           <div className="flex h-12 items-center border-b px-3">
             <Search className="mr-2 size-5 shrink-0 opacity-50" />
-            <input
+            <Input
               ref={inputRef}
+              variant="bare"
               data-testid="file-search-input"
               placeholder={t('fileSearch.placeholder', 'Search files by name...')}
               value={query}
               onChange={(e) => setQuery(e.target.value)}
               onKeyDown={handleKeyDown}
-              className="placeholder:text-muted-foreground flex h-11 w-full rounded-md bg-transparent py-3 text-sm outline-hidden disabled:cursor-not-allowed disabled:opacity-50"
+              className="h-11"
               autoComplete="off"
               autoCorrect="off"
               spellCheck={false}

@@ -17,6 +17,7 @@ import {
   SelectTrigger,
   SelectValue,
 } from '@/components/ui/select';
+import { Textarea } from '@/components/ui/textarea';
 
 // ── MCP Servers Section ────────────────────────────────────
 
@@ -258,13 +259,14 @@ function McpServerForm({
           Environment Variables{' '}
           <span className="text-muted-foreground">(KEY=VALUE, one per line)</span>
         </label>
-        <textarea
+        <Textarea
           id="agent-template-mcp-env"
           value={envStr}
           onChange={(e) => setEnvStr(e.target.value)}
           placeholder="API_KEY=sk-..."
           rows={2}
-          className="bg-background w-full rounded-md border px-2 py-1 text-xs"
+          size="xs"
+          mono
           data-testid="agent-template-mcp-env"
         />
       </div>

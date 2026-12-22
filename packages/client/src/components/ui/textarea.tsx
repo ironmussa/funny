@@ -24,7 +24,7 @@ const textareaVariants = cva(
       // A field filling an editor pane, with no frame of its own.
       variant: {
         default: '',
-        bare: 'rounded-none border-0 focus-visible:ring-0',
+        bare: 'rounded-none border-0 bg-transparent focus-visible:ring-0',
       },
       // Text size only, keeping the size's height and padding.
       textSize: {

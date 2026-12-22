@@ -22,6 +22,7 @@ import {
 } from '@/components/ui/dialog';
 import { Input } from '@/components/ui/input';
 import { Spinner } from '@/components/ui/spinner';
+import { Textarea } from '@/components/ui/textarea';
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip';
 import type { ProjectGitStatus } from '@/data/git-status/keys';
 import type { CommitAction } from '@/hooks/use-commit-workflow';
@@ -191,8 +192,10 @@ function CommitMessageFields({
         disabled={disabled}
       />
       <div className="border-input bg-background focus-within:border-ring focus-within:ring-ring/50 rounded-md border focus-within:ring-1">
-        <textarea
-          className="placeholder:text-muted-foreground w-full resize-none bg-transparent px-2 py-1.5 text-xs focus-visible:outline-hidden"
+        <Textarea
+          variant="bare"
+          size="xs"
+          className="resize-none"
           rows={7}
           aria-label={t('review.commitBody', 'Commit body')}
           data-testid="review-commit-body"

@@ -20,6 +20,7 @@ import {
   SelectValue,
 } from '@/components/ui/select';
 import { Spinner } from '@/components/ui/spinner';
+import { Textarea } from '@/components/ui/textarea';
 
 interface CreatePRDialogProps {
   prDialog: { title: string; body: string } | null;
@@ -71,8 +72,9 @@ export function CreatePRDialog({
               setPrDialog((prev) => (prev ? { ...prev, title: e.target.value } : prev))
             }
           />
-          <textarea
-            className="border-input bg-background placeholder:text-muted-foreground focus-visible:ring-ring/50 w-full resize-none rounded-md border px-2 py-1.5 text-xs focus-visible:ring-1 focus-visible:outline-hidden"
+          <Textarea
+            size="xs"
+            className="resize-none"
             rows={4}
             placeholder={t('review.commitBody', 'Description (optional)')}
             data-testid="review-pr-body"

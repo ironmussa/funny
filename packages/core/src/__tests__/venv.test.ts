@@ -68,6 +68,22 @@ describe('resolvePyVenv', () => {
     expect(resolvePyVenv(TMP, {})?.venvPath).toBe(own);
   });
 
+  test('a tracked venv in other letters, or one git cannot tell about, is not activated', () => {
+    const git = (...args: string[]) => executeSync('git', args, { cwd: TMP });
+    git('init', '-q');
+    // As a file system that ignores case shows a branch's `.VENV`.
+    const tracked = makeVenv(TMP, '.VENV');
+    git('add', '-f', '.VENV');
+    rmSync(tracked, { recursive: true });
+    makeVenv(TMP, '.venv');
+    expect(resolvePyVenv(TMP, {})).toBeNull();
+
+    git('rm', '-q', '-r', '--cached', '.VENV');
+    expect(resolvePyVenv(TMP, {})).not.toBeNull();
+    writeFileSync(resolve(TMP, '.git', 'index'), 'damaged');
+    expect(resolvePyVenv(TMP, {})).toBeNull();
+  });
+
   test('detects venv (without dot) as fallback', () => {
     const venvPath = makeVenv(TMP, 'venv');
     const result = resolvePyVenv(TMP, {});

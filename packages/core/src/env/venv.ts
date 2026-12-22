@@ -15,7 +15,7 @@
  */
 
 import { existsSync, statSync } from 'fs';
-import { basename, delimiter, resolve } from 'path';
+import { basename, delimiter, dirname, resolve } from 'path';
 
 import { executeSync } from '../git/process.js';
 
@@ -74,14 +74,22 @@ function tryVenv(
  * terminal opens on that branch (a cloned repository, a fork's pull request).
  */
 function isTrackedByGit(cwd: string, name: string): boolean {
+  // A file system that ignores case shows a tracked `.VENV` as `.venv`.
+  const args = ['ls-files', '--cached', '--', `:(icase,literal)${name}`];
   try {
-    const listed = executeSync('git', ['ls-files', '--cached', '--', `:(literal)${name}`], {
-      cwd,
-      reject: false,
-    });
-    return listed.exitCode === 0 && listed.stdout.trim() !== '';
+    const listed = executeSync('git', args, { cwd, reject: false });
+    if (listed.exitCode === 0) return listed.stdout.trim() !== '';
   } catch {
-    return false; // no git: nothing here came from a branch funny checked out
+    // Git did not run: below.
+  }
+  // Unknown (another owner's folder, a damaged index): not trusted in a repository.
+  return isInRepository(cwd);
+}
+
+function isInRepository(cwd: string): boolean {
+  for (let dir = resolve(cwd); ; dir = dirname(dir)) {
+    if (existsSync(resolve(dir, '.git'))) return true;
+    if (dirname(dir) === dir) return false;
   }
 }
 

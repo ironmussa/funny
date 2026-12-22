@@ -7,7 +7,7 @@ import {
   sqlThreadSandboxStore,
   type ThreadSandboxRow,
 } from '../../../services/thread-sandboxes/thread-sandbox-store.js';
-import { createTestDb, seedProject, seedThread } from '../../helpers/test-db.js';
+import { createTestDb, seedProject, seedThread, seedUser } from '../../helpers/test-db.js';
 
 describe('resolvePublicServerUrl', () => {
   test('prefers FUNNY_PUBLIC_URL, then the Railway public domain', () => {
@@ -33,8 +33,9 @@ describe('resolvePublicServerUrl', () => {
 });
 
 describe('sqlThreadSandboxStore', () => {
+  let testDb: ReturnType<typeof createTestDb>;
   beforeEach(async () => {
-    const testDb = createTestDb();
+    testDb = createTestDb();
     const { setConnection } = await import('../../../db/index.js');
     setConnection({
       db: testDb.db,
@@ -116,6 +117,7 @@ describe('sqlThreadSandboxStore', () => {
     const { mintLlmProxyToken, resolveLlmProxyToken } =
       await import('../../../services/llm-proxy/llm-proxy-tokens.js');
     const llm = mintLlmProxyToken();
+    seedUser(testDb.db, 'alice');
     expectOk(await sqlThreadSandboxStore.put(row({ state: 'running', llmTokenHash: llm.hash })));
     expect(expectOk(await resolveLlmProxyToken(llm.token))).toEqual({
       userId: 'alice',
@@ -131,6 +133,20 @@ describe('sqlThreadSandboxStore', () => {
     expectOk(await sqlThreadSandboxStore.transition('t-1', 'RESUME'));
     expectOk(await sqlThreadSandboxStore.transition('t-1', 'READY'));
     expectOk(await sqlThreadSandboxStore.remove('t-1'));
+    expect(expectOk(await resolveLlmProxyToken(llm.token))).toBeNull();
+  });
+
+  test('the token of a banned or removed account is refused while its sandbox runs', async () => {
+    const { mintLlmProxyToken, resolveLlmProxyToken } =
+      await import('../../../services/llm-proxy/llm-proxy-tokens.js');
+    const llm = mintLlmProxyToken();
+    seedUser(testDb.db, 'alice');
+    expectOk(await sqlThreadSandboxStore.put(row({ state: 'running', llmTokenHash: llm.hash })));
+    expect(expectOk(await resolveLlmProxyToken(llm.token))).not.toBeNull();
+
+    testDb.sqlite.run(`UPDATE "user" SET banned = 1 WHERE id = 'alice'`);
+    expect(expectOk(await resolveLlmProxyToken(llm.token))).toBeNull();
+    testDb.sqlite.run(`DELETE FROM "user" WHERE id = 'alice'`);
     expect(expectOk(await resolveLlmProxyToken(llm.token))).toBeNull();
   });
 });

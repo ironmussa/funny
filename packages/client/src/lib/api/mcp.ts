@@ -10,6 +10,12 @@ function withProjectQuery(projectPath: string, provider: string, projectId?: str
   return qs.toString();
 }
 
+/** A started MCP sign-in. `confirm` is set when it leaves the MCP server's own host. */
+export interface McpOAuthStart {
+  authUrl: string;
+  confirm?: { serverHost: string; signInHosts: string[] };
+}
+
 export const mcpApi = {
   listMcpServers: (projectPath: string, provider = 'claude', projectId?: string) =>
     request<{ servers: McpServer[] }>(
@@ -40,7 +46,7 @@ export const mcpApi = {
     provider = 'claude',
     projectId?: string,
   ) =>
-    request<{ authUrl: string }>('/mcp/oauth/start', {
+    request<McpOAuthStart>('/mcp/oauth/start', {
       method: 'POST',
       body: JSON.stringify({ serverName, projectPath, projectId, provider }),
     }),

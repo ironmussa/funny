@@ -297,9 +297,16 @@ function DeviceScreen({
       >
         {stream.video ? (
           <DeviceVideo serial={serial} size={stream.video} surfaceProps={touch.surfaceProps} />
+        ) : !frame ? (
+          // No picture yet (or the device stopped answering): never an <img>
+          // without a source, which the browser draws as a broken image.
+          <LoadingState
+            label={t('devicePanel.waitingForScreen', 'Waiting for the screen…')}
+            testId="device-screen-waiting"
+          />
         ) : (
           <img
-            src={frame?.src}
+            src={frame.src}
             alt={`Android device ${serial}`}
             draggable={false}
             {...touch.surfaceProps}
@@ -623,24 +630,10 @@ function DeviceToolbar({
   );
 }
 
-/**
- * The Device workbench panel: live interactive Android emulator / physical
- * device screen (tap, swipe, keyboard, hardware buttons), AVD start/stop, and
- * collapsible `adb logcat` viewer.
- */
-export function DevicePane() {
-  const { t } = useTranslation();
-  const { status, loading, loadError, selectedSerial, setSelectedSerial, refresh } =
-    useDeviceStatus();
-  const [live, setLive] = useState(true);
-  const [frameNonce, setFrameNonce] = useState(0);
-  const [showLogs, setShowLogs] = useState(false);
+/** Starts an AVD with the device's start options; it shows as starting for a few seconds. */
+function useStartAvd(refresh: () => Promise<void>) {
   const [startingAvd, setStartingAvd] = useState<string | null>(null);
-
-  const bumpFrame = useCallback(() => setFrameNonce((n) => n + 1), []);
-
   const startOptions = useEmulatorStartOptions();
-
   const handleStartAvd = async (avd: string, oneOff?: EmulatorStartOptions) => {
     setStartingAvd(avd);
     const res = await deviceApi.start(avd, { ...startOptions, ...oneOff });
@@ -655,17 +648,67 @@ export function DevicePane() {
       setStartingAvd(null);
     }, 4_000);
   };
+  return { startingAvd, handleStartAvd };
+}
 
+/**
+ * The emulator told to stop: it stays in `adb devices` for a few seconds while
+ * it shuts down, and the panel stops showing it at once instead of its dying
+ * screen. Once adb no longer lists it, it is forgotten (a restarted AVD may
+ * reuse the serial).
+ */
+function useStopDevice(
+  status: DeviceStatusDTO | null,
+  selectedSerial: string | null,
+  refresh: () => Promise<void>,
+) {
+  const [stoppingSerial, setStoppingSerial] = useState<string | null>(null);
+  if (
+    stoppingSerial &&
+    status &&
+    !onlineDevicesOf(status, null).some((d) => d.serial === stoppingSerial)
+  ) {
+    setStoppingSerial(null);
+  }
   const handleStop = async () => {
     if (!selectedSerial) return;
-    const res = await deviceApi.stop(selectedSerial);
+    const serial = selectedSerial;
+    setStoppingSerial(serial);
+    const res = await deviceApi.stop(serial);
     if (res.isErr()) {
+      setStoppingSerial(null);
       toast.error(res.error.message);
       return;
     }
-    toast.success(`Stopped ${selectedSerial}`);
+    toast.success(`Stopped ${serial}`);
     void refresh();
   };
+  return { stoppingSerial, handleStop };
+}
+
+/** The devices adb reports online, without the one being stopped. */
+function onlineDevicesOf(status: DeviceStatusDTO, stoppingSerial: string | null) {
+  return status.devices.filter((d) => d.state === 'device' && d.serial !== stoppingSerial);
+}
+
+/**
+ * The Device workbench panel: live interactive Android emulator / physical
+ * device screen (tap, swipe, keyboard, hardware buttons), AVD start/stop, and
+ * collapsible `adb logcat` viewer.
+ */
+export function DevicePane() {
+  const { t } = useTranslation();
+  const { status, loading, loadError, selectedSerial, setSelectedSerial, refresh } =
+    useDeviceStatus();
+  const [live, setLive] = useState(true);
+  const [frameNonce, setFrameNonce] = useState(0);
+  const [showLogs, setShowLogs] = useState(false);
+
+  const bumpFrame = useCallback(() => setFrameNonce((n) => n + 1), []);
+
+  const { startingAvd, handleStartAvd } = useStartAvd(refresh);
+
+  const { stoppingSerial, handleStop } = useStopDevice(status, selectedSerial, refresh);
 
   if (loading) {
     return <LoadingState label={t('devicePanel.loading', 'Checking Android devices…')} />;
@@ -708,7 +751,7 @@ export function DevicePane() {
     );
   }
 
-  const onlineDevices = status.devices.filter((d) => d.state === 'device');
+  const onlineDevices = onlineDevicesOf(status, stoppingSerial);
   const activeDevice = onlineDevices.find((d) => d.serial === selectedSerial) ?? null;
 
   return (

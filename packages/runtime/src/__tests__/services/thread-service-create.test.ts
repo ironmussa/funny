@@ -165,6 +165,7 @@ import { wsBroker } from '../../services/ws-broker.js';
 
 const baseProject = {
   id: 'p-1',
+  userId: 'u-1',
   name: 'My App',
   path: '/projects/my-app',
   defaultProvider: 'claude',
@@ -1556,6 +1557,30 @@ describe('createAndStartThread', () => {
       expect(result.error.statusCode).toBe(400);
       expect(result.error.message).toContain('launcher URL');
     }
+  });
+
+  test('a member who does not own the project launches without their GitHub token', async () => {
+    mocks.projects.getProject.mockResolvedValue({
+      ...baseProject,
+      userId: 'someone-else',
+      launcherUrl: 'http://launcher:8080',
+    });
+    mocks.launchContainer.mockResolvedValue(
+      ok({ containerUrl: 'http://container:3000', containerName: 'funny-t-fixed' }),
+    );
+    mocks.safeFetchUserUrl.mockResolvedValue({ ok: true, text: async () => '' });
+
+    const result = await createAndStartThread({
+      projectId: 'p-1',
+      userId: 'u-1',
+      mode: 'local',
+      runtime: 'remote',
+      prompt: 'Remote run',
+    });
+
+    expect(result.isOk()).toBe(true);
+    await new Promise((r) => setTimeout(r, 0));
+    expect(mocks.launchContainer.mock.calls.at(-1)?.[0].githubToken).toBeUndefined();
   });
 
   test('launches remote container and forwards prompt in background', async () => {

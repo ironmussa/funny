@@ -1667,6 +1667,19 @@ export const projectMembers = pgTable(
   (t) => [primaryKey({ columns: [t.projectId, t.userId] })],
 );
 
+/** Where a user without a `project_members` row works on a project. See schema.sqlite.ts. */
+export const projectLocalPaths = pgTable(
+  'project_local_paths',
+  {
+    projectId: text('project_id')
+      .notNull()
+      .references(() => projects.id, { onDelete: 'cascade' }),
+    userId: text('user_id').notNull(),
+    localPath: text('local_path').notNull(),
+  },
+  (t) => [primaryKey({ columns: [t.projectId, t.userId] })],
+);
+
 /**
  * Unified resource-access grants (unified-rbac-grants). See schema.sqlite.ts for
  * the full contract. Mirror definition.

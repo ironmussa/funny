@@ -3574,7 +3574,46 @@ const migrations: Migration[] = [
       await ctx().addColumn('threads', 'agent_template_copy', 'TEXT');
     },
   },
+  {
+    // A local path set by an organization member used to store a `viewer`
+    // membership, which outlived the organization's access.
+    name: '196_project_local_paths',
+    async up() {
+      await ctx().exec(sql`
+        CREATE TABLE IF NOT EXISTS project_local_paths (
+          project_id TEXT NOT NULL REFERENCES projects(id) ON DELETE CASCADE,
+          user_id TEXT NOT NULL,
+          local_path TEXT NOT NULL,
+          PRIMARY KEY (project_id, user_id)
+        )
+      `);
+      await moveInheritedLocalPaths((q) => ctx().exec(q));
+    },
+  },
 ];
+
+/**
+ * Turn the memberships a local path created into plain paths. They are the
+ * `viewer` rows with a path and no project grant: every member added by a
+ * person has a grant (dual write, and `backfillResourceGrants` before it).
+ * Whoever still reaches the project through an organization keeps that access.
+ */
+export async function moveInheritedLocalPaths<ExecResult>(
+  exec: (q: ReturnType<typeof sql>) => Promise<ExecResult>,
+): Promise<void> {
+  const inherited = sql`
+    role = 'viewer' AND local_path IS NOT NULL AND NOT EXISTS (
+      SELECT 1 FROM resource_grants rg
+      WHERE rg.subject_id = project_members.user_id
+        AND rg.resource_type = 'project'
+        AND rg.resource_id = project_members.project_id
+    )`;
+  await exec(sql`
+    INSERT INTO project_local_paths (project_id, user_id, local_path)
+    SELECT project_id, user_id, local_path FROM project_members WHERE ${inherited}
+  `);
+  await exec(sql`DELETE FROM project_members WHERE ${inherited}`);
+}
 
 /**
  * Let a `factory_pr_comments` row belong to a lane: `run_id` becomes nullable,

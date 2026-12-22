@@ -27,10 +27,15 @@ const ASSIGNABLE_PROJECT_ROLES = new Set(['viewer', 'member', 'admin']);
 
 /**
  * Fields that steer the OWNER's agents on the OWNER's runner (working directory,
- * system prompt, default permission mode). A project admin can manage shared
+ * system prompt, default permission mode, the host its containers run on). A project admin can manage shared
  * settings but must not be able to redirect or loosen the owner's agents.
  */
-const OWNER_ONLY_PROJECT_FIELDS = ['path', 'systemPrompt', 'defaultPermissionMode'] as const;
+const OWNER_ONLY_PROJECT_FIELDS = [
+  'path',
+  'systemPrompt',
+  'defaultPermissionMode',
+  'launcherUrl',
+] as const;
 
 const ok200 = () => ok({ ok: true as const });
 

@@ -8,6 +8,7 @@ import { mkdtempSync, rmSync } from 'fs';
 import { tmpdir } from 'os';
 import { join } from 'path';
 
+import { cloneAuthEnv } from '../git/clone.js';
 import { gitRemote } from '../git/index.js';
 import { executeSync } from '../git/process.js';
 
@@ -47,6 +48,16 @@ describe('gitRemote credentials', () => {
       'Authorization: Basic',
     );
     expect(await config(dir, 'http.extraHeader', 'ghp_test')).toBeNull();
+  });
+
+  test('a www.github.com remote is asked at the origin that gets the token', async () => {
+    const dir = repoWithCredentialHelper();
+    const url = 'https://www.github.com/acme/app.git';
+    executeSync('git', ['remote', 'add', 'origin', url], { cwd: dir });
+    const asked = await gitRemote(['remote', 'get-url', 'origin'], dir, { githubToken: 'ghp_x' });
+    expect(asked._unsafeUnwrap()).toBe('https://github.com/acme/app.git');
+    expect(cloneAuthEnv(url, 'ghp_x').GIT_CONFIG_VALUE_0).toContain('Basic');
+    expect(cloneAuthEnv('https://www.github.com.evil/a', 'ghp_x').GIT_CONFIG_COUNT).toBeUndefined();
   });
 
   test('another host never gets the token, even when it asks for credentials', async () => {

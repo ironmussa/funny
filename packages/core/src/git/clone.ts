@@ -10,7 +10,7 @@ import { dirname } from 'path';
 import { internal, processError, type DomainError } from '@funny/shared/errors';
 import { ResultAsync } from 'neverthrow';
 
-import { GITHUB_HTTPS, githubAuthEnv } from './github-auth-env.js';
+import { GITHUB_HTTPS, GITHUB_WWW_HTTPS, githubAuthEnv } from './github-auth-env.js';
 import { gitNetwork, ProcessExecutionError, type EnvOverrides } from './process.js';
 
 /**
@@ -39,7 +39,8 @@ export interface CloneOptions {
  * credential fails instead of hanging.
  */
 export function cloneAuthEnv(url: string, token: string | null | undefined): EnvOverrides {
-  return githubAuthEnv(url.startsWith(GITHUB_HTTPS) ? token : null);
+  const isGithub = url.startsWith(GITHUB_HTTPS) || url.startsWith(GITHUB_WWW_HTTPS);
+  return githubAuthEnv(isGithub ? token : null);
 }
 
 /** Splits streamed stderr into lines (git rewrites progress in place with `\r`). */

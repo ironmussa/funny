@@ -19,6 +19,8 @@ const ACTIVE_THREAD_STATUSES = new Set(['pending', 'running', 'waiting']);
 
 export interface IdleCandidate {
   threadId: string;
+  /** The thread's owner, whose sandbox it is. */
+  userId: string;
   threadStatus: string | null;
   /** ISO timestamps; the most recent one counts as the last activity. */
   threadUpdatedAt: string | null;
@@ -31,6 +33,7 @@ function listRunningSandboxes(): ResultAsync<IdleCandidate[], string> {
     db
       .select({
         threadId: threadSandboxes.threadId,
+        userId: threadSandboxes.userId,
         threadStatus: threads.status,
         threadUpdatedAt: threads.updatedAt,
         sandboxUpdatedAt: threadSandboxes.updatedAt,
@@ -53,6 +56,11 @@ export function isIdle(candidate: IdleCandidate, nowMs: number, idleMs: number):
 
 export function createSandboxIdleSweeper(deps: {
   control: Pick<ThreadSandboxControl, 'stop'>;
+  /**
+   * Copy the thread's work out of the machine before it stops. Best effort: a
+   * stopped machine keeps its disk, and an older runner does not know how.
+   */
+  backup?: (input: { userId: string; threadId: string }) => ResultAsync<void, string>;
   listRunning?: () => ResultAsync<IdleCandidate[], string>;
   idleMs?: number;
   now?: () => number;
@@ -74,6 +82,15 @@ export function createSandboxIdleSweeper(deps: {
       }
       const stopped: string[] = [];
       for (const candidate of running.value.filter((c) => isIdle(c, now(), idleMs))) {
+        const { threadId, userId } = candidate;
+        const copied = await deps.backup?.({ userId, threadId });
+        if (copied?.isErr()) {
+          log.warn('Could not copy the work of an idle sandbox before stopping it', {
+            namespace: 'thread-sandboxes',
+            threadId,
+            error: copied.error,
+          });
+        }
         // Judged idle at the list; the stop claims it only if it still is.
         const idleSince = new Date(now() - idleMs).toISOString();
         const result = await deps.control.stop(candidate.threadId, { idleSince });

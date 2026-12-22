@@ -160,7 +160,7 @@ describe('runner install script', () => {
     );
     expect(command).toContain(SANDBOX_ENV_FILE);
     expect(command).toContain('RUNNER_PROVISION_TOKEN=rprov_Ab-9_x');
-    expect(command).toContain('systemctl restart funny-runner.service');
+    expect(command).toContain('funny-runner-control restart');
     expect(startRunnerCommand({ TEAM_SERVER_URL: 'x"; rm -rf /' }).isErr()).toBe(true);
     expect(startRunnerCommand({ 'bad-key': 'v' }).isErr()).toBe(true);
   });
@@ -204,7 +204,7 @@ describe('starting the runner with its env file', () => {
     expect(content).toContain('RUNNER_PROVISION_TOKEN=rprov_Ab-9_x');
     expect(command).toContain(`'${staged}'`);
     expect(command).toContain(SANDBOX_ENV_FILE);
-    expect(command).toContain('systemctl restart funny-runner.service');
+    expect(command).toContain('funny-runner-control restart');
     expect(Bun.spawnSync(['bash', '-n'], { stdin: Buffer.from(command) }).exitCode).toBe(0);
   });
 });
@@ -251,10 +251,18 @@ describe('runner template manager', () => {
 
   test('a failed build is reported and a later call retries', async () => {
     const provider = freshProvider();
-    const manager = createRunnerTemplateManager(build);
+    const warnings: string[] = [];
+    const manager = createRunnerTemplateManager(build, {
+      log: {
+        info: () => {},
+        warn: (message, fields) => warnings.push(`${message}: ${fields?.error}`),
+      },
+    });
     provider.failNext({ kind: 'unavailable', message: 'boat down' });
     const first = await manager.ensure('conn-1', provider);
     expect(first.isErr() && first.error.kind).toBe('unavailable');
+    // Nobody waits for a background build: the log is where its failure shows.
+    expect(warnings).toEqual(['Runner template is not ready: boat down']);
     expectOk(await manager.ensure('conn-1', provider));
   });
 

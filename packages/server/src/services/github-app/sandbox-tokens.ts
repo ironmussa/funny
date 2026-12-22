@@ -21,19 +21,11 @@ import { relayToUser } from '../browser-events.js';
 import { postSandboxError } from '../thread-sandboxes/sandbox-events.js';
 import { accessCapToken } from './access-cap-token.js';
 import { loadGithubAppConfig, sqlSettingsStore } from './app-config.js';
+import { githubRepoOf } from './repo-url.js';
 import { createGithubAppTokenIssuer, type IssueError, type RepoToken } from './token-issuer.js';
 
 /** Sandbox states whose agents may use GitHub (same as the LLM proxy). */
 const USABLE_STATES = new Set(['connecting', 'bootstrapping', 'running']);
-
-/** `owner/name` of a GitHub https or ssh URL, or null for anything else. */
-export function githubRepoOf(url: string | null | undefined): string | null {
-  if (!url) return null;
-  const match =
-    /^https:\/\/github\.com\/([A-Za-z0-9_.-]+)\/([A-Za-z0-9_.-]+?)(?:\.git)?\/?$/.exec(url) ??
-    /^git@github\.com:([A-Za-z0-9_.-]+)\/([A-Za-z0-9_.-]+?)(?:\.git)?$/.exec(url);
-  return match ? `${match[1]}/${match[2]}`.toLowerCase() : null;
-}
 
 export interface SandboxThreadFacts {
   ownerId: string;

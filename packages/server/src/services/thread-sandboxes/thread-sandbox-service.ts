@@ -49,6 +49,7 @@ import { runnerLinkEnv, type RunnerLink } from './runner-link.js';
 import { providerForConnection } from './sandbox-store-ops.js';
 import {
   createThreadSandboxControl,
+  DEFAULT_POLL_MS,
   DEFAULT_SANDBOX_LIFETIME_MS,
   exitFailure,
   providerCall,
@@ -89,6 +90,7 @@ export interface ThreadSandboxDeps extends ThreadSandboxControlDeps {
     path: string;
     repoUrl: string;
     branch?: string;
+    restoreBackup?: boolean;
   }): ResultAsync<void, string>;
   readyTimeoutMs?: number;
   /** Records the provisioning as a `sandbox.provision` activity (default: the server's). */
@@ -101,7 +103,7 @@ export interface ProvisionInput {
   connectionId: string;
   sizeId?: string;
   /** The project to materialize at its canonical path once the runner is up. */
-  checkout?: { path: string; repoUrl: string; branch?: string };
+  checkout?: { path: string; repoUrl: string; branch?: string; restoreBackup?: boolean };
   /** Aborting it (the thread was deleted) interrupts the preparation. */
   signal?: AbortSignal;
 }
@@ -166,7 +168,7 @@ const endingAccessOnFailure = <A, R>(
 export function createThreadSandboxService(deps: ThreadSandboxDeps) {
   const control = createThreadSandboxControl(deps);
   const ops = sandboxOps(deps);
-  const pollMs = deps.pollMs ?? 2_000;
+  const pollMs = deps.pollMs ?? DEFAULT_POLL_MS;
 
   /** Best effort: if it fails, the provider lifetime cap still bounds the old machine. */
   const releaseMachine = (row: ThreadSandboxRow) =>
@@ -215,6 +217,7 @@ export function createThreadSandboxService(deps: ThreadSandboxDeps) {
           path: checkout.path,
           repoUrl: checkout.repoUrl,
           branch: checkout.branch,
+          restoreBackup: checkout.restoreBackup,
         }).mapErr((message): ProvisionError => ({ kind: 'checkout', message })),
       );
     });
@@ -297,6 +300,7 @@ export function createThreadSandboxService(deps: ThreadSandboxDeps) {
             runnerStartCommand(provider, handle, envFile.value),
           );
           yield* exec(provider, handle, start, 'runner start');
+          if (provider.keepAwake) yield* providerCall(() => provider.keepAwake!(handle));
           // The connect timeout starts here, once the runner is started.
           step('Connecting the runner');
           yield* ops.transition(input.threadId, 'CONNECT');

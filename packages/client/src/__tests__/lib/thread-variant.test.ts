@@ -238,6 +238,8 @@ describe('sandbox threads (thread-sandboxes)', () => {
     expect(sandboxSetupFailed({ ...failed, sessionId: 'sess-1' })).toBe(false);
     expect(sandboxSetupFailed({ ...failed, status: 'completed' })).toBe(false);
     expect(sandboxSetupFailed({ ...failed, runtime: 'local' })).toBe(false);
+    // Its agent ran in a sandbox that was lost: the conversation stays on screen.
+    expect(sandboxSetupFailed({ ...failed, contextRecoveryReason: 'sandbox-lost' })).toBe(false);
     expect(sandboxSetupFailed(null)).toBe(false);
   });
 

@@ -103,7 +103,8 @@ function setup(
   const checkouts: Setup['checkouts'] = [];
   const activities: Setup['activities'] = [];
   // The runner "connects" once the start command ran in the sandbox.
-  const started = () => provider.commands.some((c) => c.command.includes('systemctl restart'));
+  const started = () =>
+    provider.commands.some((c) => c.command.includes('funny-runner-control restart'));
   const service = createThreadSandboxService({
     connections: {
       providerFor: (userId, id) =>
@@ -180,6 +181,21 @@ describe('thread sandbox provisioning', () => {
     expect(store.rows.get('t-1')?.sandboxId).toBe(
       sandbox ? [...provider.sandboxes.keys()][0] : null,
     );
+  });
+
+  test('a provider that suspends idle machines keeps this one awake once its runner is started', async () => {
+    const { provider, service } = setup({ templates: [build.version] });
+    const startedWhenAsked: boolean[] = [];
+    Object.assign(provider, {
+      keepAwake: () => {
+        startedWhenAsked.push(
+          provider.commands.some((c) => c.command.includes('funny-runner-control restart')),
+        );
+        return okAsync(undefined);
+      },
+    });
+    expectOk(await service.provision(input));
+    expect(startedWhenAsked).toEqual([true]);
   });
 
   test('with a provider that writes files, no command carries the runner tokens', async () => {
@@ -341,6 +357,31 @@ describe('thread sandbox provisioning', () => {
     expect(store.rows.get('t-1')?.state).toBe('lost');
   });
 
+  test('a machine that vanished while running is noticed as lost, a live one is not', async () => {
+    const { provider, store, service } = setup({ templates: [build.version] });
+    expectOk(await service.provision(input));
+    expect(expectOk(await service.noticeLoss('t-1'))).toBe(false);
+    expect(store.rows.get('t-1')?.state).toBe('running');
+
+    await provider.destroy({
+      providerId: provider.id,
+      sandboxId: [...provider.sandboxes.keys()][0]!,
+    });
+    expect(expectOk(await service.noticeLoss('t-1'))).toBe(true);
+    expect(store.rows.get('t-1')?.state).toBe('lost');
+  });
+
+  test('stopping a machine that vanished marks it lost instead of running for ever', async () => {
+    const { provider, store, service } = setup({ templates: [build.version] });
+    expectOk(await service.provision(input));
+    await provider.destroy({
+      providerId: provider.id,
+      sandboxId: [...provider.sandboxes.keys()][0]!,
+    });
+    expect(expectOk(await service.stop('t-1'))).toBe('lost');
+    expect(store.rows.get('t-1')?.state).toBe('lost');
+  });
+
   test('only a running sandbox can be stopped and only a stopped one resumed', async () => {
     const { service } = setup({ templates: [build.version] });
     expect((await service.stop('t-1')).isErr()).toBe(true);
@@ -372,13 +413,38 @@ describe('stop and resume edge cases (state machine + Effect)', () => {
     return { provider, store, service, runner };
   }
 
-  test('a wake cut short by its timeout fails the sandbox instead of leaving it connecting', async () => {
-    const { store, service, runner } = await runningSandbox();
+  test('a wake cut short puts the sandbox back to sleep with its disk, and the next one works', async () => {
+    const { provider, store, service, runner } = await runningSandbox();
     expect(expectOk(await service.stop('t-1'))).toBe('stopped');
     runner.online = false; // the runner never comes back
     const result = await service.resume('t-1', AbortSignal.timeout(50));
     expect(result.isErr()).toBe(true);
-    expect(store.rows.get('t-1')?.state).toBe('failed');
+    // Never `failed`: the reconciler would destroy the machine and the work on its disk.
+    expect(store.rows.get('t-1')?.state).toBe('stopped');
+    expect([...provider.sandboxes.values()][0].state).toBe('stopped');
+    runner.online = true;
+    expect(expectOk(await service.resume('t-1'))).toBe('r-box');
+    expect(store.rows.get('t-1')).toMatchObject({ state: 'running', error: null });
+  });
+
+  test('a provider that refuses to wake or stop the machine costs no disk either', async () => {
+    const { provider, store, service } = await runningSandbox();
+    expectOk(await service.stop('t-1'));
+    provider.failNext({ kind: 'auth', message: 'refused' });
+    expect((await service.resume('t-1')).isErr()).toBe(true);
+    expect(store.rows.get('t-1')).toMatchObject({ state: 'stopped', error: 'refused' });
+
+    const stop = provider.stop;
+    Object.assign(provider, {
+      resume: () => errAsync({ kind: 'auth' as const, message: 'refused' }),
+      stop: () => errAsync({ kind: 'provider' as const, message: 'cannot stop' }),
+    });
+    expect((await service.resume('t-1')).isErr()).toBe(true);
+    // Left to the idle sweeper, which stops it once the provider answers.
+    expect(store.rows.get('t-1')?.state).toBe('running');
+    Object.assign(provider, { stop });
+    expect(expectOk(await service.stop('t-1'))).toBe('stopped');
+    expect(provider.sandboxes.size).toBe(1);
   });
 
   test('a stop the provider refuses leaves the sandbox running', async () => {
@@ -506,7 +572,8 @@ describe('step ordering and cancellation', () => {
       },
     };
     const store = memoryStore();
-    const started = () => fake.commands.some((c) => c.command.includes('systemctl restart'));
+    const started = () =>
+      fake.commands.some((c) => c.command.includes('funny-runner-control restart'));
     const service = createThreadSandboxService({
       connections: { providerFor: (_u, id) => okAsync({ connectionId: id, provider }) },
       templates: createRunnerTemplateManager(build),
@@ -541,7 +608,9 @@ describe('step ordering and cancellation', () => {
     const result = await service.provision({ ...input, signal: controller.signal });
     expect(result.isErr() && result.error.kind).toBe('cancelled');
     expect(fake.sandboxes.size).toBe(0);
-    expect(fake.commands.some((c) => c.command.includes('systemctl restart'))).toBe(false);
+    expect(fake.commands.some((c) => c.command.includes('funny-runner-control restart'))).toBe(
+      false,
+    );
   });
 });
 

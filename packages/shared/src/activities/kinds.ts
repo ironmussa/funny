@@ -170,6 +170,8 @@ export const ACTIVITY_KINDS = {
     record: 'always',
     input: z.object({
       reason: z.enum(['idle', 'thread-deleted', 'reconciled', 'released', 'requested']),
+      /** `owner/name` on GitHub, where the copy of the thread's work is. */
+      repo: z.string().optional(),
     }),
   },
   'factory.merge': {

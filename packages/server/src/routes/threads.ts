@@ -28,6 +28,7 @@ import { toThread } from '../lib/thread-response.js';
 import type { ServerEnv } from '../lib/types.js';
 import { isObject, isString } from '../lib/value-guards.js';
 import { proxyToRunner } from '../middleware/proxy.js';
+import { createSandboxRecovery } from '../middleware/sandbox-recovery.js';
 import {
   canSteerThread,
   createThreadAccess,
@@ -57,7 +58,10 @@ import { liveDeletedThreadCleanup } from '../services/storage-cleanup/deleted-th
 import * as threadEventRepo from '../services/thread-event-repository.js';
 import { forgetThreadMessages } from '../services/thread-messages/index.js';
 import * as threadRegistry from '../services/thread-registry.js';
-import { destroyThreadSandbox } from '../services/thread-sandboxes/sandbox-lifecycle.js';
+import {
+  destroyThreadSandbox,
+  sandboxIsLost,
+} from '../services/thread-sandboxes/sandbox-lifecycle.js';
 import { sandboxThreadLauncherFor } from '../services/thread-sandboxes/sandbox-thread-wiring.js';
 import { retrySandboxThreadSchema } from '../services/thread-sandboxes/sandbox-thread.js';
 import {
@@ -499,6 +503,12 @@ export async function noteFactoryOwnerFollowUp(c: Context<ServerEnv>, next: Next
   }
 }
 
+/** A message to a thread whose sandbox is gone opens a new one with the copy of its work. */
+const recoverLostSandbox = createSandboxRecovery({
+  isLost: sandboxIsLost,
+  launcherFor: (env) => sandboxThreadLauncherFor(env ?? {}),
+});
+
 // POST /api/threads/:id/message — send message to running agent.
 // ALLOW-LISTED for steer sharees (thread-sharing-steer): owner OR a sharee
 // whose grant level is `steer`. This is one of only two runner-bound actions a
@@ -511,6 +521,7 @@ threadRoutes.post(
   requireThreadSteer,
   refuseForgedThreadMessage,
   noteFactoryOwnerFollowUp,
+  recoverLostSandbox,
   proxyToRunner,
 );
 

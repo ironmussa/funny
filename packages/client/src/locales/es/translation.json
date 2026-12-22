@@ -364,6 +364,15 @@
     },
     "parentThread": "Hilo padre",
     "backToParentNamed": "Creado desde «{{title}}»: abrir el hilo padre",
+    "sandboxRecovered": {
+      "title": "Trabajo recuperado en un sandbox nuevo",
+      "noCopyTitle": "Sandbox nuevo, sin el trabajo anterior",
+      "from": "El sandbox anterior se perdió. Sus archivos están como el {{date}}. Los archivos que git ignora no se copian.",
+      "noCopy": "El sandbox anterior se perdió y GitHub no tiene copia de su trabajo. Este parte del repositorio."
+    },
+    "sandboxSetup": {
+      "preparing": "Preparando el sandbox…"
+    },
     "worktreeSetup": {
       "creating": "Creando el worktree…",
       "failed": "No se pudo crear el worktree",

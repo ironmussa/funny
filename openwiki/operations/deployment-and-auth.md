@@ -148,6 +148,17 @@ GitHub rulesets. Code: `packages/server/src/services/github-app/`,
 `packages/server/src/routes/github-app-settings.ts`,
 `packages/runtime/src/services/sandbox-github-auth.ts`.
 
+## Copies of a sandbox thread's work
+
+A sandbox's disk is the only place its uncommitted work exists, and a provider can lose it. The sandbox's runner therefore keeps a copy in the thread's repository, at `refs/funny/backup/<threadId>`: not a branch, and GitHub Actions does not run for it.
+
+- **What it holds:** the working tree (uncommitted and untracked files), the index, and every local branch with its commits. Not the files git ignores (`.env`), untracked files over 5 MB, build folders (the exclusions of rewind checkpoints), nor stashes. Anyone who can read the repository can fetch it by its name.
+- **When:** at the end of each turn, every 5 minutes while the agent runs or waits, and before an idle machine is stopped (`POST /api/threads/:id/sandbox/backup`, best effort). Unchanged work is not sent again. The copy replaces the previous one.
+- **When it fails** (no GitHub App, read-only access, GitHub's push protection), the thread shows a `sandbox:error` card with phase `backup`, once until a copy works again.
+- **Recovery:** the owner's next message to a thread whose sandbox is `lost` or `failed` provisions a new one, restores the copy before `postCreate`, and starts a new agent session with the conversation rebuilt (`contextRecoveryReason: 'sandbox-lost'`). A `sandbox:recovered` card says from when the files are, or that there was no copy. A `running` machine that vanished is noticed when its runner does not answer (`noticeLoss`). A steer sharee gets 409: a new machine runs on the owner's provider account. Follow-ups the server sends itself (factory steps, messages between threads) do not recover a lost sandbox.
+- **Cleanup:** deleting a thread records its repository in the `sandbox.destroy` activity; a daily pass deletes the copy 30 days later and retries for a week. If the owner clears that activity first, the ref stays.
+- **Versions:** the runner in a sandbox is the build `FUNNY_BUILD_COMMIT` names. One from before this feature makes no copies and refuses a restore, so set it to a commit that has it together with the server deploy.
+
 ## Project secrets
 
 A project can keep named secret values (API keys, a database URL) on the server

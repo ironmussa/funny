@@ -76,9 +76,23 @@ export function steerReachesProjectSecrets(thread: ThreadGitContextLike): boolea
 }
 
 export function sandboxSetupFailed(
-  thread: { runtime?: string; status?: string; sessionId?: string | null } | null | undefined,
+  thread:
+    | {
+        runtime?: string;
+        status?: string;
+        sessionId?: string | null;
+        contextRecoveryReason?: string | null;
+      }
+    | null
+    | undefined,
 ): boolean {
-  return runsInSandbox(thread) && thread?.status === 'failed' && !thread.sessionId;
+  // A recovery reason without a session: its agent has run, in an earlier sandbox.
+  return (
+    runsInSandbox(thread) &&
+    thread?.status === 'failed' &&
+    !thread.sessionId &&
+    !thread.contextRecoveryReason
+  );
 }
 
 /**

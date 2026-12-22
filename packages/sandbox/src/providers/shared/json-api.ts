@@ -35,6 +35,8 @@ export interface JsonApiOptions {
 
 export interface JsonApiCallOptions {
   body?: unknown;
+  /** Sent as is, instead of a JSON `body`. */
+  rawBody?: string;
   headers?: Record<string, string>;
   /** Extends the cap for calls that wait server-side (exec). */
   timeoutMs?: number;
@@ -61,7 +63,7 @@ export function createJsonApi(options: JsonApiOptions): JsonApi {
         ...(opts.body !== undefined && { 'Content-Type': 'application/json' }),
         ...opts.headers,
       },
-      body: opts.body !== undefined ? JSON.stringify(opts.body) : undefined,
+      body: opts.body !== undefined ? JSON.stringify(opts.body) : opts.rawBody,
       signal: AbortSignal.timeout(timeoutMs),
       // The credential header is for the provider's own address.
       redirect: 'error',
@@ -158,7 +160,7 @@ function requireInstallSuccess(result: ExecResult): ResultAsync<void, SandboxErr
     ? okAsync(undefined)
     : errAsync({
         kind: 'provider',
-        message: `runner install failed (exit ${result.exitCode}): ${result.stderr.slice(-500)}`,
+        message: `runner install failed (exit ${result.exitCode}): ${(result.stderr.trim() || result.stdout.trim()).slice(-500)}`,
       });
 }
 

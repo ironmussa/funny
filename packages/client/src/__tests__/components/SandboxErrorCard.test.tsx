@@ -4,6 +4,7 @@ import type { ThreadEvent } from '@funny/shared';
 import { screen } from '@testing-library/react';
 
 import { SandboxErrorCard } from '@/components/thread/SandboxErrorCard';
+import { SandboxRecoveredCard } from '@/components/thread/SandboxRecoveredCard';
 
 import { mockT } from '../helpers/mock-i18n';
 import { renderWithProviders } from '../helpers/render';
@@ -59,6 +60,31 @@ describe('SandboxErrorCard', () => {
     renderWithProviders(<SandboxErrorCard event={event({ phase: 'wake', message: 'expired' })} />);
     expect(screen.getByTestId('sandbox-error-card-ev-1')).toHaveTextContent(
       'The sandbox could not be resumed',
+    );
+  });
+});
+
+describe('SandboxRecoveredCard', () => {
+  const recovered = (data: Record<string, unknown>): ThreadEvent => ({
+    ...event(data),
+    type: 'sandbox:recovered',
+  });
+
+  test('says from when the recovered files are', () => {
+    renderWithProviders(
+      <SandboxRecoveredCard
+        event={recovered({ found: true, savedAt: '2026-12-22T10:00:00.000Z' })}
+      />,
+    );
+    expect(screen.getByTestId('sandbox-recovered-card-ev-1')).toHaveTextContent(
+      'Work recovered in a new sandbox',
+    );
+  });
+
+  test('says when there was no copy of the earlier work', () => {
+    renderWithProviders(<SandboxRecoveredCard event={recovered({ found: false })} />);
+    expect(screen.getByTestId('sandbox-recovered-card-ev-1')).toHaveTextContent(
+      'GitHub has no copy of its work',
     );
   });
 });

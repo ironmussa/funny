@@ -17,6 +17,11 @@
  * separate messages in the conversation: the initial prompt is dated when the
  * thread was created, so it reads before the failure card and the new message
  * after it.
+ *
+ * A thread whose agent did run and whose sandbox was then lost is recovered the
+ * same way, with the user's next message: the new sandbox puts back the copy of
+ * the work the lost one left in GitHub, and the agent starts a new session with
+ * the conversation so far (the old session's transcript was on the lost disk).
  */
 
 import { factoryStageEnvironmentSchema } from '@funny/shared/contracts/factory-definition';
@@ -153,6 +158,8 @@ export interface RetryableSandboxThread {
   initialPrompt?: string | null;
   baseBranch?: string | null;
   createdAt?: string;
+  /** Set while the next start must rebuild the conversation: the agent has run. */
+  contextRecoveryReason?: string | null;
 }
 
 export interface SandboxThreadDeps {
@@ -176,21 +183,29 @@ export interface SandboxThreadDeps {
   /** The caller's own thread, or null (another user's thread is not found). */
   findOwnedThread(userId: string, threadId: string): Promise<RetryableSandboxThread | null>;
   /** The machine the thread's last sandbox used, so a retry provisions the same. */
-  previousSandbox(
-    threadId: string,
-  ): Promise<{ connectionId: string; sizeId: string | null; repoUrl: string | null } | null>;
+  previousSandbox(threadId: string): Promise<{
+    connectionId: string;
+    sizeId: string | null;
+    repoUrl: string | null;
+    state: string;
+  } | null>;
   /**
    * Save the thread's first user message, dated `timestamp`, unless the thread
    * already has a message. The saved message's id, or null when nothing was
    * saved. Never throws.
    */
   saveFirstMessage(input: FirstMessage): Promise<string | null>;
+  /** Save a user message the sandbox runner will not save itself; its id, or null. Never throws. */
+  saveMessage(input: FirstMessage): Promise<string | null>;
   /** The images of the thread's first user message, or null when it has none. */
   firstMessageImages(threadId: string): Promise<unknown[] | null>;
   /** A retry started: `failed` → `setting_up`. */
   markSettingUp(threadId: string): Promise<void>;
-  /** The sandbox is ready: `setting_up` → `pending`, so the agent can start. */
-  markReady(threadId: string): Promise<void>;
+  /**
+   * The sandbox is ready: `setting_up` → `pending`, so the agent can start.
+   * `newSession`: it cannot resume its session, which was on the lost machine.
+   */
+  markReady(threadId: string, options: { newSession: boolean }): Promise<void>;
   /** Mark the thread failed and post the failure as a card in it. */
   markFailed(threadId: string, failure: SandboxErrorEventData): Promise<void>;
   sendMessage(input: {
@@ -312,7 +327,7 @@ function checkRetryable(
   thread: RetryableSandboxThread | null,
 ): Result<RetryableSandboxThread, SandboxThreadFailure> {
   if (!thread) return err({ status: 404, code: 'not-found', message: 'Thread not found' });
-  if (thread.runtime !== 'sandbox' || thread.status !== 'failed' || thread.sessionId) {
+  if (thread.runtime !== 'sandbox' || thread.status !== 'failed' || agentHasRun(thread)) {
     return err({
       status: 409,
       code: 'sandbox-not-retryable',
@@ -322,8 +337,24 @@ function checkRetryable(
   return ok(thread);
 }
 
+/** Whether the thread has a conversation with an agent, and maybe work, to go on with. */
+const agentHasRun = (thread: RetryableSandboxThread) =>
+  !!thread.sessionId || !!thread.contextRecoveryReason;
+
+/** Only a sandbox that is gone is replaced: a stopped one still has its disk. */
+const GONE_STATES = new Set(['lost', 'failed']);
+
 /** Threads with a retry being prepared, so a double submit starts one sandbox. */
 const retriesInFlight = new Set<string>();
+
+const refusal = (
+  status: SandboxThreadFailure['status'],
+  code: string,
+  message: string,
+): SandboxThreadFailure => ({ status, code, message });
+
+const invalidMessage = (error: z.ZodError): SandboxThreadFailure =>
+  refusal(400, 'invalid', error.issues[0]?.message ?? 'Invalid message');
 
 /** The launchable project, or the 404 / 403 a sandbox thread start answers. */
 function projectRefusal(
@@ -340,6 +371,51 @@ function projectRefusal(
   return ok(found);
 }
 
+/** The machine a retry provisions: the thread's last one, else the project's sandbox. */
+async function retryMachine(
+  deps: SandboxThreadDeps,
+  userId: string,
+  threadId: string,
+  projectId: string,
+): Promise<
+  Result<{ connectionId: string; sizeId?: string; repoUrl?: string }, SandboxThreadFailure>
+> {
+  const previous = await deps.previousSandbox(threadId);
+  if (previous) {
+    return ok({
+      connectionId: previous.connectionId,
+      sizeId: previous.sizeId ?? undefined,
+      repoUrl: previous.repoUrl ?? undefined,
+    });
+  }
+  const configured = await deps.projectSandbox(userId, projectId);
+  if (configured) return ok(configured);
+  return err({
+    status: 409,
+    code: 'project-sandbox-not-configured',
+    message: 'This project has no sandbox configured. Choose one in the project settings.',
+  });
+}
+
+/** The thread whose lost sandbox to replace, its project and the machine to provision. */
+async function recoveryTarget(deps: SandboxThreadDeps, userId: string, threadId: string) {
+  const thread = await deps.findOwnedThread(userId, threadId);
+  if (!thread) return err(refusal(404, 'not-found', 'Thread not found'));
+  const previous = await deps.previousSandbox(threadId);
+  const lost = previous && GONE_STATES.has(previous.state) ? previous : null;
+  if (thread.runtime !== 'sandbox' || thread.status === 'setting_up' || !lost) {
+    return err(refusal(409, 'sandbox-not-lost', 'The sandbox of this thread is not lost.'));
+  }
+  if (!agentHasRun(thread)) {
+    return err(
+      refusal(409, 'sandbox-not-recoverable', 'This thread has not worked in a sandbox yet.'),
+    );
+  }
+  const project = projectRefusal(await deps.findAccessibleProject(userId, thread.projectId));
+  if (project.isErr()) return err(project.error);
+  return ok({ thread, project, lost });
+}
+
 export function createSandboxThreadLauncher(deps: SandboxThreadDeps) {
   const now = deps.now ?? (() => new Date().toISOString());
 
@@ -348,12 +424,13 @@ export function createSandboxThreadLauncher(deps: SandboxThreadDeps) {
     threadId: string,
     launch: PreparedSandboxLaunch,
     body: SandboxMessageBody,
+    newSession: boolean,
   ): Promise<void> {
     const provisioned = await launch.provision();
     if (provisioned.isOk()) {
       // Like a ready worktree: the agent may only start from `pending`, so the
       // thread leaves `setting_up` before its first message is sent.
-      await deps.markReady(threadId);
+      await deps.markReady(threadId, { newSession });
     }
     const started = provisioned.isErr()
       ? err(sandboxErrorEventData('setup', provisioned.error))
@@ -407,38 +484,14 @@ export function createSandboxThreadLauncher(deps: SandboxThreadDeps) {
     threadId: string,
     launch: PreparedSandboxLaunch,
     body: SandboxMessageBody,
+    newSession = false,
   ): Promise<void> {
-    return runInBackground(userId, threadId, launch, body).catch((error) => {
+    return runInBackground(userId, threadId, launch, body, newSession).catch((error) => {
       log.error('Sandbox thread launch crashed', {
         namespace: 'thread-sandboxes',
         threadId,
         error: error instanceof Error ? error.message : String(error),
       });
-    });
-  }
-
-  /** The machine a retry provisions: the thread's last one, else the project's sandbox. */
-  async function retryMachine(
-    userId: string,
-    threadId: string,
-    projectId: string,
-  ): Promise<
-    Result<{ connectionId: string; sizeId?: string; repoUrl?: string }, SandboxThreadFailure>
-  > {
-    const previous = await deps.previousSandbox(threadId);
-    if (previous) {
-      return ok({
-        connectionId: previous.connectionId,
-        sizeId: previous.sizeId ?? undefined,
-        repoUrl: previous.repoUrl ?? undefined,
-      });
-    }
-    const configured = await deps.projectSandbox(userId, projectId);
-    if (configured) return ok(configured);
-    return err({
-      status: 409,
-      code: 'project-sandbox-not-configured',
-      message: 'This project has no sandbox configured. Choose one in the project settings.',
     });
   }
 
@@ -470,9 +523,72 @@ export function createSandboxThreadLauncher(deps: SandboxThreadDeps) {
     const thread = retryable.value;
     const project = projectRefusal(await deps.findAccessibleProject(userId, thread.projectId));
     if (project.isErr()) return err(project.error);
-    const machine = await retryMachine(userId, threadId, thread.projectId);
+    const machine = await retryMachine(deps, userId, threadId, thread.projectId);
     if (machine.isErr()) return err(machine.error);
     return ok({ thread, project, machine: machine.value });
+  }
+
+  async function prepareRecovery(
+    userId: string,
+    threadId: string,
+    payload: SandboxRetryPayload,
+  ): Promise<Result<StartedSandboxThread, SandboxThreadFailure>> {
+    const parsed = retrySandboxThreadSchema.safeParse(payload);
+    if (!parsed.success) return err(invalidMessage(parsed.error));
+    const target = await recoveryTarget(deps, userId, threadId);
+    if (target.isErr()) return err(target.error);
+    const { thread, project, lost } = target.value;
+
+    const launch = await deps.prepare({
+      userId,
+      threadId,
+      projectId: thread.projectId,
+      projectPath: project.value.path,
+      branch: thread.baseBranch ?? undefined,
+      connectionId: lost.connectionId,
+      sizeId: lost.sizeId ?? undefined,
+      repoUrl: lost.repoUrl ?? undefined,
+      restoreBackup: true,
+    });
+    if (launch.isErr()) return err({ status: 409, ...launch.error });
+
+    // Saved now, not by the runner: the message must not be lost with a setup that fails.
+    const { content, images, model, permissionMode, effort } = parsed.data;
+    const savedMessageId = await deps.saveMessage({
+      userId,
+      threadId,
+      content,
+      timestamp: now(),
+      images: Array.isArray(images) ? images : undefined,
+      model,
+      permissionMode,
+      effort,
+    });
+    await deps.markSettingUp(threadId);
+    metric('thread_sandboxes.threads_recovered', 1, { unit: '1' });
+    const body: SandboxMessageBody = savedMessageId
+      ? { ...parsed.data, savedMessageId }
+      : { ...parsed.data };
+    const started = startInBackground(userId, threadId, launch.value, body, true);
+    return ok({ thread: await deps.loadThread(threadId), started });
+  }
+
+  /** Run one retry or recovery of a thread at a time, so a double submit starts one sandbox. */
+  async function once(
+    threadId: string,
+    run: () => Promise<Result<StartedSandboxThread, SandboxThreadFailure>>,
+  ): Promise<Result<StartedSandboxThread, SandboxThreadFailure>> {
+    if (retriesInFlight.has(threadId)) {
+      return err(
+        refusal(409, 'sandbox-retry-in-progress', 'This sandbox is already being retried.'),
+      );
+    }
+    retriesInFlight.add(threadId);
+    try {
+      return await run();
+    } finally {
+      retriesInFlight.delete(threadId);
+    }
   }
 
   async function prepareRetry(
@@ -481,13 +597,7 @@ export function createSandboxThreadLauncher(deps: SandboxThreadDeps) {
     payload: SandboxRetryPayload,
   ): Promise<Result<StartedSandboxThread, SandboxThreadFailure>> {
     const parsed = retrySandboxThreadSchema.safeParse(payload);
-    if (!parsed.success) {
-      return err({
-        status: 400,
-        code: 'invalid',
-        message: parsed.error.issues[0]?.message ?? 'Invalid message',
-      });
-    }
+    if (!parsed.success) return err(invalidMessage(parsed.error));
     const target = await retryTarget(userId, threadId);
     if (target.isErr()) return err(target.error);
     const { thread, project, machine } = target.value;
@@ -526,19 +636,20 @@ export function createSandboxThreadLauncher(deps: SandboxThreadDeps) {
       threadId: string,
       payload: SandboxRetryPayload,
     ): Promise<Result<StartedSandboxThread, SandboxThreadFailure>> {
-      if (retriesInFlight.has(threadId)) {
-        return err({
-          status: 409,
-          code: 'sandbox-retry-in-progress',
-          message: 'This sandbox is already being retried.',
-        });
-      }
-      retriesInFlight.add(threadId);
-      try {
-        return await prepareRetry(userId, threadId, payload);
-      } finally {
-        retriesInFlight.delete(threadId);
-      }
+      return once(threadId, () => prepareRetry(userId, threadId, payload));
+    },
+
+    /**
+     * Replace a thread's lost sandbox with a new one, put its copied work back
+     * and give its agent the message the user just wrote, after the
+     * conversation so far. `started` settles like {@link create}'s.
+     */
+    async recover(
+      userId: string,
+      threadId: string,
+      payload: SandboxRetryPayload,
+    ): Promise<Result<StartedSandboxThread, SandboxThreadFailure>> {
+      return once(threadId, () => prepareRecovery(userId, threadId, payload));
     },
 
     /**

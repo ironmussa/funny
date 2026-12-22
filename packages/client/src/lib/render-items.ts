@@ -517,6 +517,7 @@ function isStandaloneTimelineEvent(event: ThreadEvent): boolean {
     isStoppedOutcome(event) ||
     // Sandbox / provider failures (thread-sandboxes) render as error cards.
     event.type === 'sandbox:error' ||
+    event.type === 'sandbox:recovered' ||
     // The worktree a new worktree thread was given (or the live setup card).
     event.type === 'worktree:created' ||
     // A code tour created or updated for this thread.

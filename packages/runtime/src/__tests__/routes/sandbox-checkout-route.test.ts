@@ -12,6 +12,8 @@ const mocks = (() => ({
   updateThread: vi.fn(),
   isSandboxRunner: vi.fn(() => false),
   prepareSandboxGithub: vi.fn(),
+  backup: vi.fn(),
+  announceRestoredWork: vi.fn(),
 }))();
 
 mock.module('../../utils/route-helpers.js', () => ({
@@ -30,6 +32,10 @@ mock.module('../../services/thread-manager.js', () => ({
 mock.module('../../services/sandbox-runner.js', () => ({ isSandboxRunner: mocks.isSandboxRunner }));
 mock.module('../../services/sandbox-github-auth.js', () => ({
   prepareSandboxGithub: mocks.prepareSandboxGithub,
+}));
+mock.module('../../services/sandbox-backup.js', () => ({
+  sandboxBackups: { backup: mocks.backup },
+  announceRestoredWork: mocks.announceRestoredWork,
 }));
 
 const { sandboxCheckoutRoutes } = await import('../../routes/sandbox-checkout.js');
@@ -140,5 +146,50 @@ describe('POST /api/threads/:id/sandbox/checkout', () => {
     const res = await post({ path: PROJECT_PATH, repoUrl: REPO, branch: 'local-only' });
     expect(res.status).toBe(200);
     expect(mocks.updateThread).toHaveBeenCalledWith('t-1', { baseBranch: 'main' });
+  });
+});
+
+describe('recovering and copying the work of a sandbox', () => {
+  beforeEach(() => {
+    vi.clearAllMocks();
+    mocks.requireThread.mockResolvedValue(ok({ id: 't-1', projectId: 'p-1' }));
+    mocks.requireProject.mockResolvedValue(ok({ id: 'p-1', path: PROJECT_PATH }));
+    mocks.resolveGithubToken.mockResolvedValue({ token: 'gh-token' });
+  });
+
+  test("asks for this thread's own copy, tells the owner and keeps the thread's base branch", async () => {
+    const restored = { found: true, savedAt: '2026-12-22T10:00:00.000Z' };
+    mocks.checkout.mockResolvedValue(
+      ok({ path: PROJECT_PATH, cloned: true, branch: 'feature/login', restored }),
+    );
+    const res = await post({
+      path: PROJECT_PATH,
+      repoUrl: REPO,
+      branch: 'main',
+      restoreBackup: true,
+    });
+    expect(res.status).toBe(200);
+    expect(mocks.checkout).toHaveBeenCalledWith(
+      expect.objectContaining({ restoreThreadId: 't-1' }),
+    );
+    expect(mocks.announceRestoredWork).toHaveBeenCalledWith('user-1', 't-1', restored);
+    expect(mocks.updateThread).not.toHaveBeenCalled();
+  });
+
+  const postBackup = () => makeApp().request('/api/threads/t-1/sandbox/backup', { method: 'POST' });
+
+  test("copies the thread's own checkout, for its owner only", async () => {
+    mocks.backup.mockResolvedValue(ok(undefined));
+    expect((await postBackup()).status).toBe(200);
+    expect(mocks.backup).toHaveBeenCalledWith({
+      threadId: 't-1',
+      userId: 'user-1',
+      cwd: PROJECT_PATH,
+    });
+
+    mocks.backup.mockClear();
+    mocks.requireThread.mockResolvedValue(err(notFound('Thread not found')));
+    expect((await postBackup()).status).toBe(404);
+    expect(mocks.backup).not.toHaveBeenCalled();
   });
 });

@@ -365,6 +365,15 @@
     },
     "parentThread": "Parent thread",
     "backToParentNamed": "Spawned from “{{title}}”: open the parent thread",
+    "sandboxRecovered": {
+      "title": "Work recovered in a new sandbox",
+      "noCopyTitle": "New sandbox, without the earlier work",
+      "from": "The previous sandbox was lost. Its files are back as they were on {{date}}. Files ignored by git are not copied.",
+      "noCopy": "The previous sandbox was lost and GitHub has no copy of its work. This one starts from the repository."
+    },
+    "sandboxSetup": {
+      "preparing": "Preparing the sandbox…"
+    },
     "worktreeSetup": {
       "creating": "Creating the worktree…",
       "failed": "Could not create the worktree",

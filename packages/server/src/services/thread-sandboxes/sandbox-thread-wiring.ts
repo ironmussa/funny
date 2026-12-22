@@ -20,7 +20,7 @@ import { createProjectSandboxSettingsService } from './project-sandbox-settings.
 import { postSandboxError } from './sandbox-events.js';
 import { prepareSandboxLaunch } from './sandbox-launch.js';
 import { createSandboxRunnerCalls } from './sandbox-runner-calls.js';
-import { createSandboxThreadLauncher } from './sandbox-thread.js';
+import { createSandboxThreadLauncher, type FirstMessage } from './sandbox-thread.js';
 import { sqlThreadSandboxStore } from './thread-sandbox-store.js';
 
 interface BrowserEventsPort {
@@ -40,6 +40,43 @@ export function sandboxThreadLauncherFor(env: {
   const calls = createSandboxRunnerCalls(ports);
   const threadRepo = repos.threads();
   const messageRepo = repos.messages();
+
+  /** Not fatal when it fails: the runner then saves the message when the agent starts. */
+  const saveMessage = async (
+    input: FirstMessage,
+    { onlyFirst }: { onlyFirst: boolean },
+  ): Promise<string | null> => {
+    const { userId, threadId, content, timestamp, images, ...settings } = input;
+    try {
+      if (onlyFirst) {
+        const existing = await messageRepo.getThreadMessages({ threadId, limit: 1 });
+        if (existing.messages.length > 0) return null;
+      }
+      const messageId = await messageRepo.insertMessage({
+        threadId,
+        role: 'user',
+        content,
+        timestamp,
+        images: images?.length ? JSON.stringify(images) : null,
+        model: settings.model ?? null,
+        permissionMode: settings.permissionMode ?? null,
+        effort: settings.effort ?? null,
+      });
+      env.browserEvents?.toUser(userId, {
+        type: 'agent:message',
+        threadId,
+        data: { messageId, role: 'user', content, timestamp },
+      });
+      return messageId;
+    } catch (error) {
+      log.error('Failed to save a message of a sandbox thread', {
+        namespace: 'thread-sandboxes',
+        threadId,
+        error: error instanceof Error ? error.message : String(error),
+      });
+      return null;
+    }
+  };
 
   return createSandboxThreadLauncher({
     // Anyone who may steer the project may launch a sandbox thread, not only
@@ -67,36 +104,8 @@ export function sandboxThreadLauncherFor(env: {
       if (row.isErr()) throw new Error(row.error);
       return row.value;
     },
-    saveFirstMessage: async ({ userId, threadId, content, timestamp, images, ...settings }) => {
-      try {
-        const existing = await messageRepo.getThreadMessages({ threadId, limit: 1 });
-        if (existing.messages.length > 0) return null;
-        const messageId = await messageRepo.insertMessage({
-          threadId,
-          role: 'user',
-          content,
-          timestamp,
-          images: images?.length ? JSON.stringify(images) : null,
-          model: settings.model ?? null,
-          permissionMode: settings.permissionMode ?? null,
-          effort: settings.effort ?? null,
-        });
-        env.browserEvents?.toUser(userId, {
-          type: 'agent:message',
-          threadId,
-          data: { messageId, role: 'user', content, timestamp },
-        });
-        return messageId;
-      } catch (error) {
-        // Not fatal: without it the runner saves the message when the agent starts.
-        log.error('Failed to save the first message of a sandbox thread', {
-          namespace: 'thread-sandboxes',
-          threadId,
-          error: error instanceof Error ? error.message : String(error),
-        });
-        return null;
-      }
-    },
+    saveFirstMessage: (input) => saveMessage(input, { onlyFirst: true }),
+    saveMessage: (input) => saveMessage(input, { onlyFirst: false }),
     firstMessageImages: async (threadId) => {
       const [first] = await db
         .select({ images: messages.images })
@@ -119,10 +128,14 @@ export function sandboxThreadLauncherFor(env: {
         data: { status: 'setting_up' },
       });
     },
-    markReady: async (threadId) => {
+    markReady: async (threadId, { newSession }) => {
       const thread = await threadRepo.getThread(threadId);
       if (!thread) return;
-      await threadRepo.updateThread(threadId, { status: 'pending' });
+      await threadRepo.updateThread(threadId, {
+        status: 'pending',
+        // The runner then starts the agent with the conversation rebuilt.
+        ...(newSession ? { sessionId: null, contextRecoveryReason: 'sandbox-lost' } : null),
+      });
       // The checkout may have recorded a different branch (the requested one
       // was not on the remote): send it with the status.
       env.browserEvents?.toUser(thread.userId, {

@@ -19,7 +19,7 @@ import type { ProvisionError } from './thread-sandbox-service.js';
 const SANDBOX_ERROR_EVENT = 'sandbox:error';
 
 /** When the failure happened, from the user's point of view. */
-export type SandboxErrorPhase = 'setup' | 'start' | 'wake' | 'github';
+export type SandboxErrorPhase = 'setup' | 'start' | 'wake' | 'github' | 'backup';
 
 export interface SandboxErrorEventData {
   phase: SandboxErrorPhase;
@@ -35,13 +35,19 @@ const HINTS: Partial<Record<SandboxError['kind'] | ProvisionError['kind'], strin
     "The sandbox provider's plan limit was reached. Delete a sandbox thread you no longer need, wait for idle sandboxes to stop, or upgrade the provider plan.",
   auth: 'The sandbox provider rejected the credential. Update it in Preferences > Sandboxes.',
   connection: 'The sandbox connection is missing or invalid. Check it in Preferences > Sandboxes.',
-  expired: "The sandbox's disk expired. Start a new sandbox thread.",
-  'not-found': 'The sandbox no longer exists at the provider. Start a new sandbox thread.',
+  expired:
+    "The sandbox's disk expired. Your message opens a new one with the last copy of the work.",
+  'not-found':
+    'The sandbox no longer exists at the provider. Your message opens a new one with the last copy of the work.',
   'rate-limited': 'The sandbox provider is rate limiting requests. Try again in a minute.',
   unavailable: 'The sandbox provider is temporarily unavailable. Try again in a few minutes.',
   checkout:
     'The project could not be cloned in the sandbox. Check that the repository is reachable with your GitHub token (Preferences > GitHub).',
 };
+
+/** A failed wake never costs the disk (`thread-sandbox-control.ts`). */
+const WAKE_HINT =
+  'The sandbox could not wake up. Its files are kept: send your message again in a minute.';
 
 /** The event payload for a provisioning / wake failure. */
 export function sandboxErrorEventData(
@@ -50,8 +56,8 @@ export function sandboxErrorEventData(
 ): SandboxErrorEventData {
   if (isString(error)) return { phase, message: error };
   const kind = error.kind === 'sandbox' ? error.cause : error.kind;
-  const hint = HINTS[kind];
-  return { phase, message: error.message, kind, hint: hint ?? undefined };
+  const hint = HINTS[kind] ?? (phase === 'wake' ? WAKE_HINT : undefined);
+  return { phase, message: error.message, kind, hint };
 }
 
 interface BrowserEventsPort {

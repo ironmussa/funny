@@ -2,9 +2,9 @@ import { describe, expect, test } from 'bun:test';
 
 import { errAsync, okAsync } from 'neverthrow';
 
+import { githubRepoOf } from '../../../services/github-app/repo-url.js';
 import {
   createSandboxTokenService,
-  githubRepoOf,
   type SandboxThreadFacts,
 } from '../../../services/github-app/sandbox-tokens.js';
 

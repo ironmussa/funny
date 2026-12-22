@@ -13,7 +13,7 @@ import type {
 } from '../../../services/activities/server-activities.js';
 import { recordingSandboxControl } from '../../../services/thread-sandboxes/sandbox-activities.js';
 
-function setup(row: { userId: string } | null = { userId: 'alice' }) {
+function setup(row: { userId: string; repoUrl?: string } | null = { userId: 'alice' }) {
   const recorded: Array<{ spec: ServerActivitySpec; outcome: ServerActivityOutcome }> = [];
   const context = {
     destroyReason: 'idle' as const,
@@ -114,5 +114,18 @@ describe('recordingSandboxControl', () => {
     await recordingSandboxControl({ destroy: (_threadId: string) => okAsync(undefined) }, context)
       .destroy!('t1');
     expect(recorded).toHaveLength(0);
+  });
+
+  test("a destroy names the repository that holds the copy of the thread's work", async () => {
+    const { recorded, context } = setup({
+      userId: 'alice',
+      repoUrl: 'https://github.com/Acme/App.git',
+    });
+    const control = recordingSandboxControl(
+      { destroy: (_threadId: string) => okAsync(undefined) },
+      { ...context, destroyReason: 'thread-deleted' },
+    );
+    await control.destroy!('t1');
+    expect(recorded[0]!.spec.input).toEqual({ reason: 'thread-deleted', repo: 'acme/app' });
   });
 });

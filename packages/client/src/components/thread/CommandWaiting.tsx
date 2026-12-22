@@ -1,7 +1,7 @@
 import type { Job } from '@funny/shared';
 import { jobHoldsThread } from '@funny/shared/job-kinds';
 import { SkipForward, Square, SquareTerminal } from 'lucide-react';
-import { useMemo } from 'react';
+import { useMemo, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 
 import { TooltipIconButton } from '@/components/ui/tooltip-icon-button';
@@ -13,6 +13,7 @@ import { cn } from '@/lib/utils';
 import { selectHoldingJobsForThread, selectRunningJobsForThread } from '@/lib/watcher-utils';
 
 import { CommandCard } from '../tool-cards/CommandCard';
+import { ToolGroupFrame } from '../ToolCallGroup';
 import { useElapsedMs } from './AgentWorkingIndicator';
 import { formatDuration } from './format-duration';
 import { jobThreadScope } from './ThreadWatcherIndicator';
@@ -52,13 +53,37 @@ function useShownThreadJobs(threadId: string | undefined): Job[] {
  * running badge and the time it has run, the last line it printed, and the
  * command with that output when expanded, plus a way to its whole output. The
  * agent is asleep meanwhile, so this card is all the user sees of the command.
+ * Several commands fold into one group, as consecutive calls of a tool do in
+ * the stream: collapsed it shows the latest one, open every card.
  */
 function CommandWaiting({ jobs }: { jobs: Job[] }) {
+  const [expanded, setExpanded] = useState(false);
+  const { t } = useTranslation();
+  const latest = useMemo(() => jobs.reduce((a, b) => (b.startedAt > a.startedAt ? b : a)), [jobs]);
+  const elapsed = useElapsedMs(latest.startedAt);
+  if (jobs.length === 1) {
+    return (
+      <div className="flex flex-col gap-1" data-testid="command-waiting">
+        <JobWaitingCard job={jobs[0]} />
+      </div>
+    );
+  }
   return (
-    <div className="flex flex-col gap-1" data-testid="command-waiting">
-      {jobs.map((job) => (
-        <JobWaitingCard key={job.id} job={job} />
-      ))}
+    <div data-testid="command-waiting">
+      <ToolGroupFrame
+        testId="command-waiting-group"
+        label={t('tools.command')}
+        count={jobs.length}
+        summary={latest.label || latest.command}
+        displayTime={formatDuration(elapsed, t)}
+        running
+        expanded={expanded}
+        onToggle={() => setExpanded(!expanded)}
+      >
+        {jobs.map((job) => (
+          <JobWaitingCard key={job.id} job={job} hideLabel />
+        ))}
+      </ToolGroupFrame>
     </div>
   );
 }
@@ -87,7 +112,7 @@ export function ThreadCommandsDock({
   );
 }
 
-function JobWaitingCard({ job }: { job: Job }) {
+function JobWaitingCard({ job, hideLabel }: { job: Job; hideLabel?: boolean }) {
   const { t } = useTranslation();
   const lastLine = useJobLastLine(job.id);
   const elapsed = useElapsedMs(job.startedAt);
@@ -105,6 +130,7 @@ function JobWaitingCard({ job }: { job: Job }) {
       parsed={{ command: job.command, cwd: job.cwd, label: job.label, status: job.status }}
       output={lastLine ?? undefined}
       running
+      hideLabel={hideLabel}
       preview={lastLine}
       displayTime={<span className="tabular-nums">{formatDuration(elapsed, t)}</span>}
       actions={

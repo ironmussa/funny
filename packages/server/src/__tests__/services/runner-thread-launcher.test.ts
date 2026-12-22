@@ -18,7 +18,12 @@ import { deriveRunnerForwardingKey } from '@funny/shared/auth/runner-keys';
 import type { RunnerPresencePort, RunnerRequest } from '../../services/runner-ports.js';
 import { startThreadOnRunner } from '../../services/runner-thread-launcher.js';
 import { createTestApp, type TestApp } from '../helpers/test-app.js';
-import { seedProject, seedRunner, seedRunnerProjectAssignment } from '../helpers/test-db.js';
+import {
+  seedProject,
+  seedProjectMember,
+  seedRunner,
+  seedRunnerProjectAssignment,
+} from '../helpers/test-db.js';
 
 const RUNNER_OWNER: Record<string, string> = { 'r-alice': 'alice', 'r-bob': 'bob' };
 
@@ -56,6 +61,7 @@ describe('startThreadOnRunner', () => {
   beforeEach(() => {
     t.cleanup();
     seedProject(t.db, { id: 'p1', userId: 'alice', path: '/repo' });
+    seedProjectMember(t.db, { projectId: 'p1', userId: 'bob' });
     seedRunner(t.db, { id: 'r-alice', userId: 'alice', token: 'tok-a' });
     seedRunner(t.db, { id: 'r-bob', userId: 'bob', token: 'tok-b' });
     seedRunnerProjectAssignment(t.db, { runnerId: 'r-alice', projectId: 'p1' });
@@ -77,6 +83,16 @@ describe('startThreadOnRunner', () => {
     const result = await startThreadOnRunner(input('bob'), p);
 
     expect(result._unsafeUnwrapErr().kind).toBe('runner-unavailable');
+    expect(sent).toEqual([]);
+  });
+
+  // Security audit 2026-12-21: having a runner and seeing the project was enough.
+  test('a viewer or a former member of the project starts nothing in it', async () => {
+    const { sent, ports: p } = ports(['r-bob']);
+    t.db.update(t.schema.projectMembers).set({ role: 'viewer' }).run();
+    expect((await startThreadOnRunner(input('bob'), p))._unsafeUnwrapErr().status).toBe(403);
+    t.db.delete(t.schema.projectMembers).run();
+    expect((await startThreadOnRunner(input('bob'), p))._unsafeUnwrapErr().status).toBe(404);
     expect(sent).toEqual([]);
   });
 

@@ -14,7 +14,14 @@ import {
   setProjectDedicatedRunner,
   setProjectGithubToken,
 } from '../../services/runner-scope.js';
-import { seedMessage, seedProject, seedRunner, seedThread, seedUser } from '../helpers/test-db.js';
+import {
+  seedMessage,
+  seedProject,
+  seedProjectMember,
+  seedRunner,
+  seedThread,
+  seedUser,
+} from '../helpers/test-db.js';
 
 // The keyring is resolved on first use, so this is in place before any secret is saved.
 process.env.FUNNY_ENCRYPTION_KEYS = JSON.stringify({ active: 'k1', keys: { k1: 'cd'.repeat(32) } });
@@ -177,6 +184,30 @@ describe('dedicated runner data scope', () => {
       projectId: 'py',
     });
     expect(fallback.token).toBeNull();
+  });
+
+  test('git credential: the project token goes to who may work in it, never to a viewer', async () => {
+    await setProjectGithubToken('py', 'ghp_project_y');
+    const roles = { 'c-admin': 'admin', 'c-member': 'member', 'c-viewer': 'viewer' };
+    for (const [userId, role] of Object.entries(roles)) {
+      seedRunner(db, { id: `r-${userId}`, userId, token: `tok-${userId}`, hostname: userId });
+      seedProjectMember(db, { projectId: 'py', userId, role });
+    }
+    const tokenFor = async (userId: string) =>
+      (
+        await handleDataMessageWithAck(`r-${userId}`, userId, {
+          type: 'data:get_github_token',
+          userId,
+          projectId: 'py',
+        })
+      ).token;
+    expect(await tokenFor('c-admin')).toBe('ghp_project_y');
+    expect(await tokenFor('c-member')).toBe('ghp_project_y');
+    expect(await tokenFor('c-viewer')).toBeNull();
+    // A viewer's own token still answers, as in a project without one.
+    const { upsertProfile } = await import('../../services/profile-service.js');
+    await upsertProfile('c-viewer', { githubToken: 'ghp_viewer_own' });
+    expect(await tokenFor('c-viewer')).toBe('ghp_viewer_own');
   });
 
   test('project secrets: only a runner in the project scope that belongs to the thread owner', async () => {

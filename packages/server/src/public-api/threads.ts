@@ -106,7 +106,7 @@ async function publishedThread(
 /**
  * Create and start a thread on the caller's runner. 404 for a project the
  * caller has no role on, 403 without the `steer` capability (what the runner's
- * data channel requires of a non-owner too: owner or project member), 502 when
+ * data channel requires too), 502 when
  * the caller has no usable runner.
  */
 export async function createPublicThread(

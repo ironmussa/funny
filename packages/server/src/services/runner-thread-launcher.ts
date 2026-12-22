@@ -87,6 +87,8 @@ export async function startThreadOnRunner(
   switch (failure.kind) {
     case 'rejected':
       return err({ kind: 'runner-error', status: 400, message: failure.message });
+    case 'project-refused':
+      return err({ kind: 'runner-error', status: failure.status, message: failure.message });
     case 'no-runner':
       return err({
         kind: 'runner-unavailable',

@@ -402,6 +402,8 @@ function creationFailureResponse(
       return failure.code === 'project-required'
         ? c.json({ error: failure.message }, 400)
         : c.json({ error: failure.message, code: failure.code }, 400);
+    case 'project-refused':
+      return c.json({ error: failure.message }, failure.status);
     case 'no-runner':
       return c.json(runnerResolver.describeResolutionFailure(failure.reason), 502);
     case 'remote-error':

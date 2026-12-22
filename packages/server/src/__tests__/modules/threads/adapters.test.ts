@@ -220,6 +220,7 @@ describe('remote creation adapter', () => {
 describe('registry and cache adapters (real thread registry)', () => {
   function useCaseWith(runnerId: string, thread: RunnerJson) {
     return makeCreateThread({
+      projects: { refusalToStart: async () => null },
       runners: { resolve: async () => okRunner(runnerId) },
       remote: { create: async () => ({ ok: true, thread }) },
       registry: threadRegistryAdapter,

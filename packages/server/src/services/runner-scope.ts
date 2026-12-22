@@ -43,6 +43,7 @@ import {
 import { decrypt, encrypt } from '../lib/crypto.js';
 import { log } from '../lib/logger.js';
 import { isBanActive, type BanColumns } from './account-state.js';
+import { projectAccessAllows } from './project-access.js';
 
 export type RunnerRole = 'general' | 'dedicated' | 'sandbox';
 
@@ -675,9 +676,10 @@ async function soleDedicatedProject(runnerId: string): Promise<string | null> {
 }
 
 /**
- * GitHub token for a git operation: the project's own token when it has one
- * (and `runnerId` may access the project), otherwise `null` so the caller
- * falls back to the user's personal token.
+ * GitHub token for a git operation: the project's own token when it has one,
+ * `runnerId` may access the project and its owner may work in it (`steer`: a
+ * viewer's runner reads the project but never its credential). Otherwise
+ * `null`, so the caller falls back to the user's personal token.
  */
 export async function resolveProjectGithubToken(
   runnerId: string,
@@ -685,6 +687,8 @@ export async function resolveProjectGithubToken(
 ): Promise<string | null> {
   const pid = projectId || (await soleDedicatedProject(runnerId));
   if (!pid || !(await canRunnerAccessProject(runnerId, pid))) return null;
+  const owner = (await getRunnerScopeRecord(runnerId))?.userId;
+  if (!owner || !(await projectAccessAllows(owner, pid, 'steer'))) return null;
   const ciphertext = await getProjectGithubTokenCiphertext(pid);
   return ciphertext ? decrypt(ciphertext) : null;
 }

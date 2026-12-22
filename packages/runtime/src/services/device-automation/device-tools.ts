@@ -14,7 +14,7 @@
 import { existsSync, writeFileSync } from 'fs';
 import { join, resolve } from 'path';
 
-import { errAsync, okAsync, ResultAsync } from 'neverthrow';
+import { errAsync, ok, okAsync, ResultAsync } from 'neverthrow';
 import { z } from 'zod';
 
 import { log } from '../../lib/logger.js';
@@ -30,6 +30,7 @@ import {
   type ConnectedDevice,
   type DeviceToolError,
 } from './device-adb.js';
+import { componentArg, keycodeArg, packageArg, typeCommands } from './device-shell-args.js';
 import { parseUiAutomatorXml, type DeviceUiRef } from './device-tree.js';
 
 const NS = 'device-tools';
@@ -452,14 +453,6 @@ function resolvePoint(
   };
 }
 
-/** Escape text for `adb shell input text` (spaces become `%s`, shell chars escaped). */
-function escapeInputText(value: string): string {
-  return value
-    .replace(/\\/g, '\\\\')
-    .replace(/ /g, '%s')
-    .replace(/([&|;<>()$`"'*?[\]#~=%])/g, (m) => (m === '%' ? m : `\\${m}`));
-}
-
 function runPointerAction(
   ctx: DeviceToolContext,
   serial: string,
@@ -523,6 +516,19 @@ function runSwipeAction(serial: string, args: DeviceActArgs, deps: DeviceAdbDeps
     ]);
 }
 
+/** Run adb commands one after the other; the first failure stops the rest. */
+function runInOrder(
+  commands: string[][],
+  serial: string,
+  deps: DeviceAdbDeps,
+): ResultAsync<void, DeviceToolError> {
+  let done: ResultAsync<void, DeviceToolError> = okAsync(undefined);
+  for (const command of commands) {
+    done = done.andThen(() => deps.runAdb(command, { serial }).map(() => undefined));
+  }
+  return done;
+}
+
 function runTypeAction(
   ctx: DeviceToolContext,
   serial: string,
@@ -534,17 +540,18 @@ function runTypeAction(
     ? runPointerAction(ctx, serial, { ...args, action: 'tap' }, deps).map(() => undefined)
     : okAsync(undefined);
   return focusFirst
-    .andThen(() => deps.runAdb(['shell', 'input', 'text', escapeInputText(args.text!)], { serial }))
+    .andThen(() => runInOrder(typeCommands(args.text ?? ''), serial, deps))
     .map(() => [text(`Typed text on ${serial}.`)]);
 }
 
 function runKeyAction(serial: string, args: DeviceActArgs, deps: DeviceAdbDeps): ToolResult {
   if (!args.key) return errAsync({ code: 'invalid-arguments', message: 'key action needs key.' });
   const normalized = args.key.trim().toLowerCase();
-  const keycode = KEY_CODE_MAP.get(normalized) ?? args.key.trim();
-  return deps
-    .runAdb(['shell', 'input', 'keyevent', keycode], { serial })
-    .map(() => [text(`Sent key ${keycode} to ${serial}.`)]);
+  return keycodeArg(KEY_CODE_MAP.get(normalized) ?? args.key.trim()).asyncAndThen((keycode) =>
+    deps
+      .runAdb(['shell', 'input', 'keyevent', keycode], { serial })
+      .map(() => [text(`Sent key ${keycode} to ${serial}.`)]),
+  );
 }
 
 function runAppAction(
@@ -571,17 +578,28 @@ function runAppAction(
       message: `${args.action} needs packageName (e.g. com.example.app).`,
     });
   }
+  const packageName = packageArg(args.packageName);
+  if (packageName.isErr()) return errAsync(packageName.error);
   if (args.action === 'stop_app') {
     return deps
       .runAdb(['shell', 'am', 'force-stop', args.packageName], { serial })
       .map(() => [text(`Stopped ${args.packageName} on ${serial}.`)]);
   }
-  const cmd = args.activity
-    ? ['shell', 'am', 'start', '-n', `${args.packageName}/${args.activity}`]
-    : ['shell', 'monkey', '-p', args.packageName, '-c', 'android.intent.category.LAUNCHER', '1'];
-  return deps
-    .runAdb(cmd, { serial })
-    .map(() => [text(`Launched ${args.packageName} on ${serial}.`)]);
+  const command = args.activity
+    ? componentArg(args.packageName, args.activity).map((name) => ['am', 'start', '-n', name])
+    : packageName.map((name) => [
+        'monkey',
+        '-p',
+        name,
+        '-c',
+        'android.intent.category.LAUNCHER',
+        '1',
+      ]);
+  return command.asyncAndThen((cmd) =>
+    deps
+      .runAdb(['shell', ...cmd], { serial })
+      .map(() => [text(`Launched ${args.packageName} on ${serial}.`)]),
+  );
 }
 
 export function deviceAct(
@@ -646,6 +664,8 @@ export function deviceLogs(
         .runAdb(['logcat', '-c'], { serial })
         .map(() => [text(`Cleared logcat buffer on ${serial}.`)]);
     }
+    const packageName = args.packageName ? packageArg(args.packageName) : ok(null);
+    if (packageName.isErr()) return errAsync(packageName.error);
     const resolvePid: ResultAsync<string | null, DeviceToolError> = args.packageName
       ? deps
           .runAdb(['shell', 'pidof', '-s', args.packageName], { serial })

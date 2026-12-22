@@ -3,12 +3,17 @@ import { describe, test, expect, beforeEach, afterEach } from 'bun:test';
  * Integration tests for pruneOrphanWorktrees.
  * Creates a real git repo and worktrees, then tests cleanup.
  */
-import { mkdirSync, rmSync, writeFileSync, existsSync } from 'fs';
+import { mkdirSync, rmSync, symlinkSync, writeFileSync, existsSync } from 'fs';
 import { tmpdir } from 'os';
 import { resolve } from 'path';
 
 import { executeSync } from '../git/process.js';
-import { createWorktree, pruneOrphanWorktrees, getWorktreeBasePath } from '../git/worktree.js';
+import {
+  createWorktree,
+  getWorktreeBasePath,
+  listOrphanWorktrees,
+  pruneOrphanWorktrees,
+} from '../git/worktree.js';
 
 const TMP = resolve(tmpdir(), 'core-prune-wt-test-' + Date.now());
 
@@ -67,6 +72,20 @@ describe('pruneOrphanWorktrees', () => {
     expect(pruned.isOk()).toBe(true);
     expect(pruned._unsafeUnwrap()).toHaveLength(1);
     expect(existsSync(orphanPath)).toBe(false);
+  });
+
+  test('keeps the live worktrees of a project opened through a symbolic link', async () => {
+    const linked = resolve(TMP, 'linked');
+    mkdirSync(resolve(TMP, 'real'));
+    symlinkSync(resolve(TMP, 'real'), linked, 'junction');
+    const project = resolve(linked, 'project');
+    executeSync('git', ['clone', '-q', repoPath, project]);
+    const worktree = (await createWorktree(project, 'live-branch'))._unsafeUnwrap();
+    writeFileSync(resolve(worktree, 'work.txt'), 'not committed');
+
+    expect((await listOrphanWorktrees(project))._unsafeUnwrap()).toEqual([]);
+    expect((await pruneOrphanWorktrees(project))._unsafeUnwrap()).toEqual([]);
+    expect(existsSync(resolve(worktree, 'work.txt'))).toBe(true);
   });
 
   test('does not remove registered worktree directories', async () => {

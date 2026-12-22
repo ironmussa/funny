@@ -1030,15 +1030,22 @@ export async function getLastGitActivity(worktreePath: string): Promise<number |
  * Preview a worktree creation without actually creating it.
  * Returns the sanitized directory name, branch name, path, and whether it already exists.
  */
-/** The folders of a worktree base that git no longer registers. */
+/**
+ * The folders of a worktree base that git no longer registers. Git records the
+ * real path of a worktree, so a project opened through a symbolic link is
+ * compared by real paths: every live worktree would look orphaned otherwise.
+ */
 async function unregisteredDirs(base: string, registeredPaths: Set<string>): Promise<string[]> {
   try {
     const { readdir } = await import('fs/promises');
     const entries = await readdir(base, { withFileTypes: true });
-    return entries
-      .filter((entry) => entry.isDirectory())
-      .map((entry) => normalize(resolve(base, entry.name)))
-      .filter((dirPath) => !registeredPaths.has(dirPath));
+    const unregistered: string[] = [];
+    for (const entry of entries) {
+      if (!entry.isDirectory()) continue;
+      const dirPath = normalize(resolve(base, entry.name));
+      if (!registeredPaths.has(normalizeForCompare(dirPath))) unregistered.push(dirPath);
+    }
+    return unregistered;
   } catch {
     // Base directory unreadable — nothing orphaned to report
     return [];
@@ -1055,7 +1062,7 @@ async function orphanWorktreeDirs(projectPath: string): Promise<string[]> {
   if (bases.length === 0) return [];
   const listResult = await readWorktreeEntries(projectPath);
   if (listResult.isErr()) return [];
-  const registeredPaths = new Set<string>(listResult.value.map((w) => normalize(w.path)));
+  const registeredPaths = new Set<string>(listResult.value.map((w) => normalizeForCompare(w.path)));
   const orphans: string[] = [];
   for (const base of bases) orphans.push(...(await unregisteredDirs(base, registeredPaths)));
   return orphans;

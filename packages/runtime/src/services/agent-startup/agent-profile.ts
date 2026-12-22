@@ -58,6 +58,8 @@ export async function withWatchMcpServer(
     source?: string | null;
     toolPolicy?: string | null;
   },
+  /** The start has no shell (`deniesShell`): funny's command tools are left out. */
+  shellDenied = false,
 ): Promise<AgentMcpServers | undefined> {
   if (!userId) return mcpServers;
   const {
@@ -89,7 +91,7 @@ export async function withWatchMcpServer(
       // factory tools only (openspec agent-tool-policy).
       automationTools: canUseAutomationTools(thread) && offersAutomationTools(thread),
       secretRequests: secretRequestsSupported() && offersSecretRequests(thread),
-      commandTools: offersCommandTools(thread),
+      commandTools: offersCommandTools(thread) && !shellDenied,
     }),
   };
 }

@@ -8,6 +8,7 @@
 import type { CLIAssistantMessage, CLIMessage, CLIRateLimitInfo } from '@funny/core/agents';
 import type { FileDiffSummary, ThreadStage, WSAccountLimit } from '@funny/shared';
 import { THREAD_STAGE_VALUES } from '@funny/shared/contracts/threads';
+import { shellCommandOfTool } from '@funny/shared/tool-policy';
 
 import { log } from '../../lib/logger.js';
 import { isObject, isString } from '../../lib/value-guards.js';
@@ -99,7 +100,7 @@ export function resolveToolResultContent(
  * permission approval card. Bash gets its raw command; other tools get
  * a truncated JSON representation.
  */
-export function serializeToolInput(toolName: string, input: ToolInput): string | undefined {
+function serializeToolInput(toolName: string, input: ToolInput): string | undefined {
   if (!isObject(input)) return undefined;
   if (toolName === 'Bash' && 'command' in input && isString(input.command)) {
     return input.command;
@@ -110,6 +111,23 @@ export function serializeToolInput(toolName: string, input: ToolInput): string |
   } catch {
     return undefined;
   }
+}
+
+/** The tool and input an approval card shows. */
+interface PermissionSubject {
+  toolName: string;
+  toolInput: string | undefined;
+}
+
+/**
+ * What the approval card asks about: the tool and its input, or for a funny
+ * tool that runs a command, Bash with that command. Approving it then allows
+ * Bash, and "always allow" saves a Bash rule, as the pre-tool hook reads them.
+ */
+export function permissionSubject(toolName: string, input: ToolInput): PermissionSubject {
+  const command = shellCommandOfTool(toolName, isObject(input) ? input : undefined);
+  if (command !== null) return { toolName: 'Bash', toolInput: command };
+  return { toolName, toolInput: serializeToolInput(toolName, input) };
 }
 
 type ResultMessage = CLIMessage & { type: 'result' };

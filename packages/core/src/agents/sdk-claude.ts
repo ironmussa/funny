@@ -18,7 +18,12 @@ import type {
 } from '@anthropic-ai/claude-agent-sdk';
 import { consumeAsync } from '@funny/shared/async';
 import { scrubSensitiveEnv } from '@funny/shared/lib/child-env';
-import { isRestrictingToolPolicy, toolPolicyDenial } from '@funny/shared/tool-policy';
+import {
+  commandToolDenial,
+  isRestrictingToolPolicy,
+  shellCommandOfTool,
+  toolPolicyDenial,
+} from '@funny/shared/tool-policy';
 
 import { createDebugLogger } from '../debug.js';
 import { toAgentAccountInfo, toAgentPlanUsage } from './account-usage.js';
@@ -45,8 +50,8 @@ import {
   isObjectOrNull,
   isSessionIdle,
   isString,
-  isToolInput,
   nullAfter,
+  ruleInputOf,
   toResultMessage,
   toUserMessage,
   touchesSensitivePath,
@@ -905,6 +910,10 @@ export class SDKClaudeProcess extends BaseAgentProcess {
     const policyDenial = toolPolicyDenial(this.options.toolPolicy, toolName);
     if (policyDenial) return denyToolUse(policyDenial);
 
+    // funny's own tools that run a command: no shell for a thread without Bash.
+    const commandDenial = commandToolDenial(toolName, this.options.disallowedTools);
+    if (commandDenial) return denyToolUse(commandDenial);
+
     // For AskUserQuestion / ExitPlanMode: hold the hook until the process
     // is killed. The message handler already sets the thread to "waiting"
     // when it sees the tool_use block. When the user answers, AgentRunner
@@ -925,21 +934,12 @@ export class SDKClaudeProcess extends BaseAgentProcess {
     // approves, AgentRunner kills this process and resumes with approval.
     // Skip if the tool is already in allowedTools (user chose "Always Allow").
     const CONFIRM_EDIT_TOOLS = new Set(['Edit', 'Write', 'Bash', 'NotebookEdit']);
-    const isExplicitlyAllowed = this.options.allowedTools?.includes(toolName);
+    // funny_run_command and funny_run_checks are decided as the Bash call they stand for.
+    const shellCommand = shellCommandOfTool(toolName, input.tool_input);
+    const decidedAs = shellCommand === null ? toolName : 'Bash';
+    const isExplicitlyAllowed = this.options.allowedTools?.includes(decidedAs);
 
-    // Serialize once for lookup + sensitive-path checks below
-    const serializedToolInputForRule = ((): string | undefined => {
-      const ti = input.tool_input;
-      if (!isToolInput(ti)) return undefined;
-      if (toolName === 'Bash' && isString(ti.command)) {
-        return ti.command;
-      }
-      try {
-        return JSON.stringify(ti);
-      } catch {
-        return undefined;
-      }
-    })();
+    const serializedToolInputForRule = shellCommand ?? ruleInputOf(toolName, input.tool_input);
 
     // Sensitive-path detection — used by both the persisted-rule lookup
     // (for the bypass executor) and the regular sensitive-path guard below.
@@ -951,7 +951,7 @@ export class SDKClaudeProcess extends BaseAgentProcess {
     if (this.options.permissionRuleLookup) {
       try {
         const match = await this.options.permissionRuleLookup({
-          toolName,
+          toolName: decidedAs,
           toolInput: serializedToolInputForRule,
         });
         if (match?.decision === 'allow') {
@@ -1015,7 +1015,7 @@ export class SDKClaudeProcess extends BaseAgentProcess {
 
     if (
       this.options.originalPermissionMode === 'confirmEdit' &&
-      CONFIRM_EDIT_TOOLS.has(toolName) &&
+      CONFIRM_EDIT_TOOLS.has(decidedAs) &&
       !isExplicitlyAllowed
     ) {
       dlog.info(`preToolUseHook PAUSING for ${toolName} (confirmEdit mode)`, {

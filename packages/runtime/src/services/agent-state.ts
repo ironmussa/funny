@@ -94,6 +94,12 @@ export class AgentStateTracker {
     { toolName: string; toolUseId: string; toolInput?: string }
   >();
 
+  /**
+   * Threads whose current start pauses funny's command tools for approval, like
+   * Bash (confirmEdit with Bash not allowed). Set at each agent start.
+   */
+  readonly asksForCommands = new Set<string>();
+
   /** Durable metadata corresponding to a live ACP continuation. */
   readonly structuredPermissionRequests = new Map<string, PendingPermissionRequest>();
 
@@ -307,6 +313,22 @@ export class AgentStateTracker {
     if (names && names.size > trimAt) dropOldest(names, max);
   }
 
+  /**
+   * Record whether this start pauses funny's command tools for the owner's
+   * approval: only Claude's pre-tool hook decides them as Bash.
+   */
+  noteCommandApprovals(
+    start: { threadId: string; provider: string; permissionMode: string },
+    allowedTools: readonly string[],
+  ): void {
+    const asks =
+      start.provider === 'claude' &&
+      start.permissionMode === 'confirmEdit' &&
+      !allowedTools.includes('Bash');
+    if (asks) this.asksForCommands.add(start.threadId);
+    else this.asksForCommands.delete(start.threadId);
+  }
+
   /** Completely remove all in-memory state for a thread. */
   cleanupThread(threadId: string): void {
     this.touchedAt.delete(threadId);
@@ -318,6 +340,7 @@ export class AgentStateTracker {
     this.supportedSlashCommands.delete(threadId);
     this.threadUserIds.delete(threadId);
     this.secretRedactors.delete(threadId);
+    this.asksForCommands.delete(threadId);
   }
 
   /** State that belongs to a single run; shared by clearRunState and cleanupThread. */

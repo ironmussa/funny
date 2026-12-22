@@ -124,6 +124,31 @@ describe('AgentMessageHandler — tool call round trips', () => {
     });
   });
 
+  test('a funny command the hook pauses is asked about as Bash with its command', async () => {
+    const { state, handler, emitted } = setup();
+    const call = (id: string) =>
+      toolUse(`cli-${id}`, id, 'mcp__funny__funny_run_command', { command: 'git push' });
+
+    // Bash allowed, or another mode: the command runs, and no card shows.
+    await handler.handle(THREAD_ID, call('tu-runs'));
+    expect(state.pendingPermissionRequest.has(THREAD_ID)).toBe(false);
+
+    state.asksForCommands.add(THREAD_ID);
+    await handler.handle(THREAD_ID, call('tu-asks'));
+    expect(state.pendingPermissionRequest.get(THREAD_ID)).toEqual({
+      toolName: 'Bash',
+      toolInput: 'git push',
+      toolUseId: 'tu-asks',
+    });
+    expect(emitted.at(-1)).toMatchObject({
+      type: 'agent:status',
+      data: {
+        waitingReason: 'permission',
+        permissionRequest: { toolName: 'Bash', toolInput: 'git push' },
+      },
+    });
+  });
+
   describe('changed-files summary at turn end', () => {
     function withThread(pages: any[]) {
       const ctx = setup();

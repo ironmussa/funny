@@ -268,6 +268,18 @@ describe("every start runs under the thread's tool policy", () => {
     });
   });
 
+  test("a start says whether funny's command tools wait for approval", async () => {
+    const asks = async (mode: 'autoEdit' | 'confirmEdit', allowedTools: string[]) => {
+      cleanupThreadActor(THREAD_ID);
+      const h = setup({ toolPolicy: stored({ id: 'default', allowedTools }) });
+      await h.lifecycle.startAgent(THREAD_ID, 'go', '/tmp/repo', 'sonnet', mode);
+      return h.state.asksForCommands.has(THREAD_ID);
+    };
+    expect(await asks('confirmEdit', ['Read'])).toBe(true);
+    expect(await asks('confirmEdit', ['Read', 'Bash'])).toBe(false);
+    expect(await asks('autoEdit', ['Read'])).toBe(false);
+  });
+
   describe('an approval (approveToolCall)', () => {
     const approve = (h: Harness, tool: string) =>
       h.lifecycle.startAgent(

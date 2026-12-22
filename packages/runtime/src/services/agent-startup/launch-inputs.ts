@@ -5,7 +5,7 @@
  * lifecycle manager takes the loader as a dependency, so its tests give it
  * fixed inputs instead of stubbing every module behind it.
  */
-import type { AgentProvider } from '@funny/shared';
+import type { AgentProvider, PermissionMode } from '@funny/shared';
 import type { SecretValue } from '@funny/shared/project-secrets';
 
 import { grantArtifactCommand } from '../agent-artifact-command.js';
@@ -36,6 +36,7 @@ export interface LaunchToolingRequest {
   /** Undefined for scratch threads: there is no project MCP context. */
   projectPath: string | undefined;
   provider: AgentProvider;
+  permissionMode?: PermissionMode;
   mcpServers?: AgentMcpServers;
   /** A trusted creator's lists for this start, on top of the thread's tool policy. */
   override?: ToolOverride;
@@ -152,6 +153,7 @@ export function createLaunchInputsLoader(
         provider,
         mcpServers: request.mcpServers,
         disallowedTools: tools.disallowedTools,
+        permissionMode: request.permissionMode,
         // Project MCP servers are read from the profile's Claude config dir.
         claudeConfigDir: profile.env.CLAUDE_CONFIG_DIR,
         cwd,

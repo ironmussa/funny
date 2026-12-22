@@ -225,6 +225,79 @@ export function toolPolicyDenial(
   return ORCHESTRATOR_REFUSAL;
 }
 
+/**
+ * The tools of funny's MCP server that run something on the thread's checkout,
+ * by bare name. They follow the thread's decision about Bash: with Bash denied
+ * they are neither listed nor callable.
+ */
+export const FUNNY_COMMAND_TOOLS: readonly string[] = [
+  'funny_run_command',
+  'funny_stop_command',
+  'funny_run_checks',
+  'funny_move_to_worktree',
+];
+
+/** True when a start has no shell: Bash is denied, or the mode is `ask`, which removes it. */
+export function deniesShell(
+  disallowedTools: readonly string[] | undefined,
+  permissionMode?: string,
+): boolean {
+  return permissionMode === 'ask' || (disallowedTools ?? []).includes('Bash');
+}
+
+/** Why a funny command tool is refused with `disallowedTools`, or null. */
+export function commandToolDenial(
+  toolName: string,
+  disallowedTools: readonly string[] | undefined,
+): string | null {
+  if (!deniesShell(disallowedTools) || !toolName.startsWith(FUNNY_MCP_PREFIX)) return null;
+  if (!FUNNY_COMMAND_TOOLS.includes(toolName.slice(FUNNY_MCP_PREFIX.length))) return null;
+  return 'This thread may not run commands: Bash is denied, and so are the tools that run one.';
+}
+
+/** A funny tool that runs a command, approved as the Bash call it stands for. */
+export function isShellTool(toolName: string): boolean {
+  return (
+    toolName === `${FUNNY_MCP_PREFIX}funny_run_command` ||
+    toolName === `${FUNNY_MCP_PREFIX}funny_run_checks`
+  );
+}
+
+/** The fields of a tool call's input that `shellCommandOfTool` reads, not yet checked. */
+export interface ShellToolInput {
+  command?: unknown;
+  kind?: unknown;
+  scope?: unknown;
+  filter?: unknown;
+}
+
+const shellToolInput = z.looseObject({
+  command: z.string().optional(),
+  kind: z.string().optional(),
+  scope: z.array(z.string()).optional(),
+  filter: z.string().optional(),
+});
+
+/**
+ * The command a call to `funny_run_command` or `funny_run_checks` would run, or
+ * null for any other tool. Such a call is asked about, allowed and matched
+ * against saved rules as a Bash call with this command. A check without its own
+ * command reads as `funny_run_checks <kind> …`, so its saved rule covers checks only.
+ */
+export function shellCommandOfTool(
+  toolName: string,
+  input: ShellToolInput | null | undefined,
+): string | null {
+  if (!isShellTool(toolName)) return null;
+  const parsed = shellToolInput.safeParse(input);
+  const fields = parsed.success ? parsed.data : {};
+  if (fields.command) return fields.command;
+  if (toolName.endsWith('funny_run_command')) return '';
+  return ['funny_run_checks', fields.kind, ...(fields.scope ?? []), fields.filter]
+    .filter(Boolean)
+    .join(' ');
+}
+
 const bodyToolLists = z.looseObject({
   allowedTools: z.array(z.string()).optional(),
   disallowedTools: z.array(z.string()).optional(),

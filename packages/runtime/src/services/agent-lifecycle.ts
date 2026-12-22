@@ -535,6 +535,7 @@ export class AgentLifecycleManager {
       thread,
       projectPath: project?.path,
       provider,
+      permissionMode,
       mcpServers: req.mcpServers,
       override: { allowedTools: req.allowedTools, disallowedTools: req.disallowedTools },
       approvedTool: req.approvedTool,
@@ -551,6 +552,7 @@ export class AgentLifecycleManager {
         thread ? isReadOnlyThread(thread) : false,
       );
     if (unenforceable) throw new Error(unenforceable);
+    this.state.noteCommandApprovals(req, tools.allowedTools);
 
     // Per-user browser-previewable assets dir. Computed here so we can tell the
     // agent about it in the system prefix; the directory itself is created

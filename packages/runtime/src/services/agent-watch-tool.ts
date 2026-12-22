@@ -22,6 +22,7 @@
  * Tool name as seen by the model: `mcp__funny__funny_watch`.
  */
 
+import { FUNNY_COMMAND_TOOLS } from '@funny/shared/tool-policy';
 import { z } from 'zod';
 
 import { log } from '../lib/logger.js';
@@ -102,14 +103,6 @@ export function funnyInstructions(ctx: AgentToolContext): string {
     .filter((part) => part !== false)
     .join(' ');
 }
-
-/** The tools that run something on the thread's checkout (`commandTools`). */
-const COMMAND_TOOLS = [
-  'funny_run_command',
-  'funny_stop_command',
-  'funny_run_checks',
-  'funny_move_to_worktree',
-] as const;
 
 /** Args the model supplies to `funny_spawn_thread`. */
 export interface SpawnThreadArgs {
@@ -613,7 +606,7 @@ export function watchToolDefinitions(ctx: AgentToolContext): AgentToolDefinition
   const hidden = new Set<string>();
   // Not listed rather than refused: the agent plans around the tools it sees.
   if (ctx.scheduledWakes === false) hidden.add('funny_watch');
-  if (ctx.commandTools === false) for (const name of COMMAND_TOOLS) hidden.add(name);
+  if (ctx.commandTools === false) for (const name of FUNNY_COMMAND_TOOLS) hidden.add(name);
   return tools.filter((tool) => !hidden.has(tool.name));
 }
 

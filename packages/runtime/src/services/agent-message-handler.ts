@@ -42,7 +42,7 @@ import {
   resolveToolResultContent,
   resultErrorFields,
   resultEventType,
-  serializeToolInput,
+  permissionSubject,
   type ToolInput,
 } from './agent-message-handler/helpers.js';
 import { continueAfterMaxTurns } from './agent-message-handler/max-turns-continuation.js';
@@ -778,9 +778,8 @@ export class AgentMessageHandler {
             const parsed = input ? parseStoredJson(z.unknown(), input, 'tool input') : null;
             const parsedInput: ToolInput = parsed?.ok ? parsed.value : undefined;
             this.state.pendingPermissionRequest.set(threadId, {
-              toolName: tc.name,
+              ...permissionSubject(tc.name, parsedInput),
               toolUseId: block.tool_use_id,
-              toolInput: serializeToolInput(tc.name, parsedInput),
             });
           } else if (this.state.pendingPermissionRequest.has(threadId)) {
             // A tool succeeded without permission denial — the agent moved on,

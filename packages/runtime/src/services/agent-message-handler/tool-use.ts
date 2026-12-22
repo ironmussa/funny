@@ -9,13 +9,14 @@
 
 import type { CLIMessage } from '@funny/core/agents';
 import type { ThreadStatus } from '@funny/shared';
+import { isShellTool } from '@funny/shared/tool-policy';
 
 import { log } from '../../lib/logger.js';
 import { isObject, isString } from '../../lib/value-guards.js';
 import { recordBashCheck } from '../checks/bash-check-metric.js';
 import { transitionStatus } from '../thread-status-machine.js';
 import type { MessageHandlerContext } from './context.js';
-import { serializeToolInput, type ToolUseBlock } from './helpers.js';
+import { permissionSubject, type ToolUseBlock } from './helpers.js';
 
 /** Tools that require user approval in confirmEdit mode */
 const CONFIRM_EDIT_TOOLS = new Set(['Edit', 'Write', 'Bash', 'NotebookEdit']);
@@ -35,6 +36,8 @@ async function isConfirmEditTool(
   threadId: string,
   toolName: string,
 ): Promise<boolean> {
+  // funny's command tools: the hook pauses them exactly when the start says so.
+  if (isShellTool(toolName)) return ctx.state.asksForCommands.has(threadId);
   if (!CONFIRM_EDIT_TOOLS.has(toolName)) return false;
   const thread = await ctx.threadManager.getThread(threadId);
   return thread?.permissionMode === 'confirmEdit';
@@ -216,18 +219,17 @@ async function waitForPermission(
     tool: block.name,
     toolCallId: dbToolCallId ?? 'unknown',
   });
-  const serializedInput = serializeToolInput(block.name, block.input);
+  const request = permissionSubject(block.name, block.input);
   ctx.state.pendingPermissionRequest.set(threadId, {
-    toolName: block.name,
+    ...request,
     toolUseId: block.id,
-    toolInput: serializedInput,
   });
   const { status } = await transitionToWaiting(ctx, threadId);
   await ctx.threadManager.updateThread(threadId, { status });
   await ctx.emitWS(threadId, 'agent:status', {
     status,
     waitingReason: 'permission',
-    permissionRequest: { toolName: block.name, toolInput: serializedInput },
+    permissionRequest: request,
   });
 }
 

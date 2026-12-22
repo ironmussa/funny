@@ -60,7 +60,28 @@ export { threadPresenceRoom, threadStreamRoom };
 
 let browserEvents: BrowserEventSink | null = null;
 let socketIoBrowserEvents: SocketIoBrowserEventSink | null = null;
-const browserSessionSequences = new Map<string, bigint>();
+/** Per user, the last frame number of each browser session, least recently used first. */
+const browserFrameSequences = new Map<string, Map<string, bigint>>();
+/** Browser sessions whose frames are numbered at once per user: the runner names them. */
+const FRAME_SESSIONS_PER_USER = 64;
+/** The longest browser session id a runner may send. */
+const MAX_BROWSER_SESSION_ID_LENGTH = 256;
+
+function nextFrameSequence(userId: string, sessionId: string): bigint {
+  const sessions = browserFrameSequences.get(userId) ?? new Map<string, bigint>();
+  browserFrameSequences.set(userId, sessions);
+  const sequence = (sessions.get(sessionId) ?? 0n) + 1n;
+  sessions.delete(sessionId);
+  sessions.set(sessionId, sequence);
+  const [oldest] = sessions.keys();
+  if (sessions.size > FRAME_SESSIONS_PER_USER && oldest !== undefined) sessions.delete(oldest);
+  return sequence;
+}
+
+/** A runner's event stream ended: its browser sessions number their frames from 1 again. */
+export function forgetBrowserFrames(userId: string): void {
+  browserFrameSequences.delete(userId);
+}
 
 export function setIO(io: SocketIOServer): void {
   socketIoBrowserEvents = io ? new SocketIoBrowserEventSink(io) : null;
@@ -287,8 +308,7 @@ function frameMapping({ userId, sessionId, data }: BrowserSessionContext): Brows
     });
     return sessionMapping({ case: 'status', value: status }, { priority: 100, coalescingKey });
   }
-  const sequence = (browserSessionSequences.get(sessionId) ?? 0n) + 1n;
-  browserSessionSequences.set(sessionId, sequence);
+  const sequence = nextFrameSequence(userId, sessionId);
   const frame = create(LargeResourceReferenceSchema, {
     resource: create(ResourceReferenceSchema, {
       kind: ResourceKind.HTTP_OBJECT,
@@ -470,9 +490,9 @@ const BROWSER_SESSION_MAPPERS = new Map<string, BrowserSessionMapper>([
   ],
   [
     'browser-session:closed',
-    ({ sessionId, data }) => {
+    ({ userId, sessionId, data }) => {
       // A closed session sends no more frames: forget its frame sequence.
-      browserSessionSequences.delete(sessionId);
+      browserFrameSequences.get(userId)?.delete(sessionId);
       return sessionMapping(
         {
           case: 'close',
@@ -500,7 +520,7 @@ function browserSessionPublication(userId: string, event: BrowserEvent): Browser
   if (!mapper) return null;
   const data = eventData(event);
   const sessionId = isString(data.sessionId) ? data.sessionId : '';
-  if (!sessionId) return null;
+  if (!sessionId || sessionId.length > MAX_BROWSER_SESSION_ID_LENGTH) return null;
   const { payload, deliveryClass, delivery, priority, coalescingKey } = mapper({
     userId,
     sessionId,

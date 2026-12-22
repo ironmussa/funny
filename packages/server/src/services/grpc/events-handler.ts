@@ -9,7 +9,7 @@ import { z } from 'zod';
 import { db } from '../../db/index.js';
 import { threadEvents } from '../../db/schema.js';
 import { log } from '../../lib/logger.js';
-import { relayToThreadStream, relayToUser } from '../browser-events.js';
+import { forgetBrowserFrames, relayToThreadStream, relayToUser } from '../browser-events.js';
 import { canRunnerActOnThread } from '../data-scope.js';
 import { sandboxThreadOfRunner } from '../runner-scope.js';
 import {
@@ -268,6 +268,7 @@ export function createEventsHandler(
     };
     const close = () => {
       closed = true;
+      if (context.principal.userId) forgetBrowserFrames(context.principal.userId);
     };
     call.once('cancelled', close);
     call.once('close', close);

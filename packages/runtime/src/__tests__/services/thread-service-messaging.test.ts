@@ -17,6 +17,8 @@ import { mocked, waitFor } from '@funny/test-kit';
 import { unmockedExport } from '../helpers/unmocked-export.js';
 
 const mocks = (() => ({
+  // Never resolves: nothing on a create or a send may wait for the title.
+  generateThreadTitle: vi.fn((_request: unknown) => new Promise<void>(() => {})),
   releaseStagedUploads: vi.fn(),
   resolveAgentResources: vi.fn(),
   invalidateThreadCache: vi.fn(),
@@ -70,6 +72,10 @@ mock.module('../../services/agent-job-manager.js', () => ({
 
 mock.module('../../services/agent-resources/resolver.js', () => ({
   resolveAgentResources: mocks.resolveAgentResources,
+}));
+
+mock.module('../../services/thread-title-generator.js', () => ({
+  generateThreadTitle: mocks.generateThreadTitle,
 }));
 
 mock.module('../../lib/logger.js', () => ({
@@ -678,6 +684,8 @@ describe('sendMessage — idle/backlog regression', () => {
     });
     expect(mocks.tm.insertMessage).toHaveBeenCalledTimes(1);
     expect(mocks.tm.updateMessage).not.toHaveBeenCalled();
+    // The prompt did not change: the title from its creation stays.
+    expect(mocks.generateThreadTitle).not.toHaveBeenCalled();
   });
 
   test('updates the existing draft user message when one is present', async () => {
@@ -768,6 +776,9 @@ describe('sendMessage — idle/backlog regression', () => {
         title: 'Fix the login bug',
         initialPrompt: 'Fix the login bug',
       }),
+    );
+    expect(mocks.generateThreadTitle).toHaveBeenCalledWith(
+      expect.objectContaining({ threadId: 't-draft', userId: 'u-1', title: 'Fix the login bug' }),
     );
   });
 

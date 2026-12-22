@@ -2080,6 +2080,22 @@ export const DATA_OPERATION_SAMPLES: { readonly [name: string]: DataOperationSam
       },
     ],
   },
+  'data:set_generated_title': {
+    kind: 'setGeneratedTitle',
+    cases: [
+      {
+        body: { threadId: 't1', expectedTitle: 'please fix the login', title: 'Fix login' },
+        value: { threadId: 't1', expectedTitle: 'please fix the login', title: 'Fix login' },
+        received: { threadId: 't1', expectedTitle: 'please fix the login', title: 'Fix login' },
+        request: {
+          type: 'data:set_generated_title',
+          threadId: 't1',
+          expectedTitle: 'please fix the login',
+          title: 'Fix login',
+        },
+      },
+    ],
+  },
   'data:set_thread_stage': {
     kind: 'setThreadStage',
     cases: [

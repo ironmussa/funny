@@ -589,6 +589,21 @@ export function createThreadRepository(deps: ThreadRepositoryDeps) {
     return stale;
   }
 
+  /**
+   * Replace a thread's title only while it is still `expected` (compare and
+   * set): false when it was renamed, or the thread is gone.
+   */
+  async function replaceTitle(id: string, expected: string, title: string): Promise<boolean> {
+    const rows = await dbAll<{ id: string }>(
+      db
+        .update(schema.threads)
+        .set({ title, updatedAt: new Date().toISOString() })
+        .where(and(eq(schema.threads.id, id), eq(schema.threads.title, expected)))
+        .returning({ id: schema.threads.id }),
+    );
+    return rows.length > 0;
+  }
+
   return {
     listThreads,
     listArchivedThreads,
@@ -597,6 +612,7 @@ export function createThreadRepository(deps: ThreadRepositoryDeps) {
     getThreadBySessionId,
     createThread,
     updateThread,
+    replaceTitle,
     deleteThread,
     markStaleThreadsInterrupted,
     markStaleExternalThreadsStopped,

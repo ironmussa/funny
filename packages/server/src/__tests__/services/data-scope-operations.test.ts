@@ -616,6 +616,14 @@ const ADDED: { readonly [type: string]: Row } = {
     'ok',
     'thread t1 outside sandbox runner scope',
   ],
+  // A title generated for a new thread: never from a sandbox, which has no utility model.
+  'data:set_generated_title': [
+    'refs',
+    'ok',
+    'project p1 outside runner scope',
+    'data:set_generated_title is not available to a sandbox runner',
+    'data:set_generated_title is not available to a sandbox runner',
+  ],
   // funny_thread_set_stage: the scope covers the sending thread; the service
   // decides the target from the owner. Never from a sandbox.
   'data:set_thread_stage': [
@@ -775,10 +783,10 @@ describe('data scope of every runner data operation', () => {
     await closeDatabase?.();
   });
 
-  test('the table covers the 97 operations, and no other', () => {
+  test('the table covers the 98 operations, and no other', () => {
     expect(Object.keys(EXPECTED).sort()).toEqual(Object.keys(DATA_OPERATION_SAMPLES).sort());
     expect(Object.keys(DATA_SCOPE_RULES).sort()).toEqual(Object.keys(EXPECTED).sort());
-    expect(Object.keys(EXPECTED)).toHaveLength(97);
+    expect(Object.keys(EXPECTED)).toHaveLength(98);
   });
 
   for (const type of Object.keys(DATA_OPERATION_SAMPLES)) {

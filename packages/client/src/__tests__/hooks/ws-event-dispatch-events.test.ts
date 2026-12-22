@@ -261,6 +261,23 @@ describe('ws-event-dispatch — thread/git/terminal events', () => {
     expect(useThreadStore.getState().activeThread?.provider).toBe('claude');
   });
 
+  test('thread:updated patches a generated title on the row and the payload', () => {
+    useThreadStore.setState(
+      withThreadIndex({
+        threadsById: { t1: buildThread({ title: 'please fix the login' }) },
+        threadDataById: { t1: buildThreadWithMessages({ title: 'please fix the login' }) },
+        selectedThreadId: 't1',
+        activeThread: buildThreadWithMessages({ title: 'please fix the login' }),
+      }),
+    );
+
+    captureHandlers()['thread:updated']({ threadId: 't1', data: { title: 'Fix login' } });
+
+    expect(readThreadIndex().threadsById.t1.title).toBe('Fix login');
+    expect(useThreadStore.getState().threadDataById.t1.title).toBe('Fix login');
+    expect(useThreadStore.getState().activeThread?.title).toBe('Fix login');
+  });
+
   // Regression: a local thread's agent checked out another branch; the thread
   // showed it, but the review pane kept the project's old branch (it reads the
   // project's branch listing, which nothing refetched).

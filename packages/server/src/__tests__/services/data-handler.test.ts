@@ -1735,6 +1735,32 @@ describe('data-handler handleDataMessageWithAck', () => {
     expect(res.thread?.lastUserMessage?.id).toBe('cap-0');
   });
 
+  describe('set_generated_title', () => {
+    const setTitle = (threadId: string, expectedTitle: string) =>
+      handleDataMessageWithAck('runner-1', 'user-1', {
+        type: 'data:set_generated_title',
+        threadId,
+        expectedTitle,
+        title: 'Fix the login form',
+      });
+    const titleOf = async (id: string) =>
+      (await db.select().from(schema.threads).where(eq(schema.threads.id, id)))[0].title;
+
+    test('replaces the title the runner read', async () => {
+      seedThread(db, { id: 't-new', projectId: 'p1', userId: 'user-1', title: 'please fix it' });
+
+      expect(await setTitle('t-new', 'please fix it')).toMatchObject({ applied: true });
+      expect(await titleOf('t-new')).toBe('Fix the login form');
+    });
+
+    test('keeps a title the user changed while it was generated', async () => {
+      seedThread(db, { id: 't-new', projectId: 'p1', userId: 'user-1', title: 'My name' });
+
+      expect(await setTitle('t-new', 'please fix it')).toMatchObject({ applied: false });
+      expect(await titleOf('t-new')).toBe('My name');
+    });
+  });
+
   describe('copy_thread_messages (fork)', () => {
     const copy = (sourceThreadId: string) =>
       handleDataMessageWithAck('runner-1', 'user-1', {

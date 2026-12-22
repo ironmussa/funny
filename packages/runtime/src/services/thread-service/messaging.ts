@@ -48,10 +48,15 @@ import { cleanupExternalThread } from '../ingest-mapper.js';
 import { invalidateThreadCache } from '../remote-thread-data-client.js';
 import type { RuntimeThreadUpdate } from '../server-interfaces.js';
 import { getServices } from '../service-registry.js';
-import { isWorktreeCheckoutMissing, resolveThreadCwd } from '../thread-context.js';
+import {
+  isReadOnlyThread,
+  isWorktreeCheckoutMissing,
+  resolveThreadCwd,
+} from '../thread-context.js';
 import { threadEventBus } from '../thread-event-bus.js';
 import * as tm from '../thread-manager.js';
 import { startTurnChain, threadMessagePrompt } from '../thread-message-chain.js';
+import { generateThreadTitle } from '../thread-title-generator.js';
 import { wsBroker } from '../ws-broker.js';
 import {
   ThreadServiceError,
@@ -486,6 +491,17 @@ async function promoteIdleThread(
     stageUpdates.initialPrompt = params.content;
   }
   if (Object.keys(stageUpdates).length > 0) await tm.updateThread(params.threadId, stageUpdates);
+  if (stageUpdates.title) {
+    // The prompt was rewritten, so its title is generated again, in the background.
+    void generateThreadTitle({
+      threadId: params.threadId,
+      userId: thread.userId,
+      title: stageUpdates.title,
+      prompt: params.content,
+      readOnly: isReadOnlyThread(thread),
+      runtime: thread.runtime,
+    });
+  }
   if (isFork) return { hasDraft: false };
 
   const { messages: draftMessages } = await tm.getThreadMessages({

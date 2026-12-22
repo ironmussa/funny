@@ -1175,7 +1175,7 @@
     "projectFactoryMergeDriver": "Merge driver on the runner: {{driver}}",
     "projectFactoryQueueCiTime": "CI on a batch takes {{ci}} (median); the batch wait is {{wait}}",
     "utilityModel": "Utility model",
-    "utilityModelDesc": "The model funny uses for helper text such as thread recaps and commit messages.",
+    "utilityModelDesc": "The model funny uses for helper text such as thread titles, thread recaps and commit messages.",
     "threadRecap": "Show thread recaps",
     "threadRecapDesc": "When you come back to a thread after you were away, show a short summary of what the agent did.",
     "threadRecapAbsence": "Recap after being away",

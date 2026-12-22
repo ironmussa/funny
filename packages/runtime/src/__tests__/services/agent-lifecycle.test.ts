@@ -132,6 +132,9 @@ mock.module('../../services/agent-startup/recover-context.js', () => ({
   recoverThreadContext: (opts: any) => mocks.recoverThreadContext(opts),
 }));
 
+mock.module('../../services/assets-dir.js', () => ({
+  usableAssetsDir: (userId: string) => `/tmp/funny-${userId}`,
+}));
 const actualThreadContext = { ...(await import('../../services/thread-context.js')) };
 mock.module('../../services/thread-context.js', () => ({
   ...actualThreadContext,

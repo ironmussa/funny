@@ -45,11 +45,12 @@ import {
 import { ensureLazyCwd, syncWorktreeProjectAssets } from './agent-startup/prepare-workspace.js';
 import { recoverThreadContext } from './agent-startup/recover-context.js';
 import type { AgentStateTracker } from './agent-state.js';
+import { usableAssetsDir } from './assets-dir.js';
 import { captureGitCheckpoint } from './git-checkpoints.js';
 import { isSandboxRunner } from './sandbox-runner.js';
 import type { IThreadManager, RuntimeThreadRecord } from './server-interfaces.js';
 import { getServices } from './service-registry.js';
-import { runsInSandbox, tmpAssetsPathFor } from './thread-context.js';
+import { runsInSandbox } from './thread-context.js';
 import { threadEventBus } from './thread-event-bus.js';
 import { transitionStatus } from './thread-status-machine.js';
 import { unenforceableLimits } from './tool-policy.js';
@@ -546,10 +547,10 @@ export class AgentLifecycleManager {
     if (unenforceable) throw new Error(unenforceable);
 
     // Per-user browser-previewable assets dir. Computed here so we can tell the
-    // agent about it in the system prefix; the directory itself is created
-    // (0700) and exported as FUNNY_ASSETS_DIR by buildAgentEnv below.
+    // agent about it in the system prefix; buildAgentEnv exports it as
+    // FUNNY_ASSETS_DIR.
     const userId = thread?.userId;
-    const assetsDir = userId ? tmpAssetsPathFor(userId) : undefined;
+    const assetsDir = userId ? usableAssetsDir(userId) : undefined;
 
     // Logged only: the prefix the agent gets (with its secret names) comes from planLaunch.
     const { systemPrefix } = planSession({

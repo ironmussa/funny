@@ -11,7 +11,7 @@
  * `adb logcat` logs.
  */
 
-import { existsSync, mkdirSync, writeFileSync } from 'fs';
+import { existsSync, writeFileSync } from 'fs';
 import { join, resolve } from 'path';
 
 import { errAsync, okAsync, ResultAsync } from 'neverthrow';
@@ -313,7 +313,6 @@ export function deviceScreenshot(
       const content: DeviceToolContent[] = [];
       let savedNote = `Captured screenshot from ${serial} (${png.length} bytes).`;
       if (ctx.assetsDir) {
-        mkdirSync(ctx.assetsDir, { recursive: true });
         const filePath = join(ctx.assetsDir, `device-${ctx.threadId}-${state.screenshotSeq}.png`);
         writeFileSync(filePath, png);
         savedNote = `Captured screenshot from ${serial}.\nSaved to: ${filePath}\nMarkdown preview: ![device screenshot](${filePath})`;

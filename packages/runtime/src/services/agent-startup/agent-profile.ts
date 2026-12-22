@@ -134,7 +134,8 @@ export async function withDesktopMcpServer(
 ): Promise<AgentMcpServers | undefined> {
   const userId = thread?.userId;
   if (!userId) return mcpServers;
-  const { canUseDesktop, offersDesktop, tmpAssetsPathFor } = await import('../thread-context.js');
+  const { canUseDesktop, offersDesktop } = await import('../thread-context.js');
+  const { usableAssetsDir } = await import('../assets-dir.js');
   if (!canUseDesktop(thread) || !offersDesktop(thread)) return mcpServers;
   const { canOfferDesktopTools } = await import('../desktop-automation/desktop-availability.js');
   if (!canOfferDesktopTools()) return mcpServers;
@@ -147,7 +148,7 @@ export async function withDesktopMcpServer(
     [DESKTOP_MCP_SERVER.name]: grantAgentMcpHttp(DESKTOP_MCP_SERVER, {
       threadId,
       userId,
-      assetsDir: tmpAssetsPathFor(userId),
+      assetsDir: usableAssetsDir(userId),
       desktopFrames: profile.desktopFramesEnabled !== false,
       desktopCursor: profile.desktopCursorEnabled !== false,
       desktopHeaded: profile.desktopHeadedEnabled === true,
@@ -170,7 +171,8 @@ export async function withDeviceMcpServer(
 ): Promise<AgentMcpServers | undefined> {
   const userId = thread?.userId;
   if (!userId) return mcpServers;
-  const { canUseDesktop, offersDesktop, tmpAssetsPathFor } = await import('../thread-context.js');
+  const { canUseDesktop, offersDesktop } = await import('../thread-context.js');
+  const { usableAssetsDir } = await import('../assets-dir.js');
   if (!canUseDesktop(thread) || !offersDesktop(thread)) return mcpServers;
   const { canOfferDeviceTools } = await import('../device-automation/device-adb.js');
   if (!canOfferDeviceTools()) return mcpServers;
@@ -181,7 +183,7 @@ export async function withDeviceMcpServer(
     [DEVICE_MCP_SERVER.name]: grantAgentMcpHttp(DEVICE_MCP_SERVER, {
       threadId,
       userId,
-      assetsDir: tmpAssetsPathFor(userId),
+      assetsDir: usableAssetsDir(userId),
       cwd,
     }),
   };
@@ -202,14 +204,14 @@ export async function withBrowserMcpServer(
   if (!userId || process.env.FUNNY_BROWSER_TOOLS === '0') return mcpServers;
   const { BROWSER_MCP_SERVER } = await import('../browser-automation/browser-mcp-server.js');
   const { grantAgentMcpHttp } = await import('../agent-mcp-http.js');
-  const { tmpAssetsPathFor } = await import('../thread-context.js');
+  const { usableAssetsDir } = await import('../assets-dir.js');
   return {
     ...(mcpServers ?? {}),
     [BROWSER_MCP_SERVER.name]: grantAgentMcpHttp(BROWSER_MCP_SERVER, {
       threadId,
       userId,
       cwd,
-      assetsDir: tmpAssetsPathFor(userId),
+      assetsDir: usableAssetsDir(userId),
       readOnly,
     }),
   };

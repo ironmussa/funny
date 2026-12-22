@@ -11,10 +11,11 @@
  * it (`readOnlyRoots` in `@funny/core`).
  */
 import { existsSync } from 'node:fs';
-import { chmod, mkdir, writeFile } from 'node:fs/promises';
+import { writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
-import { join } from 'node:path';
+import { dirname, join } from 'node:path';
 
+import { ensurePrivateDirectory } from '../../lib/private-directory.js';
 import { isReadOnlyThread } from '../thread-context.js';
 
 const THREAD_ID = /^[A-Za-z0-9_-]{1,64}$/;
@@ -32,8 +33,8 @@ export function roleInputsDirFor(threadId: string): string | null {
 export async function writeRoleInputs(threadId: string, inputs: RoleInputs): Promise<void> {
   const dir = roleInputsDirFor(threadId);
   if (!dir || Object.keys(inputs).length === 0) return;
-  await mkdir(dir, { recursive: true, mode: 0o700 });
-  await chmod(join(dir, '..'), 0o700);
+  const ready = ensurePrivateDirectory(dirname(dir)).andThen(() => ensurePrivateDirectory(dir));
+  if (ready.isErr()) throw new Error(ready.error);
   await Promise.all(
     Object.entries(inputs).map(([name, text]) => writeFile(join(dir, name), text, { mode: 0o600 })),
   );
@@ -42,7 +43,8 @@ export async function writeRoleInputs(threadId: string, inputs: RoleInputs): Pro
 /** The folder of a thread's role inputs when it has any, else null. */
 export function existingRoleInputsDir(threadId: string): string | null {
   const dir = roleInputsDirFor(threadId);
-  return dir && existsSync(dir) ? dir : null;
+  if (!dir || !existsSync(dir)) return null;
+  return ensurePrivateDirectory(dirname(dir)).isOk() ? dir : null;
 }
 
 /**

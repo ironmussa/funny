@@ -1,9 +1,10 @@
 import { heapStats } from 'bun:jsc';
-import { chmodSync, mkdirSync, writeFileSync } from 'node:fs';
+import { writeFileSync } from 'node:fs';
 import { tmpdir, userInfo } from 'node:os';
 import { join } from 'node:path';
 
 import { log } from '../lib/logger.js';
+import { ensurePrivateDirectory } from '../lib/private-directory.js';
 
 /**
  * On-demand heap diagnostics for the runner: `kill -USR2 <runner pid>` writes
@@ -24,8 +25,8 @@ export interface HeapDump {
 
 function heapDirectory(): string {
   const dir = join(tmpdir(), `funny-heap-${userInfo().uid}`);
-  mkdirSync(dir, { recursive: true, mode: 0o700 });
-  chmodSync(dir, 0o700);
+  const ready = ensurePrivateDirectory(dir);
+  if (ready.isErr()) throw new Error(ready.error);
   return dir;
 }
 

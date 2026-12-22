@@ -8,7 +8,7 @@
  * Bundled as its own entry (`dist/run-cli.js`) by `build.ts`.
  */
 
-import { readFileSync } from 'node:fs';
+import { readFileSync, rmSync } from 'node:fs';
 
 import { parseStoredJson } from '@funny/shared/json-validation';
 import { z } from 'zod';
@@ -32,6 +32,8 @@ if (!specPath) {
 }
 
 const parsed = parseStoredJson(specSchema, readFileSync(specPath, 'utf8'), 'check spec');
+// Read once: nothing else removes it.
+rmSync(specPath, { force: true });
 if (!parsed.ok) {
   process.stderr.write(`${parsed.error}\n`);
   process.exit(2);

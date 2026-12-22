@@ -27,6 +27,7 @@ import {
   resolveMarkdownFilePath,
 } from '@/lib/markdown-file-links';
 import { getMarkdownThreadLinkId } from '@/lib/markdown-thread-links';
+import { isMediaFile } from '@/lib/media-preview';
 import { renderMarkdownToSafeHtml, renderReadyMarkdownToSafeHtml } from '@/lib/satteri-markdown';
 import {
   splitSatteriMarkdownSegments,
@@ -157,21 +158,22 @@ function setCopyButtonIcon(button: HTMLButtonElement, icon: 'copy' | 'check'): v
   button.replaceChildren(svg);
 }
 
-/** A link to a file opens it (preview, or the editor); see the container's onClick. */
+/** A link to a file opens media in preview, or code files in the configured editor. */
 function enhanceFileLink(link: HTMLAnchorElement, filePath: string, linkBase: string | null): void {
-  // A click opens the file in the preview popup; Ctrl/Cmd+click opens the
-  // configured external editor (see the container's onClick).
   const { defaultEditor, useInternalEditor } = useSettingsStore.getState();
   const resolvedPath = resolveMarkdownFilePath(filePath, linkBase);
+  const isMedia = isMediaFile(resolvedPath.replace(/:\d+$/, ''));
   // An editor URI needs an absolute path; a relative one is resolved on click.
-  const uri = isAbsoluteFilePath(resolvedPath)
-    ? toEditorUriWithLine(resolvedPath, defaultEditor)
-    : null;
+  const uri =
+    !isMedia && isAbsoluteFilePath(resolvedPath)
+      ? toEditorUriWithLine(resolvedPath, defaultEditor)
+      : null;
   link.dataset.satteriFilePath = resolvedPath;
   link.classList.add('hover:underline');
-  link.title = useInternalEditor
-    ? `Preview: ${resolvedPath}`
-    : `Preview: ${resolvedPath} (Ctrl+click: open in ${editorLabels[defaultEditor]})`;
+  link.title =
+    isMedia || useInternalEditor
+      ? `Preview: ${resolvedPath}`
+      : `Open in ${editorLabels[defaultEditor]}: ${resolvedPath}`;
   if (uri) link.href = uri;
 }
 
@@ -595,13 +597,14 @@ function SatteriMessageContentInner({
         });
         return;
       }
-      if (event.ctrlKey || event.metaKey) {
-        const uri = toEditorUriWithLine(resolvedPath);
-        if (uri) window.location.href = uri;
-        else openFileInEditor(resolvedPath);
+      const pathWithoutLine = resolvedPath.replace(/:\d+$/, '');
+      if (isMediaFile(pathWithoutLine) || useSettingsStore.getState().useInternalEditor) {
+        openFilePreview(resolvedPath, basePath ?? getActiveFileBasePath());
         return;
       }
-      openFilePreview(resolvedPath);
+      const uri = toEditorUriWithLine(resolvedPath);
+      if (uri) window.location.href = uri;
+      else openFileInEditor(resolvedPath);
     },
     [basePath, copyText],
   );

@@ -74,6 +74,7 @@ describe('SatteriMessageContent', () => {
 
     const link = screen.getByRole('link', { name: 'fresh-worktree' });
     expect(link).toHaveAttribute('data-satteri-file-path', '/home/u/memory/fresh-worktree.md');
+    expect(link).toHaveAttribute('title', expect.stringMatching(/^Open in /));
   });
 
   test('a click on a file link opens it in the preview popup, without the line suffix', async () => {

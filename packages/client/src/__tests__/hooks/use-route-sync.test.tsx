@@ -173,6 +173,11 @@ describe('useRouteSync — settings URLs open the settings dialog', () => {
     expect(useUIStore.getState().activePreferencesPage).toBe('github');
   });
 
+  test('the former GitHub App page opens the GitHub page', async () => {
+    syncAndRead('/preferences/github-app');
+    await waitFor(() => expect(useUIStore.getState().activePreferencesPage).toBe('github'));
+  });
+
   test("a project settings URL opens the dialog over that project's page", async () => {
     const { result } = syncAndRead('/projects/p1/settings/automations');
     await waitFor(() => expect(result.current).toBe('/projects/p1'));

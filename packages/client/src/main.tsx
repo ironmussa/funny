@@ -36,6 +36,7 @@ import { TooltipProvider } from './components/ui/tooltip';
 import { loadProfile } from './data/profile/queries';
 import { resolveClientLogLevel } from './lib/client-logger';
 import { bindDataLayerToSession } from './lib/data-layer-session';
+import { takeGithubReturn } from './lib/github-return';
 import './lib/thread-context-source';
 import { otlpEnabled, otlpEndpoint } from './lib/otlp-config';
 import { onAccountSwitched, onBeforeSignOut, useAuthStore } from './stores/auth-store';
@@ -97,6 +98,11 @@ const AcceptInvitePage = lazy(() =>
 const PublicFormPage = lazy(() =>
   import('./components/public-form/PublicFormPage').then((m) => ({ default: m.PublicFormPage })),
 );
+const GithubCallbackPage = lazy(() =>
+  import('./components/github-connect/GithubCallbackPage').then((m) => ({
+    default: m.GithubCallbackPage,
+  })),
+);
 const SetupWizard = lazy(() =>
   import('./components/SetupWizard').then((m) => ({ default: m.SetupWizard })),
 );
@@ -129,6 +135,9 @@ function getFormToken(): string | null {
   return match ? match[1] : null;
 }
 const formToken = getFormToken();
+
+/** Back from GitHub: taken out of the address bar before anything can record it. */
+const githubReturn = takeGithubReturn();
 
 // AuthGate is mounted everywhere but the preview window and form links. Its
 // session request leaves first, before any lazy chunk, so it does not queue
@@ -256,6 +265,15 @@ function AuthGate() {
     return (
       <Suspense fallback={<AppShellSkeleton />}>
         <LoginPage />
+      </Suspense>
+    );
+  }
+
+  // Back from GitHub: finished in the session of whoever started the trip.
+  if (githubReturn) {
+    return (
+      <Suspense fallback={<AppShellSkeleton />}>
+        <GithubCallbackPage back={githubReturn} />
       </Suspense>
     );
   }

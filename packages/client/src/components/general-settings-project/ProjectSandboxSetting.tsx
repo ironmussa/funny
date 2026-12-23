@@ -11,6 +11,7 @@ import type { SandboxVariant } from '@funny/shared/sandbox-variant';
 import { useTranslation } from 'react-i18next';
 import { useNavigate } from 'react-router-dom';
 
+import { GithubConnectNotice } from '@/components/github-connect/GithubConnectNotice';
 import { Button } from '@/components/ui/button';
 import {
   Select,
@@ -151,6 +152,24 @@ function SandboxSizeRow({
   );
 }
 
+/** A project's sandbox works on its repository: offer to connect GitHub while that lacks. */
+function SandboxGithubNotice({
+  projectId,
+  settings,
+}: {
+  projectId: string;
+  settings: ProjectSandboxSettings | null;
+}) {
+  if (!settings?.connectionId) return null;
+  return (
+    <GithubConnectNotice
+      projectId={projectId}
+      returnTo={buildPath(`/projects/${projectId}/settings/sandbox`)}
+      className="mx-4 my-3"
+    />
+  );
+}
+
 function ProjectSandboxSettingRows({ projectId }: { projectId: string }) {
   const { t } = useTranslation();
   const navigate = useNavigate();
@@ -229,6 +248,7 @@ function ProjectSandboxSettingRows({ projectId }: { projectId: string }) {
           </SelectContent>
         </Select>
       </ProjectSettingRow>
+      <SandboxGithubNotice projectId={projectId} settings={settings} />
       {settings?.connectionId && capabilities && capabilities.variants.length > 1 && (
         <SandboxVariantRow projectId={projectId} settings={settings} capabilities={capabilities} />
       )}

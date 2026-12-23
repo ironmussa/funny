@@ -3,6 +3,7 @@ import { describe, expect, mock, test } from 'bun:test';
 import { screen } from '@testing-library/react';
 
 import { PromptFooterBar } from '@/components/prompt-input/PromptFooterBar';
+import { buildGithubConnection, seedGithubConnection } from '@/data/github-connection/testing';
 import { seedProjects } from '@/data/projects/testing';
 import { buildThread } from '@/data/threads/testing';
 
@@ -59,6 +60,23 @@ describe('PromptFooterBar', () => {
       />,
     );
     expect(container.innerHTML).toBe('');
+  });
+
+  test('a new sandbox thread offers to connect GitHub; a local one does not', () => {
+    seedGithubConnection('p1', buildGithubConnection({ step: 'authorize', connection: null }));
+    const footer = (enabled: boolean) => (
+      <PromptFooterBar
+        isNewThread
+        runtimeModes={[{ value: 'local', label: 'Local' }]}
+        runtime="local"
+        onRuntimeChange={() => {}}
+        sandboxToggle={{ projectId: 'p1', label: 'InstaBox', enabled, setEnabled: () => {} }}
+      />
+    );
+    const { rerender } = renderWithProviders(footer(false));
+    expect(screen.queryByTestId('github-connect-notice')).toBeNull();
+    rerender(footer(true));
+    expect(screen.getByTestId('github-connect-start')).toBeInTheDocument();
   });
 
   // openspec agent-tool-policy: the policy of a new thread.

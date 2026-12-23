@@ -216,6 +216,15 @@ const ENTRIES = [
 
   // ── Preferences › GitHub / AI keys / Speech ───────────────────────────
   {
+    id: 'github.connection',
+    scope: 'preferences',
+    page: 'github',
+    kind: 'row',
+    title: 'Connect GitHub',
+    description: 'Your GitHub account, connected through the GitHub App of this server',
+    keywords: ['github app', 'account', 'cuenta', 'install', 'repositories'],
+  },
+  {
     id: 'github.token',
     scope: 'preferences',
     page: 'github',
@@ -797,8 +806,7 @@ export const SETTINGS_PAGE_KEYWORDS: Record<
   preferences: {
     providers: ['claude', 'codex', 'gemini', 'cli', 'proveedores'],
     models: ['prompt picker', 'visibility', 'modelos'],
-    github: ['token', 'pat'],
-    'github-app': ['installation', 'manifest', 'app'],
+    github: ['token', 'pat', 'installation', 'manifest', 'app'],
     'api-tokens': ['personal access token', 'rest api', 'pat'],
     'ai-keys': ['api key', 'anthropic', 'openai'],
     'agent-profiles': ['execution profile', 'perfiles'],

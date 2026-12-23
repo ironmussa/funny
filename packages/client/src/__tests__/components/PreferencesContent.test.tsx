@@ -30,6 +30,7 @@ mock.module('@/lib/api', () => ({
   api: {
     getProfile: mocks.getProfile,
     getSmtpSettings: mocks.getSmtpSettings,
+    getGithubAppStatus: () => okAsync({ configured: false, source: 'none' }),
     updateProfile: mocks.updateProfile,
     updateSmtpSettings: mocks.updateSmtpSettings,
     testSmtpSettings: mocks.testSmtpSettings,

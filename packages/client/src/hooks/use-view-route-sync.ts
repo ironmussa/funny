@@ -62,7 +62,9 @@ export function useViewRouteSync(
     if (!parsed.preferencesPage && !parsed.settingsPage) return;
     const ui = useUIStore.getState();
     if (parsed.preferencesPage) {
-      ui.openPreferences(parsed.preferencesPage);
+      // The GitHub App page is part of the GitHub page now; old links keep working.
+      const page = parsed.preferencesPage === 'github-app' ? 'github' : parsed.preferencesPage;
+      ui.openPreferences(page);
     } else if (parsed.settingsPage && routableSettingsIds.has(parsed.settingsPage)) {
       ui.openProjectSettings(parsed.projectId, parsed.settingsPage);
     }

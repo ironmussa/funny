@@ -346,6 +346,49 @@ export const personalAccessTokens = sqliteTable('personal_access_tokens', {
   revokedAt: text('revoked_at'),
 });
 
+/**
+ * A user's own connection to GitHub through the deployment's App (openspec
+ * github-app-one-click-connect, D3), one per user. Written only by
+ * `services/github-app/connections.ts` in the server. Tokens are encrypted,
+ * and null once the connection ended; `access_token_hash` names the token a
+ * write was decided on.
+ */
+// Dialect mirror: schema.pg.ts and schema.sqlite.ts must declare the same columns.
+// fallow-ignore-next-line code-duplication
+export const githubConnections = sqliteTable('github_connections', {
+  userId: text('user_id').primaryKey(),
+  /** The App the connection goes through; it is worth nothing with another. */
+  appId: text('app_id').notNull(),
+  githubUserId: text('github_user_id').notNull(),
+  login: text('login').notNull(),
+  state: text('state').notNull(),
+  accessTokenEnc: text('access_token_enc'),
+  accessTokenHash: text('access_token_hash'),
+  /** ISO 8601, or null for an App whose user tokens do not expire. */
+  accessExpiresAt: text('access_expires_at'),
+  refreshTokenEnc: text('refresh_token_enc'),
+  refreshExpiresAt: text('refresh_expires_at'),
+  /** The process renewing the tokens; GitHub accepts a refresh token once. */
+  leaseId: text('lease_id'),
+  leaseUntil: text('lease_until'),
+  connectedAt: text('connected_at').notNull(),
+  updatedAt: text('updated_at').notNull(),
+});
+
+/** A repository whose App installation waits for an organization owner's approval. */
+// Dialect mirror, as above.
+// fallow-ignore-next-line code-duplication
+export const githubInstallRequests = sqliteTable(
+  'github_install_requests',
+  {
+    userId: text('user_id').notNull(),
+    /** `owner/name`, lowercase. */
+    repo: text('repo').notNull(),
+    requestedAt: text('requested_at').notNull(),
+  },
+  (t) => [primaryKey({ columns: [t.userId, t.repo] })],
+);
+
 export const runnerOperationIdempotency = sqliteTable(
   'runner_operation_idempotency',
   {

@@ -127,6 +127,13 @@ import type {
   GithubAppStatus,
   StartGithubAppManifestBody,
 } from '@funny/shared/contracts/github-app';
+import type {
+  CompleteGithubConnectionBody,
+  GithubConnectionComplete,
+  GithubConnectionStart,
+  GithubConnectionStatus,
+  StartGithubConnectionBody,
+} from '@funny/shared/contracts/github-connection';
 import type { JobListPage } from '@funny/shared/contracts/jobs';
 import type {
   CreatedPersonalToken,
@@ -419,14 +426,37 @@ export interface ProjectsPort {
 }
 
 /**
+ * The caller's own connection to GitHub through the deployment's App
+ * (github-app-one-click-connect). Built per request: GitHub returns the user to
+ * the request's origin. Never answers a credential. 502 when GitHub cannot be
+ * asked.
+ */
+export interface GithubConnectionPort {
+  /** The one thing this user can do next, for a project's repository or the account alone. */
+  status(
+    user: { id: string; isAdmin: boolean },
+    projectId: string | null,
+  ): PortResult<GithubConnectionStatus>;
+  /** The page on GitHub that does it. 409 while users cannot connect through the App. */
+  start(userId: string, data: StartGithubConnectionBody): PortResult<GithubConnectionStart>;
+  /** The browser came back. 400 for a return this user did not start, used or expired. */
+  complete(
+    userId: string,
+    data: CompleteGithubConnectionBody,
+  ): PortResult<GithubConnectionComplete>;
+  /** Forget the caller's connection; other users' stay. */
+  disconnect(userId: string): PortResult<Ok>;
+}
+
+/**
  * The deployment's GitHub App (sandbox-github-app-tokens), admin only. Built
  * per request: the manifest flow returns the admin to the request's origin.
  */
 export interface GithubAppPort {
   /** Whether an App is connected, and from where; never the key. */
   status(): PortResult<GithubAppStatus>;
-  /** The admin's personal account and the organizations they administer. */
-  accounts(userId: string): PortResult<GithubAppAccounts>;
+  /** The admin's accounts, and the one that owns the project's repository. */
+  accounts(userId: string, projectId: string | null): PortResult<GithubAppAccounts>;
   /** 409 when the App comes from server variables, 400 without a usable Origin. */
   startManifest(
     userId: string,
@@ -974,6 +1004,7 @@ export interface ApiPorts {
   projects: ProjectsPort;
   runners: RunnersPort;
   githubApp: GithubAppPort;
+  githubConnection: GithubConnectionPort;
   personalTokens: PersonalTokensPort;
   sandboxes: SandboxesPort;
   uiState: UiStatePort;

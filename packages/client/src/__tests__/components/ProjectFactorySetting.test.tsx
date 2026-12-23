@@ -106,6 +106,7 @@ import {
   withStageAgent,
 } from '@/components/general-settings-project/ProjectFactoryStageAgents';
 import { withStepOverride } from '@/components/general-settings-project/ProjectFactoryStepOptions';
+import { buildGithubConnection, seedGithubConnection } from '@/data/github-connection/testing';
 
 const configured = (over: Partial<FactorySettings> = {}): FactorySettings => ({
   projectId: 'p1',
@@ -175,6 +176,14 @@ beforeEach(() => {
 });
 
 describe('ProjectFactorySetting', () => {
+  test('offers to connect GitHub while the project lacks it', async () => {
+    seedGithubConnection('p1', buildGithubConnection({ step: 'authorize', connection: null }));
+    render(<ProjectFactorySetting projectId="p1" />);
+    expect(await screen.findByTestId('github-connect-start')).toBeInTheDocument();
+    act(() => seedGithubConnection('p1', buildGithubConnection()));
+    expect(screen.queryByTestId('github-connect-notice')).toBeNull();
+  });
+
   test('hidden from a caller who cannot start threads on the project (a viewer)', async () => {
     mocks.canSteer = false;
     mocks.settings = configured();

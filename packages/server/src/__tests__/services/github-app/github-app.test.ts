@@ -13,7 +13,7 @@ const dataDir = mkdtempSync(join(tmpdir(), 'funny-github-app-test-'));
 process.env.FUNNY_DATA_DIR = dataDir;
 afterAll(() => rmSync(dataDir, { recursive: true, force: true }));
 
-const { loadGithubAppConfig, saveGithubApp, deleteGithubApp } =
+const { canConnectUsers, loadGithubAppConfig, saveGithubApp, deleteGithubApp } =
   await import('../../../services/github-app/app-config.js');
 const { signAppJwt } = await import('@funny/core/github-app');
 const {
@@ -66,6 +66,53 @@ describe('GitHub App config', () => {
     ]) {
       expect((await loadGithubAppConfig(env, memoryStore())).isErr()).toBe(true);
     }
+  });
+
+  test('user connections: client credentials from the environment, together or not at all', async () => {
+    const app = { GITHUB_APP_ID: '5690396', GITHUB_APP_PRIVATE_KEY: privateKey };
+    const load = (extra: Record<string, string>) =>
+      loadGithubAppConfig({ ...app, ...extra }, memoryStore());
+    const both = { GITHUB_APP_CLIENT_ID: 'Iv1.x', GITHUB_APP_CLIENT_SECRET: 's3cret' };
+    const config = (await load(both))._unsafeUnwrap();
+    expect(config).toMatchObject({ clientId: 'Iv1.x', clientSecret: 's3cret' });
+    expect(canConnectUsers(config!)).toBe(true);
+    expect(canConnectUsers((await load({}))._unsafeUnwrap()!)).toBe(false);
+    expect((await load({ GITHUB_APP_CLIENT_ID: 'Iv1.x' })).isErr()).toBe(true);
+    expect((await load({ GITHUB_APP_CLIENT_SECRET: 's3cret' })).isErr()).toBe(true);
+  });
+
+  test('stored secrets survive saving the same App again, and never pass to another App', async () => {
+    const store = memoryStore();
+    const app = { appId: '42', slug: 'funny-x', owner: 'acme', privateKey };
+    await saveGithubApp(store, {
+      ...app,
+      clientId: 'Iv1.x',
+      clientSecret: 's3cret',
+      webhookSecret: 'hook',
+    });
+    expect(JSON.stringify([...store.data.values()])).not.toContain('s3cret');
+    await saveGithubApp(store, app);
+    expect((await loadGithubAppConfig({}, store))._unsafeUnwrap()).toMatchObject({
+      clientId: 'Iv1.x',
+      clientSecret: 's3cret',
+      webhookSecret: 'hook',
+    });
+    await saveGithubApp(store, { ...app, appId: '43' });
+    expect((await loadGithubAppConfig({}, store))._unsafeUnwrap()).toMatchObject({
+      appId: '43',
+      clientId: null,
+      clientSecret: null,
+      webhookSecret: null,
+    });
+  });
+
+  test('an App stored before connections existed has no client credentials', async () => {
+    const store = memoryStore();
+    await saveGithubApp(store, { appId: '42', slug: 'funny-x', owner: 'acme', privateKey });
+    store.data.set('github_app', JSON.stringify({ appId: '42', slug: 'funny-x', owner: 'acme' }));
+    const config = (await loadGithubAppConfig({}, store))._unsafeUnwrap();
+    expect(config).toMatchObject({ appId: '42', clientId: null, clientSecret: null });
+    expect(canConnectUsers(config!)).toBe(false);
   });
 
   test('stored by the manifest flow with the key encrypted; the environment wins', async () => {
@@ -158,6 +205,7 @@ describe('GitHub App token issuer', () => {
       }
       return json(500, {});
     });
+    const refusedTokens: string[] = [];
     const issuer = createGithubAppTokenIssuer({
       app: () =>
         okAsync({
@@ -170,9 +218,29 @@ describe('GitHub App token issuer', () => {
       fetch: fetchFake,
       api: 'https://api.example',
       now: () => new Date(clock),
+      connectionRefused: async (token) => void refusedTokens.push(token),
     });
-    return { issuer, calls, advance: (ms: number) => (clock += ms) };
+    return { issuer, calls, refusedTokens, advance: (ms: number) => (clock += ms) };
   }
+
+  test('a connection that cannot see the repository: one answer, asked again next time', async () => {
+    const { issuer, calls, refusedTokens } = setup({ ownerStatus: 404 });
+    const refused = (await issuer.issue('acme/app', 'ghu_alice'))._unsafeUnwrapErr();
+    expect(refused.kind).toBe('not-reachable');
+    const publisher = await issuer.issueStatusPublisher('acme/app', 'ghu_alice');
+    expect(publisher._unsafeUnwrapErr().kind).toBe('not-reachable');
+    // Not remembered: the user chooses repositories right after seeing it.
+    expect(calls).toHaveLength(2);
+    expect(refusedTokens).toEqual([]);
+  });
+
+  test('a connection GitHub answers 401 to is reported as refused; a saved PAT is not', async () => {
+    const { issuer, refusedTokens } = setup({ ownerStatus: 401 });
+    await issuer.issue('acme/app', OWNER_PAT);
+    expect(refusedTokens).toEqual([]);
+    await issuer.issue('acme/app', 'ghu_alice');
+    expect(refusedTokens).toEqual(['ghu_alice']);
+  });
 
   test('write access to a repository that moved gives no token for its old name', async () => {
     const { issuer, calls } = setup({ fullName: 'acme/scratch' });
@@ -281,7 +349,10 @@ describe('GitHub App token issuer', () => {
   });
 
   test('no App connected', async () => {
-    const issuer = createGithubAppTokenIssuer({ app: () => okAsync(null) });
+    const issuer = createGithubAppTokenIssuer({
+      app: () => okAsync(null),
+      connectionRefused: async () => {},
+    });
     expect((await issuer.issue('acme/app', OWNER_PAT))._unsafeUnwrapErr().kind).toBe(
       'not-configured',
     );

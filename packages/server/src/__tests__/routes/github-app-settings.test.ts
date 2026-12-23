@@ -9,6 +9,7 @@ import { Hono } from 'hono';
 
 import type { ServerEnv, UserRole } from '../../lib/types.js';
 import { fakeFetch } from '../helpers/builders-routes.js';
+import { memoryTripStorage } from '../services/github-app/helpers.js';
 
 // The stored App's key is encrypted with the keyring: keep it out of ~/.funny.
 const dataDir = mkdtempSync(join(tmpdir(), 'funny-github-app-routes-'));
@@ -17,6 +18,7 @@ afterAll(() => rmSync(dataDir, { recursive: true, force: true }));
 
 const { createGithubAppSettingsRoutes } = await import('../../routes/github-app-settings.js');
 const { createGithubAppPort } = await import('../../trpc/ports/github-app.js');
+const { createTrips } = await import('../../services/github-app/trips.js');
 const { mountTrpc } = await import('../../trpc/mount.js');
 const { authzPort } = await import('../../trpc/ports/authz.js');
 
@@ -32,6 +34,9 @@ function setup(
     env?: Record<string, string>;
     conversion?: () => Response;
     token?: string | null;
+    users?: number;
+    projectRepo?: string | null;
+    hiddenProject?: string;
     github?: (path: string, auth: string | null) => Response | undefined;
   } = {},
 ) {
@@ -43,14 +48,22 @@ function setup(
   };
   let clock = Date.parse('2026-11-10T12:00:00Z');
   const conversions: string[] = [];
+  const trips = memoryTripStorage();
+  /** The App whose connections stayed at each change of App (null: none). */
+  const keptConnectionsOf: (string | null)[] = [];
   const admins = new Set(['admin-1', 'admin-2']);
   const deps = {
     store,
     isAdmin: async (userId: string) => admins.has(userId),
     env: opts.env ?? {},
     api: 'https://api.example',
-    now: () => clock,
+    trips: createTrips(trips, () => clock),
+    connections: {
+      removeOtherApps: async (appId: string | null) => void keptConnectionsOf.push(appId),
+    },
     githubToken: async () => opts.token ?? null,
+    projectRepo: async () => opts.projectRepo ?? null,
+    userCount: async () => opts.users ?? 1,
     fetch: fakeFetch(async (url, init) => {
       if (!url.includes('/app-manifests/')) {
         const auth = new Headers(init?.headers).get('authorization');
@@ -63,7 +76,14 @@ function setup(
       return (
         opts.conversion?.() ??
         new Response(
-          JSON.stringify({ id: 42, slug: 'funny-acme', pem: privateKey, owner: { login: 'acme' } }),
+          JSON.stringify({
+            id: 42,
+            slug: 'funny-acme',
+            pem: privateKey,
+            owner: { login: 'acme' },
+            client_id: 'Iv1.acme',
+            client_secret: 'client-secret-of-acme',
+          }),
           { status: 201 },
         )
       );
@@ -80,9 +100,13 @@ function setup(
     app.route('/api/settings/github-app', routes);
     // Status, accounts, the manifest start and disconnect are tRPC procedures.
     mountTrpc(app, (c) => {
-      const ports = {
+      const ports: Pick<ApiPorts, 'githubApp' | 'authz'> = {
         githubApp: createGithubAppPort(deps, c.req.header('origin')),
-        authz: authzPort,
+        authz: {
+          ...authzPort,
+          projectAccess: async (_capability, projectId) =>
+            projectId === opts.hiddenProject ? { status: 404, message: 'Project not found' } : null,
+        },
       };
       // SAFETY: this suite only calls `githubApp.*` procedures, which reach no other port.
       return ports as ApiPorts;
@@ -95,6 +119,8 @@ function setup(
   anonymous.route('/api/settings/github-app', routes);
   return {
     data,
+    trips: trips.data,
+    keptConnectionsOf,
     conversions,
     admins,
     anonymous,
@@ -105,15 +131,16 @@ function setup(
 }
 
 /** A `githubApp.<name>` query; answers `{ status, body }` with the procedure's data as body. */
-const query = async (app: Hono<ServerEnv>, name: string) => {
-  const res = await app.request(`http://server/api/trpc/githubApp.${name}`);
+const query = async (app: Hono<ServerEnv>, name: string, input?: unknown) => {
+  const search = input === undefined ? '' : `?input=${encodeURIComponent(JSON.stringify(input))}`;
+  const res = await app.request(`http://server/api/trpc/githubApp.${name}${search}`);
   const json = await res.json();
   return { status: res.status, body: json.result?.data ?? json };
 };
-const mutate = async (app: Hono<ServerEnv>, name: string, input?: unknown) => {
+const mutate = async (app: Hono<ServerEnv>, name: string, input?: unknown, origin = ORIGIN) => {
   const res = await app.request(`http://server/api/trpc/githubApp.${name}`, {
     method: 'POST',
-    headers: { 'content-type': 'application/json', origin: ORIGIN },
+    headers: { 'content-type': 'application/json', origin },
     body: input === undefined ? undefined : JSON.stringify(input),
   });
   const json = await res.json();
@@ -121,8 +148,11 @@ const mutate = async (app: Hono<ServerEnv>, name: string, input?: unknown) => {
 };
 const status = (app: Hono<ServerEnv>) => query(app, 'status');
 const accounts = (app: Hono<ServerEnv>) => query(app, 'accounts');
-const start = (app: Hono<ServerEnv>, body: unknown = { target: 'org', org: 'acme' }) =>
-  mutate(app, 'startManifest', body);
+const start = (
+  app: Hono<ServerEnv>,
+  body: unknown = { target: 'org', org: 'acme' },
+  origin = ORIGIN,
+) => mutate(app, 'startManifest', body, origin);
 const disconnect = (app: Hono<ServerEnv>) => mutate(app, 'disconnect');
 const connectExisting = (app: Hono<ServerEnv>, body: unknown) =>
   mutate(app, 'connectExisting', body);
@@ -130,7 +160,12 @@ const connectExisting = (app: Hono<ServerEnv>, body: unknown) =>
 const existingApp = (path: string, auth: string | null) =>
   path === '/app' && auth?.startsWith('Bearer ')
     ? new Response(
-        JSON.stringify({ id: 77, slug: 'funny-localhost-1', owner: { login: 'goliiive' } }),
+        JSON.stringify({
+          id: 77,
+          client_id: 'Iv1.goliiive',
+          slug: 'funny-localhost-1',
+          owner: { login: 'goliiive' },
+        }),
       )
     : undefined;
 const callback = (app: Hono<ServerEnv>, state: string, code = 'abc') =>
@@ -160,7 +195,10 @@ describe('GitHub App settings', () => {
     );
     const manifest = JSON.parse(body.manifest);
     expect(manifest.redirect_url).toBe(`${ORIGIN}/api/settings/github-app/callback`);
-    expect(manifest.setup_url).toBe(`${ORIGIN}/preferences/github-app?githubApp=installed`);
+    // Installing also asks for the admin's own authorization, back on one page.
+    expect(manifest.callback_urls).toEqual([`${ORIGIN}/github/callback`]);
+    expect(manifest.request_oauth_on_install).toBe(true);
+    expect(manifest.setup_url).toBeUndefined();
     expect(manifest.hook_attributes).toEqual({
       url: `${ORIGIN}/api/webhooks/github`,
       active: true,
@@ -176,15 +214,75 @@ describe('GitHub App settings', () => {
     expect(manifest.default_permissions.administration).toBeUndefined();
   });
 
+  test('the App name is unique, valid and at most 34 characters', async () => {
+    const { admin } = setup();
+    const nameFor = async (origin: string): Promise<string> =>
+      JSON.parse((await start(admin, { target: 'user' }, origin)).body.manifest).name;
+    const first = await nameFor('http://localhost:5173');
+    expect(first).toMatch(/^funny-localhost-[0-9a-f]{4}$/);
+    expect(await nameFor('http://localhost:5173')).not.toBe(first);
+    const long = await nameFor(`https://${'a'.repeat(60)}.example.com`);
+    expect(long).toHaveLength(34);
+    expect(long).toMatch(/^funny-a+-[0-9a-f]{4}$/);
+    expect(await nameFor('http://[::1]:3001')).toMatch(/^funny-1-[0-9a-f]{4}$/);
+  });
+
+  test('the App is public by default only when the server has other users', async () => {
+    const isPublic = async (
+      users: number,
+      body: { target: string; public?: boolean } = { target: 'user' },
+    ) => {
+      const { admin } = setup({ users });
+      return JSON.parse((await start(admin, body)).body.manifest).public;
+    };
+    expect(await isPublic(1)).toBe(false);
+    expect(await isPublic(3)).toBe(true);
+    expect(await isPublic(3, { target: 'user', public: false })).toBe(false);
+  });
+
+  test('accounts: proposes the owner of the project repository, asked without a token', async () => {
+    const proposedFor = async (answer: () => Response, projectRepo: string | null = 'acme/app') => {
+      const asked: [string, string | null][] = [];
+      const { admin } = setup({
+        projectRepo,
+        github: (path, auth) => {
+          if (!path.startsWith('/users/')) return undefined;
+          asked.push([path, auth]);
+          return answer();
+        },
+      });
+      const { body } = await query(admin, 'accounts', { projectId: 'p1' });
+      return { proposed: body.proposed, asked };
+    };
+    const org = await proposedFor(() => Response.json({ login: 'Acme', type: 'Organization' }));
+    expect(org).toEqual({
+      proposed: { login: 'Acme', type: 'org' },
+      asked: [['/users/acme', null]],
+    });
+    const person = await proposedFor(() => Response.json({ login: 'acme', type: 'User' }));
+    expect(person.proposed).toEqual({ login: 'acme', type: 'user' });
+    expect((await proposedFor(() => new Response('{}', { status: 500 }))).proposed).toBeNull();
+    const noRepo = await proposedFor(() => Response.json({}), null);
+    expect(noRepo).toEqual({ proposed: null, asked: [] });
+  });
+
+  test('accounts: a project the admin cannot see is refused', async () => {
+    const { admin } = setup({ projectRepo: 'acme/app', hiddenProject: 'p-hidden' });
+    expect((await query(admin, 'accounts', { projectId: 'p-hidden' })).status).toBe(404);
+  });
+
   test('the callback stores the App, sends the admin on to install it, and the status shows it', async () => {
-    const { admin, anonymous, data } = setup();
+    const { admin, anonymous, data, keptConnectionsOf } = setup();
     const { state } = (await start(admin)).body;
     const res = await callback(anonymous, state);
     expect(res.status).toBe(302);
-    expect(res.headers.get('location')).toBe(
-      'https://github.com/apps/funny-acme/installations/new',
+    // Installing goes on with a trip of its own, which ends in the admin's authorization.
+    expect(res.headers.get('location')).toMatch(
+      /^https:\/\/github\.com\/apps\/funny-acme\/installations\/new\?state=[\w-]{32}$/,
     );
-    expect(JSON.stringify([...data.values()])).not.toContain('PRIVATE KEY');
+    const atRest = JSON.stringify([...data.values()]);
+    expect(atRest).not.toContain('PRIVATE KEY');
+    expect(atRest).not.toContain('client-secret-of-acme');
 
     const connected = (await status(admin)).body;
     expect(connected).toMatchObject({
@@ -193,11 +291,16 @@ describe('GitHub App settings', () => {
       appId: '42',
       slug: 'funny-acme',
       owner: 'acme',
+      userConnections: true,
+      createdOrigin: ORIGIN,
     });
     expect(JSON.stringify(connected)).not.toContain('PRIVATE KEY');
+    expect(JSON.stringify(connected)).not.toContain('client-secret-of-acme');
 
     await disconnect(admin);
     expect((await status(admin)).body).toMatchObject({ configured: false });
+    // Connections through another App ended with the new one, and every one with the disconnect.
+    expect(keptConnectionsOf).toEqual(['42', null]);
   });
 
   test('the status names the permissions the App lacks, read as the App', async () => {
@@ -305,7 +408,7 @@ describe('GitHub App settings', () => {
   });
 
   test('an unknown, reused or expired state, or a demoted admin, stores nothing and calls GitHub never', async () => {
-    const { admin, admins, anonymous, conversions, data, advance } = setup();
+    const { admin, admins, anonymous, conversions, data, trips, advance } = setup();
     expect((await callback(anonymous, 'u'.repeat(32))).status).toBe(400);
 
     const first = (await start(admin)).body.state;
@@ -322,7 +425,9 @@ describe('GitHub App settings', () => {
     expect((await callback(anonymous, late)).status).toBe(400);
 
     expect(conversions).toHaveLength(1);
-    expect([...data.keys()].filter((k) => k.startsWith('github_app_manifest_state:'))).toEqual([]);
+    // Only the installation the first callback went on to is left.
+    expect(trips.size).toBe(1);
+    expect([...data.keys()].some((k) => k.includes('trip'))).toBe(false);
   });
 
   test('accounts: the personal account and the organizations the admin administers', async () => {
@@ -340,7 +445,7 @@ describe('GitHub App settings', () => {
         }
       },
     });
-    expect((await accounts(admin)).body).toEqual({
+    expect((await accounts(admin)).body).toMatchObject({
       hasToken: true,
       accounts: [
         { login: 'octo', type: 'user' },
@@ -356,7 +461,7 @@ describe('GitHub App settings', () => {
       github: (path) =>
         path === '/user' ? Response.json({ login: 'octo' }) : new Response('{}', { status: 403 }),
     });
-    expect((await accounts(admin)).body).toEqual({
+    expect((await accounts(admin)).body).toMatchObject({
       hasToken: true,
       accounts: [{ login: 'octo', type: 'user' }],
     });
@@ -364,10 +469,10 @@ describe('GitHub App settings', () => {
 
   test('accounts: no token or a refused token lists nothing', async () => {
     const none = setup();
-    expect((await accounts(none.admin)).body).toEqual({ hasToken: false, accounts: [] });
+    expect((await accounts(none.admin)).body).toMatchObject({ hasToken: false, accounts: [] });
 
     const refused = setup({ token: 'ghp_bad', github: () => new Response('{}', { status: 401 }) });
-    expect((await accounts(refused.admin)).body).toEqual({ hasToken: true, accounts: [] });
+    expect((await accounts(refused.admin)).body).toMatchObject({ hasToken: true, accounts: [] });
   });
 
   test('configured through server variables: status says so and no new App can be started', async () => {
@@ -386,7 +491,7 @@ describe('GitHub App settings', () => {
     const { admin, data } = setup({ conversion: () => new Response('{}', { status: 404 }) });
     const { state } = (await start(admin)).body;
     const res = await callback(admin, state);
-    expect(res.headers.get('location')).toBe(`${ORIGIN}/preferences/github-app?githubApp=error`);
+    expect(res.headers.get('location')).toBe(`${ORIGIN}/github/callback?error=app_not_created`);
     expect(data.has('github_app')).toBe(false);
   });
 
@@ -435,6 +540,21 @@ describe('GitHub App settings', () => {
     const { admin, data } = setup({ github: () => new Response('{}', { status: 503 }) });
     expect((await connectExisting(admin, { appId: '77', privateKey })).status).toBe(502);
     expect(data.size).toBe(0);
+  });
+
+  test('a client secret turns on user connections, also for the App already connected', async () => {
+    const { admin, data } = setup({ github: existingApp });
+    const plain = await connectExisting(admin, { appId: '77', privateKey });
+    expect(plain.body.userConnections).toBe(false);
+
+    const res = await connectExisting(admin, { appId: '77', clientSecret: 'secret-of-goliiive' });
+    expect(res.body).toMatchObject({ appId: '77', userConnections: true });
+    expect(JSON.stringify(res.body)).not.toContain('secret-of-goliiive');
+    expect(JSON.stringify([...data.values()])).not.toContain('secret-of-goliiive');
+
+    // Without a key, only the connected App can be changed.
+    const other = await connectExisting(admin, { appId: '78', clientSecret: 'x' });
+    expect(other.status).toBe(400);
   });
 
   test('an existing App cannot replace one configured through server variables', async () => {

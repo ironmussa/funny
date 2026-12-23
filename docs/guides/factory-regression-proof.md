@@ -131,7 +131,7 @@ the server can publish it, with a token that may write checks and nothing else; 
 tokens keep `checks: read`, so an agent cannot forge it.
 
 The App needs the `checks: write` permission for this. An App created before the factory had it
-lacks it: **Preferences > GitHub App** says so; add the permission in the App's settings, then
+lacks it: **Preferences > GitHub** says so; add the permission in the App's settings, then
 accept it on each installation (the same screen names the installations that have not accepted
 it yet). Until then no check is published (the proof still gates the factory's own direct
 merges) and the factory never turns on auto-merge.

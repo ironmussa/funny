@@ -88,18 +88,51 @@ sandbox holds, so the owner's PAT never goes there (the data channel refuses it
 to sandbox runners). Each funny deployment has its own **GitHub App**; for every
 sandbox thread the server mints an installation token restricted to that
 thread's repository, valid for one hour, with permissions capped by the owner's
-own access to the repository (read with the owner's PAT, server-side only). The
+own access to the repository (read with the owner's GitHub connection or PAT, server-side only). The
 sandbox runner writes it where `gh` reads it and points git at
 `gh auth git-credential`, so `git`, `gh` and any mix of them work unchanged; it
 renews the token every 45 minutes.
 
 Setup, once per deployment:
 
-1. **Preferences > GitHub App** (admin) → choose an organization or the personal
+1. **Preferences > GitHub** (admin) → choose an organization or the personal
    account → _Connect GitHub_. GitHub shows a pre-filled App with the
-   permissions below and no webhook; confirm it and you are sent back. The
-   private key is stored encrypted; nobody copies it.
-2. _Install on repositories_ → **Only select repositories**.
+   permissions below; confirm it. The private key and client secret are stored
+   encrypted; nobody copies them. Started from a project, funny proposes the
+   account that owns its repository.
+2. GitHub asks which repositories to install it on → **Only select repositories**
+   → _Install & Authorize_. You come back to the page you started from, with the
+   App installed and your own account connected.
+
+#### A user's own connection
+
+Each user connects their own account through the App (openspec
+`github-app-one-click-connect`), so nobody needs a personal access token for
+sandboxes, the factory or the issue tools. _Connect GitHub_ is offered in
+Preferences > GitHub, where a project's sandbox and factory are chosen, and
+on the thread card that says GitHub is not available. The server decides the one
+next step (`githubConnection.status`): create the App, ask an admin, authorize,
+choose repositories, wait for an organization owner, or nothing.
+
+- **The trip.** GitHub returns to the page `/github/callback`, which completes it
+  in the user's session. A return works only for the user who started it, once,
+  within ten minutes, with PKCE. What GitHub adds after an installation (its own
+  `code`, `installation_id`) is not used: funny starts its own authorization,
+  which GitHub answers at once.
+- **The tokens** are encrypted in `github_connections`. An access token lasts 8
+  hours and is renewed on use for about 6 months, by one process at a time.
+- **What it decides.** The cap on an App token is read with the project's token
+  (for the project's owner), else the user's connection, else their PAT. A
+  repository the connection cannot see answers `not-reachable`, whether the App
+  is not installed there, the user has no access, or it does not exist.
+- **It never reaches a runner.** Threads outside a sandbox keep using the
+  machine's own `git` / `gh` login or a PAT.
+- **It ends** when the user disconnects or revokes the App on GitHub, when their
+  account is removed, and when an admin replaces or disconnects the App.
+
+An App connected before this, or by its ID and key, has no client secret: users
+keep their PAT until an admin adds it in _Use an existing App_, and the callback
+URL `<server>/github/callback` in the App's settings on GitHub.
 
 An App that already exists (created by hand, or by another funny, e.g. one
 already installed on the organization you need) is connected from the same
@@ -112,7 +145,8 @@ is stored encrypted like a created App's.
 Alternatively create the App by hand on GitHub (**Settings > Developer settings >
 GitHub Apps > New GitHub App**, webhook unchecked, installable only on your account)
 and set `GITHUB_APP_ID` and `GITHUB_APP_PRIVATE_KEY` (PEM; one-line `\n` escapes
-accepted) on the server; they take precedence.
+accepted) on the server; they take precedence. Add `GITHUB_APP_CLIENT_ID` and
+`GITHUB_APP_CLIENT_SECRET` for users to connect their own account.
 
 The App needs exactly these **repository permissions** (`APP_PERMISSIONS` in
 `packages/server/src/services/github-app/token-issuer.ts`); every other
@@ -140,7 +174,7 @@ Actions budget, artifact storage, billing), `checks: write` or `statuses: write`
 used them lacks `actions: write`, `checks: write` or `statuses: write`: add them
 in the App's settings (the manifest applies only when an App is created), and have
 every installation accept the new permissions (GitHub asks each installation's admin);
-Preferences > GitHub App lists the installations that have not. Without an App, or
+Preferences > GitHub lists the installations that have not. Without an App, or
 when it is not installed on the thread's repository, sandboxes get no GitHub
 access and the thread shows why. A steer sharee can act on the repository
 through the agent without the owner's approval; protect important branches with

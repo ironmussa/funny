@@ -26,6 +26,7 @@ import {
 import { audit } from '../lib/audit.js';
 import { log } from '../lib/logger.js';
 import { isBanActive } from './account-state.js';
+import { connectionStore } from './github-app/user-connection.js';
 import { removeMember } from './project-manager.js';
 import { deleteRunnersOfUser, suspendRunnersOfUser } from './runner-manager.js';
 
@@ -83,12 +84,13 @@ function settle(
     });
 }
 
-/** The account is gone: its runners, registration and API tokens and memberships go too. */
+/** The account is gone: its runners, registration and API tokens, GitHub connection and memberships go too. */
 export function revokeRemovedAccount(userId: string): ResultAsync<void, string> {
   return settle(userId, 'removed', async () => {
     const runners = await deleteRunnersOfUser(userId);
     await revokeRegistrationTokens(userId);
     await db.delete(personalAccessTokens).where(eq(personalAccessTokens.userId, userId));
+    await connectionStore.remove(userId);
     const memberships = await db
       .select({ projectId: projectMembers.projectId })
       .from(projectMembers)

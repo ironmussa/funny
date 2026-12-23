@@ -25,6 +25,7 @@ import { decrypt, encrypt } from '../../lib/crypto.js';
 const APP_KEY = 'github_app';
 const PRIVATE_KEY_KEY = 'github_app_private_key';
 const WEBHOOK_SECRET_KEY = 'github_app_webhook_secret';
+const CLIENT_SECRET_KEY = 'github_app_client_secret';
 
 export interface GithubAppConfig {
   appId: string;
@@ -36,16 +37,25 @@ export interface GithubAppConfig {
   owner: string | null;
   /** Webhook signing secret, when configured (`GITHUB_APP_WEBHOOK_SECRET` wins). */
   webhookSecret?: string | null;
+  /** The App's OAuth client: with both, users connect their own account through the App. */
+  clientId?: string | null;
+  /** Server-only, like the private key: never returned by an API, logged or sent to a runner. */
+  clientSecret?: string | null;
+  /** The funny address the App was created from, when funny created it. */
+  origin?: string | null;
   source: 'environment' | 'database';
 }
 
-/** What the manifest conversion returns and the database keeps (key encrypted). */
+/** What the manifest conversion returns and the database keeps (key and secrets encrypted). */
 export interface StoredGithubApp {
   appId: string;
   slug: string;
   owner: string;
   privateKey: string;
   webhookSecret?: string;
+  clientId?: string;
+  clientSecret?: string;
+  origin?: string;
 }
 
 /** Key/value storage for instance settings (the `instance_settings` table in production). */
@@ -59,6 +69,9 @@ const storedAppSchema = z.object({
   appId: z.string().min(1),
   slug: z.string().min(1),
   owner: z.string().min(1),
+  // Absent on an App stored before user connections existed.
+  clientId: z.string().min(1).optional(),
+  origin: z.string().min(1).optional(),
 });
 
 /** Platforms that store one-line variables keep the PEM's newlines as `\n`. */
@@ -70,11 +83,16 @@ export function looksLikePem(value: string): boolean {
   return /-----BEGIN [A-Z ]*PRIVATE KEY-----[\s\S]+-----END [A-Z ]*PRIVATE KEY-----/.test(value);
 }
 
+/** A variable's value, or null when it is unset or blank. */
+const trimmed = (value: string | undefined): string | null => value?.trim() || null;
+
+const decrypted = (value: string | null): string | null => (value ? decrypt(value) : null);
+
 /** The App from the environment, or null when it is not set. Malformed values are an error. */
 function fromEnvironment(
   env: Readonly<Record<string, string | undefined>>,
 ): GithubAppConfig | null | Error {
-  const appId = env.GITHUB_APP_ID?.trim();
+  const appId = trimmed(env.GITHUB_APP_ID);
   const rawKey = env.GITHUB_APP_PRIVATE_KEY;
   if (!appId && !rawKey) return null;
   if (!appId || !rawKey) {
@@ -84,12 +102,19 @@ function fromEnvironment(
   const privateKey = normalizePem(rawKey).trim();
   if (!looksLikePem(privateKey))
     return new Error('GITHUB_APP_PRIVATE_KEY is not a PEM private key');
+  const clientId = trimmed(env.GITHUB_APP_CLIENT_ID);
+  const clientSecret = trimmed(env.GITHUB_APP_CLIENT_SECRET);
+  if (!clientId !== !clientSecret) {
+    return new Error('GITHUB_APP_CLIENT_ID and GITHUB_APP_CLIENT_SECRET must be set together');
+  }
   return {
     appId,
     privateKey,
-    slug: env.GITHUB_APP_SLUG?.trim() || null,
+    slug: trimmed(env.GITHUB_APP_SLUG),
     owner: null,
-    webhookSecret: env.GITHUB_APP_WEBHOOK_SECRET?.trim() || null,
+    webhookSecret: trimmed(env.GITHUB_APP_WEBHOOK_SECRET),
+    clientId,
+    clientSecret,
     source: 'environment',
   };
 }
@@ -98,21 +123,22 @@ async function fromDatabase(
   env: Readonly<Record<string, string | undefined>>,
   store: SettingsStore,
 ): Promise<GithubAppConfig | null> {
-  const [rawApp, encryptedKey, encryptedWebhook] = await Promise.all([
+  const [rawApp, encryptedKey, encryptedWebhook, encryptedClientSecret] = await Promise.all([
     store.get(APP_KEY),
     store.get(PRIVATE_KEY_KEY),
     store.get(WEBHOOK_SECRET_KEY),
+    store.get(CLIENT_SECRET_KEY),
   ]);
   if (!rawApp || !encryptedKey) return null;
   const app = parseStoredJson(storedAppSchema, rawApp, 'github app settings');
   const privateKey = decrypt(encryptedKey);
   if (!app.ok || !privateKey) return null;
-  const envWebhook = env.GITHUB_APP_WEBHOOK_SECRET?.trim() || null;
-  const storedWebhook = encryptedWebhook ? decrypt(encryptedWebhook) : null;
   return {
     ...app.value,
     privateKey,
-    webhookSecret: envWebhook ?? storedWebhook ?? null,
+    webhookSecret: trimmed(env.GITHUB_APP_WEBHOOK_SECRET) ?? decrypted(encryptedWebhook),
+    clientId: app.value.clientId ?? null,
+    clientSecret: decrypted(encryptedClientSecret),
     source: 'database',
   };
 }
@@ -141,22 +167,50 @@ export async function loadGithubAppWebhookSecret(
   return encrypted ? decrypt(encrypted) : null;
 }
 
-/** Store the App the manifest flow created or the admin connected; the key is encrypted at rest. */
+/** The App whose users can connect their own account: its OAuth client is known. */
+export type ConnectableGithubApp = GithubAppConfig & { clientId: string; clientSecret: string };
+
+export function canConnectUsers(app: GithubAppConfig): app is ConnectableGithubApp {
+  return Boolean(app.clientId && app.clientSecret);
+}
+
+/**
+ * Store the App the manifest flow created or the admin connected; its key and
+ * secrets are encrypted at rest. A secret that is not given is kept when the
+ * App is the one already stored, and dropped when it is another App's.
+ */
 export function saveGithubApp(
   store: SettingsStore,
   app: StoredGithubApp,
 ): ResultAsync<void, string> {
-  const writes: Promise<void>[] = [
-    store.set(APP_KEY, JSON.stringify({ appId: app.appId, slug: app.slug, owner: app.owner })),
-    store.set(PRIVATE_KEY_KEY, encrypt(app.privateKey)),
-  ];
-  if (app.webhookSecret) {
-    writes.push(store.set(WEBHOOK_SECRET_KEY, encrypt(app.webhookSecret)));
-  }
-  return ResultAsync.fromPromise(
-    Promise.all(writes).then(() => undefined),
-    errorMessage,
-  );
+  const { appId, slug, owner, clientId, origin } = app;
+  const write = async () => {
+    const previous = await store.get(APP_KEY);
+    const stored = previous
+      ? parseStoredJson(storedAppSchema, previous, 'github app settings')
+      : null;
+    const same = stored?.ok && stored.value.appId === appId ? stored.value : null;
+    const saveSecret = async (key: string, secret: string | undefined) => {
+      if (secret) await store.set(key, encrypt(secret));
+      else if (!same) await store.delete(key);
+    };
+    await Promise.all([
+      store.set(
+        APP_KEY,
+        JSON.stringify({
+          appId,
+          slug,
+          owner,
+          clientId: clientId ?? same?.clientId,
+          origin: origin ?? same?.origin,
+        }),
+      ),
+      store.set(PRIVATE_KEY_KEY, encrypt(app.privateKey)),
+      saveSecret(WEBHOOK_SECRET_KEY, app.webhookSecret),
+      saveSecret(CLIENT_SECRET_KEY, app.clientSecret),
+    ]);
+  };
+  return ResultAsync.fromPromise(write(), errorMessage);
 }
 
 /** Forget the stored App (the environment one, if any, is unaffected). */
@@ -166,6 +220,7 @@ export function deleteGithubApp(store: SettingsStore): ResultAsync<void, string>
       store.delete(APP_KEY),
       store.delete(PRIVATE_KEY_KEY),
       store.delete(WEBHOOK_SECRET_KEY),
+      store.delete(CLIENT_SECRET_KEY),
     ]).then(() => undefined),
     errorMessage,
   );

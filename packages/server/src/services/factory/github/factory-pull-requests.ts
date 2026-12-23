@@ -163,7 +163,7 @@ function accessError(error: IssueError, repo: string): FactoryPullRequestError {
     case 'not-configured':
       return {
         kind: 'not-configured',
-        message: `${error.message}. An admin connects the GitHub App in Preferences > GitHub App.`,
+        message: `${error.message}. An admin connects the GitHub App in Preferences > GitHub.`,
       };
     case 'not-installed':
       return {
@@ -176,7 +176,12 @@ function accessError(error: IssueError, repo: string): FactoryPullRequestError {
     case 'no-access':
       return {
         kind: 'no-access',
-        message: `${error.message}. The factory's enabler needs a GitHub token with access to ${repo} in Settings > Profile.`,
+        message: `${error.message}. The factory's enabler connects their GitHub account, or saves a token with access to ${repo}, in Preferences > GitHub.`,
+      };
+    case 'not-reachable':
+      return {
+        kind: 'no-access',
+        message: `${error.message}. The factory's enabler chooses its repositories in Preferences > GitHub.`,
       };
     default:
       return { kind: 'github-error', message: error.message };

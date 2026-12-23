@@ -1066,6 +1066,30 @@ describe('data-handler handleDataMessageWithAck', () => {
     expect(res.token).toBe('ghp_test_token_123');
   });
 
+  test("a user's GitHub connection never reaches a runner, by any credential operation", async () => {
+    const { connectionStore } = await import('../../services/github-app/user-connection.js');
+    await connectionStore.connect(
+      'user-1',
+      '42',
+      { githubUserId: '1', login: 'octo' },
+      {
+        accessToken: 'ghu_never_on_a_runner',
+        accessExpiresAt: null,
+        refreshToken: 'ghr_never_on_a_runner',
+        refreshExpiresAt: null,
+      },
+    );
+    const ask = (message: { type: string } & Record<string, unknown>) =>
+      handleDataMessageWithAck('runner-1', 'user-1', { userId: 'user-1', ...message });
+    expect((await ask({ type: 'data:get_github_token' })).token).toBeNull();
+    expect((await ask({ type: 'data:get_provider_key', provider: 'github' })).key).toBeNull();
+    const all = [
+      await ask({ type: 'data:get_profile' }),
+      await ask({ type: 'data:get_github_app_token', threadId: 't1' }),
+    ];
+    expect(JSON.stringify(all)).not.toContain('never_on_a_runner');
+  });
+
   test('rejects get_github_token for mismatched userId', async () => {
     await upsertProfile('user-1', { githubToken: 'ghp_secret' });
 

@@ -1,10 +1,13 @@
 import { describe, expect, test, mock } from 'bun:test';
 
 import type { ThreadEvent } from '@funny/shared';
-import { screen } from '@testing-library/react';
+import { act, screen } from '@testing-library/react';
 
 import { SandboxErrorCard } from '@/components/thread/SandboxErrorCard';
 import { SandboxRecoveredCard } from '@/components/thread/SandboxRecoveredCard';
+import { buildGithubConnection, seedGithubConnection } from '@/data/github-connection/testing';
+import { buildThread, seedProjectThreads } from '@/data/threads/testing';
+import { useAuthStore } from '@/stores/auth-store';
 
 import { mockT } from '../helpers/mock-i18n';
 import { renderWithProviders } from '../helpers/render';
@@ -61,6 +64,38 @@ describe('SandboxErrorCard', () => {
     expect(screen.getByTestId('sandbox-error-card-ev-1')).toHaveTextContent(
       'The sandbox could not be resumed',
     );
+  });
+});
+
+describe('connecting GitHub from the card', () => {
+  const show = (data: Record<string, unknown>, viewer = 'owner') => {
+    seedProjectThreads({ p1: [buildThread({ id: 't-1', projectId: 'p1', userId: 'owner' })] });
+    // SAFETY: the card reads only the user's id.
+    useAuthStore.setState({ user: { id: viewer } as never });
+    return renderWithProviders(
+      <SandboxErrorCard event={event({ message: 'No access', ...data })} />,
+    );
+  };
+  const missing = { phase: 'github', kind: 'not-installed' };
+
+  test('the owner connects from the card, which then says the next message has access', () => {
+    seedGithubConnection('p1', buildGithubConnection({ step: 'authorize', connection: null }));
+    show(missing);
+    expect(screen.getByTestId('github-connect-start')).toBeInTheDocument();
+    act(() => seedGithubConnection('p1', buildGithubConnection()));
+    expect(screen.queryByTestId('github-connect-notice')).toBeNull();
+    expect(screen.getByTestId('sandbox-error-github-ready')).toBeInTheDocument();
+  });
+
+  test.each([
+    ['somebody the thread is shared with', missing, 'sharee'],
+    ['a failure connecting does not end', { phase: 'github', kind: 'unavailable' }, 'owner'],
+    ['a failure of the sandbox', { phase: 'setup', kind: 'quota' }, 'owner'],
+  ])('%s sees the text alone', (_who, data, viewer) => {
+    seedGithubConnection('p1', buildGithubConnection({ step: 'authorize', connection: null }));
+    show(data, viewer);
+    expect(screen.getByTestId('sandbox-error-card-ev-1')).toHaveTextContent('No access');
+    expect(screen.queryByTestId('github-connect-notice')).toBeNull();
   });
 });
 

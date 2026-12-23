@@ -14,6 +14,8 @@
  * - Deduplicates deliveries atomically by `X-GitHub-Delivery`.
  * - Takes ONLY `repository.full_name` from the payload to wake that
  *   repository's factories; all issue/PR/check state is read fresh from GitHub.
+ * - `github_app_authorization` (GitHub sends it to every App) ends the
+ *   connection of the account that revoked the App, by its GitHub user ID.
  */
 
 import { GITHUB_APP_WEBHOOK_EVENTS } from '@funny/shared/contracts/github-app';
@@ -30,7 +32,12 @@ import {
   verifyGithubWebhookSignature,
   type WebhookDeliveryStore,
 } from '../services/factory/intake/index.js';
-import { loadGithubAppWebhookSecret, sqlSettingsStore } from '../services/github-app/app-config.js';
+import {
+  loadGithubAppConfig,
+  loadGithubAppWebhookSecret,
+  sqlSettingsStore,
+} from '../services/github-app/app-config.js';
+import { userConnections } from '../services/github-app/user-connection.js';
 
 const MAX_WEBHOOK_BYTES = 512 * 1024;
 const WAKE_EVENTS = new Set<string>(GITHUB_APP_WEBHOOK_EVENTS);
@@ -43,10 +50,17 @@ const webhookRepoSchema = z.object({
     .optional(),
 });
 
+const authorizationSchema = z.object({
+  action: z.string(),
+  sender: z.object({ id: z.number().int() }),
+});
+
 export interface GithubWebhookRouteDeps {
   getSecret?: () => Promise<string | null>;
   deliveryStore?: WebhookDeliveryStore;
   onRepositoryWake?: (repository: string) => void | Promise<void>;
+  /** A GitHub account revoked its authorization of the App. */
+  onAuthorizationRevoked?: (githubUserId: string) => Promise<void>;
   coalesceWindowMs?: number;
   now?: () => Date;
 }
@@ -55,6 +69,20 @@ function extractRepositoryName(rawBody: string): string | null {
   const parsed = parseStoredJson(webhookRepoSchema, rawBody, 'github webhook payload');
   if (!parsed.ok) return null;
   return parsed.value.repository?.full_name ?? null;
+}
+
+/** The account that revoked the App, when the event says so. */
+function revokedAccount(rawBody: string): string | null {
+  const parsed = parseStoredJson(authorizationSchema, rawBody, 'github authorization payload');
+  return parsed.ok && parsed.value.action === 'revoked' ? String(parsed.value.sender.id) : null;
+}
+
+/** Production: the connection through the deployment's App ends. */
+async function endConnectionOf(githubUserId: string): Promise<void> {
+  const app = await loadGithubAppConfig(process.env, sqlSettingsStore);
+  if (app.isOk() && app.value) {
+    await userConnections.revokedOnGithub(app.value.appId, githubUserId);
+  }
 }
 
 function auditRefusal(
@@ -89,6 +117,7 @@ export function githubWebhookRoutes(deps: GithubWebhookRouteDeps = {}) {
     deps.getSecret ?? (() => loadGithubAppWebhookSecret(process.env, sqlSettingsStore));
   const store = deps.deliveryStore ?? createWebhookDeliveryStore();
   const now = deps.now ?? (() => new Date());
+  const onAuthorizationRevoked = deps.onAuthorizationRevoked ?? endConnectionOf;
   const coalescer = createRepositoryWakeCoalescer({
     windowMs: deps.coalesceWindowMs,
     onWake:
@@ -100,6 +129,14 @@ export function githubWebhookRoutes(deps: GithubWebhookRouteDeps = {}) {
         });
       }),
   });
+
+  async function handleDelivery(event: string, repository: string | null, rawBody: string) {
+    if (event === 'github_app_authorization') {
+      const account = revokedAccount(rawBody);
+      if (account) await onAuthorizationRevoked(account);
+    }
+    if (repository && WAKE_EVENTS.has(event)) coalescer.notify(repository);
+  }
 
   const routes = new Hono<ServerEnv>();
 
@@ -131,7 +168,7 @@ export function githubWebhookRoutes(deps: GithubWebhookRouteDeps = {}) {
     });
     if (!isNew) return c.json({ ok: true, duplicate: true }, 200);
 
-    if (repository && WAKE_EVENTS.has(event)) coalescer.notify(repository);
+    await handleDelivery(event, repository, rawBody);
     return c.json({ ok: true, duplicate: false }, 200);
   });
 

@@ -8,8 +8,8 @@
  *
  * A sandbox gets a GitHub App installation token restricted by GitHub to one
  * repository, valid for an hour. Its permissions are capped by the thread
- * owner's own access to that repository, checked with the owner's PAT here on
- * the server: an installation covers a whole account, so without this check
+ * owner's own access to that repository, checked with the owner's GitHub
+ * connection or PAT here on the server: an installation covers a whole account, so without this check
  * any funny user could point a project at a repository the App can reach and
  * get a write token for it. Neither the App's key nor the owner's PAT is ever
  * part of the result. Minting itself (the App JWT, the installation, the
@@ -25,7 +25,7 @@ import {
   type GithubAppErrorKind,
   type GithubPermissions,
 } from '@funny/core/github-app';
-import { errAsync, okAsync, ResultAsync } from 'neverthrow';
+import { err, errAsync, ok, okAsync, ResultAsync, type Result } from 'neverthrow';
 
 import type { GithubAppConfig } from './app-config.js';
 
@@ -94,7 +94,12 @@ export const APP_PERMISSIONS: GithubPermissions = {
   statuses: 'write',
 };
 
-export type IssueErrorKind = GithubAppErrorKind | 'no-access';
+/**
+ * `not-reachable`: a user's connection cannot see the repository. GitHub
+ * answers the same for "the App is not installed there", "no access" and "does
+ * not exist", and so does funny, so nobody learns that a private one exists.
+ */
+export type IssueErrorKind = GithubAppErrorKind | 'no-access' | 'not-reachable';
 export interface IssueError {
   kind: IssueErrorKind;
   message: string;
@@ -110,6 +115,8 @@ export interface RepoToken {
 
 export interface TokenIssuerDeps {
   app(): ResultAsync<GithubAppConfig | null, string>;
+  /** GitHub answered 401 to a user's connection token: it was revoked there. */
+  connectionRefused(token: string): Promise<void>;
   fetch?: typeof fetch;
   api?: string;
   now?: () => Date;
@@ -123,6 +130,15 @@ const USER_AGENT = 'funny-sandbox-github-app';
 
 const fail = (kind: IssueErrorKind, message: string): IssueError => ({ kind, message });
 const sha256 = (value: string) => createHash('sha256').update(value).digest('hex');
+
+/** A user's token through a GitHub App (their connection); GitHub names the kind in the prefix. */
+const isConnectionToken = (token: string) => token.startsWith('ghu_');
+
+/** Why there is no token for an owner without a level on `repo`. */
+const withoutAccess = (repo: string, ownerToken: string): IssueError =>
+  isConnectionToken(ownerToken)
+    ? fail('not-reachable', `The GitHub App cannot reach ${repo} with your account`)
+    : fail('no-access', `The thread owner has no access to ${repo}`);
 
 function levelOf(permissions: Record<string, boolean> | undefined): AccessLevel | null {
   if (!permissions) return null;
@@ -138,7 +154,7 @@ export function createGithubAppTokenIssuer(deps: TokenIssuerDeps) {
   const installationTokens = createInstallationTokenIssuer({ ...rest, now });
   const ownerLevels = new Map<string, { level: AccessLevel | null; until: number }>();
 
-  /** The owner's own level on `repo`, read with their PAT (cached by its hash). */
+  /** The owner's own level on `repo`, read with their token (cached by its hash). */
   function ownerLevel(
     repo: string,
     ownerToken: string,
@@ -155,6 +171,13 @@ export function createGithubAppTokenIssuer(deps: TokenIssuerDeps) {
     return github(`/repos/${repo}`, { method: 'GET', auth: `Bearer ${ownerToken}` }).andThen(
       (res): ResultAsync<AccessLevel | null, IssueError> => {
         if (res.status === 404 || res.status === 403 || res.status === 401) {
+          if (isConnectionToken(ownerToken)) {
+            // Not remembered: choosing repositories is what the user does next.
+            const told = res.status === 401 ? deps.connectionRefused(ownerToken) : undefined;
+            return ResultAsync.fromPromise(Promise.resolve(told), (error) =>
+              fail('github-error', String(error)),
+            ).map(() => null);
+          }
           ownerLevels.set(key, { level: null, until: now().getTime() + CACHE_MS });
           return okAsync(null);
         }
@@ -189,6 +212,22 @@ export function createGithubAppTokenIssuer(deps: TokenIssuerDeps) {
         app ? okAsync(app) : errAsync(fail('not-configured', 'No GitHub App is connected')),
       );
 
+  /** A token for `repo` with what `permissionsFor` gives the owner's level on it. */
+  function issueCapped(
+    repo: string,
+    ownerToken: string,
+    permissionsFor: (level: AccessLevel) => Result<GithubPermissions, IssueError>,
+  ): ResultAsync<RepoToken, IssueError> {
+    return connectedApp().andThen((app) =>
+      ownerLevel(repo, ownerToken).andThen((level) => {
+        if (!level) return errAsync(withoutAccess(repo, ownerToken));
+        return permissionsFor(level)
+          .asyncAndThen((permissions) => installationTokens.issue({ app, repo, permissions }))
+          .map((token): RepoToken => ({ ...token, level }));
+      }),
+    );
+  }
+
   /**
    * A token with `permissions` for the server's own use on `repo`: only for
    * an owner with write access. `what` names the action in the refusal.
@@ -203,15 +242,10 @@ export function createGithubAppTokenIssuer(deps: TokenIssuerDeps) {
     if (!ownerToken) {
       return errAsync(fail('no-access', 'The owner has no GitHub token to check access with'));
     }
-    return connectedApp().andThen((app) =>
-      ownerLevel(normalized, ownerToken).andThen((level) => {
-        if (level !== 'write') {
-          return errAsync(fail('no-access', `${what} on ${normalized} needs write access`));
-        }
-        return installationTokens
-          .issue({ app, repo: normalized, permissions })
-          .map((token): RepoToken => ({ ...token, level }));
-      }),
+    return issueCapped(normalized, ownerToken, (level) =>
+      level === 'write'
+        ? ok(permissions)
+        : err(fail('no-access', `${what} on ${normalized} needs write access`)),
     );
   }
 
@@ -227,16 +261,7 @@ export function createGithubAppTokenIssuer(deps: TokenIssuerDeps) {
           fail('no-access', 'The thread owner has no GitHub token to check access with'),
         );
       }
-      return connectedApp().andThen((app) =>
-        ownerLevel(normalized, ownerToken).andThen((level) => {
-          if (!level) {
-            return errAsync(fail('no-access', `The thread owner has no access to ${normalized}`));
-          }
-          return installationTokens
-            .issue({ app, repo: normalized, permissions: SANDBOX_PERMISSIONS[level] })
-            .map((token): RepoToken => ({ ...token, level }));
-        }),
-      );
+      return issueCapped(normalized, ownerToken, (level) => ok(SANDBOX_PERMISSIONS[level]));
     },
 
     /**

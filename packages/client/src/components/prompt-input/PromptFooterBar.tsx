@@ -3,6 +3,7 @@ import type { ToolPolicyId } from '@funny/shared/tool-policy';
 import { Boxes } from 'lucide-react';
 import { lazy, Suspense, useMemo, useState, type ReactElement } from 'react';
 
+import { GithubConnectNotice } from '@/components/github-connect/GithubConnectNotice';
 import { ToolPolicySelect } from '@/components/prompt-input/ToolPolicySelect';
 import { ModeSelect } from '@/components/PromptSelectors';
 import { FactoryRunIndicator } from '@/components/thread/FactoryRunIndicator';
@@ -217,19 +218,19 @@ function RuntimeChoice(props: PromptFooterBarProps) {
   );
 }
 
-/**
- * Bottom bar, OUTSIDE the bordered prompt box: a new thread's runtime choice
- * and tool policy,
- * or a follow-up's powerline (the thread's own project and branch, never the
- * global selection's) and a factory thread's run. The context ring is in the
- * toolbar, beside the attach button. Skipped entirely when it would be empty,
- * so the box stays tight against whatever follows (MCP list).
- */
-export function PromptFooterBar(props: PromptFooterBarProps) {
-  if (props.isNewThread) {
-    const hasRuntimeChoice = !!props.sandboxToggle || props.runtimeModes.length > 1;
-    if (!hasRuntimeChoice && !props.onToolPolicyChange) return null;
-    return (
+/** The thread will run in a sandbox, which works on the project's repository. */
+function SandboxGithubNotice({ toggle }: { toggle?: SandboxToggle | null }) {
+  if (!toggle?.enabled) return null;
+  return <GithubConnectNotice projectId={toggle.projectId} className="mx-2 mt-1.5" />;
+}
+
+/** A new thread's footer: where it runs, what its agent may use, and the GitHub access a sandbox lacks. */
+function NewThreadFooter(props: PromptFooterBarProps) {
+  const hasRuntimeChoice = !!props.sandboxToggle || props.runtimeModes.length > 1;
+  if (!hasRuntimeChoice && !props.onToolPolicyChange) return null;
+  return (
+    <>
+      <SandboxGithubNotice toggle={props.sandboxToggle} />
       <div className="mt-1.5 flex min-h-6 items-center gap-2 px-2">
         <div className="no-scrollbar flex min-w-0 flex-1 items-center gap-1 overflow-x-auto">
           {hasRuntimeChoice && <RuntimeChoice {...props} />}
@@ -242,8 +243,20 @@ export function PromptFooterBar(props: PromptFooterBarProps) {
           )}
         </div>
       </div>
-    );
-  }
+    </>
+  );
+}
+
+/**
+ * Bottom bar, OUTSIDE the bordered prompt box: a new thread's runtime choice
+ * and tool policy,
+ * or a follow-up's powerline (the thread's own project and branch, never the
+ * global selection's) and a factory thread's run. The context ring is in the
+ * toolbar, beside the attach button. Skipped entirely when it would be empty,
+ * so the box stays tight against whatever follows (MCP list).
+ */
+export function PromptFooterBar(props: PromptFooterBarProps) {
+  if (props.isNewThread) return <NewThreadFooter {...props} />;
   if (!props.activeThread) return null;
   return <FollowUpFooter thread={props.activeThread} />;
 }

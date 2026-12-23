@@ -28,6 +28,7 @@ test('removing or banning an account ends its runners, invite tokens and members
           const ps = await import('./src/services/profile-service.ts');
           const pm = await import('./src/services/project-manager.ts');
           const pat = await import('./src/services/personal-access-tokens.ts');
+          const { connectionStore } = await import('./src/services/github-app/user-connection.ts');
           const { RunnerGrpcSessionRegistry } = await import('./src/services/grpc/session-registry.ts');
           const { startRunnerGrpcEndpoint } = await import('./src/services/grpc/runner-grpc-server.ts');
           const { resolveRunnerGrpcConfig } = await import('./src/services/grpc/config.ts');
@@ -68,6 +69,9 @@ test('removing or banning an account ends its runners, invite tokens and members
               const ended = [];
               sessions.activate(runner.runnerId, { invalidate: (reason) => ended.push(reason) }, user.id);
               (await pat.createPersonalAccessToken(user.id, 'script'))._unsafeUnwrap();
+              await connectionStore.connect(user.id, '42', { githubUserId: '1', login: name }, {
+                accessToken: 'ghu_' + name, accessExpiresAt: null, refreshToken: null, refreshExpiresAt: null,
+              });
               const invite = await ps.getOrCreateRunnerInviteToken(user.id);
               check((await rm.authenticateRunner(runner.token)) === runner.runnerId, name + ': runner refused before');
               return { id: user.id, runner, ended, invite };
@@ -91,6 +95,8 @@ test('removing or banning an account ends its runners, invite tokens and members
             check((await rm.getRunner(removed.runner.runnerId)) === null, 'removed: the runner row stays');
             check((await tokens(removed.id)).length === 0, 'removed: the API token stays');
             check((await memberships(removed.id)).length === 0, 'removed: the membership stays');
+            check((await connectionStore.get(removed.id)) === null, 'removed: the GitHub connection stays');
+            check((await connectionStore.get(bystander.id)) !== null, 'another account lost its GitHub connection');
 
             const banned = await member('banned');
             await auth.api.banUser({ headers, body: { userId: banned.id } });

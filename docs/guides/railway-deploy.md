@@ -117,7 +117,7 @@ personal token instead of a project's own token until it is redeployed).
 
 Sandboxes get GitHub access only through the deployment's GitHub App (never
 the owner's PAT). Each deployment has its own App, created by the manifest flow
-(or connected by its ID and key) and shown in Preferences > GitHub App: a local
+(or connected by its ID and key) and shown in Preferences > GitHub: a local
 funny shows its own App there (for example `funny-localhost-1`), not the one
 below. The Railway deployment of the `ironmussa` account uses
 `funny-sandboxes-ironmussa` (App ID `5690396`, installed on `ironmussa`); that
@@ -128,6 +128,23 @@ name and ID belong to that deployment only. Set on **funny-server**:
 - `GITHUB_APP_PRIVATE_KEY` = the App's `.pem` (paste it in the Railway UI; one
   line with `\n` escapes works too). Never put it in git, the runner or the
   template.
+- `GITHUB_APP_CLIENT_ID` and `GITHUB_APP_CLIENT_SECRET` (optional, always
+  together): the App's OAuth client. With them each user connects their own
+  GitHub account with one click and needs no personal access token.
+- `GITHUB_APP_SLUG` = the name in the App's URL, needed to send users to install
+  it.
+
+For users to connect through an App you made by hand, set in its GitHub settings:
+
+- **Callback URL:** `https://<your server>/github/callback`.
+- **Request user authorization (OAuth) during installation:** on. GitHub then
+  ignores the setup URL.
+- **Public:** on, when users install it on their own accounts (Advanced > Make
+  public). Strangers can then install it too, which gives them nothing here: a
+  token is only made for a funny user, capped by that user's own access.
+
+Do not give this App's private key to another funny server: it opens every
+repository the App is installed on. A self-hosted funny creates its own App.
 
 The App's permissions are listed in
 [deployment and auth](../../openwiki/operations/deployment-and-auth.md#github-access-in-sandbox-threads--the-github-app).
@@ -135,7 +152,7 @@ It needs **Checks: Read and write** for the factory's regression-proof check; an
 created before that check existed must have it added in its settings on GitHub and
 accepted on the `ironmussa` installation.
 
-Server variables win over an App connected in Preferences > GitHub App. To
+Server variables win over an App connected in Preferences > GitHub. To
 rotate the key, generate a new one in the App's settings on GitHub, update the
 variable, redeploy the server, then delete the old key on GitHub.
 

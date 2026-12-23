@@ -215,6 +215,8 @@ describe('split shared entry points keep their exports', () => {
       'factorySettings',
       'factoryTriggers',
       'factoryWebhookDeliveries',
+      'githubConnections',
+      'githubInstallRequests',
       'infraConnections',
       'instanceSettings',
       'invitation',

@@ -3,6 +3,7 @@ import { ArrowLeft, Search, Settings, SquarePen } from 'lucide-react';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 
+import { ThreadFilterButton } from '@/components/mobile/ThreadFilterButton';
 import { ThreadItem } from '@/components/sidebar/ThreadItem';
 import { Button } from '@/components/ui/button';
 import { VirtualThreadList } from '@/components/VirtualThreadList';
@@ -11,6 +12,10 @@ import { useProjects } from '@/data/projects/hooks';
 import { useProjectListTotals } from '@/data/threads/hooks';
 import { useThreadsForProject } from '@/lib/thread-selectors';
 import { whilePending } from '@/lib/while-pending';
+import {
+  useMobileThreadFilterStore,
+  type MobileThreadFilter,
+} from '@/stores/mobile-thread-filter-store';
 import { useThreadStore } from '@/stores/thread-store';
 
 interface Props {
@@ -20,6 +25,11 @@ interface Props {
   onNewThread: () => void;
   onSearch: () => void;
   onSettings: () => void;
+}
+
+function matchesFilter(thread: Thread, filter: MobileThreadFilter): boolean {
+  if (thread.archived) return false;
+  return filter === 'all' || (thread.stage === 'done') === (filter === 'done');
 }
 
 /** The next pages of the project's list: the server answers it one page at a time. */
@@ -50,6 +60,7 @@ export function ThreadListView({
   const loadThreadsForProject = useThreadStore((s) => s.loadThreadsForProject);
   const threads = useThreadsForProject(projectId);
 
+  const filter = useMobileThreadFilterStore((s) => s.filter);
   const { hasMore, loadingMore, loadMore } = useMoreThreads(projectId, threads.length);
 
   const project = projects.find((p) => p.id === projectId);
@@ -59,7 +70,7 @@ export function ThreadListView({
   }, [projectId, loadThreadsForProject]);
 
   const sortedThreads = [...threads]
-    .filter((th) => !th.archived)
+    .filter((th) => matchesFilter(th, filter))
     .sort((a, b) => {
       const runningStatuses = ['running', 'waiting'];
       const aRunning = runningStatuses.includes(a.status) ? 0 : 1;
@@ -73,6 +84,11 @@ export function ThreadListView({
   useEffect(() => {
     if (isEmpty && hasMore && !loadingMore) loadMore();
   }, [isEmpty, hasMore, loadingMore, loadMore]);
+
+  const emptyMessage =
+    threads.length === 0
+      ? t('sidebar.noThreads', 'No threads yet. Create one to start.')
+      : t('sidebar.noThreadsForFilter', 'No threads match this filter');
 
   return (
     <>
@@ -94,6 +110,7 @@ export function ThreadListView({
         >
           <Search className="icon-lg" />
         </Button>
+        <ThreadFilterButton />
         <Button
           variant="ghost"
           size="icon"
@@ -117,8 +134,8 @@ export function ThreadListView({
         <VirtualThreadList
           threads={sortedThreads}
           search=""
-          emptyMessage={t('sidebar.noThreads', 'No threads yet. Create one to start.')}
-          searchEmptyMessage={t('sidebar.noThreads', 'No threads yet. Create one to start.')}
+          emptyMessage={emptyMessage}
+          searchEmptyMessage={emptyMessage}
           hasMore={hasMore}
           loadingMore={loadingMore}
           onEndReached={loadMore}

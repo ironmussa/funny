@@ -36,6 +36,7 @@
     "openInEditor": "Open in {{editor}}",
     "openInEditorError": "Failed to open in editor",
     "noThreads": "No threads yet",
+    "noThreadsForFilter": "No threads match this filter",
     "viewAll": "View all",
     "archive": "Archive",
     "moveToDone": "Move to Done",

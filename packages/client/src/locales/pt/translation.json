@@ -36,6 +36,7 @@
     "openInEditor": "Abrir no {{editor}}",
     "openInEditorError": "Falha ao abrir no editor",
     "noThreads": "Nenhuma thread ainda",
+    "noThreadsForFilter": "Nenhuma thread corresponde a este filtro",
     "viewAll": "Ver todos",
     "archive": "Arquivar",
     "moveToDone": "Mover para Concluído",

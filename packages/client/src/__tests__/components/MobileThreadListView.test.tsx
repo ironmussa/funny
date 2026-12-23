@@ -8,6 +8,7 @@ import { seedGitStatus } from '@/data/git-status/testing';
 import { buildProject, withProjects } from '@/data/projects/testing';
 import { buildThread, seedThreadIndex } from '@/data/threads/testing';
 import { useAppStore } from '@/stores/app-store';
+import { useMobileThreadFilterStore } from '@/stores/mobile-thread-filter-store';
 import { useThreadStore } from '@/stores/thread-store';
 
 import { mockT } from '../helpers/mock-i18n';
@@ -53,6 +54,7 @@ mock.module('@/data/git-status/actions', () => ({
   ensureStatusForThreads: ensureStatus,
 }));
 beforeEach(() => {
+  useMobileThreadFilterStore.setState({ filter: 'active' });
   threads.splice(
     0,
     threads.length,
@@ -142,12 +144,29 @@ function renderList() {
   );
 }
 
-test('asks once for the next page when every loaded thread is archived', async () => {
+test('shows the active threads by default and the done ones through the filter', async () => {
+  threads.push(buildThread({ id: 'thread-done', projectId: 'project-1', stage: 'done' }));
+  renderList();
+
+  expect(screen.getByTestId('thread-item-thread-1')).toBeInTheDocument();
+  expect(screen.queryByTestId('thread-item-thread-done')).toBeNull();
+
+  fireEvent.click(screen.getByTestId('mobile-thread-filter'));
+  fireEvent.click(await screen.findByTestId('mobile-thread-filter-done'));
+  expect(screen.getByTestId('thread-item-thread-done')).toBeInTheDocument();
+  expect(screen.queryByTestId('thread-item-thread-1')).toBeNull();
+
+  act(() => useMobileThreadFilterStore.getState().setFilter('all'));
+  expect(screen.getByTestId('thread-item-thread-1')).toBeInTheDocument();
+  expect(screen.getByTestId('thread-item-thread-done')).toBeInTheDocument();
+});
+
+test('asks once for the next page when no loaded thread matches the filter', async () => {
   const loadMoreThreads = vi.fn(async () => {});
   useThreadStore.setState({ loadMoreThreads });
-  threads.splice(0, 1, buildThread({ id: 'thread-old', projectId: 'project-1', archived: true }));
+  threads.splice(0, 1, buildThread({ id: 'thread-done', projectId: 'project-1', stage: 'done' }));
   seedThreadIndex({
-    threadIdsByProject: { 'project-1': ['thread-old'] },
+    threadIdsByProject: { 'project-1': ['thread-done'] },
     threadTotalByProject: { 'project-1': 60 },
   });
   renderList();

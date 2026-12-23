@@ -36,6 +36,7 @@
     "openInEditor": "Abrir en {{editor}}",
     "openInEditorError": "Error al abrir en editor",
     "noThreads": "No hay hilos aún",
+    "noThreadsForFilter": "Ningún hilo coincide con este filtro",
     "viewAll": "Ver todos",
     "archive": "Archivar",
     "moveToDone": "Mover a Listo",

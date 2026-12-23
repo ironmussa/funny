@@ -14,7 +14,7 @@ mock.module('../../lib/logger.js', () => ({
   log: { info: vi.fn(), warn: vi.fn(), error: vi.fn(), debug: vi.fn() },
 }));
 
-import { spawnThreadForAgent, spawnThreadInOtherProject } from '../../services/agent-watch-tool.js';
+import { spawnThreadForAgent, spawnThreadOnServer } from '../../services/agent-watch-tool.js';
 
 beforeEach(() => {
   getThread.mockReset();
@@ -113,7 +113,7 @@ describe('spawnThreadForAgent — failure paths', () => {
   });
 });
 
-describe('spawnThreadInOtherProject', () => {
+describe('spawnThreadOnServer', () => {
   test('asks the server with the parent from the grant and never creates on the runner', async () => {
     const calls: Array<[string, unknown]> = [];
     const request = async (type: string, payload: unknown) => {
@@ -127,7 +127,7 @@ describe('spawnThreadInOtherProject', () => {
       };
     };
 
-    const result = await spawnThreadInOtherProject(
+    const result = await spawnThreadOnServer(
       'thread-1',
       { title: 'T', prompt: 'p', project: 'goliiive', mode: 'worktree' },
       request as never,
@@ -156,13 +156,31 @@ describe('spawnThreadInOtherProject', () => {
     expect(getThread).not.toHaveBeenCalled();
   });
 
+  test("a sandbox in the parent's own project names no project", async () => {
+    const calls: unknown[] = [];
+    const request = async (_type: string, payload: unknown) => {
+      calls.push(payload);
+      return { threadId: 'box-1', projectId: 'p1', projectName: 'funny', mode: 'sandbox' };
+    };
+    const result = await spawnThreadOnServer(
+      'thread-1',
+      { title: 'T', prompt: 'p', mode: 'sandbox' },
+      request as never,
+    );
+    expect(result).toEqual({ ok: true, childId: 'box-1', mode: 'sandbox', projectName: 'funny' });
+    expect(calls).toEqual([
+      { threadId: 'thread-1', project: '', title: 'T', prompt: 'p', mode: 'sandbox', model: '' },
+    ]);
+    expect(createAndStartThread).not.toHaveBeenCalled();
+  });
+
   test("returns the server's refusal as the error", async () => {
     const request = async () => ({
       type: 'data:spawn_thread_response',
       error: 'not-found',
       message: 'No project "x".',
     });
-    const result = await spawnThreadInOtherProject(
+    const result = await spawnThreadOnServer(
       'thread-1',
       { title: 'T', prompt: 'p', project: 'x' },
       request as never,
@@ -174,7 +192,7 @@ describe('spawnThreadInOtherProject', () => {
     const request = async () => {
       throw new Error('down');
     };
-    const result = await spawnThreadInOtherProject(
+    const result = await spawnThreadOnServer(
       'thread-1',
       { title: 'T', prompt: 'p', project: 'x' },
       request as never,

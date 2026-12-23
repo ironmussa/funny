@@ -153,6 +153,16 @@ An agent moves one of its owner's threads (itself or another, by id or funny lin
 - The project is looked up among the owner's own and member projects (by id, else by exact name, case-insensitive; an unknown or ambiguous name answers with the candidates). The owner needs `steer` on it, and the asking runner must be in its scope (`canRunnerAccessProject`): a dedicated runner does not start work in a project it does not serve.
 - The thread is created through `startThreadOnRunner` (`source: 'agent-spawn'`, `parentThreadId`) on the owner's runner for that project, and audited as `agent.thread_spawned`.
 
+### Sandbox threads (`mode: 'sandbox'`)
+
+`mode: 'sandbox'` takes the same path, with or without `project` (none: the parent's project, read from its row), since only the server can provision a machine. The refusals above apply, plus:
+
+- **The machine is the owner's choice.** The thread starts through the launcher of `POST /api/threads` with `runtime: 'sandbox'` (`sandboxThreadLauncherFor`), on the project's configured connection and size; the agent names neither. A project without one is refused with what to do. The sandbox works on what is on GitHub.
+- **The agent settings** are Claude (the only provider a sandbox runs), the asked model, else the project's when it uses Claude, else Claude's default, and the project's permission mode.
+- **At most `SPAWN_SANDBOX_MAX_PER_HOUR` (10)** per owner in an hour, counted from the stored `agent-spawn` sandbox threads plus the ones being started in this process: each is a paid machine.
+- **A prompt that starts with `!` is refused**: the first message reaches the sandbox runner as the owner's, where it would be a shell command.
+- The row is written with `source: 'agent-spawn'` and its parent from an argument of the launcher (`SandboxThreadParent`), never from the payload, which a browser writes. The server sends `thread:created` itself, as no runner created the row.
+
 ## Secrets the agent asks for (`funny_request_secret`)
 
 Openspec `agent-secret-requests` (change `agent-secret-access`). Two additions to project secrets:

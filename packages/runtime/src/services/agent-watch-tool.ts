@@ -106,11 +106,14 @@ export function funnyInstructions(ctx: AgentToolContext): string {
     .join(' ');
 }
 
+type SpawnThreadMode = 'local' | 'worktree' | 'sandbox';
+
 /** Args the model supplies to `funny_spawn_thread`. */
 export interface SpawnThreadArgs {
   title: string;
   prompt: string;
-  mode?: 'local' | 'worktree';
+  /** `sandbox`: a cloud machine only the server can provision. */
+  mode?: SpawnThreadMode;
   model?: 'haiku' | 'sonnet' | 'opus';
   /** Another project of the owner (id or name); absent: the parent's project. */
   project?: string;
@@ -123,37 +126,38 @@ const spawnThreadAnswer = z.union([
     threadId: z.string().min(1),
     projectId: z.string(),
     projectName: z.string(),
-    mode: z.enum(['local', 'worktree']),
+    mode: z.enum(['local', 'worktree', 'sandbox']),
   }),
 ]);
 
 type SpawnThreadResult =
-  | { ok: true; childId: string; mode: 'local' | 'worktree'; projectName?: string }
+  | { ok: true; childId: string; mode: SpawnThreadMode; projectName?: string }
   | { ok: false; error: string };
 
 /**
- * `funny_spawn_thread` with `project`: the server decides everything from the
+ * `funny_spawn_thread` with `project`, or in a sandbox: the server decides everything from the
  * stored rows (owner, the owner's role on the project, which runner serves it)
  * and starts the thread there (`server/services/agent-spawn-thread.ts`). The
- * parent is this thread, from the grant; the model only names the project.
+ * parent is this thread, from the grant; the model only names the project
+ * (none: the parent's, which the server reads from its row).
  */
-export async function spawnThreadInOtherProject(
+export async function spawnThreadOnServer(
   parentThreadId: string,
-  args: SpawnThreadArgs & { project: string },
+  args: SpawnThreadArgs,
   request: RemoteDataRequest = sendRemoteData,
 ): Promise<SpawnThreadResult> {
   let raw: unknown;
   try {
     raw = await request('data:spawn_thread', {
       threadId: parentThreadId,
-      project: args.project,
+      project: args.project ?? '',
       title: args.title,
       prompt: args.prompt,
       mode: args.mode ?? 'local',
       model: args.model ?? '',
     });
   } catch (error) {
-    log.warn('funny_spawn_thread (other project) failed', {
+    log.warn('funny_spawn_thread (through the server) failed', {
       namespace: 'agent',
       parentThreadId,
       error: String(error),
@@ -164,7 +168,7 @@ export async function spawnThreadInOtherProject(
   if (!answer.success) return { ok: false, error: 'the server sent an unexpected answer' };
   const response = answer.data;
   if ('error' in response) return { ok: false, error: response.message };
-  log.info('funny_spawn_thread created a thread in another project', {
+  log.info('funny_spawn_thread created a thread through the server', {
     namespace: 'agent',
     parentThreadId,
     childThreadId: response.threadId,
@@ -191,7 +195,7 @@ export async function spawnThreadInOtherProject(
 export async function spawnThreadForAgent(
   parentThreadId: string,
   userId: string,
-  args: SpawnThreadArgs,
+  args: SpawnThreadArgs & { mode?: 'local' | 'worktree' },
 ): Promise<
   { ok: true; childId: string; mode: 'local' | 'worktree' } | { ok: false; error: string }
 > {
@@ -263,13 +267,17 @@ function spawnThreadToolDefinition(threadId: string, userId: string): AgentToolD
         .string()
         .describe('The initial prompt / full instructions the new thread should work on.'),
       mode: z
-        .enum(['local', 'worktree'])
+        .enum(['local', 'worktree', 'sandbox'])
         .optional()
         .describe(
           "local (default) runs the child on the parent's CURRENT branch — " +
             'do not create a new branch unless the user explicitly asks. ' +
             'worktree gives the child its own isolated git branch; only use ' +
-            'it when the user requests isolation. Forced to local for scratch threads.',
+            'it when the user requests isolation. Forced to local for scratch threads. ' +
+            "sandbox runs the child on its own cloud machine, the one the project's " +
+            'settings choose; it is paid, so only use it when the user asks for a ' +
+            'sandbox. It works on what is pushed to GitHub, without local changes, ' +
+            'and always runs Claude.',
         ),
       model: z
         .enum(['haiku', 'sonnet', 'opus'])
@@ -287,10 +295,11 @@ function spawnThreadToolDefinition(threadId: string, userId: string): AgentToolD
     },
     run: async (args) => {
       // parentThreadId + userId come from the closure, never the model.
+      const { mode, ...rest } = args;
       const result =
-        args.project !== undefined
-          ? await spawnThreadInOtherProject(threadId, { ...args, project: args.project })
-          : await spawnThreadForAgent(threadId, userId, args);
+        args.project !== undefined || mode === 'sandbox'
+          ? await spawnThreadOnServer(threadId, args)
+          : await spawnThreadForAgent(threadId, userId, { ...rest, mode });
       if (!result.ok) {
         return {
           content: [{ type: 'text' as const, text: `Could not spawn a thread: ${result.error}` }],
@@ -306,7 +315,10 @@ function spawnThreadToolDefinition(threadId: string, userId: string): AgentToolD
               ('projectName' in result && result.projectName
                 ? ` in project "${result.projectName}". `
                 : '. ') +
-              `It's running independently now — you don't need to wait for it.`,
+              (result.mode === 'sandbox'
+                ? 'Its machine is being set up and the agent starts when it is ready; ' +
+                  'a setup failure shows in that thread.'
+                : `It's running independently now — you don't need to wait for it.`),
           },
         ],
       };

@@ -32,10 +32,10 @@
 
 ## 6. Interface
 
-- [ ] 6.1 Build the Connect GitHub component from the server's next step, with a story per step. Verify: component tests that each step shows one action, or none for `ask-admin`.
-- [ ] 6.2 Add the `/github/callback` page. Verify: tests that it removes the code from the address bar, continues after an installation without `state`, and returns to the starting path.
-- [ ] 6.3 Rework the GitHub App settings page around it, open the connection to every user, and move the existing App form and the PAT under Advanced. Verify: updated `GithubAppSettings` tests and `fitness:settings-index`.
-- [ ] 6.4 Offer it in the sandbox choice, the factory setup and `SandboxErrorCard`. Verify: a component test per place, and that the card keeps its text for other failures.
+- [x] 6.1 Build the Connect GitHub component from the server's next step, with a story per step. Verify: component tests that each step shows one action, or none for `ask-admin`.
+- [x] 6.2 Add the `/github/callback` page. Verify: tests that it removes the code from the address bar, continues after an installation without `state`, and returns to the starting path.
+- [x] 6.3 Rework the GitHub App settings page around it, open the connection to every user, and move the existing App form and the PAT under Advanced. Verify: updated `GithubAppSettings` tests and `fitness:settings-index`.
+- [x] 6.4 Offer it in the sandbox choice, the factory setup and `SandboxErrorCard`. Verify: a component test per place, and that the card keeps its text for other failures.
 
 ## 7. Integration
 

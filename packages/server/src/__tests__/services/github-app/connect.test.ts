@@ -259,7 +259,8 @@ describe('the next step', () => {
   test('without an App: an admin creates it, anyone else asks an admin', async () => {
     app = null;
     expect((await as('root', 'admin').status()).step).toBe('create-app');
-    expect((await as('alice').status('p1')).step).toBe('ask-admin');
+    // The repository is named, so a project that is not on GitHub is told apart.
+    expect(await as('alice').status('p1')).toMatchObject({ step: 'ask-admin', repo: 'acme/app' });
     expect((await as('alice').call('start')).status).toBe(409);
   });
 
@@ -367,7 +368,7 @@ describe('the trip', () => {
     });
     expect((await authorize('alice', back.data.url)).data).toEqual({
       next: 'done',
-      returnTo: '/preferences/github-app',
+      returnTo: '/preferences/github',
     });
   });
 
@@ -464,7 +465,7 @@ describe('the page to return to', () => {
       '/github/callback?code=x',
       `/${'a'.repeat(600)}`,
     ]) {
-      expect(returnPath(path)).toBe('/preferences/github-app');
+      expect(returnPath(path)).toBe('/preferences/github');
     }
   });
 });

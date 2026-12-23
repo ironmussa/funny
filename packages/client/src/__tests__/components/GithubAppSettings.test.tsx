@@ -3,106 +3,92 @@ import { beforeEach, describe, expect, test, vi, mock } from 'bun:test';
 import { fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { errAsync, okAsync } from 'neverthrow';
 
+import '@/i18n/config';
+
 const mocks = (() => ({
   getGithubAppStatus: vi.fn(),
-  getGithubAppAccounts: vi.fn(),
-  startGithubAppManifest: vi.fn(),
   connectExistingGithubApp: vi.fn(),
   disconnectGithubApp: vi.fn(),
+  getGithubConnection: vi.fn(),
+  disconnectGithub: vi.fn(),
 }))();
 
 mock.module('@/components/ui/toast', () => ({ toast: { success: vi.fn(), error: vi.fn() } }));
 mock.module('@/lib/api', () => ({ api: mocks }));
+mock.module('@/lib/api/github-connection', () => ({ githubConnectionApi: mocks }));
 
 import { GithubAppSettings } from '@/components/settings/GithubAppSettings';
+import { buildGithubConnection, seedGithubConnection } from '@/data/github-connection/testing';
+import { useAuthStore } from '@/stores/auth-store';
+
+function signIn(role: 'admin' | 'user') {
+  // SAFETY: the page reads only the user's role.
+  useAuthStore.setState({ user: { id: 'u1', role } as never });
+}
 
 describe('GithubAppSettings', () => {
   beforeEach(() => {
     vi.clearAllMocks();
-    // cmdk scrolls the active item into view; jsdom has no layout.
-    Element.prototype.scrollIntoView ??= () => {};
+    signIn('admin');
+    seedGithubConnection(undefined, buildGithubConnection());
+    mocks.getGithubConnection.mockReturnValue(okAsync(buildGithubConnection()));
   });
 
-  test('not connected: connects the listed personal account with one click', async () => {
-    mocks.getGithubAppStatus.mockReturnValue(okAsync({ configured: false, source: 'none' }));
-    mocks.getGithubAppAccounts.mockReturnValue(
-      okAsync({
-        hasToken: true,
-        accounts: [
-          { login: 'octo', type: 'user' },
-          { login: 'acme', type: 'org' },
-        ],
-      }),
-    );
-    mocks.startGithubAppManifest.mockReturnValue(
-      okAsync({
-        action: 'https://github.com/settings/apps/new?state=s',
-        manifest: '{}',
-        state: 's',
-      }),
-    );
-    const submit = vi.spyOn(HTMLFormElement.prototype, 'submit').mockImplementation(() => {});
-    render(<GithubAppSettings />);
-
-    const connect = await screen.findByTestId('github-app-connect');
-    expect(screen.getByTestId('github-app-target')).toHaveTextContent('octo (personal account)');
-    expect(screen.queryByTestId('github-app-org')).toBeNull();
-    expect(screen.queryByTestId('github-app-token-hint')).toBeNull();
-    expect(connect).toBeEnabled();
-    fireEvent.click(connect);
-
-    await waitFor(() => expect(submit).toHaveBeenCalled());
-    expect(mocks.startGithubAppManifest).toHaveBeenCalledWith({ target: 'user' });
-    const form = document.querySelector('form[action^="https://github.com/settings/apps/new"]');
-    expect(form?.querySelector('input[name="manifest"]')).not.toBeNull();
-    submit.mockRestore();
+  test('the account comes first, and a user who is not an admin sees no App', async () => {
+    signIn('user');
+    seedGithubConnection(undefined, buildGithubConnection({ step: 'authorize', connection: null }));
+    render(<GithubAppSettings tokenSection={<p data-testid="token" />} />);
+    expect(screen.getByTestId('github-connect-start')).toBeInTheDocument();
+    expect(screen.getByTestId('token')).toBeInTheDocument();
+    expect(screen.queryByTestId('github-app-existing-open')).toBeNull();
+    expect(mocks.getGithubAppStatus).not.toHaveBeenCalled();
   });
 
-  test('the target list is searchable and a typed name that is not listed can be used', async () => {
-    mocks.getGithubAppStatus.mockReturnValue(okAsync({ configured: false, source: 'none' }));
-    mocks.getGithubAppAccounts.mockReturnValue(
-      okAsync({
-        hasToken: true,
-        accounts: [
-          { login: 'octo', type: 'user' },
-          { login: 'acme', type: 'org' },
-          { login: 'globex', type: 'org' },
-        ],
-      }),
+  test('a connected account is shown and can be disconnected', async () => {
+    signIn('user');
+    mocks.disconnectGithub.mockReturnValue(okAsync({ ok: true }));
+    mocks.getGithubConnection.mockReturnValue(
+      okAsync(buildGithubConnection({ step: 'authorize', connection: null })),
     );
-    mocks.startGithubAppManifest.mockReturnValue(
-      okAsync({ action: 'https://github.com/organizations/x/settings/apps/new', manifest: '{}' }),
-    );
-    const submit = vi.spyOn(HTMLFormElement.prototype, 'submit').mockImplementation(() => {});
     render(<GithubAppSettings />);
+    expect(screen.getByTestId('github-step-ready')).toHaveTextContent('octo');
+    fireEvent.click(screen.getByTestId('github-connection-disconnect'));
+    expect(await screen.findByTestId('github-connect-start')).toBeInTheDocument();
+    expect(screen.queryByTestId('github-connection-disconnect')).toBeNull();
+  });
 
-    fireEvent.click(await screen.findByTestId('github-app-target'));
-    fireEvent.change(screen.getByTestId('github-app-target-search'), {
-      target: { value: 'glo' },
-    });
-    await waitFor(() => expect(screen.queryByTestId('github-app-target-org-acme')).toBeNull());
-    fireEvent.click(screen.getByTestId('github-app-target-org-globex'));
-    expect(screen.getByTestId('github-app-target')).toHaveTextContent('globex');
-
-    fireEvent.click(screen.getByTestId('github-app-target'));
-    fireEvent.change(screen.getByTestId('github-app-target-search'), {
-      target: { value: 'initech' },
-    });
-    const other = await screen.findByTestId('github-app-target-other');
-    expect(other).toHaveTextContent('Use organization “initech”');
-    fireEvent.click(other);
-    expect(screen.getByTestId('github-app-org')).toHaveValue('initech');
-
-    fireEvent.click(screen.getByTestId('github-app-connect'));
+  test('the connected App takes its client secret alone', async () => {
+    mocks.getGithubAppStatus.mockReturnValue(
+      okAsync({ configured: true, source: 'database', appId: '77', userConnections: false }),
+    );
+    mocks.connectExistingGithubApp.mockReturnValue(
+      okAsync({ configured: true, source: 'database' }),
+    );
+    render(<GithubAppSettings />);
+    const secret = await screen.findByTestId('github-app-existing-client-secret');
+    expect(screen.getByTestId('github-app-existing-connect')).toBeDisabled();
+    fireEvent.change(secret, { target: { value: ' s3cret ' } });
+    fireEvent.click(screen.getByTestId('github-app-existing-connect'));
     await waitFor(() =>
-      expect(mocks.startGithubAppManifest).toHaveBeenCalledWith({ target: 'org', org: 'initech' }),
+      expect(mocks.connectExistingGithubApp).toHaveBeenCalledWith({
+        appId: '77',
+        clientSecret: 's3cret',
+      }),
     );
-    submit.mockRestore();
+  });
+
+  test('an App created from another address says which callback URL it lacks', async () => {
+    mocks.getGithubAppStatus.mockReturnValue(
+      okAsync({ configured: true, source: 'database', createdOrigin: 'https://old.example' }),
+    );
+    render(<GithubAppSettings />);
+    expect(await screen.findByTestId('github-app-origin-mismatch')).toHaveTextContent(
+      `${window.location.origin}/github/callback`,
+    );
   });
 
   test('an existing App is connected with its ID and key, then the screen shows it', async () => {
     mocks.getGithubAppStatus.mockReturnValueOnce(okAsync({ configured: false, source: 'none' }));
-    mocks.getGithubAppAccounts.mockReturnValue(okAsync({ hasToken: false, accounts: [] }));
     mocks.connectExistingGithubApp.mockReturnValue(
       okAsync({ configured: true, source: 'database', appId: '77', slug: 'funny-localhost-1' }),
     );
@@ -136,7 +122,6 @@ describe('GithubAppSettings', () => {
 
   test('an existing App the server refuses keeps the form open', async () => {
     mocks.getGithubAppStatus.mockReturnValue(okAsync({ configured: false, source: 'none' }));
-    mocks.getGithubAppAccounts.mockReturnValue(okAsync({ hasToken: false, accounts: [] }));
     mocks.connectExistingGithubApp.mockReturnValue(
       errAsync({ type: 'BAD_REQUEST', message: 'The private key belongs to another App' }),
     );
@@ -152,16 +137,6 @@ describe('GithubAppSettings', () => {
     await waitFor(() => expect(mocks.connectExistingGithubApp).toHaveBeenCalled());
     expect(screen.getByTestId('github-app-existing-form')).toBeInTheDocument();
     expect(screen.queryByTestId('github-app-connected')).toBeNull();
-  });
-
-  test('not connected without a GitHub token: suggests saving one', async () => {
-    mocks.getGithubAppStatus.mockReturnValue(okAsync({ configured: false, source: 'none' }));
-    mocks.getGithubAppAccounts.mockReturnValue(okAsync({ hasToken: false, accounts: [] }));
-    render(<GithubAppSettings />);
-
-    expect(await screen.findByTestId('github-app-token-hint')).toBeInTheDocument();
-    expect(screen.getByTestId('github-app-target')).toHaveTextContent('Personal account');
-    expect(screen.getByTestId('github-app-connect')).toBeEnabled();
   });
 
   test('connected from the database: install link and Disconnect', async () => {
@@ -257,7 +232,7 @@ describe('GithubAppSettings', () => {
     render(<GithubAppSettings />);
 
     expect(await screen.findByTestId('github-app-source')).toHaveTextContent('Server variables');
-    expect(screen.queryByTestId('github-app-connect')).toBeNull();
+    expect(screen.queryByTestId('github-app-existing-open')).toBeNull();
     expect(screen.queryByTestId('github-app-disconnect')).toBeNull();
   });
 });

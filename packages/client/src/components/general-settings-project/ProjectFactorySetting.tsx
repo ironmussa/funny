@@ -10,6 +10,7 @@ import type { TFunction } from 'i18next';
 import { useState } from 'react';
 import { useTranslation } from 'react-i18next';
 
+import { GithubConnectNotice } from '@/components/github-connect/GithubConnectNotice';
 import { Alert, AlertDescription } from '@/components/ui/alert';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
@@ -19,6 +20,7 @@ import { useFactoryFlowValidation, useFactorySettings } from '@/data/factory/hoo
 import { useCanSteerProject } from '@/data/projects/hooks';
 import type { FactoryMode, FactorySettings, SaveFactorySettingsInput } from '@/lib/api/factory';
 import { toastError } from '@/lib/toast-error';
+import { buildPath } from '@/lib/url';
 
 import { ProjectFactoryBaseBranch } from './ProjectFactoryBaseBranch';
 import { ProjectFactoryDefinitionCard } from './ProjectFactoryDefinitionCard';
@@ -592,6 +594,11 @@ export function ProjectFactorySetting({ projectId }: { projectId: string }) {
         )}
       </p>
       <div className="border-border/50 mb-6 overflow-hidden rounded-lg border">
+        <GithubConnectNotice
+          projectId={projectId}
+          returnTo={buildPath(`/projects/${projectId}/settings/factory`)}
+          className="mx-4 my-3"
+        />
         <ProjectFactorySettingRows projectId={projectId} />
       </div>
     </section>

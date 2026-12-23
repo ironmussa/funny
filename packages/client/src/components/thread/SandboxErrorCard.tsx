@@ -9,10 +9,16 @@ import { X } from 'lucide-react';
 import { memo } from 'react';
 import { useTranslation } from 'react-i18next';
 
+import { GithubConnectNotice } from '@/components/github-connect/GithubConnectNotice';
 import { useMinuteTick } from '@/hooks/use-minute-tick';
+import { useThreadById } from '@/lib/thread-selectors';
 import { timeAgo } from '@/lib/thread-utils';
+import { getThreadRoute } from '@/lib/thread-variant';
+import { buildPath } from '@/lib/url';
+import { useAuthStore } from '@/stores/auth-store';
 
 interface SandboxErrorData {
+  kind?: string;
   phase?: 'setup' | 'start' | 'wake' | 'github' | 'backup';
   message?: string;
   hint?: string;
@@ -46,6 +52,32 @@ function parseData(data: ThreadEvent['data']): SandboxErrorData {
   }
 }
 
+/** Failures the thread's owner can end by connecting GitHub; the others say what to do in their hint. */
+const CONNECTABLE = new Set(['not-configured', 'not-installed', 'not-reachable', 'no-access']);
+
+/** The owner's next step to give this thread GitHub access. Nobody else can take it. */
+function ConnectForThread({ threadId }: { threadId: string }) {
+  const thread = useThreadById(threadId);
+  const isOwner = useAuthStore((s) => !!s.user && s.user.id === thread?.userId);
+  const { t } = useTranslation();
+  if (!thread?.projectId || !isOwner) return null;
+  return (
+    <GithubConnectNotice
+      projectId={thread.projectId}
+      returnTo={buildPath(getThreadRoute(thread))}
+      className="mt-2"
+      ready={
+        <p className="text-foreground" data-testid="sandbox-error-github-ready">
+          {t(
+            'githubConnect.threadReady',
+            'GitHub is connected now. Your next message runs with access to the repository.',
+          )}
+        </p>
+      }
+    />
+  );
+}
+
 export const SandboxErrorCard = memo(function SandboxErrorCard({ event }: { event: ThreadEvent }) {
   const { t } = useTranslation();
   const now = useMinuteTick();
@@ -69,6 +101,9 @@ export const SandboxErrorCard = memo(function SandboxErrorCard({ event }: { even
       </div>
       {data.message && <p className="text-foreground whitespace-pre-wrap">{data.message}</p>}
       {data.hint && <p className="text-muted-foreground whitespace-pre-wrap">{data.hint}</p>}
+      {data.phase === 'github' && CONNECTABLE.has(data.kind ?? '') && (
+        <ConnectForThread threadId={event.threadId} />
+      )}
     </div>
   );
 });

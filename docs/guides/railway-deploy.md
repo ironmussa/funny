@@ -117,7 +117,7 @@ personal token instead of a project's own token until it is redeployed).
 
 Sandboxes get GitHub access only through the deployment's GitHub App (never
 the owner's PAT). Each deployment has its own App, created by the manifest flow
-(or connected by its ID and key) and shown in Preferences > GitHub App: a local
+(or connected by its ID and key) and shown in Preferences > GitHub: a local
 funny shows its own App there (for example `funny-localhost-1`), not the one
 below. The Railway deployment of the `ironmussa` account uses
 `funny-sandboxes-ironmussa` (App ID `5690396`, installed on `ironmussa`); that
@@ -152,7 +152,7 @@ It needs **Checks: Read and write** for the factory's regression-proof check; an
 created before that check existed must have it added in its settings on GitHub and
 accepted on the `ironmussa` installation.
 
-Server variables win over an App connected in Preferences > GitHub App. To
+Server variables win over an App connected in Preferences > GitHub. To
 rotate the key, generate a new one in the App's settings on GitHub, update the
 variable, redeploy the server, then delete the old key on GitHub.
 

@@ -24,7 +24,6 @@ export type GeneralPage =
   | 'models'
   | 'appearance'
   | 'github'
-  | 'github-app'
   | 'api-tokens'
   | 'ai-keys'
   | 'speech'
@@ -51,7 +50,6 @@ export const PREFERENCES_NAV_ITEMS: Array<{
   { id: 'models', label: 'settings.models', icon: Sparkles },
   { id: 'appearance', label: 'settings.appearance', icon: Palette },
   { id: 'github', label: 'GitHub', icon: SiGithub },
-  { id: 'github-app', label: 'GitHub App', icon: SiGithub },
   { id: 'api-tokens', label: 'settings.apiTokens', icon: KeyRound },
   { id: 'ai-keys', label: 'AI Providers', icon: Bot },
   { id: 'agent-profiles', label: 'settings.agentProfiles', icon: Bot },
@@ -77,7 +75,6 @@ export const PREFERENCES_NAV_ITEMS: Array<{
  */
 export const ADMIN_ONLY_PREFERENCES: ReadonlySet<GeneralPage> = new Set([
   'email',
-  'github-app',
   'users',
   'organizations',
   'team-members',

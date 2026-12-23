@@ -24,7 +24,7 @@ import { log } from '../lib/logger.js';
 import type { ServerEnv } from '../lib/types.js';
 import { userRoleSchema } from '../lib/types.js';
 import { saveGithubApp, type StoredGithubApp } from '../services/github-app/app-config.js';
-import { GITHUB_SETTINGS_PATH } from '../services/github-app/trips.js';
+import { CONNECT_CALLBACK_PATH } from '../services/github-app/trips.js';
 import { defaultGithubAppDeps, type GithubAppDeps } from '../trpc/ports/github-app.js';
 
 /** Production: the user's current role, read from Better Auth's `user` table. */
@@ -93,13 +93,13 @@ export function createGithubAppSettingsRoutes(
       return c.json({ error: 'Forbidden: admin required' }, 403);
     }
     const origin = flow.origin;
-    const back = (outcome: string) =>
-      c.redirect(`${origin}${GITHUB_SETTINGS_PATH}?githubApp=${outcome}`);
+    // The page that ends every trip to GitHub says what went wrong.
+    const failed = () => c.redirect(`${origin}${CONNECT_CALLBACK_PATH}?error=app_not_created`);
 
     const app = await convertManifest(github, code);
-    if (!app) return back('error');
+    if (!app) return failed();
     const stored = await saveGithubApp(deps.store, { ...app, origin });
-    if (stored.isErr()) return back('error');
+    if (stored.isErr()) return failed();
     await deps.connections.removeOtherApps(app.appId);
     log.info('GitHub App connected', {
       namespace: 'github-app',

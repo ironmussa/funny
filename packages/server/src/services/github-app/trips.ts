@@ -22,7 +22,7 @@ import { instanceSettings } from '../../db/schema.js';
 import { decrypt, encrypt } from '../../lib/crypto.js';
 
 /** Where a user ends when a trip does not say: the page about their GitHub connection. */
-export const GITHUB_SETTINGS_PATH = '/preferences/github-app';
+const GITHUB_SETTINGS_PATH = '/preferences/github';
 /** The page GitHub returns a user to after installing or authorizing the App. */
 export const CONNECT_CALLBACK_PATH = '/github/callback';
 

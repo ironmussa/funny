@@ -95,7 +95,7 @@ renews the token every 45 minutes.
 
 Setup, once per deployment:
 
-1. **Preferences > GitHub App** (admin) → choose an organization or the personal
+1. **Preferences > GitHub** (admin) → choose an organization or the personal
    account → _Connect GitHub_. GitHub shows a pre-filled App with the
    permissions below; confirm it. The private key and client secret are stored
    encrypted; nobody copies them. Started from a project, funny proposes the
@@ -109,7 +109,7 @@ Setup, once per deployment:
 Each user connects their own account through the App (openspec
 `github-app-one-click-connect`), so nobody needs a personal access token for
 sandboxes, the factory or the issue tools. _Connect GitHub_ is offered in
-Preferences > GitHub App, where a project's sandbox and factory are chosen, and
+Preferences > GitHub, where a project's sandbox and factory are chosen, and
 on the thread card that says GitHub is not available. The server decides the one
 next step (`githubConnection.status`): create the App, ask an admin, authorize,
 choose repositories, wait for an organization owner, or nothing.
@@ -174,7 +174,7 @@ Actions budget, artifact storage, billing), `checks: write` or `statuses: write`
 used them lacks `actions: write`, `checks: write` or `statuses: write`: add them
 in the App's settings (the manifest applies only when an App is created), and have
 every installation accept the new permissions (GitHub asks each installation's admin);
-Preferences > GitHub App lists the installations that have not. Without an App, or
+Preferences > GitHub lists the installations that have not. Without an App, or
 when it is not installed on the thread's repository, sandboxes get no GitHub
 access and the thread shows why. A steer sharee can act on the repository
 through the agent without the owner's approval; protect important branches with

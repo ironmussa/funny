@@ -56,7 +56,6 @@ const STANDALONE_PAGES: Partial<Record<GeneralPage, ComponentType>> = {
   'agent-profiles': AgentExecutionProfilesSettings,
   'agent-templates': AgentTemplateSettings,
   extensions: ExtensionsSettings,
-  'github-app': GithubAppSettings,
   'api-tokens': ApiTokensSettings,
   providers: ProvidersSettings,
   system: SystemSettings,
@@ -69,7 +68,7 @@ interface SharedPageState {
 
 /** Pages whose state is owned by PreferencesContent so it survives page switches. */
 const STATEFUL_PAGES: Partial<Record<GeneralPage, (state: SharedPageState) => ReactNode>> = {
-  github: ({ keys }) => <GitHubTokenSection keys={keys} />,
+  github: ({ keys }) => <GithubAppSettings tokenSection={<GitHubTokenSection keys={keys} />} />,
   'ai-keys': ({ keys }) => <AiProviderKeysSection keys={keys} />,
   speech: ({ keys }) => <SpeechKeySection keys={keys} />,
   email: ({ smtp }) => <SmtpPanel {...smtp} />,

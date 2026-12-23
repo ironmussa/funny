@@ -76,6 +76,7 @@ mock.module('@/stores/auth-store', () => ({
 }));
 
 import { ProjectSandboxSetting } from '@/components/general-settings-project/ProjectSandboxSetting';
+import { buildGithubConnection, seedGithubConnection } from '@/data/github-connection/testing';
 import { projectsApi } from '@/lib/api/projects';
 
 import { flushAsyncUpdates } from '../helpers/render';
@@ -87,6 +88,7 @@ beforeEach(() => {
   roleSpies.push(
     spyOn(projectsApi, 'getMyProjectRole').mockReturnValue(okAsync({ role: 'owner' }) as never),
   );
+  seedGithubConnection('p1', buildGithubConnection());
   mocks.connections = [{ id: 'c1', provider: 'instabox', label: 'funny-laptop' }];
   mocks.settings = null;
   mocks.save.mockReturnValue(okAsync(null));
@@ -98,6 +100,24 @@ afterEach(() => {
 });
 
 describe('ProjectSandboxSetting', () => {
+  test('a project with a sandbox offers to connect GitHub, one without does not', async () => {
+    seedGithubConnection('p1', buildGithubConnection({ step: 'authorize', connection: null }));
+    const { unmount } = render(<ProjectSandboxSetting projectId="p1" />);
+    await flushAsyncUpdates();
+    expect(screen.queryByTestId('github-connect-notice')).toBeNull();
+    unmount();
+    mocks.settings = {
+      projectId: 'p1',
+      connectionId: 'c1',
+      sizeId: 'default',
+      variant: 'base',
+      mode: 'local',
+      factorySandbox: false,
+    };
+    render(<ProjectSandboxSetting projectId="p1" />);
+    expect(await screen.findByTestId('github-connect-start')).toBeInTheDocument();
+  });
+
   test('without connections it links to Settings > Sandboxes', async () => {
     mocks.connections = [];
     render(<ProjectSandboxSetting projectId="p1" />);

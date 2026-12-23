@@ -80,6 +80,12 @@ function appStep(app: GithubAppConfig | null, isAdmin: boolean) {
   return app ? ('add-client-secret' as const) : ('create-app' as const);
 }
 
+function connectionView(row: ConnectionRow | null) {
+  if (!row) return { login: null, connection: null };
+  // SAFETY: only connections.ts writes `state`, and only a ConnectionState.
+  return { login: row.login, connection: row.state as ConnectionState };
+}
+
 function refuse(
   userId: string,
   message: string,
@@ -132,20 +138,13 @@ export function createGithubConnect(deps: GithubConnectDeps) {
     isAdmin: boolean,
     projectId: string | null,
   ): Promise<Result<GithubConnectionStatus, ConnectError>> {
-    const app = await deps.app();
-    const none = { login: null, connection: null, repo: null };
-    if (!app) return ok({ ...none, step: appStep(null, isAdmin) });
-
-    const [row, repo] = await Promise.all([
-      currentConnection(userId, app),
+    const [app, repo] = await Promise.all([
+      deps.app(),
       projectId ? deps.projectRepo(userId, projectId) : null,
     ]);
-    const known = {
-      login: row?.login ?? null,
-      // SAFETY: only connections.ts writes `state`, and only a ConnectionState.
-      connection: row ? (row.state as ConnectionState) : null,
-      repo,
-    };
+    if (!app) return ok({ ...connectionView(null), repo, step: appStep(null, isAdmin) });
+    const row = await currentConnection(userId, app);
+    const known = { ...connectionView(row), repo };
     const connected = row?.state === 'active';
     const toConnect = canConnectUsers(app) ? ('authorize' as const) : appStep(app, isAdmin);
     if (!repo) return ok({ ...known, step: connected ? 'ready' : toConnect });

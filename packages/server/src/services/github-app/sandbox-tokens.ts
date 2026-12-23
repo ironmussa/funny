@@ -47,9 +47,9 @@ export interface SandboxTokenDeps {
 /** What the user can do about each refusal; transient GitHub errors get no card. */
 const GITHUB_ACCESS_HINTS: Partial<Record<IssueError['kind'], string>> = {
   'not-configured':
-    'An admin must connect a GitHub App for this funny server in Preferences > GitHub App.',
+    'An admin must connect a GitHub App for this funny server in Preferences > GitHub.',
   'not-installed':
-    "Install the GitHub App on this repository's account: Preferences > GitHub App > Install on repositories.",
+    "Install the GitHub App on this repository's account: Preferences > GitHub > Install on repositories.",
   'no-access':
     'Connect your GitHub account, or save a GitHub token with access to this repository. A sandbox only gets what you can do yourself.',
   'not-reachable':

@@ -491,7 +491,7 @@ describe('GitHub App settings', () => {
     const { admin, data } = setup({ conversion: () => new Response('{}', { status: 404 }) });
     const { state } = (await start(admin)).body;
     const res = await callback(admin, state);
-    expect(res.headers.get('location')).toBe(`${ORIGIN}/preferences/github-app?githubApp=error`);
+    expect(res.headers.get('location')).toBe(`${ORIGIN}/github/callback?error=app_not_created`);
     expect(data.has('github_app')).toBe(false);
   });
 

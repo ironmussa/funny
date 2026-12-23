@@ -1,5 +1,5 @@
 import type { Project } from '@funny/shared';
-import { FolderIcon, Plus } from 'lucide-react';
+import { FolderIcon, Plus, Settings } from 'lucide-react';
 import { useState } from 'react';
 import { useTranslation } from 'react-i18next';
 
@@ -14,9 +14,10 @@ interface Props {
   projects: Project[];
   onAddProject: () => void;
   onSelect: (id: string) => void;
+  onSettings: () => void;
 }
 
-export function ProjectListView({ projects, onSelect, onAddProject }: Props) {
+export function ProjectListView({ projects, onSelect, onAddProject, onSettings }: Props) {
   const { t } = useTranslation();
 
   // Tap feedback: highlight the tapped row firmly, then navigate so the
@@ -45,6 +46,15 @@ export function ProjectListView({ projects, onSelect, onAddProject }: Props) {
           data-testid="mobile-add-project"
         >
           <Plus className="icon-lg" />
+        </Button>
+        <Button
+          variant="ghost"
+          size="icon"
+          onClick={onSettings}
+          aria-label={t('settings.title')}
+          data-testid="mobile-open-preferences"
+        >
+          <Settings className="icon-lg" />
         </Button>
       </header>
       <MobileNotifications />

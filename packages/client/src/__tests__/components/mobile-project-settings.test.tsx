@@ -4,7 +4,9 @@ import { fireEvent, render, screen } from '@testing-library/react';
 import { MemoryRouter, useLocation } from 'react-router-dom';
 
 import { ProjectSettingsView } from '@/components/mobile/ProjectSettingsView';
+import { projectRoleQuery } from '@/data/projects/role';
 import { buildProject, seedProjects } from '@/data/projects/testing';
+import { getDataLayer } from '@/data/runtime';
 import { useProjectStore } from '@/stores/project-store';
 
 import { flushAsyncUpdates } from '../helpers/render';
@@ -98,4 +100,25 @@ test('opens a settings subsection directly from its URL', async () => {
   );
   await flushAsyncUpdates();
   expect(screen.getByTestId('settings-page-content')).toHaveAttribute('data-page', 'mcp-server');
+});
+
+test.each([
+  ['contributor', true],
+  ['viewer', false],
+] as const)('offers a %s their sandbox page: %s', async (role, offered) => {
+  seedProjects([buildProject({ id: 'p1', name: 'Proj', role: 'member', userId: 'someone-else' })]);
+  getDataLayer().queryClient.setQueryData(projectRoleQuery('p1').queryKey, role);
+  render(
+    <MemoryRouter initialEntries={['/projects/p1?view=settings']}>
+      <ProjectSettingsView projectId="p1" onBack={() => {}} />
+    </MemoryRouter>,
+  );
+  await flushAsyncUpdates();
+  // General, where desktop keeps these settings, is for the project's admins.
+  expect(screen.queryByTestId('mobile-settings-nav-general')).toBeNull();
+  const entry = screen.queryByTestId('mobile-settings-nav-sandbox');
+  expect(entry !== null).toBe(offered);
+  if (!entry) return;
+  fireEvent.click(entry);
+  expect(screen.getByTestId('settings-page-content')).toHaveAttribute('data-page', 'sandbox');
 });

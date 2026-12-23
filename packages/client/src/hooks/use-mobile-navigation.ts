@@ -9,8 +9,70 @@ import { setAppNavigate, setUrlThreadId } from '@/stores/thread-store';
 export type MobileView =
   | { screen: 'projects' }
   | { screen: 'addProject' }
+  | { screen: 'preferences' }
   | { screen: 'threads' | 'search' | 'settings' | 'newThread'; projectId: string }
   | { screen: 'chat'; projectId: string; threadId: string; from: 'threads' | 'search' };
+
+type ParsedRoute = ReturnType<typeof parseRoute>;
+
+const PROJECT_SCREENS = ['search', 'settings', 'newThread'] as const;
+
+/** The screen a project's URL shows: a settings page, the one `?view=` names, or its threads. */
+function projectScreen(parsed: ParsedRoute, viewParam: string | null) {
+  if (parsed.settingsPage) return 'settings';
+  return PROJECT_SCREENS.find((screen) => screen === viewParam) ?? 'threads';
+}
+
+/** The screen a URL shows. */
+function viewOfRoute(parsed: ParsedRoute, params: URLSearchParams): MobileView {
+  const { projectId, threadId } = parsed;
+  if (parsed.addProject) return { screen: 'addProject' };
+  if (parsed.preferencesPage) return { screen: 'preferences' };
+  if (threadId) {
+    const from = params.get('from') === 'search' ? 'search' : 'threads';
+    return { screen: 'chat', projectId: projectId ?? '', threadId, from };
+  }
+  if (projectId) return { projectId, screen: projectScreen(parsed, params.get('view')) };
+  return { screen: params.get('view') === 'preferences' ? 'preferences' : 'projects' };
+}
+
+function chatPath({ projectId, threadId }: { projectId: string; threadId: string }): string {
+  return projectId ? `/projects/${projectId}/threads/${threadId}` : `/scratch/${threadId}`;
+}
+
+/** The query of a screen's URL. Search and the result opened from it keep the search itself. */
+function queryOf(view: MobileView, params: URLSearchParams): string {
+  const fromSearch = view.screen === 'chat' && view.from === 'search';
+  const query = new URLSearchParams();
+  if (fromSearch) query.set('from', 'search');
+  else if (view.screen !== 'chat') query.set('view', view.screen);
+  if (fromSearch || view.screen === 'search') {
+    for (const key of ['q', 'case']) {
+      const value = params.get(key);
+      if (value) query.set(key, value);
+    }
+  }
+  const text = query.toString();
+  return text && `?${text}`;
+}
+
+/** The URL of a screen, without the organization. `params` is the current query. */
+function routeOfView(view: MobileView, params: URLSearchParams): string {
+  switch (view.screen) {
+    case 'projects':
+      return '/';
+    case 'addProject':
+      return '/new';
+    case 'preferences':
+      return `/${queryOf(view, params)}`;
+    case 'threads':
+      return `/projects/${view.projectId}`;
+    case 'chat':
+      return `${chatPath(view)}${queryOf(view, params)}`;
+    default:
+      return `/projects/${view.projectId}${queryOf(view, params)}`;
+  }
+}
 
 /** The URL is the source of truth, including on reload and browser history traversal. */
 export function useMobileNavigation(ready: boolean) {
@@ -18,28 +80,7 @@ export function useMobileNavigation(ready: boolean) {
   const navigate = useNavigate();
   const parsed = parseRoute(location.pathname);
   const params = new URLSearchParams(location.search);
-  const projectId = parsed.projectId;
-  let view: MobileView = { screen: 'projects' };
-  if (parsed.addProject) {
-    view = { screen: 'addProject' };
-  } else if (parsed.threadId) {
-    view = {
-      screen: 'chat',
-      projectId: projectId ?? '',
-      threadId: parsed.threadId,
-      from: params.get('from') === 'search' ? 'search' : 'threads',
-    };
-  } else if (projectId) {
-    const screen = params.get('view');
-    view = {
-      projectId,
-      screen: parsed.settingsPage
-        ? 'settings'
-        : screen === 'search' || screen === 'settings' || screen === 'newThread'
-          ? screen
-          : 'threads',
-    };
-  }
+  const view = viewOfRoute(parsed, params);
 
   setUrlThreadId(parsed.threadId);
   setGridRoute(parsed.liveColumns);
@@ -50,27 +91,7 @@ export function useMobileNavigation(ready: boolean) {
 
   function setView(next: MobileView, replace = false) {
     const prefix = parsed.orgSlug ? `/${parsed.orgSlug}` : '';
-    let path = '/';
-    const query = new URLSearchParams();
-    if (next.screen === 'addProject') {
-      path = '/new';
-    } else if (next.screen !== 'projects') {
-      path = `/projects/${next.projectId}`;
-      if (next.screen === 'chat') {
-        path = next.projectId ? `${path}/threads/${next.threadId}` : `/scratch/${next.threadId}`;
-        if (next.from === 'search') query.set('from', 'search');
-      } else if (next.screen !== 'threads') {
-        query.set('view', next.screen);
-      }
-      if (next.screen === 'search' || (next.screen === 'chat' && next.from === 'search')) {
-        for (const key of ['q', 'case']) {
-          const value = params.get(key);
-          if (value) query.set(key, value);
-        }
-      }
-    }
-    const search = query.toString();
-    navigate(`${prefix}${path}${search ? `?${search}` : ''}`, { replace });
+    navigate(`${prefix}${routeOfView(next, params)}`, { replace });
   }
 
   function setSearchParam(key: string, value: string) {

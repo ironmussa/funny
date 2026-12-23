@@ -81,10 +81,12 @@ function PreferencesPage({ page, state }: { page: GeneralPage; state: SharedPage
   return STATEFUL_PAGES[page]?.(state) ?? null;
 }
 
+const PAGE_CLASS = 'max-w-4xl px-3 py-4 md:px-8 md:py-8';
+
 function AdminOnlyNotice() {
   return (
     <ScrollArea className="min-h-0 flex-1">
-      <div className="max-w-4xl px-8 py-8">
+      <div className={PAGE_CLASS}>
         <p className="text-muted-foreground text-sm" data-testid="preferences-admin-only">
           This setting is only available to administrators.
         </p>
@@ -119,7 +121,7 @@ export function PreferencesContent({ activePreferencesPage }: Props) {
 
   return (
     <ScrollArea className="min-h-0 flex-1">
-      <div className="max-w-4xl px-8 py-8">
+      <div className={PAGE_CLASS}>
         <PreferencesPage page={activePreferencesPage} state={{ keys, smtp }} />
       </div>
     </ScrollArea>

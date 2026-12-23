@@ -34,6 +34,8 @@ describe('mobile URL navigation', () => {
     ['/projects/p1/settings/general', 'settings'],
     ['/scratch/t1', 'chat'],
     ['/', 'projects'],
+    ['/?view=preferences', 'preferences'],
+    ['/acme/preferences/sandboxes', 'preferences'],
   ])('restores %s on a fresh mount', (route, screen) => {
     const { result } = setup(route);
     expect<unknown>(result.current.view.screen).toBe(screen);
@@ -96,6 +98,17 @@ describe('mobile URL navigation', () => {
     act(() => result.current.setView({ screen: 'addProject' }));
     expect(result.current.location.pathname).toBe('/acme/new');
     expect(result.current.view.screen).toBe('addProject');
+    await act(() => result.current.navigate(-1));
+    expect(result.current.view.screen).toBe('projects');
+  });
+
+  test('opens preferences and returns to the projects', async () => {
+    const { result } = setup('/acme/');
+    act(() => result.current.setView({ screen: 'preferences' }));
+    expect(result.current.location.pathname + result.current.location.search).toBe(
+      '/acme/?view=preferences',
+    );
+    expect(result.current.view.screen).toBe('preferences');
     await act(() => result.current.navigate(-1));
     expect(result.current.view.screen).toBe('projects');
   });

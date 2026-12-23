@@ -545,8 +545,11 @@ export async function filterDataResponse(runnerId: string, type: string, respons
   const boundThread = await sandboxThreadOfRunner(runnerId);
   const projectAllowed = new Map<string, boolean>();
   const allowProject = async (projectId: string | null | undefined) => {
-    if (boundThread) return false;
     if (projectId === undefined) return false;
+    // A sandbox runner sees its thread's project and no other: its routes check
+    // the paths they are asked for (files, search, skills) against this list.
+    if (boundThread)
+      return projectId !== null && projectId === (await projectOfThread(boundThread));
     if (projectId === null) return canRunnerServeProjectless(runnerId);
     if (!projectAllowed.has(projectId)) {
       projectAllowed.set(projectId, await canRunnerAccessProject(runnerId, projectId));

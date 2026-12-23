@@ -1,8 +1,9 @@
 /**
  * Origins the Content Security Policy allows besides the server's own.
  *
- * The policy is closed by default (`connect-src 'self'`, Security HI-9). The
- * one opening is the client's telemetry export: the bundle is built with
+ * The policy is closed by default (`connect-src 'self'`, Security HI-9). Besides
+ * the public avatar hosts (`@funny/shared/avatar-policy`), the one opening is the
+ * client's telemetry export: the bundle is built with
  * `VITE_OTLP_ENDPOINT`, and when that endpoint is on another origin the policy
  * blocked every export, so a production build sent no client logs, metrics or
  * traces and nothing said so. A deployment that sets the same variable on the

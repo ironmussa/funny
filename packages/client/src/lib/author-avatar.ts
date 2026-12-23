@@ -6,6 +6,14 @@ async function sha256Hex(input: string): Promise<string> {
     .join('');
 }
 
+/**
+ * The avatar of a GitHub login. Not `github.com/<login>.png`: that redirects
+ * without CORS headers, so the avatar cache can never fetch it.
+ */
+export function githubLoginAvatarUrl(login: string): string {
+  return `https://avatars.githubusercontent.com/${encodeURIComponent(login)}?size=64`;
+}
+
 const NOREPLY_RE = /^(?:(\d+)\+)?([^@\s]+)@users\.noreply\.github\.com$/i;
 
 export async function authorAvatarUrl(email: string | undefined | null): Promise<string | null> {
@@ -23,7 +31,7 @@ export async function authorAvatarUrl(email: string | undefined | null): Promise
     // endpoint when present — it resolves for both users and bots. Fall back to
     // the (url-encoded) username only when no id is available.
     if (id) return `https://avatars.githubusercontent.com/u/${id}?size=64`;
-    return `https://github.com/${encodeURIComponent(username)}.png?size=64`;
+    return githubLoginAvatarUrl(username);
   }
 
   const hash = await sha256Hex(normalized);

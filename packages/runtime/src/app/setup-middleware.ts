@@ -1,3 +1,4 @@
+import { AVATAR_ORIGINS } from '@funny/shared/avatar-policy';
 import { FRAME_SRC, frameAncestorsFor } from '@funny/shared/frame-policy';
 import type { Context, Hono } from 'hono';
 import { cors } from 'hono/cors';
@@ -39,7 +40,7 @@ export function buildSecureHeadersConfig() {
       // weaker tier.
       styleSrc: ["'self'", "'unsafe-inline'"],
       imgSrc: ["'self'", 'data:', 'blob:', 'https://avatars.githubusercontent.com'],
-      connectSrc: ["'self'"],
+      connectSrc: ["'self'", ...AVATAR_ORIGINS],
       fontSrc: ["'self'", 'data:'],
       objectSrc: ["'none'"],
       // Only the raw-file response may be framed, and only by the app (#222).

@@ -11,7 +11,7 @@ describe('authorAvatarUrl', () => {
   test('maps GitHub noreply emails to avatar URLs', async () => {
     // No numeric id → fall back to the username-based avatar URL.
     await expect(authorAvatarUrl('octocat@users.noreply.github.com')).resolves.toBe(
-      'https://github.com/octocat.png?size=64',
+      'https://avatars.githubusercontent.com/octocat?size=64',
     );
     // With the numeric id prefix, prefer the id-based endpoint — it resolves for
     // both users and bot accounts (e.g. "dependabot[bot]") whose bracketed

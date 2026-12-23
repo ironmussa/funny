@@ -94,6 +94,25 @@ describe('useCachedAvatar', () => {
     await waitFor(() => expect(result.current).toBe(c));
   });
 
+  test('does not repeat a failed fetch on every remount, and retries later', async () => {
+    const f = `https://example.test/f-${Math.random()}.png`;
+    const first = renderHook(() => useCachedAvatar(f));
+    resolvers.get(f)?.(new Response('', { status: 404 }));
+    await waitFor(() => expect(first.result.current).toBe(f));
+    first.unmount();
+
+    const second = renderHook(() => useCachedAvatar(f));
+    expect(second.result.current).toBe(f);
+    second.unmount();
+    expect(globalThis.fetch).toHaveBeenCalledTimes(1);
+
+    setSystemTime(new Date(Date.now() + 10 * 60_000));
+    const later = renderHook(() => useCachedAvatar(f));
+    expect(globalThis.fetch).toHaveBeenCalledTimes(2);
+    resolvers.get(f)?.(new Response('f'));
+    await waitFor(() => expect(later.result.current).toBe('blob:avatar-1'));
+  });
+
   test('returns undefined without a URL', () => {
     const { result } = renderHook(() => useCachedAvatar(null));
     expect(result.current).toBeUndefined();

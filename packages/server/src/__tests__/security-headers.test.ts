@@ -15,6 +15,7 @@
 import { describe, expect, it } from 'bun:test';
 import { readFileSync } from 'node:fs';
 
+import { AVATAR_ORIGINS } from '@funny/shared/avatar-policy';
 import { FRAME_SRC, frameAncestorsFor, RAW_FILE_PATH } from '@funny/shared/frame-policy';
 import { Hono } from 'hono';
 import { secureHeaders } from 'hono/secure-headers';
@@ -135,6 +136,23 @@ describe('GitHub avatar image policy', () => {
       );
     });
   }
+});
+
+// The client fetches avatars into blobs, so connect-src must name their hosts.
+describe('avatar fetch policy', () => {
+  for (const path of ['../app.ts', '../../../runtime/src/app/setup-middleware.ts']) {
+    it(`lets the client fetch avatars in ${path}`, () => {
+      const source = readFileSync(new URL(path, import.meta.url), 'utf8');
+      expect(source).toMatch(/connectSrc: \["'self'", \.\.\.AVATAR_ORIGINS/);
+    });
+  }
+
+  it('names only the hosts the avatar URLs use', () => {
+    expect(AVATAR_ORIGINS).toEqual([
+      'https://avatars.githubusercontent.com',
+      'https://gravatar.com',
+    ]);
+  });
 });
 
 // Guard the actual entrypoint declarations, rather than only a copied policy.

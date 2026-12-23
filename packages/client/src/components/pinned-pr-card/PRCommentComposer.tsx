@@ -8,6 +8,7 @@ import { Kbd } from '@/components/ui/kbd';
 import { Spinner } from '@/components/ui/spinner';
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
 import { Textarea } from '@/components/ui/textarea';
+import { githubLoginAvatarUrl } from '@/lib/author-avatar';
 
 import { GutterAvatar, TimelineRow } from './PRTimeline';
 
@@ -22,7 +23,7 @@ interface PRCommentComposerProps {
 
 /** The avatar a GitHub login has, for the signed-in member's own box. */
 function avatarOf(login: string | undefined): string | null {
-  return login ? `https://github.com/${encodeURIComponent(login)}.png?size=64` : null;
+  return login ? githubLoginAvatarUrl(login) : null;
 }
 
 /**

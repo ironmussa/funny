@@ -8,6 +8,7 @@
 
 import { createHash } from 'crypto';
 
+import { AVATAR_ORIGINS } from '@funny/shared/avatar-policy';
 import { FRAME_SRC, frameAncestorsFor } from '@funny/shared/frame-policy';
 import { VISUALIZER_IMPORT_MAP_JSON } from '@funny/shared/visualizer-importmap';
 import { Hono } from 'hono';
@@ -129,9 +130,10 @@ export async function createServerApp(opts: ServerAppOptions): Promise<Hono<Serv
         // contents). Cross-origin WebSocket targets must be added explicitly
         // by a future deployment that needs them (e.g. a remote analytics
         // collector) — keep the default closed.
-        // The one opening: the origin the client bundle exports its telemetry
-        // to, when the deployment names it (lib/csp-origins.ts).
-        connectSrc: ["'self'", ...CLIENT_TELEMETRY_ORIGINS],
+        // The openings: the public avatar hosts, and the origin the client
+        // bundle exports its telemetry to, when the deployment names it
+        // (lib/csp-origins.ts).
+        connectSrc: ["'self'", ...AVATAR_ORIGINS, ...CLIENT_TELEMETRY_ORIGINS],
         fontSrc: ["'self'", 'data:'],
         objectSrc: ["'none'"],
         // Only the raw-file response may be framed, and only by the app (#222).

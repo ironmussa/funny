@@ -27,7 +27,9 @@ describe('clientTelemetryOrigins', () => {
 
   test('the server policy adds it to connect-src and to nothing else', () => {
     const source = readFileSync(new URL('../app.ts', import.meta.url), 'utf8');
-    expect(source).toContain('connectSrc: ["\'self\'", ...CLIENT_TELEMETRY_ORIGINS]');
+    expect(source).toContain(
+      'connectSrc: ["\'self\'", ...AVATAR_ORIGINS, ...CLIENT_TELEMETRY_ORIGINS]',
+    );
     expect(source.match(/CLIENT_TELEMETRY_ORIGINS/g)).toHaveLength(2);
   });
 });

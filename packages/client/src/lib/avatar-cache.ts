@@ -13,11 +13,14 @@ const log = createClientLogger('avatar-cache');
  */
 const TTL_MS = 30 * 60_000;
 
+/** How long a failed fetch is remembered, so remounting rows do not repeat it. */
+const FAILURE_TTL_MS = 5 * 60_000;
+
 /** Soft cap on distinct cached avatars; oldest are evicted (and revoked) past it. */
 const MAX_ENTRIES = 300;
 
 interface Entry {
-  /** `blob:` object URL for the fetched image bytes. */
+  /** `blob:` object URL of the image, or the remote URL itself when its fetch failed. */
   objectUrl: string;
   /** Epoch ms after which the entry is stale and gets refetched. */
   expiresAt: number;
@@ -27,7 +30,7 @@ interface Entry {
 // survives row remounts. Keyed by the remote avatar URL.
 const cache = new Map<string, Entry>();
 // In-flight fetches, so N components asking for the same URL share one request.
-const inflight = new Map<string, Promise<string | null>>();
+const inflight = new Map<string, Promise<string>>();
 
 function getFresh(url: string): string | null {
   const e = cache.get(url);
@@ -50,12 +53,20 @@ function evictIfNeeded(): void {
   }
 }
 
-async function load(url: string): Promise<string | null> {
+/** Keep what we have (a stale blob, else the direct URL) and retry only after a while. */
+function rememberFailure(url: string): string {
+  const objectUrl = getCached(url) ?? url;
+  cache.set(url, { objectUrl, expiresAt: Date.now() + FAILURE_TTL_MS });
+  evictIfNeeded();
+  return objectUrl;
+}
+
+async function load(url: string): Promise<string> {
   try {
     const res = await fetch(url, { mode: 'cors', credentials: 'omit' });
     if (!res.ok) {
       log.debug('avatar fetch non-ok', { status: res.status });
-      return null;
+      return rememberFailure(url);
     }
     const blob = await res.blob();
     const objectUrl = URL.createObjectURL(blob);
@@ -66,9 +77,9 @@ async function load(url: string): Promise<string | null> {
     evictIfNeeded();
     return objectUrl;
   } catch (err) {
-    // CORS failure / network error — caller falls back to the direct URL.
+    // CORS failure / network error.
     log.debug('avatar fetch failed', { error: err instanceof Error ? err.message : String(err) });
-    return null;
+    return rememberFailure(url);
   }
 }
 
@@ -107,11 +118,7 @@ export function useCachedAvatar(url: string | undefined | null): string | undefi
       promise = load(url).finally(() => inflight.delete(url));
       inflight.set(url, promise);
     }
-    promise.then((obj) => {
-      // On success use the cached blob; on failure keep a stale blob if there is
-      // one, else fall back to the direct URL so the image still loads (just
-      // uncached) via the browser.
-      const next = obj ?? getCached(url) ?? url;
+    promise.then((next) => {
       if (active) {
         setState((prev) =>
           prev.url === url && prev.resolved === next ? prev : { url, resolved: next },

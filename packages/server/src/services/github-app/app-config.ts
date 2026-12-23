@@ -83,11 +83,16 @@ export function looksLikePem(value: string): boolean {
   return /-----BEGIN [A-Z ]*PRIVATE KEY-----[\s\S]+-----END [A-Z ]*PRIVATE KEY-----/.test(value);
 }
 
+/** A variable's value, or null when it is unset or blank. */
+const trimmed = (value: string | undefined): string | null => value?.trim() || null;
+
+const decrypted = (value: string | null): string | null => (value ? decrypt(value) : null);
+
 /** The App from the environment, or null when it is not set. Malformed values are an error. */
 function fromEnvironment(
   env: Readonly<Record<string, string | undefined>>,
 ): GithubAppConfig | null | Error {
-  const appId = env.GITHUB_APP_ID?.trim();
+  const appId = trimmed(env.GITHUB_APP_ID);
   const rawKey = env.GITHUB_APP_PRIVATE_KEY;
   if (!appId && !rawKey) return null;
   if (!appId || !rawKey) {
@@ -97,17 +102,17 @@ function fromEnvironment(
   const privateKey = normalizePem(rawKey).trim();
   if (!looksLikePem(privateKey))
     return new Error('GITHUB_APP_PRIVATE_KEY is not a PEM private key');
-  const clientId = env.GITHUB_APP_CLIENT_ID?.trim() || null;
-  const clientSecret = env.GITHUB_APP_CLIENT_SECRET?.trim() || null;
+  const clientId = trimmed(env.GITHUB_APP_CLIENT_ID);
+  const clientSecret = trimmed(env.GITHUB_APP_CLIENT_SECRET);
   if (!clientId !== !clientSecret) {
     return new Error('GITHUB_APP_CLIENT_ID and GITHUB_APP_CLIENT_SECRET must be set together');
   }
   return {
     appId,
     privateKey,
-    slug: env.GITHUB_APP_SLUG?.trim() || null,
+    slug: trimmed(env.GITHUB_APP_SLUG),
     owner: null,
-    webhookSecret: env.GITHUB_APP_WEBHOOK_SECRET?.trim() || null,
+    webhookSecret: trimmed(env.GITHUB_APP_WEBHOOK_SECRET),
     clientId,
     clientSecret,
     source: 'environment',
@@ -128,14 +133,12 @@ async function fromDatabase(
   const app = parseStoredJson(storedAppSchema, rawApp, 'github app settings');
   const privateKey = decrypt(encryptedKey);
   if (!app.ok || !privateKey) return null;
-  const envWebhook = env.GITHUB_APP_WEBHOOK_SECRET?.trim() || null;
-  const storedWebhook = encryptedWebhook ? decrypt(encryptedWebhook) : null;
   return {
     ...app.value,
     privateKey,
-    webhookSecret: envWebhook ?? storedWebhook ?? null,
+    webhookSecret: trimmed(env.GITHUB_APP_WEBHOOK_SECRET) ?? decrypted(encryptedWebhook),
     clientId: app.value.clientId ?? null,
-    clientSecret: encryptedClientSecret ? decrypt(encryptedClientSecret) : null,
+    clientSecret: decrypted(encryptedClientSecret),
     source: 'database',
   };
 }

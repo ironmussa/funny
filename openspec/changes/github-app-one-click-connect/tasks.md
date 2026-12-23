@@ -22,7 +22,7 @@
 
 ## 4. Access
 
-- [ ] 4.1 Use the connection in `accessCapToken`, after the owner's project token and before the PAT. Verify: tests for each source, their order, and a member who never gets the project owner's access.
+- [x] 4.1 Use the connection in `accessCapToken`, after the owner's project token and before the PAT. Verify: tests for each source, their order, and a member who never gets the project owner's access.
 - [x] 4.2 Answer `not-reachable` when a connection cannot see a repository. Verify: "not installed" and "no access" give the same answer.
 - [x] 4.3 Keep the connection off the data channel. Verify: a test that neither a general nor a sandbox runner receives it from any GitHub credential operation.
 

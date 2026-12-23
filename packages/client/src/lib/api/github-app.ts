@@ -5,7 +5,7 @@ import type {
 
 import { trpc, trpcCall } from './_trpc';
 
-export type { GithubAppAccount, GithubAppStatus } from '@funny/shared/contracts/github-app';
+export type { GithubAppStatus } from '@funny/shared/contracts/github-app';
 
 const procedures = trpc.githubApp;
 

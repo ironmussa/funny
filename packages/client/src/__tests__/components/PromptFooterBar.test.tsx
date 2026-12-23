@@ -67,11 +67,10 @@ describe('PromptFooterBar', () => {
     const footer = (enabled: boolean) => (
       <PromptFooterBar
         isNewThread
-        projectId="p1"
         runtimeModes={[{ value: 'local', label: 'Local' }]}
         runtime="local"
         onRuntimeChange={() => {}}
-        sandboxToggle={{ label: 'InstaBox', enabled, setEnabled: () => {} }}
+        sandboxToggle={{ projectId: 'p1', label: 'InstaBox', enabled, setEnabled: () => {} }}
       />
     );
     const { rerender } = renderWithProviders(footer(false));

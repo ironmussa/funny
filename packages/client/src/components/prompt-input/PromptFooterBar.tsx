@@ -37,8 +37,6 @@ export interface PromptFooterBarProps {
   onRuntimeChange: (v: string) => void;
   /** The project's sandbox on/off toggle; absent when the project has none. */
   sandboxToggle?: SandboxToggle | null;
-  /** The new thread's project, whose GitHub access its sandbox needs. */
-  projectId?: string | null;
   /** A new thread's tool policy and its setter; no selector without the setter. */
   toolPolicy?: ToolPolicyId;
   onToolPolicyChange?: (policy: ToolPolicyId) => void;
@@ -220,15 +218,19 @@ function RuntimeChoice(props: PromptFooterBarProps) {
   );
 }
 
+/** The thread will run in a sandbox, which works on the project's repository. */
+function SandboxGithubNotice({ toggle }: { toggle?: SandboxToggle | null }) {
+  if (!toggle?.enabled) return null;
+  return <GithubConnectNotice projectId={toggle.projectId} className="mx-2 mt-1.5" />;
+}
+
 /** A new thread's footer: where it runs, what its agent may use, and the GitHub access a sandbox lacks. */
-function NewThreadFooter({ projectId, ...props }: PromptFooterBarProps) {
+function NewThreadFooter(props: PromptFooterBarProps) {
   const hasRuntimeChoice = !!props.sandboxToggle || props.runtimeModes.length > 1;
   if (!hasRuntimeChoice && !props.onToolPolicyChange) return null;
   return (
     <>
-      {projectId && props.sandboxToggle?.enabled && (
-        <GithubConnectNotice projectId={projectId} className="mx-2 mt-1.5" />
-      )}
+      <SandboxGithubNotice toggle={props.sandboxToggle} />
       <div className="mt-1.5 flex min-h-6 items-center gap-2 px-2">
         <div className="no-scrollbar flex min-w-0 flex-1 items-center gap-1 overflow-x-auto">
           {hasRuntimeChoice && <RuntimeChoice {...props} />}

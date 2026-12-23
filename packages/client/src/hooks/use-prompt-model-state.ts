@@ -34,6 +34,8 @@ function findSandboxFallbackModel(groups: ModelGroups, unifiedModel: string) {
 
 /** The composer's sandbox on/off toggle for the project, or null when it has none. */
 export interface SandboxToggle {
+  /** The project whose sandbox it is. */
+  projectId: string;
   label: string;
   enabled: boolean;
   setEnabled: (enabled: boolean) => void;
@@ -52,6 +54,7 @@ export function useSandboxToggle(projectId: string | null | undefined, offered: 
     const { projectId: id, mode } = sandbox.settings;
     const enabledByDefault = mode === 'sandbox';
     return {
+      projectId: id,
       label: sandbox.connection?.label ?? 'Sandbox',
       enabled: choice?.projectId === id ? choice.enabled : enabledByDefault,
       setEnabled: (enabled) => setChoice({ projectId: id, enabled }),

@@ -85,7 +85,7 @@ describe('PromptFooterBar sandbox toggle', () => {
         {...base}
         runtimeModes={[{ value: 'local', label: 'Local' }]}
         onRuntimeChange={onRuntimeChange}
-        sandboxToggle={{ label: 'InstaBox', enabled: true, setEnabled }}
+        sandboxToggle={{ projectId: 'p1', label: 'InstaBox', enabled: true, setEnabled }}
       />,
     );
     expect(screen.queryByTestId('prompt-mode-select')).toBeNull();
@@ -104,7 +104,7 @@ describe('PromptFooterBar sandbox toggle', () => {
         {...base}
         runtimeModes={[{ value: 'local', label: 'Local' }]}
         onRuntimeChange={onRuntimeChange}
-        sandboxToggle={{ label: 'InstaBox', enabled: false, setEnabled }}
+        sandboxToggle={{ projectId: 'p1', label: 'InstaBox', enabled: false, setEnabled }}
       />,
     );
     expect(screen.getByTestId('prompt-runtime-switch-local')).toHaveAttribute(

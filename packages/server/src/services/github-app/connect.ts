@@ -86,6 +86,8 @@ function connectionView(row: ConnectionRow | null) {
   return { login: row.login, connection: row.state as ConnectionState };
 }
 
+const UNKNOWN_RETURN = 'This return from GitHub was not started here, was used, or expired';
+
 function refuse(
   userId: string,
   message: string,
@@ -98,6 +100,18 @@ function refuse(
     meta: { startedBy },
   });
   return err({ kind: 'refused', message: `${message}. Start again from funny.` });
+}
+
+/** What is known when asking about a project's repository. */
+interface RepositoryAsk {
+  userId: string;
+  projectId: string | null;
+  app: GithubAppConfig;
+  repo: string;
+  known: Omit<GithubConnectionStatus, 'step'>;
+  connected: boolean;
+  /** The step that connects this user. */
+  toConnect: GithubConnectionStep;
 }
 
 export function createGithubConnect(deps: GithubConnectDeps) {
@@ -152,15 +166,9 @@ export function createGithubConnect(deps: GithubConnectDeps) {
   }
 
   /** The step for a project's repository: whether a token for it can be issued, and if not why. */
-  async function repositoryStatus(ask: {
-    userId: string;
-    projectId: string | null;
-    app: GithubAppConfig;
-    repo: string;
-    known: Omit<GithubConnectionStatus, 'step'>;
-    connected: boolean;
-    toConnect: GithubConnectionStep;
-  }): Promise<Result<GithubConnectionStatus, ConnectError>> {
+  async function repositoryStatus(
+    ask: RepositoryAsk,
+  ): Promise<Result<GithubConnectionStatus, ConnectError>> {
     const { userId, app, repo, known, connected, toConnect } = ask;
     const token = await deps.capToken(userId, ask.projectId);
     if (!token) return ok({ ...known, step: toConnect });
@@ -174,7 +182,15 @@ export function createGithubConnect(deps: GithubConnectDeps) {
     if (connected && after?.state !== 'active') {
       return ok({ ...known, connection: 'revoked', step: toConnect });
     }
-    switch (issued.error.kind) {
+    return withoutToken(ask, issued.error);
+  }
+
+  /** The step when no token for the repository can be issued. */
+  async function withoutToken(
+    { userId, app, repo, known, connected, toConnect }: RepositoryAsk,
+    error: IssueError,
+  ): Promise<Result<GithubConnectionStatus, ConnectError>> {
+    switch (error.kind) {
       case 'not-reachable':
       case 'not-installed': {
         if (await deps.store.installPending(userId, repo)) {
@@ -187,7 +203,7 @@ export function createGithubConnect(deps: GithubConnectDeps) {
         // A saved token without access: the user's own connection may have it.
         return ok({ ...known, step: connected ? 'choose-repositories' : toConnect });
       default:
-        return err({ kind: 'unavailable', message: issued.error.message });
+        return err({ kind: 'unavailable', message: error.message });
     }
   }
 
@@ -295,8 +311,13 @@ export function createGithubConnect(deps: GithubConnectDeps) {
   async function completeTrip(
     app: ConnectableGithubApp,
     trip: Trip,
+    userId: string,
     back: CompleteGithubConnectionBody,
   ): Promise<Result<GithubConnectionComplete, ConnectError>> {
+    if (trip.userId !== userId) {
+      return refuse(userId, 'This return from GitHub belongs to another user', trip.userId);
+    }
+    if (trip.kind === 'create-app') return refuse(userId, UNKNOWN_RETURN, null);
     if (trip.kind === 'install') return ok(await installed(app, trip, back.setupAction));
     if (back.code) return authorized(app, trip, back.code);
     // The user pressed Cancel: nothing changed, back to where they were.
@@ -313,14 +334,8 @@ export function createGithubConnect(deps: GithubConnectDeps) {
       return err({ kind: 'not-configured', message: 'The GitHub App is not connected' });
     }
     const trip = await deps.trips.finish(back.state);
-    if (trip && trip.userId !== userId) {
-      return refuse(userId, 'This return from GitHub belongs to another user', trip.userId);
-    }
-    if (trip && trip.kind !== 'create-app') return completeTrip(app, trip, back);
-    if (trip || back.state || !back.setupAction) {
-      const message = 'This return from GitHub was not started here, was used, or expired';
-      return refuse(userId, message, null);
-    }
+    if (trip) return completeTrip(app, trip, userId, back);
+    if (back.state || !back.setupAction) return refuse(userId, UNKNOWN_RETURN, null);
     // Installed from GitHub's own pages: no trip of ours, so nothing in it is
     // trusted, and this user starts an authorization of their own.
     const own = { userId, origin, projectId: null, returnTo: returnPath(undefined) };

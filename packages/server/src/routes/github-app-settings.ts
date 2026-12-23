@@ -17,6 +17,7 @@ import { createGithubFetch, githubAppInstallUrl, type GithubFetch } from '@funny
 import { user } from '@funny/shared/db/schema-sqlite';
 import { eq } from 'drizzle-orm';
 import { Hono } from 'hono';
+import { z } from 'zod';
 
 import { db } from '../db/index.js';
 import { audit } from '../lib/audit.js';
@@ -33,6 +34,17 @@ async function isAdminInDb(userId: string): Promise<boolean> {
   return userRoleSchema.parse(row?.role) === 'admin';
 }
 
+/** GitHub's answer to a manifest code. An App without a webhook has a null secret. */
+const createdAppSchema = z.object({
+  id: z.number().int(),
+  slug: z.string().min(1),
+  pem: z.string().min(1),
+  owner: z.object({ login: z.string().min(1) }),
+  webhook_secret: z.string().min(1).nullish(),
+  client_id: z.string().min(1).nullish(),
+  client_secret: z.string().min(1).nullish(),
+});
+
 /** Exchange GitHub's one-time manifest code for the new App, or null on any failure. */
 async function convertManifest(github: GithubFetch, code: string): Promise<StoredGithubApp | null> {
   try {
@@ -40,24 +52,15 @@ async function convertManifest(github: GithubFetch, code: string): Promise<Store
       method: 'POST',
     });
     if (!res.ok) throw new Error(`GitHub answered ${res.status}`);
-    const body: {
-      id?: number;
-      slug?: string;
-      pem?: string;
-      owner?: { login?: string };
-      webhook_secret?: string;
-      client_id?: string;
-      client_secret?: string;
-    } = await res.json();
-    if (!body.id || !body.slug || !body.pem || !body.owner?.login) return null;
+    const app = createdAppSchema.parse(await res.json());
     return {
-      appId: String(body.id),
-      slug: body.slug,
-      owner: body.owner.login,
-      privateKey: body.pem,
-      webhookSecret: body.webhook_secret || undefined,
-      clientId: body.client_id || undefined,
-      clientSecret: body.client_secret || undefined,
+      appId: String(app.id),
+      slug: app.slug,
+      owner: app.owner.login,
+      privateKey: app.pem,
+      webhookSecret: app.webhook_secret ?? undefined,
+      clientId: app.client_id ?? undefined,
+      clientSecret: app.client_secret ?? undefined,
     };
   } catch (error) {
     log.error('GitHub App manifest conversion failed', {

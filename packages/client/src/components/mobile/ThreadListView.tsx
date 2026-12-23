@@ -4,6 +4,7 @@ import { useEffect } from 'react';
 import { useTranslation } from 'react-i18next';
 
 import { ThreadItem } from '@/components/sidebar/ThreadItem';
+import { Button } from '@/components/ui/button';
 import { VirtualThreadList } from '@/components/VirtualThreadList';
 import { useGitStatusForThread } from '@/data/git-status/hooks';
 import { useProjects } from '@/data/projects/hooks';
@@ -59,30 +60,33 @@ export function ThreadListView({
           <ArrowLeft className="icon-lg" />
         </button>
         <h1 className="flex-1 truncate text-base font-semibold">{project?.name ?? 'Project'}</h1>
-        <button
+        <Button
+          variant="ghost"
+          size="icon"
           onClick={onSearch}
           aria-label={t('sidebar.search', 'Search')}
-          className="hover:bg-accent rounded p-1.5"
           data-testid="mobile-thread-search"
         >
-          <Search className="icon-sm" />
-        </button>
-        <button
+          <Search className="icon-lg" />
+        </Button>
+        <Button
+          variant="ghost"
+          size="icon"
           onClick={onNewThread}
           aria-label={t('sidebar.newThread', 'New thread')}
-          className="hover:bg-accent rounded p-1.5"
           data-testid="mobile-thread-new"
         >
-          <SquarePen className="icon-sm" />
-        </button>
-        <button
+          <SquarePen className="icon-lg" />
+        </Button>
+        <Button
+          variant="ghost"
+          size="icon"
           onClick={onSettings}
           aria-label={t('settings.title', 'Settings')}
-          className="hover:bg-accent rounded p-1.5"
           data-testid="mobile-thread-settings"
         >
-          <Settings className="icon-sm" />
-        </button>
+          <Settings className="icon-lg" />
+        </Button>
       </header>
       <div className="flex min-h-0 flex-1 flex-col px-3 py-2">
         <VirtualThreadList

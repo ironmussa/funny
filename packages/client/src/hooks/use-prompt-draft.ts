@@ -2,6 +2,7 @@ import { useEffect, useRef, type MutableRefObject, type RefObject } from 'react'
 
 import type { PromptEditorHandle } from '@/components/prompt-editor/PromptEditor';
 import type { PromptAttachmentsHandle } from '@/components/prompt-input/use-prompt-attachments';
+import { opensOnScreenKeyboard } from '@/hooks/use-mobile';
 import { useStableCallback } from '@/hooks/use-stable-callback';
 import { useDraftStore } from '@/stores/draft-store';
 
@@ -78,7 +79,7 @@ function useEditorAutoFocus(
   loading: boolean,
 ) {
   useEffect(() => {
-    editorRef.current?.focus();
+    if (!opensOnScreenKeyboard()) editorRef.current?.focus();
   }, [editorRef, threadId]);
   // The agent finishing or the thread loading happen on their own, maybe while
   // the user types in another thread's prompt: never take the caret from it.

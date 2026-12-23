@@ -91,6 +91,7 @@ describe('ModelSelect', () => {
   test('keeps toolbar selectors scrollable independently of the pinned action buttons', () => {
     renderWithProviders(
       <PromptToolbar
+        isNewThread
         unifiedModel="claude:opus"
         effort="medium"
         onUnifiedModelChange={vi.fn()}

@@ -1,3 +1,5 @@
+import { opensOnScreenKeyboard } from '@/hooks/use-mobile';
+
 /**
  * Whether a freshly created prompt editor may take focus.
  *
@@ -5,13 +7,14 @@
  * compose cell, plan / question cards). A column remounts its editor when its
  * thread finishes, and an unconditional autofocus would move the caret out of
  * the field the user is typing in, so their next keystrokes land in the other
- * thread's follow-up. Take focus only when no other text field holds it.
+ * thread's follow-up. Take focus only when no other text field holds it, and never where
+ * it would open an on-screen keyboard.
  */
 export function canAutofocusEditor(
   editorDom: Element,
   active: Element | null = typeof document === 'undefined' ? null : document.activeElement,
 ): boolean {
-  if (isBehindOpenDialog(editorDom)) return false;
+  if (opensOnScreenKeyboard() || isBehindOpenDialog(editorDom)) return false;
   if (!active || editorDom.contains(active)) return true;
   return !isTextEntry(active);
 }

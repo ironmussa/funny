@@ -10,12 +10,14 @@ import {
   type ModelSelectGroup,
 } from '@/components/PromptSelectors';
 import { Button } from '@/components/ui/button';
+import { useIsMobile } from '@/hooks/use-mobile';
 import { parseUnifiedModel } from '@/lib/providers';
 
 import { AgentProfileIndicator } from './AgentProfileIndicator';
 import { BacklogToggle, DictationButton, SendOrStopButton } from './PromptToolbarButtons';
 
 export interface PromptToolbarProps {
+  isNewThread: boolean;
   // Model / mode / template selectors
   unifiedModel: string;
   effort?: string;
@@ -50,10 +52,15 @@ export interface PromptToolbarProps {
   onSend: () => void;
 }
 
-/** Bottom toolbar inside the prompt box. Wraps touch-sized selectors on mobile. */
+/**
+ * Bottom toolbar inside the prompt box. On mobile the touch-sized selectors wrap, and
+ * an existing thread has no model or mode selector: they are picked when it is created.
+ */
 export function PromptToolbar(props: PromptToolbarProps) {
   const { t } = useTranslation();
   const { loading, running } = props;
+  const isMobile = useIsMobile();
+  const showModelAndMode = props.isNewThread || !isMobile;
   return (
     <div className="px-2 py-2.5">
       <div className="flex min-h-[48px] flex-wrap items-center gap-1 px-px md:h-9 md:min-h-0 md:flex-nowrap">
@@ -61,14 +68,16 @@ export function PromptToolbar(props: PromptToolbarProps) {
           data-testid="prompt-toolbar-selectors"
           className="no-scrollbar contents md:flex md:h-full md:min-w-0 md:flex-1 md:flex-nowrap md:items-center md:gap-1 md:overflow-x-auto md:px-px"
         >
-          <ModelSelect
-            value={props.unifiedModel}
-            effort={props.effort}
-            onChange={props.onUnifiedModelChange}
-            onEffortChange={props.onEffortChange}
-            groups={props.modelGroups}
-            projectId={props.projectId}
-          />
+          {showModelAndMode && (
+            <ModelSelect
+              value={props.unifiedModel}
+              effort={props.effort}
+              onChange={props.onUnifiedModelChange}
+              onEffortChange={props.onEffortChange}
+              groups={props.modelGroups}
+              projectId={props.projectId}
+            />
+          )}
           {props.showTemplates && (
             <TemplateSelect
               value={props.selectedTemplateId}
@@ -81,7 +90,9 @@ export function PromptToolbar(props: PromptToolbarProps) {
             projectId={props.projectId}
             provider={parseUnifiedModel(props.unifiedModel).provider}
           />
-          <ModeSelect value={props.mode} onChange={props.onModeChange} modes={props.modes} />
+          {showModelAndMode && (
+            <ModeSelect value={props.mode} onChange={props.onModeChange} modes={props.modes} />
+          )}
           {props.showBacklog && (
             <BacklogToggle
               sendToBacklog={props.sendToBacklog}

@@ -19,6 +19,7 @@ import { PromptEditor } from '@/components/prompt-editor/PromptEditor';
 import { Button } from '@/components/ui/button';
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip';
 import { useEditorDictation } from '@/hooks/use-editor-dictation';
+import { opensOnScreenKeyboard } from '@/hooks/use-mobile';
 import { useSlashSkills } from '@/hooks/use-slash-skills';
 import { createClientLogger } from '@/lib/client-logger';
 import { remarkPlugins } from '@/lib/markdown-components';
@@ -362,7 +363,7 @@ export const ExitPlanModeCard = memo(function ExitPlanModeCard({
   }, []);
 
   useEffect(() => {
-    if (onRespond && !submitted) {
+    if (onRespond && !submitted && !opensOnScreenKeyboard()) {
       editorRef.current?.focus();
     }
   }, [onRespond, submitted]);

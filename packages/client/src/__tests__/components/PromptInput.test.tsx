@@ -270,19 +270,41 @@ beforeEach(() => {
 
 // ── Tests ───────────────────────────────────────────────────────
 
+function mockMobileViewport() {
+  return vi.spyOn(window, 'matchMedia').mockImplementation((query) => ({
+    matches: query === '(max-width: 767px)',
+    media: query,
+    onchange: null,
+    addListener: vi.fn(),
+    removeListener: vi.fn(),
+    addEventListener: vi.fn(),
+    removeEventListener: vi.fn(),
+    dispatchEvent: () => false,
+  }));
+}
+
 describe('PromptInput', () => {
-  test('mobile drawer header clicks do not refocus the prompt editor', async () => {
-    const matchMedia = vi.spyOn(window, 'matchMedia').mockImplementation((query) => ({
-      matches: query === '(max-width: 767px)',
-      media: query,
-      onchange: null,
-      addListener: vi.fn(),
-      removeListener: vi.fn(),
-      addEventListener: vi.fn(),
-      removeEventListener: vi.fn(),
-      dispatchEvent: () => false,
-    }));
+  test('on mobile an existing thread shows no model or mode selector', async () => {
+    const desktop = await renderPrompt(<PromptInput onSubmit={vi.fn()} />);
+    expect(screen.getByTestId('prompt-model-select')).toBeInTheDocument();
+    expect(screen.getByTestId('prompt-mode-select')).toBeInTheDocument();
+    desktop.unmount();
+
+    const matchMedia = mockMobileViewport();
     const view = await renderPrompt(<PromptInput onSubmit={vi.fn()} />);
+    try {
+      expect(screen.queryByTestId('prompt-model-select')).not.toBeInTheDocument();
+      expect(screen.queryByTestId('prompt-mode-select')).not.toBeInTheDocument();
+      expect(screen.getByTestId('prompt-attach')).toBeInTheDocument();
+    } finally {
+      view.unmount();
+      matchMedia.mockRestore();
+    }
+  });
+
+  test('mobile drawer header clicks do not refocus the prompt editor', async () => {
+    const matchMedia = mockMobileViewport();
+    const view = await renderPrompt(<PromptInput onSubmit={vi.fn()} isNewThread />);
     try {
       const editor = screen.getByRole('textbox');
       fireEvent.click(screen.getByTestId('prompt-mode-select'));

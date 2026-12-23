@@ -1,4 +1,4 @@
-import { afterEach, describe, expect, test } from 'bun:test';
+import { afterEach, describe, expect, test, vi } from 'bun:test';
 
 import { canAutofocusEditor, isBehindOpenDialog } from '@/components/prompt-editor/autofocus';
 
@@ -9,6 +9,25 @@ function mount(html: string) {
 
 afterEach(() => {
   document.body.innerHTML = '';
+});
+
+describe('canAutofocusEditor on a touch screen', () => {
+  test.each(['(max-width: 767px)', '(hover: none) and (pointer: coarse)'])(
+    'the prompt never opens the on-screen keyboard by itself: %s',
+    (matching) => {
+      const editor = mount('<div contenteditable="true" data-editor></div>');
+      expect(canAutofocusEditor(editor, null)).toBe(true);
+      const real = window.matchMedia.bind(window);
+      const matchMedia = vi
+        .spyOn(window, 'matchMedia')
+        .mockImplementation((query) => ({ ...real(query), matches: query === matching }));
+      try {
+        expect(canAutofocusEditor(editor, null)).toBe(false);
+      } finally {
+        matchMedia.mockRestore();
+      }
+    },
+  );
 });
 
 describe('isBehindOpenDialog', () => {

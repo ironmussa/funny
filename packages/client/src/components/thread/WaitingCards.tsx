@@ -15,6 +15,7 @@ import { Input } from '@/components/ui/input';
 import { ScrollArea } from '@/components/ui/scroll-area';
 import { Spinner } from '@/components/ui/spinner';
 import { useAsyncHighlight } from '@/hooks/use-async-highlight';
+import { opensOnScreenKeyboard } from '@/hooks/use-mobile';
 import { cn } from '@/lib/utils';
 import { CODE_FONT_SIZE_PX, CODE_LINE_HEIGHT_PX, useSettingsStore } from '@/stores/settings-store';
 
@@ -24,7 +25,7 @@ export function WaitingActions({ onSend }: { onSend: (text: string) => void }) {
   const inputRef = useRef<HTMLInputElement>(null);
 
   useEffect(() => {
-    inputRef.current?.focus();
+    if (!opensOnScreenKeyboard()) inputRef.current?.focus();
   }, []);
 
   const handleSubmitInput = () => {

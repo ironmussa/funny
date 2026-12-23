@@ -489,6 +489,7 @@ export const PromptInputUI = memo(function PromptInputUI(rawProps: PromptInputUI
           disabled={visible.fileInputDisabled}
         />
         <PromptToolbar
+          isNewThread={isNewThread}
           unifiedModel={unifiedModel}
           effort={props.effort}
           onUnifiedModelChange={selectors.handleUnifiedModelChange}

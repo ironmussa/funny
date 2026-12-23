@@ -26,6 +26,7 @@ mock.module('@/components/browser-panel/InspectOverlay', () => ({ InspectOverlay
 
 import { BrowserViewport } from '@/components/browser-panel/BrowserViewport';
 import { useBrowserPanelStore } from '@/stores/browser-panel-store';
+import { useBrowserZoomStore } from '@/stores/browser-zoom-store';
 
 // The proof and pre-push run these files together under `bun test --parallel`; on a
 // loaded machine a first render (cold module load) ran well past the 5 s default.
@@ -41,7 +42,10 @@ describe('browser viewport control and annotations', () => {
     });
     mocks.input.mockClear();
   });
-  afterEach(cleanup);
+  afterEach(() => {
+    cleanup();
+    useBrowserZoomStore.getState().resetZoom();
+  });
 
   test('under agent control, hovering and scrolling change nothing; a click takes control', () => {
     render(<BrowserViewport />);
@@ -92,6 +96,32 @@ describe('browser viewport control and annotations', () => {
     act(() => useBrowserPanelStore.getState().setSessionController('thread:t1', 'user'));
     expect(screen.getByTestId('draft-canvas')).toBe(canvas);
     expect(canvas.parentElement).toHaveClass('visible');
+  });
+
+  test('Ctrl + wheel zooms the picture and never reaches the page', () => {
+    useBrowserPanelStore.setState({ controller: 'user' });
+    render(<BrowserViewport />);
+    const page = screen.getByTestId('browser-panel-overlay');
+    expect(fireEvent.wheel(page, { deltaY: -300, ctrlKey: true })).toBe(false);
+    expect(useBrowserZoomStore.getState().zoom).toBeCloseTo(2);
+    expect(screen.getByTestId('browser-panel-scroller')).toHaveClass('overflow-auto');
+    expect(mocks.input).not.toHaveBeenCalled();
+  });
+
+  test('a plain wheel scrolls the page under user control, and the zoomed picture otherwise', () => {
+    render(<BrowserViewport />);
+    const page = screen.getByTestId('browser-panel-overlay');
+    act(() => useBrowserZoomStore.getState().zoomBy(2));
+    // Not prevented: the panel scrolls, and the agent's page does not.
+    expect(fireEvent.wheel(page, { deltaY: 100 })).toBe(true);
+    expect(mocks.input).not.toHaveBeenCalled();
+
+    act(() => useBrowserPanelStore.getState().setSessionController('thread:t1', 'user'));
+    expect(fireEvent.wheel(page, { deltaY: 100 })).toBe(false);
+    expect(mocks.input).toHaveBeenCalledWith(
+      'thread:t1',
+      expect.objectContaining({ kind: 'wheel', deltaY: 100 }),
+    );
   });
 
   test('draws no agent pointer of its own: the page draws it (openspec agent-browser-engine, D13)', () => {

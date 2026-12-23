@@ -17,6 +17,8 @@ const regionLog = createClientLogger('browser-session');
 interface RegionToolProps {
   overlayRef: RefObject<HTMLDivElement | null>;
   isActive: boolean;
+  /** How much the page is enlarged: positions are kept at the fitted size, so they follow it. */
+  zoom: number;
 }
 
 interface DragState {
@@ -32,7 +34,7 @@ const MIN_REGION_PX = 5;
  * Region tool. Drag on the overlay to draw a rectangle; on commit the region
  * is appended to the annotations and a popover for its note opens.
  */
-export function RegionTool({ overlayRef, isActive }: RegionToolProps) {
+export function RegionTool({ overlayRef, isActive, zoom }: RegionToolProps) {
   const annotations = useBrowserPanelStore((s) => s.annotations);
   const addAnnotation = useBrowserPanelStore((s) => s.addAnnotation);
   const updateAnnotationNote = useBrowserPanelStore((s) => s.updateAnnotationNote);
@@ -56,8 +58,8 @@ export function RegionTool({ overlayRef, isActive }: RegionToolProps) {
     const rect = overlayRef.current?.getBoundingClientRect();
     if (!rect) return null;
     return {
-      x: Math.round(e.clientX - rect.left),
-      y: Math.round(e.clientY - rect.top),
+      x: Math.round((e.clientX - rect.left) / zoom),
+      y: Math.round((e.clientY - rect.top) / zoom),
     };
   };
 
@@ -85,7 +87,7 @@ export function RegionTool({ overlayRef, isActive }: RegionToolProps) {
     const w = Math.abs(drag.startX - drag.currentX);
     const h = Math.abs(drag.startY - drag.currentY);
     setDrag(null);
-    if (w < MIN_REGION_PX || h < MIN_REGION_PX) return;
+    if (w * zoom < MIN_REGION_PX || h * zoom < MIN_REGION_PX) return;
 
     const id = addAnnotation({ kind: 'region', x, y, w, h, note: '' });
     setOpenRegionId(id);
@@ -96,10 +98,10 @@ export function RegionTool({ overlayRef, isActive }: RegionToolProps) {
     if (!sessionId) return;
     const rect = overlayRef.current?.getBoundingClientRect();
     if (!rect) return;
-    const vx = Math.round((x / rect.width) * VIEWPORT_W);
-    const vy = Math.round((y / rect.height) * VIEWPORT_H);
-    const vw = Math.round((w / rect.width) * VIEWPORT_W);
-    const vh = Math.round((h / rect.height) * VIEWPORT_H);
+    const vx = Math.round(((x * zoom) / rect.width) * VIEWPORT_W);
+    const vy = Math.round(((y * zoom) / rect.height) * VIEWPORT_H);
+    const vw = Math.round(((w * zoom) / rect.width) * VIEWPORT_W);
+    const vh = Math.round(((h * zoom) / rect.height) * VIEWPORT_H);
     browserSessionClient
       .inspectRect(sessionId, vx, vy, vw, vh)
       .then((elements) => {
@@ -144,10 +146,10 @@ export function RegionTool({ overlayRef, isActive }: RegionToolProps) {
           aria-hidden="true"
           className="border-primary bg-primary/10 pointer-events-none absolute top-[var(--region-live-top)] left-[var(--region-live-left)] h-[var(--region-live-height)] w-[var(--region-live-width)] border-2 border-dashed"
           style={{
-            '--region-live-left': `${liveRect.x}px`,
-            '--region-live-top': `${liveRect.y}px`,
-            '--region-live-width': `${liveRect.w}px`,
-            '--region-live-height': `${liveRect.h}px`,
+            '--region-live-left': `${liveRect.x * zoom}px`,
+            '--region-live-top': `${liveRect.y * zoom}px`,
+            '--region-live-width': `${liveRect.w * zoom}px`,
+            '--region-live-height': `${liveRect.h * zoom}px`,
           }}
         />
       )}
@@ -165,10 +167,10 @@ export function RegionTool({ overlayRef, isActive }: RegionToolProps) {
               data-testid={`browser-panel-region-${index}`}
               className="border-primary bg-primary/5 hover:bg-primary/15 pointer-events-auto absolute top-[var(--region-marker-top)] left-[var(--region-marker-left)] flex h-[var(--region-marker-height)] w-[var(--region-marker-width)] items-start justify-end border-2 border-dashed transition-colors"
               style={{
-                '--region-marker-left': `${a.x}px`,
-                '--region-marker-top': `${a.y}px`,
-                '--region-marker-width': `${a.w}px`,
-                '--region-marker-height': `${a.h}px`,
+                '--region-marker-left': `${a.x * zoom}px`,
+                '--region-marker-top': `${a.y * zoom}px`,
+                '--region-marker-width': `${a.w * zoom}px`,
+                '--region-marker-height': `${a.h * zoom}px`,
               }}
               onClick={(e) => {
                 e.stopPropagation();

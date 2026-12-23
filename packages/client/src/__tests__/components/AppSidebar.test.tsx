@@ -179,6 +179,12 @@ describe('AppSidebar', () => {
     expect(screen.queryByTestId('app-sidebar-preferences')).toBeNull();
     fireEvent.click(screen.getByTestId('app-sidebar-user-menu'));
     await flushAsyncUpdates();
+    // One way in: every settings page, GitHub included, is in that dialog.
+    expect(screen.getAllByRole('menuitem').map((item) => item.dataset.testid)).toEqual([
+      'app-sidebar-preferences',
+      'app-sidebar-user-shortcuts',
+      'app-sidebar-logout',
+    ]);
     fireEvent.click(screen.getByTestId('app-sidebar-preferences'));
     // A dialog over the current view: the URL does not change.
     expect(screen.getByTestId('location')).toHaveTextContent(/^\/$/);

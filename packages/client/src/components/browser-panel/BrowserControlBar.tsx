@@ -37,6 +37,7 @@ import { cn } from '@/lib/utils';
 import { useBrowserPanelStore } from '@/stores/browser-panel-store';
 
 import { BrowserDownloadsMenu } from './BrowserDownloadsMenu';
+import { BrowserZoomControls } from './BrowserZoomControls';
 import { useNativeEmbeddedTarget } from './use-native-embedded-target';
 
 /**
@@ -215,6 +216,8 @@ function SessionActions() {
           iconClassName="icon-base"
         />
       )}
+      {/* A native tab is not a picture to enlarge. */}
+      {!native && <BrowserZoomControls />}
       <Tooltip>
         <TooltipTrigger asChild>
           <Button

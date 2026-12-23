@@ -1260,7 +1260,6 @@
     "projectFactoryCommitSpec": "Confirmar especificación",
     "projectFactoryCommitSpecDesc": "Una carpeta del repositorio donde el implementador confirma la especificación aprobada como issue-<número>.md. Vacío: no se confirma. Una ejecución espera una especificación solo cuando su flujo tiene un paso spec",
     "projectFactoryCommitSpecInvalid": "Usa una carpeta dentro del repositorio, como docs/specs, sin ..",
-    "profile": "Perfil",
     "projectFactoryPrComments": "Atender comentarios de los pull requests",
     "projectFactoryPrCommentsDesc": "Lee lo que escriben, desde ahora, las personas con acceso de escritura en los pull requests del factory. Un agente de solo lectura responde las preguntas, y los cambios que piden van al implementador, cuyo nuevo commit se vuelve a verificar y revisar. Un pull request con comentarios sin atender no se mergea",
     "projectFactoryPrCommentBots": "Bots de review a escuchar",
@@ -3485,6 +3484,12 @@
       "title": "Este hilo no tiene worktree",
       "description": "Su checkout ya no existe. El aviso bajo la conversación dice qué puedes hacer."
     }
+  },
+  "browserZoom": {
+    "label": "Zoom",
+    "out": "Alejar (Ctrl + rueda)",
+    "in": "Acercar (Ctrl + rueda)",
+    "fit": "Ajustar la página al panel"
   },
   "streamQuality": {
     "label": "Calidad de imagen",

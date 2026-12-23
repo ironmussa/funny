@@ -1250,7 +1250,6 @@
     "projectFactoryCommitSpec": "Fazer commit da especificação",
     "projectFactoryCommitSpecDesc": "Uma pasta do repositório onde o implementador faz commit da especificação aprovada como issue-<número>.md. Vazio: não é feito commit. Uma execução espera uma especificação só quando seu fluxo tem uma etapa spec",
     "projectFactoryCommitSpecInvalid": "Use uma pasta dentro do repositório, como docs/specs, sem ..",
-    "profile": "Perfil",
     "projectFactoryPrComments": "Atender comentários dos pull requests",
     "projectFactoryPrCommentsDesc": "Lê o que pessoas com acesso de escrita escrevem, a partir de agora, nos pull requests do factory. Um agente somente leitura responde às perguntas, e as mudanças pedidas vão para o implementador, cujo novo commit é verificado e revisado de novo. Um pull request com comentários não atendidos não é mergeado",
     "projectFactoryPrCommentBots": "Bots de review a ouvir",
@@ -3451,6 +3450,12 @@
       "title": "Esta thread não tem worktree",
       "description": "O checkout não existe mais. O aviso abaixo da conversa diz o que você pode fazer."
     }
+  },
+  "browserZoom": {
+    "label": "Zoom",
+    "out": "Diminuir o zoom (Ctrl + roda)",
+    "in": "Aumentar o zoom (Ctrl + roda)",
+    "fit": "Ajustar a página ao painel"
   },
   "streamQuality": {
     "label": "Qualidade da imagem",

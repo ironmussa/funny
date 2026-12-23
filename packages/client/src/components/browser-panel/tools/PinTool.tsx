@@ -18,6 +18,8 @@ interface PinToolProps {
   overlayRef: RefObject<HTMLDivElement | null>;
   canvasRef: RefObject<HTMLCanvasElement | null>;
   isActive: boolean;
+  /** How much the page is enlarged: positions are kept at the fitted size, so they follow it. */
+  zoom: number;
 }
 
 /** The runner answers `inspect-at` with the element's DOM info as an object, or nothing. */
@@ -29,7 +31,7 @@ function isAnnotationDomInfo(value: unknown): value is AnnotationDomInfo {
  * Pin tool. Always renders existing pin markers (so they remain visible when
  * the user switches tools). Click-to-add behavior is gated by `isActive`.
  */
-export function PinTool({ overlayRef, canvasRef, isActive }: PinToolProps) {
+export function PinTool({ overlayRef, canvasRef, isActive, zoom }: PinToolProps) {
   const { width: VIEWPORT_W, height: VIEWPORT_H } = useBrowserPanelStore((s) => s.viewport);
   const annotations = useBrowserPanelStore((s) => s.annotations);
   const addAnnotation = useBrowserPanelStore((s) => s.addAnnotation);
@@ -54,8 +56,8 @@ export function PinTool({ overlayRef, canvasRef, isActive }: PinToolProps) {
     const overlayRect = overlayRef.current?.getBoundingClientRect();
     const canvasRect = canvasRef.current?.getBoundingClientRect();
     if (!overlayRect || !canvasRect || canvasRect.width === 0 || canvasRect.height === 0) return;
-    const x = Math.round(e.clientX - overlayRect.left);
-    const y = Math.round(e.clientY - overlayRect.top);
+    const x = Math.round((e.clientX - overlayRect.left) / zoom);
+    const y = Math.round((e.clientY - overlayRect.top) / zoom);
 
     const id = addAnnotation({ kind: 'pin', x, y, note: '' });
     setOpenPinId(id);
@@ -103,7 +105,10 @@ export function PinTool({ overlayRef, canvasRef, isActive }: PinToolProps) {
               data-pin-marker="true"
               data-testid={`browser-panel-pin-${index}`}
               className="border-background bg-primary text-primary-foreground pointer-events-auto absolute top-[var(--pin-marker-top)] left-[var(--pin-marker-left)] flex size-6 -translate-x-1/2 -translate-y-1/2 items-center justify-center rounded-full border-2 text-xs font-semibold shadow-md transition-transform hover:scale-110"
-              style={{ '--pin-marker-left': `${a.x}px`, '--pin-marker-top': `${a.y}px` }}
+              style={{
+                '--pin-marker-left': `${a.x * zoom}px`,
+                '--pin-marker-top': `${a.y * zoom}px`,
+              }}
               onClick={(e) => {
                 e.stopPropagation();
                 setOpenPinId(a.id);

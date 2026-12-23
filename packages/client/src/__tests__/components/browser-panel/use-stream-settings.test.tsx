@@ -12,6 +12,13 @@ describe('displaySizeOf', () => {
     expect(displaySizeOf({ width: 450.4, height: 253 }, 2)).toEqual({ width: 901, height: 506 });
   });
 
+  test('keeps its shape within what the runner accepts', () => {
+    expect(displaySizeOf({ width: 16_000, height: 9_000 }, 2)).toEqual({
+      width: 16_384,
+      height: 9_216,
+    });
+  });
+
   test('is null for a canvas that is not laid out', () => {
     expect(displaySizeOf({ width: 0, height: 0 }, 1)).toBeNull();
   });

@@ -154,7 +154,7 @@ function ViewMenu({
   );
 }
 
-/** The user's avatar and menu: profile, settings, keyboard shortcuts, logout. */
+/** The user's avatar and menu: settings, keyboard shortcuts, logout. */
 function UserMenu() {
   const { t } = useTranslation();
   const authUser = useAuthStore((s) => s.user);
@@ -183,13 +183,6 @@ function UserMenu() {
         </SidebarMenuButton>
       </DropdownMenuTrigger>
       <DropdownMenuContent side="right" align="end" className="w-52">
-        <DropdownMenuItem
-          data-testid="app-sidebar-user-profile"
-          onClick={() => openPreferences('github')}
-        >
-          <User className="icon-sm" />
-          {t('settings.profile', 'Profile')}
-        </DropdownMenuItem>
         <DropdownMenuItem
           data-testid="app-sidebar-preferences"
           onClick={() => openPreferences('general')}

@@ -84,7 +84,7 @@ The window SHALL have a global sidebar at its left edge, before the active view'
 
 - **Header:** the project selector (with the organization, and an "all projects" choice). Its menu SHALL also give the selected project's settings and adding a project.
 - **Content:** the composed views (threads, grid, kanban, factory, inbox, with the inbox's unread count) and the single views opened from it (analytics, workflows).
-- **Footer:** the preferences, and the user's avatar with its menu (profile, keyboard shortcuts, logout).
+- **Footer:** the user's avatar with its menu (settings, keyboard shortcuts, logout).
 
 The project chosen there SHALL be one for the whole window: every view shows that project (or all projects), and scratch threads stay listed in the threads view whatever the project. The thread list, the workbench and no other place SHALL carry the project selector, the user menu or the preferences button.
 
@@ -106,7 +106,7 @@ The project chosen there SHALL be one for the whole window: every view shows tha
 #### Scenario: User menu
 
 - **WHEN** the user clicks their avatar in the global sidebar's footer
-- **THEN** a menu offers profile, keyboard shortcuts and logout, and the thread list shows no user menu
+- **THEN** a menu offers settings, keyboard shortcuts and logout, and the thread list shows no user menu
 
 ### Requirement: The global sidebar collapses to icons
 

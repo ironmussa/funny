@@ -6,6 +6,7 @@ import { toast } from '@/components/ui/toast';
 import { browserSessionClient } from '@/lib/browser-session-client';
 import { cn } from '@/lib/utils';
 import { useBrowserPanelStore } from '@/stores/browser-panel-store';
+import { MIN_BROWSER_ZOOM, useBrowserZoomStore } from '@/stores/browser-zoom-store';
 
 import { BrowserSessionCanvas } from './BrowserSessionCanvas';
 import { InspectOverlay } from './InspectOverlay';
@@ -15,6 +16,7 @@ import { DrawTool } from './tools/DrawTool';
 import { PinTool } from './tools/PinTool';
 import { RegionTool } from './tools/RegionTool';
 import { useNativeEmbeddedTarget } from './use-native-embedded-target';
+import { useViewportZoom } from './use-viewport-zoom';
 
 // CDP modifiers bitmask: 1=Alt, 2=Ctrl, 4=Meta, 8=Shift
 const buildModifiers = (event: React.KeyboardEvent | React.MouseEvent): number =>
@@ -90,29 +92,74 @@ function BrowserViewportSurface({
 function viewportBoxClassName(isNative: boolean): string {
   return isNative
     ? 'relative h-full w-full'
-    : 'relative aspect-[var(--browser-viewport-aspect)] w-[min(100cqw,calc(100cqh*var(--browser-viewport-ratio)))]';
+    : // Auto margins center it and, unlike centering in the parent, leave every edge reachable when zoomed.
+      'relative m-auto aspect-[var(--browser-viewport-aspect)] w-[calc(min(100cqw,calc(100cqh*var(--browser-viewport-ratio)))*var(--browser-viewport-zoom))] shrink-0';
 }
 
-function ActiveBrowserViewport() {
-  const userControls = useBrowserPanelStore((s) => !s.sessionThreadId || s.controller === 'user');
+function scrollerClassName(zoom: number): string {
+  return cn(
+    'flex h-full w-full overscroll-contain',
+    zoom > MIN_BROWSER_ZOOM ? 'overflow-auto' : 'overflow-hidden',
+  );
+}
+
+function overlayClassName(canForwardInput: boolean): string {
+  return cn(
+    'absolute inset-0 select-none focus:outline-hidden',
+    canForwardInput ? 'pointer-events-auto' : 'pointer-events-none',
+  );
+}
+
+function preventDrag(e: React.DragEvent): void {
+  e.preventDefault();
+}
+
+function selectUserControls(s: { sessionThreadId: string | null; controller: string }): boolean {
+  return !s.sessionThreadId || s.controller === 'user';
+}
+
+function useActiveBrowserViewportState() {
+  const userControls = useBrowserPanelStore(selectUserControls);
   const tool = useBrowserPanelStore((s) => s.tool);
   const overlaysVisible = useBrowserPanelStore((s) => s.overlaysVisible);
   const sessionId = useBrowserPanelStore((s) => s.sessionId);
   const viewport = useBrowserPanelStore((s) => s.viewport);
   const inspectActive = useBrowserPanelStore((s) => s.inspectActive);
+  const streamZoom = useBrowserZoomStore((s) => s.zoom);
   // Only a live session has a pointer; a disconnected one keeps its last spot.
   const nativeTarget = useNativeEmbeddedTarget();
+  const isNative = Boolean(nativeTarget);
+  const canForwardInput = acceptsBrowserInput(tool, inspectActive, sessionId, isNative);
+
+  return {
+    userControls,
+    tool,
+    sessionId,
+    viewport,
+    nativeTarget,
+    isNative,
+    showAnnotations: userControls && overlaysVisible,
+    canForwardInput,
+    // A native tab fills the panel: there is no picture to enlarge.
+    zoom: isNative ? MIN_BROWSER_ZOOM : streamZoom,
+  };
+}
+
+function ActiveBrowserViewport() {
+  const {
+    userControls,
+    tool,
+    sessionId,
+    viewport,
+    nativeTarget,
+    isNative,
+    showAnnotations,
+    canForwardInput,
+    zoom,
+  } = useActiveBrowserViewportState();
 
   const overlayRef = useRef<HTMLDivElement | null>(null);
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
-
-  const showAnnotations = userControls && overlaysVisible;
-  const canForwardInput = acceptsBrowserInput(
-    tool,
-    inspectActive,
-    sessionId,
-    Boolean(nativeTarget),
-  );
   const inputHandlers = useBrowserInputHandlers(
     canvasRef,
     viewport,
@@ -120,48 +167,55 @@ function ActiveBrowserViewport() {
     canForwardInput,
     userControls,
   );
+  const { scrollerRef, boxRef } = useViewportZoom({
+    zoom,
+    enabled: !isNative,
+    pageScrolls: canForwardInput && userControls,
+  });
 
   return (
-    <div
-      className={viewportBoxClassName(Boolean(nativeTarget))}
-      style={{
-        '--browser-viewport-aspect': `${viewport.width} / ${viewport.height}`,
-        '--browser-viewport-ratio': viewport.width / viewport.height,
-      }}
-    >
-      <div className="absolute inset-0">
-        <BrowserViewportSurface canvasRef={canvasRef} nativeTarget={nativeTarget} />
-      </div>
-
+    <div ref={scrollerRef} data-testid="browser-panel-scroller" className={scrollerClassName(zoom)}>
       <div
-        ref={overlayRef}
-        data-testid="browser-panel-overlay"
-        role="application"
-        aria-label="Remote browser viewport"
-        // Capture-phase shortcuts (Ctrl+F) skip targets inside this.
-        data-keyboard-passthrough
-        tabIndex={userControls ? 0 : -1}
-        // While the agent drives, a click still lands here: it takes control.
-        className={cn(
-          'absolute inset-0 select-none focus:outline-hidden',
-          canForwardInput ? 'pointer-events-auto' : 'pointer-events-none',
-        )}
-        onMouseDown={inputHandlers.onBrowseMouseDownWithFocus}
-        onMouseUp={inputHandlers.onBrowseMouseUp}
-        onMouseMove={inputHandlers.onBrowseMouseMove}
-        onWheel={inputHandlers.onBrowseWheel}
-        onKeyDown={inputHandlers.onBrowseKeyDown}
-        onKeyUp={inputHandlers.onBrowseKeyUp}
-        onPaste={inputHandlers.onBrowsePaste}
-        onContextMenu={inputHandlers.onBrowseContextMenu}
-        onDragStart={(e) => e.preventDefault()}
+        ref={boxRef}
+        className={viewportBoxClassName(isNative)}
+        style={{
+          '--browser-viewport-zoom': zoom,
+          '--browser-viewport-aspect': `${viewport.width} / ${viewport.height}`,
+          '--browser-viewport-ratio': viewport.width / viewport.height,
+        }}
       >
-        <BrowserAnnotations
-          overlayRef={overlayRef}
-          canvasRef={canvasRef}
-          showAnnotations={showAnnotations}
-          tool={tool}
-        />
+        <div className="absolute inset-0">
+          <BrowserViewportSurface canvasRef={canvasRef} nativeTarget={nativeTarget} />
+        </div>
+
+        <div
+          ref={overlayRef}
+          data-testid="browser-panel-overlay"
+          role="application"
+          aria-label="Remote browser viewport"
+          // Capture-phase shortcuts (Ctrl+F) skip targets inside this.
+          data-keyboard-passthrough
+          tabIndex={userControls ? 0 : -1}
+          // While the agent drives, a click still lands here: it takes control.
+          className={overlayClassName(canForwardInput)}
+          onMouseDown={inputHandlers.onBrowseMouseDownWithFocus}
+          onMouseUp={inputHandlers.onBrowseMouseUp}
+          onMouseMove={inputHandlers.onBrowseMouseMove}
+          onWheel={inputHandlers.onBrowseWheel}
+          onKeyDown={inputHandlers.onBrowseKeyDown}
+          onKeyUp={inputHandlers.onBrowseKeyUp}
+          onPaste={inputHandlers.onBrowsePaste}
+          onContextMenu={inputHandlers.onBrowseContextMenu}
+          onDragStart={preventDrag}
+        >
+          <BrowserAnnotations
+            overlayRef={overlayRef}
+            canvasRef={canvasRef}
+            showAnnotations={showAnnotations}
+            tool={tool}
+            zoom={zoom}
+          />
+        </div>
       </div>
     </div>
   );
@@ -201,11 +255,13 @@ function BrowserAnnotations({
   canvasRef,
   showAnnotations,
   tool,
+  zoom,
 }: {
   overlayRef: React.RefObject<HTMLDivElement | null>;
   canvasRef: React.RefObject<HTMLCanvasElement | null>;
   showAnnotations: boolean;
   tool: string;
+  zoom: number;
 }) {
   return (
     <div
@@ -219,8 +275,13 @@ function BrowserAnnotations({
         overlayRef={overlayRef}
         canvasRef={canvasRef}
         isActive={showAnnotations && tool === 'pin'}
+        zoom={zoom}
       />
-      <RegionTool overlayRef={overlayRef} isActive={showAnnotations && tool === 'region'} />
+      <RegionTool
+        overlayRef={overlayRef}
+        isActive={showAnnotations && tool === 'region'}
+        zoom={zoom}
+      />
       <DrawTool overlayRef={overlayRef} isActive={showAnnotations && tool === 'draw'} />
       {showAnnotations && <TestIdOverlay />}
       {showAnnotations && <InspectOverlay overlayRef={overlayRef} canvasRef={canvasRef} />}
@@ -378,7 +439,8 @@ function useBrowserInputHandlers(
   // mouseDown also focuses the overlay so the keyboard listeners attach.
   const onBrowseMouseDownWithFocus = (e: React.MouseEvent<HTMLDivElement>) => {
     if (canForwardInput) {
-      e.currentTarget.focus();
+      // Without a scroll: a zoomed page would jump under the click before it is mapped.
+      e.currentTarget.focus({ preventScroll: true });
     }
     onBrowseMouseDown(e);
   };

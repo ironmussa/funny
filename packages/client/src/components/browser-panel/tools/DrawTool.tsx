@@ -57,21 +57,27 @@ export function DrawTool({ overlayRef, isActive }: DrawToolProps) {
       const dpr = window.devicePixelRatio || 1;
       const ctx = canvas.getContext('2d');
       if (!ctx) return;
-      // Preserve existing strokes across a resize by snapshotting first.
-      const snapshot =
-        canvas.width > 0 && canvas.height > 0
-          ? ctx.getImageData(0, 0, canvas.width, canvas.height)
-          : null;
-      canvas.width = Math.max(1, Math.floor(rect.width * dpr));
-      canvas.height = Math.max(1, Math.floor(rect.height * dpr));
+      const width = Math.max(1, Math.floor(rect.width * dpr));
+      const height = Math.max(1, Math.floor(rect.height * dpr));
+      // Sizing the canvas clears it: keep the strokes and draw them back at
+      // the new size, so they stay on the same part of the page.
+      let strokes: HTMLCanvasElement | null = null;
+      if (canvas.width > 0 && canvas.height > 0) {
+        strokes = document.createElement('canvas');
+        strokes.width = canvas.width;
+        strokes.height = canvas.height;
+        strokes.getContext('2d')?.drawImage(canvas, 0, 0);
+      }
+      canvas.width = width;
+      canvas.height = height;
       canvas.style.width = `${rect.width}px`;
       canvas.style.height = `${rect.height}px`;
       ctx.setTransform(1, 0, 0, 1, 0, 0);
-      ctx.scale(dpr, dpr);
       ctx.lineCap = 'round';
       ctx.lineJoin = 'round';
       ctx.lineWidth = STROKE_WIDTH;
-      if (snapshot) ctx.putImageData(snapshot, 0, 0);
+      if (strokes) ctx.drawImage(strokes, 0, 0, width, height);
+      ctx.scale(dpr, dpr);
     };
 
     resize();

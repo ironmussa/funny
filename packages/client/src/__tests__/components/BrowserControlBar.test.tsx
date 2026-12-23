@@ -6,6 +6,7 @@ import { act, fireEvent, screen } from '@testing-library/react';
 import { BrowserControlBar } from '@/components/browser-panel/BrowserControlBar';
 import { clientComposition } from '@/platform/client-composition';
 import { useBrowserPanelStore } from '@/stores/browser-panel-store';
+import { useBrowserZoomStore } from '@/stores/browser-zoom-store';
 import { useStreamQualityStore } from '@/stores/stream-quality-store';
 
 import { renderWithProviders as render } from '../helpers/render';
@@ -45,6 +46,27 @@ describe('BrowserControlBar', () => {
     rerender(<BrowserControlBar />);
     fireEvent.click(screen.getByTestId('browser-panel-audio-toggle'));
     expect(setAudioMuted).toHaveBeenLastCalledWith(true);
+  });
+
+  test('the zoom buttons enlarge the page and the percentage fits it again', () => {
+    useBrowserZoomStore.getState().resetZoom();
+    useBrowserPanelStore.setState({ sessionId: 'thread:t1', sessionThreadId: 't1' });
+    render(<BrowserControlBar />);
+    const out = screen.getByTestId('browser-panel-zoom-out');
+    const percent = screen.getByTestId('browser-panel-zoom-reset');
+    expect(percent).toHaveTextContent('100%');
+    expect(out).toBeDisabled();
+
+    fireEvent.click(screen.getByTestId('browser-panel-zoom-in'));
+    expect(percent).toHaveTextContent('125%');
+    fireEvent.click(out);
+    expect(percent).toHaveTextContent('100%');
+
+    for (let i = 0; i < 10; i++) fireEvent.click(screen.getByTestId('browser-panel-zoom-in'));
+    expect(percent).toHaveTextContent('500%');
+    expect(screen.getByTestId('browser-panel-zoom-in')).toBeDisabled();
+    fireEvent.click(percent);
+    expect(percent).toHaveTextContent('100%');
   });
 
   test('Stop closes the session for good, also a panel-owned one', () => {

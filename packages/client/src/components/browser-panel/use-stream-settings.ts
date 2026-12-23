@@ -8,13 +8,19 @@ import { useStreamQuality } from '@/stores/stream-quality-store';
 /** Wait this long after the panel stops resizing before telling the runner. */
 const RESIZE_SETTLE_MS = 300;
 
+/** The runner refuses a larger size (`MAX_DISPLAY` in its `stream-settings.ts`). */
+const MAX_DISPLAY_PX = 16_384;
+
 /** The canvas size on screen in device pixels: the most detail the panel can show. */
 export function displaySizeOf(
   rect: { width: number; height: number },
   devicePixelRatio: number,
 ): { width: number; height: number } | null {
-  const width = Math.round(rect.width * devicePixelRatio);
-  const height = Math.round(rect.height * devicePixelRatio);
+  // A zoomed page on a wide, dense screen can pass the limit: same shape, at the limit.
+  const longest = Math.max(rect.width, rect.height) * devicePixelRatio;
+  const scale = devicePixelRatio * Math.min(1, MAX_DISPLAY_PX / longest);
+  const width = Math.round(rect.width * scale);
+  const height = Math.round(rect.height * scale);
   return width > 0 && height > 0 ? { width, height } : null;
 }
 

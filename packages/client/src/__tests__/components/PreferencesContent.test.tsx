@@ -105,6 +105,11 @@ describe('PreferencesContent', () => {
     renderWithProviders(<PreferencesContent activePreferencesPage="github" />);
     expect(await screen.findByTestId('preferences-clear-token')).toBeInTheDocument();
     expect(screen.getByTestId('preferences-save-token')).toBeDisabled();
+    // The browser must not fill in the password of the user's funny account.
+    expect(screen.getByTestId('preferences-github-token')).toHaveAttribute(
+      'autocomplete',
+      'new-password',
+    );
     fireEvent.change(screen.getByTestId('preferences-github-token'), {
       target: { value: 'ghp_x' },
     });

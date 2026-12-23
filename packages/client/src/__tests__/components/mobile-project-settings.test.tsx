@@ -1,5 +1,6 @@
 import { describe, test, expect, vi, beforeEach, mock } from 'bun:test';
 
+import '@/i18n/config';
 import { fireEvent, render, screen } from '@testing-library/react';
 import { MemoryRouter, useLocation } from 'react-router-dom';
 
@@ -13,14 +14,6 @@ import { flushAsyncUpdates } from '../helpers/render';
 
 // Mobile project settings: the list shows every project option, tapping one
 // drills into its page, and Back returns to the list (not out of settings).
-
-mock.module('react-i18next', () => ({
-  useTranslation: () => ({
-    t: (key: string, fallback?: string) => fallback ?? key,
-    i18n: { language: 'en' },
-  }),
-  initReactI18next: { type: '3rdParty', init: () => {} },
-}));
 
 mock.module('@/stores/auth-store', () => ({
   useAuthStore: (selector: (s: any) => any) => selector({ user: { id: 'u1', role: 'user' } }),
@@ -121,4 +114,31 @@ test.each([
   if (!entry) return;
   fireEvent.click(entry);
   expect(screen.getByTestId('settings-page-content')).toHaveAttribute('data-page', 'sandbox');
+});
+
+test('searches the settings inside the pages, and those of funny', async () => {
+  render(
+    <MemoryRouter initialEntries={['/acme/projects/p1?view=settings']}>
+      <ProjectSettingsView projectId="p1" onBack={() => {}} />
+      <Location />
+    </MemoryRouter>,
+  );
+  await flushAsyncUpdates();
+  fireEvent.change(screen.getByTestId('mobile-settings-search'), {
+    target: { value: 'sandbox size' },
+  });
+  expect(screen.queryByTestId('mobile-settings-nav-hooks')).toBeNull();
+  fireEvent.click(screen.getByTestId('mobile-settings-result-project-general.sandbox-size'));
+  expect(screen.getByTestId('settings-page-content')).toHaveAttribute('data-page', 'general');
+
+  // The search is still there on the way back.
+  fireEvent.click(screen.getByTestId('mobile-project-settings-page-back'));
+  expect(screen.getByTestId('mobile-settings-search')).toHaveValue('sandbox size');
+
+  fireEvent.change(screen.getByTestId('mobile-settings-search'), {
+    target: { value: 'font size' },
+  });
+  fireEvent.click(screen.getByTestId('settings-filter-cross-hint'));
+  expect(screen.getByTestId('location')).toHaveTextContent('/acme/preferences/appearance');
+  await flushAsyncUpdates();
 });

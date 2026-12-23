@@ -6,13 +6,11 @@ import { Palette, SlidersHorizontal, Webhook } from 'lucide-react';
 import { useState } from 'react';
 
 import { SettingRow, SettingsSection } from '@/components/settings/SettingRow';
-import {
-  SettingsNavFilter,
-  type OtherSettingsSurface,
-} from '@/components/settings/SettingsNavFilter';
+import { SettingsNavFilter } from '@/components/settings/SettingsNavFilter';
 import {
   useSettingFocusScroll,
   type SettingsNavPage,
+  type OtherSettingsSurface,
 } from '@/components/settings/use-settings-filter';
 import { SidebarProvider } from '@/components/ui/sidebar';
 import { TooltipProvider } from '@/components/ui/tooltip';

@@ -6,13 +6,11 @@ import {
   preferencesItemLabel,
   type GeneralPage,
 } from '@/components/settings/preferences-items';
-import {
-  SettingsNavFilter,
-  type OtherSettingsSurface,
-} from '@/components/settings/SettingsNavFilter';
+import { SettingsNavFilter } from '@/components/settings/SettingsNavFilter';
 import {
   usePreferencesNavPages,
   useProjectSettingsNavPages,
+  type OtherSettingsSurface,
 } from '@/components/settings/use-settings-filter';
 import { Sidebar, SidebarContent, SidebarHeader } from '@/components/ui/sidebar';
 import { useUIStore } from '@/stores/ui-store';

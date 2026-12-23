@@ -1,7 +1,10 @@
 import { beforeEach, describe, expect, mock, test, vi } from 'bun:test';
 
+import '@/i18n/config';
 import { fireEvent, render, screen } from '@testing-library/react';
 import { MemoryRouter, useLocation } from 'react-router-dom';
+
+import { useSettingsFilterStore } from '@/stores/settings-filter-store';
 
 import { flushAsyncUpdates } from '../helpers/render';
 
@@ -39,6 +42,7 @@ async function open(route: string, onBack = () => {}) {
 
 beforeEach(() => {
   role = 'user';
+  useSettingsFilterStore.getState().reset();
 });
 
 describe('mobile preferences', () => {
@@ -72,6 +76,28 @@ describe('mobile preferences', () => {
 
   test('an unknown page shows the list', async () => {
     await open('/preferences/nope');
+    expect(screen.getByTestId('mobile-preferences-nav-general')).toBeInTheDocument();
+  });
+
+  test('finds a setting inside a page and opens the page on it', async () => {
+    await open('/?view=preferences');
+    const search = screen.getByTestId('mobile-settings-search');
+    fireEvent.change(search, { target: { value: 'font size' } });
+    expect(screen.queryByTestId('mobile-preferences-nav-general')).toBeNull();
+
+    fireEvent.click(screen.getByTestId('mobile-settings-result-appearance.font-size'));
+    expect(screen.getByTestId('preferences-content')).toHaveAttribute('data-page', 'appearance');
+    expect(useSettingsFilterStore.getState().focusId).toBe('appearance.font-size');
+  });
+
+  test('says when nothing matches, and clearing shows every page again', async () => {
+    await open('/?view=preferences');
+    const search = screen.getByTestId('mobile-settings-search');
+    fireEvent.change(search, { target: { value: 'zzzz' } });
+    expect(screen.getByTestId('mobile-settings-search-empty')).toBeInTheDocument();
+
+    fireEvent.click(screen.getByTestId('mobile-settings-search-clear'));
+    expect(search).toHaveValue('');
     expect(screen.getByTestId('mobile-preferences-nav-general')).toBeInTheDocument();
   });
 });

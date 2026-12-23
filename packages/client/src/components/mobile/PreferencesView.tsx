@@ -1,15 +1,14 @@
+import { useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { useLocation, useNavigate } from 'react-router-dom';
 
 import { PreferencesContent } from '@/components/general-settings/PreferencesContent';
 import {
-  buildPreferencesItems,
   PREFERENCES_NAV_ITEMS,
   preferencesItemLabel,
-  type GeneralPage,
 } from '@/components/settings/preferences-items';
+import { usePreferencesNavPages } from '@/components/settings/use-settings-filter';
 import { parseRoute } from '@/hooks/route-parser';
-import { useAuthStore } from '@/stores/auth-store';
 
 import { MobileSettingsHeader, MobileSettingsList } from './MobileSettingsScreens';
 
@@ -21,14 +20,15 @@ import { MobileSettingsHeader, MobileSettingsList } from './MobileSettingsScreen
  */
 export function PreferencesView({ onBack }: { onBack: () => void }) {
   const { t } = useTranslation();
-  const isAdmin = useAuthStore((s) => s.user?.role === 'admin');
+  const pages = usePreferencesNavPages();
+  const [query, setQuery] = useState('');
   const { pathname } = useLocation();
   const navigate = useNavigate();
   const { orgSlug, preferencesPage } = parseRoute(pathname);
   const page = PREFERENCES_NAV_ITEMS.find((item) => item.id === preferencesPage);
   const title = t('settings.title');
 
-  const setPage = (next: GeneralPage | null) => {
+  const setPage = (next: string | null) => {
     const prefix = orgSlug ? `/${orgSlug}` : '';
     navigate(next ? `${prefix}/preferences/${next}` : `${prefix}/?view=preferences`);
   };
@@ -48,14 +48,17 @@ export function PreferencesView({ onBack }: { onBack: () => void }) {
     );
   }
 
-  const items = buildPreferencesItems({ isAdmin }).map((item) => ({
-    ...item,
-    label: preferencesItemLabel(item.label, t),
-  }));
   return (
     <>
       <MobileSettingsHeader root={title} onBack={onBack} testId="mobile-preferences" />
-      <MobileSettingsList items={items} onOpen={setPage} testId="mobile-preferences-nav" />
+      <MobileSettingsList
+        scope="preferences"
+        pages={pages}
+        openPage={setPage}
+        query={query}
+        onQueryChange={setQuery}
+        testId="mobile-preferences-nav"
+      />
     </>
   );
 }

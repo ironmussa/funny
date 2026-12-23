@@ -5,7 +5,7 @@ import type { GithubConnectionStep } from '@funny/shared/contracts/github-connec
  * does it, or no action when somebody else must act. It never derives a step.
  */
 import type { TFunction } from 'i18next';
-import { useState } from 'react';
+import { useState, type ReactNode } from 'react';
 import { useTranslation } from 'react-i18next';
 
 import { Button } from '@/components/ui/button';
@@ -22,10 +22,10 @@ interface GithubStepProps {
   /** The page a trip to GitHub ends on; the page the user is on by default. */
   returnTo?: string;
   /**
-   * On the page that holds the App's settings: go to its client secret field, or
-   * null when there is none to fill. Elsewhere the step opens that page.
+   * On the page that holds the App's settings: the form that takes its client
+   * secret, or null when it is not set there. Elsewhere the step opens that page.
    */
-  onAddClientSecret?: (() => void) | null;
+  clientSecretForm?: ReactNode;
 }
 
 function authorizeText(t: TFunction, status: GithubConnectionStatus): string {
@@ -153,26 +153,10 @@ function ChooseRepositories({ status, ...trip }: GithubStepProps) {
   return <StartButton {...trip} label={label} />;
 }
 
-/** Where an admin adds the App's client secret: Preferences > GitHub, or its field when already there. */
-function AddClientSecret({ onAddClientSecret }: Pick<GithubStepProps, 'onAddClientSecret'>) {
+/** The way to Preferences > GitHub, where an admin adds the App's client secret. */
+function OpenGithubSettings() {
   const { t } = useTranslation();
   const openPreferences = useUIStore((s) => s.openPreferences);
-  if (onAddClientSecret === null) return null;
-  if (onAddClientSecret) {
-    return (
-      <>
-        <p className="text-muted-foreground text-xs">
-          {t(
-            'githubConnect.clientSecretHow',
-            'On the App’s page on GitHub, press “Generate a new client secret”, copy it, and paste it below. The private key is saved already.',
-          )}
-        </p>
-        <Button size="sm" onClick={onAddClientSecret} data-testid="github-connect-add-secret">
-          {t('githubConnect.addSecret', 'Add client secret')}
-        </Button>
-      </>
-    );
-  }
   return (
     <Button
       size="sm"
@@ -184,14 +168,14 @@ function AddClientSecret({ onAddClientSecret }: Pick<GithubStepProps, 'onAddClie
   );
 }
 
-function StepAction({ status, projectId, returnTo, onAddClientSecret }: GithubStepProps) {
+function StepAction({ status, projectId, returnTo, clientSecretForm }: GithubStepProps) {
   const { t } = useTranslation();
   const trip = { projectId, returnTo };
   switch (status.step) {
     case 'create-app':
       return <CreateAppStep {...trip} />;
     case 'add-client-secret':
-      return <AddClientSecret onAddClientSecret={onAddClientSecret} />;
+      return clientSecretForm === undefined ? <OpenGithubSettings /> : clientSecretForm;
     case 'authorize':
       return <StartButton {...trip} label={t('githubConnect.connect', 'Connect GitHub')} />;
     case 'choose-repositories':

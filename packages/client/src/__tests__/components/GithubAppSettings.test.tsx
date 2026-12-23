@@ -95,10 +95,11 @@ describe('GithubAppSettings', () => {
     expect(account.queryByTestId('github-app-connected')).toBeNull();
   });
 
-  test('a missing client secret leads to its field, also after the form was closed', async () => {
-    seedGithubConnection(
-      undefined,
-      buildGithubConnection({ step: 'add-client-secret', connection: null }),
+  test('a missing client secret is the only thing asked for, in the account card', async () => {
+    const step = buildGithubConnection({ step: 'add-client-secret', connection: null });
+    seedGithubConnection(undefined, step);
+    mocks.getGithubConnection.mockReturnValue(
+      okAsync(buildGithubConnection({ step: 'authorize', connection: null })),
     );
     mocks.getGithubAppStatus.mockReturnValue(
       okAsync({
@@ -109,38 +110,47 @@ describe('GithubAppSettings', () => {
         settingsUrl: 'https://github.com/organizations/acme/settings/apps/funny-acme',
       }),
     );
-    render(<GithubAppSettings />);
-    fireEvent.click(await screen.findByTestId('github-app-existing-cancel'));
-    expect(screen.queryByTestId('github-app-existing-form')).toBeNull();
-    expect(screen.getByTestId('github-step-add-client-secret')).toHaveTextContent(
-      'Generate a new client secret',
-    );
-    fireEvent.click(screen.getByTestId('github-connect-add-secret'));
-    expect(screen.getByTestId('github-app-existing-client-secret')).toHaveFocus();
-    expect(screen.getByTestId('github-app-existing-settings')).toHaveAttribute(
-      'href',
-      'https://github.com/organizations/acme/settings/apps/funny-acme',
-    );
-  });
-
-  test('the connected App takes its client secret alone', async () => {
-    mocks.getGithubAppStatus.mockReturnValue(
-      okAsync({ configured: true, source: 'database', appId: '77', userConnections: false }),
-    );
     mocks.connectExistingGithubApp.mockReturnValue(
       okAsync({ configured: true, source: 'database' }),
     );
     render(<GithubAppSettings />);
-    const secret = await screen.findByTestId('github-app-existing-client-secret');
-    expect(screen.getByTestId('github-app-existing-connect')).toBeDisabled();
-    fireEvent.change(secret, { target: { value: ' s3cret ' } });
-    fireEvent.click(screen.getByTestId('github-app-existing-connect'));
-    await waitFor(() =>
-      expect(mocks.connectExistingGithubApp).toHaveBeenCalledWith({
-        appId: '77',
-        clientSecret: 's3cret',
-      }),
+    const form = await screen.findByTestId('github-client-secret-form');
+    expect(screen.getByTestId('github-account-section')).toContainElement(form);
+    expect(form).toHaveTextContent(`${window.location.origin}/github/callback`);
+    expect(screen.getByTestId('github-client-secret-settings')).toHaveAttribute(
+      'href',
+      'https://github.com/organizations/acme/settings/apps/funny-acme',
     );
+    // The full form, with the private key, stays closed.
+    expect(screen.queryByTestId('github-app-existing-form')).toBeNull();
+    expect(screen.getByTestId('github-app-existing-open')).toHaveTextContent('Use another App');
+
+    expect(screen.getByTestId('github-client-secret-save')).toBeDisabled();
+    fireEvent.change(screen.getByTestId('github-client-secret-input'), {
+      target: { value: ' s3cret ' },
+    });
+    fireEvent.click(screen.getByTestId('github-client-secret-save'));
+    expect(await screen.findByTestId('github-connect-start')).toBeInTheDocument();
+    expect(mocks.connectExistingGithubApp).toHaveBeenCalledWith({
+      appId: '77',
+      clientSecret: 's3cret',
+    });
+  });
+
+  test('an App set by server variables takes no client secret here', async () => {
+    seedGithubConnection(
+      undefined,
+      buildGithubConnection({ step: 'add-client-secret', connection: null }),
+    );
+    mocks.getGithubAppStatus.mockReturnValue(
+      okAsync({ configured: true, source: 'environment', appId: '77', userConnections: false }),
+    );
+    render(<GithubAppSettings />);
+    expect(await screen.findByTestId('github-app-connected')).toHaveTextContent(
+      'GITHUB_APP_CLIENT_SECRET',
+    );
+    expect(screen.queryByTestId('github-client-secret-form')).toBeNull();
+    expect(screen.queryByTestId('github-connect-open-settings')).toBeNull();
   });
 
   test('an App created from another address says which callback URL it lacks', async () => {

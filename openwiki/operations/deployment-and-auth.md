@@ -131,8 +131,9 @@ choose repositories, wait for an organization owner, or nothing.
   account is removed, and when an admin replaces or disconnects the App.
 
 An App connected before this, or by its ID and key, has no client secret: users
-keep their PAT until an admin adds it in _Use an existing App_, and the callback
-URL `<server>/github/callback` in the App's settings on GitHub.
+keep their PAT until an admin adds it in Preferences > GitHub, whose account card
+asks for the secret alone (GitHub: Credentials > New secret), and adds
+`<server>/github/callback` as a Redirect URI in the App's settings on GitHub.
 
 An App that already exists (created by hand, or by another funny, e.g. one
 already installed on the organization you need) is connected from the same

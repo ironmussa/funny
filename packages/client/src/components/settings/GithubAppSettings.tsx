@@ -1,5 +1,4 @@
-import { useCallback, useEffect, useRef, useState, type ReactNode, type Ref } from 'react';
-import { flushSync } from 'react-dom';
+import { useCallback, useEffect, useState, type ReactNode } from 'react';
 
 import { GithubStep } from '@/components/github-connect/GithubStep';
 import { useGithubStep } from '@/components/github-connect/use-github-step';
@@ -18,6 +17,7 @@ import type { GithubAppStatus } from '@/lib/api/github-app';
 import { toastError } from '@/lib/toast-error';
 import { useAuthStore } from '@/stores/auth-store';
 
+import { ClientSecretForm } from './ClientSecretForm';
 import { SettingAnchor, SettingsSection } from './SettingRow';
 
 /** The page a trip started here comes back to. */
@@ -33,14 +33,6 @@ export function GithubAppSettings({ tokenSection }: { tokenSection?: ReactNode }
   const isAdmin = useAuthStore((s) => s.user?.role === 'admin');
   const { app, reload } = useGithubApp(isAdmin);
   const editable = !!app && app.source !== 'environment';
-  const lacksSecret = !!app?.configured && app.userConnections === false;
-  // Open by itself while the secret is missing, until the admin says otherwise.
-  const [formChoice, setFormChoice] = useState<boolean | null>(null);
-  const secretField = useRef<HTMLInputElement>(null);
-  const addClientSecret = () => {
-    flushSync(() => setFormChoice(true));
-    secretField.current?.focus();
-  };
   return (
     <div className="space-y-4" data-testid="github-app-settings">
       <div>
@@ -55,7 +47,11 @@ export function GithubAppSettings({ tokenSection }: { tokenSection?: ReactNode }
           title="Your account"
           description="Your own access to GitHub. Only you use it: connect your account, or save a personal access token."
         />
-        <AccountCard onAddClientSecret={editable ? addClientSecret : null} />
+        <AccountCard
+          clientSecretForm={
+            editable && app.configured ? <ClientSecretForm app={app} onSaved={reload} /> : null
+          }
+        />
         {tokenSection}
       </section>
       {app && (
@@ -74,9 +70,6 @@ export function GithubAppSettings({ tokenSection }: { tokenSection?: ReactNode }
             <ExistingAppForm
               key={app.appId ?? 'none'}
               connected={app.configured ? app : null}
-              open={formChoice ?? lacksSecret}
-              onOpenChange={setFormChoice}
-              secretField={secretField}
               onConnected={reload}
             />
           )}
@@ -117,10 +110,10 @@ function useGithubApp(isAdmin: boolean) {
 
 /** The user's own connection: its next step, or the connected account. */
 function AccountCard({
-  onAddClientSecret,
+  clientSecretForm,
 }: {
-  /** Go to the App's client secret below; null when it cannot be edited here. */
-  onAddClientSecret: (() => void) | null;
+  /** Takes the App's client secret when that is what is missing; null when it is not set here. */
+  clientSecretForm: ReactNode;
 }) {
   const { data: status, isError, error, refetch } = useGithubStep();
   const [busy, setBusy] = useState(false);
@@ -139,7 +132,7 @@ function AccountCard({
       className="border-border/50 space-y-3 rounded-lg border p-4"
     >
       {status && (
-        <GithubStep status={status} returnTo={THIS_PAGE} onAddClientSecret={onAddClientSecret} />
+        <GithubStep status={status} returnTo={THIS_PAGE} clientSecretForm={clientSecretForm} />
       )}
       {!status && !isError && <LoadingState />}
       {!status && isError && (
@@ -331,62 +324,49 @@ function PermissionNotices({ status }: { status: GithubAppStatus }) {
  */
 function ExistingAppForm({
   connected,
-  open,
-  onOpenChange,
-  secretField,
   onConnected,
 }: {
-  /** The App connected now: its client secret alone can be added. */
+  /** The App connected now, which the one given here replaces. */
   connected: GithubAppStatus | null;
-  open: boolean;
-  onOpenChange: (open: boolean) => void;
-  secretField: Ref<HTMLInputElement>;
   onConnected: () => void;
 }) {
-  const lacksSecret = connected?.userConnections === false;
+  const [open, setOpen] = useState(false);
   if (open) {
     return (
       <ExistingAppFields
-        initialAppId={(lacksSecret && connected.appId) || ''}
         connectedAppId={connected?.appId}
-        settingsUrl={connected?.settingsUrl}
-        secretField={secretField}
         onConnected={onConnected}
-        onClose={() => onOpenChange(false)}
+        onClose={() => setOpen(false)}
       />
     );
   }
   return (
     <div className="flex items-center gap-2">
-      <span className="text-muted-foreground text-xs">Already have a GitHub App?</span>
+      <span className="text-muted-foreground text-xs">
+        {connected ? 'Want this server to use a different App?' : 'Already have a GitHub App?'}
+      </span>
       <Button
         size="sm"
         variant="outline"
-        onClick={() => onOpenChange(true)}
+        onClick={() => setOpen(true)}
         data-testid="github-app-existing-open"
       >
-        Use an existing App
+        {connected ? 'Use another App' : 'Use an existing App'}
       </Button>
     </div>
   );
 }
 
 function ExistingAppFields({
-  initialAppId,
   connectedAppId,
-  settingsUrl,
-  secretField,
   onConnected,
   onClose,
 }: {
-  initialAppId: string;
   connectedAppId?: string;
-  settingsUrl?: string | null;
-  secretField: Ref<HTMLInputElement>;
   onConnected: () => void;
   onClose: () => void;
 }) {
-  const [appId, setAppId] = useState(initialAppId);
+  const [appId, setAppId] = useState('');
   const [clientSecret, setClientSecret] = useState('');
   const [privateKey, setPrivateKey] = useState('');
   const [busy, setBusy] = useState(false);
@@ -419,22 +399,11 @@ function ExistingAppFields({
   return (
     <div className="space-y-2" data-testid="github-app-existing-form">
       <p className="text-muted-foreground text-xs">
-        On GitHub, open the App’s settings: the App ID is on its General page, and “Generate a
-        private key” under Private keys downloads a .pem file. The client secret, also there, lets
-        people connect their own account; add
-        <code className="mx-1">{`${window.location.origin}/github/callback`}</code>to the App’s
-        callback URLs for that. funny checks them with GitHub and keeps them encrypted.
-        {settingsUrl && (
-          <a
-            href={settingsUrl}
-            target="_blank"
-            rel="noreferrer"
-            className="ml-1 underline"
-            data-testid="github-app-existing-settings"
-          >
-            Open the App’s settings on GitHub
-          </a>
-        )}
+        In the App’s settings on GitHub: the App ID is under General, and Credentials has the key
+        pairs (a new one downloads a .pem file) and the client secrets. The client secret lets
+        people connect their own account; for that, also add
+        <code className="mx-1">{`${window.location.origin}/github/callback`}</code>as a Redirect URI
+        under General. funny checks the App with GitHub and keeps its credentials encrypted.
       </p>
       <Input
         className="w-56"
@@ -463,7 +432,6 @@ function ExistingAppFields({
         data-testid="github-app-existing-key-file"
       />
       <Input
-        ref={secretField}
         type="password"
         className="w-72"
         placeholder="Client secret"

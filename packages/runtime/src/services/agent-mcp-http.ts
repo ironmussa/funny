@@ -59,6 +59,8 @@ export interface AgentToolContext {
    * sandbox, read-only, factory threads): they are not listed.
    */
   issueTools?: boolean;
+  /** False for a thread the server refuses the owner's settings to: `funny_settings_get` is not listed. */
+  settingsTool?: boolean;
   /**
    * True for the thread implementing a factory run: `funny_factory_report_finding`
    * is listed. Absent (not listed) for any other thread.

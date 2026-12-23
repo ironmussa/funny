@@ -2112,6 +2112,17 @@ export const DATA_OPERATION_SAMPLES: { readonly [name: string]: DataOperationSam
       },
     ],
   },
+  'data:get_settings': {
+    kind: 'getSettings',
+    cases: [
+      {
+        body: { threadId: 't1' },
+        value: { threadId: 't1' },
+        received: { threadId: 't1' },
+        request: { type: 'data:get_settings', threadId: 't1' },
+      },
+    ],
+  },
   'data:spawn_thread': {
     kind: 'spawnThread',
     cases: [

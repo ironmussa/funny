@@ -88,6 +88,8 @@ export async function withWatchMcpServer(
       factoryTools,
       // The factory tools' rule, without the factory (openspec project-orchestrator-tools).
       issueTools: canUseFactoryTools(thread),
+      // The same threads: the owner's settings are for a thread only they write to.
+      settingsTool: canUseFactoryTools(thread),
       findingReports: canReportFindings(thread),
       // The thread's tool policy: an orchestrator gets the thread, watcher and
       // factory tools only (openspec agent-tool-policy).

@@ -915,6 +915,14 @@ pub struct SetThreadStage {
     #[prost(string, tag="3")]
     pub stage: ::prost::alloc::string::String,
 }
+/// funny_settings_get: an agent reads its owner's funny settings for the
+/// thread's project. The server takes the owner and the project from the
+/// thread's row and answers an allowlist: credentials only as configured or not.
+#[derive(Clone, PartialEq, Eq, Hash, ::prost::Message)]
+pub struct GetSettings {
+    #[prost(string, tag="1")]
+    pub thread_id: ::prost::alloc::string::String,
+}
 /// agent-secret-access: an agent asks its thread's owner for a secret through a
 /// private card in the thread. The value never travels in this request; the
 /// owner answers in the browser. `delivery` is `secret` or `file`.
@@ -1072,7 +1080,7 @@ pub struct OperationsRequest {
     pub session: ::core::option::Option<SessionContext>,
     #[prost(message, optional, tag="2")]
     pub metadata: ::core::option::Option<RequestMetadata>,
-    #[prost(oneof="operations_request::Operation", tags="10, 11, 12, 13, 14, 15, 16, 30, 31, 32, 33, 34, 35, 36, 37, 38, 39, 40, 41, 42, 43, 44, 45, 46, 47, 48, 49, 50, 51, 52, 53, 54, 55, 56, 57, 58, 59, 60, 61, 62, 63, 64, 65, 66, 67, 68, 69, 70, 71, 72, 73, 74, 75, 76, 77, 78, 79, 80, 81, 82, 83, 84, 85, 86, 87, 88, 89, 90, 91, 92, 93, 94, 95, 96, 97, 98, 99, 100, 101, 102, 103, 104, 105, 106, 107, 108, 109, 110, 111, 112, 113, 114, 115, 116, 117, 121, 122, 123")]
+    #[prost(oneof="operations_request::Operation", tags="10, 11, 12, 13, 14, 15, 16, 30, 31, 32, 33, 34, 35, 36, 37, 38, 39, 40, 41, 42, 43, 44, 45, 46, 47, 48, 49, 50, 51, 52, 53, 54, 55, 56, 57, 58, 59, 60, 61, 62, 63, 64, 65, 66, 67, 68, 69, 70, 71, 72, 73, 74, 75, 76, 77, 78, 79, 80, 81, 82, 83, 84, 85, 86, 87, 88, 89, 90, 91, 92, 93, 94, 95, 96, 97, 98, 99, 100, 101, 102, 103, 104, 105, 106, 107, 108, 109, 110, 111, 112, 113, 114, 115, 116, 117, 121, 122, 123, 124")]
     pub operation: ::core::option::Option<operations_request::Operation>,
 }
 /// Nested message and enum types in `OperationsRequest`.
@@ -1275,6 +1283,8 @@ pub mod operations_request {
         GetCodeTour(super::GetCodeTour),
         #[prost(message, tag="123")]
         SetGeneratedTitle(super::SetGeneratedTitle),
+        #[prost(message, tag="124")]
+        GetSettings(super::GetSettings),
     }
 }
 #[derive(Clone, PartialEq, ::prost::Message)]

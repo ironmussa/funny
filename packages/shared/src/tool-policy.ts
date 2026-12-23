@@ -214,6 +214,8 @@ const ORCHESTRATOR_FUNNY_TOOLS: readonly string[] = [
   'funny_watch',
   // Names only, never a value: which credentials exist, to name them in a brief.
   'funny_list_secrets',
+  // The owner's settings, credentials only as configured or not.
+  'funny_settings_get',
 ];
 // The issue tools (openspec project-orchestrator-tools): an orchestrator runs
 // no command, so this is how it opens and keeps the project's issues.

@@ -141,6 +141,7 @@ describe('funny MCP servers over HTTP', () => {
       'funny_run_command',
       'funny_search_threads',
       'funny_send_to_thread',
+      'funny_settings_get',
       'funny_spawn_thread',
       'funny_stop_command',
       'funny_thread_changes',
@@ -165,6 +166,7 @@ describe('funny MCP servers over HTTP', () => {
         /^funny_(factory|automation|issue)_/.test(tool) && tool !== 'funny_factory_report_finding',
     );
     expect(ownerTools).toEqual([]);
+    expect(tools).not.toContain('funny_settings_get');
     // Only the thread the factory started to implement a run reports findings.
     expect(tools.includes('funny_factory_report_finding')).toBe(name === 'a factory thread');
     expect(tools).toContain('funny_run_checks');

@@ -1,5 +1,6 @@
 import { z } from 'zod';
 
+import type { AgentSettings } from '../contracts/agent-settings.js';
 import type { JsonValue } from '../json.js';
 import {
   defineDataOperation,
@@ -287,6 +288,22 @@ export const THREAD_OPERATIONS = [
       >(),
     toWire: (input) => ({ threadId: input.threadId, target: input.target, stage: input.stage }),
     fromWire: (value) => ({ threadId: value.threadId, target: value.target, stage: value.stage }),
+  }),
+  // An agent reads its owner's settings for the thread's project
+  // (`funny_settings_get`). The service takes the owner and the project from the
+  // thread's row and answers an allowlist (`agentSettingsSchema`), never a
+  // credential's value. Never from a sandbox: what runs there is readable and
+  // steerable by others.
+  defineDataOperation({
+    name: 'data:get_settings',
+    kind: 'getSettings',
+    scope: 'refs',
+    sandbox: 'never',
+    persistent: false,
+    input: threadCommand,
+    output: returns<AgentToolAnswer<'data:get_settings_response', { settings: AgentSettings }>>(),
+    toWire: sendInputThreadId,
+    fromWire: readThreadId,
   }),
   // An agent starts a thread in ANOTHER project of its owner
   // (agent-spawn-thread). The service takes the owner from the thread's row,

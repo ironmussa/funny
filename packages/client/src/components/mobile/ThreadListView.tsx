@@ -1,6 +1,6 @@
 import type { Project, Thread } from '@funny/shared';
 import { ArrowLeft, Search, Settings, SquarePen } from 'lucide-react';
-import { useEffect } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 
 import { ThreadItem } from '@/components/sidebar/ThreadItem';
@@ -8,7 +8,9 @@ import { Button } from '@/components/ui/button';
 import { VirtualThreadList } from '@/components/VirtualThreadList';
 import { useGitStatusForThread } from '@/data/git-status/hooks';
 import { useProjects } from '@/data/projects/hooks';
+import { useProjectListTotals } from '@/data/threads/hooks';
 import { useThreadsForProject } from '@/lib/thread-selectors';
+import { whilePending } from '@/lib/while-pending';
 import { useThreadStore } from '@/stores/thread-store';
 
 interface Props {
@@ -18,6 +20,21 @@ interface Props {
   onNewThread: () => void;
   onSearch: () => void;
   onSettings: () => void;
+}
+
+/** The next pages of the project's list: the server answers it one page at a time. */
+function useMoreThreads(projectId: string, loadedCount: number) {
+  const total = useProjectListTotals()[projectId] ?? 0;
+  const loadMoreThreads = useThreadStore((s) => s.loadMoreThreads);
+  const [loadingMore, setLoadingMore] = useState(false);
+  // A page that failed or brought nothing new is not asked for again in a loop.
+  const askedAt = useRef(-1);
+  const loadMore = useCallback(() => {
+    if (askedAt.current === loadedCount) return;
+    askedAt.current = loadedCount;
+    void whilePending(setLoadingMore, () => loadMoreThreads(projectId));
+  }, [projectId, loadedCount, loadMoreThreads]);
+  return { hasMore: loadedCount < total, loadingMore, loadMore };
 }
 
 export function ThreadListView({
@@ -32,6 +49,8 @@ export function ThreadListView({
   const projects = useProjects();
   const loadThreadsForProject = useThreadStore((s) => s.loadThreadsForProject);
   const threads = useThreadsForProject(projectId);
+
+  const { hasMore, loadingMore, loadMore } = useMoreThreads(projectId, threads.length);
 
   const project = projects.find((p) => p.id === projectId);
 
@@ -48,6 +67,12 @@ export function ThreadListView({
       if (aRunning !== bRunning) return aRunning - bRunning;
       return new Date(b.createdAt).getTime() - new Date(a.createdAt).getTime();
     });
+
+  // An empty list has no end to scroll to, so it asks for the next page itself.
+  const isEmpty = sortedThreads.length === 0;
+  useEffect(() => {
+    if (isEmpty && hasMore && !loadingMore) loadMore();
+  }, [isEmpty, hasMore, loadingMore, loadMore]);
 
   return (
     <>
@@ -94,6 +119,9 @@ export function ThreadListView({
           search=""
           emptyMessage={t('sidebar.noThreads', 'No threads yet. Create one to start.')}
           searchEmptyMessage={t('sidebar.noThreads', 'No threads yet. Create one to start.')}
+          hasMore={hasMore}
+          loadingMore={loadingMore}
+          onEndReached={loadMore}
           onThreadClick={(thread) => onSelectThread(thread.id)}
           renderItem={(thread) => (
             <MobileThreadItem thread={thread} project={project} onSelectThread={onSelectThread} />

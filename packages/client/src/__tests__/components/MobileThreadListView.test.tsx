@@ -6,8 +6,9 @@ import { act, fireEvent, screen } from '@testing-library/react';
 import { ThreadListView } from '@/components/mobile/ThreadListView';
 import { seedGitStatus } from '@/data/git-status/testing';
 import { buildProject, withProjects } from '@/data/projects/testing';
-import { buildThread } from '@/data/threads/testing';
+import { buildThread, seedThreadIndex } from '@/data/threads/testing';
 import { useAppStore } from '@/stores/app-store';
+import { useThreadStore } from '@/stores/thread-store';
 
 import { mockT } from '../helpers/mock-i18n';
 import { renderWithProviders } from '../helpers/render';
@@ -126,4 +127,33 @@ test('shows desktop metadata on mobile and updates the git state when git status
   fireEvent.click(screen.getByTestId('thread-item-thread-1'));
   expect(onSelectThread).toHaveBeenCalledWith('thread-1');
   expect(row.querySelector('button button')).toBeNull();
+});
+
+function renderList() {
+  renderWithProviders(
+    <ThreadListView
+      projectId="project-1"
+      onSelectThread={vi.fn()}
+      onBack={vi.fn()}
+      onNewThread={vi.fn()}
+      onSearch={vi.fn()}
+      onSettings={vi.fn()}
+    />,
+  );
+}
+
+test('asks once for the next page when every loaded thread is archived', async () => {
+  const loadMoreThreads = vi.fn(async () => {});
+  useThreadStore.setState({ loadMoreThreads });
+  threads.splice(0, 1, buildThread({ id: 'thread-old', projectId: 'project-1', archived: true }));
+  seedThreadIndex({
+    threadIdsByProject: { 'project-1': ['thread-old'] },
+    threadTotalByProject: { 'project-1': 60 },
+  });
+  renderList();
+
+  // The page brings nothing new, as when the request fails.
+  await act(async () => {});
+  expect(loadMoreThreads).toHaveBeenCalledTimes(1);
+  expect(loadMoreThreads).toHaveBeenCalledWith('project-1');
 });

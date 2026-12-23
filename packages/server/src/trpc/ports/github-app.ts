@@ -37,6 +37,7 @@ import { err, ok, type Result } from 'neverthrow';
 import { z } from 'zod';
 
 import { db } from '../../db/index.js';
+import { GITHUB_APP_FORM_ORIGIN } from '../../lib/csp-origins.js';
 import { log } from '../../lib/logger.js';
 import {
   canConnectUsers,
@@ -408,8 +409,8 @@ export function createGithubAppPort(
       });
       const action =
         target === 'org'
-          ? `https://github.com/organizations/${org}/settings/apps/new?state=${state}`
-          : `https://github.com/settings/apps/new?state=${state}`;
+          ? `${GITHUB_APP_FORM_ORIGIN}/organizations/${org}/settings/apps/new?state=${state}`
+          : `${GITHUB_APP_FORM_ORIGIN}/settings/apps/new?state=${state}`;
       const manifest = buildGithubAppManifest(origin, isPublic ?? (await deps.userCount()) > 1);
       return ok({ action, manifest: JSON.stringify(manifest), state });
     },

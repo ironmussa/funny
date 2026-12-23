@@ -10,6 +10,13 @@
  * server allows exactly that origin, and nothing else.
  */
 
+/**
+ * Where the client posts the form that creates the deployment's GitHub App: GitHub
+ * takes an App's manifest only as a form post from the browser, so `form-action`
+ * must name it. Only the origin: GitHub redirects the post (to its sign-in page).
+ */
+export const GITHUB_APP_FORM_ORIGIN = 'https://github.com';
+
 /** The origin of `VITE_OTLP_ENDPOINT`, as a list for a policy directive; empty when unset or not http(s). */
 export function clientTelemetryOrigins(env: Record<string, string | undefined>): string[] {
   const endpoint = env.VITE_OTLP_ENDPOINT?.trim() ?? '';

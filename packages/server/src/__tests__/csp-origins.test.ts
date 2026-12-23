@@ -5,7 +5,7 @@
 import { describe, expect, test } from 'bun:test';
 import { readFileSync } from 'node:fs';
 
-import { clientTelemetryOrigins } from '../lib/csp-origins.js';
+import { clientTelemetryOrigins, GITHUB_APP_FORM_ORIGIN } from '../lib/csp-origins.js';
 
 describe('clientTelemetryOrigins', () => {
   test('is the origin of the endpoint, without its path, query or credentials', () => {
@@ -32,4 +32,11 @@ describe('clientTelemetryOrigins', () => {
     );
     expect(source.match(/CLIENT_TELEMETRY_ORIGINS/g)).toHaveLength(2);
   });
+});
+
+// The browser blocked the form that creates the GitHub App, and only the console said so.
+test('the server policy lets the client post the GitHub App form, and nowhere else', () => {
+  const source = readFileSync(new URL('../app.ts', import.meta.url), 'utf8');
+  expect(source).toContain('formAction: ["\'self\'", GITHUB_APP_FORM_ORIGIN]');
+  expect(GITHUB_APP_FORM_ORIGIN).toBe('https://github.com');
 });

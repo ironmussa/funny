@@ -18,7 +18,7 @@ import { logger } from 'hono/logger';
 import { secureHeaders } from 'hono/secure-headers';
 
 import { clientIp, REVERSE_LINK_CALLER_ADDRESS } from './lib/client-ip.js';
-import { clientTelemetryOrigins } from './lib/csp-origins.js';
+import { clientTelemetryOrigins, GITHUB_APP_FORM_ORIGIN } from './lib/csp-origins.js';
 import {
   MCP_OAUTH_CALLBACK_CSP,
   MCP_OAUTH_CALLBACK_SCRIPT,
@@ -139,7 +139,8 @@ export async function createServerApp(opts: ServerAppOptions): Promise<Hono<Serv
         // Only the raw-file response may be framed, and only by the app (#222).
         frameAncestors: [(c) => frameAncestorsFor(c.req.path)],
         baseUri: ["'self'"],
-        formAction: ["'self'"],
+        // The first admin's browser posts the GitHub App's manifest to GitHub.
+        formAction: ["'self'", GITHUB_APP_FORM_ORIGIN],
         // Same-origin frames only: the PDF preview iframes `/api/files/raw` (#222).
         frameSrc: FRAME_SRC,
         // The browser reports what this policy blocks to the server itself

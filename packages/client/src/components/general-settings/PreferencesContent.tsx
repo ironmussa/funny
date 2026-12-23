@@ -357,6 +357,8 @@ function ProviderKeyPanel({
               value={keyInputs[id] ?? ''}
               onChange={(e) => setKeyInputs((prev) => ({ ...prev, [id]: e.target.value }))}
               data-testid={inputTestId}
+              // Else the browser fills in the password of the user's funny account.
+              autoComplete="new-password"
               placeholder={
                 keyPresence[id] ? t('profile.tokenSaved') : t('profile.tokenPlaceholder')
               }

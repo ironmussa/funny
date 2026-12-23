@@ -30,6 +30,8 @@ export type BrowserSessionInputKind =
   | 'wheel'
   | 'keyDown'
   | 'keyUp'
+  /** Paste `text`, read from the clipboard of the user's own machine, into the page. */
+  | 'paste'
   /** Shared control: the user takes the session over from the agent. */
   | 'takeControl'
   /** Shared control: the user hands the session back to the agent. */
@@ -61,6 +63,7 @@ export interface WSBrowserSessionInputData {
   /** For key events. */
   key?: string;
   code?: string;
+  /** For key events, the text the key types; for `paste`, the pasted text. */
   text?: string;
   /** CDP modifiers bitmask (1=Alt, 2=Ctrl, 4=Meta, 8=Shift); mouse events carry it too. */
   modifiers?: number;

@@ -523,6 +523,39 @@ describeWithAgentBrowser('agent browser tools (real Chrome, agent-browser engine
     ).toMatch(/0,\s*9/);
   }, 60_000);
 
+  test('panel paste: replaces the selection, unless the page handles the paste itself', async () => {
+    unwrap(await browserNavigate(ctx, { url: `${base}/keys` }));
+    const sessionId = `thread:${ctx.threadId}`;
+    const pasteInto = async (setup: string, text: string) => {
+      unwrap(
+        await browserEvaluate(ctx, {
+          expression: `(() => { const k = document.getElementById('k'); k.focus(); ${setup} })()`,
+        }),
+      );
+      await browserSessionManager.dispatchInput(ctx.userId, sessionId, {
+        sessionId,
+        kind: 'paste',
+        text,
+      });
+      await browserSessionManager.dispatchInput(ctx.userId, sessionId, {
+        sessionId,
+        kind: 'releaseControl',
+      });
+      return allText(
+        unwrap(await browserEvaluate(ctx, { expression: "document.getElementById('k').value" })),
+      );
+    };
+    expect(await pasteInto('k.setSelectionRange(6, 11);', `"ñandú" 'x'`)).toContain(
+      JSON.stringify(`hello "ñandú" 'x'`),
+    );
+    expect(
+      await pasteInto(
+        "k.onpaste = (e) => { e.preventDefault(); k.value = 'page:' + e.clipboardData.getData('text/plain'); };",
+        '123456',
+      ),
+    ).toContain('"page:123456"');
+  }, 60_000);
+
   test('upload only accepts files inside the thread directory', async () => {
     const cwd = mkdtempSync(join(tmpdir(), 'funny-upload-'));
     writeFileSync(join(cwd, 'report.txt'), 'hello');

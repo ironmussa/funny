@@ -377,6 +377,12 @@ export class ChromeSession extends EventEmitter {
     }).catch(() => {});
   }
 
+  /** Insert `text` at the page's caret, replacing the selection, as an IME would. */
+  async insertText(text: string): Promise<void> {
+    if (!this.client) return;
+    await this.client.Input.insertText({ text }).catch(() => {});
+  }
+
   async dispatchScroll(x: number, y: number, deltaX: number, deltaY: number): Promise<void> {
     await this.dispatchMouseEvent({
       type: 'mouseWheel',

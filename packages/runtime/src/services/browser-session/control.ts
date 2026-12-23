@@ -26,6 +26,7 @@ const INPUT_CONTROL_EVENTS: Partial<Record<WSBrowserSessionInputData['kind'], Co
   takeControl: 'user-drove',
   mouseDown: 'user-drove',
   keyDown: 'user-drove',
+  paste: 'user-drove',
   wheel: 'user-drove',
   releaseControl: 'hand-back',
 };

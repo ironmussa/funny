@@ -2,6 +2,7 @@ import { useEffect, useRef } from 'react';
 
 import { EmptyState } from '@/components/ui/empty-state';
 import { LoadingState } from '@/components/ui/loading-state';
+import { toast } from '@/components/ui/toast';
 import { browserSessionClient } from '@/lib/browser-session-client';
 import { cn } from '@/lib/utils';
 import { useBrowserPanelStore } from '@/stores/browser-panel-store';
@@ -21,6 +22,15 @@ const buildModifiers = (event: React.KeyboardEvent | React.MouseEvent): number =
   (event.ctrlKey ? 2 : 0) |
   (event.metaKey ? 4 : 0) |
   (event.shiftKey ? 8 : 0);
+
+/** Longest text one paste sends: it must fit in one realtime message (2 MiB). */
+const MAX_PASTE_CHARS = 500_000;
+
+/** Ctrl+V / Cmd+V (with or without Shift) or Shift+Insert. By `keyCode`, which follows the layout. */
+const isPasteShortcut = (e: React.KeyboardEvent): boolean =>
+  e.keyCode === 86
+    ? (e.ctrlKey || e.metaKey) && !e.altKey
+    : e.keyCode === 45 && e.shiftKey && !e.ctrlKey;
 
 export function BrowserViewport() {
   const sessionId = useBrowserPanelStore((s) => s.sessionId);
@@ -142,6 +152,7 @@ function ActiveBrowserViewport() {
         onWheel={inputHandlers.onBrowseWheel}
         onKeyDown={inputHandlers.onBrowseKeyDown}
         onKeyUp={inputHandlers.onBrowseKeyUp}
+        onPaste={inputHandlers.onBrowsePaste}
         onContextMenu={inputHandlers.onBrowseContextMenu}
         onDragStart={(e) => e.preventDefault()}
       >
@@ -314,6 +325,12 @@ function useBrowserInputHandlers(
   // automatically so typing-after-clicking works as users expect.
   const onBrowseKeyDown = (e: React.KeyboardEvent<HTMLDivElement>) => {
     if (!canForwardInput || !userControls) return;
+    if (isPasteShortcut(e)) {
+      // Left to this browser, which then fires `paste` with the user's own
+      // clipboard; the remote page's Ctrl+V would read the runner's.
+      e.stopPropagation();
+      return;
+    }
     e.preventDefault(); // don't let the browser handle (e.g. Tab navigation in funny)
     // Keys typed into the remote page are the page's: funny's own shortcuts
     // (`?`, Ctrl+P, Alt+←…) listen on `window` and must not see them.
@@ -334,6 +351,7 @@ function useBrowserInputHandlers(
     if (!canForwardInput || !userControls) return;
     e.preventDefault();
     e.stopPropagation();
+    if (isPasteShortcut(e)) return; // its key down was not sent either
     browserSessionClient.input(sessionId!, {
       kind: 'keyUp',
       key: e.key,
@@ -342,6 +360,19 @@ function useBrowserInputHandlers(
       keyCode: e.keyCode,
       location: e.location,
     });
+  };
+
+  const onBrowsePaste = (e: React.ClipboardEvent<HTMLDivElement>) => {
+    if (!canForwardInput || !userControls) return;
+    e.preventDefault();
+    e.stopPropagation();
+    const text = e.clipboardData.getData('text/plain');
+    if (!text) return;
+    if (text.length > MAX_PASTE_CHARS) {
+      toast.error('The text is too long to paste into the browser.');
+      return;
+    }
+    browserSessionClient.input(sessionId!, { kind: 'paste', text });
   };
 
   // mouseDown also focuses the overlay so the keyboard listeners attach.
@@ -359,6 +390,7 @@ function useBrowserInputHandlers(
     onBrowseWheel,
     onBrowseKeyDown,
     onBrowseKeyUp,
+    onBrowsePaste,
     onBrowseContextMenu,
   };
 }

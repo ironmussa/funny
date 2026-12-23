@@ -1,4 +1,4 @@
-/** Panel input events (mouse, wheel, keys, viewport) → CDP on the session's tab. */
+/** Panel input events (mouse, wheel, keys, paste, viewport) → CDP on the session's tab. */
 
 import type { ChromeSession } from '@funny/core/chrome';
 import type { WSBrowserSessionInputData } from '@funny/shared';
@@ -71,6 +71,41 @@ function key(type: 'keyDown' | 'keyUp'): PanelInputHandler {
   return (cs, input) => cs.dispatchKeyEvent(panelKeyEvent(type, input));
 }
 
+/**
+ * Fires a `paste` event carrying `text` on the focused element, as a real paste
+ * does, and answers whether the page handled it itself (rich editors, code
+ * fields split in boxes). Looks inside open shadow roots and same-origin frames.
+ */
+function pasteEventExpression(text: string): string {
+  return `(() => {
+    try {
+      let el = document.activeElement ?? document.body;
+      for (;;) {
+        let inner = el.shadowRoot?.activeElement;
+        try { inner ??= el.contentDocument?.activeElement; } catch {}
+        if (!inner) break;
+        el = inner;
+      }
+      const view = el.ownerDocument.defaultView;
+      const clipboardData = new view.DataTransfer();
+      clipboardData.setData('text/plain', ${JSON.stringify(text)});
+      return !el.dispatchEvent(new view.ClipboardEvent('paste', {
+        clipboardData, bubbles: true, cancelable: true, composed: true,
+      }));
+    } catch { return false; }
+  })()`;
+}
+
+/**
+ * The text comes from the user's machine: the runner's own clipboard is never
+ * read or written, since other sessions and programs there share it.
+ */
+const paste: PanelInputHandler = async (cs, input) => {
+  if (!input.text) return;
+  const handledByPage = await cs.execute(pasteEventExpression(input.text));
+  if (handledByPage !== true) await cs.insertText(input.text);
+};
+
 /** Panel input event → CDP dispatch on the session's tab. */
 type PointerOrKeyKind = Exclude<
   WSBrowserSessionInputData['kind'],
@@ -100,4 +135,5 @@ export const PANEL_INPUT: Record<PointerOrKeyKind, PanelInputHandler> = {
     cs.dispatchScroll(input.x ?? 0, input.y ?? 0, input.deltaX ?? 0, input.deltaY ?? 0),
   keyDown: key('keyDown'),
   keyUp: key('keyUp'),
+  paste,
 };

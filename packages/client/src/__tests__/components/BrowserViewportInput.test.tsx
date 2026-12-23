@@ -61,6 +61,26 @@ describe('BrowserViewport input', () => {
     );
   });
 
+  test('Ctrl+V sends the text of the local clipboard, not the keystroke', () => {
+    render(<BrowserViewport />);
+    const overlay = screen.getByTestId('browser-panel-overlay');
+    const ctrlV = { key: 'v', code: 'KeyV', keyCode: 86, ctrlKey: true };
+    // Not prevented: otherwise this browser never fires `paste`.
+    expect(fireEvent.keyDown(overlay, ctrlV)).toBe(true);
+    fireEvent.paste(overlay, { clipboardData: { getData: () => 'línea 1\nlínea 2' } });
+    fireEvent.keyUp(overlay, ctrlV);
+    expect(input.mock.calls).toEqual([['s1', { kind: 'paste', text: 'línea 1\nlínea 2' }]]);
+  });
+
+  test('nothing is pasted while the agent drives the page', () => {
+    useBrowserPanelStore.setState({ sessionThreadId: 't1', controller: 'agent' });
+    render(<BrowserViewport />);
+    fireEvent.paste(screen.getByTestId('browser-panel-overlay'), {
+      clipboardData: { getData: () => 'secret' },
+    });
+    expect(input).not.toHaveBeenCalled();
+  });
+
   test("keys typed into the remote page do not trigger funny's window shortcuts", () => {
     const shortcut = vi.fn();
     window.addEventListener('keydown', shortcut);

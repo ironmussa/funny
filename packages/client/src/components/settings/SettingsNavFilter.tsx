@@ -14,21 +14,14 @@ import {
 } from '@/components/ui/sidebar';
 import { useSettingsFilterStore } from '@/stores/settings-filter-store';
 
-import {
-  countSettingsResults,
-  filterSettings,
-  normalizeSettingsQuery,
-  type FilterPageResult,
-} from './settings-filter';
 import type { SettingId, SettingsScope } from './settings-index';
-import { useSettingsTranslators, type SettingsNavPage } from './use-settings-filter';
-
-export interface OtherSettingsSurface {
-  scope: SettingsScope;
-  pages: readonly SettingsNavPage[];
-  /** Opens a page of the other surface. */
-  openPage: (pageId: string) => void;
-}
+import {
+  useSettingsSearch,
+  useSettingsTranslators,
+  type OtherSettingsSurface,
+  type SettingsNavPage,
+  type SettingsSearchResult,
+} from './use-settings-filter';
 
 interface Props {
   scope: SettingsScope;
@@ -44,7 +37,7 @@ interface Props {
 
 type FlatResult = { pageId: string; elementId: SettingId | null };
 
-function flatten(results: readonly FilterPageResult<SettingsNavPage>[]): FlatResult[] {
+function flatten(results: readonly SettingsSearchResult[]): FlatResult[] {
   return results.flatMap((r) => [
     { pageId: r.page.id, elementId: null },
     ...r.elements.map((e) => ({ pageId: r.page.id, elementId: e.id })),
@@ -86,7 +79,7 @@ function FilterResults({
   openResult,
   testIdPrefix,
 }: {
-  results: readonly FilterPageResult<SettingsNavPage>[];
+  results: readonly SettingsSearchResult[];
   cursor: FlatResult | undefined;
   openResult: (result: FlatResult) => void;
   testIdPrefix: string;
@@ -139,7 +132,7 @@ function FilterResults({
 }
 
 /** "N results in Preferences →": opens the other surface on its first match. */
-function CrossSurfaceHint({
+export function CrossSurfaceHint({
   scope,
   count,
   onOpen,
@@ -178,7 +171,7 @@ function FilterList({
   ...pageList
 }: Pick<Props, 'pages' | 'activePageId' | 'openPage' | 'testIdPrefix'> & {
   filtering: boolean;
-  results: readonly FilterPageResult<SettingsNavPage>[];
+  results: readonly SettingsSearchResult[];
   cursor: FlatResult | undefined;
   openResult: (result: FlatResult) => void;
 }) {
@@ -223,24 +216,15 @@ export function SettingsNavFilter({
   other,
 }: Props) {
   const { t } = useTranslation();
-  const tr = useSettingsTranslators();
   const query = useSettingsFilterStore((s) => s.query);
   const setQuery = useSettingsFilterStore((s) => s.setQuery);
   const setFocusId = useSettingsFilterStore((s) => s.setFocusId);
-  const normalized = normalizeSettingsQuery(query);
-
-  const results = useMemo(
-    () => filterSettings({ scope, pages, query: normalized, ...tr }),
-    [scope, pages, normalized, tr],
-  );
-  const otherResults = useMemo(
-    () =>
-      other && normalized
-        ? filterSettings({ scope: other.scope, pages: other.pages, query: normalized, ...tr })
-        : [],
-    [other, normalized, tr],
-  );
-  const otherCount = countSettingsResults(otherResults);
+  const { normalized, results, otherCount, openOther } = useSettingsSearch({
+    scope,
+    pages,
+    query,
+    other,
+  });
   const flat = useMemo(() => flatten(results), [results]);
 
   // The keyboard cursor belongs to one query; a new query starts at the top.
@@ -250,13 +234,6 @@ export function SettingsNavFilter({
   const openResult = (result: FlatResult) => {
     setFocusId(result.elementId);
     openPage(result.pageId);
-  };
-
-  const openOther = () => {
-    const first = otherResults[0];
-    if (!other || !first) return;
-    setFocusId(first.elements[0]?.id ?? null);
-    other.openPage(first.page.id);
   };
 
   const clearQuery = () => {

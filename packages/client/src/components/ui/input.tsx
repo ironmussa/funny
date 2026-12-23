@@ -41,6 +41,8 @@ const inputVariants = cva(
         'icon-sm': 'pl-7',
         // A trailing button over the field (show password).
         'icon-end': 'pr-10',
+        // A leading icon and a trailing button (a search with a clear button).
+        'icon-both': 'pl-8 pr-10',
       },
       // Inline field drawn inside another control (a picker's search row).
       variant: {

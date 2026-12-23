@@ -10,15 +10,28 @@ import { useSettingsFilterStore } from '@/stores/settings-filter-store';
 import { buildSettingsItems, settingsLabelKeys } from './items';
 import { buildPreferencesItems, preferencesItemLabel } from './preferences-items';
 import {
+  countSettingsResults,
+  filterSettings,
   matchSettingEntry,
   normalizeSettingsQuery,
   type FilterPage,
+  type FilterPageResult,
   type Translate,
 } from './settings-filter';
-import { getSettingEntry, type SettingId } from './settings-index';
+import { getSettingEntry, type SettingId, type SettingsScope } from './settings-index';
 
 export interface SettingsNavPage extends FilterPage {
   icon: LucideIcon | ComponentType<{ className?: string }>;
+}
+
+export type SettingsSearchResult = FilterPageResult<SettingsNavPage>;
+
+/** The other settings surface (Preferences or a project's), for the cross-surface hint. */
+export interface OtherSettingsSurface {
+  scope: SettingsScope;
+  pages: readonly SettingsNavPage[];
+  /** Opens a page of the other surface. */
+  openPage: (pageId: string) => void;
 }
 
 /** `t` in the active language and in English, as the matcher expects them. */
@@ -40,6 +53,50 @@ export function useSettingsTranslators(): { t: Translate; tEn: Translate } {
       },
     };
   }, [t, i18n]);
+}
+
+/**
+ * What a query finds in a settings surface: its matching pages and settings,
+ * and how much the other surface has. Shared by the desktop sidebar and the
+ * mobile list.
+ */
+export function useSettingsSearch({
+  scope,
+  pages,
+  query,
+  other,
+}: {
+  scope: SettingsScope;
+  /** Pages this user can open, in order (already gated). */
+  pages: readonly SettingsNavPage[];
+  query: string;
+  other: OtherSettingsSurface | null;
+}) {
+  const tr = useSettingsTranslators();
+  const setFocusId = useSettingsFilterStore((s) => s.setFocusId);
+  const normalized = normalizeSettingsQuery(query);
+
+  const results = useMemo(
+    () => filterSettings({ scope, pages, query: normalized, ...tr }),
+    [scope, pages, normalized, tr],
+  );
+  const otherResults = useMemo(
+    () =>
+      other && normalized
+        ? filterSettings({ scope: other.scope, pages: other.pages, query: normalized, ...tr })
+        : [],
+    [other, normalized, tr],
+  );
+
+  /** Opens the other surface on its first match. */
+  const openOther = () => {
+    const first = otherResults[0];
+    if (!other || !first) return;
+    setFocusId(first.elements[0]?.id ?? null);
+    other.openPage(first.page.id);
+  };
+
+  return { normalized, results, otherCount: countSettingsResults(otherResults), openOther };
 }
 
 /** The Preferences pages this user can open, with labels in both languages. */
@@ -65,11 +122,13 @@ interface ProjectSettingsNavPages {
 }
 
 /**
- * The project settings pages this user can open for the selected project.
+ * The project settings pages this user can open for a project: the selected one
+ * unless `projectId` names it.
  * The role rules are the ones `buildSettingsItems` applies.
  */
-export function useProjectSettingsNavPages(): ProjectSettingsNavPages {
-  const selectedProjectId = useProjectStore((s) => s.selectedProjectId);
+export function useProjectSettingsNavPages(projectId?: string): ProjectSettingsNavPages {
+  const storeProjectId = useProjectStore((s) => s.selectedProjectId);
+  const selectedProjectId = projectId ?? storeProjectId;
   const selectedProject = useProjectById(selectedProjectId);
   const authUserId = useAuthStore((s) => s.user?.id);
   const { t: tr, tEn } = useSettingsTranslators();

@@ -1,18 +1,24 @@
-import { useEffect } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { useLocation, useNavigate } from 'react-router-dom';
 
 import {
-  buildSettingsItems,
   sandboxSettingsItem,
   settingsLabelKeys,
   type SettingsItemId,
 } from '@/components/settings/items';
 import { SettingsPageContent } from '@/components/settings/SettingsPageContent';
+import {
+  usePreferencesNavPages,
+  useProjectSettingsNavPages,
+  useSettingFocusScroll,
+  useSettingsTranslators,
+  type OtherSettingsSurface,
+  type SettingsNavPage,
+} from '@/components/settings/use-settings-filter';
 import { ScrollArea } from '@/components/ui/scroll-area';
 import { useCanSteerProject, useProjects } from '@/data/projects/hooks';
 import { parseRoute } from '@/hooks/route-parser';
-import { useAuthStore } from '@/stores/auth-store';
 import { useProjectStore } from '@/stores/project-store';
 
 import { MobileSettingsHeader, MobileSettingsList } from './MobileSettingsScreens';
@@ -20,6 +26,22 @@ import { MobileSettingsHeader, MobileSettingsList } from './MobileSettingsScreen
 interface Props {
   projectId: string;
   onBack: () => void;
+}
+
+/** The project's pages as desktop lists them, plus the sandbox's own page after General. */
+function useMobileProjectPages(projectId: string): SettingsNavPage[] {
+  const { pages: projectPages } = useProjectSettingsNavPages(projectId);
+  const { t: tr, tEn } = useSettingsTranslators();
+  const canSteer = useCanSteerProject(projectId);
+  return useMemo(() => {
+    // Each member has their own sandbox; a viewer starts no threads, so has none.
+    if (!canSteer) return projectPages;
+    const { id, icon, label } = sandboxSettingsItem;
+    const key = settingsLabelKeys[id];
+    const sandboxPage = { id, icon, label: tr(key, label), labelEn: tEn(key, label) };
+    const afterGeneral = projectPages.findIndex((item) => item.id === 'general') + 1;
+    return projectPages.toSpliced(afterGeneral, 0, sandboxPage);
+  }, [projectPages, canSteer, tr, tEn]);
 }
 
 /**
@@ -36,7 +58,6 @@ export function ProjectSettingsView({ projectId, onBack }: Props) {
   const { t } = useTranslation();
   const projects = useProjects();
   const project = projects.find((p) => p.id === projectId);
-  const authUser = useAuthStore((s) => s.user);
   const location = useLocation();
   const navigate = useNavigate();
   const parsed = parseRoute(location.pathname);
@@ -44,8 +65,8 @@ export function ProjectSettingsView({ projectId, onBack }: Props) {
   // SAFETY: every key of settingsLabelKeys is a SettingsItemId, so a candidate that is one of its own keys is a SettingsItemId.
   const page =
     candidate && Object.hasOwn(settingsLabelKeys, candidate) ? (candidate as SettingsItemId) : null;
-  const setPage = (next: SettingsItemId | null) => {
-    const prefix = parsed.orgSlug ? `/${parsed.orgSlug}` : '';
+  const prefix = parsed.orgSlug ? `/${parsed.orgSlug}` : '';
+  const setPage = (next: string | null) => {
     const base = `${prefix}/projects/${projectId}`;
     navigate(next ? `${base}/settings/${next}` : `${base}?view=settings`);
   };
@@ -54,20 +75,14 @@ export function ProjectSettingsView({ projectId, onBack }: Props) {
     useProjectStore.setState({ selectedProjectId: projectId });
   }, [projectId]);
 
-  // Same gating as the desktop sidebar: shared, server-owned tabs (project
-  // defaults + startup commands) are admin-only; collaborators keep the rest.
-  const isProjectAdmin =
-    project?.role === 'owner' || project?.role === 'admin' || project?.userId === authUser?.id;
-
-  const canSteer = useCanSteerProject(projectId);
-  const pages = buildSettingsItems({
-    selectedProjectId: projectId,
-    isProjectAdmin,
-    isProjectOwner: !!project && project.userId === authUser?.id,
-  });
-  // Each member has their own sandbox; a viewer starts no threads, so has none.
-  const afterGeneral = pages.findIndex((item) => item.id === 'general') + 1;
-  const items = canSteer ? pages.toSpliced(afterGeneral, 0, sandboxSettingsItem) : pages;
+  const pages = useMobileProjectPages(projectId);
+  const [query, setQuery] = useState('');
+  useSettingFocusScroll();
+  const preferences: OtherSettingsSurface = {
+    scope: 'preferences',
+    pages: usePreferencesNavPages(),
+    openPage: (id) => navigate(`${prefix}/preferences/${id}`),
+  };
 
   const settingsLabel = t('settings.title', 'Settings');
 
@@ -102,8 +117,12 @@ export function ProjectSettingsView({ projectId, onBack }: Props) {
         testId="mobile-project-settings"
       />
       <MobileSettingsList
-        items={items.map((item) => ({ ...item, label: t(settingsLabelKeys[item.id]) }))}
-        onOpen={setPage}
+        scope="project"
+        pages={pages}
+        openPage={setPage}
+        other={preferences}
+        query={query}
+        onQueryChange={setQuery}
         testId="mobile-settings-nav"
       />
     </>

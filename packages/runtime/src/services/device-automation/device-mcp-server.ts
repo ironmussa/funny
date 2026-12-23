@@ -38,6 +38,7 @@ import {
   type DeviceToolContent,
   type DeviceToolContext,
 } from './device-tools.js';
+import { isAndroidSandbox } from './sandbox-android.js';
 
 const DEVICE_MCP_SERVER_NAME = 'funny_device';
 
@@ -50,6 +51,19 @@ const DEVICE_INSTRUCTIONS =
   '(tap by ref or x/y, swipe, type, key) → verify with device_snapshot, device_screenshot, or ' +
   'device_logs (adb logcat). Always stop emulators you started when finished unless the user ' +
   'wants to keep them open.';
+
+const SANDBOX_DEVICE_INSTRUCTIONS =
+  'These tools operate the Android that runs in this sandbox via adb. It is always on and is ' +
+  'chosen for you: do not pass a serial, and the first call may wait while it boots. Flow: ' +
+  'install/launch your app with device_act (install_apk / launch_app) → inspect native UI via ' +
+  'device_snapshot (returns @eN refs with coordinates) or take device_screenshot for ' +
+  'visual/game/WebGL screens → act with device_act (tap by ref or x/y, swipe, type, key) → ' +
+  'verify with device_snapshot, device_screenshot, or device_logs (adb logcat). It runs x86_64 ' +
+  'apps only (an APK with ARM-only native libraries does not install) and has no Google Play ' +
+  'services and no GPU.';
+
+/** The sandbox has one Android, always on: stopping it would leave the agent without it. */
+const EMULATOR_LIFECYCLE_TOOLS = new Set(['device_start', 'device_stop']);
 
 async function respond(
   outcome: ResultAsync<DeviceToolContent[], DeviceToolError>,
@@ -138,6 +152,11 @@ function deviceToolDefinitions(ctx: DeviceToolContext): AgentToolDefinition[] {
 /** The `funny_device` server as served to agents (`agent-mcp-http.ts`). */
 export const DEVICE_MCP_SERVER: AgentMcpServerSpec = {
   name: DEVICE_MCP_SERVER_NAME,
-  instructions: () => DEVICE_INSTRUCTIONS,
-  tools: deviceToolDefinitions,
+  instructions: () => (isAndroidSandbox() ? SANDBOX_DEVICE_INSTRUCTIONS : DEVICE_INSTRUCTIONS),
+  tools: (ctx) => {
+    const tools = deviceToolDefinitions(ctx);
+    return isAndroidSandbox()
+      ? tools.filter((tool) => !EMULATOR_LIFECYCLE_TOOLS.has(tool.name))
+      : tools;
+  },
 };

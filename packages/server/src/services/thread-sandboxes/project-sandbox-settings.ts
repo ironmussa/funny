@@ -5,7 +5,8 @@
  * @domain layer: application
  *
  * Each user's sandbox for a project (change project-sandboxes): which of their
- * own provider connections new threads use, at what size, and whether the
+ * own provider connections new threads use, which variant (openspec
+ * sandbox-variants), at what size, and whether the
  * composer starts with the sandbox on. Every read and write is scoped to the
  * calling user and to a project they own; the connection is checked against
  * its owner and the size against the provider's declared sizes.
@@ -15,8 +16,9 @@
  * the connection without the other.
  */
 
-import { resolveSandboxSize } from '@funny/sandbox';
+import { resolveSandboxSize, variantSupport } from '@funny/sandbox';
 import { errorMessage } from '@funny/shared/errors';
+import { sandboxVariantOf, type SandboxVariant } from '@funny/shared/sandbox-variant';
 import { and, eq, sql, type SQL } from 'drizzle-orm';
 import { errAsync, okAsync, ResultAsync } from 'neverthrow';
 
@@ -32,6 +34,7 @@ export interface ProjectSandboxView {
   projectId: string;
   connectionId: string;
   sizeId: string;
+  variant: SandboxVariant;
   mode: ThreadRuntimeMode;
   /** The user's issue factory runs its threads in this sandbox (else in worktrees). */
   factorySandbox: boolean;
@@ -44,6 +47,7 @@ export type ProjectSandboxError =
   /** The caller can see the project but their role does not allow this. */
   | { kind: 'forbidden'; message: string }
   | { kind: 'invalid-size'; message: string }
+  | { kind: 'invalid-variant'; message: string }
   /** The connection exists but cannot be used (undecryptable, bad config). */
   | { kind: 'connection'; message: string }
   | { kind: 'storage'; message: string };
@@ -52,7 +56,10 @@ export interface SaveProjectSandboxInput {
   mode: ThreadRuntimeMode;
   /** Required when mode is 'sandbox'; ignored (but preserved) for local/worktree. */
   connectionId?: string;
+  /** Absent: the stored one, or the provider's default for a new connection. */
   sizeId?: string;
+  /** Absent: the stored one, or `base` for a new connection. */
+  variant?: SandboxVariant;
   /**
    * Run the factory in the sandbox. Turning it on needs a connection (the
    * given one or the stored one); absent keeps the stored choice.
@@ -71,6 +78,7 @@ const toView = (row: Row): ProjectSandboxView => ({
   projectId: row.projectId,
   connectionId: row.connectionId,
   sizeId: row.sizeId,
+  variant: sandboxVariantOf(row.variant),
   // SAFETY: project_sandbox_settings.mode is written only in this module, from ThreadRuntimeMode values.
   mode: row.mode as ThreadRuntimeMode,
   factorySandbox: row.factorySandbox === 1,
@@ -114,6 +122,7 @@ export async function detachSandboxConnection(
     .set({
       connectionId: '',
       sizeId: '',
+      variant: 'base',
       mode: sql`CASE WHEN ${projectSandboxSettings.mode} = 'sandbox' THEN 'local' ELSE ${projectSandboxSettings.mode} END`,
       factorySandbox: 0,
       updatedAt: new Date().toISOString(),
@@ -121,14 +130,28 @@ export async function detachSandboxConnection(
     .where(where);
 }
 
+/** Sandbox threads name their connection; the factory may use the stored one. */
+const chosenConnection = (input: SaveProjectSandboxInput, existing: ProjectSandboxView | null) =>
+  input.mode === 'sandbox' ? input.connectionId : (input.connectionId ?? existing?.connectionId);
+
+/** The size and variant a save asks for, `stored` being the same connection's row. */
+const chosenMachine = (input: SaveProjectSandboxInput, stored: ProjectSandboxView | null) => ({
+  sizeId: input.sizeId ?? (stored?.sizeId || undefined),
+  variant: input.variant ?? stored?.variant ?? 'base',
+  // A machine choice is checked when it is made, also while threads run
+  // locally: the composer can still turn the sandbox on.
+  choosesMachine: !!input.connectionId && (!stored || input.variant !== undefined),
+});
+
 export function createProjectSandboxSettingsService(
   connections: Pick<InfraConnectionService, 'providerFor'>,
 ) {
-  /** The size to store: the requested one if the connection's provider offers it. */
+  /** The size to store: the requested one if the connection's provider offers it for the variant. */
   const resolveSize = (
     userId: string,
     connectionId: string,
     requested: string | undefined,
+    variant: SandboxVariant,
   ): ResultAsync<string, ProjectSandboxError> =>
     connections
       .providerFor(userId, connectionId)
@@ -141,12 +164,19 @@ export function createProjectSandboxSettingsService(
             : { kind: 'connection', message: error.message },
       )
       .andThen(({ provider }) => {
-        const size = resolveSandboxSize(provider.capabilities(), requested);
+        const caps = provider.capabilities();
+        if (!variantSupport(caps, variant)) {
+          return errAsync<string, ProjectSandboxError>({
+            kind: 'invalid-variant',
+            message: `${provider.id} has no ${variant} sandboxes`,
+          });
+        }
+        const size = resolveSandboxSize(caps, requested, variant);
         return size
           ? okAsync<string, ProjectSandboxError>(size.id)
           : errAsync<string, ProjectSandboxError>({
               kind: 'invalid-size',
-              message: `${provider.id} has no size ${requested}`,
+              message: `${provider.id} has no size ${requested} for ${variant} sandboxes`,
             });
       });
 
@@ -171,15 +201,17 @@ export function createProjectSandboxSettingsService(
       input: SaveProjectSandboxInput,
     ): ResultAsync<ProjectSandboxView, ProjectSandboxError> {
       const persist = (
-        connectionId: string,
-        sizeId: string,
+        connectionId: string | undefined,
+        sizeId: string | undefined,
+        variant: SandboxVariant,
         factorySandbox: boolean,
       ): ResultAsync<ProjectSandboxView, ProjectSandboxError> => {
         const row: Row = {
           projectId,
           userId,
-          connectionId,
-          sizeId,
+          connectionId: connectionId ?? '',
+          sizeId: sizeId ?? '',
+          variant,
           mode: input.mode,
           factorySandbox: factorySandbox ? 1 : 0,
           updatedAt: new Date().toISOString(),
@@ -201,13 +233,13 @@ export function createProjectSandboxSettingsService(
         .andThen(() => find(userId, projectId))
         .andThen((existing) => {
           const factorySandbox = input.factorySandbox ?? existing?.factorySandbox ?? false;
-          // sandbox threads name their connection; the factory may use the stored one.
-          const connectionId =
-            input.mode === 'sandbox'
-              ? input.connectionId
-              : (input.connectionId ?? existing?.connectionId);
-          const sizeId = input.sizeId ?? existing?.sizeId;
-          if (input.mode === 'sandbox' || factorySandbox) {
+          const connectionId = chosenConnection(input, existing);
+          const { sizeId, variant, choosesMachine } = chosenMachine(
+            input,
+            // The stored size and variant belong to the stored connection's provider.
+            existing?.connectionId === connectionId ? existing : null,
+          );
+          if (input.mode === 'sandbox' || factorySandbox || choosesMachine) {
             // The connection must be the caller's and the size must exist.
             if (!connectionId) {
               return errAsync<ProjectSandboxView, ProjectSandboxError>({
@@ -215,13 +247,13 @@ export function createProjectSandboxSettingsService(
                 message: 'A sandbox connection is required',
               });
             }
-            return resolveSize(userId, connectionId, sizeId).andThen((size) =>
-              persist(connectionId, size, factorySandbox),
+            return resolveSize(userId, connectionId, sizeId, variant).andThen((size) =>
+              persist(connectionId, size, variant, factorySandbox),
             );
           }
           // Nothing runs in the sandbox: no connection validation; keep the
           // last connection/size (or a sentinel) so the NOT NULL columns stay filled.
-          return persist(connectionId ?? '', sizeId ?? '', false);
+          return persist(connectionId, sizeId, variant, false);
         });
     },
 

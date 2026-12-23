@@ -1,6 +1,6 @@
 import { describe, expect, test } from 'bun:test';
 
-import type { SandboxError } from '../contract.js';
+import { resolveSandboxSize, type SandboxError } from '../contract.js';
 import {
   createInstaboxProvider,
   instaboxTemplateName,
@@ -247,10 +247,60 @@ describe('instabox adapter specifics', () => {
     ).toBe(false);
   });
 
-  test('templates are listed by name prefix and deleted by id', async () => {
+  test('an android machine comes from the android template, or from a snapshot alone', async () => {
+    const provider = providerWith('ibk_test_key');
+    const create = async (key: string, template?: { providerId: string; ref: string }) => {
+      expectOk(
+        await provider.create({
+          ownerKey: 't1',
+          sizeId: 'default',
+          variant: 'android',
+          template,
+          env: {},
+          idempotencyKey: key,
+        }),
+      );
+      return provider.api.requests
+        .filter((r) => r.method === 'POST' && r.path === '/v1/machines')
+        .at(-1)?.body;
+    };
+    expect(await create('k1')).toMatchObject({ templateId: 'android' });
+    // InstaBox refuses a body with both.
+    const fromSnapshot = await create('k2', {
+      providerId: 'instabox',
+      ref: KNOWN_TEMPLATE_SNAPSHOT_ID,
+    });
+    expect(fromSnapshot).toMatchObject({ snapshotId: KNOWN_TEMPLATE_SNAPSHOT_ID });
+    expect(fromSnapshot?.templateId).toBeUndefined();
+  });
+
+  test('the android runner template is built on android and kept beside the base one', async () => {
+    const provider = providerWith('ibk_test_key');
+    const build = { serverVersion: 'v2', installScript: '', scriptEnv: {} };
+    const base = expectOk(await provider.buildTemplate!(build));
+    const android = expectOk(await provider.buildTemplate!({ ...build, variant: 'android' }));
+    expect(provider.api.snapshots.get(android.ref)?.name).toBe('funny-runner-android-v2');
+    const machines = provider.api.requests.filter(
+      (r) => r.method === 'POST' && r.path === '/v1/machines',
+    );
+    expect(machines.map((r) => r.body?.templateId)).toEqual([undefined, 'android']);
+    expect(expectOk(await provider.resolveTemplate('v2')).ref).toBe(base.ref);
+    expect(expectOk(await provider.resolveTemplate('v2', 'android')).ref).toBe(android.ref);
+    const stale = expectOk(await provider.listStaleTemplates!('v2')).map((t) => t.ref);
+    expect(stale).toEqual([KNOWN_TEMPLATE_SNAPSHOT_ID]);
+  });
+
+  test('android runs on the default size or larger only', () => {
+    const caps = providerWith('ibk_test_key').capabilities();
+    expect(resolveSandboxSize(caps, undefined, 'android')?.id).toBe('default');
+    expect(resolveSandboxSize(caps, 'small', 'android')).toBeUndefined();
+    expect(resolveSandboxSize(caps, 'small')?.id).toBe('small');
+  });
+
+  test('stale templates are listed by name prefix and deleted by id', async () => {
     const provider = providerWith('ibk_test_key');
     provider.api.snapshots.set('sn_other', { id: 'sn_other', name: 'unrelated', status: 'ready' });
-    const listed = expectOk(await provider.listTemplates!());
+    const listed = expectOk(await provider.listStaleTemplates!('v-next'));
     expect(listed.map((t) => t.ref)).toEqual([KNOWN_TEMPLATE_SNAPSHOT_ID]);
     expectOk(await provider.deleteTemplate!(listed[0]));
     expectOk(await provider.deleteTemplate!({ providerId: 'instabox', ref: 'sn_gone' }));

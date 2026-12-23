@@ -3612,6 +3612,15 @@ const migrations: Migration[] = [
       await protectStoredTokens(ctx());
     },
   },
+  {
+    // openspec sandbox-variants: the kind of machine a project's sandboxes are,
+    // and the one each thread's sandbox was made with.
+    name: '199_sandbox_variants',
+    async up() {
+      await ctx().addColumn('project_sandbox_settings', 'variant', 'TEXT NOT NULL', "'base'");
+      await ctx().addColumn('thread_sandboxes', 'variant', 'TEXT NOT NULL', "'base'");
+    },
+  },
 ];
 
 /** The columns that held a token in clear, and the ones of its encrypted copy. */

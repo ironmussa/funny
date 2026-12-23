@@ -30,6 +30,7 @@
     "./funny-config-schema": "./src/funny-config-schema.ts",
     "./thread-machine": "./src/thread-machine.ts",
     "./sandbox-machine": "./src/sandbox-machine.ts",
+    "./sandbox-variant": "./src/sandbox-variant.ts",
     "./prompts": "./src/prompts/index.ts",
     "./runner-protocol": "./src/runner-protocol.ts",
     "./runner-data-operations": "./src/runner-data-operations/index.ts",

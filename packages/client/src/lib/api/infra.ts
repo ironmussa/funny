@@ -1,4 +1,5 @@
 import type { SandboxState } from '@funny/shared/sandbox-machine';
+import type { SandboxVariant } from '@funny/shared/sandbox-variant';
 
 import { request } from './_core';
 
@@ -10,10 +11,17 @@ export interface SandboxSize {
   default?: boolean;
 }
 
+/** A kind of machine a provider can run (openspec sandbox-variants). */
+export interface SandboxVariantSupport {
+  id: SandboxVariant;
+  /** Sizes with less memory cannot run it. */
+  minMemoryGb?: number;
+}
+
 export interface SandboxProviderInfo {
   id: string;
   displayName: string;
-  capabilities: { sizes: SandboxSize[] };
+  capabilities: { sizes: SandboxSize[]; variants: SandboxVariantSupport[] };
 }
 
 /** A user's stored provider connection (the credential is never returned). */
@@ -34,6 +42,7 @@ export interface ProjectSandboxSettings {
   projectId: string;
   connectionId: string;
   sizeId: string;
+  variant: SandboxVariant;
   mode: ThreadRuntimeMode;
   /** The user's issue factory runs in this sandbox (else in worktrees), apart from `mode`. */
   factorySandbox: boolean;
@@ -45,6 +54,8 @@ export interface SaveProjectSandboxInput {
   /** Required when mode is 'sandbox'; ignored (but preserved) for local/worktree. */
   connectionId?: string;
   sizeId?: string;
+  /** Absent keeps the stored one (`base` for a new connection). */
+  variant?: SandboxVariant;
   /** Run the factory in the sandbox; needs a connection. Absent keeps the stored choice. */
   factorySandbox?: boolean;
 }

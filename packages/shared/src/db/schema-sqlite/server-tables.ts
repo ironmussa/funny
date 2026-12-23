@@ -236,6 +236,8 @@ export const threadSandboxes = sqliteTable('thread_sandboxes', {
   sandboxId: text('sandbox_id'),
   runnerId: text('runner_id'),
   sizeId: text('size_id').notNull(),
+  /** `base` | `android` (`@funny/shared/sandbox-variant`). */
+  variant: text('variant').notNull().default('base'),
   /** Repository cloned into the sandbox; reused for the project's next sandbox. */
   repoUrl: text('repo_url'),
   /** SHA-256 of the sandbox's LLM proxy token; the row going away revokes it. */
@@ -289,6 +291,8 @@ export const projectSandboxSettings = sqliteTable(
     userId: text('user_id').notNull(),
     connectionId: text('connection_id').notNull(),
     sizeId: text('size_id').notNull(),
+    // Kind of machine: 'base' | 'android' (`@funny/shared/sandbox-variant`).
+    variant: text('variant').notNull().default('base'),
     // Where this user's new threads run on this project: 'local' | 'worktree' | 'sandbox'.
     // connection_id/size_id are only meaningful when mode = 'sandbox'.
     mode: text('mode').notNull().default('local'),

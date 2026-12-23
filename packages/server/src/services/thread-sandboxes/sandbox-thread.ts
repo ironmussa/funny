@@ -25,6 +25,7 @@
  */
 
 import { factoryStageEnvironmentSchema } from '@funny/shared/contracts/factory-definition';
+import { sandboxVariantOf, type SandboxVariant } from '@funny/shared/sandbox-variant';
 import { isThreadId } from '@funny/shared/thread-id';
 import { err, ok, type Result, type ResultAsync } from 'neverthrow';
 import { z } from 'zod';
@@ -175,7 +176,7 @@ export interface SandboxThreadDeps {
   projectSandbox(
     userId: string,
     projectId: string,
-  ): Promise<{ connectionId: string; sizeId: string } | null>;
+  ): Promise<{ connectionId: string; sizeId: string; variant: SandboxVariant } | null>;
   prepare(req: SandboxLaunchRequest): Promise<Result<PreparedSandboxLaunch, SandboxLaunchRefusal>>;
   insertThread(row: NewSandboxThreadRow): Promise<void>;
   /** The thread as stored, sent back to the caller as the created thread (undefined when absent). */
@@ -186,6 +187,7 @@ export interface SandboxThreadDeps {
   previousSandbox(threadId: string): Promise<{
     connectionId: string;
     sizeId: string | null;
+    variant: string;
     repoUrl: string | null;
     state: string;
   } | null>;
@@ -371,20 +373,26 @@ function projectRefusal(
   return ok(found);
 }
 
+/** What to provision a thread's sandbox on. */
+interface SandboxMachine {
+  connectionId: string;
+  sizeId?: string;
+  variant?: SandboxVariant;
+}
+
 /** The machine a retry provisions: the thread's last one, else the project's sandbox. */
 async function retryMachine(
   deps: SandboxThreadDeps,
   userId: string,
   threadId: string,
   projectId: string,
-): Promise<
-  Result<{ connectionId: string; sizeId?: string; repoUrl?: string }, SandboxThreadFailure>
-> {
+): Promise<Result<SandboxMachine & { repoUrl?: string }, SandboxThreadFailure>> {
   const previous = await deps.previousSandbox(threadId);
   if (previous) {
     return ok({
       connectionId: previous.connectionId,
       sizeId: previous.sizeId ?? undefined,
+      variant: sandboxVariantOf(previous.variant),
       repoUrl: previous.repoUrl ?? undefined,
     });
   }
@@ -456,13 +464,13 @@ export function createSandboxThreadLauncher(deps: SandboxThreadDeps) {
   }
 
   /**
-   * The connection and size to provision: the ones the request names, else the
+   * The connection, size and variant to provision: the ones the request names, else the
    * caller's project sandbox. The launch re-checks that the connection is theirs.
    */
   async function resolveMachine(
     userId: string,
     input: SandboxThreadInput,
-  ): Promise<Result<{ connectionId: string; sizeId?: string }, SandboxThreadFailure>> {
+  ): Promise<Result<SandboxMachine, SandboxThreadFailure>> {
     const requested = input.sandbox?.connectionId;
     if (requested) return ok({ connectionId: requested, sizeId: input.sandbox?.sizeId });
     const configured = await deps.projectSandbox(userId, input.projectId);
@@ -476,6 +484,7 @@ export function createSandboxThreadLauncher(deps: SandboxThreadDeps) {
     return ok({
       connectionId: configured.connectionId,
       sizeId: input.sandbox?.sizeId ?? configured.sizeId,
+      variant: configured.variant,
     });
   }
 
@@ -547,6 +556,7 @@ export function createSandboxThreadLauncher(deps: SandboxThreadDeps) {
       branch: thread.baseBranch ?? undefined,
       connectionId: lost.connectionId,
       sizeId: lost.sizeId ?? undefined,
+      variant: sandboxVariantOf(lost.variant),
       repoUrl: lost.repoUrl ?? undefined,
       restoreBackup: true,
     });

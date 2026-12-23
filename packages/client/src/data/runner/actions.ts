@@ -74,6 +74,9 @@ export function saveProjectSandbox(
     projectId,
     connectionId: input.connectionId ?? '',
     sizeId: input.sizeId ?? '',
+    variant:
+      input.variant ??
+      (stored && stored.connectionId === input.connectionId ? stored.variant : 'base'),
     mode: input.mode,
     factorySandbox: input.factorySandbox ?? stored?.factorySandbox ?? false,
     updatedAt: new Date().toISOString(),

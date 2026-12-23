@@ -11,6 +11,7 @@ import {
   type RunnerBuild,
 } from '@funny/sandbox';
 import { ACTIVE_SANDBOX_STATES, type SandboxState } from '@funny/shared/sandbox-machine';
+import type { SandboxVariant } from '@funny/shared/sandbox-variant';
 import { and, desc, eq, isNotNull } from 'drizzle-orm';
 import { err, ok, type Result } from 'neverthrow';
 
@@ -57,6 +58,8 @@ export interface SandboxLaunchRequest {
   projectPath: string;
   connectionId: string;
   sizeId?: string;
+  /** Absent: `base`. */
+  variant?: SandboxVariant;
   /** Repository to clone; defaults to the project's origin, then the last one used. */
   repoUrl?: string;
   /** Branch to check out; the remote's default branch when absent or missing. */
@@ -193,6 +196,7 @@ export async function prepareSandboxLaunch(
           threadId: req.threadId,
           connectionId: req.connectionId,
           sizeId: req.sizeId,
+          variant: req.variant,
           checkout,
           signal,
         }),

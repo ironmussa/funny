@@ -48,6 +48,9 @@ export function runSandboxProviderContract(name: string, h: ProviderContractHarn
       expect(caps.sizes.length).toBeGreaterThan(0);
       expect(caps.sizes.filter((s) => s.default).length).toBeLessThanOrEqual(1);
       expect(new Set(caps.sizes.map((s) => s.id)).size).toBe(caps.sizes.length);
+      expect(caps.variants.map((v) => v.id)).toContain('base');
+      for (const { id } of caps.variants)
+        expect(resolveSandboxSize(caps, undefined, id)).toBeDefined();
       expect(caps.env.maxVars).toBeGreaterThanOrEqual(4);
       if (!caps.stopPreservesDisk) expect(caps.stoppedRetentionMs).toBeNull();
     });

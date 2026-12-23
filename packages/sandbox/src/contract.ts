@@ -13,6 +13,7 @@
  * `SandboxError` kinds, never by branching on the provider id.
  */
 
+import type { SandboxVariant } from '@funny/shared/sandbox-variant';
 import type { ResultAsync } from 'neverthrow';
 
 /** States shown on the thread, whatever the provider reports. */
@@ -34,6 +35,13 @@ export interface SandboxSize {
   default?: boolean;
 }
 
+/** A kind of machine a provider can run (openspec sandbox-variants). */
+export interface SandboxVariantSupport {
+  id: SandboxVariant;
+  /** Sizes with less memory are not offered for it. */
+  minMemoryGb?: number;
+}
+
 export interface SandboxCapabilities {
   /** `stop` keeps the disk and `resume` brings it back. False = ephemeral: idle means destroy. */
   stopPreservesDisk: boolean;
@@ -42,6 +50,8 @@ export interface SandboxCapabilities {
   /** Provider-side lifetime cap support (auto-stop), or null when the provider has none. */
   maxLifetimeMs: number | null;
   sizes: SandboxSize[];
+  /** Always includes `base`. */
+  variants: SandboxVariantSupport[];
   env: { maxVars: number; maxBytes: number };
   /** Whether the template can run `funny runner pre-stop` before the provider stops the machine. */
   preStopHook: 'native' | 'none';
@@ -83,7 +93,9 @@ export interface CreateSandboxRequest {
    */
   ownerKey: string;
   sizeId: string;
-  /** Runner template; omitted = the provider's base image (runner installed on the fly). */
+  /** Absent: `base`. Callers check it against `capabilities().variants` first. */
+  variant?: SandboxVariant;
+  /** Runner template; omitted = the provider's image of the variant (runner installed on the fly). */
   template?: TemplateRef;
   /** Enrollment bootstrap only (server URL, provisioning token, …). Never git or agent secrets. */
   env: Record<string, string>;
@@ -113,7 +125,11 @@ export interface SandboxProvider {
   readonly id: string;
   capabilities(): SandboxCapabilities;
   validate(): ResultAsync<{ accountLabel: string }, SandboxError>;
-  resolveTemplate(serverVersion: string): ResultAsync<TemplateRef, SandboxError>;
+  /** The runner template of a server build and variant (absent: `base`). */
+  resolveTemplate(
+    serverVersion: string,
+    variant?: SandboxVariant,
+  ): ResultAsync<TemplateRef, SandboxError>;
   create(req: CreateSandboxRequest): ResultAsync<SandboxHandle, SandboxError>;
   status(handle: SandboxHandle): ResultAsync<SandboxStatus, SandboxError>;
   /** Only meaningful when `capabilities().stopPreservesDisk`; otherwise returns `unsupported`. */
@@ -155,8 +171,8 @@ export interface SandboxProvider {
    * without it need their template built out of band.
    */
   buildTemplate?(req: TemplateBuildRequest): ResultAsync<TemplateRef, SandboxError>;
-  /** funny runner templates this provider holds (for cleanup of old versions). */
-  listTemplates?(): ResultAsync<TemplateRef[], SandboxError>;
+  /** The funny runner templates of every variant built for another version than `serverVersion`. */
+  listStaleTemplates?(serverVersion: string): ResultAsync<TemplateRef[], SandboxError>;
   /** Idempotent: deleting a missing template succeeds. */
   deleteTemplate?(template: TemplateRef): ResultAsync<void, SandboxError>;
 }
@@ -169,18 +185,34 @@ export interface ExecResult {
 
 export interface TemplateBuildRequest {
   serverVersion: string;
+  /** Absent: `base`. */
+  variant?: SandboxVariant;
   installScript: string;
   scriptEnv: Record<string, string>;
   signal?: AbortSignal;
 }
 
-/** Picks the size to use: the requested one if declared, else the provider's default. */
+/** What the provider declares for a variant, or undefined when it cannot run it. */
+export function variantSupport(
+  caps: SandboxCapabilities,
+  variant: SandboxVariant,
+): SandboxVariantSupport | undefined {
+  return caps.variants.find((v) => v.id === variant);
+}
+
+/**
+ * Picks the size to use among those that fit the variant: the requested one if
+ * declared, else the provider's default.
+ */
 export function resolveSandboxSize(
   caps: SandboxCapabilities,
   requested?: string,
+  variant: SandboxVariant = 'base',
 ): SandboxSize | undefined {
-  if (requested) return caps.sizes.find((s) => s.id === requested);
-  return caps.sizes.find((s) => s.default) ?? caps.sizes[0];
+  const minMemoryGb = variantSupport(caps, variant)?.minMemoryGb ?? 0;
+  const sizes = caps.sizes.filter((s) => s.memoryGb >= minMemoryGb);
+  if (requested) return sizes.find((s) => s.id === requested);
+  return sizes.find((s) => s.default) ?? sizes[0];
 }
 
 /** Checks a create-time env against the provider's declared limits. */

@@ -159,8 +159,9 @@ export async function withDesktopMcpServer(
 
 /**
  * Add the `funny_device` server (Android emulators and connected physical
- * devices via adb) when `adb` is installed on the runner and the thread is
- * allowed to use local host devices (same gate as desktop tools). Kill switch:
+ * devices via adb) when `adb` is installed on the runner and the thread may use
+ * its devices: the host's (same gate as desktop tools), or the Android of its own
+ * sandbox (`canUseDevice`). Kill switch:
  * `FUNNY_DEVICE_TOOLS=0`.
  */
 export async function withDeviceMcpServer(
@@ -171,9 +172,9 @@ export async function withDeviceMcpServer(
 ): Promise<AgentMcpServers | undefined> {
   const userId = thread?.userId;
   if (!userId) return mcpServers;
-  const { canUseDesktop, offersDesktop } = await import('../thread-context.js');
+  const { canUseDevice, offersDesktop } = await import('../thread-context.js');
   const { usableAssetsDir } = await import('../assets-dir.js');
-  if (!canUseDesktop(thread) || !offersDesktop(thread)) return mcpServers;
+  if (!canUseDevice(thread) || !offersDesktop(thread)) return mcpServers;
   const { canOfferDeviceTools } = await import('../device-automation/device-adb.js');
   if (!canOfferDeviceTools()) return mcpServers;
   const { DEVICE_MCP_SERVER } = await import('../device-automation/device-mcp-server.js');

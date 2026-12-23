@@ -1,4 +1,4 @@
-import { beforeEach, describe, expect, test, vi } from 'bun:test';
+import { afterEach, beforeEach, describe, expect, test, vi } from 'bun:test';
 import { execFileSync } from 'node:child_process';
 
 import { errAsync, okAsync } from 'neverthrow';
@@ -20,6 +20,8 @@ import {
   type DeviceAdbDeps,
 } from '../../services/device-automation/device-tools.js';
 import { parseUiAutomatorXml } from '../../services/device-automation/device-tree.js';
+import { waitForSandboxAndroid } from '../../services/device-automation/sandbox-android.js';
+import { canUseDevice } from '../../services/thread-context.js';
 
 const ctx = { userId: 'u-1', threadId: 't-1' };
 
@@ -237,7 +239,17 @@ describe('device tools', () => {
 
     await deviceAct(ctx, { action: 'launch_app', packageName: 'com.example.game' }, deps);
     expect(runAdb).toHaveBeenLastCalledWith(
-      ['shell', 'monkey', '-p', 'com.example.game', '-c', 'android.intent.category.LAUNCHER', '1'],
+      [
+        'shell',
+        'monkey',
+        '-p',
+        'com.example.game',
+        '-c',
+        'android.intent.category.LAUNCHER',
+        '--pct-syskeys',
+        '0',
+        '1',
+      ],
       { serial: 'emulator-5554' },
     );
 
@@ -330,4 +342,79 @@ describe('device tools', () => {
     const res = await deviceLogs(ctx, { clear: true }, deps);
     expect(res.isErr() && res.error.message).toContain('device offline');
   });
+});
+
+describe('in an android sandbox', () => {
+  const saved = process.env.FUNNY_SANDBOX_VARIANT;
+  beforeEach(() => {
+    process.env.FUNNY_SANDBOX_VARIANT = 'android';
+  });
+  afterEach(() => {
+    if (saved === undefined) delete process.env.FUNNY_SANDBOX_VARIANT;
+    else process.env.FUNNY_SANDBOX_VARIANT = saved;
+  });
+
+  const online = (serial: string) => ({ serial, state: 'device', isEmulator: false });
+  const booted = (args: string[]) => okAsync(args.includes('sys.boot_completed') ? '1\n' : '');
+
+  test('offers the device tools to its thread, whoever started it, never to a read-only one', () => {
+    expect(canUseDevice({ runtime: 'sandbox', source: 'web' })).toBe(true);
+    expect(canUseDevice({ runtime: 'sandbox', source: 'factory' })).toBe(true);
+    expect(canUseDevice({ runtime: 'sandbox', readOnly: 1 })).toBe(false);
+    expect(canUseDevice(undefined)).toBe(false);
+  });
+
+  test('lists no tool that starts or stops the device', () => {
+    const names = DEVICE_MCP_SERVER.tools(ctx).map((t) => t.name);
+    expect(names).toContain('device_screenshot');
+    expect(names).not.toContain('device_start');
+    expect(names).not.toContain('device_stop');
+    expect(DEVICE_MCP_SERVER.instructions(ctx)).toContain('x86_64');
+  });
+
+  test('connects adb to its own Android when it is not listed, and uses it', async () => {
+    let connected = false;
+    const runAdb = vi.fn((args: string[]) => {
+      if (args[0] === 'connect') connected = true;
+      return booted(args);
+    });
+    const deps = makeDeps({
+      runAdb,
+      listConnectedDevices: () => okAsync(connected ? [online('127.0.0.1:5555')] : []),
+    });
+    expect((await deviceScreenshot(ctx, {}, deps)).isOk()).toBe(true);
+    expect(deps.runAdbBinary).toHaveBeenCalledWith(['exec-out', 'screencap', '-p'], {
+      serial: '127.0.0.1:5555',
+      timeoutMs: 20_000,
+    });
+  });
+
+  test('is not ambiguous when adb lists its Android under both names', async () => {
+    const deps = makeDeps({
+      runAdb: vi.fn(booted),
+      listConnectedDevices: () => okAsync([online('emulator-5554'), online('127.0.0.1:5555')]),
+    });
+    expect((await deviceScreenshot(ctx, {}, deps)).isOk()).toBe(true);
+  });
+
+  test('waits until Android has booted, and says so when it does not', async () => {
+    let asked = 0;
+    const deps = makeDeps({
+      runAdb: vi.fn((args: string[]) =>
+        okAsync(args.includes('sys.boot_completed') && ++asked >= 3 ? '1' : ''),
+      ),
+    });
+    const ready = await waitForSandboxAndroid(deps, { timeoutMs: 1_000, pollMs: 1 });
+    expect(ready.isOk() && ready.value).toBe('emulator-5554');
+    expect(asked).toBe(3);
+
+    const never = await waitForSandboxAndroid(makeDeps(), { timeoutMs: 5, pollMs: 1 });
+    expect(never.isErr() && never.error.code).toBe('boot-timeout');
+  });
+});
+
+test('outside an android sandbox, a sandbox thread gets no device tools', () => {
+  expect(canUseDevice({ runtime: 'sandbox' }, false)).toBe(false);
+  expect(canUseDevice({ source: 'web' }, false)).toBe(true);
+  expect(canUseDevice({ source: 'automation' }, false)).toBe(false);
 });

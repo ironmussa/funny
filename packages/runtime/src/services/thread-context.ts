@@ -25,6 +25,8 @@ import {
 } from '@funny/shared/tool-policy';
 import { err, ok, type Result } from 'neverthrow';
 
+import { isAndroidSandbox } from './device-automation/sandbox-android.js';
+
 export type ThreadContextError =
   | { kind: 'project-required'; message: string }
   | { kind: 'worktree-missing'; message: string };
@@ -305,6 +307,21 @@ export function canUseDesktop(
     thread.source !== 'factory' &&
     thread.source !== 'factory-setup'
   );
+}
+
+/**
+ * Returns true for a thread whose agent may operate Android devices
+ * (`funny_device`). On the owner's own computer the desktop's rule applies. A
+ * sandbox thread runs on its own throwaway machine only, so there the device is
+ * the Android of an `android` sandbox (openspec sandbox-variants), whoever
+ * started the thread; a read-only role gets none.
+ */
+export function canUseDevice(
+  thread: Parameters<typeof canUseDesktop>[0],
+  androidSandbox: boolean = isAndroidSandbox(),
+): boolean {
+  if (thread?.runtime === 'sandbox') return androidSandbox && !isReadOnlyThread(thread);
+  return canUseDesktop(thread);
 }
 
 /**

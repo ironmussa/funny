@@ -33,7 +33,8 @@ function ProjectThreadModeSettingRows({ projectId }: Props) {
     void saveProjectSandbox(projectId, {
       mode: next,
       connectionId: settings?.connectionId,
-      sizeId: settings?.sizeId,
+      // Empty in a row saved before sizes were filled in: the server picks the default.
+      sizeId: settings?.sizeId || undefined,
     });
 
   const description = hasConnection

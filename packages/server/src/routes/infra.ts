@@ -8,13 +8,14 @@
  *   PATCH  /api/infra/connections/:id         — rename a connection
  *   DELETE /api/infra/connections/:id
  *   GET    /api/infra/projects/:projectId/sandbox — the caller's sandbox for a project
- *   PUT    /api/infra/projects/:projectId/sandbox — set it (connection, size, default)
+ *   PUT    /api/infra/projects/:projectId/sandbox — set it (connection, variant, size, default)
  *   DELETE /api/infra/projects/:projectId/sandbox — clear it
  *   POST   /api/infra/threads/:threadId/sandbox — provision the thread's sandbox (202, async)
  *   GET    /api/infra/threads/:threadId/sandbox — its lifecycle state
  */
 
 import { productionSandboxProviders, type SandboxProviderRegistry } from '@funny/sandbox';
+import { SANDBOX_VARIANTS } from '@funny/shared/sandbox-variant';
 import { and, eq } from 'drizzle-orm';
 import { Hono, type Context } from 'hono';
 import { z } from 'zod';
@@ -53,6 +54,7 @@ const projectSandboxSchema = z
     mode: z.enum(['local', 'worktree', 'sandbox']),
     connectionId: z.string().min(1).optional(),
     sizeId: z.string().min(1).max(32).optional(),
+    variant: z.enum(SANDBOX_VARIANTS).optional(),
     factorySandbox: z.boolean().optional(),
   })
   .strict();
@@ -64,6 +66,7 @@ function respondProjectSandbox(c: Context<ServerEnv>, error: ProjectSandboxError
     case 'forbidden':
       return c.json({ error: error.message, code: error.kind }, 403);
     case 'invalid-size':
+    case 'invalid-variant':
       return c.json({ error: error.message, code: error.kind }, 400);
     case 'connection':
       return c.json({ error: error.message, code: error.kind }, 422);
@@ -182,6 +185,7 @@ export function createInfraRoutes(registry: SandboxProviderRegistry) {
         projectId,
         connectionId: result.value.connectionId,
         sizeId: result.value.sizeId,
+        variant: result.value.variant,
         factorySandbox: result.value.factorySandbox,
       },
     });

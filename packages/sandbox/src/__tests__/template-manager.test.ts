@@ -216,11 +216,11 @@ describe('runner template manager', () => {
   test('builds the missing template once for concurrent callers', async () => {
     const provider = freshProvider();
     const manager = createRunnerTemplateManager(build);
-    expect(expectOk(await manager.current(provider))).toBeNull();
+    expect(expectOk(await manager.current(provider, 'base'))).toBeNull();
 
     const [a, b] = await Promise.all([
-      manager.ensure('conn-1', provider),
-      manager.ensure('conn-1', provider),
+      manager.ensure('conn-1', provider, 'base'),
+      manager.ensure('conn-1', provider, 'base'),
     ]);
     expect(expectOk(a).ref).toBe(`funny-runner-${build.version}`);
     expect(expectOk(b).ref).toBe(expectOk(a).ref);
@@ -231,22 +231,47 @@ describe('runner template manager', () => {
       FUNNY_BUILD_NATIVE: '1',
       FUNNY_PREINSTALL_BROWSER: '1',
     });
-    expect(manager.isBuilding('conn-1')).toBe(false);
+    expect(manager.isBuilding('conn-1', 'base')).toBe(false);
   });
 
   test('reuses a ready template without building', async () => {
     const provider = freshProvider([build.version]);
     const manager = createRunnerTemplateManager(build);
-    expectOk(await manager.ensure('conn-1', provider));
+    expectOk(await manager.ensure('conn-1', provider, 'base'));
     expect(provider.templateBuilds).toHaveLength(0);
   });
 
   test('deletes templates of older builds after building the new one', async () => {
     const provider = freshProvider(['old-version-1', 'old-version-2']);
     const manager = createRunnerTemplateManager(build);
-    expectOk(await manager.ensure('conn-1', provider));
-    const remaining = expectOk(await provider.listTemplates!()).map((t) => t.ref);
-    expect(remaining).toEqual([`funny-runner-${build.version}`]);
+    expectOk(await manager.ensure('conn-1', provider, 'base'));
+    expect(expectOk(await provider.listStaleTemplates!(build.version))).toEqual([]);
+    expect((await provider.resolveTemplate('old-version-1')).isErr()).toBe(true);
+    expect((await provider.resolveTemplate(build.version)).isOk()).toBe(true);
+  });
+
+  test("keeps the other variant's template of this build and deletes old ones of both", async () => {
+    const provider = createFakeSandboxProvider('fake-valid', {
+      templates: [build.version, 'old-version', 'android-old-version'],
+      variants: [{ id: 'base' }, { id: 'android' }],
+    });
+    const manager = createRunnerTemplateManager(build);
+    const android = expectOk(await manager.ensure('conn-1', provider, 'android'));
+    expect(android.ref).toBe(`funny-runner-android-${build.version}`);
+    expect(provider.templateBuilds.map((b) => b.variant)).toEqual(['android']);
+    expect(expectOk(await manager.current(provider, 'base'))?.ref).toBe(
+      `funny-runner-${build.version}`,
+    );
+    expect(expectOk(await manager.current(provider, 'android'))?.ref).toBe(android.ref);
+    expect((await provider.resolveTemplate('old-version')).isErr()).toBe(true);
+    expect((await provider.resolveTemplate('old-version', 'android')).isErr()).toBe(true);
+  });
+
+  test('refuses a variant the provider does not declare, building nothing', async () => {
+    const provider = freshProvider();
+    const result = await createRunnerTemplateManager(build).ensure('conn-1', provider, 'android');
+    expect(result.isErr() && result.error.kind).toBe('unsupported');
+    expect(provider.templateBuilds).toHaveLength(0);
   });
 
   test('a failed build is reported and a later call retries', async () => {
@@ -259,20 +284,20 @@ describe('runner template manager', () => {
       },
     });
     provider.failNext({ kind: 'unavailable', message: 'boat down' });
-    const first = await manager.ensure('conn-1', provider);
+    const first = await manager.ensure('conn-1', provider, 'base');
     expect(first.isErr() && first.error.kind).toBe('unavailable');
     // Nobody waits for a background build: the log is where its failure shows.
     expect(warnings).toEqual(['Runner template is not ready: boat down']);
-    expectOk(await manager.ensure('conn-1', provider));
+    expectOk(await manager.ensure('conn-1', provider, 'base'));
   });
 
   test('an account that cannot hold templates is not retried for a while', async () => {
     const provider = freshProvider();
     const manager = createRunnerTemplateManager(build);
     provider.failNext({ kind: 'unsupported', message: 'trial plan' });
-    const first = await manager.ensure('conn-trial', provider);
+    const first = await manager.ensure('conn-trial', provider, 'base');
     expect(first.isErr() && first.error.kind).toBe('unsupported');
-    const second = await manager.ensure('conn-trial', provider);
+    const second = await manager.ensure('conn-trial', provider, 'base');
     expect(second.isErr() && second.error.kind).toBe('unsupported');
     expect(provider.templateBuilds).toHaveLength(0);
   });
@@ -287,15 +312,18 @@ describe('runner template manager', () => {
       },
       metric: (name, _value, options) => metrics.push({ name, attributes: options?.attributes }),
     });
-    expectOk(await manager.ensure('conn-1', freshProvider()));
+    expectOk(await manager.ensure('conn-1', freshProvider(), 'base'));
     expect(logs).toEqual([{ level: 'info', message: 'Building runner template' }]);
     expect(metrics).toEqual([
-      { name: 'thread_sandboxes.template_build_ms', attributes: { provider: 'fake' } },
+      {
+        name: 'thread_sandboxes.template_build_ms',
+        attributes: { provider: 'fake', variant: 'base' },
+      },
     ]);
 
     const trial = freshProvider();
     trial.failNext({ kind: 'unsupported', message: 'trial plan' });
-    await manager.ensure('conn-trial', trial);
+    await manager.ensure('conn-trial', trial, 'base');
     expect(logs.at(-1)).toEqual({
       level: 'warn',
       message: 'Runner templates unavailable for this provider account',

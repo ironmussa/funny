@@ -128,6 +128,7 @@ describe('createSandboxWaker', () => {
     sandboxId: 'sb1',
     runnerId: 'r1',
     sizeId: 'small',
+    variant: 'base',
     repoUrl: null,
     llmTokenHash: null,
     runnerLink: null,

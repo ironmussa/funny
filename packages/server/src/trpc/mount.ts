@@ -21,6 +21,7 @@ import { createCodeToursPort } from './ports/code-tours.js';
 import { designsPort } from './ports/designs.js';
 import { factoryPort } from './ports/factory.js';
 import { createGithubAppPort, defaultGithubAppDeps } from './ports/github-app.js';
+import { createGithubConnectionPort, defaultGithubConnect } from './ports/github-connection.js';
 import { analyticsPort, pushPort } from './ports/insights.js';
 import { personalTokensPort } from './ports/personal-tokens.js';
 import { pipelinesPort } from './ports/pipelines.js';
@@ -43,43 +44,35 @@ import { uiStatePort } from './ports/ui-state.js';
  * event sink, and project runner changes stop agents through its runner ports.
  */
 function serverPorts(c: Context<ServerEnv>): ApiPorts {
+  // A test's bare `app.request()` has no bindings.
+  const { browserEvents, runnerRequests: requests, runnerPresence: presence } = c.env ?? {};
+  const runner = { requests, presence };
+  const connectedRunner = requests ? { requests, presence } : undefined;
+  const origin = c.req.header('origin');
   return {
     automations: automationsPort,
     pipelines: pipelinesPort,
-    threads: createThreadsPort(c.env?.browserEvents, {
-      runnerPorts: c.env?.runnerRequests
-        ? { requests: c.env.runnerRequests, presence: c.env.runnerPresence }
-        : undefined,
-    }),
+    threads: createThreadsPort(browserEvents, { runnerPorts: connectedRunner }),
     threadMessages: threadMessagesPort,
     profile: profilePort,
     settings: settingsPort,
     agentTemplates: agentTemplatesPort,
     watchers: watchersPort,
     jobs: jobsPort,
-    activities: createActivitiesPort(c.env?.runnerPresence),
+    activities: createActivitiesPort(presence),
     designs: designsPort,
     analytics: analyticsPort,
     push: pushPort,
-    projects: createProjectsPort(c.get('organizationName'), c.env?.browserEvents),
+    projects: createProjectsPort(c.get('organizationName'), browserEvents),
     runners: runnersPort,
-    githubApp: createGithubAppPort(
-      defaultGithubAppDeps({ requests: c.env?.runnerRequests, presence: c.env?.runnerPresence }),
-      c.req.header('origin'),
-    ),
+    githubApp: createGithubAppPort(defaultGithubAppDeps(runner), origin),
+    githubConnection: createGithubConnectionPort(defaultGithubConnect(runner), origin),
     personalTokens: personalTokensPort,
     sandboxes: sandboxesPort,
     uiState: uiStatePort,
     artifacts: artifactsPort,
-    codeTours: createCodeToursPort(
-      c.env?.runnerRequests
-        ? { requests: c.env.runnerRequests, presence: c.env.runnerPresence }
-        : undefined,
-    ),
-    projectRunners: createProjectRunnersPort({
-      requests: c.env?.runnerRequests,
-      presence: c.env?.runnerPresence,
-    }),
+    codeTours: createCodeToursPort(connectedRunner),
+    projectRunners: createProjectRunnersPort(runner),
     factory: factoryPort,
     projectSecrets: projectSecretsPort,
     secretRequests: secretRequestsPort,

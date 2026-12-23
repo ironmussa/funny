@@ -19,6 +19,7 @@ import { codeToursRouter } from './routers/code-tours.js';
 import { designsRouter } from './routers/designs.js';
 import { factoryRouter } from './routers/factory.js';
 import { githubAppRouter } from './routers/github-app.js';
+import { githubConnectionRouter } from './routers/github-connection.js';
 import { analyticsRouter, pushRouter } from './routers/insights.js';
 import { personalTokensRouter } from './routers/personal-tokens.js';
 import { pipelinesRouter } from './routers/pipelines.js';
@@ -53,6 +54,7 @@ export const appRouter = router({
   runners: runnersRouter,
   projectRunners: projectRunnersRouter,
   githubApp: githubAppRouter,
+  githubConnection: githubConnectionRouter,
   personalTokens: personalTokensRouter,
   sandboxes: sandboxesRouter,
   uiState: uiStateRouter,
@@ -87,6 +89,7 @@ export type {
   DesignsPort,
   FactoryPort,
   GithubAppPort,
+  GithubConnectionPort,
   JobsPort,
   PersonalTokensPort,
   SandboxesPort,

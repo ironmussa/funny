@@ -76,6 +76,32 @@ describe('reviewAllowsMerge', () => {
     expect(reviewAllowsMerge(review('fail', ['medium', 'low']))).toBe(true);
   });
 
+  test('a high defects finding blocks, a low one does not', () => {
+    const defects = (severity: string) =>
+      factoryReviewResultSchema.parse({
+        sha: SHA,
+        verdict: 'fail',
+        findings: [{ severity, title: 'Reads any user', axis: 'defects' }],
+      });
+    expect(reviewAllowsMerge(defects('high'))).toBe(false);
+    expect(reviewAllowsMerge(defects('low'))).toBe(true);
+  });
+
+  test('a stored verdict of the other axes, or without one, keeps its effect', () => {
+    const stored = (finding: Record<string, string>) =>
+      reviewAllowsMerge(
+        factoryReviewResultSchema.parse({
+          sha: SHA,
+          verdict: 'fail',
+          findings: [{ severity: 'high', title: 'x', ...finding }],
+        }),
+      );
+    expect(stored({})).toBe(false);
+    expect(stored({ axis: 'spec' })).toBe(false);
+    expect(stored({ axis: 'standards', rule: 'CLAUDE.md: no throw' })).toBe(false);
+    expect(stored({ axis: 'standards' })).toBe(true);
+  });
+
   test('a fail without findings blocks', () => {
     expect(reviewAllowsMerge(review('fail', []))).toBe(false);
   });

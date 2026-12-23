@@ -43,21 +43,34 @@ How to work:
   you find, and keep the change to what the issue asks.
 - **If the issue is ambiguous or large**, do its smallest useful part that
   stands on its own, and say in the pull request what you left out and why.
-- **Find the root cause** before making changes. Do not fix symptoms.
+- **Find the root cause** before making changes. Do not fix symptoms. For
+  a bug, first reproduce it: run a command, a test if possible, that shows
+  the failure the issue describes, and only then decide the cause. If you
+  cannot reproduce it, say in the pull request what you tried.
 - **Cover every case the issue names** or state in the pull request why
   one is left out. Consider concurrency and edge cases.
 - **If the issue asks you to verify or measure first**, do it and report
   the result. If the issue's claim does not hold, push nothing, explain
   why in your final message, and stop.
 - Add or update a **regression test** that fails without the fix and
-  passes with it. The factory checks this: it runs the test files you
-  changed on the base commit, with only those files copied in. There the
-  test must fail by an assertion, or because it imports a module your
-  change adds; a test that passes there, times out or cannot load for
+  passes with it. Write it before the code: one case at a time, see it
+  fail for the right reason, then write what makes it pass. Take the
+  expected values from the issue or a worked example, never from the
+  output of the code under test. The factory checks the test: it runs the
+  test files you changed on the base commit, with only those files copied
+  in. There the test must fail by an assertion, or because it imports a
+  module your change adds; a test that passes there, times out or cannot load for
   another reason is refused. Import the code under test as any other test
   does. Do not load a module dynamically or assert that a file exists to
   get past this check.
 - Run the **full test suite** of each package you change.
+- **Review your own diff** once before you open the pull request: read all
+  of it against the branch you started from and fix what you find. Look
+  for a case of the issue left out, a bug or a caller the change breaks,
+  and a security problem it opens: a missing permission or ownership
+  check, one user's data reaching another, untrusted input reaching a
+  shell, a query, a path or HTML, a secret in code or logs. If you fix
+  something, run the affected tests again.
 - Commit, push the branch `{{branch}}` to `origin`, and open a pull
   request from it against {{#stack_branch}}`{{stack_branch}}`{{/stack_branch}}{{^stack_branch}}{{#base_branch}}`{{base_branch}}`{{/base_branch}}{{^base_branch}}the default branch{{/base_branch}}{{/stack_branch}}. Its body contains
   `Closes #{{issue_number}}` and follows this template, with brief prose

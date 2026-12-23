@@ -1168,10 +1168,11 @@ export const factoryReviewFindingSchema = z.object({
   line: z.number().int().positive().optional(),
   /**
    * The review axis it belongs to: `spec` (does the change do what the issue
-   * asks, correctly) or `standards` (does it follow the repository's written
-   * standards). Absent in reviews from before the two axes.
+   * asks, correctly), `standards` (does it follow the repository's written
+   * standards) or `defects` (bugs and security problems the change introduces,
+   * whatever the issue says). Absent in reviews from before the axes.
    */
-  axis: z.enum(['spec', 'standards']).optional(),
+  axis: z.enum(['spec', 'standards', 'defects']).optional(),
   /** For a `standards` finding: the written rule it breaks (`<file>: <rule>`). Absent: a code smell. */
   rule: z.string().trim().min(1).max(500).optional(),
 });

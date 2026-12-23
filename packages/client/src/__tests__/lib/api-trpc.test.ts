@@ -79,6 +79,19 @@ describe('tRPC procedure calls (automations)', () => {
     expect(result._unsafeUnwrapErr()).toEqual({ type: 'NOT_FOUND', message: 'Not found' });
   });
 
+  test('a procedure the server does not have says the server is an older version', async () => {
+    const message = 'No procedure found on path "automations.get"';
+    mockFetch.mockResolvedValueOnce(trpcError(404, 'NOT_FOUND', message));
+
+    const result = await automationsApi.getAutomation('a1');
+
+    expect(result._unsafeUnwrapErr()).toEqual({
+      type: 'NOT_FOUND',
+      message,
+      friendlyMessage: expect.stringContaining('older version of funny'),
+    });
+  });
+
   test('a friendly message from the server reaches the caller', async () => {
     mockFetch.mockResolvedValueOnce(
       trpcError(502, 'BAD_GATEWAY', 'runner offline', {

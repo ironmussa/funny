@@ -108,6 +108,13 @@ describe('procedure errors', () => {
     expect(res.body.error?.data.code).toBe(code);
   });
 
+  // The client reads this text to say the server is an older build (`lib/api/_trpc.ts`).
+  test('a path the router does not have answers 404 with the text the client looks for', async () => {
+    const res = await call(automationPortsWith({}), 'automations.notThereYet');
+    expect(res.status).toBe(404);
+    expect(res.body.error?.message).toStartWith('No procedure found on path');
+  });
+
   test('a friendly message reaches the client', async () => {
     const ports = automationPortsWith({
       trigger: async () => err(failure(502, 'runner offline', 'Your runner is offline')),

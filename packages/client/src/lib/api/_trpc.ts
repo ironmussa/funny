@@ -5,6 +5,8 @@ import { createTRPCClient, TRPCClientError, type TRPCLink } from '@trpc/client';
 import { observable } from '@trpc/server/observable';
 import { ResultAsync } from 'neverthrow';
 
+import i18n from '@/i18n/config';
+
 import { request } from './_core';
 
 /** A `request()` failure, carried through tRPC's observable to `trpcCall`. */
@@ -18,6 +20,25 @@ class RequestFailure extends Error {
 /** A tRPC response body: anything else (a proxy page, a REST answer) has no `result`. */
 function hasResult(value: unknown): value is { result: { data: unknown } } {
   return !!value && typeof value === 'object' && 'result' in value;
+}
+
+/**
+ * tRPC's own 404 for a path its router does not have (a procedure's "not found"
+ * has the procedure's message). This client ships with its server's router, so
+ * the server is an older build that was not restarted or deployed: say so,
+ * instead of an error that reads as a failure of the feature.
+ */
+function explainMissingProcedure(error: DomainError): DomainError {
+  if (error.type !== 'NOT_FOUND' || !error.message.startsWith('No procedure found on path')) {
+    return error;
+  }
+  return {
+    ...error,
+    friendlyMessage: i18n.t('errors.serverOutdated', {
+      defaultValue:
+        'This page needs something this server does not have yet: the server runs an older version of funny. Restart or update the server, then try again.',
+    }),
+  };
 }
 
 /**
@@ -64,7 +85,8 @@ const requestLink: TRPCLink<AppRouter> =
           observer.next({ result: { type: 'data', data: response.result.data } });
           observer.complete();
         },
-        (error) => observer.error(TRPCClientError.from(new RequestFailure(error))),
+        (error) =>
+          observer.error(TRPCClientError.from(new RequestFailure(explainMissingProcedure(error)))),
       );
       return () => undefined;
     });

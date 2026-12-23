@@ -11,6 +11,7 @@ import { Textarea } from '@/components/ui/textarea';
 import { toast } from '@/components/ui/toast';
 import { disconnectGithub } from '@/data/github-connection/actions';
 import { refreshGithubConnection } from '@/data/github-connection/queries';
+import { toDomainError } from '@/data/query-client';
 import { api } from '@/lib/api';
 import type { GithubAppStatus } from '@/lib/api/github-app';
 import { toastError } from '@/lib/toast-error';
@@ -81,7 +82,7 @@ function useGithubApp(isAdmin: boolean) {
 
 /** The user's own connection: its next step, or the connected account. */
 function AccountCard() {
-  const { data: status, isError, refetch } = useGithubStep();
+  const { data: status, isError, error, refetch } = useGithubStep();
   const [busy, setBusy] = useState(false);
   const disconnect = () => {
     setBusy(true);
@@ -101,7 +102,9 @@ function AccountCard() {
       {!status && !isError && <LoadingState />}
       {!status && isError && (
         <div className="flex items-center gap-2 text-xs" data-testid="github-connection-error">
-          <span className="text-muted-foreground">Your GitHub connection could not be read.</span>
+          <span className="text-muted-foreground">
+            {toDomainError(error).friendlyMessage ?? 'Your GitHub connection could not be read.'}
+          </span>
           <Button
             size="sm"
             variant="outline"

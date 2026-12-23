@@ -2279,6 +2279,7 @@
       "INTERNAL": "An unexpected error occurred. Please try again later.",
       "unknown": "Something went wrong. Please try again."
     },
+    "serverOutdated": "This page needs something this server does not have yet: the server runs an older version of funny. Restart or update the server, then try again.",
     "networkError": "Unable to reach the server. Check your connection and try again.",
     "agentNetwork": {
       "dnsFailure": "Connection lost — unable to resolve the API server. Check your internet connection and try again.",

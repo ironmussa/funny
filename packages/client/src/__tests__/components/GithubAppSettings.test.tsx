@@ -18,7 +18,9 @@ mock.module('@/lib/api', () => ({ api: mocks }));
 mock.module('@/lib/api/github-connection', () => ({ githubConnectionApi: mocks }));
 
 import { GithubAppSettings } from '@/components/settings/GithubAppSettings';
+import { createDataLayer } from '@/data/data-layer';
 import { buildGithubConnection, seedGithubConnection } from '@/data/github-connection/testing';
+import { replaceDataLayer } from '@/data/runtime';
 import { useAuthStore } from '@/stores/auth-store';
 
 function signIn(role: 'admin' | 'user') {
@@ -55,6 +57,28 @@ describe('GithubAppSettings', () => {
     fireEvent.click(screen.getByTestId('github-connection-disconnect'));
     expect(await screen.findByTestId('github-connect-start')).toBeInTheDocument();
     expect(screen.queryByTestId('github-connection-disconnect')).toBeNull();
+  });
+
+  test('a connection that cannot be read says why when the reason is known', async () => {
+    signIn('user');
+    replaceDataLayer(createDataLayer({ userId: 'u1', orgId: null }));
+    mocks.getGithubConnection.mockReturnValue(
+      errAsync({ type: 'NOT_FOUND', message: 'x', friendlyMessage: 'The server is older' }),
+    );
+    render(<GithubAppSettings />);
+    expect(await screen.findByTestId('github-connection-error')).toHaveTextContent(
+      'The server is older',
+    );
+  });
+
+  test('a connection that cannot be read for another reason keeps the plain text', async () => {
+    signIn('user');
+    replaceDataLayer(createDataLayer({ userId: 'u1', orgId: null }));
+    mocks.getGithubConnection.mockReturnValue(errAsync({ type: 'INTERNAL', message: 'x' }));
+    render(<GithubAppSettings />);
+    expect(await screen.findByTestId('github-connection-error')).toHaveTextContent(
+      'Your GitHub connection could not be read.',
+    );
   });
 
   test('the connected App takes its client secret alone', async () => {

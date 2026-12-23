@@ -39,14 +39,14 @@ test.describe('6. Prompt Input', () => {
     await expect(modelSelect).toBeVisible();
   });
 
-  test('6.5 Permission mode select is visible', async ({ authedPage: page }) => {
-    const modeSelect = page.getByTestId('prompt-mode-select');
-    await expect(modeSelect).toBeVisible();
+  test('6.5 Permission mode is in the + menu', async ({ authedPage: page }) => {
+    await page.getByTestId('prompt-options').click();
+    await expect(page.getByTestId('prompt-mode-select')).toBeVisible();
   });
 
-  test('6.6 Image attachment button', async ({ authedPage: page }) => {
-    const attachBtn = page.getByTestId('prompt-attach');
-    await expect(attachBtn).toBeVisible();
+  test('6.6 Image attachment is in the + menu', async ({ authedPage: page }) => {
+    await page.getByTestId('prompt-options').click();
+    await expect(page.getByTestId('prompt-attach')).toBeVisible();
 
     // The hidden file input should exist
     const fileInput = page.getByTestId('prompt-file-input');

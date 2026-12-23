@@ -16,7 +16,7 @@ mock.module('react-i18next', () => ({
 }));
 
 describe('ModelSelect', () => {
-  test('shows the provider in the selected model trigger', () => {
+  test('names the model and effort, not the provider, in the selected model trigger', () => {
     renderWithProviders(
       <ModelSelect
         value="codex:gpt-5.5"
@@ -34,7 +34,8 @@ describe('ModelSelect', () => {
     );
 
     const trigger = screen.getByTestId('prompt-model-select');
-    expect(trigger).toHaveTextContent(/Codex\s*·\s*GPT-5\.5/);
+    expect(trigger).toHaveTextContent('GPT-5.5');
+    expect(trigger).not.toHaveTextContent('Codex');
     expect(trigger).toHaveClass('shrink-0', 'whitespace-nowrap');
     // The effort is its own trigger beside the model.
     const effortTrigger = screen.getByTestId('prompt-effort-select');
@@ -126,11 +127,10 @@ describe('ModelSelect', () => {
     const selectors = screen.getByTestId('prompt-toolbar-selectors');
     expect(selectors).toHaveClass('md:min-w-0', 'md:flex-1', 'md:overflow-x-auto');
     expect(selectors).toContainElement(screen.getByTestId('prompt-model-select'));
-    expect(selectors).toContainElement(screen.getByTestId('prompt-mode-select'));
     expect(selectors).toContainElement(screen.getByTestId('prompt-backlog-toggle'));
-    expect(screen.getByTestId('prompt-mode-select')).toHaveClass('shrink-0', 'whitespace-nowrap');
-    // Action buttons sit outside the horizontal scroll container so they stay visible.
-    expect(selectors).not.toContainElement(screen.getByTestId('prompt-attach'));
+    // Attaching, the profile and the mode are in the + menu among the pinned actions,
+    // outside the horizontal scroll container so they stay visible.
+    expect(selectors).not.toContainElement(screen.getByTestId('prompt-options'));
     expect(selectors).not.toContainElement(screen.getByTestId('prompt-send'));
   });
 });

@@ -1879,6 +1879,8 @@
       "skillPaths": "Skill folders"
     },
     "mobileSelectors": {
+      "options": "Options",
+      "profile": "Profile",
       "mode": "Mode",
       "model": "Model",
       "effort": "Thinking effort",

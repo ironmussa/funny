@@ -1875,6 +1875,8 @@
       "skillPaths": "Carpetas de skills"
     },
     "mobileSelectors": {
+      "options": "Opciones",
+      "profile": "Perfil",
       "mode": "Modo",
       "model": "Modelo",
       "effort": "Esfuerzo de razonamiento",

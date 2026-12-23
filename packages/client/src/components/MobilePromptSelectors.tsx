@@ -179,8 +179,8 @@ export function MobileModelSelect({
         open={open}
         onOpenChange={changeOpen}
         trigger={
-          <PromptSelectionTrigger data-testid="prompt-model-select">
-            {selectedGroup?.providerLabel ?? parsed.provider} · {selected?.label ?? parsed.model}
+          <PromptSelectionTrigger data-testid="prompt-model-select" className="text-xs">
+            {selected?.label ?? parsed.model}
             {effortLabel ? ` · ${effortLabel}` : ''}
           </PromptSelectionTrigger>
         }

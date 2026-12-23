@@ -172,8 +172,8 @@
 - [x] 6.2 Send follow-up message — Escribir en `prompt-textarea` + click `prompt-send`
 - [x] 6.3 Stop running agent — `prompt-stop` visible mientras agent corre (API mock) `prompt-agent-states.spec.ts`
 - [x] 6.4 Model selector in prompt — `prompt-model-select` permite cambiar modelo
-- [x] 6.5 Permission mode select — `prompt-mode-select` permite cambiar modo
-- [x] 6.6 Image attachment — `prompt-attach` abre file picker (`prompt-file-input`)
+- [x] 6.5 Permission mode select — `prompt-mode-select` en el menú `prompt-options` (+) permite cambiar modo
+- [x] 6.6 Image attachment — `prompt-attach` en el menú `prompt-options` (+) abre file picker (`prompt-file-input`)
 - [x] 6.7 Send disabled when empty — `prompt-send` no clickeable sin texto en `prompt-textarea`
 - [x] 6.8 Permission request dialog — `permission-approve` y `permission-deny` visibles (API mock) `prompt-agent-states.spec.ts`
 - [x] 6.9 Approve tool execution — Click `permission-approve` envia aprobacion (API mock)

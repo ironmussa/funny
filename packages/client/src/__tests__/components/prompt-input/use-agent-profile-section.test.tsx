@@ -1,4 +1,4 @@
-import { afterEach, beforeEach, describe, expect, mock, spyOn, test, vi } from 'bun:test';
+import { afterEach, beforeEach, describe, expect, mock, spyOn, test } from 'bun:test';
 
 import type {
   AgentExecutionProfileResponse,
@@ -8,7 +8,7 @@ import type { DomainError } from '@funny/shared/errors';
 import { act, fireEvent, screen, waitFor } from '@testing-library/react';
 import { errAsync, okAsync, ResultAsync } from 'neverthrow';
 
-import { AgentProfileIndicator } from '@/components/prompt-input/AgentProfileIndicator';
+import { useAgentProfileSection } from '@/components/prompt-input/use-agent-profile-section';
 import { createDataLayer } from '@/data/data-layer';
 import { getDataLayer, replaceDataLayer } from '@/data/runtime';
 import { agentExecutionProfilesApi } from '@/lib/api/agent-execution-profiles';
@@ -56,49 +56,55 @@ function readBinding() {
   ]);
 }
 
-function openSelector() {
-  // jsdom has no scrollIntoView; the open Select calls it.
-  Element.prototype.scrollIntoView = vi.fn();
-  fireEvent.click(screen.getByTestId('prompt-agent-profile'));
+/** Renders the section the "+" menu would show, as plain buttons. */
+function Harness({ projectId, provider }: { projectId?: string; provider: string }) {
+  const section = useAgentProfileSection(projectId, provider);
+  if (!section) return null;
+  return (
+    <div data-testid="prompt-agent-profile" aria-disabled={section.disabled ? 'true' : 'false'}>
+      <span data-testid="chosen">
+        {section.options.find((option) => option.value === section.value)?.label}
+      </span>
+      {section.options.map((option) => (
+        <button
+          key={option.value}
+          type="button"
+          data-testid={option.testId}
+          onClick={() => section.onChange(option.value)}
+        >
+          {option.label}
+        </button>
+      ))}
+    </div>
+  );
+}
+
+function chosen() {
+  return screen.getByTestId('chosen').textContent ?? '';
 }
 
 async function choose(name: RegExp) {
-  const option = await screen.findByRole('option', { name });
   await act(async () => {
-    fireEvent.pointerDown(option);
-    fireEvent.pointerUp(option);
-    fireEvent.click(option);
+    fireEvent.click(screen.getByRole('button', { name }));
   });
 }
 
-describe('AgentProfileIndicator', () => {
+describe('useAgentProfileSection', () => {
   beforeEach(() => replaceDataLayer(createDataLayer({ userId: null })));
   afterEach(() => mock.restore());
 
   test("shows the project's bound profile for its provider", () => {
     seedProfiles([workProfile, personalProfile]);
     seedBinding(workProfile);
-    renderWithProviders(<AgentProfileIndicator projectId={PROJECT_ID} provider="claude" />);
-    expect(screen.getByTestId('prompt-agent-profile').textContent).toContain('Work account');
-  });
-
-  test('keeps the icon beside the name, not wrapped in a span the trigger clamps', () => {
-    seedProfiles([workProfile]);
-    seedBinding(workProfile);
-    renderWithProviders(<AgentProfileIndicator projectId={PROJECT_ID} provider="claude" />);
-    const trigger = screen.getByTestId('prompt-agent-profile');
-    // The trigger's `[&>span]:line-clamp-1` turns a wrapping span into a block
-    // box, which stacked the icon above the name.
-    const icon = trigger.querySelector('svg');
-    expect(icon?.parentElement).toBe(trigger);
+    renderWithProviders(<Harness projectId={PROJECT_ID} provider="claude" />);
+    expect(chosen()).toContain('Work account');
   });
 
   test('lists only the selected provider’s profiles plus Runner default', async () => {
     seedProfiles([workProfile, personalProfile, codexProfile]);
     seedBinding(workProfile);
-    renderWithProviders(<AgentProfileIndicator projectId={PROJECT_ID} provider="claude" />);
-    openSelector();
-    const options = (await screen.findAllByRole('option')).map((o) => o.textContent);
+    renderWithProviders(<Harness projectId={PROJECT_ID} provider="claude" />);
+    const options = screen.getAllByRole('button').map((o) => o.textContent);
     expect(options).toEqual([
       'prompt.agentProfileRunnerDefault',
       'Work account',
@@ -113,14 +119,11 @@ describe('AgentProfileIndicator', () => {
       agentExecutionProfilesApi,
       'updateProjectAgentProfileBinding',
     ).mockImplementation(() => okAsync({ projectId: PROJECT_ID, profile: personalProfile }));
-    renderWithProviders(<AgentProfileIndicator projectId={PROJECT_ID} provider="claude" />);
-    openSelector();
+    renderWithProviders(<Harness projectId={PROJECT_ID} provider="claude" />);
     await choose(/Personal account/);
     expect(update).toHaveBeenCalledWith(PROJECT_ID, { profileId: 'prof-2' });
     await waitFor(() => expect(readBinding()?.profile?.id).toBe('prof-2'));
-    await waitFor(() =>
-      expect(screen.getByTestId('prompt-agent-profile').textContent).toContain('Personal account'),
-    );
+    await waitFor(() => expect(chosen()).toContain('Personal account'));
   });
 
   test('choosing Runner default clears the binding', async () => {
@@ -130,8 +133,7 @@ describe('AgentProfileIndicator', () => {
       agentExecutionProfilesApi,
       'updateProjectAgentProfileBinding',
     ).mockImplementation(() => okAsync({ projectId: PROJECT_ID, profile: null }));
-    renderWithProviders(<AgentProfileIndicator projectId={PROJECT_ID} provider="claude" />);
-    openSelector();
+    renderWithProviders(<Harness projectId={PROJECT_ID} provider="claude" />);
     await choose(/prompt\.agentProfileRunnerDefault/);
     expect(update).toHaveBeenCalledWith(PROJECT_ID, { profileId: null });
     await waitFor(() => expect(readBinding()?.profile).toBeNull());
@@ -147,12 +149,13 @@ describe('AgentProfileIndicator', () => {
     spyOn(agentExecutionProfilesApi, 'updateProjectAgentProfileBinding').mockImplementation(() =>
       ResultAsync.fromSafePromise(pending),
     );
-    renderWithProviders(<AgentProfileIndicator projectId={PROJECT_ID} provider="claude" />);
-    openSelector();
+    renderWithProviders(<Harness projectId={PROJECT_ID} provider="claude" />);
     await choose(/Personal account/);
-    expect(screen.getByTestId('prompt-agent-profile')).toBeDisabled();
+    expect(screen.getByTestId('prompt-agent-profile')).toHaveAttribute('aria-disabled', 'true');
     await act(async () => resolve({ projectId: PROJECT_ID, profile: personalProfile }));
-    await waitFor(() => expect(screen.getByTestId('prompt-agent-profile')).not.toBeDisabled());
+    await waitFor(() =>
+      expect(screen.getByTestId('prompt-agent-profile')).toHaveAttribute('aria-disabled', 'false'),
+    );
   });
 
   test('a failed write keeps the previous binding', async () => {
@@ -161,41 +164,36 @@ describe('AgentProfileIndicator', () => {
     spyOn(agentExecutionProfilesApi, 'updateProjectAgentProfileBinding').mockImplementation(() =>
       errAsync({ type: 'INTERNAL', message: 'boom' } satisfies DomainError),
     );
-    renderWithProviders(<AgentProfileIndicator projectId={PROJECT_ID} provider="claude" />);
-    openSelector();
+    renderWithProviders(<Harness projectId={PROJECT_ID} provider="claude" />);
     await choose(/Personal account/);
     expect(readBinding()?.profile?.id).toBe('prof-1');
-    expect(screen.getByTestId('prompt-agent-profile').textContent).toContain('Work account');
+    expect(chosen()).toContain('Work account');
   });
 
   test('is shown with Runner default when profiles exist but none is bound', () => {
     seedProfiles([workProfile]);
     seedBinding(null);
-    renderWithProviders(<AgentProfileIndicator projectId={PROJECT_ID} provider="claude" />);
-    expect(screen.getByTestId('prompt-agent-profile').textContent).toContain(
-      'prompt.agentProfileRunnerDefault',
-    );
+    renderWithProviders(<Harness projectId={PROJECT_ID} provider="claude" />);
+    expect(chosen()).toContain('prompt.agentProfileRunnerDefault');
   });
 
   test('shows Runner default when the binding targets another provider', () => {
     seedProfiles([workProfile, codexProfile]);
     seedBinding(codexProfile);
-    renderWithProviders(<AgentProfileIndicator projectId={PROJECT_ID} provider="claude" />);
-    expect(screen.getByTestId('prompt-agent-profile').textContent).toContain(
-      'prompt.agentProfileRunnerDefault',
-    );
+    renderWithProviders(<Harness projectId={PROJECT_ID} provider="claude" />);
+    expect(chosen()).toContain('prompt.agentProfileRunnerDefault');
   });
 
   test('hides when the selected provider has no profiles', () => {
     seedProfiles([workProfile]);
     seedBinding(workProfile);
-    renderWithProviders(<AgentProfileIndicator projectId={PROJECT_ID} provider="codex" />);
+    renderWithProviders(<Harness projectId={PROJECT_ID} provider="codex" />);
     expect(screen.queryByTestId('prompt-agent-profile')).toBeNull();
   });
 
   test('hides without a project', () => {
     seedProfiles([workProfile]);
-    renderWithProviders(<AgentProfileIndicator provider="claude" />);
+    renderWithProviders(<Harness provider="claude" />);
     expect(screen.queryByTestId('prompt-agent-profile')).toBeNull();
   });
 });

@@ -290,10 +290,7 @@ const DesktopModelSelect = memo(function DesktopModelSelect({
             aria-label={t('prompt.mobileSelectors.model', 'Model')}
             className={cn(TRIGGER_CLASS, 'px-2', showEffortSelect && 'rounded-r-none pr-1')}
           >
-            <span className="text-muted-foreground shrink-0">
-              {selectedGroup?.providerLabel ?? selProvider}
-            </span>
-            <span className="text-muted-foreground shrink-0">·</span>
+            {/* The model alone: its provider is named in the menu's groups. */}
             <span className="max-w-48 truncate">{selected?.label ?? selModel}</span>
             {selEffortLabel && !showEffortSelect && (
               <span className="text-muted-foreground shrink-0">· {selEffortLabel}</span>

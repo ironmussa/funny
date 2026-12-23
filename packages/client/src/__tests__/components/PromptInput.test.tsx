@@ -284,18 +284,35 @@ function mockMobileViewport() {
 }
 
 describe('PromptInput', () => {
-  test('on mobile an existing thread shows no model or mode selector', async () => {
+  test('on mobile an existing thread shows its model selector only while the user writes', async () => {
     const desktop = await renderPrompt(<PromptInput onSubmit={vi.fn()} />);
     expect(screen.getByTestId('prompt-model-select')).toBeInTheDocument();
-    expect(screen.getByTestId('prompt-mode-select')).toBeInTheDocument();
+    expect(screen.getByTestId('prompt-options')).toBeInTheDocument();
     desktop.unmount();
 
     const matchMedia = mockMobileViewport();
     const view = await renderPrompt(<PromptInput onSubmit={vi.fn()} />);
     try {
       expect(screen.queryByTestId('prompt-model-select')).not.toBeInTheDocument();
-      expect(screen.queryByTestId('prompt-mode-select')).not.toBeInTheDocument();
-      expect(screen.getByTestId('prompt-attach')).toBeInTheDocument();
+      // The + menu (attachment, profile, mode) is always there.
+      expect(screen.getByTestId('prompt-options')).toBeInTheDocument();
+
+      // Focus in the prompt (the on-screen keyboard is up) shows the model.
+      fireEvent.focusIn(screen.getByRole('textbox'));
+      const model = await screen.findByTestId('prompt-model-select');
+
+      // A tap inside the prompt, on a selector, keeps it.
+      fireEvent.pointerDown(model);
+      fireEvent.focusOut(screen.getByRole('textbox'), { relatedTarget: null });
+      await act(() => new Promise((resolve) => requestAnimationFrame(() => resolve(null))));
+      expect(screen.getByTestId('prompt-model-select')).toBeInTheDocument();
+      fireEvent.pointerUp(model);
+
+      // A tap elsewhere on the page hides it.
+      fireEvent.pointerDown(document.body);
+      await waitFor(() =>
+        expect(screen.queryByTestId('prompt-model-select')).not.toBeInTheDocument(),
+      );
     } finally {
       view.unmount();
       matchMedia.mockRestore();
@@ -307,15 +324,15 @@ describe('PromptInput', () => {
     const view = await renderPrompt(<PromptInput onSubmit={vi.fn()} isNewThread />);
     try {
       const editor = screen.getByRole('textbox');
-      fireEvent.click(screen.getByTestId('prompt-mode-select'));
-      const title = await screen.findByRole('heading', { name: 'Mode' });
+      fireEvent.click(screen.getByTestId('prompt-model-select'));
+      const title = await screen.findByRole('heading', { name: 'Model' });
       fireEvent.click(title);
       expect(editor).not.toHaveFocus();
       fireEvent.click(screen.getByRole('button', { name: 'Close' }));
       await waitFor(() =>
         expect(screen.queryByTestId('prompt-selection-drawer')).not.toBeInTheDocument(),
       );
-      expect(screen.getByTestId('prompt-mode-select')).toHaveFocus();
+      expect(screen.getByTestId('prompt-model-select')).toHaveFocus();
     } finally {
       view.unmount();
       matchMedia.mockRestore();

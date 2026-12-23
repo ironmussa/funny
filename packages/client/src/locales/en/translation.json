@@ -3238,6 +3238,8 @@
     "waitingApproval": "You asked for the GitHub App on {{repo}}. An owner of the organization must approve it on GitHub.",
     "ready": "Connected as {{login}}.",
     "readyWithToken": "GitHub is available with your saved token.",
+    "clientSecretHow": "On the App’s page on GitHub, press “Generate a new client secret”, copy it, and paste it below. The private key is saved already.",
+    "addSecret": "Add client secret",
     "openSettings": "Open GitHub settings",
     "choose": "Choose repositories",
     "openApp": "Open the App on GitHub",

@@ -21,6 +21,11 @@ interface GithubStepProps {
   projectId?: string;
   /** The page a trip to GitHub ends on; the page the user is on by default. */
   returnTo?: string;
+  /**
+   * On the page that holds the App's settings: go to its client secret field, or
+   * null when there is none to fill. Elsewhere the step opens that page.
+   */
+  onAddClientSecret?: (() => void) | null;
 }
 
 function authorizeText(t: TFunction, status: GithubConnectionStatus): string {
@@ -148,23 +153,45 @@ function ChooseRepositories({ status, ...trip }: GithubStepProps) {
   return <StartButton {...trip} label={label} />;
 }
 
-function StepAction({ status, projectId, returnTo }: GithubStepProps) {
+/** Where an admin adds the App's client secret: Preferences > GitHub, or its field when already there. */
+function AddClientSecret({ onAddClientSecret }: Pick<GithubStepProps, 'onAddClientSecret'>) {
   const { t } = useTranslation();
   const openPreferences = useUIStore((s) => s.openPreferences);
+  if (onAddClientSecret === null) return null;
+  if (onAddClientSecret) {
+    return (
+      <>
+        <p className="text-muted-foreground text-xs">
+          {t(
+            'githubConnect.clientSecretHow',
+            'On the App’s page on GitHub, press “Generate a new client secret”, copy it, and paste it below. The private key is saved already.',
+          )}
+        </p>
+        <Button size="sm" onClick={onAddClientSecret} data-testid="github-connect-add-secret">
+          {t('githubConnect.addSecret', 'Add client secret')}
+        </Button>
+      </>
+    );
+  }
+  return (
+    <Button
+      size="sm"
+      onClick={() => openPreferences('github')}
+      data-testid="github-connect-open-settings"
+    >
+      {t('githubConnect.openSettings', 'Open GitHub settings')}
+    </Button>
+  );
+}
+
+function StepAction({ status, projectId, returnTo, onAddClientSecret }: GithubStepProps) {
+  const { t } = useTranslation();
   const trip = { projectId, returnTo };
   switch (status.step) {
     case 'create-app':
       return <CreateAppStep {...trip} />;
     case 'add-client-secret':
-      return (
-        <Button
-          size="sm"
-          onClick={() => openPreferences('github')}
-          data-testid="github-connect-open-settings"
-        >
-          {t('githubConnect.openSettings', 'Open GitHub settings')}
-        </Button>
-      );
+      return <AddClientSecret onAddClientSecret={onAddClientSecret} />;
     case 'authorize':
       return <StartButton {...trip} label={t('githubConnect.connect', 'Connect GitHub')} />;
     case 'choose-repositories':

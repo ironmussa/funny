@@ -3196,6 +3196,8 @@
     "waitingApproval": "Você pediu o GitHub App em {{repo}}. Um dono da organização precisa aprová-lo no GitHub.",
     "ready": "Conectado como {{login}}.",
     "readyWithToken": "O GitHub está disponível com seu token salvo.",
+    "clientSecretHow": "Na página do App no GitHub, clique em “Generate a new client secret”, copie-o e cole-o abaixo. A chave privada já está salva.",
+    "addSecret": "Adicionar client secret",
     "openSettings": "Abrir configurações do GitHub",
     "choose": "Escolher repositórios",
     "openApp": "Abrir o App no GitHub",

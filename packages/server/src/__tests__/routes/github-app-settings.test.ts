@@ -172,6 +172,23 @@ const callback = (app: Hono<ServerEnv>, state: string, code = 'abc') =>
   app.request(`http://server/api/settings/github-app/callback?code=${code}&state=${state}`);
 
 describe('GitHub App settings', () => {
+  test("the settings link is under the organization that owns the App, or the admin's own", async () => {
+    const settingsUrlFor = async (type: string) => {
+      const { admin, anonymous } = setup({
+        github: (path) =>
+          path === '/app'
+            ? Response.json({ permissions: {}, owner: { login: 'acme', type } })
+            : undefined,
+      });
+      await callback(anonymous, (await start(admin)).body.state);
+      return (await status(admin)).body.settingsUrl;
+    };
+    expect(await settingsUrlFor('Organization')).toBe(
+      'https://github.com/organizations/acme/settings/apps/funny-acme',
+    );
+    expect(await settingsUrlFor('User')).toBe('https://github.com/settings/apps/funny-acme');
+  });
+
   test('non-admins are refused everywhere', async () => {
     const { appFor } = setup();
     const user = appFor('u-1', 'user');

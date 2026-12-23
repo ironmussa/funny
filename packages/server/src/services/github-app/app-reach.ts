@@ -22,6 +22,21 @@ export type AppReach =
   /** Private, and another account's: `makePublicUrl` is where its owner can change that. */
   | { kind: 'private'; makePublicUrl: string };
 
+/**
+ * GitHub's settings page of an App. An organization's App has its page under
+ * the organization: the personal address answers "not found" for it.
+ */
+export function githubAppSettingsUrl(
+  slug: string,
+  owner: { login: string; type?: string } | undefined,
+): string {
+  const settings =
+    owner?.type === 'Organization'
+      ? `organizations/${encodeURIComponent(owner.login)}/settings`
+      : 'settings';
+  return `https://github.com/${settings}/apps/${encodeURIComponent(slug)}`;
+}
+
 const appSchema = z.object({
   slug: z.string().min(1),
   owner: z.object({ login: z.string().min(1), type: z.string().optional() }),
@@ -70,14 +85,7 @@ export function createAppReach(github: GithubFetch) {
       if (own || (await read(`/apps/${encodeURIComponent(slug)}`, null, z.unknown())) !== null) {
         return { kind: 'installable', installUrl: githubAppInstallUrl(slug) };
       }
-      const settings =
-        owner.type === 'Organization'
-          ? `organizations/${encodeURIComponent(owner.login)}/settings`
-          : 'settings';
-      return {
-        kind: 'private',
-        makePublicUrl: `https://github.com/${settings}/apps/${encodeURIComponent(slug)}/advanced`,
-      };
+      return { kind: 'private', makePublicUrl: `${githubAppSettingsUrl(slug, owner)}/advanced` };
     },
   };
 }

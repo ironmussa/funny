@@ -49,6 +49,7 @@ import {
   sqlSettingsStore,
   type SettingsStore,
 } from '../../services/github-app/app-config.js';
+import { githubAppSettingsUrl } from '../../services/github-app/app-reach.js';
 import type { ConnectionStore } from '../../services/github-app/connections.js';
 import { createProjectRepo, type ProjectRepo } from '../../services/github-app/project-repo.js';
 import { repoOwnerAccount } from '../../services/github-app/repo-owner.js';
@@ -119,8 +120,9 @@ function lacking(has: Record<string, string>): string[] {
     .map(([name, level]) => `${name}: ${level}`);
 }
 
-/** What the App's permissions look like on GitHub. */
-interface AppPermissionGaps {
+/** What GitHub says of the App: its owner, and what its permissions lack. */
+interface AppOnGithub {
+  owner?: { login: string; type?: string };
   /** Permissions funny asks for that the App itself does not have. */
   missingPermissions: string[];
   /** Accounts whose installation has not accepted every permission funny asks for. */
@@ -134,8 +136,14 @@ interface AppPermissionGaps {
  */
 const githubPermissionsSchema = z.record(z.string(), z.string().catch('')).catch({});
 
-/** `GET /app`: the App's own permissions. */
-const githubAppSchema = z.object({ permissions: githubPermissionsSchema });
+/** `GET /app`: the App's own permissions, and who owns it. */
+const githubAppSchema = z.object({
+  permissions: githubPermissionsSchema,
+  owner: z
+    .object({ login: z.string().min(1), type: z.string().optional() })
+    .optional()
+    .catch(undefined),
+});
 
 /**
  * One installation of `GET /app/installations`. Each field falls back on its
@@ -156,16 +164,16 @@ const githubAppInstallationSchema = z
 const githubAppInstallationsSchema = z.array(githubAppInstallationSchema).catch([]);
 
 /**
- * What the App and its installations lack of `APP_PERMISSIONS` (`GET /app` and
+ * Who owns the App, and what it and its installations lack of `APP_PERMISSIONS` (`GET /app` and
  * `GET /app/installations`, as the App), e.g. an App created before the issue
  * factory needed `checks: write`, or an installation that has not accepted it
  * yet: GitHub grants a new permission to an installation only once its owner
  * accepts it. Null when GitHub could not be asked: the screen then says nothing.
  */
-async function appPermissionGaps(
+async function readAppOnGithub(
   github: GithubFetch,
   app: { appId: string; privateKey: string },
-): Promise<AppPermissionGaps | null> {
+): Promise<AppOnGithub | null> {
   const jwt = signAppJwt(app.appId, app.privateKey);
   if (jwt.isErr()) return null;
   const get = async <T>(path: string, schema: z.ZodType<T>): Promise<T> => {
@@ -184,7 +192,7 @@ async function appPermissionGaps(
     const pendingInstallations = installations
       .filter((installation) => lacking(installation.permissions).length > 0)
       .map((installation) => installation.account?.login ?? 'unknown account');
-    return { missingPermissions, pendingInstallations };
+    return { owner: body.owner, missingPermissions, pendingInstallations };
   } catch (error) {
     log.warn('Could not read the GitHub App permissions', {
       namespace: 'github-app',
@@ -332,7 +340,7 @@ export function createGithubAppPort(
     }
     const app = config.value;
     if (!app) return ok({ configured: false, source: 'none' as const });
-    const gaps = await appPermissionGaps(github, app);
+    const onGithub = await readAppOnGithub(github, app);
     const status: GithubAppStatus = {
       configured: true,
       source: app.source,
@@ -340,15 +348,15 @@ export function createGithubAppPort(
       slug: app.slug,
       owner: app.owner,
       installUrl: app.slug ? `https://github.com/apps/${app.slug}/installations/new` : null,
-      settingsUrl: app.slug ? `https://github.com/settings/apps/${app.slug}` : null,
+      settingsUrl: app.slug ? githubAppSettingsUrl(app.slug, onGithub?.owner) : null,
       webhooksEnabled: Boolean(app.webhookSecret),
       userConnections: canConnectUsers(app),
       createdOrigin: app.origin ?? undefined,
     };
     // Absent when GitHub could not be asked: the screen then says nothing.
-    if (gaps) {
-      status.missingPermissions = gaps.missingPermissions;
-      status.pendingInstallations = gaps.pendingInstallations;
+    if (onGithub) {
+      status.missingPermissions = onGithub.missingPermissions;
+      status.pendingInstallations = onGithub.pendingInstallations;
     }
     return ok(status);
   }

@@ -1,6 +1,6 @@
 import { beforeEach, describe, expect, test, vi, mock } from 'bun:test';
 
-import { fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { errAsync, okAsync } from 'neverthrow';
 
 import '@/i18n/config';
@@ -78,6 +78,48 @@ describe('GithubAppSettings', () => {
     render(<GithubAppSettings />);
     expect(await screen.findByTestId('github-connection-error')).toHaveTextContent(
       'Your GitHub connection could not be read.',
+    );
+  });
+
+  test('the account and the App of the server are separate sections', async () => {
+    mocks.getGithubAppStatus.mockReturnValue(
+      okAsync({ configured: true, source: 'database', appId: '77', slug: 'funny-acme' }),
+    );
+    render(<GithubAppSettings tokenSection={<p data-testid="token" />} />);
+    const app = within(await screen.findByTestId('github-app-section'));
+    const account = within(screen.getByTestId('github-account-section'));
+    expect(app.getByTestId('github-app-connected')).toBeInTheDocument();
+    expect(app.queryByTestId('token')).toBeNull();
+    expect(account.getByTestId('github-step-ready')).toBeInTheDocument();
+    expect(account.getByTestId('token')).toBeInTheDocument();
+    expect(account.queryByTestId('github-app-connected')).toBeNull();
+  });
+
+  test('a missing client secret leads to its field, also after the form was closed', async () => {
+    seedGithubConnection(
+      undefined,
+      buildGithubConnection({ step: 'add-client-secret', connection: null }),
+    );
+    mocks.getGithubAppStatus.mockReturnValue(
+      okAsync({
+        configured: true,
+        source: 'database',
+        appId: '77',
+        userConnections: false,
+        settingsUrl: 'https://github.com/organizations/acme/settings/apps/funny-acme',
+      }),
+    );
+    render(<GithubAppSettings />);
+    fireEvent.click(await screen.findByTestId('github-app-existing-cancel'));
+    expect(screen.queryByTestId('github-app-existing-form')).toBeNull();
+    expect(screen.getByTestId('github-step-add-client-secret')).toHaveTextContent(
+      'Generate a new client secret',
+    );
+    fireEvent.click(screen.getByTestId('github-connect-add-secret'));
+    expect(screen.getByTestId('github-app-existing-client-secret')).toHaveFocus();
+    expect(screen.getByTestId('github-app-existing-settings')).toHaveAttribute(
+      'href',
+      'https://github.com/organizations/acme/settings/apps/funny-acme',
     );
   });
 

@@ -99,6 +99,11 @@ describe('canLoadGitHistory', () => {
     ).toBe(true);
   });
 
+  test('waits for a thread being created until the server confirms it', () => {
+    // The server answers "Thread not found" to a git read before then.
+    expect(canLoadGitHistory({ ...makeThread(), optimistic: true })).toBe(false);
+  });
+
   test('blocks git history when thread is missing', () => {
     expect(canLoadGitHistory(null)).toBe(false);
     expect(canLoadGitHistory(undefined)).toBe(false);

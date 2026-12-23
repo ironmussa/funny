@@ -15,7 +15,7 @@ import type { GitStatusInfo, Thread } from '@funny/shared';
 type ThreadLike = Pick<Thread, 'isScratch'> | null | undefined;
 type ThreadGitContextLike =
   | (Pick<Thread, 'isScratch' | 'projectId'> &
-      Partial<Pick<Thread, 'mode' | 'worktreePath' | 'runtime'>>)
+      Partial<Pick<Thread, 'mode' | 'worktreePath' | 'runtime'>> & { optimistic?: true })
   | null
   | undefined;
 type ThreadRewindLike = Pick<Thread, 'fileCheckpointingEnabled'> | null | undefined;
@@ -232,11 +232,12 @@ export function isWorktreeMissing(
 /**
  * Whether git history/graph calls are valid for this thread. Unlike status,
  * history endpoints resolve the owning project before reading git data, so a
- * projectless scratch/draft thread must be treated as "no git context".
+ * projectless scratch/draft thread must be treated as "no git context". A
+ * thread the server has not confirmed yet would be answered "Thread not found".
  */
 export function canLoadGitHistory(thread: ThreadGitContextLike): boolean {
   if (!thread?.projectId) return false;
-  if (isWorktreeBeingPrepared(thread)) return false;
+  if (isUnconfirmedThread(thread) || isWorktreeBeingPrepared(thread)) return false;
   return canDoGitOps(thread);
 }
 

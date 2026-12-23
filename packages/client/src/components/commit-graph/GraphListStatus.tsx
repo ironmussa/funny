@@ -19,11 +19,15 @@ export function graphListStatus({
   isEmpty,
   isFiltering,
   onRetry,
-  worktreeMissing = false,
+  context: { worktreeMissing, awaitingThread },
 }: {
   t: TFunction;
-  /** The thread's worktree checkout is gone (missing-worktree-state): no history to read. */
-  worktreeMissing?: boolean;
+  context: {
+    /** The thread's worktree checkout is gone (missing-worktree-state): no history to read. */
+    worktreeMissing?: boolean;
+    /** The thread is still being created: its first page loads once the server confirms it. */
+    awaitingThread: boolean;
+  };
   loadingFirstPage: boolean;
   logErrorMessage: string | null;
   isEmpty: boolean;
@@ -31,7 +35,7 @@ export function graphListStatus({
   onRetry: () => void;
 }): ReactNode | null {
   if (worktreeMissing) return <NoWorktreeState testId="graph-no-worktree" />;
-  if (loadingFirstPage) {
+  if (awaitingThread || loadingFirstPage) {
     return (
       <LoadingState testId="graph-loading" label={t('review.loadingLog', 'Loading commits…')} />
     );

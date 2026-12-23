@@ -353,7 +353,7 @@ export const CommitGraphTab = memo(function CommitGraphTab({ visible }: CommitGr
     threadBranch,
   };
 
-  if (!graphContext.hasGitContext) {
+  if (!graphContext.showsGraph) {
     return (
       <EmptyState fill={false} title={t('review.noProject', 'Select a project to view history')} />
     );
@@ -414,7 +414,7 @@ export const CommitGraphTab = memo(function CommitGraphTab({ visible }: CommitGr
           isEmpty: displayEntries.length === 0,
           isFiltering,
           onRetry: refreshLog,
-          worktreeMissing: graphContext.worktreeMissing,
+          context: graphContext,
         }) ?? (
           <GraphCommitList
             totalSize={totalSize}

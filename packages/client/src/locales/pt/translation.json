@@ -901,6 +901,7 @@
     "noRemotes": "Sem remotos"
   },
   "settings": {
+    "projectSandbox": "Sandbox",
     "title": "Configurações",
     "general": "Geral",
     "configuration": "Configuração",

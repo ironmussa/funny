@@ -3,6 +3,7 @@ import {
   Server,
   Sparkles,
   Boxes,
+  Container,
   Bot,
   Terminal,
   FileJson2,
@@ -41,13 +42,15 @@ export const routableSettingsIds: ReadonlySet<string> = new Set<string>([
   'security',
   'collaborators',
   'runner',
+  'sandbox',
 ]);
 export type SettingsItemId =
   | (typeof baseSettingsItems)[number]['id']
   | 'factory'
   | 'security'
   | 'collaborators'
-  | 'runner';
+  | 'runner'
+  | 'sandbox';
 
 export interface SettingsNavItem {
   id: SettingsItemId;
@@ -61,6 +64,16 @@ export interface SettingsNavItem {
  * experience (the tabs are hidden; the server also rejects their writes).
  */
 const PROJECT_ADMIN_ONLY_TABS: ReadonlySet<string> = new Set(['general', 'startup-commands']);
+
+/**
+ * The project's sandbox as a page of its own (`ProjectSandboxPage`). Only the
+ * mobile list offers it: desktop has the same rows in General.
+ */
+export const sandboxSettingsItem: SettingsNavItem = {
+  id: 'sandbox',
+  label: 'Sandbox',
+  icon: Container,
+};
 
 /**
  * Builds the per-project settings menu, applying project-admin gating in one
@@ -122,4 +135,5 @@ export const settingsLabelKeys: Record<SettingsItemId, string> = {
   security: 'settings.security',
   collaborators: 'Collaborators',
   runner: 'projectRunner.title',
+  sandbox: 'settings.projectSandbox',
 };

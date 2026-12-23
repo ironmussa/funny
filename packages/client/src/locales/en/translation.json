@@ -910,6 +910,7 @@
     "noRemotes": "No remotes"
   },
   "settings": {
+    "projectSandbox": "Sandbox",
     "title": "Settings",
     "general": "General",
     "configuration": "Configuration",

@@ -3,6 +3,7 @@ import { useTranslation } from 'react-i18next';
 
 import { AgentResourcesSettings } from '@/components/AgentResourcesSettings';
 import { AutomationSettings } from '@/components/AutomationSettings';
+import { ProjectSandboxPage } from '@/components/general-settings-project/ProjectSandboxPage';
 import { GeneralSettings } from '@/components/GeneralSettings';
 import { McpServerSettings } from '@/components/McpServerSettings';
 import { PipelineSettings } from '@/components/PipelineSettings';
@@ -68,6 +69,8 @@ export function SettingsPageContent({ page, label }: Props) {
       return <ProjectCollaborators />;
     case 'runner':
       return <ProjectRunnerSettings />;
+    case 'sandbox':
+      return <ProjectSandboxPage />;
     default:
       return <p className="text-muted-foreground text-sm">{t('settings.comingSoon', { label })}</p>;
   }

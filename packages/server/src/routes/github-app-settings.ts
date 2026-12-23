@@ -74,6 +74,8 @@ async function convertManifest(github: GithubFetch, code: string): Promise<Store
       pem?: string;
       owner?: { login?: string };
       webhook_secret?: string;
+      client_id?: string;
+      client_secret?: string;
     } = await res.json();
     if (!body.id || !body.slug || !body.pem || !body.owner?.login) return null;
     return {
@@ -82,6 +84,8 @@ async function convertManifest(github: GithubFetch, code: string): Promise<Store
       owner: body.owner.login,
       privateKey: body.pem,
       webhookSecret: body.webhook_secret || undefined,
+      clientId: body.client_id || undefined,
+      clientSecret: body.client_secret || undefined,
     };
   } catch (error) {
     log.error('GitHub App manifest conversion failed', {
@@ -123,7 +127,7 @@ export function createGithubAppSettingsRoutes(
 
     const app = await convertManifest(github, code);
     if (!app) return back('error');
-    const stored = await saveGithubApp(deps.store, app);
+    const stored = await saveGithubApp(deps.store, { ...app, origin });
     if (stored.isErr()) return back('error');
     log.info('GitHub App connected', {
       namespace: 'github-app',

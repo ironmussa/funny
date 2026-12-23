@@ -425,8 +425,8 @@ export interface ProjectsPort {
 export interface GithubAppPort {
   /** Whether an App is connected, and from where; never the key. */
   status(): PortResult<GithubAppStatus>;
-  /** The admin's personal account and the organizations they administer. */
-  accounts(userId: string): PortResult<GithubAppAccounts>;
+  /** The admin's accounts, and the one that owns the project's repository. */
+  accounts(userId: string, projectId: string | null): PortResult<GithubAppAccounts>;
   /** 409 when the App comes from server variables, 400 without a usable Origin. */
   startManifest(
     userId: string,

@@ -13,7 +13,7 @@ const dataDir = mkdtempSync(join(tmpdir(), 'funny-github-app-test-'));
 process.env.FUNNY_DATA_DIR = dataDir;
 afterAll(() => rmSync(dataDir, { recursive: true, force: true }));
 
-const { loadGithubAppConfig, saveGithubApp, deleteGithubApp } =
+const { canConnectUsers, loadGithubAppConfig, saveGithubApp, deleteGithubApp } =
   await import('../../../services/github-app/app-config.js');
 const { signAppJwt } = await import('@funny/core/github-app');
 const {
@@ -66,6 +66,53 @@ describe('GitHub App config', () => {
     ]) {
       expect((await loadGithubAppConfig(env, memoryStore())).isErr()).toBe(true);
     }
+  });
+
+  test('user connections: client credentials from the environment, together or not at all', async () => {
+    const app = { GITHUB_APP_ID: '5690396', GITHUB_APP_PRIVATE_KEY: privateKey };
+    const load = (extra: Record<string, string>) =>
+      loadGithubAppConfig({ ...app, ...extra }, memoryStore());
+    const both = { GITHUB_APP_CLIENT_ID: 'Iv1.x', GITHUB_APP_CLIENT_SECRET: 's3cret' };
+    const config = (await load(both))._unsafeUnwrap();
+    expect(config).toMatchObject({ clientId: 'Iv1.x', clientSecret: 's3cret' });
+    expect(canConnectUsers(config!)).toBe(true);
+    expect(canConnectUsers((await load({}))._unsafeUnwrap()!)).toBe(false);
+    expect((await load({ GITHUB_APP_CLIENT_ID: 'Iv1.x' })).isErr()).toBe(true);
+    expect((await load({ GITHUB_APP_CLIENT_SECRET: 's3cret' })).isErr()).toBe(true);
+  });
+
+  test('stored secrets survive saving the same App again, and never pass to another App', async () => {
+    const store = memoryStore();
+    const app = { appId: '42', slug: 'funny-x', owner: 'acme', privateKey };
+    await saveGithubApp(store, {
+      ...app,
+      clientId: 'Iv1.x',
+      clientSecret: 's3cret',
+      webhookSecret: 'hook',
+    });
+    expect(JSON.stringify([...store.data.values()])).not.toContain('s3cret');
+    await saveGithubApp(store, app);
+    expect((await loadGithubAppConfig({}, store))._unsafeUnwrap()).toMatchObject({
+      clientId: 'Iv1.x',
+      clientSecret: 's3cret',
+      webhookSecret: 'hook',
+    });
+    await saveGithubApp(store, { ...app, appId: '43' });
+    expect((await loadGithubAppConfig({}, store))._unsafeUnwrap()).toMatchObject({
+      appId: '43',
+      clientId: null,
+      clientSecret: null,
+      webhookSecret: null,
+    });
+  });
+
+  test('an App stored before connections existed has no client credentials', async () => {
+    const store = memoryStore();
+    await saveGithubApp(store, { appId: '42', slug: 'funny-x', owner: 'acme', privateKey });
+    store.data.set('github_app', JSON.stringify({ appId: '42', slug: 'funny-x', owner: 'acme' }));
+    const config = (await loadGithubAppConfig({}, store))._unsafeUnwrap();
+    expect(config).toMatchObject({ appId: '42', clientId: null, clientSecret: null });
+    expect(canConnectUsers(config!)).toBe(false);
   });
 
   test('stored by the manifest flow with the key encrypted; the environment wins', async () => {

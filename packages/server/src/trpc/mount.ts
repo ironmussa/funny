@@ -63,7 +63,10 @@ function serverPorts(c: Context<ServerEnv>): ApiPorts {
     push: pushPort,
     projects: createProjectsPort(c.get('organizationName'), c.env?.browserEvents),
     runners: runnersPort,
-    githubApp: createGithubAppPort(defaultGithubAppDeps(), c.req.header('origin')),
+    githubApp: createGithubAppPort(
+      defaultGithubAppDeps({ requests: c.env?.runnerRequests, presence: c.env?.runnerPresence }),
+      c.req.header('origin'),
+    ),
     personalTokens: personalTokensPort,
     sandboxes: sandboxesPort,
     uiState: uiStatePort,

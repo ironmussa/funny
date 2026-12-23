@@ -88,7 +88,10 @@ export interface PreparedSandboxLaunch {
 }
 
 /** The repository the user's last sandbox of this project cloned. */
-async function lastRepoUrlForProject(userId: string, projectId: string): Promise<string | null> {
+export async function lastRepoUrlForProject(
+  userId: string,
+  projectId: string,
+): Promise<string | null> {
   const [row] = await db
     .select({ repoUrl: threadSandboxes.repoUrl })
     .from(threadSandboxes)

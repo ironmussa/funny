@@ -16,6 +16,11 @@ export const startGithubAppManifestBody = z
       .string()
       .regex(/^[A-Za-z0-9-]{1,39}$/)
       .optional(),
+    /**
+     * Whether accounts other than the App's owner can install it. By default,
+     * when this server has more than one user.
+     */
+    public: z.boolean().optional(),
   })
   .strict()
   .refine((v) => v.target === 'user' || !!v.org, { message: 'org is required' });
@@ -26,6 +31,8 @@ export type StartGithubAppManifestBody = z.output<typeof startGithubAppManifestB
  * Connect an App that already exists on GitHub: its numeric ID and a private
  * key generated in its settings (PEM; one-line `\n` escapes accepted). The
  * server checks with GitHub that they belong together before storing them.
+ * With the App's client secret, users can also connect their own account
+ * through it; for the App already connected, the secret alone is enough.
  */
 export const connectExistingGithubAppBody = z
   .object({
@@ -33,9 +40,11 @@ export const connectExistingGithubAppBody = z
       .string()
       .trim()
       .regex(/^\d{1,12}$/, 'The App ID is a number'),
-    privateKey: z.string().min(1).max(16_000),
+    privateKey: z.string().min(1).max(16_000).optional(),
+    clientSecret: z.string().trim().min(1).max(200).optional(),
   })
-  .strict();
+  .strict()
+  .refine((v) => !!v.privateKey || !!v.clientSecret, { message: 'privateKey is required' });
 
 export type ConnectExistingGithubAppBody = z.output<typeof connectExistingGithubAppBody>;
 
@@ -57,6 +66,13 @@ export interface GithubAppStatus {
   settingsUrl?: string | null;
   /** Whether a webhook secret is configured (env `GITHUB_APP_WEBHOOK_SECRET` or stored). */
   webhooksEnabled?: boolean;
+  /**
+   * Whether users can connect their own account through the App: its client ID
+   * and secret are known. False for an App connected before connections existed.
+   */
+  userConnections?: boolean;
+  /** The address funny created the App from: its callbacks only work there. */
+  createdOrigin?: string;
   /**
    * Permissions funny asks for that the App does not have, as `name: level`
    * (e.g. `checks: write`, which the issue factory needs to publish its
@@ -82,7 +98,17 @@ export interface GithubAppAccounts {
   accounts: GithubAppAccount[];
   /** Whether the admin saved a GitHub token (Settings > Profile) to list them with. */
   hasToken: boolean;
+  /** The account that owns the project's repository, when a project was named. */
+  proposed: GithubAppAccount | null;
+  /** Whether this server has other users, who would connect through the App too. */
+  otherUsers: boolean;
 }
+
+/** `projectId`: propose the account that owns that project's repository. */
+export const githubAppAccountsInput = z
+  .object({ projectId: z.string().min(1).optional() })
+  .strict()
+  .optional();
 
 /** Where the browser posts the manifest (`action`), and the single-use `state`. */
 export interface GithubAppManifestStart {

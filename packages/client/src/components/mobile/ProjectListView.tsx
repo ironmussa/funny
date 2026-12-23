@@ -29,7 +29,7 @@ export function ProjectListView({ projects, onSelect, onAddProject, onSettings }
   };
   return (
     <>
-      <header className="border-border flex h-14 shrink-0 items-center gap-2 border-b px-4">
+      <header className="border-border flex h-9 shrink-0 items-center gap-2 border-b px-4">
         <img
           src="/favicon.svg"
           alt=""

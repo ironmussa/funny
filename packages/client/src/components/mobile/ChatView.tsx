@@ -4,7 +4,6 @@ import { lazy, Suspense, useEffect, useLayoutEffect, useRef } from 'react';
 import { useTranslation } from 'react-i18next';
 
 import { PromptInput } from '@/components/PromptInput';
-import { StatusBadge } from '@/components/StatusBadge';
 import { EMPTY_MESSAGES } from '@/components/thread/MemoizedMessageList.constants';
 import { MessageStream, type MessageStreamHandle } from '@/components/thread/MessageStream';
 import { ThreadTitle } from '@/components/thread/ThreadAttachmentsBadge';
@@ -99,7 +98,7 @@ export function ChatView({ projectId: _projectId, threadId, onBack }: Props) {
           className="bg-background fixed inset-0 z-50 flex flex-col"
           data-testid="mobile-review-overlay"
         >
-          <header className="border-border flex h-14 shrink-0 items-center gap-3 border-b px-4">
+          <header className="border-border flex h-9 shrink-0 items-center gap-3 border-b px-4">
             <button
               type="button"
               onClick={() => closeRightPanel()}
@@ -118,7 +117,7 @@ export function ChatView({ projectId: _projectId, threadId, onBack }: Props) {
           </div>
         </div>
       )}
-      <header className="border-border flex h-14 shrink-0 items-center gap-3 border-b px-4">
+      <header className="border-border flex h-9 shrink-0 items-center gap-3 border-b px-4">
         <button
           type="button"
           onClick={onBack}
@@ -127,7 +126,6 @@ export function ChatView({ projectId: _projectId, threadId, onBack }: Props) {
         >
           <ArrowLeft className="icon-lg" />
         </button>
-        {activeThread && <StatusBadge status={activeThread.status} variant="icon" />}
         <div className="min-w-0 flex-1">
           <h1 className="text-base font-semibold">
             {activeThread ? (

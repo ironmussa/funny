@@ -43,7 +43,7 @@ interface HeaderProps {
 export function MobileSettingsHeader({ root, current, onBack, onRoot, testId }: HeaderProps) {
   const { t } = useTranslation();
   return (
-    <header className="border-border flex h-14 shrink-0 items-center gap-2 border-b px-4">
+    <header className="border-border flex h-9 shrink-0 items-center gap-2 border-b px-4">
       <button
         type="button"
         onClick={onBack}

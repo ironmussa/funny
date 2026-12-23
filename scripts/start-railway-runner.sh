@@ -56,4 +56,12 @@ if [ -z "${CLAUDE_BINARY_PATH:-}" ] && [ -x "$pinned_claude" ]; then
   "$pinned_claude" --version || true
 fi
 cd "$(dirname "$0")/../packages/runtime"
+# PID 1 inherits every orphan of the container and must reap it, which bun does
+# not: git detaches its maintenance after each commit and fetch, so the zombies
+# reach the container's process limit and nothing can start any more. tini reaps
+# them and forwards signals; -s covers a start where it is not PID 1.
+if command -v tini >/dev/null 2>&1; then
+  exec tini -s -- bun run start
+fi
+echo 'tini is not installed: orphaned processes will pile up as zombies' >&2
 exec bun run start

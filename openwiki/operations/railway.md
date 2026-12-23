@@ -13,6 +13,8 @@ Both services are defined in `.railway/railway.ts` (infrastructure as code: buil
 
 The current runner startup script prepares the volume and, when launched as root, drops privileges to the `funny` user with `HOME=/data/home/funny`. With a custom `FUNNY_DATA_DIR`, the home is under that directory instead. An image that already starts as a non-root user retains its configured home: check it before relying on persistence.
 
+The script starts the runtime under `tini` (installed by `railpack.json`), which reaps orphaned processes. Without it bun is PID 1 and reaps none: git detaches its maintenance after each commit and fetch, and the zombies fill the container's process limit (`/sys/fs/cgroup/pids.max`) until nothing can start. To count them: `ps -eo stat,comm | grep -c '^Z'`. A restart clears them.
+
 ## Installing OpenSpec or another npm CLI
 
 A thread's directory is the user's project or scratch workspace, not Funny's source tree. A directory containing only `.git` has no application yet, but this says nothing about whether Node/npm are installed on the runner. Global CLI installation does **not** require `package.json` or `npm init`.

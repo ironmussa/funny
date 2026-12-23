@@ -246,6 +246,10 @@ message SendToThread { string thread_id = 1; string target = 2; string content =
 // kanban stage. The server takes the sender and the owner from the thread's
 // row; `target` is a thread id or a funny link, resolved on the server.
 message SetThreadStage { string thread_id = 1; string target = 2; string stage = 3; }
+// funny_settings_get: an agent reads its owner's funny settings for the
+// thread's project. The server takes the owner and the project from the
+// thread's row and answers an allowlist: credentials only as configured or not.
+message GetSettings { string thread_id = 1; }
 // agent-secret-access: an agent asks its thread's owner for a secret through a
 // private card in the thread. The value never travels in this request; the
 // owner answers in the browser. `delivery` is `secret` or `file`.
@@ -404,6 +408,7 @@ message OperationsRequest {
     UpsertCodeTour upsert_code_tour = 121;
     GetCodeTour get_code_tour = 122;
     SetGeneratedTitle set_generated_title = 123;
+    GetSettings get_settings = 124;
   }
   reserved 118, 119, 120;
 }

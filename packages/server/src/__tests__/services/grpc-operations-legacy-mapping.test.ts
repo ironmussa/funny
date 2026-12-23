@@ -124,6 +124,13 @@ describe('operations handler legacy request mapping', () => {
     ).toEqual({ type: 'data:set_thread_stage', threadId: 't1', target: 'b1', stage: 'done' });
   });
 
+  test('a settings read carries the asking thread, and no user', async () => {
+    expect(await mapKind('getSettings', { threadId: 't1' })).toEqual({
+      type: 'data:get_settings',
+      threadId: 't1',
+    });
+  });
+
   test('a factory send carries the issues, and the flow only when named', async () => {
     expect(
       await mapKind('factorySubmitIssues', { threadId: 't1', issueNumbers: [4, 9], flowName: 'f' }),

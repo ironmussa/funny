@@ -7,7 +7,8 @@
  * Executors for the runner → server data messages of the `funny` MCP thread
  * tools, part of the dispatch table in `data-message-handlers.ts`: a message to
  * another thread of the owner (`funny_send_to_thread`) and a kanban stage move
- * (`funny_thread_set_stage`). Each service takes the owner from the sending
+ * (`funny_thread_set_stage`), and a read of the owner's settings
+ * (`funny_settings_get`). Each service takes the owner from the sending
  * thread's row and decides every refusal. Also the title a runner generated for
  * a new thread.
  */
@@ -53,6 +54,20 @@ export const THREAD_TOOL_DATA_HANDLERS = {
     return moved.isOk()
       ? { type, ...moved.value }
       : { type, error: moved.error.kind, message: moved.error.message };
+  },
+  // An agent reads its owner's settings (funny_settings_get): an allowlist,
+  // credentials only as configured or not. A refusal is an answer the agent reads.
+  'data:get_settings': async ({ runnerId, ownerId, input }) => {
+    const type = 'data:get_settings_response';
+    const { agentSettings } = await import('./agent-settings/index.js');
+    const read = await agentSettings()({
+      runnerId,
+      runnerOwnerId: ownerId,
+      threadId: input.threadId,
+    });
+    return read.isOk()
+      ? { type, settings: read.value }
+      : { type, error: read.error.kind, message: read.error.message };
   },
   // Written only while the title is still the one the runner read, so a rename
   // made while the model ran is kept.

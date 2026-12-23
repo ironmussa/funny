@@ -49,6 +49,7 @@ import {
   listSecretsToolDefinition,
   secretToolDefinition,
 } from './agent-secret-tools.js';
+import { settingsToolDefinition } from './agent-settings-tool.js';
 import { THREAD_TOOL_INSTRUCTIONS, threadToolDefinitions } from './agent-thread-tools.js';
 import { createOrReschedule } from './agent-watcher-manager.js';
 import { WORKTREE_TOOL_INSTRUCTIONS, worktreeToolDefinition } from './agent-worktree-tool.js';
@@ -617,6 +618,7 @@ export function watchToolDefinitions(ctx: AgentToolContext): AgentToolDefinition
     ...(ctx.findingReports === true ? [reportFindingToolDefinition(ctx)] : []),
     // The issue tools need no factory: issues exist without one.
     ...(ctx.issueTools === false ? [] : issueToolDefinitions(ctx)),
+    ...(ctx.settingsTool === false ? [] : [settingsToolDefinition(ctx)]),
     ...(ctx.automationTools === false ? [] : automationToolDefinitions(ctx)),
   ];
   const hidden = new Set<string>();

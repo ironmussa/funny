@@ -355,6 +355,7 @@ describe('the funny server instructions', () => {
           'funny_watch',
           'funny_factory_runs',
           'funny_list_secrets',
+          'funny_settings_get',
         ]),
       );
       for (const name of names) {

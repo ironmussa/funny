@@ -4,10 +4,12 @@ import { err, ok } from 'neverthrow';
 
 import {
   createAgentSpawnThread,
+  SPAWN_SANDBOX_MAX_PER_HOUR,
   SPAWN_THREAD_MAX_PER_HOUR,
   resolveSpawnProject,
   spawnThreadAccess,
   type AgentSpawnThreadDeps,
+  type SandboxSpawnInput,
   type SpawnParentThread,
   type SpawnThreadRequest,
 } from '../../services/agent-spawn-thread.js';
@@ -47,6 +49,7 @@ function request(overrides: Partial<SpawnThreadRequest> = {}): SpawnThreadReques
 
 function setup(overrides: Partial<AgentSpawnThreadDeps> & { row?: SpawnParentThread | null } = {}) {
   const launched: StartThreadInput[] = [];
+  const sandboxes: SandboxSpawnInput[] = [];
   const recorded: Array<{ childId: string; parentThreadId: string }> = [];
   const deps: AgentSpawnThreadDeps = {
     loadParent: async () => (overrides.row === undefined ? parent : overrides.row),
@@ -56,6 +59,17 @@ function setup(overrides: Partial<AgentSpawnThreadDeps> & { row?: SpawnParentThr
     projectRefusal: async () => null,
     canRunnerAccessProject: async () => true,
     crossProjectSpawnsSince: async () => 0,
+    projectDefaults: async () => ({
+      name: 'funny',
+      provider: 'claude',
+      model: 'opus',
+      permissionMode: 'confirmEdit',
+    }),
+    sandboxSpawnsSince: async () => 0,
+    launchSandbox: async (input) => {
+      sandboxes.push(input);
+      return ok('box-1');
+    },
     now: () => new Date('2026-12-08T12:00:00Z'),
     recordParent: async (childId, parentThreadId) => {
       recorded.push({ childId, parentThreadId });
@@ -66,7 +80,7 @@ function setup(overrides: Partial<AgentSpawnThreadDeps> & { row?: SpawnParentThr
     },
     ...overrides,
   };
-  return { spawn: createAgentSpawnThread(deps), launched, recorded };
+  return { spawn: createAgentSpawnThread(deps), launched, recorded, sandboxes };
 }
 
 describe('spawnThreadAccess', () => {
@@ -232,5 +246,122 @@ describe('createAgentSpawnThread', () => {
     expect(result._unsafeUnwrapErr().kind).toBe('refused');
     expect(asked).toEqual([`${OWNER}@2026-12-08T11:00:00.000Z`]);
     expect(launched).toEqual([]);
+  });
+});
+
+describe('a sandbox thread', () => {
+  const sandbox = (overrides: Partial<SpawnThreadRequest> = {}) =>
+    request({ mode: 'sandbox', project: '', ...overrides });
+
+  test("starts in the parent's project, for the stored owner, with the project's settings", async () => {
+    const { spawn, sandboxes, launched } = setup();
+    expect((await spawn(sandbox()))._unsafeUnwrap()).toEqual({
+      threadId: 'box-1',
+      projectId: 'p-funny',
+      projectName: 'funny',
+      mode: 'sandbox',
+    });
+    expect(sandboxes).toEqual([
+      {
+        userId: OWNER,
+        parentThreadId: 't1',
+        body: {
+          projectId: 'p-funny',
+          title: 'Endpoint',
+          prompt: 'Check the endpoint',
+          provider: 'claude',
+          model: 'opus',
+          permissionMode: 'confirmEdit',
+        },
+      },
+    ]);
+    expect(launched).toEqual([]);
+  });
+
+  test('starts in another project of the owner', async () => {
+    const { spawn, sandboxes } = setup();
+    await spawn(sandbox({ project: 'goliiive', model: 'sonnet' }));
+    expect(sandboxes[0]?.body).toMatchObject({ projectId: 'p-goliiive', model: 'sonnet' });
+  });
+
+  test("does not take another provider's model, nor one Claude does not have", async () => {
+    const { spawn, sandboxes } = setup({
+      projectDefaults: async () => ({
+        name: 'funny',
+        provider: 'codex',
+        model: 'gpt-x',
+        permissionMode: null,
+      }),
+    });
+    await spawn(sandbox());
+    expect(sandboxes[0]?.body.provider).toBe('claude');
+    expect(sandboxes[0]?.body.model).not.toBe('gpt-x');
+    expect((await spawn(sandbox({ model: 'gpt-x' })))._unsafeUnwrapErr().kind).toBe('invalid');
+    expect(sandboxes).toHaveLength(1);
+  });
+
+  test('is refused to the threads that may not act as their owner', async () => {
+    const rows: SpawnParentThread[] = [
+      { ...parent, runtime: 'sandbox' },
+      { ...parent, readOnly: true },
+      { ...parent, source: 'factory' },
+      { ...parent, source: 'automation' },
+      { ...parent, source: 'agent-spawn' },
+      { ...parent, userId: 'user-2' },
+    ];
+    for (const row of rows) {
+      const { spawn, sandboxes } = setup({ row });
+      expect((await spawn(sandbox()))._unsafeUnwrapErr().kind).toBe('refused');
+      expect(sandboxes).toEqual([]);
+    }
+    const steered = setup({ isSteerShared: async () => true });
+    expect((await steered.spawn(sandbox()))._unsafeUnwrapErr().message).toContain('steering');
+    expect(steered.sandboxes).toEqual([]);
+  });
+
+  test('needs access to the project, from a runner in its scope', async () => {
+    const noRole = setup({ projectRefusal: async () => 'Project not found' });
+    expect((await noRole.spawn(sandbox()))._unsafeUnwrapErr().kind).toBe('refused');
+    const outOfScope = setup({ canRunnerAccessProject: async () => false });
+    expect((await outOfScope.spawn(sandbox()))._unsafeUnwrapErr().kind).toBe('refused');
+    expect([...noRole.sandboxes, ...outOfScope.sandboxes]).toEqual([]);
+  });
+
+  test('a scratch parent must name the project', async () => {
+    const { spawn, sandboxes } = setup({ row: { ...parent, projectId: null } });
+    expect((await spawn(sandbox()))._unsafeUnwrapErr().kind).toBe('invalid');
+    expect((await spawn(sandbox({ project: 'goliiive' }))).isOk()).toBe(true);
+    expect(sandboxes).toHaveLength(1);
+  });
+
+  test('a prompt that would be a shell command is refused', async () => {
+    const { spawn, sandboxes } = setup();
+    expect((await spawn(sandbox({ prompt: '  !rm -rf .' })))._unsafeUnwrapErr().kind).toBe(
+      'invalid',
+    );
+    expect(sandboxes).toEqual([]);
+  });
+
+  test('the hourly limit counts the ones being started at the same time', async () => {
+    const { spawn, sandboxes } = setup({
+      sandboxSpawnsSince: async () => SPAWN_SANDBOX_MAX_PER_HOUR - 2,
+    });
+    const results = await Promise.all([1, 2, 3, 4].map(() => spawn(sandbox())));
+    expect(results.filter((r) => r.isOk())).toHaveLength(2);
+    expect(sandboxes).toHaveLength(2);
+  });
+
+  test('a failed start gives its place back', async () => {
+    let refuse = true;
+    const { spawn } = setup({
+      sandboxSpawnsSince: async () => SPAWN_SANDBOX_MAX_PER_HOUR - 1,
+      launchSandbox: async () => (refuse ? err('No sandbox configured') : ok('box-1')),
+    });
+    expect((await spawn(sandbox()))._unsafeUnwrapErr()).toEqual({
+      kind: 'runner',
+      message: 'No sandbox configured',
+    });
+    refuse = false;
+    expect((await spawn(sandbox())).isOk()).toBe(true);
   });
 });

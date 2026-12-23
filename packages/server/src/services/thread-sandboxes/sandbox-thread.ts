@@ -141,7 +141,9 @@ export interface NewSandboxThreadRow {
   permissionMode?: string;
   baseBranch?: string;
   initialPrompt: string;
-  source: 'web' | 'factory';
+  source: 'web' | 'factory' | 'agent-spawn';
+  /** The thread whose agent started this one (`source: 'agent-spawn'`). */
+  parentThreadId?: string;
   /** `threads.read_only`: 1 when the agent may only read. */
   readOnly: 0 | 1;
   /** `threads.stage_environment` (JSON); null: no limits. */
@@ -253,11 +255,20 @@ function parseSandboxThread(
   });
 }
 
+/**
+ * The thread whose agent asked for a sandbox thread (`funny_spawn_thread`).
+ * An argument of its own, never read from the payload: a browser writes that.
+ */
+export interface SandboxThreadParent {
+  parentThreadId: string;
+}
+
 function newSandboxThreadRow(
   threadId: string,
   userId: string,
   input: SandboxThreadInput,
   createdAt: string,
+  parent?: SandboxThreadParent,
 ): NewSandboxThreadRow {
   return {
     id: threadId,
@@ -273,7 +284,8 @@ function newSandboxThreadRow(
     permissionMode: input.permissionMode,
     baseBranch: input.baseBranch,
     initialPrompt: input.prompt,
-    source: input.source ?? 'web',
+    source: parent ? 'agent-spawn' : (input.source ?? 'web'),
+    parentThreadId: parent?.parentThreadId,
     readOnly: input.readOnly ? 1 : 0,
     stageEnvironment: input.stageEnvironment ? JSON.stringify(input.stageEnvironment) : null,
     createdAt,
@@ -670,6 +682,7 @@ export function createSandboxThreadLauncher(deps: SandboxThreadDeps) {
     async create(
       userId: string,
       payload: CreationPayload,
+      parent?: SandboxThreadParent,
     ): Promise<Result<StartedSandboxThread, SandboxThreadFailure>> {
       const parsed = parseSandboxThread(payload);
       if (parsed.isErr()) return err(parsed.error);
@@ -694,7 +707,7 @@ export function createSandboxThreadLauncher(deps: SandboxThreadDeps) {
       if (launch.isErr()) return err({ status: 409, ...launch.error });
 
       const createdAt = now();
-      await deps.insertThread(newSandboxThreadRow(threadId, userId, input, createdAt));
+      await deps.insertThread(newSandboxThreadRow(threadId, userId, input, createdAt, parent));
       const body = firstMessageBody(input);
       const savedMessageId = await deps.saveFirstMessage({
         userId,

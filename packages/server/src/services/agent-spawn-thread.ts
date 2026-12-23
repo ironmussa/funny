@@ -4,11 +4,13 @@
  * @domain type: app-service
  * @domain layer: application
  *
- * An agent starts a thread in ANOTHER project of its thread's owner
- * (`funny_spawn_thread` with `project`, data operation `data:spawn_thread`).
- * A spawn in the thread's own project stays on the runner
+ * An agent starts a thread in ANOTHER project of its thread's owner, or one
+ * that runs in its own SANDBOX in any of them (`funny_spawn_thread` with
+ * `project` or `mode: 'sandbox'`, data operation `data:spawn_thread`). Any
+ * other spawn in the thread's own project stays on the runner
  * (`runtime/services/agent-watch-tool.ts`); this path is for the projects the
- * runner of the thread may not even serve.
+ * runner of the thread may not even serve, and for machines only the server
+ * can provision.
  *
  * Every decision is the server's, from the stored rows:
  *
@@ -24,10 +26,21 @@
  *   runner does not start work in a project it does not serve);
  * - the thread is created through `startThreadOnRunner` (the same use case as
  *   `POST /api/threads`), on the owner's runner for that project, never
- *   another user's.
+ *   another user's;
+ * - a sandbox thread goes through the sandbox launcher instead, on the machine
+ *   the owner configured for the project (the agent names neither the
+ *   connection nor the size), and few per hour: each one is a paid machine.
  */
 
-import { and, eq, gte, inArray, isNotNull } from 'drizzle-orm';
+import type { AgentModel } from '@funny/shared';
+import {
+  DEFAULT_PERMISSION_MODE,
+  DEFAULT_PROVIDER,
+  getDefaultModel,
+  isModelForProvider,
+} from '@funny/shared/models';
+import { and, count, eq, gte, inArray, isNotNull } from 'drizzle-orm';
+import { nanoid } from 'nanoid';
 import { err, ok, type Result } from 'neverthrow';
 
 import { db } from '../db/index.js';
@@ -36,7 +49,9 @@ import { audit } from '../lib/audit.js';
 import { log } from '../lib/logger.js';
 import { projectRole } from '../lib/server-authorizer.js';
 import { decideProjectAccess } from '../middleware/project-access.js';
-import { listMemberProjects, listProjects } from './project-repository.js';
+import type { CreationPayload } from '../modules/threads/index.js';
+import { getProject, listMemberProjects, listProjects } from './project-repository.js';
+import type { BrowserEvent } from './runner-ports.js';
 import { canRunnerAccessProject, sandboxThreadOfRunner } from './runner-scope.js';
 import {
   startThreadOnRunner,
@@ -49,6 +64,7 @@ import {
   threadLineage,
   type ThreadLineage,
 } from './thread-lineage.js';
+import { sandboxThreadLauncherFor } from './thread-sandboxes/sandbox-thread-wiring.js';
 
 /** The parent thread fields the access decision reads. */
 export interface SpawnParentThread {
@@ -71,7 +87,7 @@ export interface SpawnThreadRequest {
   runnerId: string;
   runnerOwnerId: string | null;
   threadId: string;
-  /** A project id or name, as the agent wrote it. */
+  /** A project id or name, as the agent wrote it; empty (sandbox only): the parent's project. */
   project: string;
   title: string;
   prompt: string;
@@ -79,11 +95,35 @@ export interface SpawnThreadRequest {
   model: string;
 }
 
+type SpawnMode = 'local' | 'worktree' | 'sandbox';
+
 export interface SpawnedThread {
   threadId: string;
   projectId: string;
   projectName: string;
-  mode: 'local' | 'worktree';
+  mode: SpawnMode;
+}
+
+/** The project settings a sandbox thread starts with. */
+export interface SpawnProjectDefaults {
+  name: string;
+  provider: string | null;
+  model: string | null;
+  permissionMode: string | null;
+}
+
+/** A sandbox thread to start, for the parent's owner. */
+export interface SandboxSpawnInput {
+  userId: string;
+  parentThreadId: string;
+  body: {
+    projectId: string;
+    title?: string;
+    prompt: string;
+    provider: string;
+    model: string;
+    permissionMode: string;
+  };
 }
 
 export interface SpawnThreadError {
@@ -91,44 +131,50 @@ export interface SpawnThreadError {
   message: string;
 }
 
-/** Why a thread of this source may not start threads in other projects, or null. */
-function sourceRefusal(source: string): string | null {
+const OTHER_PROJECTS = 'start threads in other projects';
+const SANDBOXES = 'start sandbox threads';
+type SpawnAction = typeof OTHER_PROJECTS | typeof SANDBOXES;
+
+/** Why a thread of this source may not do `action`, or null. */
+function sourceRefusal(source: string, action: SpawnAction): string | null {
   switch (source) {
     case 'factory':
-      return 'A thread the factory started cannot start threads in other projects.';
+      return `A thread the factory started cannot ${action}.`;
     case 'automation':
-      return 'A thread started by an automation cannot start threads in other projects.';
+      return `A thread started by an automation cannot ${action}.`;
     case 'agent-spawn':
-      return 'A thread another agent started cannot start threads in other projects; ask your owner to.';
+      return `A thread another agent started cannot ${action}; ask your owner to.`;
     default:
       return null;
   }
 }
 
 /**
- * Why the parent thread may not start a thread in another project, or null.
+ * Why the parent thread may not start a thread in another project (or a sandbox
+ * thread, `action`), or null.
  * Pure: the facts come from the stored rows.
  */
 export function spawnThreadAccess(
   thread: SpawnParentThread | null,
   facts: { runnerOwnerId: string | null; sandboxRunner: boolean; steerShared: boolean },
+  action: SpawnAction = OTHER_PROJECTS,
 ): string | null {
   if (!thread || !facts.runnerOwnerId || thread.userId !== facts.runnerOwnerId) {
     return 'Thread not found.';
   }
   if (facts.sandboxRunner || thread.runtime === 'sandbox') {
-    return 'A sandbox thread cannot start threads in other projects.';
+    return `A sandbox thread cannot ${action}.`;
   }
   if (thread.readOnly) return 'A read-only thread cannot start threads.';
   for (const source of [thread.source, ...thread.lineage.sources]) {
-    const bySource = sourceRefusal(source);
+    const bySource = sourceRefusal(source, action);
     if (bySource) return bySource;
   }
   if (!thread.lineage.complete) {
-    return `This thread cannot start threads in other projects: ${LINEAGE_UNKNOWN}.`;
+    return `This thread cannot ${action}: ${LINEAGE_UNKNOWN}.`;
   }
   if (facts.steerShared) {
-    return 'This thread is shared for steering, so its agent cannot start threads in other projects.';
+    return `This thread is shared for steering, so its agent cannot ${action}.`;
   }
   return null;
 }
@@ -183,41 +229,172 @@ export interface AgentSpawnThreadDeps {
   /** Store which thread started a child this service launched. */
   recordParent(childId: string, parentThreadId: string): Promise<void>;
   launch(input: StartThreadInput): ReturnType<typeof startThreadOnRunner>;
+  /** The project's name and agent defaults, or null when it does not exist. */
+  projectDefaults(projectId: string): Promise<SpawnProjectDefaults | null>;
+  /** How many sandbox threads agents of `userId` started since `sinceIso`. */
+  sandboxSpawnsSince(userId: string, sinceIso: string): Promise<number>;
+  /** Create the thread and start its sandbox; the new thread's id. */
+  launchSandbox(input: SandboxSpawnInput): Promise<Result<string, string>>;
 }
 
 /** Threads an owner's agents may start in other projects per hour. */
 export const SPAWN_THREAD_MAX_PER_HOUR = 20;
+/** Sandbox threads an owner's agents may start per hour: each one is a paid machine. */
+export const SPAWN_SANDBOX_MAX_PER_HOUR = 10;
 const HOUR_MS = 60 * 60 * 1000;
 
-function normalizeMode(mode: string): Result<'local' | 'worktree', SpawnThreadError> {
+function normalizeMode(mode: string): Result<SpawnMode, SpawnThreadError> {
   const value = mode.trim() || 'local';
-  if (value === 'local' || value === 'worktree') return ok(value);
-  return err({ kind: 'invalid', message: 'mode must be "local" or "worktree".' });
+  if (value === 'local' || value === 'worktree' || value === 'sandbox') return ok(value);
+  return err({ kind: 'invalid', message: 'mode must be "local", "worktree" or "sandbox".' });
+}
+
+/**
+ * Why a sandbox thread cannot start with this prompt, or null. Its first
+ * message reaches the runner as the owner's, where `!cmd` is a shell command:
+ * a prompt nobody typed never reaches a shell (openspec agent-tool-policy).
+ */
+function sandboxPromptProblem(prompt: string): string | null {
+  return prompt.trimStart().startsWith('!')
+    ? 'The prompt of a sandbox thread cannot start with "!". Write it as an instruction.'
+    : null;
+}
+
+/**
+ * The agent settings of a sandbox thread. Sandboxes run Claude only, so the
+ * project's model counts only when the project uses Claude.
+ */
+function sandboxAgentSettings(
+  requestedModel: string,
+  defaults: SpawnProjectDefaults,
+): Result<{ provider: string; model: string; permissionMode: string }, SpawnThreadError> {
+  const requested = requestedModel.trim();
+  // SAFETY: isModelForProvider only looks the string up in the model registry.
+  if (requested && !isModelForProvider('claude', requested as AgentModel)) {
+    return err({ kind: 'invalid', message: `Sandboxes run Claude, which has no "${requested}".` });
+  }
+  const projectModel = (defaults.provider || DEFAULT_PROVIDER) === 'claude' ? defaults.model : null;
+  return ok({
+    provider: 'claude',
+    model: requested || projectModel || getDefaultModel('claude'),
+    permissionMode: defaults.permissionMode || DEFAULT_PERMISSION_MODE,
+  });
 }
 
 export function createAgentSpawnThread(deps: AgentSpawnThreadDeps) {
-  return async function spawnThreadInProject(
+  /** Sandbox spawns being decided or started, per owner: they are not stored yet. */
+  const sandboxesStarting = new Map<string, number>();
+
+  /** Run `start` unless the owner's agents reached the hourly sandbox limit. */
+  async function withinSandboxLimit(
+    ownerId: string,
+    start: () => Promise<Result<SpawnedThread, SpawnThreadError>>,
+  ): Promise<Result<SpawnedThread, SpawnThreadError>> {
+    // Counted before the first await, so calls made together see each other.
+    const add = (delta: number) => {
+      const next = (sandboxesStarting.get(ownerId) ?? 0) + delta;
+      if (next > 0) sandboxesStarting.set(ownerId, next);
+      else sandboxesStarting.delete(ownerId);
+      return next;
+    };
+    const starting = add(1);
+    try {
+      const since = new Date(deps.now().getTime() - HOUR_MS).toISOString();
+      if ((await deps.sandboxSpawnsSince(ownerId, since)) + starting > SPAWN_SANDBOX_MAX_PER_HOUR) {
+        return err({
+          kind: 'refused',
+          message:
+            `Your agents may start ${SPAWN_SANDBOX_MAX_PER_HOUR} sandbox threads per hour; ` +
+            'wait or ask your owner to start this one.',
+        });
+      }
+      return await start();
+    } finally {
+      add(-1);
+    }
+  }
+
+  /** The project to start in: the one named, else (sandbox only) the parent's. */
+  async function targetProject(
+    parent: SpawnParentThread,
+    request: SpawnThreadRequest,
+  ): Promise<Result<SpawnProject, SpawnThreadError>> {
+    if (request.project.trim()) {
+      return resolveSpawnProject(request.project, await deps.ownerProjects(parent.userId));
+    }
+    const own = parent.projectId ? await deps.projectDefaults(parent.projectId) : null;
+    if (parent.projectId && own) return ok({ id: parent.projectId, name: own.name });
+    return err({
+      kind: 'invalid',
+      message: 'This thread has no project; name the project to start the sandbox thread in.',
+    });
+  }
+
+  /** Why the owner, or the runner that asks, may not start work in the project, or null. */
+  async function targetRefusal(
+    ownerId: string,
+    runnerId: string,
+    project: SpawnProject,
+  ): Promise<string | null> {
+    const refused = await deps.projectRefusal(ownerId, project.id);
+    if (refused) return refused;
+    if (await deps.canRunnerAccessProject(runnerId, project.id)) return null;
+    return (
+      `Project "${project.name}" is served by another of your runners, so this ` +
+      "thread cannot start work there. Start the thread from that project's runner."
+    );
+  }
+
+  async function spawnSandbox(
+    parent: SpawnParentThread,
     request: SpawnThreadRequest,
   ): Promise<Result<SpawnedThread, SpawnThreadError>> {
-    const parent = await deps.loadParent(request.threadId);
-    const [boundThread, steerShared] = await Promise.all([
-      deps.sandboxThreadOfRunner(request.runnerId),
-      parent ? deps.isSteerShared(parent.id) : Promise.resolve(false),
-    ]);
-    const denied = spawnThreadAccess(parent, {
-      runnerOwnerId: request.runnerOwnerId,
-      sandboxRunner: boundThread !== null,
-      steerShared,
+    const problem = sandboxPromptProblem(request.prompt);
+    if (problem) return err({ kind: 'invalid', message: problem });
+    const target = await targetProject(parent, request);
+    if (target.isErr()) return err(target.error);
+    const project = target.value;
+    const refused = await targetRefusal(parent.userId, request.runnerId, project);
+    if (refused) return err({ kind: 'refused', message: refused });
+    const defaults = await deps.projectDefaults(project.id);
+    if (!defaults) return err({ kind: 'not-found', message: 'Project not found.' });
+    const settings = sandboxAgentSettings(request.model, defaults);
+    if (settings.isErr()) return err(settings.error);
+
+    const started = await deps.launchSandbox({
+      userId: parent.userId,
+      parentThreadId: parent.id,
+      body: {
+        projectId: project.id,
+        title: request.title.trim().slice(0, 200) || undefined,
+        prompt: request.prompt,
+        ...settings.value,
+      },
     });
-    if (denied || !parent) return err({ kind: 'refused', message: denied ?? 'Thread not found.' });
+    if (started.isErr()) return err({ kind: 'runner', message: started.error });
+    const threadId = started.value;
+    recordSpawn('An agent started a sandbox thread', {
+      parentThreadId: parent.id,
+      fromProjectId: parent.projectId,
+      threadId,
+      projectId: project.id,
+      runnerId: 'sandbox',
+      ownerId: parent.userId,
+    });
+    return ok({
+      threadId,
+      projectId: project.id,
+      projectName: project.name,
+      mode: 'sandbox',
+    });
+  }
+
+  async function spawnOnRunner(
+    parent: SpawnParentThread,
+    request: SpawnThreadRequest,
+    mode: 'local' | 'worktree',
+  ): Promise<Result<SpawnedThread, SpawnThreadError>> {
     const ownerId = parent.userId;
-
-    if (!request.prompt.trim()) {
-      return err({ kind: 'invalid', message: 'The new thread needs a prompt.' });
-    }
-    const mode = normalizeMode(request.mode);
-    if (mode.isErr()) return err(mode.error);
-
     const since = new Date(deps.now().getTime() - HOUR_MS).toISOString();
     if ((await deps.crossProjectSpawnsSince(ownerId, since)) >= SPAWN_THREAD_MAX_PER_HOUR) {
       return err({
@@ -232,16 +409,8 @@ export function createAgentSpawnThread(deps: AgentSpawnThreadDeps) {
     if (resolved.isErr()) return err(resolved.error);
     const project = resolved.value;
 
-    const refused = await deps.projectRefusal(ownerId, project.id);
+    const refused = await targetRefusal(ownerId, request.runnerId, project);
     if (refused) return err({ kind: 'refused', message: refused });
-    if (!(await deps.canRunnerAccessProject(request.runnerId, project.id))) {
-      return err({
-        kind: 'refused',
-        message:
-          `Project "${project.name}" is served by another of your runners, so this ` +
-          "thread cannot start work there. Start the thread from that project's runner.",
-      });
-    }
 
     const started = await deps.launch({
       userId: ownerId,
@@ -249,7 +418,7 @@ export function createAgentSpawnThread(deps: AgentSpawnThreadDeps) {
         projectId: project.id,
         title: request.title.trim() || undefined,
         prompt: request.prompt,
-        mode: mode.value,
+        mode,
         model: request.model.trim() || undefined,
         source: 'agent-spawn',
         parentThreadId: parent.id,
@@ -262,31 +431,76 @@ export function createAgentSpawnThread(deps: AgentSpawnThreadDeps) {
     if (!childId) return err({ kind: 'runner', message: 'The runner did not return the thread.' });
     await deps.recordParent(childId, parent.id);
 
-    audit({
-      action: 'agent.thread_spawned',
-      actorId: ownerId,
-      detail: 'An agent started a thread in another project',
-      meta: {
-        parentThreadId: parent.id,
-        fromProjectId: parent.projectId,
-        threadId: childId,
-        projectId: project.id,
-        runnerId: started.value.runnerId,
-      },
-    });
-    log.info('agent started a thread in another project', {
-      namespace: 'agent-spawn-thread',
+    recordSpawn('An agent started a thread in another project', {
       parentThreadId: parent.id,
+      fromProjectId: parent.projectId,
       threadId: childId,
       projectId: project.id,
+      runnerId: started.value.runnerId,
+      ownerId,
     });
     return ok({
       threadId: childId,
       projectId: project.id,
       projectName: project.name,
-      mode: mode.value,
+      mode,
     });
+  }
+
+  /** The parent thread, when it may start what the request asks for. */
+  async function allowedParent(
+    request: SpawnThreadRequest,
+    action: SpawnAction,
+  ): Promise<Result<SpawnParentThread, SpawnThreadError>> {
+    const parent = await deps.loadParent(request.threadId);
+    const [boundThread, steerShared] = await Promise.all([
+      deps.sandboxThreadOfRunner(request.runnerId),
+      parent ? deps.isSteerShared(parent.id) : Promise.resolve(false),
+    ]);
+    const denied = spawnThreadAccess(
+      parent,
+      { runnerOwnerId: request.runnerOwnerId, sandboxRunner: boundThread !== null, steerShared },
+      action,
+    );
+    if (denied || !parent) return err({ kind: 'refused', message: denied ?? 'Thread not found.' });
+    return ok(parent);
+  }
+
+  return async function spawnThreadInProject(
+    request: SpawnThreadRequest,
+  ): Promise<Result<SpawnedThread, SpawnThreadError>> {
+    const mode = normalizeMode(request.mode);
+    const sandbox = mode.isOk() && mode.value === 'sandbox';
+    const allowed = await allowedParent(request, sandbox ? SANDBOXES : OTHER_PROJECTS);
+    if (allowed.isErr()) return err(allowed.error);
+    const parent = allowed.value;
+    if (!request.prompt.trim()) {
+      return err({ kind: 'invalid', message: 'The new thread needs a prompt.' });
+    }
+    if (mode.isErr()) return err(mode.error);
+    return mode.value === 'sandbox'
+      ? withinSandboxLimit(parent.userId, () => spawnSandbox(parent, request))
+      : spawnOnRunner(parent, request, mode.value);
   };
+}
+
+/** The audit record and log line of a started thread. */
+function recordSpawn(
+  detail: string,
+  {
+    ownerId,
+    ...meta
+  }: {
+    ownerId: string;
+    parentThreadId: string;
+    fromProjectId: string | null;
+    threadId: string;
+    projectId: string;
+    runnerId: string;
+  },
+): void {
+  audit({ action: 'agent.thread_spawned', actorId: ownerId, detail, meta });
+  log.info(detail, { namespace: 'agent-spawn-thread', ...meta });
 }
 
 async function loadParent(threadId: string): Promise<SpawnParentThread | null> {
@@ -371,11 +585,71 @@ async function projectRefusal(userId: string, projectId: string): Promise<string
   return refused ? refused.message : null;
 }
 
-let ports: RunnerPorts | null = null;
+async function projectDefaults(projectId: string): Promise<SpawnProjectDefaults | null> {
+  const project = await getProject(projectId);
+  if (!project) return null;
+  return {
+    name: project.name,
+    provider: project.defaultProvider ?? null,
+    model: project.defaultModel ?? null,
+    permissionMode: project.defaultPermissionMode ?? null,
+  };
+}
+
+async function sandboxSpawnsSince(userId: string, sinceIso: string): Promise<number> {
+  const [row] = await db
+    .select({ total: count() })
+    .from(threads)
+    .where(
+      and(
+        eq(threads.userId, userId),
+        eq(threads.source, 'agent-spawn'),
+        eq(threads.runtime, 'sandbox'),
+        gte(threads.createdAt, sinceIso),
+      ),
+    );
+  return Number(row?.total ?? 0);
+}
+
+interface SpawnHost {
+  ports: RunnerPorts;
+  browserEvents: { toUser(userId: string, event: BrowserEvent): void };
+}
+
+let host: SpawnHost | null = null;
+
+const NO_RUNNER_CONNECTION = 'No runner connection is available yet.';
 
 /** Give the spawn its runner transport, at server start. Until then it is refused. */
-export function configureAgentSpawnThread(deps: { ports: RunnerPorts }): void {
-  ports = deps.ports;
+export function configureAgentSpawnThread(deps: SpawnHost): void {
+  host = deps;
+}
+
+/**
+ * Start a sandbox thread through the launcher of `POST /api/threads`, and tell
+ * the owner's browsers: no runner created the row, so none announces it.
+ */
+async function launchSandbox(input: SandboxSpawnInput): Promise<Result<string, string>> {
+  if (!host) return err(NO_RUNNER_CONNECTION);
+  const { ports, browserEvents } = host;
+  const threadId = nanoid();
+  const payload: CreationPayload = { ...input.body, id: threadId };
+  const created = await sandboxThreadLauncherFor({
+    runnerRequests: ports.requests,
+    runnerPresence: ports.presence,
+    browserEvents,
+  }).create(input.userId, payload, { parentThreadId: input.parentThreadId });
+  if (created.isErr()) return err(created.error.message);
+  browserEvents.toUser(input.userId, {
+    type: 'thread:created',
+    threadId,
+    data: {
+      projectId: input.body.projectId,
+      title: input.body.title ?? input.body.prompt.slice(0, 80),
+      source: 'agent-spawn',
+    },
+  });
+  return ok(threadId);
 }
 
 /** The production service. */
@@ -388,15 +662,18 @@ export const spawnThreadInProject = createAgentSpawnThread({
   projectRefusal,
   canRunnerAccessProject,
   crossProjectSpawnsSince,
+  projectDefaults,
+  sandboxSpawnsSince,
+  launchSandbox,
   now: () => new Date(),
   launch: async (input) => {
-    if (!ports) {
+    if (!host) {
       return err({
         kind: 'runner-unavailable',
         status: 502,
-        message: 'No runner connection is available yet.',
+        message: NO_RUNNER_CONNECTION,
       });
     }
-    return startThreadOnRunner(input, ports);
+    return startThreadOnRunner(input, host.ports);
   },
 });

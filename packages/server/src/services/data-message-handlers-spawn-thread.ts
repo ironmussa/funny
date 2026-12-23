@@ -5,7 +5,7 @@
  * @domain layer: application
  *
  * Executor for the runner → server data message that starts a thread in
- * another project of the thread's owner, part of the dispatch table in
+ * another project of the thread's owner, or in a sandbox, part of the dispatch table in
  * `data-message-handlers.ts`. `spawnThreadInProject` takes the owner from the
  * thread row and decides every refusal.
  */
@@ -14,7 +14,7 @@ import { spawnThreadInProject } from './agent-spawn-thread.js';
 import type { DataOperationHandlers } from './data-message-handler-types.js';
 
 export const SPAWN_THREAD_DATA_HANDLERS = {
-  // An agent starts a thread in another project of its owner
+  // An agent starts a thread in another project of its owner, or a sandbox thread
   // (agent-spawn-thread). The service takes the owner from the thread's row and
   // decides every refusal; a refusal is an answer the agent reads.
   'data:spawn_thread': async ({ runnerId, ownerId, input }) => {

@@ -125,6 +125,18 @@ describe('sandbox thread creation', () => {
     expectOkCreate(await factory.launcher.create('alice', { ...payload, source: 'factory' }));
     expect(factory.inserted[0]!.source).toBe('factory');
 
+    const spawned = setup();
+    expectOkCreate(await spawned.launcher.create('alice', payload, { parentThreadId: 't-parent' }));
+    expect(spawned.inserted[0]).toMatchObject({
+      source: 'agent-spawn',
+      parentThreadId: 't-parent',
+    });
+
+    // The payload is a browser's: it cannot name a parent.
+    const claimed = setup();
+    await claimed.launcher.create('alice', { ...payload, parentThreadId: 't-parent' });
+    expect(claimed.inserted[0]!.parentThreadId).toBeUndefined();
+
     const forged = setup();
     const refused = await forged.launcher.create('alice', { ...payload, source: 'automation' });
     expect(refused.isErr()).toBe(true);

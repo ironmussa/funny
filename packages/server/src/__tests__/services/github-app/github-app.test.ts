@@ -205,6 +205,7 @@ describe('GitHub App token issuer', () => {
       }
       return json(500, {});
     });
+    const refusedTokens: string[] = [];
     const issuer = createGithubAppTokenIssuer({
       app: () =>
         okAsync({
@@ -217,9 +218,29 @@ describe('GitHub App token issuer', () => {
       fetch: fetchFake,
       api: 'https://api.example',
       now: () => new Date(clock),
+      connectionRefused: async (token) => void refusedTokens.push(token),
     });
-    return { issuer, calls, advance: (ms: number) => (clock += ms) };
+    return { issuer, calls, refusedTokens, advance: (ms: number) => (clock += ms) };
   }
+
+  test('a connection that cannot see the repository: one answer, asked again next time', async () => {
+    const { issuer, calls, refusedTokens } = setup({ ownerStatus: 404 });
+    const refused = (await issuer.issue('acme/app', 'ghu_alice'))._unsafeUnwrapErr();
+    expect(refused.kind).toBe('not-reachable');
+    const publisher = await issuer.issueStatusPublisher('acme/app', 'ghu_alice');
+    expect(publisher._unsafeUnwrapErr().kind).toBe('not-reachable');
+    // Not remembered: the user chooses repositories right after seeing it.
+    expect(calls).toHaveLength(2);
+    expect(refusedTokens).toEqual([]);
+  });
+
+  test('a connection GitHub answers 401 to is reported as refused; a saved PAT is not', async () => {
+    const { issuer, refusedTokens } = setup({ ownerStatus: 401 });
+    await issuer.issue('acme/app', OWNER_PAT);
+    expect(refusedTokens).toEqual([]);
+    await issuer.issue('acme/app', 'ghu_alice');
+    expect(refusedTokens).toEqual(['ghu_alice']);
+  });
 
   test('write access to a repository that moved gives no token for its old name', async () => {
     const { issuer, calls } = setup({ fullName: 'acme/scratch' });
@@ -328,7 +349,10 @@ describe('GitHub App token issuer', () => {
   });
 
   test('no App connected', async () => {
-    const issuer = createGithubAppTokenIssuer({ app: () => okAsync(null) });
+    const issuer = createGithubAppTokenIssuer({
+      app: () => okAsync(null),
+      connectionRefused: async () => {},
+    });
     expect((await issuer.issue('acme/app', OWNER_PAT))._unsafeUnwrapErr().kind).toBe(
       'not-configured',
     );

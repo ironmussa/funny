@@ -27,6 +27,7 @@ import { metric } from '../../lib/telemetry.js';
 import { accessCapToken } from '../github-app/access-cap-token.js';
 import { loadGithubAppConfig, sqlSettingsStore } from '../github-app/app-config.js';
 import { createGithubAppTokenIssuer } from '../github-app/token-issuer.js';
+import { userConnections } from '../github-app/user-connection.js';
 
 const DAY_MS = 24 * 60 * 60_000;
 const KEEP_MS = 30 * DAY_MS;
@@ -117,6 +118,7 @@ export function createGithubCopyDeleter(
 ) {
   const issuer = createGithubAppTokenIssuer({
     app: () => loadGithubAppConfig(process.env, sqlSettingsStore),
+    connectionRefused: (token) => userConnections.tokenRefused(token),
   });
   const tokenFor =
     deps.token ??

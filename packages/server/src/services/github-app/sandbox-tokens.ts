@@ -23,6 +23,7 @@ import { accessCapToken } from './access-cap-token.js';
 import { loadGithubAppConfig, sqlSettingsStore } from './app-config.js';
 import { githubRepoOf } from './repo-url.js';
 import { createGithubAppTokenIssuer, type IssueError, type RepoToken } from './token-issuer.js';
+import { userConnections } from './user-connection.js';
 
 /** Sandbox states whose agents may use GitHub (same as the LLM proxy). */
 const USABLE_STATES = new Set(['connecting', 'bootstrapping', 'running']);
@@ -36,7 +37,7 @@ export interface SandboxThreadFacts {
 
 export interface SandboxTokenDeps {
   thread(threadId: string): Promise<SandboxThreadFacts | null>;
-  /** The owner's GitHub token for the access check (project override, then their PAT). */
+  /** The owner's GitHub token for the access check (`accessCapToken`). */
   ownerToken(ownerId: string, projectId: string | null): Promise<string | null>;
   issue(repo: string, ownerToken: string | null): ResultAsync<RepoToken, IssueError>;
   /** Tell the thread why it has no GitHub access (a card the user can act on). */
@@ -50,7 +51,9 @@ const GITHUB_ACCESS_HINTS: Partial<Record<IssueError['kind'], string>> = {
   'not-installed':
     "Install the GitHub App on this repository's account: Preferences > GitHub App > Install on repositories.",
   'no-access':
-    'Your GitHub token (Preferences > GitHub) is missing or has no access to this repository. A sandbox only gets what you can do yourself.',
+    'Connect your GitHub account, or save a GitHub token with access to this repository. A sandbox only gets what you can do yourself.',
+  'not-reachable':
+    'Choose this repository for the GitHub App on GitHub. A sandbox only gets what you can do yourself.',
 };
 
 const refused = (kind: IssueError['kind'], message: string): IssueError => ({ kind, message });
@@ -146,6 +149,7 @@ export function sandboxTokenService() {
     ownerToken: accessCapToken,
     issue: createGithubAppTokenIssuer({
       app: () => loadGithubAppConfig(process.env, sqlSettingsStore),
+      connectionRefused: (token) => userConnections.tokenRefused(token),
     }).issue,
     notify(threadId, ownerId, error) {
       void postSandboxError(

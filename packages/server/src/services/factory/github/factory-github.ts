@@ -20,6 +20,7 @@ import { accessCapToken } from '../../github-app/access-cap-token.js';
 import { loadGithubAppConfig, sqlSettingsStore } from '../../github-app/app-config.js';
 import { githubRepoOf } from '../../github-app/repo-url.js';
 import { createGithubAppTokenIssuer, type RepoToken } from '../../github-app/token-issuer.js';
+import { userConnections } from '../../github-app/user-connection.js';
 import type { RunnerPorts } from '../../runner-thread-launcher.js';
 import { createSandboxRunnerCalls } from '../../thread-sandboxes/sandbox-runner-calls.js';
 import type {
@@ -126,13 +127,19 @@ export function createFactoryGithub(
   });
   const tokenIssuer = createGithubAppTokenIssuer({
     app: () => loadGithubAppConfig(process.env, sqlSettingsStore),
+    connectionRefused: (token) => userConnections.tokenRefused(token),
     fetch: fetchImpl,
   });
 
   // The factory's enabler may be a member, not the project owner: cap by their
   // own access (access-cap-token), never by the owner's project token.
   const ownerToken = accessCapToken;
-  const issue = (repo: string, token: string | null) => tokenIssuer.issue(repo, token);
+  /** A connection that cannot see the repository is, for the factory, no access to it. */
+  const issue = (repo: string, token: string | null) =>
+    tokenIssuer.issue(repo, token).mapErr(({ kind, message }): HostAccessError => ({
+      kind: kind === 'not-reachable' ? 'no-access' : kind,
+      message,
+    }));
 
   const RESOLVE_REPO_TTL_MS = 10 * 60_000;
   const resolveRepoCache = new Map<string, { value: string; expiresAt: number }>();
@@ -185,11 +192,7 @@ export function createFactoryGithub(
 
     listReadyIssues({ repo, ownerId, projectId, label }) {
       return ResultAsync.fromSafePromise(ownerToken(ownerId, projectId))
-        .andThen((token) =>
-          tokenIssuer
-            .issue(repo, token)
-            .mapErr((e): HostAccessError => ({ kind: e.kind, message: e.message })),
-        )
+        .andThen((token) => issue(repo, token))
         .andThen((repoToken) => fetchIssues(rest, repoToken, repo, label));
     },
 

@@ -176,7 +176,12 @@ function accessError(error: IssueError, repo: string): FactoryPullRequestError {
     case 'no-access':
       return {
         kind: 'no-access',
-        message: `${error.message}. The factory's enabler needs a GitHub token with access to ${repo} in Settings > Profile.`,
+        message: `${error.message}. The factory's enabler connects their GitHub account in Preferences > GitHub App, or saves a token with access to ${repo} in Preferences > GitHub.`,
+      };
+    case 'not-reachable':
+      return {
+        kind: 'no-access',
+        message: `${error.message}. The factory's enabler chooses its repositories in Preferences > GitHub App.`,
       };
     default:
       return { kind: 'github-error', message: error.message };

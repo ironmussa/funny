@@ -178,7 +178,7 @@ function MobileSettingsSearchField({
       <Search className="icon-sm text-muted-foreground pointer-events-none absolute top-1/2 left-6.5 -translate-y-1/2" />
       <Input
         size="lg"
-        inset="icon"
+        inset="icon-both"
         value={query}
         onChange={(e) => onQueryChange(e.target.value)}
         // The results are already listed: the keyboard's search key only hides it.

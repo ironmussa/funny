@@ -198,6 +198,7 @@ describe('what it answers', () => {
     ['not-configured', 'not-configured'],
     ['not-installed', 'not-installed'],
     ['no-access', 'no-access'],
+    ['not-reachable', 'not-reachable'],
     ['github-error', 'unknown'],
   ] as const)('a GitHub App refusal %s reads as %s', async (kind, access) => {
     const issueToken = () => errAsync<never, IssueError>({ kind, message: 'internal detail' });

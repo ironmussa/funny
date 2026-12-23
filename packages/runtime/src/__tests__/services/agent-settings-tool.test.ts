@@ -56,7 +56,7 @@ describe('funny_settings_get', () => {
       '- effort: (funny default)',
       '- connection: "Machines" (railway); size small, variant base',
       '- Claude for sandboxes: configured',
-      '- GitHub token: not configured',
+      '- GitHub connection or token: not configured',
       'GitHub App: connected, but not installed on the repository',
       'Issue factory: on, flow issue-to-merge',
     ]) {

@@ -16,8 +16,10 @@ import { SANDBOX_VARIANTS } from '../sandbox-variant.js';
 const GITHUB_ACCESS = [
   'write',
   'read',
-  /** The owner's own GitHub token is missing or does not reach the repository. */
+  /** The owner has no GitHub connection or token, or their token does not reach the repository. */
   'no-access',
+  /** The owner's GitHub connection cannot see the repository; GitHub does not say why. */
+  'not-reachable',
   'not-installed',
   'not-configured',
   /** The project's runner is offline, or its remote is not on GitHub. */
@@ -72,7 +74,7 @@ export const agentSettingsSchema = z.object({
   credentials: z.object({
     /** The Claude credential sandbox agents use through the server. */
     claudeForSandboxes: z.boolean(),
-    /** A GitHub token of the owner that applies to this project. */
+    /** A GitHub connection or token of the owner that applies to this project. */
     github: z.boolean(),
     /** The other provider keys funny knows, by id. */
     providers: z.array(z.object({ id: z.string(), configured: z.boolean() })),

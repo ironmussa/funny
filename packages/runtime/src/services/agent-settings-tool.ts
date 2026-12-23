@@ -32,7 +32,9 @@ const GITHUB_ACCESS_TEXT = {
   write: 'installed on the repository, write access',
   read: 'installed on the repository, read access only',
   'no-access':
-    "the owner's GitHub token is missing or does not reach the repository (whether the App is installed was not checked)",
+    'the owner has no GitHub connection or token, or it does not reach the repository (whether the App is installed was not checked)',
+  'not-reachable':
+    "the owner's GitHub connection cannot see the repository: the App is not installed on it, or the owner has no access to it",
   'not-installed': 'connected, but not installed on the repository',
   'not-configured': 'no GitHub App is connected to this funny server',
   'repository-unknown':
@@ -77,7 +79,7 @@ function describeSettings({
     '',
     'Credentials (never their values)',
     `- Claude for sandboxes: ${yesNo(credentials.claudeForSandboxes)}`,
-    `- GitHub token: ${yesNo(credentials.github)}`,
+    `- GitHub connection or token: ${yesNo(credentials.github)}`,
     ...credentials.providers.map(({ id, configured }) => `- ${id}: ${yesNo(configured)}`),
     '',
     `GitHub App: ${GITHUB_ACCESS_TEXT[githubApp.access]}`,

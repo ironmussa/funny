@@ -14,6 +14,7 @@ import { productionSandboxProviders } from '@funny/sandbox';
 import { loadThreadRow, ownerToolAccess, processFactoryEngine } from '../factory/engine/index.js';
 import { loadGithubAppConfig, sqlSettingsStore } from '../github-app/app-config.js';
 import { createGithubAppTokenIssuer } from '../github-app/token-issuer.js';
+import { userConnections } from '../github-app/user-connection.js';
 import { projectAccessAllows } from '../project-access.js';
 import { sandboxThreadOfRunner } from '../runner-scope.js';
 import { lineHasSteerShare } from '../thread-lineage.js';
@@ -30,6 +31,7 @@ export function agentSettings(): ReturnType<typeof createAgentSettings> {
   if (registry.isErr()) throw new Error(`sandbox provider registry: ${registry.error.kind}`);
   const issuer = createGithubAppTokenIssuer({
     app: () => loadGithubAppConfig(process.env, sqlSettingsStore),
+    connectionRefused: (token) => userConnections.tokenRefused(token),
   });
   live = createAgentSettings({
     loadThread: loadThreadRow,

@@ -234,6 +234,16 @@ describe('runner → server data channel', () => {
     expect(foreignProject.ok).toBe(false);
   });
 
+  test("a sandbox runner lists its thread's project and no other", async () => {
+    seedProject(testDb.db, { id: 'p-second', userId: 'alice', path: '/home/alice/second' });
+    // An empty list made its routes refuse every path of its own checkout (403).
+    const listed = await handleDataMessageWithAck('r-box', 'alice', {
+      type: 'data:list_projects',
+      userId: 'alice',
+    });
+    expect(listed.projects.map((p: { id: string }) => p.id)).toEqual(['px']);
+  });
+
   test('GitHub credentials never reach a sandbox runner, other user data does', async () => {
     runner('r-gen');
     const ask = (runnerId: string, data: Record<string, unknown>) =>

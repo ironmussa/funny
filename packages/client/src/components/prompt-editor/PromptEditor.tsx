@@ -43,8 +43,10 @@ export {
 } from './suggestion-items';
 export type { PromptEditorHandle, PromptSlashResource } from './types';
 
+// On a phone the prompt starts one line tall and grows with its text, so the thread keeps
+// the screen; on a wider screen it starts three lines tall.
 const PROMPT_EDITOR_INPUT_CLASS =
-  'w-full resize-none bg-transparent text-sm text-foreground placeholder:text-muted-foreground focus-visible:outline-hidden min-h-[3.75rem] max-h-[35vh] overflow-y-auto scroll-fade-none';
+  'w-full resize-none bg-transparent text-sm text-foreground placeholder:text-muted-foreground focus-visible:outline-hidden min-h-5 md:min-h-[3.75rem] max-h-[35vh] overflow-y-auto scroll-fade-none';
 
 // ── PromptEditor ─────────────────────────────────────────────────
 

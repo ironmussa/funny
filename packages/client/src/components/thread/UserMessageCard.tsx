@@ -565,6 +565,9 @@ export function UserMessageCard({
             'group-hover:pointer-events-auto group-hover:opacity-100 focus-within:pointer-events-auto focus-within:opacity-100 has-[[data-state=open]]:pointer-events-auto has-[[data-state=open]]:opacity-100',
             collapsedFooter &&
               'hidden group-focus-within:flex group-hover:flex group-has-[[data-state=open]]:flex',
+            // A touch screen has no hover to reveal the footer: it would only leave a blank
+            // band under every message. There it takes no space until the message is tapped.
+            '[@media(hover:none)]:hidden [@media(hover:none)]:group-focus-within:flex [@media(hover:none)]:group-has-[[data-state=open]]:flex',
           )}
         >
           <UserMessageMetadata model={model} permissionMode={permissionMode} effort={effort} />

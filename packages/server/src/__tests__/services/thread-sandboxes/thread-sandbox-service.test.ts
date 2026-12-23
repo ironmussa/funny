@@ -40,6 +40,7 @@ function memoryStore(): ThreadSandboxStore & { rows: Map<string, ThreadSandboxRo
       if (row) rows.set(threadId, { ...row, ...patch });
       return okAsync(undefined);
     },
+    noteUse: () => okAsync(undefined),
     // Same rule as the SQL store: only states that accept the event move.
     transition: (threadId, event, patch = {}) => {
       const row = rows.get(threadId);
@@ -57,11 +58,28 @@ function memoryStore(): ThreadSandboxStore & { rows: Map<string, ThreadSandboxRo
   };
 }
 
+/** The service with a line where a place is always free: record, take the place, start. */
+function ungated(deps: Parameters<typeof createThreadSandboxService>[0]) {
+  const service = createThreadSandboxService(deps);
+  return {
+    ...service,
+    provision: (input: Parameters<typeof service.enqueue>[0]) =>
+      service
+        .enqueue(input)
+        .andThen(() =>
+          deps.store
+            .transition(input.threadId, 'START')
+            .mapErr((message) => ({ kind: 'storage' as const, message })),
+        )
+        .andThen(() => service.start(input)),
+  };
+}
+
 interface Setup {
   checkouts: Array<{ threadId: string; path: string; repoUrl: string; branch?: string }>;
   provider: FakeSandboxProvider;
   store: ReturnType<typeof memoryStore>;
-  service: ReturnType<typeof createThreadSandboxService>;
+  service: ReturnType<typeof ungated>;
   issued: string[];
   /** Revocations and machine destructions, in order. */
   order: string[];
@@ -113,7 +131,7 @@ function setup(
   // The runner "connects" once the start command ran in the sandbox.
   const started = () =>
     provider.commands.some((c) => c.command.includes('funny-runner-control restart'));
-  const service = createThreadSandboxService({
+  const service = ungated({
     connections: {
       providerFor: (userId, id) =>
         userId === 'alice' && id === 'conn-1'
@@ -446,7 +464,7 @@ describe('stop and resume edge cases (state machine + Effect)', () => {
     const provider = createFakeSandboxProvider('fake-valid', { templates: [build.version] });
     const store = memoryStore();
     const runner = { online: true };
-    const service = createThreadSandboxService({
+    const service = ungated({
       connections: { providerFor: (_u, id) => okAsync({ connectionId: id, provider }) },
       templates: createRunnerTemplateManager(build),
       build,
@@ -624,7 +642,7 @@ describe('step ordering and cancellation', () => {
     const store = memoryStore();
     const started = () =>
       fake.commands.some((c) => c.command.includes('funny-runner-control restart'));
-    const service = createThreadSandboxService({
+    const service = ungated({
       connections: { providerFor: (_u, id) => okAsync({ connectionId: id, provider }) },
       templates: createRunnerTemplateManager(build),
       build,
@@ -671,7 +689,7 @@ describe('ephemeral providers', () => {
       stopPreservesDisk: false,
     });
     const store = memoryStore();
-    const service = createThreadSandboxService({
+    const service = ungated({
       connections: { providerFor: (_u, id) => okAsync({ connectionId: id, provider }) },
       templates: createRunnerTemplateManager(build),
       build,
@@ -719,7 +737,7 @@ describe('resilience: transient retries, release, abandon, recover', () => {
     const waits: number[] = [];
     const runner = { online: true };
     const endedJobsOf: string[] = [];
-    const service = createThreadSandboxService({
+    const service = ungated({
       connections: { providerFor: (_u, id) => okAsync({ connectionId: id, provider }) },
       templates: createRunnerTemplateManager(build),
       build,

@@ -131,12 +131,14 @@ export function recordingSandboxControl<C extends Partial<Control>>(
   }
   if (control.resume) {
     const resume = control.resume;
-    decorated.resume = (threadId, signal) =>
+    decorated.resume = (threadId, signal, options) =>
       recorded(
         threadId,
-        () => resume(threadId, signal),
-        (owner, outcome) =>
-          activities.recordServerActivity(
+        () => resume(threadId, signal, options),
+        async (owner, outcome) => {
+          // It waits for a place: nothing was done to the sandbox.
+          if (!outcome.ok && outcome.error.kind === 'refused') return;
+          await activities.recordServerActivity(
             {
               kind: 'sandbox.wake',
               userId: owner.id,
@@ -146,7 +148,8 @@ export function recordingSandboxControl<C extends Partial<Control>>(
               origin: context.origin,
             },
             outcome.ok ? { ok: true } : { ok: false, error: outcome.error.message },
-          ),
+          );
+        },
       );
   }
   if (control.destroy) {

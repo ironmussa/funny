@@ -13,7 +13,10 @@ function setup(opts: {
   /** Answers of `isLost`, in order. */
   lost: boolean[];
   runnerStatus?: 200 | 409 | 502;
+  /** The proxy found the sandbox asleep with no machine free. */
+  waits?: boolean;
 }) {
+  const left: unknown[] = [];
   const recovered: unknown[] = [];
   let forwarded = 0;
   const app = new Hono<ServerEnv>();
@@ -28,6 +31,10 @@ function setup(opts: {
     createSandboxRecovery({
       isLost: async () => opts.lost.shift() ?? false,
       launcherFor: () => ({
+        leaveMessage: async (userId, threadId, payload) => {
+          left.push([userId, threadId, payload]);
+          return ok(undefined);
+        },
         recover: async (userId, threadId, payload) => {
           recovered.push([userId, threadId, payload]);
           return ok({ thread: undefined, started: Promise.resolve() });
@@ -36,6 +43,7 @@ function setup(opts: {
     }),
     async (c) => {
       forwarded++;
+      if (opts.waits) c.set('sandboxWaits', true);
       await c.req.text();
       return c.json({ from: 'runner' }, opts.runnerStatus ?? 200);
     },
@@ -46,7 +54,7 @@ function setup(opts: {
       headers: { 'content-type': 'application/json' },
       body: JSON.stringify({ content: 'go on' }),
     });
-  return { send, recovered, forwarded: () => forwarded };
+  return { send, recovered, left, forwarded: () => forwarded };
 }
 
 describe('recoverLostSandbox', () => {
@@ -65,6 +73,26 @@ describe('recoverLostSandbox', () => {
     expect(res.status).toBe(202);
     expect(await res.json()).toEqual({ ok: true });
     expect(recovered).toHaveLength(1);
+  });
+
+  test("the owner's message stays with a sandbox that waits for a machine", async () => {
+    const { send, left, recovered } = setup({ lost: [false], runnerStatus: 502, waits: true });
+    const res = await send();
+    expect(res.status).toBe(202);
+    expect(await res.json()).toEqual({ ok: true, waiting: true });
+    expect(left).toEqual([['owner', 't1', { content: 'go on' }]]);
+    expect(recovered).toHaveLength(0);
+  });
+
+  test("a sharee's message is not kept for later", async () => {
+    const { send, left } = setup({
+      userId: 'sharee',
+      lost: [false],
+      runnerStatus: 502,
+      waits: true,
+    });
+    expect((await send()).status).toBe(502);
+    expect(left).toHaveLength(0);
   });
 
   test("a live sandbox keeps the runner's answer, an error included", async () => {

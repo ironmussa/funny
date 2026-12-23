@@ -26,6 +26,7 @@ import type {
   StartThreadError,
   StartThreadInput,
 } from '../../runner-thread-launcher.js';
+import { sandboxInLine } from '../../thread-sandboxes/sandbox-queue.js';
 import type { JournalCodec } from '../../workflow-engine/journal-repository.js';
 import { createLeaseGate } from '../../workflow-engine/lease-gate.js';
 import type { FactoryFlowContext, FactoryFlow, FactoryFlowError } from '../flow/index.js';
@@ -225,7 +226,8 @@ export async function followedUpSince(threadId: string, since: string): Promise<
       ),
     )
     .limit(1);
-  return Boolean(row);
+  // One that waits for its sandbox is not in the conversation yet.
+  return Boolean(row) || sandboxInLine(threadId);
 }
 
 /**

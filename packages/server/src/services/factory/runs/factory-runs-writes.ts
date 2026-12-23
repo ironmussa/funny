@@ -8,21 +8,11 @@
  * out of `factory-runs.ts`): moves from parked or queued states, the
  * concurrency slot check, flow state writes and queue positions.
  */
-import {
-  and,
-  asc,
-  count,
-  desc,
-  eq,
-  inArray,
-  isNotNull,
-  notInArray,
-  sql,
-  type SQL,
-} from 'drizzle-orm';
+import { and, asc, count, desc, eq, inArray, isNotNull, notInArray, type SQL } from 'drizzle-orm';
 import { errAsync, okAsync, ResultAsync } from 'neverthrow';
 
-import { db, dbDialect, withDatabaseTransaction } from '../../../db/index.js';
+import { db } from '../../../db/index.js';
+import { withKeyedLock } from '../../../db/keyed-lock.js';
 import { factoryRuns, factorySettings } from '../../../db/schema.js';
 /** Emit after a CAS that changed the run; imported from the notices module. */
 import { noticeFactoryChange } from '../notices/index.js';
@@ -98,24 +88,6 @@ export const NO_FREE_SLOT = 'no-free-slot' as const;
 const holdsSlot = (factoryId: string): SQL =>
   and(eq(factoryRuns.factoryId, factoryId), inArray(factoryRuns.state, [...SLOT_STATES]))!;
 
-/** Per factory: the tail of the in-process chain that serializes slot-taking writes. */
-const slotLocks = new Map<string, Promise<unknown>>();
-
-/** What node-postgres answers a raw query with; the lock's rows are not read. */
-interface RawQueryResult {
-  rows: object[];
-}
-
-/**
- * Hold a Postgres advisory lock on the factory's slots until the transaction
- * ends, so slot-taking writes of every server instance run one at a time.
- */
-async function lockSlotsAcrossServers(factoryId: string): Promise<void> {
-  // SAFETY: only called on the Postgres dialect, whose Drizzle database has `execute`.
-  const pg = db as { execute?: (query: SQL) => Promise<RawQueryResult> };
-  await pg.execute?.(sql`SELECT pg_advisory_xact_lock(hashtext(${`factory-slots:${factoryId}`}))`);
-}
-
 /** Whether the factory runs fewer runs than its stored `maxConcurrent`. */
 /** How many runs of `factoryId` hold a slot (`SLOT_STATES`). */
 export async function countSlotHolders(factoryId: string): Promise<number> {
@@ -144,18 +116,9 @@ export function withFreeSlot<T>(
   factoryId: string,
   take: () => Promise<T>,
 ): ResultAsync<T | typeof NO_FREE_SLOT, FactoryRunsError> {
-  const previous = slotLocks.get(factoryId) ?? Promise.resolve();
-  const run = previous.then(() =>
-    withDatabaseTransaction(async () => {
-      if (dbDialect === 'pg') await lockSlotsAcrossServers(factoryId);
-      return (await hasFreeSlot(factoryId)) ? take() : NO_FREE_SLOT;
-    }),
+  const run = withKeyedLock(`factory-slots:${factoryId}`, async () =>
+    (await hasFreeSlot(factoryId)) ? take() : NO_FREE_SLOT,
   );
-  const tail = run.catch(() => undefined);
-  slotLocks.set(factoryId, tail);
-  void tail.then(() => {
-    if (slotLocks.get(factoryId) === tail) slotLocks.delete(factoryId);
-  });
   return ResultAsync.fromPromise(run, storage);
 }
 

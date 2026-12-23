@@ -8,7 +8,7 @@
 
 import { productionSandboxProviders } from '@funny/sandbox';
 import { Effect, Fiber, Schedule } from 'effect';
-import { errAsync, ResultAsync } from 'neverthrow';
+import { errAsync, ResultAsync, type Result } from 'neverthrow';
 
 import { repos } from '../../db/repos.js';
 import { log } from '../../lib/logger.js';
@@ -27,28 +27,65 @@ import {
   deletedSandboxThreads,
 } from './sandbox-backup-cleanup.js';
 import { postSandboxError, sandboxErrorEventData } from './sandbox-events.js';
-import { serverRunnerTemplates } from './sandbox-launch.js';
+import { sandboxGate, setSandboxGate } from './sandbox-gate-instance.js';
+import { createSandboxGate, WAKE_TIMEOUT_MS, type SandboxGate } from './sandbox-gate.js';
+import { serverRunnerTemplates, startQueuedSandbox } from './sandbox-launch.js';
+import { sandboxQueueStore } from './sandbox-queue.js';
+import { createSandboxReclaimer } from './sandbox-reclaimer.js';
 import { createSandboxReconciler } from './sandbox-reconciler.js';
 import { createSandboxRunnerCalls } from './sandbox-runner-calls.js';
+import { sandboxThreadLauncherFor } from './sandbox-thread-wiring.js';
+import type { SandboxMessageBody } from './sandbox-thread.js';
 import { createTemplatePrewarmer } from './template-prewarm.js';
 import { createThreadSandboxControl, type ThreadSandboxControl } from './thread-sandbox-control.js';
 import type { ProvisionError } from './thread-sandbox-service.js';
 import { sqlThreadSandboxStore, type ThreadSandboxStore } from './thread-sandbox-store.js';
 
 const SWEEP_INTERVAL_MS = 60_000;
-/** Bound on how long a request waits for its sandbox to wake up. */
-const WAKE_TIMEOUT_MS = 90_000;
+
+export interface WakeOptions {
+  /** A person uses the thread now, so it goes before other work (default). */
+  fromPerson: boolean;
+}
 
 export interface SandboxWaker {
   /**
    * Resume the thread's stopped sandbox on behalf of its owner. Concurrent
-   * calls for one thread share the same resume.
+   * calls for one thread share the same resume. Fails with `waiting` when the
+   * sandbox has to wait for a machine: leave the message with it then.
    */
-  wake(threadId: string, ownerId: string): ResultAsync<string, ProvisionError>;
+  wake(
+    threadId: string,
+    ownerId: string,
+    options?: WakeOptions,
+  ): ResultAsync<string, ProvisionError>;
+  /** Leave a server's message with a sandbox that waits; it is sent when it wakes. */
+  leaveMessage(
+    threadId: string,
+    ownerId: string,
+    body: SandboxMessageBody,
+  ): Promise<Result<void, ProvisionError>>;
 }
 
+/** On its way up or down: a message waits for where it ends. */
+const MOVING_STATES = new Set([
+  'queued',
+  'provisioning',
+  'installing',
+  'connecting',
+  'bootstrapping',
+  'stopping',
+]);
+
 export function createSandboxWaker(deps: {
-  control: Pick<ThreadSandboxControl, 'resume'>;
+  control: {
+    resume(
+      threadId: string,
+      signal: AbortSignal,
+      options: WakeOptions,
+    ): ResultAsync<string, ProvisionError>;
+  };
+  leaveMessage: SandboxWaker['leaveMessage'];
   store: Pick<ThreadSandboxStore, 'get'>;
   timeoutMs?: number;
   /** Called once per failed resume (not per waiting request) to tell the user. */
@@ -56,11 +93,17 @@ export function createSandboxWaker(deps: {
 }): SandboxWaker {
   const inFlight = new Map<string, ResultAsync<string, ProvisionError>>();
 
-  const resume = (threadId: string, ownerId: string) =>
+  const resume = (threadId: string, ownerId: string, options: WakeOptions) =>
     deps.store
       .get(threadId)
       .mapErr((message): ProvisionError => ({ kind: 'storage', message }))
       .andThen((row) => {
+        if (row && row.userId === ownerId && MOVING_STATES.has(row.state)) {
+          return errAsync<string, ProvisionError>({
+            kind: 'waiting',
+            message: `The sandbox is ${row.state}.`,
+          });
+        }
         // Only the owner's own sandbox, and only a stopped one (never lost/failed).
         if (!row || row.userId !== ownerId || row.state !== 'stopped') {
           return errAsync<string, ProvisionError>({
@@ -70,9 +113,9 @@ export function createSandboxWaker(deps: {
           });
         }
         return deps.control
-          .resume(threadId, AbortSignal.timeout(deps.timeoutMs ?? WAKE_TIMEOUT_MS))
+          .resume(threadId, AbortSignal.timeout(deps.timeoutMs ?? WAKE_TIMEOUT_MS), options)
           .mapErr((error) => {
-            deps.onWakeFailed?.(threadId, ownerId, error);
+            if (error.kind !== 'waiting') deps.onWakeFailed?.(threadId, ownerId, error);
             return error;
           });
       })
@@ -82,13 +125,14 @@ export function createSandboxWaker(deps: {
       });
 
   return {
-    wake(threadId, ownerId) {
+    leaveMessage: deps.leaveMessage,
+    wake(threadId, ownerId, options = { fromPerson: true }) {
       const pending = inFlight.get(threadId);
       if (pending) return pending;
       const shared = new ResultAsync(
         (async () => {
           try {
-            return await resume(threadId, ownerId);
+            return await resume(threadId, ownerId, options);
           } finally {
             inFlight.delete(threadId);
           }
@@ -98,6 +142,35 @@ export function createSandboxWaker(deps: {
       return shared;
     },
   };
+}
+
+/** The connection whose line may move because of what happens to the thread's sandbox. */
+async function connectionOf(threadId: string): Promise<string | null> {
+  const row = await sqlThreadSandboxStore.get(threadId);
+  return row.isOk() ? (row.value?.connectionId ?? null) : null;
+}
+
+/** `control`, telling the gate each time a machine may have been freed. */
+function freeingControl(inner: ThreadSandboxControl, gate: () => SandboxGate | null) {
+  const freeing =
+    <A extends [string, ...unknown[]], T>(op: (...args: A) => ResultAsync<T, ProvisionError>) =>
+    (...args: A): ResultAsync<T, ProvisionError> =>
+      new ResultAsync(
+        (async () => {
+          const connectionId = await connectionOf(args[0]);
+          const result = await op(...args);
+          if (result.isOk() && connectionId) await gate()?.machineFreed(connectionId);
+          return result;
+        })(),
+      );
+  return {
+    ...inner,
+    stop: freeing(inner.stop),
+    destroy: freeing(inner.destroy),
+    release: freeing(inner.release),
+    recover: freeing(inner.recover),
+    abandon: freeing(inner.abandon),
+  } satisfies ThreadSandboxControl;
 }
 
 let waker: SandboxWaker | null = null;
@@ -112,6 +185,7 @@ let reverseLinks: ReverseLinks | null = null;
 export async function destroyThreadSandbox(threadId: string): Promise<void> {
   // A preparation still running stops at its next step and destroys the machine
   // it created; the destroy below covers a machine that already exists.
+  await sandboxQueueStore.take(threadId);
   cancelProvision(threadId);
   if (!control) return;
   const result = await recordingSandboxControl(control, {
@@ -174,7 +248,7 @@ export function startSandboxLifecycle(deps: {
   if (deps.reverseLinkTarget) {
     reverseLinks = startReverseLinks({ connections, target: deps.reverseLinkTarget });
   }
-  control = createThreadSandboxControl({
+  const machines = createThreadSandboxControl({
     connections,
     sandboxRunnerIdForThread,
     presence: deps.presence,
@@ -182,11 +256,32 @@ export function startSandboxLifecycle(deps: {
     revokeRunners: revokeThreadSandboxRunners,
     endThreadJobs: (threadId) => repos.jobs().killRunningByThread(threadId),
   });
+  control = freeingControl(machines, sandboxGate);
   // Each caller records what it does to a sandbox, with its own reason.
   const recordFor = (destroyReason: SandboxDestroyReason, origin: 'implicit' | 'system') =>
     recordingSandboxControl(control!, { destroyReason, origin, store: sqlThreadSandboxStore });
-  waker = createSandboxWaker({
+  const ports = { requests: deps.requests, presence: deps.presence };
+  const backup = createSandboxRunnerCalls(ports).backup;
+  const gate = createSandboxGate({
+    queue: sandboxQueueStore,
+    store: sqlThreadSandboxStore,
     control: recordFor('reconciled', 'implicit'),
+    startCreate: (entry) => startQueuedSandbox(entry, { connections, ...ports }),
+    starter: sandboxThreadLauncherFor({
+      runnerRequests: deps.requests,
+      runnerPresence: deps.presence,
+      browserEvents: deps.browserEvents,
+    }).starter,
+    reclaim: createSandboxReclaimer({ control: recordFor('idle', 'system'), backup }).reclaim,
+  });
+  setSandboxGate(gate);
+  waker = createSandboxWaker({
+    control: {
+      resume: (threadId, signal, { fromPerson }) =>
+        new ResultAsync(gate.wake(threadId, { fromPerson, signal })),
+    },
+    leaveMessage: (threadId, ownerId, body) =>
+      gate.leaveMessage(threadId, ownerId, { others: [body] }, { fromPerson: false }),
     store: sqlThreadSandboxStore,
     onWakeFailed: (threadId, ownerId, error) =>
       void postSandboxError(
@@ -197,7 +292,7 @@ export function startSandboxLifecycle(deps: {
   const sweeper = createSandboxIdleSweeper({
     control: recordFor('idle', 'system'),
     idleMs: idleWindowMs(),
-    backup: createSandboxRunnerCalls({ requests: deps.requests, presence: deps.presence }).backup,
+    backup,
   });
   const reconciler = createSandboxReconciler({
     control: recordFor('reconciled', 'system'),
@@ -220,6 +315,7 @@ export function startSandboxLifecycle(deps: {
     const acted = Object.values(report.done).some((n) => n > 0) || report.failed > 0;
     if (acted) log.info('Sandbox reconcile pass', { namespace: 'thread-sandboxes', ...report });
     await sweeper.sweep();
+    await gate.pass();
     if (!firstPass) await prewarmer.pass();
     await backupCleanup.pass();
     firstPass = false;
@@ -254,6 +350,9 @@ export async function stopSandboxLifecycle(): Promise<void> {
   reverseLinks = null;
   waker = null;
   control = null;
+  // Before the setups are cancelled, so the places they leave start nothing.
+  sandboxGate()?.stop();
+  setSandboxGate(null);
   const cancelled = await cancelAllProvisions(SHUTDOWN_GRACE_MS);
   if (cancelled > 0) {
     log.info('Cancelled sandbox setups on shutdown', {

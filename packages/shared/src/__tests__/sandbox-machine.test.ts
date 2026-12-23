@@ -3,6 +3,7 @@ import { describe, expect, test } from 'bun:test';
 import {
   ACTIVE_SANDBOX_STATES,
   nextSandboxState,
+  PLACE_SANDBOX_STATES,
   sandboxTransitionsFor,
 } from '../sandbox-machine.js';
 
@@ -26,6 +27,16 @@ describe('sandbox machine', () => {
     expect(nextSandboxState('connecting', 'STOP')).toBe('stopping');
   });
 
+  test('waiting for a place, and a place the provider then refuses', () => {
+    expect(nextSandboxState('queued', 'START')).toBe('provisioning');
+    expect(nextSandboxState('provisioning', 'REQUEUE')).toBe('queued');
+    expect(nextSandboxState('connecting', 'REFUSED')).toBe('stopped');
+    // Once a machine exists it never goes back to the queue.
+    expect(nextSandboxState('installing', 'REQUEUE')).toBeNull();
+    expect(nextSandboxState('running', 'REFUSED')).toBeNull();
+    expect(nextSandboxState('queued', 'CONNECT')).toBeNull();
+  });
+
   test('illegal transitions are refused', () => {
     expect(nextSandboxState('provisioning', 'STOP')).toBeNull();
     expect(nextSandboxState('running', 'RESUME')).toBeNull();
@@ -38,6 +49,7 @@ describe('sandbox machine', () => {
   test('FAIL and LOST are accepted from every non-final state', () => {
     expect(sandboxTransitionsFor('FAIL')).toEqual({
       from: [
+        'queued',
         'provisioning',
         'installing',
         'connecting',
@@ -62,8 +74,20 @@ describe('sandbox machine', () => {
     });
   });
 
-  test('active states are the ones with a machine being prepared or used', () => {
+  test('a place is held from the claim until the machine stopped, not while queued', () => {
+    expect(PLACE_SANDBOX_STATES).toEqual([
+      'provisioning',
+      'installing',
+      'connecting',
+      'bootstrapping',
+      'running',
+      'stopping',
+    ]);
+  });
+
+  test('active states are the ones waiting, being prepared or used', () => {
     expect([...ACTIVE_SANDBOX_STATES]).toEqual([
+      'queued',
       'provisioning',
       'installing',
       'connecting',

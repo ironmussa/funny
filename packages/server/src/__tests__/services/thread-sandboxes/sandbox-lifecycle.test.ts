@@ -1,6 +1,6 @@
 import { describe, expect, test } from 'bun:test';
 
-import { errAsync, okAsync, ResultAsync } from 'neverthrow';
+import { errAsync, ok, okAsync, ResultAsync } from 'neverthrow';
 
 import {
   createSandboxIdleSweeper,
@@ -146,6 +146,7 @@ describe('createSandboxWaker', () => {
     const gate = new Promise<void>((resolve) => (release = resolve));
     const waker = createSandboxWaker({
       store: { get: () => okAsync(current) },
+      leaveMessage: async () => ok(undefined),
       control: {
         resume: (threadId: string) => {
           resumes.push(threadId);
@@ -179,6 +180,7 @@ describe('createSandboxWaker', () => {
     const reported: string[] = [];
     const waker = createSandboxWaker({
       store: { get: () => okAsync(row()) },
+      leaveMessage: async () => ok(undefined),
       control: {
         resume: () =>
           errAsync({
@@ -199,7 +201,26 @@ describe('createSandboxWaker', () => {
     const reported: string[] = [];
     const waker = createSandboxWaker({
       store: { get: () => okAsync(row({ state: 'running' })) },
+      leaveMessage: async () => ok(undefined),
       control: { resume: () => okAsync('r1') },
+      onWakeFailed: (threadId) => reported.push(threadId),
+    });
+    expect((await waker.wake('t1', 'owner')).isErr()).toBe(true);
+    expect(reported).toEqual([]);
+  });
+
+  test('a sandbox on its way up or down waits, and one with no machine free is no failure', async () => {
+    for (const state of ['queued', 'provisioning', 'connecting', 'stopping']) {
+      const { waker, resumes } = setup(row({ state }));
+      const woken = await waker.wake('t1', 'owner');
+      expect(woken.isErr() && woken.error.kind).toBe('waiting');
+      expect(resumes).toEqual([]);
+    }
+    const reported: string[] = [];
+    const waker = createSandboxWaker({
+      store: { get: () => okAsync(row()) },
+      leaveMessage: async () => ok(undefined),
+      control: { resume: () => errAsync({ kind: 'waiting' as const, message: 'full' }) },
       onWakeFailed: (threadId) => reported.push(threadId),
     });
     expect((await waker.wake('t1', 'owner')).isErr()).toBe(true);

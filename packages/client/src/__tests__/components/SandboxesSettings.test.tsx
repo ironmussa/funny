@@ -8,7 +8,7 @@ const mocks = (() => ({
   addInfraConnection: vi.fn(),
   testInfraConnection: vi.fn(),
   deleteInfraConnection: vi.fn(),
-  renameInfraConnection: vi.fn(),
+  updateInfraConnection: vi.fn(),
   fetch: vi.fn(),
   storeState: {
     connections: new Array<Record<string, unknown>>(),
@@ -22,7 +22,7 @@ mock.module('@/lib/api', () => ({
     addInfraConnection: mocks.addInfraConnection,
     testInfraConnection: mocks.testInfraConnection,
     deleteInfraConnection: mocks.deleteInfraConnection,
-    renameInfraConnection: mocks.renameInfraConnection,
+    updateInfraConnection: mocks.updateInfraConnection,
   },
 }));
 
@@ -51,7 +51,7 @@ describe('SandboxesSettings', () => {
     mocks.storeState.connections = [
       { id: 'c1', provider: 'boat', label: 'funny-laptop', accountLabel: null },
     ];
-    mocks.renameInfraConnection.mockReturnValue(okAsync({ id: 'c1', label: 'Personal Boat' }));
+    mocks.updateInfraConnection.mockReturnValue(okAsync({ id: 'c1', label: 'Personal Boat' }));
     render(<SandboxesSettings />);
 
     fireEvent.click(screen.getByTestId('sandbox-connection-rename-c1'));
@@ -59,16 +59,43 @@ describe('SandboxesSettings', () => {
     fireEvent.change(input, { target: { value: 'Discarded' } });
     fireEvent.keyDown(input, { key: 'Escape' });
     expect(screen.queryByTestId('sandbox-connection-name-c1')).toBeNull();
-    expect(mocks.renameInfraConnection).not.toHaveBeenCalled();
+    expect(mocks.updateInfraConnection).not.toHaveBeenCalled();
 
     fireEvent.click(screen.getByTestId('sandbox-connection-rename-c1'));
     const again = screen.getByTestId('sandbox-connection-name-c1');
     fireEvent.change(again, { target: { value: '  Personal Boat ' } });
     fireEvent.keyDown(again, { key: 'Enter' });
     await waitFor(() =>
-      expect(mocks.renameInfraConnection).toHaveBeenCalledWith('c1', 'Personal Boat'),
+      expect(mocks.updateInfraConnection).toHaveBeenCalledWith('c1', { label: 'Personal Boat' }),
     );
     await waitFor(() => expect(mocks.fetch).toHaveBeenCalledTimes(2));
+  });
+
+  test('sets the maximum of machines, clears it, and refuses a number that is not one', async () => {
+    mocks.storeState.connections = [
+      { id: 'c1', provider: 'boat', label: 'Boat', accountLabel: null, maxMachines: 50 },
+    ];
+    mocks.updateInfraConnection.mockReturnValue(okAsync({ id: 'c1' }));
+    render(<SandboxesSettings />);
+    const input = screen.getByTestId('sandbox-connection-max-c1');
+    expect(input).toHaveValue('50');
+    const enter = (value: string) => {
+      fireEvent.change(input, { target: { value } });
+      fireEvent.blur(input);
+    };
+
+    enter('200');
+    await waitFor(() =>
+      expect(mocks.updateInfraConnection).toHaveBeenLastCalledWith('c1', { maxMachines: 200 }),
+    );
+    enter('');
+    await waitFor(() =>
+      expect(mocks.updateInfraConnection).toHaveBeenLastCalledWith('c1', { maxMachines: null }),
+    );
+    for (const wrong of ['0', '1001', '2.5', 'many', '50']) enter(wrong);
+    await flushAsyncUpdates();
+    expect(mocks.updateInfraConnection).toHaveBeenCalledTimes(2);
+    expect(input).toHaveValue('50');
   });
 
   test('shows the empty state when there are no connections', async () => {

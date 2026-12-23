@@ -252,6 +252,8 @@ describe('split shared entry points keep their exports', () => {
       'runnerProvisionTokens',
       'runnerTasks',
       'runners',
+      'sandboxCapacity',
+      'sandboxQueue',
       'secretRequests',
       'session',
       'stageHistory',

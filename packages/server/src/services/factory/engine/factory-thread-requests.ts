@@ -29,6 +29,7 @@ import type { BrowserEvent } from '../../runner-ports.js';
 import type { RunnerPorts } from '../../runner-thread-launcher.js';
 import { postThreadFollowUp } from '../../thread-follow-ups.js';
 import { sendToThreadRunner, type ThreadRunnerError } from '../../thread-runner-requests.js';
+import { cancelWaitingSandbox } from '../../thread-sandboxes/sandbox-cancel.js';
 import { sandboxWaker } from '../../thread-sandboxes/sandbox-lifecycle.js';
 import {
   clearThreadWorkspace,
@@ -165,6 +166,7 @@ export async function stopFactoryThreads(
       ),
     );
   for (const thread of active) {
+    if (await cancelWaitingSandbox(thread.id)) continue;
     const stopped = await postToThread(ports, userId, `/api/threads/${thread.id}/stop`, null);
     if (stopped.isErr()) {
       log.warn('Failed to stop a factory thread', {

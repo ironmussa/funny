@@ -3658,6 +3658,39 @@ const migrations: Migration[] = [
       `);
     },
   },
+  {
+    // openspec factory-sandbox-capacity: threads wait for a machine instead of
+    // failing when the provider's plan is full.
+    name: '201_sandbox_capacity',
+    async up() {
+      await ctx().addColumn('infra_connections', 'max_machines', 'INTEGER');
+      await ctx().exec(sql`
+        CREATE TABLE IF NOT EXISTS sandbox_queue (
+          thread_id TEXT PRIMARY KEY,
+          connection_id TEXT NOT NULL,
+          user_id TEXT NOT NULL,
+          kind TEXT NOT NULL,
+          rank INTEGER NOT NULL,
+          payload TEXT NOT NULL,
+          queued_at TEXT NOT NULL
+        )
+      `);
+      await ctx().exec(
+        sql`CREATE INDEX IF NOT EXISTS idx_sandbox_queue_order ON sandbox_queue (connection_id, rank, queued_at)`,
+      );
+      await ctx().exec(sql`
+        CREATE TABLE IF NOT EXISTS sandbox_capacity (
+          connection_id TEXT PRIMARY KEY,
+          starts_per_minute INTEGER NOT NULL,
+          pace_changed_at TEXT NOT NULL,
+          next_start_at TEXT NOT NULL,
+          blocked_until TEXT,
+          blocked_by TEXT,
+          blocked_reason TEXT
+        )
+      `);
+    },
+  },
 ];
 
 /** The columns that held a token in clear, and the ones of its encrypted copy. */

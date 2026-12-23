@@ -70,6 +70,8 @@ export interface ThreadSandboxStore {
     patch?: ThreadSandboxPatch,
     guard?: TransitionGuard,
   ): ResultAsync<TransitionOutcome, string>;
+  /** Note that a `running` sandbox is in use, so nothing takes it for idle. */
+  noteUse(threadId: string): ResultAsync<void, string>;
   /** Non-state columns (error, runner id, …). */
   update(threadId: string, patch: ThreadSandboxPatch): ResultAsync<void, string>;
   remove(threadId: string): ResultAsync<void, string>;
@@ -116,11 +118,20 @@ export const sqlThreadSandboxStore: ThreadSandboxStore = {
         ? okAsync<TransitionOutcome, string>({ applied: true, state: rule.to })
         : get(threadId).map((row): TransitionOutcome => ({
             applied: false,
-            // SAFETY: thread_sandboxes.state is written only by the store's put ('provisioning') and transition (a machine rule's target).
+            // SAFETY: thread_sandboxes.state is written only by the store's put ('queued') and transition (a machine rule's target).
             current: (row?.state as ThreadSandboxState | undefined) ?? null,
           })),
     );
   },
+
+  noteUse: (threadId) =>
+    ResultAsync.fromPromise(
+      db
+        .update(threadSandboxes)
+        .set({ updatedAt: new Date().toISOString() })
+        .where(and(eq(threadSandboxes.threadId, threadId), eq(threadSandboxes.state, 'running'))),
+      message,
+    ).map(() => undefined),
 
   update: (threadId, patch) =>
     ResultAsync.fromPromise(

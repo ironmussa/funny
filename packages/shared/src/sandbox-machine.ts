@@ -6,6 +6,8 @@ import { setup, transition } from 'xstate';
  * renders the states). The single source of truth for which sandbox states
  * exist and which transitions are legal.
  *
+ *   queued ──START──▶ provisioning ──REQUEUE──▶ queued (the plan had no place after all)
+ *
  *   provisioning ──INSTALL──▶ installing ──CONNECT──▶ connecting
  *        │ └────────────────CONNECT (template)─────────▲
  *        ▼                                             │
@@ -14,14 +16,20 @@ import { setup, transition } from 'xstate';
  *
  *   running ──STOP──▶ stopping ──STOPPED──▶ stopped ──RESUME──▶ connecting
  *                        └──STOP_FAILED──▶ running (the machine is still up)
+ *   connecting ──REFUSED──▶ stopped (the plan had no place for the wake: nothing started)
  *   connecting ──STOP──▶ stopping (a wake that failed or was abandoned: the disk is kept)
  *
  * FAIL (→ failed) and LOST (→ lost: the machine is gone or its disk expired)
  * are accepted from every non-final state. A failed or lost sandbox is only
  * replaced by provisioning a new generation, never transitioned.
+ *
+ * A machine exists, or is about to, in the states of `PLACE_SANDBOX_STATES`:
+ * they are what a connection's maximum counts (openspec factory-sandbox-capacity).
  */
 
 export type SandboxState =
+  /** Waits for a place in its connection: no machine was asked for yet. */
+  | 'queued'
   | 'provisioning'
   | 'installing'
   | 'connecting'
@@ -33,6 +41,12 @@ export type SandboxState =
   | 'lost';
 
 export type SandboxEventType =
+  /** A place was claimed for a sandbox that waited. */
+  | 'START'
+  /** The provider refused the create for lack of room: it waits again. */
+  | 'REQUEUE'
+  /** The provider refused the wake for lack of room: the machine still sleeps. */
+  | 'REFUSED'
   | 'INSTALL'
   | 'CONNECT'
   | 'BOOTSTRAP'
@@ -46,6 +60,7 @@ export type SandboxEventType =
   | 'LOST';
 
 export const SANDBOX_STATES: readonly SandboxState[] = [
+  'queued',
   'provisioning',
   'installing',
   'connecting',
@@ -57,8 +72,19 @@ export const SANDBOX_STATES: readonly SandboxState[] = [
   'lost',
 ];
 
-/** States in which the sandbox's machine exists and is being prepared or used. */
+/** States that take one of the machines a connection may run at once. */
+export const PLACE_SANDBOX_STATES: readonly SandboxState[] = [
+  'provisioning',
+  'installing',
+  'connecting',
+  'bootstrapping',
+  'running',
+  'stopping',
+];
+
+/** States in which the thread has a sandbox waiting, being prepared or used. */
 export const ACTIVE_SANDBOX_STATES: ReadonlySet<SandboxState> = new Set([
+  'queued',
   'provisioning',
   'installing',
   'connecting',
@@ -77,13 +103,22 @@ export const sandboxMachine = setup({
   types: {} as SandboxMachineTypes,
 }).createMachine({
   id: 'thread-sandbox',
-  initial: 'provisioning',
+  initial: 'queued',
   states: {
-    provisioning: { on: { INSTALL: 'installing', CONNECT: 'connecting', ...broken } },
+    queued: { on: { START: 'provisioning', ...broken } },
+    provisioning: {
+      on: { INSTALL: 'installing', CONNECT: 'connecting', REQUEUE: 'queued', ...broken },
+    },
     installing: { on: { CONNECT: 'connecting', ...broken } },
     connecting: {
       // STOP: a wake abandoned before its runner reconnected goes back to sleep.
-      on: { BOOTSTRAP: 'bootstrapping', READY: 'running', STOP: 'stopping', ...broken },
+      on: {
+        BOOTSTRAP: 'bootstrapping',
+        READY: 'running',
+        STOP: 'stopping',
+        REFUSED: 'stopped',
+        ...broken,
+      },
     },
     bootstrapping: { on: { READY: 'running', ...broken } },
     running: { on: { STOP: 'stopping', ...broken } },

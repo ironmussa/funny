@@ -15,6 +15,7 @@
  */
 
 import { productionSandboxProviders, type SandboxProviderRegistry } from '@funny/sandbox';
+import { MAX_CONNECTION_MACHINES } from '@funny/shared/contracts/sandboxes';
 import { SANDBOX_VARIANTS } from '@funny/shared/sandbox-variant';
 import { and, eq } from 'drizzle-orm';
 import { Hono, type Context } from 'hono';
@@ -34,6 +35,7 @@ import {
   createProjectSandboxSettingsService,
   type ProjectSandboxError,
 } from '../services/thread-sandboxes/project-sandbox-settings.js';
+import { sandboxGate } from '../services/thread-sandboxes/sandbox-gate-instance.js';
 import { prepareSandboxLaunch } from '../services/thread-sandboxes/sandbox-launch.js';
 import { sqlThreadSandboxStore } from '../services/thread-sandboxes/thread-sandbox-store.js';
 
@@ -79,7 +81,13 @@ function respondProjectSandbox(c: Context<ServerEnv>, error: ProjectSandboxError
   }
 }
 
-const renameConnectionSchema = z.object({ label: z.string().trim().min(1).max(120) }).strict();
+const updateConnectionSchema = z
+  .object({
+    label: z.string().trim().min(1).max(120).optional(),
+    maxMachines: z.number().int().min(1).max(MAX_CONNECTION_MACHINES).nullable().optional(),
+  })
+  .strict()
+  .refine((changes) => Object.values(changes).some((value) => value !== undefined));
 
 const addConnectionSchema = z
   .object({
@@ -136,9 +144,11 @@ export function createInfraRoutes(registry: SandboxProviderRegistry) {
   });
 
   routes.patch('/connections/:id', async (c) => {
-    const parsed = renameConnectionSchema.safeParse(await c.req.json().catch(() => null));
-    if (!parsed.success) return c.json({ error: 'Invalid name', code: 'invalid' }, 400);
-    const result = await connections.rename(c.get('userId'), c.req.param('id'), parsed.data.label);
+    const parsed = updateConnectionSchema.safeParse(await c.req.json().catch(() => null));
+    if (!parsed.success) return c.json({ error: 'Invalid connection', code: 'invalid' }, 400);
+    const result = await connections.update(c.get('userId'), c.req.param('id'), parsed.data);
+    // A higher maximum may let waiting threads start.
+    if (result.isOk()) sandboxGate()?.poke(result.value.id);
     return result.isOk() ? c.json(result.value) : respond(c, result.error);
   });
 
@@ -152,6 +162,8 @@ export function createInfraRoutes(registry: SandboxProviderRegistry) {
     const id = c.req.param('id');
     const result = await connections.remove(userId, id);
     if (result.isErr()) return respond(c, result.error);
+    // What waited for one of its machines fails with that reason.
+    sandboxGate()?.poke(id);
     audit({
       action: 'infra.connection_removed',
       actorId: userId,
@@ -243,17 +255,11 @@ export function createInfraRoutes(registry: SandboxProviderRegistry) {
     if (prepared.isErr()) {
       return c.json({ error: prepared.error.message, code: prepared.error.code }, 409);
     }
-    // Provisioning takes minutes: answer now, report progress via GET.
-    void prepared.value.provision().then((result) => {
-      if (result.isErr()) return;
-      audit({
-        action: 'infra.sandbox_provisioned',
-        actorId: userId,
-        detail: `Sandbox provisioned for thread ${threadId}`,
-        meta: { threadId, runnerId: result.value.runnerId, provider: result.value.provider },
-      });
-    });
-    return c.json({ threadId, state: 'provisioning' }, 202);
+    // Provisioning takes minutes, and may wait for a machine: report progress via GET.
+    const queued = await prepared.value.enqueue({}, { fromPerson: true });
+    if (queued.isErr())
+      return c.json({ error: queued.error.message, code: queued.error.kind }, 409);
+    return c.json({ threadId, state: 'queued' }, 202);
   });
 
   return routes;

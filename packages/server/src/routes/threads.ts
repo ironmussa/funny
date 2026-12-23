@@ -58,6 +58,7 @@ import { liveDeletedThreadCleanup } from '../services/storage-cleanup/deleted-th
 import * as threadEventRepo from '../services/thread-event-repository.js';
 import { forgetThreadMessages } from '../services/thread-messages/index.js';
 import * as threadRegistry from '../services/thread-registry.js';
+import { cancelWaitingSandbox } from '../services/thread-sandboxes/sandbox-cancel.js';
 import {
   destroyThreadSandbox,
   sandboxIsLost,
@@ -550,7 +551,12 @@ threadRoutes.post('/:id/sandbox-retry', requireThreadOwner, async (c) => {
 threadRoutes.post('/:id/upload', requireThreadOwner, proxyToRunner);
 
 // POST /api/threads/:id/stop — stop running agent. Owner-only (not steer).
-threadRoutes.post('/:id/stop', requireThreadOwner, proxyToRunner);
+// One that still waits for a sandbox has no runner: it leaves the line here.
+threadRoutes.post('/:id/stop', requireThreadOwner, async (c) =>
+  (await cancelWaitingSandbox(c.req.param('id'), c.env?.browserEvents))
+    ? c.json({ ok: true })
+    : proxyToRunner(c),
+);
 
 // POST /api/threads/:id/approve-tool — approve a tool call. Owner-only:
 // authorizes command execution on the owner's machine. Never steer.

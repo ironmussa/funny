@@ -7,6 +7,9 @@
  * A steer sharee is told who can. Everything else reaches the runner as usual;
  * a sandbox that turns out to be gone only then (its wake or its runner failed)
  * is recovered with the same message.
+ *
+ * A sandbox that sleeps while its connection has no machine free keeps the
+ * owner's message and gets it when it wakes (factory-sandbox-capacity).
  */
 
 import type { Context, Next } from 'hono';
@@ -17,7 +20,7 @@ import type {
   createSandboxThreadLauncher,
 } from '../services/thread-sandboxes/sandbox-thread.js';
 
-type Launcher = Pick<ReturnType<typeof createSandboxThreadLauncher>, 'recover'>;
+type Launcher = Pick<ReturnType<typeof createSandboxThreadLauncher>, 'recover' | 'leaveMessage'>;
 
 export interface SandboxRecoveryDeps {
   isLost(threadId: string): Promise<boolean>;
@@ -42,6 +45,20 @@ export function createSandboxRecovery(deps: SandboxRecoveryDeps) {
     return c.json({ error: message, code, friendlyMessage: message }, status);
   }
 
+  /** The message could not be sent: keep it with a sandbox that waits, or replace a lost one. */
+  async function afterUnreachable(c: Context<ServerEnv>, threadId: string, ownerId: string) {
+    if (!c.get('sandboxWaits')) {
+      return (await deps.isLost(threadId)) ? recover(c, threadId, ownerId) : null;
+    }
+    // A sharee's message is not kept: it would run later, unseen, on the owner's account.
+    if (c.get('userId') !== ownerId) return null;
+    const body: SandboxRetryPayload = await c.req.json().catch(() => ({ content: '' }));
+    const left = await deps.launcherFor(c.env ?? {}).leaveMessage(ownerId, threadId, body);
+    if (left.isOk()) return c.json({ ok: true, waiting: true }, 202);
+    const { message, code, status } = left.error;
+    return c.json({ error: message, code, friendlyMessage: message }, status);
+  }
+
   return async function recoverLostSandbox(c: Context<ServerEnv>, next: Next) {
     const thread = c.get('thread');
     if (thread?.runtime !== 'sandbox') return next();
@@ -49,8 +66,9 @@ export function createSandboxRecovery(deps: SandboxRecoveryDeps) {
     const lost = await deps.isLost(thread.id);
     if (!lost) {
       await next();
-      if (c.res.status !== RUNNER_UNREACHABLE || !(await deps.isLost(thread.id))) return;
-      const recovered = await recover(c, thread.id, thread.userId);
+      if (c.res.status !== RUNNER_UNREACHABLE) return;
+      const recovered = await afterUnreachable(c, thread.id, thread.userId);
+      if (!recovered) return;
       // Hono merges a second response into the first unless it is cleared.
       c.res = undefined;
       c.res = recovered;

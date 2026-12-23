@@ -37,6 +37,8 @@ export type ServerEnv = {
      * instead of re-fetching. Typed loosely as the shared `Thread` shape.
      */
     thread: import('@funny/shared').Thread;
+    /** Set by the proxy when the thread's sandbox has to wait for a machine. */
+    sandboxWaits?: boolean;
     /**
      * Set by the auth middleware when `POST /api/runners/register` carries a
      * valid `X-Runner-Provision-Token` (thread-sandboxes): the runner becomes the

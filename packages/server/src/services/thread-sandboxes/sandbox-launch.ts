@@ -17,6 +17,7 @@ import { err, ok, type Result } from 'neverthrow';
 
 import { db } from '../../db/index.js';
 import { threadSandboxes, threads } from '../../db/schema.js';
+import { audit } from '../../lib/audit.js';
 import { deriveServerKey } from '../../lib/auth.js';
 import { log } from '../../lib/logger.js';
 import { metric } from '../../lib/telemetry.js';
@@ -28,6 +29,12 @@ import type { InfraConnectionService } from './infra-connections.js';
 import { withProvisionTracking } from './provision-registry.js';
 import { resolvePublicServerUrl } from './public-server-url.js';
 import { chooseRunnerLink, type RunnerLink } from './runner-link.js';
+import { sandboxGate } from './sandbox-gate-instance.js';
+import {
+  sandboxQueueStore,
+  type SandboxQueueEntry,
+  type SandboxQueuePayload,
+} from './sandbox-queue.js';
 import { createSandboxRunnerCalls } from './sandbox-runner-calls.js';
 import { createThreadSandboxService, type ProvisionError } from './thread-sandbox-service.js';
 import { sqlThreadSandboxStore, type ThreadSandboxRow } from './thread-sandbox-store.js';
@@ -84,7 +91,14 @@ export interface SandboxLaunchRefusal {
 
 export interface PreparedSandboxLaunch {
   repoUrl: string;
-  provision(): Promise<Result<ThreadSandboxRow, ProvisionError>>;
+  /**
+   * Put the sandbox in line for a machine, with the messages its agent gets
+   * then. `fromPerson`: a person waits for it, so it goes first.
+   */
+  enqueue(
+    messages: Omit<SandboxQueuePayload, 'launch'>,
+    options?: { fromPerson?: boolean },
+  ): Promise<Result<void, ProvisionError>>;
 }
 
 /** The repository the user's last sandbox of this project cloned. */
@@ -135,19 +149,89 @@ export async function sandboxRunnerBuildUnavailable(): Promise<string | null> {
   return build.isErr() ? build.error.message : null;
 }
 
-export async function prepareSandboxLaunch(
+/** The provisioning service for this request, on this server's build and address. */
+async function serviceFor(
   req: SandboxLaunchRequest,
   ports: SandboxLaunchPorts,
-): Promise<Result<PreparedSandboxLaunch, SandboxLaunchRefusal>> {
+): Promise<Result<ReturnType<typeof createThreadSandboxService>, SandboxLaunchRefusal>> {
   const build = await resolveServerRunnerBuild();
   if (build.isErr()) return err({ code: build.error.kind, message: build.error.message });
   const runnerLink = await resolveRunnerLink(req, ports);
   if (runnerLink.isErr()) return err(runnerLink.error);
+  const calls = createSandboxRunnerCalls({ requests: ports.requests, presence: ports.presence });
+  return ok(
+    createThreadSandboxService({
+      connections: ports.connections,
+      templates: templatesOf(build.value),
+      build: build.value,
+      runnerLink: runnerLink.value,
+      issueToken: issueThreadProvisionToken,
+      sandboxRunnerIdForThread,
+      requestCheckout: calls.checkout,
+      presence: ports.presence,
+      revokeRunners: revokeThreadSandboxRunners,
+      store: sqlThreadSandboxStore,
+    }),
+  );
+}
+
+/** What the service provisions for a request. */
+const provisionInput = (req: SandboxLaunchRequest) => ({
+  userId: req.userId,
+  threadId: req.threadId,
+  connectionId: req.connectionId,
+  sizeId: req.sizeId,
+  variant: req.variant,
+  checkout: req.repoUrl
+    ? {
+        path: req.projectPath,
+        repoUrl: req.repoUrl,
+        branch: req.branch,
+        restoreBackup: req.restoreBackup,
+      }
+    : undefined,
+});
+
+/** Prepare the machine of a sandbox the queue gave a place to, on any server. */
+export async function startQueuedSandbox(
+  { threadId, payload }: SandboxQueueEntry,
+  ports: SandboxLaunchPorts,
+): Promise<Result<ThreadSandboxRow, ProvisionError>> {
+  const fail = async (message: string): Promise<Result<ThreadSandboxRow, ProvisionError>> => {
+    await sqlThreadSandboxStore.transition(threadId, 'FAIL', { error: message });
+    return err({ kind: 'connection', message });
+  };
+  const { launch } = payload;
+  if (!launch) return fail('The sandbox request was lost.');
+  const service = await serviceFor(launch, ports);
+  if (service.isErr()) return fail(service.error.message);
+  // Tracked so deleting the thread cancels the preparation (provision-registry).
+  const started = await withProvisionTracking(threadId, async (signal) =>
+    service.value.start({ ...provisionInput(launch), signal }),
+  );
+  if (started.isOk()) {
+    const { runnerId, provider } = started.value;
+    audit({
+      action: 'infra.sandbox_provisioned',
+      actorId: launch.userId,
+      detail: `Sandbox provisioned for thread ${threadId}`,
+      meta: { threadId, runnerId, provider },
+    });
+  }
+  return started;
+}
+
+export async function prepareSandboxLaunch(
+  req: SandboxLaunchRequest,
+  ports: SandboxLaunchPorts,
+): Promise<Result<PreparedSandboxLaunch, SandboxLaunchRefusal>> {
+  const service = await serviceFor(req, ports);
+  if (service.isErr()) return err(service.error);
   const existing = await sqlThreadSandboxStore.get(req.threadId);
   if (
     existing.isOk() &&
     existing.value &&
-    // SAFETY: thread_sandboxes.state is written only by the store's put ('provisioning') and transition (a machine rule's target).
+    // SAFETY: thread_sandboxes.state is written only by the store's put ('queued') and transition (a machine rule's target).
     ACTIVE_SANDBOX_STATES.has(existing.value.state as SandboxState)
   ) {
     return err({
@@ -171,38 +255,27 @@ export async function prepareSandboxLaunch(
     });
   }
 
-  const service = createThreadSandboxService({
-    connections: ports.connections,
-    templates: templatesOf(build.value),
-    build: build.value,
-    runnerLink: runnerLink.value,
-    issueToken: issueThreadProvisionToken,
-    sandboxRunnerIdForThread,
-    requestCheckout: calls.checkout,
-    presence: ports.presence,
-    revokeRunners: revokeThreadSandboxRunners,
-    store: sqlThreadSandboxStore,
-  });
-  const checkout = {
-    path: req.projectPath,
-    repoUrl,
-    branch: req.branch,
-    restoreBackup: req.restoreBackup,
-  };
+  const launch: SandboxLaunchRequest = { ...req, repoUrl };
   return ok({
     repoUrl,
-    // Tracked so deleting the thread cancels the preparation (provision-registry).
-    provision: () =>
-      withProvisionTracking(req.threadId, async (signal) =>
-        service.provision({
-          userId: req.userId,
-          threadId: req.threadId,
-          connectionId: req.connectionId,
-          sizeId: req.sizeId,
-          variant: req.variant,
-          checkout,
-          signal,
-        }),
-      ),
+    enqueue: async (messages, options) => {
+      const { threadId, userId, connectionId } = req;
+      const recorded = await service.value.enqueue(provisionInput(launch));
+      if (recorded.isErr()) return err(recorded.error);
+      const queued = await sandboxQueueStore.enqueue({
+        threadId,
+        userId,
+        connectionId,
+        kind: 'create',
+        payload: { ...messages, launch },
+        fromPerson: options?.fromPerson,
+      });
+      if (queued.isErr()) {
+        await sqlThreadSandboxStore.transition(threadId, 'FAIL', { error: queued.error });
+        return err({ kind: 'storage', message: queued.error });
+      }
+      sandboxGate()?.poke(connectionId);
+      return ok(undefined);
+    },
   });
 }

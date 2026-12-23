@@ -1786,7 +1786,7 @@ export const threadSandboxes = pgTable('thread_sandboxes', {
   llmTokenHash: text('llm_token_hash'),
   /** How the runner reaches the server: `direct` (null) or `reverse` (the server dials in). */
   runnerLink: text('runner_link'),
-  /** provisioning | installing | connecting | bootstrapping | running | stopping | stopped | failed | lost */
+  /** queued | provisioning | installing | connecting | bootstrapping | running | stopping | stopped | failed | lost */
   state: text('state').notNull(),
   error: text('error'),
   /** Bumped on every re-provision; part of the provider idempotency key. */
@@ -1811,8 +1811,50 @@ export const infraConnections = pgTable('infra_connections', {
   credentialEnc: text('credential_enc').notNull(),
   /** Account label reported by the provider at validation time. */
   accountLabel: text('account_label'),
+  /** Machines its owner lets it run at once; null: as many as the provider accepts. */
+  maxMachines: integer('max_machines'),
   createdAt: text('created_at').notNull(),
   lastValidatedAt: text('last_validated_at'),
+});
+
+/**
+ * Threads that wait for a machine of a connection (openspec
+ * factory-sandbox-capacity): a new sandbox, or a stopped one to wake. Written
+ * only by `services/thread-sandboxes/sandbox-queue.ts`. The row goes when the
+ * thread's message was handed over, or its start failed.
+ */
+// Dialect mirror: schema.pg.ts and schema.sqlite.ts must declare the same columns.
+// fallow-ignore-next-line code-duplication
+export const sandboxQueue = pgTable('sandbox_queue', {
+  threadId: text('thread_id').primaryKey(),
+  connectionId: text('connection_id').notNull(),
+  userId: text('user_id').notNull(),
+  /** create | wake */
+  kind: text('kind').notNull(),
+  /** Lower goes first (`SANDBOX_RANKS`). */
+  rank: integer('rank').notNull(),
+  /** JSON: what to provision, and the messages to hand to the agent then. */
+  payload: text('payload').notNull(),
+  queuedAt: text('queued_at').notNull(),
+});
+
+/**
+ * How fast a connection starts machines, and what holds it (openspec
+ * factory-sandbox-capacity). Same writer as `sandbox_queue`.
+ */
+// Dialect mirror: schema.pg.ts and schema.sqlite.ts must declare the same columns.
+// fallow-ignore-next-line code-duplication
+export const sandboxCapacity = pgTable('sandbox_capacity', {
+  connectionId: text('connection_id').primaryKey(),
+  /** Creates and wakes per minute: rises slowly, falls when the provider refuses. */
+  startsPerMinute: integer('starts_per_minute').notNull(),
+  paceChangedAt: text('pace_changed_at').notNull(),
+  nextStartAt: text('next_start_at').notNull(),
+  /** The provider refused: nothing starts before this time. */
+  blockedUntil: text('blocked_until'),
+  /** full (no machine free) | pace (too many starts) */
+  blockedBy: text('blocked_by'),
+  blockedReason: text('blocked_reason'),
 });
 
 /**

@@ -55,6 +55,14 @@ const ENTRIES = [
     title: 'Active sandboxes',
     keywords: ['running', 'asleep', 'machines', 'sandboxes activos'],
   },
+  {
+    id: 'sandboxes.max-machines',
+    scope: 'preferences',
+    page: 'sandboxes',
+    kind: 'row',
+    title: 'Max machines',
+    keywords: ['limit', 'plan', 'concurrency', 'capacity', 'máximo de máquinas'],
+  },
   // ── Preferences › General ─────────────────────────────────────────────
   {
     id: 'general.default-editor',

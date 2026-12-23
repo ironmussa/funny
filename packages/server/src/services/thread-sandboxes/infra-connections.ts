@@ -29,6 +29,8 @@ export interface InfraConnectionView {
   provider: string;
   label: string;
   accountLabel: string | null;
+  /** Machines its owner lets it run at once; null: as many as the provider accepts. */
+  maxMachines: number | null;
   createdAt: string;
   lastValidatedAt: string | null;
 }
@@ -57,6 +59,7 @@ const toView = (row: Row): InfraConnectionView => ({
   provider: row.provider,
   label: row.label,
   accountLabel: row.accountLabel ?? null,
+  maxMachines: row.maxMachines ?? null,
   createdAt: row.createdAt,
   lastValidatedAt: row.lastValidatedAt ?? null,
 });
@@ -121,6 +124,7 @@ export function createInfraConnectionService(registry: SandboxProviderRegistry) 
           configJson: JSON.stringify(input.config ?? {}),
           credentialEnc: encrypt(input.credential),
           accountLabel,
+          maxMachines: null,
           createdAt: now,
           lastValidatedAt: now,
         };
@@ -161,20 +165,20 @@ export function createInfraConnectionService(registry: SandboxProviderRegistry) 
       );
     },
 
-    /** Rename a connection; the credential and provider stay as they are. */
-    rename(
+    /** Rename a connection or set its maximum; the credential and provider stay as they are. */
+    update(
       userId: string,
       id: string,
-      label: string,
+      changes: { label?: string; maxMachines?: number | null },
     ): ResultAsync<InfraConnectionView, InfraConnectionError> {
       return ownedRow(userId, id).andThen((row) =>
         ResultAsync.fromPromise(
           db
             .update(infraConnections)
-            .set({ label })
+            .set(changes)
             .where(and(eq(infraConnections.id, id), eq(infraConnections.userId, userId))),
           storage,
-        ).map(() => toView({ ...row, label })),
+        ).map(() => toView({ ...row, ...changes })),
       );
     },
 

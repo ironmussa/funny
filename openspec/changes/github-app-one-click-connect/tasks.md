@@ -41,4 +41,4 @@
 
 - [ ] 7.1 Self-hosted: on a `dev:instance` with a new user and no PAT, connect from a project, then start a sandbox thread that pushes a branch and opens a pull request. Verify: it works, and the recorded clicks are one in funny and two on GitHub (plus any GitHub password prompt, written down).
 - [ ] 7.2 Hosted: with a public App set through variables, connect a second GitHub account that does not own the App. Verify: it reaches its own repository and is refused on one it cannot see.
-- [ ] 7.3 Run `bun run lint`, `bun run typecheck` and the server, api and client suites. Verify: all pass.
+- [x] 7.3 Run `bun run lint`, `bun run typecheck` and the server, api and client suites. Verify: all pass.

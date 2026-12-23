@@ -87,6 +87,7 @@ describe('contract helpers', () => {
     expect(isRetryableSandboxError({ kind: 'unavailable', message: '' })).toBe(true);
     expect(isRetryableSandboxError({ kind: 'rate-limited', message: '' })).toBe(true);
     expect(isRetryableSandboxError({ kind: 'quota', message: '' })).toBe(false);
+    expect(isRetryableSandboxError({ kind: 'full', message: '' })).toBe(false);
     expect(isRetryableSandboxError({ kind: 'expired', message: '' })).toBe(false);
   });
 });

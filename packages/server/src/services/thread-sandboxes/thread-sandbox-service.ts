@@ -8,7 +8,11 @@
  * neutral: it only uses the contract, a provider connection and the template
  * manager.
  *
- *   provisioning → (installing) → connecting → (bootstrapping) → running
+ *   queued → provisioning → (installing) → connecting → (bootstrapping) → running
+ *
+ * `enqueue` checks the request and leaves the sandbox `queued`; `start` prepares
+ * the machine once the queue gave it a place (`sandbox-queue.ts`). A provider
+ * that has no room after all puts it back in line.
  *
  * States move only through events of the shared sandbox machine
  * (`@funny/shared/sandbox-machine`), applied atomically by the store.
@@ -80,6 +84,15 @@ export type ProvisionError =
   | { kind: 'token'; message: string }
   | { kind: 'checkout'; message: string }
   | { kind: 'sandbox'; message: string; cause: SandboxError['kind'] }
+  /** The provider would not start a machine now: it is full, or asked to slow down. */
+  | {
+      kind: 'refused';
+      message: string;
+      cause: 'full' | 'rate-limited';
+      retryAfterMs?: number;
+    }
+  /** The sandbox has to wait for a place in its connection. */
+  | { kind: 'waiting'; message: string }
   | { kind: 'storage'; message: string };
 
 export interface ThreadSandboxDeps extends ThreadSandboxControlDeps {
@@ -196,14 +209,79 @@ const machineFor = (
       });
 };
 
-export function createThreadSandboxService(deps: ThreadSandboxDeps) {
-  const control = createThreadSandboxControl(deps);
-  const ops = sandboxOps(deps);
-  const pollMs = deps.pollMs ?? DEFAULT_POLL_MS;
-
+/** How a request for a sandbox is checked and recorded. */
+function createEnqueue(
+  deps: ThreadSandboxDeps,
+  ops: ReturnType<typeof sandboxOps>,
+  control: ReturnType<typeof createThreadSandboxControl>,
+) {
   /** Best effort: if it fails, the provider lifetime cap still bounds the old machine. */
   const releaseMachine = (row: ThreadSandboxRow) =>
     Effect.ignore(fromResult(() => control.release(row.threadId)));
+
+  /** Refuse a thread with an active sandbox; otherwise yield the next row generation. */
+  const nextGeneration = (threadId: string) =>
+    Effect.gen(function* () {
+      const existing = yield* ops.get(threadId);
+      // SAFETY: thread_sandboxes.state is written only by the store's put ('queued') and transition (a machine rule's target).
+      if (existing && ACTIVE_SANDBOX_STATES.has(existing.state as ThreadSandboxState)) {
+        return yield* Effect.fail<ProvisionError>({
+          kind: 'already-provisioned',
+          message: `thread already has a ${existing.state} sandbox`,
+        });
+      }
+      // Every sandbox enrolls its own runner: end the earlier ones' access, also
+      // when their machine is already gone, or nothing would track them.
+      yield* revokeRunners(deps, threadId);
+      // The new row replaces the old one: release a machine it still holds first
+      // (a failed setup whose cleanup did not finish), or nothing would track it.
+      if (existing?.sandboxId && existing.state !== 'lost') {
+        yield* releaseMachine(existing);
+      }
+      return (existing?.generation ?? -1) + 1;
+    });
+
+  /** Check the request and record the sandbox as waiting for a place. */
+  return (input: ProvisionInput) =>
+    Effect.gen(function* () {
+      const generation = yield* nextGeneration(input.threadId);
+      const { provider } = yield* fromResult(() =>
+        providerForConnection(deps.connections, input.userId, input.connectionId),
+      );
+      const { size, variant } = yield* machineFor(provider, input);
+
+      const now = new Date().toISOString();
+      const row: ThreadSandboxRow = {
+        threadId: input.threadId,
+        userId: input.userId,
+        connectionId: input.connectionId,
+        provider: provider.id,
+        sandboxId: null,
+        runnerId: null,
+        sizeId: size.id,
+        variant,
+        repoUrl: input.checkout?.repoUrl ?? null,
+        // Made when the machine is, so no grant exists for one that only waits.
+        llmTokenHash: null,
+        runnerLink: deps.runnerLink.kind,
+        state: 'queued',
+        error: null,
+        generation,
+        createdAt: now,
+        updatedAt: now,
+      };
+      yield* fromResult(() =>
+        deps.store.put(row).mapErr((message): ProvisionError => ({ kind: 'storage', message })),
+      );
+      return row;
+    });
+}
+
+export function createThreadSandboxService(deps: ThreadSandboxDeps) {
+  const control = createThreadSandboxControl(deps);
+  const ops = sandboxOps(deps);
+  const enqueue = createEnqueue(deps, ops, control);
+  const pollMs = deps.pollMs ?? DEFAULT_POLL_MS;
 
   const waitRunning = (provider: SandboxProvider, handle: SandboxHandle) =>
     waitSandboxRunning(deps, pollMs, provider, handle);
@@ -266,7 +344,7 @@ export function createThreadSandboxService(deps: ThreadSandboxDeps) {
   ) =>
     Effect.acquireRelease(
       // Safe to retry: the idempotency key returns the machine an earlier attempt made.
-      ops.call(() =>
+      ops.startCall(() =>
         provider.create({
           ownerKey: input.threadId,
           sizeId: row.sizeId,
@@ -352,63 +430,53 @@ export function createThreadSandboxService(deps: ThreadSandboxDeps) {
       ),
     );
 
-  /** Refuse a thread with an active sandbox; otherwise yield the next row generation. */
-  const nextGeneration = (threadId: string) =>
-    Effect.gen(function* () {
-      const existing = yield* ops.get(threadId);
-      // SAFETY: thread_sandboxes.state is written only by the store's put ('provisioning') and transition (a machine rule's target).
-      if (existing && ACTIVE_SANDBOX_STATES.has(existing.state as ThreadSandboxState)) {
-        return yield* Effect.fail<ProvisionError>({
-          kind: 'already-provisioned',
-          message: `thread already has a ${existing.state} sandbox`,
-        });
-      }
-      // Every sandbox enrolls its own runner: end the earlier ones' access, also
-      // when their machine is already gone, or nothing would track them.
-      yield* revokeRunners(deps, threadId);
-      // The new row replaces the old one: release a machine it still holds first
-      // (a failed setup whose cleanup did not finish), or nothing would track it.
-      if (existing?.sandboxId && existing.state !== 'lost') {
-        yield* releaseMachine(existing);
-      }
-      return (existing?.generation ?? -1) + 1;
-    });
+  /** The sandbox the queue gave a place to. */
+  const placedRow = (threadId: string) =>
+    Effect.flatMap(ops.get(threadId), (row) =>
+      row?.state === 'provisioning'
+        ? Effect.succeed(row)
+        : Effect.fail<ProvisionError>({
+            kind: 'conflict',
+            message: `sandbox is ${row?.state ?? 'gone'}, not provisioning`,
+          }),
+    );
 
-  const provision = (input: ProvisionInput, step: (label: string) => void) =>
+  /**
+   * How a start that did not finish leaves the row: in line again when the
+   * provider had no room (as a new generation: a provider answers a repeated
+   * idempotency key with the same refusal), failed otherwise.
+   */
+  const settleStart = (row: ThreadSandboxRow, error: ProvisionError) => {
+    if (error.kind === 'refused') {
+      return ops.settle(row.threadId, 'REQUEUE', {
+        generation: row.generation + 1,
+        llmTokenHash: null,
+        error: null,
+      });
+    }
+    log.warn('Thread sandbox provisioning failed', {
+      namespace: 'thread-sandboxes',
+      threadId: row.threadId,
+      provider: row.provider,
+      kind: error.kind,
+      error: error.message,
+    });
+    return ops.settle(row.threadId, 'FAIL', { error: error.message });
+  };
+
+  /** Prepare the machine of a sandbox that has a place (`provisioning`). */
+  const start = (input: ProvisionInput, step: (label: string) => void) =>
     Effect.gen(function* () {
       const startedAt = Date.now();
-      const generation = yield* nextGeneration(input.threadId);
-      const { provider } = yield* fromResult(() =>
-        providerForConnection(deps.connections, input.userId, input.connectionId),
-      );
-      const { size, variant } = yield* machineFor(provider, input);
-
-      const now = new Date().toISOString();
-      const llm = mintLlmProxyToken();
-      const row: ThreadSandboxRow = {
-        threadId: input.threadId,
-        userId: input.userId,
-        connectionId: input.connectionId,
-        provider: provider.id,
-        sandboxId: null,
-        runnerId: null,
-        sizeId: size.id,
-        variant,
-        repoUrl: input.checkout?.repoUrl ?? null,
-        llmTokenHash: llm.hash,
-        runnerLink: deps.runnerLink.kind,
-        state: 'provisioning',
-        error: null,
-        generation,
-        createdAt: now,
-        updatedAt: now,
-      };
-      yield* fromResult(() =>
-        deps.store.put(row).mapErr((message): ProvisionError => ({ kind: 'storage', message })),
-      );
-
+      const placed = yield* placedRow(input.threadId);
       return yield* Effect.onExit(
         Effect.gen(function* () {
+          const provider = yield* ops.providerFor(placed);
+          const variant = sandboxVariantOf(placed.variant);
+          const llm = mintLlmProxyToken();
+          const access = { llmTokenHash: llm.hash, runnerLink: deps.runnerLink.kind };
+          yield* ops.update(input.threadId, access);
+          const row = { ...placed, ...access };
           const [template, { token }] = yield* Effect.all(
             [
               fromResult(() =>
@@ -427,7 +495,7 @@ export function createThreadSandboxService(deps: ThreadSandboxDeps) {
           yield* bringUp(input, row, provider, template, token, llm.token, step);
           // No template yet: this thread installed on the fly, the next one starts from it.
           // Only now, so the build's machine never takes the thread's place in the plan's limit.
-          if (!template) void deps.templates.ensure(input.connectionId, provider, variant);
+          if (!template) void deps.templates.ensure(placed.connectionId, provider, variant);
           metric('thread_sandboxes.provision_ms', Date.now() - startedAt, {
             type: 'gauge',
             unit: 'ms',
@@ -435,29 +503,45 @@ export function createThreadSandboxService(deps: ThreadSandboxDeps) {
           });
           return (yield* ops.get(input.threadId)) ?? row;
         }),
-        (exit) => {
-          if (Exit.isSuccess(exit)) return Effect.void;
-          const error = exitFailure(exit);
-          log.warn('Thread sandbox provisioning failed', {
-            namespace: 'thread-sandboxes',
-            threadId: input.threadId,
-            provider: provider.id,
-            kind: error.kind,
-            error: error.message,
-          });
-          return ops.settle(input.threadId, 'FAIL', { error: error.message });
-        },
+        (exit) => (Exit.isSuccess(exit) ? Effect.void : settleStart(placed, exitFailure(exit))),
       );
     });
 
   const activities = deps.activities ?? serverActivities;
 
+  /** A start and its outcome: the ready sandbox, or a refusal, which is no failure to record. */
+  type StartOutcome = { row: ThreadSandboxRow } | { refused: ProvisionError };
+
+  const startOutcome = (
+    input: ProvisionInput,
+    step: (label: string) => void,
+  ): ResultAsync<StartOutcome, ProvisionError> =>
+    runToResult<ThreadSandboxRow, ProvisionError>(start(input, step), {
+      signal: input.signal,
+      onInterrupt: () => ({ kind: 'cancelled', message: 'sandbox preparation cancelled' }),
+    })
+      .map((row): StartOutcome => ({ row }))
+      .orElse((error) => {
+        if (error.kind !== 'refused') return errAsync<StartOutcome, ProvisionError>(error);
+        step('Waiting for a free machine');
+        return okAsync<StartOutcome, ProvisionError>({ refused: error });
+      });
+
   return {
+    /** Check a request for a sandbox and record it as `queued`; `start` prepares it. */
+    enqueue(input: ProvisionInput): ResultAsync<ThreadSandboxRow, ProvisionError> {
+      return runToResult(enqueue(input), {
+        onInterrupt: () => ({ kind: 'cancelled', message: 'sandbox request cancelled' }),
+      });
+    },
+
     /**
-     * Provisions the thread's sandbox, recorded as a `sandbox.provision`
-     * activity for the thread's owner with a step per phase (track-funny-actions).
+     * Prepares the machine of a sandbox that got a place, recorded as a
+     * `sandbox.provision` activity for the thread's owner with a step per phase
+     * (track-funny-actions). Fails with `refused` when the provider had no room:
+     * the sandbox is `queued` again.
      */
-    provision(input: ProvisionInput): ResultAsync<ThreadSandboxRow, ProvisionError> {
+    start(input: ProvisionInput): ResultAsync<ThreadSandboxRow, ProvisionError> {
       return new ResultAsync(
         activities.trackServerActivity(
           {
@@ -468,18 +552,10 @@ export function createThreadSandboxService(deps: ThreadSandboxDeps) {
             input: { connectionId: input.connectionId },
             origin: 'user',
           },
-          (activity) =>
-            runToResult(
-              provision(input, (label) => activity.step(label)),
-              {
-                signal: input.signal,
-                onInterrupt: () => ({
-                  kind: 'cancelled',
-                  message: 'sandbox preparation cancelled',
-                }),
-              },
-            ),
+          (activity) => startOutcome(input, (label) => activity.step(label)),
         ),
+      ).andThen((outcome) =>
+        'refused' in outcome ? errAsync(outcome.refused) : okAsync(outcome.row),
       );
     },
     ...control,

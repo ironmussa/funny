@@ -20,6 +20,16 @@ describe('sandboxSetupSteps', () => {
     expect(statuses(sandboxSetupSteps({ state: 'bootstrapping', error: null }))[3]).toBe('running');
   });
 
+  test('a sandbox in line says it waits for a machine', () => {
+    for (const state of ['queued', 'stopped'] as const) {
+      const steps = sandboxSetupSteps({ state, error: null });
+      expect(steps[0]).toMatchObject({ status: 'running', label: 'Waiting for a free machine' });
+    }
+    expect(sandboxSetupSteps({ state: 'provisioning', error: null })[0].label).toBe(
+      'Creating sandbox',
+    );
+  });
+
   test('a running sandbox is starting the agent', () => {
     expect(statuses(sandboxSetupSteps({ state: 'running', error: null }))).toEqual([
       'completed',

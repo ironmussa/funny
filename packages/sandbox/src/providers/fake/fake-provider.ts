@@ -36,7 +36,18 @@ interface FakeSandbox {
   expired: boolean;
 }
 
+/** The plan of the fake account; tests may change it while it runs. */
+export interface FakePlan {
+  /** Machines running at once; absent: no limit. */
+  maxRunning?: number;
+  /** Creates and wakes in any 60 seconds; absent: no limit. */
+  startsPerMinute?: number;
+}
+
 export interface FakeProviderOptions {
+  plan?: FakePlan;
+  /** The clock of `startsPerMinute`. */
+  now?: () => number;
   stopPreservesDisk?: boolean;
   maxLifetimeMs?: number | null;
   validCredential?: string;
@@ -77,6 +88,11 @@ const templateKey = (serverVersion: string, variant: SandboxVariant = 'base') =>
 
 export interface FakeSandboxProvider extends SandboxProvider {
   /** Test controls. */
+  readonly plan: FakePlan;
+  /** When each accepted create and wake started, by the injected clock. */
+  readonly starts: readonly number[];
+  /** Refused starts, by kind. */
+  readonly refusals: ReadonlyArray<SandboxError['kind']>;
   readonly sandboxes: ReadonlyMap<string, FakeSandbox>;
   readonly commands: ReadonlyArray<{ sandboxId: string; command: string }>;
   readonly templateBuilds: ReadonlyArray<TemplateBuildRequest>;
@@ -99,6 +115,10 @@ export function createFakeSandboxProvider(
   const byIdempotencyKey = new Map<string, string>();
   const exposedPorts: Array<{ sandboxId: string; port: number }> = [];
   const writtenFiles: Array<{ sandboxId: string; path: string }> = [];
+  const plan: FakePlan = opts.plan ?? {};
+  const now = opts.now ?? Date.now;
+  const starts: number[] = [];
+  const refusals: Array<SandboxError['kind']> = [];
   let pendingFailure: SandboxError | null = null;
   let counter = 0;
 
@@ -114,6 +134,29 @@ export function createFakeSandboxProvider(
     return run();
   };
 
+  /** Refuses a start as a real plan does (nothing is created), or counts it. */
+  const start = (): SandboxError | null => {
+    const refuse = (error: SandboxError) => {
+      refusals.push(error.kind);
+      return error;
+    };
+    const running = [...sandboxes.values()].filter((s) => s.state === 'running').length;
+    if (plan.maxRunning !== undefined && running >= plan.maxRunning) {
+      return refuse({ kind: 'full', message: `the plan runs ${plan.maxRunning} machines at once` });
+    }
+    const minuteAgo = now() - 60_000;
+    const recent = starts.filter((at) => at > minuteAgo);
+    if (plan.startsPerMinute !== undefined && recent.length >= plan.startsPerMinute) {
+      return refuse({
+        kind: 'rate-limited',
+        message: `the plan starts ${plan.startsPerMinute} machines a minute`,
+        retryAfterMs: recent[recent.length - plan.startsPerMinute] - minuteAgo,
+      });
+    }
+    starts.push(now());
+    return null;
+  };
+
   const find = (handle: SandboxHandle): ResultAsync<FakeSandbox, SandboxError> => {
     const sandbox = sandboxes.get(handle.sandboxId);
     if (!sandbox) return errAsync({ kind: 'not-found', message: handle.sandboxId });
@@ -122,6 +165,9 @@ export function createFakeSandboxProvider(
 
   return {
     id: FAKE_PROVIDER_ID,
+    plan,
+    starts,
+    refusals,
     sandboxes,
     commands,
     templateBuilds,
@@ -153,6 +199,8 @@ export function createFakeSandboxProvider(
         }
         const existing = byIdempotencyKey.get(req.idempotencyKey);
         if (existing) return okAsync({ providerId: FAKE_PROVIDER_ID, sandboxId: existing });
+        const refused = start();
+        if (refused) return errAsync(refused);
         const sandboxId = `fake-${++counter}`;
         sandboxes.set(sandboxId, {
           request: req,
@@ -189,6 +237,8 @@ export function createFakeSandboxProvider(
         }
         return find(handle).andThen((s) => {
           if (s.expired) return errAsync({ kind: 'expired' as const, message: 'disk expired' });
+          const refused = s.state === 'running' ? null : start();
+          if (refused) return errAsync(refused);
           s.state = 'running';
           if (resumeOpts?.lifetimeMs !== undefined) s.lifetimeMs = resumeOpts.lifetimeMs;
           return okAsync(undefined);

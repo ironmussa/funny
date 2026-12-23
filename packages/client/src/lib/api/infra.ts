@@ -30,6 +30,8 @@ export interface InfraConnection {
   provider: string;
   label: string;
   accountLabel: string | null;
+  /** Machines it may run at once; null: as many as the provider accepts. */
+  maxMachines: number | null;
   createdAt: string;
   lastValidatedAt: string | null;
 }
@@ -80,10 +82,10 @@ export const infraApi = {
       method: 'POST',
       body: JSON.stringify(data),
     }),
-  renameInfraConnection: (id: string, label: string) =>
+  updateInfraConnection: (id: string, changes: { label?: string; maxMachines?: number | null }) =>
     request<InfraConnection>(`/infra/connections/${id}`, {
       method: 'PATCH',
-      body: JSON.stringify({ label }),
+      body: JSON.stringify(changes),
     }),
   testInfraConnection: (id: string) =>
     request<unknown>(`/infra/connections/${id}/test`, { method: 'POST' }),

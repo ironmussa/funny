@@ -74,8 +74,14 @@ export type SandboxError =
   | { kind: 'not-found'; message: string }
   /** The stopped disk is gone (retention elapsed): recover from the thread branch. */
   | { kind: 'expired'; message: string }
-  /** Account limit (concurrency, plan, daily starts): not retryable. */
+  /** An account that needs its owner (billing, activation, a plan's total): not retryable. */
   | { kind: 'quota'; message: string }
+  /**
+   * The plan runs no more machines at once: nothing was started, and the same
+   * request can work once another machine stops. Not retried by a call: its
+   * caller waits for a place (openspec factory-sandbox-capacity).
+   */
+  | { kind: 'full'; message: string }
   | { kind: 'rate-limited'; message: string; retryAfterMs?: number }
   | { kind: 'unavailable'; message: string; retryAfterMs?: number }
   | { kind: 'template-missing'; message: string }

@@ -7,6 +7,7 @@ import {
 } from '../providers/instabox/instabox-provider.js';
 import { expectOk, runSandboxProviderContract } from '../testing/provider-contract.js';
 import { createInstaboxApiFake, KNOWN_TEMPLATE_SNAPSHOT_ID } from './instabox-api-fake.js';
+import { createProviderDoubles } from './test-helpers.js';
 
 const BASE = { baseUrl: 'https://instabox.test' };
 
@@ -24,10 +25,26 @@ const providerWith = (key: string, config: Record<string, unknown> = {}) => {
   );
 };
 
+/** How InstaBox refuses a machine (https://docs.instabox.app, errors). */
+const REFUSALS = {
+  full: [429, { code: 'concurrency_limit', retryable: false }],
+  quota: [402, { code: 'credit_exhausted', retryable: false }],
+  'rate-limited': [429, { code: 'rate_limited', retryable: true, retryAfterSeconds: 7 }],
+} as const;
+
+const doubles = createProviderDoubles<ReturnType<typeof createInstaboxApiFake>>();
+
 runSandboxProviderContract('instabox (emulated API)', {
-  provider: () => providerWith('ibk_test_key'),
+  provider: () => {
+    const provider = providerWith('ibk_test_key');
+    return doubles.track(provider, provider.api);
+  },
   providerWithBadCredential: () => providerWith('ibk_wrong'),
   knownVersion: '0.0.0-test',
+  refuseNext: (provider, reason) => {
+    const [status, error] = REFUSALS[reason];
+    doubles.of(provider).respondOnce(status, { error: { ...error, message: error.code } });
+  },
 });
 
 describe('instabox adapter specifics', () => {
@@ -118,6 +135,7 @@ describe('instabox adapter specifics', () => {
       ],
       [429, failure('rate_limited', { retryable: true, retryAfterSeconds: 7 }), 'rate-limited'],
       [429, failure('concurrency_limit', { retryable: true }), 'rate-limited'],
+      [429, failure('concurrency_limit'), 'full'],
       [429, failure('quota_exceeded'), 'quota'],
       [503, failure('no_capacity', { retryable: true, retryAfterSeconds: 60 }), 'unavailable'],
       [409, failure('idempotency_conflict'), 'provider'],

@@ -26,7 +26,8 @@ export interface FollowUpError {
 
 /**
  * POST `body` as a follow-up to `threadId`, signed as `userId`. A sandbox that
- * is asleep is woken once with `waker` and the follow-up sent again.
+ * is asleep is woken once with `waker` and the follow-up sent again; one that
+ * has to wait for a machine keeps the follow-up until it is up.
  */
 export async function postThreadFollowUp<Body extends { content: string }>(
   ports: RunnerPorts,
@@ -56,7 +57,14 @@ export async function postThreadFollowUp<Body extends { content: string }>(
     return sent.mapErr(({ message, answered }) => ({ message, answered }));
   }
   if (!waker) return err({ message: sent.error.message, answered: false });
-  const woken = await waker.wake(threadId, userId);
+  const woken = await waker.wake(threadId, userId, { fromPerson: false });
+  if (woken.isErr() && woken.error.kind === 'waiting') {
+    // No machine is free: the message waits with the sandbox (factory-sandbox-capacity).
+    return (await waker.leaveMessage(threadId, userId, withToolOverride(body))).mapErr((e) => ({
+      message: `the message could not wait for the sandbox: ${e.message}`,
+      answered: false,
+    }));
+  }
   if (woken.isErr()) {
     return err({
       message: `the sandbox could not be woken: ${woken.error.message}`,

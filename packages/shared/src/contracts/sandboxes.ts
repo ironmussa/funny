@@ -5,6 +5,9 @@
 
 import type { SandboxState } from '../sandbox-machine.js';
 
+/** The most machines a connection's owner may let it run at once. */
+export const MAX_CONNECTION_MACHINES = 1000;
+
 /** States of a sandbox whose machine is gone or never worked: it is not listed. */
 export type ListedSandboxState = Exclude<SandboxState, 'failed' | 'lost'>;
 

@@ -21,6 +21,7 @@ const STATE_BADGES: Record<
   ThreadSandboxSummary['state'],
   { label: string; tone: LabelBadgeTone; on: boolean }
 > = {
+  queued: { label: 'Waiting', tone: 'neutral', on: false },
   provisioning: { label: 'Starting', tone: 'info', on: true },
   installing: { label: 'Starting', tone: 'info', on: true },
   connecting: { label: 'Starting', tone: 'info', on: true },

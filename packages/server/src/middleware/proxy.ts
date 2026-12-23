@@ -350,6 +350,8 @@ async function retryAfterSandboxWake(
   ) {
     const woken = await waker.wake(sandboxThreadId, ctx.delegation?.ownerId ?? userId);
     if (woken.isOk()) return sendViaCertifiedRunner(ctx);
+    // A message is left with the sandbox instead (sandbox-recovery.ts).
+    if (woken.error.kind === 'waiting') ctx.c.set('sandboxWaits', true);
   }
   return sent;
 }
@@ -412,7 +414,13 @@ async function proxyToRunnerImpl(c: Context<ServerEnv>, deps: ProxyTransport): P
   const sent = await retryAfterSandboxWake(ctx, deps, userId!, await sendViaCertifiedRunner(ctx));
   if (sent.isErr()) {
     log.warn('No reachable runner for proxy request', { namespace: 'proxy', userId, path });
-    return c.json(describeResolutionFailure(sent.error.reason), 502);
+    const failure = c.get('sandboxWaits')
+      ? {
+          error: "This thread's sandbox is waiting for a free machine.",
+          code: 'sandbox-waiting',
+        }
+      : describeResolutionFailure(sent.error.reason);
+    return c.json(failure, 502);
   }
   return sent.value;
 }

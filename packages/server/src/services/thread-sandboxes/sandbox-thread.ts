@@ -34,12 +34,16 @@ import { log } from '../../lib/logger.js';
 import { metric } from '../../lib/telemetry.js';
 import type { CreationPayload, RunnerJson } from '../../modules/threads/index.js';
 import { sandboxMachineRequestSchema } from './launch-request-schema.js';
+import { SANDBOX_RANKS } from './sandbox-capacity.js';
 import { sandboxErrorEventData, type SandboxErrorEventData } from './sandbox-events.js';
+import type { SandboxStarter } from './sandbox-gate.js';
 import type {
   PreparedSandboxLaunch,
   SandboxLaunchRefusal,
   SandboxLaunchRequest,
 } from './sandbox-launch.js';
+import type { SandboxQueueEntry, SandboxQueuePayload } from './sandbox-queue.js';
+import type { ProvisionError } from './thread-sandbox-service.js';
 
 /** Agent providers a sandbox can run (the LLM proxy's adapters). */
 const SANDBOX_AGENT_PROVIDERS = new Set(['claude']);
@@ -217,6 +221,12 @@ export interface SandboxThreadDeps {
     threadId: string;
     body: SandboxMessageBody;
   }): ResultAsync<void, string>;
+  /** Leave messages with a sleeping sandbox until it wakes (`sandbox-gate.ts`). */
+  leaveMessage(
+    threadId: string,
+    ownerId: string,
+    payload: Pick<SandboxQueuePayload, 'message' | 'others'>,
+  ): Promise<Result<void, ProvisionError>>;
   newId(): string;
   now?: () => string;
 }
@@ -226,7 +236,7 @@ type SandboxThreadInput = z.infer<typeof createSandboxThreadSchema>;
 /** A follow-up on a failed sandbox thread, as the route parsed it (re-checked here). */
 export type SandboxRetryPayload = z.input<typeof retrySandboxThreadSchema>;
 
-/** A started sandbox thread: the stored row, and when its agent was started. */
+/** A sandbox thread in line for its machine: the stored row, and when it joined the line. */
 export interface StartedSandboxThread {
   thread: RunnerJson | undefined;
   started: Promise<void>;
@@ -436,44 +446,109 @@ async function recoveryTarget(deps: SandboxThreadDeps, userId: string, threadId:
   return ok({ thread, project, lost });
 }
 
-export function createSandboxThreadLauncher(deps: SandboxThreadDeps) {
-  const now = deps.now ?? (() => new Date().toISOString());
+/** Tell the thread and its owner why its agent did not start. */
+async function reportFailure(
+  deps: Pick<SandboxThreadDeps, 'markFailed'>,
+  threadId: string,
+  failure: SandboxErrorEventData,
+): Promise<void> {
+  log.warn('Sandbox thread could not start', {
+    namespace: 'thread-sandboxes',
+    threadId,
+    phase: failure.phase,
+    kind: failure.kind,
+    error: failure.message,
+  });
+  metric('thread_sandboxes.threads_failed', 1, {
+    unit: '1',
+    attributes: { phase: failure.phase, kind: failure.kind ?? 'unknown' },
+  });
+  await deps.markFailed(threadId, failure);
+}
 
-  async function runInBackground(
-    userId: string,
-    threadId: string,
-    launch: PreparedSandboxLaunch,
-    body: SandboxMessageBody,
-    newSession: boolean,
-  ): Promise<void> {
-    const provisioned = await launch.provision();
-    if (provisioned.isOk()) {
+/** What waits with an entry, in the order the agent gets it. */
+const messagesOf = ({ payload }: SandboxQueueEntry): SandboxMessageBody[] => [
+  ...(payload.message ? [payload.message] : []),
+  ...(payload.others ?? []),
+];
+
+/** What the gate does with a thread whose turn came (`sandbox-gate.ts`). */
+function createSandboxStarter(deps: SandboxThreadDeps): SandboxStarter {
+  /** Put a waiting message in line for a new machine: the one it wanted to wake is gone. */
+  async function replaceLost(entry: SandboxQueueEntry): Promise<Result<void, string>> {
+    const { threadId, userId, payload } = entry;
+    const thread = await deps.findOwnedThread(userId, threadId);
+    const previous = await deps.previousSandbox(threadId);
+    if (!thread || !previous) return err('The sandbox of this thread no longer exists.');
+    const project = projectRefusal(await deps.findAccessibleProject(userId, thread.projectId));
+    if (project.isErr()) return err(project.error.message);
+    const launch = await deps.prepare({
+      userId,
+      threadId,
+      projectId: thread.projectId,
+      projectPath: project.value.path,
+      branch: thread.baseBranch ?? undefined,
+      connectionId: previous.connectionId,
+      sizeId: previous.sizeId ?? undefined,
+      variant: sandboxVariantOf(previous.variant),
+      repoUrl: previous.repoUrl ?? undefined,
+      restoreBackup: true,
+    });
+    if (launch.isErr()) return err(launch.error.message);
+    const { message, others } = payload;
+    const queued = await launch.value.enqueue(
+      { message, others, newSession: true },
+      { fromPerson: entry.rank === SANDBOX_RANKS.person },
+    );
+    return queued.mapErr((error) => error.message);
+  }
+
+  return {
+    markWaiting: (threadId) => deps.markSettingUp(threadId),
+
+    async deliver(entry) {
+      const { threadId, userId } = entry;
+      const bodies = messagesOf(entry);
+      if (bodies.length === 0) return;
       // Like a ready worktree: the agent may only start from `pending`, so the
       // thread leaves `setting_up` before its first message is sent.
-      await deps.markReady(threadId, { newSession });
-    }
-    const started = provisioned.isErr()
-      ? err(sandboxErrorEventData('setup', provisioned.error))
-      : (await deps.sendMessage({ userId, threadId, body })).mapErr((message) =>
-          sandboxErrorEventData('start', `The agent could not be started: ${message}`),
-        );
-    if (started.isOk()) {
+      await deps.markReady(threadId, { newSession: entry.payload.newSession ?? false });
+      for (const body of bodies) {
+        const sent = await deps.sendMessage({ userId, threadId, body });
+        if (sent.isErr()) {
+          return reportFailure(
+            deps,
+            threadId,
+            sandboxErrorEventData('start', `The agent could not be started: ${sent.error}`),
+          );
+        }
+      }
       metric('thread_sandboxes.threads_started', 1, { unit: '1' });
-      return;
-    }
-    log.warn('Sandbox thread could not start', {
-      namespace: 'thread-sandboxes',
-      threadId,
-      phase: started.error.phase,
-      kind: started.error.kind,
-      error: started.error.message,
-    });
-    metric('thread_sandboxes.threads_failed', 1, {
-      unit: '1',
-      attributes: { phase: started.error.phase, kind: started.error.kind ?? 'unknown' },
-    });
-    await deps.markFailed(threadId, started.error);
-  }
+    },
+
+    async fail(entry, phase, error) {
+      const { threadId, userId } = entry;
+      if (messagesOf(entry).length === 0) {
+        // Nobody waits for an answer in the thread (a factory step wanted its machine),
+        // unless the thread itself still says it is being set up.
+        const thread = await deps.findOwnedThread(userId, threadId);
+        if (thread?.status !== 'setting_up') return;
+      }
+      await reportFailure(deps, threadId, sandboxErrorEventData(phase, error));
+    },
+
+    async replace(entry) {
+      if (messagesOf(entry).length === 0) return;
+      const replaced = await replaceLost(entry);
+      if (replaced.isErr()) {
+        await reportFailure(deps, entry.threadId, sandboxErrorEventData('setup', replaced.error));
+      }
+    },
+  };
+}
+
+export function createSandboxThreadLauncher(deps: SandboxThreadDeps) {
+  const now = deps.now ?? (() => new Date().toISOString());
 
   /**
    * The connection, size and variant to provision: the ones the request names, else the
@@ -500,20 +575,25 @@ export function createSandboxThreadLauncher(deps: SandboxThreadDeps) {
     });
   }
 
-  function startInBackground(
-    userId: string,
+  /** Put the thread in line for its machine; its messages go to the agent once it is up. */
+  async function joinLine(
     threadId: string,
     launch: PreparedSandboxLaunch,
-    body: SandboxMessageBody,
-    newSession = false,
+    messages: Omit<SandboxQueuePayload, 'launch'>,
+    options?: { fromPerson: boolean },
   ): Promise<void> {
-    return runInBackground(userId, threadId, launch, body, newSession).catch((error) => {
+    try {
+      const queued = await launch.enqueue(messages, options);
+      if (queued.isErr()) {
+        await reportFailure(deps, threadId, sandboxErrorEventData('setup', queued.error));
+      }
+    } catch (error) {
       log.error('Sandbox thread launch crashed', {
         namespace: 'thread-sandboxes',
         threadId,
         error: error instanceof Error ? error.message : String(error),
       });
-    });
+    }
   }
 
   /**
@@ -549,6 +629,25 @@ export function createSandboxThreadLauncher(deps: SandboxThreadDeps) {
     return ok({ thread, project, machine: machine.value });
   }
 
+  /** Save what the owner wrote in the conversation; yields its id. */
+  const saveOwnerMessage = (
+    userId: string,
+    threadId: string,
+    message: z.infer<typeof retrySandboxThreadSchema>,
+  ) => {
+    const { content, images, model, permissionMode, effort } = message;
+    return deps.saveMessage({
+      userId,
+      threadId,
+      content,
+      timestamp: now(),
+      images: Array.isArray(images) ? images : undefined,
+      model,
+      permissionMode,
+      effort,
+    });
+  };
+
   async function prepareRecovery(
     userId: string,
     threadId: string,
@@ -575,23 +674,18 @@ export function createSandboxThreadLauncher(deps: SandboxThreadDeps) {
     if (launch.isErr()) return err({ status: 409, ...launch.error });
 
     // Saved now, not by the runner: the message must not be lost with a setup that fails.
-    const { content, images, model, permissionMode, effort } = parsed.data;
-    const savedMessageId = await deps.saveMessage({
-      userId,
-      threadId,
-      content,
-      timestamp: now(),
-      images: Array.isArray(images) ? images : undefined,
-      model,
-      permissionMode,
-      effort,
-    });
+    const savedMessageId = await saveOwnerMessage(userId, threadId, parsed.data);
     await deps.markSettingUp(threadId);
     metric('thread_sandboxes.threads_recovered', 1, { unit: '1' });
     const body: SandboxMessageBody = savedMessageId
       ? { ...parsed.data, savedMessageId }
       : { ...parsed.data };
-    const started = startInBackground(userId, threadId, launch.value, body, true);
+    const started = joinLine(
+      threadId,
+      launch.value,
+      { message: body, newSession: true },
+      { fromPerson: true },
+    );
     return ok({ thread: await deps.loadThread(threadId), started });
   }
 
@@ -638,16 +732,35 @@ export function createSandboxThreadLauncher(deps: SandboxThreadDeps) {
     const initialImages = initialPrompt ? await deps.firstMessageImages(threadId) : null;
     await deps.markSettingUp(threadId);
     metric('thread_sandboxes.threads_retried', 1, { unit: '1' });
-    const started = startInBackground(
-      userId,
-      threadId,
-      launch.value,
-      retryMessageBody(parsed.data, initialPrompt, initialImages),
-    );
+    const message = retryMessageBody(parsed.data, initialPrompt, initialImages);
+    const started = joinLine(threadId, launch.value, { message }, { fromPerson: true });
     return ok({ thread: await deps.loadThread(threadId), started });
   }
 
+  /** The owner's message to a sandbox that has to wait: saved now, handed over when it wakes. */
+  async function leaveMessage(
+    userId: string,
+    threadId: string,
+    payload: SandboxRetryPayload,
+  ): Promise<Result<void, SandboxThreadFailure>> {
+    const parsed = retrySandboxThreadSchema.safeParse(payload);
+    if (!parsed.success) return err(invalidMessage(parsed.error));
+    const savedMessageId = await saveOwnerMessage(userId, threadId, parsed.data);
+    // Not saved: the runner saves it then, so it is not joined to another one.
+    const left = await deps.leaveMessage(
+      threadId,
+      userId,
+      savedMessageId
+        ? { message: { ...parsed.data, savedMessageId } }
+        : { others: [{ ...parsed.data }] },
+    );
+    return left.mapErr((error) => refusal(409, error.kind, error.message));
+  }
+
   return {
+    starter: createSandboxStarter(deps),
+    leaveMessage,
+
     /**
      * Provision a new sandbox for a thread whose setup failed and start its
      * agent with the initial prompt plus the message the user just wrote.
@@ -675,9 +788,8 @@ export function createSandboxThreadLauncher(deps: SandboxThreadDeps) {
     },
 
     /**
-     * Validate, create the thread and start its sandbox. `started` settles when
-     * the agent was started (or the thread was marked failed); callers do not
-     * need to await it.
+     * Validate, create the thread and put its sandbox in line. `started` settles
+     * when it is in line (or the thread was marked failed); the gate starts it.
      */
     async create(
       userId: string,
@@ -721,7 +833,9 @@ export function createSandboxThreadLauncher(deps: SandboxThreadDeps) {
       });
       if (savedMessageId) body.savedMessageId = savedMessageId;
 
-      const started = startInBackground(userId, threadId, launch.value, body);
+      const started = joinLine(threadId, launch.value, { message: body });
+      // In line before the caller hears of the thread, so a restart does not lose it.
+      await started;
       return ok({ thread: await deps.loadThread(threadId), started });
     },
   };

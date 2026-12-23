@@ -202,7 +202,12 @@ const INSTABOX_ERROR_RULES: ErrorRule<InstaboxErrorContext>[] = [
     when: (e) => BUSY_MACHINE.has(e.code),
     map: (e) => ({ kind: 'unavailable', message: e.message, retryAfterMs: 3_000 }),
   },
-  // Machine starts per minute, or a retryable concurrency limit (exec).
+  // The plan's machines are all running. The same code marked retryable is about `exec` calls.
+  {
+    when: (e) => e.code === 'concurrency_limit' && !e.retryable,
+    map: (e) => ({ kind: 'full', message: e.message }),
+  },
+  // Machine starts per minute, hour or day, or a retryable concurrency limit (exec).
   ...transientErrorRules<InstaboxErrorContext>((e) => e.code === 'rate_limited' || e.retryable),
 ];
 

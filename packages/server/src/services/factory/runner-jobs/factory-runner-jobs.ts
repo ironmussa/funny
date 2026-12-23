@@ -21,9 +21,11 @@ import { z } from 'zod';
 import { log } from '../../../lib/logger.js';
 import { authorizedRunnerRequests, runnerActor, withRunnerFor } from '../../runner-access/index.js';
 import type { RunnerPorts } from '../../runner-thread-launcher.js';
+import { noteSandboxUse, wakeSandboxForWork } from '../../thread-sandboxes/sandbox-use.js';
 
 /** The prefix of an error that means the runner could not be reached (the wait may ride it out). */
 export const RUNNER_UNAVAILABLE_PREFIX = 'runner unavailable: ';
+const SANDBOX_ASLEEP = `${RUNNER_UNAVAILABLE_PREFIX}thread-sandbox-unavailable`;
 
 /** The runner's `POST /api/threads/:id/regression-proof` body (its `startRegressionProofSchema`). */
 export type RegressionProofJobBody = z.input<typeof startRegressionProofSchema>;
@@ -75,6 +77,31 @@ async function send(
   }
 }
 
+/** The thread a job route is about, when it is about one. */
+const threadOfPath = (path: string): string | null =>
+  /^\/api\/threads\/([^/]+)\//.exec(path)?.[1] ?? null;
+
+/**
+ * `send` for work on a thread's machine: a sandbox that sleeps is woken first
+ * (waiting for a free machine if it must), and one that works counts as used.
+ */
+async function sendWork(
+  ports: RunnerPorts,
+  userId: string,
+  method: 'GET' | 'POST',
+  path: string,
+  body: RunnerJobBody | null,
+): Promise<Result<{ status: number; body: string | null }, string>> {
+  const threadId = threadOfPath(path);
+  if (threadId) await noteSandboxUse(threadId);
+  const sent = await send(ports, userId, method, path, body);
+  const asleep = sent.isErr() && sent.error === SANDBOX_ASLEEP;
+  if (!threadId || method !== 'POST' || !asleep) return sent;
+  return (await wakeSandboxForWork(threadId, userId))
+    ? send(ports, userId, method, path, body)
+    : sent;
+}
+
 /** The runner's answer parsed with `schema`, or why not (its status and message). */
 function answer<T>(
   sent: { status: number; body: string | null },
@@ -98,7 +125,7 @@ export async function startRunnerJob<T>(
   schema: z.ZodType<T>,
   label: string,
 ): Promise<Result<T, string>> {
-  const sent = await send(ports, userId, 'POST', path, body);
+  const sent = await sendWork(ports, userId, 'POST', path, body);
   return sent.andThen((value) => answer(value, schema, label));
 }
 
@@ -112,7 +139,7 @@ export async function pollRunnerJob(
   notFound: string,
   label: string,
 ): Promise<Result<{ state: string; result?: unknown }, string>> {
-  const sent = await send(ports, userId, 'GET', path, null);
+  const sent = await sendWork(ports, userId, 'GET', path, null);
   return sent.andThen((value) =>
     value.status === 404 ? err(notFound) : answer(value, POLL_ANSWER, label),
   );

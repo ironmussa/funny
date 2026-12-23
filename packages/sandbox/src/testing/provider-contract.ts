@@ -24,7 +24,12 @@ export interface ProviderContractHarness {
   knownVersion: string;
   /** Makes the provider drop the stopped disk of a sandbox (retention elapsed). */
   expire?: (provider: SandboxProvider, handle: SandboxHandle) => void;
+  /** Makes the backend refuse the next machine for this reason, as it really words it. */
+  refuseNext?: (provider: SandboxProvider, reason: StartRefusal) => void;
 }
+
+/** Why a plan refuses a machine: each needs something else from funny. */
+export type StartRefusal = 'full' | 'quota' | 'rate-limited';
 
 export function runSandboxProviderContract(name: string, h: ProviderContractHarness) {
   describe(`sandbox provider contract: ${name}`, () => {
@@ -83,6 +88,22 @@ export function runSandboxProviderContract(name: string, h: ProviderContractHarn
       const b = await createOne(provider, 'thread-1:7');
       expect(b.sandboxId).toBe(a.sandboxId);
     });
+
+    test.each(['full', 'quota', 'rate-limited'] as const)(
+      'a machine refused as %s says so',
+      async (reason) => {
+        if (!h.refuseNext) return;
+        const provider = h.provider();
+        h.refuseNext(provider, reason);
+        const result = await provider.create({
+          ownerKey: 'thread-1',
+          sizeId: resolveSandboxSize(provider.capabilities())!.id,
+          env: {},
+          idempotencyKey: 'thread-1:0',
+        });
+        expect(result.isErr() && result.error.kind).toBe(reason);
+      },
+    );
 
     test('stop/resume follow the declared capability', async () => {
       const provider = h.provider();

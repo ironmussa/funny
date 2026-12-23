@@ -22,6 +22,7 @@ function harness(opts: FakeProviderOptions): ProviderContractHarness {
     providerWithBadCredential: () => create('nope'),
     knownVersion: '0.0.0-test',
     expire: (p, handle) => fakes.of(p).expire(handle.sandboxId),
+    refuseNext: (p, kind) => fakes.of(p).failNext({ kind, message: kind }),
   };
 }
 
@@ -38,6 +39,51 @@ describe('fake provider test controls', () => {
     const first = await provider.validate();
     expect(first.isErr() && first.error.kind).toBe('rate-limited');
     expect((await provider.validate()).isOk()).toBe(true);
+  });
+});
+
+describe('fake provider plan', () => {
+  const machine = (key: string) => ({
+    ownerKey: key,
+    sizeId: 'default',
+    env: {},
+    idempotencyKey: key,
+  });
+
+  test('a full plan refuses creates and wakes until a machine stops', async () => {
+    const provider = createFakeSandboxProvider('fake-valid', { plan: { maxRunning: 1 } });
+    const first = (await provider.create(machine('a')))._unsafeUnwrap();
+    const refused = await provider.create(machine('b'));
+    expect(refused.isErr() && refused.error.kind).toBe('full');
+    // The refusal made nothing, and a repeated key is still the first machine.
+    expect(provider.sandboxes.size).toBe(1);
+    expect((await provider.create(machine('a')))._unsafeUnwrap()).toEqual(first);
+
+    (await provider.stop(first))._unsafeUnwrap();
+    (await provider.create(machine('b')))._unsafeUnwrap();
+    const wake = await provider.resume(first);
+    expect(wake.isErr() && wake.error.kind).toBe('full');
+  });
+
+  test('creates and wakes share the starts of a minute, and the refusal says how long', async () => {
+    let now = 0;
+    const provider = createFakeSandboxProvider('fake-valid', {
+      plan: { startsPerMinute: 2 },
+      now: () => now,
+    });
+    const first = (await provider.create(machine('a')))._unsafeUnwrap();
+    (await provider.stop(first))._unsafeUnwrap();
+    now = 20_000;
+    (await provider.resume(first))._unsafeUnwrap();
+    const refused = await provider.create(machine('b'));
+    expect(refused.isErr() && refused.error).toMatchObject({
+      kind: 'rate-limited',
+      retryAfterMs: 40_000,
+    });
+    now = 60_000;
+    expect((await provider.create(machine('b'))).isOk()).toBe(true);
+    expect(provider.starts).toEqual([0, 20_000, 60_000]);
+    expect(provider.refusals).toEqual(['rate-limited']);
   });
 });
 

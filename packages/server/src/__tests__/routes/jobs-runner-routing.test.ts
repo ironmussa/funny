@@ -1,7 +1,7 @@
 import { beforeEach, describe, expect, test } from 'bun:test';
 
 import { Hono } from 'hono';
-import { okAsync } from 'neverthrow';
+import { ok, okAsync } from 'neverthrow';
 
 import type { ServerEnv } from '../../lib/types.js';
 import type { ProxyTransport } from '../../middleware/proxy.js';
@@ -61,6 +61,7 @@ describe('job routes', () => {
         request: async () => ({ status: 200, headers: {}, body: '{}' }),
       },
       sandboxWaker: {
+        leaveMessage: async () => ok(undefined),
         wake: (threadId) => {
           wakes.push(threadId);
           return okAsync('r-box');

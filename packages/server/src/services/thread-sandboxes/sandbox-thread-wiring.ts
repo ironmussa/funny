@@ -7,6 +7,7 @@ import { productionSandboxProviders } from '@funny/sandbox';
 import { parseStoredJson } from '@funny/shared/json-validation';
 import { and, asc, eq } from 'drizzle-orm';
 import { nanoid } from 'nanoid';
+import { err } from 'neverthrow';
 import { z } from 'zod';
 
 import { db } from '../../db/index.js';
@@ -18,6 +19,7 @@ import { createInfraConnectionService } from './infra-connections.js';
 import { findLaunchableProject } from './launch-project.js';
 import { createProjectSandboxSettingsService } from './project-sandbox-settings.js';
 import { postSandboxError } from './sandbox-events.js';
+import { sandboxGate } from './sandbox-gate-instance.js';
 import { prepareSandboxLaunch } from './sandbox-launch.js';
 import { createSandboxRunnerCalls } from './sandbox-runner-calls.js';
 import { createSandboxThreadLauncher, type FirstMessage } from './sandbox-thread.js';
@@ -151,7 +153,11 @@ export function sandboxThreadLauncherFor(env: {
       const thread = await threadRepo.getThread(threadId);
       if (!thread) return;
       const reason = failure.hint ? `${failure.message}\n\n${failure.hint}` : failure.message;
-      await threadRepo.updateThread(threadId, { status: 'failed' });
+      // With its time: a factory step waits for a turn that ended after its message.
+      await threadRepo.updateThread(threadId, {
+        status: 'failed',
+        completedAt: new Date().toISOString(),
+      });
       // Keep the reason where the setup view reads it (the sandbox itself may
       // be up: the failure can be the first message, not the machine)…
       await sqlThreadSandboxStore.update(threadId, { error: reason });
@@ -164,6 +170,9 @@ export function sandboxThreadLauncherFor(env: {
       await postSandboxError({ threadId, userId: thread.userId, data: failure }, env.browserEvents);
     },
     sendMessage: calls.sendMessage,
+    leaveMessage: async (threadId, ownerId, payload) =>
+      (await sandboxGate()?.leaveMessage(threadId, ownerId, payload, { fromPerson: true })) ??
+      err({ kind: 'waiting', message: 'No machine is free for this sandbox yet.' }),
     newId: () => nanoid(),
   });
 }

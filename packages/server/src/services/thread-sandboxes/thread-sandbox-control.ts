@@ -77,6 +77,20 @@ export const sandboxError = (error: SandboxError): ProvisionError => ({
   cause: error.kind,
 });
 
+/**
+ * A create or a wake the provider refused for lack of room or for too many
+ * starts: nothing started, and the sandbox waits for a place again.
+ */
+const startError = (error: SandboxError): ProvisionError =>
+  error.kind === 'full' || error.kind === 'rate-limited'
+    ? {
+        kind: 'refused',
+        message: error.message,
+        cause: error.kind,
+        retryAfterMs: 'retryAfterMs' in error ? error.retryAfterMs : undefined,
+      }
+    : sandboxError(error);
+
 const storageError = (message: string): ProvisionError => ({ kind: 'storage', message });
 
 /** The typed failure of an exit, or a description of its interruption / defect. */
@@ -105,6 +119,12 @@ export function sandboxOps(
   };
   /** A repeatable provider call, retried on transient errors (see `idempotentProviderCall`). */
   const call = <A>(c: () => ResultAsync<A, SandboxError>) => idempotentProviderCall(c, retryPolicy);
+  /** A create or a wake: a start the provider has no room for is `refused`, never retried here. */
+  const startCall = <A>(c: () => ResultAsync<A, SandboxError>) =>
+    idempotentProviderCall(c, retryPolicy, {
+      retries: (error) => error.kind === 'unavailable',
+      failure: startError,
+    });
 
   const get = (threadId: string) => fromResult(() => deps.store.get(threadId).mapErr(storageError));
 
@@ -143,7 +163,7 @@ export function sandboxOps(
   const loadMachine = (threadId: string, states: readonly ThreadSandboxState[]) =>
     Effect.gen(function* () {
       const row = yield* get(threadId);
-      // SAFETY: thread_sandboxes.state is written only by the store's put ('provisioning') and transition (a machine rule's target).
+      // SAFETY: thread_sandboxes.state is written only by the store's put ('queued') and transition (a machine rule's target).
       if (!row || !row.sandboxId || !states.includes(row.state as ThreadSandboxState)) {
         return yield* Effect.fail<ProvisionError>({
           kind: 'sandbox',
@@ -156,7 +176,7 @@ export function sandboxOps(
       return { row, provider, handle };
     });
 
-  return { get, update, transition, settle, providerFor, loadMachine, call };
+  return { get, update, transition, settle, providerFor, loadMachine, call, startCall };
 }
 
 /** A provider call as an Effect failing with a `ProvisionError`. */
@@ -200,12 +220,16 @@ function transientRetryDelayMs(
 function idempotentProviderCall<A>(
   call: () => ResultAsync<A, SandboxError>,
   policy: TransientRetryPolicy = DEFAULT_TRANSIENT_RETRY,
+  kind: {
+    retries: (error: SandboxError) => boolean;
+    failure: (error: SandboxError) => ProvisionError;
+  } = { retries: isRetryableSandboxError, failure: sandboxError },
 ): Effect.Effect<A, ProvisionError> {
   const attempt = (retry: number): Effect.Effect<A, SandboxError> =>
     Effect.catch(
       fromResult(() => call()),
       (error) => {
-        if (!isRetryableSandboxError(error) || retry > policy.retries) return Effect.fail(error);
+        if (!kind.retries(error) || retry > policy.retries) return Effect.fail(error);
         const ms = transientRetryDelayMs(error, retry, policy);
         const wait = policy.sleep;
         return Effect.flatMap(wait ? Effect.promise(() => wait(ms)) : Effect.sleep(ms), () =>
@@ -213,7 +237,7 @@ function idempotentProviderCall<A>(
         );
       },
     );
-  return Effect.mapError(attempt(1), sandboxError);
+  return Effect.mapError(attempt(1), kind.failure);
 }
 
 /** Wait until the thread's sandbox runner has enrolled and is connected; yields its id. */
@@ -343,16 +367,25 @@ export function createThreadSandboxControl(deps: ThreadSandboxControlDeps) {
   /**
    * Wake a stopped sandbox and wait until its runner reconnects (the runner
    * service restarts on boot with the credentials kept on disk). An expired or
-   * vanished machine is `lost` (the thread must be re-provisioned); any other
-   * failure — including the wake being cut short — puts it back to sleep.
+   * vanished machine is `lost` (the thread must be re-provisioned); one the
+   * provider has no room for still sleeps; any other failure — including the
+   * wake being cut short — puts it back to sleep. With `placed`, the queue
+   * already gave it a place (it is `connecting`).
    */
-  const resume = (threadId: string) =>
+  const resume = (threadId: string, placed: boolean) =>
     Effect.gen(function* () {
-      const { provider, handle } = yield* ops.loadMachine(threadId, ['stopped']);
-      yield* ops.transition(threadId, 'RESUME');
+      const { provider, handle } = yield* ops
+        .loadMachine(threadId, [placed ? 'connecting' : 'stopped'])
+        .pipe(
+          Effect.tapError(() =>
+            // No provider to wake it with (its connection is gone): it did not start.
+            placed ? ops.settle(threadId, 'REFUSED') : Effect.void,
+          ),
+        );
+      if (!placed) yield* ops.transition(threadId, 'RESUME');
       return yield* Effect.onExit(
         Effect.gen(function* () {
-          yield* ops.call(() =>
+          yield* ops.startCall(() =>
             provider.resume(handle, { lifetimeMs: deps.lifetimeMs ?? DEFAULT_SANDBOX_LIFETIME_MS }),
           );
           const runnerId = yield* waitForSandboxRunner(
@@ -366,6 +399,7 @@ export function createThreadSandboxControl(deps: ThreadSandboxControlDeps) {
         (exit) => {
           if (Exit.isSuccess(exit)) return Effect.void;
           const error = exitFailure(exit);
+          if (error.kind === 'refused') return ops.settle(threadId, 'REFUSED');
           return isGone(error)
             ? ops.settle(threadId, 'LOST', { error: error.message })
             : backToSleep(threadId, provider, handle, error.message);
@@ -443,7 +477,7 @@ export function createThreadSandboxControl(deps: ThreadSandboxControlDeps) {
   const release = (threadId: string) =>
     Effect.gen(function* () {
       const row = yield* ops.get(threadId);
-      // SAFETY: thread_sandboxes.state is written only by the store's put ('provisioning') and transition (a machine rule's target).
+      // SAFETY: thread_sandboxes.state is written only by the store's put ('queued') and transition (a machine rule's target).
       if (!row || !RELEASABLE_STATES.has(row.state as ThreadSandboxState)) return false;
       yield* revokeRunners(deps, threadId);
       if (!row.sandboxId) {
@@ -524,8 +558,15 @@ export function createThreadSandboxControl(deps: ThreadSandboxControlDeps) {
       return runToResult(stop(threadId, guard), { onInterrupt: interrupted('stop') });
     },
 
-    resume(threadId: string, signal?: AbortSignal): ResultAsync<string, ProvisionError> {
-      return runToResult(resume(threadId), { signal, onInterrupt: interrupted('resume') });
+    resume(
+      threadId: string,
+      signal?: AbortSignal,
+      options: { placed?: boolean } = {},
+    ): ResultAsync<string, ProvisionError> {
+      return runToResult(resume(threadId, options.placed ?? false), {
+        signal,
+        onInterrupt: interrupted('resume'),
+      });
     },
 
     /** Mark a `running` sandbox the provider no longer has as lost. Yields whether it was. */

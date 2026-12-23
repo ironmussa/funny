@@ -5,6 +5,7 @@ import { err, errAsync, ok, okAsync } from 'neverthrow';
 
 import type { SandboxErrorEventData } from '../../../services/thread-sandboxes/sandbox-events.js';
 import type { SandboxLaunchRequest } from '../../../services/thread-sandboxes/sandbox-launch.js';
+import type { SandboxQueueEntry } from '../../../services/thread-sandboxes/sandbox-queue.js';
 import {
   createSandboxThreadLauncher,
   type NewSandboxThreadRow,
@@ -12,9 +13,19 @@ import {
   type RetryableSandboxThread,
 } from '../../../services/thread-sandboxes/sandbox-thread.js';
 import type { ProvisionError } from '../../../services/thread-sandboxes/thread-sandbox-service.js';
-import { buildThreadSandboxRow } from '../../helpers/builders-services.js';
 
-const provisioned = buildThreadSandboxRow({ threadId: 't-new', runnerId: 'r-box' });
+const queueEntry = (
+  { threadId, userId, connectionId }: SandboxLaunchRequest,
+  payload: SandboxQueueEntry['payload'],
+): SandboxQueueEntry => ({
+  threadId,
+  userId,
+  connectionId,
+  kind: 'create',
+  rank: 0,
+  queuedAt: '2026-11-01T00:00:00.000Z',
+  payload,
+});
 
 function setup(
   opts: {
@@ -43,6 +54,8 @@ function setup(
   const failed: Array<[string, SandboxErrorEventData]> = [];
   const events: string[] = [];
   const recorded: FirstMessage[] = [];
+  const line: Array<{ threadId: string; fromPerson?: boolean }> = [];
+  const left: unknown[] = [];
   const launcher = createSandboxThreadLauncher({
     findAccessibleProject: async (userId, projectId) =>
       opts.project !== undefined
@@ -57,7 +70,15 @@ function setup(
       if (opts.refusal) return err(opts.refusal);
       return ok({
         repoUrl: 'https://github.com/acme/app.git',
-        provision: async () => (opts.provisionError ? err(opts.provisionError) : ok(provisioned)),
+        // A line with a free place: the gate starts it at once.
+        enqueue: async (messages, options) => {
+          line.push({ threadId: req.threadId, fromPerson: options?.fromPerson });
+          const entry = queueEntry(req, messages);
+          await (opts.provisionError
+            ? launcher.starter.fail(entry, 'setup', opts.provisionError)
+            : launcher.starter.deliver(entry));
+          return ok(undefined);
+        },
       });
     },
     insertThread: async (row) => {
@@ -94,10 +115,14 @@ function setup(
       messages.push(input);
       return opts.messageFails ? errAsync('message failed (500)') : okAsync(undefined);
     },
+    leaveMessage: async (threadId, ownerId, messages) => {
+      left.push([threadId, ownerId, messages]);
+      return ok(undefined);
+    },
     newId: () => 't-new',
     now: () => '2026-11-01T00:00:00.000Z',
   });
-  return { launcher, inserted, prepared, messages, failed, events, recorded };
+  return { launcher, line, left, inserted, prepared, messages, failed, events, recorded };
 }
 
 function expectOkCreate(result: { isOk(): boolean; isErr(): boolean } & object) {
@@ -612,5 +637,79 @@ describe('recovering a sandbox thread whose machine is gone', () => {
     });
     const result = await launcher.retry('alice', 't-failed', { content: 'go' });
     expect(result.isErr() && result.error.code).toBe('sandbox-not-retryable');
+  });
+});
+
+describe('messages that wait for a machine', () => {
+  const asleep = {
+    connectionId: 'conn-1',
+    sizeId: 'small',
+    variant: 'base',
+    repoUrl: 'https://github.com/acme/app.git',
+  };
+  const worked: RetryableSandboxThread = {
+    projectId: 'p1',
+    runtime: 'sandbox',
+    status: 'setting_up',
+    sessionId: 'session-1',
+  };
+  const waiting = (payload: SandboxQueueEntry['payload']): SandboxQueueEntry => ({
+    ...queueEntry(
+      {
+        userId: 'alice',
+        threadId: 't-failed',
+        projectId: 'p1',
+        projectPath: '/home/alice/app',
+        connectionId: 'conn-1',
+      },
+      payload,
+    ),
+    kind: 'wake',
+  });
+
+  test("the owner's message is saved now and left with the sandbox", async () => {
+    const { launcher, left, recorded } = setup({ thread: worked });
+    const result = await launcher.leaveMessage('alice', 't-failed', { content: 'go on' });
+    expect(result.isOk()).toBe(true);
+    expect(recorded.map((m) => m.content)).toEqual(['go on']);
+    expect(left).toEqual([
+      ['t-failed', 'alice', { message: { content: 'go on', savedMessageId: 'm-saved' } }],
+    ]);
+  });
+
+  test('a woken sandbox gets the saved message, then the ones its runner saves', async () => {
+    const { launcher, messages, events } = setup({ thread: worked });
+    await launcher.starter.deliver(
+      waiting({ message: { content: 'mine' }, others: [{ content: 'from the factory' }] }),
+    );
+    expect(messages.map((m) => m.body.content)).toEqual(['mine', 'from the factory']);
+    expect(events[0]).toBe('ready:t-failed');
+  });
+
+  test('a wake nobody wrote a message for changes nothing in the thread', async () => {
+    const { launcher, events, failed } = setup({ thread: { ...worked, status: 'completed' } });
+    await launcher.starter.deliver(waiting({}));
+    await launcher.starter.fail(waiting({}), 'wake', { kind: 'storage', message: 'boom' });
+    expect(events).toEqual([]);
+    expect(failed).toEqual([]);
+  });
+
+  test('a thread whose request was lost with its message is told, not left setting up', async () => {
+    const { launcher, failed } = setup({ thread: worked });
+    const lost = { ...waiting({}), kind: 'create' as const };
+    await launcher.starter.fail(lost, 'setup', { kind: 'storage', message: 'interrupted' });
+    expect(failed).toHaveLength(1);
+  });
+
+  test('a message whose machine is gone opens a new one with the copied work', async () => {
+    const { launcher, prepared, messages, events, line } = setup({
+      thread: worked,
+      previousSandbox: { ...asleep, state: 'lost' },
+    });
+    await launcher.starter.replace(waiting({ message: { content: 'go on' } }));
+    expect(prepared[0]).toMatchObject({ connectionId: 'conn-1', restoreBackup: true });
+    expect(line).toEqual([{ threadId: 't-failed', fromPerson: true }]);
+    expect(events).toContain('ready-new-session:t-failed');
+    expect(messages[0].body.content).toBe('go on');
   });
 });

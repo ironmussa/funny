@@ -6,8 +6,9 @@
  * The credential is sent once, validated by the server against the provider
  * and stored encrypted; it is never returned.
  */
+import { MAX_CONNECTION_MACHINES } from '@funny/shared/contracts/sandboxes';
 import { Boxes, Check, Pencil, Trash2 } from 'lucide-react';
-import { useEffect, useState } from 'react';
+import { type ComponentProps, useEffect, useState } from 'react';
 
 import { ConfirmDialog } from '@/components/ConfirmDialog';
 import { Badge } from '@/components/ui/badge';
@@ -23,12 +24,14 @@ import {
   SelectValue,
 } from '@/components/ui/select';
 import { toast } from '@/components/ui/toast';
+import { WithTooltip } from '@/components/ui/tooltip';
 import { useSandboxConnections } from '@/data/runner/hooks';
 import { refreshSandboxConnections } from '@/data/runner/queries';
 import { api } from '@/lib/api';
 import type { InfraConnection, SandboxProviderInfo } from '@/lib/api/infra';
 
 import { ActiveSandboxes } from './ActiveSandboxes';
+import { SettingAnchor } from './SettingRow';
 
 function canSubmitConnection(form: {
   provider: string;
@@ -151,7 +154,20 @@ function AddConnectionForm({
   );
 }
 
-/** The connection's name, editable in place: Enter or blur saves, Escape cancels. */
+/** Handlers of an input edited in place: Enter or blur saves the draft, Escape drops it. */
+const editInPlace = (
+  setDraft: (draft: string | null) => void,
+  save: () => Promise<void>,
+): Pick<ComponentProps<typeof Input>, 'onChange' | 'onBlur' | 'onKeyDown'> => ({
+  onChange: (e) => setDraft(e.target.value),
+  onBlur: () => void save(),
+  onKeyDown: (e) => {
+    if (e.key === 'Enter') void save();
+    if (e.key === 'Escape') setDraft(null);
+  },
+});
+
+/** The connection's name, editable in place. */
 function ConnectionName({
   connection,
   onRenamed,
@@ -165,7 +181,7 @@ function ConnectionName({
     const label = draft?.trim();
     setDraft(null);
     if (!label || label === connection.label) return;
-    const result = await api.renameInfraConnection(connection.id, label);
+    const result = await api.updateInfraConnection(connection.id, { label });
     if (result.isErr()) {
       toast.error(result.error.message || 'Could not rename the connection');
       return;
@@ -181,12 +197,7 @@ function ConnectionName({
         maxLength={120}
         aria-label="Connection name"
         className="h-6 max-w-[240px]"
-        onChange={(e) => setDraft(e.target.value)}
-        onBlur={() => void save()}
-        onKeyDown={(e) => {
-          if (e.key === 'Enter') void save();
-          if (e.key === 'Escape') setDraft(null);
-        }}
+        {...editInPlace(setDraft, save)}
         data-testid={`sandbox-connection-name-${connection.id}`}
       />
     );
@@ -204,6 +215,57 @@ function ConnectionName({
         <Pencil className="icon-xs" />
       </Button>
     </>
+  );
+}
+
+/** How many machines the connection may run at once; empty: as many as the provider accepts. */
+function MaxMachines({
+  connection,
+  onChanged,
+}: {
+  connection: InfraConnection;
+  onChanged: () => void;
+}) {
+  const stored = connection.maxMachines === null ? '' : String(connection.maxMachines);
+  const [draft, setDraft] = useState<string | null>(null);
+
+  const save = async () => {
+    const text = draft?.trim();
+    setDraft(null);
+    if (text === undefined || text === stored) return;
+    const maxMachines = text === '' ? null : Number(text);
+    if (
+      maxMachines !== null &&
+      !(Number.isInteger(maxMachines) && maxMachines >= 1 && maxMachines <= MAX_CONNECTION_MACHINES)
+    ) {
+      toast.error(`Enter a number from 1 to ${MAX_CONNECTION_MACHINES}, or leave it empty`);
+      return;
+    }
+    const result = await api.updateInfraConnection(connection.id, { maxMachines });
+    if (result.isErr()) {
+      toast.error(result.error.message || 'Could not change the maximum');
+      return;
+    }
+    onChanged();
+  };
+
+  return (
+    <SettingAnchor settingId="sandboxes.max-machines">
+      <WithTooltip label="Machines this connection may run at once. More threads wait their turn. Empty: as many as your plan allows.">
+        <label className="text-muted-foreground flex shrink-0 items-center gap-1.5 text-xs">
+          Max machines
+          <Input
+            size="xs"
+            inputMode="numeric"
+            className="w-16"
+            placeholder="Plan"
+            value={draft ?? stored}
+            {...editInPlace(setDraft, save)}
+            data-testid={`sandbox-connection-max-${connection.id}`}
+          />
+        </label>
+      </WithTooltip>
+    </SettingAnchor>
   );
 }
 
@@ -256,6 +318,7 @@ function ConnectionRow({
           <p className="text-muted-foreground truncate text-xs">{connection.accountLabel}</p>
         )}
       </div>
+      <MaxMachines connection={connection} onChanged={onChanged} />
       <Button
         size="xs"
         variant="ghost"

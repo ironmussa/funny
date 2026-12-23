@@ -19,6 +19,9 @@ import type { ActivityStatus, WatcherStatus } from '../types.js';
 import { WATCHER_STATUS_WRITTEN_FROM } from '../watcher-machine.js';
 
 const SANDBOX_EVENTS: readonly SandboxEventType[] = [
+  'START',
+  'REQUEUE',
+  'REFUSED',
   'INSTALL',
   'CONNECT',
   'BOOTSTRAP',

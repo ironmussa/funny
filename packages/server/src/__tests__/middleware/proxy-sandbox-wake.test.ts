@@ -1,7 +1,7 @@
 import { describe, expect, test } from 'bun:test';
 
 import { Hono } from 'hono';
-import { errAsync, okAsync } from 'neverthrow';
+import { errAsync, ok, okAsync } from 'neverthrow';
 
 import type { ServerEnv } from '../../lib/types.js';
 import { createProxyToRunner, type ProxyTransport } from '../../middleware/proxy.js';
@@ -34,6 +34,7 @@ function sandboxThread(wakeSucceeds: boolean) {
   let awake = false;
   const wakes: Array<[string, string]> = [];
   const waker: SandboxWaker = {
+    leaveMessage: async () => ok(undefined),
     wake: (threadId, ownerId) => {
       wakes.push([threadId, ownerId]);
       if (!wakeSucceeds) {
@@ -72,12 +73,24 @@ describe('proxy wakes a stopped thread sandbox', () => {
     expect(wakes).toHaveLength(1);
   });
 
+  test('a sandbox with no machine free says it waits', async () => {
+    const { transport } = sandboxThread(false);
+    const wake = () => errAsync({ kind: 'waiting' as const, message: 'full' });
+    const response = await appWith({
+      ...transport,
+      sandboxWaker: { ...transport.sandboxWaker, wake },
+    }).request('/api/threads/t1/diff');
+    expect(response.status).toBe(502);
+    expect(await response.json()).toMatchObject({ code: 'sandbox-waiting' });
+  });
+
   test('other runner failures never trigger a wake', async () => {
     const wakes: string[] = [];
     const response = await appWith({
       runnerAccess: fakeRunnerAccess({ runnerFor: () => null }),
       requests,
       sandboxWaker: {
+        leaveMessage: async () => ok(undefined),
         wake: (threadId) => {
           wakes.push(threadId);
           return okAsync('r');

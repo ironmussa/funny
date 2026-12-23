@@ -158,6 +158,31 @@ describe('infra routes', () => {
     expect(tested.status).toBe(200);
   });
 
+  test('the owner sets how many machines a connection runs, or clears it', async () => {
+    const created = await app().request('/api/infra/connections', {
+      method: 'POST',
+      headers: { 'content-type': 'application/json' },
+      body: JSON.stringify({ provider: 'fake', label: 'Mine', credential: 'fake-valid' }),
+    });
+    const { id, maxMachines } = await created.json();
+    expect(maxMachines).toBeNull();
+    const change = (body: { maxMachines?: number | string | null }, userId = 'alice') =>
+      app(userId).request(`/api/infra/connections/${id}`, {
+        method: 'PATCH',
+        headers: { 'content-type': 'application/json' },
+        body: JSON.stringify(body),
+      });
+
+    const set = await change({ maxMachines: 200 });
+    expect(await set.json()).toMatchObject({ label: 'Mine', maxMachines: 200 });
+    for (const wrong of [0, 1.5, 1001, '5']) {
+      expect((await change({ maxMachines: wrong })).status).toBe(400);
+    }
+    expect((await change({})).status).toBe(400);
+    expect((await change({ maxMachines: 1 }, 'mallory')).status).toBe(404);
+    expect(await (await change({ maxMachines: null })).json()).toMatchObject({ maxMachines: null });
+  });
+
   test('rejected credentials answer 422 and malformed bodies 400', async () => {
     const rejected = await app().request('/api/infra/connections', {
       method: 'POST',
@@ -174,11 +199,11 @@ describe('infra routes', () => {
   });
 
   describe('thread sandbox routes', () => {
-    const post = (userId: string, threadId: string) =>
+    const post = (userId: string, threadId: string, connectionId = 'conn-1') =>
       app(userId).request(`/api/infra/threads/${threadId}/sandbox`, {
         method: 'POST',
         headers: { 'content-type': 'application/json' },
-        body: JSON.stringify({ connectionId: 'conn-1' }),
+        body: JSON.stringify({ connectionId }),
       });
     const saved = { ...process.env };
     beforeEach(() => {
@@ -186,9 +211,11 @@ describe('infra routes', () => {
       seedThread(testDb.db, { id: 't-1', projectId: 'px', userId: 'alice' });
       process.env.FUNNY_BUILD_COMMIT = 'd'.repeat(40);
       process.env.FUNNY_PUBLIC_URL = 'https://funny.example';
+      // Set on a machine that Railway runs, where it would be the public URL.
+      delete process.env.RAILWAY_PUBLIC_DOMAIN;
     });
     const restore = () => {
-      for (const key of ['FUNNY_BUILD_COMMIT', 'FUNNY_PUBLIC_URL']) {
+      for (const key of ['FUNNY_BUILD_COMMIT', 'FUNNY_PUBLIC_URL', 'RAILWAY_PUBLIC_DOMAIN']) {
         if (saved[key] === undefined) delete process.env[key];
         else process.env[key] = saved[key];
       }
@@ -313,9 +340,19 @@ describe('infra routes', () => {
           updatedAt: '2026-10-31T00:00:00Z',
         }),
       );
-      const res = await post('alice', 't-1');
+      const created = await app().request('/api/infra/connections', {
+        method: 'POST',
+        headers: { 'content-type': 'application/json' },
+        body: JSON.stringify({ provider: 'fake', label: 'Mine', credential: 'fake-valid' }),
+      });
+      const { id } = await created.json();
+      const res = await post('alice', 't-1', id);
+      const missing = await post('alice', 't-0', 'conn-gone');
       restore();
       expect(res.status).toBe(202);
+      expect(await res.json()).toEqual({ threadId: 't-1', state: 'queued' });
+      // A connection that is gone is refused now, not found out by the thread later.
+      expect(missing.status).toBe(409);
     });
   });
 });

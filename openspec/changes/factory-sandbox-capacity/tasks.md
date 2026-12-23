@@ -2,18 +2,18 @@
 
 ## 1. Provider
 
-- [ ] 1.1 Add the `full` error to the provider contract, and map InstaBox's `concurrency_limit`. Verify with the contract suite: full, billing and rate limit are three errors.
-- [ ] 1.2 Give the fake provider a ceiling and a start pace. Verify it refuses like InstaBox.
+- [x] 1.1 Add the `full` error to the provider contract, and map InstaBox's `concurrency_limit`. Verify with the contract suite: full, billing and rate limit are three errors.
+- [x] 1.2 Give the fake provider a ceiling and a start pace. Verify it refuses like InstaBox.
 
 ## 2. Gate
 
-- [ ] 2.1 Add the capacity tables (SQLite and PostgreSQL) and their one writer. Verify two processes claiming the last place.
-- [ ] 2.2 Add the `queued` state to the sandbox machine. Verify its transitions and a restart while queued.
-- [ ] 2.3 Put creates and wakes behind the gate, keeping the message of a wake. Verify 30 threads on a ceiling of 10 all finish.
-- [ ] 2.4 Add the maximum of machines to the connection and wait on a refusal below it. Verify a maximum above the plan fails no thread.
-- [ ] 2.5 Add the order and the reserve. Verify a review goes before a new run, and that a full connection of implementers still merges.
-- [ ] 2.6 Stop idle machines while work waits. Verify a working agent is never stopped and a copy is made first.
-- [ ] 2.7 Add the pace. Verify 200 starts at 50 per minute with no failure.
+- [x] 2.1 Add the capacity tables (SQLite and PostgreSQL) and their one writer. Verify two processes claiming the last place.
+- [x] 2.2 Add the `queued` state to the sandbox machine. Verify its transitions and a restart while queued.
+- [x] 2.3 Put creates and wakes behind the gate, keeping the message of a wake. Verify 30 threads on a ceiling of 10 all finish.
+- [x] 2.4 Add the maximum of machines to the connection and wait on a refusal below it. Verify a maximum above the plan fails no thread.
+- [x] 2.5 Add the order and the reserve. Verify a review goes before a new run, and that a full connection of implementers still merges.
+- [x] 2.6 Stop idle machines while work waits. Verify a working agent is never stopped and a copy is made first.
+- [x] 2.7 Add the pace. Verify 200 starts at 50 per minute with no failure.
 
 ## 3. Scale
 

@@ -29,10 +29,12 @@ Every sandbox thread passes through provisioning or waking. The gate there cover
 factories, crews and people alike, and counts what the provider counts. A gate in
 the factory alone would not see the others.
 
-A place is a row claimed by thread before the provider is called, and released
-when the machine is stopped, lost or destroyed. The reconciler repairs rows that
-no longer match the provider. The claim is one step under a lock per connection,
-as `withFreeSlot` does per factory.
+A place is not a row of its own: it is a `thread_sandboxes` row in a state that
+has a machine, or a failed one whose machine is not freed yet. A second record
+could keep a place its sandbox no longer needs. The reconciler already keeps
+those rows in step with the provider. Counting them and moving the next sandbox
+into such a state is one step under a lock per connection, which `withFreeSlot`
+now shares. The line is a table (`sandbox_queue`), and any server starts the next.
 
 ### D2. Two maximums the owner sets, and the provider's answer
 
@@ -81,6 +83,15 @@ reviews wait for one, and nothing would finish.
 While something waits, a machine whose thread is not working is stopped at once
 after its work is copied, not after the idle window. Stopping keeps the disk, so
 the thread wakes later. A machine is never taken from a working agent.
+
+A factory step or a proof runs on a machine whose agent already finished. So each
+request of one counts as use, a machine is idle only after 60 seconds without
+any, and a step that finds its machine asleep wakes it, in line when it must.
+Before this change such a step failed.
+
+A message from the owner to a sleeping sandbox is saved at once and handed over
+when it wakes. A steer sharee's message is refused while it has to wait: it
+is authorized for the moment it is sent, not for a later one.
 
 ### D6. Starts are paced
 

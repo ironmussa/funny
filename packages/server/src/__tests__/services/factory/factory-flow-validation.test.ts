@@ -404,6 +404,22 @@ nodes:
     expect(without).not.toContain('Commit this spec');
   });
 
+  test('the built-in implement prompt asks to reproduce, test first and self-review, in that order', () => {
+    const template = readFileSync(
+      join(import.meta.dir, '../../../../../workflows/defaults/prompts/implement.md'),
+      'utf8',
+    );
+    const prompt = interpolate(template, { issue_number: '12', repo: 'o/r', branch: 'b' });
+    const positions = [
+      'first reproduce it',
+      'Write it before the code',
+      '**Review your own diff**',
+      'open a pull\n  request from it',
+    ].map((text) => prompt.indexOf(text));
+    expect(positions).not.toContain(-1);
+    expect(positions).toEqual([...positions].sort((a, b) => a - b));
+  });
+
   test('a spec not approved yet reaches no prompt', () => {
     const issue = { number: 12, title: 'Fix login', url: 'u/12' };
     const run = { inputs: {}, spec: { revision: 1 } };

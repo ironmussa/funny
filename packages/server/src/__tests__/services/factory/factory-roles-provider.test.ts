@@ -465,8 +465,8 @@ describe('the review step', () => {
     });
   });
 
-  // The `code-review` skill's two axes: Spec and Standards, each with a fresh context.
-  test('the prompt reviews on two axes, in sub-agents when the reviewer has them', async () => {
+  // Spec, Defects and Standards, each with a fresh context.
+  test('the prompt reviews on three axes, in sub-agents when the reviewer has them', async () => {
     const { provider, bodies } = reviewing({ says: [[passOf(SHA_A)]] });
     await provider.review!({});
     const prompt = String(bodies[0]?.prompt);
@@ -476,9 +476,16 @@ describe('the review step', () => {
     );
     expect(prompt).toContain('`CLAUDE.md` and `AGENTS.md`');
     expect(prompt).toContain('- Feature Envy:');
-    expect(prompt).toContain('run the two axes as two sub-agents at once');
-    expect(prompt).toContain('Without such a tool, judge Spec first, then Standards.');
-    expect(prompt).toContain('"axis": "spec" | "standards"');
+    expect(prompt).toContain(
+      '**Defects**: does the change break something or open a security hole',
+    );
+    expect(prompt).toContain('missing or wrong authorization and ownership checks');
+    expect(prompt).toContain('Report only what the change introduces or newly makes reachable');
+    expect(prompt).toContain('run the three axes as three sub-agents at once');
+    expect(prompt).toContain(
+      'Without such a tool, judge Spec first, then Defects, then Standards.',
+    );
+    expect(prompt).toContain('"axis": "spec" | "defects" | "standards"');
   });
 
   const standardsFailOf = (sha: string, rule?: string) => {
@@ -511,7 +518,7 @@ describe('the review step', () => {
     );
   });
 
-  test('the review comment shows the two axes apart, a smell marked as one', () => {
+  test('the review comment shows the three axes apart, a smell marked as one', () => {
     const comment = reviewComment({
       sha: SHA_A,
       verdict: 'fail',
@@ -519,6 +526,7 @@ describe('the review step', () => {
       findings: [
         { severity: 'high', title: 'Negative numbers dropped', axis: 'spec' },
         { severity: 'low', title: 'Retry duplicated', axis: 'standards' },
+        { severity: 'high', title: 'Reads any user', axis: 'defects' },
         {
           severity: 'high',
           title: 'Raw throw in core',
@@ -530,7 +538,10 @@ describe('the review step', () => {
     const spec = comment.indexOf('**Spec**');
     const standards = comment.indexOf('**Standards**');
     expect(spec).toBeGreaterThan(-1);
-    expect(standards).toBeGreaterThan(spec);
+    const defects = comment.indexOf('**Defects**');
+    expect(defects).toBeGreaterThan(spec);
+    expect(standards).toBeGreaterThan(defects);
+    expect(comment.slice(defects, standards)).toContain('- **high**: Reads any user');
     expect(comment).toContain('- **low**: Retry duplicated (smell)');
     expect(comment).toContain('- **high**: Raw throw in core (CLAUDE.md: core returns Result)');
   });
@@ -2190,6 +2201,8 @@ describe('the review after integrate', () => {
     expect(prompt).toContain('  - src/sum.ts\n  - bun.lock');
     expect(prompt).toContain('--remerge-diff');
     expect(prompt).not.toContain('git merge-base origin/HEAD');
+    expect(prompt).toContain('Every finding is on the `defects` axis.');
+    expect(prompt).not.toContain('Review on three axes');
   });
 
   // The runner reports a clean merge, but SHA_B is not one: a hook of the

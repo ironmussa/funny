@@ -271,14 +271,18 @@ for high risk offers the approval, never a retry.
    4a. **Review** (the `review` step, after `wait_ci` in `issue-to-merge`; change
    `factory-agent-roles`): a second agent, the **reviewer**, judges the PR's head commit on its
    own new read-only thread and answers `pass` / `fail` with findings (see Role results). It
-   never gets the implementing thread, and the server builds its prompt. It reviews on the two
-   axes of the `code-review` skill, apart: **Spec** (the issue or contract, correctness, the
-   regression test, weakened tests) and **Standards** (the repository's written standards,
-   `CLAUDE.md` / `AGENTS.md` / `CONTRIBUTING.md` / guides, plus a fixed baseline of Fowler code
-   smells), each in its own sub-agent when the provider has them (Claude; a read-only thread may
-   start built-in foreground sub-agents), one after the other otherwise (Codex). Each finding
-   carries its `axis`; a `standards` finding blocks only when it cites a written `rule`, and
-   one without (a smell) never blocks (`isCodeSmell`). The PR comment shows the axes apart. It starts when the
+   never gets the implementing thread, and the server builds its prompt. It reviews on
+   three axes, apart (openspec `factory-review-defects-axis`): **Spec** (the issue or contract,
+   the regression test, weakened tests), **Defects** (bugs, races, broken callers, data loss and
+   security problems the change introduces or makes reachable, whatever the issue says) and
+   **Standards** (the repository's written standards, `CLAUDE.md` / `AGENTS.md` /
+   `CONTRIBUTING.md` / guides, plus a fixed baseline of Fowler code smells). Spec and Standards
+   are adapted from the `code-review` skill of `mattpocock/skills` (6f7f7831). Each axis runs
+   in its own sub-agent when the provider has them (Claude; a read-only thread may start
+   built-in foreground sub-agents), one after the other otherwise (Codex). Each finding
+   carries its `axis`; a `critical` or `high` finding blocks, but a `standards` one only
+   when it cites a written `rule`: one without (a smell) never blocks (`isCodeSmell`). The PR comment shows the axes apart. The
+   review of an integration merge is one pass, and its findings are `defects`. It starts when the
    commit's checks start (`wait_ci` is told about the step; `early: false` turns that off) and
    the step takes the stored verdict, waits for the review in flight or starts one; a review of
    a replaced commit is stopped and dropped. A `fail` with a `critical` or `high` finding loops
@@ -537,6 +541,14 @@ runs with its own options (change `factory-flow-step-options`). One pure rule de
   (`resolvePromptFiles`, `@funny/workflows`; absolute paths, `..` and backslashes refused): for a
   repository flow from the default branch at the same commit as the flow, for a built-in from
   `packages/workflows/defaults/prompts/`. The text is templated like an inline prompt.
+- **How the implementer works:** the built-in `implement.md` asks it to reproduce a bug before
+  it decides the cause, to write the regression test first, one case at a time, and to review
+  its own diff (issue, defects, security; not standards) before it opens the pull request.
+  Nothing checks that self-review, and the reviewer is not told of it. The rules are adapted
+  from the `diagnosing-bugs` and `tdd` skills of `mattpocock/skills` at 6f7f7831 (the commit in
+  `skills-lock.json`), which ask a person questions nobody answers in a run; compare with it
+  when the skills are updated. A repository with its own copy of the prompt keeps its text
+  until someone updates that copy.
 - **Overrides** live on the factory (`factory_settings.step_overrides`, saved with `steer`,
   strict contract `factoryStepOverridesSchema`) and are read again at every agent step, so a
   change reaches the steps not started yet.
@@ -1144,9 +1156,8 @@ A factory can work on several long-lived feature branches in parallel (openspec 
   state (`<!-- funny:ci state=pending -->`): the head's checks once every one ended (written
   again after a new head), and a read-only analysis agent (`laneFinishAnalyst`, launched like
   the reviewer) that reads `git diff origin/<into>...HEAD` and answers the Summary tree, a
-  `## Review` of the lane as a whole on the reviewer's two axes (whether the fixes still work
-  together, and the standards), and the
-  Merge Danger (door, blast radius, risks by area) as a json block
+  `## Review` of the lane as a whole on two axes, Spec and Standards (whether the
+  fixes still work together, and the standards), and the Merge Danger (door, blast radius, risks by area) as a json block
   (`laneFinishAnalysisSchema`). One attempt, one hour; without a usable answer the server's text
   stays. A person who removes a block or rewrites the description takes that part over.
 - **Finish into**: a lane still starts from and syncs with **Merge into**; only its final pull

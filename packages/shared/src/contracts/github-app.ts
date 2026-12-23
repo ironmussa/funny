@@ -21,6 +21,10 @@ export const startGithubAppManifestBody = z
      * when this server has more than one user.
      */
     public: z.boolean().optional(),
+    /** The project the admin started from: its repository's account is where the trip goes on. */
+    projectId: z.string().min(1).optional(),
+    /** The page of funny to come back to at the end of the trip. */
+    returnTo: z.string().max(500).optional(),
   })
   .strict()
   .refine((v) => v.target === 'user' || !!v.org, { message: 'org is required' });

@@ -161,6 +161,8 @@ export async function createTestApp(opts: TestAppOptions = {}): Promise<TestApp>
       'project_member_config',
       'project_local_paths',
       'personal_access_tokens',
+      'github_connections',
+      'github_install_requests',
       'stage_history',
       'message_queue',
       'thread_events',

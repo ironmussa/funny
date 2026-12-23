@@ -127,6 +127,28 @@ describe('POST /api/webhooks/github route', () => {
     expect(noSecRes.status).toBe(401);
   });
 
+  test('a revoked authorization ends the connection of the account GitHub names', async () => {
+    const revoked: string[] = [];
+    const revokedBody = { action: 'revoked', sender: { id: 1234, login: 'octo' } };
+    const app = githubWebhookRoutes({
+      getSecret: async () => secret,
+      deliveryStore: createWebhookDeliveryStore(createMemoryDeliveryDb()),
+      onAuthorizationRevoked: async (account) => void revoked.push(account),
+    });
+    const send = (id: string, event: string, body: typeof revokedBody, sig?: string) => {
+      const payload = JSON.stringify(body);
+      const signature = sig ?? signGithubWebhookBody(payload, secret);
+      return app.fetch(makeReq(payload, { sig: signature, id, event }));
+    };
+    const body = revokedBody;
+    expect((await send('r-1', 'github_app_authorization', body, 'sha256=00')).status).toBe(401);
+    await send('r-2', 'issues', body);
+    await send('r-3', 'github_app_authorization', { ...body, action: 'other' });
+    expect(revoked).toEqual([]);
+    expect((await send('r-4', 'github_app_authorization', body)).status).toBe(200);
+    expect(revoked).toEqual(['1234']);
+  });
+
   test('coalesces a burst of 20 deliveries for one repository into a single wake', async () => {
     const woken: string[] = [];
     const store = createWebhookDeliveryStore(createMemoryDeliveryDb());

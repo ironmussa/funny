@@ -48,9 +48,17 @@ import {
   sqlSettingsStore,
   type SettingsStore,
 } from '../../services/github-app/app-config.js';
+import type { ConnectionStore } from '../../services/github-app/connections.js';
 import { createProjectRepo, type ProjectRepo } from '../../services/github-app/project-repo.js';
 import { repoOwnerAccount } from '../../services/github-app/repo-owner.js';
 import { APP_PERMISSIONS } from '../../services/github-app/token-issuer.js';
+import {
+  CONNECT_CALLBACK_PATH,
+  githubTrips,
+  returnPath,
+  type Trips,
+} from '../../services/github-app/trips.js';
+import { connectionStore } from '../../services/github-app/user-connection.js';
 import { getProviderKey } from '../../services/profile-service.js';
 import type { RunnerPorts } from '../../services/runner-thread-launcher.js';
 
@@ -59,13 +67,16 @@ export interface GithubAppDeps {
   env: Readonly<Record<string, string | undefined>>;
   fetch?: typeof fetch;
   api?: string;
-  now?: () => number;
   /** The admin's own GitHub token (Settings > Profile), to list their accounts. */
   githubToken?: (userId: string) => Promise<string | null>;
   /** The repository of a project, as the admin's own runner sees it. */
   projectRepo: ProjectRepo;
   /** How many users this server has. */
   userCount: () => Promise<number>;
+  /** The trips to GitHub this server started. */
+  trips: Trips;
+  /** Users' connections, which end with the App they go through. */
+  connections: Pick<ConnectionStore, 'removeOtherApps'>;
 }
 
 async function countUsers(): Promise<number> {
@@ -78,22 +89,12 @@ export const defaultGithubAppDeps = (ports: Partial<RunnerPorts> = {}): GithubAp
   env: process.env,
   projectRepo: createProjectRepo(ports),
   userCount: countUsers,
-});
-
-const STATE_TTL_MS = 10 * 60 * 1000;
-export const STATE_PREFIX = 'github_app_manifest_state:';
-export const RETURN_PAGE = '/preferences/github-app';
-/** The page GitHub returns a user to after installing or authorizing the App. */
-const CONNECT_CALLBACK_PATH = '/github/callback';
-
-export const manifestStateSchema = z.object({
-  userId: z.string(),
-  origin: z.string(),
-  expiresAt: z.number(),
+  trips: githubTrips,
+  connections: connectionStore,
 });
 
 /** The browser's origin, for the redirect back; only plain http(s) origins. */
-function originOf(header: string | undefined): string | null {
+export function originOf(header: string | undefined): string | null {
   if (!header) return null;
   try {
     const url = new URL(header);
@@ -321,7 +322,6 @@ export function createGithubAppPort(
   originHeader: string | undefined,
 ): GithubAppPort {
   const github = createGithubFetch({ fetch: deps.fetch, api: deps.api, userAgent: 'funny' });
-  const now = deps.now ?? Date.now;
   const githubToken = deps.githubToken ?? ((userId) => getProviderKey(userId, 'github'));
 
   async function status(): Promise<Result<GithubAppStatus, ApiFailure>> {
@@ -352,6 +352,30 @@ export function createGithubAppPort(
     return ok(status);
   }
 
+  /** The stored App (null: none, or unreadable), refused when server variables set it. */
+  async function replaceableApp() {
+    const existing = await loadGithubAppConfig(deps.env, deps.store);
+    const app = existing.isOk() ? existing.value : null;
+    return app?.source === 'environment'
+      ? err(failure(409, 'The GitHub App is configured through server variables'))
+      : ok(app);
+  }
+
+  /** The App this key signs for on GitHub, or why it cannot be connected. */
+  async function checkedApp(appId: string, rawKey: string | undefined) {
+    if (!rawKey) return err(failure(400, 'The private key is required for another App'));
+    const privateKey = normalizePem(rawKey).trim();
+    if (!looksLikePem(privateKey)) {
+      return err(failure(400, 'The private key is not a PEM private key'));
+    }
+    const identity = await appIdentity(github, appId, privateKey);
+    if (identity.kind === 'refused') return err(failure(400, identity.message));
+    if (identity.kind === 'unreachable') {
+      return err(failure(502, 'GitHub could not be asked about the App. Try again.'));
+    }
+    return ok({ privateKey, identity });
+  }
+
   return {
     status,
 
@@ -369,19 +393,19 @@ export function createGithubAppPort(
       return ok({ accounts, hasToken: !!token, proposed, otherUsers: users > 1 });
     },
 
-    async startManifest(userId, { target, org, public: isPublic }) {
-      const existing = await loadGithubAppConfig(deps.env, deps.store);
-      if (existing.isOk() && existing.value?.source === 'environment') {
-        return err(failure(409, 'The GitHub App is configured through server variables'));
-      }
+    async startManifest(userId, { target, org, public: isPublic, projectId, returnTo }) {
+      const replaceable = await replaceableApp();
+      if (replaceable.isErr()) return err(replaceable.error);
       const origin = originOf(originHeader);
       if (!origin) return err(failure(400, 'Missing or invalid Origin'));
 
-      const state = randomBytes(24).toString('base64url');
-      await deps.store.set(
-        `${STATE_PREFIX}${state}`,
-        JSON.stringify({ userId, origin, expiresAt: now() + STATE_TTL_MS }),
-      );
+      const state = await deps.trips.begin({
+        kind: 'create-app',
+        userId,
+        origin,
+        returnTo: returnPath(returnTo),
+        projectId: projectId ?? null,
+      });
       const action =
         target === 'org'
           ? `https://github.com/organizations/${org}/settings/apps/new?state=${state}`
@@ -391,23 +415,13 @@ export function createGithubAppPort(
     },
 
     async connectExisting(userId, { appId, privateKey: givenKey, clientSecret }) {
-      const existing = await loadGithubAppConfig(deps.env, deps.store);
-      if (existing.isOk() && existing.value?.source === 'environment') {
-        return err(failure(409, 'The GitHub App is configured through server variables'));
-      }
+      const stored = await replaceableApp();
+      if (stored.isErr()) return err(stored.error);
       // The connected App's own key serves to add a client secret to it.
-      const stored = existing.isOk() ? existing.value : null;
-      const rawKey = givenKey ?? (stored?.appId === appId ? stored.privateKey : undefined);
-      if (!rawKey) return err(failure(400, 'The private key is required for another App'));
-      const privateKey = normalizePem(rawKey).trim();
-      if (!looksLikePem(privateKey)) {
-        return err(failure(400, 'The private key is not a PEM private key'));
-      }
-      const identity = await appIdentity(github, appId, privateKey);
-      if (identity.kind === 'refused') return err(failure(400, identity.message));
-      if (identity.kind === 'unreachable') {
-        return err(failure(502, 'GitHub could not be asked about the App. Try again.'));
-      }
+      const storedKey = stored.value?.appId === appId ? stored.value.privateKey : undefined;
+      const checked = await checkedApp(appId, givenKey ?? storedKey);
+      if (checked.isErr()) return err(checked.error);
+      const { privateKey, identity } = checked.value;
       if (clientSecret && !identity.clientId) {
         return err(failure(502, 'GitHub did not answer the client ID of the App'));
       }
@@ -420,6 +434,7 @@ export function createGithubAppPort(
         clientSecret,
       });
       if (saved.isErr()) return err(failure(500, saved.error));
+      await deps.connections.removeOtherApps(appId);
       log.info('Existing GitHub App connected', {
         namespace: 'github-app',
         userId,
@@ -432,7 +447,9 @@ export function createGithubAppPort(
 
     async disconnect() {
       const deleted = await deleteGithubApp(deps.store);
-      return deleted.isErr() ? err(failure(500, deleted.error)) : ok({ ok: true as const });
+      if (deleted.isErr()) return err(failure(500, deleted.error));
+      await deps.connections.removeOtherApps(null);
+      return ok({ ok: true as const });
     },
   };
 }

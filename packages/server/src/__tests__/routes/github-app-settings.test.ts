@@ -9,6 +9,7 @@ import { Hono } from 'hono';
 
 import type { ServerEnv, UserRole } from '../../lib/types.js';
 import { fakeFetch } from '../helpers/builders-routes.js';
+import { memoryTripStorage } from '../services/github-app/helpers.js';
 
 // The stored App's key is encrypted with the keyring: keep it out of ~/.funny.
 const dataDir = mkdtempSync(join(tmpdir(), 'funny-github-app-routes-'));
@@ -17,6 +18,7 @@ afterAll(() => rmSync(dataDir, { recursive: true, force: true }));
 
 const { createGithubAppSettingsRoutes } = await import('../../routes/github-app-settings.js');
 const { createGithubAppPort } = await import('../../trpc/ports/github-app.js');
+const { createTrips } = await import('../../services/github-app/trips.js');
 const { mountTrpc } = await import('../../trpc/mount.js');
 const { authzPort } = await import('../../trpc/ports/authz.js');
 
@@ -46,13 +48,19 @@ function setup(
   };
   let clock = Date.parse('2026-11-10T12:00:00Z');
   const conversions: string[] = [];
+  const trips = memoryTripStorage();
+  /** The App whose connections stayed at each change of App (null: none). */
+  const keptConnectionsOf: (string | null)[] = [];
   const admins = new Set(['admin-1', 'admin-2']);
   const deps = {
     store,
     isAdmin: async (userId: string) => admins.has(userId),
     env: opts.env ?? {},
     api: 'https://api.example',
-    now: () => clock,
+    trips: createTrips(trips, () => clock),
+    connections: {
+      removeOtherApps: async (appId: string | null) => void keptConnectionsOf.push(appId),
+    },
     githubToken: async () => opts.token ?? null,
     projectRepo: async () => opts.projectRepo ?? null,
     userCount: async () => opts.users ?? 1,
@@ -111,6 +119,8 @@ function setup(
   anonymous.route('/api/settings/github-app', routes);
   return {
     data,
+    trips: trips.data,
+    keptConnectionsOf,
     conversions,
     admins,
     anonymous,
@@ -262,12 +272,13 @@ describe('GitHub App settings', () => {
   });
 
   test('the callback stores the App, sends the admin on to install it, and the status shows it', async () => {
-    const { admin, anonymous, data } = setup();
+    const { admin, anonymous, data, keptConnectionsOf } = setup();
     const { state } = (await start(admin)).body;
     const res = await callback(anonymous, state);
     expect(res.status).toBe(302);
-    expect(res.headers.get('location')).toBe(
-      'https://github.com/apps/funny-acme/installations/new',
+    // Installing goes on with a trip of its own, which ends in the admin's authorization.
+    expect(res.headers.get('location')).toMatch(
+      /^https:\/\/github\.com\/apps\/funny-acme\/installations\/new\?state=[\w-]{32}$/,
     );
     const atRest = JSON.stringify([...data.values()]);
     expect(atRest).not.toContain('PRIVATE KEY');
@@ -288,6 +299,8 @@ describe('GitHub App settings', () => {
 
     await disconnect(admin);
     expect((await status(admin)).body).toMatchObject({ configured: false });
+    // Connections through another App ended with the new one, and every one with the disconnect.
+    expect(keptConnectionsOf).toEqual(['42', null]);
   });
 
   test('the status names the permissions the App lacks, read as the App', async () => {
@@ -395,7 +408,7 @@ describe('GitHub App settings', () => {
   });
 
   test('an unknown, reused or expired state, or a demoted admin, stores nothing and calls GitHub never', async () => {
-    const { admin, admins, anonymous, conversions, data, advance } = setup();
+    const { admin, admins, anonymous, conversions, data, trips, advance } = setup();
     expect((await callback(anonymous, 'u'.repeat(32))).status).toBe(400);
 
     const first = (await start(admin)).body.state;
@@ -412,7 +425,9 @@ describe('GitHub App settings', () => {
     expect((await callback(anonymous, late)).status).toBe(400);
 
     expect(conversions).toHaveLength(1);
-    expect([...data.keys()].filter((k) => k.startsWith('github_app_manifest_state:'))).toEqual([]);
+    // Only the installation the first callback went on to is left.
+    expect(trips.size).toBe(1);
+    expect([...data.keys()].some((k) => k.includes('trip'))).toBe(false);
   });
 
   test('accounts: the personal account and the organizations the admin administers', async () => {

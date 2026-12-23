@@ -14,21 +14,21 @@
 
 ## 3. The user's connection
 
-- [ ] 3.1 Add `github_connections` on SQLite and PostgreSQL, its transition table and its repository with compare-and-set writes. Verify: migration tests on both databases and a test of every transition, legal and refused.
-- [ ] 3.2 Start and complete: single-use `state` bound to the user, PKCE, in-app return path. Verify: tests for another user's state, a replay, an expired state, a missing state and an external return address, each storing nothing.
-- [ ] 3.3 Renewal with a lease. Verify: tests with two concurrent processes (one request to GitHub), a refused refresh, a revoked token, a 5xx and an abandoned lease.
-- [ ] 3.4 End connections on disconnect, user deletion, App replacement or removal, and `github_app_authorization`. Verify: a test per path, including that other users' rows stay.
-- [ ] 3.5 Describe the lifecycle in `docs/architecture/state-machines.md` and the auth notes in `CLAUDE.md` and `openwiki/operations/deployment-and-auth.md`. Verify: the states listed match the code's table.
+- [x] 3.1 Add `github_connections` on SQLite and PostgreSQL, its transition table and its repository with compare-and-set writes. Verify: migration tests on both databases and a test of every transition, legal and refused.
+- [x] 3.2 Start and complete: single-use `state` bound to the user, PKCE, in-app return path. Verify: tests for another user's state, a replay, an expired state, a missing state and an external return address, each storing nothing.
+- [x] 3.3 Renewal with a lease. Verify: tests with two concurrent processes (one request to GitHub), a refused refresh, a revoked token, a 5xx and an abandoned lease.
+- [x] 3.4 End connections on disconnect, user deletion, App replacement or removal, and `github_app_authorization`. Verify: a test per path, including that other users' rows stay.
+- [x] 3.5 Describe the lifecycle in `docs/architecture/state-machines.md` and the auth notes in `CLAUDE.md` and `openwiki/operations/deployment-and-auth.md`. Verify: the states listed match the code's table.
 
 ## 4. Access
 
 - [ ] 4.1 Use the connection in `accessCapToken`, after the owner's project token and before the PAT. Verify: tests for each source, their order, and a member who never gets the project owner's access.
-- [ ] 4.2 Answer `not-reachable` when a connection cannot see a repository. Verify: "not installed" and "no access" give the same answer.
-- [ ] 4.3 Keep the connection off the data channel. Verify: a test that neither a general nor a sandbox runner receives it from any GitHub credential operation.
+- [x] 4.2 Answer `not-reachable` when a connection cannot see a repository. Verify: "not installed" and "no access" give the same answer.
+- [x] 4.3 Keep the connection off the data channel. Verify: a test that neither a general nor a sandbox runner receives it from any GitHub credential operation.
 
 ## 5. API
 
-- [ ] 5.1 Add the `githubConnection` tRPC group (`status`, `start`, `complete`, `disconnect`) with its contract. Verify: tests for every next step, for a project the caller cannot see (404), and `bun run lint` (`fitness:trpc-api`).
+- [x] 5.1 Add the `githubConnection` tRPC group (`status`, `start`, `complete`, `disconnect`) with its contract. Verify: tests for every next step, for a project the caller cannot see (404), and `bun run lint` (`fitness:trpc-api`).
 
 ## 6. Interface
 

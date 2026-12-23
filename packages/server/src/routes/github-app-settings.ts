@@ -13,9 +13,8 @@
  * describes the flow.
  */
 
-import { createGithubFetch, type GithubFetch } from '@funny/core/github-app';
+import { createGithubFetch, githubAppInstallUrl, type GithubFetch } from '@funny/core/github-app';
 import { user } from '@funny/shared/db/schema-sqlite';
-import { parseStoredJson } from '@funny/shared/json-validation';
 import { eq } from 'drizzle-orm';
 import { Hono } from 'hono';
 
@@ -24,36 +23,9 @@ import { audit } from '../lib/audit.js';
 import { log } from '../lib/logger.js';
 import type { ServerEnv } from '../lib/types.js';
 import { userRoleSchema } from '../lib/types.js';
-import {
-  saveGithubApp,
-  type SettingsStore,
-  type StoredGithubApp,
-} from '../services/github-app/app-config.js';
-import {
-  defaultGithubAppDeps,
-  manifestStateSchema,
-  RETURN_PAGE,
-  STATE_PREFIX,
-  type GithubAppDeps,
-} from '../trpc/ports/github-app.js';
-
-/**
- * Who started the flow and where to send them back, when `state` is a flow
- * started less than ten minutes ago. The state is deleted either way (single use).
- */
-async function consumeState(
-  store: SettingsStore,
-  state: string,
-  now: number,
-): Promise<{ userId: string; origin: string } | null> {
-  const key = `${STATE_PREFIX}${state}`;
-  const raw = await store.get(key);
-  if (!raw) return null;
-  await store.delete(key);
-  const saved = parseStoredJson(manifestStateSchema, raw, 'github app manifest state');
-  if (!saved.ok || saved.value.expiresAt < now) return null;
-  return { userId: saved.value.userId, origin: saved.value.origin };
-}
+import { saveGithubApp, type StoredGithubApp } from '../services/github-app/app-config.js';
+import { GITHUB_SETTINGS_PATH } from '../services/github-app/trips.js';
+import { defaultGithubAppDeps, type GithubAppDeps } from '../trpc/ports/github-app.js';
 
 /** Production: the user's current role, read from Better Auth's `user` table. */
 async function isAdminInDb(userId: string): Promise<boolean> {
@@ -100,18 +72,16 @@ export function createGithubAppSettingsRoutes(
   deps: GithubAppDeps & { isAdmin?: (userId: string) => Promise<boolean> },
 ) {
   const github = createGithubFetch({ fetch: deps.fetch, api: deps.api, userAgent: 'funny' });
-  const now = deps.now ?? Date.now;
   const isAdmin = deps.isAdmin ?? isAdminInDb;
   const routes = new Hono<ServerEnv>();
 
   routes.get('/callback', async (c) => {
     const code = c.req.query('code');
     const state = c.req.query('state');
-    if (!code || !state || !/^[A-Za-z0-9_-]{16,64}$/.test(state)) {
-      return c.json({ error: 'Invalid callback' }, 400);
-    }
-    const flow = await consumeState(deps.store, state, now());
-    if (!flow) return c.json({ error: 'Unknown, used or expired state' }, 400);
+    if (!code || !state) return c.json({ error: 'Invalid callback' }, 400);
+    const flow = await deps.trips.finish(state);
+    if (flow?.kind !== 'create-app')
+      return c.json({ error: 'Unknown, used or expired state' }, 400);
     if (!(await isAdmin(flow.userId))) {
       audit({
         action: 'authz.cross_tenant_refused',
@@ -123,20 +93,24 @@ export function createGithubAppSettingsRoutes(
       return c.json({ error: 'Forbidden: admin required' }, 403);
     }
     const origin = flow.origin;
-    const back = (outcome: string) => c.redirect(`${origin}${RETURN_PAGE}?githubApp=${outcome}`);
+    const back = (outcome: string) =>
+      c.redirect(`${origin}${GITHUB_SETTINGS_PATH}?githubApp=${outcome}`);
 
     const app = await convertManifest(github, code);
     if (!app) return back('error');
     const stored = await saveGithubApp(deps.store, { ...app, origin });
     if (stored.isErr()) return back('error');
+    await deps.connections.removeOtherApps(app.appId);
     log.info('GitHub App connected', {
       namespace: 'github-app',
       appId: app.appId,
       slug: app.slug,
       owner: app.owner,
     });
-    // Straight on to installing it: one trip to GitHub instead of two.
-    return c.redirect(`https://github.com/apps/${encodeURIComponent(app.slug)}/installations/new`);
+    // Straight on to installing it, which also asks for the admin's own
+    // authorization: one trip to GitHub instead of three.
+    const next = await deps.trips.begin({ ...flow, kind: 'install', installed: true });
+    return c.redirect(`${githubAppInstallUrl(app.slug)}?state=${next}`);
   });
 
   return routes;

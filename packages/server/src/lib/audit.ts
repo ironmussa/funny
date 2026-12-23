@@ -99,6 +99,13 @@ type AuditAction =
   | 'github.sandbox_token_issued'
   /** A sandbox thread's GitHub App token request was refused. */
   | 'github.sandbox_token_refused'
+  /** A user connected or disconnected their own GitHub account (github-app-one-click-connect). */
+  | 'github.connected'
+  | 'github.disconnected'
+  /** GitHub ended a user's connection: revoked there, or its renewal refused. */
+  | 'github.connection_ended'
+  /** A return from GitHub that this user did not start, or that was used or expired. */
+  | 'github.connection_refused'
   /** A project secret was created or changed (project-secrets). Never carries the value. */
   | 'secret.set'
   | 'secret.delete'

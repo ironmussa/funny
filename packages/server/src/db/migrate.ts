@@ -3621,6 +3621,43 @@ const migrations: Migration[] = [
       await ctx().addColumn('thread_sandboxes', 'variant', 'TEXT NOT NULL', "'base'");
     },
   },
+  {
+    // openspec github-app-one-click-connect: each user's own connection to
+    // GitHub through the App, and the installations that wait for an owner.
+    name: '200_github_connections',
+    async up() {
+      await ctx().exec(sql`
+        CREATE TABLE IF NOT EXISTS github_connections (
+          user_id TEXT PRIMARY KEY,
+          app_id TEXT NOT NULL,
+          github_user_id TEXT NOT NULL,
+          login TEXT NOT NULL,
+          state TEXT NOT NULL,
+          access_token_enc TEXT,
+          access_token_hash TEXT,
+          access_expires_at TEXT,
+          refresh_token_enc TEXT,
+          refresh_expires_at TEXT,
+          lease_id TEXT,
+          lease_until TEXT,
+          connected_at TEXT NOT NULL,
+          updated_at TEXT NOT NULL
+        )
+      `);
+      await ctx().exec(sql`
+        CREATE INDEX IF NOT EXISTS idx_github_connections_github_user
+        ON github_connections (github_user_id)
+      `);
+      await ctx().exec(sql`
+        CREATE TABLE IF NOT EXISTS github_install_requests (
+          user_id TEXT NOT NULL,
+          repo TEXT NOT NULL,
+          requested_at TEXT NOT NULL,
+          PRIMARY KEY (user_id, repo)
+        )
+      `);
+    },
+  },
 ];
 
 /** The columns that held a token in clear, and the ones of its encrypted copy. */

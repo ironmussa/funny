@@ -106,7 +106,7 @@ An App connected by its ID and key may add its client secret in the same form. T
 
 ### 7. One status decides what the button does
 
-`githubConnection.status({ projectId? })` answers one next step, and the server decides it: `create-app` (admin), `ask-admin`, `authorize`, `choose-repositories`, `waiting-approval`, `ready`. The settings page, the sandbox choice, the factory and the thread card render that answer; none derives it again. With a `projectId` it requires access to the project.
+`githubConnection.status({ projectId? })` answers one next step, and the server decides it: `create-app` (admin), `add-client-secret` (admin, an App connected before connections existed), `ask-admin`, `authorize`, `choose-repositories`, `waiting-approval`, `ready`. The settings page, the sandbox choice, the factory and the thread card render that answer; none derives it again. With a `projectId` it requires access to the project.
 
 `waiting-approval` covers an organization member who may only request the installation: GitHub sends the request to an owner and returns with `setup_action=request`. funny remembers it for that user and repository until the App reaches it or the user retries.
 

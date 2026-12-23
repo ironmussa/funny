@@ -54,6 +54,12 @@ describe('child env scrubbing', () => {
     expect(env.GH_TOKEN).toBe('ghp_user');
   });
 
+  test("a child does not get the runner's data directory, unless it is given on purpose", () => {
+    const parent = { ...PARENT, FUNNY_DATA_DIR: '/data' };
+    expect(buildChildEnv({}, parent).FUNNY_DATA_DIR).toBeUndefined();
+    expect(buildChildEnv({ FUNNY_DATA_DIR: '/data' }, parent).FUNNY_DATA_DIR).toBe('/data');
+  });
+
   test('defaults to scrubbing the real process.env', () => {
     const prev = process.env.RUNNER_AUTH_SECRET;
     process.env.RUNNER_AUTH_SECRET = 'leak-me';

@@ -45,6 +45,7 @@ import {
   isObjectOrNull,
   isSessionIdle,
   nullAfter,
+  requireWorkingDirectory,
   toResultMessage,
   toUserMessage,
   unattendedPermissionDenial,
@@ -315,6 +316,8 @@ export class SDKClaudeProcess extends BaseAgentProcess {
       disallowedTools: this.options.disallowedTools?.join(', ') ?? 'none',
       permissionMode: this.options.permissionMode ?? 'none',
     });
+
+    requireWorkingDirectory(this.options);
 
     // Before `query()`: a missing or too-old executable fails the start with
     // an error the thread shows, and nothing is spawned.

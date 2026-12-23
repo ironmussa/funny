@@ -19,7 +19,7 @@ Preloads (each package's `bunfig.toml`):
   `?url` / `?worker` imports, `setup.ts` adds jest-dom matchers, RTL cleanup and
   polyfills.
 - **runtime:** `src/__tests__/isolate-data-dir.ts` points `FUNNY_DATA_DIR` at a temp dir,
-  so no test reads or writes `~/.funny` (a PTY daemon a test starts would otherwise
+  also when the run already has one, so no test touches `~/.funny` or a live runner's data (a PTY daemon a test starts would otherwise
   replace the user's `pty.sock`).
 
 ## `@funny/test-kit`

@@ -32,7 +32,7 @@ function fakeClaude(version: string): string {
   return path;
 }
 
-async function startError(options: { readOnly?: boolean }): Promise<Error> {
+async function startError(options: { readOnly?: boolean; cwd?: string }): Promise<Error> {
   const { SDKClaudeProcess } = await import('../agents/sdk-claude.js');
   const proc = new SDKClaudeProcess({ prompt: 'hi', cwd: dir, ...options });
   return new Promise<Error>((resolve) => {
@@ -79,4 +79,12 @@ describe('a Claude start and its executable', () => {
       expect(queries[0].pathToClaudeCodeExecutable).toBe(path);
     },
   );
+
+  test('a missing working directory is named, not reported as a broken executable', async () => {
+    const cwd = join(dir, 'removed-worktree');
+    const error = await startError({ cwd });
+    expect(error.message).toContain('working directory does not exist');
+    expect(error.message).toContain(cwd);
+    expect(queries).toEqual([]);
+  });
 });

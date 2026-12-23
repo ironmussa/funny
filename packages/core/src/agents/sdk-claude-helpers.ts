@@ -5,10 +5,12 @@
  * holds only the query lifecycle.
  */
 
+import { existsSync } from 'node:fs';
+
 import type { EffortLevel, SDKMessage } from '@anthropic-ai/claude-agent-sdk';
 import { isSensitiveEnvVar, scrubSensitiveEnv } from '@funny/shared/lib/child-env';
 
-import type { CLIMessage } from './types.js';
+import type { CLIMessage, ClaudeProcessOptions } from './types.js';
 
 const SENSITIVE_PATH_TOOLS = new Set(['Bash', 'Edit', 'Write', 'NotebookEdit', 'Read']);
 const SENSITIVE_PATH_PATTERNS = [/(?:^|[^A-Za-z0-9_])\.claude(?:[/\s'"`]|$)/, /\.config\/claude/];
@@ -205,4 +207,16 @@ export function claudeSpawnEnv(
     if (value !== undefined && isSensitiveEnvVar(name)) env[name] = value;
   }
   return env;
+}
+
+/**
+ * Fails a start whose working directory is gone. Its spawn would fail with
+ * ENOENT, which the SDK reports as a broken Claude Code executable. A caller
+ * with its own spawn decides where the process runs.
+ */
+export function requireWorkingDirectory(
+  options: Pick<ClaudeProcessOptions, 'cwd' | 'spawnClaudeCodeProcess'>,
+): void {
+  if (options.spawnClaudeCodeProcess || existsSync(options.cwd)) return;
+  throw new Error(`The thread's working directory does not exist: ${options.cwd}`);
 }

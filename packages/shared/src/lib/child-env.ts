@@ -7,12 +7,13 @@
  * {@link buildChildEnv} (or {@link scrubSensitiveEnv}) instead of an ad-hoc
  * `{ ...process.env }`.
  *
- * Only funny's OWN infrastructure secrets are removed. User-facing provider
+ * Only funny's OWN infrastructure secrets are removed, and the location of its
+ * data directory (what a child does with it lands on the live runner's files). User-facing provider
  * credentials (ANTHROPIC_API_KEY, OPENAI_API_KEY, GH_TOKEN, …) are left alone:
  * agents legitimately need them.
  */
 
-/** Env vars holding funny infrastructure secrets. Never passed to a child. */
+/** funny's infrastructure secrets and its data directory. Never passed to a child. */
 export const SENSITIVE_ENV_VARS: readonly string[] = [
   // Runner ↔ server
   'RUNNER_AUTH_SECRET',
@@ -43,11 +44,14 @@ export const SENSITIVE_ENV_VARS: readonly string[] = [
   // Desktop embedded browser relay (token-bearing loopback endpoint)
   'FUNNY_DESKTOP_RELAY',
   'FUNNY_DESKTOP_INSTANCE',
+  // Not a secret: funny's own data directory. A funny, or its tests, started by an
+  // agent would work on the files of the runner the agent runs on.
+  'FUNNY_DATA_DIR',
 ];
 
 const SENSITIVE = new Set(SENSITIVE_ENV_VARS);
 
-/** True when `name` is a funny infrastructure secret that children must not see. */
+/** True when `name` is a funny variable that children must not see. */
 export function isSensitiveEnvVar(name: string): boolean {
   return SENSITIVE.has(name.toUpperCase());
 }

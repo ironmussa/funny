@@ -13,11 +13,13 @@ import {
   appendFileSync,
   existsSync,
   mkdirSync,
+  mkdtempSync,
   readFileSync,
   readdirSync,
   rmSync,
   writeFileSync,
 } from 'fs';
+import { tmpdir } from 'os';
 import { join } from 'path';
 
 import { internal, type DomainError } from '@funny/shared/errors';
@@ -66,9 +68,10 @@ mock.module('../../services/shutdown-manager.js', () => ({
 }));
 
 const actualSecretFiles = { ...(await import('../../services/agent-startup/secret-files.js')) };
-/** The secret files of these tests: never the ones of the person who runs them. */
+/** The home of these tests' secret files, deleted after each: never one under DATA_DIR. */
+const secretsHome = mkdtempSync(join(tmpdir(), 'funny-job-secrets-'));
 const secretFilesDirFor = (userId: string, threadId: string) =>
-  actualSecretFiles.secretFilesDirFor(userId, threadId, join(DATA_DIR, 'home'));
+  actualSecretFiles.secretFilesDirFor(userId, threadId, secretsHome);
 mock.module('../../services/agent-startup/secret-files.js', () => ({
   ...actualSecretFiles,
   secretFilesDirFor,
@@ -402,7 +405,7 @@ describe('job completion during an open turn', () => {
     };
     afterEach(() => {
       noteRunSecrets('thread-1', []);
-      rmSync(join(DATA_DIR, 'home'), { recursive: true, force: true });
+      rmSync(secretsHome, { recursive: true, force: true });
     });
 
     test('are not in the output stored, shown or sent, also once the file expired', async () => {

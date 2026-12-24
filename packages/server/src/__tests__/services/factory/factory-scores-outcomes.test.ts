@@ -103,12 +103,12 @@ describe('scores by graded outcome', () => {
 });
 
 describe('the scorer guide', () => {
-  test('both of its sample scorers parse', async () => {
+  test('its three sample scorers parse', async () => {
     const guide = await Bun.file(
       new URL('../../../../../../docs/guides/factory-scorers.md', import.meta.url),
     ).text();
     const samples = [...guide.matchAll(/```markdown\n([\s\S]*?)```/g)].map((m) => m[1]!);
-    expect(samples).toHaveLength(2);
+    expect(samples).toHaveLength(3);
     for (const sample of samples) {
       const parsed = parseScorerMarkdown('sample', sample);
       expect(parsed.ok).toBe(true);

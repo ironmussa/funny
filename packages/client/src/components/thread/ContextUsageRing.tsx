@@ -73,7 +73,7 @@ function TokenLine({ usedTokens, maxTokens }: { usedTokens?: number; maxTokens?:
     return null;
   }
   return (
-    <p className="text-muted-foreground mt-1 text-xs">
+    <p className="text-muted-foreground mt-0.5">
       {formatTokens(usedTokens)} / {formatTokens(maxTokens)} tokens used ·{' '}
       {formatTokens(Math.max(0, maxTokens - usedTokens))} left
     </p>
@@ -118,7 +118,7 @@ export function ContextUsageRing({
         align="end"
         className={cn(breakdown || account ? 'w-80' : 'w-64')}
       >
-        <div className="text-sm">
+        <div>
           {threadId && (
             <AgentAccountSummary
               account={account}
@@ -128,7 +128,7 @@ export function ContextUsageRing({
           )}
           <p className="font-medium">{remaining}% of context remaining until auto-compact.</p>
           <TokenLine usedTokens={usedTokens} maxTokens={maxTokens} />
-          <p className="text-muted-foreground mt-1 text-xs">Click to compact now.</p>
+          <p className="text-muted-foreground mt-0.5">Click to compact now.</p>
           {breakdown && <ContextBreakdownPanel breakdown={breakdown} liveUsedTokens={usedTokens} />}
         </div>
       </HoverCardContent>

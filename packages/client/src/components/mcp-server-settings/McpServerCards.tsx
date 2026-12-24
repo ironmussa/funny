@@ -95,7 +95,7 @@ function McpServerToggle({
           {switchControl}
         </span>
       </TooltipTrigger>
-      <TooltipContent side="left" variant="padded" className="max-w-xs text-left">
+      <TooltipContent side="left" className="max-w-xs text-left">
         <p className="leading-snug">{t(tooltipKey)}</p>
       </TooltipContent>
     </Tooltip>

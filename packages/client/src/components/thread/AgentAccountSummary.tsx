@@ -42,8 +42,8 @@ type AccountInfo = AgentAccountRow['account'];
 /** The execution profile name, and the plan badge when the plan is known. */
 function AccountHeader({ name, plan }: { name: string; plan: string | null | undefined }) {
   return (
-    <div className="flex items-center gap-2">
-      <UserRound className="text-muted-foreground size-4 shrink-0" />
+    <div className="flex items-center gap-1.5">
+      <UserRound className="text-muted-foreground icon-sm shrink-0" />
       <span className="min-w-0 truncate font-medium" data-testid="agent-account-profile">
         {name}
       </span>
@@ -126,7 +126,7 @@ function AccountUsageSection({
 }) {
   if (windows.length === 0) return null;
   return (
-    <div className="mt-2 space-y-2" data-testid="agent-account-usage">
+    <div className="mt-1.5 space-y-1.5" data-testid="agent-account-usage">
       {windows.map((w) => (
         <UsageWindowRow key={w.key} window={w} now={now} />
       ))}
@@ -151,11 +151,11 @@ export function AgentAccountSummary({ account, profileName, provider }: Props) {
   const apiProvider = account && windows.length === 0 ? thirdPartyProvider(info) : null;
 
   return (
-    <div data-testid="agent-account-summary" className="border-border mb-3 border-b pb-3">
+    <div data-testid="agent-account-summary" className="border-border mb-1.5 border-b pb-1.5">
       <AccountHeader name={name} plan={plan} />
       {identity && (
         <p
-          className="text-muted-foreground mt-0.5 truncate pl-6 text-xs"
+          className="text-muted-foreground mt-0.5 truncate text-xs"
           data-testid="agent-account-identity"
         >
           {identity}
@@ -168,7 +168,7 @@ export function AgentAccountSummary({ account, profileName, provider }: Props) {
         now={now}
       />
       {apiProvider && (
-        <p className="text-muted-foreground mt-1 pl-6 text-xs">
+        <p className="text-muted-foreground mt-1 text-xs">
           Plan limits do not apply ({apiProvider}).
         </p>
       )}

@@ -1243,6 +1243,33 @@ mark.md-search-match[data-active='true'] {
     --tooltip-border: hsl(0 0% 100%);
   }
 
+  /* Inside a tooltip or a hover card the surface is white, so what it holds
+     (muted text, separators, buttons, status colors) takes light values. */
+  .theme-minimal .tooltip-surface {
+    --background: 0 0% 100%;
+    --foreground: 0 0% 0%;
+    --primary: 0 0% 9%;
+    --primary-foreground: 0 0% 98%;
+    --secondary: 0 0% 95%;
+    --secondary-foreground: 0 0% 9%;
+    --muted: 0 0% 93%;
+    --muted-foreground: 0 0% 40%;
+    --accent: 0 0% 94%;
+    --accent-foreground: 0 0% 9%;
+    --border: 0 0% 88%;
+    --input: 0 0% 88%;
+    --ring: 0 0% 9%;
+    --link: 221 83% 48%;
+    --status-success: 142 72% 32%;
+    --status-error: 0 72% 48%;
+    --status-warning: 32 95% 38%;
+    --status-info: 217 80% 48%;
+    --status-pending: 38 92% 38%;
+    --status-interrupted: 25 95% 42%;
+    --status-neutral: 0 0% 45%;
+    --status-violet: 263 60% 50%;
+  }
+
   /* Inside the right side, its surface is the background, and hover / selected
      rows move one step above it so they still show. */
   .theme-minimal .right-panel-surface {

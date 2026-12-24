@@ -165,7 +165,7 @@ function DetailLists({ breakdown }: { breakdown: ContextBreakdown }) {
   const systemDeferred = breakdown.deferredSystemTools ?? [];
 
   return (
-    <div className="text-muted-foreground mt-2 border-t pt-1">
+    <div className="text-muted-foreground mt-1.5 border-t pt-1">
       {breakdown.mcpTools ? (
         <DetailList
           testId="context-breakdown-mcp-toggle"
@@ -255,14 +255,14 @@ export function ContextBreakdownPanel({
   const updated = shortTimeAgo(breakdown.capturedAt);
 
   return (
-    <div data-testid="context-breakdown" className="mt-3 border-t pt-2 text-xs">
-      <div className="mb-1.5 flex justify-between">
+    <div data-testid="context-breakdown" className="mt-1.5 border-t pt-1.5">
+      <div className="mb-1 flex justify-between">
         <span className={cn('font-medium', usedColor(percentage))}>{percentage}% used</span>
         <span className="text-muted-foreground tabular-nums">
           {formatTokens(usedTokens)} / {formatTokens(maxTokens)}
         </span>
       </div>
-      <div className="bg-muted mb-2.5 flex h-2 w-full gap-px overflow-hidden rounded-full">
+      <div className="bg-muted mb-1.5 flex h-2 w-full gap-px overflow-hidden rounded-full">
         {barSegments.map((c) => (
           <div
             key={c.id ?? c.name}
@@ -286,7 +286,7 @@ export function ContextBreakdownPanel({
         </ul>
       )}
       <DetailLists breakdown={breakdown} />
-      <p className="text-muted-foreground mt-2">
+      <p className="text-muted-foreground mt-1">
         {updated === 'now' ? 'Updated just now.' : `Updated ${updated} ago.`} Send a message to
         refresh.
       </p>

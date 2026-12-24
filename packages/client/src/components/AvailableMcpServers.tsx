@@ -170,19 +170,14 @@ export function AvailableMcpServers({
                   {server.name}
                 </Badge>
               </TooltipTrigger>
-              <TooltipContent
-                side="bottom"
-                align="start"
-                variant="padded"
-                className="w-72 text-left"
-              >
+              <TooltipContent side="bottom" align="start" className="w-72 text-left">
                 <div className="flex items-start justify-between gap-3">
                   <p className="text-foreground min-w-0 truncate font-medium">{server.name}</p>
                   <span className="border-border bg-muted text-muted-foreground text-2xs shrink-0 rounded-full border px-1.5 py-0.5 font-mono leading-none uppercase">
                     {server.type}
                   </span>
                 </div>
-                <dl className="mt-2 space-y-1.5">
+                <dl className="mt-1 space-y-0.5">
                   <div className="grid grid-cols-[74px_minmax(0,1fr)] gap-2">
                     <dt className="text-muted-foreground">
                       {t('mcp.tooltip.transport', 'Transport')}
@@ -215,7 +210,7 @@ export function AvailableMcpServers({
                   </div>
                 </dl>
                 {needsAuth && (
-                  <div className="border-status-warning/30 bg-status-warning/10 mt-2 rounded border px-2 py-1.5">
+                  <div className="border-status-warning/30 bg-status-warning/10 mt-1 rounded border px-2 py-1">
                     <p className="text-status-warning">{t('mcp.authHint')}</p>
                   </div>
                 )}

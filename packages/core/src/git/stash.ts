@@ -6,6 +6,7 @@ import { processError, internal, type DomainError } from '@funny/shared/errors';
 import { ResultAsync } from 'neverthrow';
 
 import { git } from './base.js';
+import { getCommitFilesCli } from './log.js';
 import { getNativeGit } from './native.js';
 import { gitRead, LARGE_OUTPUT_BYTES } from './process.js';
 
@@ -99,8 +100,13 @@ export function stashShow(
 ): ResultAsync<Array<{ path: string; additions: number; deletions: number }>, DomainError> {
   const native = getNativeGit();
   if (native) {
+    // In a partial clone the CLI fetches the blobs the native module reports missing.
     return ResultAsync.fromPromise(native.getStashShow(cwd, stashRef), (error) =>
       internal(String(error)),
+    ).orElse(() =>
+      getCommitFilesCli(cwd, stashRef).map((files) =>
+        files.map(({ path, additions, deletions }) => ({ path, additions, deletions })),
+      ),
     );
   }
   return ResultAsync.fromPromise(

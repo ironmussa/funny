@@ -868,51 +868,59 @@ function getCommitFilesUnchecked(
         })),
       ),
       (error) => processError(String(error), 1, ''),
-    );
+      // In a partial clone the CLI fetches the blobs the native module reports missing.
+    ).orElse(() => getCommitFilesCli(cwd, hash));
   }
+  return getCommitFilesCli(cwd, hash);
+}
+
+/**
+ * The files of a commit against its first parent, as the native module gives
+ * them: a merge has the files of its first-parent diff, and a commit without a
+ * parent (a root, or the edge of a shallow clone) adds all of its files.
+ */
+export function getCommitFilesCli(
+  cwd: string,
+  rev: string,
+): ResultAsync<CommitFileEntry[], DomainError> {
   return ResultAsync.fromPromise(
     (async () => {
-      // Run both commands in parallel
-      const [nameStatusResult, numstatResult] = await Promise.all([
-        gitRead(['diff-tree', '--no-commit-id', '-r', '--name-status', '--end-of-options', hash], {
+      // Resolved once, so both reads below are of the same commit.
+      const resolved = await gitRead(['rev-list', '--parents', '-n1', '--end-of-options', rev], {
+        cwd,
+      });
+      const [commit, parent] = resolved.stdout.trim().split(' ');
+      const trees = parent ? [parent, commit] : ['--root', commit];
+      const diffTree = (format: string) =>
+        gitRead(['diff-tree', '--no-commit-id', '--no-renames', '-r', '-z', format, ...trees], {
           cwd,
-          reject: false,
-        }),
-        gitRead(['diff-tree', '--no-commit-id', '-r', '--numstat', '--end-of-options', hash], {
-          cwd,
-          reject: false,
-        }),
+        });
+      const [nameStatus, numstat] = await Promise.all([
+        diffTree('--name-status'),
+        diffTree('--numstat'),
       ]);
 
-      if (nameStatusResult.exitCode !== 0) return [];
-
-      // Parse numstat into a map: path → { additions, deletions }
-      const statMap = new Map<string, { additions: number; deletions: number }>();
-      if (numstatResult.exitCode === 0 && numstatResult.stdout.trim()) {
-        for (const line of numstatResult.stdout.trim().split('\n')) {
-          const parts = line.split('\t');
-          if (parts.length >= 3) {
-            const additions = parts[0] === '-' ? 0 : parseInt(parts[0], 10) || 0;
-            const deletions = parts[1] === '-' ? 0 : parseInt(parts[1], 10) || 0;
-            const path = parts.slice(2).join('\t'); // handle paths with tabs
-            statMap.set(path, { additions, deletions });
-          }
-        }
+      // `-z`: paths as they are, never quoted. `<added>\t<deleted>\t<path>`, `-` for binary.
+      const stats = new Map<string, { additions: number; deletions: number }>();
+      for (const record of numstat.stdout.split('\0')) {
+        const [additions, deletions, ...path] = record.split('\t');
+        if (path.length === 0) continue;
+        stats.set(path.join('\t'), {
+          additions: parseInt(additions, 10) || 0,
+          deletions: parseInt(deletions, 10) || 0,
+        });
       }
 
-      // Parse name-status
+      // `<status>`, `<path>`, one after the other.
+      const fields = nameStatus.stdout.split('\0');
       const files: CommitFileEntry[] = [];
-      for (const line of nameStatusResult.stdout.trim().split('\n')) {
-        if (!line) continue;
-        const parts = line.split('\t');
-        if (parts.length < 2) continue;
-        const statusChar = parts[0][0]; // R100 → R, etc.
-        const status = STATUS_MAP.get(statusChar) || 'modified';
-        // For renames/copies, use the destination path (parts[2])
-        const path =
-          parts.length >= 3 && (statusChar === 'R' || statusChar === 'C') ? parts[2] : parts[1];
-        const stats = statMap.get(path) || { additions: 0, deletions: 0 };
-        files.push({ path, status, ...stats });
+      for (let i = 0; i + 1 < fields.length; i += 2) {
+        const path = fields[i + 1];
+        files.push({
+          path,
+          status: STATUS_MAP.get(fields[i]) || 'modified',
+          ...(stats.get(path) || { additions: 0, deletions: 0 }),
+        });
       }
       return files;
     })(),

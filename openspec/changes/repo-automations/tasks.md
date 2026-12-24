@@ -28,17 +28,17 @@
 
 ## 4. Automations in the repository
 
-- [ ] 4.0 Migration for the repository: `repo_automations`, the activation columns with their partial unique index, `definition_version` on runs (D8, D10, D13). Verify as in 1.2.
-- [ ] 4.1 `CodeHost`: list a folder at a commit, with git's object ids. Verify with adapter tests, an absent folder included.
-- [ ] 4.1b The file's zod schema, on the check's (D1). Verify with unit tests: a full file, defaults, each refused field, a schedule that does not parse.
-- [ ] 4.2 Synchronization: pure plan (add, change, invalid, repeated `id`, remove, return) and its writer, with the 15 minute poll taken by one process (D8, D9). Verify with a table test, a test of two processes, and that an unchanged head reads no file.
-- [ ] 4.2b Versions (D13): the pure comparison of sources, and a run's prompt and skill taken from its commit. Verify with a table test (skill only, rename, unrelated commit, formatting only, repeated `id`) and that an edited skill in the member's checkout does not reach the agent.
-- [ ] 4.3 Turning on, turning off and taking over; one per definition; findings kept across owners (D10). Verify with tests per role (`view`, `steer`, `manage`) and two members at once.
-- [ ] 4.4 Approval of a changed command, checked at the start of each run, manual ones included (D11). Verify with a test that no run starts with an unapproved command by any path.
+- [x] 4.0 Migration for the repository: `repo_automations`, the activation columns with their partial unique index, `definition_version` on runs (D8, D10, D13). Verify as in 1.2.
+- [x] 4.1 `CodeHost`: list a folder at a commit, with git's object ids. Verify with adapter tests, an absent folder included.
+- [x] 4.1b The file's zod schema, on the check's (D1). Verify with unit tests: a full file, defaults, each refused field, a schedule that does not parse.
+- [x] 4.2 Synchronization: pure plan (add, change, invalid, repeated `id`, remove, return) and its writer, with the 15 minute poll taken by one process (D8, D9). Verify with a table test, a test of two processes, and that an unchanged head reads no file.
+- [x] 4.2b Versions (D13): the pure comparison of sources, and a run's prompt and skill taken from its commit. Verify with a table test (skill only, rename, unrelated commit, formatting only, repeated `id`) and that an edited skill in the member's checkout does not reach the agent.
+- [x] 4.3 Turning on, turning off and taking over; one per definition; findings kept across owners (D10). Verify with tests per role (`view`, `steer`, `manage`) and two members at once.
+- [x] 4.4 Approval of a changed command, checked at the start of each run, manual ones included (D11). Verify with a test that no run starts with an unapproved command by any path.
 - [ ] 4.5 The runner's notice (needs `repository-change-subscriptions`): the lease, `data:default_branch_moved` in the operation catalog with its scope rule. Verify with a scope test, and that the server ignores everything in the message but the project.
-- [ ] 4.6 Save to the repository and adoption on merge (D12). Verify with tests for merged, closed, and merged with another command.
-- [ ] 4.7 Client: repository automations in the list with who has them on, activation and approval dialogs, "Check now", duplicate. Verify with component tests.
-- [ ] 4.8 Docs: a guide for `.funny/automations/`, with what an approval covers. Verify that its example passes the schema in a test.
+- [x] 4.6 Save to the repository and adoption on merge (D12). Verify with tests for merged, closed, and merged with another command.
+- [x] 4.7 Client: repository automations in the list with who has them on, activation and approval dialogs, "Check now", duplicate. Verify with component tests.
+- [x] 4.8 Docs: a guide for `.funny/automations/`, with what an approval covers. Verify that its example passes the schema in a test.
 
 ## 5. This repository's automations
 

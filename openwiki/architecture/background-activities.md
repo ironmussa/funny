@@ -60,7 +60,9 @@ More kinds record what users do that cannot be taken back and what never happens
 file revert in a PR, repository publish), destructive git commands (`git.destructive`: discard,
 `reset --hard`, stash drop, rewind, and their restore), and automations that do not run
 (`automation.unscheduled` for a stored schedule that does not parse — new ones are refused on save —
-and `automation.skipped`, recorded once per run that is still running).
+and `automation.skipped`, recorded once per run that is still running). An automation the repository
+defines records `automation.definition_changed` for its owner when a merge changed it (the fields, and
+whether it waits for approval), and saving one as a file records `automation.save_to_repository`.
 
 A review pipeline run started by a commit (`pipeline-manager.ts` `startPipelineRun`) is one
 `pipeline.run` activity (openspec `track-pipeline-runs`): a step per stage, the fix commits as

@@ -1,5 +1,6 @@
 /** An automation's file read into a definition, and what the files change (D1, D8, D13). */
 import { describe, expect, test } from 'bun:test';
+import { readFileSync } from 'node:fs';
 
 import {
   approvalOf,
@@ -38,6 +39,18 @@ effort: high
 const small = "id: a\nname: A\nschedule: '0 3 * * *'\nprompt: look\n";
 
 describe("an automation's file", () => {
+  test('the example of the guide is valid', () => {
+    const guide = readFileSync(
+      new URL('../../../../../docs/guides/repo-automations.md', import.meta.url),
+      'utf8',
+    );
+    const example = /```yaml\n([\s\S]*?)```/.exec(guide)?.[1] ?? '';
+    expect(parseRepoFile(example)._unsafeUnwrap()).toMatchObject({
+      id: 'dead-code',
+      issues: { mode: 'grouped' },
+    });
+  });
+
   test('every field is read', () => {
     expect(parseRepoFile(full)._unsafeUnwrap()).toEqual({
       id: 'dead-code',

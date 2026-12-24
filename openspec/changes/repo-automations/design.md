@@ -99,6 +99,8 @@ Rejected: giving the agent `funny_issue_create` with a parent. The limit, the pa
 
 `repo_automations` holds one row per project and `id`: path, commit, parsed definition, error, `removed_at`. The server reads the folder at the head commit of the repository's default branch. Listing a folder at a commit is a new `CodeHost` member.
 
+Which repository it is comes from the project owner's checkout, or from what it said last, never from the member who asks. A member chooses the path of their own checkout, so theirs could make other members' automations follow a repository they control.
+
 Rejected: reading them on a runner from local git. Each member's copy could differ, and nobody would see a definition while their machine is off.
 
 How a change is recognized, in the file or in what it uses, is D13.
@@ -111,23 +113,23 @@ Both only cause a read of the head commit; the same commit as last time ends the
 
 - **Poll:** every 15 minutes for each project with a repository automation or with thread activity in the last 7 days. One server process takes each turn by compare-and-set. An unchanged head costs one conditional request.
 - **Notice:** the runner subscribes to `origin/<default branch>` (`{ kind: 'ref' }`) for the projects the server names, and sends `data:default_branch_moved` with the project only. The server never takes content or a commit from it. A push from the user's machine moves that ref at once; a merge on GitHub shows after the next fetch, or at the poll.
-- **On demand:** opening the Automations page, and a "Check now" button.
+- **On demand:** a "Check now" button. Opening the page shows what was read last, with its time.
 
 The runner's list is a lease the poll renews (45 minutes), so a restarted runner gets it again.
 
 ### D10. Turning one on creates an ordinary automation
 
-An activation is an `automations` row with `source = 'repo'`, `repo_automation_id`, the member as owner, and the definition copied in. Scheduler, runs and inbox do not know the difference.
+A definition has at most one `automations` row, with `source = 'repo'`, `repo_automation_id`, the member as owner, and the definition copied in. Taking it over changes that row's owner. Scheduler, runs and inbox do not know the difference.
 
-- Any member with `steer` may turn it on. A partial unique index allows one row turned on per definition, so a check does not run twice.
-- Another member can take it over only after it is turned off, by its owner or by a member with `manage`.
+- Any member with `steer` may turn it on. `repo_automation_id` is unique, so a check does not run twice.
+- Another member can take it over only after it is turned off, by its owner or by a member with `manage`, and once no run is in progress. The runs of an earlier owner keep their threads private.
 - `mayStartWork` applies as today: if the owner loses access, it is turned off and can be taken over.
 - Its fields cannot be edited in funny, except on and off. "Duplicate" makes an independent `ui` automation.
-- Findings and the parent issue belong to the definition for a repository automation, so a change of owner does not open everything again.
+- Findings and the parent issue stay on the row, so a change of owner does not open everything again.
 
 ### D11. The check command needs its owner's approval
 
-`approved_check` stores a hash of the command, exit codes and timeout. Turning on approves the one shown. A run starts only when the hash of the current definition equals it; there is no extra "paused" state to keep in step. Other fields apply at once and are recorded in the activities.
+`approved_check` stores the command, exit codes and timeout in one spelling, whole and not as a hash, so that the old command can be shown beside the new one. Turning on approves the one shown. A run starts only when the current definition's equals it; there is no extra "paused" state to keep in step. Other fields apply at once and are recorded in the activities.
 
 What this does and does not protect: the approval covers the command line. A command such as `bun scripts/check.ts`, and the project's setup, run code from the default branch, which can change without a new approval. That is the trust a member already gives the default branch by installing its dependencies. The activation dialog says it.
 
@@ -161,9 +163,9 @@ So a skill that changes is noticed although the automation's file did not, which
 
 **A run uses one version from start to end.** It is chosen when the run starts and stored in `automation_runs.definition_version` with its commit. The prompt and the skill come from that commit and reach the agent as role inputs, never from the member's checkout, which may have another version or an unfinished edit. A run then says exactly which instructions it followed.
 
-A skill is read as text: `SKILL.md` and the `.md` files beside it, within the limits of role inputs. The folder has to be in git, wherever it is: many repositories, this one included, ignore `.claude/` and `.agents/`, and a file git does not track has no version and is not on the default branch. A skill that is missing or not tracked, too long, or a symbolic link out of the repository makes the definition invalid, with that reason. Its scripts are not run: the agent's shell is the read-only sandbox, without network, and what has to be executed goes in the check.
+A skill is read as text: `SKILL.md` and the `.md` files beside it, within the limits of role inputs (at most 4 files, since one input is kept for the findings). The folder has to be in git, wherever it is: many repositories, this one included, ignore `.claude/` and `.agents/`, and a file git does not track has no version and is not on the default branch. A skill that is missing or not tracked, too long, or a symbolic link out of the repository makes the definition invalid, with that reason. Its scripts are not run: the agent's shell is the read-only sandbox, without network, and what has to be executed goes in the check.
 
-A changed skill applies without approval, like a changed prompt (D11). `approved_check` is a third, separate hash: it covers only what the member approved.
+A changed skill applies without approval, like a changed prompt (D11). `approved_check` is a third, separate thing: it covers only what the member approved.
 
 ## Risks / Trade-offs
 

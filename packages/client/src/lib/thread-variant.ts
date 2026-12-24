@@ -272,6 +272,15 @@ function isWorktreeBeingPrepared(thread: NonNullable<ThreadGitContextLike>): boo
 }
 
 /**
+ * Whether a send first makes the thread's worktree: a backlog thread that never
+ * started. It goes through `setting_up`, as the runner's `firstWorktreeBranch`
+ * decides; shown as `running` it would read as a thread whose worktree is gone.
+ */
+export function sendMakesWorktree(thread: Thread): boolean {
+  return thread.status === 'idle' && !!thread.branch && isWorktreeBeingPrepared(thread);
+}
+
+/**
  * Whether the thread has a captured Git checkpoint to rewind to. Rewind is
  * funny-native (runtime `git-checkpoints.ts`), so every provider supports it.
  */

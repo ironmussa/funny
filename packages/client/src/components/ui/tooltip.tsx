@@ -4,6 +4,7 @@ import * as React from 'react';
 import { cn } from '@/lib/utils';
 
 import { usePortalContainer } from './portal-container';
+import { useTooltipCoverRef } from './tooltip-cover';
 
 const TooltipHoverableContext = React.createContext<boolean | undefined>(undefined);
 
@@ -125,15 +126,18 @@ function TooltipContent({
   ...props
 }: TooltipContentProps) {
   const portalContainer = usePortalContainer();
+  const coverRef = useTooltipCoverRef();
   return (
     <TooltipPrimitive.Portal container={portalContainer}>
       <TooltipPrimitive.Positioner
+        ref={coverRef}
         side={side}
         align={align}
         sideOffset={sideOffset}
         alignOffset={alignOffset}
         collisionPadding={collisionPadding}
-        className="z-50"
+        // Hidden once its trigger is scrolled out of its scroller.
+        className="z-50 data-anchor-hidden:invisible"
       >
         <TooltipPrimitive.Popup
           ref={ref}

@@ -1,9 +1,10 @@
 import type { TFunction } from 'i18next';
 import { ArrowDown } from 'lucide-react';
-import type { ReactNode, RefObject } from 'react';
+import { type ReactNode, type RefObject, useRef } from 'react';
 
 import { REVEAL_SCROLLER_ATTR } from '@/components/live-columns/use-grid-offscreen-columns';
 import { LoadingMoreBar } from '@/components/LoadingMoreBar';
+import { TooltipCoverScope } from '@/components/ui/tooltip-cover';
 import { cn } from '@/lib/utils';
 
 import { ThreadCommandsDock } from './CommandWaiting';
@@ -103,6 +104,7 @@ export function MessageStreamShell({
   onPermissionDecision,
   footer,
 }: MessageStreamShellProps) {
+  const dockRef = useRef<HTMLDivElement>(null);
   useTurnEndHover(contentStackRef);
   useReportOpenFit({
     threadId: copyThreadId,
@@ -114,79 +116,74 @@ export function MessageStreamShell({
   const showAuthRecovery = copyThreadId && !isRunning && !isExternal;
   return (
     <div
-      className={cn(
-        'flex min-h-0 min-w-0 flex-1 flex-col overflow-x-hidden overflow-y-auto',
-        className,
-        // Last, so they win over a caller's className as the inline style did.
-        '[contain:layout_style] overscroll-y-contain outline-none',
-        !compact && '[scrollbar-gutter:stable]',
-        overflowAnchor === 'none' ? '[overflow-anchor:none]' : '[overflow-anchor:auto]',
-      )}
+      className={scrollerClass({ className, compact, overflowAnchor })}
       // Focusable, not a tab stop: a column with no prompt takes focus here (use-column-focus-request).
       tabIndex={-1}
       ref={scrollViewportRef}
       {...{ [REVEAL_SCROLLER_ATTR]: '' }}
     >
       <PaginationBar pagination={pagination} />
-      <div
-        ref={contentStackRef}
-        className={cn(
-          'mx-auto w-full min-w-0 max-w-3xl space-y-4 px-4 pt-1 pb-4 md:pt-4',
-          compact && 'space-y-2 px-2 py-2',
-        )}
-      >
-        {topSentinel}
+      <TooltipCoverScope cover={dockRef}>
+        <div
+          ref={contentStackRef}
+          className={cn(
+            'mx-auto w-full min-w-0 max-w-3xl space-y-4 px-4 pt-1 pb-4 md:pt-4',
+            compact && 'space-y-2 px-2 py-2',
+          )}
+        >
+          {topSentinel}
 
-        {/* Message list wrapper keeps the virtualizer scroll-margin observer stable. */}
-        <div>{list}</div>
+          {/* Message list wrapper keeps the virtualizer scroll-margin observer stable. */}
+          <div>{list}</div>
 
-        {bottomSentinel}
+          {bottomSentinel}
 
-        {showAuthRecovery && <ProviderAuthRecovery threadId={copyThreadId} />}
+          {showAuthRecovery && <ProviderAuthRecovery threadId={copyThreadId} />}
 
-        <MessageStreamStatusTail
-          status={status}
-          waitingReason={waitingReason}
-          pendingPermission={pendingPermission}
-          pendingPermissionRequest={pendingPermissionRequest}
-          permissionApprovalCapability={permissionApprovalCapability}
-          permissionRecoveryReason={permissionRecoveryReason}
-          isRunning={isRunning}
-          isExternal={isExternal}
-          compact={compact}
-          resultInfo={resultInfo}
-          completedAt={completedAt}
-          turnStartedAt={lastUserMessage?.timestamp}
-          turnId={lastUserMessage?.id}
-          copyThreadId={copyThreadId}
-          model={model}
-          permissionMode={permissionMode}
-          effort={lastUserMessage?.effort}
-          promptSelectionRef={promptSelectionRef}
-          t={t}
-          onSend={onSend}
-          onPermissionApprove={onPermissionApprove}
-          onPermissionAlwaysAllow={onPermissionAlwaysAllow}
-          onPermissionDeny={onPermissionDeny}
-          onPermissionDecision={onPermissionDecision}
-        />
+          <MessageStreamStatusTail
+            status={status}
+            waitingReason={waitingReason}
+            pendingPermission={pendingPermission}
+            pendingPermissionRequest={pendingPermissionRequest}
+            permissionApprovalCapability={permissionApprovalCapability}
+            permissionRecoveryReason={permissionRecoveryReason}
+            isRunning={isRunning}
+            isExternal={isExternal}
+            compact={compact}
+            resultInfo={resultInfo}
+            completedAt={completedAt}
+            turnStartedAt={lastUserMessage?.timestamp}
+            turnId={lastUserMessage?.id}
+            copyThreadId={copyThreadId}
+            model={model}
+            permissionMode={permissionMode}
+            effort={lastUserMessage?.effort}
+            promptSelectionRef={promptSelectionRef}
+            t={t}
+            onSend={onSend}
+            onPermissionApprove={onPermissionApprove}
+            onPermissionAlwaysAllow={onPermissionAlwaysAllow}
+            onPermissionDeny={onPermissionDeny}
+            onPermissionDecision={onPermissionDecision}
+          />
 
-        {/* The factory run's newest cards; older ones sit among the messages. */}
-        <TrailingFactoryCards
-          threadId={copyThreadId}
-          messages={messages}
-          agentRunning={isRunning}
-        />
+          {/* The factory run's newest cards; older ones sit among the messages. */}
+          <TrailingFactoryCards
+            threadId={copyThreadId}
+            messages={messages}
+            agentRunning={isRunning}
+          />
 
-        {/* Prompt pin spacer (full mode only) */}
-        <PromptPinSpacer compact={compact} height={promptPinSpacerHeight} />
-      </div>
+          {/* Prompt pin spacer (full mode only) */}
+          <PromptPinSpacer compact={compact} height={promptPinSpacerHeight} />
+        </div>
+      </TooltipCoverScope>
 
       {/* Spacer keeps the conversation top-aligned and the dock at the bottom */}
       <div className="grow" aria-hidden="true" />
 
       {/* Sticky bottom dock: scroll-to-bottom button + footer (PromptInput) */}
-      <div className="bg-background sticky bottom-0 z-30">
+      <div ref={dockRef} className="bg-background sticky bottom-0 z-30">
         {/* Scroll to bottom button */}
         <div ref={scrollDownRef} className="relative hidden">
           <button
@@ -205,6 +202,21 @@ export function MessageStreamShell({
         {footer}
       </div>
     </div>
+  );
+}
+
+function scrollerClass({
+  className,
+  compact,
+  overflowAnchor,
+}: Pick<MessageStreamShellProps, 'className' | 'compact' | 'overflowAnchor'>) {
+  return cn(
+    'flex min-h-0 min-w-0 flex-1 flex-col overflow-x-hidden overflow-y-auto',
+    className,
+    // Last, so they win over a caller's className as the inline style did.
+    '[contain:layout_style] overscroll-y-contain outline-none',
+    !compact && '[scrollbar-gutter:stable]',
+    overflowAnchor === 'none' ? '[overflow-anchor:none]' : '[overflow-anchor:auto]',
   );
 }
 

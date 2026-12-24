@@ -11,7 +11,7 @@ import {
   type VerifyFlowSetupDeps,
   type VerifyFlowSetupRequest,
 } from '../../services/factory-flow-setup-verify.js';
-import type { RunOutcome } from '../../services/regression-proof.js';
+import type { RunOutcome } from '../../services/temp-checkouts.js';
 
 const SAMPLE_WORKFLOW_YAML = `name: issue-to-merge
 nodes:

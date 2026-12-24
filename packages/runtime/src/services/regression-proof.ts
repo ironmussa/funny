@@ -24,24 +24,15 @@ import { join } from 'node:path';
 import {
   changedFilesBetween,
   copyFilesFromCommit,
-  createTempWorktree,
   evidenceGit,
-  execute,
   gitNetwork,
   mergeBase,
-  removeTempWorktree,
-  SHELL,
-  sweepTempWorktrees,
 } from '@funny/core/git';
 import {
-  commandQueues,
   postCreateCommands,
-  queueLimit,
   readProjectConfig,
-  resolveSetupSettings,
   SETUP_QUEUE,
   type PostCreateCommand,
-  type QueueRelease,
 } from '@funny/core/ports';
 
 import { log } from '../lib/logger.js';
@@ -51,6 +42,15 @@ import {
   withoutMissingModuleReports,
   type BaseFailureContext,
 } from './regression-proof-missing-module.js';
+import {
+  type Checkout,
+  type CheckoutRefusal,
+  OUTPUT_TAIL,
+  type RunOutcome,
+  runShellCommand,
+  sweepLeftoverCheckouts,
+  TempCheckouts,
+} from './temp-checkouts.js';
 
 const ns = 'regression-proof';
 
@@ -125,9 +125,6 @@ const DEFAULT_SUPPORT_GLOBS = [
 
 /** How many times the head runs: a test that passes once and fails once is flaky. */
 const HEAD_RUNS = 2;
-/** Test runners print a lot; only the tail is kept, but the run must not be killed for it. */
-const MAX_OUTPUT_BYTES = 20 * 1024 * 1024;
-const OUTPUT_TAIL = 4000;
 
 /**
  * Output of a test file that never ran its assertions: it could not load.
@@ -204,48 +201,6 @@ export function fillCommand(command: string, files: string[], cwd?: string): str
   return command.split('{{files}}').join(shellQuote(files, cwd));
 }
 
-export type RunOutcome =
-  | { kind: 'exited'; exitCode: number; output: string }
-  | { kind: 'timed-out'; output: string }
-  | { kind: 'aborted'; output: string };
-
-/**
- * Run `command` in `cwd` through the POSIX shell within the time left,
- * killing its process group. `SHELL` is `sh`, or Git Bash on Windows, where
- * a runner not started from Git Bash has no `sh` on its PATH.
- */
-export async function runShellCommand(
-  command: string,
-  cwd: string,
-  signal: AbortSignal,
-  timeoutMs: number,
-): Promise<RunOutcome> {
-  if (timeoutMs <= 0) return { kind: 'timed-out', output: '' };
-  try {
-    const result = await execute(SHELL, ['-c', command], {
-      cwd,
-      signal,
-      timeout: timeoutMs,
-      reject: false,
-      maxOutputBytes: MAX_OUTPUT_BYTES,
-      // A test run takes minutes: it must not hold a slot git commands need.
-      skipPool: true,
-      // Tests may start daemons (the PTY daemon) that would outlive the
-      // proof: the whole group dies when the command ends.
-      killProcessGroup: true,
-    });
-    return {
-      kind: 'exited',
-      exitCode: result.exitCode,
-      output: `${result.stdout}\n${result.stderr}`.slice(-OUTPUT_TAIL),
-    };
-  } catch (error) {
-    const message = error instanceof Error ? error.message : String(error);
-    if (signal.aborted) return { kind: 'aborted', output: message };
-    return { kind: 'timed-out', output: message };
-  }
-}
-
 const LOAD_FAILURE = 'a test file could not load (missing module or syntax error)';
 
 /**
@@ -281,20 +236,8 @@ export function inconclusiveBaseFailure(
   return LOAD_ERROR.test(outcome.output) ? loadFailure(outcome.output, context) : null;
 }
 
-/** One phase's checkout: a temporary worktree at `sha`, prepared with the setup command. */
-interface Checkout {
-  path: string;
-}
-
-/** Why a checkout could not be prepared. */
-interface CheckoutRefusal {
-  finding: string;
-  output: string;
-}
-
 class ProofRun {
-  private readonly deadline: number;
-  readonly tempWorktrees: string[] = [];
+  private readonly checkouts: TempCheckouts;
   /** Resolved on the first (head) checkout, then reused for the base. */
   private setupCommands: PostCreateCommand[] | null = null;
 
@@ -303,11 +246,7 @@ class ProofRun {
     readonly request: ProofRequest,
     readonly signal: AbortSignal,
   ) {
-    this.deadline = Date.now() + request.timeoutMs;
-  }
-
-  remaining(): number {
-    return this.deadline - Date.now();
+    this.checkouts = new TempCheckouts(projectPath, signal, request.timeoutMs);
   }
 
   /** A temporary worktree at `sha`, with `files` copied from the head and the setup run. */
@@ -316,19 +255,13 @@ class ProofRun {
     label: string,
     files: string[],
   ): Promise<{ ok: true; checkout: Checkout } | ({ ok: false } & CheckoutRefusal)> {
-    const created = await createTempWorktree(this.projectPath, sha, label);
-    if (created.isErr()) {
-      return {
-        ok: false,
-        finding: `Setup failed on the ${label}: ${created.error.message}`,
-        output: '',
-      };
-    }
-    this.tempWorktrees.push(created.value);
+    const created = await this.checkouts.create(sha, label);
+    if (!created.ok) return created;
+    const { path } = created.checkout;
     const refused =
-      (await this.copyHeadFiles(created.value, files)) ?? (await this.setup(created.value, label));
-    if (refused) return { ok: false, ...refused };
-    return { ok: true, checkout: { path: created.value } };
+      (await this.copyHeadFiles(path, files)) ??
+      (await this.checkouts.setup(path, label, this.setupFor(path)));
+    return refused ? { ok: false, ...refused } : created;
   }
 
   /** Copy `files` from the head commit into the worktree; a finding when it fails. */
@@ -347,60 +280,20 @@ class ProofRun {
    * The head's setup prepares both phases alike: the flow's `setup_command`,
    * else the head checkout's `.funny.json` `postCreate` (as a thread worktree).
    */
-  private async setup(worktree: string, label: string): Promise<CheckoutRefusal | null> {
+  private setupFor(worktree: string): PostCreateCommand[] {
     this.setupCommands ??= this.request.setupCommand
       ? [{ cmd: this.request.setupCommand, queue: SETUP_QUEUE }]
       : postCreateCommands(readProjectConfig(worktree));
-    // The same project queues as worktree setups (openspec worktree-setup-queue, D4):
-    // the wait counts against the proof's own time budget.
-    const settings = resolveSetupSettings(readProjectConfig(this.projectPath));
-    for (const { cmd: command, queue } of this.setupCommands) {
-      let release: QueueRelease;
-      try {
-        release = await commandQueues.acquire({
-          project: this.projectPath,
-          queue,
-          limit: queueLimit(settings, queue),
-          signal: AbortSignal.any([
-            this.signal,
-            AbortSignal.timeout(Math.max(1, this.remaining())),
-          ]),
-        });
-      } catch {
-        return {
-          finding: `Setup failed on the ${label}: \`${command}\` never got a place in the ${queue} queue`,
-          output: '',
-        };
-      }
-      let setup: Awaited<ReturnType<typeof runShellCommand>>;
-      try {
-        setup = await runShellCommand(command, worktree, this.signal, this.remaining());
-      } finally {
-        release();
-      }
-      if (setup.kind !== 'exited' || setup.exitCode !== 0) {
-        const how = setup.kind === 'exited' ? `exited ${setup.exitCode}` : setup.kind;
-        return {
-          finding: `Setup failed on the ${label}: \`${command}\` ${how}`,
-          output: setup.output,
-        };
-      }
-    }
-    return null;
+    return this.setupCommands;
   }
 
   run(command: string, checkout: Checkout, cwd?: string): Promise<RunOutcome> {
     const dir = cwd ? `${checkout.path}/${cwd}` : checkout.path;
-    return runShellCommand(command, dir, this.signal, this.remaining());
+    return runShellCommand(command, dir, this.signal, this.checkouts.remaining());
   }
 
-  async cleanup(): Promise<void> {
-    for (const wt of this.tempWorktrees) {
-      await removeTempWorktree(this.projectPath, wt).match(
-        () => {},
-        () => {},
-      );
-    }
+  cleanup(): Promise<void> {
+    return this.checkouts.cleanup();
   }
 }
 
@@ -682,7 +575,7 @@ export function startProofJob(
   };
   jobs.set(threadId, job);
 
-  sweepOnce(projectPath)
+  sweepLeftoverCheckouts(projectPath)
     .then(() => runProof(projectPath, request, controller.signal))
     .then((result) => {
       job.result = result;
@@ -721,34 +614,4 @@ export function cancelProofJob(threadId: string, proofId: string): boolean {
   jobs.delete(threadId);
   log.info('Regression proof cancelled', { namespace: ns, threadId, proofId });
   return true;
-}
-
-/** Projects whose leftover proof worktrees this process already removed. */
-const swept = new Map<string, Promise<void>>();
-
-/**
- * Remove the proof worktrees a previous runner process left behind (it was
- * killed mid-proof), once per project, before this process's first proof
- * there. Later proofs skip it, so a running proof's worktree is never removed.
- */
-function sweepOnce(projectPath: string): Promise<void> {
-  let pending = swept.get(projectPath);
-  if (!pending) {
-    pending = sweepTempWorktrees(projectPath).match(
-      (removed) => {
-        if (removed > 0) {
-          log.info('Removed leftover proof worktrees', { namespace: ns, projectPath, removed });
-        }
-      },
-      (error) => {
-        log.warn('Could not sweep leftover proof worktrees', {
-          namespace: ns,
-          projectPath,
-          error: error.message,
-        });
-      },
-    );
-    swept.set(projectPath, pending);
-  }
-  return pending;
 }

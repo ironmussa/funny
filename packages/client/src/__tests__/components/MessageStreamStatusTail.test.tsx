@@ -54,7 +54,7 @@ describe('MessageStreamStatusTail', () => {
     try {
       render(<MessageStreamStatusTail {...baseProps} status="running" isRunning />);
       expect(screen.getByText('thread.reconnectingRunner')).toBeInTheDocument();
-      expect(screen.queryByText('thread.agentWorking')).toBeNull();
+      expect(screen.queryByText(/^Agent is working for /)).toBeNull();
     } finally {
       act(() => useRunnerStatusStore.getState().reset());
     }
@@ -64,7 +64,7 @@ describe('MessageStreamStatusTail', () => {
     useRunnerStatusStore.getState().setStatus('online');
     try {
       render(<MessageStreamStatusTail {...baseProps} status="running" isRunning />);
-      expect(screen.getByText('thread.agentWorking')).toBeInTheDocument();
+      expect(screen.getByText(/^Agent is working for /)).toBeInTheDocument();
     } finally {
       act(() => useRunnerStatusStore.getState().reset());
     }
@@ -88,10 +88,10 @@ describe('MessageStreamStatusTail', () => {
         />,
       );
       expect(screen.getByText('thread.startup.hooks')).toBeInTheDocument();
-      expect(screen.queryByText('thread.agentWorking')).toBeNull();
+      expect(screen.queryByText(/^Agent is working for /)).toBeNull();
 
       act(() => useAgentStartupStore.getState().clear('thread-1'));
-      expect(screen.getByText('thread.agentWorking')).toBeInTheDocument();
+      expect(screen.getByText(/^Agent is working for /)).toBeInTheDocument();
     } finally {
       act(() => {
         useAgentStartupStore.getState().clear('thread-1');
@@ -169,7 +169,7 @@ describe('MessageStreamStatusTail', () => {
           copyThreadId="thread-1"
         />,
       );
-      expect(screen.getByText('thread.agentWorking')).toBeInTheDocument();
+      expect(screen.getByText(/^Agent is working for /)).toBeInTheDocument();
     } finally {
       act(() => {
         useAgentStartupStore.getState().clear('thread-2');
@@ -391,12 +391,16 @@ describe('MessageStreamStatusTail', () => {
           turnStartedAt="2026-11-17T10:00:00.000Z"
         />,
       );
-      expect(screen.getByTestId('agent-working-elapsed')).toHaveTextContent('(12s)');
+      expect(screen.getByTestId('agent-working-elapsed')).toHaveTextContent(
+        'Agent is working for 12s',
+      );
 
       act(() => {
         vi.advanceTimersByTime(3000);
       });
-      expect(screen.getByTestId('agent-working-elapsed')).toHaveTextContent('(15s)');
+      expect(screen.getByTestId('agent-working-elapsed')).toHaveTextContent(
+        'Agent is working for 15s',
+      );
     } finally {
       vi.useRealTimers();
       setSystemTime();
@@ -454,7 +458,7 @@ describe('a thread whose background command is still running', () => {
           <ThreadCommandsDock threadId="thread-1" />
         </MemoryRouter>,
       );
-      expect(screen.getByText('thread.agentWorking')).toBeInTheDocument();
+      expect(screen.getByText(/^Agent is working for /)).toBeInTheDocument();
       expect(screen.getByTestId('command-waiting')).toBeInTheDocument();
     } finally {
       reads.mockRestore();
@@ -480,7 +484,7 @@ describe('a thread whose background command is still running', () => {
           <ThreadCommandsDock threadId="thread-1" />
         </MemoryRouter>,
       );
-      expect(screen.getByText('thread.agentWorking')).toBeInTheDocument();
+      expect(screen.getByText(/^Agent is working for /)).toBeInTheDocument();
       expect(screen.getByTestId('command-waiting-job-1')).toBeInTheDocument();
     } finally {
       markTurnEnded('thread-1');
@@ -539,7 +543,9 @@ describe('a thread whose background command is still running', () => {
         </MemoryRouter>,
       );
       // The first timer is the agent's line; a command's own line may follow it.
-      expect(screen.getAllByTestId('agent-working-elapsed')[0]).toHaveTextContent('(50m 0s)');
+      expect(screen.getAllByTestId('agent-working-elapsed')[0]).toHaveTextContent(
+        'Agent is working for 50m 0s',
+      );
     } finally {
       reads.mockRestore();
       seedBackgroundActivity({});
@@ -559,7 +565,7 @@ describe('a thread whose background command is still running', () => {
           <ThreadCommandsDock threadId="thread-1" />
         </MemoryRouter>,
       );
-      expect(screen.queryByText('thread.agentWorking')).toBeNull();
+      expect(screen.queryByText(/^Agent is working for /)).toBeNull();
       // It still runs, so its card stays at the end of the thread.
       expect(screen.getByTestId('command-waiting')).toBeTruthy();
     } finally {
@@ -571,7 +577,7 @@ describe('a thread whose background command is still running', () => {
   test('does not say the agent works while it waits on the user', () => {
     const cleanup = withJob('waiting');
     try {
-      expect(screen.queryByText('thread.agentWorking')).toBeNull();
+      expect(screen.queryByText(/^Agent is working for /)).toBeNull();
     } finally {
       cleanup();
     }

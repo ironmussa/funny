@@ -105,7 +105,7 @@ function oldestStart(jobs: readonly Job[]): string | undefined {
   return jobs.map((job) => job.startedAt).sort()[0];
 }
 
-/** The working indicator's label: reconnecting, what the model produces, the start step, or working. */
+/** The working indicator's label: reconnecting, what the model produces, the start step, or none (just working). */
 function useWorkingLabel(isRunning: boolean, copyThreadId: string | undefined, t: TFunction) {
   // The runner dropped mid-turn: it resumes the turn on its own once it is back.
   const runnerOffline = useRunnerStatusStore((s) => s.status === 'offline');
@@ -116,7 +116,7 @@ function useWorkingLabel(isRunning: boolean, copyThreadId: string | undefined, t
   if (runnerOffline) return t('thread.reconnectingRunner');
   if (activity) return agentActivityLabel(activity, t);
   if (startup) return <StartupStepLabel step={startup} t={t} />;
-  return t('thread.agentWorking');
+  return undefined;
 }
 
 function RunningExternally({ t }: { t: TFunction }) {
@@ -127,7 +127,7 @@ function RunningExternally({ t }: { t: TFunction }) {
         <span className="bg-muted-foreground/60 inline-block size-1.5 rounded-full" />
         <span className="bg-muted-foreground/60 inline-block size-1.5 rounded-full" />
       </div>
-      <span className="text-xs">{t('thread.runningExternally', 'Running externally...')}</span>
+      <span>{t('thread.runningExternally', 'Running externally...')}</span>
     </StatusBlock>
   );
 }

@@ -276,7 +276,7 @@
     "threadsRunParallel": "Selecciona un proyecto de la barra lateral para comenzar a trabajar",
     "addProjectFirst": "Agrega un proyecto",
     "addProjectDescription": "Abre un proyecto desde la barra lateral para ejecutar agentes en paralelo",
-    "agentWorking": "El agente está trabajando...",
+    "agentWorking": "El agente lleva {{duration}} trabajando",
     "activity": {
       "thinking": "Pensando…",
       "text": "Escribiendo la respuesta…",

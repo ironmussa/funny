@@ -23,21 +23,32 @@ export function useElapsedMs(startedAt?: string | null): number {
   return Math.max(0, now - runStart(startedAt, mountedAt));
 }
 
-function WorkingElapsed({ startedAt }: { startedAt?: string | null }) {
+/** The label and the live time: "Preparing… (12s)", or "Agent is working for 12s" without a label. */
+function WorkingText({ label, startedAt }: { label?: ReactNode; startedAt?: string | null }) {
   const { t } = useTranslation();
-  const elapsed = useElapsedMs(startedAt);
+  const duration = formatDuration(useElapsedMs(startedAt), t);
+  if (label === undefined) {
+    return (
+      <span className="tabular-nums" data-testid="agent-working-elapsed">
+        {t('thread.agentWorking', { duration })}
+      </span>
+    );
+  }
   return (
-    <span className="text-xs tabular-nums" data-testid="agent-working-elapsed">
-      ({formatDuration(elapsed, t)})
-    </span>
+    <>
+      <span>{label}</span>
+      <span className="tabular-nums" data-testid="agent-working-elapsed">
+        ({duration})
+      </span>
+    </>
   );
 }
 
 /**
- * The "agent is busy" line under the latest user message, like Claude Code's
- * "Working… (12s)": animation, label and live time since the turn started.
+ * The "agent is busy" line under the latest user message: animation, label and
+ * live time since the turn started, in the text size of the tool cards.
  * Shared by the thread preparation view ("Preparing…") and the live stream
- * ("Agent is working…") so both look and sit the same.
+ * ("Agent is working for 12s") so both look and sit the same.
  */
 export function AgentWorkingIndicator({
   label,
@@ -46,7 +57,8 @@ export function AgentWorkingIndicator({
   className,
   'data-testid': testId = 'agent-working-indicator',
 }: {
-  label: ReactNode;
+  /** What it is doing; left out, the line says how long the agent has worked. */
+  label?: ReactNode;
   /** ISO timestamp of the user message that started the turn. */
   startedAt?: string | null;
   compact?: boolean;
@@ -60,8 +72,7 @@ export function AgentWorkingIndicator({
       className={cn('text-muted-foreground flex items-center gap-2.5 py-1 text-sm', className)}
     >
       <D4CAnimation size={compact ? 'sm' : undefined} />
-      <span className="text-xs">{label}</span>
-      <WorkingElapsed startedAt={startedAt} />
+      <WorkingText label={label} startedAt={startedAt} />
     </div>
   );
 }

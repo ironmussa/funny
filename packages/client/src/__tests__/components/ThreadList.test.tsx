@@ -266,7 +266,7 @@ describe('ThreadList', () => {
       );
     });
 
-    test('threads are under their project, the one with the latest thread first', () => {
+    test('threads are under their project, the projects by name whichever has the latest thread', () => {
       seed({
         p1: [local('a-old', 1), local('a-new', 3)],
         p2: [local('b', 4, { projectId: 'p2' })],
@@ -274,11 +274,11 @@ describe('ThreadList', () => {
       renderWithProviders(<ThreadList {...noopHandlers} />);
       expect(
         screen.getAllByTestId(/^sidebar-project-toggle-/).map((header) => header.textContent),
-      ).toEqual(['Other', 'My Project']);
+      ).toEqual(['My Project', 'Other']);
       expect(getVisibleThreadRows().map((el) => el.dataset.testid)).toEqual([
-        'thread-item-b',
         'thread-item-a-new',
         'thread-item-a-old',
+        'thread-item-b',
       ]);
       expect(screen.getByTestId('sidebar-project-list-p1')).toContainElement(
         screen.getByTestId('thread-item-a-new'),

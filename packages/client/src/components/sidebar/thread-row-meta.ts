@@ -54,11 +54,12 @@ export interface ProjectThreadGroup<T extends Thread> {
 
 /**
  * The first threads of each project, for a list grouped by project: the
- * projects in the order of their first thread, each one's threads in the
- * list's order. Scratch threads are one more group.
+ * projects by name, so an active thread does not move them, and each one's
+ * threads in the list's order. Scratch threads are the last group.
  */
 export function groupThreadsByProject<T extends Thread>(
   threads: readonly T[],
+  projectName: (projectId: string) => string,
   shown: ShownThreads = {},
 ): Array<ProjectThreadGroup<T>> {
   const groups = new Map<string, T[]>();
@@ -68,11 +69,18 @@ export function groupThreadsByProject<T extends Thread>(
     if (group) group.push(thread);
     else groups.set(id, [thread]);
   }
+  const byName = (a: string, b: string): number => {
+    if (a === SCRATCH_GROUP_ID) return 1;
+    if (b === SCRATCH_GROUP_ID) return -1;
+    const order = projectName(a).localeCompare(projectName(b), undefined, { numeric: true });
+    // Two projects with one name keep their places too.
+    return order || a.localeCompare(b);
+  };
   return Array.from(groups, ([id, group]) => ({
     id,
     threads: group.slice(0, shown[id] ?? PROJECT_THREADS_LIMIT),
     total: group.length,
-  }));
+  })).sort((a, b) => byName(a.id, b.id));
 }
 
 /**

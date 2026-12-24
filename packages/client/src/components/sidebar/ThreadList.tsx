@@ -146,6 +146,7 @@ function useListedThreads(
       flat: activity.filter((thread) => thread.pinned).map(enrich),
       groups: groupThreadsByProject(
         activity.filter((thread) => !thread.pinned),
+        (projectId) => projectMap.get(projectId)?.name ?? projectId,
         shown,
       ).map((group) => ({
         ...group,

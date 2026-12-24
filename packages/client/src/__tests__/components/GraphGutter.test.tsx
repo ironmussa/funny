@@ -43,33 +43,40 @@ describe('GraphGutter node', () => {
   });
 });
 
-describe('GraphGutter HEAD rail', () => {
-  // A row above HEAD: the reserved lane 0 passes through, the node is on lane 1.
-  const aboveHead: GraphRow = {
+describe('GraphGutter "Uncommitted changes" line', () => {
+  // A row above the trunk's tip: its lane 0 is reserved, the node is on lane 1.
+  const aboveTrunk: GraphRow = {
     commitLane: 1,
     nodeColor: 1,
     segments: [
-      { fromLane: 0, fromY: 0, toLane: 0, toY: 1, color: 0, wip: true },
+      { fromLane: 0, fromY: 0, toLane: 0, toY: 1, color: 0, reserved: true },
       { fromLane: 1, fromY: 0.5, toLane: 1, toY: 1, color: 1 },
     ],
   };
 
-  test('is hidden while the tree is clean', () => {
-    const { container } = render(<GraphGutter row={aboveHead} laneCount={2} height={22} />);
+  test('draws nothing on the reserved lane while the tree is clean', () => {
+    const { container } = render(<GraphGutter row={aboveTrunk} laneCount={2} height={22} />);
     expect(container.querySelectorAll('line')).toHaveLength(1);
     expect(container.querySelector('line[stroke-dasharray]')).toBeNull();
   });
 
-  test('is drawn dashed toward the WIP node when the tree is dirty, with no extra stub', () => {
+  test('draws the row its part of the line, dashed', () => {
     const { container } = render(
-      <GraphGutter row={aboveHead} laneCount={2} height={22} connectUp />,
+      <GraphGutter
+        row={aboveTrunk}
+        laneCount={2}
+        height={22}
+        wipSegment={{ fromLane: 0, fromY: 0, toLane: 0, toY: 1, color: 0 }}
+      />,
     );
     const dashed = [...container.querySelectorAll('line[stroke-dasharray]')];
     expect(dashed).toHaveLength(1);
-    expect(dashed[0].getAttribute('x1')).toBe(dashed[0].getAttribute('x2'));
     expect(dashed[0].getAttribute('x1')).toBe('8');
+    expect(dashed[0].getAttribute('x2')).toBe('8');
   });
+});
 
+describe('GraphGutter boundary', () => {
   test('the commit a focused branch starts from is a hollow ring, with no avatar or initials', () => {
     const { container, getByTestId } = render(
       <GraphGutter

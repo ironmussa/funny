@@ -281,7 +281,6 @@ describe('sameCommitListRowProps', () => {
       parentLabel: null,
       unpushed: false,
       unpulled: false,
-      connectToWip: false,
       transform: 0,
       rowHeight: 24,
       branchUncommittedStats: stats,

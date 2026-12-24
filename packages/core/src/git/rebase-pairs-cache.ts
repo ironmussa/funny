@@ -33,7 +33,7 @@ function eventsSignature(events: GitRebaseReflogEvent[], candidateLimit: number)
 
 /**
  * Return the commit pairs of `events`, computing them only when the rebase
- * events of `cwd` changed since the last call. Computing them takes a
+ * events of `repository` changed since the last call. Computing them takes a
  * `git log --all --reflog`, a `git show --patch` and a `git patch-id`, while
  * the pairs of a rebase never change once it is in the reflog. A commit or a
  * checkout adds reflog entries but no rebase steps, so it keeps the cached
@@ -41,30 +41,30 @@ function eventsSignature(events: GitRebaseReflogEvent[], candidateLimit: number)
  * incomplete computation (a git step failed) is not kept.
  */
 export async function cachedRebasePairs(
-  cwd: string,
+  repository: string,
   events: GitRebaseReflogEvent[],
   candidateLimit: number,
   compute: () => Promise<RebasePairsComputation>,
 ): Promise<GitRebaseCommitPair[][]> {
   const signature = eventsSignature(events, candidateLimit);
-  const cached = cache.get(cwd);
+  const cached = cache.get(repository);
   if (cached?.signature === signature) {
     // Refresh the entry's position so the least recently used repo is dropped first.
-    cache.delete(cwd);
-    cache.set(cwd, cached);
+    cache.delete(repository);
+    cache.set(repository, cached);
     return (await cached.pending).pairsByEvent;
   }
 
   const entry: CacheEntry = { signature, pending: compute() };
-  cache.delete(cwd);
-  cache.set(cwd, entry);
+  cache.delete(repository);
+  cache.set(repository, entry);
   if (cache.size > MAX_REPOSITORIES) {
     const oldest = cache.keys().next().value;
     if (oldest !== undefined) cache.delete(oldest);
   }
 
   const forget = () => {
-    if (cache.get(cwd) === entry) cache.delete(cwd);
+    if (cache.get(repository) === entry) cache.delete(repository);
   };
   try {
     const computed = await entry.pending;

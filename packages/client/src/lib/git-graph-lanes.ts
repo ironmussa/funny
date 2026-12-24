@@ -32,11 +32,10 @@ export interface GraphSegment {
    */
   color: number;
   /**
-   * Part of the rail reserved for HEAD above its row (see `headHash`): the
-   * connector from the "Uncommitted changes" node down to HEAD. Drawn dashed
-   * when the tree is dirty, hidden otherwise.
+   * Part of the lane kept free for the trunk above its tip (see `trunkHash`).
+   * Nothing is there yet, so it is not drawn.
    */
-  wip?: true;
+  reserved?: true;
 }
 
 export interface GraphRow {
@@ -59,19 +58,13 @@ const Y_BOTTOM = 1;
 
 export interface GraphLayoutOptions {
   /**
-   * The checked-out commit. When it is in the window, lane 0 is reserved for it
-   * from the top of the graph, so HEAD and its first-parent line stay on the
-   * leftmost rail and the line from the "Uncommitted changes" node runs
-   * straight down to it; branches newer than HEAD take the lanes to its right
-   * and curve into it instead.
+   * The tip of the graph's trunk (see `graphTrunkHash`). When it is in the
+   * window, lane 0 is reserved for it from the top of the graph, so the trunk's
+   * first-parent line stays on the leftmost rail; newer branches take the lanes
+   * to its right and curve into it. Never the checked-out commit as such: the
+   * lanes would then move with the checkout the graph is read from.
    */
-  headHash?: string | null;
-  /**
-   * A branch tip to keep on lane 0 instead of HEAD, with its first-parent line
-   * (the branch the graph is focused on). Its rail is drawn as a plain rail,
-   * not as the dashed line from the "Uncommitted changes" node.
-   */
-  pinnedHash?: string | null;
+  trunkHash?: string | null;
   /**
    * Stable color key for a commit, so a branch keeps its color whatever lane it
    * lands on. Called for every commit: a branch tip returns the key of its
@@ -209,22 +202,20 @@ function uniqueSegments(segments: GraphSegment[]): GraphSegment[] {
  */
 export function computeGraphRows(
   commits: GraphCommit[],
-  { headHash = null, pinnedHash = null, colorKeyOf, fallbackColorKeyOf }: GraphLayoutOptions = {},
+  { trunkHash = null, colorKeyOf, fallbackColorKeyOf }: GraphLayoutOptions = {},
 ): GraphLayout {
   const openColor = (hash: string, lane: number): number =>
     colorKeyOf ? (colorKeyOf(hash) ?? fallbackColorKeyOf?.(hash) ?? lane) : lane;
-  const inWindow = (hash: string | null): hash is string =>
-    !!hash && commits.some((commit) => commit.hash === hash);
-  const pinned = inWindow(pinnedHash) ? pinnedHash : null;
-  const reservedHead = pinned ?? (inWindow(headHash) ? headHash : null);
+  const inWindow = new Set(commits.map((commit) => commit.hash));
+  const trunk = trunkHash && inWindow.has(trunkHash) ? trunkHash : null;
   const state: LaneState = {
-    lanes: reservedHead ? [reservedHead] : [],
-    colors: reservedHead ? [openColor(reservedHead, 0)] : [],
-    inWindow: new Set(commits.map((commit) => commit.hash)),
+    lanes: trunk ? [trunk] : [],
+    colors: trunk ? [openColor(trunk, 0)] : [],
+    inWindow,
     openColor,
   };
-  // Lane 0 carries the reserved HEAD rail until HEAD's own row is reached.
-  let headRailOpen = reservedHead !== null && pinned === null;
+  // Lane 0 is only reserved until the trunk tip's own row is reached.
+  let aboveTrunk = trunk !== null;
   const rows: GraphRow[] = [];
   let laneCount = 0;
 
@@ -247,10 +238,16 @@ export function computeGraphRows(
       const to =
         hash && incomingSegment(lane, hash, { hash: commit.hash, lane: commitLane }, state.lanes);
       if (!to) return;
-      const wip = headRailOpen && lane === 0 ? ({ wip: true } as const) : {};
-      segments.push({ fromLane: lane, fromY: Y_TOP, ...to, color: incomingColors[lane], ...wip });
+      const reserved = aboveTrunk && lane === 0 ? ({ reserved: true } as const) : {};
+      segments.push({
+        fromLane: lane,
+        fromY: Y_TOP,
+        ...to,
+        color: incomingColors[lane],
+        ...reserved,
+      });
     });
-    if (commit.hash === reservedHead) headRailOpen = false;
+    if (commit.hash === trunk) aboveTrunk = false;
     for (const p of parentLanes) {
       segments.push({
         fromLane: commitLane,
@@ -278,4 +275,50 @@ export function computeGraphRows(
   }
 
   return { rows, laneCount: Math.max(laneCount, 1) };
+}
+
+/** The dashed line from the "Uncommitted changes" node down to the checked-out commit. */
+export interface GraphWipRail {
+  /** The lane it runs down, under the node. May be one past the layout's lanes. */
+  lane: number;
+  /** Row of the checked-out commit, where it ends. */
+  headIndex: number;
+  /** What it draws in each row above the checked-out commit. */
+  through: GraphSegment;
+  /** What it draws in the checked-out commit's row: into its node. */
+  into: GraphSegment;
+}
+
+/** The lanes something is drawn on in a row; only its upper half with `untilNode`. */
+function drawnLanes(row: GraphRow, untilNode: boolean): number[] {
+  const segments = row.segments.filter((s) => !s.reserved && (!untilNode || s.fromY === Y_TOP));
+  const lanes = segments.flatMap((s) => (untilNode ? [s.fromLane] : [s.fromLane, s.toLane]));
+  return untilNode ? lanes : [row.commitLane, ...lanes];
+}
+
+/**
+ * Where the "Uncommitted changes" line runs. The layout does not know which
+ * commit is checked out, so the line is laid over it, on a lane with nothing
+ * else down to that commit: the commit's own, else the first free one. Null
+ * when the commit is not among the rows.
+ */
+export function graphWipRail(rows: readonly GraphRow[], headIndex: number): GraphWipRail | null {
+  const head = rows[headIndex];
+  if (!head) return null;
+  const taken = new Set(drawnLanes(head, true));
+  for (const row of rows.slice(0, headIndex)) {
+    for (const lane of drawnLanes(row, false)) taken.add(lane);
+  }
+  let lane = head.commitLane;
+  if (taken.has(lane)) {
+    lane = 0;
+    while (taken.has(lane)) lane += 1;
+  }
+  const from = { fromLane: lane, fromY: Y_TOP, color: head.nodeColor };
+  return {
+    lane,
+    headIndex,
+    through: { ...from, toLane: lane, toY: Y_BOTTOM },
+    into: { ...from, toLane: head.commitLane, toY: Y_NODE },
+  };
 }

@@ -25,6 +25,7 @@ import {
   getSingleFileDiff,
   getStatusSummary,
   getUnpulledHashes,
+  getUnpushedHashes,
   invalidateStatusCache,
   stageFiles,
   stashFileDiff,
@@ -1069,6 +1070,41 @@ describe.skipIf(!nativeAvailable)('native vs CLI parity', () => {
     const native = (await runNative(() => getUnpulledHashes(repoA)))._unsafeUnwrap();
     expect(native.size).toBe(2);
     expect([...native].sort()).toEqual([...cli].sort());
+  });
+
+  // ─── getUnpushedHashes ───────────────────────────────────────
+
+  test('getUnpushedHashes: the local commits of every checkout, from any of them', async () => {
+    const bare = resolve(TMP, 'unpushed-bare.git');
+    mkdirSync(bare, { recursive: true });
+    executeSync('git', ['init', '--bare', '-b', 'master'], { cwd: bare });
+    const repo = initRepo('unpushed-main');
+    executeSync('git', ['remote', 'add', 'origin', bare], { cwd: repo });
+    writeFileSync(resolve(repo, 'a.txt'), '1\n');
+    commitAll(repo, 'pushed');
+    executeSync('git', ['push', '-u', 'origin', 'master'], { cwd: repo });
+    const headOf = (cwd: string) =>
+      executeSync('git', ['rev-parse', 'HEAD'], { cwd }).stdout.trim();
+
+    // One commit on a linked branch, one on a detached HEAD, one on master.
+    const linked = resolve(TMP, 'unpushed-linked');
+    executeSync('git', ['worktree', 'add', '-b', 'feature', linked], { cwd: repo });
+    writeFileSync(resolve(linked, 'b.txt'), '2\n');
+    commitAll(linked, 'on a branch');
+    const detached = resolve(TMP, 'unpushed-detached');
+    executeSync('git', ['worktree', 'add', '--detach', detached], { cwd: repo });
+    writeFileSync(resolve(detached, 'c.txt'), '3\n');
+    commitAll(detached, 'on no branch');
+    writeFileSync(resolve(repo, 'd.txt'), '4\n');
+    commitAll(repo, 'on master');
+
+    const expected = [repo, linked, detached].map(headOf).sort();
+    for (const cwd of [repo, linked, detached]) {
+      const cli = (await runCli(() => getUnpushedHashes(cwd)))._unsafeUnwrap();
+      const native = (await runNative(() => getUnpushedHashes(cwd)))._unsafeUnwrap();
+      expect([...cli].sort()).toEqual(expected);
+      expect([...native].sort()).toEqual(expected);
+    }
   });
 
   // ─── getBranchUncommittedStats ───────────────────────────────

@@ -173,27 +173,13 @@ describe('graphRefLeaderLineXRange', () => {
 
 describe('GraphWipRow', () => {
   test('does not draw a separator before the first commit row', () => {
-    renderWithProviders(
-      <GraphWipRow
-        firstRow={{ commitLane: 0, nodeColor: 0, segments: [] }}
-        laneCount={1}
-        gutterWidth={16}
-        rowHeight={48}
-      />,
-    );
+    renderWithProviders(<GraphWipRow rail={null} gutterWidth={16} rowHeight={48} />);
 
     expect(screen.getByTestId('graph-wip-row')).not.toHaveClass('border-b');
   });
 
   test('shows only its node: the name is the accessible label, the counts are on the branch chip', () => {
-    renderWithProviders(
-      <GraphWipRow
-        firstRow={{ commitLane: 0, nodeColor: 0, segments: [] }}
-        laneCount={1}
-        gutterWidth={16}
-        rowHeight={48}
-      />,
-    );
+    renderWithProviders(<GraphWipRow rail={null} gutterWidth={16} rowHeight={48} />);
 
     const row = screen.getByTestId('graph-wip-row');
     expect(row).toHaveTextContent(/^$/);

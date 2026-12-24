@@ -116,8 +116,9 @@ function normalizeRef(r: RawGraphRef, allNames: Set<string>): GraphRefDTO {
 
 /**
  * Fold a commit's refs into display entries, collapsing each local+remote
- * in-sync pair into a single local entry. Ref order is preserved (minus the
- * folded-away remotes). Folding works whether refs arrive classified (current
+ * in-sync pair into a single local entry. Ordered by kind and name, never as
+ * git sent them: git names the checked-out branch first, so its order depends
+ * on the checkout the log was read from. Folding works whether refs arrive classified (current
  * runners) or as legacy bare strings (older runners) — the pairing is by name.
  * Pure — safe to memoize on `(refs, headBranch)`.
  */
@@ -161,7 +162,21 @@ export function foldGraphRefs(
       out.push(folded);
     }
   }
-  return out;
+  return out.toSorted(compareFoldedRefs);
+}
+
+/** Branches here, then the stash, remote branches, tags, and last a detached HEAD. */
+function foldedRefRank(ref: FoldedRef): number {
+  if (ref.kind === 'remote') return 2;
+  if (ref.kind === 'tag') return 3;
+  if (ref.name === 'HEAD') return 4;
+  return isStashRef(ref.name) ? 1 : 0;
+}
+
+function compareFoldedRefs(a: FoldedRef, b: FoldedRef): number {
+  const byRank = foldedRefRank(a) - foldedRefRank(b);
+  if (byRank !== 0 || a.name === b.name) return byRank;
+  return a.name < b.name ? -1 : 1;
 }
 
 /**
@@ -189,17 +204,16 @@ export function threadBaseBranchesAt(refs: readonly FoldedRef[]): string[] {
 }
 
 /**
- * Move the open thread's branch chip to the front of a commit's chips, so the
- * row's leader line (and the thread arrow on it) reaches it straight instead of
- * bending down to a lower chip. Other chips keep their order; returns `refs`
- * itself when nothing moves.
+ * Move the default branch's chip to the front of a commit's chips, on the row's
+ * leader line. Other chips keep their order; returns `refs` itself when nothing
+ * moves. Not the open thread's branch: the chips would change places with it.
  */
-export function pinThreadBranchFirst(
+export function pinDefaultBranchFirst(
   refs: FoldedRef[],
-  threadBranch: string | null | undefined,
+  defaultBranch: string | null | undefined,
 ): FoldedRef[] {
-  if (!threadBranch) return refs;
-  const index = refs.findIndex((ref) => ref.kind === 'local' && ref.name === threadBranch);
+  if (!defaultBranch) return refs;
+  const index = refs.findIndex((ref) => ref.kind === 'local' && ref.name === defaultBranch);
   if (index <= 0) return refs;
   return [refs[index], ...refs.slice(0, index), ...refs.slice(index + 1)];
 }
@@ -445,20 +459,23 @@ export function graphBranchTipHashByLabel(
 
 /**
  * Commit hash → the branch name its graph color is keyed on, for the commits
- * that are branch tips. The checked-out branch wins on a commit with several,
- * then the first local branch, then the first remote one with its remote
- * prefix dropped (so `origin/foo` and `foo` share a color).
+ * that are branch tips. The default branch wins on a commit with several, then
+ * the first local branch, then the first remote one with its remote prefix
+ * dropped (so `origin/foo` and `foo` share a color).
  */
 export function graphBranchColorNameByHash(
   entries: readonly GraphNodeParentRefEntry[],
+  defaultBranch: string | null,
 ): Map<string, string> {
   const names = new Map<string, string>();
   for (const entry of entries) {
-    const folded = foldGraphRefs(entry.refs, entry.headBranch);
-    const current = folded.find((ref) => ref.kind === 'local' && ref.isCurrent);
+    const folded = pinDefaultBranchFirst(
+      foldGraphRefs(entry.refs, entry.headBranch),
+      defaultBranch,
+    );
     const local = folded.find((ref) => ref.kind === 'local' && ref.name !== 'HEAD');
     const remote = folded.find((ref) => ref.kind === 'remote');
-    const name = current?.name ?? local?.name ?? (remote ? remoteBranchOf(remote.name) : null);
+    const name = local?.name ?? (remote ? remoteBranchOf(remote.name) : null);
     if (name) names.set(entry.hash, name);
   }
   return names;
@@ -696,6 +713,27 @@ export function graphHeadHash(
     (entry) => !!entry.headBranch || entry.refs.some((ref) => refName(ref) === 'HEAD'),
   );
   return head?.hash ?? null;
+}
+
+/**
+ * The tip kept on the graph's first lane among `entries`: the focused branch's,
+ * else the default branch's (the local one, else on origin, else on another
+ * remote). Null when none is loaded.
+ */
+export function graphTrunkHash(
+  entries: readonly Pick<GraphNodeParentRefEntry, 'hash' | 'refs' | 'headBranch'>[],
+  { focusTip, defaultBranch }: { focusTip: string | null; defaultBranch: string | null },
+): string | null {
+  if (focusTip && entries.some((entry) => entry.hash === focusTip)) return focusTip;
+  if (!defaultBranch) return null;
+  const tipOf = (matches: (ref: FoldedRef) => boolean) =>
+    entries.find((entry) => foldGraphRefs(entry.refs, entry.headBranch).some(matches))?.hash;
+  return (
+    tipOf((ref) => ref.kind === 'local' && ref.name === defaultBranch) ??
+    tipOf((ref) => ref.kind === 'remote' && ref.name === `origin/${defaultBranch}`) ??
+    tipOf((ref) => ref.kind === 'remote' && remoteBranchOf(ref.name) === defaultBranch) ??
+    null
+  );
 }
 
 /** The branches a commit row's menu can push or pull. */

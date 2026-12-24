@@ -60,6 +60,7 @@ const view: GraphCommitListView = {
   rebaseParentRefLabelByHash: new Map(),
   parentLabelByHash: new Map(),
   inferredUnpulled: new Set(),
+  wipRail: null,
 };
 
 const rowProps = {
@@ -100,7 +101,6 @@ function list(virtualItems: VirtualItem[], onSelectHash: (hash: string | null) =
       avatarByEmail={emptyMap}
       unpushed={emptySet}
       unpulled={emptySet}
-      lastWipRowIndex={-1}
     />
   );
 }

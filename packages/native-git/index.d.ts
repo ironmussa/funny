@@ -162,6 +162,13 @@ export declare function getFullContextFileDiff(
   staged: boolean,
 ): Promise<string>;
 
+/**
+ * Commits of any local branch or checkout `HEAD` that no remote-tracking branch
+ * has, newest first, up to `limit`: `git rev-list --branches <heads> --not
+ * --remotes`. The same from every checkout of the repository.
+ */
+export declare function getLocalOnlyHashes(cwd: string, limit: number): Promise<Array<string>>;
+
 export declare function getLog(
   cwd: string,
   limit?: number | undefined | null,
@@ -216,8 +223,6 @@ export declare function getStatusSummary(
 export declare function getUncommittedStats(cwd: string): Promise<UncommittedStats>;
 
 export declare function getUnpulledHashes(cwd: string): Promise<Array<string>>;
-
-export declare function getUnpushedHashes(cwd: string): Promise<Array<string>>;
 
 export interface GitLogEntry {
   hash: string;

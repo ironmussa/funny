@@ -100,6 +100,13 @@ fn worktree_head(repo: &gix::Repository, git_dir: &std::path::Path) -> Option<Ob
   }
 }
 
+/// The commits the main checkout and every linked worktree are on.
+pub(crate) fn checkout_heads(repo: &gix::Repository) -> napi::Result<Vec<ObjectId>> {
+  let worktrees = repo.worktrees().map_err(|e| fail("Failed to list worktrees")(e.to_string()))?;
+  let linked = worktrees.iter().filter_map(|proxy| worktree_head(repo, proxy.git_dir()));
+  Ok(worktree_head(repo, repo.common_dir()).into_iter().chain(linked).collect())
+}
+
 struct Walk {
   tips: Vec<ObjectId>,
   hidden: Vec<ObjectId>,

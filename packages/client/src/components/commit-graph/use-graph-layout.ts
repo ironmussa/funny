@@ -5,11 +5,11 @@ import { graphColorKey, graphLanePastel } from '@/lib/graph-colors';
 import {
   graphBranchColorNameByHash,
   graphBranchTipHashByLabel,
-  graphHeadHash,
+  graphTrunkHash,
 } from '@/lib/graph-refs';
 
 /** Lane layout of the visible rows (computed once per entries / filter change). */
-function graphLayout(entries: GraphLayoutEntries, isFiltering: boolean, pinnedHash: string | null) {
+function graphLayout(entries: GraphLayoutEntries, isFiltering: boolean, trunk: GraphTrunk) {
   // While filtering, the surviving commits are no longer contiguous in topo
   // order, so the lane graph would render as a meaningless staircase. Show a
   // flat list instead: one standalone node per row, no connecting rails.
@@ -23,17 +23,14 @@ function graphLayout(entries: GraphLayoutEntries, isFiltering: boolean, pinnedHa
       laneCount: 1,
     };
   }
-  const colorNames = graphBranchColorNameByHash(entries);
+  const colorNames = graphBranchColorNameByHash(entries, trunk.defaultBranch);
   return computeGraphRows(
     entries.map((e) => ({
       hash: e.hash,
       parentHashes: e.parentHashes,
     })),
     {
-      // The checked-out commit takes the leftmost lane, under the WIP node.
-      headHash: graphHeadHash(entries),
-      // A focused branch takes the leftmost lane instead, as the trunk.
-      pinnedHash,
+      trunkHash: graphTrunkHash(entries, trunk),
       // Each branch keeps one color, keyed on its name, whatever lane it lands on.
       colorKeyOf: (hash) => {
         const name = colorNames.get(hash);
@@ -42,6 +39,13 @@ function graphLayout(entries: GraphLayoutEntries, isFiltering: boolean, pinnedHa
       fallbackColorKeyOf: graphColorKey,
     },
   );
+}
+
+/** Which branch the first lane is for. */
+interface GraphTrunk {
+  /** Tip of the branch the graph is focused on: it wins over the default branch. */
+  focusTip: string | null;
+  defaultBranch: string | null;
 }
 
 type GraphLayoutEntries = readonly (Parameters<typeof graphBranchTipHashByLabel>[0][number] & {
@@ -65,14 +69,17 @@ function branchColorsByLabel(
   return colors;
 }
 
-/** The graph's lane layout plus each branch's lane color, recomputed together. */
+/**
+ * The graph's lane layout plus each branch's lane color, recomputed together.
+ * The same commits give the same layout whatever branch is checked out.
+ */
 export function useGraphLayout(
   entries: GraphLayoutEntries,
   isFiltering: boolean,
-  pinnedHash: string | null = null,
+  { focusTip, defaultBranch }: GraphTrunk,
 ) {
   return useMemo(() => {
-    const layout = graphLayout(entries, isFiltering, pinnedHash);
+    const layout = graphLayout(entries, isFiltering, { focusTip, defaultBranch });
     return { layout, branchColorByLabel: branchColorsByLabel(entries, layout) };
-  }, [entries, isFiltering, pinnedHash]);
+  }, [entries, isFiltering, focusTip, defaultBranch]);
 }

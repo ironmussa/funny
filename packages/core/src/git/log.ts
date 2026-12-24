@@ -7,6 +7,7 @@ import { dirname, relative } from 'node:path';
 import { badRequest, processError, type DomainError } from '@funny/shared/errors';
 import { errAsync, ResultAsync } from 'neverthrow';
 
+import { checkoutHeads, rebasedHeads } from './checkout-heads.js';
 import {
   graphWalkArgs,
   isSafeRemoteName,
@@ -557,9 +558,12 @@ export function getGraphLog(
 }
 
 /**
- * Return rebase operations captured by the local reflog. Reflog is intentionally
- * kept separate from the commit graph: it records local ref movement and expires
- * over time, while the graph records durable commit topology.
+ * The rebases recorded in the `HEAD` reflog of every checkout of the
+ * repository, newest first, up to `limit` rebase steps. Git keeps one `HEAD`
+ * reflog per worktree, so reading only that of `cwd` made the graph's rebase
+ * links depend on which checkout asked. The reflog is kept separate from the
+ * commit graph: it records local ref movement and expires over time, while the
+ * graph records durable commit topology.
  */
 export function getRebaseReflogEvents(
   cwd: string,
@@ -571,8 +575,21 @@ export function getRebaseReflogEvents(
   const format = `%H%x1F%h%x1F%gd%x1F%gs%x1E`;
   return ResultAsync.fromPromise(
     (async () => {
+      const { repository, heads } = await rebasedHeads(cwd);
+      if (heads.length === 0) return [];
       const result = await gitRead(
-        ['log', '-g', '--date=iso-strict', `--format=${format}`, '-n', String(limit)],
+        [
+          'log',
+          '-g',
+          '--date=iso-strict',
+          // `-n` counts the rebase steps, not every reflog entry.
+          '--grep-reflog=rebase',
+          `--format=${format}`,
+          '-n',
+          String(limit),
+          ...heads,
+          '--',
+        ],
         { cwd, reject: false },
       );
       if (result.exitCode !== 0 || !result.stdout.trim()) return [];
@@ -585,11 +602,30 @@ export function getRebaseReflogEvents(
           return parseRebaseReflogStep({ hash, shortHash, selector, subject });
         })
         .filter((step): step is GitRebaseReflogStep => step !== null);
-      const events = groupRebaseReflogSteps(steps);
-      return enrichRebaseEventsWithCommitPairs(cwd, events, limit * 5);
+      const events = rebaseEventsOfCheckouts(steps);
+      return enrichRebaseEventsWithCommitPairs(cwd, events, limit * 5, repository);
     })(),
     (error) => processError(String(error), 1, ''),
   );
+}
+
+/**
+ * Group the steps of several checkouts' reflogs, which git interleaves by date:
+ * two checkouts may rebase at the same time, so each reflog is grouped alone.
+ */
+function rebaseEventsOfCheckouts(stepsNewestFirst: GitRebaseReflogStep[]): GitRebaseReflogEvent[] {
+  const byReflog = new Map<string, GitRebaseReflogStep[]>();
+  for (const step of stepsNewestFirst) {
+    const reflog = step.selector.split('@{')[0];
+    const steps = byReflog.get(reflog);
+    if (steps) steps.push(step);
+    else byReflog.set(reflog, [step]);
+  }
+  const endOf = (event: GitRebaseReflogEvent) =>
+    Date.parse(event.finishedAt ?? event.startedAt ?? '') || 0;
+  return [...byReflog.values()]
+    .flatMap(groupRebaseReflogSteps)
+    .sort((a, b) => endOf(b) - endOf(a) || (a.id < b.id ? -1 : 1));
 }
 
 function parseRebaseReflogStep(raw: {
@@ -720,24 +756,40 @@ async function fetchEmailMap(
   return map;
 }
 
+/** Most commits not on a remote that are marked, newest first. */
+const MAX_UNPUSHED = 5000;
+
 /**
- * Get the set of commit hashes that exist locally but not on any remote.
- * Useful for marking unpushed commits in the log UI.
+ * Get the set of commit hashes that exist locally but not on any remote: those
+ * of every local branch and of every checkout's `HEAD` (one may be detached),
+ * so the answer is the same from any checkout of the repository. Useful for
+ * marking unpushed commits in the log UI. How far ONE branch is ahead is not
+ * this: see the status summary.
  */
 export function getUnpushedHashes(cwd: string): ResultAsync<Set<string>, DomainError> {
-  const native = getNativeGit();
-  if (native) {
-    return ResultAsync.fromPromise(
-      native.getUnpushedHashes(cwd).then((hashes) => new Set(hashes)),
-      (error) => processError(String(error), 1, ''),
-    );
-  }
   return ResultAsync.fromPromise(
     (async () => {
-      const result = await gitRead(['rev-list', 'HEAD', '--not', '--remotes'], {
-        cwd,
-        reject: false,
-      });
+      const native = getNativeGit()?.getLocalOnlyHashes;
+      if (native) {
+        try {
+          return new Set(await native(cwd, MAX_UNPUSHED));
+        } catch {
+          // Native module failed — fall through to CLI
+        }
+      }
+      const result = await gitRead(
+        [
+          'rev-list',
+          '-n',
+          String(MAX_UNPUSHED),
+          '--ignore-missing',
+          '--branches',
+          ...(await checkoutHeads(cwd)),
+          '--not',
+          '--remotes',
+        ],
+        { cwd, reject: false },
+      );
       if (result.exitCode !== 0 || !result.stdout.trim()) return new Set<string>();
       return new Set(result.stdout.trim().split('\n'));
     })(),

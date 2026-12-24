@@ -158,4 +158,32 @@ describe('getRebaseReflogEvents', () => {
     expect(patchIdRuns.count).toBe(1);
     expect(a._unsafeUnwrap()[0].commitPairs).toEqual(b._unsafeUnwrap()[0].commitPairs);
   });
+
+  it('answers the same from every checkout, with the rebases of all of them', async () => {
+    const { repo, originalOne, rebasedOne } = initRebasedRepo();
+    // A linked worktree, inside TMP, rebases its own branch too.
+    const linked = resolve(TMP, 'linked');
+    git(repo, ['worktree', 'add', '-b', 'side', linked, 'feature-before-rebase']);
+    commitFile(linked, 'side.txt', 'side', 'side work');
+    git(linked, ['rebase', 'main']);
+
+    const fromMain = (await getRebaseReflogEvents(repo))._unsafeUnwrap();
+    const fromLinked = (await getRebaseReflogEvents(linked))._unsafeUnwrap();
+    expect(fromLinked).toEqual(fromMain);
+    expect(fromMain.map((event) => event.branch).sort()).toEqual(['feature', 'side']);
+    // The checkouts share one computation of the pairs.
+    expect(patchIdRuns.count).toBe(1);
+    const feature = fromMain.find((event) => event.branch === 'feature');
+    expect(feature?.commitPairs).toContainEqual(
+      expect.objectContaining({ originalHash: originalOne, rebasedHash: rebasedOne }),
+    );
+  });
+
+  it('reads the rebases of a pull', async () => {
+    const { repo } = initRebasedRepo();
+    git(repo, ['checkout', 'feature-before-rebase']);
+    git(repo, ['pull', '--rebase', '.', 'main']);
+    const events = (await getRebaseReflogEvents(repo))._unsafeUnwrap();
+    expect(events.map((event) => event.branch)).toEqual(['feature-before-rebase', 'feature']);
+  });
 });

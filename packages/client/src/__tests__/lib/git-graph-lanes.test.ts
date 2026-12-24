@@ -1,6 +1,6 @@
 import { describe, expect, test } from 'bun:test';
 
-import { computeGraphRows, type GraphCommit } from '@/lib/git-graph-lanes';
+import { computeGraphRows, type GraphCommit, graphWipRail } from '@/lib/git-graph-lanes';
 
 /** Convenience: build a commit in topo order. */
 const c = (hash: string, ...parents: string[]): GraphCommit => ({ hash, parentHashes: parents });
@@ -169,50 +169,67 @@ describe('computeGraphRows', () => {
   });
 });
 
-describe('computeGraphRows with headHash', () => {
-  test('HEAD keeps lane 0 under the WIP node; newer branches curve into it', () => {
-    // R (origin/master) and F (PR branch) both sit on HEAD H, newer than it.
+describe('computeGraphRows with trunkHash', () => {
+  test('the trunk keeps lane 0, reserved above its tip; newer branches curve into it', () => {
+    // R (origin/master) and F (PR branch) both sit on the trunk tip H, newer than it.
     const commits = [c('R', 'H'), c('F', 'H'), c('H', 'P'), c('P')];
 
     const plain = computeGraphRows(commits);
     expect(plain.rows.map((r) => r.commitLane)).toEqual([0, 1, 0, 0]);
 
-    const layout = computeGraphRows(commits, { headHash: 'H' });
+    const layout = computeGraphRows(commits, { trunkHash: 'H' });
     expect(layout.rows.map((r) => r.commitLane)).toEqual([1, 2, 0, 0]);
-    // Rows above HEAD carry the dashed rail straight down lane 0 ...
-    for (const row of layout.rows.slice(0, 2)) {
-      expect(row.segments).toContainEqual({
-        fromLane: 0,
-        fromY: 0,
-        toLane: 0,
-        toY: 1,
-        color: 0,
-        wip: true,
-      });
-    }
-    // ... into HEAD's node, where the other branches converge from the side.
-    const headSegments = layout.rows[2].segments;
-    expect(headSegments).toContainEqual({
-      fromLane: 0,
-      fromY: 0,
-      toLane: 0,
-      toY: 0.5,
-      color: 0,
-      wip: true,
-    });
+    const reserved = layout.rows.map((r) => r.segments.filter((s) => s.reserved));
+    expect(reserved.map((segments) => segments.length)).toEqual([1, 1, 1, 0]);
+    expect(reserved.flat().every((s) => s.fromLane === 0 && s.toLane === 0)).toBe(true);
+    // The other branches converge into the tip from the side.
     expect(
-      headSegments
-        .filter((s) => s.toY === 0.5 && !s.wip)
+      layout.rows[2].segments
+        .filter((s) => s.toY === 0.5 && !s.reserved)
         .map((s) => s.fromLane)
         .sort(),
     ).toEqual([1, 2]);
-    // Nothing below HEAD is part of the WIP rail.
-    expect(layout.rows[3].segments.some((s) => s.wip)).toBe(false);
   });
 
-  test('a HEAD outside the window changes nothing', () => {
+  test('a trunk outside the window changes nothing', () => {
     const commits = [c('A', 'B'), c('B')];
-    expect(computeGraphRows(commits, { headHash: 'Z' })).toEqual(computeGraphRows(commits));
+    expect(computeGraphRows(commits, { trunkHash: 'Z' })).toEqual(computeGraphRows(commits));
+  });
+});
+
+describe('graphWipRail', () => {
+  test('runs down the reserved lane to a HEAD on the trunk tip', () => {
+    const { rows } = computeGraphRows([c('F', 'H'), c('H', 'P'), c('P')], { trunkHash: 'H' });
+    const rail = graphWipRail(rows, 1);
+    expect(rail?.lane).toBe(0);
+    expect(rail?.into).toMatchObject({ fromLane: 0, fromY: 0, toLane: 0, toY: 0.5 });
+  });
+
+  test("runs down HEAD's own lane when nothing is on it above", () => {
+    // M is the trunk tip, F (HEAD) an older branch tip on lane 1.
+    const { rows } = computeGraphRows([c('M', 'P'), c('F', 'P'), c('P')], { trunkHash: 'M' });
+    expect(rows[1].commitLane).toBe(1);
+    expect(graphWipRail(rows, 1)).toMatchObject({
+      lane: 1,
+      through: { fromLane: 1, fromY: 0, toLane: 1, toY: 1 },
+      into: { fromLane: 1, toLane: 1, toY: 0.5 },
+    });
+  });
+
+  test('takes a free lane and turns into HEAD when its lane is busy above', () => {
+    // A child N sits on HEAD F (lane 1), so that lane is N's line down to F.
+    const { rows, laneCount } = computeGraphRows([c('M', 'P'), c('N', 'F'), c('F', 'P'), c('P')], {
+      trunkHash: 'M',
+    });
+    expect(rows[2].commitLane).toBe(1);
+    const rail = graphWipRail(rows, 2);
+    expect(rail?.lane).toBe(laneCount);
+    expect(rail?.into).toMatchObject({ fromLane: laneCount, toLane: 1, toY: 0.5 });
+  });
+
+  test('is absent when HEAD is not among the rows', () => {
+    const { rows } = computeGraphRows([c('A')]);
+    expect(graphWipRail(rows, -1)).toBeNull();
   });
 });
 
@@ -228,9 +245,9 @@ describe('computeGraphRows branch colors', () => {
       colorKeyOf,
       fallbackColorKeyOf,
     });
-    // Reserving lane 0 for HEAD = M moves feature off lane 0.
+    // Reserving lane 0 for the trunk M moves feature off lane 0.
     const mainFirst = computeGraphRows([c('F', 'B'), c('M', 'B'), c('B')], {
-      headHash: 'M',
+      trunkHash: 'M',
       colorKeyOf,
       fallbackColorKeyOf,
     });
@@ -266,22 +283,5 @@ describe('computeGraphRows branch colors', () => {
       fallbackColorKeyOf,
     });
     expect(layout.rows[1].nodeColor).toBe(fallbackColorKeyOf('S'));
-  });
-});
-
-describe('computeGraphRows with pinnedHash', () => {
-  test('the focused branch takes lane 0 instead of HEAD, with a plain rail', () => {
-    // F (focused branch tip) and N (newer branch) both sit on H (HEAD).
-    const commits = [c('N', 'F'), c('F', 'H'), c('H', 'P'), c('P')];
-    const layout = computeGraphRows(commits, { headHash: 'H', pinnedHash: 'F' });
-    expect(layout.rows.map((r) => r.commitLane)).toEqual([1, 0, 0, 0]);
-    expect(layout.rows.flatMap((r) => r.segments).some((s) => s.wip)).toBe(false);
-  });
-
-  test('a pinned tip outside the window falls back to HEAD', () => {
-    const commits = [c('R', 'H'), c('H', 'P'), c('P')];
-    expect(computeGraphRows(commits, { headHash: 'H', pinnedHash: 'Z' })).toEqual(
-      computeGraphRows(commits, { headHash: 'H' }),
-    );
   });
 });

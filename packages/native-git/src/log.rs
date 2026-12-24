@@ -1,5 +1,6 @@
 use gix::bstr::ByteSlice;
 
+use crate::graph_log::checkout_heads;
 use crate::repo_cache::with_repo;
 
 #[napi(object)]
@@ -154,34 +155,28 @@ pub(crate) fn count_commits_excluding(
   count
 }
 
+/// Commits of any local branch or checkout `HEAD` that no remote-tracking branch
+/// has, newest first, up to `limit`: `git rev-list --branches <heads> --not
+/// --remotes`. The same from every checkout of the repository.
 #[napi]
-pub async fn get_unpushed_hashes(cwd: String) -> napi::Result<Vec<String>> {
+pub async fn get_local_only_hashes(cwd: String, limit: u32) -> napi::Result<Vec<String>> {
   with_repo(&cwd, |repo| {
-    let head_commit = match repo.head_commit() {
-      Ok(c) => c,
-      Err(_) => return Ok(Vec::new()),
-    };
-
-    let remote_tips = collect_remote_tips(repo);
-
-    // Use with_hidden to mark remote tips as "uninteresting" — gix will
-    // walk from HEAD and automatically exclude commits reachable from
-    // remote tips. This is equivalent to `git rev-list HEAD --not --remotes`.
-    const MAX_UNPUSHED: usize = 1000;
-    let mut unpushed = Vec::new();
-    let walk = repo.rev_walk([head_commit.id()]).with_hidden(remote_tips);
-    if let Ok(iter) = walk.all() {
-      for ci in iter {
-        if unpushed.len() >= MAX_UNPUSHED {
-          break;
-        }
-        if let Ok(info) = ci {
-          unpushed.push(info.id.to_string());
-        }
-      }
-    }
-
-    Ok(unpushed)
+    let mut tips = collect_local_branch_tips(repo);
+    tips.extend(checkout_heads(repo)?);
+    let iter = repo
+      .rev_walk(tips)
+      .with_hidden(collect_remote_tips(repo))
+      .sorting(gix::revision::walk::Sorting::ByCommitTime(
+        gix::traverse::commit::simple::CommitTimeOrder::NewestFirst,
+      ))
+      .all()
+      .map_err(|e| napi::Error::from_reason(format!("Failed to walk local commits: {e}")))?;
+    Ok(
+      iter
+        .take(limit as usize)
+        .filter_map(|info| info.ok().map(|info| info.id.to_string()))
+        .collect(),
+    )
   })
 }
 

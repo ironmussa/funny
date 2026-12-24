@@ -1,6 +1,6 @@
 import { memo, useId } from 'react';
 
-import type { GraphRow } from '@/lib/git-graph-lanes';
+import type { GraphRow, GraphSegment } from '@/lib/git-graph-lanes';
 import { graphLanePastel } from '@/lib/graph-colors';
 
 // Wide enough that an avatar node sits inside a single lane without colliding
@@ -30,12 +30,8 @@ interface Props {
    * committer's identity is shown in the node tooltip.
    */
   distinctCommitter?: boolean;
-  /**
-   * The "Uncommitted changes" (WIP) node is shown above the list and this row is
-   * at or above HEAD: draw the row's HEAD-rail segments (`wip`) dashed. Without
-   * them (HEAD not in the window), a dashed stub runs from the node to the top.
-   */
-  connectUp?: boolean;
+  /** This row's part of the line from the "Uncommitted changes" node to HEAD, dashed. */
+  wipSegment?: GraphSegment;
   /**
    * Vertical position of the node within the row band, as a fraction (0 = top,
    * 0.5 = center, 1 = bottom). Defaults to 0.5. Rows carrying a branch/tag
@@ -60,21 +56,21 @@ export function initialsOf(name: string): string {
   return (parts[0][0] + parts[parts.length - 1][0]).toUpperCase();
 }
 
-type GraphSegment = GraphRow['segments'][number];
-
 /**
  * One rail segment of a row: a straight line inside a lane, or an orthogonal
  * turn between a row edge and the node.
  */
 function GutterSegment({
   segment: s,
+  dashed = false,
   segY,
 }: {
   segment: GraphSegment;
+  dashed?: boolean;
   /** Maps a segment's fractional Y onto the row band. */
   segY: (frac: number) => number;
 }) {
-  const dash = s.wip ? '2 2' : undefined;
+  const dash = dashed ? '2 2' : undefined;
   const x1 = laneX(s.fromLane);
   const y1 = segY(s.fromY);
   const x2 = laneX(s.toLane);
@@ -249,7 +245,7 @@ export const GraphGutter = memo(function GraphGutter({
   avatarUrl,
   authorName,
   distinctCommitter,
-  connectUp,
+  wipSegment,
   nodeYFrac = 0.5,
   boundary = false,
 }: Props) {
@@ -261,12 +257,9 @@ export const GraphGutter = memo(function GraphGutter({
   const clipId = useId();
   const nodeX = laneX(row.commitLane);
   const nodeColor = graphLanePastel(row.nodeColor);
-  // The HEAD rail above HEAD exists only to connect the WIP node.
   const segments = row.segments.map((s, i) =>
-    s.wip && !connectUp ? null : <GutterSegment key={i} segment={s} segY={segY} />,
+    s.reserved ? null : <GutterSegment key={i} segment={s} segY={segY} />,
   );
-  // Dashed stub up to the WIP node above, when the layout has no HEAD rail.
-  const wipStub = connectUp && !row.segments.some(isWipSegment);
 
   return (
     <svg
@@ -282,17 +275,7 @@ export const GraphGutter = memo(function GraphGutter({
       aria-hidden="true"
     >
       {segments}
-      {wipStub && (
-        <line
-          x1={nodeX}
-          y1={0}
-          x2={nodeX}
-          y2={nodeY}
-          stroke={nodeColor}
-          strokeWidth={STROKE_WIDTH}
-          strokeDasharray="2 2"
-        />
-      )}
+      {wipSegment && <GutterSegment segment={wipSegment} dashed segY={segY} />}
       <GutterNode
         x={nodeX}
         y={nodeY}
@@ -306,7 +289,3 @@ export const GraphGutter = memo(function GraphGutter({
     </svg>
   );
 });
-
-function isWipSegment(segment: GraphSegment): boolean {
-  return !!segment.wip;
-}

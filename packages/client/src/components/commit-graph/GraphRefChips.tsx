@@ -142,8 +142,8 @@ export function isThreadBranchRef(
 /**
  * Arrowhead in front of the chip of the branch the open thread lives on, so
  * clicking a thread shows where it sits in the history. Only the head is drawn:
- * the row's leader line is the shaft (the commit row puts the thread's chip
- * first, see `pinThreadBranchFirst`), so the two read as one arrow.
+ * on the commit's first chip the row's leader line is the shaft, so the two read
+ * as one arrow. The chips keep their places whichever thread is open.
  */
 function ThreadBranchMarker({ branch, color }: { branch: string; color: string }) {
   const { t } = useTranslation();

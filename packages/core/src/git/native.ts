@@ -192,7 +192,8 @@ interface NativeGitModule {
   getFullContextFileDiff(cwd: string, filePath: string, staged: boolean): Promise<string>;
   getCommitFileDiff(cwd: string, hash: string, filePath: string): Promise<string>;
   getCommitFiles(cwd: string, hash: string): Promise<NativeCommitFileEntry[]>;
-  getUnpushedHashes(cwd: string): Promise<string[]>;
+  /** Absent in a binary built before it existed. */
+  getLocalOnlyHashes?(cwd: string, limit: number): Promise<string[]>;
   /** Absent in a binary built before it existed. */
   getUnpulledHashes?(cwd: string): Promise<string[]>;
   /** Absent in a binary built before it existed. */
@@ -278,7 +279,8 @@ export interface PooledNativeGitModule {
   getFullContextFileDiff(cwd: string, filePath: string, staged: boolean): Promise<string>;
   getCommitFileDiff(cwd: string, hash: string, filePath: string): Promise<string>;
   getCommitFiles(cwd: string, hash: string): Promise<NativeCommitFileEntry[]>;
-  getUnpushedHashes(cwd: string): Promise<string[]>;
+  /** Absent in a binary built before it existed. */
+  getLocalOnlyHashes?(cwd: string, limit: number): Promise<string[]>;
   /** Absent in a binary built before it existed. */
   getUnpulledHashes?(cwd: string): Promise<string[]>;
   /** Absent in a binary built before it existed. */
@@ -347,7 +349,9 @@ function createPooledModule(mod: NativeGitModule): PooledNativeGitModule {
     getFullContextFileDiff: (...args) => heavyPool(() => mod.getFullContextFileDiff(...args)),
     getCommitFileDiff: (...args) => heavyPool(() => mod.getCommitFileDiff(...args)),
     getCommitFiles: (...args) => heavyPool(() => mod.getCommitFiles(...args)),
-    getUnpushedHashes: (...args) => lightPool(() => mod.getUnpushedHashes(...args)),
+    getLocalOnlyHashes: mod.getLocalOnlyHashes
+      ? (...args) => lightPool(() => mod.getLocalOnlyHashes!(...args))
+      : undefined,
     getUnpulledHashes: mod.getUnpulledHashes
       ? (...args) => lightPool(() => mod.getUnpulledHashes!(...args))
       : undefined,

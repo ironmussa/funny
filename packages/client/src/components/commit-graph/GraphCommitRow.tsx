@@ -40,7 +40,7 @@ import type { BranchUncommittedStatsDTO, GitRebaseReflogEventDTO } from '@/lib/a
 import { useCachedAvatar } from '@/lib/avatar-cache';
 import { type BranchCleanupContext, branchCleanupTargets } from '@/lib/branch-cleanup';
 import { graphRefLeaderLineXRange } from '@/lib/commit-graph-layout';
-import type { GraphRow } from '@/lib/git-graph-lanes';
+import type { GraphRow, GraphSegment } from '@/lib/git-graph-lanes';
 import { githubCommitUrlForRemoteCommit } from '@/lib/github-url';
 import { graphLanePastel } from '@/lib/graph-colors';
 import {
@@ -49,7 +49,7 @@ import {
   type FoldedRef,
   type GraphBranchSummary,
   type GraphNodeParentLabel,
-  pinThreadBranchFirst,
+  pinDefaultBranchFirst,
   isStashRef,
   threadBaseBranchesAt,
 } from '@/lib/graph-refs';
@@ -100,14 +100,16 @@ export interface GraphCommitRowProps {
   /** The size of the run of unpushed / unpulled commits this commit is the newest of (see `syncRunCounts`). */
   unpushedCount?: number;
   unpulledCount?: number;
-  /** HEAD row with a dirty tree → draw the dashed stub up to the WIP node. */
-  connectToWip: boolean;
+  /** This row's part of the line from the "Uncommitted changes" node to HEAD. */
+  wipSegment?: GraphSegment;
   /** Active filter query — highlights matching substrings in the title & refs. */
   searchQuery: string;
   /** The search bar's Aa toggle: highlight only exact-case matches. */
   searchCaseSensitive?: boolean;
   /** Branch the open thread works on; its chip gets an arrow marker. */
   threadBranch: string | null;
+  /** The project's default branch: its chip goes first on its commit. */
+  defaultBranch: string | null;
   transform: number;
   rowHeight: number;
   onSelect: () => void;
@@ -127,7 +129,7 @@ type GraphCommitRowOwnKeys =
   | 'unpulled'
   | 'unpushedCount'
   | 'unpulledCount'
-  | 'connectToWip'
+  | 'wipSegment'
   | 'transform'
   | 'rowHeight'
   | 'branchUncommittedStats'
@@ -177,15 +179,13 @@ function pullRequestKey(pr: NonNullable<FoldedRef['pullRequest']>): string {
  */
 function useCommitRowRefs(
   entry: GraphEntry,
-  threadBranch: string | null,
+  defaultBranch: string | null,
   branchSummaryByName: ReadonlyMap<string, GraphBranchSummary>,
   branchCleanupContext: BranchCleanupContext | null = null,
 ) {
   const foldedRefs = useMemo(
-    // The open thread's branch goes first so its arrow runs straight along the
-    // leader line; the order changes with the selected thread.
-    () => pinThreadBranchFirst(foldGraphRefs(entry.refs, entry.headBranch), threadBranch),
-    [entry.refs, entry.headBranch, threadBranch],
+    () => pinDefaultBranchFirst(foldGraphRefs(entry.refs, entry.headBranch), defaultBranch),
+    [entry.refs, entry.headBranch, defaultBranch],
   );
   // The ref whose line shows each pull request: the first that carries it.
   const prOwner = useMemo(() => {
@@ -329,10 +329,11 @@ export function GraphCommitRow({
     unpulled,
     unpushedCount,
     unpulledCount,
-    connectToWip,
+    wipSegment,
     searchQuery,
     searchCaseSensitive,
     threadBranch,
+    defaultBranch,
     transform,
     rowHeight,
     onSelect,
@@ -362,7 +363,7 @@ export function GraphCommitRow({
   // remote-tracking branch shows `Cloud`, a tag shows `Tag`. Whether a branch is
   // pushed is the row's sync widget (its ahead / behind arrows), not the icon.
   const lanePastel = graphLanePastel(graphRow?.nodeColor ?? 0);
-  const rowRefs = useCommitRowRefs(entry, threadBranch, branchSummaryByName, branchCleanupContext);
+  const rowRefs = useCommitRowRefs(entry, defaultBranch, branchSummaryByName, branchCleanupContext);
   const { foldedRefs } = rowRefs;
   // The commit's not pushed / not pulled widget. In a row with branch/tag
   // chips it sits beside the first chip, which is where the branch's own count
@@ -455,7 +456,7 @@ export function GraphCommitRow({
             avatarUrl={cachedAvatarUrl}
             committerAvatarUrl={cachedCommitterAvatarUrl}
             hasDistinctCommitter={hasDistinctCommitter}
-            connectToWip={connectToWip}
+            wipSegment={wipSegment}
             forkedFromRefLabel={forkedFromRefLabel}
             parentLabel={parentLabel}
             branchColorByLabel={branchColorByLabel}
@@ -607,7 +608,7 @@ interface GraphCommitNodeProps extends Pick<
   | 'rowHeight'
   | 'avatarUrl'
   | 'committerAvatarUrl'
-  | 'connectToWip'
+  | 'wipSegment'
   | 'forkedFromRefLabel'
   | 'parentLabel'
   | 'branchColorByLabel'
@@ -631,7 +632,7 @@ function GraphCommitNode({
   avatarUrl,
   committerAvatarUrl,
   hasDistinctCommitter,
-  connectToWip,
+  wipSegment,
   forkedFromRefLabel,
   parentLabel,
   branchColorByLabel,
@@ -665,7 +666,7 @@ function GraphCommitNode({
           avatarUrl={avatarUrl}
           authorName={entry.author}
           distinctCommitter={hasDistinctCommitter}
-          connectUp={connectToWip}
+          wipSegment={wipSegment}
           nodeYFrac={nodeYFrac}
           boundary={entry.boundary}
         />

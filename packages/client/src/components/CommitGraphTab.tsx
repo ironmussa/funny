@@ -38,11 +38,11 @@ import {
 } from '@/components/review-pane/TabToolbar';
 import { Button } from '@/components/ui/button';
 import { EmptyState } from '@/components/ui/empty-state';
+import { useProjectDefaultBranch } from '@/data/projects/hooks';
 import { useRenderCause } from '@/hooks/use-render-cause';
 import { useStartThreadOnBranch } from '@/hooks/use-start-thread-on-branch';
 import { useWorkingTreeStatus } from '@/hooks/use-working-tree-status';
 import type { BranchUncommittedStatsDTO } from '@/lib/api/git';
-import { graphHeadHash } from '@/lib/graph-refs';
 
 // The graph's pieces live in `commit-graph/`; these are re-exported for the
 // callers and tests that import them from here.
@@ -120,41 +120,6 @@ function useShownGitContext() {
     canReadHistory: readsHistory(context),
     // The project whose remote resolves commit links and GitHub avatars.
     remoteProjectId: projectModeId ?? (effectiveThreadId ? gitThread?.projectId : null),
-  };
-}
-
-/**
- * Working-tree status driving the WIP "Uncommitted changes" node above the list
- * and the dashed stub that ties the HEAD row up to it.
- */
-function useGraphWipState({
-  effectiveThreadId,
-  projectModeId,
-  enabled,
-  isFiltering,
-  displayEntries,
-}: {
-  effectiveThreadId: string | undefined;
-  projectModeId: string | null;
-  enabled: boolean;
-  isFiltering: boolean;
-  displayEntries: Parameters<typeof graphHeadHash>[0];
-}) {
-  const { status: wipRawStatus, dirty: wipDirty } = useWorkingTreeStatus(
-    effectiveThreadId,
-    projectModeId,
-    enabled,
-  );
-  const wipStatus = !isFiltering && wipDirty ? wipRawStatus : undefined;
-  const headIndex = useMemo(() => {
-    const headHash = graphHeadHash(displayEntries);
-    return headHash ? displayEntries.findIndex((entry) => entry.hash === headHash) : -1;
-  }, [displayEntries]);
-  return {
-    wipRawStatus,
-    wipStatus,
-    headIndex,
-    lastWipRowIndex: wipStatus ? Math.max(headIndex, 0) : -1,
   };
 }
 
@@ -289,6 +254,13 @@ export const CommitGraphTab = memo(function CommitGraphTab({ visible }: CommitGr
   const createThreadFromBranch = useCreateThreadFromBranch(remoteProjectId);
   const githubAvatarBySha = useGraphCommitAvatars(remoteProjectId, entries, unpushed);
 
+  // Working-tree status driving the "Uncommitted changes" node above the list.
+  const { status: wipRawStatus, dirty } = useWorkingTreeStatus(
+    effectiveThreadId,
+    projectModeId,
+    !!visible && canReadHistory && entries.length > 0,
+  );
+  const defaultBranch = useProjectDefaultBranch(remoteProjectId, !!visible && canReadHistory);
   const view = useGraphView({
     entries,
     searchQuery,
@@ -298,9 +270,11 @@ export const CommitGraphTab = memo(function CommitGraphTab({ visible }: CommitGr
     unpushed,
     unpulled,
     rebaseEvents,
-    pinnedHash: focus.info?.tip ?? null,
+    focusTip: focus.info?.tip ?? null,
+    defaultBranch,
+    dirty,
   });
-  const { isFiltering, displayEntries, layout, laneCount, gutterWidth } = view;
+  const { isFiltering, displayEntries, laneCount, gutterWidth } = view;
   const rootRef = useRef<HTMLDivElement>(null);
   const {
     graphHorizontalScrollRef,
@@ -309,14 +283,6 @@ export const CommitGraphTab = memo(function CommitGraphTab({ visible }: CommitGr
     clampedGraphScrollLeft,
     updateGraphScrollLeft,
   } = useGraphHorizontalScroll(rootRef, gutterWidth);
-
-  const { wipRawStatus, wipStatus, headIndex, lastWipRowIndex } = useGraphWipState({
-    effectiveThreadId,
-    projectModeId,
-    enabled: !!visible && canReadHistory && entries.length > 0,
-    isFiltering,
-    displayEntries,
-  });
 
   const { scrollRef, virtualizer, virtualItems, totalSize } = useGraphVirtualizer({
     displayEntries,
@@ -386,6 +352,7 @@ export const CommitGraphTab = memo(function CommitGraphTab({ visible }: CommitGr
     searchQuery,
     searchCaseSensitive: caseSensitive,
     threadBranch,
+    defaultBranch,
   };
 
   // What a `ui.react_commit` of `tool-history` says caused it: a row prop that
@@ -447,10 +414,9 @@ export const CommitGraphTab = memo(function CommitGraphTab({ visible }: CommitGr
         loading={isFiltering && logLoading}
       />
 
-      {!isFiltering && wipStatus && (
+      {!isFiltering && dirty && (
         <GraphWipRow
-          firstRow={layout.rows[Math.max(headIndex, 0)]}
-          laneCount={laneCount}
+          rail={view.wipRail}
           gutterWidth={gutterWidth}
           graphViewportWidth={graphViewportWidth}
           graphScrollLeft={clampedGraphScrollLeft}
@@ -480,7 +446,6 @@ export const CommitGraphTab = memo(function CommitGraphTab({ visible }: CommitGr
             avatarByEmail={avatarByEmail}
             unpushed={unpushed}
             unpulled={unpulled}
-            lastWipRowIndex={lastWipRowIndex}
             branchUncommittedStats={branchUncommittedStats}
           />
         )}

@@ -5,9 +5,10 @@ import { LANE_WIDTH } from '@/components/commit-graph/GraphGutter';
 import { useGraphLayout } from '@/components/commit-graph/use-graph-layout';
 import type { GitRebaseReflogEventDTO } from '@/lib/api/git';
 import { renderedGraphLaneCount } from '@/lib/commit-graph-layout';
-import type { GraphRow } from '@/lib/git-graph-lanes';
+import { type GraphRow, graphWipRail } from '@/lib/git-graph-lanes';
 import { commitMatchesFilters, type CommitSyncFilter } from '@/lib/git-history-search';
 import {
+  graphHeadHash,
   graphNodeForkedFromRefLabels,
   graphNodeParentLabels,
   graphNodeParentRefLabels,
@@ -58,7 +59,9 @@ export function useGraphView({
   unpushed,
   unpulled,
   rebaseEvents,
-  pinnedHash = null,
+  focusTip,
+  defaultBranch,
+  dirty,
 }: {
   entries: GraphEntry[];
   searchQuery: string;
@@ -70,7 +73,11 @@ export function useGraphView({
   unpulled: Set<string>;
   rebaseEvents: GitRebaseReflogEventDTO[];
   /** Tip of the branch the graph is focused on, kept on the first lane. */
-  pinnedHash?: string | null;
+  focusTip: string | null;
+  /** The project's default branch: the first lane is its, unless one is focused. */
+  defaultBranch: string | null;
+  /** The checkout has uncommitted changes: they get a line to its commit. */
+  dirty: boolean;
 }) {
   const isFiltering = searchQuery.trim().length > 0 || syncFilter !== 'all' || authors.length > 0;
   const inferredUnpulled = useMemo(() => inferUnpulledHashesFromGraphEntries(entries), [entries]);
@@ -117,8 +124,19 @@ export function useGraphView({
   );
   const parentLabelByHash = useMemo(() => graphNodeParentLabels(displayEntries), [displayEntries]);
 
-  const { layout, branchColorByLabel } = useGraphLayout(displayEntries, isFiltering, pinnedHash);
-  const laneCount = renderedGraphLaneCount(layout.laneCount);
+  const { layout, branchColorByLabel } = useGraphLayout(displayEntries, isFiltering, {
+    focusTip,
+    defaultBranch,
+  });
+  const wipRail = useMemo(() => {
+    if (!dirty || isFiltering) return null;
+    const headHash = graphHeadHash(displayEntries);
+    return graphWipRail(
+      layout.rows,
+      displayEntries.findIndex((entry) => entry.hash === headHash),
+    );
+  }, [dirty, isFiltering, displayEntries, layout.rows]);
+  const laneCount = renderedGraphLaneCount(Math.max(layout.laneCount, (wipRail?.lane ?? 0) + 1));
   const laneGutterWidth = laneCount * LANE_WIDTH;
   const rebaseRailWidth = useMemo(
     () => rebaseRailWidthFor(displayEntries, layout.rows, rebaseCopyLinks, laneCount),
@@ -136,6 +154,7 @@ export function useGraphView({
     parentLabelByHash,
     layout,
     branchColorByLabel,
+    wipRail,
     laneCount,
     gutterWidth: laneGutterWidth + rebaseRailWidth,
   };

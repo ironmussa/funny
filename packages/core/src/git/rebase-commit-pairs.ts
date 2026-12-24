@@ -18,9 +18,11 @@ export async function enrichRebaseEventsWithCommitPairs(
   cwd: string,
   events: GitRebaseReflogEvent[],
   candidateLimit: number,
+  /** The repository's common directory: its checkouts share the pairs. */
+  repository: string,
 ): Promise<GitRebaseReflogEvent[]> {
   if (events.length === 0) return events;
-  const pairsByEvent = await cachedRebasePairs(cwd, events, candidateLimit, () =>
+  const pairsByEvent = await cachedRebasePairs(repository, events, candidateLimit, () =>
     computeRebaseCommitPairs(cwd, events, candidateLimit),
   );
   return events.map((event, index) => ({ ...event, commitPairs: pairsByEvent[index] ?? [] }));

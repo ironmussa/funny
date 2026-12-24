@@ -4,13 +4,14 @@ import type { GraphRefDTO } from '@/lib/api/git';
 import {
   commitSyncActions,
   type GraphBranchSummary,
-  pinThreadBranchFirst,
+  pinDefaultBranchFirst,
   foldGraphRefs,
   graphBranchTipHashByLabel,
   graphNodeForkedFromRefLabels,
   graphNodeParentLabels,
   graphNodeParentRefLabels,
   graphNodeRefLabel,
+  graphTrunkHash,
   isStashRef,
   summarizeGraphBranches,
   threadBaseBranchesAt,
@@ -88,15 +89,15 @@ describe('foldGraphRefs', () => {
     ]);
   });
 
-  it('passes tags through and preserves overall ref order minus folded remotes', () => {
+  it('passes tags through, after the branches, minus folded remotes', () => {
     const folded = foldGraphRefs(
       [local('main'), tag('v1.0'), remote('origin/main'), remote('upstream/feature')],
       'main',
     );
     expect(folded).toEqual([
       { kind: 'local', name: 'main', isCurrent: true, syncedRemote: 'origin/main' },
-      { kind: 'tag', name: 'v1.0', isCurrent: false },
       { kind: 'remote', name: 'upstream/feature', isCurrent: false },
+      { kind: 'tag', name: 'v1.0', isCurrent: false },
     ]);
   });
 
@@ -564,32 +565,55 @@ describe('graphBranchTipHashByLabel', () => {
   });
 });
 
-describe('pinThreadBranchFirst', () => {
-  const refs = foldGraphRefs(
-    [
-      { name: 'funny/check-run', kind: 'local' },
-      { name: 'funny/regression', kind: 'local' },
-      { name: 'v1.0', kind: 'tag' },
-    ],
-    null,
-  );
+describe('chip order', () => {
+  const names = (refs: GraphRefDTO[], headBranch: string | null, defaultBranch: string | null) =>
+    pinDefaultBranchFirst(foldGraphRefs(refs, headBranch), defaultBranch).map((r) => r.name);
 
-  it('moves the thread branch to the front and keeps the others in order', () => {
-    expect(pinThreadBranchFirst(refs, 'funny/regression').map((r) => r.name)).toEqual([
-      'funny/regression',
-      'funny/check-run',
-      'v1.0',
+  it('is the same whichever branch git names first as the checked-out one', () => {
+    const rest = [tag('v1.0'), remote('origin/z')];
+    // `git log --decorate` puts the branch of HEAD first.
+    const fromMaster = names([local('master'), ...rest, local('a/fix')], 'master', 'master');
+    const fromFix = names([local('a/fix'), ...rest, local('master')], 'a/fix', 'master');
+    expect(fromMaster).toEqual(['master', 'a/fix', 'origin/z', 'v1.0']);
+    expect(fromFix).toEqual(fromMaster);
+  });
+
+  it('puts the stash and a detached HEAD after the branches', () => {
+    expect(names([local('HEAD'), local('refs/stash'), local('z')], null, null)).toEqual([
+      'z',
+      'refs/stash',
+      'HEAD',
     ]);
   });
 
-  it('returns the same array when the thread branch is already first or absent', () => {
-    expect(pinThreadBranchFirst(refs, 'funny/check-run')).toBe(refs);
-    expect(pinThreadBranchFirst(refs, 'other')).toBe(refs);
-    expect(pinThreadBranchFirst(refs, null)).toBe(refs);
+  it('does not pin a tag that shares the default branch name', () => {
+    expect(names([local('a'), tag('master')], null, 'master')).toEqual(['a', 'master']);
+  });
+});
+
+describe('graphTrunkHash', () => {
+  const entries = [
+    { hash: 'f', refs: [local('feat')], headBranch: 'feat' },
+    { hash: 'r', refs: [remote('origin/master')], headBranch: null },
+    { hash: 'l', refs: [local('master')], headBranch: null },
+  ];
+
+  it('is the local default branch, never the checked-out one', () => {
+    expect(graphTrunkHash(entries, { focusTip: null, defaultBranch: 'master' })).toBe('l');
   });
 
-  it('does not pin a tag that shares the thread branch name', () => {
-    expect(pinThreadBranchFirst(refs, 'v1.0')).toBe(refs);
+  it('falls back to the remote default branch', () => {
+    const loaded = entries.slice(0, 2);
+    expect(graphTrunkHash(loaded, { focusTip: null, defaultBranch: 'master' })).toBe('r');
+  });
+
+  it('is the focused branch when it is loaded', () => {
+    expect(graphTrunkHash(entries, { focusTip: 'f', defaultBranch: 'master' })).toBe('f');
+    expect(graphTrunkHash(entries, { focusTip: 'gone', defaultBranch: 'master' })).toBe('l');
+  });
+
+  it('is unknown without a default branch', () => {
+    expect(graphTrunkHash(entries, { focusTip: null, defaultBranch: null })).toBeNull();
   });
 });
 

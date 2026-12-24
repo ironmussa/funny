@@ -9,11 +9,7 @@ import { ExternalLink } from 'lucide-react';
 import { useTranslation } from 'react-i18next';
 
 import { BranchBadge } from '@/components/BranchBadge';
-import {
-  BranchDetailCard,
-  BranchDetailRow,
-  BranchGithubButton,
-} from '@/components/BranchDetailCard';
+import { BranchDetailCard, BranchDetailRow } from '@/components/BranchDetailCard';
 import { HoverCard, HoverCardContent, HoverCardTrigger } from '@/components/ui/hover-card';
 import { githubBranchUrl } from '@/lib/github-url';
 import { timeAgo } from '@/lib/thread-utils';
@@ -69,14 +65,8 @@ function LaneBranchDetail({
   }[role];
 
   return (
-    <BranchDetailCard
-      title={roleTitle}
-      branch={branch}
-      testId={`${testId}-detail`}
-      actions={
-        githubUrl ? <BranchGithubButton href={githubUrl} testId={`${testId}-github`} /> : null
-      }
-    >
+    <BranchDetailCard branch={branch} testId={`${testId}-detail`} githubUrl={githubUrl}>
+      <BranchDetailRow label={t('factoryView.laneBranchRole', 'Role')}>{roleTitle}</BranchDetailRow>
       <BranchDetailRow label={t('factoryView.laneBranchLane', 'Lane')}>
         <span className="block truncate">{lane.name}</span>
       </BranchDetailRow>
@@ -114,7 +104,7 @@ function LaneBranchDetail({
           )}
         </>
       ) : (
-        <BranchDetailRow label={t('factoryView.laneBranchRole', 'Role')}>
+        <dd className="text-muted-foreground col-span-2">
           {role === 'base'
             ? t(
                 'factoryView.laneBranchBaseHint',
@@ -124,7 +114,7 @@ function LaneBranchDetail({
                 'factoryView.laneBranchFinishHint',
                 'Finish lane opens a pull request from the lane into this branch.',
               )}
-        </BranchDetailRow>
+        </dd>
       )}
     </BranchDetailCard>
   );
@@ -172,7 +162,7 @@ export function LaneBranchChip({
           </button>
         )}
       </HoverCardTrigger>
-      <HoverCardContent side="bottom" align="start" className="w-72">
+      <HoverCardContent side="bottom" align="start" className="w-fit max-w-72">
         <LaneBranchDetail
           lane={lane}
           branch={branch}

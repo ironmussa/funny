@@ -828,7 +828,6 @@
     "nodeCommitter": "Committer: {{committer}}",
     "copySha": "Copiar SHA do commit",
     "copyShortSha": "Copiar SHA curto",
-    "viewBranchOnGithub": "Ver ramificação no GitHub",
     "resetToHere": "Resetar ramificação para aqui",
     "dropStash": "Descartar stash",
     "uncommittedChanges": "Alterações não commitadas",

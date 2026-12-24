@@ -319,13 +319,18 @@ describe('GraphRefChips', () => {
     hoverChip(screen.getByTestId('graph-branch-info-feat/video'));
 
     expect(await screen.findByTestId('graph-branch-detail-feat/video')).toBeInTheDocument();
-    expect(screen.getByTestId('graph-branch-github-feat/video')).toHaveAttribute(
+    expect(screen.getByTestId('graph-branch-detail-feat/video-github')).toHaveAttribute(
       'href',
       'https://github.com/acme/funny/tree/feat/video',
     );
-    expect(screen.getByTestId('graph-branch-github-feat/video')).toHaveAttribute(
+    expect(screen.getByTestId('graph-branch-detail-feat/video-github')).toHaveAttribute(
       'target',
       '_blank',
+    );
+    // The link and the copy button are icons beside the name; nothing says what to do next.
+    expect(screen.getByTestId('graph-branch-detail-feat/video-copy')).toBeInTheDocument();
+    expect(screen.getByTestId('graph-branch-detail-feat/video')).not.toHaveTextContent(
+      /Action|Up to date|GitHub/,
     );
   });
 

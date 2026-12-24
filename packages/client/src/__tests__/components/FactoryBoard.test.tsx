@@ -1393,7 +1393,7 @@ describe('FactoryLanesPane', () => {
       'href',
       'https://github.com/acme/app/pull/12',
     );
-    expect(screen.getByTestId('factory-view-lane-branch-p1:auth-github')).toHaveAttribute(
+    expect(screen.getByTestId('factory-view-lane-branch-p1:auth-detail-github')).toHaveAttribute(
       'href',
       'https://github.com/acme/app/tree/lane/auth',
     );
@@ -1401,7 +1401,7 @@ describe('FactoryLanesPane', () => {
     // The base and finish branches link from the repository, slashes kept.
     hoverChip(screen.getByTestId('factory-view-lane-branch-finish-p1:auth'));
     expect(
-      await screen.findByTestId('factory-view-lane-branch-finish-p1:auth-github'),
+      await screen.findByTestId('factory-view-lane-branch-finish-p1:auth-detail-github'),
     ).toHaveAttribute('href', 'https://github.com/acme/app/tree/release/qa');
   });
 
@@ -1412,7 +1412,9 @@ describe('FactoryLanesPane', () => {
     expect(
       await screen.findByTestId('factory-view-lane-branch-base-p1:payments-detail'),
     ).toHaveTextContent('master');
-    expect(screen.queryByTestId('factory-view-lane-branch-base-p1:payments-github')).toBeNull();
+    expect(
+      screen.queryByTestId('factory-view-lane-branch-base-p1:payments-detail-github'),
+    ).toBeNull();
   });
 
   test('a lane shows its base branch, its runs, its conflicts and its CI warning', async () => {

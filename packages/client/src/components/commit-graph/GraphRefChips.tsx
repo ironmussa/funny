@@ -15,11 +15,7 @@ import type { ReactNode } from 'react';
 import { useTranslation } from 'react-i18next';
 
 import { BRANCH_CHIP_CLASSES, BRANCH_CHIP_HEIGHT_PX } from '@/components/BranchBadge';
-import {
-  BranchDetailCard,
-  BranchDetailRow,
-  BranchGithubButton,
-} from '@/components/BranchDetailCard';
+import { BranchDetailCard, BranchDetailRow } from '@/components/BranchDetailCard';
 import { Button } from '@/components/ui/button';
 import { HighlightText } from '@/components/ui/highlight-text';
 import { HoverCard, HoverCardContent, HoverCardTrigger } from '@/components/ui/hover-card';
@@ -78,43 +74,22 @@ function branchStateLabel(t: ReturnType<typeof useTranslation>['t'], branch: Gra
   }
 }
 
+/** The label of the card's button; only push, publish and pull have one (`branchActionForRef`). */
 function branchActionLabel(t: ReturnType<typeof useTranslation>['t'], branch: GraphBranchSummary) {
-  switch (branch.primaryAction) {
-    case 'push':
-      return t('review.push', 'Push');
-    case 'pull':
-      return t('review.pull', 'Pull');
-    case 'publish':
-      return t('graph.publishBranch', 'Publish');
-    case 'checkout':
-      return t('history.checkout', 'Checkout');
-    case 'sync':
-      return t('graph.syncBranch', 'Sync');
-    case 'none':
-      return t('graph.noBranchAction', 'Up to date');
-  }
+  if (branch.primaryAction === 'pull') return t('review.pull', 'Pull');
+  if (branch.primaryAction === 'publish') return t('graph.publishBranch', 'Publish');
+  return t('review.push', 'Push');
 }
 
 function branchActionTooltip(
   t: ReturnType<typeof useTranslation>['t'],
   branch: GraphBranchSummary,
 ) {
-  if (branch.primaryAction === 'push' || branch.primaryAction === 'publish') {
-    return t('graph.pushBranchToOrigin', {
-      branch: branch.branch,
-      defaultValue: `Push ${branch.branch} to origin`,
-    });
-  }
-  if (branch.primaryAction === 'pull' && branch.isCurrent) {
-    return t('review.pull', 'Pull');
-  }
-  if (branch.primaryAction === 'checkout') {
-    return t('graph.checkoutBeforePull', 'Checkout this branch first');
-  }
-  if (branch.primaryAction === 'sync') {
-    return t('graph.syncBranchFromHistory', 'Use History to choose merge or rebase');
-  }
-  return branchActionLabel(t, branch);
+  if (branch.primaryAction === 'pull') return branchActionLabel(t, branch);
+  return t('graph.pushBranchToOrigin', {
+    branch: branch.branch,
+    defaultValue: `Push ${branch.branch} to origin`,
+  });
 }
 
 function remoteBranchName(refName: string): string {
@@ -357,10 +332,10 @@ function CopyableRefValue({
   const label = value ?? t('graph.notPresent', 'Not present');
 
   return (
-    <dd className="group/ref-value flex min-w-0 items-center gap-1 font-mono">
+    <dd className="group/ref-value flex min-w-0 items-center gap-1">
       <Tooltip>
         <TooltipTrigger asChild>
-          <span className="min-w-0 flex-1 truncate">{label}</span>
+          <span className={cn('min-w-0 flex-1 truncate', value && 'font-mono')}>{label}</span>
         </TooltipTrigger>
         <TooltipContent variant="mono">{label}</TooltipContent>
       </Tooltip>
@@ -441,18 +416,13 @@ function BranchActionButton({
   );
 }
 
-/** The card's rows about the branch against origin: state, ahead, behind, what to do. */
+/** The branch against origin. The state says how far ahead and behind ("Diverged 5/3"). */
 function BranchSummaryRows({ summary }: { summary: GraphBranchSummary }) {
   const { t } = useTranslation();
   return (
     <>
       <BranchDetailRow label={t('graph.state', 'State')}>
         {branchStateLabel(t, summary)}
-      </BranchDetailRow>
-      <BranchDetailRow label={t('graph.localAhead', 'Ahead')}>{summary.ahead}</BranchDetailRow>
-      <BranchDetailRow label={t('graph.originAhead', 'Behind')}>{summary.behind}</BranchDetailRow>
-      <BranchDetailRow label={t('graph.action', 'Action')}>
-        {branchActionTooltip(t, summary)}
       </BranchDetailRow>
     </>
   );
@@ -487,9 +457,6 @@ function BranchRefDetail({
   const { t } = useTranslation();
   const action = branchActionForRef(gitRef, summary);
   const githubUrl = githubUrlForBranch(githubBrowseBaseUrl, summary);
-  const githubButton = githubUrl ? (
-    <BranchGithubButton href={githubUrl} testId={`graph-branch-github-${summary?.branch}`} />
-  ) : null;
   const actionButton =
     summary && action ? (
       <BranchActionButton
@@ -503,17 +470,10 @@ function BranchRefDetail({
 
   return (
     <BranchDetailCard
-      title={t('graph.branch', 'Branch')}
       branch={summary?.branch ?? gitRef.name}
       testId={`graph-branch-detail-${gitRef.name}`}
-      actions={
-        githubButton || actionButton ? (
-          <>
-            {githubButton}
-            {actionButton}
-          </>
-        ) : null
-      }
+      githubUrl={githubUrl}
+      actions={actionButton}
     >
       <dt className="text-muted-foreground">{t('graph.local', 'Local')}</dt>
       <CopyableRefValue kind="local" value={summary?.localRef} />
@@ -653,7 +613,7 @@ function GraphRefChip({
         <HoverCardContent
           side="bottom"
           align="start"
-          className="w-72"
+          className="w-fit max-w-96"
           onClick={(event) => event.stopPropagation()}
         >
           <BranchRefDetail gitRef={gitRef} summary={summary} {...detail} />

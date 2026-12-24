@@ -836,7 +836,6 @@
     "copyShortSha": "Copiar SHA corto",
     "copyRef": "Copiar {{ref}}",
     "copiedRef": "Copiado {{ref}}",
-    "viewBranchOnGithub": "Ver rama en GitHub",
     "resetToHere": "Resetear rama a aquí",
     "dropStash": "Descartar stash",
     "uncommittedChanges": "Cambios sin commitear",

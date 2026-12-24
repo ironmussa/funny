@@ -166,7 +166,7 @@ export function MobileModelSelect({
         onOpenChange={changeOpen}
         trigger={
           <PromptSelectionTrigger data-testid="prompt-model-select" className="text-xs">
-            {picker.label}
+            {picker.providerLabel} · {picker.label}
             {picker.effortLabel ? ` · ${picker.effortLabel}` : ''}
           </PromptSelectionTrigger>
         }

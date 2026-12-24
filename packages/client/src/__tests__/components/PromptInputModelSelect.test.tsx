@@ -16,7 +16,7 @@ mock.module('react-i18next', () => ({
 }));
 
 describe('ModelSelect', () => {
-  test('names the model and effort, not the provider, in the selected model trigger', () => {
+  test('names the provider, the model and the effort in the selected model trigger', () => {
     renderWithProviders(
       <ModelSelect
         value="codex:gpt-5.5"
@@ -34,8 +34,7 @@ describe('ModelSelect', () => {
     );
 
     const trigger = screen.getByTestId('prompt-model-select');
-    expect(trigger).toHaveTextContent('GPT-5.5');
-    expect(trigger).not.toHaveTextContent('Codex');
+    expect(trigger).toHaveTextContent(/Codex\s*·\s*GPT-5\.5/);
     expect(trigger).toHaveClass('shrink-0', 'whitespace-nowrap');
     // The effort is its own trigger beside the model.
     const effortTrigger = screen.getByTestId('prompt-effort-select');

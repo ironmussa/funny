@@ -282,7 +282,9 @@ describe('mobile prompt selectors', () => {
         onEffortChange={onEffortChange}
       />,
     );
-    expect(screen.getByTestId('prompt-model-select')).toHaveTextContent('Gemini Neon · High');
+    expect(screen.getByTestId('prompt-model-select')).toHaveTextContent(
+      'Antigravity · Gemini Neon · High',
+    );
     await openModel();
     fireEvent.click(screen.getByTestId('prompt-model-option-antigravity:gemini-4-neon'));
     fireEvent.click(screen.getByTestId('prompt-effort-option-antigravity:gemini-4-neon-low'));

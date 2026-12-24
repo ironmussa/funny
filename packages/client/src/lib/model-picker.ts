@@ -36,6 +36,8 @@ export interface ModelPicker {
   groups: PickerGroup[];
   /** The picked model: the folded one when the value is one of its levels. */
   value: string;
+  /** The picked model's provider, by its name. */
+  providerLabel: string;
   label: string;
   effort?: string;
   effortLabel?: string;
@@ -125,12 +127,17 @@ export function modelPicker(input: ModelPickerInput): ModelPicker {
     if (effort && !model.modelByEffort) onEffortChange?.(effort);
   };
 
+  const { provider, model } = parseUnifiedModel(value);
+  const providerLabel =
+    groups.find((group) => group.provider === provider)?.providerLabel ?? provider;
+
   const folded = all.find((model) => effortOfLevel(model, value) !== undefined);
   if (folded) {
     const effort = effortOfLevel(folded, value);
     return {
       groups,
       value: folded.value,
+      providerLabel,
       label: folded.label,
       effort,
       effortLabel: folded.efforts.find((level) => level.value === effort)?.label,
@@ -141,11 +148,11 @@ export function modelPicker(input: ModelPickerInput): ModelPicker {
   }
 
   // The value may not be listed (its provider's models are still loading).
-  const { provider, model } = parseUnifiedModel(value);
   const levels = getEffortLevels(model, provider);
   return {
     groups,
     value,
+    providerLabel,
     label: all.find((listed) => listed.value === value)?.label ?? model,
     effort: input.effort,
     effortLabel: levels.find((level) => level.value === input.effort)?.label,

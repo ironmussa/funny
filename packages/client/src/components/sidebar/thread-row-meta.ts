@@ -30,22 +30,41 @@ export function compactRowFor(threads: readonly Thread[]): CompactRow {
   return projectIds.size > 1 ? 'with-project' : 'without-project';
 }
 
+/** The id of the group of the threads without a project. */
+export const SCRATCH_GROUP_ID = 'scratch';
+
+/** How many of its threads a project shows in the sidebar; "View all" has the rest. */
+const PROJECT_THREADS_LIMIT = 5;
+
+export interface ProjectThreadGroup<T extends Thread> {
+  /** The project's id, or `SCRATCH_GROUP_ID`. */
+  id: string;
+  /** The threads the list shows. */
+  threads: T[];
+  /** How many threads the project has, the ones left out included. */
+  total: number;
+}
+
 /**
- * The threads of each project, for a list grouped by project: the projects in
- * the order of their first thread, each one's threads in the list's order.
- * Scratch threads are one more group, under the id `scratch`.
+ * The first threads of each project, for a list grouped by project: the
+ * projects in the order of their first thread, each one's threads in the
+ * list's order. Scratch threads are one more group.
  */
 export function groupThreadsByProject<T extends Thread>(
   threads: readonly T[],
-): Array<{ id: string; threads: [T, ...T[]] }> {
-  const groups = new Map<string, [T, ...T[]]>();
+): Array<ProjectThreadGroup<T>> {
+  const groups = new Map<string, T[]>();
   for (const thread of threads) {
-    const id = isScratch(thread) ? 'scratch' : thread.projectId;
+    const id = isScratch(thread) ? SCRATCH_GROUP_ID : thread.projectId;
     const group = groups.get(id);
     if (group) group.push(thread);
     else groups.set(id, [thread]);
   }
-  return Array.from(groups, ([id, group]) => ({ id, threads: group }));
+  return Array.from(groups, ([id, group]) => ({
+    id,
+    threads: group.slice(0, PROJECT_THREADS_LIMIT),
+    total: group.length,
+  }));
 }
 
 /**

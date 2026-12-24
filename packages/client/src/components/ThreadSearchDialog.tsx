@@ -15,6 +15,7 @@ import { createClientLogger } from '@/lib/client-logger';
 import { goToThread } from '@/navigation/go-to-thread';
 import { useProjectStore } from '@/stores/project-store';
 import { useThreadStore } from '@/stores/thread-store';
+import { useUIStore } from '@/stores/ui-store';
 
 const log = createClientLogger('thread-search-dialog');
 
@@ -85,15 +86,20 @@ function useLocalSearchParams(): [URLSearchParams, SetURLSearchParams] {
   return [params, set];
 }
 
-/** The open thread's project, else the selected sidebar thread's, else the selected project. */
+/**
+ * The project the popup was opened on ("View all" of a project), else the open
+ * thread's, else the selected sidebar thread's, else the selected project.
+ */
 function initialProjectId(): string | null {
+  const asked = useUIStore.getState().threadSearchProjectId;
+  if (asked !== undefined) return asked;
   const { activeThread, selectedThreadId } = useThreadStore.getState();
   const thread = activeThread ?? (selectedThreadId ? readThreadRow(selectedThreadId) : undefined);
   return thread?.projectId || useProjectStore.getState().selectedProjectId || null;
 }
 
 /**
- * The dialog's project filter: starts on the current thread's project (as the
+ * The dialog's project filter: starts on the project it was opened on, else the current thread's (as the
  * `/list` page Ctrl+Shift+L used to open), else every picked project. Changing
  * it does not change the app's project scope.
  */

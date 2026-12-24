@@ -24,7 +24,7 @@ export function scopeFirstThreadToOpen(input: {
 }): string | null {
   if (input.scope.length === 0 || input.visibleColumnCount > 0) return null;
   const candidates = input.threads.filter((th) => !isAutomatedThread(th) && !isScratch(th));
-  return selectActivityThreads(candidates, input.sort, 1).threads[0]?.id ?? null;
+  return selectActivityThreads(candidates, input.sort)[0]?.id ?? null;
 }
 
 /**

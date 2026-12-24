@@ -140,9 +140,6 @@ const ACTIVITY_VISIBLE = new Set([
   'interrupted',
 ]);
 
-/** How many threads the sidebar Activity section shows. */
-export const ACTIVITY_LIMIT = 10;
-
 /**
  * How the Activity section orders its threads: by last activity (running
  * threads first), by creation (newest first) or by title.
@@ -160,23 +157,16 @@ const ACTIVITY_COMPARATORS: Record<ActivitySort, (a: Thread, b: Thread) => numbe
   title: (a, b) => a.title.localeCompare(b.title, undefined, { sensitivity: 'base' }),
 };
 
-/** The Activity section's threads, and how many qualified before the limit. */
-interface ActivityThreads {
-  threads: Thread[];
-  totalCount: number;
-}
-
 /**
  * Sidebar Activity: threads that ran or are running, not archived and not
- * done. Pinned threads first whatever the sort, so the limit never drops
- * them; then running threads, then most recent activity, so a long-running
- * thread with an old `createdAt` never drops out of the top entries.
+ * done. Pinned threads first whatever the sort; then running threads, then
+ * most recent activity, so a long-running thread with an old `createdAt` stays
+ * among the top entries of its project, which the list cuts.
  */
 export function selectActivityThreads(
   threads: readonly Thread[],
   sort: ActivitySort = 'activity',
-  limit = ACTIVITY_LIMIT,
-): ActivityThreads {
+): Thread[] {
   const seen = new Set<string>();
   const visible: Thread[] = [];
   for (const thread of threads) {
@@ -188,7 +178,7 @@ export function selectActivityThreads(
   }
   const compare = ACTIVITY_COMPARATORS[sort];
   visible.sort((a, b) => Number(!!b.pinned) - Number(!!a.pinned) || compare(a, b));
-  return { threads: visible.slice(0, limit), totalCount: visible.length };
+  return visible;
 }
 
 /** How many threads the sidebar "Recently done" list shows. */
@@ -207,7 +197,7 @@ function doneTime(thread: Thread): number {
 export function selectRecentDoneThreads(
   threads: readonly Thread[],
   limit = RECENT_DONE_LIMIT,
-): ActivityThreads {
+): Thread[] {
   const seen = new Set<string>();
   const done: Thread[] = [];
   for (const thread of threads) {
@@ -216,5 +206,5 @@ export function selectRecentDoneThreads(
     done.push(thread);
   }
   done.sort((a, b) => doneTime(b) - doneTime(a));
-  return { threads: done.slice(0, limit), totalCount: done.length };
+  return done.slice(0, limit);
 }

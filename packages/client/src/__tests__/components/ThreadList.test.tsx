@@ -325,6 +325,8 @@ describe('ThreadList', () => {
       expect(screen.queryByTestId('thread-item-a1')).not.toBeInTheDocument();
       expect(screen.getByTestId('thread-item-b')).toBeInTheDocument();
       expect(header).toHaveTextContent('My Project2');
+      // Activity itself is a title: only its projects collapse.
+      expect(screen.getByRole('heading', { level: 2 }).closest('button')).toBeNull();
       expect(header).toHaveAttribute('aria-expanded', 'false');
       expect(localStorage.getItem('funny:thread-group-collapsed:project:p1')).toBe('true');
     });
@@ -343,46 +345,62 @@ describe('ThreadList', () => {
     expect(container).toBeEmptyDOMElement();
   });
 
-  test('prioritizes running threads and caps the list at ten items', () => {
-    const completed = Array.from({ length: 11 }, (_, i) =>
-      makeThread(`done-${i}`, {
-        status: 'completed',
-        title: `Done ${i}`,
-        completedAt: `2026-01-${String(i + 1).padStart(2, '0')}T00:00:00.000Z`,
-      }),
-    );
-
-    useThreadStore.setState(
-      withThreadIndex({
-        ...seedThreads({
-          p1: [...completed, makeThread('run-1', { status: 'running', title: 'Running' })],
+  describe('a project with many threads', () => {
+    const many = (projectId: string, count: number) =>
+      Array.from({ length: count }, (_, i) =>
+        makeThread(`${projectId}-${i}`, {
+          projectId,
+          status: 'completed',
+          completedAt: `2026-01-${String(i + 1).padStart(2, '0')}T00:00:00.000Z`,
         }),
-        scratchThreadIds: [],
-      }),
-    );
+      );
+    const seed = (rows: Record<string, Thread[]>) =>
+      useThreadStore.setState(withThreadIndex({ ...seedThreads(rows), scratchThreadIds: [] }));
 
-    renderWithProviders(<ThreadList {...noopHandlers} />);
+    test('each project shows its first five, running ones first, and its own View all', () => {
+      seed({
+        p1: [...many('p1', 7), makeThread('run-1', { status: 'running' })],
+        p2: many('p2', 5),
+      });
+      renderWithProviders(<ThreadList {...noopHandlers} />);
 
-    expect(screen.getByTestId('thread-item-run-1')).toBeInTheDocument();
-    expect(getVisibleThreadRows()).toHaveLength(10);
-    expect(screen.getByText('sidebar.viewAll')).toBeInTheDocument();
-  });
+      const rowsOf = (projectId: string) => {
+        const list = screen.getByTestId(`sidebar-project-list-${projectId}`);
+        return getVisibleThreadRows()
+          .filter((row) => list.contains(row))
+          .map((row) => row.dataset.testid);
+      };
+      expect(rowsOf('p1')).toEqual([
+        'thread-item-run-1',
+        'thread-item-p1-6',
+        'thread-item-p1-5',
+        'thread-item-p1-4',
+        'thread-item-p1-3',
+      ]);
+      expect(rowsOf('p2')).toHaveLength(5);
+      expect(screen.getByTestId('sidebar-project-list-p1')).toContainElement(
+        screen.getByTestId('sidebar-project-view-all-p1'),
+      );
+      expect(screen.queryByTestId('sidebar-project-view-all-p2')).not.toBeInTheDocument();
+    });
 
-  test('View all opens the thread search popup instead of the full-screen list', () => {
-    const completed = Array.from({ length: 11 }, (_, i) =>
-      makeThread(`done-${i}`, { status: 'completed', title: `Done ${i}` }),
-    );
-    useThreadStore.setState(
-      withThreadIndex({ ...seedThreads({ p1: completed }), scratchThreadIds: [] }),
-    );
-    useUIStore.setState({ threadSearchOpen: false });
-    mockNavigate.mockClear();
+    test('View all opens the thread search popup on that project', () => {
+      seed({ p1: many('p1', 6) });
+      useUIStore.setState({ threadSearchOpen: false, threadSearchProjectId: undefined });
+      mockNavigate.mockClear();
 
-    renderWithProviders(<ThreadList {...noopHandlers} />);
-    fireEvent.click(screen.getByText('sidebar.viewAll'));
+      renderWithProviders(<ThreadList {...noopHandlers} />);
+      fireEvent.click(screen.getByTestId('sidebar-project-view-all-p1'));
 
-    expect(useUIStore.getState().threadSearchOpen).toBe(true);
-    expect(mockNavigate).not.toHaveBeenCalled();
+      expect(useUIStore.getState()).toMatchObject({
+        threadSearchOpen: true,
+        threadSearchProjectId: 'p1',
+      });
+      expect(mockNavigate).not.toHaveBeenCalled();
+      // Opened again without naming a project, it starts on the open thread's.
+      act(() => useUIStore.getState().setThreadSearchOpen(true));
+      expect(useUIStore.getState().threadSearchProjectId).toBeUndefined();
+    });
   });
 
   test('includes scratch threads in the activity list', () => {
@@ -461,7 +479,7 @@ describe('ThreadList', () => {
       expect(
         screen
           .getByTestId('sidebar-pinned-toggle')
-          .compareDocumentPosition(screen.getByTestId('sidebar-activity-toggle')) &
+          .compareDocumentPosition(screen.getByTestId('sidebar-activity-list')) &
           Node.DOCUMENT_POSITION_FOLLOWING,
       ).toBeTruthy();
     });
@@ -501,7 +519,7 @@ describe('ThreadList', () => {
       renderWithProviders(<ThreadList {...noopHandlers} />);
 
       expect(screen.getByTestId('sidebar-pinned-toggle')).toBeInTheDocument();
-      expect(screen.queryByTestId('sidebar-activity-toggle')).not.toBeInTheDocument();
+      expect(screen.queryByTestId('sidebar-activity-list')).not.toBeInTheDocument();
     });
 
     test('puts pinned scratch threads in the same Pinned group', () => {

@@ -1,7 +1,7 @@
 import { create } from 'zustand';
 
 /** The thread list's collapsible groups; `project:<id>` is a project's threads in Activity. */
-export type ThreadGroupId = 'pinned' | 'activity' | 'recent-done' | `project:${string}`;
+export type ThreadGroupId = 'pinned' | 'recent-done' | `project:${string}`;
 
 const COLLAPSED_KEY_PREFIX = 'funny:thread-group-collapsed:';
 

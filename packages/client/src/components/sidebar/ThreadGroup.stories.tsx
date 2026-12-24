@@ -239,7 +239,7 @@ export const WithViewAll: Story = {
         })}
         onSelect={() => {}}
       />
-      <ViewAllButton onClick={() => {}} />
+      <ViewAllButton projectName="funny" onClick={() => {}} />
     </ThreadGroup>
   ),
 };
@@ -451,7 +451,7 @@ export const FullActivitySection: Story = {
           gitStatus={makeGitStatus({ threadId: 'c3' })}
           onSelect={() => {}}
         />
-        <ViewAllButton onClick={() => {}} />
+        <ViewAllButton projectName="funny" onClick={() => {}} />
       </ThreadGroup>
     </div>
   ),

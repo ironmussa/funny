@@ -288,14 +288,13 @@ describe('selectRecentDoneThreads', () => {
         }),
       ),
     ];
-    const { threads, totalCount } = selectRecentDoneThreads(rows);
-    expect(totalCount).toBe(6);
+    const threads = selectRecentDoneThreads(rows);
     expect(threads.map((t) => t.id)).toEqual(['d5', 'd4', 'd3', 'd2', 'd1']);
   });
 });
 
 describe('selectActivityThreads', () => {
-  test('running first, then most recent; idle, archived and done are excluded; top 10', () => {
+  test('running first, then most recent; idle, archived and done are excluded', () => {
     const rows = [
       thread('idle', { status: 'idle' }),
       thread('old-running', { status: 'running', createdAt: '2025-01-01T00:00:00.000Z' }),
@@ -308,8 +307,7 @@ describe('selectActivityThreads', () => {
         }),
       ),
     ];
-    const { threads, totalCount } = selectActivityThreads(rows);
-    expect(totalCount).toBe(12);
+    const threads = selectActivityThreads(rows);
     expect(threads.map((t) => t.id)).toEqual([
       'old-running',
       'c10',
@@ -321,6 +319,8 @@ describe('selectActivityThreads', () => {
       'c4',
       'c3',
       'c2',
+      'c1',
+      'c0',
     ]);
   });
 
@@ -330,15 +330,11 @@ describe('selectActivityThreads', () => {
       thread('a', { status: 'running', title: 'Alpha', createdAt: '2026-01-02T00:00:00.000Z' }),
       thread('c', { status: 'completed', title: 'gamma', createdAt: '2026-01-03T00:00:00.000Z' }),
     ];
-    expect(selectActivityThreads(rows, 'created').threads.map((t) => t.id)).toEqual([
-      'c',
-      'a',
-      'b',
-    ]);
-    expect(selectActivityThreads(rows, 'title').threads.map((t) => t.id)).toEqual(['a', 'b', 'c']);
+    expect(selectActivityThreads(rows, 'created').map((t) => t.id)).toEqual(['c', 'a', 'b']);
+    expect(selectActivityThreads(rows, 'title').map((t) => t.id)).toEqual(['a', 'b', 'c']);
   });
 
-  test('pinned threads come first with every sort, so the limit never drops them', () => {
+  test('pinned threads come first with every sort', () => {
     const rows = [
       thread('running', { status: 'running', title: 'alpha' }),
       ...Array.from({ length: 10 }, (_, i) =>
@@ -357,7 +353,7 @@ describe('selectActivityThreads', () => {
       }),
     ];
     for (const sort of ['activity', 'created', 'title'] as const) {
-      const { threads } = selectActivityThreads(rows, sort);
+      const threads = selectActivityThreads(rows, sort);
       expect(threads[0]?.id).toBe('pinned-old');
     }
   });
@@ -367,7 +363,7 @@ describe('selectActivityThreads', () => {
       thread('older', { status: 'completed', completedAt: '2026-02-01T00:00:00.000Z' }),
       thread('preparing', { status: 'setting_up', createdAt: '2026-03-01T00:00:00.000Z' }),
     ];
-    expect(selectActivityThreads(rows).threads.map((t) => t.id)).toEqual(['preparing', 'older']);
+    expect(selectActivityThreads(rows).map((t) => t.id)).toEqual(['preparing', 'older']);
   });
 
   test('spec: archiving through any path removes it from Activity and adds it to the archived column', async () => {
@@ -377,7 +373,7 @@ describe('selectActivityThreads', () => {
     await loadProjectThreads('p1');
     const { result } = renderHook(() => {
       const rows = useLoadedThreads(null);
-      return { activity: selectActivityThreads(rows).threads, columns: groupThreadsByStage(rows) };
+      return { activity: selectActivityThreads(rows), columns: groupThreadsByStage(rows) };
     });
     await waitFor(() => expect(result.current.activity.map((t) => t.id)).toEqual(['t1']));
 

@@ -168,6 +168,11 @@ interface UIState {
   /** The thread search popup (Ctrl+Shift+L): the `/list` search in a dialog. */
   threadSearchOpen: boolean;
   /**
+   * The project the thread search popup starts on: a project, every project
+   * (null), or the open thread's (undefined: opened without naming one).
+   */
+  threadSearchProjectId: string | null | undefined;
+  /**
    * Last text-search query and options, persisted across dialog open/close so
    * the user keeps their workspace when they pop the dialog to peek at a file
    * and then reopen it. Wiped only on explicit reset or sign-out.
@@ -193,6 +198,8 @@ interface UIState {
   setFileSearchOpen: (open: boolean) => void;
   setTextSearchOpen: (open: boolean) => void;
   setThreadSearchOpen: (open: boolean) => void;
+  /** Open the thread search popup on a project (null: on every project). */
+  searchThreadsIn: (projectId: string | null) => void;
   setTextSearchState: (patch: Partial<UIState['textSearchState']>) => void;
   setKeyboardShortcutsOpen: (open: boolean) => void;
   toggleCommandPalette: () => void;
@@ -352,6 +359,7 @@ export function readInitialUIState() {
     fileSearchOpen: false,
     textSearchOpen: false,
     threadSearchOpen: false,
+    threadSearchProjectId: undefined,
     textSearchState: {
       query: '',
       caseSensitive: false,
@@ -365,6 +373,15 @@ export function readInitialUIState() {
   } satisfies Partial<UIState>;
 }
 
+/** The search popups, the command palette and the shortcuts: opening one closes the others. */
+const SEARCH_OVERLAYS_CLOSED = {
+  commandPaletteOpen: false,
+  fileSearchOpen: false,
+  textSearchOpen: false,
+  keyboardShortcutsOpen: false,
+  threadSearchOpen: false,
+};
+
 /** Share dialog and the mutually exclusive search / palette overlays. */
 function overlayActions(set: SetUIState) {
   return {
@@ -373,124 +390,58 @@ function overlayActions(set: SetUIState) {
     setCommandPaletteOpen: (open) =>
       set(
         open
-          ? {
-              commandPaletteOpen: true,
-              fileSearchOpen: false,
-              textSearchOpen: false,
-              keyboardShortcutsOpen: false,
-              threadSearchOpen: false,
-            }
+          ? { ...SEARCH_OVERLAYS_CLOSED, commandPaletteOpen: true }
           : { commandPaletteOpen: false },
       ),
     setFileSearchOpen: (open) =>
-      set(
-        open
-          ? {
-              fileSearchOpen: true,
-              commandPaletteOpen: false,
-              textSearchOpen: false,
-              keyboardShortcutsOpen: false,
-              threadSearchOpen: false,
-            }
-          : { fileSearchOpen: false },
-      ),
+      set(open ? { ...SEARCH_OVERLAYS_CLOSED, fileSearchOpen: true } : { fileSearchOpen: false }),
     setTextSearchOpen: (open) =>
-      set(
-        open
-          ? {
-              textSearchOpen: true,
-              commandPaletteOpen: false,
-              fileSearchOpen: false,
-              keyboardShortcutsOpen: false,
-              threadSearchOpen: false,
-            }
-          : { textSearchOpen: false },
-      ),
+      set(open ? { ...SEARCH_OVERLAYS_CLOSED, textSearchOpen: true } : { textSearchOpen: false }),
     setThreadSearchOpen: (open) =>
       set(
         open
-          ? {
-              threadSearchOpen: true,
-              commandPaletteOpen: false,
-              fileSearchOpen: false,
-              textSearchOpen: false,
-              keyboardShortcutsOpen: false,
-            }
+          ? { ...SEARCH_OVERLAYS_CLOSED, threadSearchOpen: true, threadSearchProjectId: undefined }
           : { threadSearchOpen: false },
       ),
+    searchThreadsIn: (projectId) =>
+      set({ ...SEARCH_OVERLAYS_CLOSED, threadSearchOpen: true, threadSearchProjectId: projectId }),
     toggleThreadSearch: () =>
       set((s) =>
         s.threadSearchOpen
           ? { threadSearchOpen: false }
-          : {
-              threadSearchOpen: true,
-              commandPaletteOpen: false,
-              fileSearchOpen: false,
-              textSearchOpen: false,
-              keyboardShortcutsOpen: false,
-            },
+          : { ...SEARCH_OVERLAYS_CLOSED, threadSearchOpen: true, threadSearchProjectId: undefined },
       ),
     setTextSearchState: (patch) =>
       set((s) => ({ textSearchState: { ...s.textSearchState, ...patch } })),
     setKeyboardShortcutsOpen: (open) =>
       set(
         open
-          ? {
-              keyboardShortcutsOpen: true,
-              commandPaletteOpen: false,
-              fileSearchOpen: false,
-              textSearchOpen: false,
-              threadSearchOpen: false,
-            }
+          ? { ...SEARCH_OVERLAYS_CLOSED, keyboardShortcutsOpen: true }
           : { keyboardShortcutsOpen: false },
       ),
     toggleCommandPalette: () =>
       set((s) =>
         s.commandPaletteOpen
           ? { commandPaletteOpen: false }
-          : {
-              commandPaletteOpen: true,
-              fileSearchOpen: false,
-              textSearchOpen: false,
-              keyboardShortcutsOpen: false,
-              threadSearchOpen: false,
-            },
+          : { ...SEARCH_OVERLAYS_CLOSED, commandPaletteOpen: true },
       ),
     toggleFileSearch: () =>
       set((s) =>
         s.fileSearchOpen
           ? { fileSearchOpen: false }
-          : {
-              fileSearchOpen: true,
-              commandPaletteOpen: false,
-              textSearchOpen: false,
-              keyboardShortcutsOpen: false,
-              threadSearchOpen: false,
-            },
+          : { ...SEARCH_OVERLAYS_CLOSED, fileSearchOpen: true },
       ),
     toggleTextSearch: () =>
       set((s) =>
         s.textSearchOpen
           ? { textSearchOpen: false }
-          : {
-              textSearchOpen: true,
-              commandPaletteOpen: false,
-              fileSearchOpen: false,
-              keyboardShortcutsOpen: false,
-              threadSearchOpen: false,
-            },
+          : { ...SEARCH_OVERLAYS_CLOSED, textSearchOpen: true },
       ),
     toggleKeyboardShortcuts: () =>
       set((s) =>
         s.keyboardShortcutsOpen
           ? { keyboardShortcutsOpen: false }
-          : {
-              keyboardShortcutsOpen: true,
-              commandPaletteOpen: false,
-              fileSearchOpen: false,
-              textSearchOpen: false,
-              threadSearchOpen: false,
-            },
+          : { ...SEARCH_OVERLAYS_CLOSED, keyboardShortcutsOpen: true },
       ),
   } satisfies Partial<UIState>;
 }

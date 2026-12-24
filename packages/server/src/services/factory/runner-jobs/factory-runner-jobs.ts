@@ -9,22 +9,24 @@
  * certified runner sink (`withRunnerFor`), never to another user's runner.
  */
 
-import { parseStoredJson } from '@funny/shared/json-validation';
 import type {
   laneConflictsSchema,
   startFactoryStepSchema,
   startRegressionProofSchema,
 } from '@ironmussa/funny-runtime/validation/schemas';
-import { err, ok, type Result } from 'neverthrow';
+import { err, type Result } from 'neverthrow';
 import { z } from 'zod';
 
 import { log } from '../../../lib/logger.js';
-import { authorizedRunnerRequests, runnerActor, withRunnerFor } from '../../runner-access/index.js';
+import {
+  requestRunner,
+  RUNNER_UNAVAILABLE_PREFIX,
+  runnerAnswer,
+  type RunnerReply,
+} from '../../runner-request.js';
 import type { RunnerPorts } from '../../runner-thread-launcher.js';
 import { noteSandboxUse, wakeSandboxForWork } from '../../thread-sandboxes/sandbox-use.js';
 
-/** The prefix of an error that means the runner could not be reached (the wait may ride it out). */
-export const RUNNER_UNAVAILABLE_PREFIX = 'runner unavailable: ';
 const SANDBOX_ASLEEP = `${RUNNER_UNAVAILABLE_PREFIX}thread-sandbox-unavailable`;
 
 /** The runner's `POST /api/threads/:id/regression-proof` body (its `startRegressionProofSchema`). */
@@ -39,50 +41,12 @@ export type LaneConflictsBody = z.input<typeof laneConflictsSchema>;
 /** What a factory request to a runner carries: a proof, a step, or the cross-lane check. */
 export type RunnerJobBody = RegressionProofJobBody | FactoryStepJobBody | LaneConflictsBody;
 
-const runnerErrorBody = z.object({ error: z.string() }).passthrough();
-
-/** The runner's `{ error }` message, when its answer carries one. */
-function runnerErrorText(body: string | null | undefined): string | null {
-  if (!body) return null;
-  const parsed = parseStoredJson(runnerErrorBody, body, 'runner error');
-  return parsed.ok ? parsed.value.error.slice(0, 500) : null;
-}
-
-/** One request to the thread's runner: its status and body, or why it could not be sent. */
-async function send(
-  ports: RunnerPorts,
-  userId: string,
-  method: 'GET' | 'POST' | 'DELETE',
-  path: string,
-  body: RunnerJobBody | null,
-): Promise<Result<{ status: number; body: string | null }, string>> {
-  const sink = authorizedRunnerRequests(ports.requests);
-  try {
-    const sent = await withRunnerFor(
-      runnerActor({ userId }),
-      { kind: 'request', path, query: {} },
-      ports.presence,
-      (actor, runner, proof) =>
-        sink.send(actor, runner, proof, {
-          method,
-          path,
-          headers: body ? { 'Content-Type': 'application/json' } : {},
-          body: body ? JSON.stringify(body) : null,
-        }),
-    );
-    if (sent.isErr()) return err(`${RUNNER_UNAVAILABLE_PREFIX}${sent.error.reason}`);
-    return ok({ status: sent.value.status, body: sent.value.body ?? null });
-  } catch (error) {
-    return err(error instanceof Error ? error.message : String(error));
-  }
-}
-
 /** The thread a job route is about, when it is about one. */
 const threadOfPath = (path: string): string | null =>
   /^\/api\/threads\/([^/]+)\//.exec(path)?.[1] ?? null;
 
 /**
- * `send` for work on a thread's machine: a sandbox that sleeps is woken first
+ * `requestRunner` for work on a thread's machine: a sandbox that sleeps is woken first
  * (waiting for a free machine if it must), and one that works counts as used.
  */
 async function sendWork(
@@ -91,29 +55,15 @@ async function sendWork(
   method: 'GET' | 'POST',
   path: string,
   body: RunnerJobBody | null,
-): Promise<Result<{ status: number; body: string | null }, string>> {
+): Promise<Result<RunnerReply, string>> {
   const threadId = threadOfPath(path);
   if (threadId) await noteSandboxUse(threadId);
-  const sent = await send(ports, userId, method, path, body);
+  const sent = await requestRunner(ports, userId, method, path, body);
   const asleep = sent.isErr() && sent.error === SANDBOX_ASLEEP;
   if (!threadId || method !== 'POST' || !asleep) return sent;
   return (await wakeSandboxForWork(threadId, userId))
-    ? send(ports, userId, method, path, body)
+    ? requestRunner(ports, userId, method, path, body)
     : sent;
-}
-
-/** The runner's answer parsed with `schema`, or why not (its status and message). */
-function answer<T>(
-  sent: { status: number; body: string | null },
-  schema: z.ZodType<T>,
-  label: string,
-): Result<T, string> {
-  if (sent.status >= 400) {
-    const reason = runnerErrorText(sent.body);
-    return err(`runner answered ${sent.status}${reason ? `: ${reason}` : ''}`);
-  }
-  const parsed = parseStoredJson(schema, sent.body ?? '{}', label);
-  return parsed.ok ? ok(parsed.value) : err(`invalid ${label}`);
 }
 
 /** Start a job at `path` (POST); the runner's answer as `schema` says. */
@@ -126,7 +76,7 @@ export async function startRunnerJob<T>(
   label: string,
 ): Promise<Result<T, string>> {
   const sent = await sendWork(ports, userId, 'POST', path, body);
-  return sent.andThen((value) => answer(value, schema, label));
+  return sent.andThen((value) => runnerAnswer(value, schema, label));
 }
 
 const POLL_ANSWER = z.object({ state: z.string(), result: z.unknown().optional() });
@@ -141,7 +91,7 @@ export async function pollRunnerJob(
 ): Promise<Result<{ state: string; result?: unknown }, string>> {
   const sent = await sendWork(ports, userId, 'GET', path, null);
   return sent.andThen((value) =>
-    value.status === 404 ? err(notFound) : answer(value, POLL_ANSWER, label),
+    value.status === 404 ? err(notFound) : runnerAnswer(value, POLL_ANSWER, label),
   );
 }
 
@@ -152,7 +102,7 @@ export async function cancelRunnerJob(
   path: string,
   what: string,
 ): Promise<void> {
-  const sent = await send(ports, userId, 'DELETE', path, null);
+  const sent = await requestRunner(ports, userId, 'DELETE', path, null);
   if (sent.isOk() && (sent.value.status < 400 || sent.value.status === 404)) return;
   const error = sent.isErr() ? sent.error : `runner answered ${sent.value.status}`;
   log.warn(`Issue factory could not stop ${what}`, { namespace: 'factory', path, error });
@@ -177,8 +127,8 @@ export async function readSetupStatusOnRunner(
   threadId: string,
 ): Promise<Result<RunnerSetupStatus, string>> {
   const path = `/api/threads/${encodeURIComponent(threadId)}/setup-status`;
-  const sent = await send(ports, userId, 'GET', path, null);
-  return sent.andThen((value) => answer(value, SETUP_STATUS_ANSWER, 'setup status'));
+  const sent = await requestRunner(ports, userId, 'GET', path, null);
+  return sent.andThen((value) => runnerAnswer(value, SETUP_STATUS_ANSWER, 'setup status'));
 }
 
 const LANE_CONFLICTS_ANSWER = z.discriminatedUnion('kind', [
@@ -205,6 +155,6 @@ export async function checkLaneConflictsOnRunner(
   branches: string[],
 ): Promise<Result<LaneConflictsAnswer, string>> {
   const path = `/api/projects/${encodeURIComponent(projectId)}/lane-conflicts`;
-  const sent = await send(ports, userId, 'POST', path, { branches });
-  return sent.andThen((value) => answer(value, LANE_CONFLICTS_ANSWER, 'lane conflict check'));
+  const sent = await requestRunner(ports, userId, 'POST', path, { branches });
+  return sent.andThen((value) => runnerAnswer(value, LANE_CONFLICTS_ANSWER, 'lane conflict check'));
 }

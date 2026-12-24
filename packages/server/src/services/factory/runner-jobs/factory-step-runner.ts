@@ -17,7 +17,8 @@ import { sleep as interruptibleSleep } from '@funny/shared/async';
 import { err, ok, type Result } from 'neverthrow';
 import { z } from 'zod';
 
-import { RUNNER_UNAVAILABLE_PREFIX, type FactoryStepJobBody } from './factory-runner-jobs.js';
+import { RUNNER_UNAVAILABLE_PREFIX } from '../../runner-request.js';
+import type { FactoryStepJobBody } from './factory-runner-jobs.js';
 
 /** Start, poll and stop a factory step on the runner of a run's thread. */
 export interface FactoryStepDeps {

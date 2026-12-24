@@ -5,7 +5,6 @@
 export {
   type FactoryStepJobBody,
   type LaneConflictsAnswer,
-  RUNNER_UNAVAILABLE_PREFIX,
   type RegressionProofJobBody,
   cancelRunnerJob,
   checkLaneConflictsOnRunner,
@@ -21,3 +20,4 @@ export {
   changeDeltaOnRunner,
   runStepOnRunner,
 } from './factory-step-runner.js';
+export { RUNNER_UNAVAILABLE_PREFIX } from '../../runner-request.js';

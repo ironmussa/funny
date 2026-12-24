@@ -17,7 +17,7 @@ export function RunDecisions({ run }: { run: AutomationRun }) {
               href={url}
               target="_blank"
               rel="noreferrer"
-              className="text-primary hover:underline"
+              className="text-link hover:underline"
               data-testid={`automation-run-issue-${number}`}
             >
               #{number} ({t('automationCheck.found', { count: findings })})

@@ -55,7 +55,7 @@ export const findingId = (key: string): string => key.slice(0, 12);
 /** What the agent of a run that opens issues is told to answer. */
 export function issueInstruction(room: number): string {
   return [
-    `Each item starts with its id in brackets. Do not open issues yourself: propose them, and funny opens them. Propose at most ${room}; one issue may cover several items that one change fixes. Dismiss an item only when it is a false positive or needs no work: it is not shown again. An item you leave out comes back in a later run.`,
+    `Each item starts with its id in brackets. Do not open issues yourself: propose them, and funny opens them. The task above decides what one issue covers: when it asks for an issue per item, file, module or the like, propose each one apart. When it does not say, one issue may cover several items that one change fixes. Propose at most ${room}: when there are more, propose the first ${room} and leave the other items out of your answer, never join them to fit. Dismiss an item only when it is a false positive or needs no work: it is not shown again. An item you leave out comes back in a later run.`,
     'End your last message with ONE fenced json block in this format, and nothing after it:',
     '```json\n{"issues":[{"title":"…","body":"…","findings":["<id>"]}],"dismissed":[{"finding":"<id>","reason":"…"}]}\n```',
     'Write each body in Markdown for someone who has not seen the check: what is wrong, where, and how to know it is fixed.',

@@ -50,5 +50,5 @@
 ## 6. Integration
 
 - [ ] 6.1 `bun run lint`, `bun run typecheck` and the affected suites pass.
-- [ ] 6.2 In an isolated instance on `test-funny`: a check with findings opens a permanent issue with sub-issues, and the next run starts no agent.
+- [x] 6.2 In an isolated instance on `test-funny`: a check with findings opens a permanent issue with sub-issues, and the next run starts no agent.
 - [ ] 6.3 There too: merge a file, turn it on, change its command, approve it, remove the file.

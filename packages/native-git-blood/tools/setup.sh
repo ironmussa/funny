@@ -23,7 +23,7 @@ cp -r "$here/src" mod/src
 # The same package on the patched sources in place of the published ones.
 sed -e '/toolchain:/d' -e 's/ source: .Blood,//' -e '/source: .Blood/d' -e '/allow_callbacks/,/\]/d' \
   "$here/package.blood" >mod/package.blood
-patch -s -p1 -d mod <"$here/tools/log-on-workers.patch"
+patch -s -p1 -d mod <"$here/tools/use-workers.patch"
 echo 'Workspace { members: ["mod", "walks", "pkg/*"] }' >workspace.blood
 
 "$blood" build walks.main -o walks.bin

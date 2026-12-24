@@ -24,6 +24,33 @@ bun bench.ts <repo>     # against the Rust module, which must be built too
   `sh tools/install/install.sh --version 0.0.22`, then follow [tools/README.md](tools/README.md).
 - The comparison also led to three fixes of the Rust module: pull requests #707, #708 and #709.
 
+## All operations, Rust against Blood
+
+Median ms of 31 calls from Bun, all in one run: Blood 0.0.22, 4 cores, funny's repository with a
+commit-graph. Rust is the module of #709. "Patched" is what `tools/setup.sh` builds.
+
+| Operation                     | Rust | Blood 0.0.22 | Blood, patched |
+| ----------------------------- | ---- | ------------ | -------------- |
+| `getCurrentBranch`            | 0.1  | 1.04         | 0.17           |
+| `listBranches`                | 0.18 | 0.66         | 0.23           |
+| `listBranchesDetailed`        | 0.22 | 0.81         | 0.37           |
+| `getDefaultBranch`            | 0.11 | 1.19         | 0.18           |
+| `getCommitBody`               | 0.12 | 1.16         | 0.23           |
+| `getUnpulledHashes`           | 0.22 | 0.77         | 0.29           |
+| `getLog` (20)                 | 0.36 | 1.56         | 0.46           |
+| `getLog` (100)                | 1.36 | 3.24         | 1.82           |
+| `getLog` (500)                | 5.27 | 11.65        | 4.24           |
+| `getLog` (3,850)              | 36.8 | 73.7         | 25.0           |
+| `isAncestor` (40 commits)     | 0.3  | 1.41         | 0.63           |
+| `isAncestor` (first commit)   | 1.72 | 61.6         | 2.8            |
+| `getCommitFiles` (21 files)   | 2.12 | 3.54         | 2.06           |
+| `getCommitFiles` (256 files)  | 10.8 | 27.4         | 11.9           |
+| `getCommitFiles` (666 files)  | 21.1 | 44.6         | 20.0           |
+| `getUncommittedStats` (clean) | 13.8 | 21.8         | 11.6           |
+
+The answers are the same but for the line counts of a few files in the two largest commits (see
+`getCommitFiles` below).
+
 ## Result (2026-12-24, Linux x86-64, funny's repository: 3,850 commits, 6,941 files)
 
 Median milliseconds per call. The Rust module keeps repositories open between calls

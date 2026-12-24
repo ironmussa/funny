@@ -1,0 +1,38 @@
+--- a/src/ops.blood
++++ b/src/ops.blood
+@@ -110,13 +110,13 @@
+     names.get_cloned(0)
+ }
+ 
+-pub fn log(mut o: Opened, limit: u64) -> Vec<LogEntry> needs { std.sys.Fs } fails { git.Error, std.sys.IoError } {
++pub fn log(mut o: Opened, limit: u64) -> Vec<LogEntry> needs { std.sys.Fs, std.tasks.Tasks } fails { git.Error, std.sys.IoError } {
+     if limit == 0 { return [] }
+     let head = git.rev.rev_parse(o.repo, mut o.store, "HEAD")?
+     let walk = git.rev.Walk.new(git.rev.WalkOptions { max_count: limit })
+     walk.push(head)
+     let out: Vec<LogEntry> = []
+-    for e in walk.walk(mut o.store)? {
++    for e in walk.walk_par(mut o.store)? {
+         let hash = e.oid.to_hex()
+         out.push(LogEntry {
+             short_hash: hash[0..7].clone()
+--- a/src/status.blood
++++ b/src/status.blood
+@@ -113,7 +113,7 @@
+     changed
+ }
+ 
+-pub fn uncommitted_stats(mut o: Opened) -> UncommittedStats needs { std.sys.Fs } fails { git.Error, std.sys.IoError } {
++pub fn uncommitted_stats(mut o: Opened) -> UncommittedStats needs { std.sys.Fs, std.tasks.Tasks } fails { git.Error, std.sys.IoError } {
+     let head_tree: Option<git.Oid> = match git.refs.resolve_head_fmt(o.repo, o.store.format)? {
+         .Some(id) => .Some(o.store.peel_to_tree(id)?),
+         .None => .None,
+@@ -121,7 +121,7 @@
+     let c = Counter { root: o.repo.root.clone(), head_tree, not_text: walk.Ignore.empty(), rule_dirs: std.Map.new() }
+     let out = UncommittedStats { files_changed: 0, lines_added: 0, lines_deleted: 0 }
+     let new_files: u64 = 0
+-    for e in git.status.status(o.repo, git.status.Options.default())? {
++    for e in git.status.status_par(o.repo, git.status.Options.default())? {
+         out.files_changed += 1
+         let untracked = e.worktree is git.status.WorktreeState.Untracked
+         // A nested repository is one entry, "folder/".

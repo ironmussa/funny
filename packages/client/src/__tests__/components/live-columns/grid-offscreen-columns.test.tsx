@@ -114,6 +114,19 @@ describe('useGridOffscreenColumns', () => {
     expect(b.hasAttribute(OFFSCREEN_COLUMN_ATTR)).toBe(false);
   });
 
+  test('a column added past the edge keeps the caret its prompt just took', () => {
+    const { getByTestId } = render(<Grid columns={['a', 'b']} />);
+    const b = getByTestId('b');
+    const prompt = b.appendChild(document.createElement('textarea'));
+    prompt.focus();
+    FakeObserver.last!.report(b, false);
+    expect(b.hasAttribute(OFFSCREEN_COLUMN_ATTR)).toBe(false);
+
+    prompt.blur();
+    FakeObserver.last!.report(b, false);
+    expect(b.hasAttribute(OFFSCREEN_COLUMN_ATTR)).toBe(true);
+  });
+
   test('a change of columns watches the new set and shows the old ones', () => {
     const { getByTestId, rerender } = render(<Grid columns={['a', 'b']} />);
     const first = FakeObserver.last!;

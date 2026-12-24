@@ -43,12 +43,19 @@ function nudgeScroller(scroller: HTMLElement) {
   );
 }
 
-/** Marks a column off screen or back on screen, from one intersection entry. */
+/**
+ * Marks a column off screen or back on screen, from one intersection entry.
+ *
+ * The column that holds the focus is never hidden: the browser drops the focus
+ * of an element whose rendering is skipped. A column just added past the edge
+ * takes the caret in its prompt before the grid glides to it, and lost it here.
+ */
 function applyColumnVisibility(
   entry: Pick<IntersectionObserverEntry, 'isIntersecting' | 'target'>,
 ) {
   const { target } = entry;
   if (!entry.isIntersecting) {
+    if (target.contains(document.activeElement)) return;
     target.setAttribute(OFFSCREEN_COLUMN_ATTR, '');
     return;
   }

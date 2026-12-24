@@ -8,8 +8,14 @@
  *   served the last known ones.
  *
  * Keyed like the review pane: thread-mode graphs by thread id, project-mode
- * graphs by project id.
+ * graphs by project id. A history change keyed by project id is about the whole
+ * repository, so it concerns the graphs of the project's threads too
+ * (`useGitHistoryChanged` matches them).
  */
+
+/** The key of a change that may concern any graph: events were missed. */
+export const EVERY_GIT_HISTORY = '*';
+
 type Listener = (key: string) => void;
 
 function createSignal() {

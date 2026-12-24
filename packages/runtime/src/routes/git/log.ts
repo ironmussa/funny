@@ -38,6 +38,7 @@ import type { TelemetryAttributes } from '../../lib/telemetry.js';
 import { isString } from '../../lib/value-guards.js';
 import { requestSpan } from '../../middleware/tracing.js';
 import { resolveIdentity, resolveThreadIdentity } from '../../services/git-service.js';
+import { watchHistory } from '../../services/git-watcher-service.js';
 import type { RuntimeThreadRecord } from '../../services/server-interfaces.js';
 import { wsBroker } from '../../services/ws-broker.js';
 import type { HonoEnv } from '../../types/hono-env.js';
@@ -58,6 +59,7 @@ import {
   getCachedPR,
   getLastKnownPR,
   requireGitWorkingTree,
+  requireProjectCwd,
   schedulePRLookups,
 } from './helpers.js';
 
@@ -597,6 +599,17 @@ async function answerGraphAuthors(
   );
 }
 
+/**
+ * Keeps the reader's graph live: from now on they are told when a ref of the
+ * repository moves. Not for a steer sharee, whose reads end with the share.
+ */
+async function followRepository(c: Context<HonoEnv>, audience: GraphPRAudience): Promise<void> {
+  if (steerFromContext(c).shareLevel) return;
+  const { projectId, userId } = audience;
+  const root = await requireProjectCwd(projectId, userId, c.get('organizationId'));
+  if (root.isOk()) await watchHistory(projectId, root.value, userId);
+}
+
 /** The topology-aware log of `cwd`, its branch refs annotated with their cached PRs. */
 async function answerGraphLog(
   c: Context<HonoEnv>,
@@ -606,6 +619,7 @@ async function answerGraphLog(
   audience: GraphPRAudience,
 ): Promise<Response> {
   const { limit, skip } = parseLogPaging(c);
+  if (skip === 0) await followRepository(c, audience);
   const focus = await graphFocusOf(c, cwd);
   if (focus.isErr()) return resultToResponse(c, focus);
   const walk = await graphWalkOf(c, cwd, focus.value, ghEnv, audience);

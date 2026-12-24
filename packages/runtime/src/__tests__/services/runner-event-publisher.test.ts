@@ -332,4 +332,17 @@ describe('RunnerEventPublisher', () => {
     });
     expect(append).not.toHaveBeenCalled();
   });
+
+  test('a change in a project repository goes out as a user event', () => {
+    const send = vi.fn(() => true);
+    const publisher = new RunnerEventPublisher({ send }, new GrpcEventReplayStore(':memory:'));
+    publisher.setUserEventsEnabled(true);
+    const data = { projectId: 'p-1', changed: ['history' as const] };
+
+    publisher.publish({ type: 'git:refs-updated', threadId: '', data });
+
+    expect(send).toHaveBeenCalledWith('events', {
+      userEvent: { eventType: 'git:refs-updated', data },
+    });
+  });
 });

@@ -27,6 +27,7 @@ import {
 } from '@/hooks/dispatch-browser-session-events';
 import { parseRoute } from '@/hooks/route-parser';
 import { createClientLogger } from '@/lib/client-logger';
+import { EVERY_GIT_HISTORY, notifyGitHistoryChanged } from '@/lib/git-history-invalidation';
 import { setBrowserSessionTransport } from '@/lib/realtime/browser-session-realtime';
 import { browserSessionEventFromV1 } from '@/lib/realtime/browser-session-v1-events';
 import { createInputOrdinals } from '@/lib/realtime/input-ordinals';
@@ -424,8 +425,11 @@ const realtimeController = createRealtimeController({
   clock: Date.now,
   actions: {
     refreshForFocus: refreshThreadsOnFocus,
-    refreshForReconnect: () =>
-      Promise.all([useThreadStore.getState().refreshAllLoadedThreads(), resyncDataLayer()]),
+    refreshForReconnect: () => {
+      // The commit graph is not a query: tell it the change it may have missed.
+      notifyGitHistoryChanged(EVERY_GIT_HISTORY);
+      return Promise.all([useThreadStore.getState().refreshAllLoadedThreads(), resyncDataLayer()]);
+    },
     skipped(reason, cause) {
       if (cause === 'route') {
         wsLog.debug('Skipping focus resync — route does not display thread data', { reason });

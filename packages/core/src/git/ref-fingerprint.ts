@@ -7,10 +7,13 @@
  * meant to avoid.
  */
 
+import { createHash } from 'crypto';
+
 import { internal, type DomainError } from '@funny/shared/errors';
 import { ResultAsync, errAsync } from 'neverthrow';
 
 import { getNativeGit } from './native.js';
+import { gitRead } from './process.js';
 
 /** The refs that track `baseBranch` locally and on `origin`. */
 export function baseBranchRefs(baseBranch: string | null | undefined): string[] {
@@ -27,5 +30,26 @@ export function getRefFingerprint(
   if (!native) return errAsync(internal('native git unavailable'));
   return ResultAsync.fromPromise(native.getRefFingerprint(cwd, extraRefs), (error) =>
     internal(error instanceof Error ? error.message : String(error)),
+  );
+}
+
+/** The refs the commit graph draws; funny's own (`refs/funny/*`, written at every turn) are not. */
+const GRAPH_REFS = ['refs/heads', 'refs/remotes', 'refs/tags', 'refs/stash'];
+
+/**
+ * A string that changes when anything the commit graph draws moves: any branch,
+ * remote-tracking branch, tag or stash of the repository, or what is checked
+ * out in `cwd`. Unlike {@link getRefFingerprint} it is not about one thread.
+ */
+export function getGraphRefsFingerprint(cwd: string): ResultAsync<string, DomainError> {
+  const read = Promise.all([
+    gitRead(['for-each-ref', '--format=%(HEAD)%(refname) %(objectname)', ...GRAPH_REFS], { cwd }),
+    // The commit of a detached HEAD, which no ref names. Fails before the first commit.
+    gitRead(['rev-parse', '--verify', '--quiet', 'HEAD'], { cwd, reject: false }),
+  ]);
+  return ResultAsync.fromPromise(read, (error) =>
+    internal(error instanceof Error ? error.message : String(error)),
+  ).map(([refs, head]) =>
+    createHash('sha1').update(`${head.stdout}\n${refs.stdout}`).digest('hex'),
   );
 }

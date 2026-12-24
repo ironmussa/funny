@@ -3,9 +3,9 @@ import { useCallback, useEffect, useMemo, useRef } from 'react';
 import { fromPromise } from 'xstate';
 
 import { useOpenThreadGitStatus, useProjectGitStatus } from '@/data/git-status/hooks';
+import { useGitHistoryChanged } from '@/hooks/use-git-history-changed';
 import { useStableCallback } from '@/hooks/use-stable-callback';
 import { gitHistoryFingerprint } from '@/lib/git-history-fingerprint';
-import { subscribeGitHistoryChanged } from '@/lib/git-history-invalidation';
 import { metric } from '@/lib/telemetry';
 import { historyRefreshMachine } from '@/machines/history-refresh-machine';
 
@@ -44,8 +44,8 @@ function withRefreshLoader<Loaded>(refresh: () => Promise<Loaded>) {
  * commit / push / pull, window focus) — and feeds changes in the
  * history-relevant fingerprint into {@link historyRefreshMachine}, which
  * debounces them and reloads only when the tab is visible and idle. Changes the
- * fingerprint cannot see (a branch's PR found after the graph was served) come
- * through {@link subscribeGitHistoryChanged}.
+ * fingerprint cannot see (a commit on another branch, a rebase, a branch's PR
+ * found after the graph was served) come through {@link useGitHistoryChanged}.
  *
  * Returns `invalidate`, for callers that know history changed (e.g. after a
  * push or pull). Going through the machine instead of reloading directly lets
@@ -97,24 +97,6 @@ export function useGitHistoryAutoRefresh<Loaded>({
   }, [contextKey, fingerprint, send]);
 
   const invalidate = useCallback(() => send({ type: 'INVALIDATED' }), [send]);
-  useHistoryChangedSignal(effectiveThreadId, projectModeId, invalidate);
+  useGitHistoryChanged(effectiveThreadId, projectModeId, invalidate);
   return invalidate;
-}
-
-/**
- * Call `invalidate` when the runtime reports a change to this history. Thread-mode
- * history is keyed by thread id, project-mode by project id.
- */
-function useHistoryChangedSignal(
-  threadId: string | undefined,
-  projectId: string | null,
-  invalidate: () => void,
-) {
-  const historyKey = threadId ?? projectId;
-  useEffect(() => {
-    if (!historyKey) return;
-    return subscribeGitHistoryChanged((key) => {
-      if (key === historyKey) invalidate();
-    });
-  }, [historyKey, invalidate]);
 }

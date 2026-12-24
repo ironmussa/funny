@@ -3,13 +3,19 @@
  * @domain subdomain-type: supporting
  * @domain type: app-service
  * @domain layer: infrastructure
- * @domain emits: git:changed
+ * @domain emits: git:changed, git:refs-updated
  *
  * Watches each checkout's git state (HEAD, refs, packed refs, index) for
  * external changes, with gitoxide's repository monitor (one per checkout: the
  * project and every watched worktree), else with fs.watch on `.git/`.
- * Per-project lifecycle: starts watching when the first thread is created,
- * stops when the last thread is deleted. On a change it emits `git:changed`
+ * Per-project lifecycle: starts with the project's first registered thread or
+ * the first read of its commit graph (`watchHistory`), and ends when it has
+ * neither; a graph once read keeps it until the runner stops, so the graph
+ * follows a commit made anywhere, with no agent running.
+ *
+ * On a change it does two things. For the commit graph, it compares every ref
+ * of the repository and tells the users who read it (`git:refs-updated`,
+ * `history`). For the threads' git status, it emits `git:changed`
  * on the ThreadEventBus only for the threads whose git state moved, compared
  * with a gitoxide ref fingerprint (HEAD, upstream, base branch, index). A
  * commit in one worktree therefore no longer recomputes the status of every
@@ -23,6 +29,7 @@ import { join } from 'path';
 
 import {
   baseBranchRefs,
+  getGraphRefsFingerprint,
   getNativeGit,
   getRefFingerprint,
   watchRepository,
@@ -34,6 +41,7 @@ import { log } from '../lib/logger.js';
 import { getServices } from './service-registry.js';
 import { shutdownManager, ShutdownPhase } from './shutdown-manager.js';
 import { threadEventBus } from './thread-event-bus.js';
+import { wsBroker } from './ws-broker.js';
 
 const DEBOUNCE_MS = 300;
 
@@ -49,6 +57,10 @@ interface ThreadMeta {
 interface ProjectWatcher {
   /** Thread metadata keyed by thread ID */
   threads: Map<string, ThreadMeta>;
+  /** Users who read the project's commit graph, told when any ref moves. */
+  historyReaders: Set<string>;
+  /** Last fingerprint of every ref; unset until the first graph read. */
+  graphRefs?: string;
   /** Native monitors keyed by checkout path (the project and each worktree). */
   monitors: Map<string, RepositoryWatch>;
   /** fs.watch fallback on the project's `.git/`, when the native monitor is unavailable. */
@@ -79,23 +91,44 @@ export function startWatching(
   userId: string,
   worktreePath: string | null,
 ): void {
-  let pw = projectWatchers.get(projectId);
-
-  if (pw) {
-    pw.threads.set(threadId, { userId, worktreePath });
-    if (pw.monitors.size > 0 && worktreePath) watchCheckout(projectId, pw, worktreePath);
+  const existing = projectWatchers.get(projectId);
+  const pw = existing ?? openWatcher(projectId, projectPath);
+  if (!pw) return;
+  pw.threads.set(threadId, { userId, worktreePath });
+  if (pw.monitors.size > 0 && worktreePath) watchCheckout(projectId, pw, worktreePath);
+  if (existing) {
     log.debug(
       `Git watcher: added thread ${threadId} to project ${projectId} (${pw.threads.size} threads)`,
       {
         namespace: 'git-watcher',
       },
     );
-    return;
   }
+}
 
-  // First thread for this project — create watchers
-  pw = {
-    threads: new Map([[threadId, { userId, worktreePath }]]),
+/**
+ * Follow the project's repository for its commit graph: `userId` is told when
+ * any branch, tag or remote-tracking ref moves, whoever moved it. Idempotent;
+ * call it when the graph is read, before reading it, so no commit falls between.
+ */
+export async function watchHistory(
+  projectId: string,
+  projectPath: string,
+  userId: string,
+): Promise<void> {
+  const pw = projectWatchers.get(projectId) ?? openWatcher(projectId, projectPath);
+  if (!pw || pw.historyReaders.has(userId)) return;
+  pw.historyReaders.add(userId);
+  if (pw.graphRefs !== undefined) return;
+  const refs = await getGraphRefsFingerprint(pw.projectPath);
+  if (refs.isOk()) pw.graphRefs ??= refs.value;
+}
+
+/** Create a project's watchers; undefined when it has no `.git`. */
+function openWatcher(projectId: string, projectPath: string): ProjectWatcher | undefined {
+  const pw: ProjectWatcher = {
+    threads: new Map(),
+    historyReaders: new Set(),
     monitors: new Map(),
     watchers: [],
     debounceTimer: null,
@@ -109,22 +142,22 @@ export function startWatching(
     log.warn(`Git watcher: .git directory not found at ${gitDir}, skipping`, {
       namespace: 'git-watcher',
     });
-    return;
+    return undefined;
   }
 
   projectWatchers.set(projectId, pw);
   if (watchCheckout(projectId, pw, projectPath)) {
-    if (worktreePath) watchCheckout(projectId, pw, worktreePath);
     log.info(`Git watcher: started for project ${projectId} (gitoxide monitor)`, {
       namespace: 'git-watcher',
     });
-    return;
+    return pw;
   }
 
   watchGitDirWithFs(projectId, pw, gitDir);
   log.info(`Git watcher: started for project ${projectId} (${pw.watchers.length} targets)`, {
     namespace: 'git-watcher',
   });
+  return pw;
 }
 
 /**
@@ -204,8 +237,8 @@ function watchGitDirWithFs(projectId: string, pw: ProjectWatcher, gitDir: string
 }
 
 /**
- * Stop watching for a specific thread. If it's the last thread,
- * closes all watchers for the project.
+ * Stop watching for a specific thread. If it's the last thread and nobody
+ * read the project's commit graph, closes all watchers for the project.
  */
 export function stopWatching(projectId: string, threadId: string): void {
   const pw = projectWatchers.get(projectId);
@@ -220,7 +253,7 @@ export function stopWatching(projectId: string, threadId: string): void {
     },
   );
 
-  if (pw.threads.size === 0) {
+  if (pw.threads.size === 0 && pw.historyReaders.size === 0) {
     closeWatcher(projectId, pw);
     return;
   }
@@ -298,6 +331,22 @@ export async function checkoutFingerprint(cwd: string, refs: string[]): Promise<
   return result.isOk() ? result.value : null;
 }
 
+/** Tell the readers of the commit graph when any ref of the repository moved. */
+async function notifyHistoryReaders(projectId: string, pw: ProjectWatcher): Promise<void> {
+  if (pw.historyReaders.size === 0) return;
+  const refs = await getGraphRefsFingerprint(pw.projectPath);
+  // A failed read says nothing about the refs: the next change compares again.
+  if (refs.isErr() || refs.value === pw.graphRefs) return;
+  pw.graphRefs = refs.value;
+  for (const userId of pw.historyReaders) {
+    wsBroker.emitToUser(userId, {
+      type: 'git:refs-updated',
+      threadId: '',
+      data: { projectId, changed: ['history'] },
+    });
+  }
+}
+
 /** Serialized refresh: changes arriving mid-pass trigger one more pass. */
 async function refreshThreads(projectId: string, pw: ProjectWatcher): Promise<void> {
   if (pw.refreshing) {
@@ -308,6 +357,7 @@ async function refreshThreads(projectId: string, pw: ProjectWatcher): Promise<vo
   try {
     do {
       pw.refreshPending = false;
+      await notifyHistoryReaders(projectId, pw);
       const entries = Array.from(pw.threads.entries());
       const changed = getNativeGit()
         ? await selectChangedThreads(entries, (id, meta) =>

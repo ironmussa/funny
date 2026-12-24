@@ -52,7 +52,7 @@ export {
   type RepositoryChange,
   type RepositoryWatch,
 } from './repository-monitor.js';
-export { baseBranchRefs, getRefFingerprint } from './ref-fingerprint.js';
+export { baseBranchRefs, getGraphRefsFingerprint, getRefFingerprint } from './ref-fingerprint.js';
 
 export { toDomainError } from './errors.js';
 

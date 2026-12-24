@@ -5,8 +5,9 @@ import { advanceTimersByTimeAsync } from '@funny/test-kit';
 import { act, renderHook } from '@testing-library/react';
 
 import { seedGitStatus } from '@/data/git-status/testing';
+import { buildThread, seedProjectThreads } from '@/data/threads/testing';
 import { useGitHistoryAutoRefresh } from '@/hooks/use-git-history-auto-refresh';
-import { notifyGitHistoryChanged } from '@/lib/git-history-invalidation';
+import { EVERY_GIT_HISTORY, notifyGitHistoryChanged } from '@/lib/git-history-invalidation';
 import { HISTORY_REFRESH_DEBOUNCE_MS } from '@/machines/history-refresh-machine';
 
 const BK = 'p1:main';
@@ -115,6 +116,25 @@ describe('useGitHistoryAutoRefresh', () => {
     setStatus(clean);
     const { result, refresh } = renderAutoRefresh();
     act(() => result.current());
+    await flushDebounce();
+    expect(refresh).toHaveBeenCalledTimes(1);
+  });
+
+  test("reloads when a ref of the thread's project moves, not of another project", async () => {
+    seedProjectThreads({ p1: [buildThread({ id: 't1', projectId: 'p1' })] });
+    const { refresh } = renderAutoRefresh();
+    act(() => notifyGitHistoryChanged('p2'));
+    await flushDebounce();
+    expect(refresh).not.toHaveBeenCalled();
+
+    act(() => notifyGitHistoryChanged('p1'));
+    await flushDebounce();
+    expect(refresh).toHaveBeenCalledTimes(1);
+  });
+
+  test('reloads after a reconnection, which may have missed a change', async () => {
+    const { refresh } = renderAutoRefresh();
+    act(() => notifyGitHistoryChanged(EVERY_GIT_HISTORY));
     await flushDebounce();
     expect(refresh).toHaveBeenCalledTimes(1);
   });

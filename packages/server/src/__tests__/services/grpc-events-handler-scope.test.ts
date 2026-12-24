@@ -78,6 +78,7 @@ describe('user events', () => {
       ['desktop-session:action', { threadId: 'mine' }],
       ['device-session:stream-state', { serial: 'emulator-5554' }],
       ['clone:progress', { cloneId: 'c1' }],
+      ['git:refs-updated', { projectId: 'p1' }],
     ] as const) {
       expect(await sandbox.user(type, data)).toEqual([]);
       expect(await own.user(type, data)).toEqual([type]);

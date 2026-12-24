@@ -47,6 +47,8 @@ export const RUNNER_GRPC_WS_MAX_BUFFERED_BYTES = 16 * 1024 * 1024;
  * refused it (no thread `clone:<id>`), so the clone view never got progress.
  * `activity:progress` is an activity's transient percentage
  * (track-background-activities); the rows themselves go through the data channel.
+ * `git:refs-updated` is one when it is about a project's repository; about one
+ * thread's checkout it is sent for that thread.
  */
 export function isRunnerUserEventType(type: string): boolean {
   return (
@@ -58,7 +60,8 @@ export function isRunnerUserEventType(type: string): boolean {
     type === 'device-session:stream' ||
     type === 'device-session:stream-state' ||
     type === 'clone:progress' ||
-    type === 'activity:progress'
+    type === 'activity:progress' ||
+    type === 'git:refs-updated'
   );
 }
 

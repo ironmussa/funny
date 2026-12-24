@@ -4,6 +4,7 @@ import { startTransition } from 'react';
 import { applyJobEvent, applyWatcherEvent } from '@/data/background/loaders';
 import { applyCommentAdded, applyCommentDeleted } from '@/data/comments/store';
 import { fetchProjectBranches } from '@/data/projects/branches';
+import { EVERY_GIT_HISTORY, notifyGitHistoryChanged } from '@/lib/git-history-invalidation';
 import { turnOutcomesFromEvents } from '@/lib/turn-outcomes-from-events';
 import { buildPath } from '@/lib/url';
 import { clientComposition } from '@/platform/client-composition';
@@ -252,6 +253,9 @@ export function handleRunnerStatus(data: any) {
   const status = data?.status;
   if (status !== 'online' && status !== 'offline') return;
   import('@/stores/runner-status-store').then(({ useRunnerStatusStore }) => {
+    const wasOffline = useRunnerStatusStore.getState().status === 'offline';
     useRunnerStatusStore.getState().setStatus(status);
+    // A restarted runner follows a repository again only once its graph is read.
+    if (wasOffline && status === 'online') notifyGitHistoryChanged(EVERY_GIT_HISTORY);
   });
 }

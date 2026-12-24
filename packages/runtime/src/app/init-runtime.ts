@@ -20,6 +20,7 @@ import type { HandlerServiceContext } from '../services/handlers/types.js';
 import { activateProviderTools } from '../services/provider-setup.js';
 import * as ptyManager from '../services/pty-manager.js';
 import { getServices, setServices } from '../services/service-registry.js';
+import { shutdownManager } from '../services/shutdown-manager.js';
 import * as tm from '../services/thread-manager.js';
 import { wsBroker } from '../services/ws-broker.js';
 import type { HonoEnv } from '../types/hono-env.js';
@@ -183,6 +184,11 @@ export async function initRuntime(app: Hono<HonoEnv>): Promise<void> {
   // runner.memory.* gauges to Abbacchio; releases idle native git repositories.
   const { startMemoryMonitor } = await import('../services/memory-monitor.js');
   startMemoryMonitor();
+  // process.event_loop.lag: the moments the runner answered nobody.
+  const { startEventLoopLagMonitor } = await import('@funny/shared/lib/event-loop-lag');
+  const { metric } = await import('../lib/telemetry.js');
+  const lagMonitor = startEventLoopLagMonitor(metric);
+  shutdownManager.register('event-loop-lag', () => lagMonitor.stop());
 
   autoResumeStaleThreads().catch((err) => {
     log.error('Failed to auto-resume stale threads', {

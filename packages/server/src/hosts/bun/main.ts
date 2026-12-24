@@ -6,12 +6,14 @@
  */
 
 import { scheduleRepeating } from '@funny/shared/async';
+import { startEventLoopLagMonitor } from '@funny/shared/lib/event-loop-lag';
 
 import { createServerApp } from '../../app.js';
 import { callerAddress } from '../../lib/client-ip.js';
 import { resolveCorsOrigins } from '../../lib/cors-origins.js';
 import { ensureDataDir } from '../../lib/data-dir.js';
 import { attachFileLogTransport, log } from '../../lib/logger.js';
+import { metric } from '../../lib/telemetry.js';
 import type { BrowserEvent, BrowserEventSink } from '../../services/runner-ports.js';
 import type { RunnerServerComposition } from '../../services/runner-server-composition.js';
 import { mountBunAssets } from './assets.js';
@@ -353,6 +355,9 @@ export async function startBunServer(opts: BunHostOptions) {
     }, RUNNER_STATUS_INTERVAL_MS);
   }
 
+  // process.event_loop.lag: the moments the server answered nobody.
+  const lagMonitor = startEventLoopLagMonitor(metric);
+
   // ── Graceful shutdown ────────────────────────────────────
   let shuttingDown = false;
   async function shutdown() {
@@ -362,6 +367,7 @@ export async function startBunServer(opts: BunHostOptions) {
 
     // Stop runner status monitor
     runnerStatusMonitor?.stop();
+    lagMonitor.stop();
     secretRequestExpiry?.stop();
     deferredCleanups.stop();
     await runnerStatusMonitor?.done;

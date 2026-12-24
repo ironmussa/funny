@@ -65,6 +65,7 @@
     "./lib/trace-context": "./src/lib/trace-context.ts",
     "./lib/process-version": "./src/lib/process-version.ts",
     "./lib/crypto": "./src/lib/crypto.ts",
+    "./lib/event-loop-lag": "./src/lib/event-loop-lag.ts",
     "./lib/retention": "./src/lib/retention.ts",
     "./lib/byte-write-queue": "./src/lib/byte-write-queue.ts",
     "./lib/network-address": "./src/lib/network-address.ts",

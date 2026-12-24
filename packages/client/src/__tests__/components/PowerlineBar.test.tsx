@@ -83,24 +83,13 @@ describe('PowerlineBar icon color', () => {
   });
 });
 
-describe('PowerlineBar sm size', () => {
-  test('has the text size of the stat chips beside it (chip-text)', () => {
+describe('PowerlineBar size', () => {
+  test('its text and its icon share one size, above the stat chips', () => {
     render(
-      <PowerlineBar size="sm" segments={[{ key: 'project', label: 'funny', testId: 'seg' }]} />,
+      <PowerlineBar segments={[{ key: 'project', label: 'funny', icon: Folder, testId: 'seg' }]} />,
     );
     const segment = screen.getByTestId('seg');
-    expect(segment.querySelector('span')).toHaveClass('chip-text');
-  });
-
-  // Regression: the project chip drew 10px icons beside the PR and diff chips'
-  // 12px ones (shadcn Badge's size-3), so it looked smaller at the same height.
-  test('draws its icon at the stat chips size (icon-chip)', () => {
-    render(
-      <PowerlineBar
-        size="sm"
-        segments={[{ key: 'project', label: 'funny', icon: Folder, testId: 'seg' }]}
-      />,
-    );
-    expect(screen.getByTestId('seg').querySelector('svg')).toHaveClass('icon-chip');
+    expect(segment.querySelector('span')).toHaveClass('powerline-text');
+    expect(segment.querySelector('svg')).toHaveClass('powerline-icon');
   });
 });

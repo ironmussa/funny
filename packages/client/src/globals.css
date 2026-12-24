@@ -534,6 +534,17 @@ mark.md-search-match[data-active='true'] {
   height: var(--chip-icon-size, 11px);
 }
 
+/* The powerline's text and icon (`PowerlineBar`): a step above the chips and a
+   hair under a row's title. In rem, so they follow the font size setting. */
+@utility powerline-text {
+  font-size: calc(12rem / 14);
+}
+
+@utility powerline-icon {
+  width: calc(12rem / 14);
+  height: calc(12rem / 14);
+}
+
 @utility h-chip {
   height: var(--chip-height, 15px);
 }

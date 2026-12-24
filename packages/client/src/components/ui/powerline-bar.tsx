@@ -2,7 +2,7 @@ import { ChevronDown, Copy } from 'lucide-react';
 import * as React from 'react';
 
 import { toast } from '@/components/ui/toast';
-import { cn, ICON_SIZE } from '@/lib/utils';
+import { cn } from '@/lib/utils';
 
 import { HighlightText } from './highlight-text';
 import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from './tooltip';
@@ -43,8 +43,6 @@ export interface PowerlineSegmentData {
 export interface PowerlineBarProps {
   /** Ordered array of segments to render left-to-right */
   segments: PowerlineSegmentData[];
-  /** Size variant */
-  size?: 'sm' | 'md';
   /** Active search query — when set, the matching substring of each segment
    *  label is highlighted with the shared {@link HighlightText} mark. */
   query?: string;
@@ -55,12 +53,9 @@ export interface PowerlineBarProps {
   'data-testid'?: string;
 }
 
-const sizeConfig = {
-  // The text and icon every chip shares (Badge `stat-group`: chip-text,
-  // icon-chip), so a row of powerline and chips lines up.
-  sm: { text: 'chip-text leading-none', icon: ICON_SIZE.chip },
-  md: { text: 'text-compact leading-4', icon: ICON_SIZE.xs },
-} as const;
+// `leading-tight`, not `leading-none`: the label truncates, which would cut its descenders.
+const TEXT_CLASS = 'powerline-text leading-tight';
+const ICON_CLASS = 'powerline-icon';
 
 function copyToClipboard(value: string) {
   void navigator.clipboard.writeText(value);
@@ -184,14 +179,12 @@ function SegmentWrapper({
  */
 export function PowerlineBar({
   segments,
-  size = 'md',
   className,
   query,
   tooltips = true,
   ...props
 }: PowerlineBarProps) {
   if (segments.length === 0) return null;
-  const config = sizeConfig[size];
 
   // When a search query is active, mark the matching substring of the label;
   // otherwise render the bare string (HighlightText would no-op anyway).
@@ -202,14 +195,14 @@ export function PowerlineBar({
     <>
       <span
         className={cn(
-          config.text,
+          TEXT_CLASS,
           'truncate font-medium whitespace-nowrap',
           segment.emphasis && 'font-bold',
         )}
       >
         {renderLabel(segment.label)}
       </span>
-      {segment.renderTrigger && <ChevronDown className={cn(config.icon, 'shrink-0 opacity-60')} />}
+      {segment.renderTrigger && <ChevronDown className={cn(ICON_CLASS, 'shrink-0 opacity-60')} />}
     </>
   );
 
@@ -237,7 +230,7 @@ export function PowerlineBar({
                     Icon={segment.icon}
                     copyable={copyable}
                     className={cn(
-                      config.icon,
+                      ICON_CLASS,
                       segment.iconColor &&
                         'fill-[color:var(--segment-icon-color)] text-[color:var(--segment-icon-color)]',
                     )}
@@ -248,7 +241,7 @@ export function PowerlineBar({
               {!isLast && (
                 <span
                   aria-hidden="true"
-                  className={cn(config.text, 'text-muted-foreground/50 select-none')}
+                  className={cn(TEXT_CLASS, 'text-muted-foreground/50 select-none')}
                 >
                   /
                 </span>

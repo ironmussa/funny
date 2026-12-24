@@ -394,5 +394,5 @@ function ThreadSegments({
   'data-testid'?: string;
 }) {
   if (segments.length === 0) return null;
-  return <PowerlineBar segments={segments} size="sm" className="min-w-0 shrink" {...rest} />;
+  return <PowerlineBar segments={segments} className="min-w-0 shrink" {...rest} />;
 }

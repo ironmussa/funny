@@ -141,7 +141,6 @@ function PreparationFooter({ projectId }: { projectId: string }) {
     >
       <PowerlineBar
         segments={[{ key: 'project', icon: Folder, label: project.name, iconColor }]}
-        size="sm"
         tooltips={false}
         className="min-w-0 shrink"
       />

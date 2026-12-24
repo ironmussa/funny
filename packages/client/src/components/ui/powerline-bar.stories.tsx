@@ -8,12 +8,6 @@ const meta = {
   component: PowerlineBar,
   parameters: { layout: 'centered' },
   tags: ['autodocs'],
-  argTypes: {
-    size: {
-      control: 'select',
-      options: ['sm', 'md'],
-    },
-  },
 } satisfies Meta<typeof PowerlineBar>;
 
 export default meta;
@@ -37,26 +31,6 @@ export const Default: Story = {
 export const SingleSegment: Story = {
   args: {
     segments: [{ key: 'branch', icon: GitBranch, label: 'main' }],
-  },
-};
-
-export const SmallSize: Story = {
-  args: {
-    size: 'sm',
-    segments: [
-      { key: 'project', icon: Folder, label: 'backend', iconColor: '#f59e0b' },
-      { key: 'branch', icon: GitBranch, label: 'develop' },
-    ],
-  },
-};
-
-export const MediumSize: Story = {
-  args: {
-    size: 'md',
-    segments: [
-      { key: 'project', icon: Folder, label: 'backend', iconColor: '#f59e0b' },
-      { key: 'branch', icon: GitBranch, label: 'develop' },
-    ],
   },
 };
 

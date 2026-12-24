@@ -214,11 +214,15 @@ const AUTODETECT_SUBSET = [
  * path; a command's output). Asks VS Code's language detection model first;
  * only when that model cannot run here does it fall back to hljs
  * auto-detection over the bounded {@link AUTODETECT_SUBSET}. Returns
- * 'plaintext' when nothing matches with enough confidence.
+ * 'plaintext' when nothing matches with enough confidence. `hints` are the
+ * model's labels of the languages the text probably has.
  */
-export async function detectLanguageFromContent(content: string): Promise<string> {
+export async function detectLanguageFromContent(
+  content: string,
+  hints: readonly string[] = [],
+): Promise<string> {
   if (!content.trim()) return 'plaintext';
-  const outcome = await detectLanguageLabel(content);
+  const outcome = await detectLanguageLabel(content, hints);
   if (outcome.kind === 'detected') return extToHljsLang(outcome.label);
   if (outcome.kind === 'unsure') return 'plaintext';
   return detectWithHljs(content);
@@ -317,8 +321,10 @@ const SHELL_COMMANDS_WITH_SUBCOMMANDS = new Set([
   'yarn',
 ]);
 
-const SHELL_TOKEN_RE = /(\s+|&amp;&amp;|\|\||&gt;&gt;?|&lt;&lt;?|[|;()])|([^\s|;()]+)/g;
-const SHELL_REDIRECT_RE = /^(?:&gt;&gt;?|&lt;&lt;?)$/;
+// The text is escaped HTML: an entity (`&gt;`) is one character, and its `;` separates nothing.
+const SHELL_TOKEN_RE =
+  /(\s+|&amp;&amp;|\|\||&gt;(?:&gt;)?|&lt;(?:&lt;)?|[|;()])|((?:(?!&amp;&amp;)&(?:\w+|#\w+);|[^\s|;()&]|&(?!\w+;|#\w+;))+)/g;
+const SHELL_REDIRECT_RE = /^(?:&gt;(?:&gt;)?|&lt;(?:&lt;)?)$/;
 const SHELL_ASSIGNMENT_RE = /^([A-Za-z_][A-Za-z0-9_]*)(=(.*))$/;
 const SHELL_FLAG_RE = /^(--?[A-Za-z][\w-]*)(=(.*))?$/;
 const SHELL_VARIABLE_RE = /^\$(?:[A-Za-z_][A-Za-z0-9_]*|\{[^}]+\})$/;

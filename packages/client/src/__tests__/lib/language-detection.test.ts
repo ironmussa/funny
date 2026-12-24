@@ -22,6 +22,24 @@ describe('pickLanguageLabel', () => {
     ).toBe('py');
   });
 
+  test('an expected language needs less, and takes the votes of its lookalike', () => {
+    // the first lines of a note printed with `cat x.md`
+    const note = [
+      { languageId: 'md', confidence: 0.35 },
+      { languageId: 'yaml', confidence: 0.08 },
+    ];
+    expect(pickLanguageLabel(note)).toBeNull();
+    expect(pickLanguageLabel(note, ['md'])).toBe('md');
+    // `sed -n 1,60p dev-instance.ts`
+    const script = [
+      { languageId: 'js', confidence: 0.64 },
+      { languageId: 'ts', confidence: 0.36 },
+    ];
+    expect(pickLanguageLabel(script)).toBe('js');
+    expect(pickLanguageLabel(script, ['ts'])).toBe('ts');
+    expect(pickLanguageLabel(script, ['js', 'ts'])).toBe('js');
+  });
+
   test('refuses a weak guess on plain output', () => {
     // `ls -la`
     expect(

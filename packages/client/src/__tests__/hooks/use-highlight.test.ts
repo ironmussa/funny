@@ -86,4 +86,26 @@ describe('highlightCode bash augmentation', () => {
     expect(html).toContain('<span class="hljs-built_in">modal</span>');
     expect(html).toContain('<span class="hljs-built_in">setup</span>');
   });
+
+  // Regression: the tokenizer cut `&gt;` at its `;`, and `2>&1` showed as `2>;&;1`.
+  test('shows operators and quotes as the command has them', async () => {
+    await ensureLanguage('bash');
+    const commands = [
+      'bun run dev --print 2>&1 | tail -30; ls',
+      'make &> build.log && cat <input.txt >>out.txt',
+      'a&&b || c 2>/dev/null; curl x?a=1&b=2',
+      `echo "it's <b>" 'x & "y"' &gt; &`,
+      "cat <<'EOF' > f\n<a>&amp;</a>\nEOF",
+    ];
+    for (const command of commands) {
+      const element = document.createElement('code');
+      element.innerHTML = highlightCode(command, 'bash');
+      expect(element.textContent).toBe(command);
+    }
+  });
+
+  test('marks a single redirection as an operator', async () => {
+    await ensureLanguage('bash');
+    expect(highlightCode('sort < in', 'bash')).toContain('<span class="hljs-operator">&lt;</span>');
+  });
 });

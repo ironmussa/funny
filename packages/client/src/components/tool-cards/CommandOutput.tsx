@@ -4,10 +4,12 @@ import { useTranslation } from 'react-i18next';
 import { Spinner } from '@/components/ui/spinner';
 import { createAnsiConverter, hasAnsi } from '@/lib/ansi-to-html';
 
+import { parseCommandChain } from './command-parts';
 import { HighlightedCode } from './HighlightedCode';
+import type { OutputSegment } from './output-segments';
 import { isSearchCommand, parseSearchOutput, type SearchOutputBlock } from './search-output';
 import { TruncatedOutputNotice } from './truncated-output';
-import { prettyJsonText, useDetectedLanguage } from './use-detected-language';
+import { prettyJsonText, useDetectedLanguage, useOutputSegments } from './use-detected-language';
 
 /**
  * Pick a syntax-highlighting language for command output based on the command
@@ -70,11 +72,27 @@ function SearchResults({ blocks }: { blocks: SearchOutputBlock[] }) {
 const OUTPUT_PRE =
   'text-muted-foreground font-mono text-xs leading-relaxed break-words whitespace-pre-wrap';
 
-/** How a command's output is shown: ANSI colors, search matches, or highlighted code. */
+/** How a command's output is shown: ANSI colors, search matches, highlighted code, or a mix. */
 type OutputView =
   | { kind: 'ansi'; html: string }
   | { kind: 'search'; blocks: SearchOutputBlock[] }
-  | { kind: 'code'; language: string | null; code?: string };
+  | { kind: 'code'; language: string | null; code?: string }
+  | { kind: 'segments'; segments: OutputSegment[] };
+
+/**
+ * The language the only `command` that prints implies, or a finished JSON output
+ * (`gh … --json`, `curl` of an API), told by parsing; null when neither says it.
+ */
+function knownCodeView(
+  command: string | null,
+  output: string,
+  running: boolean,
+): OutputView | null {
+  const language = command && detectOutputLang(command);
+  if (language) return { kind: 'code', language };
+  const json = running ? null : prettyJsonText(output);
+  return json ? { kind: 'code', language: 'json', code: json } : null;
+}
 
 function useOutputView(command: string, output: string | undefined, running: boolean): OutputView {
   // Security M6: `createAnsiConverter` enforces escapeXML regardless of caller.
@@ -82,19 +100,21 @@ function useOutputView(command: string, output: string | undefined, running: boo
     () => createAnsiConverter({ fg: '#a1a1aa', bg: 'transparent', newline: false }),
     [],
   );
+  const chain = useMemo(() => parseCommandChain(command), [command]);
+  // `cd x && cat y` prints one output; `cat x; cat y` prints two, one after the other.
+  const mixed = (chain?.printing.length ?? 0) > 1;
   const view = useMemo((): OutputView | null => {
     if (!output) return null;
     if (hasAnsi(output)) return { kind: 'ansi', html: ansiConverter.toHtml(output) };
     const blocks = isSearchCommand(command) ? parseSearchOutput(output) : null;
     if (blocks) return { kind: 'search', blocks };
-    const language = detectOutputLang(command);
-    if (language) return { kind: 'code', language };
-    // A finished JSON output (`gh … --json`, `curl` of an API) is told by parsing.
-    const json = running ? null : prettyJsonText(output);
-    return json ? { kind: 'code', language: 'json', code: json } : null;
-  }, [ansiConverter, command, output, running]);
+    return knownCodeView(mixed ? null : (chain?.printing[0] ?? command), output, running);
+  }, [ansiConverter, chain, command, mixed, output, running]);
   // Guess only once the output is complete: a streaming output changes every chunk.
-  const contentLang = useDetectedLanguage(!view && !running ? (output ?? null) : null);
+  const unknown = !view && !running ? (output ?? null) : null;
+  const segments = useOutputSegments(mixed ? chain : null, unknown);
+  const contentLang = useDetectedLanguage(mixed ? null : unknown);
+  if (segments) return { kind: 'segments', segments };
   return view ?? { kind: 'code', language: contentLang };
 }
 
@@ -103,6 +123,16 @@ function OutputBody({ output, view }: { output: string; view: OutputView }) {
     return <pre className={OUTPUT_PRE} dangerouslySetInnerHTML={{ __html: view.html }} />;
   }
   if (view.kind === 'search') return <SearchResults blocks={view.blocks} />;
+  if (view.kind === 'segments') {
+    return view.segments.map((segment, i) => (
+      <HighlightedCode
+        key={i}
+        code={segment.text}
+        language={segment.language}
+        className="text-muted-foreground"
+      />
+    ));
+  }
   return (
     <HighlightedCode
       code={view.code ?? output}
@@ -116,7 +146,8 @@ function OutputBody({ output, view }: { output: string; view: OutputView }) {
  * A shell command highlighted as bash, and its output: ANSI colors when the
  * output has them, otherwise highlighted in the language the command implies
  * (`git diff` → diff, `cat x.ts` → typescript), otherwise in the language its
- * content looks like once the command has finished, otherwise plain.
+ * content looks like once the command has finished, otherwise plain. The output
+ * of several chained commands is split, and each part gets its own language.
  */
 export function CommandOutput({
   command,

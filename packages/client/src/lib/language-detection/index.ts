@@ -22,6 +22,17 @@ const log = createClientLogger('language-detection');
  */
 const MIN_CONFIDENCE = 0.5;
 const MIN_LEAD = 0.2;
+/**
+ * A language the caller expects needs less: the first lines of a Markdown note
+ * printed with `cat x.md` give md 0.35 (next 0.08).
+ */
+const MIN_HINTED_CONFIDENCE = 0.3;
+const MIN_HINTED_LEAD = 0.1;
+/** Labels the model mixes up: a TypeScript script gave js 0.64, ts 0.36. */
+const LOOKALIKES = new Map([
+  ['js', 'ts'],
+  ['ts', 'js'],
+]);
 /** Shorter texts carry too little signal (the library's own floor). */
 const MIN_CONTENT_LENGTH = 20;
 /** The start of a long text is enough to tell its language. */
@@ -41,11 +52,39 @@ export type DetectionOutcome =
 const UNSURE: DetectionOutcome = { kind: 'unsure' };
 const UNAVAILABLE: DetectionOutcome = { kind: 'unavailable' };
 
-/** The model's answer, or null when no candidate is confident and clearly first. */
-export function pickLanguageLabel(candidates: readonly DetectionCandidate[]): string | null {
-  const [first, second] = [...candidates].sort((a, b) => b.confidence - a.confidence);
-  if (!first || first.confidence < MIN_CONFIDENCE) return null;
-  if (second && first.confidence - second.confidence < MIN_LEAD) return null;
+/** Counts a language and the one it is mistaken for as one, when a single one of them is expected. */
+function joinLookalikes(
+  candidates: readonly DetectionCandidate[],
+  hints: readonly string[],
+): DetectionCandidate[] {
+  const joined = new Map<string, number>();
+  for (const { languageId, confidence } of candidates) {
+    const lookalike = LOOKALIKES.get(languageId);
+    const label =
+      lookalike && hints.includes(lookalike) && !hints.includes(languageId)
+        ? lookalike
+        : languageId;
+    joined.set(label, (joined.get(label) ?? 0) + confidence);
+  }
+  return [...joined].map(([languageId, confidence]) => ({ languageId, confidence }));
+}
+
+/**
+ * The model's answer, or null when no candidate is confident and clearly first.
+ * `hints` are the labels the caller expects: one of them needs less confidence.
+ */
+export function pickLanguageLabel(
+  candidates: readonly DetectionCandidate[],
+  hints: readonly string[] = [],
+): string | null {
+  const [first, second] = joinLookalikes(candidates, hints).sort(
+    (a, b) => b.confidence - a.confidence,
+  );
+  if (!first) return null;
+  const expected = hints.includes(first.languageId);
+  if (first.confidence < (expected ? MIN_HINTED_CONFIDENCE : MIN_CONFIDENCE)) return null;
+  const lead = first.confidence - (second?.confidence ?? 0);
+  if (lead < (expected ? MIN_HINTED_LEAD : MIN_LEAD)) return null;
   return first.languageId;
 }
 
@@ -90,7 +129,7 @@ function getWorker(): Worker | null {
   }
 }
 
-function request(content: string): Promise<DetectionOutcome> {
+function request(content: string, hints: readonly string[]): Promise<DetectionOutcome> {
   const target = getWorker();
   if (!target) return Promise.resolve(UNAVAILABLE);
   const id = nextId++;
@@ -105,7 +144,7 @@ function request(content: string): Promise<DetectionOutcome> {
         log.warn('language detection failed', { error: response.error });
         return resolve(UNSURE);
       }
-      const label = pickLanguageLabel(response.results);
+      const label = pickLanguageLabel(response.results, hints);
       resolve(label ? { kind: 'detected', label } : UNSURE);
     });
     try {
@@ -119,17 +158,21 @@ function request(content: string): Promise<DetectionOutcome> {
   });
 }
 
-/** Guess the language of `content`; the same text is asked of the model once. */
-export function detectLanguageLabel(content: string): Promise<DetectionOutcome> {
+/** Guess the language of `content`; the same text and hints are asked of the model once. */
+export function detectLanguageLabel(
+  content: string,
+  hints: readonly string[] = [],
+): Promise<DetectionOutcome> {
   const sample = content.length > MAX_SAMPLE_LENGTH ? content.slice(0, MAX_SAMPLE_LENGTH) : content;
   if (sample.trim().length < MIN_CONTENT_LENGTH) return Promise.resolve(UNSURE);
-  const cached = cache.get(sample);
+  const key = `${hints.join()}\n${sample}`;
+  const cached = cache.get(key);
   if (cached) return cached;
-  const outcome = request(sample);
+  const outcome = request(sample, hints);
   if (cache.size >= CACHE_LIMIT) {
     const oldest = cache.keys().next();
     if (!oldest.done) cache.delete(oldest.value);
   }
-  cache.set(sample, outcome);
+  cache.set(key, outcome);
   return outcome;
 }

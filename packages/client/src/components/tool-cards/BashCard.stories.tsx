@@ -79,6 +79,47 @@ Untracked files:
 };
 
 /** Command still running (no output yet) */
+/** Four commands in one call: each part of the output has its own language. */
+export const ChainedCommands: Story = {
+  args: {
+    parsed: {
+      command:
+        'cat memory/note.md; bun run dev:instance --print 2>&1 | tail -30; ls ~/.dev; sed -n 1,14p scripts/dev.ts; free -g',
+    },
+    output: `---
+name: grid-jank
+description: Stutter when a thread is selected
+metadata:
+  type: project
+---
+
+Six commits on \`master\`: landing after paint, rows in view first.
+
+**Why:** the user saw the column stutter when picking a thread.
+{
+  "name": "perf",
+  "ports": { "server": 5040, "client": 5209 }
+}
+android
+claude-cli
+clone-url
+/**
+ * Starts an isolated dev funny next to the main one.
+ */
+import { existsSync } from 'node:fs';
+
+const PORT_SCAN = 200;
+
+function dataDir(name: string): string {
+  if (!existsSync(name)) throw new Error('missing data directory');
+  return name;
+}
+               total        used        free      shared
+Mem:              30          15           5           0
+`,
+  },
+};
+
 export const WaitingForOutput: Story = {
   name: 'Waiting for Output',
   args: {

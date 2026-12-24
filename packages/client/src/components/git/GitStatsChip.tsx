@@ -24,7 +24,6 @@ export function GitStatsChip({
   testIdPrefix,
   prTestId,
   projectId,
-  diff = 'line',
 }: {
   gitStatus: GitStatusInfo;
   /** The thread id, the last part of every test id. */
@@ -34,12 +33,6 @@ export function GitStatsChip({
   prTestId: string;
   /** The thread's project: its PR chip opens funny's PR view. */
   projectId?: string;
-  /**
-   * How uncommitted work shows: `line`, the `DiffStats` line (files · +added
-   * -deleted); `icon`, the diff icon and the file count, with the line counts in
-   * the tooltip (the sidebar's narrow rows).
-   */
-  diff?: 'line' | 'icon';
 }) {
   const { t } = useTranslation();
   const { dirty, unpushed } = visibleGitStats(gitStatus);
@@ -62,32 +55,7 @@ export function GitStatsChip({
       ),
     });
   }
-  if (dirty && diff === 'icon') {
-    stats.push({
-      key: 'dirty',
-      node: (
-        <GitStatChip
-          testId={`${testIdPrefix}-dirty-${id}`}
-          className={dirtyCfg.className}
-          icon={dirtyCfg.icon}
-          count={gitStatus.dirtyFileCount}
-          tooltip={
-            <>
-              <div>{t(dirtyCfg.labelKey)}</div>
-              <div className="font-mono">
-                <span className="text-muted-foreground">
-                  {t('gitStats.dirtyFiles', { count: gitStatus.dirtyFileCount })}
-                  {' · '}
-                </span>
-                <span className="text-diff-added">+{gitStatus.linesAdded}</span>{' '}
-                <span className="text-diff-removed">-{gitStatus.linesDeleted}</span>
-              </div>
-            </>
-          }
-        />
-      ),
-    });
-  } else if (dirty) {
+  if (dirty) {
     // The diff line the prompt's powerline and the review pane show (`DiffStats`):
     // files · +added -deleted.
     stats.push({

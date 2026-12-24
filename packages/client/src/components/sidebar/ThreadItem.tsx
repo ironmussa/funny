@@ -84,9 +84,9 @@ export interface ThreadItemProps {
    */
   worktreeIcon?: boolean;
   /**
-   * Show only what tells the thread apart from the rows beside it, on one line
-   * when nothing does; the project, branch and changes go in the title's tooltip
-   * (the sidebar's list). `without-project` when every listed row shares it.
+   * Always two lines, the title over the branch and changes, a local thread's
+   * included (the sidebar's list). `without-project` when every listed row shares
+   * it: it is then only in the title's tooltip.
    */
   compact?: CompactRow;
   onRename?: (newTitle: string) => void;
@@ -709,6 +709,7 @@ export const ThreadItem = memo(function ThreadItem({
           showLastMessage={showLastMessage}
           search={search}
           worktreeIcon={worktreeIcon}
+          sharedBranch={details.sharedBranch}
         />
       </div>
       <ThreadItemTrailing

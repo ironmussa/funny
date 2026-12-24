@@ -353,6 +353,8 @@ interface ThreadItemMetaRowProps {
   search?: string;
   /** Show a worktree thread's branch (default); off where the worktree is named apart. */
   worktreeIcon?: boolean;
+  /** Name the branch of a thread in the project's own checkout too (compact rows). */
+  sharedBranch?: boolean;
 }
 
 /** Whether the row shows anything besides the snippet. */
@@ -377,7 +379,7 @@ function resolveMetaRow(
   const snippetText = highlight ? contentSnippet : thread.lastAssistantMessage;
   const snippetKind = resolveSnippetKind(thread, highlight, showLastMessage);
   const scratch = isScratch(thread);
-  const showPowerline = hasPowerlineContent(thread, subtitle);
+  const showPowerline = hasPowerlineContent(thread, subtitle, props.sharedBranch);
   return {
     snippetText,
     snippetKind,
@@ -408,7 +410,6 @@ function ThreadGitState({
       gitStatus={gitStatus}
       id={thread.id}
       testIdPrefix="thread-git"
-      diff="icon"
       prTestId={`thread-pr-badge-${thread.id}`}
       projectId={thread.projectId || undefined}
     />
@@ -445,6 +446,7 @@ export function ThreadItemMetaRow(props: ThreadItemMetaRowProps) {
               showDiffStats={false}
               showPRBadge={false}
               worktreeIcon={props.worktreeIcon}
+              sharedBranch={props.sharedBranch}
               query={search}
               data-testid={`thread-powerline-${thread.id}`}
             />

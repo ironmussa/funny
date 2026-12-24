@@ -53,18 +53,22 @@ function renderRow(thread: Partial<Thread>, props: Partial<ThreadItemProps> = {}
 const row = () => screen.getByTestId('thread-item-t1');
 
 describe('compact ThreadItem', () => {
-  test('a local thread is one line: no project, branch or shared checkout counts', () => {
+  test('a local thread has a second line too: its branch and the diff line', () => {
     renderRow({ mode: 'local', branch: 'main' }, { gitStatus: status() });
-    expect(row()).not.toHaveTextContent('main');
-    expect(screen.queryByTestId('thread-git-stats-t1')).not.toBeInTheDocument();
-    // The title alone: no second line.
-    expect(row().childElementCount).toBe(1);
+    expect(screen.getByTestId('thread-powerline-t1')).toHaveTextContent(/^main$/);
+    expect(screen.getByTestId('thread-git-dirty-t1')).toHaveTextContent('64·+10-2');
+    // The project checkout's unpushed commits are not repeated on each of its threads.
+    expect(screen.queryByTestId('thread-git-sync-t1')).not.toBeInTheDocument();
+  });
+
+  test('a clean local thread still has two lines', () => {
+    renderRow({ mode: 'local', branch: 'main' });
+    expect(row().childElementCount).toBe(2);
   });
 
   test('a local thread keeps its pull request', () => {
     renderRow({ mode: 'local', branch: 'feat' }, { gitStatus: status({ prNumber: 52 }) });
     expect(screen.getByTestId('thread-pr-badge-t1')).toHaveTextContent('52');
-    expect(screen.queryByTestId('thread-git-dirty-t1')).not.toBeInTheDocument();
     expect(screen.queryByTestId('thread-git-sync-t1')).not.toBeInTheDocument();
   });
 
@@ -76,7 +80,7 @@ describe('compact ThreadItem', () => {
     const powerline = screen.getByTestId('thread-powerline-t1');
     expect(powerline).toHaveTextContent('feat/x');
     expect(powerline).not.toHaveTextContent('funny');
-    expect(screen.getByTestId('thread-git-dirty-t1')).toHaveTextContent('64');
+    expect(screen.getByTestId('thread-git-dirty-t1')).toHaveTextContent('64·+10-2');
   });
 
   test('a sandbox thread’s branch carries the cloud icon when no project is named', () => {

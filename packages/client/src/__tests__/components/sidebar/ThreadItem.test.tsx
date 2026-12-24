@@ -365,7 +365,7 @@ describe('ThreadItem', () => {
     expect(input).toBeInTheDocument();
   });
 
-  test('shows uncommitted work as the diff icon and the file count', () => {
+  test('shows uncommitted work as the diff line', () => {
     const gitStatus: GitStatusInfo = {
       threadId: 't-1',
       branchKey: 'p-1:feat/x',
@@ -394,11 +394,10 @@ describe('ThreadItem', () => {
       />,
     );
 
-    // The narrow row shows the diff icon and the file count; the lines are in the tooltip.
     const dirty = screen.getByTestId('thread-git-dirty-t-1');
     expect(dirty).toHaveTextContent('21');
-    expect(dirty).not.toHaveTextContent('+1218');
-    expect(dirty).not.toHaveTextContent('-801');
+    expect(dirty).toHaveTextContent('+1218');
+    expect(dirty).toHaveTextContent('-801');
   });
 
   test('shows no git state icon for a clean tree', () => {

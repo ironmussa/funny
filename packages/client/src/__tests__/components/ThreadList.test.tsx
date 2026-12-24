@@ -299,8 +299,8 @@ describe('ThreadList', () => {
         p2: [local('b', 3, { projectId: 'p2' })],
       });
       renderWithProviders(<ThreadList {...noopHandlers} />);
-      expect(screen.queryByTestId('thread-powerline-a')).not.toBeInTheDocument();
-      expect(screen.queryByTestId('thread-powerline-b')).not.toBeInTheDocument();
+      expect(screen.getByTestId('thread-powerline-a')).toHaveTextContent(/^main$/);
+      expect(screen.getByTestId('thread-powerline-b')).toHaveTextContent(/^main$/);
       expect(screen.getByTestId('thread-powerline-wt')).toHaveTextContent(/^feat\/x$/);
     });
 
@@ -311,7 +311,7 @@ describe('ThreadList', () => {
       });
       renderWithProviders(<ThreadList {...noopHandlers} />);
       expect(screen.getByTestId('thread-powerline-a')).toHaveTextContent('My Project');
-      expect(screen.queryByTestId('thread-powerline-b')).not.toBeInTheDocument();
+      expect(screen.getByTestId('thread-powerline-b')).toHaveTextContent(/^main$/);
     });
 
     test('a collapsed project hides its threads, shows their count and is remembered', () => {

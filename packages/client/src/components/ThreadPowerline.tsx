@@ -52,8 +52,7 @@ export interface ThreadPowerlineProps {
   /**
    * Name the branch of a thread that works in the project's own checkout too.
    * By default only a thread with its own checkout (worktree, sandbox) names
-   * it, since it is the same on every local thread; the prompt's footer asks
-   * for it, as nothing else beside the conversation says it.
+   * it; the prompt's footer and the sidebar's rows ask for it.
    */
   sharedBranch?: boolean;
   'data-testid'?: string;

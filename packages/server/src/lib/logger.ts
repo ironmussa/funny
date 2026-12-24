@@ -18,6 +18,7 @@ import {
   getTelemetryIdentity,
   isTelemetryExportEnabled,
   isTestProcess,
+  telemetryChannel,
 } from '@funny/shared/lib/telemetry-identity';
 import { activeTrace } from '@funny/shared/lib/trace-context';
 import winston from 'winston';
@@ -25,7 +26,7 @@ import winston from 'winston';
 import { ensureDataDir } from './data-dir.js';
 
 const isDev = process.env.NODE_ENV !== 'production';
-const SERVICE_NAME = 'funny-server';
+const SERVICE_NAME = telemetryChannel('funny-server', process.env.FUNNY_INSTANCE);
 
 const endpoint = process.env.OTLP_ENDPOINT || 'http://localhost:4000';
 const otlpEnabled = isTelemetryExportEnabled();

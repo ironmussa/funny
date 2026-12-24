@@ -50,7 +50,13 @@ describe('the environment of an instance', () => {
     CLAUDECODE: '1',
     PORT: '9999',
   };
-  const env = planInstanceEnv({ inherited, base, ports, dataDir: '/home/me/.funny-dev/x' });
+  const env = planInstanceEnv({
+    name: 'x',
+    inherited: { ...inherited, FUNNY_INSTANCE: 'caller' },
+    base,
+    ports,
+    dataDir: '/home/me/.funny-dev/x',
+  });
 
   test('points every process at the instance, never the main funny', () => {
     expect(env).toMatchObject({
@@ -66,6 +72,11 @@ describe('the environment of an instance', () => {
       TEAM_SERVER_URL: 'http://127.0.0.1:5010',
       BETTER_AUTH_BASE_URL: 'http://localhost:5010',
     });
+  });
+
+  test('names the instance to every process, so it writes to its own Abbacchio channels', () => {
+    expect(env.FUNNY_INSTANCE).toBe('x');
+    expect(env.VITE_FUNNY_INSTANCE).toBe('x');
   });
 
   test('drops the main database and origins, keeps the rest of .env', () => {
@@ -160,9 +171,9 @@ describe('what the launcher prints', () => {
 
   test('says how to log in only for a new database', () => {
     const fresh = startupLines({ ...info, newDatabase: true, env: { ADMIN_PASSWORD: 'x' } });
-    expect(fresh).toHaveLength(3);
-    expect(fresh[2]).toContain('/d/admin-password.txt');
-    expect(fresh[2]).toContain('ADMIN_PASSWORD');
-    expect(startupLines({ ...info, newDatabase: false, env: {} })).toHaveLength(2);
+    expect(fresh).toHaveLength(4);
+    expect(fresh[3]).toContain('/d/admin-password.txt');
+    expect(fresh[3]).toContain('ADMIN_PASSWORD');
+    expect(startupLines({ ...info, newDatabase: false, env: {} })).toHaveLength(3);
   });
 });

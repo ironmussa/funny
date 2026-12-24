@@ -863,6 +863,17 @@ export function browserSetAppearance(
   });
 }
 
+/**
+ * Add the page as it looks now to a recording, unless the user holds it: what
+ * they do meanwhile is not recorded. Asked again after the capture, since they
+ * can take the page while it runs.
+ */
+async function recordCurrentView(s: BrowserSession, recorder: ViewportRecorder): Promise<void> {
+  if (userHoldsPage(s)) return;
+  const frame = await browserSessionManager.captureFrame(s);
+  if (frame && !userHoldsPage(s)) recorder.addFrame(frame.data, frame.timestamp);
+}
+
 export function browserRecordingStart(ctx: BrowserToolContext): ToolResult {
   return run('browser_recording_start', ctx, async () => {
     const s = requireSession(ctx);
@@ -878,8 +889,7 @@ export function browserRecordingStart(ctx: BrowserToolContext): ToolResult {
     await applyScreencast(s, true);
     s.recorder = await ViewportRecorder.start();
     // Static pages do not repaint: seed the recording with the current view.
-    const first = await browserSessionManager.captureFrame(s);
-    if (first) s.recorder.addFrame(first.data, first.timestamp);
+    await recordCurrentView(s, s.recorder);
     return [text('Recording the browser viewport. Call browser_recording_stop to save it.')];
   });
 }
@@ -889,8 +899,7 @@ export function browserRecordingStop(ctx: BrowserToolContext): ToolResult {
     const s = requireSession(ctx);
     const recorder: ViewportRecorder | null = s.recorder;
     if (!recorder) throw new ToolFailure('invalid-arguments', 'No recording is running.');
-    const last = await browserSessionManager.captureFrame(s);
-    if (last) recorder.addFrame(last.data, last.timestamp);
+    await recordCurrentView(s, recorder);
     s.recorder = null;
     // Back to the frames the panel chose.
     await applyScreencast(s);

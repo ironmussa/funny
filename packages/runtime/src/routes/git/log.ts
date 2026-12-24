@@ -468,8 +468,12 @@ export function refsToHide(
   return refs.flatMap(({ ref }) => (hidden.has(ref) ? [ref] : []));
 }
 
-/** How long a graph that hides merged branches waits for PR answers it has never had. */
-const COLD_PR_WAIT_MS = 3_000;
+/**
+ * How long a graph that hides merged branches waits for PR answers it has never
+ * had. Batched lookups answer in well under a second; the listing of a large
+ * repository takes 2-5 s, and waiting longer for it only delayed the graph.
+ */
+const COLD_PR_WAIT_MS = 1_500;
 
 /** Resolves when `promise` settles or after `ms`, whichever comes first. */
 function waitAtMost(promise: Promise<void>, ms: number): Promise<void> {

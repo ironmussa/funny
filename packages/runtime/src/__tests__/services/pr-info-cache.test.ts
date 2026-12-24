@@ -320,13 +320,26 @@ describe('schedulePRLookups', () => {
     expect(core.listRepoPRs).not.toHaveBeenCalled();
   });
 
+  test('a dozen branches go out as one batch, not as a listing of every PR', async () => {
+    setPRBatchWindowForTests(0);
+    core.lookupPRsForBranches.mockImplementation((_cwd: string, names: string[]) =>
+      okAsync(new Map(names.map((b) => [b, null]))),
+    );
+
+    await schedulePRLookups({ projectPath: '/repo', branches: branches(12) });
+
+    expect(core.lookupPRsForBranches).toHaveBeenCalledTimes(1);
+    expect(core.listRepoPRs).not.toHaveBeenCalled();
+    expect(getCachedPR('/repo', 'b11')).toBeNull();
+  });
+
   test('concurrent requests for one project share one listing', async () => {
     core.listRepoPRs.mockReturnValue(okAsync(listing()));
 
-    schedulePRLookups({ projectPath: '/repo', branches: branches(20) });
-    schedulePRLookups({ projectPath: '/repo', branches: branches(20) });
+    schedulePRLookups({ projectPath: '/repo', branches: branches(100) });
+    schedulePRLookups({ projectPath: '/repo', branches: branches(100) });
 
-    await waitFor(() => expect(getCachedPR('/repo', 'b19')).toBeNull());
+    await waitFor(() => expect(getCachedPR('/repo', 'b99')).toBeNull());
     expect(core.listRepoPRs).toHaveBeenCalledTimes(1);
   });
 
@@ -334,7 +347,7 @@ describe('schedulePRLookups', () => {
     core.listRepoPRs.mockReturnValue(okAsync(listing(false)));
     const onUpdate = vi.fn();
 
-    schedulePRLookups({ projectPath: '/repo', branches: branches(10), onUpdate });
+    schedulePRLookups({ projectPath: '/repo', branches: branches(100), onUpdate });
 
     await waitFor(() => expect(onUpdate).toHaveBeenCalledWith('b0', PR));
     expect(onUpdate).toHaveBeenCalledTimes(1);
@@ -344,10 +357,10 @@ describe('schedulePRLookups', () => {
   test('a failed listing is not cached and backs off instead of retrying at once', async () => {
     core.listRepoPRs.mockReturnValue(errAsync(processError('gh pr list failed', 1, 'rate limit')));
 
-    schedulePRLookups({ projectPath: '/repo', branches: branches(10) });
+    schedulePRLookups({ projectPath: '/repo', branches: branches(100) });
     await waitFor(() => expect(core.listRepoPRs).toHaveBeenCalledTimes(1));
     await Promise.resolve();
-    schedulePRLookups({ projectPath: '/repo', branches: branches(10) });
+    schedulePRLookups({ projectPath: '/repo', branches: branches(100) });
 
     expect(core.listRepoPRs).toHaveBeenCalledTimes(1);
     expect(core.lookupPRForBranch).not.toHaveBeenCalled();
@@ -361,7 +374,7 @@ describe('schedulePRLookups', () => {
     );
     const onUpdate = vi.fn();
 
-    schedulePRLookups({ projectPath: '/repo', branches: branches(10), onUpdate });
+    schedulePRLookups({ projectPath: '/repo', branches: branches(100), onUpdate });
     invalidatePRInfo('b0'); // e.g. funny just created a PR for b0
     resolve(listing());
     await Promise.resolve();

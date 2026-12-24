@@ -46,8 +46,10 @@ const PR_FAILURE_BACKOFF_MS = 30_000;
 // PRs are read in one listing instead of one `gh pr list --head` per branch. A
 // commit graph of a repository with ~1000 branches started 1043 lookups in one
 // second; the last one waited 205 s in the process pool, holding up every other
-// gh and git call of the runner.
-const BULK_LOOKUP_MIN_BRANCHES = 8;
+// gh and git call of the runner. Up to here the branches go out as GraphQL
+// batches of PR_BATCH_MAX_BRANCHES, together: about 0.4 s, where reading the
+// PRs of a large repository takes 2-5 s.
+const BULK_LOOKUP_MIN_BRANCHES = 61;
 
 const prInfoCache = new Map<string, { data: BranchPRInfo | null; ts: number }>();
 const prFetchInflight = new Map<string, Promise<BranchPRInfo | null>>();

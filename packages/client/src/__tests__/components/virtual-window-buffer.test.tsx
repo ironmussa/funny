@@ -2,7 +2,7 @@ import { afterEach, beforeEach, expect, test } from 'bun:test';
 
 import { stubGlobal, unstubAllGlobals } from '@funny/test-kit';
 import { act, fireEvent, render } from '@testing-library/react';
-import { useLayoutEffect, useRef } from 'react';
+import { useCallback, useLayoutEffect, useRef, type RefObject } from 'react';
 
 import {
   FIRST_BUFFER_ROWS,
@@ -96,4 +96,62 @@ test('the first paint mounts the rows in view, and the buffer follows in steps',
   }
   expect(starts.at(-1)).toBe(100 - SCROLL_BUFFER_ROWS);
   expect(commits.at(-1)!.at(-1)! - first.at(-1)!).toBe(SCROLL_BUFFER_ROWS - FIRST_BUFFER_ROWS);
+});
+
+/** The list under its scroll viewport, as in the app: the viewport's ref is set after the list's effects. */
+function PlacedList({ commits }: { commits: number[][] }) {
+  const scrollRef = useRef<HTMLDivElement | null>(null);
+  // As the message stream places a thread: before the first paint. Its scroll
+  // event comes a frame later.
+  useLayoutEffect(() => {
+    scrollRef.current!.scrollTop = OPENED_AT;
+  }, []);
+  const attach = useCallback((element: HTMLDivElement | null) => {
+    scrollRef.current = element;
+    if (!element) return;
+    Object.defineProperty(element, 'offsetHeight', { value: VIEWPORT_HEIGHT });
+    Object.defineProperty(element, 'offsetWidth', { value: 600 });
+    element.scrollTo = ((options: ScrollToOptions) => {
+      element.scrollTop = options.top ?? 0;
+    }) as typeof element.scrollTo;
+  }, []);
+  return (
+    <div data-testid="viewport" ref={attach}>
+      <PlacedRows scrollRef={scrollRef} commits={commits} />
+    </div>
+  );
+}
+
+function PlacedRows({
+  scrollRef,
+  commits,
+}: {
+  scrollRef: RefObject<HTMLDivElement | null>;
+  commits: number[][];
+}) {
+  const containerRef = useRef<HTMLDivElement>(null);
+  const { indexes } = useVirtualWindow({
+    rowKeys: ROW_KEYS,
+    indexByKey: INDEX_BY_KEY,
+    estimateRowHeight: () => ROW_HEIGHT,
+    sectionStartOf: (index) => index,
+    scrollRef,
+    containerRef,
+  });
+  useLayoutEffect(() => {
+    commits.push(indexes);
+  });
+  return <div ref={containerRef} />;
+}
+
+test('attaching to the viewport keeps the scroll where the thread was placed', () => {
+  const commits: number[][] = [];
+  const view = render(<PlacedList commits={commits} />);
+  // In the app the first measure of the rows renders the list again.
+  view.rerender(<PlacedList commits={commits} />);
+
+  expect(view.getByTestId('viewport').scrollTop).toBe(OPENED_AT);
+  expect(commits.at(-1)).toContain(100);
+  // No commit mounted the thread's first rows on the way.
+  expect(commits.some((indexes) => indexes.includes(0))).toBe(false);
 });

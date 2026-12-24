@@ -291,6 +291,14 @@ export function useVirtualWindow({
     sectionStartOf,
   });
 
+  // The virtualizer attaches to the viewport one commit after the list mounts
+  // (a parent's ref is set after its children's effects), and moves the scroll
+  // to the offset it holds: the 0 this render read. The thread was placed at
+  // its end in between, so it was painted from its top for a frame, and its
+  // last rows were mounted, thrown away and mounted again. Forgetting the
+  // offset until then makes it read `initialOffset`, the viewport's own.
+  if (!virtualizer.scrollElement) virtualizer.scrollOffset = null;
+
   return {
     indexes,
     spanHeight: (from, to) => {

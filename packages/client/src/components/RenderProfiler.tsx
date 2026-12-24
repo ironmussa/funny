@@ -1,10 +1,20 @@
-import { Profiler, type ProfilerOnRenderCallback, type ReactNode } from 'react';
+import {
+  Profiler,
+  type ProfilerOnRenderCallback,
+  type ReactNode,
+  useContext,
+  useMemo,
+} from 'react';
 
+import { DockPanelVisibleContext } from '@/components/dockview/panel-visibility';
 import { reportReactCommit } from '@/lib/react-commit-telemetry';
 
-const onRender: ProfilerOnRenderCallback = (surface, phase, actualDuration, baseDuration) => {
-  reportReactCommit({ surface, phase, actualDuration, baseDuration });
-};
+/** The profiler callback of a surface whose dock panel is shown, hidden, or absent (`undefined`). */
+const onRenderWhile =
+  (visible: boolean | undefined): ProfilerOnRenderCallback =>
+  (surface, phase, actualDuration, baseDuration) => {
+    reportReactCommit({ surface, phase, actualDuration, baseDuration, visible });
+  };
 
 /**
  * Measures the commits of one UI surface and publishes the long ones as
@@ -13,6 +23,8 @@ const onRender: ProfilerOnRenderCallback = (surface, phase, actualDuration, base
  * surface nested in it.
  */
 export function RenderProfiler({ surface, children }: { surface: string; children: ReactNode }) {
+  const visible = useContext(DockPanelVisibleContext);
+  const onRender = useMemo(() => onRenderWhile(visible), [visible]);
   return (
     <Profiler id={surface} onRender={onRender}>
       {children}

@@ -38,6 +38,7 @@ import {
 } from '@/components/review-pane/TabToolbar';
 import { Button } from '@/components/ui/button';
 import { EmptyState } from '@/components/ui/empty-state';
+import { useRenderCause } from '@/hooks/use-render-cause';
 import { useStartThreadOnBranch } from '@/hooks/use-start-thread-on-branch';
 import { useWorkingTreeStatus } from '@/hooks/use-working-tree-status';
 import type { BranchUncommittedStatsDTO } from '@/lib/api/git';
@@ -138,6 +139,32 @@ function useGraphWipState({
     headIndex,
     lastWipRowIndex: wipStatus ? Math.max(headIndex, 0) : -1,
   };
+}
+
+/** Starts a thread on a branch of the project; null while no project is known. */
+function useCreateThreadFromBranch(projectId: string | null | undefined) {
+  const startThreadOnBranch = useStartThreadOnBranch();
+  return useMemo(
+    () => (projectId ? (branch: string) => startThreadOnBranch(projectId, branch) : null),
+    [projectId, startThreadOnBranch],
+  );
+}
+
+/** Under a filtered graph: reads older commits, which may hold more matches. */
+function FilterLoadMore({ loading, onLoadMore }: { loading: boolean; onLoadMore: () => void }) {
+  const { t } = useTranslation();
+  return (
+    <Button
+      variant="ghost"
+      size="sm"
+      onClick={onLoadMore}
+      disabled={loading}
+      className="shrink-0"
+      data-testid="graph-filter-load-more"
+    >
+      {t('history.loadMore', 'Load more commits')}
+    </Button>
+  );
 }
 
 function GraphDialogs({
@@ -243,12 +270,7 @@ export const CommitGraphTab = memo(function CommitGraphTab({ visible }: CommitGr
   // The project whose remote resolves commit links and GitHub avatars.
   const remoteProjectId = projectModeId ?? (effectiveThreadId ? gitThread?.projectId : null);
   const githubBrowseBaseUrl = useGithubBrowseBaseUrl(remoteProjectId);
-  const startThreadOnBranch = useStartThreadOnBranch();
-  const createThreadFromBranch = useMemo(
-    () =>
-      remoteProjectId ? (branch: string) => startThreadOnBranch(remoteProjectId, branch) : null,
-    [remoteProjectId, startThreadOnBranch],
-  );
+  const createThreadFromBranch = useCreateThreadFromBranch(remoteProjectId);
   const githubAvatarBySha = useGraphCommitAvatars(remoteProjectId, entries, unpushed);
 
   const view = useGraphView({
@@ -353,6 +375,23 @@ export const CommitGraphTab = memo(function CommitGraphTab({ visible }: CommitGr
     threadBranch,
   };
 
+  // What a `ui.react_commit` of `tool-history` says caused it: a row prop that
+  // changes identity re-renders every row, so each one is named.
+  useRenderCause('tool-history', {
+    ...rowProps,
+    visible,
+    displayEntries,
+    logLoading,
+    unpushed,
+    unpulled,
+    rebaseEvents,
+    wipRawStatus,
+    branchUncommittedStats,
+    avatarByEmail,
+    githubAvatarBySha,
+    virtualItems,
+  });
+
   if (!graphContext.showsGraph) {
     return (
       <EmptyState fill={false} title={t('review.noProject', 'Select a project to view history')} />
@@ -436,16 +475,7 @@ export const CommitGraphTab = memo(function CommitGraphTab({ visible }: CommitGr
       </div>
 
       {isFiltering && hasMore && !logErrorMessage && (
-        <Button
-          variant="ghost"
-          size="sm"
-          onClick={loadMore}
-          disabled={logLoading}
-          className="shrink-0"
-          data-testid="graph-filter-load-more"
-        >
-          {t('history.loadMore', 'Load more commits')}
-        </Button>
+        <FilterLoadMore loading={logLoading} onLoadMore={loadMore} />
       )}
 
       {graphMaxScrollLeft > 0 && (

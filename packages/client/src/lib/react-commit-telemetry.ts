@@ -1,4 +1,5 @@
 import { createWindowLimiter } from '@/lib/long-frame-telemetry';
+import { takeRenderCause } from '@/lib/render-cause';
 import { metric } from '@/lib/telemetry';
 
 /**
@@ -23,6 +24,10 @@ export interface ReactCommit {
   actualDuration: number;
   /** Time a render of the whole subtree would take without any memoization. */
   baseDuration: number;
+  /** Whether the dock panel around the surface is the one shown; absent outside one. */
+  visible?: boolean;
+  /** Which inputs of the surface changed (`lib/render-cause.ts`), for the ones that note it. */
+  cause?: string;
 }
 
 export interface ReactCommitSummary {
@@ -43,6 +48,8 @@ export function summarizeReactCommit(
       phase: commit.phase,
       view: pathname.split('/')[1] || 'threads',
       base_ms: String(Math.round(commit.baseDuration)),
+      ...(commit.visible !== undefined && { visible: String(commit.visible) }),
+      ...(commit.cause && { cause: commit.cause }),
     },
   };
 }
@@ -51,7 +58,9 @@ const allow = createWindowLimiter(MAX_COMMITS_PER_WINDOW, WINDOW_MS, () => perfo
 
 /** `onRender` of a `RenderProfiler`: publishes the commit when it was long. */
 export function reportReactCommit(commit: ReactCommit): void {
-  const summary = summarizeReactCommit(commit, location.pathname);
+  // Taken for a short commit too: its cause must not be read as the next one's.
+  const cause = takeRenderCause(commit.surface);
+  const summary = summarizeReactCommit({ ...commit, cause }, location.pathname);
   if (!summary || !allow()) return;
   metric('ui.react_commit', summary.durationMs, {
     unit: 'ms',

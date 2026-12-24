@@ -7,7 +7,8 @@
  *
  * Watches each checkout's git state (HEAD, refs, packed refs, index) for
  * external changes, with gitoxide's repository monitor (one per checkout: the
- * project and every watched worktree), else with fs.watch on `.git/`.
+ * project and every watched worktree). There is no other way to watch: without
+ * the native monitor a project is not followed, which is logged once.
  * Per-project lifecycle: starts with the project's first registered thread or
  * the first read of its commit graph (`watchHistory`), and ends when it has
  * neither; a graph once read keeps it until the runner stops, so the graph
@@ -19,18 +20,15 @@
  * on the ThreadEventBus only for the threads whose git state moved, compared
  * with a gitoxide ref fingerprint (HEAD, upstream, base branch, index). A
  * commit in one worktree therefore no longer recomputes the status of every
- * thread in the project. Without native git, every registered thread is
- * notified as before.
+ * thread in the project.
  */
 
-import { watch, type FSWatcher } from 'fs';
 import { existsSync } from 'fs';
 import { join } from 'path';
 
 import {
   baseBranchRefs,
   getGraphRefsFingerprint,
-  getNativeGit,
   getRefFingerprint,
   watchRepository,
   type RepositoryChange,
@@ -63,8 +61,6 @@ interface ProjectWatcher {
   graphRefs?: string;
   /** Native monitors keyed by checkout path (the project and each worktree). */
   monitors: Map<string, RepositoryWatch>;
-  /** fs.watch fallback on the project's `.git/`, when the native monitor is unavailable. */
-  watchers: FSWatcher[];
   /** Debounce timer for batching rapid changes */
   debounceTimer: ReturnType<typeof setTimeout> | null;
   /** Project path (for resolving .git/) */
@@ -79,6 +75,9 @@ const projectWatchers = new Map<string, ProjectWatcher>();
 
 /** Checkouts whose monitor reported a failure, to log it once until it recovers. */
 const degradedCheckouts = new Set<string>();
+
+/** Projects reported as not followed, to log it once until one can be. */
+const unwatchedProjects = new Set<string>();
 
 /**
  * Start watching a project's git state for external changes.
@@ -95,7 +94,7 @@ export function startWatching(
   const pw = existing ?? openWatcher(projectId, projectPath);
   if (!pw) return;
   pw.threads.set(threadId, { userId, worktreePath });
-  if (pw.monitors.size > 0 && worktreePath) watchCheckout(projectId, pw, worktreePath);
+  if (worktreePath) watchCheckout(projectId, pw, worktreePath);
   if (existing) {
     log.debug(
       `Git watcher: added thread ${threadId} to project ${projectId} (${pw.threads.size} threads)`,
@@ -124,13 +123,15 @@ export async function watchHistory(
   if (refs.isOk()) pw.graphRefs ??= refs.value;
 }
 
-/** Create a project's watchers; undefined when it has no `.git`. */
+/**
+ * Create a project's watcher; undefined when it has no `.git` or no native
+ * monitor can follow it. Nothing is kept then, so the next caller tries again.
+ */
 function openWatcher(projectId: string, projectPath: string): ProjectWatcher | undefined {
   const pw: ProjectWatcher = {
     threads: new Map(),
     historyReaders: new Set(),
     monitors: new Map(),
-    watchers: [],
     debounceTimer: null,
     projectPath,
     refreshing: false,
@@ -145,18 +146,20 @@ function openWatcher(projectId: string, projectPath: string): ProjectWatcher | u
     return undefined;
   }
 
-  projectWatchers.set(projectId, pw);
-  if (watchCheckout(projectId, pw, projectPath)) {
-    log.info(`Git watcher: started for project ${projectId} (gitoxide monitor)`, {
-      namespace: 'git-watcher',
-    });
-    return pw;
+  if (!watchCheckout(projectId, pw, projectPath)) {
+    if (!unwatchedProjects.has(projectId)) {
+      unwatchedProjects.add(projectId);
+      log.warn('Git watcher: no native monitor, outside git changes are not followed', {
+        namespace: 'git-watcher',
+        projectId,
+      });
+    }
+    return undefined;
   }
 
-  watchGitDirWithFs(projectId, pw, gitDir);
-  log.info(`Git watcher: started for project ${projectId} (${pw.watchers.length} targets)`, {
-    namespace: 'git-watcher',
-  });
+  unwatchedProjects.delete(projectId);
+  projectWatchers.set(projectId, pw);
+  log.info(`Git watcher: started for project ${projectId}`, { namespace: 'git-watcher' });
   return pw;
 }
 
@@ -195,50 +198,9 @@ function onCheckoutChange(projectId: string, checkout: string, change: Repositor
   }
 }
 
-/** The files directly under `.git/` whose change moves a thread's git status. */
-const GIT_DIR_FILES = new Set(['index', 'HEAD', 'FETCH_HEAD', 'packed-refs']);
-
-/**
- * Fallback without the native monitor. Directories are watched, never the
- * files themselves: git replaces `index` and `HEAD` by renaming a lock file
- * over them, and on Linux a watch on the file stops at the first replacement.
- */
-function watchGitDirWithFs(projectId: string, pw: ProjectWatcher, gitDir: string): void {
-  const onChange = () => onGitChange(projectId);
-  const targets = [
-    {
-      path: gitDir,
-      recursive: false,
-      relevant: (file: string) => GIT_DIR_FILES.has(file),
-    },
-    { path: join(gitDir, 'refs'), recursive: true, relevant: () => true },
-    // Each linked worktree's own HEAD and index: worktrees/<name>/{HEAD,index}.
-    {
-      path: join(gitDir, 'worktrees'),
-      recursive: true,
-      relevant: (file: string) => /(^|[\\/])(HEAD|index)$/.test(file),
-    },
-  ];
-
-  for (const target of targets) {
-    if (!existsSync(target.path)) continue;
-    try {
-      const w = watch(target.path, { recursive: target.recursive }, (_event, file) => {
-        if (file === null || target.relevant(String(file))) onChange();
-      });
-      pw.watchers.push(w);
-    } catch (err) {
-      log.warn(`Git watcher: failed to watch ${target.path} for project ${projectId}`, {
-        namespace: 'git-watcher',
-        error: err,
-      });
-    }
-  }
-}
-
 /**
  * Stop watching for a specific thread. If it's the last thread and nobody
- * read the project's commit graph, closes all watchers for the project.
+ * read the project's commit graph, closes the project's monitors.
  */
 export function stopWatching(projectId: string, threadId: string): void {
   const pw = projectWatchers.get(projectId);
@@ -265,7 +227,7 @@ export function stopWatching(projectId: string, threadId: string): void {
   }
 }
 
-/** Debounced handler for monitor and fs.watch events */
+/** Debounced handler for monitor events */
 function onGitChange(projectId: string): void {
   const pw = projectWatchers.get(projectId);
   if (!pw) return;
@@ -359,11 +321,9 @@ async function refreshThreads(projectId: string, pw: ProjectWatcher): Promise<vo
       pw.refreshPending = false;
       await notifyHistoryReaders(projectId, pw);
       const entries = Array.from(pw.threads.entries());
-      const changed = getNativeGit()
-        ? await selectChangedThreads(entries, (id, meta) =>
-            threadFingerprint(id, meta, pw.projectPath),
-          )
-        : entries;
+      const changed = await selectChangedThreads(entries, (id, meta) =>
+        threadFingerprint(id, meta, pw.projectPath),
+      );
       if (projectWatchers.get(projectId) !== pw) return;
       emitForThreads(projectId, pw, changed, entries.length);
     } while (pw.refreshPending);
@@ -441,14 +401,6 @@ function closeWatcher(projectId: string, pw: ProjectWatcher): void {
     clearTimeout(pw.debounceTimer);
     pw.debounceTimer = null;
   }
-  for (const w of pw.watchers) {
-    try {
-      w.close();
-    } catch {
-      // Ignore errors when closing watchers
-    }
-  }
-  pw.watchers = [];
   for (const [checkout, monitor] of pw.monitors) {
     monitor.close();
     degradedCheckouts.delete(checkout);

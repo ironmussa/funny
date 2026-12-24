@@ -61,7 +61,8 @@ signatures, and packed Windows executables trip antivirus heuristics).
   one on `PATH`.
 - **Codex, Playwright, agent-desktop**: not bundled; those providers and tools report
   themselves unavailable.
-- **Native git (gitoxide)**: falls back to the git CLI.
+- **Native git (gitoxide)**: falls back to the git CLI. Git changes made outside funny (a commit
+  in a terminal) are not followed: the git watcher needs the native monitor.
 - **Background checks** (`funny_run_checks` as a job): need `run-cli.js` on disk, so they are
   not available yet.
 - **DeepAgent**: its server runs under Bun from node_modules, so the provider is not offered.

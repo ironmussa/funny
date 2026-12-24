@@ -78,7 +78,8 @@ railway up --service funny-server --detach
   compiles `@funny/native-git` (gitoxide) before bundling the runtime, installing
   Rust with rustup when `cargo` is missing (about a minute cold). A failed native
   build fails the deploy; set `FUNNY_NATIVE_GIT_OPTIONAL=1` on the service to
-  ship with the git CLI fallback instead. After deploying, the runner logs
+  ship with the git CLI fallback instead (the git watcher then follows nothing,
+  so git changes made outside funny show late). After deploying, the runner logs
   `Native git (gitoxide) loaded`, or a `native-git` warning with the load error.
 - The same build then compiles weave's merge driver (`weave-driver`, tag
   `FUNNY_WEAVE_VERSION`, default `v0.7.1`) into `packages/runtime/dist/tools/bin`,

@@ -7,6 +7,7 @@ import { mkdirSync, rmSync, writeFileSync } from 'fs';
 import { tmpdir } from 'os';
 import { resolve } from 'path';
 
+import { getNativeGit } from '@funny/core/git';
 import type { WSEvent } from '@funny/shared';
 
 import { startWatching, stopWatching, watchHistory } from '../../services/git-watcher-service.js';
@@ -39,7 +40,7 @@ async function sentDuring(action: () => void) {
   }
 }
 
-describe('git watcher for the commit graph', () => {
+describe.skipIf(!getNativeGit()?.monitorRepository)('git watcher for the commit graph', () => {
   beforeAll(async () => {
     mkdirSync(MAIN, { recursive: true });
     git(MAIN, 'init', '-b', 'master');

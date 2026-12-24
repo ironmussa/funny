@@ -10,7 +10,7 @@ import { errorMessage } from '@funny/shared/errors';
 
 import { log } from '../lib/logger.js';
 import { metric } from '../lib/telemetry.js';
-import { trimNativeHeap } from './native-memory.js';
+import { keepLargeBlocksOutOfArenas, trimNativeHeap } from './native-memory.js';
 import { shutdownManager } from './shutdown-manager.js';
 
 /**
@@ -125,9 +125,10 @@ async function sample(): Promise<void> {
 
 let timer: ReturnType<typeof setInterval> | null = null;
 
-/** Starts the minute sampler (once per process). */
+/** Bounds the native heap and starts the minute sampler (once per process). */
 export function startMemoryMonitor(): void {
   if (timer) return;
+  keepLargeBlocksOutOfArenas();
   const run = () =>
     sample().catch((error) => {
       log.warn('Memory sample failed', { namespace: 'memory', error: errorMessage(error) });

@@ -169,7 +169,7 @@ describe('McpToolCard', () => {
     expect(screen.getByText('REPL · tools.mcp.runJavaScript')).toBeInTheDocument();
     expect(screen.getByText('Resolve the Cloudflare panel')).toBeInTheDocument();
     expect(screen.getByText('1ms')).toBeInTheDocument();
-    expect(screen.getByText('→ Browser Interaction Troubleshooting')).toBeInTheDocument();
+    expect(screen.getByText('Browser Interaction Troubleshooting')).toBeInTheDocument();
     await flushAsyncUpdates();
   });
 

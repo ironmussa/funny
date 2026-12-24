@@ -21,6 +21,9 @@ export function parseMcpToolName(name: string): McpToolName | null {
   return { server: rest.slice(0, split), tool: rest.slice(split + 2) };
 }
 
+/** The most of a result's first line a collapsed card keeps; the row cuts it to its width. */
+export const MAX_PREVIEW_CHARS = 1000;
+
 /** Display names of MCP servers seen in threads; others are humanized from their id. */
 const SERVER_NAMES = new Map<string, string>(
   Object.entries({
@@ -417,7 +420,7 @@ export function parseMcpResult(output: string | undefined): McpResult | null {
 }
 
 /** First non-empty line of the result's text, for the collapsed preview. */
-export function mcpResultPreview(result: McpResult, max = 120): string | null {
+export function mcpResultPreview(result: McpResult, max = MAX_PREVIEW_CHARS): string | null {
   for (const part of result.parts) {
     if (part.kind === 'text') {
       const line = firstLine(part.text, max);

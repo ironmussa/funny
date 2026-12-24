@@ -7,6 +7,7 @@ import { useTranslation } from 'react-i18next';
 import { MediaPreview } from '@/components/MediaPreview';
 import { Button } from '@/components/ui/button';
 import { CopyButton } from '@/components/ui/copy-button';
+import { TruncatedText } from '@/components/ui/truncated-text';
 import { toRawFileSrc } from '@/lib/raw-file-src';
 import { cn } from '@/lib/utils';
 import { useBrowserPanelStore } from '@/stores/browser-panel-store';
@@ -29,6 +30,7 @@ import {
 } from './mcp-tool';
 import { FormattedMcpResult } from './McpResultParts';
 import { ToolContentArea } from './MobileContentPreview';
+import { firstOutputLine, OutputPreviewLine } from './output-preview';
 import { SpawnedThreadLink } from './SpawnedThreadLink';
 import { ToolValue } from './ToolValue';
 import { TruncatedOutputNotice } from './truncated-output';
@@ -39,16 +41,6 @@ interface Props {
   output?: string;
   hideLabel?: boolean;
   displayTime: string | null;
-}
-
-/** First non-empty line of a non-MCP output, truncated for the collapsed row. */
-function plainOutputPreview(output: string): string | null {
-  const line = output
-    .split('\n')
-    .find((l) => l.trim())
-    ?.trim();
-  if (!line) return null;
-  return line.length > 120 ? line.slice(0, 120) + '…' : line;
 }
 
 /** Text a result carries (text parts and resource URIs), for copy and recordings. */
@@ -79,7 +71,7 @@ function useMcpCardData(
   );
   const preview = useMemo(() => {
     if (expanded || !output) return null;
-    return result ? mcpResultPreview(result) : plainOutputPreview(output);
+    return result ? mcpResultPreview(result) : firstOutputLine(output);
   }, [expanded, output, result]);
   const resultText = useMemo(() => resultTextOf(result, output), [result, output]);
   const isError = result?.isError ?? false;
@@ -252,21 +244,6 @@ function McpToolCardMeta({
   );
 }
 
-function McpToolCardPreview({ preview, isError }: { preview: string; isError: boolean }) {
-  return (
-    <div className="pointer-events-none relative z-10 -mt-0.5 px-3 pb-1.5">
-      <p
-        className={cn(
-          'truncate font-mono text-xs leading-tight',
-          isError ? 'text-destructive/80' : 'text-muted-foreground/70',
-        )}
-      >
-        → {preview}
-      </p>
-    </div>
-  );
-}
-
 function McpToolCardHeader({
   label,
   summaryText,
@@ -305,9 +282,7 @@ function McpToolCardHeader({
         {!hideLabel && (
           <span className="text-foreground shrink-0 font-mono font-medium">{label}</span>
         )}
-        {summaryText && (
-          <span className="text-muted-foreground min-w-0 truncate">{summaryText}</span>
-        )}
+        {summaryText && <TruncatedText text={summaryText} mono={false} onClick={onToggle} />}
         {action}
         <McpToolCardMeta
           isError={isError}
@@ -316,7 +291,13 @@ function McpToolCardHeader({
           expanded={expanded}
         />
       </div>
-      {preview && <McpToolCardPreview preview={preview} isError={isError} />}
+      {preview && (
+        <OutputPreviewLine
+          text={preview}
+          onClick={onToggle}
+          className={isError ? 'text-destructive/80' : 'text-muted-foreground/70'}
+        />
+      )}
     </div>
   );
 }

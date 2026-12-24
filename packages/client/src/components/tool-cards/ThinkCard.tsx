@@ -3,6 +3,7 @@ import { ChevronRight } from 'lucide-react';
 import { Suspense, lazy, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 
+import { TruncatedText } from '@/components/ui/truncated-text';
 import { remarkPlugins, markdownProseClassName } from '@/lib/markdown-components';
 import { cn } from '@/lib/utils';
 
@@ -68,12 +69,12 @@ export function ThinkCard({
           </span>
         )}
         {!expanded && preview && (
-          <span
+          <TruncatedText
+            text={preview}
+            mono={false}
             data-testid="think-card-preview"
-            className="text-muted-foreground min-w-0 flex-1 truncate text-xs"
-          >
-            {preview}
-          </span>
+            className="flex-1"
+          />
         )}
         <span className="ml-auto flex shrink-0 items-center gap-2">
           {displayTime && (

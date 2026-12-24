@@ -7,6 +7,7 @@ import { MessageContent } from '@/components/thread/MessageContent';
 import { TodoList } from '@/components/tool-cards/TodoList';
 import { getEditorLabel, openFileInEditor, toEditorUri } from '@/components/tool-cards/utils';
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip';
+import { TruncatedText } from '@/components/ui/truncated-text';
 import { stripAnsi } from '@/lib/ansi-to-html';
 import { cn } from '@/lib/utils';
 import { useSettingsStore, type Editor } from '@/stores/settings-store';
@@ -15,6 +16,7 @@ import { codeFieldLanguage } from './code-input';
 import { parseMcpResult } from './mcp-tool';
 import { FormattedMcpResult } from './McpResultParts';
 import { ToolContentArea } from './MobileContentPreview';
+import { firstOutputLine, OutputPreviewLine } from './output-preview';
 import { ToolValue } from './ToolValue';
 import { TruncatedOutputNotice } from './truncated-output';
 
@@ -60,6 +62,7 @@ export function GenericToolCard({
 }: Props) {
   const { t } = useTranslation();
   const [expanded, setExpanded] = useState(!!onRespond || isTodo);
+  const toggle = () => setExpanded(!expanded);
   const defaultEditor = useSettingsStore((s) => s.defaultEditor);
 
   // ACP agents (Antigravity, Gemini, …) send images and resources as an MCP
@@ -71,13 +74,7 @@ export function GenericToolCard({
 
   const outputPreview = useMemo(() => {
     if (!output || expanded) return null;
-    const clean = stripAnsi(output);
-    const firstLine = clean
-      .split('\n')
-      .find((l) => l.trim())
-      ?.trim();
-    if (!firstLine) return null;
-    return firstLine.length > 120 ? firstLine.slice(0, 120) + '…' : firstLine;
+    return firstOutputLine(stripAnsi(output));
   }, [output, expanded]);
 
   return (
@@ -91,7 +88,7 @@ export function GenericToolCard({
           aria-expanded={expanded}
           aria-label={`${expanded ? 'Collapse' : 'Expand'} ${label}`}
           className="absolute inset-0 z-0 w-full cursor-pointer rounded-md"
-          onClick={() => setExpanded(!expanded)}
+          onClick={toggle}
         />
         <div className="pointer-events-none relative z-10 flex w-full items-center gap-2 overflow-hidden px-3 py-1.5 text-left text-xs">
           {!hideLabel && (
@@ -107,26 +104,16 @@ export function GenericToolCard({
             </span>
           )}
           {summary && !filePath && name === 'WebFetch' && (
-            <Tooltip>
-              <TooltipTrigger asChild>
-                <a
-                  href={summary}
-                  target="_blank"
-                  rel="noopener noreferrer"
-                  onClick={(e) => e.stopPropagation()}
-                  className="text-muted-foreground hover:text-primary pointer-events-auto min-w-0 truncate font-mono text-xs hover:underline"
-                  data-testid="tool-webfetch-url"
-                >
-                  {summary}
-                </a>
-              </TooltipTrigger>
-              <TooltipContent>{summary}</TooltipContent>
-            </Tooltip>
+            <TruncatedText
+              text={summary}
+              tone="link"
+              render={<a href={summary} target="_blank" rel="noopener noreferrer" />}
+              onClick={(e) => e.stopPropagation()}
+              data-testid="tool-webfetch-url"
+            />
           )}
           {summary && !filePath && name !== 'WebFetch' && (
-            <span className="text-muted-foreground min-w-0 truncate font-mono text-xs">
-              {summary}
-            </span>
+            <TruncatedText text={summary} onClick={toggle} />
           )}
           <span className="ml-auto flex shrink-0 items-center gap-2">
             {displayTime && (
@@ -140,11 +127,11 @@ export function GenericToolCard({
           </span>
         </div>
         {!expanded && outputPreview && (
-          <div className="pointer-events-none relative z-10 -mt-0.5 px-3 pb-1.5">
-            <p className="text-muted-foreground/70 truncate font-mono text-xs leading-tight">
-              → {outputPreview}
-            </p>
-          </div>
+          <OutputPreviewLine
+            text={outputPreview}
+            onClick={toggle}
+            className="text-muted-foreground/70"
+          />
         )}
       </div>
       {expanded && (

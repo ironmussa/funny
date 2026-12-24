@@ -6,6 +6,7 @@ import { useTranslation } from 'react-i18next';
 import { usePendingToolCalls } from '@/components/thread/pending-tool-calls-context';
 import { Spinner } from '@/components/ui/spinner';
 import { WithTooltip } from '@/components/ui/tooltip';
+import { TruncatedText } from '@/components/ui/truncated-text';
 import { cn } from '@/lib/utils';
 
 import { useToolCallTime, useToolGroupTotalTime } from './tool-cards/use-tool-call-time';
@@ -158,14 +159,11 @@ export function ToolGroupFrame({
             ×{count}
           </span>
           {!expanded && summary && (
-            <WithTooltip label={summary} variant="mono">
-              <span
-                data-testid="tool-call-group-last-summary"
-                className="text-muted-foreground min-w-0 flex-1 truncate font-mono"
-              >
-                {summary}
-              </span>
-            </WithTooltip>
+            <TruncatedText
+              text={summary}
+              data-testid="tool-call-group-last-summary"
+              className="flex-1"
+            />
           )}
           <span className="ml-auto flex shrink-0 items-center gap-2">
             {displayTime && (

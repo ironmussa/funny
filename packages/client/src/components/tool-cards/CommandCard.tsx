@@ -6,6 +6,7 @@ import { useTranslation } from 'react-i18next';
 import { Badge } from '@/components/ui/badge';
 import { Spinner } from '@/components/ui/spinner';
 import { WithTooltip } from '@/components/ui/tooltip';
+import { TruncatedText } from '@/components/ui/truncated-text';
 import { cn } from '@/lib/utils';
 
 import { CheckSummaryBody } from './check-cards';
@@ -121,14 +122,14 @@ export function CommandCard({
         {actions && <div className="flex shrink-0 items-center gap-1 pr-2">{actions}</div>}
       </div>
       {!expanded && preview && (
-        <WithTooltip label={preview} variant="mono">
-          <code
-            className="text-muted-foreground block truncate px-3 pb-1.5 font-mono text-xs"
+        <div className="px-3 pb-1.5 text-xs">
+          <TruncatedText
+            text={preview}
+            render={<code />}
+            className="block"
             data-testid={`${testId}-preview`}
-          >
-            {preview}
-          </code>
-        </WithTooltip>
+          />
+        </div>
       )}
       {expanded && (
         <CommandCardBody
@@ -175,13 +176,7 @@ function CommandCardHeader({
       {!hideLabel && (
         <span className="text-foreground shrink-0 font-mono font-medium">{t('tools.command')}</span>
       )}
-      {summary && (
-        <WithTooltip label={summary} variant="mono">
-          <span className="text-muted-foreground min-w-0 truncate font-mono text-xs">
-            {summary}
-          </span>
-        </WithTooltip>
-      )}
+      {summary && <TruncatedText text={summary} />}
       {/* A running job spins, like the other cards; a badge says how it ended. */}
       {status && status !== 'running' && <JobStatusBadge status={status} exitCode={exitCode} />}
       <span className="ml-auto flex shrink-0 items-center gap-2">

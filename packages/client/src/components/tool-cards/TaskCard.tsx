@@ -4,6 +4,7 @@ import { Suspense, lazy, useState, useMemo, memo, type ReactNode } from 'react';
 import { useTranslation } from 'react-i18next';
 
 import { Spinner } from '@/components/ui/spinner';
+import { TruncatedText } from '@/components/ui/truncated-text';
 import {
   remarkPlugins,
   baseMarkdownComponents,
@@ -213,9 +214,7 @@ function TaskCardHeader({
           {t('tools.subagent')}
         </span>
       )}
-      <span className="text-muted-foreground min-w-0 flex-1 truncate font-mono text-xs">
-        {description}
-      </span>
+      <TruncatedText text={description} className="flex-1" />
       {childCount > 0 && (
         <span className="bg-muted text-muted-foreground text-2xs shrink-0 rounded px-1.5 py-0.5 font-mono">
           {childCount} tool calls

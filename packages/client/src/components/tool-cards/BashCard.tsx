@@ -4,6 +4,7 @@ import { useState, useMemo } from 'react';
 import { useTranslation } from 'react-i18next';
 
 import { Spinner } from '@/components/ui/spinner';
+import { TruncatedText } from '@/components/ui/truncated-text';
 import { cn } from '@/lib/utils';
 
 import { CommandOutput } from './CommandOutput';
@@ -71,11 +72,7 @@ export function BashCard({
             {t('tools.runCommand')}
           </span>
         )}
-        {!expanded && command && (
-          <span className="text-muted-foreground min-w-0 flex-1 truncate font-mono text-xs">
-            {command}
-          </span>
-        )}
+        {!expanded && command && <TruncatedText text={command} className="flex-1" />}
         <span className="ml-auto flex shrink-0 items-center gap-2">
           {displayTime && (
             <span className="text-muted-foreground text-2xs shrink-0 tabular-nums">

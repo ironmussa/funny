@@ -247,28 +247,87 @@ describe('ThreadList', () => {
     expect(localStorage.getItem('funny:thread-group-collapsed:recent-done')).toBe('false');
   });
 
-  test('rows name their project only when the list mixes projects', () => {
-    useProjectStore.setState(
-      withProjects({
-        projects: [
-          buildProject({ id: 'p1', name: 'My Project', path: '/repo' }),
-          buildProject({ id: 'p2', name: 'Other', path: '/other' }),
-        ],
-        expandedProjects: new Set<string>(),
-      }),
-    );
-    const a = makeThread('a', { branch: 'main', mode: 'local' });
-    const b = makeThread('b', { branch: 'main', mode: 'local', projectId: 'p2' });
+  describe('Activity by project', () => {
+    const at = (day: number) => `2026-01-0${day}T00:00:00.000Z`;
     const seed = (rows: Record<string, Thread[]>) =>
       useThreadStore.setState(withThreadIndex({ ...seedThreads(rows), scratchThreadIds: [] }));
-    seed({ p1: [a] });
-    renderWithProviders(<ThreadList {...noopHandlers} />);
-    expect(screen.queryByTestId('thread-powerline-a')).not.toBeInTheDocument();
+    const local = (id: string, day: number, overrides: Partial<Thread> = {}) =>
+      makeThread(id, { branch: 'main', mode: 'local', completedAt: at(day), ...overrides });
 
-    act(() => seed({ p1: [a], p2: [b] }));
-    expect(screen.getByTestId('thread-powerline-a')).toHaveTextContent('My Project');
-    expect(screen.getByTestId('thread-powerline-a')).not.toHaveTextContent('main');
-    expect(screen.getByTestId('thread-powerline-b')).toHaveTextContent('Other');
+    beforeEach(() => {
+      useProjectStore.setState(
+        withProjects({
+          projects: [
+            buildProject({ id: 'p1', name: 'My Project', path: '/repo' }),
+            buildProject({ id: 'p2', name: 'Other', path: '/other' }),
+          ],
+          expandedProjects: new Set<string>(),
+        }),
+      );
+    });
+
+    test('threads are under their project, the one with the latest thread first', () => {
+      seed({
+        p1: [local('a-old', 1), local('a-new', 3)],
+        p2: [local('b', 4, { projectId: 'p2' })],
+      });
+      renderWithProviders(<ThreadList {...noopHandlers} />);
+      expect(
+        screen.getAllByTestId(/^sidebar-project-toggle-/).map((header) => header.textContent),
+      ).toEqual(['Other', 'My Project']);
+      expect(getVisibleThreadRows().map((el) => el.dataset.testid)).toEqual([
+        'thread-item-b',
+        'thread-item-a-new',
+        'thread-item-a-old',
+      ]);
+      expect(screen.getByTestId('sidebar-project-list-p1')).toContainElement(
+        screen.getByTestId('thread-item-a-new'),
+      );
+    });
+
+    test('a row names its own branch and never the project', () => {
+      seed({
+        p1: [
+          local('a', 1),
+          local('wt', 2, {
+            mode: 'worktree',
+            branch: 'feat/x',
+            baseBranch: 'main',
+            worktreePath: '/wt/x',
+          }),
+        ],
+        p2: [local('b', 3, { projectId: 'p2' })],
+      });
+      renderWithProviders(<ThreadList {...noopHandlers} />);
+      expect(screen.queryByTestId('thread-powerline-a')).not.toBeInTheDocument();
+      expect(screen.queryByTestId('thread-powerline-b')).not.toBeInTheDocument();
+      expect(screen.getByTestId('thread-powerline-wt')).toHaveTextContent(/^feat\/x$/);
+    });
+
+    test('a pinned thread is outside its project’s group, so it names the project', () => {
+      seed({
+        p1: [local('a', 1, { pinned: true })],
+        p2: [local('b', 2, { projectId: 'p2' })],
+      });
+      renderWithProviders(<ThreadList {...noopHandlers} />);
+      expect(screen.getByTestId('thread-powerline-a')).toHaveTextContent('My Project');
+      expect(screen.queryByTestId('thread-powerline-b')).not.toBeInTheDocument();
+    });
+
+    test('a collapsed project hides its threads, shows their count and is remembered', () => {
+      seed({
+        p1: [local('a1', 1), local('a2', 2)],
+        p2: [local('b', 3, { projectId: 'p2' })],
+      });
+      renderWithProviders(<ThreadList {...noopHandlers} />);
+      const header = screen.getByTestId('sidebar-project-toggle-p1');
+      fireEvent.click(header);
+      expect(screen.queryByTestId('thread-item-a1')).not.toBeInTheDocument();
+      expect(screen.getByTestId('thread-item-b')).toBeInTheDocument();
+      expect(header).toHaveTextContent('My Project2');
+      expect(header).toHaveAttribute('aria-expanded', 'false');
+      expect(localStorage.getItem('funny:thread-group-collapsed:project:p1')).toBe('true');
+    });
   });
 
   test('the done list renders nothing without done threads', () => {
@@ -348,6 +407,7 @@ describe('ThreadList', () => {
     const badge = screen.getByTestId('thread-scratch-badge-scratch-1');
     expect(badge).toBeInTheDocument();
     expect(badge).toHaveTextContent('Scratch');
+    expect(screen.getByTestId('sidebar-project-list-scratch')).toContainElement(badge);
   });
 
   describe('pinned group', () => {

@@ -31,6 +31,24 @@ export function compactRowFor(threads: readonly Thread[]): CompactRow {
 }
 
 /**
+ * The threads of each project, for a list grouped by project: the projects in
+ * the order of their first thread, each one's threads in the list's order.
+ * Scratch threads are one more group, under the id `scratch`.
+ */
+export function groupThreadsByProject<T extends Thread>(
+  threads: readonly T[],
+): Array<{ id: string; threads: [T, ...T[]] }> {
+  const groups = new Map<string, [T, ...T[]]>();
+  for (const thread of threads) {
+    const id = isScratch(thread) ? 'scratch' : thread.projectId;
+    const group = groups.get(id);
+    if (group) group.push(thread);
+    else groups.set(id, [thread]);
+  }
+  return Array.from(groups, ([id, group]) => ({ id, threads: group }));
+}
+
+/**
  * The git status that is the thread's own. The uncommitted files and unpushed
  * commits of a local thread are the project checkout's: the same numbers on
  * every local thread of the project, so they are left out. Its PR stays.

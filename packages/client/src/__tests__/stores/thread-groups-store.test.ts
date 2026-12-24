@@ -16,20 +16,17 @@ describe('thread groups store', () => {
   afterEach(() => localStorage.clear());
 
   test('only Recently done starts collapsed', async () => {
-    expect((await reload()).getState().collapsed).toEqual({
-      pinned: false,
-      activity: false,
-      'recent-done': true,
-    });
+    expect((await reload()).getState().collapsed).toEqual({ 'recent-done': true });
   });
 
   test('what the user collapsed or opened survives a reload', async () => {
     const store = await reload();
     store.getState().setCollapsed('recent-done', false);
     store.getState().setCollapsed('activity', true);
+    store.getState().setCollapsed('project:p1', true);
     expect((await reload()).getState().collapsed).toEqual({
-      pinned: false,
       activity: true,
+      'project:p1': true,
       'recent-done': false,
     });
   });

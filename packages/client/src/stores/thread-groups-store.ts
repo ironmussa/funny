@@ -1,32 +1,39 @@
 import { create } from 'zustand';
 
-/** The thread list's collapsible groups. */
-export type ThreadGroupId = 'pinned' | 'activity' | 'recent-done';
+/** The thread list's collapsible groups; `project:<id>` is a project's threads in Activity. */
+export type ThreadGroupId = 'pinned' | 'activity' | 'recent-done' | `project:${string}`;
 
 const COLLAPSED_KEY_PREFIX = 'funny:thread-group-collapsed:';
 
-function readCollapsed(id: ThreadGroupId, byDefault: boolean): boolean {
+/** Whether each group is collapsed, by group id; a group without an entry is open. */
+interface CollapsedGroups {
+  [groupId: string]: boolean;
+}
+
+/** Finished threads stay out of the way until asked for; every other group starts open. */
+const COLLAPSED_BY_DEFAULT = { 'recent-done': true };
+
+function readCollapsed(): CollapsedGroups {
+  const collapsed: CollapsedGroups = { ...COLLAPSED_BY_DEFAULT };
   try {
-    const stored = localStorage.getItem(COLLAPSED_KEY_PREFIX + id);
-    return stored === null ? byDefault : stored === 'true';
+    for (const key of Object.keys(localStorage)) {
+      if (!key.startsWith(COLLAPSED_KEY_PREFIX)) continue;
+      collapsed[key.slice(COLLAPSED_KEY_PREFIX.length)] = localStorage.getItem(key) === 'true';
+    }
   } catch {
-    return byDefault;
+    // Storage unavailable: the defaults.
   }
+  return collapsed;
 }
 
 interface ThreadGroupsState {
-  collapsed: Record<ThreadGroupId, boolean>;
+  collapsed: CollapsedGroups;
   setCollapsed: (id: ThreadGroupId, collapsed: boolean) => void;
 }
 
 /** Which groups of the thread list the user collapsed, remembered on the device. */
 export const useThreadGroupsStore = create<ThreadGroupsState>((set) => ({
-  collapsed: {
-    pinned: readCollapsed('pinned', false),
-    activity: readCollapsed('activity', false),
-    // Finished threads stay out of the way until asked for.
-    'recent-done': readCollapsed('recent-done', true),
-  },
+  collapsed: readCollapsed(),
   setCollapsed: (id, collapsed) => {
     try {
       localStorage.setItem(COLLAPSED_KEY_PREFIX + id, String(collapsed));

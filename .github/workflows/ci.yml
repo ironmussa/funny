@@ -87,6 +87,13 @@ jobs:
           BASE_SHA: ${{ github.event_name == 'pull_request' && github.event.pull_request.base.sha || github.event_name == 'merge_group' && github.event.merge_group.base_sha || github.event.before }}
         run: ./node_modules/.bin/fallow audit --quiet --explain --base "$BASE_SHA"
 
+      # fallow only warns about a new duplicate; this fails on a large one.
+      - name: Large new duplicates
+        if: ${{ !cancelled() }}
+        env:
+          BASE_SHA: ${{ github.event_name == 'pull_request' && github.event.pull_request.base.sha || github.event_name == 'merge_group' && github.event.merge_group.base_sha || github.event.before }}
+        run: bun scripts/fallow-dupes.ts --base "$BASE_SHA"
+
   # Split by package so the suites run in parallel instead of one after another.
   # Each shard installs its own dependencies (cached) and only the system
   # libraries and native builds it needs.

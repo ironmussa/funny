@@ -1620,8 +1620,8 @@ mark.md-search-match[data-active='true'] {
   .prose h3,
   .prose h4 {
     font-weight: 600;
-    margin-top: 0.75em;
-    margin-bottom: 0.25em;
+    margin-top: 1em;
+    margin-bottom: 0.4em;
     color: hsl(var(--foreground));
   }
 
@@ -1638,13 +1638,13 @@ mark.md-search-match[data-active='true'] {
   }
 
   .prose p {
-    margin: 0.35em 0;
+    margin: 0.6em 0;
   }
 
   .prose ul,
   .prose ol {
     padding-left: 1.25em;
-    margin: 0.35em 0;
+    margin: 0.6em 0;
   }
 
   .prose ul {
@@ -1656,7 +1656,7 @@ mark.md-search-match[data-active='true'] {
   }
 
   .prose li {
-    margin: 0.15em 0;
+    margin: 0.3em 0;
   }
 
   .prose strong {
@@ -1740,11 +1740,14 @@ mark.md-search-match[data-active='true'] {
     background-color: hsl(var(--muted) / 0.3);
   }
 
-  .prose > *:first-child {
+  /* A message's HTML sits in a segment inside the prose (`data-satteri-html`). */
+  .prose > *:first-child,
+  .prose > [data-satteri-html]:first-child > *:first-child {
     margin-top: 0;
   }
 
-  .prose > *:last-child {
+  .prose > *:last-child,
+  .prose > [data-satteri-html]:last-child > *:last-child {
     margin-bottom: 0;
   }
 

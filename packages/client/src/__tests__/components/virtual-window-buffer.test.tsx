@@ -4,6 +4,7 @@ import { stubGlobal, unstubAllGlobals } from '@funny/test-kit';
 import { act, fireEvent, render } from '@testing-library/react';
 import { useCallback, useLayoutEffect, useRef, type RefObject } from 'react';
 
+import { VIRTUAL_ROW_GAP_PX } from '@/components/thread/MemoizedMessageList.measurement';
 import {
   FIRST_BUFFER_ROWS,
   SCROLL_BUFFER_ROWS,
@@ -17,7 +18,7 @@ const ROW_KEYS = Array.from({ length: 200 }, (_, index) => `row-${index}`);
 const INDEX_BY_KEY = new Map(ROW_KEYS.map((key, index) => [key, index]));
 /** A viewport of five rows, opened in the middle of the thread. */
 const VIEWPORT_HEIGHT = 500;
-const ROW_HEIGHT = 84; // 100 with the gap
+const ROW_HEIGHT = 100 - VIRTUAL_ROW_GAP_PX; // 100 with the gap
 const OPENED_AT = 10_000;
 
 let frames: (() => void)[] = [];

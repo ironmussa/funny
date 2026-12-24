@@ -11,6 +11,7 @@ import { CodeTourEventCard } from '@/components/code-tour/CodeTourEventCard';
 import { WorktreeCreatedEventCard } from '@/components/worktree/WorktreeCreatedCard';
 import { getItemKey, type RenderItem, type ToolItem } from '@/lib/render-items';
 import { turnOutcomesFromEvents } from '@/lib/turn-outcomes-from-events';
+import { cn } from '@/lib/utils';
 import { useThreadStore } from '@/stores/thread-store';
 
 import { ToolCallCard } from '../ToolCallCard';
@@ -319,10 +320,10 @@ export function UserMessageRenderer({
 }: UserMessageRendererProps) {
   const msg = item.msg;
   return (
-    // No bottom padding: the footer (model · mode · time) already sits under the
-    // card, and the virtual-row gap separates it from the next row.
+    // The row gap alone would leave the answer too close to its prompt. The
+    // floating copy is not in the rows' flow and needs no space.
     <div
-      className="relative"
+      className={cn('relative', !collapsedFooter && 'pb-2')}
       {...(includeUserObserver ? { 'data-user-msg': msg.id } : {})}
       {...(includeItemKey ? { 'data-item-key': msg.id } : {})}
     >
@@ -364,8 +365,8 @@ function StoppedOutcomeRow({ event }: { event: ThreadEvent }) {
     completedAt = undefined;
   }
   return (
-    <div className="flow-root">
-      <div className="-mt-3">
+    <div className="flow-root pb-2">
+      <div className="-mt-1">
         <AgentResultCard
           status="stopped"
           cost={0}
@@ -401,8 +402,8 @@ function TurnEndBar({
     // flow-root keeps the negative margin inside the row: the bar is pulled up
     // into the uniform virtual-row gap so it hugs the answer it closes, and the
     // measured row height shrinks by the same amount.
-    <div className="flow-root" data-testid={`turn-end-${row.userItem.msg.id}`}>
-      <div className="-mt-3">
+    <div className="flow-root pb-2" data-testid={`turn-end-${row.userItem.msg.id}`}>
+      <div className="-mt-1">
         <AgentResultCard
           status={outcome?.status ?? 'completed'}
           cost={0}
@@ -446,7 +447,7 @@ export function VirtualRowContent({
 }: VirtualRowContentProps) {
   if (row.type === 'session-summary') {
     return (
-      <div className="mt-3">
+      <div className="mt-5 pb-2">
         <ChangedFilesSummary
           threadId={threadId}
           files={row.files}

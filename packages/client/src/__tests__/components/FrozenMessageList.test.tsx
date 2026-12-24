@@ -213,7 +213,7 @@ describe('FrozenMessageList', () => {
     expect(bars.length).toBeGreaterThan(0);
     bars.forEach((bar) => {
       // content-visibility implies paint containment, which cut off the part
-      // of the bar painted above its row (the -mt-3 pull-up).
+      // of the bar painted above its row (the -mt-1 pull-up).
       const row = bar.closest('[data-virtual-row-key]')!;
       expect(row).not.toHaveClass('[content-visibility:auto]');
     });

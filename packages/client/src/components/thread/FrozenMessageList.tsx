@@ -117,7 +117,7 @@ function findVisibleAnchorRow(container: HTMLElement, vpTop: number): VisibleRow
 }
 
 /**
- * Rows whose bar is pulled up into the row gap (`-mt-3` in the renderers): it
+ * Rows whose bar is pulled up into the row gap (`-mt-1` in the renderers): it
  * paints above the row's own box, which `content-visibility` clips (it implies
  * paint containment), cutting the top of "Task completed at …".
  */
@@ -238,7 +238,7 @@ function renderSection(section: RowSection, children: ReactNode) {
       key={section.key}
       data-frozen-section=""
       data-turn-section={getRowSectionId(section.rows[0])}
-      className="flex flex-col gap-4"
+      className="flex flex-col gap-2"
     >
       {children}
     </div>
@@ -739,8 +739,8 @@ export const FrozenMessageList = memo(function FrozenMessageList({
         <div
           ref={containerRef}
           data-testid="frozen-message-list"
-          // gap-4 = VIRTUAL_ROW_GAP_PX (16px), which the height estimates assume.
-          className="flex flex-col gap-4"
+          // gap-2 = VIRTUAL_ROW_GAP_PX (8px), which the height estimates assume.
+          className="flex flex-col gap-2"
         >
           {detachedLastUserItem ? (
             <DetachedLastUserCard

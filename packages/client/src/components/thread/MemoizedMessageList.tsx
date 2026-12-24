@@ -847,7 +847,7 @@ export const MemoizedMessageList = memo(
                   'absolute top-0 left-0 z-0 w-full [overflow-anchor:none]',
                   '[transform:translateY(var(--message-row-offset))]',
                   // A user card's hover footer hangs below its row; lift the row so
-                  // the next one (e.g. a stop card pulled up by -mt-3) can't cover it.
+                  // the next one (e.g. a stop card pulled up by -mt-1) can't cover it.
                   isUserRow(row) && 'hover:z-10 focus-within:z-10 has-[[data-state=open]]:z-10',
                 )}
                 style={{
@@ -863,8 +863,8 @@ export const MemoizedMessageList = memo(
                   <div
                     aria-hidden="true"
                     data-turn-hover-gap=""
-                    // h-4 = VIRTUAL_ROW_GAP_PX (16px).
-                    className="absolute top-full left-0 h-4 w-full"
+                    // h-2 = VIRTUAL_ROW_GAP_PX (8px).
+                    className="absolute top-full left-0 h-2 w-full"
                   />
                 ) : null}
                 <VirtualRowContent

@@ -8,7 +8,9 @@ import type { RenderItem } from '@/lib/render-items';
 
 import type { MessageItem, VirtualRow } from './MemoizedMessageList.virtualRows';
 
-export const VIRTUAL_ROW_GAP_PX = 16;
+// Close to the gap inside a run of tool cards, so text and cards keep one
+// rhythm. The rows that close a turn add their own space below.
+export const VIRTUAL_ROW_GAP_PX = 8;
 // Four rows on either side keeps a scroll buffer while avoiding eager markdown
 // parsing for a full screen of messages that may never become visible.
 export const VIRTUAL_OVERSCAN = 4;

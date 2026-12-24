@@ -22,6 +22,7 @@ import { threadLoadCommits } from '@/lib/thread-load-commit-telemetry';
 import { THREAD_MESSAGE_PAGE_SIZE } from '@/lib/thread-message-page';
 import { fetchThreadForOpen, forgetThreadSnapshot } from '@/lib/thread-snapshot-reuse';
 
+import { liveLandings } from './live-landing-queue';
 import { settlePreSendStateFromFetch } from './optimistic-run-state';
 import { optimisticThreadPayload, optimisticThreadRow } from './optimistic-thread';
 import { timeThreadApply } from './thread-apply-telemetry';
@@ -36,6 +37,7 @@ import {
 } from './thread-machine-bridge';
 import * as mutations from './thread-mutations';
 import type { ThreadState } from './thread-state';
+import { clearWSBuffer } from './thread-store-internals';
 import type { Get, Set } from './thread-ws-handlers/shared';
 
 // Ref-count for explicit registrations from live columns.
@@ -168,6 +170,22 @@ export function createLiveThreadActions(
     evictIfUnreferenced(get, set, threadId);
   };
 
+  /** Lands a column's snapshot when its turn comes; false when nobody wants it any more. */
+  const landInTurn = async (threadId: string, snapshot: ThreadDataSnapshot): Promise<boolean> => {
+    const isLoaded = () => threadId in get().threadDataById;
+    const wrote = await liveLandings.land(
+      threadId,
+      () =>
+        // Skip hydration if `selectThread` already landed the same snapshot.
+        !isLoaded() && landLiveThread(set, get, threadId, snapshot.thread, snapshot.events),
+    );
+    if (wrote || isLoaded()) return true;
+    // The events kept while it waited belong to this snapshot. A selection that
+    // joined this fetch lands the snapshot itself, and replays them.
+    if (get().selectedThreadId !== threadId) clearWSBuffer(threadId);
+    return false;
+  };
+
   return {
     registerLiveThread: async (threadId) => {
       const prev = liveThreadRefCounts.get(threadId) ?? 0;
@@ -190,11 +208,7 @@ export function createLiveThreadActions(
         if (isThreadDataPrefetched(threadId)) {
           const snapshot = await loadThreadData(threadId).catch(() => null);
           if (snapshot) {
-            // Skip hydration if `selectThread` already landed the same snapshot.
-            const landed = get().threadDataById[threadId]
-              ? true
-              : landLiveThread(set, get, threadId, snapshot.thread, snapshot.events);
-            return { ok: true, snapshot, landed };
+            return { ok: true, snapshot, landed: await landInTurn(threadId, snapshot) };
           }
           // The prefetch failed: fetch it here, which also tells a missing thread.
         }
@@ -213,10 +227,7 @@ export function createLiveThreadActions(
           thread: result.value,
           events: eventsOf(eventsResult),
         };
-        const landed = get().threadDataById[threadId]
-          ? true
-          : landLiveThread(set, get, threadId, snapshot.thread, snapshot.events);
-        return { ok: true, snapshot, landed };
+        return { ok: true, snapshot, landed: await landInTurn(threadId, snapshot) };
       })();
 
       inFlightLiveFetches.set(threadId, fetchPromise);

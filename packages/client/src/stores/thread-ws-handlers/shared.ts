@@ -9,6 +9,7 @@ import { isThreadListed, listedProjectIds } from '@/data/threads/read';
 import { createClientLogger } from '@/lib/client-logger';
 import { isGridRoute } from '@/lib/grid-route';
 
+import { liveLandings } from '../live-landing-queue';
 import { patchThreadRow } from '../thread-row-writes';
 import type { ThreadState } from '../thread-state';
 import { bufferWSEvent, getUrlThreadId } from '../thread-store-internals';
@@ -101,7 +102,8 @@ export function isHydrated(state: ThreadState, threadId: string): boolean {
 }
 
 /**
- * Buffer the event when the thread is being selected but not yet hydrated.
+ * Buffer the event when the thread is being selected, or its column's snapshot
+ * waits to land, and it is not yet hydrated.
  * Returns true when buffering happened so callers can short-circuit.
  */
 export function maybeBuffer<EventData>(
@@ -110,7 +112,10 @@ export function maybeBuffer<EventData>(
   type: string,
   data: EventData,
 ): boolean {
-  if ((getUrlThreadId() ?? state.selectedThreadId) === threadId && !isHydrated(state, threadId)) {
+  if (isHydrated(state, threadId)) return false;
+  // A column's snapshot that waits for its turn was read before this event.
+  const isLanding = liveLandings.isWaiting(threadId);
+  if (isLanding || (getUrlThreadId() ?? state.selectedThreadId) === threadId) {
     bufferWSEvent(threadId, type, data);
     return true;
   }

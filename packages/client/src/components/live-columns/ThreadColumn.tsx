@@ -274,7 +274,7 @@ export const ThreadColumn = memo(function ThreadColumn({
 
   if (loading) {
     return (
-      <div className="flex min-h-0 flex-1">
+      <div className="flex min-h-0 flex-1" data-grid-thread={threadId}>
         <LoadingState testId={`grid-column-loading-${threadId}`} />
       </div>
     );

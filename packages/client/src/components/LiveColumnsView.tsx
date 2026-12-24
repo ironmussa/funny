@@ -362,6 +362,7 @@ export function LiveColumnsView() {
       <div
         ref={gridContainerRef}
         data-testid="grid-container"
+        data-grid-scroller
         className="min-h-0 flex-1 overflow-x-auto overflow-y-hidden"
       >
         <div className="flex h-full">

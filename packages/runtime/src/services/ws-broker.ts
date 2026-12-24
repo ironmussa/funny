@@ -233,7 +233,7 @@ class WSBroker {
     metric('ws.events', 1, {
       unit: '1',
       type: 'sum',
-      attributes: { event: event.type, sent: String(sent), orgId },
+      attributes: { event: event.type, sent: String(sent) },
     });
   }
 

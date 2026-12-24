@@ -43,6 +43,16 @@ const SHADCN_ERROR = [
 // Off: the font-size rule in CLAUDE.md requires arbitrary values such as
 // `text-[length:var(--diff-font-size)]`.
 const SHADCN_OFF = ['no-arbitrary-values'];
+// Telemetry rules, vendored from Abbacchio's instrument-with-abbacchio skill
+// (tools/oxlint/abbacchio; `self-test.ts` there checks them).
+const ABBACCHIO_ERROR = [
+  'end-started-span',
+  'log-caught-error',
+  'metric-needs-unit',
+  'no-unbounded-metric-attribute',
+];
+// 104 findings when it was added; error once they are gone.
+const ABBACCHIO_WARN = ['no-values-in-log-message'];
 const severity = (prefix: string, rules: string[], level: 'warn' | 'error') =>
   Object.fromEntries(rules.map((rule) => [`${prefix}/${rule}`, level]));
 
@@ -61,6 +71,7 @@ const existing = {
     { name: 'anti-slop', specifier: './tools/oxlint/anti-slop/index.ts' },
     { name: 'anti-slop-effect', specifier: './tools/oxlint/anti-slop/effect/index.ts' },
     '@shadcn/lint',
+    { name: 'abbacchio', specifier: './tools/oxlint/abbacchio/index.ts' },
   ],
   rules: {
     'oxc/no-accumulating-spread': 'error',
@@ -70,6 +81,8 @@ const existing = {
     ...severity('anti-slop', ANTI_SLOP_OFF, 'off'),
     ...severity('anti-slop-effect', ANTI_SLOP_EFFECT_ERROR, 'error'),
     ...severity('anti-slop-effect', ANTI_SLOP_EFFECT_WARN, 'warn'),
+    ...severity('abbacchio', ABBACCHIO_ERROR, 'error'),
+    ...severity('abbacchio', ABBACCHIO_WARN, 'warn'),
     'react/react-in-jsx-scope': 'off',
     'react/capitalized-calls': 'error',
     'react/error-boundaries': 'error',
@@ -229,6 +242,11 @@ const existing = {
   },
   overrides: [
     {
+      // Tests start spans and record metrics to look at them, not to send them.
+      files: ['**/__tests__/**', '**/*.test.{ts,tsx}'],
+      rules: severity('abbacchio', [...ABBACCHIO_ERROR, ...ABBACCHIO_WARN], 'off'),
+    },
+    {
       files: ['packages/client/src/**/*.{ts,tsx}'],
       rules: {
         ...severity('shadcn', SHADCN_ERROR, 'error'),
@@ -329,6 +347,7 @@ const existing = {
     '.claude/**',
     '.codex/**',
     'tools/oxlint/anti-slop/**',
+    'tools/oxlint/abbacchio/**',
   ],
   settings: {
     react: {

@@ -152,7 +152,7 @@ export async function sweepScoresOf(
       paused,
     });
     if (step === 'scored' || step === 'failed' || step === 'started') {
-      metric('factory.scorer_sweep', 1, { attributes: { step } });
+      metric('factory.scorer_sweep', 1, { unit: '1', attributes: { step } });
       log.info('Issue factory scoring', { namespace: 'factory', factoryId: factory.id, step });
     }
   } catch (cause) {

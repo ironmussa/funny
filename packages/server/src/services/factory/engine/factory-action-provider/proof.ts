@@ -122,6 +122,7 @@ export function createProofGate(core: ActionCore, caps: ProofCapabilities, links
       error: published.error.message,
     });
     metric('factory.integration_event', 1, {
+      unit: '1',
       type: 'sum',
       attributes: { event: 'regression_proof_check_unpublished', repo: scope.repo },
     });

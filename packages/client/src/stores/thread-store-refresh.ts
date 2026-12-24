@@ -64,7 +64,6 @@ function recoverMessages(
     });
     metric('thread.resync.messages_recovered', recovered, {
       unit: '1',
-      attributes: { 'thread.id': threadId },
     });
   }
   return mergedMessages;

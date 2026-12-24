@@ -13,12 +13,12 @@ export interface SandboxLogger {
 }
 
 export interface SandboxMetricOptions {
+  unit: string;
   type?: 'sum' | 'gauge';
-  unit?: string;
   attributes?: Record<string, string>;
 }
 
-export type SandboxMetric = (name: string, value: number, options?: SandboxMetricOptions) => void;
+export type SandboxMetric = (name: string, value: number, options: SandboxMetricOptions) => void;
 
 export interface SandboxObservability {
   log?: SandboxLogger;

@@ -19,6 +19,7 @@ import {
   isTelemetryExportEnabled,
   isTestProcess,
 } from '@funny/shared/lib/telemetry-identity';
+import { activeTrace } from '@funny/shared/lib/trace-context';
 import winston from 'winston';
 
 import { ensureDataDir } from './data-dir.js';
@@ -35,6 +36,13 @@ const telemetryTransport = new AbbacchioWinstonTransport({
   enabled: otlpEnabled,
   ...getTelemetryIdentity('funny-server', processVersion),
 });
+
+/**
+ * Links a log to the request it was written in. Only on the Abbacchio
+ * transport: the console and the files stay readable.
+ */
+export const traceFormat = winston.format((info) => ({ ...info, ...activeTrace() }));
+telemetryTransport.format = traceFormat();
 
 export const log = winston.createLogger({
   level: process.env.LOG_LEVEL || 'info',

@@ -7,6 +7,7 @@
 - **Logs:** Use `createClientLogger(namespace)` from `@/lib/client-logger.ts` (`@abbacchio/browser-transport`). Create a namespaced logger per module/store.
 - **Metrics/Traces:** Use `metric()` and `startSpan()` from `@/lib/telemetry.ts` for recording metrics and traces with W3C Trace Context propagation.
 - Do NOT use bare `console.log` / `console.error` — always prefer the structured logger so output reaches Abbacchio.
+- The `abbacchio/*` lint rules check this (`tools/oxlint/abbacchio`): a unit on every metric, no ids in its attributes, spans ended, the caught error in the log. New log messages are constant, with their values as fields.
 - **Export is enabled by the endpoint, not by the environment.** `VITE_OTLP_ENDPOINT` turns client telemetry on in development too (same rule as the runtime), so the instrumentation below is observable while you build it — not only in prod. Set `VITE_OTLP_ENABLED=false` to silence a tab.
 - When creating new stores, hooks, or significant UI interactions, add relevant log calls and spans (e.g., API call duration, user action traces).
 

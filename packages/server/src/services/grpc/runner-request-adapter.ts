@@ -1,4 +1,5 @@
 import { retryAsync } from '@funny/shared/async';
+import { activeTrace, toTraceparent } from '@funny/shared/lib/trace-context';
 import { isTextualContentType } from '@funny/shared/runner-protocol';
 import { FailureCode } from '@funny/shared/runner-v2/common';
 
@@ -93,6 +94,17 @@ function streamTunnelBody(exchange: TunnelExchange): ReadableStream<Uint8Array> 
   });
 }
 
+/** The request's headers plus the active trace, so the runner's spans and logs join it. */
+function tracedHeaders(headers: RunnerRequest['headers']): { name: string; value: string }[] {
+  const trace = activeTrace();
+  const list = Object.entries(headers).map(([name, value]) => ({ name, value }));
+  if (!trace) return list;
+  return [
+    ...list.filter(({ name }) => name.toLowerCase() !== 'traceparent'),
+    { name: 'traceparent', value: toTraceparent(trace) },
+  ];
+}
+
 /** Adapts framed gRPC tunnel exchanges to the request capability used by HTTP handlers. */
 export class GrpcRunnerRequestAdapter implements RunnerRequestPort {
   constructor(
@@ -114,7 +126,7 @@ export class GrpcRunnerRequestAdapter implements RunnerRequestPort {
       const dispatchRequest = {
         method: request.method,
         path: request.path,
-        headers: Object.entries(request.headers).map(([name, value]) => ({ name, value })),
+        headers: tracedHeaders(request.headers),
         body:
           request.body == null
             ? undefined

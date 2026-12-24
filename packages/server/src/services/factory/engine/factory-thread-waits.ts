@@ -744,7 +744,7 @@ export function createThreadWaits(deps: ThreadWaitsDeps = {}) {
         threadId,
       });
       metric('factory.integration_event', 1, {
-        type: 'sum',
+        unit: '1',
         attributes: { event: 'runner_interruption_resumed' },
       });
       return;
@@ -791,7 +791,7 @@ export function createThreadWaits(deps: ThreadWaitsDeps = {}) {
       interruptions: count,
     });
     metric('factory.integration_event', 1, {
-      type: 'sum',
+      unit: '1',
       attributes: { event: 'runner_crash_loop' },
     });
     // The runner resumed it again: stop it, or it takes the runner down once more.
@@ -846,7 +846,7 @@ export function createThreadWaits(deps: ThreadWaitsDeps = {}) {
       namespace: 'factory',
       threadId,
     });
-    metric('factory.account_limit', 1, { type: 'sum', attributes: { transition: 'continued' } });
+    metric('factory.account_limit', 1, { unit: '1', attributes: { transition: 'continued' } });
     return true;
   }
 
@@ -950,7 +950,7 @@ export function roleThreadWait(
       reason: outcome.reason,
     });
     metric('factory.integration_event', 1, {
-      type: 'sum',
+      unit: '1',
       attributes: { event: 'role_turn_unclosed', repo: run.repo },
     });
     await stop?.(threadId);

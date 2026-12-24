@@ -387,6 +387,7 @@ function useDeferredRefresh(
 function emitRefreshOutcome(outcome: string, threadId: string, extra?: Record<string, string>) {
   metric('review.refresh_outcome', 1, {
     unit: '1',
+    // oxlint-disable-next-line abbacchio/no-unbounded-metric-attribute -- read per thread, see CLAUDE.md
     attributes: { outcome, threadId, ...extra },
   });
 }

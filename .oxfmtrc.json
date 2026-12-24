@@ -21,6 +21,7 @@
     "protocol/**/fixtures/",
     "fallow-viz.html",
     "tools/oxlint/anti-slop/",
+    "tools/oxlint/abbacchio/",
     "packages/workflows/defaults/prompts/",
     "packages/workflows/defaults/setup/"
   ]

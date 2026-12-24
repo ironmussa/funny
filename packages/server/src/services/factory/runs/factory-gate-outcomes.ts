@@ -154,6 +154,7 @@ async function insertDecision(
     .values(await rowOf(decision, decidedAt))
     .returning();
   metric('factory.gate_outcome', 1, {
+    unit: '1',
     type: 'sum',
     attributes: { gate: decision.gate, outcome: decision.outcome },
   });

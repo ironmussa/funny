@@ -84,7 +84,7 @@ describe('PowerlineBar icon color', () => {
 });
 
 describe('PowerlineBar size', () => {
-  test('its text and its icon share one size, above the stat chips', () => {
+  test('its text and its icon share one size', () => {
     render(
       <PowerlineBar segments={[{ key: 'project', label: 'funny', icon: Folder, testId: 'seg' }]} />,
     );

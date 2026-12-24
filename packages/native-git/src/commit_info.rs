@@ -1,3 +1,6 @@
+use std::sync::atomic::{AtomicUsize, Ordering};
+use std::thread;
+
 use gix::bstr::ByteSlice;
 use gix::object::tree::diff::Change;
 
@@ -62,8 +65,8 @@ pub(crate) fn commit_files_for_hash(repo: &gix::Repository, hash: &str) -> napi:
     .and_then(|obj| obj.try_into_commit().ok())
     .and_then(|pc| pc.tree().ok());
 
-  // Only folders whose tree differs are read; `None` is a side without the file.
-  let mut changed: Vec<(String, Option<gix::ObjectId>, Option<gix::ObjectId>)> = Vec::new();
+  // Only folders whose tree differs are read.
+  let mut changed: Vec<ChangedFile> = Vec::new();
   parent_tree
     .unwrap_or_else(|| repo.empty_tree())
     .changes()
@@ -90,18 +93,69 @@ pub(crate) fn commit_files_for_hash(repo: &gix::Repository, hash: &str) -> napi:
     })
     .map_err(|e| napi::Error::from_reason(format!("Failed to diff trees: {e}")))?;
 
-  let read = |id: gix::ObjectId| repo.find_object(id).map(|o| o.detach().data).unwrap_or_default();
-  let mut files: Vec<CommitFileEntry> = changed
-    .into_iter()
-    .map(|(path, old, new)| {
-      let (status, (additions, deletions)) = match (old, new) {
-        (Some(old), Some(new)) => ("modified", count_diff_lines(&read(old), &read(new))),
-        (Some(old), None) => ("deleted", (0, count_lines(&read(old)))),
-        (None, new) => ("added", (new.map_or(0, |id| count_lines(&read(id))), 0)),
-      };
-      CommitFileEntry { path, status: status.to_string(), additions, deletions }
-    })
-    .collect();
+  let mut files = count_changes(repo, &changed);
   files.sort_by(|a, b| a.path.cmp(&b.path));
   Ok(files)
+}
+
+/// A changed path with its blob before and after; `None` is a side without the file.
+type ChangedFile = (String, Option<gix::ObjectId>, Option<gix::ObjectId>);
+
+/// Threads one call may use. Several calls run at once, each on its own libuv worker.
+const MAX_THREADS: usize = 4;
+/// Fewer files than this per thread are not worth starting it.
+const MIN_FILES_PER_THREAD: usize = 16;
+/// Files a thread takes at a time, so one with large files does not hold up the rest.
+const FILES_PER_TURN: usize = 8;
+
+/// Line counts of every changed file, in no particular order.
+fn count_changes(repo: &gix::Repository, changed: &[ChangedFile]) -> Vec<CommitFileEntry> {
+  let threads = thread::available_parallelism()
+    .map_or(1, |n| n.get())
+    .min(MAX_THREADS)
+    .min(changed.len() / MIN_FILES_PER_THREAD);
+  if threads < 2 {
+    return changed.iter().map(|file| count_change(repo, file)).collect();
+  }
+  let shared = repo.clone().into_sync();
+  let next = AtomicUsize::new(0);
+  let work = |repo: &gix::Repository| {
+    let mut files = Vec::new();
+    while let Some(turn) = changed
+      .chunks(FILES_PER_TURN)
+      .nth(next.fetch_add(1, Ordering::Relaxed))
+    {
+      files.extend(turn.iter().map(|file| count_change(repo, file)));
+    }
+    files
+  };
+  thread::scope(|scope| {
+    // A thread the system refuses to start leaves its files to the others.
+    let helpers: Vec<_> = (1..threads)
+      .filter_map(|_| {
+        thread::Builder::new()
+          .name("native-git-diff".into())
+          .spawn_scoped(scope, || work(&shared.to_thread_local()))
+          .ok()
+      })
+      .collect();
+    let mut files = work(repo);
+    for helper in helpers {
+      match helper.join() {
+        Ok(found) => files.extend(found),
+        Err(panic) => std::panic::resume_unwind(panic),
+      }
+    }
+    files
+  })
+}
+
+fn count_change(repo: &gix::Repository, (path, old, new): &ChangedFile) -> CommitFileEntry {
+  let read = |id: gix::ObjectId| repo.find_object(id).map(|o| o.detach().data).unwrap_or_default();
+  let (status, (additions, deletions)) = match (*old, *new) {
+    (Some(old), Some(new)) => ("modified", count_diff_lines(&read(old), &read(new))),
+    (Some(old), None) => ("deleted", (0, count_lines(&read(old)))),
+    (None, new) => ("added", (new.map_or(0, |id| count_lines(&read(id))), 0)),
+  };
+  CommitFileEntry { path: path.clone(), status: status.to_string(), additions, deletions }
 }

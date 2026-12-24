@@ -664,6 +664,26 @@ describe.skipIf(!nativeAvailable)('native vs CLI parity', () => {
     ]);
   });
 
+  test('getCommitFiles: a commit large enough for several threads lists every file once', async () => {
+    const repo = initRepo('commit-many-files');
+    const lines = (n: number) => 'x\n'.repeat(n);
+    for (let i = 0; i < 150; i++) writeFileSync(resolve(repo, `f${i}.txt`), lines(i + 1));
+    commitAll(repo, 'root');
+    for (let i = 0; i < 150; i++) {
+      if (i % 3 === 0) unlinkSync(resolve(repo, `f${i}.txt`));
+      else writeFileSync(resolve(repo, `f${i}.txt`), `${lines(i + 1)}${'y\n'.repeat(i)}`);
+      writeFileSync(resolve(repo, `new${i}.txt`), lines(i + 2));
+    }
+    commitAll(repo, 'many');
+    const head = executeSync('git', ['rev-parse', 'HEAD'], { cwd: repo }).stdout.trim();
+
+    const cli = (await runCli(() => getCommitFiles(repo, head)))._unsafeUnwrap();
+    const native = (await runNative(() => getCommitFiles(repo, head)))._unsafeUnwrap();
+    const byPath = (a: { path: string }, b: { path: string }) => (a.path < b.path ? -1 : 1);
+    expect(native).toHaveLength(300);
+    expect(native).toEqual([...cli].sort(byPath));
+  });
+
   test('getCommitFiles: added, modified, deleted entries match CLI', async () => {
     const repo = initRepo();
     writeFileSync(resolve(repo, 'keep.txt'), 'old\n');

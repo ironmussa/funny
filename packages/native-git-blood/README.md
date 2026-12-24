@@ -99,19 +99,33 @@ noise, with and without the patches, and gives the same answers. `git.status` st
 
 ## Patches to Blood's `git` package
 
-`patches/` holds three changes to try there, made on v0.0.22 and tested on Linux x86-64 only. This
+`patches/` holds four changes to try there, made on v0.0.22 and tested on Linux x86-64 only. This
 package is built on Blood's published `git`, without them. All of `pkg/git`'s tests pass with the
-three applied.
+four applied.
 
 | Patch               | What it does                                              | Effect here                                        |
 | ------------------- | --------------------------------------------------------- | -------------------------------------------------- |
 | `1-read-window`     | reads no more of a pack than an object can take           | `getLog` (500): 10-11 ms to 5-6 ms                 |
 | `2-index-by-parts`  | reads the pack index as lookups need it                   | opening: 1.1 ms to 0.3 ms, public Blood repository |
 | `3-parallel-status` | adds `git.status.status_par`, `status` on several workers | `status`: 22 ms to 11 ms with 4 workers            |
+| `4-commit-graph`    | reads git's `commit-graph` in history walks               | see below                                          |
 
 With patch 3 (and 1 and 2) `getUncommittedStats` takes 14 ms clean and 20 ms changed, against Rust's
 15 and 21 in the same run, with the same answers as `git.status`. `status_par` needs
 `std.tasks.Tasks`, so it is a second function and `status` keeps its signature.
+
+Patch 4 only helps a repository that has a commit-graph, which `git gc` writes and `git clone` does
+not. funny's 3,850 commits, in ms, all with patches 1 to 3:
+
+| Operation                               | Without patch 4 | Patch 4 and a graph |
+| --------------------------------------- | --------------- | ------------------- |
+| `HEAD~400`                              | 3.3             | 0.3                 |
+| `HEAD~400` and its merge base with HEAD | 6.3             | 0.5                 |
+| 500 commits in topological order        | 28              | 8                   |
+| ids of all commits (`walk_oids`)        | 27 (no graph)   | 1.9                 |
+| `getLog`'s walk (500, by date)          | 4.5             | 4.4                 |
+
+`getLog` does not gain because it needs the text of every commit it returns.
 
 ## What stops a full migration
 

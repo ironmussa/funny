@@ -187,7 +187,7 @@ export const messages = sqliteTable('messages', {
  * instead of a scan of every message with a non-ASCII character. Kept out of
  * `messages` so thread reads (`select()`) do not load it.
  *
- * The server's migration 202 gives the table an integer key (`id`, not
+ * The server's migration `202612242110_message_search_index` gives the table an integer key (`id`, not
  * declared here) and triggers that keep `message_search_index`, its trigram
  * index, in step with every write.
  */

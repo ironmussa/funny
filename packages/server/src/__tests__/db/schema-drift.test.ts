@@ -40,7 +40,7 @@ const PENDING_DROP = new Set<string>();
 /**
  * Columns of a migrated SQLite database that only its own SQL uses:
  * `message_search_text.id` is the stable row number `message_search_index`
- * (FTS5, migration 202) refers to. PostgreSQL has neither.
+ * (FTS5) refers to. PostgreSQL has neither.
  */
 const SQLITE_INTERNAL = new Set(['message_search_text.id']);
 

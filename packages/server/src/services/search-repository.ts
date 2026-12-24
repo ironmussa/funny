@@ -144,8 +144,7 @@ const SCAN_PAGE_SIZE = 500;
 // ── SQLite trigram index ─────────────────────────────────────────
 
 /**
- * The FTS5 query for the rows of `message_search_index` (SQLite, migration
- * 202) that hold every trigram of the folded query: a superset of the messages
+ * The FTS5 query for the rows of `message_search_index` (SQLite only) that hold every trigram of the folded query: a superset of the messages
  * that contain it. Null when the index cannot answer, and search goes through
  * the user's messages instead:
  *

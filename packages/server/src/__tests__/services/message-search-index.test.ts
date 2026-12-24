@@ -1,7 +1,7 @@
 import type { Database } from 'bun:sqlite';
 /**
  * The trigram index of message search (SQLite, migration
- * 202_message_search_index): it answers what the search without it answers,
+ * 202612242110_message_search_index): it answers what the search without it answers,
  * only with the searching user's messages, and follows every write.
  */
 import { beforeAll, beforeEach, describe, expect, test } from 'bun:test';

@@ -285,7 +285,7 @@ const migrations: Migration[] = [
         `),
         );
       }
-      // SQLite: see 202_message_search_index.
+      // SQLite: see 202612242110_message_search_index.
     },
   },
 
@@ -3693,7 +3693,7 @@ const migrations: Migration[] = [
   },
   {
     // Thread search on SQLite: a trigram index of each message's folded text.
-    name: '202_message_search_index',
+    name: '202612242110_message_search_index',
     async up() {
       if (ctx().dialect === 'sqlite') await indexMessageSearchText(ctx());
     },

@@ -4,8 +4,8 @@
  * @domain type: domain-service
  * @domain layer: application
  *
- * An issue's text for a read-only role (triage, a reviewer without a
- * contract). Those agents have no network (`threads.read_only`), so they
+ * An issue's text for a read-only role (triage, the reviewer, the spec
+ * writer). Those agents have no network (`threads.read_only`), so they
  * cannot open the issue: the server reads it with the App token and sends it
  * with the thread's creation as a role input (`issue.md`), which the runner
  * writes outside the checkout (`agent-startup/role-inputs.ts`). The agent

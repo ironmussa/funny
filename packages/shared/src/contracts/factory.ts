@@ -1178,6 +1178,46 @@ export const factoryReviewFindingSchema = z.object({
 });
 export type FactoryReviewFinding = z.infer<typeof factoryReviewFindingSchema>;
 
+/** What shows that a criterion is met (openspec factory-acceptance-evidence, D3). */
+export const factoryCriterionEvidenceSchema = z.discriminatedUnion('kind', [
+  z.object({
+    kind: z.literal('test'),
+    path: z.string().trim().min(1).max(500),
+    name: z.string().trim().min(1).max(500),
+  }),
+  z.object({
+    kind: z.literal('code'),
+    path: z.string().trim().min(1).max(500),
+    line: z.number().int().positive(),
+  }),
+  z.object({ kind: z.literal('check'), name: z.string().trim().min(1).max(200) }),
+]);
+export type FactoryCriterionEvidence = z.infer<typeof factoryCriterionEvidenceSchema>;
+
+/**
+ * The reviewer's answer to one acceptance criterion, by the id the server gave
+ * it: `C0` is the issue's own problem, `C1`… the contract's. `unverified`:
+ * nothing in the commit shows it either way.
+ */
+export const factoryCriterionAnswerSchema = z
+  .object({
+    id: z.string().trim().min(1).max(10),
+    status: z.enum(['met', 'not_met', 'unverified']),
+    evidence: factoryCriterionEvidenceSchema.optional(),
+    note: z.string().trim().max(1000).optional(),
+    /** The criterion, as the run's contract states it. Set by the server. */
+    text: z.string().max(500).optional(),
+  })
+  .refine((answer) => answer.status !== 'met' || answer.evidence !== undefined, {
+    path: ['evidence'],
+    message: 'a met criterion must name its evidence',
+  })
+  .refine((answer) => answer.status === 'met' || Boolean(answer.note), {
+    path: ['note'],
+    message: 'a criterion that is not met or unverified must say why',
+  });
+export type FactoryCriterionAnswer = z.infer<typeof factoryCriterionAnswerSchema>;
+
 /** The reviewer's verdict on one commit of the run's pull request. */
 export const factoryReviewResultSchema = z.object({
   /**
@@ -1194,6 +1234,11 @@ export const factoryReviewResultSchema = z.object({
    * `high` finding; the reader refuses a result that leaves one out.
    */
   checklist: z.array(factoryChecklistAnswerSchema).max(20).optional(),
+  /**
+   * The acceptance criteria, answered with evidence. Absent on a verdict from
+   * before they were; the reader refuses a new result that leaves one out.
+   */
+  criteria: z.array(factoryCriterionAnswerSchema).max(40).optional(),
 });
 export type FactoryReviewResult = z.infer<typeof factoryReviewResultSchema>;
 

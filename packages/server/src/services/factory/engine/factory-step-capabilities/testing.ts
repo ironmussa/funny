@@ -23,6 +23,7 @@ import {
   type FactoryReviewVerdict,
   type FactoryRoleThread,
   type FactoryRunMetrics,
+  type FactorySpec,
   type FactoryStackedOn,
   type FactoryStageAgents,
   type FactoryTriage,
@@ -120,6 +121,7 @@ function recordOfHost(deps: StepTestHost): RunRecord {
       admittedAt: deps.admittedAt ?? null,
       launchStartedAt: deps.launchStartedAt,
       specValidation: deps.specValidation ?? [],
+      approvedSpec: deps.approvedSpec ?? null,
     },
     // `deps.legacyReplay ?? true` in `threads.ts`.
     legacyReplay: deps.legacyReplay ?? true,
@@ -374,6 +376,8 @@ export interface StepTestHost {
   startSpec?(agent: SpecAgent): Promise<void>;
   /** The validation checklist of the run's approved spec, for its reviewer; empty without one. */
   specValidation?: readonly string[];
+  /** The run's approved spec, for its reviewer; null without one. */
+  approvedSpec?: FactorySpec | null;
   /** The newest triage thread of this run by its title prefix, since `since`. */
   findTriageThread?(titlePrefix: string, since: string): Promise<string | null>;
   /** The likely paths of the factory's other runs in progress, by issue. */

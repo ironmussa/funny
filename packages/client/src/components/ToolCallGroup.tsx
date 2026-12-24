@@ -137,6 +137,7 @@ export function ToolGroupFrame({
   count,
   summary,
   summaryCode,
+  summaryMono = true,
   summaryFullText,
   displayTime,
   timeTooltip,
@@ -151,6 +152,8 @@ export function ToolGroupFrame({
   summary?: string | null;
   /** The code `summary` stands for, shown highlighted in its tooltip. */
   summaryCode?: TooltipCodeProps | null;
+  /** False when `summary` is a description, not a command or a path. */
+  summaryMono?: boolean;
   /** The whole path `summary` shortens, shown in its tooltip. */
   summaryFullText?: string | null;
   displayTime?: ReactNode;
@@ -183,6 +186,7 @@ export function ToolGroupFrame({
           {running && !expanded && summary && (
             <TruncatedText
               text={summary}
+              mono={summaryMono}
               tooltipCode={summaryCode}
               fullText={summaryFullText}
               data-testid="tool-call-group-last-summary"

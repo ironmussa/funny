@@ -55,11 +55,11 @@ export function useThreadJobsById(threadId: string): Record<string, Job> {
 }
 
 /**
- * The last line a job printed, refetched while the reader is mounted; null
- * until the first read, and for a job that printed nothing.
+ * The last line a job printed, refetched while the reader is mounted and
+ * `enabled`; null until the first read, and for a job that printed nothing.
  */
-export function useJobLastLine(jobId: string): string | null {
-  return useDataQuery(jobLastLineQuery(jobId)).data?.line ?? null;
+export function useJobLastLine(jobId: string, enabled: boolean): string | null {
+  return useDataQuery({ ...jobLastLineQuery(jobId), enabled }).data?.line ?? null;
 }
 
 /** One thread's watchers, keyed by id. */

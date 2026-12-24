@@ -81,7 +81,7 @@ afterEach(() => {
 });
 
 describe('a thread whose turn ended with a background job running', () => {
-  test('waits for the job, with its last output, instead of showing the run as finished', async () => {
+  test('waits for the job, described in one line, instead of showing the run as finished', async () => {
     const reads = logReads('creating cluster\nrestore pod: BackOff (attempt 3)\n');
     try {
       seedBackgroundActivity({ jobs: [job()] });
@@ -94,11 +94,11 @@ describe('a thread whose turn ended with a background job running', () => {
       expect(card.querySelector('[data-testid="command-card-status"]')).toBeNull();
       // The result card (its completion time) would say the run is over.
       expect(container.querySelector('time')).toBeNull();
-      await waitFor(() =>
-        expect(screen.getByTestId('command-waiting-job-1-preview')).toHaveTextContent(
-          'restore pod: BackOff (attempt 3)',
-        ),
-      );
+      // Closed, only the description: no output, and nothing polls for it.
+      expect(card).not.toHaveTextContent('restore pod');
+      expect(reads).not.toHaveBeenCalled();
+      fireEvent.click(screen.getByTestId('command-card-toggle'));
+      await waitFor(() => expect(card).toHaveTextContent('restore pod: BackOff (attempt 3)'));
       // The whole output is one icon away, named for screen readers.
       expect(
         screen.getByTestId('command-waiting-open-job-1').getAttribute('aria-label'),

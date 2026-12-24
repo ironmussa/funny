@@ -49,10 +49,10 @@ function useShownThreadJobs(threadId: string | undefined): Job[] {
 /**
  * The end of a thread whose agent ended its turn with a background job still
  * running: the thread is not done, it waits for the command. One command card
- * per job, the same card that shows the job's report and end: its label, a
- * running badge and the time it has run, the last line it printed, and the
- * command with that output when expanded, plus a way to its whole output. The
- * agent is asleep meanwhile, so this card is all the user sees of the command.
+ * per job, the same card that shows the job's report and end, in one line: its
+ * description, a spinner and the time it has run, and the command with the last
+ * line it printed when expanded, plus a way to its whole output. The agent is
+ * asleep meanwhile, so this card is all the user sees of the command.
  * Several commands fold into one group, as consecutive calls of a tool do in
  * the stream: collapsed it shows the latest one, open every card.
  */
@@ -76,13 +76,14 @@ function CommandWaiting({ jobs }: { jobs: Job[] }) {
         count={jobs.length}
         summary={latest.label || latest.command}
         summaryCode={latest.label ? null : { code: latest.command, language: 'bash' }}
+        summaryMono={!latest.label}
         displayTime={formatDuration(elapsed, t)}
         running
         expanded={expanded}
         onToggle={() => setExpanded(!expanded)}
       >
         {jobs.map((job) => (
-          <JobWaitingCard key={job.id} job={job} hideLabel />
+          <JobWaitingCard key={job.id} job={job} />
         ))}
       </ToolGroupFrame>
     </div>
@@ -116,9 +117,11 @@ export function ThreadCommandsDock({
   );
 }
 
-function JobWaitingCard({ job, hideLabel }: { job: Job; hideLabel?: boolean }) {
+function JobWaitingCard({ job }: { job: Job }) {
   const { t } = useTranslation();
-  const lastLine = useJobLastLine(job.id);
+  // Only the open card shows the output, so a closed one does not poll for it.
+  const [open, setOpen] = useState(false);
+  const lastLine = useJobLastLine(job.id, open);
   const elapsed = useElapsedMs(job.startedAt);
   const { scopeId } = useTerminalScope();
 
@@ -134,8 +137,8 @@ function JobWaitingCard({ job, hideLabel }: { job: Job; hideLabel?: boolean }) {
       parsed={{ command: job.command, cwd: job.cwd, label: job.label, status: job.status }}
       output={lastLine ?? undefined}
       running
-      hideLabel={hideLabel}
-      preview={lastLine}
+      hideLabel
+      onExpandedChange={setOpen}
       displayTime={<span className="tabular-nums">{formatDuration(elapsed, t)}</span>}
       actions={
         <>

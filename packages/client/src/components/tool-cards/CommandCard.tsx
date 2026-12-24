@@ -79,8 +79,8 @@ export function CommandCard({
   running = false,
   hideLabel,
   displayTime,
-  preview,
   actions,
+  onExpandedChange,
   testId = 'command-card',
 }: {
   parsed: JsonObject;
@@ -90,13 +90,17 @@ export function CommandCard({
   hideLabel?: boolean;
   /** Right of the header: the call's time, or a live elapsed time. */
   displayTime?: ReactNode;
-  /** One line under the header while collapsed (a running job's last output). */
-  preview?: string | null;
   /** Buttons right of the header, outside the toggle. */
   actions?: ReactNode;
+  /** Told when the user opens or closes the card, to load what only the open card shows. */
+  onExpandedChange?: (expanded: boolean) => void;
   testId?: string;
 }) {
   const [expanded, setExpanded] = useState(false);
+  const toggle = () => {
+    setExpanded(!expanded);
+    onExpandedChange?.(!expanded);
+  };
   const { command, cwd, summary, status, exitCode } = jobFields(parsed);
   const shownOutput = useMemo(() => jobOutput(output), [output]);
   // A background `funny_run_checks` job prints only its summary: show it as the
@@ -112,7 +116,7 @@ export function CommandCard({
       <div className="flex min-w-0 items-center">
         <CommandCardHeader
           expanded={expanded}
-          onToggle={() => setExpanded(!expanded)}
+          onToggle={toggle}
           hideLabel={hideLabel}
           summary={
             showsCallSummary({ running: running || status === 'running', expanded, hideLabel })
@@ -126,16 +130,6 @@ export function CommandCard({
         />
         {actions && <div className="flex shrink-0 items-center gap-1 pr-2">{actions}</div>}
       </div>
-      {!expanded && preview && (
-        <div className="px-3 pb-1.5 text-xs">
-          <TruncatedText
-            text={preview}
-            render={<code />}
-            className="block"
-            data-testid={`${testId}-preview`}
-          />
-        </div>
-      )}
       {expanded && (
         <CommandCardBody
           checkSummary={checkSummary}
@@ -187,6 +181,8 @@ function CommandCardHeader({
       {summary && (
         <TruncatedText
           text={summary}
+          // A description is prose; only the command itself is code.
+          mono={command === summary}
           tooltipCode={command === summary ? { code: command, language: 'bash' } : null}
         />
       )}

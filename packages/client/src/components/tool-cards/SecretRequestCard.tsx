@@ -85,9 +85,7 @@ function Frame({
         </span>
         {name && <span className="text-muted-foreground min-w-0 truncate font-mono">{name}</span>}
         {displayTime && (
-          <span className="text-muted-foreground text-2xs shrink-0 tabular-nums">
-            {displayTime}
-          </span>
+          <span className="text-muted-foreground shrink-0 tabular-nums">{displayTime}</span>
         )}
         <StateBadge state={state} />
       </div>

@@ -236,13 +236,11 @@ function McpToolCardMeta({
         />
       )}
       {durationMs != null && (
-        <span className="text-muted-foreground/70 text-2xs tabular-nums">
+        <span className="text-muted-foreground/70 tabular-nums">
           {formatDurationMs(durationMs)}
         </span>
       )}
-      {displayTime && (
-        <span className="text-muted-foreground text-2xs tabular-nums">{displayTime}</span>
-      )}
+      {displayTime && <span className="text-muted-foreground tabular-nums">{displayTime}</span>}
     </span>
   );
 }

@@ -133,9 +133,7 @@ function CheckHeader({
       <span className="text-muted-foreground min-w-0 truncate font-medium">{label}</span>
       {onToggle && <ToolCardChevron expanded={!!expanded} />}
       {displayTime && (
-        <span className="text-muted-foreground text-2xs ml-auto shrink-0 tabular-nums">
-          {displayTime}
-        </span>
+        <span className="text-muted-foreground ml-auto shrink-0 tabular-nums">{displayTime}</span>
       )}
     </button>
   );

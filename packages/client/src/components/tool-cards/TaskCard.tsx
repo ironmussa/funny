@@ -225,9 +225,7 @@ function TaskCardHeader({
       )}
       <span className="ml-auto flex shrink-0 items-center gap-2">
         {displayTime && (
-          <span className="text-muted-foreground text-2xs shrink-0 tabular-nums">
-            {displayTime}
-          </span>
+          <span className="text-muted-foreground shrink-0 tabular-nums">{displayTime}</span>
         )}
         {spinning && <Spinner size="sm" tone="muted" />}
       </span>

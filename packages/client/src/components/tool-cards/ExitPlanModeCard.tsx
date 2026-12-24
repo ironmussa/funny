@@ -417,9 +417,7 @@ export const ExitPlanModeCard = memo(function ExitPlanModeCard({
         {!submitted && (
           <span className="text-muted-foreground">{t('thread.planWaitingForResponse')}</span>
         )}
-        {displayTime && (
-          <span className="text-muted-foreground text-2xs tabular-nums">{displayTime}</span>
-        )}
+        {displayTime && <span className="text-muted-foreground tabular-nums">{displayTime}</span>}
         <span className="ml-auto flex items-center gap-1.5">
           {submitted && (
             <span className="bg-status-success/10 text-status-success/80 shrink-0 rounded px-1.5 py-0.5 text-xs font-medium">

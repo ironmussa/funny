@@ -501,7 +501,8 @@ mark.md-search-match[data-active='true'] {
 }
 
 @utility thread-timestamp {
-  @apply text-2xs shrink-0 leading-4 whitespace-nowrap tabular-nums;
+  /* The size of the text around it. */
+  @apply shrink-0 whitespace-nowrap tabular-nums;
 }
 
 @utility icon-2xs {

@@ -194,7 +194,7 @@ export function ToolGroupFrame({
               <WithTooltip label={timeTooltip}>
                 <span
                   data-testid="tool-call-group-time"
-                  className="text-muted-foreground text-2xs shrink-0 tabular-nums"
+                  className="text-muted-foreground shrink-0 tabular-nums"
                 >
                   {displayTime}
                 </span>

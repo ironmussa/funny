@@ -13,6 +13,8 @@ interface PromptContextBarProps {
   children?: React.ReactNode;
   createWorktree: boolean;
   onCreateWorktreeChange?: (v: boolean) => void;
+  /** The thread exists, so its mode is decided: the switch only shows it. */
+  worktreeModeFixed?: boolean;
 }
 
 const noop = () => {};
@@ -38,6 +40,7 @@ export function PromptContextBar({
   children,
   createWorktree,
   onCreateWorktreeChange,
+  worktreeModeFixed = false,
 }: PromptContextBarProps) {
   const { t } = useTranslation();
   if (!show) return null;
@@ -51,11 +54,17 @@ export function PromptContextBar({
           {children}
         </ComposerWorktreeModeContext.Provider>
       </div>
-      <label className="flex shrink-0 cursor-pointer items-center gap-1.5">
+      <label
+        className={cn(
+          'flex shrink-0 items-center gap-1.5',
+          worktreeModeFixed ? 'cursor-default' : 'cursor-pointer',
+        )}
+      >
         <Switch
           data-testid="prompt-worktree-switch"
           checked={createWorktree}
           onCheckedChange={onCreateWorktreeChange ?? noop}
+          disabled={worktreeModeFixed}
           tabIndex={-1}
           className="scale-90"
         />

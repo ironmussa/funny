@@ -83,6 +83,8 @@ export interface PromptInputUIProps {
   projectId?: string;
   createWorktree?: boolean;
   onCreateWorktreeChange?: (v: boolean) => void;
+  /** The worktree switch shows the mode of a thread that exists and cannot be changed. */
+  worktreeModeFixed?: boolean;
   /** Runtime of the new thread: `local`, `remote` or `sandbox` (the project's sandbox). */
   runtime?: string;
   onRuntimeChange?: (v: string) => void;
@@ -426,6 +428,7 @@ export const PromptInputUI = memo(function PromptInputUI(rawProps: PromptInputUI
         show={visible.contextBar}
         createWorktree={props.createWorktree}
         onCreateWorktreeChange={props.onCreateWorktreeChange}
+        worktreeModeFixed={props.worktreeModeFixed}
       >
         {props.newThreadContextBar}
       </PromptContextBar>

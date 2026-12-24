@@ -1,4 +1,4 @@
-import type { ImageAttachment } from '@funny/shared';
+import type { ImageAttachment, ThreadMode } from '@funny/shared';
 import { memo, useCallback } from 'react';
 
 import { openTool } from '@/components/workbench/workbench-controller';
@@ -24,6 +24,8 @@ interface PromptInputProps {
   newThreadContextBar?: React.ReactNode;
   showBacklog?: boolean;
   projectId?: string;
+  /** Mode of a thread that exists and has not started: the worktree switch shows it, locked. */
+  fixedThreadMode?: ThreadMode;
   initialPrompt?: string;
   initialImages?: ImageAttachment[];
   /** Imperative ref — PromptInput writes setPrompt into it so the parent can restore text */
@@ -52,6 +54,7 @@ export const PromptInput = memo(function PromptInput({
   newThreadContextBar,
   showBacklog = false,
   projectId: propProjectId,
+  fixedThreadMode,
   initialPrompt: initialPromptProp,
   initialImages: initialImagesProp,
   setPromptRef,
@@ -70,6 +73,7 @@ export const PromptInput = memo(function PromptInput({
     running,
     isNewThread,
     propProjectId,
+    fixedThreadMode,
     initialPromptProp,
     threadOverride,
     onProviderChange,
@@ -105,6 +109,7 @@ export const PromptInput = memo(function PromptInput({
         projectId={state.effectiveProjectId ?? undefined}
         createWorktree={state.createWorktree}
         onCreateWorktreeChange={state.setCreateWorktree}
+        worktreeModeFixed={fixedThreadMode !== undefined}
         runtime={state.runtime}
         onRuntimeChange={state.setRuntime}
         runtimeModes={state.runtimeModes}

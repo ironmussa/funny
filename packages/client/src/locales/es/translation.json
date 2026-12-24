@@ -3481,8 +3481,8 @@
     "chip": "worktree no disponible",
     "rowTooltip": "El worktree de este hilo ya no existe",
     "restorable": {
-      "title": "El worktree de este hilo ya no existe, pero su rama {{branch}} sí.",
-      "body": "Restáuralo para seguir donde lo dejaste. Los cambios sin commit no se pueden recuperar."
+      "title": "Este hilo no tiene worktree, pero su rama {{branch}} sí existe.",
+      "body": "Restaura el worktree para seguir en esa rama. Los cambios sin commit no se pueden recuperar."
     },
     "integrated": {
       "title": "El trabajo de este hilo ya está en {{base}}.",
@@ -3494,11 +3494,11 @@
       "gone": "Sus commits no están en ninguna rama: este trabajo se perdió."
     },
     "unknown": {
-      "title": "El worktree y la rama de este hilo ya no existen.",
+      "title": "Este hilo no tiene worktree ni rama.",
       "body": "funny no tiene registro del último commit de la rama, así que no puede saber si su trabajo llegó a {{base}}."
     },
     "generic": {
-      "title": "El worktree de este hilo ya no existe.",
+      "title": "Este hilo no tiene worktree.",
       "ownerOnly": "Solo el dueño del hilo puede restaurarlo.",
       "failed": "No se pudo comprobar qué pasó con él."
     },

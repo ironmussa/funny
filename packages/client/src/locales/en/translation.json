@@ -3487,8 +3487,8 @@
     "chip": "worktree missing",
     "rowTooltip": "This thread's worktree no longer exists",
     "restorable": {
-      "title": "This thread's worktree no longer exists, but its branch {{branch}} does.",
-      "body": "Restore it to keep working where you left off. Changes that were not committed cannot be recovered."
+      "title": "This thread has no worktree, but its branch {{branch}} exists.",
+      "body": "Restore the worktree to keep working on that branch. Changes that were never committed cannot be recovered."
     },
     "integrated": {
       "title": "This thread's work is already in {{base}}.",
@@ -3500,11 +3500,11 @@
       "gone": "Its commits are not on any branch: this work is lost."
     },
     "unknown": {
-      "title": "This thread's worktree and branch no longer exist.",
+      "title": "This thread has no worktree and no branch.",
       "body": "funny has no record of the branch's last commit, so it cannot tell whether its work reached {{base}}."
     },
     "generic": {
-      "title": "This thread's worktree no longer exists.",
+      "title": "This thread has no worktree.",
       "ownerOnly": "Only the thread's owner can restore it.",
       "failed": "Could not check what happened to it."
     },

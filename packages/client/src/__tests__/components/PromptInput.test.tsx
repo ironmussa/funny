@@ -1018,6 +1018,34 @@ test('keeps image attachments per thread and restores them from the draft', asyn
   view.unmount();
 });
 
+test('what the user typed over a stored prompt is kept when they come back', async () => {
+  const { useDraftStore } = await import('@/stores/draft-store');
+  useDraftStore.setState({ drafts: {} });
+  const ui = <PromptInput onSubmit={vi.fn()} projectId="p1" isNewThread initialPrompt="stored" />;
+  const editor = () => expectInstance(screen.getByTestId('prompt-editor'), HTMLTextAreaElement);
+
+  const first = await renderPrompt(ui, { threadId: 'backlog-1' });
+  expect(editor().value).toBe('stored');
+  fireEvent.change(editor(), { target: { value: 'edited' } });
+  first.unmount();
+
+  const second = await renderPrompt(ui, { threadId: 'backlog-1' });
+  expect(editor().value).toBe('edited');
+  second.unmount();
+  useDraftStore.setState({ drafts: {} });
+});
+
+test('the worktree switch shows the mode of a thread that exists, locked', async () => {
+  const view = await renderPrompt(
+    <PromptInput onSubmit={vi.fn()} projectId="p1" isNewThread fixedThreadMode="worktree" />,
+    { threadId: 'backlog-1' },
+  );
+  const worktree = screen.getByTestId('prompt-worktree-switch');
+  expect(worktree.getAttribute('aria-checked')).toBe('true');
+  expect(worktree.hasAttribute('disabled')).toBe(true);
+  view.unmount();
+});
+
 test('keeps selectionRef synced with the composer model selection and clears it on unmount', async () => {
   mocked(systemApi.getProviders).mockReturnValue(
     okAsync({

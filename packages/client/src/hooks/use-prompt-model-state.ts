@@ -1,4 +1,4 @@
-import type { PermissionMode } from '@funny/shared';
+import type { PermissionMode, ThreadMode } from '@funny/shared';
 import { providerHoldsMode } from '@funny/shared/models';
 import type { ToolPolicyId } from '@funny/shared/tool-policy';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
@@ -68,20 +68,25 @@ export function usePromptRuntime({
   projectId,
   launcherUrl,
   defaultThreadMode,
+  fixedThreadMode,
   onWorktreeModeChange,
 }: {
   isNewThread: boolean;
   projectId: string | null | undefined;
   launcherUrl: string | null | undefined;
   defaultThreadMode: string;
+  /** Mode of a thread that exists already; the project's default and the toggle do not apply. */
+  fixedThreadMode?: ThreadMode;
   onWorktreeModeChange?: (enabled: boolean) => void;
 }) {
   // Follows the caller's runtime row until they flip the toggle for this
   // project. The row loads asynchronously, so seeding state once from it would
   // start a worktree user on `local` and create a local thread by mistake.
   const [choice, setChoice] = useState<{ projectId: string | null | undefined; value: boolean }>();
-  const createWorktree =
-    choice && choice.projectId === projectId ? choice.value : defaultThreadMode === 'worktree';
+  const chosen = choice?.projectId === projectId ? choice?.value : undefined;
+  const createWorktree = fixedThreadMode
+    ? fixedThreadMode === 'worktree'
+    : (chosen ?? defaultThreadMode === 'worktree');
   const setCreateWorktree = useCallback(
     (v: boolean) => {
       setChoice({ projectId, value: v });
@@ -403,6 +408,7 @@ function usePromptPermissionMode({
 export function usePromptSelection({
   isNewThread,
   effectiveThreadId,
+  fixedThreadMode,
   project,
   active,
   onWorktreeModeChange,
@@ -410,6 +416,7 @@ export function usePromptSelection({
 }: {
   isNewThread: boolean;
   effectiveThreadId: string | undefined;
+  fixedThreadMode?: ThreadMode;
   project: {
     effectiveProject?: { launcherUrl?: string | null };
     resolvedProjectId?: string | null;
@@ -435,6 +442,7 @@ export function usePromptSelection({
     projectId: project.resolvedProjectId,
     launcherUrl: project.effectiveProject?.launcherUrl,
     defaultThreadMode: project.defaultThreadMode,
+    fixedThreadMode,
     onWorktreeModeChange,
   });
   const model = usePromptModelSelection({

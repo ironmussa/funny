@@ -8,9 +8,9 @@ import { useDraftStore } from '@/stores/draft-store';
 
 type Draft = ReturnType<typeof useDraftStore.getState>['drafts'][string];
 
-/** Content to load into the editor for a thread: saved draft, then initial prompt. */
-function pickDraftContent(draft: Draft | undefined, initialPrompt: string | undefined) {
-  return draft?.editorContent || draft?.prompt || initialPrompt || undefined;
+/** The text the user left unsent in a thread's composer. */
+function unsentContent(draft: Draft | undefined) {
+  return draft?.editorContent || draft?.prompt || undefined;
 }
 
 /**
@@ -40,7 +40,7 @@ function swapDraftOnThreadChange(
 
   if (nextId && nextId !== prevId) {
     const draft = useDraftStore.getState().drafts[nextId];
-    const content = pickDraftContent(draft, initialPrompt);
+    const content = unsentContent(draft) || initialPrompt;
     if (content) editor?.setContent(content);
     else editor?.clear();
     restoreDraftImages(attachments, draft, prevId === null);
@@ -152,8 +152,12 @@ export function usePromptDraft({
   useEditorAutoFocus(editorRef, effectiveThreadId, running, loading);
 
   useEffect(() => {
-    if (initialPromptProp) editorRef.current?.setContent(initialPromptProp);
-  }, [initialPromptProp, editorRef]);
+    if (!initialPromptProp) return;
+    // What the user typed over the stored prompt wins, as in the swap above.
+    const threadId = threadIdRef.current;
+    if (threadId && unsentContent(useDraftStore.getState().drafts[threadId])) return;
+    editorRef.current?.setContent(initialPromptProp);
+  }, [initialPromptProp, editorRef, threadIdRef]);
 
   return { hasSubmittedRef, clearPromptDraft };
 }

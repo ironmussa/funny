@@ -164,6 +164,7 @@ export function ThreadIdleStarter({ activeThread }: Props) {
             loading={sending}
             isNewThread
             projectId={activeThread.projectId}
+            fixedThreadMode={activeThread.mode}
             initialPrompt={stored.entries.length > 0 ? stored.body : activeThread.initialPrompt}
             initialImages={initialImages}
           />

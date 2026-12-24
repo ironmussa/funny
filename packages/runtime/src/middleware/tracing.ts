@@ -8,6 +8,7 @@
  * active in-flight requests via an UpDownCounter-style gauge.
  */
 
+import { parseTraceparent, runWithTrace, toTraceparent } from '@funny/shared/lib/trace-context';
 import type { Context, Next } from 'hono';
 import { matchedRoutes } from 'hono/route';
 
@@ -19,18 +20,6 @@ import {
   type TelemetryAttributes,
 } from '../lib/telemetry.js';
 
-// ── W3C Trace Context parsing ────────────────────────────────────
-// https://www.w3.org/TR/trace-context/#traceparent-header-field-values
-// Format: version-traceId-parentId-traceFlags  (e.g. 00-<32hex>-<16hex>-01)
-const TRACEPARENT_RE = /^00-([0-9a-f]{32})-([0-9a-f]{16})-([0-9a-f]{2})$/;
-
-function parseTraceparent(header: string | null): { traceId: string; parentSpanId: string } | null {
-  if (!header) return null;
-  const m = header.match(TRACEPARENT_RE);
-  if (!m) return null;
-  return { traceId: m[1], parentSpanId: m[2] };
-}
-
 // ── Active request counter ───────────────────────────────────────
 let activeRequests = 0;
 
@@ -40,6 +29,7 @@ let activeRequests = 0;
  * For each request it:
  * - Extracts W3C traceparent header to propagate trace context
  * - Creates a span with method, route, status, and duration
+ * - Runs the handlers inside it, so their logs and spans join its trace
  * - Sets a traceparent response header for downstream correlation
  * - Tracks active in-flight requests (http.server.active_requests gauge)
  * - Records `http.server.duration` histogram (ms)
@@ -49,12 +39,12 @@ export async function tracingMiddleware(c: Context, next: Next) {
   const method = c.req.method;
 
   // Parse incoming W3C traceparent header
-  const incoming = parseTraceparent(c.req.header('traceparent') ?? null);
+  const incoming = parseTraceparent(c.req.header('traceparent'));
 
   // Start the span early with a placeholder name — we'll update it after routing
   const span = startSpan(`${method} ${c.req.path}`, {
     traceId: incoming?.traceId,
-    parentSpanId: incoming?.parentSpanId,
+    parentSpanId: incoming?.spanId,
     attributes: {
       'http.method': method,
       'http.url': c.req.path,
@@ -66,13 +56,14 @@ export async function tracingMiddleware(c: Context, next: Next) {
   c.set('spanId', span.spanId);
 
   // Set response traceparent so the client can correlate
-  c.header('traceparent', `00-${span.traceId}-${span.spanId}-01`);
+  c.header('traceparent', toTraceparent(span));
 
   // Track active requests
   activeRequests++;
   metric('http.server.active_requests', activeRequests, { unit: '1', type: 'gauge' });
 
-  await next();
+  // Logs and spans made while serving the request join its trace.
+  await runWithTrace(span, next);
 
   activeRequests--;
   metric('http.server.active_requests', activeRequests, { unit: '1', type: 'gauge' });

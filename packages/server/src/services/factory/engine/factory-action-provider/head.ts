@@ -86,6 +86,7 @@ export function createHeadChecks(
     await record.write({ risk });
     await record.gates.decided(riskGateDecision(sha, risk));
     metric('factory.integration_event', 1, {
+      unit: '1',
       type: 'sum',
       attributes: { event: `risk_${risk.level}`, repo: scope.repo },
     });
@@ -113,6 +114,7 @@ export function createHeadChecks(
       error: published.error.message,
     });
     metric('factory.integration_event', 1, {
+      unit: '1',
       type: 'sum',
       attributes: { event: 'review_unpublished', repo: scope.repo },
     });

@@ -24,6 +24,7 @@ export function timeThreadApply<T>(
     metric('thread.load.apply_ms', performance.now() - startedAt, {
       unit: 'ms',
       type: 'gauge',
+      // oxlint-disable-next-line abbacchio/no-unbounded-metric-attribute -- a load path, not a URL
       attributes: { phase, path, messages: String(messages) },
     });
   }

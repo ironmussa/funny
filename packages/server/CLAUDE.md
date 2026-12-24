@@ -4,7 +4,9 @@
 
 **Always send logs to Abbacchio.** When adding new functionality, error handling, or debug output, use the existing logger and telemetry utilities so that logs, metrics, and traces are sent to Abbacchio via OTLP.
 
-- **Logs:** Use `log` from `packages/runtime/src/lib/logger.ts` (Winston with `AbbacchioWinstonTransport`). Always include a `namespace` field to identify the module.
-- **Metrics/Traces:** Use `metric()`, `startSpan()`, and related helpers from `packages/runtime/src/lib/telemetry.ts` (`@abbacchio/transport`).
+- **Logs:** Use `log` from `src/lib/logger.ts` (Winston with `AbbacchioWinstonTransport`). Always include a `namespace` field to identify the module.
+- **Metrics/Traces:** Use `metric()`, `startSpan()`, and related helpers from `src/lib/telemetry.ts` (`@abbacchio/transport`).
 - Do NOT use bare `console.log` / `console.error` — always prefer the structured logger so output reaches Abbacchio.
+- **Trace links are automatic inside a request.** `middleware/tracing.ts` continues the browser's `traceparent` and runs the handlers inside its span (`@funny/shared/lib/trace-context`): logs and `startSpan()` join it, and `GrpcRunnerRequestAdapter` sends it to the runner. Work that is not part of a request (sweeps, timers) wraps itself in `runWithTrace(span, …)`.
+- The `abbacchio/*` lint rules check this (`tools/oxlint/abbacchio`): a unit on every metric, no ids in its attributes, spans ended, the caught error in the log. New log messages are constant, with their values as fields.
 - When creating new services or route handlers, add relevant spans and metrics (e.g., request duration, error counts).

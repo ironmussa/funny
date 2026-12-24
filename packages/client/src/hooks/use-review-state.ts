@@ -246,6 +246,7 @@ function useResetOnContextChange({
       attributes: {
         decision: reviewPaneOpen ? 'refresh' : 'defer',
         contextChanged: String(contextChanged),
+        // oxlint-disable-next-line abbacchio/no-unbounded-metric-attribute -- read per thread, see CLAUDE.md
         threadId: effectiveThreadId ?? projectModeId ?? 'unknown',
       },
     });

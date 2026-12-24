@@ -13,6 +13,7 @@ import {
   getTelemetryIdentity,
   isTelemetryExportEnabled,
 } from '@funny/shared/lib/telemetry-identity';
+import { activeTrace } from '@funny/shared/lib/trace-context';
 
 const SERVICE_NAME = 'funny-server';
 const endpoint = process.env.OTLP_ENDPOINT || 'http://localhost:4000';
@@ -36,18 +37,18 @@ export type TelemetryAttributeValue = string | number | boolean | null | undefin
 /** Attributes of a metric data point or a span. */
 export type TelemetryAttributes = Record<string, TelemetryAttributeValue>;
 
-/** Record a metric (counter or gauge). Pass `unit` on every call. */
+/** Record a metric (counter or gauge). Every metric must declare its unit. */
 export function metric(
   name: string,
   value: number,
-  opts?: { type?: 'sum' | 'gauge'; unit?: string; attributes?: TelemetryAttributes },
+  opts: { unit: string; type?: 'sum' | 'gauge'; attributes?: TelemetryAttributes },
 ) {
   telemetry.addMetric({
     name,
     value,
-    type: opts?.type ?? 'sum',
-    unit: opts?.unit,
-    attributes: opts?.attributes,
+    type: opts.type ?? 'sum',
+    unit: opts.unit,
+    attributes: opts.attributes,
   });
 }
 
@@ -84,12 +85,17 @@ export interface SpanHandle {
   end: (status?: 'ok' | 'error', errorMsg?: string) => void;
 }
 
-/** Start a trace span — returns a handle whose name/attributes can be updated before end() */
+/**
+ * Start a trace span — returns a handle whose name/attributes can be updated before end().
+ * With no `traceId`, it is a child of the operation it runs in (the request being served).
+ */
 export function startSpan(
   name: string,
   opts?: { traceId?: string; parentSpanId?: string; attributes?: TelemetryAttributes },
 ): SpanHandle {
-  const traceId = opts?.traceId ?? randomHex(16);
+  const active = opts?.traceId ? undefined : activeTrace();
+  const traceId = opts?.traceId ?? active?.traceId ?? randomHex(16);
+  const parentSpanId = opts?.parentSpanId ?? active?.spanId;
   const spanId = randomHex(8);
   const startTime = Date.now();
 
@@ -105,7 +111,7 @@ export function startSpan(
       const span: SpanRecord = {
         traceId,
         spanId,
-        parentSpanId: opts?.parentSpanId,
+        parentSpanId,
         name: handle.name,
         startTimeUnixNano: String(startTime * 1_000_000),
         endTimeUnixNano: String(endTime * 1_000_000),

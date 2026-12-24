@@ -48,7 +48,7 @@ export function noteAccountPauseTransition(
     transition,
     ...details,
   });
-  metric('factory.account_limit', 1, { type: 'sum', attributes: { transition } });
+  metric('factory.account_limit', 1, { unit: '1', type: 'sum', attributes: { transition } });
 }
 
 /** What the watcher reads of a pause's runs. */

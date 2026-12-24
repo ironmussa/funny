@@ -12,10 +12,13 @@ import 'winston-daily-rotate-file';
 import { processVersion } from '@funny/shared/lib/process-version';
 import { logMaxFiles } from '@funny/shared/lib/retention';
 import { getTelemetryIdentity, isTestProcess } from '@funny/shared/lib/telemetry-identity';
+import { activeTrace } from '@funny/shared/lib/trace-context';
 import winston from 'winston';
 
 import { DATA_DIR } from './data-dir.js';
 import { getTelemetryConfig } from './telemetry-config.js';
+import { getThreadTrace } from './thread-trace.js';
+import { isString } from './value-guards.js';
 
 const isDev = process.env.NODE_ENV !== 'production';
 
@@ -31,6 +34,18 @@ const telemetryTransport = new AbbacchioWinstonTransport({
   enabled: cfg.enabled,
   ...getTelemetryIdentity('funny-runtime', processVersion),
 });
+
+/**
+ * Links a log to the request it was written in or, outside of one, to the run
+ * of its thread's agent. Only on the Abbacchio transport: the console and the
+ * files stay readable.
+ */
+export const traceFormat = winston.format((info) => {
+  const { threadId } = info;
+  const trace = activeTrace() ?? (isString(threadId) ? getThreadTrace(threadId) : undefined);
+  return trace ? { ...info, ...trace } : info;
+});
+telemetryTransport.format = traceFormat();
 
 export const log = winston.createLogger({
   level: process.env.LOG_LEVEL || 'info',

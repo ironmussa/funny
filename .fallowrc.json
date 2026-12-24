@@ -6,6 +6,7 @@
   "ignorePatterns": [
     "packages/client/vendor/**",
     "tools/oxlint/anti-slop/**",
+    "tools/oxlint/abbacchio/**",
     "spikes/**",
     "formal/**"
   ],

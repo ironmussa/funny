@@ -143,6 +143,7 @@ async function checkOne(
     if (wrote.isOk() && wrote.value) {
       report.regressed += 1;
       metric('factory.merge_durability', 1, {
+        unit: '1',
         attributes: { result: 'regressed', signal: signal.signal },
       });
     }
@@ -152,7 +153,7 @@ async function checkOne(
     const wrote = await store.finish(row.runId, { state: 'held' }, now);
     if (wrote.isOk() && wrote.value) {
       report.held += 1;
-      metric('factory.merge_durability', 1, { attributes: { result: 'held' } });
+      metric('factory.merge_durability', 1, { unit: '1', attributes: { result: 'held' } });
     }
     return;
   }

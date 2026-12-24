@@ -1,5 +1,6 @@
 import { describe, expect, test } from 'bun:test';
 
+import { runWithTrace } from '@funny/shared/lib/trace-context';
 import { FailureCode } from '@funny/shared/runner-v2/common';
 
 import { resolveRunnerGrpcConfig } from '../../services/grpc/config.js';
@@ -55,6 +56,28 @@ describe('GrpcRunnerRequestAdapter', () => {
     await expect(
       adapter.request('r1', { method: 'GET', path: '/api/health', headers: {} }),
     ).rejects.toThrow(/no active gRPC tunnel/);
+  });
+
+  test('passes the active trace on to the runner instead of the one it was given', async () => {
+    const seen: TunnelDispatchRequest[] = [];
+    const adapter = adapterWith((_runnerId, request) => {
+      seen.push(request);
+      return {
+        response: Promise.resolve({ statusCode: 204, headers: [] }),
+        body: (async function* () {})(),
+        completed: Promise.resolve(),
+      };
+    });
+    const request = { method: 'GET', path: '/api/health', headers: { Traceparent: 'old' } };
+    const trace = { traceId: 'a'.repeat(32), spanId: 'b'.repeat(16) };
+
+    await runWithTrace(trace, () => adapter.request('r1', request));
+    await adapter.request('r1', request);
+
+    expect(seen.map(({ headers }) => headers)).toEqual([
+      [{ name: 'traceparent', value: `00-${trace.traceId}-${trace.spanId}-01` }],
+      [{ name: 'Traceparent', value: 'old' }],
+    ]);
   });
 
   test('preserves response shape, request bytes, and deadlines', async () => {

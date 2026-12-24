@@ -153,6 +153,7 @@ async function wakeOne(
   }
   report.delivered++;
   metric('factory.run_wake.delivered', 1, {
+    unit: '1',
     attributes: { events: String(reading.events.length) },
   });
   if (ending) {

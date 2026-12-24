@@ -90,6 +90,7 @@ export function createActionCore(
     if (!next) return;
     state.metrics = next;
     metric('factory.integration_event', 1, {
+      unit: '1',
       type: 'sum',
       attributes: { ...attributes, repo: scope.repo },
     });

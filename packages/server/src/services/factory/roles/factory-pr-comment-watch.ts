@@ -514,7 +514,11 @@ export function createPrCommentWatch(deps: PrCommentDeps, factory: PrCommentFact
     repo,
     now: deps.now ?? Date.now,
     count: (event) =>
-      metric('factory.pr_comment_event', 1, { type: 'sum', attributes: { event, repo } }),
+      metric('factory.pr_comment_event', 1, {
+        unit: '1',
+        type: 'sum',
+        attributes: { event, repo },
+      }),
     warn: (message, fields) =>
       log.warn(message, { namespace: 'factory', factoryId: factory.id, repo, ...fields }),
   };

@@ -12,6 +12,7 @@
 import { createClient, type AbbacchioClient, type SpanRecord } from '@abbacchio/transport';
 import { processVersion } from '@funny/shared/lib/process-version';
 import { getTelemetryIdentity } from '@funny/shared/lib/telemetry-identity';
+import { activeTrace } from '@funny/shared/lib/trace-context';
 
 import { getTelemetryConfig } from './telemetry-config.js';
 
@@ -64,31 +65,7 @@ export function recordHistogram(
   });
 }
 
-// ── Thread-scoped trace context ──────────────────────────────────
-// Maps threadId → active trace context so that spans created across
-// different modules (agent-runner, git handlers) share the same traceId.
-
-export interface TraceContext {
-  traceId: string;
-  spanId: string;
-}
-
-const threadTraceMap = new Map<string, TraceContext>();
-
-/** Set the active trace context for a thread */
-export function setThreadTrace(threadId: string, ctx: TraceContext): void {
-  threadTraceMap.set(threadId, ctx);
-}
-
-/** Get the active trace context for a thread (if any) */
-export function getThreadTrace(threadId: string): TraceContext | undefined {
-  return threadTraceMap.get(threadId);
-}
-
-/** Clear the trace context for a thread */
-export function clearThreadTrace(threadId: string): void {
-  threadTraceMap.delete(threadId);
-}
+export { clearThreadTrace, getThreadTrace, setThreadTrace } from './thread-trace.js';
 
 /** Generate a random hex string of given byte length */
 function randomHex(bytes: number): string {
@@ -108,12 +85,17 @@ export interface SpanHandle {
   end: (status?: 'ok' | 'error', errorMsg?: string) => void;
 }
 
-/** Start a trace span — returns a handle whose name/attributes can be updated before end() */
+/**
+ * Start a trace span — returns a handle whose name/attributes can be updated before end().
+ * With no `traceId`, it is a child of the operation it runs in (the request being served).
+ */
 export function startSpan(
   name: string,
   opts?: { traceId?: string; parentSpanId?: string; attributes?: TelemetryAttributes },
 ): SpanHandle {
-  const traceId = opts?.traceId ?? randomHex(16);
+  const active = opts?.traceId ? undefined : activeTrace();
+  const traceId = opts?.traceId ?? active?.traceId ?? randomHex(16);
+  const parentSpanId = opts?.parentSpanId ?? active?.spanId;
   const spanId = randomHex(8);
   const startTime = Date.now();
 
@@ -129,7 +111,7 @@ export function startSpan(
       const span: SpanRecord = {
         traceId,
         spanId,
-        parentSpanId: opts?.parentSpanId,
+        parentSpanId,
         name: handle.name,
         startTimeUnixNano: String(startTime * 1_000_000),
         endTimeUnixNano: String(endTime * 1_000_000),

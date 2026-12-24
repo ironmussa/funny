@@ -278,6 +278,7 @@ function notifyIncident(
 /** A red base branch that was green after the factory's last merge: no incident. */
 function noteGreenAfterMerge(repo: string, baseBranch: string, redSha: string): void {
   metric('factory.integration_event', 1, {
+    unit: '1',
     type: 'sum',
     attributes: { event: 'incident_skipped_green_after_merge', repo },
   });
@@ -333,7 +334,7 @@ function stillKnown(
 export function createFactorySentinel(deps: SentinelDeps, factory: SentinelFactory, repo: string) {
   const now = deps.now ?? Date.now;
   const count = (event: string) =>
-    metric('factory.integration_event', 1, { type: 'sum', attributes: { event, repo } });
+    metric('factory.integration_event', 1, { unit: '1', type: 'sum', attributes: { event, repo } });
 
   /** Store what the incident ended up with and tell who must know. */
   async function report(

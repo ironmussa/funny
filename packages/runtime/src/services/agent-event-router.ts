@@ -177,7 +177,7 @@ export class AgentEventRouter {
     this.orchestrator.on('agent:message', (threadId: string, msg: any) => {
       this.afterThreadMessages(threadId, 'agent:message', async () => {
         await this.messageHandler.handle(threadId, msg);
-        metric('agent.messages', 1, { unit: '1', type: 'sum', attributes: { threadId } });
+        metric('agent.messages', 1, { unit: '1', type: 'sum' });
       });
     });
 

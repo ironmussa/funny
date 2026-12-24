@@ -117,7 +117,7 @@ export function readFactoryRunWaitFacts(
     })
     .mapErr((error) => {
       span.end('error', error);
-      metric('factory.run_waits.read_failed', 1);
+      metric('factory.run_waits.read_failed', 1, { unit: '1' });
       log.warn('Issue factory could not read what its runs wait for', {
         namespace: 'factory',
         error,

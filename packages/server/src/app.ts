@@ -26,6 +26,7 @@ import {
 import { sandboxAttachmentResponse } from './lib/runner-content-policy.js';
 import type { ServerEnv } from './lib/types.js';
 import { authMiddleware, setAuthInstance } from './middleware/auth.js';
+import { tracingMiddleware } from './middleware/tracing.js';
 
 /** Where the browser posts what the Content Security Policy blocked. */
 const CSP_REPORT_PATH = '/api/csp-report';
@@ -161,6 +162,7 @@ export async function createServerApp(opts: ServerAppOptions): Promise<Hono<Serv
     }),
   );
   app.use('*', logger());
+  app.use('/api/*', tracingMiddleware);
 
   // Health check (before auth)
   app.get('/api/health', (c) => {

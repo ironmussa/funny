@@ -35,7 +35,7 @@ issues:
   max_open: 5
 ```
 
-One zod schema in `@funny/shared/contracts/automations` validates the file and the form. `provider`, `model` and `effort` are optional; without them the activating member's defaults apply. A permission mode is not accepted in a file. `prompt_file` is accepted instead of `prompt`, a path under `.funny/`. `skill` names a folder of `.claude/skills/` whose instructions the agent follows (D13).
+One zod schema in `@funny/shared/contracts/automations` validates the file and the form. `provider`, `model` and `effort` are optional; without them the activating member's defaults apply. A permission mode is not accepted in a file. `prompt_file` is accepted instead of `prompt`, a path under `.funny/`. `skill` is the path of a skill's folder in the repository, whose instructions the agent follows (D13).
 
 ### D2. Findings are lines
 
@@ -73,7 +73,7 @@ The transitions go in one table with a pure function and a compare-and-set, per 
 
 - A finding is **pending** while it is present and has no `handled_at`.
 - A run gives the agent at most 50 pending findings, oldest first. The rest wait for the next run, so a first run on an old repository works through its backlog a night at a time.
-- `handled_at` is set only when the run completed with a valid answer. A failed agent leaves them pending.
+- `run_id` says which run a finding was last given to. `handled_at` is set only when that run completed (with issues on, also with a valid answer, D6). A failed agent leaves them pending.
 - A finding missing from a good check gets `gone_at`. If it comes back it is pending again.
 
 This replaces the separate weekly sweep considered earlier: the backlog moves on every run.
@@ -82,7 +82,7 @@ This replaces the separate weekly sweep considered earlier: the backlog moves on
 
 Its findings reach the agent as `roleInputs`, never in the prompt: they contain text from the repository or from production. `roleInputs` needs a read-only thread, which also means no MCP server, no network and no secrets. So an automation with a check runs only on `claude` or `codex`, and saving it on another provider is refused.
 
-The prompt tells the agent to end with a JSON block: `issues: [{ title, body, findings }]` and `dismissed: [{ finding, reason }]`. The server validates it; each finding given may appear once. An invalid answer fails the run. With `issues` off, `issues` is only the summary's content.
+With issues on, the prompt tells the agent to end with a JSON block: `issues: [{ title, body, findings }]` and `dismissed: [{ finding, reason }]`. The server validates it; each finding given may appear once. An invalid answer fails the run. With issues off there is no block: the last reply is the run's summary, as today.
 
 ### D7. The server opens the issues
 
@@ -161,7 +161,7 @@ So a skill that changes is noticed although the automation's file did not, which
 
 **A run uses one version from start to end.** It is chosen when the run starts and stored in `automation_runs.definition_version` with its commit. The prompt and the skill come from that commit and reach the agent as role inputs, never from the member's checkout, which may have another version or an unfinished edit. A run then says exactly which instructions it followed.
 
-A skill is read as text: `SKILL.md` and the `.md` files beside it, within the limits of role inputs. A skill that is missing, too long, or a symbolic link out of the repository makes the definition invalid, with that reason. Its scripts are not run: the agent has no shell, and what has to be executed goes in the check.
+A skill is read as text: `SKILL.md` and the `.md` files beside it, within the limits of role inputs. The folder has to be in git, wherever it is: many repositories, this one included, ignore `.claude/` and `.agents/`, and a file git does not track has no version and is not on the default branch. A skill that is missing or not tracked, too long, or a symbolic link out of the repository makes the definition invalid, with that reason. Its scripts are not run: the agent has no shell, and what has to be executed goes in the check.
 
 A changed skill applies without approval, like a changed prompt (D11). `approved_check` is a third, separate hash: it covers only what the member approved.
 

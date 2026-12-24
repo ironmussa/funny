@@ -2,7 +2,7 @@
 
 ## 1. Data and contract
 
-- [ ] 1.1 One zod schema for a definition (D1) in `@funny/shared/contracts/automations`, used by the form's inputs. Verify with unit tests: a full file, defaults, each refused field, a schedule that does not parse.
+- [ ] 1.1 The check's zod schema (D1) in `@funny/shared/contracts/automations`, used by the form's inputs and later by the file. Verify with unit tests: defaults, limits, each refused field.
 - [ ] 1.2 Migration for checks: check columns on `automations`, `automation_runs.thread_id` nullable, `automation_findings` (D4, D5). Groups 3 and 4 bring the columns they use. Verify on SQLite and PostgreSQL with existing rows, and that both dialect schemas match.
 - [ ] 1.3 The run's transitions in one pure table with compare-and-set writes, listed in `docs/architecture/state-machines.md` (D4). Verify with a table test and `fitness:status-writers`.
 
@@ -12,16 +12,17 @@
 - [ ] 2.2 The runner's check job: start, poll, cancel, limits, no secrets, `pipefail` (D2, D3). Verify with tests on a temporary repository: findings, bad exit code in a pipe, timeout, output limit, a dirty checkout left untouched, the environment holds no credential.
 - [ ] 2.3 Pure `planFindings(stored, seen)`: new, still there, gone, back; the batch of 50 (D5). Verify with a table test.
 - [ ] 2.4 The scheduler runs the check first; `checking` in the overlap rule and the stale sweep; runs without a thread; remove the placeholder thread. Verify with scheduler tests for every transition, a server stopped while checking, and an old runner that answers 404.
-- [ ] 2.5 The agent of a checked automation: read-only thread, findings as `roleInputs`, validated answer, `handled_at` only on completion (D6). Verify with tests for a valid, an invalid and a missing answer, and the refused providers.
+- [ ] 2.5 The agent of a checked automation: read-only thread, findings as `roleInputs`, `handled_at` only on completion (D5, D6). Verify with tests for a completed and a failed agent, and the refused providers.
 - [ ] 2.6 Agents' automation tools refuse `check` (D11). Verify with a test on create and on update.
 - [ ] 2.7 Client: check fields with "Try the check", runs without a thread in the history and inbox, `settings-index` entries and `data-testid`s. Verify with component tests and `fitness:settings-index`.
-- [ ] 2.8 Docs: openwiki, and in `GLOSSARY.md` "Automation", "Check" and "Finding". Verify that the documented example passes the schema in a test.
+- [ ] 2.8 Docs: openwiki, and in `GLOSSARY.md` "Automation", "Check" and "Finding". Verify that the documented check passes the schema in a test.
 
 ## 3. Issues
 
 - [ ] 3.0 Migration for issues: mode, label, limit and permanent issue on `automations`, `issue_number` on findings. Verify as in 1.2.
 - [ ] 3.1 `subIssues` on `IssueTracker` with GitHub's adapter, `null` where a host lacks it. Verify with adapter tests and `fitness:factory-modules`.
-- [ ] 3.2 Opening issues: parent, sub-issues, limits, marker, retry after a stop (D7). Verify with tests for each scenario of `automation-issues`, one of them stopping between opening and recording.
+- [ ] 3.2 The agent's validated answer (D6). Verify with tests for a valid, an invalid and a missing one.
+- [ ] 3.2b Opening issues: parent, sub-issues, limits, marker, retry after a stop (D7). Verify with tests for each scenario of `automation-issues`, one of them stopping between opening and recording.
 - [ ] 3.3 The permanent issue is refused by the factory's three entries. Verify with one test for each.
 - [ ] 3.4 Client: issue fields, links from a run to its issues, dismissed findings with their reasons. Verify with component tests.
 
@@ -29,6 +30,7 @@
 
 - [ ] 4.0 Migration for the repository: `repo_automations`, the activation columns with their partial unique index, `definition_version` on runs (D8, D10, D13). Verify as in 1.2.
 - [ ] 4.1 `CodeHost`: list a folder at a commit, with git's object ids. Verify with adapter tests, an absent folder included.
+- [ ] 4.1b The file's zod schema, on the check's (D1). Verify with unit tests: a full file, defaults, each refused field, a schedule that does not parse.
 - [ ] 4.2 Synchronization: pure plan (add, change, invalid, repeated `id`, remove, return) and its writer, with the 15 minute poll taken by one process (D8, D9). Verify with a table test, a test of two processes, and that an unchanged head reads no file.
 - [ ] 4.2b Versions (D13): the pure comparison of sources, and a run's prompt and skill taken from its commit. Verify with a table test (skill only, rename, unrelated commit, formatting only, repeated `id`) and that an edited skill in the member's checkout does not reach the agent.
 - [ ] 4.3 Turning on, turning off and taking over; one per definition; findings kept across owners (D10). Verify with tests per role (`view`, `steer`, `manage`) and two members at once.

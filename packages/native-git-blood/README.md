@@ -57,7 +57,8 @@ answers sooner for about the same CPU. Limited to one core, clean: Rust 29, Bloo
 Blood 31.
 
 Compared in 33 situations (staged, deleted, renamed, conflicts, links, submodules, attributes, no
-commits yet, ...), 27 give the same answer. Rust is wrong in four: it does not count a file removed
+commits yet, ...), 27 give the same answer. Rust was wrong in four
+(fixed in #708): it did not count a file removed
 from the index (`git rm`, `git rm --cached`, the old name of a `git mv`) or a staged mode change.
 Blood is wrong in two, because its `git` package does not read the setting:
 
@@ -66,6 +67,22 @@ Blood is wrong in two, because its `git` package does not read the setting:
 
 `git.status` looks only at whether a submodule's folder exists and knows no `.gitattributes`, so
 `src/status.blood` adds both (`binary` and `-diff` only, from the checkout's own files).
+
+## Patches to Blood's `git` package
+
+`patches/` holds three changes to try there, made on v0.0.21 and tested on Linux x86-64 only. This
+package is built on Blood's published `git`, without them. All of `pkg/git`'s tests pass with the
+three applied.
+
+| Patch               | What it does                                              | Effect here                                        |
+| ------------------- | --------------------------------------------------------- | -------------------------------------------------- |
+| `1-read-window`     | reads no more of a pack than an object can take           | `getLog` (500): 10-11 ms to 5-6 ms                 |
+| `2-index-by-parts`  | reads the pack index as lookups need it                   | opening: 1.1 ms to 0.3 ms, public Blood repository |
+| `3-parallel-status` | adds `git.status.status_par`, `status` on several workers | `status`: 22 ms to 11 ms with 4 workers            |
+
+With patch 3 (and 1 and 2) `getUncommittedStats` takes 14 ms clean and 20 ms changed, against Rust's
+15 and 21 in the same run, with the same answers as `git.status`. `status_par` needs
+`std.tasks.Tasks`, so it is a second function and `status` keeps its signature.
 
 ## What stops a full migration
 

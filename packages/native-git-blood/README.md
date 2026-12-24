@@ -15,27 +15,21 @@ bun bench.ts <repo>     # against the Rust module, which must be built too
 
 ## Result (2026-12-24, Linux x86-64, funny's repository: 3,850 commits, 6,941 files)
 
-Median milliseconds per call:
+Median milliseconds per call. The Rust module keeps repositories open between calls
+(`repo_cache.rs`); "reopened" drops that cache before each call, which is what Blood does here.
 
-| Call                         | Rust  | Blood |
-| ---------------------------- | ----- | ----- |
-| `getCurrentBranch`           | 0.05  | 1.07  |
-| `listBranches`               | 0.08  | 1.02  |
-| `listBranchesDetailed`       | 0.07  | 0.95  |
-| `getDefaultBranch`           | 0.05  | 0.77  |
-| `getLog` (20)                | 0.26  | 1.61  |
-| `getLog` (500)               | 6.10  | 28.55 |
-| `getCommitBody`              | 0.07  | 0.82  |
-| `isAncestor` (40 commits)    | 0.34  | 1.59  |
-| `isAncestor` (whole history) | 28.89 | 64.45 |
-| `getUnpulledHashes`          | 0.10  | 0.88  |
-| `getCommitFiles` (HEAD)      | 11.01 | 4.53  |
+| Call                      | Rust | Rust, reopened | Blood |
+| ------------------------- | ---- | -------------- | ----- |
+| `getCurrentBranch`        | 0.06 | 0.20           | 1.14  |
+| `listBranches`            | 0.08 | 0.36           | 1.34  |
+| `getLog` (20)             | 0.26 | 0.58           | 1.83  |
+| `getLog` (500)            | 6.33 | 7.18           | 30.52 |
+| `getCommitBody`           | 0.07 | 0.45           | 1.37  |
+| `isAncestor` (40 commits) | 0.42 | 0.75           | 2.49  |
+| `getCommitFiles` (HEAD)   | 2.02 | 3.68           | 5.07  |
 
-- The answers were equal, except the order of `getLog` (500): Blood's is `git log`'s, Rust's is not.
-- The Rust module keeps repositories open between calls (`repo_cache.rs`); this one opens the
-  repository each time, which is part of the gap on the small calls.
-- `getCommitFiles` is faster because `git.diff.diff_trees` skips equal subtrees, while the Rust code
-  lists both trees in full. The Rust code could do the same.
+The comparison found two defects in the Rust module, both fixed there since: `getLog` walked
+breadth-first, not by date like `git log`, and `getCommitFiles` read both trees in full (11 ms).
 
 ## What stops a full migration
 

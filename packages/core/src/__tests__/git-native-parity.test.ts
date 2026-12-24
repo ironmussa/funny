@@ -633,6 +633,37 @@ describe.skipIf(!nativeAvailable)('native vs CLI parity', () => {
 
   // ─── getCommitFiles ──────────────────────────────────────────
 
+  test('getCommitFiles: nested folders, a file turned folder and a root commit', async () => {
+    const repo = initRepo();
+    mkdirSync(resolve(repo, 'same/deep'), { recursive: true });
+    mkdirSync(resolve(repo, 'gone/deep'), { recursive: true });
+    writeFileSync(resolve(repo, 'same/deep/a.txt'), 'a\n');
+    writeFileSync(resolve(repo, 'gone/deep/b.txt'), 'b\nb\n');
+    writeFileSync(resolve(repo, 'swap'), 'file\n');
+    commitAll(repo, 'root');
+    const root = executeSync('git', ['rev-parse', 'HEAD'], { cwd: repo }).stdout.trim();
+    rmSync(resolve(repo, 'gone'), { recursive: true });
+    unlinkSync(resolve(repo, 'swap'));
+    mkdirSync(resolve(repo, 'swap/in'), { recursive: true });
+    writeFileSync(resolve(repo, 'swap/in/c.txt'), 'one\ntwo\nthree\n');
+    commitAll(repo, 'move things');
+    const head = executeSync('git', ['rev-parse', 'HEAD'], { cwd: repo }).stdout.trim();
+
+    const cli = (await runCli(() => getCommitFiles(repo, head)))._unsafeUnwrap();
+    const native = (await runNative(() => getCommitFiles(repo, head)))._unsafeUnwrap();
+    const byPath = (a: { path: string }, b: { path: string }) => a.path.localeCompare(b.path);
+    expect(native.length).toBe(3);
+    expect([...native].sort(byPath)).toEqual([...cli].sort(byPath));
+
+    // The CLI path lists nothing for a root commit; the native one lists its files.
+    const first = (await runNative(() => getCommitFiles(repo, root)))._unsafeUnwrap();
+    expect(first.map((file) => [file.path, file.status, file.additions])).toEqual([
+      ['gone/deep/b.txt', 'added', 2],
+      ['same/deep/a.txt', 'added', 1],
+      ['swap', 'added', 1],
+    ]);
+  });
+
   test('getCommitFiles: added, modified, deleted entries match CLI', async () => {
     const repo = initRepo();
     writeFileSync(resolve(repo, 'keep.txt'), 'old\n');
@@ -734,6 +765,36 @@ describe.skipIf(!nativeAvailable)('native vs CLI parity', () => {
   });
 
   // ─── getLog / getCommitBody ──────────────────────────────────
+
+  test('getLog: newest first across a merge, like the CLI', async () => {
+    const repo = initRepo();
+    const commitAt = (file: string, hour: number) => {
+      writeFileSync(resolve(repo, file), file);
+      executeSync('git', ['add', '-A'], { cwd: repo });
+      const date = `2026-01-01T${String(hour).padStart(2, '0')}:00:00Z`;
+      executeSync('git', ['commit', '-m', file, '--date', date], {
+        cwd: repo,
+        env: { ...process.env, GIT_COMMITTER_DATE: date },
+      });
+    };
+    commitAt('base', 1);
+    executeSync('git', ['checkout', '-b', 'side'], { cwd: repo });
+    commitAt('side-old', 2);
+    commitAt('side-old-2', 3);
+    executeSync('git', ['checkout', 'master'], { cwd: repo });
+    commitAt('main-new', 4);
+    commitAt('main-new-2', 5);
+    executeSync('git', ['merge', '--no-ff', '-m', 'merge', 'side'], { cwd: repo });
+
+    // A limit that cuts the walk: the wrong order also picks the wrong commits.
+    for (const limit of [3, 10]) {
+      const cli = await runCli(() => getLog(repo, limit));
+      const native = await runNative(() => getLog(repo, limit));
+      const subjects = native._unsafeUnwrap().map((entry) => entry.message);
+      expect(subjects).toEqual(cli._unsafeUnwrap().map((entry) => entry.message));
+      expect(subjects.slice(0, 3)).toEqual(['merge', 'main-new-2', 'main-new']);
+    }
+  });
 
   test('getLog: commit metadata matches CLI', async () => {
     const repo = initRepo();

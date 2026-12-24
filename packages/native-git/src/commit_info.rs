@@ -1,4 +1,5 @@
 use gix::bstr::ByteSlice;
+use gix::object::tree::diff::Change;
 
 use crate::blob_diff::count_diff_lines;
 use crate::repo_cache::with_repo;
@@ -10,46 +11,6 @@ pub struct CommitFileEntry {
   pub status: String,
   pub additions: u32,
   pub deletions: u32,
-}
-
-/// Recursively walk a tree, building a map of path -> blob OID.
-fn build_tree_map(
-  repo: &gix::Repository,
-  tree: Option<&gix::Tree<'_>>,
-) -> std::collections::HashMap<String, gix::ObjectId> {
-  let mut map = std::collections::HashMap::new();
-  if let Some(tree) = tree {
-    walk_tree(repo, tree, "", &mut map);
-  }
-  map
-}
-
-fn walk_tree(
-  _repo: &gix::Repository,
-  tree: &gix::Tree<'_>,
-  prefix: &str,
-  map: &mut std::collections::HashMap<String, gix::ObjectId>,
-) {
-  for entry_result in tree.iter() {
-    let entry = match entry_result {
-      Ok(e) => e,
-      Err(_) => continue,
-    };
-    let name = entry.filename().to_str_lossy().to_string();
-    let full_path = if prefix.is_empty() {
-      name
-    } else {
-      format!("{}/{}", prefix, name)
-    };
-    if entry.mode().is_tree() {
-      if let Ok(obj) = entry.object() {
-        let subtree = obj.into_tree();
-        walk_tree(_repo, &subtree, &full_path, map);
-      }
-    } else if entry.mode().is_blob() {
-      map.insert(full_path, entry.oid().to_owned());
-    }
-  }
 }
 
 pub(crate) fn count_lines(data: &[u8]) -> u32 {
@@ -101,79 +62,46 @@ pub(crate) fn commit_files_for_hash(repo: &gix::Repository, hash: &str) -> napi:
     .and_then(|obj| obj.try_into_commit().ok())
     .and_then(|pc| pc.tree().ok());
 
-  let parent_entries = build_tree_map(repo, parent_tree.as_ref());
-  let commit_entries = build_tree_map(repo, Some(&commit_tree));
-
-  // Find all unique paths
-  let mut all_paths: std::collections::HashSet<String> = std::collections::HashSet::new();
-  for path in parent_entries.keys() {
-    all_paths.insert(path.clone());
-  }
-  for path in commit_entries.keys() {
-    all_paths.insert(path.clone());
-  }
-
-  let mut files: Vec<CommitFileEntry> = Vec::new();
-
-  for path in &all_paths {
-    let old_id = parent_entries.get(path);
-    let new_id = commit_entries.get(path);
-
-    match (old_id, new_id) {
-      (None, Some(nid)) => {
-        // Added
-        let new_blob = repo
-          .find_object(*nid)
-          .ok()
-          .map(|o| o.detach().data)
-          .unwrap_or_default();
-        let additions = count_lines(&new_blob);
-        files.push(CommitFileEntry {
-          path: path.clone(),
-          status: "added".to_string(),
-          additions,
-          deletions: 0,
-        });
+  // Only folders whose tree differs are read; `None` is a side without the file.
+  let mut changed: Vec<(String, Option<gix::ObjectId>, Option<gix::ObjectId>)> = Vec::new();
+  parent_tree
+    .unwrap_or_else(|| repo.empty_tree())
+    .changes()
+    .map_err(|e| napi::Error::from_reason(format!("Failed to prepare tree diff: {e}")))?
+    .options(|opts| {
+      opts.track_rewrites(None);
+    })
+    .for_each_to_obtain_tree(&commit_tree, |change| {
+      let blob = |mode: gix::object::tree::EntryMode, id: gix::Id<'_>| mode.is_blob().then(|| id.detach());
+      let (old, new) = match change {
+        Change::Addition { entry_mode, id, .. } => (None, blob(entry_mode, id)),
+        Change::Deletion { entry_mode, id, .. } => (blob(entry_mode, id), None),
+        Change::Modification { previous_entry_mode, previous_id, entry_mode, id, .. } => {
+          (blob(previous_entry_mode, previous_id), blob(entry_mode, id))
+        }
+        // Not reported with rewrite tracking off.
+        Change::Rewrite { .. } => (None, None),
+      };
+      // Equal on both sides: a change of mode only, or neither side a file.
+      if old != new {
+        changed.push((change.location().to_str_lossy().into_owned(), old, new));
       }
-      (Some(oid), None) => {
-        // Deleted
-        let old_blob = repo
-          .find_object(*oid)
-          .ok()
-          .map(|o| o.detach().data)
-          .unwrap_or_default();
-        let deletions = count_lines(&old_blob);
-        files.push(CommitFileEntry {
-          path: path.clone(),
-          status: "deleted".to_string(),
-          additions: 0,
-          deletions,
-        });
-      }
-      (Some(oid), Some(nid)) if oid != nid => {
-        // Modified
-        let old_blob = repo
-          .find_object(*oid)
-          .ok()
-          .map(|o| o.detach().data)
-          .unwrap_or_default();
-        let new_blob = repo
-          .find_object(*nid)
-          .ok()
-          .map(|o| o.detach().data)
-          .unwrap_or_default();
-        let (additions, deletions) = count_diff_lines(&old_blob, &new_blob);
-        files.push(CommitFileEntry {
-          path: path.clone(),
-          status: "modified".to_string(),
-          additions,
-          deletions,
-        });
-      }
-      _ => {} // Same OID = unchanged
-    }
-  }
+      Ok(std::ops::ControlFlow::Continue(()))
+    })
+    .map_err(|e| napi::Error::from_reason(format!("Failed to diff trees: {e}")))?;
 
+  let read = |id: gix::ObjectId| repo.find_object(id).map(|o| o.detach().data).unwrap_or_default();
+  let mut files: Vec<CommitFileEntry> = changed
+    .into_iter()
+    .map(|(path, old, new)| {
+      let (status, (additions, deletions)) = match (old, new) {
+        (Some(old), Some(new)) => ("modified", count_diff_lines(&read(old), &read(new))),
+        (Some(old), None) => ("deleted", (0, count_lines(&read(old)))),
+        (None, new) => ("added", (new.map_or(0, |id| count_lines(&read(id))), 0)),
+      };
+      CommitFileEntry { path, status: status.to_string(), additions, deletions }
+    })
+    .collect();
   files.sort_by(|a, b| a.path.cmp(&b.path));
   Ok(files)
 }

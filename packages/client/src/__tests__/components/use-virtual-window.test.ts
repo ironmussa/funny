@@ -40,7 +40,8 @@ describe('mountedRowIndexes', () => {
       visibleStartIndex: null,
       carry: null,
       count: 3000,
-      sectionStartOf,
+      // Each row its own section: a header above the last rows would be mounted too.
+      sectionStartOf: (index) => index,
     });
     expect(indexes.length).toBe(ROWS_MOUNTED_WITHOUT_VIEWPORT);
     expect(indexes.at(-1)).toBe(2999);

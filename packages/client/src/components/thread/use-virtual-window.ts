@@ -1,17 +1,45 @@
 import { useVirtualizer } from '@tanstack/react-virtual';
-import { useEffect, useLayoutEffect, useState, type RefObject } from 'react';
+import { startTransition, useEffect, useLayoutEffect, useState, type RefObject } from 'react';
+
+import { afterPaint } from '@/lib/after-paint';
 
 import { useListScrollMargin } from './MemoizedMessageList.hooks';
 import { VIRTUAL_ROW_GAP_PX } from './MemoizedMessageList.measurement';
 
 /** Rows kept mounted before and after the ones in view: the scroll buffer. */
-const VIRTUAL_WINDOW_OVERSCAN_ROWS = 20;
+export const SCROLL_BUFFER_ROWS = 20;
+/**
+ * The buffer of a list's first paint. Opening a thread mounts its rows in one
+ * block, and those out of view were most of it (a 40-row mount held the page
+ * 140-270 ms): the rest of the buffer comes after the paint, a step at a time.
+ */
+export const FIRST_BUFFER_ROWS = 3;
+/** Rows each later step adds on each side. */
+const BUFFER_STEP_ROWS = 6;
 /**
  * Rows mounted, counted from the end, while the viewport has no size to
  * compute a window from: the render before the list is attached, and a thread
  * kept in a hidden panel.
  */
-export const ROWS_MOUNTED_WITHOUT_VIEWPORT = 40;
+export const ROWS_MOUNTED_WITHOUT_VIEWPORT = 12;
+
+/** The buffer after one more step. */
+function nextBufferRows(rows: number): number {
+  return Math.min(SCROLL_BUFFER_ROWS, rows + BUFFER_STEP_ROWS);
+}
+
+/**
+ * The scroll buffer, grown from the first paint's to the full one: one step
+ * per painted frame, each a transition, so a click or a keystroke goes first.
+ */
+function useScrollBufferRows(): number {
+  const [rows, setRows] = useState(FIRST_BUFFER_ROWS);
+  useEffect(() => {
+    if (rows >= SCROLL_BUFFER_ROWS) return;
+    return afterPaint(() => startTransition(() => setRows(nextBufferRows)));
+  }, [rows]);
+  return rows;
+}
 
 interface IndexRange {
   startIndex: number;
@@ -146,7 +174,8 @@ export interface VirtualWindow {
 }
 
 /**
- * Which rows of a thread are mounted: the ones in view plus a buffer.
+ * Which rows of a thread are mounted: the ones in view plus a buffer, which
+ * grows to its full size after the first paint.
  *
  * TanStack Virtual keeps the height of every row (an estimate until the row
  * has been mounted and measured) and computes the window from the scroll
@@ -174,6 +203,7 @@ export function useVirtualWindow({
 }): VirtualWindow {
   const count = rowKeys.length;
   const scrollMargin = useListScrollMargin(scrollRef, containerRef);
+  const bufferRows = useScrollBufferRows();
 
   const virtualizer = useVirtualizer<HTMLElement, HTMLElement>({
     count,
@@ -181,7 +211,7 @@ export function useVirtualWindow({
     getItemKey: (index) => rowKeys[index] ?? index,
     estimateSize: (index) => Math.max(1, estimateRowHeight(index)),
     gap: VIRTUAL_ROW_GAP_PX,
-    overscan: VIRTUAL_WINDOW_OVERSCAN_ROWS,
+    overscan: bufferRows,
     scrollMargin,
     // The viewport is shared by the threads: attaching must not move it.
     initialOffset: () => scrollRef.current?.scrollTop ?? 0,
@@ -205,8 +235,8 @@ export function useVirtualWindow({
     carry =
       shift > 0 && previousRange
         ? {
-            startIndex: previousRange.startIndex - VIRTUAL_WINDOW_OVERSCAN_ROWS + shift,
-            endIndex: previousRange.endIndex + VIRTUAL_WINDOW_OVERSCAN_ROWS + shift,
+            startIndex: previousRange.startIndex - bufferRows + shift,
+            endIndex: previousRange.endIndex + bufferRows + shift,
             shift,
             offset,
           }

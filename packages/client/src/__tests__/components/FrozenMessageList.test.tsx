@@ -11,7 +11,7 @@ import {
 
 import { stubGlobal, unstubAllGlobals } from '@funny/test-kit';
 import { fireEvent, render } from '@testing-library/react';
-import { createRef, useRef, type RefObject } from 'react';
+import { createRef, useCallback, useRef, type RefObject } from 'react';
 
 import type { MemoizedMessageListHandle } from '@/components/thread/MemoizedMessageList.types';
 import { useTurnEndHover } from '@/components/thread/use-turn-end-hover';
@@ -88,23 +88,36 @@ const { FrozenMessageList } = await import('@/components/thread/FrozenMessageLis
 const { OffscreenRowSkippingContext } =
   await import('@/components/thread/offscreen-row-skipping-context');
 
+/** A viewport tall enough for every row of the default thread. */
+const SHOWS_A_SHORT_THREAD = 10_000;
+
 function Harness({
   handleRef,
   messages,
   lastUserMessage,
   leadingUserMessage,
+  viewportHeight = SHOWS_A_SHORT_THREAD,
 }: {
   handleRef: RefObject<MemoizedMessageListHandle | null>;
   messages?: any[];
   lastUserMessage?: any;
   leadingUserMessage?: any;
+  /** 0 is a list whose viewport has no size: jsdom lays nothing out. */
+  viewportHeight?: number;
 }) {
-  const scrollRef = useRef<HTMLDivElement>(null);
+  const scrollRef = useRef<HTMLDivElement | null>(null);
+  const viewportRef = useCallback(
+    (element: HTMLDivElement | null) => {
+      scrollRef.current = element;
+      if (element) Object.defineProperty(element, 'offsetHeight', { value: viewportHeight });
+    },
+    [viewportHeight],
+  );
   useTurnEndHover(scrollRef);
   const fx = makeLongThread({ messageCount: 10, seed: 5, toolCallRatio: 1 });
   return (
     <TooltipProvider>
-      <div ref={scrollRef} className="overflow-auto">
+      <div ref={viewportRef} className="overflow-auto">
         <FrozenMessageList
           ref={handleRef}
           messages={messages ?? fx.messages}
@@ -453,7 +466,11 @@ describe('FrozenMessageList', () => {
 
     test('only the last rows are mounted; one spacer stands in for the earlier ones', () => {
       const { container } = render(
-        <Harness handleRef={createRef<MemoizedMessageListHandle>()} messages={long.messages} />,
+        <Harness
+          handleRef={createRef<MemoizedMessageListHandle>()}
+          messages={long.messages}
+          viewportHeight={0}
+        />,
       );
 
       // jsdom gives the viewport no size, so the list mounts the rows a thread
@@ -485,7 +502,11 @@ describe('FrozenMessageList', () => {
     test('a grid column mounts only the last rows too, at a fixed height per unmounted row', () => {
       const { container } = render(
         <OffscreenRowSkippingContext.Provider value={false}>
-          <Harness handleRef={createRef<MemoizedMessageListHandle>()} messages={long.messages} />
+          <Harness
+            handleRef={createRef<MemoizedMessageListHandle>()}
+            messages={long.messages}
+            viewportHeight={0}
+          />
         </OffscreenRowSkippingContext.Provider>,
       );
 

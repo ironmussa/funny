@@ -1,0 +1,49 @@
+# Tasks
+
+## 1. Data and contract
+
+- [ ] 1.1 One zod schema for a definition (D1) in `@funny/shared/contracts/automations`, used by the form's inputs. Verify with unit tests: a full file, defaults, each refused field, a schedule that does not parse.
+- [ ] 1.2 Migration: check, issue and repository columns on `automations`, `automation_runs.thread_id` nullable, `automation_findings`, `repo_automations`, the partial unique index (D4, D5, D8, D10). Verify on SQLite and PostgreSQL with existing rows, and that both dialect schemas match.
+- [ ] 1.3 The run's transitions in one pure table with compare-and-set writes, listed in `docs/architecture/state-machines.md` (D4). Verify with a table test and `fitness:status-writers`.
+
+## 2. Checks
+
+- [ ] 2.1 Take the temporary worktree (create, set up, sweep) out of `regression-proof.ts` into a module of its own. Verify that the proof's tests pass unchanged.
+- [ ] 2.2 The runner's check job: start, poll, cancel, limits, no secrets, `pipefail` (D2, D3). Verify with tests on a temporary repository: findings, bad exit code in a pipe, timeout, output limit, a dirty checkout left untouched, the environment holds no credential.
+- [ ] 2.3 Pure `planFindings(stored, seen)`: new, still there, gone, back; the batch of 50 (D5). Verify with a table test.
+- [ ] 2.4 The scheduler runs the check first; `checking` in the overlap rule and the stale sweep; runs without a thread; remove the placeholder thread. Verify with scheduler tests for every transition, a server stopped while checking, and an old runner that answers 404.
+- [ ] 2.5 The agent of a checked automation: read-only thread, findings as `roleInputs`, validated answer, `handled_at` only on completion (D6). Verify with tests for a valid, an invalid and a missing answer, and the refused providers.
+- [ ] 2.6 Agents' automation tools refuse `check` (D11). Verify with a test on create and on update.
+- [ ] 2.7 Client: check fields with "Try the check", runs without a thread in the history and inbox, `settings-index` entries and `data-testid`s. Verify with component tests and `fitness:settings-index`.
+- [ ] 2.8 Docs: openwiki, and in `GLOSSARY.md` "Automation", "Check" and "Finding". Verify that the documented example passes the schema in a test.
+
+## 3. Issues
+
+- [ ] 3.1 `subIssues` on `IssueTracker` with GitHub's adapter, `null` where a host lacks it. Verify with adapter tests and `fitness:factory-modules`.
+- [ ] 3.2 Opening issues: parent, sub-issues, limits, marker, retry after a stop (D7). Verify with tests for each scenario of `automation-issues`, one of them stopping between opening and recording.
+- [ ] 3.3 The permanent issue is refused by the factory's three entries. Verify with one test for each.
+- [ ] 3.4 Client: issue fields, links from a run to its issues, dismissed findings with their reasons. Verify with component tests.
+
+## 4. Automations in the repository
+
+- [ ] 4.1 `CodeHost`: list a folder at a commit. Verify with adapter tests, an absent folder included.
+- [ ] 4.2 Synchronization: pure plan (add, change, invalid, repeated `id`, remove, return) and its writer, with the 15 minute poll taken by one process (D8, D9). Verify with a table test, a test of two processes, and that an unchanged head reads no file.
+- [ ] 4.3 Turning on, turning off and taking over; one per definition; findings kept across owners (D10). Verify with tests per role (`view`, `steer`, `manage`) and two members at once.
+- [ ] 4.4 Approval of a changed command, checked at the start of each run, manual ones included (D11). Verify with a test that no run starts with an unapproved command by any path.
+- [ ] 4.5 The runner's notice (needs `repository-change-subscriptions`): the lease, `data:default_branch_moved` in the operation catalog with its scope rule. Verify with a scope test, and that the server ignores everything in the message but the project.
+- [ ] 4.6 Save to the repository and adoption on merge (D12). Verify with tests for merged, closed, and merged with another command.
+- [ ] 4.7 Client: repository automations in the list with who has them on, activation and approval dialogs, "Check now", duplicate. Verify with component tests.
+- [ ] 4.8 Docs: a guide for `.funny/automations/`, with what an approval covers. Verify that its example passes the schema in a test.
+
+## 5. This repository's automations
+
+- [ ] 5.1 `dead-code` (`fallow dead-code`). Verify by running its command twice on one commit with equal findings.
+- [ ] 5.2 `flaky-tests` (`scripts/test-telemetry.ts`). Verify against stored telemetry, as in 5.1.
+- [ ] 5.3 `production-errors` (errors in Abbacchio not seen before; separate issues). Verify that a repeated error is one finding.
+- [ ] 5.4 `unarchived-specs` (changes with every task done and not archived). Verify that it lists the ones known today.
+
+## 6. Integration
+
+- [ ] 6.1 `bun run lint`, `bun run typecheck` and the affected suites pass.
+- [ ] 6.2 In an isolated instance on `test-funny`: a check with findings opens a permanent issue with sub-issues, and the next run starts no agent.
+- [ ] 6.3 There too: merge a file, turn it on, change its command, approve it, remove the file.

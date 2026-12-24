@@ -37,6 +37,8 @@ describe('GridToolbar', () => {
 
   test('renders above the grid while the thread list has no slot', () => {
     renderToolbar();
+    expect(screen.getByTestId('grid-new-thread')).toHaveAccessibleName();
+    expect(screen.getByTestId('grid-new-thread').textContent).toBe('');
     expect(screen.getByTestId('grid-host').contains(screen.getByTestId('grid-toolbar'))).toBe(true);
   });
 

@@ -1,6 +1,5 @@
-import { ArrowUpDown, FolderPlus, Grid2x2, MoreHorizontal } from 'lucide-react';
+import { ArrowUpDown, Grid2x2, MoreHorizontal } from 'lucide-react';
 import { useTranslation } from 'react-i18next';
-import { useNavigate } from 'react-router-dom';
 
 import { useGridToolbarSlot } from '@/components/live-columns/grid-toolbar-slot';
 import { GridSizeCells } from '@/components/live-columns/GridSizeCells';
@@ -9,8 +8,6 @@ import {
   DropdownMenu,
   DropdownMenuCheckboxItem,
   DropdownMenuContent,
-  DropdownMenuItem,
-  DropdownMenuSeparator,
   DropdownMenuSub,
   DropdownMenuSubContent,
   DropdownMenuSubTrigger,
@@ -18,7 +15,6 @@ import {
 } from '@/components/ui/dropdown-menu';
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip';
 import type { ActivitySort } from '@/data/threads/views';
-import { buildPath } from '@/lib/url';
 import { useActivitySortStore } from '@/stores/activity-sort-store';
 
 const SORT_OPTIONS: ReadonlyArray<{ value: ActivitySort; labelKey: string; fallback: string }> = [
@@ -73,10 +69,9 @@ function GridSizeSubmenu() {
   );
 }
 
-/** What the thread list's header offers but is not used every day: sort, grid size, add project. */
+/** What the thread list's header offers but is not used every day: sort and grid size. */
 export function ThreadListMenu() {
   const { t } = useTranslation();
-  const navigate = useNavigate();
   const label = t('sidebar.more', 'More');
   return (
     <DropdownMenu>
@@ -98,14 +93,6 @@ export function ThreadListMenu() {
       <DropdownMenuContent align="end">
         <SortSubmenu />
         <GridSizeSubmenu />
-        <DropdownMenuSeparator />
-        <DropdownMenuItem
-          data-testid="sidebar-new-project"
-          onClick={() => navigate(buildPath('/new'))}
-        >
-          <FolderPlus />
-          {t('sidebar.addProject', 'Add project')}
-        </DropdownMenuItem>
       </DropdownMenuContent>
     </DropdownMenu>
   );

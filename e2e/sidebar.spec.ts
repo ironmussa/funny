@@ -54,7 +54,6 @@ test.describe('2. Sidebar', () => {
 
   test('2.8 Add project navigates to /new', async ({ authedPage: page }) => {
     await waitForSidebar(page);
-    await page.getByTestId('sidebar-list-menu').click();
     await page.getByTestId('sidebar-new-project').click();
     await expect(page).toHaveURL(/\/new/);
   });

@@ -42,12 +42,18 @@ describe('SidebarTopBar', () => {
     expect(ui.commandPaletteOpen).toBe(false);
   });
 
-  test('add project is in the menu; the grid size only while a grid is shown', async () => {
+  test('add project is an icon in the header, not in the menu', async () => {
     renderWithProviders(<SidebarTopBar />, { route: '/' });
-    expect(screen.queryByTestId('sidebar-new-project')).toBeNull();
+    expect(screen.getByTestId('sidebar-new-project')).toHaveAccessibleName('Add project');
     fireEvent.click(screen.getByTestId('sidebar-list-menu'));
     await flushAsyncUpdates();
-    expect(screen.getByTestId('sidebar-new-project')).toBeInTheDocument();
+    expect(screen.queryByRole('menuitem', { name: 'Add project' })).toBeNull();
+  });
+
+  test('the menu offers the grid size only while a grid is shown', async () => {
+    renderWithProviders(<SidebarTopBar />, { route: '/' });
+    fireEvent.click(screen.getByTestId('sidebar-list-menu'));
+    await flushAsyncUpdates();
     expect(screen.queryByTestId('sidebar-grid-size')).toBeNull();
   });
 

@@ -1,11 +1,12 @@
 /**
  * Thread content search backed by the server's database.
- * Supports FTS5 (SQLite), tsvector (PostgreSQL), and LIKE fallback.
+ * A substring match on each message's folded text, narrowed by a trigram index
+ * on SQLite and joined by tsvector matches on PostgreSQL.
  */
 
 import { errorMessage } from '@funny/shared/errors';
 import {
-  findTextSearchMatches,
+  findFirstTextSearchMatch,
   includesSearchText,
   normalizeSearchText,
 } from '@funny/shared/lib/text-search';
@@ -16,6 +17,7 @@ import { ResultAsync } from 'neverthrow';
 
 import { db, dbAll, dbDialect, dbRun, schema } from '../db/index.js';
 import { log } from '../lib/logger.js';
+import { startSpan } from '../lib/telemetry.js';
 
 function escapeLike(value: string): string {
   // Escape the LIKE wildcards (`%`, `_`) and the escape char itself. Must be
@@ -101,14 +103,18 @@ export function forgetSearchTextBackfill(): void {
  */
 function foldedMatch(query: string, scope: readonly SQL[]): SQL {
   const { messages, threads, messageSearchText } = schema;
-  const pattern = `%${escapeLike(normalizeSearchText(query.trim()))}%`;
   const matches = and(
     ...scope,
     eq(messages.threadId, threads.id),
     withSearchText(),
-    sql`${messageSearchText.text} like ${pattern} escape '\\'`,
+    foldedTextContains(query),
   );
   return sql`${messages.id} in (select ${messageSearchText.messageId} from ${threads} cross join ${messages} cross join ${messageSearchText} where ${matches})`;
+}
+
+function foldedTextContains(query: string): SQL {
+  const pattern = `%${escapeLike(normalizeSearchText(query.trim()))}%`;
+  return sql`${schema.messageSearchText.text} like ${pattern} escape '\\'`;
 }
 
 /** Messages without folded text yet that may match: left to the JS check. */
@@ -134,6 +140,111 @@ function withSearchText(): SQL {
 
 /** Rows fetched per round trip by the JS-filtered scans below. */
 const SCAN_PAGE_SIZE = 500;
+
+// ── SQLite trigram index ─────────────────────────────────────────
+
+/**
+ * The FTS5 query for the rows of `message_search_index` (SQLite, migration
+ * 202) that hold every trigram of the folded query: a superset of the messages
+ * that contain it. Null when the index cannot answer, and search goes through
+ * the user's messages instead:
+ *
+ * - on PostgreSQL, or while some message may have no folded text;
+ * - for a query of under three characters, or with a NUL (it ends a SQL string);
+ * - for a case-sensitive query with a sigma, which folds by its place in the
+ *   word (`σ` or `ς`): a message may hold the query and not its folded form.
+ */
+function trigramQuery(query: string, caseSensitive: boolean): string | null {
+  if (dbDialect !== 'sqlite' || !searchTextComplete) return null;
+  const folded = normalizeSearchText(query.trim());
+  const chars = Array.from(folded);
+  if (chars.length < 3 || folded.includes('\0')) return null;
+  if (caseSensitive && /[σς]/.test(folded)) return null;
+  const trigrams = new Set(chars.slice(2).map((_, i) => chars.slice(i, i + 3).join('')));
+  return Array.from(trigrams, (trigram) => `"${trigram.replaceAll('"', '""')}"`).join(' AND ');
+}
+
+interface IndexedMatch {
+  id: string;
+  threadId: string;
+}
+
+/**
+ * The messages whose folded text contains the folded query, by
+ * `(timestamp, id)`, among those `filters` let through. `cross join` holds
+ * SQLite to the order written: from the rows the index finds to their messages
+ * to their threads. The index covers every user, so `filters` must hold the
+ * {@link threadScope} of the one who searches.
+ */
+function indexedMatches(
+  trigrams: string,
+  query: string,
+  filters: readonly SQL[],
+  order: 'asc' | 'desc',
+): IndexedMatch[] {
+  const { messages, threads, messageSearchText } = schema;
+  const direction = order === 'desc' ? desc : asc;
+  const where = and(
+    sql`message_search_index match ${trigrams}`,
+    sql`${messageSearchText}.id = message_search_index.rowid`,
+    foldedTextContains(query),
+    withSearchText(),
+    eq(threads.id, messages.threadId),
+    ...filters,
+  );
+  return db.all<IndexedMatch>(sql`
+    select ${messages.id} as "id", ${messages.threadId} as "threadId"
+    from message_search_index
+    cross join ${messageSearchText} cross join ${messages} cross join ${threads}
+    where ${where}
+    order by ${direction(messages.timestamp)}, ${direction(messages.id)}
+  `);
+}
+
+/** What a search reads of a message to answer with it. */
+function readMessages(where: SQL | undefined) {
+  const { messages, threads } = schema;
+  return db
+    .select({
+      threadId: messages.threadId,
+      threadTitle: threads.title,
+      id: messages.id,
+      role: messages.role,
+      author: messages.author,
+      timestamp: messages.timestamp,
+      content: messages.content,
+    })
+    .from(messages)
+    .innerJoin(threads, eq(messages.threadId, threads.id))
+    .leftJoin(schema.messageSearchText, withSearchText())
+    .where(where);
+}
+
+/**
+ * The content of these matches, in their order, read in pages so a caller that
+ * stops early reads no more. `wanted` is asked right before each page. They are
+ * read by id alone: {@link indexedMatches} already kept to the user's threads,
+ * and asking for the user again makes SQLite go through all of them.
+ */
+async function* readMatches(
+  matches: readonly IndexedMatch[],
+  wanted: (match: IndexedMatch) => boolean = () => true,
+) {
+  for (let i = 0; i < matches.length; i += SCAN_PAGE_SIZE) {
+    const ids = matches
+      .slice(i, i + SCAN_PAGE_SIZE)
+      .flatMap((match) => (wanted(match) ? [match.id] : []));
+    if (ids.length === 0) continue;
+    const rows = await dbAll(readMessages(inArray(schema.messages.id, ids)));
+    const byId = new Map(rows.map((row) => [row.id, row]));
+    for (const id of ids) {
+      const row = byId.get(id);
+      if (row) yield row;
+    }
+  }
+}
+
+// ── Keyset scan ──────────────────────────────────────────────────
 
 interface MessageCursor {
   timestamp: string;
@@ -165,14 +276,6 @@ async function* scanMessages<T extends MessageCursor>(
   }
 }
 
-function escapeFts5Query(value: string): string {
-  return value
-    .trim()
-    .split(/\s+/)
-    .map((t) => `"${t.replace(/"/g, '""')}"`)
-    .join(' ');
-}
-
 /**
  * Returns true when the query contains characters (like `_`) that FTS
  * tokenizers typically strip, making full-text search unreliable.
@@ -185,18 +288,58 @@ function needsLikeFallback(query: string): boolean {
   return /[_@.#$%^&*+!=<>{}[\]\\|/~`]/.test(query);
 }
 
-export async function searchThreadIdsByContent(opts: {
+/**
+ * Run a search in a span: how long it took, how many results it gave and
+ * which way it went, never the text searched for.
+ */
+async function traced<T>(
+  name: string,
+  opts: { query?: string; caseSensitive?: boolean },
+  search: () => Promise<T>,
+  count: (results: T) => number,
+): Promise<T> {
+  const span = startSpan(name, {
+    attributes: {
+      'search.trigram_index': trigramQuery(opts.query ?? '', opts.caseSensitive ?? false) !== null,
+      'search.text_complete': searchTextComplete,
+    },
+  });
+  try {
+    const results = await search();
+    span.attributes['search.results'] = count(results);
+    span.end('ok');
+    return results;
+  } catch (error) {
+    // Not the error's message: a failed query's names its parameters.
+    span.end('error', 'search failed');
+    throw error;
+  }
+}
+
+interface ThreadContentSearch {
   query: string;
   projectId?: string;
   userId: string;
   caseSensitive?: boolean;
-}): Promise<Map<string, string>> {
+}
+
+/** The user's threads with a message that contains the text, each with a snippet of one. */
+export function searchThreadIdsByContent(opts: ThreadContentSearch): Promise<Map<string, string>> {
+  return traced(
+    'search.thread_ids',
+    opts,
+    () => threadIdsByContent(opts),
+    (threads) => threads.size,
+  );
+}
+
+async function threadIdsByContent(opts: ThreadContentSearch): Promise<Map<string, string>> {
   const { query, projectId, userId, caseSensitive = false } = opts;
   if (!query.trim()) return new Map();
 
-  // FTS5 / tsvector are inherently case-insensitive (tokens are lowercased).
-  // For case-sensitive search, always use the LIKE path which does exact substring matching.
-  if (caseSensitive || needsLikeFallback(query)) {
+  // tsvector is inherently case-insensitive (tokens are lowercased). SQLite and
+  // case-sensitive search always use the LIKE path, an exact substring match.
+  if (dbDialect !== 'pg' || caseSensitive || needsLikeFallback(query)) {
     return await searchViaLike(query, projectId, userId, caseSensitive);
   }
 
@@ -204,10 +347,7 @@ export async function searchThreadIdsByContent(opts: {
   // search. FTS tokenizers do not fold all diacritics consistently, so the
   // normalized pass is needed for results such as `nina` → `niña`.
   try {
-    const indexedResults =
-      dbDialect === 'pg'
-        ? await searchViaTsvector(query, projectId, userId)
-        : await searchViaFts5(query, projectId, userId);
+    const indexedResults = await searchViaTsvector(query, projectId, userId);
     const normalizedResults = await searchViaLike(query, projectId, userId, false);
     return new Map([...indexedResults, ...normalizedResults]);
   } catch {
@@ -313,6 +453,17 @@ export interface ThreadMessageMatch {
   snippet: string;
 }
 
+interface ThreadMessageSearch {
+  userId: string;
+  query?: string;
+  author?: string;
+  since?: string;
+  until?: string;
+  projectId?: string;
+  limit?: number;
+  caseSensitive?: boolean;
+}
+
 /**
  * Search a user's messages across ALL their threads, combining any of:
  *   - free-text substring (`query`, in message content)
@@ -325,22 +476,34 @@ export interface ThreadMessageMatch {
  * Unlike {@link searchThreadIdsByContent} (one snippet PER thread, for the UI
  * search panel) this returns one row PER matching message, which is what the
  * `funny_search_threads` agent tool surfaces. LIKE-based so the text/author/
- * time filters compose in a single dialect-agnostic query (FTS5/tsvector can't
- * be combined with the structured filters cleanly).
+ * time filters compose in a single dialect-agnostic query (tsvector can't be
+ * combined with the structured filters cleanly).
  *
  * At least one positive filter (query/author/since/until) is required; with
  * only the user scope it returns [] rather than the user's entire history.
  */
-export async function searchThreadMessages(opts: {
-  userId: string;
-  query?: string;
-  author?: string;
-  since?: string;
-  until?: string;
-  projectId?: string;
-  limit?: number;
-  caseSensitive?: boolean;
-}): Promise<ThreadMessageMatch[]> {
+export function searchThreadMessages(opts: ThreadMessageSearch): Promise<ThreadMessageMatch[]> {
+  return traced(
+    'search.thread_messages',
+    opts,
+    () => threadMessages(opts),
+    (matches) => matches.length,
+  );
+}
+
+/** The structured filters of a message search. */
+function messageFilters(author: string, since?: string, until?: string): SQL[] {
+  const { messages } = schema;
+  const filters: SQL[] = [];
+  if (author) {
+    filters.push(sql`${messages.author} like ${`%${escapeLike(author)}%`} escape '\\'`);
+  }
+  if (since) filters.push(sql`${messages.timestamp} >= ${since}`);
+  if (until) filters.push(sql`${messages.timestamp} <= ${until}`);
+  return filters;
+}
+
+async function threadMessages(opts: ThreadMessageSearch): Promise<ThreadMessageMatch[]> {
   const { userId, projectId, since, until, limit = 50, caseSensitive = false } = opts;
   const query = opts.query?.trim() ?? '';
   const author = opts.author?.trim() ?? '';
@@ -349,51 +512,13 @@ export async function searchThreadMessages(opts: {
   if (!query && !author && !since && !until) return [];
 
   const scope = threadScope(userId, projectId);
-  const filters: SQL[] = [...scope];
-  if (query) filters.push(contentFilter(query, caseSensitive, scope));
-  if (author) {
-    filters.push(sql`${schema.messages.author} like ${`%${escapeLike(author)}%`} escape '\\'`);
-  }
-  if (since) filters.push(sql`${schema.messages.timestamp} >= ${since}`);
-  if (until) filters.push(sql`${schema.messages.timestamp} <= ${until}`);
+  const filters = [...scope, ...messageFilters(author, since, until)];
 
   const cap = Math.max(1, Math.min(500, Math.trunc(limit) || 50));
 
-  // The SQL filters are a superset of the matches (the exact Unicode-aware
-  // comparison happens below), so read newest first in pages and stop at the cap.
-  const rows = scanMessages(
-    (after) =>
-      dbAll(
-        db
-          .select({
-            threadId: schema.messages.threadId,
-            threadTitle: schema.threads.title,
-            id: schema.messages.id,
-            role: schema.messages.role,
-            author: schema.messages.author,
-            timestamp: schema.messages.timestamp,
-            content: schema.messages.content,
-          })
-          .from(schema.messages)
-          .innerJoin(schema.threads, eq(schema.messages.threadId, schema.threads.id))
-          .leftJoin(schema.messageSearchText, withSearchText())
-          .where(and(...filters, after))
-          .orderBy(desc(schema.messages.timestamp), desc(schema.messages.id))
-          .limit(SCAN_PAGE_SIZE),
-      ),
-    'desc',
-  );
-
   const results: ThreadMessageMatch[] = [];
-  for await (const row of rows) {
-    let snippet: string;
-    if (query) {
-      if (!includesSearchText(row.content, query, caseSensitive)) continue;
-      snippet = snippetAround(row.content, query, caseSensitive);
-    } else {
-      snippet = row.content.slice(0, 80).replace(/\n/g, ' ');
-      if (row.content.length > 80) snippet += '…';
-    }
+  for await (const row of newestCandidates(query, caseSensitive, scope, filters)) {
+    if (query && !includesSearchText(row.content, query, caseSensitive)) continue;
     results.push({
       threadId: row.threadId,
       threadTitle: row.threadTitle,
@@ -401,46 +526,42 @@ export async function searchThreadMessages(opts: {
       role: row.role,
       author: row.author,
       timestamp: row.timestamp,
-      snippet,
+      snippet: query ? snippetAround(row.content, query, caseSensitive) : opening(row.content),
     });
     if (results.length >= cap) break;
   }
   return results;
 }
 
-// ── SQLite FTS5 ──────────────────────────────────────────────────
-
-async function searchViaFts5(
+/**
+ * The messages `filters` let through that may contain the query (all of them
+ * without one), newest first: a superset of the matches, since only JS makes
+ * the exact Unicode-aware comparison. Read in pages, so the caller can stop.
+ */
+function newestCandidates(
   query: string,
-  projectId: string | undefined,
-  userId: string,
-): Promise<Map<string, string>> {
-  const ftsQuery = escapeFts5Query(query);
+  caseSensitive: boolean,
+  scope: readonly SQL[],
+  filters: readonly SQL[],
+) {
+  const trigrams = trigramQuery(query, caseSensitive);
+  if (trigrams) return readMatches(indexedMatches(trigrams, query, filters, 'desc'));
+  const contains = query ? contentFilter(query, caseSensitive, scope) : undefined;
+  return scanMessages(
+    (after) =>
+      dbAll(
+        readMessages(and(...filters, contains, after))
+          .orderBy(desc(schema.messages.timestamp), desc(schema.messages.id))
+          .limit(SCAN_PAGE_SIZE),
+      ),
+    'desc',
+  );
+}
 
-  let stmt = sql`
-    SELECT m.thread_id AS threadId, snippet(messages_fts, 0, '', '', '…', 30) AS snippet
-    FROM messages_fts AS fts
-    JOIN messages AS m ON m.rowid = fts.rowid
-    JOIN threads AS t ON t.id = m.thread_id
-    WHERE fts.content MATCH ${ftsQuery}
-  `;
-
-  stmt = sql`${stmt} AND t.user_id = ${userId}`;
-  if (projectId) {
-    stmt = sql`${stmt} AND t.project_id = ${projectId}`;
-  }
-
-  stmt = sql`${stmt} GROUP BY m.thread_id`;
-
-  // SQLite: synchronous .all() on raw SQL is the correct API for FTS5 queries.
-  // This is intentionally dialect-specific — guarded by the dbDialect check above.
-  const rows = db.all<{ threadId: string; snippet: string }>(stmt);
-
-  const result = new Map<string, string>();
-  for (const row of rows) {
-    result.set(row.threadId, row.snippet.replace(/\n/g, ' '));
-  }
-  return result;
+/** The start of a message, on one line. */
+function opening(content: string): string {
+  const start = content.slice(0, 80).replace(/\n/g, ' ');
+  return content.length > 80 ? `${start}…` : start;
 }
 
 // ── PostgreSQL tsvector ──────────────────────────────────────────
@@ -497,6 +618,12 @@ async function searchViaLike(
   const scope = threadScope(userId, projectId);
   const result = new Map<string, string>();
 
+  const trigrams = trigramQuery(trimmed, caseSensitive);
+  if (trigrams) {
+    const matches = indexedMatches(trigrams, trimmed, scope, 'asc');
+    return firstMatchPerThread(matches, trimmed, caseSensitive);
+  }
+
   // Case-insensitive: the folded text decides exactly, so SQL picks each
   // thread's first match and only those are read. The scan below is left with
   // the messages that have no folded text yet, until the backfill has run.
@@ -515,17 +642,7 @@ async function searchViaLike(
   const rows = scanMessages(
     (after) =>
       dbAll(
-        db
-          .select({
-            threadId: schema.messages.threadId,
-            id: schema.messages.id,
-            timestamp: schema.messages.timestamp,
-            content: schema.messages.content,
-          })
-          .from(schema.messages)
-          .innerJoin(schema.threads, eq(schema.messages.threadId, schema.threads.id))
-          .leftJoin(schema.messageSearchText, withSearchText())
-          .where(and(...filters, after))
+        readMessages(and(...filters, after))
           .orderBy(schema.messages.timestamp, schema.messages.id)
           .limit(SCAN_PAGE_SIZE),
       ),
@@ -538,6 +655,30 @@ async function searchViaLike(
     result.set(row.threadId, snippetAround(row.content, trimmed, caseSensitive));
   }
 
+  return result;
+}
+
+/**
+ * Each thread's snippet, from the first of its `matches` (oldest first).
+ * Case-insensitive, they are exact and one content per thread is read; else a
+ * thread's contents are read until one holds the query as written.
+ */
+async function firstMatchPerThread(
+  matches: IndexedMatch[],
+  query: string,
+  caseSensitive: boolean,
+): Promise<Map<string, string>> {
+  const result = new Map<string, string>();
+  const seen = new Set<string>();
+  const candidates = caseSensitive
+    ? matches
+    : matches.filter(({ threadId }) => !seen.has(threadId) && seen.add(threadId));
+  const rows = readMatches(candidates, ({ threadId }) => !result.has(threadId));
+  for await (const row of rows) {
+    if (result.has(row.threadId)) continue;
+    if (caseSensitive && !row.content.includes(query)) continue;
+    result.set(row.threadId, snippetAround(row.content, query, caseSensitive));
+  }
   return result;
 }
 
@@ -573,7 +714,7 @@ async function firstFoldedMatches(
 
 /** The text around the first match of `query` in `content`, on one line. */
 function snippetAround(content: string, query: string, caseSensitive: boolean): string {
-  const match = findTextSearchMatches(content, query, caseSensitive)[0];
+  const match = findFirstTextSearchMatch(content, query, caseSensitive);
   if (!match) return content.slice(0, 80).replace(/\n/g, ' ');
   const start = Math.max(0, match.start - 30);
   const end = Math.min(content.length, match.end + 50);

@@ -46,12 +46,55 @@ export function findTextSearchMatches(
   const needle = normalizeSearchText(query);
   if (!needle) return [];
 
+  const { text, starts, ends } = foldWithOffsets(haystack, Infinity);
+  const matches: TextSearchMatch[] = [];
+  let from = 0;
+  while (true) {
+    const index = text.indexOf(needle, from);
+    if (index === -1) return matches;
+    matches.push({ start: starts[index], end: ends[index + needle.length - 1] });
+    from = index + needle.length;
+  }
+}
+
+/**
+ * The first of {@link findTextSearchMatches}, for a list that shows one per
+ * text. The offsets are the slow part, so they are worked out up to the match
+ * only: a match at the start of a long text does not go through all of it.
+ */
+export function findFirstTextSearchMatch(
+  haystack: string,
+  query: string,
+  caseSensitive = false,
+): TextSearchMatch | undefined {
+  if (caseSensitive) {
+    const start = query ? haystack.indexOf(query) : -1;
+    return start === -1 ? undefined : { start, end: start + query.length };
+  }
+  const needle = normalizeSearchText(query);
+  const index = needle ? normalizeSearchText(haystack).indexOf(needle) : -1;
+  if (index >= 0) {
+    const { text, starts, ends } = foldWithOffsets(haystack, index + needle.length);
+    if (text.indexOf(needle) === index) {
+      return { start: starts[index], end: ends[index + needle.length - 1] };
+    }
+  }
+  // Not there, or a sigma: it folds by its place in the word, so read alone it
+  // may give the other form. The whole text decides.
+  return findTextSearchMatches(haystack, query)[0];
+}
+
+/**
+ * The folded text of `haystack`, up to at least `length` units, with the range
+ * of the source character each unit comes from.
+ */
+function foldWithOffsets(haystack: string, length: number) {
   const normalized: string[] = [];
   const starts: number[] = [];
   const ends: number[] = [];
   let offset = 0;
 
-  while (offset < haystack.length) {
+  while (offset < haystack.length && normalized.length < length) {
     const start = offset;
     const first = String.fromCodePoint(haystack.codePointAt(offset)!);
     offset += first.length;
@@ -71,15 +114,7 @@ export function findTextSearchMatches(
     }
   }
 
-  const normalizedHaystack = normalized.join('');
-  const matches: TextSearchMatch[] = [];
-  let from = 0;
-  while (true) {
-    const index = normalizedHaystack.indexOf(needle, from);
-    if (index === -1) return matches;
-    matches.push({ start: starts[index], end: ends[index + needle.length - 1] });
-    from = index + needle.length;
-  }
+  return { text: normalized.join(''), starts, ends };
 }
 
 function findLiteralMatches(haystack: string, query: string): TextSearchMatch[] {

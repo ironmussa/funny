@@ -186,6 +186,10 @@ export const messages = sqliteTable('messages', {
  * diacritics), so a case-insensitive search is one `LIKE` on this column
  * instead of a scan of every message with a non-ASCII character. Kept out of
  * `messages` so thread reads (`select()`) do not load it.
+ *
+ * The server's migration 202 gives the table an integer key (`id`, not
+ * declared here) and triggers that keep `message_search_index`, its trigram
+ * index, in step with every write.
  */
 export const messageSearchText = sqliteTable('message_search_text', {
   messageId: text('message_id')

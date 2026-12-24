@@ -73,6 +73,14 @@ export function columnToReveal(change: {
 }
 
 /**
+ * Animated, so the user sees which way the grid moved and does not lose their
+ * place; in one step for a user who asked the system for less motion.
+ */
+function revealBehavior(): ScrollBehavior {
+  return window.matchMedia('(prefers-reduced-motion: reduce)').matches ? 'instant' : 'smooth';
+}
+
+/**
  * Scrolls the grid so the column the user is working in is visible: a column
  * just added (header "+", Alt+Shift+N, thread search, drop between columns) and
  * the column of the thread just selected (created in a cell, opened from the
@@ -107,9 +115,8 @@ export function useGridRevealColumn(
     const container = containerRef.current;
     if (!container || target === null) return;
 
-    // A column focuses its prompt in an animation frame, and that focus scroll
-    // would cut a smooth scroll short: reveal after it, in one step. Not
-    // cancelled on a re-render: the next run no longer sees this change.
+    // In the next frame, once a column just added is laid out. Not cancelled on
+    // a re-render: the next run no longer sees this change.
     const revealColumn = target;
     requestAnimationFrame(() => {
       const column = container.querySelector<HTMLElement>(
@@ -125,7 +132,7 @@ export function useGridRevealColumn(
         colWidth: columnBox.width,
         margin: parseFloat(getComputedStyle(container).paddingLeft) || 0,
       });
-      if (next !== null) container.scrollLeft = next;
+      if (next !== null) container.scrollTo({ left: next, behavior: revealBehavior() });
     });
   }, [columnIds, gridCells, selectedThreadId, focusRequest]);
 

@@ -11,6 +11,13 @@ const log = createClientLogger('ThreadColumn');
 const PROMPT_WAIT_MS = 1000;
 
 /**
+ * How long to keep trying to focus a column that refuses it. A column off
+ * screen is `content-visibility: hidden`, where nothing can take the focus,
+ * until the grid's animated scroll brings it near.
+ */
+const FOCUS_WAIT_MS = 2000;
+
+/**
  * Where a focus request puts the cursor in a column: its prompt when it is
  * shown and editable, otherwise (once `giveUp`, or at once when the prompt is
  * shown but inert) its message list. Null while neither is there yet.
@@ -43,18 +50,20 @@ export function useColumnFocusRequest(
   useEffect(() => {
     if (requestNonce === null) return;
     log.info({ threadId }, 'grid.focus_column');
-    const deadline = performance.now() + PROMPT_WAIT_MS;
+    const start = performance.now();
     let frame = 0;
     const focusColumn = () => {
       const root = columnRef.current;
-      const giveUp = performance.now() >= deadline;
-      const target = root ? columnFocusTarget(root, giveUp) : null;
-      if (!target && !giveUp) {
+      const waited = performance.now() - start;
+      const target = root ? columnFocusTarget(root, waited >= PROMPT_WAIT_MS) : null;
+      // The grid scrolls to the column (useGridRevealColumn): a focus that
+      // scrolled too would cut its animation short.
+      target?.focus({ preventScroll: true });
+      const placed = target !== null && target.contains(document.activeElement);
+      if (!placed && waited < FOCUS_WAIT_MS) {
         frame = requestAnimationFrame(focusColumn);
         return;
       }
-      // focus() also scrolls the target into view, as for a column off to the side.
-      target?.focus();
       useGridColumnFocus.getState().consume(requestNonce);
     };
     frame = requestAnimationFrame(focusColumn);

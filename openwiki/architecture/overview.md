@@ -58,6 +58,8 @@ Both use cases share the registry and routing-cache ports, the `__default__` byp
 
 `scripts/fitness/check-module-boundaries.ts` (part of `bun run lint`) enforces the layering. `domain/` and `application/` must not import Hono, Drizzle, gRPC, the DB, server services, or `infrastructure/`. Code outside the module imports only `index.ts` or `composition.ts`. This is a scoped pilot. Other routes (`rewind`, delete cleanup, the proxied endpoints), list/detail queries, and the runtime are unchanged. It is not a CQRS or repository-wide folder migration. See [threads domain](../domain/threads-and-worktrees.md#thread-creation-flow) and [thread fork flow](../domain/threads-and-worktrees.md#thread-fork-flow).
 
+**Message search** (`server/services/search-repository.ts`) matches the folded text of `message_search_text`. On SQLite, `message_search_index` (FTS5, `trigram`, `detail=none`, migration `202612242110_message_search_index`) finds the candidates and triggers on `message_search_text` keep it in step; the index covers every user, so the query on it always carries the searching user's `threadScope`. Searches it cannot answer (under three characters, or before the backfill of the folded text has run) go through the user's own messages. PostgreSQL has no trigram index. `INSERT INTO message_search_index (message_search_index) VALUES ('rebuild')` builds it again.
+
 ### Runner data operations (`@funny/shared/runner-data-operations`)
 
 A runner has no database: it asks the server for every read and write through 77 **data

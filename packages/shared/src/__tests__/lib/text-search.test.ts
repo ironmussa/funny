@@ -1,6 +1,7 @@
 import { describe, expect, test } from 'bun:test';
 
 import {
+  findFirstTextSearchMatch,
   findTextSearchMatches,
   includesSearchText,
   normalizeSearchText,
@@ -20,5 +21,27 @@ describe('text search', () => {
   test('keeps case-sensitive searches literal', () => {
     expect(includesSearchText('Niña', 'nina', true)).toBeFalse();
     expect(findTextSearchMatches('Niña niña', 'niña', true)).toEqual([{ start: 5, end: 9 }]);
+  });
+
+  test('the first match is the first of all matches', () => {
+    const texts = [
+      'La niña, otra NIÑA y nina',
+      'cafe\u0301 cafe',
+      '각각 가',
+      'ΟΔΟΣ ΟΔΟΣΑ',
+      '1️⃣ İstanbul istanbul',
+      '👩‍💻 nina',
+      '',
+    ];
+    const queries = ['nina', 'NIÑA', 'cafe', '가', 'οδοσ', 'ΟΔΟΣ', 'ς', 'istanbul', 'zz', ''];
+    for (const text of texts) {
+      for (const query of queries) {
+        for (const caseSensitive of [false, true]) {
+          expect(findFirstTextSearchMatch(text, query, caseSensitive)).toEqual(
+            findTextSearchMatches(text, query, caseSensitive)[0],
+          );
+        }
+      }
+    }
   });
 });

@@ -285,7 +285,7 @@ const migrations: Migration[] = [
         `),
         );
       }
-      // SQLite: FTS5 is handled by the runtime's migration 016_fts5_search
+      // SQLite: see 202612242110_message_search_index.
     },
   },
 
@@ -3691,6 +3691,13 @@ const migrations: Migration[] = [
       `);
     },
   },
+  {
+    // Thread search on SQLite: a trigram index of each message's folded text.
+    name: '202612242110_message_search_index',
+    async up() {
+      if (ctx().dialect === 'sqlite') await indexMessageSearchText(ctx());
+    },
+  },
 ];
 
 /** The columns that held a token in clear, and the ones of its encrypted copy. */
@@ -3953,6 +3960,64 @@ export async function backfillResourceGrants<ExecResult>(
     )
     WHERE organization_id IS NULL
       AND EXISTS (SELECT 1 FROM team_projects WHERE team_projects.project_id = projects.id)
+  `);
+}
+
+/**
+ * Build `message_search_index`, the FTS5 trigram index of
+ * `message_search_text` (SQLite only), and the triggers that keep it in step,
+ * cascaded deletes included.
+ *
+ * The index names a row by an integer, and the implicit rowid of a table with
+ * a TEXT primary key may change on VACUUM, so the table is made again with an
+ * integer key (`id`). Only the index uses it: neither schema declares it.
+ * `detail=none` keeps no positions: a match only says that a row holds the
+ * trigrams, and search compares the text itself.
+ *
+ * Runs before the server listens: about 1.5 s per 100,000 messages.
+ */
+export async function indexMessageSearchText({
+  exec,
+}: Pick<ReturnType<typeof createMigrationContext>, 'exec'>): Promise<void> {
+  await exec(sql`
+    CREATE TABLE message_search_text_keyed (
+      id INTEGER PRIMARY KEY,
+      message_id TEXT NOT NULL UNIQUE REFERENCES messages(id) ON DELETE CASCADE,
+      text TEXT NOT NULL
+    )
+  `);
+  await exec(sql`
+    INSERT INTO message_search_text_keyed (message_id, text)
+    SELECT message_id, text FROM message_search_text
+  `);
+  await exec(sql`DROP TABLE message_search_text`);
+  await exec(sql`ALTER TABLE message_search_text_keyed RENAME TO message_search_text`);
+
+  await exec(sql`
+    CREATE VIRTUAL TABLE message_search_index USING fts5(
+      text, content='message_search_text', content_rowid='id', tokenize='trigram', detail=none
+    )
+  `);
+  await exec(sql`INSERT INTO message_search_index (message_search_index) VALUES ('rebuild')`);
+
+  await exec(sql`
+    CREATE TRIGGER message_search_index_insert AFTER INSERT ON message_search_text BEGIN
+      INSERT INTO message_search_index (rowid, text) VALUES (new.id, new.text);
+    END
+  `);
+  await exec(sql`
+    CREATE TRIGGER message_search_index_delete AFTER DELETE ON message_search_text BEGIN
+      INSERT INTO message_search_index (message_search_index, rowid, text)
+      VALUES ('delete', old.id, old.text);
+    END
+  `);
+  await exec(sql`
+    CREATE TRIGGER message_search_index_update AFTER UPDATE ON message_search_text
+    WHEN old.text <> new.text OR old.id <> new.id BEGIN
+      INSERT INTO message_search_index (message_search_index, rowid, text)
+      VALUES ('delete', old.id, old.text);
+      INSERT INTO message_search_index (rowid, text) VALUES (new.id, new.text);
+    END
   `);
 }
 

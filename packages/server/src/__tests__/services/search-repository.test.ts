@@ -259,14 +259,15 @@ describe('message_search_text', () => {
 });
 
 describe('the cost of one search', () => {
-  test('the folded text of other users is never compared', async () => {
+  test('without the index, the folded text of other users is never compared', async () => {
     seed({ t1: 'Probé Terraform' });
     await repo.backfillMessageSearchText();
     // SAFETY: drizzle keeps the bun:sqlite database it runs on as `$client`.
     const client: Database = (t.db as any).$client;
     const prepared = spyOn(client, 'prepare');
-    await repo.searchThreadMessages({ userId: 'user-1', query: 'terraform' });
-    await repo.searchThreadIdsByContent({ query: 'terra_form', userId: 'user-1' });
+    // Under three characters: the trigram index cannot answer.
+    await repo.searchThreadMessages({ userId: 'user-1', query: 'te' });
+    await repo.searchThreadIdsByContent({ query: 't_', userId: 'user-1' });
     const statements = prepared.mock.calls
       .map(([sql]) => sql)
       .filter((sql) => sql.includes('message_search_text') && sql.includes('like'));
@@ -281,6 +282,28 @@ describe('the cost of one search', () => {
       expect(plan.join('\n')).toContain('SEARCH message_search_text');
       expect(plan.filter((step) => /^SCAN (message|thread)/.test(step))).toEqual([]);
     }
+  });
+
+  test('the index is read by its trigrams, and the rest by key', async () => {
+    seed({ t1: 'Probé Terraform' });
+    await repo.backfillMessageSearchText();
+    // SAFETY: drizzle keeps the bun:sqlite database it runs on as `$client`.
+    const client: Database = (t.db as any).$client;
+    const prepared = spyOn(client, 'prepare');
+    await repo.searchThreadMessages({ userId: 'user-1', query: 'terraform' });
+    const statements = prepared.mock.calls.map(([sql]) => sql);
+    prepared.mockRestore();
+
+    expect(statements).toHaveLength(2);
+    const plans = statements.map((sql) =>
+      client
+        .query<{ detail: string }, string[]>(`explain query plan ${sql}`)
+        .all(...Array.from(sql.matchAll(/\?/g), () => '"ter"'))
+        .map((step) => step.detail),
+    );
+    // `M`: FTS5 answers from a MATCH, not from a scan of its rows.
+    expect(plans[0][0]).toMatch(/^SCAN message_search_index VIRTUAL TABLE INDEX \d+:M/);
+    for (const step of [...plans[0].slice(1), ...plans[1]]) expect(step).not.toStartWith('SCAN');
   });
 
   test('a longer text than anyone searches for is refused before the database', () => {

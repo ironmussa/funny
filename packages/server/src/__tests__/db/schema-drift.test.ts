@@ -37,6 +37,13 @@ const DIALECT_SPECIFIC_TYPES = new Set(['user.banned', 'user.email_verified']);
  */
 const PENDING_DROP = new Set<string>();
 
+/**
+ * Columns of a migrated SQLite database that only its own SQL uses:
+ * `message_search_text.id` is the stable row number `message_search_index`
+ * (FTS5) refers to. PostgreSQL has neither.
+ */
+const SQLITE_INTERNAL = new Set(['message_search_text.id']);
+
 interface ColumnInfo {
   /** Drizzle's JS value type: 'string' | 'number' | 'boolean' | 'json' | … */
   dataType: string;
@@ -109,7 +116,7 @@ function liveDrift(definition: ColumnLayout, live: Record<string, Set<string>>):
     }
     for (const column of liveColumns) {
       const key = `${table}.${column}`;
-      if (!columns[column] && !PENDING_DROP.has(key)) {
+      if (!columns[column] && !PENDING_DROP.has(key) && !SQLITE_INTERNAL.has(key)) {
         problems.push(`${key} exists in migrated DB but not in the definition`);
       }
     }

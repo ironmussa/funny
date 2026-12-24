@@ -1,6 +1,26 @@
-import { describe, expect, test } from 'bun:test';
+import { describe, expect, mock, test, vi } from 'bun:test';
 
-import { gitPackBytesFromSmaps, parseSmapsRollup } from '../../services/memory-monitor.js';
+import { waitFor } from '@funny/test-kit';
+
+import * as telemetry from '../../lib/telemetry.js';
+
+const metric = vi.fn();
+mock.module('../../lib/telemetry.js', () => ({ ...telemetry, metric }));
+
+const { gitPackBytesFromSmaps, parseSmapsRollup, startMemoryMonitor } =
+  await import('../../services/memory-monitor.js');
+
+describe('startMemoryMonitor', () => {
+  test('every point names its process, so two runners are not one series', async () => {
+    startMemoryMonitor();
+    await waitFor(() =>
+      expect(metric.mock.calls.map(([name]) => name)).toContain('runner.memory.heap_objects'),
+    );
+    for (const [, , options] of metric.mock.calls) {
+      expect(options.attributes.pid).toBe(process.pid);
+    }
+  });
+});
 
 describe('parseSmapsRollup', () => {
   test('reads RSS, anonymous and file pages in bytes', () => {

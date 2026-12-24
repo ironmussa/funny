@@ -63,8 +63,13 @@ export function gitPackBytesFromSmaps(text: string): number {
   return total;
 }
 
+/** `pid` tells two runners apart: their points mixed together look like a leak, or hide one. */
 function gauge(name: string, value: number, unit = 'By', attributes?: Record<string, string>) {
-  metric(`runner.memory.${name}`, value, { type: 'gauge', unit, attributes });
+  metric(`runner.memory.${name}`, value, {
+    type: 'gauge',
+    unit,
+    attributes: { ...attributes, pid: process.pid },
+  });
 }
 
 async function readProc(file: string): Promise<string | null> {

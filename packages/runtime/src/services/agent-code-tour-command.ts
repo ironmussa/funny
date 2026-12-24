@@ -9,8 +9,6 @@
  * works identically across every provider (Claude, Codex, Gemini, OpenCode).
  */
 
-import { randomBytes } from 'crypto';
-import { chmod, mkdir, writeFile } from 'fs/promises';
 import { join } from 'path';
 
 import { CODE_TOUR_MAX_JSON_BYTES } from '@funny/shared/contracts/code-tour';
@@ -20,6 +18,11 @@ import { z } from 'zod';
 import { DATA_DIR } from '../lib/data-dir.js';
 import { log } from '../lib/logger.js';
 import { metric } from '../lib/telemetry.js';
+import {
+  type CommandGrant,
+  CommandGrantMap,
+  createEnsureCommand,
+} from './agent-command-helpers.js';
 import { mountAgentHttpRoute } from './agent-mcp-http.js';
 import { OLD_SERVER_REFUSAL } from './agent-startup/secret-requests-support.js';
 import { sendRemoteData } from './remote-data-channel.js';
@@ -131,47 +134,11 @@ const binDir = join(DATA_DIR, 'bin');
 const scriptPath = join(binDir, 'funny-tour.mjs');
 const commandPath = join(binDir, isWindows ? 'funny-tour.cmd' : 'funny-tour');
 
-let commandReady: Promise<void> | null = null;
+const ensureCommand = createEnsureCommand(binDir, scriptPath, commandPath, SCRIPT);
+const grantMap = new CommandGrantMap((threadId) => revokeCodeTourCommand(threadId));
 
-const shellQuote = (text: string) => `'${text.replaceAll("'", `'\\''`)}'`;
-
-function commandWrapper(): string {
-  if (isWindows) {
-    return `@echo off\r\nsetlocal\r\nset BUN_BE_BUN=1\r\n"${process.execPath}" "${scriptPath}" %*\r\n`;
-  }
-  return `#!/bin/sh\nBUN_BE_BUN=1 exec ${shellQuote(process.execPath)} ${shellQuote(scriptPath)} "$@"\n`;
-}
-
-function ensureCommand(): Promise<void> {
-  commandReady ??= (async () => {
-    await mkdir(binDir, { recursive: true });
-    await writeFile(scriptPath, SCRIPT, { mode: 0o644 });
-    await writeFile(commandPath, commandWrapper(), { mode: 0o755 });
-    if (!isWindows) await chmod(commandPath, 0o755);
-  })().catch((error) => {
-    commandReady = null;
-    throw error;
-  });
-  return commandReady;
-}
-
-interface CodeTourGrant {
-  threadId: string;
-  userId: string;
-}
-
-const grants = new Map<string, CodeTourGrant>();
-const tokenByThread = new Map<string, string>();
-
-function tokenFor(grant: CodeTourGrant): string {
-  let token = tokenByThread.get(grant.threadId);
-  if (!token || grants.get(token)?.userId !== grant.userId) {
-    revokeCodeTourCommand(grant.threadId);
-    token = randomBytes(32).toString('base64url');
-    tokenByThread.set(grant.threadId, token);
-  }
-  grants.set(token, grant);
-  return token;
+function tokenFor(grant: CommandGrant): string {
+  return grantMap.tokenFor(grant);
 }
 
 const saveBody = z.object({
@@ -275,7 +242,7 @@ async function ask<Schema extends z.ZodType>(
 function createCodeTourCommandRoute(request: RemoteDataRequest = sendRemoteData) {
   return async (req: Request, url: URL): Promise<Response> => {
     const token = /^Bearer\s+(\S+)$/i.exec(req.headers.get('authorization') ?? '')?.[1];
-    const grant = token ? grants.get(token) : undefined;
+    const grant = grantMap.resolve(token);
     if (!grant) {
       metric('agent_code_tour_command.unauthorized', 1, { unit: '1', type: 'sum' });
       return json(401, { error: 'funny-tour is not available in this thread.' });
@@ -333,7 +300,7 @@ function createCodeTourCommandRoute(request: RemoteDataRequest = sendRemoteData)
 }
 
 export async function grantCodeTourCommand(
-  grant: CodeTourGrant,
+  grant: CommandGrant,
   request: RemoteDataRequest = sendRemoteData,
 ): Promise<Record<string, string>> {
   await ensureCommand();
@@ -346,8 +313,5 @@ export async function grantCodeTourCommand(
 }
 
 export function revokeCodeTourCommand(threadId: string): void {
-  const token = tokenByThread.get(threadId);
-  if (!token) return;
-  grants.delete(token);
-  tokenByThread.delete(threadId);
+  grantMap.revoke(threadId);
 }

@@ -9,6 +9,7 @@ import { resolve } from 'path';
 
 import { AbbacchioWinstonTransport } from '@abbacchio/transport';
 import 'winston-daily-rotate-file';
+import { formatLogLine } from '@funny/shared/lib/log-format';
 import { processVersion } from '@funny/shared/lib/process-version';
 import { logMaxFiles } from '@funny/shared/lib/retention';
 import { getTelemetryIdentity, isTestProcess } from '@funny/shared/lib/telemetry-identity';
@@ -22,7 +23,6 @@ import { isString } from './value-guards.js';
 
 const isDev = process.env.NODE_ENV !== 'production';
 
-// Ensure log directory exists
 const logDir = resolve(DATA_DIR, 'logs');
 mkdirSync(logDir, { recursive: true });
 
@@ -35,17 +35,15 @@ const telemetryTransport = new AbbacchioWinstonTransport({
   ...getTelemetryIdentity('funny-runtime', processVersion),
 });
 
-/**
- * Links a log to the request it was written in or, outside of one, to the run
- * of its thread's agent. Only on the Abbacchio transport: the console and the
- * files stay readable.
- */
 export const traceFormat = winston.format((info) => {
   const { threadId } = info;
   const trace = activeTrace() ?? (isString(threadId) ? getThreadTrace(threadId) : undefined);
   return trace ? { ...info, ...trace } : info;
 });
 telemetryTransport.format = traceFormat();
+
+// SAFETY: Winston's TransformableInfo carries the same keys formatLogLine reads.
+const logPrintf = winston.format.printf((info) => formatLogLine(info as Record<string, string>));
 
 export const log = winston.createLogger({
   level: process.env.LOG_LEVEL || 'info',
@@ -56,7 +54,6 @@ export const log = winston.createLogger({
   defaultMeta: { service: cfg.serverServiceName },
   transports: [
     telemetryTransport,
-    // Persist logs to ~/.funny/logs/server-YYYY-MM-DD.log (rotated daily, FUNNY_LOG_RETENTION_DAYS kept, 7 by default)
     ...(isTestProcess()
       ? []
       : [
@@ -64,41 +61,14 @@ export const log = winston.createLogger({
             dirname: logDir,
             filename: 'server-%DATE%.log',
             datePattern: 'YYYY-MM-DD',
-            // FUNNY_LOG_RETENTION_DAYS, per machine (storage-cleanup); 0 keeps every file.
             maxFiles: logMaxFiles() ?? undefined,
-            format: winston.format.combine(
-              winston.format.timestamp(),
-              winston.format.printf(({ level, message, timestamp, namespace, ...meta }) => {
-                const ns = namespace ? `[${namespace}]` : '';
-                const extra =
-                  Object.keys(meta).length > 1
-                    ? ' ' +
-                      JSON.stringify(
-                        Object.fromEntries(Object.entries(meta).filter(([k]) => k !== 'service')),
-                      )
-                    : '';
-                return `${timestamp} ${level} ${ns} ${message}${extra}`;
-              }),
-            ),
+            format: winston.format.combine(winston.format.timestamp(), logPrintf),
           }),
         ]),
     ...(isDev
       ? [
           new winston.transports.Console({
-            format: winston.format.combine(
-              winston.format.colorize(),
-              winston.format.printf(({ level, message, timestamp, namespace, ...meta }) => {
-                const ns = namespace ? `[${namespace}]` : '';
-                const extra =
-                  Object.keys(meta).length > 1 // 1 = service
-                    ? ' ' +
-                      JSON.stringify(
-                        Object.fromEntries(Object.entries(meta).filter(([k]) => k !== 'service')),
-                      )
-                    : '';
-                return `${timestamp} ${level} ${ns} ${message}${extra}`;
-              }),
-            ),
+            format: winston.format.combine(winston.format.colorize(), logPrintf),
           }),
         ]
       : [

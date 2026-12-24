@@ -12,6 +12,7 @@ import { resolve } from 'path';
 
 import { AbbacchioWinstonTransport } from '@abbacchio/transport';
 import 'winston-daily-rotate-file';
+import { formatLogLine } from '@funny/shared/lib/log-format';
 import { processVersion } from '@funny/shared/lib/process-version';
 import { logMaxFiles } from '@funny/shared/lib/retention';
 import {
@@ -38,12 +39,11 @@ const telemetryTransport = new AbbacchioWinstonTransport({
   ...getTelemetryIdentity('funny-server', processVersion),
 });
 
-/**
- * Links a log to the request it was written in. Only on the Abbacchio
- * transport: the console and the files stay readable.
- */
 export const traceFormat = winston.format((info) => ({ ...info, ...activeTrace() }));
 telemetryTransport.format = traceFormat();
+
+// SAFETY: Winston's TransformableInfo carries the same keys formatLogLine reads.
+const logPrintf = winston.format.printf((info) => formatLogLine(info as Record<string, string>));
 
 export const log = winston.createLogger({
   level: process.env.LOG_LEVEL || 'info',
@@ -57,20 +57,7 @@ export const log = winston.createLogger({
     ...(isDev
       ? [
           new winston.transports.Console({
-            format: winston.format.combine(
-              winston.format.colorize(),
-              winston.format.printf(({ level, message, timestamp, namespace, ...meta }) => {
-                const ns = namespace ? `[${namespace}]` : '';
-                const extra =
-                  Object.keys(meta).length > 1
-                    ? ' ' +
-                      JSON.stringify(
-                        Object.fromEntries(Object.entries(meta).filter(([k]) => k !== 'service')),
-                      )
-                    : '';
-                return `${timestamp} ${level} ${ns} ${message}${extra}`;
-              }),
-            ),
+            format: winston.format.combine(winston.format.colorize(), logPrintf),
           }),
         ]
       : [
@@ -83,11 +70,6 @@ export const log = winston.createLogger({
 
 let fileTransportAttached = false;
 
-/**
- * Also write logs to `<data dir>/logs/server-YYYY-MM-DD.log` (FUNNY_LOG_RETENTION_DAYS kept, 7 by default).
- * Called by the Bun host at boot; a no-op in test processes and when already
- * attached. Returns the log directory, or null when not attached.
- */
 export function attachFileLogTransport(): string | null {
   if (isTestProcess() || fileTransportAttached) return null;
   const dir = resolve(ensureDataDir(), 'logs');
@@ -97,22 +79,8 @@ export function attachFileLogTransport(): string | null {
       dirname: dir,
       filename: 'server-%DATE%.log',
       datePattern: 'YYYY-MM-DD',
-      // FUNNY_LOG_RETENTION_DAYS, per machine (storage-cleanup); 0 keeps every file.
       maxFiles: logMaxFiles() ?? undefined,
-      format: winston.format.combine(
-        winston.format.timestamp(),
-        winston.format.printf(({ level, message, timestamp, namespace, ...meta }) => {
-          const ns = namespace ? `[${namespace}]` : '';
-          const extra =
-            Object.keys(meta).length > 1
-              ? ' ' +
-                JSON.stringify(
-                  Object.fromEntries(Object.entries(meta).filter(([k]) => k !== 'service')),
-                )
-              : '';
-          return `${timestamp} ${level} ${ns} ${message}${extra}`;
-        }),
-      ),
+      format: winston.format.combine(winston.format.timestamp(), logPrintf),
     }),
   );
   fileTransportAttached = true;

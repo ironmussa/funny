@@ -352,66 +352,7 @@ function storedInviteToken(token: string) {
   return { runnerInviteTokenHash: tokenHash, runnerInviteTokenEnc: tokenEnc };
 }
 
-/**
- * Return the runner invite token for a user.
- *
- * Security H5: tokens have a bounded lifetime (`RUNNER_INVITE_TOKEN_TTL_MS`)
- * and are single-use. If the current token is expired or already consumed,
- * a fresh one is minted automatically — same semantics as before from the
- * caller's perspective, but invalidates leaked/old tokens.
- */
-export async function getOrCreateRunnerInviteToken(userId: string): Promise<string> {
-  const rows = await db
-    .select({
-      tokenHash: userProfiles.runnerInviteTokenHash,
-      tokenEnc: userProfiles.runnerInviteTokenEnc,
-      runnerInviteTokenExpiresAt: userProfiles.runnerInviteTokenExpiresAt,
-      runnerInviteTokenUsedAt: userProfiles.runnerInviteTokenUsedAt,
-    })
-    .from(userProfiles)
-    .where(eq(userProfiles.userId, userId));
-
-  const existing = rows[0];
-  const nowMs = Date.now();
-  const stillValid =
-    existing &&
-    !existing.runnerInviteTokenUsedAt &&
-    existing.runnerInviteTokenExpiresAt &&
-    Date.parse(existing.runnerInviteTokenExpiresAt) > nowMs;
-  const kept = stillValid ? readStoredToken(existing) : null;
-  if (kept !== null) return kept;
-
-  const token = `utkn_${nanoid(32)}`;
-  const now = new Date(nowMs).toISOString();
-  const expiresAt = new Date(nowMs + RUNNER_INVITE_TOKEN_TTL_MS).toISOString();
-
-  if (rows.length > 0) {
-    await db
-      .update(userProfiles)
-      .set({
-        ...storedInviteToken(token),
-        runnerInviteTokenExpiresAt: expiresAt,
-        runnerInviteTokenUsedAt: null,
-        updatedAt: now,
-      })
-      .where(eq(userProfiles.userId, userId));
-  } else {
-    await db.insert(userProfiles).values({
-      id: nanoid(),
-      userId,
-      ...storedInviteToken(token),
-      runnerInviteTokenExpiresAt: expiresAt,
-      setupCompleted: 0,
-      createdAt: now,
-      updatedAt: now,
-    });
-  }
-
-  return token;
-}
-
-/** Regenerate the runner invite token, invalidating the previous one for new registrations. */
-export async function rotateRunnerInviteToken(userId: string): Promise<string> {
+async function upsertInviteToken(userId: string): Promise<string> {
   const token = `utkn_${nanoid(32)}`;
   const nowMs = Date.now();
   const now = new Date(nowMs).toISOString();
@@ -445,6 +386,43 @@ export async function rotateRunnerInviteToken(userId: string): Promise<string> {
   }
 
   return token;
+}
+
+/**
+ * Return the runner invite token for a user.
+ *
+ * Security H5: tokens have a bounded lifetime (`RUNNER_INVITE_TOKEN_TTL_MS`)
+ * and are single-use. If the current token is expired or already consumed,
+ * a fresh one is minted automatically — same semantics as before from the
+ * caller's perspective, but invalidates leaked/old tokens.
+ */
+export async function getOrCreateRunnerInviteToken(userId: string): Promise<string> {
+  const rows = await db
+    .select({
+      tokenHash: userProfiles.runnerInviteTokenHash,
+      tokenEnc: userProfiles.runnerInviteTokenEnc,
+      runnerInviteTokenExpiresAt: userProfiles.runnerInviteTokenExpiresAt,
+      runnerInviteTokenUsedAt: userProfiles.runnerInviteTokenUsedAt,
+    })
+    .from(userProfiles)
+    .where(eq(userProfiles.userId, userId));
+
+  const existing = rows[0];
+  const nowMs = Date.now();
+  const stillValid =
+    existing &&
+    !existing.runnerInviteTokenUsedAt &&
+    existing.runnerInviteTokenExpiresAt &&
+    Date.parse(existing.runnerInviteTokenExpiresAt) > nowMs;
+  const kept = stillValid ? readStoredToken(existing) : null;
+  if (kept !== null) return kept;
+
+  return upsertInviteToken(userId);
+}
+
+/** Regenerate the runner invite token, invalidating the previous one for new registrations. */
+export async function rotateRunnerInviteToken(userId: string): Promise<string> {
+  return upsertInviteToken(userId);
 }
 
 /**

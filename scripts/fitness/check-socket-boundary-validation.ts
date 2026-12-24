@@ -6,29 +6,30 @@
 // .fitness/socket-boundary-validation-baseline.txt.
 
 import assert from 'node:assert/strict';
-import {
-  existsSync,
-  mkdirSync,
-  mkdtempSync,
-  readFileSync,
-  readdirSync,
-  rmSync,
-  statSync,
-  writeFileSync,
-} from 'node:fs';
+import { readFileSync } from 'node:fs';
+import { mkdtempSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
-import { dirname, join, relative } from 'node:path';
+import { join, relative } from 'node:path';
+
+import {
+  type BaselineCheckConfig,
+  ViolationCollector,
+  collectViolations,
+  findNewViolations,
+  loadBaseline,
+  normalizeSnippet,
+  runMain,
+  violationKey,
+  writeBaseline,
+  writeTestFile,
+} from './lib/baseline-check.ts';
 
 const ROOT = join(import.meta.dir, '..', '..');
-const BASELINE_PATH = join(ROOT, '.fitness', 'socket-boundary-validation-baseline.txt');
-const REFRESH = process.argv.includes('--refresh');
-const SELF_TEST = process.argv.includes('--self-test');
 
 const SOCKET_INPUT_PATHS = [
   'packages/server/src/services/socketio',
   'packages/runtime/src/services/team-client.ts',
 ];
-const SOURCE_EXTENSIONS = new Set(['.ts', '.tsx']);
 const LOOKAHEAD_LINES = 12;
 const CALL_BLOCK_LINES = 80;
 
@@ -44,37 +45,6 @@ const PARSE_HELPERS = [
   'parseCentralCommand',
   'parseRunnerDataRequest',
 ];
-
-interface Violation {
-  file: string;
-  line: number;
-  occurrence: number;
-  snippet: string;
-  reason: string;
-}
-
-interface CheckOptions {
-  root: string;
-  inputPaths: string[];
-  baselinePath: string;
-}
-
-function walk(path: string): string[] {
-  if (!existsSync(path)) return [];
-  const stat = statSync(path);
-  if (stat.isFile()) {
-    const ext = path.slice(path.lastIndexOf('.'));
-    return SOURCE_EXTENSIONS.has(ext) ? [path] : [];
-  }
-  const entries = readdirSync(path).sort();
-  const files: string[] = [];
-  for (const entry of entries) files.push(...walk(join(path, entry)));
-  return files;
-}
-
-function normalizeSnippet(line: string): string {
-  return line.trim().replace(/\s+/g, ' ');
-}
 
 function escapeRegExp(value: string): string {
   return value.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
@@ -114,114 +84,58 @@ function registerSocketRpcValidated(block: string, variableName: string): boolea
   );
 }
 
-function checkFile(absFile: string, root: string): Violation[] {
-  const relFile = relative(root, absFile);
+function checkFile(absFile: string, root: string) {
+  const collector = new ViolationCollector(relative(root, absFile));
   const lines = readFileSync(absFile, 'utf-8').split('\n');
-  const violations: Violation[] = [];
-  const occurrenceCounts = new Map<string, number>();
-
-  const pushViolation = (lineIndex: number, reason: string) => {
-    const snippet = normalizeSnippet(lines[lineIndex] ?? '');
-    const occurrenceKey = `${relFile}\t${snippet}\t${reason}`;
-    const occurrence = (occurrenceCounts.get(occurrenceKey) ?? 0) + 1;
-    occurrenceCounts.set(occurrenceKey, occurrence);
-    violations.push({ file: relFile, line: lineIndex + 1, occurrence, snippet, reason });
-  };
 
   for (let i = 0; i < lines.length; i++) {
     const socketPayloadParam = socketHandlerPayloadParam(lines, i);
     if (socketPayloadParam && !validationNear(lines, i, socketPayloadParam)) {
-      pushViolation(i, 'socket event payload is used without nearby Zod validation');
+      collector.push(
+        i,
+        normalizeSnippet(lines[i] ?? ''),
+        'socket event payload is used without nearby Zod validation',
+      );
     }
 
     if (!/\bregisterSocketRpc\s*\(/.test(lines[i])) continue;
     const block = lines.slice(i, i + CALL_BLOCK_LINES).join('\n');
     const rpcPayloadParam = socketRpcPayloadParam(block);
     if (rpcPayloadParam && !registerSocketRpcValidated(block, rpcPayloadParam)) {
-      pushViolation(i, 'socket RPC payload is accepted without payloadSchema or parser');
+      collector.push(
+        i,
+        normalizeSnippet(lines[i] ?? ''),
+        'socket RPC payload is accepted without payloadSchema or parser',
+      );
     }
   }
 
-  return violations;
+  return collector.violations;
 }
 
-function violationKey(v: Violation): string {
-  return `${v.file}\t#${v.occurrence}\t${v.snippet}\t${v.reason}`;
-}
-
-function collectViolations(opts: Pick<CheckOptions, 'root' | 'inputPaths'>): Violation[] {
-  const files = opts.inputPaths.flatMap((path) => walk(join(opts.root, path)));
-  return files.flatMap((file) => checkFile(file, opts.root));
-}
-
-function loadBaseline(baselinePath: string): Set<string> {
-  if (!existsSync(baselinePath)) return new Set();
-  return new Set(
-    readFileSync(baselinePath, 'utf-8')
-      .split('\n')
-      .filter((line) => line.trim() && !line.startsWith('#')),
-  );
-}
-
-function writeBaseline(violations: Violation[], baselinePath: string): void {
-  mkdirSync(dirname(baselinePath), { recursive: true });
-  const sorted = violations.map(violationKey).sort();
-  const header =
+const config: BaselineCheckConfig = {
+  roots: SOCKET_INPUT_PATHS,
+  baselinePath: join(ROOT, '.fitness', 'socket-boundary-validation-baseline.txt'),
+  checkFile,
+  headerComment:
     '# socket boundary validation baseline - generated by `bun run fitness:socket-validation:refresh`\n' +
-    '# Each line: <file>\\t<occurrence>\\t<normalized source line>\\t<reason>\n' +
-    '# Scope: Socket.IO inbound handlers in packages/server/src/services/socketio and packages/runtime/src/services/team-client.ts.\n' +
-    `# Last refreshed: ${new Date().toISOString()}\n` +
-    `# Total violations: ${sorted.length}\n\n`;
-  writeFileSync(baselinePath, header + sorted.join('\n') + (sorted.length > 0 ? '\n' : ''));
-}
+    '# Scope: Socket.IO inbound handlers in packages/server/src/services/socketio and packages/runtime/src/services/team-client.ts.',
+  passMessage: (baseline, current) =>
+    `✓ No new unvalidated socket payload handlers (baseline: ${baseline}, current: ${current})`,
+  failKind: 'unvalidated socket payload handler(s)',
+  refreshHint: 'bun run fitness:socket-validation:refresh',
+  fixAdvice:
+    'Validate inbound socket payloads with parseSocketPayload(schema, data), a specific parse* helper, schema.safeParse(data), or registerSocketRpc payloadSchema.',
+};
 
-function findNewViolations(violations: Violation[], baseline: Set<string>): Violation[] {
-  return violations.filter((v) => !baseline.has(violationKey(v)));
-}
-
-function runCheck(opts: CheckOptions): number {
-  const violations = collectViolations(opts);
-
-  if (REFRESH) {
-    writeBaseline(violations, opts.baselinePath);
-    console.log(`✓ Socket validation baseline refreshed: ${violations.length} violation(s) frozen`);
-    console.log(`  ${opts.baselinePath}`);
-    return 0;
-  }
-
-  const baseline = loadBaseline(opts.baselinePath);
-  const newViolations = findNewViolations(violations, baseline);
-  if (newViolations.length === 0) {
-    console.log(
-      `✓ No new unvalidated socket payload handlers (baseline: ${baseline.size}, current: ${violations.length})`,
-    );
-    return 0;
-  }
-
-  console.error(`\n✗ ${newViolations.length} new unvalidated socket payload handler(s):\n`);
-  for (const violation of newViolations) {
-    console.error(`  ${violation.file}:${violation.line}`);
-    console.error(`    ${violation.reason}`);
-    console.error(`    ${violation.snippet}`);
-  }
-  console.error(
-    '\n  Validate inbound socket payloads with parseSocketPayload(schema, data), a specific parse* helper, schema.safeParse(data), or registerSocketRpc payloadSchema.\n',
-  );
-  return 1;
-}
-
-function writeSocketFile(root: string, name: string, source: string): void {
-  const socketDir = join(root, 'packages', 'server', 'src', 'services', 'socketio');
-  mkdirSync(socketDir, { recursive: true });
-  writeFileSync(join(socketDir, name), source.trimStart());
-}
+const SK = 'packages/server/src/services/socketio';
 
 function runSelfTest(): void {
   const root = mkdtempSync(join(tmpdir(), 'funny-socket-boundary-validation-'));
   try {
-    writeSocketFile(
+    writeTestFile(
       root,
-      'validated.ts',
+      `${SK}/validated.ts`,
       `
       socket.on('runner:agent_event', (data: unknown) => {
         const msg = parseRunnerAgentEvent(data);
@@ -232,11 +146,11 @@ function runSelfTest(): void {
         payloadSchema: runnerHeartbeatSchema,
         handler: async (_ctx, ack, data) => ack({ ok: data.activeThreadIds.length === 0 }),
       });
-      `,
+    `,
     );
-    writeSocketFile(
+    writeTestFile(
       root,
-      'new-debt.ts',
+      `${SK}/new-debt.ts`,
       `
       socket.on('runner:agent_event', (data: unknown) => {
         return data;
@@ -245,54 +159,42 @@ function runSelfTest(): void {
       registerSocketRpc(socket, 'runner:assign_project', {
         handler: async (_ctx, ack, data) => ack({ ok: Boolean(data) }),
       });
-      `,
+    `,
     );
 
-    const opts = {
-      root,
-      inputPaths: SOCKET_INPUT_PATHS,
+    const testConfig = {
+      ...config,
       baselinePath: join(root, '.fitness', 'socket-boundary-validation-baseline.txt'),
     };
-    const violations = collectViolations(opts);
+    const violations = collectViolations(root, testConfig);
     const keys = violations.map(violationKey).sort();
     assert.equal(violations.length, 2);
     assert(keys.some((key) => key.includes('socket event payload')));
     assert(keys.some((key) => key.includes('socket RPC payload')));
 
-    writeBaseline(violations, opts.baselinePath);
-    assert.equal(runCheck(opts), 0);
+    writeBaseline(violations, testConfig.baselinePath, testConfig.headerComment);
+    const baseline = loadBaseline(testConfig.baselinePath);
+    assert.equal(findNewViolations(collectViolations(root, testConfig), baseline).length, 0);
 
-    writeSocketFile(
+    writeTestFile(
       root,
-      'later-debt.ts',
+      `${SK}/later-debt.ts`,
       `
       socket.on('central:command', (raw: any) => {
         return raw;
       });
-      `,
+    `,
     );
     const newViolations = findNewViolations(
-      collectViolations(opts),
-      loadBaseline(opts.baselinePath),
+      collectViolations(root, testConfig),
+      loadBaseline(testConfig.baselinePath),
     );
     assert.equal(newViolations.length, 1);
-    assert.equal(newViolations[0]?.file, 'packages/server/src/services/socketio/later-debt.ts');
+    assert.equal(newViolations[0]?.file, `${SK}/later-debt.ts`);
     console.log('✓ Socket boundary validation self-test passed');
   } finally {
     rmSync(root, { recursive: true, force: true });
   }
 }
 
-function main(): void {
-  if (SELF_TEST) {
-    runSelfTest();
-    return;
-  }
-  process.exitCode = runCheck({
-    root: ROOT,
-    inputPaths: SOCKET_INPUT_PATHS,
-    baselinePath: BASELINE_PATH,
-  });
-}
-
-main();
+runMain(ROOT, config, runSelfTest);

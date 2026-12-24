@@ -18,7 +18,7 @@ import { projectSearchRegistry } from '../services/project-search-registry.js';
 import * as tm from '../services/thread-manager.js';
 import type { HonoEnv } from '../types/hono-env.js';
 import { requireProjectPath } from '../utils/path-scope.js';
-import { errorStatus, resultToResponse } from '../utils/result-response.js';
+import { resultToResponse } from '../utils/result-response.js';
 import { ensureThreadCwd } from '../utils/route-helpers.js';
 import { parseJsonBody, parseQuery, queryBoolean } from '../validation/request.js';
 
@@ -52,6 +52,35 @@ const fileSelectionBodySchema = z.object({
   relativePath: z.string().min(1),
 });
 
+import { badRequest, forbidden, notFound } from '@funny/shared/errors';
+import type { DomainError } from '@funny/shared/errors';
+import type { Result } from 'neverthrow';
+import { err, ok } from 'neverthrow';
+
+async function resolveSearchCwd(
+  rawThreadId: string | undefined,
+  rawPath: string | undefined,
+  userId: string,
+): Promise<Result<string, DomainError>> {
+  const threadId = rawThreadId?.trim();
+  const path = rawPath?.trim();
+  if (!threadId && !path) {
+    return err(badRequest('threadId or path is required'));
+  }
+
+  if (threadId) {
+    const thread = await tm.getThread(threadId);
+    if (!thread || thread.userId !== userId) {
+      return err(notFound('Thread not found'));
+    }
+    return ensureThreadCwd(thread, userId);
+  }
+
+  const denied = await requireProjectPath(path!, userId);
+  if (denied) return err(forbidden('Access denied: path is outside allowed directories'));
+  return ok(path!);
+}
+
 /** Content-free diagnostics for the resident search backend. */
 app.get('/health', (c) => {
   const userId = c.get('userId');
@@ -74,29 +103,9 @@ app.get('/files', async (c) => {
   if (parsedQuery.isErr()) return resultToResponse(c, parsedQuery);
   const { threadId: rawThreadId, path: rawPath, q: query, limit } = parsedQuery.value;
 
-  const threadId = rawThreadId?.trim();
-  const path = rawPath?.trim();
-  if (!threadId && !path) {
-    return c.json({ error: 'threadId or path is required' }, 400);
-  }
-
-  let cwd: string;
-  if (threadId) {
-    const thread = await tm.getThread(threadId);
-    if (!thread || thread.userId !== userId) {
-      return c.json({ error: 'Thread not found' }, 404);
-    }
-
-    const cwdResult = await ensureThreadCwd(thread, userId);
-    if (cwdResult.isErr()) {
-      return c.json({ error: cwdResult.error.message }, errorStatus(cwdResult.error));
-    }
-    cwd = cwdResult.value;
-  } else {
-    const denied = await requireProjectPath(path!, userId);
-    if (denied) return denied;
-    cwd = path!;
-  }
+  const cwdResult = await resolveSearchCwd(rawThreadId, rawPath, userId);
+  if (cwdResult.isErr()) return resultToResponse(c, cwdResult);
+  const cwd = cwdResult.value;
 
   const leaseResult = await projectSearchRegistry.acquire(cwd);
   if (leaseResult.isErr()) return resultToResponse(c, leaseResult);
@@ -120,29 +129,9 @@ app.post('/files/selection', async (c) => {
   if (parsedBody.isErr()) return resultToResponse(c, parsedBody);
   const { threadId: rawThreadId, path: rawPath, query, relativePath } = parsedBody.value;
 
-  const threadId = rawThreadId?.trim();
-  const path = rawPath?.trim();
-  if (!threadId && !path) {
-    return c.json({ error: 'threadId or path is required' }, 400);
-  }
-
-  let cwd: string;
-  if (threadId) {
-    const thread = await tm.getThread(threadId);
-    if (!thread || thread.userId !== userId) {
-      return c.json({ error: 'Thread not found' }, 404);
-    }
-
-    const cwdResult = await ensureThreadCwd(thread, userId);
-    if (cwdResult.isErr()) {
-      return c.json({ error: cwdResult.error.message }, errorStatus(cwdResult.error));
-    }
-    cwd = cwdResult.value;
-  } else {
-    const denied = await requireProjectPath(path!, userId);
-    if (denied) return denied;
-    cwd = path!;
-  }
+  const cwdResult = await resolveSearchCwd(rawThreadId, rawPath, userId);
+  if (cwdResult.isErr()) return resultToResponse(c, cwdResult);
+  const cwd = cwdResult.value;
 
   const leaseResult = await projectSearchRegistry.acquire(cwd);
   if (leaseResult.isErr()) return resultToResponse(c, leaseResult);
@@ -187,30 +176,9 @@ app.get('/text', async (c) => {
 
   if (!query.trim()) return c.json({ error: 'q is required' }, 400);
 
-  const threadId = rawThreadId?.trim();
-  const path = rawPath?.trim();
-  if (!threadId && !path) {
-    return c.json({ error: 'threadId or path is required' }, 400);
-  }
-
-  let cwd: string;
-
-  if (threadId) {
-    const thread = await tm.getThread(threadId);
-    if (!thread || thread.userId !== userId) {
-      return c.json({ error: 'Thread not found' }, 404);
-    }
-
-    const cwdResult = await ensureThreadCwd(thread, userId);
-    if (cwdResult.isErr()) {
-      return c.json({ error: cwdResult.error.message }, errorStatus(cwdResult.error));
-    }
-    cwd = cwdResult.value;
-  } else {
-    const denied = await requireProjectPath(path!, userId);
-    if (denied) return denied;
-    cwd = path!;
-  }
+  const cwdResult = await resolveSearchCwd(rawThreadId, rawPath, userId);
+  if (cwdResult.isErr()) return resultToResponse(c, cwdResult);
+  const cwd = cwdResult.value;
 
   const leaseResult = await projectSearchRegistry.acquire(cwd);
   if (leaseResult.isErr()) return resultToResponse(c, leaseResult);
@@ -234,7 +202,7 @@ app.get('/text', async (c) => {
   if (result.isErr()) {
     log.warn('text-search failed', {
       namespace: NS,
-      threadId,
+      threadId: rawThreadId,
       userId,
       error: result.error.message,
     });

@@ -1,46 +1,16 @@
 import { resolve } from 'node:path';
 
 import * as grpc from '@grpc/grpc-js';
-import { loadSync } from '@grpc/proto-loader';
 
-const runnerToken = 'runner-grpc-harness-token';
-const packageRoot = resolve(import.meta.dir, '..');
-const repositoryRoot = resolve(packageRoot, '..', '..');
-const certificatePath = resolve(packageRoot, 'fixtures', 'server-cert.pem');
-const privateKeyPath = resolve(packageRoot, 'fixtures', 'server-key.pem');
-const protocolPath = resolve(repositoryRoot, 'protocol', 'runner', 'v2', 'control.proto');
-
-/**
- * A message as proto-loader decodes and encodes it with the options below:
- * 64-bit integers and enums as strings, bytes as a Buffer, the set oneof's
- * name in its virtual field (`message`).
- */
-type ProtoField = string | number | boolean | Uint8Array | ProtoField[] | ProtoMessage | undefined;
-interface ProtoMessage {
-  [field: string]: ProtoField;
-}
-type ControlCall = grpc.ServerDuplexStream<ProtoMessage, ProtoMessage>;
-
-function loadRunnerService(): grpc.ServiceDefinition {
-  const definition = loadSync(protocolPath, {
-    defaults: false,
-    enums: String,
-    keepCase: false,
-    longs: String,
-    oneofs: true,
-    includeDirs: [resolve(repositoryRoot, 'protocol')],
-  });
-  const root = grpc.loadPackageDefinition(definition);
-  // SAFETY: protocolPath's protos declare `package runner.v2` with `service
-  // RunnerTransportService`, so the loaded root nests namespaces runner → v2 and holds the
-  // service's client constructor there.
-  const runner = root.runner as grpc.GrpcObject;
-  // SAFETY: as above, `v2` is the namespace object of package runner.v2.
-  const v2 = runner.v2 as grpc.GrpcObject;
-  // SAFETY: RunnerTransportService is the service declared in package runner.v2.
-  const constructor = v2.RunnerTransportService as grpc.ServiceClientConstructor;
-  return constructor.service;
-}
+import {
+  type ControlCall,
+  bindGrpcServer,
+  certificatePath,
+  loadRunnerService,
+  repositoryRoot,
+  runnerToken,
+  shutdownGrpcServer,
+} from './grpc-helpers';
 
 function control(call: ControlCall): void {
   const authorization = call.metadata.get('authorization')[0];
@@ -79,29 +49,6 @@ function control(call: ControlCall): void {
       },
     });
     call.end();
-  });
-}
-
-async function bindGrpcServer(server: grpc.Server): Promise<number> {
-  const certificate = Buffer.from(await Bun.file(certificatePath).arrayBuffer());
-  const privateKey = Buffer.from(await Bun.file(privateKeyPath).arrayBuffer());
-  const credentials = grpc.ServerCredentials.createSsl(null, [
-    { cert_chain: certificate, private_key: privateKey },
-  ]);
-  return await new Promise<number>((resolvePort, reject) => {
-    server.bindAsync('127.0.0.1:0', credentials, (error, port) => {
-      if (error) reject(error);
-      else resolvePort(port);
-    });
-  });
-}
-
-async function shutdownGrpcServer(server: grpc.Server): Promise<void> {
-  await new Promise<void>((resolveShutdown, reject) => {
-    server.tryShutdown((error) => {
-      if (error) reject(error);
-      else resolveShutdown();
-    });
   });
 }
 

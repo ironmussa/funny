@@ -642,6 +642,10 @@ const sidebarMenuButtonVariants = cva(
     variants: {
       variant: {
         default: 'hover:bg-sidebar-accent hover:text-sidebar-accent-foreground',
+        // Icon and label in the muted gray of a header's `muted` Button; light
+        // only while active, open, hovered or focused from the keyboard.
+        muted:
+          'text-muted-foreground focus-visible:text-sidebar-accent-foreground aria-expanded:text-sidebar-accent-foreground',
         outline:
           'bg-background shadow-[0_0_0_1px_hsl(var(--sidebar-border))] hover:bg-sidebar-accent hover:text-sidebar-accent-foreground hover:shadow-[0_0_0_1px_hsl(var(--sidebar-accent))]',
       },

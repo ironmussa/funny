@@ -125,6 +125,7 @@ function ViewButton({ item, pending = 0 }: { item: ViewItem; pending?: number })
   return (
     <SidebarMenuItem>
       <SidebarMenuButton
+        variant="muted"
         isActive={active === item.id}
         aria-current={active === item.id ? 'page' : undefined}
         tooltip={label}
@@ -164,6 +165,7 @@ function MoreViewsMenu({ items }: { items: readonly ViewItem[] }) {
       <DropdownMenu>
         <DropdownMenuTrigger asChild>
           <SidebarMenuButton
+            variant="muted"
             isActive={items.some((item) => item.id === active)}
             tooltip={label}
             aria-label={label}

@@ -482,6 +482,7 @@ export function ActivityPanelButton() {
       <Popover open={open} onOpenChange={setOpen}>
         <PopoverTrigger asChild>
           <SidebarMenuButton
+            variant="muted"
             isActive={open}
             tooltip={label}
             aria-label={label}

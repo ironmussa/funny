@@ -106,6 +106,20 @@ describe('AppSidebar', () => {
     expect(isActive('kanban')).toBe(false);
   });
 
+  test('its buttons rest in the muted gray of the headers; the user keeps the full color', () => {
+    renderSidebar('/projects/p1/threads/t1');
+    for (const id of [
+      'navigator-toggle',
+      'workbench-toggle',
+      'app-sidebar-view-kanban',
+      'sidebar-activity',
+      'app-sidebar-more',
+    ]) {
+      expect(screen.getByTestId(id)).toHaveClass('text-muted-foreground');
+    }
+    expect(screen.getByTestId('app-sidebar-user-menu')).not.toHaveClass('text-muted-foreground');
+  });
+
   test('the threads view has no entry of its own', () => {
     renderSidebar('/projects/p1/threads/t1');
     expect(screen.queryByTestId('app-sidebar-view-threads')).toBeNull();

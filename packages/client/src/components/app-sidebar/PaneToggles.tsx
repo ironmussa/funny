@@ -38,6 +38,7 @@ export function PaneToggles() {
     <SidebarMenu data-testid="app-sidebar-pane-toggles">
       <SidebarMenuItem>
         <SidebarMenuButton
+          variant="muted"
           tooltip={leftLabel}
           aria-label={leftLabel}
           aria-pressed={!navigatorHidden}
@@ -51,6 +52,7 @@ export function PaneToggles() {
       </SidebarMenuItem>
       <SidebarMenuItem>
         <SidebarMenuButton
+          variant="muted"
           tooltip={`${rightLabel} (Ctrl+Alt+B)`}
           aria-label={rightLabel}
           aria-pressed={workbenchShown}

@@ -108,6 +108,22 @@ function AutomationSummary({ a }: { a: Automation }) {
             </Badge>
           </WithTooltip>
         )}
+        {a.source === 'repo' && (
+          <Badge size="xs" variant="info" data-testid={`automation-repo-badge-${a.id}`}>
+            {t('repoAutomations.badge')}
+          </Badge>
+        )}
+        {a.pendingPullRequest && (
+          <a
+            href={a.pendingPullRequest}
+            target="_blank"
+            rel="noreferrer"
+            className="text-link text-xs hover:underline"
+            data-testid={`automation-pull-request-${a.id}`}
+          >
+            {t('repoAutomations.save.pending')}
+          </a>
+        )}
         {a.source === 'config' && (
           <Badge size="xs" variant="info" data-testid={`automation-config-badge-${a.id}`}>
             .funny.json

@@ -1,4 +1,5 @@
 import type { Automation } from '@funny/shared';
+import type { RepoAutomation } from '@funny/shared/contracts/automations';
 import { useEffect, useState } from 'react';
 import { useLocation, useNavigate } from 'react-router-dom';
 
@@ -15,7 +16,12 @@ import {
 } from '@/data/automations/loaders';
 
 import { defaultForm, type FormState } from './automation-form';
-import { formFromAutomation, isFormComplete, saveAutomation } from './automation-save';
+import {
+  formFromAutomation,
+  formFromRepoAutomation,
+  isFormComplete,
+  saveAutomation,
+} from './automation-save';
 
 /** The automations the screen lists: one project's, or every project's. */
 export function useListedAutomations(selectedProjectId: string | null, allProjects: boolean) {
@@ -71,16 +77,20 @@ export function useAutomationDialog(
   const [formProjectId, setFormProjectId] = useState<string | null>(null);
   const [editingProjectId, setEditingProjectId] = useState<string | null>(null);
 
-  const openCreateIn = (projectId: string | null) => {
+  const openCreateIn = (projectId: string | null, initial = defaultForm) => {
     setFormProjectId(projectId);
     setEditingId(null);
-    setForm(defaultForm);
+    setForm(initial);
     setDialogOpen(true);
   };
 
   useOpenCreateFromNavigation(() => openCreateIn(selectedProjectId));
 
   const openCreateDialog = () => openCreateIn(selectedProjectId ?? fallbackProjectId);
+
+  const openCopyDialog = (projectId: string, { definition }: RepoAutomation) => {
+    if (definition) openCreateIn(projectId, formFromRepoAutomation(definition));
+  };
 
   const openEditDialog = (a: Automation) => {
     setEditingId(a.id);
@@ -116,6 +126,7 @@ export function useAutomationDialog(
     formProjectId,
     setFormProjectId,
     openCreateDialog,
+    openCopyDialog,
     openEditDialog,
     handleSave,
   };

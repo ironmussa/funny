@@ -1,0 +1,194 @@
+/** The automations a repository defines: who has them on, what is approved, and saving one. */
+import { afterEach, beforeEach, describe, expect, mock, spyOn, test } from 'bun:test';
+
+import type { Automation } from '@funny/shared';
+import type { RepoAutomation } from '@funny/shared/contracts/automations';
+import { fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { errAsync, okAsync } from 'neverthrow';
+
+import { formFromRepoAutomation } from '@/components/automation-settings/automation-save';
+import { AutomationRow } from '@/components/automation-settings/AutomationRow';
+import { RepoAutomations } from '@/components/automation-settings/RepoAutomations';
+import {
+  SaveToRepositoryDialog,
+  suggestedId,
+} from '@/components/automation-settings/SaveToRepositoryDialog';
+import { TooltipProvider } from '@/components/ui/tooltip';
+import { automationsApi } from '@/lib/api/automations';
+
+import { buildAutomation } from '../helpers/builders-lib';
+import { installTestDataLayer, resetTestDataLayer } from '../helpers/data-layer-harness';
+
+const check = { command: 'bunx knip', findings_exit_codes: [0, 1], timeout_minutes: 5 };
+const definition = {
+  id: 'dead-code',
+  name: 'Dead code',
+  prompt: 'Look at it',
+  schedule: '0 9 * * *',
+  check,
+};
+const defined = (fields: Partial<RepoAutomation> = {}): RepoAutomation => ({
+  id: 'dead-code',
+  path: '.funny/automations/dead-code.yaml',
+  removed: false,
+  definition,
+  checkVersion: 'v2',
+  enabled: false,
+  awaitsApproval: false,
+  canTurnOff: false,
+  ...fields,
+});
+
+const spies: Array<{ mockRestore: () => void }> = [];
+beforeEach(() => {
+  installTestDataLayer();
+});
+afterEach(() => {
+  for (const spy of spies.splice(0)) spy.mockRestore();
+  resetTestDataLayer();
+});
+
+async function show(automation: RepoAutomation, onDuplicate = mock()) {
+  spies.push(
+    spyOn(automationsApi, 'repository').mockReturnValue(
+      okAsync({ checkedAt: new Date().toISOString(), automations: [automation] }),
+    ),
+  );
+  render(
+    <TooltipProvider>
+      <RepoAutomations projectId="p1" onDuplicate={onDuplicate} />
+    </TooltipProvider>,
+  );
+  await screen.findByTestId(`repo-automation-${automation.id}`);
+  return onDuplicate;
+}
+
+describe('RepoAutomations', () => {
+  test('one that is off is turned on with the check it shows', async () => {
+    const turnOn = spyOn(automationsApi, 'turnOnAutomation').mockReturnValue(
+      okAsync(buildAutomation({ id: 'a1', source: 'repo' })),
+    );
+    spies.push(turnOn);
+    await show(defined());
+    expect(screen.getByTestId('repo-automation-state-dead-code')).toHaveTextContent('Off');
+    fireEvent.click(screen.getByTestId('repo-automation-turn-on-dead-code'));
+    expect(screen.getByTestId('repo-automation-check')).toHaveTextContent('bunx knip');
+    expect(screen.queryByTestId('repo-automation-check-before')).toBeNull();
+    expect(turnOn).not.toHaveBeenCalled();
+    fireEvent.click(screen.getByTestId('repo-automation-confirm'));
+    await waitFor(() => expect(screen.queryByTestId('repo-automation-dialog')).toBeNull());
+    expect(turnOn).toHaveBeenCalledWith({ id: 'dead-code', checkVersion: 'v2' });
+  });
+
+  test('a changed check is approved beside the one approved before', async () => {
+    await show(
+      defined({
+        enabled: true,
+        awaitsApproval: true,
+        approvedCheck: { ...check, command: 'bunx knip --old' },
+        owner: { name: 'Ana', isYou: true },
+        automationId: 'a1',
+        canTurnOff: true,
+      }),
+    );
+    expect(screen.getByTestId('repo-automation-state-dead-code')).toHaveTextContent('approval');
+    fireEvent.click(screen.getByTestId('repo-automation-turn-on-dead-code'));
+    expect(screen.getByTestId('repo-automation-check-before')).toHaveTextContent('--old');
+    expect(screen.getByTestId('repo-automation-check')).toHaveTextContent('bunx knip');
+  });
+
+  test("another member's is shown with their name and cannot be turned on", async () => {
+    await show(defined({ enabled: true, owner: { name: 'Ana', isYou: false } }));
+    expect(screen.getByTestId('repo-automation-state-dead-code')).toHaveTextContent('Ana');
+    expect(screen.queryByTestId('repo-automation-turn-on-dead-code')).toBeNull();
+    expect(screen.queryByTestId('repo-automation-turn-off-dead-code')).toBeNull();
+  });
+
+  test('a file that is not valid says why, and one that is gone cannot be turned on', async () => {
+    await show(defined({ removed: true, error: 'schedule: not a cron' }));
+    expect(screen.getByTestId('repo-automation-error-dead-code')).toHaveTextContent('not a cron');
+    expect(screen.getByTestId('repo-automation-state-dead-code')).toHaveTextContent('removed');
+    expect(screen.queryByTestId('repo-automation-turn-on-dead-code')).toBeNull();
+  });
+
+  test('a copy opens with the fields of the definition, never one that uses a skill', async () => {
+    const onDuplicate = await show(defined());
+    fireEvent.click(screen.getByTestId('repo-automation-duplicate-dead-code'));
+    expect(onDuplicate).toHaveBeenCalledWith(expect.objectContaining({ id: 'dead-code' }));
+    expect(formFromRepoAutomation(definition)).toMatchObject({
+      name: 'Dead code',
+      prompt: 'Look at it',
+      schedule: '0 9 * * *',
+      check: { command: 'bunx knip', exitCodes: '0, 1', timeoutMinutes: '5' },
+    });
+  });
+
+  test('one that uses a skill offers no copy', async () => {
+    await show(defined({ definition: { ...definition, skill: 'skills/dead-code' } }));
+    expect(screen.queryByTestId('repo-automation-duplicate-dead-code')).toBeNull();
+  });
+});
+
+describe('the row of an automation', () => {
+  function showRow(a: Automation) {
+    const noop = () => {};
+    render(
+      <TooltipProvider>
+        <AutomationRow
+          a={a}
+          runsOpen={false}
+          runs={[]}
+          onTrigger={noop}
+          onToggleEnabled={noop}
+          onViewRuns={noop}
+          onEdit={noop}
+          onDelete={noop}
+          onOpenThread={noop}
+          onCloseRuns={noop}
+        />
+      </TooltipProvider>,
+    );
+  }
+
+  test('one of the repository is not edited or saved here', () => {
+    showRow(buildAutomation({ id: 'a1', source: 'repo' }));
+    expect(screen.getByTestId('automation-repo-badge-a1')).toBeInTheDocument();
+    expect(screen.queryByTestId('automation-save-to-repository-a1')).toBeNull();
+  });
+
+  test('one made in funny can be saved, and links its open pull request', () => {
+    const url = 'https://github.com/acme/app/pull/1';
+    showRow(buildAutomation({ id: 'a1', pendingPullRequest: url }));
+    expect(screen.getByTestId('automation-save-to-repository-a1')).toBeInTheDocument();
+    expect(screen.getByTestId('automation-pull-request-a1')).toHaveAttribute('href', url);
+  });
+});
+
+describe('SaveToRepositoryDialog', () => {
+  test('a name suggests its identifier', () => {
+    expect(suggestedId('  Código muerto (semanal) ')).toBe('codigo-muerto-semanal');
+  });
+
+  test('it saves a valid identifier, and stays open when refused', async () => {
+    const save = spyOn(automationsApi, 'saveToRepository').mockReturnValue(
+      errAsync({ type: 'CONFLICT', message: 'taken' }),
+    );
+    spies.push(save);
+    const onClose = mock();
+    render(
+      <SaveToRepositoryDialog
+        automation={buildAutomation({ id: 'a1', name: 'Dead code' })}
+        onClose={onClose}
+      />,
+    );
+    const input = screen.getByTestId('automation-save-id');
+    const confirm = screen.getByTestId('automation-save-confirm');
+    fireEvent.change(input, { target: { value: 'No Good' } });
+    expect(confirm).toBeDisabled();
+    fireEvent.change(input, { target: { value: 'dead-code' } });
+    fireEvent.click(confirm);
+    await waitFor(() => expect(confirm).not.toBeDisabled());
+    expect(save).toHaveBeenCalledWith({ id: 'a1', definitionId: 'dead-code' });
+    expect(onClose).not.toHaveBeenCalled();
+  });
+});

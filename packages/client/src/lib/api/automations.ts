@@ -12,6 +12,14 @@ const procedures = trpc.automations;
 export const automationsApi = {
   listAutomations: (projectId?: string) => trpcCall(() => procedures.list.query({ projectId })),
   getAutomation: (id: string) => trpcCall(() => procedures.get.query({ id })),
+  repository: (projectId: string) => trpcCall(() => procedures.repository.query({ projectId })),
+  checkRepository: (projectId: string) =>
+    trpcCall(() => procedures.checkRepository.mutate({ projectId })),
+  turnOnAutomation: (input: { id: string; checkVersion: string }) =>
+    trpcCall(() => procedures.turnOn.mutate(input)),
+  turnOffAutomation: (id: string) => trpcCall(() => procedures.turnOff.mutate({ id })),
+  saveToRepository: (input: { id: string; definitionId: string }) =>
+    trpcCall(() => procedures.saveToRepository.mutate(input)),
   createAutomation: (data: CreateAutomationRequest) =>
     trpcCall(() => procedures.create.mutate(data)),
   updateAutomation: (id: string, data: UpdateAutomationRequest) =>

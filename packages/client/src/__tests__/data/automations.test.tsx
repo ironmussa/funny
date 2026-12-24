@@ -6,15 +6,23 @@ import { act, renderHook, waitFor } from '@testing-library/react';
 import { errAsync, okAsync, ResultAsync } from 'neverthrow';
 
 import {
+  checkRepository,
   createAutomation,
   deleteAutomation,
+  saveToRepository,
   triageRun,
   triggerAutomation,
+  turnOffRepoAutomation,
+  turnOnRepoAutomation,
   updateAutomation,
 } from '@/data/automations/actions';
 import { tryCheck } from '@/data/automations/check-trial';
 import { handleRunCompleted, handleRunStarted } from '@/data/automations/events';
-import { useAutomationInbox, useProjectAutomations } from '@/data/automations/hooks';
+import {
+  useAutomationInbox,
+  useProjectAutomations,
+  useRepoAutomations,
+} from '@/data/automations/hooks';
 import { loadAutomations, loadInbox } from '@/data/automations/loaders';
 import { getAutomationsData, getInboxData, getRunsData } from '@/data/automations/store';
 import { seedAutomations } from '@/data/automations/testing';
@@ -34,6 +42,11 @@ const api = (() => ({
   triageRun: vi.fn(),
   tryCheck: vi.fn(),
   checkTrial: vi.fn(),
+  repository: vi.fn(),
+  checkRepository: vi.fn(),
+  turnOnAutomation: vi.fn(),
+  turnOffAutomation: vi.fn(),
+  saveToRepository: vi.fn(),
 }))();
 mock.module('@/lib/api/automations', () => ({ automationsApi: api }));
 
@@ -276,5 +289,63 @@ describe('trying a check', () => {
     controller.abort();
     expect(await pending).toBeNull();
     expect(api.checkTrial).not.toHaveBeenCalled();
+  });
+});
+
+describe("the repository's automations", () => {
+  const listed = (enabled: boolean) => ({
+    checkedAt: '2026-12-24T00:00:00.000Z',
+    automations: [{ id: 'dead-code', path: 'x.yaml', removed: false, checkVersion: 'v1', enabled }],
+  });
+  const openList = () => renderHook(() => useRepoAutomations('p1'));
+
+  test('turning one on adds it to the list and asks again who has it on', async () => {
+    api.repository.mockReturnValueOnce(okAsync(listed(false)));
+    const { result } = openList();
+    await waitFor(() => expect(result.current?.automations[0]?.enabled).toBe(false));
+
+    api.repository.mockReturnValueOnce(okAsync(listed(true)));
+    api.turnOnAutomation.mockReturnValueOnce(okAsync(automation('a9', { source: 'repo' })));
+    await act(() => turnOnRepoAutomation({ id: 'dead-code', checkVersion: 'v1' }));
+    expect(api.turnOnAutomation).toHaveBeenCalledWith({ id: 'dead-code', checkVersion: 'v1' });
+    expect(getAutomationsData().collection.has('a9')).toBe(true);
+    await waitFor(() => expect(result.current?.automations[0]?.enabled).toBe(true));
+  });
+
+  test('a refused activation toasts and shows how the automation is now', async () => {
+    api.repository.mockReturnValueOnce(okAsync(listed(false)));
+    const { result } = openList();
+    await waitFor(() => expect(result.current).toBeDefined());
+
+    api.repository.mockReturnValueOnce(okAsync(listed(true)));
+    api.turnOnAutomation.mockReturnValueOnce(errAsync(failure));
+    await act(() => turnOnRepoAutomation({ id: 'dead-code', checkVersion: 'v1' }));
+    expect(effects.emit).toHaveBeenCalledWith(expect.objectContaining({ level: 'error' }));
+    await waitFor(() => expect(result.current?.automations[0]?.enabled).toBe(true));
+  });
+
+  test("turning one off stops the owner's row", async () => {
+    seedAutomations({ automations: [automation('a9', { source: 'repo' })] });
+    api.turnOffAutomation.mockReturnValueOnce(okAsync({ ok: true }));
+    await turnOffRepoAutomation({ id: 'dead-code', automationId: 'a9' });
+    expect(getAutomationsData().collection.get('a9')?.enabled).toBe(false);
+  });
+
+  test('checking now shows what the server read, without a second request', async () => {
+    api.repository.mockReturnValueOnce(okAsync(listed(false)));
+    const { result } = openList();
+    await waitFor(() => expect(result.current).toBeDefined());
+    api.checkRepository.mockReturnValueOnce(okAsync(listed(true)));
+    await act(() => checkRepository('p1'));
+    await waitFor(() => expect(result.current?.automations[0]?.enabled).toBe(true));
+    expect(api.repository).toHaveBeenCalledTimes(1);
+  });
+
+  test('a saved automation keeps the link to its pull request', async () => {
+    seedAutomations({ automations: [automation('a1')] });
+    const url = 'https://github.com/acme/app/pull/1';
+    api.saveToRepository.mockReturnValueOnce(okAsync({ url }));
+    await saveToRepository('a1', 'dead-code');
+    expect(getAutomationsData().collection.get('a1')?.pendingPullRequest).toBe(url);
   });
 });

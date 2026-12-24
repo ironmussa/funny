@@ -14,6 +14,7 @@ import {
   CreateAutomationButton,
   groupAutomations,
 } from './automation-settings/AutomationList';
+import { RepoAutomations } from './automation-settings/RepoAutomations';
 import {
   useAutomationDialog,
   useAutomationTrigger,
@@ -103,6 +104,13 @@ export function AutomationSettings({
             },
             onCloseRuns: history.closeRuns,
           }}
+        />
+      )}
+
+      {!allProjects && selectedProjectId && (
+        <RepoAutomations
+          projectId={selectedProjectId}
+          onDuplicate={(automation) => dialog.openCopyDialog(selectedProjectId, automation)}
         />
       )}
 

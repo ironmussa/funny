@@ -1,10 +1,12 @@
-import type { Automation } from '@funny/shared';
+import type { AgentProvider, Automation } from '@funny/shared';
+import type { RepoAutomation } from '@funny/shared/contracts/automations';
+import { getDefaultModel } from '@funny/shared/models';
 
 import { createAutomation, updateAutomation } from '@/data/automations/actions';
 import { normalizeEffort } from '@/lib/providers';
 
 import { checkFormOf, checkOf } from './automation-check-form';
-import type { FormState } from './automation-form';
+import { defaultForm, type FormState } from './automation-form';
 import { issuesFormOf, issuesOf } from './automation-issues-form';
 
 /** The dialog's form for an automation being edited. */
@@ -19,6 +21,27 @@ export function formFromAutomation(a: Automation): FormState {
     permissionMode: a.permissionMode,
     check: a.check ? checkFormOf(a.check) : null,
     issues: a.issues ? issuesFormOf(a.issues) : null,
+  };
+}
+
+/** The dialog's form for a copy, made in funny, of an automation of the repository. */
+export function formFromRepoAutomation(
+  definition: NonNullable<RepoAutomation['definition']>,
+): FormState {
+  const { name, prompt, schedule, check, issues } = definition;
+  // SAFETY: the server refuses a file whose provider is not one of funny's.
+  const provider = (definition.provider ?? defaultForm.provider) as AgentProvider;
+  const model = definition.model ?? getDefaultModel(provider);
+  return {
+    ...defaultForm,
+    name,
+    prompt,
+    schedule,
+    provider,
+    model,
+    effort: normalizeEffort(model, provider, definition.effort),
+    check: check ? checkFormOf(check) : null,
+    issues: issues ? issuesFormOf(issues) : null,
   };
 }
 

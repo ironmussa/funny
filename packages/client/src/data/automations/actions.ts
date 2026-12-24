@@ -4,6 +4,7 @@ import type {
   RunTriageStatus,
   UpdateAutomationRequest,
 } from '@funny/shared';
+import type { RepoAutomation, RepoAutomations } from '@funny/shared/contracts/automations';
 import type { DomainError } from '@funny/shared/errors';
 import { errAsync, ResultAsync } from 'neverthrow';
 
@@ -14,6 +15,7 @@ import { clientComposition } from '@/platform/client-composition';
 import type { DataLayer } from '../data-layer';
 import { optimisticWrite } from '../optimistic-write';
 import { getDataLayer } from '../runtime';
+import { keepRepoAutomations, refreshRepoAutomations } from './repository';
 import { getAutomationsData, getInboxData, getRunsData } from './store';
 
 /**
@@ -28,13 +30,15 @@ function missing(kind: string, id: string): ResultAsync<never, DomainError> {
   return errAsync({ type: 'NOT_FOUND', message: `${kind} ${id} is not loaded` });
 }
 
-function toastError(messageKey: string, error: DomainError): void {
+/** Tell the user that a write failed, and pass the error on. */
+function toastError(messageKey: string, error: DomainError): DomainError {
   clientComposition.platform.effects.emit({
     type: 'toast',
     level: 'error',
     message: i18n.t(messageKey),
     description: error.friendlyMessage ?? i18n.t(`errors.generic.${error.type}`),
   });
+  return error;
 }
 
 export function createAutomation(
@@ -50,10 +54,7 @@ export function createAutomation(
       data.upsert([automation]);
       return automation;
     })
-    .mapErr((error) => {
-      toastError('errors.automationCreateFailed', error);
-      return error;
-    });
+    .mapErr((error) => toastError('errors.automationCreateFailed', error));
 }
 
 export function updateAutomation(
@@ -71,7 +72,10 @@ export function updateAutomation(
         Object.assign(draft, fields);
       }),
     persist: () => automationsApi.updateAutomation(automationId, fields),
-    confirm: (automation) => data.upsert([automation]),
+    confirm: (automation) => {
+      data.upsert([automation]);
+      if (automation.source === 'repo') refreshRepoAutomations(layer);
+    },
     failureMessageKey: FAILURE_KEY,
   });
 }
@@ -87,7 +91,10 @@ export function deleteAutomation(
     operation: 'delete',
     apply: () => data.collection.delete(automationId),
     persist: () => automationsApi.deleteAutomation(automationId),
-    confirm: () => data.remove([automationId]),
+    confirm: () => {
+      data.remove([automationId]);
+      refreshRepoAutomations(layer);
+    },
     failureMessageKey: FAILURE_KEY,
   });
 }
@@ -110,10 +117,7 @@ export function triggerAutomation(
       });
       return value;
     })
-    .mapErr((error) => {
-      toastError('errors.automationTriggerFailed', error);
-      return error;
-    });
+    .mapErr((error) => toastError('errors.automationTriggerFailed', error));
 }
 
 /** Mark an inbox run reviewed or dismissed (or back to pending). */
@@ -150,4 +154,72 @@ export function triageRuns(
   return ResultAsync.combineWithAllErrors(
     runIds.map((runId) => triageRun(runId, triageStatus, layer)),
   );
+}
+
+/** Have the server read the repository now. */
+export function checkRepository(
+  projectId: string,
+  layer: DataLayer = getDataLayer(),
+): ResultAsync<RepoAutomations, DomainError> {
+  return automationsApi
+    .checkRepository(projectId)
+    .map((found) => {
+      keepRepoAutomations(layer, projectId, found);
+      return found;
+    })
+    .mapErr((error) => toastError('errors.automationRepositoryFailed', error));
+}
+
+/** Turn one on as the caller, or approve the check it is shown with. */
+export function turnOnRepoAutomation(
+  { id, checkVersion }: Pick<RepoAutomation, 'id' | 'checkVersion'>,
+  layer: DataLayer = getDataLayer(),
+): ResultAsync<Automation, DomainError> {
+  return automationsApi
+    .turnOnAutomation({ id, checkVersion })
+    .map((automation) => {
+      getAutomationsData(layer).upsert([automation]);
+      refreshRepoAutomations(layer);
+      return automation;
+    })
+    .mapErr((error) => {
+      // It changed, or another member has it: show what it is now.
+      refreshRepoAutomations(layer);
+      return toastError('errors.automationTurnOnFailed', error);
+    });
+}
+
+export function turnOffRepoAutomation(
+  { id, automationId }: Pick<RepoAutomation, 'id' | 'automationId'>,
+  layer: DataLayer = getDataLayer(),
+): ResultAsync<unknown, DomainError> {
+  return automationsApi
+    .turnOffAutomation(id)
+    .map((done) => {
+      if (automationId) {
+        getAutomationsData(layer).patch(automationId, (row) => ({
+          ...row,
+          enabled: false,
+          nextRunAt: undefined,
+        }));
+      }
+      refreshRepoAutomations(layer);
+      return done;
+    })
+    .mapErr((error) => toastError('errors.automationUpdateFailed', error));
+}
+
+/** Offer the caller's automation as a file of the repository. Answers its pull request. */
+export function saveToRepository(
+  automationId: string,
+  definitionId: string,
+  layer: DataLayer = getDataLayer(),
+): ResultAsync<string, DomainError> {
+  return automationsApi
+    .saveToRepository({ id: automationId, definitionId })
+    .map(({ url }) => {
+      getAutomationsData(layer).patch(automationId, (row) => ({ ...row, pendingPullRequest: url }));
+      return url;
+    })
+    .mapErr((error) => toastError('errors.automationSaveFailed', error));
 }

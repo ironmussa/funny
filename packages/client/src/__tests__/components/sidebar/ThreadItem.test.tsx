@@ -739,7 +739,7 @@ describe('ThreadItem', () => {
       );
     const openMenu = () => fireEvent.click(screen.getByTestId('thread-item-more-t-factory'));
 
-    test('shows it busy with the step instead of the time, and offers to stop the run', async () => {
+    test('shows it busy instead of the time, and offers to stop the run', async () => {
       seedActiveRuns([run()]);
       renderThread();
 
@@ -747,7 +747,6 @@ describe('ThreadItem', () => {
         'data-activity',
         'factory',
       );
-      expect(screen.getByText('ci')).toBeInTheDocument();
       expect(screen.queryByText('2m')).not.toBeInTheDocument();
 
       openMenu();
@@ -805,7 +804,7 @@ describe('ThreadItem', () => {
       expect(screen.queryByTestId('thread-stop-factory-run-t-factory')).not.toBeInTheDocument();
     });
 
-    test('a run whose pipeline stopped on an error shows the error icon and keeps the time', () => {
+    test('a run whose pipeline stopped on an error shows the error icon, with the time in its words', () => {
       seedActiveRuns([run({ state: 'waiting_human', failureReason: 'wait_ci[ci] failed' })]);
       renderThread();
 
@@ -813,7 +812,7 @@ describe('ThreadItem', () => {
         'data-activity',
         'factory-failed',
       );
-      expect(screen.getByText('2m')).toBeInTheDocument();
+      expect(screen.getByTestId('thread-rest-t-factory')).toHaveTextContent(/ · 2m$/);
     });
 
     test('a run stopped after a failure keeps the error icon, not a done check', () => {
@@ -833,7 +832,7 @@ describe('ThreadItem', () => {
       );
     });
 
-    test('a run stopped without an error reads as ended, with its state for the time', () => {
+    test('a run stopped without an error reads as ended', () => {
       seedActiveRuns([run({ state: 'stopped', completedAt: '2026-11-19T19:00:00.000Z' })]);
       renderThread();
 

@@ -208,6 +208,7 @@
       "interrupted": "Interrupted",
       "idle": "Idle",
       "settingUp": "Setting up",
+      "unread": "Unread",
       "error": "Error",
       "runnerOffline": "Runner offline"
     },

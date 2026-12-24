@@ -207,6 +207,7 @@
       "interrupted": "Interrumpido",
       "idle": "Inactivo",
       "settingUp": "Configurando",
+      "unread": "Sin leer",
       "error": "Error",
       "runnerOffline": "Runner desconectado"
     },

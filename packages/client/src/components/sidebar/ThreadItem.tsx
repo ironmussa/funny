@@ -11,7 +11,7 @@ import {
   Pin,
   PinOff,
 } from 'lucide-react';
-import { useState, memo, useCallback, type ReactNode } from 'react';
+import { useState, memo, useCallback, useId, type ReactNode } from 'react';
 import { useTranslation } from 'react-i18next';
 
 import {
@@ -20,7 +20,7 @@ import {
 } from '@/components/live-columns/grid-thread-opener';
 import { StopThreadMenuItem } from '@/components/thread/StopThreadMenuItem';
 import { ThreadOpenMenuItems } from '@/components/thread/ThreadOpenMenuItems';
-import { ThreadStatusPin } from '@/components/thread/ThreadStatusPin';
+import { ThreadRowStatusGlyph } from '@/components/thread/ThreadStatusPin';
 import { Button } from '@/components/ui/button';
 import {
   DropdownMenu,
@@ -35,11 +35,8 @@ import { WithTooltip } from '@/components/ui/tooltip';
 import { controlFactoryRun } from '@/data/factory/actions';
 import { moveThreadStage } from '@/data/threads/actions';
 import { useMinuteTick } from '@/hooks/use-minute-tick';
-import {
-  threadActivityShortLabel,
-  useThreadActivity,
-  type ThreadActivityView,
-} from '@/hooks/use-thread-activity';
+import type { ThreadActivityView } from '@/hooks/use-thread-activity';
+import { useThreadRowStatus, type ThreadRowStatus } from '@/hooks/use-thread-status-rest';
 import { api } from '@/lib/api';
 import { threadsVisuallyEqual } from '@/lib/shallow-compare';
 import { timeAgo } from '@/lib/thread-utils';
@@ -132,11 +129,6 @@ function threadItemAreEqual(prev: ThreadItemProps, next: ThreadItemProps): boole
   return threadsVisuallyEqual(prev.thread, next.thread);
 }
 
-/** On a compact row, which may be one line high, the glyph is centered on the title and adds no height. */
-function glyphClassName(compact: CompactRow | undefined): string {
-  return compact ? cn('mt-1.5 flex items-center', TITLE_LINE_HEIGHT) : 'py-2';
-}
-
 /** The height of the title's line (`text-sm leading-tight`), so the time lines up with the title. */
 const TITLE_LINE_HEIGHT = 'h-[1.09375rem]';
 
@@ -153,14 +145,50 @@ function TimeOnTitleLine({ className, children }: { className?: string; children
   );
 }
 
-/** The tone of the label a row shows in place of its time while its factory run is active. */
-const ACTIVITY_TIME_TONE: Record<ThreadActivityView['activity'], string> = {
-  none: 'text-muted-foreground',
-  factory: 'text-status-info',
-  'factory-attention': 'text-status-warning',
-  'factory-failed': 'text-muted-foreground',
-  'factory-ended': 'text-muted-foreground',
-};
+/** What the right end of a row's title line shows while the row is not hovered. */
+interface RowRest {
+  time: string;
+  /** What shows in place of the time, if anything. */
+  status: ThreadRowStatus | null;
+  /** The status in words, with the time it takes the place of: "Failed · 2d". */
+  text?: string;
+  /** The id of those words, which describe the row's button; none without a status. */
+  descriptionId?: string;
+}
+
+function rowRest(time: string, status: ThreadRowStatus | null, descriptionId: string): RowRest {
+  if (!status) return { time, status };
+  return { time, status, text: `${status.label} · ${time}`, descriptionId };
+}
+
+/**
+ * The right end of a row's title line at rest: its status when it has one to
+ * show, else its time. The slot is as wide as the longest time, so the title
+ * keeps its width when the status changes; the glyph is centered where the ⋮
+ * button comes in on hover.
+ */
+function ThreadItemRest({ thread, rest }: { thread: Thread; rest: RowRest }) {
+  return (
+    // `status-glyph-dots`: themes that opt in (Minimal) show dots here instead of icons.
+    <span
+      className={cn('status-glyph-dots flex min-w-10 items-center justify-end', TITLE_LINE_HEIGHT)}
+      data-testid={`thread-rest-${thread.id}`}
+    >
+      {rest.status ? (
+        <>
+          <span className="flex w-7 justify-center">
+            <ThreadRowStatusGlyph thread={thread} status={rest.status} />
+          </span>
+          <span id={rest.descriptionId} className="sr-only">
+            {rest.text}
+          </span>
+        </>
+      ) : (
+        <TimeOnTitleLine className="text-muted-foreground pr-1">{rest.time}</TimeOnTitleLine>
+      )}
+    </span>
+  );
+}
 
 /**
  * "Stop factory run", while the run a thread belongs to works outside its
@@ -198,7 +226,7 @@ function StopFactoryRunItem({
 
 interface ThreadItemActionsProps {
   thread: Thread;
-  displayTime: string;
+  rest: RowRest;
   /** The row is the open thread: the overlaid menu takes the selected row's background. */
   isSelected: boolean;
   isBusy: boolean;
@@ -387,7 +415,7 @@ function LifecycleMenuItems({
 
 function ThreadItemActions({
   thread,
-  displayTime,
+  rest,
   isSelected,
   isBusy,
   isRunning,
@@ -405,7 +433,7 @@ function ThreadItemActions({
 
   return (
     <HoverTimeMenu
-      time={<TimeOnTitleLine className="text-muted-foreground pr-1">{displayTime}</TimeOnTitleLine>}
+      time={<ThreadItemRest thread={thread} rest={rest} />}
       open={openDropdown}
       group="thread"
       layout="overlay"
@@ -516,7 +544,7 @@ function useStickyGitStatus(gitStatus?: GitStatusInfo) {
 
 interface ThreadItemTrailingProps {
   thread: Thread;
-  displayTime: string;
+  rest: RowRest;
   isSelected: boolean;
   activity: ThreadActivityView;
   hideActions: boolean;
@@ -528,12 +556,7 @@ interface ThreadItemTrailingProps {
   extraMenuItems?: ReactNode;
 }
 
-function ThreadItemTrailing({
-  hideActions,
-  displayTime,
-  thread,
-  ...actions
-}: ThreadItemTrailingProps) {
+function ThreadItemTrailing({ hideActions, rest, thread, ...actions }: ThreadItemTrailingProps) {
   // Thread status (used for busy checks + dropdown gating). A factory run
   // working outside the agent keeps the thread busy: no archive meanwhile.
   const isRunning = thread.status === 'running';
@@ -542,15 +565,11 @@ function ThreadItemTrailing({
   return (
     <div className="flex shrink-0 items-start gap-1.5 pt-1.5 pr-1.5 pl-2">
       {hideActions ? (
-        <TimeOnTitleLine
-          className={cn('min-w-10 text-right', ACTIVITY_TIME_TONE[actions.activity.activity])}
-        >
-          {displayTime}
-        </TimeOnTitleLine>
+        <ThreadItemRest thread={thread} rest={rest} />
       ) : (
         <ThreadItemActions
           thread={thread}
-          displayTime={displayTime}
+          rest={rest}
           isBusy={isBusy}
           isRunning={isRunning}
           {...actions}
@@ -589,15 +608,14 @@ function useThreadItemState({
   const createBranchDialog = useCreateBranchDialog(thread.id, thread.projectId);
   const effectiveGitStatus = useStickyGitStatus(gitStatus);
 
-  const activity = useThreadActivity(thread);
-  // While its factory run is active the row names the run's step ("ci") instead of a time.
-  const displayTime =
-    threadActivityShortLabel(t, activity) ?? timeValue ?? timeAgo(thread.createdAt, t, now);
+  const { status, activity } = useThreadRowStatus(thread);
+  const descriptionId = useId();
+  const displayTime = timeValue ?? timeAgo(thread.createdAt, t, now);
   const threadHref = href ?? buildThreadPath(thread);
   const rowHandlers = useThreadRowHandlers(thread.id, isSelected, threadHref, onSelect);
 
   return {
-    displayTime,
+    rest: rowRest(displayTime, status, descriptionId),
     activity,
     details: resolveRowDetails(thread, {
       compact,
@@ -637,7 +655,7 @@ export const ThreadItem = memo(function ThreadItem({
   ...menuActions
 }: ThreadItemProps) {
   const {
-    displayTime,
+    rest,
     activity,
     details,
     rowHandlers,
@@ -659,20 +677,16 @@ export const ThreadItem = memo(function ThreadItem({
 
   return (
     <div className={cn('group/thread w-full flex items-stretch rounded-md min-w-0', rowClassName)}>
-      {/* `status-glyph-dots`: themes that opt in (Minimal) show dots here instead of icons. */}
-      <div className={cn('status-glyph-dots shrink-0 pl-2', glyphClassName(compact))}>
-        <ThreadStatusPin thread={thread} hoverGroup="thread" showStatusTooltip />
-      </div>
-
       {/* A `div` with the button role, not a `<button>`: the title row holds the
           PR chip, itself a button and a GitHub link, and HTML does not allow
           either inside a `<button>`. `rowHandlers` handles Enter and Space. */}
       <div
         role="button"
         tabIndex={0}
+        aria-describedby={rest.descriptionId}
         data-testid={`thread-item-${thread.id}`}
         {...rowHandlers}
-        className="flex min-w-0 flex-1 cursor-pointer flex-col gap-1 overflow-hidden bg-transparent py-1.5 pl-1.5 text-left"
+        className="flex min-w-0 flex-1 cursor-pointer flex-col gap-1 overflow-hidden bg-transparent py-1.5 pl-2 text-left"
       >
         {/* Row 1: Title */}
         <ThreadItemTitleRow
@@ -680,6 +694,7 @@ export const ThreadItem = memo(function ThreadItem({
           search={search}
           titleBadge={titleBadge}
           tooltip={details.tooltip}
+          status={rest.text}
         />
 
         {/* Row 2: project chip, PR and git chip + Snippet */}
@@ -698,7 +713,7 @@ export const ThreadItem = memo(function ThreadItem({
       </div>
       <ThreadItemTrailing
         thread={thread}
-        displayTime={displayTime}
+        rest={rest}
         isSelected={isSelected}
         activity={activity}
         hideActions={hideActions}

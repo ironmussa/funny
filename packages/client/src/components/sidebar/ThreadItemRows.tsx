@@ -114,12 +114,15 @@ export function ThreadItemTitleRow({
   search,
   titleBadge,
   tooltip,
+  status,
 }: {
   thread: Thread;
   search?: string;
   titleBadge?: ReactNode;
   /** A compact row's details, shown in a tooltip on the title. */
-  tooltip?: Pick<ThreadRowTooltipProps, 'projectName' | 'gitStatus'>;
+  tooltip?: ThreadRowTooltipProps['details'];
+  /** The status the row shows, in words, for the title's tooltip. */
+  status?: string;
 }) {
   const title = (
     <ThreadTitle
@@ -133,13 +136,9 @@ export function ThreadItemTitleRow({
   );
   return (
     <div className="flex min-w-0 items-center gap-1.5">
-      {tooltip ? (
-        <ThreadRowTooltip thread={thread} {...tooltip}>
-          {title}
-        </ThreadRowTooltip>
-      ) : (
-        title
-      )}
+      <ThreadRowTooltip thread={thread} details={tooltip} status={status}>
+        {title}
+      </ThreadRowTooltip>
       {titleBadge}
       {/* External creator icon */}
       <CreatedByIcon createdBy={thread.createdBy} />

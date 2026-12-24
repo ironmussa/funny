@@ -32,16 +32,6 @@ export function useThreadActivity(thread: {
   return { activity, run: found.run, resent: found.resent };
 }
 
-/** The short label a row shows in place of its time: the run's step, else its state. */
-export function threadActivityShortLabel(t: TFunction, view: ThreadActivityView): string | null {
-  // A failed run keeps the row's time: the error icon says what happened.
-  if (!view.run || view.activity === 'factory-failed') return null;
-  if (view.activity === 'factory-attention' || view.activity === 'factory-ended') {
-    return factoryRunStateLabel(t, view.run.state);
-  }
-  return view.run.currentStep ?? factoryRunStateLabel(t, view.run.state);
-}
-
 /** The tooltip of a row's activity (a run without an issue shows its schedule's name): "Factory · #225 · Waiting for CI". */
 export function threadActivityTooltip(t: TFunction, view: ThreadActivityView): string | null {
   if (!view.run) return null;

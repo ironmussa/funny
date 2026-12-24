@@ -16,11 +16,12 @@ const SWAP = {
     menu: 'group-hover:opacity-100',
     menuPointer: 'group-hover:pointer-events-auto',
   },
-  /** Parent row carries `group/thread` (sidebar ThreadItem). */
+  /** Parent row carries `group/thread` (sidebar ThreadItem): keyboard focus anywhere in the row swaps too. */
   thread: {
-    time: 'group-hover/thread:opacity-0 group-hover/thread:pointer-events-none',
-    menu: 'group-hover/thread:opacity-100',
-    menuPointer: 'group-hover/thread:pointer-events-auto',
+    time: 'group-hover/thread:opacity-0 group-hover/thread:pointer-events-none group-has-[:focus-visible]/thread:opacity-0',
+    menu: 'group-hover/thread:opacity-100 group-has-[:focus-visible]/thread:opacity-100',
+    menuPointer:
+      'group-hover/thread:pointer-events-auto group-has-[:focus-visible]/thread:pointer-events-auto',
   },
 } as const;
 

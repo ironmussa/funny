@@ -5,21 +5,14 @@ import { useTranslation } from 'react-i18next';
 
 import { Spinner } from '@/components/ui/spinner';
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip';
-import { useThreadHasHeldMessage } from '@/data/thread-messages/hooks';
+import { threadActivityTooltip, type ThreadActivityView } from '@/hooks/use-thread-activity';
 import {
-  threadActivityTooltip,
-  useThreadActivity,
-  type ThreadActivityView,
-} from '@/hooks/use-thread-activity';
-import {
-  getDisplayThreadStatus,
-  statusConfig,
-  type DisplayThreadStatus,
-  type StatusGlyphConfig,
-} from '@/lib/thread-utils';
+  threadStatusLabel,
+  useThreadStatusRest,
+  type ThreadStatusRest,
+} from '@/hooks/use-thread-status-rest';
+import { statusConfig, type DisplayThreadStatus, type StatusGlyphConfig } from '@/lib/thread-utils';
 import { cn } from '@/lib/utils';
-import { useRunnerStatusStore } from '@/stores/runner-status-store';
-import { isThreadUnread, useThreadReadStore } from '@/stores/thread-read-store';
 
 export type ThreadStatusPinHoverGroup = 'thread' | 'card' | 'row';
 
@@ -45,21 +38,12 @@ export interface ThreadStatusPinProps {
   className?: string;
 }
 
-const BUSY_DISPLAY_STATUSES: ReadonlySet<DisplayThreadStatus> = new Set([
-  'running',
-  'setting_up',
-  'pending',
-]);
+/** `sm`: a step smaller, for the thread rows, where the status takes the time's place. */
+type GlyphSize = 'default' | 'sm';
 
-/**
- * Whether the pin shows the "busy" affordances (no pin, no unread dot). Not once
- * the runner drops: the thread is effectively paused, and the user should be
- * able to pin or notice unread messages meanwhile. A factory run working
- * outside the agent (CI, merge) keeps the thread busy too.
- */
-function isPinBusy(displayStatus: DisplayThreadStatus, activity: ThreadActivityView): boolean {
-  return BUSY_DISPLAY_STATUSES.has(displayStatus) || activity.activity === 'factory';
-}
+const ICON_CLASS: Record<GlyphSize, string> = { default: 'icon-sm', sm: 'icon-xs' };
+const DOT_CLASS: Record<GlyphSize, string> = { default: 'size-2', sm: 'size-1.5' };
+const SPINNER_SIZE = { default: 'sm', sm: 'xs' } as const;
 
 export function ThreadStatusPin({
   thread,
@@ -69,21 +53,10 @@ export function ThreadStatusPin({
   className,
 }: ThreadStatusPinProps) {
   const { t } = useTranslation();
-  const runnerStatus = useRunnerStatusStore((s) => s.status);
-  const displayStatus = getDisplayThreadStatus(thread.status, runnerStatus);
-  const activity = useThreadActivity(thread);
-  const isBusy = isPinBusy(displayStatus, activity);
   const canPin = !!onPin;
-  const showPinRest = canPin && thread.pinned && !isBusy;
+  const { rest, displayStatus, activity } = useThreadStatusRest(thread, { canPin });
   const hideOnHover = canPin ? HIDE_ON_HOVER[hoverGroup] : '';
   const showOnHover = SHOW_ON_HOVER[hoverGroup];
-  const isUnread = useThreadReadStore((s) =>
-    isThreadUnread(s.readAt, thread.id, thread.completedAt),
-  );
-  // A failed thread shows its failure, read or not: the unread dot said only
-  // "something new" and the failure showed after the thread was opened.
-  const showUnreadDot = isUnread && !isBusy && !showPinRest && displayStatus !== 'failed';
-  const hasHeldMessage = useThreadHasHeldMessage(thread.id);
 
   const statusIcon = (
     <ThreadStatusGlyph
@@ -99,7 +72,7 @@ export function ThreadStatusPin({
     // the box collapses to 0×0 and the absolutely positioned icon disappears.
     <span className={cn('relative inline-flex size-3.5 shrink-0', className)}>
       <ThreadPinRest
-        rest={pinRest(hasHeldMessage, !!showPinRest, showUnreadDot)}
+        rest={rest}
         thread={thread}
         hideOnHover={hideOnHover}
         onUnpin={() => onPin?.(false)}
@@ -129,16 +102,44 @@ export function ThreadStatusPin({
   );
 }
 
-/** What the pin shows at rest, in order: a held message, the pin, the unread dot, the status. */
-type PinRest = 'held' | 'pinned' | 'unread' | 'status';
+/**
+ * The status of a thread row, in place of its time: the pin's glyphs, smaller.
+ * It has no tooltip (the row's actions cover it on hover); the row says it in
+ * words, so the glyph itself is hidden from assistive technology.
+ */
+export function ThreadRowStatusGlyph({
+  thread,
+  status,
+}: {
+  thread: Thread;
+  status: ThreadStatusRest;
+}) {
+  return (
+    <span aria-hidden="true" className="flex items-center justify-center">
+      {status.rest === 'held' && (
+        <HeldMessageGlyph threadId={thread.id} withTooltip={false} size="sm" />
+      )}
+      {status.rest === 'unread' && (
+        <span data-testid={`thread-unread-dot-${thread.id}`}>
+          <UnreadDot size="sm" />
+        </span>
+      )}
+      {status.rest === 'status' && (
+        <ThreadStatusGlyph
+          thread={thread}
+          displayStatus={status.displayStatus}
+          activity={status.activity}
+          withTooltip={false}
+          size="sm"
+        />
+      )}
+    </span>
+  );
+}
 
-function pinRest(hasHeldMessage: boolean, showPinRest: boolean, showUnreadDot: boolean): PinRest {
-  // A message from another thread waits for the owner's send or discard: it
-  // needs the user whatever the thread is doing, so it wins over every glyph.
-  if (hasHeldMessage) return 'held';
-  if (showPinRest) return 'pinned';
-  if (showUnreadDot) return 'unread';
-  return 'status';
+/** Something new in a thread the user has not opened since. */
+function UnreadDot({ size }: { size: GlyphSize }) {
+  return <span className={cn('bg-status-info block rounded-full', DOT_CLASS[size])} />;
 }
 
 /** The pin's glyph at rest (hidden on hover where the pin toggle shows). */
@@ -150,7 +151,7 @@ function ThreadPinRest({
   statusIcon,
   withTooltip,
 }: {
-  rest: PinRest;
+  rest: ThreadStatusRest['rest'];
   thread: Thread;
   hideOnHover: string;
   onUnpin: () => void;
@@ -184,7 +185,7 @@ function ThreadPinRest({
   if (rest === 'unread') {
     return (
       <span className={box} data-testid={`thread-unread-dot-${thread.id}`}>
-        <span className="bg-status-info block size-2 rounded-full" />
+        <UnreadDot size="default" />
       </span>
     );
   }
@@ -192,11 +193,19 @@ function ThreadPinRest({
 }
 
 /** Another thread's message waits for the owner to send it to the agent or discard it. */
-function HeldMessageGlyph({ threadId, withTooltip }: { threadId: string; withTooltip: boolean }) {
+function HeldMessageGlyph({
+  threadId,
+  withTooltip,
+  size = 'default',
+}: {
+  threadId: string;
+  withTooltip: boolean;
+  size?: GlyphSize;
+}) {
   const { t } = useTranslation();
   const glyph = (
     <Mail
-      className="icon-sm text-status-warning"
+      className={cn('text-status-warning', ICON_CLASS[size])}
       data-testid={`thread-held-message-${threadId}`}
       aria-label={t('threadMessages.heldIndicator')}
     />
@@ -215,20 +224,28 @@ function ThreadStatusGlyph({
   displayStatus,
   activity,
   withTooltip,
+  size = 'default',
 }: {
   thread: Thread;
   displayStatus: DisplayThreadStatus;
   activity: ThreadActivityView;
   withTooltip: boolean;
+  size?: GlyphSize;
 }) {
   return activity.activity === 'none' ? (
     <ThreadStatusIcon
       threadId={thread.id}
       displayStatus={displayStatus}
       withTooltip={withTooltip}
+      size={size}
     />
   ) : (
-    <ThreadActivityIcon threadId={thread.id} view={activity} withTooltip={withTooltip} />
+    <ThreadActivityIcon
+      threadId={thread.id}
+      view={activity}
+      withTooltip={withTooltip}
+      size={size}
+    />
   );
 }
 
@@ -240,31 +257,29 @@ function ThreadStatusIcon({
   threadId,
   displayStatus,
   withTooltip,
+  size,
 }: {
   threadId: string;
-  displayStatus: ReturnType<typeof getDisplayThreadStatus>;
+  displayStatus: DisplayThreadStatus;
   withTooltip: boolean;
+  size: GlyphSize;
 }) {
   const { t } = useTranslation();
   const cfg = statusConfig[displayStatus] ?? statusConfig.pending;
   const glyph =
     displayStatus === 'stopped' ? (
       <span
-        className="bg-status-error block size-2 rounded-full"
+        className={cn('bg-status-error block rounded-full', DOT_CLASS[size])}
         data-testid={`thread-stopped-dot-${threadId}`}
       />
     ) : (
-      <StatusGlyph cfg={cfg} />
+      <StatusGlyph cfg={cfg} size={size} />
     );
   if (!withTooltip) return glyph;
-  const label =
-    displayStatus === 'runner_offline'
-      ? t('thread.status.runnerOffline', { defaultValue: 'Runner offline' })
-      : t(`thread.status.${displayStatus}`);
   return (
     <Tooltip>
       <TooltipTrigger asChild>{glyph}</TooltipTrigger>
-      <TooltipContent side="top">{label}</TooltipContent>
+      <TooltipContent side="top">{threadStatusLabel(t, displayStatus)}</TooltipContent>
     </Tooltip>
   );
 }
@@ -276,10 +291,12 @@ function ThreadStatusIcon({
  */
 function StatusGlyph({
   cfg,
+  size,
   testId,
   activity,
 }: {
   cfg: StatusGlyphConfig;
+  size: GlyphSize;
   testId?: string;
   activity?: string;
 }) {
@@ -288,7 +305,7 @@ function StatusGlyph({
     return cfg.spinner ? (
       <Spinner
         icon={StatusIcon}
-        size="sm"
+        size={SPINNER_SIZE[size]}
         tone={cfg.spinner}
         data-testid={testId}
         data-activity={activity}
@@ -296,7 +313,7 @@ function StatusGlyph({
     ) : (
       <StatusIcon
         // oxlint-disable-next-line shadcn/require-static-classes -- the color comes from statusConfig (one entry per status)
-        className={cn('icon-sm', cfg.className)}
+        className={cn(ICON_CLASS[size], cfg.className)}
         data-testid={testId}
         data-activity={activity}
       />
@@ -308,12 +325,12 @@ function StatusGlyph({
         // No display utility here: a dot theme hides `.status-glyph-icon` from
         // the base layer, and any utility (`inline-flex`) would win over it.
         <span className="status-glyph-icon" data-testid={testId} data-activity={activity}>
-          <Spinner icon={StatusIcon} size="sm" tone={cfg.spinner} />
+          <Spinner icon={StatusIcon} size={SPINNER_SIZE[size]} tone={cfg.spinner} />
         </span>
       ) : (
         <StatusIcon
           // oxlint-disable-next-line shadcn/require-static-classes -- the color comes from statusConfig (one entry per status)
-          className={cn('status-glyph-icon icon-sm', cfg.className)}
+          className={cn('status-glyph-icon', ICON_CLASS[size], cfg.className)}
           data-testid={testId}
           data-activity={activity}
         />
@@ -321,7 +338,7 @@ function StatusGlyph({
       {/* The blink is on an inner element: `content-visibility` stops the
           animations of what an element contains, not its own, and a dot that
           blinks out of view costs a frame of the whole page each time. */}
-      <span className="status-glyph-dot size-2 [content-visibility:auto]">
+      <span className={cn('status-glyph-dot [content-visibility:auto]', DOT_CLASS[size])}>
         <span
           data-slot="status-dot"
           // oxlint-disable-next-line shadcn/require-static-classes -- the fill comes from statusConfig (one entry per status)
@@ -362,10 +379,12 @@ function ThreadActivityIcon({
   threadId,
   view,
   withTooltip,
+  size,
 }: {
   threadId: string;
   view: ThreadActivityView;
   withTooltip: boolean;
+  size: GlyphSize;
 }) {
   const { t } = useTranslation();
   if (view.activity === 'none') return null;
@@ -373,6 +392,7 @@ function ThreadActivityIcon({
   const glyph = (
     <StatusGlyph
       cfg={activityCfg}
+      size={size}
       testId={`thread-factory-activity-${threadId}`}
       activity={view.activity}
     />

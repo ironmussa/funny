@@ -1,14 +1,6 @@
 import type { Thread, GitStatusInfo } from '@funny/shared';
 import { ChevronRight } from 'lucide-react';
-import {
-  useMemo,
-  useCallback,
-  useRef,
-  useLayoutEffect,
-  useState,
-  memo,
-  type ReactNode,
-} from 'react';
+import { useMemo, useCallback, useRef, useLayoutEffect, memo, type ReactNode } from 'react';
 import { useTranslation } from 'react-i18next';
 
 import { openThreadInGrid } from '@/components/live-columns/grid-thread-opener';
@@ -33,6 +25,7 @@ import { goToThread } from '@/navigation/go-to-thread';
 import { buildThreadPath } from '@/navigation/thread-paths';
 import { useActivitySortStore } from '@/stores/activity-sort-store';
 import { useSidebarProjectStore } from '@/stores/sidebar-project-store';
+import { useThreadGroupsStore, type ThreadGroupId } from '@/stores/thread-groups-store';
 import { useThreadStore } from '@/stores/thread-store';
 import { useUIStore } from '@/stores/ui-store';
 
@@ -232,7 +225,11 @@ function ThreadListBody(props: {
   const { t } = useTranslation();
   if (props.variant === 'done') {
     return props.rows.length > 0 ? (
-      <ThreadGroup title={t('sidebar.recentlyDone', 'Recently done')} testId="sidebar-recent-done">
+      <ThreadGroup
+        id="recent-done"
+        title={t('sidebar.recentlyDone', 'Recently done')}
+        count={props.rows.length}
+      >
         {props.rows}
       </ThreadGroup>
     ) : null;
@@ -243,13 +240,13 @@ function ThreadListBody(props: {
   return (
     <>
       {pinned.length > 0 && (
-        <ThreadGroup title={t('sidebar.pinned', 'Pinned')} testId="sidebar-pinned">
+        <ThreadGroup id="pinned" title={t('sidebar.pinned', 'Pinned')} count={pinned.length}>
           {pinned}
         </ThreadGroup>
       )}
       {/* With only pinned threads, the Activity group would be empty. */}
       {(unpinned.length > 0 || pinned.length === 0) && (
-        <ThreadGroup title={t('sidebar.threadsTitle')} testId="sidebar-activity">
+        <ThreadGroup id="activity" title={t('sidebar.threadsTitle')} count={unpinned.length}>
           {unpinned.length > 0 ? (
             unpinned
           ) : (
@@ -270,32 +267,45 @@ function ThreadListBody(props: {
 
 /**
  * One group of the thread list (Pinned, Activity, Recently done): a
- * collapsible header, open by default, over its rows. `testId` names the
- * header's toggle (`<testId>-toggle`) and the rows (`<testId>-list`).
+ * collapsible header over its rows, with their count while it is collapsed.
+ * Whether it is collapsed is remembered on the device (`thread-groups-store`).
+ * Its test ids are `sidebar-<id>-toggle` and `sidebar-<id>-list`.
  */
 function ThreadGroup({
+  id,
   title,
-  testId,
+  count,
   children,
 }: {
+  id: ThreadGroupId;
   title: string;
-  testId: string;
+  count: number;
   children: ReactNode;
 }) {
-  const [isExpanded, setIsExpanded] = useState(true);
+  const isExpanded = useThreadGroupsStore((s) => !s.collapsed[id]);
+  const setCollapsed = useThreadGroupsStore((s) => s.setCollapsed);
   return (
-    <Collapsible open={isExpanded} onOpenChange={setIsExpanded} className="min-w-0 not-first:mt-2">
+    <Collapsible
+      open={isExpanded}
+      onOpenChange={(open) => setCollapsed(id, !open)}
+      className="min-w-0 not-first:mt-2"
+    >
       <CollapsibleTrigger asChild>
         <button
           type="button"
-          data-testid={`${testId}-toggle`}
+          data-testid={`sidebar-${id}-toggle`}
           className="text-muted-foreground hover:bg-accent/50 hover:text-foreground flex w-full cursor-pointer items-center gap-1 rounded-md px-2 py-2 text-left select-none"
         >
           <ChevronRight className={cn('icon-sm', isExpanded && 'rotate-90')} />
           <h2 className="text-xs font-semibold tracking-wider uppercase">{title}</h2>
+          {!isExpanded && count > 0 && (
+            <span data-testid={`sidebar-${id}-count`} className="ml-1 text-xs tabular-nums">
+              {count}
+            </span>
+          )}
         </button>
       </CollapsibleTrigger>
-      <CollapsibleContent data-testid={`${testId}-list`}>
+      <CollapsibleContent data-testid={`sidebar-${id}-list`}>
         <div className="space-y-0.5">{children}</div>
       </CollapsibleContent>
     </Collapsible>

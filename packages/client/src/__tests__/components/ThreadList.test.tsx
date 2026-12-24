@@ -10,6 +10,7 @@ import { seedGitStatus } from '@/data/git-status/testing';
 import { buildProject, withProjects } from '@/data/projects/testing';
 import { buildThread, withThreadIndex } from '@/data/threads/testing';
 import { useProjectStore } from '@/stores/project-store';
+import { useThreadGroupsStore } from '@/stores/thread-groups-store';
 import { useThreadStore } from '@/stores/thread-store';
 import { useUIStore } from '@/stores/ui-store';
 
@@ -126,6 +127,10 @@ const noopHandlers = {
 describe('ThreadList', () => {
   beforeEach(() => {
     vi.clearAllMocks();
+    localStorage.clear();
+    useThreadGroupsStore.setState({
+      collapsed: { pinned: false, activity: false, 'recent-done': false },
+    });
     useProjectStore.setState(
       withProjects({
         projects: [buildProject({ id: 'p1', name: 'My Project', path: '/repo' })],
@@ -213,6 +218,33 @@ describe('ThreadList', () => {
       'thread-item-done-new',
       'thread-item-done-old',
     ]);
+  });
+
+  test('a collapsed group shows how many threads it hides, and is remembered', () => {
+    useThreadStore.setState(
+      withThreadIndex({
+        ...seedThreads({
+          p1: [
+            makeThread('d1', { status: 'completed', stage: 'done' }),
+            makeThread('d2', { status: 'completed', stage: 'done' }),
+          ],
+        }),
+        scratchThreadIds: [],
+      }),
+    );
+    useThreadGroupsStore.setState({
+      collapsed: { pinned: false, activity: false, 'recent-done': true },
+    });
+
+    renderWithProviders(<ThreadList {...noopHandlers} variant="done" />);
+
+    expect(screen.queryByTestId('thread-item-d1')).not.toBeInTheDocument();
+    expect(screen.getByTestId('sidebar-recent-done-count')).toHaveTextContent('2');
+
+    fireEvent.click(screen.getByTestId('sidebar-recent-done-toggle'));
+    expect(screen.getByTestId('thread-item-d1')).toBeInTheDocument();
+    expect(screen.queryByTestId('sidebar-recent-done-count')).not.toBeInTheDocument();
+    expect(localStorage.getItem('funny:thread-group-collapsed:recent-done')).toBe('false');
   });
 
   test('the done list renders nothing without done threads', () => {

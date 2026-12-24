@@ -164,12 +164,15 @@ describe('McpToolCard', () => {
     displayTime: '1m',
   };
 
-  test('header shows server, tool, title, duration and a readable preview', async () => {
+  test('a finished card shows server, tool and duration; its title and result when open', async () => {
     renderWithProviders(<McpToolCard {...props} />);
     expect(screen.getByText('REPL · tools.mcp.runJavaScript')).toBeInTheDocument();
-    expect(screen.getByText('Resolve the Cloudflare panel')).toBeInTheDocument();
+    expect(screen.queryByText('Resolve the Cloudflare panel')).not.toBeInTheDocument();
     expect(screen.getByText('1ms')).toBeInTheDocument();
-    expect(screen.getByText('Browser Interaction Troubleshooting')).toBeInTheDocument();
+    expect(screen.queryByTestId('tool-output-preview')).not.toBeInTheDocument();
+    // Open, the header says what the call did.
+    fireEvent.click(screen.getByTestId('mcp-tool-card-toggle'));
+    expect(screen.getByText('Resolve the Cloudflare panel')).toBeInTheDocument();
     await flushAsyncUpdates();
   });
 
@@ -192,6 +195,7 @@ describe('McpToolCard', () => {
       />,
     );
     expect(screen.getByTestId('mcp-tool-card-error')).toBeInTheDocument();
+    expect(screen.getByTestId('tool-output-preview')).toHaveTextContent('boom');
     await flushAsyncUpdates();
   });
 

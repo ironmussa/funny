@@ -37,8 +37,8 @@ interface Args {
   displayTime: string | null;
   /** ISO time the call was made, when known. */
   timestamp?: string;
-  /** Forwarded to TaskCard for nested rendering. */
-  renderToolCall: (tc: ToolCallItem) => ReactNode;
+  /** Forwarded to TaskCard for nested rendering; a group's rows leave out the tool's name. */
+  renderToolCall: (tc: ToolCallItem, hideLabel?: boolean) => ReactNode;
 }
 
 type CardRenderer = (args: Args) => ReactNode;
@@ -76,7 +76,7 @@ const renderTask: CardRenderer = ({
           name={item.name}
           calls={item.calls}
           timestamp={item.calls[0]?.timestamp}
-          renderCall={renderToolCall}
+          renderCall={(call) => renderToolCall(call, true)}
         />
       ) : (
         renderToolCall(item.tc)
@@ -100,19 +100,30 @@ const CARD_RENDERERS = new Map<string, CardRenderer>(
     Command: renderCommand,
     // The card's name in threads from before it was renamed.
     Background: renderCommand,
-    Read: ({ parsed, output, hideLabel, displayTime }) => (
+    Read: ({ parsed, output, running, hideLabel, displayTime }) => (
       <ReadFileCard
         parsed={parsed}
         output={output}
+        running={running}
         hideLabel={hideLabel}
         displayTime={displayTime}
       />
     ),
-    Write: ({ parsed, hideLabel, displayTime }) => (
-      <WriteFileCard parsed={parsed} hideLabel={hideLabel} displayTime={displayTime} />
+    Write: ({ parsed, running, hideLabel, displayTime }) => (
+      <WriteFileCard
+        parsed={parsed}
+        running={running}
+        hideLabel={hideLabel}
+        displayTime={displayTime}
+      />
     ),
-    Edit: ({ parsed, hideLabel, displayTime }) => (
-      <EditFileCard parsed={parsed} hideLabel={hideLabel} displayTime={displayTime} />
+    Edit: ({ parsed, running, hideLabel, displayTime }) => (
+      <EditFileCard
+        parsed={parsed}
+        running={running}
+        hideLabel={hideLabel}
+        displayTime={displayTime}
+      />
     ),
     AskUserQuestion: ({ parsed, output, onRespond, hideLabel, displayTime }) => (
       <AskQuestionCard
@@ -125,8 +136,14 @@ const CARD_RENDERERS = new Map<string, CardRenderer>(
     ),
     Task: renderTask,
     Agent: renderTask,
-    Think: ({ parsed, output, hideLabel, displayTime }) => (
-      <ThinkCard parsed={parsed} output={output} hideLabel={hideLabel} displayTime={displayTime} />
+    Think: ({ parsed, output, running, hideLabel, displayTime }) => (
+      <ThinkCard
+        parsed={parsed}
+        output={output}
+        running={running}
+        hideLabel={hideLabel}
+        displayTime={displayTime}
+      />
     ),
   } satisfies Record<string, CardRenderer>),
 );
@@ -164,7 +181,7 @@ const FUNNY_TOOL_CARDS = new Map<string, CardRenderer>([
  * card directly (drops ~9 fan-out edges).
  */
 export function dispatchToolCard(args: Args): ReactNode | null {
-  const { name, parsed, output, onRespond, hideLabel, planText, displayTime } = args;
+  const { name, parsed, output, running, onRespond, hideLabel, planText, displayTime } = args;
   const mcp = parseMcpToolName(name);
   const funnyCard = mcp?.server === 'funny' ? FUNNY_TOOL_CARDS.get(mcp.tool) : undefined;
   if (funnyCard) return funnyCard(args);
@@ -174,6 +191,7 @@ export function dispatchToolCard(args: Args): ReactNode | null {
         mcp={mcp}
         parsed={parsed}
         output={output}
+        running={running}
         hideLabel={hideLabel}
         displayTime={displayTime}
       />

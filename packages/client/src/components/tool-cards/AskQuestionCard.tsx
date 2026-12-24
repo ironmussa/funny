@@ -391,10 +391,10 @@ export const AskQuestionCard = memo(function AskQuestionCard({
   return (
     <div className="border-border max-w-full overflow-hidden rounded-lg border text-sm">
       {/* Header */}
-      <div className="flex items-center gap-2 px-3 py-1.5 text-xs">
-        {!hideLabel && <MessageCircleQuestion className="icon-xs text-muted-foreground shrink-0" />}
+      <div className="flex items-center gap-2 px-3 py-1.5 text-sm">
+        {!hideLabel && <MessageCircleQuestion className="icon-sm text-muted-foreground shrink-0" />}
         {!hideLabel && <span className="text-foreground font-medium">{t('tools.question')}</span>}
-        <span className="text-muted-foreground text-sm">
+        <span className="text-muted-foreground">
           {questions.length}{' '}
           {questions.length > 1 ? t('tools.questionsPlural') : t('tools.questions')}
         </span>

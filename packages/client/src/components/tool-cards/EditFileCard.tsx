@@ -1,6 +1,6 @@
 import type { FileDiffSummary, FileStatus } from '@funny/shared';
 import { isJsonObject, type JsonObject } from '@funny/shared/json';
-import { ChevronRight, Maximize2 } from 'lucide-react';
+import { Maximize2 } from 'lucide-react';
 import { useState, useMemo, useCallback } from 'react';
 import { useTranslation } from 'react-i18next';
 
@@ -11,13 +11,14 @@ import { api } from '@/lib/api';
 import { parseDiffOld, parseDiffNew } from '@/lib/diff-parse';
 import { isMediaFile } from '@/lib/media-preview';
 import { computeUnifiedDiff } from '@/lib/snippet-unified-diff';
-import { cn } from '@/lib/utils';
 import { useMediaPreviewStore } from '@/stores/media-preview-store';
 import { DIFF_ROW_HEIGHT_PX, useSettingsStore } from '@/stores/settings-store';
 import { useThreadId } from '@/stores/thread-context';
 
+import { showsCallSummary } from './call-summary';
 import { EditFileDiffUnavailable, EditFileInlineDiff, EditFilePathLink } from './EditFileCardParts';
 import { ExpandedDiffDialog } from './ExpandedDiffDialog';
+import { ToolCardChevron } from './ToolCardChevron';
 import {
   computeInlineDiffSlotHeight,
   useDiffMountOnVisible,
@@ -209,10 +210,13 @@ function useMediaPreviewOpener(
 
 export function EditFileCard({
   parsed,
+  running = false,
   hideLabel,
   displayTime,
 }: {
   parsed: JsonObject;
+  /** The call is still in progress (`pendingToolCallIds`). */
+  running?: boolean;
   hideLabel?: boolean;
   displayTime?: string | null;
 }) {
@@ -245,6 +249,7 @@ export function EditFileCard({
   // hideLabel selects the initial uncontrolled state; user toggles own expansion after mount.
   // react-doctor-disable-next-line no-derived-useState
   const [expanded, setExpanded] = useState(!hideLabel);
+  const showSummary = showsCallSummary({ running, expanded, hideLabel });
   const [showExpandedDiff, setShowExpandedDiff] = useState(false);
   const openExpandedDiff = useCallback(() => setShowExpandedDiff(true), [setShowExpandedDiff]);
   const openMediaPreview = useMediaPreviewOpener(diffFilePath, projectPath);
@@ -330,13 +335,14 @@ export function EditFileCard({
             onClick={() => setExpanded(!expanded)}
             className="absolute inset-0 z-0 w-full cursor-pointer rounded-md"
           />
-          <div className="pointer-events-none relative z-10 flex min-w-0 flex-1 items-center gap-2 overflow-hidden px-3 py-1.5 text-left text-xs">
+          <div className="pointer-events-none relative z-10 flex min-w-0 flex-1 items-center gap-2 overflow-hidden px-3 py-1.5 text-left text-sm">
             {!hideLabel && (
-              <span className="text-foreground shrink-0 font-mono font-medium">
+              <span className="text-muted-foreground shrink-0 font-mono font-medium">
                 {t('tools.editFile')}
               </span>
             )}
-            {filePath ? (
+            <ToolCardChevron expanded={expanded} />
+            {!showSummary ? null : filePath ? (
               <span className="pointer-events-auto flex min-w-0 items-center">
                 <EditFilePathLink
                   filePath={filePath}
@@ -358,9 +364,6 @@ export function EditFileCard({
                   {displayTime}
                 </span>
               )}
-              <ChevronRight
-                className={cn('icon-xs shrink-0 text-muted-foreground', expanded && 'rotate-90')}
-              />
             </span>
           </div>
         </div>

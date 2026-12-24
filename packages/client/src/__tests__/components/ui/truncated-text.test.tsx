@@ -69,14 +69,15 @@ describe('TruncatedText', () => {
 });
 
 describe('a tool card whose text takes the pointer', () => {
-  test.each(['http://localhost:5206/', 'the result line'])(
+  test.each(['http://localhost:5206/', 'action-failed: no page'])(
     'a click on "%s" still expands it',
     (text) => {
       render(
         <McpToolCard
           mcp={{ server: 'funny_browser', tool: 'browser_navigate' }}
           parsed={{ url: 'http://localhost:5206/' }}
-          output="the result line"
+          output="action-failed: no page"
+          running
           displayTime={null}
         />,
       );

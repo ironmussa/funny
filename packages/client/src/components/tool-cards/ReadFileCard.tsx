@@ -1,5 +1,4 @@
 import type { JsonObject } from '@funny/shared/json';
-import { ChevronRight } from 'lucide-react';
 import { useEffect, useMemo, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 
@@ -13,8 +12,10 @@ import { markdownFileBasePath } from '@/lib/markdown-file-links';
 import { cn } from '@/lib/utils';
 import { useSettingsStore } from '@/stores/settings-store';
 
+import { showsCallSummary } from './call-summary';
 import { FileCopyButton } from './FileCopyButton';
 import { ToolContentArea } from './MobileContentPreview';
+import { ToolCardChevron } from './ToolCardChevron';
 import { TruncatedOutputNotice } from './truncated-output';
 import {
   toEditorUri,
@@ -126,7 +127,7 @@ function PathUnavailableLabel({ className, testId }: { className?: string; testI
   const { t } = useTranslation();
   return (
     <span
-      className={cn('text-muted-foreground/60 truncate text-xs italic', className)}
+      className={cn('text-muted-foreground/60 truncate italic', className)}
       data-testid={testId}
     >
       {t('tools.readFilePathUnavailable')}
@@ -142,11 +143,14 @@ function escapeHtml(str: string): string {
 export function ReadFileCard({
   parsed,
   output,
+  running = false,
   hideLabel,
   displayTime,
 }: {
   parsed: JsonObject;
   output?: string;
+  /** The call is still in progress (`pendingToolCallIds`). */
+  running?: boolean;
   hideLabel?: boolean;
   displayTime?: string | null;
 }) {
@@ -168,6 +172,9 @@ export function ReadFileCard({
     filePath,
     isMarkdown,
   ]);
+
+  // Without output the card cannot open, so its file would be shown nowhere.
+  const showPath = !hasOutput || showsCallSummary({ running, expanded, hideLabel });
 
   const cleanContent = useMemo(
     () => (hasOutput ? stripLinePrefix(output!) : ''),
@@ -205,23 +212,24 @@ export function ReadFileCard({
           onClick={toggle}
           className="absolute inset-0 z-0 w-full cursor-pointer rounded-md disabled:cursor-default"
         />
-        <div className="pointer-events-none relative z-10 flex w-full items-center gap-2 overflow-hidden px-3 py-1.5 text-left text-xs">
+        <div className="pointer-events-none relative z-10 flex w-full items-center gap-2 overflow-hidden px-3 py-1.5 text-left text-sm">
           {!hideLabel && (
-            <span className="text-foreground shrink-0 font-mono font-medium">
+            <span className="text-muted-foreground shrink-0 font-mono font-medium">
               {t('tools.readFile')}
             </span>
           )}
-          {!filePath && (
+          {hasOutput && <ToolCardChevron expanded={expanded} />}
+          {!filePath && showPath && (
             <PathUnavailableLabel className="min-w-0 flex-1" testId="read-file-path-unavailable" />
           )}
-          {filePath && (
+          {filePath && showPath && (
             <Tooltip>
               <TooltipTrigger asChild>
                 {editorUri ? (
                   <a
                     href={editorUri}
                     onClick={(e) => e.stopPropagation()}
-                    className="text-muted-foreground hover:text-primary pointer-events-auto min-w-0 flex-1 truncate font-mono text-xs hover:underline"
+                    className="text-muted-foreground hover:text-primary pointer-events-auto min-w-0 flex-1 truncate font-mono text-sm hover:underline"
                     data-testid="read-file-open-link"
                   >
                     {displayPath}
@@ -233,7 +241,7 @@ export function ReadFileCard({
                       e.stopPropagation();
                       openFileInEditor(filePath, defaultEditor);
                     }}
-                    className="text-muted-foreground hover:text-primary pointer-events-auto min-w-0 flex-1 cursor-pointer truncate text-left font-mono text-xs hover:underline"
+                    className="text-muted-foreground hover:text-primary pointer-events-auto min-w-0 flex-1 cursor-pointer truncate text-left font-mono text-sm hover:underline"
                     data-testid="read-file-open-link"
                   >
                     {displayPath}
@@ -243,18 +251,9 @@ export function ReadFileCard({
               <TooltipContent>{editorTitle}</TooltipContent>
             </Tooltip>
           )}
-          {(displayTime || hasOutput) && (
-            <span className="ml-auto flex shrink-0 items-center gap-2">
-              {displayTime && (
-                <span className="text-muted-foreground text-2xs shrink-0 tabular-nums">
-                  {displayTime}
-                </span>
-              )}
-              {hasOutput && (
-                <ChevronRight
-                  className={cn('icon-xs shrink-0 text-muted-foreground', expanded && 'rotate-90')}
-                />
-              )}
+          {displayTime && (
+            <span className="text-muted-foreground text-2xs ml-auto shrink-0 tabular-nums">
+              {displayTime}
             </span>
           )}
         </div>
@@ -265,7 +264,7 @@ export function ReadFileCard({
             {fileName ? (
               <span className="text-muted-foreground truncate text-xs font-medium">{fileName}</span>
             ) : (
-              <PathUnavailableLabel />
+              <PathUnavailableLabel className="text-xs" />
             )}
             <div className="flex shrink-0 items-center gap-1">
               {ext && (

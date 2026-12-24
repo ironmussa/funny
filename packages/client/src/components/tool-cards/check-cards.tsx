@@ -8,7 +8,6 @@
  */
 import { checkInputKey } from '@funny/shared/checks';
 import type { JsonObject } from '@funny/shared/json';
-import { ChevronRight } from 'lucide-react';
 import { useMemo, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 
@@ -17,13 +16,13 @@ import { TaskProgressBlock } from '@/components/TaskProgressBlock';
 import { TestProgressBlock } from '@/components/TestProgressBlock';
 import { Badge } from '@/components/ui/badge';
 import { WithTooltip } from '@/components/ui/tooltip';
-import { cn } from '@/lib/utils';
 import { useCheckRun } from '@/stores/check-runs-store';
 import { useThreadId } from '@/stores/thread-context';
 
 import { readCheckResult } from './check-result';
 import { HighlightedCode } from './HighlightedCode';
 import { parseMcpResult } from './mcp-tool';
+import { ToolCardChevron } from './ToolCardChevron';
 
 function isString(value: unknown): value is string {
   return typeof value === 'string';
@@ -129,21 +128,13 @@ function CheckHeader({
       onClick={onToggle}
       disabled={!onToggle}
       data-testid={testId}
-      className="hover:bg-accent/30 flex w-full items-center gap-2 rounded-md px-3 py-1.5 text-left text-xs disabled:cursor-default disabled:hover:bg-transparent"
+      className="hover:bg-accent/30 flex w-full items-center gap-2 rounded-md px-3 py-1.5 text-left text-sm disabled:cursor-default disabled:hover:bg-transparent"
     >
-      <span className="text-foreground min-w-0 truncate font-mono font-medium">{label}</span>
-      {(displayTime || onToggle) && (
-        <span className="ml-auto flex shrink-0 items-center gap-2">
-          {displayTime && (
-            <span className="text-muted-foreground text-2xs shrink-0 tabular-nums">
-              {displayTime}
-            </span>
-          )}
-          {onToggle && (
-            <ChevronRight
-              className={cn('icon-xs shrink-0 text-muted-foreground', expanded && 'rotate-90')}
-            />
-          )}
+      <span className="text-muted-foreground min-w-0 truncate font-mono font-medium">{label}</span>
+      {onToggle && <ToolCardChevron expanded={!!expanded} />}
+      {displayTime && (
+        <span className="text-muted-foreground text-2xs ml-auto shrink-0 tabular-nums">
+          {displayTime}
         </span>
       )}
     </button>

@@ -1,5 +1,4 @@
 import type { JsonObject } from '@funny/shared/json';
-import { ChevronRight } from 'lucide-react';
 import { Suspense, lazy, useState, useMemo, memo, type ReactNode } from 'react';
 import { useTranslation } from 'react-i18next';
 
@@ -13,7 +12,9 @@ import {
 import { groupConsecutiveToolCalls, type ToolItem } from '@/lib/render-items';
 import { cn } from '@/lib/utils';
 
+import { showsCallSummary } from './call-summary';
 import { ToolContentArea } from './MobileContentPreview';
+import { ToolCardChevron } from './ToolCardChevron';
 import { TruncatedOutputNotice } from './truncated-output';
 
 const LazyMarkdown = lazy(() =>
@@ -152,7 +153,9 @@ export const TaskCard = memo(function TaskCard({
         expanded={expanded}
         onToggle={() => setExpanded(!expanded)}
         hideLabel={hideLabel}
-        description={description}
+        description={
+          showsCallSummary({ running: isRunning, expanded, hideLabel }) ? description : null
+        }
         childCount={childToolCalls?.length ?? 0}
         displayTime={displayTime}
         spinning={isRunning && !showsWaiting}
@@ -195,7 +198,8 @@ function TaskCardHeader({
   expanded: boolean;
   onToggle: () => void;
   hideLabel?: boolean;
-  description: string;
+  /** What the subagent does; null when the header leaves it out. */
+  description: string | null;
   childCount: number;
   displayTime?: string | null;
   spinning: boolean;
@@ -207,14 +211,15 @@ function TaskCardHeader({
       data-testid="task-card-toggle"
       aria-expanded={expanded}
       onClick={onToggle}
-      className="hover:bg-accent/30 flex w-full items-center gap-2 overflow-hidden rounded-md px-3 py-1.5 text-left text-xs"
+      className="hover:bg-accent/30 flex w-full items-center gap-2 overflow-hidden rounded-md px-3 py-1.5 text-left text-sm"
     >
       {!hideLabel && (
-        <span className="text-foreground shrink-0 font-mono font-medium">
+        <span className="text-muted-foreground shrink-0 font-mono font-medium">
           {t('tools.subagent')}
         </span>
       )}
-      <TruncatedText text={description} className="flex-1" />
+      <ToolCardChevron expanded={expanded} />
+      {description && <TruncatedText text={description} className="flex-1" />}
       {childCount > 0 && (
         <span className="bg-muted text-muted-foreground text-2xs shrink-0 rounded px-1.5 py-0.5 font-mono">
           {childCount} tool calls
@@ -226,10 +231,7 @@ function TaskCardHeader({
             {displayTime}
           </span>
         )}
-        {spinning && <Spinner size="xs" tone="muted" />}
-        <ChevronRight
-          className={cn('icon-xs shrink-0 text-muted-foreground', expanded && 'rotate-90')}
-        />
+        {spinning && <Spinner size="sm" tone="muted" />}
       </span>
     </button>
   );

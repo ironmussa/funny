@@ -15,7 +15,7 @@ mock.module('react-i18next', () => ({
 describe('ThinkCard', () => {
   test('is collapsed by default and expands on click', () => {
     const { container } = render(
-      <ThinkCard parsed={{ content: 'step by step reasoning' }} displayTime="1m ago" />,
+      <ThinkCard parsed={{ content: 'step by step reasoning' }} running displayTime="1m ago" />,
     );
 
     const card = container.firstElementChild!;
@@ -45,6 +45,7 @@ describe('ThinkCard', () => {
   test('strips markdown and collapses newlines in the collapsed preview', () => {
     render(
       <ThinkCard
+        running
         parsed={{
           content: '**Investigating sidebar**\n\n- Check `ThinkCard.tsx`\n- Verify tests',
         }}

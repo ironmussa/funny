@@ -1,15 +1,15 @@
 import type { JsonObject } from '@funny/shared/json';
-import { ChevronRight } from 'lucide-react';
 import { useState, useMemo } from 'react';
 import { useTranslation } from 'react-i18next';
 
 import { Spinner } from '@/components/ui/spinner';
 import { TruncatedText } from '@/components/ui/truncated-text';
-import { cn } from '@/lib/utils';
 
+import { showsCallSummary } from './call-summary';
 import { CommandOutput } from './CommandOutput';
 import { unwrapShellCommand } from './format-utils';
 import { ToolContentArea } from './MobileContentPreview';
+import { ToolCardChevron } from './ToolCardChevron';
 
 function isString(value: unknown): value is string {
   return typeof value === 'string';
@@ -55,6 +55,7 @@ export function BashCard({
   const { t } = useTranslation();
   const [expanded, setExpanded] = useState(author === 'shell');
   const command = useMemo(() => commandToText(parsed), [parsed]);
+  const showSummary = showsCallSummary({ running, expanded, hideLabel });
 
   return (
     <div
@@ -65,14 +66,15 @@ export function BashCard({
         type="button"
         aria-expanded={expanded}
         onClick={() => setExpanded(!expanded)}
-        className="hover:bg-accent/30 flex w-full items-center gap-2 overflow-hidden rounded-md px-3 py-1.5 text-left text-xs"
+        className="hover:bg-accent/30 flex w-full items-center gap-2 overflow-hidden rounded-md px-3 py-1.5 text-left text-sm"
       >
         {!hideLabel && (
-          <span className="text-foreground shrink-0 font-mono font-medium">
+          <span className="text-muted-foreground shrink-0 font-mono font-medium">
             {t('tools.runCommand')}
           </span>
         )}
-        {!expanded && command && (
+        <ToolCardChevron expanded={expanded} />
+        {showSummary && !expanded && command && (
           <TruncatedText
             text={command}
             tooltipCode={{ code: command, language: 'bash' }}
@@ -87,11 +89,8 @@ export function BashCard({
           )}
           {/* Open, the spinner sits beside "Waiting for output…" instead. */}
           {running && !expanded && (
-            <Spinner data-testid="bash-card-running" size="xs" tone="muted" />
+            <Spinner data-testid="bash-card-running" size="sm" tone="muted" />
           )}
-          <ChevronRight
-            className={cn('icon-xs shrink-0 text-muted-foreground', expanded && 'rotate-90')}
-          />
         </span>
       </button>
       {expanded && command && (

@@ -49,6 +49,7 @@ describe('GenericToolCard', () => {
       <GenericToolCard
         name="WebFetch"
         parsed={{ url: 'https://example.com' }}
+        running
         label="Fetch URL"
         displayTime={null}
         summary="https://example.com"

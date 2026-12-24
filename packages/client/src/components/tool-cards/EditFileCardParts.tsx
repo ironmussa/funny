@@ -10,7 +10,7 @@ import { MobileContentPreview } from './MobileContentPreview';
 import { toEditorUri, openFileInEditor, getEditorLabel } from './utils';
 
 const PATH_BUTTON_CLASS =
-  'text-muted-foreground hover:text-primary min-w-0 cursor-pointer truncate border-0 bg-transparent p-0 text-left font-mono text-xs hover:underline';
+  'text-muted-foreground hover:text-primary min-w-0 cursor-pointer truncate border-0 bg-transparent p-0 text-left font-mono text-sm hover:underline';
 
 /**
  * The edited file's path. A media file (PDF, image, audio, video) opens in the
@@ -85,7 +85,7 @@ export function EditFilePathLink({
           <a
             href={editorUri}
             onClick={(e) => e.stopPropagation()}
-            className="text-muted-foreground hover:text-primary min-w-0 truncate font-mono text-xs hover:underline"
+            className="text-muted-foreground hover:text-primary min-w-0 truncate font-mono text-sm hover:underline"
           >
             {displayPath}
           </a>

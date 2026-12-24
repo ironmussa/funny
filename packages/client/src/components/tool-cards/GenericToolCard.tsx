@@ -1,5 +1,5 @@
 import type { JsonObject } from '@funny/shared/json';
-import { Check, ChevronRight } from 'lucide-react';
+import { Check } from 'lucide-react';
 import { useMemo, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 
@@ -9,14 +9,15 @@ import { getEditorLabel, openFileInEditor, toEditorUri } from '@/components/tool
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip';
 import { TruncatedText } from '@/components/ui/truncated-text';
 import { stripAnsi } from '@/lib/ansi-to-html';
-import { cn } from '@/lib/utils';
 import { useSettingsStore, type Editor } from '@/stores/settings-store';
 
+import { showsCallSummary } from './call-summary';
 import { codeFieldLanguage } from './code-input';
 import { parseMcpResult } from './mcp-tool';
 import { FormattedMcpResult } from './McpResultParts';
 import { ToolContentArea } from './MobileContentPreview';
-import { firstOutputLine, OutputPreviewLine } from './output-preview';
+import { errorPreview, OutputPreviewLine } from './output-preview';
+import { ToolCardChevron } from './ToolCardChevron';
 import { ToolValue } from './ToolValue';
 import { TruncatedOutputNotice } from './truncated-output';
 
@@ -28,6 +29,8 @@ interface Props {
   name: string;
   parsed: JsonObject;
   output?: string;
+  /** The call is still in progress (`pendingToolCallIds`). */
+  running?: boolean;
   onRespond?: (answer: string) => void;
   hideLabel?: boolean;
   displayTime: string | null;
@@ -50,11 +53,12 @@ export function GenericToolCard({
   name,
   parsed,
   output,
+  running = false,
   onRespond,
   hideLabel,
   displayTime,
   label,
-  summary,
+  summary: callSummary,
   filePath,
   displayPath,
   isTodo,
@@ -63,6 +67,10 @@ export function GenericToolCard({
   const { t } = useTranslation();
   const [expanded, setExpanded] = useState(!!onRespond || isTodo);
   const toggle = () => setExpanded(!expanded);
+  // A provider error's summary is the error itself, not what a call does: it stays.
+  const showSummary =
+    name === 'ProviderError' || showsCallSummary({ running, expanded, hideLabel });
+  const summary = showSummary ? callSummary : null;
   const defaultEditor = useSettingsStore((s) => s.defaultEditor);
 
   // ACP agents (Antigravity, Gemini, …) send images and resources as an MCP
@@ -74,7 +82,7 @@ export function GenericToolCard({
 
   const outputPreview = useMemo(() => {
     if (!output || expanded) return null;
-    return firstOutputLine(stripAnsi(output));
+    return errorPreview(stripAnsi(output), parseMcpResult(output));
   }, [output, expanded]);
 
   return (
@@ -90,10 +98,11 @@ export function GenericToolCard({
           className="absolute inset-0 z-0 w-full cursor-pointer rounded-md"
           onClick={toggle}
         />
-        <div className="pointer-events-none relative z-10 flex w-full items-center gap-2 overflow-hidden px-3 py-1.5 text-left text-xs">
+        <div className="pointer-events-none relative z-10 flex w-full items-center gap-2 overflow-hidden px-3 py-1.5 text-left text-sm">
           {!hideLabel && (
-            <span className="text-foreground shrink-0 font-mono font-medium">{label}</span>
+            <span className="text-muted-foreground shrink-0 font-mono font-medium">{label}</span>
           )}
+          <ToolCardChevron expanded={expanded} />
           {summary && filePath && (
             <span className="pointer-events-auto min-w-0">
               <FileLink
@@ -121,9 +130,6 @@ export function GenericToolCard({
                 {displayTime}
               </span>
             )}
-            <ChevronRight
-              className={cn('icon-xs shrink-0 text-muted-foreground', expanded && 'rotate-90')}
-            />
           </span>
         </div>
         {!expanded && outputPreview && (
@@ -229,7 +235,7 @@ function FileLink({
           <a
             href={editorUri}
             onClick={(e) => e.stopPropagation()}
-            className="text-muted-foreground hover:text-primary min-w-0 truncate font-mono text-xs hover:underline"
+            className="text-muted-foreground hover:text-primary min-w-0 truncate font-mono text-sm hover:underline"
           >
             {displayPath}
           </a>
@@ -240,7 +246,7 @@ function FileLink({
               e.stopPropagation();
               openFileInEditor(filePath, defaultEditor);
             }}
-            className="text-muted-foreground hover:text-primary min-w-0 truncate text-left font-mono text-xs hover:underline"
+            className="text-muted-foreground hover:text-primary min-w-0 truncate text-left font-mono text-sm hover:underline"
           >
             {displayPath}
           </button>

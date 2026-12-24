@@ -45,9 +45,9 @@ export function PlanCard({
     <div className="border-border max-w-full overflow-hidden rounded-lg border text-xs">
       {/* Header */}
       {!hideLabel && (
-        <div className="flex items-center justify-between px-3 py-1.5 text-xs">
+        <div className="flex items-center justify-between px-3 py-1.5 text-sm">
           <div className="flex items-center gap-2">
-            <FileCode2 className="icon-xs text-muted-foreground shrink-0" />
+            <FileCode2 className="icon-sm text-muted-foreground shrink-0" />
             <span className="text-foreground font-medium">{t('tools.plan')}</span>
             {displayTime && (
               <span className="text-muted-foreground text-2xs tabular-nums">{displayTime}</span>

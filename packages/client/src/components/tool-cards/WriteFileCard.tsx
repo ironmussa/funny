@@ -1,5 +1,4 @@
 import type { JsonObject } from '@funny/shared/json';
-import { ChevronRight } from 'lucide-react';
 import { useMemo, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 
@@ -11,12 +10,13 @@ import { extToHljsLang } from '@/hooks/use-highlight';
 import { useResettableState } from '@/hooks/use-resettable-state';
 import { isMarkdownFile } from '@/lib/markdown-file';
 import { markdownFileBasePath } from '@/lib/markdown-file-links';
-import { cn } from '@/lib/utils';
 import { useSettingsStore } from '@/stores/settings-store';
 
+import { showsCallSummary } from './call-summary';
 import { EditFilePathLink } from './EditFileCardParts';
 import { FileCopyButton } from './FileCopyButton';
 import { ToolContentArea } from './MobileContentPreview';
+import { ToolCardChevron } from './ToolCardChevron';
 import {
   getFileExtension,
   getFileName,
@@ -120,10 +120,13 @@ function WriteFileText({
 
 export function WriteFileCard({
   parsed,
+  running = false,
   hideLabel,
   displayTime,
 }: {
   parsed: JsonObject;
+  /** The call is still in progress (`pendingToolCallIds`). */
+  running?: boolean;
   hideLabel?: boolean;
   displayTime?: string | null;
 }) {
@@ -156,13 +159,14 @@ export function WriteFileCard({
           onClick={() => setExpanded(!expanded)}
           className="absolute inset-0 z-0 w-full cursor-pointer rounded-md"
         />
-        <div className="pointer-events-none relative z-10 flex w-full items-center gap-2 overflow-hidden px-3 py-1.5 text-left text-xs">
+        <div className="pointer-events-none relative z-10 flex w-full items-center gap-2 overflow-hidden px-3 py-1.5 text-left text-sm">
           {!hideLabel && (
-            <span className="text-foreground shrink-0 font-mono font-medium">
+            <span className="text-muted-foreground shrink-0 font-mono font-medium">
               {t('tools.writeFile')}
             </span>
           )}
-          {filePath && (
+          <ToolCardChevron expanded={expanded} />
+          {filePath && showsCallSummary({ running, expanded, hideLabel }) && (
             <span className="pointer-events-auto flex min-w-0 items-center">
               <EditFilePathLink
                 filePath={filePath}
@@ -179,9 +183,6 @@ export function WriteFileCard({
                 {displayTime}
               </span>
             )}
-            <ChevronRight
-              className={cn('icon-xs shrink-0 text-muted-foreground', expanded && 'rotate-90')}
-            />
           </span>
         </div>
       </div>

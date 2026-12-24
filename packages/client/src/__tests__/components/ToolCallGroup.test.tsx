@@ -21,19 +21,22 @@ describe('ToolCallGroup', () => {
       [{ thread: 't1' }, { url: 'https://x.dev' }],
       'https://x.dev',
     ],
-  ])('collapsed %s group shows the latest call', async (name, inputs, expected) => {
-    renderWithProviders(
-      <ToolCallGroup
-        name={name}
-        calls={inputs.map((input, i) => ({ id: `c${i}`, name, input }))}
-        renderCall={() => null}
-      />,
-    );
-    expect(screen.getByTestId('tool-call-group-last-summary')).toHaveTextContent(expected);
-    fireEvent.click(screen.getByRole('button'));
-    expect(screen.queryByTestId('tool-call-group-last-summary')).not.toBeInTheDocument();
-    await flushAsyncUpdates();
-  });
+  ])(
+    'collapsed %s group shows the latest call only while one runs',
+    async (name, inputs, expected) => {
+      const calls = inputs.map((input, i) => ({ id: i === 1 ? 'live' : 'done', name, input }));
+      const group = (pending: ReadonlySet<string>) => (
+        <PendingToolCallsContext.Provider value={pending}>
+          <ToolCallGroup name={name} calls={calls} renderCall={() => null} />
+        </PendingToolCallsContext.Provider>
+      );
+      const { rerender } = renderWithProviders(group(LIVE_PENDING));
+      expect(screen.getByTestId('tool-call-group-last-summary')).toHaveTextContent(expected);
+      rerender(group(NONE_PENDING));
+      expect(screen.queryByTestId('tool-call-group-last-summary')).not.toBeInTheDocument();
+      await flushAsyncUpdates();
+    },
+  );
 
   test('a running call shows how long it has run instead of "now"', async () => {
     const startedAt = new Date(Date.now() - 83_000).toISOString();

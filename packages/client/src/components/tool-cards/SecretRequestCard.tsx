@@ -69,13 +69,13 @@ function Frame({
       data-testid={`secret-request-card-${id}`}
       data-state={state}
     >
-      <div className="flex min-w-0 items-center gap-2 px-3 py-1.5 text-xs">
+      <div className="flex min-w-0 items-center gap-2 px-3 py-1.5 text-sm">
         {state === 'waiting' ? (
-          <Spinner size="xs" tone="muted" />
+          <Spinner size="sm" tone="muted" />
         ) : (
           <KeyRound
             className={cn(
-              'icon-xs shrink-0',
+              'icon-sm shrink-0',
               state === 'pending' ? 'text-status-warning' : 'text-muted-foreground',
             )}
           />
@@ -83,9 +83,7 @@ function Frame({
         <span className="text-foreground shrink-0 font-medium">
           {t('secretRequest.label', 'Secret')}
         </span>
-        {name && (
-          <span className="text-muted-foreground min-w-0 truncate font-mono text-sm">{name}</span>
-        )}
+        {name && <span className="text-muted-foreground min-w-0 truncate font-mono">{name}</span>}
         {displayTime && (
           <span className="text-muted-foreground text-2xs shrink-0 tabular-nums">
             {displayTime}

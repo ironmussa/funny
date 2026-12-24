@@ -169,7 +169,7 @@ function ToolCallCardBody({
     childToolCalls,
     displayTime,
     timestamp,
-    renderToolCall: (childTc) => (
+    renderToolCall: (childTc, hideChildLabel) => (
       <ToolCallCard
         key={childTc.id}
         id={childTc.id}
@@ -180,6 +180,7 @@ function ToolCallCardBody({
         outputTruncated={childTc.outputTruncated}
         outputLength={childTc.outputLength}
         author={childTc.author}
+        hideLabel={hideChildLabel}
         timestamp={childTc.timestamp}
       />
     ),
@@ -191,6 +192,7 @@ function ToolCallCardBody({
       name={name}
       parsed={parsed}
       output={displayOutput}
+      running={running}
       onRespond={onRespond}
       hideLabel={hideLabel}
       displayTime={displayTime}

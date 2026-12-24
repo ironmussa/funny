@@ -16,12 +16,9 @@ describe('ReadFileCard', () => {
   ])('shows a degraded card when file_path is %s', async (_case, parsed) => {
     renderWithProviders(<ReadFileCard parsed={parsed} output={OUTPUT} />);
 
-    expect(screen.getByTestId('read-file-path-unavailable')).toHaveTextContent('path unavailable');
-    expect(screen.queryByText(/unknown/i)).not.toBeInTheDocument();
-    expect(screen.queryByTestId('read-file-open-link')).not.toBeInTheDocument();
-
     fireEvent.click(screen.getByRole('button', { name: /Read File/ }));
 
+    expect(screen.getByTestId('read-file-path-unavailable')).toHaveTextContent('path unavailable');
     expect(screen.getAllByText('path unavailable')).toHaveLength(2);
     expect(screen.queryByText(/unknown/i)).not.toBeInTheDocument();
     expect(screen.queryByTestId('read-file-open-link')).not.toBeInTheDocument();
@@ -38,14 +35,22 @@ describe('ReadFileCard', () => {
       <ReadFileCard parsed={{ file_path: '/repo/src/answer.ts' }} output={OUTPUT} />,
     );
 
-    expect(screen.getByTestId('read-file-open-link')).toBeInTheDocument();
-    expect(screen.queryByTestId('read-file-path-unavailable')).not.toBeInTheDocument();
+    expect(screen.queryByTestId('read-file-open-link')).not.toBeInTheDocument();
 
     fireEvent.click(screen.getByRole('button', { name: /Read File/ }));
+
+    expect(screen.getByTestId('read-file-open-link')).toBeInTheDocument();
+    expect(screen.queryByTestId('read-file-path-unavailable')).not.toBeInTheDocument();
 
     expect(screen.getByText('answer.ts')).toBeInTheDocument();
     expect(screen.getByText('ts')).toBeInTheDocument();
     expect(screen.queryByText('path unavailable')).not.toBeInTheDocument();
+    await flushAsyncUpdates();
+  });
+
+  test('a read without output cannot open, so it keeps showing its file', async () => {
+    renderWithProviders(<ReadFileCard parsed={{ file_path: '/repo/src/answer.ts' }} />);
+    expect(screen.getByTestId('read-file-open-link')).toBeInTheDocument();
     await flushAsyncUpdates();
   });
 });

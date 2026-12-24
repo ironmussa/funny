@@ -1,6 +1,6 @@
 import { threadBrowserSessionId } from '@funny/shared';
 import type { JsonObject, JsonValue } from '@funny/shared/json';
-import { CircleAlert, ChevronRight, Globe } from 'lucide-react';
+import { CircleAlert, Globe } from 'lucide-react';
 import { useMemo, useState, type ReactNode } from 'react';
 import { useTranslation } from 'react-i18next';
 
@@ -14,6 +14,7 @@ import { cn } from '@/lib/utils';
 import { useBrowserPanelStore } from '@/stores/browser-panel-store';
 import { getUrlThreadId } from '@/stores/thread-store';
 
+import { showsCallSummary } from './call-summary';
 import { getCodeInput } from './code-input';
 import { mcpHeaderCode } from './header-code';
 import { HighlightedCode } from './HighlightedCode';
@@ -22,7 +23,6 @@ import {
   formatDurationMs,
   getMcpSummary,
   isBrowserTool,
-  mcpResultPreview,
   mcpToolTitle,
   parseMcpResult,
   spawnedThreadId,
@@ -32,8 +32,9 @@ import {
 } from './mcp-tool';
 import { FormattedMcpResult } from './McpResultParts';
 import { ToolContentArea } from './MobileContentPreview';
-import { firstOutputLine, OutputPreviewLine } from './output-preview';
+import { errorPreview, OutputPreviewLine } from './output-preview';
 import { SpawnedThreadLink } from './SpawnedThreadLink';
+import { ToolCardChevron } from './ToolCardChevron';
 import { ToolValue } from './ToolValue';
 import { TruncatedOutputNotice } from './truncated-output';
 
@@ -41,6 +42,8 @@ interface Props {
   mcp: McpToolName;
   parsed: JsonObject;
   output?: string;
+  /** The call is still in progress (`pendingToolCallIds`). */
+  running?: boolean;
   hideLabel?: boolean;
   displayTime: string | null;
 }
@@ -73,7 +76,7 @@ function useMcpCardData(
   );
   const preview = useMemo(() => {
     if (expanded || !output) return null;
-    return result ? mcpResultPreview(result) : firstOutputLine(output);
+    return errorPreview(output, result);
   }, [expanded, output, result]);
   const resultText = useMemo(() => resultTextOf(result, output), [result, output]);
   const isError = result?.isError ?? false;
@@ -87,7 +90,7 @@ function useMcpCardData(
  * result envelope rendered as its content (markdown, images, resources)
  * rather than raw JSON — the raw output stays one click away.
  */
-export function McpToolCard({ mcp, parsed, output, hideLabel, displayTime }: Props) {
+export function McpToolCard({ mcp, parsed, output, running, hideLabel, displayTime }: Props) {
   const { t } = useTranslation();
   const [expanded, setExpanded] = useState(false);
   const { summary, codeInput, result, otherInputs, preview, resultText, isError, childThreadId } =
@@ -105,7 +108,9 @@ export function McpToolCard({ mcp, parsed, output, hideLabel, displayTime }: Pro
     >
       <McpToolCardHeader
         label={label}
-        summaryText={summary?.text ?? null}
+        summaryText={
+          showsCallSummary({ running, expanded, hideLabel }) ? (summary?.text ?? null) : null
+        }
         summaryCode={mcpHeaderCode(summary?.key, codeInput)}
         preview={preview}
         expanded={expanded}
@@ -215,19 +220,17 @@ function McpToolCardMeta({
   isError,
   durationMs,
   displayTime,
-  expanded,
 }: {
   isError: boolean;
   durationMs: number | null;
   displayTime: string | null;
-  expanded: boolean;
 }) {
   const { t } = useTranslation();
   return (
     <span className="ml-auto flex shrink-0 items-center gap-2">
       {isError && (
         <CircleAlert
-          className="icon-xs text-destructive"
+          className="icon-sm text-destructive"
           aria-label={t('tools.mcpError')}
           data-testid="mcp-tool-card-error"
         />
@@ -240,9 +243,6 @@ function McpToolCardMeta({
       {displayTime && (
         <span className="text-muted-foreground text-2xs tabular-nums">{displayTime}</span>
       )}
-      <ChevronRight
-        className={cn('icon-xs shrink-0 text-muted-foreground', expanded && 'rotate-90')}
-      />
     </span>
   );
 }
@@ -283,10 +283,11 @@ function McpToolCardHeader({
         onClick={onToggle}
         data-testid="mcp-tool-card-toggle"
       />
-      <div className="pointer-events-none relative z-10 flex w-full items-center gap-2 overflow-hidden px-3 py-1.5 text-left text-xs">
+      <div className="pointer-events-none relative z-10 flex w-full items-center gap-2 overflow-hidden px-3 py-1.5 text-left text-sm">
         {!hideLabel && (
-          <span className="text-foreground shrink-0 font-mono font-medium">{label}</span>
+          <span className="text-muted-foreground shrink-0 font-mono font-medium">{label}</span>
         )}
+        <ToolCardChevron expanded={expanded} />
         {summaryText && (
           <TruncatedText
             text={summaryText}
@@ -296,12 +297,7 @@ function McpToolCardHeader({
           />
         )}
         {action}
-        <McpToolCardMeta
-          isError={isError}
-          durationMs={durationMs}
-          displayTime={displayTime}
-          expanded={expanded}
-        />
+        <McpToolCardMeta isError={isError} durationMs={durationMs} displayTime={displayTime} />
       </div>
       {preview && (
         <OutputPreviewLine

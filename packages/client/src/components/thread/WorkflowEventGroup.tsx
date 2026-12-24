@@ -5,12 +5,13 @@
  */
 
 import type { ThreadEvent } from '@funny/shared';
-import { ChevronRight, GitCommit, Check, X } from 'lucide-react';
+import { GitCommit, Check, X } from 'lucide-react';
 import { memo, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { useShallow } from 'zustand/shallow';
 
 import { SubItemsList } from '@/components/GitProgressModal';
+import { ToolCardChevron } from '@/components/tool-cards/ToolCardChevron';
 import { ScrollArea } from '@/components/ui/scroll-area';
 import { Spinner } from '@/components/ui/spinner';
 import { useMinuteTick } from '@/hooks/use-minute-tick';
@@ -221,19 +222,16 @@ export const WorkflowEventGroup = memo(function WorkflowEventGroup({
         data-testid="workflow-event-group-toggle"
         onClick={() => setExpanded(!expanded)}
         className={cn(
-          'flex w-full items-center gap-2 overflow-hidden rounded-md px-3 py-1.5 text-left text-xs hover:bg-accent/30',
+          'flex w-full items-center gap-2 overflow-hidden rounded-md px-3 py-1.5 text-left text-sm hover:bg-accent/30',
           expanded && 'bg-accent/20',
         )}
       >
-        <ChevronRight
-          className={cn('icon-xs shrink-0 text-muted-foreground', expanded && 'rotate-90')}
-        />
         {status.running ? (
-          <Spinner size="xs" tone="muted" />
+          <Spinner size="sm" tone="muted" />
         ) : (
-          <StatusIcon className="icon-xs text-muted-foreground shrink-0" />
+          <StatusIcon className="icon-sm text-muted-foreground shrink-0" />
         )}
-        <span className="text-foreground shrink-0 font-mono font-medium">
+        <span className="text-muted-foreground shrink-0 font-mono font-medium">
           {status.action || 'Workflow'}
         </span>
         <span
@@ -249,6 +247,7 @@ export const WorkflowEventGroup = memo(function WorkflowEventGroup({
             : {activeProgress.stepLabel}
           </span>
         )}
+        <ToolCardChevron expanded={expanded} />
         {badgeCount > 0 && (
           <span className="bg-muted-foreground/20 text-muted-foreground inline-flex items-center justify-center rounded-full px-1.5 text-xs leading-4 font-medium">
             {badgeCount}

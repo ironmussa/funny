@@ -67,12 +67,14 @@ describe('CommandCard', () => {
     exitCode: 1,
   };
 
-  test('shows the label, status and exit code in the header', () => {
+  test('the header of a finished command shows its status and exit code, and its label when open', () => {
     render(<CommandCard parsed={parsed} output="Tests: 1 failed" />);
 
-    expect(screen.getByText('check test')).toBeInTheDocument();
+    expect(screen.queryByText('check test')).not.toBeInTheDocument();
     expect(screen.getByTestId('command-card-status')).toHaveTextContent('failed');
     expect(screen.getByTestId('command-card-status')).toHaveTextContent('1');
+    fireEvent.click(screen.getByTestId('command-card-toggle'));
+    expect(screen.getByText('check test')).toBeInTheDocument();
   });
 
   test('highlights the command as bash and shows the output when expanded', async () => {

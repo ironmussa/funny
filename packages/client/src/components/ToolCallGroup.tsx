@@ -1,5 +1,4 @@
 import type { JsonObject } from '@funny/shared/json';
-import { ChevronRight } from 'lucide-react';
 import { useMemo, useState, memo, type ReactNode } from 'react';
 import { useTranslation } from 'react-i18next';
 
@@ -8,9 +7,9 @@ import { Spinner } from '@/components/ui/spinner';
 import { WithTooltip } from '@/components/ui/tooltip';
 import type { TooltipCodeProps } from '@/components/ui/tooltip-code';
 import { TruncatedText } from '@/components/ui/truncated-text';
-import { cn } from '@/lib/utils';
 
 import { getCallHeaderCode } from './tool-cards/header-code';
+import { ToolCardChevron } from './tool-cards/ToolCardChevron';
 import { useToolCallTime, useToolGroupTotalTime } from './tool-cards/use-tool-call-time';
 import {
   formatInput,
@@ -100,7 +99,7 @@ export const ToolCallGroup = memo(function ToolCallGroup({
   const isTodo = isTodoToolName(name);
   const label = getToolLabel(isTodo ? 'TodoWrite' : name, t);
   // Collapsed, the header shows what the latest call is doing (the command it
-  // runs, the file it reads, …), like a single card would.
+  // runs, the file it reads, …) while one runs, like a single card does.
   const lastCall = calls.at(-1);
   const lastSummary = useCallHeaderSummary(lastCall, t);
   const lastPath = useMemo(
@@ -129,8 +128,8 @@ export const ToolCallGroup = memo(function ToolCallGroup({
 
 /**
  * The frame of a group of calls of one tool: the tool's label, how many, and
- * (collapsed) what the latest one is doing, its time and a spinner while one
- * runs; open, the calls' own cards. The stream's groups and the running
+ * (collapsed) its time and, while one runs, what the latest is doing and a
+ * spinner; open, the calls' own cards. The stream's groups and the running
  * commands pinned above the composer share it, so both read the same.
  */
 export function ToolGroupFrame({
@@ -173,14 +172,15 @@ export function ToolGroupFrame({
         aria-expanded={expanded}
         onClick={onToggle}
         data-testid={testId ? `${testId}-toggle` : undefined}
-        className="hover:bg-accent/30 w-full overflow-hidden rounded-md px-3 py-1.5 text-left text-xs"
+        className="hover:bg-accent/30 w-full overflow-hidden rounded-md px-3 py-1.5 text-left text-sm"
       >
         <div className="flex items-center gap-2">
-          <span className="text-foreground shrink-0 font-mono font-medium">{label}</span>
+          <span className="text-muted-foreground shrink-0 font-mono font-medium">{label}</span>
           <span className="bg-muted-foreground/20 text-muted-foreground inline-flex items-center justify-center rounded-full px-1.5 text-xs leading-4 font-medium">
             ×{count}
           </span>
-          {!expanded && summary && (
+          <ToolCardChevron expanded={expanded} />
+          {running && !expanded && summary && (
             <TruncatedText
               text={summary}
               tooltipCode={summaryCode}
@@ -200,10 +200,7 @@ export function ToolGroupFrame({
                 </span>
               </WithTooltip>
             )}
-            {running && <Spinner data-testid="tool-call-group-running" size="xs" tone="muted" />}
-            <ChevronRight
-              className={cn('icon-xs shrink-0 text-muted-foreground', expanded && 'rotate-90')}
-            />
+            {running && <Spinner data-testid="tool-call-group-running" size="sm" tone="muted" />}
           </span>
         </div>
       </button>

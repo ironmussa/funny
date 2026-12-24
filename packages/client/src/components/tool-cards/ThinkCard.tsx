@@ -1,13 +1,13 @@
 import type { JsonObject } from '@funny/shared/json';
-import { ChevronRight } from 'lucide-react';
 import { Suspense, lazy, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 
 import { TruncatedText } from '@/components/ui/truncated-text';
 import { remarkPlugins, markdownProseClassName } from '@/lib/markdown-components';
-import { cn } from '@/lib/utils';
 
+import { showsCallSummary } from './call-summary';
 import { ToolContentArea } from './MobileContentPreview';
+import { ToolCardChevron } from './ToolCardChevron';
 // Security ME-9: rehypeSanitize is mandatory on every ReactMarkdown sink
 // (see MessageContent.tsx). Lazy-loaded alongside react-markdown.
 const LazyMarkdown = lazy(() =>
@@ -35,11 +35,14 @@ function getThinkingPreview(content: string): string {
 export function ThinkCard({
   parsed,
   output,
+  running = false,
   hideLabel,
   displayTime,
 }: {
   parsed: JsonObject;
   output?: string;
+  /** The call is still in progress (`pendingToolCallIds`). */
+  running?: boolean;
   hideLabel?: boolean;
   displayTime?: string | null;
 }) {
@@ -51,6 +54,7 @@ export function ThinkCard({
   if (!content) return null;
 
   const preview = getThinkingPreview(content);
+  const showSummary = showsCallSummary({ running, expanded, hideLabel });
 
   return (
     <div
@@ -61,14 +65,15 @@ export function ThinkCard({
         type="button"
         aria-expanded={expanded}
         onClick={() => setExpanded((prev) => !prev)}
-        className="hover:bg-accent/30 flex w-full items-center gap-2 overflow-hidden rounded-md px-3 py-1.5 text-left text-xs"
+        className="hover:bg-accent/30 flex w-full items-center gap-2 overflow-hidden rounded-md px-3 py-1.5 text-left text-sm"
       >
         {!hideLabel && (
-          <span className="text-foreground shrink-0 font-mono font-medium">
+          <span className="text-muted-foreground shrink-0 font-mono font-medium">
             {t('tools.thinking')}
           </span>
         )}
-        {!expanded && preview && (
+        <ToolCardChevron expanded={expanded} />
+        {showSummary && !expanded && preview && (
           <TruncatedText
             text={preview}
             mono={false}
@@ -82,9 +87,6 @@ export function ThinkCard({
               {displayTime}
             </span>
           )}
-          <ChevronRight
-            className={cn('icon-xs text-muted-foreground shrink-0', expanded && 'rotate-90')}
-          />
         </span>
       </button>
       {expanded && (

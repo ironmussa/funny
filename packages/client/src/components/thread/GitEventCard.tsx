@@ -5,7 +5,6 @@
 
 import type { ThreadEvent } from '@funny/shared';
 import {
-  ChevronRight,
   GitCommit,
   Upload,
   GitMerge,
@@ -21,11 +20,11 @@ import {
 import { memo, useMemo, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 
+import { ToolCardChevron } from '@/components/tool-cards/ToolCardChevron';
 import { useMinuteTick } from '@/hooks/use-minute-tick';
 import { isGitTimelineEventType, type GitTimelineEventType } from '@/lib/git-timeline-events';
 import { parseThreadEventData } from '@/lib/thread-event-data';
 import { timeAgo } from '@/lib/thread-utils';
-import { cn } from '@/lib/utils';
 
 const eventConfig: Record<GitTimelineEventType, { icon: typeof GitCommit; label: string }> = {
   'git:commit': { icon: GitCommit, label: 'Committed' },
@@ -63,13 +62,11 @@ export const GitEventCard = memo(function GitEventCard({ event }: { event: Threa
         type="button"
         aria-expanded={expanded}
         onClick={() => setExpanded(!expanded)}
-        className="hover:bg-accent/30 flex w-full cursor-pointer items-center gap-2 overflow-hidden rounded-md px-3 py-1.5 text-left text-xs"
+        className="hover:bg-accent/30 flex w-full cursor-pointer items-center gap-2 overflow-hidden rounded-md px-3 py-1.5 text-left text-sm"
       >
-        <ChevronRight
-          className={cn('icon-xs shrink-0 text-muted-foreground', expanded && 'rotate-90')}
-        />
-        <KindIcon className="icon-xs text-muted-foreground shrink-0" />
-        <span className="text-foreground shrink-0 font-mono font-medium">{config.label}</span>
+        <KindIcon className="icon-sm text-muted-foreground shrink-0" />
+        <span className="text-muted-foreground shrink-0 font-mono font-medium">{config.label}</span>
+        <ToolCardChevron expanded={expanded} />
         {metadata.message && (
           <span className="text-muted-foreground min-w-0 truncate font-mono">
             {metadata.message}

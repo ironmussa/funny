@@ -105,7 +105,8 @@ describe('ToolCallCard', () => {
       render(<ToolCallCard name="some__mcp__tool" input={{ description: 12345 }} />),
     ).not.toThrow();
 
-    expect(screen.getByText('12345')).toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', { expanded: false }));
+    expect(screen.getAllByText('12345').length).toBeGreaterThan(0);
     await flushAsyncUpdates();
   });
 });

@@ -108,3 +108,14 @@ test('a command that ended without output says so and does not spin', async () =
   expect(container.querySelector('.animate-spin')).toBeNull();
   await flushAsyncUpdates();
 });
+
+test('the header names the command only while it runs', () => {
+  const parsed = { command: 'bun test' };
+  const { rerender } = render(<BashCard parsed={parsed} running />);
+  expect(screen.getByText('bun test')).toBeInTheDocument();
+  rerender(<BashCard parsed={parsed} output="ok" />);
+  expect(screen.queryByText('bun test')).not.toBeInTheDocument();
+  // A row of an open group has no other text.
+  rerender(<BashCard parsed={parsed} output="ok" hideLabel />);
+  expect(screen.getByText('bun test')).toBeInTheDocument();
+});

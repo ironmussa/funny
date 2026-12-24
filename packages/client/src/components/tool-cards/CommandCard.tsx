@@ -1,5 +1,4 @@
 import type { JsonObject } from '@funny/shared/json';
-import { ChevronRight } from 'lucide-react';
 import { type ReactNode, useMemo, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 
@@ -7,13 +6,14 @@ import { Badge } from '@/components/ui/badge';
 import { Spinner } from '@/components/ui/spinner';
 import { WithTooltip } from '@/components/ui/tooltip';
 import { TruncatedText } from '@/components/ui/truncated-text';
-import { cn } from '@/lib/utils';
 
+import { showsCallSummary } from './call-summary';
 import { CheckSummaryBody } from './check-cards';
 import { isCheckSummary } from './check-result';
 import { CommandOutput } from './CommandOutput';
 import { jobOutput } from './job-output';
 import { ToolContentArea } from './MobileContentPreview';
+import { ToolCardChevron } from './ToolCardChevron';
 
 const JOB_STATUSES = new Set(['running', 'exited', 'failed', 'killed', 'cancelled']);
 
@@ -114,7 +114,11 @@ export function CommandCard({
           expanded={expanded}
           onToggle={() => setExpanded(!expanded)}
           hideLabel={hideLabel}
-          summary={summary}
+          summary={
+            showsCallSummary({ running: running || status === 'running', expanded, hideLabel })
+              ? summary
+              : null
+          }
           command={command}
           status={status}
           exitCode={exitCode}
@@ -174,11 +178,14 @@ function CommandCardHeader({
       aria-expanded={expanded}
       onClick={onToggle}
       data-testid="command-card-toggle"
-      className="hover:bg-accent/30 flex min-w-0 flex-1 items-center gap-2 overflow-hidden rounded-md px-3 py-1.5 text-left text-xs"
+      className="hover:bg-accent/30 flex min-w-0 flex-1 items-center gap-2 overflow-hidden rounded-md px-3 py-1.5 text-left text-sm"
     >
       {!hideLabel && (
-        <span className="text-foreground shrink-0 font-mono font-medium">{t('tools.command')}</span>
+        <span className="text-muted-foreground shrink-0 font-mono font-medium">
+          {t('tools.command')}
+        </span>
       )}
+      <ToolCardChevron expanded={expanded} />
       {summary && (
         <TruncatedText
           text={summary}
@@ -194,11 +201,8 @@ function CommandCardHeader({
           </span>
         )}
         {status === 'running' && (
-          <Spinner size="xs" tone="muted" data-testid="command-card-running" />
+          <Spinner size="sm" tone="muted" data-testid="command-card-running" />
         )}
-        <ChevronRight
-          className={cn('icon-xs shrink-0 text-muted-foreground', expanded && 'rotate-90')}
-        />
       </span>
     </button>
   );

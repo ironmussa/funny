@@ -100,7 +100,7 @@ export function GenericToolCard({
         />
         <div className="pointer-events-none relative z-10 flex w-full items-center gap-2 overflow-hidden px-3 py-1.5 text-left text-sm">
           {!hideLabel && (
-            <span className="text-muted-foreground shrink-0 font-mono font-medium">{label}</span>
+            <span className="text-muted-foreground shrink-0 font-medium">{label}</span>
           )}
           <ToolCardChevron expanded={expanded} />
           {summary && filePath && (

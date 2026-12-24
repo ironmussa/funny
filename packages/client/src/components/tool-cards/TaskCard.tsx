@@ -214,9 +214,7 @@ function TaskCardHeader({
       className="hover:bg-accent/30 flex w-full items-center gap-2 overflow-hidden rounded-md px-3 py-1.5 text-left text-sm"
     >
       {!hideLabel && (
-        <span className="text-muted-foreground shrink-0 font-mono font-medium">
-          {t('tools.subagent')}
-        </span>
+        <span className="text-muted-foreground shrink-0 font-medium">{t('tools.subagent')}</span>
       )}
       <ToolCardChevron expanded={expanded} />
       {description && <TruncatedText text={description} className="flex-1" />}

@@ -181,9 +181,7 @@ function CommandCardHeader({
       className="hover:bg-accent/30 flex min-w-0 flex-1 items-center gap-2 overflow-hidden rounded-md px-3 py-1.5 text-left text-sm"
     >
       {!hideLabel && (
-        <span className="text-muted-foreground shrink-0 font-mono font-medium">
-          {t('tools.command')}
-        </span>
+        <span className="text-muted-foreground shrink-0 font-medium">{t('tools.command')}</span>
       )}
       <ToolCardChevron expanded={expanded} />
       {summary && (

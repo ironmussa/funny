@@ -231,12 +231,12 @@ export const WorkflowEventGroup = memo(function WorkflowEventGroup({
         ) : (
           <StatusIcon className="icon-sm text-muted-foreground shrink-0" />
         )}
-        <span className="text-muted-foreground shrink-0 font-mono font-medium">
+        <span className="text-muted-foreground shrink-0 font-medium">
           {status.action || 'Workflow'}
         </span>
         <span
           className={cn(
-            'font-mono font-medium',
+            'font-medium',
             status.label === 'failed' ? 'text-destructive' : 'text-muted-foreground',
           )}
         >

@@ -337,7 +337,7 @@ export function EditFileCard({
           />
           <div className="pointer-events-none relative z-10 flex min-w-0 flex-1 items-center gap-2 overflow-hidden px-3 py-1.5 text-left text-sm">
             {!hideLabel && (
-              <span className="text-muted-foreground shrink-0 font-mono font-medium">
+              <span className="text-muted-foreground shrink-0 font-medium">
                 {t('tools.editFile')}
               </span>
             )}

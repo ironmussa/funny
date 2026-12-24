@@ -118,9 +118,7 @@ const HooksEventCard = memo(function HooksEventCard({
         ) : (
           <Check className="icon-xs text-muted-foreground shrink-0" />
         )}
-        <span className="text-muted-foreground shrink-0 font-mono font-medium">
-          Pre-commit hooks
-        </span>
+        <span className="text-muted-foreground shrink-0 font-medium">Pre-commit hooks</span>
         <Badge
           size="xxs"
           data-testid={`workflow-hooks-verdict-${hasFailed ? 'fail' : 'pass'}`}
@@ -356,7 +354,7 @@ export const WorkflowEventCard = memo(function WorkflowEventCard({
       className="hover:bg-accent/30 flex w-full items-center gap-2 overflow-hidden rounded-md px-3 py-1.5 text-xs transition-colors"
     >
       {statusIcon || <KindIcon className={cn('icon-xs shrink-0 text-muted-foreground')} />}
-      <span className="text-muted-foreground shrink-0 font-mono font-medium">{config.label}</span>
+      <span className="text-muted-foreground shrink-0 font-medium">{config.label}</span>
       {detail}
       {event.createdAt && (
         <span className="thread-timestamp text-muted-foreground ml-auto">

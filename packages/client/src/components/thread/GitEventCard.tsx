@@ -65,7 +65,7 @@ export const GitEventCard = memo(function GitEventCard({ event }: { event: Threa
         className="hover:bg-accent/30 flex w-full cursor-pointer items-center gap-2 overflow-hidden rounded-md px-3 py-1.5 text-left text-sm"
       >
         <KindIcon className="icon-sm text-muted-foreground shrink-0" />
-        <span className="text-muted-foreground shrink-0 font-mono font-medium">{config.label}</span>
+        <span className="text-muted-foreground shrink-0 font-medium">{config.label}</span>
         <ToolCardChevron expanded={expanded} />
         {metadata.message && (
           <span className="text-muted-foreground min-w-0 truncate font-mono">

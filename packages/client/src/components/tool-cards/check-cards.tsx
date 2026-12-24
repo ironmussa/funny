@@ -130,7 +130,7 @@ function CheckHeader({
       data-testid={testId}
       className="hover:bg-accent/30 flex w-full items-center gap-2 rounded-md px-3 py-1.5 text-left text-sm disabled:cursor-default disabled:hover:bg-transparent"
     >
-      <span className="text-muted-foreground min-w-0 truncate font-mono font-medium">{label}</span>
+      <span className="text-muted-foreground min-w-0 truncate font-medium">{label}</span>
       {onToggle && <ToolCardChevron expanded={!!expanded} />}
       {displayTime && (
         <span className="text-muted-foreground text-2xs ml-auto shrink-0 tabular-nums">

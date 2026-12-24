@@ -175,7 +175,7 @@ export function ToolGroupFrame({
         className="hover:bg-accent/30 w-full overflow-hidden rounded-md px-3 py-1.5 text-left text-sm"
       >
         <div className="flex items-center gap-2">
-          <span className="text-muted-foreground shrink-0 font-mono font-medium">{label}</span>
+          <span className="text-muted-foreground shrink-0 font-medium">{label}</span>
           <span className="bg-muted-foreground/20 text-muted-foreground inline-flex items-center justify-center rounded-full px-1.5 text-xs leading-4 font-medium">
             ×{count}
           </span>

@@ -166,6 +166,30 @@ describe('filterVisibleModelGroups', () => {
     const filtered = filterVisibleModelGroups(groups, ['pi:default']);
     expect(filtered[0].models.map((m) => m.value)).toEqual(['pi:__loading__']);
   });
+
+  // Regression: a failed model listing left Antigravity with its default alone,
+  // hidden on first run, and the provider vanished from the picker.
+  test('keeps an installed provider whose models could not be listed', () => {
+    const group = {
+      provider: 'antigravity',
+      providerLabel: 'Antigravity',
+      models: [{ value: 'antigravity:default', label: 'Default' }],
+    };
+    const hidden = ['antigravity:default'];
+    expect(filterVisibleModelGroups([group], hidden)).toEqual([]);
+    const failed = { ...group, modelsProblem: 'not-loaded' as const };
+    expect(filterVisibleModelGroups([failed], hidden)).toEqual([failed]);
+  });
+
+  test('a provider the user hid stays hidden when its models could not be listed', () => {
+    const cursor = {
+      provider: 'cursor',
+      providerLabel: 'Cursor',
+      models: [{ value: 'cursor:default', label: 'Default' }],
+      modelsProblem: 'signed-out' as const,
+    };
+    expect(filterVisibleModelGroups([cursor], ['cursor:default'])).toEqual([]);
+  });
 });
 
 describe('isPromptModelConfigurable', () => {

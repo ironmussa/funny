@@ -82,6 +82,49 @@ describe('GET /api/system/:provider/models', () => {
     );
   });
 
+  // Regression: Antigravity answered an empty list once, the failure was kept
+  // for fifteen minutes and the picker dropped the provider meanwhile.
+  it('asks again when an installed provider answers an empty list', async () => {
+    mocks.installed.mockReturnValue(true);
+    mocks.discoverAcp.mockResolvedValueOnce({ ok: false, reason: 'no_models', message: 'empty' });
+
+    const res = await createApp().request('/api/system/antigravity/models');
+
+    expect(await res.json()).toMatchObject({ ok: true, currentModelId: 'm1' });
+    expect(mocks.discoverAcp).toHaveBeenCalledTimes(2);
+  });
+
+  it('does not keep a passing failure: the next request asks the provider', async () => {
+    mocks.installed.mockReturnValue(true);
+    const app = createApp();
+    mocks.discoverAcp.mockResolvedValueOnce({ ok: false, reason: 'timeout', message: 'slow' });
+
+    const first = await app.request('/api/system/antigravity/models');
+    expect(await first.json()).toMatchObject({ ok: false, reason: 'timeout' });
+    const second = await app.request('/api/system/antigravity/models');
+    expect(await second.json()).toMatchObject({ ok: true });
+  });
+
+  it('keeps serving the last good list after a passing failure', async () => {
+    mocks.installed.mockReturnValue(true);
+    const app = createApp();
+    await app.request('/api/system/antigravity/models');
+    mocks.discoverAcp.mockResolvedValueOnce({ ok: false, reason: 'timeout', message: 'slow' });
+    await app.request('/api/system/antigravity/models?refresh=1');
+
+    const res = await app.request('/api/system/antigravity/models');
+    expect(await res.json()).toMatchObject({ ok: true, currentModelId: 'm1' });
+  });
+
+  it('keeps a missing sign-in, and does not ask twice for it', async () => {
+    mocks.installed.mockReturnValue(true);
+    const app = createApp();
+    mocks.discoverAcp.mockResolvedValue({ ok: false, reason: 'auth_required', message: 'sign in' });
+    await app.request('/api/system/cursor/models');
+    await app.request('/api/system/cursor/models');
+    expect(mocks.discoverAcp).toHaveBeenCalledTimes(1);
+  });
+
   it('probes a provider whose CLI is installed', async () => {
     mocks.installed.mockReturnValue(true);
 

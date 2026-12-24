@@ -17,6 +17,7 @@ import {
   primaryFamilies,
   type SlotFonts,
 } from '@/lib/font-families';
+import { DEFAULT_VISIBLE_MODELS } from '@/lib/providers';
 import { clientComposition } from '@/platform/client-composition';
 import { applyWebFontFamilies, loadWebFonts } from '@/platform/web/font-family-effects';
 import { applyWebFontSize } from '@/platform/web/font-size-effects';
@@ -162,20 +163,6 @@ export const DIFF_ROW_HEIGHT_PX: Record<FontSize, number> = {
   default: 18,
   large: 20,
 };
-
-/**
- * Default models shown in the dropdown on first run. Only essential models
- * are visible — users can enable more from Settings > Models.
- */
-const DEFAULT_VISIBLE_MODELS = new Set([
-  // Core Claude models (most common)
-  'claude:haiku',
-  'claude:sonnet',
-  'claude:opus-4.8',
-  // Dynamic provider defaults
-  'pi:default',
-  'cursor:default',
-]);
 
 /**
  * Compute all model keys from the registry as `provider:model` strings.

@@ -238,6 +238,13 @@ export function MobileModelSelect({
                       }
                     </span>
                   )}
+                  {!group.disabledReason && group.modelsProblem && (
+                    <span className="block font-normal">
+                      {group.modelsProblem === 'signed-out'
+                        ? t('prompt.mobileSelectors.signedOut', 'Not signed in')
+                        : t('prompt.mobileSelectors.modelsNotLoaded', 'Could not load models')}
+                    </span>
+                  )}
                 </h3>
                 {group.disabledReason !== 'no-runner' &&
                   group.disabledReason !== 'sandbox-unsupported' && (

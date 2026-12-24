@@ -3,6 +3,8 @@ import { useMemo } from 'react';
 import { useTranslation } from 'react-i18next';
 
 import { useAcpModels } from '@/data/runner/hooks';
+import type { ProviderModels } from '@/data/runner/queries';
+import type { ProviderModelsProblem } from '@/lib/providers';
 
 export interface ModelGroup {
   provider: string;
@@ -11,6 +13,14 @@ export interface ModelGroup {
   /** Availability tagging (model-picker-availability) — set by useRunnerProviderGroups. */
   disabled?: boolean;
   disabledReason?: 'not-installed' | 'no-runner' | 'sandbox-unsupported';
+  /** Set when an installed provider did not give its models. */
+  modelsProblem?: ProviderModelsProblem;
+}
+
+/** What the picker says of a failed listing; nothing for a provider that is not installed. */
+function modelsProblemOf(st: ProviderModels | undefined): ProviderModelsProblem | undefined {
+  if (st?.status !== 'error' || st.reason === 'spawn_failed') return undefined;
+  return st.reason === 'auth_required' ? 'signed-out' : 'not-loaded';
 }
 
 const DYNAMIC_PROVIDERS = new Set<string>(DYNAMIC_MODEL_PROVIDER_IDS);
@@ -23,8 +33,8 @@ const DYNAMIC_PROVIDERS = new Set<string>(DYNAMIC_MODEL_PROVIDER_IDS);
  * (`thread.model.${provider}${Suffix}`), so adding a dynamic provider needs no
  * new hook. A failed discovery is logged where it is fetched
  * (`data/runner/queries.ts`), once per request and not once per prompt input,
- * and setup is already offered by the picker's own "Configure provider…" entry
- * instead of a synthetic error model option.
+ * and the group says so (`modelsProblem`) beside the picker's own "Configure
+ * provider…" entry instead of a synthetic error model option.
  */
 export function useAcpPromptModels(baseUnifiedModelGroups: ModelGroup[]): ModelGroup[] {
   const { t } = useTranslation();
@@ -60,7 +70,8 @@ export function useAcpPromptModels(baseUnifiedModelGroups: ModelGroup[]): ModelG
         });
       }
 
-      return { ...group, models: items };
+      const modelsProblem = modelsProblemOf(st);
+      return { ...group, models: items, ...(modelsProblem && { modelsProblem }) };
     });
   }, [baseUnifiedModelGroups, byProvider, t]);
 }

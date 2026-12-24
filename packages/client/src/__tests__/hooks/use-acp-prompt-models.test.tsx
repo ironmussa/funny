@@ -92,6 +92,21 @@ describe('useAcpPromptModels', () => {
       { value: 'antigravity:default', label: 'Antigravity (configured default)' },
     ]);
     expect(claude?.models).toEqual([{ value: 'claude:sonnet', label: 'Sonnet' }]);
+    // Each says why its models are missing.
+    expect(cursor?.modelsProblem).toBe('signed-out');
+    expect(antigravity?.modelsProblem).toBe('not-loaded');
+    expect(claude?.modelsProblem).toBeUndefined();
+  });
+
+  test('a provider that is not installed reports no problem with its models', async () => {
+    api.getAcpModels.mockImplementation(() =>
+      okAsync({ ok: false, reason: 'spawn_failed', message: 'not installed', discoveredAt: 1 }),
+    );
+    const { result } = renderHook(() => useAcpPromptModels(BASE_GROUPS));
+    await waitFor(() =>
+      expect(result.current.find((g) => g.provider === 'pi')?.models).toHaveLength(1),
+    );
+    expect(result.current.every((g) => g.modelsProblem === undefined)).toBe(true);
   });
 
   test('disables the loading placeholder so it cannot be selected as a model', () => {

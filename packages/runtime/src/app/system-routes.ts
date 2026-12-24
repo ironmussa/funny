@@ -4,6 +4,7 @@ import { join } from 'path';
 import { resetClaudeExecutableCache } from '@funny/core/agents/claude-executable';
 import { getNativeGit } from '@funny/core/git';
 import type { AgentProvider } from '@funny/shared';
+import { sleep } from '@funny/shared/async';
 import { errorMessage } from '@funny/shared/errors';
 import { buildChildEnv } from '@funny/shared/lib/child-env';
 import {
@@ -180,6 +181,18 @@ function registerExternalSessionRoutes(app: Hono<HonoEnv>): void {
   );
 }
 
+const DISCOVERY_RETRY_DELAY_MS = 500;
+const RETRIED_DISCOVERY_FAILURES: ReadonlySet<string> = new Set(['no_models', 'agent_error']);
+
+/**
+ * Failures that say nothing of the next attempt. They are never kept: a kept one
+ * took the provider out of the model picker for the cache's fifteen minutes,
+ * page reloads included. A missing CLI or sign-in is a state, and is kept.
+ */
+function isPassingFailure(reason: string): boolean {
+  return RETRIED_DISCOVERY_FAILURES.has(reason) || reason === 'timeout';
+}
+
 /**
  * A provider's models. A provider whose CLI is not on this runner is answered
  * without starting anything: every page load asks every dynamic provider, and
@@ -195,6 +208,11 @@ async function discoverModels(provider: string, manifest: ProviderManifest | und
       message: `${manifest.label} is not installed on this runner`,
     };
   }
+  const first = await discoverAcpModels(manifest);
+  // An installed CLI sometimes answers an empty list, or fails to start its
+  // session, and answers well a moment later (seen with Antigravity): ask again.
+  if (first.ok || !RETRIED_DISCOVERY_FAILURES.has(first.reason)) return first;
+  await sleep(DISCOVERY_RETRY_DELAY_MS);
   return discoverAcpModels(manifest);
 }
 
@@ -243,7 +261,10 @@ function registerModelDiscoveryRoutes(app: Hono<HonoEnv>): void {
             message: result.message ?? null,
             discoveredAt: Date.now(),
           };
-      modelsCache.set(provider, { at: Date.now(), payload });
+      // The last good list, if any, stays served after a passing failure.
+      if (payload.ok || !isPassingFailure(payload.reason)) {
+        modelsCache.set(provider, { at: Date.now(), payload });
+      }
       if (!result.ok) {
         // A provider that is not installed (or not signed in) is how most
         // runners are, asked on every page load: a state, not a fault. Any other

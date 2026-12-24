@@ -27,7 +27,7 @@ import {
 } from '@/components/ui/select';
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip';
 import { useIsMobile } from '@/hooks/use-mobile';
-import { getEffortLevels, parseUnifiedModel } from '@/lib/providers';
+import { getEffortLevels, parseUnifiedModel, type ProviderModelsProblem } from '@/lib/providers';
 import { cn } from '@/lib/utils';
 
 import { MobileModeSelect, MobileModelSelect, MobileTemplateSelect } from './MobilePromptSelectors';
@@ -71,6 +71,7 @@ export type ModelSelectGroup = {
   models: { value: string; label: string; disabled?: boolean }[];
   disabled?: boolean;
   disabledReason?: 'not-installed' | 'no-runner' | 'sandbox-unsupported';
+  modelsProblem?: ProviderModelsProblem;
 };
 
 /** Leading slot keeps labels aligned whether or not a row shows a checkmark. */
@@ -87,6 +88,17 @@ const DISABLED_REASON_SUFFIX: Record<NonNullable<ModelSelectGroup['disabledReaso
   'not-installed': '— not installed on runner',
   'sandbox-unsupported': '— not available in sandboxes yet',
 };
+
+const MODELS_PROBLEM_SUFFIX: Record<ProviderModelsProblem, string> = {
+  'signed-out': '— not signed in',
+  'not-loaded': '— could not load models',
+};
+
+/** What the picker says beside the provider's name, if anything. */
+function groupSuffix(group: ModelSelectGroup): string | null {
+  if (group.disabledReason) return DISABLED_REASON_SUFFIX[group.disabledReason];
+  return group.modelsProblem ? MODELS_PROBLEM_SUFFIX[group.modelsProblem] : null;
+}
 
 /** Groups whose provider can be installed/configured from the picker. */
 function canConfigureProvider(group: ModelSelectGroup): boolean {
@@ -200,7 +212,7 @@ function ModelGroupSection({
   group: ModelSelectGroup;
   onSetup: (group: ModelSelectGroup) => void;
 }) {
-  const suffix = group.disabledReason ? DISABLED_REASON_SUFFIX[group.disabledReason] : null;
+  const suffix = groupSuffix(group);
   return (
     <DropdownMenuSub>
       <DropdownMenuSubTrigger

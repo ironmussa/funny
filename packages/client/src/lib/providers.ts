@@ -145,7 +145,26 @@ export interface ModelSelectGroup {
   /** Set when the provider is active but cannot run — its models render greyed. */
   disabled?: boolean;
   disabledReason?: ProviderUnavailableReason;
+  /** Set when an installed provider did not give its models: only its default is offered. */
+  modelsProblem?: ProviderModelsProblem;
 }
+
+/** Why an installed provider's models could not be listed. It can still be picked. */
+export type ProviderModelsProblem = 'signed-out' | 'not-loaded';
+
+/**
+ * Default models shown in the dropdown on first run. Only essential models
+ * are visible — users can enable more from Settings > Models.
+ */
+export const DEFAULT_VISIBLE_MODELS: ReadonlySet<string> = new Set([
+  // Core Claude models (most common)
+  'claude:haiku',
+  'claude:sonnet',
+  'claude:opus-4.8',
+  // Dynamic provider defaults
+  'pi:default',
+  'cursor:default',
+]);
 
 /** Status placeholders (loading, configure hints) are not user-toggleable. */
 export function isPromptModelConfigurable(combinedKey: string): boolean {
@@ -155,6 +174,11 @@ export function isPromptModelConfigurable(combinedKey: string): boolean {
 /**
  * Filter model groups for the prompt picker. Hidden models are omitted unless
  * they are the currently selected model (so the trigger still shows a label).
+ *
+ * A provider whose models could not be listed has only its default, hidden on
+ * first run for most providers: it stays, so a failed listing does not take the
+ * provider out of the picker without a word. A default that is visible on first
+ * run was hidden by the user, and stays hidden.
  */
 export function filterVisibleModelGroups(
   groups: ModelSelectGroup[],
@@ -168,6 +192,7 @@ export function filterVisibleModelGroups(
       models: group.models.filter((model) => {
         if (!isPromptModelConfigurable(model.value)) return true;
         if (model.value === pinnedModel) return true;
+        if (group.modelsProblem && !DEFAULT_VISIBLE_MODELS.has(model.value)) return true;
         return !hidden.has(model.value);
       }),
     };

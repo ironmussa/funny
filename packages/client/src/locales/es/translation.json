@@ -1892,6 +1892,8 @@
       "back": "Volver",
       "close": "Cerrar",
       "connectRunner": "Conecta un runner",
+      "signedOut": "Sin sesión iniciada",
+      "modelsNotLoaded": "No se pudieron cargar los modelos",
       "notInstalled": "No instalado en el runner",
       "installProvider": "Instalar / configurar proveedor…",
       "configureProvider": "Configurar proveedor…"

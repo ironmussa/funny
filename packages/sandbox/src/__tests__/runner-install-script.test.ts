@@ -54,6 +54,14 @@ describe('runnerInstallEnv', () => {
   });
 });
 
+test('the text search engines are installed from the checkout and are never fatal', () => {
+  const script = RUNNER_INSTALL_SCRIPT;
+  const step = script.indexOf('sh scripts/install-bgrep.sh /usr/local/bin');
+  expect(step).toBeGreaterThan(script.indexOf('git checkout -q --force'));
+  expect(script).toMatch(/timeout \d+ sudo sh scripts\/install-bgrep\.sh .*\|\|\n {2}echo/);
+  expect(script).toMatch(/apt-get install -y -qq ripgrep' .*\|\|\n {4}echo/);
+});
+
 describe('the pinned Claude Code in a sandbox (claude-cli-from-host)', () => {
   const script = RUNNER_INSTALL_SCRIPT;
   const step = script.indexOf('scripts/install-claude-code.sh');

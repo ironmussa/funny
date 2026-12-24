@@ -8,32 +8,25 @@
 
 import { createHash } from 'node:crypto';
 import { realpath } from 'node:fs/promises';
-import { join, resolve } from 'node:path';
+import { resolve } from 'node:path';
 
 import { internal, type DomainError } from '@funny/shared/errors';
 import { err, ok, ResultAsync, type Result } from 'neverthrow';
 
-import { DATA_DIR } from '../lib/data-dir.js';
 import { log } from '../lib/logger.js';
+import { createLocalProjectSearchProvider } from './local-project-search-provider.js';
 import type {
   ProjectSearchFailureReason,
   ProjectSearchHealth,
   ProjectSearchProvider,
 } from './project-search-provider.js';
 import { shutdownManager, ShutdownPhase } from './shutdown-manager.js';
-import {
-  createTgrepProjectSearchProvider,
-  type TgrepProviderOptions,
-} from './tgrep-project-search-provider.js';
 import { threadEventBus } from './thread-event-bus.js';
 
 const DEFAULT_IDLE_TTL_MS = 10 * 60_000;
 const DEFAULT_MAX_ENTRIES = 8;
 
-type ProviderFactory = (
-  cwd: string,
-  options: TgrepProviderOptions,
-) => ResultAsync<ProjectSearchProvider, DomainError>;
+type ProviderFactory = (cwd: string) => ResultAsync<ProjectSearchProvider, DomainError>;
 
 interface RegistryEntry {
   canonicalCwd: string;
@@ -45,8 +38,6 @@ interface RegistryEntry {
 }
 
 export interface ProjectSearchRegistryOptions {
-  dataDir?: string;
-  scopeKey?: string;
   idleTtlMs?: number;
   maxEntries?: number;
   providerFactory?: ProviderFactory;
@@ -72,7 +63,6 @@ export interface ProjectSearchDiagnosticEntry extends ProjectSearchHealth {
 }
 
 export interface ProjectSearchRegistryDiagnostics extends ProjectSearchRegistryStats {
-  backend: 'tgrep';
   entries: ProjectSearchDiagnosticEntry[];
   lastInitializationFailure?: {
     cwdId: string;
@@ -82,8 +72,6 @@ export interface ProjectSearchRegistryDiagnostics extends ProjectSearchRegistryS
 
 export class ProjectSearchRegistry {
   private readonly entries = new Map<string, RegistryEntry>();
-  private readonly dataDir: string;
-  private readonly scopeKey: string;
   private readonly idleTtlMs: number;
   private readonly maxEntries: number;
   private readonly providerFactory: ProviderFactory;
@@ -94,11 +82,9 @@ export class ProjectSearchRegistry {
     | undefined;
 
   constructor(options: ProjectSearchRegistryOptions = {}) {
-    this.dataDir = options.dataDir ?? DATA_DIR;
-    this.scopeKey = options.scopeKey ?? process.env.FUNNY_RUNNER_ID ?? process.env.USER ?? 'local';
     this.idleTtlMs = options.idleTtlMs ?? DEFAULT_IDLE_TTL_MS;
     this.maxEntries = options.maxEntries ?? DEFAULT_MAX_ENTRIES;
-    this.providerFactory = options.providerFactory ?? createTgrepProjectSearchProvider;
+    this.providerFactory = options.providerFactory ?? createLocalProjectSearchProvider;
     this.now = options.now ?? Date.now;
 
     const sweepIntervalMs =
@@ -123,13 +109,12 @@ export class ProjectSearchRegistry {
     if (!entry) {
       this.evictForCapacity(this.maxEntries - 1);
       if (this.entries.size >= this.maxEntries) {
-        return err(internal('Search capacity reached; all resident indexes are active'));
+        return err(internal('Search capacity reached; all resident projects are active'));
       }
 
-      const paths = searchStatePaths(this.dataDir, this.scopeKey, canonical);
       entry = {
         canonicalCwd: canonical,
-        initialization: this.initializeProvider(canonical, paths),
+        initialization: this.initializeProvider(canonical),
         provider: null,
         activeRequests: 0,
         lastUsedAt: this.now(),
@@ -165,10 +150,9 @@ export class ProjectSearchRegistry {
 
   private async initializeProvider(
     canonicalCwd: string,
-    paths: ReturnType<typeof searchStatePaths>,
   ): Promise<Result<ProjectSearchProvider, DomainError>> {
     try {
-      return await this.providerFactory(canonicalCwd, { stateDir: paths.stateDir });
+      return await this.providerFactory(canonicalCwd);
     } catch (cause) {
       return err(internal(`Search registry failed: ${safeReason(cause)}`));
     }
@@ -243,7 +227,7 @@ export class ProjectSearchRegistry {
     const entries = [...this.entries.values()].map<ProjectSearchDiagnosticEntry>((entry) => {
       const health = entry.provider?.health() ?? {
         available: false,
-        version: null,
+        engine: null,
         scanState: 'initializing' as const,
         indexedFiles: 0,
         watcherReady: false,
@@ -256,7 +240,6 @@ export class ProjectSearchRegistry {
     });
     return {
       ...stats,
-      backend: 'tgrep',
       entries,
       lastInitializationFailure: this.lastInitializationFailure || undefined,
     };
@@ -307,15 +290,6 @@ export class ProjectSearchRegistry {
   }
 }
 
-export function searchStatePaths(dataDir: string, scopeKey: string, canonicalCwd: string) {
-  const scopeHash = stableHash(scopeKey);
-  const cwdHash = stableHash(canonicalCwd);
-  const stateDir = join(dataDir, 'search', scopeHash, cwdHash);
-  return {
-    stateDir,
-  };
-}
-
 function stableHash(value: string): string {
   return createHash('sha256').update(value).digest('hex').slice(0, 32);
 }
@@ -347,7 +321,7 @@ function refreshFromEvent(cwd: string, mode: 'git-status' | 'rescan'): void {
     () => undefined,
     (error) =>
       log.warn('Search registry refresh failed', {
-        namespace: 'tgrep-search',
+        namespace: 'project-search',
         mode,
         reason: error.message,
       }),

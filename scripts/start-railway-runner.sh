@@ -42,10 +42,12 @@ fi
 mkdir -p "$FUNNY_DATA_DIR"
 rm -f "$FUNNY_DATA_DIR/pty-daemon.pid" "$FUNNY_DATA_DIR/pty.sock"
 git --version
-# weave's merge driver, when the build produced it (scripts/build-runner-deploy.sh).
+# weave's merge driver and bgrep, when the build produced them (scripts/build-runner-deploy.sh).
 tools_bin="$(cd "$(dirname "$0")/../packages/runtime" && pwd)/dist/tools/bin"
-if [ -x "$tools_bin/weave-driver" ]; then
+if [ -d "$tools_bin" ]; then
   export PATH="$tools_bin:$PATH"
+fi
+if [ -x "$tools_bin/weave-driver" ]; then
   "$tools_bin/weave-driver" --version || true
 fi
 # The Claude Code the build pinned (scripts/install-claude-code.sh). An explicit

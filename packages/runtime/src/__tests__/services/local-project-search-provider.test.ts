@@ -6,11 +6,11 @@ import { join } from 'node:path';
 
 import { waitFor } from '@funny/test-kit';
 
+import { createLocalProjectSearchProvider } from '../../services/local-project-search-provider.js';
 import type {
   ProjectSearchProvider,
   ProjectTextSearchResult,
 } from '../../services/project-search-provider.js';
-import { createTgrepProjectSearchProvider } from '../../services/tgrep-project-search-provider.js';
 
 const empty: ProjectTextSearchResult = {
   files: [],
@@ -21,18 +21,17 @@ const empty: ProjectTextSearchResult = {
 let root: string;
 const providers: ProjectSearchProvider[] = [];
 beforeEach(() => {
-  root = mkdtempSync(join(tmpdir(), 'funny-tgrep-provider-'));
+  root = mkdtempSync(join(tmpdir(), 'funny-search-provider-'));
 });
 afterEach(() => {
   providers.splice(0).forEach((provider) => provider.dispose());
   rmSync(root, { recursive: true, force: true });
 });
 async function create(
-  createSearch = () => ({ search: vi.fn(async () => empty), dispose: vi.fn() }),
+  createSearch = () => ({ engine: null, search: vi.fn(async () => empty), dispose: vi.fn() }),
 ) {
   const provider = (
-    await createTgrepProjectSearchProvider(root, {
-      stateDir: join(root, '.state'),
+    await createLocalProjectSearchProvider(root, {
       refreshIntervalMs: false,
       createSearch,
     })
@@ -41,7 +40,7 @@ async function create(
   return provider;
 }
 
-describe('tgrep project search provider', () => {
+describe('local project search provider', () => {
   test('lists Git paths, respects ignores, ranks and caps file matches', async () => {
     execFileSync('git', ['init', '-q', root]);
     mkdirSync(join(root, 'src'));
@@ -78,7 +77,7 @@ describe('tgrep project search provider', () => {
 
   test('starts content search lazily and returns its results', async () => {
     const search = vi.fn(async () => empty);
-    const factory = vi.fn(() => ({ search, dispose: vi.fn() }));
+    const factory = vi.fn(() => ({ engine: null, search, dispose: vi.fn() }));
     const provider = await create(factory);
     expect(factory).not.toHaveBeenCalled();
     const options = { query: 'needle', include: '*.ts', wholeWord: true, maxResults: 2 };
@@ -93,10 +92,10 @@ describe('tgrep project search provider', () => {
       .mockRejectedValueOnce(new Error('private details'))
       .mockResolvedValue(empty);
     const dispose = vi.fn();
-    const factory = vi.fn(() => ({ search, dispose }));
+    const factory = vi.fn(() => ({ engine: null, search, dispose }));
     const provider = await create(factory);
     const failure = await provider.searchText({ query: 'needle' });
-    expect(failure._unsafeUnwrapErr().message).toBe('tgrep content search unavailable');
+    expect(failure._unsafeUnwrapErr().message).toBe('Content search unavailable');
     expect(provider.health().scanState).toBe('failed');
     expect(provider.listFiles().isOk()).toBe(true);
     expect(dispose).toHaveBeenCalledTimes(1);
@@ -113,7 +112,7 @@ describe('tgrep project search provider', () => {
         }),
     );
     const dispose = vi.fn();
-    const provider = await create(() => ({ search, dispose }));
+    const provider = await create(() => ({ engine: null, search, dispose }));
     const pending = provider.searchText({ query: 'old' });
     await provider[action]();
     resolve(empty);

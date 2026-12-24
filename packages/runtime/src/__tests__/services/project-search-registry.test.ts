@@ -7,6 +7,7 @@ import { internal, type DomainError } from '@funny/shared/errors';
 import { canCreateSymlinks, unstubAllEnvs, waitFor } from '@funny/test-kit';
 import { errAsync, ok, ResultAsync, type Result } from 'neverthrow';
 
+import { ProcessContentSearch } from '../../services/content-search.js';
 import type {
   ProjectSearchHealth,
   ProjectSearchProvider,
@@ -14,9 +15,7 @@ import type {
 import {
   ProjectSearchRegistry,
   projectSearchRegistry,
-  searchStatePaths,
 } from '../../services/project-search-registry.js';
-import { TgrepContentSearch } from '../../services/tgrep-content-search.js';
 import { threadEventBus } from '../../services/thread-event-bus.js';
 
 let root: string;
@@ -36,7 +35,7 @@ afterEach(async () => {
 function fakeProvider(cwd: string): ProjectSearchProvider {
   const health: ProjectSearchHealth = {
     available: true,
-    version: 'test',
+    engine: 'test',
     scanState: 'ready',
     indexedFiles: 0,
     watcherReady: true,
@@ -74,11 +73,11 @@ function deferredResult<T>() {
 }
 
 describe('ProjectSearchRegistry', () => {
-  test('uses tgrep lazily and disposes it after invalidated leases are released', async () => {
+  test('searches content lazily and disposes it after invalidated leases are released', async () => {
     const result = { files: [], totalMatches: 0, truncated: false, durationMs: 42 };
-    const search = vi.spyOn(TgrepContentSearch.prototype, 'search').mockResolvedValue(result);
+    const search = vi.spyOn(ProcessContentSearch.prototype, 'search').mockResolvedValue(result);
     const dispose = vi
-      .spyOn(TgrepContentSearch.prototype, 'dispose')
+      .spyOn(ProcessContentSearch.prototype, 'dispose')
       .mockImplementation(() => undefined);
     const cwd = join(root, 'project');
     mkdirSync(cwd);
@@ -196,17 +195,6 @@ describe('ProjectSearchRegistry', () => {
     expect(registry.stats().residentEntries).toBe(0);
   });
 
-  test('isolates state by canonical cwd and runner scope', () => {
-    const first = searchStatePaths('/data', 'runner-a', '/repo/one');
-    const secondCwd = searchStatePaths('/data', 'runner-a', '/repo/two');
-    const secondScope = searchStatePaths('/data', 'runner-b', '/repo/one');
-
-    expect(first.stateDir).not.toBe(secondCwd.stateDir);
-    expect(first.stateDir).not.toBe(secondScope.stateDir);
-    expect(first.stateDir).not.toContain('runner-a');
-    expect(first.stateDir).not.toContain('/repo/one');
-  });
-
   test('refreshes Git status, rescans branch changes, and skips absent entries', async () => {
     const cwd = join(root, 'project');
     const absent = join(root, 'absent');
@@ -316,7 +304,6 @@ describe('ProjectSearchRegistry', () => {
       residentEntries: 1,
       activeRequests: 1,
       initializingEntries: 0,
-      backend: 'tgrep',
       entries: [
         {
           cwdId: expect.stringMatching(/^[a-f0-9]{16}$/),

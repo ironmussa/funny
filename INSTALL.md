@@ -5,6 +5,7 @@
 - **[Bun](https://bun.sh)** >= 1.3.5
 - **[Claude Code](https://claude.ai/code)** installed and authenticated on the machine that runs the runner. funny does not ship its own copy: a runner uses the host's (see [Which Claude Code a runner uses](#which-claude-code-a-runner-uses)). If it is missing, the provider setup dialog can install one into funny's data directory.
 - **Git** installed and configured
+- **[ripgrep](https://github.com/BurntSushi/ripgrep)** (`rg`) on the machine that runs the runner, for the text search. If bgrep is installed too (`sh scripts/install-bgrep.sh ~/.local/bin`), it answers first and ripgrep takes over when it fails.
 
 ### Which Claude Code a runner uses
 

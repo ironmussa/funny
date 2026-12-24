@@ -82,6 +82,14 @@ if ! { command -v bwrap && command -v socat; } >/dev/null 2>&1 && command -v apt
     echo "bubblewrap install failed (read-only threads unavailable), see /tmp/funny-bwrap-install.log"
 fi
 
+# The text search runs bgrep, or ripgrep when bgrep is missing or fails. Never fatal.
+if ! command -v rg >/dev/null 2>&1 && command -v apt-get >/dev/null 2>&1; then
+  timeout 120 sh -c 'sudo apt-get update -qq && sudo apt-get install -y -qq ripgrep' >/tmp/funny-ripgrep-install.log 2>&1 ||
+    echo "ripgrep install failed, see /tmp/funny-ripgrep-install.log"
+fi
+timeout 90 sudo sh scripts/install-bgrep.sh /usr/local/bin >/tmp/funny-bgrep-install.log 2>&1 ||
+  echo "bgrep install failed (text search uses ripgrep), see /tmp/funny-bgrep-install.log"
+
 # Claude Code refuses to skip permission prompts as root unless told it is in a sandbox.
 SANDBOX_ENV_LINE=""
 if [ "$(id -u "$RUN_USER")" = "0" ]; then SANDBOX_ENV_LINE="Environment=IS_SANDBOX=1"; fi

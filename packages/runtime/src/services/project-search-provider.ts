@@ -44,7 +44,8 @@ export interface ProjectTextSearchResult {
 
 export interface ProjectSearchHealth {
   available: boolean;
-  version: string | null;
+  /** The program that answered the last content search. */
+  engine: string | null;
   scanState: 'initializing' | 'ready' | 'scanning' | 'failed' | 'disposed';
   indexedFiles: number;
   watcherReady: boolean;

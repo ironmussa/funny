@@ -15,6 +15,9 @@
 # edits of one file without an agent. It is optional: a failed build only
 # warns, and integrations then use git's own merge driver.
 #
+# Then installs bgrep there too (scripts/install-bgrep.sh), the preferred engine of
+# the text search. Optional as well: the image has ripgrep, which takes over.
+#
 # Last, installs the Claude Code version the repository pins
 # (scripts/install-claude-code.sh) into packages/runtime/dist/tools/claude-code:
 # a server runner has no Claude Code of a user's, and the start script points
@@ -83,6 +86,9 @@ build_weave() {
     echo "WARNING: weave-driver was built but does not run" >&2
 }
 build_weave
+
+sh scripts/install-bgrep.sh packages/runtime/dist/tools/bin ||
+  echo "WARNING: bgrep was not installed; text search uses ripgrep" >&2
 
 # In the build output, not the data volume: the version follows the deployed commit.
 sh scripts/install-claude-code.sh packages/runtime/dist/tools/claude-code

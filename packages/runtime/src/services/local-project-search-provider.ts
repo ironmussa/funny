@@ -1,7 +1,5 @@
 import { execFile } from 'node:child_process';
 import { existsSync } from 'node:fs';
-import { homedir } from 'node:os';
-import { join } from 'node:path';
 import { promisify } from 'node:util';
 
 import { badRequest, internal, type DomainError } from '@funny/shared/errors';
@@ -9,27 +7,26 @@ import { scoreFilePath } from '@funny/shared/lib/file-search';
 import { err, errAsync, ok, ResultAsync } from 'neverthrow';
 
 import { walkDirectoryTree } from '../utils/git-files.js';
+import { NoSearchEngineError, ProcessContentSearch, type ContentSearch } from './content-search.js';
 import type {
   ProjectSearchProvider,
   ProjectSearchHealth,
   ProjectFileMatch,
 } from './project-search-provider.js';
-import { TgrepContentSearch, type TgrepSearch } from './tgrep-content-search.js';
 
 const executeFile = promisify(execFile);
-export interface TgrepProviderOptions {
-  stateDir: string;
-  binary?: string;
+
+export interface LocalSearchOptions {
   refreshIntervalMs?: number | false;
-  createSearch?: () => TgrepSearch;
+  createSearch?: () => ContentSearch;
 }
 
-/** Git supplies file paths; the shared scorer ranks them. Content uses only tgrep. */
-export function createTgrepProjectSearchProvider(
+/** Git supplies file paths; the shared scorer ranks them. Content search reads the files. */
+export function createLocalProjectSearchProvider(
   cwd: string,
-  options: TgrepProviderOptions,
+  options: LocalSearchOptions = {},
 ): ResultAsync<ProjectSearchProvider, DomainError> {
-  const provider = new TgrepProjectSearchProvider(cwd, options);
+  const provider = new LocalProjectSearchProvider(cwd, options);
   return provider
     .rescan()
     .map(() => provider)
@@ -39,12 +36,12 @@ export function createTgrepProjectSearchProvider(
     });
 }
 
-class TgrepProjectSearchProvider implements ProjectSearchProvider {
+class LocalProjectSearchProvider implements ProjectSearchProvider {
   version = 0;
   private files: string[] = [];
   private disposed = false;
   private generation = 0;
-  private search?: TgrepSearch;
+  private search?: ContentSearch;
   private fileRefresh?: Promise<void>;
   private timer?: ReturnType<typeof setInterval>;
   private contentState: ProjectSearchHealth['scanState'] = 'initializing';
@@ -52,7 +49,7 @@ class TgrepProjectSearchProvider implements ProjectSearchProvider {
 
   constructor(
     readonly cwd: string,
-    private readonly options: TgrepProviderOptions,
+    private readonly options: LocalSearchOptions,
   ) {
     this.startRefreshTimer();
   }
@@ -138,15 +135,7 @@ class TgrepProjectSearchProvider implements ProjectSearchProvider {
     const current = this.generation;
     return ResultAsync.fromPromise(
       (async () => {
-        this.search ??=
-          this.options.createSearch?.() ??
-          new TgrepContentSearch(
-            this.cwd,
-            this.options.binary ||
-              process.env.FUNNY_TGREP_BINARY ||
-              join(homedir(), '.local', 'bin', 'tgrep'),
-            this.options.stateDir,
-          );
+        this.search ??= this.options.createSearch?.() ?? new ProcessContentSearch(this.cwd);
         const search = this.search;
         try {
           const result = await search.search({ ...options });
@@ -163,14 +152,17 @@ class TgrepProjectSearchProvider implements ProjectSearchProvider {
           throw error;
         }
       })(),
-      () => internal('tgrep content search unavailable'),
+      (cause) =>
+        internal(
+          cause instanceof NoSearchEngineError ? cause.message : 'Content search unavailable',
+        ),
     );
   }
 
   health(): ProjectSearchHealth {
     return {
       available: !this.disposed && !this.scanFailed && this.contentState === 'ready',
-      version: this.contentState === 'ready' ? '1.0.5' : null,
+      engine: this.search?.engine ?? null,
       scanState: this.disposed ? 'disposed' : this.scanFailed ? 'failed' : this.contentState,
       indexedFiles: this.files.length,
       watcherReady: !this.disposed && this.contentState === 'ready',

@@ -87,7 +87,7 @@ describe('text search routes', () => {
           cwdId: '0123456789abcdef',
           activeRequests: 0,
           available: true,
-          version: '0.10.6',
+          engine: 'bgrep',
           scanState: 'ready',
           indexedFiles: 42,
           watcherReady: true,

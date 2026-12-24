@@ -6,10 +6,13 @@ import { join } from 'node:path';
 // A removed worktree was scanned every 2 s for as long as its provider lived:
 // 305 `walkDirectoryTree readdir failed` warnings in 10 minutes.
 const walkDirectoryTree = vi.fn(async () => ['a.txt']);
-mock.module('../../utils/git-files.js', () => ({ walkDirectoryTree }));
+mock.module('../../utils/git-files.js', () => ({
+  walkDirectoryTree,
+  HEAVY_IGNORED_DIRS: new Set(),
+}));
 
-const { createTgrepProjectSearchProvider } =
-  await import('../../services/tgrep-project-search-provider.js');
+const { createLocalProjectSearchProvider } =
+  await import('../../services/local-project-search-provider.js');
 
 let root: string | undefined;
 afterEach(() => {
@@ -18,13 +21,12 @@ afterEach(() => {
 });
 
 test('stops refreshing the file list once the checkout is removed', async () => {
-  root = mkdtempSync(join(tmpdir(), 'funny-tgrep-missing-'));
+  root = mkdtempSync(join(tmpdir(), 'funny-search-missing-'));
   writeFileSync(join(root, 'a.txt'), '');
   const provider = (
-    await createTgrepProjectSearchProvider(root, {
-      stateDir: join(tmpdir(), 'funny-tgrep-missing-state'),
+    await createLocalProjectSearchProvider(root, {
       refreshIntervalMs: 10,
-      createSearch: () => ({ search: vi.fn(), dispose: vi.fn() }),
+      createSearch: () => ({ engine: null, search: vi.fn(), dispose: vi.fn() }),
     })
   )._unsafeUnwrap();
   try {

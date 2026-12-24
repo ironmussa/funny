@@ -4,6 +4,7 @@
     "aptPackages": [
       "...",
       "git",
+      "ripgrep",
       "passwd",
       "util-linux",
       "bubblewrap",

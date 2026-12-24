@@ -85,46 +85,31 @@ All UI work must use shadcn/ui + Tailwind (Radix primitives) — never hand-roll
 
 ## Project search
 
-Content search uses **tgrep 1.0.5**. Install the pinned executable at
-`~/.local/bin/tgrep`, or set `FUNNY_TGREP_BINARY=/absolute/path/to/tgrep`, and
-restart the runtime. The runtime checks the version and never downloads a binary.
-Other machines must install it separately.
+Content search keeps no index: each query starts a program that reads the files
+then (`packages/runtime/src/services/content-search.ts`). It prefers **bgrep** and
+gives the same query to **ripgrep** (`rg`) when bgrep is missing, crashes, hangs for
+five seconds, refuses the query or answers something that is not ripgrep's JSON. A
+bgrep failure that ripgrep made up for is logged as a warning (`content-search`).
+
+Both are looked up in `PATH`, then `~/.local/bin`, `/usr/local/bin` and
+`/opt/homebrew/bin`. One of them must be installed; the runner never downloads
+either. ripgrep comes from the system's packages, and
+`sh scripts/install-bgrep.sh ~/.local/bin` installs the pinned bgrep. Railway and
+sandbox runners get both from their build.
 
 File search uses Git's tracked and untracked, nonignored paths and Funny's shared
 smart-case fuzzy path ranking. Scratch directories use a directory walk that
 excludes heavy dependency/build directories. File lists refresh every two seconds
-and after Git operations; selection history no longer changes ranking.
+and after Git operations.
 
-The first content query starts an isolated server for the resident worktree.
-Results default to 1,000 rows and are capped at 10,000, with truncation metadata.
-Startup or request failure returns an explicit error; the next query retries with
-a new client. File search remains usable. FFF, its native dependency, comparison
-mode and rollback switches have been removed.
+Results default to 1,000 rows and are capped at 10,000 rows or 8 MiB of engine
+output, with truncation metadata. An include glob wins over `.gitignore` in ripgrep,
+so a search with one also excludes by name the paths git ignores. Hidden files are
+not searched. Rescan and disposal end a running search and reject its result.
 
-Rescan discards the content index and rejects pending results. Provider eviction,
-invalidation after lease release, and shutdown stop the owned process and remove
-its temporary state. Startup is bounded to approximately 30 seconds after version
-validation, with 10-second RPC deadlines and an 8 MiB reply limit.
-
-Known tgrep 1.0.5 limitations include omitted hidden paths, different long-line
-results, and missing accented-uppercase folding in literal searches (`éclair`
-does not match `Éclair`). The local server has no application authentication;
-it is intended for local operators, not mutually untrusted accounts on a shared host.
-
-Run the opt-in smoke test from `packages/runtime`:
-
-```bash
-FUNNY_TGREP_TEST_BINARY=/absolute/path/to/tgrep bun test --parallel \
-  ./src/__tests__/services/tgrep-content-search.test.ts \
-  ./src/__tests__/services/tgrep-rpc.test.ts \
-  ./src/__tests__/services/tgrep-project-search-provider.test.ts \
-  ./src/__tests__/services/project-search-registry.test.ts \
-  ./src/__tests__/routes/text-search.test.ts
-```
-
-Without `FUNNY_TGREP_TEST_BINARY`, the real-binary smoke test is skipped.
-It covers worktree isolation, query options, UTF-8 ranges, limits, rescan,
-and process/state cleanup.
+The tests in `content-search.test.ts` run with each engine the machine has, so
+install both before you change that file. `GET /api/search/health` names the engine
+that answered the last search of each project.
 
 ## Fork ownership proof checks
 

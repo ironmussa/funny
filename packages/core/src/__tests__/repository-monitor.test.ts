@@ -75,6 +75,29 @@ describe.skipIf(!available)('watchRepository', () => {
     }
   }, 20_000);
 
+  // git removes a ref's empty folder with it, as funny's own checkpoint pruning
+  // does. The monitor used to call that a failure and stop watching for 5 s.
+  test('a removed ref folder is not a failure, and watching goes on', async () => {
+    const refs = ['m1', 'm2', 'm3', 'm4'].map((m) => `refs/funny/checkpoints/t1/${m}/worktree`);
+    for (const ref of refs) git(MAIN, 'update-ref', ref, 'HEAD');
+    const changes: RepositoryChange[] = [];
+    const watch = watchRepository(MAIN, (change) => changes.push(change))._unsafeUnwrap();
+    try {
+      const removal = await changesDuring(changes, () => {
+        for (const ref of refs) git(MAIN, 'update-ref', '-d', ref);
+      });
+      expect(removal.flatMap((c) => c.errors)).toEqual([]);
+      expect(removal.some((c) => c.references)).toBe(true);
+
+      const commit = await changesDuring(changes, () =>
+        git(MAIN, 'commit', '--allow-empty', '-qm', 'after'),
+      );
+      expect(commit.some((c) => c.references)).toBe(true);
+    } finally {
+      watch.close();
+    }
+  }, 20_000);
+
   test('close() stops the native monitor', () => {
     const before = nativeRepositoryMonitorCount();
     const watch = watchRepository(MAIN, () => {})._unsafeUnwrap();

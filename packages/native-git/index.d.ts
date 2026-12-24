@@ -353,7 +353,10 @@ export interface RepositoryChange {
   layout: boolean;
   /** Configuration may have changed. */
   configuration: boolean;
-  /** Watcher failures in this pass; the monitor retries on its own. */
+  /**
+   * Watcher failures in this pass, each with its causes; the monitor retries
+   * on its own. A removed ref folder is recovered at once and not listed.
+   */
   errors: Array<string>;
   /** Coverage is degraded and the monitor is still recovering it. */
   recoveryPending: boolean;

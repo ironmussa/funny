@@ -614,6 +614,57 @@ describe.skipIf(!nativeAvailable)('native vs CLI parity', () => {
     expect(native.value.linesAdded).toBe(5);
   });
 
+  test('getStatusSummary: counts what is removed from the index and staged mode changes', async () => {
+    const repo = initRepo('status-staged-only');
+    mkdirSync(resolve(repo, 'dir'));
+    writeFileSync(resolve(repo, 'dir/gone.txt'), 'a\nb\nc\n');
+    writeFileSync(resolve(repo, 'untracked.txt'), 'a\nb\n');
+    writeFileSync(resolve(repo, 'old.txt'), 'a\n');
+    writeFileSync(resolve(repo, 'run.sh'), 'a\n');
+    writeFileSync(resolve(repo, 'data.bin'), Buffer.from([0, 10, 10]));
+    writeFileSync(resolve(repo, 'data.dat'), 'a\n');
+    writeFileSync(resolve(repo, '.gitattributes'), '*.dat binary\n');
+    commitAll(repo, 'init');
+
+    const git = (...args: string[]) => executeSync('git', args, { cwd: repo });
+    const scan = async () => {
+      invalidateStatusCache(repo);
+      const status = (await getStatusSummary(repo))._unsafeUnwrap();
+      return [status.dirtyFileCount, status.linesAdded, status.linesDeleted];
+    };
+    const expectBoth = async (stats: number[]) => {
+      expect(await runNative(scan)).toEqual(stats);
+      expect(await runCli(scan)).toEqual(stats);
+    };
+
+    git('rm', '-q', 'dir/gone.txt');
+    await expectBoth([1, 0, 3]);
+
+    git('rm', '-q', 'data.bin', 'data.dat');
+    await expectBoth([3, 0, 3]);
+
+    // Still on disk: the staged deletion and the untracked file are two entries.
+    git('rm', '-q', '--cached', 'untracked.txt');
+    await expectBoth([5, 2, 5]);
+
+    git('update-index', '--chmod=+x', 'run.sh');
+    // The file on disk follows, so the change is only in the index.
+    chmodSync(resolve(repo, 'run.sh'), 0o755);
+    await expectBoth([6, 2, 5]);
+    const listed = async () =>
+      (await getDiffSummary(repo))
+        ._unsafeUnwrap()
+        .files.filter((f) => f.path === 'run.sh')
+        .map((f) => `${f.staged ? 'S' : 'U'} ${f.status} +${f.additions}-${f.deletions}`);
+    expect(await runNative(listed)).toEqual(['S modified +0-0']);
+    expect(await runCli(listed)).toEqual(['S modified +0-0']);
+
+    // A rename is a deletion and an addition, as the file list shows it. The CLI
+    // counts one renamed file.
+    git('mv', 'old.txt', 'new.txt');
+    expect(await runNative(scan)).toEqual([8, 3, 6]);
+  });
+
   test('getStatusSummary: excludes binary untracked files from line counts', async () => {
     const repo = initRepo();
     writeFileSync(resolve(repo, 'text.txt'), 'a\n');

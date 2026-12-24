@@ -214,7 +214,8 @@ fn scan_worktree_uncommitted(
   let mut staged_new_rel_paths: Vec<String> = Vec::new();
   let mut staged_modified_rel_paths: Vec<String> = Vec::new();
 
-  for staged in diff_head_index(repo, head_tree.as_ref(), &index)?.entries {
+  let staged_diff = diff_head_index(repo, head_tree.as_ref(), &index)?;
+  for staged in staged_diff.entries {
     let path_str = index.entries()[staged.index].path(&index).to_str_lossy().to_string();
     if worktree_changed_paths.contains(&path_str) {
       continue;
@@ -238,6 +239,24 @@ fn scan_worktree_uncommitted(
       let (added, deleted) = count_lines_for_entry(repo, worktree_path, rel_path_str, tree);
       lines_added += added;
       lines_deleted += deleted;
+    }
+  }
+
+  // Removed from the index. The file can still be on disk, where it is an
+  // untracked entry of its own, so its content is never read from there.
+  for deleted in staged_diff.deletions {
+    dirty_file_count += 1;
+    if deleted.is_submodule {
+      continue;
+    }
+    if let (Some(ref mut stack), Some(ref mut outcome)) = (&mut attr_stack, &mut attr_outcome) {
+      let path_str = deleted.path.to_str_lossy();
+      if is_binary_by_attr(stack, outcome, &path_str, &repo.objects) {
+        continue;
+      }
+    }
+    if let Ok(blob) = repo.find_blob(deleted.id) {
+      lines_deleted += count_diff_lines(&blob.data, b"").1;
     }
   }
 

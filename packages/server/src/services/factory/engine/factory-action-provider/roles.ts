@@ -21,6 +21,7 @@ import {
   createFactoryReviewer,
   createFactorySpecStep,
   createFactoryTriage,
+  specMarkdown,
   type FactoryReviewerDeps,
 } from '../../roles/index.js';
 import type { StepCapabilities } from '../factory-step-capabilities/index.js';
@@ -140,6 +141,10 @@ export function createRunRoles(core: ActionCore, caps: RoleCapabilities, links: 
     agent: (opts) => stageAgent('review', opts),
     contract: () => contractOf({ triage: triager.current() }),
     validation: () => record.stored.specValidation,
+    spec: () => {
+      const approved = record.stored.approvedSpec;
+      return approved ? specMarkdown(approved, '# Approved spec') : null;
+    },
     worktreeBase,
     otherPullRequests: () => coordination.otherPullRequests(),
     acquireSlot: (holder, signal) => coordination.reviewSlot(holder, signal),

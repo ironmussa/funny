@@ -173,7 +173,14 @@ export async function passingReview(threadId: string): Promise<string | null> {
     return ['```json', JSON.stringify(ready), '```'].join('\n');
   }
   if (threadId.startsWith('rev-')) {
-    return ['```json', JSON.stringify({ sha: 'sha-head', verdict: 'pass' }), '```'].join('\n');
+    // The issue's own problem and the contract's one criterion (openspec factory-acceptance-evidence).
+    const criteria = ['C0', 'C1'].map((id) => ({
+      id,
+      status: 'met',
+      evidence: { kind: 'code', path: 'src/index.ts', line: 1 },
+    }));
+    const passed = { sha: 'sha-head', verdict: 'pass', criteria };
+    return ['```json', JSON.stringify(passed), '```'].join('\n');
   }
   // Imported here: this module is loaded by tests that never open a database.
   const { lastThreadMessage } =

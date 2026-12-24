@@ -15,6 +15,7 @@ import type {
   FactoryReviewVerdict,
   FactoryRoleThread,
   FactoryRunMetrics,
+  FactorySpec,
   FactoryTriage,
 } from '@funny/shared/contracts/factory';
 
@@ -50,6 +51,8 @@ export interface RunSnapshot {
   launchStartedAt: string | null;
   /** The validation checklist of the run's approved spec; empty without one. */
   specValidation: readonly string[];
+  /** The run's approved spec; null without one. */
+  approvedSpec: FactorySpec | null;
 }
 
 /** A member's merge approval of the run, read and moved on the run's row. */

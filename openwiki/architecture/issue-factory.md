@@ -265,7 +265,7 @@ for high risk offers the approval, never a retry.
    A push since, or a check blocked for another reason, still waits for a person.
    1a. **Triage** (the `triage` step, first; change `factory-agent-roles`): see `factory-triage.ts`
    above. The contract goes to the implementing agent's first prompt
-   (`{{triage.json.contract}}`), to the reviewer in place of the issue, and its risk hints to
+   (`{{triage.json.contract}}`), to the reviewer beside the issue, and its risk hints to
    the risk class. The tick that admitted the run waits for its implementing thread at most
    `ADMIT_WAIT_MS` while triage runs.
    4a. **Review** (the `review` step, after `wait_ci` in `issue-to-merge`; change
@@ -282,7 +282,22 @@ for high risk offers the approval, never a retry.
    built-in foreground sub-agents), one after the other otherwise (Codex). Each finding
    carries its `axis`; a `critical` or `high` finding blocks, but a `standards` one only
    when it cites a written `rule`: one without (a smell) never blocks (`isCodeSmell`). The PR comment shows the axes apart. The
-   review of an integration merge is one pass, and its findings are `defects`. It starts when the
+   review of an integration merge is one pass, and its findings are `defects`.
+   The reviewer always gets the issue (`issue.md`) and, when there is one, the approved spec
+   (`spec.md`) as role inputs, and answers the **acceptance criteria** (`criteria` in the result,
+   openspec `factory-acceptance-evidence`, `roles/factory-review-criteria.ts`): the contract's as
+   `C1`, `C2`, … and always `C0`, "the change solves the problem the issue reports, at its cause",
+   judged against the issue and not the contract, so a contract with the wrong cause does not
+   pass on its own terms (an approved spec's decisions win over the issue). The server gives the
+   ids and matches answers by them. `met` needs evidence (a test, a place in the code or a CI
+   check), `not_met` and `unverified` a note; a result that leaves one out or answers it twice is
+   invalid. A `not_met` becomes a `high` finding on the `spec` axis and turns a `pass` into a
+   `fail` (`withUnmetFindings`). An `unverified` one is listed in the PR comment, does not block
+   and is not sent to the implementer. An issue that could not be read leaves `C0` `unverified`,
+   whatever the reviewer said. The answers go with a verdict carried across a base merge, and the
+   review of an integration merge is not asked for them: the server copies the reviewed commit's.
+   The server does not check yet that the named evidence exists.
+   The review starts when the
    commit's checks start (`wait_ci` is told about the step; `early: false` turns that off) and
    the step takes the stored verdict, waits for the review in flight or starts one; a review of
    a replaced commit is stopped and dropped. A `fail` with a `critical` or `high` finding loops
@@ -640,7 +655,7 @@ step named like a factory input (`spec`, `branch`, …) would replace it (`shado
   **Decisions** in the pull request. The reviewer gets the validation
   items and must answer each in `checklist` (an item left out is an invalid result); each item
   not met is added as a `high` finding and turns the verdict into a `fail`
-  (`withChecklistFindings`), so it loops back to the implementer; the pull request's review
+  (`withUnmetFindings`), so it loops back to the implementer; the pull request's review
   comment lists the checklist.
 
 ## Role results

@@ -22,6 +22,14 @@ import {
 } from '../../../services/factory/scorers/index.js';
 import { createTestDb, seedProject } from '../../helpers/test-db.js';
 
+const REPO = join(import.meta.dir, '../../../../../..');
+
+/** The scorer files the guide shows. */
+function guideSamples(): string[] {
+  const md = readFileSync(join(REPO, 'docs/guides/factory-scorers.md'), 'utf8');
+  return [...md.matchAll(/```markdown\n([\s\S]*?)```/g)].map((match) => match[1]!);
+}
+
 const VALID_SCORER_MD = `---
 name: code-quality
 target: [implement]
@@ -107,13 +115,28 @@ sampling_rate: 50
     }
   });
 
-  test('the sample rubric in docs/guides/factory-scorers.md passes the parser', () => {
-    const guidePath = join(import.meta.dir, '../../../../../../docs/guides/factory-scorers.md');
-    const md = readFileSync(guidePath, 'utf8');
-    const match = /```markdown\n([\s\S]*?)```/.exec(md);
-    expect(match).not.toBeNull();
-    const parsed = parseScorerMarkdown('code-quality', match![1]!);
-    expect(parsed.ok).toBe(true);
+  test('every sample in docs/guides/factory-scorers.md passes the parser', () => {
+    const samples = guideSamples();
+    expect(samples.length).toBeGreaterThanOrEqual(3);
+    for (const sample of samples) expect(parseScorerMarkdown('sample', sample).ok).toBe(true);
+  });
+
+  test("this repository's issue-resolved scorer is valid, and is the guide's first example", () => {
+    const file = readFileSync(join(REPO, '.funny/scorers/issue-resolved/scorer.md'), 'utf8');
+    const parsed = parseScorerMarkdown('issue-resolved', file);
+    if (!parsed.ok) throw new Error(parsed.errors.join('; '));
+    expect(parsed.value).toMatchObject({ target: 'run', outcomes: ['merged'], sampling_rate: 100 });
+    const passed = parsed.value.labels.map((label) => {
+      const graded = gradeScorerAnswer(parsed.value, { label: label.value });
+      return [label.value, graded.ok && graded.passed];
+    });
+    expect(passed).toEqual([
+      ['solved', true],
+      ['partly', false],
+      ['cannot-tell', false],
+      ['not-solved', false],
+    ]);
+    expect(guideSamples()[0]?.trim()).toBe(file.trim());
   });
 });
 

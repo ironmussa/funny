@@ -91,6 +91,7 @@ function runRecordOf(ctx: FlowRunsContext, attempt: RunAttempt): RunRecord {
       admittedAt: run.admittedAt ?? run.startedAt ?? null,
       launchStartedAt: run.launchStartedAt,
       specValidation: run.spec?.approved?.spec.validation ?? [],
+      approvedSpec: run.spec?.approved?.spec ?? null,
     },
     legacyReplay: attempt.legacyReplay,
     write: attempt.record,

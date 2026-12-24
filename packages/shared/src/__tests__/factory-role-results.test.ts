@@ -4,6 +4,7 @@ import {
   blockingReviewFindings,
   contractOf,
   factoryReviewResultSchema,
+  factoryReviewVerdictSchema,
   factoryTriageResultSchema,
   reviewAllowsMerge,
 } from '../contracts/factory.js';
@@ -49,6 +50,43 @@ describe('factoryReviewResultSchema', () => {
       findings: [{ severity: 'blocker', title: 'x' }],
     });
     expect(result.success).toBe(false);
+  });
+});
+
+describe('the criteria of a review result', () => {
+  const evidence = { kind: 'test', path: 'src/a.test.ts', name: 'adds' };
+  const accepts = (criterion: Record<string, unknown>) =>
+    factoryReviewResultSchema.safeParse({
+      sha: SHA,
+      verdict: 'pass',
+      criteria: [{ id: 'C1', ...criterion }],
+    }).success;
+
+  test('met needs evidence', () => {
+    expect(accepts({ status: 'met', evidence })).toBe(true);
+    expect(accepts({ status: 'met', note: 'I read it' })).toBe(false);
+  });
+
+  test('not met and unverified need a note', () => {
+    for (const status of ['not_met', 'unverified']) {
+      expect(accepts({ status, note: 'Only production shows it' })).toBe(true);
+      expect(accepts({ status, evidence })).toBe(false);
+      expect(accepts({ status, note: '  ' })).toBe(false);
+    }
+  });
+
+  test('evidence is a test, a place in the code or a check, each with its reference', () => {
+    const met = (value: unknown) => accepts({ status: 'met', evidence: value });
+    expect(met({ kind: 'code', path: 'src/a.ts', line: 3 })).toBe(true);
+    expect(met({ kind: 'check', name: 'typecheck' })).toBe(true);
+    expect(met({ kind: 'code', path: 'src/a.ts' })).toBe(false);
+    expect(met({ kind: 'test', path: 'src/a.test.ts' })).toBe(false);
+    expect(met({ kind: 'opinion', name: 'looks right' })).toBe(false);
+  });
+
+  test('a verdict stored before criteria were answered still parses', () => {
+    const stored = { sha: SHA, verdict: 'pass', reviewedAt: '2026-11-22T00:00:00.000Z' };
+    expect(factoryReviewVerdictSchema.parse(stored).criteria).toBeUndefined();
   });
 });
 

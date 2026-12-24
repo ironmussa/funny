@@ -19,6 +19,9 @@
  *   the server asked about. No result, or one for another commit, after one
  *   request to emit it again: the review fails closed and the run waits for a
  *   person.
+ * - A review of the whole pull request always gets the issue, and answers the
+ *   contract's criteria and the issue's own problem, with evidence
+ *   (`factory-review-criteria.ts`, openspec factory-acceptance-evidence).
  * - A verdict is stored per commit and holds for that commit only. It is put
  *   on the pull request as a review comment that never approves and, when the
  *   installation allows, as the `funny/review` commit status. Publishing is
@@ -66,6 +69,19 @@ import {
 import { withReviewVerdict, type IssueRunScope, type UpdateRunInput } from '../runs/index.js';
 import { testWeakeningReport, type TestWeakeningFinding } from '../test-guard/index.js';
 import { PR_COMMENT_MARKER } from './factory-pr-comment-marker.js';
+import {
+  answersEveryCriterion,
+  contractCriterionId,
+  criteriaComment,
+  criteriaProblem,
+  criteriaSection,
+  reviewCriteria,
+  settledCriteria,
+  unmetCriteriaFindings,
+  type ReviewCriterion,
+  failsUnreadIssue,
+  UNREAD_ISSUE_PROBLEM,
+} from './factory-review-criteria.js';
 
 /** Why a run whose review produced no verdict waits for a person. */
 export const NO_VERDICT_REASON = FACTORY_RUN_REASON_TEXT['no-verdict'];
@@ -87,6 +103,9 @@ export interface ReviewedChange {
   risk: FactoryRisk;
 }
 
+/** The role input that carries the approved spec. */
+const SPEC_INPUT = 'spec.md';
+
 interface ReviewPromptInput {
   repo: string;
   issueNumber: number;
@@ -97,6 +116,8 @@ interface ReviewPromptInput {
   contract?: FactoryContract | null;
   /** The validation checklist of the run's approved spec (openspec factory-spec-stage); empty without one. */
   validation?: readonly string[];
+  /** Whether the reviewer gets the approved spec as a role input. */
+  hasSpec?: boolean;
   prUrl: string;
   branch: string;
   sha: string;
@@ -175,7 +196,7 @@ function reviewAxes(input: ReviewPromptInput): string[] {
     "- Also look for these code smells. They are judgement calls: report them without `rule`, at most `low`, and drop one the repository's standards endorse:",
     ...SMELL_BASELINE.map((smell) => `  ${smell}`),
     '',
-    `If you have a tool to start sub-agents (\`Agent\` or \`Task\`), run the three axes as three sub-agents at once, \`subagent_type: "general-purpose"\`, in the foreground, so each starts with a fresh context: give each the commit, how to read the change and the brief of its axis above, plus ${input.contract ? 'the contract' : 'where the issue is'} for Spec, and ask for its findings. Without such a tool, judge Spec first, then Defects, then Standards. Either way, keep each finding's \`axis\`, do not merge or rerank the three lists, and do not let one axis excuse another.`,
+    `If you have a tool to start sub-agents (\`Agent\` or \`Task\`), run the three axes as three sub-agents at once, \`subagent_type: "general-purpose"\`, in the foreground, so each starts with a fresh context: give each the commit, how to read the change and the brief of its axis above, plus where the issue is and the criteria to answer${input.contract ? ', with the contract,' : ''} for Spec, and ask for its findings (and the answers to the criteria from Spec). Without such a tool, judge Spec first, then Defects, then Standards. Either way, keep each finding's \`axis\`, do not merge or rerank the three lists, and do not let one axis excuse another.`,
   ];
 }
 
@@ -199,6 +220,50 @@ const RESULT_FORMAT = [
   '}',
   '```',
 ].join('\n');
+
+const CRITERIA_FORMAT =
+  '  "criteria": [\n    { "id": "C0", "status": "met", "evidence": { "kind": "code", "path": "<file>", "line": 42 } },\n    { "id": "C1", "status": "unverified", "note": "<why>" }\n  ]';
+
+const CHECKLIST_FORMAT =
+  '  "checklist": [\n    { "item": "<the validation item, as written>", "met": true | false, "note": "<what shows it>" }\n  ]';
+
+/** The result format, with the lists this review must also answer. */
+function resultFormat(lists: readonly string[]): string {
+  if (lists.length === 0) return RESULT_FORMAT;
+  return RESULT_FORMAT.replace('  ]\n}', `  ],\n${lists.join(',\n')}\n}`);
+}
+
+/**
+ * How the reviewer answers: its verdict, the lists it must fill and the result
+ * format. An integration review judges only what the merge settled, so it
+ * answers no criteria.
+ */
+function howToAnswer(input: ReviewPromptInput): string[] {
+  const validation = input.validation ?? [];
+  const checklist = validation.length > 0 ? [CHECKLIST_FORMAT] : [];
+  const end =
+    'End your final message with exactly one fenced json block in this format, and nothing after it:';
+  if (input.integration) {
+    return [
+      'Answer `fail` when you have a `critical` or `high` finding (a code smell never counts), `pass` otherwise.',
+      '',
+      ...checklistSection(validation),
+      end,
+      resultFormat(checklist),
+    ];
+  }
+  return [
+    'Answer `fail` when you have a `critical` or `high` finding (a code smell never counts) or a criterion that is `not_met`, `pass` otherwise.',
+    '',
+    ...criteriaSection(input.contract ?? null, {
+      issueRead: Boolean(input.issue),
+      hasSpec: input.hasSpec === true,
+    }),
+    ...checklistSection(validation),
+    end,
+    resultFormat([CRITERIA_FORMAT, ...checklist]),
+  ];
+}
 
 /**
  * The reviewer's instructions. Everything here comes from the server: the
@@ -242,18 +307,9 @@ function reviewPrompt(input: ReviewPromptInput): string {
     ...(others ? ['', others] : []),
     '',
     'Severity: `critical` breaks the default branch, loses data or opens a security hole; `high` is a bug or a requirement of the issue that is not met; `medium` and `low` are improvements that do not block the merge.',
-    'Answer `fail` when you have a `critical` or `high` finding (a code smell never counts), `pass` otherwise.',
-    '',
-    ...checklistSection(input.validation ?? []),
-    'End your final message with exactly one fenced json block in this format, and nothing after it:',
-    (input.validation ?? []).length > 0 ? RESULT_FORMAT_WITH_CHECKLIST : RESULT_FORMAT,
+    ...howToAnswer(input),
   ].join('\n');
 }
-
-const RESULT_FORMAT_WITH_CHECKLIST = RESULT_FORMAT.replace(
-  '  ]\n}',
-  '  ],\n  "checklist": [\n    { "item": "<the validation item, as written>", "met": true | false, "note": "<what shows it>" }\n  ]\n}',
-);
 
 /**
  * The approved spec's validation checklist, for a run with one: every item
@@ -292,28 +348,36 @@ function checklistFinding(item: string, note: string | undefined): FactoryReview
 }
 
 /**
- * A reviewer's result with each validation item it found not met added as a
- * `high` finding (openspec factory-spec-stage): the change goes back to the
- * implementer like any high finding, and a `pass` that left one unmet is a
- * `fail`.
+ * A reviewer's result with each criterion and each validation item it found
+ * not met added as a `high` finding (openspec factory-acceptance-evidence,
+ * factory-spec-stage): the change goes back to the implementer like any high
+ * finding, and a `pass` that left one unmet is a `fail`. They come first, so
+ * the list's limit never cuts what blocks.
  */
-function withChecklistFindings(result: FactoryReviewResult): FactoryReviewResult {
-  const unmet = (result.checklist ?? []).filter((answer) => !answer.met);
+function withUnmetFindings(result: FactoryReviewResult): FactoryReviewResult {
+  const unmet = [
+    ...unmetCriteriaFindings(result),
+    ...(result.checklist ?? [])
+      .filter((answer) => !answer.met)
+      .map((answer) => checklistFinding(answer.item, answer.note)),
+  ];
   if (unmet.length === 0) return result;
   return {
     ...result,
     verdict: 'fail',
-    findings: [
-      ...result.findings,
-      ...unmet.map((answer) => checklistFinding(answer.item, answer.note)),
-    ].slice(0, 50),
+    findings: [...unmet, ...result.findings].slice(0, 50),
   };
 }
 
-/** The contract as the implementing agent and the reviewer read it. */
-export function contractText(contract: FactoryContract): string {
+/**
+ * The contract as the implementing agent and the reviewer read it; `numbered`
+ * gives each criterion the id the reviewer answers it by.
+ */
+export function contractText(contract: FactoryContract, numbered = false): string {
+  const criterion = (line: string, index: number) =>
+    numbered ? `- ${contractCriterionId(index)}: ${line}` : `- ${line}`;
   const parts = [
-    ['Acceptance criteria:', ...contract.acceptanceCriteria.map((line) => `- ${line}`)].join('\n'),
+    ['Acceptance criteria:', ...contract.acceptanceCriteria.map(criterion)].join('\n'),
     contract.likelyPaths.length > 0
       ? ['Files it will probably touch:', ...contract.likelyPaths.map((path) => `- ${path}`)].join(
           '\n',
@@ -327,19 +391,26 @@ export function contractText(contract: FactoryContract): string {
 }
 
 /**
- * What the reviewer judges the change against: the run's contract when triage
- * wrote one, else the issue, read from its page (its text is never inlined).
+ * What the reviewer judges the change against: the issue, read from its role
+ * input (its text is never inlined), the approved spec, and the run's contract
+ * when triage wrote one.
  */
 function whatItMustDo(input: ReviewPromptInput): string[] {
-  if (input.contract) {
-    return [
-      'The change must meet this contract, written before the work started. Judge it against the contract:',
-      contractText(input.contract),
-    ];
-  }
   return [
     `The issue${input.issueUrl ? ` (${input.issueUrl})` : ''} says what the change must do.`,
     issueInstruction(input.issueNumber, input.issue ?? null),
+    ...(input.hasSpec
+      ? [
+          `The team approved a spec for this issue: read it with \`cat "$FUNNY_ROLE_INPUTS/${SPEC_INPUT}"\`. Its decisions are settled.`,
+        ]
+      : []),
+    ...(input.contract
+      ? [
+          '',
+          'The change must meet this contract, written from the issue before the work started:',
+          contractText(input.contract, !input.integration),
+        ]
+      : []),
   ];
 }
 
@@ -413,6 +484,7 @@ export function reviewComment(verdict: FactoryReviewVerdict): string {
   const parts = [
     `**funny review of \`${verdict.sha.slice(0, 12)}\`: ${reviewHeadline(verdict)}**`,
     verdict.summary,
+    criteriaComment(verdict.criteria),
     findings || null,
     checklist.length > 0 ? ['Spec validation checklist:', ...checklist].join('\n') : null,
     "_Automated review by the issue factory's reviewer agent, for this commit only. It does not approve the pull request._",
@@ -448,12 +520,14 @@ export interface FactoryReviewerDeps {
   agent(opts: ReviewOpts): Promise<Result<RoleAgent, string>>;
   /** The issue's page, named in the prompt. */
   issueUrl: string | null;
-  /** The issue's text, for a review without a contract (the reviewer has no network). */
+  /** The issue's text, for every review (the reviewer has no network). */
   issueText?(): Promise<FactoryIssueText | null>;
   /** The run's contract now, when triage wrote one: the reviewer judges against it. */
   contract?(): FactoryContract | null;
   /** The validation checklist of the run's approved spec; empty (or absent) without one. */
   validation?(): readonly string[];
+  /** The run's approved spec as Markdown; null (or absent) without one. */
+  spec?(): string | null;
   /** The verdicts the run already has (a resumed run). */
   reviews: readonly FactoryReviewVerdict[];
   /** Review threads of this run started before this are not adopted (the run's admission). */
@@ -508,6 +582,8 @@ type ReviewEnd =
 /** What is known of a review while it runs. */
 interface ReviewState {
   threadId: string | null;
+  /** Whether the reviewer was given the issue's text; null for an adopted thread. */
+  issueRead: boolean | null;
   /** Set when the commit stopped being the head: its result is not stored. */
   discarded: boolean;
 }
@@ -515,6 +591,39 @@ interface ReviewState {
 interface RunningReview {
   state: ReviewState;
   end: Promise<ReviewEnd>;
+}
+
+/**
+ * The reviewer's result schema for `sha`: the commit it names, every item of
+ * the spec's checklist, and every one of `criteria`. `issueRead` is asked when
+ * the result is read: the thread's request is what learns it.
+ */
+function reviewSchema(
+  sha: string,
+  validation: readonly string[],
+  criteria: readonly ReviewCriterion[],
+  issueRead: () => boolean,
+) {
+  return (
+    factoryReviewResultSchema
+      .refine((result) => result.sha.toLowerCase() === sha.toLowerCase(), {
+        path: ['sha'],
+        message: `must be ${sha}, the commit you were asked to review`,
+      })
+      // A run with an approved spec: every validation item answered, met or not.
+      .refine((result) => unansweredChecklistItems(validation, result.checklist).length === 0, {
+        path: ['checklist'],
+        message: `must answer every validation item of the spec: ${validation.join(' / ')}`,
+      })
+      .refine((result) => answersEveryCriterion(criteria, result.criteria), {
+        path: ['criteria'],
+        message: criteriaProblem(criteria),
+      })
+      .refine((result) => !failsUnreadIssue(result.criteria, issueRead()), {
+        path: ['criteria'],
+        message: UNREAD_ISSUE_PROBLEM,
+      })
+  );
 }
 
 export function createFactoryReviewer(deps: FactoryReviewerDeps) {
@@ -538,7 +647,11 @@ export function createFactoryReviewer(deps: FactoryReviewerDeps) {
   }
 
   /** The request of the reviewer's thread for `sha`; the error says why there is none. */
-  async function request(sha: string, opts: ReviewOpts): Promise<Result<RoleRequest, string>> {
+  async function request(
+    sha: string,
+    opts: ReviewOpts,
+    state: ReviewState,
+  ): Promise<Result<RoleRequest, string>> {
     const pr = deps.prUrl();
     if (!pr) return err('the run has no pull request yet');
     const agent = await deps.agent(opts);
@@ -546,11 +659,12 @@ export function createFactoryReviewer(deps: FactoryReviewerDeps) {
     const base = await deps.worktreeBase();
     if ('error' in base) return err(base.error);
     const change = await deps.classify();
-    // Only read when there is no contract to judge against.
-    const issue = deps.contract?.() ? null : ((await deps.issueText?.()) ?? null);
+    const { issue, hasSpec, roleInputs } = await material();
+    state.issueRead = issue !== null;
     const prompt = reviewPrompt({
       ...(await promptContext()),
       issue,
+      hasSpec,
       prUrl: pr,
       sha,
       change: change?.sha === sha ? change : null,
@@ -562,8 +676,17 @@ export function createFactoryReviewer(deps: FactoryReviewerDeps) {
       base,
       agent: agent.value,
       prompt,
-      roleInputs: issueInputs(scope.issueNumber, issue).roleInputs,
+      roleInputs,
     });
+  }
+
+  /** What the reviewer reads as files: the issue (always: a contract may have its cause wrong) and the spec. */
+  async function material() {
+    const issue = (await deps.issueText?.()) ?? null;
+    const spec = deps.spec?.() ?? null;
+    const roleInputs = { ...issueInputs(scope.issueNumber, issue).roleInputs };
+    if (spec !== null) roleInputs[SPEC_INPUT] = spec;
+    return { issue, hasSpec: spec !== null, roleInputs };
   }
 
   /** What every reviewer prompt of the run carries, whatever the commit. */
@@ -578,23 +701,6 @@ export function createFactoryReviewer(deps: FactoryReviewerDeps) {
       otherPullRequests: (await deps.otherPullRequests?.()) ?? [],
       diffBase: deps.diffBase?.() ?? null,
     };
-  }
-
-  /** The reviewer's result schema for `sha`: the commit it names, and every checklist item. */
-  function schemaFor(sha: string) {
-    const validation = deps.validation?.() ?? [];
-    return (
-      factoryReviewResultSchema
-        .refine((result) => result.sha.toLowerCase() === sha.toLowerCase(), {
-          path: ['sha'],
-          message: `must be ${sha}, the commit you were asked to review`,
-        })
-        // A run with an approved spec: every validation item answered, met or not.
-        .refine((result) => unansweredChecklistItems(validation, result.checklist).length === 0, {
-          path: ['checklist'],
-          message: `must answer every validation item of the spec: ${validation.join(' / ')}`,
-        })
-    );
   }
 
   /** Store the verdict on the run and put it on the pull request. */
@@ -634,11 +740,27 @@ export function createFactoryReviewer(deps: FactoryReviewerDeps) {
     opts: ReviewOpts,
     state: ReviewState,
   ): Promise<ReviewEnd> {
+    // What an integration review judges is only what the merge settled: the
+    // answers are the ones of the reviewed commit it started from.
+    const integration = reviewedIntegration(sha);
+    const criteria = integration ? [] : reviewCriteria(deps.contract?.() ?? null);
+    // Unknown for an adopted thread: its prompt told it when there was no issue.
+    const issueRead = () => state.issueRead !== false;
+    const answered = (result: FactoryReviewResult): FactoryReviewResult => ({
+      ...result,
+      criteria: integration
+        ? reviews.find((review) => review.sha === integration.from)?.criteria
+        : settledCriteria(criteria, result.criteria ?? [], issueRead()),
+    });
     const answer = await deps.roles.run(subjectOf(sha), {
-      read: { schema: schemaFor(sha), reemit: true, who: 'the reviewer' },
+      read: {
+        schema: reviewSchema(sha, deps.validation?.() ?? [], criteria, issueRead),
+        reemit: true,
+        who: 'the reviewer',
+      },
       signal: deps.signal,
       adopt: { since: deps.since, relaunchWithoutAnswer: true },
-      request: () => request(sha, opts),
+      request: () => request(sha, opts, state),
       started: async (threadId) => {
         state.threadId = threadId;
       },
@@ -651,7 +773,7 @@ export function createFactoryReviewer(deps: FactoryReviewerDeps) {
       },
       settle: (result, threadId) =>
         keep({
-          ...withChecklistFindings(result),
+          ...withUnmetFindings(answered(result)),
           threadId,
           reviewedAt: new Date().toISOString(),
         }),
@@ -695,7 +817,7 @@ export function createFactoryReviewer(deps: FactoryReviewerDeps) {
 
   /** Start (or adopt) the review of `sha`. */
   function start(sha: string, opts: ReviewOpts): RunningReview {
-    const state: ReviewState = { threadId: null, discarded: false };
+    const state: ReviewState = { threadId: null, issueRead: null, discarded: false };
     // An early review is not awaited by anyone until the `review` step: its
     // failure must be a result, never an unhandled rejection.
     const end = run(sha, opts, state).catch((cause: unknown): ReviewEnd => {

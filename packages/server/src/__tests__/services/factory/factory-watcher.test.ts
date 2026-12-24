@@ -2493,6 +2493,11 @@ describe('factory flow', () => {
         sha: 'sha-head',
         verdict: 'fail',
         findings: [{ severity: 'high', title: 'Negative numbers are dropped', path: 'src/sum.ts' }],
+        criteria: ['C0', 'C1'].map((id) => ({
+          id,
+          status: 'unverified',
+          note: 'The change is wrong elsewhere',
+        })),
       }),
       '```',
     ].join('\n');
@@ -4818,8 +4823,18 @@ describe('the spec stage, end to end', () => {
     json({ status: 'questions', questions: [{ question: 'Where does Log out live?' }] }),
     json({ status: 'draft', spec: DRAFT }),
   ];
+  const METS_ALL = ['C0', 'C1'].map((id) => ({
+    id,
+    status: 'met',
+    evidence: { kind: 'code', path: 'src/menu.ts', line: 1 },
+  }));
   const review = (sha: string, met: boolean) =>
-    json({ sha, verdict: 'pass', checklist: [{ item: CHECK, met }] });
+    json({
+      sha,
+      verdict: 'pass',
+      criteria: METS_ALL,
+      checklist: [{ item: CHECK, met }],
+    });
 
   test('triage → questions → answer → draft → approve → implementer holds the spec → unmet item loops back → merged', async () => {
     // The built-in flow has a spec step: no setting turns the Spec stage on.

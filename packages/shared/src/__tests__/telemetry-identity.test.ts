@@ -1,6 +1,16 @@
 import { describe, expect, test } from 'bun:test';
 
-import { isTelemetryExportEnabled, isTestProcess } from '../lib/telemetry-identity';
+import {
+  isTelemetryExportEnabled,
+  isTestProcess,
+  telemetryChannel,
+} from '../lib/telemetry-identity';
+
+test('only an isolated instance leaves the main channel', () => {
+  expect(telemetryChannel('funny-client', undefined)).toBe('funny-client');
+  expect(telemetryChannel('funny-client', '')).toBe('funny-client');
+  expect(telemetryChannel('funny-client', 'perf')).toBe('funny-client-perf');
+});
 
 describe('telemetry export gate', () => {
   test('exports only when OTLP_ENDPOINT is set', () => {

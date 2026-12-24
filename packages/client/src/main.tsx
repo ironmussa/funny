@@ -39,7 +39,7 @@ import { bindDataLayerToSession } from './lib/data-layer-session';
 import { takeGithubReturn } from './lib/github-return';
 import './lib/thread-context-source';
 import { otlpEnabled, otlpEndpoint } from './lib/otlp-config';
-import { clientTelemetryIdentity } from './lib/telemetry-identity';
+import { clientChannel, clientTelemetryIdentity } from './lib/telemetry-identity';
 import { onAccountSwitched, onBeforeSignOut, useAuthStore } from './stores/auth-store';
 import { useProjectStore } from './stores/project-store';
 import { useSettingsStore } from './stores/settings-store';
@@ -339,7 +339,7 @@ root.render(
         <AbbacchioProvider
           {...clientTelemetryIdentity()}
           endpoint={otlpEndpoint ?? ''}
-          serviceName="funny-client"
+          serviceName={clientChannel}
           captureConsole
           level={resolveClientLogLevel()}
           enabled={otlpEnabled}

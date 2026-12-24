@@ -192,7 +192,7 @@ async function main(): Promise<number> {
   const ports = previous?.ports ?? (await allocatePorts(taken));
   failIf(portsProblem(ports, reserved, previous ? await busyRoles(ports) : []));
 
-  const env = planInstanceEnv({ inherited: process.env, base, ports, dataDir });
+  const env = planInstanceEnv({ name, inherited: process.env, base, ports, dataDir });
   const url = clientUrl(env, ports);
   if (args.print) {
     console.log(JSON.stringify({ name, checkout, dataDir, url, ports }, null, 2));

@@ -1911,7 +1911,8 @@
   "gitStats": {
     "linesAdded": "{{count}} linhas adicionadas desde o último commit",
     "linesDeleted": "{{count}} linhas removidas desde o último commit",
-    "dirtyFiles": "{{count}} arquivos com alterações não commitadas"
+    "dirtyFiles": "{{count}} arquivos com alterações não commitadas",
+    "dirtyFilesInProjectFolder": "{{count}} arquivos com alterações não commitadas na pasta do projeto"
   },
   "saveBacklog": {
     "title": "Prompt não salvo",

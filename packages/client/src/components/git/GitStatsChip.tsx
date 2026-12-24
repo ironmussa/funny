@@ -7,6 +7,7 @@ import { GIT_STAT_CHIP_CLASS, GitStatBadge, GitStatChip } from '@/components/git
 import { PRBadge } from '@/components/PRBadge';
 import { Separator } from '@/components/ui/separator';
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip';
+import { visibleGitStats } from '@/lib/git-stats';
 import { gitSyncStateConfig } from '@/lib/thread-utils';
 import { cn } from '@/lib/utils';
 
@@ -41,8 +42,7 @@ export function GitStatsChip({
   diff?: 'line' | 'icon';
 }) {
   const { t } = useTranslation();
-  const dirty = gitStatus.dirtyFileCount > 0;
-  const unpushed = gitStatus.state !== 'clean' && gitStatus.unpushedCommitCount > 0;
+  const { dirty, unpushed } = visibleGitStats(gitStatus);
   const dirtyCfg = gitSyncStateConfig.dirty;
   const unpushedCfg = gitSyncStateConfig.unpushed;
   const stats: { key: string; node: ReactNode }[] = [];

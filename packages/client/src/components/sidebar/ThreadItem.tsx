@@ -49,6 +49,7 @@ import { cn } from '@/lib/utils';
 import { buildThreadPath } from '@/navigation/thread-paths';
 import { useThreadStore } from '@/stores/thread-store';
 
+import { resolveRowDetails, type CompactRow } from './thread-row-meta';
 import {
   CreateBranchDialog,
   RenameThreadDialog,
@@ -85,6 +86,12 @@ export interface ThreadItemProps {
    * lister names the worktree itself (the worktrees list): a plain folder then.
    */
   worktreeIcon?: boolean;
+  /**
+   * Show only what tells the thread apart from the rows beside it, on one line
+   * when nothing does; the project, branch and changes go in the title's tooltip
+   * (the sidebar's list). `without-project` when every listed row shares it.
+   */
+  compact?: CompactRow;
   onRename?: (newTitle: string) => void;
   onArchive?: () => void;
   onPin?: () => void;
@@ -114,6 +121,7 @@ const THREAD_ITEM_COMPARED_PROPS = [
   'hideActions',
   'extraMenuItems',
   'worktreeIcon',
+  'compact',
   'projectPath',
   'gitStatus',
   'href',
@@ -122,6 +130,11 @@ const THREAD_ITEM_COMPARED_PROPS = [
 function threadItemAreEqual(prev: ThreadItemProps, next: ThreadItemProps): boolean {
   if (THREAD_ITEM_COMPARED_PROPS.some((key) => prev[key] !== next[key])) return false;
   return threadsVisuallyEqual(prev.thread, next.thread);
+}
+
+/** On a compact row, which may be one line high, the glyph is centered on the title and adds no height. */
+function glyphClassName(compact: CompactRow | undefined): string {
+  return compact ? cn('mt-1.5 flex items-center', TITLE_LINE_HEIGHT) : 'py-2';
 }
 
 /** The height of the title's line (`text-sm leading-tight`), so the time lines up with the title. */
@@ -556,9 +569,19 @@ function useThreadItemState({
   gitStatus,
   href,
   onRename,
+  subtitle,
+  compact,
 }: Pick<
   ThreadItemProps,
-  'thread' | 'isSelected' | 'onSelect' | 'timeValue' | 'gitStatus' | 'href' | 'onRename'
+  | 'thread'
+  | 'isSelected'
+  | 'onSelect'
+  | 'timeValue'
+  | 'gitStatus'
+  | 'href'
+  | 'onRename'
+  | 'subtitle'
+  | 'compact'
 >) {
   const { t } = useTranslation();
   const now = useMinuteTick();
@@ -576,7 +599,11 @@ function useThreadItemState({
   return {
     displayTime,
     activity,
-    effectiveGitStatus,
+    details: resolveRowDetails(thread, {
+      compact,
+      projectName: subtitle,
+      gitStatus: effectiveGitStatus,
+    }),
     rowHandlers,
     rowClassName: isSelected
       ? 'bg-sidebar-selected text-foreground'
@@ -602,6 +629,7 @@ export const ThreadItem = memo(function ThreadItem({
   metadataBadge,
   hideActions = false,
   worktreeIcon,
+  compact,
   onRename,
   gitStatus,
   href,
@@ -611,7 +639,7 @@ export const ThreadItem = memo(function ThreadItem({
   const {
     displayTime,
     activity,
-    effectiveGitStatus,
+    details,
     rowHandlers,
     rowClassName,
     handleRename,
@@ -625,12 +653,14 @@ export const ThreadItem = memo(function ThreadItem({
     gitStatus,
     href,
     onRename,
+    subtitle,
+    compact,
   });
 
   return (
     <div className={cn('group/thread w-full flex items-stretch rounded-md min-w-0', rowClassName)}>
       {/* `status-glyph-dots`: themes that opt in (Minimal) show dots here instead of icons. */}
-      <div className="status-glyph-dots shrink-0 py-2 pl-2">
+      <div className={cn('status-glyph-dots shrink-0 pl-2', glyphClassName(compact))}>
         <ThreadStatusPin thread={thread} hoverGroup="thread" showStatusTooltip />
       </div>
 
@@ -645,15 +675,21 @@ export const ThreadItem = memo(function ThreadItem({
         className="flex min-w-0 flex-1 cursor-pointer flex-col gap-1 overflow-hidden bg-transparent py-1.5 pl-1.5 text-left"
       >
         {/* Row 1: Title */}
-        <ThreadItemTitleRow thread={thread} search={search} titleBadge={titleBadge} />
+        <ThreadItemTitleRow
+          thread={thread}
+          search={search}
+          titleBadge={titleBadge}
+          tooltip={details.tooltip}
+        />
 
         {/* Row 2: project chip, PR and git chip + Snippet */}
         <ThreadItemMetaRow
           thread={thread}
-          subtitle={subtitle}
+          subtitle={details.projectName}
           projectColor={projectColor}
           projectPath={projectPath}
-          gitStatus={effectiveGitStatus}
+          gitStatus={details.gitStatus}
+          compact={!!compact}
           metadataBadge={metadataBadge}
           contentSnippet={contentSnippet}
           showLastMessage={showLastMessage}

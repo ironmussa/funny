@@ -29,6 +29,7 @@ import { useThreadGroupsStore, type ThreadGroupId } from '@/stores/thread-groups
 import { useThreadStore } from '@/stores/thread-store';
 import { useUIStore } from '@/stores/ui-store';
 
+import { compactRowFor, type CompactRow } from './thread-row-meta';
 import { ThreadItem } from './ThreadItem';
 import { ViewAllButton } from './ViewAllButton';
 
@@ -107,6 +108,7 @@ export function ThreadList({
   }, [loadedThreads, projects, sort, variant, _t]);
 
   const gitStatusByThread = useGitStatuses(threads);
+  const compact = useMemo(() => compactRowFor(threads), [threads]);
 
   // Keep a ref to threads so handleSelect always reads the latest list.
   const threadsRef = useRef(threads);
@@ -178,6 +180,7 @@ export function ThreadList({
       thread={thread}
       isSelected={activeThreadId === thread.id}
       isRunning={isThreadRunning(thread)}
+      compact={compact}
       gitStatus={gitStatusByThread[thread.id]}
       onSelect={handleSelect}
       onRename={handleRename}
@@ -329,6 +332,7 @@ const ThreadListItem = memo(function ThreadListItem({
   thread,
   isSelected,
   isRunning,
+  compact,
   gitStatus,
   onSelect,
   onRename,
@@ -339,6 +343,7 @@ const ThreadListItem = memo(function ThreadListItem({
   thread: EnrichedThread;
   isSelected: boolean;
   isRunning: boolean;
+  compact: CompactRow;
   gitStatus?: GitStatusInfo;
   onSelect: (threadId: string, projectId: string) => void;
   onRename: (thread: EnrichedThread, newTitle: string) => void;
@@ -378,6 +383,7 @@ const ThreadListItem = memo(function ThreadListItem({
         isSelected={isSelected}
         subtitle={thread.projectName}
         projectColor={thread.projectColor}
+        compact={compact}
         timeValue={threadListTime(thread, t, now)}
         gitStatus={gitStatus}
         href={buildThreadPath(thread)}

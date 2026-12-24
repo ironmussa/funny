@@ -247,6 +247,30 @@ describe('ThreadList', () => {
     expect(localStorage.getItem('funny:thread-group-collapsed:recent-done')).toBe('false');
   });
 
+  test('rows name their project only when the list mixes projects', () => {
+    useProjectStore.setState(
+      withProjects({
+        projects: [
+          buildProject({ id: 'p1', name: 'My Project', path: '/repo' }),
+          buildProject({ id: 'p2', name: 'Other', path: '/other' }),
+        ],
+        expandedProjects: new Set<string>(),
+      }),
+    );
+    const a = makeThread('a', { branch: 'main', mode: 'local' });
+    const b = makeThread('b', { branch: 'main', mode: 'local', projectId: 'p2' });
+    const seed = (rows: Record<string, Thread[]>) =>
+      useThreadStore.setState(withThreadIndex({ ...seedThreads(rows), scratchThreadIds: [] }));
+    seed({ p1: [a] });
+    renderWithProviders(<ThreadList {...noopHandlers} />);
+    expect(screen.queryByTestId('thread-powerline-a')).not.toBeInTheDocument();
+
+    act(() => seed({ p1: [a], p2: [b] }));
+    expect(screen.getByTestId('thread-powerline-a')).toHaveTextContent('My Project');
+    expect(screen.getByTestId('thread-powerline-a')).not.toHaveTextContent('main');
+    expect(screen.getByTestId('thread-powerline-b')).toHaveTextContent('Other');
+  });
+
   test('the done list renders nothing without done threads', () => {
     useThreadStore.setState(
       withThreadIndex({

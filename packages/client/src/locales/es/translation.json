@@ -1947,7 +1947,8 @@
   "gitStats": {
     "linesAdded": "{{count}} líneas agregadas desde el último commit",
     "linesDeleted": "{{count}} líneas eliminadas desde el último commit",
-    "dirtyFiles": "{{count}} archivos con cambios sin commitear"
+    "dirtyFiles": "{{count}} archivos con cambios sin commitear",
+    "dirtyFilesInProjectFolder": "{{count}} archivos con cambios sin commitear en la carpeta del proyecto"
   },
   "saveBacklog": {
     "title": "Prompt sin guardar",

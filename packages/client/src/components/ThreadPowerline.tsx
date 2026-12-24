@@ -1,5 +1,5 @@
 import type { Thread, GitStatusInfo } from '@funny/shared';
-import { Cloud, Folder, FolderGit2, GitBranch } from 'lucide-react';
+import { Cloud, Folder, FolderGit2, GitBranch, type LucideIcon } from 'lucide-react';
 import { useMemo, type ReactElement, type ReactNode } from 'react';
 import { useTranslation } from 'react-i18next';
 
@@ -11,7 +11,7 @@ import {
   type PowerlineSegmentData,
 } from '@/components/ui/powerline-bar';
 import { colorFromName, darkenHex } from '@/components/ui/project-chip';
-import { isDoneThread, runsInSandbox } from '@/lib/thread-variant';
+import { hasOwnCheckout, isDoneThread, runsInSandbox } from '@/lib/thread-variant';
 import { cn, resolveThreadBranch } from '@/lib/utils';
 
 export interface ThreadPowerlineProps {
@@ -61,6 +61,11 @@ export interface ThreadPowerlineProps {
    * beside the row (the worktrees list): the project folder alone then.
    */
   worktreeIcon?: boolean;
+  /**
+   * Leave out the branch of a thread that works in the project's own checkout
+   * (default false): in the sidebar it is the same on every local thread.
+   */
+  ownBranchOnly?: boolean;
   'data-testid'?: string;
 }
 
@@ -90,17 +95,15 @@ export function ThreadPowerline({
   query,
   compact = false,
   worktreeIcon,
+  ownBranchOnly,
   ...props
 }: ThreadPowerlineProps) {
   const { t } = useTranslation();
-  const { isWorktree, branchName, worktreeBranchLabel, worktreePathShort } =
-    resolveBranchLabels(thread);
+  const { isWorktree, branchName, showBaseBranch, worktreeBranchLabel, worktreePathShort } =
+    resolveBranchLabels(thread, ownBranchOnly);
 
   const rawColor = segmentColor(projectColor, projectName);
 
-  // A worktree thread shows its own branch; the base branch goes in that
-  // segment's tooltip. Only a worktree with no branch yet shows the base.
-  const showBaseBranch = !isWorktree || !worktreeBranchLabel;
   const inSandbox = runsInSandbox(thread);
 
   const segments = useMemo<PowerlineSegmentData[]>(
@@ -296,7 +299,13 @@ function fullSegments(p: {
   }
   if (p.branchName && p.showBaseBranch) {
     segs.push(
-      branchSegment(p.branchName, p.isWorktree, p.projectName ? branchColor : baseColor, p.t),
+      branchSegment({
+        branchName: p.branchName,
+        isWorktree: p.isWorktree,
+        icon: branchIcon(p, GitBranch),
+        color: p.projectName ? branchColor : baseColor,
+        t: p.t,
+      }),
     );
   }
   if (p.isWorktree && p.worktreeBranchLabel && p.worktreeIcon !== false) {
@@ -305,6 +314,7 @@ function fullSegments(p: {
         branch: p.worktreeBranchLabel,
         branchName: p.branchName,
         path: p.worktreePathShort,
+        icon: branchIcon(p, FolderGit2),
         color: p.projectName ? worktreeColor : branchColor,
         t: p.t,
       }),
@@ -313,19 +323,25 @@ function fullSegments(p: {
   return segs;
 }
 
-function branchSegment(
-  branchName: string,
-  isWorktree: boolean,
-  color: string,
-  t: Translate,
-): PowerlineSegmentData {
-  const key = isWorktree ? 'powerline.tooltipBaseBranch' : 'powerline.tooltipLocalBranch';
+/** With no project segment to carry the cloud, a sandbox thread's branch does. */
+function branchIcon(p: { projectName?: string; inSandbox: boolean }, icon: LucideIcon) {
+  return p.inSandbox && !p.projectName ? Cloud : icon;
+}
+
+function branchSegment(p: {
+  branchName: string;
+  isWorktree: boolean;
+  icon: LucideIcon;
+  color: string;
+  t: Translate;
+}): PowerlineSegmentData {
+  const key = p.isWorktree ? 'powerline.tooltipBaseBranch' : 'powerline.tooltipLocalBranch';
   return {
     key: 'branch',
-    icon: GitBranch,
-    label: branchName,
-    color,
-    tooltip: t(key, { branch: branchName }),
+    icon: p.icon,
+    label: p.branchName,
+    color: p.color,
+    tooltip: p.t(key, { branch: p.branchName }),
   };
 }
 
@@ -333,12 +349,13 @@ function worktreeSegment(p: {
   branch: string;
   branchName?: string;
   path: string;
+  icon: LucideIcon;
   color: string;
   t: Translate;
 }): PowerlineSegmentData {
   return {
     key: 'worktree-branch',
-    icon: FolderGit2,
+    icon: p.icon,
     label: p.branch,
     color: p.color,
     tooltip: worktreeSegmentTooltip({
@@ -372,6 +389,7 @@ function projectSegment(p: {
     iconColor: p.iconColor,
     tooltip: p.inSandbox ? p.t('powerline.tooltipSandbox', { project: p.projectName }) : localLabel,
     renderTrigger: p.renderProjectMenu,
+    keepLabel: true,
   };
 }
 
@@ -439,20 +457,27 @@ function prBadgeStatus(
   return show && gitStatus?.prNumber ? gitStatus : undefined;
 }
 
+/** The last part of a path; empty for no path. */
+function directoryName(path: string): string {
+  return path.split('/').filter(Boolean).pop() ?? path;
+}
+
 /** Branch, worktree-branch and worktree-directory labels shown in the powerline. */
-function resolveBranchLabels(thread: Thread) {
+function resolveBranchLabels(thread: Thread, ownBranchOnly = false) {
   const isWorktree = thread.mode === 'worktree';
   const effectiveBranch = resolveThreadBranch(thread);
   const branchName =
     isWorktree && thread.baseBranch ? thread.baseBranch : effectiveBranch || thread.baseBranch;
-  const worktreePath = thread.worktreePath ?? '';
+  const worktreeBranchLabel = isWorktree ? (effectiveBranch ?? '') : '';
+  const hidesBranch = ownBranchOnly && !hasOwnCheckout(thread);
   return {
     isWorktree,
     branchName,
-    worktreeBranchLabel: isWorktree ? (effectiveBranch ?? '') : '',
-    worktreePathShort: worktreePath
-      ? worktreePath.split('/').filter(Boolean).pop() || worktreePath
-      : '',
+    // A worktree thread shows its own branch; the base branch goes in that
+    // segment's tooltip. Only a worktree with no branch yet shows the base.
+    showBaseBranch: !hidesBranch && !worktreeBranchLabel,
+    worktreeBranchLabel,
+    worktreePathShort: directoryName(thread.worktreePath ?? ''),
   };
 }
 

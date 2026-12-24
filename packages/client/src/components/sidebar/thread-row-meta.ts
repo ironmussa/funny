@@ -1,0 +1,80 @@
+import type { GitStatusInfo, Thread } from '@funny/shared';
+
+import { visibleGitStats } from '@/lib/git-stats';
+import {
+  canShowPowerline,
+  hasOwnCheckout,
+  isDoneThread,
+  isScratch,
+  isWorktreeMissing,
+} from '@/lib/thread-variant';
+
+/**
+ * What a compact row (the sidebar's thread list) shows of a thread: only what
+ * tells it apart from the rows beside it. Everything else is in the title's
+ * tooltip (`ThreadRowTooltip`).
+ */
+
+/** Whether a compact row names its thread's project. */
+export type CompactRow = 'with-project' | 'without-project';
+
+/**
+ * The compact rows of a list: they name their project only when the listed
+ * threads belong to more than one (scratch threads have their own badge).
+ */
+export function compactRowFor(threads: readonly Thread[]): CompactRow {
+  const projectIds = new Set<string>();
+  for (const thread of threads) {
+    if (!isScratch(thread)) projectIds.add(thread.projectId);
+  }
+  return projectIds.size > 1 ? 'with-project' : 'without-project';
+}
+
+/**
+ * The git status that is the thread's own. The uncommitted files and unpushed
+ * commits of a local thread are the project checkout's: the same numbers on
+ * every local thread of the project, so they are left out. Its PR stays.
+ */
+function ownGitStatus(
+  thread: Thread,
+  gitStatus: GitStatusInfo | undefined,
+): GitStatusInfo | undefined {
+  if (!gitStatus || hasOwnCheckout(thread)) return gitStatus;
+  return { ...gitStatus, dirtyFileCount: 0, unpushedCommitCount: 0 };
+}
+
+interface RowDetails {
+  projectName?: string;
+  gitStatus?: GitStatusInfo;
+}
+
+/**
+ * The project and git status a row's chips show, and the ones its title's
+ * tooltip does. Only a compact row has the tooltip and leaves something out.
+ */
+export function resolveRowDetails(
+  thread: Thread,
+  { compact, ...all }: RowDetails & { compact?: CompactRow },
+): RowDetails & { tooltip?: RowDetails } {
+  if (!compact) return all;
+  return {
+    projectName: compact === 'with-project' ? all.projectName : undefined,
+    gitStatus: ownGitStatus(thread, all.gitStatus),
+    tooltip: all,
+  };
+}
+
+/** Whether a compact row has a chip for the project or the thread's own branch. */
+export function hasCompactPowerline(thread: Thread, projectName: string | undefined): boolean {
+  if (!canShowPowerline(thread)) return false;
+  if (projectName) return true;
+  return hasOwnCheckout(thread) && !!(thread.branch || thread.worktreePath || thread.baseBranch);
+}
+
+/** Whether the row's git slot shows a chip or the missing-worktree icon. */
+export function showsGitState(thread: Thread, gitStatus: GitStatusInfo | undefined): boolean {
+  if (!gitStatus) return false;
+  if (isWorktreeMissing(thread, gitStatus)) return !isDoneThread(thread);
+  const stats = visibleGitStats(gitStatus);
+  return stats.pr || stats.dirty || stats.unpushed;
+}

@@ -10,7 +10,7 @@ import {
   ThreadWatcherIndicator,
   useThreadHasBackgroundActivity,
 } from '@/components/thread/ThreadWatcherIndicator';
-import { ThreadPowerline } from '@/components/ThreadPowerline';
+import { ThreadPowerline, type ThreadPowerlineProps } from '@/components/ThreadPowerline';
 import { HighlightText } from '@/components/ui/highlight-text';
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip';
 import { openTool } from '@/components/workbench/workbench-controller';
@@ -28,6 +28,9 @@ import { useThreadHasLiveBrowser } from '@/stores/browser-live-threads-store';
 import { useBrowserPanelStore } from '@/stores/browser-panel-store';
 import { useThreadUsesDesktop } from '@/stores/desktop-panel-store';
 import { useThreadUsesDevice } from '@/stores/device-usage-store';
+
+import { hasCompactPowerline, showsGitState } from './thread-row-meta';
+import { ThreadRowTooltip, type ThreadRowTooltipProps } from './ThreadRowTooltip';
 
 // ── Row 1: title + badges ────────────────────────────────────────────
 
@@ -111,21 +114,33 @@ export function ThreadItemTitleRow({
   thread,
   search,
   titleBadge,
+  tooltip,
 }: {
   thread: Thread;
   search?: string;
   titleBadge?: ReactNode;
+  /** A compact row's details, shown in a tooltip on the title. */
+  tooltip?: Pick<ThreadRowTooltipProps, 'projectName' | 'gitStatus'>;
 }) {
+  const title = (
+    <ThreadTitle
+      title={thread.title}
+      projectId={thread.projectId || undefined}
+      search={search}
+      density="compact"
+      className="text-thread-title text-sm leading-tight"
+      badgeTestId={`thread-item-attachments-${thread.id}`}
+    />
+  );
   return (
     <div className="flex min-w-0 items-center gap-1.5">
-      <ThreadTitle
-        title={thread.title}
-        projectId={thread.projectId || undefined}
-        search={search}
-        density="compact"
-        className="text-thread-title text-sm leading-tight"
-        badgeTestId={`thread-item-attachments-${thread.id}`}
-      />
+      {tooltip ? (
+        <ThreadRowTooltip thread={thread} {...tooltip}>
+          {title}
+        </ThreadRowTooltip>
+      ) : (
+        title
+      )}
       {titleBadge}
       {/* External creator icon */}
       <CreatedByIcon createdBy={thread.createdBy} />
@@ -340,6 +355,8 @@ interface ThreadItemMetaRowProps {
   search?: string;
   /** The project chip's icon marks a worktree thread (default); off where the worktree is named apart. */
   worktreeIcon?: boolean;
+  /** Only what tells the thread apart from the rows beside it (`thread-row-meta.ts`). */
+  compact?: boolean;
 }
 
 /**
@@ -347,9 +364,19 @@ interface ThreadItemMetaRowProps {
  * powerline even if older DB rows still carry a stale `branch` value.
  * Instead they get a scratch-pad icon as the row's identifier.
  */
-function hasPowerlineInfo(thread: Thread, subtitle?: string): boolean {
+function hasPowerlineInfo(thread: Thread, subtitle?: string, compact?: boolean): boolean {
+  if (compact) return hasCompactPowerline(thread, subtitle);
   if (!canShowPowerline(thread)) return false;
   return !!subtitle || !!thread.baseBranch || !!thread.branch;
+}
+
+/** A compact row's chips are plain text, with the project's color on its icon only. */
+function powerlineStyle(
+  compact: boolean | undefined,
+): Pick<ThreadPowerlineProps, 'variant' | 'showTooltips' | 'ownBranchOnly'> {
+  return compact
+    ? { variant: 'plain', showTooltips: true, ownBranchOnly: true }
+    : { showTooltips: false };
 }
 
 /** Whether the row shows anything besides the snippet. */
@@ -357,9 +384,10 @@ function hasMetaContent(
   showPowerline: boolean,
   scratch: boolean,
   liveSurface: boolean,
-  { metadataBadge, gitStatus }: ThreadItemMetaRowProps,
+  { thread, metadataBadge, gitStatus, compact }: ThreadItemMetaRowProps,
 ): boolean {
-  return showPowerline || scratch || liveSurface || !!metadataBadge || !!gitStatus;
+  if (showPowerline || scratch || liveSurface || metadataBadge) return true;
+  return compact ? showsGitState(thread, gitStatus) : !!gitStatus;
 }
 
 function resolveMetaRow(
@@ -372,7 +400,7 @@ function resolveMetaRow(
   const snippetText = highlight ? contentSnippet : thread.lastAssistantMessage;
   const snippetKind = resolveSnippetKind(thread, highlight, showLastMessage);
   const scratch = isScratch(thread);
-  const showPowerline = hasPowerlineInfo(thread, subtitle);
+  const showPowerline = hasPowerlineInfo(thread, subtitle, props.compact);
   return {
     snippetText,
     snippetKind,
@@ -439,7 +467,7 @@ export function ThreadItemMetaRow(props: ThreadItemMetaRowProps) {
               gitStatus={gitStatus}
               showDiffStats={false}
               showPRBadge={false}
-              showTooltips={false}
+              {...powerlineStyle(props.compact)}
               worktreeIcon={props.worktreeIcon}
               query={search}
               data-testid={`thread-powerline-${thread.id}`}

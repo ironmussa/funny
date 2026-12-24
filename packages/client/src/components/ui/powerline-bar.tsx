@@ -80,6 +80,11 @@ export interface PowerlineSegmentData {
   textColor?: string;
   /** Custom tooltip text — defaults to the label if omitted */
   tooltip?: string;
+  /**
+   * In the `plain` variant, keep the label (up to 6rem) and let the
+   * segments after it shrink: a long branch beside it would cut it to one letter.
+   */
+  keepLabel?: boolean;
   /** Render the label bold to mark it as the active/current segment. */
   emphasis?: boolean;
   /**
@@ -203,6 +208,14 @@ function isCopyable(segment: PowerlineSegmentData): boolean {
   return !!segment.copyValue && !segment.href && !segment.renderTrigger;
 }
 
+function plainSegmentClass(segment: PowerlineSegmentData, isLast: boolean): string {
+  return cn(
+    'group/seg inline-flex min-w-0 items-center gap-1 text-muted-foreground',
+    segment.keepLabel && !isLast && 'max-w-24 shrink-0',
+    isCopyable(segment) && 'cursor-pointer hover:text-foreground',
+  );
+}
+
 function segmentTestId(segment: PowerlineSegmentData): string {
   return segment.testId ?? `powerline-segment-${segment.key}`;
 }
@@ -309,10 +322,7 @@ export function PowerlineBar({
               <React.Fragment key={segment.key}>
                 <SegmentWrapper segment={segment} tooltip={tooltips}>
                   <div
-                    className={cn(
-                      'group/seg inline-flex items-center gap-1 min-w-0 text-muted-foreground',
-                      copyable && 'cursor-pointer hover:text-foreground',
-                    )}
+                    className={plainSegmentClass(segment, isLast)}
                     style={
                       segment.iconColor ? { '--segment-icon-color': segment.iconColor } : undefined
                     }

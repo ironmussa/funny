@@ -27,6 +27,7 @@ const cases = {
   getUnpulledHashes: async (m) => JSON.stringify(await m.getUnpulledHashes(cwd)),
   'getCommitFiles HEAD': async (m) => JSON.stringify(await m.getCommitFiles(cwd, head)),
   'getCommitFiles HEAD~40': async (m) => JSON.stringify(await m.getCommitFiles(cwd, old)),
+  getUncommittedStats: async (m) => JSON.stringify(await m.getUncommittedStats(cwd)),
 } satisfies Record<string, Read>;
 
 const RUNS = 31;

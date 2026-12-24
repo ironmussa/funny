@@ -1,6 +1,6 @@
 # native-git-blood (experiment)
 
-Nine of the reads of [`@funny/native-git`](../native-git) (Rust + gitoxide) written in
+Ten of the reads of [`@funny/native-git`](../native-git) (Rust + gitoxide) written in
 [Blood](https://github.com/anomalyco/blood), on Blood's own `git` package. **Nothing in funny loads
 it**: `packages/core/src/git/native.ts` still uses the Rust module.
 
@@ -10,7 +10,7 @@ bun test .              # against the git CLI; skipped while not built
 bun bench.ts <repo>     # against the Rust module, which must be built too
 ```
 
-`src/ops.blood` has the git reads, `src/abi.blood` the one C entry point (JSON in, JSON out),
+`src/ops.blood` and `src/status.blood` have the git reads, `src/abi.blood` the one C entry point (JSON in, JSON out),
 `napi.c` runs it on libuv's workers and `index.js` gives the functions their usual signatures.
 
 ## Result (2026-12-24, Linux x86-64, funny's repository: 3,850 commits, 6,941 files)
@@ -41,6 +41,31 @@ Where Blood's extra time goes, measured in native programs without Bun:
 
 The comparison found two defects in the Rust module, both fixed there since: `getLog` walked
 breadth-first, not by date like `git log`, and `getCommitFiles` read both trees in full (11 ms).
+
+## `getUncommittedStats`
+
+`git status` with line counts, on the same repository. Median and CPU milliseconds per call;
+"changed" has 120 changed files (60 modified, 20 staged, 40 new).
+
+| Checkout | Rust  | Blood | Rust, CPU | Blood, CPU | `git status` + `git diff --numstat` |
+| -------- | ----- | ----- | --------- | ---------- | ----------------------------------- |
+| clean    | 14-15 | 24-26 | 31        | 24-26      |                                     |
+| changed  | 19-20 | 34    | 36        | 35         | 33-44                               |
+
+gitoxide compares files on several threads (4 cores here) and Blood's `git.status` on one, so Rust
+answers sooner for about the same CPU. Limited to one core, clean: Rust 29, Blood 24; changed: Rust 27,
+Blood 31.
+
+Compared in 33 situations (staged, deleted, renamed, conflicts, links, submodules, attributes, no
+commits yet, ...), 27 give the same answer. Rust is wrong in four: it does not count a file removed
+from the index (`git rm`, `git rm --cached`, the old name of a `git mv`) or a staged mode change.
+Blood is wrong in two, because its `git` package does not read the setting:
+
+- `core.autocrlf` and other content filters: a file they rewrite can count as changed.
+- `core.excludesFile`: files only the user's global ignore file covers count as untracked.
+
+`git.status` looks only at whether a submodule's folder exists and knows no `.gitattributes`, so
+`src/status.blood` adds both (`binary` and `-diff` only, from the checkout's own files).
 
 ## What stops a full migration
 

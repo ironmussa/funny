@@ -14,4 +14,5 @@ module.exports = {
   isAncestor: (cwd, ancestor, descendant) => ask('isAncestor', cwd, ancestor, descendant),
   getUnpulledHashes: (cwd) => ask('getUnpulledHashes', cwd),
   getCommitFiles: (cwd, hash) => ask('getCommitFiles', cwd, hash),
+  getUncommittedStats: (cwd) => ask('getUncommittedStats', cwd),
 };

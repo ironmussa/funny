@@ -25,6 +25,7 @@ fn run(req: Request) -> str needs { std.sys.Fs } fails { git.Error, std.sys.IoEr
         "isAncestor" => std.json.encode(is_ancestor(mut o, arg, arg_at(req, 1))?),
         "getUnpulledHashes" => std.json.encode(unpulled(mut o)?),
         "getCommitFiles" => std.json.encode(commit_files(mut o, arg)?),
+        "getUncommittedStats" => std.json.encode(uncommitted_stats(mut o)?),
         _ => fail std.Malformed { at: 0 },
     }
 }

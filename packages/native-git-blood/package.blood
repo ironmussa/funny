@@ -7,12 +7,11 @@ Package {
     caps: [.Env, .Fs]
     deps: [
         Dep { name: "git", source: .Blood, caps: [.Env, .Fs], allow_ffi: true }
-    ]
-    grants: [
-        Grant { via: ["git", "walk"], caps: [.Env, .Fs], allow_ffi: true }
+        Dep { name: "walk", source: .Blood, caps: [.Env, .Fs], allow_ffi: true }
         // The C ABI diff exports for other hosts. Nothing here calls it.
-        Grant {
-            via: ["git", "diff"]
+        Dep {
+            name: "diff"
+            source: .Blood
             allow_ffi: true
             allow_callbacks: [
                 "blood_diff_abi_version", "blood_diff_lines", "blood_diff_patch", "blood_diff_unified",

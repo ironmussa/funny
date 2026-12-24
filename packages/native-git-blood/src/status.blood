@@ -1,0 +1,146 @@
+/// What a checkout has not committed: changed files and their line counts against HEAD.
+namespace funny_git
+
+@derive(std.Json)
+@std.Json(rename_all: "camelCase")
+pub struct UncommittedStats { files_changed: u64, lines_added: u64, lines_deleted: u64 }
+
+/// New files beyond this many, or larger than this, add no lines. Same limits as the Rust module.
+const MAX_NEW_FILES_COUNTED: u64 = 200
+const MAX_NEW_FILE_BYTES: u64 = 524288
+const MAX_FILE_BYTES: u64 = 1073741824
+const MAX_ATTRIBUTES_BYTES: u64 = 4194304
+const MAX_SUBMODULE_DEPTH: u64 = 8
+
+/// Changed files compared with HEAD, and `.gitattributes` rules read as they are needed.
+struct Counter {
+    root: str
+    head_tree: Option<git.Oid>
+    /// Paths git does not compare as text (`binary` or `-diff`), as ignore rules.
+    not_text: walk.Ignore
+    rule_dirs: std.Map<str, bool>
+}
+
+/// The lines of one `.gitattributes` that say whether a path is text, as ignore rules.
+fn text_rules(attributes: str) -> str {
+    let rules = ""
+    for raw in attributes.lines() {
+        let line = raw.trim()
+        if line.is_empty() || line.starts_with("#") || line.starts_with("[attr]") { continue }
+        let pattern = ""
+        let verdict: Option<bool> = .None
+        for word in line.replace("\t", " ").split(" ") {
+            if word.is_empty() { continue }
+            if pattern.is_empty() { pattern = word.clone(); continue }
+            if word == "binary" || word == "-diff" {
+                verdict = .Some(true)
+            } else if word == "diff" || word == "!diff" || word == "-binary" || word.starts_with("diff=") {
+                verdict = .Some(false)
+            }
+        }
+        // An ignore rule covers a folder's contents and an attribute rule does not.
+        if pattern.ends_with("/") || pattern.starts_with("!") { continue }
+        if verdict is .Some(not_text) { rules = "${rules}${if not_text { "" } else { "!" }}${pattern}\n" }
+    }
+    rules
+}
+
+fn read_file(path: str, limit: u64) -> Option<std.bytes.Bytes> needs { std.sys.Fs } {
+    try { .Some(std.sys.Fs.read_regular_bounded(path, limit)?) } catch { std.sys.IoError { .. } => .None }
+}
+
+/// Reads the rules of `dir` ("" for the root) once.
+fn load_rules(mut c: Counter, dir: str) needs { std.sys.Fs } {
+    if c.rule_dirs.get_cloned(dir) is .Some(_) { return }
+    c.rule_dirs.insert(dir.clone(), true)
+    let path = if dir.is_empty() { "${c.root}/.gitattributes" } else { "${c.root}/${dir}/.gitattributes" }
+    let .Some(raw) = read_file(path, MAX_ATTRIBUTES_BYTES) else { return }
+    let rules = text_rules(std.text.from_utf8_lossy(raw.view_of()))
+    c.not_text.add_bytes_tiered(dir, walk.BaseKind.UnderRoot, std.bytes.of_str(rules), walk.Tier.Gitignore)
+}
+
+fn is_text(mut c: Counter, path: str) -> bool needs { std.sys.Fs } {
+    load_rules(mut c, "")
+    for i in 0..path.len() {
+        if path.byte(i) == '/' { load_rules(mut c, path[0..i].clone()) }
+    }
+    !c.not_text.ignored_bytes(std.bytes.of_str(path), walk.EntryKind.File)
+}
+
+fn head_blob(c: Counter, mut store: git.object.Store, path: str) -> Option<Vec<u8>> needs { std.sys.Fs } fails { git.Error, std.sys.IoError } {
+    let .Some(tree) = c.head_tree else { return .None }
+    let entry = try { store.read_tree_path(tree, path)? } catch { git.Error.PathNotFound => return .None, _ => ? }
+    if entry.is_dir() || entry.is_gitlink() { return .None }
+    .Some(store.read_blob(entry.oid)?)
+}
+
+/// What git would store for the file on disk: a link's target, a file's bytes, nothing when gone.
+fn disk_blob(c: Counter, path: str) -> std.bytes.Bytes needs { std.sys.Fs } {
+    let full = "${c.root}/${path}"
+    let is_link = try { std.sys.Fs.lstat(full)?.kind is std.sys.FileKind.Symlink } catch { std.sys.IoError { .. } => false }
+    if is_link {
+        let target = std.bytes.Bytes.new()
+        target.push_str(try { std.sys.Fs.read_link(full)? } catch { std.sys.IoError { .. } => "" })
+        return target
+    }
+    read_file(full, MAX_FILE_BYTES) ?? std.bytes.Bytes.new()
+}
+
+/// Whether a checked-out submodule is on another commit than the index's or has changes of its own.
+fn submodule_changed(path: str, recorded: Option<git.Oid>, depth: u64) -> bool needs { std.sys.Fs } fails { git.Error, std.sys.IoError } {
+    if !std.sys.Fs.exists("${path}/.git")? { return false }
+    let repo = git.open(path)?
+    if git.refs.resolve_head(repo)? != recorded { return true }
+    if !git.status.status(repo, git.status.Options.default())?.is_empty() { return true }
+    depth < MAX_SUBMODULE_DEPTH && changed_submodules(repo, depth + 1)? > 0
+}
+
+/// `git.status` only looks at whether a submodule's folder exists.
+fn changed_submodules(repo: git.Repo, depth: u64) -> u64 needs { std.sys.Fs } fails { git.Error, std.sys.IoError } {
+    // `git.status` read this same index just before: one that is unreadable now has no submodule to add.
+    let ix = try { git.index.read_with(repo.git_dir, git.index.Options.with_oids())? } catch {
+        std.sys.IoError { path, kind } => fail std.sys.IoError { path, kind },
+        _ => return 0,
+    }
+    if !ix.has_gitlinks() { return 0 }
+    let changed: u64 = 0
+    for i in 0..ix.len() {
+        let .Some(e) = ix.entry(i) else { continue }
+        if e.mode != GITLINK || e.skip_worktree() { continue }
+        let path = "${repo.root}/${std.text.from_utf8_lossy(e.path(ix))}"
+        if submodule_changed(path, ix.entry_oid(i), depth)? { changed += 1 }
+    }
+    changed
+}
+
+pub fn uncommitted_stats(mut o: Opened) -> UncommittedStats needs { std.sys.Fs } fails { git.Error, std.sys.IoError } {
+    let head_tree: Option<git.Oid> = match git.refs.resolve_head_fmt(o.repo, o.store.format)? {
+        .Some(id) => .Some(o.store.peel_to_tree(id)?),
+        .None => .None,
+    }
+    let c = Counter { root: o.repo.root.clone(), head_tree, not_text: walk.Ignore.empty(), rule_dirs: std.Map.new() }
+    let out = UncommittedStats { files_changed: 0, lines_added: 0, lines_deleted: 0 }
+    let new_files: u64 = 0
+    for e in git.status.status(o.repo, git.status.Options.default())? {
+        out.files_changed += 1
+        let untracked = e.worktree is git.status.WorktreeState.Untracked
+        // A nested repository is one entry, "folder/".
+        if (untracked && e.path.ends_with("/")) || !is_text(mut c, e.path) { continue }
+        let old: Option<Vec<u8>> = if untracked { .None } else { head_blob(c, mut o.store, e.path)? }
+        if old is .None {
+            new_files += 1
+            if new_files > MAX_NEW_FILES_COUNTED { continue }
+            let .Some(new) = read_file("${c.root}/${e.path}", MAX_NEW_FILE_BYTES) else { continue }
+            if !diff.is_binary(new.view_of()) { out.lines_added += diff.line_count(new.view_of()) }
+            continue
+        }
+        // Removed from the index: a file still on disk is an entry of its own, untracked.
+        let removed = e.index is git.status.IndexState.Deleted
+        let new = if removed { std.bytes.Bytes.new() } else { disk_blob(c, e.path) }
+        let stats = git.diff.diff_blobs(old ?? [], new.view_of(), 0).stats
+        out.lines_added += stats.added
+        out.lines_deleted += stats.deleted
+    }
+    out.files_changed += changed_submodules(o.repo, 0)?
+    out
+}

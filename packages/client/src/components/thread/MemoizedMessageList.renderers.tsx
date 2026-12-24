@@ -5,7 +5,7 @@ import {
 } from '@funny/shared/contracts/code-tour';
 import { FACTORY_AUTHOR, threadOfAuthor } from '@funny/shared/contracts/thread-messages';
 import { parseStoredJson } from '@funny/shared/json-validation';
-import { type ComponentProps, useContext, useMemo } from 'react';
+import { type ComponentProps, type ReactNode, useContext, useMemo } from 'react';
 
 import { CodeTourEventCard } from '@/components/code-tour/CodeTourEventCard';
 import { WorktreeCreatedEventCard } from '@/components/worktree/WorktreeCreatedCard';
@@ -254,6 +254,22 @@ type UserMessageRendererProps = {
 };
 
 /**
+ * A user card under the line that says who sent it. The line is opaque, with
+ * the space down to the card: both stick to the top while the rows scroll
+ * beneath, and showed them through the text.
+ */
+function SentCard({ sender, children }: { sender: ReactNode; children: ReactNode }) {
+  return (
+    <div>
+      <div className="bg-background flex pb-1" data-testid="user-message-sender">
+        {sender}
+      </div>
+      {children}
+    </div>
+  );
+}
+
+/**
  * The user card, or the auto-resume divider when the runner (not the user)
  * sent the prompt to resume a turn its restart interrupted.
  */
@@ -270,20 +286,18 @@ function UserMessageOrResume({
   // The factory's wake of a subscribed thread (openspec project-orchestrator-tools).
   if (author === FACTORY_AUTHOR) {
     return (
-      <div className="flex flex-col gap-1">
-        <FromFactoryChip />
+      <SentCard sender={<FromFactoryChip />}>
         <UserMessageCard {...props} />
-      </div>
+      </SentCard>
     );
   }
   // Delivered from another of the owner's threads: say which, not the owner.
   const fromThread = threadOfAuthor(author);
   if (fromThread) {
     return (
-      <div className="flex flex-col gap-1">
-        <FromThreadChip threadId={fromThread} />
+      <SentCard sender={<FromThreadChip threadId={fromThread} />}>
         <UserMessageCard {...props} />
-      </div>
+      </SentCard>
     );
   }
   return <UserMessageCard {...props} />;

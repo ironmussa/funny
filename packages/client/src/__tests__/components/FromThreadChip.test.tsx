@@ -25,6 +25,7 @@ mock.module('react-i18next', () => ({
 }));
 
 import { FromFactoryChip, FromThreadChip } from '@/components/thread/FromThreadChip';
+import { UserMessageRenderer } from '@/components/thread/MemoizedMessageList.renderers';
 
 describe('thread author marker', () => {
   test('round-trips a thread id and ignores any other author', () => {
@@ -70,5 +71,21 @@ describe("the factory's wake", () => {
   test('is shown as from the factory', () => {
     render(<FromFactoryChip />);
     expect(screen.getByTestId('message-from-factory')).toHaveTextContent('From the factory');
+  });
+});
+
+describe('the sender line of a stuck user card', () => {
+  // The card sticks to the top while the rows scroll beneath: they showed through the line.
+  test.each([threadAuthor('known'), FACTORY_AUTHOR])('is opaque for %s', (author) => {
+    render(
+      <MemoryRouter>
+        <UserMessageRenderer
+          item={{ type: 'message', msg: { id: 'm1', role: 'user', content: 'Hi', author } }}
+          onOpenLightbox={() => {}}
+          scrollToUserMessagePosition={() => {}}
+        />
+      </MemoryRouter>,
+    );
+    expect(screen.getByTestId('user-message-sender')).toHaveClass('bg-background');
   });
 });

@@ -18,6 +18,8 @@ const badgeVariants = cva(
           'border-border text-foreground [a&]:hover:bg-accent [a&]:hover:text-accent-foreground',
         // The PR, issue, merge and author chips: a fill lighter than secondary.
         chip: 'border-transparent bg-chip text-secondary-foreground [a&]:hover:bg-chip/80',
+        // The chip pill on an inverted surface (the user's message card), as `Chip`'s inverse.
+        inverse: 'border-transparent bg-background/20 text-background/70',
         // Tinted status pills: the status color on a 15% wash of itself.
         success: 'border-transparent bg-status-success/15 text-status-success',
         warning: 'border-transparent bg-status-warning/15 text-status-warning',

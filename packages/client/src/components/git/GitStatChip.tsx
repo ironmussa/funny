@@ -16,11 +16,18 @@ export const GIT_STAT_ICON_CLASS = 'icon-chip';
 /**
  * The shadcn badge (`chip` pill, lighter than secondary, at the dense cards' size) that holds git stat,
  * PR, issue and factory chips, so the sidebar, kanban and factory board show
- * them the same way.
+ * them the same way. `inverse` is for a chip on an inverted surface (the
+ * user's message card), where the pill's own fill and state colors do not read.
  */
-export function GitStatBadge(props: Omit<BadgeProps, 'variant' | 'size'>) {
-  return <Badge variant="chip" size="stat-group" {...props} />;
+export function GitStatBadge({
+  inverse = false,
+  ...props
+}: Omit<BadgeProps, 'variant' | 'size'> & { inverse?: boolean }) {
+  return <Badge variant={inverse ? 'inverse' : 'chip'} size="stat-group" {...props} />;
 }
+
+/** Text color of a chip inside an `inverse` badge, in place of its state color. */
+export const INVERSE_CHIP_TEXT_CLASS = 'text-background/70';
 
 export function GitStatChip({
   testId,

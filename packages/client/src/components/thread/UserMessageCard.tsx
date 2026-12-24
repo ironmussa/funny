@@ -152,6 +152,7 @@ function renderInlineUrl(url: string, index: number, projectId: string | undefin
         prNumber={githubPullRequest.prNumber}
         prUrl={githubPullRequest.url}
         projectId={projectId}
+        inverse
         data-testid="user-message-github-pr"
       />
     );
@@ -164,6 +165,7 @@ function renderInlineUrl(url: string, index: number, projectId: string | undefin
         projectId={projectId}
         number={githubIssue.issueNumber}
         githubUrl={githubIssue.url}
+        inverse
         data-testid="user-message-github-issue"
       />
     );

@@ -242,8 +242,8 @@ describe('UserMessageCard', () => {
     const prBadge = screen.getByTestId('user-message-github-pr');
     expect(prBadge).toHaveTextContent('#86');
     expect(prBadge).toHaveAttribute('href', url);
-    // The same PR chip as everywhere else (lists, history, factory).
-    expect(prBadge.closest('[data-slot="badge"]')).toHaveClass('h-chip', 'bg-chip');
+    // The PR chip of everywhere else, in the colors of the inverted card.
+    expect(prBadge.closest('[data-slot="badge"]')).toHaveClass('h-chip', 'bg-background/20');
     expect(screen.queryByRole('link', { name: url })).not.toBeInTheDocument();
     expect(screen.getByText(/puedes revisar este PR/)).toBeInTheDocument();
     expect(screen.getByText(/pero eta contra QA/)).toBeInTheDocument();
@@ -261,7 +261,10 @@ describe('UserMessageCard', () => {
     const issueChip = screen.getByTestId('user-message-github-issue');
     expect(issueChip).toHaveTextContent('#7');
     expect(issueChip).toHaveAttribute('href', url);
-    expect(issueChip.closest('[data-slot="badge"]')).toHaveClass('h-chip', 'bg-chip');
+    expect(issueChip.closest('[data-slot="badge"]')).toHaveClass('h-chip', 'bg-background/20');
+    // The state green does not read on the inverted card.
+    expect(issueChip).toHaveClass('text-background/70');
+    expect(issueChip.querySelector('.text-status-success')).toBeNull();
     expect(screen.queryByRole('link', { name: url })).not.toBeInTheDocument();
     expect(screen.getByText(/Implementa el issue/)).toBeInTheDocument();
   });

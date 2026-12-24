@@ -7,6 +7,7 @@ import {
   GIT_STAT_CHIP_CLASS,
   GIT_STAT_ICON_CLASS,
   GitStatBadge,
+  INVERSE_CHIP_TEXT_CLASS,
 } from '@/components/git/GitStatChip';
 import { GitHubExternalLink } from '@/components/GitHubExternalLink';
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip';
@@ -37,6 +38,8 @@ export interface PRBadgeProps {
    * is a URL). A PR of a project always shows its arrow, a separate link.
    */
   showExternalIcon?: boolean;
+  /** On an inverted surface (the user's message card), where the state color does not read. */
+  inverse?: boolean;
   className?: string;
   'data-testid'?: string;
 }
@@ -62,7 +65,7 @@ function prTooltipLabel(t: TFunction, prState: PRState, prNumber: number): strin
 export function PRBadge({ variant = 'chip', className, ...props }: PRBadgeProps) {
   if (variant === 'plain') return <PRBadgeBody className={className} {...props} />;
   return (
-    <GitStatBadge className={className}>
+    <GitStatBadge className={className} inverse={props.inverse}>
       <PRBadgeBody {...props} />
     </GitStatBadge>
   );
@@ -74,13 +77,14 @@ function PRBadgeBody({
   prUrl,
   projectId,
   showExternalIcon = !!prUrl,
+  inverse = false,
   className,
   'data-testid': testId,
 }: Omit<PRBadgeProps, 'variant'>) {
   const { t } = useTranslation();
   const tooltipLabel = prTooltipLabel(t, prState, prNumber);
   const StateIcon = PR_STATE_ICON[prState];
-  const stateText = PR_STATE_TEXT_CLASS[prState];
+  const stateText = inverse ? INVERSE_CHIP_TEXT_CLASS : PR_STATE_TEXT_CLASS[prState];
   const content = (
     <>
       <StateIcon

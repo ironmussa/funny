@@ -6,6 +6,7 @@ import {
   GIT_STAT_CHIP_CLASS,
   GIT_STAT_ICON_CLASS,
   GitStatBadge,
+  INVERSE_CHIP_TEXT_CLASS,
 } from '@/components/git/GitStatChip';
 import { GitHubExternalLink } from '@/components/GitHubExternalLink';
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip';
@@ -18,11 +19,13 @@ import { openGitHubItem } from '@/stores/github-item-viewer-store';
  */
 const ISSUE_CHIP_COLOR_CLASS = 'text-muted-foreground';
 
-const ISSUE_BUTTON_CLASS = cn(
-  GIT_STAT_CHIP_CLASS,
-  ISSUE_CHIP_COLOR_CLASS,
-  'focus-ring-outset rounded-sm hover:underline',
-);
+const ISSUE_BUTTON_CLASS = cn(GIT_STAT_CHIP_CLASS, 'focus-ring-outset rounded-sm hover:underline');
+
+/** The state icon's color; on an inverted surface it takes the chip's text color. */
+function stateIconColor(closed: boolean, inverse: boolean): string {
+  if (inverse) return '';
+  return closed ? 'text-status-violet' : 'text-status-success';
+}
 
 /**
  * An issue's number as a chip, the one funny uses everywhere an issue is named
@@ -38,6 +41,7 @@ export function IssueChip({
   closed = false,
   githubUrl,
   showStateIcon = true,
+  inverse = false,
   'data-testid': testId,
 }: {
   projectId?: string;
@@ -47,16 +51,20 @@ export function IssueChip({
   githubUrl: string | undefined;
   /** Off where the row already shows the issue's state. */
   showStateIcon?: boolean;
+  /** On an inverted surface (the user's message card). */
+  inverse?: boolean;
   'data-testid': string;
 }) {
   const { t } = useTranslation();
   const label = t('factoryView.issueTitle', 'Issue #{{number}}', { number });
+  const colorClass = inverse ? INVERSE_CHIP_TEXT_CLASS : ISSUE_CHIP_COLOR_CLASS;
+  const buttonClass = cn(ISSUE_BUTTON_CLASS, colorClass);
   const StateIcon = closed ? CircleCheck : CircleDot;
   const content = (
     <>
       {showStateIcon && (
         <StateIcon
-          className={cn(GIT_STAT_ICON_CLASS, closed ? 'text-status-violet' : 'text-status-success')}
+          className={cn(GIT_STAT_ICON_CLASS, stateIconColor(closed, inverse))}
           aria-hidden="true"
           data-testid={`${testId}-icon-${closed ? 'closed' : 'open'}`}
         />
@@ -67,7 +75,7 @@ export function IssueChip({
 
   if (!projectId) {
     return (
-      <GitStatBadge>
+      <GitStatBadge inverse={inverse}>
         <Tooltip>
           <TooltipTrigger asChild>
             {githubUrl ? (
@@ -77,7 +85,7 @@ export function IssueChip({
                 rel="noopener noreferrer"
                 onClick={(event) => event.stopPropagation()}
                 onKeyDown={(event) => event.stopPropagation()}
-                className={ISSUE_BUTTON_CLASS}
+                className={buttonClass}
                 data-testid={testId}
                 aria-label={label}
               >
@@ -85,7 +93,7 @@ export function IssueChip({
                 <ExternalLink className={GIT_STAT_ICON_CLASS} aria-hidden="true" />
               </a>
             ) : (
-              <span className={cn(ISSUE_BUTTON_CLASS, 'cursor-default')} data-testid={testId}>
+              <span className={cn(buttonClass, 'cursor-default')} data-testid={testId}>
                 {content}
               </span>
             )}
@@ -103,14 +111,14 @@ export function IssueChip({
   };
 
   return (
-    <GitStatBadge>
+    <GitStatBadge inverse={inverse}>
       <Tooltip>
         <TooltipTrigger asChild>
           <button
             type="button"
             onClick={openInFunny}
             onKeyDown={(event) => event.stopPropagation()}
-            className={ISSUE_BUTTON_CLASS}
+            className={buttonClass}
             data-testid={testId}
             aria-label={label}
           >
@@ -123,7 +131,7 @@ export function IssueChip({
         <GitHubExternalLink
           url={githubUrl}
           iconClassName={GIT_STAT_ICON_CLASS}
-          className={ISSUE_CHIP_COLOR_CLASS}
+          className={colorClass}
           data-testid={`${testId}-external`}
         />
       )}

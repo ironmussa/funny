@@ -18,7 +18,9 @@ export type {
   BranchCommit,
   CodeHost,
   FactoryPullRequestFound,
+  ProposedFile,
   PullRequestLookup,
+  RepoEntry,
 } from './code-host.js';
 export type {
   HostAccessError,

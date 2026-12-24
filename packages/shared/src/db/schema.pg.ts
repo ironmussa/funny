@@ -289,37 +289,98 @@ export const pendingPermissionRequests = pgTable(
   ],
 );
 
-export const automations = pgTable('automations', {
-  id: text('id').primaryKey(),
+/**
+ * The automations a project's repository defines (openspec repo-automations,
+ * D8 and D13): one row per file of `.funny/automations/` on its default branch.
+ */
+export const repoAutomations = pgTable(
+  'repo_automations',
+  {
+    id: text('id').primaryKey(),
+    projectId: text('project_id')
+      .notNull()
+      .references(() => projects.id, { onDelete: 'cascade' }),
+    // The `id` written in the file; null while the file has none that is valid.
+    definitionId: text('definition_id'),
+    path: text('path').notNull(),
+    // JSON of the last valid `RepoDefinition`.
+    definition: text('definition'),
+    // JSON of what it was read from: each path with git's id of its content.
+    sources: text('sources'),
+    definitionVersion: text('definition_version'),
+    commitSha: text('commit_sha'),
+    // Why the file is not valid now; `definition` stays in force.
+    error: text('error'),
+    removedAt: text('removed_at'),
+    createdAt: text('created_at').notNull(),
+    updatedAt: text('updated_at').notNull(),
+  },
+  (t) => [uniqueIndex('repo_automations_project_definition').on(t.projectId, t.definitionId)],
+);
+
+/** Where the reading of each project's `.funny/automations/` stands (D9). */
+export const repoAutomationSyncs = pgTable('repo_automation_syncs', {
   projectId: text('project_id')
-    .notNull()
+    .primaryKey()
     .references(() => projects.id, { onDelete: 'cascade' }),
-  userId: text('user_id').notNull(),
-  name: text('name').notNull(),
-  prompt: text('prompt').notNull(),
-  schedule: text('schedule').notNull(),
-  provider: text('provider').notNull().default(DEFAULT_PROVIDER),
-  model: text('model').notNull().default(DEFAULT_MODEL),
-  mode: text('mode').notNull().default(DEFAULT_THREAD_MODE),
-  permissionMode: text('permission_mode').notNull().default(DEFAULT_PERMISSION_MODE),
-  effort: text('effort'),
-  baseBranch: text('base_branch'),
-  // JSON of an `AutomationCheck`; null: the automation has no check.
-  checkConfig: text('check_config'),
-  // JSON of an `AutomationIssues`; null: its findings open no issue.
-  issuesConfig: text('issues_config'),
-  // The issue every grouped one hangs from, and when it was last asked for: a
-  // server that stopped before storing its number looks for it from then on.
-  permanentIssue: integer('permanent_issue'),
-  permanentIssueAskedAt: text('permanent_issue_asked_at'),
-  enabled: integer('enabled').notNull().default(1),
-  maxRunHistory: integer('max_run_history').notNull().default(20),
-  lastRunAt: text('last_run_at'),
-  nextRunAt: text('next_run_at'),
-  source: text('source').notNull().default('ui'),
-  createdAt: text('created_at').notNull(),
-  updatedAt: text('updated_at').notNull(),
+  // The last one resolved: it is read also while no runner can say it.
+  repository: text('repository'),
+  branch: text('branch'),
+  commitSha: text('commit_sha'),
+  checkedAt: text('checked_at'),
+  nextCheckAt: text('next_check_at').notNull(),
+  // A server process reads it until then; null: none does.
+  leaseUntil: text('lease_until'),
+  error: text('error'),
 });
+
+export const automations = pgTable(
+  'automations',
+  {
+    id: text('id').primaryKey(),
+    projectId: text('project_id')
+      .notNull()
+      .references(() => projects.id, { onDelete: 'cascade' }),
+    userId: text('user_id').notNull(),
+    name: text('name').notNull(),
+    prompt: text('prompt').notNull(),
+    schedule: text('schedule').notNull(),
+    provider: text('provider').notNull().default(DEFAULT_PROVIDER),
+    model: text('model').notNull().default(DEFAULT_MODEL),
+    mode: text('mode').notNull().default(DEFAULT_THREAD_MODE),
+    permissionMode: text('permission_mode').notNull().default(DEFAULT_PERMISSION_MODE),
+    effort: text('effort'),
+    baseBranch: text('base_branch'),
+    // JSON of an `AutomationCheck`; null: the automation has no check.
+    checkConfig: text('check_config'),
+    // JSON of an `AutomationIssues`; null: its findings open no issue.
+    issuesConfig: text('issues_config'),
+    // The issue every grouped one hangs from, and when it was last asked for: a
+    // server that stopped before storing its number looks for it from then on.
+    permanentIssue: integer('permanent_issue'),
+    permanentIssueAskedAt: text('permanent_issue_asked_at'),
+    enabled: integer('enabled').notNull().default(1),
+    maxRunHistory: integer('max_run_history').notNull().default(20),
+    lastRunAt: text('last_run_at'),
+    nextRunAt: text('next_run_at'),
+    // `repo`: defined by a file of the repository, whose fields are copied here.
+    source: text('source').notNull().default('ui'),
+    // The definition a member turned on: one automation per definition.
+    repoAutomationId: text('repo_automation_id'),
+    // The check its owner approved, as JSON: a run starts only with that one.
+    approvedCheck: text('approved_check'),
+    // JSON of a `StoredSkill`: the skill's files, as of `definition_commit`.
+    skillConfig: text('skill_config'),
+    definitionVersion: text('definition_version'),
+    definitionCommit: text('definition_commit'),
+    // Being saved to the repository: the `id` its file has, and the pull request.
+    pendingDefinitionId: text('pending_definition_id'),
+    pendingPullRequest: text('pending_pull_request'),
+    createdAt: text('created_at').notNull(),
+    updatedAt: text('updated_at').notNull(),
+  },
+  (t) => [uniqueIndex('automations_repo_automation').on(t.repoAutomationId)],
+);
 
 export const automationRuns = pgTable('automation_runs', {
   id: text('id').primaryKey(),
@@ -336,6 +397,9 @@ export const automationRuns = pgTable('automation_runs', {
   completedAt: text('completed_at'),
   // A run still `checking` or `opening` past this has lost its server.
   checkDeadlineAt: text('check_deadline_at'),
+  // The version of its repository definition that it follows.
+  definitionVersion: text('definition_version'),
+  definitionCommit: text('definition_commit'),
 });
 
 /**

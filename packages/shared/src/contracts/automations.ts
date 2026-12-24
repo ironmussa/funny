@@ -48,6 +48,105 @@ export function openIssueLimit({ mode, max_open }: AutomationIssues): number | n
   return max_open ?? (mode === 'grouped' ? DEFAULT_MAX_OPEN_ISSUES : null);
 }
 
+/** The folder of a repository whose files each define an automation (D1, D8). */
+export const REPO_AUTOMATIONS_DIR = '.funny/automations';
+
+/** What names an automation of a repository, for good: written in its file. */
+export const repoAutomationId = z
+  .string()
+  .regex(
+    /^[a-z0-9][a-z0-9-]{0,63}$/,
+    'must be up to 64 lower-case letters, digits and dashes, and start with a letter or a digit',
+  );
+
+/** A path inside the repository, from its root. */
+const repoPath = z
+  .string()
+  .max(300)
+  .regex(/^[\w.-]+(\/[\w.-]+)*$/, 'must be a path from the root of the repository')
+  .refine(
+    (path) => !path.split('/').some((part) => part === '.' || part === '..'),
+    'must not leave the repository',
+  );
+
+/**
+ * A file of `.funny/automations/` (openspec repo-automations, D1). An unknown
+ * field is refused, so a typo or a permission mode is not silently dropped.
+ */
+export const repoAutomationFile = z
+  .object({
+    id: repoAutomationId,
+    name: z.string().trim().min(1).max(200),
+    schedule: z.string().trim().min(1).max(200),
+    prompt: z.string().trim().min(1).optional(),
+    /** Instead of `prompt`: a file under `.funny/` that holds it. */
+    prompt_file: repoPath.startsWith('.funny/', 'must be under .funny/').optional(),
+    /** The folder of a skill in the repository, which the agent follows. */
+    skill: repoPath.optional(),
+    check: automationCheck.optional(),
+    issues: automationIssues.optional(),
+    provider: z.string().min(1).max(50).optional(),
+    model: z.string().min(1).max(200).optional(),
+    effort: z.string().min(1).max(50).optional(),
+  })
+  .strict()
+  .refine((file) => (file.prompt === undefined) !== (file.prompt_file === undefined), {
+    message: 'needs either prompt or prompt_file, and not both',
+  })
+  .refine((file) => !file.issues || file.check, {
+    path: ['issues'],
+    message: 'need a check: they are opened for its findings',
+  });
+
+export type RepoAutomationFile = z.output<typeof repoAutomationFile>;
+
+/** An automation the repository defines, as a member of the project sees it. */
+export interface RepoAutomation {
+  id: string;
+  path: string;
+  /** The file on the host. */
+  url?: string;
+  /** Why the file is not valid now. What is in force is the last valid definition. */
+  error?: string;
+  /** Its file is gone from the default branch: it can no longer be turned on. */
+  removed: boolean;
+  /** Absent while the file has never been valid. */
+  definition?: Omit<RepoAutomationFile, 'prompt' | 'prompt_file'> & { prompt: string };
+  /** Names the check shown: turning on, or approving, sends it back. */
+  checkVersion: string;
+  enabled: boolean;
+  /** Who has it on, or had it on last. */
+  owner?: { name: string; isYou: boolean };
+  /** The caller's automation: absent unless they are the owner. */
+  automationId?: string;
+  /** It is on, but its check changed: it does not run until its owner approves it. */
+  awaitsApproval: boolean;
+  /** The check its owner approved last, when it awaits approval; null: it had none. */
+  approvedCheck?: AutomationCheck | null;
+  /** Whether the caller may turn it off. */
+  canTurnOff: boolean;
+}
+
+/** The repository's automations of one project, and how its reading stands. */
+export interface RepoAutomations {
+  repository?: string;
+  /** When the default branch was last read. */
+  checkedAt?: string;
+  /** Why it could not be read last time. */
+  error?: string;
+  automations: RepoAutomation[];
+}
+
+export const repoAutomationsQuery = z.object({ projectId: z.string().min(1) });
+export const turnOnRepoAutomationBody = z.object({
+  id: z.string().min(1),
+  checkVersion: z.string().min(1).max(100),
+});
+export const saveToRepositoryBody = z.object({
+  id: z.string().min(1),
+  definitionId: repoAutomationId,
+});
+
 export const createAutomationBody = z.object({
   projectId: z.string().min(1, required),
   name: z.string().min(1, required),

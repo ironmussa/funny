@@ -29,6 +29,11 @@ function automationPortsWith(overrides: Partial<AutomationsPort>): ApiPorts {
       triageRun: missing,
       tryCheck: missing,
       checkTrial: missing,
+      repository: missing,
+      checkRepository: missing,
+      turnOn: missing,
+      turnOff: missing,
+      saveToRepository: missing,
       ...overrides,
     },
   });

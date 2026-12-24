@@ -374,6 +374,9 @@ function fakeGithub(
       return okAsync({ ...repoFlows, ...script.files }[path] ?? null);
     },
     defaultBranchHead: () => okAsync({ branch: 'main', sha: 'head-sha' }),
+    listFolderAt: () => okAsync(null),
+    proposeFile: () =>
+      errAsync({ kind: 'invalid' as const, message: 'the factory proposes no file' }),
     readFileAt: (_reader: unknown, path: string) => {
       port.fileReads.push(path);
       const repoFlows = script.builtInFlow ? {} : proofReadyFlowFiles();

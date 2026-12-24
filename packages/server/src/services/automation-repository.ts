@@ -108,6 +108,15 @@ export async function pruneOccurrenceClaims(cutoffIso: string): Promise<void> {
 
 // ── Run CRUD ─────────────────────────────────────────────────────
 
+/** The version of its definition that a run of an automation of the repository follows. */
+export const versionOfRun = ({
+  definitionVersion,
+  definitionCommit,
+}: Pick<typeof schema.automations.$inferSelect, 'definitionVersion' | 'definitionCommit'>) => ({
+  definitionVersion,
+  definitionCommit,
+});
+
 /** Insert a run in the state it starts in. */
 export async function createRun(data: {
   id: string;
@@ -117,6 +126,8 @@ export async function createRun(data: {
   triageStatus: string;
   startedAt: string;
   checkDeadlineAt?: string;
+  definitionVersion?: string | null;
+  definitionCommit?: string | null;
   hasFindings?: number;
   summary?: string;
   completedAt?: string;

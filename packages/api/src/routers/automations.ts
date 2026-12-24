@@ -3,8 +3,11 @@ import {
   checkTrialQuery,
   createAutomationBody,
   listAutomationsQuery,
+  repoAutomationsQuery,
   runTriageStatus,
+  saveToRepositoryBody,
   tryCheckBody,
+  turnOnRepoAutomationBody,
   updateAutomationBody,
 } from '@funny/shared/contracts/automations';
 import { z } from 'zod';
@@ -23,6 +26,27 @@ export const automationsRouter = router({
     .input(listAutomationsQuery.optional())
     .query(async ({ ctx, input }) =>
       unwrap(await ctx.ports.automations.list(ctx.userId, input ?? {})),
+    ),
+  repository: protectedProcedure
+    .input(repoAutomationsQuery)
+    .query(async ({ ctx, input }) =>
+      unwrap(await ctx.ports.automations.repository(ctx.userId, input)),
+    ),
+  checkRepository: protectedProcedure
+    .input(repoAutomationsQuery)
+    .mutation(async ({ ctx, input }) =>
+      unwrap(await ctx.ports.automations.checkRepository(ctx.userId, input)),
+    ),
+  turnOn: protectedProcedure
+    .input(turnOnRepoAutomationBody)
+    .mutation(async ({ ctx, input }) =>
+      unwrap(await ctx.ports.automations.turnOn(ctx.userId, input)),
+    ),
+  turnOff: idMutation((ports, userId, id) => ports.automations.turnOff(userId, id)),
+  saveToRepository: protectedProcedure
+    .input(saveToRepositoryBody)
+    .mutation(async ({ ctx, input }) =>
+      unwrap(await ctx.ports.automations.saveToRepository(ctx.userId, input)),
     ),
   get: protectedProcedure
     .input(byId)

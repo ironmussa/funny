@@ -17,13 +17,8 @@ import {
   CHECK_PREPARATION_MINUTES,
   type CheckResult,
 } from '@funny/shared/contracts/automation-checks';
-import {
-  automationCheck,
-  type AutomationCheck,
-  type AutomationIssues,
-} from '@funny/shared/contracts/automations';
+import type { AutomationCheck, AutomationIssues } from '@funny/shared/contracts/automations';
 import { errorMessage } from '@funny/shared/errors';
-import { parseStoredJson } from '@funny/shared/json-validation';
 import { err, ok, type Result } from 'neverthrow';
 
 import type * as schema from '../db/schema.js';
@@ -69,13 +64,6 @@ export interface CheckedRunDeps {
   pollMs?: number;
   /** What opening issues uses (default: the live host). */
   issues: AutomationIssuesDeps;
-}
-
-/** The check stored on an automation: none, one, or a text that is not one. */
-export function storedCheck(raw: string | null): Result<AutomationCheck | null, string> {
-  if (raw === null) return ok(null);
-  const parsed = parseStoredJson(automationCheck, raw, 'check');
-  return parsed.ok ? ok(parsed.value) : err(parsed.error);
 }
 
 /** The findings as the agent reads them: one per line, as the check printed them. */
@@ -265,6 +253,7 @@ export async function startCheckedRun(
     triageStatus: 'pending',
     startedAt: startedAt.toISOString(),
     checkDeadlineAt: deadline.toISOString(),
+    ...automationRepo.versionOfRun(automation),
   });
   await automationRepo.updateAutomationRow(automation.id, { lastRunAt: startedAt.toISOString() });
   relayToUser(automation.userId, {

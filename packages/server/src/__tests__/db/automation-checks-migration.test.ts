@@ -1,12 +1,12 @@
 /**
- * Migration 202_automation_checks: a run may have no thread, and the runs that
+ * Migration 202612242114_automation_checks: a run may have no thread, and the runs that
  * exist keep theirs.
  */
 import { describe, expect, test } from 'bun:test';
 
 import { sql } from 'drizzle-orm';
 
-describe('202_automation_checks migration', () => {
+describe('202612242114_automation_checks migration', () => {
   test('existing runs keep their thread, and a run without one is accepted', async () => {
     const { initDatabase } = await import('../../db/index.js');
     await initDatabase({ sqlitePath: ':memory:' });
@@ -57,7 +57,7 @@ describe('202_automation_checks migration', () => {
     expect(() => addRun('r0', null)).toThrow();
 
     const rerun = async () => {
-      db.run(sql`DELETE FROM _migrations WHERE name = '202_automation_checks'`);
+      db.run(sql`DELETE FROM _migrations WHERE name = '202612242114_automation_checks'`);
       await autoMigrate();
     };
     await rerun();
@@ -75,7 +75,7 @@ describe('202_automation_checks migration', () => {
     expect(runs().map((run) => run.id)).toEqual(['r2']);
   });
 
-  test('203: an automation and a finding that exist open no issue', async () => {
+  test('issues: an automation and a finding that exist open no issue', async () => {
     const { initDatabase, db } = await import('../../db/index.js');
     await initDatabase({ sqlitePath: ':memory:' });
     const { autoMigrate } = await import('../../db/migrate.js');
@@ -98,7 +98,7 @@ describe('202_automation_checks migration', () => {
       INSERT INTO automation_findings (automation_id, key, content, first_seen_at, last_seen_at)
       VALUES ('a1', 'k', 'text', '2026-01-01', '2026-01-01')
     `);
-    db.run(sql`DELETE FROM _migrations WHERE name = '203_automation_issues'`);
+    db.run(sql`DELETE FROM _migrations WHERE name = '202612242133_automation_issues'`);
     await autoMigrate();
     expect(db.all(sql`SELECT issues_config, permanent_issue FROM automations`)).toEqual([
       { issues_config: null, permanent_issue: null },
@@ -106,5 +106,51 @@ describe('202_automation_checks migration', () => {
     expect(
       db.all(sql`SELECT content, issue_number, dismissed_reason FROM automation_findings`),
     ).toEqual([{ content: 'text', issue_number: null, dismissed_reason: null }]);
+  });
+
+  test('repository: an automation and a run that exist stay as they were', async () => {
+    const { initDatabase, db } = await import('../../db/index.js');
+    await initDatabase({ sqlitePath: ':memory:' });
+    const { autoMigrate } = await import('../../db/migrate.js');
+    await autoMigrate();
+    db.run(sql`DROP INDEX automations_repo_automation`);
+    for (const column of [
+      'repo_automation_id',
+      'approved_check',
+      'skill_config',
+      'definition_version',
+      'definition_commit',
+      'pending_definition_id',
+      'pending_pull_request',
+    ]) {
+      db.run(sql.raw(`ALTER TABLE automations DROP COLUMN ${column}`));
+    }
+    db.run(sql`DROP TABLE repo_automations`);
+    db.run(sql`DROP TABLE repo_automation_syncs`);
+    db.run(sql`
+      INSERT INTO projects (id, name, path, user_id, created_at)
+      VALUES ('p1', 'Project', '/p1', 'u1', '2026-01-01')
+    `);
+    for (const id of ['a1', 'a2']) {
+      db.run(sql`
+        INSERT INTO automations (id, project_id, user_id, name, prompt, schedule, created_at, updated_at)
+        VALUES (${id}, 'p1', 'u1', 'Nightly', 'look', '0 3 * * *', '2026-01-01', '2026-01-01')
+      `);
+    }
+    const rerun = async () => {
+      db.run(sql`DELETE FROM _migrations WHERE name = '202612242330_repo_automations'`);
+      await autoMigrate();
+    };
+    await rerun();
+    await rerun();
+    expect(db.all(sql`SELECT id, source, repo_automation_id FROM automations`)).toEqual([
+      { id: 'a1', source: 'ui', repo_automation_id: null },
+      { id: 'a2', source: 'ui', repo_automation_id: null },
+    ]);
+    // One automation per definition.
+    db.run(sql`UPDATE automations SET repo_automation_id = 'd' WHERE id = 'a1'`);
+    expect(() =>
+      db.run(sql`UPDATE automations SET repo_automation_id = 'd' WHERE id = 'a2'`),
+    ).toThrow();
   });
 });

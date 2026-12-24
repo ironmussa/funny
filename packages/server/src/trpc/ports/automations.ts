@@ -23,21 +23,19 @@ import type {
 } from '@funny/shared';
 import { automationCheck, type UpdateAutomationRequest } from '@funny/shared/contracts/automations';
 import {
-  AUTOMATION_PROVIDERS,
   DEFAULT_MODEL,
   DEFAULT_PROVIDER,
   DEFAULT_THREAD_MODE,
   DEFAULT_PERMISSION_MODE,
-  READ_ONLY_PROVIDERS,
 } from '@funny/shared/models';
-import { eq, and, desc, inArray, isNotNull, ne, or, sql, type SQL } from 'drizzle-orm';
+import { eq, and, desc, inArray, isNotNull, isNull, ne, or, sql, type SQL } from 'drizzle-orm';
 import { nanoid } from 'nanoid';
 import { err, ok, type Result } from 'neverthrow';
 
 import { db } from '../../db/index.js';
 import { automations, automationRuns, threads } from '../../db/schema.js';
 import { readCheck, startCheck } from '../../services/automation-check-client.js';
-import { storedCheck } from '../../services/automation-check-run.js';
+import { storedCheck } from '../../services/automation-checks-stored.js';
 import {
   type DecidedFinding,
   decidedFindings,
@@ -46,15 +44,23 @@ import {
 import { findingsOf } from '../../services/automation-findings.js';
 import { storedIssues } from '../../services/automation-issue-answer.js';
 import type { AutomationRowUpdate } from '../../services/automation-repository.js';
+import { providerRefusal, scheduleRefusal } from '../../services/automation-rules.js';
 import {
   automationRunnerPorts,
-  parseAutomationSchedule,
   rescheduleAutomation,
   runAutomation,
   unscheduleAutomation,
 } from '../../services/automation-scheduler.js';
+import {
+  repoAutomationsOf,
+  saveToRepository,
+  syncNow,
+  turnOffRepoAutomation,
+  turnOnRepoAutomation,
+} from '../../services/repo-automations/index.js';
+import { getDefinition } from '../../services/repo-automations/store.js';
 import { definedFields } from './defined-fields.js';
-import { requireSteerableProject } from './project-gate.js';
+import { requireSteerableProject, requireVisibleProject } from './project-gate.js';
 
 // ── Rows → contract types ────────────────────────────────────────
 // The columns are plain text/integer; these are the one place they become the
@@ -90,8 +96,9 @@ function toAutomation(row: AutomationRow): Automation {
     maxRunHistory: row.maxRunHistory,
     lastRunAt: row.lastRunAt ?? undefined,
     nextRunAt: row.nextRunAt ?? undefined,
-    // SAFETY: no server write sets automations.source; it holds its column default 'ui'.
+    // SAFETY: automations.source is its column default 'ui', or 'repo' as services/repo-automations writes.
     source: row.source as AutomationSource,
+    pendingPullRequest: row.pendingPullRequest ?? undefined,
     createdAt: row.createdAt,
     updatedAt: row.updatedAt,
   };
@@ -191,48 +198,49 @@ function buildAutomationUpdates({
 
 const notFound = () => err(failure(404, 'Not found'));
 
-/**
- * A schedule the scheduler could not run is refused on save, so an automation
- * never sits enabled without running (track-user-and-scheduled-actions, D1).
- */
-function invalidSchedule(schedule: string) {
-  const reason = parseAutomationSchedule(schedule);
-  if (!reason) return null;
-  // `friendlyMessage` is what the client's save toast shows.
-  const message = `"${schedule}" is not a valid cron schedule: ${reason}`;
-  return failure(400, message, message);
-}
-
-/**
- * A provider funny cannot hold to read-only is refused on save: each run would
- * only fail to start (`deniedToolsProviderProblem` on the runner).
- */
-function unheldProvider(provider: string | undefined) {
-  if (!provider || AUTOMATION_PROVIDERS.includes(provider)) return null;
-  const message =
-    `Automations are read-only, and funny cannot hold ${provider} to that. ` +
-    `Use ${AUTOMATION_PROVIDERS.join(', ')}.`;
-  return failure(400, message, message);
-}
-
-/**
- * After a check the agent runs in a read-only thread, whose findings come as
- * role inputs: only some providers have one (openspec repo-automations, D6).
- */
-function uncheckableProvider(provider: string, hasCheck: boolean) {
-  if (!hasCheck || READ_ONLY_PROVIDERS.some((id) => id === provider)) return null;
-  const message =
-    `An automation with a check runs its agent in a read-only thread, which ${provider} ` +
-    `does not have. Use ${READ_ONLY_PROVIDERS.join(' or ')}.`;
-  return failure(400, message, message);
-}
-
 /** Issues are opened for the findings of a check. */
 function issuesWithoutCheck(hasIssues: boolean, hasCheck: boolean) {
   if (!hasIssues || hasCheck) return null;
+  return 'Only an automation with a check opens issues: add a check, or turn the issues off.';
+}
+
+/** Why these fields are refused on save. `friendlyMessage` is what the client's save toast shows. */
+function fieldsRefusal(fields: {
+  schedule?: string;
+  provider?: string;
+  check: boolean;
+  issues: boolean;
+}): ApiFailure | null {
+  const { schedule, provider, check, issues } = fields;
   const message =
-    'Only an automation with a check opens issues: add a check, or turn the issues off.';
-  return failure(400, message, message);
+    (schedule === undefined ? null : scheduleRefusal(schedule)) ??
+    (provider ? providerRefusal(provider, check) : null) ??
+    issuesWithoutCheck(issues, check);
+  return message === null ? null : failure(400, message, message);
+}
+
+/** What the automation would be after `data`, refused when its runs could not start. */
+function updateRefusal(existing: AutomationRow, data: UpdateAutomationRequest) {
+  const check = (data.check === undefined ? existing.checkConfig : data.check) !== null;
+  const issues = (data.issues === undefined ? existing.issuesConfig : data.issues) !== null;
+  // A provider that was accepted before is asked about only when a check needs it.
+  const provider = data.provider ?? (check ? existing.provider : undefined);
+  return fieldsRefusal({ schedule: data.schedule, provider, check, issues });
+}
+
+/** The one change an automation of the repository takes here (openspec repo-automations, D10). */
+const onlyTurnsOff = ({ enabled, ...fields }: UpdateAutomationRequest) =>
+  enabled === false && Object.values(fields).every((value) => value === undefined);
+
+const definedInRepository = () => {
+  const message =
+    'The repository defines this automation: change its file, or turn it on or off in Automations';
+  return err(failure(409, message, message));
+};
+
+async function isStillDefined(repoAutomationId: string | null): Promise<boolean> {
+  const row = repoAutomationId ? await getDefinition(repoAutomationId) : undefined;
+  return row !== undefined && row.removedAt === null;
 }
 
 const noScheduler = () => err(failure(502, 'Scheduler not started'));
@@ -241,6 +249,38 @@ const noScheduler = () => err(failure(502, 'Scheduler not started'));
 const TRIAL_FINDINGS = 50;
 
 export const automationsPort: AutomationsPort = {
+  async repository(userId, { projectId }) {
+    const visible = await requireVisibleProject(userId, projectId);
+    if (visible.isErr()) return err(visible.error);
+    return ok(await repoAutomationsOf(userId, projectId));
+  },
+
+  async checkRepository(userId, { projectId }) {
+    const allowed = await requireSteerableProject(userId, projectId);
+    if (allowed.isErr()) return err(allowed.error);
+    await syncNow(projectId, userId);
+    return ok(await repoAutomationsOf(userId, projectId));
+  },
+
+  async turnOn(userId, input) {
+    const turned = await turnOnRepoAutomation(userId, input);
+    return turned.isErr() ? err(turned.error) : ok(await readAutomation(turned.value));
+  },
+
+  async turnOff(userId, id) {
+    const turned = await turnOffRepoAutomation(userId, id);
+    return turned.map(() => ({ ok: true as const }));
+  },
+
+  async saveToRepository(userId, { id, definitionId }) {
+    const automation = await findOwnedAutomation(id, userId);
+    if (!automation) return notFound();
+    const allowed = await requireSteerableProject(userId, automation.projectId);
+    if (allowed.isErr()) return err(allowed.error);
+    const saved = await saveToRepository(automation, definitionId);
+    return saved.map((url) => ({ url }));
+  },
+
   async inbox(userId, query) {
     const conditions: (SQL | undefined)[] = [
       // Running runs show too, with their state, until they finish.
@@ -248,6 +288,8 @@ export const automationsPort: AutomationsPort = {
       inArray(automationRuns.status, ['running', 'opening', 'completed', 'failed']),
       or(ne(automationRuns.status, 'completed'), isNotNull(automationRuns.threadId)),
       eq(automations.userId, userId),
+      // The runs of whoever had an automation of the repository before stay theirs to read.
+      or(isNull(automationRuns.threadId), eq(threads.userId, userId)),
     ];
     if (query.triageStatus) {
       conditions.push(eq(automationRuns.triageStatus, query.triageStatus));
@@ -296,12 +338,9 @@ export const automationsPort: AutomationsPort = {
     const allowed = await requireSteerableProject(userId, data.projectId);
     if (allowed.isErr()) return err(allowed.error);
     const provider = data.provider || DEFAULT_PROVIDER;
-    const invalid =
-      invalidSchedule(data.schedule) ??
-      unheldProvider(provider) ??
-      uncheckableProvider(provider, !!data.check) ??
-      issuesWithoutCheck(!!data.issues, !!data.check);
-    if (invalid) return err(invalid);
+    const { schedule, check, issues } = data;
+    const refused = fieldsRefusal({ schedule, provider, check: !!check, issues: !!issues });
+    if (refused) return err(refused);
 
     const id = nanoid();
     const now = new Date().toISOString();
@@ -333,23 +372,20 @@ export const automationsPort: AutomationsPort = {
   async update(userId, id, data) {
     const existing = await findOwnedAutomation(id, userId);
     if (!existing) return notFound();
+    if (existing.source === 'repo' && !onlyTurnsOff(data)) return definedInRepository();
 
     const movable = await requireMoveToProject(userId, existing.projectId, data.projectId);
     if (movable.isErr()) return err(movable.error);
-    const hasCheck = (data.check === undefined ? existing.checkConfig : data.check) !== null;
-    const hasIssues = (data.issues === undefined ? existing.issuesConfig : data.issues) !== null;
-    const invalid =
-      (data.schedule === undefined ? null : invalidSchedule(data.schedule)) ??
-      unheldProvider(data.provider) ??
-      uncheckableProvider(data.provider ?? existing.provider, hasCheck) ??
-      issuesWithoutCheck(hasIssues, hasCheck);
-    if (invalid) return err(invalid);
+    const refused = updateRefusal(existing, data);
+    if (refused) return err(refused);
 
     const updates = buildAutomationUpdates(data);
     if (data.projectId !== undefined && data.projectId !== existing.projectId) {
       // Another repository: nothing it found or opened in the old one applies.
       updates.permanentIssue = null;
       updates.permanentIssueAskedAt = null;
+      updates.pendingDefinitionId = null;
+      updates.pendingPullRequest = null;
       await forgetFindings(id);
     }
     if (Object.keys(updates).length > 0) {
@@ -361,7 +397,11 @@ export const automationsPort: AutomationsPort = {
   },
 
   async remove(userId, id) {
-    if (!(await findOwnedAutomation(id, userId))) return notFound();
+    const existing = await findOwnedAutomation(id, userId);
+    if (!existing) return notFound();
+    if (existing.source === 'repo' && (await isStillDefined(existing.repoAutomationId))) {
+      return definedInRepository();
+    }
     unscheduleAutomation(id);
     await db.delete(automations).where(eq(automations.id, id));
     return ok({ ok: true as const });
@@ -404,11 +444,16 @@ export const automationsPort: AutomationsPort = {
 
   async runs(userId, id) {
     if (!(await findOwnedAutomation(id, userId))) return notFound();
-    const runs = await db
-      .select()
+    const rows = await db
+      .select({ run: automationRuns, threadOwner: threads.userId })
       .from(automationRuns)
+      .leftJoin(threads, eq(automationRuns.threadId, threads.id))
       .where(eq(automationRuns.automationId, id))
       .orderBy(desc(automationRuns.startedAt));
+    // A run of a previous owner is history here, without its thread.
+    const runs = rows.map(({ run, threadOwner }) =>
+      threadOwner === userId ? run : { ...run, threadId: null },
+    );
     return ok(await toAutomationRuns(runs));
   },
 

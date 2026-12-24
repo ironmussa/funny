@@ -143,6 +143,9 @@ function fakeGithub(script: Script = {}): FakeGithub {
         ? errAsync({ kind: 'transient' as const, message: 'GitHub answered 500' })
         : okAsync({ ...proofReadyFlowFiles(), ...script.repoFiles }[path] ?? null),
     defaultBranchHead: () => okAsync({ branch: 'main', sha: 'head-sha' }),
+    listFolderAt: () => okAsync(null),
+    proposeFile: () =>
+      errAsync({ kind: 'invalid' as const, message: 'the factory proposes no file' }),
     readFileAt: (_reader: unknown, path: string) =>
       script.repoUnreadable
         ? errAsync({ kind: 'transient' as const, message: 'GitHub answered 500' })

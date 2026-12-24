@@ -34,12 +34,15 @@ import * as schema from '../db/schema.js';
 import { audit } from '../lib/audit.js';
 import { log } from '../lib/logger.js';
 import { serverActivities, type ServerActivities } from './activities/server-activities.js';
-import { type CheckedAgentStart, startCheckedRun, storedCheck } from './automation-check-run.js';
+import { type CheckedAgentStart, startCheckedRun } from './automation-check-run.js';
+import { storedCheck } from './automation-checks-stored.js';
 import { liveIssueDeps } from './automation-issues-live.js';
 import type { AutomationIssuesDeps } from './automation-issues.js';
 import * as automationRepo from './automation-repository.js';
 import { completeRunIfThreadEnded, endRun, resumeOpeningRuns } from './automation-runs.js';
 import { relayToUser } from './browser-events.js';
+import { READ_ONLY_SHELL_RULE } from './factory/role-runner/index.js';
+import { awaitsApproval, skillConfig, type StoredSkill } from './repo-automations/definition.js';
 import {
   startThreadOnRunner,
   type RunnerPorts,
@@ -330,7 +333,7 @@ function occurrenceClaimKey(stored: string | null, next: string): string {
  * automation for good; the stale-run sweep marks those failed. Manual runs skip
  * this, unless the automation has a check.
  */
-async function runInProgress(
+export async function runInProgress(
   automationId: string,
 ): Promise<{ id: string; startedAt: string } | null> {
   const since = new Date(now().getTime() - STALE_RUN_MS).toISOString();
@@ -418,6 +421,41 @@ async function turnOff(automation: Automation): Promise<StartThreadError> {
 }
 
 /**
+ * The agent's start with the skill of its automation, as files beside the
+ * findings: from the version the run follows, never from the member's
+ * checkout, which may have another (openspec repo-automations, D13).
+ */
+function withSkill(
+  automation: Automation,
+  { prompt = automation.prompt, roleInputs }: Partial<CheckedAgentStart>,
+  skill: StoredSkill | null,
+): Partial<CheckedAgentStart> & { prompt: string } {
+  if (!skill) return { prompt, roleInputs };
+  const others = Object.keys(skill.files).filter((name) => name !== 'skill.md');
+  const beside =
+    others.length > 0 ? ` It refers to files that are there too: ${others.join(', ')}.` : '';
+  const instruction = `Follow the skill ${skill.path} of this repository. Read it before anything else: run \`cat "$FUNNY_ROLE_INPUTS/skill.md"\`.${beside} Use this copy, not one you find in the checkout. Its scripts are not run here.`;
+  return {
+    prompt: [prompt, instruction, ...(roleInputs ? [] : [READ_ONLY_SHELL_RULE])].join('\n\n'),
+    roleInputs: { ...roleInputs, ...skill.files },
+  };
+}
+
+/** Why an automation of the repository does not run now, or null (D11). */
+function notApproved(automation: Automation): StartThreadError | null {
+  if (automation.source !== 'repo') return null;
+  const refused = (message: string): StartThreadError => ({
+    kind: 'not-approved',
+    status: 409,
+    message,
+  });
+  if (automation.enabled !== 1) return refused('It is off: turn it on first');
+  return awaitsApproval(automation)
+    ? refused('Its check changed in the repository: approve the new one first')
+    : null;
+}
+
+/**
  * Start the thread of a run on the owner's runner. After a check it is a
  * read-only thread whose findings come as role inputs: its shell is the
  * read-only sandbox, so it is not denied.
@@ -427,7 +465,12 @@ async function launchAgent(
   automation: Automation,
   checked: Partial<CheckedAgentStart>,
 ): Promise<Result<string, StartThreadError>> {
-  const { prompt = automation.prompt, roleInputs } = checked;
+  const skill = skillConfig(automation.skillConfig);
+  if (skill.isErr()) {
+    const message = `its skill cannot be read (${skill.error})`;
+    return err({ kind: 'runner-error', status: 500, message });
+  }
+  const { prompt, roleInputs } = withSkill(automation, checked, skill.value);
   const readOnly = !!roleInputs || automationRunsReadOnly(automation.provider);
   const launched = await (host.launch ?? startThreadOnRunner)(
     {
@@ -473,6 +516,14 @@ export async function runAutomation(
   if (!(await (deps.checkAccess ?? mayStartWork)(automation.userId, automation.projectId))) {
     return err(await turnOff(automation));
   }
+  const unapproved = notApproved(automation);
+  if (unapproved) {
+    log.info('Automation run refused: not approved', {
+      namespace: 'automation',
+      automationId: automation.id,
+    });
+    return err(unapproved);
+  }
   const runId = nanoid();
   const startedAt = now().toISOString();
   const check = storedCheck(automation.checkConfig);
@@ -493,6 +544,7 @@ export async function runAutomation(
     status: 'running',
     triageStatus: 'pending',
     startedAt,
+    ...automationRepo.versionOfRun(automation),
   });
   await automationRepo.updateAutomationRow(automation.id, { lastRunAt: startedAt });
   relayToUser(automation.userId, {
@@ -565,6 +617,7 @@ async function refuseRun(
     status: 'failed',
     triageStatus: 'pending',
     startedAt: at,
+    ...automationRepo.versionOfRun(automation),
     hasFindings: 0,
     summary,
     completedAt: at,

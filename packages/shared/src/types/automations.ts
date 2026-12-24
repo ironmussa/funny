@@ -32,8 +32,10 @@ export interface Automation {
   maxRunHistory: number;
   lastRunAt?: string;
   nextRunAt?: string;
-  /** Whether this automation was created in the UI or synced from .funny.json */
+  /** `repo`: defined by a file of the repository, so its fields are changed there. */
   source?: AutomationSource;
+  /** The pull request that saves it to the repository, until its file is merged. */
+  pendingPullRequest?: string;
   createdAt: string;
   updatedAt: string;
 }

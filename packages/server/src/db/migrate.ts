@@ -3701,7 +3701,7 @@ const migrations: Migration[] = [
   {
     // openspec repo-automations: an automation may run a check before its
     // agent, and a run whose check gave nothing new has no thread.
-    name: '202_automation_checks',
+    name: '202612242114_automation_checks',
     async up() {
       await ctx().addColumn('automations', 'check_config', 'TEXT');
       await ctx().addColumn('automation_runs', 'check_deadline_at', 'TEXT');
@@ -3723,7 +3723,7 @@ const migrations: Migration[] = [
   },
   {
     // openspec repo-automations, D7: the findings of a check become issues.
-    name: '203_automation_issues',
+    name: '202612242133_automation_issues',
     async up() {
       await ctx().addColumn('automations', 'issues_config', 'TEXT');
       await ctx().addColumn('automations', 'permanent_issue', 'INTEGER');
@@ -3732,6 +3732,58 @@ const migrations: Migration[] = [
       await ctx().addColumn('automation_findings', 'issue_url', 'TEXT');
       await ctx().addColumn('automation_findings', 'issue_asked_at', 'TEXT');
       await ctx().addColumn('automation_findings', 'dismissed_reason', 'TEXT');
+    },
+  },
+  {
+    // openspec repo-automations, D8, D10 and D13: automations defined by files
+    // of the repository's default branch.
+    name: '202612242330_repo_automations',
+    async up() {
+      await ctx().exec(sql`
+        CREATE TABLE IF NOT EXISTS repo_automations (
+          id TEXT PRIMARY KEY,
+          project_id TEXT NOT NULL REFERENCES projects(id) ON DELETE CASCADE,
+          definition_id TEXT,
+          path TEXT NOT NULL,
+          definition TEXT,
+          sources TEXT,
+          definition_version TEXT,
+          commit_sha TEXT,
+          error TEXT,
+          removed_at TEXT,
+          created_at TEXT NOT NULL,
+          updated_at TEXT NOT NULL
+        )
+      `);
+      await ctx().exec(sql`
+        CREATE UNIQUE INDEX IF NOT EXISTS repo_automations_project_definition
+        ON repo_automations (project_id, definition_id)
+      `);
+      await ctx().exec(sql`
+        CREATE TABLE IF NOT EXISTS repo_automation_syncs (
+          project_id TEXT PRIMARY KEY REFERENCES projects(id) ON DELETE CASCADE,
+          repository TEXT,
+          branch TEXT,
+          commit_sha TEXT,
+          checked_at TEXT,
+          next_check_at TEXT NOT NULL,
+          lease_until TEXT,
+          error TEXT
+        )
+      `);
+      await ctx().addColumn('automations', 'repo_automation_id', 'TEXT');
+      await ctx().addColumn('automations', 'approved_check', 'TEXT');
+      await ctx().addColumn('automations', 'skill_config', 'TEXT');
+      await ctx().addColumn('automations', 'definition_version', 'TEXT');
+      await ctx().addColumn('automations', 'definition_commit', 'TEXT');
+      await ctx().addColumn('automations', 'pending_definition_id', 'TEXT');
+      await ctx().addColumn('automations', 'pending_pull_request', 'TEXT');
+      await ctx().addColumn('automation_runs', 'definition_version', 'TEXT');
+      await ctx().addColumn('automation_runs', 'definition_commit', 'TEXT');
+      await ctx().exec(sql`
+        CREATE UNIQUE INDEX IF NOT EXISTS automations_repo_automation
+        ON automations (repo_automation_id)
+      `);
     },
   },
 ];

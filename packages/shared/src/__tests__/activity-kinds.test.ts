@@ -128,6 +128,12 @@ describe('parseActivityInput for the new kinds', () => {
     },
     'agents.stopped': { reason: 'runner-binding-changed' },
     'automation.unscheduled': { automationId: 'a1', schedule: 'every morning' },
+    'automation.definition_changed': {
+      automationId: 'a1',
+      path: '.funny/automations/a.yaml',
+      fields: ['schedule'],
+    },
+    'automation.save_to_repository': { automationId: 'a1', path: '.funny/automations/a.yaml' },
     'automation.skipped': { automationId: 'a1', runningSince: '2026-11-22T10:00:00.000Z' },
     'github.write': { action: 'pr-merge', prNumber: 7, repo: 'o/r' },
     'git.destructive': { action: 'discard', paths: ['a.ts', 'b.ts'] },

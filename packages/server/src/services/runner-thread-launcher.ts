@@ -49,7 +49,9 @@ export type StartThreadError =
   /** The user can no longer start threads in the project. */
   | { kind: 'access-lost'; status: 403; message: string }
   /** A run of the automation is in progress, and two at once would do the same work. */
-  | { kind: 'already-running'; status: 409; message: string };
+  | { kind: 'already-running'; status: 409; message: string }
+  /** An automation of the repository that is off, or whose check nobody approved. */
+  | { kind: 'not-approved'; status: 409; message: string };
 
 export interface StartedThread {
   /** The runner's response body (the created thread). */

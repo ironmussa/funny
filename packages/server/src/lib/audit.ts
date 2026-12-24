@@ -35,6 +35,8 @@ type AuditAction =
   | 'factory.disabled_access_lost'
   /** An automation was turned off: its owner lost the account or the project. */
   | 'automation.disabled_access_lost'
+  /** A member turned on an automation of the repository, or approved its changed check. */
+  | 'automation.check_approved'
   /** An invite link was refused: its creator can no longer grant its role. */
   | 'invite.creator_lost_authority'
   | 'factory.run_stopped'

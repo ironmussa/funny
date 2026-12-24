@@ -451,6 +451,8 @@ async function configureAgentRequests(
  * The server's own background jobs that need runners: the issue factory and the
  * storage cleanup (startup, hourly and on policy change; storage-cleanup).
  */
+let stopRepoAutomationSync: (() => void) | null = null;
+
 async function startServerJobs(
   ports: import('../../services/runner-thread-launcher.js').RunnerPorts,
   browserEvents: { toUser(userId: string, event: BrowserEvent): void },
@@ -458,10 +460,13 @@ async function startServerJobs(
   await startIssueFactory(ports, browserEvents);
   const { startStorageCleanup } = await import('../../services/storage-cleanup/index.js');
   startStorageCleanup(ports, browserEvents);
+  const { startRepoAutomationSync } = await import('../../services/repo-automations/index.js');
+  stopRepoAutomationSync = startRepoAutomationSync();
 }
 
 /** Stops the jobs `startServerJobs` started, before the runner transport goes away. */
 async function stopServerJobs(): Promise<void> {
+  stopRepoAutomationSync?.();
   (await import('../../services/storage-cleanup/index.js')).stopStorageCleanup();
   const { stopFactoryWatcher } = await import('../../services/factory/engine/index.js');
   stopFactoryWatcher();

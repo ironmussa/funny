@@ -217,6 +217,8 @@ export function createFactoryGithub(
     readDefaultBranchFile: (reader, path) => hostResult(reads(reader).readDefaultBranchFile(path)),
     defaultBranchHead: (reader) => hostResult(reads(reader).defaultBranchHead()),
     readFileAt: (reader, path, ref) => hostResult(reads(reader).readFileAt(path, ref)),
+    listFolderAt: (reader, path, sha) => hostResult(reads(reader).listFolderAt(path, sha)),
+    proposeFile: (reader, file) => hostResult(reads(reader).proposeFile(file)),
     findPullRequest: (reader, branch, state) =>
       hostResult(reads(reader).findPullRequest(branch, state)),
     branchAhead: (reader, branch, against) =>

@@ -6,7 +6,7 @@
  */
 
 /** The kinds the browser client maps to query keys. */
-export type FactoryChangeKind = 'run' | 'gate' | 'finding' | 'approval';
+export type FactoryChangeKind = 'run' | 'gate' | 'finding' | 'approval' | 'settings';
 
 export interface FactoryChangeNotice {
   factoryId: string;

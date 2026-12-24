@@ -628,6 +628,9 @@ export function applyFactoryChanged(
       projectId,
     ]);
   }
+  if (kinds.has('settings')) {
+    void layer.queryClient.invalidateQueries({ queryKey: factorySettingsKey(projectId) });
+  }
   if (kinds.has('approval')) {
     void layer.queryClient.invalidateQueries({ queryKey: approvalRequestsKey(projectId) });
   }

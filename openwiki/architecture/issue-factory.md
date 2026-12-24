@@ -102,7 +102,10 @@ watcher tick stays as the backstop for wakes.
 The client handles the event in `hooks/ws-event-dispatch.ts` → `applyFactoryChanged` in
 `data/factory/queries.ts`, which maps `kinds` to query keys: `run` → run list, queue runs and
 active runs; `gate`, `finding` and `approval` → their own queries for the named runs (or the whole
-project when `runIds` is null) plus the run list. `invalidateQueries` refetches only queries with a
+project when `runIds` is null) plus the run list; `settings` → the factory settings. The settings
+show the last `.funny/factory.yaml` read (`engine/factory-definition-view.ts`): each read of them
+asks GitHub again in the background, and a definition that changed is noticed with that kind. Only
+the settings do this; what the factory acts on reads the definition itself. `invalidateQueries` refetches only queries with a
 mounted reader. Fallback polling is 90 s; a reconnect already invalidates everything
 (`data/resync.ts`). Lanes stay on their own poll (3–15 s while one is merging).
 

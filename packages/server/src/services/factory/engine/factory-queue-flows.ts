@@ -48,6 +48,7 @@ import {
   projectAgentDefaults,
   type WatchedFactory,
 } from '../settings/index.js';
+import { createDefinitionView } from './factory-definition-view.js';
 import type { FactoryQueueError } from './factory-queue.js';
 import type { FactoryTarget } from './factory-watcher.js';
 
@@ -358,8 +359,9 @@ export function createFactoryQueueFlows(ctx: FactoryQueueFlowsContext) {
     flowDefinition,
     readiness,
     validateFlow,
-    readDefinition: (fId: string | null, pId: string, uId: string) =>
+    readDefinition: createDefinitionView((fId, pId, uId) =>
       loadDefinitionVia(readerForValidation(fId, pId, { userId: uId })),
+    ),
     issuelessFlow,
     issuelessRefusal,
   };

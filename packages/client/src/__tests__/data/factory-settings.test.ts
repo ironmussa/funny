@@ -14,7 +14,7 @@ mock.module('@/lib/api/factory', () => ({ factoryApi: { getSettings: api.getSett
 
 const { retryFactorySettings } = await import('@/data/factory/actions');
 const { useFactorySettings, useFactorySettingsFailed } = await import('@/data/factory/hooks');
-const { FACTORY_SETTINGS_RETRY_MS } = await import('@/data/factory/queries');
+const { applyFactoryChanged, FACTORY_SETTINGS_RETRY_MS } = await import('@/data/factory/queries');
 
 const settings: FactorySettings = {
   projectId: 'p1',
@@ -65,6 +65,17 @@ afterEach(() => {
 });
 
 describe('factory settings read', () => {
+  // The server answers with the last definition it read and announces a newer one.
+  test('a settings change reported by the server reads them again', async () => {
+    api.getSettings.mockReturnValue(okAsync(settings));
+    const { result } = renderHook(() => useSettingsState());
+    await rtlWaitFor(() => expect(result.current.settings?.maxConcurrent).toBe(2));
+
+    api.getSettings.mockReturnValue(okAsync({ ...settings, maxConcurrent: 7 }));
+    act(() => applyFactoryChanged({ projectId: 'p1', runIds: [], kinds: ['settings'] }));
+    await rtlWaitFor(() => expect(result.current.settings?.maxConcurrent).toBe(7));
+  });
+
   test('a failed read is reported as failed, not as "no factory"', async () => {
     api.getSettings.mockReturnValue(down());
     const { result } = renderHook(() => useSettingsState());

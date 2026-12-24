@@ -1,0 +1,25 @@
+/// Experiment: part of `@funny/native-git` (Rust + gitoxide) on Blood's own `git` package.
+/// `napi.c` turns the one C entry point into the module's JavaScript functions.
+Package {
+    name: "funny_git"
+    src: "src"
+    toolchain: "0.0.21"
+    caps: [.Env, .Fs]
+    deps: [
+        Dep { name: "git", source: .Blood, caps: [.Env, .Fs], allow_ffi: true }
+    ]
+    grants: [
+        Grant { via: ["git", "walk"], caps: [.Env, .Fs], allow_ffi: true }
+        // The C ABI diff exports for other hosts. Nothing here calls it.
+        Grant {
+            via: ["git", "diff"]
+            allow_ffi: true
+            allow_callbacks: [
+                "blood_diff_abi_version", "blood_diff_lines", "blood_diff_patch", "blood_diff_unified",
+                "blood_differ_free", "blood_differ_lines", "blood_differ_new", "blood_differ_unified",
+                "blood_edit_find", "blood_edit_replace",
+            ]
+        }
+    ]
+    ffi: Ffi { symbols: ["funny_git_*"] }
+}

@@ -1,0 +1,51 @@
+/// The C entry point: a JSON request in, a JSON answer out.
+namespace funny_git
+
+@derive(std.Json)
+pub struct Request { op: str, cwd: str, args: Vec<str> }
+
+const FAILED: i32 = -1
+const OK: i32 = 1
+const TOO_SMALL: i32 = 2
+
+fn run(req: Request) -> str needs { std.sys.Fs } fails { git.Error, std.sys.IoError, std.Malformed, std.Overflow } {
+    let o = open(req.cwd)?
+    let arg = arg_at(req, 0)
+    match req.op {
+        "getCurrentBranch" => std.json.encode(current_branch(o.repo)?),
+        "listBranches" => std.json.encode(branches(o.repo)?),
+        "listBranchesDetailed" => std.json.encode(branches_detailed(o.repo)?),
+        "getDefaultBranch" => std.json.encode(default_branch(o.repo)?),
+        "getLog" => std.json.encode(log(mut o, std.num.parse_u64(arg)?)?),
+        "getCommitBody" => std.json.encode(commit_body(mut o, arg)?),
+        "isAncestor" => std.json.encode(is_ancestor(mut o, arg, arg_at(req, 1))?),
+        "getUnpulledHashes" => std.json.encode(unpulled(mut o)?),
+        "getCommitFiles" => std.json.encode(commit_files(mut o, arg)?),
+        _ => fail std.Malformed { at: 0 },
+    }
+}
+
+fn arg_at(req: Request, i: u64) -> str { req.args.get_cloned(i) ?? "" }
+
+/// Writes the answer, or the error's text, into `out`. `needed` is its length: with
+/// `TOO_SMALL` nothing was written and the caller asks again with that much room.
+@export("funny_git_call")
+pub fn call(request: [u8], mut out: [u8], mut needed: u64) -> i32 {
+    provide { std.sys.SystemFs } {
+        let code = OK
+        let answer = try {
+            let text = std.text.from_utf8_slice(request)?
+            run(std.json.decode<Request>(text)?)?
+        } catch {
+            std.sys.IoError { path, kind } => { code = FAILED; "${kind}: ${path}" }
+            std.Malformed { at } => { code = FAILED; "bad request at ${at}" }
+            std.Overflow { .. } => { code = FAILED; "number too large" }
+            std.json.Bad { .. } => { code = FAILED; "bad JSON request" }
+            e => { code = FAILED; "${e}" }
+        }
+        needed = answer.len()
+        if needed > out.len { return TOO_SMALL }
+        let _ = std.slice.copy_bytes(mut out, std.bytes.of_str(answer))
+        code
+    }
+}

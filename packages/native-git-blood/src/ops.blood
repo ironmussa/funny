@@ -1,0 +1,186 @@
+/// The git reads, with the results of the Rust module's functions of the same name.
+namespace funny_git
+
+@derive(std.Json)
+@std.Json(rename_all: "camelCase")
+pub struct LogEntry {
+    hash: str
+    short_hash: str
+    author: str
+    authored_at: i64
+    message: str
+    body: str
+}
+
+@derive(std.Json)
+@std.Json(rename_all: "camelCase")
+pub struct BranchInfo { name: str, is_local: bool, is_remote: bool }
+
+@derive(std.Json)
+pub struct CommitFile { path: str, status: str, additions: u64, deletions: u64 }
+
+/// One opened repository with its object store.
+pub struct Opened { repo: git.Repo, store: git.object.Store }
+
+pub fn open(cwd: str) -> Opened needs { std.sys.Fs } fails { git.Error, std.sys.IoError } {
+    // `git.open` searches upwards from a missing folder too, so a removed worktree inside a
+    // checkout would answer with the checkout's own state.
+    if !std.sys.Fs.exists(cwd)? { fail git.Error.NotARepo }
+    let repo = git.open(cwd)?
+    let store = git.object.Store.open(repo)?
+    Opened { repo: move repo, store: move store }
+}
+
+/// Everything after the first line, trimmed.
+fn body_of(message: str) -> str {
+    let at = message.find("\n") catch { std.NotFound => return "" }
+    message[at + 1..message.len()].trim()
+}
+
+pub fn current_branch(repo: git.Repo) -> Option<str> needs { std.sys.Fs } fails { git.Error, std.sys.IoError } {
+    git.refs.head_branch(repo)?
+}
+
+fn short_names(refs: Vec<git.refs.Ref>, prefix: str) -> Vec<str> {
+    let out: Vec<str> = []
+    for r in refs { out.push(r.name[prefix.len()..r.name.len()].clone()) }
+    out
+}
+
+fn local_names(repo: git.Repo) -> Vec<str> needs { std.sys.Fs } fails { git.Error, std.sys.IoError } {
+    short_names(git.refs.list_branches(repo)?, "refs/heads/")
+}
+
+/// Branches of `origin`, without its `HEAD`.
+fn origin_names(repo: git.Repo) -> Vec<str> needs { std.sys.Fs } fails { git.Error, std.sys.IoError } {
+    let prefix = "refs/remotes/origin/"
+    let out: Vec<str> = []
+    for name in short_names(git.refs.list_refs(repo, prefix)?, prefix) {
+        if !name.contains("HEAD") { out.push(name.clone()) }
+    }
+    out
+}
+
+/// Local branches, then the ones only `origin` has; the unborn branch of an empty repository.
+pub fn branches(repo: git.Repo) -> Vec<str> needs { std.sys.Fs } fails { git.Error, std.sys.IoError } {
+    let out = local_names(repo)?
+    let seen: std.Set<str> = std.Set.new()
+    for name in out { seen.insert(name.clone()) }
+    for name in origin_names(repo)? {
+        if seen.insert(name.clone()) { out.push(name.clone()) }
+    }
+    if out.is_empty() {
+        if current_branch(repo)? is .Some(head) { out.push(head) }
+    }
+    out
+}
+
+pub fn branches_detailed(repo: git.Repo) -> Vec<BranchInfo> needs { std.sys.Fs } fails { git.Error, std.sys.IoError } {
+    let local: std.Set<str> = std.Set.new()
+    for name in local_names(repo)? { local.insert(name.clone()) }
+    let remote: std.Set<str> = std.Set.new()
+    for name in origin_names(repo)? { remote.insert(name.clone()) }
+    let out: Vec<BranchInfo> = []
+    for name in branches(repo)? {
+        let is_remote = remote.contains(name)
+        out.push(BranchInfo { name: name.clone(), is_local: local.contains(name) || !is_remote, is_remote: is_remote })
+    }
+    out.sort_by(|a: BranchInfo, b: BranchInfo| -> std.Ordering {
+        std.text.lower(a.name).cmp(std.text.lower(b.name))
+    })
+    out
+}
+
+/// What `origin/HEAD` points to, else main, master, develop, else the first branch.
+pub fn default_branch(repo: git.Repo) -> Option<str> needs { std.sys.Fs } fails { git.Error, std.sys.IoError } {
+    let head: Option<git.refs.Ref> = try { .Some(git.refs.read_ref(repo, "refs/remotes/origin/HEAD")?) } catch {
+        git.Error.RefNotFound => .None,
+        e => fail e,
+    }
+    if head is .Some(r) {
+        if r.target is .Symbolic { target } {
+            let prefix = "refs/remotes/origin/"
+            if target.starts_with(prefix) { return .Some(target[prefix.len()..target.len()].clone()) }
+        }
+    }
+    let names = local_names(repo)?
+    for wanted in ["main", "master", "develop"] {
+        if names.contains(wanted) { return .Some(wanted.clone()) }
+    }
+    names.get_cloned(0)
+}
+
+pub fn log(mut o: Opened, limit: u64) -> Vec<LogEntry> needs { std.sys.Fs } fails { git.Error, std.sys.IoError } {
+    if limit == 0 { return [] }
+    let head = git.rev.rev_parse(o.repo, mut o.store, "HEAD")?
+    let walk = git.rev.Walk.new(git.rev.WalkOptions { max_count: limit })
+    walk.push(head)
+    let out: Vec<LogEntry> = []
+    for e in walk.walk(mut o.store)? {
+        let hash = e.oid.to_hex()
+        out.push(LogEntry {
+            short_hash: hash[0..7].clone()
+            hash: hash
+            author: e.commit.author.name.clone()
+            authored_at: e.commit.author.timestamp * 1000
+            message: e.commit.summary.trim()
+            body: body_of(e.commit.message)
+        })
+    }
+    out
+}
+
+pub fn commit_body(mut o: Opened, rev: str) -> str needs { std.sys.Fs } fails { git.Error, std.sys.IoError } {
+    let oid = git.rev.rev_parse(o.repo, mut o.store, rev)?
+    body_of(o.store.read_commit(oid)?.message)
+}
+
+pub fn is_ancestor(mut o: Opened, ancestor: str, descendant: str) -> bool needs { std.sys.Fs } fails { git.Error, std.sys.IoError } {
+    let a = git.rev.rev_parse(o.repo, mut o.store, "${ancestor}^{commit}")?
+    let d = git.rev.rev_parse(o.repo, mut o.store, "${descendant}^{commit}")?
+    match git.rev.merge_base(mut o.store, a, d)? {
+        .Some(base) => base == a,
+        .None => false,
+    }
+}
+
+/// `git rev-list --remotes --not --branches`, at most 1000.
+pub fn unpulled(mut o: Opened) -> Vec<str> needs { std.sys.Fs } fails { git.Error, std.sys.IoError } {
+    let walk = git.rev.Walk.new(git.rev.WalkOptions { max_count: 1000 })
+    let any = false
+    for r in git.refs.list_refs(o.repo, "refs/remotes/")? {
+        walk.push(git.refs.resolve_ref(o.repo, r.name)?)
+        any = true
+    }
+    if !any { return [] }
+    for r in git.refs.list_branches(o.repo)? { walk.hide(git.refs.resolve_ref(o.repo, r.name)?) }
+    let out: Vec<str> = []
+    for e in walk.walk(mut o.store)? { out.push(e.oid.to_hex()) }
+    out
+}
+
+fn blob_of(mut store: git.object.Store, oid: Option<git.Oid>) -> Vec<u8> needs { std.sys.Fs } fails { git.Error, std.sys.IoError } {
+    match oid {
+        .Some(id) => store.read_blob(id)?,
+        .None => [],
+    }
+}
+
+/// Files a commit changed against its first parent, with line counts.
+pub fn commit_files(mut o: Opened, rev: str) -> Vec<CommitFile> needs { std.sys.Fs } fails { git.Error, std.sys.IoError } {
+    let oid = git.rev.rev_parse(o.repo, mut o.store, rev)?
+    let commit = o.store.read_commit(oid)?
+    let parent: Option<git.Oid> = if commit.parents.is_empty() { .None } else {
+        .Some(o.store.read_commit(commit.parents[0])?.tree)
+    }
+    let out: Vec<CommitFile> = []
+    for f in git.diff.diff_trees(mut o.store, parent, .Some(commit.tree), git.diff.TreeDiffOptions.default())? {
+        if f.old_oid == f.new_oid { continue }
+        let old = blob_of(mut o.store, f.old_oid)?
+        let new = blob_of(mut o.store, f.new_oid)?
+        let stats = git.diff.diff_blobs(old, new, 0).stats
+        let status = match f.kind { .Added => "added", .Deleted => "deleted", .Modified | .TypeChanged => "modified" }
+        out.push(CommitFile { path: f.path.clone(), status: status, additions: stats.added, deletions: stats.deleted })
+    }
+    out
+}

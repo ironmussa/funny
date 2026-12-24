@@ -4,7 +4,7 @@ Package {
     name: "funny_git"
     src: "src"
     toolchain: "0.0.21"
-    caps: [.Env, .Fs]
+    caps: [.Env, .Fs, .Scheduler]
     deps: [
         Dep { name: "git", source: .Blood, caps: [.Env, .Fs], allow_ffi: true }
         Dep { name: "walk", source: .Blood, caps: [.Env, .Fs], allow_ffi: true }

@@ -68,6 +68,29 @@ Blood is wrong in two, because its `git` package does not read the setting:
 `git.status` looks only at whether a submodule's folder exists and knows no `.gitattributes`, so
 `src/status.blood` adds both (`binary` and `-diff` only, from the checkout's own files).
 
+## `getCommitFiles` on several cores
+
+From 32 changed files on, the files are shared out among Blood's workers. The Rust column is #709,
+which does the same with threads. Median ms from Bun, 4 cores; "x4" is four calls at once.
+
+| Commit        | Rust | Blood | Blood, patched | Blood, patched, one worker |
+| ------------- | ---- | ----- | -------------- | -------------------------- |
+| 256 files     | 11   | 34    | 14             | 22                         |
+| 256 files, x4 | 32   | 71    | 32             | 24                         |
+| 666 files     | 21   | 51    | 24             | 46                         |
+| 666 files, x4 | 71   | 141   | 64             | 50                         |
+
+- Without the patches below, every worker reads far more of the pack than it needs, so sharing makes
+  four calls at once slower than one worker each (52 and 110 ms).
+- With the patches one call takes about half the time, and four at once still lose something: the
+  cores are busy already, and each share opens the pack again.
+- The two modules count 7 of these 922 files differently, by one to five lines: gitoxide is asked
+  for a histogram diff, Blood uses its own. Blood's counts are the ones `git show --numstat` gives.
+
+A log cannot be shared out this way, since each commit names the next one. With the ids known
+beforehand, reading 500 commits goes from 5.2 to 2.9 ms on 4 workers; that needs git's
+`commit-graph`, which Blood's package does not read. Branch lists take 0.1 ms, too short to gain.
+
 ## Patches to Blood's `git` package
 
 `patches/` holds three changes to try there, made on v0.0.21 and tested on Linux x86-64 only. This

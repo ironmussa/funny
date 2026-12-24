@@ -37,6 +37,35 @@ describe.skipIf(!built)('native-git-blood', () => {
   });
   afterAll(() => rmSync(dir, { recursive: true, force: true }));
 
+  test('getCommitFiles: a commit shared out among workers lists every file once', async () => {
+    const base = mkdtempSync(join(tmpdir(), 'native-git-blood-many-'));
+    const run = (...args: string[]) =>
+      execFileSync('git', ['-c', 'user.email=t@t', '-c', 'user.name=t', ...args], {
+        cwd: base,
+        encoding: 'utf8',
+      });
+    const writeAll = (lines: (i: number) => number) => {
+      for (let i = 0; i < 90; i++) writeFileSync(join(base, `f${i}`), 'x\n'.repeat(lines(i)));
+    };
+    try {
+      run('init', '-qb', 'main');
+      writeAll((i) => i + 1);
+      run('add', '-A');
+      run('commit', '-qm', 'first');
+      writeAll((i) => 2 * i + 2);
+      run('commit', '-qam', 'second');
+      const files = await blood.getCommitFiles(base, 'HEAD');
+      const rows = files.map(
+        (f: { path: string; additions: number; deletions: number }) =>
+          `${f.additions}\t${f.deletions}\t${f.path}`,
+      );
+      expect(rows).toHaveLength(90);
+      expect(rows).toEqual(run('show', '--format=', '--numstat', 'HEAD').trim().split('\n'));
+    } finally {
+      rmSync(base, { recursive: true, force: true });
+    }
+  });
+
   test('getUncommittedStats: staged, removed, new, ignored, binary and link changes', async () => {
     const base = mkdtempSync(join(tmpdir(), 'native-git-blood-status-'));
     const run = (...args: string[]) => execFileSync('git', args, { cwd: base, encoding: 'utf8' });

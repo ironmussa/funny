@@ -169,23 +169,63 @@ fn blob_of(mut store: git.object.Store, oid: Option<git.Oid>) -> Vec<u8> needs {
 /// The mode git gives a submodule, 0o160000.
 const GITLINK: u32 = 57344
 
+/// Fewer changed files than this are counted by the caller alone.
+const MIN_SHARED_FILES: u64 = 32
+
+/// What one worker counted, or why it stopped.
+struct Counted { files: Vec<CommitFile>, git_error: Option<git.Error>, io_error: Option<std.sys.IoError> }
+
+fn count_files(mut store: git.object.Store, diffs: [git.diff.FileDiff]) -> Vec<CommitFile> needs { std.sys.Fs } fails { git.Error, std.sys.IoError } {
+    let out: Vec<CommitFile> = []
+    for f in diffs {
+        if f.old_oid == f.new_oid { continue }
+        // A submodule names a commit of another repository: there is nothing to read here.
+        if f.old_mode == GITLINK || f.new_mode == GITLINK { continue }
+        let old = blob_of(mut store, f.old_oid)?
+        let new = blob_of(mut store, f.new_oid)?
+        let stats = git.diff.diff_blobs(old, new, 0).stats
+        let status = match f.kind { .Added => "added", .Deleted => "deleted", .Modified | .TypeChanged => "modified" }
+        out.push(CommitFile { path: f.path.clone(), status: status, additions: stats.added, deletions: stats.deleted })
+    }
+    out
+}
+
+/// One worker's share. A store reads through a buffer of its own, so each share opens one.
+fn count_share(repo: git.Repo, diffs: [git.diff.FileDiff]) -> Counted needs { std.sys.Fs } {
+    try {
+        let store = git.object.Store.open(repo)?
+        Counted { files: count_files(mut store, diffs)?, git_error: .None, io_error: .None }
+    } catch {
+        std.sys.IoError { path, kind } => Counted { files: [], git_error: .None, io_error: .Some(std.sys.IoError { path, kind }) },
+        e => Counted { files: [], git_error: .Some(e), io_error: .None },
+    }
+}
+
 /// Files a commit changed against its first parent, with line counts.
-pub fn commit_files(mut o: Opened, rev: str) -> Vec<CommitFile> needs { std.sys.Fs } fails { git.Error, std.sys.IoError } {
+pub fn commit_files(mut o: Opened, rev: str) -> Vec<CommitFile> needs { std.sys.Fs, std.tasks.Tasks } fails { git.Error, std.sys.IoError } {
     let oid = git.rev.rev_parse(o.repo, mut o.store, rev)?
     let commit = o.store.read_commit(oid)?
     let parent: Option<git.Oid> = if commit.parents.is_empty() { .None } else {
         .Some(o.store.read_commit(commit.parents[0])?.tree)
     }
+    let diffs = git.diff.diff_trees(mut o.store, parent, .Some(commit.tree), git.diff.TreeDiffOptions.default())?
+    let n = diffs.len()
+    let width = std.tasks.Tasks.width()
+    if n < MIN_SHARED_FILES || width < 2 { return count_files(mut o.store, diffs.view_of())? }
+    // Two shares per worker, so one with large files does not hold up the rest.
+    let share = n / (width * 2) + 1
+    let starts: Vec<u64> = []
+    let at: u64 = 0
+    while at < n { starts.push(at); at += share }
+    let repo = o.repo.clone()
+    let counted = std.tasks.par_map_dynamic(starts.view_of(), 1u64, |from: u64| -> Counted {
+        count_share(repo, diffs[from..(if from + share < n { from + share } else { n })])
+    })
     let out: Vec<CommitFile> = []
-    for f in git.diff.diff_trees(mut o.store, parent, .Some(commit.tree), git.diff.TreeDiffOptions.default())? {
-        if f.old_oid == f.new_oid { continue }
-        // A submodule names a commit of another repository: there is nothing to read here.
-        if f.old_mode == GITLINK || f.new_mode == GITLINK { continue }
-        let old = blob_of(mut o.store, f.old_oid)?
-        let new = blob_of(mut o.store, f.new_oid)?
-        let stats = git.diff.diff_blobs(old, new, 0).stats
-        let status = match f.kind { .Added => "added", .Deleted => "deleted", .Modified | .TypeChanged => "modified" }
-        out.push(CommitFile { path: f.path.clone(), status: status, additions: stats.added, deletions: stats.deleted })
+    for c in move counted {
+        if c.io_error is .Some(e) { fail e }
+        if c.git_error is .Some(e) { fail e }
+        for f in c.files { out.push(f.clone()) }
     }
     out
 }

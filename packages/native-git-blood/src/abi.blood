@@ -12,7 +12,7 @@ extern service Host {
     fn answer(bytes: [u8]) = "funny_git_answer"
 }
 
-fn run(req: Request) -> str needs { std.sys.Fs } fails { git.Error, std.sys.IoError, std.Malformed, std.Overflow } {
+fn run(req: Request) -> str needs { std.sys.Fs, std.tasks.Tasks } fails { git.Error, std.sys.IoError, std.Malformed, std.Overflow } {
     let o = open(req.cwd)?
     let arg = arg_at(req, 0)
     match req.op {
@@ -35,7 +35,7 @@ fn arg_at(req: Request, i: u64) -> str { req.args.get_cloned(i) ?? "" }
 /// Hands the answer, or the error's text, to the host once.
 @export("funny_git_call")
 pub fn call(request: [u8]) -> i32 {
-    provide { std.sys.SystemFs, Host } {
+    provide { std.sys.SystemFs, std.tasks.PoolTasks, Host } {
         let code = OK
         let answer = try {
             let text = std.text.from_utf8_slice(request)?

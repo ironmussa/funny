@@ -1,0 +1,38 @@
+namespace walks
+
+fn hex(ids: Vec<git.Oid>) -> str { let s = ""; for i in ids { s = "${s}${i.to_hex()}\n" }; s }
+fn med(move t: Vec<u64>) -> u64 { t.sort(); t[t.len() / 2] / 1000 }
+
+/// usage: walks <repo> <old rev> [list|times] [operation]
+/// `list` prints the ids once, to compare with git; `times` prints the median of 15 runs.
+pub fn main() needs { std.sys.Host } fails { git.Error, std.sys.IoError } { provide { std.tasks.PoolTasks } { run()? } }
+fn run() needs { std.sys.Host, std.tasks.Tasks } fails { git.Error, std.sys.IoError } {
+    let cwd = std.os.args()[0].clone()
+    let old = std.os.args()[1].clone()
+    let list = std.os.args().len() > 2 && std.os.args()[2] == "list"
+    for op in ["log20", "log500", "par20", "par500", "parall", "partopo", "logall", "topo500", "parse", "ancestor", "range", "ids500", "idsall", "idstopo", "idsrange"] { if std.os.args().len() > 3 && op != std.os.args()[3] { continue }
+        let times: Vec<u64> = []
+        let note = ""
+        for _ in 0u64..(if list { 1u64 } else { 15u64 }) {
+            let t0 = std.perf.now_ns()
+            let repo = git.open(cwd)?
+            let store = git.object.Store.open(repo)?
+            let head = git.rev.rev_parse(repo, mut store, "HEAD")?
+            let base = if op == "ancestor" || op.ends_with("range") || op == "parse" { git.rev.rev_parse(repo, mut store, old)? } else { head }
+            let ids: Vec<git.Oid> = []
+            if op == "parse" { ids.push(base) } else if op == "ancestor" {
+                if git.rev.merge_base(mut store, base, head)? is .Some(b) { ids.push(b) }
+            } else {
+                let order: git.rev.SortOrder = if (op == "topo500" || op == "idstopo" || op == "partopo") { .Topo } else { git.rev.WalkOptions.default().order }
+                let n: u64 = match op { "log20" | "par20" => 20, "partopo" | "par500" | "log500" | "topo500" | "ids500" | "idstopo" => 500, _ => 0 }
+                let w = git.rev.Walk.new(git.rev.WalkOptions { max_count: n, order: order })
+                w.push(head)
+                if op.ends_with("range") { w.hide(base) }
+                if op.starts_with("ids") { ids = w.walk_oids(mut store)? } else if op.starts_with("par") && op != "parse" { for e in w.walk_par(mut store)? { ids.push(e.oid) } } else { for e in w.walk(mut store)? { ids.push(e.oid) } }
+            }
+            times.push(std.perf.now_ns() - t0)
+            note = if list { hex(ids) } else { "${ids.len()} ids" }
+        }
+        if list { std.sys.Stdio.write_out("${op}\n${note}")? } else { std.sys.Stdio.write_out("${op} ${med(times)} us ${note}\n")? }
+    }
+}

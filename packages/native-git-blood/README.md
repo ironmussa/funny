@@ -13,6 +13,17 @@ bun bench.ts <repo>     # against the Rust module, which must be built too
 `src/ops.blood` and `src/status.blood` have the git reads, `src/abi.blood` the one C entry point (JSON in, JSON out),
 `napi.c` runs it on libuv's workers and `index.js` gives the functions their usual signatures.
 
+## Where this stands (2026-12-24)
+
+- With the five patches Blood is as fast as the Rust module in the long log and the working tree
+  status, and gives the same answers. Published Blood takes about twice as long.
+- Next: publish the [issues](issues/README.md), then try each new Blood release again without the
+  patches. What is left in `getLog` is mostly the JSON between Blood and JavaScript, in `napi.c`,
+  `src/abi.blood` and `index.js`.
+- To go on from a new machine: install Blood from a clone of its repository with
+  `sh tools/install/install.sh --version 0.0.22`, then follow [tools/README.md](tools/README.md).
+- The comparison also led to three fixes of the Rust module: pull requests #707, #708 and #709.
+
 ## Result (2026-12-24, Linux x86-64, funny's repository: 3,850 commits, 6,941 files)
 
 Median milliseconds per call. The Rust module keeps repositories open between calls

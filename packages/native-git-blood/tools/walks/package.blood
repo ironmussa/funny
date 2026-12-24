@@ -1,0 +1,7 @@
+Package {
+    name: "walks"
+    src: "src"
+    entry: "walks.main"
+    caps: [.Fs, .Net, .Process, .Env, .Stdio, .Tty, .Clock, .Random, .Db, .Scheduler]
+    deps: [Dep { name: "git", caps: [.Env, .Fs], allow_ffi: true }]
+}

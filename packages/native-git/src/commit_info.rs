@@ -2,7 +2,8 @@ use std::sync::atomic::{AtomicUsize, Ordering};
 use std::thread;
 
 use gix::bstr::ByteSlice;
-use gix::object::tree::diff::Change;
+use gix::diff::tree::recorder::Change;
+use gix::object::tree::EntryMode;
 
 use crate::blob_diff::count_diff_lines;
 use crate::repo_cache::with_repo;
@@ -65,41 +66,67 @@ pub(crate) fn commit_files_for_hash(repo: &gix::Repository, hash: &str) -> napi:
     .and_then(|obj| obj.try_into_commit().ok())
     .and_then(|pc| pc.tree().ok());
 
-  // Only folders whose tree differs are read.
-  let mut changed: Vec<ChangedFile> = Vec::new();
-  parent_tree
-    .unwrap_or_else(|| repo.empty_tree())
-    .changes()
-    .map_err(|e| napi::Error::from_reason(format!("Failed to prepare tree diff: {e}")))?
-    .options(|opts| {
-      opts.track_rewrites(None);
-    })
-    .for_each_to_obtain_tree(&commit_tree, |change| {
-      let blob = |mode: gix::object::tree::EntryMode, id: gix::Id<'_>| mode.is_blob().then(|| id.detach());
-      let (old, new) = match change {
-        Change::Addition { entry_mode, id, .. } => (None, blob(entry_mode, id)),
-        Change::Deletion { entry_mode, id, .. } => (blob(entry_mode, id), None),
-        Change::Modification { previous_entry_mode, previous_id, entry_mode, id, .. } => {
-          (blob(previous_entry_mode, previous_id), blob(entry_mode, id))
-        }
-        // Not reported with rewrite tracking off.
-        Change::Rewrite { .. } => (None, None),
-      };
-      // Equal on both sides: a change of mode only, or neither side a file.
-      if old != new {
-        changed.push((change.location().to_str_lossy().into_owned(), old, new));
-      }
-      Ok(std::ops::ControlFlow::Continue(()))
-    })
-    .map_err(|e| napi::Error::from_reason(format!("Failed to diff trees: {e}")))?;
+  // Only folders whose tree differs are read. The plumbing diff, because the one
+  // of `gix::Tree` also loads the checkout's index, which a commit does not need.
+  let empty = repo.empty_tree();
+  let old_tree = parent_tree.as_ref().unwrap_or(&empty);
+  let mut recorder = gix::diff::tree::Recorder::default();
+  gix::diff::tree(
+    gix::objs::TreeRefIter::from_bytes(&old_tree.data, repo.object_hash()),
+    gix::objs::TreeRefIter::from_bytes(&commit_tree.data, repo.object_hash()),
+    gix::diff::tree::State::default(),
+    &repo.objects,
+    &mut recorder,
+  )
+  .map_err(|e| napi::Error::from_reason(format!("Failed to diff trees: {e}")))?;
 
-  let mut files = count_changes(repo, &changed);
+  let mut changed: Vec<ChangedFile> = Vec::new();
+  for change in recorder.records {
+    let (path, old, new) = match change {
+      Change::Addition { path, entry_mode, oid, .. } => (path, None, Side::of(entry_mode, oid)),
+      Change::Deletion { path, entry_mode, oid, .. } => (path, Side::of(entry_mode, oid), None),
+      Change::Modification { path, previous_entry_mode, previous_oid, entry_mode, oid } => {
+        (path, Side::of(previous_entry_mode, previous_oid), Side::of(entry_mode, oid))
+      }
+    };
+    if old.is_some() || new.is_some() {
+      changed.push((path.to_str_lossy().into_owned(), old, new));
+    }
+  }
+
+  let mut files = count_changes(repo, &changed)?;
   files.sort_by(|a, b| a.path.cmp(&b.path));
   Ok(files)
 }
 
-/// A changed path with its blob before and after; `None` is a side without the file.
-type ChangedFile = (String, Option<gix::ObjectId>, Option<gix::ObjectId>);
+/// What a path is on one side of the commit: a file, a symlink or a submodule.
+#[derive(Clone, Copy)]
+struct Side {
+  id: gix::ObjectId,
+  submodule: bool,
+}
+
+impl Side {
+  /// `None` for a folder: the files in it are changes of their own.
+  fn of(mode: EntryMode, id: gix::ObjectId) -> Option<Self> {
+    (!mode.is_tree()).then(|| Side { id, submodule: mode.is_commit() })
+  }
+
+  /// The content git compares. A submodule names a commit of another repository,
+  /// which git writes as a line of text.
+  fn read(self, repo: &gix::Repository) -> napi::Result<Vec<u8>> {
+    if self.submodule {
+      return Ok(format!("Subproject commit {}\n", self.id).into_bytes());
+    }
+    let object = repo
+      .find_object(self.id)
+      .map_err(|e| napi::Error::from_reason(format!("Failed to read blob: {e}")))?;
+    Ok(object.detach().data)
+  }
+}
+
+/// A changed path before and after; `None` is a side without it.
+type ChangedFile = (String, Option<Side>, Option<Side>);
 
 /// Threads one call may use. Several calls run at once, each on its own libuv worker.
 const MAX_THREADS: usize = 4;
@@ -109,7 +136,7 @@ const MIN_FILES_PER_THREAD: usize = 16;
 const FILES_PER_TURN: usize = 8;
 
 /// Line counts of every changed file, in no particular order.
-fn count_changes(repo: &gix::Repository, changed: &[ChangedFile]) -> Vec<CommitFileEntry> {
+fn count_changes(repo: &gix::Repository, changed: &[ChangedFile]) -> napi::Result<Vec<CommitFileEntry>> {
   let threads = thread::available_parallelism()
     .map_or(1, |n| n.get())
     .min(MAX_THREADS)
@@ -119,15 +146,17 @@ fn count_changes(repo: &gix::Repository, changed: &[ChangedFile]) -> Vec<CommitF
   }
   let shared = repo.clone().into_sync();
   let next = AtomicUsize::new(0);
-  let work = |repo: &gix::Repository| {
+  let work = |repo: &gix::Repository| -> napi::Result<Vec<CommitFileEntry>> {
     let mut files = Vec::new();
     while let Some(turn) = changed
       .chunks(FILES_PER_TURN)
       .nth(next.fetch_add(1, Ordering::Relaxed))
     {
-      files.extend(turn.iter().map(|file| count_change(repo, file)));
+      for file in turn {
+        files.push(count_change(repo, file)?);
+      }
     }
-    files
+    Ok(files)
   };
   thread::scope(|scope| {
     // A thread the system refuses to start leaves its files to the others.
@@ -139,23 +168,25 @@ fn count_changes(repo: &gix::Repository, changed: &[ChangedFile]) -> Vec<CommitF
           .ok()
       })
       .collect();
-    let mut files = work(repo);
+    let mut files = work(repo)?;
     for helper in helpers {
       match helper.join() {
-        Ok(found) => files.extend(found),
+        Ok(found) => files.extend(found?),
         Err(panic) => std::panic::resume_unwind(panic),
       }
     }
-    files
+    Ok(files)
   })
 }
 
-fn count_change(repo: &gix::Repository, (path, old, new): &ChangedFile) -> CommitFileEntry {
-  let read = |id: gix::ObjectId| repo.find_object(id).map(|o| o.detach().data).unwrap_or_default();
+fn count_change(repo: &gix::Repository, (path, old, new): &ChangedFile) -> napi::Result<CommitFileEntry> {
   let (status, (additions, deletions)) = match (*old, *new) {
-    (Some(old), Some(new)) => ("modified", count_diff_lines(&read(old), &read(new))),
-    (Some(old), None) => ("deleted", (0, count_lines(&read(old)))),
-    (None, new) => ("added", (new.map_or(0, |id| count_lines(&read(id))), 0)),
+    // The same content: a change of mode only.
+    (Some(old), Some(new)) if old.id == new.id => ("modified", (0, 0)),
+    (Some(old), Some(new)) => ("modified", count_diff_lines(&old.read(repo)?, &new.read(repo)?)),
+    (Some(old), None) => ("deleted", (0, count_lines(&old.read(repo)?))),
+    (None, Some(new)) => ("added", (count_lines(&new.read(repo)?), 0)),
+    (None, None) => ("modified", (0, 0)),
   };
-  CommitFileEntry { path: path.clone(), status: status.to_string(), additions, deletions }
+  Ok(CommitFileEntry { path: path.clone(), status: status.to_string(), additions, deletions })
 }

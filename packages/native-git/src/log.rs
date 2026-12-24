@@ -1,3 +1,6 @@
+use std::cmp::Reverse;
+use std::collections::{BinaryHeap, HashSet};
+
 use gix::bstr::ByteSlice;
 
 use crate::graph_log::checkout_heads;
@@ -24,26 +27,9 @@ pub async fn get_log(cwd: String, limit: Option<u32>) -> napi::Result<Vec<GitLog
     let max = limit.unwrap_or(20) as usize;
     let mut entries: Vec<GitLogEntry> = Vec::with_capacity(max);
 
-    // Newest first, like `git log`. The default order is breadth-first, which
-    // near a merge gives other commits than git once `max` cuts the walk.
-    let iter = repo
-      .rev_walk([head_commit.id()])
-      .sorting(gix::revision::walk::Sorting::ByCommitTime(
-        gix::traverse::commit::simple::CommitTimeOrder::NewestFirst,
-      ))
-      .all()
-      .map_err(|e| napi::Error::from_reason(format!("Failed to start rev walk: {e}")))?;
-
-    for commit_info in iter {
-      if entries.len() >= max {
-        break;
-      }
-      let info = commit_info
-        .map_err(|e| napi::Error::from_reason(format!("Rev walk error: {e}")))?;
-
-      let commit = info
-        .object()
-        .map_err(|e| napi::Error::from_reason(format!("Failed to read commit: {e}")))?;
+    let mut walk = NewestFirst::new(repo, head_commit)?;
+    while entries.len() < max {
+      let Some(commit) = walk.next_commit()? else { break };
 
       let hash = commit.id().to_string();
       let short_hash = hash[..7.min(hash.len())].to_string();
@@ -81,6 +67,60 @@ pub async fn get_log(cwd: String, limit: Option<u32>) -> napi::Result<Vec<GitLog
 
     Ok(entries)
   })
+}
+
+/// Walks commits as `git log` does: newest committer date first, and of two with
+/// the same date the one found first. gix's own walk leaves such ties undefined,
+/// so a limit that cuts between them gave other commits than git.
+struct NewestFirst<'repo> {
+  repo: &'repo gix::Repository,
+  shallow: HashSet<gix::ObjectId>,
+  seen: HashSet<gix::ObjectId>,
+  /// Date, order found (reversed: the heap gives the greatest first).
+  queue: BinaryHeap<(i64, Reverse<usize>)>,
+  /// By order found; taken out once returned.
+  found: Vec<Option<gix::Commit<'repo>>>,
+}
+
+impl<'repo> NewestFirst<'repo> {
+  fn new(repo: &'repo gix::Repository, head: gix::Commit<'repo>) -> napi::Result<Self> {
+    let shallow = repo
+      .shallow_commits()
+      .map_err(|e| napi::Error::from_reason(format!("Failed to read shallow commits: {e}")))?;
+    let mut walk = NewestFirst {
+      repo,
+      shallow: shallow.map(|ids| ids.iter().copied().collect()).unwrap_or_default(),
+      seen: HashSet::from([head.id]),
+      queue: BinaryHeap::new(),
+      found: Vec::new(),
+    };
+    walk.add(head);
+    Ok(walk)
+  }
+
+  fn add(&mut self, commit: gix::Commit<'repo>) {
+    let date = commit.time().map_or(0, |time| time.seconds);
+    self.queue.push((date, Reverse(self.found.len())));
+    self.found.push(Some(commit));
+  }
+
+  fn next_commit(&mut self) -> napi::Result<Option<gix::Commit<'repo>>> {
+    let Some((_, Reverse(at))) = self.queue.pop() else { return Ok(None) };
+    let Some(commit) = self.found[at].take() else { return Ok(None) };
+    // The parents of a shallow commit are not in the repository.
+    if !self.shallow.contains(&commit.id) {
+      for parent in commit.parent_ids() {
+        if self.seen.insert(parent.detach()) {
+          let parent = self
+            .repo
+            .find_commit(parent)
+            .map_err(|e| napi::Error::from_reason(format!("Failed to read commit: {e}")))?;
+          self.add(parent);
+        }
+      }
+    }
+    Ok(Some(commit))
+  }
 }
 
 #[napi]

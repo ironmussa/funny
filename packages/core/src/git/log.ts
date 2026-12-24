@@ -868,8 +868,13 @@ function getCommitFilesUnchecked(
         })),
       ),
       (error) => processError(String(error), 1, ''),
-    );
+      // In a partial clone the CLI fetches the blobs the native module reports missing.
+    ).orElse(() => getCommitFilesCli(cwd, hash));
   }
+  return getCommitFilesCli(cwd, hash);
+}
+
+function getCommitFilesCli(cwd: string, hash: string): ResultAsync<CommitFileEntry[], DomainError> {
   return ResultAsync.fromPromise(
     (async () => {
       // Run both commands in parallel
@@ -884,11 +889,13 @@ function getCommitFilesUnchecked(
         }),
       ]);
 
-      if (nameStatusResult.exitCode !== 0) return [];
+      for (const result of [nameStatusResult, numstatResult]) {
+        if (result.exitCode !== 0) throw new Error(result.stderr.trim() || 'git diff-tree failed');
+      }
 
       // Parse numstat into a map: path → { additions, deletions }
       const statMap = new Map<string, { additions: number; deletions: number }>();
-      if (numstatResult.exitCode === 0 && numstatResult.stdout.trim()) {
+      if (numstatResult.stdout.trim()) {
         for (const line of numstatResult.stdout.trim().split('\n')) {
           const parts = line.split('\t');
           if (parts.length >= 3) {

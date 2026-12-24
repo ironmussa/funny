@@ -7,7 +7,7 @@
 // silently degrades to a CLI-only run that wouldn't catch native regressions.
 
 import { describe, test, expect, beforeEach, afterEach } from 'bun:test';
-import { mkdirSync, rmSync, unlinkSync, writeFileSync } from 'fs';
+import { chmodSync, mkdirSync, rmSync, symlinkSync, unlinkSync, writeFileSync } from 'fs';
 import { tmpdir } from 'os';
 import { resolve } from 'path';
 
@@ -37,7 +37,7 @@ import {
   getNativeGit,
   releaseIdleNativeRepositories,
 } from '../git/native.js';
-import { executeSync, gitRead } from '../git/process.js';
+import { executeSync, gitRead, gitWrite } from '../git/process.js';
 
 const TMP = resolve(tmpdir(), 'core-git-native-parity-' + Date.now());
 
@@ -53,6 +53,10 @@ function initRepo(name = 'repo'): string {
 function commitAll(repoPath: string, message: string): void {
   executeSync('git', ['add', '-A'], { cwd: repoPath });
   executeSync('git', ['commit', '-m', message], { cwd: repoPath });
+}
+
+async function headOf(repoPath: string): Promise<string> {
+  return (await gitRead(['rev-parse', 'HEAD'], { cwd: repoPath })).stdout.trim();
 }
 
 async function runCli<T>(fn: () => Promise<T>): Promise<T> {
@@ -641,13 +645,13 @@ describe.skipIf(!nativeAvailable)('native vs CLI parity', () => {
     writeFileSync(resolve(repo, 'gone/deep/b.txt'), 'b\nb\n');
     writeFileSync(resolve(repo, 'swap'), 'file\n');
     commitAll(repo, 'root');
-    const root = executeSync('git', ['rev-parse', 'HEAD'], { cwd: repo }).stdout.trim();
+    const root = await headOf(repo);
     rmSync(resolve(repo, 'gone'), { recursive: true });
     unlinkSync(resolve(repo, 'swap'));
     mkdirSync(resolve(repo, 'swap/in'), { recursive: true });
     writeFileSync(resolve(repo, 'swap/in/c.txt'), 'one\ntwo\nthree\n');
     commitAll(repo, 'move things');
-    const head = executeSync('git', ['rev-parse', 'HEAD'], { cwd: repo }).stdout.trim();
+    const head = await headOf(repo);
 
     const cli = (await runCli(() => getCommitFiles(repo, head)))._unsafeUnwrap();
     const native = (await runNative(() => getCommitFiles(repo, head)))._unsafeUnwrap();
@@ -675,13 +679,90 @@ describe.skipIf(!nativeAvailable)('native vs CLI parity', () => {
       writeFileSync(resolve(repo, `new${i}.txt`), lines(i + 2));
     }
     commitAll(repo, 'many');
-    const head = executeSync('git', ['rev-parse', 'HEAD'], { cwd: repo }).stdout.trim();
+    const head = await headOf(repo);
 
     const cli = (await runCli(() => getCommitFiles(repo, head)))._unsafeUnwrap();
     const native = (await runNative(() => getCommitFiles(repo, head)))._unsafeUnwrap();
     const byPath = (a: { path: string }, b: { path: string }) => (a.path < b.path ? -1 : 1);
     expect(native).toHaveLength(300);
     expect(native).toEqual([...cli].sort(byPath));
+  });
+
+  test('getCommitFiles: symlinks, modes and submodules match CLI', async () => {
+    const repo = initRepo('commit-file-kinds');
+    writeFileSync(resolve(repo, 'to-link'), 'one\ntwo\n');
+    writeFileSync(resolve(repo, 'script.sh'), 'echo\n');
+    symlinkSync('script.sh', resolve(repo, 'link'));
+    const setModule = (commit: string) =>
+      gitWrite(['update-index', '--add', '--cacheinfo', `160000,${commit},module`], { cwd: repo });
+    await gitWrite(['add', '-A'], { cwd: repo });
+    await setModule('1'.repeat(40));
+    await gitWrite(['commit', '-m', 'first'], { cwd: repo });
+    const root = await headOf(repo);
+
+    unlinkSync(resolve(repo, 'to-link'));
+    symlinkSync('script.sh', resolve(repo, 'to-link'));
+    chmodSync(resolve(repo, 'script.sh'), 0o755);
+    unlinkSync(resolve(repo, 'link'));
+    symlinkSync('to-link', resolve(repo, 'link'));
+    await gitWrite(['add', 'to-link', 'script.sh', 'link'], { cwd: repo });
+    await setModule('2'.repeat(40));
+    await gitWrite(['commit', '-m', 'second'], { cwd: repo });
+    const head = await headOf(repo);
+
+    // The module itself: `getCommitFiles` would hide its failure behind the CLI.
+    const native = await getNativeGit()!.getCommitFiles(repo, head);
+    const cli = (await runCli(() => getCommitFiles(repo, head)))._unsafeUnwrap();
+    expect(native).toEqual(cli);
+    expect(native.map((f) => [f.path, f.status, f.additions, f.deletions])).toEqual([
+      ['link', 'modified', 1, 1],
+      ['module', 'modified', 1, 1],
+      ['script.sh', 'modified', 0, 0],
+      ['to-link', 'modified', 1, 2],
+    ]);
+    const first = await getNativeGit()!.getCommitFiles(repo, root);
+    expect(first.map((f) => [f.path, f.status, f.additions])).toEqual([
+      ['link', 'added', 1],
+      ['module', 'added', 1],
+      ['script.sh', 'added', 1],
+      ['to-link', 'added', 2],
+    ]);
+  });
+
+  test('getCommitFiles: does not read the index of the checkout', async () => {
+    const repo = initRepo('commit-files-bad-index');
+    writeFileSync(resolve(repo, 'a.txt'), 'a\n');
+    commitAll(repo, 'first');
+    const head = await headOf(repo);
+    writeFileSync(resolve(repo, '.git/index'), 'not an index');
+
+    const files = await getNativeGit()!.getCommitFiles(repo, head);
+    expect(files.map((f) => f.path)).toEqual(['a.txt']);
+  });
+
+  test('getCommitFiles: a missing blob is an error, or fetched in a partial clone', async () => {
+    const repo = initRepo('commit-files-missing');
+    writeFileSync(resolve(repo, 'a.txt'), 'old\n');
+    commitAll(repo, 'first');
+    writeFileSync(resolve(repo, 'a.txt'), 'new\nlines\n');
+    commitAll(repo, 'second');
+    writeFileSync(resolve(repo, 'a.txt'), 'last\n');
+    commitAll(repo, 'third');
+    const second = (await gitRead(['rev-parse', 'HEAD~1'], { cwd: repo })).stdout.trim();
+    await gitWrite(['config', 'uploadpack.allowFilter', 'true'], { cwd: repo });
+    await gitWrite(['config', 'uploadpack.allowAnySHA1InWant', 'true'], { cwd: repo });
+    const partial = resolve(TMP, 'commit-files-partial');
+    await gitWrite(['clone', '--filter=blob:none', `file://${repo}`, partial], { cwd: TMP });
+
+    await expect(getNativeGit()!.getCommitFiles(partial, second)).rejects.toThrow(
+      'Failed to read blob',
+    );
+    const fetched = (await runNative(() => getCommitFiles(partial, second)))._unsafeUnwrap();
+    expect(fetched).toEqual([{ path: 'a.txt', status: 'modified', additions: 2, deletions: 1 }]);
+
+    const blob = (await gitRead(['rev-parse', 'HEAD~1:a.txt'], { cwd: repo })).stdout.trim();
+    rmSync(resolve(repo, '.git/objects', blob.slice(0, 2), blob.slice(2)));
+    expect((await runNative(() => getCommitFiles(repo, second))).isErr()).toBe(true);
   });
 
   test('getCommitFiles: added, modified, deleted entries match CLI', async () => {
@@ -788,23 +869,23 @@ describe.skipIf(!nativeAvailable)('native vs CLI parity', () => {
 
   test('getLog: newest first across a merge, like the CLI', async () => {
     const repo = initRepo();
-    const commitAt = (file: string, hour: number) => {
+    const commitAt = async (file: string, hour: number) => {
       writeFileSync(resolve(repo, file), file);
-      executeSync('git', ['add', '-A'], { cwd: repo });
+      await gitWrite(['add', '-A'], { cwd: repo });
       const date = `2026-01-01T${String(hour).padStart(2, '0')}:00:00Z`;
-      executeSync('git', ['commit', '-m', file, '--date', date], {
+      await gitWrite(['commit', '-m', file, '--date', date], {
         cwd: repo,
         env: { ...process.env, GIT_COMMITTER_DATE: date },
       });
     };
-    commitAt('base', 1);
-    executeSync('git', ['checkout', '-b', 'side'], { cwd: repo });
-    commitAt('side-old', 2);
-    commitAt('side-old-2', 3);
-    executeSync('git', ['checkout', 'master'], { cwd: repo });
-    commitAt('main-new', 4);
-    commitAt('main-new-2', 5);
-    executeSync('git', ['merge', '--no-ff', '-m', 'merge', 'side'], { cwd: repo });
+    await commitAt('base', 1);
+    await gitWrite(['checkout', '-b', 'side'], { cwd: repo });
+    await commitAt('side-old', 2);
+    await commitAt('side-old-2', 3);
+    await gitWrite(['checkout', 'master'], { cwd: repo });
+    await commitAt('main-new', 4);
+    await commitAt('main-new-2', 5);
+    await gitWrite(['merge', '--no-ff', '-m', 'merge', 'side'], { cwd: repo });
 
     // A limit that cuts the walk: the wrong order also picks the wrong commits.
     for (const limit of [3, 10]) {
@@ -814,6 +895,38 @@ describe.skipIf(!nativeAvailable)('native vs CLI parity', () => {
       expect(subjects).toEqual(cli._unsafeUnwrap().map((entry) => entry.message));
       expect(subjects.slice(0, 3)).toEqual(['merge', 'main-new-2', 'main-new']);
     }
+  });
+
+  test('getLog: commits of the same second keep the order of the CLI', async () => {
+    const repo = initRepo('log-same-second');
+    const date = '2026-01-01T00:00:00Z';
+    const env = { ...process.env, GIT_AUTHOR_DATE: date, GIT_COMMITTER_DATE: date };
+    const commitEmpty = (name: string) =>
+      gitWrite(['commit', '--allow-empty', '-m', name], { cwd: repo, env });
+    await commitEmpty('base');
+    const sides = ['a', 'b', 'c', 'd', 'e'];
+    for (const side of sides) {
+      await gitWrite(['checkout', '-b', side, 'master'], { cwd: repo });
+      await commitEmpty(`${side}1`);
+      await commitEmpty(`${side}2`);
+    }
+    const parents = sides.flatMap((side) => ['-p', side]);
+    const merge = await gitWrite(['commit-tree', 'a^{tree}', ...parents, '-m', 'merge'], {
+      cwd: repo,
+      env,
+    });
+    await gitWrite(['reset', '--hard', merge.stdout.trim()], { cwd: repo });
+
+    for (let limit = 1; limit <= 12; limit++) {
+      const cli = (await runCli(() => getLog(repo, limit)))._unsafeUnwrap();
+      const native = (await runNative(() => getLog(repo, limit)))._unsafeUnwrap();
+      expect(native.map((entry) => entry.message)).toEqual(cli.map((entry) => entry.message));
+    }
+
+    const shallow = resolve(TMP, 'log-shallow');
+    await gitWrite(['clone', '--depth', '2', `file://${repo}`, shallow], { cwd: TMP });
+    const cut = (await runNative(() => getLog(shallow, 20)))._unsafeUnwrap();
+    expect(cut.map((entry) => entry.message)).toEqual(['merge', 'a2', 'b2', 'c2', 'd2', 'e2']);
   });
 
   test('getLog: commit metadata matches CLI', async () => {

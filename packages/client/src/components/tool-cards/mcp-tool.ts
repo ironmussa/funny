@@ -148,7 +148,8 @@ function actDetail(parsed: JsonObject): string | null {
 const summarizeAct: Summarizer = (parsed) => {
   const action = str(parsed, 'action')?.replace(/_/g, ' ') ?? 'act';
   const head = [action, actTarget(parsed)].filter(Boolean).join(' ');
-  const detail = actDetail(parsed);
+  const held = Array.isArray(parsed.modifiers) ? parsed.modifiers.join('+') : '';
+  const detail = actDetail(parsed) ?? (held || null);
   return detail ? `${head} · ${detail}` : head;
 };
 
@@ -160,6 +161,7 @@ const summarizeWait: Summarizer = (parsed) => {
     (gone ? `gone: ${gone}` : null) ??
     str(parsed, 'url') ??
     str(parsed, 'ref') ??
+    (parsed.networkIdle === true ? 'network idle' : null) ??
     (parsed.control === true ? 'until you hand the page back' : null) ??
     (ms !== null ? `${ms}ms` : null)
   );
@@ -181,7 +183,18 @@ const BROWSER_SUMMARIES = new Map<string, Summarizer>(
       const h = num(p, 'height');
       return w !== null && h !== null ? `${w}×${h}` : null;
     },
-    browser_snapshot: (p) => (p.screenshot === true ? 'with screenshot' : null),
+    browser_snapshot: (p) =>
+      [
+        str(p, 'selector'),
+        p.interactive === true ? 'interactive' : null,
+        p.annotate === true
+          ? 'with labelled screenshot'
+          : p.screenshot === true
+            ? 'with screenshot'
+            : null,
+      ]
+        .filter(Boolean)
+        .join(' · ') || null,
     browser_dialog: (p) => {
       if (!isBoolean(p.accept)) return null;
       const text = str(p, 'promptText');

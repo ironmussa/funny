@@ -40,14 +40,22 @@ import {
 } from './browser-feedback-tools.js';
 import {
   actArgs,
-  browserAct,
   appearanceArgs,
+  dialogArgs,
+  evaluateArgs,
+  navigateArgs,
+  openArgs,
+  resizeArgs,
+  snapshotArgs,
+  waitForArgs,
+} from './browser-tool-args.js';
+import {
+  browserAct,
   browserClose,
   browserDialog,
   browserRecordingStart,
   browserRecordingStop,
   browserSetAppearance,
-  dialogArgs,
   browserEvaluate,
   browserNavigate,
   browserOpen,
@@ -55,12 +63,6 @@ import {
   browserSnapshot,
   browserStatus,
   browserWaitFor,
-  evaluateArgs,
-  navigateArgs,
-  openArgs,
-  resizeArgs,
-  snapshotArgs,
-  waitForArgs,
   type BrowserToolContent,
   type BrowserToolContext,
   type BrowserToolError,
@@ -75,7 +77,10 @@ export const BROWSER_INSTRUCTIONS =
   'browser or launching another browser. Flow: browser_open → browser_snapshot ' +
   '→ browser_act with a [ref=eN] from the LATEST snapshot → browser_snapshot ' +
   'again to see the result. Refs expire when the page navigates or a newer ' +
-  'snapshot is taken; on a stale-ref error, take a new snapshot. Logins persist ' +
+  'snapshot is taken; on a stale-ref error, take a new snapshot. When you only ' +
+  'need something to click or fill, ask for interactive: true, and on a large ' +
+  'page for a selector: both are much shorter. When elements have no name ' +
+  '(icons), ask for annotate: true and read the refs off the screenshot. Logins persist ' +
   'in the default profile. If you hit a login, a CAPTCHA, a two-factor prompt, ' +
   'a password you do not have or a payment, call browser_request_takeover with ' +
   'what the user should do, then wait with browser_wait_for { control: true } ' +
@@ -148,14 +153,14 @@ function browserToolDefinitions(ctx: BrowserToolContext): AgentToolDefinition[] 
     {
       name: 'browser_snapshot',
       description:
-        'Accessibility snapshot of the current page with [ref=eN] ids for browser_act. Optionally includes a screenshot.',
+        'Accessibility snapshot of the current page with [ref=eN] ids for browser_act: the whole page, only what you can act on (interactive), or one part (selector). Optionally includes a screenshot, with the refs drawn on it (annotate).',
       schema: snapshotArgs,
       run: (args, extra) => respond(browserSnapshot(ctx, args), extra),
     },
     {
       name: 'browser_act',
       description:
-        'Perform one action on the page: click, double_click, hover, type, fill, select, press, scroll or drag — targeting a ref from the latest snapshot or viewport coordinates.',
+        'Perform one action on the page: click, double_click, right_click, hover, type, fill, select, press, scroll or drag — targeting a ref from the latest snapshot or viewport coordinates.',
       schema: actArgs,
       run: (args, extra) => respond(browserAct(ctx, args), extra),
     },
@@ -168,7 +173,7 @@ function browserToolDefinitions(ctx: BrowserToolContext): AgentToolDefinition[] 
     {
       name: 'browser_wait_for',
       description:
-        'Wait for text to appear or disappear, a URL, a ref to become visible, a fixed delay, or (control: true) the user to hand the browser back.',
+        'Wait for text to appear or disappear, a URL, a ref to become visible, the network to go idle (networkIdle: true), a fixed delay, or (control: true) the user to hand the browser back.',
       schema: waitForArgs,
       run: (args, extra) => respond(browserWaitFor(ctx, args), extra),
     },

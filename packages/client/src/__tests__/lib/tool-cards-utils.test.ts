@@ -124,6 +124,25 @@ describe('browser tool cards', () => {
     );
   });
 
+  test('summaries say what a snapshot shows, the keys held and a network wait', () => {
+    const snapshot = browser('browser_snapshot');
+    expect(getMcpSummary({ selector: 'main', annotate: true }, snapshot)?.text).toBe(
+      'main · with labelled screenshot',
+    );
+    expect(getMcpSummary({ interactive: true, screenshot: true }, snapshot)?.text).toBe(
+      'interactive · with screenshot',
+    );
+    expect(
+      getMcpSummary(
+        { action: 'right_click', ref: 'e7', modifiers: ['control', 'shift'] },
+        browser('browser_act'),
+      )?.text,
+    ).toBe('right click e7 · control+shift');
+    expect(getMcpSummary({ networkIdle: true }, browser('browser_wait_for'))?.text).toBe(
+      'network idle',
+    );
+  });
+
   test('browser summaries keep every input listed in the card', () => {
     expect(getMcpSummary({ action: 'click', ref: 'e7' }, browser('browser_act'))?.key).toBe('');
   });

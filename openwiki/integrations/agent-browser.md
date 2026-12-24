@@ -65,20 +65,20 @@ The browser does not depend on the agent. The tools are defined once (`browserTo
 
 Tool names are `mcp__funny_browser__<tool>`:
 
-| Tool                                                 | Purpose                                                                                                             |
-| ---------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------- |
-| `browser_open`                                       | Open or reuse the thread's session; optional `url`, `profile`                                                       |
-| `browser_navigate`                                   | `url`, or `action: back \| forward \| reload`                                                                       |
-| `browser_snapshot`                                   | Accessibility tree with `[ref=eN]` ids; `screenshot: true` adds a JPEG                                              |
-| `browser_act`                                        | `click`, `double_click`, `hover`, `type`, `fill`, `select`, `press`, `scroll`, `drag`, `upload` by `ref` or `x`/`y` |
-| `browser_evaluate`                                   | JavaScript expression in the page (promises awaited, JSON result)                                                   |
-| `browser_wait_for`                                   | `text`, `textGone`, `url`, `ref`, or `timeMs`                                                                       |
-| `browser_status`                                     | URL, title, profile, viewport, controller, recent page errors                                                       |
-| `browser_resize`                                     | Viewport size (the panel rescales via `browser-session:viewport`)                                                   |
-| `browser_close`                                      | Close the thread's session                                                                                          |
-| `browser_dialog`                                     | Answer the pending JavaScript dialog: `accept`, optional `promptText`                                               |
-| `browser_set_appearance`                             | Emulate `colorScheme: light \| dark`                                                                                |
-| `browser_recording_start` / `browser_recording_stop` | Record the viewport to an MP4 in the user's assets directory                                                        |
+| Tool                                                 | Purpose                                                                                                                                                                   |
+| ---------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `browser_open`                                       | Open or reuse the thread's session; optional `url`, `profile`                                                                                                             |
+| `browser_navigate`                                   | `url`, or `action: back \| forward \| reload`                                                                                                                             |
+| `browser_snapshot`                                   | Accessibility tree with `[ref=eN]` ids; `interactive`, `compact` and `selector` narrow it; `screenshot: true` adds a JPEG, `annotate: true` one with the refs drawn on it |
+| `browser_act`                                        | `click`, `double_click`, `right_click` (with `modifiers`), `hover`, `type`, `fill`, `select`, `press`, `scroll`, `drag`, `upload` by `ref` or `x`/`y`                     |
+| `browser_evaluate`                                   | JavaScript expression in the page (promises awaited, JSON result)                                                                                                         |
+| `browser_wait_for`                                   | `text`, `textGone`, `url`, `ref`, `networkIdle`, `control`, or `timeMs`                                                                                                   |
+| `browser_status`                                     | URL, title, profile, viewport, controller, recent page errors                                                                                                             |
+| `browser_resize`                                     | Viewport size (the panel rescales via `browser-session:viewport`)                                                                                                         |
+| `browser_close`                                      | Close the thread's session                                                                                                                                                |
+| `browser_dialog`                                     | Answer the pending JavaScript dialog: `accept`, optional `promptText`                                                                                                     |
+| `browser_set_appearance`                             | Emulate `colorScheme: light \| dark`                                                                                                                                      |
+| `browser_recording_start` / `browser_recording_stop` | Record the viewport to an MP4 in the user's assets directory                                                                                                              |
 
 ### Feedback tools
 
@@ -97,6 +97,8 @@ What a page did after the agent's actions, so it checks its own work (`browser-a
 - **Baselines** live under the user's agent-browser folder, one per session and mode, and are removed with the session; `browser_diff` without one fails with `no-baseline`.
 
 - **Refs expire.** A ref is valid only if it is in the latest snapshot and the page has not navigated since. Otherwise the tool returns `stale-ref` (`snapshot-refs.ts`).
+- **Labels.** On an annotated screenshot, label `N` is ref `eN`. The labels cover the whole page, so with `selector` the refs outside the part shown are valid too.
+- **Network idle** means loaded and 500 ms without a request in flight, read from the panel's CDP client (`NetworkActivity` in `@funny/core/chrome`), which follows the tab since it attached. agent-browser's own `wait --load networkidle` (0.45.1) counts only requests that start after the command, so it is not used. A page that polls or streams never goes idle, and requests of a cross-origin iframe in another process are not seen.
 - **Refs also expire** when control changes hands (see below).
 - **Errors** start with a stable code: `no-browser-session`, `stale-ref`, `action-timeout`, `evaluate-failed`, `too-many-sessions`, `browser-unavailable`, `invalid-arguments`, `action-failed`, `user-has-control`, `dialog-pending`, `path-not-allowed`, `recording-unavailable`, `no-baseline`.
 - **URLs.** Only `http(s)`, `about:` and `data:` URLs are accepted. Bare hosts get `https://` (`http://` for localhost).

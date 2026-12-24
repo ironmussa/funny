@@ -20,6 +20,11 @@ export const snapshotDataSchema = z.object({
   refs: z.record(z.string(), z.object({ role: z.string(), name: z.string().optional() })),
 });
 
+/** `screenshot --annotate <file>`: the elements labelled on the image, label `N` for ref `eN`. */
+export const annotatedScreenshotSchema = z.object({
+  annotations: z.array(z.object({ ref: z.string().regex(/^e\d+$/) })),
+});
+
 /** `get box <sel>`: CSS pixels of the element's box. */
 export const boxDataSchema = z.object({
   x: z.number(),

@@ -32,6 +32,24 @@ describe('RefGenerations', () => {
     expect(refs.check('e5')).toEqual({ ok: false, reason: 'navigation' });
   });
 
+  test('refs labelled on the screenshot are valid with the snapshot they came with', () => {
+    const refs = new RefGenerations();
+    refs.recordSnapshot(SNAP_1);
+    refs.addLabelled(['e9']);
+    expect(refs.check('e9')).toEqual({ ok: true });
+    expect(refs.check('e5')).toEqual({ ok: true });
+    refs.recordSnapshot(SNAP_2);
+    expect(refs.check('e9').ok).toBe(false);
+  });
+
+  test('labelled refs do not revive a snapshot the page navigated away from', () => {
+    const refs = new RefGenerations();
+    refs.recordSnapshot(SNAP_1);
+    refs.invalidate('navigation');
+    refs.addLabelled(['e5']);
+    expect(refs.check('e5')).toEqual({ ok: false, reason: 'navigation' });
+  });
+
   test('a newer snapshot invalidates refs only in the older one', () => {
     const refs = new RefGenerations();
     refs.recordSnapshot(SNAP_1);

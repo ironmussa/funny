@@ -19,6 +19,7 @@ import { useTranslation } from 'react-i18next';
 
 import { AvdStartMenu, useEmulatorStartOptions } from '@/components/device-panel/AvdStartMenu';
 import { EmulatorControls } from '@/components/device-panel/EmulatorControls';
+import { useDockPanelVisible } from '@/components/dockview/panel-visibility';
 import { StreamQualityMenu } from '@/components/StreamQualityMenu';
 import { Button } from '@/components/ui/button';
 import { EmptyState } from '@/components/ui/empty-state';
@@ -38,19 +39,25 @@ import { useDeviceStream } from '@/hooks/use-device-stream';
 import { useDeviceTouch } from '@/hooks/use-device-touch';
 import { type ConnectedDeviceDTO, deviceApi, type DeviceStatusDTO } from '@/lib/api/device';
 import { deviceStreamVideo } from '@/lib/realtime/device-stream';
+import { setVisibleInterval } from '@/lib/visible-interval';
 import { useStreamQuality } from '@/stores/stream-quality-store';
 
 /** How long to wait before looking again while the tab is hidden or a frame failed. */
 const FRAME_RETRY_MS = 750;
-/** How often the panel looks for devices, so one that boots or is plugged in later shows up. */
+/** How often the panel looks for devices while there is one, or one is booting. */
 const STATUS_POLL_MS = 3_000;
+/** How often it looks while there is none: only so a phone plugged in shows up. */
+const IDLE_STATUS_POLL_MS = 15_000;
+/** How long a started emulator may take to be listed by adb. */
+const BOOT_WAIT_MS = 90_000;
 
 function deviceLabel(device: ConnectedDeviceDTO): string {
   const name = device.model || device.device || device.serial;
   return device.isEmulator ? `${name} (${device.serial})` : `${name} · USB`;
 }
 
-function useDeviceStatus() {
+/** Looks for devices while `shown`: a workbench tab behind another stays mounted. */
+function useDeviceStatus(shown: boolean) {
   const [status, setStatus] = useState<DeviceStatusDTO | null>(null);
   const [loading, setLoading] = useState(true);
   /** Why the last status check failed; a failed check is not a missing SDK. */
@@ -79,9 +86,22 @@ function useDeviceStatus() {
     setLoading(false);
   }, [applyStatus]);
 
+  /** An emulator was started and adb does not list it yet. */
+  const [booting, setBooting] = useState(false);
+  const expectDevice = useCallback(() => setBooting(true), []);
+  const listed = (status?.devices.length ?? 0) > 0;
+  if (booting && listed) setBooting(false);
+  useEffect(() => {
+    if (!booting) return;
+    const id = window.setTimeout(() => setBooting(false), BOOT_WAIT_MS);
+    return () => window.clearTimeout(id);
+  }, [booting]);
+  const pollMs = listed || booting ? STATUS_POLL_MS : IDLE_STATUS_POLL_MS;
+
   // Check now, then keep checking: an emulator that boots, a phone plugged in or
   // a runner restarted after a failure appears without a manual refresh.
   useEffect(() => {
+    if (!shown) return;
     const controller = new AbortController();
     // One check at a time: a slow answer is not overtaken by the next tick.
     let inFlight = false;
@@ -96,14 +116,14 @@ function useDeviceStatus() {
       setLoading(false);
     };
     void poll();
-    const interval = window.setInterval(() => void poll(), STATUS_POLL_MS);
+    const stopPolling = setVisibleInterval(() => void poll(), pollMs);
     return () => {
       controller.abort();
-      window.clearInterval(interval);
+      stopPolling();
     };
-  }, [applyStatus]);
+  }, [applyStatus, shown, pollMs]);
 
-  return { status, loading, loadError, selectedSerial, setSelectedSerial, refresh };
+  return { status, loading, loadError, selectedSerial, setSelectedSerial, refresh, expectDevice };
 }
 
 interface ShownFrame {
@@ -631,7 +651,7 @@ function DeviceToolbar({
 }
 
 /** Starts an AVD with the device's start options; it shows as starting for a few seconds. */
-function useStartAvd(refresh: () => Promise<void>) {
+function useStartAvd(refresh: () => Promise<void>, expectDevice: () => void) {
   const [startingAvd, setStartingAvd] = useState<string | null>(null);
   const startOptions = useEmulatorStartOptions();
   const handleStartAvd = async (avd: string, oneOff?: EmulatorStartOptions) => {
@@ -642,6 +662,7 @@ function useStartAvd(refresh: () => Promise<void>) {
       setStartingAvd(null);
       return;
     }
+    expectDevice();
     toast.success(`Starting emulator ${avd}…`);
     window.setTimeout(() => {
       void refresh();
@@ -691,6 +712,26 @@ function onlineDevicesOf(status: DeviceStatusDTO, stoppingSerial: string | null)
   return status.devices.filter((d) => d.state === 'device' && d.serial !== stoppingSerial);
 }
 
+/** The picked device: its screen, and its log when shown. */
+function ActiveDevice({
+  serial,
+  live,
+  showLogs,
+}: {
+  serial: string;
+  live: boolean;
+  showLogs: boolean;
+}) {
+  const [frameNonce, setFrameNonce] = useState(0);
+  const bumpFrame = useCallback(() => setFrameNonce((n) => n + 1), []);
+  return (
+    <>
+      <DeviceScreen serial={serial} live={live} frameNonce={frameNonce} onBumpFrame={bumpFrame} />
+      {showLogs && <DeviceLogcatPanel serial={serial} />}
+    </>
+  );
+}
+
 /**
  * The Device workbench panel: live interactive Android emulator / physical
  * device screen (tap, swipe, keyboard, hardware buttons), AVD start/stop, and
@@ -698,15 +739,12 @@ function onlineDevicesOf(status: DeviceStatusDTO, stoppingSerial: string | null)
  */
 export function DevicePane() {
   const { t } = useTranslation();
-  const { status, loading, loadError, selectedSerial, setSelectedSerial, refresh } =
-    useDeviceStatus();
+  const { status, loading, loadError, selectedSerial, setSelectedSerial, refresh, expectDevice } =
+    useDeviceStatus(useDockPanelVisible(true));
   const [live, setLive] = useState(true);
-  const [frameNonce, setFrameNonce] = useState(0);
   const [showLogs, setShowLogs] = useState(false);
 
-  const bumpFrame = useCallback(() => setFrameNonce((n) => n + 1), []);
-
-  const { startingAvd, handleStartAvd } = useStartAvd(refresh);
+  const { startingAvd, handleStartAvd } = useStartAvd(refresh, expectDevice);
 
   const { stoppingSerial, handleStop } = useStopDevice(status, selectedSerial, refresh);
 
@@ -769,15 +807,7 @@ export function DevicePane() {
         onStop={() => void handleStop()}
       />
       {activeDevice ? (
-        <>
-          <DeviceScreen
-            serial={activeDevice.serial}
-            live={live}
-            frameNonce={frameNonce}
-            onBumpFrame={bumpFrame}
-          />
-          {showLogs && <DeviceLogcatPanel serial={activeDevice.serial} />}
-        </>
+        <ActiveDevice serial={activeDevice.serial} live={live} showLogs={showLogs} />
       ) : (
         <AvdLauncherList
           avds={status.avds}

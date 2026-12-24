@@ -84,6 +84,7 @@ mock.module('@/lib/api/device', () => ({
 }));
 
 const { DevicePane } = await import('@/components/DevicePane');
+const { DockPanelVisibleContext } = await import('@/components/dockview/panel-visibility');
 const { applyDeviceStreamState, pushDeviceStreamFrame } =
   await import('@/lib/realtime/device-stream');
 const { useStreamQualityStore } = await import('@/stores/stream-quality-store');
@@ -426,24 +427,76 @@ describe('DevicePane', () => {
     expect(await screen.findByTestId('device-screen-img')).toBeInTheDocument();
   });
 
-  test('a device that comes online after the panel opened appears without a refresh', async () => {
-    mockStatus.mockReturnValueOnce(
+  describe('looking for devices', () => {
+    const noDevice = (): ResultAsync<DeviceStatusDTO, DomainError> =>
       okAsync({
         available: true,
         adbPath: '/sdk/platform-tools/adb',
         emulatorPath: '/sdk/emulator/emulator',
         devices: [],
         avds: ['Pixel_8_API_35'],
-      }),
-    );
-    renderWithProviders(<DevicePane />);
-    expect(await screen.findByTestId('device-avd-list')).toBeInTheDocument();
+      });
+    /** The status checks scheduled now, by their period. */
+    const intervals = new Map<number, { tick: () => void; ms: number }>();
+    const real = { set: globalThis.setInterval, clear: globalThis.clearInterval };
+    const checks = () => [...intervals.values()].filter(({ ms }) => ms === 3_000 || ms === 15_000);
 
-    // The next check (the default mock) finds the booted emulator.
-    expect(
-      await screen.findByTestId('device-screen-img', {}, { timeout: 5_000 }),
-    ).toBeInTheDocument();
-  }, 10_000);
+    beforeEach(() => {
+      intervals.clear();
+      let id = 1_000_000;
+      Object.assign(globalThis, {
+        setInterval: (tick: () => void, ms: number) => {
+          intervals.set(++id, { tick, ms });
+          return id;
+        },
+        clearInterval: (timer: number) => {
+          if (!intervals.delete(timer)) real.clear(timer);
+        },
+      });
+    });
+    afterEach(() => {
+      Object.assign(globalThis, { setInterval: real.set, clearInterval: real.clear });
+    });
+
+    test('a device that comes online after the panel opened appears without a refresh', async () => {
+      mockStatus.mockImplementationOnce(noDevice);
+      renderWithProviders(<DevicePane />);
+      expect(await screen.findByTestId('device-avd-list')).toBeInTheDocument();
+      // No device: it looks seldom.
+      expect(checks().map(({ ms }) => ms)).toEqual([15_000]);
+
+      // The next check (the default mock) finds the booted emulator.
+      await act(async () => checks()[0].tick());
+      expect(await screen.findByTestId('device-screen-img')).toBeInTheDocument();
+      await waitFor(() => expect(checks().map(({ ms }) => ms)).toEqual([3_000]));
+    });
+
+    test('a started emulator is looked for often until adb lists it', async () => {
+      mockStatus.mockImplementationOnce(noDevice).mockImplementationOnce(noDevice);
+      renderWithProviders(<DevicePane />);
+      fireEvent.click(await screen.findByTestId('device-start-avd-Pixel_8_API_35'));
+      await waitFor(() => expect(checks().map(({ ms }) => ms)).toEqual([3_000]));
+    });
+
+    test('a panel behind another tab asks for nothing until it is shown', async () => {
+      const pane = (shown: boolean) => (
+        <DockPanelVisibleContext.Provider value={shown}>
+          <DevicePane />
+        </DockPanelVisibleContext.Provider>
+      );
+      const { rerender } = renderWithProviders(pane(false));
+      await act(async () => {});
+      expect(mockStatus).not.toHaveBeenCalled();
+      expect(checks()).toEqual([]);
+
+      rerender(pane(true));
+      expect(await screen.findByTestId('device-screen-img')).toBeInTheDocument();
+      expect(checks()).toHaveLength(1);
+
+      rerender(pane(false));
+      expect(checks()).toEqual([]);
+    });
+  });
 
   test('lists available AVDs with Start buttons when no device is online', async () => {
     mockStatus.mockReturnValueOnce(

@@ -1,23 +1,34 @@
 type TelemetrySource = 'funny-client' | 'funny-server' | 'funny-runtime';
 
-function createIdentity(source: TelemetrySource) {
+/**
+ * The value of `service.version`, what Abbacchio compares two builds by: the
+ * short commit, with `-dirty` when the code had changes that are in no commit.
+ */
+export function telemetryVersion(build: { commit: string; dirty: boolean }): string {
+  return build.dirty ? `${build.commit}-dirty` : build.commit;
+}
+
+function createIdentity(source: TelemetrySource, version: string) {
   const instanceId = crypto.randomUUID();
   return {
     source,
     instanceId,
     // Explicit headers also support transports predating the identity options.
     headers: { 'X-Source': source, 'X-Instance-Id': instanceId },
-    resourceAttributes: { 'service.instance.id': instanceId },
+    resourceAttributes: { 'service.instance.id': instanceId, 'service.version': version },
   };
 }
 
 const identities = new Map<TelemetrySource, ReturnType<typeof createIdentity>>();
 
-/** One identity per emitter in this process/page, shared by all telemetry clients. */
-export function getTelemetryIdentity(source: TelemetrySource) {
+/**
+ * One identity per emitter in this process/page, shared by all telemetry
+ * clients. `readVersion` is asked once, when the identity is made.
+ */
+export function getTelemetryIdentity(source: TelemetrySource, readVersion: () => string) {
   let identity = identities.get(source);
   if (!identity) {
-    identity = createIdentity(source);
+    identity = createIdentity(source, readVersion());
     identities.set(source, identity);
   }
   return identity;

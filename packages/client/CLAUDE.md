@@ -58,6 +58,7 @@ Or via localStorage directly:
 
 These exist specifically to diagnose production-only issues without redeploying. If you're refactoring the surrounding code, KEEP these in place:
 
+- Every record of the client, server and runner carries `service.version`: the short commit, plus `-dirty` with uncommitted changes (`@funny/shared/lib/telemetry-identity`). Compare two builds with Abbacchio's `/api/compare?baselineVersion=…&candidateVersion=…`. A dev page keeps the commit it was loaded with, even after a hot update: reload it to measure new code. Metrics are only kept for a few days, so compare soon after landing.
 - `ws.connected` (counter, attr `transport`) — emitted on every Socket.IO connect in `hooks/use-ws.ts`. Surfaces reverse-proxy WS-upgrade failures (`transport=polling` is the smoking gun for dropped trailing events).
 - `ws.transport_upgrade` (counter, attr `transport`) — emitted when polling upgrades to websocket. Missing samples = upgrade never happened.
 - `ws.protocol_incompatible` (counter) — emitted in `lib/realtime/protocol-mismatch.ts` when the server rejects `browser.v1` negotiation as incompatible (the tab's generated schema is older than the server's). Browser sessions travel only over `browser.v1`, so a sample here explains a browser panel stuck on "Spawning Chrome…" until the user reloads.

@@ -1,5 +1,4 @@
 import { AbbacchioProvider } from '@abbacchio/browser-transport/react';
-import { getTelemetryIdentity } from '@funny/shared/lib/telemetry-identity';
 
 import { THEME_CLASSES, THEMES } from './lib/theme';
 import { clientComposition } from './platform/client-composition';
@@ -39,6 +38,7 @@ import { bindDataLayerToSession } from './lib/data-layer-session';
 import { takeGithubReturn } from './lib/github-return';
 import './lib/thread-context-source';
 import { otlpEnabled, otlpEndpoint } from './lib/otlp-config';
+import { clientTelemetryIdentity } from './lib/telemetry-identity';
 import { onAccountSwitched, onBeforeSignOut, useAuthStore } from './stores/auth-store';
 import { useProjectStore } from './stores/project-store';
 import { useSettingsStore } from './stores/settings-store';
@@ -326,7 +326,7 @@ root.render(
       value={THEME_CLASSES}
     >
       <AbbacchioProvider
-        {...getTelemetryIdentity('funny-client')}
+        {...clientTelemetryIdentity()}
         endpoint={otlpEndpoint ?? ''}
         serviceName="funny-client"
         captureConsole

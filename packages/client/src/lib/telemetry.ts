@@ -7,9 +7,9 @@
  */
 
 import { createClient, type AbbacchioClient } from '@abbacchio/browser-transport';
-import { getTelemetryIdentity } from '@funny/shared/lib/telemetry-identity';
 
 import { otlpEnabled, otlpEndpoint } from './otlp-config';
+import { clientTelemetryIdentity } from './telemetry-identity';
 
 let client: AbbacchioClient | null = null;
 
@@ -17,7 +17,7 @@ function getClient(): AbbacchioClient | null {
   if (!otlpEnabled || !otlpEndpoint) return null;
   if (!client) {
     client = createClient({
-      ...getTelemetryIdentity('funny-client'),
+      ...clientTelemetryIdentity(),
       endpoint: otlpEndpoint,
       serviceName: 'funny-client',
       enabled: true,

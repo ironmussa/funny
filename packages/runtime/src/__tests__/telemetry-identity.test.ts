@@ -4,7 +4,7 @@ import { createClient } from '@abbacchio/transport';
 import { getTelemetryIdentity } from '@funny/shared/lib/telemetry-identity';
 
 test('sends emitter identity with logs, metrics and traces', async () => {
-  const identity = getTelemetryIdentity('funny-runtime');
+  const identity = getTelemetryIdentity('funny-runtime', () => 'a1b2c3d4');
   const requests: Array<{ url: string; headers: Headers; body: string }> = [];
   const fetchMock = vi.spyOn(globalThis, 'fetch').mockImplementation(
     Object.assign(
@@ -45,6 +45,8 @@ test('sends emitter identity with logs, metrics and traces', async () => {
       expect(request.headers.get('X-Source')).toBe('funny-runtime');
       expect(request.headers.get('X-Instance-Id')).toBe(identity.instanceId);
       expect(request.body).toContain('service.instance.id');
+      expect(request.body).toContain('service.version');
+      expect(request.body).toContain('a1b2c3d4');
       expect(request.body).toContain(identity.instanceId);
     }
   } finally {

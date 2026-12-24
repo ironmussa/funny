@@ -8,6 +8,7 @@
  */
 
 import { createClient, type AbbacchioClient, type SpanRecord } from '@abbacchio/transport';
+import { processVersion } from '@funny/shared/lib/process-version';
 import {
   getTelemetryIdentity,
   isTelemetryExportEnabled,
@@ -18,7 +19,7 @@ const endpoint = process.env.OTLP_ENDPOINT || 'http://localhost:4000';
 const enabled = isTelemetryExportEnabled();
 
 export const telemetry: AbbacchioClient = createClient({
-  ...getTelemetryIdentity('funny-server'),
+  ...getTelemetryIdentity('funny-server', processVersion),
   endpoint,
   serviceName: SERVICE_NAME,
   enabled,

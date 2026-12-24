@@ -9,6 +9,7 @@ import { resolve } from 'path';
 
 import { AbbacchioWinstonTransport } from '@abbacchio/transport';
 import 'winston-daily-rotate-file';
+import { processVersion } from '@funny/shared/lib/process-version';
 import { logMaxFiles } from '@funny/shared/lib/retention';
 import { getTelemetryIdentity, isTestProcess } from '@funny/shared/lib/telemetry-identity';
 import winston from 'winston';
@@ -28,7 +29,7 @@ const telemetryTransport = new AbbacchioWinstonTransport({
   endpoint: cfg.endpoint,
   serviceName: cfg.serverServiceName,
   enabled: cfg.enabled,
-  ...getTelemetryIdentity('funny-runtime'),
+  ...getTelemetryIdentity('funny-runtime', processVersion),
 });
 
 export const log = winston.createLogger({

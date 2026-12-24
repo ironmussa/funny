@@ -4,13 +4,13 @@ import {
   isConsoleIntercepted,
   type Logger,
 } from '@abbacchio/browser-transport';
-import { getTelemetryIdentity } from '@funny/shared/lib/telemetry-identity';
 
 import {
   LOG_LEVEL_STORAGE_KEY as GLOBAL_KEY,
   LOG_NAMESPACE_STORAGE_PREFIX as NS_PREFIX,
 } from './log-level-keys';
 import { otlpEnabled, otlpEndpoint } from './otlp-config';
+import { clientTelemetryIdentity } from './telemetry-identity';
 
 // ── Log levels ──────────────────────────────────────────────────
 //
@@ -66,7 +66,7 @@ let shared: Logger | null = null;
 function getLogger(): Logger {
   if (!shared) {
     shared = createLogger({
-      ...getTelemetryIdentity('funny-client'),
+      ...clientTelemetryIdentity(),
       endpoint: otlpEndpoint ?? '',
       serviceName: 'funny-client',
       enabled: otlpEnabled,

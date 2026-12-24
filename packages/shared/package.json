@@ -62,6 +62,7 @@
     "./db/migrate": "./src/db/migrate.ts",
     "./repositories": "./src/repositories/index.ts",
     "./lib/telemetry-identity": "./src/lib/telemetry-identity.ts",
+    "./lib/process-version": "./src/lib/process-version.ts",
     "./lib/crypto": "./src/lib/crypto.ts",
     "./lib/retention": "./src/lib/retention.ts",
     "./lib/byte-write-queue": "./src/lib/byte-write-queue.ts",

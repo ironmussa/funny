@@ -10,6 +10,7 @@
  */
 
 import { createClient, type AbbacchioClient, type SpanRecord } from '@abbacchio/transport';
+import { processVersion } from '@funny/shared/lib/process-version';
 import { getTelemetryIdentity } from '@funny/shared/lib/telemetry-identity';
 
 import { getTelemetryConfig } from './telemetry-config.js';
@@ -26,7 +27,7 @@ export type TelemetryAttributeValue = string | number | boolean | null | undefin
 export type TelemetryAttributes = Record<string, TelemetryAttributeValue>;
 
 const telemetry: AbbacchioClient = createClient({
-  ...getTelemetryIdentity('funny-runtime'),
+  ...getTelemetryIdentity('funny-runtime', processVersion),
   endpoint: cfg.endpoint,
   serviceName: cfg.serverServiceName,
   enabled: cfg.enabled,

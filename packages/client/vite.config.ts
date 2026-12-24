@@ -1,6 +1,7 @@
 import { readFileSync } from 'fs';
 import { resolve } from 'path';
 
+import { telemetryVersion } from '@funny/shared/lib/telemetry-identity';
 import { VISUALIZER_IMPORT_MAP_JSON } from '@funny/shared/visualizer-importmap';
 import basicSsl from '@vitejs/plugin-basic-ssl';
 import react from '@vitejs/plugin-react';
@@ -23,6 +24,25 @@ function visualizerImportMap(): Plugin {
       const tag = `<script type="importmap">${VISUALIZER_IMPORT_MAP_JSON}</script>`;
       return html.replace('</head>', `    ${tag}\n  </head>`);
     },
+  };
+}
+
+/**
+ * Dev server only: names the checkout's commit in each page it serves, for the
+ * client's telemetry version. The dev server outlives many commits, so the
+ * `__BUILD_INFO__` it read at start would label new code with an old one.
+ */
+function devBuildVersion(): Plugin {
+  return {
+    name: 'funny-dev-build-version',
+    apply: 'serve',
+    transformIndexHtml: () => [
+      {
+        tag: 'meta',
+        attrs: { name: 'funny-build', content: telemetryVersion(getBuildInfo()) },
+        injectTo: 'head',
+      },
+    ],
   };
 }
 
@@ -151,6 +171,7 @@ export default defineConfig(({ mode }) => {
     plugins: [
       react({ compiler: true }),
       visualizerImportMap(),
+      devBuildVersion(),
       dependenciesWithoutSourceMaps(),
       appChunks.plugin,
       precompressAssets(),

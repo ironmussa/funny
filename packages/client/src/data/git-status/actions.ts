@@ -1,5 +1,6 @@
 import type { GitStatusInfo } from '@funny/shared';
 import type { DomainError } from '@funny/shared/errors';
+import { isWorktreeRemoved } from '@funny/shared/worktree-state';
 
 import { gitApi } from '@/lib/api/git';
 import { isScratch, runsInSandbox, sandboxSetupFailed } from '@/lib/thread-variant';
@@ -184,6 +185,8 @@ export function fetchForThread(
   // and a sandbox whose setup failed has no runner to answer.
   const thread = readThreadRow(threadId, layer);
   if (isScratch(thread) || sandboxSetupFailed(thread)) return Promise.resolve();
+  // funny removed its worktree: the row says so, and the runner would refuse.
+  if (isWorktreeRemoved(thread)) return Promise.resolve();
   const missing = missingWorktreesOf(layer);
   const worktreePath = thread?.worktreePath ?? null;
   if (missing.has(threadId)) {

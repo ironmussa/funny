@@ -79,6 +79,36 @@ export function allowsWorktreeAction(
   return worktreeActions(state).includes(action);
 }
 
+/**
+ * Statuses in which a worktree thread has no path yet: its worktree is being
+ * created, or waits for the thread's first start (`idle`, a backlog thread).
+ */
+const WORKTREE_TO_COME: ReadonlySet<string> = new Set(['idle', 'setting_up', 'pending']);
+
+/**
+ * Whether a worktree thread names no worktree although its setup is behind it:
+ * funny removed the worktree (a cleanup, a move to Done, an archive) and
+ * cleared the path, or its creation failed. Read from the thread's row alone,
+ * so the runner and the client agree. A sandbox thread's checkout is in its
+ * sandbox and is never recorded. A row without a status says nothing.
+ */
+export function isWorktreeRemoved(
+  thread:
+    | {
+        mode?: string | null;
+        worktreePath?: string | null;
+        runtime?: string | null;
+        status?: string | null;
+      }
+    | null
+    | undefined,
+): boolean {
+  if (thread?.mode !== 'worktree' || thread.worktreePath || thread.runtime === 'sandbox') {
+    return false;
+  }
+  return !!thread.status && !WORKTREE_TO_COME.has(thread.status);
+}
+
 /** The refusal of a git request or a follow-up for a thread whose checkout is missing. */
 export function worktreeMissingMessage(worktreePath: string | null | undefined): string {
   return worktreePath

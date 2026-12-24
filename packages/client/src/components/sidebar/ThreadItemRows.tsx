@@ -18,8 +18,7 @@ import { useAgentTemplate } from '@/data/templates/hooks';
 import {
   isFactoryThread,
   isScratch,
-  isDoneThread,
-  isWorktreeMissing,
+  rowReportsMissingWorktree,
   runsInSandbox,
 } from '@/lib/thread-variant';
 import { cn } from '@/lib/utils';
@@ -391,8 +390,7 @@ function resolveMetaRow(
 
 /**
  * The row's git state beside its powerline: the missing-worktree icon, or its
- * git counts. A done thread's worktree may be removed with the move to Done
- * (`removeOnDone`): that is not reported.
+ * git counts. A worktree funny removed itself is not reported.
  */
 function ThreadGitState({
   thread,
@@ -401,8 +399,8 @@ function ThreadGitState({
   thread: Thread;
   gitStatus: GitStatusInfo | undefined;
 }) {
-  if (isWorktreeMissing(thread, gitStatus)) {
-    return isDoneThread(thread) ? null : <MissingWorktreeIcon threadId={thread.id} />;
+  if (rowReportsMissingWorktree(thread, gitStatus)) {
+    return <MissingWorktreeIcon threadId={thread.id} />;
   }
   if (!gitStatus) return null;
   return (

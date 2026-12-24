@@ -1,4 +1,5 @@
 import type { GitStatusInfo, Thread } from '@funny/shared';
+import { isWorktreeRemoved } from '@funny/shared/worktree-state';
 
 /**
  * Single source of truth for scratch-vs-normal thread divergence on the
@@ -190,12 +191,6 @@ export function canFetchGitStatus(
 }
 
 /**
- * Whether the thread's worktree checkout no longer exists (openspec
- * `missing-worktree-state`): a worktree thread whose git status the runner
- * answered as missing. The one place the client decides it: the composer, the
- * git panels, the branch chip and the thread row read this.
- */
-/**
  * A thread moved to Done: its work is over. Its powerline is dimmed for as long
  * as it stays there, and a worktree removed with the move (`removeOnDone`) is
  * expected, not a missing worktree to report.
@@ -217,16 +212,41 @@ export function followsActionRuns(
   return canDoGitOps(thread) && status?.prState === 'OPEN';
 }
 
+/** A thread's fields that say whether its worktree is there. */
+type WorktreeThreadLike =
+  | (Partial<Pick<Thread, 'mode' | 'isScratch' | 'runtime' | 'status'>> & {
+      worktreePath?: string | null;
+    })
+  | null
+  | undefined;
+
+/**
+ * Whether the thread's worktree checkout no longer exists (openspec
+ * `missing-worktree-state`): funny removed it and cleared the thread's path
+ * (`isWorktreeRemoved`, from the row alone), or the runner answered its git
+ * status as missing. The one place the client decides it: the composer and the
+ * git panels read this. Also for a done thread: it can take no message either.
+ */
 export function isWorktreeMissing(
-  thread:
-    | { mode?: Thread['mode']; isScratch?: boolean; stage?: Thread['stage'] }
-    | null
-    | undefined,
+  thread: WorktreeThreadLike,
   status: Pick<GitStatusInfo, 'worktreeMissing'> | null | undefined,
 ): boolean {
   if (!thread || thread.mode !== 'worktree' || !canDoGitOps(thread)) return false;
-  if (thread.stage === 'done') return false;
-  return !!status?.worktreeMissing;
+  return isWorktreeRemoved(thread) || !!status?.worktreeMissing;
+}
+
+/**
+ * Whether the thread's row reports its checkout as missing, in place of its
+ * git numbers: only one that went away behind funny's back. A worktree funny
+ * removed itself (a cleanup, a move to Done) is expected: the row keeps its
+ * pull request.
+ */
+export function rowReportsMissingWorktree(
+  thread: Thread,
+  status: Pick<GitStatusInfo, 'worktreeMissing'> | null | undefined,
+): boolean {
+  if (isDoneThread(thread) || isWorktreeRemoved(thread)) return false;
+  return isWorktreeMissing(thread, status);
 }
 
 /**

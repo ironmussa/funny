@@ -80,6 +80,23 @@ describe('readThreadWorktreeFacts', () => {
     });
   });
 
+  test('a cleared path (funny removed the worktree): the branch and the head are still read', async () => {
+    const { sha } = await deletedWorktree('t9', 'feat/cleared');
+    const facts = (
+      await readThreadWorktreeFacts(repo, {
+        threadId: 't9',
+        worktreePath: null,
+        branch: 'feat/cleared',
+        baseBranch: 'main',
+      })
+    )._unsafeUnwrap();
+    expect(facts).toMatchObject({
+      checkoutExists: false,
+      localBranchExists: true,
+      headCommit: sha,
+    });
+  });
+
   test('branch squash-merged into main and deleted: in base', async () => {
     const { path } = await deletedWorktree('t3', 'feat/c');
     git(['worktree', 'prune']);

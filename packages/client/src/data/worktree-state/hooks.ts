@@ -6,6 +6,7 @@ import { isWorktreeMissing } from '@/lib/thread-variant';
 
 import { useOpenThreadGitStatus } from '../git-status/hooks';
 import { useDataQuery } from '../hooks';
+import { useThreadRowField } from '../threads/hooks';
 import { settleIntegratedThread } from './actions';
 import { worktreeStateQuery } from './queries';
 
@@ -17,22 +18,22 @@ export interface MissingWorktreeView {
   failed: boolean;
 }
 
-/** Whether a thread's worktree checkout is gone, from its git status (Changes, History). */
-export function useWorktreeMissing(
-  thread: { mode?: Thread['mode']; isScratch?: boolean } | null | undefined,
-  threadId: string | null | undefined,
-): boolean {
-  return isWorktreeMissing(thread, useOpenThreadGitStatus(threadId ?? undefined));
+/** Whether a thread's worktree checkout is gone, from its row and git status (Changes, History). */
+export function useWorktreeMissing(threadId: string | null | undefined): boolean {
+  const status = useOpenThreadGitStatus(threadId ?? undefined);
+  return useThreadRowField(threadId, (thread) => isWorktreeMissing(thread, status));
 }
 
 /**
  * The worktree state of the open thread (openspec `missing-worktree-state`):
- * asked only once its git status says the checkout is gone, and only for its
+ * asked only once its row or git status says the checkout is gone, and only for its
  * owner (the routes are owner-only). An `integrated` thread is asked to move
  * to done once. `undefined` while nothing is missing or the answer is pending.
  */
 export function useMissingWorktreeState(
-  thread: Pick<Thread, 'id' | 'mode' | 'worktreePath' | 'userId' | 'isScratch'> | undefined,
+  thread:
+    | Pick<Thread, 'id' | 'mode' | 'worktreePath' | 'isScratch' | 'runtime' | 'status'>
+    | undefined,
   isOwner: boolean,
 ): MissingWorktreeView {
   const status = useOpenThreadGitStatus(thread?.id);

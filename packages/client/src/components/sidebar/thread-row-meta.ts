@@ -4,9 +4,8 @@ import { visibleGitStats } from '@/lib/git-stats';
 import {
   canShowPowerline,
   hasOwnCheckout,
-  isDoneThread,
   isScratch,
-  isWorktreeMissing,
+  rowReportsMissingWorktree,
 } from '@/lib/thread-variant';
 
 /**
@@ -131,7 +130,7 @@ export function hasPowerlineContent(
 /** Whether the row's git slot shows a chip or the missing-worktree icon. */
 export function showsGitState(thread: Thread, gitStatus: GitStatusInfo | undefined): boolean {
   if (!gitStatus) return false;
-  if (isWorktreeMissing(thread, gitStatus)) return !isDoneThread(thread);
+  if (rowReportsMissingWorktree(thread, gitStatus)) return true;
   const stats = visibleGitStats(gitStatus);
   return stats.pr || stats.dirty || stats.unpushed;
 }

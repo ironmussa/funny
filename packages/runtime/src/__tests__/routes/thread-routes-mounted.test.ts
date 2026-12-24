@@ -634,6 +634,20 @@ describe('threadRoutes (mounted)', () => {
       expect(mocks.sendMessage).not.toHaveBeenCalled();
     });
 
+    test.each([
+      ['completed', 409],
+      ['setting_up', 200],
+    ])('a %s thread without a worktree path answers %i to a message', async (status, code) => {
+      mocks.getThread.mockResolvedValue({ ...goneThread, worktreePath: null, status });
+      const res = await makeApp().request('/api/threads/t1/message', {
+        method: 'POST',
+        headers: { 'content-type': 'application/json' },
+        body: JSON.stringify({ content: 'follow up' }),
+      });
+      expect(res.status).toBe(code);
+      if (code === 409) expect((await res.json()).code).toBe('worktree-missing');
+    });
+
     test('GET /:id/worktree-state answers the state', async () => {
       mocks.inspectWorktree.mockReturnValue(okAsync(restorable));
       const res = await makeApp().request('/api/threads/t1/worktree-state');

@@ -1,6 +1,6 @@
 import { describe, test, expect, vi, beforeEach, afterEach, mock } from 'bun:test';
 
-import type { GitStatusInfo } from '@funny/shared';
+import type { GitStatusInfo, Thread } from '@funny/shared';
 import type { DomainError } from '@funny/shared/errors';
 import { mocked, waitFor } from '@funny/test-kit';
 import { okAsync, errAsync, ResultAsync } from 'neverthrow';
@@ -60,7 +60,7 @@ function makeStatus(
 afterEach(() => resetTestDataLayer());
 
 /** The row of worktree thread `t1` of project `p1`. */
-function seedThreadRow(overrides: { worktreePath: string }) {
+function seedThreadRow(overrides: Pick<Partial<Thread>, 'worktreePath' | 'status'>) {
   useThreadStore.setState(
     withThreadIndex({
       threadsById: {
@@ -240,6 +240,12 @@ describe('git status data', () => {
       forgetMissingWorktree('t1');
       await fetchForThread('t1', true);
       expect(mockApi.getGitStatus).toHaveBeenCalledTimes(3);
+    });
+
+    test('a thread whose worktree funny removed is never asked: its row says so', async () => {
+      seedThreadRow({ worktreePath: undefined, status: 'completed' });
+      await fetchForThread('t1', true);
+      expect(mockApi.getGitStatus).not.toHaveBeenCalled();
     });
 
     test('other failures are asked again once forced', async () => {

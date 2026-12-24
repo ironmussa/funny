@@ -3,6 +3,7 @@ import { describe, expect, test } from 'bun:test';
 import {
   allowsWorktreeAction,
   decideWorktreeState,
+  isWorktreeRemoved,
   shouldSettleIntegrated,
   worktreeActions,
   worktreeMissingMessage,
@@ -65,6 +66,28 @@ describe('worktreeActions', () => {
     expect(allowsWorktreeAction({ state: 'integrated', recoverable: false }, 'restore')).toBe(
       false,
     );
+  });
+});
+
+describe('isWorktreeRemoved', () => {
+  const cleared = { mode: 'worktree', worktreePath: null, runtime: 'local', status: 'completed' };
+
+  test.each(['completed', 'failed', 'stopped', 'interrupted'])(
+    'a %s worktree thread without a path: funny removed it',
+    (status) => expect(isWorktreeRemoved({ ...cleared, status })).toBe(true),
+  );
+
+  test.each(['idle', 'setting_up', 'pending', undefined])(
+    'status %s: the worktree is still to come, or unknown',
+    (status) => expect(isWorktreeRemoved({ ...cleared, status })).toBe(false),
+  );
+
+  test.each([
+    ['one with a path', { worktreePath: '/wt/feat' }],
+    ['a sandbox thread', { runtime: 'sandbox' }],
+    ['a local thread', { mode: 'local' }],
+  ])('never %s', (_name, fields) => {
+    expect(isWorktreeRemoved({ ...cleared, ...fields })).toBe(false);
   });
 });
 

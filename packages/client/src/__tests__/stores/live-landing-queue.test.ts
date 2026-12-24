@@ -42,8 +42,10 @@ describe('live landing queue', () => {
     t = setup({ active: 0, hidden: 2 });
   });
 
-  test('lands a lone thread at once', async () => {
+  test('a lone thread lands once the click that asked for it is painted', async () => {
     const landing = t.land('a');
+    expect(t.landed).toEqual([]);
+    t.paint();
     expect(t.landed).toEqual(['a']);
     expect(await landing).toBe(true);
   });
@@ -52,22 +54,24 @@ describe('live landing queue', () => {
     void t.land('a');
     void t.land('b');
     void t.land('c');
+    t.paint();
     expect(t.landed).toEqual(['a']);
     t.paint();
     expect(t.landed).toEqual(['a', 'b']);
     t.paint();
     expect(t.landed).toEqual(['a', 'b', 'c']);
-    expect(t.waits).toEqual([16, 32]);
+    expect(t.waits).toEqual([16, 32, 48]);
   });
 
   test('lands the active thread, then those in view, then the ones out of it', () => {
     for (const id of ['first', 'hidden', 'b', 'active', 'c']) void t.land(id);
-    for (let i = 0; i < 4; i++) t.paint();
-    expect(t.landed).toEqual(['first', 'active', 'b', 'c', 'hidden']);
+    for (let i = 0; i < 5; i++) t.paint();
+    expect(t.landed).toEqual(['active', 'first', 'b', 'c', 'hidden']);
   });
 
   test('a column selected while it waits goes first', () => {
     for (const id of ['first', 'b', 'c']) void t.land(id);
+    t.paint();
     t.ranks.c = 0;
     t.paint();
     expect(t.landed).toEqual(['first', 'c']);
@@ -77,6 +81,7 @@ describe('live landing queue', () => {
     void t.land('a');
     const dropped = t.land('gone', false);
     void t.land('b');
+    t.paint();
     t.paint();
     expect(t.landed).toEqual(['a', 'b']);
     expect(await dropped).toBe(false);
@@ -89,6 +94,7 @@ describe('live landing queue', () => {
     });
     void t.land('b');
     t.paint();
+    t.paint();
     expect(t.landed).toEqual(['a', 'b']);
     await expect(failed).rejects.toThrow('boom');
   });
@@ -96,6 +102,8 @@ describe('live landing queue', () => {
   test('knows which threads wait', () => {
     void t.land('a');
     void t.land('b');
+    expect(t.queue.isWaiting('a')).toBe(true);
+    t.paint();
     expect(t.queue.isWaiting('a')).toBe(false);
     expect(t.queue.isWaiting('b')).toBe(true);
     t.paint();

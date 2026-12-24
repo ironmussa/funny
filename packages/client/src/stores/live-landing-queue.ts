@@ -9,7 +9,9 @@
  * a React transition: Zustand's subscriptions (`useSyncExternalStore`) always
  * render synchronously, so the frame has to be left between two writes.
  *
- * A thread that lands while nothing else is landing does so at once.
+ * The first one waits for a frame too. The thread list prefetches a row on
+ * hover, so on a click the thread is often here already: landed at once, its
+ * conversation (100-400 ms) rendered before the click itself was painted.
  */
 import { gridCellInView } from '@/components/live-columns/grid-cell-in-view';
 import { afterPaint } from '@/lib/after-paint';
@@ -39,20 +41,16 @@ interface LandingQueueDeps {
 
 export function createLandingQueue(deps: LandingQueueDeps) {
   const waiting: Waiting[] = [];
-  /** A landed thread has not been painted yet. */
-  let painting = false;
+  /** A frame was asked for: the next landing's turn comes once it is painted. */
+  let awaitingPaint = false;
 
-  /** Runs `land`; true when it wrote a thread, so the next one waits for a frame. */
-  const landNow = (land: () => boolean): boolean => {
-    const landed = land();
-    if (landed) {
-      painting = true;
-      deps.afterPaint(() => {
-        painting = false;
-        next();
-      });
-    }
-    return landed;
+  const nextAfterPaint = (): void => {
+    if (awaitingPaint) return;
+    awaitingPaint = true;
+    deps.afterPaint(() => {
+      awaitingPaint = false;
+      next();
+    });
   };
 
   const takeFirst = (): Waiting | undefined => {
@@ -64,7 +62,7 @@ export function createLandingQueue(deps: LandingQueueDeps) {
 
   function next(): void {
     // A landing nobody wants any more writes nothing: the next one takes its turn.
-    while (!painting) {
+    while (!awaitingPaint) {
       const entry = takeFirst();
       if (!entry) return;
       deps.waited(deps.now() - entry.queuedAt);
@@ -73,18 +71,20 @@ export function createLandingQueue(deps: LandingQueueDeps) {
   }
 
   return {
-    /** Lands a thread now, or when its turn comes. Resolves with what `land` returned. */
+    /** Lands a thread when its turn comes. Resolves with what `land` returned: whether it wrote. */
     land(threadId: string, land: () => boolean): Promise<boolean> {
       return new Promise((resolve, reject) => {
         const run = () => {
           try {
-            resolve(landNow(land));
+            const landed = land();
+            if (landed) nextAfterPaint();
+            resolve(landed);
           } catch (error) {
             reject(error);
           }
         };
-        if (painting) waiting.push({ threadId, queuedAt: deps.now(), run });
-        else run();
+        waiting.push({ threadId, queuedAt: deps.now(), run });
+        nextAfterPaint();
       });
     },
 

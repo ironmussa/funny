@@ -2,8 +2,10 @@
  * Optimistic send actions for the thread store: the local user bubble shown
  * before the server confirms a message, and undoing it when the send fails.
  */
-import type { MessageRole, Thread } from '@funny/shared';
+import type { MessageRole, Thread, ThreadStatus } from '@funny/shared';
 import { addReferencedEntries, stripReferencedContents } from '@funny/shared/attachments';
+
+import { sendMakesWorktree } from '@/lib/thread-variant';
 
 import { rememberPreSendState, takePreSendState } from './optimistic-run-state';
 import { getProjectPath } from './store-bridge';
@@ -34,6 +36,11 @@ function hasDraftMessage(
   );
 }
 
+/** The statuses a send marks before the server answers. */
+function isOptimisticStatus(status: ThreadStatus): boolean {
+  return status === 'running' || status === 'setting_up';
+}
+
 export function createOptimisticActions(set: Set, get: Get): OptimisticActions {
   return {
     appendOptimisticMessage: (
@@ -51,7 +58,9 @@ export function createOptimisticActions(set: Set, get: Get): OptimisticActions {
       if (!entry) return;
       const pid = entry.projectId;
 
-      const machineEvent = { type: 'START' as const };
+      const machineEvent = sendMakesWorktree(entry)
+        ? { type: 'SET_STATUS' as const, status: 'setting_up' as const }
+        : { type: 'START' as const };
       const newStatus = transitionThreadStatus(threadId, machineEvent, entry.status, entry.cost);
       rememberPreSendState(threadId, {
         status: entry.status,
@@ -134,13 +143,13 @@ export function createOptimisticActions(set: Set, get: Get): OptimisticActions {
       if (!before) return;
       // Only the optimistic mark is undone: a status that has moved on is kept.
       const undo = <T extends Thread>(t: T): T =>
-        t.status === 'running'
+        isOptimisticStatus(t.status)
           ? { ...t, status: before.status, initialPrompt: before.initialPrompt }
           : t;
       patchThreadRow(threadId, undo);
       set((state) =>
         mutations.applyThreadDataPatch(state, threadId, (t) =>
-          t.status === 'running'
+          isOptimisticStatus(t.status)
             ? {
                 ...undo(t),
                 waitingReason: before.waitingReason,

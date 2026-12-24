@@ -31,9 +31,12 @@ import * as tm from '../thread-manager.js';
 import { forEachThreadMessagePage } from '../thread-message-pages.js';
 import { wsBroker } from '../ws-broker.js';
 import { carryThreadChanges, threadEditedPaths, type LeftFile } from './carry-changes.js';
+import {
+  copyUploadsToCheckout,
+  firstWorktreeBranch,
+  startInFirstWorktree,
+} from './first-worktree.js';
 import { ThreadServiceError, emitAgentFailed, emitThreadUpdated, slugifyTitle } from './helpers.js';
-import { copyThreadUploads } from './staged-uploads.js';
-import { recordPreparedWorktree, worktreeStepLog } from './worktree-created-event.js';
 import { prepareWorktree } from './worktree-preparation.js';
 
 // ── Update Thread (stage transitions, archive) ──────────────────
@@ -142,16 +145,7 @@ async function startPromptForIdleThread(
   projectPath: string,
   cwd: string,
 ): Promise<string> {
-  if (cwd !== projectPath) {
-    const copied = await copyThreadUploads(projectPath, cwd, threadId);
-    if (copied.isErr()) {
-      log.warn('Failed to copy uploads into worktree', {
-        namespace: 'agent',
-        threadId,
-        error: copied.error.message,
-      });
-    }
-  }
+  await copyUploadsToCheckout(threadId, projectPath, cwd);
   return hydrateReferencedFiles(prompt, projectPath);
 }
 
@@ -175,64 +169,21 @@ async function autoStartIdleThread(
   const projectPath = pathResult.value;
 
   // The branch of a worktree thread whose worktree is not created yet (deferred setup).
-  const setupBranch = thread.mode === 'worktree' && !thread.worktreePath ? thread.branch : null;
+  const setupBranch = firstWorktreeBranch(thread);
 
   if (setupBranch) {
-    // Deferred worktree setup: create worktree first, then start agent
-    await tm.updateThread(threadId, { status: 'setting_up' });
-    emitThreadUpdated(thread.userId, threadId, { status: 'setting_up', stage: 'in_progress' });
-
-    // Background: create worktree, run post-create, then start agent
-    void (async () => {
-      const steps = worktreeStepLog();
-      try {
-        const wtResult = await prepareWorktree({
-          projectPath,
-          branchName: setupBranch,
-          baseBranch: thread.baseBranch || undefined,
-          userId: thread.userId,
-          threadId,
-          flow: 'idle-start',
-          projectId: thread.projectId,
-          observe: steps.observe,
-        });
-        const worktree = { branch: setupBranch, baseBranch: thread.baseBranch || undefined };
-        await recordPreparedWorktree(
-          thread.userId,
-          threadId,
-          { ...worktree, steps: steps.list() },
-          wtResult,
-        );
-        if (wtResult.isErr()) {
-          await tm.updateThread(threadId, { status: 'failed' });
-          emitThreadUpdated(thread.userId, threadId, { status: 'failed' });
-          return;
-        }
-        const wtPath = wtResult.value;
-
-        // Update thread with worktree info
-        await tm.updateThread(threadId, { worktreePath: wtPath, status: 'pending' });
-        wsBroker.emitToUser(thread.userId, {
-          type: 'worktree:setup_complete',
-          threadId,
-          data: { branch: setupBranch, worktreePath: wtPath },
-        });
-        emitThreadUpdated(thread.userId, threadId, {
-          status: 'pending',
-          branch: thread.branch,
-          worktreePath: wtPath,
-        });
-
-        // Start agent
+    await startInFirstWorktree(
+      { thread, branch: setupBranch, projectPath },
+      async (worktreePath) => {
         const { messages: draftMessages } = await tm.getThreadMessages({ threadId, limit: 1 });
         const draftMsg = draftMessages[0];
         // SAFETY: messages.images is the JSON text column written by insertMessage; the
         // truthiness check leaves only a non-empty string.
         const draftImages = draftMsg?.images ? JSON.parse(draftMsg.images as string) : undefined;
-        const started = await startAgent(
+        return startAgent(
           threadId,
-          await startPromptForIdleThread(threadId, thread.initialPrompt!, projectPath, wtPath),
-          wtPath,
+          await hydrateReferencedFiles(thread.initialPrompt!, projectPath),
+          worktreePath,
           // SAFETY: threads.model / projects.default_model hold ids validated by
           // agentModelSchema; ids of dynamic-catalog providers (pi, cursor, ...) are not in
           // the AgentModel union and are passed through unchanged by resolveModelId.
@@ -247,20 +198,8 @@ async function autoStartIdleThread(
           undefined,
           !!draftMsg,
         );
-        if (started.isErr()) throw new Error(started.error.message);
-      } catch (err) {
-        log.error('Failed to setup worktree and start agent', {
-          namespace: 'agent',
-          threadId,
-          error: err,
-        });
-        await tm.updateThread(threadId, {
-          status: 'failed',
-          completedAt: new Date().toISOString(),
-        });
-        emitAgentFailed(thread.userId, threadId);
-      }
-    })();
+      },
+    );
   } else {
     // Worktree already exists or local mode: start agent directly
     let cwd = thread.worktreePath || projectPath;

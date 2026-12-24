@@ -389,13 +389,34 @@ describe('UserMessageCard', () => {
     expect(onClick).toHaveBeenCalledTimes(2);
   });
 
+  test('shows a referenced image from its URL, in the card and the lightbox', () => {
+    const onImageClick = vi.fn();
+    const url = '/api/threads/t1/messages/m1/images/0?v=abc';
+    renderWithProviders(
+      <UserMessageCard
+        content="review screenshot"
+        images={[
+          { type: 'image', source: { type: 'url', media_type: 'image/png', url, base64Length: 8 } },
+        ]}
+        onImageClick={onImageClick}
+        data-testid="msg-image-ref"
+      />,
+    );
+
+    expect(screen.getByAltText('Attachment 1')).toHaveAttribute('src', url);
+    fireEvent.click(screen.getByRole('button', { name: 'Open Attachment 1' }));
+    expect(onImageClick).toHaveBeenCalledWith([{ src: url, alt: 'Attachment 1' }], 0);
+  });
+
   test('renders image attachments as clickable buttons', () => {
     const onImageClick = vi.fn();
 
     renderWithProviders(
       <UserMessageCard
         content="review screenshot"
-        images={[{ source: { media_type: 'image/png', data: 'ZmFrZQ==' } }]}
+        images={[
+          { type: 'image', source: { type: 'base64', media_type: 'image/png', data: 'ZmFrZQ==' } },
+        ]}
         onImageClick={onImageClick}
         data-testid="msg-image"
       />,

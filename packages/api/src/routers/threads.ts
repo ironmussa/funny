@@ -53,8 +53,8 @@ export const threadsRouter = router({
     ),
   messages: threadProcedure('view')
     .input(threadQueries.messages.extend({ id }))
-    .query(async ({ ctx, input: { id: threadId, ...query } }) =>
-      unwrap(await ctx.ports.threads.messages(threadId, query)),
+    .query(async ({ ctx, input: { id: _id, ...query } }) =>
+      unwrap(await ctx.ports.threads.messages(ctx.thread, query)),
     ),
   searchMessages: threadProcedure('view')
     .input(threadQueries.searchMessages.extend({ id }))

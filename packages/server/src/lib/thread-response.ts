@@ -27,7 +27,7 @@ import { z } from 'zod';
 
 import type { threads } from '../db/schema.js';
 import { log } from './logger.js';
-import { toMessage, toOptionalMessage } from './message-response.js';
+import { type MessageResponseOptions, toMessage, toOptionalMessage } from './message-response.js';
 
 type ThreadRow = typeof threads.$inferSelect;
 
@@ -129,16 +129,19 @@ type ThreadDetailRow = ThreadRow &
     leadingUserMessage?: MessageRow;
   };
 
-export function toThreadDetail(row: ThreadDetailRow): ThreadWithMessages {
+export function toThreadDetail(
+  row: ThreadDetailRow,
+  options: MessageResponseOptions = {},
+): ThreadWithMessages {
   return {
     ...toThread(row),
-    messages: row.messages.map(toMessage),
+    messages: row.messages.map((message) => toMessage(message, options)),
     hasMore: row.hasMore,
     hasMoreAfter: row.hasMoreAfter,
     total: row.total,
     windowStart: row.windowStart,
-    lastUserMessage: toOptionalMessage(row.lastUserMessage),
-    leadingUserMessage: toOptionalMessage(row.leadingUserMessage),
+    lastUserMessage: toOptionalMessage(row.lastUserMessage, options),
+    leadingUserMessage: toOptionalMessage(row.leadingUserMessage, options),
     initInfo: row.initInfo,
     waitingReason: row.waitingReason,
     pendingPermission: row.pendingPermission,

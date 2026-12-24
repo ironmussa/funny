@@ -189,6 +189,7 @@ describe('API Client', () => {
         messageLimit: 50,
         messageProgress: 0.25,
         messageAnchorId: 'm7',
+        imageRefs: true,
       });
     });
 

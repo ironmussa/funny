@@ -43,12 +43,36 @@ export interface ImageAttachment {
   };
 }
 
+/**
+ * An image of a stored message as a thread view gets it when it asks for
+ * references (`imageRefs`): the browser loads `url` by itself.
+ */
+export interface MessageImageReference {
+  type: 'image';
+  source: {
+    type: 'url';
+    media_type: ImageAttachment['source']['media_type'];
+    /** Path on the funny server; it changes with the image's content. */
+    url: string;
+    /** Length of the stored base64: tells the image apart from others without its bytes. */
+    base64Length: number;
+  };
+}
+
+/** An image of a message: whole, or a reference to it. What a client SENDS is always whole. */
+export type MessageImage = ImageAttachment | MessageImageReference;
+
+/** The images held whole: the only ones that can be sent or handed to an agent. */
+export function wholeImages(images: readonly MessageImage[]): ImageAttachment[] {
+  return images.filter((image): image is ImageAttachment => image.source.type === 'base64');
+}
+
 export interface Message {
   id: string;
   threadId: string;
   role: MessageRole;
   content: string;
-  images?: ImageAttachment[];
+  images?: MessageImage[];
   timestamp: string;
   /** Model used when this user message was sent */
   model?: AgentModel;

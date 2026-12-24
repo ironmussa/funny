@@ -209,6 +209,7 @@ describe('tRPC procedure calls (threads)', () => {
       id: 't1',
       messageLimit: 30,
       messageProgress: 1,
+      imageRefs: true,
     });
     expect(init.signal).toBeDefined();
   });

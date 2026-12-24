@@ -1,4 +1,4 @@
-import type { AgentModel, EffortLevel, PermissionMode } from '@funny/shared';
+import { type AgentModel, type EffortLevel, type PermissionMode, wholeImages } from '@funny/shared';
 import { addReferencedEntries, parseReferencedFiles } from '@funny/shared/attachments';
 import { useCallback, useMemo, useState } from 'react';
 import { useTranslation } from 'react-i18next';
@@ -53,7 +53,11 @@ export function ThreadIdleStarter({ activeThread }: Props) {
     if (!draftMsg?.images) return undefined;
     try {
       const parsed = isString(draftMsg.images) ? JSON.parse(draftMsg.images) : draftMsg.images;
-      return parsed?.length ? parsed : undefined;
+      // The server sends an idle thread's images whole. A reference left from
+      // before it went back to idle cannot be sent: the runner then uses the
+      // stored draft's images.
+      const images = wholeImages(parsed ?? []);
+      return images.length ? images : undefined;
     } catch {
       return undefined;
     }

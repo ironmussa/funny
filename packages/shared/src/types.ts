@@ -583,6 +583,8 @@ export type {
   ThreadComment,
   MessageRole,
   ImageAttachment,
+  MessageImage,
+  MessageImageReference,
   Message,
   ThreadWithMessages,
   PaginatedMessages,
@@ -592,6 +594,7 @@ export {
   AUTO_CONTINUE_MESSAGE_AUTHOR,
   AUTO_RESUME_MESSAGE_AUTHOR,
   isRunnerPromptAuthor,
+  wholeImages,
   type RunnerPromptAuthor,
 } from './types/messages.js';
 export type {

@@ -13,6 +13,7 @@ import {
   type ImageAttachment,
   type Message,
   type ToolCall,
+  wholeImages,
 } from '@funny/shared';
 import { parseStoredJson } from '@funny/shared/json-validation';
 import { z } from 'zod';
@@ -100,7 +101,7 @@ function unansweredRequestImages(messages: ContextMessage[]): ImageAttachment[] 
   for (let i = messages.length - 1; i >= 0; i--) {
     const msg = messages[i];
     if (msg.role === 'assistant' && msg.content?.trim()) return [];
-    if (msg.role === 'user' && msg.images?.length) return msg.images;
+    if (msg.role === 'user' && msg.images?.length) return wholeImages(msg.images);
   }
   return [];
 }

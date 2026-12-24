@@ -17,7 +17,7 @@ export type {
   ThreadWindowOptions,
   ThreadWithMessagesOptions,
 } from './message-repository/thread-with-messages.js';
-import { enrichMessages } from './message-repository/rows.js';
+import { enrichMessages, getMessageImages } from './message-repository/rows.js';
 import { searchMessages } from './message-repository/search.js';
 import { getThreadMessages } from './message-repository/thread-messages.js';
 import { getThreadWithMessages } from './message-repository/thread-with-messages.js';
@@ -41,6 +41,8 @@ export function createMessageRepository(deps: MessageRepositoryDeps) {
       getThreadWithMessages(deps, ...args),
     getThreadMessages: (...args: QueryArgs<typeof getThreadMessages>) =>
       getThreadMessages(deps, ...args),
+    getMessageImages: (...args: QueryArgs<typeof getMessageImages>) =>
+      getMessageImages(deps, ...args),
     searchMessages: (...args: QueryArgs<typeof searchMessages>) => searchMessages(deps, ...args),
     insertMessage: (...args: QueryArgs<typeof insertMessage>) => insertMessage(deps, ...args),
     updateMessage: (...args: QueryArgs<typeof updateMessage>) => updateMessage(deps, ...args),

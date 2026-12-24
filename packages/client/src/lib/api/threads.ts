@@ -102,6 +102,7 @@ export const threadsApi = {
           messageLimit: messageLimit || undefined,
           messageProgress: opts.messageProgress,
           messageAnchorId: opts.messageAnchorId || undefined,
+          imageRefs: true,
         },
         { signal },
       ),
@@ -114,7 +115,10 @@ export const threadsApi = {
     signal?: AbortSignal,
   ) =>
     trpcCall(() =>
-      procedures.messages.query({ id: threadId, cursor, limit, direction }, { signal }),
+      procedures.messages.query(
+        { id: threadId, cursor, limit, direction, imageRefs: true },
+        { signal },
+      ),
     ),
   /** The whole output of a tool call the thread view holds truncated. */
   getToolCallOutput: (threadId: string, toolCallId: string) =>

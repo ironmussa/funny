@@ -3,7 +3,7 @@
  * echoes with their persisted copies, merging a resync window and folding a
  * fetched page into the loaded payload. No store access, no side effects.
  */
-import type { Message } from '@funny/shared';
+import type { Message, MessageImage } from '@funny/shared';
 
 import type { ThreadWithMessages } from './thread-types';
 
@@ -26,9 +26,18 @@ export function isLocalEchoUserMessage(m: Pick<LocalMessage, 'id' | 'role'>): bo
   );
 }
 
+/**
+ * What tells an image apart in both of its forms: a local echo holds the
+ * base64 the user pasted, its stored copy a reference with the same length.
+ */
+function imageDedupKey({ source }: MessageImage): string {
+  const length = source.type === 'url' ? source.base64Length : source.data.length;
+  return `${source.media_type}:${length}`;
+}
+
 function userMessageDedupKey(message: Pick<LocalMessage, 'role' | 'content' | 'images'>): string {
   return message.role === 'user'
-    ? `${message.content}\u0000${JSON.stringify(message.images ?? [])}`
+    ? `${message.content}\u0000${(message.images ?? []).map(imageDedupKey).join()}`
     : '';
 }
 

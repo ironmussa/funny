@@ -115,6 +115,22 @@ export async function enrichMessages(
 
 export type EnrichedMessage = Awaited<ReturnType<typeof enrichMessages>>[number];
 
+/** One message's stored images (JSON text), only when the message belongs to `threadId`. */
+export async function getMessageImages(
+  deps: RepoDeps,
+  threadId: string,
+  messageId: string,
+): Promise<string | null> {
+  const { db, schema, dbGet } = deps;
+  const row = await dbGet(
+    db
+      .select({ images: schema.messages.images })
+      .from(schema.messages)
+      .where(and(eq(schema.messages.id, messageId), eq(schema.messages.threadId, threadId))),
+  );
+  return row?.images ?? null;
+}
+
 /** Count all messages belonging to a thread. Cheap COUNT(*) over the
  *  threadId index, used for paginated-window metadata. */
 export async function countThreadMessages(deps: RepoDeps, threadId: string): Promise<number> {

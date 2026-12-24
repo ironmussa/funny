@@ -129,7 +129,14 @@ const archivedQuery = z.object({
   projectId: z.string().optional(),
 });
 
+/**
+ * Send each message image as a URL instead of its base64 (openspec
+ * `message-image-references`). Opt-in: an older client shows only base64.
+ */
+const imageRefs = z.boolean().optional();
+
 const messagesQuery = z.object({
+  imageRefs,
   cursor: z.string().optional(),
   limit: clampedInt(50, 1, 200),
   // Anything but "after" has always meant "before".
@@ -193,6 +200,7 @@ export interface MessageSearchResult {
 }
 
 const detailQuery = z.object({
+  imageRefs,
   messageLimit: z.coerce.number().int().min(1).max(200).optional(),
   messageProgress: z.coerce.number().min(0).max(1).optional(),
   messageAnchorId: z.string().min(1).optional(),

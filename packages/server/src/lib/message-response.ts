@@ -18,6 +18,7 @@ import type {
 } from '@funny/shared';
 
 import type { messages, toolCalls } from '../db/schema.js';
+import { toImageReferences } from './message-images.js';
 
 /** A tool call row; a thread view's read adds a long output's tail and length (`message-repository/rows.ts`). */
 type ToolCallRow = typeof toolCalls.$inferSelect & {
@@ -58,7 +59,21 @@ function toToolCall(row: ToolCallRow): ToolCall {
   };
 }
 
-export function toMessage(row: EnrichedMessageRow): MessageWithToolCalls {
+/** How a client asked for the messages. */
+export interface MessageResponseOptions {
+  /** Images as URLs instead of base64 (`message-images.ts`). */
+  imageRefs?: boolean;
+}
+
+function toImages(row: EnrichedMessageRow, options: MessageResponseOptions) {
+  if (!row.images) return undefined;
+  return options.imageRefs ? toImageReferences(row, row.images) : row.images;
+}
+
+export function toMessage(
+  row: EnrichedMessageRow,
+  options: MessageResponseOptions = {},
+): MessageWithToolCalls {
   // SAFETY: role / model / permissionMode / effort are written by the runtime's
   // message persistence (data:insert_message) from its typed values; the
   // protocol and repository store them as plain text without re-checking.
@@ -67,7 +82,7 @@ export function toMessage(row: EnrichedMessageRow): MessageWithToolCalls {
     threadId: row.threadId,
     role: row.role as MessageRole,
     content: row.content,
-    images: row.images ?? undefined,
+    images: toImages(row, options),
     timestamp: row.timestamp,
     model: (row.model ?? undefined) as AgentModel | undefined,
     permissionMode: (row.permissionMode ?? undefined) as PermissionMode | undefined,
@@ -79,6 +94,7 @@ export function toMessage(row: EnrichedMessageRow): MessageWithToolCalls {
 
 export function toOptionalMessage(
   row: EnrichedMessageRow | null | undefined,
+  options: MessageResponseOptions = {},
 ): MessageWithToolCalls | undefined {
-  return row ? toMessage(row) : undefined;
+  return row ? toMessage(row, options) : undefined;
 }

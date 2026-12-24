@@ -71,6 +71,7 @@ import {
   workspaceToRemoveOnDelete,
 } from '../services/thread-workspace-cleanup.js';
 import { parseJsonBody } from '../validation/request.js';
+import { serveMessageImage } from './message-images.js';
 import { refuseRetiredRoute } from './retired-rest.js';
 
 const contentBodySchema = z
@@ -152,6 +153,9 @@ const REMOVED_THREAD_ROUTES = [
 for (const [method, path] of REMOVED_THREAD_ROUTES) {
   threadRoutes.on(method, path, refuseRetiredRoute);
 }
+
+// One image of a message, for a client whose messages hold references to them.
+threadRoutes.get('/:id/messages/:messageId/images/:index', requireThreadView, serveMessageImage);
 
 // Join author display info (name/image) onto a set of comments so the client
 // can render avatars + names without a second round-trip. Mirrors the

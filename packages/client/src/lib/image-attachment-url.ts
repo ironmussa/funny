@@ -1,5 +1,4 @@
-/** The fields of an image attachment the URL is built from. */
-type ImageLike = { source: { media_type: string; data: string } };
+import type { ImageAttachment, MessageImage } from '@funny/shared';
 
 /**
  * One `data:` URL per attachment object. Building the template on every render
@@ -7,24 +6,26 @@ type ImageLike = { source: { media_type: string; data: string } };
  * image showed up as three 422 KB strings in a heap snapshot). The WeakMap drops
  * the URL together with the attachment.
  */
-const urls = new WeakMap<ImageLike, string>();
+const urls = new WeakMap<ImageAttachment['source'], string>();
 
-export function imageAttachmentUrl(img: ImageLike): string {
-  let url = urls.get(img);
+/** What an `<img>` loads: the image's own URL, or a `data:` URL of a whole attachment. */
+export function imageAttachmentUrl({ source }: MessageImage): string {
+  if (source.type === 'url') return source.url;
+  let url = urls.get(source);
   if (url === undefined) {
-    url = `data:${img.source.media_type};base64,${img.source.data}`;
-    urls.set(img, url);
+    url = `data:${source.media_type};base64,${source.data}`;
+    urls.set(source, url);
   }
   return url;
 }
 
 /** A short React key for an attachment: never the base64 payload itself. */
-export function imageAttachmentKey(img: ImageLike, index: number): string {
-  const data = img.source.data;
-  return `${index}-${img.source.media_type}-${data.length}-${data.slice(-16)}`;
+export function imageAttachmentKey({ source }: MessageImage, index: number): string {
+  if (source.type === 'url') return `${index}-${source.url}`;
+  return `${index}-${source.media_type}-${source.data.length}-${source.data.slice(-16)}`;
 }
 
-export function toLightboxImages(images: readonly ImageLike[]) {
+export function toLightboxImages(images: readonly MessageImage[]) {
   return images.map((img, idx) => ({
     src: imageAttachmentUrl(img),
     alt: `Attachment ${idx + 1}`,

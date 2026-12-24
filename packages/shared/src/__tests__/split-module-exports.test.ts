@@ -107,6 +107,7 @@ describe('split shared entry points keep their exports', () => {
       'validateRemoteExecutionAgainstTarget',
       'validateRemoteOperationArguments',
       'validateSignedTargetConfigEnvelope',
+      'wholeImages',
     ]);
   });
 
@@ -285,6 +286,7 @@ describe('split shared entry points keep their exports', () => {
       'copyThreadPrefix',
       'deleteMessagesAfter',
       'enrichMessages',
+      'getMessageImages',
       'getThreadMessages',
       'getThreadWithMessages',
       'insertMessage',

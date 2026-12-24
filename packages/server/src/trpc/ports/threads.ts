@@ -18,7 +18,11 @@ import { ok, err } from 'neverthrow';
 import { repos } from '../../db/repos.js';
 import type { threads as threadsTable } from '../../db/schema.js';
 import { log } from '../../lib/logger.js';
-import { toMessage, toOptionalMessage } from '../../lib/message-response.js';
+import {
+  type MessageResponseOptions,
+  toMessage,
+  toOptionalMessage,
+} from '../../lib/message-response.js';
 import { authorizer } from '../../lib/server-authorizer.js';
 import { startSpan } from '../../lib/telemetry.js';
 import { toThread, toThreadDetail } from '../../lib/thread-response.js';
@@ -56,6 +60,14 @@ function childSpan(parent: ReturnType<typeof startSpan>, name: string, threadId:
     parentSpanId: parent.spanId,
     attributes: { 'thread.id': threadId },
   });
+}
+
+/**
+ * Image references for a client that asks for them, except on an idle thread:
+ * its starter loads the draft's images into the prompt and sends them back.
+ */
+function imageOptions(status: string, query: { imageRefs?: boolean }): MessageResponseOptions {
+  return { imageRefs: query.imageRefs === true && status !== 'idle' };
 }
 
 function detailSpanAttributes(
@@ -348,7 +360,7 @@ export function createThreadsPort(
         span.attributes['thread.queued_count'] = queuedCount;
         span.end('ok');
         return ok({
-          ...toThreadDetail(result),
+          ...toThreadDetail(result, imageOptions(result.status, query)),
           queuedCount,
           queuedNextMessage: queuedNext?.content,
           ...permissionFields(result.provider, pendingPermissionRequest),
@@ -360,7 +372,8 @@ export function createThreadsPort(
       }
     },
 
-    async messages(threadId, query) {
+    async messages({ id: threadId, status }, query) {
+      const images = imageOptions(status, query);
       const result = await messageRepo.getThreadMessages({
         threadId,
         cursor: query.cursor || undefined,
@@ -370,8 +383,8 @@ export function createThreadsPort(
       });
       return ok({
         ...result,
-        messages: result.messages.map(toMessage),
-        leadingUserMessage: toOptionalMessage(result.leadingUserMessage),
+        messages: result.messages.map((message) => toMessage(message, images)),
+        leadingUserMessage: toOptionalMessage(result.leadingUserMessage, images),
       });
     },
 

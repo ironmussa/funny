@@ -241,7 +241,10 @@ export interface ThreadsPort {
   archived(userId: string, query: ThreadQuery<'archived'>): PortResult<ArchivedThreadsResponse>;
   /** Authorizes `view` itself, on the row it reads (hot path: one query). */
   get(userId: string, id: string, query: ThreadQuery<'get'>): PortResult<ThreadWithMessages>;
-  messages(threadId: string, query: ThreadQuery<'messages'>): PortResult<PaginatedMessages>;
+  messages(
+    thread: Pick<Thread, 'id' | 'status'>,
+    query: ThreadQuery<'messages'>,
+  ): PortResult<PaginatedMessages>;
   searchMessages(
     threadId: string,
     query: ThreadQuery<'searchMessages'>,

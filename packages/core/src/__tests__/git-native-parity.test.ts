@@ -733,7 +733,8 @@ describe.skipIf(!nativeAvailable)('native vs CLI parity', () => {
     const head = await headOf(repo);
 
     const cli = (await runCli(() => getCommitFiles(repo, head)))._unsafeUnwrap();
-    const native = (await runNative(() => getCommitFiles(repo, head)))._unsafeUnwrap();
+    // The module itself: `getCommitFiles` would hide its failure behind the CLI.
+    const native = await getNativeGit()!.getCommitFiles(repo, head);
     const byPath = (a: { path: string }, b: { path: string }) => (a.path < b.path ? -1 : 1);
     expect(native).toHaveLength(300);
     expect(native).toEqual([...cli].sort(byPath));
@@ -814,6 +815,79 @@ describe.skipIf(!nativeAvailable)('native vs CLI parity', () => {
     const blob = (await gitRead(['rev-parse', 'HEAD~1:a.txt'], { cwd: repo })).stdout.trim();
     rmSync(resolve(repo, '.git/objects', blob.slice(0, 2), blob.slice(2)));
     expect((await runNative(() => getCommitFiles(repo, second))).isErr()).toBe(true);
+  });
+
+  test('getCommitFiles, stashShow: the fallback of a partial clone gives the native answer', async () => {
+    const repo = initRepo('commit-files-fallback');
+    const git = (...args: string[]) => gitWrite(args, { cwd: repo });
+    writeFileSync(resolve(repo, 'café.txt'), 'one\n');
+    commitAll(repo, 'root');
+    await git('checkout', '-q', '-b', 'side');
+    writeFileSync(resolve(repo, 'side file.txt'), 'side\n');
+    commitAll(repo, 'side');
+    await git('checkout', '-q', '-');
+    writeFileSync(resolve(repo, 'café.txt'), 'one\ntwo\n');
+    commitAll(repo, 'main');
+    await git('merge', '-q', '--no-ff', '-m', 'merge', 'side');
+    writeFileSync(resolve(repo, 'café.txt'), 'stashed\n');
+    await git('stash');
+    await git('tag', 'stashed', 'stash@{0}');
+    // The newest commit has none of the files: a clone without blobs lacks them all.
+    await git('rm', '-q', '-r', '.');
+    writeFileSync(resolve(repo, 'end.txt'), 'end\n');
+    commitAll(repo, 'end');
+    await git('config', 'uploadpack.allowFilter', 'true');
+    await git('config', 'uploadpack.allowAnySHA1InWant', 'true');
+
+    const revs = (await gitRead(['rev-parse', 'HEAD~3', 'HEAD~1'], { cwd: repo })).stdout;
+    const [root, merge] = revs.trim().split('\n');
+    const expected = {
+      [root]: [{ path: 'café.txt', status: 'added', additions: 1, deletions: 0 }],
+      [merge]: [{ path: 'side file.txt', status: 'added', additions: 1, deletions: 0 }],
+    };
+    for (const [i, [commit, files]] of Object.entries(expected).entries()) {
+      const partial = resolve(TMP, `commit-files-fallback-${i}`);
+      await gitWrite(['clone', '-q', '--filter=blob:none', `file://${repo}`, partial], {
+        cwd: TMP,
+      });
+      await expect(getNativeGit()!.getCommitFiles(partial, commit)).rejects.toThrow();
+      expect((await runNative(() => getCommitFiles(partial, commit)))._unsafeUnwrap()).toEqual(
+        files,
+      );
+      expect(await getNativeGit()!.getCommitFiles(repo, commit)).toEqual(files);
+    }
+
+    const partial = resolve(TMP, 'stash-fallback');
+    await gitWrite(['clone', '-q', '--filter=blob:none', `file://${repo}`, partial], { cwd: TMP });
+    await gitWrite(['update-ref', '--create-reflog', '-m', 'wip', 'refs/stash', 'stashed'], {
+      cwd: partial,
+    });
+    await expect(getNativeGit()!.getStashShow(partial, 'stash@{0}')).rejects.toThrow();
+    const stashed = (await runNative(() => stashShow(partial)))._unsafeUnwrap();
+    expect(stashed).toEqual([{ path: 'café.txt', additions: 1, deletions: 2 }]);
+    expect(await getNativeGit()!.getStashShow(repo, 'stash@{0}')).toEqual(stashed);
+  });
+
+  test('getCommitFiles: an unreadable parent is an error, the edge of a shallow clone is not', async () => {
+    const repo = initRepo('commit-files-parent');
+    writeFileSync(resolve(repo, 'a.txt'), 'a\n');
+    commitAll(repo, 'first');
+    writeFileSync(resolve(repo, 'b.txt'), 'b\n');
+    commitAll(repo, 'second');
+    const head = await headOf(repo);
+
+    const shallow = resolve(TMP, 'commit-files-shallow');
+    await gitWrite(['clone', '-q', '--depth=1', `file://${repo}`, shallow], { cwd: TMP });
+    const native = await getNativeGit()!.getCommitFiles(shallow, head);
+    expect(native.map((f) => [f.path, f.status])).toEqual([
+      ['a.txt', 'added'],
+      ['b.txt', 'added'],
+    ]);
+    expect(native).toEqual((await runCli(() => getCommitFiles(shallow, head)))._unsafeUnwrap());
+
+    const tree = (await gitRead(['rev-parse', 'HEAD~1^{tree}'], { cwd: repo })).stdout.trim();
+    rmSync(resolve(repo, '.git/objects', tree.slice(0, 2), tree.slice(2)));
+    await expect(getNativeGit()!.getCommitFiles(repo, head)).rejects.toThrow('parent tree');
   });
 
   test('getCommitFiles: added, modified, deleted entries match CLI', async () => {

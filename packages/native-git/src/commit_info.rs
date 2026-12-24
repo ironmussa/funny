@@ -58,13 +58,26 @@ pub(crate) fn commit_files_for_hash(repo: &gix::Repository, hash: &str) -> napi:
     .tree()
     .map_err(|e| napi::Error::from_reason(format!("Failed to get commit tree: {e}")))?;
 
-  // Get parent tree (None for root commits)
-  let parent_tree = commit
-    .parent_ids()
-    .next()
-    .and_then(|pid| pid.object().ok())
-    .and_then(|obj| obj.try_into_commit().ok())
-    .and_then(|pc| pc.tree().ok());
+  // None for a root commit and at the edge of a shallow clone, as in git. A
+  // parent that cannot be read is an error: every file would look added.
+  let shallow = repo
+    .shallow_commits()
+    .map_err(|e| napi::Error::from_reason(format!("Failed to read shallow commits: {e}")))?;
+  let is_shallow = shallow.is_some_and(|ids| ids.iter().any(|id| *id == commit.id));
+  let parent_tree = match commit.parent_ids().next() {
+    Some(parent) if !is_shallow => {
+      let parent = parent
+        .object()
+        .map_err(|e| napi::Error::from_reason(format!("Failed to read parent commit: {e}")))?
+        .try_into_commit()
+        .map_err(|e| napi::Error::from_reason(format!("Parent is not a commit: {e}")))?;
+      let tree = parent
+        .tree()
+        .map_err(|e| napi::Error::from_reason(format!("Failed to read parent tree: {e}")))?;
+      Some(tree)
+    }
+    _ => None,
+  };
 
   // Only folders whose tree differs are read. The plumbing diff, because the one
   // of `gix::Tree` also loads the checkout's index, which a commit does not need.

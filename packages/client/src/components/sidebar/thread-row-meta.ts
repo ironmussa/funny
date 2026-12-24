@@ -64,8 +64,12 @@ export function resolveRowDetails(
   };
 }
 
-/** Whether a compact row has a chip for the project or the thread's own branch. */
-export function hasCompactPowerline(thread: Thread, projectName: string | undefined): boolean {
+/**
+ * Whether the powerline has something to show: the project or the thread's own
+ * branch. Never for a scratch thread, even if an older row still carries a
+ * stale `branch`; its row has a scratch-pad icon instead.
+ */
+export function hasPowerlineContent(thread: Thread, projectName: string | undefined): boolean {
   if (!canShowPowerline(thread)) return false;
   if (projectName) return true;
   return hasOwnCheckout(thread) && !!(thread.branch || thread.worktreePath || thread.baseBranch);

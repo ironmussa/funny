@@ -136,7 +136,6 @@ function KanbanCardFooter({
           projectName={projectInfo?.name}
           projectColor={projectInfo?.color}
           gitStatus={gitStatus}
-          compact
           data-testid={`kanban-card-powerline-${thread.id}`}
         />
       )}

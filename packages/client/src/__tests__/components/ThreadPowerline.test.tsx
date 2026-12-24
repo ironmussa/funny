@@ -42,33 +42,6 @@ function mockThread(overrides: Partial<Thread> = {}): Thread {
 }
 
 describe('ThreadPowerline', () => {
-  describe('compact', () => {
-    function renderCompact(thread: Thread) {
-      renderWithProviders(<ThreadPowerline thread={thread} projectName="funny" compact />);
-      return screen.getByTestId('powerline-segment-project');
-    }
-
-    test('is one chip with the project name and no branch', () => {
-      const chip = renderCompact(mockThread({ mode: 'worktree', branch: 'funny/feat-x' }));
-      expect(chip).toHaveTextContent('funny');
-      expect(screen.queryByText('funny/feat-x')).toBeNull();
-      expect(screen.queryByTestId('powerline-segment-worktree-branch')).toBeNull();
-      expect(screen.queryByTestId('powerline-segment-branch')).toBeNull();
-    });
-
-    test('a worktree thread gets the worktree icon', () => {
-      const chip = renderCompact(mockThread({ mode: 'worktree', branch: 'funny/feat-x' }));
-      expect(chip.querySelector('.lucide-folder-git-2')).not.toBeNull();
-      expect(chip.querySelector('.lucide-git-branch')).toBeNull();
-    });
-
-    test('a local thread gets the folder icon', () => {
-      const chip = renderCompact(mockThread({ mode: 'local', branch: 'master' }));
-      expect(chip.querySelector('.lucide-folder')).not.toBeNull();
-      expect(chip.querySelector('.lucide-folder-git-2')).toBeNull();
-    });
-  });
-
   test('a worktree thread shows only its own branch; the base branch is not a segment', () => {
     renderWithProviders(
       <ThreadPowerline
@@ -267,11 +240,28 @@ describe('ThreadPowerline', () => {
     });
   });
 
-  test('local thread keeps its single branch segment', () => {
+  test('a local thread names only its project: the branch is the same on every one', () => {
     renderWithProviders(
       <ThreadPowerline
         thread={mockThread({ mode: 'local', baseBranch: 'master' })}
         projectName="funny"
+        projectColor="#ff0000"
+      />,
+    );
+
+    const project = screen.getByTestId('powerline-segment-project');
+    expect(project).toHaveTextContent('funny');
+    expect(project.style.backgroundColor).toBe('');
+    expect(project.style.getPropertyValue('--segment-icon-color')).toBe('#ff0000');
+    expect(screen.queryByTestId('powerline-segment-branch')).not.toBeInTheDocument();
+  });
+
+  test('sharedBranch names the branch of a local thread too (the prompt footer)', () => {
+    renderWithProviders(
+      <ThreadPowerline
+        thread={mockThread({ mode: 'local', baseBranch: 'master' })}
+        projectName="funny"
+        sharedBranch
       />,
     );
 
@@ -322,6 +312,7 @@ describe('ThreadPowerline', () => {
       <ThreadPowerline
         thread={mockThread({ mode: 'local', baseBranch: branch })}
         projectName="goliiive-v2"
+        sharedBranch
       />,
     );
 
@@ -355,24 +346,5 @@ describe('ThreadPowerline', () => {
     expect(
       await screen.findAllByText(`Worktree branch: ${branch} (from main) — goliiive-v2-worktree`),
     ).not.toHaveLength(0);
-  });
-
-  test('showTooltips={false} renders no segment tooltip (sidebar)', async () => {
-    const branch = 'funny/feat-x';
-    renderWithProviders(
-      <ThreadPowerline
-        thread={mockThread({ mode: 'worktree', baseBranch: 'main', branch })}
-        projectName="funny"
-        showTooltips={false}
-      />,
-    );
-
-    const wtBranch = screen.getByTestId('powerline-segment-worktree-branch');
-    fireEvent.pointerEnter(wtBranch, { pointerType: 'mouse' });
-    fireEvent.mouseEnter(wtBranch);
-    fireEvent.mouseMove(wtBranch);
-
-    await new Promise((resolve) => setTimeout(resolve, 400));
-    expect(screen.queryByText(`Worktree branch: ${branch}`)).toBeNull();
   });
 });

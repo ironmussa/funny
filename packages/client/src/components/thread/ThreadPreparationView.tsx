@@ -5,7 +5,7 @@ import { useTranslation } from 'react-i18next';
 import type { GitProgressStep } from '@/components/GitProgressModal';
 import { PromptInput } from '@/components/PromptInput';
 import { PowerlineBar } from '@/components/ui/powerline-bar';
-import { colorFromName, darkenHex } from '@/components/ui/project-chip';
+import { colorFromName } from '@/components/ui/project-chip';
 import { useProjectById } from '@/data/projects/hooks';
 import type { SubmitFn } from '@/hooks/prompt-input-types';
 import { stripAnsi } from '@/lib/ansi-to-html';
@@ -133,14 +133,14 @@ function PreparationFooter({ projectId }: { projectId: string }) {
   // A loaded thread in context: the prompt shows its own powerline.
   const promptHasFooter = useThreadSelector((thread) => thread !== null);
   if (!project || promptHasFooter) return null;
-  const color = darkenHex(project.color || colorFromName(project.name), 0.1);
+  const iconColor = project.color || colorFromName(project.name);
   return (
     <div
       className="mt-1.5 flex min-h-6 items-center gap-2 px-2"
       data-testid="thread-preparation-footer"
     >
       <PowerlineBar
-        segments={[{ key: 'project', icon: Folder, label: project.name, color }]}
+        segments={[{ key: 'project', icon: Folder, label: project.name, iconColor }]}
         size="sm"
         tooltips={false}
         className="min-w-0 shrink"

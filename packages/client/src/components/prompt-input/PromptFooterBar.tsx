@@ -155,6 +155,7 @@ function FooterPowerline({ thread }: { thread: Thread }) {
         renderProjectMenu={renderProjectMenu}
         gitStatus={gitStatus}
         onDiffClick={() => setDiffOpen(true)}
+        sharedBranch
         prBadgeTestId="prompt-powerline-pr"
         data-testid="prompt-powerline"
       />

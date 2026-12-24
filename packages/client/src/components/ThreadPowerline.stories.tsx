@@ -48,12 +48,6 @@ const meta = {
   component: ThreadPowerline,
   parameters: { layout: 'centered' },
   tags: ['autodocs'],
-  argTypes: {
-    variant: {
-      control: 'select',
-      options: ['arrow', 'chips'],
-    },
-  },
 } satisfies Meta<typeof ThreadPowerline>;
 
 export default meta;
@@ -105,29 +99,20 @@ export const CleanGitStatus: Story = {
   },
 };
 
-export const NoProject: Story = {
-  args: {
-    thread: mockThread({ mode: 'local', baseBranch: 'main' }),
-  },
-};
-
-export const BranchOnly: Story = {
+/** The prompt's footer: a local thread names its branch too. */
+export const SharedBranch: Story = {
   args: {
     thread: mockThread({ mode: 'local', baseBranch: 'develop' }),
+    projectName: 'funny',
+    projectColor: '#7CB9E8',
+    sharedBranch: true,
   },
 };
 
-export const ChipsVariant: Story = {
+/** Where every row shares the project: the thread's own branch alone. */
+export const BranchOnly: Story = {
   args: {
-    thread: mockThread({
-      mode: 'worktree',
-      baseBranch: 'main',
-      branch: 'feat/new-ui',
-    }),
-    projectName: 'funny',
-    projectColor: '#8b5cf6',
-    variant: 'chips',
-    gitStatus: gitDirty,
+    thread: mockThread({ mode: 'worktree', baseBranch: 'main', branch: 'feat/new-ui' }),
   },
 };
 

@@ -10,13 +10,12 @@ import {
   ThreadWatcherIndicator,
   useThreadHasBackgroundActivity,
 } from '@/components/thread/ThreadWatcherIndicator';
-import { ThreadPowerline, type ThreadPowerlineProps } from '@/components/ThreadPowerline';
+import { ThreadPowerline } from '@/components/ThreadPowerline';
 import { HighlightText } from '@/components/ui/highlight-text';
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip';
 import { openTool } from '@/components/workbench/workbench-controller';
 import { useAgentTemplate } from '@/data/templates/hooks';
 import {
-  canShowPowerline,
   isFactoryThread,
   isScratch,
   isDoneThread,
@@ -29,7 +28,7 @@ import { useBrowserPanelStore } from '@/stores/browser-panel-store';
 import { useThreadUsesDesktop } from '@/stores/desktop-panel-store';
 import { useThreadUsesDevice } from '@/stores/device-usage-store';
 
-import { hasCompactPowerline, showsGitState } from './thread-row-meta';
+import { hasPowerlineContent, showsGitState } from './thread-row-meta';
 import { ThreadRowTooltip, type ThreadRowTooltipProps } from './ThreadRowTooltip';
 
 // ── Row 1: title + badges ────────────────────────────────────────────
@@ -353,30 +352,8 @@ interface ThreadItemMetaRowProps {
   /** Show the agent's last message when nothing else fills the snippet slot. */
   showLastMessage?: boolean;
   search?: string;
-  /** The project chip's icon marks a worktree thread (default); off where the worktree is named apart. */
+  /** Show a worktree thread's branch (default); off where the worktree is named apart. */
   worktreeIcon?: boolean;
-  /** Only what tells the thread apart from the rows beside it (`thread-row-meta.ts`). */
-  compact?: boolean;
-}
-
-/**
- * Scratch threads have no project / branch / worktree — never show the
- * powerline even if older DB rows still carry a stale `branch` value.
- * Instead they get a scratch-pad icon as the row's identifier.
- */
-function hasPowerlineInfo(thread: Thread, subtitle?: string, compact?: boolean): boolean {
-  if (compact) return hasCompactPowerline(thread, subtitle);
-  if (!canShowPowerline(thread)) return false;
-  return !!subtitle || !!thread.baseBranch || !!thread.branch;
-}
-
-/** A compact row's chips are plain text, with the project's color on its icon only. */
-function powerlineStyle(
-  compact: boolean | undefined,
-): Pick<ThreadPowerlineProps, 'variant' | 'showTooltips' | 'ownBranchOnly'> {
-  return compact
-    ? { variant: 'plain', showTooltips: true, ownBranchOnly: true }
-    : { showTooltips: false };
 }
 
 /** Whether the row shows anything besides the snippet. */
@@ -384,10 +361,11 @@ function hasMetaContent(
   showPowerline: boolean,
   scratch: boolean,
   liveSurface: boolean,
-  { thread, metadataBadge, gitStatus, compact }: ThreadItemMetaRowProps,
+  { thread, metadataBadge, gitStatus }: ThreadItemMetaRowProps,
 ): boolean {
-  if (showPowerline || scratch || liveSurface || metadataBadge) return true;
-  return compact ? showsGitState(thread, gitStatus) : !!gitStatus;
+  return (
+    showPowerline || scratch || liveSurface || !!metadataBadge || showsGitState(thread, gitStatus)
+  );
 }
 
 function resolveMetaRow(
@@ -400,7 +378,7 @@ function resolveMetaRow(
   const snippetText = highlight ? contentSnippet : thread.lastAssistantMessage;
   const snippetKind = resolveSnippetKind(thread, highlight, showLastMessage);
   const scratch = isScratch(thread);
-  const showPowerline = hasPowerlineInfo(thread, subtitle, props.compact);
+  const showPowerline = hasPowerlineContent(thread, subtitle);
   return {
     snippetText,
     snippetKind,
@@ -467,7 +445,6 @@ export function ThreadItemMetaRow(props: ThreadItemMetaRowProps) {
               gitStatus={gitStatus}
               showDiffStats={false}
               showPRBadge={false}
-              {...powerlineStyle(props.compact)}
               worktreeIcon={props.worktreeIcon}
               query={search}
               data-testid={`thread-powerline-${thread.id}`}

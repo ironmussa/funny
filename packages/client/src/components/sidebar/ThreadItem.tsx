@@ -82,8 +82,8 @@ export interface ThreadItemProps {
    */
   extraMenuItems?: ReactNode;
   /**
-   * The project chip's icon marks a worktree thread (default). Off where the
-   * lister names the worktree itself (the worktrees list): a plain folder then.
+   * Show a worktree thread's branch (default). Off where the lister names the
+   * worktree itself (the worktrees list): the project alone then.
    */
   worktreeIcon?: boolean;
   /**
@@ -689,7 +689,6 @@ export const ThreadItem = memo(function ThreadItem({
           projectColor={projectColor}
           projectPath={projectPath}
           gitStatus={details.gitStatus}
-          compact={!!compact}
           metadataBadge={metadataBadge}
           contentSnippet={contentSnippet}
           showLastMessage={showLastMessage}

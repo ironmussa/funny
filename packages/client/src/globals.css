@@ -1161,8 +1161,7 @@ mark.md-search-match[data-active='true'] {
 
   /* ── Minimal (Dark) ───────────────────────────────────────────
      The near-black surfaces of Monochrome Dark (shared above) with less
-     chrome: tool cards without borders and colored status and tool icons. Its
-     powerline is the default arrow one, as in the other themes. */
+     chrome: tool cards without borders and colored status and tool icons. */
   .theme-minimal {
     --destructive: 0 72% 60%;
     --destructive-foreground: 0 0% 98%;
@@ -1323,8 +1322,6 @@ mark.md-search-match[data-active='true'] {
 
     --diff-added: 142 40% 45%;
     --diff-removed: 0 45% 55%;
-
-    --powerline-variant: chips;
 
     /* Terminal ANSI — Sunrise (warm light) */
     --terminal-black: #3b3228;

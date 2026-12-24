@@ -108,9 +108,10 @@ describe('compact ThreadItem', () => {
     expect(details).toHaveTextContent('+10');
   });
 
-  test('a row that is not compact still shows everything', () => {
+  test('a row that is not compact shows its changes, with the same powerline', () => {
     renderRow({ mode: 'local', branch: 'main' }, { compact: undefined, gitStatus: status() });
-    expect(screen.getByTestId('thread-powerline-t1')).toHaveTextContent('main');
+    expect(screen.getByTestId('thread-powerline-t1')).toHaveTextContent('funny');
+    expect(screen.getByTestId('thread-powerline-t1')).not.toHaveTextContent('main');
     expect(screen.getByTestId('thread-git-dirty-t1')).toHaveTextContent('64');
   });
 });

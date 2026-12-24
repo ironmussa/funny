@@ -10,7 +10,7 @@ import {
   type PowerlineBarProps,
   type PowerlineSegmentData,
 } from '@/components/ui/powerline-bar';
-import { colorFromName, darkenHex } from '@/components/ui/project-chip';
+import { colorFromName } from '@/components/ui/project-chip';
 import { hasOwnCheckout, isDoneThread, runsInSandbox } from '@/lib/thread-variant';
 import { cn, resolveThreadBranch } from '@/lib/utils';
 
@@ -40,44 +40,31 @@ export interface ThreadPowerlineProps {
   showPRBadge?: boolean;
   /** data-testid for the PR badge (kept explicit so callers can preserve stable selectors) */
   prBadgeTestId?: string;
-  /** Powerline visual style — forwarded to PowerlineBar */
-  variant?: PowerlineBarProps['variant'];
-  /** Show hover tooltips on the segments (default true). Off in the sidebar. */
-  showTooltips?: boolean;
   /** Additional className for the outer wrapper */
   className?: string;
   /** A list filter's query: the matching part of each segment is marked. */
   query?: string;
   /**
-   * One chip with the project's name, whose icon says where the thread works:
-   * the project folder (local), a worktree, or the cloud (sandbox). The branch is not
-   * named: the list rows show it nowhere else, and the git chip's arrows say
-   * whether it is pushed.
-   */
-  compact?: boolean;
-  /**
-   * Mark the thread's worktree (default true): the compact chip's worktree icon,
-   * the full powerline's worktree segment. Off where the worktree is named
-   * beside the row (the worktrees list): the project folder alone then.
+   * Show a worktree thread's branch (default true). Off where the worktree is
+   * named beside the row (the worktrees list): the project alone then.
    */
   worktreeIcon?: boolean;
   /**
-   * Leave out the branch of a thread that works in the project's own checkout
-   * (default false): in the sidebar it is the same on every local thread.
+   * Name the branch of a thread that works in the project's own checkout too.
+   * By default only a thread with its own checkout (worktree, sandbox) names
+   * it, since it is the same on every local thread; the prompt's footer asks
+   * for it, as nothing else beside the conversation says it.
    */
-  ownBranchOnly?: boolean;
+  sharedBranch?: boolean;
   'data-testid'?: string;
 }
 
 /**
- * Unified powerline bar for a thread: project → branch + DiffStats. A local
- * thread shows its branch with a branch icon; a worktree thread shows its own
- * branch with a worktree icon, and names the base branch and the worktree's
- * directory only in the tooltip (the branch is what a PR, a push and the
- * boards name; the directory is a local detail).
- *
- * Replaces inline powerline segment construction across Sidebar, KanbanView,
- * LiveColumnsView, AllThreadsView, and ThreadPickerDialog.
+ * A thread's powerline, with one look everywhere (thread lists, kanban, prompt
+ * footer, thread picker): project / branch, then DiffStats and the PR. The
+ * branch shows when the thread has its own checkout; a worktree thread names
+ * its base branch and the worktree's directory only in the tooltip (the branch
+ * is what a PR, a push and the boards name; the directory is a local detail).
  */
 export function ThreadPowerline({
   thread,
@@ -89,55 +76,39 @@ export function ThreadPowerline({
   showDiffStats = true,
   onDiffClick,
   prBadgeTestId,
-  variant,
-  showTooltips = true,
   className,
   query,
-  compact = false,
   worktreeIcon,
-  ownBranchOnly,
+  sharedBranch,
   ...props
 }: ThreadPowerlineProps) {
   const { t } = useTranslation();
   const { isWorktree, branchName, showBaseBranch, worktreeBranchLabel, worktreePathShort } =
-    resolveBranchLabels(thread, ownBranchOnly);
-
-  const rawColor = segmentColor(projectColor, projectName);
+    resolveBranchLabels(thread, sharedBranch);
 
   const inSandbox = runsInSandbox(thread);
 
   const segments = useMemo<PowerlineSegmentData[]>(
     () =>
-      compact
-        ? compactSegments({
-            projectName,
-            inSandbox,
-            isWorktree,
-            worktreeIcon,
-            branch: (isWorktree && worktreeBranchLabel) || branchName || '',
-            color: rawColor,
-            t,
-          })
-        : fullSegments({
-            projectName,
-            projectTooltip,
-            renderProjectMenu,
-            inSandbox,
-            branchName,
-            showBaseBranch,
-            isWorktree,
-            worktreeBranchLabel,
-            worktreePathShort,
-            worktreeIcon,
-            rawColor,
-            t,
-          }),
+      threadSegments({
+        projectName,
+        projectColor,
+        projectTooltip,
+        renderProjectMenu,
+        inSandbox,
+        branchName,
+        showBaseBranch,
+        isWorktree,
+        worktreeBranchLabel,
+        worktreePathShort,
+        worktreeIcon,
+        t,
+      }),
     [
-      compact,
       worktreeIcon,
       projectName,
       inSandbox,
-      rawColor,
+      projectColor,
       projectTooltip,
       renderProjectMenu,
       branchName,
@@ -158,13 +129,7 @@ export function ThreadPowerline({
   return (
     <div className={cn('flex min-w-0 items-center gap-1.5', className)}>
       <PowerlineDim done={isDoneThread(thread)} missing={gitStatus?.worktreeMissing}>
-        <ThreadSegments
-          segments={segments}
-          variant={compact ? 'chips' : variant}
-          tooltips={showTooltips}
-          query={query}
-          data-testid={props['data-testid']}
-        />
+        <ThreadSegments segments={segments} query={query} data-testid={props['data-testid']} />
       </PowerlineDim>
       {diffStatus && (
         <PowerlineDiffStats
@@ -184,11 +149,6 @@ export function ThreadPowerline({
       )}
     </div>
   );
-}
-
-/** The project's color, else one derived from its name, else a neutral gray. */
-function segmentColor(projectColor: string | undefined, projectName: string | undefined) {
-  return projectColor || (projectName ? colorFromName(projectName) : '#52525b');
 }
 
 /** The uncommitted changes chip; a button when it opens them. */
@@ -257,16 +217,10 @@ function PowerlineDim({
 
 type Translate = (key: string, values?: Record<string, string>) => string;
 
-/** The compact powerline: one chip with the project, when there is one. */
-function compactSegments(
-  p: Omit<Parameters<typeof checkoutChipSegment>[0], 'projectName'> & { projectName?: string },
-): PowerlineSegmentData[] {
-  return p.projectName ? [checkoutChipSegment({ ...p, projectName: p.projectName })] : [];
-}
-
-/** The full powerline: project → branch → worktree branch, each when it applies. */
-function fullSegments(p: {
+/** Project, then the branch or the worktree's branch, each when it applies. */
+function threadSegments(p: {
   projectName?: string;
+  projectColor?: string;
   projectTooltip?: string;
   renderProjectMenu?: (trigger: ReactElement) => ReactNode;
   inSandbox: boolean;
@@ -277,12 +231,8 @@ function fullSegments(p: {
   worktreePathShort: string;
   /** Off where the lister names the worktree itself: its segment is not repeated. */
   worktreeIcon?: boolean;
-  rawColor: string;
   t: Translate;
 }): PowerlineSegmentData[] {
-  const baseColor = darkenHex(p.rawColor, 0.1);
-  const branchColor = darkenHex(p.rawColor, 0.2);
-  const worktreeColor = darkenHex(p.rawColor, 0.3);
   const segs: PowerlineSegmentData[] = [];
   if (p.projectName) {
     segs.push(
@@ -291,8 +241,7 @@ function fullSegments(p: {
         projectTooltip: p.projectTooltip,
         renderProjectMenu: p.renderProjectMenu,
         inSandbox: p.inSandbox,
-        color: baseColor,
-        iconColor: p.rawColor,
+        iconColor: p.projectColor || colorFromName(p.projectName),
         t: p.t,
       }),
     );
@@ -303,7 +252,6 @@ function fullSegments(p: {
         branchName: p.branchName,
         isWorktree: p.isWorktree,
         icon: branchIcon(p, GitBranch),
-        color: p.projectName ? branchColor : baseColor,
         t: p.t,
       }),
     );
@@ -315,7 +263,6 @@ function fullSegments(p: {
         branchName: p.branchName,
         path: p.worktreePathShort,
         icon: branchIcon(p, FolderGit2),
-        color: p.projectName ? worktreeColor : branchColor,
         t: p.t,
       }),
     );
@@ -332,7 +279,6 @@ function branchSegment(p: {
   branchName: string;
   isWorktree: boolean;
   icon: LucideIcon;
-  color: string;
   t: Translate;
 }): PowerlineSegmentData {
   const key = p.isWorktree ? 'powerline.tooltipBaseBranch' : 'powerline.tooltipLocalBranch';
@@ -340,7 +286,6 @@ function branchSegment(p: {
     key: 'branch',
     icon: p.icon,
     label: p.branchName,
-    color: p.color,
     tooltip: p.t(key, { branch: p.branchName }),
   };
 }
@@ -350,14 +295,12 @@ function worktreeSegment(p: {
   branchName?: string;
   path: string;
   icon: LucideIcon;
-  color: string;
   t: Translate;
 }): PowerlineSegmentData {
   return {
     key: 'worktree-branch',
     icon: p.icon,
     label: p.branch,
-    color: p.color,
     tooltip: worktreeSegmentTooltip({
       branch: p.branch,
       base: p.branchName && p.branchName !== p.branch ? p.branchName : '',
@@ -376,7 +319,6 @@ function projectSegment(p: {
   projectTooltip?: string;
   renderProjectMenu?: (trigger: ReactElement) => ReactNode;
   inSandbox: boolean;
-  color: string;
   iconColor: string;
   t: (key: string, values?: Record<string, string>) => string;
 }): PowerlineSegmentData {
@@ -385,53 +327,11 @@ function projectSegment(p: {
     key: 'project',
     icon: p.inSandbox ? Cloud : Folder,
     label: p.projectName,
-    color: p.color,
     iconColor: p.iconColor,
     tooltip: p.inSandbox ? p.t('powerline.tooltipSandbox', { project: p.projectName }) : localLabel,
     renderTrigger: p.renderProjectMenu,
     keepLabel: true,
   };
-}
-
-/**
- * The compact chip: the project's name, with an icon for where the thread
- * works (cloud sandbox, worktree or the local project folder). Its tooltip names the branch.
- */
-function checkoutChipSegment(p: {
-  projectName: string;
-  inSandbox: boolean;
-  isWorktree: boolean;
-  /** The icon marks a worktree; off where the worktree is named apart. */
-  worktreeIcon?: boolean;
-  branch: string;
-  color: string;
-  t: (key: string, values?: Record<string, string>) => string;
-}): PowerlineSegmentData {
-  return {
-    key: 'project',
-    icon: checkoutIcon(p),
-    label: p.projectName,
-    color: p.color,
-    tooltip: checkoutTooltip(p),
-  };
-}
-
-function checkoutIcon(p: { inSandbox: boolean; isWorktree: boolean; worktreeIcon?: boolean }) {
-  if (p.inSandbox) return Cloud;
-  return p.isWorktree && p.worktreeIcon !== false ? FolderGit2 : Folder;
-}
-
-function checkoutTooltip(p: {
-  projectName: string;
-  inSandbox: boolean;
-  isWorktree: boolean;
-  branch: string;
-  t: (key: string, values?: Record<string, string>) => string;
-}): string {
-  if (p.inSandbox) return p.t('powerline.tooltipSandbox', { project: p.projectName });
-  if (!p.branch) return p.projectName;
-  const key = p.isWorktree ? 'powerline.tooltipWorktree' : 'powerline.tooltipLocalBranch';
-  return p.t(key, { branch: p.branch });
 }
 
 /**
@@ -463,13 +363,13 @@ function directoryName(path: string): string {
 }
 
 /** Branch, worktree-branch and worktree-directory labels shown in the powerline. */
-function resolveBranchLabels(thread: Thread, ownBranchOnly = false) {
+function resolveBranchLabels(thread: Thread, sharedBranch = false) {
   const isWorktree = thread.mode === 'worktree';
   const effectiveBranch = resolveThreadBranch(thread);
   const branchName =
     isWorktree && thread.baseBranch ? thread.baseBranch : effectiveBranch || thread.baseBranch;
   const worktreeBranchLabel = isWorktree ? (effectiveBranch ?? '') : '';
-  const hidesBranch = ownBranchOnly && !hasOwnCheckout(thread);
+  const hidesBranch = !sharedBranch && !hasOwnCheckout(thread);
   return {
     isWorktree,
     branchName,
@@ -490,7 +390,7 @@ function hasVisibleDiffStats(gitStatus: GitStatusInfo | undefined): gitStatus is
 function ThreadSegments({
   segments,
   ...rest
-}: Pick<PowerlineBarProps, 'segments' | 'variant' | 'tooltips' | 'query'> & {
+}: Pick<PowerlineBarProps, 'segments' | 'query'> & {
   'data-testid'?: string;
 }) {
   if (segments.length === 0) return null;

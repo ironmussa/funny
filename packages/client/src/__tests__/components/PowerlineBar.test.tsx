@@ -1,21 +1,19 @@
 import { describe, expect, test, vi } from 'bun:test';
 
-import { act, fireEvent, render, screen } from '@testing-library/react';
+import { fireEvent, render, screen } from '@testing-library/react';
 import { Folder } from 'lucide-react';
 import { cloneElement } from 'react';
 
 import { PowerlineBar } from '@/components/ui/powerline-bar';
 
-describe.each(['arrow', 'chips', 'plain'] as const)('PowerlineBar %s', (variant) => {
+describe('PowerlineBar', () => {
   test('renders a real repository link with its URL and no copy action', () => {
     render(
       <PowerlineBar
-        variant={variant}
         segments={[
           {
             key: 'repo',
             label: 'acme/repo',
-            color: '#7CB9E8',
             href: 'https://github.com/acme/repo',
             copyValue: 'do not copy',
           },
@@ -34,12 +32,10 @@ describe.each(['arrow', 'chips', 'plain'] as const)('PowerlineBar %s', (variant)
     const triggerProps = { onClick: open };
     render(
       <PowerlineBar
-        variant={variant}
         segments={[
           {
             key: 'branch',
             label: 'main',
-            color: '#7CB9E8',
             renderTrigger: (trigger) => cloneElement(trigger, triggerProps),
           },
         ]}
@@ -50,43 +46,28 @@ describe.each(['arrow', 'chips', 'plain'] as const)('PowerlineBar %s', (variant)
   });
 });
 
-describe('PowerlineBar theme variant', () => {
-  const segments = [
-    { key: 'project', label: 'funny', color: '#7CB9E8' },
-    { key: 'branch', label: 'master', color: '#5a8fb8' },
-  ];
-
-  test('follows a theme switch without remounting', async () => {
-    const html = document.documentElement;
-    render(<PowerlineBar segments={segments} />);
-    // The default (arrow) shape has no slash separator.
-    expect(screen.queryByText('/')).not.toBeInTheDocument();
-
-    await act(async () => {
-      html.style.setProperty('--powerline-variant', 'plain');
-      html.classList.add('theme-minimal');
-      // MutationObserver callbacks run as microtasks.
-      await Promise.resolve();
-    });
-    expect(screen.getByText('/')).toBeInTheDocument();
-
-    await act(async () => {
-      html.style.removeProperty('--powerline-variant');
-      html.classList.remove('theme-minimal');
-      await Promise.resolve();
-    });
-    expect(screen.queryByText('/')).not.toBeInTheDocument();
+describe('PowerlineBar look', () => {
+  test('is text separated by a slash, with no background', () => {
+    render(
+      <PowerlineBar
+        segments={[
+          { key: 'project', label: 'funny' },
+          { key: 'branch', label: 'master' },
+        ]}
+      />,
+    );
+    expect(screen.getAllByText('/')).toHaveLength(1);
+    const segment = screen.getByTestId('powerline-segment-project');
+    expect(segment).toHaveClass('text-muted-foreground');
+    expect(segment.style.backgroundColor).toBe('');
   });
 });
 
-describe('PowerlineBar plain icon color', () => {
+describe('PowerlineBar icon color', () => {
   test("fills a segment's icon with its iconColor", () => {
     render(
       <PowerlineBar
-        variant="plain"
-        segments={[
-          { key: 'project', label: 'funny', color: '#7CB9E8', iconColor: '#7CB9E8', icon: Folder },
-        ]}
+        segments={[{ key: 'project', label: 'funny', iconColor: '#7CB9E8', icon: Folder }]}
       />,
     );
     const segment = screen.getByTestId('powerline-segment-project');
@@ -95,12 +76,7 @@ describe('PowerlineBar plain icon color', () => {
   });
 
   test('keeps the icon muted without an iconColor', () => {
-    render(
-      <PowerlineBar
-        variant="plain"
-        segments={[{ key: 'project', label: 'funny', color: '#7CB9E8', icon: Folder }]}
-      />,
-    );
+    render(<PowerlineBar segments={[{ key: 'project', label: 'funny', icon: Folder }]} />);
     const segment = screen.getByTestId('powerline-segment-project');
     expect(segment.style.getPropertyValue('--segment-icon-color')).toBe('');
     expect(segment.querySelector('svg')).not.toHaveClass('fill-[color:var(--segment-icon-color)]');
@@ -108,16 +84,11 @@ describe('PowerlineBar plain icon color', () => {
 });
 
 describe('PowerlineBar sm size', () => {
-  test('is as tall as the stat chips beside it (h-chip, chip-text)', () => {
+  test('has the text size of the stat chips beside it (chip-text)', () => {
     render(
-      <PowerlineBar
-        variant="chips"
-        size="sm"
-        segments={[{ key: 'project', label: 'funny', color: '#7CB9E8', testId: 'seg' }]}
-      />,
+      <PowerlineBar size="sm" segments={[{ key: 'project', label: 'funny', testId: 'seg' }]} />,
     );
     const segment = screen.getByTestId('seg');
-    expect(segment).toHaveClass('h-chip');
     expect(segment.querySelector('span')).toHaveClass('chip-text');
   });
 
@@ -126,11 +97,8 @@ describe('PowerlineBar sm size', () => {
   test('draws its icon at the stat chips size (icon-chip)', () => {
     render(
       <PowerlineBar
-        variant="chips"
         size="sm"
-        segments={[
-          { key: 'project', label: 'funny', color: '#7CB9E8', icon: Folder, testId: 'seg' },
-        ]}
+        segments={[{ key: 'project', label: 'funny', icon: Folder, testId: 'seg' }]}
       />,
     );
     expect(screen.getByTestId('seg').querySelector('svg')).toHaveClass('icon-chip');

@@ -21,6 +21,15 @@ export const mcpApi = {
     request<{ servers: McpServer[] }>(
       `/mcp/servers?${withProjectQuery(projectPath, provider, projectId)}`,
     ),
+  /**
+   * The servers known without waiting for the provider's CLI. While `provisional`,
+   * `listMcpServers` has the full answer; a runner from before this read answers
+   * the full list, without the field.
+   */
+  listKnownMcpServers: (projectPath: string, provider = 'claude', projectId?: string) =>
+    request<{ servers: McpServer[]; provisional?: boolean }>(
+      `/mcp/servers?${withProjectQuery(projectPath, provider, projectId)}&known=true`,
+    ),
   addMcpServer: (data: McpAddRequest) =>
     request<{ ok: boolean }>('/mcp/servers', { method: 'POST', body: JSON.stringify(data) }),
   removeMcpServer: (name: string, projectPath: string, provider = 'claude', projectId?: string) =>

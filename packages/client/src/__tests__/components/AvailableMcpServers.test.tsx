@@ -11,6 +11,7 @@ import { TooltipProvider } from '@/components/ui/tooltip';
 import { mockT } from '../helpers/mock-i18n';
 
 const mockListMcpServers = (() => vi.fn())();
+const mockListKnownMcpServers = (() => vi.fn())();
 
 mock.module('react-i18next', () => ({
   useTranslation: () => ({
@@ -23,6 +24,7 @@ mock.module('react-i18next', () => ({
 mock.module('@/lib/api', () => ({
   api: {
     listMcpServers: mockListMcpServers,
+    listKnownMcpServers: mockListKnownMcpServers,
   },
 }));
 
@@ -50,6 +52,9 @@ function renderMcpList(ui: React.ReactElement) {
 describe('AvailableMcpServers', () => {
   beforeEach(() => {
     mockListMcpServers.mockReset();
+    mockListKnownMcpServers
+      .mockReset()
+      .mockReturnValue(okAsync({ servers: [], provisional: true }));
   });
 
   test('renders nothing without project path', () => {
@@ -81,6 +86,40 @@ describe('AvailableMcpServers', () => {
     expect(screen.queryByTestId('available-mcp-disabled-one')).not.toBeInTheDocument();
     expect(screen.queryByTestId('available-mcp-broken')).not.toBeInTheDocument();
     expect(mockListMcpServers).toHaveBeenCalledWith('/repo', 'claude', undefined);
+  });
+
+  test('shows the known servers while the full list loads, then replaces them', async () => {
+    const full = deferred<any>();
+    mockListKnownMcpServers.mockReturnValue(
+      okAsync({ servers: [{ name: 'github', type: 'stdio' }], provisional: true }),
+    );
+    mockListMcpServers.mockReturnValue(full.promise);
+
+    renderMcpList(<AvailableMcpServers projectPath="/repo" />);
+
+    expect(await screen.findByTestId('available-mcp-github')).toBeInTheDocument();
+    expect(screen.queryByTestId('available-mcp-loading')).not.toBeInTheDocument();
+
+    await act(async () => {
+      full.resolve(
+        ok({
+          servers: [
+            { name: 'github', type: 'stdio', status: 'needs_auth' },
+            { name: 'plugin-docs', type: 'http', status: 'ok' },
+          ],
+        }),
+      );
+    });
+    expect(await screen.findByTestId('available-mcp-plugin-docs')).toBeInTheDocument();
+  });
+
+  test('a list that is still fresh is not asked for twice', async () => {
+    mockListKnownMcpServers.mockReturnValue(okAsync({ servers: [], provisional: false }));
+
+    renderMcpList(<AvailableMcpServers projectPath="/repo" />);
+
+    expect(await screen.findByTestId('available-mcp-empty')).toBeInTheDocument();
+    expect(mockListMcpServers).not.toHaveBeenCalled();
   });
 
   test('labels MCP tooltip details and only applies warning color to auth issues', async () => {

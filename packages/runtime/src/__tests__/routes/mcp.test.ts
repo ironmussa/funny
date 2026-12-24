@@ -10,6 +10,7 @@ const BOUND_STATE = 'v1.eyJ1IjoidXNlci0xIn0.c2lnbmF0dXJl';
 const {
   mockAddMcpServer,
   mockHandleOAuthCallback,
+  mockListKnownMcpServers,
   mockListMcpServers,
   mockRemoveMcpServer,
   mockRequireProjectPath,
@@ -19,6 +20,7 @@ const {
 } = (() => ({
   mockAddMcpServer: vi.fn(),
   mockHandleOAuthCallback: vi.fn(),
+  mockListKnownMcpServers: vi.fn(),
   mockListMcpServers: vi.fn(),
   mockRemoveMcpServer: vi.fn(),
   mockRequireProjectPath: vi.fn(),
@@ -29,6 +31,7 @@ const {
 
 mock.module('../../services/mcp-service.js', () => ({
   addMcpServer: mockAddMcpServer,
+  listKnownMcpServers: mockListKnownMcpServers,
   listMcpServers: mockListMcpServers,
   removeMcpServer: mockRemoveMcpServer,
   toggleMcpServer: mockToggleMcpServer,
@@ -75,6 +78,9 @@ function makeApp(userId = 'user-1') {
 describe('MCP routes', () => {
   beforeEach(() => {
     mockAddMcpServer.mockReset().mockReturnValue(okAsync(undefined));
+    mockListKnownMcpServers
+      .mockReset()
+      .mockReturnValue(okAsync({ servers: [], provisional: true }));
     mockListMcpServers.mockReset().mockReturnValue(okAsync([]));
     mockRemoveMcpServer.mockReset().mockReturnValue(okAsync(undefined));
     mockRequireProjectPath.mockReset().mockResolvedValue(null);
@@ -99,6 +105,18 @@ describe('MCP routes', () => {
     expect(mockListMcpServers).toHaveBeenCalledWith('/repo', 'claude', {
       claudeConfigDir: '/tmp/claude-work',
     });
+  });
+
+  test('GET /servers?known=true answers without asking the provider CLI', async () => {
+    const res = await makeApp().request(
+      '/mcp/servers?projectPath=%2Frepo&provider=claude&projectId=project-1&known=true',
+    );
+
+    expect(await res.json()).toEqual({ servers: [], provisional: true });
+    expect(mockListKnownMcpServers).toHaveBeenCalledWith('/repo', 'claude', {
+      claudeConfigDir: '/tmp/claude-work',
+    });
+    expect(mockListMcpServers).not.toHaveBeenCalled();
   });
 
   test('POST /servers adds a server using the project Claude profile', async () => {

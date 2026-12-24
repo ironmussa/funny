@@ -73,6 +73,8 @@ mock.module('@/lib/api', async () => {
   const { okAsync: okAsyncResult } = await import('neverthrow');
   return {
     api: {
+      // Nothing known yet: the full list is asked for.
+      listKnownMcpServers: vi.fn(() => okAsyncResult({ servers: [], provisional: true })),
       listMcpServers: mockListMcpServers,
       createIdleThread: mockCreateIdleThread,
       runWorkflow: mockRunWorkflow,

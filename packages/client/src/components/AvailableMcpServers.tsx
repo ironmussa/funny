@@ -77,6 +77,17 @@ export function AvailableMcpServers({
         if (requestSeq === requestSeqRef.current) setServers([]);
         return;
       }
+      const known = await api.listKnownMcpServers(projectPath, provider, projectId);
+      if (requestSeq !== requestSeqRef.current) return;
+      if (known.isOk() && known.value.servers.length > 0) {
+        setServers(known.value.servers);
+        setLoading(false);
+      }
+      if (known.isOk() && !known.value.provisional) {
+        setServers(known.value.servers);
+        setLoading(false);
+        return;
+      }
       const result = await api.listMcpServers(projectPath, provider, projectId);
       if (requestSeq !== requestSeqRef.current) return;
       setServers(result.isOk() ? result.value.servers : []);

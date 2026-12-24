@@ -14,13 +14,18 @@ import { join, resolve } from 'node:path';
 import { execute, ProcessExecutionError } from '@funny/core/git';
 import type { AgentProvider, McpServer, McpServerType } from '@funny/shared';
 import { processError, internal, type DomainError } from '@funny/shared/errors';
-import { ResultAsync } from 'neverthrow';
+import { okAsync, ResultAsync } from 'neverthrow';
 
 import { log } from '../lib/logger.js';
 import { claudeBinaryPath } from '../utils/claude-executable.js';
 import { claudeConfigJsonPath, claudeProfileEnv } from '../utils/claude-profile-paths.js';
 import { runClaudeMcpList } from './claude-mcp-list.js';
-import { cachedMcpList, invalidateMcpListCache, mcpListCacheKey } from './mcp-list-cache.js';
+import {
+  cachedMcpList,
+  invalidateMcpListCache,
+  lastMcpList,
+  mcpListCacheKey,
+} from './mcp-list-cache.js';
 
 function getCodexBinaryPath(): string {
   return process.env.CODEX_BINARY_PATH || process.env.CODEX_BIN || 'codex';
@@ -185,6 +190,29 @@ export function listMcpServers(
       ? listCodexMcpServers(projectPath)
       : listClaudeMcpServers(projectPath, options);
   return cachedMcpList(mcpListCacheKey(projectPath, provider, options.claudeConfigDir), load);
+}
+
+/**
+ * What is known about a project's MCP servers without asking the provider's
+ * CLI, which connects to every server first (1.5-2.4 s): the last list, else
+ * the ones in Claude's config files. `provisional` says {@link listMcpServers}
+ * may answer something else (a server's status, plugin and claude.ai servers).
+ */
+export function listKnownMcpServers(
+  projectPath: string,
+  provider: AgentProvider = 'claude',
+  options: ClaudeProfileOptions = {},
+): ResultAsync<{ servers: McpServer[]; provisional: boolean }, DomainError> {
+  const last = lastMcpList(mcpListCacheKey(projectPath, provider, options.claudeConfigDir));
+  if (last) return okAsync({ servers: last.servers, provisional: !last.fresh });
+  if (provider === 'claude') {
+    return listConfiguredClaudeMcpServers(projectPath, options).map((servers) => ({
+      servers,
+      provisional: true,
+    }));
+  }
+  // Codex has no file reader here; any other provider lists none (`listMcpServers`).
+  return okAsync({ servers: [], provisional: provider === 'codex' });
 }
 
 function listClaudeMcpServers(

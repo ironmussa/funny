@@ -22,6 +22,7 @@ function readBoundState(value: string | undefined): string | null {
   return value && BOUND_STATE_PATTERN.test(value) ? value : null;
 }
 import {
+  listKnownMcpServers,
   listMcpServers,
   addMcpServer,
   removeMcpServer,
@@ -32,7 +33,7 @@ import type { HonoEnv } from '../types/hono-env.js';
 import { resolveClaudeProfileRouteOptions } from '../utils/agent-profile-options.js';
 import { requireProjectPath } from '../utils/path-scope.js';
 import { resultToResponse } from '../utils/result-response.js';
-import { parseJsonBody, parseQuery } from '../validation/request.js';
+import { parseJsonBody, parseQuery, queryBoolean } from '../validation/request.js';
 import { addMcpServerSchema, agentProviderSchema, validate } from '../validation/schemas.js';
 
 const app = new Hono<HonoEnv>();
@@ -55,6 +56,9 @@ const mcpOAuthTokenSchema = mcpOAuthStartSchema.extend({
   token: z.string().min(1, 'token is required'),
 });
 
+/** `known=true`: at once, with what needs no provider CLI (see listKnownMcpServers). */
+const listServersQuerySchema = z.object({ known: queryBoolean.default(false) });
+
 // List MCP servers for a project
 app.get('/servers', async (c) => {
   const projectPath = c.req.query('projectPath');
@@ -62,6 +66,8 @@ app.get('/servers', async (c) => {
   const projectId = c.req.query('projectId') || undefined;
   if (!projectPath)
     return resultToResponse(c, err(badRequest('projectPath query parameter required')));
+  const query = parseQuery(c, listServersQuerySchema);
+  if (query.isErr()) return resultToResponse(c, query);
 
   const denied = await requireProjectPath(projectPath, c.get('userId'));
   if (denied) return denied;
@@ -71,6 +77,9 @@ app.get('/servers', async (c) => {
     projectId,
     userId: c.get('userId'),
   });
+  if (query.value.known) {
+    return resultToResponse(c, await listKnownMcpServers(projectPath, provider, profileOptions));
+  }
   const result = await listMcpServers(projectPath, provider, profileOptions);
   if (result.isErr()) return resultToResponse(c, result);
   return c.json({ servers: result.value });

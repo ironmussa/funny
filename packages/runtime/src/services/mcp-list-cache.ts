@@ -38,6 +38,12 @@ export function cachedMcpList(
   return new ResultAsync(inflight);
 }
 
+/** The last list kept for a key, `fresh` while {@link cachedMcpList} would still answer with it. */
+export function lastMcpList(key: string): { servers: McpServer[]; fresh: boolean } | undefined {
+  const cached = mcpListCache.get(key);
+  return cached && { servers: cached.servers, fresh: cached.expiresAt > Date.now() };
+}
+
 export function mcpListCacheKey(
   projectPath: string,
   provider: AgentProvider,

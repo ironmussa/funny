@@ -36,6 +36,7 @@ import { loadProjectMcpServers } from '../../services/agent-startup/load-mcp-ser
 import { resetMcpListBackoffForTests } from '../../services/claude-mcp-list.js';
 import { invalidateMcpListCache } from '../../services/mcp-list-cache.js';
 import {
+  listKnownMcpServers,
   listMcpServers,
   parseCodexMcpGetOutput,
   parseCodexMcpListOutput,
@@ -108,6 +109,38 @@ describe('MCP list + toggle integration', () => {
         url: 'https://mcp.neon.tech/mcp',
       },
     ]);
+  });
+
+  test('the known servers come from the config files, then from the last list', async () => {
+    useClaudeConfigStore({
+      mcpServers: { neon: { type: 'http', url: 'https://mcp.neon.tech/mcp' } },
+      projects: { [PROJECT_KEY]: {} },
+    });
+
+    const cold = (await listKnownMcpServers(PROJECT))._unsafeUnwrap();
+    expect(executeMock).not.toHaveBeenCalled();
+    expect(cold.provisional).toBe(true);
+    expect(cold.servers.map((s) => s.name)).toEqual(['neon']);
+
+    stubCliList('plugin:docs: https://docs.example/mcp (HTTP) - ✓ Connected');
+    const listed = (await listMcpServers(PROJECT))._unsafeUnwrap();
+    expect((await listKnownMcpServers(PROJECT))._unsafeUnwrap()).toEqual({
+      servers: listed,
+      provisional: false,
+    });
+
+    const now = Date.now();
+    const clock = vi.spyOn(Date, 'now').mockReturnValue(now + 10 * 60_000);
+    try {
+      // Expired: still what is known, but the CLI is worth asking again.
+      expect((await listKnownMcpServers(PROJECT))._unsafeUnwrap()).toEqual({
+        servers: listed,
+        provisional: true,
+      });
+    } finally {
+      clock.mockRestore();
+    }
+    expect(executeMock).toHaveBeenCalledTimes(1);
   });
 
   test('after `claude mcp list` fails, the next list does not run it again', async () => {

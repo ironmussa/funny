@@ -27,6 +27,7 @@ import { isJsonPayloadObject } from '../json-payload.js';
 import type { AgentRole, AgentContext, AgentResult, Finding } from './agent-context.js';
 import { createBrowserTools, type BrowserToolsHandle } from './browser-tools.js';
 import { loadContextDocs } from './context-loader.js';
+import { searchFiles } from './search-files.js';
 
 const log = createDebugLogger('llm');
 
@@ -580,15 +581,8 @@ function createTools(cwd: string, role: AgentRole, context: AgentContext): Tools
           .describe('Directory or file to search in (relative, default: ".")'),
         file_glob: z.string().optional().describe('File glob filter (e.g., "*.ts")'),
       }),
-      execute: async ({ pattern, path: searchPath, file_glob }) => {
-        // Build a grep command that works across platforms.
-        // Try rg first, fall back to grep -r if rg is not installed.
-        const target = searchPath ?? '.';
-        const globFlag = file_glob ? ` --glob '${file_glob}'` : '';
-        const cmd = `rg '${pattern.replace(/'/g, "'\\''")}' '${target}' --line-number --no-heading --color=never${globFlag} 2>/dev/null || grep -r -n '${pattern.replace(/'/g, "'\\''")}' '${target}'${file_glob ? ` --include='${file_glob}'` : ''}`;
-        const result = await executeShell(cmd, { cwd, timeout: 15_000, reject: false });
-        return result.stdout || 'No matches.';
-      },
+      execute: ({ pattern, path: searchPath, file_glob }) =>
+        searchFiles(cwd, { pattern, path: searchPath, fileGlob: file_glob }),
     }),
   } satisfies Record<string, ToolDef>;
 

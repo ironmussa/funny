@@ -1,4 +1,4 @@
-import { act, fireEvent, render, screen } from '@testing-library/react';
+import { act, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { afterEach, describe, expect, test, vi } from 'vitest';
 
 import { McpToolCard } from '@/components/tool-cards/McpToolCard';
@@ -34,6 +34,37 @@ describe('TruncatedText', () => {
     setWidths(line, content, 100);
     await hover(line);
     expect(screen.queryAllByRole('tooltip')).toHaveLength(tooltips);
+  });
+
+  test('opens on a text that fits when it shortens a longer one', async () => {
+    render(
+      <TooltipProvider delay={0}>
+        <TruncatedText text="src/a.ts" fullText="/repo/src/a.ts" data-testid="line" />
+      </TooltipProvider>,
+    );
+    const line = screen.getByTestId('line');
+    setWidths(line, 100, 100);
+    await hover(line);
+    expect(screen.getByRole('tooltip').textContent).toBe('/repo/src/a.ts');
+  });
+
+  test('shows a command highlighted, one statement per line', async () => {
+    const command = 'git status --short; ls';
+    render(
+      <TooltipProvider delay={0}>
+        <TruncatedText
+          text={command}
+          tooltipCode={{ code: command, language: 'bash' }}
+          data-testid="line"
+        />
+      </TooltipProvider>,
+    );
+    const line = screen.getByTestId('line');
+    setWidths(line, 300, 100);
+    await hover(line);
+    const tooltip = screen.getByRole('tooltip');
+    expect(tooltip.textContent).toBe('git status --short;\nls');
+    await waitFor(() => expect(tooltip.querySelector('.hljs-title')?.textContent).toBe('git'));
   });
 });
 

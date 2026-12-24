@@ -19,6 +19,7 @@ import {
 import { toast } from '@/components/ui/toast';
 import { ToggleGroup, ToggleGroupItem } from '@/components/ui/toggle-group';
 import { WithTooltip } from '@/components/ui/tooltip';
+import { TooltipCode } from '@/components/ui/tooltip-code';
 import { setProjectAgentProfile } from '@/data/agent-profiles/actions';
 import { refreshProjectAgentProfiles } from '@/data/agent-profiles/queries';
 import { useProjectById, useProjects } from '@/data/projects/hooks';
@@ -709,7 +710,7 @@ function ClaudeAuthCommand({
         {t('agentProfiles.authCommand', 'Subscription login command')}
       </span>
       <div className="flex min-w-0 items-center gap-2">
-        <WithTooltip label={command} variant="mono">
+        <WithTooltip label={<TooltipCode code={command} language="bash" />}>
           <code
             className="bg-muted text-foreground min-w-0 flex-1 truncate rounded px-3 py-2 font-mono text-xs"
             data-testid="agent-profile-auth-command"

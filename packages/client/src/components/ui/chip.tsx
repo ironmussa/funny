@@ -12,6 +12,7 @@ import type { ComponentType, MouseEvent, ReactNode } from 'react';
 
 import { Spinner } from '@/components/ui/spinner';
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip';
+import { TooltipCode, type TooltipCodeProps } from '@/components/ui/tooltip-code';
 import { cn } from '@/lib/utils';
 
 export type ChipVariant = 'default' | 'inverse';
@@ -34,13 +35,19 @@ const CHIP_VARIANTS: Record<ChipVariant, string> = {
   inverse: 'bg-background/20 text-background/70',
 };
 
-function withChipTooltip(content: ReactNode, title?: string) {
+function withChipTooltip(content: ReactNode, title?: string, code?: TooltipCodeProps) {
   if (!title) return content;
 
   return (
     <Tooltip>
       <TooltipTrigger asChild>{content}</TooltipTrigger>
-      <TooltipContent variant="mono">{title}</TooltipContent>
+      {code ? (
+        <TooltipContent>
+          <TooltipCode {...code} />
+        </TooltipContent>
+      ) : (
+        <TooltipContent variant="mono">{title}</TooltipContent>
+      )}
     </Tooltip>
   );
 }
@@ -211,6 +218,7 @@ export function CommandLineChip({
       <span className="min-w-0 truncate">{command}</span>
     </span>,
     command,
+    { code: command, language: 'bash' },
   );
 }
 

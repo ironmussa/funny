@@ -69,7 +69,7 @@ export interface PanelRowProps {
   statusLabel: string;
   title: string;
   /** The title's hover text; the title itself when absent. */
-  hover?: string;
+  hover?: ReactNode;
   titleTestId?: string;
   /** How long ago, at the right of the title. */
   when: string;

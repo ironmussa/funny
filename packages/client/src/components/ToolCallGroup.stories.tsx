@@ -2,6 +2,7 @@ import type { Meta, StoryObj } from '@storybook/react-vite';
 
 import '@/i18n/config';
 import { TooltipProvider } from '@/components/ui/tooltip';
+import { ThreadProvider } from '@/stores/thread-context';
 
 import { ToolCallGroup } from './ToolCallGroup';
 
@@ -14,7 +15,9 @@ const meta = {
     (Story) => (
       <TooltipProvider>
         <div className="max-w-3xl min-w-0">
-          <Story />
+          <ThreadProvider threadId={null}>
+            <Story />
+          </ThreadProvider>
         </div>
       </TooltipProvider>
     ),

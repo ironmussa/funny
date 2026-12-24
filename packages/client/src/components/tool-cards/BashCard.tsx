@@ -72,7 +72,13 @@ export function BashCard({
             {t('tools.runCommand')}
           </span>
         )}
-        {!expanded && command && <TruncatedText text={command} className="flex-1" />}
+        {!expanded && command && (
+          <TruncatedText
+            text={command}
+            tooltipCode={{ code: command, language: 'bash' }}
+            className="flex-1"
+          />
+        )}
         <span className="ml-auto flex shrink-0 items-center gap-2">
           {displayTime && (
             <span className="text-muted-foreground text-2xs shrink-0 tabular-nums">

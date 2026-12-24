@@ -7,6 +7,7 @@ import { Link } from 'react-router-dom';
 import { Badge } from '@/components/ui/badge';
 import { Spinner } from '@/components/ui/spinner';
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip';
+import { TooltipCode } from '@/components/ui/tooltip-code';
 import { api } from '@/lib/api';
 import { buildPath } from '@/lib/url';
 import { cn } from '@/lib/utils';
@@ -199,8 +200,8 @@ export function AvailableMcpServers({
                           ? t('mcp.tooltip.endpoint', 'Endpoint')
                           : t('mcp.tooltip.command', 'Command')}
                       </dt>
-                      <dd className="text-foreground text-compact truncate font-mono">
-                        {endpoint}
+                      <dd className="text-foreground text-compact min-w-0 font-mono wrap-anywhere">
+                        {server.url ? endpoint : <TooltipCode code={endpoint} language="bash" />}
                       </dd>
                     </div>
                   )}

@@ -1881,6 +1881,34 @@ mark.md-search-match[data-active='true'] {
 }
 
 @layer utilities {
+  /* Code inside a tooltip. The global highlight.js theme is for dark surfaces;
+     these themes have a light tooltip, so its tokens take GitHub's light colors. */
+  :is(.theme-minimal, .theme-sunrise, .theme-monochrome) .tooltip-code {
+    :is(.hljs-keyword, .hljs-type, .hljs-template-variable) {
+      color: #cf222e;
+    }
+    .hljs-title {
+      color: #6639ba;
+    }
+    :is(.hljs-attr, .hljs-literal, .hljs-meta, .hljs-number, .hljs-operator, .hljs-variable) {
+      color: #0550ae;
+    }
+    :is(.hljs-string, .hljs-regexp) {
+      color: #116329;
+    }
+    :is(.hljs-built_in, .hljs-symbol) {
+      color: #953800;
+    }
+    .hljs-comment {
+      color: #57606a;
+    }
+    .hljs-subst {
+      color: inherit;
+    }
+  }
+}
+
+@layer utilities {
   /* ── TipTap prompt editor ─────────────────────────────────────── */
 
   /* Hide the default ProseMirror focus outline */

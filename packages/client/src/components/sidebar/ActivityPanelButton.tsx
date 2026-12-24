@@ -14,6 +14,7 @@ import { ScrollArea } from '@/components/ui/scroll-area';
 import { SidebarMenuButton, SidebarMenuItem } from '@/components/ui/sidebar';
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
 import { toast } from '@/components/ui/toast';
+import { TooltipCode } from '@/components/ui/tooltip-code';
 import { openTool } from '@/components/workbench/workbench-controller';
 import {
   clearFinishedActivities,
@@ -167,7 +168,14 @@ function JobRow({
         status={jobRowStatus(job)}
         statusLabel={job.status}
         title={title}
-        hover={`${title}\n${job.command}\n${times}\nOpen output in the terminal panel`}
+        hover={
+          <div className="flex flex-col gap-1">
+            {job.label && <span>{job.label}</span>}
+            <TooltipCode code={job.command} language="bash" />
+            <span className="opacity-70">{times}</span>
+            <span className="opacity-70">Open output in the terminal panel</span>
+          </div>
+        }
         when={sinceLabel(isRunning, isRunning ? job.startedAt : job.updatedAt, t, now)}
         onOpen={openLog}
         openLabel={`Open output for ${title}`}

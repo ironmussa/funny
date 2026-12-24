@@ -7,6 +7,7 @@ import { useTranslation } from 'react-i18next';
 import { MediaPreview } from '@/components/MediaPreview';
 import { Button } from '@/components/ui/button';
 import { CopyButton } from '@/components/ui/copy-button';
+import type { TooltipCodeProps } from '@/components/ui/tooltip-code';
 import { TruncatedText } from '@/components/ui/truncated-text';
 import { toRawFileSrc } from '@/lib/raw-file-src';
 import { cn } from '@/lib/utils';
@@ -14,6 +15,7 @@ import { useBrowserPanelStore } from '@/stores/browser-panel-store';
 import { getUrlThreadId } from '@/stores/thread-store';
 
 import { getCodeInput } from './code-input';
+import { mcpHeaderCode } from './header-code';
 import { HighlightedCode } from './HighlightedCode';
 import {
   browserRecordingPath,
@@ -104,6 +106,7 @@ export function McpToolCard({ mcp, parsed, output, hideLabel, displayTime }: Pro
       <McpToolCardHeader
         label={label}
         summaryText={summary?.text ?? null}
+        summaryCode={mcpHeaderCode(summary?.key, codeInput)}
         preview={preview}
         expanded={expanded}
         onToggle={() => setExpanded(!expanded)}
@@ -247,6 +250,7 @@ function McpToolCardMeta({
 function McpToolCardHeader({
   label,
   summaryText,
+  summaryCode,
   preview,
   expanded,
   onToggle,
@@ -258,6 +262,7 @@ function McpToolCardHeader({
 }: {
   label: string;
   summaryText: string | null;
+  summaryCode: TooltipCodeProps | null;
   preview: string | null;
   expanded: boolean;
   onToggle: () => void;
@@ -282,7 +287,14 @@ function McpToolCardHeader({
         {!hideLabel && (
           <span className="text-foreground shrink-0 font-mono font-medium">{label}</span>
         )}
-        {summaryText && <TruncatedText text={summaryText} mono={false} onClick={onToggle} />}
+        {summaryText && (
+          <TruncatedText
+            text={summaryText}
+            mono={false}
+            tooltipCode={summaryCode}
+            onClick={onToggle}
+          />
+        )}
         {action}
         <McpToolCardMeta
           isError={isError}

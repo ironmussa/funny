@@ -42,6 +42,25 @@ export const PipedCommand: Story = {
   },
 };
 
+/** A long one-liner: hover the cut command to see it laid out and highlighted */
+export const LongCommandTooltip: Story = {
+  name: 'Long Command (tooltip)',
+  args: {
+    parsed: {
+      command:
+        'git status --short | head; git log --oneline -1; ls node_modules | wc -l; sed -n 1,60p packages/core/src/agents/llm/agent-executor.ts; echo -----; ls packages/core/src/agents/llm; rg -ln "agent-executor|AgentExecutor" packages --type ts',
+    },
+    output: 'done',
+  },
+  decorators: [
+    (StoryComponent) => (
+      <div className="max-w-md">
+        <StoryComponent />
+      </div>
+    ),
+  ],
+};
+
 /** Command with ANSI color codes in output */
 export const AnsiOutput: Story = {
   name: 'ANSI Colored Output',

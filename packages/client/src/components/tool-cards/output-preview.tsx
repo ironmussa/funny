@@ -3,6 +3,9 @@ import { cn } from '@/lib/utils';
 
 import { MAX_PREVIEW_CHARS } from './mcp-tool';
 
+/** The start of a JSON object, or of an array of objects, arrays or strings (not `[INFO] …`). */
+const JSON_START_RE = /^(?:\{\s*["}]|\[\s*[[{"\]])/;
+
 /** First non-empty line of a plain output, for the collapsed card. */
 export function firstOutputLine(output: string): string | null {
   const line = output
@@ -33,6 +36,7 @@ export function OutputPreviewLine({
         <TruncatedText
           text={text}
           tone="inherit"
+          tooltipCode={JSON_START_RE.test(text) ? { code: text, language: 'json' } : null}
           onClick={onClick}
           data-testid="tool-output-preview"
         />

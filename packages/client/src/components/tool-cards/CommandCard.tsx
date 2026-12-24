@@ -115,6 +115,7 @@ export function CommandCard({
           onToggle={() => setExpanded(!expanded)}
           hideLabel={hideLabel}
           summary={summary}
+          command={command}
           status={status}
           exitCode={exitCode}
           displayTime={displayTime}
@@ -152,6 +153,7 @@ function CommandCardHeader({
   onToggle,
   hideLabel,
   summary,
+  command,
   status,
   exitCode,
   displayTime,
@@ -160,6 +162,7 @@ function CommandCardHeader({
   onToggle: () => void;
   hideLabel?: boolean;
   summary: JobFields['summary'];
+  command: JobFields['command'];
   status: JobFields['status'];
   exitCode: JobFields['exitCode'];
   displayTime?: ReactNode;
@@ -176,7 +179,12 @@ function CommandCardHeader({
       {!hideLabel && (
         <span className="text-foreground shrink-0 font-mono font-medium">{t('tools.command')}</span>
       )}
-      {summary && <TruncatedText text={summary} />}
+      {summary && (
+        <TruncatedText
+          text={summary}
+          tooltipCode={command === summary ? { code: command, language: 'bash' } : null}
+        />
+      )}
       {/* A running job spins, like the other cards; a badge says how it ended. */}
       {status && status !== 'running' && <JobStatusBadge status={status} exitCode={exitCode} />}
       <span className="ml-auto flex shrink-0 items-center gap-2">

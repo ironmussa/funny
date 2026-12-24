@@ -75,6 +75,7 @@ function CommandWaiting({ jobs }: { jobs: Job[] }) {
         label={t('tools.command')}
         count={jobs.length}
         summary={latest.label || latest.command}
+        summaryCode={latest.label ? null : { code: latest.command, language: 'bash' }}
         displayTime={formatDuration(elapsed, t)}
         running
         expanded={expanded}

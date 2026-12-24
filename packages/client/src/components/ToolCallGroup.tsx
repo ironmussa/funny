@@ -1,16 +1,24 @@
 import type { JsonObject } from '@funny/shared/json';
 import { ChevronRight } from 'lucide-react';
-import { useState, memo, type ReactNode } from 'react';
+import { useMemo, useState, memo, type ReactNode } from 'react';
 import { useTranslation } from 'react-i18next';
 
 import { usePendingToolCalls } from '@/components/thread/pending-tool-calls-context';
 import { Spinner } from '@/components/ui/spinner';
 import { WithTooltip } from '@/components/ui/tooltip';
+import type { TooltipCodeProps } from '@/components/ui/tooltip-code';
 import { TruncatedText } from '@/components/ui/truncated-text';
 import { cn } from '@/lib/utils';
 
+import { getCallHeaderCode } from './tool-cards/header-code';
 import { useToolCallTime, useToolGroupTotalTime } from './tool-cards/use-tool-call-time';
-import { getToolLabel, isTodoToolName, useCallHeaderSummary } from './tool-cards/utils';
+import {
+  formatInput,
+  getFilePath,
+  getToolLabel,
+  isTodoToolName,
+  useCallHeaderSummary,
+} from './tool-cards/utils';
 
 export interface ToolCallItem {
   id: string;
@@ -93,13 +101,21 @@ export const ToolCallGroup = memo(function ToolCallGroup({
   const label = getToolLabel(isTodo ? 'TodoWrite' : name, t);
   // Collapsed, the header shows what the latest call is doing (the command it
   // runs, the file it reads, …), like a single card would.
-  const lastSummary = useCallHeaderSummary(calls.at(-1), t);
+  const lastCall = calls.at(-1);
+  const lastSummary = useCallHeaderSummary(lastCall, t);
+  const lastPath = useMemo(
+    () => (lastCall ? getFilePath(lastCall.name, formatInput(lastCall.input)) : null),
+    [lastCall],
+  );
+  const lastCode = useMemo(() => getCallHeaderCode(lastCall), [lastCall]);
 
   return (
     <ToolGroupFrame
       label={label}
       count={calls.length}
       summary={lastSummary}
+      summaryCode={lastCode}
+      summaryFullText={lastPath}
       displayTime={displayTime}
       timeTooltip={expanded ? t('tools.groupTotalTime') : undefined}
       running={running}
@@ -121,6 +137,8 @@ export function ToolGroupFrame({
   label,
   count,
   summary,
+  summaryCode,
+  summaryFullText,
   displayTime,
   timeTooltip,
   running,
@@ -132,6 +150,10 @@ export function ToolGroupFrame({
   label: string;
   count: number;
   summary?: string | null;
+  /** The code `summary` stands for, shown highlighted in its tooltip. */
+  summaryCode?: TooltipCodeProps | null;
+  /** The whole path `summary` shortens, shown in its tooltip. */
+  summaryFullText?: string | null;
   displayTime?: ReactNode;
   timeTooltip?: string;
   running: boolean;
@@ -161,6 +183,8 @@ export function ToolGroupFrame({
           {!expanded && summary && (
             <TruncatedText
               text={summary}
+              tooltipCode={summaryCode}
+              fullText={summaryFullText}
               data-testid="tool-call-group-last-summary"
               className="flex-1"
             />

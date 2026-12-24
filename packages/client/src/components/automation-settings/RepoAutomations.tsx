@@ -129,13 +129,15 @@ function RepoAutomationRow(props: RowActionsProps) {
     >
       <div className="min-w-0 flex-1">
         <div className="flex flex-wrap items-center gap-2">
-          <span className="truncate text-sm font-medium">{definition?.name ?? path}</span>
+          <span className="truncate text-sm font-medium">
+            {definition?.name ?? path.split('/').at(-1)}
+          </span>
           {definition && (
             <Badge size="xs" variant="subtle">
               {getScheduleLabel(definition.schedule)}
             </Badge>
           )}
-          <StateBadge automation={props.automation} />
+          {definition && <StateBadge automation={props.automation} />}
           {error && (
             <Badge size="xs" variant="error">
               {t('repoAutomations.invalid')}

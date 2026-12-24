@@ -1,8 +1,39 @@
+diff --git a/pkg/git/git_tests.blood b/pkg/git/git_tests.blood
+index 3db21ad..2f359c5 100644
+--- a/pkg/git/git_tests.blood
++++ b/pkg/git/git_tests.blood
+@@ -1133,7 +1133,7 @@ test "pack admission shares disk files independently without merging distinct in
+         }
+         assert (counts.with_mutex { st => st.bulk_reads }) == 6
+         let matches: Vec<Oid> = []
+-        ps.find_prefix(a.short_hex(7), 4, mut matches)
++        ps.find_prefix(a.short_hex(7), 4, mut matches)?
+         assert matches.len() == 1
+         assert matches[0] == a
+         let alias = if std.os.target() is .Windows { std.path.join(dir, ".") } else {
+@@ -1148,7 +1148,7 @@ test "pack admission shares disk files independently without merging distinct in
+         assert ps.pack_count() == 6
+         assert std.bytes.eq(ps.read(c)?.data.view_of(), b"new")
+         let both: Vec<Oid> = []
+-        ps.find_prefix(a.short_hex(7), 2, mut both)
++        ps.find_prefix(a.short_hex(7), 2, mut both)?
+         assert both.len() == 2
+         assert both[0] == a
+         assert both[1] == c
+@@ -1315,7 +1315,7 @@ test "pack admission prefix matching keeps distinct OIDs in discovery order for
+     ps.add_memory(raw.view_of(), packed.view_of())?
+     ps.add_memory(raw.view_of(), packed.view_of())?
+     let all: Vec<Oid> = [oids[2]]
+-    ps.find_prefix(b"5151", std.u64.MAX, mut all)
++    provide { std.sys.MemFs } { ps.find_prefix(b"5151", std.u64.MAX, mut all)? }
+     assert all == direct
+ }
+ 
 diff --git a/pkg/git/object.blood b/pkg/git/object.blood
-index 90c3047..7cfc889 100644
+index 2a7d0e8..8160778 100644
 --- a/pkg/git/object.blood
 +++ b/pkg/git/object.blood
-@@ -501,7 +501,7 @@ priv fn try_read_loose_file(obj_dir: str, oid: git.Oid) -> Option<std.bytes.Byte
+@@ -543,7 +543,7 @@ priv fn try_read_loose_file(obj_dir: str, oid: git.Oid) -> Option<std.bytes.Byte
  /// Reads an object by `oid` (checks loaded packs first, then loose object storage).
  pub fn Store.read(mut store: Store, oid: git.Oid) -> Object needs { std.sys.Fs } fails { git.Error, std.sys.IoError } {
      if oid.format() != store.format { fail git.Error.InvalidOid }
@@ -11,7 +42,7 @@ index 90c3047..7cfc889 100644
          let raw: git.pack.RawObject = store.packs.read(oid)?
          return Object { kind: raw.kind, data: raw.data }
      }
-@@ -519,7 +519,7 @@ pub fn Store.read(mut store: Store, oid: git.Oid) -> Object needs { std.sys.Fs }
+@@ -561,7 +561,7 @@ pub fn Store.read(mut store: Store, oid: git.Oid) -> Object needs { std.sys.Fs }
  /// Reads an object's `(kind, size)` header.
  pub fn Store.read_header(mut store: Store, oid: git.Oid) -> Header needs { std.sys.Fs } fails { git.Error, std.sys.IoError } {
      if oid.format() != store.format { fail git.Error.InvalidOid }
@@ -20,7 +51,7 @@ index 90c3047..7cfc889 100644
          let (kind, size): (git.ObjectKind, u64) = store.packs.read_header(oid)?
          return Header { kind: kind, size: size }
      }
-@@ -537,7 +537,8 @@ pub fn Store.read_header(mut store: Store, oid: git.Oid) -> Header needs { std.s
+@@ -579,7 +579,8 @@ pub fn Store.read_header(mut store: Store, oid: git.Oid) -> Header needs { std.s
  /// Checks whether `oid` exists in packs or loose storage without decompressing it.
  pub fn Store.exists(store: Store, oid: git.Oid) -> bool needs { std.sys.Fs } {
      if oid.format() != store.format { return false }
@@ -30,7 +61,7 @@ index 90c3047..7cfc889 100644
      let p: str = loose_path(store.objects_dir, oid)
      let ok: bool = try { std.sys.Fs.stat(p)?.kind is std.sys.FileKind.File } catch { std.sys.IoError { .. } => false }
      if ok { return true }
-@@ -658,7 +659,7 @@ pub fn Store.resolve_prefix(store: Store, hex_prefix: str) -> git.Oid needs { st
+@@ -700,7 +701,7 @@ pub fn Store.resolve_prefix(store: Store, hex_prefix: str) -> git.Oid needs { st
          fail git.Error.ObjectNotFound
      }
      let matches: Vec<git.Oid> = []
@@ -40,7 +71,7 @@ index 90c3047..7cfc889 100644
      let lower_bytes: Vec<u8> = Vec.with_capacity_u8(plen)
      for i in 0u64..plen { lower_bytes.push(std.text.ascii_lower(hex_prefix.byte(i))) }
 diff --git a/pkg/git/pack.blood b/pkg/git/pack.blood
-index 466047c..dc479d3 100644
+index dacafad..8bbfa43 100644
 --- a/pkg/git/pack.blood
 +++ b/pkg/git/pack.blood
 @@ -67,6 +67,92 @@ pub struct Index {
@@ -170,48 +201,57 @@ index 466047c..dc479d3 100644
      if (rem_for_64 & 7u64) != 0u64 { fail git.Error.BadPackIndex { at: off64_off } }
      let off64_count: u64 = rem_for_64 >> 3u64
      if verify_checksum {
-@@ -511,15 +603,18 @@ pub fn Set.append_dir(mut ps: Set, packs_dir: str) needs { std.sys.Fs } fails {
-             _ => ?,
-         }
-         if !(pack_st.kind is std.sys.FileKind.File) { continue }
--        let idx_raw: std.bytes.Bytes = try {
--            std.sys.Fs.read_regular_bounded(idx_path, MAX_IDX_BYTES)?
--        } catch {
--            std.sys.IoError { kind: std.sys.IoKind.Invalid, .. } => fail git.Error.BadPackIndex { at: 0u64 },
--            _ => ?,
-+        // The .idx checksum is not verified on open (framing + fanout still are) for fast
-+        // startup; explicit parse_idx() verifies checksums.
-+        let idx_len: u64 = std.sys.Fs.stat(idx_path)?.len
-+        if idx_len > MAX_IDX_BYTES { fail git.Error.BadPackIndex { at: 0u64 } }
-+        let whole: bool = idx_len <= IDX_WHOLE_LIMIT
-+        let head: Vec<u8> = read_part(idx_path, 0u64, if whole { idx_len } else { IDX_HEAD_BYTES })?
-+        let ix: Index = parse_idx_head(ps.format, head.view_of(), idx_len, false)?
-+        if !whole {
-+            ix.path = idx_path
-+            ix.total = idx_len
-+            for _ in 0u64..256u64 { ix.buckets.push(Bucket {}) }
-         }
--        // Skip full SHA scan of .idx on open (framing + fanout still verified) for fast startup;
--        // explicit parse_idx() verifies checksums.
--        let ix: Index = parse_idx_options(ps.format, idx_raw.view_of(), false)?
-         // Validate the 12-byte PACK header
-         let hdr_buf: std.bytes.Bytes = std.bytes.Bytes.with_capacity(12u64)
-         let fd: std.os.Fd = std.sys.Fs.open(pack_path, std.sys.OpenHow.ReadNonBlock)?
-@@ -540,20 +635,52 @@ pub fn Set.append_dir(mut ps: Set, packs_dir: str) needs { std.sys.Fs } fails {
- pub fn Set.pack_count(ps: Set) -> u64 { ps.packs.len() }
+@@ -646,13 +738,25 @@ priv fn Set.admit_index(mut ps: Set, path: str) -> u64 needs { std.sys.Fs } fail
+     if recorded_row(ps.disk_indexes, key, path, st)? is .Some(row) { return row }
+     let unidentified = st.file_id().is_none()
+     let limit = if unidentified { MAX_IDX_BYTES - ps.unidentified_index_bytes } else { MAX_IDX_BYTES }
+-    let raw = std.sys.Fs.read_regular_bounded_fd(fd, limit) catch { e => fail e.with_path(path) }
++    if st.len > limit { fail std.sys.io(.Invalid, path) }
++    // A large index is read by parts, each one the first time an OID of that part is looked up.
++    let whole = st.len <= IDX_WHOLE_LIMIT
++    let head: Vec<u8> = if whole {
++        (std.sys.Fs.read_regular_bounded_fd(fd, limit) catch { e => fail e.with_path(path) }).into_vec()
++    } else {
++        read_fd_part(fd, 0, IDX_HEAD_BYTES)?
++    }
+     // Skip the full SHA scan on open; parse_idx() verifies checksums explicitly.
+-    let ix = parse_idx_options(ps.format, raw.view_of(), false)?
++    let ix = parse_idx_head(ps.format, head.view_of(), if whole { head.len() } else { st.len }, false)?
++    if !whole {
++        ix.path = path.clone()
++        ix.total = st.len
++        for _ in 0u64..256u64 { ix.buckets.push(Bucket {}) }
++    }
+     let row = ps.indexes.len()
+     ps.indexes.push(ix)
+     ps.disk_indexes.insert(move key, DiskRecord { row, source: path.clone(), stat: st })
+-    if unidentified { ps.unidentified_index_bytes += raw.len() }
++    if unidentified { ps.unidentified_index_bytes += st.len }
+     row
+ }
+ 
+@@ -660,28 +764,60 @@ priv fn Set.admit_index(mut ps: Set, path: str) -> u64 needs { std.sys.Fs } fail
+ pub fn Set.pack_count(ps: Set) -> u64 { ps.pairs.len() }
  
  /// Looks up `oid` across all loaded packs, returning `(pack_index, pack_offset)`.
 -pub fn Set.locate(ps: Set, oid: git.Oid) -> Option<(u64, u64)> {
 +pub fn Set.locate(mut ps: Set, oid: git.Oid) -> Option<(u64, u64)> needs { std.sys.Fs } fails { git.Error, std.sys.IoError } {
 +    let b0: u64 = oid.byte(0u64).to_u64()
-     for i in 0u64..ps.packs.len() {
--        if ps.packs[i].idx.find(oid) is .Some(off) {
--            return .Some((i, off))
-+        ps.packs[i].idx.load_bucket(b0)?
-+        let found: Option<u64> = if ps.packs[i].idx.path.len() == 0u64 { ps.packs[i].idx.find(oid) } else {
-+            ps.packs[i].idx.find_in(ps.packs[i].idx.buckets[b0], oid)?
+     // Each index is added with its first pair. Later pairs for that row share the same miss.
+     let next_index: u64 = 0
+-    for pair in ps.pairs {
+-        let (index, pack) = pair
++    for i in 0u64..ps.pairs.len() {
++        let (index, pack) = ps.pairs[i]
+         if index < next_index { continue }
+         next_index = index + 1
+-        if ps.indexes[index].find(oid) is .Some(off) {
+-            return .Some((pack, off))
++        ps.indexes[index].load_bucket(b0)?
++        let found: Option<u64> = if ps.indexes[index].path.len() == 0u64 { ps.indexes[index].find(oid) } else {
++            ps.indexes[index].find_in(ps.indexes[index].buckets[b0], oid)?
          }
-+        if found is .Some(off) { return .Some((i, off)) }
++        if found is .Some(off) { return .Some((pack, off)) }
      }
      .None
  }
@@ -219,10 +259,10 @@ index 466047c..dc479d3 100644
 +/// Whether a loaded pack has `oid`. Keeps nothing it reads, so `ps` need not be mutable.
 +pub fn Set.contains(ps: Set, oid: git.Oid) -> bool needs { std.sys.Fs } fails { git.Error, std.sys.IoError } {
 +    let b0: u64 = oid.byte(0u64).to_u64()
-+    for i in 0u64..ps.packs.len() {
-+        let found: Option<u64> = if ps.packs[i].idx.path.len() == 0u64 { ps.packs[i].idx.find(oid) }
-+            else if ps.packs[i].idx.buckets[b0].loaded { ps.packs[i].idx.find_in(ps.packs[i].idx.buckets[b0], oid)? }
-+            else { ps.packs[i].idx.find_in(ps.packs[i].idx.read_bucket(b0)?, oid)? }
++    for ix in ps.indexes {
++        let found: Option<u64> = if ix.path.len() == 0u64 { ix.find(oid) }
++            else if ix.buckets[b0].loaded { ix.find_in(ix.buckets[b0], oid)? }
++            else { ix.find_in(ix.read_bucket(b0)?, oid)? }
 +        if found is .Some(_) { return true }
 +    }
 +    false
@@ -233,29 +273,32 @@ index 466047c..dc479d3 100644
 +pub fn Set.find_prefix(
 +    ps: Set, hex_prefix: [u8], limit: u64, mut out: Vec<git.Oid>,
 +) needs { std.sys.Fs } fails { git.Error, std.sys.IoError } {
-+    if hex_prefix.len < 2u64 { return }
+     if hex_prefix.len() < 2 || ps.indexes.is_empty() || out.len() >= limit { return }
 +    let .Some(h0) = std.enc.hex_nibble(hex_prefix[0u64]) else { return }
 +    let .Some(h1) = std.enc.hex_nibble(hex_prefix[1u64]) else { return }
 +    let b0: u64 = ((h0 << 4u8) | h1).to_u64()
 +    let w: u64 = ps.format.hash_len()
-     for i in 0u64..ps.packs.len() {
+     let seen: std.BTreeSet<git.Oid> = std.BTreeSet.new()
+     for id in out { let _ = seen.insert(id) }
+     for ix in ps.indexes {
          if out.len() >= limit { return }
--        ps.packs[i].idx.find_prefix(hex_prefix, limit, mut out)
-+        if ps.packs[i].idx.path.len() == 0u64 { ps.packs[i].idx.find_prefix(hex_prefix, limit, mut out); continue }
-+        let oids: Vec<u8> = if ps.packs[i].idx.buckets[b0].loaded { ps.packs[i].idx.buckets[b0].oids.clone() }
-+            else { ps.packs[i].idx.read_bucket(b0)?.oids }
+-        ix.find_prefix_unique(hex_prefix, limit, mut seen, mut out)
++        if ix.path.len() == 0u64 { ix.find_prefix_unique(hex_prefix, limit, mut seen, mut out); continue }
++        let oids: Vec<u8> = if ix.buckets[b0].loaded { ix.buckets[b0].oids.clone() } else { ix.read_bucket(b0)?.oids }
 +        let raw: [u8] = oids.view_of()
 +        let at: u64 = 0u64
 +        while at < raw.len && out.len() < limit {
 +            if raw_matches_hex_prefix(raw, at, w, hex_prefix) {
-+                if git.Oid.try_from_bytes(ps.format, raw[at..at + w]) is .Some(id) { out.push(id) }
++                if git.Oid.try_from_bytes(ps.format, raw[at..at + w]) is .Some(id) {
++                    if seen.insert(id) { out.push(id) }
++                }
 +            }
 +            at += w
 +        }
      }
  }
  
-@@ -745,7 +872,7 @@ priv fn Set.read_at(
+@@ -912,7 +1048,7 @@ priv fn Set.read_at(
              cur_off = cur_off - hdr.ofs_delta_neg
          } else if hdr.kind_code == OBJ_REF_DELTA {
              if hdr.size > ps.max_object_bytes { fail git.Error.ObjectTooLarge { size: hdr.size } }
@@ -264,7 +307,7 @@ index 466047c..dc479d3 100644
              chain.push(DeltaStep { pack_idx: cur_pack, offset: cur_off, size: hdr.size, body_off: hdr.body_off })
              cur_pack = bp
              cur_off = bo
-@@ -773,7 +900,7 @@ priv fn Set.read_at(
+@@ -940,7 +1076,7 @@ priv fn Set.read_at(
  
  /// Reads an object by `oid` from the loaded packs, or fails `git.Error.ObjectNotFound`.
  pub fn Set.read(mut ps: Set, oid: git.Oid) -> RawObject needs { std.sys.Fs } fails { git.Error, std.sys.IoError } {
@@ -273,7 +316,7 @@ index 466047c..dc479d3 100644
      ps.read_at(pack_idx, offset)?
  }
  
-@@ -781,7 +908,7 @@ pub fn Set.read(mut ps: Set, oid: git.Oid) -> RawObject needs { std.sys.Fs } fai
+@@ -948,7 +1084,7 @@ pub fn Set.read(mut ps: Set, oid: git.Oid) -> RawObject needs { std.sys.Fs } fai
  /// payload when it is a non-delta object; for delta objects, reads the target size from the delta
  /// header or resolves the base kind.
  pub fn Set.read_header(mut ps: Set, oid: git.Oid) -> (git.ObjectKind, u64) needs { std.sys.Fs } fails { git.Error, std.sys.IoError } {

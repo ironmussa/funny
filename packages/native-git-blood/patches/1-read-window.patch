@@ -1,5 +1,5 @@
 diff --git a/pkg/git/pack.blood b/pkg/git/pack.blood
-index 37b7401..466047c 100644
+index 67828e5..dacafad 100644
 --- a/pkg/git/pack.blood
 +++ b/pkg/git/pack.blood
 @@ -14,6 +14,10 @@ priv const IN_MEM_PACK_LIMIT: u64 = 8_388_608u64
@@ -13,7 +13,7 @@ index 37b7401..466047c 100644
  /// Default upper bound on one inflated object or delta result (64 MiB).
  pub const DEFAULT_MAX_OBJECT_BYTES: u64 = 67_108_864u64
  
-@@ -445,6 +449,7 @@ pub struct Set {
+@@ -516,6 +520,7 @@ pub struct Set {
      priv win_off: u64
      priv win_buf: std.bytes.Bytes
      priv win_valid: bool
@@ -21,7 +21,7 @@ index 37b7401..466047c 100644
  }
  
  /// Creates an empty `Set` for `fmt`.
-@@ -584,7 +589,10 @@ priv fn Set.ensure_bytes(mut ps: Set, pack_idx: u64, off: u64, min_bytes: u64) -
+@@ -751,7 +756,10 @@ priv fn Set.ensure_bytes(mut ps: Set, pack_idx: u64, off: u64, min_bytes: u64) -
          let win_len: u64 = ps.win_buf.len()
          if rel <= win_len && want <= win_len - rel { return false }
      }
@@ -33,7 +33,7 @@ index 37b7401..466047c 100644
      if fetch > avail { fetch = avail }
      ps.win_valid = false
      ps.win_buf.clear()
-@@ -613,7 +621,10 @@ priv fn Set.inflate_entry_body(
+@@ -780,7 +788,10 @@ priv fn Set.inflate_entry_body(
      let data_end: u64 = if psize > hash_len { psize - hash_len } else { 0u64 }
      if body_abs >= data_end { fail git.Error.BadPack { at: abs_off } }
      let max_comp: u64 = data_end - body_abs

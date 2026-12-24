@@ -1,6 +1,6 @@
 #!/bin/sh
 # Build native-git-blood.node: Blood's static library plus the Node-API shim.
-# Needs blood 0.0.21, clang 16+ and Node's headers (NODE_INCLUDE to override).
+# Needs blood 0.0.22, clang 16+ and Node's headers (NODE_INCLUDE to override).
 set -eu
 cd "$(dirname "$0")"
 include="${NODE_INCLUDE:-$(node -p "require('path').resolve(process.execPath, '../../include/node')")}"

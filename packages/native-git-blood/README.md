@@ -5,7 +5,7 @@ Ten of the reads of [`@funny/native-git`](../native-git) (Rust + gitoxide) writt
 it**: `packages/core/src/git/native.ts` still uses the Rust module.
 
 ```sh
-sh build.sh             # needs blood 0.0.21, clang 16+ and Node's headers
+sh build.sh             # needs blood 0.0.22, clang 16+ and Node's headers
 bun test .              # against the git CLI; skipped while not built
 bun bench.ts <repo>     # against the Rust module, which must be built too
 ```
@@ -91,9 +91,15 @@ A log cannot be shared out this way, since each commit names the next one. With 
 beforehand, reading 500 commits goes from 5.2 to 2.9 ms on 4 workers; that needs git's
 `commit-graph`, which Blood's package does not read. Branch lists take 0.1 ms, too short to gain.
 
+## 0.0.22
+
+The tables above were measured on 0.0.21. On 0.0.22 every operation takes the same time within the
+noise, with and without the patches, and gives the same answers. `git.status` still ignores
+`core.autocrlf`, `eol` and the global ignore file.
+
 ## Patches to Blood's `git` package
 
-`patches/` holds three changes to try there, made on v0.0.21 and tested on Linux x86-64 only. This
+`patches/` holds three changes to try there, made on v0.0.22 and tested on Linux x86-64 only. This
 package is built on Blood's published `git`, without them. All of `pkg/git`'s tests pass with the
 three applied.
 

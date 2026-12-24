@@ -1,6 +1,77 @@
+diff --git a/pkg/git/git_tests.blood b/pkg/git/git_tests.blood
+index 2f359c5..b79b937 100644
+--- a/pkg/git/git_tests.blood
++++ b/pkg/git/git_tests.blood
+@@ -2288,3 +2288,52 @@ test "diff_tree_to_index compares raw tree bytes and tolerates unsorted trees" {
+         }
+     }
+ }
++
++test "git.status_par gives git.status's answer for folders above and below the split size" {
++    provide { std.sys.SystemEnv, std.sys.SystemFs, std.sys.SystemProcess, std.sys.SystemStdio, std.tasks.PoolTasks } {
++        let tmp: std.r#test.TempDir = std.r#test.TempDir.with_prefix("blood-git-status-par")?
++        defer try { std.r#test.TempDir.close(move tmp)? } catch { std.sys.IoError { .. } => () }
++        let dir: str = std.path.join(tmp.path(), "repo")
++        std.sys.Fs.make_dir_all(dir)?
++        let _ = git_ok(dir, ["init", "-q", "-b", "main"])?
++        write_rel(dir, ".gitignore", "*.log\nout/\n")?
++        // `a/` is large and nested; `a-b/` sorts beside it; `s*/` are many small folders.
++        for i in 0u64..40u64 {
++            write_rel(dir, "a/f${i}.txt", "v1\n")?
++            write_rel(dir, "a/deep/d${i % 8u64}/f${i}.txt", "v1\n")?
++            write_rel(dir, "a-b/f${i}.txt", "v1\n")?
++            write_rel(dir, "s${i}/x.txt", "v1\n")?
++        }
++        write_rel(dir, "a/deep/.gitignore", "*.tmp\n!keep.log\n")?
++        let _ = git_ok(dir, ["add", "-A"])?
++        let _ = git_ok_dated(dir, ["commit", "-q", "-m", "base"], "1700020000 +0000")?
++
++        write_rel(dir, "a/f3.txt", "v22\n")?
++        write_rel(dir, "a/deep/d1/f1.txt", "v22\n")?
++        write_rel(dir, "a/deep/d1/keep.log", "a nested rule brings it back\n")?
++        write_rel(dir, "a/deep/d2/n.tmp", "ignored by the nested file\n")?
++        write_rel(dir, "a-b/n.tmp", "the nested file does not reach here\n")?
++        write_rel(dir, "a-b/n.log", "ignored\n")?
++        write_rel(dir, "s5/out/o", "ignored folder\n")?
++        write_rel(dir, "s6/new/y", "new folder\n")?
++        std.sys.Fs.remove(std.path.join(dir, "s7/x.txt"))?
++        std.sys.Fs.remove(std.path.join(dir, "a/deep/d3/f3.txt"))?
++        write_rel(dir, "s8/x.txt", "staged\n")?
++        let _ = git_ok(dir, ["add", "s8/x.txt"])?
++        write_rel(dir, "s8/x.txt", "staged, then changed\n")?
++
++        let repo: Repo = open(dir)?
++        for options in [
++            git.status.Options.default(),
++            git.status.Options { recurse_untracked_dirs: false },
++            git.status.Options { include_ignored: true },
++            git.status.Options { include_untracked: false },
++        ] {
++            assert git.status.status_par(repo, options)? == git.status.status(repo, options)?
++        }
++        let got: Vec<git.status.Entry> = git.status.status_par(repo, git.status.Options.default())?
++        let want: Vec<str> = non_empty_lines(git_ok(dir, ["status", "--porcelain=v1", "-uall"])?.stdout)
++        assert got.len() == want.len() && got.len() == 8
++        for i in 0u64..got.len() { assert "${got[i].xy()} ${got[i].path}" == want[i] }
++    }
++}
+diff --git a/pkg/git/package.blood b/pkg/git/package.blood
+index 13df47a..fc6d0c6 100644
+--- a/pkg/git/package.blood
++++ b/pkg/git/package.blood
+@@ -12,5 +12,5 @@ Package {
+     src: "."
+     caps: [.Env, .Fs]
+     deps: [Dep { name: "diff", caps: [], allow_ffi: true }, Dep { name: "walk", caps: [.Env, .Fs], allow_ffi: true }]
+-    test_caps: [.Env, .Fs, .Process, .Stdio]
++    test_caps: [.Env, .Fs, .Process, .Stdio, .Scheduler]
+ }
+\ No newline at end of file
+diff --git a/pkg/git/status.blood b/pkg/git/status.blood
+index d5601fc..7adb22e 100644
 --- a/pkg/git/status.blood
 +++ b/pkg/git/status.blood
-@@ -177,12 +177,15 @@
+@@ -177,12 +177,15 @@ priv fn record_wt_change(
      }
  }
  
@@ -22,7 +93,7 @@
      let store: git.object.Store = git.object.Store.open(repo)?
      let head_tree: Option<git.Oid> = match git.refs.resolve_head_fmt(repo, store.format)? {
          .Some(hid) => .Some(store.peel_to_tree(hid)?),
-@@ -206,7 +209,6 @@
+@@ -206,7 +209,6 @@ pub fn status(
      }
  
      let entries: std.Map<str, Entry> = std.Map.new()
@@ -30,7 +101,7 @@
      let conflict_masks: std.Map<str, u8> = std.Map.new()
      let has_conflicts: bool = ix.has_conflicts()
  
-@@ -243,36 +245,49 @@
+@@ -243,36 +245,49 @@ pub fn status(
          })
      }
  
@@ -83,13 +154,13 @@
 +    let unstaged: Vec<git.diff.FileDiff> = git.diff.diff_index_to_worktree(repo, t.ix, git.diff.TreeDiffOptions.default())?
 +    for fd in unstaged {
 +        record_wt_change(fd.path, wt_state_from_delta(fd.kind), t.has_conflicts, t.conflict_masks, mut t.entries)
-     }
++    }
 +    if options.include_untracked || options.include_ignored {
 +        let ig: walk.Ignore = root_ignore(repo, options)?
 +        walk_untracked_fallback(repo.root, "", t.ix, mut ig, false, options, 0u64, mut extra)?
-+    }
+     }
 +}
- 
++
 +priv fn scan_root(
 +    repo: git.Repo, options: Options, index_mtime_s: i64, mut t: Tracked, mut extra: Vec<Entry>, mut later: Later,
 +) needs { std.sys.Fs } fails { git.Error, std.sys.IoError } {
@@ -102,13 +173,13 @@
 +        mut rel_buf, mut abs_scratch, mut t.entries, mut extra, mut later,
 +    )?
 +}
-+
+ 
 +/// Tracked changes and `extra` in one list, in porcelain order.
 +priv fn sorted_entries(entries: std.Map<str, Entry>, move extra: Vec<Entry>) -> Vec<Entry> {
      let out: Vec<Entry> = move extra
      for k in entries.keys() {
          if entries.get_cloned(k) is .Some(se) { out.push(se) }
-@@ -286,6 +301,130 @@
+@@ -286,6 +301,130 @@ pub fn status(
      out
  }
  
@@ -239,7 +310,7 @@
  /// Loads `<common_dir>/info/exclude` into `ig` at `walk.Tier.Exclude` if present.
  priv fn load_exclude_file(common_dir: str, mut ig: walk.Ignore) needs { std.sys.Fs } fails { std.sys.IoError } {
      let flavor: std.path.PathFlavor = std.path.host_flavor()
-@@ -450,6 +589,7 @@
+@@ -450,6 +589,7 @@ priv fn scan_worktree_dir(
      mut abs_scratch: str,
      mut entries: std.Map<str, Entry>,
      mut extra: Vec<Entry>,
@@ -247,7 +318,7 @@
  ) needs { std.sys.Fs } fails { git.Error, std.sys.IoError } {
      if depth > MAX_WALK_DEPTH { return }
      let dir_entries: Vec<std.sys.DirEntry> = try { std.sys.Fs.list(abs_dir)? } catch {
-@@ -521,6 +661,8 @@
+@@ -521,6 +661,8 @@ priv fn scan_worktree_dir(
      let plen: u64 = if rel_dir.len() == 0u64 { 0u64 } else { rel_dir.len() + 1u64 }
      let di: u64 = 0u64
      let ip: u64 = lo
@@ -256,7 +327,7 @@
  
      while di < dn || ip < hi {
          // Skip `.git`, `.`, `..` in directory entries without cloning
-@@ -547,11 +689,28 @@
+@@ -547,11 +689,28 @@ priv fn scan_worktree_dir(
                          let dir_ignored: bool = parent_ignored
                              || (options.respect_ignore && ig.ignored_bytes(rel_buf.view_of(), walk.EntryKind.Dir))
                          let child_rel: str = if rel_dir.len() == 0u64 { leaf } else { "${rel_dir}/${leaf}" }
@@ -290,7 +361,7 @@
                      } else {
                          // Exact tracked file/symlink match: zero-alloc reusable abs_scratch!
                          fill_child_abs(mut abs_scratch, abs_dir, dir_entries[di].name, is_win)
-@@ -571,7 +730,7 @@
+@@ -571,7 +730,7 @@ priv fn scan_worktree_dir(
                      handle_untracked_dirent(
                          abs_dir, rel_dir, dir_entries[di].name, dir_entries[di].kind,
                          ix, index_mtime_s, mut ig, parent_ignored, options, depth,
@@ -299,7 +370,7 @@
                      )?
                      di += 1u64
                  },
-@@ -588,7 +747,7 @@
+@@ -588,7 +747,7 @@ priv fn scan_worktree_dir(
              handle_untracked_dirent(
                  abs_dir, rel_dir, dir_entries[di].name, dir_entries[di].kind,
                  ix, index_mtime_s, mut ig, parent_ignored, options, depth,
@@ -308,7 +379,7 @@
              )?
              di += 1u64
          } else {
-@@ -600,6 +759,7 @@
+@@ -600,6 +759,7 @@ priv fn scan_worktree_dir(
              ip = seg_hi
          }
      }
@@ -316,7 +387,7 @@
  }
  
  /// Handles an index group `[seg_lo..seg_hi)` that had no direct match in `dir_entries`.
-@@ -657,6 +817,7 @@
+@@ -657,6 +817,7 @@ priv fn handle_untracked_dirent(
      mut abs_scratch: str,
      mut entries: std.Map<str, Entry>,
      mut extra: Vec<Entry>,
@@ -324,7 +395,7 @@
  ) needs { std.sys.Fs } fails { git.Error, std.sys.IoError } {
      match kind {
          .Dir => {
-@@ -691,7 +852,7 @@
+@@ -691,7 +852,7 @@ priv fn handle_untracked_dirent(
              scan_worktree_dir(
                  child_abs, child_rel, ix, 0u64, 0u64, index_mtime_s,
                  mut ig, dir_ignored, options, depth + 1u64, has_conflicts, conflict_masks,
@@ -333,68 +404,3 @@
              )?
          },
          .File | .Symlink => {
---- a/pkg/git/git_tests.blood
-+++ b/pkg/git/git_tests.blood
-@@ -1818,3 +1818,52 @@
-         }
-     }
- }
-+
-+test "git.status_par gives git.status's answer for folders above and below the split size" {
-+    provide { std.sys.SystemEnv, std.sys.SystemFs, std.sys.SystemProcess, std.sys.SystemStdio, std.tasks.PoolTasks } {
-+        let tmp: std.r#test.TempDir = std.r#test.TempDir.with_prefix("blood-git-status-par")?
-+        defer try { std.r#test.TempDir.close(move tmp)? } catch { std.sys.IoError { .. } => () }
-+        let dir: str = std.path.join(tmp.path(), "repo")
-+        std.sys.Fs.make_dir_all(dir)?
-+        let _ = git_ok(dir, ["init", "-q", "-b", "main"])?
-+        write_rel(dir, ".gitignore", "*.log\nout/\n")?
-+        // `a/` is large and nested; `a-b/` sorts beside it; `s*/` are many small folders.
-+        for i in 0u64..40u64 {
-+            write_rel(dir, "a/f${i}.txt", "v1\n")?
-+            write_rel(dir, "a/deep/d${i % 8u64}/f${i}.txt", "v1\n")?
-+            write_rel(dir, "a-b/f${i}.txt", "v1\n")?
-+            write_rel(dir, "s${i}/x.txt", "v1\n")?
-+        }
-+        write_rel(dir, "a/deep/.gitignore", "*.tmp\n!keep.log\n")?
-+        let _ = git_ok(dir, ["add", "-A"])?
-+        let _ = git_ok_dated(dir, ["commit", "-q", "-m", "base"], "1700020000 +0000")?
-+
-+        write_rel(dir, "a/f3.txt", "v22\n")?
-+        write_rel(dir, "a/deep/d1/f1.txt", "v22\n")?
-+        write_rel(dir, "a/deep/d1/keep.log", "a nested rule brings it back\n")?
-+        write_rel(dir, "a/deep/d2/n.tmp", "ignored by the nested file\n")?
-+        write_rel(dir, "a-b/n.tmp", "the nested file does not reach here\n")?
-+        write_rel(dir, "a-b/n.log", "ignored\n")?
-+        write_rel(dir, "s5/out/o", "ignored folder\n")?
-+        write_rel(dir, "s6/new/y", "new folder\n")?
-+        std.sys.Fs.remove(std.path.join(dir, "s7/x.txt"))?
-+        std.sys.Fs.remove(std.path.join(dir, "a/deep/d3/f3.txt"))?
-+        write_rel(dir, "s8/x.txt", "staged\n")?
-+        let _ = git_ok(dir, ["add", "s8/x.txt"])?
-+        write_rel(dir, "s8/x.txt", "staged, then changed\n")?
-+
-+        let repo: Repo = open(dir)?
-+        for options in [
-+            git.status.Options.default(),
-+            git.status.Options { recurse_untracked_dirs: false },
-+            git.status.Options { include_ignored: true },
-+            git.status.Options { include_untracked: false },
-+        ] {
-+            assert git.status.status_par(repo, options)? == git.status.status(repo, options)?
-+        }
-+        let got: Vec<git.status.Entry> = git.status.status_par(repo, git.status.Options.default())?
-+        let want: Vec<str> = non_empty_lines(git_ok(dir, ["status", "--porcelain=v1", "-uall"])?.stdout)
-+        assert got.len() == want.len() && got.len() == 8
-+        for i in 0u64..got.len() { assert "${got[i].xy()} ${got[i].path}" == want[i] }
-+    }
-+}
---- a/pkg/git/package.blood
-+++ b/pkg/git/package.blood
-@@ -12,5 +12,5 @@
-     src: "."
-     caps: [.Env, .Fs]
-     deps: [Dep { name: "diff", caps: [], allow_ffi: true }, Dep { name: "walk", caps: [.Env, .Fs], allow_ffi: true }]
--    test_caps: [.Env, .Fs, .Process, .Stdio]
-+    test_caps: [.Env, .Fs, .Process, .Stdio, .Scheduler]
- }
-\ No newline at end of file

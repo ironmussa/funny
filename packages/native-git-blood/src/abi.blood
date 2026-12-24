@@ -6,7 +6,11 @@ pub struct Request { op: str, cwd: str, args: Vec<str> }
 
 const FAILED: i32 = -1
 const OK: i32 = 1
-const TOO_SMALL: i32 = 2
+
+/// The host's side of the answer: `napi.c` copies the bytes before it returns.
+extern service Host {
+    fn answer(bytes: [u8]) = "funny_git_answer"
+}
 
 fn run(req: Request) -> str needs { std.sys.Fs } fails { git.Error, std.sys.IoError, std.Malformed, std.Overflow } {
     let o = open(req.cwd)?
@@ -27,11 +31,10 @@ fn run(req: Request) -> str needs { std.sys.Fs } fails { git.Error, std.sys.IoEr
 
 fn arg_at(req: Request, i: u64) -> str { req.args.get_cloned(i) ?? "" }
 
-/// Writes the answer, or the error's text, into `out`. `needed` is its length: with
-/// `TOO_SMALL` nothing was written and the caller asks again with that much room.
+/// Hands the answer, or the error's text, to the host once.
 @export("funny_git_call")
-pub fn call(request: [u8], mut out: [u8], mut needed: u64) -> i32 {
-    provide { std.sys.SystemFs } {
+pub fn call(request: [u8]) -> i32 {
+    provide { std.sys.SystemFs, Host } {
         let code = OK
         let answer = try {
             let text = std.text.from_utf8_slice(request)?
@@ -43,9 +46,7 @@ pub fn call(request: [u8], mut out: [u8], mut needed: u64) -> i32 {
             std.json.Bad { .. } => { code = FAILED; "bad JSON request" }
             e => { code = FAILED; "${e}" }
         }
-        needed = answer.len()
-        if needed > out.len { return TOO_SMALL }
-        let _ = std.slice.copy_bytes(mut out, std.bytes.of_str(answer))
+        Host.answer(std.bytes.of_str(answer))
         code
     }
 }

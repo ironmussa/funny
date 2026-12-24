@@ -73,6 +73,13 @@ describe.skipIf(!built)('native-git-blood', () => {
     expect(await blood.getUnpulledHashes(repo)).toEqual([id]);
   });
 
+  test('leaves submodules out of the commit files, like the Rust module', async () => {
+    git('update-index', '--add', '--cacheinfo', `160000,${'1'.repeat(40)},sub`);
+    git('commit', '-qm', 'submodule');
+    expect(await blood.getCommitFiles(repo, 'HEAD')).toEqual([]);
+    git('reset', '-q', '--hard', 'HEAD~1');
+  });
+
   test('rejects instead of crashing when the call fails', async () => {
     await expect(blood.getLog(join(dir, 'missing'), 1)).rejects.toThrow('NotARepo');
     await expect(blood.getCommitBody(repo, 'no-such-rev')).rejects.toThrow();

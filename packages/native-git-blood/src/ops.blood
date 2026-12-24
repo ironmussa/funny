@@ -166,6 +166,9 @@ fn blob_of(mut store: git.object.Store, oid: Option<git.Oid>) -> Vec<u8> needs {
     }
 }
 
+/// The mode git gives a submodule, 0o160000.
+const GITLINK: u32 = 57344
+
 /// Files a commit changed against its first parent, with line counts.
 pub fn commit_files(mut o: Opened, rev: str) -> Vec<CommitFile> needs { std.sys.Fs } fails { git.Error, std.sys.IoError } {
     let oid = git.rev.rev_parse(o.repo, mut o.store, rev)?
@@ -176,6 +179,8 @@ pub fn commit_files(mut o: Opened, rev: str) -> Vec<CommitFile> needs { std.sys.
     let out: Vec<CommitFile> = []
     for f in git.diff.diff_trees(mut o.store, parent, .Some(commit.tree), git.diff.TreeDiffOptions.default())? {
         if f.old_oid == f.new_oid { continue }
+        // A submodule names a commit of another repository: there is nothing to read here.
+        if f.old_mode == GITLINK || f.new_mode == GITLINK { continue }
         let old = blob_of(mut o.store, f.old_oid)?
         let new = blob_of(mut o.store, f.new_oid)?
         let stats = git.diff.diff_blobs(old, new, 0).stats

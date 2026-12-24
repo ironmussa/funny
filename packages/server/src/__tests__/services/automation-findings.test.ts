@@ -14,6 +14,8 @@ const stored = (key: string, over: Partial<StoredFinding> = {}): StoredFinding =
   firstSeenAt: '2026-01-01',
   handledAt: null,
   goneAt: null,
+  issueNumber: null,
+  dismissedReason: null,
   ...over,
 });
 const keysOf = (findings: SeenFinding[]) => findings.map((finding) => finding.key);
@@ -40,6 +42,21 @@ describe('findingsOf', () => {
 });
 
 describe('planFindings', () => {
+  test('one that comes back is not new when it was dismissed or its issue is open', () => {
+    const back = { handledAt: '2026-01-02', goneAt: '2026-01-03' };
+    const plan = planFindings(
+      [
+        stored('dismissed', { ...back, dismissedReason: 'used by a script' }),
+        stored('open', { ...back, issueNumber: 7 }),
+        stored('closed', { ...back, issueNumber: 8 }),
+      ],
+      seen('dismissed', 'open', 'closed'),
+      new Set([7]),
+    );
+    expect(plan.settled).toEqual(['dismissed', 'open']);
+    expect(keysOf(plan.batch)).toEqual(['closed']);
+  });
+
   test('a finding is new, stays, goes and comes back', () => {
     const cases = [
       { name: 'new', stored: [], seen: ['a'], batch: ['a'], added: ['a'], returned: [], gone: [] },

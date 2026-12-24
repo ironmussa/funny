@@ -34,6 +34,7 @@ import { errorMessage } from '@funny/shared/errors';
 import { err, errAsync, ok, okAsync, ResultAsync, type Result } from 'neverthrow';
 
 import { log } from '../../../lib/logger.js';
+import { permanentIssueRefusals } from '../../automation-permanent-issues.js';
 import { scheduleProblem } from '../../schedules.js';
 import { flowReadsOf, loadFactoryFlow } from '../flow/index.js';
 import type { FactoryHost, FactoryIssueDetail, FactoryRepoReader } from '../host/index.js';
@@ -79,6 +80,8 @@ export interface FactoryQueueDeps {
   /** Look at the factory now instead of at its next poll. */
   wake?: (factoryId: string) => Promise<void>;
   triggers?: FactoryTriggersRepository;
+  /** Why the permanent issues of the project's automations are not sent, by issue. */
+  permanentIssues?: typeof permanentIssueRefusals;
   /** Take the factory's label off the issue of a labelled run taken out of the queue. */
   releaseIssue?: (run: FactoryRunView) => Promise<void>;
 }
@@ -240,6 +243,7 @@ async function sendableIssues(
   port: Pick<FactoryHost, 'getIssue'>,
   reader: FactoryRepoReader,
   numbers: readonly number[],
+  permanent: ReadonlyMap<number, string>,
   onStep: (label: string) => void = () => {},
 ): Promise<
   Result<{ open: FactoryIssueDetail[]; refused: FactorySubmitResult['refused'] }, FactoryQueueError>
@@ -247,6 +251,11 @@ async function sendableIssues(
   const refused: FactorySubmitResult['refused'] = [];
   const open: FactoryIssueDetail[] = [];
   for (const number of new Set(numbers)) {
+    const message = permanent.get(number);
+    if (message) {
+      refused.push({ issue: number, reason: 'automation-parent', message });
+      continue;
+    }
     onStep(`Reading issue #${number}`);
     const checked = sendable(number, await port.getIssue(reader, number));
     if (checked.isErr()) return err(checked.error);
@@ -261,6 +270,7 @@ async function checkedSend(
   port: FactoryHost,
   reader: FactoryRepoReader,
   input: { issueNumbers: number[]; flowName: string; route?: FactoryRunRoute },
+  permanent: ReadonlyMap<number, string>,
   onStep: (label: string) => void,
 ): Promise<
   Result<
@@ -280,7 +290,7 @@ async function checkedSend(
   const flow = await loadFactoryFlow(input.flowName, flowReadsOf(port, reader));
   if (flow.isErr()) return err(flowRefusal(flow.error));
 
-  const issues = await sendableIssues(port, reader, input.issueNumbers, onStep);
+  const issues = await sendableIssues(port, reader, input.issueNumbers, permanent, onStep);
   if (issues.isErr()) return err(issues.error);
   return ok({ route: route.value, ...issues.value });
 }
@@ -295,6 +305,7 @@ export function createFactoryQueue(deps: FactoryQueueDeps = {}) {
   const loadFactory = deps.factory ?? getWatchedFactory;
   const wake = deps.wake ?? ((factoryId: string) => engine.poke(factoryId));
   const triggers = deps.triggers ?? createFactoryTriggersRepository();
+  const permanentIssues = deps.permanentIssues ?? permanentIssueRefusals;
   const release = deps.releaseIssue ?? ((run: FactoryRunView) => releaseStoppedIssue(run, engine));
   const {
     readerOf,
@@ -343,8 +354,9 @@ export function createFactoryQueue(deps: FactoryQueueDeps = {}) {
     onStep('Checking the factory');
     const ready = await workingFactory(factoryId);
     if (ready.isErr()) return err(ready.error);
-    const { port, reader } = ready.value;
-    const checked = await checkedSend(port, reader, input, onStep);
+    const { factory, port, reader } = ready.value;
+    const permanent = await permanentIssues(factory.projectId);
+    const checked = await checkedSend(port, reader, input, permanent, onStep);
     if (checked.isErr()) return err(checked.error);
     const { route, open, refused } = checked.value;
 

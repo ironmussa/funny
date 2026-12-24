@@ -3117,6 +3117,25 @@
     "trying": "Probando…",
     "try": "Probar la comprobación"
   },
+  "automationIssues": {
+    "title": "Issues",
+    "mode": {
+      "off": "No abrir issues",
+      "grouped": "Agrupados bajo un issue permanente",
+      "separate": "Issues separados"
+    },
+    "hint": {
+      "off": "El resultado espera en tu bandeja.",
+      "grouped": "funny mantiene un issue para esta automatización y abre los demás como sub-issues.",
+      "separate": "Cada problema tiene su propio issue, sin padre."
+    },
+    "label": "Etiqueta",
+    "maxOpen": "Máximo abiertos a la vez",
+    "noLimit": "Sin límite",
+    "opened": "Issues:",
+    "dismissed_one": "{{count}} descartado",
+    "dismissed_other": "{{count}} descartados"
+  },
   "automationInbox": {
     "title": "Bandeja de automatizaciones",
     "subtitle": "{{projects}} proyectos · {{runs}} ejecuciones",

@@ -14,11 +14,19 @@ import {
 } from '@/components/automation-settings/automation-check-form';
 import { defaultForm } from '@/components/automation-settings/automation-form';
 import {
+  defaultIssuesForm,
+  issuesFormOf,
+  issuesOf,
+  type IssuesForm,
+} from '@/components/automation-settings/automation-issues-form';
+import {
   formFromAutomation,
   isFormComplete,
 } from '@/components/automation-settings/automation-save';
 import { AutomationRow } from '@/components/automation-settings/AutomationRow';
 import { CheckFields } from '@/components/automation-settings/CheckFields';
+import { IssueFields } from '@/components/automation-settings/IssueFields';
+import { RunDecisions } from '@/components/automation-settings/RunDecisions';
 import { automationsApi } from '@/lib/api/automations';
 
 import { buildAutomation } from '../helpers/builders-lib';
@@ -147,4 +155,51 @@ test('the run history opens a thread only where there is one, and tells why ther
   expect(screen.getByTestId('automation-check-badge-a1')).toBeInTheDocument();
   expect(screen.getAllByText('View')).toHaveLength(1);
   expect(screen.getByTestId('automation-run-summary-r2')).toHaveTextContent('No new findings');
+});
+
+describe('the issues of an automation', () => {
+  test('saved settings open as their fields and save the same', () => {
+    const issues = { mode: 'grouped', label: 'maintenance', max_open: 3 } as const;
+    expect(issuesOf(issuesFormOf(issues))).toEqual(issues);
+    expect(issuesOf(defaultIssuesForm)).toEqual({ mode: 'grouped' });
+  });
+
+  test('a limit that is not valid keeps the form from being saved, only with a check', () => {
+    const issues = { ...defaultIssuesForm, maxOpen: '0' };
+    const form = { ...defaultForm, name: 'n', prompt: 'p', issues };
+    expect(isFormComplete({ ...form, check: { ...defaultCheckForm, command: 'x' } })).toBe(false);
+    expect(isFormComplete({ ...form, check: null })).toBe(true);
+  });
+
+  test('the label and the limit show only while issues are on', () => {
+    function Harness({ initial }: { initial: IssuesForm | null }) {
+      const [value, setValue] = useState(initial);
+      return <IssueFields issues={value} onChange={setValue} />;
+    }
+    const { unmount } = render(<Harness initial={null} />);
+    expect(screen.queryByTestId('automation-issues-label')).toBeNull();
+    unmount();
+    render(<Harness initial={defaultIssuesForm} />);
+    fireEvent.change(screen.getByTestId('automation-issues-label'), { target: { value: 'debt' } });
+    expect(screen.getByTestId('automation-issues-label')).toHaveValue('debt');
+    expect(screen.getByTestId('automation-issues-max-open')).toHaveAttribute('placeholder', '5');
+  });
+
+  test('a run links its issues and lists what was dismissed, with why', () => {
+    const run: AutomationRun = {
+      id: 'r1',
+      automationId: 'a1',
+      status: 'completed',
+      triageStatus: 'pending',
+      startedAt: '2026-12-01T00:00:00.000Z',
+      issues: [{ number: 12, url: 'https://github.com/o/r/issues/12', findings: 4 }],
+      dismissed: [{ finding: 'dead b.ts', reason: 'used by a script' }],
+    };
+    render(<RunDecisions run={run} />);
+    const link = screen.getByTestId('automation-run-issue-12');
+    expect(link).toHaveAttribute('href', 'https://github.com/o/r/issues/12');
+    expect(link).toHaveTextContent('#12 (4 findings)');
+    const dismissed = screen.getByTestId('automation-run-dismissed-r1');
+    expect(dismissed).toHaveTextContent('dead b.ts — used by a script');
+  });
 });

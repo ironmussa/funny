@@ -150,3 +150,27 @@ export async function getRunByThreadId(threadId: string) {
     db.select().from(schema.automationRuns).where(eq(schema.automationRuns.threadId, threadId)),
   );
 }
+
+/** The runs whose server stopped while it opened their issues, by `now` (ISO). */
+export async function lostOpeningRuns(now: string) {
+  const { automationRuns: runs } = schema;
+  return dbAll(
+    db
+      .select()
+      .from(runs)
+      .where(and(eq(runs.status, 'opening'), lt(runs.checkDeadlineAt, now))),
+  );
+}
+
+/** Take such a run over from the `lost` deadline to `next`. False when another process did. */
+export async function takeOverOpening(id: string, lost: string, next: string): Promise<boolean> {
+  const { automationRuns: runs } = schema;
+  const rows = await dbAll<{ id: string }>(
+    db
+      .update(runs)
+      .set({ checkDeadlineAt: next })
+      .where(and(eq(runs.id, id), eq(runs.status, 'opening'), eq(runs.checkDeadlineAt, lost)))
+      .returning({ id: runs.id }),
+  );
+  return rows.length > 0;
+}

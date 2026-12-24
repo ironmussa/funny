@@ -25,7 +25,7 @@ import type { AutomationCheck } from '@funny/shared/contracts/automations';
 import { errorMessage } from '@funny/shared/errors';
 import { AUTOMATION_DISALLOWED_TOOLS, automationRunsReadOnly } from '@funny/shared/models';
 import { Cron } from 'croner';
-import { and, asc, eq, gte, lt, or } from 'drizzle-orm';
+import { and, asc, eq, gte, inArray, lt, or } from 'drizzle-orm';
 import { nanoid } from 'nanoid';
 import { err, ok, type Result } from 'neverthrow';
 
@@ -35,8 +35,10 @@ import { audit } from '../lib/audit.js';
 import { log } from '../lib/logger.js';
 import { serverActivities, type ServerActivities } from './activities/server-activities.js';
 import { type CheckedAgentStart, startCheckedRun, storedCheck } from './automation-check-run.js';
+import { liveIssueDeps } from './automation-issues-live.js';
+import type { AutomationIssuesDeps } from './automation-issues.js';
 import * as automationRepo from './automation-repository.js';
-import { completeRunIfThreadEnded, endRun } from './automation-runs.js';
+import { completeRunIfThreadEnded, endRun, resumeOpeningRuns } from './automation-runs.js';
 import { relayToUser } from './browser-events.js';
 import {
   startThreadOnRunner,
@@ -76,6 +78,8 @@ export interface AutomationSchedulerDeps {
   activities?: Pick<ServerActivities, 'recordServerActivity'>;
   /** Whether the owner may still start work in the project (default: `mayStartWork`). */
   checkAccess?: (userId: string, projectId: string) => Promise<boolean>;
+  /** What opening issues uses (default: the live host). */
+  issues?: AutomationIssuesDeps;
   /** How often a running check is read. */
   checkPollMs?: number;
 }
@@ -320,7 +324,7 @@ function occurrenceClaimKey(stored: string | null, next: string): string {
 
 /**
  * Whether a scheduled tick would overlap the previous run: one whose check
- * runs and is in time, or one still `running` (its thread has not reported a
+ * runs and is in time, or one still `running` or `opening` its issues (its thread has not reported a
  * terminal status). A run older than
  * `STALE_RUN_MS` does not count, so one lost completion cannot stop the
  * automation for good; the stale-run sweep marks those failed. Manual runs skip
@@ -339,7 +343,7 @@ async function runInProgress(
           eq(schema.automationRuns.automationId, automationId),
           or(
             and(
-              eq(schema.automationRuns.status, 'running'),
+              inArray(schema.automationRuns.status, ['running', 'opening']),
               gte(schema.automationRuns.startedAt, since),
             ),
             and(
@@ -536,6 +540,7 @@ async function runChecked(
       now,
       signal: stopping.signal,
       pollMs: host.checkPollMs,
+      issues: host.issues ?? liveIssueDeps,
       launch: (start) => launchAgent(host, automation, start),
     },
     automation,
@@ -582,7 +587,9 @@ async function refuseRun(
 /** One periodic sweep. A failure is logged, never thrown into the timer. */
 function sweepStaleRuns(): Promise<void> {
   return logFailure(
-    failStaleRuns().then(pruneOccurrenceClaims),
+    failStaleRuns()
+      .then(() => resumeOpeningRuns(deps?.issues))
+      .then(pruneOccurrenceClaims),
     'Stale automation run sweep failed',
   );
 }

@@ -29,6 +29,7 @@ import { getEffortLevels, normalizeEffort } from '@/lib/providers';
 import { automationProviderOptions, SCHEDULE_PRESETS, type FormState } from './automation-form';
 import { isFormComplete } from './automation-save';
 import { CheckFields } from './CheckFields';
+import { IssueFields } from './IssueFields';
 
 interface AutomationFormDialogProps {
   open: boolean;
@@ -241,6 +242,12 @@ export function AutomationFormDialog({
             projectId={projectField?.value ?? null}
             onChange={(check) => setForm((f) => ({ ...f, check }))}
           />
+          {form.check && (
+            <IssueFields
+              issues={form.issues}
+              onChange={(issues) => setForm((f) => ({ ...f, issues }))}
+            />
+          )}
           <ModelFields form={form} setForm={setForm} />
           <p className="text-muted-foreground text-xs">
             Automations run locally in read-only mode (no file writes).

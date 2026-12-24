@@ -201,7 +201,7 @@ const NO_REPO = refused(
 );
 
 /** A host failure as the agent reads it: what happened and what to do. */
-function hostFailure(error: HostCallError): IssueToolError {
+export function hostFailure(error: HostCallError): IssueToolError {
   switch (error.kind) {
     case 'no-access':
       return refused(

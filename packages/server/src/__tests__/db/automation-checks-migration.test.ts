@@ -74,4 +74,37 @@ describe('202_automation_checks migration', () => {
     db.run(sql`DELETE FROM threads WHERE id = 't1'`);
     expect(runs().map((run) => run.id)).toEqual(['r2']);
   });
+
+  test('203: an automation and a finding that exist open no issue', async () => {
+    const { initDatabase, db } = await import('../../db/index.js');
+    await initDatabase({ sqlitePath: ':memory:' });
+    const { autoMigrate } = await import('../../db/migrate.js');
+    await autoMigrate();
+    for (const column of ['issues_config', 'permanent_issue', 'permanent_issue_asked_at']) {
+      db.run(sql.raw(`ALTER TABLE automations DROP COLUMN ${column}`));
+    }
+    for (const column of ['issue_number', 'issue_url', 'issue_asked_at', 'dismissed_reason']) {
+      db.run(sql.raw(`ALTER TABLE automation_findings DROP COLUMN ${column}`));
+    }
+    db.run(sql`
+      INSERT INTO projects (id, name, path, user_id, created_at)
+      VALUES ('p1', 'Project', '/p1', 'u1', '2026-01-01')
+    `);
+    db.run(sql`
+      INSERT INTO automations (id, project_id, user_id, name, prompt, schedule, created_at, updated_at)
+      VALUES ('a1', 'p1', 'u1', 'Nightly', 'look', '0 3 * * *', '2026-01-01', '2026-01-01')
+    `);
+    db.run(sql`
+      INSERT INTO automation_findings (automation_id, key, content, first_seen_at, last_seen_at)
+      VALUES ('a1', 'k', 'text', '2026-01-01', '2026-01-01')
+    `);
+    db.run(sql`DELETE FROM _migrations WHERE name = '203_automation_issues'`);
+    await autoMigrate();
+    expect(db.all(sql`SELECT issues_config, permanent_issue FROM automations`)).toEqual([
+      { issues_config: null, permanent_issue: null },
+    ]);
+    expect(
+      db.all(sql`SELECT content, issue_number, dismissed_reason FROM automation_findings`),
+    ).toEqual([{ content: 'text', issue_number: null, dismissed_reason: null }]);
+  });
 });

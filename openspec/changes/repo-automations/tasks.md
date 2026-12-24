@@ -19,12 +19,12 @@
 
 ## 3. Issues
 
-- [ ] 3.0 Migration for issues: mode, label, limit and permanent issue on `automations`, `issue_number` on findings. Verify as in 1.2.
-- [ ] 3.1 `subIssues` on `IssueTracker` with GitHub's adapter, `null` where a host lacks it. Verify with adapter tests and `fitness:factory-modules`.
-- [ ] 3.2 The agent's validated answer (D6). Verify with tests for a valid, an invalid and a missing one.
-- [ ] 3.2b Opening issues: parent, sub-issues, limits, marker, retry after a stop (D7). Verify with tests for each scenario of `automation-issues`, one of them stopping between opening and recording.
-- [ ] 3.3 The permanent issue is refused by the factory's three entries. Verify with one test for each.
-- [ ] 3.4 Client: issue fields, links from a run to its issues, dismissed findings with their reasons. Verify with component tests.
+- [x] 3.0 Migration for issues: mode, label, limit and permanent issue on `automations`, `issue_number` on findings. Verify as in 1.2.
+- [x] 3.1 `subIssues` on `IssueTracker` with GitHub's adapter, `null` where a host lacks it. Verify with adapter tests and `fitness:factory-modules`.
+- [x] 3.2 The agent's validated answer (D6). Verify with tests for a valid, an invalid and a missing one.
+- [x] 3.2b Opening issues: parent, sub-issues, limits, marker, retry after a stop (D7). Verify with tests for each scenario of `automation-issues`, one of them stopping between opening and recording.
+- [x] 3.3 The permanent issue is refused by the factory's three entries. Verify with one test for each.
+- [x] 3.4 Client: issue fields, links from a run to its issues, dismissed findings with their reasons. Verify with component tests.
 
 ## 4. Automations in the repository
 

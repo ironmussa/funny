@@ -23,6 +23,31 @@ export const automationCheck = z
 
 export type AutomationCheck = z.output<typeof automationCheck>;
 
+/**
+ * What an automation does with its check's findings beside its summary: open
+ * issues in the project's repository (openspec repo-automations, D7). Absent:
+ * none. `grouped` hangs them from one permanent issue.
+ */
+export const automationIssues = z
+  .object({
+    mode: z.enum(['grouped', 'separate']),
+    /** Put on every issue it opens. */
+    label: z.string().trim().min(1).max(50).optional(),
+    /** The most issues it may have open at once (see `openIssueLimit`). */
+    max_open: z.number().int().min(1).max(50).optional(),
+  })
+  .strict();
+
+export type AutomationIssues = z.output<typeof automationIssues>;
+
+/** Open issues a grouped automation may have when it does not say. */
+export const DEFAULT_MAX_OPEN_ISSUES = 5;
+
+/** The most issues an automation may have open at once, or null for no limit. */
+export function openIssueLimit({ mode, max_open }: AutomationIssues): number | null {
+  return max_open ?? (mode === 'grouped' ? DEFAULT_MAX_OPEN_ISSUES : null);
+}
+
 export const createAutomationBody = z.object({
   projectId: z.string().min(1, required),
   name: z.string().min(1, required),
@@ -33,6 +58,7 @@ export const createAutomationBody = z.object({
   effort: z.string().min(1).nullable().optional(),
   permissionMode: z.string().optional(),
   check: automationCheck.optional(),
+  issues: automationIssues.optional(),
 });
 
 // Security C1: strict allow-list. Ownership (`userId`), identity (`id`) and
@@ -55,6 +81,8 @@ export const updateAutomationBody = z
     baseBranch: z.string().nullable().optional(),
     // null removes it: runs start their agent directly.
     check: automationCheck.nullable().optional(),
+    // null: its findings open no issue.
+    issues: automationIssues.nullable().optional(),
   })
   .strict();
 

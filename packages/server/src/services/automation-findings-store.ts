@@ -7,7 +7,7 @@
  * @domain layer: infrastructure
  */
 
-import { and, eq, inArray, isNull } from 'drizzle-orm';
+import { and, eq, inArray, isNotNull, isNull, or } from 'drizzle-orm';
 
 import { db, dbAll, dbRun } from '../db/index.js';
 import { automationFindings as findings } from '../db/schema.js';
@@ -30,6 +30,8 @@ export function listFindings(automationId: string): Promise<StoredFinding[]> {
         firstSeenAt: findings.firstSeenAt,
         handledAt: findings.handledAt,
         goneAt: findings.goneAt,
+        issueNumber: findings.issueNumber,
+        dismissedReason: findings.dismissedReason,
       })
       .from(findings)
       .where(eq(findings.automationId, automationId)),
@@ -56,7 +58,24 @@ export async function saveFindings(
     await dbRun(
       db
         .update(findings)
-        .set({ goneAt: null, handledAt: null, runId: null, firstSeenAt: at })
+        .set({
+          goneAt: null,
+          handledAt: null,
+          runId: null,
+          firstSeenAt: at,
+          issueNumber: null,
+          issueUrl: null,
+          issueAskedAt: null,
+          dismissedReason: null,
+        })
+        .where(and(ofAutomation, inArray(findings.key, keys))),
+    );
+  }
+  for (const keys of chunksOf(plan.settled)) {
+    await dbRun(
+      db
+        .update(findings)
+        .set({ goneAt: null })
         .where(and(ofAutomation, inArray(findings.key, keys))),
     );
   }
@@ -110,4 +129,124 @@ export async function markFindingsHandled(
         ),
       ),
   );
+}
+
+/** A finding as opening its issue needs it. */
+export interface GivenFinding {
+  key: string;
+  runId: string | null;
+  issueNumber: number | null;
+  issueAskedAt: string | null;
+  handledAt: string | null;
+}
+
+const given = {
+  key: findings.key,
+  runId: findings.runId,
+  issueNumber: findings.issueNumber,
+  issueAskedAt: findings.issueAskedAt,
+  handledAt: findings.handledAt,
+};
+
+/** The findings `runId` gave its agent. */
+export function findingsOfRun(automationId: string, runId: string): Promise<GivenFinding[]> {
+  return dbAll<GivenFinding>(
+    db
+      .select(given)
+      .from(findings)
+      .where(and(eq(findings.automationId, automationId), eq(findings.runId, runId))),
+  );
+}
+
+/** The findings whose issue was asked for and whose answer was never stored. */
+export function findingsWithoutAnswer(automationId: string): Promise<GivenFinding[]> {
+  return dbAll<GivenFinding>(
+    db
+      .select(given)
+      .from(findings)
+      .where(
+        and(
+          eq(findings.automationId, automationId),
+          isNotNull(findings.issueAskedAt),
+          isNull(findings.issueNumber),
+        ),
+      ),
+  );
+}
+
+/** Every issue the automation opened for a finding it still knows. */
+export async function issueNumbersOf(automationId: string): Promise<number[]> {
+  const rows = await dbAll<{ issueNumber: number | null }>(
+    db
+      .selectDistinct({ issueNumber: findings.issueNumber })
+      .from(findings)
+      .where(and(eq(findings.automationId, automationId), isNotNull(findings.issueNumber))),
+  );
+  return rows.flatMap(({ issueNumber }) => issueNumber ?? []);
+}
+
+type Decision =
+  | { issueAskedAt: string }
+  | { issueNumber: number; issueUrl: string; handledAt: string }
+  | { dismissedReason: string; handledAt: string };
+
+/** Store what was decided about findings that have no issue yet. */
+export async function decideFindings(
+  automationId: string,
+  keys: readonly string[],
+  decision: Decision,
+): Promise<void> {
+  await dbRun(
+    db
+      .update(findings)
+      .set(decision)
+      .where(
+        and(
+          eq(findings.automationId, automationId),
+          inArray(findings.key, [...keys]),
+          isNull(findings.issueNumber),
+        ),
+      ),
+  );
+}
+
+/** Forget an automation's findings: it moved to another repository. */
+export async function forgetFindings(automationId: string): Promise<void> {
+  await dbRun(db.delete(findings).where(eq(findings.automationId, automationId)));
+}
+
+/** A decided finding of a run, as its history shows it. */
+export interface DecidedFinding {
+  runId: string | null;
+  content: string;
+  issueNumber: number | null;
+  issueUrl: string | null;
+  dismissedReason: string | null;
+}
+
+/** What was decided about the findings of these runs. */
+export async function decidedFindings(runIds: readonly string[]): Promise<DecidedFinding[]> {
+  const found: DecidedFinding[] = [];
+  for (const ids of chunksOf(runIds)) {
+    const rows = await dbAll<DecidedFinding>(
+      db
+        .select({
+          runId: findings.runId,
+          content: findings.content,
+          issueNumber: findings.issueNumber,
+          issueUrl: findings.issueUrl,
+          dismissedReason: findings.dismissedReason,
+        })
+        .from(findings)
+        .where(
+          and(
+            inArray(findings.runId, ids),
+            or(isNotNull(findings.issueNumber), isNotNull(findings.dismissedReason)),
+          ),
+        )
+        .orderBy(findings.issueNumber, findings.key),
+    );
+    found.push(...rows);
+  }
+  return found;
 }

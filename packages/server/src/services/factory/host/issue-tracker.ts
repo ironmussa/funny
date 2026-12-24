@@ -126,6 +126,19 @@ export interface IssueDependencies {
   ): ResultAsync<void, HostCallError>;
 }
 
+/** Issues that hang from another one, on a tracker that has them. */
+export interface SubIssues {
+  /** Issue `child` of the same repository is a sub-issue of `parent` from now on. */
+  add(reader: FactoryRepoReader, parent: number, child: number): ResultAsync<void, HostCallError>;
+}
+
+/** An issue funny opened, found by the marker it left in its text. */
+export interface MarkedIssue {
+  number: number;
+  url: string;
+  body: string;
+}
+
 export interface IssueTracker {
   /** Open issues carrying `label`, oldest first, pull requests excluded. */
   listReadyIssues(input: {
@@ -144,6 +157,8 @@ export interface IssueTracker {
    * issue then has no blocker from its tracker (openspec factory-host-ports, D4).
    */
   dependencies: IssueDependencies | null;
+  /** The issues under an issue, or null on a tracker that has no such relation. */
+  subIssues: SubIssues | null;
   /** Swap an issue's label: `remove` is taken off, `add` put on. */
   relabelIssue(
     reader: FactoryRepoReader,
@@ -195,6 +210,17 @@ export interface IssueTracker {
     reader: FactoryRepoReader,
     issue: { title: string; body: string; labels?: string[] },
   ): ResultAsync<{ number: number; url: string }, HostCallError>;
+  /**
+   * The issues opened since `since` (ISO time) by this deployment's own account
+   * whose text carries `marker`, open or closed: what a server that stopped
+   * before storing an issue's number looks for. Absent in fakes that never
+   * open one.
+   */
+  markedIssues?(
+    reader: FactoryRepoReader,
+    marker: string,
+    since: string,
+  ): ResultAsync<MarkedIssue[], HostCallError>;
   /**
    * Close an issue as completed (or as `reason`), with the credential capped
    * by `reader.ownerId`'s own access. Absent in fakes that never close one.

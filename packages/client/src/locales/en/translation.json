@@ -3123,6 +3123,25 @@
     "trying": "Trying…",
     "try": "Try the check"
   },
+  "automationIssues": {
+    "title": "Issues",
+    "mode": {
+      "off": "Do not open issues",
+      "grouped": "Grouped under one permanent issue",
+      "separate": "Separate issues"
+    },
+    "hint": {
+      "off": "The result waits in your inbox.",
+      "grouped": "funny keeps one issue for this automation and opens the others as its sub-issues.",
+      "separate": "Each problem gets its own issue, with no parent."
+    },
+    "label": "Label",
+    "maxOpen": "Most open at once",
+    "noLimit": "No limit",
+    "opened": "Issues:",
+    "dismissed_one": "{{count}} dismissed",
+    "dismissed_other": "{{count}} dismissed"
+  },
   "automationInbox": {
     "title": "Automation Inbox",
     "subtitle": "{{projects}} projects · {{runs}} runs",

@@ -9,6 +9,7 @@ import { cn } from '@/lib/utils';
 
 import { getScheduleLabel } from './automation-form';
 import { AutomationRowActions } from './AutomationRowActions';
+import { RunDecisions } from './RunDecisions';
 
 interface AutomationRunHistoryProps {
   runs: AutomationRun[];
@@ -45,27 +46,32 @@ function AutomationRunHistory({ runs, onOpenThread, onClose }: AutomationRunHist
         runs.slice(0, 10).map((run) => (
           <div
             key={run.id}
-            className="border-border/30 flex items-center justify-between gap-2 rounded border px-2 py-1.5 text-xs"
+            className="border-border/30 space-y-1 rounded border px-2 py-1.5 text-xs"
           >
-            <div className="flex min-w-0 items-center gap-2">
-              <RunStateDot state={run.status} className="size-1.5" />
-              <span className="text-muted-foreground truncate">
-                {new Date(run.startedAt).toLocaleString()}
-              </span>
-              <span className="text-muted-foreground/70">{runStateLabel(t, run.status)}</span>
-              {/* No agent ran: what the check said is all there is to see. */}
-              {!run.threadId && run.summary && (
-                <WithTooltip label={run.summary}>
-                  <span
-                    className="text-muted-foreground/70 truncate"
-                    data-testid={`automation-run-summary-${run.id}`}
-                  >
-                    {run.summary}
-                  </span>
-                </WithTooltip>
+            <div className="flex items-center justify-between gap-2">
+              <div className="flex min-w-0 items-center gap-2">
+                <RunStateDot state={run.status} className="size-1.5" />
+                <span className="text-muted-foreground truncate">
+                  {new Date(run.startedAt).toLocaleString()}
+                </span>
+                <span className="text-muted-foreground/70">{runStateLabel(t, run.status)}</span>
+                {/* No agent ran: what the check said is all there is to see. */}
+                {!run.threadId && run.summary && (
+                  <WithTooltip label={run.summary}>
+                    <span
+                      className="text-muted-foreground/70 truncate"
+                      data-testid={`automation-run-summary-${run.id}`}
+                    >
+                      {run.summary}
+                    </span>
+                  </WithTooltip>
+                )}
+              </div>
+              {run.threadId && (
+                <ViewRunButton threadId={run.threadId} onOpenThread={onOpenThread} />
               )}
             </div>
-            {run.threadId && <ViewRunButton threadId={run.threadId} onOpenThread={onOpenThread} />}
+            <RunDecisions run={run} />
           </div>
         ))
       )}

@@ -3721,6 +3721,19 @@ const migrations: Migration[] = [
       `);
     },
   },
+  {
+    // openspec repo-automations, D7: the findings of a check become issues.
+    name: '203_automation_issues',
+    async up() {
+      await ctx().addColumn('automations', 'issues_config', 'TEXT');
+      await ctx().addColumn('automations', 'permanent_issue', 'INTEGER');
+      await ctx().addColumn('automations', 'permanent_issue_asked_at', 'TEXT');
+      await ctx().addColumn('automation_findings', 'issue_number', 'INTEGER');
+      await ctx().addColumn('automation_findings', 'issue_url', 'TEXT');
+      await ctx().addColumn('automation_findings', 'issue_asked_at', 'TEXT');
+      await ctx().addColumn('automation_findings', 'dismissed_reason', 'TEXT');
+    },
+  },
 ];
 
 /** The columns that held a token in clear, and the ones of its encrypted copy. */

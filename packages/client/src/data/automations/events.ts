@@ -3,7 +3,7 @@ import type { AutomationRun, RunTriageStatus, WSAutomationRunCompletedData } fro
 import type { DataLayer } from '../data-layer';
 import { getDataLayer } from '../runtime';
 import { readThreadRow } from '../threads/read';
-import { loadInbox } from './loaders';
+import { loadAutomationRuns, loadInbox } from './loaders';
 import { getAutomationsData, getInboxData, getRunsData } from './store';
 
 /**
@@ -71,6 +71,11 @@ export function handleRunCompleted(
     ...done,
   };
   if (known || runs.loadedFor.has(data.automationId)) runs.upsert([run]);
+  // The event says how it ended, not which issues it opened.
+  const opensIssues = getAutomationsData(layer).getSynced(data.automationId)?.issues !== undefined;
+  if (opensIssues && runs.loadedFor.has(data.automationId)) {
+    void loadAutomationRuns(data.automationId, layer);
+  }
 
   const inbox = getInboxData(layer);
   if (inbox.patch(data.runId, (row) => ({ ...row, run: { ...row.run, ...done } }))) return;

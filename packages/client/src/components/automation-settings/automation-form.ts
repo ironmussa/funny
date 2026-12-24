@@ -4,6 +4,7 @@ import { AUTOMATION_PROVIDERS, DEFAULT_PROVIDER, getDefaultModel } from '@funny/
 import { PROVIDERS } from '@/lib/providers';
 
 import type { CheckForm } from './automation-check-form';
+import type { IssuesForm } from './automation-issues-form';
 
 export const SCHEDULE_PRESETS: { value: string; label: string }[] = [
   { value: '*/15 * * * *', label: 'Every 15 min' },
@@ -45,6 +46,8 @@ export interface FormState {
   permissionMode: PermissionMode;
   /** null: runs start their agent directly. */
   check: CheckForm | null;
+  /** null: the findings open no issue. Only sent with a check. */
+  issues: IssuesForm | null;
 }
 
 export const defaultForm: FormState = {
@@ -56,4 +59,5 @@ export const defaultForm: FormState = {
   effort: 'high',
   permissionMode: 'autoEdit',
   check: null,
+  issues: null,
 };

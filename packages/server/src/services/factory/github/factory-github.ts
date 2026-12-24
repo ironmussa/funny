@@ -204,6 +204,10 @@ export function createFactoryGithub(
       removeBlocker: (reader, issueNumber, blocker) =>
         hostResult(reads(reader).removeBlocker(issueNumber, blocker)),
     },
+    subIssues: {
+      add: (reader, parent, child) => hostResult(reads(reader).addSubIssue(parent, child)),
+    },
+    markedIssues: (reader, marker, since) => hostResult(reads(reader).markedIssues(marker, since)),
     listIssues: (reader, query) => hostResult(reads(reader).listIssues(query)),
     editLabels: (reader, issueNumber, labels) =>
       hostResult(reads(reader).editLabels(issueNumber, labels)),

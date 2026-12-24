@@ -5,6 +5,7 @@ import { normalizeEffort } from '@/lib/providers';
 
 import { checkFormOf, checkOf } from './automation-check-form';
 import type { FormState } from './automation-form';
+import { issuesFormOf, issuesOf } from './automation-issues-form';
 
 /** The dialog's form for an automation being edited. */
 export function formFromAutomation(a: Automation): FormState {
@@ -17,13 +18,18 @@ export function formFromAutomation(a: Automation): FormState {
     effort: normalizeEffort(a.model, a.provider, a.effort),
     permissionMode: a.permissionMode,
     check: a.check ? checkFormOf(a.check) : null,
+    issues: a.issues ? issuesFormOf(a.issues) : null,
   };
 }
+
+/** The issue settings to save: none without a check. */
+const savedIssues = ({ check, issues }: FormState) => (check && issues ? issuesOf(issues) : null);
 
 /** A form can be saved once it has a name, a prompt and, with a check, a valid one. */
 export function isFormComplete(form: FormState): boolean {
   if (!form.name.trim() || !form.prompt.trim()) return false;
-  return !form.check || checkOf(form.check) !== null;
+  if (!form.check) return true;
+  return checkOf(form.check) !== null && (!form.issues || issuesOf(form.issues) !== null);
 }
 
 function fieldsOf(form: FormState) {
@@ -54,6 +60,7 @@ async function saveEdited(input: SaveAutomationInput, editingId: string) {
     projectId: input.targetProjectId !== input.editingProjectId ? input.targetProjectId : undefined,
     ...fieldsOf(input.form),
     check: input.form.check && checkOf(input.form.check),
+    issues: savedIssues(input.form),
   });
   return updated.isErr() ? null : editingId;
 }
@@ -63,6 +70,7 @@ async function saveCreated(input: SaveAutomationInput) {
     projectId: input.targetProjectId,
     ...fieldsOf(input.form),
     check: (input.form.check && checkOf(input.form.check)) ?? undefined,
+    issues: savedIssues(input.form) ?? undefined,
   });
   return created.isErr() ? null : created.value.id;
 }

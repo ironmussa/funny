@@ -1,4 +1,4 @@
-import type { AutomationCheck } from '../contracts/automations.js';
+import type { AutomationCheck, AutomationIssues } from '../contracts/automations.js';
 import type { AgentModel } from '../models.js';
 import type { AgentProvider, EffortLevel, PermissionMode, ThreadMode } from '../primitives.js';
 import type { AutomationSource } from './funny-config.js';
@@ -26,6 +26,8 @@ export interface Automation {
   baseBranch?: string;
   /** The command that looks for findings before the agent starts; absent: none. */
   check?: AutomationCheck;
+  /** The issues its findings open; absent: none. */
+  issues?: AutomationIssues;
   enabled: boolean;
   maxRunHistory: number;
   lastRunAt?: string;
@@ -34,6 +36,12 @@ export interface Automation {
   source?: AutomationSource;
   createdAt: string;
   updatedAt: string;
+}
+
+export interface AutomationRunIssue {
+  number: number;
+  url: string;
+  findings: number;
 }
 
 export interface AutomationRun {
@@ -46,6 +54,10 @@ export interface AutomationRun {
   triageStatus: RunTriageStatus;
   hasFindings?: boolean;
   summary?: string;
+  /** The issues opened for its findings, with how many each one covers. */
+  issues?: AutomationRunIssue[];
+  /** The findings its agent said need nothing, and why. */
+  dismissed?: { finding: string; reason: string }[];
   startedAt: string;
   completedAt?: string;
 }

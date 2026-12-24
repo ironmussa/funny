@@ -268,6 +268,12 @@ export const automations = sqliteTable('automations', {
   baseBranch: text('base_branch'),
   // JSON of an `AutomationCheck`; null: the automation has no check.
   checkConfig: text('check_config'),
+  // JSON of an `AutomationIssues`; null: its findings open no issue.
+  issuesConfig: text('issues_config'),
+  // The issue every grouped one hangs from, and when it was last asked for: a
+  // server that stopped before storing its number looks for it from then on.
+  permanentIssue: integer('permanent_issue'),
+  permanentIssueAskedAt: text('permanent_issue_asked_at'),
   enabled: integer('enabled').notNull().default(1),
   maxRunHistory: integer('max_run_history').notNull().default(20),
   lastRunAt: text('last_run_at'),
@@ -290,7 +296,7 @@ export const automationRuns = sqliteTable('automation_runs', {
   summary: text('summary'),
   startedAt: text('started_at').notNull(),
   completedAt: text('completed_at'),
-  // A run still `checking` past this has lost the server that watched it.
+  // A run still `checking` or `opening` past this has lost its server.
   checkDeadlineAt: text('check_deadline_at'),
 });
 
@@ -313,6 +319,13 @@ export const automationFindings = sqliteTable(
     runId: text('run_id'),
     handledAt: text('handled_at'),
     goneAt: text('gone_at'),
+    /** The issue opened for it. */
+    issueNumber: integer('issue_number'),
+    issueUrl: text('issue_url'),
+    /** When its issue was asked for: set with no number, the answer was lost. */
+    issueAskedAt: text('issue_asked_at'),
+    /** Why the agent said it needs nothing. */
+    dismissedReason: text('dismissed_reason'),
   },
   (t) => [primaryKey({ columns: [t.automationId, t.key] })],
 );

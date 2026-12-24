@@ -10,8 +10,9 @@ describe('automation run machine', () => {
   const table: [to: AutomationRunState, from: AutomationRunState[]][] = [
     ['checking', []],
     ['running', ['checking']],
-    ['completed', ['checking', 'running']],
-    ['failed', ['checking', 'running']],
+    ['opening', ['running']],
+    ['completed', ['checking', 'opening', 'running']],
+    ['failed', ['checking', 'opening', 'running']],
   ];
   for (const [to, from] of table) {
     test(`${to} is written only from: ${from.join(', ') || 'nothing'}`, () => {
@@ -20,6 +21,6 @@ describe('automation run machine', () => {
   }
 
   test('an ended run is not open', () => {
-    expect(OPEN_AUTOMATION_RUN_STATES).toEqual(['checking', 'running']);
+    expect(OPEN_AUTOMATION_RUN_STATES).toEqual(['checking', 'running', 'opening']);
   });
 });

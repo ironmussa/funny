@@ -82,7 +82,7 @@ This replaces the separate weekly sweep considered earlier: the backlog moves on
 
 Its findings reach the agent as `roleInputs`, never in the prompt: they contain text from the repository or from production. `roleInputs` needs a read-only thread, which also means no MCP server, no network and no secrets. So an automation with a check runs only on `claude` or `codex`, and saving it on another provider is refused.
 
-With issues on, the prompt tells the agent to end with a JSON block: `issues: [{ title, body, findings }]` and `dismissed: [{ finding, reason }]`. The server validates it; each finding given may appear once. An invalid answer fails the run. With issues off there is no block: the last reply is the run's summary, as today.
+With issues on, the prompt tells the agent to end with a JSON block: `issues: [{ title, body, findings }]` and `dismissed: [{ finding, reason }]`. The server validates it; each finding given may appear once, and one left out is given again in a later run. An invalid answer fails the run. With issues off there is no block: the last reply is the run's summary, as today.
 
 ### D7. The server opens the issues
 
@@ -92,7 +92,7 @@ Rejected: giving the agent `funny_issue_create` with a parent. The limit, the pa
 - `grouped`: the permanent parent is created with the first issue and stored on the automation. If it was closed, it is reopened. A deleted one is replaced.
 - Sub-issues are a new optional member of `IssueTracker` (`subIssues`, `null` on a host without them; then the parent gets a comment with the link).
 - `max_open` (default 5 for `grouped`, none for `separate`) counts the automation's open issues. With no room, the run ends after the check, without an agent. At most 10 issues per run in any mode.
-- The issue number is written to the findings before the next issue is opened. A crash in between leaves one issue without its row; the marker line carries the run and the position, and the retry looks for it first.
+- The issue number is written to the findings before the next issue is opened. A crash in between leaves one issue without its row; the row says the issue was asked for, and the marker line carries the findings, so the retry (of the same run or a later one) looks for it first.
 - The parent is refused by `funny_factory_send_issues`, the Issues tab's send and the watcher's admission: its work is in its sub-issues.
 
 ### D8. The server reads the files, from GitHub

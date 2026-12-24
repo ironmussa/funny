@@ -14,6 +14,7 @@ import type {
   AgentProvider,
   Automation,
   AutomationRun,
+  AutomationRunIssue,
   AutomationSource,
   EffortLevel,
   InboxThread,
@@ -37,7 +38,13 @@ import { db } from '../../db/index.js';
 import { automations, automationRuns, threads } from '../../db/schema.js';
 import { readCheck, startCheck } from '../../services/automation-check-client.js';
 import { storedCheck } from '../../services/automation-check-run.js';
+import {
+  type DecidedFinding,
+  decidedFindings,
+  forgetFindings,
+} from '../../services/automation-findings-store.js';
 import { findingsOf } from '../../services/automation-findings.js';
+import { storedIssues } from '../../services/automation-issue-answer.js';
 import type { AutomationRowUpdate } from '../../services/automation-repository.js';
 import {
   automationRunnerPorts,
@@ -78,6 +85,7 @@ function toAutomation(row: AutomationRow): Automation {
     permissionMode: row.permissionMode as PermissionMode,
     baseBranch: row.baseBranch ?? undefined,
     check: storedCheck(row.checkConfig).unwrapOr(null) ?? undefined,
+    issues: storedIssues(row.issuesConfig).unwrapOr(null) ?? undefined,
     enabled: row.enabled === 1,
     maxRunHistory: row.maxRunHistory,
     lastRunAt: row.lastRunAt ?? undefined,
@@ -89,14 +97,41 @@ function toAutomation(row: AutomationRow): Automation {
   };
 }
 
+/** The issues of a run's findings, each once, and the ones its agent dismissed. */
+function decisionsOf(
+  findings: readonly DecidedFinding[],
+): Pick<AutomationRun, 'issues' | 'dismissed'> {
+  const issues = new Map<number, AutomationRunIssue>();
+  const dismissed: NonNullable<AutomationRun['dismissed']> = [];
+  for (const { content, issueNumber, issueUrl, dismissedReason } of findings) {
+    if (dismissedReason !== null) dismissed.push({ finding: content, reason: dismissedReason });
+    if (issueNumber === null || issueUrl === null) continue;
+    const issue = issues.get(issueNumber) ?? { number: issueNumber, url: issueUrl, findings: 0 };
+    issues.set(issueNumber, { ...issue, findings: issue.findings + 1 });
+  }
+  return {
+    ...(issues.size > 0 && { issues: [...issues.values()] }),
+    ...(dismissed.length > 0 && { dismissed }),
+  };
+}
+
+/** Runs with what was decided about their findings. */
+async function toAutomationRuns(rows: readonly AutomationRunRow[]): Promise<AutomationRun[]> {
+  const byRun = new Map<string | null, DecidedFinding[]>();
+  for (const finding of await decidedFindings(rows.map(({ id }) => id))) {
+    byRun.set(finding.runId, [...(byRun.get(finding.runId) ?? []), finding]);
+  }
+  return rows.map((row) => ({ ...toAutomationRun(row), ...decisionsOf(byRun.get(row.id) ?? []) }));
+}
+
 function toAutomationRun(row: AutomationRunRow): AutomationRun {
   return {
     id: row.id,
     automationId: row.automationId,
     threadId: row.threadId ?? undefined,
     // SAFETY: automation_runs.status is written only by automation-repository.ts,
-    // with a state of automation-run-machine.
-    status: row.status as AutomationRun['status'],
+    // with a state of automation-run-machine. Opening its issues is part of running.
+    status: row.status === 'opening' ? 'running' : (row.status as AutomationRun['status']),
     // SAFETY: triage_status is 'pending' on insert, then only a runTriageStatus value.
     triageStatus: row.triageStatus as AutomationRun['triageStatus'],
     hasFindings: row.hasFindings === null ? undefined : row.hasFindings === 1,
@@ -144,10 +179,12 @@ async function requireMoveToProject(
 function buildAutomationUpdates({
   enabled,
   check,
+  issues,
   ...fields
 }: UpdateAutomationRequest): AutomationRowUpdate {
   const updates: AutomationRowUpdate = definedFields(fields);
   if (check !== undefined) updates.checkConfig = check && JSON.stringify(check);
+  if (issues !== undefined) updates.issuesConfig = issues && JSON.stringify(issues);
   if (enabled !== undefined) updates.enabled = enabled ? 1 : 0;
   return updates;
 }
@@ -190,6 +227,14 @@ function uncheckableProvider(provider: string, hasCheck: boolean) {
   return failure(400, message, message);
 }
 
+/** Issues are opened for the findings of a check. */
+function issuesWithoutCheck(hasIssues: boolean, hasCheck: boolean) {
+  if (!hasIssues || hasCheck) return null;
+  const message =
+    'Only an automation with a check opens issues: add a check, or turn the issues off.';
+  return failure(400, message, message);
+}
+
 const noScheduler = () => err(failure(502, 'Scheduler not started'));
 
 /** How many findings a tried check shows. */
@@ -200,7 +245,7 @@ export const automationsPort: AutomationsPort = {
     const conditions: (SQL | undefined)[] = [
       // Running runs show too, with their state, until they finish.
       // One whose check runs, or found nothing new, has nothing to review.
-      inArray(automationRuns.status, ['running', 'completed', 'failed']),
+      inArray(automationRuns.status, ['running', 'opening', 'completed', 'failed']),
       or(ne(automationRuns.status, 'completed'), isNotNull(automationRuns.threadId)),
       eq(automations.userId, userId),
     ];
@@ -219,9 +264,10 @@ export const automationsPort: AutomationsPort = {
       .where(and(...conditions))
       .orderBy(desc(sql`coalesce(${automationRuns.completedAt}, ${automationRuns.startedAt})`));
 
+    const runs = await toAutomationRuns(items.map((item) => item.run));
     return ok(
-      items.map((item) => ({
-        run: toAutomationRun(item.run),
+      items.map((item, index) => ({
+        run: runs[index]!,
         automation: toAutomation(item.automation),
         thread: item.thread ? toInboxThread(item.thread) : undefined,
       })),
@@ -253,7 +299,8 @@ export const automationsPort: AutomationsPort = {
     const invalid =
       invalidSchedule(data.schedule) ??
       unheldProvider(provider) ??
-      uncheckableProvider(provider, !!data.check);
+      uncheckableProvider(provider, !!data.check) ??
+      issuesWithoutCheck(!!data.issues, !!data.check);
     if (invalid) return err(invalid);
 
     const id = nanoid();
@@ -272,6 +319,7 @@ export const automationsPort: AutomationsPort = {
       permissionMode: data.permissionMode || DEFAULT_PERMISSION_MODE,
       baseBranch: null,
       checkConfig: data.check ? JSON.stringify(data.check) : null,
+      issuesConfig: data.issues ? JSON.stringify(data.issues) : null,
       enabled: 1,
       maxRunHistory: 20,
       createdAt: now,
@@ -288,16 +336,22 @@ export const automationsPort: AutomationsPort = {
 
     const movable = await requireMoveToProject(userId, existing.projectId, data.projectId);
     if (movable.isErr()) return err(movable.error);
+    const hasCheck = (data.check === undefined ? existing.checkConfig : data.check) !== null;
+    const hasIssues = (data.issues === undefined ? existing.issuesConfig : data.issues) !== null;
     const invalid =
       (data.schedule === undefined ? null : invalidSchedule(data.schedule)) ??
       unheldProvider(data.provider) ??
-      uncheckableProvider(
-        data.provider ?? existing.provider,
-        data.check === undefined ? existing.checkConfig !== null : data.check !== null,
-      );
+      uncheckableProvider(data.provider ?? existing.provider, hasCheck) ??
+      issuesWithoutCheck(hasIssues, hasCheck);
     if (invalid) return err(invalid);
 
     const updates = buildAutomationUpdates(data);
+    if (data.projectId !== undefined && data.projectId !== existing.projectId) {
+      // Another repository: nothing it found or opened in the old one applies.
+      updates.permanentIssue = null;
+      updates.permanentIssueAskedAt = null;
+      await forgetFindings(id);
+    }
     if (Object.keys(updates).length > 0) {
       updates.updatedAt = new Date().toISOString();
       await db.update(automations).set(updates).where(eq(automations.id, id));
@@ -355,7 +409,7 @@ export const automationsPort: AutomationsPort = {
       .from(automationRuns)
       .where(eq(automationRuns.automationId, id))
       .orderBy(desc(automationRuns.startedAt));
-    return ok(runs.map(toAutomationRun));
+    return ok(await toAutomationRuns(runs));
   },
 
   async triageRun(userId, runId, triageStatus) {

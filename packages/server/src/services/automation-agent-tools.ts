@@ -103,14 +103,14 @@ export function automationToolAccess(
  * `updateAutomationBody`, minus `projectId` so an agent can never move an
  * automation into another project, and minus `check`: a check is a command on
  * the owner's machine, which only a member sets in their own session (openspec
- * repo-automations, D11). An unknown field is refused, not dropped.
+ * repo-automations, D11). `issues` only works with a check. An unknown field is refused, not dropped.
  */
 export const agentUpdateAutomationPatch = updateAutomationBody
-  .omit({ projectId: true, check: true })
+  .omit({ projectId: true, check: true, issues: true })
   .strict();
 
 export const agentCreateAutomationInput = createAutomationBody
-  .omit({ projectId: true, check: true })
+  .omit({ projectId: true, check: true, issues: true })
   .strict();
 
 type AgentCreateAutomationInput = z.output<typeof agentCreateAutomationInput>;

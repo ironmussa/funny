@@ -1,5 +1,5 @@
 /**
- * An issue's blockers: GitHub's native "blocked by" relation
+ * How one issue relates to another: its sub-issues, and its blockers, GitHub's native "blocked by" relation
  * (`GET /repos/{repo}/issues/{n}/dependencies/blocked_by`), read with the
  * caller's repository client and therefore its token.
  */
@@ -94,6 +94,20 @@ export function removeIssueBlocker(
   return issueId(github, repo, blocker).andThen((id) =>
     github
       .json(repo, 'DELETE', `/repos/${repo}/issues/${number}/dependencies/blocked_by/${id}`)
+      .map(() => undefined),
+  );
+}
+
+/** Make issue `child` of `repo` a sub-issue of issue `parent`. */
+export function addSubIssue(
+  github: RepoGithub,
+  repo: string,
+  parent: number,
+  child: number,
+): ResultAsync<void, GithubCallError> {
+  return issueId(github, repo, child).andThen((id) =>
+    github
+      .json(repo, 'POST', `/repos/${repo}/issues/${parent}/sub_issues`, { sub_issue_id: id })
       .map(() => undefined),
   );
 }

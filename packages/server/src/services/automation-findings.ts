@@ -28,6 +28,9 @@ export interface StoredFinding {
   firstSeenAt: string;
   handledAt: string | null;
   goneAt: string | null;
+  /** The issue opened for it, or null. */
+  issueNumber: number | null;
+  dismissedReason: string | null;
 }
 
 /** What one good check changes, and what its agent gets. */
@@ -36,6 +39,8 @@ export interface FindingsPlan {
   added: SeenFinding[];
   /** Were gone and are here again: new once more. */
   returned: SeenFinding[];
+  /** Were gone and are here again, but were decided before: dismissed, or their issue is open. */
+  settled: string[];
   /** Were here and no longer are. */
   gone: string[];
   /** What the agent gets: pending ones, the oldest first. */
@@ -65,15 +70,23 @@ export function findingsOf(lines: readonly string[]): SeenFinding[] {
   return [...found.values()];
 }
 
-/** Compare what is stored with what a good check saw. */
+/** Compare what is stored with what a good check saw. `openIssues`: the automation's, now. */
 export function planFindings(
   stored: readonly StoredFinding[],
   seen: readonly SeenFinding[],
+  openIssues: ReadonlySet<number> = new Set(),
 ): FindingsPlan {
   const known = new Map(stored.map((finding) => [finding.key, finding]));
   const present = new Set(seen.map((finding) => finding.key));
   const added = seen.filter((finding) => !known.has(finding.key));
-  const returned = seen.filter((finding) => known.get(finding.key)?.goneAt);
+  const isDecided = ({ dismissedReason, issueNumber }: StoredFinding) =>
+    dismissedReason !== null || (issueNumber !== null && openIssues.has(issueNumber));
+  const cameBack = (key: string, decided: boolean) => {
+    const before = known.get(key);
+    return !!before?.goneAt && isDecided(before) === decided;
+  };
+  const returned = seen.filter(({ key }) => cameBack(key, false));
+  const settled = seen.flatMap(({ key }) => (cameBack(key, true) ? [key] : []));
   const gone = stored.flatMap(({ key, goneAt }) => (goneAt || present.has(key) ? [] : [key]));
 
   // One that stayed and was not handled is older than the ones of this check.
@@ -89,5 +102,5 @@ export function planFindings(
   const isNew = new Set([...added, ...returned]);
   const pending = [...stayed, ...seen.filter((finding) => isNew.has(finding))];
   const batch = pending.slice(0, FINDINGS_PER_RUN);
-  return { added, returned, gone, batch, waiting: pending.length - batch.length };
+  return { added, returned, settled, gone, batch, waiting: pending.length - batch.length };
 }

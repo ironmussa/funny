@@ -995,6 +995,8 @@ export type FactorySubmitRefusal =
   | 'closed'
   | 'pull-request'
   | 'already-in-factory'
+  /** The permanent issue of an automation: its work is in its sub-issues. */
+  | 'automation-parent'
   | 'unreadable';
 
 export interface FactorySubmitResult {

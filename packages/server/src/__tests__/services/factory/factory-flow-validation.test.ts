@@ -93,7 +93,8 @@ nodes:
     expect(invalid(flow._unsafeUnwrapErr()).problems).toContainEqual({
       step: 'defaults',
       field: 'permission_mode',
-      message: expect.stringContaining('auto'),
+      // Auto does not approve every tool: its blocks end up waiting for a person.
+      message: expect.stringContaining("Claude's safety check blocked several calls"),
     });
   });
 

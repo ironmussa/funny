@@ -8,11 +8,17 @@ function setup(ranks: Record<string, number> = {}) {
   const waits: number[] = [];
   let clock = 0;
   let onPaint: (() => void) | null = null;
+  let onStill: (() => void) | null = null;
+  let gliding = false;
   const queue = createLandingQueue({
     rank: (threadId) => ranks[threadId] ?? 1,
     afterPaint: (fn) => {
       expect(onPaint).toBeNull();
       onPaint = fn;
+    },
+    whenStill: (fn) => {
+      if (gliding) onStill = fn;
+      else fn();
     },
     now: () => clock,
     waited: (ms) => waits.push(ms),
@@ -27,6 +33,15 @@ function setup(ranks: Record<string, number> = {}) {
         if (wanted) landed.push(id);
         return wanted;
       }),
+    glide: () => {
+      gliding = true;
+    },
+    arrive: () => {
+      gliding = false;
+      const fn = onStill;
+      onStill = null;
+      fn?.();
+    },
     paint: (after = 16) => {
       clock += after;
       const fn = onPaint;
@@ -97,6 +112,19 @@ describe('live landing queue', () => {
     t.paint();
     expect(t.landed).toEqual(['a', 'b']);
     await expect(failed).rejects.toThrow('boom');
+  });
+
+  test('no thread lands while the grid glides', () => {
+    void t.land('a');
+    void t.land('b');
+    t.glide();
+    t.paint();
+    expect(t.landed).toEqual([]);
+    expect(t.queue.isWaiting('a')).toBe(true);
+    t.arrive();
+    expect(t.landed).toEqual(['a']);
+    t.paint();
+    expect(t.landed).toEqual(['a', 'b']);
   });
 
   test('knows which threads wait', () => {

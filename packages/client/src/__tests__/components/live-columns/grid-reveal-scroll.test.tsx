@@ -3,6 +3,7 @@ import { afterEach, beforeEach, describe, expect, mock, test } from 'bun:test';
 import { act, render } from '@testing-library/react';
 import { useRef } from 'react';
 
+import { GRID_GLIDE_MS } from '@/components/live-columns/grid-glide';
 import { useGridColumnFocus } from '@/components/live-columns/grid-thread-opener';
 import { useColumnFocusRequest } from '@/components/live-columns/use-column-focus-request';
 import { useGridRevealColumn } from '@/components/live-columns/use-grid-reveal-column';
@@ -49,26 +50,27 @@ describe('useGridRevealColumn', () => {
   async function selectOffscreenThread() {
     const view = render(<Grid selected="t-a" />);
     const grid = view.getByTestId('grid');
-    const scrollTo = mock((..._args: unknown[]) => {});
-    grid.scrollTo = scrollTo;
     Object.defineProperty(grid, 'clientWidth', { value: 600 });
     grid.getBoundingClientRect = () => new DOMRect(0, 0, 600, 400);
     view.getByTestId('grid-col-1').getBoundingClientRect = () => new DOMRect(600, 0, 600, 400);
     view.rerender(<Grid selected="t-b" />);
-    await frames(2);
-    return scrollTo;
+    await frames(3);
+    return grid;
   }
 
-  test('scrolls to the selected thread with an animation', async () => {
+  test('glides to the selected thread', async () => {
     setReducedMotion(false);
-    const scrollTo = await selectOffscreenThread();
-    expect(scrollTo.mock.calls).toEqual([[{ left: 600, behavior: 'smooth' }]]);
+    const grid = await selectOffscreenThread();
+    expect(grid.scrollLeft).toBeGreaterThan(0);
+    expect(grid.scrollLeft).toBeLessThan(600);
+    await act(() => new Promise((resolve) => setTimeout(resolve, GRID_GLIDE_MS + 50)));
+    expect(grid.scrollLeft).toBe(600);
   });
 
   test('scrolls in one step for a user who asked for less motion', async () => {
     setReducedMotion(true);
-    const scrollTo = await selectOffscreenThread();
-    expect(scrollTo.mock.calls).toEqual([[{ left: 600, behavior: 'instant' }]]);
+    const grid = await selectOffscreenThread();
+    expect(grid.scrollLeft).toBe(600);
   });
 });
 

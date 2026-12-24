@@ -2,6 +2,7 @@ import { useEffect, useRef, type RefObject } from 'react';
 
 import type { GridCellAssignments } from '@/lib/grid-storage';
 
+import { glideGridTo } from './grid-glide';
 import { useGridColumnFocus } from './grid-thread-opener';
 
 /**
@@ -73,18 +74,12 @@ export function columnToReveal(change: {
 }
 
 /**
- * Animated, so the user sees which way the grid moved and does not lose their
- * place; in one step for a user who asked the system for less motion.
- */
-function revealBehavior(): ScrollBehavior {
-  return window.matchMedia('(prefers-reduced-motion: reduce)').matches ? 'instant' : 'smooth';
-}
-
-/**
  * Scrolls the grid so the column the user is working in is visible: a column
  * just added (header "+", Alt+Shift+N, thread search, drop between columns) and
  * the column of the thread just selected (created in a cell, opened from the
- * thread list, also when it is already the selected one). Only the grid container scrolls, never the page around it.
+ * thread list, also when it is already the selected one). It glides there
+ * (`glideGridTo`), so the user sees which way the grid moved and does not lose
+ * their place. Only the grid container scrolls, never the page around it.
  * Returns the ref to put on the grid's scroll container.
  */
 export function useGridRevealColumn(
@@ -132,7 +127,7 @@ export function useGridRevealColumn(
         colWidth: columnBox.width,
         margin: parseFloat(getComputedStyle(container).paddingLeft) || 0,
       });
-      if (next !== null) container.scrollTo({ left: next, behavior: revealBehavior() });
+      if (next !== null) glideGridTo(container, next);
     });
   }, [columnIds, gridCells, selectedThreadId, focusRequest]);
 

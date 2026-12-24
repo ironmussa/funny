@@ -12,8 +12,12 @@
  * The first one waits for a frame too. The thread list prefetches a row on
  * hover, so on a click the thread is often here already: landed at once, its
  * conversation (100-400 ms) rendered before the click itself was painted.
+ *
+ * Nothing lands while the grid glides to a column: a conversation rendered in
+ * the middle of it stopped the grid, which then jumped to where it should be.
  */
 import { gridCellInView } from '@/components/live-columns/grid-cell-in-view';
+import { afterGridGlide } from '@/components/live-columns/grid-glide';
 import { afterPaint } from '@/lib/after-paint';
 import { isGridRoute } from '@/lib/grid-route';
 import { metric } from '@/lib/telemetry';
@@ -34,6 +38,8 @@ interface LandingQueueDeps {
   /** Asked when a landing's turn comes, so a column selected meanwhile goes first. */
   rank: (threadId: string) => LandingRank;
   afterPaint: (fn: () => void) => void;
+  /** Runs `fn` when nothing on screen is moving that a landing would stop. */
+  whenStill: (fn: () => void) => void;
   now: () => number;
   /** A landing waited this long for its turn. */
   waited: (ms: number) => void;
@@ -41,16 +47,18 @@ interface LandingQueueDeps {
 
 export function createLandingQueue(deps: LandingQueueDeps) {
   const waiting: Waiting[] = [];
-  /** A frame was asked for: the next landing's turn comes once it is painted. */
+  /** A frame was asked for: the next landing's turn comes once it is painted and the grid is still. */
   let awaitingPaint = false;
 
   const nextAfterPaint = (): void => {
     if (awaitingPaint) return;
     awaitingPaint = true;
-    deps.afterPaint(() => {
-      awaitingPaint = false;
-      next();
-    });
+    deps.afterPaint(() =>
+      deps.whenStill(() => {
+        awaitingPaint = false;
+        next();
+      }),
+    );
   };
 
   const takeFirst = (): Waiting | undefined => {
@@ -103,6 +111,7 @@ function landingRank(threadId: string): LandingRank {
 export const liveLandings = createLandingQueue({
   rank: landingRank,
   afterPaint,
+  whenStill: afterGridGlide,
   now: () => performance.now(),
   waited: (ms) =>
     metric('thread.load.queue_ms', Math.round(ms), {

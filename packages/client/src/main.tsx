@@ -34,6 +34,7 @@ import { LoadingState } from './components/ui/loading-state';
 import { TooltipProvider } from './components/ui/tooltip';
 import { loadProfile } from './data/profile/queries';
 import { resolveClientLogLevel } from './lib/client-logger';
+import { keepHotUpdatesLocal } from './lib/console-capture';
 import { bindDataLayerToSession } from './lib/data-layer-session';
 import { takeGithubReturn } from './lib/github-return';
 import './lib/thread-context-source';
@@ -306,6 +307,15 @@ function AuthGate() {
   );
 }
 
+/**
+ * Around `AbbacchioProvider`: a parent's effect runs after its children's, so
+ * the console is already captured when this one filters it.
+ */
+function ConsoleCaptureFilter({ children }: { children: React.ReactNode }) {
+  useEffect(() => (import.meta.env.DEV ? keepHotUpdatesLocal() : undefined), []);
+  return children;
+}
+
 // Reuse the existing root on HMR to prevent "createRoot on a container that
 // has already been passed to createRoot" errors.
 // Store the root on import.meta.hot.data so Vite HMR preserves it across module re-executions.
@@ -325,34 +335,36 @@ root.render(
       themes={[...THEMES]}
       value={THEME_CLASSES}
     >
-      <AbbacchioProvider
-        {...clientTelemetryIdentity()}
-        endpoint={otlpEndpoint ?? ''}
-        serviceName="funny-client"
-        captureConsole
-        level={resolveClientLogLevel()}
-        enabled={otlpEnabled}
-        includeUrl={true}
-        consoleOptions={{
-          captureErrors: true,
-          captureUnhandledRejections: true,
-          captureStackTrace: true,
-        }}
-      >
-        <TooltipProvider delayDuration={300} skipDelayDuration={0}>
-          <ErrorBoundary area="app">
-            <LazyMotion features={domAnimation} strict>
-              {formToken ? (
-                <Suspense fallback={null}>
-                  <PublicFormPage token={formToken} />
-                </Suspense>
-              ) : (
-                <AuthGate />
-              )}
-            </LazyMotion>
-          </ErrorBoundary>
-        </TooltipProvider>
-      </AbbacchioProvider>
+      <ConsoleCaptureFilter>
+        <AbbacchioProvider
+          {...clientTelemetryIdentity()}
+          endpoint={otlpEndpoint ?? ''}
+          serviceName="funny-client"
+          captureConsole
+          level={resolveClientLogLevel()}
+          enabled={otlpEnabled}
+          includeUrl={true}
+          consoleOptions={{
+            captureErrors: true,
+            captureUnhandledRejections: true,
+            captureStackTrace: true,
+          }}
+        >
+          <TooltipProvider delayDuration={300} skipDelayDuration={0}>
+            <ErrorBoundary area="app">
+              <LazyMotion features={domAnimation} strict>
+                {formToken ? (
+                  <Suspense fallback={null}>
+                    <PublicFormPage token={formToken} />
+                  </Suspense>
+                ) : (
+                  <AuthGate />
+                )}
+              </LazyMotion>
+            </ErrorBoundary>
+          </TooltipProvider>
+        </AbbacchioProvider>
+      </ConsoleCaptureFilter>
     </ThemeProvider>
   </React.StrictMode>,
 );

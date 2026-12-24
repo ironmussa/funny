@@ -89,7 +89,7 @@ which does the same with threads. Median ms from Bun, 4 cores; "x4" is four call
 
 A log cannot be shared out this way, since each commit names the next one. With the ids known
 beforehand, reading 500 commits goes from 5.2 to 2.9 ms on 4 workers; that needs git's
-`commit-graph`, which Blood's package does not read. Branch lists take 0.1 ms, too short to gain.
+`commit-graph`, which Blood's package does not read (patches 4 and 5 below do it). Branch lists take 0.1 ms, too short to gain.
 
 ## 0.0.22
 
@@ -99,9 +99,9 @@ noise, with and without the patches, and gives the same answers. `git.status` st
 
 ## Patches to Blood's `git` package
 
-`patches/` holds four changes to try there, made on v0.0.22 and tested on Linux x86-64 only. This
+`patches/` holds five changes to try there, made on v0.0.22 and tested on Linux x86-64 only. This
 package is built on Blood's published `git`, without them. All of `pkg/git`'s tests pass with the
-four applied.
+five applied.
 
 | Patch               | What it does                                              | Effect here                                        |
 | ------------------- | --------------------------------------------------------- | -------------------------------------------------- |
@@ -109,6 +109,7 @@ four applied.
 | `2-index-by-parts`  | reads the pack index as lookups need it                   | opening: 1.1 ms to 0.3 ms, public Blood repository |
 | `3-parallel-status` | adds `git.status.status_par`, `status` on several workers | `status`: 22 ms to 11 ms with 4 workers            |
 | `4-commit-graph`    | reads git's `commit-graph` in history walks               | see below                                          |
+| `5-parallel-log`    | adds `git.rev.Walk.walk_par`, `walk` on several workers   | see below                                          |
 
 With patch 3 (and 1 and 2) `getUncommittedStats` takes 14 ms clean and 20 ms changed, against Rust's
 15 and 21 in the same run, with the same answers as `git.status`. `status_par` needs
@@ -126,6 +127,22 @@ not. funny's 3,850 commits, in ms, all with patches 1 to 3:
 | `getLog`'s walk (500, by date)          | 4.5             | 4.4                 |
 
 `getLog` does not gain because it needs the text of every commit it returns.
+
+Patch 5 reads the commits a walk returns on several workers. It needs patches 2, 3 and 4, and a
+commit-graph: without one, the walk itself has to read every commit in turn. `getLog` from
+JavaScript, in ms, on funny's repository with a commit-graph and 4 cores:
+
+| Commits           | Rust | Blood 0.0.22 | Patches 1 to 4 | All five |
+| ----------------- | ---- | ------------ | -------------- | -------- |
+| 20                | 0.5  | 2.4          | 0.6            | 0.6      |
+| 100               | 1.5  | 4.6          | 2.2            | 2.5      |
+| 500               | 6.6  | 15.4         | 8.6            | 6.4      |
+| 3,850             | 40   | 79           | 42             | 34       |
+| 500, four at once | 11   | 25           | 13             | 13       |
+
+It starts at 128 commits. Four calls at once gain nothing, since the cores are already busy. In
+Blood alone, reading 500 commits goes from 5 to 3 ms; the rest is the JSON on both sides of the
+Node-API shim. The column "Patches 1 to 4" was built without patch 4, which does not change `getLog`.
 
 ## What stops a full migration
 

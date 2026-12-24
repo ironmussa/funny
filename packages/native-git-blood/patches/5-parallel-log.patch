@@ -1,0 +1,280 @@
+diff --git a/pkg/git/README.md b/pkg/git/README.md
+index d2e7ab5..8b28230 100644
+--- a/pkg/git/README.md
++++ b/pkg/git/README.md
+@@ -14,7 +14,7 @@ require no capabilities, and malformed or oversized inputs fail closed with type
+ | `git.object` | `object.blood` | Loose + packed `Store`, header probing, blob/tree/commit/tag parsers, abbreviated OID prefix resolution |
+ | `git.commit_graph` | `commit_graph.blood` | `objects/info/commit-graph` and split chains: parents and committer time for walks, ignored when damaged or in a shallow repository |
+ | `git.refs` | `refs.blood` | Loose refs, `packed-refs`, symbolic refs (cycle-bounded), worktree-aware per-worktree vs common refs |
+-| `git.rev` | `rev.blood` | `rev_parse` (`@`, 6-rule ref lookup, OID prefix, `~N`, `^N`, `^{type}`, `rev:path`), `Walk` (`CommitDate`, `Topo`, `--first-parent`, `A..B`, `A...B`; `walk_oids` for OIDs only), `merge_base` |
++| `git.rev` | `rev.blood` | `rev_parse` (`@`, 6-rule ref lookup, OID prefix, `~N`, `^N`, `^{type}`, `rev:path`), `Walk` (`CommitDate`, `Topo`, `--first-parent`, `A..B`, `A...B`; `walk_oids` for OIDs only, `walk_par` to read the commits on several workers), `merge_base` |
+ | `git.diff` | `diff.blood` | Tree-to-tree (skipping unchanged subtrees), tree-to-index, index-to-worktree (racy-git safe), blob diff & unified patch rendering via `pkg/diff` |
+ | `git.status` | `status.blood` | Staged, unstaged, unmerged conflicts, untracked (`-uall` / `-unormal`), and `.gitignore` / `.git/info/exclude` via `pkg/walk`'s pure `walk.Ignore` |
+ 
+diff --git a/pkg/git/object.blood b/pkg/git/object.blood
+index d6c183d..5ed063b 100644
+--- a/pkg/git/object.blood
++++ b/pkg/git/object.blood
+@@ -616,6 +616,52 @@ pub fn Store.read_commit(mut store: Store, oid: git.Oid) -> Commit needs { std.s
+     parse_commit(store.format, obj.data.view_of())?
+ }
+ 
++/// Fewer commits than this per worker are not worth handing out.
++priv const MIN_COMMITS_PER_WORKER: u64 = 64u64
++priv const SHARES_PER_WORKER: u64 = 2u64
++
++/// Reads the packed commits among `oids` on several `Tasks` workers. `.None` stands for one that
++/// was not read, for whatever reason: [[Store.read_commit]] reads it or says what is wrong.
++pub fn Store.read_commits_par(
++    mut store: Store, oids: Vec<git.Oid>,
++) -> Vec<Option<Commit>> needs { std.sys.Fs, std.tasks.Tasks } fails { git.Error, std.sys.IoError } {
++    let n: u64 = oids.len()
++    let workers: u64 = std.num.min(std.tasks.Tasks.width(), n / MIN_COMMITS_PER_WORKER)
++    if workers < 2u64 { return [] }
++    // The indexes are looked up once, here. The workers get places in the packs.
++    store.packs.expect_lookups(n)?
++    let places: Vec<Option<(u64, u64)>> = Vec.with_capacity<Option<(u64, u64)>>(n)
++    for oid in oids { places.push(store.packs.locate(oid)?) }
++    let files: git.pack.Files = store.packs.files()
++    let format: git.ObjectFormat = store.format
++    // Several shares per worker, so one with long delta chains does not hold up the rest.
++    let shares_n: u64 = workers * SHARES_PER_WORKER
++    let size: u64 = (n + shares_n - 1u64) / shares_n
++    let starts: Vec<u64> = []
++    for i in 0u64..shares_n { starts.push(i * size) }
++    let shares: Vec<Vec<Option<Commit>>> = std.tasks.par_map_dynamic(starts.view_of(), 1u64, |from: u64| -> Vec<Option<Commit>> {
++        read_places(files, format, places[std.num.min(from, n)..std.num.min(from + size, n)])
++    })
++    let out: Vec<Option<Commit>> = Vec.with_capacity<Option<Commit>>(n)
++    for sh in move shares { for c in move sh { out.push(c) } }
++    out
++}
++
++priv fn read_places(files: git.pack.Files, format: git.ObjectFormat, places: [Option<(u64, u64)>]) -> Vec<Option<Commit>> needs { std.sys.Fs } {
++    let packs: git.pack.Set = files.open()
++    let out: Vec<Option<Commit>> = Vec.with_capacity<Option<Commit>>(places.len)
++    for p in places {
++        let c: Option<Commit> = if p is .Some((pack, offset)) {
++            try {
++                let raw: git.pack.RawObject = packs.read_place(pack, offset)?
++                if raw.kind is git.ObjectKind.Commit { .Some(parse_commit(format, raw.data.view_of())?) } else { .None }
++            } catch { _ => .None }
++        } else { .None }
++        out.push(c)
++    }
++    out
++}
++
+ /// Returns `oid`'s parents and committer time from the commit-graph, when there is one that has
+ /// it. `.None` says nothing about the commit: read it with [[Store.read_commit]].
+ pub fn Store.graph_node(mut store: Store, oid: git.Oid) -> Option<git.commit_graph.Node> needs { std.sys.Fs } {
+diff --git a/pkg/git/pack.blood b/pkg/git/pack.blood
+index 25222ce..878b1a3 100644
+--- a/pkg/git/pack.blood
++++ b/pkg/git/pack.blood
+@@ -120,12 +120,16 @@ priv fn Index.read_bucket(ix: Index, b0: u64) -> Bucket needs { std.sys.Fs } fai
+     }
+ }
+ 
++priv fn Index.load_whole(mut ix: Index) needs { std.sys.Fs } fails { git.Error, std.sys.IoError } {
++    ix.raw = read_part(ix.path, 0u64, ix.total)?
++    ix.path = ""
++    ix.buckets = []
++}
++
+ priv fn Index.load_bucket(mut ix: Index, b0: u64) needs { std.sys.Fs } fails { git.Error, std.sys.IoError } {
+     if ix.path.len() == 0u64 || ix.buckets[b0].loaded { return }
+     if ix.buckets_loaded >= IDX_PARTS_LIMIT && ix.total <= IN_MEM_PACK_LIMIT {
+-        ix.raw = read_part(ix.path, 0u64, ix.total)?
+-        ix.path = ""
+-        ix.buckets = []
++        ix.load_whole()?
+         return
+     }
+     ix.buckets[b0] = ix.read_bucket(b0)?
+@@ -763,6 +767,15 @@ priv fn Set.admit_index(mut ps: Set, path: str) -> u64 needs { std.sys.Fs } fail
+ /// Number of distinct index/pack pairs.
+ pub fn Set.pack_count(ps: Set) -> u64 { ps.pairs.len() }
+ 
++/// Says that `n` OIDs are about to be looked up. An index that would end up read whole after its
++/// first parts is then read whole at once.
++pub fn Set.expect_lookups(mut ps: Set, n: u64) needs { std.sys.Fs } fails { git.Error, std.sys.IoError } {
++    if n < IDX_PARTS_LIMIT * 2u64 { return }
++    for i in 0u64..ps.indexes.len() {
++        if ps.indexes[i].path.len() > 0u64 && ps.indexes[i].total <= IN_MEM_PACK_LIMIT { ps.indexes[i].load_whole()? }
++    }
++}
++
+ /// Looks up `oid` across all loaded packs, returning `(pack_index, pack_offset)`.
+ pub fn Set.locate(mut ps: Set, oid: git.Oid) -> Option<(u64, u64)> needs { std.sys.Fs } fails { git.Error, std.sys.IoError } {
+     let b0: u64 = oid.byte(0u64).to_u64()
+@@ -1074,6 +1087,52 @@ priv fn Set.read_at(
+     base
+ }
+ 
++/// The packs of a [[Set]] without its indexes and caches, to open again in another task.
++pub struct Files {
++    priv format: git.ObjectFormat
++    priv max_object_bytes: u64
++    priv max_delta_depth: u64
++    priv packs: Vec<PackEntry>
++}
++
++pub fn Set.files(ps: Set) -> Files {
++    let packs: Vec<PackEntry> = []
++    for p in ps.packs {
++        // A pack that came from disk is read again; one from memory exists only there.
++        let in_memory: bool = p.paths.len() == 0u64
++        packs.push(PackEntry {
++            paths: p.paths.clone(),
++            current_path: p.current_path,
++            identity: p.identity.clone(),
++            pack_size: p.pack_size,
++            mem_pack: if in_memory { p.mem_pack.clone() } else { [] },
++            loaded_mem: in_memory,
++        })
++    }
++    Files { format: ps.format, max_object_bytes: ps.max_object_bytes, max_delta_depth: ps.max_delta_depth, packs: packs }
++}
++
++/// A set that reads places the original [[Set.locate]] gave. It finds nothing by OID, so an
++/// object with an `OBJ_REF_DELTA` base fails `git.Error.ObjectNotFound`.
++pub fn Files.open(f: Files) -> Set {
++    let ps: Set = Set.empty(f.format)
++    ps.max_object_bytes = f.max_object_bytes
++    ps.max_delta_depth = f.max_delta_depth
++    for p in f.packs {
++        ps.packs.push(PackEntry {
++            paths: p.paths.clone(), current_path: p.current_path, identity: p.identity.clone(), pack_size: p.pack_size,
++            mem_pack: p.mem_pack.clone(), loaded_mem: p.loaded_mem,
++        })
++    }
++    ps
++}
++
++/// Reads the object at a place that [[Set.locate]] gave.
++pub fn Set.read_place(mut ps: Set, pack: u64, offset: u64) -> RawObject needs { std.sys.Fs } fails { git.Error, std.sys.IoError } {
++    if pack >= ps.packs.len() { fail git.Error.ObjectNotFound }
++    ps.read_at(pack, offset)?
++}
++
+ /// Reads an object by `oid` from the loaded packs, or fails `git.Error.ObjectNotFound`.
+ pub fn Set.read(mut ps: Set, oid: git.Oid) -> RawObject needs { std.sys.Fs } fails { git.Error, std.sys.IoError } {
+     let .Some((pack_idx, offset)) = ps.locate(oid)? else { fail git.Error.ObjectNotFound }
+diff --git a/pkg/git/rev.blood b/pkg/git/rev.blood
+index 73c7414..46fdf7c 100644
+--- a/pkg/git/rev.blood
++++ b/pkg/git/rev.blood
+@@ -681,6 +681,13 @@ pub fn Walk.walk(w: Walk, mut store: git.object.Store) -> Vec<Entry> needs { std
+     // In date order without exclusions every commit met is also returned: read them all once.
+     let read_all: bool = w.exclude.len() == 0u64 && !(w.options.order is SortOrder.Topo)
+     let oids: Vec<git.Oid> = w.order_oids(mut store, mut commits, read_all)?
++    take_entries(mut store, oids, mut commits)?
++}
++
++/// The commits of `oids`, reading the ones the walk did not.
++priv fn take_entries(
++    mut store: git.object.Store, oids: Vec<git.Oid>, mut commits: std.Map<git.Oid, Seen>,
++) -> Vec<Entry> needs { std.sys.Fs } fails { git.Error, std.sys.IoError } {
+     let out: Vec<Entry> = Vec.with_capacity<Entry>(oids.len())
+     for oid in oids {
+         let known: Option<git.object.Commit> = if commits.remove(oid) is .Some(s) { s.commit } else { .None }
+@@ -690,6 +697,27 @@ pub fn Walk.walk(w: Walk, mut store: git.object.Store) -> Vec<Entry> needs { std
+     out
+ }
+ 
++/// [[Walk.walk]] with the returned commits read by several `Tasks` workers. Same answer in the
++/// same order. It gains only when the commit-graph spares the walk from reading them itself.
++pub fn Walk.walk_par(
++    w: Walk, mut store: git.object.Store,
++) -> Vec<Entry> needs { std.sys.Fs, std.tasks.Tasks } fails { git.Error, std.sys.IoError } {
++    let commits: std.Map<git.Oid, Seen> = std.Map.new()
++    let oids: Vec<git.Oid> = w.order_oids(mut store, mut commits, false)?
++    let missing: Vec<git.Oid> = []
++    for oid in oids {
++        let known: bool = if commits.get_view(oid) is .Some(s) { s.commit.is_some() } else { false }
++        if !known { missing.push(oid) }
++    }
++    let at: u64 = 0u64
++    let read: Vec<Option<git.object.Commit>> = store.read_commits_par(missing)?
++    for found in move read {
++        if found is .Some(c) { commits.insert(missing[at], Seen.of(c)) }
++        at += 1u64
++    }
++    take_entries(mut store, oids, mut commits)?
++}
++
+ /// [[Walk.walk]] for a caller that needs only the OIDs (`git rev-list`). With a commit-graph it
+ /// reads few commits or none.
+ pub fn Walk.walk_oids(w: Walk, mut store: git.object.Store) -> Vec<git.Oid> needs { std.sys.Fs } fails { git.Error, std.sys.IoError } {
+diff --git a/pkg/git/rev_tests.blood b/pkg/git/rev_tests.blood
+index 4b6410f..f30d43e 100644
+--- a/pkg/git/rev_tests.blood
++++ b/pkg/git/rev_tests.blood
+@@ -849,3 +849,66 @@ test "commit-graph that is damaged or cut by a shallow boundary is not used" {
+         assert w.walk_oids(mut cut)?.len() == 25u64
+     }
+ }
++
++test "walk_par reads every packed commit on workers and answers what walk does" {
++    provide { std.sys.SystemEnv, std.sys.SystemFs, std.sys.SystemProcess, std.sys.SystemStdio, std.tasks.PoolTasks } {
++        let tmp: std.r#test.TempDir = std.r#test.TempDir.with_prefix("blood-git-walk-par")?
++        defer std.r#test.TempDir.close_quiet(move tmp)
++        let dir: str = std.path.join(tmp.path(), "r")
++        let tree: str = rt_init_dir(dir)?
++        // Long messages that repeat, so that the pack holds commits as deltas.
++        let text: str = ""
++        for i in 0u64..40u64 { text = "${text}line ${i} of a message that every commit shares\n" }
++        let ids: Vec<str> = []
++        for i in 0u64..300u64 {
++            let parents: Vec<str> = if i > 0u64 { [ids[i - 1u64].clone()] } else { [] }
++            ids.push(rt_commit(dir, tree, "c${i}\n\n${text}", i / 2u64, parents)?)
++        }
++        let _ = git_ok(dir, ["update-ref", "refs/heads/main", ids[299u64].clone()])?
++        let _ = git_ok(dir, ["commit-graph", "write", "--reachable"])?
++        let oids: Vec<Oid> = []
++        for id in ids { oids.push(Oid.parse(id)?) }
++        let w: git.rev.Walk = git.rev.Walk.new(git.rev.WalkOptions.default())
++        w.push(oids[299u64])
++
++        // Loose, in a pack with bases by offset, and in one with bases by OID.
++        for round in 0u64..3u64 {
++            if round > 0u64 {
++                let _ = git_ok(dir, ["config", "repack.useDeltaBaseOffset", if round == 1u64 { "true" } else { "false" }])?
++                let _ = git_ok(dir, ["repack", "-adfq"])?
++            }
++            let store: git.object.Store = git.object.Store.open(open(dir)?)?
++            let read: u64 = 0u64
++            for c in store.read_commits_par(oids)? { if c is .Some(_) { read += 1u64 } }
++            if round == 0u64 { assert read == 0u64 }
++            if round == 1u64 && std.tasks.Tasks.width() > 1u64 { assert read == 300u64 }
++            if round == 2u64 { assert read < 300u64 }
++            let one: Vec<git.rev.Entry> = w.walk(mut store)?
++            let many: Vec<git.rev.Entry> = w.walk_par(mut store)?
++            assert one.len() == 300u64
++            assert many.len() == 300u64
++            for i in 0u64..300u64 {
++                assert many[i].oid == one[i].oid
++                assert many[i].commit.message == one[i].commit.message
++                assert many[i].commit.parents == one[i].commit.parents
++            }
++        }
++
++        // A commit that is nowhere fails, though the graph has it.
++        let bare: str = std.path.join(tmp.path(), "lost")
++        let gone: str = rt_init_dir(bare)?
++        let more: Vec<str> = []
++        for i in 0u64..160u64 {
++            let parents: Vec<str> = if i > 0u64 { [more[i - 1u64].clone()] } else { [] }
++            more.push(rt_commit(bare, gone, "d${i}", i, parents)?)
++        }
++        let _ = git_ok(bare, ["update-ref", "refs/heads/main", more[159u64].clone()])?
++        let _ = git_ok(bare, ["commit-graph", "write", "--reachable"])?
++        rt_drop_object(bare, more[9u64])?
++        let lost: git.object.Store = git.object.Store.open(open(bare)?)?
++        let l: git.rev.Walk = git.rev.Walk.new(git.rev.WalkOptions.default())
++        l.push(Oid.parse(more[159u64])?)
++        let failed: bool = try { l.walk_par(mut lost)?.len() == 0u64 } catch { git.Error.ObjectNotFound => true, _ => false }
++        assert failed
++    }
++}

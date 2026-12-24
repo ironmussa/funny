@@ -28,6 +28,7 @@ import { ThreadProvider } from '@/stores/thread-context';
 import { useThreadStore } from '@/stores/thread-store';
 import { useUIStore } from '@/stores/ui-store';
 
+import { useColumnArrival } from './column-arrival';
 import { useColumnFocusRequest } from './use-column-focus-request';
 
 const log = createClientLogger('ThreadColumn');
@@ -265,7 +266,7 @@ export const ThreadColumn = memo(function ThreadColumn({
   const { isSelected, selectThisColumn } = useColumnSelection(threadId);
 
   const thread = useLiveThread(threadId);
-  const loading = thread === null;
+  const loading = !useColumnArrival(thread !== null);
 
   const isDragging = useColumnDrag(columnRef, dragHandleRef, threadId, loading);
 

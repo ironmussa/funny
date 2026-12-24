@@ -15,7 +15,10 @@
  *
  * Nothing lands while the grid glides to a column: a conversation rendered in
  * the middle of it stopped the grid, which then jumped to where it should be.
+ * Nor while a column mounts its conversation (`column-arrival.ts`): both would
+ * be mounted in one block.
  */
+import { afterColumnArrivals } from '@/components/live-columns/column-arrival';
 import { gridCellInView } from '@/components/live-columns/grid-cell-in-view';
 import { afterGridGlide } from '@/components/live-columns/grid-glide';
 import { afterPaint } from '@/lib/after-paint';
@@ -38,7 +41,7 @@ interface LandingQueueDeps {
   /** Asked when a landing's turn comes, so a column selected meanwhile goes first. */
   rank: (threadId: string) => LandingRank;
   afterPaint: (fn: () => void) => void;
-  /** Runs `fn` when nothing on screen is moving that a landing would stop. */
+  /** Runs `fn` when no landing would stop what is moving, nor join a mount under way. */
   whenStill: (fn: () => void) => void;
   now: () => number;
   /** A landing waited this long for its turn. */
@@ -111,7 +114,7 @@ function landingRank(threadId: string): LandingRank {
 export const liveLandings = createLandingQueue({
   rank: landingRank,
   afterPaint,
-  whenStill: afterGridGlide,
+  whenStill: (fn) => afterGridGlide(() => afterColumnArrivals(fn)),
   now: () => performance.now(),
   waited: (ms) =>
     metric('thread.load.queue_ms', Math.round(ms), {

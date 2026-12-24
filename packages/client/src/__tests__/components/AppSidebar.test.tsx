@@ -19,6 +19,7 @@ mock.module('react-i18next', () => ({
 
 import { AppSidebar } from '@/components/app-sidebar/AppSidebar';
 import { SidebarProvider } from '@/components/ui/sidebar';
+import { seedAutomations } from '@/data/automations/testing';
 import { buildProject, seedProjects } from '@/data/projects/testing';
 import { useAuthStore } from '@/stores/auth-store';
 import { useNavigatorStore } from '@/stores/navigator-store';
@@ -61,6 +62,23 @@ function renderSidebar(route: string) {
 }
 
 const view = (id: string) => screen.getByTestId(`app-sidebar-view-${id}`);
+const openMore = async () => {
+  fireEvent.click(screen.getByTestId('app-sidebar-more'));
+  await flushAsyncUpdates();
+};
+/** An inbox item of a finished run that waits for triage. */
+const pendingInboxItem = {
+  automation: { id: 'a1', name: 'Nightly', projectId: 'p1' },
+  run: {
+    id: 'r1',
+    automationId: 'a1',
+    threadId: 't1',
+    status: 'completed',
+    triageStatus: 'pending',
+    startedAt: '2026-12-23T00:00:00.000Z',
+  },
+  thread: { id: 't1', title: 'Nightly run' },
+} as never;
 const isActive = (id: string) => view(id).getAttribute('data-active') === 'true';
 
 // cmdk scrolls the highlighted choice into view, which the test DOM does not implement.
@@ -76,6 +94,7 @@ describe('AppSidebar', () => {
       testRunnerOpen: false,
     });
     useUIStore.getState().closeSettings();
+    seedAutomations({});
     useThreadHistoryStore.setState({ past: [{ threadId: 't1', projectId: 'p1' }], future: [] });
     useAuthStore.setState({
       user: { id: 'u1', username: 'ana', displayName: 'Ana Ruiz', role: 'user' } as never,
@@ -93,8 +112,9 @@ describe('AppSidebar', () => {
   });
 
   for (const mode of ['factory', 'kanban', 'inbox'] as const) {
-    test(`entering ${mode} opens it on its own URL`, () => {
+    test(`entering ${mode} opens it on its own URL`, async () => {
       renderSidebar('/projects/p1/threads/t1');
+      if (mode === 'inbox') await openMore();
       fireEvent.click(view(mode));
       expect(screen.getByTestId('location')).toHaveTextContent(`/${mode}`);
       expect(isActive(mode)).toBe(true);
@@ -125,10 +145,10 @@ describe('AppSidebar', () => {
     expect(screen.getByTestId('location')).toHaveTextContent('/threads');
   });
 
-  test('analytics is listed and marked while open', () => {
+  test('an open view of the More menu marks the menu', () => {
     useUIStore.setState({ analyticsOpen: true });
     renderSidebar('/analytics');
-    expect(isActive('analytics')).toBe(true);
+    expect(screen.getByTestId('app-sidebar-more').getAttribute('data-active')).toBe('true');
   });
 
   test('a view switch tells the next view to restore itself', () => {
@@ -137,31 +157,36 @@ describe('AppSidebar', () => {
     expect(screen.getByTestId('nav-state')).toHaveTextContent('{"viewSwitch":true}');
   });
 
-  test('analytics and workflows are listed with the other views; the tests are in the tool rail', () => {
-    useSidebarProjectStore.getState().setProjectId('p1');
-    renderSidebar('/');
-    expect(screen.queryByTestId('app-sidebar-more')).toBeNull();
-    expect(screen.queryByTestId('app-sidebar-view-tests')).toBeNull();
-    expect(screen.getByTestId('app-sidebar-view-workflows')).toBeInTheDocument();
-    fireEvent.click(screen.getByTestId('app-sidebar-view-analytics'));
-    expect(screen.getByTestId('location')).toHaveTextContent('/analytics');
-  });
-
-  test('places inbox, analytics, artifacts, code tours, and activity in the bottom group', () => {
+  test('the bar holds the daily views; the others are in the More menu', async () => {
     useSidebarProjectStore.getState().setProjectId('p1');
     renderSidebar('/');
     const primary = screen.getByTestId('app-sidebar-primary-group');
     const secondary = screen.getByTestId('app-sidebar-secondary-group');
-
     expect(secondary.className).toContain('mt-auto');
-
     for (const id of ['grid', 'kanban', 'factory', 'workflows']) {
       expect(primary).toContainElement(view(id));
     }
-    for (const id of ['inbox', 'analytics', 'artifacts', 'code-tours']) {
-      expect(secondary).toContainElement(view(id));
-    }
     expect(secondary).toContainElement(screen.getByTestId('sidebar-activity'));
+    const inMenu = ['inbox', 'analytics', 'artifacts', 'code-tours'];
+    for (const id of inMenu) {
+      expect(screen.queryByTestId(`app-sidebar-view-${id}`)).toBeNull();
+    }
+
+    await openMore();
+    expect(screen.getAllByRole('menuitem').map((item) => item.dataset.testid)).toEqual(
+      inMenu.map((id) => `app-sidebar-view-${id}`),
+    );
+    fireEvent.click(view('analytics'));
+    expect(screen.getByTestId('location')).toHaveTextContent('/analytics');
+  });
+
+  test('the inbox leaves the More menu for the bar while something is pending', async () => {
+    seedAutomations({ inbox: [pendingInboxItem] });
+    renderSidebar('/');
+    expect(screen.getByTestId('app-sidebar-secondary-group')).toContainElement(view('inbox'));
+    expect(screen.getByTestId('app-sidebar-inbox-badge')).toHaveTextContent('1');
+    await openMore();
+    expect(screen.getAllByTestId('app-sidebar-view-inbox')).toHaveLength(1);
   });
 
   test('folded to icons, the views and the activity panel stay reachable', async () => {
@@ -170,7 +195,8 @@ describe('AppSidebar', () => {
     fireEvent.click(screen.getByTestId('sidebar-activity'));
     await flushAsyncUpdates();
     expect(screen.getByTestId('activity-panel')).toBeInTheDocument();
-    fireEvent.click(screen.getByTestId('app-sidebar-view-analytics'));
+    await openMore();
+    fireEvent.click(view('analytics'));
     expect(screen.getByTestId('location')).toHaveTextContent('/analytics');
   });
 
@@ -182,6 +208,7 @@ describe('AppSidebar', () => {
     // One way in: every settings page, GitHub included, is in that dialog.
     expect(screen.getAllByRole('menuitem').map((item) => item.dataset.testid)).toEqual([
       'app-sidebar-preferences',
+      'app-sidebar-project-settings',
       'app-sidebar-user-shortcuts',
       'app-sidebar-logout',
     ]);
@@ -218,8 +245,16 @@ describe('AppSidebar', () => {
       useSidebarProjectStore.getState().setProjectIds(['p1']);
       renderSidebar('/kanban?projects=p1');
       expect(screen.queryByTestId('app-sidebar-project-switcher')).not.toBeInTheDocument();
+      fireEvent.click(screen.getByTestId('app-sidebar-user-menu'));
+      await flushAsyncUpdates();
       fireEvent.click(screen.getByTestId('app-sidebar-project-settings'));
       await flushAsyncUpdates();
+      // Accents and case do not matter.
+      fireEvent.change(screen.getByTestId('app-sidebar-project-settings-search'), {
+        target: { value: 'BÉTA' },
+      });
+      await flushAsyncUpdates();
+      expect(screen.queryByTestId('app-sidebar-project-settings-p1')).toBeNull();
       fireEvent.click(screen.getByTestId('app-sidebar-project-settings-p2'));
       expect(screen.getByTestId('location')).toHaveTextContent('/kanban');
       expect(useUIStore.getState().settingsOpen).toBe(true);

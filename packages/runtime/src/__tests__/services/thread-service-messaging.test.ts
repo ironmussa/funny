@@ -23,6 +23,8 @@ const mocks = (() => ({
   resolveAgentResources: vi.fn(),
   invalidateThreadCache: vi.fn(),
   adoptStagedUploads: vi.fn(),
+  copyThreadUploads: vi.fn(),
+  prepareWorktree: vi.fn(),
   tm: {
     getThread: vi.fn(),
     updateThread: vi.fn(async () => undefined),
@@ -118,6 +120,10 @@ mock.module('../../services/thread-manager.js', () => mocks.tm);
 mock.module('../../services/thread-service/staged-uploads.js', () => ({
   releaseStagedUploads: mocks.releaseStagedUploads,
   adoptStagedUploads: mocks.adoptStagedUploads,
+  copyThreadUploads: mocks.copyThreadUploads,
+}));
+mock.module('../../services/thread-service/worktree-preparation.js', () => ({
+  prepareWorktree: mocks.prepareWorktree,
 }));
 mock.module('../../services/remote-thread-data-client.js', () => ({
   invalidateThreadCache: mocks.invalidateThreadCache,
@@ -129,13 +135,14 @@ mock.module('../../services/service-registry.js', () => ({
     agentProfiles: { resolveEffectiveProfile: vi.fn(async () => ({})) },
     messageQueue: mocks.messageQueue,
     jobs: mocks.jobs,
+    threadEvents: { saveThreadEvent: vi.fn(async () => undefined) },
   }),
 }));
 
 import type { ApprovedCall } from '@funny/core/agents';
 import { internal, type DomainError } from '@funny/shared/errors';
 import { DEFAULT_MODEL, DEFAULT_PERMISSION_MODE } from '@funny/shared/models';
-import { errAsync, ok, okAsync, ResultAsync } from 'neverthrow';
+import { err, errAsync, ok, okAsync, ResultAsync } from 'neverthrow';
 
 // Released on success; the create/send flows await it.
 mocks.releaseStagedUploads.mockImplementation(() => okAsync(undefined));
@@ -645,6 +652,135 @@ describe('sendMessage — slash-command guardrail', () => {
 
     expect(result.isOk()).toBe(true);
     expect(startAgent).toHaveBeenCalledTimes(1);
+  });
+});
+
+describe('sendMessage — first message of a backlog thread whose worktree is not made yet', () => {
+  const WORKTREE = '/worktrees/test/feature';
+  const backlogThread = {
+    id: 't-wt',
+    userId: 'u-1',
+    projectId: 'p-1',
+    status: 'idle',
+    stage: 'backlog',
+    mode: 'worktree',
+    runtime: 'local',
+    branch: 'test/feature',
+    baseBranch: 'main',
+    provider: 'claude',
+    model: 'sonnet',
+    permissionMode: 'autoEdit',
+    sessionId: null,
+    worktreePath: null,
+    initialPrompt: 'build it',
+  };
+  const send = (content = 'build it') =>
+    sendMessage({ threadId: 't-wt', userId: 'u-1', content, effort: 'high' });
+
+  beforeEach(() => {
+    vi.clearAllMocks();
+    mocks.projects.resolveProjectPath.mockResolvedValue(ok('/projects/test'));
+    mocks.projects.getProject.mockResolvedValue({ path: '/projects/test' });
+    mocks.copyThreadUploads.mockReturnValue(okAsync(undefined));
+    mocks.prepareWorktree.mockResolvedValue(ok(WORKTREE));
+    mocks.tm.getThread.mockResolvedValue(backlogThread);
+    const draft = { id: 'msg-draft', role: 'user', content: 'build it', images: null };
+    mocks.tm.getThreadMessages.mockResolvedValue({ messages: [draft], hasMore: false });
+  });
+
+  test('makes the worktree, then starts the agent in it', async () => {
+    // Regression: it was refused with "Worktree thread … has no worktreePath".
+    const result = await send();
+
+    expect(result.isOk()).toBe(true);
+    await waitFor(() => expect(startAgent).toHaveBeenCalledTimes(1));
+    expect(mocks.prepareWorktree).toHaveBeenCalledWith(
+      expect.objectContaining({
+        projectPath: '/projects/test',
+        branchName: 'test/feature',
+        baseBranch: 'main',
+        threadId: 't-wt',
+      }),
+    );
+    expect(mocks.tm.updateThread).toHaveBeenCalledWith('t-wt', {
+      worktreePath: WORKTREE,
+      status: 'pending',
+    });
+    const call = mocked(startAgent).mock.calls[0];
+    expect(call.slice(0, 3)).toEqual(['t-wt', 'build it', WORKTREE]);
+    // The message is saved already, and the choices of this send are kept.
+    expect(call[10]).toBe(true);
+    expect(call[11]).toBe('high');
+  });
+
+  test('answers with the message saved while the setup still runs', async () => {
+    let finish: (path: unknown) => void = () => {};
+    mocks.prepareWorktree.mockReturnValue(new Promise((resolve) => (finish = resolve)));
+
+    const result = await send();
+
+    expect(result.isOk()).toBe(true);
+    expect(mocks.tm.updateMessage).toHaveBeenCalledWith(
+      'msg-draft',
+      expect.objectContaining({ content: 'build it' }),
+    );
+    expect(mocks.tm.insertMessage).not.toHaveBeenCalled();
+    expect(mocks.tm.updateThread).toHaveBeenLastCalledWith('t-wt', { status: 'setting_up' });
+    expect(startAgent).not.toHaveBeenCalled();
+
+    finish(ok(WORKTREE));
+    await waitFor(() => expect(startAgent).toHaveBeenCalledTimes(1));
+  });
+
+  test('fails the thread, and starts no agent, when the worktree cannot be made', async () => {
+    mocks.prepareWorktree.mockResolvedValue(err(internal('disk full')));
+
+    expect((await send()).isOk()).toBe(true);
+
+    await waitFor(() =>
+      expect(mocks.tm.updateThread).toHaveBeenLastCalledWith('t-wt', { status: 'failed' }),
+    );
+    expect(startAgent).not.toHaveBeenCalled();
+  });
+
+  test('fails the thread when the agent does not start in the new worktree', async () => {
+    mocked(startAgent).mockReturnValueOnce(errAsync(internal('no provider')));
+
+    expect((await send()).isOk()).toBe(true);
+
+    await waitFor(() =>
+      expect(mocks.tm.updateThread).toHaveBeenLastCalledWith(
+        't-wt',
+        expect.objectContaining({ status: 'failed' }),
+      ),
+    );
+  });
+
+  test('runs a shell escape in the new worktree, never in the project checkout', async () => {
+    const worktree = mkdtempSync(join(tmpdir(), 'funny-first-worktree-'));
+    mocks.prepareWorktree.mockResolvedValue(ok(worktree));
+
+    expect((await send('!pwd')).isOk()).toBe(true);
+
+    await waitFor(() =>
+      expect(mocks.tm.updateToolCallOutput).toHaveBeenCalledWith(
+        'tc-shell',
+        expect.stringContaining(worktree),
+      ),
+    );
+    expect(startAgent).not.toHaveBeenCalled();
+    // No agent started: the thread waits for its first message, as before.
+    expect(mocks.tm.updateThread).toHaveBeenLastCalledWith('t-wt', {
+      worktreePath: worktree,
+      status: 'idle',
+    });
+  });
+
+  test('refuses an empty shell escape before making anything', async () => {
+    const result = await send('!');
+
+    expect(result.isErr() && result.error.statusCode).toBe(400);
+    expect(mocks.prepareWorktree).not.toHaveBeenCalled();
   });
 });
 

@@ -21,7 +21,7 @@ import { errorMessage } from '@funny/shared/errors';
 import { parseStoredJson } from '@funny/shared/json-validation';
 import { DEFAULT_MODEL, DEFAULT_PROVIDER, DEFAULT_FOLLOW_UP_MODE } from '@funny/shared/models';
 import { worktreeMissingMessage } from '@funny/shared/worktree-state';
-import { ResultAsync } from 'neverthrow';
+import { ok, ResultAsync } from 'neverthrow';
 import { z } from 'zod';
 
 import { log } from '../../lib/logger.js';
@@ -58,6 +58,7 @@ import * as tm from '../thread-manager.js';
 import { startTurnChain, threadMessagePrompt } from '../thread-message-chain.js';
 import { generateThreadTitle } from '../thread-title-generator.js';
 import { wsBroker } from '../ws-broker.js';
+import { firstWorktreeBranch, startInFirstWorktree } from './first-worktree.js';
 import {
   ThreadServiceError,
   emitThreadUpdated,
@@ -66,11 +67,8 @@ import {
   withStagedUploads,
 } from './helpers.js';
 import { admitTurn } from './rewind-claims.js';
-import {
-  executeShellEscape,
-  extractShellEscapeCommand,
-  formatShellEscapeOutput,
-} from './shell-escape.js';
+import { assertShellEscapeAllowed, handleShellEscapeMessage } from './shell-escape-message.js';
+import { extractShellEscapeCommand } from './shell-escape.js';
 import { applyThreadSettingChanges } from './thread-setting-changes.js';
 
 export { approveToolCall, respondPermissionRequest } from './messaging-approvals.js';
@@ -189,14 +187,21 @@ async function sendMessageImpl(rawParams: SendMessageParams): Promise<SendMessag
   const project = thread.projectId
     ? await getServices().projects.getProject(thread.projectId)
     : null;
-  const cwdResult = resolveThreadCwd(thread, project ? { path: project.path } : null);
-  if (cwdResult.isErr()) throw new ThreadServiceError(cwdResult.error.message, 400);
-  const cwd = cwdResult.value;
+  // A backlog thread's worktree is made after its first message is saved: until
+  // then its references are read in the project checkout, where they were picked.
+  const newBranch = firstWorktreeBranch(thread);
+  const cwd = newBranch ? await projectCheckout(thread) : threadCheckout(thread, project);
   let params = await withStagedUploads(rawParams, rawParams.threadId, cwd);
 
   const shellCommand = shellEscapeOf(params);
   if (shellCommand !== null) {
-    return handleShellEscapeMessage(params, thread, cwd, shellCommand);
+    assertShellEscapeAllowed(params, thread, shellCommand);
+    const run = (dir: string) => handleShellEscapeMessage(params, thread, dir, shellCommand);
+    if (!newBranch) return run(cwd);
+    const worktree = { thread, branch: newBranch, projectPath: cwd };
+    // It starts no agent: the thread keeps waiting for its first message.
+    await startInFirstWorktree(worktree, async (dir) => ok(await run(dir)), 'idle');
+    return { ok: true, handledLocally: 'shell_escape' };
   }
 
   const effectiveProvider: AgentProvider = params.provider || thread.provider || DEFAULT_PROVIDER;
@@ -264,7 +269,7 @@ async function sendMessageImpl(rawParams: SendMessageParams): Promise<SendMessag
   effectivePermission = await prepareTurn(params, thread, effectivePermission, steer);
 
   // Default interrupt behavior — start agent
-  await launchFollowUp(params, thread, {
+  const launch = {
     content: augmentedContent,
     cwd,
     model: effectiveModel,
@@ -272,30 +277,45 @@ async function sendMessageImpl(rawParams: SendMessageParams): Promise<SendMessag
     provider: effectiveProvider,
     hasDraftMessage,
     steer,
-  });
+  };
+  if (newBranch) {
+    await startInFirstWorktree(
+      { thread, branch: newBranch, projectPath: cwd },
+      async (worktreePath) => startFollowUp(params, thread, { ...launch, cwd: worktreePath }),
+    );
+  } else {
+    await launchFollowUp(params, thread, launch);
+  }
 
   return { ok: true };
 }
 
-/**
- * Start the agent on a follow-up. A thread message waits for its launch: a
- * refusal goes back to the server, which holds the message again for the owner
- * to retry (its saved row is reused then). A user's own message keeps starting
- * in the background.
- */
-async function launchFollowUp(
-  params: SendMessageParams,
-  thread: SendThread,
-  launch: {
-    content: string;
-    cwd: string;
-    model: AgentModel;
-    permissionMode: PermissionMode;
-    provider: AgentProvider;
-    hasDraftMessage: boolean;
-    steer: boolean;
-  },
-): Promise<void> {
+/** The checkout the thread already has: scratch folder, worktree or project directory. */
+function threadCheckout(thread: SendThread, project: SendProject | null): string {
+  const cwd = resolveThreadCwd(thread, project ? { path: project.path } : null);
+  if (cwd.isErr()) throw new ThreadServiceError(cwd.error.message, 400);
+  return cwd.value;
+}
+
+/** The checkout of the thread's project on this machine, as its owner has it. */
+async function projectCheckout(thread: SendThread): Promise<string> {
+  const path = await getServices().projects.resolveProjectPath(thread.projectId, thread.userId);
+  if (path.isErr()) throw new ThreadServiceError(path.error.message, 400);
+  return path.value;
+}
+
+interface FollowUpLaunch {
+  content: string;
+  cwd: string;
+  model: AgentModel;
+  permissionMode: PermissionMode;
+  provider: AgentProvider;
+  hasDraftMessage: boolean;
+  steer: boolean;
+}
+
+/** Start the agent on a follow-up; a failure is logged and wakes the queue. */
+function startFollowUp(params: SendMessageParams, thread: SendThread, launch: FollowUpLaunch) {
   log.info('sendMessage: calling startAgent', {
     namespace: 'thread-service',
     threadId: params.threadId,
@@ -304,7 +324,7 @@ async function launchFollowUp(
     threadStatusBefore: thread.status,
     hasDraftMessage: String(launch.hasDraftMessage),
   });
-  const started = startAgent(
+  return startAgent(
     params.threadId,
     launch.content,
     launch.cwd,
@@ -329,7 +349,20 @@ async function launchFollowUp(
     // Never from the queue's own starts (one that always fails would loop).
     threadEventBus.emit('thread:follow-up-queued', { threadId: params.threadId });
   });
+}
 
+/**
+ * Start the agent in the checkout the thread has. A thread message waits for
+ * its launch: a refusal goes back to the server, which holds the message again
+ * for the owner to retry (its saved row is reused then). A user's own message
+ * keeps starting in the background.
+ */
+async function launchFollowUp(
+  params: SendMessageParams,
+  thread: SendThread,
+  launch: FollowUpLaunch,
+): Promise<void> {
+  const started = startFollowUp(params, thread, launch);
   if (!params.threadMessage) return;
   const outcome = await started;
   if (outcome.isErr()) {
@@ -886,89 +919,6 @@ async function upgradePlanToAutoEdit(threadId: string, userId: string): Promise<
     namespace: 'thread-service',
     threadId,
   });
-}
-
-async function handleShellEscapeMessage(
-  params: SendMessageParams,
-  thread: SendThread,
-  cwd: string,
-  command: string,
-): Promise<SendMessageResult> {
-  if (!command) {
-    throw new ThreadServiceError('Shell escape requires a command after "!".', 400);
-  }
-  if (thread.userId && params.userId && thread.userId !== params.userId) {
-    throw new ThreadServiceError('Only the thread owner can run shell escapes.', 403);
-  }
-
-  const userMessageId = await tm.insertMessage({
-    threadId: params.threadId,
-    role: 'user',
-    content: params.content,
-    images: params.images?.length ? JSON.stringify(params.images) : null,
-    model: params.model ?? thread.model ?? null,
-    permissionMode: params.permissionMode ?? thread.permissionMode ?? null,
-    effort: params.effort ?? null,
-  });
-
-  const assistantMessageId = await tm.insertMessage({
-    threadId: params.threadId,
-    role: 'assistant',
-    content: '',
-  });
-  const toolInput = { command };
-  const toolCallId = await tm.insertToolCall({
-    messageId: assistantMessageId,
-    name: 'Bash',
-    input: JSON.stringify(toolInput),
-    author: 'shell',
-  });
-
-  const result = await executeShellEscape(command, cwd);
-  const output = formatShellEscapeOutput(result);
-  await tm.updateToolCallOutput(toolCallId, output);
-
-  const emitMessage = (data: { messageId: string; role: string; content: string }) => {
-    const event = { type: 'agent:message' as const, threadId: params.threadId, data };
-    if (thread.userId) wsBroker.emitToUser(thread.userId, event);
-    else wsBroker.emit(event);
-  };
-  const emitTool = (
-    event:
-      | {
-          type: 'agent:tool_call';
-          data: {
-            toolCallId: string;
-            messageId: string;
-            name: string;
-            input: typeof toolInput;
-            author: string;
-          };
-        }
-      | { type: 'agent:tool_output'; data: { toolCallId: string; output: string } },
-  ) => {
-    const wsEvent = { ...event, threadId: params.threadId };
-    if (thread.userId) wsBroker.emitToUser(thread.userId, wsEvent);
-    else wsBroker.emit(wsEvent);
-  };
-
-  emitMessage({ messageId: userMessageId, role: 'user', content: params.content });
-  emitTool({
-    type: 'agent:tool_call',
-    data: {
-      toolCallId,
-      messageId: assistantMessageId,
-      name: 'Bash',
-      input: toolInput,
-      author: 'shell',
-    },
-  });
-  emitTool({
-    type: 'agent:tool_output',
-    data: { toolCallId, output },
-  });
-
-  return { ok: true, handledLocally: 'shell_escape' };
 }
 
 // ── Stop Thread ─────────────────────────────────────────────────

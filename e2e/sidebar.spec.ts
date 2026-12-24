@@ -6,7 +6,7 @@ test.describe('2. Sidebar', () => {
 
     await expect(page.getByTestId('sidebar-search')).toBeVisible();
     await expect(page.getByTestId('app-sidebar-view-grid')).toBeVisible();
-    await expect(page.getByTestId('app-sidebar-view-analytics')).toBeVisible();
+    await expect(page.getByTestId('app-sidebar-more')).toBeVisible();
     await expect(page.getByTestId('sidebar-activity')).toBeVisible();
     await expect(page.getByTestId('app-sidebar-user-menu')).toBeVisible();
   });
@@ -47,12 +47,14 @@ test.describe('2. Sidebar', () => {
 
   test('2.7 Navigate to /analytics', async ({ authedPage: page }) => {
     await waitForSidebar(page);
+    await page.getByTestId('app-sidebar-more').click();
     await page.getByTestId('app-sidebar-view-analytics').click();
     await expect(page).toHaveURL(/\/analytics/);
   });
 
   test('2.8 Add project navigates to /new', async ({ authedPage: page }) => {
     await waitForSidebar(page);
+    await page.getByTestId('sidebar-list-menu').click();
     await page.getByTestId('sidebar-new-project').click();
     await expect(page).toHaveURL(/\/new/);
   });

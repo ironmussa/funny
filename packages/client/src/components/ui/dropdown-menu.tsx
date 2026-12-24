@@ -127,11 +127,17 @@ const dropdownMenuItemVariants = cva(
         default: 'gap-2 px-2 py-1.5 text-base [&>svg]:size-4 [&>svg]:shrink-0',
         sm: 'gap-2 px-2 py-1.5 text-sm [&>svg]:size-3.5 [&>svg]:shrink-0',
         xs: 'gap-1.5 px-1.5 py-1 text-xs [&>svg]:size-3 [&>svg]:shrink-0',
+        // A square of a matrix menu (the grid size).
+        cell: 'size-5 border p-0',
       },
       // Items that delete or discard. Not tinted red: they look like any other item.
       variant: {
         default: '',
         destructive: '',
+        // A matrix square outside / inside the shown size.
+        cell: 'border-border bg-muted/40 hover:border-muted-foreground/40',
+        'cell-picked':
+          'border-primary bg-primary hover:bg-primary focus:bg-primary focus-visible:bg-primary data-highlighted:bg-primary',
       },
     },
     defaultVariants: {
@@ -143,7 +149,7 @@ const dropdownMenuItemVariants = cva(
 
 function getDropdownInsetClass(
   inset?: boolean,
-  size?: 'default' | 'sm' | 'xs' | null,
+  size?: VariantProps<typeof dropdownMenuItemVariants>['size'],
 ): string | false {
   if (!inset) return false;
   if (size === 'xs') return 'pl-6';

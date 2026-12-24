@@ -94,14 +94,14 @@
 
 ## 2. Sidebar — `sidebar.spec.ts`
 
-- [x] 2.1 Sidebar renders with navigation icons — `sidebar-search`, `sidebar-kanban`, `app-sidebar-view-grid`, `app-sidebar-view-analytics` visibles
+- [x] 2.1 Sidebar renders with navigation icons — `sidebar-search`, `sidebar-kanban`, `app-sidebar-view-grid`, `app-sidebar-more` visibles
 - [x] 2.2 Sidebar collapse/expand — Ctrl+B colapsa a iconos; Ctrl+B re-expande
 - [ ] 2.3 Sidebar width persistence — Redimensionar guarda ancho en localStorage (`sidebar_width`)
 - [x] 2.4 Navigate to /list — Click `sidebar-search` navega a `/list`
 - [x] 2.5 Navigate to /kanban — Click `sidebar-kanban` navega a `/kanban`
 - [x] 2.6 Navigate to /threads — Click `app-sidebar-view-grid` navega a `/threads`
-- [x] 2.7 Navigate to /analytics — Click `app-sidebar-view-analytics` navega a `/analytics`
-- [x] 2.8 Add project navigates to /new — Click `sidebar-new-project` (cabecera de la lista de hilos) navega a `/new`
+- [x] 2.7 Navigate to /analytics — Click `app-sidebar-more` → `app-sidebar-view-analytics` navega a `/analytics`
+- [x] 2.8 Add project navigates to /new — Click `sidebar-list-menu` (cabecera de la lista de hilos) → `sidebar-new-project` navega a `/new`
 - [x] 2.9 Project accordion expand/collapse — Click `project-item-{id}` expande/colapsa threads
 - [x] 2.10 Project context menu - rename — `project-menu-rename` + `rename-project-input` + confirm/cancel
 - [x] 2.11 Project context menu - delete — `project-menu-delete` + confirm/cancel
@@ -290,7 +290,7 @@
 - [x] 12.1 Ctrl+K opens palette — Shortcut abre dialog con `command-palette-search`
 - [x] 12.2 Search filters results — Escribir en `command-palette-search` filtra
 - [x] 12.3 Click project — `command-palette-project-{id}` inicia nuevo thread
-- [x] 12.4 La paleta solo filtra — sin `command-palette-settings-{id}` ni `command-palette-project-add`; los settings del proyecto se abren con `app-sidebar-project-settings`
+- [x] 12.4 La paleta solo filtra — sin `command-palette-settings-{id}` ni `command-palette-project-add`; los settings del proyecto se abren con `app-sidebar-user-menu` → `app-sidebar-project-settings`
 - [x] 12.5 Escape closes palette — Esc cierra el dialog
 
 ## 13. Project Header Actions — `project-header.spec.ts`
@@ -341,7 +341,7 @@
 - [x] 16.8 Group by selector changes timeline — `analytics-group-by-week` envia groupBy=week
 - [x] 16.9 Project filter sends correct projectId — Filtro proyecto en request
 - [x] 16.10 No data message when overview is empty — `analytics-no-data` visible
-- [x] 16.11 Navigate to analytics via tool rail — `app-sidebar-view-analytics` navega a /analytics
+- [x] 16.11 Navigate to analytics via tool rail — `app-sidebar-more` → `app-sidebar-view-analytics` navega a /analytics
 - [x] 16.12 Loading spinner shows while fetching — `analytics-loading` visible
 
 ## 17. Grid/Live Columns View — `grid-view.spec.ts`

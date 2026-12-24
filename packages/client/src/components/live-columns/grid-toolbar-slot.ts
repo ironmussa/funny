@@ -1,24 +1,31 @@
 import { create } from 'zustand';
 
+/** The grid's size and how to change it. */
+export interface GridSizeControl {
+  cols: number;
+  rows: number;
+  onChange: (cols: number, rows: number) => void;
+}
+
 /**
- * Where the grid view's controls are shown: two slots at the top of the thread
- * list (`SidebarTopBar` registers them), the new column on the left after add
- * project, and the grid size on the right beside the sort. The grid's state
- * stays in `LiveColumnsView`, which renders the controls into these elements
- * through portals, or inline above the grid while no slot is mounted.
+ * What the grid view shares with the top of the thread list (`SidebarTopBar`):
+ * the slot its new-thread button is rendered into, through a portal, and the
+ * grid size its "more" menu changes. The grid's state stays in
+ * `LiveColumnsView`; while no slot is mounted, `GridToolbar` shows both
+ * controls above the grid.
  */
 interface GridToolbarSlotState {
-  /** The left slot: the new column. */
+  /** Where the new-thread button goes. */
   element: HTMLElement | null;
-  /** The right slot: the grid size. */
-  sizeElement: HTMLElement | null;
+  /** The shown grid's size; null while no grid is shown. */
+  size: GridSizeControl | null;
   setElement: (element: HTMLElement | null) => void;
-  setSizeElement: (element: HTMLElement | null) => void;
+  setSize: (size: GridSizeControl | null) => void;
 }
 
 export const useGridToolbarSlot = create<GridToolbarSlotState>()((set) => ({
   element: null,
-  sizeElement: null,
+  size: null,
   setElement: (element) => set({ element }),
-  setSizeElement: (sizeElement) => set({ sizeElement }),
+  setSize: (size) => set({ size }),
 }));

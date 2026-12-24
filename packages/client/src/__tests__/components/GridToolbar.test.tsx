@@ -31,7 +31,7 @@ function renderToolbar() {
 
 describe('GridToolbar', () => {
   afterEach(() => {
-    act(() => useGridToolbarSlot.setState({ element: null, sizeElement: null }));
+    act(() => useGridToolbarSlot.setState({ element: null }));
     document.querySelectorAll('[data-testid="slot"]').forEach((el) => el.remove());
   });
 
@@ -40,21 +40,21 @@ describe('GridToolbar', () => {
     expect(screen.getByTestId('grid-host').contains(screen.getByTestId('grid-toolbar'))).toBe(true);
   });
 
-  test('renders the new column into the left slot and the size into the right slot', () => {
+  test('with a slot, renders the new thread into it and leaves the size to the menu', () => {
     const slot = document.createElement('div');
     slot.dataset.testid = 'slot';
-    const sizeSlot = document.createElement('div');
-    sizeSlot.dataset.testid = 'slot';
-    document.body.append(slot, sizeSlot);
+    document.body.append(slot);
     renderToolbar();
-    act(() => {
-      useGridToolbarSlot.getState().setElement(slot);
-      useGridToolbarSlot.getState().setSizeElement(sizeSlot);
-    });
-    const toolbar = screen.getByTestId('grid-toolbar');
-    const size = screen.getByTestId('grid-toolbar-size');
-    expect(slot.contains(toolbar)).toBe(true);
-    expect(sizeSlot.contains(size)).toBe(true);
-    expect(screen.getByTestId('grid-host').contains(toolbar)).toBe(false);
+    expect(screen.getByTestId('grid-size-picker')).toBeInTheDocument();
+    act(() => useGridToolbarSlot.getState().setElement(slot));
+    expect(slot.contains(screen.getByTestId('grid-toolbar'))).toBe(true);
+    expect(screen.queryByTestId('grid-size-picker')).toBeNull();
+  });
+
+  test('offers its size while mounted, and none after', () => {
+    const { unmount } = renderToolbar();
+    expect(useGridToolbarSlot.getState().size).toMatchObject({ cols: 2, rows: 1 });
+    unmount();
+    expect(useGridToolbarSlot.getState().size).toBeNull();
   });
 });

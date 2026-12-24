@@ -2304,6 +2304,16 @@ describe('the acceptance criteria of a review', () => {
     expect(stored()[0]?.criteria?.map((c) => c.status)).toEqual(['unverified', 'met', 'met']);
   });
 
+  test('a fail on an issue nobody could read is asked again, never stored with nothing to fix', async () => {
+    const failed = answer(SHA_A, [notMet('C0', 'No issue to check')], 'fail');
+    const corrected = answer(SHA_A, [unverified('C0', 'No issue to check')]);
+    const { provider, followUps, stored } = reviewing({ says: [[failed, corrected]] });
+    expect(await provider.review!({})).toMatchObject({ output: 'pass' });
+    expect(followUps).toHaveLength(1);
+    expect(followUps[0]?.content).toContain('must answer C0 `unverified`');
+    expect(stored()).toMatchObject([{ verdict: 'pass', criteria: [{ status: 'unverified' }] }]);
+  });
+
   test('an approved spec reaches the reviewer and wins over the issue', async () => {
     const approvedSpec = {
       problem: 'Slow login',

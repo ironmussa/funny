@@ -79,6 +79,8 @@ import {
   settledCriteria,
   unmetCriteriaFindings,
   type ReviewCriterion,
+  failsUnreadIssue,
+  UNREAD_ISSUE_PROBLEM,
 } from './factory-review-criteria.js';
 
 /** Why a run whose review produced no verdict waits for a person. */
@@ -593,12 +595,14 @@ interface RunningReview {
 
 /**
  * The reviewer's result schema for `sha`: the commit it names, every item of
- * the spec's checklist, and every one of `criteria`.
+ * the spec's checklist, and every one of `criteria`. `issueRead` is asked when
+ * the result is read: the thread's request is what learns it.
  */
 function reviewSchema(
   sha: string,
   validation: readonly string[],
   criteria: readonly ReviewCriterion[],
+  issueRead: () => boolean,
 ) {
   return (
     factoryReviewResultSchema
@@ -614,6 +618,10 @@ function reviewSchema(
       .refine((result) => answersEveryCriterion(criteria, result.criteria), {
         path: ['criteria'],
         message: criteriaProblem(criteria),
+      })
+      .refine((result) => !failsUnreadIssue(result.criteria, issueRead()), {
+        path: ['criteria'],
+        message: UNREAD_ISSUE_PROBLEM,
       })
   );
 }
@@ -736,15 +744,17 @@ export function createFactoryReviewer(deps: FactoryReviewerDeps) {
     // answers are the ones of the reviewed commit it started from.
     const integration = reviewedIntegration(sha);
     const criteria = integration ? [] : reviewCriteria(deps.contract?.() ?? null);
+    // Unknown for an adopted thread: its prompt told it when there was no issue.
+    const issueRead = () => state.issueRead !== false;
     const answered = (result: FactoryReviewResult): FactoryReviewResult => ({
       ...result,
       criteria: integration
         ? reviews.find((review) => review.sha === integration.from)?.criteria
-        : settledCriteria(criteria, result.criteria ?? [], state.issueRead !== false),
+        : settledCriteria(criteria, result.criteria ?? [], issueRead()),
     });
     const answer = await deps.roles.run(subjectOf(sha), {
       read: {
-        schema: reviewSchema(sha, deps.validation?.() ?? [], criteria),
+        schema: reviewSchema(sha, deps.validation?.() ?? [], criteria, issueRead),
         reemit: true,
         who: 'the reviewer',
       },

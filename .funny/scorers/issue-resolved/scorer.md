@@ -39,4 +39,6 @@ When the label is not `solved`, start the rationale with the step where it first
 - `proof`: the regression test does not reproduce the reported problem.
 - `review`: the defect was visible in the diff and the review let it through.
 
+Name `triage` or `spec` only when the issue, the diff or a verdict shows it: you are not given their output. Otherwise name the first step you can see.
+
 Then say in two or three sentences what you saw, naming files.

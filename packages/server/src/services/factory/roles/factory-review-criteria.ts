@@ -64,6 +64,23 @@ export function answersEveryCriterion(
   return expected.every(({ id }) => (answers ?? []).filter((a) => a.id === id).length === 1);
 }
 
+/**
+ * Whether a result calls the issue's problem unsolved without the issue. Its
+ * `fail` may rest on that alone, so the reviewer answers again: storing it as
+ * `unverified` would keep a `fail` with nothing to fix.
+ */
+export function failsUnreadIssue(
+  answers: readonly FactoryCriterionAnswer[] | undefined,
+  issueRead: boolean,
+): boolean {
+  return (
+    !issueRead && (answers ?? []).some((a) => a.id === ISSUE_CRITERION_ID && a.status === 'not_met')
+  );
+}
+
+/** What the reviewer is told then. */
+export const UNREAD_ISSUE_PROBLEM = `must answer ${ISSUE_CRITERION_ID} \`unverified\`, since the issue could not be read; give the verdict from the other criteria and your findings`;
+
 /** What the reviewer is told when it left a criterion out. */
 export function criteriaProblem(expected: readonly ReviewCriterion[]): string {
   const list = expected.map(({ id, text }) => `${id}: ${text}`).join(' / ');

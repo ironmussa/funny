@@ -57,6 +57,11 @@ function file(path: string, additions: number, deletions: number): FileDiffSumma
   return { path, status: 'modified', staged: false, additions, deletions };
 }
 
+/** Opens the card, which starts closed. */
+function expandCard() {
+  fireEvent.click(screen.getByTestId('changed-files-toggle'));
+}
+
 describe('ChangedFilesSummary', () => {
   beforeEach(() => {
     revertFiles.mockClear();
@@ -67,6 +72,7 @@ describe('ChangedFilesSummary', () => {
     const files = Array.from({ length: 45 }, (_, i) => file(`src/f${i}.ts`, 1, 0));
     renderWithProviders(<ChangedFilesSummary threadId="t1" files={files} />);
 
+    expandCard();
     expect(screen.getByText('45 files changed')).toBeInTheDocument();
     expect(screen.getByTestId('changed-files-row-src/f19.ts')).toBeInTheDocument();
     expect(screen.queryByTestId('changed-files-row-src/f20.ts')).toBeNull();
@@ -84,6 +90,19 @@ describe('ChangedFilesSummary', () => {
     expect(screen.queryByTestId('changed-files-show-more')).toBeNull();
   });
 
+  test('starts closed with its totals, and the header opens and closes the list', () => {
+    renderWithProviders(<ChangedFilesSummary threadId="t1" files={[file('a.ts', 3, 1)]} />);
+
+    expect(screen.getByText('+3')).toBeInTheDocument();
+    expect(screen.getByTestId('changed-files-undo')).toBeInTheDocument();
+    expect(screen.queryByTestId('changed-files-row-a.ts')).toBeNull();
+
+    expandCard();
+    expect(screen.getByTestId('changed-files-row-a.ts')).toBeInTheDocument();
+    expandCard();
+    expect(screen.queryByTestId('changed-files-row-a.ts')).toBeNull();
+  });
+
   test('renders nothing when there are no changed files', () => {
     const { container } = renderWithProviders(<ChangedFilesSummary threadId="t1" files={[]} />);
     expect(container).toBeEmptyDOMElement();
@@ -93,6 +112,7 @@ describe('ChangedFilesSummary', () => {
     const files = [file('docs/launch-readout.md', 6, 2), file('docs/release-checklist.md', 4, 0)];
     renderWithProviders(<ChangedFilesSummary threadId="t1" files={files} />);
 
+    expandCard();
     expect(screen.getByText('2 files changed')).toBeInTheDocument();
     // Aggregate totals: +10 / -2 (the +10 only appears in the header total)
     expect(screen.getByText('+10')).toBeInTheDocument();
@@ -127,6 +147,7 @@ describe('ChangedFilesSummary', () => {
     const files = [file('docs/launch-readout.md', 6, 2)];
     renderWithProviders(<ChangedFilesSummary threadId="t1" files={files} />);
 
+    expandCard();
     fireEvent.click(screen.getByTestId('changed-files-open-docs/launch-readout.md'));
 
     // Opening the file pulls its diff via the shared getFileDiff endpoint.
@@ -155,6 +176,7 @@ describe('ChangedFilesSummary', () => {
       <ChangedFilesSummary threadId="t1" files={statless} fallbackDiffs={fallbackDiffs} />,
     );
 
+    expandCard();
     // Derived stats show both in the header total and on the file row.
     expect(screen.getAllByText('+2')).toHaveLength(2);
     expect(screen.getAllByText('-1')).toHaveLength(2);
@@ -169,6 +191,7 @@ describe('ChangedFilesSummary', () => {
       <ChangedFilesSummary threadId="t1" files={files} fallbackDiffs={fallbackDiffs} />,
     );
 
+    expandCard();
     fireEvent.click(screen.getByTestId('changed-files-open-index.ts'));
 
     await waitFor(() => expect(screen.getByTestId('expanded-diff-viewer')).toBeInTheDocument());
@@ -181,6 +204,7 @@ describe('ChangedFilesSummary', () => {
       <ChangedFilesSummary threadId="t1" files={[file('docs/report.pdf', 0, 0)]} />,
     );
 
+    expandCard();
     fireEvent.click(screen.getByTestId('changed-files-open-docs/report.pdf'));
 
     expect(useMediaPreviewStore.getState()).toMatchObject({

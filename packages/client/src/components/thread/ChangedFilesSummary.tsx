@@ -5,6 +5,7 @@ import { useTranslation } from 'react-i18next';
 
 import { DiffStats } from '@/components/DiffStats';
 import { ExpandedDiffDialog } from '@/components/tool-cards/ExpandedDiffDialog';
+import { ToolCardChevron } from '@/components/tool-cards/ToolCardChevron';
 import { Button } from '@/components/ui/button';
 import { Spinner } from '@/components/ui/spinner';
 import { toast } from '@/components/ui/toast';
@@ -44,6 +45,8 @@ export function ChangedFilesSummary({
   fallbackDiffs?: Map<string, string>;
 }) {
   const { t } = useTranslation();
+  // Closed at first, like the tool cards: the header already says how much changed.
+  const [expanded, setExpanded] = useState(false);
   const [reverting, setReverting] = useState(false);
   // A session can touch hundreds of files (codemods); render them a page at a time.
   const [visibleCount, setVisibleCount] = useState(CHANGED_FILES_PAGE_SIZE);
@@ -170,20 +173,28 @@ export function ChangedFilesSummary({
     >
       {/* Header: "N files changed +A -D" + Undo */}
       <div className="flex items-center gap-2">
-        <span className="text-foreground font-medium">
-          {t('thread.changedFilesCount', {
-            count: files.length,
-            defaultValue: '{{count}} files changed',
-          })}
-        </span>
-        <DiffStats linesAdded={totals.additions} linesDeleted={totals.deletions} />
+        <button
+          type="button"
+          aria-expanded={expanded}
+          onClick={() => setExpanded(!expanded)}
+          className="flex min-w-0 flex-1 items-center gap-2 text-left"
+          data-testid="changed-files-toggle"
+        >
+          <span className="text-foreground font-medium">
+            {t('thread.changedFilesCount', {
+              count: files.length,
+              defaultValue: '{{count}} files changed',
+            })}
+          </span>
+          <ToolCardChevron expanded={expanded} />
+          <DiffStats linesAdded={totals.additions} linesDeleted={totals.deletions} />
+        </button>
         <Button
           variant="muted"
           size="xs"
           onClick={handleUndoAll}
           disabled={reverting || running}
           gap="tight"
-          className="ml-auto"
           data-testid="changed-files-undo"
         >
           <Spinner icon={RotateCcw} size="xs" spinning={reverting} />
@@ -192,34 +203,36 @@ export function ChangedFilesSummary({
       </div>
 
       {/* Per-file rows — click a name to open the thread's diff popup */}
-      <div className="flex flex-col gap-0.5">
-        {visibleFiles.map((f) => (
-          <div
-            key={f.path}
-            data-testid={`changed-files-row-${f.path}`}
-            // min-h keeps every row the same height even when DiffStats renders
-            // nothing (stat-less files), so the list doesn't get uneven spacing.
-            className="flex min-h-6 items-center gap-2"
-          >
-            <Tooltip>
-              <TooltipTrigger asChild>
-                <button
-                  type="button"
-                  onClick={() => expandFile(f.path)}
-                  className="text-muted-foreground hover:text-foreground min-w-0 flex-1 truncate text-left font-mono transition-colors hover:underline"
-                  data-testid={`changed-files-open-${f.path}`}
-                >
-                  {f.path}
-                </button>
-              </TooltipTrigger>
-              <TooltipContent variant="mono">{f.path}</TooltipContent>
-            </Tooltip>
-            <DiffStats linesAdded={f.additions ?? 0} linesDeleted={f.deletions ?? 0} />
-          </div>
-        ))}
-      </div>
+      {expanded && (
+        <div className="flex flex-col gap-0.5">
+          {visibleFiles.map((f) => (
+            <div
+              key={f.path}
+              data-testid={`changed-files-row-${f.path}`}
+              // min-h keeps every row the same height even when DiffStats renders
+              // nothing (stat-less files), so the list doesn't get uneven spacing.
+              className="flex min-h-6 items-center gap-2"
+            >
+              <Tooltip>
+                <TooltipTrigger asChild>
+                  <button
+                    type="button"
+                    onClick={() => expandFile(f.path)}
+                    className="text-muted-foreground hover:text-foreground min-w-0 flex-1 truncate text-left font-mono transition-colors hover:underline"
+                    data-testid={`changed-files-open-${f.path}`}
+                  >
+                    {f.path}
+                  </button>
+                </TooltipTrigger>
+                <TooltipContent variant="mono">{f.path}</TooltipContent>
+              </Tooltip>
+              <DiffStats linesAdded={f.additions ?? 0} linesDeleted={f.deletions ?? 0} />
+            </div>
+          ))}
+        </div>
+      )}
 
-      {hiddenCount > 0 && (
+      {expanded && hiddenCount > 0 && (
         <div className="flex">
           <Button
             variant="ghost"

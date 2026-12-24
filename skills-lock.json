@@ -1,8 +1,8 @@
 {
   "skills": {
     "abbacchio-query": {
-      "commit": "1c8a782d6322db4f0d52847a01570417eb60950d",
-      "computedHash": "e756aa3f58ce5c8e385a0cd87ebccab81b6772a0f349fc1ee3e049b2839d1a38",
+      "commit": "444b5677ddd6d56f03f3f905b2c3ddb213a21cb9",
+      "computedHash": "1dd19705bda9c5fa0aa7a1f23f3aeb20ec510790660f69fa246cd54d51572e66",
       "skillPath": "skills/abbacchio-query/SKILL.md",
       "source": "ironmussa/abbacchio",
       "sourceType": "github"
@@ -40,6 +40,13 @@
       "computedHash": "7d4453f798d7785c945972abe0871493caf884fa3ee82725cc71e783de6176ea",
       "skillPath": "skills/engineering/domain-modeling/SKILL.md",
       "source": "mattpocock/skills",
+      "sourceType": "github"
+    },
+    "find-problems": {
+      "commit": "444b5677ddd6d56f03f3f905b2c3ddb213a21cb9",
+      "computedHash": "77dcab4eab40f58e60d18ea50102ceb16b845f219e415332be5d5710551ff6f0",
+      "skillPath": "skills/find-problems/SKILL.md",
+      "source": "ironmussa/abbacchio",
       "sourceType": "github"
     },
     "gdp-ts": {
@@ -98,8 +105,8 @@
       "sourceType": "github"
     },
     "improve-from-telemetry": {
-      "commit": "1c8a782d6322db4f0d52847a01570417eb60950d",
-      "computedHash": "6a5b4ff3bf6a3a11dcb853e2b6a49f17d7c374b8576221838f34baf434feb8eb",
+      "commit": "444b5677ddd6d56f03f3f905b2c3ddb213a21cb9",
+      "computedHash": "46e3a5afe59701342cfb5e1a926eb53de4cb64b63a9e6012d554d782d76656ec",
       "skillPath": "skills/improve-from-telemetry/SKILL.md",
       "source": "ironmussa/abbacchio",
       "sourceType": "github"
@@ -108,6 +115,13 @@
       "computedHash": "72309811a88f92e56b6041960b7bd6f187deea251486982fd457378460b38d8a",
       "skillPath": "skills/install-anti-slop/SKILL.md",
       "source": "dmmulroy/anti-slop",
+      "sourceType": "github"
+    },
+    "instrument-with-abbacchio": {
+      "commit": "444b5677ddd6d56f03f3f905b2c3ddb213a21cb9",
+      "computedHash": "aa67f858c77bd595a1f5aac6882b7804c6338ee4fa6c50801a86dc3d77ec1507",
+      "skillPath": "skills/instrument-with-abbacchio/SKILL.md",
+      "source": "ironmussa/abbacchio",
       "sourceType": "github"
     },
     "pr": {

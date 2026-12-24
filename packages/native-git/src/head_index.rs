@@ -15,11 +15,11 @@ use gix::index::{entry::Mode, extension};
 /// A file of HEAD outside the folders the index equals.
 struct HeadFile {
   id: gix::ObjectId,
-  is_submodule: bool,
+  mode: Mode,
   in_index: bool,
 }
 
-/// An index entry whose content is not HEAD's.
+/// An index entry whose content or mode is not HEAD's.
 pub struct StagedEntry {
   /// Its position in `index.entries()`.
   pub index: usize,
@@ -87,7 +87,7 @@ impl Walk<'_> {
           path,
           HeadFile {
             id: entry.object_id(),
-            is_submodule: entry.mode().is_commit(),
+            mode: entry.mode().into(),
             in_index: false,
           },
         );
@@ -98,7 +98,6 @@ impl Walk<'_> {
 }
 
 /// Compare the index with HEAD's tree; without a HEAD every entry is new.
-/// Contents only: a changed mode is not a difference.
 pub fn diff_head_index(
   repo: &gix::Repository,
   head_tree: Option<&gix::Tree<'_>>,
@@ -126,21 +125,21 @@ pub fn diff_head_index(
     for position in range {
       let entry = &index.entries()[position];
       let path = entry.path(index);
-      let head_id = match files.get_mut(path) {
+      let head = match files.get_mut(path) {
         Some(file) => {
           file.in_index = true;
-          Some(file.id)
+          Some((file.id, file.mode))
         }
         // A folder kept whole in a sparse index.
         None if entry.mode == Mode::DIR => head_tree
           .and_then(|tree| tree.lookup_entry_by_path(path.to_str_lossy().as_ref()).ok()?)
-          .map(|found| found.object_id()),
+          .map(|found| (found.object_id(), Mode::DIR)),
         None => None,
       };
-      if head_id != Some(entry.id) {
+      if head != Some((entry.id, entry.mode)) {
         diff.entries.push(StagedEntry {
           index: position,
-          head_id,
+          head_id: head.map(|(id, _)| id),
         });
       }
     }
@@ -158,7 +157,7 @@ pub fn diff_head_index(
     .map(|(path, file)| StagedDeletion {
       path,
       id: file.id,
-      is_submodule: file.is_submodule,
+      is_submodule: file.mode.is_submodule(),
     })
     .collect();
   diff.deletions.sort_by(|a, b| a.path.cmp(&b.path));

@@ -9,6 +9,7 @@ import {
   SCROLL_BUFFER_ROWS,
   useVirtualWindow,
 } from '@/components/thread/use-virtual-window';
+import { liveLandings } from '@/stores/live-landing-queue';
 
 /** How the mounted rows grow after a thread is opened (`useVirtualWindow`). */
 
@@ -96,6 +97,26 @@ test('the first paint mounts the rows in view, and the buffer follows in steps',
   }
   expect(starts.at(-1)).toBe(100 - SCROLL_BUFFER_ROWS);
   expect(commits.at(-1)!.at(-1)! - first.at(-1)!).toBe(SCROLL_BUFFER_ROWS - FIRST_BUFFER_ROWS);
+});
+
+test('the buffer does not grow while other columns wait to land', async () => {
+  const view = render(<List />);
+  const firstRow = () => Number((view.getByTestId('rows').dataset.indexes ?? '').split(' ')[0]);
+  const landed: string[] = [];
+  const land = (id: string) =>
+    liveLandings.land(id, () => {
+      landed.push(id);
+      return true;
+    });
+  void land('second');
+  void land('third');
+
+  while (landed.length < 2) {
+    await paint();
+    expect(firstRow()).toBe(100 - FIRST_BUFFER_ROWS);
+  }
+  for (let i = 0; i < 8; i++) await paint();
+  expect(firstRow()).toBe(100 - SCROLL_BUFFER_ROWS);
 });
 
 /** The list under its scroll viewport, as in the app: the viewport's ref is set after the list's effects. */

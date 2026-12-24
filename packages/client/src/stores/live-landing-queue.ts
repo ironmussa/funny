@@ -17,6 +17,9 @@
  * the middle of it stopped the grid, which then jumped to where it should be.
  * Nor while a column mounts its conversation (`column-arrival.ts`): both would
  * be mounted in one block.
+ *
+ * Work nobody sees yet waits for the queue to be empty (`whenIdle`): done
+ * between two landings, it put off every column still waiting for its turn.
  */
 import { afterColumnArrivals } from '@/components/live-columns/column-arrival';
 import { gridCellInView } from '@/components/live-columns/grid-cell-in-view';
@@ -52,6 +55,15 @@ export function createLandingQueue(deps: LandingQueueDeps) {
   const waiting: Waiting[] = [];
   /** A frame was asked for: the next landing's turn comes once it is painted and the grid is still. */
   let awaitingPaint = false;
+  const idleCallbacks = new Set<() => void>();
+
+  const isIdle = (): boolean => waiting.length === 0 && !awaitingPaint;
+
+  const runIdleCallbacks = (): void => {
+    const ready = [...idleCallbacks];
+    idleCallbacks.clear();
+    for (const fn of ready) fn();
+  };
 
   const nextAfterPaint = (): void => {
     if (awaitingPaint) return;
@@ -75,7 +87,10 @@ export function createLandingQueue(deps: LandingQueueDeps) {
     // A landing nobody wants any more writes nothing: the next one takes its turn.
     while (!awaitingPaint) {
       const entry = takeFirst();
-      if (!entry) return;
+      if (!entry) {
+        runIdleCallbacks();
+        return;
+      }
       deps.waited(deps.now() - entry.queuedAt);
       entry.run();
     }
@@ -101,6 +116,21 @@ export function createLandingQueue(deps: LandingQueueDeps) {
 
     /** Whether the thread's snapshot is here but waits for its turn. */
     isWaiting: (threadId: string): boolean => waiting.some((entry) => entry.threadId === threadId),
+
+    /**
+     * Runs `fn` when no thread waits to land and the last one is painted: at
+     * once when that is so already. Returns how to cancel it.
+     */
+    whenIdle(fn: () => void): () => void {
+      if (isIdle()) {
+        fn();
+        return () => {};
+      }
+      // Its own entry, so one function given twice runs and cancels twice.
+      const callback = () => fn();
+      idleCallbacks.add(callback);
+      return () => idleCallbacks.delete(callback);
+    },
   };
 }
 

@@ -2,6 +2,7 @@ import { useVirtualizer } from '@tanstack/react-virtual';
 import { startTransition, useEffect, useLayoutEffect, useState, type RefObject } from 'react';
 
 import { afterPaint } from '@/lib/after-paint';
+import { liveLandings } from '@/stores/live-landing-queue';
 
 import { useListScrollMargin } from './MemoizedMessageList.hooks';
 import { VIRTUAL_ROW_GAP_PX } from './MemoizedMessageList.measurement';
@@ -31,12 +32,22 @@ function nextBufferRows(rows: number): number {
 /**
  * The scroll buffer, grown from the first paint's to the full one: one step
  * per painted frame, each a transition, so a click or a keystroke goes first.
+ *
+ * It does not grow while grid columns wait to land: the rows out of view of
+ * the columns that landed came before the conversations still on "loading".
  */
 function useScrollBufferRows(): number {
   const [rows, setRows] = useState(FIRST_BUFFER_ROWS);
   useEffect(() => {
     if (rows >= SCROLL_BUFFER_ROWS) return;
-    return afterPaint(() => startTransition(() => setRows(nextBufferRows)));
+    let cancelIdle: (() => void) | undefined;
+    const cancelPaint = afterPaint(() => {
+      cancelIdle = liveLandings.whenIdle(() => startTransition(() => setRows(nextBufferRows)));
+    });
+    return () => {
+      cancelPaint();
+      cancelIdle?.();
+    };
   }, [rows]);
   return rows;
 }

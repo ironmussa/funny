@@ -127,6 +127,31 @@ describe('live landing queue', () => {
     expect(t.landed).toEqual(['a', 'b']);
   });
 
+  test('work for later runs once every thread landed and the last one is painted', () => {
+    const ran: string[] = [];
+    void t.land('a');
+    void t.land('b');
+    t.queue.whenIdle(() => ran.push('kept'));
+    t.queue.whenIdle(() => ran.push('cancelled'))();
+    t.paint();
+    t.paint();
+    expect(t.landed).toEqual(['a', 'b']);
+    expect(ran).toEqual([]);
+    t.paint();
+    expect(ran).toEqual(['kept']);
+    // Nothing waits any more: at once.
+    t.queue.whenIdle(() => ran.push('later'));
+    expect(ran).toEqual(['kept', 'later']);
+  });
+
+  test('a last thread nobody wants does not hold the work for later', () => {
+    const ran: string[] = [];
+    void t.land('gone', false);
+    t.queue.whenIdle(() => ran.push('kept'));
+    t.paint();
+    expect(ran).toEqual(['kept']);
+  });
+
   test('knows which threads wait', () => {
     void t.land('a');
     void t.land('b');

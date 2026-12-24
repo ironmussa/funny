@@ -349,8 +349,8 @@ function ThreadGroup({
           data-testid={`sidebar-${id}-toggle`}
           className="text-muted-foreground hover:bg-accent/50 hover:text-foreground flex w-full cursor-pointer items-center gap-1 rounded-md px-2 py-2 text-left select-none"
         >
-          <ChevronRight className={cn('icon-sm', isExpanded && 'rotate-90')} />
           <h2 className="text-xs font-semibold tracking-wider uppercase">{title}</h2>
+          <ChevronRight className={cn('icon-sm', isExpanded && 'rotate-90')} />
           {!isExpanded && count > 0 && (
             <span data-testid={`sidebar-${id}-count`} className="ml-1 text-xs tabular-nums">
               {count}
@@ -393,10 +393,6 @@ function ProjectThreads(props: {
           data-testid={`sidebar-project-toggle-${props.id}`}
           className="text-muted-foreground hover:bg-accent/50 hover:text-foreground flex w-full min-w-0 cursor-pointer items-center gap-1.5 rounded-md px-2 py-1 text-left select-none"
         >
-          <ChevronRight
-            aria-hidden="true"
-            className={cn('icon-sm shrink-0', isExpanded && 'rotate-90')}
-          />
           <span
             aria-hidden="true"
             className={cn(
@@ -408,6 +404,10 @@ function ProjectThreads(props: {
             <Icon className="icon-sm" />
           </span>
           <h3 className="truncate text-xs font-semibold">{props.name}</h3>
+          <ChevronRight
+            aria-hidden="true"
+            className={cn('icon-sm shrink-0', isExpanded && 'rotate-90')}
+          />
           {!isExpanded && <span className="text-xs tabular-nums">{props.total}</span>}
         </button>
       </CollapsibleTrigger>

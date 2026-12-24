@@ -42,14 +42,15 @@ export function SidebarSharedSection() {
               data-testid="sidebar-shared-toggle"
               className="flex min-w-0 flex-1 cursor-pointer items-center gap-0 px-2 py-1 text-left text-xs"
             >
-              <span className="-ml-0.5 shrink-0 rounded p-0.5">
-                <ChevronRight className={cn('icon-sm', isExpanded && 'rotate-90')} />
-              </span>
-              <span className="ml-1.5 flex min-w-0 flex-1 items-center gap-1.5">
+              <span className="flex min-w-0 flex-1 items-center gap-1.5">
                 <Users className="icon-sm text-muted-foreground shrink-0" />
                 <span className="truncate text-sm font-medium">
                   {t('sidebar.sharedTitle', { defaultValue: 'Shared with me' })}
                 </span>
+                <ChevronRight
+                  aria-hidden="true"
+                  className={cn('icon-sm shrink-0', isExpanded && 'rotate-90')}
+                />
               </span>
             </button>
           </CollapsibleTrigger>

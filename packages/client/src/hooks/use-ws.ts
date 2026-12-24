@@ -30,7 +30,7 @@ import { createClientLogger } from '@/lib/client-logger';
 import { setBrowserSessionTransport } from '@/lib/realtime/browser-session-realtime';
 import { browserSessionEventFromV1 } from '@/lib/realtime/browser-session-v1-events';
 import { createInputOrdinals } from '@/lib/realtime/input-ordinals';
-import { createLatestFrameFetcher } from '@/lib/realtime/latest-frame-fetcher';
+import { createLatestFrameFetcher, FrameFetchError } from '@/lib/realtime/latest-frame-fetcher';
 import { notifyIncompatibleProtocol } from '@/lib/realtime/protocol-mismatch';
 import { SocketIoClientRealtimePort } from '@/lib/realtime/socketio-realtime-port';
 import { metric } from '@/lib/telemetry';
@@ -82,7 +82,7 @@ const TEARDOWN_DEFER_MS = 100;
 
 async function authorizedResourceBase64(url: string): Promise<string> {
   const response = await fetch(url, { credentials: 'include', cache: 'no-store' });
-  if (!response.ok) throw new Error(`resource-fetch-${response.status}`);
+  if (!response.ok) throw new FrameFetchError(response.status);
   const blob = await response.blob();
   return new Promise((resolve, reject) => {
     const reader = new FileReader();
@@ -130,8 +130,9 @@ function connect() {
     fetch: authorizedResourceBase64,
     deliver: (sessionId, data) =>
       dispatchRealtimeEvent('browser-session:frame', '', { sessionId, data }),
-    onError: (error) =>
+    onError: (error, lost) =>
       wsLog.warn('browser.v1 frame resource unavailable', {
+        lost,
         error: error instanceof Error ? error.message : String(error),
       }),
   });

@@ -1,7 +1,7 @@
 import type { WSDesktopStreamFrameData } from '@funny/shared';
 
 import { createClientLogger } from '@/lib/client-logger';
-import { createLatestFrameFetcher } from '@/lib/realtime/latest-frame-fetcher';
+import { createLatestFrameFetcher, FrameFetchError } from '@/lib/realtime/latest-frame-fetcher';
 import { createWebCodecsStreamVideo } from '@/lib/realtime/stream-video';
 import { useDesktopPanelStore } from '@/stores/desktop-panel-store';
 
@@ -32,9 +32,10 @@ const metaBySrc = new Map<string, FrameMeta>();
 const fetcher = createLatestFrameFetcher({
   fetch: async (url) => {
     const meta = metaByUrl.get(url);
-    metaByUrl.delete(url);
     const response = await fetch(url, { credentials: 'include', cache: 'no-store' });
-    if (!response.ok) throw new Error(`desktop-frame-${response.status}`);
+    // The metadata stays for a refused frame, which may be asked for again.
+    if (!response.ok) throw new FrameFetchError(response.status);
+    metaByUrl.delete(url);
     const src = URL.createObjectURL(await response.blob());
     if (meta) metaBySrc.set(src, meta);
     return src;
@@ -48,8 +49,9 @@ const fetcher = createLatestFrameFetcher({
     }
     useDesktopPanelStore.getState().applyStreamFrame({ src, ...meta });
   },
-  onError: (error) =>
+  onError: (error, lost) =>
     log.warn('desktop stream frame unavailable', {
+      lost,
       error: error instanceof Error ? error.message : String(error),
     }),
 });

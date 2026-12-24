@@ -1,6 +1,15 @@
 type TelemetrySource = 'funny-client' | 'funny-server' | 'funny-runtime';
 
 /**
+ * The Abbacchio channel an emitter writes to. An isolated instance
+ * (`bun run dev:instance`) gets its own, `funny-client-<name>`: its benchmarks
+ * and test runs in the main funny's channels read as the main funny being slow.
+ */
+export function telemetryChannel(source: TelemetrySource, instance: string | undefined): string {
+  return instance ? `${source}-${instance}` : source;
+}
+
+/**
  * The value of `service.version`, what Abbacchio compares two builds by: the
  * short commit, with `-dirty` when the code had changes that are in no commit.
  */

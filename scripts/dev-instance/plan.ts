@@ -134,6 +134,7 @@ const DROPPED_FROM_BASE = [
 ];
 
 export interface InstanceEnvInput {
+  name: string;
   /** The environment of the process that starts the instance (PATH, HOME, …). */
   inherited: Env;
   /** The main checkout's `.env`, then the worktree's own `.env` over it. */
@@ -147,7 +148,13 @@ export interface InstanceEnvInput {
  * values win over the `.env` files, which win over the caller's environment
  * (Bun and Vite both let a process variable win over an env file).
  */
-export function planInstanceEnv({ inherited, base, ports, dataDir }: InstanceEnvInput) {
+export function planInstanceEnv({
+  name: instance,
+  inherited,
+  base,
+  ports,
+  dataDir,
+}: InstanceEnvInput) {
   const env = new Map<string, string>();
   for (const [name, value] of Object.entries(inherited)) {
     if (value !== undefined && !isLeakedFromCaller(name)) env.set(name, value);
@@ -158,6 +165,9 @@ export function planInstanceEnv({ inherited, base, ports, dataDir }: InstanceEnv
 
   const serverUrl = `http://127.0.0.1:${ports.server}`;
   const own = {
+    // Its own Abbacchio channels (telemetryChannel in @funny/shared).
+    FUNNY_INSTANCE: instance,
+    VITE_FUNNY_INSTANCE: instance,
     FUNNY_DATA_DIR: dataDir,
     DB_MODE: 'sqlite',
     PORT: String(ports.server),
@@ -281,6 +291,7 @@ export function startupLines(info: StartupInfo): string[] {
   const lines = [
     `${info.name}: ${info.url}`,
     `server ${ports.server}, runner ${ports.runner}, grpc ${ports.grpc}, data ${info.dataDir}`,
+    `Abbacchio channels: funny-{server,runtime,client}-${info.name}`,
   ];
   if (info.newDatabase) {
     // The server takes ADMIN_PASSWORD only if it passes the password policy.

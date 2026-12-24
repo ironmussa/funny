@@ -8,7 +8,7 @@
  * independently parsing env vars.
  */
 
-import { isTelemetryExportEnabled } from '@funny/shared/lib/telemetry-identity';
+import { isTelemetryExportEnabled, telemetryChannel } from '@funny/shared/lib/telemetry-identity';
 
 export interface TelemetryConfig {
   /** OTLP collector endpoint (e.g. http://localhost:4000) */
@@ -27,7 +27,7 @@ export function getTelemetryConfig(): TelemetryConfig {
     telemetryConfig = {
       endpoint,
       enabled: isTelemetryExportEnabled(),
-      serverServiceName: 'funny-runtime',
+      serverServiceName: telemetryChannel('funny-runtime', process.env.FUNNY_INSTANCE),
     };
   }
   return telemetryConfig;

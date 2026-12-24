@@ -10,7 +10,7 @@ import {
   LOG_NAMESPACE_STORAGE_PREFIX as NS_PREFIX,
 } from './log-level-keys';
 import { otlpEnabled, otlpEndpoint } from './otlp-config';
-import { clientTelemetryIdentity } from './telemetry-identity';
+import { clientChannel, clientTelemetryIdentity } from './telemetry-identity';
 
 // ── Log levels ──────────────────────────────────────────────────
 //
@@ -68,7 +68,7 @@ function getLogger(): Logger {
     shared = createLogger({
       ...clientTelemetryIdentity(),
       endpoint: otlpEndpoint ?? '',
-      serviceName: 'funny-client',
+      serviceName: clientChannel,
       enabled: otlpEnabled,
       includeUrl: true,
       level: resolveClientLogLevel(),

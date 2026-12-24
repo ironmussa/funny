@@ -12,10 +12,11 @@ import { processVersion } from '@funny/shared/lib/process-version';
 import {
   getTelemetryIdentity,
   isTelemetryExportEnabled,
+  telemetryChannel,
 } from '@funny/shared/lib/telemetry-identity';
 import { activeTrace } from '@funny/shared/lib/trace-context';
 
-const SERVICE_NAME = 'funny-server';
+const SERVICE_NAME = telemetryChannel('funny-server', process.env.FUNNY_INSTANCE);
 const endpoint = process.env.OTLP_ENDPOINT || 'http://localhost:4000';
 const enabled = isTelemetryExportEnabled();
 

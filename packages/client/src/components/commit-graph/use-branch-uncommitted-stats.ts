@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from 'react';
+import { startTransition, useEffect, useMemo, useState } from 'react';
 
 import { api } from '@/lib/api';
 import type { BranchUncommittedStatsDTO } from '@/lib/api/git';
@@ -84,6 +84,7 @@ export function useBranchUncommittedStats({
   hasGitContext,
   effectiveThreadId,
   projectModeId,
+  repositoryKey,
   status,
   summaries,
 }: {
@@ -91,6 +92,8 @@ export function useBranchUncommittedStats({
   hasGitContext: boolean;
   effectiveThreadId: string | undefined;
   projectModeId: string | null;
+  /** The repository whose checkouts are read (`graphRepositoryKey`). */
+  repositoryKey: string;
   /** The graph's git status of this checkout (the WIP row's). */
   status: WorkingTreeFields | undefined;
   summaries: readonly GraphBranchSummary[];
@@ -109,7 +112,8 @@ export function useBranchUncommittedStats({
   const enabled =
     !!visible && hasGitContext && summaries.length > 0 && (!!effectiveThreadId || !!projectModeId);
   const [loaded, setLoaded] = useState<{
-    key: string;
+    /** The repository they are of. */
+    of: string;
     stats: ReadonlyMap<string, BranchUncommittedStatsDTO>;
   } | null>(null);
 
@@ -133,19 +137,22 @@ export function useBranchUncommittedStats({
       if (result.isOk()) {
         const stats = new Map(result.value.stats.map((entry) => [entry.branch, entry]));
         // Unchanged numbers keep the same map: every commit row is memoized on it.
-        setLoaded((prev) => ({
-          key: requestKey,
-          stats: prev && sameStats(prev.stats, stats) ? prev.stats : stats,
-        }));
+        startTransition(() =>
+          setLoaded((prev) => ({
+            of: repositoryKey,
+            stats: prev && sameStats(prev.stats, stats) ? prev.stats : stats,
+          })),
+        );
       } else if (result.error.message !== 'Request aborted') {
         log.warn('branch-uncommitted-stats load failed', { error: result.error.message });
-        setLoaded({ key: requestKey, stats: EMPTY });
+        setLoaded({ of: repositoryKey, stats: EMPTY });
       }
     });
     return () => controller.abort();
-  }, [enabled, effectiveThreadId, projectModeId, requestKey, changes]);
+  }, [enabled, effectiveThreadId, projectModeId, repositoryKey, requestKey, changes]);
 
-  // While a refresh reloads, the last stats of this checkout stay; another
-  // checkout's never show.
-  return enabled && loaded?.key.startsWith(target + KEY_SEP) ? loaded.stats : EMPTY;
+  // The stats are of every checkout of the repository, so while they reload,
+  // also for another of its threads, the last ones stay; another repository's
+  // never show.
+  return enabled && loaded?.of === repositoryKey ? loaded.stats : EMPTY;
 }

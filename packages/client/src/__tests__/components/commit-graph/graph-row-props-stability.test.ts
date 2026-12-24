@@ -1,7 +1,7 @@
-import { afterEach, beforeEach, describe, expect, spyOn, test } from 'bun:test';
+import { afterEach, beforeEach, describe, expect, spyOn, test, vi } from 'bun:test';
 
 import { act, renderHook, waitFor } from '@testing-library/react';
-import { okAsync } from 'neverthrow';
+import { okAsync, ResultAsync } from 'neverthrow';
 
 import type { GraphEntry } from '@/components/commit-graph/graph-entry';
 import { sameCommitListRowProps } from '@/components/commit-graph/GraphCommitList';
@@ -100,6 +100,7 @@ describe('useBranchUncommittedStats', () => {
           hasGitContext: true,
           effectiveThreadId: undefined,
           projectModeId: 'p1',
+          repositoryKey: 'project:p1',
           status: { state: 'dirty', dirtyFileCount: 1, linesAdded, linesDeleted: 0 },
           summaries,
         }),
@@ -155,6 +156,7 @@ describe('useCommitGraphLog', () => {
         hasGitContext: true,
         effectiveThreadId: undefined,
         projectModeId: 'p1',
+        repositoryKey: 'project:p1',
         contextProjectId: 'p1',
         filters,
         onContextReset: () => {},
@@ -181,6 +183,72 @@ describe('useCommitGraphLog', () => {
     expect(result.current.entries).not.toBe(entries);
     expect(result.current.entries[1]).toBe(entries[1]);
     expect(result.current.unpushed).not.toBe(unpushed);
+  });
+
+  describe('moving to another thread', () => {
+    /** The log of `t1`, then of another thread whose page answers when told to. */
+    async function openThenMove(repositoryOfNext: string) {
+      const page = (headBranch: string) => ({
+        entries: [{ ...entry('c2', 'c1'), headBranch }, entry('c1')],
+        hasMore: false,
+        unpushedHashes: [],
+        unpulledHashes: [],
+        focus: null,
+        remotes: ['origin'],
+      });
+      const answers: (() => void)[] = [];
+      const spy = spyOn(api, 'getGitGraphLog').mockImplementation((threadId) =>
+        ResultAsync.fromSafePromise(
+          new Promise((resolve) => {
+            answers.push(() => resolve(page(threadId === 't1' ? 'one' : 'two')));
+          }),
+        ),
+      );
+      restore.push(() => spy.mockRestore());
+      const onContextReset = vi.fn();
+      const { result, rerender } = renderHook(
+        ({ threadId, repositoryKey }) => {
+          const filters = useGraphFilters();
+          return useCommitGraphLog({
+            visible: true,
+            hasGitContext: true,
+            effectiveThreadId: threadId,
+            projectModeId: null,
+            repositoryKey,
+            contextProjectId: 'p1',
+            filters,
+            onContextReset,
+          });
+        },
+        { initialProps: { threadId: 't1', repositoryKey: 'project:p1' } },
+      );
+      await act(async () => answers.shift()?.());
+      const shown = result.current.entries;
+      expect(shown).toHaveLength(2);
+      rerender({ threadId: 't2', repositoryKey: repositoryOfNext });
+      return { result, shown, onContextReset, answer: () => act(async () => answers.shift()?.()) };
+    }
+
+    // Regression: each switch dropped the commits and drew the same graph twice,
+    // empty and then full.
+    test('of the same repository keeps the commits and replaces only what differs', async () => {
+      const { result, shown, onContextReset, answer } = await openThenMove('project:p1');
+      expect(result.current.entries).toBe(shown);
+      expect(onContextReset).toHaveBeenLastCalledWith(true);
+
+      await answer();
+      expect(result.current.logLoading).toBe(false);
+      expect(result.current.entries[0].headBranch).toBe('two');
+      expect(result.current.entries[1]).toBe(shown[1]);
+    });
+
+    test('of another repository shows none of the old commits', async () => {
+      const { result, onContextReset, answer } = await openThenMove('thread:t2');
+      expect(result.current.entries).toEqual([]);
+      expect(onContextReset).toHaveBeenLastCalledWith(false);
+      await answer();
+      expect(result.current.entries).toHaveLength(2);
+    });
   });
 });
 
@@ -305,6 +373,7 @@ describe('useBranchCheckouts', () => {
           hasGitContext: true,
           effectiveThreadId: undefined,
           projectModeId: 'p1',
+          repositoryKey: 'project:p1',
           remoteProjectId: null,
           status,
           entries,

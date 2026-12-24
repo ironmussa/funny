@@ -47,7 +47,7 @@ export function useGraphFilters() {
     syncFilterRef.current = 'all';
     setSyncFilter('all');
     authorsRef.current = [];
-    setAuthors([]);
+    setAuthors((prev) => (prev.length > 0 ? [] : prev));
   }, []);
 
   return {

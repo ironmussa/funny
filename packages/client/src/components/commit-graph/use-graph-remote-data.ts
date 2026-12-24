@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useState } from 'react';
+import { startTransition, useCallback, useEffect, useMemo, useState } from 'react';
 
 import type { GraphEntry } from '@/components/commit-graph/graph-entry';
 import { useCommitAvatars } from '@/data/commit-avatars/hooks';
@@ -25,8 +25,8 @@ export function useRebaseEvents({
   const [selectedRebaseEvent, setSelectedRebaseEvent] = useState<GitRebaseReflogEventDTO | null>(
     null,
   );
-  const resetRebaseEvents = useCallback(() => {
-    setRebaseEvents([]);
+  const resetRebaseEvents = useCallback((keepsHistory: boolean) => {
+    if (!keepsHistory) setRebaseEvents([]);
     setSelectedRebaseEvent(null);
   }, []);
 
@@ -39,7 +39,13 @@ export function useRebaseEvents({
     request.then((result) => {
       if (controller.signal.aborted) return;
       if (result.isOk()) {
-        setRebaseEvents(result.value.events);
+        const { events } = result.value;
+        // The graph's rebase links are computed again for a new array.
+        startTransition(() =>
+          setRebaseEvents((prev) =>
+            JSON.stringify(prev) === JSON.stringify(events) ? prev : events,
+          ),
+        );
       } else if (result.error.message !== 'Request aborted') {
         log.warn('reflog-events load failed', { error: result.error.message });
         setRebaseEvents([]);

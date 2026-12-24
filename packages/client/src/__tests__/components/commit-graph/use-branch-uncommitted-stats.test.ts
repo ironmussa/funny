@@ -1,7 +1,7 @@
 import { afterEach, describe, expect, spyOn, test } from 'bun:test';
 
 import { act, renderHook, waitFor } from '@testing-library/react';
-import { okAsync } from 'neverthrow';
+import { okAsync, ResultAsync } from 'neverthrow';
 
 import {
   uncommittedStatsRefreshKey,
@@ -91,6 +91,7 @@ describe('useBranchUncommittedStats', () => {
           hasGitContext: true,
           effectiveThreadId: undefined,
           projectModeId: 'p1',
+          repositoryKey: 'project:p1',
           status,
           summaries,
         }),
@@ -119,6 +120,7 @@ describe('useBranchUncommittedStats', () => {
         hasGitContext: true,
         effectiveThreadId: undefined,
         projectModeId: 'p1',
+        repositoryKey: 'project:p1',
         status: clean,
         summaries: onlyFeat,
       }),
@@ -143,6 +145,7 @@ describe('useBranchUncommittedStats', () => {
         hasGitContext: true,
         effectiveThreadId: 't1',
         projectModeId: null,
+        repositoryKey: 'project:p1',
         status: dirty,
         summaries: [],
       }),
@@ -164,6 +167,7 @@ describe('useBranchUncommittedStats', () => {
           hasGitContext: true,
           effectiveThreadId: 't1',
           projectModeId: null,
+          repositoryKey: 'project:p1',
           status: clean,
           summaries,
         }),
@@ -177,5 +181,35 @@ describe('useBranchUncommittedStats', () => {
     rerender({ summaries: [summary('feat', 'synced')] });
     await waitFor(() => expect(result.current.get('feat')?.linesAdded).toBe(2));
     expect(spy).toHaveBeenCalledTimes(1);
+  });
+
+  test("another thread of the repository keeps the last stats, another repository's never show", async () => {
+    const spy = spyOn(api, 'getBranchUncommittedStats').mockImplementation(() =>
+      okAsync({ stats }),
+    );
+    restore.push(() => spy.mockRestore());
+    const { result, rerender } = renderHook(
+      ({ threadId, repositoryKey }) =>
+        useBranchUncommittedStats({
+          visible: true,
+          hasGitContext: true,
+          effectiveThreadId: threadId,
+          projectModeId: null,
+          repositoryKey,
+          status: clean,
+          summaries: onlyFeat,
+        }),
+      { initialProps: { threadId: 't1', repositoryKey: 'project:p1' } },
+    );
+    await waitFor(() => expect(result.current.get('feat')?.linesAdded).toBe(2));
+    const shown = result.current;
+
+    spy.mockImplementation(() => ResultAsync.fromSafePromise(new Promise(() => {})));
+    rerender({ threadId: 't2', repositoryKey: 'project:p1' });
+    expect(spy.mock.calls.at(-1)?.[0]).toBe('t2');
+    expect(result.current).toBe(shown);
+
+    rerender({ threadId: 't3', repositoryKey: 'thread:t3' });
+    expect(result.current.size).toBe(0);
   });
 });

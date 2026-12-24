@@ -1,4 +1,4 @@
-import { memo, useCallback, useMemo, useRef, useState } from 'react';
+import { memo, useDeferredValue, useMemo, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 
 import {
@@ -104,6 +104,23 @@ function GraphSearchRow({
  */
 function readsHistory(context: { hasGitContext: boolean; worktreeMissing?: boolean }): boolean {
   return context.hasGitContext && !context.worktreeMissing;
+}
+
+/**
+ * The git context the graph shows. Deferred: moving the graph to another thread
+ * renders every row of it (60-80 ms), and the thread's own column, picked with
+ * the same click, comes first. The whole graph reads this one, so an action on
+ * it is always for the thread it shows.
+ */
+function useShownGitContext() {
+  const context = useDeferredValue(useGraphGitContext());
+  const { effectiveThreadId, projectModeId, gitThread } = context;
+  return {
+    ...context,
+    canReadHistory: readsHistory(context),
+    // The project whose remote resolves commit links and GitHub avatars.
+    remoteProjectId: projectModeId ?? (effectiveThreadId ? gitThread?.projectId : null),
+  };
 }
 
 /**
@@ -228,9 +245,9 @@ function GraphDialogs({
 // the review pane's state, and a render of the graph costs 100-400 ms.
 export const CommitGraphTab = memo(function CommitGraphTab({ visible }: CommitGraphTabProps) {
   const { t } = useTranslation();
-  const graphContext = useGraphGitContext();
-  const { effectiveThreadId, projectModeId, gitThread, threadBranchField } = graphContext;
-  const canReadHistory = readsHistory(graphContext);
+  const graphContext = useShownGitContext();
+  const { effectiveThreadId, projectModeId, threadBranchField, repositoryKey } = graphContext;
+  const { canReadHistory, remoteProjectId } = graphContext;
 
   const [selectedHash, setSelectedHash] = useState<string | null>(null);
   const [selectedUncommittedBranch, setSelectedUncommittedBranch] =
@@ -261,14 +278,13 @@ export const CommitGraphTab = memo(function CommitGraphTab({ visible }: CommitGr
     hasGitContext: canReadHistory,
     effectiveThreadId,
     projectModeId,
-    contextProjectId: gitThread?.projectId,
+    contextProjectId: graphContext.gitThread?.projectId,
+    repositoryKey,
     filters,
     onContextReset: resetRebaseEvents,
   });
   const avatarByEmail = useEmailAvatars(entries);
 
-  // The project whose remote resolves commit links and GitHub avatars.
-  const remoteProjectId = projectModeId ?? (effectiveThreadId ? gitThread?.projectId : null);
   const githubBrowseBaseUrl = useGithubBrowseBaseUrl(remoteProjectId);
   const createThreadFromBranch = useCreateThreadFromBranch(remoteProjectId);
   const githubAvatarBySha = useGraphCommitAvatars(remoteProjectId, entries, unpushed);
@@ -312,10 +328,6 @@ export const CommitGraphTab = memo(function CommitGraphTab({ visible }: CommitGr
     loadMore,
   });
 
-  const clearSearch = useCallback(() => {
-    updateSearchQuery('');
-  }, [updateSearchQuery]);
-
   const selectedCommit = entries.find((e) => e.hash === selectedHash);
   const { branchSummaries, branchUncommittedStats, checkoutRowProps } = useBranchCheckouts({
     visible,
@@ -323,6 +335,7 @@ export const CommitGraphTab = memo(function CommitGraphTab({ visible }: CommitGr
     effectiveThreadId,
     projectModeId,
     remoteProjectId,
+    repositoryKey,
     status: wipRawStatus,
     entries,
     refreshLog,
@@ -428,7 +441,7 @@ export const CommitGraphTab = memo(function CommitGraphTab({ visible }: CommitGr
       <GraphSearchRow
         filters={filters}
         onQueryChange={updateSearchQuery}
-        onClear={clearSearch}
+        onClear={() => updateSearchQuery('')}
         matchCount={displayEntries.length}
         total={entries.length}
         loading={isFiltering && logLoading}

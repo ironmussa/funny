@@ -3,7 +3,7 @@ import { useMemo } from 'react';
 import { useThreadRowField } from '@/data/threads/hooks';
 import { useWorktreeMissing } from '@/data/worktree-state/hooks';
 import { useRightPaneProjectId, useRightPaneThreadId } from '@/hooks/use-right-pane-target';
-import { canLoadGitHistory, isUnconfirmedThread } from '@/lib/thread-variant';
+import { canLoadGitHistory, isUnconfirmedThread, runsInSandbox } from '@/lib/thread-variant';
 import {
   useThreadProjectId,
   useThreadSelector,
@@ -56,8 +56,22 @@ function useGraphGitThread(effectiveThreadId: string | undefined) {
 }
 
 /**
+ * Names the repository a graph reads. A project's threads share one, whatever
+ * worktree they work in; a sandbox thread has a clone of its own.
+ */
+export function graphRepositoryKey(
+  threadId: string | undefined,
+  gitThread: { projectId: string; runtime?: string | null } | null,
+  projectModeId: string | null,
+): string {
+  if (!threadId || !gitThread) return `project:${projectModeId ?? ''}`;
+  return runsInSandbox(gitThread) ? `thread:${threadId}` : `project:${gitThread.projectId}`;
+}
+
+/**
  * Whose history the graph shows: the right pane's thread, or (with no thread)
- * its project, and whether that target has a git history to load at all.
+ * its project, and whether that target has a git history to load at all. One
+ * object per change of what it says, so it can be deferred as a whole.
  */
 export function useGraphGitContext() {
   const selectedProjectId = useRightPaneProjectId();
@@ -71,15 +85,30 @@ export function useGraphGitContext() {
   // The checkout is gone (missing-worktree-state): there is no history to read.
   const worktreeMissing = useWorktreeMissing(gitThread, effectiveThreadId);
 
-  return {
-    effectiveThreadId,
-    projectModeId,
-    gitThread,
-    threadBranchField,
-    hasGitContext,
-    awaitingThread,
-    /** There is a graph to show: a history to read, now or once the thread exists. */
-    showsGraph: hasGitContext || awaitingThread,
-    worktreeMissing,
-  };
+  const repositoryKey = graphRepositoryKey(effectiveThreadId, gitThread, projectModeId);
+
+  return useMemo(
+    () => ({
+      effectiveThreadId,
+      projectModeId,
+      gitThread,
+      threadBranchField,
+      repositoryKey,
+      hasGitContext,
+      awaitingThread,
+      /** There is a graph to show: a history to read, now or once the thread exists. */
+      showsGraph: hasGitContext || awaitingThread,
+      worktreeMissing,
+    }),
+    [
+      effectiveThreadId,
+      projectModeId,
+      gitThread,
+      threadBranchField,
+      repositoryKey,
+      hasGitContext,
+      awaitingThread,
+      worktreeMissing,
+    ],
+  );
 }

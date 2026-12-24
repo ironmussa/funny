@@ -1,5 +1,6 @@
 import type { TFunction } from 'i18next';
 import {
+  startTransition,
   useCallback,
   useEffect,
   useMemo,
@@ -109,22 +110,25 @@ function applyGraphLogPage(
   append: boolean,
 ): GraphLogPage {
   const { entries: next, hasMore: more, unpushedHashes, unpulledHashes = [] } = page;
-  sink.setLogErrorMessage(null);
   sink.loadedLogSkipRef.current = append ? skip + next.length : next.length;
   const merged = append
     ? mergeLogEntriesByHash(sink.entriesRef.current, next)
     : keepUnchangedEntries(sink.entriesRef.current, uniqueLogEntriesByHash(next));
   sink.entriesRef.current = merged;
-  sink.setEntries(merged);
   sink.hasMoreRef.current = more;
-  sink.setHasMore(more);
-  sink.setUnpushed((prev) => mergeHashes(prev, unpushedHashes, append));
-  sink.setUnpulled((prev) => mergeHashes(prev, unpulledHashes, append));
-  if (!append) {
+  // Laying out and rendering a page takes 60-80 ms: a transition, so it does
+  // not hold a click or the conversation loading beside the graph.
+  startTransition(() => {
+    sink.setLogErrorMessage(null);
+    sink.setEntries(merged);
+    sink.setHasMore(more);
+    sink.setUnpushed((prev) => mergeHashes(prev, unpushedHashes, append));
+    sink.setUnpulled((prev) => mergeHashes(prev, unpulledHashes, append));
+    if (append) return;
     const focus = page.focus ?? null;
     sink.setFocusInfo((prev) => (JSON.stringify(prev) === JSON.stringify(focus) ? prev : focus));
     sink.setRemotes((prev) => (sameList(prev, page.remotes ?? []) ? prev : (page.remotes ?? [])));
-  }
+  });
   return { entries: merged, hasMore: more };
 }
 
@@ -179,9 +183,14 @@ interface UseCommitGraphLogOptions {
   projectModeId: string | null;
   /** Project of the thread (or project mode) — part of the context key. */
   contextProjectId: string | null | undefined;
+  /** The repository the log is read from (`graphRepositoryKey`). */
+  repositoryKey: string;
   filters: GraphFilters;
-  /** Called when the context changes, to drop state that belongs to the old one. */
-  onContextReset: () => void;
+  /**
+   * Called when the context changes, to drop state that belongs to the old one.
+   * `keepsHistory`: the new one shows the same history until its own loads.
+   */
+  onContextReset: (keepsHistory: boolean) => void;
 }
 
 /** Whether a page is being fetched or the last one failed, and the request's guards. */
@@ -293,20 +302,27 @@ function useGraphLogState() {
 type GraphLogState = ReturnType<typeof useGraphLogState>;
 type LoadGraphLog = (skip?: number, append?: boolean) => Promise<GraphLogPage | null>;
 
-/** Identifies what the log shows: the thread or project, the branch scope and the focus. */
-function graphContextKey(
-  effectiveThreadId: string | undefined,
-  projectModeId: string | null,
-  contextProjectId: string | null | undefined,
+/** Identifies which commits the log walks, whoever asks: the scope, the focus and the refs. */
+function graphWalkKey(
   branchScope: GraphBranchScope,
   focus: GraphFocusQuery | null,
   refFilter: GraphRefFilter,
 ): string {
   const focusKey = focus ? `${focus.branch}:${focus.includePending}` : '';
   const refsKey = `${refFilter.side}:${refFilter.remotes.join(',')}`;
+  return `${branchScope}::${focusKey}::${refsKey}`;
+}
+
+/** Identifies what the log shows: the thread or project, and the commits it walks. */
+function graphContextKey(
+  effectiveThreadId: string | undefined,
+  projectModeId: string | null,
+  contextProjectId: string | null | undefined,
+  walkKey: string,
+): string {
   return `${effectiveThreadId || projectModeId || ''}::${
     contextProjectId ?? projectModeId ?? ''
-  }::${branchScope}::${focusKey}::${refsKey}`;
+  }::${walkKey}`;
 }
 
 /**
@@ -403,6 +419,7 @@ export function useCommitGraphLog({
   effectiveThreadId,
   projectModeId,
   contextProjectId,
+  repositoryKey,
   filters,
   onContextReset,
 }: UseCommitGraphLogOptions) {
@@ -434,13 +451,12 @@ export function useCommitGraphLog({
     pageSink,
   } = state;
 
+  const walkKey = graphWalkKey(branchScope, focus, refFilter);
   const gitContextKey = graphContextKey(
     effectiveThreadId,
     projectModeId,
     contextProjectId,
-    branchScope,
-    focus,
-    refFilter,
+    walkKey,
   );
 
   const loadLog = useCallback(
@@ -476,7 +492,9 @@ export function useCommitGraphLog({
           return out;
         },
         () => {
-          setLogLoading(false);
+          // With the page it ends: done before the page shows, the graph would
+          // say there are no commits.
+          startTransition(() => setLogLoading(false));
           loadingRef.current = false;
         },
       );
@@ -540,15 +558,23 @@ export function useCommitGraphLog({
 
   const hasLoaded = useCallback(() => loadedRef.current, [loadedRef]);
   const { resetFilters } = filters;
+  // What the loaded pages are of. Another thread of the same repository walks
+  // the same commits, but for where its HEAD is: they stay until its own page
+  // replaces what differs. Dropping them drew the whole graph twice per switch.
+  const pagesOfRef = useRef<string | null>(null);
+  const canLoad = visible && hasGitContext;
   useGraphLogContextLoad({
     gitContextKey,
-    canLoad: visible && hasGitContext,
+    canLoad,
     hasLoaded,
     loadFirstPage: refreshLog,
     resetContext: () => {
+      const pagesOf = `${repositoryKey}::${walkKey}`;
+      const keepsHistory = !!canLoad && pagesOfRef.current === pagesOf;
+      pagesOfRef.current = pagesOf;
       state.resetRequest();
-      state.resetPages();
-      onContextReset();
+      if (!keepsHistory) state.resetPages();
+      onContextReset(keepsHistory);
       // Drop the filter query — it belongs to the old context.
       resetFilters();
     },

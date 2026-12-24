@@ -4,7 +4,10 @@ import { act, renderHook } from '@testing-library/react';
 import { okAsync } from 'neverthrow';
 import type { ReactNode } from 'react';
 
-import { useGraphGitContext } from '@/components/commit-graph/use-graph-git-context';
+import {
+  graphRepositoryKey,
+  useGraphGitContext,
+} from '@/components/commit-graph/use-graph-git-context';
 import { buildThread } from '@/data/threads/testing';
 import { ThreadProvider } from '@/stores/thread-context';
 import { useThreadStore } from '@/stores/thread-store';
@@ -57,5 +60,17 @@ describe('useGraphGitContext', () => {
     await act(() => useThreadStore.getState().confirmCreatedThread(server));
 
     expect(result.current).toMatchObject({ hasGitContext: true, awaitingThread: false });
+  });
+});
+
+describe('graphRepositoryKey', () => {
+  test('is the project for its own view and its threads, and a sandbox thread is alone', () => {
+    const project = graphRepositoryKey(undefined, null, 'p1');
+    expect(graphRepositoryKey('t1', { projectId: 'p1', runtime: 'local' }, null)).toBe(project);
+    expect(graphRepositoryKey('t2', { projectId: 'p1' }, null)).toBe(project);
+    expect(graphRepositoryKey('t3', { projectId: 'p2' }, null)).not.toBe(project);
+    expect(graphRepositoryKey('t4', { projectId: 'p1', runtime: 'sandbox' }, null)).not.toBe(
+      project,
+    );
   });
 });

@@ -23,6 +23,7 @@ import {
   type StoredToolPolicy,
   type ToolPolicyId,
 } from '@funny/shared/tool-policy';
+import { isWorktreeRemoved } from '@funny/shared/worktree-state';
 import { err, ok, type Result } from 'neverthrow';
 
 import { isAndroidSandbox } from './device-automation/sandbox-android.js';
@@ -363,17 +364,24 @@ export function hasNoWorktreeRecorded(thread: {
 }
 
 /**
- * Returns true for a worktree thread whose checkout is gone: its recorded
+ * Returns true for a worktree thread whose checkout is gone: funny removed the
+ * worktree and cleared its path (`isWorktreeRemoved`), or the recorded
  * `worktreePath` has no `.git` entry, because the worktree was removed outside
  * funny (`git worktree remove`, a deleted folder). A folder that something
  * recreated without `.git` counts as gone too: git would walk up to the
  * mount point and answer "not a git repository".
  */
 export function isWorktreeCheckoutMissing(
-  thread: { mode?: string | null; worktreePath?: string | null },
+  thread: {
+    mode?: string | null;
+    worktreePath?: string | null;
+    runtime?: string | null;
+    status?: string | null;
+  },
   exists: (path: string) => boolean = existsSync,
 ): boolean {
-  if (thread.mode !== 'worktree' || !thread.worktreePath) return false;
+  if (thread.mode !== 'worktree') return false;
+  if (!thread.worktreePath) return isWorktreeRemoved(thread);
   return !exists(join(thread.worktreePath, '.git'));
 }
 

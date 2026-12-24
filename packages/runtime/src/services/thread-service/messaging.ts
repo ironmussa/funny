@@ -182,6 +182,8 @@ async function sendMessageImpl(rawParams: SendMessageParams): Promise<SendMessag
     contentPreview: rawParams.content.slice(0, 120),
   });
 
+  requireCheckout(thread);
+
   // Resolve cwd through the single source of truth (covers scratch / worktree /
   // normal threads). Fetch the project once and reuse for followUpMode below.
   const project = thread.projectId
@@ -189,7 +191,6 @@ async function sendMessageImpl(rawParams: SendMessageParams): Promise<SendMessag
     : null;
   const cwdResult = resolveThreadCwd(thread, project ? { path: project.path } : null);
   if (cwdResult.isErr()) throw new ThreadServiceError(cwdResult.error.message, 400);
-  requireCheckout(thread);
   const cwd = cwdResult.value;
   let params = await withStagedUploads(rawParams, rawParams.threadId, cwd);
 

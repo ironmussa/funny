@@ -83,7 +83,8 @@ export function forgetThreadHead(
 
 export interface ThreadWorktreeTarget {
   threadId: string;
-  worktreePath: string;
+  /** Null once funny removed the worktree and cleared the thread's path. */
+  worktreePath: string | null;
   branch?: string | null;
   baseBranch?: string | null;
 }
@@ -173,11 +174,35 @@ async function baseRefs(repo: string, baseBranch: string | null | undefined): Pr
   return refs;
 }
 
+/** The branch's last commit funny knows of: the recorded head, else a stale registration's. */
+async function lastKnownCommit(
+  repo: string,
+  { threadId, worktreePath }: ThreadWorktreeTarget,
+): Promise<string | null> {
+  const ref = threadHeadRef(threadId);
+  const recorded = ref ? await resolveCommit(repo, ref) : null;
+  if (recorded || !worktreePath) return recorded;
+  return staleRegistrationCommit(repo, worktreePath);
+}
+
+/** Whether `sha`'s changes are in the base branch, local or on `origin`. */
+async function isInAnyBase(
+  repo: string,
+  sha: string,
+  baseBranch: string | null | undefined,
+): Promise<boolean> {
+  for (const base of await baseRefs(repo, baseBranch)) {
+    if (await isCommitInBase(repo, sha, base)) return true;
+  }
+  return false;
+}
+
 async function readFacts(
   projectPath: string,
   target: ThreadWorktreeTarget,
 ): Promise<ThreadWorktreeFacts> {
-  if (worktreeCheckoutExists(target.worktreePath)) return PRESENT;
+  const { worktreePath } = target;
+  if (worktreePath && worktreeCheckoutExists(worktreePath)) return PRESENT;
   const branch = isSafeGitRefArg(target.branch) ? target.branch : null;
   const localBranchExists = branch
     ? (await resolveCommit(projectPath, `refs/heads/${branch}`)) !== null
@@ -185,20 +210,14 @@ async function readFacts(
   const remoteBranchExists = branch
     ? (await resolveCommit(projectPath, `refs/remotes/origin/${branch}`)) !== null
     : false;
-  const ref = threadHeadRef(target.threadId);
-  const recorded = ref ? await resolveCommit(projectPath, ref) : null;
-  const stale = recorded ? null : await staleRegistrationCommit(projectPath, target.worktreePath);
-  const headCommit = recorded ?? stale;
+  const headCommit = await lastKnownCommit(projectPath, target);
   const commitExists = headCommit ? (await resolveCommit(projectPath, headCommit)) !== null : false;
-  let inBase = false;
-  if (headCommit && commitExists && !localBranchExists && !remoteBranchExists) {
-    for (const base of await baseRefs(projectPath, target.baseBranch)) {
-      if (await isCommitInBase(projectPath, headCommit, base)) {
-        inBase = true;
-        break;
-      }
-    }
-  }
+  const branchGone = !localBranchExists && !remoteBranchExists;
+  const inBase =
+    !!headCommit &&
+    commitExists &&
+    branchGone &&
+    (await isInAnyBase(projectPath, headCommit, target.baseBranch));
   return {
     checkoutExists: false,
     localBranchExists,

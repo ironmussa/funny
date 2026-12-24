@@ -9,6 +9,7 @@ import { fetchForThread, fetchProjectStatus, fetchForProject } from '@/data/git-
 import { useOpenThreadGitStatus, useProjectGitStatus } from '@/data/git-status/hooks';
 import { useProjectCurrentBranch, useProjects } from '@/data/projects/hooks';
 import { usePRDetail } from '@/data/pull-requests/hooks';
+import { useWorktreeMissing } from '@/data/worktree-state/hooks';
 import { useReviewState } from '@/hooks/use-review-state';
 import { useRightPaneProjectId, useRightPaneThreadId } from '@/hooks/use-right-pane-target';
 import { useThreadById } from '@/lib/thread-selectors';
@@ -218,6 +219,7 @@ function useReviewPaneTarget() {
     target.projectModeId,
     target.localThreadProjectId,
   );
+  const worktreeMissing = useWorktreeMissing(target.effectiveThreadId);
   const statusFields = deriveGitStatusFields(gitStatus, target.targetProjectId);
   const { threads: prThreads } = usePRDetail(
     statusFields.projectId || undefined,
@@ -231,6 +233,7 @@ function useReviewPaneTarget() {
     openOnHost,
     isAgentRunning,
     gitStatus,
+    worktreeMissing,
     prThreads,
   };
 }

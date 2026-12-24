@@ -83,7 +83,7 @@ export function useGraphGitContext() {
   // The thread is still being created: its history loads once the server confirms it.
   const awaitingThread = !!gitThread?.projectId && isUnconfirmedThread(gitThread);
   // The checkout is gone (missing-worktree-state): there is no history to read.
-  const worktreeMissing = useWorktreeMissing(gitThread, effectiveThreadId);
+  const worktreeMissing = useWorktreeMissing(effectiveThreadId);
 
   const repositoryKey = graphRepositoryKey(effectiveThreadId, gitThread, projectModeId);
 
@@ -96,8 +96,8 @@ export function useGraphGitContext() {
       repositoryKey,
       hasGitContext,
       awaitingThread,
-      /** There is a graph to show: a history to read, now or once the thread exists. */
-      showsGraph: hasGitContext || awaitingThread,
+      /** There is a graph to show (now or once the thread exists), or why there is none. */
+      showsGraph: hasGitContext || awaitingThread || worktreeMissing,
       worktreeMissing,
     }),
     [

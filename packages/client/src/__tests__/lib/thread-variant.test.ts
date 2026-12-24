@@ -6,6 +6,7 @@ import { buildThread } from '@/data/threads/testing';
 import {
   canDeleteWhileBusy,
   isWorktreeMissing,
+  rowReportsMissingWorktree,
   runsInSandbox,
   sandboxSetupFailed,
   canConvertToWorktree,
@@ -304,11 +305,28 @@ describe('isWorktreeMissing', () => {
     ).toBe(false);
   });
 
-  test('never a done thread — the worktree was removed intentionally', () => {
+  test('a worktree funny removed, whose path it cleared, whatever the git status says', () => {
+    const cleaned = makeThread({ mode: 'worktree', worktreePath: undefined, status: 'completed' });
+    expect(isWorktreeMissing(cleaned, undefined)).toBe(true);
+    expect(isWorktreeMissing(cleaned, { worktreeMissing: false })).toBe(true);
+    // Its row in the lists keeps its git state: the removal was expected.
+    expect(rowReportsMissingWorktree(cleaned, undefined)).toBe(false);
+  });
+
+  test('not while the worktree is being prepared, nor for a sandbox thread', () => {
+    const cleared = { mode: 'worktree', worktreePath: undefined } as const;
+    expect(isWorktreeMissing(makeThread({ ...cleared, status: 'setting_up' }), null)).toBe(false);
+    expect(isWorktreeMissing(makeThread({ ...cleared, status: 'idle' }), null)).toBe(false);
     expect(
-      isWorktreeMissing(makeThread({ mode: 'worktree', stage: 'done' }), {
-        worktreeMissing: true,
-      }),
+      isWorktreeMissing(makeThread({ ...cleared, status: 'completed', runtime: 'sandbox' }), null),
     ).toBe(false);
+  });
+
+  test('a done thread takes no message either, but its row does not report it', () => {
+    const done = makeThread({ mode: 'worktree', stage: 'done', worktreePath: '/wt/gone' });
+    expect(isWorktreeMissing(done, { worktreeMissing: true })).toBe(true);
+    expect(rowReportsMissingWorktree(done, { worktreeMissing: true })).toBe(false);
+    const review = { ...done, stage: 'review' as const };
+    expect(rowReportsMissingWorktree(review, { worktreeMissing: true })).toBe(true);
   });
 });

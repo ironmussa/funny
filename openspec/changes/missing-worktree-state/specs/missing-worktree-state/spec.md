@@ -85,6 +85,22 @@ Restore worktree and Recover commits SHALL recreate the worktree at the thread's
 - **WHEN** the user restores a thread whose branch was deleted after the notice was shown
 - **THEN** the restore is refused and the notice shows the thread's new state
 
+### Requirement: A worktree funny removed is missing too
+
+A worktree thread whose recorded path funny cleared when it removed the worktree (a storage cleanup, an archive, a move to done), or whose worktree could not be created, SHALL be treated as a thread whose checkout is missing, in every stage: the notice takes the composer's place and a follow-up is refused with `worktree-missing`. A thread whose worktree is still to come (being set up, or a backlog thread not started) and a sandbox thread SHALL NOT be.
+
+Restore and Recover commits SHALL then create the worktree at a new path, on a new branch name when the thread's was cleared, and the agent's next start SHALL rebuild its context from the conversation. The thread's row in lists SHALL NOT report such a worktree as missing.
+
+#### Scenario: Follow-up after a storage cleanup
+
+- **WHEN** the user opens a thread in review or done whose worktree funny removed
+- **THEN** the notice with its actions is shown instead of the composer
+
+#### Scenario: Worktree still being set up
+
+- **WHEN** the user opens a thread whose worktree is being created
+- **THEN** no notice is shown
+
 ### Requirement: Continue in a new worktree keeps the thread
 
 Continue in a new worktree SHALL create a new branch and worktree from the thread's current base branch, point the same thread at them, and keep its conversation; the agent's next start SHALL rebuild its context from the conversation. It SHALL be offered only when the branch is gone (`integrated`, `lost`, `unknown`).

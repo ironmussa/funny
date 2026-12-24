@@ -140,6 +140,63 @@ describe('restore', () => {
   });
 });
 
+describe('a thread whose path funny cleared with its worktree', () => {
+  const cleaned: RecoveryThread = {
+    ...THREAD,
+    worktreePath: null,
+    runtime: 'local',
+    status: 'completed',
+  };
+
+  beforeEach(() => {
+    deps.getThread = vi.fn(async () => cleaned);
+  });
+
+  test('inspect answers its state', async () => {
+    setFacts({ localBranchExists: true });
+    const state = (await createWorktreeRecovery(deps).inspect(THREAD.id))._unsafeUnwrap();
+    expect(state).toMatchObject({ state: 'restorable', worktreePath: null });
+  });
+
+  test('restore picks a path, records it and rebuilds the context', async () => {
+    const kept = { localBranchExists: true };
+    setFacts(kept, kept, { checkoutExists: true });
+    const state = (await createWorktreeRecovery(deps).restore(THREAD.id))._unsafeUnwrap();
+    const worktreePath = '/wt/project/project-feat-x';
+    expect(deps.updateThread).toHaveBeenCalledWith(THREAD.id, {
+      branch: THREAD.branch,
+      worktreePath,
+      sessionId: null,
+      contextRecoveryReason: 'worktree-convert',
+    });
+    expect(state).toMatchObject({ state: 'present', worktreePath });
+  });
+
+  test('recover without a branch name puts the commit on a new branch', async () => {
+    deps.getThread = vi.fn(async () => ({ ...cleaned, branch: null }));
+    const lost = { headCommit: 'abc123', commitExists: true };
+    setFacts(lost, lost, { checkoutExists: true });
+    const state = (await createWorktreeRecovery(deps).restore(THREAD.id))._unsafeUnwrap();
+    const branch = 'project/fix-the-bug-thread';
+    expect(deps.recreateBranch).toHaveBeenCalledWith('/repo/project', branch, 'abc123');
+    expect(state).toMatchObject({ state: 'present', branch });
+  });
+
+  test('continue works without a path or a branch', async () => {
+    deps.getThread = vi.fn(async () => ({ ...cleaned, branch: null }));
+    setFacts({}, { checkoutExists: true });
+    const result = await createWorktreeRecovery(deps).continueInNewWorktree(THREAD.id);
+    expect(result._unsafeUnwrap().state).toBe('present');
+  });
+
+  test('a thread whose worktree is still being created has nothing to recover', async () => {
+    deps.getThread = vi.fn(async () => ({ ...cleaned, status: 'setting_up' }));
+    const result = await createWorktreeRecovery(deps).continueInNewWorktree(THREAD.id);
+    expect(result._unsafeUnwrapErr().statusCode).toBe(400);
+    expect(deps.prepareWorktree).not.toHaveBeenCalled();
+  });
+});
+
 describe('continueInNewWorktree', () => {
   test('creates a free branch from the base and points the thread at it', async () => {
     setFacts({ headCommit: 'abc', commitExists: true, inBase: true }, { checkoutExists: true });

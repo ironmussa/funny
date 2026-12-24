@@ -14,7 +14,9 @@
  * - `restore`: Restore worktree (`restorable`) and Recover commits
  *   (recoverable `lost`, which first creates the branch at the recorded
  *   commit). The worktree is created at the thread's recorded path and the
- *   thread row is left as it is, so the agent's session resumes.
+ *   thread row is left as it is, so the agent's session resumes. A thread whose
+ *   path funny cleared with its worktree gets a new path, and its next start
+ *   rebuilds the context as in `continueInNewWorktree`.
  * - `continueInNewWorktree`: a new branch from the thread's base, for a
  *   thread whose branch is gone; the conversation is kept and the agent's next
  *   start rebuilds its context from it (`worktree-convert`).
@@ -34,6 +36,7 @@ import type { DomainError } from '@funny/shared/errors';
 import {
   allowsWorktreeAction,
   decideWorktreeState,
+  isWorktreeRemoved,
   type WorktreeAction,
   type WorktreeState,
 } from '@funny/shared/worktree-state';
@@ -64,6 +67,8 @@ export interface RecoveryThread {
   mode?: string | null;
   isScratch?: boolean;
   worktreePath?: string | null;
+  runtime?: string | null;
+  status?: string | null;
   branch?: string | null;
   baseBranch?: string | null;
 }
@@ -88,11 +93,12 @@ export interface WorktreeRecoveryDeps {
 
 /** A worktree thread and its project checkout. */
 interface Located {
-  thread: RecoveryThread & { worktreePath: string };
+  thread: RecoveryThread;
   projectPath: string;
 }
 
 const NOT_A_WORKTREE = 'This thread does not run in a worktree';
+const NO_WORKTREE_YET = "This thread's worktree is not created yet";
 
 function stateOf(thread: RecoveryThread, facts: ThreadWorktreeFacts): WorktreeState {
   return {
@@ -121,19 +127,18 @@ export function createWorktreeRecovery(deps: WorktreeRecoveryDeps) {
     if (isScratchThread(thread) || !thread.projectId || thread.mode !== 'worktree') {
       throw new ThreadServiceError(NOT_A_WORKTREE, 400);
     }
-    if (!thread.worktreePath) throw new ThreadServiceError(NOT_A_WORKTREE, 400);
+    if (!thread.worktreePath && !isWorktreeRemoved(thread)) {
+      throw new ThreadServiceError(NO_WORKTREE_YET, 400);
+    }
     const projectPath = await deps.resolveProjectPath(thread.projectId, thread.userId);
     if (projectPath.isErr()) throw new ThreadServiceError(projectPath.error.message, 400);
-    return {
-      thread: { ...thread, worktreePath: thread.worktreePath },
-      projectPath: projectPath.value,
-    };
+    return { thread, projectPath: projectPath.value };
   }
 
   async function read({ thread, projectPath }: Located): Promise<WorktreeState> {
     const facts = await deps.readFacts(projectPath, {
       threadId: thread.id,
-      worktreePath: thread.worktreePath,
+      worktreePath: thread.worktreePath ?? null,
       branch: thread.branch,
       baseBranch: thread.baseBranch,
     });
@@ -175,33 +180,60 @@ export function createWorktreeRecovery(deps: WorktreeRecoveryDeps) {
     return first.value;
   }
 
+  /**
+   * Point the thread at a checkout in another folder than its session's: the
+   * next start rebuilds the conversation there.
+   */
+  async function moveThread(threadId: string, branch: string, path: string): Promise<void> {
+    await deps.updateThread(threadId, {
+      branch,
+      worktreePath: path,
+      sessionId: null,
+      contextRecoveryReason: 'worktree-convert',
+    });
+  }
+
+  /** The local branch the worktree is restored on, created again when it is not there. */
+  async function branchToRestore(
+    located: Located,
+    action: WorktreeAction,
+    state: WorktreeState,
+  ): Promise<string> {
+    const recover = action === 'recover';
+    // The cleanup that deleted the branch cleared its name too: the recorded
+    // commit comes back on a branch of its own.
+    const branch = located.thread.branch ?? (recover ? await freshBranch(located) : null);
+    if (!branch) throw new ThreadServiceError('The thread has no branch to restore', 409);
+    if (recover || state.remoteOnly) {
+      const recreated = await deps.recreateBranch(
+        located.projectPath,
+        branch,
+        recover ? state.headCommit : null,
+      );
+      if (recreated.isErr()) throw new ThreadServiceError(recreated.error.message, 409);
+    }
+    return branch;
+  }
+
   async function restoreImpl(threadId: string): Promise<WorktreeState> {
     const located = await locate(threadId);
     const { thread, projectPath } = located;
     const before = await read(located);
     const action: WorktreeAction = before.state === 'lost' ? 'recover' : 'restore';
     const state = await requireAction(located, action);
-    const branch = thread.branch;
-    if (!branch) throw new ThreadServiceError('The thread has no branch to restore', 409);
-    if (action === 'recover' || state.remoteOnly) {
-      const recreated = await deps.recreateBranch(
-        projectPath,
-        branch,
-        action === 'recover' ? state.headCommit : null,
-      );
-      if (recreated.isErr()) throw new ThreadServiceError(recreated.error.message, 409);
-    }
+    const branch = await branchToRestore(located, action, state);
     const path = await checkout({
       projectPath,
       branchName: branch,
       baseBranch: thread.baseBranch ?? undefined,
       reuseExistingBranch: true,
-      worktreePath: thread.worktreePath,
+      worktreePath: thread.worktreePath ?? undefined,
       userId: thread.userId,
       threadId,
       flow: 'restore',
       projectId: thread.projectId,
     });
+    if (!thread.worktreePath) await moveThread(threadId, branch, path);
     await deps.recordHead(path, threadId);
     log.info('Restored a missing worktree', {
       namespace: 'worktree-recovery',
@@ -209,9 +241,9 @@ export function createWorktreeRecovery(deps: WorktreeRecoveryDeps) {
       action,
       worktreePath: path,
     });
-    // Same path, branch and session: the row is unchanged; the client re-reads.
+    // With a recorded path the row is unchanged; the client re-reads.
     deps.emitUpdated(thread.userId, threadId, { worktreePath: path, branch });
-    return read(located);
+    return read({ thread: { ...thread, branch, worktreePath: path }, projectPath });
   }
 
   /** A branch name for the thread that does not exist yet. */
@@ -240,14 +272,7 @@ export function createWorktreeRecovery(deps: WorktreeRecoveryDeps) {
       flow: 'convert',
       projectId: thread.projectId,
     });
-    // The old session lived in the old folder: the next start rebuilds the
-    // conversation in the new worktree.
-    await deps.updateThread(threadId, {
-      branch,
-      worktreePath: path,
-      sessionId: null,
-      contextRecoveryReason: 'worktree-convert',
-    });
+    await moveThread(threadId, branch, path);
     deps.emitUpdated(thread.userId, threadId, { branch, worktreePath: path });
     await deps.recordHead(path, threadId);
     log.info('Continued a thread in a new worktree', {

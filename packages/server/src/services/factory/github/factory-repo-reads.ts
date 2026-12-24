@@ -11,6 +11,7 @@
  * capped by the enabler).
  */
 
+import { IMMUTABLE_READ } from '@funny/core/github-api';
 import {
   createRepoCheckOps,
   issueBlockers,
@@ -56,6 +57,9 @@ export interface FactoryRepoReadCache {
 }
 
 const DEFAULT_BRANCH_CACHE_TTL_MS = 10 * 60_000;
+
+/** A full commit SHA: what it holds never changes, unlike a branch's. */
+const COMMIT_SHA = /^[0-9a-f]{40}$/;
 
 /** The names of directory `path`'s entries of type `kind` on the default branch; empty when absent. */
 function listDefaultBranchDir(
@@ -135,13 +139,18 @@ export function createFactoryRepoReads(
       configured ? okAsync<string, GithubCallError>(configured) : repoDefaultBranch(),
     );
 
-  /** `path` as of `ref` (a commit of the default branch), or null when absent there. */
+  /**
+   * `path` as of `ref` (a commit of the default branch), or null when absent
+   * there. A file at a full commit SHA is asked of GitHub once.
+   */
   const readFileAt = (path: string, ref: string): ResultAsync<string | null, GithubCallError> =>
     github
       .json<{ content?: string; encoding?: string }>(
         repo,
         'GET',
         `/repos/${repo}/contents/${path}?ref=${encodeURIComponent(ref)}`,
+        undefined,
+        COMMIT_SHA.test(ref) ? IMMUTABLE_READ : undefined,
       )
       .map((file) =>
         file.encoding === 'base64' && file.content
@@ -345,20 +354,14 @@ export function createFactoryRepoReads(
     /**
      * The default branch and the commit it is at now. A flow and its prompt
      * files are read at that commit, so they come from one version of the
-     * branch even while it moves.
+     * branch even while it moves. The two questions go out together (`HEAD` is
+     * the default branch's commit): the factory settings wait on this.
      */
     defaultBranchHead(): ResultAsync<{ branch: string; sha: string }, GithubCallError> {
-      return github
-        .json<{ default_branch: string }>(repo, 'GET', `/repos/${repo}`)
-        .andThen((meta) =>
-          github
-            .json<{ sha: string }>(
-              repo,
-              'GET',
-              `/repos/${repo}/commits/${encodeURIComponent(meta.default_branch)}`,
-            )
-            .map((commit) => ({ branch: meta.default_branch, sha: commit.sha })),
-        );
+      return ResultAsync.combine([
+        github.json<{ default_branch: string }>(repo, 'GET', `/repos/${repo}`),
+        github.json<{ sha: string }>(repo, 'GET', `/repos/${repo}/commits/HEAD`),
+      ]).map(([meta, commit]) => ({ branch: meta.default_branch, sha: commit.sha }));
     },
 
     readFileAt,

@@ -12,7 +12,12 @@
 import { GITHUB_APP_TOKEN_REUSE_MARGIN_MS } from '@funny/shared/github-app-token';
 import { errAsync, okAsync, ResultAsync } from 'neverthrow';
 
-import { createGithubGateway, githubGateway, type GithubGateway } from '../github-api/index.js';
+import {
+  createGithubGateway,
+  githubGateway,
+  type GithubGateway,
+  type ReadPolicy,
+} from '../github-api/index.js';
 import { signAppJwt } from './app-jwt.js';
 
 export type GithubPermissionLevel = 'read' | 'write';
@@ -62,6 +67,8 @@ export type GithubRest = (
     auth: string | null;
     body?: string;
     timeoutMs?: number;
+    /** How a GET uses the kept answers; GitHub is asked every time by default. */
+    read?: ReadPolicy;
   },
 ) => ResultAsync<Response, GithubAppError>;
 
@@ -114,6 +121,7 @@ export function createGithubRest(options: GithubRestOptions = {}): GithubRest {
         body: init.body,
         headers: { 'user-agent': userAgent },
         timeoutMs: init.timeoutMs,
+        read: init.read,
       })
       .mapErr((error) => githubAppError('github-error', error.message));
 }
@@ -200,6 +208,8 @@ export function createInstallationTokenIssuer(
   const now = options.now ?? (() => new Date());
   const installations = new Map<string, { id: number; until: number }>();
   const tokens = new Map<string, InstallationToken>();
+  /** Tokens being minted: calls that ask together wait for one mint. */
+  const minting = new Map<string, ResultAsync<InstallationToken, GithubAppError>>();
 
   const notInstalled = (repo: string, slug?: string | null) =>
     githubAppError(
@@ -287,14 +297,20 @@ export function createInstallationTokenIssuer(
       ) {
         return okAsync(cached);
       }
+      const running = minting.get(cacheKey);
+      if (running) return running;
       const jwt = signAppJwt(app.appId, app.privateKey, now());
       if (jwt.isErr()) return errAsync(githubAppError('not-configured', jwt.error));
-      return installationId(app, normalized, jwt.value)
+      const minted = installationId(app, normalized, jwt.value)
         .andThen((id) => mint(normalized, permissions, jwt.value, id))
         .map((token) => {
           tokens.set(cacheKey, token);
           return token;
         });
+      minting.set(cacheKey, minted);
+      const clear = () => minting.delete(cacheKey);
+      void minted.then(clear, clear);
+      return minted;
     },
   };
 }

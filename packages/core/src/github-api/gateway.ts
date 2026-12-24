@@ -60,6 +60,17 @@ export interface ReadPolicy {
 /** Ask GitHub every time; only a 304 is answered from the kept answer. */
 const ALWAYS_REVALIDATE: ReadPolicy = { freshMs: 0, negativeMs: 0, serveStale: false };
 
+/**
+ * For a read that names a commit by its full SHA: what GitHub answered once is
+ * the answer for good. A "not found" is still asked again (it may be access
+ * that was missing, not the file).
+ */
+export const IMMUTABLE_READ: ReadPolicy = {
+  freshMs: Number.POSITIVE_INFINITY,
+  negativeMs: 0,
+  serveStale: false,
+};
+
 export interface GithubCall {
   /** `GET` by default. */
   method?: string;

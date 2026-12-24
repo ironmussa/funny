@@ -9,7 +9,7 @@ import { parseStoredJson } from '@funny/shared/json-validation';
 import { errAsync, okAsync, ResultAsync } from 'neverthrow';
 import { z } from 'zod';
 
-import type { GithubGateway } from '../github-api/index.js';
+import type { GithubGateway, ReadPolicy } from '../github-api/index.js';
 import { createGithubRest } from './installation-tokens.js';
 
 export interface GithubCallError {
@@ -43,12 +43,16 @@ export type RepoTokenSource = (
 ) => ResultAsync<string, { message: string; kind?: string }>;
 
 export interface RepoGithub {
-  /** A JSON answer (`undefined` for 204). */
+  /**
+   * A JSON answer (`undefined` for 204). `read` says how a GET uses the kept
+   * answers; without it GitHub is asked every time.
+   */
   json<T>(
     repo: string,
     method: string,
     path: string,
     body?: GithubRequestBody,
+    read?: ReadPolicy,
   ): ResultAsync<T, GithubCallError>;
   /** A text answer (a job log). */
   text(repo: string, path: string): ResultAsync<string, GithubCallError>;
@@ -116,8 +120,8 @@ export function createRepoGithub(deps: {
   gateway?: GithubGateway;
 }): RepoGithub {
   // The gateway asks GitHub on every GET and answers a 304 from what it kept:
-  // the factory acts on what it reads, so it never gets an answer GitHub has
-  // not just given or confirmed.
+  // the factory acts on what it reads, so unless a read names its own policy it
+  // never gets an answer GitHub has not just given or confirmed.
   const rest = createGithubRest(deps);
 
   const request = (
@@ -125,7 +129,7 @@ export function createRepoGithub(deps: {
     method: string,
     path: string,
     body?: GithubRequestBody,
-    timeoutMs?: number,
+    options: { timeoutMs?: number; read?: ReadPolicy } = {},
   ) =>
     deps
       .tokenFor(repo)
@@ -135,7 +139,7 @@ export function createRepoGithub(deps: {
           method,
           auth: `token ${token}`,
           body: body === undefined ? undefined : JSON.stringify(body),
-          timeoutMs,
+          ...options,
         }).mapErr((e) => fail(e.message)),
       )
       .andThen((res) => {
@@ -156,21 +160,29 @@ export function createRepoGithub(deps: {
       });
 
   return {
-    json: <T>(repo: string, method: string, path: string, body?: GithubRequestBody) =>
-      request(repo, method, path, body).andThen((res): ResultAsync<T, GithubCallError> => {
-        if (res.status === 204) {
-          // SAFETY: as documented on RepoGithub.json, a 204 answers `undefined`;
-          // callers that expect a body name a T for an endpoint that returns one.
-          return okAsync(undefined as T);
-        }
-        // SAFETY: the caller names T after the GitHub REST response of the
-        // endpoint it calls; the body is not validated here.
-        return ResultAsync.fromPromise(res.json() as Promise<T>, () =>
-          fail(`unreadable answer to ${method} ${path}`),
-        );
-      }),
+    json: <T>(
+      repo: string,
+      method: string,
+      path: string,
+      body?: GithubRequestBody,
+      read?: ReadPolicy,
+    ) =>
+      request(repo, method, path, body, { read }).andThen(
+        (res): ResultAsync<T, GithubCallError> => {
+          if (res.status === 204) {
+            // SAFETY: as documented on RepoGithub.json, a 204 answers `undefined`;
+            // callers that expect a body name a T for an endpoint that returns one.
+            return okAsync(undefined as T);
+          }
+          // SAFETY: the caller names T after the GitHub REST response of the
+          // endpoint it calls; the body is not validated here.
+          return ResultAsync.fromPromise(res.json() as Promise<T>, () =>
+            fail(`unreadable answer to ${method} ${path}`),
+          );
+        },
+      ),
     text: (repo, path) =>
-      request(repo, 'GET', path, undefined, TEXT_TIMEOUT_MS).andThen((res) =>
+      request(repo, 'GET', path, undefined, { timeoutMs: TEXT_TIMEOUT_MS }).andThen((res) =>
         ResultAsync.fromPromise(res.text(), () => fail(`unreadable answer to GET ${path}`)),
       ),
   };

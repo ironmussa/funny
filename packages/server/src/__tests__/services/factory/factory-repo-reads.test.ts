@@ -291,4 +291,53 @@ describe('factory repo reads', () => {
     expect((await second.defaultBranch())._unsafeUnwrap()).toBe('main');
     expect(calls).toEqual(['/repos/o/r']);
   });
+
+  describe('the definition at the default branch head (the factory settings read it)', () => {
+    const SHA = 'a'.repeat(40);
+    const file = { encoding: 'base64', content: base64('version: 1') };
+
+    test('the branch and its commit are asked together, not one after the other', async () => {
+      const calls: string[] = [];
+      const waiting: Array<() => void> = [];
+      const github = createRepoGithub({
+        tokenFor: () => okAsync('tok'),
+        fetch: fakeFetch(async (url) => {
+          calls.push(url.replace('https://api.github.com', ''));
+          await new Promise<void>((resolve) => waiting.push(resolve));
+          return Response.json({ default_branch: 'main', sha: SHA });
+        }),
+      });
+      const head = createFactoryRepoReads('o/r', github).defaultBranchHead();
+      await Bun.sleep(5);
+
+      expect([...calls].sort()).toEqual(['/repos/o/r', '/repos/o/r/commits/HEAD']);
+      for (const answer of waiting) answer();
+      expect((await head)._unsafeUnwrap()).toEqual({ branch: 'main', sha: SHA });
+    });
+
+    test('a file at a commit is asked of GitHub once', async () => {
+      const path = `/repos/o/r/contents/.funny/factory.yaml?ref=${SHA}`;
+      const { reads, calls } = readsOver({ [path]: file });
+      for (const _ of [1, 2]) {
+        const read = await reads.readFileAt('.funny/factory.yaml', SHA);
+        expect(read._unsafeUnwrap()).toBe('version: 1');
+      }
+      expect(calls).toEqual([path]);
+    });
+
+    test('a file on a branch is asked every time: a branch moves', async () => {
+      const path = '/repos/o/r/contents/.funny/factory.yaml?ref=main';
+      const { reads, calls } = readsOver({ [path]: file });
+      await reads.readFileAt('.funny/factory.yaml', 'main');
+      await reads.readFileAt('.funny/factory.yaml', 'main');
+      expect(calls).toEqual([path, path]);
+    });
+
+    test('a file absent at a commit is asked again: the access may have been missing', async () => {
+      const { reads, calls } = readsOver({});
+      await reads.readFileAt('.funny/factory.yaml', SHA);
+      await reads.readFileAt('.funny/factory.yaml', SHA);
+      expect(calls).toHaveLength(2);
+    });
+  });
 });

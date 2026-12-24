@@ -20,6 +20,7 @@ import type {
 import { validateSecretName } from '@funny/shared/project-secrets';
 import { err, ok, okAsync, type Result } from 'neverthrow';
 
+import { startSpan } from '../../../lib/telemetry.js';
 import {
   FACTORY_FLOW_INPUTS,
   flowStageOptions,
@@ -389,8 +390,12 @@ async function loadDefinitionVia(
 ): Promise<LoadedFactoryDefinition | null> {
   const resolved = await pending;
   if (resolved.isErr() || !resolved.value) return null;
+  // The settings wait on these GitHub reads: the span says how long.
+  const span = startSpan('factory.definition.read');
   const loaded = await loadFactoryDefinition(
     flowReadsOf(resolved.value.port, resolved.value.reader),
   );
+  if (loaded.isOk()) span.end('ok');
+  else span.end('error', loaded.error.message);
   return loaded.isOk() ? loaded.value : null;
 }

@@ -88,6 +88,14 @@ describe('installation token issuer', () => {
     expect(await token(write)).toBe('ghs_3');
   });
 
+  test('calls that ask together share one mint', async () => {
+    const { issuer, calls } = setup();
+    const request = { app, repo: 'acme/app', permissions: { contents: 'read' } } as const;
+    const both = await Promise.all([issuer.issue(request), issuer.issue(request)]);
+    expect(both.map((token) => token._unsafeUnwrap().token)).toEqual(['ghs_1', 'ghs_1']);
+    expect(calls.filter((c) => c.url.endsWith('/access_tokens'))).toHaveLength(1);
+  });
+
   test('a repository without the App installed, and a bad key', async () => {
     const { issuer } = setup(false);
     const permissions = { contents: 'read' } as const;

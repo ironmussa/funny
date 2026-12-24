@@ -239,3 +239,26 @@ describe('lastOutputLine', () => {
     expect(lastOutputLine(text)).toBe(expected);
   });
 });
+
+// Regression: Minimal hides a collapsed card's outline, so the card pinned above
+// the prompt had no frame. `tool-card-pinned` (globals.css) outlines the outer
+// card; the DOM here has no stylesheet, so this checks what its selector matches.
+describe('the outline of the commands pinned above the prompt', () => {
+  const outlined = () => [
+    ...document.querySelectorAll('.tool-card-pinned .tool-card-frame:not(.tool-card-frame *)'),
+  ];
+
+  test('is on the card of a single command', () => {
+    seedBackgroundActivity({ jobs: [job()] });
+    render(<ThreadCommandsDock threadId="thread-1" />);
+    expect(outlined()).toEqual([screen.getByTestId('command-waiting-job-1')]);
+  });
+
+  test('is on the group alone, not on the cards inside it', () => {
+    seedBackgroundActivity({ jobs: [job(), job({ id: 'job-2' })] });
+    render(<ThreadCommandsDock threadId="thread-1" />);
+    fireEvent.click(screen.getByTestId('command-waiting-group-toggle'));
+    expect(screen.getByTestId('command-waiting-job-2')).toHaveClass('tool-card-frame');
+    expect(outlined()).toEqual([screen.getByTestId('command-waiting-group')]);
+  });
+});

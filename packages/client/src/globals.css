@@ -355,6 +355,15 @@
   }
 }
 
+/* Tool cards pinned outside the conversation (above the prompt): the outer card
+   keeps its outline collapsed in every theme, as nothing else frames it there.
+   The cards inside an open group follow the theme, as in the conversation. */
+@utility tool-card-pinned {
+  & .tool-card-frame:not(.tool-card-frame *) {
+    border-color: hsl(var(--border));
+  }
+}
+
 /* Keyboard focus. The app draws one focus indicator, here: a theme sets its
    color (`--ring`), and these variables its look everywhere. Components do not
    write their own `focus-visible:ring-*` (`fitness:client-styling`). They only

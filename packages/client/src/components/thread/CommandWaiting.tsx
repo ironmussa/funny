@@ -104,7 +104,10 @@ export function ThreadCommandsDock({
   if (jobs.length === 0) return null;
   return (
     <div
-      className={cn('mx-auto w-full max-w-3xl min-w-0 pb-1', compact ? 'px-2' : 'px-4')}
+      className={cn(
+        'tool-card-pinned mx-auto w-full max-w-3xl min-w-0 pb-2',
+        compact ? 'px-2' : 'px-4',
+      )}
       data-testid="thread-commands-dock"
     >
       <CommandWaiting jobs={jobs} />

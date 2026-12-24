@@ -48,7 +48,7 @@ import {
   type RunnerPorts,
   type StartThreadError,
 } from './runner-thread-launcher.js';
-import { occurrenceTaken, scheduleProblem } from './schedules.js';
+import { occurrenceTaken } from './schedules.js';
 import { mayStartWork } from './work-access.js';
 
 type Automation = typeof schema.automations.$inferSelect;
@@ -112,13 +112,6 @@ const startIntervalSweep: StartSweep = (onSweep) => {
  */
 export const createCronJob: CreateJob = (pattern, onTick) =>
   new Cron(pattern, { protect: true }, onTick);
-
-/**
- * Why `pattern` is not a schedule croner can run, or null when it is. The same
- * parser as `createCronJob`, so a schedule accepted on save is one the
- * scheduler can run (track-user-and-scheduled-actions, design D1).
- */
-export const parseAutomationSchedule = scheduleProblem;
 
 const jobs = new Map<string, AutomationJob>();
 /** The run each automation's current skip streak was recorded for (design D2). */

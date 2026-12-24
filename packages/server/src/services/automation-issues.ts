@@ -216,29 +216,35 @@ async function create(
   return created.mapErr(failed);
 }
 
+/** The permanent issue that already exists: the stored one, or one whose number was lost. */
+async function knownPermanentIssue(
+  repository: Repository,
+  row: Pick<Repository['automation'], 'permanentIssue' | 'permanentIssueAskedAt'>,
+): Promise<Result<number | null, string>> {
+  const { automation, marked, reader } = repository;
+  if (row.permanentIssue !== null) return storedPermanentIssue(repository, row.permanentIssue);
+  if (row.permanentIssueAskedAt === null) return ok(null);
+  const marker = permanentMarker(automation.id);
+  const lost = await marked(reader, marker, earlier(row.permanentIssueAskedAt));
+  if (lost.isErr()) return err(failed(lost.error));
+  const number = lost.value[0]?.number;
+  if (number === undefined) return ok(null);
+  await updateAutomationRow(automation.id, { permanentIssue: number });
+  return ok(number);
+}
+
 /** The issue the automation's others hang from: the stored one, a lost one, or a new one. */
 async function permanentIssue(
   repository: Repository,
   issues: AutomationIssues,
   threadId: string,
 ): Promise<Result<number, string>> {
-  const { automation, deps, marked, reader } = repository;
+  const { automation, deps } = repository;
   // The row as it is now: an earlier issue of this run may have made it.
   const row = (await getAutomation(automation.id)) ?? automation;
-  if (row.permanentIssue !== null) {
-    const stored = await storedPermanentIssue(repository, row.permanentIssue);
-    if (stored.isErr()) return err(stored.error);
-    if (stored.value !== null) return ok(stored.value);
-  } else if (row.permanentIssueAskedAt !== null) {
-    const marker = permanentMarker(automation.id);
-    const lost = await marked(reader, marker, earlier(row.permanentIssueAskedAt));
-    if (lost.isErr()) return err(failed(lost.error));
-    const number = lost.value[0]?.number;
-    if (number !== undefined) {
-      await updateAutomationRow(automation.id, { permanentIssue: number });
-      return ok(number);
-    }
-  }
+  const known = await knownPermanentIssue(repository, row);
+  if (known.isErr()) return err(known.error);
+  if (known.value !== null) return ok(known.value);
   await updateAutomationRow(automation.id, {
     permanentIssue: null,
     permanentIssueAskedAt: nowIso(deps),

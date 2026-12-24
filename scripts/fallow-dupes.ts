@@ -64,6 +64,13 @@ interface DiffLine {
 
 const HUNK = /^@@ -\d+(?:,(\d+))? \+(\d+)(?:,(\d+))? @@/;
 
+/** A hunk's old line count, first new line and new line count; a count left out is 1. */
+const hunkCounts = ([, oldCount = '1', start, newCount = '1']: RegExpExecArray) =>
+  [Number(oldCount), Number(start), Number(newCount)] as const;
+
+/** The file a `+++ b/…` header names. */
+const headerFile = (row: string) => row.slice(4).replace(/\t$/, '').replace(/^b\//, '');
+
 /** The added and deleted lines of a unified diff, with any number of context lines. */
 function* changedLines(diff: string): Generator<DiffLine> {
   let file = '';
@@ -72,13 +79,10 @@ function* changedLines(diff: string): Generator<DiffLine> {
   let oldLeft = 0;
   let newLeft = 0;
   for (const row of diff.split('\n')) {
-    const hunk = oldLeft + newLeft === 0 ? HUNK.exec(row) : null;
-    if (hunk) {
-      oldLeft = Number(hunk[1] ?? 1);
-      line = Number(hunk[2]);
-      newLeft = Number(hunk[3] ?? 1);
-    } else if (oldLeft + newLeft === 0) {
-      if (row.startsWith('+++ ')) file = row.slice(4).replace(/\t$/, '').replace(/^b\//, '');
+    if (oldLeft + newLeft === 0) {
+      const hunk = HUNK.exec(row);
+      if (hunk) [oldLeft, line, newLeft] = hunkCounts(hunk);
+      else if (row.startsWith('+++ ')) file = headerFile(row);
     } else if (row.startsWith('-')) {
       yield { file, text: row.slice(1).trim() };
       oldLeft -= 1;

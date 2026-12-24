@@ -16,7 +16,7 @@
     "test:storybook": "vitest run --project storybook"
   },
   "dependencies": {
-    "@abbacchio/browser-transport": "^0.3.0",
+    "@abbacchio/browser-transport": "^0.4.0",
     "@atlaskit/pragmatic-drag-and-drop": "^2.0.0",
     "@atlaskit/pragmatic-drag-and-drop-auto-scroll": "^3.0.0",
     "@atlaskit/pragmatic-drag-and-drop-hitbox": "^2.0.0",

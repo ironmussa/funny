@@ -35,7 +35,7 @@ issues:
   max_open: 5
 ```
 
-One zod schema in `@funny/shared/contracts/automations` validates the file and the form. `provider`, `model` and `effort` are optional; without them the activating member's defaults apply. A permission mode is not accepted in a file. `prompt_file` is accepted instead of `prompt`, a path under `.funny/`.
+One zod schema in `@funny/shared/contracts/automations` validates the file and the form. `provider`, `model` and `effort` are optional; without them the activating member's defaults apply. A permission mode is not accepted in a file. `prompt_file` is accepted instead of `prompt`, a path under `.funny/`. `skill` names a folder of `.claude/skills/` whose instructions the agent follows (D13).
 
 ### D2. Findings are lines
 
@@ -101,6 +101,8 @@ Rejected: giving the agent `funny_issue_create` with a parent. The limit, the pa
 
 Rejected: reading them on a runner from local git. Each member's copy could differ, and nobody would see a definition while their machine is off.
 
+How a change is recognized, in the file or in what it uses, is D13.
+
 At most 50 files of 32 KB. An invalid file keeps the last valid definition and shows its error. Two files with one `id` are both errors.
 
 ### D9. A notice for speed, a poll for certainty
@@ -134,6 +136,34 @@ Only a member's browser session may set or approve a check. `funny_automation_cr
 ### D12. Saving to the repository
 
 funny writes the file on a new branch and opens a pull request as the member. The automation keeps running from the database and stores the `id` it is waiting for. When the synchronization finds that `id` on the default branch, the row becomes the activation: same owner, history and findings. If the merged command differs from the one it had, it waits for approval as in D11. If the member closes the pull request, nothing changed.
+
+### D13. Who it is and which version it is are two identifiers
+
+**Who it is: `id`, written in the file.** It never changes. Renaming the file, or changing its name or schedule, keeps the automation, its owner, findings and history. The path is not an identity, and a hash of the content cannot be one, since it changes with every edit.
+
+**Which version it is: git's own object ids.** The listing of a folder at a commit already gives the blob id of each file and the tree id of each folder, and a tree id changes when anything inside changes. funny stores no clock or number of its own, and nobody has to remember to raise a version in a file.
+
+A definition depends on more than its file, so its version covers all of it:
+
+| Part                  | Id      |
+| --------------------- | ------- |
+| the automation's file | blob id |
+| `prompt_file`         | blob id |
+| `skill` folder        | tree id |
+
+`repo_automations.sources` stores those (path and id), and `definition_version` a hash of them. The synchronization goes from cheap to expensive and stops as soon as it can:
+
+1. The head commit is the one read last: nothing to do.
+2. The stored ids equal the ones at the new commit: only the commit is updated. This is the usual case, since most commits touch neither.
+3. An id differs: that part is read again, validated, and compared as a parsed definition. A change of comments or formatting updates the version and tells nobody. A real one names the fields that changed.
+
+So a skill that changes is noticed although the automation's file did not, which comparing only that file would miss.
+
+**A run uses one version from start to end.** It is chosen when the run starts and stored in `automation_runs.definition_version` with its commit. The prompt and the skill come from that commit and reach the agent as role inputs, never from the member's checkout, which may have another version or an unfinished edit. A run then says exactly which instructions it followed.
+
+A skill is read as text: `SKILL.md` and the `.md` files beside it, within the limits of role inputs. A skill that is missing, too long, or a symbolic link out of the repository makes the definition invalid, with that reason. Its scripts are not run: the agent has no shell, and what has to be executed goes in the check.
+
+A changed skill applies without approval, like a changed prompt (D11). `approved_check` is a third, separate hash: it covers only what the member approved.
 
 ## Risks / Trade-offs
 

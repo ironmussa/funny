@@ -3,7 +3,7 @@
 ## 1. Data and contract
 
 - [ ] 1.1 One zod schema for a definition (D1) in `@funny/shared/contracts/automations`, used by the form's inputs. Verify with unit tests: a full file, defaults, each refused field, a schedule that does not parse.
-- [ ] 1.2 Migration: check, issue and repository columns on `automations`, `automation_runs.thread_id` nullable, `automation_findings`, `repo_automations`, the partial unique index (D4, D5, D8, D10). Verify on SQLite and PostgreSQL with existing rows, and that both dialect schemas match.
+- [ ] 1.2 Migration for checks: check columns on `automations`, `automation_runs.thread_id` nullable, `automation_findings` (D4, D5). Groups 3 and 4 bring the columns they use. Verify on SQLite and PostgreSQL with existing rows, and that both dialect schemas match.
 - [ ] 1.3 The run's transitions in one pure table with compare-and-set writes, listed in `docs/architecture/state-machines.md` (D4). Verify with a table test and `fitness:status-writers`.
 
 ## 2. Checks
@@ -19,6 +19,7 @@
 
 ## 3. Issues
 
+- [ ] 3.0 Migration for issues: mode, label, limit and permanent issue on `automations`, `issue_number` on findings. Verify as in 1.2.
 - [ ] 3.1 `subIssues` on `IssueTracker` with GitHub's adapter, `null` where a host lacks it. Verify with adapter tests and `fitness:factory-modules`.
 - [ ] 3.2 Opening issues: parent, sub-issues, limits, marker, retry after a stop (D7). Verify with tests for each scenario of `automation-issues`, one of them stopping between opening and recording.
 - [ ] 3.3 The permanent issue is refused by the factory's three entries. Verify with one test for each.
@@ -26,8 +27,10 @@
 
 ## 4. Automations in the repository
 
-- [ ] 4.1 `CodeHost`: list a folder at a commit. Verify with adapter tests, an absent folder included.
+- [ ] 4.0 Migration for the repository: `repo_automations`, the activation columns with their partial unique index, `definition_version` on runs (D8, D10, D13). Verify as in 1.2.
+- [ ] 4.1 `CodeHost`: list a folder at a commit, with git's object ids. Verify with adapter tests, an absent folder included.
 - [ ] 4.2 Synchronization: pure plan (add, change, invalid, repeated `id`, remove, return) and its writer, with the 15 minute poll taken by one process (D8, D9). Verify with a table test, a test of two processes, and that an unchanged head reads no file.
+- [ ] 4.2b Versions (D13): the pure comparison of sources, and a run's prompt and skill taken from its commit. Verify with a table test (skill only, rename, unrelated commit, formatting only, repeated `id`) and that an edited skill in the member's checkout does not reach the agent.
 - [ ] 4.3 Turning on, turning off and taking over; one per definition; findings kept across owners (D10). Verify with tests per role (`view`, `steer`, `manage`) and two members at once.
 - [ ] 4.4 Approval of a changed command, checked at the start of each run, manual ones included (D11). Verify with a test that no run starts with an unapproved command by any path.
 - [ ] 4.5 The runner's notice (needs `repository-change-subscriptions`): the lease, `data:default_branch_moved` in the operation catalog with its scope rule. Verify with a scope test, and that the server ignores everything in the message but the project.

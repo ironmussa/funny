@@ -42,6 +42,40 @@ A change on the default branch SHALL be reflected within 20 minutes, also when n
 - **WHEN** the file is removed
 - **THEN** no further run starts and the earlier runs stay visible
 
+### Requirement: An automation keeps its identity and shows its version
+
+Each file SHALL carry an `id` that identifies its automation. Renaming the file or changing any other field SHALL keep the same automation. The system SHALL recognize a new version from the content of the file and of every file it uses, its skill included, and SHALL record in each run the version it used. All the instructions of a run SHALL come from that one version.
+
+#### Scenario: Only the skill changes
+
+- **WHEN** a merged change edits a file of the skill an automation uses, and not the automation's file
+- **THEN** the automation has a new version, and its next run follows the new skill
+
+#### Scenario: The file is renamed
+
+- **WHEN** a merged change renames the file and keeps its `id`
+- **THEN** it is the same automation, still on, with its findings and history
+
+#### Scenario: An unrelated commit
+
+- **WHEN** a commit reaches the default branch and touches neither the file nor what it uses
+- **THEN** the version does not change
+
+#### Scenario: Another version in the member's checkout
+
+- **WHEN** a run starts while the member's checkout has an edited copy of the skill
+- **THEN** the run follows the skill of the default branch
+
+#### Scenario: Merge during a run
+
+- **WHEN** a new version is merged while a run is in progress
+- **THEN** that run ends with the version it started with, and the next one uses the new version
+
+#### Scenario: Repeated id
+
+- **WHEN** two files have the same `id`
+- **THEN** both show the error and neither replaces the definition in force
+
 ### Requirement: An automation of the repository runs only after a member turns it on
 
 A new definition SHALL be off. A member who may start threads in the project SHALL be able to turn it on after seeing its command, schedule and prompt; it SHALL then run on that member's runner, as that member. At most one member SHALL have it on, and the others SHALL see who. A member who manages the project SHALL be able to turn it off.

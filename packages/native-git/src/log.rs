@@ -24,8 +24,13 @@ pub async fn get_log(cwd: String, limit: Option<u32>) -> napi::Result<Vec<GitLog
     let max = limit.unwrap_or(20) as usize;
     let mut entries: Vec<GitLogEntry> = Vec::with_capacity(max);
 
-    let walk = repo.rev_walk([head_commit.id()]);
-    let iter = walk
+    // Newest first, like `git log`. The default order is breadth-first, which
+    // near a merge gives other commits than git once `max` cuts the walk.
+    let iter = repo
+      .rev_walk([head_commit.id()])
+      .sorting(gix::revision::walk::Sorting::ByCommitTime(
+        gix::traverse::commit::simple::CommitTimeOrder::NewestFirst,
+      ))
       .all()
       .map_err(|e| napi::Error::from_reason(format!("Failed to start rev walk: {e}")))?;
 

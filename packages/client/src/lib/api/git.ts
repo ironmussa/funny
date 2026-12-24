@@ -86,6 +86,8 @@ interface GraphLogResponse extends LogResponse<GitGraphLogEntryDTO> {
   focus?: GraphFocusInfo | null;
   /** The repository's remotes (`git remote`), for the remote filter. */
   remotes?: string[];
+  /** First page only: the runner tells us when a ref moves. Absent from an older runner. */
+  followed?: boolean;
 }
 
 export type GraphRefKind = 'local' | 'remote' | 'tag';
@@ -179,6 +181,12 @@ interface LogResponse<E extends GitLogEntryDTO> {
 
 export const gitApi = {
   // Thread-scoped git
+  /** Start, renew or end this viewer's lease on the thread's checkout. */
+  followCheckout: (threadId: string, viewerId: string, open: boolean) =>
+    request<{ followed: boolean; files: boolean }>(`/git/${threadId}/follow`, {
+      method: 'POST',
+      body: JSON.stringify({ viewerId, open }),
+    }),
   getDiff: (threadId: string) => request<FileDiff[]>(`/git/${threadId}/diff`),
   getDiffSummary: (
     threadId: string,

@@ -1,6 +1,7 @@
 import { useTranslation } from 'react-i18next';
 
 import { Tabs } from '@/components/ui/tabs';
+import { useGitSafetyPoll } from '@/hooks/use-git-safety-poll';
 import type { ReviewSubTab } from '@/stores/ui-store';
 
 import { buildBranchBar, buildFileSearch } from './review-pane/review-pane-props';
@@ -13,6 +14,7 @@ export function ReviewPane() {
   const { t } = useTranslation();
   const {
     effectiveThreadId,
+    projectModeId,
     basePath,
     viewerReadOnly,
     isWorktree,
@@ -38,6 +40,7 @@ export function ReviewPane() {
     setReviewSubTab,
     expanded,
   } = useReviewPaneModel();
+  useGitSafetyPoll(effectiveThreadId, projectModeId, reviewPaneOpen && reviewSubTab === 'changes');
 
   return (
     <div className="flex h-full flex-col">

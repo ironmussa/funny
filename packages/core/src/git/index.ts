@@ -43,10 +43,12 @@ export {
   cachedNativeRepositoryCount,
   getNativeGit,
   getNativeGitStatus,
+  nativeCheckoutFilesMonitorCount,
   nativeRepositoryMonitorCount,
   releaseIdleNativeRepositories,
   type NativeGitStatus,
 } from './native.js';
+export { watchCheckoutFiles, type CheckoutFilesWatch } from './checkout-files-monitor.js';
 export {
   watchRepository,
   type RepositoryChange,

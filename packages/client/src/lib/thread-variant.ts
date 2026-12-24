@@ -317,6 +317,20 @@ export function isExternalClaudeShell(
 // ── Sharing ──────────────────────────────────────────────────────
 
 /**
+ * Whether to ask the thread's runner to follow its checkout while it is open
+ * (openspec `follow-open-checkout`). The owner's only: the route is not on the
+ * steer allow-list. Not a sandbox thread's: nobody edits there with an editor,
+ * and asking every 30 s would only wake or miss a stopped machine.
+ */
+export function canFollowCheckout(
+  thread: (ThreadGitContextLike & Partial<Pick<Thread, 'userId'>>) | null | undefined,
+  currentUserId: string | null | undefined,
+): boolean {
+  if (!thread || !currentUserId || thread.userId !== currentUserId) return false;
+  return canLoadGitHistory(thread) && !runsInSandbox(thread);
+}
+
+/**
  * Whether the current user is viewing a thread that was SHARED with them
  * (i.e. they are not its owner). Read-only: a sharee may read + comment but
  * must never drive the agent, do git, fork/rewind, or change model/permission.

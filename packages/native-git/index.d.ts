@@ -385,6 +385,38 @@ export declare function monitorRepository(
 /** How many monitors are running, for tests and gauges. */
 export declare function monitoredRepositoryCount(): number;
 
+/** What happened to the files `monitorCheckoutFiles` watches. */
+export interface CheckoutFilesChange {
+  /** Files that Git does not ignore may have changed. */
+  changed: boolean;
+  /** Why the monitor ended by itself; it reports nothing after this. */
+  stopped?: string;
+}
+
+/**
+ * A running files monitor; `close()` stops it. Dropping it without `close()`
+ * keeps it running until the process ends.
+ */
+export declare class CheckoutFilesMonitor {
+  /** Stop watching. Idempotent; never waits for the monitor's thread. */
+  close(): void;
+}
+
+/**
+ * Call `onChange` when a file of the checkout at `cwd` that Git does not
+ * ignore may have changed. Fails when its tracked files are in more than
+ * `maxDirectories` folders; the monitor ends by itself (`stopped`) when the
+ * folders it had to watch turn out to be more, or cannot be watched.
+ */
+export declare function monitorCheckoutFiles(
+  cwd: string,
+  maxDirectories: number,
+  onChange: (change: CheckoutFilesChange) => void,
+): CheckoutFilesMonitor;
+
+/** How many files monitors are running, for tests and gauges. */
+export declare function monitoredCheckoutFilesCount(): number;
+
 export interface GraphLogOptions {
   limit: number;
   skip: number;

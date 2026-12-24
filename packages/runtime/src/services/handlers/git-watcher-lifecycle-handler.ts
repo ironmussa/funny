@@ -9,12 +9,13 @@
  * - Starts watching when a thread is created or an agent run starts
  * - Stops watching when a thread is deleted or an agent run completes
  *
- * Only threads with an active agent run are registered — completed/idle
- * threads don't need real-time git status updates and were causing a
- * thundering-herd problem when projects had hundreds of threads.
+ * Here only threads with an active agent run are registered: registering every
+ * completed / idle one caused a thundering-herd problem in projects with
+ * hundreds of threads. The idle threads open on a screen are registered by
+ * `open-checkout-leases.ts`.
  */
 
-import { startWatching, stopWatching } from '../git-watcher-service.js';
+import { forgetThread, startWatching, stopWatching } from '../git-watcher-service.js';
 import type {
   ThreadCreatedEvent,
   ThreadDeletedEvent,
@@ -46,7 +47,7 @@ export const gitWatcherStopHandler: EventHandler<'thread:deleted'> = {
   event: 'thread:deleted',
 
   action(event: ThreadDeletedEvent) {
-    stopWatching(event.projectId, event.threadId);
+    forgetThread(event.projectId, event.threadId);
   },
 };
 

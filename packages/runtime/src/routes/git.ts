@@ -14,6 +14,7 @@ import * as tm from '../services/thread-manager.js';
 import type { HonoEnv } from '../types/hono-env.js';
 import { commitRoutes } from './git/commit.js';
 import { diffRoutes } from './git/diff.js';
+import { followRoutes } from './git/follow.js';
 import { invalidateGitStatusCacheByProject } from './git/helpers.js';
 import { logRoutes } from './git/log.js';
 import { remoteRoutes } from './git/remote.js';
@@ -80,6 +81,7 @@ gitRoutes.use('/:threadId/*', async (c, next) => {
 });
 
 gitRoutes.route('/', statusRoutes);
+gitRoutes.route('/', followRoutes);
 gitRoutes.route('/', diffRoutes);
 gitRoutes.route('/', logRoutes);
 gitRoutes.route('/', stashRoutes);

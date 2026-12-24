@@ -17,6 +17,7 @@ import { DEFAULT_GRAPH_BRANCH_SCOPE } from '@/components/commit-graph/HistoryFil
 import type { GraphFilters } from '@/components/commit-graph/use-graph-filters';
 import { toast } from '@/components/ui/toast';
 import { useGitHistoryAutoRefresh } from '@/hooks/use-git-history-auto-refresh';
+import { useGitSafetyPoll } from '@/hooks/use-git-safety-poll';
 import { useStableCallback } from '@/hooks/use-stable-callback';
 import { api } from '@/lib/api';
 import {
@@ -63,6 +64,7 @@ interface GraphLogResponse {
   unpulledHashes?: string[];
   focus?: GraphFocusInfo | null;
   remotes?: string[];
+  followed?: boolean;
 }
 
 /** The refs and setters a loaded page is written into. */
@@ -70,6 +72,7 @@ interface GraphLogPageSink {
   entriesRef: RefObject<GraphEntry[]>;
   loadedLogSkipRef: RefObject<number>;
   hasMoreRef: RefObject<boolean>;
+  unfollowedRef: RefObject<boolean>;
   setEntries: Dispatch<SetStateAction<GraphEntry[]>>;
   setHasMore: Dispatch<SetStateAction<boolean>>;
   setUnpushed: Dispatch<SetStateAction<Set<string>>>;
@@ -116,6 +119,7 @@ function applyGraphLogPage(
     : keepUnchangedEntries(sink.entriesRef.current, uniqueLogEntriesByHash(next));
   sink.entriesRef.current = merged;
   sink.hasMoreRef.current = more;
+  if (!append) sink.unfollowedRef.current = page.followed === false;
   // Laying out and rendering a page takes 60-80 ms: a transition, so it does
   // not hold a click or the conversation loading beside the graph.
   startTransition(() => {
@@ -239,12 +243,15 @@ function useGraphLogPages(setLogErrorMessage: Dispatch<SetStateAction<string | n
   // without a stale closure over React state.
   const entriesRef = useRef<GraphEntry[]>([]);
   const loadedLogSkipRef = useRef(0);
+  /** The runner said it cannot tell when the repository changes. */
+  const unfollowedRef = useRef(false);
   // Refs and state setters are stable, so the sink is built once.
   const pageSink = useMemo<GraphLogPageSink>(
     () => ({
       entriesRef,
       loadedLogSkipRef,
       hasMoreRef,
+      unfollowedRef,
       setEntries,
       setHasMore,
       setUnpushed,
@@ -276,6 +283,7 @@ function useGraphLogPages(setLogErrorMessage: Dispatch<SetStateAction<string | n
     unpushed,
     unpulled,
     loadedLogSkipRef,
+    unfollowedRef,
     pageSink,
   };
 }
@@ -369,6 +377,36 @@ function useFilteredHistoryPaging(
   ]);
 
   return updateSearchQuery;
+}
+
+/**
+ * Keeps the graph in sync with new commits and refs. When the runner cannot
+ * tell us a ref moved, ask, together with the status: only with no more than the
+ * first page loaded, since a reload goes back to it. Returns `invalidateHistory`.
+ */
+function useFreshHistory(
+  { logLoading, unfollowedRef, loadedLogSkipRef }: GraphLogState,
+  loadLog: LoadGraphLog,
+  view: Pick<
+    UseCommitGraphLogOptions,
+    'effectiveThreadId' | 'projectModeId' | 'visible' | 'hasGitContext'
+  > & { contextKey: string },
+): () => void {
+  const { effectiveThreadId, projectModeId, contextKey, visible, hasGitContext } = view;
+  const invalidateHistory = useGitHistoryAutoRefresh({
+    effectiveThreadId,
+    projectModeId,
+    contextKey,
+    visible,
+    enabled: hasGitContext,
+    busy: logLoading,
+    refresh: loadLog,
+  });
+  const pollUnfollowed = useCallback(() => {
+    if (unfollowedRef.current && loadedLogSkipRef.current <= PAGE_SIZE) invalidateHistory();
+  }, [invalidateHistory, unfollowedRef, loadedLogSkipRef]);
+  useGitSafetyPoll(effectiveThreadId, projectModeId, !!visible && hasGitContext, pollUnfollowed);
+  return invalidateHistory;
 }
 
 /**
@@ -521,15 +559,12 @@ export function useCommitGraphLog({
     loadLog(loadedLogSkipRef.current, true);
   }, [hasMore, loadLog, loadingRef, loadedLogSkipRef]);
 
-  // Keep the graph in sync with new commits / refs.
-  const invalidateHistory = useGitHistoryAutoRefresh({
+  const invalidateHistory = useFreshHistory(state, loadLog, {
     effectiveThreadId,
     projectModeId,
     contextKey: gitContextKey,
     visible,
-    enabled: hasGitContext,
-    busy: logLoading,
-    refresh: loadLog,
+    hasGitContext,
   });
 
   const updateSearchQuery = useFilteredHistoryPaging(state, loadLog, filters, visible);

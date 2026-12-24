@@ -21,6 +21,7 @@ mod worktree_list;
 mod worktree_add;
 mod worktree_remove;
 mod ancestry;
+mod checkout_files;
 mod monitor;
 mod graph_log;
 

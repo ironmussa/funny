@@ -602,12 +602,13 @@ async function answerGraphAuthors(
 /**
  * Keeps the reader's graph live: from now on they are told when a ref of the
  * repository moves. Not for a steer sharee, whose reads end with the share.
+ * False when they will not be told, so their graph has to ask.
  */
-async function followRepository(c: Context<HonoEnv>, audience: GraphPRAudience): Promise<void> {
-  if (steerFromContext(c).shareLevel) return;
+async function followRepository(c: Context<HonoEnv>, audience: GraphPRAudience): Promise<boolean> {
+  if (steerFromContext(c).shareLevel) return false;
   const { projectId, userId } = audience;
   const root = await requireProjectCwd(projectId, userId, c.get('organizationId'));
-  if (root.isOk()) await watchHistory(projectId, root.value, userId);
+  return root.isOk() && (await watchHistory(projectId, root.value, userId));
 }
 
 /** The topology-aware log of `cwd`, its branch refs annotated with their cached PRs. */
@@ -619,7 +620,8 @@ async function answerGraphLog(
   audience: GraphPRAudience,
 ): Promise<Response> {
   const { limit, skip } = parseLogPaging(c);
-  if (skip === 0) await followRepository(c, audience);
+  // Only the first page says it: a later one keeps what that said.
+  const followed = skip === 0 ? await followRepository(c, audience) : undefined;
   const focus = await graphFocusOf(c, cwd);
   if (focus.isErr()) return resultToResponse(c, focus);
   const walk = await graphWalkOf(c, cwd, focus.value, ghEnv, audience);
@@ -650,6 +652,7 @@ async function answerGraphLog(
     ...payload,
     entries,
     focus: focusInfo,
+    followed,
     remotes: remotes.isOk() ? remotes.value : [],
   });
 }

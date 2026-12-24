@@ -13,6 +13,7 @@ import { useReviewPaneModel } from './use-review-pane-model';
 export function ReviewPaneStateProvider({ children }: { children: ReactNode }) {
   const {
     effectiveThreadId,
+    projectModeId,
     threadProjectId,
     selectedProjectId,
     basePath,
@@ -49,6 +50,7 @@ export function ReviewPaneStateProvider({ children }: { children: ReactNode }) {
     () => ({
       ...review,
       effectiveThreadId,
+      projectModeId,
       threadProjectId,
       selectedProjectId,
       basePath,
@@ -74,6 +76,7 @@ export function ReviewPaneStateProvider({ children }: { children: ReactNode }) {
     [
       review,
       effectiveThreadId,
+      projectModeId,
       threadProjectId,
       selectedProjectId,
       basePath,

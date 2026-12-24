@@ -14,9 +14,15 @@
  * neither; a graph once read keeps it until the runner stops, so the graph
  * follows a commit made anywhere, with no agent running.
  *
+ * A thread is registered while its agent runs (`startWatching`) and while it is
+ * open on a screen (`followOpenThread`, leased by `open-checkout-leases.ts`):
+ * two independent reasons, and it goes when neither is left. Only an open
+ * thread's files are watched too (`checkout-file-watches.ts`), so an edit
+ * nobody staged reaches its git status.
+ *
  * On a change it does two things. For the commit graph, it compares every ref
- * of the repository and tells the users who read it (`git:refs-updated`,
- * `history`). For the threads' git status, it emits `git:changed`
+ * of the repository and tells the users who read it or have a thread of the
+ * project open (`git:refs-updated`, `history`). For the threads' git status, it emits `git:changed`
  * on the ThreadEventBus only for the threads whose git state moved, compared
  * with a gitoxide ref fingerprint (HEAD, upstream, base branch, index). A
  * commit in one worktree therefore no longer recomputes the status of every
@@ -36,6 +42,8 @@ import {
 } from '@funny/core/git';
 
 import { log } from '../lib/logger.js';
+import { unwatchFilesOf, watchFilesOf } from './checkout-file-watches.js';
+import { gitStatusCache } from './git-runtime-service.js';
 import { getServices } from './service-registry.js';
 import { shutdownManager, ShutdownPhase } from './shutdown-manager.js';
 import { threadEventBus } from './thread-event-bus.js';
@@ -43,9 +51,30 @@ import { wsBroker } from './ws-broker.js';
 
 const DEBOUNCE_MS = 300;
 
+/** The checkout of a thread open on a screen. */
+export interface OpenCheckout {
+  projectId: string;
+  projectPath: string;
+  threadId: string;
+  userId: string;
+  worktreePath: string | null;
+}
+
+/** What the runner can tell about the checkout while it is open. */
+export interface FollowedCheckout {
+  /** Its git state (HEAD, refs, index) is followed. */
+  followed: boolean;
+  /** Edits that are not staged are too. */
+  files: boolean;
+}
+
 interface ThreadMeta {
   userId: string;
   worktreePath: string | null;
+  /** Its agent runs. */
+  agent?: boolean;
+  /** It is open on a screen. */
+  open?: boolean;
   /** Base branch, looked up once on the first refresh (`null` when none). */
   baseBranch?: string | null;
   /** Last ref fingerprint seen; unset until the first refresh. */
@@ -93,8 +122,13 @@ export function startWatching(
   const existing = projectWatchers.get(projectId);
   const pw = existing ?? openWatcher(projectId, projectPath);
   if (!pw) return;
-  pw.threads.set(threadId, { userId, worktreePath });
-  if (worktreePath) watchCheckout(projectId, pw, worktreePath);
+  // A run reads the thread's base branch again: it may have changed since the last one.
+  registerThread(projectId, pw, threadId, {
+    userId,
+    worktreePath,
+    agent: true,
+    baseBranch: undefined,
+  });
   if (existing) {
     log.debug(
       `Git watcher: added thread ${threadId} to project ${projectId} (${pw.threads.size} threads)`,
@@ -105,19 +139,76 @@ export function startWatching(
   }
 }
 
+/** Add a reason to follow a thread, keeping what is known of it on the same checkout. */
+function registerThread(
+  projectId: string,
+  pw: ProjectWatcher,
+  threadId: string,
+  meta: ThreadMeta,
+): void {
+  const known = pw.threads.get(threadId);
+  const moved = known !== undefined && known.worktreePath !== meta.worktreePath;
+  pw.threads.set(threadId, {
+    ...known,
+    ...meta,
+    fingerprint: moved ? undefined : known?.fingerprint,
+  });
+  if (moved) releaseCheckout(pw, checkoutOf(pw, known));
+  if (meta.worktreePath) watchCheckout(projectId, pw, meta.worktreePath);
+}
+
+const checkoutOf = (pw: ProjectWatcher, meta: ThreadMeta) => meta.worktreePath ?? pw.projectPath;
+
+/**
+ * Follow a thread open on a screen, agent or not: its git state and its files.
+ * Idempotent, called at every renewal of the lease.
+ */
+export function followOpenThread(checkout: OpenCheckout): FollowedCheckout {
+  const { projectId, projectPath, threadId, userId, worktreePath } = checkout;
+  const pw = projectWatchers.get(projectId) ?? openWatcher(projectId, projectPath);
+  if (!pw) return { followed: false, files: false };
+  registerThread(projectId, pw, threadId, { userId, worktreePath, open: true });
+  void rememberGraphRefs(pw);
+  const cwd = worktreePath ?? pw.projectPath;
+  return {
+    followed: pw.monitors.has(cwd),
+    files: watchFilesOf(cwd, () => onFilesChange(projectId, cwd)),
+  };
+}
+
+/** The thread is on no screen any more; its agent may still keep it registered. */
+export function unfollowOpenThread(projectId: string, threadId: string): void {
+  dropReason(projectId, threadId, 'open');
+}
+
+/** An edit moves no ref, so the open threads on the checkout are told without comparing. */
+function onFilesChange(projectId: string, checkout: string): void {
+  const pw = projectWatchers.get(projectId);
+  if (!pw) return;
+  const open = [...pw.threads].filter(([, meta]) => meta.open && checkoutOf(pw, meta) === checkout);
+  emitForThreads(projectId, pw, open, pw.threads.size);
+}
+
 /**
  * Follow the project's repository for its commit graph: `userId` is told when
  * any branch, tag or remote-tracking ref moves, whoever moved it. Idempotent;
  * call it when the graph is read, before reading it, so no commit falls between.
+ * False when the repository cannot be followed: the graph's reader has to ask.
  */
 export async function watchHistory(
   projectId: string,
   projectPath: string,
   userId: string,
-): Promise<void> {
+): Promise<boolean> {
   const pw = projectWatchers.get(projectId) ?? openWatcher(projectId, projectPath);
-  if (!pw || pw.historyReaders.has(userId)) return;
+  if (!pw) return false;
   pw.historyReaders.add(userId);
+  await rememberGraphRefs(pw);
+  return true;
+}
+
+/** Read what later changes of the refs are compared with, once. */
+async function rememberGraphRefs(pw: ProjectWatcher): Promise<void> {
   if (pw.graphRefs !== undefined) return;
   const refs = await getGraphRefsFingerprint(pw.projectPath);
   if (refs.isOk()) pw.graphRefs ??= refs.value;
@@ -140,20 +231,12 @@ function openWatcher(projectId: string, projectPath: string): ProjectWatcher | u
 
   const gitDir = join(projectPath, '.git');
   if (!existsSync(gitDir)) {
-    log.warn(`Git watcher: .git directory not found at ${gitDir}, skipping`, {
-      namespace: 'git-watcher',
-    });
+    reportUnwatched(projectId, 'the project folder has no .git');
     return undefined;
   }
 
   if (!watchCheckout(projectId, pw, projectPath)) {
-    if (!unwatchedProjects.has(projectId)) {
-      unwatchedProjects.add(projectId);
-      log.warn('Git watcher: no native monitor, outside git changes are not followed', {
-        namespace: 'git-watcher',
-        projectId,
-      });
-    }
+    reportUnwatched(projectId, 'no native monitor');
     return undefined;
   }
 
@@ -161,6 +244,17 @@ function openWatcher(projectId: string, projectPath: string): ProjectWatcher | u
   projectWatchers.set(projectId, pw);
   log.info(`Git watcher: started for project ${projectId}`, { namespace: 'git-watcher' });
   return pw;
+}
+
+/** Once per project: an open thread asks again at every renewal of its lease. */
+function reportUnwatched(projectId: string, reason: string): void {
+  if (unwatchedProjects.has(projectId)) return;
+  unwatchedProjects.add(projectId);
+  log.warn('Git watcher: outside git changes are not followed', {
+    namespace: 'git-watcher',
+    projectId,
+    reason,
+  });
 }
 
 /**
@@ -199,14 +293,32 @@ function onCheckoutChange(projectId: string, checkout: string, change: Repositor
 }
 
 /**
- * Stop watching for a specific thread. If it's the last thread and nobody
- * read the project's commit graph, closes the project's monitors.
+ * The thread's agent ended. The thread stays registered while it is open on a
+ * screen; else, if it was the last one and nobody read the project's commit
+ * graph, the project's monitors close.
  */
 export function stopWatching(projectId: string, threadId: string): void {
-  const pw = projectWatchers.get(projectId);
-  if (!pw) return;
+  dropReason(projectId, threadId, 'agent');
+}
 
-  const worktreePath = pw.threads.get(threadId)?.worktreePath;
+/** The thread is deleted: nothing keeps it registered. */
+export function forgetThread(projectId: string, threadId: string): void {
+  const pw = projectWatchers.get(projectId);
+  if (pw) removeThread(projectId, pw, threadId);
+}
+
+function dropReason(projectId: string, threadId: string, reason: 'agent' | 'open'): void {
+  const pw = projectWatchers.get(projectId);
+  const meta = pw?.threads.get(threadId);
+  if (!pw || !meta) return;
+  meta[reason] = false;
+  if (!meta.agent && !meta.open) removeThread(projectId, pw, threadId);
+  else releaseCheckout(pw, checkoutOf(pw, meta));
+}
+
+function removeThread(projectId: string, pw: ProjectWatcher, threadId: string): void {
+  const meta = pw.threads.get(threadId);
+  if (!meta) return;
   pw.threads.delete(threadId);
   log.debug(
     `Git watcher: removed thread ${threadId} from project ${projectId} (${pw.threads.size} remaining)`,
@@ -214,17 +326,18 @@ export function stopWatching(projectId: string, threadId: string): void {
       namespace: 'git-watcher',
     },
   );
+  releaseCheckout(pw, checkoutOf(pw, meta));
+  if (pw.threads.size === 0 && pw.historyReaders.size === 0) closeWatcher(projectId, pw);
+}
 
-  if (pw.threads.size === 0 && pw.historyReaders.size === 0) {
-    closeWatcher(projectId, pw);
-    return;
-  }
-  const stillUsed = [...pw.threads.values()].some((meta) => meta.worktreePath === worktreePath);
-  if (worktreePath && worktreePath !== pw.projectPath && !stillUsed) {
-    pw.monitors.get(worktreePath)?.close();
-    pw.monitors.delete(worktreePath);
-    degradedCheckouts.delete(worktreePath);
-  }
+/** Close the watches of a checkout that no thread needs; the project's own monitor stays. */
+function releaseCheckout(pw: ProjectWatcher, checkout: string): void {
+  const users = [...pw.threads.values()].filter((meta) => checkoutOf(pw, meta) === checkout);
+  if (!users.some((meta) => meta.open)) unwatchFilesOf(checkout);
+  if (users.length > 0 || checkout === pw.projectPath) return;
+  pw.monitors.get(checkout)?.close();
+  pw.monitors.delete(checkout);
+  degradedCheckouts.delete(checkout);
 }
 
 /** Debounced handler for monitor events */
@@ -293,14 +406,26 @@ export async function checkoutFingerprint(cwd: string, refs: string[]): Promise<
   return result.isOk() ? result.value : null;
 }
 
-/** Tell the readers of the commit graph when any ref of the repository moved. */
+/** The users who see something of the project that any of its refs can change. */
+function historyAudience(pw: ProjectWatcher): Set<string> {
+  const audience = new Set(pw.historyReaders);
+  for (const meta of pw.threads.values()) if (meta.open) audience.add(meta.userId);
+  return audience;
+}
+
+/**
+ * Tell them when any ref of the repository moved. Their thread list reads the
+ * project's status again, so the cached one goes first.
+ */
 async function notifyHistoryReaders(projectId: string, pw: ProjectWatcher): Promise<void> {
-  if (pw.historyReaders.size === 0) return;
+  const audience = historyAudience(pw);
+  if (audience.size === 0) return;
   const refs = await getGraphRefsFingerprint(pw.projectPath);
   // A failed read says nothing about the refs: the next change compares again.
   if (refs.isErr() || refs.value === pw.graphRefs) return;
   pw.graphRefs = refs.value;
-  for (const userId of pw.historyReaders) {
+  gitStatusCache.delete(projectId);
+  for (const userId of audience) {
     wsBroker.emitToUser(userId, {
       type: 'git:refs-updated',
       threadId: '',
@@ -403,6 +528,7 @@ function closeWatcher(projectId: string, pw: ProjectWatcher): void {
   }
   for (const [checkout, monitor] of pw.monitors) {
     monitor.close();
+    unwatchFilesOf(checkout);
     degradedCheckouts.delete(checkout);
   }
   pw.monitors.clear();

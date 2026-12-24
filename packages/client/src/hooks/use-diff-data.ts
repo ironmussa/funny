@@ -18,6 +18,7 @@ import { parseDiffOld, parseDiffNew } from '@/lib/diff-parse';
 import { createDiffSummaryCache, gitStatusSnapshot } from '@/lib/diff-summary-cache';
 import { metric } from '@/lib/telemetry';
 import { withCleanup } from '@/lib/while-pending';
+import { useReviewPaneStore } from '@/stores/review-pane-store';
 
 interface UseDiffDataArgs {
   hasGitContext: boolean;
@@ -98,6 +99,36 @@ function dirtySignalScope(
   projectModeId: string | null,
 ): string | undefined {
   return threadId ?? projectModeId ?? undefined;
+}
+
+/**
+ * Signal that the files moved when the status counts of the shown checkout do,
+ * whoever read the status: a poll, the focus, a bulk read. Only a change within
+ * one context counts; the first counts of another are its baseline.
+ */
+function useDirtyWhenCountsMove(
+  contextKey: string | undefined,
+  counts: readonly (number | undefined)[],
+): void {
+  const key = counts.includes(undefined) ? null : counts.join('|');
+  const baseline = useRef<{ contextKey: string | undefined; key: string | null }>(null);
+  useEffect(() => {
+    const previous = baseline.current;
+    if (previous?.contextKey === contextKey && key === null) return;
+    baseline.current = { contextKey, key };
+    if (!contextKey || previous?.contextKey !== contextKey || previous.key === null) return;
+    if (previous.key !== key) useReviewPaneStore.getState().notifyDirty(contextKey);
+  }, [contextKey, key]);
+}
+
+/** Load the diffs again when an agent, or anyone else, changes files (debounced 2 s). */
+function useRefreshWhenFilesMove(
+  contextKey: string | undefined,
+  refresh: () => Promise<void>,
+  { reviewPaneOpen, counts }: { reviewPaneOpen: boolean; counts: readonly (number | undefined)[] },
+): void {
+  useAutoRefreshDiff(contextKey, refresh, 2000, reviewPaneOpen);
+  useDirtyWhenCountsMove(contextKey, counts);
 }
 
 /**
@@ -740,13 +771,10 @@ export function useDiffData({
     refresh,
   });
 
-  // Auto-refresh diffs when agent modifies files (debounced 2s).
-  useAutoRefreshDiff(
-    dirtySignalScope(effectiveThreadId, projectModeId),
-    refresh,
-    2000,
+  useRefreshWhenFilesMove(dirtySignalScope(effectiveThreadId, projectModeId), refresh, {
     reviewPaneOpen,
-  );
+    counts: [dirtyFileCount, linesAdded, linesDeleted],
+  });
 
   return {
     diffCache,

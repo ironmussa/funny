@@ -19,6 +19,8 @@ export type ReviewPaneContextValue = ReturnType<typeof useReviewState> & {
   // need them directly (StashTab needs `isAgentRunning`, ReviewChangesTab needs
   // gitStatus / baseBranch / etc.).
   effectiveThreadId: string | undefined;
+  /** The project shown when no thread is open. */
+  projectModeId: string | null;
   threadProjectId: string | undefined;
   selectedProjectId: string | null;
   basePath: string;

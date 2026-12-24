@@ -23,6 +23,8 @@ mock.module('@/components/PromptInput', () => ({
     return <div data-testid="prompt-input-stub" />;
   },
 }));
+const useFollowOpenCheckout = vi.fn();
+mock.module('@/hooks/use-follow-open-checkout', () => ({ useFollowOpenCheckout }));
 mock.module('@/components/AvailableMcpServers', () => ({ AvailableMcpServers: () => null }));
 mock.module('@/lib/api', () => ({ api: { sendMessage: mocks.sendMessage } }));
 mock.module('@/stores/thread-context', () => ({
@@ -114,6 +116,11 @@ describe('ThreadIdleStarter', () => {
       '<referenced-files>\n<file path="src/a.ts" />\n<folder path="docs"></folder>\n</referenced-files>\n\nReview these now',
     );
     expect(opts.stagedUploads).toEqual(['s-1']);
+  });
+
+  test('follows the checkout of a thread that never started', () => {
+    renderStarter('Just text');
+    expect(useFollowOpenCheckout.mock.calls[0][0]).toMatchObject({ id: 't-1' });
   });
 
   test('leaves prompts without attachments as they are', () => {

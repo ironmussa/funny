@@ -8,6 +8,7 @@ import { PromptInput } from '@/components/PromptInput';
 import { FileChip } from '@/components/ui/chip';
 import { toast } from '@/components/ui/toast';
 import { useProjectById } from '@/data/projects/hooks';
+import { useFollowOpenCheckout } from '@/hooks/use-follow-open-checkout';
 import { api } from '@/lib/api';
 import { startWorkflowInvocation } from '@/lib/start-workflow-invocation';
 import { parseWorkflowInvocation } from '@/lib/workflow-invocation';
@@ -38,6 +39,8 @@ export function ThreadIdleStarter({ activeThread }: Props) {
   const stableMessages = useThreadMessages();
   const [sending, setSending] = useState(false);
   const projectPath = useProjectById(activeThread.projectId)?.path;
+  // It has a checkout as soon as it exists, and Changes may be open beside it.
+  useFollowOpenCheckout(activeThread);
 
   // The stored prompt carries the backlog thread's attachments as a leading
   // `<referenced-files>` manifest. The editor gets only the text; the

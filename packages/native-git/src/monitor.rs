@@ -5,7 +5,8 @@
 //! index file as an extra path. It does not watch the checkout's files: edits
 //! that are not staged change nothing a thread's git status reads from refs,
 //! and watching every directory of every worktree would cost one inotify watch
-//! per directory.
+//! per directory. `checkout_files.rs` does that, for the few checkouts open on
+//! screen.
 //!
 //! The index is watched as an extra path because the monitor only reports it
 //! with checkout coverage. Extra paths are watched through their parent

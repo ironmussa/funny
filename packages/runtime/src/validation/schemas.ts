@@ -517,6 +517,11 @@ export const resetHardSchema = z.object({ hash: gitRefSchema });
 export const cherryPickSchema = z.object({ hash: gitRefSchema });
 /** Push a specific local branch to origin. `branch` shares the git-ref grammar. */
 export const pushBranchSchema = z.object({ branch: gitRefSchema });
+/** A conversation on screen starts, renews or ends its lease on the thread's checkout. */
+export const followCheckoutSchema = z.object({
+  viewerId: z.string().min(1).max(100),
+  open: z.boolean(),
+});
 /** Create a branch `name` at `startPoint` (a commit hash / ref) and switch to it. */
 export const createBranchSchema = z.object({ name: gitRefSchema, startPoint: gitRefSchema });
 

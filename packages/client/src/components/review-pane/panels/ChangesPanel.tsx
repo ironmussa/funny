@@ -6,6 +6,7 @@ import { useDockPanelVisible } from '@/components/dockview/panel-visibility';
 import { GitHubProjectGate } from '@/components/GitHubProjectGate';
 import { IssuesTab } from '@/components/IssuesTab';
 import { PullRequestsTab } from '@/components/PullRequestsTab';
+import { useGitSafetyPoll } from '@/hooks/use-git-safety-poll';
 import { useViewSwitch } from '@/hooks/use-view-switch';
 import { useUIStore } from '@/stores/ui-store';
 
@@ -21,6 +22,8 @@ export function ChangesPanel() {
   const { t } = useTranslation();
   const ctx = useReviewPaneContext();
   const { open: openView } = useViewSwitch();
+  const shown = useDockPanelVisible(ctx.reviewSubTab === 'changes');
+  useGitSafetyPoll(ctx.effectiveThreadId, ctx.projectModeId, shown && ctx.reviewPaneOpen);
 
   return (
     <div className="flex h-full w-full flex-col text-xs">

@@ -5,6 +5,7 @@ import { okAsync } from 'neverthrow';
 const mocks = (() => ({
   startWatching: vi.fn(),
   stopWatching: vi.fn(),
+  forgetThread: vi.fn(),
   getPipelineForProject: vi.fn(),
   startPipelineRun: vi.fn(async () => undefined),
   isWorkflowActive: vi.fn(() => false),
@@ -16,6 +17,7 @@ const mocks = (() => ({
 mock.module('../../services/git-watcher-service.js', () => ({
   startWatching: mocks.startWatching,
   stopWatching: mocks.stopWatching,
+  forgetThread: mocks.forgetThread,
 }));
 
 mock.module('../../services/pipeline-manager.js', () => ({
@@ -160,7 +162,7 @@ describe('gitWatcherLifecycleHandlers', () => {
       { threadId: 't-1', projectId: 'p-1', userId: 'u-1' },
       makeCtx(),
     );
-    expect(mocks.stopWatching).toHaveBeenCalledWith('p-1', 't-1');
+    expect(mocks.forgetThread).toHaveBeenCalledWith('p-1', 't-1');
   });
 
   test('starts watching on agent:started', async () => {

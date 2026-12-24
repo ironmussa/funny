@@ -487,6 +487,41 @@ describe('ws-event-dispatch — thread/git/terminal events', () => {
     expect(fetchForProject).not.toHaveBeenCalled();
   });
 
+  test('a moved ref refreshes the status of the idle threads listed, at most every 10 s', () => {
+    vi.useFakeTimers();
+    try {
+      const fetchForProject = vi.fn();
+      Object.assign(gitActionOverrides, { fetchForProject });
+      const handler = captureHandlers()['git:refs-updated'];
+      const moved = { threadId: '', data: { projectId: 'p-moved', changed: ['history'] } };
+
+      handler(moved);
+      expect(fetchForProject.mock.calls).toEqual([['p-moved', true]]);
+
+      // A burst: one more read, after the interval.
+      handler(moved);
+      handler(moved);
+      expect(fetchForProject).toHaveBeenCalledTimes(1);
+      vi.advanceTimersByTime(10_000);
+      expect(fetchForProject).toHaveBeenCalledTimes(2);
+
+      vi.advanceTimersByTime(20_000);
+      expect(fetchForProject).toHaveBeenCalledTimes(2);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  test("a thread's new pull request badge does not read the whole list", () => {
+    const fetchForProject = vi.fn();
+    Object.assign(gitActionOverrides, { fetchForProject });
+    captureHandlers()['git:refs-updated']({
+      threadId: 't1',
+      data: { projectId: 'p-badge', changed: ['history'] },
+    });
+    expect(fetchForProject).not.toHaveBeenCalled();
+  });
+
   test('git:refs-updated with changed status refreshes git status slices', () => {
     const fetchForProject = vi.fn();
     Object.assign(gitActionOverrides, { fetchForProject });

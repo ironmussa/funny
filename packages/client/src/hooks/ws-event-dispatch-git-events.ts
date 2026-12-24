@@ -49,8 +49,36 @@ function refetchChangedGitViews(
   // Thread-mode panes key on the thread id, project-mode panes on the project id.
   if (changed.includes('diff')) notifyReviewDirty(threadId || projectId);
   if (changed.includes('branches')) void fetchProjectBranches(projectId, { force: true });
-  if (changed.includes('history')) notifyGitHistoryChanged(threadId || projectId);
+  if (changed.includes('history')) {
+    notifyGitHistoryChanged(threadId || projectId);
+    // About one thread it is a pull request badge; about the project, a ref moved.
+    if (!threadId) refreshListedStatuses(projectId);
+  }
   if (changed.includes('uncommitted-stats')) notifyUncommittedStatsChanged(threadId || projectId);
+}
+
+/** Between two reads of one project's listed statuses: agents commit in bursts. */
+const LISTED_STATUS_INTERVAL_MS = 10_000;
+/** Projects read within the interval; true when a ref moved again meanwhile. */
+const recentlyListed = new Map<string, boolean>();
+
+/**
+ * Read again the status of the project's threads on screen, idle ones included:
+ * no agent reports a commit made on their branch or their base. At once, then
+ * at most once per interval, the last change always included.
+ */
+function refreshListedStatuses(projectId: string): void {
+  if (recentlyListed.has(projectId)) {
+    recentlyListed.set(projectId, true);
+    return;
+  }
+  recentlyListed.set(projectId, false);
+  void fetchForProject(projectId, true);
+  setTimeout(() => {
+    const movedAgain = recentlyListed.get(projectId);
+    recentlyListed.delete(projectId);
+    if (movedAgain) refreshListedStatuses(projectId);
+  }, LISTED_STATUS_INTERVAL_MS);
 }
 
 function refetchGitStatusAfterRefsMoved(projectId: string): void {

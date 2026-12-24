@@ -8,6 +8,7 @@ import type { CLIMessage } from '@funny/core/agents';
 
 import { AgentMessageHandler } from '../../services/agent-message-handler.js';
 import { AgentStateTracker } from '../../services/agent-state.js';
+import { threadEventBus } from '../../services/thread-event-bus.js';
 import { buildThreadRecord, createThreadManagerFake } from '../helpers/builders.js';
 
 const THREAD_ID = 'thread-roundtrips';
@@ -106,6 +107,23 @@ describe('AgentMessageHandler — tool call round trips', () => {
     tm.getToolCall.mockResolvedValueOnce({ name: 'Read', input: '{}' });
     await handler.handle(THREAD_ID, toolResult('tu-unknown', 'ok'));
     expect(tm.getToolCall).toHaveBeenCalledWith('tc-unknown');
+  });
+
+  test('a tool that can change files reports the checkout changed, a read does not', async () => {
+    const { handler } = setup();
+    const changed: string[] = [];
+    const listener = (event: { threadId: string; toolName: string }) =>
+      changed.push(`${event.threadId}:${event.toolName}`);
+    threadEventBus.on('git:changed', listener);
+    try {
+      for (const tool of ['Read', 'Edit', 'Bash']) {
+        await handler.handle(THREAD_ID, toolUse(`cli-${tool}`, `tu-${tool}`, tool));
+        await handler.handle(THREAD_ID, toolResult(`tu-${tool}`, 'ok'));
+      }
+    } finally {
+      threadEventBus.off('git:changed', listener);
+    }
+    expect(changed).toEqual([`${THREAD_ID}:Edit`, `${THREAD_ID}:Bash`]);
   });
 
   test('a permission denial on a known tool fetches the input it needs', async () => {

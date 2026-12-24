@@ -8,10 +8,13 @@ import { useThreadStore } from '@/stores/thread-store';
 
 const log = createClientLogger('refresh-on-focus');
 
+/** A tab that becomes visible also gets the focus: one refresh for both. */
+const SAME_RETURN_MS = 1_000;
+
 /**
- * Refreshes git state whenever the browser tab/window regains focus. This
- * catches external changes (e.g. `git commit` from a terminal) that the
- * server-side `.git/` watcher misses while no agent is running.
+ * Refreshes git state whenever the tab becomes visible or the window gets the
+ * focus: with funny and an editor side by side the tab is never hidden. This
+ * catches external changes the runner did not report.
  *
  * Only refreshes the surfaces the user is actually looking at — the active
  * thread and the selected project — to avoid fanning out one request per
@@ -19,8 +22,12 @@ const log = createClientLogger('refresh-on-focus');
  */
 export function useRefreshOnFocus() {
   useEffect(() => {
-    const onVisible = () => {
+    let refreshedAt = -Infinity;
+    const onReturn = () => {
       if (document.visibilityState !== 'visible') return;
+      const now = performance.now();
+      if (now - refreshedAt < SAME_RETURN_MS) return;
+      refreshedAt = now;
 
       const { selectedProjectId } = useProjectStore.getState();
       const { activeThread } = useThreadStore.getState();
@@ -41,9 +48,11 @@ export function useRefreshOnFocus() {
       });
     };
 
-    document.addEventListener('visibilitychange', onVisible);
+    document.addEventListener('visibilitychange', onReturn);
+    window.addEventListener('focus', onReturn);
     return () => {
-      document.removeEventListener('visibilitychange', onVisible);
+      document.removeEventListener('visibilitychange', onReturn);
+      window.removeEventListener('focus', onReturn);
     };
   }, []);
 }

@@ -24,6 +24,7 @@ import { useEventsWithLiveWorktreeCard } from '@/components/worktree/WorktreeCre
 import { readProject } from '@/data/projects/read';
 import { useQueuedCount } from '@/data/queue/hooks';
 import type { PromptSelection } from '@/hooks/prompt-input-types';
+import { useFollowOpenCheckout } from '@/hooks/use-follow-open-checkout';
 import { useImageLightbox } from '@/hooks/use-image-lightbox';
 import { useKnownMessageIds } from '@/hooks/use-known-message-ids';
 import { useThreadLoadCommitTelemetry } from '@/hooks/use-thread-load-commit-telemetry';
@@ -128,6 +129,9 @@ export function ThreadConversation({
     activeThread?.id,
     activeThread?.status,
   );
+
+  // Changes made to its checkout outside funny reach it while it is shown.
+  useFollowOpenCheckout(activeThread);
 
   // How long a fetched thread took to commit here after it landed in the store.
   useThreadLoadCommitTelemetry(activeThread?.id, stableMessages);

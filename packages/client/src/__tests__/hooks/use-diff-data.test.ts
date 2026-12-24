@@ -7,6 +7,7 @@ import { errAsync, ok, okAsync } from 'neverthrow';
 import { useState } from 'react';
 
 import { useDiffData } from '@/hooks/use-diff-data';
+import { useReviewPaneStore } from '@/stores/review-pane-store';
 
 const { gitApiMock, fetchForThread } = (() => ({
   gitApiMock: {
@@ -87,6 +88,13 @@ beforeEach(() => {
   );
   gitApiMock.getFileDiff.mockReturnValue(okAsync({ diff: 'fresh diff' }));
 });
+
+/** Props of the harness when a test changes the status counts. */
+interface DirtyCountProps {
+  threadId: string;
+  dirtyFileCount?: number;
+  linesAdded?: number;
+}
 
 /** Props of the harness when a test changes the checked-out branch. */
 interface BranchProps {
@@ -442,5 +450,28 @@ describe('useDiffData', () => {
     // ensure-loaded recovers with one fetch.
     rerender({ threadId: 't2', dirtyFileCount: 3 });
     await waitFor(() => expect(gitApiMock.getDiffSummary).toHaveBeenCalledTimes(1));
+  });
+
+  test('moved status counts signal the files changed, in one context only', () => {
+    const signal = () => useReviewPaneStore.getState().dirtySignal;
+    const initialProps: DirtyCountProps = { threadId: 't1' };
+    const { rerender } = renderHook(
+      (props: DirtyCountProps) => useDiffHarness({ linesDeleted: 0, ...props }),
+      { initialProps },
+    );
+    const start = signal();
+
+    // The first counts are what is on screen, and the same counts say nothing.
+    rerender({ threadId: 't1', dirtyFileCount: 1, linesAdded: 1 });
+    rerender({ threadId: 't1', dirtyFileCount: 1, linesAdded: 1 });
+    expect(signal()).toBe(start);
+
+    rerender({ threadId: 't1', dirtyFileCount: 1, linesAdded: 2 });
+    expect(signal()).toBe(start + 1);
+    expect(useReviewPaneStore.getState().dirtyThreadId).toBe('t1');
+
+    // Another thread's counts differ without anything having changed.
+    rerender({ threadId: 't2', dirtyFileCount: 7, linesAdded: 9 });
+    expect(signal()).toBe(start + 1);
   });
 });

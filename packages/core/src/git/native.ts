@@ -67,6 +67,13 @@ export interface NativeRepositoryMonitor {
   close(): void;
 }
 
+/** What happened to the files of a checkout, from the native files monitor. */
+export interface NativeCheckoutFilesChange {
+  changed: boolean;
+  /** Why the monitor ended by itself; it reports nothing after this. */
+  stopped?: string;
+}
+
 export interface NativeWorktreeEntry {
   path: string;
   commit: string;
@@ -167,69 +174,12 @@ export interface NativeUncommittedStats {
   linesDeleted: number;
 }
 
-interface NativeGitModule {
-  ping(): string;
-  getStatusSummary(
-    worktreeCwd: string,
-    baseBranch?: string | null,
-    projectCwd?: string | null,
-  ): Promise<NativeGitStatusSummary>;
-  getDiffSummary(
-    cwd: string,
-    excludePatterns?: string[] | null,
-    maxFiles?: number | null,
-  ): Promise<NativeDiffSummaryResult>;
-  getCurrentBranch(cwd: string): Promise<string | null>;
-  listBranches(cwd: string): Promise<string[]>;
-  getDefaultBranch(cwd: string): Promise<string | null>;
-  getLog(cwd: string, limit?: number | null): Promise<NativeGitLogEntry[]>;
-  /** Absent in a binary built before it existed. */
-  getGraphLog?(cwd: string, options: NativeGraphLogOptions): Promise<NativeGraphLogEntry[]>;
-  getCommitBody(cwd: string, hash: string): Promise<string>;
-  getRemoteUrl(cwd: string): Promise<string | null>;
-  listBranchesDetailed(cwd: string): Promise<NativeBranchDetailedInfo[]>;
-  getSingleFileDiff(cwd: string, filePath: string, staged: boolean): Promise<string>;
-  getFullContextFileDiff(cwd: string, filePath: string, staged: boolean): Promise<string>;
-  getCommitFileDiff(cwd: string, hash: string, filePath: string): Promise<string>;
-  getCommitFiles(cwd: string, hash: string): Promise<NativeCommitFileEntry[]>;
-  /** Absent in a binary built before it existed. */
-  getLocalOnlyHashes?(cwd: string, limit: number): Promise<string[]>;
-  /** Absent in a binary built before it existed. */
-  getUnpulledHashes?(cwd: string): Promise<string[]>;
-  /** Absent in a binary built before it existed. */
-  getUncommittedStats?(cwd: string): Promise<NativeUncommittedStats>;
-  resetSoft(cwd: string): Promise<void>;
-  listFiles(cwd: string, options?: NativeListFilesOptions | null): Promise<string[]>;
-  getStashList(cwd: string): Promise<NativeStashEntry[]>;
-  getStashShow(cwd: string, stashRef: string): Promise<NativeStashFileEntry[]>;
-  getStashFileDiff(cwd: string, stashRef: string, filePath: string): Promise<string>;
-  checkIgnore(cwd: string, paths: string[]): Promise<string[]>;
-  listUnmergedFiles(cwd: string): Promise<string[]>;
-  getRefFingerprint(cwd: string, extraRefs: string[]): Promise<string>;
-  /** Absent in a binary built before it existed. */
-  isAncestor?(cwd: string, ancestor: string, descendant: string): Promise<boolean>;
-  /** Absent in a binary built before it existed. */
-  monitorRepository?(
-    cwd: string,
-    onChange: (change: NativeRepositoryChange) => void,
-  ): NativeRepositoryMonitor;
+/** The binding as loaded: what the pooled module offers, and its own counters. */
+interface NativeGitModule extends PooledNativeGitModule {
   /** Absent in a binary built before it existed. */
   monitoredRepositoryCount?(): number;
-  listWorktrees(cwd: string): Promise<NativeWorktreeEntry[]>;
   /** Absent in a binary built before it existed. */
-  addWorktree?(
-    cwd: string,
-    destination: string,
-    options: NativeAddWorktreeOptions,
-  ): Promise<NativeAddWorktreeOutcome>;
-  /** Absent in a binary built before it existed. */
-  removeWorktree?(cwd: string, worktreePath: string): Promise<void>;
-  getBranchSummary(
-    cwd: string,
-    baseBranch: string,
-    branch: string,
-  ): Promise<NativeBranchSummaryResult>;
-  blameFile(filePath: string): Promise<NativeBlameResult>;
+  monitoredCheckoutFilesCount?(): number;
   /** Absent in builds before the process-wide repository cache. */
   releaseIdleRepositories?(maxIdleMs?: number): number;
   cachedRepositoryCount?(): number;
@@ -299,6 +249,12 @@ export interface PooledNativeGitModule {
   monitorRepository?(
     cwd: string,
     onChange: (change: NativeRepositoryChange) => void,
+  ): NativeRepositoryMonitor;
+  /** Absent in a binary built before it existed. */
+  monitorCheckoutFiles?(
+    cwd: string,
+    maxDirectories: number,
+    onChange: (change: NativeCheckoutFilesChange) => void,
   ): NativeRepositoryMonitor;
   listWorktrees(cwd: string): Promise<NativeWorktreeEntry[]>;
   /** Absent in a binary built before it existed. */
@@ -375,6 +331,7 @@ function createPooledModule(mod: NativeGitModule): PooledNativeGitModule {
     isAncestor: mod.isAncestor ? (...args) => lightPool(() => mod.isAncestor!(...args)) : undefined,
     // Starts a watch; nothing to throttle.
     monitorRepository: mod.monitorRepository?.bind(mod),
+    monitorCheckoutFiles: mod.monitorCheckoutFiles?.bind(mod),
     listWorktrees: (...args) => lightPool(() => mod.listWorktrees(...args)),
     // Writes: callers run them through `nativeGitWrite`, not a read pool.
     addWorktree: mod.addWorktree?.bind(mod),
@@ -440,6 +397,11 @@ export function releaseIdleNativeRepositories(maxIdleMs?: number): number {
 /** Repository monitors running in the native module (0 without it). */
 export function nativeRepositoryMonitorCount(): number {
   return nativeModule?.monitoredRepositoryCount?.() ?? 0;
+}
+
+/** Checkouts whose files the native module watches (0 without it). */
+export function nativeCheckoutFilesMonitorCount(): number {
+  return nativeModule?.monitoredCheckoutFilesCount?.() ?? 0;
 }
 
 export function cachedNativeRepositoryCount(): number {

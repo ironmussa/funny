@@ -37,8 +37,10 @@ function useDiffHarness({
   currentBranch,
   threadId = 't1',
   managedContextReset,
+  worktreeMissing,
 }: {
   threadId?: string;
+  worktreeMissing?: boolean;
   initialSummaries?: FileDiffSummary[];
   initialSelectedFile?: string | null;
   dirtyFileCount?: number;
@@ -68,6 +70,7 @@ function useDiffHarness({
     linesAdded,
     linesDeleted,
     managedContextReset,
+    worktreeMissing,
   });
 
   return { ...diffData, selectedFile, summaries };
@@ -284,6 +287,56 @@ describe('useDiffData', () => {
 
     expect(result.current.summaries).toEqual([]);
     expect(gitApiMock.getDiffSummary).toHaveBeenCalledTimes(1);
+  });
+
+  describe('a thread whose worktree is gone', () => {
+    const empty = { initialSummaries: [], initialSelectedFile: null, dirtyFileCount: 0 };
+
+    test('does not ask for a summary the runner can only refuse', async () => {
+      const { result } = renderHook(() => useDiffHarness({ ...empty, worktreeMissing: true }));
+
+      await act(async () => {
+        await result.current.refresh();
+        await result.current.refreshForContextChange();
+      });
+
+      expect(gitApiMock.getDiffSummary).not.toHaveBeenCalled();
+      expect(result.current.loading).toBe(false);
+      expect(result.current.loadError).toBe(false);
+      // The status request still runs: it notices a thread that got another checkout.
+      expect(fetchForThread).toHaveBeenCalledWith('t1');
+    });
+
+    test('stops loading when the worktree is found missing during a request', async () => {
+      gitApiMock.getDiffSummary.mockReturnValue(new Promise(() => {}));
+      const { result, rerender } = renderHook(
+        (props: { worktreeMissing: boolean }) => useDiffHarness({ ...empty, ...props }),
+        { initialProps: { worktreeMissing: false } },
+      );
+      await waitFor(() => expect(result.current.loading).toBe(true));
+
+      rerender({ worktreeMissing: true });
+      await act(async () => {
+        await result.current.refresh();
+      });
+
+      expect(result.current.loading).toBe(false);
+      expect(gitApiMock.getDiffSummary).toHaveBeenCalledTimes(1);
+    });
+
+    test('loads the summary once the worktree is restored', async () => {
+      const { result, rerender } = renderHook(
+        (props: { worktreeMissing: boolean }) =>
+          useDiffHarness({ ...empty, managedContextReset: true, ...props }),
+        { initialProps: { worktreeMissing: true } },
+      );
+      expect(gitApiMock.getDiffSummary).not.toHaveBeenCalled();
+
+      rerender({ worktreeMissing: false });
+
+      await waitFor(() => expect(result.current.summaries).toHaveLength(1));
+      expect(gitApiMock.getDiffSummary).toHaveBeenCalledTimes(1);
+    });
   });
 
   describe('switching back to a context seen moments ago', () => {

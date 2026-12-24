@@ -443,6 +443,7 @@ export function useReviewState(args: UseReviewStateArgs) {
     dirtyFileCount: gitStatus?.dirtyFileCount,
     linesAdded: gitStatus?.linesAdded,
     linesDeleted: gitStatus?.linesDeleted,
+    worktreeMissing: gitStatus?.worktreeMissing,
     managedContextReset: true,
   });
   const { abortRef, needsRefreshRef, refresh, loadDiffForFile, setDiffCache, loading } = diffData;

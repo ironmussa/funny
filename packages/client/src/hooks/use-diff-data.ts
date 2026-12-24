@@ -41,6 +41,8 @@ interface UseDiffDataArgs {
   dirtyFileCount?: number;
   linesAdded?: number;
   linesDeleted?: number;
+  /** Git status found the thread's worktree removed: its summary is not asked for. */
+  worktreeMissing?: boolean;
   /**
    * True when the parent owns mount and context-change refreshes (e.g.
    * `useReviewState`'s `useResetOnContextChange`), so `useEnsureSummaryLoaded`
@@ -191,6 +193,12 @@ interface DiffTarget {
   projectModeId: string | null;
 }
 
+function fetchDiffSummary({ effectiveThreadId, projectModeId }: DiffTarget, signal: AbortSignal) {
+  return effectiveThreadId
+    ? gitApi.getDiffSummary(effectiveThreadId, undefined, undefined, signal)
+    : gitApi.projectDiffSummary(projectModeId!, undefined, undefined, signal);
+}
+
 interface SubmoduleEntry {
   submodulePath: string;
   innerPath: string;
@@ -246,10 +254,37 @@ interface EnsureSummaryLoadedArgs {
   dirtyFileCount: number | undefined;
   linesAdded: number | undefined;
   linesDeleted: number | undefined;
+  worktreeMissing: boolean;
   summaryCount: number;
   loading: boolean;
   loadError: boolean;
   refresh: () => Promise<void>;
+}
+
+/** The context and git-status snapshot an ensure-loaded refresh runs once for. */
+function ensureLoadedKey({
+  effectiveThreadId,
+  projectModeId,
+  currentBranch,
+  dirtyFileCount,
+  linesAdded,
+  linesDeleted,
+}: Pick<
+  EnsureSummaryLoadedArgs,
+  | 'effectiveThreadId'
+  | 'projectModeId'
+  | 'currentBranch'
+  | 'dirtyFileCount'
+  | 'linesAdded'
+  | 'linesDeleted'
+>): string {
+  return [
+    effectiveThreadId ?? projectModeId ?? 'unknown',
+    currentBranch ?? 'unknown-branch',
+    dirtyFileCount ?? 0,
+    linesAdded ?? 0,
+    linesDeleted ?? 0,
+  ].join(':');
 }
 
 function useEnsureSummaryLoaded({
@@ -266,6 +301,7 @@ function useEnsureSummaryLoaded({
   dirtyFileCount,
   linesAdded,
   linesDeleted,
+  worktreeMissing,
   summaryCount,
   loading,
   loadError,
@@ -290,6 +326,13 @@ function useEnsureSummaryLoaded({
     const contextChanged = contextKey !== prevContextKeyRef.current;
     prevContextKeyRef.current = contextKey;
 
+    // Nothing to load until the worktree is back. Its status can then equal the
+    // one before, so the latch is released for the restored worktree to load.
+    if (worktreeMissing) {
+      ensureLoadedKeyRef.current = null;
+      return;
+    }
+
     // NOTE: `loadError` is intentionally NOT a bail condition. A failed initial
     // refresh (e.g. the runner was still reconnecting on app entry) must not
     // permanently block recovery — when fresh git-status info later arrives the
@@ -302,13 +345,14 @@ function useEnsureSummaryLoaded({
       return;
     }
 
-    const key = [
-      effectiveThreadId ?? projectModeId ?? 'unknown',
-      currentBranch ?? 'unknown-branch',
-      dirtyFileCount ?? 0,
-      linesAdded ?? 0,
-      linesDeleted ?? 0,
-    ].join(':');
+    const key = ensureLoadedKey({
+      effectiveThreadId,
+      projectModeId,
+      currentBranch,
+      dirtyFileCount,
+      linesAdded,
+      linesDeleted,
+    });
     if (ensureLoadedKeyRef.current === key) return;
     ensureLoadedKeyRef.current = key;
     // The parent's context-reset effect runs later in this same commit and owns
@@ -328,6 +372,7 @@ function useEnsureSummaryLoaded({
     dirtyFileCount,
     linesAdded,
     linesDeleted,
+    worktreeMissing,
     summaryCount,
     loading,
     loadError,
@@ -408,6 +453,7 @@ export function useDiffData({
   dirtyFileCount,
   linesAdded,
   linesDeleted,
+  worktreeMissing = false,
   managedContextReset = false,
 }: UseDiffDataArgs): UseDiffDataResult {
   // Reconstruct the submodule resolver locally. Identical to the one in
@@ -483,9 +529,19 @@ export function useDiffData({
       abortRef.current = ac;
       const { signal } = ac;
 
-      setLoading(true);
       setLoadError(false);
       setLoadErrorMessage(null);
+
+      // The runner can only refuse the summary (409). The status request asks
+      // again only when the thread got another checkout.
+      if (worktreeMissing) {
+        refreshingRef.current = false;
+        setLoading(false);
+        if (effectiveThreadId) void fetchForThread(effectiveThreadId);
+        return;
+      }
+
+      setLoading(true);
 
       // Fire git status refresh in parallel (don't await — it updates its own store).
       // A reused summary matched the status already in the store.
@@ -496,11 +552,6 @@ export function useDiffData({
 
       const target = effectiveThreadId ?? projectModeId ?? 'unknown';
       const isStale = () => refreshEpochRef.current !== epoch || signal.aborted;
-
-      const fetchSummary = () =>
-        effectiveThreadId
-          ? gitApi.getDiffSummary(effectiveThreadId, undefined, undefined, signal)
-          : gitApi.projectDiffSummary(projectModeId!, undefined, undefined, signal);
 
       const fetchFreshDiff = async (filePath: string, staged: boolean) => {
         setLoadingDiff(filePath);
@@ -566,7 +617,7 @@ export function useDiffData({
       await withCleanup(
         async () => {
           if (reused) return applySummary(reused);
-          const result = await fetchSummary();
+          const result = await fetchDiffSummary({ effectiveThreadId, projectModeId }, signal);
           if (isStale()) return discardRefresh();
           if (result.isErr()) return reportLoadError(result.error);
           await applySummary(result.value);
@@ -586,6 +637,7 @@ export function useDiffData({
     },
     [
       hasGitContext,
+      worktreeMissing,
       effectiveThreadId,
       projectModeId,
       contextKey,
@@ -681,6 +733,7 @@ export function useDiffData({
     dirtyFileCount,
     linesAdded,
     linesDeleted,
+    worktreeMissing,
     summaryCount: summaries.length,
     loading,
     loadError,

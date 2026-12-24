@@ -4,14 +4,13 @@ import { useState } from 'react';
 import { useTranslation } from 'react-i18next';
 
 import { ProviderSetupDialog } from '@/components/ProviderSetupDialog';
-import { getEffortLevels, parseUnifiedModel } from '@/lib/providers';
+import type { ModelPicker, PickerGroup } from '@/lib/model-picker';
 
 import {
   PromptSelectionDrawer,
   PromptSelectionOption,
   PromptSelectionTrigger,
 } from './PromptSelectionDrawer';
-import type { ModelSelectGroup } from './PromptSelectors';
 
 export function MobileModeSelect({
   value,
@@ -136,30 +135,17 @@ export function MobileTemplateSelect({
 }
 
 export function MobileModelSelect({
-  value,
-  effort,
-  onChange,
-  onEffortChange,
-  groups,
+  picker,
   projectId,
 }: {
-  value: string;
-  effort?: string;
-  onChange: (value: string) => void;
-  onEffortChange?: (value: string) => void;
-  groups: ModelSelectGroup[];
+  picker: ModelPicker;
   projectId?: string;
 }) {
+  const { groups, value, effort } = picker;
   const { t } = useTranslation();
   const [open, setOpen] = useState(false);
   const [pendingModel, setPendingModel] = useState<string | null>(null);
-  const [setupProvider, setSetupProvider] = useState<ModelSelectGroup | null>(null);
-  const selectedGroup = groups.find((group) => group.models.some((model) => model.value === value));
-  const selected = selectedGroup?.models.find((model) => model.value === value);
-  const parsed = parseUnifiedModel(value);
-  const effortLabel = getEffortLevels(parsed.model, parsed.provider).find(
-    (item) => item.value === effort,
-  )?.label;
+  const [setupProvider, setSetupProvider] = useState<PickerGroup | null>(null);
   const pendingGroup = groups.find((group) =>
     group.models.some((model) => model.value === pendingModel),
   );
@@ -180,8 +166,8 @@ export function MobileModelSelect({
         onOpenChange={changeOpen}
         trigger={
           <PromptSelectionTrigger data-testid="prompt-model-select" className="text-xs">
-            {selected?.label ?? parsed.model}
-            {effortLabel ? ` · ${effortLabel}` : ''}
+            {picker.label}
+            {picker.effortLabel ? ` · ${picker.effortLabel}` : ''}
           </PromptSelectionTrigger>
         }
       >
@@ -194,24 +180,23 @@ export function MobileModelSelect({
                   {t('prompt.mobileSelectors.back', 'Back')}
                 </span>
               </PromptSelectionOption>
-              {getEffortLevels(parseUnifiedModel(pending.value).model, pendingGroup.provider).map(
-                (item) => (
-                  <PromptSelectionOption
-                    key={item.value}
-                    disabled={pending.disabled || pendingGroup.disabled}
-                    selected={pending.value === value && item.value === effort}
-                    data-testid={`prompt-effort-option-${pending.value}-${item.value}`}
-                    onClick={() => {
-                      onChange(pending.value);
-                      onEffortChange?.(item.value);
-                      changeOpen(false);
-                    }}
-                  >
-                    {item.label}
+              {pending.efforts.map((item) => (
+                <PromptSelectionOption
+                  key={item.value}
+                  disabled={pending.disabled || pendingGroup.disabled}
+                  selected={pending.value === value && item.value === effort}
+                  data-testid={`prompt-effort-option-${pending.value}-${item.value}`}
+                  onClick={() => {
+                    picker.pick(pending, item.value);
+                    changeOpen(false);
+                  }}
+                >
+                  {item.label}
+                  {item.description && (
                     <span className="text-muted-foreground block text-sm">{item.description}</span>
-                  </PromptSelectionOption>
-                ),
-              )}
+                  )}
+                </PromptSelectionOption>
+              ))}
             </>
           ) : (
             groups.map((group) => (
@@ -269,14 +254,9 @@ export function MobileModelSelect({
                     disabled={model.disabled || group.disabled}
                     data-testid={`prompt-model-option-${model.value}`}
                     onClick={() => {
-                      if (
-                        onEffortChange &&
-                        getEffortLevels(parseUnifiedModel(model.value).model, group.provider)
-                          .length > 0
-                      )
-                        setPendingModel(model.value);
+                      if (model.efforts.length > 0) setPendingModel(model.value);
                       else {
-                        onChange(model.value);
+                        picker.pick(model);
                         changeOpen(false);
                       }
                     }}

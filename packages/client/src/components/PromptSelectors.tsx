@@ -1,6 +1,7 @@
 import type { AgentTemplate } from '@funny/shared';
+import type { EffortConfig } from '@funny/shared/effort-levels';
 import { Bot, Check, ChevronDown } from 'lucide-react';
-import { memo, useState, type ComponentProps } from 'react';
+import { memo, useMemo, useState, type ComponentProps } from 'react';
 import { useTranslation } from 'react-i18next';
 
 import { ProviderSetupDialog } from '@/components/ProviderSetupDialog';
@@ -27,7 +28,14 @@ import {
 } from '@/components/ui/select';
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip';
 import { useIsMobile } from '@/hooks/use-mobile';
-import { getEffortLevels, parseUnifiedModel, type ProviderModelsProblem } from '@/lib/providers';
+import {
+  modelPicker,
+  type ModelPicker,
+  type ModelPickerInput,
+  type PickerGroup,
+  type PickerModel,
+} from '@/lib/model-picker';
+import type { ProviderModelsProblem } from '@/lib/providers';
 import { cn } from '@/lib/utils';
 
 import { MobileModeSelect, MobileModelSelect, MobileTemplateSelect } from './MobilePromptSelectors';
@@ -95,40 +103,38 @@ const MODELS_PROBLEM_SUFFIX: Record<ProviderModelsProblem, string> = {
 };
 
 /** What the picker says beside the provider's name, if anything. */
-function groupSuffix(group: ModelSelectGroup): string | null {
+function groupSuffix(group: PickerGroup): string | null {
   if (group.disabledReason) return DISABLED_REASON_SUFFIX[group.disabledReason];
   return group.modelsProblem ? MODELS_PROBLEM_SUFFIX[group.modelsProblem] : null;
 }
 
 /** Groups whose provider can be installed/configured from the picker. */
-function canConfigureProvider(group: ModelSelectGroup): boolean {
+function canConfigureProvider(group: PickerGroup): boolean {
   return group.disabledReason !== 'no-runner' && group.disabledReason !== 'sandbox-unsupported';
 }
 
-type ModelOptionProps = {
-  model: ModelSelectGroup['models'][number];
-  provider: string;
-  value: string;
-  effort?: string;
-  onChange: (v: string) => void;
-  onEffortChange?: (v: string) => void;
-};
+/** An effort's name, with what it means on hover when there is something to say. */
+function EffortName({ effort }: { effort: EffortConfig }) {
+  if (!effort.description) return <span>{effort.label}</span>;
+  return (
+    <Tooltip>
+      <TooltipTrigger asChild>
+        <span>{effort.label}</span>
+      </TooltipTrigger>
+      <TooltipContent>{effort.description}</TooltipContent>
+    </Tooltip>
+  );
+}
+
+type PickerSelection = Pick<ModelPicker, 'value' | 'effort' | 'pick'>;
 
 function ModelEffortSubmenu({
   model: m,
-  efforts,
-  isSelected,
+  value,
   effort,
-  onChange,
-  onEffortChange,
-}: {
-  model: ModelSelectGroup['models'][number];
-  efforts: ReturnType<typeof getEffortLevels>;
-  isSelected: boolean;
-  effort?: string;
-  onChange: (v: string) => void;
-  onEffortChange: (v: string) => void;
-}) {
+  pick,
+}: PickerSelection & { model: PickerModel }) {
+  const isSelected = m.value === value;
   return (
     <DropdownMenuSub>
       <DropdownMenuSubTrigger size="sm" data-testid={`prompt-model-option-${m.value}`}>
@@ -141,23 +147,15 @@ function ModelEffortSubmenu({
           collisionPadding={8}
           className="max-h-[var(--radix-dropdown-menu-content-available-height)] overflow-y-auto overscroll-contain"
         >
-          {efforts.map((e) => (
+          {m.efforts.map((e) => (
             <DropdownMenuItem
               key={e.value}
               size="sm"
               data-testid={`prompt-effort-option-${m.value}-${e.value}`}
-              onSelect={() => {
-                onChange(m.value);
-                onEffortChange(e.value);
-              }}
+              onSelect={() => pick(m, e.value)}
             >
               <SelectLead active={isSelected && effort === e.value} />
-              <Tooltip>
-                <TooltipTrigger asChild>
-                  <span>{e.label}</span>
-                </TooltipTrigger>
-                <TooltipContent>{e.description}</TooltipContent>
-              </Tooltip>
+              <EffortName effort={e} />
             </DropdownMenuItem>
           ))}
         </DropdownMenuSubContent>
@@ -166,39 +164,16 @@ function ModelEffortSubmenu({
   );
 }
 
-function ModelOption({
-  model: m,
-  provider,
-  value,
-  effort,
-  onChange,
-  onEffortChange,
-}: ModelOptionProps) {
-  const isSelected = m.value === value;
-  const { model: mModel } = parseUnifiedModel(m.value);
-  const efforts = m.disabled ? [] : getEffortLevels(mModel, provider);
-
-  if (efforts.length > 0 && onEffortChange) {
-    return (
-      <ModelEffortSubmenu
-        model={m}
-        efforts={efforts}
-        isSelected={isSelected}
-        effort={effort}
-        onChange={onChange}
-        onEffortChange={onEffortChange}
-      />
-    );
-  }
-
+function ModelOption({ model: m, ...selection }: PickerSelection & { model: PickerModel }) {
+  if (m.efforts.length > 0 && !m.disabled) return <ModelEffortSubmenu model={m} {...selection} />;
   return (
     <DropdownMenuItem
       size="sm"
       disabled={m.disabled}
       data-testid={`prompt-model-option-${m.value}`}
-      onSelect={() => onChange(m.value)}
+      onSelect={() => selection.pick(m)}
     >
-      <SelectLead active={isSelected} />
+      <SelectLead active={m.value === selection.value} />
       <span className="truncate">{m.label}</span>
     </DropdownMenuItem>
   );
@@ -208,9 +183,9 @@ function ModelGroupSection({
   group,
   onSetup,
   ...optionProps
-}: Omit<ModelOptionProps, 'model' | 'provider'> & {
-  group: ModelSelectGroup;
-  onSetup: (group: ModelSelectGroup) => void;
+}: PickerSelection & {
+  group: PickerGroup;
+  onSetup: (group: PickerGroup) => void;
 }) {
   const suffix = groupSuffix(group);
   return (
@@ -244,7 +219,6 @@ function ModelGroupSection({
             <ModelOption
               key={m.value}
               model={group.disabled ? { ...m, disabled: true } : m}
-              provider={group.provider}
               {...optionProps}
             />
           ))}
@@ -267,30 +241,16 @@ const TRIGGER_CLASS =
  * copy (e.g. "Opus 4.8 · High"). Models without effort support are plain items.
  */
 const DesktopModelSelect = memo(function DesktopModelSelect({
-  value,
-  effort,
-  onChange,
-  onEffortChange,
-  groups,
+  picker,
   projectId,
 }: {
-  value: string;
-  effort?: string;
-  onChange: (v: string) => void;
-  onEffortChange?: (v: string) => void;
-  groups: ModelSelectGroup[];
+  picker: ModelPicker;
   projectId?: string;
 }) {
   const { t } = useTranslation();
-  const [setupProvider, setSetupProvider] = useState<ModelSelectGroup | null>(null);
-  const selectedGroup =
-    groups.find((g) => g.models.some((m) => m.value === value)) ??
-    groups.find((g) => g.provider === parseUnifiedModel(value).provider);
-  const selected = selectedGroup?.models.find((m) => m.value === value);
-  const { provider: selProvider, model: selModel } = parseUnifiedModel(value);
-  const selEfforts = getEffortLevels(selModel, selProvider);
-  const selEffortLabel = selEfforts.find((e) => e.value === effort)?.label;
-  const showEffortSelect = Boolean(selEffortLabel && onEffortChange);
+  const [setupProvider, setSetupProvider] = useState<PickerGroup | null>(null);
+  const { effortLabel } = picker;
+  const showEffortSelect = Boolean(effortLabel) && picker.efforts.length > 0;
 
   return (
     <div className="flex shrink-0 items-center whitespace-nowrap">
@@ -303,9 +263,9 @@ const DesktopModelSelect = memo(function DesktopModelSelect({
             className={cn(TRIGGER_CLASS, 'px-2', showEffortSelect && 'rounded-r-none pr-1')}
           >
             {/* The model alone: its provider is named in the menu's groups. */}
-            <span className="max-w-48 truncate">{selected?.label ?? selModel}</span>
-            {selEffortLabel && !showEffortSelect && (
-              <span className="text-muted-foreground shrink-0">· {selEffortLabel}</span>
+            <span className="max-w-48 truncate">{picker.label}</span>
+            {effortLabel && !showEffortSelect && (
+              <span className="text-muted-foreground shrink-0">· {effortLabel}</span>
             )}
             {!showEffortSelect && <ChevronDown className="icon-xs shrink-0 opacity-50" />}
           </button>
@@ -317,20 +277,19 @@ const DesktopModelSelect = memo(function DesktopModelSelect({
           size="sm"
           className="max-h-[var(--radix-dropdown-menu-content-available-height)] min-w-44 overflow-y-auto overscroll-contain"
         >
-          {groups.map((group) => (
+          {picker.groups.map((group) => (
             <ModelGroupSection
               key={group.provider}
               group={group}
-              value={value}
-              effort={effort}
-              onChange={onChange}
-              onEffortChange={onEffortChange}
+              value={picker.value}
+              effort={picker.effort}
+              pick={picker.pick}
               onSetup={setSetupProvider}
             />
           ))}
         </DropdownMenuContent>
       </DropdownMenu>
-      {showEffortSelect && onEffortChange && (
+      {showEffortSelect && (
         <DropdownMenu>
           <DropdownMenuTrigger asChild>
             <button
@@ -339,25 +298,20 @@ const DesktopModelSelect = memo(function DesktopModelSelect({
               aria-label={t('prompt.mobileSelectors.effort', 'Thinking effort')}
               className={cn(TRIGGER_CLASS, 'rounded-l-none pr-2 pl-0')}
             >
-              <span className="text-muted-foreground shrink-0">· {selEffortLabel}</span>
+              <span className="text-muted-foreground shrink-0">· {effortLabel}</span>
               <ChevronDown className="icon-xs shrink-0 opacity-50" />
             </button>
           </DropdownMenuTrigger>
           <DropdownMenuContent side="top" align="start" collisionPadding={8} size="sm">
-            {selEfforts.map((e) => (
+            {picker.efforts.map((e) => (
               <DropdownMenuItem
                 key={e.value}
                 size="sm"
                 data-testid={`prompt-effort-select-option-${e.value}`}
-                onSelect={() => onEffortChange(e.value)}
+                onSelect={() => picker.pickEffort(e.value)}
               >
-                <SelectLead active={effort === e.value} />
-                <Tooltip>
-                  <TooltipTrigger asChild>
-                    <span>{e.label}</span>
-                  </TooltipTrigger>
-                  <TooltipContent>{e.description}</TooltipContent>
-                </Tooltip>
+                <SelectLead active={picker.effort === e.value} />
+                <EffortName effort={e} />
               </DropdownMenuItem>
             ))}
           </DropdownMenuContent>
@@ -466,11 +420,21 @@ export const ModeSelect = memo(function ModeSelect(
   const isMobile = useIsMobile();
   return isMobile ? <MobileModeSelect {...props} /> : <DesktopModeSelect {...props} />;
 });
-export const ModelSelect = memo(function ModelSelect(
-  props: ComponentProps<typeof DesktopModelSelect>,
-) {
+export const ModelSelect = memo(function ModelSelect({
+  value,
+  effort,
+  groups,
+  onChange,
+  onEffortChange,
+  projectId,
+}: ModelPickerInput & { projectId?: string }) {
   const isMobile = useIsMobile();
-  return isMobile ? <MobileModelSelect {...props} /> : <DesktopModelSelect {...props} />;
+  const picker = useMemo(
+    () => modelPicker({ value, effort, groups, onChange, onEffortChange }),
+    [value, effort, groups, onChange, onEffortChange],
+  );
+  const Layout = isMobile ? MobileModelSelect : DesktopModelSelect;
+  return <Layout picker={picker} projectId={projectId} />;
 });
 export const TemplateSelect = memo(function TemplateSelect(
   props: ComponentProps<typeof DesktopTemplateSelect>,

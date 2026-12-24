@@ -261,6 +261,36 @@ describe('mobile prompt selectors', () => {
     expect(onChange).toHaveBeenCalledWith('codex:gpt-5.5');
   });
 
+  test('a provider that lists a model per effort is picked by model, then effort', async () => {
+    const onChange = vi.fn();
+    const onEffortChange = vi.fn();
+    render(
+      <ModelSelect
+        value="antigravity:gemini-4-neon-high"
+        effort=""
+        groups={[
+          {
+            provider: 'antigravity',
+            providerLabel: 'Antigravity',
+            models: [
+              { value: 'antigravity:gemini-4-neon-high', label: 'Gemini Neon (High)' },
+              { value: 'antigravity:gemini-4-neon-low', label: 'Gemini Neon (Low)' },
+            ],
+          },
+        ]}
+        onChange={onChange}
+        onEffortChange={onEffortChange}
+      />,
+    );
+    expect(screen.getByTestId('prompt-model-select')).toHaveTextContent('Gemini Neon · High');
+    await openModel();
+    fireEvent.click(screen.getByTestId('prompt-model-option-antigravity:gemini-4-neon'));
+    fireEvent.click(screen.getByTestId('prompt-effort-option-antigravity:gemini-4-neon-low'));
+    expect(onChange).toHaveBeenCalledTimes(1);
+    expect(onChange).toHaveBeenCalledWith('antigravity:gemini-4-neon-low');
+    expect(onEffortChange).not.toHaveBeenCalled();
+  });
+
   test('provider setup closes the selection panel', async () => {
     render(<ModelSelect value="codex:gpt-5.5" groups={modelGroups} onChange={vi.fn()} />);
     await openModel();

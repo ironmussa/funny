@@ -37,10 +37,7 @@ export function FileHistorySidebar({
             <button
               key={entry.commitHash}
               type="button"
-              className={cn(
-                'hover:bg-accent focus-visible:ring-ring w-full rounded-md px-2.5 py-2 text-left',
-                'focus-visible:ring-2 focus-visible:outline-none',
-              )}
+              className={cn('hover:bg-accent w-full rounded-md px-2.5 py-2 text-left')}
               onClick={() => onSelect(entry)}
               data-testid={`editor-history-entry-${entry.shortHash}`}
             >

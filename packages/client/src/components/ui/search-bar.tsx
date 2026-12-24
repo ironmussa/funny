@@ -179,7 +179,7 @@ export function SearchBar({
         onChange={(e) => onQueryChange(e.target.value)}
         onKeyDown={handleKeyDown}
         placeholder={placeholder}
-        className="h-7 flex-1 rounded-none border-none bg-transparent text-xs shadow-none focus-visible:ring-0"
+        className="h-7 flex-1 rounded-none border-none bg-transparent text-xs shadow-none outline-hidden"
         data-testid={`${testIdPrefix}-input`}
       />
       <span aria-hidden={!loading} className="flex size-3.5 shrink-0 items-center justify-center">

@@ -753,7 +753,7 @@ function BranchUncommittedDiffStats({
         <button
           type="button"
           className={cn(
-            'focus-visible:ring-ring/70 inline-flex shrink-0 items-center rounded-full outline-hidden focus-visible:ring-1',
+            'focus-ring-outset inline-flex shrink-0 items-center rounded-full',
             clickable ? 'cursor-pointer' : 'cursor-default',
           )}
           onPointerDown={(event) => event.stopPropagation()}

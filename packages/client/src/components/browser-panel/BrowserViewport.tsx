@@ -105,7 +105,7 @@ function scrollerClassName(zoom: number): string {
 
 function overlayClassName(canForwardInput: boolean): string {
   return cn(
-    'absolute inset-0 select-none focus:outline-hidden',
+    'absolute inset-0 select-none outline-hidden',
     canForwardInput ? 'pointer-events-auto' : 'pointer-events-none',
   );
 }

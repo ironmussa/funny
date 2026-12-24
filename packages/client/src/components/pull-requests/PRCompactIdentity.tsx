@@ -157,7 +157,7 @@ export function PRCompactIdentity({
             <button
               type="button"
               onClick={onTitleClick}
-              className="focus-visible:ring-ring text-foreground min-w-0 text-left font-medium hover:underline focus-visible:ring-1 focus-visible:outline-none"
+              className="focus-ring-outset text-foreground min-w-0 text-left font-medium hover:underline"
               data-testid={titleTestId}
             >
               {title}

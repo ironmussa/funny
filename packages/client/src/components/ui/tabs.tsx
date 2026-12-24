@@ -78,10 +78,10 @@ function TabsTrigger({
   return (
     <TabsPrimitive.Tab
       className={cn(
-        'inline-flex items-center justify-center whitespace-nowrap rounded-md px-3 py-1 text-xs font-medium transition-all hover:bg-muted-foreground/10 hover:text-foreground focus-visible:outline-hidden focus-visible:ring-1 focus-visible:ring-ring/50 disabled:pointer-events-none disabled:opacity-50 data-active:bg-background data-active:text-foreground data-active:shadow-sm',
+        'inline-flex items-center justify-center whitespace-nowrap rounded-md px-3 py-1 text-xs font-medium transition-all hover:bg-muted-foreground/10 hover:text-foreground disabled:pointer-events-none disabled:opacity-50 data-active:bg-background data-active:text-foreground data-active:shadow-sm',
         size === 'sm' && 'h-6 px-2.5 data-active:shadow-xs',
         TABS_TRIGGER_VARIANT[variant],
-        !focusRing && 'focus-visible:ring-0',
+        !focusRing && 'outline-hidden',
         className,
       )}
       {...props}
@@ -97,14 +97,7 @@ function TabsContent({
 }: React.ComponentProps<typeof TabsPrimitive.Panel> & { asChild?: boolean }) {
   const childElement = asChild && !render && React.isValidElement(children) ? children : undefined;
   return (
-    <TabsPrimitive.Panel
-      render={render ?? childElement}
-      className={cn(
-        'focus-visible:outline-hidden focus-visible:ring-1 focus-visible:ring-ring/50',
-        className,
-      )}
-      {...props}
-    >
+    <TabsPrimitive.Panel render={render ?? childElement} className={className} {...props}>
       {childElement ? undefined : children}
     </TabsPrimitive.Panel>
   );

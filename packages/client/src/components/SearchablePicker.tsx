@@ -53,7 +53,7 @@ function DefaultPickerTrigger({
       data-testid={testId}
       className={cn(
         className ??
-          'text-muted-foreground hover:bg-muted hover:text-foreground flex max-w-[300px] items-center gap-1 truncate rounded px-2 py-1 text-xs transition-colors focus-visible:outline-hidden',
+          'text-muted-foreground hover:bg-muted hover:text-foreground flex max-w-[300px] items-center gap-1 truncate rounded px-2 py-1 text-xs transition-colors',
         mobile && 'min-h-[48px] min-w-0 max-w-full text-sm',
       )}
       tabIndex={mobile ? 0 : -1}

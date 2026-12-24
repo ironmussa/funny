@@ -145,11 +145,11 @@ function ToastList({ position }: { position: ToasterPosition }) {
             )}
           </Toast.Content>
           {t.actionProps && (
-            <Toast.Action className="bg-primary text-primary-foreground hover:bg-primary/90 focus-visible:ring-ring shrink-0 self-center rounded-md px-2.5 py-1 text-xs font-medium transition-colors focus-visible:ring-1 focus-visible:outline-none" />
+            <Toast.Action className="focus-ring-outset bg-primary text-primary-foreground hover:bg-primary/90 shrink-0 self-center rounded-md px-2.5 py-1 text-xs font-medium transition-colors" />
           )}
           <Toast.Close
             aria-label="Close"
-            className="text-muted-foreground/70 hover:bg-accent hover:text-foreground focus-visible:ring-ring -mt-0.5 -mr-1 inline-flex h-6 w-6 shrink-0 items-center justify-center rounded-md transition-colors focus-visible:ring-1 focus-visible:outline-none"
+            className="text-muted-foreground/70 hover:bg-accent hover:text-foreground -mt-0.5 -mr-1 inline-flex h-6 w-6 shrink-0 items-center justify-center rounded-md transition-colors"
           >
             <X className="icon-sm" aria-hidden="true" />
           </Toast.Close>

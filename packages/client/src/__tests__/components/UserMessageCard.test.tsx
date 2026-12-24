@@ -381,7 +381,7 @@ describe('UserMessageCard', () => {
     const card = screen.getByTestId('msg-keyboard');
     expect(card).toHaveAttribute('role', 'button');
     expect(card).toHaveAttribute('tabindex', '0');
-    expect(card).toHaveClass('focus:outline-hidden', 'focus-visible:ring-border');
+    expect(card).not.toHaveClass('outline-hidden');
 
     fireEvent.keyDown(card, { key: 'Enter' });
     fireEvent.keyDown(card, { key: ' ' });

@@ -138,7 +138,7 @@ export function PanelRow({
         <button
           type="button"
           onClick={onOpen}
-          className="focus-visible:ring-ring min-w-0 flex-1 cursor-pointer rounded-sm text-left outline-none focus-visible:ring-1"
+          className="min-w-0 flex-1 cursor-pointer rounded-sm text-left"
           aria-label={openLabel}
         >
           {body}

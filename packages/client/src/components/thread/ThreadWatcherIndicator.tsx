@@ -163,7 +163,7 @@ function JobsList({ jobs, onOpenLog }: { jobs: Job[]; onOpenLog: (job: Job) => v
           type="button"
           key={job.id}
           onClick={() => onOpenLog(job)}
-          className="hover:bg-accent focus-visible:bg-accent -mx-1.5 flex flex-col gap-0.5 rounded px-1.5 py-1 text-left outline-none"
+          className="hover:bg-accent focus-visible:bg-accent -mx-1.5 flex flex-col gap-0.5 rounded px-1.5 py-1 text-left"
           data-testid={`thread-job-tooltip-${job.id}`}
         >
           {job.label && <span className="truncate">{job.label}</span>}

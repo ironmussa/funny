@@ -148,7 +148,7 @@ export function VirtualThreadList({
               {...(onThreadClick ? { onClick: () => onThreadClick(thread) } : {})}
               onMouseMove={() => setHighlightIndex(v.index)}
               className={cn(
-                'w-full flex items-center gap-3 px-3 py-2.5 border-b border-border/50 group/row outline-hidden',
+                'w-full flex items-center gap-3 px-3 py-2.5 border-b border-border/50 group/row',
                 onThreadClick && 'text-left hover:bg-accent/50 transition-colors',
                 v.index === highlightIndex && 'bg-accent/50',
                 'absolute top-0 left-0 [transform:translateY(var(--virtual-thread-row-start))]',

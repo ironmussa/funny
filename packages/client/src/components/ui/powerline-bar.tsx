@@ -216,10 +216,7 @@ function SegmentWrapper({
   tooltip?: boolean;
   children: React.ReactElement<React.HTMLAttributes<HTMLElement>>;
 }) {
-  const interactiveClass = cn(
-    children.props.className,
-    'focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-1',
-  );
+  const interactiveClass = cn(children.props.className, 'focus-ring-outset');
   if (segment.renderTrigger) {
     const button = <button {...children.props} type="button" className={interactiveClass} />;
     if (!tooltip) return segment.renderTrigger(button);

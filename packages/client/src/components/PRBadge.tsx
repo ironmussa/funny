@@ -42,8 +42,7 @@ export interface PRBadgeProps {
 }
 
 /** The PR's state icon and `#number` in the state color, laid out as a git stat chip. */
-const PR_TEXT_CLASS =
-  'rounded-sm hover:underline focus-visible:ring-ring focus-visible:ring-1 focus-visible:outline-none';
+const PR_TEXT_CLASS = 'focus-ring-outset rounded-sm hover:underline';
 
 function prTooltipLabel(t: TFunction, prState: PRState, prNumber: number): string {
   if (prState === 'OPEN') {

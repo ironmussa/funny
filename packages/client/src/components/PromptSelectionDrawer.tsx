@@ -51,7 +51,7 @@ export function PromptSelectionDrawer({
             <button
               type="button"
               aria-label={t('prompt.mobileSelectors.close', 'Close')}
-              className="focus-visible:ring-ring flex size-[48px] shrink-0 items-center justify-center rounded-md focus-visible:ring-2"
+              className="flex size-[48px] shrink-0 items-center justify-center rounded-md"
             >
               <X className="size-5" />
             </button>
@@ -74,7 +74,7 @@ export function PromptSelectionTrigger({
     <button
       type="button"
       className={cn(
-        'flex min-h-[48px] min-w-0 max-w-full items-center gap-1 rounded-md px-2 text-sm hover:bg-accent/50 focus-visible:ring-2 focus-visible:ring-ring',
+        'flex min-h-[48px] min-w-0 max-w-full items-center gap-1 rounded-md px-2 text-sm hover:bg-accent/50',
         className,
       )}
       {...props}
@@ -96,7 +96,7 @@ export function PromptSelectionOption({
       type="button"
       aria-pressed={selected}
       className={cn(
-        'flex min-h-[48px] w-full items-center gap-3 rounded-md px-4 py-3 text-left text-base hover:bg-accent focus-visible:ring-2 focus-visible:ring-ring disabled:pointer-events-none disabled:opacity-50',
+        'flex min-h-[48px] w-full items-center gap-3 rounded-md px-4 py-3 text-left text-base hover:bg-accent disabled:pointer-events-none disabled:opacity-50',
         className,
       )}
       {...props}

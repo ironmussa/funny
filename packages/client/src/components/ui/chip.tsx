@@ -19,7 +19,7 @@ export type ChipSize = 'xs' | 'sm' | 'xxs';
 type ChipIcon = ComponentType<{ className?: string; 'aria-hidden'?: boolean }>;
 
 const CHIP_BASE =
-  'mx-0.5 inline-flex items-center gap-1 rounded align-middle font-mono leading-none whitespace-nowrap focus-visible:ring-ring focus-visible:ring-1 focus-visible:outline-none';
+  'focus-ring-outset mx-0.5 inline-flex items-center gap-1 rounded align-middle font-mono leading-none whitespace-nowrap';
 
 const CHIP_SIZES: Record<ChipSize, string> = {
   xs: 'px-1.5 py-0.5 text-xs',

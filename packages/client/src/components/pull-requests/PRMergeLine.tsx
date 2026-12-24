@@ -80,7 +80,7 @@ export function PRMergeLine({ pr, showDiffLink = true, className, ...props }: PR
             rel="noopener noreferrer"
             onClick={(e) => e.stopPropagation()}
             onKeyDown={(e) => e.stopPropagation()}
-            className="hover:text-foreground focus-visible:ring-ring inline-flex items-center gap-1 rounded-[3px] underline-offset-2 hover:underline focus-visible:ring-1 focus-visible:outline-none"
+            className="focus-ring-outset hover:text-foreground inline-flex items-center gap-1 rounded-[3px] underline-offset-2 hover:underline"
             data-testid={`pr-diff-link-${pr.number}`}
           >
             <FileCode className="icon-xs" aria-hidden="true" />

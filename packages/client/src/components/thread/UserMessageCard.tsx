@@ -490,8 +490,7 @@ export function UserMessageCard({
         className={cn(
           'relative text-sm',
           'w-full rounded-lg py-2 px-3 bg-foreground text-background',
-          onClick &&
-            'cursor-pointer focus:outline-hidden focus-visible:ring-1 focus-visible:ring-inset focus-visible:ring-border',
+          onClick && 'cursor-pointer',
           'shadow-md',
         )}
         {...interactiveCardProps}

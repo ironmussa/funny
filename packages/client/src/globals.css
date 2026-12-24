@@ -226,7 +226,6 @@
   --color-sidebar-accent: hsl(var(--sidebar-accent));
   --color-sidebar-accent-foreground: hsl(var(--sidebar-accent-foreground));
   --color-sidebar-border: hsl(var(--sidebar-border));
-  --color-sidebar-ring: hsl(var(--sidebar-ring));
   /* The selected thread row in the sidebar. Defaults to --accent; a theme
      whose accent barely stands out from its sidebar sets --sidebar-selected. */
   --color-sidebar-selected: hsl(var(--sidebar-selected, var(--accent)));
@@ -356,11 +355,47 @@
   }
 }
 
-/* Sidebar navigation controls share one focus treatment. Keeping the ring
-   inset prevents it from being clipped by scroll/containment boundaries. */
-.sidebar-focus-scope :is(button, [role='button'], a):focus-visible {
-  outline: none !important;
-  box-shadow: inset 0 0 0 1px hsl(var(--sidebar-ring)) !important;
+/* Keyboard focus. The app draws one focus indicator, here: a theme sets its
+   color (`--ring`), and these variables its look everywhere. Components do not
+   write their own `focus-visible:ring-*` (`fitness:client-styling`). They only
+   - move it out with `focus-ring-outset`: a filled control or an inline chip,
+     where an inset ring would merge with the fill or cover the text;
+   - draw it on a compound field with `focus-ring-within`, whose text field has
+     `outline-hidden`;
+   - drop it with `outline-hidden` where focus shows another way (menu items, a
+     highlighted row) or needs no sign (a popup's container).
+   Inset by default, so scrolling and clipping containers do not cut it. */
+@layer base {
+  :root {
+    --focus-ring-width: 1px;
+    --focus-ring-offset: calc(-1 * var(--focus-ring-width));
+  }
+
+  /* Set at rest too: `transition-colors` animates the outline's color, which
+     would otherwise fade in from the text color. */
+  *,
+  ::before,
+  ::after {
+    outline-color: hsl(var(--ring));
+  }
+
+  :focus-visible {
+    outline: var(--focus-ring-width) solid hsl(var(--ring));
+    outline-offset: var(--focus-ring-offset);
+  }
+}
+
+@utility focus-ring-outset {
+  &:focus-visible {
+    outline-offset: 1px;
+  }
+}
+
+@utility focus-ring-within {
+  &:has(:is(input, textarea, [contenteditable='true']):focus-visible) {
+    outline: var(--focus-ring-width) solid hsl(var(--ring));
+    outline-offset: var(--focus-ring-offset);
+  }
 }
 
 /* Markdown preview search highlights (MonacoEditorDialog) */
@@ -637,7 +672,6 @@ mark.md-search-match[data-active='true'] {
     --sidebar-accent: 240 4.8% 95.9%;
     --sidebar-accent-foreground: 240 5.9% 10%;
     --sidebar-border: 220 13% 91%;
-    --sidebar-ring: 217.2 91.2% 59.8%;
 
     /* Status colors (HSL without function wrapper) */
     --status-success: 142 69% 58%;
@@ -697,7 +731,7 @@ mark.md-search-match[data-active='true'] {
     --destructive-foreground: 0 0% 98%;
     --border: 240 3.7% 30%;
     --input: 240 4% 32%;
-    --ring: 240 5% 45%;
+    --ring: 240 5% 55%;
     --radius: 0.5rem;
     --sidebar-background: 240 5% 17%;
     --sidebar-foreground: 240 4.8% 95.9%;
@@ -706,7 +740,6 @@ mark.md-search-match[data-active='true'] {
     --sidebar-accent: 240 3.7% 27%;
     --sidebar-accent-foreground: 240 4.8% 95.9%;
     --sidebar-border: 240 3.7% 30%;
-    --sidebar-ring: 217.2 91.2% 59.8%;
 
     /* Status colors (dark mode) */
     --status-success: 142 69% 58%;
@@ -771,7 +804,6 @@ mark.md-search-match[data-active='true'] {
     --sidebar-accent: 218.6 14% 16%;
     --sidebar-accent-foreground: 220 13% 90%;
     --sidebar-border: 222 14% 26%;
-    --sidebar-ring: 220.2 100% 66.1%;
 
     --status-success: 142 72% 58%;
     --status-error: 3.5 58% 50%;
@@ -835,7 +867,6 @@ mark.md-search-match[data-active='true'] {
     --sidebar-accent: 231.8 13.9% 31%;
     --sidebar-accent-foreground: 60 30% 96.1%;
     --sidebar-border: 232.5 13.8% 11.4%;
-    --sidebar-ring: 264.7 89.5% 77.6%;
 
     --status-success: 135 94.4% 65.1%;
     --status-error: 0 100% 66.7%;
@@ -899,7 +930,6 @@ mark.md-search-match[data-active='true'] {
     --sidebar-accent: 215 21.4% 11%;
     --sidebar-accent-foreground: 207.7 35.1% 92.7%;
     --sidebar-border: 212.3 11.9% 21.4%;
-    --sidebar-ring: 215.4 92.6% 57.6%;
 
     --status-success: 142 69% 58%;
     --status-error: 2.7 92.6% 62.9%;
@@ -963,7 +993,6 @@ mark.md-search-match[data-active='true'] {
     --sidebar-accent: 206.7 48.2% 22%;
     --sidebar-accent-foreground: 217.1 34.4% 88%;
     --sidebar-border: 206.3 57.1% 16.5%;
-    --sidebar-ring: 261.9 46.7% 55.1%;
 
     --status-success: 142 69% 58%;
     --status-error: 1.1 83.2% 62.5%;
@@ -1028,7 +1057,6 @@ mark.md-search-match[data-active='true'] {
     --sidebar-accent: 0 0% 92%;
     --sidebar-accent-foreground: 0 0% 0%;
     --sidebar-border: 0 0% 85%;
-    --sidebar-ring: 0 0% 0%;
 
     --status-success: 0 0% 30%;
     --status-error: 0 0% 0%;
@@ -1096,7 +1124,6 @@ mark.md-search-match[data-active='true'] {
     --sidebar-accent-foreground: 0 0% 93%;
     --sidebar-selected: 0 0% 14%;
     --sidebar-border: 0 0% 13%;
-    --sidebar-ring: 0 0% 40%;
 
     --status-success: 0 0% 70%;
     --status-error: 0 0% 93%;
@@ -1283,7 +1310,6 @@ mark.md-search-match[data-active='true'] {
     --sidebar-accent: 0 0% 91%;
     --sidebar-accent-foreground: 0 0% 20%;
     --sidebar-border: 0 0% 88%;
-    --sidebar-ring: 0 0% 9%;
 
     --status-success: 152 60% 40%;
     --status-error: 0 72% 51%;
@@ -1349,7 +1375,6 @@ mark.md-search-match[data-active='true'] {
     --sidebar-accent: 236.8 16.2% 22.9%;
     --sidebar-accent-foreground: 226.2 63.9% 88%;
     --sidebar-border: 234.3 13.2% 31.2%;
-    --sidebar-ring: 217.2 91.9% 75.9%;
 
     --status-success: 115 54.1% 76.1%;
     --status-error: 343.3 81.2% 74.9%;
@@ -1783,7 +1808,6 @@ mark.md-search-match[data-active='true'] {
   .monaco-editor .find-widget .monaco-inputbox.synthetic-focus {
     outline: none !important;
     border-color: hsl(var(--ring)) !important;
-    box-shadow: 0 0 0 1px hsl(var(--ring)) !important;
   }
 
   /* Match count label */
@@ -2256,11 +2280,12 @@ mark.md-search-match[data-active='true'] {
   outline: none !important;
 }
 
-/* Keyboard navigation — ring only when focus is visible inside the tab */
-.dockview-theme-funny .dv-tabs-container .dv-tab:has(:focus-visible)::after {
+/* Keyboard navigation: the tab's own focus shows the app's ring (its close
+   button draws its own). */
+.dockview-theme-funny .dv-tabs-container .dv-tab:focus-visible::after {
   display: block;
-  outline: 2px solid hsl(var(--ring)) !important;
-  outline-offset: -2px;
+  outline: var(--focus-ring-width) solid hsl(var(--ring)) !important;
+  outline-offset: var(--focus-ring-offset);
 }
 
 /* Hover highlight for inactive tabs: the thread rows' hover (`hover:bg-accent/50`,

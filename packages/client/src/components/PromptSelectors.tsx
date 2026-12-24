@@ -243,7 +243,7 @@ function ModelGroupSection({
 }
 
 const TRIGGER_CLASS =
-  'text-foreground hover:bg-accent/50 focus-visible:ring-ring/50 flex h-7 w-auto shrink-0 cursor-pointer items-center gap-1 rounded-md py-1 text-xs whitespace-nowrap focus-visible:ring-1 focus-visible:outline-hidden';
+  'text-foreground hover:bg-accent/50 flex h-7 w-auto shrink-0 cursor-pointer items-center gap-1 rounded-md py-1 text-xs whitespace-nowrap';
 
 /**
  * The trigger is split in two: provider · model opens the cascading picker below,

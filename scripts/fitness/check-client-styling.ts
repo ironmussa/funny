@@ -17,6 +17,9 @@
  *   theme and the font size and does not animate like the app's. Use
  *   `WithTooltip` (or `Tooltip`) from `components/ui/tooltip`. An `<iframe>`
  *   (its accessible name) and an `<img>` (a Markdown image's own title) keep theirs.
+ * - A focus style of its own (`focus-visible:ring-1`, `focus:outline-hidden`, …):
+ *   the app has one focus ring, drawn in `globals.css` in the theme's `--ring`. Use
+ *   `focus-ring-outset`, `focus-ring-within` or `outline-hidden` (see there).
  *
  * A deliberate exception carries `ui-rules-allow: <reason>` in a comment on
  * the same line or the line above. Exits non-zero on violation;
@@ -69,6 +72,11 @@ const RULES: Rule[] = [
       'native title tooltip; use WithTooltip / Tooltip from components/ui/tooltip (themed, scaled, animated)',
   },
   {
+    pattern: /\bfocus(?:-visible|-within)?:!?(?:ring|outline|border|shadow)\b[\w/[\]-]*/g,
+    message:
+      'own focus style; globals.css draws the one focus ring (focus-ring-outset / focus-ring-within / outline-hidden adjust it)',
+  },
+  {
     pattern: /\bdefineTheme\s*\(/g,
     message: `Monaco theme defined outside ${MONACO_THEME_OWNER}; use defineFunnyDarkTheme / monacoThemeFor`,
     appliesTo: (file) => file !== MONACO_THEME_OWNER,
@@ -112,6 +120,10 @@ function runSelfTest(): void {
     [file, '<SettingRow\n  title={t("a")}\n/>'],
     [file, '<span title="x" /> // ui-rules-allow: native tooltip needed'],
   ];
+  allowed.push([
+    file,
+    '<button className="focus-ring-outset focus-visible:bg-accent outline-hidden" />',
+  ]);
   const forbidden: Array<[string, string, string]> = [
     [file, '<span className="text-[10px]" />', 'text-[10px]'],
     [file, '<span className="text-[11.5px] font-mono" />', 'text-[11.5px]'],
@@ -122,6 +134,9 @@ function runSelfTest(): void {
     [file, '<div className="border-l-[rgb(1,2,3)]" />', 'border-l-[rgb('],
     [file, "style={{ backgroundColor: '#FFE500', color: 'black' }}", "backgroundColor: '#"],
     [file, "monaco.editor.defineTheme('funny-dark', {", 'defineTheme'],
+    [file, '<button className="focus-visible:ring-1" />', 'focus-visible:ring-1'],
+    [file, '<div className="focus-within:border-ring" />', 'focus-within:border-ring'],
+    [file, '<a className="focus:outline-hidden" />', 'focus:outline-hidden'],
     [file, '<span className="truncate" title={name}>', 'title='],
     [file, '<button\n  type="button"\n  onClick={() => go(a)}\n  title={label}\n>', 'title='],
   ];

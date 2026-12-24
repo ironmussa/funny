@@ -288,7 +288,7 @@ export const ColorPickerHue = ({ className, ...props }: ColorPickerHueProps) => 
       <Slider.Control className="flex w-full items-center">
         <Slider.Track className="relative my-0.5 h-3 w-full grow rounded-full bg-[linear-gradient(90deg,#FF0000,#FFFF00,#00FF00,#00FFFF,#0000FF,#FF00FF,#FF0000)]">
           <Slider.Indicator className="absolute h-full" />
-          <Slider.Thumb className="border-primary/50 bg-background focus-visible:ring-ring block size-4 rounded-full border shadow-sm transition-colors focus-visible:ring-1 focus-visible:outline-hidden disabled:pointer-events-none disabled:opacity-50" />
+          <Slider.Thumb className="focus-ring-outset border-primary/50 bg-background block size-4 rounded-full border shadow-sm transition-colors disabled:pointer-events-none disabled:opacity-50" />
         </Slider.Track>
       </Slider.Control>
     </Slider.Root>
@@ -318,7 +318,7 @@ export const ColorPickerAlpha = ({ className, ...props }: ColorPickerAlphaProps)
         >
           <div className="absolute inset-0 rounded-full bg-linear-to-r from-transparent to-black/50" />
           <Slider.Indicator className="absolute h-full rounded-full bg-transparent" />
-          <Slider.Thumb className="border-primary/50 bg-background focus-visible:ring-ring block size-4 rounded-full border shadow-sm transition-colors focus-visible:ring-1 focus-visible:outline-hidden disabled:pointer-events-none disabled:opacity-50" />
+          <Slider.Thumb className="focus-ring-outset border-primary/50 bg-background block size-4 rounded-full border shadow-sm transition-colors disabled:pointer-events-none disabled:opacity-50" />
         </Slider.Track>
       </Slider.Control>
     </Slider.Root>

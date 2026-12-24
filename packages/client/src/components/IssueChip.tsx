@@ -21,7 +21,7 @@ const ISSUE_CHIP_COLOR_CLASS = 'text-muted-foreground';
 const ISSUE_BUTTON_CLASS = cn(
   GIT_STAT_CHIP_CLASS,
   ISSUE_CHIP_COLOR_CLASS,
-  'focus-visible:ring-ring rounded-sm hover:underline focus-visible:ring-1 focus-visible:outline-none',
+  'focus-ring-outset rounded-sm hover:underline',
 );
 
 /**

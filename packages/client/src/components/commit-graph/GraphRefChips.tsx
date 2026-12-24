@@ -369,7 +369,7 @@ function CopyableRefValue({
           <TooltipTrigger asChild>
             <button
               type="button"
-              className="focus-visible:ring-ring/70 inline-flex size-4 shrink-0 items-center justify-center rounded-sm opacity-0 outline-hidden transition-opacity group-hover/ref-value:opacity-100 focus-visible:opacity-100 focus-visible:ring-1"
+              className="inline-flex size-4 shrink-0 items-center justify-center rounded-sm opacity-0 transition-opacity group-hover/ref-value:opacity-100 focus-visible:opacity-100"
               aria-label={
                 copied
                   ? t('graph.copiedRef', 'Copied {{ref}}', { ref: value })
@@ -629,7 +629,7 @@ function GraphRefChip({
           <button
             type="button"
             className={cn(
-              'focus-visible:ring-ring/70 inline-flex min-w-0 items-center gap-1 rounded-full px-0.5 text-left outline-hidden focus-visible:ring-1',
+              'focus-ring-outset inline-flex min-w-0 items-center gap-1 rounded-full px-0.5 text-left',
               focusTarget ? 'cursor-pointer' : 'cursor-default',
             )}
             aria-label={refChipAriaLabel(t, focusTarget, refLabel)}

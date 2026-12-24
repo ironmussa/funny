@@ -536,7 +536,9 @@ All UI text — including code in diffs, terminals, Monaco editors, and chat mes
 - **Small UI text**: use the rem steps `text-4xs` (8px) / `text-3xs` (9px) / `text-2xs` (10px) / `text-compact` (11px) from `globals.css`, never `text-[Npx]`.
 - **Monaco**: the dark theme is defined once in `lib/monaco-theme.ts`; every `<Editor>` passes `beforeMount={defineFunnyDarkTheme}` and `theme={monacoThemeFor(resolvedTheme)}`. Monaco themes are global, so a second `defineTheme('funny-dark', …)` recolors every editor.
 
-`fitness:client-styling` (in `bun run lint`) fails on `text-[Npx]`, pixel `fontSize`, Tailwind arbitrary colors (`text-[#…]`), inline color literals, `defineTheme(` outside `lib/monaco-theme.ts`, and a native `title=` tooltip on an HTML element (use `WithTooltip` / `Tooltip` from `components/ui/tooltip`; `<iframe>` and `<img>` keep theirs). A deliberate exception carries `ui-rules-allow: <reason>` on the line or the line above.
+- **Keyboard focus**: `globals.css` draws one ring for the whole app (`:focus-visible`, the theme's `--ring`, `--focus-ring-width`). Do not write `focus-visible:ring-*` in a component: `focus-ring-outset` moves it out (filled controls, inline chips), `focus-ring-within` draws it on a compound field, `outline-hidden` drops it where focus shows another way.
+
+`fitness:client-styling` (in `bun run lint`) fails on a component's own focus style (`focus-visible:ring-*`), `text-[Npx]`, pixel `fontSize`, Tailwind arbitrary colors (`text-[#…]`), inline color literals, `defineTheme(` outside `lib/monaco-theme.ts`, and a native `title=` tooltip on an HTML element (use `WithTooltip` / `Tooltip` from `components/ui/tooltip`; `<iframe>` and `<img>` keep theirs). A deliberate exception carries `ui-rules-allow: <reason>` on the line or the line above.
 
 Similarly, all components **MUST** respect the active theme (light/dark). Use CSS variables from the theme (e.g., `hsl(var(--foreground))`, `bg-card`, `text-muted-foreground`) — never hardcode color values like `#1b1b1b` or `rgb(255,255,255)`.
 

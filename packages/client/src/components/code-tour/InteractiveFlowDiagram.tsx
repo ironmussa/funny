@@ -296,7 +296,7 @@ function FlowNodeItem({
       tabIndex={clickable ? 0 : undefined}
       role={clickable ? 'button' : undefined}
       aria-label={nodeAriaLabel(node)}
-      className={cn(clickable && 'cursor-pointer outline-none')}
+      className={cn(clickable && 'cursor-pointer')}
       data-testid={`code-tour-flow-node-${node.id}`}
     >
       <rect

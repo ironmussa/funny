@@ -21,6 +21,5 @@ export function createVisualCssVariables(contract: VisualContract): VisualCssVar
     '--sidebar-accent': contract.colors.accent,
     '--sidebar-accent-foreground': contract.colors.accentText,
     '--sidebar-border': contract.colors.border,
-    '--sidebar-ring': contract.colors.borderStrong,
   };
 }

@@ -122,7 +122,7 @@ export function InboxRunRow({
         type="button"
         data-testid={`inbox-row-open-${run.id}`}
         onClick={() => onOpen(thread)}
-        className="focus-visible:ring-ring flex min-w-0 flex-1 cursor-pointer flex-col gap-0.5 bg-transparent text-left focus:outline-hidden focus-visible:ring-1"
+        className="flex min-w-0 flex-1 cursor-pointer flex-col gap-0.5 bg-transparent text-left"
       >
         <span className="flex min-w-0 items-center gap-2">
           <Tooltip>

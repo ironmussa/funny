@@ -375,7 +375,7 @@ function WorktreeCreateForm({
           branches={branches}
           selected={baseBranch}
           onChange={onBaseBranchChange}
-          triggerClassName="flex h-8 w-full items-center gap-2 rounded-md border border-input bg-background px-3 text-xs transition-colors hover:bg-accent/50 focus-visible:outline-hidden focus-visible:ring-1 focus-visible:ring-ring/50"
+          triggerClassName="flex h-8 w-full items-center gap-2 rounded-md border border-input bg-background px-3 text-xs transition-colors hover:bg-accent/50"
           side="bottom"
           align="start"
           showCopy={false}

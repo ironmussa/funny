@@ -397,7 +397,7 @@ function SortPopover({
             tabIndex={-1}
             data-testid="all-threads-sort-direction"
             onClick={() => setSortDir((d) => (d === 'desc' ? 'asc' : 'desc'))}
-            className="hover:bg-accent hover:text-accent-foreground focus:bg-accent focus:text-accent-foreground flex w-full items-center gap-2 rounded-sm px-2 py-1.5 text-left text-xs transition-colors focus:outline-hidden"
+            className="hover:bg-accent hover:text-accent-foreground focus:bg-accent focus:text-accent-foreground flex w-full items-center gap-2 rounded-sm px-2 py-1.5 text-left text-xs outline-hidden transition-colors"
           >
             {sortDir === 'desc' ? (
               <>
@@ -438,7 +438,7 @@ function SortFieldOption({
       className={cn(
         'flex items-center gap-2 w-full px-2 py-1.5 text-xs rounded-sm transition-colors text-left',
         'hover:bg-accent hover:text-accent-foreground',
-        'focus:bg-accent focus:text-accent-foreground focus:outline-hidden',
+        'focus:bg-accent focus:text-accent-foreground outline-hidden',
       )}
     >
       <span

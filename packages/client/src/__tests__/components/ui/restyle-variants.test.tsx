@@ -211,7 +211,7 @@ describe('#556 field and container variants', () => {
     expect(classSet(first(render(<Input variant="bare-comment" />).container))).toEqual(
       withOld(
         first(render(<Input />).container),
-        'text-foreground placeholder:text-muted-foreground/50 rounded-none border-0 bg-transparent p-0 text-sm shadow-none focus-visible:ring-0',
+        'text-foreground placeholder:text-muted-foreground/50 rounded-none border-0 bg-transparent p-0 text-sm shadow-none outline-hidden',
       ),
     );
     expect(classSet(first(render(<Input caps />).container))).toEqual(

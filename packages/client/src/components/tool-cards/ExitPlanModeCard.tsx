@@ -176,7 +176,7 @@ function PlanCustomResponseEditor({
   return (
     <div
       ref={editorContainerRef}
-      className="border-border/40 bg-background/50 focus-within:border-ring focus-within:ring-ring/50 min-w-0 flex-1 rounded-md border focus-within:ring-1"
+      className="border-border/40 bg-background/50 focus-ring-within min-w-0 flex-1 rounded-md border"
     >
       <div className="px-2.5 py-1.5">
         <PromptEditor

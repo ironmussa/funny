@@ -7,7 +7,7 @@ import { cn } from '@/lib/utils';
 const inputVariants = cva(
   // The `appearance` classes hide the browser's spin buttons on number fields
   // (unthemed native arrows); the arrow keys still step the value.
-  'flex w-full rounded-md border border-input bg-background py-1 [appearance:textfield] [&::-webkit-inner-spin-button]:appearance-none [&::-webkit-outer-spin-button]:appearance-none file:border-0 file:bg-transparent file:text-sm file:font-medium file:text-foreground placeholder:text-muted-foreground focus-visible:outline-hidden focus-visible:ring-1 focus-visible:ring-ring/50 disabled:cursor-not-allowed disabled:opacity-50',
+  'flex w-full rounded-md border border-input bg-background py-1 [appearance:textfield] [&::-webkit-inner-spin-button]:appearance-none [&::-webkit-outer-spin-button]:appearance-none file:border-0 file:bg-transparent file:text-sm file:font-medium file:text-foreground placeholder:text-muted-foreground disabled:cursor-not-allowed disabled:opacity-50',
   {
     // Height / padding / text from the shared control scale so an input lines
     // up with a button or select of the same `size`. See control-size.ts.
@@ -47,12 +47,12 @@ const inputVariants = cva(
       // Inline field drawn inside another control (a picker's search row).
       variant: {
         default: '',
-        bare: 'rounded-none border-0 bg-transparent p-0 shadow-none focus-visible:ring-0',
+        bare: 'rounded-none border-0 bg-transparent p-0 shadow-none outline-hidden',
         'bare-strong':
-          'rounded-none border-0 bg-transparent p-0 text-foreground shadow-none focus-visible:ring-0',
+          'rounded-none border-0 bg-transparent p-0 text-foreground shadow-none outline-hidden',
         // A `bare-strong` comment field whose placeholder fades further (plan annotations).
         'bare-comment':
-          'rounded-none border-0 bg-transparent p-0 text-foreground shadow-none placeholder:text-muted-foreground/50 focus-visible:ring-0',
+          'rounded-none border-0 bg-transparent p-0 text-foreground shadow-none placeholder:text-muted-foreground/50 outline-hidden',
       },
       // A code always shown in capitals (a runner enrollment code).
       caps: {

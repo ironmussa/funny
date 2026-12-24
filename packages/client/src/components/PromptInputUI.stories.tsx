@@ -306,7 +306,7 @@ function MinimalStory() {
         Minimal variant used inside tool cards (Plan, AskQuestion). Only mic + send buttons.
       </p>
 
-      <div className="border-border/40 bg-background/50 focus-within:border-primary/50 focus-within:ring-primary/20 rounded-md border focus-within:ring-1">
+      <div className="border-border/40 bg-background/50 focus-ring-within rounded-md border">
         <div className="px-2.5 py-1.5">
           <PromptEditor
             ref={editorRef}

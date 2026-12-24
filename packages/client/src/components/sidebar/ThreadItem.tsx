@@ -642,7 +642,7 @@ export const ThreadItem = memo(function ThreadItem({
         tabIndex={0}
         data-testid={`thread-item-${thread.id}`}
         {...rowHandlers}
-        className="focus-visible:ring-ring flex min-w-0 flex-1 cursor-pointer flex-col gap-1 overflow-hidden bg-transparent py-1.5 pl-1.5 text-left focus:outline-hidden focus-visible:ring-1"
+        className="flex min-w-0 flex-1 cursor-pointer flex-col gap-1 overflow-hidden bg-transparent py-1.5 pl-1.5 text-left"
       >
         {/* Row 1: Title */}
         <ThreadItemTitleRow thread={thread} search={search} titleBadge={titleBadge} />

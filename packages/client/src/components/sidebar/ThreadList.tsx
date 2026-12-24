@@ -289,7 +289,7 @@ function ThreadGroup({
         <button
           type="button"
           data-testid={`${testId}-toggle`}
-          className="focus-visible:ring-sidebar-ring text-muted-foreground hover:bg-accent/50 hover:text-foreground flex w-full cursor-pointer items-center gap-1 rounded-md px-2 py-2 text-left select-none focus:outline-hidden focus-visible:ring-1 focus-visible:ring-inset"
+          className="text-muted-foreground hover:bg-accent/50 hover:text-foreground flex w-full cursor-pointer items-center gap-1 rounded-md px-2 py-2 text-left select-none"
         >
           <ChevronRight className={cn('icon-sm', isExpanded && 'rotate-90')} />
           <h2 className="text-xs font-semibold tracking-wider uppercase">{title}</h2>

@@ -64,7 +64,7 @@ const SelectGroup = SelectPrimitive.Group;
 const SelectValue = SelectPrimitive.Value;
 
 const selectTriggerVariants = cva(
-  'flex items-center justify-between gap-1 rounded-md border border-input bg-background placeholder:text-muted-foreground data-placeholder:text-muted-foreground focus-visible:outline-hidden focus-visible:ring-1 focus-visible:ring-ring/50 disabled:cursor-not-allowed disabled:opacity-50 [&>span]:line-clamp-1 hover:bg-accent/50 cursor-pointer',
+  'flex items-center justify-between gap-1 rounded-md border border-input bg-background placeholder:text-muted-foreground data-placeholder:text-muted-foreground disabled:cursor-not-allowed disabled:opacity-50 [&>span]:line-clamp-1 hover:bg-accent/50 cursor-pointer',
   {
     // Height / padding / text from the shared control scale so a select trigger
     // lines up with an input or button of the same `size`. See control-size.ts.

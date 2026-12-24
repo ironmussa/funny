@@ -57,7 +57,7 @@ function AppSidebarBody({ singleProjectId }: { singleProjectId?: string | null }
     // The thread list takes the theme's `--thread-list-background` (Minimal: the
     // sides' gray), else the thread's background, not the global sidebar's:
     // `<Sidebar>` owns its color, so the variable is redefined here.
-    <div className="sidebar-focus-scope contents [--sidebar-background:var(--thread-list-background,var(--background))]">
+    <div className="contents [--sidebar-background:var(--thread-list-background,var(--background))]">
       <Sidebar collapsible="none" className="h-full w-full select-none">
         <SidebarTopBar />
 

@@ -148,8 +148,7 @@ export function LaneBranchChip({
   const { t } = useTranslation();
   const githubUrl = laneBranchGithubUrl(lane, branch);
   const chip = <BranchBadge branch={branch} size="xs" tooltip={false} />;
-  const triggerClass =
-    'focus-visible:ring-ring/70 inline-flex min-w-0 rounded-full outline-hidden focus-visible:ring-1';
+  const triggerClass = 'focus-ring-outset inline-flex min-w-0 rounded-full';
   return (
     <HoverCard openDelay={300} closeDelay={100}>
       <HoverCardTrigger asChild>

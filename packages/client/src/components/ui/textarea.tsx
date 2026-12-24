@@ -4,7 +4,7 @@ import * as React from 'react';
 import { cn } from '@/lib/utils';
 
 const textareaVariants = cva(
-  'flex w-full rounded-md border border-input bg-background placeholder:text-muted-foreground focus-visible:outline-hidden focus-visible:ring-1 focus-visible:ring-ring/50 disabled:cursor-not-allowed disabled:opacity-50',
+  'flex w-full rounded-md border border-input bg-background placeholder:text-muted-foreground disabled:cursor-not-allowed disabled:opacity-50',
   {
     variants: {
       size: {
@@ -24,7 +24,7 @@ const textareaVariants = cva(
       // A field filling an editor pane, with no frame of its own.
       variant: {
         default: '',
-        bare: 'rounded-none border-0 bg-transparent focus-visible:ring-0',
+        bare: 'rounded-none border-0 bg-transparent outline-hidden',
       },
       // Text size only, keeping the size's height and padding.
       textSize: {

@@ -191,7 +191,7 @@ function CommitMessageFields({
         onChange={(e) => setCommitTitle(e.target.value)}
         disabled={disabled}
       />
-      <div className="border-input bg-background focus-within:border-ring focus-within:ring-ring/50 rounded-md border focus-within:ring-1">
+      <div className="border-input bg-background focus-ring-within rounded-md border">
         <Textarea
           variant="bare"
           size="xs"

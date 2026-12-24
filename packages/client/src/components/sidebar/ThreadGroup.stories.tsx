@@ -5,9 +5,9 @@ import { History, Zap } from 'lucide-react';
 import '@/i18n/config';
 import { TooltipProvider } from '@/components/ui/tooltip';
 
+import { ProjectMoreThreads } from './ProjectMoreThreads';
 import { ThreadGroup } from './ThreadGroup';
 import { ThreadItem } from './ThreadItem';
-import { ViewAllButton } from './ViewAllButton';
 
 // ── Mock factories ───────────────────────────────────────────────
 
@@ -239,7 +239,16 @@ export const WithViewAll: Story = {
         })}
         onSelect={() => {}}
       />
-      <ViewAllButton projectName="funny" onClick={() => {}} />
+      <ProjectMoreThreads
+        id="funny"
+        projectName="funny"
+        shown={5}
+        total={17}
+        partial={false}
+        onShowMore={() => {}}
+        onShowLess={() => {}}
+        onSearchAll={() => {}}
+      />
     </ThreadGroup>
   ),
 };
@@ -451,7 +460,16 @@ export const FullActivitySection: Story = {
           gitStatus={makeGitStatus({ threadId: 'c3' })}
           onSelect={() => {}}
         />
-        <ViewAllButton projectName="funny" onClick={() => {}} />
+        <ProjectMoreThreads
+          id="funny"
+          projectName="funny"
+          shown={5}
+          total={17}
+          partial={false}
+          onShowMore={() => {}}
+          onShowLess={() => {}}
+          onSearchAll={() => {}}
+        />
       </ThreadGroup>
     </div>
   ),

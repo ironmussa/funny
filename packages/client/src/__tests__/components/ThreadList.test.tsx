@@ -8,7 +8,7 @@ import { takePendingGridOpen } from '@/components/live-columns/grid-thread-opene
 import { ThreadList } from '@/components/sidebar/ThreadList';
 import { seedGitStatus } from '@/data/git-status/testing';
 import { buildProject, withProjects } from '@/data/projects/testing';
-import { buildThread, withThreadIndex } from '@/data/threads/testing';
+import { buildThread, seedThreadIndex, withThreadIndex } from '@/data/threads/testing';
 import { useProjectStore } from '@/stores/project-store';
 import { useThreadGroupsStore } from '@/stores/thread-groups-store';
 import { useThreadStore } from '@/stores/thread-store';
@@ -357,19 +357,22 @@ describe('ThreadList', () => {
     const seed = (rows: Record<string, Thread[]>) =>
       useThreadStore.setState(withThreadIndex({ ...seedThreads(rows), scratchThreadIds: [] }));
 
-    test('each project shows its first five, running ones first, and its own View all', () => {
+    const rowsOf = (projectId: string) => {
+      const list = screen.getByTestId(`sidebar-project-list-${projectId}`);
+      return getVisibleThreadRows()
+        .filter((row) => list.contains(row))
+        .map((row) => row.dataset.testid);
+    };
+    const action = (key: 'more' | 'less' | 'search', projectId = 'p1') =>
+      screen.queryByTestId(`sidebar-project-${key}-${projectId}`);
+
+    test('each project shows its first five, running ones first, and says how many are left', () => {
       seed({
         p1: [...many('p1', 7), makeThread('run-1', { status: 'running' })],
         p2: many('p2', 5),
       });
       renderWithProviders(<ThreadList {...noopHandlers} />);
 
-      const rowsOf = (projectId: string) => {
-        const list = screen.getByTestId(`sidebar-project-list-${projectId}`);
-        return getVisibleThreadRows()
-          .filter((row) => list.contains(row))
-          .map((row) => row.dataset.testid);
-      };
       expect(rowsOf('p1')).toEqual([
         'thread-item-run-1',
         'thread-item-p1-6',
@@ -378,19 +381,55 @@ describe('ThreadList', () => {
         'thread-item-p1-3',
       ]);
       expect(rowsOf('p2')).toHaveLength(5);
-      expect(screen.getByTestId('sidebar-project-list-p1')).toContainElement(
-        screen.getByTestId('sidebar-project-view-all-p1'),
-      );
-      expect(screen.queryByTestId('sidebar-project-view-all-p2')).not.toBeInTheDocument();
+      expect(screen.getByTestId('sidebar-project-list-p1')).toContainElement(action('more'));
+      expect(action('more')).toHaveTextContent('sidebar.moreThreads');
+      expect(action('search')).not.toBeInTheDocument();
+      expect(action('more', 'p2')).not.toBeInTheDocument();
+      expect(action('search', 'p2')).not.toBeInTheDocument();
     });
 
-    test('View all opens the thread search popup on that project', () => {
+    test('each click shows ten more of that project alone, and Show less goes back', () => {
+      seed({ p1: many('p1', 18), p2: many('p2', 7) });
+      renderWithProviders(<ThreadList {...noopHandlers} />);
+
+      fireEvent.click(action('more')!);
+      expect(rowsOf('p1')).toHaveLength(15);
+      expect(rowsOf('p2')).toHaveLength(5);
+      expect(action('less')).toBeInTheDocument();
+
+      fireEvent.click(action('more')!);
+      expect(rowsOf('p1')).toHaveLength(18);
+      expect(action('more')).not.toBeInTheDocument();
+
+      fireEvent.click(action('less')!);
+      expect(rowsOf('p1')).toHaveLength(5);
+      expect(action('less')).not.toBeInTheDocument();
+    });
+
+    test('a project with threads that are not loaded does not give a false count', () => {
+      seed({ p1: many('p1', 7), p2: many('p2', 3) });
+      seedThreadIndex({
+        threadIdsByProject: {
+          p1: many('p1', 7).map((th) => th.id),
+          p2: many('p2', 3).map((th) => th.id),
+        },
+        threadTotalByProject: { p1: 900, p2: 60 },
+      });
+      renderWithProviders(<ThreadList {...noopHandlers} />);
+      expect(action('more')).toHaveTextContent('sidebar.moreThreadsAtLeast');
+      // Nothing left to open here, but the project has more: the search reaches them.
+      expect(action('more', 'p2')).not.toBeInTheDocument();
+      expect(action('search', 'p2')).toBeInTheDocument();
+    });
+
+    test('Search all opens the thread search popup on that project', () => {
       seed({ p1: many('p1', 6) });
       useUIStore.setState({ threadSearchOpen: false, threadSearchProjectId: undefined });
       mockNavigate.mockClear();
 
       renderWithProviders(<ThreadList {...noopHandlers} />);
-      fireEvent.click(screen.getByTestId('sidebar-project-view-all-p1'));
+      fireEvent.click(action('more')!);
+      fireEvent.click(action('search')!);
 
       expect(useUIStore.getState()).toMatchObject({
         threadSearchOpen: true,

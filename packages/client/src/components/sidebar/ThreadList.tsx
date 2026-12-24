@@ -1,13 +1,21 @@
 import type { Thread, GitStatusInfo } from '@funny/shared';
 import { ChevronRight, Folder, NotebookPen } from 'lucide-react';
-import { useMemo, useCallback, useRef, useLayoutEffect, memo, type ReactNode } from 'react';
+import {
+  useMemo,
+  useCallback,
+  useRef,
+  useLayoutEffect,
+  useState,
+  memo,
+  type ReactNode,
+} from 'react';
 import { useTranslation } from 'react-i18next';
 
 import { openThreadInGrid } from '@/components/live-columns/grid-thread-opener';
 import { Collapsible, CollapsibleContent, CollapsibleTrigger } from '@/components/ui/collapsible';
 import { useGitStatuses } from '@/data/git-status/hooks';
 import { useProjects } from '@/data/projects/hooks';
-import { useLoadedThreadsIn } from '@/data/threads/hooks';
+import { useLoadedThreadsIn, useProjectListTotals } from '@/data/threads/hooks';
 import { selectActivityThreads, selectRecentDoneThreads } from '@/data/threads/views';
 import { useGridThreadDrag } from '@/hooks/use-grid-thread-drag';
 import { useMinuteTick } from '@/hooks/use-minute-tick';
@@ -25,21 +33,24 @@ import { useThreadGroupsStore, type ThreadGroupId } from '@/stores/thread-groups
 import { useThreadStore } from '@/stores/thread-store';
 import { useUIStore } from '@/stores/ui-store';
 
+import { ProjectMoreThreads } from './ProjectMoreThreads';
 import {
   compactRowFor,
   groupThreadsByProject,
+  PROJECT_THREADS_LIMIT,
+  PROJECT_THREADS_STEP,
   SCRATCH_GROUP_ID,
   type CompactRow,
   type ProjectThreadGroup,
+  type ShownThreads,
 } from './thread-row-meta';
 import { ThreadItem } from './ThreadItem';
-import { ViewAllButton } from './ViewAllButton';
 
 /**
- * "View all" of a project: the thread search popup of the top bar and
+ * "Search all" of a project: the thread search popup of the top bar and
  * Ctrl+Shift+L, on that project (scratch threads have none: on every project).
  */
-const viewAllThreadsOf = (groupId: string) =>
+const searchAllThreadsOf = (groupId: string) =>
   useUIStore.getState().searchThreadsIn(groupId === SCRATCH_GROUP_ID ? null : groupId);
 
 interface EnrichedThread extends Thread {
@@ -53,6 +64,18 @@ interface ListedThreads {
   /** The pinned threads of Activity, or the done threads. */
   flat: EnrichedThread[];
   groups: Array<ProjectThreadGroup<EnrichedThread>>;
+}
+
+/** The projects with threads on the server that `loaded` does not have. */
+function usePartlyLoadedProjects(loaded: readonly Thread[]): ReadonlySet<string> {
+  const totals = useProjectListTotals();
+  return useMemo(() => {
+    const counts = new Map<string, number>();
+    for (const { projectId } of loaded) counts.set(projectId, (counts.get(projectId) ?? 0) + 1);
+    return new Set(
+      Array.from(counts.keys()).filter((id) => (totals[id] ?? 0) > (counts.get(id) ?? 0)),
+    );
+  }, [loaded, totals]);
 }
 
 interface ThreadListProps {
@@ -72,7 +95,10 @@ interface ThreadListProps {
 }
 
 /** The threads a variant of the list shows, of the projects picked in the global sidebar. */
-function useListedThreads(variant: NonNullable<ThreadListProps['variant']>): ListedThreads {
+function useListedThreads(
+  variant: NonNullable<ThreadListProps['variant']>,
+  shown: ShownThreads,
+): ListedThreads & { partial: ReadonlySet<string> } {
   const { t: _t } = useTranslation();
   // Every loaded project list plus scratch, from a live query on the threads collection.
   // With projects picked in the global sidebar, only their threads.
@@ -88,7 +114,9 @@ function useListedThreads(variant: NonNullable<ThreadListProps['variant']>): Lis
   const projects = useProjects();
   const sort = useActivitySortStore((s) => s.sort);
 
-  return useMemo((): ListedThreads => {
+  const partial = usePartlyLoadedProjects(loadedThreads);
+
+  const listed = useMemo((): ListedThreads => {
     const projectMap = new Map(
       projects.map((p) => [p.id, { name: p.name, path: p.path, color: p.color }]),
     );
@@ -116,12 +144,16 @@ function useListedThreads(variant: NonNullable<ThreadListProps['variant']>): Lis
     const activity = selectActivityThreads(userThreads, sort);
     return {
       flat: activity.filter((thread) => thread.pinned).map(enrich),
-      groups: groupThreadsByProject(activity.filter((thread) => !thread.pinned)).map((group) => ({
+      groups: groupThreadsByProject(
+        activity.filter((thread) => !thread.pinned),
+        shown,
+      ).map((group) => ({
         ...group,
         threads: group.threads.map(enrich),
       })),
     };
-  }, [loadedThreads, projects, sort, variant, _t]);
+  }, [loadedThreads, projects, sort, variant, shown, _t]);
+  return useMemo(() => ({ ...listed, partial }), [listed, partial]);
 }
 
 export function ThreadList({
@@ -131,7 +163,8 @@ export function ThreadList({
   variant = 'activity',
 }: ThreadListProps) {
   const navigate = useStableNavigate();
-  const listed = useListedThreads(variant);
+  const [shown, setShown] = useState<ShownThreads>({});
+  const listed = useListedThreads(variant, shown);
   // Highlight follows the URL (or the focused grid cell while on /grid).
   const activeThreadId = useSidebarActiveThreadId();
   const threads = useMemo(
@@ -231,6 +264,8 @@ export function ThreadList({
       {(listed.groups.length > 0 || flatRows.length === 0) && (
         <ActivitySection
           groups={listed.groups}
+          partial={listed.partial}
+          onShow={(id, count) => setShown((prev) => ({ ...prev, [id]: count }))}
           renderRows={(group) => renderRows(group, 'without-project')}
         />
       )}
@@ -270,6 +305,10 @@ function PinnedSection({ rows }: { rows: ReactNode[] }) {
  */
 function ActivitySection(props: {
   groups: ListedThreads['groups'];
+  /** The projects with threads that are not loaded. */
+  partial: ReadonlySet<string>;
+  /** Show `count` of a project's threads. */
+  onShow: (groupId: string, count: number) => void;
   renderRows: (threads: readonly EnrichedThread[]) => ReactNode;
 }) {
   const { t } = useTranslation();
@@ -290,7 +329,7 @@ function ActivitySection(props: {
           {t('sidebar.noThreads')}
         </p>
       )}
-      <div className="space-y-1.5">
+      <div className="space-y-3">
         {props.groups.map((group) => {
           const [first] = group.threads;
           if (!first) return null;
@@ -303,13 +342,18 @@ function ActivitySection(props: {
               total={group.total}
             >
               {props.renderRows(group.threads)}
-              {group.total > group.threads.length && (
-                <ViewAllButton
-                  projectName={first.projectName}
-                  data-testid={`sidebar-project-view-all-${group.id}`}
-                  onClick={() => viewAllThreadsOf(group.id)}
-                />
-              )}
+              <ProjectMoreThreads
+                id={group.id}
+                projectName={first.projectName}
+                shown={group.threads.length}
+                total={group.total}
+                partial={props.partial.has(group.id)}
+                onShowMore={() =>
+                  props.onShow(group.id, group.threads.length + PROJECT_THREADS_STEP)
+                }
+                onShowLess={() => props.onShow(group.id, PROJECT_THREADS_LIMIT)}
+                onSearchAll={() => searchAllThreadsOf(group.id)}
+              />
             </ProjectThreads>
           );
         })}

@@ -138,9 +138,10 @@ describe('browser tool cards', () => {
         browser('browser_act'),
       )?.text,
     ).toBe('right click e7 · control+shift');
-    expect(getMcpSummary({ networkIdle: true }, browser('browser_wait_for'))?.text).toBe(
-      'network idle',
-    );
+    const wait = browser('browser_wait_for');
+    expect(getMcpSummary({ networkIdle: true }, wait)?.text).toBe('network idle');
+    // The runner only waits the delay when it gets both.
+    expect(getMcpSummary({ networkIdle: true, timeMs: 1000 }, wait)?.text).toBe('1000ms');
   });
 
   test('browser summaries keep every input listed in the card', () => {

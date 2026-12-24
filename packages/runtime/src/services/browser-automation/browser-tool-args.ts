@@ -101,7 +101,7 @@ export const waitForArgs = {
     .boolean()
     .optional()
     .describe(
-      'Wait until the page has loaded and no request is in flight. A page that polls or streams never gets there: wait for text instead.',
+      'Wait until the page has loaded and had no request in flight for 500 ms (an open EventSource does not count). A page that polls often or keeps a request open may never get there: wait for text instead.',
     ),
   control: z
     .boolean()

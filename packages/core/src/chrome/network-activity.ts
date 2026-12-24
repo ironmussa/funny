@@ -1,7 +1,8 @@
 /**
  * Which requests of a page are still in flight, from its CDP `Network` events,
  * so a caller can wait for the network to go quiet. It follows the page from
- * the moment the client attached: a request that started before the wait counts.
+ * the moment the client attached: a request that started before the wait counts,
+ * one that started before the client attached does not (CDP does not replay it).
  */
 
 /** A stream the server keeps open: it never ends, so it never holds the page busy. */

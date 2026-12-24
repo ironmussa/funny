@@ -161,9 +161,9 @@ const summarizeWait: Summarizer = (parsed) => {
     (gone ? `gone: ${gone}` : null) ??
     str(parsed, 'url') ??
     str(parsed, 'ref') ??
-    (parsed.networkIdle === true ? 'network idle' : null) ??
     (parsed.control === true ? 'until you hand the page back' : null) ??
-    (ms !== null ? `${ms}ms` : null)
+    (ms !== null ? `${ms}ms` : null) ??
+    (parsed.networkIdle === true ? 'network idle' : null)
   );
 };
 

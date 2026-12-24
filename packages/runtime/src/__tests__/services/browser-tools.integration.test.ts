@@ -253,6 +253,12 @@ describeWithAgentBrowser('agent browser tools (real Chrome, agent-browser engine
     expect(readdirSync(baselineDir(s.backend.session))).toEqual([]);
   }, 60_000);
 
+  test('an annotated snapshot of a page with nothing to label still returns the image', async () => {
+    unwrap(await browserNavigate(ctx, { url: `${base}/ok` }));
+    const content = unwrap(await browserSnapshot(ctx, { annotate: true }));
+    expect(content.some((c) => c.type === 'image')).toBe(true);
+  }, 60_000);
+
   test('right click and modifiers reach the page, by ref and by coordinates', async () => {
     unwrap(await browserNavigate(ctx, { url: `${base}/tools` }));
     const snap = allText(unwrap(await browserSnapshot(ctx, { interactive: true })));
@@ -286,7 +292,8 @@ describeWithAgentBrowser('agent browser tools (real Chrome, agent-browser engine
 
     unwrap(await browserNavigate(ctx, { url: `${base}/polling` }));
     const never = await browserWaitFor(ctx, { networkIdle: true, timeoutMs: 1_500 });
-    expect(never.isErr() && never.error.message).toContain('network to go idle');
+    expect(never.isErr() && never.error.code).toBe('action-timeout');
+    expect(never.isErr() && never.error.message).toMatch(/^The network to go idle/);
     unwrap(await browserNavigate(ctx, { url: `${base}/done` }));
   }, 60_000);
 

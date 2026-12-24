@@ -30,7 +30,7 @@
 
 ### Requirement: Wait for network idle
 
-`browser_wait_for { networkIdle: true }` SHALL wait until the page has loaded and has had no request in flight for a short period, counting requests that started before the call. It SHALL fail with `action-timeout` when that does not happen in time.
+`browser_wait_for { networkIdle: true }` SHALL wait until the page has loaded and has had no request in flight for a short period, counting requests that started before the call but after the runner's client attached to the tab. An open `EventSource` SHALL NOT count as a request in flight. It SHALL fail with `action-timeout` when that does not happen in time.
 
 #### Scenario: Request already in flight
 
@@ -39,5 +39,5 @@
 
 #### Scenario: Page that polls
 
-- **WHEN** the page sends requests continuously
+- **WHEN** the page sends requests with no quiet period between them
 - **THEN** the call SHALL fail with `action-timeout` after its timeout

@@ -116,6 +116,10 @@ function toToolError(cause: unknown): BrowserToolError {
   if (cause instanceof Error && cause.name === 'TimeoutError') {
     return { code: 'action-timeout', message: firstLine(message) };
   }
+  // The page driver's own waits and the CLI's timeouts carry the code in the message.
+  if (message.startsWith('action-timeout: ')) {
+    return { code: 'action-timeout', message: firstLine(message.slice('action-timeout: '.length)) };
+  }
   if (message.startsWith('too-many-sessions')) {
     return { code: 'too-many-sessions', message };
   }

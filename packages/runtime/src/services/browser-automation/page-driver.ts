@@ -359,12 +359,15 @@ class AgentBrowserDriver implements PageDriver {
    * From the panel's CDP client, which follows the tab since it attached.
    * agent-browser's `wait --load networkidle` counts only requests that start
    * after the command (0.45.1), so it calls a page still loading data idle.
+   * Requests older than the client's attach (after a reconnect or a tab
+   * switch) are not seen: CDP does not replay them.
    */
   async waitForNetworkIdle(timeoutMs: number) {
+    const quiet = () => chromeOf(this.s).networkQuietMs() >= NETWORK_IDLE_MS;
     await this.until(
+      // Read again after the evaluation: a request may have started meanwhile.
       async () =>
-        chromeOf(this.s).networkQuietMs() >= NETWORK_IDLE_MS &&
-        (await this.evaluate(`document.readyState === 'complete'`)) === true,
+        quiet() && (await this.evaluate(`document.readyState === 'complete'`)) === true && quiet(),
       timeoutMs,
       'The network to go idle',
     );

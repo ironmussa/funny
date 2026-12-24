@@ -68,9 +68,9 @@ export function ThreadPreparationView({
       data-testid="thread-preparation-view"
     >
       <div className="flex min-h-0 min-w-0 flex-1 [scrollbar-gutter:stable] flex-col overflow-x-hidden overflow-y-auto overscroll-y-contain">
-        <div className="mx-auto w-full max-w-3xl min-w-0 space-y-4 px-4 pt-1 pb-4 md:pt-4">
+        <div className="mx-auto w-full max-w-3xl min-w-0 space-y-4 px-4 pt-3 pb-4">
           {prompt && (
-            <div className="relative pt-3">
+            <div className="relative">
               <UserMessageCard content={prompt} {...metadata} />
             </div>
           )}

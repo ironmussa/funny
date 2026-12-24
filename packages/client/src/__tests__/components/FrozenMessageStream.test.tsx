@@ -137,6 +137,24 @@ describe('FrozenMessageStream infinite scroll', () => {
     expect(load).not.toHaveBeenCalled();
   });
 
+  test('the first row starts at the offset a user card sticks at', () => {
+    // FrozenMessageList sticks a user card at `top-3`. With more space above the
+    // first row, the first card moved up when the list began to scroll.
+    const { getByTestId } = render(
+      <FrozenMessageStream
+        {...baseProps({
+          pagination: { hasMore: false, hasMoreAfter: false, loadingMore: false, load: vi.fn() },
+        })}
+      />,
+    );
+    const list = getByTestId('frozen-message-list-mock');
+    const stack = list.parentElement?.parentElement;
+    expect(stack).toHaveClass('pt-3');
+    expect(stack?.className).not.toMatch(/\w+:pt-/);
+    // The stack spaces its children: the sentinel must not be one of them.
+    expect(stack?.firstElementChild).toBe(list.parentElement);
+  });
+
   test('omits the top sentinel entirely when there is no pagination', () => {
     const { queryByTestId } = render(<FrozenMessageStream {...baseProps()} />);
     expect(queryByTestId('frozen-top-sentinel')).toBeNull();

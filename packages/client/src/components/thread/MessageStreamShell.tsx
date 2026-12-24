@@ -126,15 +126,19 @@ export function MessageStreamShell({
       <TooltipCoverScope cover={dockRef}>
         <div
           ref={contentStackRef}
+          // The top padding is the offset a user card sticks at (STUCK_USER_ROW's
+          // top-3): the first card starts where it stays while the list scrolls.
           className={cn(
-            'mx-auto w-full min-w-0 max-w-3xl space-y-4 px-4 pt-1 pb-4 md:pt-4',
+            'mx-auto w-full min-w-0 max-w-3xl space-y-4 px-4 pt-3 pb-4',
             compact && 'space-y-2 px-2 py-2',
           )}
         >
-          {topSentinel}
-
-          {/* Message list wrapper keeps the virtualizer scroll-margin observer stable. */}
-          <div>{list}</div>
+          {/* Message list wrapper keeps the virtualizer scroll-margin observer stable.
+              The sentinel is inside it, so the stack puts no gap above the first row. */}
+          <div>
+            {topSentinel}
+            {list}
+          </div>
 
           {bottomSentinel}
 

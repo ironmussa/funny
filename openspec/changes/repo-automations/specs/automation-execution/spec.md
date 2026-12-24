@@ -2,12 +2,17 @@
 
 ### Requirement: Runs are read-only threads
 
-Each run that starts an agent SHALL create a new thread in the automation's project with source `automation`, local mode, and the automation's prompt, provider, model, and permission mode. The agent in that thread MUST NOT be able to use file-editing, file-writing, notebook-editing, or shell tools, on any provider. On a provider that applies no list of denied tools but has a read-only sandbox (Codex), the run's thread SHALL be a read-only thread: a command it runs writes nothing and has no network. A provider with neither SHALL be refused: saving an automation on it fails with the reason, and a run of one saved earlier fails to start with a reason the thread shows.
+Each run that starts an agent SHALL create a new thread in the automation's project with source `automation`, local mode, and the automation's prompt, provider, model, and permission mode. The agent in that thread MUST NOT be able to use file-editing, file-writing, or notebook-editing tools, on any provider, nor shell tools outside a read-only sandbox. The thread of an automation with a check SHALL be a read-only thread: its shell writes nothing to the checkout and has no network. On a provider that applies no list of denied tools but has a read-only sandbox (Codex), the run's thread SHALL be a read-only thread: a command it runs writes nothing and has no network. A provider with neither SHALL be refused: saving an automation on it fails with the reason, and a run of one saved earlier fails to start with a reason the thread shows.
 
 #### Scenario: Run thread is restricted
 
-- **WHEN** a run's agent attempts to edit or write a file or run a shell command
+- **WHEN** the agent of a run without a check attempts to edit or write a file or run a shell command
 - **THEN** the tool is unavailable to the agent
+
+#### Scenario: Run thread after a check
+
+- **WHEN** the agent of a run with a check runs a shell command
+- **THEN** the command runs in the read-only sandbox, and editing or writing a file is unavailable
 
 #### Scenario: Run cannot delegate
 

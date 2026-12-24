@@ -25,6 +25,7 @@ import { scopedViewPath } from '@/lib/project-scope';
 import { buildPath } from '@/lib/url';
 import { goToThread } from '@/navigation/go-to-thread';
 
+import { projectIdOf } from './automation-inbox/inbox-filter-logic';
 import { InboxRunList } from './automation-inbox/InboxRunList';
 import { InboxToolbar } from './automation-inbox/InboxToolbar';
 import { useInboxFilters } from './automation-inbox/use-inbox-filters';
@@ -65,7 +66,7 @@ export function AutomationInboxView() {
 
   // Build list of projects that have inbox items
   const projectsWithItems = useMemo(() => {
-    const ids = new Set(inbox.map((item) => item.thread.projectId));
+    const ids = new Set(inbox.map(projectIdOf));
     return projects.filter((p) => ids.has(p.id));
   }, [inbox, projects]);
 

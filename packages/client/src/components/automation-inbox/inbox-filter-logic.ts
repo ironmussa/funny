@@ -19,6 +19,9 @@ export function countBy<T>(items: T[], key: (item: T) => string) {
   return counts;
 }
 
+/** The project a run belongs to: its thread's, or its automation's when it has none. */
+export const projectIdOf = (item: InboxItem) => item.thread?.projectId ?? item.automation.projectId;
+
 export const findingsOf = (item: InboxItem): FindingsValue =>
   item.run.hasFindings ? 'with' : 'without';
 
@@ -54,7 +57,7 @@ const matchesChips = (item: InboxItem, criteria: InboxCriteria) =>
 const matchesSearch = (item: InboxItem, needle: string, caseSensitive: boolean) =>
   !needle ||
   includesSearchText(item.automation.name, needle, caseSensitive) ||
-  includesSearchText(item.thread.title, needle, caseSensitive);
+  includesSearchText(item.thread?.title ?? '', needle, caseSensitive);
 
 export const matchesInboxCriteria = (item: InboxItem, criteria: InboxCriteria) =>
   matchesStatus(item, criteria.status) &&

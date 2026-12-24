@@ -3,6 +3,7 @@ import type {
   RunTriageStatus,
   UpdateAutomationRequest,
 } from '@funny/shared';
+import type { AutomationCheck, CheckTrialRef } from '@funny/shared/contracts/automations';
 
 import { trpc, trpcCall } from './_trpc';
 
@@ -17,6 +18,9 @@ export const automationsApi = {
     trpcCall(() => procedures.update.mutate({ id, data })),
   deleteAutomation: (id: string) => trpcCall(() => procedures.remove.mutate({ id })),
   triggerAutomation: (id: string) => trpcCall(() => procedures.trigger.mutate({ id })),
+  tryCheck: (data: { projectId: string; check: AutomationCheck }) =>
+    trpcCall(() => procedures.tryCheck.mutate(data)),
+  checkTrial: (trial: CheckTrialRef) => trpcCall(() => procedures.checkTrial.query(trial)),
   listAutomationRuns: (automationId: string) =>
     trpcCall(() => procedures.runs.query({ id: automationId })),
   getAutomationInbox: (options?: { projectId?: string; triageStatus?: string }) =>

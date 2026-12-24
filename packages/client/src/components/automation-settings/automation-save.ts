@@ -3,6 +3,7 @@ import type { Automation } from '@funny/shared';
 import { createAutomation, updateAutomation } from '@/data/automations/actions';
 import { normalizeEffort } from '@/lib/providers';
 
+import { checkFormOf, checkOf } from './automation-check-form';
 import type { FormState } from './automation-form';
 
 /** The dialog's form for an automation being edited. */
@@ -15,12 +16,14 @@ export function formFromAutomation(a: Automation): FormState {
     model: a.model,
     effort: normalizeEffort(a.model, a.provider, a.effort),
     permissionMode: a.permissionMode,
+    check: a.check ? checkFormOf(a.check) : null,
   };
 }
 
-/** A form can be saved once it has a name and a prompt. */
+/** A form can be saved once it has a name, a prompt and, with a check, a valid one. */
 export function isFormComplete(form: FormState): boolean {
-  return Boolean(form.name.trim()) && Boolean(form.prompt.trim());
+  if (!form.name.trim() || !form.prompt.trim()) return false;
+  return !form.check || checkOf(form.check) !== null;
 }
 
 function fieldsOf(form: FormState) {
@@ -50,6 +53,7 @@ async function saveEdited(input: SaveAutomationInput, editingId: string) {
     // Sent only when changed: the server re-checks access to the new project.
     projectId: input.targetProjectId !== input.editingProjectId ? input.targetProjectId : undefined,
     ...fieldsOf(input.form),
+    check: input.form.check && checkOf(input.form.check),
   });
   return updated.isErr() ? null : editingId;
 }
@@ -58,6 +62,7 @@ async function saveCreated(input: SaveAutomationInput) {
   const created = await createAutomation({
     projectId: input.targetProjectId,
     ...fieldsOf(input.form),
+    check: (input.form.check && checkOf(input.form.check)) ?? undefined,
   });
   return created.isErr() ? null : created.value.id;
 }

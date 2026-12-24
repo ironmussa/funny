@@ -1,4 +1,4 @@
-import type { InboxItem } from '@funny/shared';
+import type { InboxItem, InboxThread } from '@funny/shared';
 import { Inbox } from 'lucide-react';
 import { useTranslation } from 'react-i18next';
 
@@ -25,7 +25,7 @@ export function InboxRunList({
   selection: InboxSelection;
   /** The thread open beside the inbox, whose run is highlighted. */
   activeThreadId?: string | null;
-  onOpen: (thread: InboxItem['thread']) => void;
+  onOpen: (thread: InboxThread) => void;
 }) {
   const now = useMinuteTick();
 
@@ -41,7 +41,7 @@ export function InboxRunList({
                 key={item.run.id}
                 item={item}
                 checked={selection.checked.has(item.run.id)}
-                active={!!activeThreadId && item.thread.id === activeThreadId}
+                active={!!activeThreadId && item.thread?.id === activeThreadId}
                 search={search}
                 now={now}
                 onCheck={selection.toggle}

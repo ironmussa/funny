@@ -3064,6 +3064,21 @@
     "outOfScope": "Fora do escopo",
     "validation": "Lista de validação"
   },
+  "automationCheck": {
+    "title": "Verificação",
+    "description": "Um comando que procura problemas primeiro. O agente só começa quando encontra algo novo, e lê os achados em um thread somente leitura.",
+    "command": "Comando",
+    "commandHint": "Cada linha impressa é um achado. Ele roda com o seu usuário no seu runner, em uma cópia limpa do branch padrão, sem as credenciais do ambiente do runner.",
+    "exitCodes": "Códigos de saída que indicam que funcionou",
+    "exitCodesHint": "Muitas ferramentas saem com 1 quando encontram algo: \"0, 1\".",
+    "timeout": "Tempo limite (minutos)",
+    "found_one": "{{count}} achado",
+    "found_other": "{{count}} achados",
+    "more_one": "e mais {{count}}",
+    "more_other": "e mais {{count}}",
+    "trying": "Testando…",
+    "try": "Testar a verificação"
+  },
   "automationInbox": {
     "title": "Caixa de automações",
     "subtitle": "{{projects}} projetos · {{runs}} execuções",
@@ -3093,6 +3108,7 @@
     "noMatch": "Nenhuma execução corresponde aos filtros",
     "runState": {
       "label": "Estado",
+      "checking": "Verificando",
       "running": "Em execução",
       "completed": "Concluída",
       "failed": "Falhou",

@@ -3102,6 +3102,21 @@
     "outOfScope": "Fuera de alcance",
     "validation": "Lista de validación"
   },
+  "automationCheck": {
+    "title": "Comprobación",
+    "description": "Un comando que busca problemas primero. El agente arranca solo cuando encuentra algo nuevo, y lee los hallazgos en un hilo de solo lectura.",
+    "command": "Comando",
+    "commandHint": "Cada línea que imprime es un hallazgo. Se ejecuta con tu usuario en tu runner, en una copia limpia de la rama por defecto, sin las credenciales del entorno del runner.",
+    "exitCodes": "Códigos de salida que indican que funcionó",
+    "exitCodesHint": "Muchas herramientas salen con 1 cuando encuentran algo: \"0, 1\".",
+    "timeout": "Tiempo límite (minutos)",
+    "found_one": "{{count}} hallazgo",
+    "found_other": "{{count}} hallazgos",
+    "more_one": "y {{count}} más",
+    "more_other": "y {{count}} más",
+    "trying": "Probando…",
+    "try": "Probar la comprobación"
+  },
   "automationInbox": {
     "title": "Bandeja de automatizaciones",
     "subtitle": "{{projects}} proyectos · {{runs}} ejecuciones",
@@ -3131,6 +3146,7 @@
     "noMatch": "Ninguna ejecución coincide con los filtros",
     "runState": {
       "label": "Estado",
+      "checking": "Comprobando",
       "running": "En curso",
       "completed": "Completada",
       "failed": "Fallida",

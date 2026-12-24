@@ -20,22 +20,27 @@ import type {
   PermissionMode,
   ThreadMode,
 } from '@funny/shared';
-import type { UpdateAutomationRequest } from '@funny/shared/contracts/automations';
+import { automationCheck, type UpdateAutomationRequest } from '@funny/shared/contracts/automations';
 import {
   AUTOMATION_PROVIDERS,
   DEFAULT_MODEL,
   DEFAULT_PROVIDER,
   DEFAULT_THREAD_MODE,
   DEFAULT_PERMISSION_MODE,
+  READ_ONLY_PROVIDERS,
 } from '@funny/shared/models';
-import { eq, and, desc, inArray, sql, type SQL } from 'drizzle-orm';
+import { eq, and, desc, inArray, isNotNull, ne, or, sql, type SQL } from 'drizzle-orm';
 import { nanoid } from 'nanoid';
 import { err, ok, type Result } from 'neverthrow';
 
 import { db } from '../../db/index.js';
 import { automations, automationRuns, threads } from '../../db/schema.js';
+import { readCheck, startCheck } from '../../services/automation-check-client.js';
+import { storedCheck } from '../../services/automation-check-run.js';
+import { findingsOf } from '../../services/automation-findings.js';
 import type { AutomationRowUpdate } from '../../services/automation-repository.js';
 import {
+  automationRunnerPorts,
   parseAutomationSchedule,
   rescheduleAutomation,
   runAutomation,
@@ -72,6 +77,7 @@ function toAutomation(row: AutomationRow): Automation {
     // SAFETY: permission_mode is DEFAULT_PERMISSION_MODE or a string the automation bodies accepted.
     permissionMode: row.permissionMode as PermissionMode,
     baseBranch: row.baseBranch ?? undefined,
+    check: storedCheck(row.checkConfig).unwrapOr(null) ?? undefined,
     enabled: row.enabled === 1,
     maxRunHistory: row.maxRunHistory,
     lastRunAt: row.lastRunAt ?? undefined,
@@ -87,9 +93,9 @@ function toAutomationRun(row: AutomationRunRow): AutomationRun {
   return {
     id: row.id,
     automationId: row.automationId,
-    threadId: row.threadId,
-    // SAFETY: automation_runs.status is written only by automation-scheduler.ts and
-    // automation-runs.ts, with 'running' / 'completed' / 'failed'.
+    threadId: row.threadId ?? undefined,
+    // SAFETY: automation_runs.status is written only by automation-repository.ts,
+    // with a state of automation-run-machine.
     status: row.status as AutomationRun['status'],
     // SAFETY: triage_status is 'pending' on insert, then only a runTriageStatus value.
     triageStatus: row.triageStatus as AutomationRun['triageStatus'],
@@ -135,11 +141,13 @@ async function requireMoveToProject(
   return requireSteerableProject(userId, nextProjectId);
 }
 
-function buildAutomationUpdates(
-  fields: Omit<UpdateAutomationRequest, 'enabled'>,
-  enabled: boolean | undefined,
-): AutomationRowUpdate {
+function buildAutomationUpdates({
+  enabled,
+  check,
+  ...fields
+}: UpdateAutomationRequest): AutomationRowUpdate {
   const updates: AutomationRowUpdate = definedFields(fields);
+  if (check !== undefined) updates.checkConfig = check && JSON.stringify(check);
   if (enabled !== undefined) updates.enabled = enabled ? 1 : 0;
   return updates;
 }
@@ -170,11 +178,30 @@ function unheldProvider(provider: string | undefined) {
   return failure(400, message, message);
 }
 
+/**
+ * After a check the agent runs in a read-only thread, whose findings come as
+ * role inputs: only some providers have one (openspec repo-automations, D6).
+ */
+function uncheckableProvider(provider: string, hasCheck: boolean) {
+  if (!hasCheck || READ_ONLY_PROVIDERS.some((id) => id === provider)) return null;
+  const message =
+    `An automation with a check runs its agent in a read-only thread, which ${provider} ` +
+    `does not have. Use ${READ_ONLY_PROVIDERS.join(' or ')}.`;
+  return failure(400, message, message);
+}
+
+const noScheduler = () => err(failure(502, 'Scheduler not started'));
+
+/** How many findings a tried check shows. */
+const TRIAL_FINDINGS = 50;
+
 export const automationsPort: AutomationsPort = {
   async inbox(userId, query) {
     const conditions: (SQL | undefined)[] = [
       // Running runs show too, with their state, until they finish.
+      // One whose check runs, or found nothing new, has nothing to review.
       inArray(automationRuns.status, ['running', 'completed', 'failed']),
+      or(ne(automationRuns.status, 'completed'), isNotNull(automationRuns.threadId)),
       eq(automations.userId, userId),
     ];
     if (query.triageStatus) {
@@ -188,7 +215,7 @@ export const automationsPort: AutomationsPort = {
       .select({ run: automationRuns, automation: automations, thread: threads })
       .from(automationRuns)
       .innerJoin(automations, eq(automationRuns.automationId, automations.id))
-      .innerJoin(threads, eq(automationRuns.threadId, threads.id))
+      .leftJoin(threads, eq(automationRuns.threadId, threads.id))
       .where(and(...conditions))
       .orderBy(desc(sql`coalesce(${automationRuns.completedAt}, ${automationRuns.startedAt})`));
 
@@ -196,7 +223,7 @@ export const automationsPort: AutomationsPort = {
       items.map((item) => ({
         run: toAutomationRun(item.run),
         automation: toAutomation(item.automation),
-        thread: toInboxThread(item.thread),
+        thread: item.thread ? toInboxThread(item.thread) : undefined,
       })),
     );
   },
@@ -222,7 +249,11 @@ export const automationsPort: AutomationsPort = {
   async create(userId, data) {
     const allowed = await requireSteerableProject(userId, data.projectId);
     if (allowed.isErr()) return err(allowed.error);
-    const invalid = invalidSchedule(data.schedule) ?? unheldProvider(data.provider);
+    const provider = data.provider || DEFAULT_PROVIDER;
+    const invalid =
+      invalidSchedule(data.schedule) ??
+      unheldProvider(provider) ??
+      uncheckableProvider(provider, !!data.check);
     if (invalid) return err(invalid);
 
     const id = nanoid();
@@ -234,12 +265,13 @@ export const automationsPort: AutomationsPort = {
       name: data.name,
       prompt: data.prompt,
       schedule: data.schedule,
-      provider: data.provider || DEFAULT_PROVIDER,
+      provider,
       model: data.model || DEFAULT_MODEL,
       effort: data.effort ?? null,
       mode: DEFAULT_THREAD_MODE,
       permissionMode: data.permissionMode || DEFAULT_PERMISSION_MODE,
       baseBranch: null,
+      checkConfig: data.check ? JSON.stringify(data.check) : null,
       enabled: 1,
       maxRunHistory: 20,
       createdAt: now,
@@ -254,15 +286,18 @@ export const automationsPort: AutomationsPort = {
     const existing = await findOwnedAutomation(id, userId);
     if (!existing) return notFound();
 
-    const { enabled, ...fields } = data;
-    const movable = await requireMoveToProject(userId, existing.projectId, fields.projectId);
+    const movable = await requireMoveToProject(userId, existing.projectId, data.projectId);
     if (movable.isErr()) return err(movable.error);
     const invalid =
-      (fields.schedule === undefined ? null : invalidSchedule(fields.schedule)) ??
-      unheldProvider(fields.provider);
+      (data.schedule === undefined ? null : invalidSchedule(data.schedule)) ??
+      unheldProvider(data.provider) ??
+      uncheckableProvider(
+        data.provider ?? existing.provider,
+        data.check === undefined ? existing.checkConfig !== null : data.check !== null,
+      );
     if (invalid) return err(invalid);
 
-    const updates = buildAutomationUpdates(fields, enabled);
+    const updates = buildAutomationUpdates(data);
     if (Object.keys(updates).length > 0) {
       updates.updatedAt = new Date().toISOString();
       await db.update(automations).set(updates).where(eq(automations.id, id));
@@ -283,7 +318,34 @@ export const automationsPort: AutomationsPort = {
     if (!automation) return notFound();
     const result = await runAutomation(automation);
     if (result.isErr()) return err(failure(result.error.status, result.error.message));
-    return ok({ ok: true as const, ...result.value });
+    const { runId, threadId } = result.value;
+    return ok({ ok: true as const, runId, threadId });
+  },
+
+  async tryCheck(userId, { projectId, check }) {
+    const allowed = await requireSteerableProject(userId, projectId);
+    if (allowed.isErr()) return err(allowed.error);
+    const ports = automationRunnerPorts();
+    if (!ports) return noScheduler();
+    const started = await startCheck(ports, { userId, projectId }, automationCheck.parse(check));
+    return started
+      .map((jobId) => ({ jobId }))
+      .mapErr(({ message }) => failure(502, message, `The check could not start: ${message}`));
+  },
+
+  async checkTrial(userId, { projectId, jobId }) {
+    const ports = automationRunnerPorts();
+    if (!ports) return noScheduler();
+    const read = await readCheck(ports, { userId, projectId }, jobId);
+    if (read.isErr()) {
+      const { unreachable, message } = read.error;
+      return ok(unreachable ? { state: 'running' } : { state: 'failed', reason: message });
+    }
+    if (read.value.state === 'running') return ok({ state: 'running' });
+    const { result } = read.value;
+    if (!result.ok) return ok({ state: 'failed', reason: result.reason });
+    const found = findingsOf(result.lines).map((finding) => finding.content);
+    return ok({ state: 'done', count: found.length, findings: found.slice(0, TRIAL_FINDINGS) });
   },
 
   async runs(userId, id) {

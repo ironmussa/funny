@@ -1,4 +1,4 @@
-import type { InboxItem, RunTriageStatus } from '@funny/shared';
+import type { InboxItem, InboxThread, RunTriageStatus } from '@funny/shared';
 import { Check, RotateCcw, X } from 'lucide-react';
 import type { MouseEvent } from 'react';
 import { useTranslation } from 'react-i18next';
@@ -69,11 +69,32 @@ function RowActions({ runId, status }: { runId: string; status: RunTriageStatus 
   );
 }
 
+/** The run's state dot and its automation's name. */
+function RunName({ item, search }: { item: InboxItem; search: string }) {
+  const { t } = useTranslation();
+  const { run, automation } = item;
+  return (
+    <span className="flex min-w-0 items-center gap-2">
+      <Tooltip>
+        <TooltipTrigger asChild>
+          <span className="flex size-3.5 shrink-0 items-center justify-center">
+            <RunStateDot state={run.status} testId={`inbox-row-state-${run.id}`} />
+          </span>
+        </TooltipTrigger>
+        <TooltipContent side="top">{runStateLabel(t, run.status)}</TooltipContent>
+      </Tooltip>
+      <span className="truncate text-sm font-medium">
+        <HighlightText text={automation.name} query={search} />
+      </span>
+    </span>
+  );
+}
+
 /**
  * One automation run in the inbox, laid out like a thread row of the thread
  * search: a checkbox to select it, a dot in the run's state color, the
  * automation's name, the day and time it arrived (and how long ago). Clicking
- * the row opens the run's thread.
+ * the row opens the run's thread; a run that started no agent has none.
  */
 export function InboxRunRow({
   item,
@@ -92,7 +113,7 @@ export function InboxRunRow({
   now: number;
   /** `shift`: extend the selection from the last checked row. */
   onCheck: (runId: string, shift: boolean) => void;
-  onOpen: (thread: InboxItem['thread']) => void;
+  onOpen: (thread: InboxThread) => void;
 }) {
   const { t, i18n } = useTranslation();
   const { run, automation, thread } = item;
@@ -118,26 +139,29 @@ export function InboxRunRow({
         />
       </div>
 
-      <button
-        type="button"
-        data-testid={`inbox-row-open-${run.id}`}
-        onClick={() => onOpen(thread)}
-        className="flex min-w-0 flex-1 cursor-pointer flex-col gap-0.5 bg-transparent text-left"
-      >
-        <span className="flex min-w-0 items-center gap-2">
-          <Tooltip>
-            <TooltipTrigger asChild>
-              <span className="flex size-3.5 shrink-0 items-center justify-center">
-                <RunStateDot state={run.status} testId={`inbox-row-state-${run.id}`} />
-              </span>
-            </TooltipTrigger>
-            <TooltipContent side="top">{runStateLabel(t, run.status)}</TooltipContent>
-          </Tooltip>
-          <span className="truncate text-sm font-medium">
-            <HighlightText text={automation.name} query={search} />
-          </span>
-        </span>
-      </button>
+      {thread ? (
+        <button
+          type="button"
+          data-testid={`inbox-row-open-${run.id}`}
+          onClick={() => onOpen(thread)}
+          className="flex min-w-0 flex-1 cursor-pointer flex-col gap-0.5 bg-transparent text-left"
+        >
+          <RunName item={item} search={search} />
+        </button>
+      ) : (
+        // No agent ran: the reason is all there is to read, and nothing opens.
+        <div className="flex min-w-0 flex-1 flex-col gap-0.5">
+          <RunName item={item} search={search} />
+          {run.summary && (
+            <span
+              className="text-muted-foreground pl-5.5 text-xs break-words"
+              data-testid={`inbox-row-summary-${run.id}`}
+            >
+              {run.summary}
+            </span>
+          )}
+        </div>
+      )}
 
       <div className="flex shrink-0 items-center gap-1">
         {/* A running run has nothing to review yet. */}

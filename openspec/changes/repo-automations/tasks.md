@@ -2,20 +2,20 @@
 
 ## 1. Data and contract
 
-- [ ] 1.1 The check's zod schema (D1) in `@funny/shared/contracts/automations`, used by the form's inputs and later by the file. Verify with unit tests: defaults, limits, each refused field.
-- [ ] 1.2 Migration for checks: check columns on `automations`, `automation_runs.thread_id` nullable, `automation_findings` (D4, D5). Groups 3 and 4 bring the columns they use. Verify on SQLite and PostgreSQL with existing rows, and that both dialect schemas match.
-- [ ] 1.3 The run's transitions in one pure table with compare-and-set writes, listed in `docs/architecture/state-machines.md` (D4). Verify with a table test and `fitness:status-writers`.
+- [x] 1.1 The check's zod schema (D1) in `@funny/shared/contracts/automations`, used by the form's inputs and later by the file. Verify with unit tests: defaults, limits, each refused field.
+- [x] 1.2 Migration for checks: check columns on `automations`, `automation_runs.thread_id` nullable, `automation_findings` (D4, D5). Groups 3 and 4 bring the columns they use. Verify on SQLite and PostgreSQL with existing rows, and that both dialect schemas match.
+- [x] 1.3 The run's transitions in one pure table with compare-and-set writes, listed in `docs/architecture/state-machines.md` (D4). Verify with a table test and `fitness:status-writers`.
 
 ## 2. Checks
 
-- [ ] 2.1 Take the temporary worktree (create, set up, sweep) out of `regression-proof.ts` into a module of its own. Verify that the proof's tests pass unchanged.
-- [ ] 2.2 The runner's check job: start, poll, cancel, limits, no secrets, `pipefail` (D2, D3). Verify with tests on a temporary repository: findings, bad exit code in a pipe, timeout, output limit, a dirty checkout left untouched, the environment holds no credential.
-- [ ] 2.3 Pure `planFindings(stored, seen)`: new, still there, gone, back; the batch of 50 (D5). Verify with a table test.
-- [ ] 2.4 The scheduler runs the check first; `checking` in the overlap rule and the stale sweep; runs without a thread; remove the placeholder thread. Verify with scheduler tests for every transition, a server stopped while checking, and an old runner that answers 404.
-- [ ] 2.5 The agent of a checked automation: read-only thread, findings as `roleInputs`, `handled_at` only on completion (D5, D6). Verify with tests for a completed and a failed agent, and the refused providers.
-- [ ] 2.6 Agents' automation tools refuse `check` (D11). Verify with a test on create and on update.
-- [ ] 2.7 Client: check fields with "Try the check", runs without a thread in the history and inbox, `settings-index` entries and `data-testid`s. Verify with component tests and `fitness:settings-index`.
-- [ ] 2.8 Docs: openwiki, and in `GLOSSARY.md` "Automation", "Check" and "Finding". Verify that the documented check passes the schema in a test.
+- [x] 2.1 Take the temporary worktree (create, set up, sweep) out of `regression-proof.ts` into a module of its own. Verify that the proof's tests pass unchanged.
+- [x] 2.2 The runner's check job: start, poll, cancel, limits, no secrets, `pipefail` (D2, D3). Verify with tests on a temporary repository: findings, bad exit code in a pipe, timeout, output limit, a dirty checkout left untouched, the environment holds no credential.
+- [x] 2.3 Pure `planFindings(stored, seen)`: new, still there, gone, back; the batch of 50 (D5). Verify with a table test.
+- [x] 2.4 The scheduler runs the check first; `checking` in the overlap rule and the stale sweep; runs without a thread; remove the placeholder thread. Verify with scheduler tests for every transition, a server stopped while checking, and an old runner that answers 404.
+- [x] 2.5 The agent of a checked automation: read-only thread, findings as `roleInputs`, `handled_at` only on completion (D5, D6). Verify with tests for a completed and a failed agent, and the refused providers.
+- [x] 2.6 Agents' automation tools refuse `check` (D11). Verify with a test on create and on update.
+- [x] 2.7 Client: check fields with "Try the check", runs without a thread in the history and inbox, `settings-index` entries and `data-testid`s. Verify with component tests and `fitness:settings-index`.
+- [x] 2.8 Docs: openwiki, and in `GLOSSARY.md` "Automation", "Check" and "Finding". Verify that the documented check passes the schema in a test.
 
 ## 3. Issues
 

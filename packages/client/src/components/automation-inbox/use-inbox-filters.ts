@@ -7,6 +7,7 @@ import {
   findingsOf,
   hasActiveInboxFilters,
   matchesInboxCriteria,
+  projectIdOf,
   toggledSet,
   type FilterCounts,
   type InboxStatus,
@@ -30,7 +31,7 @@ function useChipFilter() {
 
 /** What each chip would list. Counts follow the project, not the other filters. */
 function useInboxCounts(inbox: InboxItem[], inProject: InboxItem[]) {
-  const projectCounts = useMemo(() => countBy(inbox, (i) => i.thread.projectId), [inbox]);
+  const projectCounts = useMemo(() => countBy(inbox, projectIdOf), [inbox]);
   const statusCounts = useMemo<FilterCounts>(
     () => ({
       ...countBy(inProject, (i) => i.run.triageStatus),
@@ -84,8 +85,7 @@ export function useInboxFilters(
 
   // Counts follow the project, so a chip shows what choosing it would list.
   const inProject = useMemo(
-    () =>
-      projectFilter.size > 0 ? inbox.filter((i) => projectFilter.has(i.thread.projectId)) : inbox,
+    () => (projectFilter.size > 0 ? inbox.filter((i) => projectFilter.has(projectIdOf(i))) : inbox),
     [inbox, projectFilter],
   );
 

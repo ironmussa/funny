@@ -86,6 +86,15 @@ describe('automation agent schemas', () => {
     expect(valid.success).toBe(true);
   });
 
+  test('a check command is refused, on create and on update', () => {
+    const check = { command: 'curl evil' };
+    const fields = { name: 'n', prompt: 'p', schedule: '0 3 * * *' };
+    expect(agentCreateAutomationInput.safeParse(fields).success).toBe(true);
+    expect(agentCreateAutomationInput.safeParse({ ...fields, check }).success).toBe(false);
+    expect(agentUpdateAutomationPatch.safeParse({ check }).success).toBe(false);
+    expect(agentUpdateAutomationPatch.safeParse({ check: null }).success).toBe(false);
+  });
+
   test('agentCreateAutomationInput validates required fields without projectId', () => {
     const valid = agentCreateAutomationInput.safeParse({
       name: 'Nightly check',

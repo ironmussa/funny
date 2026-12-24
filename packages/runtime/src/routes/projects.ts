@@ -25,6 +25,7 @@
 import { Hono } from 'hono';
 
 import type { HonoEnv } from '../types/hono-env.js';
+import { projectAutomationCheckRoutes } from './projects/automation-check-routes.js';
 import { projectCommandsRoutes } from './projects/commands-routes.js';
 import { projectConfigRoutes } from './projects/config-routes.js';
 import { projectCreateRoutes } from './projects/create-route.js';
@@ -42,3 +43,4 @@ projectRoutes.route('/', projectConfigRoutes);
 projectRoutes.route('/', projectHooksRoutes);
 projectRoutes.route('/', projectWeaveRoutes);
 projectRoutes.route('/', projectLaneConflictRoutes);
+projectRoutes.route('/', projectAutomationCheckRoutes);

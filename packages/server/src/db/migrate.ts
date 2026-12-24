@@ -3698,6 +3698,29 @@ const migrations: Migration[] = [
       if (ctx().dialect === 'sqlite') await indexMessageSearchText(ctx());
     },
   },
+  {
+    // openspec repo-automations: an automation may run a check before its
+    // agent, and a run whose check gave nothing new has no thread.
+    name: '202_automation_checks',
+    async up() {
+      await ctx().addColumn('automations', 'check_config', 'TEXT');
+      await ctx().addColumn('automation_runs', 'check_deadline_at', 'TEXT');
+      await makeAutomationRunsThreadNullable();
+      await ctx().exec(sql`
+        CREATE TABLE IF NOT EXISTS automation_findings (
+          automation_id TEXT NOT NULL REFERENCES automations(id) ON DELETE CASCADE,
+          key TEXT NOT NULL,
+          content TEXT NOT NULL,
+          first_seen_at TEXT NOT NULL,
+          last_seen_at TEXT NOT NULL,
+          run_id TEXT,
+          handled_at TEXT,
+          gone_at TEXT,
+          PRIMARY KEY (automation_id, key)
+        )
+      `);
+    },
+  },
 ];
 
 /** The columns that held a token in clear, and the ones of its encrypted copy. */
@@ -3846,6 +3869,33 @@ async function makePrCommentsOwnedByRunOrLane(): Promise<void> {
     CREATE INDEX IF NOT EXISTS factory_pr_comments_run_state
     ON factory_pr_comments (run_id, state)
   `);
+}
+
+/**
+ * Let an automation run have no thread. PostgreSQL alters the column; SQLite
+ * cannot, so a nullable copy takes its place, as for `threads.project_id`.
+ * Idempotent.
+ */
+async function makeAutomationRunsThreadNullable(): Promise<void> {
+  if (ctx().dialect === 'pg') {
+    await ctx().exec(sql`ALTER TABLE automation_runs ALTER COLUMN thread_id DROP NOT NULL`);
+    return;
+  }
+  const column = await ctx().queryOne<{ required: number }>(
+    sql`SELECT "notnull" AS required FROM pragma_table_info('automation_runs') WHERE name = 'thread_id'`,
+  );
+  if (!column?.required) return;
+
+  // DROP COLUMN refuses an indexed one.
+  await ctx().exec(sql`DROP INDEX IF EXISTS idx_automation_runs_thread`);
+  await ctx().exec(sql`
+    ALTER TABLE automation_runs
+    ADD COLUMN thread_id_nullable TEXT REFERENCES threads(id) ON DELETE CASCADE
+  `);
+  await ctx().exec(sql`UPDATE automation_runs SET thread_id_nullable = thread_id`);
+  await ctx().exec(sql`ALTER TABLE automation_runs DROP COLUMN thread_id`);
+  await ctx().exec(sql`ALTER TABLE automation_runs RENAME COLUMN thread_id_nullable TO thread_id`);
+  await ctx().exec(sql`CREATE INDEX idx_automation_runs_thread ON automation_runs (thread_id)`);
 }
 
 /**

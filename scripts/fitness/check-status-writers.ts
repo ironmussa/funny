@@ -56,12 +56,10 @@ const OWNERS: StatusOwners = {
   automationRuns: {
     files: [
       'packages/server/src/services/automation-repository.ts',
-      // The stale-run sweep: a compare-and-set on `running`.
-      'packages/server/src/services/automation-scheduler.ts',
       // Triage status only (pending / reviewed / dismissed), not the run status.
       'packages/server/src/trpc/ports/automations.ts',
     ],
-    why: 'finishRunningRun and the stale sweep compare-and-set on running',
+    why: 'automation-run-machine guard (automation repository transitionRun)',
   },
   pendingPermissionRequests: {
     files: ['packages/shared/src/repositories/pending-permission-repository.ts'],

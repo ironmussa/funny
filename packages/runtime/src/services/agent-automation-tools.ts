@@ -292,7 +292,7 @@ export function automationToolDefinitions(
       name: 'funny_automation_trigger',
       description:
         'Manually trigger a scheduled automation in THIS project to run immediately. ' +
-        'Returns the new run id and thread id.',
+        'Returns the new run id, and the thread id when the agent starts at once.',
       schema: {
         automationId: z
           .string()
@@ -313,6 +313,11 @@ export function automationToolDefinitions(
         });
         if (error) return error;
         const label = isString(response?.name) ? `"${response.name}"` : args.automationId;
+        if (!isString(response?.threadId)) {
+          return text(
+            `Triggered automation ${label} (run ${response?.runId}). Its check runs first; a thread starts only if it finds something new.`,
+          );
+        }
         return text(
           `Triggered automation ${label} (run ${response.runId}, thread ${response.threadId}, link ${threadLinkPath(response.threadId)}).`,
         );

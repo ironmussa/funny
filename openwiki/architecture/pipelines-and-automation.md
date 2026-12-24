@@ -51,6 +51,22 @@ Related runtime services: `git-pipelines.ts`, `pipeline-adapter.ts`, `git-workfl
   - The run is recorded in `automation_runs`. If the owner's runner is unreachable, the run is recorded as failed and is not retried on another runner.
   - `services/automation-runs.ts` completes the run when the runner persists the thread's terminal status (`data-handler.ts` → `notifyTerminalStatusPersisted`), with no polling, and archives runs beyond `maxRunHistory`.
   - Every server process holds a timer per automation, and each scheduled occurrence is taken with a compare-and-set on `automations.next_run_at` before its run starts (`claimOccurrence` in `automation-repository.ts`, `occurrenceTaken` in `services/schedules.ts`), then records the occurrence in `automation_occurrence_claims` (`recordOccurrenceClaim`, keyed by the next run time it moves to), so several processes start one run per occurrence. The row is what holds when `next_run_at` moved back: scheduling (`recordNextRun`, at startup or after an edit) writes that column without a condition, so a process that schedules just before an occurrence can move it back after a peer took it (found by model checking with tla-ts). The hourly sweep prunes claims older than a week. A process that loses either claim starts nothing and records no skip. Manual runs take no occurrence.
+  - **Checks** (openspec `repo-automations`, D1-D6). An automation may have a command that runs before its agent (`automations.check_config`, schema `automationCheck` in `@funny/shared/contracts/automations`):
+
+    ```json automation-check
+    {
+      "command": "bunx knip --reporter compact",
+      "findings_exit_codes": [0, 1],
+      "timeout_minutes": 10
+    }
+    ```
+
+    - The server (`automation-check-run.ts`) asks the owner's runner to run it (`POST /api/projects/:id/automation-checks`, `runtime/services/automation-checks.ts`): a temporary worktree at the head of the default branch, set up like any other, so the member's checkout is neither read nor changed. The command's environment holds no credential of funny or the project. It still runs as the runner's user, as any command there: approve only what you would run yourself.
+    - Each line of its standard output is a finding, identified by the `id` of a JSON object or else by its text, so the text should hold no time, line number or path that changes on its own. Any other exit code, a timeout or too much output fails the run and changes no finding.
+    - `planFindings` (`automation-findings.ts`, pure) compares them with `automation_findings`. Nothing new: the run completes with no thread and stays out of the inbox. Something new: at most 50, the oldest first, go to a **read-only thread** as the role input `findings.md`, and count as handled only when that run completes.
+    - The provider must hold a read-only thread (Claude or Codex), or saving is refused. An agent's automation tools refuse a `check`: only a member sets one, in the browser, where **Try the check** runs it once and stores nothing.
+    - A run in `checking` counts as in progress: a scheduled tick is skipped and **Run now** answers 409 (a manual run without a check still starts beside another).
+
   - Automations are **not** run by the issue factory's flow executor (ADR 0002, amendment): an automation is one read-only thread and needs no GitHub repository; the executor belongs to a factory. They share only how a schedule is fired.
 
 ## Optional durable-workflow infra (not part of the above)

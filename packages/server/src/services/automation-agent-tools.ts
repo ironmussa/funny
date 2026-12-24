@@ -101,11 +101,17 @@ export function automationToolAccess(
 /**
  * Strict allow-list for updates via the agent MCP channel: same as
  * `updateAutomationBody`, minus `projectId` so an agent can never move an
- * automation into another project.
+ * automation into another project, and minus `check`: a check is a command on
+ * the owner's machine, which only a member sets in their own session (openspec
+ * repo-automations, D11). An unknown field is refused, not dropped.
  */
-export const agentUpdateAutomationPatch = updateAutomationBody.omit({ projectId: true }).strict();
+export const agentUpdateAutomationPatch = updateAutomationBody
+  .omit({ projectId: true, check: true })
+  .strict();
 
-export const agentCreateAutomationInput = createAutomationBody.omit({ projectId: true });
+export const agentCreateAutomationInput = createAutomationBody
+  .omit({ projectId: true, check: true })
+  .strict();
 
 type AgentCreateAutomationInput = z.output<typeof agentCreateAutomationInput>;
 type AgentUpdateAutomationPatch = z.output<typeof agentUpdateAutomationPatch>;
@@ -248,7 +254,7 @@ export const automationAgentTools = {
   async trigger(
     ctx: AutomationToolContext,
     automationId: string,
-  ): Promise<Result<{ runId: string; threadId: string; name: string }, AutomationToolError>> {
+  ): Promise<Result<{ runId: string; threadId?: string; name: string }, AutomationToolError>> {
     const auth = await resolveAuthorizedThread(ctx, 'trigger');
     if (auth.isErr()) return err(auth.error);
 

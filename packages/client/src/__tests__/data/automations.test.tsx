@@ -12,10 +12,11 @@ import {
   triggerAutomation,
   updateAutomation,
 } from '@/data/automations/actions';
+import { tryCheck } from '@/data/automations/check-trial';
 import { handleRunCompleted, handleRunStarted } from '@/data/automations/events';
 import { useAutomationInbox, useProjectAutomations } from '@/data/automations/hooks';
 import { loadAutomations, loadInbox } from '@/data/automations/loaders';
-import { getAutomationsData, getInboxData } from '@/data/automations/store';
+import { getAutomationsData, getInboxData, getRunsData } from '@/data/automations/store';
 import { seedAutomations } from '@/data/automations/testing';
 import { buildThread, seedProjectThreads } from '@/data/threads/testing';
 
@@ -31,6 +32,8 @@ const api = (() => ({
   listAutomationRuns: vi.fn(),
   getAutomationInbox: vi.fn(),
   triageRun: vi.fn(),
+  tryCheck: vi.fn(),
+  checkTrial: vi.fn(),
 }))();
 mock.module('@/lib/api/automations', () => ({ automationsApi: api }));
 
@@ -145,7 +148,13 @@ describe('inbox', () => {
   test('a completed run joins the inbox from cached rows without a reload', () => {
     seedAutomations({ automations: [automation('a1')] });
     seedProjectThreads({ p1: [thread] });
-    handleRunCompleted({ automationId: 'a1', runId: 'r9', threadId: 't1', hasFindings: true });
+    handleRunCompleted({
+      automationId: 'a1',
+      runId: 'r9',
+      threadId: 't1',
+      status: 'completed',
+      hasFindings: true,
+    });
     expect(getInboxData().getSynced('r9')?.run).toMatchObject({ status: 'completed' });
     expect(api.getAutomationInbox).not.toHaveBeenCalled();
   });
@@ -160,7 +169,13 @@ describe('inbox', () => {
     expect(result.current.pendingCount).toBe(1);
 
     act(() =>
-      handleRunCompleted({ automationId: 'a1', runId: 'r9', threadId: 't1', hasFindings: true }),
+      handleRunCompleted({
+        automationId: 'a1',
+        runId: 'r9',
+        threadId: 't1',
+        status: 'completed',
+        hasFindings: true,
+      }),
     );
     await waitFor(() => expect(result.current.pendingCount).toBe(2));
     expect(api.getAutomationInbox).not.toHaveBeenCalled();
@@ -168,7 +183,98 @@ describe('inbox', () => {
 
   test('without the automation or thread cached, a completed run reloads the inbox', () => {
     api.getAutomationInbox.mockReturnValue(okAsync([]));
-    handleRunCompleted({ automationId: 'a1', runId: 'r9', threadId: 't1', hasFindings: false });
+    handleRunCompleted({
+      automationId: 'a1',
+      runId: 'r9',
+      threadId: 't1',
+      status: 'failed',
+      hasFindings: false,
+    });
     expect(api.getAutomationInbox).toHaveBeenCalledTimes(1);
+  });
+});
+
+describe('runs with a check', () => {
+  const ids = { automationId: 'a1', runId: 'r9' };
+  beforeEach(() => {
+    seedAutomations({ automations: [automation('a1')], runs: [run('r1')] });
+    seedProjectThreads({ p1: [thread] });
+  });
+
+  test('a checking run shows in the history only, until its agent starts', () => {
+    handleRunStarted({ ...ids, threadId: '', checking: true });
+    const checking = getRunsData().getSynced('r9');
+    expect(checking).toMatchObject({ status: 'checking' });
+    expect(checking?.threadId).toBeUndefined();
+    expect(getInboxData().getSynced('r9')).toBeUndefined();
+
+    handleRunStarted({ ...ids, threadId: 't1' });
+    expect(getRunsData().getSynced('r9')).toMatchObject({
+      status: 'running',
+      threadId: 't1',
+      startedAt: checking?.startedAt,
+    });
+    expect(getInboxData().getSynced('r9')?.run.status).toBe('running');
+  });
+
+  test('a check that found nothing new ends in the history, not in the inbox', () => {
+    handleRunStarted({ ...ids, threadId: '', checking: true });
+    handleRunCompleted({
+      ...ids,
+      threadId: '',
+      status: 'completed',
+      hasFindings: false,
+      summary: 'Nothing new',
+    });
+    expect(getRunsData().getSynced('r9')).toMatchObject({
+      status: 'completed',
+      summary: 'Nothing new',
+    });
+    expect(getInboxData().getSynced('r9')).toBeUndefined();
+    expect(api.getAutomationInbox).not.toHaveBeenCalled();
+  });
+
+  test('a run that failed before its agent joins the inbox without a thread', () => {
+    handleRunCompleted({ ...ids, threadId: '', status: 'failed', hasFindings: false });
+    const row = getInboxData().getSynced('r9');
+    expect(row?.run.status).toBe('failed');
+    expect(row?.thread).toBeUndefined();
+    expect(getRunsData().getSynced('r9')?.status).toBe('failed');
+    expect(api.getAutomationInbox).not.toHaveBeenCalled();
+  });
+
+  test('a late start does not reopen a run that ended', () => {
+    handleRunCompleted({ ...ids, threadId: 't1', status: 'completed', hasFindings: true });
+    handleRunStarted({ ...ids, threadId: 't1' });
+    expect(getRunsData().getSynced('r9')?.status).toBe('completed');
+    expect(getInboxData().getSynced('r9')?.run.status).toBe('completed');
+  });
+});
+
+describe('trying a check', () => {
+  const check = { command: 'scan', findings_exit_codes: [0], timeout_minutes: 10 };
+
+  test('asks until it ends, through a failed read', async () => {
+    api.tryCheck.mockReturnValue(okAsync({ jobId: 'j1' }));
+    const done = { state: 'done', count: 1, findings: ['a.ts: unused'] };
+    api.checkTrial
+      .mockReturnValueOnce(okAsync({ state: 'running' }))
+      .mockReturnValueOnce(errAsync(failure))
+      .mockReturnValueOnce(okAsync(done));
+    expect(await tryCheck('p1', check, new AbortController().signal, 1)).toMatchObject(done);
+    expect(api.checkTrial).toHaveBeenCalledTimes(3);
+  });
+
+  test('a refused start says why; an aborted one stops asking', async () => {
+    api.tryCheck.mockReturnValueOnce(errAsync(failure));
+    const { signal } = new AbortController();
+    expect(await tryCheck('p1', check, signal, 1)).toEqual({ state: 'failed', reason: 'boom' });
+
+    api.tryCheck.mockReturnValueOnce(okAsync({ jobId: 'j1' }));
+    const controller = new AbortController();
+    const pending = tryCheck('p1', check, controller.signal, 60_000);
+    controller.abort();
+    expect(await pending).toBeNull();
+    expect(api.checkTrial).not.toHaveBeenCalled();
   });
 });

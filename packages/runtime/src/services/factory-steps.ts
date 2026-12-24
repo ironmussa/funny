@@ -113,6 +113,11 @@ export interface FactoryStepJob {
 
 // ── Output ────────────────────────────────────────────────────
 
+/** The names of the variables of `env` that hold a secret. */
+export function secretEnvNames(env: Record<string, string | undefined>): string[] {
+  return Object.keys(env).filter((name) => SECRET_NAME.test(name));
+}
+
 /** The secret values in `env`, longest first, so a value inside another is masked whole. */
 export function secretValues(env: Record<string, string | undefined>): string[] {
   return Object.entries(env)

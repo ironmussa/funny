@@ -3108,6 +3108,21 @@
     "outOfScope": "Out of scope",
     "validation": "Validation checklist"
   },
+  "automationCheck": {
+    "title": "Check",
+    "description": "A command that looks for problems first. The agent starts only when it finds something new, and reads the findings in a read-only thread.",
+    "command": "Command",
+    "commandHint": "Each line it prints is a finding. It runs with your user on your runner, in a clean copy of the default branch, without the credentials in the runner's environment.",
+    "exitCodes": "Exit codes that mean it worked",
+    "exitCodesHint": "Many tools exit with 1 when they find something: \"0, 1\".",
+    "timeout": "Time limit (minutes)",
+    "found_one": "{{count}} finding",
+    "found_other": "{{count}} findings",
+    "more_one": "and {{count}} more",
+    "more_other": "and {{count}} more",
+    "trying": "Trying…",
+    "try": "Try the check"
+  },
   "automationInbox": {
     "title": "Automation Inbox",
     "subtitle": "{{projects}} projects · {{runs}} runs",
@@ -3137,6 +3152,7 @@
     "noMatch": "No runs match your filters",
     "runState": {
       "label": "State",
+      "checking": "Checking",
       "running": "Running",
       "completed": "Completed",
       "failed": "Failed",

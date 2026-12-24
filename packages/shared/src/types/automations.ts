@@ -1,3 +1,4 @@
+import type { AutomationCheck } from '../contracts/automations.js';
 import type { AgentModel } from '../models.js';
 import type { AgentProvider, EffortLevel, PermissionMode, ThreadMode } from '../primitives.js';
 import type { AutomationSource } from './funny-config.js';
@@ -23,6 +24,8 @@ export interface Automation {
   mode: ThreadMode;
   permissionMode: PermissionMode;
   baseBranch?: string;
+  /** The command that looks for findings before the agent starts; absent: none. */
+  check?: AutomationCheck;
   enabled: boolean;
   maxRunHistory: number;
   lastRunAt?: string;
@@ -36,8 +39,10 @@ export interface Automation {
 export interface AutomationRun {
   id: string;
   automationId: string;
-  threadId: string;
-  status: 'running' | 'completed' | 'failed' | 'archived';
+  /** Absent when no agent was started: its check gave nothing new, or it could not run. */
+  threadId?: string;
+  /** `checking`: the automation's check command runs, before any agent. */
+  status: 'checking' | 'running' | 'completed' | 'failed' | 'archived';
   triageStatus: RunTriageStatus;
   hasFindings?: boolean;
   summary?: string;
@@ -54,5 +59,6 @@ export type InboxThread = Pick<Thread, 'id' | 'projectId' | 'title' | 'isScratch
 export interface InboxItem {
   run: AutomationRun;
   automation: Automation;
-  thread: InboxThread;
+  /** Absent for a run that failed before it had a thread. */
+  thread?: InboxThread;
 }

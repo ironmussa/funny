@@ -58,7 +58,10 @@ import type {
   CreateFormArtifactBody,
 } from '@funny/shared/contracts/artifacts';
 import type {
+  CheckTrial,
+  CheckTrialRef,
   CreateAutomationRequest,
+  TryCheckRequest,
   UpdateAutomationRequest,
 } from '@funny/shared/contracts/automations';
 import type {
@@ -204,7 +207,11 @@ export interface AutomationsPort {
   create(userId: string, data: CreateAutomationRequest): PortResult<Automation>;
   update(userId: string, id: string, data: UpdateAutomationRequest): PortResult<Automation>;
   remove(userId: string, id: string): PortResult<Ok>;
-  trigger(userId: string, id: string): PortResult<Ok & { runId: string; threadId: string }>;
+  /** `threadId` is absent when the run starts with a check. */
+  trigger(userId: string, id: string): PortResult<Ok & { runId: string; threadId?: string }>;
+  /** Run a check once, storing nothing and starting no agent. */
+  tryCheck(userId: string, data: TryCheckRequest): PortResult<{ jobId: string }>;
+  checkTrial(userId: string, trial: CheckTrialRef): PortResult<CheckTrial>;
   runs(userId: string, id: string): PortResult<AutomationRun[]>;
   triageRun(userId: string, runId: string, triageStatus: RunTriageStatus): PortResult<Ok>;
 }

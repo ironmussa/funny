@@ -1,8 +1,10 @@
 import {
   automationInboxQuery,
+  checkTrialQuery,
   createAutomationBody,
   listAutomationsQuery,
   runTriageStatus,
+  tryCheckBody,
   updateAutomationBody,
 } from '@funny/shared/contracts/automations';
 import { z } from 'zod';
@@ -37,6 +39,16 @@ export const automationsRouter = router({
     ),
   remove: idMutation((ports, userId, id) => ports.automations.remove(userId, id)),
   trigger: idMutation((ports, userId, id) => ports.automations.trigger(userId, id)),
+  tryCheck: protectedProcedure
+    .input(tryCheckBody)
+    .mutation(async ({ ctx, input }) =>
+      unwrap(await ctx.ports.automations.tryCheck(ctx.userId, input)),
+    ),
+  checkTrial: protectedProcedure
+    .input(checkTrialQuery)
+    .query(async ({ ctx, input }) =>
+      unwrap(await ctx.ports.automations.checkTrial(ctx.userId, input)),
+    ),
   runs: protectedProcedure
     .input(byId)
     .query(async ({ ctx, input }) =>

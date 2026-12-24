@@ -63,7 +63,7 @@ checking → completed            nothing new, or no room for issues
 checking → failed
 ```
 
-The transitions go in one table with a pure function and a compare-and-set, per docs/architecture/state-machines.md. The overlap rule and the stale sweep count `checking` as in progress. A run stores `check_deadline_at`; the sweep fails a `checking` run past it, so a server that stopped halfway leaves nothing open and another server process's live check is not touched.
+The transitions go in one table with a pure function and a compare-and-set, per docs/architecture/state-machines.md. The overlap rule and the stale sweep count `checking` as in progress. A manual run of an automation with a check is refused (409) while one is in progress: two would give the same findings to two agents. A run stores `check_deadline_at`; the sweep fails a `checking` run past it, so a server that stopped halfway leaves nothing open and another server process's live check is not touched.
 
 `thread_id` becomes nullable. A placeholder thread for every quiet night would fill the thread list's data for nothing. The existing placeholder for a failed dispatch goes too.
 
@@ -161,7 +161,7 @@ So a skill that changes is noticed although the automation's file did not, which
 
 **A run uses one version from start to end.** It is chosen when the run starts and stored in `automation_runs.definition_version` with its commit. The prompt and the skill come from that commit and reach the agent as role inputs, never from the member's checkout, which may have another version or an unfinished edit. A run then says exactly which instructions it followed.
 
-A skill is read as text: `SKILL.md` and the `.md` files beside it, within the limits of role inputs. The folder has to be in git, wherever it is: many repositories, this one included, ignore `.claude/` and `.agents/`, and a file git does not track has no version and is not on the default branch. A skill that is missing or not tracked, too long, or a symbolic link out of the repository makes the definition invalid, with that reason. Its scripts are not run: the agent has no shell, and what has to be executed goes in the check.
+A skill is read as text: `SKILL.md` and the `.md` files beside it, within the limits of role inputs. The folder has to be in git, wherever it is: many repositories, this one included, ignore `.claude/` and `.agents/`, and a file git does not track has no version and is not on the default branch. A skill that is missing or not tracked, too long, or a symbolic link out of the repository makes the definition invalid, with that reason. Its scripts are not run: the agent's shell is the read-only sandbox, without network, and what has to be executed goes in the check.
 
 A changed skill applies without approval, like a changed prompt (D11). `approved_check` is a third, separate hash: it covers only what the member approved.
 

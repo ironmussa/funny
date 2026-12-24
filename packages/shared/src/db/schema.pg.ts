@@ -304,6 +304,8 @@ export const automations = pgTable('automations', {
   permissionMode: text('permission_mode').notNull().default(DEFAULT_PERMISSION_MODE),
   effort: text('effort'),
   baseBranch: text('base_branch'),
+  // JSON of an `AutomationCheck`; null: the automation has no check.
+  checkConfig: text('check_config'),
   enabled: integer('enabled').notNull().default(1),
   maxRunHistory: integer('max_run_history').notNull().default(20),
   lastRunAt: text('last_run_at'),
@@ -318,16 +320,40 @@ export const automationRuns = pgTable('automation_runs', {
   automationId: text('automation_id')
     .notNull()
     .references(() => automations.id, { onDelete: 'cascade' }),
-  threadId: text('thread_id')
-    .notNull()
-    .references(() => threads.id, { onDelete: 'cascade' }),
+  // Null while a check runs, and for a run that started no agent.
+  threadId: text('thread_id').references(() => threads.id, { onDelete: 'cascade' }),
   status: text('status').notNull().default('running'),
   triageStatus: text('triage_status').notNull().default('pending'),
   hasFindings: integer('has_findings'),
   summary: text('summary'),
   startedAt: text('started_at').notNull(),
   completedAt: text('completed_at'),
+  // A run still `checking` past this has lost the server that watched it.
+  checkDeadlineAt: text('check_deadline_at'),
 });
+
+/**
+ * What an automation's check has found (openspec repo-automations, D5): one row
+ * per finding, by the hash of what identifies it. A finding is pending while it
+ * is present and no completed run handled it.
+ */
+export const automationFindings = pgTable(
+  'automation_findings',
+  {
+    automationId: text('automation_id')
+      .notNull()
+      .references(() => automations.id, { onDelete: 'cascade' }),
+    key: text('key').notNull(),
+    content: text('content').notNull(),
+    firstSeenAt: text('first_seen_at').notNull(),
+    lastSeenAt: text('last_seen_at').notNull(),
+    /** The run it was last given to. */
+    runId: text('run_id'),
+    handledAt: text('handled_at'),
+    goneAt: text('gone_at'),
+  },
+  (t) => [primaryKey({ columns: [t.automationId, t.key] })],
+);
 
 /**
  * One row per scheduled occurrence a server process has taken (openspec

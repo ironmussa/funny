@@ -9,15 +9,49 @@
  * @domain layer: application
  */
 
-import { and, desc, eq, inArray, ne } from 'drizzle-orm';
+import { OPEN_AUTOMATION_RUN_STATES } from '@funny/shared/automation-run-machine';
+import { and, desc, eq, inArray, isNotNull, notInArray } from 'drizzle-orm';
 
 import { db, dbAll, dbGet, dbRun } from '../db/index.js';
 import * as schema from '../db/schema.js';
 import { log } from '../lib/logger.js';
+import { markFindingsHandled } from './automation-findings-store.js';
 import * as automationRepo from './automation-repository.js';
 import { relayToUser } from './browser-events.js';
 
 const SUMMARY_MAX_CHARS = 500;
+
+/**
+ * End a run, once: the first end wins, and only it is announced to the owner.
+ * A completed run whose agent ran has findings to review and has handled the
+ * ones it was given; one that ended after its check has none, and does not
+ * wait for review.
+ */
+export async function endRun(
+  automation: { id: string; userId: string },
+  run: { id: string; threadId: string | null },
+  status: 'completed' | 'failed',
+  end: { summary: string; at?: Date },
+): Promise<boolean> {
+  const hasFindings = status === 'completed' && run.threadId !== null;
+  const summary = end.summary.slice(0, SUMMARY_MAX_CHARS);
+  const completedAt = (end.at ?? new Date()).toISOString();
+  const quiet = status === 'completed' && !hasFindings;
+  const ended = await automationRepo.transitionRun(run.id, status, {
+    hasFindings: hasFindings ? 1 : 0,
+    summary,
+    completedAt,
+    ...(quiet ? { triageStatus: 'reviewed' } : null),
+  });
+  if (!ended) return false;
+  if (hasFindings) await markFindingsHandled(automation.id, run.id, completedAt);
+  relayToUser(automation.userId, {
+    type: 'automation:run_completed',
+    threadId: run.threadId ?? '',
+    data: { automationId: automation.id, runId: run.id, status, hasFindings, summary },
+  });
+  return true;
+}
 
 /**
  * Complete the automation run attached to `threadId`, if any. Idempotent: only
@@ -29,23 +63,16 @@ export async function onAutomationThreadTerminal(threadId: string, status: strin
   const automation = await automationRepo.getAutomation(run.automationId);
   if (!automation) return;
 
-  const completed = status === 'completed';
   const summary = (await lastAssistantReply(threadId)) ?? 'No summary available';
-  const finished = await automationRepo.finishRunningRun(run.id, {
-    status: completed ? 'completed' : 'failed',
-    hasFindings: completed ? 1 : 0,
-    summary,
-    completedAt: new Date().toISOString(),
-  });
-  // Finished meanwhile (the stale sweep, or a second terminal event): that
+  const ended = await endRun(
+    automation,
+    { id: run.id, threadId },
+    status === 'completed' ? 'completed' : 'failed',
+    { summary },
+  );
+  // Ended meanwhile (the stale sweep, or a second terminal event): that
   // outcome stands and its notification has already been sent.
-  if (!finished) return;
-
-  relayToUser(automation.userId, {
-    type: 'automation:run_completed',
-    threadId,
-    data: { automationId: automation.id, runId: run.id, hasFindings: completed, summary },
-  });
+  if (!ended) return;
 
   await archiveRunsBeyondHistory(automation.id, automation.maxRunHistory);
 }
@@ -84,19 +111,20 @@ async function lastAssistantReply(threadId: string): Promise<string | null> {
 
 /** Archive the threads of finished runs older than the newest `maxRunHistory`. */
 async function archiveRunsBeyondHistory(automationId: string, maxRunHistory: number) {
-  const finished = await dbAll<{ threadId: string }>(
+  const finished = await dbAll<{ threadId: string | null }>(
     db
       .select({ threadId: schema.automationRuns.threadId })
       .from(schema.automationRuns)
       .where(
         and(
           eq(schema.automationRuns.automationId, automationId),
-          ne(schema.automationRuns.status, 'running'),
+          isNotNull(schema.automationRuns.threadId),
+          notInArray(schema.automationRuns.status, [...OPEN_AUTOMATION_RUN_STATES]),
         ),
       )
       .orderBy(desc(schema.automationRuns.startedAt)),
   );
-  const old = finished.slice(Math.max(0, maxRunHistory)).map((r) => r.threadId);
+  const old = finished.slice(Math.max(0, maxRunHistory)).flatMap((r) => r.threadId ?? []);
   if (old.length === 0) return;
   await dbRun(
     db

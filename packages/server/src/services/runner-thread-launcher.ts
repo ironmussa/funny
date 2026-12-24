@@ -47,7 +47,9 @@ export type StartThreadError =
   | { kind: 'runner-unavailable'; status: 502; message: string }
   | { kind: 'runner-error'; status: number; message: string }
   /** The user can no longer start threads in the project. */
-  | { kind: 'access-lost'; status: 403; message: string };
+  | { kind: 'access-lost'; status: 403; message: string }
+  /** A run of the automation is in progress, and two at once would do the same work. */
+  | { kind: 'already-running'; status: 409; message: string };
 
 export interface StartedThread {
   /** The runner's response body (the created thread). */

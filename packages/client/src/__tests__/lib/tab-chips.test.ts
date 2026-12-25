@@ -33,3 +33,12 @@ test("the workbench has the sidebar's gray in every theme", () => {
   )?.[1];
   expect(group).toContain('--dv-group-view-background-color: hsl(var(--sidebar-background));');
 });
+
+// The terminal's bar was 34px with 24px tabs beside the workbench's 40px and 28px.
+test("the terminal's tab bar has the height and text of the other docks", () => {
+  expect(css.match(/--dv-tabs-and-actions-container-height:/g)).toHaveLength(1);
+  expect(css.match(/--dv-tab-font-size:/g)).toHaveLength(1);
+  const bottomRules = [...css.matchAll(/\[data-bottom-group\][^{}]*\{([^}]*)\}/g)].map((m) => m[1]);
+  expect(bottomRules.length).toBeGreaterThan(0);
+  for (const rule of bottomRules) expect(rule).not.toMatch(/height|font-size/);
+});

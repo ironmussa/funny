@@ -2373,14 +2373,6 @@ mark.md-search-match[data-active='true'] {
 }
 
 .dockview-theme-funny
-  [data-bottom-group]
-  > .dv-tabs-and-actions-container
-  .dv-tabs-container
-  > .dv-tab {
-  height: 24px;
-}
-
-.dockview-theme-funny
   .dv-groupview.dv-active-group
   > .dv-tabs-and-actions-container
   .dv-tabs-container
@@ -2400,21 +2392,16 @@ mark.md-search-match[data-active='true'] {
    keyboard is in it). It keeps its room so the tabs do not move. Touch
    screens, which have no hover, always show it (`pointer: coarse` as well,
    since a headless browser also reports `hover: none`). */
-.dockview-theme-funny .dv-tab [data-tab-close],
-.dockview-theme-funny .dv-tab.dv-active-tab .dv-default-tab .dv-default-tab-action,
-.dockview-theme-funny .dv-tab.dv-inactive-tab .dv-default-tab .dv-default-tab-action {
-  visibility: visible;
+.dockview-theme-funny .dv-tab [data-tab-close] {
   opacity: 0;
 }
 
-.dockview-theme-funny .dv-tab:is(:hover, :focus-within) [data-tab-close],
-.dockview-theme-funny .dv-tab:is(:hover, :focus-within) .dv-default-tab .dv-default-tab-action {
+.dockview-theme-funny .dv-tab:is(:hover, :focus-within) [data-tab-close] {
   opacity: 1;
 }
 
 @media (hover: none) and (pointer: coarse) {
-  .dockview-theme-funny .dv-tab [data-tab-close],
-  .dockview-theme-funny .dv-tab .dv-default-tab .dv-default-tab-action {
+  .dockview-theme-funny .dv-tab [data-tab-close] {
     opacity: 1;
   }
 }
@@ -2472,9 +2459,6 @@ mark.md-search-match[data-active='true'] {
 
 /* Bottom (terminal) group: compact tab bar whose background matches the terminal body. */
 .dockview-theme-funny [data-bottom-group] > .dv-tabs-and-actions-container {
-  --dv-tabs-and-actions-container-height: 34px;
-  --dv-tabs-and-actions-container-font-size: var(--text-compact);
-  --dv-tab-font-size: var(--text-compact);
   background-color: hsl(var(--background));
 }
 
@@ -2489,10 +2473,6 @@ mark.md-search-match[data-active='true'] {
 .dockview-theme-funny .dv-groupview-header-right > .dv-content-container {
   min-width: 0;
 }
-
-/* Right-pane tabs (Changes/History/Stash/PRs/Issues) use a custom tab component
-   (`RightTabHeader` in DockviewLayout.tsx) so they render without a close
-   button. Terminal tabs keep dockview's default tab with native close. */
 
 /* Only the active copy control animates; history mounts stay still. */
 @keyframes copy-feedback-enter {

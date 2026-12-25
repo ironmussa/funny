@@ -1,6 +1,6 @@
 import { TextSelection } from '@tiptap/pm/state';
 import type { Editor, JSONContent } from '@tiptap/react';
-import { useImperativeHandle, useRef } from 'react';
+import { useImperativeHandle, useLayoutEffect, useRef } from 'react';
 
 import { canAutofocusEditor, isBehindOpenDialog } from './autofocus';
 import { insertInlineNodeWithTrailingSpace, isString } from './extensions';
@@ -68,6 +68,18 @@ function applyDictationCommit(editor: Editor, range: DictationRange, text: strin
   }
 }
 
+/** Replaces the document without telling `onUpdate`. */
+function applyContent(editor: Editor, content: JSONContent | string) {
+  // emitUpdate=false: prevents onUpdate from firing for programmatic
+  // restores, which would otherwise call the parent's onChange with
+  // potentially stale closure state and clobber persisted text.
+  if (isString(content)) {
+    editor.commands.setContent(content ? `<p>${content}</p>` : '', { emitUpdate: false });
+  } else {
+    editor.commands.setContent(content, { emitUpdate: false });
+  }
+}
+
 // ── Imperative handle ──
 // Tiptap destroys the underlying editor on unmount (Strict Mode reconnect,
 // HMR, fast remounts). The React closure can still hold the reference and
@@ -79,6 +91,10 @@ export function usePromptEditorHandle(
 ) {
   // Dictation partial tracking: [startPos, endPos] in the document
   const dictationRangeRef = useRef<DictationRange>(null);
+  // Tiptap creates the editor while rendering and destroys it when the mount
+  // comes more than a tick later (a slow page load); it then makes an empty
+  // one. Content set in between is kept here for that next editor.
+  const pendingContentRef = useRef<JSONContent | string | null>(null);
 
   const alive = (ed: typeof editor): ed is NonNullable<typeof editor> => !!ed && !ed.isDestroyed;
   useImperativeHandle(
@@ -86,15 +102,8 @@ export function usePromptEditorHandle(
     () => ({
       getJSON: () => (alive(editor) ? editor.getJSON() : undefined),
       setContent: (content: JSONContent | string) => {
-        if (!alive(editor)) return;
-        // emitUpdate=false: prevents onUpdate from firing for programmatic
-        // restores, which would otherwise call the parent's onChange with
-        // potentially stale closure state and clobber persisted text.
-        if (isString(content)) {
-          editor.commands.setContent(content ? `<p>${content}</p>` : '', { emitUpdate: false });
-        } else {
-          editor.commands.setContent(content, { emitUpdate: false });
-        }
+        if (alive(editor)) applyContent(editor, content);
+        else pendingContentRef.current = content;
       },
       getText: () => (alive(editor) ? editor.getText() : ''),
       focus: () => {
@@ -111,6 +120,7 @@ export function usePromptEditorHandle(
           editor.commands.focus(null, { scrollIntoView: false });
       },
       clear: () => {
+        pendingContentRef.current = null;
         if (alive(editor)) editor.commands.clearContent();
       },
       isEmpty: () => (alive(editor) ? editor.isEmpty : true),
@@ -144,4 +154,11 @@ export function usePromptEditorHandle(
     }),
     [editor],
   );
+
+  useLayoutEffect(() => {
+    const pending = pendingContentRef.current;
+    if (pending === null || !editor || editor.isDestroyed) return;
+    pendingContentRef.current = null;
+    applyContent(editor, pending);
+  }, [editor]);
 }

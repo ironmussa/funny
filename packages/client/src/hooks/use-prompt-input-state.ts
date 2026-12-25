@@ -1,3 +1,4 @@
+import type { ThreadMode } from '@funny/shared';
 import { useLayoutEffect, useRef, useState, type RefObject } from 'react';
 
 import type { PromptEditorHandle } from '@/components/prompt-editor/PromptEditor';
@@ -25,6 +26,7 @@ interface UsePromptInputStateArgs {
   running: boolean;
   isNewThread: boolean;
   propProjectId?: string;
+  fixedThreadMode?: ThreadMode;
   initialPromptProp?: string;
   threadOverride?: ThreadOverride;
 }
@@ -63,6 +65,7 @@ export function usePromptInputState(args: UsePromptInputStateArgs) {
   const { runtimeState, model, permission } = usePromptSelection({
     isNewThread,
     effectiveThreadId,
+    fixedThreadMode: args.fixedThreadMode,
     project,
     active,
     onWorktreeModeChange: args.onWorktreeModeChange,

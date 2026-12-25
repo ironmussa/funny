@@ -50,11 +50,7 @@ export function ThreadWatcherIndicator({
     <span className={cn('flex shrink-0 items-center gap-1', className)}>
       {jobs.length > 0 && <JobsChip threadId={threadId} jobs={jobs} />}
       {watchers.length > 0 && (
-        <WatcherIcon
-          threadId={threadId}
-          count={watchers.length}
-          nextWakeAt={Math.min(...watchers.map((w) => w.nextWakeAt))}
-        />
+        <WatcherIcon threadId={threadId} count={watchers.length} nextWakeAt={nextWake(watchers)} />
       )}
     </span>
   );
@@ -88,20 +84,57 @@ export function jobThreadScope(threadId: string | null | undefined): string | nu
   return isScratch(thread) ? SCRATCH_TERMINAL_SCOPE_ID : thread.projectId || null;
 }
 
+/**
+ * Opens a job's captured output in the bottom terminal panel, in the current
+ * terminal scope so it surfaces at once; falls back to the thread's own scope.
+ */
+function useOpenJobLog(onOpened?: () => void) {
+  const { scopeId } = useTerminalScope();
+  return (job: Job) => {
+    const projectId = scopeId ?? jobThreadScope(job.threadId);
+    if (!projectId) return;
+    openJobLogTerminal({ job, projectId });
+    onOpened?.();
+  };
+}
+
+/** The running jobs and the pending watchers in a thread row's card; nothing without any. */
+export function ThreadBackgroundList({ threadId }: { threadId: string }) {
+  const { jobs, watchers } = useThreadBackgroundActivity(threadId);
+  const openLog = useOpenJobLog();
+  return (
+    <>
+      {jobs.length > 0 && <JobsList jobs={jobs} onOpenLog={openLog} />}
+      {watchers.length > 0 && (
+        <span className="flex items-center gap-1" data-testid={`thread-row-watchers-${threadId}`}>
+          <AlarmClock className="icon-xs shrink-0" aria-hidden="true" />
+          <WatcherCountdown count={watchers.length} nextWakeAt={nextWake(watchers)} />
+        </span>
+      )}
+    </>
+  );
+}
+
+function nextWake(watchers: { nextWakeAt: number }[]): number {
+  return Math.min(...watchers.map((w) => w.nextWakeAt));
+}
+
+/** `1 watcher · next wake 2m`, counting down while it is shown. */
+function WatcherCountdown({ count, nextWakeAt }: { count: number; nextWakeAt: number }) {
+  const [now, setNow] = useState(() => Date.now());
+  useEffect(() => {
+    const timer = setInterval(() => setNow(Date.now()), 1000);
+    return () => clearInterval(timer);
+  }, []);
+  const noun = count === 1 ? 'watcher' : 'watchers';
+  return <>{`${count} ${noun} · next wake ${formatCountdown(nextWakeAt, now)}`}</>;
+}
+
 /** The running background jobs' chip; a click opens the list of jobs. */
 function JobsChip({ threadId, jobs }: { threadId: string; jobs: Job[] }) {
   const label = `${jobs.length} background job${jobs.length === 1 ? '' : 's'} running`;
   const [open, setOpen] = useState(false);
-  const { scopeId } = useTerminalScope();
-
-  // Open the job's captured output in the bottom terminal panel, in the current
-  // terminal scope so it surfaces at once; fall back to the thread's own scope.
-  const openLog = (job: Job) => {
-    const projectId = scopeId ?? jobThreadScope(job.threadId);
-    if (!projectId) return;
-    openJobLogTerminal({ job, projectId });
-    setOpen(false);
-  };
+  const openLog = useOpenJobLog(() => setOpen(false));
 
   return (
     <ActivityChipPopover
@@ -166,15 +199,6 @@ function WatcherIcon({
   count: number;
   nextWakeAt: number;
 }) {
-  const [now, setNow] = useState(() => Date.now());
-
-  // Tick the countdown only while this chip is mounted (a watcher is pending).
-  useEffect(() => {
-    const timer = setInterval(() => setNow(Date.now()), 1000);
-    return () => clearInterval(timer);
-  }, []);
-
-  const noun = count === 1 ? 'watcher' : 'watchers';
   return (
     <Tooltip>
       <TooltipTrigger asChild>
@@ -193,7 +217,9 @@ function WatcherIcon({
           )}
         </span>
       </TooltipTrigger>
-      <TooltipContent side="top">{`${count} ${noun} · next wake ${formatCountdown(nextWakeAt, now)}`}</TooltipContent>
+      <TooltipContent side="top">
+        <WatcherCountdown count={count} nextWakeAt={nextWakeAt} />
+      </TooltipContent>
     </Tooltip>
   );
 }

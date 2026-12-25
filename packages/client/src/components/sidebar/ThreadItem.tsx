@@ -635,6 +635,7 @@ function useThreadItemState({
       projectColor,
       gitStatus: effectiveGitStatus,
     }),
+    fullGitStatus: effectiveGitStatus,
     rowHandlers,
     rowClassName: isSelected
       ? 'bg-sidebar-selected text-foreground'
@@ -673,6 +674,7 @@ export const ThreadItem = memo(function ThreadItem({
     rest,
     activity,
     details,
+    fullGitStatus,
     rowHandlers,
     rowClassName,
     handleRename,
@@ -703,6 +705,7 @@ export const ThreadItem = memo(function ThreadItem({
         thread={thread}
         enabled={hoverCard}
         details={details.card}
+        gitStatus={fullGitStatus}
         status={rest.text}
         rowRef={rowRef}
       >

@@ -9,13 +9,25 @@ import {
   BranchStateRow,
   UpdatedRow,
 } from '@/components/BranchDetailCard';
+import { ThreadActionRunsList } from '@/components/thread/ThreadActionRunsIndicator';
+import { ThreadPrSummary } from '@/components/thread/ThreadPrChip';
+import { ThreadBackgroundList } from '@/components/thread/ThreadWatcherIndicator';
 import { ThreadPowerline } from '@/components/ThreadPowerline';
 import { HoverCard, HoverCardTrigger } from '@/components/ui/hover-card';
+import { TooltipsOff } from '@/components/ui/tooltip';
 import { branchSyncOf } from '@/lib/branch-state';
 import { visibleGitStats } from '@/lib/git-stats';
 import { useThreadById } from '@/lib/thread-selectors';
-import { hasOwnCheckout, isScratch, isWorktreeMissing } from '@/lib/thread-variant';
+import {
+  hasOwnCheckout,
+  isFactoryThread,
+  isScratch,
+  isWorktreeMissing,
+  rowReportsMissingWorktree,
+} from '@/lib/thread-variant';
 import { resolveThreadBranch } from '@/lib/utils';
+
+import { useLiveSurfaces } from './ThreadItemRows';
 
 interface RowDetails {
   projectName?: string;
@@ -29,6 +41,8 @@ interface ThreadRowCardProps {
   enabled: boolean;
   /** What a compact row leaves out; a row that shows it all has none. */
   details?: RowDetails;
+  /** The thread's git status, whatever the row shows of it. */
+  gitStatus?: GitStatusInfo;
   /** The status the row shows, in words, with the time it takes the place of. */
   status?: string;
   /** The whole row: the card opens past its end, clear of the row's actions. */
@@ -38,40 +52,77 @@ interface ThreadRowCardProps {
 }
 
 /**
- * What a row does not show, in the card the History graph's branches have: its
- * status in words with its time, and a compact row's project and branch (with a
- * button to copy it), how the branch compares with origin, its uncommitted
- * changes and when it last changed. The status is here, not on its glyph,
- * because the row's actions cover the glyph on hover.
+ * Everything about a row's thread in one card, the one the History graph's
+ * branches have: its status in words with its time, a compact row's project and
+ * branch (with a button to copy it), how the branch compares with origin, its
+ * uncommitted changes, when it last changed, its pull request, and what it has
+ * running. The row's icons are then only indicators: hovering or clicking one
+ * opens nothing of its own (`TooltipsOff`).
  */
 export function ThreadRowCard({
   thread,
   enabled,
   details,
+  gitStatus,
   status,
   rowRef,
   children,
 }: ThreadRowCardProps) {
   const [open, setOpen] = useState(false);
   return (
-    // Kept closed rather than left out when it has nothing to say, so the row's
-    // button is not mounted again (and does not lose the focus) when its status
-    // comes and goes.
-    <HoverCard
-      open={open && enabled && !!(details || status)}
-      onOpenChange={setOpen}
-      openDelay={300}
-      closeDelay={100}
-    >
-      <HoverCardTrigger asChild onClick={() => setOpen(false)}>
-        {children}
-      </HoverCardTrigger>
-      {/* Beside the list, so it does not cover the rows below. Passing over the
-          rows must not freeze the desktop app's browser each time. */}
-      <BranchHoverCardContent anchor={rowRef} side="right" coversBrowser={false}>
-        <ThreadRowCardBody thread={thread} details={details} status={status} />
-      </BranchHoverCardContent>
-    </HoverCard>
+    <TooltipsOff value={enabled}>
+      <HoverCard open={open && enabled} onOpenChange={setOpen} openDelay={300} closeDelay={100}>
+        <HoverCardTrigger asChild onClick={() => setOpen(false)}>
+          {children}
+        </HoverCardTrigger>
+        {/* Beside the list, so it does not cover the rows below. Passing over the
+            rows must not freeze the desktop app's browser each time. */}
+        <BranchHoverCardContent anchor={rowRef} side="right" coversBrowser={false}>
+          <TooltipsOff value={false}>
+            <div className="flex flex-col gap-2">
+              <ThreadRowCardBody thread={thread} details={details} status={status} />
+              {gitStatus && <ThreadPrSummary thread={thread} gitStatus={gitStatus} />}
+              <ThreadActionRunsList thread={thread} gitStatus={gitStatus} />
+              <ThreadBackgroundList threadId={thread.id} />
+              <ThreadRowNotes thread={thread} gitStatus={gitStatus} />
+            </div>
+          </TooltipsOff>
+        </BranchHoverCardContent>
+      </HoverCard>
+    </TooltipsOff>
+  );
+}
+
+/** What the browser, desktop and device icons mean, for the ones the thread uses. */
+function useSurfaceNotes(thread: Thread): string[] {
+  const { t } = useTranslation();
+  const surfaces = useLiveSurfaces(thread);
+  const notes: string[] = [];
+  if (surfaces.browser) notes.push(t('threadCard.browser'));
+  if (surfaces.desktop) notes.push(t('threadCard.desktop'));
+  if (surfaces.device) notes.push(t('threadCard.device'));
+  return notes;
+}
+
+/** What the row's other icons mean, a line each; nothing when it has none. */
+function ThreadRowNotes({ thread, gitStatus }: Pick<ThreadRowCardProps, 'thread' | 'gitStatus'>) {
+  const { t } = useTranslation();
+  const surfaceNotes = useSurfaceNotes(thread);
+  const { createdBy } = thread;
+  const notes = [
+    createdBy && createdBy !== 'user' && t('thread.createdBy', { creator: createdBy }),
+    isFactoryThread(thread) && t('thread.factoryTooltip'),
+    isScratch(thread) && t('threadCard.scratch'),
+    rowReportsMissingWorktree(thread, gitStatus) && t('missingWorktree.rowTooltip'),
+    ...surfaceNotes,
+  ].filter(Boolean);
+  if (notes.length === 0) return null;
+  return (
+    <div className="flex flex-col gap-0.5" data-testid={`thread-row-notes-${thread.id}`}>
+      {notes.map((note) => (
+        <span key={String(note)}>{note}</span>
+      ))}
+    </div>
   );
 }
 
@@ -99,12 +150,8 @@ function ThreadRowCardBody({
         )
       }
     >
-      {details && (
-        <>
-          {showsBranch && <ThreadRowGit thread={thread} gitStatus={details.gitStatus} />}
-          <ThreadRowUpdated thread={thread} />
-        </>
-      )}
+      {showsBranch && <ThreadRowGit thread={thread} gitStatus={details.gitStatus} />}
+      <ThreadRowUpdated thread={thread} />
     </BranchCardFrame>
   );
 }

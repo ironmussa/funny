@@ -809,7 +809,11 @@
     "updated": "Actualizado",
     "inProjectFolder": "en la carpeta del proyecto",
     "files_one": "{{count}} archivo",
-    "files_other": "{{count}} archivos"
+    "files_other": "{{count}} archivos",
+    "scratch": "Hilo suelto: sin proyecto ni git",
+    "browser": "Navegador abierto",
+    "desktop": "Usa tu escritorio",
+    "device": "Usa un dispositivo Android"
   },
   "graph": {
     "branchStateSynced": "Sincronizada",

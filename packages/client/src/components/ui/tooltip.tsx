@@ -8,6 +8,16 @@ import { useTooltipCoverRef } from './tooltip-cover';
 
 const TooltipHoverableContext = React.createContext<boolean | undefined>(undefined);
 
+/**
+ * Whether the tooltips below stay closed, because one card around them already
+ * says what they would (a thread row's card). Read it with `useTooltipsOff`.
+ */
+const TooltipsOff = React.createContext(false);
+
+function useTooltipsOff(): boolean {
+  return React.useContext(TooltipsOff);
+}
+
 type TooltipProviderProps = Omit<
   React.ComponentPropsWithoutRef<typeof TooltipPrimitive.Provider>,
   'delay' | 'timeout'
@@ -43,12 +53,15 @@ function TooltipProvider({
 
 function Tooltip({
   disableHoverablePopup,
+  disabled,
   ...props
 }: React.ComponentPropsWithoutRef<typeof TooltipPrimitive.Root>) {
   const disableFromProvider = React.useContext(TooltipHoverableContext);
+  const tooltipsOff = useTooltipsOff();
   return (
     <TooltipPrimitive.Root
       disableHoverablePopup={disableHoverablePopup ?? disableFromProvider}
+      disabled={disabled || tooltipsOff}
       {...props}
     />
   );
@@ -183,4 +196,12 @@ function WithTooltip({
   );
 }
 
-export { Tooltip, TooltipTrigger, TooltipContent, TooltipProvider, WithTooltip };
+export {
+  Tooltip,
+  TooltipTrigger,
+  TooltipContent,
+  TooltipProvider,
+  TooltipsOff,
+  useTooltipsOff,
+  WithTooltip,
+};

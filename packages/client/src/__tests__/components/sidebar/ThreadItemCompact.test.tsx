@@ -1,11 +1,15 @@
 import { describe, expect, mock, test, vi } from 'bun:test';
 
-import type { GitStatusInfo, Thread } from '@funny/shared';
-import { fireEvent, screen } from '@testing-library/react';
+import type { GitStatusInfo, PRDetail, Thread } from '@funny/shared';
+import { act, fireEvent, screen } from '@testing-library/react';
 
 import { ThreadItem, type ThreadItemProps } from '@/components/sidebar/ThreadItem';
+import { seedBackgroundActivity } from '@/data/background/testing';
+import { seedPR } from '@/data/pull-requests/queries';
 import { buildThread } from '@/data/threads/testing';
+import { useGitHubItemViewerStore } from '@/stores/github-item-viewer-store';
 
+import { buildJob, buildWatcher } from '../../helpers/builders-lib';
 import { mockT } from '../../helpers/mock-i18n';
 import { renderWithProviders } from '../../helpers/render';
 
@@ -63,10 +67,66 @@ describe('compact ThreadItem', () => {
     expect(screen.queryByTestId('thread-git-sync-t1')).not.toBeInTheDocument();
   });
 
-  test('a thread’s pull request is on the title’s line', () => {
+  test('a thread’s pull request is an icon on the title’s line, without its number', () => {
     renderRow({ mode: 'local', branch: 'feat' }, { gitStatus: status({ prNumber: 52 }) });
-    expect(screen.getByTestId('thread-pr-badge-t1')).toHaveTextContent('52');
+    const chip = screen.getByTestId('thread-pr-badge-t1');
+    expect(chip.querySelector('svg')).toBeInTheDocument();
+    // The number is for screen readers only.
+    expect(screen.getByText('PR #52')).toHaveClass('sr-only');
     expect(row().childElementCount).toBe(1);
+  });
+
+  test('the row’s icons open nothing on a click: it goes to the row', () => {
+    seedBackgroundActivity({ jobs: [buildJob({ id: 'j1', threadId: 't1', status: 'running' })] });
+    const onSelect = vi.fn();
+    renderRow({ mode: 'local', branch: 'feat' }, { onSelect, gitStatus: status({ prNumber: 52 }) });
+    fireEvent.click(screen.getByTestId('thread-pr-badge-t1'));
+    fireEvent.click(screen.getByTestId('thread-job-indicator-t1'));
+    expect(onSelect).toHaveBeenCalledTimes(2);
+    expect(row().querySelector('button')).toBeNull();
+    expect(screen.queryByTestId('thread-job-popover-t1')).toBeNull();
+    act(() => seedBackgroundActivity({}));
+  });
+
+  test('the row’s card tells the pull request and what is running, all in one', async () => {
+    const url = 'https://github.com/acme/app/pull/52';
+    const detail = {
+      number: 52,
+      title: 'feat: narrowed snapshots',
+      state: 'closed',
+      merged: true,
+      draft: false,
+      html_url: url,
+      additions: 706,
+      deletions: 153,
+    } as PRDetail;
+    seedPR('p1', 52, { detail });
+    seedBackgroundActivity({
+      jobs: [buildJob({ id: 'j1', threadId: 't1', status: 'running', command: 'bun dev' })],
+      watchers: [buildWatcher({ id: 'w1', threadId: 't1', status: 'pending' })],
+    });
+    renderRow(
+      { mode: 'local', branch: 'feat' },
+      { gitStatus: status({ prNumber: 52, prState: 'MERGED', prUrl: url }) },
+    );
+    fireEvent.mouseEnter(row());
+    fireEvent.mouseMove(row());
+
+    const card = await screen.findByTestId('thread-row-details-t1');
+    const popup = card.parentElement!;
+    expect(popup).toContainElement(screen.getByTestId('thread-row-pr-t1'));
+    expect(popup).toHaveTextContent('feat: narrowed snapshots');
+    expect(popup).toHaveTextContent('acme/app #52');
+    expect(popup).toHaveTextContent('+706-153');
+    expect(popup).toHaveTextContent('bun dev');
+    expect(popup).toHaveTextContent('1 watcher');
+
+    fireEvent.click(screen.getByTestId('thread-pr-title-t1'));
+    expect(useGitHubItemViewerStore.getState().target).toMatchObject({ kind: 'pr', number: 52 });
+    act(() => {
+      useGitHubItemViewerStore.getState().close();
+      seedBackgroundActivity({});
+    });
   });
 
   test('a worktree thread shows its own unpushed commits, not its branch', () => {

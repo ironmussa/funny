@@ -17,6 +17,7 @@ import { useTranslation } from 'react-i18next';
 import { GitStatsChip } from '@/components/git/GitStatsChip';
 import { ThreadActionRunsIndicator } from '@/components/thread/ThreadActionRunsIndicator';
 import { ThreadTitle } from '@/components/thread/ThreadAttachmentsBadge';
+import { ThreadPrChip } from '@/components/thread/ThreadPrChip';
 import {
   ThreadWatcherIndicator,
   useThreadHasBackgroundActivity,
@@ -341,7 +342,7 @@ interface LiveSurfaces {
   device: boolean;
 }
 
-function useLiveSurfaces(thread: Thread): LiveSurfaces {
+export function useLiveSurfaces(thread: Thread): LiveSurfaces {
   const browser = useThreadHasLiveBrowser(thread.id);
   const desktop = useThreadUsesDesktop(thread.id);
   const deviceUsed = useThreadUsesDevice(thread.id);
@@ -444,7 +445,7 @@ export function ThreadRowIndicators({
     <>
       <ThreadPlaceIcon thread={thread} {...place} />
       {isScratch(thread) && <ScratchBadge threadId={thread.id} iconOnly />}
-      <ThreadGitState thread={thread} gitStatus={gitStatus} />
+      <ThreadGitState thread={thread} gitStatus={gitStatus} compact />
       <ThreadActivityIcons thread={thread} gitStatus={gitStatus} surfaces={surfaces} />
       {metadataBadge}
     </>
@@ -512,22 +513,33 @@ function resolveMetaRow(
 function ThreadGitState({
   thread,
   gitStatus,
+  compact = false,
 }: {
   thread: Thread;
   gitStatus: GitStatusInfo | undefined;
+  /** The PR as its icon alone: the row's card tells the rest. */
+  compact?: boolean;
 }) {
   if (rowReportsMissingWorktree(thread, gitStatus)) {
     return <MissingWorktreeIcon threadId={thread.id} />;
   }
   if (!gitStatus) return null;
-  return (
+  const prAlone = compact && !!gitStatus.prNumber;
+  const chip = (
     <GitStatsChip
-      gitStatus={gitStatus}
+      gitStatus={prAlone ? { ...gitStatus, prNumber: undefined } : gitStatus}
       id={thread.id}
       testIdPrefix="thread-git"
       prTestId={`thread-pr-badge-${thread.id}`}
       projectId={thread.projectId || undefined}
     />
+  );
+  if (!prAlone) return chip;
+  return (
+    <>
+      <ThreadPrChip thread={thread} gitStatus={gitStatus} />
+      {chip}
+    </>
   );
 }
 

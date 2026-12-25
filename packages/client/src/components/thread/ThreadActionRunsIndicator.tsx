@@ -21,15 +21,9 @@ export function ThreadActionRunsIndicator({
   thread: Thread;
   gitStatus: GitStatusInfo | undefined;
 }) {
-  const follows = followsActionRuns(thread, gitStatus);
-  const runs = useBranchActiveRuns(
-    thread.projectId || undefined,
-    thread.branch,
-    follows,
-    gitStatus?.prNumber,
-  );
+  const runs = useThreadActiveRuns(thread, gitStatus);
   if (runs.length === 0) return null;
-  const label = `${runs.length} GitHub Actions run${runs.length === 1 ? '' : 's'} in progress`;
+  const label = runsLabel(runs.length);
   return (
     <ActivityChipPopover
       icon={<PlayCircle className="icon-xs animate-pulse" aria-hidden="true" />}
@@ -44,6 +38,32 @@ export function ThreadActionRunsIndicator({
       <ActionRunsList label={label} runs={runs} />
     </ActivityChipPopover>
   );
+}
+
+function runsLabel(count: number): string {
+  return `${count} GitHub Actions run${count === 1 ? '' : 's'} in progress`;
+}
+
+function useThreadActiveRuns(thread: Thread, gitStatus: GitStatusInfo | undefined): ActionRun[] {
+  return useBranchActiveRuns(
+    thread.projectId || undefined,
+    thread.branch,
+    followsActionRuns(thread, gitStatus),
+    gitStatus?.prNumber,
+  );
+}
+
+/** The same runs in a thread row's card; nothing when no run is going. */
+export function ThreadActionRunsList({
+  thread,
+  gitStatus,
+}: {
+  thread: Thread;
+  gitStatus: GitStatusInfo | undefined;
+}) {
+  const runs = useThreadActiveRuns(thread, gitStatus);
+  if (runs.length === 0) return null;
+  return <ActionRunsList label={runsLabel(runs.length)} runs={runs} />;
 }
 
 /** The popover's body: the count, then each run's workflow, title, state and time. */

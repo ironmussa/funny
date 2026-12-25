@@ -1,8 +1,11 @@
-import type { GitStatusInfo, Thread } from '@funny/shared';
+import type { GitStatusInfo, PRDetail, Thread } from '@funny/shared';
 import type { Meta, StoryObj } from '@storybook/react-vite';
+import { MemoryRouter } from 'react-router-dom';
 
 import '@/i18n/config';
 import { TooltipProvider } from '@/components/ui/tooltip';
+import { seedBackgroundActivity } from '@/data/background/testing';
+import { seedPR } from '@/data/pull-requests/queries';
 
 import { ThreadItem } from './ThreadItem';
 
@@ -49,6 +52,34 @@ function makeGitStatus(overrides: Partial<GitStatusInfo> = {}): GitStatusInfo {
   };
 }
 
+const PR_URL = 'https://github.com/ironmussa/funny/pull/641';
+
+/** The pull request a compact row's card tells. */
+const PR_DETAIL: PRDetail = {
+  number: 641,
+  title: 'feat(client): the line diff component of GitHub, in the stories and the review pane',
+  body: '',
+  state: 'open',
+  draft: false,
+  merged: false,
+  mergeable_state: 'mergeable',
+  html_url: PR_URL,
+  additions: 706,
+  deletions: 153,
+  changed_files: 12,
+  commits: 1,
+  head: { ref: 'feat/inline-diff', sha: 'abc1234' },
+  base: { ref: 'master' },
+  user: null,
+  review_decision: null,
+  checks: [],
+  checks_passed: 0,
+  checks_failed: 0,
+  checks_pending: 0,
+  created_at: '2026-01-01T00:00:00Z',
+  updated_at: '2026-01-01T00:00:00Z',
+};
+
 // ── Meta ──────────────────────────────────────────────────────────
 const meta = {
   title: 'Sidebar/ThreadItem',
@@ -57,11 +88,13 @@ const meta = {
   tags: ['autodocs'],
   decorators: [
     (Story) => (
-      <TooltipProvider>
-        <div className="w-[280px] min-w-0">
-          <Story />
-        </div>
-      </TooltipProvider>
+      <MemoryRouter>
+        <TooltipProvider>
+          <div className="w-[280px] min-w-0">
+            <Story />
+          </div>
+        </TooltipProvider>
+      </MemoryRouter>
     ),
   ],
   args: {
@@ -382,6 +415,28 @@ export const ThreadList: Story = {
 
 /** The sidebar's rows: one line, with the icons beside the title. */
 export const CompactRows: Story = {
+  beforeEach: () => {
+    seedPR('proj-1', PR_DETAIL.number, { detail: PR_DETAIL });
+    seedBackgroundActivity({
+      jobs: [
+        {
+          id: 'job-1',
+          threadId: 'worktree',
+          userId: 'user-1',
+          command: 'bun run dev',
+          cwd: null,
+          label: null,
+          pid: null,
+          logPath: '/tmp/job.log',
+          exitPath: '/tmp/job.exit',
+          status: 'running',
+          exitCode: null,
+          startedAt: new Date().toISOString(),
+          updatedAt: new Date().toISOString(),
+        },
+      ],
+    });
+  },
   args: { thread: makeThread(), projectPath: '/repo', isSelected: false },
   render: (args) => (
     <div className="bg-sidebar space-y-0.5">
@@ -403,7 +458,12 @@ export const CompactRows: Story = {
         projectColor="#3b82f6"
         compact="without-project"
         hoverCard
-        gitStatus={makeGitStatus({ prNumber: 641, prState: 'OPEN', unpushedCommitCount: 3 })}
+        gitStatus={makeGitStatus({
+          prNumber: 641,
+          prState: 'OPEN',
+          prUrl: PR_URL,
+          unpushedCommitCount: 3,
+        })}
         onArchive={() => {}}
         onPin={() => {}}
       />

@@ -37,12 +37,14 @@ interface Props {
   onLoadMore?: (stage: ThreadStage) => void;
 }
 
+/** Enough to fill a column: every card here is drawn before the board shows. */
+const FIRST_CARDS = 10;
 const CARDS_PER_STEP = 20;
 
 /** The loaded cards a column shows: some at a time, always up to the highlighted one. */
 function useRevealedThreads(threads: Thread[], key: string, highlightThreadId?: string) {
-  const [pagination, setPagination] = useState({ key, visibleCount: CARDS_PER_STEP });
-  const storedVisibleCount = pagination.key === key ? pagination.visibleCount : CARDS_PER_STEP;
+  const [pagination, setPagination] = useState({ key, visibleCount: FIRST_CARDS });
+  const storedVisibleCount = pagination.key === key ? pagination.visibleCount : FIRST_CARDS;
   const highlightedIndex = highlightThreadId
     ? threads.findIndex((thread) => thread.id === highlightThreadId)
     : -1;
@@ -55,7 +57,7 @@ function useRevealedThreads(threads: Thread[], key: string, highlightThreadId?: 
   const showMore = () =>
     setPagination((prev) => ({
       key,
-      visibleCount: (prev.key === key ? prev.visibleCount : CARDS_PER_STEP) + CARDS_PER_STEP,
+      visibleCount: (prev.key === key ? prev.visibleCount : FIRST_CARDS) + CARDS_PER_STEP,
     }));
   return { visibleThreads, hasHidden: threads.length > visibleCount, showMore };
 }

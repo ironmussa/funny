@@ -71,25 +71,25 @@ describe('KanbanColumn pagination', () => {
 
   test('resets pagination for a new search and expands to a highlighted thread', () => {
     const view = render(<KanbanColumn {...baseProps} />);
-    expect(screen.getAllByTestId('kanban-test-card')).toHaveLength(20);
+    expect(screen.getAllByTestId('kanban-test-card')).toHaveLength(10);
 
     scrollToEnd();
-    expect(screen.getAllByTestId('kanban-test-card')).toHaveLength(40);
+    expect(screen.getAllByTestId('kanban-test-card')).toHaveLength(30);
 
     view.rerender(<KanbanColumn {...baseProps} search="new query" />);
-    expect(screen.getAllByTestId('kanban-test-card')).toHaveLength(20);
+    expect(screen.getAllByTestId('kanban-test-card')).toHaveLength(10);
 
     view.rerender(<KanbanColumn {...baseProps} search="new query" highlightThreadId="thread-35" />);
     expect(screen.getAllByTestId('kanban-test-card')).toHaveLength(36);
   });
   // Regression: the board asked the git status of every thread of every
-  // project (20 whole-project requests to the runner) to show 20 cards a column.
+  // project (20 whole-project requests to the runner) to show a few cards a column.
   test('asks the git status of the cards it shows, and of more as it pages', () => {
     render(<KanbanColumn {...baseProps} />);
-    expect(asked.ids).toEqual(threads.slice(0, 20).map((thread) => thread.id));
+    expect(asked.ids).toEqual(threads.slice(0, 10).map((thread) => thread.id));
 
     scrollToEnd();
-    expect(asked.ids).toHaveLength(40);
+    expect(asked.ids).toHaveLength(30);
   });
 
   test('asks the server for more once the loaded cards ran out', () => {

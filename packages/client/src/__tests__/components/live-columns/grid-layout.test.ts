@@ -3,6 +3,7 @@ import { afterEach, describe, expect, test } from 'bun:test';
 import { GRID_COLS_KEY, GRID_ROWS_KEY } from '@/components/live-columns/grid-constants';
 import {
   columnsOutOfScope,
+  columnIdAllocator,
   createColumnIds,
   insertColumnId,
   isColumnEmpty,
@@ -308,4 +309,12 @@ describe('withThreadDroppedOnCell', () => {
   test('a thread from outside the grid has no source column', () => {
     expect(withThreadDroppedOnCell({}, 'x', 0, 2).sourceCol).toBeNull();
   });
+});
+
+// Regression: a hot update runs the grid's module again while its columns keep
+// their ids; the count started over and two columns got the same React key.
+test('two column id allocators never give the same id', () => {
+  const before = createColumnIds(3, columnIdAllocator());
+  const after = resizeColumnIds(before, 6, columnIdAllocator());
+  expect(new Set(after).size).toBe(6);
 });

@@ -118,6 +118,16 @@ export function withInsertedColumn(
   );
 }
 
+/**
+ * Column ids no other allocator gives. A hot update runs the grid's module again
+ * while its columns keep their ids: a count that starts over repeated them.
+ */
+export function columnIdAllocator(): () => string {
+  const allocator = Math.random().toString(36).slice(2, 10);
+  let next = 0;
+  return () => `col-${allocator}-${next++}`;
+}
+
 /** Creates `count` fresh column IDs using `nextId`. */
 export function createColumnIds(count: number, nextId: () => string): string[] {
   return Array.from({ length: count }, () => nextId());

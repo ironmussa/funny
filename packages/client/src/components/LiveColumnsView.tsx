@@ -9,6 +9,7 @@ import {
   MAX_GRID_ROWS,
 } from '@/components/live-columns/grid-constants';
 import {
+  columnIdAllocator,
   createColumnIds,
   insertColumnId,
   isColumnEmpty,
@@ -60,10 +61,7 @@ import { useUIStore } from '@/stores/ui-store';
 
 const log = createClientLogger('LiveColumnsView');
 
-let nextColumnIdSeq = 0;
-function allocColumnId(): string {
-  return `col-${nextColumnIdSeq++}`;
-}
+const allocColumnId = columnIdAllocator();
 
 /** Shown when the project scope hides every column of the grid. */
 function GridScopeEmpty({ visibleColumnCount }: { visibleColumnCount: number }) {

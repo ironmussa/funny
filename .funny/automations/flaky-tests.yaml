@@ -4,17 +4,23 @@
 id: flaky-tests
 name: Flaky tests
 schedule: '30 3 * * *' # Every night at 03:30
+model: opus-5.6
 prompt: |
   Each finding is a test file that failed in two or more runs beside the other suites and passed when it ran again alone.
-  `tests` names the tests that failed, with their error when it was recorded. It can be empty: then read the whole file.
+  `runs` is in how many, and `last` the day of the last one. `tests` names the tests that failed, with their error
+  when it was recorded. It can be empty: then read the whole file.
 
   Find in the code why load or order changes the result: a fixed wait or a short time limit, a real clock, a port,
   a folder or a module's state shared with another file, a random input, a process that is not awaited.
 
-  Propose one issue per cause, which may cover several files. In each: the tests, the lines that depend on timing or
-  order, and a fix that removes that dependency. A longer time limit, a retry or a skipped test is not a fix.
-  When you cannot find the cause, say what you ruled out and what to record in the next failure.
-  Dismiss one whose test is gone, or was already fixed on this branch.
+  Propose one issue per cause, which may cover several files.
+  Write facts first: the tests, their errors, `runs`, `last`, and the lines that depend on timing or order.
+  Put the cause and the fix under "Hypothesis, not confirmed", with what points to them and what you did not check.
+  Whoever takes the issue decides them.
+  A longer time limit, a retry or a skipped test is not a fix.
+  When you cannot find the cause, propose the issue all the same: what you ruled out and what to record in the next failure.
+  Dismiss one only when its test is gone, or when you can name the commit of this branch that fixed it and `last` is
+  before that commit. "I found nothing that depends on load" is not a reason to dismiss.
 check:
   command: bun scripts/flaky-tests.ts
   timeout_minutes: 5

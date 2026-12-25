@@ -5,10 +5,11 @@
 //   bun scripts/production-errors.ts
 //
 // A finding is known by its `id`: the error without its ids, numbers and paths,
-// so a repeated error is one finding. `source` helps to find it in the code.
+// so a repeated error is one finding. `source` helps to find it in the code;
+// `times` and `last` (the day, UTC) say whether it still happens.
 // Fails when nothing was logged at all: that is not "no errors".
 
-import { daysAgo, queryAbbacchio } from './lib/abbacchio-query';
+import { dayOf, daysAgo, queryAbbacchio } from './lib/abbacchio-query';
 import { publicRoute, publicText } from './lib/public-text';
 
 const CHANNELS = ['funny-server', 'funny-runtime', 'funny-client'];
@@ -28,6 +29,8 @@ export interface LoggedError {
   msg: string;
   data: string | null;
   times: number | string;
+  /** When it was last logged, in epoch milliseconds. */
+  last: number | string;
 }
 
 /** What funny's loggers attach to an error, as far as this check reads it. */
@@ -92,7 +95,7 @@ function isNoise({ msg, data }: LoggedError, { status }: Details): boolean {
 
 /** The findings for the errors logged, each with how many times. */
 export function errorFindings(logged: readonly LoggedError[]): string[] {
-  const found = new Map<string, { times: number; source: string[] }>();
+  const found = new Map<string, { times: number; last: number; source: string[] }>();
   for (const row of logged) {
     const { channel, msg, times } = row;
     const detail = detailsOf(row.data);
@@ -102,15 +105,18 @@ export function errorFindings(logged: readonly LoggedError[]): string[] {
     const id = [channel, message, requestOf(detail), message.includes(cause) ? '' : cause]
       .filter(Boolean)
       .join(' | ');
-    const known = found.get(id) ?? { times: 0, source: [] };
+    const known = found.get(id) ?? { times: 0, last: 0, source: [] };
     known.times += Number(times);
+    known.last = Math.max(known.last, Number(row.last));
     if (known.source.length === 0) known.source = sourcesOf(`${detail.stack ?? ''}\n${msg}`);
     found.set(id, known);
   }
   return [...found]
     .filter(([, { times }]) => times >= MIN_TIMES)
     .sort(([a], [b]) => a.localeCompare(b))
-    .map(([id, { source }]) => JSON.stringify({ id, source }));
+    .map(([id, { times, last, source }]) =>
+      JSON.stringify({ id, times, last: dayOf(last), source }),
+    );
 }
 
 if (import.meta.main) {
@@ -121,7 +127,7 @@ if (import.meta.main) {
   );
   if (!Number(logs?.lines)) throw new Error('Abbacchio holds no log of funny to look at');
   const logged = await queryAbbacchio<LoggedError>(
-    `SELECT channel, msg, MIN(data) AS data, COUNT(*) AS times FROM logs
+    `SELECT channel, msg, MIN(data) AS data, COUNT(*) AS times, MAX(time) AS last FROM logs
      WHERE level >= 50 AND ${where}
      GROUP BY channel, msg, json_extract(data, '$.error'), json_extract(data, '$.status'),
               json_extract(data, '$.path'), json_extract(data, '$.data')

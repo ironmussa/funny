@@ -27,13 +27,14 @@ import {
   type WSBrowserSessionDialogData,
 } from '@funny/shared';
 import type { AnnotationDomInfo } from '@funny/shared/dom/extract';
-import { create, type StoreApi } from 'zustand';
+import type { StoreApi } from 'zustand';
 
 import {
   BROWSER_SESSION_VIEWPORT_HEIGHT,
   BROWSER_SESSION_VIEWPORT_WIDTH,
 } from '@/lib/browser-session-viewport';
 import { createClientLogger } from '@/lib/client-logger';
+import { createHotStore } from '@/lib/hot-store';
 import { metric } from '@/lib/telemetry';
 /**
  * Captured DOM-element metadata returned by the runner's CDP inspect helpers,
@@ -489,7 +490,13 @@ const loadFrames = () => (framesModule ??= import('@/lib/browser-session-frames'
  * disconnected.
  */
 /** Per session id, each close still waiting for its answer: its id and when it was sent. */
-const closesInFlight = new Map<string, { closeId: string; sentAt: number }[]>();
+// Kept across Vite hot updates, like the store below: the old module's handlers read it too.
+// SAFETY: the only writer of `hot.data.closesInFlight` is the line after it.
+const closesInFlight =
+  (import.meta.hot?.data?.closesInFlight as
+    | Map<string, { closeId: string; sentAt: number }[]>
+    | undefined) ?? new Map<string, { closeId: string; sentAt: number }[]>();
+if (import.meta.hot?.data) import.meta.hot.data.closesInFlight = closesInFlight;
 /**
  * How long a close without an echoed id waits for its answer (a runner from
  * before `close_id` answers without one). The runner sends nothing for a
@@ -998,14 +1005,19 @@ function sessionControlActions(set: SetPanelState, get: GetPanelState) {
   } satisfies Partial<BrowserPanelState>;
 }
 
-export const useBrowserPanelStore = create<BrowserPanelState>((set, get) => ({
-  ...FRESH,
-  panelThreadId: undefined,
-  browserPanelWidth: readInitialWidth(),
-  defaultModel: initialDefaults.defaultModel,
-  sentHistory: readHistory(),
-
-  ...panelActions(set, get),
-  ...sessionLifecycleActions(set, get),
-  ...sessionControlActions(set, get),
-}));
+// Kept across Vite hot updates: with a second copy, the realtime handlers told the old
+// one that the session was ready and the panel stayed on "Spawning Chrome…".
+export const useBrowserPanelStore = createHotStore<BrowserPanelState>(import.meta.hot?.data)(
+  {
+    ...FRESH,
+    panelThreadId: undefined,
+    browserPanelWidth: readInitialWidth(),
+    defaultModel: initialDefaults.defaultModel,
+    sentHistory: readHistory(),
+  },
+  (set, get) => ({
+    ...panelActions(set, get),
+    ...sessionLifecycleActions(set, get),
+    ...sessionControlActions(set, get),
+  }),
+);

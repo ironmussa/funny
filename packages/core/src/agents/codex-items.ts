@@ -253,7 +253,16 @@ export interface CodexAnswers {
   [questionId: string]: { answers: string[] };
 }
 
-export function answersFromText(request: CodexUserInputRequest, text: string): CodexAnswers {
+/** What {@link answersFromText} reads of a question request. */
+export interface AskedQuestions {
+  questions: ReadonlyArray<{
+    id: string;
+    header: string;
+    options?: ReadonlyArray<{ label: string }> | null;
+  }>;
+}
+
+export function answersFromText(request: AskedQuestions, text: string): CodexAnswers {
   const blocks = new Map<string, string[]>();
   for (const block of text.split(/\n\s*\n/)) {
     const lines = block.split('\n');

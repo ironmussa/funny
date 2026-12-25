@@ -627,7 +627,7 @@ describe('AntigravityACPProcess session/resume', () => {
       sessionAccount: { email: 'dev@google.com', subscriptionType: 'pro' },
     });
     expect(proc['activeSessionId']).toBe('sess-agy-1');
-    expect(proc['thoughtLevelConfigOption']?.configId).toBe('thought_level');
+    expect(proc['sessionOptions']['thoughtLevel']?.configId).toBe('thought_level');
   });
 
   test('falls back to session/load when resume is unsupported', async () => {

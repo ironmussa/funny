@@ -44,17 +44,20 @@ describe('shouldForceColdPathRecovery', () => {
     ).toBe(false);
   });
 
-  // Antigravity (`agy acp`) supports ACP `session/resume` without history
+  // Antigravity and Grok support ACP `session/resume` without history
   // replay, so cold-path recovery must not wipe its sessionId on restarts.
-  test('returns false for antigravity even when the process is gone', () => {
-    expect(
-      shouldForceColdPathRecovery({
-        thread: baseThread,
-        isRunning: false,
-        provider: 'antigravity',
-      }),
-    ).toBe(false);
-  });
+  test.each(['antigravity', 'grok'] as const)(
+    'returns false for %s when the process is gone',
+    (provider) => {
+      expect(
+        shouldForceColdPathRecovery({
+          thread: baseThread,
+          isRunning: false,
+          provider,
+        }),
+      ).toBe(false);
+    },
+  );
 
   test('returns false when the agent process is still running', () => {
     expect(

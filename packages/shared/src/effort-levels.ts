@@ -23,7 +23,7 @@ export const EFFORT_LEVELS: EffortConfig[] = [
 ];
 
 /** Providers that support effort/reasoning level configuration. */
-const PROVIDERS_WITH_EFFORT = new Set(['claude', 'codex', 'pi']);
+const PROVIDERS_WITH_EFFORT = new Set(['claude', 'codex', 'pi', 'grok']);
 
 // Claude models that support effort beyond low/medium/high.
 // Keys are the friendly model names from `@funny/shared` models registry.
@@ -51,6 +51,9 @@ const CODEX_MODELS_WITH_MAX = new Set([
   'gpt-5.6-luna',
 ]);
 
+/** Grok models that stop at high; the others also take xhigh. */
+const GROK_MODELS_WITHOUT_XHIGH = new Set(['grok-4.5']);
+
 /** Get available effort levels for a given provider + model. Returns empty array if not supported. */
 export function getEffortLevels(model: string, provider?: string): EffortConfig[] {
   if (provider && !PROVIDERS_WITH_EFFORT.has(provider)) return [];
@@ -61,9 +64,8 @@ export function getEffortLevels(model: string, provider?: string): EffortConfig[
     });
   }
   if (provider !== 'claude') {
-    return EFFORT_LEVELS.filter(
-      (e) => e.value === 'low' || e.value === 'medium' || e.value === 'high' || e.value === 'xhigh',
-    );
+    const xhigh = !(provider === 'grok' && GROK_MODELS_WITHOUT_XHIGH.has(model));
+    return EFFORT_LEVELS.filter((e) => e.value !== 'max' && (e.value !== 'xhigh' || xhigh));
   }
   return EFFORT_LEVELS.filter((e) => {
     if (e.value === 'xhigh') return CLAUDE_MODELS_WITH_XHIGH.has(model);

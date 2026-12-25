@@ -21,6 +21,7 @@ import { AntigravityACPProcess } from './antigravity-acp.js';
 import { CodexProcess } from './codex-process.js';
 import { CursorACPProcess } from './cursor-acp.js';
 import { GeminiACPProcess } from './gemini-acp.js';
+import { GrokACPProcess } from './grok-acp.js';
 import type { IAgentProcessFactory, IAgentProcess, AgentProcessOptions } from './interfaces.js';
 import { LLMApiProcess } from './llm/llm-api-process.js';
 import { OpenCodeACPProcess } from './opencode-acp.js';
@@ -48,6 +49,7 @@ const ACP_BUILTIN_PROCESSES: Record<GateableAcpProvider, ProcessConstructor> = {
   cursor: CursorACPProcess,
   opencode: OpenCodeACPProcess,
   antigravity: AntigravityACPProcess,
+  grok: GrokACPProcess,
 };
 
 /**

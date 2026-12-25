@@ -49,6 +49,7 @@ export type KnownProvider =
   | 'cursor'
   | 'opencode'
   | 'antigravity'
+  | 'grok'
   | 'llm-api'
   | 'external';
 

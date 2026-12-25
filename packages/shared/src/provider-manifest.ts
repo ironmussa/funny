@@ -69,6 +69,15 @@ export interface QuirkFlags {
    * separator. Real token streaming keeps the model's own spacing, so this
    * never splits a single streamed message. (codex) */
   splitGluedAgentMessages?: boolean;
+  /**
+   * The agent's own "always allow" grants more than the approved call (grok: every
+   * later shell command of the session). An "always" decision is then answered
+   * with allow-once, and funny's saved rule decides the next calls. (grok) */
+  answerAlwaysWithOnce?: boolean;
+  /**
+   * The agent keeps its session mode across resumes, so funny sets the thread's
+   * current mode again on each one. (grok) */
+  reapplyModeOnResume?: boolean;
 }
 
 // ─── Menu selectors (closed enums in core, not free-form) ────────────────────
@@ -130,11 +139,19 @@ export type ModelStrategy =
  *   opencode via `opencode login`).
  * `provider-key` — funny injects a per-user API key env var at spawn; the
  *   `providerKeyId` matches an entry in `PROVIDER_KEY_REGISTRY`. (codex →
- *   openai, gemini → gemini, cursor → cursor).
+ *   openai, gemini → gemini, cursor → cursor, grok → xai).
  */
 export interface AuthConfig {
   mode: 'runner-preauth' | 'provider-key';
   providerKeyId?: ProviderKeyConfig['id'];
+  /**
+   * The agent refuses `session/new` until the client calls ACP `authenticate`.
+   * funny passes the method the agent names in `initialize`'s
+   * `_meta.defaultAuthMethodId` (a stored login or an API key). An agent that
+   * names none is not signed in: funny never starts an interactive login, it
+   * shows `notSignedIn`. (grok)
+   */
+  authenticate?: { notSignedIn: string };
 }
 
 // ─── The manifest ────────────────────────────────────────────────────────────
@@ -163,6 +180,12 @@ export interface ProviderManifest {
    * Ignored for `cli-flag` / `none`.
    */
   modeMap: Record<PermissionMode, string | null>;
+
+  /**
+   * `_meta` sent with `session/new`, `session/resume` and `session/load`: options
+   * of the agent's own that must not come from the user's configuration.
+   */
+  sessionMeta?: Record<string, boolean>;
 
   /** Capability paths (under `agentCapabilities`) that advertise native session fork. */
   forkCapabilityPaths: string[];

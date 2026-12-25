@@ -38,7 +38,8 @@ export type ResultSubtype =
  * ACP `PromptResponse.usage`. Some agents write `cacheRead/WriteTokens`
  * instead of the protocol's `cachedRead/WriteTokens`; both are read.
  */
-type AcpPromptUsage = import('@agentclientprotocol/sdk/unstable').Usage & {
+/** What is read of a prompt's `usage`; an agent may send only part of it. */
+type AcpPromptUsage = Partial<import('@agentclientprotocol/sdk/unstable').Usage> & {
   cacheReadTokens?: number | null;
   cacheWriteTokens?: number | null;
 };

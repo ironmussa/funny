@@ -232,6 +232,15 @@ describe('provider setup', () => {
     expect(installed.loginCommand).toContain("'/home/u/.local/bin/agy' 'acp' '--login'");
   });
 
+  it('signs Grok in with a device code, from the binary the override names', async () => {
+    stubEnv('GROK_BINARY_PATH', '/opt/grok');
+    mocks.which.mockReturnValue('/opt/grok');
+    const { providerSetupStatus } = await loadProviderSetup();
+    const status = await providerSetupStatus('grok');
+    expect(status.login).toBe('grok login --device-auth');
+    expect(status.loginCommand).toContain("'/opt/grok' 'login' '--device-auth'");
+  });
+
   it('uses the bundled Codex CLI and preserves explicit overrides', async () => {
     mocks.bundled.mockReturnValue('/sdk/bin/codex.js');
     const { activateProviderTools } = await loadProviderSetup();

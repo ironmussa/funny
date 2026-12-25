@@ -31,9 +31,10 @@ describe('providerManifestSchema — round-trips the built-ins', () => {
     });
   }
 
-  test('all four ACP built-ins are accepted', () => {
-    expect(Object.keys(ACP_MANIFESTS)).toHaveLength(4);
+  test('all five ACP built-ins are accepted', () => {
+    expect(Object.keys(ACP_MANIFESTS)).toHaveLength(5);
     expect(Object.keys(ACP_MANIFESTS)).toContain('antigravity');
+    expect(Object.keys(ACP_MANIFESTS)).toContain('grok');
     expect(Object.keys(ACP_MANIFESTS)).not.toContain('pi');
     expect(Object.keys(ACP_MANIFESTS)).not.toContain('codex');
   });

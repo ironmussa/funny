@@ -30,6 +30,7 @@ const PROVIDERS: Array<{ id: string; label: string }> = [
   { id: 'cursor', label: 'Cursor' },
   { id: 'opencode', label: 'opencode' },
   { id: 'antigravity', label: 'Antigravity' },
+  { id: 'grok', label: 'Grok' },
   { id: 'pi', label: 'Pi' },
 ];
 

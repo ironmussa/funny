@@ -31,6 +31,8 @@ const PROVIDER_INSTALLS = {
   // Google ships agy as a native binary with no npm package: install it by hand
   // on the runner. `agy acp --login` signs in with Google and exits.
   antigravity: { package: null, binary: 'agy', login: 'agy acp --login' },
+  // `--device-auth` prints a code to enter in any browser: the runner may have none.
+  grok: { package: '@xai-official/grok', binary: 'grok', login: 'grok login --device-auth' },
 } as const;
 
 type ProviderId = keyof typeof PROVIDER_INSTALLS;
@@ -111,6 +113,7 @@ function providerBinary(id: ProviderId): string | null {
     gemini: process.env.GEMINI_BINARY_PATH ?? process.env.ACP_GEMINI_BIN,
     cursor: process.env.CURSOR_BINARY_PATH ?? process.env.ACP_CURSOR_BIN,
     antigravity: process.env.AGY_BINARY_PATH ?? process.env.ACP_ANTIGRAVITY_BIN,
+    grok: process.env.GROK_BINARY_PATH ?? process.env.ACP_GROK_BIN,
   };
   // Bun's default lookup can retain the startup PATH after process.env.PATH changes.
   return Bun.which(overrides[id] ?? PROVIDER_INSTALLS[id].binary, { PATH: process.env.PATH });
@@ -160,6 +163,7 @@ export async function checkProviderAuth(
     codex: ['OPENAI_API_KEY', 'CODEX_API_KEY'],
     gemini: ['GEMINI_API_KEY', 'GOOGLE_API_KEY'],
     cursor: ['CURSOR_API_KEY'],
+    grok: ['XAI_API_KEY'],
   };
   if (configured || envKeys[id]?.some((key) => Boolean(process.env[key]))) return 'configured';
   if (id === 'pi') {

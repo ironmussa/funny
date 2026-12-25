@@ -137,6 +137,7 @@ export const PROVIDER_RESOURCE_DESCRIPTORS: Record<KnownProvider, ProviderResour
   cursor: { ...DEFAULT_PROVIDER_RESOURCE_DESCRIPTOR },
   opencode: { ...DEFAULT_PROVIDER_RESOURCE_DESCRIPTOR },
   antigravity: { ...DEFAULT_PROVIDER_RESOURCE_DESCRIPTOR },
+  grok: { ...DEFAULT_PROVIDER_RESOURCE_DESCRIPTOR },
   'llm-api': {
     skills: 'none',
     builtinCommands: 'session',

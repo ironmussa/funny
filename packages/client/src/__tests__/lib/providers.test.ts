@@ -246,6 +246,12 @@ describe('getEffortLevels', () => {
     ]);
   });
 
+  test('offers xhigh only to the Grok models that take it', () => {
+    const levels = (model: string) => getEffortLevels(model, 'grok').map((e) => e.value);
+    expect(levels('grok-4.6')).toEqual(['low', 'medium', 'high', 'xhigh']);
+    expect(levels('grok-4.5')).toEqual(['low', 'medium', 'high']);
+  });
+
   test('returns no effort levels for providers without effort support', () => {
     expect(getEffortLevels('gemini-2.5-pro', 'gemini')).toEqual([]);
   });

@@ -25,6 +25,7 @@ import type { ProviderManifest } from '@funny/shared/provider-manifest';
 import { resolveSpawnCommand, type SpawnCommand } from '@funny/shared/provider-manifest';
 
 import { createDebugLogger, type DebugLogger } from '../debug.js';
+import { authenticateAcpAgent } from './acp-authenticate.js';
 import { toACPImageBlocks, type ACPImageBlock } from './acp-image.js';
 import {
   ACPPermissionRequests,
@@ -33,6 +34,7 @@ import {
   readPermissionOptions,
   selectOption,
 } from './acp-permissions.js';
+import { ACPSessionOptions } from './acp-session-options.js';
 import { childAcpStream } from './acp-stream.js';
 import {
   buildACPToolInput,
@@ -56,28 +58,36 @@ import {
   stripBanner,
   stopReasonToSubtype,
   toolResultMessage,
+  textMessage,
   toolUseMessage,
-  findSelectConfigOption,
   type ACPSDK,
   type ACPSessionUpdate,
   type ACPRequestPermissionRequest,
   type ACPRequestPermissionResponse,
   type ACPConnection,
   type ACPPromptRequest,
-  type ACPSessionConfigOptions,
   type ACPAgentContext,
+  type ACPClientApp,
+  type ACPMeta,
   type ACPMethods,
   type ACPUpdateOf,
   type ACPContentBlock,
   type ACPToolCallUpdateLike,
   type ACPPlanUpdate,
   type ACPToolCallFields,
-  type ModelFallbackDetail,
   type PlanTextEntry,
-  type SelectConfigOption,
 } from './generic-acp-helpers.js';
 import { buildAgentChildEnv } from './reap-orphaned-agents.js';
 import type { CLIMessage, ClaudeProcessOptions, PermissionDecision } from './types.js';
+
+/** Tools funny shows on their own card ({@link GenericACPProcess.askOnCard}), not as a tool call. */
+const CARD_TOOLS = new Set(['AskUserQuestion', 'ExitPlanMode']);
+
+/** A question or plan card the agent waits on; the user's next message answers it. */
+interface PendingCard {
+  toolUseId: string;
+  resolve: (answer: string | null) => void;
+}
 
 export class GenericACPProcess extends BaseAgentProcess {
   protected readonly manifest: ProviderManifest;
@@ -92,22 +102,8 @@ export class GenericACPProcess extends BaseAgentProcess {
   private totalCost = 0;
   /** True if the agent advertises `promptCapabilities.image` at init. */
   private supportsImages = false;
-  /**
-   * The agent's "model" select config option, captured from the newSession
-   * response (ACP 0.26+ replaced the dedicated `unstable_setSessionModel`
-   * method with the generic session-config-option mechanism). Holds the
-   * option's `configId` and the set of selectable value ids so the model can
-   * be applied via `setSessionConfigOption`.
-   */
-  private modelConfigOption: SelectConfigOption | null = null;
-  /**
-   * The agent's "thought level" / reasoning-effort select config option,
-   * captured from the newSession response. Some ACP agents expose this as
-   * `category: 'thought_level'` with values like low/medium/high/xhigh.
-   */
-  private thoughtLevelConfigOption: SelectConfigOption | null = null;
-  /** True once a model-selection fallback has been surfaced to the user this process. */
-  private modelFallbackNotified = false;
+  /** The model and effort choices of the open session. */
+  private readonly sessionOptions: ACPSessionOptions;
 
   // ── Per-turn state (reset on each runOnePrompt) ──────────────────
   private assistantMsgId: string = randomUUID();
@@ -130,6 +126,9 @@ export class GenericACPProcess extends BaseAgentProcess {
    */
   private deferredToolInputs = new Map<string, { name: string; input: JsonObject }>();
 
+  /** The checklist last shown: an agent can send it as a tool call and again as a `plan`. */
+  private lastTodos: string | undefined;
+
   /** True while loadSession is replaying historical events. */
   private replayingHistory = false;
 
@@ -139,16 +138,53 @@ export class GenericACPProcess extends BaseAgentProcess {
   /** Permission requests the agent waits on, answered on this connection. */
   private readonly permissions = new ACPPermissionRequests();
 
+  private pendingCard: PendingCard | null = null;
+  /** Tool calls of {@link CARD_TOOLS}: their own events show nothing. */
+  private readonly cardCalls = new Set<string>();
+  /** True while the agent works on a prompt. */
+  protected turnRunning = false;
+
   constructor(options: ClaudeProcessOptions, manifest: ProviderManifest) {
     super(options);
     this.manifest = manifest;
     this.dlog = createDebugLogger(`acp-${manifest.id}`);
     this.mcpServerNames = Object.keys(options.mcpServers ?? {});
+    this.sessionOptions = new ACPSessionOptions(manifest, options, this.dlog, {
+      showNotice: (text) => this.emitMessage(textMessage(text)),
+      showError: (text) => this.emitErrorToolCall(text),
+      describeError: (cause) => this.extractErrorMessage(cause),
+    });
+  }
+
+  /** The fields of a tool call event; a provider with its own metadata adds them here. */
+  protected readToolCall(update: Readonly<{ title?: string | null }>): ACPToolCallFields {
+    return readToolCallFields(update);
+  }
+
+  /** Register the requests of a provider's own ACP extension. */
+  protected extendClient(app: ACPClientApp): ACPClientApp {
+    return app;
+  }
+
+  /** The arguments to launch the agent with; a provider can add its own to the manifest's. */
+  protected launchArgs(args: readonly string[]): string[] {
+    return [...args];
+  }
+
+  /** The text of a finished tool call, or undefined to read the ACP fields. */
+  protected providerToolOutput(_update: ACPToolCallUpdateLike): string | undefined {
+    return undefined;
+  }
+
+  /** The tokens the context holds after a turn, for an agent that only says so in `_meta`. */
+  protected contextTokensOf(_meta: ACPMeta): number | undefined {
+    return undefined;
   }
 
   private inferToolName(
-    fields: Pick<ACPToolCallFields, 'name' | 'kind' | 'title' | 'rawInput'>,
+    fields: Pick<ACPToolCallFields, 'canonicalName' | 'name' | 'kind' | 'title' | 'rawInput'>,
   ): string {
+    if (fields.canonicalName) return fields.canonicalName;
     return inferACPToolName(
       fields.kind,
       fields.title,
@@ -178,10 +214,46 @@ export class GenericACPProcess extends BaseAgentProcess {
     this.emitMessage(toolResultMessage(id, text));
   }
 
+  /**
+   * Show a question or plan card for a request the agent waits on. Resolves
+   * with the user's next message, or null when another card is already waiting.
+   * A stop leaves it unanswered.
+   */
+  protected askOnCard(toolUseId: string, name: string, input: JsonObject): Promise<string | null> {
+    if (this.pendingCard || this.isAborted) return Promise.resolve(null);
+    this.cardCalls.add(toolUseId);
+    this.flushPendingThought();
+    const { promise, resolve } = Promise.withResolvers<string | null>();
+    // Pending before the card shows: an answer can follow the card at once.
+    this.pendingCard = { toolUseId, resolve };
+    this.emitToolUse(toolUseId, name, input);
+    return promise;
+  }
+
+  /** Answer the waiting card with the user's text; false when none waits. */
+  private answerCard(text: string): boolean {
+    const pending = this.pendingCard;
+    if (!pending) return false;
+    this.pendingCard = null;
+    this.emitToolResult(pending.toolUseId, text);
+    pending.resolve(text);
+    return true;
+  }
+
+  /** True for the events of a call shown on its own card instead of as a tool. */
+  private isCardCall(toolCallId: string, fields: ACPToolCallFields): boolean {
+    if (fields.canonicalName && CARD_TOOLS.has(fields.canonicalName)) {
+      this.cardCalls.add(toolCallId);
+    }
+    return this.cardCalls.has(toolCallId);
+  }
+
   // ── Overrides ──────────────────────────────────────────────────
 
   async kill(): Promise<void> {
     this.permissions.cancelAll();
+    // Left unanswered on purpose: any answer would let the agent act on it before it dies.
+    this.pendingCard = null;
     await super.kill();
     if (this.childProcess && !this.childProcess.killed) {
       killProcessTree(this.childProcess);
@@ -191,11 +263,18 @@ export class GenericACPProcess extends BaseAgentProcess {
   /**
    * Multi-turn: re-prompt on the live ACP session. A permission the agent still
    * waits on is cancelled first: the turn holding it would otherwise never end,
-   * and the follow-up would wait behind it forever.
+   * and the follow-up would wait behind it forever. While the agent waits on a
+   * question or plan card, the message is its answer and starts no turn.
    */
   async sendPrompt(prompt: string, images?: unknown[]): Promise<void> {
+    if (this.answerCard(prompt)) return;
     this.permissions.cancelAll();
     return this.enqueuePrompt(prompt, images);
+  }
+
+  override async steerPrompt(prompt: string, images?: unknown[]): Promise<void> {
+    if (this.answerCard(prompt)) return;
+    return super.steerPrompt(prompt, images);
   }
 
   /** Answer a live permission card; false when the request is no longer pending. */
@@ -247,6 +326,7 @@ export class GenericACPProcess extends BaseAgentProcess {
     supportsResumeSession = false,
   ): Promise<{ isResume: boolean; sessionAccount: AgentAccountInfo | null }> {
     const requestedSessionId = this.options.sessionId;
+    const sessionMeta = this.manifest.sessionMeta && { _meta: this.manifest.sessionMeta };
     const resumeMethod =
       requestedSessionId && supportsResumeSession
         ? methods.agent.session.resume
@@ -261,10 +341,11 @@ export class GenericACPProcess extends BaseAgentProcess {
           sessionId: requestedSessionId,
           cwd: this.options.cwd,
           mcpServers: mcpServerList,
+          ...sessionMeta,
         });
         // `session/resume` and `session/load` return `configOptions` (ACP 0.26+);
         // capture them so model and thought-level selection keep working on resume.
-        this.captureSessionConfigOptions(response?.configOptions);
+        this.sessionOptions.capture(response?.configOptions);
         this.dlog.info('session resumed', { via: resumeMethod, sessionId: requestedSessionId });
         return { isResume: true, sessionAccount: extractACPAccountInfo(response?._meta) };
       } finally {
@@ -275,9 +356,10 @@ export class GenericACPProcess extends BaseAgentProcess {
     const sessionResponse = await agent.request(methods.agent.session.new, {
       cwd: this.options.cwd,
       mcpServers: mcpServerList,
+      ...sessionMeta,
     });
     this.activeSessionId = sessionResponse.sessionId;
-    this.captureSessionConfigOptions(sessionResponse.configOptions);
+    this.sessionOptions.capture(sessionResponse.configOptions);
     return { isResume: false, sessionAccount: extractACPAccountInfo(sessionResponse._meta) };
   }
 
@@ -323,7 +405,7 @@ export class GenericACPProcess extends BaseAgentProcess {
     this.forwardStderrErrors(child);
     if (!(await this.waitForSpawn(child))) return;
 
-    const connection = client({ name: 'funny' })
+    const app = client({ name: 'funny' })
       .onNotification(methods.client.session.update, ({ params }) => {
         if (this.isAborted) return;
         const update = params.update;
@@ -334,8 +416,8 @@ export class GenericACPProcess extends BaseAgentProcess {
       })
       .onRequest(methods.client.session.requestPermission, ({ params }) =>
         this.handleRequestPermission(params),
-      )
-      .connect(childAcpStream(child, ndJsonStream));
+      );
+    const connection = this.extendClient(app).connect(childAcpStream(child, ndJsonStream));
     this.connection = connection;
     const agent = connection.agent;
 
@@ -343,7 +425,9 @@ export class GenericACPProcess extends BaseAgentProcess {
       const initResult = await agent.request(methods.agent.initialize, {
         protocolVersion: 1,
         clientInfo: { name: 'funny', version: '1.0.0' },
-        clientCapabilities: { fs: { readTextFile: true, writeTextFile: true } },
+        // funny serves no `fs/*` request: an agent told otherwise (grok) sends every
+        // read and edit here and fails. It uses its own files on the runner.
+        clientCapabilities: { fs: { readTextFile: false, writeTextFile: false } },
       });
 
       const supportsResumeSession = Boolean(
@@ -357,6 +441,12 @@ export class GenericACPProcess extends BaseAgentProcess {
         initResult.agentCapabilities?.mcpCapabilities,
         this.dlog,
       );
+
+      const signedIn = await authenticateAcpAgent(this.manifest, agent, methods, initResult._meta);
+      if (signedIn.isErr()) {
+        this.emitSetupError(signedIn.error);
+        return;
+      }
 
       const initAccount = extractACPAccountInfo(initResult._meta);
       const { isResume, sessionAccount } = await this.openSession(
@@ -384,7 +474,7 @@ export class GenericACPProcess extends BaseAgentProcess {
       }
 
       await this.applyModelSelection(agent, methods);
-      await this.applyThoughtLevelSelection(agent, methods);
+      await this.sessionOptions.applyEffort(agent, methods, this.activeSessionId);
       await this.applySessionMode(agent, methods, isResume);
 
       // Run initial prompt inline so a setup error surfaces as a failed turn.
@@ -394,19 +484,7 @@ export class GenericACPProcess extends BaseAgentProcess {
       // on the same connection. Resolves when kill() is called.
       await this.awaitShutdown();
     } catch (err: unknown) {
-      this.flushPendingThought();
-      if (!this.isAborted) {
-        const errorMessage = this.extractErrorMessage(err);
-        this.emitResult({
-          sessionId: this.activeSessionId ?? randomUUID(),
-          subtype: 'error_during_execution',
-          startTime: Date.now(),
-          numTurns: this.numTurns,
-          totalCost: this.totalCost,
-          result: errorMessage,
-          errors: [errorMessage],
-        });
-      }
+      this.emitSetupError(err);
     } finally {
       if (this.childProcess && !this.childProcess.killed) {
         killProcessTree(this.childProcess);
@@ -415,6 +493,22 @@ export class GenericACPProcess extends BaseAgentProcess {
       this.connection = null;
       this.finalize();
     }
+  }
+
+  /** Surface a failure before the first turn as a failed turn. */
+  private emitSetupError(cause: unknown): void {
+    this.flushPendingThought();
+    if (this.isAborted) return;
+    const errorMessage = this.extractErrorMessage(cause);
+    this.emitResult({
+      sessionId: this.activeSessionId ?? randomUUID(),
+      subtype: 'error_during_execution',
+      startTime: Date.now(),
+      numTurns: this.numTurns,
+      totalCost: this.totalCost,
+      result: errorMessage,
+      errors: [errorMessage],
+    });
   }
 
   /**
@@ -435,7 +529,7 @@ export class GenericACPProcess extends BaseAgentProcess {
   /** Resolve the spawn command + args from the manifest (env override → npx → default). */
   private resolveCommand(): SpawnCommand {
     const { command, args: baseArgs } = resolveSpawnCommand(this.manifest.spawn);
-    const args = [...baseArgs];
+    const args = this.launchArgs(baseArgs);
     // gemini selects its model via the `--model` CLI arg (modelVia: 'cli-arg').
     if (
       this.manifest.modelVia === 'cli-arg' &&
@@ -454,160 +548,24 @@ export class GenericACPProcess extends BaseAgentProcess {
     return { command, args };
   }
 
-  /**
-   * Record a model-selection fallback: keep the existing debug warn (for log
-   * greppability) AND surface it to the user once per process as a visible
-   * notice. Without the visible half, asking for model X and silently getting
-   * the provider default is indistinguishable from the model being honored.
-   */
-  private notifyModelFallback(
-    requestedModel: string,
-    logMessage: string,
-    detail: ModelFallbackDetail = {},
-  ): void {
-    this.dlog.warn(logMessage, { modelId: requestedModel, ...detail });
-    if (this.modelFallbackNotified) return;
-    this.modelFallbackNotified = true;
-    this.emitMessage({
-      type: 'assistant',
-      message: {
-        id: randomUUID(),
-        content: [
-          {
-            type: 'text',
-            text:
-              `Requested model \`${requestedModel}\` could not be applied to ${this.manifest.label} ` +
-              `via ACP — running on the provider's configured default model instead.`,
-          },
-        ],
-      },
-    });
-  }
-
-  /**
-   * Select the requested model after session setup, per the manifest's
-   * `setModel` strategy. Skips the sentinel `default` (= the provider's
-   * configured default). For `modelVia: 'cli-arg'` (gemini) the model is
-   * already on the launch args — nothing to do here.
-   */
-  private async applyModelSelection(agent: ACPAgentContext, methods: ACPMethods): Promise<void> {
-    if (this.manifest.modelVia !== 'acp-method' || !this.manifest.setModel) return;
-    const requestedModel = this.options.model;
-    if (!requestedModel || requestedModel === 'default' || !this.activeSessionId) return;
-
-    const declaredMethod = this.manifest.setModel.method;
-    try {
-      // opencode implements the raw method without advertising the capability.
-      if (declaredMethod === 'session/set_model') {
-        await agent.request('session/set_model', {
-          sessionId: this.activeSessionId,
-          modelId: requestedModel,
-        });
-        this.dlog.info('model selected', { via: 'session/set_model', modelId: requestedModel });
-        return;
-      }
-
-      // ACP 0.26+ removed the dedicated `unstable_setSessionModel` method —
-      // the model is now a `category: 'model'` session config option set via
-      // `session/set_config_option`. Use it when the agent advertised one.
-      if (this.modelConfigOption) {
-        const { configId, valueIds } = this.modelConfigOption;
-        if (valueIds.size > 0 && !valueIds.has(requestedModel)) {
-          this.notifyModelFallback(
-            requestedModel,
-            'requested model not offered by agent — using provider default',
-            { available: [...valueIds] },
-          );
-          return;
-        }
-        await agent.request(methods.agent.session.setConfigOption, {
-          sessionId: this.activeSessionId,
-          configId,
-          value: requestedModel,
-        });
-        this.dlog.info('model selected', {
-          via: 'setSessionConfigOption',
-          configId,
-          modelId: requestedModel,
-        });
-        return;
-      }
-
-      this.notifyModelFallback(
-        requestedModel,
-        'no model-selection method on ACP connection — using provider default',
-      );
-    } catch (e) {
-      this.notifyModelFallback(
-        requestedModel,
-        'set-model failed — falling back to provider default',
-        {
-          // SAFETY: ACP SDK rejections are Error instances or JSON-RPC error objects
-          // with `message`; the value is only logged, so a missing one is undefined.
-          error: (e as Error)?.message,
-        },
-      );
-    }
-  }
-
-  /**
-   * Capture the agent's "model" and "thought level" select config options from
-   * a newSession / loadSession response so {@link applyModelSelection} and
-   * {@link applyThoughtLevelSelection} can apply them via
-   * `setSessionConfigOption` (ACP 0.26+). Absent options are recorded as null.
-   */
-  private captureSessionConfigOptions(configOptions: ACPSessionConfigOptions): void {
-    this.modelConfigOption = findSelectConfigOption(configOptions, 'model');
-    this.thoughtLevelConfigOption = findSelectConfigOption(configOptions, 'thought_level');
-  }
-
-  private async applyThoughtLevelSelection(
-    agent: ACPAgentContext,
-    methods: ACPMethods,
-  ): Promise<void> {
-    if (!this.activeSessionId || !this.options.effort) return;
-    if (!this.thoughtLevelConfigOption) return;
-
-    const requestedEffort = this.options.effort === 'max' ? 'xhigh' : this.options.effort;
-    const { configId, valueIds } = this.thoughtLevelConfigOption;
-    if (valueIds.size > 0 && !valueIds.has(requestedEffort)) {
-      this.dlog.warn('thought level not offered by agent — using provider default', {
-        requestedEffort,
-        available: [...valueIds],
-      });
-      return;
-    }
-
-    try {
-      await agent.request(methods.agent.session.setConfigOption, {
-        sessionId: this.activeSessionId,
-        configId,
-        value: requestedEffort,
-      });
-      this.dlog.info('thought level selected', {
-        via: 'setSessionConfigOption',
-        configId,
-        effort: requestedEffort,
-      });
-    } catch (e) {
-      this.emitErrorToolCall(
-        `**${this.manifest.label}:** unable to set thought level "${requestedEffort}" — ${this.extractErrorMessage(e)}`,
-      );
-    }
+  private applyModelSelection(agent: ACPAgentContext, methods: ACPMethods): Promise<void> {
+    return this.sessionOptions.applyModel(agent, methods, this.activeSessionId);
   }
 
   /**
    * Apply the session/permission mode per the manifest. Only `acp-setSessionMode`
    * providers call `setSessionMode`; `cli-flag` (gemini) and `none` (pi/cursor)
    * are handled at spawn time or not at all. Mode is set only on a fresh session
-   * — a resumed session keeps its previously approved mode.
+   * (a resumed session keeps its previously approved mode), unless the manifest
+   * sets `quirks.reapplyModeOnResume`.
    */
   private async applySessionMode(
     agent: ACPAgentContext,
     methods: ACPMethods,
     isResume: boolean,
   ): Promise<void> {
-    if (this.manifest.modeVia !== 'acp-setSessionMode' || isResume || !this.activeSessionId) return;
+    if (this.manifest.modeVia !== 'acp-setSessionMode' || !this.activeSessionId) return;
+    if (isResume && !this.manifest.quirks.reapplyModeOnResume) return;
     const funnyMode = this.options.originalPermissionMode ?? this.options.permissionMode;
     // SAFETY: `modeMap` is keyed by every PermissionMode; an unknown or missing
     // `funnyMode` indexes to undefined and returns below.
@@ -641,9 +599,11 @@ export class GenericACPProcess extends BaseAgentProcess {
     this.lastAssistantText = '';
     this.pendingThought = null;
     this.turnEmitCount = 0;
+    this.lastTodos = undefined;
 
     const startTime = Date.now();
 
+    this.turnRunning = true;
     try {
       const promptParams: ACPPromptRequest = {
         sessionId: this.activeSessionId,
@@ -654,7 +614,10 @@ export class GenericACPProcess extends BaseAgentProcess {
         promptParams,
       );
 
-      this.emitAcpPromptResponseUsage(promptResponse.usage);
+      const contextTokens = this.contextTokensOf(promptResponse._meta);
+      this.emitAcpPromptResponseUsage(
+        contextTokens === undefined ? promptResponse.usage : { inputTokens: contextTokens },
+      );
 
       this.numTurns += 1;
 
@@ -687,6 +650,8 @@ export class GenericACPProcess extends BaseAgentProcess {
           errors: [errorMessage],
         });
       }
+    } finally {
+      this.turnRunning = false;
     }
   }
 
@@ -725,10 +690,7 @@ export class GenericACPProcess extends BaseAgentProcess {
       stopReason,
       modelId: this.options.model,
     });
-    this.emitMessage({
-      type: 'assistant',
-      message: { id: randomUUID(), content: [{ type: 'text', text: notice }] },
-    });
+    this.emitMessage(textMessage(notice));
     this.lastAssistantText = notice;
   }
 
@@ -742,10 +704,13 @@ export class GenericACPProcess extends BaseAgentProcess {
    *     show a structured permission card and wait for the user's decision,
    *     which {@link respondToPermission} sends back on this connection.
    */
-  private async handleRequestPermission(
+  protected async handleRequestPermission(
     params: ACPRequestPermissionRequest,
   ): Promise<ACPRequestPermissionResponse> {
-    const options = readPermissionOptions(params.options);
+    const offered = readPermissionOptions(params.options);
+    const options = this.manifest.quirks.answerAlwaysWithOnce
+      ? { ...offered, allowAlways: undefined }
+      : offered;
     const allow = selectOption(options.allow);
 
     // auto-allow providers (pi) never gate; autoEdit is a full bypass.
@@ -758,7 +723,7 @@ export class GenericACPProcess extends BaseAgentProcess {
     // Taken before the saved-rule lookup: a stop, steer or follow-up during it
     // cancels this request instead of leaving a card nobody waits for.
     const token = this.permissions.token();
-    const fields = readToolCallFields(params.toolCall);
+    const fields = this.readToolCall(params.toolCall);
     const toolName = this.inferToolName(fields);
     const toolInput = buildACPToolInput(toolName, fields);
     const toolInputForRule = serializeToolInputForRule(toolName, toolInput);
@@ -805,6 +770,7 @@ export class GenericACPProcess extends BaseAgentProcess {
   private emitToolUse(toolCallId: string, toolName: string, input: JsonObject): void {
     this.deferredToolInputs.delete(toolCallId);
     this.toolCallsSeen.set(toolCallId, toolName);
+    if (toolName === 'TodoWrite') this.lastTodos = JSON.stringify(input.todos);
     this.emitMessage(toolUseMessage(toolCallId, toolName, input));
     this.accumulatedText = '';
     this.assistantMsgId = randomUUID();
@@ -862,6 +828,10 @@ export class GenericACPProcess extends BaseAgentProcess {
       // commands instead of nothing. (Previously dropped on the floor.)
       case 'available_commands_update':
         this.handleAvailableCommands(update);
+        return;
+      // The options follow the model: switching it can add or drop effort levels.
+      case 'config_option_update':
+        this.sessionOptions.capture(update.configOptions);
         return;
       // Ignore other update types (current_mode_update, etc.)
       default:
@@ -941,6 +911,8 @@ export class GenericACPProcess extends BaseAgentProcess {
     update: ACPToolCallUpdateLike,
     fields: ACPToolCallFields,
   ): string {
+    const own = this.providerToolOutput(update);
+    if (own !== undefined) return own;
     const allowEmpty = this.toolCallsSeen.get(toolCallId)?.startsWith('mcp__') ?? false;
     return extractACPToolOutput(
       { rawOutput: update.rawOutput, content: fields.content },
@@ -951,7 +923,8 @@ export class GenericACPProcess extends BaseAgentProcess {
 
   private handleToolCall(update: ACPToolCallUpdateLike): void {
     const toolCallId = update.toolCallId;
-    const fields = readToolCallFields(update);
+    const fields = this.readToolCall(update);
+    if (this.isCardCall(toolCallId, fields)) return;
     if (this.bufferPreambleToolCall(toolCallId, fields.title)) return;
 
     this.flushPendingThought();
@@ -972,8 +945,9 @@ export class GenericACPProcess extends BaseAgentProcess {
     // Swallow the completion of a buffered preamble tool_call (codex/gemini)
     // — its text already went into the Think buffer; no stray tool_result.
     if (this.toolCallsSeen.get(toolCallId) === 'preamble') return;
+    const fields = this.readToolCall(update);
+    if (this.isCardCall(toolCallId, fields)) return;
     this.flushPendingThought();
-    const fields = readToolCallFields(update);
     const isTerminal = isTerminalToolStatus(update.status);
 
     if (!this.toolCallsSeen.has(toolCallId)) {
@@ -1048,6 +1022,9 @@ export class GenericACPProcess extends BaseAgentProcess {
   private emitPlanAsTodoCard(entries: unknown[] | undefined): void {
     const input = buildTodoWriteInputFromPlanEntries(entries);
     if (input.todos.length === 0) return;
+    const shown = JSON.stringify(input.todos);
+    if (shown === this.lastTodos) return;
+    this.lastTodos = shown;
     const planText = formatPlanChecklist(input.todos.map((todo) => [todo.status, todo.content]));
     this.closeInFlightTaskToolCalls(planText);
 

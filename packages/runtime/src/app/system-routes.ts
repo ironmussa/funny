@@ -21,6 +21,7 @@ import type { Context, Hono } from 'hono';
 import { DATA_DIR } from '../lib/data-dir.js';
 import { log } from '../lib/logger.js';
 import { isString } from '../lib/value-guards.js';
+import { loadProviderKeyEnv } from '../services/agent-startup/agent-env.js';
 import { advertiseProviderState } from '../services/provider-advertisement.js';
 import {
   isInstallableProvider,
@@ -198,7 +199,11 @@ function isPassingFailure(reason: string): boolean {
  * without starting anything: every page load asks every dynamic provider, and
  * each missing CLI used to cost a spawned shell and a misleading `agent_error`.
  */
-async function discoverModels(provider: string, manifest: ProviderManifest | undefined) {
+async function discoverModels(
+  provider: string,
+  manifest: ProviderManifest | undefined,
+  userId: string | undefined,
+) {
   const { discoverAcpModels, discoverPiModels } = await import('@funny/core/agents');
   if (provider === 'pi' || !manifest) return discoverPiModels();
   if (!providerCommandInstalled(manifest.spawn)) {
@@ -208,12 +213,17 @@ async function discoverModels(provider: string, manifest: ProviderManifest | und
       message: `${manifest.label} is not installed on this runner`,
     };
   }
-  const first = await discoverAcpModels(manifest);
+  // The key saved in funny may be the provider's only credential on this runner.
+  const env =
+    userId && manifest.auth.mode === 'provider-key'
+      ? await loadProviderKeyEnv(userId, provider)
+      : undefined;
+  const first = await discoverAcpModels(manifest, { env });
   // An installed CLI sometimes answers an empty list, or fails to start its
   // session, and answers well a moment later (seen with Antigravity): ask again.
   if (first.ok || !RETRIED_DISCOVERY_FAILURES.has(first.reason)) return first;
   await sleep(DISCOVERY_RETRY_DELAY_MS);
-  return discoverAcpModels(manifest);
+  return discoverAcpModels(manifest, { env });
 }
 
 function registerModelDiscoveryRoutes(app: Hono<HonoEnv>): void {
@@ -242,12 +252,13 @@ function registerModelDiscoveryRoutes(app: Hono<HonoEnv>): void {
   const runDiscovery = (
     provider: string,
     manifest: ReturnType<typeof getManifest>,
+    userId: string | undefined,
   ): Promise<ModelsDiscoveryPayload> => {
     const existing = modelsInflight.get(provider);
     if (existing) return existing;
 
     const promise = (async () => {
-      const result = await discoverModels(provider, manifest);
+      const result = await discoverModels(provider, manifest, userId);
       const payload = result.ok
         ? {
             ok: true as const,
@@ -308,18 +319,19 @@ function registerModelDiscoveryRoutes(app: Hono<HonoEnv>): void {
       );
     }
 
+    const userId = c.get('userId');
     const refresh = c.req.query('refresh') === '1' || c.req.query('refresh') === 'true';
     const cached = modelsCache.get(provider);
     if (!refresh && cached) {
       if (Date.now() - cached.at >= MODELS_TTL_MS) {
         // Stale-while-revalidate: serve the last discovery immediately and
         // refresh in the background so UI requests never block on ACP probing.
-        void runDiscovery(provider, manifest).catch(() => {});
+        void runDiscovery(provider, manifest, userId).catch(() => {});
       }
       return c.json(cached.payload);
     }
 
-    const payload = await runDiscovery(provider, manifest);
+    const payload = await runDiscovery(provider, manifest, userId);
     return c.json(payload);
   });
 

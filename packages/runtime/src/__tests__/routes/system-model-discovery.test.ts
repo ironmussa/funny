@@ -10,6 +10,7 @@ const mocks = (() => ({
   discoverAcp: vi.fn(),
   discoverPi: vi.fn(),
   log: { info: vi.fn(), warn: vi.fn() },
+  keyEnv: vi.fn(),
 }))();
 
 mock.module('@funny/core/git', () => ({ getNativeGit: vi.fn() }));
@@ -29,6 +30,9 @@ mock.module('../../utils/provider-detection.js', () => ({
   resetProviderCache: vi.fn(),
 }));
 mock.module('../../services/service-registry.js', () => ({ getServices: () => ({}) }));
+mock.module('../../services/agent-startup/agent-env.js', () => ({
+  loadProviderKeyEnv: mocks.keyEnv,
+}));
 mock.module('../../services/provider-setup.js', () => ({
   isInstallableProvider: () => false,
   providerSetupStatus: vi.fn(),
@@ -38,8 +42,14 @@ mock.module('../../services/provider-setup.js', () => ({
 import { registerSystemRoutes } from '../../app/system-routes.js';
 import type { HonoEnv } from '../../types/hono-env.js';
 
-function createApp() {
+function createApp(userId?: string) {
   const app = new Hono<HonoEnv>();
+  if (userId) {
+    app.use('*', async (c, next) => {
+      c.set('userId', userId);
+      await next();
+    });
+  }
   registerSystemRoutes(app);
   return app;
 }
@@ -63,6 +73,19 @@ describe('GET /api/system/:provider/models', () => {
     expect(mocks.discoverAcp).not.toHaveBeenCalled();
     expect(body).toMatchObject({ ok: false, reason: 'spawn_failed' });
     expect(body.message).toContain('not installed');
+  });
+
+  // The key saved in funny can be Grok's only credential on the runner.
+  it('asks a provider with an API key using the key the user saved', async () => {
+    mocks.installed.mockReturnValue(true);
+    mocks.keyEnv.mockResolvedValue({ XAI_API_KEY: 'xai-test' });
+
+    await createApp('u1').request('/api/system/grok/models');
+
+    expect(mocks.keyEnv).toHaveBeenCalledWith('u1', 'grok');
+    expect(mocks.discoverAcp).toHaveBeenCalledWith(expect.objectContaining({ id: 'grok' }), {
+      env: { XAI_API_KEY: 'xai-test' },
+    });
   });
 
   it('a missing or unconfigured provider is not a warning; another failure is', async () => {

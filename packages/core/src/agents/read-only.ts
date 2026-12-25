@@ -58,6 +58,7 @@ const CREDENTIAL_ENV_VARS = [
   'OPENAI_API_KEY',
   'GEMINI_API_KEY',
   'GOOGLE_API_KEY',
+  'XAI_API_KEY',
   'SSH_AUTH_SOCK',
 ];
 
@@ -74,12 +75,14 @@ const CREDENTIAL_FILES = [
   '.funny',
   '.claude/.credentials.json',
   '.codex/auth.json',
+  '.grok/auth.json',
 ];
 
 /** The login file of a Claude Code or Codex configuration kept outside its default folder. */
 const LOGIN_FILES = [
   ['CLAUDE_CONFIG_DIR', '.credentials.json'],
   ['CODEX_HOME', 'auth.json'],
+  ['GROK_HOME', 'auth.json'],
 ] as const;
 
 /**

@@ -95,6 +95,8 @@ const quirksSchema = z
     permissionModel: z.enum(['gated', 'auto-allow']).optional(),
     filterMcpByCapability: z.boolean().optional(),
     splitGluedAgentMessages: z.boolean().optional(),
+    answerAlwaysWithOnce: z.boolean().optional(),
+    reapplyModeOnResume: z.boolean().optional(),
   })
   .strict();
 
@@ -129,6 +131,7 @@ export const providerManifestSchema = z
     modelVia: z.enum(['acp-method', 'cli-arg']),
     modeVia: z.enum(['acp-setSessionMode', 'cli-flag', 'none']),
     modeMap: modeMapSchema,
+    sessionMeta: z.record(z.string(), z.boolean()).optional(),
     forkCapabilityPaths: z.array(z.string().min(1)),
     builtinTools: z.array(z.string()),
     attachmentLimits: z
@@ -142,6 +145,10 @@ export const providerManifestSchema = z
       .object({
         mode: z.enum(['runner-preauth', 'provider-key']),
         providerKeyId: z.string().min(1).optional(),
+        authenticate: z
+          .object({ notSignedIn: z.string().min(1) })
+          .strict()
+          .optional(),
       })
       .strict(),
     prelaunch: z.enum(['gemini-trust-folder']).optional(),

@@ -7,7 +7,11 @@ interface EnvVars {
   [name: string]: string;
 }
 
-async function loadProviderKeyEnv(userId: string, provider: AgentProvider): Promise<EnvVars> {
+/** The user's saved API keys for `provider`, as the variables its agent reads. */
+export async function loadProviderKeyEnv(
+  userId: string,
+  provider: AgentProvider,
+): Promise<EnvVars> {
   const { PROVIDER_KEY_REGISTRY } = await import('@funny/shared/models');
   const relevantKeys = PROVIDER_KEY_REGISTRY.filter(
     (k) => k.envVar && k.requiredByProviders?.includes(provider),

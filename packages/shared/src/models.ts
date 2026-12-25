@@ -19,6 +19,7 @@ import {
   antigravityModels,
   cursorModels,
   geminiModels,
+  grokModels,
   opencodeModels,
   piModels,
   getManifest,
@@ -204,6 +205,7 @@ export const MODEL_REGISTRY = {
   cursor: cursorModels,
   opencode: opencodeModels,
   antigravity: antigravityModels,
+  grok: grokModels,
 } as const;
 
 // ── Derived model type unions ─────────────────────────────────
@@ -215,6 +217,7 @@ export type PiModel = keyof typeof piModels;
 export type CursorModel = keyof typeof cursorModels;
 export type OpenCodeModel = keyof typeof opencodeModels;
 export type AntigravityModel = keyof typeof antigravityModels;
+export type GrokModel = keyof typeof grokModels;
 export type AgentModel =
   | ClaudeModel
   | CodexModel
@@ -222,7 +225,8 @@ export type AgentModel =
   | PiModel
   | CursorModel
   | OpenCodeModel
-  | AntigravityModel;
+  | AntigravityModel
+  | GrokModel;
 
 // Helper: narrow a provider string to keys of its sub-registry.
 type ModelsOf<P extends keyof typeof MODEL_REGISTRY> = keyof (typeof MODEL_REGISTRY)[P];
@@ -395,6 +399,15 @@ export const PROVIDER_KEY_REGISTRY: ProviderKeyConfig[] = [
     requiredByProviders: ['codex'],
   },
   {
+    id: 'xai',
+    label: 'xAI API Key',
+    helpUrl: 'https://console.x.ai/',
+    description:
+      'Used by Grok when the runner has no Grok login. Alternatively run `grok login --device-auth` once on the runner.',
+    envVar: 'XAI_API_KEY',
+    requiredByProviders: ['grok'],
+  },
+  {
     id: 'cursor',
     label: 'Cursor API Key',
     helpUrl: 'https://cursor.com/dashboard',
@@ -449,16 +462,17 @@ export function resolveModelId(provider: AgentProvider, model: AgentModel): stri
   }
   const def = getModelDefinition(provider, model);
   if (!def) {
-    // Pi, Cursor, opencode and Antigravity expose their catalogs dynamically
+    // Pi, Cursor, opencode, Antigravity and Grok expose their catalogs dynamically
     // (see *-discover.ts). The selected value may already be the wire-format
     // model ID that the Pi SDK, cursor-agent's `unstable_setSessionModel`, or
-    // opencode's / agy's `session/set_model` expects — pass it through instead
+    // opencode's / agy's / grok's `session/set_model` expects — pass it through instead
     // of throwing.
     if (
       provider === 'pi' ||
       provider === 'cursor' ||
       provider === 'opencode' ||
-      provider === 'antigravity'
+      provider === 'antigravity' ||
+      provider === 'grok'
     ) {
       return model;
     }
@@ -582,7 +596,7 @@ export function getDefaultAllowedTools(provider: AgentProvider): string[] {
   if (provider === 'pi') return [...PI_DEFAULT_TOOLS];
   if (provider === 'cursor') return [...CURSOR_DEFAULT_TOOLS];
   if (provider === 'opencode') return [...OPENCODE_DEFAULT_TOOLS];
-  if (provider === 'antigravity') return [];
+  if (provider === 'antigravity' || provider === 'grok') return [];
   if (provider === 'llm-api') return [...LLM_API_DEFAULT_TOOLS];
   return [];
 }
@@ -678,3 +692,6 @@ export const AUTOMATION_PROVIDERS: readonly AgentProvider[] = ['claude', 'pi', '
 export function automationRunsReadOnly(provider: string): boolean {
   return provider === 'codex';
 }
+
+/** What the plan card sends when the user accepts a plan as it is. */
+export const PLAN_ACCEPTED_RESPONSE = 'Plan accepted';

@@ -51,6 +51,8 @@ const cursorModelSchema = z.string().min(1);
 const opencodeModelSchema = z.string().min(1);
 // Antigravity (`agy`) discovers its catalog at runtime too (`session/new`, read by acp-discover.ts).
 const antigravityModelSchema = z.string().min(1);
+// Grok (`grok agent stdio`) lists its models at runtime too.
+const grokModelSchema = z.string().min(1);
 const agentModelSchema = z.union([
   claudeModelSchema,
   codexModelSchema,
@@ -59,6 +61,7 @@ const agentModelSchema = z.union([
   cursorModelSchema,
   opencodeModelSchema,
   antigravityModelSchema,
+  grokModelSchema,
 ]);
 
 /**

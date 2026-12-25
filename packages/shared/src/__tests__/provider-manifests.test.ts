@@ -1,5 +1,6 @@
 import { describe, expect, test } from 'bun:test';
 
+import { PROVIDER_KEY_REGISTRY } from '../models.js';
 import { ACP_MANIFESTS, getManifest } from '../provider-manifests.js';
 
 describe('getManifest', () => {
@@ -16,4 +17,12 @@ describe('getManifest', () => {
       expect(getManifest(id)).toBeUndefined();
     }
   });
+});
+
+test('every provider key a manifest names can be saved, and is delivered to that provider', () => {
+  for (const { id, auth } of Object.values(ACP_MANIFESTS)) {
+    if (!('providerKeyId' in auth) || !auth.providerKeyId) continue;
+    const key = PROVIDER_KEY_REGISTRY.find((entry) => entry.id === auth.providerKeyId);
+    expect(key?.requiredByProviders).toContain(id);
+  }
 });

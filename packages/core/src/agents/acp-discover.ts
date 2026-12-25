@@ -16,6 +16,7 @@ import { runAsync } from '@funny/shared/async';
 import type { ProviderManifest } from '@funny/shared/provider-manifest';
 import { resolveSpawnCommand } from '@funny/shared/provider-manifest';
 
+import { authenticateAcpAgent } from './acp-authenticate.js';
 import { spawnAcpProbe } from './acp-probe-spawn.js';
 import { childAcpStream } from './acp-stream.js';
 import { killProcessTree } from './base-process.js';
@@ -97,15 +98,22 @@ export async function discoverAcpModels(
     const agent = connection.agent;
 
     try {
-      await agent.request(methods.agent.initialize, {
+      const initResult = await agent.request(methods.agent.initialize, {
         protocolVersion: 1,
         clientInfo: { name: `funny-${manifest.id}-discover`, version: '1.0.0' },
         clientCapabilities: {},
       });
 
+      const signedIn = await authenticateAcpAgent(manifest, agent, methods, initResult._meta);
+      if (signedIn.isErr()) {
+        cleanup();
+        return { ok: false, reason: 'auth_required', message: signedIn.error.message };
+      }
+
       const sessionResponse = await agent.request(methods.agent.session.new, {
         cwd,
         mcpServers: [],
+        ...(manifest.sessionMeta && { _meta: manifest.sessionMeta }),
       });
       // SAFETY: `models` is an unstable ACP extension the SDK response type does not
       // declare; it is only read through optional chaining and `Array.isArray` below,

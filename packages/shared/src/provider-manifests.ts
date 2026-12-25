@@ -101,6 +101,16 @@ export const antigravityModels = {
   },
 } as const satisfies Record<string, ModelDefinition>;
 
+// Grok Build (`grok`) lists the models of the user's xAI account at runtime.
+export const grokModels = {
+  default: {
+    id: 'default',
+    label: 'Grok (configured default)',
+    contextWindow: 500_000,
+    i18nKey: 'grokDefault',
+  },
+} as const satisfies Record<string, ModelDefinition>;
+
 // ─── Manifests ───────────────────────────────────────────────────────────────
 
 export const geminiManifest: ProviderManifest = {
@@ -291,6 +301,72 @@ export const antigravityManifest: ProviderManifest = {
   },
 };
 
+/**
+ * xAI's Grok Build CLI (`grok`), driven over ACP (`grok agent stdio`):
+ *   - auth: `session/new` needs an ACP `authenticate` first. The agent names the
+ *     method to use: the login done once on the runner (`grok login`), else the
+ *     `XAI_API_KEY` funny injects from the user's saved xAI key.
+ *   - models: `session/new` lists them; selected with `session/set_model`. The
+ *     effort is a `thought_level` config option.
+ *   - modes: `default` | `plan` | `ask`. Grok's `ask` only answers questions, so
+ *     funny's ask uses `default`, which asks before each action. A user whose
+ *     own configuration approves everything would never be asked: `sessionMeta`
+ *     turns that off, and funny's autoEdit approves each request itself.
+ *   - no native fork over ACP.
+ */
+export const grokManifest: ProviderManifest = {
+  id: 'grok',
+  label: 'Grok',
+  kind: 'acp',
+  spawn: {
+    command: 'grok',
+    // A shared leader process would run the session with another process's settings.
+    args: ['agent', '--no-leader', 'stdio'],
+    binEnvVars: ['GROK_BINARY_PATH', 'ACP_GROK_BIN'],
+  },
+  models: { kind: 'dynamic', sentinel: grokModels.default, defaultModel: 'default' },
+  setModel: { method: 'session/set_model' },
+  modelVia: 'acp-method',
+  modeVia: 'acp-setSessionMode',
+  modeMap: {
+    plan: 'plan',
+    ask: 'default',
+    confirmEdit: 'default',
+    auto: 'default',
+    autoEdit: 'default',
+  },
+  sessionMeta: { yoloMode: false, autoMode: false },
+  forkCapabilityPaths: [],
+  builtinTools: [
+    'read_file',
+    'list_dir',
+    'grep',
+    'search_replace',
+    'run_terminal_command',
+    'todo_write',
+    'web_search',
+    'web_fetch',
+  ],
+  attachmentLimits: { inlineMaxBytes: 100 * KB, uploadMaxBytes: 10 * MB, hardMaxBytes: 15 * MB },
+  auth: {
+    mode: 'provider-key',
+    providerKeyId: 'xai',
+    authenticate: {
+      notSignedIn:
+        'Grok is not signed in: authentication required. Run `grok login --device-auth` on the runner, or save an xAI API key in Settings.',
+    },
+  },
+  quirks: {
+    planRender: 'todoCard',
+    deferUnrenderableToolInput: true,
+    synthToolUseFromOrphanUpdate: true,
+    permissionModel: 'gated',
+    filterMcpByCapability: true,
+    answerAlwaysWithOnce: true,
+    reapplyModeOnResume: true,
+  },
+};
+
 // ─── Registry ────────────────────────────────────────────────────────────────
 
 /** All bundled ACP provider manifests, keyed by provider id. */
@@ -299,6 +375,7 @@ export const ACP_MANIFESTS = {
   cursor: cursorManifest,
   opencode: opencodeManifest,
   antigravity: antigravityManifest,
+  grok: grokManifest,
 } as const satisfies Record<string, ProviderManifest>;
 
 /** Compile-time known ACP provider ids (the bundled set). */

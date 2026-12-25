@@ -34,6 +34,7 @@ export type ACPRequestPermissionRequest =
 export type ACPRequestPermissionResponse =
   import('@agentclientprotocol/sdk/unstable').RequestPermissionResponse;
 export type ACPConnection = import('@agentclientprotocol/sdk/unstable').ClientConnection;
+export type ACPClientApp = ReturnType<ACPSDK['client']>;
 export type ACPPromptRequest = import('@agentclientprotocol/sdk/unstable').PromptRequest;
 type ACPSessionConfigOption = import('@agentclientprotocol/sdk/unstable').SessionConfigOption;
 type ACPSessionConfigSelectOptions =
@@ -56,6 +57,8 @@ export type ACPPlanUpdate = ACPUpdateOf<'plan'>;
 
 /** The ACP fields `buildACPToolInput` / `inferACPToolName` read from a tool call event. */
 export interface ACPToolCallFields {
+  /** funny's own tool name, when the provider's metadata says which tool it is. */
+  canonicalName?: string;
   name: string | undefined;
   kind: string | undefined;
   title: string;
@@ -232,6 +235,14 @@ export function toolUseMessage(
       id: randomUUID(),
       content: [{ type: 'tool_use', id: toolCallId, name, input }],
     },
+  };
+}
+
+/** An assistant message with one text block, under a fresh message id. */
+export function textMessage(text: string): CLIMessage {
+  return {
+    type: 'assistant',
+    message: { id: randomUUID(), content: [{ type: 'text', text }] },
   };
 }
 

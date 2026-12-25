@@ -80,7 +80,7 @@ describe('process-factory', () => {
   });
 
   test('gated ACP providers answer approvals on the live connection', () => {
-    for (const provider of ['antigravity', 'gemini', 'cursor', 'opencode']) {
+    for (const provider of ['antigravity', 'grok', 'gemini', 'cursor', 'opencode']) {
       expect(resolvePermissionApprovalCapability(provider)).toEqual({
         kind: 'structured',
         transport: 'codex-acp',

@@ -1,6 +1,6 @@
 # funny — quickstart
 
-funny (`@ironmussa/funny`) is a local-first and team workspace for running multiple coding agents (Claude, Codex, Gemini, Pi, Cursor, opencode, and other ACP-compatible providers) in parallel. Each agent thread runs in its own isolated git worktree, streams its session into a web UI in real time, and exposes review/terminal/browser/git controls so many tasks can move at once. See [README.md](../README.md) for the full feature list and [INSTALL.md](../INSTALL.md) for setup scenarios.
+funny (`@ironmussa/funny`) is a local-first and team workspace for running multiple coding agents (Claude, Codex, Gemini, Pi, Cursor, opencode, Grok, and other ACP-compatible providers) in parallel. Each agent thread runs in its own isolated git worktree, streams its session into a web UI in real time, and exposes review/terminal/browser/git controls so many tasks can move at once. See [README.md](../README.md) for the full feature list and [INSTALL.md](../INSTALL.md) for setup scenarios.
 
 It ships as a Bun workspaces monorepo with **19 packages** under `packages/*`, a CLI entrypoint (`bin/funny.js`), and an optional Electron desktop app (`packages/desktop`).
 

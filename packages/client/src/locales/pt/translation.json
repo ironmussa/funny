@@ -249,7 +249,8 @@
       "gemini25flash": "Gemini 2.5 Flash",
       "gemini20flash": "Gemini 2.0 Flash",
       "opencodeDefault": "opencode (padrão configurado)",
-      "antigravityDefault": "Antigravity (padrão configurado)"
+      "antigravityDefault": "Antigravity (padrão configurado)",
+      "grokDefault": "Grok (padrão configurado)"
     },
     "prOpen": "PR #{{number}}",
     "prMerged": "PR #{{number}} (mesclado)",

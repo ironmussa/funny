@@ -18,6 +18,7 @@ export const UTILITY_MODEL_AGENT_PROVIDERS = [
   'cursor',
   'opencode',
   'antigravity',
+  'grok',
 ] as const;
 
 /** Direct LLM API backends (plus legacy `claude-sdk` alias) kept for compatibility. */

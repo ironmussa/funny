@@ -4,11 +4,11 @@
 
 funny is a local and team workspace for running coding agents side by side. It starts each thread in its own git worktree, streams the agent session into a web UI, and gives you the review, terminal, browser, and project controls needed to keep many tasks moving at once.
 
-Claude is built in, but funny is no longer a Claude-only or cloud-only surface. You can run Claude, Codex, Gemini, Pi, Cursor, opencode, and other ACP-compatible providers from the same project, with project defaults, provider keys, and Claude execution profiles for different accounts or subscriptions.
+Claude is built in, but funny is no longer a Claude-only or cloud-only surface. You can run Claude, Codex, Gemini, Pi, Cursor, opencode, Grok, and other ACP-compatible providers from the same project, with project defaults, provider keys, and Claude execution profiles for different accounts or subscriptions.
 
 ## Features
 
-- **Multi-provider agents** — Run Claude, Codex, Gemini, Pi, Cursor, opencode, or installed ACP providers from one workspace
+- **Multi-provider agents** — Run Claude, Codex, Gemini, Pi, Cursor, opencode, Grok, or installed ACP providers from one workspace
 - **Claude execution profiles** — Bind projects to different Claude config directories and subscription logins
 - **Parallel execution** — Run multiple coding agents simultaneously on different branches
 - **Git worktree isolation** — Each thread gets its own isolated working directory
@@ -61,7 +61,7 @@ bun start
   - Claude: [Claude CLI](https://claude.ai/code)
   - Codex: OpenAI API key and a Codex ACP binary
   - Gemini: Gemini CLI / API key
-  - Pi, Cursor, opencode, or another installed ACP provider
+  - Pi, Cursor, opencode, Grok, or another installed ACP provider
 
 ## Usage
 
@@ -325,13 +325,13 @@ Full guide — installing, managing, and **creating** plugins (the `@funny/plugi
 
 ## Agent Providers
 
-funny can drive multiple coding agents from the same project. Claude runs through the Claude Agent SDK, and ACP providers run through small declarative manifests that point at an agent CLI already installed on your **runner**. Bundled ACP providers include Codex, Gemini, Pi, Cursor, and opencode; third-party providers can be installed without touching the core. Claude is always available.
+funny can drive multiple coding agents from the same project. Claude runs through the Claude Agent SDK, and ACP providers run through small declarative manifests that point at an agent CLI already installed on your **runner**. Bundled ACP providers include Codex, Gemini, Pi, Cursor, opencode, and Grok; third-party providers can be installed without touching the core. Claude is always available.
 
 Manage everything from **Settings → Providers** (gear icon at the bottom of the sidebar → **Providers**, or open `/preferences/providers` directly):
 
-- **Built-in providers** — toggle each bundled ACP provider (Codex / Gemini / Pi / Cursor / opencode) on or off with **Enable / Disable**. The change is live (no restart) and updates the model picker immediately. It's **session-scoped** — see `FUNNY_PROVIDERS` below to make a lean set the default.
+- **Built-in providers** — toggle each bundled ACP provider (Codex / Gemini / Pi / Cursor / opencode / Grok) on or off with **Enable / Disable**. The change is live (no restart) and updates the model picker immediately. It's **session-scoped** — see `FUNNY_PROVIDERS` below to make a lean set the default.
 - **Installed providers** — install a third-party provider from a git repo or a local path on the runner, or remove one. On install, funny discloses the exact binary the provider will launch.
-- **Provider keys** — store per-user keys such as GitHub, OpenAI, Gemini, and Cursor so runners can inject the right environment for the selected provider.
+- **Provider keys** — store per-user keys such as GitHub, OpenAI, Gemini, Cursor, and xAI so runners can inject the right environment for the selected provider.
 
 ```bash
 # On the RUNNER, choose which built-in ACP providers are active by default.

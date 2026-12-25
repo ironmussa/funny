@@ -1,6 +1,7 @@
+import { PLAN_ACCEPTED_RESPONSE } from '@funny/shared/models';
+
 import type { PlanComment } from './plan-annotations';
 
-const PLAN_ACCEPTED_RESPONSE = 'Plan accepted';
 export const PLAN_REJECTED_RESPONSE = 'Plan rejected. Do not proceed with this plan.';
 
 export function formatPlanAcceptedResponse(plan: string, originalPlan?: string) {

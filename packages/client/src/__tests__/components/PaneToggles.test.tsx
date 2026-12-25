@@ -47,17 +47,30 @@ class FakeObserver {
   }
 }
 
+/** Reports an element's size as soon as it is observed, as browsers do. */
+class FakeResizeObserver {
+  constructor(private readonly report: () => void) {}
+  observe() {
+    this.report();
+  }
+  unobserve() {}
+  disconnect() {}
+}
+
 const original = globalThis.IntersectionObserver;
+const originalResize = globalThis.ResizeObserver;
 
 beforeEach(() => {
   FakeObserver.all = [];
   (globalThis as { IntersectionObserver: unknown }).IntersectionObserver = FakeObserver;
+  (globalThis as { ResizeObserver: unknown }).ResizeObserver = FakeResizeObserver;
   useNavigatorStore.getState().setHidden(false);
   useWorkbenchStore.setState({ enabled: true, shown: true });
   useUIStore.setState({ analyticsOpen: false, automationInboxOpen: false, testRunnerOpen: false });
 });
 afterEach(() => {
   globalThis.IntersectionObserver = original;
+  globalThis.ResizeObserver = originalResize;
 });
 
 function renderToggles(route = '/') {

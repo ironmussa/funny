@@ -73,7 +73,8 @@ export function watchCorner(region: HTMLElement, corner: PaneCorner): () => void
     headers.forEach((header) => next.observe(header));
   };
 
-  observe();
+  // It reports the region's size at once, after the frame's layout and before its paint: read here,
+  // while a view comes back, the size made the browser lay the whole page out twice.
   const resize = new ResizeObserver(observe);
   resize.observe(region);
   return () => {

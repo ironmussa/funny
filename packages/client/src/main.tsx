@@ -36,6 +36,7 @@ import { useSessionProfile } from './hooks/use-session-profile';
 import { resolveClientLogLevel } from './lib/client-logger';
 import { keepHotUpdatesLocal } from './lib/console-capture';
 import { bindDataLayerToSession } from './lib/data-layer-session';
+import { stopOwnerStacks } from './lib/dev-owner-stacks';
 import { takeGithubReturn } from './lib/github-return';
 import './lib/thread-context-source';
 import { otlpEnabled, otlpEndpoint } from './lib/otlp-config';
@@ -68,6 +69,9 @@ const hasInitialThread = prefetchInitialThread(initialPathname);
 // so its view code—not the API—is the critical path. Start that chunk beside
 // the data prefetch instead of waiting for the lazy App graph to evaluate.
 if (hasInitialThread) void preloadThreadView();
+
+// Before the first render. VITE_OWNER_STACKS=true keeps the full stacks in React's warnings.
+if (import.meta.env.DEV && import.meta.env.VITE_OWNER_STACKS !== 'true') stopOwnerStacks();
 
 // Why Did You Render adds substantial development-only startup work. Keep it
 // available for focused diagnostics without charging every normal reload.

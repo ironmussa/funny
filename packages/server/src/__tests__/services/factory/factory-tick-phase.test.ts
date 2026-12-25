@@ -43,6 +43,21 @@ describe('a factory tick', () => {
     warn.mockRestore();
   });
 
+  // Regression: a change of a run between two ticks noted a phase, and the next
+  // tick counted the idle minute before it: "slow" ticks of 85 s that took 25.
+  test('a tick starts its own clock, whatever was noted before it', async () => {
+    const warn = spyOn(log, 'warn').mockImplementation(() => log);
+    const w = ticking();
+    setSystemTime(new Date(START));
+    enterTickPhase(w, 'f1', 'run wakes');
+    setSystemTime(new Date(START + 55_000));
+    await runTick(w, 'f1', async () => {
+      setSystemTime(new Date(START + 65_000));
+    });
+    expect(warn).not.toHaveBeenCalled();
+    warn.mockRestore();
+  });
+
   test('a tick that throws is logged with its part and frees the factory', async () => {
     const error = spyOn(log, 'error').mockImplementation(() => log);
     const w = ticking();

@@ -41,7 +41,6 @@ import {
 } from './factory-agent-tools.js';
 import { readRunWakeEvents, runStateKey, wakeText } from './factory-run-wake-events.js';
 import type { FactoryWatcherContext } from './factory-watcher-state.js';
-import { enterTickPhase } from './factory-watcher-tick.js';
 
 /** Wakes a subscription gives when the agent names none, and the most it may ask for. */
 const DEFAULT_WAKES = 50;
@@ -221,12 +220,14 @@ function liveRunWakeDeps(
   };
 }
 
-/** The watcher's tick phase: wakes for one factory's subscribed threads, on their owner's runner. */
+/**
+ * Wakes for one factory's subscribed threads, on their owner's runner: a part of
+ * the watcher's tick, and between ticks what a change of a run starts.
+ */
 export async function wakeSubscribedThreadsOf(
-  w: Pick<FactoryWatcherContext, 'tickPhases' | 'deps'>,
+  w: Pick<FactoryWatcherContext, 'deps'>,
   factoryId: string,
 ): Promise<RunWakeReport> {
-  enterTickPhase(w, factoryId, 'run wakes');
   const ports = w.deps.ports;
   return wakeSubscribedThreads(
     liveRunWakeDeps(

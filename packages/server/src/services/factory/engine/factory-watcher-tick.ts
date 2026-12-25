@@ -19,7 +19,7 @@ const SLOW_TICK_MS = 60_000;
 
 type Ticking = Pick<FactoryWatcherContext, 'busy' | 'tickPhases'>;
 
-/** Note that the factory's tick enters `phase`. */
+/** Note that the factory's tick enters `phase`. Only the tick itself may call it. */
 export function enterTickPhase(
   w: Pick<FactoryWatcherContext, 'tickPhases'>,
   id: string,
@@ -47,6 +47,8 @@ export function runTick(w: Ticking, id: string, fire: () => Promise<void>): Prom
     return Promise.resolve();
   }
   w.busy.add(id);
+  // A phase noted between two ticks would make this one look a minute older.
+  w.tickPhases.delete(id);
   enterTickPhase(w, id, 'read factory');
   return fire()
     .catch((cause: unknown) => {

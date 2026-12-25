@@ -28,5 +28,6 @@ export async function measureFactory(
   enterTickPhase(w, factory.id, 'scoring');
   await sweepScoresOf(w, factory, repo, mode, paused);
   // Threads that follow this factory's runs (openspec project-orchestrator-tools, D7).
+  enterTickPhase(w, factory.id, 'run wakes');
   await wakeSubscribedThreadsOf(w, factory.id);
 }

@@ -5,7 +5,7 @@
  */
 import { beforeEach, describe, expect, test } from 'bun:test';
 
-import { errAsync, okAsync } from 'neverthrow';
+import { errAsync, okAsync, ResultAsync } from 'neverthrow';
 
 import {
   createMergeChecksStore,
@@ -246,6 +246,32 @@ describe('sweepMergeDurability', () => {
       { factoryId, reader },
     );
     expect(again.checked).toBe(0);
+  });
+
+  // Regression: 25 watched merges, read one by one, held the factory's tick for 20 s.
+  test('reads several merges at once, but never many', async () => {
+    for (let i = 0; i < 12; i++) await mergedRun(100 + i * 10, MERGED_AT);
+    let reading = 0;
+    let most = 0;
+    const { host } = fakeHost({
+      activitySince: () => {
+        reading += 1;
+        most = Math.max(most, reading);
+        const read = new Promise<typeof quiet>((resolve) =>
+          setTimeout(() => {
+            reading -= 1;
+            resolve(quiet);
+          }, 1),
+        );
+        return ResultAsync.fromSafePromise(read);
+      },
+    });
+    const report = await sweepMergeDurability(
+      { host, now: () => MERGED + DAY },
+      { factoryId, reader },
+    );
+    expect(report).toMatchObject({ checked: 12, failed: 0 });
+    expect(most).toBe(5);
   });
 
   test('the server was down past the 14 days: one check, inside the window, then held', async () => {

@@ -8,10 +8,11 @@
  * D5/D6): each tick starts a watch for the factory's merges of the last 14
  * days that have none, then checks the watches that are due, at most once an
  * hour each and once more after their 14 days. One commit listing per branch
- * serves every watched merge of it. A host that does not answer leaves the
+ * serves every watched merge of it, and a few merges are read at a time. A host that does not answer leaves the
  * watch `watching` for the next check. A result changes nothing on the run.
  */
 
+import { createConcurrencyLimiter } from '@funny/shared/async';
 import { errorMessage } from '@funny/shared/errors';
 
 import { log } from '../../../lib/logger.js';
@@ -42,6 +43,9 @@ export interface DurabilitySweepDeps {
   store?: MergeChecksStore;
   now?: () => number;
 }
+
+/** Merges read from the host at once: one by one, 25 of them held the tick for 20 s. */
+const READS_AT_ONCE = 5;
 
 /** What one sweep did, for its log line and its tests. */
 export interface DurabilitySweepReport {
@@ -179,16 +183,17 @@ export async function sweepMergeDurability(
     const due = (await store.due(scope.factoryId, now)).unwrapOr([]);
     if (due.length === 0) return report;
     const commits = await commitsByBranch(deps.host, scope.reader, due);
-    for (const watched of due) {
-      const row = await withMergeSha(deps.host, store, scope.reader, watched);
-      const readings = await readingsOf(
-        deps.host,
-        scope.reader,
-        row,
-        commits.get(row.baseBranch) ?? null,
-      );
-      await checkOne(store, row, readings, now, report);
-    }
+    const limit = createConcurrencyLimiter(READS_AT_ONCE);
+    await Promise.all(
+      due.map((watched) =>
+        limit(async () => {
+          const row = await withMergeSha(deps.host, store, scope.reader, watched);
+          const branchCommits = commits.get(row.baseBranch) ?? null;
+          const readings = await readingsOf(deps.host, scope.reader, row, branchCommits);
+          await checkOne(store, row, readings, now, report);
+        }),
+      ),
+    );
     log.info('Issue factory checked merge durability', {
       namespace: 'factory',
       factoryId: scope.factoryId,

@@ -362,11 +362,36 @@ function flattenMessages(messages: any[], relations: AgentRelations): FlatItem[]
   return flat;
 }
 
+/** Whether an event happened between two calls, so its card goes between them. */
+type EventBetween = (before: string | undefined, after: string | undefined) => boolean;
+
 /**
- * Group consecutive same-type tool calls (across message boundaries).
+ * Tells where events cut the tool calls. A group or a run is one item placed by
+ * its first call's time, so without a cut the card of an event inside it (a
+ * compaction, a commit) falls below the whole run, and moves down as it grows.
+ */
+function eventCuts(events: RenderItem[]): EventBetween {
+  const times = events.flatMap((event) => getItemTimestamp(event) || []).sort();
+  return (before, after) => {
+    if (!before || !after) return false;
+    // The first event at or after the earlier call (an event sorts after a call of its time).
+    let low = 0;
+    let high = times.length;
+    while (low < high) {
+      const middle = (low + high) >> 1;
+      if (times[middle] < before) low = middle + 1;
+      else high = middle;
+    }
+    return low < times.length && times[low] < after;
+  };
+}
+
+/**
+ * Group consecutive same-type tool calls (across message boundaries), cut where
+ * an event happened between two of them.
  * Messages are kept in-order; only toolcall items get grouped.
  */
-function groupFlatItems(flat: FlatItem[]): RenderItem[] {
+function groupFlatItems(flat: FlatItem[], eventBetween: EventBetween): RenderItem[] {
   const grouped: RenderItem[] = [];
   let pendingToolCalls: { tc: any }[] = [];
 
@@ -379,6 +404,7 @@ function groupFlatItems(flat: FlatItem[]): RenderItem[] {
 
   for (const item of flat) {
     if (item.type === 'toolcall') {
+      if (eventBetween(pendingToolCalls.at(-1)?.tc.timestamp, item.tc.timestamp)) flushToolCalls();
       pendingToolCalls.push(item);
     } else {
       flushToolCalls();
@@ -447,17 +473,28 @@ function isToolItem(item: RenderItem | undefined): item is ToolItem {
   return item?.type === 'toolcall' || item?.type === 'toolcall-group';
 }
 
-/** Wrap consecutive tool call items into a single toolcall-run for tighter spacing. */
-function wrapToolCallRuns(items: RenderItem[]): RenderItem[] {
+/** When the last call of a tool item, or of a run's last item, was made. */
+function lastCallTimestamp(item: ToolItem | { type: 'toolcall-run'; items: ToolItem[] }) {
+  const tool = item.type === 'toolcall-run' ? item.items[item.items.length - 1] : item;
+  return tool.type === 'toolcall' ? tool.tc.timestamp : tool.calls.at(-1)?.timestamp;
+}
+
+/**
+ * Wrap consecutive tool call items into a single toolcall-run for tighter
+ * spacing, cut where an event happened between two of them.
+ */
+function wrapToolCallRuns(items: RenderItem[], eventBetween: EventBetween): RenderItem[] {
   const final: RenderItem[] = [];
   for (const item of items) {
     const last = final[final.length - 1];
-    if (isToolItem(item) && last?.type === 'toolcall-run') {
-      last.items.push(item);
-    } else if (isToolItem(item) && isToolItem(last)) {
-      final[final.length - 1] = { type: 'toolcall-run', items: [last, item] };
-    } else {
+    if (!isToolItem(item) || !(isToolItem(last) || last?.type === 'toolcall-run')) {
       final.push(item);
+    } else if (eventBetween(lastCallTimestamp(last), toolItemTimestamp(item))) {
+      final.push(item);
+    } else if (last.type === 'toolcall-run') {
+      last.items.push(item);
+    } else {
+      final[final.length - 1] = { type: 'toolcall-run', items: [last, item] };
     }
   }
   return final;
@@ -581,23 +618,25 @@ export function buildGroupedRenderItems(
   threadStatus?: string,
   factoryCards?: FactoryTimelineCard[],
 ): RenderItem[] {
-  const relations = collectAgentRelations(messages);
-  const flat = flattenMessages(messages, relations);
-  const final = wrapToolCallRuns(dedupeTodoItems(groupFlatItems(flat), messages));
-
   const factoryItems: RenderItem[] = (factoryCards ?? [])
     .filter((card) => !isTrailingFactoryCard(card, messages))
     .map((card) => ({ type: 'factory-card' as const, card }));
-  const hasEvents = threadEvents?.length || compactionEvents?.length || factoryItems.length;
-  if (!hasEvents) return final;
-
-  const eventItems = buildThreadEventItems(withoutPendingStop(threadEvents ?? [], threadStatus));
-  const compactionItems: RenderItem[] = (compactionEvents ?? []).map((e) => ({
+  const compactionItems: RenderItem[] = (compactionEvents ?? []).map((event) => ({
     type: 'compaction-event' as const,
-    event: e,
+    event,
   }));
+  const events = [
+    ...buildThreadEventItems(withoutPendingStop(threadEvents ?? [], threadStatus)),
+    ...compactionItems,
+    ...factoryItems,
+  ];
 
-  const merged = [...final, ...eventItems, ...compactionItems, ...factoryItems];
-  merged.sort(compareByTimestamp);
-  return merged;
+  const eventBetween = eventCuts(events);
+  const flat = flattenMessages(messages, collectAgentRelations(messages));
+  const final = wrapToolCallRuns(
+    dedupeTodoItems(groupFlatItems(flat, eventBetween), messages),
+    eventBetween,
+  );
+  if (events.length === 0) return final;
+  return [...final, ...events].sort(compareByTimestamp);
 }

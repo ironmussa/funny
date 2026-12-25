@@ -345,6 +345,60 @@ describe('buildGroupedRenderItems', () => {
     expect(result[2].type).toBe('message');
   });
 
+  describe('an event in the middle of consecutive tool calls', () => {
+    const at = (second: number) => `2026-01-01T00:00:${String(second).padStart(2, '0')}.000Z`;
+    const call = (id: string, name: string, second: number) => ({
+      id: `m-${id}`,
+      role: 'assistant',
+      content: '',
+      timestamp: at(second),
+      toolCalls: [{ id, name }],
+    });
+    const compaction = (second: number) => ({
+      trigger: 'auto' as const,
+      preTokens: 363_000,
+      timestamp: at(second),
+    });
+
+    test('a compaction stays where it happened while more calls follow it', () => {
+      const messages = [
+        call('a', 'Bash', 1),
+        call('b', 'Bash', 2),
+        call('c', 'Bash', 4),
+        call('d', 'Bash', 5),
+        call('e', 'Read', 6),
+      ];
+      const items = buildGroupedRenderItems(messages, undefined, [compaction(3)]);
+      expect(items.map((i) => i.type)).toEqual([
+        'toolcall-group',
+        'compaction-event',
+        'toolcall-run',
+      ]);
+      expect(items.map(getItemKey)).toEqual(['a', `compact-${at(3)}`, 'c']);
+    });
+
+    test('a run of different tools is split too', () => {
+      const messages = [
+        call('a', 'Bash', 1),
+        call('b', 'Read', 2),
+        call('c', 'Bash', 4),
+        call('d', 'Read', 5),
+      ];
+      const items = buildGroupedRenderItems(messages, undefined, [compaction(3)]);
+      expect(items.map(getItemKey)).toEqual(['a', `compact-${at(3)}`, 'c']);
+    });
+
+    test('an event before or after the calls leaves their group whole', () => {
+      const messages = [call('a', 'Bash', 2), call('b', 'Bash', 3)];
+      const items = buildGroupedRenderItems(messages, undefined, [compaction(1), compaction(4)]);
+      expect(items.map((i) => i.type)).toEqual([
+        'compaction-event',
+        'toolcall-group',
+        'compaction-event',
+      ]);
+    });
+  });
+
   test('does not create invisible timeline rows for persisted agent lifecycle events', () => {
     const messages = [
       makeMessage('m1', 'User message', [], '2024-01-01T00:01:00Z'),

@@ -1,8 +1,8 @@
 import type { GitStatusInfo } from '@funny/shared';
-import type { DomainError } from '@funny/shared/errors';
 import { isWorktreeRemoved } from '@funny/shared/worktree-state';
 
 import { gitApi } from '@/lib/api/git';
+import { isWorktreeMissing } from '@/lib/diff-load-errors';
 import { isScratch, runsInSandbox, sandboxSetupFailed } from '@/lib/thread-variant';
 
 import type { DataLayer } from '../data-layer';
@@ -167,12 +167,6 @@ function missingWorktreeStatus(threadId: string, bk: string): GitStatusInfo {
  */
 export function forgetMissingWorktree(threadId: string, layer: DataLayer = getDataLayer()): void {
   missingWorktreesOf(layer).delete(threadId);
-}
-
-/** The runner's refusal for a thread whose worktree no longer exists. */
-function isWorktreeMissing(error: DomainError): boolean {
-  // The API client keeps the server's `code` on the error object it rejects with.
-  return 'code' in error && error.code === 'worktree-missing';
 }
 
 /** Status of one thread; threads sharing a branch share the request and its freshness. */

@@ -1,4 +1,5 @@
 import type { DiffSummaryResponse, FileDiffSummary } from '@funny/shared';
+import type { DomainError } from '@funny/shared/errors';
 import {
   useCallback,
   useEffect,
@@ -14,6 +15,7 @@ import { useAutoRefreshDiff } from '@/hooks/use-auto-refresh-diff';
 import { useLoadDiffWhenMissing } from '@/hooks/use-load-diff-when-missing';
 import { useStableCallback } from '@/hooks/use-stable-callback';
 import { gitApi } from '@/lib/api/git';
+import { isExpectedDiffLoadError } from '@/lib/diff-load-errors';
 import { parseDiffOld, parseDiffNew } from '@/lib/diff-parse';
 import { createDiffSummaryCache, gitStatusSnapshot } from '@/lib/diff-summary-cache';
 import { metric } from '@/lib/telemetry';
@@ -612,8 +614,10 @@ export function useDiffData({
         ensureLoadedKeyRef.current = null;
       };
 
-      const reportLoadError = (error: { message: string }) => {
-        console.error('Failed to load diff summary:', error);
+      const reportLoadError = (error: DomainError) => {
+        if (!isExpectedDiffLoadError(error)) {
+          console.error('Failed to load diff summary:', error);
+        }
         emitRefreshOutcome('error', target, { error: error.message });
         setLoadError(true);
         setLoadErrorMessage(error.message);

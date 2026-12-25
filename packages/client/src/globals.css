@@ -1073,6 +1073,7 @@ mark.md-search-match[data-active='true'] {
     --sidebar-primary: 0 0% 0%;
     --sidebar-primary-foreground: 0 0% 100%;
     --sidebar-accent: 0 0% 92%;
+    --sidebar-selected: 0 0% 90%;
     --sidebar-accent-foreground: 0 0% 0%;
     --sidebar-border: 0 0% 85%;
 
@@ -1229,9 +1230,6 @@ mark.md-search-match[data-active='true'] {
     --background: 240 6.7% 2.9%;
     --card: 240 6.7% 2.9%;
     --sidebar-background: 240 8.1% 7.3%;
-    /* The thread list paints this (`Sidebar.tsx`); other themes leave it unset
-       and the list takes the window's background. */
-    --thread-list-background: 240 8.1% 7.3%;
 
     /* Hover, menu highlight and the selected row stay a quiet step above
        the window's surface. */
@@ -1268,10 +1266,6 @@ mark.md-search-match[data-active='true'] {
     --thread-dot-failed: hsl(var(--status-error));
     --thread-dot-interrupted: hsl(var(--status-interrupted));
 
-    /* The right side (the workbench) has the left side's gray, a step above
-       the center, so it reads apart from the thread grid. */
-    --right-panel-background: 240 8.1% 7.3%;
-
     /* Tooltips invert against the dark surfaces: white background, black text. */
     --tooltip: hsl(0 0% 100%);
     --tooltip-foreground: hsl(0 0% 0%);
@@ -1305,11 +1299,19 @@ mark.md-search-match[data-active='true'] {
     --status-violet: 263 60% 50%;
   }
 
-  /* Inside the right side, its surface is the background, and hover / selected
-     rows move one step above it so they still show. */
+  /* The right side (the workbench) has the gray of the left one in every theme,
+     so both read apart from the thread in the center. */
+  .right-panel-surface {
+    --background: var(--sidebar-background);
+  }
+
+  /* Hover and selected rows move one step away from that gray where the theme's
+     own accent would barely show on it. */
+  .theme-monochrome .right-panel-surface,
+  .theme-sunrise .right-panel-surface {
+    --accent: 0 0% 91%;
+  }
   .theme-minimal .right-panel-surface {
-    --background: var(--right-panel-background);
-    --sidebar-background: var(--right-panel-background);
     --accent: 0 0% 15%;
     --sidebar-accent: 0 0% 14.5%;
     --sidebar-selected: 0 0% 17%;
@@ -1318,11 +1320,10 @@ mark.md-search-match[data-active='true'] {
   /* The right pane's dockview group (its tab strip) takes the same surface. The
      dockview variables are resolved where they are declared, so they are set
      here rather than through `--background`. */
-  .theme-minimal .dockview-theme-funny .dv-groupview:has(.dv-funny-right-tab) {
-    --dv-group-view-background-color: hsl(var(--right-panel-background));
-    --dv-tabs-and-actions-container-background-color: hsl(var(--right-panel-background));
-    --dv-activegroup-hiddenpanel-tab-background-color: hsl(var(--right-panel-background));
-    --dv-inactivegroup-hiddenpanel-tab-background-color: hsl(var(--right-panel-background));
+  .dockview-theme-funny .dv-groupview:has(.dv-funny-right-tab) {
+    --dv-group-view-background-color: hsl(var(--sidebar-background));
+    --dv-activegroup-hiddenpanel-tab-background-color: hsl(var(--sidebar-background));
+    --dv-inactivegroup-hiddenpanel-tab-background-color: hsl(var(--sidebar-background));
   }
 
   /* Status glyphs (`StatusGlyph` in ThreadStatusPin.tsx): a status with a dot
@@ -1386,6 +1387,7 @@ mark.md-search-match[data-active='true'] {
     --sidebar-primary: 0 0% 9%;
     --sidebar-primary-foreground: 0 0% 100%;
     --sidebar-accent: 0 0% 91%;
+    --sidebar-selected: 0 0% 89%;
     --sidebar-accent-foreground: 0 0% 20%;
     --sidebar-border: 0 0% 88%;
 
@@ -2253,10 +2255,10 @@ mark.md-search-match[data-active='true'] {
      invalid, falls back to auto, and the list opens hidden under the tab strip. */
   --dv-overlay-z-index: 999;
 
-  /* Panel content + tab bar surfaces. Panels keep the thread's background
-     (`RIGHT_PANEL_SURFACE` in App.tsx); the tab bar takes the
-     sidebar's gray, and its tabs are chips on the panel's background,
-     the active one with the selected thread's fill (`bg-sidebar-selected`). */
+  /* Panel content + tab bar surfaces. The tab bar takes the sidebar's gray, and
+     so do the workbench's panels (`.right-panel-surface`); its tabs are chips on
+     the panel's background, the active one with the selected thread's fill
+     (`bg-sidebar-selected`). */
   --dv-group-view-background-color: hsl(var(--background));
   --dv-tabs-and-actions-container-background-color: hsl(var(--sidebar-background));
   --dv-activegroup-visiblepanel-tab-background-color: hsl(var(--sidebar-selected, var(--accent)));

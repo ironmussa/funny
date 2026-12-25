@@ -55,42 +55,37 @@ function AppSidebarBody({ singleProjectId }: { singleProjectId?: string | null }
   useSidebarDragDrop({ threadsScrollRef });
 
   return (
-    // The thread list takes the theme's `--thread-list-background` (Minimal: the
-    // sides' gray), else the thread's background, not the global sidebar's:
-    // `<Sidebar>` owns its color, so the variable is redefined here.
-    <div className="contents [--sidebar-background:var(--thread-list-background,var(--background))]">
-      <Sidebar collapsible="none" className="h-full w-full select-none">
-        <SidebarTopBar />
+    <Sidebar collapsible="none" className="h-full w-full select-none">
+      <SidebarTopBar />
 
-        <SidebarThreadsSection
-          scrollRef={threadsScrollRef}
-          onRenameThread={handleRenameThread}
-          onArchiveThread={handleArchiveThreadFromList}
-          onDeleteThread={handleDeleteThreadFromList}
-          onDeleteProject={handleDeleteProject}
-        />
+      <SidebarThreadsSection
+        scrollRef={threadsScrollRef}
+        onRenameThread={handleRenameThread}
+        onArchiveThread={handleArchiveThreadFromList}
+        onDeleteThread={handleDeleteThreadFromList}
+        onDeleteProject={handleDeleteProject}
+      />
 
-        <SidebarSharedSection />
+      <SidebarSharedSection />
 
-        <SidebarDialogs
-          archiveConfirm={archiveConfirm}
-          setArchiveConfirm={setArchiveConfirm}
-          handleArchiveConfirm={handleArchiveConfirm}
-          deleteThreadConfirm={deleteThreadConfirm}
-          setDeleteThreadConfirm={setDeleteThreadConfirm}
-          handleDeleteThreadConfirm={handleDeleteThreadConfirm}
-          renameProjectState={renameProjectState}
-          setRenameProjectState={setRenameProjectState}
-          handleRenameProjectConfirm={handleRenameProjectConfirm}
-          deleteProjectConfirm={deleteProjectConfirm}
-          setDeleteProjectConfirm={setDeleteProjectConfirm}
-          handleDeleteProjectConfirm={handleDeleteProjectConfirm}
-          issuesProjectId={issuesProjectId}
-          setIssuesProjectId={setIssuesProjectId}
-          actionLoading={actionLoading}
-        />
-      </Sidebar>
-    </div>
+      <SidebarDialogs
+        archiveConfirm={archiveConfirm}
+        setArchiveConfirm={setArchiveConfirm}
+        handleArchiveConfirm={handleArchiveConfirm}
+        deleteThreadConfirm={deleteThreadConfirm}
+        setDeleteThreadConfirm={setDeleteThreadConfirm}
+        handleDeleteThreadConfirm={handleDeleteThreadConfirm}
+        renameProjectState={renameProjectState}
+        setRenameProjectState={setRenameProjectState}
+        handleRenameProjectConfirm={handleRenameProjectConfirm}
+        deleteProjectConfirm={deleteProjectConfirm}
+        setDeleteProjectConfirm={setDeleteProjectConfirm}
+        handleDeleteProjectConfirm={handleDeleteProjectConfirm}
+        issuesProjectId={issuesProjectId}
+        setIssuesProjectId={setIssuesProjectId}
+        actionLoading={actionLoading}
+      />
+    </Sidebar>
   );
 }
 

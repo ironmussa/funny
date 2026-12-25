@@ -23,3 +23,13 @@ test('a dock tab is an outlined chip on the background of its column, the active
   const active = css.match(/> \.dv-tab\.dv-active-tab \{([\s\S]*?)\}/)?.[1];
   expect(active).toContain('border-color: hsl(var(--foreground) / 0.5);');
 });
+
+// Only Minimal painted its sides; the other themes left them on the thread's background.
+test("the workbench has the sidebar's gray in every theme", () => {
+  const surface = css.match(/^ {2}\.right-panel-surface \{([\s\S]*?)\}/m)?.[1];
+  expect(surface).toContain('--background: var(--sidebar-background);');
+  const group = css.match(
+    /^ {2}\.dockview-theme-funny \.dv-groupview:has\(\.dv-funny-right-tab\) \{([\s\S]*?)\}/m,
+  )?.[1];
+  expect(group).toContain('--dv-group-view-background-color: hsl(var(--sidebar-background));');
+});

@@ -137,7 +137,7 @@ const LiveColumnsView = lazy(() =>
   import('@/components/LiveColumnsView').then((m) => ({ default: m.LiveColumnsView })),
 );
 
-/** The surface of every right-side panel: the same background as the thread in the center. */
+/** The surface of every right-side panel: the sidebar's gray (`.right-panel-surface` in globals.css). */
 const RIGHT_PANEL_SURFACE = 'bg-background h-full w-full overflow-clip';
 
 /** A review tab's lazy panel, held back until the primary view is ready. */

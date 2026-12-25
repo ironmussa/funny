@@ -295,7 +295,7 @@ export const CommitGraphTab = memo(function CommitGraphTab({ visible }: CommitGr
   });
 
   const selectedCommit = entries.find((e) => e.hash === selectedHash);
-  const { branchSummaries, branchUncommittedStats, checkoutRowProps } = useBranchCheckouts({
+  const { branchSummaries, checkoutRowProps, ...branchStats } = useBranchCheckouts({
     visible,
     hasGitContext: canReadHistory,
     effectiveThreadId,
@@ -366,7 +366,7 @@ export const CommitGraphTab = memo(function CommitGraphTab({ visible }: CommitGr
     unpulled,
     rebaseEvents,
     wipRawStatus,
-    branchUncommittedStats,
+    ...branchStats,
     avatarByEmail,
     githubAvatarBySha,
     virtualItems,
@@ -446,7 +446,7 @@ export const CommitGraphTab = memo(function CommitGraphTab({ visible }: CommitGr
             avatarByEmail={avatarByEmail}
             unpushed={unpushed}
             unpulled={unpulled}
-            branchUncommittedStats={branchUncommittedStats}
+            {...branchStats}
           />
         )}
         <LoadingMoreBar loading={loadingMore} testId="graph-loading-more" />

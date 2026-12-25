@@ -154,6 +154,8 @@ export {
   type FileHistoryEntry,
 } from './log.js';
 
+export { getBranchDiffStats, type BranchDiffStats } from './branch-diff-stats.js';
+
 export {
   getBranchUncommittedStats,
   resolveBranchWorktreePath,

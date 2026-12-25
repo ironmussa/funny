@@ -5,6 +5,10 @@ import {
   type BranchMenuContext,
   GraphRefBranchMenu,
 } from '@/components/commit-graph/BranchActionsMenu';
+import {
+  BranchTotalDiffStats,
+  BranchUncommittedDiffStats,
+} from '@/components/commit-graph/BranchDiffStats';
 import { CommitActionsMenu } from '@/components/commit-graph/CommitActionsMenu';
 import {
   type GraphEntry,
@@ -29,12 +33,15 @@ import {
   GraphRefChips,
 } from '@/components/commit-graph/GraphRefChips';
 import { RefLeaderLine } from '@/components/commit-graph/RefLeaderLine';
-import { DiffStats } from '@/components/DiffStats';
 import { PRBadge } from '@/components/PRBadge';
 import { HighlightText } from '@/components/ui/highlight-text';
 import { HoverTimeMenu } from '@/components/ui/hover-time-menu';
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip';
-import type { BranchUncommittedStatsDTO, GitRebaseReflogEventDTO } from '@/lib/api/git';
+import type {
+  BranchDiffStatsDTO,
+  BranchUncommittedStatsDTO,
+  GitRebaseReflogEventDTO,
+} from '@/lib/api/git';
 import { useCachedAvatar } from '@/lib/avatar-cache';
 import { type BranchCleanupContext, branchCleanupTargets } from '@/lib/branch-cleanup';
 import type { GraphRow, GraphSegment } from '@/lib/git-graph-lanes';
@@ -47,6 +54,7 @@ import {
   type GraphBranchSummary,
   type GraphNodeParentLabel,
   pinDefaultBranchFirst,
+  isBranchRef,
   isStashRef,
   threadBaseBranchesAt,
 } from '@/lib/graph-refs';
@@ -73,7 +81,9 @@ export interface GraphCommitRowProps {
   /** Focuses the graph on a branch (it becomes the trunk on the first lane). */
   onFocusBranch?: (branch: string) => void;
   branchSummaryByName: ReadonlyMap<string, GraphBranchSummary>;
-  /** Line stats of each local branch's unpushed commits, shown beside its chip. */
+  /** What the branch at this commit changes against the default branch, beside its chip. */
+  branchDiffStats?: BranchDiffStatsDTO;
+  /** Uncommitted lines of each checked-out branch, shown beside its chip. */
   branchUncommittedStats?: ReadonlyMap<string, BranchUncommittedStatsDTO>;
   /** Opens the uncommitted-changes dialog for a branch with dirty working-tree files. */
   onSelectUncommittedBranch?: (stats: BranchUncommittedStatsDTO) => void;
@@ -129,6 +139,7 @@ type GraphCommitRowOwnKeys =
   | 'wipSegment'
   | 'transform'
   | 'rowHeight'
+  | 'branchDiffStats'
   | 'branchUncommittedStats'
   | 'onSelect';
 
@@ -267,6 +278,7 @@ export function GraphCommitRow({
     onCreateThreadFromBranch,
     onFocusBranch,
     branchSummaryByName,
+    branchDiffStats,
     branchUncommittedStats,
     onSelectUncommittedBranch,
     worktreeBranches,
@@ -428,6 +440,8 @@ export function GraphCommitRow({
               prOwner={rowRefs.prOwner}
               prProjectId={prProjectId}
               branchSummaryByName={branchSummaryByName}
+              branchDiffStats={branchDiffStats}
+              defaultBranch={defaultBranch}
               branchUncommittedStats={branchUncommittedStats}
               onSelectUncommittedBranch={onSelectUncommittedBranch}
               worktreeBranches={worktreeBranches}
@@ -673,6 +687,8 @@ type CommitRowRefs = ReturnType<typeof useCommitRowRefs>;
 interface GraphCommitRefsLineProps extends Pick<
   GraphCommitRowProps,
   | 'branchSummaryByName'
+  | 'branchDiffStats'
+  | 'defaultBranch'
   | 'branchUncommittedStats'
   | 'onSelectUncommittedBranch'
   | 'worktreeBranches'
@@ -695,65 +711,6 @@ interface GraphCommitRefsLineProps extends Pick<
   controlsMounted: boolean;
 }
 
-/** The last folder of a path, either separator. */
-function folderName(path: string): string {
-  return path.split(/[\\/]/).findLast(Boolean) ?? path;
-}
-
-/**
- * The files and lines not committed yet where a branch is checked out, beside
- * its chip. A click opens the uncommitted-changes dialog for that branch,
- * never the commit row: every ref line of a commit is inside that row, so
- * the row's click opened the same commit for whichever branch was clicked.
- */
-function BranchUncommittedDiffStats({
-  stats,
-  onSelectUncommittedBranch,
-}: {
-  stats: BranchUncommittedStatsDTO;
-  onSelectUncommittedBranch?: (stats: BranchUncommittedStatsDTO) => void;
-}) {
-  const { t } = useTranslation();
-  const clickable = !!onSelectUncommittedBranch;
-  const where = stats.isCurrent
-    ? t('graph.thisCheckout', 'this checkout')
-    : folderName(stats.worktreePath);
-  return (
-    <Tooltip>
-      <TooltipTrigger asChild>
-        <button
-          type="button"
-          className={cn(
-            'focus-ring-outset inline-flex shrink-0 items-center rounded-full',
-            clickable ? 'cursor-pointer' : 'cursor-default',
-          )}
-          onPointerDown={(event) => event.stopPropagation()}
-          onClick={(event) => {
-            event.stopPropagation();
-            onSelectUncommittedBranch?.(stats);
-          }}
-          data-testid={`graph-branch-uncommitted-stats-${stats.branch}`}
-        >
-          <DiffStats
-            linesAdded={stats.linesAdded}
-            linesDeleted={stats.linesDeleted}
-            dirtyFileCount={stats.filesChanged}
-          />
-        </button>
-      </TooltipTrigger>
-      <TooltipContent side="top">
-        {t('graph.branchUncommittedStats', {
-          count: stats.filesChanged,
-          added: stats.linesAdded,
-          deleted: stats.linesDeleted,
-          where,
-          defaultValue: `Uncommitted: {{count}} files, +{{added}} −{{deleted}} in {{where}}`,
-        })}
-      </TooltipContent>
-    </Tooltip>
-  );
-}
-
 /** What follows a chip on the refs line: diff stats, sync widget, PR badge, and branch ⋮ menu. */
 function refLineTrailing(
   gitRef: CommitRowRefs['foldedRefs'][number],
@@ -762,6 +719,8 @@ function refLineTrailing(
     prOwner,
     prProjectId,
     syncMarkers,
+    branchDiffStats,
+    defaultBranch,
     branchUncommittedStats,
     onSelectUncommittedBranch,
     branchMenu,
@@ -772,6 +731,8 @@ function refLineTrailing(
     | 'prOwner'
     | 'prProjectId'
     | 'syncMarkers'
+    | 'branchDiffStats'
+    | 'defaultBranch'
     | 'branchUncommittedStats'
     | 'onSelectUncommittedBranch'
     | 'branchMenu'
@@ -780,6 +741,8 @@ function refLineTrailing(
 ): ReactNode {
   const uncommitted =
     gitRef.kind === 'local' ? branchUncommittedStats?.get(gitRef.name) : undefined;
+  // The branches of one commit change the same: said once, on the first.
+  const total = gitRef === foldedRefs.find(isBranchRef) ? branchDiffStats : undefined;
   const sync = gitRef === foldedRefs[0] ? syncMarkers : null;
   // Each pull request sits on the line of its branch, once: a folded
   // pair or two refs of one PR show it on the first.
@@ -787,6 +750,7 @@ function refLineTrailing(
   const showPr = !!pr && prOwner.get(pullRequestKey(pr)) === gitRef;
   return (
     <>
+      {total ? <BranchTotalDiffStats stats={total} defaultBranch={defaultBranch} /> : null}
       {uncommitted ? (
         <BranchUncommittedDiffStats
           stats={uncommitted}
@@ -821,6 +785,8 @@ function GraphCommitRefsLine({
   prOwner,
   prProjectId,
   branchSummaryByName,
+  branchDiffStats,
+  defaultBranch,
   branchUncommittedStats,
   onSelectUncommittedBranch,
   worktreeBranches,
@@ -879,6 +845,8 @@ function GraphCommitRefsLine({
             prProjectId,
             syncMarkers,
             branchUncommittedStats,
+            branchDiffStats,
+            defaultBranch,
             onSelectUncommittedBranch,
             branchMenu,
             controlsMounted,

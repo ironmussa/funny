@@ -1,10 +1,9 @@
 import type { TFunction } from 'i18next';
-import { FileIcon } from 'lucide-react';
+import { FileIcon, type LucideIcon } from 'lucide-react';
 import { useTranslation } from 'react-i18next';
 
-import { GIT_STAT_ICON_CLASS, GitStatBadge } from '@/components/git/GitStatChip';
+import { GitStatBadge } from '@/components/git/GitStatChip';
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip';
-import { cn } from '@/lib/utils';
 
 interface DiffStatsProps {
   linesAdded: number;
@@ -23,6 +22,8 @@ interface DiffStatsProps {
    * thread rows and kanban cards), so every diff line is this one.
    */
   bare?: boolean;
+  /** The icon before the file count, to tell two stats on one line apart. */
+  icon?: LucideIcon;
 }
 
 /**
@@ -41,6 +42,7 @@ export function DiffStats({
   variant = 'local',
   tooltips = false,
   bare = false,
+  icon: Icon = FileIcon,
 }: DiffStatsProps) {
   const { t } = useTranslation();
   const hasDirty = dirtyFileCount != null && dirtyFileCount > 0;
@@ -54,7 +56,9 @@ export function DiffStats({
     <span className="inline-flex items-center gap-1 font-mono">
       {hasDirty && (
         <>
-          <FileIcon className={cn(GIT_STAT_ICON_CLASS, 'text-muted-foreground')} />
+          <span className="text-muted-foreground inline-flex">
+            <Icon className="icon-chip" />
+          </span>
           <Stat value={dirtyFileCount} colorClass="text-muted-foreground" tooltip={tips?.files} />
         </>
       )}

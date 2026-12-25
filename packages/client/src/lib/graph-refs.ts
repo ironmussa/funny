@@ -188,6 +188,11 @@ export function isStashRef(name: string): boolean {
   return name === 'refs/stash';
 }
 
+/** Whether a chip is a branch's: not a tag, a detached HEAD or the stash. */
+export function isBranchRef(ref: FoldedRef): boolean {
+  return ref.kind !== 'tag' && ref.name !== 'HEAD' && !isStashRef(ref.name);
+}
+
 /**
  * Branches a new thread can start from at a commit: every branch chip on it
  * (local, or a lone remote-tracking ref named without its remote, since the
@@ -197,7 +202,7 @@ export function isStashRef(name: string): boolean {
 export function threadBaseBranchesAt(refs: readonly FoldedRef[]): string[] {
   const out = new Set<string>();
   for (const ref of refs) {
-    if (ref.kind === 'tag' || ref.name === 'HEAD' || isStashRef(ref.name)) continue;
+    if (!isBranchRef(ref)) continue;
     out.add(ref.kind === 'remote' ? remoteBranchOf(ref.name) : ref.name);
   }
   return [...out];

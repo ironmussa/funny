@@ -171,6 +171,15 @@ export interface BranchUncommittedStatsDTO {
   linesDeleted: number;
 }
 
+/** What a branch changes against the default branch, like its pull request. */
+export interface BranchDiffStatsDTO {
+  /** The commit the branch points at. */
+  tip: string;
+  filesChanged: number;
+  linesAdded: number;
+  linesDeleted: number;
+}
+
 /** Shared envelope for every (flat or graph) log endpoint. */
 interface LogResponse<E extends GitLogEntryDTO> {
   entries: E[];
@@ -345,7 +354,13 @@ export const gitApi = {
       `/git/${threadId}/graph-authors?${graphScopeQuery(scope, focus, refs).slice(1)}`,
       { signal },
     ),
-  /** Line stats of the unpushed commits of each named local branch. */
+  /** What each branch tip changes against the default branch (at most 100 tips). */
+  getBranchDiffStats: (threadId: string, tips: readonly string[], signal?: AbortSignal) =>
+    request<{ stats: BranchDiffStatsDTO[] }>(
+      `/git/${threadId}/branch-diff-stats?tips=${tips.join(',')}`,
+      { signal },
+    ),
+  /** The uncommitted lines of each checked-out branch. */
   getBranchUncommittedStats: (threadId: string, signal?: AbortSignal) =>
     request<{ stats: BranchUncommittedStatsDTO[] }>(`/git/${threadId}/branch-uncommitted-stats`, {
       signal,
@@ -701,6 +716,11 @@ export const gitApi = {
   ) =>
     request<{ authors: GraphAuthorDTO[] }>(
       `/git/project/${projectId}/graph-authors?${graphScopeQuery(scope, focus, refs).slice(1)}`,
+      { signal },
+    ),
+  projectBranchDiffStats: (projectId: string, tips: readonly string[], signal?: AbortSignal) =>
+    request<{ stats: BranchDiffStatsDTO[] }>(
+      `/git/project/${projectId}/branch-diff-stats?tips=${tips.join(',')}`,
       { signal },
     ),
   projectBranchUncommittedStats: (projectId: string, signal?: AbortSignal) =>

@@ -150,3 +150,29 @@ describe('GraphCommitRow: the uncommitted stats beside each branch of a commit',
     expect(onSelect).toHaveBeenCalledTimes(1);
   });
 });
+
+describe('GraphCommitRow: what a branch changes against the default branch', () => {
+  const total = { tip: entry.hash, filesChanged: 5, linesAdded: 138, linesDeleted: 75 };
+  const testId = `graph-branch-diff-stats-${entry.hash}`;
+
+  test('is said once for the branches of one commit, beside the uncommitted lines', () => {
+    renderRow({ branchDiffStats: total });
+
+    const chips = screen.getAllByTestId(testId);
+    expect(chips).toHaveLength(1);
+    expect(chips[0]).toHaveTextContent('5·+138-75');
+    // Chips are ordered by name: feat/8-gate is the first.
+    expect(screen.getByTestId('graph-ref-line-feat/8-gate')).toContainElement(chips[0]);
+    expect(
+      screen.getByTestId('graph-branch-uncommitted-stats-feat/9-repeatable-turn'),
+    ).toBeInTheDocument();
+  });
+
+  test('is not put on a tag', () => {
+    renderRow({
+      entry: { ...entry, refs: [{ name: 'v1.0.0', kind: 'tag' }] },
+      branchDiffStats: total,
+    });
+    expect(screen.queryByTestId(testId)).toBeNull();
+  });
+});

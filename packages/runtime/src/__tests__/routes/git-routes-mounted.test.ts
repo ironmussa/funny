@@ -45,6 +45,7 @@ const mocks = (() => ({
   getLog: vi.fn(),
   getGraphLog: vi.fn(),
   getGraphAuthors: vi.fn(),
+  getBranchDiffStats: vi.fn(),
   getBranchUncommittedStats: vi.fn(),
   resolveGraphFocus: vi.fn(),
   listBranchRefs: vi.fn(),
@@ -115,6 +116,7 @@ mock.module('@funny/core/git', () => {
     getLog: mocks.getLog,
     getGraphLog: mocks.getGraphLog,
     getGraphAuthors: mocks.getGraphAuthors,
+    getBranchDiffStats: mocks.getBranchDiffStats,
     getBranchUncommittedStats: mocks.getBranchUncommittedStats,
     resolveGraphFocus: mocks.resolveGraphFocus,
     listBranchRefs: mocks.listBranchRefs,
@@ -1416,6 +1418,25 @@ describe('gitRoutes (mounted)', () => {
     expect(mocks.getBranchUncommittedStats).toHaveBeenLastCalledWith('/tmp/repo', [], {
       onChanged: expect.any(Function),
     });
+  });
+
+  test('GET /api/git/project/:projectId/branch-diff-stats answers for the tips asked', async () => {
+    const [a, b] = ['a'.repeat(40), 'b'.repeat(40)];
+    const stats = [{ tip: a, filesChanged: 5, linesAdded: 138, linesDeleted: 75 }];
+    mocks.getBranchDiffStats.mockReturnValueOnce(okAsync(stats));
+    const app = makeApp();
+
+    const res = await app.request(`/api/git/project/p1/branch-diff-stats?tips=${a},${b}`);
+    expect(res.status).toBe(200);
+    expect(await res.json()).toEqual({ stats });
+    expect(mocks.getBranchDiffStats).toHaveBeenCalledWith('/tmp/repo', [a, b]);
+
+    mocks.getBranchDiffStats.mockClear();
+    for (const query of ['', '?tips=--output%3D%2Ftmp%2Fx', '?tips=main']) {
+      const refused = await app.request(`/api/git/project/p1/branch-diff-stats${query}`);
+      expect(refused.status).toBe(400);
+    }
+    expect(mocks.getBranchDiffStats).not.toHaveBeenCalled();
   });
 
   test('GET /api/git/project/:projectId/graph-log returns work-tree errors', async () => {

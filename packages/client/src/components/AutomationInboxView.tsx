@@ -18,6 +18,7 @@ import { useAutomationInbox } from '@/data/automations/hooks';
 import { loadInbox } from '@/data/automations/loaders';
 import { useProjects } from '@/data/projects/hooks';
 import { parseRoute } from '@/hooks/route-parser';
+import { useFocusedThreadId } from '@/hooks/use-focused-thread-id';
 import { useLeftViewPath } from '@/hooks/use-left-view';
 import { useProjectScope } from '@/hooks/use-project-scope';
 import { scopedViewPath } from '@/lib/project-scope';
@@ -29,8 +30,6 @@ import { InboxRunList } from './automation-inbox/InboxRunList';
 import { InboxToolbar } from './automation-inbox/InboxToolbar';
 import { useInboxFilters } from './automation-inbox/use-inbox-filters';
 import { useInboxSelection } from './automation-inbox/use-inbox-selection';
-
-import { useFocusedThreadId } from '@/hooks/use-focused-thread-id';
 
 const ALL_PROJECTS = '__all__';
 

@@ -36,12 +36,11 @@ import {
   type SatteriMarkdownSegment,
 } from '@/lib/satteri-markdown-segments';
 import { metric } from '@/lib/telemetry';
+import { focusedThreadId } from '@/lib/thread-focus';
 import { cn } from '@/lib/utils';
 import { getVisualizerForFence } from '@/lib/visualizer-registry';
 import { useProjectStore } from '@/stores/project-store';
 import { editorLabels, useSettingsStore } from '@/stores/settings-store';
-
-import { focusedThreadId } from '@/lib/thread-focus';
 
 type RenderedSegment =
   | { type: 'html'; html: string }

@@ -13,7 +13,7 @@ import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip
 import { toggleWorkbench } from '@/components/workbench/workbench-controller';
 import { useActiveView } from '@/hooks/use-active-view';
 import { cn } from '@/lib/utils';
-import { type ActiveView, boardViewOf, showsNavigator } from '@/lib/views/registry';
+import { boardViewOf, hasLeftPane } from '@/lib/views/registry';
 import { useNavigatorStore } from '@/stores/navigator-store';
 import { useWorkbenchStore } from '@/stores/workbench-store';
 
@@ -77,16 +77,10 @@ function CornerToggle({
   );
 }
 
-/** Whether the view has a left pane to hide now: a board that fills the window has none beside it. */
-function hasLeftPane(view: ActiveView): boolean {
-  const popupBoard = view.def.kind === 'composed' && view.def.threadInPopup;
-  return showsNavigator(view) && !view.boardFillsWindow && !popupBoard;
-}
-
 /**
  * The buttons that show or hide the left pane (the view's navigator, e.g. the
- * thread list) and the right workbench (openspec `unified-tool-workbench`,
- * Ctrl+Alt+B), at the top left and top right corners of the views' area. They
+ * thread list) and the right workbench (openspec
+ * `unified-tool-workbench`, Ctrl+Alt+B), at the top left and top right corners of the views' area. They
  * are drawn once, over the headers, so a button stays where it was when its
  * pane hides. The header under one makes room for it (`corner-clearance.ts`).
  * A view without a pane has no button for it.

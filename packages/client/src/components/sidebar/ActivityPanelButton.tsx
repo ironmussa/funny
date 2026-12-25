@@ -5,13 +5,14 @@ import { useEffect, useMemo, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { useNavigate } from 'react-router-dom';
 
+import { ToolbarTip } from '@/components/app-toolbar/ToolbarTip';
 import { ConfirmDialog } from '@/components/ConfirmDialog';
 import { LoadMoreSentinel } from '@/components/LoadMoreSentinel';
 import { Badge } from '@/components/ui/badge';
+import { Button } from '@/components/ui/button';
 import { EmptyState } from '@/components/ui/empty-state';
 import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover';
 import { ScrollArea } from '@/components/ui/scroll-area';
-import { SidebarMenuButton, SidebarMenuItem } from '@/components/ui/sidebar';
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
 import { toast } from '@/components/ui/toast';
 import { TooltipCode } from '@/components/ui/tooltip-code';
@@ -355,45 +356,19 @@ function PanelTabs() {
   );
 }
 
-/**
- * What the trigger counts: running work and failures. Expanded, two badges
- * after the label; folded to icons, a dot on the icon (red when something failed).
- */
+/** What the trigger counts, after its icon: running work and failures. */
 function TriggerCounts({ running, failed }: { running: number; failed: number }) {
   return (
     <>
       {running > 0 && (
-        <Badge
-          variant="secondary"
-          size="xs"
-          className="ml-auto shrink-0 group-data-[collapsible=icon]:hidden"
-          data-testid="sidebar-activity-running-count"
-        >
+        <Badge variant="secondary" size="xs" data-testid="sidebar-activity-running-count">
           {running}
         </Badge>
       )}
       {failed > 0 && (
-        <Badge
-          variant="destructive"
-          size="xs"
-          className={cn(
-            'shrink-0 group-data-[collapsible=icon]:hidden',
-            running === 0 && 'ml-auto',
-          )}
-          data-testid="sidebar-activity-failed-count"
-        >
+        <Badge variant="destructive" size="xs" data-testid="sidebar-activity-failed-count">
           {failed}
         </Badge>
-      )}
-      {(running > 0 || failed > 0) && (
-        <span
-          aria-hidden
-          data-testid="sidebar-activity-dot"
-          className={cn(
-            'absolute top-1 right-1 hidden size-1.5 rounded-full group-data-[collapsible=icon]:block',
-            failed > 0 ? 'bg-destructive' : 'bg-primary',
-          )}
-        />
       )}
     </>
   );
@@ -460,7 +435,7 @@ function ActivityTab({ now, onClose }: { now: number; onClose: () => void }) {
 }
 
 /**
- * The global sidebar's background panel, one item of its view menu (track-background-activities): the
+ * The app toolbar's background panel (track-background-activities): the
  * Activity tab lists the operations the user started (clone, worktree setup,
  * git workflow) from the server's activity rows; the Jobs and Watchers tabs
  * list the agents' `funny_run_command` processes and `funny_watch` snoozes as
@@ -486,59 +461,50 @@ export function ActivityPanelButton() {
   const label = t('activity.title');
 
   return (
-    <SidebarMenuItem>
-      <Popover open={open} onOpenChange={setOpen}>
+    <Popover open={open} onOpenChange={setOpen}>
+      <ToolbarTip label={label}>
         <PopoverTrigger asChild>
-          <SidebarMenuButton
-            variant="muted"
-            isActive={open}
-            tooltip={label}
+          <Button
+            variant={open ? 'pressed' : 'muted'}
+            size={runningCount > 0 || counts.failed > 0 ? 'sm' : 'icon-sm'}
             aria-label={label}
-            className="relative"
             data-testid="sidebar-activity"
           >
-            <ActivityIcon />
-            <span>{label}</span>
+            <ActivityIcon className="icon-base" />
             <TriggerCounts running={runningCount} failed={counts.failed} />
-          </SidebarMenuButton>
+          </Button>
         </PopoverTrigger>
-        <PopoverContent
-          side="right"
-          align="start"
-          padding="xs"
-          className="w-96"
-          data-testid="activity-panel"
+      </ToolbarTip>
+      <PopoverContent align="end" padding="xs" className="w-96" data-testid="activity-panel">
+        <Tabs
+          value={tab}
+          // SAFETY: value comes from the triggers in PanelTabs, whose values are only ActivityPanelTab entries.
+          onValueChange={(value) => setTab(value as ActivityPanelTab)}
         >
-          <Tabs
-            value={tab}
-            // SAFETY: value comes from the triggers in PanelTabs, whose values are only ActivityPanelTab entries.
-            onValueChange={(value) => setTab(value as ActivityPanelTab)}
-          >
-            <PanelTabs />
-            <TabsContent value="activity" className="mt-1">
-              <ActivityTab now={now} onClose={() => setOpen(false)} />
-            </TabsContent>
-            <TabsContent value="jobs" className="mt-1" data-testid="watcher-panel">
-              <BackgroundEntriesTab
-                kind="job"
-                entries={entries}
-                scopeId={scopeId}
-                now={now}
-                onOpened={() => setOpen(false)}
-              />
-            </TabsContent>
-            <TabsContent value="watchers" className="mt-1" data-testid="watchers-tab">
-              <BackgroundEntriesTab
-                kind="watcher"
-                entries={entries}
-                scopeId={scopeId}
-                now={now}
-                onOpened={() => setOpen(false)}
-              />
-            </TabsContent>
-          </Tabs>
-        </PopoverContent>
-      </Popover>
-    </SidebarMenuItem>
+          <PanelTabs />
+          <TabsContent value="activity" className="mt-1">
+            <ActivityTab now={now} onClose={() => setOpen(false)} />
+          </TabsContent>
+          <TabsContent value="jobs" className="mt-1" data-testid="watcher-panel">
+            <BackgroundEntriesTab
+              kind="job"
+              entries={entries}
+              scopeId={scopeId}
+              now={now}
+              onOpened={() => setOpen(false)}
+            />
+          </TabsContent>
+          <TabsContent value="watchers" className="mt-1" data-testid="watchers-tab">
+            <BackgroundEntriesTab
+              kind="watcher"
+              entries={entries}
+              scopeId={scopeId}
+              now={now}
+              onOpened={() => setOpen(false)}
+            />
+          </TabsContent>
+        </Tabs>
+      </PopoverContent>
+    </Popover>
   );
 }

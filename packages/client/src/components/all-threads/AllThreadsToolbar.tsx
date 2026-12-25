@@ -5,6 +5,7 @@ import { useTranslation } from 'react-i18next';
 
 import { FilterDropdown } from '@/components/all-threads/FilterDropdown';
 import { ProjectFilterPopover } from '@/components/all-threads/ProjectFilterPopover';
+import { CORNER_CLEARANCE, cornerClearance } from '@/components/pane-corners/corner-clearance';
 import {
   DropdownMenu,
   DropdownMenuContent,
@@ -18,6 +19,7 @@ import { FilterButton } from '@/components/ui/filter-button';
 import { SearchBar } from '@/components/ui/search-bar';
 import { useDelayedFlag } from '@/hooks/use-delayed-flag';
 import { getStatusLabels } from '@/lib/thread-utils';
+import { cn } from '@/lib/utils';
 
 type SortField = 'updated' | 'created';
 type SortDir = 'desc' | 'asc';
@@ -80,7 +82,7 @@ interface Props {
   setShowArchived: Dispatch<SetStateAction<boolean>>;
   hasActiveFilters: boolean;
   onResetFilters: () => void;
-  /** On the board, the project filter (in its header), the order and the archived toggle do not apply. */
+  /** On the board, the project filter (in the app toolbar), the order and the archived toggle do not apply. */
   board?: boolean;
 }
 
@@ -152,7 +154,13 @@ export function AllThreadsToolbar(props: Props) {
   const showSearching = useDelayedFlag(searching, SEARCHING_SPINNER_DELAY_MS);
 
   return (
-    <div className="border-border/50 flex flex-wrap items-center gap-2 border-b px-4 py-2">
+    <div
+      ref={cornerClearance}
+      className={cn(
+        'border-border/50 flex flex-wrap items-center gap-2 border-b px-4 py-2',
+        CORNER_CLEARANCE,
+      )}
+    >
       <SearchBar
         inputRef={searchInputRef}
         query={search}
@@ -173,7 +181,7 @@ export function AllThreadsToolbar(props: Props) {
 
       <div className="bg-border h-4 w-px" />
 
-      {/* On the board, the projects are picked with the filter in its header. */}
+      {/* On the board, the projects are picked with the app toolbar's filter. */}
       {!board && (
         <ProjectFilterPopover
           open={projectFilterOpen}

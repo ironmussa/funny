@@ -6,7 +6,7 @@ import { Button } from '@/components/ui/button';
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip';
 import { buildPath } from '@/lib/url';
 
-/** The "add project" button of a view's header, beside its new-thread button. */
+/** The "add project" button of the app toolbar, beside the new-thread button. */
 export function NewProjectButton({ testId }: { testId: string }) {
   const { t } = useTranslation();
   const navigate = useNavigate();

@@ -2,7 +2,6 @@ import {
   BarChart3,
   BookOpenCheck,
   ClipboardList,
-  ChevronsUpDown,
   Columns3,
   Factory,
   FolderCog,
@@ -19,31 +18,27 @@ import {
 import { useState } from 'react';
 import { useTranslation } from 'react-i18next';
 
-import { ProjectSettingsDialog } from '@/components/app-sidebar/ProjectSettingsDialog';
+import { NewThreadButton } from '@/components/app-toolbar/NewThreadButton';
+import { ProjectSettingsDialog } from '@/components/app-toolbar/ProjectSettingsDialog';
+import { ToolbarTip } from '@/components/app-toolbar/ToolbarTip';
 import { OrgSwitcher } from '@/components/OrgSwitcher';
+import { NewProjectButton } from '@/components/project-scope/NewProjectButton';
+import { ProjectScopeButton } from '@/components/project-scope/ProjectScopeButton';
 import { ActivityPanelButton } from '@/components/sidebar/ActivityPanelButton';
 import { KeyboardShortcutsDialog } from '@/components/sidebar/KeyboardShortcutsDialog';
 import { Avatar, AvatarFallback } from '@/components/ui/avatar';
+import { Badge } from '@/components/ui/badge';
+import { Button } from '@/components/ui/button';
 import {
   DropdownMenu,
   DropdownMenuContent,
   DropdownMenuItem,
+  DropdownMenuLabel,
   DropdownMenuSeparator,
   DropdownMenuTrigger,
 } from '@/components/ui/dropdown-menu';
-import {
-  Sidebar,
-  SidebarContent,
-  SidebarFooter,
-  SidebarGroup,
-  SidebarGroupContent,
-  SidebarHeader,
-  SidebarMenu,
-  SidebarMenuBadge,
-  SidebarMenuButton,
-  SidebarMenuItem,
-  SidebarRail,
-} from '@/components/ui/sidebar';
+import { Separator } from '@/components/ui/separator';
+import { ThreadSearchButton } from '@/components/view-header/ViewToolbars';
 import { useAutomationInbox } from '@/data/automations/hooks';
 import { useProjectScope } from '@/hooks/use-project-scope';
 import { type SwitchableView, useViewSwitch } from '@/hooks/use-view-switch';
@@ -120,37 +115,33 @@ function ViewButton({ item, pending = 0 }: { item: ViewItem; pending?: number })
   const { t } = useTranslation();
   const { active, open } = useViewSwitch();
   const label = t(item.labelKey, item.labelFallback);
+  const isActive = active === item.id;
   const Icon = item.icon;
   return (
-    <SidebarMenuItem>
-      <SidebarMenuButton
-        variant="muted"
-        isActive={active === item.id}
-        aria-current={active === item.id ? 'page' : undefined}
-        tooltip={label}
+    <ToolbarTip label={label}>
+      <Button
+        variant={isActive ? 'pressed' : 'muted'}
+        size={pending > 0 ? 'sm' : 'icon-sm'}
+        aria-label={label}
+        aria-current={isActive ? 'page' : undefined}
         data-testid={`app-sidebar-view-${item.id}`}
         onClick={() => open(item.id)}
       >
-        <Icon />
-        <span>{label}</span>
-      </SidebarMenuButton>
-      {pending > 0 && (
-        <SidebarMenuBadge data-testid={`app-sidebar-${item.id}-badge`}>
-          {pending > 99 ? '99+' : pending}
-        </SidebarMenuBadge>
-      )}
-    </SidebarMenuItem>
+        <Icon className="icon-base" />
+        {pending > 0 && (
+          <Badge variant="secondary" size="xs" data-testid={`app-sidebar-${item.id}-badge`}>
+            {pending > 99 ? '99+' : pending}
+          </Badge>
+        )}
+      </Button>
+    </ToolbarTip>
   );
 }
 
 function PrimaryViews() {
   const { projectId } = useProjectScope();
-  return (
-    <SidebarMenu>
-      {PRIMARY_VIEW_ITEMS.map((item) =>
-        item.needsProject && !projectId ? null : <ViewButton key={item.id} item={item} />,
-      )}
-    </SidebarMenu>
+  return PRIMARY_VIEW_ITEMS.map((item) =>
+    item.needsProject && !projectId ? null : <ViewButton key={item.id} item={item} />,
   );
 }
 
@@ -159,54 +150,54 @@ function MoreViewsMenu({ items }: { items: readonly ViewItem[] }) {
   const { t } = useTranslation();
   const { active, open } = useViewSwitch();
   const label = t('sidebar.more', 'More');
+  const holdsActive = items.some((item) => item.id === active);
   return (
-    <SidebarMenuItem>
-      <DropdownMenu>
+    <DropdownMenu>
+      <ToolbarTip label={label}>
         <DropdownMenuTrigger asChild>
-          <SidebarMenuButton
-            variant="muted"
-            isActive={items.some((item) => item.id === active)}
-            tooltip={label}
+          <Button
+            variant={holdsActive ? 'pressed' : 'muted-menu'}
+            size="icon-sm"
             aria-label={label}
+            data-active={holdsActive}
             data-testid="app-sidebar-more"
           >
-            <MoreHorizontal />
-            <span>{label}</span>
-          </SidebarMenuButton>
+            <MoreHorizontal className="icon-base" />
+          </Button>
         </DropdownMenuTrigger>
-        <DropdownMenuContent side="right" align="end" className="w-52">
-          {items.map((item) => {
-            const Icon = item.icon;
-            return (
-              <DropdownMenuItem
-                key={item.id}
-                aria-current={active === item.id ? 'page' : undefined}
-                data-testid={`app-sidebar-view-${item.id}`}
-                onClick={() => open(item.id)}
-              >
-                <Icon />
-                {t(item.labelKey, item.labelFallback)}
-              </DropdownMenuItem>
-            );
-          })}
-        </DropdownMenuContent>
-      </DropdownMenu>
-    </SidebarMenuItem>
+      </ToolbarTip>
+      <DropdownMenuContent align="end" className="w-52">
+        {items.map((item) => {
+          const Icon = item.icon;
+          return (
+            <DropdownMenuItem
+              key={item.id}
+              aria-current={active === item.id ? 'page' : undefined}
+              data-testid={`app-sidebar-view-${item.id}`}
+              onClick={() => open(item.id)}
+            >
+              <Icon />
+              {t(item.labelKey, item.labelFallback)}
+            </DropdownMenuItem>
+          );
+        })}
+      </DropdownMenuContent>
+    </DropdownMenu>
   );
 }
 
-/** Below the primary views: the inbox while it needs the user, the activity panel and "More". */
+/** At the right end: the inbox while it needs the user, the activity panel and "More". */
 function SecondaryViews() {
   const { active } = useViewSwitch();
   const { pendingCount } = useAutomationInbox();
   // The open view keeps its button, so clearing the inbox does not take it away.
   const inboxInBar = pendingCount > 0 || active === 'inbox';
   return (
-    <SidebarMenu>
+    <>
       {inboxInBar && <ViewButton item={INBOX_ITEM} pending={pendingCount} />}
       <ActivityPanelButton />
       <MoreViewsMenu items={inboxInBar ? MORE_VIEW_ITEMS : [INBOX_ITEM, ...MORE_VIEW_ITEMS]} />
-    </SidebarMenu>
+    </>
   );
 }
 
@@ -219,28 +210,34 @@ function UserMenu() {
   const openPreferences = useUIStore((s) => s.openPreferences);
   const [pickingProject, setPickingProject] = useState(false);
   if (!authUser) return null;
+  const name = authUser.displayName || authUser.username;
   return (
     <>
       <DropdownMenu>
-        <DropdownMenuTrigger asChild>
-          <SidebarMenuButton
-            size="lg"
-            data-testid="app-sidebar-user-menu"
-            aria-label={authUser.displayName || authUser.username}
-          >
-            <Avatar size="sm">
-              <AvatarFallback textSize="xs" name={authUser.displayName || undefined}>
-                {initials(authUser.displayName) || <User className="icon-sm" />}
-              </AvatarFallback>
-            </Avatar>
-            <div className="grid flex-1 text-left leading-tight">
-              <span className="truncate text-sm font-medium">{authUser.displayName}</span>
-              <span className="text-muted-foreground truncate text-xs">@{authUser.username}</span>
-            </div>
-            <ChevronsUpDown className="icon-sm ml-auto" />
-          </SidebarMenuButton>
-        </DropdownMenuTrigger>
-        <DropdownMenuContent side="right" align="end" className="w-52">
+        <ToolbarTip label={name}>
+          <DropdownMenuTrigger asChild>
+            <Button
+              variant="ghost"
+              size="icon-sm"
+              data-testid="app-sidebar-user-menu"
+              aria-label={name}
+            >
+              <Avatar size="sm">
+                <AvatarFallback textSize="xs" name={authUser.displayName || undefined}>
+                  {initials(authUser.displayName) || <User className="icon-sm" />}
+                </AvatarFallback>
+              </Avatar>
+            </Button>
+          </DropdownMenuTrigger>
+        </ToolbarTip>
+        <DropdownMenuContent align="end" className="w-52">
+          <DropdownMenuLabel data-testid="app-sidebar-user-name">
+            <span className="block truncate">{authUser.displayName}</span>
+            <span className="text-muted-foreground block truncate text-xs font-normal">
+              @{authUser.username}
+            </span>
+          </DropdownMenuLabel>
+          <DropdownMenuSeparator />
           <DropdownMenuItem
             data-testid="app-sidebar-preferences"
             onClick={() => openPreferences('general')}
@@ -275,45 +272,45 @@ function UserMenu() {
 }
 
 /**
- * The global sidebar (openspec `composed-views`): at the window's left edge in
- * every view, it holds the organization, the views (the less used ones in a
- * "More" menu) and the user (whose menu opens the preferences and a project's
- * settings). It picks no projects: the project filter is in each view's header (and Ctrl+K). It collapses to a column of icons (Ctrl+B / Cmd+B)
- * and never hides completely.
+ * The app toolbar (openspec `composed-views`): one row across the top of the
+ * window in every view. On the left, the organization, the views, add
+ * project and new thread; on the right, the project filter (also
+ * Ctrl+K), the thread search, the inbox while it needs the user, the activity
+ * panel, the less used views in a "More" menu and the user, whose menu opens
+ * the preferences and a project's settings. It is the same in every view, and
+ * nothing hides it. Its test ids keep the
+ * `app-sidebar-` prefix of the column of icons it replaced.
  */
-export function AppSidebar() {
+export function AppToolbar() {
+  const { t } = useTranslation();
   return (
-    // Above the views drawn beside it (single views `z-10`, boards `z-30` in
-    // BoardOverlay) and below dialogs and popovers (`z-50`): its resize
-    // separator overhangs their left edge and must stay reachable.
-    <Sidebar collapsible="icon" data-testid="app-sidebar" className="z-40">
-      <SidebarHeader>
-        <div className="group-data-[collapsible=icon]:hidden">
-          <OrgSwitcher />
-        </div>
-      </SidebarHeader>
-      <SidebarContent>
-        <SidebarGroup data-testid="app-sidebar-primary-group">
-          <SidebarGroupContent>
-            <PrimaryViews />
-          </SidebarGroupContent>
-        </SidebarGroup>
-        <SidebarGroup className="mt-auto" data-testid="app-sidebar-secondary-group">
-          <SidebarGroupContent>
-            <SecondaryViews />
-          </SidebarGroupContent>
-        </SidebarGroup>
-      </SidebarContent>
-      <SidebarFooter>
-        <SidebarMenu>
-          <SidebarMenuItem>
-            <UserMenu />
-          </SidebarMenuItem>
-        </SidebarMenu>
-        <KeyboardShortcutsDialog />
-      </SidebarFooter>
-      {/* The separator at its right edge: drag to resize, click to fold to icons. */}
-      <SidebarRail data-testid="app-sidebar-rail" />
-    </Sidebar>
+    <header
+      data-testid="app-sidebar"
+      className="bg-sidebar text-sidebar-foreground border-border flex h-10 shrink-0 items-center gap-2 border-b px-1"
+    >
+      {/* Empty without organizations: the switcher renders nothing. */}
+      <div className="w-44 shrink-0 empty:hidden">
+        <OrgSwitcher />
+      </div>
+      <nav
+        aria-label={t('sidebar.views', 'Views')}
+        className="flex items-center gap-0.5"
+        data-testid="app-sidebar-primary-group"
+      >
+        <PrimaryViews />
+      </nav>
+      <Separator orientation="vertical" className="h-4" />
+      <div className="flex items-center gap-0.5" data-testid="app-sidebar-create-group">
+        <NewProjectButton testId="sidebar-new-project" />
+        <NewThreadButton />
+      </div>
+      <div className="ml-auto flex items-center gap-0.5" data-testid="app-sidebar-secondary-group">
+        <ProjectScopeButton testId="sidebar-project-filter" />
+        <ThreadSearchButton testId="sidebar-search" />
+        <SecondaryViews />
+        <UserMenu />
+      </div>
+      <KeyboardShortcutsDialog />
+    </header>
   );
 }

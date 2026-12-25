@@ -1,5 +1,6 @@
 import { useEffect, type Dispatch, type SetStateAction } from 'react';
 
+import { useNewThreadActionRegistration } from '@/components/app-toolbar/new-thread-action';
 import { useStableCallback } from '@/hooks/use-stable-callback';
 import { createClientLogger } from '@/lib/client-logger';
 import type { GridCellAssignments } from '@/lib/grid-storage';
@@ -20,14 +21,15 @@ export function gridNewThreadAction(
 interface GridNewThreadShortcutOptions {
   gridCells: GridCellAssignments;
   setGridCells: Dispatch<SetStateAction<GridCellAssignments>>;
-  /** The header "+": pick a project for a new column. */
+  /** The app toolbar's new-thread button: pick a project for a new column. */
   openNewColumnPicker: () => void;
   presetProjectInCell: (cellIndex: number, projectId: string) => void;
   pickProjectForCell: (cellIndex: number) => void;
 }
 
 /**
- * New-thread shortcuts while the grid is mounted, overriding the global Alt+N:
+ * How a new thread starts while the grid is mounted: the app toolbar's button,
+ * like Alt+Shift+N, and the shortcuts, overriding the global Alt+N:
  * - Alt+N starts a new thread in place of the selected cell's thread: that thread
  *   leaves the grid (it is not deleted) and the cell becomes a compose cell on the
  *   same project. Without a selected thread it adds a column, like Alt+Shift+N.
@@ -37,6 +39,7 @@ interface GridNewThreadShortcutOptions {
 export function useGridNewColumnShortcut(options: GridNewThreadShortcutOptions) {
   const { gridCells, setGridCells, openNewColumnPicker } = options;
   const { presetProjectInCell, pickProjectForCell } = options;
+  useNewThreadActionRegistration(openNewColumnPicker, { grid: true });
   const replaceSelectedCell = () => {
     const selected = useUIStore.getState().gridSelectedThreadId;
     const cellKey = selected

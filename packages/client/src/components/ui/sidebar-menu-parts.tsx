@@ -1,5 +1,5 @@
 /**
- * The sidebar's menu badge, skeleton and sub-menu parts, split out of
+ * The sidebar's menu skeleton and sub-menu parts, split out of
  * `sidebar.tsx` to keep it within the file-size limit. Import them from
  * `@/components/ui/sidebar`, which re-exports them.
  */
@@ -10,28 +10,6 @@ import * as React from 'react';
 import { Skeleton } from '@/components/ui/skeleton';
 import { cn } from '@/lib/utils';
 
-function SidebarMenuBadge({
-  className,
-  ref,
-  ...props
-}: React.ComponentProps<'div'> & { ref?: React.Ref<HTMLDivElement> }) {
-  return (
-    <div
-      ref={ref}
-      data-sidebar="menu-badge"
-      className={cn(
-        'pointer-events-none absolute right-1 flex h-5 min-w-5 select-none items-center justify-center rounded-md px-1 text-xs font-medium tabular-nums text-sidebar-foreground',
-        'peer-hover/menu-button:text-sidebar-accent-foreground peer-data-[active=true]/menu-button:text-sidebar-accent-foreground',
-        'peer-data-[size=sm]/menu-button:top-1',
-        'peer-data-[size=default]/menu-button:top-1.5',
-        'peer-data-[size=lg]/menu-button:top-2.5',
-        'group-data-[collapsible=icon]:hidden',
-        className,
-      )}
-      {...props}
-    />
-  );
-}
 function SidebarMenuSkeleton({
   className,
   showIcon = false,
@@ -125,10 +103,4 @@ function SidebarMenuSubButton({
   });
 }
 
-export {
-  SidebarMenuBadge,
-  SidebarMenuSkeleton,
-  SidebarMenuSub,
-  SidebarMenuSubButton,
-  SidebarMenuSubItem,
-};
+export { SidebarMenuSkeleton, SidebarMenuSub, SidebarMenuSubButton, SidebarMenuSubItem };

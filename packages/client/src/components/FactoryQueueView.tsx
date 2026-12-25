@@ -38,8 +38,6 @@ import { factoryRunDependencies } from '@/components/factory-board/run-dependenc
 import { FactoryRunDetail } from '@/components/factory-board/run-detail/FactoryRunDetail';
 import { useSelectedFactoryRun } from '@/components/factory-board/use-selected-factory-run';
 import { RunFactoryFlowDialog } from '@/components/factory-flows/RunFactoryFlowDialog';
-import { NewProjectButton } from '@/components/project-scope/NewProjectButton';
-import { ProjectScopeButton } from '@/components/project-scope/ProjectScopeButton';
 import { FactoryRunControls } from '@/components/thread/FactoryRunControls';
 import { ThreadStatusPin } from '@/components/thread/ThreadStatusPin';
 import { Badge } from '@/components/ui/badge';
@@ -51,7 +49,7 @@ import { SearchBar } from '@/components/ui/search-bar';
 import { Spinner } from '@/components/ui/spinner';
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip';
 import { TooltipIconButton } from '@/components/ui/tooltip-icon-button';
-import { ThreadSearchButton, ViewHeaderBar } from '@/components/view-header/ViewToolbars';
+import { ViewHeaderBar } from '@/components/view-header/ViewToolbars';
 import { refreshFactoryBoardNow } from '@/data/factory/actions';
 import { useFactoryQueueLanes, useFactoryQueueRuns } from '@/data/factory/hooks';
 import { useProjects } from '@/data/projects/hooks';
@@ -274,7 +272,6 @@ function FactoryQueueHeader({
         testId="factory-view-header"
         create={
           <>
-            <NewProjectButton testId="factory-view-new-project" />
             {projects.length > 0 && (
               <Tooltip>
                 <TooltipTrigger asChild>
@@ -293,13 +290,7 @@ function FactoryQueueHeader({
             )}
           </>
         }
-        view={
-          <>
-            <FactoryRefreshButton />
-            <ThreadSearchButton testId="factory-view-search" />
-            <ProjectScopeButton testId="factory-view-project-scope" />
-          </>
-        }
+        view={<FactoryRefreshButton />}
       />
       {running && <RunFactoryFlowDialog open onOpenChange={setRunning} projects={projects} />}
     </>

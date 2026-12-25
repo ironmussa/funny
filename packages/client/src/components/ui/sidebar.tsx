@@ -6,7 +6,6 @@ import * as React from 'react';
 
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
-import { ResizeHandle, useResizeHandle } from '@/components/ui/resize-handle';
 import { Separator } from '@/components/ui/separator';
 import {
   Sheet,
@@ -16,7 +15,6 @@ import {
   SheetTitle,
 } from '@/components/ui/sheet';
 import {
-  SidebarMenuBadge,
   SidebarMenuSkeleton,
   SidebarMenuSub,
   SidebarMenuSubButton,
@@ -343,92 +341,6 @@ function SidebarTrigger({
     </Button>
   );
 }
-const SidebarRail = React.forwardRef<HTMLButtonElement, React.ComponentProps<'button'>>(
-  ({ className, ...props }, ref) => {
-    const { toggleSidebar, sidebarWidth, setSidebarWidth, setIsResizing } = useSidebar();
-    const sidebarWidthRef = React.useRef(sidebarWidth);
-    React.useEffect(() => {
-      sidebarWidthRef.current = sidebarWidth;
-    }, [sidebarWidth]);
-
-    const startWidth = React.useRef(0);
-    const startX = React.useRef(0);
-
-    const { resizing, handlePointerDown, handlePointerMove, handlePointerUp } = useResizeHandle({
-      direction: 'horizontal',
-      onResizeStart: () => {
-        startWidth.current = sidebarWidthRef.current;
-        setIsResizing(true);
-      },
-      onResize: (delta) => {
-        setSidebarWidth(startWidth.current + delta);
-      },
-      onResizeEnd: () => {
-        setIsResizing(false);
-      },
-    });
-
-    // Wrap pointerdown to capture clientX for click-vs-drag detection
-    const onPointerDown = React.useCallback(
-      (e: React.PointerEvent<HTMLButtonElement>) => {
-        startX.current = e.clientX;
-        handlePointerDown(e);
-      },
-      [handlePointerDown],
-    );
-
-    const onClick = React.useCallback(
-      (e: React.MouseEvent<HTMLButtonElement>) => {
-        // Only toggle if it wasn't a drag
-        if (Math.abs(e.clientX - startX.current) < 5) {
-          toggleSidebar();
-        }
-      },
-      [toggleSidebar],
-    );
-
-    return (
-      <TooltipProvider>
-        <Tooltip>
-          <TooltipTrigger asChild>
-            <ResizeHandle
-              ref={ref}
-              direction="horizontal"
-              resizing={resizing}
-              onPointerDown={onPointerDown}
-              onPointerMove={handlePointerMove}
-              onPointerUp={handlePointerUp}
-              onClick={onClick}
-              data-sidebar="rail"
-              aria-label="Toggle Sidebar"
-              className={cn(
-                'absolute inset-y-0 z-20 hidden translate-x-full sm:block',
-                // Wider hit area for click-to-toggle ergonomics (overrides default)
-                'before:left-[-5px] before:w-[13px]',
-                // Align the visible separator line with the inset's left edge
-                // so it meets the header's bottom border cleanly instead of
-                // leaving a 3px horizontal stub poking past the vertical line.
-                'after:left-0 after:translate-x-0',
-                'group-data-[side=left]:right-0 group-data-[side=right]:left-0',
-                'group-data-[collapsible=offcanvas]:translate-x-0 hover:group-data-[collapsible=offcanvas]:bg-sidebar',
-                '[[data-side=left][data-collapsible=offcanvas]_&]:-right-2',
-                '[[data-side=right][data-collapsible=offcanvas]_&]:-left-2',
-                'group-data-[state=collapsed]:hidden!',
-                className,
-              )}
-              {...props}
-            />
-          </TooltipTrigger>
-          <TooltipContent side="right" sideOffset={8}>
-            Drag to resize, click to toggle
-          </TooltipContent>
-        </Tooltip>
-      </TooltipProvider>
-    );
-  },
-);
-SidebarRail.displayName = 'SidebarRail';
-
 function SidebarInset({
   className,
   ref,
@@ -474,20 +386,6 @@ function SidebarHeader({
     />
   );
 }
-function SidebarFooter({
-  className,
-  ref,
-  ...props
-}: React.ComponentProps<'div'> & { ref?: React.Ref<HTMLDivElement> }) {
-  return (
-    <div
-      ref={ref}
-      data-sidebar="footer"
-      className={cn('flex flex-col gap-2 p-2', className)}
-      {...props}
-    />
-  );
-}
 function SidebarSeparator({
   className,
   ref,
@@ -529,20 +427,6 @@ function SidebarContent({
         SIDEBAR_CONTENT_INSET[inset],
         className,
       )}
-      {...props}
-    />
-  );
-}
-function SidebarGroup({
-  className,
-  ref,
-  ...props
-}: React.ComponentProps<'div'> & { ref?: React.Ref<HTMLDivElement> }) {
-  return (
-    <div
-      ref={ref}
-      data-sidebar="group"
-      className={cn('relative flex w-full min-w-0 flex-col p-2', className)}
       {...props}
     />
   );
@@ -593,20 +477,6 @@ function SidebarGroupAction({
       'data-sidebar': 'group-action',
     },
   });
-}
-function SidebarGroupContent({
-  className,
-  ref,
-  ...props
-}: React.ComponentProps<'div'> & { ref?: React.Ref<HTMLDivElement> }) {
-  return (
-    <div
-      ref={ref}
-      data-sidebar="group-content"
-      className={cn('w-full text-sm', className)}
-      {...props}
-    />
-  );
 }
 function SidebarMenu({
   className,
@@ -754,17 +624,13 @@ function SidebarMenuAction({
 export {
   Sidebar,
   SidebarContent,
-  SidebarFooter,
-  SidebarGroup,
   SidebarGroupAction,
-  SidebarGroupContent,
   SidebarGroupLabel,
   SidebarHeader,
   SidebarInput,
   SidebarInset,
   SidebarMenu,
   SidebarMenuAction,
-  SidebarMenuBadge,
   SidebarMenuButton,
   SidebarMenuItem,
   SidebarMenuSkeleton,
@@ -772,7 +638,6 @@ export {
   SidebarMenuSubButton,
   SidebarMenuSubItem,
   SidebarProvider,
-  SidebarRail,
   SidebarSeparator,
   SidebarTrigger,
 };

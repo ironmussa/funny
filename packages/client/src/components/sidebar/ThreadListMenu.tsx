@@ -1,7 +1,7 @@
 import { ArrowUpDown, Grid2x2, MoreHorizontal } from 'lucide-react';
 import { useTranslation } from 'react-i18next';
 
-import { useGridToolbarSlot } from '@/components/live-columns/grid-toolbar-slot';
+import { useGridSizeControl } from '@/components/live-columns/grid-size-control';
 import { GridSizeCells } from '@/components/live-columns/GridSizeCells';
 import { Button } from '@/components/ui/button';
 import {
@@ -52,7 +52,7 @@ function SortSubmenu() {
 /** The grid view's size; nothing while no grid is shown. */
 function GridSizeSubmenu() {
   const { t } = useTranslation();
-  const size = useGridToolbarSlot((s) => s.size);
+  const size = useGridSizeControl((s) => s.size);
   if (!size) return null;
   return (
     <DropdownMenuSub>
@@ -62,7 +62,7 @@ function GridSizeSubmenu() {
       </DropdownMenuSubTrigger>
       <DropdownMenuSubContent>
         <div className="p-2">
-          <GridSizeCells {...size} inMenu />
+          <GridSizeCells {...size} />
         </div>
       </DropdownMenuSubContent>
     </DropdownMenuSub>

@@ -64,10 +64,6 @@ mock.module('@/components/live-columns/ThreadColumn', () => ({
   },
 }));
 
-mock.module('@/components/live-columns/GridToolbar', () => ({
-  GridToolbar: () => <div data-testid="mock-grid-toolbar" />,
-}));
-
 interface EmptyCellProps {
   cellIndex: number;
   onCreated: (threadId: string) => void;

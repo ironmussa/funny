@@ -18,10 +18,10 @@ import {
   withInsertedColumn,
   withoutColumn,
 } from '@/components/live-columns/grid-layout';
+import { useGridSizeRegistration } from '@/components/live-columns/grid-size-control';
 import { useGridColumnFocus } from '@/components/live-columns/grid-thread-opener';
 import { GridCellDropTarget } from '@/components/live-columns/GridCellDropTarget';
 import { GridColumnInsertDropTarget } from '@/components/live-columns/GridColumnInsertDropTarget';
-import { GridToolbar } from '@/components/live-columns/GridToolbar';
 import { ProjectPickerDialog } from '@/components/live-columns/ProjectPickerDialog';
 import { ThreadColumn } from '@/components/live-columns/ThreadColumn';
 import {
@@ -346,6 +346,7 @@ export function LiveColumnsView() {
     [pickerTarget, addColumn, presetProjectInCell],
   );
   const openNewColumnPicker = useCallback(() => setPickerTarget({ kind: 'new-column' }), []);
+  useGridSizeRegistration({ gridCols, gridRows, setGridCols, setGridRows });
   useGridNewColumnShortcut({
     gridCells,
     setGridCells,
@@ -385,14 +386,6 @@ export function LiveColumnsView() {
 
   return (
     <div className="flex h-full min-w-0 flex-1 flex-col overflow-hidden" data-testid="grid-view">
-      <GridToolbar
-        gridCols={gridCols}
-        gridRows={gridRows}
-        setGridCols={setGridCols}
-        setGridRows={setGridRows}
-        onNewColumn={openNewColumnPicker}
-      />
-
       <div
         ref={gridContainerRef}
         data-testid="grid-container"

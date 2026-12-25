@@ -1,15 +1,12 @@
 import type { Project } from '@funny/shared';
-import { type RefObject, useEffect, useMemo, useRef } from 'react';
+import { type RefObject, useEffect, useMemo, useRef, useState } from 'react';
 import { useSearchParams } from 'react-router-dom';
 
-import { AddThreadButton } from '@/components/kanban/AddThreadButton';
+import { useNewThreadActionRegistration } from '@/components/app-toolbar/new-thread-action';
 import { useKanbanColumnPages } from '@/components/kanban/use-column-pages';
 import { useKanbanFilters } from '@/components/kanban/use-kanban-filters';
 import { KanbanView, type KanbanViewHandle } from '@/components/KanbanView';
-import { NewProjectButton } from '@/components/project-scope/NewProjectButton';
-import { ProjectScopeButton } from '@/components/project-scope/ProjectScopeButton';
-import { buttonVariants } from '@/components/ui/button';
-import { ThreadSearchButton, ViewHeaderBar } from '@/components/view-header/ViewToolbars';
+import { ProjectPickerDialog } from '@/components/live-columns/ProjectPickerDialog';
 import { useProjects } from '@/data/projects/hooks';
 import { useBoardThreads } from '@/data/threads/hooks';
 import { useProjectScope } from '@/hooks/use-project-scope';
@@ -42,21 +39,6 @@ export function KanbanSidebarView() {
 
   return (
     <div className="flex h-full min-w-0 flex-1 flex-col" data-testid="kanban-sidebar-view">
-      <ViewHeaderBar
-        testId="kanban-header"
-        create={
-          <>
-            <NewProjectButton testId="kanban-header-new-project" />
-            <HeaderNewThread projects={newThreadProjects} boardRef={boardRef} />
-          </>
-        }
-        view={
-          <>
-            <ThreadSearchButton testId="kanban-header-search" />
-            <ProjectScopeButton testId="kanban-header-project-filter" />
-          </>
-        }
-      />
       {toolbar}
       <div className="min-h-0 flex-1">
         <KanbanView
@@ -70,6 +52,7 @@ export function KanbanSidebarView() {
           pages={pages}
         />
       </div>
+      <BoardNewThread projects={newThreadProjects} boardRef={boardRef} />
     </div>
   );
 }
@@ -82,7 +65,7 @@ function useBoardProjects(projects: Project[]) {
     () => scopeProjectIds.filter((id) => projects.some((p) => p.id === id)),
     [scopeProjectIds, projects],
   );
-  // A new thread from the header goes to one of the projects the board shows.
+  // A new thread from the app toolbar goes to one of the projects the board shows.
   const newThreadProjects = useMemo(
     () => (projectIds.length > 0 ? projects.filter((p) => projectIds.includes(p.id)) : projects),
     [projectIds, projects],
@@ -102,22 +85,31 @@ function useArchivedThreadsLoaded(projects: Project[], projectIds: string[]) {
   }, [projects, projectIds]);
 }
 
-/** The header's new thread button, for the projects the board shows; none with no project. */
-function HeaderNewThread({
+/**
+ * What the app toolbar's new-thread button does on the board: a thread in its
+ * backlog, for one of the projects the board shows. It asks which one when
+ * there are several; the board shows no scratch thread, so none is offered.
+ */
+function BoardNewThread({
   projects,
   boardRef,
 }: {
   projects: Project[];
   boardRef: RefObject<KanbanViewHandle | null>;
 }) {
-  if (projects.length === 0) return null;
+  const [picking, setPicking] = useState(false);
+  const add = (id: string) => boardRef.current?.addThread(id);
+  useNewThreadActionRegistration(() => {
+    if (projects.length === 1) add(projects[0]!.id);
+    else setPicking(true);
+  });
   return (
-    <AddThreadButton
-      testId="kanban-header-new-thread"
-      className={buttonVariants({ variant: 'muted', size: 'icon-sm' })}
-      projectId={projects.length === 1 ? projects[0]!.id : undefined}
+    <ProjectPickerDialog
+      open={picking}
+      onOpenChange={setPicking}
+      onSelect={add}
       projects={projects}
-      onSelect={(id) => boardRef.current?.addThread(id)}
+      allowScratch={false}
     />
   );
 }

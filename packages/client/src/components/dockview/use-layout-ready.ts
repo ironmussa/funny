@@ -87,7 +87,7 @@ export function useLayoutReady({
         id: LEFT_EDGE_ID,
         initialSize: initialLeftWidthResolved,
         // A view with no navigator (openspec `composed-views`) collapses it
-        // completely: the global sidebar, outside the dockview, holds the views.
+        // completely: the app toolbar, outside the dockview, holds the views.
         collapsedSize: 0,
         collapsed: !leftPaneOpenRef.current,
       });

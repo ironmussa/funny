@@ -48,7 +48,7 @@ function readStoredLayout(key: string): SerializedDockview | null {
 /**
  * A saved layout with the left edge group collapsing to nothing. Layouts saved
  * before openspec `composed-views` collapsed it to a 40px rail holding an
- * expand button; that rail is gone (the global sidebar holds the views), and
+ * expand button; that rail is gone (the app toolbar holds the views), and
  * dockview restores the saved `collapsedSize`, which would leave an empty strip.
  */
 export function withLeftCollapsingFully(layout: SerializedDockview): SerializedDockview {

@@ -13,7 +13,7 @@ import { useSidebarProjectStore } from '@/stores/sidebar-project-store';
 import { useThreadHistoryStore } from '@/stores/thread-history-store';
 import { useUIStore } from '@/stores/ui-store';
 
-/** The views the view switcher (the global sidebar) opens. */
+/** The views the view switcher (the app toolbar) opens. */
 export type SwitchableView =
   | 'threads'
   | 'grid'

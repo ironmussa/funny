@@ -18,6 +18,7 @@
     "openOnGithub": "Abrir en GitHub"
   },
   "sidebar": {
+    "views": "Vistas",
     "more": "Más",
     "openExistingProject": "Abrir proyecto existente",
     "projects": "Proyectos",

@@ -9,10 +9,11 @@ import { cn } from '@/lib/utils';
 import { useUIStore } from '@/stores/ui-store';
 
 /**
- * The header row shared by the thread list, the kanban board and the factory:
- * a "create" toolbar on the left (add project, new thread, …) and a "view"
- * toolbar on the right (search, the project filter, …), so every view opens
- * with the same controls in the same places.
+ * The header row shared by the thread list and the factory:
+ * a "create" toolbar on the left (what only this view makes: a flow run) and
+ * a "view" toolbar on the right (refresh, the list's menu, …), so every view
+ * opens with its controls in the same places. The project filter, add project,
+ * new thread and the thread search are in the app toolbar.
  */
 export function ViewToolbars({
   testIdPrefix,
@@ -21,25 +22,28 @@ export function ViewToolbars({
 }: {
   /** Prefix of the toolbars' test ids (`<prefix>-create-toolbar`, `<prefix>-view-toolbar`). */
   testIdPrefix: string;
-  create: ReactNode;
+  /** Left out where the view makes nothing of its own (the thread list). */
+  create?: ReactNode;
   view: ReactNode;
 }) {
   const { t } = useTranslation();
   return (
     <div className="flex w-full items-center justify-between gap-2">
-      <div
-        role="toolbar"
-        aria-label={t('sidebar.createToolbar', 'Create')}
-        data-testid={`${testIdPrefix}-create-toolbar`}
-        className="flex min-w-0 items-center gap-0.5"
-      >
-        {create}
-      </div>
+      {create && (
+        <div
+          role="toolbar"
+          aria-label={t('sidebar.createToolbar', 'Create')}
+          data-testid={`${testIdPrefix}-create-toolbar`}
+          className="flex min-w-0 items-center gap-0.5"
+        >
+          {create}
+        </div>
+      )}
       <div
         role="toolbar"
         aria-label={t('sidebar.viewToolbar', 'View')}
         data-testid={`${testIdPrefix}-view-toolbar`}
-        className="flex items-center gap-0.5"
+        className="ml-auto flex items-center gap-0.5"
       >
         {view}
       </div>
@@ -55,7 +59,7 @@ export function ViewHeaderBar({
   className,
 }: {
   testId: string;
-  create: ReactNode;
+  create?: ReactNode;
   view: ReactNode;
   className?: string;
 }) {

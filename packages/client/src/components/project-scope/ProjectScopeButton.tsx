@@ -24,7 +24,7 @@ function ScopeIndicator({ testId, color }: { testId: string; color: string | nul
 }
 
 /**
- * The project filter of a view's header: opens the project filter (the same
+ * The project filter, in the app toolbar: opens the project filter (the same
  * window as Ctrl+K), where one or several projects are picked. With no pick it
  * is a plain icon; with one project it carries a dot in that project's color,
  * and with several (or Quick Chats) a round signal dot. Its tooltip names the

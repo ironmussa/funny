@@ -3,7 +3,7 @@ import type { ToolId } from '@/lib/tool-panels/registry';
 
 /**
  * The views of the window (openspec `composed-views`). A view is either
- * **single** (one content filling the window beside the global sidebar, no
+ * **single** (one content filling the window under the app toolbar, no
  * tool docks) or **composed** (a navigator, a main dock and the tool docks it
  * accepts). This table is the one place that says which is which.
  *
@@ -141,7 +141,7 @@ export function viewDef(id: ViewId): ViewDef {
 }
 
 /**
- * Whether `view` has a navigator column between the global sidebar and its
+ * Whether `view` has a navigator column left of its
  * content: the thread list or the board in a composed view. Single views have
  * none (Settings and Preferences are a dialog, not a view).
  */
@@ -155,6 +155,12 @@ export function viewHasNavigator(view: ViewDef): boolean {
  */
 export function showsNavigator(active: ActiveView): boolean {
   return viewHasNavigator(active.def) && !active.testsInCenter;
+}
+
+/** Whether the view has a left pane to hide now: a board that fills the window has none beside it. */
+export function hasLeftPane(view: ActiveView): boolean {
+  const popupBoard = view.def.kind === 'composed' && view.def.threadInPopup;
+  return showsNavigator(view) && !view.boardFillsWindow && !popupBoard;
 }
 
 /**

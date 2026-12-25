@@ -13,25 +13,15 @@ interface Props {
   projectId?: string;
   projects: Project[];
   onSelect: (projectId: string) => void;
-  /** The button's test id (the column's by default). */
-  testId?: string;
-  /** Replaces the column's button style (a view header uses its own icon size). */
-  className?: string;
 }
 
 /**
- * New-thread button at the top of a kanban column (and in the board's header).
+ * New-thread button at the top of a kanban column.
  * In single-project mode it goes straight to a new thread; otherwise it opens
  * the grid's project picker so the user picks the target project first. The
  * picker offers no scratch thread: the board shows only threads of a project.
  */
-export function AddThreadButton({
-  projectId,
-  projects,
-  onSelect,
-  testId = 'kanban-add-thread',
-  className,
-}: Props) {
+export function AddThreadButton({ projectId, projects, onSelect }: Props) {
   const { t } = useTranslation();
   const [open, setOpen] = useState(false);
 
@@ -40,8 +30,8 @@ export function AddThreadButton({
       <Tooltip>
         <TooltipTrigger asChild>
           <button
-            data-testid={testId}
-            className={className ?? COLUMN_BUTTON_CLASS}
+            data-testid="kanban-add-thread"
+            className={COLUMN_BUTTON_CLASS}
             onClick={() => (projectId ? onSelect(projectId) : setOpen(true))}
             aria-label={t('kanban.addThread')}
           >

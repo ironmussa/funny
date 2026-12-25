@@ -2,10 +2,9 @@ import { beforeEach, describe, expect, mock, test } from 'bun:test';
 
 import { fireEvent, screen } from '@testing-library/react';
 
-import { useGridToolbarSlot } from '@/components/live-columns/grid-toolbar-slot';
+import { useGridSizeControl } from '@/components/live-columns/grid-size-control';
 import { SidebarTopBar } from '@/components/sidebar/SidebarTopBar';
 import { useActivitySortStore } from '@/stores/activity-sort-store';
-import { useUIStore } from '@/stores/ui-store';
 
 import { mockT } from '../../helpers/mock-i18n';
 import { flushAsyncUpdates, renderWithProviders } from '../../helpers/render';
@@ -27,27 +26,15 @@ async function openSubmenu(testId: string) {
 
 describe('SidebarTopBar', () => {
   beforeEach(() => {
-    useUIStore.setState({ threadSearchOpen: false, commandPaletteOpen: true });
-    useGridToolbarSlot.setState({ size: null });
+    useGridSizeControl.setState({ size: null });
     useActivitySortStore.getState().setSort('activity');
   });
 
-  test('the search button opens the thread search popup, like Ctrl+Shift+L', () => {
+  test('it holds only the menu; the rest is in the app toolbar', () => {
     renderWithProviders(<SidebarTopBar />, { route: '/' });
-
-    fireEvent.click(screen.getByTestId('sidebar-search'));
-
-    const ui = useUIStore.getState();
-    expect(ui.threadSearchOpen).toBe(true);
-    expect(ui.commandPaletteOpen).toBe(false);
-  });
-
-  test('add project is an icon in the header, not in the menu', async () => {
-    renderWithProviders(<SidebarTopBar />, { route: '/' });
-    expect(screen.getByTestId('sidebar-new-project')).toHaveAccessibleName('Add project');
-    fireEvent.click(screen.getByTestId('sidebar-list-menu'));
-    await flushAsyncUpdates();
-    expect(screen.queryByRole('menuitem', { name: 'Add project' })).toBeNull();
+    expect(screen.getAllByRole('button').map((button) => button.dataset.testid)).toEqual([
+      'sidebar-list-menu',
+    ]);
   });
 
   test('the menu offers the grid size only while a grid is shown', async () => {
@@ -66,7 +53,7 @@ describe('SidebarTopBar', () => {
 
   test('the menu changes the size of the grid', async () => {
     const onChange = mock((_cols: number, _rows: number) => {});
-    useGridToolbarSlot.setState({ size: { cols: 2, rows: 1, onChange } });
+    useGridSizeControl.setState({ size: { cols: 2, rows: 1, onChange } });
     renderWithProviders(<SidebarTopBar />, { route: '/' });
     await openSubmenu('sidebar-grid-size');
     fireEvent.click(screen.getByTestId('grid-size-3x2'));

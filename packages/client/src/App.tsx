@@ -11,7 +11,7 @@ import {
 import { useTranslation } from 'react-i18next';
 import { useNavigate } from 'react-router-dom';
 
-import { AppSidebar as GlobalSidebar } from '@/components/app-sidebar/AppSidebar';
+import { AppToolbar } from '@/components/app-toolbar/AppToolbar';
 import { BoardOverlays, LEFT_PANEL_PROPS } from '@/components/BoardOverlay';
 import { BoardThreadPopup } from '@/components/BoardThreadPopup';
 import {
@@ -620,11 +620,11 @@ export function App() {
       defaultOpen={true}
       // `clip`, not `hidden`: a hidden box still scrolls on focus or scrollIntoView,
       // which shifted the whole shell up (see `app-shell-scroll-lock` in globals.css).
-      className="h-[calc(100dvh-var(--titlebar-height))] min-h-0 overflow-clip"
+      className="h-[calc(100dvh-var(--titlebar-height))] min-h-0 flex-col overflow-clip"
     >
-      {/* The global sidebar: project, views, preferences and user (openspec `composed-views`). */}
-      <ErrorBoundary area="app-sidebar">
-        <GlobalSidebar />
+      {/* The app toolbar: organization, views, activity and user (openspec `composed-views`). */}
+      <ErrorBoundary area="app-toolbar">
+        <AppToolbar />
       </ErrorBoundary>
       <ThreadProvider threadId={focusedThreadId}>
         <div className="flex min-h-0 flex-1 overflow-clip" data-testid="main-panel-group">

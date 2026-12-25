@@ -4,7 +4,7 @@ import type { Job, Watcher } from '@funny/shared';
 import { act, fireEvent, screen, waitFor, within } from '@testing-library/react';
 
 import { ActivityPanelButton } from '@/components/sidebar/ActivityPanelButton';
-import { SidebarMenu, SidebarProvider } from '@/components/ui/sidebar';
+import { TooltipProvider } from '@/components/ui/tooltip';
 import { applyActivitiesRemoved } from '@/data/activities/apply-event';
 import { buildActivity, seedActivities } from '@/data/activities/testing';
 import { seedBackgroundActivity } from '@/data/background/testing';
@@ -19,14 +19,11 @@ import { useUIStore } from '@/stores/ui-store';
 import { mockT } from '../helpers/mock-i18n';
 import { renderWithProviders } from '../helpers/render';
 
-/** The trigger is an item of the sidebar's view menu, so it renders inside one. */
 const renderPanel = () =>
   renderWithProviders(
-    <SidebarProvider>
-      <SidebarMenu>
-        <ActivityPanelButton />
-      </SidebarMenu>
-    </SidebarProvider>,
+    <TooltipProvider>
+      <ActivityPanelButton />
+    </TooltipProvider>,
   );
 
 const actions = (() => ({ cancelJob: vi.fn(), cancelWatcher: vi.fn() }))();

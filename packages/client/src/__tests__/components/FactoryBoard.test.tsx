@@ -156,7 +156,6 @@ import { factoryRunDependencies } from '@/components/factory-board/run-dependenc
 import { FactoryQueueView } from '@/components/FactoryQueueView';
 import { useFactoryViewStore } from '@/stores/factory-view-store';
 import { useGitHubItemViewerStore } from '@/stores/github-item-viewer-store';
-import { useUIStore } from '@/stores/ui-store';
 
 const recent = () => new Date(Date.now() - 3600_000).toISOString();
 const implementStep = (threadId: string) => ({
@@ -1112,9 +1111,8 @@ describe('FactoryQueueView layouts', () => {
     expect(params.get('view')).toBe('board');
   });
 
-  test('projects are picked with the header filter (the Ctrl+K window), not in the toolbar', async () => {
+  test('projects are picked in the app toolbar (or Ctrl+K), not in the view', async () => {
     mocks.queue = [queueRun('mine', 'working')];
-    useUIStore.setState({ commandPaletteOpen: false });
     await renderSettled(
       <MemoryRouter initialEntries={['/factory?view=board']}>
         <TooltipProvider>
@@ -1123,8 +1121,7 @@ describe('FactoryQueueView layouts', () => {
       </MemoryRouter>,
     );
     expect(screen.queryByTestId('factory-view-project-filter')).toBeNull();
-    fireEvent.click(screen.getByTestId('factory-view-project-scope'));
-    expect(useUIStore.getState().commandPaletteOpen).toBe(true);
+    expect(screen.queryByTestId('factory-view-project-scope')).toBeNull();
   });
 });
 

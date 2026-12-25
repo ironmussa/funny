@@ -6,7 +6,7 @@
 
 import { beforeEach, describe, expect, mock, test } from 'bun:test';
 
-import { fireEvent, screen } from '@testing-library/react';
+import { act, fireEvent, screen } from '@testing-library/react';
 import { useLocation, useNavigate } from 'react-router-dom';
 
 mock.module('react-i18next', () => ({
@@ -17,8 +17,9 @@ mock.module('react-i18next', () => ({
   initReactI18next: { type: '3rdParty', init: () => {} },
 }));
 
-import { AppSidebar } from '@/components/app-sidebar/AppSidebar';
-import { SidebarProvider } from '@/components/ui/sidebar';
+import { AppToolbar } from '@/components/app-toolbar/AppToolbar';
+import { useNewThreadAction } from '@/components/app-toolbar/new-thread-action';
+import { TooltipProvider } from '@/components/ui/tooltip';
 import { seedAutomations } from '@/data/automations/testing';
 import { buildProject, seedProjects } from '@/data/projects/testing';
 import { useAuthStore } from '@/stores/auth-store';
@@ -48,13 +49,13 @@ function BackButton() {
   );
 }
 
-function renderSidebar(route: string) {
+function renderToolbar(route: string) {
   return renderWithProviders(
-    <SidebarProvider>
-      <AppSidebar />
+    <TooltipProvider>
+      <AppToolbar />
       <LocationProbe />
       <BackButton />
-    </SidebarProvider>,
+    </TooltipProvider>,
     { route, threadId: null },
   );
 }
@@ -77,14 +78,13 @@ const pendingInboxItem = {
   },
   thread: { id: 't1', title: 'Nightly run' },
 } as never;
-const isActive = (id: string) => view(id).getAttribute('data-active') === 'true';
+const isActive = (id: string) => view(id).getAttribute('aria-current') === 'page';
 
 // cmdk scrolls the highlighted choice into view, which the test DOM does not implement.
 Element.prototype.scrollIntoView ??= () => {};
 
-describe('AppSidebar', () => {
+describe('AppToolbar', () => {
   beforeEach(() => {
-    localStorage.setItem('sidebar_state', 'true');
     useUIStore.setState({
       openPanels: {},
       analyticsOpen: false,
@@ -100,12 +100,12 @@ describe('AppSidebar', () => {
   });
 
   test('marks the active view', () => {
-    renderSidebar('/projects/p1/threads/t1?left=factory');
+    renderToolbar('/projects/p1/threads/t1?left=factory');
     expect(isActive('kanban')).toBe(false);
   });
 
   test('its buttons rest in the muted gray of the headers; the user keeps the full color', () => {
-    renderSidebar('/projects/p1/threads/t1');
+    renderToolbar('/projects/p1/threads/t1');
     for (const id of ['app-sidebar-view-kanban', 'sidebar-activity', 'app-sidebar-more']) {
       expect(screen.getByTestId(id)).toHaveClass('text-muted-foreground');
     }
@@ -113,13 +113,13 @@ describe('AppSidebar', () => {
   });
 
   test('the threads view has no entry of its own', () => {
-    renderSidebar('/projects/p1/threads/t1');
+    renderToolbar('/projects/p1/threads/t1');
     expect(screen.queryByTestId('app-sidebar-view-threads')).toBeNull();
   });
 
   for (const mode of ['factory', 'kanban', 'inbox'] as const) {
     test(`entering ${mode} opens it on its own URL`, async () => {
-      renderSidebar('/projects/p1/threads/t1');
+      renderToolbar('/projects/p1/threads/t1');
       if (mode === 'inbox') await openMore();
       fireEvent.click(view(mode));
       expect(screen.getByTestId('location')).toHaveTextContent(`/${mode}`);
@@ -130,7 +130,7 @@ describe('AppSidebar', () => {
   // Regression: the view used to be a stored mode, so going back from
   // `/factory` to a thread left the queue open beside it.
   test('back from a board shows the thread list again', () => {
-    renderSidebar('/projects/p1/threads/t1');
+    renderToolbar('/projects/p1/threads/t1');
     fireEvent.click(view('factory'));
     fireEvent.click(screen.getByTestId('go-back'));
     expect(screen.getByTestId('location')).toHaveTextContent('/projects/p1/threads/t1');
@@ -138,14 +138,14 @@ describe('AppSidebar', () => {
   });
 
   test('the grid is its URL: opening it is the navigation', () => {
-    renderSidebar('/projects/p1/threads/t1?left=factory');
+    renderToolbar('/projects/p1/threads/t1?left=factory');
     fireEvent.click(view('grid'));
     expect(screen.getByTestId('location')).toHaveTextContent('/threads');
     expect(isActive('grid')).toBe(true);
   });
 
   test('the grid is its own view, and choosing it again does nothing', () => {
-    renderSidebar('/threads');
+    renderToolbar('/threads');
     expect(isActive('grid')).toBe(true);
     fireEvent.click(view('grid'));
     expect(screen.getByTestId('location')).toHaveTextContent('/threads');
@@ -153,22 +153,22 @@ describe('AppSidebar', () => {
 
   test('an open view of the More menu marks the menu', () => {
     useUIStore.setState({ analyticsOpen: true });
-    renderSidebar('/analytics');
+    renderToolbar('/analytics');
     expect(screen.getByTestId('app-sidebar-more').getAttribute('data-active')).toBe('true');
   });
 
   test('a view switch tells the next view to restore itself', () => {
-    renderSidebar('/projects/p1/threads/t1');
+    renderToolbar('/projects/p1/threads/t1');
     fireEvent.click(view('factory'));
     expect(screen.getByTestId('nav-state')).toHaveTextContent('{"viewSwitch":true}');
   });
 
   test('the bar holds the daily views; the others are in the More menu', async () => {
     useSidebarProjectStore.getState().setProjectId('p1');
-    renderSidebar('/');
+    renderToolbar('/');
     const primary = screen.getByTestId('app-sidebar-primary-group');
     const secondary = screen.getByTestId('app-sidebar-secondary-group');
-    expect(secondary.className).toContain('mt-auto');
+    expect(secondary.className).toContain('ml-auto');
     for (const id of ['grid', 'kanban', 'factory', 'workflows']) {
       expect(primary).toContainElement(view(id));
     }
@@ -188,29 +188,70 @@ describe('AppSidebar', () => {
 
   test('the inbox leaves the More menu for the bar while something is pending', async () => {
     seedAutomations({ inbox: [pendingInboxItem] });
-    renderSidebar('/');
+    renderToolbar('/');
     expect(screen.getByTestId('app-sidebar-secondary-group')).toContainElement(view('inbox'));
     expect(screen.getByTestId('app-sidebar-inbox-badge')).toHaveTextContent('1');
     await openMore();
     expect(screen.getAllByTestId('app-sidebar-view-inbox')).toHaveLength(1);
   });
 
-  test('folded to icons, the views and the activity panel stay reachable', async () => {
-    localStorage.setItem('sidebar_state', 'false');
-    renderSidebar('/');
+  test('the activity panel opens from the bar', async () => {
+    renderToolbar('/');
     fireEvent.click(screen.getByTestId('sidebar-activity'));
     await flushAsyncUpdates();
     expect(screen.getByTestId('activity-panel')).toBeInTheDocument();
-    await openMore();
-    fireEvent.click(view('analytics'));
-    expect(screen.getByTestId('location')).toHaveTextContent('/analytics');
+  });
+
+  test('the project filter is in the bar and opens the filter window, like Ctrl+K', () => {
+    useUIStore.setState({ commandPaletteOpen: false });
+    renderToolbar('/kanban');
+    fireEvent.click(screen.getByTestId('sidebar-project-filter'));
+    expect(useUIStore.getState().commandPaletteOpen).toBe(true);
+    act(() => useUIStore.setState({ commandPaletteOpen: false }));
+  });
+
+  test('the search button opens the thread search popup, like Ctrl+Shift+L', () => {
+    useUIStore.setState({ threadSearchOpen: false, commandPaletteOpen: true });
+    renderToolbar('/');
+    fireEvent.click(screen.getByTestId('sidebar-search'));
+    expect(useUIStore.getState().threadSearchOpen).toBe(true);
+    expect(useUIStore.getState().commandPaletteOpen).toBe(false);
+  });
+
+  for (const route of ['/threads', '/kanban', '/factory', '/analytics']) {
+    test(`${route} has add project and new thread`, () => {
+      renderToolbar(route);
+      const create = screen.getByTestId('app-sidebar-create-group');
+      expect(create).toContainElement(screen.getByTestId('sidebar-new-project'));
+      expect(create).toContainElement(screen.getByTestId('sidebar-new-thread'));
+    });
+  }
+
+  test("new thread starts one the shown view's way", () => {
+    const run = mock(() => {});
+    useNewThreadAction.setState({ run, waitingForGrid: false });
+    renderToolbar('/kanban');
+    fireEvent.click(screen.getByTestId('sidebar-new-thread'));
+    expect(run).toHaveBeenCalledTimes(1);
+    expect(screen.getByTestId('location')).toHaveTextContent('/kanban');
+    useNewThreadAction.setState({ run: null });
+  });
+
+  test('new thread in a view that starts none opens the grid, which starts it', () => {
+    useNewThreadAction.setState({ run: null, waitingForGrid: false });
+    renderToolbar('/factory');
+    fireEvent.click(screen.getByTestId('sidebar-new-thread'));
+    expect(screen.getByTestId('location')).toHaveTextContent('/threads');
+    expect(useNewThreadAction.getState().waitingForGrid).toBe(true);
+    useNewThreadAction.setState({ waitingForGrid: false });
   });
 
   test('opens the preferences from the user menu', async () => {
-    renderSidebar('/');
+    renderToolbar('/');
     expect(screen.queryByTestId('app-sidebar-preferences')).toBeNull();
     fireEvent.click(screen.getByTestId('app-sidebar-user-menu'));
     await flushAsyncUpdates();
+    expect(screen.getByTestId('app-sidebar-user-name')).toHaveTextContent('Ana Ruiz@ana');
     // One way in: every settings page, GitHub included, is in that dialog.
     expect(screen.getAllByRole('menuitem').map((item) => item.dataset.testid)).toEqual([
       'app-sidebar-preferences',
@@ -223,18 +264,6 @@ describe('AppSidebar', () => {
     expect(screen.getByTestId('location')).toHaveTextContent(/^\/$/);
     expect(useUIStore.getState().generalSettingsOpen).toBe(true);
     expect(useUIStore.getState().activePreferencesPage).toBe('general');
-    expect(screen.getByTestId('app-sidebar-user-menu')).toHaveTextContent('Ana Ruiz');
-  });
-
-  test('Ctrl+B collapses it to icons and expands it again', async () => {
-    renderSidebar('/');
-    const sidebar = () => document.querySelector('[data-state]');
-    expect(sidebar()?.getAttribute('data-state')).toBe('expanded');
-    fireEvent.keyDown(window, { key: 'b', ctrlKey: true });
-    expect(sidebar()?.getAttribute('data-state')).toBe('collapsed');
-    expect(localStorage.getItem('sidebar_state')).toBe('false');
-    fireEvent.keyDown(window, { key: 'b', ctrlKey: true });
-    expect(sidebar()?.getAttribute('data-state')).toBe('expanded');
   });
 
   describe('project settings', () => {
@@ -249,7 +278,7 @@ describe('AppSidebar', () => {
 
     test("picks no project: it lists the projects and opens the chosen one's settings", async () => {
       useSidebarProjectStore.getState().setProjectIds(['p1']);
-      renderSidebar('/kanban?projects=p1');
+      renderToolbar('/kanban?projects=p1');
       expect(screen.queryByTestId('app-sidebar-project-switcher')).not.toBeInTheDocument();
       fireEvent.click(screen.getByTestId('app-sidebar-user-menu'));
       await flushAsyncUpdates();
@@ -272,12 +301,12 @@ describe('AppSidebar', () => {
 
     test('workflows need exactly one picked project', () => {
       useSidebarProjectStore.getState().setProjectIds(['p1', 'p2']);
-      renderSidebar('/');
+      renderToolbar('/');
       expect(screen.queryByTestId('app-sidebar-view-workflows')).not.toBeInTheDocument();
     });
 
     test('workflows are offered only with a project picked', () => {
-      renderSidebar('/');
+      renderToolbar('/');
       expect(screen.queryByTestId('app-sidebar-view-workflows')).not.toBeInTheDocument();
     });
   });

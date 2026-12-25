@@ -67,14 +67,24 @@ describe('CommandCard', () => {
     exitCode: 1,
   };
 
-  test('the header of a finished command shows its status and exit code, and its label when open', () => {
+  test('the header of a finished command says how it ended, and its label when open', () => {
     render(<CommandCard parsed={parsed} output="Tests: 1 failed" />);
 
     expect(screen.queryByText('check test')).not.toBeInTheDocument();
-    expect(screen.getByTestId('command-card-status')).toHaveTextContent('failed');
-    expect(screen.getByTestId('command-card-status')).toHaveTextContent('1');
+    expect(screen.getByTestId('command-card-status')).toHaveTextContent(/^tools.jobStatus.failed$/);
     fireEvent.click(screen.getByTestId('command-card-toggle'));
     expect(screen.getByText('check test')).toBeInTheDocument();
+  });
+
+  test('a command that exited with an error failed, one that was stopped did not', () => {
+    const { rerender } = render(<CommandCard parsed={{ ...parsed, status: 'exited' }} />);
+    const badge = () => screen.getByTestId('command-card-status');
+    expect(badge()).toHaveTextContent(/^tools.jobStatus.failed$/);
+    expect(badge()).toHaveClass('bg-failed');
+
+    rerender(<CommandCard parsed={{ ...parsed, status: 'killed', exitCode: 143 }} />);
+    expect(badge()).toHaveTextContent(/^tools.jobStatus.killed$/);
+    expect(badge()).not.toHaveClass('bg-failed');
   });
 
   test('highlights the command as bash and shows the output when expanded', async () => {

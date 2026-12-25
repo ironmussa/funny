@@ -1380,13 +1380,12 @@
     "thinking": "Pensando",
     "providerError": "Erro do Provedor",
     "command": "Comando",
-    "commandExitCode": "saída",
     "jobStatus": {
-      "running": "em execução",
-      "exited": "concluído",
-      "failed": "falhou",
-      "killed": "interrompido",
-      "cancelled": "cancelado"
+      "running": "Em execução",
+      "exited": "Concluído",
+      "failed": "Falhou",
+      "killed": "Interrompido",
+      "cancelled": "Cancelado"
     },
     "tool": "Ferramenta",
     "done": "pronto",

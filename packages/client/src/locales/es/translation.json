@@ -1390,13 +1390,12 @@
     "thinking": "Pensando",
     "providerError": "Error del Proveedor",
     "command": "Comando",
-    "commandExitCode": "salida",
     "jobStatus": {
-      "running": "en curso",
-      "exited": "terminado",
-      "failed": "falló",
-      "killed": "detenido",
-      "cancelled": "cancelado"
+      "running": "En curso",
+      "exited": "Terminado",
+      "failed": "Falló",
+      "killed": "Detenido",
+      "cancelled": "Cancelado"
     },
     "tool": "Herramienta",
     "done": "listo",

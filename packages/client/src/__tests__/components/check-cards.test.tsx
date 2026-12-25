@@ -71,7 +71,39 @@ beforeEach(() => {
 });
 afterEach(() => resetTestDataLayer());
 
+/** A finished run is one line until it is opened. */
+const open = () => fireEvent.click(screen.getByTestId('check-run-toggle'));
+
 describe('CheckRunCard', () => {
+  // Regression: the header only toggled the raw result text, under a command
+  // and a widget that were always shown, so the card never closed.
+  test('a finished run opens to its widget, without the raw text, and closes', async () => {
+    apiMock.readFile.mockResolvedValue(ok({ content: testRun('failed') }));
+    renderRun(
+      { kind: 'test' },
+      envelope(`test FAILED (exit 1, 2.0s)\n$ bun test  (in /repo)\nprogressPath: ${PATH}`),
+    );
+    const toggle = screen.getByTestId('check-run-toggle');
+    expect(toggle).toHaveAttribute('aria-expanded', 'false');
+    expect(screen.getByTestId('check-run-problem')).toBeTruthy();
+    expect(screen.queryByTestId('check-run-command')).toBeNull();
+    expect(apiMock.readFile).not.toHaveBeenCalled();
+
+    open();
+    expect(await screen.findByTestId('test-progress')).toBeTruthy();
+    expect(screen.getByTestId('check-run-card').textContent).not.toContain('progressPath');
+
+    open();
+    expect(toggle).toHaveAttribute('aria-expanded', 'false');
+    expect(screen.queryByTestId('test-progress')).toBeNull();
+    expect(screen.queryByTestId('check-run-command')).toBeNull();
+  });
+
+  test('a run that passed shows no problem badge', () => {
+    renderRun({ kind: 'lint' }, envelope(`lint PASSED (exit 0, 1.0s)\nprogressPath: ${PATH}`));
+    expect(screen.queryByTestId('check-run-problem')).toBeNull();
+  });
+
   test('a running call follows the file the runner announced for its input', async () => {
     apiMock.readFile.mockResolvedValue(ok({ content: testRun('running') }));
     useCheckRunsStore.getState().record(THREAD, {
@@ -117,6 +149,7 @@ describe('CheckRunCard', () => {
   test('a finished call reads the progress path from its result, after a reload', async () => {
     apiMock.readFile.mockResolvedValue(ok({ content: testRun('failed') }));
     renderRun({ kind: 'test' }, envelope(`test FAILED (exit 1, 2.0s)\nprogressPath: ${PATH}`));
+    open();
     await waitFor(() => expect(apiMock.readFile).toHaveBeenCalledWith(PATH));
     expect(await screen.findByTestId('test-progress')).toBeTruthy();
   });
@@ -127,6 +160,7 @@ describe('CheckRunCard', () => {
       { kind: 'lint' },
       envelope(`lint FAILED (exit 1, 1.0s)\nerror src/a.ts:3:5 nope\nprogressPath: ${PATH}`),
     );
+    open();
     const summary = await screen.findByTestId('check-run-summary');
     expect(summary.textContent).toContain('error src/a.ts:3:5 nope');
   });
@@ -139,6 +173,7 @@ describe('CheckRunCard', () => {
         `test FAILED (exit 1, 2.0s)\n$ bun test src/a.test.ts  (in /repo)\nprogressPath: ${PATH}`,
       ),
     );
+    open();
     const command = screen.getByTestId('check-run-command');
     expect(command.textContent).toBe('$ bun test src/a.test.ts');
     // The working directory is in the app's tooltip, not a native title.

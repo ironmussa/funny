@@ -15,6 +15,7 @@ import { ProgressLoading } from '@/components/progress/progress-parts';
 import { TaskProgressBlock } from '@/components/TaskProgressBlock';
 import { TestProgressBlock } from '@/components/TestProgressBlock';
 import { Badge } from '@/components/ui/badge';
+import { Spinner } from '@/components/ui/spinner';
 import { WithTooltip } from '@/components/ui/tooltip';
 import { useCheckRun } from '@/stores/check-runs-store';
 import { useThreadId } from '@/stores/thread-context';
@@ -108,33 +109,50 @@ function CheckRunDetails({
   );
 }
 
+/** The toggle row: the check's name, how it ended when it did not pass, its time. */
 function CheckHeader({
   label,
+  problem,
   displayTime,
+  running,
   expanded,
   onToggle,
-  testId,
 }: {
   label: string;
+  problem: 'failed' | 'cancelled' | null;
   displayTime: string | null;
-  expanded?: boolean;
-  onToggle?: () => void;
-  testId: string;
+  running: boolean;
+  expanded: boolean;
+  onToggle: () => void;
 }) {
+  const { t } = useTranslation();
   return (
     <button
       type="button"
-      aria-expanded={onToggle ? expanded : undefined}
+      aria-expanded={expanded}
       onClick={onToggle}
-      disabled={!onToggle}
-      data-testid={testId}
-      className="hover:bg-accent/30 flex w-full items-center gap-2 rounded-md px-3 py-1.5 text-left text-sm disabled:cursor-default disabled:hover:bg-transparent"
+      data-testid="check-run-toggle"
+      className="hover:bg-accent/30 flex w-full items-center gap-2 overflow-hidden rounded-md px-3 py-1.5 text-left text-sm"
     >
       <span className="text-muted-foreground min-w-0 truncate font-medium">{label}</span>
-      {onToggle && <ToolCardChevron expanded={!!expanded} />}
-      {displayTime && (
-        <span className="text-muted-foreground ml-auto shrink-0 tabular-nums">{displayTime}</span>
+      <ToolCardChevron expanded={expanded} />
+      {problem && (
+        <Badge
+          variant={problem === 'failed' ? 'failed' : 'secondary'}
+          size="xs"
+          weight="normal"
+          data-testid="check-run-problem"
+        >
+          {t(`tools.jobStatus.${problem}`)}
+        </Badge>
       )}
+      <span className="ml-auto flex shrink-0 items-center gap-2">
+        {displayTime && (
+          <span className="text-muted-foreground shrink-0 tabular-nums">{displayTime}</span>
+        )}
+        {/* Open, the widget shows that it runs. */}
+        {running && !expanded && <Spinner size="sm" tone="muted" data-testid="check-run-running" />}
+      </span>
     </button>
   );
 }
@@ -181,6 +199,9 @@ function useCheckRunSource(
   const result = useMemo(() => readCheckResult(text), [text]);
   return {
     text,
+    /** The call returned a run's result, not a message saying it could not run. */
+    finished: result.path !== null,
+    problem: result.problem,
     command: result.command,
     cwd: result.cwd,
     ...runLocation(result, announced, parsed),
@@ -249,7 +270,12 @@ export function CheckSummaryBody({ text }: { text: string }) {
   );
 }
 
-/** A `funny_run_checks` call: its live widget, then its result. */
+/**
+ * A `funny_run_checks` call. Open while it runs, to follow its live widget, and
+ * one line once it has a result, like the other tool cards; the user's own
+ * choice stays. A call with no run to show (it could not start, or was
+ * interrupted) stays open: its body is the one line that says why.
+ */
 export function CheckRunCard({
   parsed,
   output,
@@ -266,27 +292,36 @@ export function CheckRunCard({
   displayTime: string | null;
 }) {
   const { t } = useTranslation();
-  const [showSummary, setShowSummary] = useState(false);
-  const { path, kind, text, command, cwd } = useCheckRunSource(parsed, output, timestamp);
-  const canExpand = Boolean(path && text);
+  const [chosen, setChosen] = useState<boolean | null>(null);
+  const { path, kind, text, command, cwd, finished, problem } = useCheckRunSource(
+    parsed,
+    output,
+    timestamp,
+  );
+  const expanded = chosen ?? !finished;
 
   return (
     <div
-      className="border-border max-w-full overflow-hidden rounded-lg border text-sm"
+      data-expanded={expanded}
+      className="tool-card-frame max-w-full overflow-hidden rounded-lg text-sm"
       data-testid="check-run-card"
     >
       <CheckHeader
         label={t('checks.run', { kind })}
+        problem={problem}
         displayTime={displayTime}
-        expanded={showSummary}
-        onToggle={canExpand ? () => setShowSummary(!showSummary) : undefined}
-        testId="check-run-toggle"
+        running={running}
+        expanded={expanded}
+        onToggle={() => setChosen(!expanded)}
       />
-      <CheckRunDetails parsed={parsed} command={command} cwd={cwd} />
-      <div className="border-border/40 border-t p-2">
-        <CheckRunBody path={path} kind={kind} text={text} interrupted={!running && !output} />
-      </div>
-      {canExpand && showSummary && <SummaryText text={text} testId="check-run-result-text" />}
+      {expanded && (
+        <>
+          <CheckRunDetails parsed={parsed} command={command} cwd={cwd} />
+          <div className="border-border/40 border-t p-2">
+            <CheckRunBody path={path} kind={kind} text={text} interrupted={!running && !output} />
+          </div>
+        </>
+      )}
     </div>
   );
 }

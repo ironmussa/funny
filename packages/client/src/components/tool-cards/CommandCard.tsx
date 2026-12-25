@@ -51,25 +51,27 @@ function jobFields(parsed: CommandJobInput) {
   };
 }
 
+/** How a command ended. One that exited with an error failed, whatever its exit code. */
 function JobStatusBadge({ status, exitCode }: { status: string; exitCode: number | null }) {
   const { t } = useTranslation();
-  const failed = status === 'failed' || (exitCode !== null && exitCode !== 0);
+  const failed =
+    status === 'failed' || (status === 'exited' && exitCode !== null && exitCode !== 0);
+  const shown = failed ? 'failed' : status;
   return (
     <Badge
-      variant={failed ? 'destructive' : 'secondary'}
+      variant={failed ? 'failed' : 'secondary'}
       size="xs"
       weight="normal"
       data-testid="command-card-status"
     >
-      {JOB_STATUSES.has(status) ? t(`tools.jobStatus.${status}`) : status}
-      {exitCode !== null && ` · ${t('tools.commandExitCode')} ${exitCode}`}
+      {JOB_STATUSES.has(shown) ? t(`tools.jobStatus.${shown}`) : shown}
     </Badge>
   );
 }
 
 /**
  * A command's report or end (the `Command` tool call the runtime adds, named
- * `Background` in older threads): its label, status and exit code in the header, and the
+ * `Background` in older threads): its label and how it ended in the header, and the
  * command highlighted with its output when expanded; a check job shows the
  * command it ran and its result widget instead.
  */

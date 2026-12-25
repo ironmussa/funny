@@ -14,6 +14,8 @@ const badgeVariants = cva(
           'border-transparent bg-secondary text-secondary-foreground hover:bg-secondary/80',
         destructive:
           'border-transparent bg-destructive text-destructive-foreground shadow-sm hover:bg-destructive/80',
+        // How a run ended when it failed: red in every theme, the black and white ones too.
+        failed: 'border-transparent bg-failed text-failed-foreground',
         outline:
           'border-border text-foreground [a&]:hover:bg-accent [a&]:hover:text-accent-foreground',
         // The PR, issue, merge and author chips: a fill lighter than secondary.

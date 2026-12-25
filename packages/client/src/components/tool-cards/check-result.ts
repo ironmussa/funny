@@ -13,9 +13,18 @@ interface CheckResult {
   kind: string | null;
   command: string | null;
   cwd: string | null;
+  /** The run ended without passing; null when it passed or the text does not say. */
+  problem: 'failed' | 'cancelled' | null;
 }
 
-const RESULT_KIND = /^(\w+) (?:PASSED|FAILED|TIMED OUT|CANCELLED)\b/;
+const RESULT_KIND = /^(\w+) (PASSED|FAILED|TIMED OUT|CANCELLED)\b/;
+
+/** How a run that did not pass is named in the card; a timeout is a failure. */
+const PROBLEMS = new Map<string | null, CheckResult['problem']>([
+  ['FAILED', 'failed'],
+  ['TIMED OUT', 'failed'],
+  ['CANCELLED', 'cancelled'],
+]);
 
 /** Group `index` of the first match of `pattern` in `text`, or null. */
 const capture = (pattern: RegExp, text: string, index = 1): string | null =>
@@ -29,6 +38,7 @@ export function readCheckResult(text: string): CheckResult {
     kind: kind && KINDS.has(kind) ? kind : null,
     command: capture(COMMAND_LINE, text, 1),
     cwd: capture(COMMAND_LINE, text, 2),
+    problem: PROBLEMS.get(capture(RESULT_KIND, text, 2)) ?? null,
   };
 }
 

@@ -1391,13 +1391,12 @@
     "thinking": "Thinking",
     "providerError": "Provider Error",
     "command": "Command",
-    "commandExitCode": "exit",
     "jobStatus": {
-      "running": "running",
-      "exited": "done",
-      "failed": "failed",
-      "killed": "killed",
-      "cancelled": "cancelled"
+      "running": "Running",
+      "exited": "Done",
+      "failed": "Failed",
+      "killed": "Killed",
+      "cancelled": "Cancelled"
     },
     "tool": "Tool",
     "done": "done",

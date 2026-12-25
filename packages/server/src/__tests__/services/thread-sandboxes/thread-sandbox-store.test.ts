@@ -25,9 +25,19 @@ describe('resolvePublicServerUrl', () => {
       { FUNNY_PUBLIC_URL: 'not a url' },
       { FUNNY_PUBLIC_URL: 'http://localhost:3001' },
       { FUNNY_PUBLIC_URL: 'http://192.168.1.10' },
+      { FUNNY_PUBLIC_URL: 'http://127.0.0.1:3001' },
+      { FUNNY_PUBLIC_URL: 'http://10.0.0.5' },
+      { FUNNY_PUBLIC_URL: 'http://10.1' },
+      { FUNNY_PUBLIC_URL: 'http://172.16.0.1' },
       { FUNNY_PUBLIC_URL: 'http://funny-server.railway.internal' },
     ]) {
       expect(resolvePublicServerUrl(env).isErr()).toBe(true);
+    }
+  });
+
+  test('accepts a public name that starts like a private address', () => {
+    for (const url of ['https://10.aa', 'https://127.example.com', 'https://172.16.example.com']) {
+      expect(expectOk(resolvePublicServerUrl({ FUNNY_PUBLIC_URL: url }))).toBe(url);
     }
   });
 });

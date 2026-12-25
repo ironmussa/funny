@@ -2,6 +2,7 @@ import { Search } from 'lucide-react';
 import type { ReactNode } from 'react';
 import { useTranslation } from 'react-i18next';
 
+import { CORNER_CLEARANCE, cornerClearance } from '@/components/pane-corners/corner-clearance';
 import { Button } from '@/components/ui/button';
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip';
 import { cn } from '@/lib/utils';
@@ -60,7 +61,12 @@ export function ViewHeaderBar({
 }) {
   return (
     <div
-      className={cn('border-border flex h-10 shrink-0 items-center border-b px-2', className)}
+      ref={cornerClearance}
+      className={cn(
+        'border-border flex h-10 shrink-0 items-center border-b px-2',
+        CORNER_CLEARANCE,
+        className,
+      )}
       data-testid={testId}
     >
       <ViewToolbars testIdPrefix={testId} create={create} view={view} />

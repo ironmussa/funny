@@ -3,10 +3,12 @@ import { memo, useCallback, useEffect, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 
 import { SCRATCH_PICK } from '@/components/live-columns/scratch-pick';
+import { CORNER_CLEARANCE, cornerClearance } from '@/components/pane-corners/corner-clearance';
 import { NewThreadInput } from '@/components/thread/NewThreadInput';
 import { ThreadSearchDialog } from '@/components/ThreadSearchDialog';
 import { Button } from '@/components/ui/button';
 import { useStableCallback } from '@/hooks/use-stable-callback';
+import { cn } from '@/lib/utils';
 import { useProjectStore } from '@/stores/project-store';
 import { useUIStore } from '@/stores/ui-store';
 
@@ -224,16 +226,25 @@ function CloseCellButton({ cellIndex, onClose }: { cellIndex: number; onClose?: 
   const { t } = useTranslation();
   if (!onClose) return null;
   return (
-    <Button
-      variant="muted"
-      size="icon-xs"
-      className="absolute top-1.5 right-1.5 z-10"
-      aria-label={t('live.closeCell', 'Close')}
-      title={t('live.closeCell', 'Close')}
-      data-testid={`grid-empty-close-${cellIndex}`}
-      onClick={onClose}
+    // As tall as the other columns' headers: the strip a pane toggle may lie over.
+    <div
+      ref={cornerClearance}
+      className={cn(
+        'pointer-events-none absolute inset-x-0 top-0 z-10 flex h-10 items-center justify-end pr-1.5',
+        CORNER_CLEARANCE,
+      )}
     >
-      <X className="icon-sm" />
-    </Button>
+      <Button
+        variant="muted"
+        size="icon-xs"
+        className="pointer-events-auto"
+        aria-label={t('live.closeCell', 'Close')}
+        title={t('live.closeCell', 'Close')}
+        data-testid={`grid-empty-close-${cellIndex}`}
+        onClick={onClose}
+      >
+        <X className="icon-sm" />
+      </Button>
+    </div>
   );
 }

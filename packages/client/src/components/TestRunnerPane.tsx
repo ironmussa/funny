@@ -1,6 +1,7 @@
-import { PanelRightClose } from 'lucide-react';
+import { X } from 'lucide-react';
 import { useCallback, useEffect, useRef, useState } from 'react';
 
+import { CORNER_CLEARANCE, cornerClearance } from '@/components/pane-corners/corner-clearance';
 import { BrowserPreview } from '@/components/test-runner/BrowserPreview';
 import { TestFileBrowser } from '@/components/test-runner/TestFileBrowser';
 import { Button } from '@/components/ui/button';
@@ -8,6 +9,7 @@ import { EmptyState } from '@/components/ui/empty-state';
 import { ResizeHandle, useResizeHandle } from '@/components/ui/resize-handle';
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip';
 import { useProjectById } from '@/data/projects/hooks';
+import { cn } from '@/lib/utils';
 import { useProjectStore } from '@/stores/project-store';
 import { useTestStore } from '@/stores/test-store';
 import { useUIStore } from '@/stores/ui-store';
@@ -134,7 +136,13 @@ export function TestRunnerPane() {
   return (
     <div className="flex h-full w-full flex-col overflow-hidden">
       {/* Header */}
-      <div className="border-sidebar-border flex h-12 items-center justify-between border-b px-2">
+      <div
+        ref={cornerClearance}
+        className={cn(
+          'border-sidebar-border flex h-10 shrink-0 items-center justify-between border-b px-2',
+          CORNER_CLEARANCE,
+        )}
+      >
         <h3 className="text-sidebar-foreground ml-2 text-xs font-semibold tracking-wider uppercase">
           Test Runner
         </h3>
@@ -146,7 +154,7 @@ export function TestRunnerPane() {
               onClick={handleClose}
               data-testid="test-runner-close"
             >
-              <PanelRightClose className="icon-base" />
+              <X className="icon-base" />
             </Button>
           </TooltipTrigger>
           <TooltipContent side="top">Close</TooltipContent>

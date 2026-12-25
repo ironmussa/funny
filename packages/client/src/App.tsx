@@ -24,6 +24,7 @@ import { DockviewLayout, type WorkbenchToolsSpec } from '@/components/DockviewLa
 import { ErrorBoundary } from '@/components/ErrorBoundary';
 import { FullScreenViewContent } from '@/components/FullScreenViewContent';
 import { OverlayDialogs } from '@/components/OverlayDialogs';
+import { PaneToggles } from '@/components/pane-corners/PaneToggles';
 import { RenderProfiler } from '@/components/RenderProfiler';
 import { ReviewPaneStateProvider } from '@/components/review-pane/ReviewPaneStateContext';
 import { RunnerOnboardingBanner } from '@/components/RunnerOnboardingBanner';
@@ -570,7 +571,7 @@ export function App() {
   // --- Dockview panels ---
 
   const leftPanel = <LeftSidebar />;
-  // The user hid the left pane from the global sidebar (`PaneToggles`).
+  // The user hid the left pane with its corner button (`PaneToggles`).
   const navigatorHidden = useNavigatorStore((s) => s.hidden);
 
   // A single view takes the whole window, with no tools around it; a composed
@@ -653,6 +654,7 @@ export function App() {
               threadId={displayThreadId}
               onReady={markPrimaryViewReady}
             />
+            <PaneToggles />
           </div>
         </div>
 

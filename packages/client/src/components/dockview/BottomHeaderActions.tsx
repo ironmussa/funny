@@ -1,8 +1,10 @@
 import type { DockviewGroupPanel, IDockviewHeaderActionsProps } from 'dockview-react';
 import { type ReactNode, createContext, useContext, useLayoutEffect } from 'react';
 
+import { CORNER_CLEARANCE, cornerClearance } from '@/components/pane-corners/corner-clearance';
 import { isRightWorkbenchPanelId } from '@/components/workbench/workbench-controller';
 import { WorkbenchHeaderActions } from '@/components/workbench/WorkbenchHeaderActions';
+import { cn } from '@/lib/utils';
 
 import { DockPopoutButton } from './DockPopoutButton';
 
@@ -76,12 +78,18 @@ export function RightHeaderActions(props: IDockviewHeaderActionsProps) {
   if (!isBottomGroup(group)) {
     // A group of the right workbench also offers a New tab and hiding the workbench.
     return group.panels.some((p) => isRightWorkbenchPanelId(p.id)) ? (
-      <div className="flex h-full items-center gap-0.5 pr-1.5">
+      <div
+        ref={cornerClearance}
+        className={cn('flex h-full items-center gap-0.5 pr-1.5', CORNER_CLEARANCE)}
+      >
         <WorkbenchHeaderActions />
         <DockPopoutButton {...props} />
       </div>
     ) : (
-      <div className="flex h-full items-center pr-1.5">
+      <div
+        ref={cornerClearance}
+        className={cn('flex h-full items-center pr-1.5', CORNER_CLEARANCE)}
+      >
         <DockPopoutButton {...props} />
       </div>
     );

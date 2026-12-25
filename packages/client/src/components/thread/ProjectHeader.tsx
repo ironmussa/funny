@@ -1,7 +1,9 @@
 import { memo, useEffect, type ReactNode } from 'react';
 
+import { CORNER_CLEARANCE, cornerClearance } from '@/components/pane-corners/corner-clearance';
 import { fetchForThread, fetchProjectStatus } from '@/data/git-status/actions';
 import * as variant from '@/lib/thread-variant';
+import { cn } from '@/lib/utils';
 import { useProjectStore } from '@/stores/project-store';
 import { useThreadId, useThreadProjectId, useThreadSelector } from '@/stores/thread-context';
 
@@ -77,7 +79,13 @@ export const ProjectHeader = memo(function ProjectHeader({
   if (!projectId && !activeThreadIsScratch) return null;
 
   return (
-    <div className="border-border flex h-10 shrink-0 items-center border-b px-3">
+    <div
+      ref={cornerClearance}
+      className={cn(
+        'border-border flex h-10 shrink-0 items-center border-b px-3',
+        CORNER_CLEARANCE,
+      )}
+    >
       <div className="flex w-full items-center justify-between">
         <ProjectHeaderLeftContent leading={leading} />
         {hideActions || unconfirmed ? (

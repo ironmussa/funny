@@ -9,7 +9,7 @@ import { openLauncher } from './workbench-controller';
 /**
  * The right workbench's own tab-bar actions (openspec `unified-tool-workbench`):
  * `+` opens a New tab (the launcher). The workbench is shown and hidden from
- * the global sidebar (`PaneToggles`) or Ctrl+Alt+B.
+ * the button at the top right corner (`PaneToggles`) or Ctrl+Alt+B.
  */
 export function WorkbenchHeaderActions() {
   const { t } = useTranslation();

@@ -31,6 +31,9 @@ import { InboxToolbar } from './automation-inbox/InboxToolbar';
 import { useInboxFilters } from './automation-inbox/use-inbox-filters';
 import { useInboxSelection } from './automation-inbox/use-inbox-selection';
 
+import { CORNER_CLEARANCE, cornerClearance } from '@/components/pane-corners/corner-clearance';
+import { cn } from '@/lib/utils';
+
 const ALL_PROJECTS = '__all__';
 
 export function AutomationInboxView() {
@@ -81,7 +84,13 @@ export function AutomationInboxView() {
     const showAll = !manageProject;
     return (
       <div className="flex flex-1 flex-col overflow-hidden">
-        <div className="border-border flex h-10 shrink-0 items-center justify-between gap-3 border-b px-4">
+        <div
+          ref={cornerClearance}
+          className={cn(
+            'border-border flex h-10 shrink-0 items-center justify-between gap-3 border-b px-4',
+            CORNER_CLEARANCE,
+          )}
+        >
           <div className="flex min-w-0 items-center gap-2">
             <Button
               variant="ghost"
@@ -129,7 +138,13 @@ export function AutomationInboxView() {
 
   return (
     <div className="flex h-full min-w-0 flex-1 flex-col overflow-hidden">
-      <div className="border-border flex h-10 shrink-0 items-center gap-3 border-b px-3">
+      <div
+        ref={cornerClearance}
+        className={cn(
+          'border-border flex h-10 shrink-0 items-center gap-3 border-b px-3',
+          CORNER_CLEARANCE,
+        )}
+      >
         <div className="flex min-w-0 flex-1 items-center gap-2">
           <h2 className="flex shrink-0 items-center gap-2 text-sm font-medium">
             <Inbox className="icon-sm text-muted-foreground" />

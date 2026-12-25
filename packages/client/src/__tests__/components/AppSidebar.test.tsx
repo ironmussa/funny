@@ -22,12 +22,10 @@ import { SidebarProvider } from '@/components/ui/sidebar';
 import { seedAutomations } from '@/data/automations/testing';
 import { buildProject, seedProjects } from '@/data/projects/testing';
 import { useAuthStore } from '@/stores/auth-store';
-import { useNavigatorStore } from '@/stores/navigator-store';
 import { useProjectStore } from '@/stores/project-store';
 import { useSidebarProjectStore } from '@/stores/sidebar-project-store';
 import { useThreadHistoryStore } from '@/stores/thread-history-store';
 import { useUIStore } from '@/stores/ui-store';
-import { useWorkbenchStore } from '@/stores/workbench-store';
 
 import { flushAsyncUpdates, renderWithProviders } from '../helpers/render';
 
@@ -108,13 +106,7 @@ describe('AppSidebar', () => {
 
   test('its buttons rest in the muted gray of the headers; the user keeps the full color', () => {
     renderSidebar('/projects/p1/threads/t1');
-    for (const id of [
-      'navigator-toggle',
-      'workbench-toggle',
-      'app-sidebar-view-kanban',
-      'sidebar-activity',
-      'app-sidebar-more',
-    ]) {
+    for (const id of ['app-sidebar-view-kanban', 'sidebar-activity', 'app-sidebar-more']) {
       expect(screen.getByTestId(id)).toHaveClass('text-muted-foreground');
     }
     expect(screen.getByTestId('app-sidebar-user-menu')).not.toHaveClass('text-muted-foreground');
@@ -287,36 +279,6 @@ describe('AppSidebar', () => {
     test('workflows are offered only with a project picked', () => {
       renderSidebar('/');
       expect(screen.queryByTestId('app-sidebar-view-workflows')).not.toBeInTheDocument();
-    });
-  });
-
-  describe('pane toggles', () => {
-    test('the left button hides and shows the left pane, and is remembered', () => {
-      useNavigatorStore.getState().setHidden(false);
-      renderSidebar('/');
-      const left = screen.getByTestId('navigator-toggle');
-      expect(left).toHaveAttribute('aria-pressed', 'true');
-      fireEvent.click(left);
-      expect(useNavigatorStore.getState().hidden).toBe(true);
-      expect(localStorage.getItem('funny:navigator-hidden')).toBe('true');
-      fireEvent.click(left);
-      expect(useNavigatorStore.getState().hidden).toBe(false);
-    });
-
-    test('the right button shows whether the workbench is shown', () => {
-      useWorkbenchStore.setState({ enabled: true, shown: true });
-      renderSidebar('/');
-      const right = screen.getByTestId('workbench-toggle');
-      expect(right).toBeEnabled();
-      expect(right).toHaveAttribute('aria-pressed', 'true');
-      expect(right).toHaveAttribute('aria-label', 'Hide tools');
-    });
-
-    test('a single view disables the right button', () => {
-      useWorkbenchStore.setState({ enabled: true, shown: false });
-      useUIStore.setState({ analyticsOpen: true });
-      renderSidebar('/analytics');
-      expect(screen.getByTestId('workbench-toggle')).toBeDisabled();
     });
   });
 });

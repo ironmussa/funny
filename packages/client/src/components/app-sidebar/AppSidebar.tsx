@@ -19,7 +19,6 @@ import {
 import { useState } from 'react';
 import { useTranslation } from 'react-i18next';
 
-import { PaneToggles } from '@/components/app-sidebar/PaneToggles';
 import { ProjectSettingsDialog } from '@/components/app-sidebar/ProjectSettingsDialog';
 import { OrgSwitcher } from '@/components/OrgSwitcher';
 import { ActivityPanelButton } from '@/components/sidebar/ActivityPanelButton';
@@ -279,9 +278,7 @@ function UserMenu() {
  * The global sidebar (openspec `composed-views`): at the window's left edge in
  * every view, it holds the organization, the views (the less used ones in a
  * "More" menu) and the user (whose menu opens the preferences and a project's
- * settings), and the buttons
- * that show or hide the left pane and the workbench (`PaneToggles`). It picks no
- * projects: the project filter is in each view's header (and Ctrl+K). It collapses to a column of icons (Ctrl+B / Cmd+B)
+ * settings). It picks no projects: the project filter is in each view's header (and Ctrl+K). It collapses to a column of icons (Ctrl+B / Cmd+B)
  * and never hides completely.
  */
 export function AppSidebar() {
@@ -294,7 +291,6 @@ export function AppSidebar() {
         <div className="group-data-[collapsible=icon]:hidden">
           <OrgSwitcher />
         </div>
-        <PaneToggles />
       </SidebarHeader>
       <SidebarContent>
         <SidebarGroup data-testid="app-sidebar-primary-group">

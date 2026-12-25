@@ -5,8 +5,10 @@ import { useTranslation } from 'react-i18next';
 
 import { GRID_COLS_KEY, GRID_ROWS_KEY } from '@/components/live-columns/grid-constants';
 import { GridPicker } from '@/components/live-columns/GridPicker';
+import { CORNER_CLEARANCE, cornerClearance } from '@/components/pane-corners/corner-clearance';
 import { Button } from '@/components/ui/button';
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip';
+import { cn } from '@/lib/utils';
 
 import { useGridToolbarSlot } from './grid-toolbar-slot';
 
@@ -71,7 +73,13 @@ export function GridToolbar({
 
   if (slot) return createPortal(newThread, slot);
   return (
-    <div className="border-border flex h-10 shrink-0 items-center gap-1 border-b px-3">
+    <div
+      ref={cornerClearance}
+      className={cn(
+        'border-border flex h-10 shrink-0 items-center gap-1 border-b px-3',
+        CORNER_CLEARANCE,
+      )}
+    >
       {newThread}
       <GridPicker cols={gridCols} rows={gridRows} onChange={changeSize} />
     </div>

@@ -7,7 +7,7 @@ import { initReactI18next } from 'react-i18next';
 import en from '../locales/en/translation.json';
 
 export const SUPPORTED_LANGUAGES = ['en', 'es', 'pt'] as const;
-export type SupportedLanguage = (typeof SUPPORTED_LANGUAGES)[number];
+type SupportedLanguage = (typeof SUPPORTED_LANGUAGES)[number];
 
 type TranslationModule = { default: JsonObject };
 const LAZY_TRANSLATIONS: Record<

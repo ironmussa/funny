@@ -9,7 +9,7 @@
 import { readFileSync, existsSync } from 'fs';
 import { join } from 'path';
 
-export interface ContextDoc {
+interface ContextDoc {
   path: string;
   content: string;
 }

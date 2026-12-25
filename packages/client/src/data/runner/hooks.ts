@@ -78,7 +78,7 @@ export function useSandboxProviders(): SandboxProviderInfo[] {
   return data ?? NO_PROVIDERS;
 }
 
-export interface ProjectSandbox {
+interface ProjectSandbox {
   settings: ProjectSandboxSettings;
   /** The configured connection; missing while connections load. */
   connection: InfraConnection | undefined;

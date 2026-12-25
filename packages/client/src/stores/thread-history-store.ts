@@ -17,7 +17,7 @@ const log = createClientLogger('thread-history-store');
 
 const MAX_HISTORY = 50;
 
-export interface ThreadHistoryEntry {
+interface ThreadHistoryEntry {
   threadId: string;
   projectId: string;
   isScratch?: boolean;

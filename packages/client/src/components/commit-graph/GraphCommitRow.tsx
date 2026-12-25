@@ -27,10 +27,8 @@ import {
   GRAPH_REF_CHIP_GAP_PX,
   GRAPH_REF_CHIP_HEIGHT_PX,
   GraphRefChips,
-  THREAD_BRANCH_MARKER_GAP_PX,
-  THREAD_BRANCH_MARKER_WIDTH_PX,
-  isThreadBranchRef,
 } from '@/components/commit-graph/GraphRefChips';
+import { RefLeaderLine } from '@/components/commit-graph/RefLeaderLine';
 import { DiffStats } from '@/components/DiffStats';
 import { PRBadge } from '@/components/PRBadge';
 import { HighlightText } from '@/components/ui/highlight-text';
@@ -39,7 +37,6 @@ import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip
 import type { BranchUncommittedStatsDTO, GitRebaseReflogEventDTO } from '@/lib/api/git';
 import { useCachedAvatar } from '@/lib/avatar-cache';
 import { type BranchCleanupContext, branchCleanupTargets } from '@/lib/branch-cleanup';
-import { graphRefLeaderLineXRange } from '@/lib/commit-graph-layout';
 import type { GraphRow, GraphSegment } from '@/lib/git-graph-lanes';
 import { githubCommitUrlForRemoteCommit } from '@/lib/github-url';
 import { graphLanePastel } from '@/lib/graph-colors';
@@ -233,57 +230,15 @@ function useCommitRowRefs(
 }
 
 /**
- * Straight horizontal line from a commit node to its branch/tag chip, so it's
- * unambiguous which node the powerline belongs to. Null when the node is
- * scrolled out of the gutter viewport.
+ * The row's menus and the node's tooltip mount the first time the pointer or
+ * the focus reaches the row. Nothing of them shows before that, and mounting
+ * them for every row that scrolls into view made the scroll stutter. They stay
+ * mounted afterwards: an open menu or its dialog outlives the hover.
  */
-function RefLeaderLine({
-  commitLane,
-  graphScrollLeft,
-  graphViewportWidth,
-  y,
-  color,
-  emphasized,
-}: {
-  commitLane: number;
-  graphScrollLeft: number;
-  graphViewportWidth: number;
-  y: number;
-  color: string;
-  /** The open thread's branch is on this leader line: draw it thicker. */
-  emphasized: boolean;
-}) {
-  // px geometry from the row's padding-box origin (absolute inset-0).
-  // Horizontal: pl-3 (12) + gutter + gap-2 (8) + info pl-1 (4).
-  const avatarR = GRAPH_NODE_RADIUS;
-  const nodeX = 12 + commitLane * LANE_WIDTH + LANE_WIDTH / 2 - graphScrollLeft;
-  const chipLeftX = 12 + graphViewportWidth + 8 + 4;
-  const leaderLine = graphRefLeaderLineXRange({
-    nodeX,
-    avatarR,
-    graphViewportWidth,
-    chipLeftX,
-  });
-  if (!leaderLine) return null;
-  // With the thread's arrowhead in front of the chip, the line stops 1px inside
-  // the head's base, so the head is the tip instead of the line running through it.
-  const x2 = emphasized
-    ? leaderLine.x2 - THREAD_BRANCH_MARKER_GAP_PX - THREAD_BRANCH_MARKER_WIDTH_PX + 1
-    : leaderLine.x2;
-  if (x2 <= leaderLine.x1) return null;
-  return (
-    <svg className="pointer-events-none absolute inset-0 overflow-visible" aria-hidden="true">
-      <line
-        x1={leaderLine.x1}
-        y1={y}
-        x2={x2}
-        y2={y}
-        stroke={color}
-        strokeWidth={emphasized ? 3 : 1.6}
-        strokeLinecap={emphasized ? 'butt' : 'round'}
-      />
-    </svg>
-  );
+function useControlsOnReach() {
+  const [controlsMounted, setControlsMounted] = useState(false);
+  const mount = () => setControlsMounted(true);
+  return { controlsMounted, reachHandlers: { onPointerEnter: mount, onFocus: mount } };
 }
 
 /** One commit row: graph gutter + subject/refs + author avatar, hash, link. */
@@ -339,6 +294,7 @@ export function GraphCommitRow({
     onSelect,
   }: GraphCommitRowProps = { ...shared, ...row };
   const { t } = useTranslation();
+  const { controlsMounted, reachHandlers } = useControlsOnReach();
 
   const { cachedAvatarUrl, hasDistinctCommitter, cachedCommitterAvatarUrl } = useRowAvatars(
     entry,
@@ -391,7 +347,6 @@ export function GraphCommitRow({
   // matches the rendered DOM exactly — otherwise line-height/padding rounding
   // leaves the leader line a couple px off the chip's true center.
   const hasRefs = foldedRefs.length > 0;
-  const threadBranchOnLeader = !!foldedRefs[0] && isThreadBranchRef(foldedRefs[0], threadBranch);
   const titleLineH = Math.round(TITLE_PX * 1.5);
   const chipCenterY = nodeYForRow(entry, rowHeight);
   const nodeYFrac = hasRefs ? chipCenterY / rowHeight : 0.5;
@@ -413,6 +368,7 @@ export function GraphCommitRow({
         onKeyDown={(e) => {
           if (isFromInsideRow(e)) activateOnEnterOrSpace(e, onSelect);
         }}
+        {...reachHandlers}
         className={cn(
           'group relative flex h-full w-full cursor-pointer items-center gap-2 overflow-hidden pl-3 pr-2 text-left transition-colors',
           selected ? 'bg-sidebar-accent text-sidebar-accent-foreground' : 'hover:bg-accent/50',
@@ -432,16 +388,15 @@ export function GraphCommitRow({
             the chip's level (see nodeYFrac), so this is a straight horizontal line
             exiting the side of the avatar, in the node's lane color. Drawn first so
             it sits behind the node disc and the chip. */}
-        {hasRefs && graphRow && (
-          <RefLeaderLine
-            commitLane={graphRow.commitLane}
-            graphScrollLeft={graphScrollLeft}
-            graphViewportWidth={graphViewportWidth}
-            y={chipCenterY}
-            color={lanePastel}
-            emphasized={threadBranchOnLeader}
-          />
-        )}
+        <RefLeaderLine
+          graphRow={graphRow}
+          firstRef={foldedRefs[0]}
+          threadBranch={threadBranch}
+          graphScrollLeft={graphScrollLeft}
+          graphViewportWidth={graphViewportWidth}
+          y={chipCenterY}
+          color={lanePastel}
+        />
         {/* Layout: graph | commit info, with branch/tag chips above the title. */}
         {graphRow && (
           <GraphCommitNode
@@ -461,6 +416,7 @@ export function GraphCommitRow({
             parentLabel={parentLabel}
             branchColorByLabel={branchColorByLabel}
             unpushed={unpushed}
+            controlsMounted={controlsMounted}
           />
         )}
         {/* Commit info: title line, optional branch/tag chips above it. */}
@@ -496,6 +452,7 @@ export function GraphCommitRow({
                 onAfterBranchCleanup,
               }}
               syncMarkers={syncMarkers}
+              controlsMounted={controlsMounted}
             />
           )}
           {/* Rem-based title/meta sizes, identical across every tab. */}
@@ -523,6 +480,7 @@ export function GraphCommitRow({
           rebaseEvents={rebaseEvents}
           onSelectRebaseEvent={onSelectRebaseEvent}
           onAfterAction={onAfterAction}
+          controlsMounted={controlsMounted}
         />
       </div>
     </div>
@@ -543,6 +501,8 @@ interface GraphCommitRowActionsProps extends Pick<
   githubUrl: string | null;
   /** True when the commit is the tip of `refs/stash`. */
   isStashTip: boolean;
+  /** The row was hovered or focused: mount its menu. */
+  controlsMounted: boolean;
 }
 
 /**
@@ -560,6 +520,7 @@ function GraphCommitRowActions({
   rebaseEvents,
   onSelectRebaseEvent,
   onAfterAction,
+  controlsMounted,
 }: GraphCommitRowActionsProps) {
   // Keep the kebab pinned (and the time hidden) while its dropdown is open.
   const [menuOpen, setMenuOpen] = useState(false);
@@ -579,20 +540,22 @@ function GraphCommitRowActions({
       }}
     >
       <HoverTimeMenu time={commitTime} timeTone="subtle" open={menuOpen} className="min-w-12">
-        <CommitActionsMenu
-          hash={entry.hash}
-          shortHash={entry.shortHash}
-          githubUrl={githubUrl}
-          effectiveThreadId={effectiveThreadId}
-          projectModeId={projectModeId}
-          isStashTip={isStashTip}
-          rebaseEvents={rebaseEvents}
-          onSelectRebaseEvent={onSelectRebaseEvent}
-          onAfterAction={onAfterAction}
-          onOpenChange={setMenuOpen}
-          triggerClassName="shrink-0"
-          triggerVariant="muted-strong"
-        />
+        {controlsMounted && (
+          <CommitActionsMenu
+            hash={entry.hash}
+            shortHash={entry.shortHash}
+            githubUrl={githubUrl}
+            effectiveThreadId={effectiveThreadId}
+            projectModeId={projectModeId}
+            isStashTip={isStashTip}
+            rebaseEvents={rebaseEvents}
+            onSelectRebaseEvent={onSelectRebaseEvent}
+            onAfterAction={onAfterAction}
+            onOpenChange={setMenuOpen}
+            triggerClassName="shrink-0"
+            triggerVariant="muted-strong"
+          />
+        )}
       </HoverTimeMenu>
     </div>
   );
@@ -617,6 +580,8 @@ interface GraphCommitNodeProps extends Pick<
   graphRow: GraphRow;
   nodeYFrac: number;
   hasDistinctCommitter: boolean;
+  /** The row was hovered or focused: mount the node's tooltip. */
+  controlsMounted: boolean;
 }
 
 /** The row's graph gutter, with the identity tooltip anchored on its avatar node. */
@@ -637,6 +602,7 @@ function GraphCommitNode({
   parentLabel,
   branchColorByLabel,
   unpushed,
+  controlsMounted,
 }: GraphCommitNodeProps) {
   // Anchor the identity tooltip to the avatar node itself, not the whole
   // gutter — otherwise the tooltip centers over the (possibly wide)
@@ -670,31 +636,33 @@ function GraphCommitNode({
           nodeYFrac={nodeYFrac}
           boundary={entry.boundary}
         />
-        <Tooltip>
-          <TooltipTrigger asChild>
-            <div
-              aria-hidden
-              className="absolute top-[var(--graph-node-hitbox-top)] left-[var(--graph-node-hitbox-left)] size-[var(--graph-node-hitbox-size)] -translate-x-1/2 -translate-y-1/2"
-              style={{
-                '--graph-node-hitbox-left': `${nodeCenterX}px`,
-                '--graph-node-hitbox-top': `${nodeYFrac * rowHeight}px`,
-                '--graph-node-hitbox-size': `${nodeHitboxSize}px`,
-              }}
-            />
-          </TooltipTrigger>
-          <TooltipContent side="top">
-            <GraphNodeTooltipContent
-              entry={entry}
-              avatarUrl={avatarUrl}
-              committerAvatarUrl={committerAvatarUrl}
-              hasDistinctCommitter={hasDistinctCommitter}
-              forkedFromRefLabel={forkedFromRefLabel}
-              parentLabel={parentLabel}
-              branchColorByLabel={branchColorByLabel}
-              unpushed={unpushed}
-            />
-          </TooltipContent>
-        </Tooltip>
+        {controlsMounted && (
+          <Tooltip>
+            <TooltipTrigger asChild>
+              <div
+                aria-hidden
+                className="absolute top-[var(--graph-node-hitbox-top)] left-[var(--graph-node-hitbox-left)] size-[var(--graph-node-hitbox-size)] -translate-x-1/2 -translate-y-1/2"
+                style={{
+                  '--graph-node-hitbox-left': `${nodeCenterX}px`,
+                  '--graph-node-hitbox-top': `${nodeYFrac * rowHeight}px`,
+                  '--graph-node-hitbox-size': `${nodeHitboxSize}px`,
+                }}
+              />
+            </TooltipTrigger>
+            <TooltipContent side="top">
+              <GraphNodeTooltipContent
+                entry={entry}
+                avatarUrl={avatarUrl}
+                committerAvatarUrl={committerAvatarUrl}
+                hasDistinctCommitter={hasDistinctCommitter}
+                forkedFromRefLabel={forkedFromRefLabel}
+                parentLabel={parentLabel}
+                branchColorByLabel={branchColorByLabel}
+                unpushed={unpushed}
+              />
+            </TooltipContent>
+          </Tooltip>
+        )}
       </div>
     </div>
   );
@@ -723,6 +691,8 @@ interface GraphCommitRefsLineProps extends Pick<
   color: string;
   /** The commit's sync widget, drawn after the first chip. */
   syncMarkers: ReactNode;
+  /** The row was hovered or focused: mount each branch's menu. */
+  controlsMounted: boolean;
 }
 
 /** The last folder of a path, either separator. */
@@ -795,6 +765,7 @@ function refLineTrailing(
     branchUncommittedStats,
     onSelectUncommittedBranch,
     branchMenu,
+    controlsMounted,
   }: Pick<
     GraphCommitRefsLineProps,
     | 'foldedRefs'
@@ -804,6 +775,7 @@ function refLineTrailing(
     | 'branchUncommittedStats'
     | 'onSelectUncommittedBranch'
     | 'branchMenu'
+    | 'controlsMounted'
   >,
 ): ReactNode {
   const uncommitted =
@@ -837,7 +809,7 @@ function refLineTrailing(
       {/* Right end of the line, in the time column (see GraphCommitRefsLine's
           -mr-14), so every ⋮ lines up with the commit's own. */}
       <span className="ml-auto flex w-12 shrink-0 justify-center">
-        <GraphRefBranchMenu gitRef={gitRef} context={branchMenu} />
+        {controlsMounted && <GraphRefBranchMenu gitRef={gitRef} context={branchMenu} />}
       </span>
     </>
   );
@@ -860,6 +832,7 @@ function GraphCommitRefsLine({
   threadBranch,
   branchMenu,
   syncMarkers,
+  controlsMounted,
 }: GraphCommitRefsLineProps) {
   return (
     <div
@@ -908,6 +881,7 @@ function GraphCommitRefsLine({
             branchUncommittedStats,
             onSelectUncommittedBranch,
             branchMenu,
+            controlsMounted,
           })
         }
         onFocusBranch={branchMenu.onFocusBranch}

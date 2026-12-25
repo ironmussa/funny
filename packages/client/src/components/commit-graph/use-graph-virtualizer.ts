@@ -37,6 +37,8 @@ export function useGraphVirtualizer({
     estimateSize: (index) => rowHeightFor(displayEntries[index]),
     getItemKey: (index) => displayEntries[index].hash,
     overscan: 12,
+    // Re-render on scroll through React's scheduler, not a blocking flushSync.
+    useFlushSync: false,
   });
 
   // Re-measure when the row heights change (font-size setting toggled).

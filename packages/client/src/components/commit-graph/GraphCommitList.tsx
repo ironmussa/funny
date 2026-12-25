@@ -65,7 +65,7 @@ function sameReferences<T extends object>(a: T, b: T): boolean {
 
 /**
  * One commit row, memoized on what it shows. The virtualizer re-renders the
- * list synchronously on every scroll event; rows already on screen must not
+ * list as it scrolls; rows already on screen must not
  * re-render then, or the list falls behind the scroll and shows blank space
  * until it catches up. So every prop here is a value or a reference that
  * stays the same while only the scroll position changes (no per-render
@@ -146,7 +146,9 @@ export function GraphCommitList({
   return (
     <div
       style={{ '--graph-list-height': `${totalSize}px` }}
-      className="relative h-[var(--graph-list-height)] w-full"
+      // shrink-0: the scroller is a flex column, which would squeeze the list to the
+      // viewport. The scroll then ended at the last rendered row and the bar jumped.
+      className="relative h-[var(--graph-list-height)] w-full shrink-0"
     >
       <RebaseCopyLinksOverlay
         renderedRange={renderedRangeOf(virtualItems)}

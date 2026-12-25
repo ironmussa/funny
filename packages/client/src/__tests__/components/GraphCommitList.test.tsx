@@ -128,4 +128,11 @@ describe('GraphCommitList', () => {
 
     expect(onSelectHash).toHaveBeenCalledWith('h2');
   });
+
+  // Regression: the scroller is a flex column and squeezed the list to the
+  // viewport, so the scroll ended at the last rendered row and the bar jumped.
+  test('the list keeps its full height inside the flex scroller', () => {
+    const { getByTestId } = render(list(items(0, 3), () => {}));
+    expect(getByTestId('row-h0').parentElement).toHaveClass('shrink-0');
+  });
 });

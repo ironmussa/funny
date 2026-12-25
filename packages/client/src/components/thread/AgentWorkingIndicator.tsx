@@ -46,7 +46,7 @@ function WorkingText({ label, startedAt }: { label?: ReactNode; startedAt?: stri
 
 /**
  * The "agent is busy" line under the latest user message: animation, label and
- * live time since the turn started, in the text size of the tool cards.
+ * live time since the turn started, in the text size and weight of the tool cards' titles.
  * Shared by the thread preparation view ("Preparing…") and the live stream
  * ("Agent is working for 12s") so both look and sit the same.
  */
@@ -69,7 +69,10 @@ export function AgentWorkingIndicator({
     <div
       role="status"
       data-testid={testId}
-      className={cn('text-muted-foreground flex items-center gap-2.5 py-1 text-sm', className)}
+      className={cn(
+        'text-muted-foreground flex items-center gap-2.5 py-1 text-sm font-medium',
+        className,
+      )}
     >
       <D4CAnimation size={compact ? 'sm' : undefined} />
       <WorkingText label={label} startedAt={startedAt} />

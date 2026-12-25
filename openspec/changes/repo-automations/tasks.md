@@ -47,6 +47,7 @@
 - [x] 5.3 `production-errors` (`scripts/production-errors.ts`: errors in Abbacchio not seen before; separate issues, public, so the text is stripped of ids, paths and addresses). Verify that a repeated error is one finding.
 - [x] 5.4 `unarchived-specs` (`scripts/unarchived-specs.ts`: changes with every task done and not archived). Verify that it lists the ones known today.
 - [x] 5.5 `outdated-packages` (`scripts/outdated-packages.ts`: one finding a month, one issue, since they are updated together). Vulnerabilities stay with Dependabot and `security.yml`.
+- [x] 5.6 `old-duplicates`, `complex-files`, `uncovered-code`, `old-suppressions` and `disabled-tests`, one a week each (`scripts/<id>.ts`, over fallow, `bun lint` and `git blame`). Verify each check twice in a clean clone with equal findings.
 
 ## 6. Integration
 

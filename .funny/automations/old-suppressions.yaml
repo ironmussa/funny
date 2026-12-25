@@ -1,0 +1,33 @@
+# Exceptions left behind: rules turned off by a comment, TODOs and baselines.
+# How these files work: docs/guides/repo-automations.md
+id: old-suppressions
+name: Old suppressions
+schedule: '0 5 * * 5' # Fridays at 05:00
+model: opus-5.6
+prompt: |
+  There are three kinds of finding:
+  - `unused-suppressions`: ONE finding with all the comments that `bun lint` does not need: a rule they turn off
+    reports nothing there, or is not on. `count` is how many there are; `places` may not have room for all;
+  - `baseline:<file>`: a list of violations that a check of `scripts/fitness/` accepts. `excused` is how many are left,
+    and `refreshed` the day the list was last written;
+  - `suppression:<rule>:<file>`: a comment that turns a rule off, or a TODO, written 90 days ago or more. `since` is the
+    day its line was last written, so the exception can be older. `reason` is what the comment says, if anything.
+
+  For each one, read the code and find whether the exception is still needed: whether the rule is still on
+  (`oxlint.config.ts`, `.fallowrc.json`, React Doctor for `react-doctor`), whether the code could follow it, and whether
+  a TODO was already done. In a baseline, look for entries whose code is gone.
+  Dismiss one only when you can show that the exception is right, and its comment says why or needs no reason.
+  A right exception without a reason is a finding: propose the reason to write. When you are in doubt, propose it.
+
+  Propose one issue for the unused comments, one per baseline, and one per rule for the rest.
+  Write facts first: each place with its line, `since`, the rule, whether it is on and what it would report there.
+  You cannot run a linter that writes: say which ones you only read.
+  Put the change under "Hypothesis, not confirmed", with what you did not check. Whoever takes the issue decides it.
+  Turning the rule off for the whole repository, or refreshing a baseline to accept more, is not a fix.
+check:
+  command: bun scripts/old-suppressions.ts
+  timeout_minutes: 5
+issues:
+  mode: grouped
+  label: maintenance
+  max_open: 3

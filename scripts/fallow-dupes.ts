@@ -20,10 +20,10 @@
 import { spawnSync } from 'node:child_process';
 import { readFileSync } from 'node:fs';
 
-const MAX_COPIED_LINES = 20;
+export const MAX_COPIED_LINES = 20;
 
 /** Copies nobody has to extract: tests, stories, fixtures and generated files. */
-const NOT_PRODUCT_CODE =
+export const NOT_PRODUCT_CODE =
   /(^|\/)(__tests__|__mocks__|tests?|e2e|fixtures|type-tests)\/|\.(test|spec|stories)\.[a-z]+$|^packages\/evflow\/plugin\/bundle\.cjs$/;
 
 /** Files that repeat each other by design: every table exists in both dialects. */
@@ -131,7 +131,8 @@ function linesWrittenIn(instance: CloneGroup['instances'][number], written: Writ
   return count;
 }
 
-function mustBeShared(group: CloneGroup): boolean {
+/** Whether two or more of its copies are product code that nothing keeps apart. */
+export function mustBeShared(group: CloneGroup): boolean {
   const files = group.instances.map((instance) => instance.file);
   if (MIRRORS.some((mirror) => files.every((file) => mirror.test(file)))) return false;
   return files.filter((file) => !NOT_PRODUCT_CODE.test(file)).length >= 2;

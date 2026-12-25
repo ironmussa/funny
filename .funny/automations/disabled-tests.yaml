@@ -1,0 +1,31 @@
+# Tests that never run: skipped, to do, expected to fail, or waiting for a variable.
+# How these files work: docs/guides/repo-automations.md
+id: disabled-tests
+name: Disabled tests
+schedule: '0 5 * * 6' # Saturdays at 05:00
+model: opus-5.6
+prompt: |
+  There are two kinds of finding:
+  - `disabled-test:<file>:<test>`: a test marked with `marker` (`skip`, `todo`, `failing`…), so it does not run anywhere;
+  - `test-needs-variable:<name>`: tests that run only when that environment variable is set.
+  `since` is the day the marker's line was last written, so it can be older. `places` says where.
+
+  For each one, find why it was turned off (the comments, and `git log -S` with its name), whether that reason still
+  holds, and whether another test checks the same behavior now. For a variable, look for who sets it: a workflow, a
+  script, or a guide that tells a person to.
+  Dismiss one only when you can show that it runs somewhere regularly, or that it is a measurement and not a test.
+  When you are in doubt, propose it.
+
+  Propose one issue per cause, which may cover several tests.
+  Write facts first: each test, what it checked, since when and why it is off, what of that is covered today by name of
+  the test that does, and what is not.
+  Put whether to repair it, replace it or delete it under "Hypothesis, not confirmed", with what points to it and what
+  you did not check. Whoever takes the issue decides it.
+  Deleting a test is a fix only when you name the one that covers its behavior.
+check:
+  command: bun scripts/disabled-tests.ts
+  timeout_minutes: 2
+issues:
+  mode: grouped
+  label: maintenance
+  max_open: 2

@@ -1,0 +1,28 @@
+# Files with much logic that no test reaches.
+# How these files work: docs/guides/repo-automations.md
+id: uncovered-code
+name: Uncovered code
+schedule: '0 5 * * 4' # Thursdays at 05:00
+model: opus-5.6
+prompt: |
+  Each finding is a file that no test imports, directly or through other files, and whose functions have 40 or more
+  `branches` in total. `importedBy` is how many files import it. This is read from the imports, not from a run.
+
+  So check first whether something tests it in another way: a test that starts it as a process or reads it by its path,
+  a browser test in `e2e/`, or a copy of its logic tested elsewhere. Dismiss it only when you can name that test and
+  what of the file it checks. "It is an entry point" or "it is only UI" is not a reason. When you are in doubt, propose it.
+
+  Propose one issue per file, or per group of files that one test setup covers. Choose first the code where a mistake
+  loses data, crosses a permission or stops a process, before the one that only draws.
+  Write facts first: what the file does, who uses it, what tests it in another way and what that leaves out, and the
+  behaviors that have no test, each with its lines.
+  Put which tests to write first, and what has to move out of the file to be testable, under "Hypothesis, not confirmed",
+  with an existing test of this repository to follow and what you did not check. Whoever takes the issue decides it.
+  Ask for tests of behavior. A test that only imports or renders the file ends the finding and proves nothing: say so in the issue.
+check:
+  command: bun scripts/uncovered-code.ts
+  timeout_minutes: 5
+issues:
+  mode: grouped
+  label: maintenance
+  max_open: 3

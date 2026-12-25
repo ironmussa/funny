@@ -1,0 +1,30 @@
+# Large copies of product code from before the hooks and CI stopped new ones.
+# How these files work: docs/guides/repo-automations.md
+id: old-duplicates
+name: Old duplicates
+schedule: '0 5 * * 2' # Tuesdays at 05:00
+model: opus-5.6
+prompt: |
+  Each finding is a file, or a set of files, with copies of 20 or more lines of the same code. `copies` is how many
+  different pieces are repeated, and `largest` has the longest ones: `lines`, and where each copy is.
+
+  Read every copy, and the code around it, before you decide. Dismiss a finding only when you can show that:
+  - the copies must stay apart: name the rule of this repository that says so (a package that may not import another,
+    a port with its own types, the two database dialects). Two packages with the same code is not a rule by itself;
+  - the text is alike and the meaning is not: say what each one would change for that the other would not.
+  When you are in doubt, propose it.
+
+  Propose one issue per piece of code that one pull request can share; findings about the same code are one issue.
+  Write facts first: each copy with its lines, every difference between them, who uses each one, and the tests that
+  cover it. A difference can be a bug that was fixed in one copy only: check it with the history of the text around it,
+  and say so.
+  Put where the shared code would live, and its shape, under "Hypothesis, not confirmed", with the import rules you
+  checked (`scripts/fitness/`) and what you did not check. Whoever takes the issue decides it.
+  When a finding must stay, say in the reason that `fallow-ignore-start code-duplication -- <reason>` would record it.
+check:
+  command: bun scripts/old-duplicates.ts
+  timeout_minutes: 5
+issues:
+  mode: grouped
+  label: maintenance
+  max_open: 3

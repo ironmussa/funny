@@ -31,7 +31,7 @@ There is one kind of automation, with one scheduler, one run history and one inb
 - **Server:** `automation-scheduler.ts`, `automation-runs.ts`, the `automations` tRPC group, a synchronization service, `CodeHost` (list a folder at a commit) and `IssueTracker` (sub-issues).
 - **Runner:** a job that runs a check in a clean checkout; a follower of the default branch on `repository-change-subscriptions`.
 - **Client:** the automation form and list, the inbox, the activation dialog.
-- **This repository:** four files in `.funny/automations/`.
+- **This repository:** five files in `.funny/automations/`.
 - **Order:** checks, then issues, then repository files. Only the runner's notice in the last part needs `repository-change-subscriptions`.
 
 ## Non-goals

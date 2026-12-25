@@ -1,6 +1,7 @@
-import { beforeEach, describe, expect, test } from 'bun:test';
+import { afterEach, beforeEach, describe, expect, mock, test } from 'bun:test';
 
 import { MAX_UI_STATE_VALUE_LENGTH } from '@funny/shared/contracts/ui-state';
+import { okAsync } from 'neverthrow';
 
 import {
   diffEntries,
@@ -8,7 +9,13 @@ import {
   hydrationWrites,
   patchedKeys,
   readSyncedEntries,
+  type UiStatePatch,
 } from '@/stores/ui-state-sync';
+
+const patchUiState = mock((_patch: UiStatePatch) => okAsync({ ok: true }));
+mock.module('@/lib/api/ui-state', () => ({
+  uiStateApi: { patchUiState, getUiState: mock() },
+}));
 
 describe('ui state sync', () => {
   beforeEach(() => localStorage.clear());
@@ -78,5 +85,76 @@ describe('ui state sync', () => {
     ).toBeNull();
     expect(entriesFromResponse({ error: { message: 'UNAUTHORIZED' } })).toBeNull();
     expect(entriesFromResponse(null)).toBeNull();
+  });
+});
+
+describe('ui state sync across hot updates', () => {
+  const CELLS = 'funny:grid-cells:v1';
+  const deps = { whenAuthenticated: (callback: () => void) => callback() };
+  let copies = 0;
+
+  /** Runs the module again in the same page, as a Vite hot update does. */
+  async function runModuleAgain(): Promise<typeof import('@/stores/ui-state-sync')> {
+    copies += 1;
+    return import(`../../stores/ui-state-sync.ts?copy=${copies}`);
+  }
+
+  beforeEach(() => {
+    localStorage.clear();
+    patchUiState.mockClear();
+    window.funnyUiStateSync = undefined;
+    // The answer of the page load: it stays on `window` as long as the page.
+    window.funnyUiStateRequest = Promise.resolve({
+      result: { data: { entries: { [CELLS]: '{"0":"t1","1":"t2"}' } } },
+    });
+  });
+
+  afterEach(() => {
+    window.funnyUiStateSync?.stop();
+    window.funnyUiStateSync = undefined;
+    window.funnyUiStateRequest = undefined;
+  });
+
+  test('a thread closed since the page loaded stays closed, and is still uploaded', async () => {
+    const first = await runModuleAgain();
+    first.startUiStateSync(deps);
+    await first.uiStateReady();
+    expect(localStorage.getItem(CELLS)).toBe('{"0":"t1","1":"t2"}');
+
+    localStorage.setItem(CELLS, '{"0":"t1"}');
+    const second = await runModuleAgain();
+    second.startUiStateSync(deps);
+    await second.uiStateReady();
+    expect(localStorage.getItem(CELLS)).toBe('{"0":"t1"}');
+
+    // The copy that was replaced sends nothing more; the new one continues.
+    await first.finishUiStateSync();
+    expect(patchUiState).not.toHaveBeenCalled();
+    await second.finishUiStateSync();
+    expect(patchUiState).toHaveBeenCalledTimes(1);
+    expect(patchUiState.mock.calls[0]?.[0].set[CELLS]).toBe('{"0":"t1"}');
+  });
+
+  test('a copy that takes over before hydration hydrates as usual', async () => {
+    const first = await runModuleAgain();
+    const second = await runModuleAgain();
+    // Both start before the stored state's answer is read.
+    first.startUiStateSync(deps);
+    second.startUiStateSync(deps);
+    await second.uiStateReady();
+    expect(localStorage.getItem(CELLS)).toBe('{"0":"t1","1":"t2"}');
+  });
+
+  test('a sync stopped by a sign-out stays stopped', async () => {
+    const first = await runModuleAgain();
+    first.startUiStateSync(deps);
+    await first.uiStateReady();
+    await first.finishUiStateSync();
+    localStorage.clear();
+
+    const second = await runModuleAgain();
+    second.startUiStateSync(deps);
+    await second.uiStateReady();
+    expect(localStorage.getItem(CELLS)).toBeNull();
   });
 });

@@ -21,6 +21,10 @@
  *   once more when the page is hidden or closed.
  * - **Logout** saves the last changes and stops first (`finishUiStateSync`): clearing the
  *   browser's storage must not remove the user's state on the server.
+ * - **Hot updates** (development). Vite runs this module again in the same
+ *   page. The new copy takes over from the running one (`takeOver`) and does
+ *   not hydrate: the prefetched answer is as old as the page, and would undo
+ *   what the user changed since.
  */
 
 import { TRPC_PATH } from '@funny/api/path';
@@ -57,7 +61,16 @@ declare global {
   interface Window {
     /** Started by `public/ui-state-prefetch.js` while the page parses. */
     funnyUiStateRequest?: Promise<unknown>;
+    /** The sync running in this page, for the copy a hot update puts in its place. */
+    funnyUiStateSync?: RunningSync;
   }
+}
+
+interface RunningSync {
+  /** What the server last confirmed; null before hydration and once stopped. */
+  confirmed: () => UiStateEntries | null;
+  stopped: () => boolean;
+  stop: () => void;
 }
 
 export interface UiStatePatch {
@@ -270,13 +283,40 @@ function startUploading(): void {
 }
 
 /**
+ * Continue the sync another copy of this module runs in this page. False when
+ * there is none, or it had nothing from the server yet: start as usual then.
+ *
+ * The copy is found on `window`, not through `import.meta.hot`: Vite runs the
+ * dispose callbacks of the module that accepts an update only, and that is one
+ * of this module's importers.
+ */
+function takeOver(whenAuthenticated: (callback: () => void) => void): boolean {
+  const previous = window.funnyUiStateSync;
+  window.funnyUiStateSync = {
+    confirmed: () => confirmed,
+    stopped: () => stopped,
+    stop: stopUiStateSync,
+  };
+  if (!previous) return false;
+  // Stopped by a sign-out: the prefetched answer is the previous account's.
+  stopped = previous.stopped();
+  confirmed = previous.confirmed();
+  previous.stop();
+  if (!stopped && !confirmed) return false;
+  bootSettled = true;
+  ready = Promise.resolve();
+  if (!stopped) whenAuthenticated(startUploading);
+  return true;
+}
+
+/**
  * Start hydration and the upload. `whenAuthenticated` runs its callback once
  * the user is signed in, for a page that loaded before the login.
  */
 export function startUiStateSync(deps: {
   whenAuthenticated: (callback: () => void) => void;
 }): void {
-  if (ready) return;
+  if (ready || takeOver(deps.whenAuthenticated)) return;
   const request = window.funnyUiStateRequest
     ? window.funnyUiStateRequest.then(entriesFromResponse)
     : requestStoredState();

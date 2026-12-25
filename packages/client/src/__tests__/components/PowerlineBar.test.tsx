@@ -89,7 +89,24 @@ describe('PowerlineBar size', () => {
       <PowerlineBar segments={[{ key: 'project', label: 'funny', icon: Folder, testId: 'seg' }]} />,
     );
     const segment = screen.getByTestId('seg');
-    expect(segment.querySelector('span')).toHaveClass('powerline-text');
-    expect(segment.querySelector('svg')).toHaveClass('powerline-icon');
+    expect(segment.querySelector('span')).toHaveClass('text-xs');
+    expect(segment.querySelector('svg')).toHaveClass('icon-xs');
+  });
+});
+
+describe('PowerlineBar whole labels', () => {
+  // Regression: whole labels wrap at any character, so a long branch broke "aries" into "arie/s".
+  test('the project keeps its width beside a long branch', () => {
+    render(
+      <PowerlineBar
+        fullLabels
+        segments={[
+          { key: 'project', label: 'aries', keepLabel: true },
+          { key: 'branch', label: 'funny/a-very-long-branch-name-that-wraps' },
+        ]}
+      />,
+    );
+    expect(screen.getByTestId('powerline-segment-project')).toHaveClass('shrink-0');
+    expect(screen.getByTestId('powerline-segment-branch')).not.toHaveClass('shrink-0');
   });
 });

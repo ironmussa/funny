@@ -392,7 +392,7 @@ function hasVisibleDiffStats(gitStatus: GitStatusInfo | undefined): gitStatus is
   return gitStatus.linesAdded > 0 || gitStatus.linesDeleted > 0 || gitStatus.dirtyFileCount > 0;
 }
 
-/** The thread's segments (project, branch), at the size of the chips beside them. */
+/** The thread's segments (project, branch), at the size of the interface's text. */
 function ThreadSegments({
   segments,
   inTooltip = false,

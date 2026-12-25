@@ -65,14 +65,19 @@ function LaneBranchDetail({
   }[role];
 
   return (
-    <BranchDetailCard branch={branch} testId={`${testId}-detail`} githubUrl={githubUrl}>
+    <BranchDetailCard
+      branch={branch}
+      projectId={lane.projectId}
+      status={role === 'lane' ? stateLabel : null}
+      testId={`${testId}-detail`}
+      githubUrl={githubUrl}
+    >
       <BranchDetailRow label={t('factoryView.laneBranchRole', 'Role')}>{roleTitle}</BranchDetailRow>
       <BranchDetailRow label={t('factoryView.laneBranchLane', 'Lane')}>
         <span className="block truncate">{lane.name}</span>
       </BranchDetailRow>
       {role === 'lane' ? (
         <>
-          <BranchDetailRow label={t('graph.state', 'State')}>{stateLabel}</BranchDetailRow>
           <BranchDetailRow label={t('factoryView.laneBranchRuns', 'Runs')}>
             {t('factoryView.laneRunCounts', '{{open}} open · {{merged}} merged', {
               open: lane.openRunCount,

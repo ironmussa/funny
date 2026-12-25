@@ -824,6 +824,7 @@ function GraphCommitRefsLine({
         branchSummaryByName={branchSummaryByName}
         worktreeBranches={worktreeBranches}
         githubBrowseBaseUrl={githubBrowseBaseUrl}
+        projectId={prProjectId}
         actionInProgress={branchActionInProgress}
         color={color}
         searchQuery={searchQuery}
@@ -844,9 +845,9 @@ function GraphCommitRefsLine({
             prOwner,
             prProjectId,
             syncMarkers,
-            branchUncommittedStats,
             branchDiffStats,
             defaultBranch,
+            branchUncommittedStats,
             onSelectUncommittedBranch,
             branchMenu,
             controlsMounted,

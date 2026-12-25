@@ -56,8 +56,9 @@ export interface PowerlineBarProps {
 }
 
 // `leading-tight`, not `leading-none`: the label truncates, which would cut its descenders.
-const TEXT_CLASS = 'powerline-text leading-tight';
-const ICON_CLASS = 'powerline-icon';
+// The size of the interface's text around it (a tooltip's lines, the prompt's model), not the chips'.
+const TEXT_CLASS = 'text-xs leading-tight';
+const ICON_CLASS = 'icon-xs';
 
 function copyToClipboard(value: string) {
   void navigator.clipboard.writeText(value);
@@ -123,7 +124,8 @@ function isCopyable(segment: PowerlineSegmentData): boolean {
 function segmentClass(segment: PowerlineSegmentData, isLast: boolean, fullLabels: boolean): string {
   return cn(
     'group/seg inline-flex min-w-0 items-center gap-1 text-muted-foreground',
-    segment.keepLabel && !isLast && !fullLabels && 'max-w-24 shrink-0',
+    // A whole label wraps at any character: without this, a long branch breaks the project's name.
+    segment.keepLabel && !isLast && (fullLabels ? 'max-w-1/2 shrink-0' : 'max-w-24 shrink-0'),
     isCopyable(segment) && 'cursor-pointer hover:text-foreground',
   );
 }

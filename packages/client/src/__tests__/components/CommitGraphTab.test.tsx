@@ -11,6 +11,7 @@ import {
   RebaseCopyLinksOverlay,
   titleYForRow,
 } from '@/components/CommitGraphTab';
+import { buildProject, withProjects } from '@/data/projects/testing';
 import {
   graphGutterViewportWidth,
   graphRefLeaderLineXRange,
@@ -26,6 +27,7 @@ import {
   inferRebaseCopyLinks,
   rebaseEventScopeLabel,
 } from '@/lib/rebase-events';
+import { useProjectStore } from '@/stores/project-store';
 
 import { flushAsyncUpdates, renderWithProviders } from '../helpers/render';
 
@@ -188,7 +190,7 @@ describe('GraphWipRow', () => {
 });
 
 describe('GraphRefChips', () => {
-  test('copies each reference from its branch detail without widening the chip', async () => {
+  test('copies the branch from its detail without widening the chip', async () => {
     const writeText = vi.fn();
     const branch: GraphBranchSummary = {
       branch: 'feat/video',
@@ -223,11 +225,11 @@ describe('GraphRefChips', () => {
 
     hoverChip(screen.getByTestId('graph-branch-info-origin/feat/video'));
     await screen.findByTestId('graph-branch-detail-origin/feat/video');
-    fireEvent.click(screen.getByTestId('graph-branch-copy-remote-origin/feat/video'));
+    fireEvent.click(screen.getByTestId('graph-branch-detail-origin/feat/video-copy'));
     // The copied state is set once the clipboard write resolves.
     await flushAsyncUpdates();
 
-    expect(writeText).toHaveBeenCalledWith('origin/feat/video');
+    expect(writeText).toHaveBeenCalledWith('feat/video');
     expect(screen.getByTestId('graph-branch-detail-origin/feat/video')).toBeInTheDocument();
   });
 
@@ -275,10 +277,13 @@ describe('GraphRefChips', () => {
     expect(await screen.findByTestId('graph-branch-detail-feat/video')).toHaveTextContent(
       'feat/video',
     );
-    expect(screen.getByTestId('graph-branch-detail-feat/video')).toHaveTextContent(
-      'origin/feat/video',
+    // Like a thread row's tooltip: the state, then the branch, named only once.
+    expect(screen.getByTestId('graph-branch-detail-feat/video-status')).toHaveTextContent(
+      'Ahead 2',
     );
-    expect(screen.getByTestId('graph-branch-detail-feat/video')).toHaveTextContent('Ahead 2');
+    expect(screen.getByTestId('graph-branch-detail-feat/video').textContent).toBe(
+      'Ahead 2feat/videoPush',
+    );
     expect(screen.getByTestId('graph-branch-action-feat/video')).toHaveTextContent('Push');
     expect(screen.getByTestId('graph-branch-action-feat/video')).toHaveClass('bg-primary');
     expect(screen.getByTestId('graph-branch-action-icon-feat/video')).toHaveClass('lucide-upload');
@@ -287,6 +292,30 @@ describe('GraphRefChips', () => {
 
     expect(onPushBranch).toHaveBeenCalledWith('feat/video');
     expect(onPullCurrentBranch).not.toHaveBeenCalled();
+  });
+
+  test('a branch detail names its project before the branch, as the powerline of a thread does', async () => {
+    useProjectStore.setState(
+      withProjects({ projects: [buildProject({ id: 'p1', name: 'My Project' })] }),
+    );
+    renderWithProviders(
+      <GraphRefChips
+        refs={[{ kind: 'local', name: 'feat/video', isCurrent: true }]}
+        branchSummaryByName={new Map()}
+        projectId="p1"
+        actionInProgress={null}
+        color="#7cb9e8"
+        searchQuery=""
+        onPushBranch={vi.fn()}
+        onPullCurrentBranch={vi.fn()}
+      />,
+    );
+
+    hoverChip(screen.getByTestId('graph-branch-info-feat/video'));
+
+    expect(
+      (await screen.findByTestId('graph-branch-detail-feat/video-powerline')).textContent,
+    ).toBe('My Project/feat/video');
   });
 
   test('links a remote branch detail to its GitHub page', async () => {
@@ -373,9 +402,7 @@ describe('GraphRefChips', () => {
 
     hoverChip(screen.getByTestId('graph-branch-info-origin/main'));
 
-    expect(await screen.findByTestId('graph-branch-detail-origin/main')).toHaveTextContent(
-      'origin/main',
-    );
+    expect(await screen.findByTestId('graph-branch-detail-origin/main')).toHaveTextContent('main');
     expect(screen.getByTestId('graph-branch-detail-origin/main')).toHaveTextContent('Behind 3');
     expect(screen.getByTestId('graph-branch-action-main')).toHaveTextContent('Pull');
     expect(screen.getByTestId('graph-branch-action-main')).toHaveClass('bg-primary');

@@ -3,7 +3,6 @@ import {
   Cloud,
   CloudCheck,
   CloudDownload,
-  Copy,
   Download,
   FolderGit2,
   GitBranch,
@@ -20,12 +19,11 @@ import {
   BRANCH_CHIP_HEIGHT_PX,
   BRANCH_CHIP_OUTLINE_CLASS,
 } from '@/components/BranchBadge';
-import { BranchDetailCard, BranchDetailRow } from '@/components/BranchDetailCard';
+import { BranchDetailCard } from '@/components/BranchDetailCard';
 import { Button } from '@/components/ui/button';
 import { HighlightText } from '@/components/ui/highlight-text';
 import { HoverCard, HoverCardContent, HoverCardTrigger } from '@/components/ui/hover-card';
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip';
-import { useCopyToClipboard } from '@/hooks/use-copy-to-clipboard';
 import { githubBranchUrl } from '@/lib/github-url';
 import { branchColor } from '@/lib/graph-colors';
 import type { FoldedRef, GraphBranchSummary } from '@/lib/graph-refs';
@@ -324,60 +322,6 @@ function BranchChipStatus({
   );
 }
 
-function CopyableRefValue({
-  kind,
-  value,
-}: {
-  kind: 'local' | 'remote';
-  value: string | undefined;
-}) {
-  const { t } = useTranslation();
-  const [copied, copy] = useCopyToClipboard();
-  const label = value ?? t('graph.notPresent', 'Not present');
-
-  return (
-    <dd className="group/ref-value flex min-w-0 items-center gap-1">
-      <Tooltip>
-        <TooltipTrigger asChild>
-          <span className={cn('min-w-0 flex-1 truncate', value && 'font-mono')}>{label}</span>
-        </TooltipTrigger>
-        <TooltipContent variant="mono">{label}</TooltipContent>
-      </Tooltip>
-      {value ? (
-        <Tooltip>
-          <TooltipTrigger asChild>
-            <button
-              type="button"
-              className="inline-flex size-4 shrink-0 items-center justify-center rounded-sm opacity-0 transition-opacity group-hover/ref-value:opacity-100 focus-visible:opacity-100"
-              aria-label={
-                copied
-                  ? t('graph.copiedRef', 'Copied {{ref}}', { ref: value })
-                  : t('graph.copyRef', 'Copy {{ref}}', { ref: value })
-              }
-              onClick={(event) => {
-                event.stopPropagation();
-                copy(value);
-              }}
-              data-testid={`graph-branch-copy-${kind}-${value}`}
-            >
-              {copied ? (
-                <Check className="icon-2xs copy-feedback-icon text-status-success" />
-              ) : (
-                <Copy className="icon-2xs copy-feedback-icon" />
-              )}
-            </button>
-          </TooltipTrigger>
-          <TooltipContent side="right">
-            {copied
-              ? t('graph.copiedRef', 'Copied {{ref}}', { ref: value })
-              : t('graph.copyRef', 'Copy {{ref}}', { ref: value })}
-          </TooltipContent>
-        </Tooltip>
-      ) : null}
-    </dd>
-  );
-}
-
 /** The card's push / pull button for the branch, pulsing while its action runs. */
 function BranchActionButton({
   summary,
@@ -420,18 +364,6 @@ function BranchActionButton({
   );
 }
 
-/** The branch against origin. The state says how far ahead and behind ("Diverged 5/3"). */
-function BranchSummaryRows({ summary }: { summary: GraphBranchSummary }) {
-  const { t } = useTranslation();
-  return (
-    <>
-      <BranchDetailRow label={t('graph.state', 'State')}>
-        {branchStateLabel(t, summary)}
-      </BranchDetailRow>
-    </>
-  );
-}
-
 /** The branch's page on GitHub, when the repository is there and the branch is on origin. */
 function githubUrlForBranch(
   githubBrowseBaseUrl: string | null,
@@ -443,6 +375,10 @@ function githubUrlForBranch(
 
 interface BranchRefDetailProps {
   gitRef: FoldedRef;
+  /** The graph's project, named in the card. */
+  projectId?: string | null;
+  /** The branch is checked out in a linked worktree. */
+  inWorktree: boolean;
   summary: GraphBranchSummary | undefined;
   githubBrowseBaseUrl: string | null;
   actionInProgress: string | null;
@@ -450,8 +386,20 @@ interface BranchRefDetailProps {
   onPullCurrentBranch: (branch: string) => void;
 }
 
+/** The icon of the ref in its card: whether it is on origin is said in words there. */
+function detailIconForRef(ref: FoldedRef, inWorktree: boolean) {
+  if (ref.kind === 'tag') return Tag;
+  return inWorktree ? FolderGit2 : GitBranch;
+}
+
+/**
+ * The ref's card. It names the branch once: its copies here and on origin have
+ * the same name, and the state says which of them exist and how they differ.
+ */
 function BranchRefDetail({
   gitRef,
+  projectId,
+  inWorktree,
   summary,
   githubBrowseBaseUrl,
   actionInProgress,
@@ -475,16 +423,13 @@ function BranchRefDetail({
   return (
     <BranchDetailCard
       branch={summary?.branch ?? gitRef.name}
+      projectId={projectId}
+      icon={detailIconForRef(gitRef, inWorktree)}
+      status={summary && branchStateLabel(t, summary)}
       testId={`graph-branch-detail-${gitRef.name}`}
       githubUrl={githubUrl}
       actions={actionButton}
-    >
-      <dt className="text-muted-foreground">{t('graph.local', 'Local')}</dt>
-      <CopyableRefValue kind="local" value={summary?.localRef} />
-      <dt className="text-muted-foreground">{t('graph.origin', 'Origin')}</dt>
-      <CopyableRefValue kind="remote" value={summary?.remoteRef} />
-      {summary ? <BranchSummaryRows summary={summary} /> : null}
-    </BranchDetailCard>
+    />
   );
 }
 
@@ -538,8 +483,6 @@ interface GraphRefChipProps extends BranchRefDetailProps {
   searchQuery: string;
   searchCaseSensitive?: boolean;
   isThreadBranch: boolean;
-  /** The branch is checked out in a linked worktree. */
-  inWorktree: boolean;
   onFocusBranch?: (branch: string) => void;
 }
 
@@ -617,7 +560,7 @@ function GraphRefChip({
           className="w-fit max-w-96"
           onClick={(event) => event.stopPropagation()}
         >
-          <BranchRefDetail gitRef={gitRef} summary={summary} {...detail} />
+          <BranchRefDetail gitRef={gitRef} summary={summary} inWorktree={inWorktree} {...detail} />
         </HoverCardContent>
       </HoverCard>
     </div>
@@ -629,6 +572,7 @@ export function GraphRefChips({
   branchSummaryByName,
   worktreeBranches,
   githubBrowseBaseUrl = null,
+  projectId,
   actionInProgress,
   color,
   searchQuery,
@@ -645,6 +589,8 @@ export function GraphRefChips({
   /** Branches checked out in a linked worktree: their chip shows a worktree icon. */
   worktreeBranches?: ReadonlySet<string>;
   githubBrowseBaseUrl?: string | null;
+  /** The graph's project, named in a chip's card. */
+  projectId?: string | null;
   actionInProgress: string | null;
   color: string;
   searchQuery: string;
@@ -722,6 +668,7 @@ export function GraphRefChips({
               gitRef={gitRef}
               summary={summary}
               githubBrowseBaseUrl={githubBrowseBaseUrl}
+              projectId={projectId}
               actionInProgress={actionInProgress}
               color={chipColor}
               hasSearchQuery={hasSearchQuery}

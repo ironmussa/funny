@@ -521,9 +521,9 @@ mark.md-search-match[data-active='true'] {
   height: 0.625rem;
 }
 
-/* Chips (branch, label, PR, git stats, powerline chips): one size for all of
-   them, set per font size setting in px (CHIP_SIZE_PX in settings-store), so a
-   larger setting does not make them bulky. Use chip-text, icon-chip, h-chip.
+/* Chips (branch, label, PR, git stats): one size for all of them, set per font
+   size setting in px (CHIP_SIZE_PX in settings-store), so a larger setting does
+   not make them bulky. Use chip-text, icon-chip, h-chip.
    Not a --text-* theme token: `text-chip` would collide with the --color-chip
    fill, and Tailwind would emit a color instead of a size. */
 @utility chip-text {
@@ -534,17 +534,6 @@ mark.md-search-match[data-active='true'] {
   /* The chips' icon (see chip-text) */
   width: var(--chip-icon-size, 11px);
   height: var(--chip-icon-size, 11px);
-}
-
-/* The powerline's text and icon (`PowerlineBar`): 10px at the default font size
-   setting, under the chips' 11px. In rem, so they follow the setting. */
-@utility powerline-text {
-  font-size: calc(10rem / 14);
-}
-
-@utility powerline-icon {
-  width: calc(10rem / 14);
-  height: calc(10rem / 14);
 }
 
 @utility h-chip {

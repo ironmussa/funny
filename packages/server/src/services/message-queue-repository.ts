@@ -166,6 +166,17 @@ export async function listQueue(threadId: string): Promise<QueueEntry[]> {
   );
 }
 
+/** The stored images of a queued message of the thread; null when it has none or is not queued. */
+export async function queuedImages(threadId: string, messageId: string): Promise<string | null> {
+  const row = await dbGet<{ images: string | null }>(
+    db
+      .select({ images: messageQueue.images })
+      .from(messageQueue)
+      .where(and(eq(messageQueue.id, messageId), eq(messageQueue.threadId, threadId))),
+  );
+  return row?.images ?? null;
+}
+
 export async function queueCount(threadId: string): Promise<number> {
   const rows = await dbAll(
     db.select().from(messageQueue).where(eq(messageQueue.threadId, threadId)),

@@ -14,7 +14,7 @@ import type { MessageImage } from '@funny/shared';
 import { sql } from 'drizzle-orm';
 
 import { createTestApp, type TestApp } from '../helpers/test-app.js';
-import { seedMessage, seedProject, seedThread } from '../helpers/test-db.js';
+import { seedMessage, seedMessageQueue, seedProject, seedThread } from '../helpers/test-db.js';
 
 const PNG = Buffer.from('not really a png').toString('base64');
 const image = (data: string, mediaType = 'image/png') => ({
@@ -130,6 +130,22 @@ describe('message images', () => {
     const version = new URL(url, 'http://funny').searchParams.get('v');
     expect((await load('user-2', url)).status).toBe(404);
     expect((await load('user-2', url, { 'If-None-Match': `"${version}"` })).status).toBe(404);
+  });
+
+  test("a queued message's image answers to who may view the thread, and to nobody else", async () => {
+    seedMessageQueue(t.db, { id: 'q1', threadId: 't1', images: stored });
+    seedMessageQueue(t.db, { id: 'q2', threadId: 't2', images: stored });
+    const url = '/api/threads/t1/queue/q1/images/0';
+    const res = await load('user-1', url);
+    expect(res.status).toBe(200);
+    expect(res.headers.get('content-type')).toBe('image/png');
+    expect(Buffer.from(await res.arrayBuffer()).toString('base64')).toBe(PNG);
+
+    expect((await load('user-2', url)).status).toBe(404);
+    // Another thread's queued message, a type that is not served, and no such image.
+    expect((await load('user-1', '/api/threads/t1/queue/q2/images/0')).status).toBe(404);
+    expect((await load('user-1', '/api/threads/t1/queue/q1/images/1')).status).toBe(404);
+    expect((await load('user-1', '/api/threads/t1/queue/q1/images/9')).status).toBe(404);
   });
 
   test("another thread's message, a missing image and an unknown type answer 404", async () => {

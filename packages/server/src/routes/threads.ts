@@ -71,7 +71,7 @@ import {
   workspaceToRemoveOnDelete,
 } from '../services/thread-workspace-cleanup.js';
 import { parseJsonBody } from '../validation/request.js';
-import { serveMessageImage } from './message-images.js';
+import { serveMessageImage, serveQueuedImage } from './message-images.js';
 import { refuseRetiredRoute } from './retired-rest.js';
 
 const contentBodySchema = z
@@ -739,6 +739,9 @@ threadRoutes.get('/:id/queue', requireThreadView, async (c) => {
   const entries = await messageQueueRepo.listQueue(id);
   return c.json(entries.map(messageQueueRepo.toQueuedMessage));
 });
+
+// One image of a queued message, for the composer's image viewer.
+threadRoutes.get('/:id/queue/:messageId/images/:index', requireThreadView, serveQueuedImage);
 
 // DELETE /api/threads/:id/queue/:messageId — cancel a queued message
 threadRoutes.delete('/:id/queue/:messageId', requireThreadOwner, async (c) => {

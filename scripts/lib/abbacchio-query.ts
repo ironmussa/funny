@@ -7,6 +7,8 @@
 import { telemetryEndpoint } from '../test-telemetry';
 
 const DEFAULT_ENDPOINT = 'http://localhost:4000';
+/** Abbacchio's own limit for a query that names none. */
+const MAX_ROWS = 10_000;
 const QUERY_TIMEOUT_MS = 60_000;
 
 const DAY_MS = 86_400_000;
@@ -14,13 +16,13 @@ const DAY_MS = 86_400_000;
 /** The start of a window of `days`, in epoch milliseconds. */
 export const daysAgo = (days: number, now = Date.now()) => now - days * DAY_MS;
 
-/** The rows of one `SELECT`; `Row` is what its columns are. */
+/** Every row of one `SELECT` without a `LIMIT`; `Row` is what its columns are. */
 export async function queryAbbacchio<Row>(sql: string): Promise<Row[]> {
   const endpoint = telemetryEndpoint(process.env) ?? DEFAULT_ENDPOINT;
   const response = await fetch(`${endpoint}/api/sql`, {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({ sql }),
+    body: JSON.stringify({ sql: `${sql}\nLIMIT ${MAX_ROWS}` }),
     signal: AbortSignal.timeout(QUERY_TIMEOUT_MS),
   });
   if (!response.ok) {
@@ -30,5 +32,6 @@ export async function queryAbbacchio<Row>(sql: string): Promise<Row[]> {
   }
   const answer: { rows?: Row[] } = await response.json();
   if (!answer.rows) throw new Error('Abbacchio answered without rows');
+  if (answer.rows.length >= MAX_ROWS) throw new Error(`The query has more than ${MAX_ROWS} rows`);
   return answer.rows;
 }

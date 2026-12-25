@@ -53,7 +53,7 @@ Turning on an automation with a check approves its **command line, exit codes an
 
 > **Important:** you approve the command line, not what it runs. A command like `bun scripts/check.ts`, and the project's setup commands, run code of the default branch with your user, on your machine. That code can change without asking you again. It is the same trust you give the branch when you install its dependencies.
 
-A finding is known by its line, or by the `id` of a line that is a JSON object. Print the same line for the same problem: a count, a date or a line number in it makes an old problem look new. With an `id`, the rest of the object can carry what the agent needs to know, since it has no network. A command that cannot look must fail: printing nothing means that every problem is gone.
+A finding is known by its line, or by the `id` of a line that is a JSON object. Print the same line for the same problem: a count, a date or a line number in it makes an old problem look new. With an `id`, the rest of the object can carry what the agent needs to know, since it has no network. A command that cannot look must exit with a code that is not in `findings_exit_codes`: with an accepted code, printing nothing means that every problem is gone.
 
 The command gets no credential of funny or of the project in its environment, but it can read what your user can read. The agent itself runs read-only.
 

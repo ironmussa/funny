@@ -7,11 +7,12 @@
 import { existsSync, readdirSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
 
-const TASK = /^\s*[-*] \[([ xX])\]/gm;
+/** A task in a list, or a heading that ends in its mark. */
+const TASK = /^(?:\s*[-*] \[([ xX])\]|#+ .*\[([ xX])\]\s*$)/gm;
 
 /** Whether a `tasks.md` has tasks and none is open. */
 function isFinished(tasks: string): boolean {
-  const marks = [...tasks.matchAll(TASK)].map((match) => match[1]);
+  const marks = [...tasks.matchAll(TASK)].map((match) => match[1] ?? match[2]);
   return marks.length > 0 && !marks.includes(' ');
 }
 

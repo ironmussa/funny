@@ -9,7 +9,7 @@
 // Fails when nothing was logged at all: that is not "no errors".
 
 import { daysAgo, queryAbbacchio } from './lib/abbacchio-query';
-import { publicText } from './lib/public-text';
+import { publicRoute, publicText } from './lib/public-text';
 
 const CHANNELS = ['funny-server', 'funny-runtime', 'funny-client'];
 const WINDOW_DAYS = 7;
@@ -72,7 +72,7 @@ function sourcesOf(text: string): string[] {
 /** What was asked for, without the ids in its path. */
 function requestOf({ method, path, status }: Details): string {
   if (status === undefined) return '';
-  return [method, publicText(path?.split('?')[0] ?? ''), status].filter(Boolean).join(' ');
+  return [method, publicRoute(path?.split('?')[0] ?? ''), status].filter(Boolean).join(' ');
 }
 
 /** Why it failed; some loggers write the whole error as JSON. */
@@ -84,8 +84,8 @@ function causeOf({ error, data }: Details): string {
 
 /** Whether it says nothing about funny's code. */
 function isNoise({ msg, data }: LoggedError, { status }: Details): boolean {
-  // A 4xx is an answer, and a 502 to 504 says that the runner was away.
-  if (status !== undefined && status !== 500) return true;
+  // No answer, a 4xx, which is one, or a 502 to 504: the runner was away.
+  if (status !== undefined && (status < 500 || (status >= 502 && status <= 504))) return true;
   const text = `${msg}\n${data ?? ''}`;
   return DEV_SERVER.test(msg) || text.includes('dynamically imported module') || AWAY.test(text);
 }
@@ -125,7 +125,7 @@ if (import.meta.main) {
      WHERE level >= 50 AND ${where}
      GROUP BY channel, msg, json_extract(data, '$.error'), json_extract(data, '$.status'),
               json_extract(data, '$.path'), json_extract(data, '$.data')
-     ORDER BY channel, msg, data LIMIT 10000`,
+     ORDER BY channel, msg, data`,
   );
   for (const finding of errorFindings(logged)) console.log(finding);
 }

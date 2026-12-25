@@ -44,6 +44,15 @@ describe('the errors of a week', () => {
     ]);
   });
 
+  test('a server error that is not the runner being away is a finding', () => {
+    const status = (code: number) => logged('failed', { path: '/a', status: code });
+    expect(ids(...[404, 500, 501, 502, 504, 505].map(status))).toEqual([
+      'funny-server | failed | /a 500',
+      'funny-server | failed | /a 501',
+      'funny-server | failed | /a 505',
+    ]);
+  });
+
   test('answers, restarts and half-saved files are left out', () => {
     expect(
       ids(
@@ -82,5 +91,9 @@ test('text for a public issue names no person, folder, address or token', () => 
       'someone@example.com at https://host.example/p?q=1 in ~/work/app, key sk-fake-0123456789abcdef\nmore',
     ),
   ).toBe('<email> at <url> in <path>, key <id>');
+  expect(publicText("ENOENT: open '/srv/customer/config.json'")).toBe("ENOENT: open '<path>'");
+  expect(publicText('see packages/core/src/a.ts and/or b')).toBe(
+    'see packages/core/src/a.ts and/or b',
+  );
   expect(publicText('HTTP 500 after 20 tries')).toBe('HTTP 500 after <n> tries');
 });

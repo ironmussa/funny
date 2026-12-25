@@ -99,12 +99,12 @@ if (import.meta.main) {
   const flaky = await queryAbbacchio<{ attributes: string }>(
     `SELECT attributes FROM metrics
      WHERE name = 'tests.file.flaky' AND time_unix_nano >= ${since}000000
-     ORDER BY time_unix_nano LIMIT 5000`,
+     ORDER BY time_unix_nano`,
   );
   const failures = await queryAbbacchio<{ data: string }>(
     `SELECT data FROM logs
      WHERE channel = 'funny-tests' AND msg = 'Test failed' AND time >= ${since}
-     ORDER BY time LIMIT 5000`,
+     ORDER BY time`,
   );
   const findings = flakyFindings(
     flaky.map((row): FlakyFile => JSON.parse(row.attributes)),

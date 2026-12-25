@@ -47,14 +47,34 @@ describe('createRowEstimateCache', () => {
   const NARROW = 248;
   const WIDE = 1064;
 
-  // Six attachments wrap into three rows in a narrow list and one in a wide
-  // one, so the fresh estimate depends on the width. The width stands in for
-  // anything that changes a fresh estimate while the layout key stays the
-  // same, as pretext does once it has prepared a text.
-  function userRow(content = 'look at these'): VirtualRow {
-    const msg = { id: 'u1', role: 'user', content, images: Array.from({ length: 6 }, () => ({})) };
-    return { type: 'item', key: 'u1', itemIndex: 0, item: { type: 'message', msg } as never };
+  function messageRow(msg: { content: string; images?: object[] }): VirtualRow {
+    const item = { type: 'message', msg: { id: 'u1', role: 'user', ...msg } } as never;
+    return { type: 'item', key: 'u1', itemIndex: 0, item };
   }
+
+  // Six attached files wrap into more rows of chips in a narrow list than in a
+  // wide one, so the fresh estimate depends on the width. The width stands in
+  // for anything that changes a fresh estimate while the layout key stays the
+  // same, as pretext does once it has prepared a text.
+  const ATTACHED_FILES = Array.from({ length: 6 }, (_, i) => `<file path="src/f${i}.ts"></file>`);
+  function userRow(content = 'look at these'): VirtualRow {
+    return messageRow({
+      content: `<referenced-files>\n${ATTACHED_FILES.join('\n')}\n</referenced-files>\n${content}`,
+    });
+  }
+
+  test('images take one line, whatever their number and the width of the list', () => {
+    const estimate = (count: number, width: number) =>
+      createRowEstimateCache().estimate(
+        messageRow({ content: 'look', images: Array.from({ length: count }, () => ({})) }),
+        width,
+        fonts,
+        'layout',
+      );
+
+    expect(estimate(6, NARROW)).toBe(estimate(1, WIDE));
+    expect(estimate(1, WIDE)).toBeGreaterThan(estimate(0, WIDE));
+  });
 
   test('keeps a row estimate from one render to the next', () => {
     const cache = createRowEstimateCache();

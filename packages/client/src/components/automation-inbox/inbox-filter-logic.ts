@@ -64,13 +64,8 @@ export const matchesInboxCriteria = (item: InboxItem, criteria: InboxCriteria) =
   matchesChips(item, criteria) &&
   matchesSearch(item, criteria.needle, criteria.caseSensitive);
 
-/** Whether anything but the search text narrows the list (what "reset" clears). */
-export function hasActiveInboxFilters(
-  projectFilter: ReadonlySet<string>,
-  status: InboxStatus,
-  chipSets: ReadonlySet<string>[],
-) {
-  if (projectFilter.size > 0) return true;
+/** Whether an inbox filter other than the search text narrows the list (what "reset" clears). */
+export function hasActiveInboxFilters(status: InboxStatus, chipSets: ReadonlySet<string>[]) {
   if (status !== DEFAULT_STATUS) return true;
   return chipSets.some((chips) => chips.size > 0);
 }

@@ -45,13 +45,13 @@ export function AutomationInboxView() {
 
   const { inbox, pendingCount: inboxCount } = useAutomationInbox();
 
-  // The project scope is the inbox's project filter: `/inbox` shows every
+  // The project scope, picked in the app toolbar, narrows the inbox: `/inbox` shows every
   // project, `/inbox?projects=<id>,<id>` those. `…/inbox/automations` shows the
   // automation list in place of the inbox, for the same scope, without
   // leaving this view for Settings.
   const location = useLocation();
   const scope = useProjectScope();
-  const filters = useInboxFilters(inbox, { ids: scope.projectIds, set: scope.setProjectIds });
+  const filters = useInboxFilters(inbox, scope.projectIds);
   const selection = useInboxSelection(filters.filtered);
   const mode = parseRoute(location.pathname).inboxAutomations ? 'manage' : 'inbox';
   const manageProjectId = scope.projectId ?? ALL_PROJECTS;
@@ -175,18 +175,13 @@ export function AutomationInboxView() {
         </div>
       </div>
 
-      <InboxToolbar
-        filters={filters}
-        selection={selection}
-        projects={projects}
-        totalCount={inbox.length}
-      />
+      <InboxToolbar filters={filters} selection={selection} totalCount={inbox.length} />
 
       <div className="flex min-h-0 flex-1 flex-col px-2 py-1">
         <InboxRunList
           items={filters.filtered}
           search={filters.search.trim()}
-          hasFilters={filters.hasActiveFilters}
+          hasFilters={filters.hasActiveFilters || scope.projectIds.length > 0}
           selection={selection}
           activeThreadId={activeThreadId}
           // Only navigate: the route sync closes the inbox in the same render

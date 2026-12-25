@@ -1,4 +1,3 @@
-import type { Project } from '@funny/shared';
 import { Inbox } from 'lucide-react';
 import { useTranslation } from 'react-i18next';
 
@@ -23,13 +22,10 @@ import type { InboxSelection } from './use-inbox-selection';
 export function InboxToolbar({
   filters,
   selection,
-  projects,
   totalCount,
 }: {
   filters: InboxFilters;
   selection: InboxSelection;
-  /** The projects that have inbox runs. */
-  projects: Project[];
   totalCount: number;
 }) {
   const { t } = useTranslation();
@@ -38,7 +34,7 @@ export function InboxToolbar({
   return (
     <div className="border-border/50 flex flex-wrap items-center gap-2 border-b px-4 py-2">
       <InboxSelectionControls selection={selection}>
-        <InboxFilterControls filters={filters} projects={projects} />
+        <InboxFilterControls filters={filters} />
       </InboxSelectionControls>
       <div className="bg-border h-4 w-px" />
       <SearchBar
@@ -63,14 +59,7 @@ export function InboxToolbar({
  * The status the list shows (one at a time, each with its count, as GitHub's
  * Open / Closed), then the filters.
  */
-function InboxFilterControls({
-  filters,
-  projects,
-}: {
-  filters: InboxFilters;
-  /** The projects that have inbox runs. */
-  projects: Project[];
-}) {
+function InboxFilterControls({ filters }: { filters: InboxFilters }) {
   const { t } = useTranslation();
   const statusLabel = (status: InboxStatus) =>
     status === 'all'
@@ -106,18 +95,6 @@ function InboxFilterControls({
           ))}
         </SelectContent>
       </Select>
-
-      {projects.length > 0 && (
-        <FilterDropdown
-          testId="inbox-project-filter"
-          label={t('allThreads.filterProject')}
-          options={projects.map((p) => ({ value: p.id, label: p.name }))}
-          selected={filters.projectFilter}
-          onToggle={filters.toggleProject}
-          counts={filters.projectCounts}
-          search={{ placeholder: t('kanban.searchProject') }}
-        />
-      )}
 
       <FilterDropdown
         testId="inbox-run-state-filter"

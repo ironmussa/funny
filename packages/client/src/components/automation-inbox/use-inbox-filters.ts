@@ -31,7 +31,6 @@ function useChipFilter() {
 
 /** What each chip would list. Counts follow the project, not the other filters. */
 function useInboxCounts(inbox: InboxItem[], inProject: InboxItem[]) {
-  const projectCounts = useMemo(() => countBy(inbox, projectIdOf), [inbox]);
   const statusCounts = useMemo<FilterCounts>(
     () => ({
       ...countBy(inProject, (i) => i.run.triageStatus),
@@ -47,7 +46,6 @@ function useInboxCounts(inbox: InboxItem[], inProject: InboxItem[]) {
     return [...byId].map(([value, label]) => ({ value, label }));
   }, [inbox]);
   return {
-    projectCounts,
     statusCounts,
     findingsCounts,
     runStateCounts,
@@ -58,23 +56,17 @@ function useInboxCounts(inbox: InboxItem[], inProject: InboxItem[]) {
 
 /**
  * The inbox's filters, laid out like the thread search's: a text search,
- * multi-select project chips, one status (as GitHub's Open / Closed), and
- * multi-select run state / findings / automation chips (an empty set means
- * "any"). Status starts on "pending", the runs still to review.
+ * one status (as GitHub's Open / Closed), and multi-select run state /
+ * findings / automation chips (an empty set means "any"). Status starts on
+ * "pending", the runs still to review.
  *
- * The project chips are the caller's project scope (`useProjectScope`): the
- * same set the global sidebar's project selector holds.
+ * `projectIds` is the project scope (`useProjectScope`), picked in the app
+ * toolbar: it narrows the list, but it is not one of the inbox's filters, so
+ * resetting them leaves it alone.
  */
-export function useInboxFilters(
-  inbox: InboxItem[],
-  project: { ids: readonly string[]; set: (projectIds: readonly string[]) => void },
-) {
+export function useInboxFilters(inbox: InboxItem[], projectIds: readonly string[]) {
   const [search, setSearch] = useState('');
   const [caseSensitive, setCaseSensitive] = useState(false);
-  const projectFilter = useMemo<Set<string>>(() => new Set(project.ids), [project.ids]);
-  const toggleProject = (projectId: string) => {
-    project.set([...toggledSet(projectFilter, projectId)]);
-  };
   const [status, setStatus] = useState<InboxStatus>(DEFAULT_STATUS);
   const findings = useChipFilter();
   const runState = useChipFilter();
@@ -85,8 +77,9 @@ export function useInboxFilters(
 
   // Counts follow the project, so a chip shows what choosing it would list.
   const inProject = useMemo(
-    () => (projectFilter.size > 0 ? inbox.filter((i) => projectFilter.has(projectIdOf(i))) : inbox),
-    [inbox, projectFilter],
+    () =>
+      projectIds.length > 0 ? inbox.filter((i) => projectIds.includes(projectIdOf(i))) : inbox,
+    [inbox, projectIds],
   );
 
   const filtered = useMemo(() => {
@@ -104,7 +97,6 @@ export function useInboxFilters(
   const counts = useInboxCounts(inbox, inProject);
 
   const resetFilters = () => {
-    project.set([]);
     setStatus(DEFAULT_STATUS);
     findings.reset();
     runState.reset();
@@ -116,8 +108,6 @@ export function useInboxFilters(
     setSearch,
     caseSensitive,
     setCaseSensitive,
-    projectFilter,
-    toggleProject,
     status,
     setStatus,
     findingsFilter,
@@ -128,7 +118,7 @@ export function useInboxFilters(
     toggleAutomation: automation.toggle,
     filtered,
     ...counts,
-    hasActiveFilters: hasActiveInboxFilters(projectFilter, status, [
+    hasActiveFilters: hasActiveInboxFilters(status, [
       findingsFilter,
       runStateFilter,
       automationFilter,

@@ -51,17 +51,6 @@ test.describe('14. Automation Inbox', () => {
     await search.fill('');
   });
 
-  test('14.5 Project filter', async ({ authedPage: page }) => {
-    await page.goto('/inbox');
-    await page.waitForLoadState('networkidle');
-
-    const filter = page.getByTestId('inbox-project-filter');
-    if (await filter.isVisible()) {
-      await filter.click();
-      await page.waitForTimeout(300);
-    }
-  });
-
   test('14.1b Navigate to inbox via sidebar', async ({ authedPage: page }) => {
     await waitForSidebar(page);
 

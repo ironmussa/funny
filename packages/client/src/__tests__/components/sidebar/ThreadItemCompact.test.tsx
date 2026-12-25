@@ -53,52 +53,54 @@ function renderRow(thread: Partial<Thread>, props: Partial<ThreadItemProps> = {}
 const row = () => screen.getByTestId('thread-item-t1');
 
 describe('compact ThreadItem', () => {
-  test('a local thread has a second line too: its branch and the diff line', () => {
+  test('a row is one line: its branch and uncommitted changes are only in the tooltip', () => {
     renderRow({ mode: 'local', branch: 'main' }, { gitStatus: status() });
-    expect(screen.getByTestId('thread-powerline-t1')).toHaveTextContent(/^main$/);
-    expect(screen.getByTestId('thread-git-dirty-t1')).toHaveTextContent('64·+10-2');
+    expect(row().childElementCount).toBe(1);
+    expect(row()).not.toHaveTextContent('main');
+    expect(screen.queryByTestId('thread-git-dirty-t1')).not.toBeInTheDocument();
     // The project checkout's unpushed commits are not repeated on each of its threads.
     expect(screen.queryByTestId('thread-git-sync-t1')).not.toBeInTheDocument();
   });
 
-  test('a clean local thread still has two lines', () => {
-    renderRow({ mode: 'local', branch: 'main' });
-    expect(row().childElementCount).toBe(2);
-  });
-
-  test('a local thread keeps its pull request', () => {
+  test('a thread’s pull request is on the title’s line', () => {
     renderRow({ mode: 'local', branch: 'feat' }, { gitStatus: status({ prNumber: 52 }) });
     expect(screen.getByTestId('thread-pr-badge-t1')).toHaveTextContent('52');
-    expect(screen.queryByTestId('thread-git-sync-t1')).not.toBeInTheDocument();
+    expect(row().childElementCount).toBe(1);
   });
 
-  test('a worktree thread shows its own branch and changes', () => {
+  test('a worktree thread shows its own unpushed commits, not its branch', () => {
     renderRow(
       { mode: 'worktree', branch: 'feat/x', baseBranch: 'main', worktreePath: '/wt/feat-x' },
       { gitStatus: status() },
     );
-    const powerline = screen.getByTestId('thread-powerline-t1');
-    expect(powerline).toHaveTextContent('feat/x');
-    expect(powerline).not.toHaveTextContent('funny');
-    expect(screen.getByTestId('thread-git-dirty-t1')).toHaveTextContent('64·+10-2');
+    expect(screen.getByTestId('thread-git-sync-t1')).toHaveTextContent('3');
+    expect(row()).not.toHaveTextContent('feat/x');
+    expect(row().childElementCount).toBe(1);
   });
 
-  test('a sandbox thread’s branch carries the cloud icon when no project is named', () => {
+  test('a backlog thread is one line too', () => {
+    renderRow({ stage: 'backlog', status: 'idle', lastAssistantMessage: undefined });
+    expect(row().childElementCount).toBe(1);
+  });
+
+  test('a sandbox thread has the cloud icon', () => {
     renderRow({ mode: 'local', runtime: 'sandbox', branch: 'feat/y' });
-    const powerline = screen.getByTestId('thread-powerline-t1');
-    expect(powerline).toHaveTextContent('feat/y');
-    expect(powerline.querySelector('.lucide-cloud')).not.toBeNull();
+    const icon = screen.getByTestId('thread-place-t1');
+    expect(icon.querySelector('.lucide-cloud')).not.toBeNull();
+    expect(icon).toHaveTextContent('powerline.tooltipSandbox');
   });
 
-  test('the project chip has a neutral background', () => {
+  test('the project’s icon shows only in a list that mixes projects', () => {
+    const { unmount } = renderRow({ mode: 'local', branch: 'main' });
+    expect(screen.queryByTestId('thread-place-t1')).not.toBeInTheDocument();
+    unmount();
     renderRow(
       { mode: 'local', branch: 'main' },
       { compact: 'with-project', projectColor: '#ff0000' },
     );
-    const chip = screen.getByTestId('powerline-segment-project');
-    expect(chip).toHaveTextContent('funny');
-    expect(chip.style.backgroundColor).toBe('');
-    expect(chip.style.getPropertyValue('--segment-icon-color')).toBe('#ff0000');
+    const icon = screen.getByTestId('thread-place-t1');
+    expect(icon).toHaveTextContent('funny');
+    expect(icon.style.getPropertyValue('--project-color')).toBe('#ff0000');
   });
 
   test('the title’s tooltip has the project, the branch and the changes', async () => {
@@ -107,9 +109,23 @@ describe('compact ThreadItem', () => {
     fireEvent.mouseMove(screen.getByTestId('thread-row-title-t1'));
     const details = await screen.findByTestId('thread-row-details-t1');
     expect(details).toHaveTextContent('funny');
-    expect(details).toHaveTextContent('powerline.tooltipLocalBranch');
+    // Whole names, as the powerline: project / branch.
+    expect(screen.getByTestId('thread-row-powerline-t1')).toHaveTextContent(/^funny\/main$/);
     expect(details).toHaveTextContent('gitStats.dirtyFilesInProjectFolder');
     expect(details).toHaveTextContent('+10');
+  });
+
+  test('the title’s tooltip says when the thread last changed, its last run included', async () => {
+    renderRow({
+      updatedAt: '2026-03-02T12:00:00.000Z',
+      completedAt: '2026-03-05T12:00:00.000Z',
+    });
+    fireEvent.mouseEnter(screen.getByTestId('thread-row-title-t1'));
+    fireEvent.mouseMove(screen.getByTestId('thread-row-title-t1'));
+    expect(await screen.findByTestId('thread-row-updated-t1')).toHaveAttribute(
+      'datetime',
+      '2026-03-05T12:00:00.000Z',
+    );
   });
 
   test('a row that is not compact shows its changes, with the same powerline', () => {

@@ -10,15 +10,16 @@ import {
 
 /**
  * What a compact row (the sidebar's thread list) shows of a thread, always on
- * two lines: its title, then its branch and changes. The project, when every
- * listed row shares it, is only in the title's tooltip (`ThreadRowTooltip`).
+ * one line: its title, then small icons (pull request, running commands, live
+ * browser…). Its project, branch and uncommitted changes are in the title's
+ * tooltip (`ThreadRowTooltip`).
  */
 
-/** Whether a compact row names its thread's project. */
+/** Whether a compact row marks its thread's project, with the project's icon. */
 export type CompactRow = 'with-project' | 'without-project';
 
 /**
- * The compact rows of a list: they name their project only when the listed
+ * The compact rows of a list: they mark their project only when the listed
  * threads belong to more than one (scratch threads have their own badge).
  */
 export function compactRowFor(threads: readonly Thread[]): CompactRow {
@@ -84,20 +85,26 @@ export function groupThreadsByProject<T extends Thread>(
 }
 
 /**
- * The git status a compact row shows. The unpushed commits of a local thread are
- * the project checkout's, the same number on every local thread of the project,
- * so they are left out. Its uncommitted changes and its PR stay.
+ * The git status a compact row shows: its PR and its own unpushed commits. The
+ * uncommitted changes are in the tooltip, since their counts take the title's
+ * room. The unpushed commits of a local thread are the project checkout's, the
+ * same number on every local thread of the project, so they are left out.
  */
 function rowGitStatus(
   thread: Thread,
   gitStatus: GitStatusInfo | undefined,
 ): GitStatusInfo | undefined {
-  if (!gitStatus || hasOwnCheckout(thread)) return gitStatus;
-  return { ...gitStatus, unpushedCommitCount: 0 };
+  if (!gitStatus) return undefined;
+  return {
+    ...gitStatus,
+    dirtyFileCount: 0,
+    unpushedCommitCount: hasOwnCheckout(thread) ? gitStatus.unpushedCommitCount : 0,
+  };
 }
 
 interface RowDetails {
   projectName?: string;
+  projectColor?: string;
   gitStatus?: GitStatusInfo;
 }
 
@@ -108,30 +115,24 @@ interface RowDetails {
 export function resolveRowDetails(
   thread: Thread,
   { compact, ...all }: RowDetails & { compact?: CompactRow },
-): RowDetails & { sharedBranch?: boolean; tooltip?: RowDetails } {
+): RowDetails & { tooltip?: RowDetails } {
   if (!compact) return all;
   return {
     projectName: compact === 'with-project' ? all.projectName : undefined,
     gitStatus: rowGitStatus(thread, all.gitStatus),
-    // Every row has a second line: a local thread names the project's branch.
-    sharedBranch: true,
     tooltip: all,
   };
 }
 
 /**
  * Whether the powerline has something to show: the project, or the thread's
- * branch (a local thread's only with `sharedBranch`). Never for a scratch thread, even if an older row still carries a
- * stale `branch`; its row has a scratch-pad icon instead.
+ * branch when it has its own checkout. Never for a scratch thread, even if an
+ * older row still carries a stale `branch`; its row has a scratch-pad icon instead.
  */
-export function hasPowerlineContent(
-  thread: Thread,
-  projectName: string | undefined,
-  sharedBranch = false,
-): boolean {
+export function hasPowerlineContent(thread: Thread, projectName: string | undefined): boolean {
   if (!canShowPowerline(thread)) return false;
   if (projectName) return true;
-  if (!sharedBranch && !hasOwnCheckout(thread)) return false;
+  if (!hasOwnCheckout(thread)) return false;
   return !!(thread.branch || thread.worktreePath || thread.baseBranch);
 }
 

@@ -1,5 +1,16 @@
 import type { GitStatusInfo, Thread } from '@funny/shared';
-import { Bot, Factory, FolderX, Globe, Monitor, NotebookPen, Smartphone } from 'lucide-react';
+import {
+  Bot,
+  Cloud,
+  Factory,
+  Folder,
+  FolderX,
+  Globe,
+  Monitor,
+  NotebookPen,
+  Smartphone,
+  type LucideIcon,
+} from 'lucide-react';
 import type { ReactNode } from 'react';
 import { useTranslation } from 'react-i18next';
 
@@ -12,6 +23,7 @@ import {
 } from '@/components/thread/ThreadWatcherIndicator';
 import { ThreadPowerline } from '@/components/ThreadPowerline';
 import { HighlightText } from '@/components/ui/highlight-text';
+import { colorFromName } from '@/components/ui/project-chip';
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip';
 import { openTool } from '@/components/workbench/workbench-controller';
 import { useAgentTemplate } from '@/data/templates/hooks';
@@ -64,7 +76,7 @@ function FactoryThreadIcon({ thread }: { thread: Thread }) {
   );
 }
 
-/** A sandbox thread has no badge: its powerline's cloud icon says so. */
+/** A sandbox thread has no badge: its cloud icon (powerline or compact row) says so. */
 function RuntimeBadge({ thread }: { thread: Thread }) {
   if (thread.runtime === 'remote') {
     return (
@@ -114,6 +126,8 @@ export function ThreadItemTitleRow({
   titleBadge,
   tooltip,
   status,
+  compact = false,
+  indicators,
 }: {
   thread: Thread;
   search?: string;
@@ -122,6 +136,10 @@ export function ThreadItemTitleRow({
   tooltip?: ThreadRowTooltipProps['details'];
   /** The status the row shows, in words, for the title's tooltip. */
   status?: string;
+  /** The row is this line alone: its icons are shown here. */
+  compact?: boolean;
+  /** A compact row's icons, after the title. */
+  indicators?: ReactNode;
 }) {
   const title = (
     <ThreadTitle
@@ -134,7 +152,17 @@ export function ThreadItemTitleRow({
     />
   );
   return (
-    <div className="flex min-w-0 items-center gap-1.5">
+    <div
+      className={cn(
+        'flex min-w-0 items-center gap-1.5',
+        // One line high whatever the icons: a row does not grow when one appears.
+        compact && 'h-[1.09375rem]',
+        // The hover actions reach past the time, over the end of this line: the
+        // title gives up that width, so the icons stay visible and clickable.
+        compact &&
+          'group-hover/thread:has-[[data-row-indicators]:not(:empty)]:pr-12 group-has-[:focus-visible]/thread:has-[[data-row-indicators]:not(:empty)]:pr-12',
+      )}
+    >
       <ThreadRowTooltip thread={thread} details={tooltip} status={status}>
         {title}
       </ThreadRowTooltip>
@@ -147,6 +175,11 @@ export function ThreadItemTitleRow({
       <RuntimeBadge thread={thread} />
       {/* Agent template badge */}
       <AgentTemplateBadge thread={thread} />
+      {compact && (
+        <span data-row-indicators className="flex shrink-0 items-center gap-1.5 empty:hidden">
+          {indicators}
+        </span>
+      )}
     </div>
   );
 }
@@ -207,17 +240,22 @@ function ThreadSnippet({
   }
 }
 
-function ScratchBadge({ threadId }: { threadId: string }) {
+function ScratchBadge({ threadId, iconOnly }: { threadId: string; iconOnly?: boolean }) {
   const { t } = useTranslation();
   return (
     <Tooltip>
       <TooltipTrigger asChild>
         <span
           data-testid={`thread-scratch-badge-${threadId}`}
-          className="bg-muted/60 text-muted-foreground chip-text h-chip flex shrink-0 items-center gap-1 rounded px-1.5 leading-none font-medium"
+          className={cn(
+            'text-muted-foreground flex shrink-0 items-center leading-none',
+            !iconOnly && 'bg-muted/60 chip-text h-chip gap-1 rounded px-1.5 font-medium',
+          )}
         >
-          <NotebookPen className="icon-chip shrink-0" />
-          <span>{t('thread.scratchBadge', { defaultValue: 'Scratch' })}</span>
+          <NotebookPen className={cn('shrink-0', iconOnly ? 'icon-xs' : 'icon-chip')} />
+          <span className={cn(iconOnly && 'sr-only')}>
+            {t('thread.scratchBadge', { defaultValue: 'Scratch' })}
+          </span>
         </span>
       </TooltipTrigger>
       <TooltipContent side="top">
@@ -229,11 +267,6 @@ function ScratchBadge({ threadId }: { threadId: string }) {
   );
 }
 
-/**
- * The thread has a live browser. Clicking it shows that browser in the panel;
- * the click goes on to the row, which opens the thread. It stays a `span`: the
- * row is a button, and buttons must not nest.
- */
 /** The thread's worktree checkout is gone (missing-worktree-state): in place of its git chip. */
 function MissingWorktreeIcon({ threadId }: { threadId: string }) {
   const { t } = useTranslation();
@@ -252,6 +285,11 @@ function MissingWorktreeIcon({ threadId }: { threadId: string }) {
   );
 }
 
+/**
+ * The thread has a live browser. Clicking it shows that browser in the panel;
+ * the click goes on to the row, which opens the thread. It stays a `span`: the
+ * row is a button, and buttons must not nest.
+ */
 function LiveBrowserIcon({ threadId }: { threadId: string }) {
   const { t } = useTranslation();
   return (
@@ -339,6 +377,120 @@ function DeviceInUseIcon({ threadId }: { threadId: string }) {
   );
 }
 
+/** What the thread has going on now, each with its own icon in the row. */
+interface LiveSurfaces {
+  browser: boolean;
+  desktop: boolean;
+  device: boolean;
+}
+
+function useLiveSurfaces(thread: Thread): LiveSurfaces {
+  const browser = useThreadHasLiveBrowser(thread.id);
+  const desktop = useThreadUsesDesktop(thread.id);
+  const deviceUsed = useThreadUsesDevice(thread.id);
+  // The Device panel shows the devices of the user's own runner, not a sandbox's Android.
+  return { browser, desktop, device: deviceUsed && !runsInSandbox(thread) };
+}
+
+function ThreadActivityIcons({
+  thread,
+  gitStatus,
+  surfaces,
+}: {
+  thread: Thread;
+  gitStatus?: GitStatusInfo;
+  surfaces: LiveSurfaces;
+}) {
+  return (
+    <>
+      {/* Background jobs (funny_run_command) / watchers (funny_watch) */}
+      <ThreadWatcherIndicator threadId={thread.id} />
+      {/* GitHub Actions runs working on the thread's branch */}
+      <ThreadActionRunsIndicator thread={thread} gitStatus={gitStatus} />
+      {surfaces.browser && <LiveBrowserIcon threadId={thread.id} />}
+      {surfaces.desktop && <DesktopInUseIcon threadId={thread.id} />}
+      {surfaces.device && <DeviceInUseIcon threadId={thread.id} />}
+    </>
+  );
+}
+
+interface ThreadPlaceProps {
+  thread: Thread;
+  projectName?: string;
+  /** The project the row marks, when the list mixes projects. */
+  markedProject?: string;
+  projectColor?: string;
+}
+
+/**
+ * Where a compact row's thread belongs, as one icon: a cloud for a sandbox
+ * thread, else the project's folder in its color when the list mixes projects.
+ */
+function ThreadPlaceIcon({ thread, projectName, markedProject, projectColor }: ThreadPlaceProps) {
+  const { t } = useTranslation();
+  if (isScratch(thread)) return null;
+  const color = markedProject && (projectColor || colorFromName(markedProject));
+  if (runsInSandbox(thread)) {
+    const label = t('powerline.tooltipSandbox', { project: projectName });
+    return <PlaceIcon threadId={thread.id} icon={Cloud} label={label} color={color} />;
+  }
+  if (!markedProject) return null;
+  return <PlaceIcon threadId={thread.id} icon={Folder} label={markedProject} color={color} />;
+}
+
+function PlaceIcon({
+  threadId,
+  icon: Icon,
+  label,
+  color,
+}: {
+  threadId: string;
+  icon: LucideIcon;
+  label: string;
+  color?: string;
+}) {
+  return (
+    <Tooltip>
+      <TooltipTrigger asChild>
+        <span
+          data-testid={`thread-place-${threadId}`}
+          className={cn(
+            'flex shrink-0 items-center leading-none',
+            color ? 'text-[color:var(--project-color)]' : 'text-muted-foreground',
+          )}
+          style={color ? { '--project-color': color } : undefined}
+        >
+          <Icon className="icon-xs" aria-hidden="true" />
+          <span className="sr-only">{label}</span>
+        </span>
+      </TooltipTrigger>
+      <TooltipContent side="top">{label}</TooltipContent>
+    </Tooltip>
+  );
+}
+
+/** A compact row's icons, on the title's line. Renders nothing at all when none applies. */
+export function ThreadRowIndicators({
+  thread,
+  gitStatus,
+  metadataBadge,
+  ...place
+}: ThreadPlaceProps & {
+  gitStatus?: GitStatusInfo;
+  metadataBadge?: ReactNode;
+}) {
+  const surfaces = useLiveSurfaces(thread);
+  return (
+    <>
+      <ThreadPlaceIcon thread={thread} {...place} />
+      {isScratch(thread) && <ScratchBadge threadId={thread.id} iconOnly />}
+      <ThreadGitState thread={thread} gitStatus={gitStatus} />
+      <ThreadActivityIcons thread={thread} gitStatus={gitStatus} surfaces={surfaces} />
+      {metadataBadge}
+    </>
+  );
+}
+
 interface ThreadItemMetaRowProps {
   thread: Thread;
   subtitle?: string;
@@ -352,8 +504,6 @@ interface ThreadItemMetaRowProps {
   search?: string;
   /** Show a worktree thread's branch (default); off where the worktree is named apart. */
   worktreeIcon?: boolean;
-  /** Name the branch of a thread in the project's own checkout too (compact rows). */
-  sharedBranch?: boolean;
 }
 
 /** Whether the row shows anything besides the snippet. */
@@ -378,7 +528,7 @@ function resolveMetaRow(
   const snippetText = highlight ? contentSnippet : thread.lastAssistantMessage;
   const snippetKind = resolveSnippetKind(thread, highlight, showLastMessage);
   const scratch = isScratch(thread);
-  const showPowerline = hasPowerlineContent(thread, subtitle, props.sharedBranch);
+  const showPowerline = hasPowerlineContent(thread, subtitle);
   return {
     snippetText,
     snippetKind,
@@ -419,15 +569,22 @@ function ThreadGitState({
  * PR and pending git work (one chip), background jobs / watchers, then the snippet. Below the title, so the
  * title row keeps its width for the title.
  */
-export function ThreadItemMetaRow(props: ThreadItemMetaRowProps) {
+export function ThreadItemMetaRow({
+  compact,
+  ...props
+}: ThreadItemMetaRowProps & {
+  /** A compact row has no second line. */
+  compact: boolean;
+}) {
+  return compact ? null : <MetaRow {...props} />;
+}
+
+function MetaRow(props: ThreadItemMetaRowProps) {
   const { thread, subtitle, projectColor, projectPath, gitStatus, metadataBadge, search } = props;
-  const liveBrowser = useThreadHasLiveBrowser(thread.id);
-  const usesDesktop = useThreadUsesDesktop(thread.id);
-  const deviceUsed = useThreadUsesDevice(thread.id);
-  // The Device panel shows the devices of the user's own runner, not a sandbox's Android.
-  const usesDevice = deviceUsed && !runsInSandbox(thread);
+  const surfaces = useLiveSurfaces(thread);
   const hasBackground = useThreadHasBackgroundActivity(thread.id);
-  const row = resolveMetaRow(props, liveBrowser || usesDesktop || usesDevice || hasBackground);
+  const liveSurface = surfaces.browser || surfaces.desktop || surfaces.device;
+  const row = resolveMetaRow(props, liveSurface || hasBackground);
   if (!row.visible) return null;
 
   return (
@@ -444,7 +601,6 @@ export function ThreadItemMetaRow(props: ThreadItemMetaRowProps) {
               showDiffStats={false}
               showPRBadge={false}
               worktreeIcon={props.worktreeIcon}
-              sharedBranch={props.sharedBranch}
               query={search}
               data-testid={`thread-powerline-${thread.id}`}
             />
@@ -452,13 +608,7 @@ export function ThreadItemMetaRow(props: ThreadItemMetaRowProps) {
           <ThreadGitState thread={thread} gitStatus={gitStatus} />
         </div>
       )}
-      {/* Background jobs (funny_run_command) / watchers (funny_watch) */}
-      <ThreadWatcherIndicator threadId={thread.id} />
-      {/* GitHub Actions runs working on the thread's branch */}
-      <ThreadActionRunsIndicator thread={thread} gitStatus={gitStatus} />
-      {liveBrowser && <LiveBrowserIcon threadId={thread.id} />}
-      {usesDesktop && <DesktopInUseIcon threadId={thread.id} />}
-      {usesDevice && <DeviceInUseIcon threadId={thread.id} />}
+      <ThreadActivityIcons thread={thread} gitStatus={gitStatus} surfaces={surfaces} />
       {row.scratch && <ScratchBadge threadId={thread.id} />}
       {metadataBadge}
       <ThreadSnippet kind={row.snippetKind} text={row.snippetText ?? ''} search={search} />

@@ -2,13 +2,15 @@ import type { GitStatusInfo, Thread } from '@funny/shared';
 import type { ReactNode } from 'react';
 import { useTranslation } from 'react-i18next';
 
+import { ThreadPowerline } from '@/components/ThreadPowerline';
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip';
 import { visibleGitStats } from '@/lib/git-stats';
-import { hasOwnCheckout, isScratch, isWorktreeMissing, runsInSandbox } from '@/lib/thread-variant';
-import { resolveLocalThreadBranch } from '@/lib/utils';
+import { useThreadById } from '@/lib/thread-selectors';
+import { hasOwnCheckout, isScratch, isWorktreeMissing } from '@/lib/thread-variant';
 
 interface RowDetails {
   projectName?: string;
+  projectColor?: string;
   gitStatus?: GitStatusInfo;
 }
 
@@ -24,13 +26,12 @@ export interface ThreadRowTooltipProps {
 
 /**
  * What a row does not show, on its title: its status in words with its time,
- * and a compact row's project, branch and uncommitted changes (a scratch thread
- * has none of them). The status is here, not on its glyph, because the row's
+ * and a compact row's project and branch (as the powerline), its uncommitted
+ * changes and when it last changed (a scratch thread has only the last). The status is here, not on its glyph, because the row's
  * actions cover the glyph on hover.
  */
 export function ThreadRowTooltip({ thread, details, status, children }: ThreadRowTooltipProps) {
-  const shown = isScratch(thread) ? undefined : details;
-  if (!shown && !status) return children;
+  if (!details && !status) return children;
   return (
     // Not hoverable: it lies over the row's actions, and must let the pointer reach them.
     <Tooltip disableHoverablePopup>
@@ -40,38 +41,64 @@ export function ThreadRowTooltip({ thread, details, status, children }: ThreadRo
         </div>
       </TooltipTrigger>
       {/* Beside the list, so it does not cover the rows below. */}
-      <TooltipContent side="right" className="max-w-sm">
+      <TooltipContent side="right" className="max-w-md">
         <div data-testid={`thread-row-details-${thread.id}`}>
           {status && <div data-testid={`thread-row-status-${thread.id}`}>{status}</div>}
-          {shown && <ThreadRowDetails thread={thread} {...shown} />}
+          {details && <ThreadRowDetails thread={thread} {...details} />}
         </div>
       </TooltipContent>
     </Tooltip>
   );
 }
 
-function ThreadRowDetails({ thread, projectName, gitStatus }: RowDetails & { thread: Thread }) {
-  const { t } = useTranslation();
-  const branch = resolveLocalThreadBranch(thread);
-  const inSandbox = runsInSandbox(thread);
-  const branchKey =
-    thread.mode === 'worktree' && !inSandbox
-      ? 'powerline.tooltipWorktree'
-      : 'powerline.tooltipLocalBranch';
+function ThreadRowDetails({
+  thread,
+  projectName,
+  projectColor,
+  gitStatus,
+}: RowDetails & { thread: Thread }) {
   return (
-    <>
-      {projectName && (
-        <div className="font-medium">
-          {inSandbox ? t('powerline.tooltipSandbox', { project: projectName }) : projectName}
-        </div>
+    <div className="flex flex-col gap-1">
+      {!isScratch(thread) && (
+        <>
+          <ThreadPowerline
+            thread={thread}
+            projectName={projectName}
+            projectColor={projectColor}
+            sharedBranch
+            inTooltip
+            data-testid={`thread-row-powerline-${thread.id}`}
+          />
+          <ThreadRowChanges thread={thread} gitStatus={gitStatus} />
+        </>
       )}
-      {branch && (
-        <div className="break-all">
-          {inSandbox ? <span className="font-mono">{branch}</span> : t(branchKey, { branch })}
-        </div>
-      )}
-      <ThreadRowChanges thread={thread} gitStatus={gitStatus} />
-    </>
+      <ThreadRowUpdated thread={thread} />
+    </div>
+  );
+}
+
+/**
+ * When the thread last changed. Read from the live row, since a list row does
+ * not render again for a new `updatedAt`. A run that just ended moves only
+ * `completedAt` on the client, so the later of the two is the one shown.
+ */
+function ThreadRowUpdated({ thread }: { thread: Thread }) {
+  const { t, i18n } = useTranslation();
+  const row = useThreadById(thread.id) ?? thread;
+  const updated = Math.max(Date.parse(row.updatedAt) || 0, Date.parse(row.completedAt ?? '') || 0);
+  if (!updated) return null;
+  const date = new Date(updated).toLocaleString(i18n.language, {
+    dateStyle: 'medium',
+    timeStyle: 'short',
+  });
+  return (
+    <time
+      dateTime={new Date(updated).toISOString()}
+      className="text-muted-foreground"
+      data-testid={`thread-row-updated-${thread.id}`}
+    >
+      {t('sidebar.threadUpdated', { date })}
+    </time>
   );
 }
 

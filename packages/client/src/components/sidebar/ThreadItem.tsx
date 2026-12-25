@@ -53,7 +53,7 @@ import {
   useCreateBranchDialog,
   useRenameThreadDialog,
 } from './ThreadItemDialogs';
-import { ThreadItemMetaRow, ThreadItemTitleRow } from './ThreadItemRows';
+import { ThreadItemMetaRow, ThreadItemTitleRow, ThreadRowIndicators } from './ThreadItemRows';
 
 export interface ThreadItemProps {
   thread: Thread;
@@ -84,9 +84,9 @@ export interface ThreadItemProps {
    */
   worktreeIcon?: boolean;
   /**
-   * Always two lines, the title over the branch and changes, a local thread's
-   * included (the sidebar's list). `without-project` when every listed row shares
-   * it: it is then only in the title's tooltip.
+   * Always one line (the sidebar's list): the title and its icons, with the
+   * project, the branch and the changes in the title's tooltip.
+   * `with-project` adds the project's icon, for a list that mixes projects.
    */
   compact?: CompactRow;
   onRename?: (newTitle: string) => void;
@@ -438,7 +438,7 @@ function ThreadItemActions({
       group="thread"
       layout="overlay"
       // One title line high (`text-sm leading-tight`): the time and the hover icons
-      // sit centered on the title, not on the whole two-line row.
+      // sit centered on the title, also in a row with a second line.
       className={TITLE_LINE_HEIGHT}
       // The menu covers the end of the title: an opaque background of the row's color
       // (the hovered row's `bg-accent/50` laid on the sidebar, or the selected row's).
@@ -589,6 +589,7 @@ function useThreadItemState({
   href,
   onRename,
   subtitle,
+  projectColor,
   compact,
 }: Pick<
   ThreadItemProps,
@@ -600,6 +601,7 @@ function useThreadItemState({
   | 'href'
   | 'onRename'
   | 'subtitle'
+  | 'projectColor'
   | 'compact'
 >) {
   const { t } = useTranslation();
@@ -620,6 +622,7 @@ function useThreadItemState({
     details: resolveRowDetails(thread, {
       compact,
       projectName: subtitle,
+      projectColor,
       gitStatus: effectiveGitStatus,
     }),
     rowHandlers,
@@ -672,6 +675,7 @@ export const ThreadItem = memo(function ThreadItem({
     href,
     onRename,
     subtitle,
+    projectColor,
     compact,
   });
 
@@ -695,10 +699,22 @@ export const ThreadItem = memo(function ThreadItem({
           titleBadge={titleBadge}
           tooltip={details.tooltip}
           status={rest.text}
+          compact={!!compact}
+          indicators={
+            <ThreadRowIndicators
+              thread={thread}
+              projectName={subtitle}
+              markedProject={details.projectName}
+              projectColor={projectColor}
+              gitStatus={details.gitStatus}
+              metadataBadge={metadataBadge}
+            />
+          }
         />
 
-        {/* Row 2: project chip, PR and git chip + Snippet */}
+        {/* Row 2, not in a compact row: project chip, PR and git chip + Snippet */}
         <ThreadItemMetaRow
+          compact={!!compact}
           thread={thread}
           subtitle={details.projectName}
           projectColor={projectColor}
@@ -709,7 +725,6 @@ export const ThreadItem = memo(function ThreadItem({
           showLastMessage={showLastMessage}
           search={search}
           worktreeIcon={worktreeIcon}
-          sharedBranch={details.sharedBranch}
         />
       </div>
       <ThreadItemTrailing

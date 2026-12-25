@@ -379,3 +379,48 @@ export const ThreadList: Story = {
     gitStatus: makeGitStatus(),
   },
 };
+
+/** The sidebar's rows: one line, with the icons beside the title. */
+export const CompactRows: Story = {
+  args: { thread: makeThread(), projectPath: '/repo', isSelected: false },
+  render: (args) => (
+    <div className="bg-sidebar space-y-0.5">
+      <ThreadItem
+        {...args}
+        thread={makeThread({ id: 'local', mode: 'local', branch: 'main', title: 'Short title' })}
+        compact="without-project"
+        gitStatus={makeGitStatus()}
+      />
+      <ThreadItem
+        {...args}
+        thread={makeThread({
+          id: 'worktree',
+          stage: 'in_progress',
+          worktreePath: '/wt/inline-diff',
+        })}
+        subtitle="a-project-with-a-long-name"
+        projectColor="#3b82f6"
+        compact="without-project"
+        gitStatus={makeGitStatus({ prNumber: 641, prState: 'OPEN', unpushedCommitCount: 3 })}
+        onArchive={() => {}}
+        onPin={() => {}}
+      />
+      <ThreadItem
+        {...args}
+        thread={makeThread({ id: 'pinned', status: 'stopped' })}
+        subtitle="funny"
+        projectColor="#e879f9"
+        compact="with-project"
+        gitStatus={makeGitStatus()}
+        onArchive={() => {}}
+        onPin={() => {}}
+      />
+      <ThreadItem
+        {...args}
+        thread={makeThread({ id: 'sandbox', runtime: 'sandbox', status: 'running' })}
+        compact="without-project"
+        isSelected
+      />
+    </div>
+  ),
+};

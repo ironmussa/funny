@@ -18,6 +18,7 @@
     "openOnGithub": "Abrir no GitHub"
   },
   "sidebar": {
+    "threadUpdated": "Atualizado em {{date}}",
     "more": "Mais",
     "openExistingProject": "Abrir projeto existente",
     "projects": "Projetos",

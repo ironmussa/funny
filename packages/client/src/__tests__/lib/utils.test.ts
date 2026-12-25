@@ -3,7 +3,6 @@ import { describe, test, expect, vi } from 'bun:test';
 import {
   cn,
   deriveBranchFromWorktreePath,
-  resolveLocalThreadBranch,
   resolveThreadBranch,
   scrollSidebarItemIntoView,
   SIDEBAR_SCROLL_TOP_OFFSET,
@@ -99,16 +98,6 @@ describe('resolveThreadBranch', () => {
     expect(resolveThreadBranch({ branch: null, worktreePath: '/tmp/wt/proj-feat-abc' })).toBe(
       'proj/feat-abc',
     );
-  });
-});
-
-describe('resolveLocalThreadBranch', () => {
-  test('prefers branch over baseBranch', () => {
-    expect(resolveLocalThreadBranch({ branch: 'feat/a', baseBranch: 'main' })).toBe('feat/a');
-  });
-
-  test('falls back to baseBranch when branch is null', () => {
-    expect(resolveLocalThreadBranch({ branch: null, baseBranch: 'main' })).toBe('main');
   });
 });
 

@@ -59,15 +59,6 @@ export function resolveThreadBranch(thread: {
   return undefined;
 }
 
-/** Branch label for a local-mode thread (matches ThreadPowerline for local threads). */
-export function resolveLocalThreadBranch(thread: {
-  branch?: string | null;
-  baseBranch?: string | null;
-  worktreePath?: string | null;
-}): string | undefined {
-  return resolveThreadBranch(thread) ?? thread.baseBranch ?? undefined;
-}
-
 /**
  * Top inset used when scrolling sidebar items into view, so the row doesn't
  * end up flush against the top of the scroll container. Includes a few pixels

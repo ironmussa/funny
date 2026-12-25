@@ -48,6 +48,8 @@ export interface PowerlineBarProps {
   query?: string;
   /** Show a hover tooltip on each segment (default true). */
   tooltips?: boolean;
+  /** Never cut a label: a long one wraps (inside a tooltip, which is there to be read). */
+  fullLabels?: boolean;
   /** Additional class names for the outer container */
   className?: string;
   'data-testid'?: string;
@@ -118,10 +120,10 @@ function isCopyable(segment: PowerlineSegmentData): boolean {
   return !!segment.copyValue && !segment.href && !segment.renderTrigger;
 }
 
-function segmentClass(segment: PowerlineSegmentData, isLast: boolean): string {
+function segmentClass(segment: PowerlineSegmentData, isLast: boolean, fullLabels: boolean): string {
   return cn(
     'group/seg inline-flex min-w-0 items-center gap-1 text-muted-foreground',
-    segment.keepLabel && !isLast && 'max-w-24 shrink-0',
+    segment.keepLabel && !isLast && !fullLabels && 'max-w-24 shrink-0',
     isCopyable(segment) && 'cursor-pointer hover:text-foreground',
   );
 }
@@ -182,6 +184,7 @@ export function PowerlineBar({
   className,
   query,
   tooltips = true,
+  fullLabels = false,
   ...props
 }: PowerlineBarProps) {
   if (segments.length === 0) return null;
@@ -196,7 +199,8 @@ export function PowerlineBar({
       <span
         className={cn(
           TEXT_CLASS,
-          'truncate font-medium whitespace-nowrap',
+          'font-medium',
+          fullLabels ? 'wrap-anywhere' : 'truncate whitespace-nowrap',
           segment.emphasis && 'font-bold',
         )}
       >
@@ -219,7 +223,7 @@ export function PowerlineBar({
             <React.Fragment key={segment.key}>
               <SegmentWrapper segment={segment} tooltip={tooltips}>
                 <div
-                  className={segmentClass(segment, isLast)}
+                  className={segmentClass(segment, isLast, fullLabels)}
                   style={
                     segment.iconColor ? { '--segment-icon-color': segment.iconColor } : undefined
                   }

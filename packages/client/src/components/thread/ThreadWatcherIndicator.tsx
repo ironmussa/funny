@@ -21,7 +21,7 @@ import { SCRATCH_TERMINAL_SCOPE_ID } from '@/stores/terminal-store';
 
 /**
  * Background activity funny is tracking for a thread, shown in the sidebar
- * row's second line and right of the title on kanban cards and the virtual
+ * row and right of the title on kanban cards and the virtual
  * thread list:
  *
  * - a terminal chip while a background job is RUNNING (funny_run_command), `×n` when

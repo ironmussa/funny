@@ -57,7 +57,7 @@ export type AcpModelsUnavailableReason =
   | 'no_models'
   | 'timeout';
 
-export type AcpModelsResponse =
+type AcpModelsResponse =
   | {
       ok: true;
       models: AcpModelEntry[];

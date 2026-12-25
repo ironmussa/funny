@@ -10,6 +10,7 @@ import { Inbox } from 'lucide-react';
 import { useState } from 'react';
 import { useTranslation } from 'react-i18next';
 
+import { EventCard, EventCardHeader } from '@/components/thread/EventCard';
 import { FromThreadChip } from '@/components/thread/FromThreadChip';
 import { Button } from '@/components/ui/button';
 import { discardHeldThreadMessage, sendHeldThreadMessage } from '@/data/thread-messages/actions';
@@ -31,29 +32,27 @@ function HeldMessageCard({ threadId, message }: { threadId: string; message: Thr
     );
   };
   return (
-    <div
-      className="border-status-warning/40 bg-status-warning/5 rounded-md border px-3 py-2 text-sm"
+    <EventCard
+      tone="warning"
+      className="space-y-1"
       data-testid={`held-thread-message-${message.id}`}
     >
-      <div className="mb-1 flex items-center gap-2">
+      <EventCardHeader>
         <Inbox className="text-status-warning icon-sm shrink-0" />
         <FromThreadChip
           threadId={message.fromThreadId}
           fallbackTitle={message.fromTitle}
           data-testid={`held-thread-message-from-${message.id}`}
         />
-      </div>
+      </EventCardHeader>
       <p className="text-foreground line-clamp-6 whitespace-pre-wrap">{message.content}</p>
       {message.failure && (
-        <p
-          className="text-status-error text-compact mt-1"
-          data-testid={`held-thread-message-failure-${message.id}`}
-        >
+        <p className="text-status-error" data-testid={`held-thread-message-failure-${message.id}`}>
           {message.failure}
         </p>
       )}
-      <div className="mt-2 flex items-center justify-between gap-2">
-        <span className="text-muted-foreground text-compact">
+      <div className="flex items-center justify-between gap-2">
+        <span className="text-muted-foreground">
           {t(
             'threadMessages.heldHint',
             'Another agent asks this thread to do something. It reaches the agent only if you send it.',
@@ -61,7 +60,7 @@ function HeldMessageCard({ threadId, message }: { threadId: string; message: Thr
         </span>
         <div className="flex shrink-0 gap-2">
           <Button
-            size="sm"
+            size="xs"
             variant="ghost"
             disabled={busy !== null}
             onClick={() => decide('discard')}
@@ -70,7 +69,7 @@ function HeldMessageCard({ threadId, message }: { threadId: string; message: Thr
             {t('threadMessages.discard', 'Discard')}
           </Button>
           <Button
-            size="sm"
+            size="xs"
             disabled={busy !== null}
             onClick={() => decide('send')}
             data-testid={`held-thread-message-send-${message.id}`}
@@ -81,7 +80,7 @@ function HeldMessageCard({ threadId, message }: { threadId: string; message: Thr
           </Button>
         </div>
       </div>
-    </div>
+    </EventCard>
   );
 }
 
@@ -89,10 +88,13 @@ export function HeldThreadMessages({ threadId }: { threadId: string }) {
   const held = useHeldThreadMessages(threadId);
   if (!held?.length) return null;
   return (
-    <div className="flex flex-col gap-2 px-4 pb-2" data-testid="held-thread-messages">
-      {held.map((message) => (
-        <HeldMessageCard key={message.id} threadId={threadId} message={message} />
-      ))}
+    // The composer's own margins and width, so the cards line up with it.
+    <div className="px-3 pb-2 sm:px-4" data-testid="held-thread-messages">
+      <div className="mx-auto flex w-full max-w-3xl min-w-0 flex-col gap-2">
+        {held.map((message) => (
+          <HeldMessageCard key={message.id} threadId={threadId} message={message} />
+        ))}
+      </div>
     </div>
   );
 }

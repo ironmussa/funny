@@ -11,8 +11,8 @@ import {
 } from '@/components/all-threads/thread-filters';
 import { useAllThreadsFilters } from '@/components/all-threads/use-all-threads-filters';
 import { useAutomationFilterOptions } from '@/components/all-threads/use-automation-filter-options';
+import { useFilterGitStatus } from '@/components/all-threads/use-filter-git-status';
 import { useLoadMoreServerThreads } from '@/components/all-threads/use-load-more-server-threads';
-import { useGitStatusMaps } from '@/data/git-status/hooks';
 import { useProjects } from '@/data/projects/hooks';
 import { useLoadedThreadsIn, useProjectListTotals } from '@/data/threads/hooks';
 import { useThreadContentSearchState } from '@/hooks/use-thread-content-search';
@@ -76,7 +76,7 @@ function useVisibleThreads<T extends { archived?: boolean }>(
   );
 }
 
-/** The loaded threads and projects the search reads, with git state for every loaded thread. */
+/** The loaded threads and projects the search reads. */
 function useThreadSearchSources() {
   const threadsByProject = useThreadsByProject();
   const threadTotalByProject = useProjectListTotals();
@@ -106,15 +106,18 @@ export function useThreadSearch({
 }: ThreadSearchInput) {
   const { threadsByProject, threadTotalByProject, loadMoreThreads, projects } =
     useThreadSearchSources();
-  // Filters and counts by git state across every loaded thread.
-  const { statusByBranch, threadToBranchKey } = useGitStatusMaps(Object.keys(threadsByProject));
-
   const filters = useAllThreadsFilters(searchParams, setSearchParams, viewMode, {
     id: scope.projectId,
     set: scope.setProjectId,
   });
   const { projectFilter, search, caseSensitive, statusFilter, gitFilter, modeFilter } = filters;
   const { typeFilter, originFilter, automationFilter, showArchived, sortField, sortDir } = filters;
+
+  // Filters and counts by git state run across every loaded thread.
+  const { statusByBranch, threadToBranchKey, openGitMenu } = useFilterGitStatus(
+    Object.keys(threadsByProject),
+    gitFilter.size > 0,
+  );
 
   const buildSearchParams = (overrides?: SearchParamOverrides) =>
     buildAllThreadsSearchParams(searchParams, { projectFilter, search, caseSensitive }, overrides);
@@ -217,6 +220,7 @@ export function useThreadSearch({
     allThreads,
     filtered,
     counts,
+    openGitMenu,
     automationOptions,
     viewMode,
     scope,

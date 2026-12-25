@@ -96,7 +96,7 @@ export function AllThreadsThreadList({
     getScrollElement: () => scrollRef.current,
     estimateSize: () => ROW_ESTIMATE_PX,
     getItemKey: (index) => threads[index]?.id ?? index,
-    overscan: 10,
+    overscan: 5,
   });
 
   const highlightedThreadId = useMemo(() => {

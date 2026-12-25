@@ -1,5 +1,5 @@
 import type { Project, Thread } from '@funny/shared';
-import { useCallback, useMemo, useRef, useState } from 'react';
+import { useMemo, useRef } from 'react';
 import { useTranslation } from 'react-i18next';
 import { useSearchParams } from 'react-router-dom';
 
@@ -13,7 +13,7 @@ import {
 } from '@/components/all-threads/thread-filters';
 import { useAllThreadsFilters } from '@/components/all-threads/use-all-threads-filters';
 import { useAutomationFilterOptions } from '@/components/all-threads/use-automation-filter-options';
-import { useGitStatusMaps } from '@/data/git-status/hooks';
+import { useFilterGitStatus } from '@/components/all-threads/use-filter-git-status';
 import { useThreadContentSearch } from '@/hooks/use-thread-content-search';
 
 interface KanbanFiltersInput {
@@ -22,25 +22,6 @@ interface KanbanFiltersInput {
   /** The one project of the project scope, which the project filter changes. */
   projectId: string | null;
   setProjectId: (projectId: string | null, opts?: { search?: URLSearchParams }) => void;
-}
-
-const NO_PROJECTS: string[] = [];
-
-/**
- * Every git status of the board's projects, asked only once it is needed: the
- * columns ask for the cards they show, and only filtering by git state, or
- * the counts in that filter's menu, need every thread's status.
- */
-function useBoardGitStatusMaps(threads: Thread[], projectId: string | null, filtering: boolean) {
-  const [gitMenuOpened, setGitMenuOpened] = useState(false);
-  const wholeProjects = useMemo(
-    () => (projectId ? [projectId] : [...new Set(threads.map((thread) => thread.projectId))]),
-    [projectId, threads],
-  );
-  const needed = filtering || gitMenuOpened;
-  const maps = useGitStatusMaps(needed ? wholeProjects : NO_PROJECTS);
-  const openGitMenu = useCallback(() => setGitMenuOpened(true), []);
-  return { ...maps, openGitMenu };
 }
 
 /**
@@ -63,9 +44,12 @@ export function useKanbanFilters({
   const { search, caseSensitive, statusFilter, gitFilter, modeFilter } = filters;
   const { typeFilter, originFilter, automationFilter, sortField, sortDir } = filters;
   const searchInputRef = useRef<HTMLInputElement>(null);
-  const { statusByBranch, threadToBranchKey, openGitMenu } = useBoardGitStatusMaps(
-    threads,
-    projectId,
+  const wholeProjects = useMemo(
+    () => (projectId ? [projectId] : [...new Set(threads.map((thread) => thread.projectId))]),
+    [projectId, threads],
+  );
+  const { statusByBranch, threadToBranchKey, openGitMenu } = useFilterGitStatus(
+    wholeProjects,
     gitFilter.size > 0,
   );
   const contentMatches = useThreadContentSearch(search, projectId, caseSensitive);

@@ -11,13 +11,20 @@ interface Props {
   highlightThreadId?: string;
   /** Replaces opening the thread on the page (the popup closes, the grid adds a column). */
   onThreadSelect?: (thread: Thread) => void;
+  /** False shows the toolbar alone: the popup draws its rows one frame later. */
+  showThreads?: boolean;
 }
 
 /**
  * The thread search: the toolbar (text, project, filters, sort) and the
  * matching threads. Shown by the `/list` page and the Ctrl+Shift+L popup.
  */
-export function ThreadSearchPanel({ model, highlightThreadId, onThreadSelect }: Props) {
+export function ThreadSearchPanel({
+  model,
+  highlightThreadId,
+  onThreadSelect,
+  showThreads = true,
+}: Props) {
   const { t } = useTranslation();
   const { filters, scope, buildSearchParams, setSearchParams, counts } = model;
   const { projectFilter, statusFilter, gitFilter, modeFilter } = filters;
@@ -105,6 +112,7 @@ export function ThreadSearchPanel({ model, highlightThreadId, onThreadSelect }: 
         automationCounts={counts.automationCounts}
         statusCounts={counts.statusCounts}
         gitCounts={counts.gitCounts}
+        onGitFilterOpen={model.openGitMenu}
         threadStatuses={THREAD_STATUSES}
         gitStates={GIT_STATES}
         sortField={filters.sortField}
@@ -118,22 +126,24 @@ export function ThreadSearchPanel({ model, highlightThreadId, onThreadSelect }: 
       />
 
       <div className="flex min-h-0 flex-1 flex-col">
-        <AllThreadsContent
-          viewMode={model.viewMode}
-          threads={model.filtered}
-          search={filters.search}
-          caseSensitive={filters.caseSensitive}
-          contentMatches={model.contentMatches}
-          searching={model.searching}
-          highlightThreadId={highlightThreadId}
-          projectFilter={projectFilter}
-          projectInfoById={model.projectInfoById}
-          hasMoreServerThreads={model.loadMore.hasMoreServerThreads}
-          loadingMore={model.loadMore.loadingMore}
-          onLoadMore={model.loadMore.handleLoadMore}
-          searchKeyDownRef={model.searchKeyDownRef}
-          onThreadSelect={onThreadSelect}
-        />
+        {showThreads && (
+          <AllThreadsContent
+            viewMode={model.viewMode}
+            threads={model.filtered}
+            search={filters.search}
+            caseSensitive={filters.caseSensitive}
+            contentMatches={model.contentMatches}
+            searching={model.searching}
+            highlightThreadId={highlightThreadId}
+            projectFilter={projectFilter}
+            projectInfoById={model.projectInfoById}
+            hasMoreServerThreads={model.loadMore.hasMoreServerThreads}
+            loadingMore={model.loadMore.loadingMore}
+            onLoadMore={model.loadMore.handleLoadMore}
+            searchKeyDownRef={model.searchKeyDownRef}
+            onThreadSelect={onThreadSelect}
+          />
+        )}
       </div>
     </>
   );

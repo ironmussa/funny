@@ -11,6 +11,7 @@ import {
 import { Dialog, DialogContent, DialogTitle } from '@/components/ui/dialog';
 import { readThreadRow } from '@/data/threads/read';
 import { useProjectScope } from '@/hooks/use-project-scope';
+import { afterPaint } from '@/lib/after-paint';
 import { createClientLogger } from '@/lib/client-logger';
 import { focusedThreadId } from '@/lib/thread-focus';
 import { goToThread } from '@/navigation/go-to-thread';
@@ -70,9 +71,14 @@ function ThreadSearchDialogBody({ onOpenChange, onSelect }: Omit<Props, 'open'>)
     return () => cancelAnimationFrame(frame);
   }, [searchInputRef]);
 
+  // The popup and its search box show first. The rows take longer to draw, and
+  // drawn together they held the shortcut's answer back.
+  const [showThreads, setShowThreads] = useState(false);
+  useEffect(() => afterPaint(() => setShowThreads(true)), []);
+
   return (
     <div className="flex min-h-0 flex-1 flex-col pt-1">
-      <ThreadSearchPanel model={model} onThreadSelect={handleSelect} />
+      <ThreadSearchPanel model={model} onThreadSelect={handleSelect} showThreads={showThreads} />
     </div>
   );
 }

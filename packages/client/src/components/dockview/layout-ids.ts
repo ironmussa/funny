@@ -61,13 +61,6 @@ export function sameOrder(a: string[], b: string[]): boolean {
   return true;
 }
 
-export function sameSet(a: string[], b: string[]): boolean {
-  if (a.length !== b.length) return false;
-  const sa = new Set(a);
-  for (const x of b) if (!sa.has(x)) return false;
-  return true;
-}
-
 /**
  * If `panelId` is a `<prefix><tabId>` tab panel, report its tab id to
  * `onChangeRef` (unless it is already the active tab) and return true.

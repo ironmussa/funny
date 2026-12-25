@@ -374,7 +374,8 @@ export class SDKClaudeProcess extends BaseAgentProcess {
       askWhenAutoModeCannotCheck: this.gate.classifierDecides,
       stderr: (data: string) => {
         const trimmed = data.trimEnd();
-        dlog.error('process stderr', { output: trimmed });
+        // Notices too, not only failures: a failed query logs its own error below.
+        dlog.warn('process stderr', { output: trimmed });
         appendStderrTail(this.stderrBuffer, trimmed);
       },
     };
@@ -462,7 +463,8 @@ export class SDKClaudeProcess extends BaseAgentProcess {
           windowsHide: true,
         });
         child.stderr?.on('data', (data: Buffer) => {
-          dlog.error('child stderr', { data: data.toString().trimEnd() });
+          // stderr carries notices too: a non-zero exit fails the query, logged there.
+          dlog.warn('child stderr', { data: data.toString().trimEnd() });
         });
         if (process.platform === 'win32') {
           // On Windows, child.kill('SIGTERM') only kills the immediate process,

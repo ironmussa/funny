@@ -4,11 +4,6 @@ import { Button } from '@/components/ui/button';
 import { EmptyState } from '@/components/ui/empty-state';
 import { ScrollArea } from '@/components/ui/scroll-area';
 import { useBrowserPanelStore, type Annotation } from '@/stores/browser-panel-store';
-import {
-  PROSE_FONT_SIZE_PX,
-  PROSE_LINE_HEIGHT_PX,
-  useSettingsStore,
-} from '@/stores/settings-store';
 
 const NOTE_SNIPPET_MAX = 60;
 
@@ -41,7 +36,6 @@ function truncate(s: string, max: number): string {
 export function AnnotationList() {
   const annotations = useBrowserPanelStore((s) => s.annotations);
   const removeAnnotation = useBrowserPanelStore((s) => s.removeAnnotation);
-  const fontSize = useSettingsStore((s) => s.fontSize);
 
   if (annotations.length === 0) {
     return (
@@ -56,11 +50,7 @@ export function AnnotationList() {
     <ScrollArea className="h-full">
       <ul
         data-testid="browser-panel-annotation-list"
-        className="divide-border flex flex-col divide-y text-[length:var(--annotation-list-font-size)] leading-[var(--annotation-list-line-height)]"
-        style={{
-          '--annotation-list-font-size': `${PROSE_FONT_SIZE_PX[fontSize]}px`,
-          '--annotation-list-line-height': `${PROSE_LINE_HEIGHT_PX[fontSize]}px`,
-        }}
+        className="divide-border flex flex-col divide-y text-xs"
       >
         {annotations.map((a, i) => {
           const KindIcon = kindIcon(a.kind);
@@ -68,33 +58,30 @@ export function AnnotationList() {
           return (
             <li
               key={a.id}
-              className="flex items-start gap-2 px-3 py-2"
+              className="flex items-center gap-2 px-3 py-1"
               data-testid={`browser-panel-annotation-${i + 1}`}
             >
               <span
                 aria-hidden="true"
-                className="bg-muted text-foreground mt-0.5 inline-flex size-5 shrink-0 items-center justify-center rounded-full text-xs font-semibold"
+                className="bg-muted text-foreground text-2xs inline-flex size-5 shrink-0 items-center justify-center rounded-full font-semibold"
               >
                 {i + 1}
               </span>
-              <KindIcon
-                className="text-muted-foreground mt-1 size-3.5 shrink-0"
-                aria-label={a.kind}
-              />
-              <div className="flex min-w-0 flex-1 flex-col">
-                <span className="text-muted-foreground">{summarize(a)}</span>
+              <KindIcon className="text-muted-foreground size-3.5 shrink-0" aria-label={a.kind} />
+              <div className="flex min-w-0 flex-1 items-center gap-2">
+                <span className="text-muted-foreground shrink-0">{summarize(a)}</span>
                 {snippet && <span className="truncate">{snippet}</span>}
               </div>
               <Button
                 variant="muted-destructive"
-                size="icon-sm"
+                size="icon-2xs"
                 tabIndex={-1}
                 data-testid={`browser-panel-annotation-remove-${a.id}`}
                 aria-label={`Remove annotation ${i + 1}`}
                 onClick={() => removeAnnotation(a.id)}
                 className="shrink-0"
               >
-                <Trash2 className="icon-base" />
+                <Trash2 />
               </Button>
             </li>
           );

@@ -5,11 +5,6 @@ import { Textarea } from '@/components/ui/textarea';
 import { useResettableState } from '@/hooks/use-resettable-state';
 import { cn } from '@/lib/utils';
 import { DRAW_COLORS, useBrowserPanelStore, type Annotation } from '@/stores/browser-panel-store';
-import {
-  PROSE_FONT_SIZE_PX,
-  PROSE_LINE_HEIGHT_PX,
-  useSettingsStore,
-} from '@/stores/settings-store';
 
 interface DrawToolProps {
   overlayRef: RefObject<HTMLDivElement | null>;
@@ -34,7 +29,6 @@ export function DrawTool({ overlayRef, isActive }: DrawToolProps) {
   const updateAnnotationNote = useBrowserPanelStore((s) => s.updateAnnotationNote);
   const clearDraw = useBrowserPanelStore((s) => s.clearDraw);
   const annotations = useBrowserPanelStore((s) => s.annotations);
-  const fontSize = useSettingsStore((s) => s.fontSize);
 
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
   const drawingRef = useRef(false);
@@ -155,8 +149,6 @@ export function DrawTool({ overlayRef, isActive }: DrawToolProps) {
           onClear={clearDraw}
           drawAnnotation={drawAnnotation ?? null}
           updateAnnotationNote={updateAnnotationNote}
-          noteFontSizePx={PROSE_FONT_SIZE_PX[fontSize]}
-          noteLineHeightPx={PROSE_LINE_HEIGHT_PX[fontSize]}
         />
       )}
     </>
@@ -169,16 +161,12 @@ function DrawToolbar({
   onClear,
   drawAnnotation,
   updateAnnotationNote,
-  noteFontSizePx,
-  noteLineHeightPx,
 }: {
   drawColor: string;
   setDrawColor: (c: string) => void;
   onClear: () => void;
   drawAnnotation: Extract<Annotation, { kind: 'draw' }> | null;
   updateAnnotationNote: (id: string, note: string) => void;
-  noteFontSizePx: number;
-  noteLineHeightPx: number;
 }) {
   const [localNote, setLocalNote] = useResettableState(drawAnnotation?.note ?? '', [
     drawAnnotation?.id,
@@ -202,7 +190,7 @@ function DrawToolbar({
               aria-pressed={active}
               onClick={() => setDrawColor(color)}
               className={cn(
-                'size-6 rounded-full border-2 bg-[color:var(--draw-swatch-color)] transition-transform',
+                'size-5 rounded-full border-2 bg-[color:var(--draw-swatch-color)] transition-transform',
                 active ? 'scale-110 border-foreground' : 'border-border hover:scale-105',
               )}
               style={{ '--draw-swatch-color': color }}
@@ -211,7 +199,7 @@ function DrawToolbar({
         })}
         <Button
           variant="outline"
-          size="sm"
+          size="xs"
           data-testid="browser-panel-draw-clear"
           onClick={onClear}
         >
@@ -229,11 +217,7 @@ function DrawToolbar({
         onBlur={() => {
           if (drawAnnotation) updateAnnotationNote(drawAnnotation.id, localNote);
         }}
-        size="prose"
-        style={{
-          '--textarea-font-size': `${noteFontSizePx}px`,
-          '--textarea-line-height': `${noteLineHeightPx}px`,
-        }}
+        size="xs"
         data-testid="browser-panel-draw-note"
       />
     </div>

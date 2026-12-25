@@ -54,7 +54,7 @@ export function BrowserPanel() {
           </section>
 
           <section
-            className="border-border flex shrink-0 items-center justify-end gap-2 border-t px-3 py-2"
+            className="border-border flex shrink-0 items-center justify-end gap-2 border-t px-3 py-1.5"
             data-section="footer"
           >
             <BrowserPanelFooter />

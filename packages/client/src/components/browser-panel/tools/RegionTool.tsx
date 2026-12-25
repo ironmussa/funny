@@ -6,11 +6,6 @@ import { Textarea } from '@/components/ui/textarea';
 import { browserSessionClient } from '@/lib/browser-session-client';
 import { createClientLogger } from '@/lib/client-logger';
 import { useBrowserPanelStore, type AnnotationDomInfo } from '@/stores/browser-panel-store';
-import {
-  PROSE_FONT_SIZE_PX,
-  PROSE_LINE_HEIGHT_PX,
-  useSettingsStore,
-} from '@/stores/settings-store';
 
 const regionLog = createClientLogger('browser-session');
 
@@ -208,7 +203,6 @@ function RegionNoteEditor({
   onCancel: () => void;
 }) {
   const [value, setValue] = useState(initial);
-  const fontSize = useSettingsStore((s) => s.fontSize);
   return (
     <div className="flex flex-col gap-2">
       <Textarea
@@ -217,11 +211,7 @@ function RegionNoteEditor({
         placeholder="What's wrong in this region?"
         value={value}
         onChange={(e) => setValue(e.target.value)}
-        size="prose"
-        style={{
-          '--textarea-font-size': `${PROSE_FONT_SIZE_PX[fontSize]}px`,
-          '--textarea-line-height': `${PROSE_LINE_HEIGHT_PX[fontSize]}px`,
-        }}
+        size="xs"
         onKeyDown={(e) => {
           if (e.key === 'Enter' && (e.metaKey || e.ctrlKey)) {
             e.preventDefault();
@@ -234,10 +224,10 @@ function RegionNoteEditor({
         }}
       />
       <div className="flex justify-end gap-2">
-        <Button variant="ghost" size="sm" onClick={onCancel}>
+        <Button variant="ghost" size="xs" onClick={onCancel}>
           Cancel
         </Button>
-        <Button size="sm" onClick={() => onSave(value)} data-testid="browser-panel-region-save">
+        <Button size="xs" onClick={() => onSave(value)} data-testid="browser-panel-region-save">
           Save
         </Button>
       </div>

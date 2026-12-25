@@ -57,12 +57,12 @@ export function BrowserPanelFooter() {
     <>
       <Button
         data-testid="browser-panel-send"
-        size="sm"
+        size="xs"
         disabled={!canSend}
         onClick={() => setOpen(true)}
         gap="snug"
       >
-        <Send className="size-3.5" />
+        <Send />
         Send
       </Button>
       <SendDialog open={open} onOpenChange={setOpen} />

@@ -389,6 +389,7 @@ export const CompactRows: Story = {
         {...args}
         thread={makeThread({ id: 'local', mode: 'local', branch: 'main', title: 'Short title' })}
         compact="without-project"
+        hoverCard
         gitStatus={makeGitStatus()}
       />
       <ThreadItem
@@ -401,6 +402,7 @@ export const CompactRows: Story = {
         subtitle="a-project-with-a-long-name"
         projectColor="#3b82f6"
         compact="without-project"
+        hoverCard
         gitStatus={makeGitStatus({ prNumber: 641, prState: 'OPEN', unpushedCommitCount: 3 })}
         onArchive={() => {}}
         onPin={() => {}}
@@ -411,6 +413,7 @@ export const CompactRows: Story = {
         subtitle="funny"
         projectColor="#e879f9"
         compact="with-project"
+        hoverCard
         gitStatus={makeGitStatus()}
         onArchive={() => {}}
         onPin={() => {}}
@@ -419,6 +422,7 @@ export const CompactRows: Story = {
         {...args}
         thread={makeThread({ id: 'sandbox', runtime: 'sandbox', status: 'running' })}
         compact="without-project"
+        hoverCard
         isSelected
       />
     </div>

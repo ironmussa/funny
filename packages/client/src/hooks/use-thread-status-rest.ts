@@ -79,7 +79,7 @@ export function threadStatusLabel(t: TFunction, status: DisplayThreadStatus): st
 const QUIET_STATUSES: ReadonlySet<DisplayThreadStatus> = new Set(['completed', 'idle']);
 
 export interface ThreadRowStatus extends ThreadStatusRest {
-  /** The status in words, for the row's tooltip and for assistive technology. */
+  /** The status in words, for the row's hover card and for assistive technology. */
   label: string;
 }
 

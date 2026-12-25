@@ -37,6 +37,7 @@ function renderRow(
       onPin={vi.fn()}
       timeValue="2d"
       compact="without-project"
+      hoverCard
       {...props}
     />,
   );
@@ -93,11 +94,25 @@ describe('the status of a thread row', () => {
   test.each([
     ['compact', { compact: 'without-project' as const }],
     ['full', { compact: undefined }],
-  ])('the title’s tooltip of a %s row has the status and the time', async (_, props) => {
+  ])('the card of a %s row has the status and the time', async (_, props) => {
     renderRow({ status: 'failed', completedAt: DONE_AT }, props);
     fireEvent.mouseEnter(screen.getByTestId('thread-item-t1'));
     fireEvent.mouseMove(screen.getByTestId('thread-item-t1'));
-    expect(await screen.findByTestId('thread-row-status-t1')).toHaveTextContent('· 2d');
+    expect(await screen.findByTestId('thread-row-details-t1-status')).toHaveTextContent('· 2d');
+  });
+
+  test('regression: a row outside the sidebar opens no card', async () => {
+    renderRow(
+      { status: 'failed', completedAt: DONE_AT },
+      { compact: undefined, hoverCard: undefined },
+    );
+    fireEvent.mouseEnter(row());
+    fireEvent.mouseMove(row());
+    // Longer than the card's opening delay.
+    await new Promise((resolve) => setTimeout(resolve, 450));
+    expect(screen.queryByTestId('thread-row-details-t1')).toBeNull();
+    // Assistive technology still gets the status in words.
+    expect(row()).toHaveAttribute('aria-describedby');
   });
 
   test('nothing sits before the title, and the slot keeps one width', () => {

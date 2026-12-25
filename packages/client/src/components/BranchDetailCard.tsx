@@ -86,8 +86,8 @@ export function BranchDetailCard({
   );
 }
 
-/** The layout of the card. */
-function BranchCardFrame({
+/** The layout of the card, for a caller that draws its own powerline (a thread row). */
+export function BranchCardFrame({
   branch,
   powerline,
   status,

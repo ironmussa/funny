@@ -12,7 +12,7 @@ import {
  * What a compact row (the sidebar's thread list) shows of a thread, always on
  * one line: its title, then small icons (pull request, running commands, live
  * browser…). Its project, branch and uncommitted changes are in the row's
- * tooltip (`ThreadRowTooltip`).
+ * hover card (`ThreadRowCard`).
  */
 
 /** Whether a compact row marks its thread's project, with the project's icon. */
@@ -85,7 +85,7 @@ export function groupThreadsByProject<T extends Thread>(
 
 /**
  * The git status a compact row shows: its PR and its own unpushed commits. The
- * uncommitted changes are in the tooltip, since their counts take the title's
+ * uncommitted changes are in the hover card, since their counts take the title's
  * room. The unpushed commits of a local thread are the project checkout's, the
  * same number on every local thread of the project, so they are left out.
  */
@@ -108,18 +108,18 @@ interface RowDetails {
 }
 
 /**
- * The project and git status a row's chips show, and the ones its title's
- * tooltip does. Only a compact row has the tooltip and leaves something out.
+ * The project and git status a row's chips show, and the ones its
+ * hover card does. Only a compact row leaves something out.
  */
 export function resolveRowDetails(
   thread: Thread,
   { compact, ...all }: RowDetails & { compact?: CompactRow },
-): RowDetails & { tooltip?: RowDetails } {
+): RowDetails & { card?: RowDetails } {
   if (!compact) return all;
   return {
     projectName: compact === 'with-project' ? all.projectName : undefined,
     gitStatus: rowGitStatus(thread, all.gitStatus),
-    tooltip: all,
+    card: all,
   };
 }
 

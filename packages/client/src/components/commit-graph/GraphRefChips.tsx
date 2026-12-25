@@ -380,6 +380,7 @@ function detailIconForRef(ref: FoldedRef, inWorktree: boolean) {
 /**
  * The ref's card. It names the branch once: its copies here and on origin have
  * the same name, and the state says which of them exist and how they differ.
+ * Its rows are the ones of a thread row's card (`ThreadRowCard`).
  */
 function BranchRefDetail({
   gitRef,

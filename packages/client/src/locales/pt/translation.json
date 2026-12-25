@@ -18,7 +18,6 @@
     "openOnGithub": "Abrir no GitHub"
   },
   "sidebar": {
-    "threadUpdated": "Atualizado em {{date}}",
     "more": "Mais",
     "openExistingProject": "Abrir projeto existente",
     "projects": "Projetos",
@@ -802,6 +801,7 @@
     "branch": "Branch",
     "changes": "Alterações",
     "updated": "Atualizado",
+    "inProjectFolder": "na pasta do projeto",
     "files_one": "{{count}} arquivo",
     "files_other": "{{count}} arquivos"
   },
@@ -1917,8 +1917,7 @@
   "gitStats": {
     "linesAdded": "{{count}} linhas adicionadas desde o último commit",
     "linesDeleted": "{{count}} linhas removidas desde o último commit",
-    "dirtyFiles": "{{count}} arquivos com alterações não commitadas",
-    "dirtyFilesInProjectFolder": "{{count}} arquivos com alterações não commitadas na pasta do projeto"
+    "dirtyFiles": "{{count}} arquivos com alterações não commitadas"
   },
   "saveBacklog": {
     "title": "Prompt não salvo",

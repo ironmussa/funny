@@ -45,6 +45,7 @@ function renderRow(thread: Partial<Thread>, props: Partial<ThreadItemProps> = {}
       isSelected={false}
       onSelect={vi.fn()}
       compact="without-project"
+      hoverCard
       {...props}
     />,
   );
@@ -53,7 +54,7 @@ function renderRow(thread: Partial<Thread>, props: Partial<ThreadItemProps> = {}
 const row = () => screen.getByTestId('thread-item-t1');
 
 describe('compact ThreadItem', () => {
-  test('a row is one line: its branch and uncommitted changes are only in the tooltip', () => {
+  test('a row is one line: its branch and uncommitted changes are only in the card', () => {
     renderRow({ mode: 'local', branch: 'main' }, { gitStatus: status() });
     expect(row().childElementCount).toBe(1);
     expect(row()).not.toHaveTextContent('main');
@@ -104,7 +105,7 @@ describe('compact ThreadItem', () => {
     expect(icon).toHaveClass('[&>svg]:fill-current');
   });
 
-  test('the row’s tooltip has the project, the branch and the changes', async () => {
+  test('the row’s card has the project, the branch and the changes', async () => {
     renderRow({ mode: 'local', branch: 'main' }, { gitStatus: status() });
     fireEvent.mouseEnter(screen.getByTestId('thread-item-t1'));
     fireEvent.mouseMove(screen.getByTestId('thread-item-t1'));
@@ -112,11 +113,43 @@ describe('compact ThreadItem', () => {
     expect(details).toHaveTextContent('funny');
     // Whole names, as the powerline: project / branch.
     expect(screen.getByTestId('thread-row-powerline-t1')).toHaveTextContent(/^funny\/main$/);
-    expect(details).toHaveTextContent('gitStats.dirtyFilesInProjectFolder');
-    expect(details).toHaveTextContent('+10');
+    // The checkout is the project's, shared by its threads: both facts say so.
+    expect(screen.getByTestId('thread-row-branch-state-t1')).toHaveTextContent(
+      'Ahead 3 · threadCard.inProjectFolder',
+    );
+    expect(screen.getByTestId('thread-row-changes-t1')).toHaveTextContent(
+      'threadCard.files:64 · +10 -2 · threadCard.inProjectFolder',
+    );
+    // Publishing and pushing stay in the History graph.
+    expect(details.querySelectorAll('button')).toHaveLength(1);
   });
 
-  test('the row’s tooltip says when the thread last changed, its last run included', async () => {
+  test('the row’s card copies the thread’s own branch', async () => {
+    const writeText = vi.fn().mockResolvedValue(undefined);
+    Object.defineProperty(navigator, 'clipboard', { configurable: true, value: { writeText } });
+    const onSelect = vi.fn();
+    renderRow(
+      { mode: 'worktree', branch: 'feat/x', baseBranch: 'main', worktreePath: '/wt/feat-x' },
+      { gitStatus: status({ hasRemoteBranch: false }), onSelect },
+    );
+    fireEvent.mouseEnter(row());
+    fireEvent.mouseMove(row());
+    fireEvent.click(await screen.findByTestId('thread-row-details-t1-copy'));
+    expect(writeText).toHaveBeenCalledWith('feat/x');
+    expect(onSelect).not.toHaveBeenCalled();
+    expect(screen.getByTestId('thread-row-branch-state-t1')).toHaveTextContent(/^Local only$/);
+  });
+
+  test('a scratch thread’s card has no branch to copy', async () => {
+    renderRow({ isScratch: true, projectId: '', updatedAt: '2026-03-02T12:00:00.000Z' });
+    fireEvent.mouseEnter(row());
+    fireEvent.mouseMove(row());
+    expect(await screen.findByTestId('thread-row-updated-t1')).toBeInTheDocument();
+    expect(screen.queryByTestId('thread-row-details-t1-copy')).toBeNull();
+    expect(screen.queryByTestId('thread-row-branch-state-t1')).toBeNull();
+  });
+
+  test('the row’s card says when the thread last changed, its last run included', async () => {
     renderRow({
       updatedAt: '2026-03-02T12:00:00.000Z',
       completedAt: '2026-03-05T12:00:00.000Z',

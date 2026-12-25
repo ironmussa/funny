@@ -94,6 +94,7 @@ function SharedThreadRow({
       isSelected={isSelected}
       onSelect={handleSelect}
       href={href}
+      hoverCard
     />
   );
 }

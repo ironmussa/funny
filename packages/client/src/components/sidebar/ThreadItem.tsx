@@ -54,7 +54,7 @@ import {
   useRenameThreadDialog,
 } from './ThreadItemDialogs';
 import { ThreadItemMetaRow, ThreadItemTitleRow, ThreadRowIndicators } from './ThreadItemRows';
-import { ThreadRowTooltip } from './ThreadRowTooltip';
+import { ThreadRowCard } from './ThreadRowCard';
 
 export interface ThreadItemProps {
   thread: Thread;
@@ -86,10 +86,16 @@ export interface ThreadItemProps {
   powerline?: boolean;
   /**
    * Always one line (the sidebar's list): the title and its icons, with the
-   * project, the branch and the changes in the row's tooltip.
+   * project, the branch and the changes in the card the row opens on hover.
    * `with-project` adds the project's icon, for a list that mixes projects.
    */
   compact?: CompactRow;
+  /**
+   * Open a card beside the row on hover, with its status in words and what a
+   * compact row leaves out. Only for the left sidebar's lists: elsewhere the row
+   * is wide enough, and the card covers what is next to the list.
+   */
+  hoverCard?: boolean;
   onRename?: (newTitle: string) => void;
   onArchive?: () => void;
   onPin?: () => void;
@@ -119,6 +125,7 @@ const THREAD_ITEM_COMPARED_PROPS = [
   'hideActions',
   'extraMenuItems',
   'powerline',
+  'hoverCard',
   'compact',
   'projectPath',
   'gitStatus',
@@ -548,7 +555,7 @@ interface ThreadItemTrailingProps {
   rest: RowRest;
   isSelected: boolean;
   activity: ThreadActivityView;
-  hideActions: boolean;
+  hideActions?: boolean;
   onRename?: () => void;
   onCreateBranch: () => void;
   onArchive?: () => void;
@@ -651,13 +658,14 @@ export const ThreadItem = memo(function ThreadItem({
   showLastMessage = false,
   titleBadge,
   metadataBadge,
-  hideActions = false,
   powerline,
   compact,
+  hoverCard = false,
   onRename,
   gitStatus,
   href,
-  // The row's hover and ⋮ actions it passes through: pin, archive, delete and the lister's own.
+  // What it passes through to the row's end: whether it has actions, and the
+  // hover and ⋮ ones (pin, archive, delete and the lister's own).
   ...menuActions
 }: ThreadItemProps) {
   const {
@@ -691,9 +699,10 @@ export const ThreadItem = memo(function ThreadItem({
       {/* A `div` with the button role, not a `<button>`: the title row holds the
           PR chip, itself a button and a GitHub link, and HTML does not allow
           either inside a `<button>`. `rowHandlers` handles Enter and Space. */}
-      <ThreadRowTooltip
+      <ThreadRowCard
         thread={thread}
-        details={details.tooltip}
+        enabled={hoverCard}
+        details={details.card}
         status={rest.text}
         rowRef={rowRef}
       >
@@ -738,13 +747,12 @@ export const ThreadItem = memo(function ThreadItem({
             powerline={powerline}
           />
         </div>
-      </ThreadRowTooltip>
+      </ThreadRowCard>
       <ThreadItemTrailing
         thread={thread}
         rest={rest}
         isSelected={isSelected}
         activity={activity}
-        hideActions={hideActions}
         onRename={handleRename}
         onCreateBranch={createBranchDialog.openDialog}
         {...menuActions}

@@ -18,7 +18,6 @@
     "openOnGithub": "Open on GitHub"
   },
   "sidebar": {
-    "threadUpdated": "Updated {{date}}",
     "more": "More",
     "openExistingProject": "Open existing project",
     "projects": "Projects",
@@ -809,6 +808,7 @@
     "branch": "Branch",
     "changes": "Changes",
     "updated": "Updated",
+    "inProjectFolder": "in the project folder",
     "files_one": "{{count}} file",
     "files_other": "{{count}} files"
   },
@@ -1954,8 +1954,7 @@
   "gitStats": {
     "linesAdded": "{{count}} lines added since last commit",
     "linesDeleted": "{{count}} lines deleted since last commit",
-    "dirtyFiles": "{{count}} files with uncommitted changes",
-    "dirtyFilesInProjectFolder": "{{count}} files with uncommitted changes in the project folder"
+    "dirtyFiles": "{{count}} files with uncommitted changes"
   },
   "saveBacklog": {
     "title": "Unsaved prompt",

@@ -538,6 +538,7 @@ const ThreadListItem = memo(function ThreadListItem({
         subtitle={thread.projectName}
         projectColor={thread.projectColor}
         compact={compact}
+        hoverCard
         timeValue={threadListTime(thread, t, now)}
         gitStatus={gitStatus}
         href={buildThreadPath(thread)}

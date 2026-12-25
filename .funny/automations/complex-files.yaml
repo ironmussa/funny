@@ -1,0 +1,28 @@
+# Files with a very complex function that also change often.
+# How these files work: docs/guides/repo-automations.md
+id: complex-files
+name: Complex files
+schedule: '0 5 * * 3' # Wednesdays at 05:00
+model: opus-5.6
+prompt: |
+  Each finding is a file with a function of cognitive complexity 30 or more (fallow reports from 15) and 20 or more
+  commits in the last six months. `functions` has the most complex ones, with their line, length and scores.
+
+  Read the function and what changed in it lately (`git log -L`). A number is not a problem by itself: look for what it
+  costs, such as fixes that came back, cases that no test covers, or unrelated changes that meet in one function.
+  Dismiss a finding only when you can show that the function is a flat list of independent cases, or a table, that
+  splitting would only move. When you are in doubt, propose it.
+
+  Propose one issue per function, or per file when one change solves several. Choose first the ones with more cost.
+  Write facts first: the scores, the commits that touched the function and what each was for, the responsibilities you
+  can name with their lines, the state they share, and the tests that cover each one or that none does.
+  Put how to split it under "Hypothesis, not confirmed", as steps that each keep the behavior, the first one being the
+  tests that are missing. Say what you did not check. Whoever takes the issue decides it.
+  Moving lines to another file without a smaller interface is not a fix.
+check:
+  command: bun scripts/complex-files.ts
+  timeout_minutes: 5
+issues:
+  mode: grouped
+  label: maintenance
+  max_open: 2

@@ -3,6 +3,7 @@ import { X, GripVertical } from 'lucide-react';
 import {
   type ComponentProps,
   memo,
+  type Ref,
   type RefObject,
   useCallback,
   useEffect,
@@ -30,6 +31,7 @@ import { useUIStore } from '@/stores/ui-store';
 
 import { useColumnArrival } from './column-arrival';
 import { useColumnFocusRequest } from './use-column-focus-request';
+import { useHasAppeared } from './use-has-appeared';
 
 const log = createClientLogger('ThreadColumn');
 
@@ -245,13 +247,34 @@ function RemoveColumnButton({ threadId, onClick }: { threadId: string; onClick: 
   );
 }
 
+function LoadingColumn({ threadId, ref }: { threadId: string; ref?: Ref<HTMLDivElement> }) {
+  return (
+    <div ref={ref} className="flex min-h-0 flex-1" data-grid-thread={threadId}>
+      <LoadingState testId={`grid-column-loading-${threadId}`} />
+    </div>
+  );
+}
+
 /**
- * A single grid column. Owns the column chrome (header, drag handle, selection,
+ * A single grid column. Its thread is downloaded and its conversation mounted
+ * the first time the column comes on screen, or at once when it is the selected
+ * one; it then stays mounted, so its scroll position, composer and terminal
+ * survive being scrolled away. A wide grid mounted every conversation at once.
+ */
+export const ThreadColumn = memo(function ThreadColumn(props: Props) {
+  const placeholderRef = useRef<HTMLDivElement>(null);
+  const isSelected = useUIStore((s) => s.gridSelectedThreadId === props.threadId);
+  if (useHasAppeared(placeholderRef, isSelected)) return <MountedThreadColumn {...props} />;
+  return <LoadingColumn ref={placeholderRef} threadId={props.threadId} />;
+});
+
+/**
+ * A column that has been on screen. Owns the column chrome (header, drag handle, selection,
  * per-column search) and renders the shared `ThreadConversation` for the body,
  * so the messages / tool cards / session summary / follow-up input behave
  * exactly like the main thread view.
  */
-export const ThreadColumn = memo(function ThreadColumn({
+function MountedThreadColumn({
   threadId,
   cellIndex,
   alone = false,
@@ -274,11 +297,7 @@ export const ThreadColumn = memo(function ThreadColumn({
   useColumnFocusRequest(columnRef, threadId, loading);
 
   if (loading) {
-    return (
-      <div className="flex min-h-0 flex-1" data-grid-thread={threadId}>
-        <LoadingState testId={`grid-column-loading-${threadId}`} />
-      </div>
-    );
+    return <LoadingColumn threadId={threadId} />;
   }
 
   if (!thread) return <ColumnNotFound />;
@@ -336,4 +355,4 @@ export const ThreadColumn = memo(function ThreadColumn({
       </div>
     </ThreadProvider>
   );
-});
+}

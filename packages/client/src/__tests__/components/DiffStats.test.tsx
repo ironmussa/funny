@@ -12,7 +12,7 @@ describe('DiffStats', () => {
 
     const chip = container.firstElementChild;
     expect(chip).toHaveAttribute('data-slot', 'badge');
-    expect(chip).not.toHaveClass('border-border');
+    expect(chip).toHaveClass('border-border');
     expect(chip?.textContent).toBe('4·+21-7');
   });
 

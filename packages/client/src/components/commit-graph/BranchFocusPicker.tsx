@@ -69,10 +69,8 @@ export function BranchFocusPicker({
                   <CommandItem
                     key={branch}
                     value={branch}
-                    onSelect={() => {
-                      onFocusChange({ branch, includePending });
-                      setOpen(false);
-                    }}
+                    // Stays open: the option below only shows once a branch is picked.
+                    onSelect={() => onFocusChange({ branch, includePending })}
                     checked={focus?.branch === branch}
                     data-testid={`graph-focus-branch-option-${branch}`}
                   >
@@ -82,26 +80,27 @@ export function BranchFocusPicker({
               </CommandGroup>
             </CommandList>
           </Command>
-          <label className="text-muted-foreground flex cursor-pointer items-start gap-2 border-t px-3 py-2 text-xs">
-            <Checkbox
-              checked={includePending}
-              onCheckedChange={(checked) => {
-                if (focus) onFocusChange({ ...focus, includePending: checked === true });
-              }}
-              disabled={!focus}
-              className="mt-0.5"
-              data-testid="graph-focus-include-pending"
-            />
-            <span>
-              <span className="text-foreground block">
-                {t('graph.focusIncludePending', 'Include pending branches')}
+          {focus && (
+            <label className="text-muted-foreground flex cursor-pointer items-start gap-2 border-t px-3 py-2 text-xs">
+              <Checkbox
+                checked={includePending}
+                onCheckedChange={(checked) => {
+                  onFocusChange({ ...focus, includePending: checked === true });
+                }}
+                className="mt-0.5"
+                data-testid="graph-focus-include-pending"
+              />
+              <span>
+                <span className="text-foreground block">
+                  {t('graph.focusIncludePending', 'Include pending branches')}
+                </span>
+                {t(
+                  'graph.focusIncludePendingHint',
+                  'Branches that forked from it and are not merged back yet.',
+                )}
               </span>
-              {t(
-                'graph.focusIncludePendingHint',
-                'Branches that forked from it and are not merged back yet.',
-              )}
-            </span>
-          </label>
+            </label>
+          )}
         </PopoverContent>
       </Popover>
       {focus && (

@@ -124,8 +124,14 @@ describe('HistoryFilters', () => {
     }
     renderWithProviders(<FocusHarness />);
     fireEvent.click(screen.getByTestId('graph-focus-branch'));
-    fireEvent.click(await screen.findByTestId('graph-focus-branch-option-lane/posthog'));
+    const option = await screen.findByTestId('graph-focus-branch-option-lane/posthog');
+    // It completes a picked branch, so there is nothing to offer before one is.
+    expect(screen.queryByTestId('graph-focus-include-pending')).not.toBeInTheDocument();
+    fireEvent.click(option);
     expect(onFocus).toHaveBeenLastCalledWith({ branch: 'lane/posthog', includePending: false });
+    // The menu stays open and now offers it.
+    fireEvent.click(screen.getByTestId('graph-focus-include-pending'));
+    expect(onFocus).toHaveBeenLastCalledWith({ branch: 'lane/posthog', includePending: true });
     expect(screen.getByTestId('graph-focus-branch')).toHaveTextContent('lane/posthog');
     fireEvent.click(screen.getByTestId('graph-filters'));
     // A menu item, disabled the ARIA way.
@@ -135,6 +141,7 @@ describe('HistoryFilters', () => {
     );
     fireEvent.click(screen.getByTestId('graph-focus-clear'));
     expect(onFocus).toHaveBeenLastCalledWith(null);
+    expect(screen.queryByTestId('graph-focus-include-pending')).not.toBeInTheDocument();
     expect(screen.getByTestId('graph-toggle-all-branches')).not.toHaveAttribute(
       'aria-disabled',
       'true',

@@ -21,8 +21,8 @@ const cache = new Map<string, CacheEntry>();
 
 /**
  * Identity of the rebase events: every step's action, resulting commit and
- * message, in order. That is all the pairs are computed from, so the same
- * steps always give the same pairs.
+ * message, in order. The rest the pairs are computed from (the commits, and
+ * where each rebase started) is fixed once the steps are in the reflog.
  */
 function eventsSignature(events: GitRebaseReflogEvent[], candidateLimit: number): string {
   const steps = events.map((event) =>

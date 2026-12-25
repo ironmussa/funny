@@ -1,3 +1,4 @@
+import { type RebasedCheckouts, rebaseStartKey } from './checkout-heads.js';
 import type { GitRebaseCommitPair, GitRebaseReflogEvent } from './log.js';
 import { execute, gitRead } from './process.js';
 import { cachedRebasePairs, type RebasePairsComputation } from './rebase-pairs-cache.js';
@@ -6,11 +7,21 @@ interface PatchCandidate {
   hash: string;
   shortHash: string;
   subject: string;
+  parents: string[];
+}
+
+/** The commits a replayed one may be a copy of. */
+interface PatchCandidates {
+  patchIdsByHash: Map<string, string>;
+  byPatchId: Map<string, PatchCandidate[]>;
+  bySubject: Map<string, PatchCandidate[]>;
+  byHash: Map<string, PatchCandidate>;
 }
 
 /**
  * Pair each commit a rebase replayed with the commit it was copied from, by
- * stable patch id and then by subject. The graph draws these pairs as copy
+ * stable patch id and then by subject, first among the commits its branch had
+ * when the rebase began: another branch may hold copies of them. The graph draws these pairs as copy
  * links, so they are needed on every load; the cache keeps them per repository
  * until a new rebase reaches the reflog.
  */
@@ -18,12 +29,11 @@ export async function enrichRebaseEventsWithCommitPairs(
   cwd: string,
   events: GitRebaseReflogEvent[],
   candidateLimit: number,
-  /** The repository's common directory: its checkouts share the pairs. */
-  repository: string,
+  { repository, startedFrom }: RebasedCheckouts,
 ): Promise<GitRebaseReflogEvent[]> {
   if (events.length === 0) return events;
   const pairsByEvent = await cachedRebasePairs(repository, events, candidateLimit, () =>
-    computeRebaseCommitPairs(cwd, events, candidateLimit),
+    computeRebaseCommitPairs(cwd, events, candidateLimit, startedFrom),
   );
   return events.map((event, index) => ({ ...event, commitPairs: pairsByEvent[index] ?? [] }));
 }
@@ -32,6 +42,7 @@ async function computeRebaseCommitPairs(
   cwd: string,
   events: GitRebaseReflogEvent[],
   candidateLimit: number,
+  startedFrom: RebasedCheckouts['startedFrom'],
 ): Promise<RebasePairsComputation> {
   const eventHashes = new Set(events.flatMap((event) => event.commitHashes));
   const replayedSubjects = new Set(
@@ -70,18 +81,41 @@ async function computeRebaseCommitPairs(
     else candidatesByPatchId.set(patchId, [candidate]);
   }
 
+  const lookup: PatchCandidates = {
+    patchIdsByHash,
+    byPatchId: candidatesByPatchId,
+    bySubject: candidatesBySubject,
+    byHash: candidateByHash,
+  };
+  const parentsByHash = new Map(candidates?.map(({ hash, parents }) => [hash, parents]));
   return {
     complete: candidates !== null && patchIds !== null,
-    pairsByEvent: events.map((event) =>
-      inferCommitPairsForEvent(
-        event,
-        patchIdsByHash,
-        candidatesByPatchId,
-        candidatesBySubject,
-        candidateByHash,
-      ),
-    ),
+    pairsByEvent: events.map((event) => {
+      const tip = tipBeforeRebase(event, startedFrom);
+      return inferCommitPairsForEvent(event, lookup, tip ? historyOf(tip, parentsByHash) : null);
+    }),
   };
+}
+
+/** The commit the rebased branch was on when the rebase began, when the reflog says it. */
+function tipBeforeRebase(
+  event: GitRebaseReflogEvent,
+  startedFrom: RebasedCheckouts['startedFrom'],
+): string | undefined {
+  const start = event.steps.find((step) => step.action === 'start');
+  if (!start?.timestamp) return undefined;
+  const [head] = start.selector.split('@{');
+  return startedFrom.get(rebaseStartKey(head, Date.parse(start.timestamp), start.hash));
+}
+
+/** `tip` and its ancestors, as far as the known commits reach. */
+function historyOf(tip: string, parentsByHash: Map<string, string[]>): Set<string> {
+  const history = new Set([tip]);
+  // A set visits what is added while it is iterated.
+  for (const hash of history) {
+    for (const parent of parentsByHash.get(hash) ?? []) history.add(parent);
+  }
+  return history;
 }
 
 /** Commits that may be the originals of rebased ones; `null` when git failed. */
@@ -91,16 +125,23 @@ async function getRebasePatchCandidates(
 ): Promise<PatchCandidate[] | null> {
   const FIELD_SEP = '\x1f';
   const result = await gitRead(
-    ['log', '--all', '--reflog', `--format=%H${FIELD_SEP}%h${FIELD_SEP}%s`, '-n', String(limit)],
+    [
+      'log',
+      '--all',
+      '--reflog',
+      `--format=%H${FIELD_SEP}%h${FIELD_SEP}%P${FIELD_SEP}%s`,
+      '-n',
+      String(limit),
+    ],
     { cwd, reject: false },
   );
   if (result.exitCode !== 0) return null;
   if (!result.stdout.trim()) return [];
   const byHash = new Map<string, PatchCandidate>();
   for (const line of result.stdout.split('\n')) {
-    const [hash, shortHash, subject] = line.split(FIELD_SEP);
+    const [hash, shortHash, parents, subject] = line.split(FIELD_SEP);
     if (!hash || byHash.has(hash)) continue;
-    byHash.set(hash, { hash, shortHash, subject });
+    byHash.set(hash, { hash, shortHash, subject, parents: parents.split(' ').filter(Boolean) });
   }
   return [...byHash.values()];
 }
@@ -160,54 +201,41 @@ function resolveReplayedCommits(
   }));
 }
 
-/** The commit a replayed step was copied from: by stable patch id, else subject. */
+/**
+ * The commit a replayed step was copied from, by stable patch id, else subject:
+ * one of the branch's own `history` when it has it, else any.
+ */
 function findOriginalForStep(
   step: ReplayedCommit,
-  patchIdsByHash: Map<string, string>,
-  candidatesByPatchId: Map<string, PatchCandidate[]>,
-  candidatesBySubject: Map<string, PatchCandidate[]>,
+  candidates: PatchCandidates,
   rewrittenHashes: Set<string>,
+  history: Set<string> | null,
 ): PatchCandidate | null {
-  const patchId = patchIdsByHash.get(step.hash);
-  const byPatchId = patchId
-    ? selectOriginalCandidate(
-        candidatesByPatchId.get(patchId) ?? [],
-        step.hash,
-        step.message,
-        rewrittenHashes,
-      )
-    : null;
-  return (
-    byPatchId ??
-    selectOriginalCandidate(
-      candidatesBySubject.get(normalizeSubject(step.message)) ?? [],
-      step.hash,
-      step.message,
-      rewrittenHashes,
-    )
-  );
+  const patchId = candidates.patchIdsByHash.get(step.hash);
+  const pools = [
+    (patchId && candidates.byPatchId.get(patchId)) || [],
+    candidates.bySubject.get(normalizeSubject(step.message)) ?? [],
+  ];
+  const own = history ? pools.map((pool) => pool.filter(({ hash }) => history.has(hash))) : [];
+  for (const pool of [...own, ...pools]) {
+    const original = selectOriginalCandidate(pool, step.hash, step.message, rewrittenHashes);
+    if (original) return original;
+  }
+  return null;
 }
 
 function inferCommitPairsForEvent(
   event: GitRebaseReflogEvent,
-  patchIdsByHash: Map<string, string>,
-  candidatesByPatchId: Map<string, PatchCandidate[]>,
-  candidatesBySubject: Map<string, PatchCandidate[]>,
-  candidateByHash: Map<string, PatchCandidate>,
+  candidates: PatchCandidates,
+  history: Set<string> | null,
 ): GitRebaseCommitPair[] {
   const rewrittenHashes = new Set(event.commitHashes);
-  const replayed = resolveReplayedCommits(event, candidateByHash);
+  const replayed = resolveReplayedCommits(event, candidates.byHash);
   const pairs: GitRebaseCommitPair[] = [];
   const seen = new Set<string>();
 
   for (const step of replayed) {
-    const original = findOriginalForStep(
-      step,
-      patchIdsByHash,
-      candidatesByPatchId,
-      candidatesBySubject,
-      rewrittenHashes,
-    );
+    const original = findOriginalForStep(step, candidates, rewrittenHashes, history);
     if (!original) continue;
     const key = `${original.hash}->${step.hash}`;
     if (seen.has(key)) continue;

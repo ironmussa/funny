@@ -575,7 +575,8 @@ export function getRebaseReflogEvents(
   const format = `%H%x1F%h%x1F%gd%x1F%gs%x1E`;
   return ResultAsync.fromPromise(
     (async () => {
-      const { repository, heads } = await rebasedHeads(cwd);
+      const checkouts = await rebasedHeads(cwd);
+      const { heads } = checkouts;
       if (heads.length === 0) return [];
       const result = await gitRead(
         [
@@ -603,7 +604,7 @@ export function getRebaseReflogEvents(
         })
         .filter((step): step is GitRebaseReflogStep => step !== null);
       const events = rebaseEventsOfCheckouts(steps);
-      return enrichRebaseEventsWithCommitPairs(cwd, events, limit * 5, repository);
+      return enrichRebaseEventsWithCommitPairs(cwd, events, limit * 5, checkouts);
     })(),
     (error) => processError(String(error), 1, ''),
   );

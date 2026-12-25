@@ -29,8 +29,8 @@ setDefaultTimeout(120_000);
 
 const TMP = resolve(tmpdir(), 'core-reflog-events-' + Date.now());
 
-function git(repo: string, args: string[]) {
-  executeSync('git', args, { cwd: repo });
+function git(repo: string, args: string[], env?: Record<string, string>) {
+  executeSync('git', args, { cwd: repo, env: env && { ...process.env, ...env } });
 }
 
 function commitFile(repo: string, file: string, content: string, message: string) {
@@ -160,12 +160,14 @@ describe('getRebaseReflogEvents', () => {
   });
 
   it('answers the same from every checkout, with the rebases of all of them', async () => {
-    const { repo, originalOne, rebasedOne } = initRebasedRepo();
+    const { repo, originalOne, originalTwo } = initRebasedRepo();
     // A linked worktree, inside TMP, rebases its own branch too.
     const linked = resolve(TMP, 'linked');
     git(repo, ['worktree', 'add', '-b', 'side', linked, 'feature-before-rebase']);
     commitFile(linked, 'side.txt', 'side', 'side work');
-    git(linked, ['rebase', 'main']);
+    const sideWork = executeSync('git', ['rev-parse', 'HEAD'], { cwd: linked }).stdout.trim();
+    // Later than the first rebase, or both would copy each commit to one hash.
+    git(linked, ['rebase', 'main'], { GIT_COMMITTER_DATE: '2099-01-01T00:00:00Z' });
 
     const fromMain = (await getRebaseReflogEvents(repo))._unsafeUnwrap();
     const fromLinked = (await getRebaseReflogEvents(linked))._unsafeUnwrap();
@@ -173,10 +175,20 @@ describe('getRebaseReflogEvents', () => {
     expect(fromMain.map((event) => event.branch).sort()).toEqual(['feature', 'side']);
     // The checkouts share one computation of the pairs.
     expect(patchIdRuns.count).toBe(1);
-    const feature = fromMain.find((event) => event.branch === 'feature');
-    expect(feature?.commitPairs).toContainEqual(
-      expect.objectContaining({ originalHash: originalOne, rebasedHash: rebasedOne }),
-    );
+    // Each rebase is paired with what its own branch had, not with the other's copies.
+    const originals = (branch: string) =>
+      fromMain
+        .find((event) => event.branch === branch)
+        ?.commitPairs.map((pair) => [pair.subject, pair.originalHash]);
+    expect(originals('feature')).toEqual([
+      ['feature one', originalOne],
+      ['feature two', originalTwo],
+    ]);
+    expect(originals('side')).toEqual([
+      ['feature one', originalOne],
+      ['feature two', originalTwo],
+      ['side work', sideWork],
+    ]);
   });
 
   it('reads the rebases of a pull', async () => {

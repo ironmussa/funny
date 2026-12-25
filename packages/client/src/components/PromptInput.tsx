@@ -155,7 +155,6 @@ export const PromptInput = memo(function PromptInput({
         onCheckoutPreflight={state.handleCheckoutPreflight}
         effort={state.effort}
         onEffortChange={state.setEffort}
-        defaultTemplateId={state.effectiveProject?.defaultAgentTemplateId}
         contextPct={state.contextPct}
         contextUsedTokens={state.activeThreadContextTokens}
         contextMaxTokens={state.contextMaxTokens}

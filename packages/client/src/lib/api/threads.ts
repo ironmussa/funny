@@ -170,8 +170,6 @@ export const threadsApi = {
     worktreePath?: string;
     parentThreadId?: string;
     designId?: string;
-    agentTemplateId?: string;
-    templateVariables?: Record<string, string>;
     /** With `runtime: 'sandbox'`: the provider connection to run the thread on. */
     /** Without a connection, the server uses the caller's project sandbox. */
     sandbox?: { connectionId?: string; sizeId?: string };

@@ -12,8 +12,8 @@
  */
 
 import { canEnforceNetworkPolicy } from '@funny/core/agents';
-import type { AgentProvider, PermissionMode, UserProfile } from '@funny/shared';
-import { permissionModeProviderProblem } from '@funny/shared/models';
+import type { AgentProvider, UserProfile } from '@funny/shared';
+import { retiredProviderProblem } from '@funny/shared/models';
 import {
   deniedToolsProviderProblem,
   ORCHESTRATOR_BUILTIN_TOOLS,
@@ -175,13 +175,12 @@ export async function effectiveToolLists(
 export type { ToolOverride };
 
 /**
- * Why a start's limits cannot be held on its provider, or null. The mode, the
- * thread's policy, and the thread's and its creator's denied tools: a provider
- * that ignores one of them would run what the user refused. (A Deep Agent
- * template's own list is not here.)
+ * Why a start cannot run on its provider, or null. A provider funny no longer
+ * has, the thread's policy, and the thread's and its creator's denied tools: a provider
+ * that ignores one of them would run what the user refused.
  */
 export function unenforceableLimits(
-  { provider, permissionMode }: { provider: AgentProvider; permissionMode: PermissionMode },
+  { provider }: { provider: AgentProvider },
   tools: StartTools,
   thread:
     | (Parameters<typeof isReadOnlyThread>[0] & Parameters<typeof stageNetworkOf>[0])
@@ -191,7 +190,7 @@ export function unenforceableLimits(
   const support = network ? canEnforceNetworkPolicy(provider, network) : null;
   if (support && !support.ok) return `${support.reason}.`;
   return (
-    permissionModeProviderProblem(provider, permissionMode) ??
+    retiredProviderProblem(provider) ??
     toolPolicyProviderProblem(tools.policy, provider) ??
     deniedToolsProviderProblem(
       provider,

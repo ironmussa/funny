@@ -187,7 +187,7 @@ describe('buildThreadPayload', () => {
       expect(result.payload.symbolReferences?.[0]?.name).toBe('bar');
     });
 
-    test('forwards provider, effort, runtime, agentTemplateId, templateVariables', () => {
+    test('forwards provider, effort, runtime', () => {
       const result = buildThreadPayload(
         baseInput({
           opts: {
@@ -196,8 +196,6 @@ describe('buildThreadPayload', () => {
             provider: 'codex',
             effort: 'high',
             runtime: 'remote',
-            agentTemplateId: 'tpl-1',
-            templateVariables: { FOO: 'bar' },
           },
         }),
       );
@@ -205,8 +203,6 @@ describe('buildThreadPayload', () => {
       expect(result.payload.provider).toBe('codex');
       expect(result.payload.effort).toBe('high');
       expect(result.payload.runtime).toBe('remote');
-      expect(result.payload.agentTemplateId).toBe('tpl-1');
-      expect(result.payload.templateVariables).toEqual({ FOO: 'bar' });
     });
 
     test('omits designId when undefined', () => {

@@ -79,18 +79,6 @@ describe('Thread routes follow the contract', () => {
       expect(thread).toMatchObject({ id: 's1', projectId: '', isScratch: true });
     });
 
-    test('template variables arrive parsed, not as JSON text', async () => {
-      seedThread(t.db, {
-        id: 't1',
-        projectId: 'p1',
-        userId: 'user-1',
-        templateVariables: JSON.stringify({ ticket: 'ABC-1' }),
-      });
-
-      const res = await threads().query('get', { id: 't1' });
-      expect(res.data.templateVariables).toEqual({ ticket: 'ABC-1' });
-    });
-
     test('the detail view keeps its message window and initInfo, without the raw init columns', async () => {
       seedThread(t.db, {
         id: 't1',

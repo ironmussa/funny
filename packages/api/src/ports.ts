@@ -11,7 +11,6 @@
 import type {
   Activity,
   AgentExecutionProfileResponse,
-  AgentTemplate,
   Automation,
   AutomationRun,
   Design,
@@ -39,10 +38,6 @@ import type {
 } from '@funny/shared';
 import type { Capability, Role } from '@funny/shared/auth/roles';
 import type { RemovedActivities } from '@funny/shared/contracts/activities';
-import type {
-  AgentTemplateBody,
-  UpdateAgentTemplateBody,
-} from '@funny/shared/contracts/agent-templates';
 import type {
   AnalyticsOverview,
   AnalyticsOverviewQuery,
@@ -342,24 +337,6 @@ export interface SettingsPort {
   getSmtp(): PortResult<SmtpSettingsResponse>;
   saveSmtp(data: SmtpSettingsRequest): PortResult<Ok>;
   testSmtp(): PortResult<Ok & { sentTo: string }>;
-}
-
-export interface AgentTemplatesPort {
-  /** The caller's own templates and every shared one, newest first. */
-  list(userId: string): PortResult<AgentTemplate[]>;
-  /** Thread count per template, over the caller's threads. */
-  usageStats(userId: string): PortResult<Record<string, number>>;
-  /** A built-in, own or shared template; anyone else's private one looks absent (404). */
-  get(userId: string, id: string): PortResult<AgentTemplate>;
-  create(userId: string, data: AgentTemplateBody): PortResult<AgentTemplate>;
-  /** Runs after `authorizeWrite`. */
-  update(userId: string, id: string, data: UpdateAgentTemplateBody): PortResult<AgentTemplate>;
-  /** Runs after `authorizeWrite`. */
-  remove(userId: string, id: string): PortResult<Ok>;
-  /** A private copy of a built-in, own or shared template. */
-  duplicate(userId: string, id: string): PortResult<AgentTemplate>;
-  /** Only the owner writes: 404 when missing, 403 when someone else's. */
-  authorizeWrite(userId: string, id: string): Promise<ApiFailure | null>;
 }
 
 export interface WatchersPort {
@@ -1017,7 +994,6 @@ export interface ApiPorts {
   threadMessages: ThreadMessagesPort;
   profile: ProfilePort;
   settings: SettingsPort;
-  agentTemplates: AgentTemplatesPort;
   watchers: WatchersPort;
   jobs: JobsPort;
   activities: ActivitiesPort;

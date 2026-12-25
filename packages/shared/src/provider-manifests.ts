@@ -9,7 +9,7 @@
  * opencode dynamic sentinels). `models.ts` derives `MODEL_REGISTRY` and friends
  * FROM these (runtime import), so manifests must stay a leaf — hence the
  * type-only imports in `provider-manifest.ts`. The Claude SDK, Codex SDK, and
- * DeepAgent catalogs remain in `models.ts`; Pi keeps its sentinel here.
+ * catalogs remain in `models.ts`; Pi keeps its sentinel here.
  */
 
 import type { ProviderManifest } from './provider-manifest.js';

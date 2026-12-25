@@ -1,8 +1,8 @@
 // ─── Agent Resources ────────────────────────────────────
 //
 // Provider-scoped model for everything an agent can discover, show, suggest, or
-// execute: skills, slash commands, MCP servers, plugins, connectors, built-in
-// tools, and template resources. This module is the SINGLE source of truth for
+// execute: skills, slash commands, MCP servers, plugins, connectors, and
+// built-in tools. This module is the SINGLE source of truth for
 // "which resources apply to provider X" — both the client composer (display)
 // and the runtime (injection) consume the same descriptor + helpers so the two
 // processes cannot drift. See openspec/changes/agent-resources/design.md.
@@ -17,8 +17,7 @@ export type AgentResourceKind =
   | 'mcp-server'
   | 'plugin'
   | 'connector'
-  | 'builtin-tool'
-  | 'template';
+  | 'builtin-tool';
 
 /** Where a resource physically comes from — answers "where do I manage this?". */
 export type ResourceOrigin =
@@ -29,7 +28,6 @@ export type ResourceOrigin =
   | 'codex-project' // {project}/.codex/skills and {project}/.agents/skills
   | 'mcp-project' // {project}/.mcp.json
   | 'mcp-user' // ~/.claude.json
-  | 'deepagent-template'
   | 'provider-session' // reported by the live SDK/ACP session (built-ins + dynamic)
   | 'builtin';
 
@@ -139,12 +137,6 @@ export const PROVIDER_RESOURCE_DESCRIPTORS: Record<KnownProvider, ProviderResour
   cursor: { ...DEFAULT_PROVIDER_RESOURCE_DESCRIPTOR },
   opencode: { ...DEFAULT_PROVIDER_RESOURCE_DESCRIPTOR },
   antigravity: { ...DEFAULT_PROVIDER_RESOURCE_DESCRIPTOR },
-  deepagent: {
-    skills: ['deepagent-template'],
-    builtinCommands: 'session',
-    customCommands: 'none',
-    mcp: { supported: true, transports: ALL_TRANSPORTS },
-  },
   'llm-api': {
     skills: 'none',
     builtinCommands: 'session',

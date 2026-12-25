@@ -52,9 +52,10 @@ const BUILTIN_PROVIDER_IDS = new Set<string>([
   'claude',
   'codex',
   'pi',
-  'deepagent',
   'llm-api',
   'external',
+  // Removed from funny: its old threads must not start on a manifest of the same id.
+  'deepagent',
 ]);
 
 /** Runner-local store of full external manifests (spawn + quirks stay here). */

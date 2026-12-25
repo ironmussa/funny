@@ -3,7 +3,6 @@ import { useCallback, useEffect, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 
 import {
-  DefaultTemplateSetting,
   LauncherUrlSetting,
   ProjectSystemPrompt,
   ProjectUrlPatterns,
@@ -200,11 +199,6 @@ export function GeneralSettings() {
             />
             <WeaveStatusSetting projectId={selectedProject.id} />
             <ProjectSandboxSetting projectId={selectedProject.id} />
-            <DefaultTemplateSetting
-              projectId={selectedProject.id}
-              currentTemplateId={selectedProject.defaultAgentTemplateId}
-              onSave={saveProject}
-            />
           </div>
         </>
       )}

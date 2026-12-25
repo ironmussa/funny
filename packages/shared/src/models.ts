@@ -11,7 +11,7 @@ import { claudeCodeVersionMeets } from './claude-code-version.js';
 import type { AgentProvider, FollowUpMode, PermissionMode, ThreadMode } from './primitives.js';
 // ACP provider catalogs + manifests are the single source of truth for every
 // ACP provider's models, labels, defaults, and attachment limits. This file
-// composes them with the non-ACP (Claude SDK, DeepAgent) catalogs below.
+// composes them with the non-ACP (Claude SDK) catalogs below.
 // The back-import from provider-manifests.ts to this module is type-only, so
 // there is no runtime import cycle.
 import {
@@ -153,87 +153,6 @@ const claudeModels = {
   },
 } as const satisfies Record<string, ModelDefinition>;
 
-const deepagentModels = {
-  'minimax-m2.7': {
-    id: 'openai:MiniMax-M2.7',
-    label: 'MiniMax M2.7',
-    contextWindow: 204_800,
-    i18nKey: 'minimaxM27',
-  },
-  'minimax-m2.7-highspeed': {
-    id: 'openai:MiniMax-M2.7-highspeed',
-    label: 'MiniMax M2.7 Highspeed',
-    contextWindow: 204_800,
-    i18nKey: 'minimaxM27Highspeed',
-  },
-  'deepagent-gpt-4o': {
-    id: 'gpt-4o',
-    label: 'GPT-4o',
-    contextWindow: 128_000,
-    i18nKey: 'deepagentGpt4o',
-  },
-  'deepagent-sonnet': {
-    id: 'claude-sonnet-4-5-20250929',
-    label: 'Sonnet 4.5',
-    contextWindow: 200_000,
-    i18nKey: 'deepagentSonnet',
-  },
-  'deepagent-gemini-2.5-flash': {
-    id: 'google-genai:gemini-2.5-flash',
-    label: 'Gemini 2.5 Flash',
-    contextWindow: 1_048_576,
-    i18nKey: 'deepagentGemini25flash',
-  },
-  'deepagent-gemini-2.5-pro': {
-    id: 'google-genai:gemini-2.5-pro',
-    label: 'Gemini 2.5 Pro',
-    contextWindow: 1_048_576,
-    i18nKey: 'deepagentGemini25pro',
-  },
-  'deepagent-gemini-3-flash': {
-    id: 'google-genai:gemini-3-flash-preview',
-    label: 'Gemini 3 Flash',
-    contextWindow: 1_000_000,
-    i18nKey: 'deepagentGemini3flash',
-  },
-  'deepagent-gemini-3-pro': {
-    id: 'google-genai:gemini-3-pro-preview',
-    label: 'Gemini 3 Pro',
-    contextWindow: 1_000_000,
-    i18nKey: 'deepagentGemini3pro',
-  },
-  'deepagent-grok-3': {
-    id: 'openai:grok-3',
-    label: 'Grok 3',
-    contextWindow: 131_072,
-    i18nKey: 'deepagentGrok3',
-  },
-  'deepagent-grok-3-mini': {
-    id: 'openai:grok-3-mini',
-    label: 'Grok 3 Mini',
-    contextWindow: 131_072,
-    i18nKey: 'deepagentGrok3mini',
-  },
-  'deepagent-glm-5.1': {
-    id: 'openai:glm-5.1',
-    label: 'GLM-5.1',
-    contextWindow: 128_000,
-    i18nKey: 'deepagentGlm51',
-  },
-  'deepagent-glm-5-turbo': {
-    id: 'openai:glm-5-turbo',
-    label: 'GLM-5 Turbo',
-    contextWindow: 128_000,
-    i18nKey: 'deepagentGlm5turbo',
-  },
-  'deepagent-glm-5v-turbo': {
-    id: 'openai:glm-5v-turbo',
-    label: 'GLM-5V Turbo',
-    contextWindow: 128_000,
-    i18nKey: 'deepagentGlm5vturbo',
-  },
-} as const satisfies Record<string, ModelDefinition>;
-
 // Codex uses the official SDK and owns its catalog independently of ACP.
 export const codexModels = {
   'gpt-6.1-sol': {
@@ -285,7 +204,6 @@ export const MODEL_REGISTRY = {
   cursor: cursorModels,
   opencode: opencodeModels,
   antigravity: antigravityModels,
-  deepagent: deepagentModels,
 } as const;
 
 // ── Derived model type unions ─────────────────────────────────
@@ -297,7 +215,6 @@ export type PiModel = keyof typeof piModels;
 export type CursorModel = keyof typeof cursorModels;
 export type OpenCodeModel = keyof typeof opencodeModels;
 export type AntigravityModel = keyof typeof antigravityModels;
-export type DeepAgentModel = keyof typeof deepagentModels;
 export type AgentModel =
   | ClaudeModel
   | CodexModel
@@ -305,8 +222,7 @@ export type AgentModel =
   | PiModel
   | CursorModel
   | OpenCodeModel
-  | AntigravityModel
-  | DeepAgentModel;
+  | AntigravityModel;
 
 // Helper: narrow a provider string to keys of its sub-registry.
 type ModelsOf<P extends keyof typeof MODEL_REGISTRY> = keyof (typeof MODEL_REGISTRY)[P];
@@ -321,11 +237,10 @@ interface ByProvider<V> {
 }
 
 // ACP defaults derive from each manifest's `models.defaultModel`; non-ACP
-// providers (Claude SDK, DeepAgent) are listed explicitly.
+// providers (Claude SDK, Codex, Pi) are listed explicitly.
 const PROVIDER_DEFAULT_MODEL: ByProvider<AgentModel> = {
   claude: DEFAULT_MODEL,
   codex: 'gpt-5.6-sol',
-  deepagent: 'minimax-m2.7',
   pi: 'default',
   ...Object.fromEntries(
     // SAFETY: each bundled manifest's defaultModel is a key of its provider's model
@@ -350,12 +265,25 @@ const MB = 1024 * 1024;
 const PROVIDER_ATTACHMENT_LIMITS: ByProvider<AttachmentLimits> = {
   codex: { inlineMaxBytes: 100 * KB, uploadMaxBytes: 20 * MB, hardMaxBytes: 25 * MB },
   claude: { inlineMaxBytes: 100 * KB, uploadMaxBytes: 25 * MB, hardMaxBytes: 30 * MB },
-  deepagent: { inlineMaxBytes: 100 * KB, uploadMaxBytes: 10 * MB, hardMaxBytes: 15 * MB },
   pi: { inlineMaxBytes: 100 * KB, uploadMaxBytes: 10 * MB, hardMaxBytes: 15 * MB },
   'llm-api': { inlineMaxBytes: 100 * KB, uploadMaxBytes: 10 * MB, hardMaxBytes: 15 * MB },
   external: { inlineMaxBytes: 100 * KB, uploadMaxBytes: 10 * MB, hardMaxBytes: 15 * MB },
   ...Object.fromEntries(Object.values(ACP_MANIFESTS).map((m) => [m.id, m.attachmentLimits])),
 };
+
+// ── Retired providers ────────────────────────────────────────
+
+/**
+ * Providers funny had and no longer runs, by id. Their threads stay readable
+ * under their name, and starting one is refused (`retiredProviderProblem`),
+ * never handed to another provider.
+ */
+const RETIRED_PROVIDERS = { deepagent: 'Deep Agent' } as const;
+
+/** Whether `provider` is one funny used to have. */
+export function isRetiredProvider(provider: string): provider is keyof typeof RETIRED_PROVIDERS {
+  return Object.hasOwn(RETIRED_PROVIDERS, provider);
+}
 
 // ── Provider labels ──────────────────────────────────────────
 
@@ -366,23 +294,22 @@ export interface ModelInfo {
 
 // gemini / cursor / opencode labels come from their manifests.
 export const PROVIDER_LABELS: ByProvider<string> = {
+  ...RETIRED_PROVIDERS,
   claude: 'Claude',
   codex: 'Codex',
-  deepagent: 'Deep Agent',
   pi: 'Pi',
   ...Object.fromEntries(Object.values(ACP_MANIFESTS).map((m) => [m.id, m.label])),
 };
 
 /**
  * Every provider id funny knows at compile time: the non-ACP bespoke providers
- * (Claude SDK, DeepAgent, llm-api, external) plus every bundled ACP manifest id.
+ * (Claude SDK, llm-api, external) plus every bundled ACP manifest id.
  * Validation and discovery accept this set; unbundled (future Phase B) provider
  * ids fall through the runtime provider registry rather than a hardcoded union.
  */
 export const KNOWN_PROVIDER_IDS: string[] = [
   'codex',
   'claude',
-  'deepagent',
   'llm-api',
   'external',
   'pi',
@@ -436,9 +363,6 @@ const CURSOR_DEFAULT_TOOLS: string[] = [];
 // opencode manages its own tools via ACP — no default tool list needed
 const OPENCODE_DEFAULT_TOOLS: string[] = [];
 
-// Deep Agent manages its own tools via LangGraph — no default tool list needed
-const DEEPAGENT_DEFAULT_TOOLS: string[] = [];
-
 // LLM API manages its own tools via ToolRunner — no default tool list needed
 const LLM_API_DEFAULT_TOOLS = ['bash', 'read', 'edit', 'glob', 'grep'];
 
@@ -460,39 +384,15 @@ export const PROVIDER_KEY_REGISTRY: ProviderKeyConfig[] = [
     helpUrl: 'https://aistudio.google.com/apikey',
     description: 'Required for Gemini models (Flash, Pro).',
     envVar: 'GEMINI_API_KEY',
-    requiredByProviders: ['gemini', 'deepagent'],
+    requiredByProviders: ['gemini'],
   },
   {
     id: 'openai',
     label: 'OpenAI API Key',
     helpUrl: 'https://platform.openai.com/api-keys',
-    description: 'Required for Codex models and Deep Agent GPT-4o.',
+    description: 'Required for Codex models.',
     envVar: 'OPENAI_API_KEY',
-    requiredByProviders: ['codex', 'deepagent'],
-  },
-  {
-    id: 'minimax',
-    label: 'MiniMax API Key',
-    helpUrl: 'https://platform.minimax.io',
-    description: 'Required by Deep Agent when selecting MiniMax M2.7 models.',
-    envVar: 'MINIMAX_API_KEY',
-    requiredByProviders: ['deepagent'],
-  },
-  {
-    id: 'zhipuai',
-    label: 'zAI API Key',
-    helpUrl: 'https://z.ai/manage-apikey/apikey-list',
-    description: 'Required by Deep Agent when selecting GLM models.',
-    envVar: 'ZHIPUAI_API_KEY',
-    requiredByProviders: ['deepagent'],
-  },
-  {
-    id: 'xai',
-    label: 'xAI API Key',
-    helpUrl: 'https://console.x.ai/',
-    description: 'Required by Deep Agent when selecting Grok models.',
-    envVar: 'XAI_API_KEY',
-    requiredByProviders: ['deepagent'],
+    requiredByProviders: ['codex'],
   },
   {
     id: 'cursor',
@@ -683,7 +583,6 @@ export function getDefaultAllowedTools(provider: AgentProvider): string[] {
   if (provider === 'cursor') return [...CURSOR_DEFAULT_TOOLS];
   if (provider === 'opencode') return [...OPENCODE_DEFAULT_TOOLS];
   if (provider === 'antigravity') return [];
-  if (provider === 'deepagent') return [...DEEPAGENT_DEFAULT_TOOLS];
   if (provider === 'llm-api') return [...LLM_API_DEFAULT_TOOLS];
   return [];
 }
@@ -693,25 +592,10 @@ export function getAskModeTools(): string[] {
   return [...CLAUDE_ASK_TOOLS];
 }
 
-/**
- * Providers whose agent funny cannot stop before a tool runs, nor hold to
- * reading: Deep Agent runs every tool without asking. They only run in the mode
- * that approves everything.
- */
-const UNHELD_PROVIDERS: readonly string[] = ['deepagent'];
-
-/** Whether `provider` can hold its agent to `mode`. */
-export function providerHoldsMode(provider: string, mode: PermissionMode): boolean {
-  return mode === 'autoEdit' || !UNHELD_PROVIDERS.includes(provider);
-}
-
-/** Why an agent of `provider` cannot start in `mode`, or null when it can. */
-export function permissionModeProviderProblem(
-  provider: string,
-  mode: PermissionMode,
-): string | null {
-  if (providerHoldsMode(provider, mode)) return null;
-  return `Deep Agent runs every tool without asking, so it cannot be held to this permission mode (${mode}). Choose Auto Edit, or another provider.`;
+/** Why an agent of `provider` cannot start because funny no longer has it, or null. */
+export function retiredProviderProblem(provider: string): string | null {
+  if (!isRetiredProvider(provider)) return null;
+  return `${RETIRED_PROVIDERS[provider]} is no longer part of funny. The conversation stays here to read; to go on, choose another model or start a new thread.`;
 }
 
 /**

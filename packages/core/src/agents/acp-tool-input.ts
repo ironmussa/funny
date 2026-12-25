@@ -6,8 +6,7 @@
  * The client UI expects specific field names per tool type (file_path, command, pattern, etc.).
  * These functions bridge that gap with clear, deterministic logic.
  *
- * Used by both GeminiACPProcess and DeepAgentProcess — any ACP-based provider
- * can use these to emit correctly-formatted tool call data.
+ * Any ACP-based provider can use these to emit correctly-formatted tool call data.
  */
 
 import type { JsonObject, JsonValue } from '@funny/shared/json';
@@ -32,10 +31,6 @@ export interface ACPToolResultData {
 
 /**
  * Map ACP kind + title to a canonical tool name for the client UI.
- *
- * The `overrides` parameter handles provider-specific differences:
- * - Gemini maps `think` → `'Task'` (default)
- * - DeepAgent maps `think` → `'Think'` (via `{ thinkToolName: 'Think' }`)
  */
 /** Cursor ACP / provider todo tool names → canonical `TodoWrite` for the UI. */
 const TODO_TOOL_ALIASES = new Set([
@@ -141,11 +136,9 @@ function inferMcpToolName(
 export function inferACPToolName(
   kind: string | undefined,
   title: string,
-  overrides?: { thinkToolName?: string; mcpServerNames?: readonly string[] },
+  overrides?: { mcpServerNames?: readonly string[] },
   call?: Pick<ACPToolCallData, 'name' | 'rawInput'>,
 ): string {
-  const thinkName = overrides?.thinkToolName ?? 'Task';
-
   if (inferTodoToolFromRawInput(call)) return 'TodoWrite';
 
   const providerName = rawProviderToolName(title, call);
@@ -171,7 +164,7 @@ export function inferACPToolName(
     case 'fetch':
       return 'WebFetch';
     case 'think':
-      return thinkName;
+      return 'Task';
     case 'move':
       return 'Bash';
     case 'switch_mode':

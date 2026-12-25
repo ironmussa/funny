@@ -1,5 +1,4 @@
 import type { PermissionMode, ThreadMode } from '@funny/shared';
-import { providerHoldsMode } from '@funny/shared/models';
 import type { ToolPolicyId } from '@funny/shared/tool-policy';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
@@ -299,7 +298,7 @@ function usePermissionModeOptions(currentProvider: string) {
     if (currentProvider === 'claude') {
       baseModes.splice(2, 0, { value: 'auto', label: t('prompt.auto') });
     }
-    return baseModes.filter(({ value }) => providerHoldsMode(currentProvider, value));
+    return baseModes;
   }, [t, currentProvider]);
 }
 

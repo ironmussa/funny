@@ -563,7 +563,6 @@ export class AgentLifecycleManager {
     const { systemPrefix } = planSession({
       session: ctx.session,
       thread,
-      tooling,
       assetsDir,
       secrets: [],
     });

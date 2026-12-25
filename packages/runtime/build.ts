@@ -81,16 +81,6 @@ await cp(
   join(DIST, 'pty-socket-framing.ts'),
 );
 
-// Copy deepagent-server.ts to dist/ — it's spawned as a subprocess by DeepAgentProcess
-// and resolved via __dirname (which points to dist/ in production)
-const coreAgentsDir = join(ROOT, '..', 'core', 'src', 'agents');
-await cp(join(coreAgentsDir, 'deepagent-server.ts'), join(DIST, 'deepagent-server.ts'));
-
-// Copy built-in deep agent skills to dist/ — loaded by deepagent-server.ts at runtime
-await cp(join(coreAgentsDir, 'deepagent-skills'), join(DIST, 'deepagent-skills'), {
-  recursive: true,
-});
-
 // Copy built-in pipeline YAMLs to dist/ — read at runtime by yaml-loader.ts
 // via `import.meta.url`. After bundling, `import.meta.url` points at
 // `dist/index.js`, so the loader expects `dist/defaults/`.
@@ -106,5 +96,3 @@ for (const output of result.outputs) {
 console.info(`  ${join(DIST, 'pty-helper.mjs')} (copied)`);
 console.info(`  ${join(DIST, 'pty-daemon.ts')} (copied)`);
 console.info(`  ${join(DIST, 'pty-socket-framing.ts')} (copied)`);
-console.info(`  ${join(DIST, 'deepagent-server.ts')} (copied)`);
-console.info(`  ${join(DIST, 'deepagent-skills/')} (copied)`);

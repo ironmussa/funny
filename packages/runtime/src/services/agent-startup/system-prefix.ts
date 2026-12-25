@@ -77,8 +77,6 @@ function networkBlock(allow: readonly string[]): string {
  * no section applies.
  */
 export function buildSystemPrefix(parts: {
-  /** Deep Agent template prompt (only when the thread has a template). */
-  templateSystemPrompt?: string;
   projectSystemPrompt?: string | null;
   assetsDir?: string;
   resumePrefix?: string | null;
@@ -93,15 +91,12 @@ export function buildSystemPrefix(parts: {
   /** The hosts its commands may reach, when its factory stage limits them. */
   network?: { allow: readonly string[] };
 }): string | undefined {
-  const { templateSystemPrompt, projectSystemPrompt, assetsDir, resumePrefix, secrets } = parts;
+  const { projectSystemPrompt, assetsDir, resumePrefix, secrets } = parts;
   const { secretFiles } = parts;
   // The policy's id as the caller resolved it (`toolPolicyIdOf`), not the thread's column.
   const { toolPolicy, sparseExcluded } = parts;
   return (
     [
-      templateSystemPrompt
-        ? `[AGENT TEMPLATE]\n${templateSystemPrompt}\n[/AGENT TEMPLATE]`
-        : undefined,
       projectSystemPrompt ? projectInstructionsBlock(projectSystemPrompt) : undefined,
       toolPolicyBlock(toolPolicy),
       assetsDir ? assetsBlock(assetsDir) : undefined,

@@ -2,7 +2,7 @@
  * Pure helpers for the PromptInputUI submit pipeline: attachment shaping,
  * provider-setup gating and the `onSubmit` option payload.
  */
-import type { ImageAttachment, TemplateVariable } from '@funny/shared';
+import type { ImageAttachment } from '@funny/shared';
 import { serializeReferencedFiles } from '@funny/shared/attachments';
 import type { ToolPolicyId } from '@funny/shared/tool-policy';
 
@@ -40,8 +40,6 @@ export interface PromptSubmitOptions {
   stagedUploads?: string[];
   /** Names of attachments not inlined in the prompt (shown in the thread title badge). */
   attachedFileNames?: string[];
-  agentTemplateId?: string;
-  templateVariables?: Record<string, string>;
 }
 
 export interface SerializedPrompt {
@@ -146,24 +144,7 @@ export function buildPromptPayload(
   };
 }
 
-export interface TemplateSelection {
-  isDeepAgent: boolean;
-  selectedTemplateId: string | undefined;
-  templateVars: readonly TemplateVariable[];
-  templateVarValues: Record<string, string>;
-}
-
-function resolveTemplateVariables(
-  selection: TemplateSelection,
-): Record<string, string> | undefined {
-  const { isDeepAgent, selectedTemplateId, templateVars, templateVarValues } = selection;
-  if (!isDeepAgent || !selectedTemplateId || templateVars.length === 0) return undefined;
-  return Object.fromEntries(
-    templateVars.map((v) => [v.name, templateVarValues[v.name] || v.defaultValue || '']),
-  );
-}
-
-export interface ThreadOptionsInput extends TemplateSelection {
+export interface ThreadOptionsInput {
   isNewThread: boolean;
   threadMode: 'local' | 'worktree';
   runtime: string;
@@ -184,7 +165,5 @@ export function buildThreadOptions(
     toolPolicy: input.toolPolicy,
     baseBranch: input.selectedBranch || undefined,
     sendToBacklog: input.sendToBacklog,
-    agentTemplateId: input.isDeepAgent ? input.selectedTemplateId : undefined,
-    templateVariables: resolveTemplateVariables(input),
   };
 }

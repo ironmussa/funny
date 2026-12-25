@@ -33,9 +33,9 @@ import {
   type ThreadContextError,
 } from '../thread-context.js';
 import type { ActiveAgentProfile } from './agent-profile.js';
+import type { AgentTooling } from './agent-tooling.js';
 import { composeAgentEnv } from './project-secrets.js';
 import type { ReadOnlyStart } from './read-only-fetch.js';
-import type { AgentTemplateResolution } from './resolve-agent-template.js';
 import type { SecretFileEntry } from './secret-files.js';
 import { buildSystemPrefix, projectInstructionsBlock } from './system-prefix.js';
 
@@ -118,7 +118,7 @@ export interface LaunchInputs {
   /** The per-user previewable assets directory, announced in the system prefix. */
   assetsDir?: string;
   profile: ActiveAgentProfile;
-  tooling: AgentTemplateResolution;
+  tooling: AgentTooling;
   secrets: readonly SecretValue[];
   /** The thread's live secret files (agent-secret-requests), listed in the system prefix. */
   secretFiles?: readonly SecretFileEntry[];
@@ -180,18 +180,16 @@ export interface PlannedEnv {
 export function planSession(
   inputs: Pick<
     LaunchInputs,
-    'session' | 'thread' | 'tooling' | 'assetsDir' | 'secrets' | 'secretFiles' | 'sparseExcluded'
+    'session' | 'thread' | 'assetsDir' | 'secrets' | 'secretFiles' | 'sparseExcluded'
   >,
 ): PlannedSession {
-  const { session, thread, tooling, assetsDir, secrets, secretFiles, sparseExcluded } = inputs;
+  const { session, thread, assetsDir, secrets, secretFiles, sparseExcluded } = inputs;
   // The project instructions go in the first prompt only; a resumed session already has them.
   const prompt =
     session.projectSystemPrompt && !session.sessionId
       ? `${projectInstructionsBlock(session.projectSystemPrompt)}\n\n${session.prompt}`
       : session.prompt;
   const systemPrefix = buildSystemPrefix({
-    // For Deep Agent templates, the template prompt goes before the project prompt.
-    templateSystemPrompt: thread?.agentTemplateId ? tooling.systemPrompt : undefined,
     projectSystemPrompt: session.projectSystemPrompt,
     assetsDir,
     resumePrefix: session.resumePrefix,
@@ -304,9 +302,6 @@ export function planLaunch(inputs: LaunchInputs): LaunchPlan {
       ...inputs.readOnly?.options,
       networkPolicy: inputs.readOnly ? undefined : network,
       steer: !!request.steer,
-      builtinSkillsDisabled: tooling.builtinSkillsDisabled,
-      customSkillPaths: tooling.customSkillPaths,
-      agentName: tooling.agentName,
     },
     permissions: {
       ruleLookup: userId ? { userId, projectPath: thread?.worktreePath ?? cwd } : null,

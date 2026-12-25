@@ -248,14 +248,6 @@
       "gemini25pro": "Gemini 2.5 Pro",
       "gemini25flash": "Gemini 2.5 Flash",
       "gemini20flash": "Gemini 2.0 Flash",
-      "minimaxM27": "MiniMax M2.7",
-      "minimaxM27Highspeed": "MiniMax M2.7 Highspeed",
-      "deepagentGpt4o": "GPT-4o",
-      "deepagentSonnet": "Sonnet 4.5",
-      "deepagentGemini25flash": "Gemini 2.5 Flash",
-      "deepagentGemini25pro": "Gemini 2.5 Pro",
-      "deepagentGemini3flash": "Gemini 3 Flash",
-      "deepagentGemini3pro": "Gemini 3 Pro",
       "opencodeDefault": "opencode (padrão configurado)",
       "antigravityDefault": "Antigravity (padrão configurado)"
     },
@@ -1047,7 +1039,6 @@
     "organizations": "Organizações",
     "runners": "Runners",
     "sandboxes": "Sandboxes",
-    "agentTemplates": "Modelos de agente",
     "toolPermissions": "Permissões de Ferramentas",
     "toolPermissionsDesc": "Escolha como cada ferramenta se comporta: Permitir (auto-aprovada), Perguntar (requer aprovação) ou Negar (bloqueada).",
     "toolPermissionsScope": "As alterações se aplicam às threads criadas a partir de agora. Uma thread mantém as permissões com que foi criada.",
@@ -1856,13 +1847,6 @@
     "providerManaged": "Gerenciado pelo provedor"
   },
   "prompt": {
-    "sharedTemplate": {
-      "notice": "Outra pessoa escreveu este modelo. A thread o mantém como está agora.",
-      "show": "Ver o conteúdo",
-      "systemPrompt": "Instruções",
-      "mcpServers": "Servidores MCP",
-      "skillPaths": "Pastas de skills"
-    },
     "plan": "Modo Plano",
     "auto": "Modo Auto",
     "autoEdit": "Edição Automática",
@@ -2293,8 +2277,6 @@
       "INTERNAL": "Falha ao criar o projeto. O servidor pode estar com problemas."
     },
     "threadUpdateFailed": "Não foi possível atualizar a thread. Sua alteração foi desfeita.",
-    "templateUpdateFailed": "Não foi possível atualizar o modelo de agente. Sua alteração foi desfeita.",
-    "templateCreateFailed": "Não foi possível criar o modelo de agente.",
     "backgroundCancelFailed": "Não foi possível cancelar. Continua em execução.",
     "backgroundReleaseFailed": "Não foi possível deixar de esperar o comando",
     "automationRepositoryFailed": "Não foi possível verificar o repositório.",

@@ -76,14 +76,12 @@ export interface UserProfile {
   userId: string;
   gitName: string | null;
   gitEmail: string | null;
-  /** Map of provider key ID → whether a key is set (e.g. { github: true, minimax: false }). */
+  /** Map of provider key ID → whether a key is set (e.g. { github: true, openai: false }). */
   providerKeys: Record<string, boolean>;
   /** @deprecated Use providerKeys['github'] */
   hasGithubToken: boolean;
   /** @deprecated Use providerKeys['assemblyai'] */
   hasAssemblyaiKey: boolean;
-  /** @deprecated Use providerKeys['minimax'] */
-  hasMinimaxApiKey: boolean;
   setupCompleted: boolean;
   defaultEditor: string | null;
   useInternalEditor: boolean | null;
@@ -129,8 +127,6 @@ export interface UpdateProfileRequest {
   githubToken?: string | null;
   /** @deprecated Use providerKey: { id: 'assemblyai', value } */
   assemblyaiApiKey?: string | null;
-  /** @deprecated Use providerKey: { id: 'minimax', value } */
-  minimaxApiKey?: string | null;
   setupCompleted?: boolean;
   defaultEditor?: string;
   useInternalEditor?: boolean;

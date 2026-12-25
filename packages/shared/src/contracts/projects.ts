@@ -32,7 +32,6 @@ export const updateProjectBody = z.object({
   urls: z.array(z.string()).nullable().optional(),
   systemPrompt: z.string().nullable().optional(),
   launcherUrl: z.string().nullable().optional(),
-  defaultAgentTemplateId: z.string().nullable().optional(),
   closed: z.boolean().optional(),
   fastMode: z.boolean().optional(),
   redirectChecks: z.boolean().optional(),

@@ -84,10 +84,6 @@ export async function createAndStartScratchThread(rawParams: CreateAndStartThrea
     worktreePath: undefined,
     parentThreadId: params.parentThreadId,
     designId: params.designId,
-    agentTemplateId: params.agentTemplateId,
-    templateVariables: params.templateVariables
-      ? JSON.stringify(params.templateVariables)
-      : undefined,
     fileCheckpointingEnabled: resolvedProvider === 'claude' ? 1 : 0,
     isScratch: 1,
     toolPolicy: JSON.stringify(toolPolicy),

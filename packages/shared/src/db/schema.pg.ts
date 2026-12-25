@@ -159,7 +159,7 @@ export const threads = pgTable('threads', {
   agentProfileId: text('agent_profile_id'),
   agentProfileName: text('agent_profile_name'),
   agentProfileProvider: text('agent_profile_provider'),
-  agentTemplateId: text('agent_template_id'), // agent template used (Deep Agent only)
+  agentTemplateId: text('agent_template_id'), // unused: agent templates were removed
   templateVariables: text('template_variables'), // JSON: filled variable values
   /** The template as it was when the thread was created (JSON row), so its owner's later edits do not reach the thread. */
   agentTemplateCopy: text('agent_template_copy'),

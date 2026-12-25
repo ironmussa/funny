@@ -1,5 +1,7 @@
 import { beforeEach, describe, expect, test } from 'bun:test';
 
+import type { AgentModel } from '@funny/shared/models';
+
 import type { RuntimeThreadRecord } from '../../services/server-interfaces.js';
 import { cleanupThreadActor } from '../../services/thread-status-machine.js';
 /**
@@ -240,7 +242,7 @@ describe("every start runs under the thread's tool policy", () => {
         provider,
       );
 
-    test.each(['codex', 'gemini', 'deepagent', 'llm-api'])(
+    test.each(['codex', 'gemini', 'llm-api'])(
       '%s does not start with a tool its owner denied',
       async (provider) => {
         const h = setup({ toolPolicy: stored({ id: 'default', disallowedTools: ['Bash'] }) });
@@ -321,17 +323,27 @@ describe("every start runs under the thread's tool policy", () => {
     });
   });
 
-  test('Deep Agent starts only in the mode that approves everything', async () => {
-    for (const mode of ['plan', 'ask', 'confirmEdit'] as const) {
+  test('a thread of a provider funny removed fails with the reason, in every mode', async () => {
+    for (const mode of ['autoEdit', 'plan', 'confirmEdit'] as const) {
       cleanupThreadActor(THREAD_ID);
       const h = setup({ provider: 'deepagent', toolPolicy: stored({ id: 'default' }) });
       const none = undefined;
       const started = await h.lifecycle.startAgent(
-        ...([THREAD_ID, 'go', '/tmp/repo', 'sonnet', mode, none, none, none, 'deepagent'] as const),
+        ...([
+          THREAD_ID,
+          'go',
+          '/tmp/repo',
+          // SAFETY: the model an old Deep Agent row holds, no longer in the union.
+          'minimax-m2.7' as AgentModel,
+          mode,
+          none,
+          none,
+          none,
+          'deepagent',
+        ] as const),
       );
-      expect(started._unsafeUnwrapErr().message).toContain(
-        'cannot be held to this permission mode',
-      );
+      expect(started._unsafeUnwrapErr().message).toContain('Deep Agent is no longer part of funny');
+      // Never handed to another provider.
       expect(edges.spawn).not.toHaveBeenCalled();
     }
   });

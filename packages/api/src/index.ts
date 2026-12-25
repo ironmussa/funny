@@ -11,7 +11,6 @@
  */
 
 import { activitiesRouter } from './routers/activities.js';
-import { agentTemplatesRouter } from './routers/agent-templates.js';
 import { artifactsRouter } from './routers/artifacts.js';
 import { automationsRouter } from './routers/automations.js';
 import { jobsRouter, watchersRouter } from './routers/background.js';
@@ -43,7 +42,6 @@ export const appRouter = router({
   threadMessages: threadMessagesRouter,
   profile: profileRouter,
   settings: settingsRouter,
-  agentTemplates: agentTemplatesRouter,
   watchers: watchersRouter,
   jobs: jobsRouter,
   activities: activitiesRouter,
@@ -80,7 +78,6 @@ export {
 export type { ApiFailure } from './failure.js';
 export type {
   ActivitiesPort,
-  AgentTemplatesPort,
   AnalyticsPort,
   ApiCaller,
   ApiPorts,

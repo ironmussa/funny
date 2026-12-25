@@ -173,7 +173,6 @@ function profileServiceFake(): IProfileService {
     getProviderKey: vi.fn(async () => null),
     getGithubToken: vi.fn(async () => null),
     getAssemblyaiApiKey: vi.fn(async () => null),
-    getMinimaxApiKey: vi.fn(async () => null),
     getGitIdentity: vi.fn(async () => null),
     isSetupCompleted: vi.fn(async () => false),
     updateProfile: vi.fn(),

@@ -17,7 +17,6 @@ const defaultProfile = (userId: string) => ({
   providerKeys: {},
   hasGithubToken: false,
   hasAssemblyaiKey: false,
-  hasMinimaxApiKey: false,
   setupCompleted: false,
   defaultEditor: null,
   useInternalEditor: null,

@@ -6,18 +6,9 @@ import { useTranslation } from 'react-i18next';
 import { SettingAnchor } from '@/components/settings/SettingRow';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
-import {
-  Select,
-  SelectContent,
-  SelectItem,
-  SelectTrigger,
-  SelectValue,
-} from '@/components/ui/select';
 import { Textarea } from '@/components/ui/textarea';
 import { toast } from '@/components/ui/toast';
 import { TooltipIconButton } from '@/components/ui/tooltip-icon-button';
-import { useAgentTemplates } from '@/data/templates/hooks';
-import { ensureTemplatesLoaded } from '@/data/templates/loaders';
 import { useResettableState } from '@/hooks/use-resettable-state';
 import { projectsApi } from '@/lib/api/projects';
 import { cn } from '@/lib/utils';
@@ -217,57 +208,6 @@ export function LauncherUrlSetting({
         className="h-8 w-[240px]"
         data-testid="settings-launcher-url"
       />
-    </ProjectSettingRow>
-  );
-}
-
-/* ── Default Deep Agent template ── */
-/** The Select value of "no default template" (a Select item cannot be empty). */
-const NO_TEMPLATE = '__none__';
-
-export function DefaultTemplateSetting({
-  projectId,
-  currentTemplateId,
-  onSave,
-}: {
-  projectId: string;
-  currentTemplateId?: string;
-  onSave: (id: string, data: { defaultAgentTemplateId: string | null }) => void;
-}) {
-  const templates = useAgentTemplates();
-
-  useEffect(() => {
-    void ensureTemplatesLoaded();
-  }, []);
-
-  return (
-    <ProjectSettingRow
-      settingId="project-general.default-template"
-      title="Default Agent Template"
-      description="Auto-select this template when creating new Deep Agent threads in this project."
-    >
-      <Select
-        value={currentTemplateId ?? NO_TEMPLATE}
-        onValueChange={(val) => {
-          onSave(projectId, { defaultAgentTemplateId: val === NO_TEMPLATE ? null : val });
-        }}
-      >
-        <SelectTrigger
-          aria-label="Default agent template"
-          className="w-48"
-          data-testid="settings-default-agent-template"
-        >
-          <SelectValue />
-        </SelectTrigger>
-        <SelectContent>
-          <SelectItem value={NO_TEMPLATE}>None</SelectItem>
-          {templates.map((tpl) => (
-            <SelectItem key={tpl.id} value={tpl.id}>
-              {tpl.id.startsWith('__builtin__') ? `[Built-in] ${tpl.name}` : tpl.name}
-            </SelectItem>
-          ))}
-        </SelectContent>
-      </Select>
     </ProjectSettingRow>
   );
 }

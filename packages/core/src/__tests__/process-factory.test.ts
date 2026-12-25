@@ -141,6 +141,12 @@ describe('process-factory', () => {
     expect(process.constructor.name).toBe('SDKClaudeProcess');
   });
 
+  test('refuses a provider funny removed instead of running it on Claude', () => {
+    expect(() => defaultProcessFactory.create({ ...baseOpts, provider: 'deepagent' })).toThrow(
+      'Deep Agent is no longer part of funny',
+    );
+  });
+
   test('registerProvider adds a new provider to the registry', () => {
     registerProvider('mock', MockProcess);
     const process = defaultProcessFactory.create({ ...baseOpts, provider: 'mock' });

@@ -6,7 +6,6 @@ import { ok, okAsync } from 'neverthrow';
 
 import { GeneralSettings } from '@/components/GeneralSettings';
 import { buildProject, seedProjects } from '@/data/projects/testing';
-import { agentTemplatesApi } from '@/lib/api/agent-templates';
 import { infraApi } from '@/lib/api/infra';
 import { projectsApi } from '@/lib/api/projects';
 import { systemApi } from '@/lib/api/system';
@@ -55,7 +54,6 @@ beforeEach(() => {
     spyOn(systemApi, 'getAcpModels').mockReturnValue(
       okAsync({ ok: true, models: [], currentModelId: null, discoveredAt: 0 }) as never,
     ),
-    spyOn(agentTemplatesApi, 'listAgentTemplates').mockReturnValue(okAsync([]) as never),
     spyOn(projectsApi, 'getMyProjectRole').mockReturnValue(okAsync({ role: 'owner' }) as never),
     spyOn(systemApi, 'getProviders').mockReturnValue(okAsync({}) as never),
     spyOn(projectsApi, 'getWeaveStatus').mockReturnValue(

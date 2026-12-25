@@ -66,11 +66,6 @@ export interface RuntimeThreadRecord {
   agentProfileId?: string | null;
   agentProfileName?: string | null;
   agentProfileProvider?: string | null;
-  agentTemplateId?: string | null;
-  /** The template's filled variable values: the column's JSON text, or already parsed. */
-  templateVariables?: string | Record<string, string> | null;
-  /** The template as it was when the thread was created (JSON), set by the server. */
-  agentTemplateCopy?: string | null;
   contextRecoveryReason?: string | null;
   fileCheckpointingEnabled?: number | boolean | null;
   completedAt?: string | null;
@@ -328,7 +323,6 @@ export interface IProfileService {
   /** `projectId` lets a project-level token override the user's (project-runner-binding). */
   getGithubToken(userId: string, projectId?: string): Promise<string | null>;
   getAssemblyaiApiKey(userId: string): Promise<string | null>;
-  getMinimaxApiKey(userId: string): Promise<string | null>;
   getGitIdentity(userId: string): Promise<{ name: string; email: string } | null>;
   isSetupCompleted(userId: string): Promise<boolean>;
   updateProfile(userId: string, data: UpdateProfileRequest): Promise<UserProfile>;

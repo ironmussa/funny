@@ -63,7 +63,7 @@ Reduce memory, DOM, listener, animation, and compositor pressure in the client d
 
 11. [ ] **Finish full reaper coverage**
     - Move `buildAgentChildEnv` to `BaseAgentProcess`.
-    - Cover SDK Claude and DeepAgent, not only ACP.
+    - Cover SDK Claude, not only ACP.
     - This closes subprocess leaks for all providers.
 
 12. [ ] **Change root `dev:runtime`**

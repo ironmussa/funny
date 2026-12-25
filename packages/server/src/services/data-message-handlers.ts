@@ -10,7 +10,7 @@
  */
 
 import type { JsonObject } from '@bufbuild/protobuf';
-import type { AgentTemplate, PermissionDecision } from '@funny/shared';
+import type { PermissionDecision } from '@funny/shared';
 import { errorMessage } from '@funny/shared/errors';
 import { isDataOperationName, type DataOperationName } from '@funny/shared/runner-data-operations';
 import { and, eq, or } from 'drizzle-orm';
@@ -80,18 +80,6 @@ async function statedParent(
     parentThreadId,
   });
   return null;
-}
-
-/** The template a new thread keeps, or null without one (a built-in is funny's own, and stays live). */
-async function templateCopy(
-  templateId: string | null | undefined,
-  ownerId: string,
-): Promise<string | null> {
-  if (!templateId) return null;
-  const { BUILTIN_AGENT_TEMPLATES } = await import('@funny/shared');
-  if (BUILTIN_AGENT_TEMPLATES.some((builtin) => builtin.id === templateId)) return null;
-  const template = await findAgentTemplateForRunner(ownerId, templateId);
-  return template ? JSON.stringify(template) : null;
 }
 
 // Statuses that end a run. Only these are re-broadcast from the persistence
@@ -173,17 +161,15 @@ async function resolveCreateProjectOrg(
 }
 
 /**
- * Resolve an agent template for a runner: builtins for anyone; custom rows
- * only when owned by the runner's user or shared — never another tenant's
- * private template (system prompt, MCP config).
+ * The stored agent template a runner asks for. funny has no agent templates any
+ * more: only a runner from before their removal asks, so that a thread it still
+ * runs keeps its template's limits. Rows of the runner's user or shared ones,
+ * never another tenant's private template (system prompt, MCP config).
  */
 async function findAgentTemplateForRunner(
   ownerId: string,
   templateId: string | undefined,
-): Promise<AgentTemplate | AgentTemplateRow | null> {
-  const { BUILTIN_AGENT_TEMPLATES } = await import('@funny/shared');
-  const builtin = BUILTIN_AGENT_TEMPLATES.find((t: { id: string }) => t.id === templateId);
-  if (builtin) return builtin;
+): Promise<AgentTemplateRow | null> {
   if (!ownerId || templateId === undefined) return null;
   const row = await dbGet(
     db
@@ -579,7 +565,6 @@ const DATA_MESSAGE_HANDLERS = {
     // check says it is a JSON record, and its fields are not described yet.
     const row = { ...input.payload, userId: ownerId, runnerId } as NewThreadRow;
     row.parentThreadId = await statedParent(row, runnerId, ownerId);
-    row.agentTemplateCopy = await templateCopy(row.agentTemplateId, ownerId);
     await tRepo.createThread(row);
     return { type: 'data:ack', success: true };
   },

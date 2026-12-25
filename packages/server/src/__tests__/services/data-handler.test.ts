@@ -342,16 +342,6 @@ describe('data-handler handleDataMessageWithAck', () => {
     expect(claim?.status).toBe('completed');
   });
 
-  test('get_agent_template returns builtin template without user', async () => {
-    const res = await handleDataMessageWithAck('runner-1', null, {
-      type: 'data:get_agent_template',
-      templateId: '__builtin__code-reviewer',
-    });
-
-    expect(res.type).toBe('data:get_agent_template_response');
-    expect(res.template?.id).toBe('__builtin__code-reviewer');
-  });
-
   test('get_agent_template returns null for unknown template id', async () => {
     const res = await handleDataMessageWithAck('runner-1', 'user-1', {
       type: 'data:get_agent_template',
@@ -854,25 +844,6 @@ describe('data-handler handleDataMessageWithAck', () => {
       expect(row?.title).toBe('New');
       expect(row?.source).toBe('agent-spawn');
     });
-
-    test("a thread keeps its template as it was, whatever the template's owner changes", async () => {
-      await db.insert(schema.agentTemplates).values({
-        id: 'tpl-shared',
-        userId: 'user-1',
-        name: 'Shared',
-        systemPrompt: 'as shown',
-        createdAt: now,
-        updatedAt: now,
-      });
-      const row = await createChild({
-        agentTemplateId: 'tpl-shared',
-        agentTemplateCopy: '{"forged":1}',
-      });
-      expect(JSON.parse(row?.agentTemplateCopy ?? '{}')).toMatchObject({
-        id: 'tpl-shared',
-        systemPrompt: 'as shown',
-      });
-    });
   });
 
   describe('threadLineage', () => {
@@ -1191,17 +1162,17 @@ describe('data-handler handleDataMessageWithAck', () => {
 
   test('get_provider_key returns provider secret', async () => {
     await upsertProfile('user-1', {
-      providerKey: { id: 'minimax', value: 'mm-key' },
+      providerKey: { id: 'openai', value: 'oa-key' },
     });
 
     const res = await handleDataMessageWithAck('runner-1', 'user-1', {
       type: 'data:get_provider_key',
       userId: 'user-1',
-      provider: 'minimax',
+      provider: 'openai',
     });
 
     expect(res.type).toBe('data:get_provider_key_response');
-    expect(res.key).toBe('mm-key');
+    expect(res.key).toBe('oa-key');
   });
 
   test('get_provider_key never hands a server-only key (LLM proxy credential) to a runner', async () => {

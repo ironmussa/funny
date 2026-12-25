@@ -14,12 +14,9 @@
   "ignoreDependencies": [
     "@agentclientprotocol/sdk",
     "@anthropic-ai/claude-agent-sdk",
-    "@langchain/google-genai",
-    "@langchain/openai",
     "@xterm/addon-serialize",
     "@xterm/headless",
     "better-auth",
-    "deepagents-acp",
     "hono",
     "nanoid",
     "nodemailer",

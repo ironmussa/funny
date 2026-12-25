@@ -62,15 +62,11 @@ export interface Thread {
   createdBy?: string;
   /** Snippet of the last assistant message (populated in list queries) */
   lastAssistantMessage?: string;
-  /** Agent template used to configure this thread (Deep Agent only). */
-  agentTemplateId?: string;
   /** Execution profile snapshot used when this thread was last started. */
   agentProfile?: ThreadResolvedAgentProfileSnapshot | null;
   agentProfileId?: string | null;
   agentProfileName?: string | null;
   agentProfileProvider?: AgentProvider | null;
-  /** Filled template variable values (key → value). */
-  templateVariables?: Record<string, string>;
   /**
    * Whether the thread can restore file checkpoints. Claude uses its native
    * SDK checkpoints; Codex uses local Git checkpoints captured before turns.

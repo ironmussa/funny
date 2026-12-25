@@ -24,7 +24,7 @@ mock.module('../../services/browser-automation/open-url-bridge.js', () => ({
 
 import { buildAgentEnv } from '../../services/agent-startup/agent-env.js';
 
-const start = (provider: 'claude' | 'gemini' | 'codex' | 'deepagent', userId?: string) =>
+const start = (provider: 'claude' | 'gemini' | 'codex', userId?: string) =>
   buildAgentEnv({ threadId: 't1', userId, provider });
 
 describe('buildAgentEnv', () => {
@@ -41,23 +41,6 @@ describe('buildAgentEnv', () => {
 
     expect(await start('gemini', 'user-1')).toEqual({ GEMINI_API_KEY: 'gemini-secret' });
     expect(mocks.getProviderKey).toHaveBeenCalledWith('user-1', 'gemini');
-  });
-
-  test('injects multiple deepagent keys when configured', async () => {
-    mocks.getProviderKey.mockImplementation(async (_userId, keyId) => {
-      const keys: Record<string, string> = {
-        gemini: 'gemini-key',
-        openai: 'openai-key',
-        minimax: 'minimax-key',
-      };
-      return keyId === undefined ? undefined : keys[keyId];
-    });
-
-    expect(await start('deepagent', 'user-1')).toEqual({
-      GEMINI_API_KEY: 'gemini-key',
-      OPENAI_API_KEY: 'openai-key',
-      MINIMAX_API_KEY: 'minimax-key',
-    });
   });
 
   test('omits env when provider keys are not configured', async () => {

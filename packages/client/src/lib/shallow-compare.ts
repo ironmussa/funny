@@ -24,7 +24,6 @@ const THREAD_VISUAL_KEYS: readonly (keyof Thread)[] = [
   'stage',
   'provider',
   'lastAssistantMessage',
-  'agentTemplateId',
 ] as const;
 
 /**

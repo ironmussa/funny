@@ -84,8 +84,6 @@ export interface SubmitOpts {
   stagedUploads?: string[];
   /** Names of attachments that are not inlined in the prompt (title badge). */
   attachedFileNames?: string[];
-  agentTemplateId?: string;
-  templateVariables?: Record<string, string>;
   /** The policy chosen in the compose form (openspec `agent-tool-policy`); Default when absent. */
   toolPolicy?: ToolPolicyId;
 }
@@ -243,8 +241,6 @@ export function buildThreadPayload(input: BuildInput): BuildResult {
       ...pickAttachments(opts, images),
       ...chosenToolPolicy(opts),
       symbolReferences: opts.symbolReferences,
-      agentTemplateId: opts.agentTemplateId,
-      templateVariables: opts.templateVariables,
       ...(designId ? { designId } : undefined),
     },
   };

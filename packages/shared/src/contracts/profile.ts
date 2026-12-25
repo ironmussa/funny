@@ -18,7 +18,6 @@ export const UTILITY_MODEL_AGENT_PROVIDERS = [
   'cursor',
   'opencode',
   'antigravity',
-  'deepagent',
 ] as const;
 
 /** Direct LLM API backends (plus legacy `claude-sdk` alias) kept for compatibility. */
@@ -97,7 +96,6 @@ export const updateProfileBody = z.object({
   providerKey: z.object({ id: z.string().min(1), value: z.string().nullable() }).optional(),
   githubToken: z.string().nullable().optional(),
   assemblyaiApiKey: z.string().nullable().optional(),
-  minimaxApiKey: z.string().nullable().optional(),
   setupCompleted: z.boolean().optional(),
   defaultEditor: z.string().optional(),
   useInternalEditor: z.boolean().optional(),

@@ -1,7 +1,6 @@
 import { useEffect } from 'react';
 import { useNavigate } from 'react-router-dom';
 
-import { loadTemplates } from '@/data/templates/loaders';
 import { useDocumentTitle } from '@/hooks/use-document-title';
 import { useGitStatusPolling } from '@/hooks/use-git-status-polling';
 import { useGlobalShortcuts } from '@/hooks/use-global-shortcuts';
@@ -38,7 +37,7 @@ interface ShellState {
  * Bundles every UI/store hook + mount-side effect that the App shell needs:
  *   - WebSocket connection, focus refresh, URL ↔ store sync, history tracking
  *   - Global keyboard shortcuts
- *   - loadProjects / loadTemplates on mount
+ *   - loadProjects on mount
  *   - document.title sync to selected project + branch
  *   - Right-pane visibility / full-screen view derivation
  *
@@ -93,7 +92,6 @@ export function useAppShell(): ShellState {
 
   useEffect(() => {
     loadProjects();
-    void loadTemplates();
     loadScratchThreads();
     loadSharedThreads();
   }, [loadProjects, loadScratchThreads, loadSharedThreads]);

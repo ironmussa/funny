@@ -3,6 +3,7 @@ import {
   type ClientPreferencesState,
   type FontChoice,
   type FontSizePreference,
+  type ProjectThreadsLimit,
 } from '@funny/client-core/stores/preferences';
 import type { ToolPermission, UpdateProfileRequest } from '@funny/shared';
 import type { ProfileResponse } from '@funny/shared/contracts/profile';
@@ -264,6 +265,8 @@ interface SettingsState {
   terminalFont: FontChoice;
   /** Programming ligatures in editors, diffs and code blocks (never terminals). */
   codeLigatures: boolean;
+  /** How many threads each project shows in the sidebar before "N more". */
+  projectThreadsLimit: ProjectThreadsLimit;
   notificationsEnabled: boolean;
   notificationSoundEnabled: boolean;
   /** `provider:model` keys hidden from the prompt input model picker. */
@@ -280,6 +283,7 @@ interface SettingsState {
   setReadingFont: (font: FontChoice) => void;
   setTerminalFont: (font: FontChoice) => void;
   setCodeLigatures: (enabled: boolean) => void;
+  setProjectThreadsLimit: (limit: ProjectThreadsLimit) => void;
   setNotificationsEnabled: (enabled: boolean) => void;
   setNotificationSoundEnabled: (enabled: boolean) => void;
   setPromptModelVisible: (combinedKey: string, visible: boolean) => void;
@@ -310,6 +314,7 @@ export const useSettingsStore = create<SettingsState>()((set, get) => ({
   readingFont: initialPreferences.readingFont,
   terminalFont: initialPreferences.terminalFont,
   codeLigatures: initialPreferences.codeLigatures,
+  projectThreadsLimit: initialPreferences.projectThreadsLimit,
   notificationsEnabled: initialPreferences.notificationsEnabled,
   notificationSoundEnabled: initialPreferences.notificationSoundEnabled,
   hiddenPromptModels: initialPreferences.hiddenPromptModels,
@@ -361,6 +366,9 @@ export const useSettingsStore = create<SettingsState>()((set, get) => ({
   setCodeLigatures: (enabled) => {
     portablePreferences.getState().setCodeLigatures(enabled);
   },
+  setProjectThreadsLimit: (limit) => {
+    portablePreferences.getState().setProjectThreadsLimit(limit);
+  },
   setNotificationsEnabled: (enabled) => {
     portablePreferences.getState().setNotificationsEnabled(enabled);
   },
@@ -407,6 +415,7 @@ portablePreferences.subscribe((preferences, previous) => {
     readingFont: preferences.readingFont,
     terminalFont: preferences.terminalFont,
     codeLigatures: preferences.codeLigatures,
+    projectThreadsLimit: preferences.projectThreadsLimit,
     notificationsEnabled: preferences.notificationsEnabled,
     notificationSoundEnabled: preferences.notificationSoundEnabled,
     hiddenPromptModels: preferences.hiddenPromptModels,

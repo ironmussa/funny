@@ -1,3 +1,7 @@
+import {
+  parseProjectThreadsLimit,
+  PROJECT_THREADS_LIMITS,
+} from '@funny/client-core/stores/preferences';
 import { Check } from 'lucide-react';
 import { useTheme } from 'next-themes';
 import { useCallback } from 'react';
@@ -277,7 +281,50 @@ function FontFamilyCard() {
   );
 }
 
-/** Settings > Appearance: theme, fonts and font size. */
+function ThreadListCard() {
+  const { t } = useTranslation();
+  const limit = useSettingsStore((s) => s.projectThreadsLimit);
+  const setLimit = useSettingsStore((s) => s.setProjectThreadsLimit);
+
+  return (
+    <div className="settings-card">
+      <SettingRow
+        settingId="appearance.project-threads-limit"
+        title={t('settings.projectThreadsLimit')}
+        description={t('settings.projectThreadsLimitDesc')}
+      >
+        <Select
+          value={String(limit)}
+          onValueChange={(value) => {
+            setLimit(parseProjectThreadsLimit(value));
+            toastSettingsSaved(t);
+          }}
+        >
+          <SelectTrigger
+            className="w-[140px]"
+            aria-label={t('settings.projectThreadsLimit')}
+            data-testid="preferences-project-threads-limit-select"
+          >
+            <SelectValue />
+          </SelectTrigger>
+          <SelectContent>
+            {PROJECT_THREADS_LIMITS.map((option) => (
+              <SelectItem
+                key={option}
+                value={String(option)}
+                data-testid={`preferences-project-threads-limit-${option}`}
+              >
+                {option}
+              </SelectItem>
+            ))}
+          </SelectContent>
+        </Select>
+      </SettingRow>
+    </div>
+  );
+}
+
+/** Settings > Appearance: theme, fonts, font size and the thread list. */
 export function AppearancePreferencesSection() {
   const { t } = useTranslation();
   return (
@@ -293,6 +340,10 @@ export function AppearancePreferencesSection() {
       <div className="mt-3">
         <FontSizeCard />
       </div>
+      <SettingsSection settingId="appearance.thread-list" className="mt-6">
+        {t('settings.threadList')}
+      </SettingsSection>
+      <ThreadListCard />
       <SettingsSection settingId="appearance.experimental" className="mt-6">
         {t('settings.experimental', 'Experimental')}
       </SettingsSection>

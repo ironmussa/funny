@@ -89,6 +89,22 @@ export const APPEARANCE_ENTRIES = [
     keywords: ['font', 'text size', 'zoom', 'tamaño', 'letra', 'fuente'],
   },
   {
+    id: 'appearance.thread-list',
+    scope: 'preferences',
+    page: 'appearance',
+    kind: 'section',
+    title: 'settings.threadList',
+  },
+  {
+    id: 'appearance.project-threads-limit',
+    scope: 'preferences',
+    page: 'appearance',
+    kind: 'row',
+    title: 'settings.projectThreadsLimit',
+    description: 'settings.projectThreadsLimitDesc',
+    keywords: ['sidebar', 'threads', 'limit', 'show more', 'hilos', 'proyecto', 'barra lateral'],
+  },
+  {
     id: 'appearance.experimental',
     scope: 'preferences',
     page: 'appearance',

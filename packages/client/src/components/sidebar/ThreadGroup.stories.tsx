@@ -242,7 +242,8 @@ export const WithViewAll: Story = {
       <ProjectMoreThreads
         id="funny"
         projectName="funny"
-        shown={5}
+        limit={8}
+        shown={8}
         total={17}
         partial={false}
         onShowMore={() => {}}
@@ -463,7 +464,8 @@ export const FullActivitySection: Story = {
         <ProjectMoreThreads
           id="funny"
           projectName="funny"
-          shown={5}
+          limit={8}
+          shown={8}
           total={17}
           partial={false}
           onShowMore={() => {}}

@@ -33,13 +33,10 @@ export function compactRowFor(threads: readonly Thread[]): CompactRow {
 /** The id of the group of the threads without a project. */
 export const SCRATCH_GROUP_ID = 'scratch';
 
-/** How many of its threads a project shows in the sidebar until "N more" is clicked. */
-export const PROJECT_THREADS_LIMIT = 5;
-
-/** How many more each click shows. */
+/** How many more threads of a project each click on "N more" shows. */
 export const PROJECT_THREADS_STEP = 10;
 
-/** How many threads each project shows, by group id; one without an entry shows the first few. */
+/** How many threads each project shows, by group id; one without an entry shows the user's limit. */
 export interface ShownThreads {
   [groupId: string]: number;
 }
@@ -56,11 +53,13 @@ export interface ProjectThreadGroup<T extends Thread> {
 /**
  * The first threads of each project, for a list grouped by project: the
  * projects by name, so an active thread does not move them, and each one's
- * threads in the list's order. Scratch threads are the last group.
+ * threads in the list's order. A project shows `limit` threads, or as many as
+ * `shown` says when that is more. Scratch threads are the last group.
  */
 export function groupThreadsByProject<T extends Thread>(
   threads: readonly T[],
   projectName: (projectId: string) => string,
+  limit: number,
   shown: ShownThreads = {},
 ): Array<ProjectThreadGroup<T>> {
   const groups = new Map<string, T[]>();
@@ -79,7 +78,7 @@ export function groupThreadsByProject<T extends Thread>(
   };
   return Array.from(groups, ([id, group]) => ({
     id,
-    threads: group.slice(0, shown[id] ?? PROJECT_THREADS_LIMIT),
+    threads: group.slice(0, Math.max(limit, shown[id] ?? 0)),
     total: group.length,
   })).sort((a, b) => byName(a.id, b.id));
 }

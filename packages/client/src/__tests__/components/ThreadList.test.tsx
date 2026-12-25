@@ -12,6 +12,7 @@ import { buildProject, withProjects } from '@/data/projects/testing';
 import { getDataLayer } from '@/data/runtime';
 import { buildThread, seedThreadIndex, withThreadIndex } from '@/data/threads/testing';
 import { useProjectStore } from '@/stores/project-store';
+import { useSettingsStore } from '@/stores/settings-store';
 import { useThreadGroupsStore } from '@/stores/thread-groups-store';
 import { useThreadStore } from '@/stores/thread-store';
 import { useUIStore } from '@/stores/ui-store';
@@ -434,21 +435,18 @@ describe('ThreadList', () => {
     const action = (key: 'more' | 'less' | 'search', projectId = 'p1') =>
       screen.queryByTestId(`sidebar-project-${key}-${projectId}`);
 
-    test('each project shows its first five, running ones first, and says how many are left', () => {
+    test('each project shows its first eight, running ones first, and says how many are left', () => {
       seed({
-        p1: [...many('p1', 7), makeThread('run-1', { status: 'running' })],
-        p2: many('p2', 5),
+        p1: [...many('p1', 10), makeThread('run-1', { status: 'running' })],
+        p2: many('p2', 8),
       });
       renderWithProviders(<ThreadList {...noopHandlers} />);
 
       expect(rowsOf('p1')).toEqual([
         'thread-item-run-1',
-        'thread-item-p1-6',
-        'thread-item-p1-5',
-        'thread-item-p1-4',
-        'thread-item-p1-3',
+        ...[9, 8, 7, 6, 5, 4, 3].map((i) => `thread-item-p1-${i}`),
       ]);
-      expect(rowsOf('p2')).toHaveLength(5);
+      expect(rowsOf('p2')).toHaveLength(8);
       expect(screen.getByTestId('sidebar-project-list-p1')).toContainElement(action('more'));
       expect(action('more')).toHaveTextContent('sidebar.moreThreads');
       expect(action('search')).not.toBeInTheDocument();
@@ -457,28 +455,57 @@ describe('ThreadList', () => {
     });
 
     test('each click shows ten more of that project alone, and Show less goes back', () => {
-      seed({ p1: many('p1', 18), p2: many('p2', 7) });
+      seed({ p1: many('p1', 21), p2: many('p2', 9) });
       renderWithProviders(<ThreadList {...noopHandlers} />);
 
       fireEvent.click(action('more')!);
-      expect(rowsOf('p1')).toHaveLength(15);
-      expect(rowsOf('p2')).toHaveLength(5);
+      expect(rowsOf('p1')).toHaveLength(18);
+      expect(rowsOf('p2')).toHaveLength(8);
       expect(action('less')).toBeInTheDocument();
 
       fireEvent.click(action('more')!);
-      expect(rowsOf('p1')).toHaveLength(18);
+      expect(rowsOf('p1')).toHaveLength(21);
       expect(action('more')).not.toBeInTheDocument();
 
       fireEvent.click(action('less')!);
-      expect(rowsOf('p1')).toHaveLength(5);
+      expect(rowsOf('p1')).toHaveLength(8);
       expect(action('less')).not.toBeInTheDocument();
     });
 
+    test('the user chooses how many each project shows, and Show less goes back to that', () => {
+      const setLimit = useSettingsStore.getState().setProjectThreadsLimit;
+      try {
+        setLimit(5);
+        seed({ p1: many('p1', 25), p2: many('p2', 6) });
+        renderWithProviders(<ThreadList {...noopHandlers} />);
+        expect(rowsOf('p1')).toHaveLength(5);
+        expect(rowsOf('p2')).toHaveLength(5);
+
+        fireEvent.click(action('more')!);
+        expect(rowsOf('p1')).toHaveLength(15);
+        // A project opened further than the new limit stays open; the others follow it.
+        act(() => setLimit(10));
+        expect(rowsOf('p1')).toHaveLength(15);
+        expect(rowsOf('p2')).toHaveLength(6);
+        fireEvent.click(action('less')!);
+        expect(rowsOf('p1')).toHaveLength(10);
+
+        // A limit above what a project was opened to wins, with nothing to close.
+        fireEvent.click(action('more')!);
+        fireEvent.click(action('less')!);
+        act(() => setLimit(20));
+        expect(rowsOf('p1')).toHaveLength(20);
+        expect(action('less')).not.toBeInTheDocument();
+      } finally {
+        act(() => setLimit(8));
+      }
+    });
+
     test('a project with threads that are not loaded does not give a false count', () => {
-      seed({ p1: many('p1', 7), p2: many('p2', 3) });
+      seed({ p1: many('p1', 10), p2: many('p2', 3) });
       seedThreadIndex({
         threadIdsByProject: {
-          p1: many('p1', 7).map((th) => th.id),
+          p1: many('p1', 10).map((th) => th.id),
           p2: many('p2', 3).map((th) => th.id),
         },
         threadTotalByProject: { p1: 900, p2: 60 },
@@ -491,7 +518,7 @@ describe('ThreadList', () => {
     });
 
     test('Search all opens the thread search popup on that project', () => {
-      seed({ p1: many('p1', 6) });
+      seed({ p1: many('p1', 9) });
       useUIStore.setState({ threadSearchOpen: false, threadSearchProjectId: undefined });
       mockNavigate.mockClear();
 

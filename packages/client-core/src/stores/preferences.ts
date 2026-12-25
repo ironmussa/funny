@@ -83,6 +83,18 @@ const READING_FONT = { fallback: 'inherit', allowInherit: true } as const;
 /** Terminal font. Default: the code font. */
 const TERMINAL_FONT = { fallback: 'inherit', allowInherit: true } as const;
 
+/** How many of its threads a project may show in the sidebar before "N more". */
+export const PROJECT_THREADS_LIMITS = [5, 8, 10, 15, 20] as const;
+export type ProjectThreadsLimit = (typeof PROJECT_THREADS_LIMITS)[number];
+export const DEFAULT_PROJECT_THREADS_LIMIT: ProjectThreadsLimit = 8;
+
+/** Parse a stored limit; anything that is not one of the choices gives the default. */
+export function parseProjectThreadsLimit(raw: string | null): ProjectThreadsLimit {
+  return (
+    PROJECT_THREADS_LIMITS.find((limit) => String(limit) === raw) ?? DEFAULT_PROJECT_THREADS_LIMIT
+  );
+}
+
 export const PREFERENCE_KEYS = {
   fontSize: 'funny_font_size',
   uiFont: 'funny_ui_font',
@@ -90,6 +102,7 @@ export const PREFERENCE_KEYS = {
   readingFont: 'funny_reading_font',
   terminalFont: 'funny_terminal_font',
   codeLigatures: 'funny_code_ligatures',
+  projectThreadsLimit: 'funny_project_threads_limit',
   notificationsEnabled: 'funny_notifications_enabled',
   notificationSoundEnabled: 'funny_notifications_sound',
   hiddenPromptModels: 'funny_hidden_prompt_models',
@@ -106,6 +119,8 @@ export interface ClientPreferencesState {
   terminalFont: FontChoice;
   /** Programming ligatures in editors, diffs and code blocks (never terminals). */
   codeLigatures: boolean;
+  /** How many threads each project shows in the sidebar before "N more". */
+  projectThreadsLimit: ProjectThreadsLimit;
   notificationsEnabled: boolean;
   notificationSoundEnabled: boolean;
   hiddenPromptModels: string[];
@@ -115,6 +130,7 @@ export interface ClientPreferencesState {
   setReadingFont(value: FontChoice): void;
   setTerminalFont(value: FontChoice): void;
   setCodeLigatures(value: boolean): void;
+  setProjectThreadsLimit(value: ProjectThreadsLimit): void;
   setNotificationsEnabled(value: boolean): void;
   setNotificationSoundEnabled(value: boolean): void;
   setHiddenPromptModels(value: string[]): void;
@@ -202,6 +218,9 @@ export function createClientPreferencesStore(options: {
       TERMINAL_FONT,
     ),
     codeLigatures: safeRead(storage, diagnostics, PREFERENCE_KEYS.codeLigatures) === '1',
+    projectThreadsLimit: parseProjectThreadsLimit(
+      safeRead(storage, diagnostics, PREFERENCE_KEYS.projectThreadsLimit),
+    ),
     notificationsEnabled:
       safeRead(storage, diagnostics, PREFERENCE_KEYS.notificationsEnabled) === '1',
     notificationSoundEnabled:
@@ -235,6 +254,10 @@ export function createClientPreferencesStore(options: {
       set({ codeLigatures: value });
       storage.write(PREFERENCE_KEYS.codeLigatures, value ? '1' : '0');
     },
+    setProjectThreadsLimit(value) {
+      set({ projectThreadsLimit: value });
+      storage.write(PREFERENCE_KEYS.projectThreadsLimit, String(value));
+    },
     setNotificationsEnabled(value) {
       set({ notificationsEnabled: value });
       storage.write(PREFERENCE_KEYS.notificationsEnabled, value ? '1' : '0');
@@ -258,6 +281,9 @@ export function createClientPreferencesStore(options: {
     }
     const fontPatch = fontPreferencePatch(change.key, change.value);
     if (fontPatch) store.setState(fontPatch);
+    if (change.key === PREFERENCE_KEYS.projectThreadsLimit) {
+      store.setState({ projectThreadsLimit: parseProjectThreadsLimit(change.value) });
+    }
     if (change.key === PREFERENCE_KEYS.notificationsEnabled) {
       store.setState({ notificationsEnabled: change.value === '1' });
     }

@@ -28,6 +28,7 @@ import { cn } from '@/lib/utils';
 import { goToThread } from '@/navigation/go-to-thread';
 import { buildThreadPath } from '@/navigation/thread-paths';
 import { useActivitySortStore } from '@/stores/activity-sort-store';
+import { useSettingsStore } from '@/stores/settings-store';
 import { useSidebarProjectStore } from '@/stores/sidebar-project-store';
 import { useThreadGroupsStore, type ThreadGroupId } from '@/stores/thread-groups-store';
 import { useThreadStore } from '@/stores/thread-store';
@@ -38,7 +39,6 @@ import { ProjectMoreThreads } from './ProjectMoreThreads';
 import {
   compactRowFor,
   groupThreadsByProject,
-  PROJECT_THREADS_LIMIT,
   PROJECT_THREADS_STEP,
   SCRATCH_GROUP_ID,
   type CompactRow,
@@ -116,6 +116,7 @@ function useListedThreads(
   }, [inScope, scratchPicked, pickedProjectIds]);
   const projects = useProjects();
   const sort = useActivitySortStore((s) => s.sort);
+  const limit = useSettingsStore((s) => s.projectThreadsLimit);
 
   const partial = usePartlyLoadedProjects(loadedThreads);
 
@@ -150,13 +151,14 @@ function useListedThreads(
       groups: groupThreadsByProject(
         activity.filter((thread) => !thread.pinned),
         (projectId) => projectMap.get(projectId)?.name ?? projectId,
+        limit,
         shown,
       ).map((group) => ({
         ...group,
         threads: group.threads.map(enrich),
       })),
     };
-  }, [loadedThreads, projects, sort, variant, shown, _t]);
+  }, [loadedThreads, projects, sort, variant, limit, shown, _t]);
   return useMemo(() => ({ ...listed, partial }), [listed, partial]);
 }
 
@@ -313,12 +315,13 @@ function ActivitySection(props: {
   groups: ListedThreads['groups'];
   /** The projects with threads that are not loaded. */
   partial: ReadonlySet<string>;
-  /** Show `count` of a project's threads. */
+  /** Show `count` of a project's threads; never fewer than the user's limit, so 0 closes it. */
   onShow: (groupId: string, count: number) => void;
   onDeleteProject: ThreadListProps['onDeleteProject'];
   renderRows: (threads: readonly EnrichedThread[]) => ReactNode;
 }) {
   const { t } = useTranslation();
+  const limit = useSettingsStore((s) => s.projectThreadsLimit);
   return (
     <section
       aria-labelledby="sidebar-activity-title"
@@ -353,13 +356,14 @@ function ActivitySection(props: {
               <ProjectMoreThreads
                 id={group.id}
                 projectName={first.projectName}
+                limit={limit}
                 shown={group.threads.length}
                 total={group.total}
                 partial={props.partial.has(group.id)}
                 onShowMore={() =>
                   props.onShow(group.id, group.threads.length + PROJECT_THREADS_STEP)
                 }
-                onShowLess={() => props.onShow(group.id, PROJECT_THREADS_LIMIT)}
+                onShowLess={() => props.onShow(group.id, 0)}
                 onSearchAll={() => searchAllThreadsOf(group.id)}
               />
             </ProjectThreads>

@@ -91,6 +91,37 @@ describe('portable client stores', () => {
     store.dispose();
   });
 
+  test('loads, writes and syncs how many threads a project shows', () => {
+    const storeWith = (storage: Record<string, string>) => {
+      const host = createInMemoryPlatform({ storage });
+      const store = createClientPreferencesStore({
+        storage: host.platform.storage,
+        diagnostics: host.platform.diagnostics,
+        defaultHiddenPromptModels: () => [],
+      });
+      return { host, store };
+    };
+    const key = PREFERENCE_KEYS.projectThreadsLimit;
+    const limitFor = (stored: Record<string, string>) => {
+      const { store } = storeWith(stored);
+      store.dispose();
+      return store.getState().projectThreadsLimit;
+    };
+    expect(limitFor({})).toBe(8);
+    expect(limitFor({ [key]: '15' })).toBe(15);
+    for (const invalid of ['', '7', '-5', '5.0', 'many']) {
+      expect(limitFor({ [key]: invalid })).toBe(8);
+    }
+
+    const { host, store } = storeWith({});
+    store.getState().setProjectThreadsLimit(20);
+    expect(store.getState().projectThreadsLimit).toBe(20);
+    expect(host.controls.storageSnapshot()[key]).toBe('20');
+    host.controls.setStorage(key, '5');
+    expect(store.getState().projectThreadsLimit).toBe(5);
+    store.dispose();
+  });
+
   test('opens, probes, resets, and disposes the circuit breaker deterministically', async () => {
     const timers = new Map<number, () => void>();
     let nextTimer = 1;

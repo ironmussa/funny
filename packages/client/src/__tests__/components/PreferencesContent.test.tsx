@@ -99,6 +99,7 @@ describe('PreferencesContent', () => {
     expect(screen.getByTestId('preferences-theme-one-dark')).toBeInTheDocument();
     expect(screen.getByTestId('preferences-theme-monochrome-dark')).toBeInTheDocument();
     expect(screen.getByTestId('preferences-font-size-select')).toBeInTheDocument();
+    expect(screen.getByTestId('preferences-project-threads-limit-select')).toHaveTextContent('8');
   });
 
   test('github page shows the clear button once a token is stored', async () => {

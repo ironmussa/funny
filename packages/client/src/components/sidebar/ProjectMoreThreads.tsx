@@ -1,13 +1,13 @@
 import type { ReactNode } from 'react';
 import { useTranslation } from 'react-i18next';
 
-import { PROJECT_THREADS_LIMIT } from './thread-row-meta';
-
 interface ProjectMoreThreadsProps {
   /** The project's id, the last part of every test id. */
   id: string;
   /** Whose threads, for assistive technology: a list has one of these rows per project. */
   projectName: string;
+  /** How many threads a project shows until "N more" is clicked. */
+  limit: number;
   /** How many of its threads the list shows. */
   shown: number;
   /** How many it could show. */
@@ -28,6 +28,7 @@ interface ProjectMoreThreadsProps {
 export function ProjectMoreThreads({
   id,
   projectName,
+  limit,
   shown,
   total,
   partial,
@@ -37,7 +38,7 @@ export function ProjectMoreThreads({
 }: ProjectMoreThreadsProps) {
   const { t } = useTranslation();
   const left = total - shown;
-  const expanded = shown > PROJECT_THREADS_LIMIT;
+  const expanded = shown > limit;
   if (left <= 0 && !expanded && !partial) return null;
 
   const actions: Array<{ key: string; label: string; onClick: () => void }> = [];

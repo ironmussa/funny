@@ -4,10 +4,10 @@ import type { TFunction } from 'i18next';
 import { cn } from '@/lib/utils';
 
 const DOT_CLASS: Record<AutomationRun['status'], string> = {
-  checking: 'bg-status-info/50 animate-pulse',
-  running: 'bg-status-info animate-pulse',
-  completed: 'bg-status-success',
-  failed: 'bg-status-error',
+  checking: 'bg-thread-dot-info/50 animate-pulse',
+  running: 'bg-thread-dot-info animate-pulse',
+  completed: 'bg-thread-dot-completed',
+  failed: 'bg-thread-dot-stopped',
   archived: 'bg-muted-foreground',
 };
 

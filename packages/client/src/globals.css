@@ -158,9 +158,12 @@
   --color-thread-icon-failed: var(--thread-icon-failed, var(--color-red-400));
   --color-thread-icon-interrupted: var(--thread-icon-interrupted, var(--color-orange-400));
   /* Status dots (thread lists): small, so they take a stronger color than
-     the icon of the same status. */
+     the icon of the same status. They are colored in every theme: one whose
+     status colors are gray (Monochrome) sets its own `--thread-dot-*`. */
+  --color-thread-dot-info: var(--thread-dot-info, hsl(var(--status-info)));
+  --color-thread-dot-stopped: var(--thread-dot-failed, hsl(var(--status-error)));
   --color-thread-dot-running: var(--thread-dot-running, var(--color-gray-400));
-  --color-thread-dot-completed: var(--thread-dot-completed, var(--color-thread-icon-completed));
+  --color-thread-dot-completed: var(--thread-dot-completed, hsl(var(--status-success)));
   --color-thread-dot-failed: var(--thread-dot-failed, var(--color-thread-icon-failed));
   --color-thread-dot-interrupted: var(
     --thread-dot-interrupted,
@@ -1082,6 +1085,12 @@ mark.md-search-match[data-active='true'] {
     --status-neutral: 0 0% 60%;
     --status-violet: 0 0% 40%;
 
+    /* The status dots keep their color; the rest of the theme is gray. */
+    --thread-dot-info: hsl(217 91% 60%);
+    --thread-dot-completed: hsl(142 71% 40%);
+    --thread-dot-failed: hsl(0 84% 60%);
+    --thread-dot-interrupted: hsl(25 95% 53%);
+
     --diff-added: 142 70% 25%;
     --diff-removed: 0 65% 42%;
 
@@ -1197,6 +1206,14 @@ mark.md-search-match[data-active='true'] {
     --terminal-bright-cyan: #b4f9f8;
     --terminal-bright-white: #ffffff;
     --terminal-selection: #2e3c64;
+  }
+
+  /* The status dots have Minimal's colors; the rest of the theme is gray. */
+  .theme-monochrome-dark {
+    --thread-dot-info: hsl(206 70% 70%);
+    --thread-dot-completed: hsl(138 62% 56%);
+    --thread-dot-failed: hsl(0 88% 66%);
+    --thread-dot-interrupted: hsl(30 95% 58%);
   }
 
   /* ── Minimal (Dark) ───────────────────────────────────────────

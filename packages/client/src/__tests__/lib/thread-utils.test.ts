@@ -96,6 +96,22 @@ describe('statusConfig', () => {
     expect(css).toMatch(/^ {2}\.status-glyph-dots \.status-glyph-dot \{\s*display: block;/m);
   });
 
+  // Monochrome's status colors are gray, so its dots were black and gray.
+  test('the gray themes give the dots a color', async () => {
+    const css = await Bun.file(new URL('../../globals.css', import.meta.url).pathname).text();
+    for (const theme of ['theme-monochrome', 'theme-monochrome-dark']) {
+      const rules = [...css.matchAll(new RegExp(`^ {2}\\.${theme} \\{([^}]*)\\}`, 'gm'))]
+        .map((match) => match[1])
+        .join('');
+      for (const dot of ['info', 'completed', 'failed', 'interrupted']) {
+        const saturation = rules.match(
+          new RegExp(`--thread-dot-${dot}: hsl\\([\\d.]+ ([\\d.]+)%`),
+        )?.[1];
+        expect(Number(saturation)).toBeGreaterThan(50);
+      }
+    }
+  });
+
   // setting_up → pending → running is one launch; a different icon for
   // pending made the spinner flicker off and on while a thread started.
   test('pending uses the same spinner as setting_up and running', () => {

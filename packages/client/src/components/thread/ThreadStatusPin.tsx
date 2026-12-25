@@ -139,7 +139,7 @@ export function ThreadRowStatusGlyph({
 
 /** Something new in a thread the user has not opened since. */
 function UnreadDot({ size }: { size: GlyphSize }) {
-  return <span className={cn('bg-status-info block rounded-full', DOT_CLASS[size])} />;
+  return <span className={cn('bg-thread-dot-info block rounded-full', DOT_CLASS[size])} />;
 }
 
 /** The pin's glyph at rest (hidden on hover where the pin toggle shows). */
@@ -269,7 +269,7 @@ function ThreadStatusIcon({
   const glyph =
     displayStatus === 'stopped' ? (
       <span
-        className={cn('bg-status-error block rounded-full', DOT_CLASS[size])}
+        className={cn('bg-thread-dot-stopped block rounded-full', DOT_CLASS[size])}
         data-testid={`thread-stopped-dot-${threadId}`}
       />
     ) : (

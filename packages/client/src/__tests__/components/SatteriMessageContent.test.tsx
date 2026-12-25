@@ -1,7 +1,7 @@
-import { beforeEach, describe, expect, test, vi, mock } from 'bun:test';
+import { afterEach, beforeEach, describe, expect, test, vi, mock } from 'bun:test';
 
 import { fireEvent, render, screen, waitFor } from '@testing-library/react';
-import { errAsync } from 'neverthrow';
+import { errAsync, okAsync } from 'neverthrow';
 import { MemoryRouter, useLocation } from 'react-router-dom';
 
 const markdown = (() => ({
@@ -17,9 +17,13 @@ import { createDataLayer } from '@/data/data-layer';
 import { buildProject, seedProjects } from '@/data/projects/testing';
 import { replaceDataLayer } from '@/data/runtime';
 import { buildThread, seedProjectThreads } from '@/data/threads/testing';
+import { gitApi } from '@/lib/api/git';
+import { githubApi } from '@/lib/api/github';
 import { threadsApi } from '@/lib/api/threads';
+import { useGitHubItemViewerStore } from '@/stores/github-item-viewer-store';
 import { useMediaPreviewStore } from '@/stores/media-preview-store';
 import { useProjectStore } from '@/stores/project-store';
+import { ThreadProvider } from '@/stores/thread-context';
 
 function Location() {
   const { pathname, search } = useLocation();
@@ -293,6 +297,86 @@ describe('SatteriMessageContent', () => {
       );
       expect(screen.queryByTestId('message-thread-link-gone')).toBeNull();
       getThread.mockRestore();
+    });
+  });
+
+  describe('GitHub references', () => {
+    const PULL = 'https://github.com/acme/app/pull';
+    const item = (number: number, kind: 'pr' | 'issue', state: 'open' | 'closed' | 'merged') => ({
+      kind,
+      number,
+      state,
+      title: `Item ${number}`,
+      url: `https://github.com/acme/app/${kind === 'pr' ? 'pull' : 'issues'}/${number}`,
+    });
+    let githubItem: ReturnType<typeof vi.spyOn>;
+    let remoteUrl: ReturnType<typeof vi.spyOn>;
+
+    beforeEach(() => {
+      replaceDataLayer(createDataLayer({ userId: null }));
+      seedProjectThreads({ p1: [buildThread({ id: 't1', projectId: 'p1' })] });
+      remoteUrl = vi
+        .spyOn(gitApi, 'projectGetRemoteUrl')
+        .mockReturnValue(okAsync({ remoteUrl: 'git@github.com:acme/app.git' }));
+      githubItem = vi.spyOn(githubApi, 'githubItem').mockImplementation((_project, number) => {
+        if (number === 716) return okAsync(item(716, 'pr', 'merged'));
+        if (number === 717) return okAsync(item(717, 'pr', 'open'));
+        if (number === 595) return okAsync(item(595, 'issue', 'closed'));
+        return errAsync({ type: 'NOT_FOUND', message: 'Not found' });
+      });
+    });
+    afterEach(() => {
+      githubItem.mockRestore();
+      remoteUrl.mockRestore();
+      useGitHubItemViewerStore.getState().close();
+    });
+
+    function renderInThread(html: string, githubRefs = true) {
+      markdown.renderReadyMarkdownToSafeHtml.mockReturnValue(html);
+      return render(
+        <MemoryRouter>
+          <TooltipProvider delayDuration={0}>
+            <ThreadProvider threadId="t1">
+              <SatteriMessageContent content="message" githubRefs={githubRefs} />
+            </ThreadProvider>
+          </TooltipProvider>
+        </MemoryRouter>,
+      );
+    }
+
+    test('text and links that name a PR or an issue show its chip and state', async () => {
+      renderInThread(
+        `<p>Enqueue <strong>PR #716</strong>, <a href="${PULL}/717">PR #717</a>, #595</p>`,
+      );
+
+      const merged = await screen.findByTestId('message-github-pr-716');
+      expect(screen.getByTestId('message-github-pr-716-icon-MERGED')).toBeInTheDocument();
+      expect(await screen.findByTestId('message-github-pr-717')).toBeInTheDocument();
+      expect(await screen.findByTestId('message-github-issue-595-icon-closed')).toBeInTheDocument();
+      expect(screen.getByText('PR #717').hidden).toBe(true);
+
+      fireEvent.click(merged);
+      expect(useGitHubItemViewerStore.getState().target).toMatchObject({
+        kind: 'pr',
+        projectId: 'p1',
+        number: 716,
+      });
+    });
+
+    test('a number that does not exist and an item of another repository stay as written', async () => {
+      const { container } = renderInThread(
+        '<p>See #999 and <a href="https://github.com/other/repo/pull/716">#716</a></p>',
+      );
+
+      await waitFor(() => expect(githubItem).toHaveBeenCalledWith('p1', 999));
+      expect(githubItem).toHaveBeenCalledTimes(1);
+      expect(container.textContent).toBe('See #999 and #716');
+      expect(screen.getByRole('link', { name: '#716' })).toBeVisible();
+    });
+
+    test('content that is not a thread message (a file preview) keeps its text', () => {
+      const { container } = renderInThread('<p>PR #716</p>', false);
+      expect(container.querySelector('[data-satteri-github-ref]')).toBeNull();
     });
   });
 });

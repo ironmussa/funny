@@ -12,12 +12,15 @@ import { SatteriMessageContent } from './SatteriMessageContent';
 export const MessageContent = memo(function MessageContent({
   content,
   basePath,
+  githubRefs,
 }: {
   content: string;
   /** Folder relative links resolve against; defaults to the active thread's workspace. */
   basePath?: string | null;
+  /** Show references to the project's issues and PRs as chips (a thread's messages). */
+  githubRefs?: boolean;
 }) {
-  return <SatteriMessageContent content={content} basePath={basePath} />;
+  return <SatteriMessageContent content={content} basePath={basePath} githubRefs={githubRefs} />;
 });
 
 export function CopyButton({ content }: { content: string }) {

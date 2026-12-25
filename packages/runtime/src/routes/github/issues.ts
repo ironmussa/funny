@@ -1,5 +1,6 @@
 import { listBranches } from '@funny/core/git';
 import type { EnrichedGitHubIssue, GitHubIssue } from '@funny/shared';
+import type { GitHubItemSummary } from '@funny/shared/contracts/github-issues';
 import { Hono } from 'hono';
 
 import { log } from '../../lib/logger.js';
@@ -212,6 +213,49 @@ issueRoutes.get('/issue', async (c) => {
       suggestedBranchName: suggestBranchName(raw.number, raw.title),
     };
     return c.json({ issue });
+  } catch (error: any) {
+    return c.json({ error: error.message }, 502);
+  }
+});
+
+/** GitHub's REST issue, which is also how it answers a pull request's number. */
+interface RawIssueOrPR {
+  number: number;
+  title: string;
+  state: 'open' | 'closed';
+  html_url: string;
+  pull_request?: { merged_at?: string | null };
+}
+
+export function itemSummary(raw: RawIssueOrPR): GitHubItemSummary {
+  return {
+    kind: raw.pull_request ? 'pr' : 'issue',
+    number: raw.number,
+    title: raw.title,
+    state: raw.pull_request?.merged_at ? 'merged' : raw.state,
+    url: raw.html_url,
+  };
+}
+
+// ── GET /item — whether a number is an issue or a pull request, and its state ──
+
+issueRoutes.get('/item', async (c) => {
+  const projectId = c.req.query('projectId');
+  const number = positiveIntParam(c, 'number');
+  if (!projectId || !number) {
+    return c.json({ error: 'projectId and number are required' }, 400);
+  }
+
+  const repo = await githubRepoFor(c, projectId);
+  if (repo instanceof Response) return repo;
+
+  try {
+    const res = await fetchIssue(repo, number);
+    // 410: a deleted issue.
+    if (res.status === 404 || res.status === 410) return c.json({ error: 'Not found' }, 404);
+    if (!res.ok) return c.json({ error: `GitHub API error: ${res.status}` }, 502);
+    // SAFETY: the shape of GitHub's REST issue response.
+    return c.json(itemSummary((await res.json()) as RawIssueOrPR));
   } catch (error: any) {
     return c.json({ error: error.message }, 502);
   }

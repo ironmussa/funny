@@ -1,4 +1,7 @@
 import type { PRDetail, PRReviewThread } from '@funny/shared';
+import type { GitHubItemSummary } from '@funny/shared/contracts/github-issues';
+import type { DomainError } from '@funny/shared/errors';
+import { errAsync, okAsync } from 'neverthrow';
 
 import { githubApi } from '@/lib/api/github';
 import { createClientLogger } from '@/lib/client-logger';
@@ -36,6 +39,31 @@ export function prThreadsQuery(projectId: string, prNumber: number) {
         unwrapResult(githubApi.githubPRThreads(projectId, prNumber)).then((r) => r.threads),
       ),
     staleTime: PR_STALE_MS,
+  };
+}
+
+/** A reference in a message shows a state, not live progress: a minute is fresh enough. */
+const ITEM_STALE_MS = 60_000;
+
+/**
+ * What a `#N` of the project's repository names, shared by every message that
+ * mentions it; `null` when the repository has no such number (kept like an
+ * answer, so it is not asked again for each mention).
+ */
+export function githubItemQuery(projectId: string, number: number) {
+  return {
+    queryKey: ['github-item', projectId, number] as const,
+    queryFn: (): Promise<GitHubItemSummary | null> =>
+      trackRateLimit(
+        unwrapResult(
+          githubApi
+            .githubItem(projectId, number)
+            .orElse((error) =>
+              error.type === 'NOT_FOUND' ? okAsync<null, DomainError>(null) : errAsync(error),
+            ),
+        ),
+      ),
+    staleTime: ITEM_STALE_MS,
   };
 }
 

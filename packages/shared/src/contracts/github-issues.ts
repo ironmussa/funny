@@ -1,5 +1,6 @@
 /**
- * Writes to a project's GitHub issues from the Issues tab. Browser-safe: the
+ * A project's GitHub issues: writes from the Issues tab, and what a `#N`
+ * reference names. Browser-safe: the
  * runner route validates against these limits and the client uses the types.
  */
 
@@ -22,4 +23,16 @@ export const MAX_LABELS_PER_ADD = 5;
 export interface AddIssueLabelsResult {
   labeled: number[];
   failed: Array<{ issueNumber: number; message: string }>;
+}
+
+/**
+ * What `GET /api/github/item` answers: the issue or pull request a number of
+ * the project's repository names (GitHub counts both with one sequence).
+ */
+export interface GitHubItemSummary {
+  kind: 'issue' | 'pr';
+  number: number;
+  title: string;
+  state: 'open' | 'closed' | 'merged';
+  url: string;
 }

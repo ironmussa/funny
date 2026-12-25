@@ -13,6 +13,7 @@ import {
 import { createPortal } from 'react-dom';
 import { useTranslation } from 'react-i18next';
 
+import { MarkdownGitHubRef } from '@/components/thread/MarkdownGitHubRef';
 import { MarkdownThreadLink } from '@/components/thread/MessageThreadLink';
 import { toast } from '@/components/ui/toast';
 import { readProject } from '@/data/projects/read';
@@ -26,6 +27,7 @@ import {
   isAbsoluteFilePath,
   resolveMarkdownFilePath,
 } from '@/lib/markdown-file-links';
+import { findBareGitHubRefs, githubRefOfLink, type GitHubRef } from '@/lib/markdown-github-refs';
 import { getMarkdownThreadLinkId } from '@/lib/markdown-thread-links';
 import { isMediaFile } from '@/lib/media-preview';
 import { renderMarkdownToSafeHtml, renderReadyMarkdownToSafeHtml } from '@/lib/satteri-markdown';
@@ -184,7 +186,7 @@ function enhanceLink(link: HTMLAnchorElement, linkBase: string | null): void {
     enhanceFileLink(link, filePath, linkBase);
     return;
   }
-  // A link to a funny thread gets a chip beside it (`mountThreadLinks`); the
+  // A link to a funny thread gets a chip beside it (`mountChips`); the
   // anchor keeps its URL and behaviour for when the thread cannot be read.
   const threadId = getMarkdownThreadLinkId(href);
   if (threadId) link.dataset.satteriThreadId = threadId;
@@ -196,7 +198,8 @@ function enhanceLink(link: HTMLAnchorElement, linkBase: string | null): void {
 }
 
 /** Text inside these is left alone: links, code blocks, controls and mounted chips. */
-const NO_BARE_PATH_LINKS = 'a, pre, button, script, style, [data-satteri-thread-host]';
+const NO_BARE_PATH_LINKS =
+  'a, pre, button, script, style, [data-satteri-chip-host], [data-satteri-github-ref]';
 
 function fileLinkFor(path: string, linkBase: string | null): HTMLAnchorElement {
   const link = document.createElement('a');
@@ -322,55 +325,113 @@ function enhanceStaticHtml(root: HTMLElement, linkBase: string | null): void {
   }
 }
 
-/** A thread link's chip, rendered into `host`, a span just before its `anchor`. */
-interface ThreadLinkMount {
-  key: number;
-  host: HTMLElement;
-  threadId: string;
-  /** Shows the link's own anchor (the thread cannot be read) or hides it. */
-  showAnchor: (shown: boolean) => void;
+/** Wraps each `#N` written as text, so a chip can take its place (`mountChips`). */
+function markBareGitHubRefs(root: HTMLElement): void {
+  for (const node of proseTextNodes(root)) {
+    const text = node.data;
+    const refs = findBareGitHubRefs(text);
+    if (refs.length === 0) continue;
+    const fragment = document.createDocumentFragment();
+    let cursor = 0;
+    for (const { start, end, number } of refs) {
+      const original = document.createElement('span');
+      original.dataset.satteriGithubRef = String(number);
+      original.textContent = text.slice(start, end);
+      fragment.append(text.slice(cursor, start), original);
+      cursor = end;
+    }
+    fragment.append(text.slice(cursor));
+    node.replaceWith(fragment);
+  }
 }
 
-const threadLinkHostKeys = new WeakMap<HTMLElement, number>();
-let nextThreadLinkHostKey = 0;
+/** Marks the message's references to a GitHub issue or PR: links and plain `#N`. */
+function markGitHubRefs(root: HTMLElement): void {
+  for (const link of root.querySelectorAll<HTMLAnchorElement>('a[href]')) {
+    if (link.closest('[data-satteri-chip-host]')) continue;
+    const ref = githubRefOfLink(link.getAttribute('href'), link.textContent);
+    if (ref) link.dataset.satteriGithubRef = String(ref.number);
+  }
+  markBareGitHubRefs(root);
+}
+
+/** What a chip of the message stands for: a funny thread, or a GitHub issue or PR. */
+type ChipTarget = { type: 'thread'; threadId: string } | { type: 'github'; ref: GitHubRef };
+
+/** A chip rendered into `host`, a span just before the link or text it replaces. */
+interface ChipMount {
+  key: number;
+  host: HTMLElement;
+  target: ChipTarget;
+  /** Shows the link or text as it was written (the chip cannot be shown) or hides it. */
+  showOriginal: (shown: boolean) => void;
+}
+
+const chipHostKeys = new WeakMap<HTMLElement, number>();
+let nextChipHostKey = 0;
+
+function chipTargetOf(original: HTMLElement): ChipTarget | null {
+  const { satteriThreadId, satteriGithubRef } = original.dataset;
+  if (satteriThreadId) return { type: 'thread', threadId: satteriThreadId };
+  if (!satteriGithubRef) return null;
+  const ref =
+    original instanceof HTMLAnchorElement
+      ? githubRefOfLink(original.getAttribute('href'), original.textContent)
+      : { number: Number(satteriGithubRef) };
+  return ref && { type: 'github', ref };
+}
+
+/** The span before `original` that holds its chip, made on first use. */
+function chipHostFor(original: HTMLElement, target: ChipTarget): HTMLElement {
+  const previous = original.previousElementSibling;
+  if (
+    previous instanceof HTMLElement &&
+    previous.dataset.satteriChipHost !== undefined &&
+    previous.nextSibling === original
+  ) {
+    return previous;
+  }
+  const host = document.createElement('span');
+  host.dataset.satteriChipHost = '';
+  original.before(host);
+  // A thread chip shows while its thread loads; a GitHub one only once it is known.
+  if (target.type === 'thread') original.hidden = true;
+  return host;
+}
 
 /**
- * The chips of the thread links in this message's own HTML segments (a nested
- * message mounts its own). Each anchor gets a host span once and is hidden
- * until its chip says the thread cannot be read; a segment whose HTML is
- * replaced gets new anchors and new hosts.
+ * The chips of the references in this message's own HTML segments (a nested
+ * message mounts its own). Each reference gets a host span once; a segment
+ * whose HTML is replaced gets new references and new hosts.
  */
-function mountThreadLinks(root: HTMLElement): ThreadLinkMount[] {
-  const mounts: ThreadLinkMount[] = [];
-  const anchors = Array.from(root.children)
+function mountChips(root: HTMLElement): ChipMount[] {
+  const mounts: ChipMount[] = [];
+  const originals = Array.from(root.children)
     .filter((child) => child instanceof HTMLElement && child.dataset.satteriHtml !== undefined)
     .flatMap((segment) =>
-      Array.from(segment.querySelectorAll<HTMLAnchorElement>('a[data-satteri-thread-id]')),
-    );
-  for (const anchor of anchors) {
-    const threadId = anchor.dataset.satteriThreadId;
-    if (!threadId) continue;
-    const previous = anchor.previousElementSibling;
-    let host: HTMLElement;
-    if (previous instanceof HTMLElement && previous.dataset.satteriThreadHost === threadId) {
-      host = previous;
-    } else {
-      host = document.createElement('span');
-      host.dataset.satteriThreadHost = threadId;
-      anchor.before(host);
-      anchor.hidden = true;
-    }
-    let key = threadLinkHostKeys.get(host);
+      Array.from(
+        segment.querySelectorAll<HTMLElement>(
+          'a[data-satteri-thread-id], [data-satteri-github-ref]',
+        ),
+      ),
+    )
+    // A chip already shown is a link too, inside its host.
+    .filter((original) => !original.closest('[data-satteri-chip-host]'));
+  for (const original of originals) {
+    const target = chipTargetOf(original);
+    if (!target) continue;
+    const host = chipHostFor(original, target);
+    let key = chipHostKeys.get(host);
     if (key === undefined) {
-      key = nextThreadLinkHostKey++;
-      threadLinkHostKeys.set(host, key);
+      key = nextChipHostKey++;
+      chipHostKeys.set(host, key);
     }
-    mounts.push({ key, host, threadId, showAnchor: (shown) => (anchor.hidden = !shown) });
+    mounts.push({ key, host, target, showOriginal: (shown) => (original.hidden = !shown) });
   }
   return mounts;
 }
 
-function sameMounts(a: ThreadLinkMount[], b: ThreadLinkMount[]): boolean {
+function sameMounts(a: ChipMount[], b: ChipMount[]): boolean {
   return a.length === b.length && a.every((mount, index) => mount.key === b[index].key);
 }
 
@@ -429,9 +490,11 @@ class SatteriErrorBoundary extends Component<
 function MarkdownIsland({
   segment,
   basePath,
+  githubRefs,
 }: {
   segment: Exclude<RenderedSegment, { type: 'html' }>;
   basePath?: string | null;
+  githubRefs?: boolean;
 }) {
   if (segment.type === 'image') {
     return <MarkdownImage src={segment.src} alt={segment.alt} title={segment.title} />;
@@ -441,7 +504,11 @@ function MarkdownIsland({
       <div
         className={cn(markdownProseClassName, 'border-border bg-muted/30 my-2 rounded border p-4')}
       >
-        <SatteriMessageContent content={segment.markdown} basePath={basePath} />
+        <SatteriMessageContent
+          content={segment.markdown}
+          basePath={basePath}
+          githubRefs={githubRefs}
+        />
       </div>
     );
   }
@@ -482,9 +549,11 @@ const HtmlSegment = memo(function HtmlSegment({ html }: { html: string }) {
 function SatteriMessageContentInner({
   content,
   basePath,
+  githubRefs = false,
 }: {
   content: string;
   basePath?: string | null;
+  githubRefs?: boolean;
 }) {
   const rootRef = useRef<HTMLDivElement>(null);
   const { t } = useTranslation();
@@ -553,15 +622,16 @@ function SatteriMessageContentInner({
     };
   }, [segments, initialState.status]);
 
-  const [threadLinks, setThreadLinks] = useState<ThreadLinkMount[]>([]);
+  const [chips, setChips] = useState<ChipMount[]>([]);
   useLayoutEffect(() => {
     const root = rootRef.current;
     if (!root || state.status !== 'ready') return;
     enhanceStaticHtml(root, basePath ?? getActiveFileBasePath());
-    const mounts = mountThreadLinks(root);
-    setThreadLinks((prev) => (sameMounts(prev, mounts) ? prev : mounts));
+    if (githubRefs) markGitHubRefs(root);
+    const mounts = mountChips(root);
+    setChips((prev) => (sameMounts(prev, mounts) ? prev : mounts));
     return scheduleIdle(() => highlightCodeBlocks(root));
-  }, [state, basePath]);
+  }, [state, basePath, githubRefs]);
 
   const onClick = useCallback(
     (event: MouseEvent<HTMLDivElement>) => {
@@ -641,14 +711,23 @@ function SatteriMessageContentInner({
         ) : (
           // Islands cannot reorder within a compiled result; they stay mounted while text streams.
           // react-doctor-disable-next-line no-array-index-as-key
-          <MarkdownIsland key={`island-${index}`} segment={segment} basePath={basePath} />
+          <MarkdownIsland
+            key={`island-${index}`}
+            segment={segment}
+            basePath={basePath}
+            githubRefs={githubRefs}
+          />
         ),
       )}
-      {threadLinks.map((mount) =>
+      {chips.map(({ key, host, target, showOriginal }) =>
         createPortal(
-          <MarkdownThreadLink threadId={mount.threadId} showAnchor={mount.showAnchor} />,
-          mount.host,
-          mount.key,
+          target.type === 'thread' ? (
+            <MarkdownThreadLink threadId={target.threadId} showAnchor={showOriginal} />
+          ) : (
+            <MarkdownGitHubRef githubRef={target.ref} showOriginal={showOriginal} />
+          ),
+          host,
+          key,
         ),
       )}
     </div>
@@ -658,14 +737,17 @@ function SatteriMessageContentInner({
 export const SatteriMessageContent = memo(function SatteriMessageContent({
   content,
   basePath,
+  githubRefs,
 }: {
   content: string;
   /** Folder relative links resolve against; defaults to the active thread's workspace. */
   basePath?: string | null;
+  /** Show references to the project's issues and PRs as chips (a thread's messages). */
+  githubRefs?: boolean;
 }) {
   return (
     <SatteriErrorBoundary content={content}>
-      <SatteriMessageContentInner content={content} basePath={basePath} />
+      <SatteriMessageContentInner content={content} basePath={basePath} githubRefs={githubRefs} />
     </SatteriErrorBoundary>
   );
 });

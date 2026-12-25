@@ -512,7 +512,7 @@ function AssistantMessageItem({ item }: { item: MessageItem }) {
             {frozenViewer ? (
               <FrozenMessage content={msg.content.trim()} />
             ) : (
-              <MessageContent content={msg.content.trim()} />
+              <MessageContent content={msg.content.trim()} githubRefs />
             )}
           </div>
         </div>

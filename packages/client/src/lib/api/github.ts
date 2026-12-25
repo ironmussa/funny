@@ -282,6 +282,12 @@ export const githubApi = {
       `/github/issue?projectId=${projectId}&issueNumber=${issueNumber}`,
     ),
 
+  /** Whether a number of the project's repository is an issue or a pull request, and its state. */
+  githubItem: (projectId: string, number: number) =>
+    request<import('@funny/shared/contracts/github-issues').GitHubItemSummary>(
+      `/github/item?projectId=${projectId}&number=${number}`,
+    ),
+
   /** The issue's comments and events (labels, mentions, closing), oldest first. */
   githubIssueTimeline: (projectId: string, issueNumber: number) =>
     request<{ items: import('@funny/shared').IssueTimelineItem[] }>(

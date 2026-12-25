@@ -156,7 +156,7 @@ export const FrozenMessage = memo(function FrozenMessage({ content }: { content:
 
   return (
     <div ref={wrapperRef} data-testid="frozen-message" data-frozen="false">
-      <MessageContent content={content} />
+      <MessageContent content={content} githubRefs />
     </div>
   );
 });

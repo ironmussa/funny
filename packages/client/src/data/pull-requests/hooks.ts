@@ -1,10 +1,12 @@
 import type { PRDetail, PRReviewThread } from '@funny/shared';
+import type { GitHubItemSummary } from '@funny/shared/contracts/github-issues';
 import { useEffect } from 'react';
 
 import { useDataQuery } from '../hooks';
 import {
   fetchPRDetail,
   fetchPRThreads,
+  githubItemQuery,
   githubRateLimitQuery,
   prDetailQuery,
   prThreadsQuery,
@@ -64,4 +66,22 @@ export function usePRPolling(
     const timer = setInterval(fetchPR, PR_POLL_INTERVAL_MS);
     return () => clearInterval(timer);
   }, [visible, projectId, prNumber, threads]);
+}
+
+/**
+ * The issue or pull request a number of the project's repository names, asked
+ * while `enabled`; an answer already cached is returned either way. `undefined`
+ * while it is not known, `null` when there is no such number.
+ */
+export function useGitHubItem(
+  projectId: string | undefined,
+  number: number,
+  enabled: boolean,
+): GitHubItemSummary | null | undefined {
+  const rateLimited = useDataQuery(githubRateLimitQuery).data ?? false;
+  const { data } = useDataQuery({
+    ...githubItemQuery(projectId ?? '', number),
+    enabled: enabled && !!projectId && !rateLimited,
+  });
+  return projectId ? data : undefined;
 }

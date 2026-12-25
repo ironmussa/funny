@@ -1,12 +1,12 @@
 /**
  * The thread row shows the GitHub Actions runs working on its branch, like its
  * running commands: an icon, the count when there are several, and each run
- * in the tooltip. Only for a thread whose branch has an open pull request.
+ * in the popover a click opens. Only for a thread whose branch has an open pull request.
  */
 import { afterEach, beforeEach, describe, expect, mock, test, vi } from 'bun:test';
 
 import type { ActionRun, ActionRunsPage, GitStatusInfo } from '@funny/shared';
-import { render, screen, waitFor } from '@testing-library/react';
+import { fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { okAsync } from 'neverthrow';
 
 import { installTestDataLayer, resetTestDataLayer } from '../helpers/data-layer-harness';
@@ -14,9 +14,8 @@ import { installTestDataLayer, resetTestDataLayer } from '../helpers/data-layer-
 const githubActionRuns = vi.fn();
 mock.module('@/lib/api/github', () => ({ githubApi: { githubActionRuns } }));
 
-const { ActionRunsTooltip, ThreadActionRunsIndicator, formatElapsed } =
+const { ThreadActionRunsIndicator, formatElapsed } =
   await import('@/components/thread/ThreadActionRunsIndicator');
-const { TooltipProvider } = await import('@/components/ui/tooltip');
 const { activeRunsOfBranch, mergeQueuePullRequest } = await import('@/data/github-actions/queries');
 const { buildThread } = await import('@/data/threads/testing');
 const { followsActionRuns } = await import('@/lib/thread-variant');
@@ -109,13 +108,9 @@ describe('followsActionRuns', () => {
 
 describe('ThreadActionRunsIndicator', () => {
   const renderIndicator = (gitStatus: GitStatusInfo | undefined) =>
-    render(
-      <TooltipProvider>
-        <ThreadActionRunsIndicator thread={thread} gitStatus={gitStatus} />
-      </TooltipProvider>,
-    );
+    render(<ThreadActionRunsIndicator thread={thread} gitStatus={gitStatus} />);
 
-  test('shows the count of running runs and each one in the tooltip', async () => {
+  test('shows the count of running runs', async () => {
     githubActionRuns.mockReturnValue(
       okAsync(
         page([
@@ -134,16 +129,29 @@ describe('ThreadActionRunsIndicator', () => {
     expect(chip).toHaveAttribute('aria-label', '2 GitHub Actions runs in progress');
   });
 
-  test('the tooltip names each run with its workflow, title, state and time', () => {
-    render(
-      <ActionRunsTooltip
-        label="2 GitHub Actions runs in progress"
-        runs={[
+  test('a click, not a hover, names each run without opening the thread', async () => {
+    githubActionRuns.mockReturnValue(
+      okAsync(
+        page([
           run({ id: 11, name: 'CI' }),
           run({ id: 12, name: 'E2E Tests', status: 'queued', run_started_at: null }),
-        ]}
-      />,
+        ]),
+      ),
     );
+    const onRowClick = vi.fn();
+    render(
+      <div onClick={onRowClick}>
+        <ThreadActionRunsIndicator thread={thread} gitStatus={openPr} />
+      </div>,
+    );
+    const chip = await screen.findByTestId('thread-action-runs-indicator-t1');
+    fireEvent.pointerEnter(chip);
+    fireEvent.mouseEnter(chip);
+    expect(screen.queryByTestId('thread-action-runs-popover-t1')).toBeNull();
+
+    fireEvent.click(chip);
+    expect(await screen.findByTestId('thread-action-runs-popover-t1')).toBeInTheDocument();
+    expect(onRowClick).not.toHaveBeenCalled();
     expect(screen.getByTestId('thread-action-run-11')).toHaveTextContent('CI · feat: repeat');
     expect(screen.getByTestId('thread-action-run-11')).toHaveTextContent('Running · 4 min');
     expect(screen.getByTestId('thread-action-run-12')).toHaveTextContent('Queued · 5 min');

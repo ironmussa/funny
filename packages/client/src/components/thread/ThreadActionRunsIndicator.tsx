@@ -2,17 +2,15 @@ import type { ActionRun, GitStatusInfo, Thread } from '@funny/shared';
 import { PlayCircle } from 'lucide-react';
 import { useEffect, useState } from 'react';
 
-import { badgeVariants } from '@/components/ui/badge';
-import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip';
+import { ActivityChipPopover } from '@/components/thread/ActivityChipPopover';
 import { useBranchActiveRuns } from '@/data/github-actions/hooks';
 import { followsActionRuns } from '@/lib/thread-variant';
-import { cn } from '@/lib/utils';
 
 /**
  * The GitHub Actions runs working on a thread's branch (and on its pull
  * request in the merge queue), beside its running
  * commands in the thread row: the Actions icon, the count when there is more
- * than one, and each run (workflow, title, state, time) in the tooltip.
+ * than one, and on a click each run (workflow, title, state, time).
  * Nothing when no run is going, or for a thread whose branch has no open pull
  * request (`followsActionRuns`).
  */
@@ -33,30 +31,23 @@ export function ThreadActionRunsIndicator({
   if (runs.length === 0) return null;
   const label = `${runs.length} GitHub Actions run${runs.length === 1 ? '' : 's'} in progress`;
   return (
-    <Tooltip>
-      <TooltipTrigger asChild>
-        <span
-          aria-label={label}
-          className={cn(badgeVariants({ variant: 'chip', size: 'stat-group' }), 'text-status-info')}
-          data-testid={`thread-action-runs-indicator-${thread.id}`}
-        >
-          <PlayCircle className="icon-xs animate-pulse" aria-hidden="true" />
-          {runs.length > 1 && (
-            <span className="font-mono" data-testid={`thread-action-runs-count-${thread.id}`}>
-              ×{runs.length}
-            </span>
-          )}
-        </span>
-      </TooltipTrigger>
-      <TooltipContent side="top" className="max-w-sm">
-        <ActionRunsTooltip label={label} runs={runs} />
-      </TooltipContent>
-    </Tooltip>
+    <ActivityChipPopover
+      icon={<PlayCircle className="icon-xs animate-pulse" aria-hidden="true" />}
+      label={label}
+      count={runs.length}
+      testIds={{
+        chip: `thread-action-runs-indicator-${thread.id}`,
+        count: `thread-action-runs-count-${thread.id}`,
+        popover: `thread-action-runs-popover-${thread.id}`,
+      }}
+    >
+      <ActionRunsList label={label} runs={runs} />
+    </ActivityChipPopover>
   );
 }
 
-/** The tooltip's body: the count, then each run's workflow, title, state and time. */
-export function ActionRunsTooltip({ label, runs }: { label: string; runs: ActionRun[] }) {
+/** The popover's body: the count, then each run's workflow, title, state and time. */
+function ActionRunsList({ label, runs }: { label: string; runs: ActionRun[] }) {
   const now = useNow();
   return (
     <div className="flex flex-col gap-1 text-xs">
@@ -81,7 +72,7 @@ export function ActionRunsTooltip({ label, runs }: { label: string; runs: Action
   );
 }
 
-/** The clock, ticking every 10 s while the tooltip is shown. */
+/** The clock, ticking every 10 s while the popover is open. */
 function useNow(): number {
   const [now, setNow] = useState(() => Date.now());
   useEffect(() => {

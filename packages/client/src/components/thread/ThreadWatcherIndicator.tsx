@@ -1,9 +1,9 @@
 import type { Job } from '@funny/shared';
 import { AlarmClock, SquareTerminal } from 'lucide-react';
-import { useEffect, useMemo, useState, type SyntheticEvent } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 
+import { ActivityChipPopover } from '@/components/thread/ActivityChipPopover';
 import { badgeVariants } from '@/components/ui/badge';
-import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover';
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip';
 import { useThreadJobsById, useThreadWatchersById } from '@/data/background/hooks';
 import { useTerminalScope } from '@/hooks/use-terminal-scope';
@@ -88,15 +88,7 @@ export function jobThreadScope(threadId: string | null | undefined): string | nu
   return isScratch(thread) ? SCRATCH_TERMINAL_SCOPE_ID : thread.projectId || null;
 }
 
-/** Keeps a click or key press on the chip (or its portaled popover) from reaching the row. */
-const stopRowEvent = (e: SyntheticEvent) => e.stopPropagation();
-
-/**
- * The running background jobs as an outlined chip (the git stats chip's
- * look): the terminal icon, plus `×n` when more than one runs. A click
- * (not a hover) opens the list of jobs; the click never reaches the row, so it
- * does not open the thread.
- */
+/** The running background jobs' chip; a click opens the list of jobs. */
 function JobsChip({ threadId, jobs }: { threadId: string; jobs: Job[] }) {
   const label = `${jobs.length} background job${jobs.length === 1 ? '' : 's'} running`;
   const [open, setOpen] = useState(false);
@@ -112,38 +104,20 @@ function JobsChip({ threadId, jobs }: { threadId: string; jobs: Job[] }) {
   };
 
   return (
-    <Popover open={open} onOpenChange={setOpen}>
-      <PopoverTrigger asChild>
-        <button
-          type="button"
-          data-testid={`thread-job-indicator-${threadId}`}
-          aria-label={label}
-          onClick={stopRowEvent}
-          onKeyDown={stopRowEvent}
-          className={cn(
-            badgeVariants({ variant: 'chip', size: 'stat-group' }),
-            'text-status-info hover:bg-chip/80 cursor-pointer',
-          )}
-        >
-          <SquareTerminal className="icon-xs" aria-hidden="true" />
-          {jobs.length > 1 && (
-            <span className="font-mono" data-testid={`thread-job-count-${threadId}`}>
-              ×{jobs.length}
-            </span>
-          )}
-        </button>
-      </PopoverTrigger>
-      <PopoverContent
-        side="top"
-        padding="sm"
-        className="w-auto max-w-sm"
-        onClick={stopRowEvent}
-        onKeyDown={stopRowEvent}
-        data-testid={`thread-job-popover-${threadId}`}
-      >
-        <JobsList jobs={jobs} onOpenLog={openLog} />
-      </PopoverContent>
-    </Popover>
+    <ActivityChipPopover
+      icon={<SquareTerminal className="icon-xs" aria-hidden="true" />}
+      label={label}
+      count={jobs.length}
+      testIds={{
+        chip: `thread-job-indicator-${threadId}`,
+        count: `thread-job-count-${threadId}`,
+        popover: `thread-job-popover-${threadId}`,
+      }}
+      open={open}
+      onOpenChange={setOpen}
+    >
+      <JobsList jobs={jobs} onOpenLog={openLog} />
+    </ActivityChipPopover>
   );
 }
 

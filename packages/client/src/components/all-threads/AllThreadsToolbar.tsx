@@ -14,10 +14,10 @@ import {
   DropdownMenuSeparator,
   DropdownMenuTrigger,
 } from '@/components/ui/dropdown-menu';
+import { FilterButton } from '@/components/ui/filter-button';
 import { SearchBar } from '@/components/ui/search-bar';
 import { useDelayedFlag } from '@/hooks/use-delayed-flag';
 import { getStatusLabels } from '@/lib/thread-utils';
-import { cn } from '@/lib/utils';
 
 type SortField = 'updated' | 'created';
 type SortDir = 'desc' | 'asc';
@@ -287,19 +287,15 @@ export function AllThreadsToolbar(props: Props) {
             setSortDir={setSortDir}
           />
 
-          <button
+          <FilterButton
+            active={showArchived}
+            tone="warning"
             data-testid="all-threads-show-archived"
             onClick={() => setShowArchived(!showArchived)}
-            className={cn(
-              'inline-flex items-center gap-1 px-2 py-1 text-xs rounded-md border transition-colors whitespace-nowrap',
-              showArchived
-                ? 'bg-status-warning/10 border-status-warning/20 text-status-warning/80'
-                : 'bg-transparent text-muted-foreground border-border hover:bg-accent/50 hover:text-foreground',
-            )}
           >
-            <Archive className="icon-xs" />
+            <Archive />
             {t('allThreads.showArchived')}
-          </button>
+          </FilterButton>
         </>
       )}
 
@@ -331,15 +327,11 @@ function SortMenu({
   return (
     <DropdownMenu>
       <DropdownMenuTrigger asChild>
-        <button
-          type="button"
-          data-testid="all-threads-sort"
-          className="border-border text-muted-foreground hover:bg-accent/50 hover:text-foreground inline-flex items-center gap-1 rounded-md border bg-transparent px-2 py-1 text-xs whitespace-nowrap transition-colors"
-        >
+        <FilterButton data-testid="all-threads-sort">
           {t('allThreads.sortLabel')}:{' '}
           {sortField === 'updated' ? t('allThreads.sortUpdated') : t('allThreads.sortCreated')}
-          {sortDir === 'desc' ? <ArrowDown className="icon-xs" /> : <ArrowUp className="icon-xs" />}
-        </button>
+          {sortDir === 'desc' ? <ArrowDown /> : <ArrowUp />}
+        </FilterButton>
       </DropdownMenuTrigger>
       <DropdownMenuContent align="start" className="min-w-40">
         <DropdownMenuRadioGroup

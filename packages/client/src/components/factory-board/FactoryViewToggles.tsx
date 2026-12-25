@@ -27,11 +27,11 @@ import {
   DropdownMenuSeparator,
   DropdownMenuTrigger,
 } from '@/components/ui/dropdown-menu';
+import { FilterButton } from '@/components/ui/filter-button';
 import { ToggleGroup, ToggleGroupItem } from '@/components/ui/toggle-group';
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip';
 import { useTooltipMenu } from '@/hooks/use-tooltip-menu';
 import { FACTORY_NO_LANE, type FactoryLaneOption } from '@/lib/factory-run-labels';
-import { cn } from '@/lib/utils';
 import {
   type FactoryViewLayout,
   isFactoryViewLayout,
@@ -172,19 +172,10 @@ export function FactoryActiveToggle({
   return (
     <DropdownMenu>
       <DropdownMenuTrigger asChild>
-        <button
-          type="button"
-          data-testid="factory-view-active-filter"
-          className={cn(
-            'inline-flex items-center gap-1 px-2 py-1 text-xs rounded-md border transition-colors whitespace-nowrap',
-            activeOnly
-              ? 'bg-accent text-accent-foreground border-accent-foreground/20'
-              : 'bg-transparent text-muted-foreground border-border hover:bg-accent/50 hover:text-foreground',
-          )}
-        >
+        <FilterButton active={activeOnly} data-testid="factory-view-active-filter">
           {t('factoryView.runsFilter', 'Runs')}: {current.label}
-          <ChevronDown className="icon-xs opacity-50" />
-        </button>
+          <ChevronDown className="opacity-50" />
+        </FilterButton>
       </DropdownMenuTrigger>
       <DropdownMenuContent align="start" className="w-72">
         <DropdownMenuRadioGroup

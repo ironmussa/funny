@@ -16,8 +16,8 @@ import {
   DropdownMenuContent,
   DropdownMenuTrigger,
 } from '@/components/ui/dropdown-menu';
+import { FilterButton } from '@/components/ui/filter-button';
 import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover';
-import { cn } from '@/lib/utils';
 
 interface Props {
   label: string;
@@ -92,19 +92,10 @@ export function FilterDropdown({
     if (open) onOpen?.();
   };
   const trigger = (
-    <button
-      type="button"
-      data-testid={testId}
-      className={cn(
-        'inline-flex items-center gap-1 px-2 py-1 text-xs rounded-md border transition-colors whitespace-nowrap',
-        selected.size > 0
-          ? 'bg-accent text-accent-foreground border-accent-foreground/20'
-          : 'bg-transparent text-muted-foreground border-border hover:bg-accent/50 hover:text-foreground',
-      )}
-    >
+    <FilterButton active={selected.size > 0} data-testid={testId}>
       {resolveTriggerLabel(label, options, selected)}
-      <ChevronDown className="icon-xs opacity-50" />
-    </button>
+      <ChevronDown className="opacity-50" />
+    </FilterButton>
   );
 
   if (search) {

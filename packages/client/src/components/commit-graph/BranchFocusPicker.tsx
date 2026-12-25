@@ -11,10 +11,10 @@ import {
   CommandItem,
   CommandList,
 } from '@/components/ui/command';
+import { FilterButton } from '@/components/ui/filter-button';
 import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover';
 import { useProjectBranchNames } from '@/data/projects/hooks';
 import type { GraphFocusQuery } from '@/lib/api/git';
-import { cn } from '@/lib/utils';
 
 /**
  * Pick the branch the graph is focused on: that branch becomes the trunk on
@@ -39,24 +39,20 @@ export function BranchFocusPicker({
     <div className="inline-flex items-center">
       <Popover open={open} onOpenChange={setOpen}>
         <PopoverTrigger asChild>
-          <button
-            type="button"
+          <FilterButton
+            active={!!focus}
             data-testid="graph-focus-branch"
-            className={cn(
-              'inline-flex max-w-[220px] items-center gap-1 rounded-md border px-2 py-1 text-xs whitespace-nowrap transition-colors',
-              focus
-                ? 'bg-accent text-accent-foreground border-accent-foreground/20 rounded-r-none'
-                : 'border-border text-muted-foreground hover:bg-accent/50 hover:text-foreground bg-transparent',
-            )}
+            segment={focus ? 'start' : 'none'}
+            className="max-w-[220px]"
           >
-            <GitBranch className="icon-xs shrink-0 opacity-70" />
+            <GitBranch className="opacity-70" />
             {focus ? (
               <span className="truncate font-mono">{focus.branch}</span>
             ) : (
               <span>{t('graph.focusBranch', 'Branch')}</span>
             )}
-            <ChevronDown className="icon-xs shrink-0 opacity-50" />
-          </button>
+            <ChevronDown className="opacity-50" />
+          </FilterButton>
         </PopoverTrigger>
         <PopoverContent align="start" padding="none" className="w-[280px]">
           <Command

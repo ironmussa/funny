@@ -60,6 +60,13 @@ const buttonVariants = cva(
         // A muted menu trigger that keeps the foreground color while its menu is open.
         'muted-menu':
           'text-muted-foreground hover:bg-accent hover:text-accent-foreground data-popup-open:text-foreground data-open:text-foreground',
+        // A toolbar filter or sort (`FilterButton`): idle, narrowing the list, and showing
+        // what is usually hidden (archived).
+        filter:
+          'border border-border bg-transparent text-muted-foreground hover:bg-accent/50 hover:text-foreground',
+        'filter-active': 'border border-accent-foreground/20 bg-accent text-accent-foreground',
+        'filter-warning':
+          'border border-status-warning/20 bg-status-warning/10 text-status-warning/80',
         // A ghost row on the sidebar background (the user menu in the sidebar footer).
         'ghost-sidebar': 'hover:bg-sidebar-accent hover:text-accent-foreground',
       },
@@ -103,9 +110,11 @@ const buttonVariants = cva(
         // A full-width, square-cornered 44px touch row that opens a preview.
         'touch-row': cn('h-11 rounded-none px-3 text-xs', CONTROL_ICON.xs),
       },
-      // The right half of a split control: square left corners, ruled off.
+      // The halves of a split control: `start` has square right corners, `end` square
+      // left corners and a rule.
       segment: {
         none: '',
+        start: 'rounded-r-none',
         end: 'rounded-l-none border-l border-border',
       },
       // A picker trigger showing a value rather than an action label.

@@ -10,6 +10,7 @@ import {
   CommandItem,
   CommandList,
 } from '@/components/ui/command';
+import { FilterButton } from '@/components/ui/filter-button';
 import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover';
 import { WithTooltip } from '@/components/ui/tooltip';
 import { useProjectBranchNames } from '@/data/projects/hooks';
@@ -59,19 +60,15 @@ export function BranchFilterPicker({
     <Popover open={open} onOpenChange={setOpen}>
       <WithTooltip label={value ?? all} variant={value ? 'mono' : undefined}>
         <PopoverTrigger asChild>
-          <button
-            type="button"
-            data-testid={testId}
-            className="border-border text-muted-foreground hover:bg-accent/50 hover:text-foreground inline-flex max-w-48 items-center gap-1 rounded-md border bg-transparent px-2 py-1 text-xs whitespace-nowrap transition-colors"
-          >
-            <GitBranch className="icon-xs shrink-0 opacity-70" />
+          <FilterButton data-testid={testId} className="max-w-48">
+            <GitBranch className="opacity-70" />
             {value ? (
               <span className="text-foreground truncate font-mono">{value}</span>
             ) : (
               <span className="truncate">{all}</span>
             )}
-            <ChevronDown className="icon-xs shrink-0 opacity-50" />
-          </button>
+            <ChevronDown className="opacity-50" />
+          </FilterButton>
         </PopoverTrigger>
       </WithTooltip>
       <PopoverContent align="start" padding="none" className="w-[280px]">

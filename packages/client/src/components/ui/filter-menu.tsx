@@ -21,6 +21,7 @@ import {
   DropdownMenuSubTrigger,
   DropdownMenuTrigger,
 } from '@/components/ui/dropdown-menu';
+import { FilterButton } from '@/components/ui/filter-button';
 import { cn } from '@/lib/utils';
 
 import { WithTooltip } from './tooltip';
@@ -105,18 +106,6 @@ function sectionSummary(section: FilterSection): string {
   return String(section.selected.length);
 }
 
-const TRIGGER_CLASS =
-  'inline-flex items-center gap-1 rounded-md border px-2 py-1 text-xs whitespace-nowrap transition-colors disabled:opacity-50';
-
-function triggerClass(active: boolean) {
-  return cn(
-    TRIGGER_CLASS,
-    active
-      ? 'bg-accent text-accent-foreground border-accent-foreground/20'
-      : 'border-border text-muted-foreground hover:bg-accent/50 hover:text-foreground bg-transparent',
-  );
-}
-
 /**
  * A toolbar "Filters" button whose menu lists every filter of a list with its
  * current value; hovering or clicking one opens its choices as a submenu.
@@ -140,8 +129,8 @@ export function FilterMenu({
   return (
     <DropdownMenu open={open} onOpenChange={setOpen}>
       <DropdownMenuTrigger asChild>
-        <button type="button" data-testid={testId} className={triggerClass(activeCount > 0)}>
-          <ListFilter className="icon-xs opacity-70" />
+        <FilterButton active={activeCount > 0} data-testid={testId}>
+          <ListFilter className="opacity-70" />
           <span>{label ?? t('filters.filters', 'Filters')}</span>
           {activeCount > 0 && (
             <span
@@ -151,7 +140,7 @@ export function FilterMenu({
               {activeCount}
             </span>
           )}
-        </button>
+        </FilterButton>
       </DropdownMenuTrigger>
       <DropdownMenuContent align="start" className="w-60" data-testid={`${testId}-menu`}>
         {sections.map((section) => (
@@ -318,10 +307,10 @@ export function SortMenu({
     <DropdownMenu>
       <WithTooltip label={current}>
         <DropdownMenuTrigger asChild>
-          <button type="button" data-testid={testId} className={triggerClass(false)}>
-            <ArrowUpDown className="icon-xs opacity-70" />
+          <FilterButton data-testid={testId}>
+            <ArrowUpDown className="opacity-70" />
             <span>{t('filters.sort', 'Sort')}</span>
-          </button>
+          </FilterButton>
         </DropdownMenuTrigger>
       </WithTooltip>
       <DropdownMenuContent align="start" className="w-60">

@@ -124,6 +124,7 @@ export const WaitingForOutput: Story = {
   name: 'Waiting for Output',
   args: {
     parsed: { command: 'bun run build' },
+    running: true,
   },
 };
 
@@ -175,7 +176,7 @@ const expand: Story['play'] = async ({ canvasElement, userEvent }) => {
 };
 
 // The exact multi-line "Run Command" call from the screenshot — a team-mode
-// smoke check still running, so OUTPUT shows the "Waiting for output…" placeholder.
+// smoke check still running, so the header spins and there is no OUTPUT section.
 const TEAM_MODE_COMMAND = `cd /home/argenisleon/Git-projects/funny
 TMPH=$(mktemp -d)
 echo "═══ team mode SIN secret, HOME limpio ⇒ debe exit 1 sin arrancar server ═══"
@@ -189,6 +190,7 @@ export const TeamModeWaiting: Story = {
   name: 'Team-mode Command (waiting, expanded)',
   args: {
     parsed: { command: TEAM_MODE_COMMAND },
+    running: true,
     displayTime: '4m',
   },
   play: expand,

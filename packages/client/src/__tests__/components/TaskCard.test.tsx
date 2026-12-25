@@ -21,14 +21,14 @@ mock.module('react-i18next', () => ({
 const spinnerIn = (el: HTMLElement) => el.querySelector('.animate-spin');
 
 describe('TaskCard', () => {
-  test('a running subagent shows its spinner beside "waiting for output", not in the header', () => {
+  test('a running subagent without output spins in its header and shows no body', () => {
     renderWithProviders(
       <TaskCard parsed={{ description: 'Map path' }} running displayTime={null} />,
     );
 
-    const waiting = screen.getByText('tools.waitingForOutput');
-    expect(spinnerIn(waiting)).not.toBeNull();
-    expect(spinnerIn(screen.getByTestId('task-card-toggle'))).toBeNull();
+    const toggle = screen.getByTestId('task-card-toggle');
+    expect(spinnerIn(toggle)).not.toBeNull();
+    expect(screen.getByTestId('task-card').children).toHaveLength(1);
   });
 
   test('collapsed, the running spinner stays in the header', () => {
@@ -38,14 +38,25 @@ describe('TaskCard', () => {
 
     fireEvent.click(screen.getByTestId('task-card-toggle'));
 
-    expect(screen.queryByText('tools.waitingForOutput')).toBeNull();
     expect(spinnerIn(screen.getByTestId('task-card-toggle'))).not.toBeNull();
+  });
+
+  test('the description and the call count use the interface font: neither is code', () => {
+    renderWithProviders(
+      <TaskCard
+        parsed={{ description: 'Map path' }}
+        running
+        childToolCalls={[{ id: 'c1', name: 'Read', input: {} }]}
+      />,
+    );
+
+    expect(screen.getByText('Map path')).not.toHaveClass('font-mono');
+    expect(screen.getByText(/tool calls/)).not.toHaveClass('font-mono');
   });
 
   test('a subagent that ended without output does not spin', () => {
     renderWithProviders(<TaskCard parsed={{ description: 'Map path' }} displayTime={null} />);
 
-    expect(screen.queryByText('tools.waitingForOutput')).toBeNull();
     expect(spinnerIn(screen.getByTestId('task-card'))).toBeNull();
   });
 

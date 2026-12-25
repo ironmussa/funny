@@ -1392,7 +1392,6 @@
     "mcpError": "Erro",
     "raw": "Bruto",
     "formatted": "Formatado",
-    "waitingForOutput": "Aguardando saída...",
     "noOutput": "Sem saída",
     "outputOmitted": "… {{size}} omitidos …",
     "outputTruncatedNotice": "Saída truncada: {{size}} não exibidos.",

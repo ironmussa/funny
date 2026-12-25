@@ -130,13 +130,12 @@ export const TaskCard = memo(function TaskCard({
   displayTime,
   renderChild,
 }: TaskCardProps) {
-  const { t } = useTranslation();
   const [expanded, setExpanded] = useState(isRunning);
   // SAFETY: Task and Agent declare description as a string in their input schema.
   const description = (parsed.description as string) ?? '';
   const hasChildren = childToolCalls && childToolCalls.length > 0;
-  // While the body shows "Waiting for output…", the spinner sits there instead of the header.
-  const showsWaiting = expanded && !hasChildren && isRunning;
+  // A subagent that has done nothing yet has no body: the header's spinner says it runs.
+  const hasBody = hasChildren || !!rawOutput;
 
   const groupedChildren = useMemo(
     () => (hasChildren ? groupConsecutiveToolCalls(childToolCalls.map((tc: any) => ({ tc }))) : []),
@@ -158,10 +157,10 @@ export const TaskCard = memo(function TaskCard({
         }
         childCount={childToolCalls?.length ?? 0}
         displayTime={displayTime}
-        spinning={isRunning && !showsWaiting}
+        spinning={isRunning}
       />
 
-      {expanded && (
+      {expanded && hasBody && (
         <ToolContentArea viewportProps={{ className: 'max-h-[60vh]' }}>
           {/* Child tool calls from the subagent (grouped like main thread) */}
           {hasChildren && renderChild && (
@@ -171,14 +170,6 @@ export const TaskCard = memo(function TaskCard({
           )}
 
           <TaskResult rawOutput={rawOutput} />
-
-          {/* Waiting state when no children and no output yet */}
-          {showsWaiting && (
-            <div className="text-muted-foreground/50 flex items-center justify-center gap-2 px-3 py-3 text-xs italic">
-              <Spinner size="xs" />
-              {t('tools.waitingForOutput')}
-            </div>
-          )}
         </ToolContentArea>
       )}
     </div>
@@ -217,9 +208,9 @@ function TaskCardHeader({
         <span className="text-muted-foreground shrink-0 font-medium">{t('tools.subagent')}</span>
       )}
       <ToolCardChevron expanded={expanded} />
-      {description && <TruncatedText text={description} className="flex-1" />}
+      {description && <TruncatedText text={description} mono={false} className="flex-1" />}
       {childCount > 0 && (
-        <span className="bg-muted text-muted-foreground text-2xs shrink-0 rounded px-1.5 py-0.5 font-mono">
+        <span className="bg-muted-foreground/20 text-muted-foreground shrink-0 rounded-full px-1.5 text-xs leading-4 font-medium">
           {childCount} tool calls
         </span>
       )}

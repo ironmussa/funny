@@ -1403,7 +1403,6 @@
     "mcpError": "Error",
     "raw": "Raw",
     "formatted": "Formatted",
-    "waitingForOutput": "Waiting for output...",
     "noOutput": "No output",
     "outputOmitted": "… {{size}} omitted …",
     "outputTruncatedNotice": "Output truncated: {{size}} not shown.",

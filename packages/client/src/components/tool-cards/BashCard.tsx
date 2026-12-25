@@ -85,10 +85,7 @@ export function BashCard({
           {displayTime && (
             <span className="text-muted-foreground shrink-0 tabular-nums">{displayTime}</span>
           )}
-          {/* Open, the spinner sits beside "Waiting for output…" instead. */}
-          {running && !expanded && (
-            <Spinner data-testid="bash-card-running" size="sm" tone="muted" />
-          )}
+          {running && <Spinner data-testid="bash-card-running" size="sm" tone="muted" />}
         </span>
       </button>
       {expanded && command && (

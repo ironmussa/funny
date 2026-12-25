@@ -104,6 +104,8 @@ export function CommandCard({
     onExpandedChange?.(!expanded);
   };
   const { command, cwd, summary, status, exitCode } = jobFields(parsed);
+  // The call itself is pending, or it launched a job that still runs.
+  const inProgress = status ? status === 'running' : running;
   const shownOutput = useMemo(() => jobOutput(output), [output]);
   // A background `funny_run_checks` job prints only its summary: show it as the
   // check card does (its real command and widget), not the `run-cli` wrapper.
@@ -120,15 +122,12 @@ export function CommandCard({
           expanded={expanded}
           onToggle={toggle}
           hideLabel={hideLabel}
-          summary={
-            showsCallSummary({ running: running || status === 'running', expanded, hideLabel })
-              ? summary
-              : null
-          }
+          summary={showsCallSummary({ running: inProgress, expanded, hideLabel }) ? summary : null}
           command={command}
           status={status}
           exitCode={exitCode}
           displayTime={displayTime}
+          spinning={inProgress}
         />
         {actions && <div className="flex shrink-0 items-center gap-1 pr-2">{actions}</div>}
       </div>
@@ -138,7 +137,7 @@ export function CommandCard({
           command={command}
           cwd={cwd}
           output={shownOutput}
-          running={running}
+          running={inProgress}
         />
       )}
     </div>
@@ -157,6 +156,7 @@ function CommandCardHeader({
   status,
   exitCode,
   displayTime,
+  spinning,
 }: {
   expanded: boolean;
   onToggle: () => void;
@@ -166,6 +166,7 @@ function CommandCardHeader({
   status: JobFields['status'];
   exitCode: JobFields['exitCode'];
   displayTime?: ReactNode;
+  spinning: boolean;
 }) {
   const { t } = useTranslation();
   return (
@@ -194,9 +195,7 @@ function CommandCardHeader({
         {displayTime && (
           <span className="text-muted-foreground shrink-0 tabular-nums">{displayTime}</span>
         )}
-        {status === 'running' && (
-          <Spinner size="sm" tone="muted" data-testid="command-card-running" />
-        )}
+        {spinning && <Spinner size="sm" tone="muted" data-testid="command-card-running" />}
       </span>
     </button>
   );

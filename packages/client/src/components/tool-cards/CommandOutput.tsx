@@ -1,7 +1,6 @@
 import { useMemo } from 'react';
 import { useTranslation } from 'react-i18next';
 
-import { Spinner } from '@/components/ui/spinner';
 import { createAnsiConverter, hasAnsi } from '@/lib/ansi-to-html';
 
 import { parseCommandChain } from './command-parts';
@@ -156,7 +155,7 @@ export function CommandOutput({
 }: {
   command: string;
   output?: string;
-  /** The command is still in progress: no output yet means waiting, not none. */
+  /** The command is still in progress: no output yet is not "no output". */
   running?: boolean;
 }) {
   const { t } = useTranslation();
@@ -171,32 +170,27 @@ export function CommandOutput({
         </div>
       </div>
 
-      <div className="px-3">
-        <div className={SECTION_LABEL}>{t('tools.output')}</div>
-        {output ? (
-          <>
-            <div className={BOX}>
-              <OutputBody output={output} view={view} />
+      {/* Running without output yet: the card's header spins, nothing to show here. */}
+      {(output || !running) && (
+        <div className="px-3">
+          <div className={SECTION_LABEL}>{t('tools.output')}</div>
+          {output ? (
+            <>
+              <div className={BOX}>
+                <OutputBody output={output} view={view} />
+              </div>
+              <TruncatedOutputNotice />
+            </>
+          ) : (
+            <div
+              data-testid="command-output-none"
+              className="text-muted-foreground/50 py-1 text-sm italic"
+            >
+              {t('tools.noOutput')}
             </div>
-            <TruncatedOutputNotice />
-          </>
-        ) : running ? (
-          <div
-            data-testid="command-output-waiting"
-            className="text-muted-foreground/50 flex items-center gap-2 py-1 text-sm italic"
-          >
-            <Spinner size="xs" />
-            {t('tools.waitingForOutput')}
-          </div>
-        ) : (
-          <div
-            data-testid="command-output-none"
-            className="text-muted-foreground/50 py-1 text-sm italic"
-          >
-            {t('tools.noOutput')}
-          </div>
-        )}
-      </div>
+          )}
+        </div>
+      )}
     </div>
   );
 }

@@ -60,4 +60,24 @@ describe('MarkdownImageCard', () => {
     );
     expect(useMediaPreviewStore.getState().isOpen).toBe(false);
   });
+
+  // happy-dom does not retarget the click of a captured press, as a browser does,
+  // so this checks the cause: a press on the toolbar must not reach the pan surface.
+  test('zoomed in, a press on the toolbar does not start a pan', () => {
+    renderCard('https://x.test/y.png');
+    fireEvent.click(screen.getByTestId('markdown-image-zoom-in'));
+    const original = Element.prototype.setPointerCapture;
+    let captures = 0;
+    Element.prototype.setPointerCapture = () => {
+      captures += 1;
+    };
+    try {
+      fireEvent.pointerDown(screen.getByTestId('markdown-image-expand'), { button: 0 });
+      expect(captures).toBe(0);
+      fireEvent.pointerDown(screen.getByTestId('markdown-image'), { button: 0 });
+      expect(captures).toBe(1);
+    } finally {
+      Element.prototype.setPointerCapture = original;
+    }
+  });
 });

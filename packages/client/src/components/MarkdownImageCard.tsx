@@ -84,47 +84,51 @@ export function MarkdownImageCard({
           {name}
         </div>
       )}
-      <div
-        ref={zoomContainerRef}
-        className={cn(
-          'bg-muted/20 relative flex h-[360px] items-center justify-center overflow-hidden select-none',
-          zoomed ? (pz.isDragging ? 'cursor-grabbing' : 'cursor-grab') : 'cursor-default',
-        )}
-        onPointerDown={pz.onPointerDown}
-        onPointerMove={pz.onPointerMove}
-        onPointerUp={pz.onPointerUp}
-        onPointerCancel={pz.onPointerUp}
-      >
-        <button
-          type="button"
-          onClick={() => {
-            if (!zoomed) setLightboxOpen(true);
-          }}
-          aria-label="Open image preview"
+      <div className="relative">
+        <div
+          ref={zoomContainerRef}
           className={cn(
-            'max-h-full max-w-full origin-center border-0 bg-transparent p-0 [transform:translate(var(--markdown-image-pan-x),var(--markdown-image-pan-y))_scale(var(--markdown-image-scale))]',
-            pz.isDragging ? '[transition:none]' : '[transition:transform_120ms]',
+            'bg-muted/20 flex h-[360px] items-center justify-center overflow-hidden select-none',
+            zoomed ? (pz.isDragging ? 'cursor-grabbing' : 'cursor-grab') : 'cursor-default',
           )}
-          style={{
-            '--markdown-image-pan-x': `${pz.offset.x}px`,
-            '--markdown-image-pan-y': `${pz.offset.y}px`,
-            '--markdown-image-scale': pz.scale,
-          }}
+          onPointerDown={pz.onPointerDown}
+          onPointerMove={pz.onPointerMove}
+          onPointerUp={pz.onPointerUp}
+          onPointerCancel={pz.onPointerUp}
         >
-          <img
-            src={src}
-            alt={alt ?? ''}
-            title={title}
-            loading="lazy"
-            draggable={false}
-            data-testid="markdown-image"
-            onError={() => {
-              if (!onMediaError()) setFailedSrc(src);
+          <button
+            type="button"
+            onClick={() => {
+              if (!zoomed) setLightboxOpen(true);
             }}
-            className="max-h-full max-w-full object-contain"
-          />
-        </button>
+            aria-label="Open image preview"
+            className={cn(
+              'max-h-full max-w-full origin-center border-0 bg-transparent p-0 [transform:translate(var(--markdown-image-pan-x),var(--markdown-image-pan-y))_scale(var(--markdown-image-scale))]',
+              pz.isDragging ? '[transition:none]' : '[transition:transform_120ms]',
+            )}
+            style={{
+              '--markdown-image-pan-x': `${pz.offset.x}px`,
+              '--markdown-image-pan-y': `${pz.offset.y}px`,
+              '--markdown-image-scale': pz.scale,
+            }}
+          >
+            <img
+              src={src}
+              alt={alt ?? ''}
+              title={title}
+              loading="lazy"
+              draggable={false}
+              data-testid="markdown-image"
+              onError={() => {
+                if (!onMediaError()) setFailedSrc(src);
+              }}
+              className="max-h-full max-w-full object-contain"
+            />
+          </button>
+        </div>
 
+        {/* Outside the pan surface: zoomed in, that surface captures the pointer on
+            press, and a captured press never clicks the button under it. */}
         <TooltipProvider>
           <div className="pointer-events-none absolute top-2 right-2 flex items-center gap-1 opacity-0 transition-opacity group-hover:opacity-100">
             <div className="border-border bg-background/90 pointer-events-auto flex items-center gap-1 rounded-md border px-1 py-0.5 shadow-xs backdrop-blur-sm">

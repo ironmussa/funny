@@ -236,27 +236,44 @@ function ExpandedImageCanvas({
     pz.scale <= 1 ? 'cursor-default' : pz.isDragging ? 'cursor-grabbing' : 'cursor-grab';
 
   return (
-    <div
-      ref={zoomContainerRef}
-      className={cn(
-        'bg-background relative flex min-h-0 flex-1 items-center justify-center overflow-hidden select-none',
-        cursorClass,
-      )}
-      onPointerDown={pz.onPointerDown}
-      onPointerMove={pz.onPointerMove}
-      onPointerUp={pz.onPointerUp}
-      onPointerCancel={pz.onPointerUp}
-      data-testid={canvasTestId}
-    >
+    <div className="bg-background relative flex min-h-0 flex-1 items-center">
+      <div
+        ref={zoomContainerRef}
+        className={cn(
+          'absolute inset-0 flex items-center justify-center overflow-hidden select-none',
+          cursorClass,
+        )}
+        onPointerDown={pz.onPointerDown}
+        onPointerMove={pz.onPointerMove}
+        onPointerUp={pz.onPointerUp}
+        onPointerCancel={pz.onPointerUp}
+        data-testid={canvasTestId}
+      >
+        <img
+          src={src}
+          alt={alt}
+          draggable={false}
+          className={cn(
+            'max-h-full max-w-full origin-center object-contain [transform:translate(var(--media-preview-pan-x),var(--media-preview-pan-y))_scale(var(--media-preview-scale))]',
+            pz.isDragging ? '[transition:none]' : '[transition:transform_120ms]',
+          )}
+          style={{
+            '--media-preview-pan-x': `${pz.offset.x}px`,
+            '--media-preview-pan-y': `${pz.offset.y}px`,
+            '--media-preview-scale': pz.scale,
+          }}
+          data-testid={imageTestId}
+        />
+      </div>
+
+      {/* Beside the pan surface, not in it: zoomed in, that surface captures the
+          pointer on press, and a captured press never clicks the button under it. */}
       {onPrev && (
         <Button
           variant="secondary"
           size="icon"
           aria-label="Previous image"
-          onClick={(e) => {
-            e.stopPropagation();
-            onPrev();
-          }}
+          onClick={onPrev}
           className="absolute left-3 z-10"
           data-testid="lightbox-prev"
         >
@@ -264,31 +281,12 @@ function ExpandedImageCanvas({
         </Button>
       )}
 
-      <img
-        src={src}
-        alt={alt}
-        draggable={false}
-        className={cn(
-          'max-h-full max-w-full origin-center object-contain [transform:translate(var(--media-preview-pan-x),var(--media-preview-pan-y))_scale(var(--media-preview-scale))]',
-          pz.isDragging ? '[transition:none]' : '[transition:transform_120ms]',
-        )}
-        style={{
-          '--media-preview-pan-x': `${pz.offset.x}px`,
-          '--media-preview-pan-y': `${pz.offset.y}px`,
-          '--media-preview-scale': pz.scale,
-        }}
-        data-testid={imageTestId}
-      />
-
       {onNext && (
         <Button
           variant="secondary"
           size="icon"
           aria-label="Next image"
-          onClick={(e) => {
-            e.stopPropagation();
-            onNext();
-          }}
+          onClick={onNext}
           className="absolute right-3 z-10"
           data-testid="lightbox-next"
         >

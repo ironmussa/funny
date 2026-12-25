@@ -73,6 +73,25 @@ describe('MediaPreviewDialog image toolbar (header, Mermaid-style)', () => {
     );
   });
 
+  // A press on the pan surface captures the pointer once zoomed in, and the
+  // browser then never clicks the button under it.
+  test('the gallery buttons are outside the surface that pans the image', () => {
+    render(
+      createElement(ImageLightbox, {
+        open: true,
+        onClose: () => {},
+        images: [
+          { src: 'https://x.com/one.png', alt: 'one.png' },
+          { src: 'https://x.com/two.png', alt: 'two.png' },
+        ],
+      }),
+    );
+    const surface = screen.getByTestId('lightbox-canvas');
+    expect(surface).toContainElement(screen.getByTestId('lightbox-image'));
+    expect(surface).not.toContainElement(screen.getByTestId('lightbox-prev'));
+    expect(surface).not.toContainElement(screen.getByTestId('lightbox-next'));
+  });
+
   test('a non-image (video) uses the generic preview, not the image toolbar', () => {
     renderDialog('/abs/clip.mp4');
     expect(screen.getByTestId('media-preview-video')).toBeTruthy();

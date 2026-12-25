@@ -291,7 +291,7 @@ describe('ThreadList', () => {
       );
     });
 
-    test('a row names its own branch and never the project', () => {
+    test('a row does not repeat its project; its tooltip names the project and its own branch', async () => {
       seed({
         p1: [
           local('a', 1),
@@ -305,9 +305,15 @@ describe('ThreadList', () => {
         p2: [local('b', 3, { projectId: 'p2' })],
       });
       renderWithProviders(<ThreadList {...noopHandlers} />);
-      expect(screen.getByTestId('thread-powerline-a')).toHaveTextContent(/^main$/);
-      expect(screen.getByTestId('thread-powerline-b')).toHaveTextContent(/^main$/);
-      expect(screen.getByTestId('thread-powerline-wt')).toHaveTextContent(/^feat\/x$/);
+      for (const id of ['a', 'b', 'wt']) {
+        expect(screen.getByTestId(`thread-item-${id}`)).toBeInTheDocument();
+        expect(screen.queryByTestId(`thread-place-${id}`)).not.toBeInTheDocument();
+      }
+      fireEvent.mouseEnter(screen.getByTestId('thread-item-wt'));
+      fireEvent.mouseMove(screen.getByTestId('thread-item-wt'));
+      expect(await screen.findByTestId('thread-row-powerline-wt')).toHaveTextContent(
+        /^My Project\/feat\/x$/,
+      );
     });
 
     test('a pinned thread is outside its project’s group, so it names the project', () => {
@@ -316,8 +322,9 @@ describe('ThreadList', () => {
         p2: [local('b', 2, { projectId: 'p2' })],
       });
       renderWithProviders(<ThreadList {...noopHandlers} />);
-      expect(screen.getByTestId('thread-powerline-a')).toHaveTextContent('My Project');
-      expect(screen.getByTestId('thread-powerline-b')).toHaveTextContent(/^main$/);
+      expect(screen.getByTestId('thread-place-a')).toHaveTextContent('My Project');
+      expect(screen.getByTestId('thread-item-b')).toBeInTheDocument();
+      expect(screen.queryByTestId('thread-place-b')).not.toBeInTheDocument();
     });
 
     test('a collapsed project hides its threads, shows their count and is remembered', () => {

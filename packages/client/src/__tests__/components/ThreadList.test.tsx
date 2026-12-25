@@ -7,7 +7,9 @@ import { errAsync, okAsync } from 'neverthrow';
 import { takePendingGridOpen } from '@/components/live-columns/grid-thread-opener';
 import { ThreadList } from '@/components/sidebar/ThreadList';
 import { seedGitStatus } from '@/data/git-status/testing';
+import { projectRoleQuery } from '@/data/projects/role';
 import { buildProject, withProjects } from '@/data/projects/testing';
+import { getDataLayer } from '@/data/runtime';
 import { buildThread, seedThreadIndex, withThreadIndex } from '@/data/threads/testing';
 import { useProjectStore } from '@/stores/project-store';
 import { useThreadGroupsStore } from '@/stores/thread-groups-store';
@@ -34,6 +36,7 @@ mock.module('@/lib/api/git', () => ({
 // Selecting a row loads its thread, events and the project's branches; answer them
 // here instead of letting the requests leave the test.
 const offline = () => errAsync({ type: 'INTERNAL' as const, message: 'offline in tests' });
+const mockOpenDirectory = vi.fn(() => okAsync({ ok: true }));
 const actualLibApi = { ...(await import('@/lib/api')) };
 mock.module('@/lib/api', () => ({
   ...actualLibApi,
@@ -41,6 +44,7 @@ mock.module('@/lib/api', () => ({
     ...actualLibApi.api,
     getThread: vi.fn(offline),
     getThreadEvents: vi.fn(offline),
+    openDirectory: mockOpenDirectory,
   },
 }));
 const actualLibApiProjects = { ...(await import('@/lib/api/projects')) };
@@ -48,6 +52,7 @@ mock.module('@/lib/api/projects', () => ({
   ...actualLibApiProjects,
   projectsApi: {
     ...actualLibApiProjects.projectsApi,
+    getMyProjectRole: vi.fn(() => okAsync({ role: 'owner' })),
     listBranches: vi.fn(() =>
       okAsync({ branches: [], remoteBranches: [], defaultBranch: 'main', currentBranch: 'main' }),
     ),
@@ -122,6 +127,7 @@ const noopHandlers = {
   onRenameThread: vi.fn(),
   onArchiveThread: vi.fn(),
   onDeleteThread: vi.fn(),
+  onDeleteProject: vi.fn(),
 };
 
 describe('ThreadList', () => {
@@ -329,6 +335,61 @@ describe('ThreadList', () => {
       expect(screen.getByRole('heading', { level: 2 }).closest('button')).toBeNull();
       expect(header).toHaveAttribute('aria-expanded', 'false');
       expect(localStorage.getItem('funny:thread-group-collapsed:project:p1')).toBe('true');
+    });
+  });
+
+  describe('project header', () => {
+    const showProject = async () => {
+      useThreadStore.setState(
+        withThreadIndex({ ...seedThreads({ p1: [makeThread('a')] }), scratchThreadIds: [] }),
+      );
+      renderWithProviders(<ThreadList {...noopHandlers} />);
+      return screen.getByTestId('sidebar-project-toggle-p1');
+    };
+    const openMenu = async () => {
+      await showProject();
+      fireEvent.click(screen.getByTestId('sidebar-project-menu-p1'));
+      await screen.findByTestId('sidebar-project-settings-p1');
+    };
+
+    test('the folder is open while the threads show and closed when collapsed, with no chevron', async () => {
+      const header = await showProject();
+      expect(header.querySelector('.lucide-folder-open')).toBeInTheDocument();
+      fireEvent.click(header);
+      expect(header.querySelector('.lucide-folder-open')).not.toBeInTheDocument();
+      expect(header.querySelector('.lucide-folder')).toBeInTheDocument();
+      expect(header.querySelector('.lucide-chevron-right')).not.toBeInTheDocument();
+    });
+
+    test('its menu opens the settings', async () => {
+      const openProjectSettings = vi.fn();
+      useUIStore.setState({ openProjectSettings });
+      await openMenu();
+      fireEvent.click(screen.getByTestId('sidebar-project-settings-p1'));
+      expect(openProjectSettings).toHaveBeenCalledWith('p1', 'general');
+      // The header did not collapse.
+      expect(screen.getByTestId('thread-item-a')).toBeInTheDocument();
+    });
+
+    test('its menu opens the folder', async () => {
+      await openMenu();
+      fireEvent.click(screen.getByTestId('sidebar-project-open-directory-p1'));
+      expect(mockOpenDirectory).toHaveBeenCalledWith({ path: '/repo' });
+    });
+
+    test('its menu asks to delete the project', async () => {
+      await openMenu();
+      fireEvent.click(screen.getByTestId('sidebar-project-delete-p1'));
+      expect(noopHandlers.onDeleteProject).toHaveBeenCalledWith('p1', 'My Project');
+    });
+
+    test('who cannot delete the project is not offered it', async () => {
+      const { queryClient } = getDataLayer();
+      const { queryKey } = projectRoleQuery('p1');
+      queryClient.setQueryData(queryKey, 'member');
+      await openMenu();
+      expect(screen.queryByTestId('sidebar-project-delete-p1')).not.toBeInTheDocument();
+      queryClient.removeQueries({ queryKey });
     });
   });
 

@@ -124,7 +124,8 @@ export function useSidebarActions() {
     if (!deleteProjectConfirm) return;
     const { projectId, name } = deleteProjectConfirm;
     setDeleteProjectConfirm(null);
-    await deleteProject(projectId);
+    // A refused delete already brought the row back with an error toast.
+    if (!(await deleteProject(projectId))) return;
     toast.success(t('toast.projectDeleted', { name }));
     navigate(buildPath('/'));
   }, [deleteProjectConfirm, deleteProject, t, navigate]);

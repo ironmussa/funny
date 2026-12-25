@@ -73,7 +73,8 @@ interface ProjectState {
     projectId: string,
     data: UpdateProjectInput,
   ) => Promise<Result<Project, DomainError>>;
-  deleteProject: (projectId: string) => Promise<void>;
+  /** Resolves to false when the server refused it (the row is back, with an error toast). */
+  deleteProject: (projectId: string) => Promise<boolean>;
   closeProject: (projectId: string) => Promise<void>;
   reopenProject: (projectId: string) => Promise<void>;
   reorderProjects: (projectIds: string[]) => Promise<void>;
@@ -275,9 +276,10 @@ export const useProjectStore = create<ProjectState>((set, get) => ({
 
   deleteProject: async (projectId) => {
     const result = await deleteProjectRow(projectId);
-    if (result.isErr()) return;
+    if (result.isErr()) return false;
     clearProjectThreads(projectId);
     forgetProjectUiState(projectId);
+    return true;
   },
 
   closeProject: async (projectId) => {

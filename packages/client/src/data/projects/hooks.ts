@@ -138,3 +138,8 @@ export function useCanSteerProject(projectId: string): boolean {
 export function useCanManageProject(projectId: string): boolean {
   return roleAllows(useDataQuery(projectRoleQuery(projectId)).data, 'manage');
 }
+
+/** Whether the user may delete this project (its owner), as the server's `delete` capability. */
+export function useCanDeleteProject(projectId: string): boolean {
+  return roleAllows(useDataQuery(projectRoleQuery(projectId)).data, 'delete');
+}

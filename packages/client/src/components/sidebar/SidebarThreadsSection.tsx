@@ -14,6 +14,7 @@ interface Props {
     isWorktree: boolean,
   ) => void;
   onDeleteThread: (threadId: string, projectId: string, title: string, isWorktree: boolean) => void;
+  onDeleteProject: (projectId: string, name: string) => void;
 }
 
 /**
@@ -26,6 +27,7 @@ export function SidebarThreadsSection({
   onRenameThread,
   onArchiveThread,
   onDeleteThread,
+  onDeleteProject,
 }: Props) {
   return (
     <div className="flex min-h-20 flex-1 flex-col contain-paint">
@@ -39,12 +41,14 @@ export function SidebarThreadsSection({
           onRenameThread={onRenameThread}
           onArchiveThread={onArchiveThread}
           onDeleteThread={onDeleteThread}
+          onDeleteProject={onDeleteProject}
         />
         <ThreadList
           variant="done"
           onRenameThread={onRenameThread}
           onArchiveThread={onArchiveThread}
           onDeleteThread={onDeleteThread}
+          onDeleteProject={onDeleteProject}
         />
       </ScrollArea>
     </div>

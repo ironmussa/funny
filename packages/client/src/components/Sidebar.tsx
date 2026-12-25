@@ -48,6 +48,7 @@ function AppSidebarBody({ singleProjectId }: { singleProjectId?: string | null }
     handleArchiveThreadFromList,
     handleRenameThread,
     handleDeleteThreadFromList,
+    handleDeleteProject,
   } = useSidebarActions();
 
   const threadsScrollRef = useRef<HTMLDivElement>(null);
@@ -66,6 +67,7 @@ function AppSidebarBody({ singleProjectId }: { singleProjectId?: string | null }
           onRenameThread={handleRenameThread}
           onArchiveThread={handleArchiveThreadFromList}
           onDeleteThread={handleDeleteThreadFromList}
+          onDeleteProject={handleDeleteProject}
         />
 
         <SidebarSharedSection />

@@ -1,5 +1,5 @@
 import type { Thread, GitStatusInfo } from '@funny/shared';
-import { ChevronRight, Folder, NotebookPen } from 'lucide-react';
+import { ChevronRight, Folder, FolderOpen, NotebookPen } from 'lucide-react';
 import {
   useMemo,
   useCallback,
@@ -33,6 +33,7 @@ import { useThreadGroupsStore, type ThreadGroupId } from '@/stores/thread-groups
 import { useThreadStore } from '@/stores/thread-store';
 import { useUIStore } from '@/stores/ui-store';
 
+import { ProjectGroupMenu } from './ProjectGroupMenu';
 import { ProjectMoreThreads } from './ProjectMoreThreads';
 import {
   compactRowFor,
@@ -87,6 +88,8 @@ interface ThreadListProps {
     isWorktree: boolean,
   ) => void;
   onDeleteThread: (threadId: string, projectId: string, title: string, isWorktree: boolean) => void;
+  /** Ask to confirm the deletion of a project (its header's menu). */
+  onDeleteProject: (projectId: string, name: string) => void;
   /**
    * `activity` (default): threads that ran or are running, not done.
    * `done`: the threads recently moved to done; renders nothing when there are none.
@@ -161,6 +164,7 @@ export function ThreadList({
   onRenameThread,
   onArchiveThread,
   onDeleteThread,
+  onDeleteProject,
   variant = 'activity',
 }: ThreadListProps) {
   const navigate = useStableNavigate();
@@ -267,6 +271,7 @@ export function ThreadList({
           groups={listed.groups}
           partial={listed.partial}
           onShow={(id, count) => setShown((prev) => ({ ...prev, [id]: count }))}
+          onDeleteProject={onDeleteProject}
           renderRows={(group) => renderRows(group, 'without-project')}
         />
       )}
@@ -310,6 +315,7 @@ function ActivitySection(props: {
   partial: ReadonlySet<string>;
   /** Show `count` of a project's threads. */
   onShow: (groupId: string, count: number) => void;
+  onDeleteProject: ThreadListProps['onDeleteProject'];
   renderRows: (threads: readonly EnrichedThread[]) => ReactNode;
 }) {
   const { t } = useTranslation();
@@ -341,6 +347,7 @@ function ActivitySection(props: {
               name={first.projectName}
               color={first.projectColor}
               total={group.total}
+              onDelete={props.onDeleteProject}
             >
               {props.renderRows(group.threads)}
               <ProjectMoreThreads
@@ -412,7 +419,8 @@ function ThreadGroup({
 
 /**
  * A project's accordion in Activity: its threads under its folder and name, so
- * the rows need not repeat it. The scratch threads are one more, under their icon.
+ * the rows need not repeat it. The folder is open while the threads show. The
+ * scratch threads are one more, under their icon and with no project menu.
  */
 function ProjectThreads(props: {
   id: string;
@@ -420,42 +428,47 @@ function ProjectThreads(props: {
   color?: string;
   /** Shown while collapsed. */
   total: number;
+  onDelete: ThreadListProps['onDeleteProject'];
   children: ReactNode;
 }) {
   const groupId = `project:${props.id}` as const;
   const isExpanded = useThreadGroupsStore((s) => !s.collapsed[groupId]);
   const setCollapsed = useThreadGroupsStore((s) => s.setCollapsed);
-  const Icon = props.id === SCRATCH_GROUP_ID ? NotebookPen : Folder;
+  const scratch = props.id === SCRATCH_GROUP_ID;
+  const FolderIcon = isExpanded ? FolderOpen : Folder;
+  const Icon = scratch ? NotebookPen : FolderIcon;
   return (
     <Collapsible
       open={isExpanded}
       onOpenChange={(open) => setCollapsed(groupId, !open)}
       className="min-w-0"
     >
-      <CollapsibleTrigger asChild>
-        <button
-          type="button"
-          data-testid={`sidebar-project-toggle-${props.id}`}
-          className="text-muted-foreground hover:bg-accent/50 hover:text-foreground flex w-full min-w-0 cursor-pointer items-center gap-1.5 rounded-md px-2 py-1 text-left select-none"
-        >
-          <span
-            aria-hidden="true"
-            className={cn(
-              'shrink-0',
-              props.color && 'text-[color:var(--project-color)] [&>svg]:fill-current',
-            )}
-            style={props.color ? { '--project-color': props.color } : undefined}
+      <div className="group/project text-muted-foreground hover:bg-accent/50 hover:text-foreground flex min-w-0 items-center rounded-md">
+        <CollapsibleTrigger asChild>
+          <button
+            type="button"
+            data-testid={`sidebar-project-toggle-${props.id}`}
+            className="flex min-w-0 flex-1 cursor-pointer items-center gap-1.5 rounded-md px-2 py-1 text-left select-none"
           >
-            <Icon className="icon-sm" />
-          </span>
-          <h3 className="truncate text-xs font-semibold">{props.name}</h3>
-          <ChevronRight
-            aria-hidden="true"
-            className={cn('icon-sm shrink-0', isExpanded && 'rotate-90')}
-          />
-          {!isExpanded && <span className="text-xs tabular-nums">{props.total}</span>}
-        </button>
-      </CollapsibleTrigger>
+            <span
+              aria-hidden="true"
+              className={cn(
+                'shrink-0',
+                props.color && 'text-[color:var(--project-color)]',
+                // Filled solid, the open folder looks like the closed one: its flap needs the outline.
+                props.color &&
+                  (isExpanded && !scratch ? '[&>svg]:fill-current/25' : '[&>svg]:fill-current'),
+              )}
+              style={props.color ? { '--project-color': props.color } : undefined}
+            >
+              <Icon className="icon-sm" />
+            </span>
+            <h3 className="truncate text-xs font-semibold">{props.name}</h3>
+            {!isExpanded && <span className="text-xs tabular-nums">{props.total}</span>}
+          </button>
+        </CollapsibleTrigger>
+        {!scratch && <ProjectGroupMenu projectId={props.id} onDelete={props.onDelete} />}
+      </div>
       <CollapsibleContent data-testid={`sidebar-project-list-${props.id}`}>
         <div className="space-y-0.5">{props.children}</div>
       </CollapsibleContent>

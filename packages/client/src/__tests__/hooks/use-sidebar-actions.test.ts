@@ -40,10 +40,12 @@ const mockArchiveThread = vi.fn().mockResolvedValue(undefined);
 const mockRenameThread = vi.fn().mockResolvedValue(undefined);
 const mockPinThread = vi.fn().mockResolvedValue(undefined);
 
+const mockDeleteProject = vi.fn(async () => true);
+
 mock.module('@/stores/project-store', () => {
   const projectStore = {
     renameProject: vi.fn(),
-    deleteProject: vi.fn(),
+    deleteProject: mockDeleteProject,
     closeProject: vi.fn(),
     reopenProject: vi.fn(),
     expandedProjects: new Set<string>(),
@@ -360,5 +362,30 @@ describe('useSidebarActions — archive, pin, and select', () => {
     expect(mockNavigate).toHaveBeenCalledWith('/threads');
     expect(takePendingGridOpen()).toBe('t1');
     expect(mockEnsureBranch).not.toHaveBeenCalled();
+  });
+});
+
+describe('useSidebarActions — delete a project', () => {
+  const confirmDelete = async () => {
+    const { result } = renderHook(() => useSidebarActions());
+    act(() => result.current.handleDeleteProject('p1', 'My Project'));
+    await act(() => result.current.handleDeleteProjectConfirm());
+  };
+
+  beforeEach(() => {
+    vi.clearAllMocks();
+  });
+
+  test('a deleted project leaves for home', async () => {
+    mockDeleteProject.mockResolvedValueOnce(true);
+    await confirmDelete();
+    expect(mockDeleteProject).toHaveBeenCalledWith('p1');
+    expect(mockNavigate).toHaveBeenCalledWith('/');
+  });
+
+  test('a refused delete does not leave the page nor say it was deleted', async () => {
+    mockDeleteProject.mockResolvedValueOnce(false);
+    await confirmDelete();
+    expect(mockNavigate).not.toHaveBeenCalled();
   });
 });

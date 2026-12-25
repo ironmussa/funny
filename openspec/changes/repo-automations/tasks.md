@@ -42,10 +42,10 @@
 
 ## 5. This repository's automations
 
-- [x] 5.1 `dead-code` (`fallow dead-code`). Verify by running its command twice on one commit with equal findings.
-- [ ] 5.2 `flaky-tests` (`scripts/test-telemetry.ts`). Verify against stored telemetry, as in 5.1.
-- [ ] 5.3 `production-errors` (errors in Abbacchio not seen before; separate issues). Verify that a repeated error is one finding.
-- [ ] 5.4 `unarchived-specs` (changes with every task done and not archived). Verify that it lists the ones known today.
+- [x] 5.1 `dead-code` (`fallow dead-code`), every night. Verify by running its command twice on one commit with equal findings.
+- [x] 5.2 `flaky-tests` (`scripts/flaky-tests.ts`, over what `scripts/test-telemetry.ts` records). Verify against stored telemetry, as in 5.1.
+- [x] 5.3 `production-errors` (`scripts/production-errors.ts`: errors in Abbacchio not seen before; separate issues, public, so the text is stripped of ids, paths and addresses). Verify that a repeated error is one finding.
+- [x] 5.4 `unarchived-specs` (`scripts/unarchived-specs.ts`: changes with every task done and not archived). Verify that it lists the ones known today.
 - [x] 5.5 `outdated-packages` (`scripts/outdated-packages.ts`: one finding a month, one issue, since they are updated together). Vulnerabilities stay with Dependabot and `security.yml`.
 
 ## 6. Integration

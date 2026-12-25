@@ -1,0 +1,26 @@
+# Errors that the funny of the member who has it on logged to Abbacchio on their machine.
+# How these files work: docs/guides/repo-automations.md
+id: production-errors
+name: Production errors
+schedule: '30 4 * * *' # Every night at 04:30
+prompt: |
+  Each finding is an error funny logged three or more times in the last week. Its `id` is the process, the message,
+  the request and the cause, with ids, numbers, paths and addresses replaced. `source` has the files of its stack, if any.
+
+  Find in the code where it is logged and what makes it happen. Dismiss it, with the reason, when it is:
+  - from code that was being edited: the name it says is missing is defined and imported on this branch, or the
+    hooks error comes from a hot reload;
+  - already fixed on this branch;
+  - the user's machine or account, such as a full disk, a usage limit or a setting, and funny already says so to the user.
+  An expected situation that is logged as an error is a finding: propose the level it should have.
+
+  Propose one issue per cause: two findings with one cause are one issue. In each: the error as given, how it happens
+  with file and line, what the user sees, the fix, and the test that would fail without it.
+  Issues of this repository are public: add no name, path, address or project that is not in the repository.
+check:
+  command: bun scripts/production-errors.ts
+  timeout_minutes: 5
+issues:
+  mode: separate
+  label: bug
+  max_open: 5

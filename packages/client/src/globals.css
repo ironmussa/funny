@@ -1292,7 +1292,8 @@ mark.md-search-match[data-active='true'] {
   }
 
   /* Inside a tooltip or a hover card the surface is white, so what it holds
-     (muted text, separators, buttons, status colors) takes light values. */
+     (muted text, separators, buttons, status, git and diff colors) takes light
+     values. */
   .theme-minimal .tooltip-surface {
     --background: 0 0% 100%;
     --foreground: 0 0% 0%;
@@ -1316,6 +1317,12 @@ mark.md-search-match[data-active='true'] {
     --status-interrupted: 25 95% 42%;
     --status-neutral: 0 0% 45%;
     --status-violet: 263 60% 50%;
+    --diff-added: 142 70% 25%;
+    --diff-removed: 0 65% 42%;
+    /* Set again: the theme's own took the dark surfaces' status colors. */
+    --git-icon-unpushed: hsl(217 80% 42%);
+    --git-icon-pushed: hsl(142 72% 26%);
+    --git-icon-merged: hsl(263 60% 45%);
   }
 
   /* The right side (the workbench) has the gray of the left one in every theme,
@@ -2457,7 +2464,7 @@ mark.md-search-match[data-active='true'] {
   color: hsl(var(--foreground));
 }
 
-/* Bottom (terminal) group: compact tab bar whose background matches the terminal body. */
+/* Bottom (terminal) group: the same tab bar as the other docks, on the terminal body's background. */
 .dockview-theme-funny [data-bottom-group] > .dv-tabs-and-actions-container {
   background-color: hsl(var(--background));
 }

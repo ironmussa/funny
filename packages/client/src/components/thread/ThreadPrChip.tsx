@@ -92,7 +92,11 @@ function PrSummary({ threadId, projectId, prNumber, prState, prUrl, onOpened }: 
   const url = prUrl ?? detail?.html_url;
 
   return (
-    <div className="flex w-80 max-w-full flex-col gap-1" data-testid={`thread-row-pr-${threadId}`}>
+    // The title does not widen the card past `w-80`, but the summary fills a wider one.
+    <div
+      className="flex w-80 max-w-full min-w-full flex-col gap-1"
+      data-testid={`thread-row-pr-${threadId}`}
+    >
       {!detail && loadingDetail ? (
         <Skeleton className="h-4 w-full" />
       ) : (

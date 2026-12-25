@@ -53,6 +53,8 @@ export interface PowerlineBarProps {
    * beside the others goes to a line of its own, and wraps only when it is longer than that line.
    */
   fullLabels?: boolean;
+  /** Buttons about the last segment (copy its name): they stay beside it on whatever line it takes. */
+  trailing?: React.ReactNode;
   /** Additional class names for the outer container */
   className?: string;
   'data-testid'?: string;
@@ -60,7 +62,8 @@ export interface PowerlineBarProps {
 
 // `leading-tight`, not `leading-none`: the label truncates, which would cut its descenders.
 // The size of the interface's text around it (a tooltip's lines, the prompt's model), not the chips'.
-const TEXT_CLASS = 'text-xs leading-tight';
+// Monospace throughout: it reads as one path (`project/branch`), like a pull request's `owner/repo`.
+const TEXT_CLASS = 'font-mono text-xs leading-tight';
 const ICON_CLASS = 'icon-xs';
 
 function copyToClipboard(value: string) {
@@ -190,6 +193,7 @@ export function PowerlineBar({
   query,
   tooltips = true,
   fullLabels = false,
+  trailing,
   ...props
 }: PowerlineBarProps) {
   if (segments.length === 0) return null;
@@ -228,29 +232,39 @@ export function PowerlineBar({
         {segments.map((segment, i) => {
           const isLast = i === segments.length - 1;
           const copyable = isCopyable(segment);
+          const part = (
+            <SegmentWrapper segment={segment} tooltip={tooltips}>
+              <div
+                className={segmentClass(segment, isLast, fullLabels)}
+                style={
+                  segment.iconColor ? { '--segment-icon-color': segment.iconColor } : undefined
+                }
+                data-testid={segmentTestId(segment)}
+                {...copyInteractionProps(copyable ? segment.copyValue : undefined)}
+              >
+                <SegmentIcon
+                  Icon={segment.icon}
+                  copyable={copyable}
+                  className={cn(
+                    ICON_CLASS,
+                    segment.iconColor &&
+                      'fill-[color:var(--segment-icon-color)] text-[color:var(--segment-icon-color)]',
+                  )}
+                />
+                {renderSegmentLabel(segment)}
+              </div>
+            </SegmentWrapper>
+          );
           return (
             <React.Fragment key={segment.key}>
-              <SegmentWrapper segment={segment} tooltip={tooltips}>
-                <div
-                  className={segmentClass(segment, isLast, fullLabels)}
-                  style={
-                    segment.iconColor ? { '--segment-icon-color': segment.iconColor } : undefined
-                  }
-                  data-testid={segmentTestId(segment)}
-                  {...copyInteractionProps(copyable ? segment.copyValue : undefined)}
-                >
-                  <SegmentIcon
-                    Icon={segment.icon}
-                    copyable={copyable}
-                    className={cn(
-                      ICON_CLASS,
-                      segment.iconColor &&
-                        'fill-[color:var(--segment-icon-color)] text-[color:var(--segment-icon-color)]',
-                    )}
-                  />
-                  {renderSegmentLabel(segment)}
-                </div>
-              </SegmentWrapper>
+              {isLast && trailing ? (
+                <span className="inline-flex min-w-0 items-center gap-1">
+                  {part}
+                  {trailing}
+                </span>
+              ) : (
+                part
+              )}
               {!isLast && (
                 <span
                   aria-hidden="true"

@@ -102,7 +102,16 @@ describe('compact ThreadItem', () => {
     } as PRDetail;
     seedPR('p1', 52, { detail });
     seedBackgroundActivity({
-      jobs: [buildJob({ id: 'j1', threadId: 't1', status: 'running', command: 'bun dev' })],
+      jobs: [
+        buildJob({
+          id: 'j1',
+          threadId: 't1',
+          status: 'running',
+          command: 'bun dev',
+          pid: 4242,
+          startedAt: new Date(Date.now() - 8 * 60_000).toISOString(),
+        }),
+      ],
       watchers: [
         buildWatcher({ id: 'w1', threadId: 't1', key: 'ci', label: 'CI of the branch' }),
         buildWatcher({ id: 'w2', threadId: 't1', key: 'pr', label: 'Approval of the PR' }),
@@ -121,7 +130,10 @@ describe('compact ThreadItem', () => {
     expect(popup).toHaveTextContent('feat: narrowed snapshots');
     expect(popup).toHaveTextContent('acme/app #52');
     expect(popup).toHaveTextContent('+706-153');
-    expect(popup).toHaveTextContent('bun dev');
+    // How long it has run, not its process id or the second it started.
+    expect(screen.getByTestId('thread-job-tooltip-j1')).toHaveTextContent(
+      /^bun devRunning · 8 min$/,
+    );
     expect(popup).toHaveTextContent('2 watchers');
     expect(screen.getByTestId('thread-watcher-w1')).toHaveTextContent('CI of the branch');
     expect(screen.getByTestId('thread-watcher-w2')).toHaveTextContent('Approval of the PR');
@@ -178,6 +190,15 @@ describe('compact ThreadItem', () => {
     fireEvent.mouseMove(screen.getByTestId('thread-item-t1'));
     const details = await screen.findByTestId('thread-row-details-t1');
     expect(details).toHaveTextContent('funny');
+    // On the branch's line, so it stays beside a long branch that takes a line of its own.
+    expect(screen.getByTestId('thread-row-powerline-t1')).toContainElement(
+      screen.getByTestId('thread-row-details-t1-copy'),
+    );
+    // One font and weight in the whole card: the powerline's own are overridden there.
+    expect(details.parentElement).toHaveClass(
+      '[&_.font-mono:not(code)]:font-sans',
+      '[&_.font-mono:not(code)]:font-normal',
+    );
     // Whole names, as the powerline: project / branch.
     expect(screen.getByTestId('thread-row-powerline-t1')).toHaveTextContent(/^funny\/main$/);
     // The checkout is the project's, shared by its threads: both facts say so.

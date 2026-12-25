@@ -18,6 +18,7 @@ mock.module('react-router-dom', () => {
 import { takePendingGridOpen } from '@/components/live-columns/grid-thread-opener';
 import { buildThreadWithMessages, withThreadIndex } from '@/data/threads/testing';
 import { useGlobalShortcuts } from '@/hooks/use-global-shortcuts';
+import { setThreadRoute } from '@/lib/thread-focus';
 import { useProjectStore } from '@/stores/project-store';
 import { useThreadHistoryStore } from '@/stores/thread-history-store';
 import { useThreadStore } from '@/stores/thread-store';
@@ -66,6 +67,7 @@ describe('useGlobalShortcuts — shortcut table precedence and actions', () => {
 
   afterEach(() => {
     document.body.innerHTML = '';
+    setThreadRoute({ threadId: null, grid: false });
   });
 
   test('Ctrl+K and Ctrl+Shift+P toggle the command palette (not file search)', () => {
@@ -133,7 +135,6 @@ describe('useGlobalShortcuts — shortcut table precedence and actions', () => {
   test('Alt+] / Alt+[ cycle visible project threads, even from an input', () => {
     useThreadStore.setState(
       withThreadIndex({
-        selectedThreadId: 'a',
         threadsById: {
           a: thread('a', 'p1', { createdAt: '2026-01-03T00:00:00Z' }),
           b: thread('b', 'p1', { createdAt: '2026-01-02T00:00:00Z' }),
@@ -144,6 +145,7 @@ describe('useGlobalShortcuts — shortcut table precedence and actions', () => {
       }),
     );
     useProjectStore.setState({ selectedProjectId: 'p1' });
+    setThreadRoute({ threadId: 'a', grid: false });
     renderShortcuts();
 
     // Visible order: c (pinned), a, b.
@@ -180,7 +182,8 @@ describe('useGlobalShortcuts — shortcut table precedence and actions', () => {
     expect(useUIStore.getState().settingsOpen).toBe(true);
     expect(useUIStore.getState().activeSettingsPage).toBe('general');
 
-    useThreadStore.setState({ activeThread: thread('t1', 'p9') });
+    useThreadStore.setState(withThreadIndex({ threadsById: { t1: thread('t1', 'p9') } }));
+    setThreadRoute({ threadId: 't1', grid: false });
     press({ key: ',', ctrlKey: true });
     expect(useProjectStore.getState().selectedProjectId).toBe('p9');
     expect(mockNavigate).not.toHaveBeenCalled();
@@ -188,7 +191,9 @@ describe('useGlobalShortcuts — shortcut table precedence and actions', () => {
 
   test('a scratch thread (projectId "") falls back to the selected project', () => {
     // The API sends `''` for a scratch thread's project; it must count as none.
-    useThreadStore.setState({ activeThread: thread('s1', '', { isScratch: true }) });
+    const scratch = thread('s1', '', { isScratch: true });
+    useThreadStore.setState(withThreadIndex({ threadsById: { s1: scratch } }));
+    setThreadRoute({ threadId: 's1', grid: false });
     useProjectStore.setState({ selectedProjectId: 'p2' });
     renderShortcuts();
 

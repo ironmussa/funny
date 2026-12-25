@@ -26,6 +26,7 @@ import {
   retryDisconnectedThreadSession,
 } from '@/hooks/dispatch-browser-session-events';
 import { parseRoute } from '@/hooks/route-parser';
+import { useFocusedThreadId } from '@/hooks/use-focused-thread-id';
 import { createClientLogger } from '@/lib/client-logger';
 import { EVERY_GIT_HISTORY, notifyGitHistoryChanged } from '@/lib/git-history-invalidation';
 import { setBrowserSessionTransport } from '@/lib/realtime/browser-session-realtime';
@@ -35,6 +36,7 @@ import { createLatestFrameFetcher, FrameFetchError } from '@/lib/realtime/latest
 import { notifyIncompatibleProtocol } from '@/lib/realtime/protocol-mismatch';
 import { SocketIoClientRealtimePort } from '@/lib/realtime/socketio-realtime-port';
 import { metric } from '@/lib/telemetry';
+import { focusedThreadId } from '@/lib/thread-focus';
 import { clientComposition } from '@/platform/client-composition';
 import { useAuthStore } from '@/stores/auth-store';
 import { loadLiveBrowserThreads } from '@/stores/browser-live-threads-store';
@@ -43,8 +45,8 @@ import { loadDesktopThreads } from '@/stores/desktop-threads-loader';
 import { useRunnerStatusStore } from '@/stores/runner-status-store';
 import { useTerminalStore } from '@/stores/terminal-store';
 import { useThreadStore } from '@/stores/thread-store';
-import { readActiveThreadView } from '@/stores/thread-view';
 
+import { createSetSync, openThreads } from './open-threads-announcer';
 import {
   clearWSDispatchState,
   connectRemoteWS,
@@ -70,10 +72,15 @@ let refCount = 0;
 // resync is pure redundant work. For a heavy thread (megabytes of inline
 // images) that duplicate full-payload refetch + merge forces the whole message
 // list to repaint, which the user sees as a second load ("double refresh").
-// The thread the user is currently viewing, mirrored to the server for
-// thread-sharing presence. Module-level so the on-connect handler can re-join
-// the room after a reconnect (Socket.IO room membership is lost on disconnect).
-let lastOpenThreadId: string | undefined;
+// The threads this browser has open, mirrored to the server for thread-sharing
+// presence and streams. Module-level so the on-connect handler can announce them
+// again (Socket.IO room membership is lost on disconnect).
+const announcedThreads = createSetSync({
+  add: (threadId) => announceThread('threadOpen', threadId),
+  remove: (threadId) => announceThread('threadClose', threadId),
+});
+// The containers the open remote threads stream from.
+const remoteContainers = createSetSync({ add: connectRemoteWS, remove: disconnectRemoteWS });
 // Deferred teardown handle — coalesces StrictMode/HMR remount cycles so we
 // don't tear down a still-handshaking socket and re-run the heavy on-connect
 // refresh path on every Vite HMR update.
@@ -95,6 +102,27 @@ async function authorizedResourceBase64(url: string): Promise<string> {
 
 function isString(value: unknown): value is string {
   return typeof value === 'string';
+}
+
+function announceThread(operation: 'threadOpen' | 'threadClose', threadId: string): void {
+  void activeRealtimePort?.operate(
+    create(OperationRequestSchema, {
+      metadata: { requestId: `${operation}:${crypto.randomUUID()}` },
+      operation: { case: operation, value: { threadId } },
+    }),
+  );
+}
+
+function syncOpenThreads(): void {
+  const threads = openThreads(useThreadStore.getState());
+  announcedThreads.sync(new Set(threads.map((thread) => thread.id)));
+  remoteContainers.sync(
+    new Set(
+      threads.flatMap((thread) =>
+        thread.runtime === 'remote' && thread.containerUrl ? thread.containerUrl : [],
+      ),
+    ),
+  );
 }
 
 function connect() {
@@ -184,11 +212,8 @@ function connect() {
       void loadLiveBrowserThreads();
       void loadDesktopThreads();
     }
-    if (
-      (scope.kind === ScopeKind.THREAD_STREAM || scope.kind === ScopeKind.THREAD_PRESENCE) &&
-      useThreadStore.getState().selectedThreadId === scope.id
-    ) {
-      void useThreadStore.getState().refreshActiveThread();
+    if (scope.kind === ScopeKind.THREAD_STREAM || scope.kind === ScopeKind.THREAD_PRESENCE) {
+      void useThreadStore.getState().resyncThread(scope.id);
     }
   });
 
@@ -281,16 +306,9 @@ function connect() {
     // server emits the current `runner:status` to every browser-connect.
     useRunnerStatusStore.getState().reset();
 
-    // Re-announce the open thread so the server re-joins us to the presence/
-    // stream rooms — Socket.IO room membership is lost across a reconnect.
-    if (lastOpenThreadId) {
-      void realtimePort.operate(
-        create(OperationRequestSchema, {
-          metadata: { requestId: `thread-open:${crypto.randomUUID()}` },
-          operation: { case: 'threadOpen', value: { threadId: lastOpenThreadId } },
-        }),
-      );
-    }
+    // Announce the open threads again so the server re-joins us to their
+    // presence/stream rooms — room membership is lost across a reconnect.
+    for (const threadId of announcedThreads.current()) announceThread('threadOpen', threadId);
 
     // Ack-based RPC: ask the server for the active PTY sessions and get a
     // single deterministic response — `{ status, sessions }`. Re-issued each
@@ -364,6 +382,7 @@ function connect() {
 
 function teardown() {
   setWSStopped(true);
+  remoteContainers.sync(new Set());
   disconnectAllRemote();
   clearWSDispatchState();
   setBrowserSessionTransport(null);
@@ -380,7 +399,7 @@ function teardown() {
 // Throttle resyncs triggered by visibility/focus events so rapid tab swaps
 // don't fan out into multiple simultaneous refresh storms.
 // Routes that don't read thread data — skipping resync on these saves the
-// N+1 listThreads requests fired by refreshAllLoadedThreads. When the user
+// N+1 listThreads requests fired by refreshLoadedThreadLists. When the user
 // navigates back to a thread-bearing route, that route's own load path
 // re-fetches; WS events still update threadsById in the background.
 function routeNeedsThreadResync(pathname: string): boolean {
@@ -410,9 +429,10 @@ export function shouldResyncThreadsOnConnect(isReconnect: boolean, pathname: str
 function refreshThreadsOnFocus(reason: 'visibility' | 'focus') {
   wsLog.info('Tab regained focus — resyncing threads', { reason });
   const store = useThreadStore.getState();
-  // The open thread (its messages), then the last changed threads of every
+  // The focused thread (its messages), then the last changed threads of every
   // project in one request, instead of the thread list of each project.
-  if (store.activeThread) void store.refreshActiveThread();
+  const focused = focusedThreadId();
+  if (focused) void store.refreshThread(focused);
   if (readThreadIndex().sharedThreadIds.length > 0) void store.loadSharedThreads();
   void store.refreshRecentThreads();
 }
@@ -428,7 +448,12 @@ const realtimeController = createRealtimeController({
     refreshForReconnect: () => {
       // The commit graph is not a query: tell it the change it may have missed.
       notifyGitHistoryChanged(EVERY_GIT_HISTORY);
-      return Promise.all([useThreadStore.getState().refreshAllLoadedThreads(), resyncDataLayer()]);
+      const store = useThreadStore.getState();
+      return Promise.all([
+        store.resyncLoadedThreads(),
+        store.refreshLoadedThreadLists(),
+        resyncDataLayer(),
+      ]);
     },
     skipped(reason, cause) {
       if (cause === 'route') {
@@ -447,45 +472,9 @@ export function useWS() {
     refCount += 1;
     if (refCount === 1 && !activeSocket) connect();
 
-    // Auto-manage remote WS connections when the active thread is remote, and
-    // announce which thread we're viewing for thread-sharing presence/stream.
-    let lastContainerUrl: string | undefined;
-    const unsub = useThreadStore.subscribe((state) => {
-      const thread = readActiveThreadView(state);
-
-      // Presence: tell the server which thread is open so it joins us to the
-      // presence room (and, for sharees, the stream room) and broadcasts our
-      // avatar. Event names mirror `@funny/shared/socket-events`.
-      const openId = thread?.id;
-      if (openId !== lastOpenThreadId) {
-        if (lastOpenThreadId) {
-          void activeRealtimePort?.operate(
-            create(OperationRequestSchema, {
-              metadata: { requestId: `thread-close:${crypto.randomUUID()}` },
-              operation: { case: 'threadClose', value: { threadId: lastOpenThreadId } },
-            }),
-          );
-        }
-        if (openId) {
-          void activeRealtimePort?.operate(
-            create(OperationRequestSchema, {
-              metadata: { requestId: `thread-open:${crypto.randomUUID()}` },
-              operation: { case: 'threadOpen', value: { threadId: openId } },
-            }),
-          );
-        }
-        lastOpenThreadId = openId;
-      }
-
-      const containerUrl = thread?.runtime === 'remote' ? thread.containerUrl : undefined;
-
-      if (containerUrl === lastContainerUrl) return;
-
-      if (lastContainerUrl) disconnectRemoteWS(lastContainerUrl);
-      if (containerUrl) connectRemoteWS(containerUrl);
-
-      lastContainerUrl = containerUrl;
-    });
+    // Announce the open threads (presence, shared streams) and hold the remote
+    // containers' own connections, as columns load and unload.
+    const unsub = useThreadStore.subscribe(syncOpenThreads);
     const stopRealtimeController = realtimeController.start();
 
     return () => {
@@ -504,6 +493,10 @@ export function useWS() {
       }
     };
   }, []);
+
+  // Leaving a thread for a page with none changes nothing in the store.
+  const focusedId = useFocusedThreadId();
+  useEffect(syncOpenThreads, [focusedId]);
 }
 
 /** Get the active Socket.IO instance (for sending messages from components) */

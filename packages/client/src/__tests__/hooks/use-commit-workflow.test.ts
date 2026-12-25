@@ -3,9 +3,10 @@ import { beforeEach, describe, expect, test, vi, mock } from 'bun:test';
 import { act, renderHook } from '@testing-library/react';
 import { ok } from 'neverthrow';
 
-const { gitApi, refreshAllLoadedThreads } = (() => ({
+const { gitApi, refreshThread, refreshLoadedThreadLists } = (() => ({
   gitApi: { startWorkflow: vi.fn(), projectStartWorkflow: vi.fn() },
-  refreshAllLoadedThreads: vi.fn(),
+  refreshThread: vi.fn(),
+  refreshLoadedThreadLists: vi.fn(),
 }))();
 
 mock.module('react-i18next', () => ({
@@ -23,7 +24,7 @@ mock.module('@/stores/draft-store', () => ({
 }));
 mock.module('@/stores/thread-store', () => ({
   useThreadStore: {
-    getState: () => ({ refreshActiveThread: vi.fn(), refreshAllLoadedThreads }),
+    getState: () => ({ refreshThread, refreshLoadedThreadLists }),
   },
 }));
 
@@ -71,7 +72,7 @@ describe('useCommitWorkflow', () => {
     // every loaded thread.
     expect(result.current.justCompletedWorkflowRef.current).toBe(false);
     expect(refresh).not.toHaveBeenCalled();
-    expect(refreshAllLoadedThreads).not.toHaveBeenCalled();
+    expect(refreshLoadedThreadLists).not.toHaveBeenCalled();
   });
 
   test('a workflow that fails before it starts frees the buttons', async () => {
@@ -99,6 +100,15 @@ describe('useCommitWorkflow', () => {
 
     expect(result.current.pushInProgress).toBe(false);
     expect(refresh).toHaveBeenCalledTimes(1);
+  });
+
+  // Regression: in the grid it reloaded the last visited thread, not the merged one.
+  test('a merge reloads the thread it merged', () => {
+    renderHook(() => useCommitWorkflow(args('t1')));
+    act(() => useCommitProgressStore.getState().finishCommit('t1', 'wf-1', 'merge'));
+
+    expect(refreshThread.mock.calls).toEqual([['t1']]);
+    expect(refreshLoadedThreadLists).toHaveBeenCalledTimes(1);
   });
 
   test('a completion marker left by the previous thread does not carry over', async () => {

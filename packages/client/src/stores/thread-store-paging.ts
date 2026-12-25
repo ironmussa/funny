@@ -5,12 +5,12 @@
 import { sleep as effectSleep } from '@funny/shared/async';
 
 import { api } from '@/lib/api';
+import { focusedThreadId } from '@/lib/thread-focus';
 import { THREAD_MESSAGE_PAGE_SIZE } from '@/lib/thread-message-page';
 
 import { clearSkippedLiveMessages, skippedLiveMessageCount } from './thread-live-skips';
 import * as mutations from './thread-mutations';
 import type { ThreadState } from './thread-state';
-import { getUrlThreadId } from './thread-store-internals';
 import {
   appendNewerMessages,
   prependOlderMessages,
@@ -20,22 +20,10 @@ import {
 import type { ThreadWithMessages } from './thread-types';
 import type { Get, Set } from './thread-ws-handlers/shared';
 
-/**
- * Imperative: resolve the active thread from the map, anchored to the URL
- * (route-driven). Falls back to `selectedThreadId` when there's no thread route
- * (e.g. tests with no router, or transient states). Reading the URL here keeps
- * WS refresh paths (`refreshActiveThread`) targeting the thread the user is
- * actually viewing even if `selectedThreadId` momentarily diverges.
- */
-export function getActiveThread(state: ThreadState): ThreadWithMessages | null {
-  const id = getUrlThreadId() ?? state.selectedThreadId;
-  return id ? (state.threadDataById[id] ?? null) : null;
-}
-
-/** The thread a paging action works on: the one named, else the active one. */
+/** The thread a paging action works on: the one named, else the focused one. */
 function pagedThread(state: ThreadState, threadId?: string): ThreadWithMessages | null {
-  if (threadId) return state.threadDataById[threadId] ?? null;
-  return getActiveThread(state);
+  const id = threadId ?? focusedThreadId();
+  return id ? (state.threadDataById[id] ?? null) : null;
 }
 
 function setLoadingMore(set: Set, threadId: string, loadingMore: boolean): void {

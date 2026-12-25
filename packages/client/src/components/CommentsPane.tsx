@@ -11,8 +11,8 @@ import { ScrollArea } from '@/components/ui/scroll-area';
 import { Textarea } from '@/components/ui/textarea';
 import { useThreadComments } from '@/data/comments/hooks';
 import { deleteComment, postComment } from '@/data/comments/store';
+import { useFocusedThreadId } from '@/hooks/use-focused-thread-id';
 import { useMinuteTick } from '@/hooks/use-minute-tick';
-import { useRightPaneThreadId } from '@/hooks/use-right-pane-target';
 import { useThreadById } from '@/lib/thread-selectors';
 import { timeAgo } from '@/lib/thread-utils';
 import { canCommentShare } from '@/lib/thread-variant';
@@ -30,7 +30,7 @@ import { useThreadSelector } from '@/stores/thread-context';
 export function CommentsPane() {
   const { t } = useTranslation();
   const now = useMinuteTick();
-  const threadId = useRightPaneThreadId();
+  const threadId = useFocusedThreadId();
   const contextThread = useThreadSelector((th) => th);
   const lightThread = useThreadById(threadId);
   const thread = contextThread?.id === threadId ? contextThread : lightThread;

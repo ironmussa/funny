@@ -20,8 +20,8 @@ mock.module('@/lib/api', () => ({ api: mockApi }));
 const ID = 'V1StGXR8_Z5jdHi6B-myT';
 mock.module('@/hooks/use-right-pane-target', () => ({
   useRightPaneProjectId: () => 'p1',
-  useRightPaneThreadId: () => ID,
 }));
+mock.module('@/hooks/use-focused-thread-id', () => ({ useFocusedThreadId: () => ID }));
 
 const wrapper = ({ children }: { children: ReactNode }) => (
   <ThreadProvider threadId={ID}>{children}</ThreadProvider>

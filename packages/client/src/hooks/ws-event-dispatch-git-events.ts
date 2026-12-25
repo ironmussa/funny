@@ -9,14 +9,14 @@ import {
 } from '@/data/git-status/actions';
 import { readGitStatusMaps } from '@/data/git-status/read';
 import { fetchProjectBranches } from '@/data/projects/branches';
+import { readThreadRow } from '@/data/threads/read';
 import {
   notifyGitHistoryChanged,
   notifyUncommittedStatsChanged,
 } from '@/lib/git-history-invalidation';
+import { focusedThreadId } from '@/lib/thread-focus';
 import { useProjectStore } from '@/stores/project-store';
-import { useThreadStore } from '@/stores/thread-store';
-import { getProjectIdForThread, getUrlThreadId } from '@/stores/thread-store-internals';
-import { readActiveThreadView } from '@/stores/thread-view';
+import { getProjectIdForThread } from '@/stores/thread-store-internals';
 
 import { notifyReviewDirty } from './ws-event-dispatch-shared';
 
@@ -91,13 +91,12 @@ function refetchGitStatusAfterRefsMoved(projectId: string): void {
   // Refresh the bulk slice for the project that emitted the event. The
   // thread/project-mode slices are only relevant when that same project is
   // active; refreshing them for unrelated repositories created a second
-  // startup wave and repeatedly recomputed the same active-thread status.
+  // startup wave and repeatedly recomputed the same thread's status.
   // Mark the project's status stale so the bulk sidebar refetch isn't served from cache.
   markGitStatusStale([projectId]);
-  const activeThreadId = getUrlThreadId() ?? useThreadStore.getState().selectedThreadId;
-  const activeThreadProjectId = activeThreadId ? getProjectIdForThread(activeThreadId) : undefined;
-  if (activeThreadId && activeThreadProjectId === projectId) {
-    void fetchForThread(activeThreadId, true); // thread-mode pane
+  const focusedId = focusedThreadId();
+  if (focusedId && getProjectIdForThread(focusedId) === projectId) {
+    void fetchForThread(focusedId, true); // thread-mode pane
   }
   if (useProjectStore.getState().selectedProjectId === projectId) {
     void fetchProjectStatus(projectId, true); // project-mode pane slice
@@ -175,15 +174,14 @@ export function handleGitWorkflowProgress(threadId: string, data: any) {
       data.action === 'commit-merge')
   ) {
     import('@/data/pull-requests/queries').then(({ invalidatePR }) => {
-      const activeThread = readActiveThreadView(useThreadStore.getState());
-      if (activeThread) {
+      const thread = readThreadRow(threadId);
+      if (thread) {
         const gitStatus = readGitStatusMaps();
         const bk =
-          gitStatus.threadToBranchKey[activeThread.id] ??
-          `${activeThread.projectId}:${activeThread.branch ?? ''}`;
+          gitStatus.threadToBranchKey[threadId] ?? `${thread.projectId}:${thread.branch ?? ''}`;
         const prNum = gitStatus.statusByBranch[bk]?.prNumber;
         if (prNum) {
-          invalidatePR(activeThread.projectId, prNum);
+          invalidatePR(thread.projectId, prNum);
         }
       }
     });

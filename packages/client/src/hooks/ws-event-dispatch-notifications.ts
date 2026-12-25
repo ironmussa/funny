@@ -8,7 +8,7 @@ import { isFactoryThread } from '@/lib/thread-variant';
 import { buildPath } from '@/lib/url';
 import { useThreadStore } from '@/stores/thread-store';
 import { getNavigate } from '@/stores/thread-store-internals';
-import { readActiveThreadView } from '@/stores/thread-view';
+import { readThreadView } from '@/stores/thread-view';
 
 // Desktop notification for a finished or failed agent run.
 
@@ -20,15 +20,7 @@ interface NotifiedThread {
 }
 
 function findThread(threadId: string): NotifiedThread {
-  const active = readActiveThreadView(useThreadStore.getState());
-  if (active?.id === threadId) {
-    return {
-      title: active.title,
-      branch: active.branch,
-      source: active.source,
-    };
-  }
-  const t = readThreadRow(threadId);
+  const t = readThreadView(useThreadStore.getState(), threadId) ?? readThreadRow(threadId);
   if (t) {
     return {
       title: t.title,

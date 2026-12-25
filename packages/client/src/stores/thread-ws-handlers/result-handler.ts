@@ -5,6 +5,7 @@ import type { MessageRole, Thread, ThreadStatus } from '@funny/shared';
 import { showThreadInGrid } from '@/components/live-columns/grid-thread-opener';
 import { toast } from '@/components/ui/toast';
 import { readThreadIndex, readThreadRow } from '@/data/threads/read';
+import { isThreadFocused } from '@/lib/thread-focus';
 import { isFactoryThread, isScratch } from '@/lib/thread-variant';
 
 import { settlePreSendState } from '../optimistic-run-state';
@@ -27,7 +28,6 @@ import {
 } from './dequeued-messages';
 import {
   isHydrated,
-  isThreadInView,
   maybeBuffer,
   patchSidebarLastAssistant,
   patchSidebarThread,
@@ -253,7 +253,8 @@ export function handleWSResult(get: Get, set: Set, threadId: string, data: any):
   flushOrphanedDequeuedMessage(get, set, threadId);
   appendFallbackResultText(get, set, threadId, resultStatus, data);
 
-  if (isThreadInView(threadId, state) && TERMINAL_READ_STATUSES.has(resultStatus)) {
+  // The user is looking at it: it is read at once, so it shows no unread dot.
+  if (isThreadFocused(threadId) && TERMINAL_READ_STATUSES.has(resultStatus)) {
     useThreadReadStore.getState().markRead(threadId);
   }
 

@@ -293,6 +293,7 @@ export const ThreadColumn = memo(function ThreadColumn({
         )}
         data-testid={`grid-column-${threadId}`}
         data-grid-cell
+        data-grid-thread={threadId}
         data-selected={isSelected ? 'true' : undefined}
         // The selected column (the one the right pane, the terminal and the
         // share dialog act on) has a blue border around its prompt (`globals.css`); the only

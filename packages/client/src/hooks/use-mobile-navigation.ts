@@ -3,8 +3,8 @@ import { useLocation, useNavigate } from 'react-router-dom';
 
 import { parseRoute } from '@/hooks/route-parser';
 import { useOrgAutoSwitch } from '@/hooks/use-org-auto-switch';
-import { setGridRoute } from '@/lib/grid-route';
-import { setAppNavigate, setUrlThreadId } from '@/stores/thread-store';
+import { setThreadRoute } from '@/lib/thread-focus';
+import { setAppNavigate } from '@/stores/thread-store';
 
 export type MobileView =
   | { screen: 'projects' }
@@ -82,8 +82,7 @@ export function useMobileNavigation(ready: boolean) {
   const params = new URLSearchParams(location.search);
   const view = viewOfRoute(parsed, params);
 
-  setUrlThreadId(parsed.threadId);
-  setGridRoute(parsed.liveColumns);
+  setThreadRoute({ threadId: parsed.threadId, grid: parsed.liveColumns });
   useOrgAutoSwitch(ready, parsed.orgSlug);
   useEffect(() => {
     setAppNavigate(navigate);

@@ -12,7 +12,7 @@ import { TruncatedText } from '@/components/ui/truncated-text';
 import { toRawFileSrc } from '@/lib/raw-file-src';
 import { cn } from '@/lib/utils';
 import { useBrowserPanelStore } from '@/stores/browser-panel-store';
-import { getUrlThreadId } from '@/stores/thread-store';
+import { useOptionalThreadId } from '@/stores/thread-context';
 
 import { showsCallSummary } from './call-summary';
 import { getCodeInput } from './code-input';
@@ -328,11 +328,11 @@ function BrowserRecordingPreview({
   );
 }
 
-/** Open the browser panel on the active thread's (agent-shared) session. */
+/** Open the browser panel on the card's thread's (agent-shared) session. */
 function ShowInBrowserPanelButton() {
   const { t } = useTranslation();
   const handleAgentOpened = useBrowserPanelStore((s) => s.handleAgentOpened);
-  const threadId = getUrlThreadId();
+  const threadId = useOptionalThreadId();
   if (!threadId) return null;
   return (
     <Button

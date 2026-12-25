@@ -5,7 +5,7 @@ import { shouldResyncThreadsOnConnect } from '@/hooks/use-ws';
 /**
  * Regression: opening a heavy thread (megabytes of inline base64 images) showed
  * a visible "double refresh" — the cold-load select fetched the full payload,
- * then the WS `connect` handler refetched it again via refreshAllLoadedThreads,
+ * then the WS `connect` handler refetched it again via the resync,
  * repainting the whole message list. The resync only recovers events missed
  * while disconnected, so it must NOT run on the initial connect.
  */

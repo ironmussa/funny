@@ -65,8 +65,6 @@ export {
   invalidateSelectThread,
   setAppNavigate,
   getSelectingThreadId,
-  getUrlThreadId,
-  setUrlThreadId,
 } from './thread-store-internals';
 
 // ── Types ────────────────────────────────────────────────────────
@@ -82,8 +80,8 @@ export type { ThreadState } from './thread-state';
 //
 // The actions are grouped by concern in the `thread-store-*.ts` modules;
 // each takes the store's `set` / `get` and returns its slice of actions.
-// Prefer `getActiveThread(state)` (thread-store-paging.ts) over reading
-// `activeThread` in new code — it reads the source-of-truth map directly.
+// `selectedThreadId` / `activeThread` are the last thread opened, which may no
+// longer be on screen: ask `lib/thread-focus.ts` which thread the user has open.
 
 export const useThreadStore = create<ThreadState>((set, get) => ({
   selectedThreadId: null,

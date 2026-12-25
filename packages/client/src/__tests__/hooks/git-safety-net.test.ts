@@ -2,8 +2,11 @@ import { afterEach, beforeEach, describe, expect, mock, test, vi } from 'bun:tes
 
 import { renderHook } from '@testing-library/react';
 
+import { buildThreadWithMessages } from '@/data/threads/testing';
+import { setThreadRoute } from '@/lib/thread-focus';
 import { useProjectStore } from '@/stores/project-store';
 import { useThreadStore } from '@/stores/thread-store';
+import { useUIStore } from '@/stores/ui-store';
 
 const fetchForThread = vi.fn();
 const fetchProjectStatus = vi.fn();
@@ -27,6 +30,8 @@ afterEach(() => {
   setVisibility('visible');
   useProjectStore.setState({ selectedProjectId: null });
   useThreadStore.setState({ activeThread: null });
+  setThreadRoute({ threadId: null, grid: false });
+  useUIStore.setState({ gridSelectedThreadId: null });
 });
 
 describe('useGitSafetyPoll', () => {
@@ -71,6 +76,16 @@ describe('useRefreshOnFocus', () => {
     renderHook(() => useRefreshOnFocus());
     window.dispatchEvent(new Event('focus'));
     expect(fetchProjectStatus).toHaveBeenCalledTimes(1);
+  });
+
+  // Regression: in the grid it refreshed the last visited thread instead.
+  test("refreshes the grid's selected column", () => {
+    useThreadStore.setState({ activeThread: buildThreadWithMessages({ id: 't-last' }) });
+    setThreadRoute({ threadId: null, grid: true });
+    useUIStore.setState({ gridSelectedThreadId: 't-grid' });
+    renderHook(() => useRefreshOnFocus());
+    window.dispatchEvent(new Event('focus'));
+    expect(fetchForThread.mock.calls).toEqual([['t-grid', true]]);
   });
 
   test('a tab shown and focused at once refreshes once', () => {

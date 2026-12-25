@@ -27,7 +27,7 @@ import type { BrowserSessionRealtimeEvent } from '@/lib/realtime/browser-session
 import { desktopStreamVideo, pushDesktopStreamFrame } from '@/lib/realtime/desktop-stream-frames';
 import { applyDeviceStreamState, pushDeviceStreamFrame } from '@/lib/realtime/device-stream';
 import { metric, startSpan } from '@/lib/telemetry';
-import { openThreadId } from '@/lib/thread-context-source';
+import { isThreadFocused } from '@/lib/thread-focus';
 import { clientComposition } from '@/platform/client-composition';
 import { notifyActivityFailed } from '@/stores/activity-notifications';
 import { clearAgentActivity, useAgentActivityStore } from '@/stores/agent-activity-store';
@@ -284,13 +284,13 @@ type WebEventHandler = (threadId: string, data: any, type: string) => void;
 function noop(): void {}
 
 /**
- * Record a desktop action and, the first time the open thread's agent acts on
+ * Record a desktop action and, the first time the focused thread's agent acts on
  * the desktop, open the Desktop panel so the user sees it work.
  */
 const desktopPanelOpenedFor = new Set<string>();
 function applyDesktopAction(data: WSDesktopActionData): void {
   useDesktopPanelStore.getState().applyAction(data);
-  if (desktopPanelOpenedFor.has(data.threadId) || openThreadId() !== data.threadId) return;
+  if (desktopPanelOpenedFor.has(data.threadId) || !isThreadFocused(data.threadId)) return;
   desktopPanelOpenedFor.add(data.threadId);
   openTool('desktop');
 }
@@ -865,10 +865,8 @@ export function connectRemoteWS(containerUrl: string) {
     if (stopped) return;
     const timer = setTimeout(() => {
       remoteReconnectTimers.delete(containerUrl);
-      const active = useThreadStore.getState().activeThread;
-      if (active?.runtime === 'remote' && active?.containerUrl === containerUrl) {
-        connectRemoteWS(containerUrl);
-      }
+      // Still wanted: `disconnectRemoteWS` clears this timer.
+      connectRemoteWS(containerUrl);
     }, 3000);
     remoteReconnectTimers.set(containerUrl, timer);
   };

@@ -69,6 +69,7 @@ function applyThreadRoute(parsed: ParsedRoute, search: string) {
     !alreadyLoading &&
     (threadId !== ts.selectedThreadId || !ts.activeThread || ts.activeThread.id !== threadId);
   if (needsSelect) ts.selectThread(threadId);
+  else if (!alreadyLoading) void ts.refreshIfStale(threadId);
   if (parsed.projectId && parsed.projectId !== ps.selectedProjectId) {
     ps.selectProject(parsed.projectId);
   }

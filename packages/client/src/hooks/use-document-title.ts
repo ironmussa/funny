@@ -3,7 +3,7 @@ import { useShallow } from 'zustand/react/shallow';
 
 import { useProjectById } from '@/data/projects/hooks';
 import { useThreadById } from '@/data/threads/hooks';
-import { useSidebarActiveThreadId } from '@/hooks/use-sidebar-active-thread-id';
+import { useFocusedThreadId } from '@/hooks/use-focused-thread-id';
 import { createClientLogger } from '@/lib/client-logger';
 import { cleanThreadTitle } from '@/lib/thread-title';
 import { isScratch } from '@/lib/thread-variant';
@@ -51,8 +51,11 @@ function titleProjectId(
  * whole re-rendered the app root at stream rate; with `useShallow` the
  * selection only changes when one of these fields does.
  */
-function pickTitleThread(s: Pick<ThreadState, 'activeThread'>): ThreadLike | null {
-  const t = s.activeThread;
+function pickTitleThread(
+  s: Pick<ThreadState, 'threadDataById'>,
+  threadId: string | null,
+): ThreadLike | null {
+  const t = threadId ? s.threadDataById[threadId] : null;
   if (!t) return null;
   return {
     id: t.id,
@@ -62,15 +65,11 @@ function pickTitleThread(s: Pick<ThreadState, 'activeThread'>): ThreadLike | nul
   };
 }
 
-/**
- * The focused thread's row, falling back to the loaded right-pane payload.
- * Focused is what the sidebar highlights: the selected grid column while the
- * grid is open (it has no URL), else the thread in the URL.
- */
+/** The focused thread's row, falling back to its loaded payload. */
 function useFocusThread(): ThreadLike | null {
-  const focusThreadId = useSidebarActiveThreadId();
+  const focusThreadId = useFocusedThreadId();
   const listedThread = useThreadById(focusThreadId);
-  const loadedThread = useThreadStore(useShallow(pickTitleThread));
+  const loadedThread = useThreadStore(useShallow((s) => pickTitleThread(s, focusThreadId)));
   return listedThread ?? loadedThread;
 }
 

@@ -10,13 +10,13 @@ import {
   DropdownMenuTrigger,
 } from '@/components/ui/dropdown-menu';
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip';
+import { useFocusedThreadId } from '@/hooks/use-focused-thread-id';
 import { useTerminalScope } from '@/hooks/use-terminal-scope';
 import { useTooltipMenu } from '@/hooks/use-tooltip-menu';
 import { sendTerminalRealtime } from '@/hooks/use-ws';
 import { openScopeTerminal } from '@/lib/open-terminal-tab';
 import { type TerminalShell, useSettingsStore } from '@/stores/settings-store';
 import { useTerminalStore, type TerminalTab } from '@/stores/terminal-store';
-import { useThreadStore } from '@/stores/thread-store';
 
 import { type BottomTabSpec } from '../dockview/types';
 
@@ -276,7 +276,7 @@ export function useTerminalDockview(): TerminalDockviewBottomPane {
   const setActiveTab = useTerminalStore((s) => s.setActiveTab);
   const removeTab = useTerminalStore((s) => s.removeTab);
   const reorderTabs = useTerminalStore((s) => s.reorderTabs);
-  const activeThreadId = useThreadStore((s) => s.activeThread?.id ?? null);
+  const focusedThreadId = useFocusedThreadId();
 
   const visibleTabs = useMemo(
     () => tabs.filter((tab) => tab.projectId === selectedProjectId),
@@ -288,7 +288,7 @@ export function useTerminalDockview(): TerminalDockviewBottomPane {
     ? (panelVisibleByProject[selectedProjectId] ?? false) && hasBottomAreaTabs
     : false;
 
-  const repaintKey = `${selectedProjectId ?? 'none'}:${activeThreadId ?? 'none'}:${
+  const repaintKey = `${selectedProjectId ?? 'none'}:${focusedThreadId ?? 'none'}:${
     activeTabId ?? 'none'
   }:${bottomPaneOpen ? 'open' : 'closed'}`;
 

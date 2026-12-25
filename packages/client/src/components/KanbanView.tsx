@@ -23,6 +23,7 @@ import { useProjects } from '@/data/projects/hooks';
 import { useProjectThreadMode } from '@/data/runner/hooks';
 import { groupThreadsByStage } from '@/data/threads/views';
 import { useThreadCreation } from '@/hooks/use-thread-creation';
+import { isThreadPage } from '@/lib/thread-focus';
 import { stageConfig } from '@/lib/thread-utils';
 import { buildPath } from '@/lib/url';
 import { resolveThreadBranch } from '@/lib/utils';
@@ -207,7 +208,6 @@ function useSlideUpThread(ref: Ref<KanbanViewHandle> | undefined, t: Translate) 
 function useThreadDeletion(t: Translate) {
   const navigate = useNavigate();
   const deleteThread = useThreadStore((s) => s.deleteThread);
-  const selectedThreadId = useThreadStore((s) => s.selectedThreadId);
   const [deleteConfirm, setDeleteConfirm] = useState<DeleteConfirmState | null>(null);
   const [deleteLoading, setDeleteLoading] = useState(false);
 
@@ -224,15 +224,15 @@ function useThreadDeletion(t: Translate) {
     if (!deleteConfirm) return;
     return whilePending(setDeleteLoading, async () => {
       const { threadId, projectId: threadProjectId, title } = deleteConfirm;
-      const wasSelected = selectedThreadId === threadId;
+      const wasOpenPage = isThreadPage(threadId);
       const deleted = await deleteThread(threadId, threadProjectId);
       setDeleteConfirm(null);
       // A refused delete already brought the card back with an error toast.
       if (!deleted) return;
       toast.success(t('toast.threadDeleted', { title }));
-      if (wasSelected) navigate(buildPath(`/projects/${threadProjectId}`));
+      if (wasOpenPage) navigate(buildPath(`/projects/${threadProjectId}`));
     });
-  }, [deleteConfirm, selectedThreadId, deleteThread, navigate, t]);
+  }, [deleteConfirm, deleteThread, navigate, t]);
 
   const closeDeleteConfirm = useCallback(() => setDeleteConfirm(null), []);
   return {

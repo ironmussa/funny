@@ -2,9 +2,9 @@ import { useEffect } from 'react';
 
 import { fetchForThread, fetchProjectStatus } from '@/data/git-status/actions';
 import { createClientLogger } from '@/lib/client-logger';
+import { focusedThreadId } from '@/lib/thread-focus';
 import { useProjectStore } from '@/stores/project-store';
 import { useReviewPaneStore } from '@/stores/review-pane-store';
-import { useThreadStore } from '@/stores/thread-store';
 
 const log = createClientLogger('refresh-on-focus');
 
@@ -16,7 +16,7 @@ const SAME_RETURN_MS = 1_000;
  * focus: with funny and an editor side by side the tab is never hidden. This
  * catches external changes the runner did not report.
  *
- * Only refreshes the surfaces the user is actually looking at — the active
+ * Only refreshes the surfaces the user is actually looking at — the focused
  * thread and the selected project — to avoid fanning out one request per
  * known project and tripping the server's per-user rate limit.
  */
@@ -30,21 +30,21 @@ export function useRefreshOnFocus() {
       refreshedAt = now;
 
       const { selectedProjectId } = useProjectStore.getState();
-      const { activeThread } = useThreadStore.getState();
+      const threadId = focusedThreadId();
 
       if (selectedProjectId) {
         fetchProjectStatus(selectedProjectId, true);
       }
 
-      if (activeThread?.id) {
-        fetchForThread(activeThread.id, true);
+      if (threadId) {
+        fetchForThread(threadId, true);
         // Triggers useAutoRefreshDiff in ReviewPane to re-fetch the diff.
-        useReviewPaneStore.getState().notifyDirty(activeThread.id);
+        useReviewPaneStore.getState().notifyDirty(threadId);
       }
 
       log.debug('refreshed on focus', {
         selectedProjectId,
-        activeThreadId: activeThread?.id,
+        focusedThreadId: threadId,
       });
     };
 

@@ -9,9 +9,10 @@ import { fetchForThread, fetchProjectStatus, fetchForProject } from '@/data/git-
 import { useOpenThreadGitStatus, useProjectGitStatus } from '@/data/git-status/hooks';
 import { useProjectCurrentBranch, useProjects } from '@/data/projects/hooks';
 import { usePRDetail } from '@/data/pull-requests/hooks';
+import { useFocusedThreadId } from '@/hooks/use-focused-thread-id';
 import { useWorktreeMissing } from '@/data/worktree-state/hooks';
 import { useReviewState } from '@/hooks/use-review-state';
-import { useRightPaneProjectId, useRightPaneThreadId } from '@/hooks/use-right-pane-target';
+import { useRightPaneProjectId } from '@/hooks/use-right-pane-target';
 import { useThreadById } from '@/lib/thread-selectors';
 import { canLoadGitHistory, canOpenOnHost, hasOwnCheckout } from '@/lib/thread-variant';
 import { resolveThreadBranch } from '@/lib/utils';
@@ -117,7 +118,7 @@ function useReviewGitTarget() {
   // selectedThreadId updates immediately on thread click (before the thread
   // data loads), so git fetches start ~1-2s sooner than waiting for activeThread.
   // In the grid view this follows the grid-selected thread instead.
-  const selectedThreadId = useRightPaneThreadId();
+  const selectedThreadId = useFocusedThreadId();
   const effectiveThreadId = selectedThreadId || undefined;
   const projectModeId = !effectiveThreadId ? selectedProjectId : null;
 

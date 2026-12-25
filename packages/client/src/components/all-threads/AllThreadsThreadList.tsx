@@ -20,7 +20,7 @@ import { normalize } from '@/components/ui/highlight-text';
 import { ThreadListEmptyState } from '@/components/ui/thread-list-empty-state';
 import { ThreadListViewport } from '@/components/ui/thread-list-viewport';
 import { useGitStatuses } from '@/data/git-status/hooks';
-import { useActiveThreadId } from '@/hooks/use-active-thread-id';
+import { useFocusedThreadId } from '@/hooks/use-focused-thread-id';
 import { useMinuteTick } from '@/hooks/use-minute-tick';
 import { useSidebarActions } from '@/hooks/use-sidebar-actions';
 import { useVirtualListPagination } from '@/hooks/use-virtual-list-pagination';
@@ -75,7 +75,7 @@ export function AllThreadsThreadList({
   const { t } = useTranslation();
   const [searchParams] = useSearchParams();
   const now = useMinuteTick();
-  const activeThreadId = useActiveThreadId();
+  const activeThreadId = useFocusedThreadId();
   const scrollRef = useRef<HTMLDivElement>(null);
   const [highlightState, setHighlightState] = useState<{
     threadId: string | null;

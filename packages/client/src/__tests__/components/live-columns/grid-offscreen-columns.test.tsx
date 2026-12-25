@@ -13,6 +13,11 @@ import {
 
 type Callback = (entries: Pick<IntersectionObserverEntry, 'isIntersecting' | 'target'>[]) => void;
 
+const shown: string[] = [];
+const onColumnShown = (column: Element) => {
+  shown.push(column.getAttribute('data-testid') ?? '');
+};
+
 class FakeObserver {
   static last: FakeObserver | null = null;
   observed: Element[] = [];
@@ -37,6 +42,7 @@ class FakeObserver {
 const original = globalThis.IntersectionObserver;
 beforeEach(() => {
   FakeObserver.last = null;
+  shown.length = 0;
   (globalThis as { IntersectionObserver: unknown }).IntersectionObserver = FakeObserver;
 });
 afterEach(() => {
@@ -45,7 +51,7 @@ afterEach(() => {
 
 function Grid({ columns }: { columns: string[] }) {
   const ref = useRef<HTMLDivElement>(null);
-  useGridOffscreenColumns(ref, columns.join(','));
+  useGridOffscreenColumns(ref, columns.join(','), onColumnShown);
   return (
     <div ref={ref}>
       {columns.map((id) => (
@@ -136,6 +142,15 @@ describe('useGridOffscreenColumns', () => {
     expect(first.disconnected).toBe(true);
     expect(getByTestId('b').hasAttribute(OFFSCREEN_COLUMN_ATTR)).toBe(false);
     expect(FakeObserver.last!.observed).toHaveLength(3);
+  });
+
+  test('reports each column on screen, one never marked included', () => {
+    const { getByTestId } = render(<Grid columns={['a', 'b']} />);
+    FakeObserver.last!.report(getByTestId('a'), true);
+    FakeObserver.last!.report(getByTestId('b'), false);
+    expect(shown).toEqual(['a']);
+    FakeObserver.last!.report(getByTestId('b'), true);
+    expect(shown).toEqual(['a', 'b']);
   });
 
   // Regression: a column scrolled back into view showed a blank thread until

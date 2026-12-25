@@ -3,10 +3,10 @@ import { useTranslation } from 'react-i18next';
 
 import { toast } from '@/components/ui/toast';
 import { gitApi } from '@/lib/api/git';
+import { focusedThreadId } from '@/lib/thread-focus';
 import { useDraftStore } from '@/stores/draft-store';
 import { useProjectStore } from '@/stores/project-store';
 import { useReviewPaneStore } from '@/stores/review-pane-store';
-import { useThreadStore } from '@/stores/thread-store';
 
 interface UseGenerateCommitMsgArgs {
   hasGitContext: boolean;
@@ -78,9 +78,7 @@ export function useGenerateCommitMsg({
           .getState()
           .setCommitDraft(capturedDraftId, result.value.title, result.value.body);
         // Only update local state if the user is still on the same thread/project
-        const currentDraftId =
-          useThreadStore.getState().selectedThreadId ||
-          useProjectStore.getState().selectedProjectId;
+        const currentDraftId = focusedThreadId() || useProjectStore.getState().selectedProjectId;
         if (currentDraftId === capturedDraftId) {
           setCommitTitle(result.value.title);
           setCommitBody(result.value.body);

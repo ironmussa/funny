@@ -38,7 +38,6 @@ import { ToolLauncher } from '@/components/workbench/ToolLauncher';
 import { useBrowserTabSync } from '@/components/workbench/use-browser-tab-sync';
 import { suspendWorkbench } from '@/components/workbench/workbench-controller';
 import { loadTemplates } from '@/data/templates/loaders';
-import { useActiveThreadId } from '@/hooks/use-active-thread-id';
 import { useActiveView } from '@/hooks/use-active-view';
 import { useAppScrollLock } from '@/hooks/use-app-scroll-lock';
 import { useAutomationInboxPolling } from '@/hooks/use-automation-inbox-polling';
@@ -46,6 +45,7 @@ import { CENTER_PANEL_ATTR } from '@/hooks/use-center-panel-inset';
 import { useDesktopTitleBar } from '@/hooks/use-desktop-title-bar';
 import { useDisplayThreadId } from '@/hooks/use-display-thread-id';
 import { useDocumentTitle } from '@/hooks/use-document-title';
+import { useFocusedThreadId } from '@/hooks/use-focused-thread-id';
 import { useGlobalShortcuts } from '@/hooks/use-global-shortcuts';
 import { useGridOpen } from '@/hooks/use-grid-open';
 import { useHasBeenTrue } from '@/hooks/use-has-been-true';
@@ -55,7 +55,6 @@ import { useSidebarProjectUrlSync } from '@/hooks/use-sidebar-project-url';
 import { useThreadHistoryTracker } from '@/hooks/use-thread-history-tracker';
 import { useViewWorkspaces } from '@/hooks/use-view-workspaces';
 import { useWS } from '@/hooks/use-ws';
-import { effectiveThreadId } from '@/lib/grid-right-pane';
 import { canDoGitOps } from '@/lib/thread-variant';
 import { TOOLS, type ToolId, findTool } from '@/lib/tool-panels/registry';
 import { cn } from '@/lib/utils';
@@ -71,11 +70,7 @@ import { preloadThreadView } from '@/platform/thread-view-loader';
 import { useBrowserPanelStore } from '@/stores/browser-panel-store';
 import { useNavigatorStore } from '@/stores/navigator-store';
 import { useProjectStore } from '@/stores/project-store';
-import {
-  ThreadProvider,
-  useActiveThreadSelect,
-  useThreadViewSelect,
-} from '@/stores/thread-context';
+import { ThreadProvider, useThreadViewSelect } from '@/stores/thread-context';
 import { setAppNavigate, useThreadStore } from '@/stores/thread-store';
 import { useUIStore } from '@/stores/ui-store';
 import { registerBuiltinVisualizers } from '@/visualizers/builtin';
@@ -219,18 +214,6 @@ function useBrowserPanelThreadSync(activeThreadId: string | null) {
   useEffect(() => {
     syncBrowserThread(activeThreadId);
   }, [activeThreadId, syncBrowserThread]);
-}
-
-/**
- * Whether the thread the right pane follows supports git: the grid selection
- * while the grid is open, the active thread otherwise.
- */
-function useRightPaneCanShowGit(liveColumnsOpen: boolean, gridSelectedThreadId: string | null) {
-  // Boolean selections: App must not re-render on every streamed message.
-  const gridSelectedCanDoGit = useThreadViewSelect(gridSelectedThreadId, canDoGitOps);
-  const activeCanDoGit = useActiveThreadSelect(canDoGitOps);
-  if (!liveColumnsOpen) return activeCanDoGit;
-  return gridSelectedThreadId ? gridSelectedCanDoGit : false;
 }
 
 /**
@@ -517,17 +500,12 @@ export function App() {
   const loadSharedThreads = useThreadStore((s) => s.loadSharedThreads);
   const reviewPaneWidth = useUIStore((s) => s.reviewPaneWidth);
   const liveColumnsOpen = useGridOpen();
-  // App-wide thread context is anchored to the URL (route-driven). The chat
-  // pane uses the deferred displayThreadId below for INP; everything else
-  // (header, review pane) reads this immediate, URL-derived id.
-  const activeThreadId = useActiveThreadId();
+  // The app-wide thread context (header, tools) follows the focused thread. The
+  // chat pane uses the deferred displayThreadId below for INP.
+  const focusedThreadId = useFocusedThreadId();
   const displayThreadId = useDisplayThreadId();
-  // While the grid view is open, the app-level thread context + right pane act
-  // on the grid-selected thread (which has no URL), not the URL-derived active
-  // thread. Outside the grid, nothing changes. See `grid-thread-actions`.
-  const gridSelectedThreadId = useUIStore((s) => s.gridSelectedThreadId);
-  const effectiveId = effectiveThreadId(liveColumnsOpen, gridSelectedThreadId, activeThreadId);
-  const activeThreadCanShowGit = useRightPaneCanShowGit(liveColumnsOpen, gridSelectedThreadId);
+  // A boolean selection: App must not re-render on every streamed message.
+  const activeThreadCanShowGit = useThreadViewSelect(focusedThreadId, canDoGitOps);
   const hasSelectedProject = useProjectStore((s) => s.selectedProjectId != null);
   const navigate = useNavigate();
 
@@ -546,7 +524,7 @@ export function App() {
 
   // Browser annotator panel — now lives as a native dockview panel; resize
   // and persistence are handled by dockview's splitter + storage.
-  useBrowserPanelThreadSync(effectiveId);
+  useBrowserPanelThreadSync(focusedThreadId);
   useBrowserTabSync();
 
   // Register navigate so the store can trigger navigation (e.g. from toasts)
@@ -649,7 +627,7 @@ export function App() {
       <ErrorBoundary area="app-sidebar">
         <GlobalSidebar />
       </ErrorBoundary>
-      <ThreadProvider threadId={effectiveId}>
+      <ThreadProvider threadId={focusedThreadId}>
         <div className="flex min-h-0 flex-1 overflow-clip" data-testid="main-panel-group">
           <div className="relative flex min-h-0 min-w-0 flex-1">
             <ReviewPaneStateProvider>

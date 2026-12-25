@@ -5,6 +5,7 @@ import { act, renderHook } from '@testing-library/react';
 import { takePendingGridOpen } from '@/components/live-columns/grid-thread-opener';
 import { buildThread, withThreadIndex } from '@/data/threads/testing';
 import { useSidebarActions } from '@/hooks/use-sidebar-actions';
+import { setThreadRoute } from '@/lib/thread-focus';
 import { useThreadStore } from '@/stores/thread-store';
 
 const mockNavigate = vi.fn();
@@ -65,6 +66,7 @@ mock.module('@/lib/api', () => ({
 describe('useSidebarActions — delete selected thread from Activity', () => {
   beforeEach(() => {
     vi.clearAllMocks();
+    setThreadRoute({ threadId: null, grid: false });
     mockDeleteThread.mockResolvedValue(true);
     mockDeleteScratchThread.mockResolvedValue(true);
     useThreadStore.setState(
@@ -85,6 +87,7 @@ describe('useSidebarActions — delete selected thread from Activity', () => {
 
   test('navigates home before deleting a selected scratch thread', async () => {
     const scratchId = 'scratch-hola';
+    setThreadRoute({ threadId: scratchId, grid: false });
     useThreadStore.setState(
       withThreadIndex({
         selectedThreadId: scratchId,
@@ -123,6 +126,7 @@ describe('useSidebarActions — delete selected thread from Activity', () => {
 
   test('navigates to project before deleting a selected project thread', async () => {
     const threadId = 't1';
+    setThreadRoute({ threadId, grid: false });
     useThreadStore.setState(
       withThreadIndex({
         selectedThreadId: threadId,
@@ -270,6 +274,7 @@ describe('useSidebarActions — delete selected thread from Activity', () => {
 describe('useSidebarActions — archive, pin, and select', () => {
   beforeEach(() => {
     vi.clearAllMocks();
+    setThreadRoute({ threadId: null, grid: false });
     useThreadStore.setState(
       withThreadIndex({
         selectedThreadId: null,
@@ -288,6 +293,7 @@ describe('useSidebarActions — archive, pin, and select', () => {
   });
 
   test('handleArchiveConfirm archives and navigates away when selected', async () => {
+    setThreadRoute({ threadId: 't1', grid: false });
     useThreadStore.setState(
       withThreadIndex({
         selectedThreadId: 't1',
@@ -309,6 +315,20 @@ describe('useSidebarActions — archive, pin, and select', () => {
 
     expect(mockArchiveThread).toHaveBeenCalledWith('t1', 'p1');
     expect(mockNavigate).toHaveBeenCalledWith('/projects/p1');
+  });
+
+  // Regression: archiving the last visited thread from the grid left the grid.
+  test('archiving a thread from the grid stays in the grid', async () => {
+    setThreadRoute({ threadId: null, grid: true });
+    useThreadStore.setState(
+      withThreadIndex({ selectedThreadId: 't1', threadsById: { t1: buildThread() } }),
+    );
+    const { result } = renderHook(() => useSidebarActions());
+    act(() => result.current.handleArchiveThreadFromList('t1', 'p1', 'Fix', false));
+    await act(() => result.current.handleArchiveConfirm());
+
+    expect(mockArchiveThread).toHaveBeenCalledWith('t1', 'p1');
+    expect(mockNavigate).not.toHaveBeenCalled();
   });
 
   test('handlePinThread delegates to thread store', () => {

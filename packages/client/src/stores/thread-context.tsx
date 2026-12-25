@@ -229,17 +229,10 @@ export function useThreadViewById(
 }
 
 /**
- * Select one value from the open thread's view. Unlike `useActiveThreadView`,
- * the component re-renders only when the selected value changes, not on every
- * streamed message. Return a primitive, or pass `useShallow(select)` for an
- * object.
+ * `useThreadViewById` narrowed by `select`: the component re-renders only when
+ * the selected value changes, not on every streamed message. Return a
+ * primitive, or pass `useShallow(select)` for an object.
  */
-export function useActiveThreadSelect<T>(select: (thread: ThreadWithMessages | null) => T): T {
-  const row = useThreadById(useThreadStore((s) => s.activeThread?.id));
-  return useThreadStore((s) => select(mergeThreadView(s.activeThread, row)));
-}
-
-/** `useThreadViewById` narrowed by `select`; see `useActiveThreadSelect`. */
 export function useThreadViewSelect<T>(
   threadId: string | null | undefined,
   select: (thread: ThreadWithMessages | Thread | null) => T,

@@ -8,8 +8,8 @@ import { useCopyToClipboard } from '@/hooks/use-copy-to-clipboard';
 import { useStableNavigate } from '@/hooks/use-stable-navigate';
 import { useTooltipMenu } from '@/hooks/use-tooltip-menu';
 import { api } from '@/lib/api';
-import { isGridRoute } from '@/lib/grid-route';
 import { scopedViewPath } from '@/lib/project-scope';
+import { isGridShown } from '@/lib/thread-focus';
 import { stageConfig } from '@/lib/thread-utils';
 import * as variant from '@/lib/thread-variant';
 import { toastError } from '@/lib/toast-error';
@@ -114,7 +114,7 @@ export function useMoreActionsMenu() {
         if (!deleted) return;
         toast.success(t('toast.threadDeleted', { title }));
         // In the grid the deleted thread's column leaves the grid; stay there.
-        if (!isGridRoute()) navigate(buildPath('/'));
+        if (!isGridShown()) navigate(buildPath('/'));
         return;
       }
       const projId = thread.projectId;
@@ -123,7 +123,7 @@ export function useMoreActionsMenu() {
       setDeleteOpen(false);
       if (!deleted) return;
       toast.success(t('toast.threadDeleted', { title }));
-      if (!isGridRoute()) navigate(buildPath(`/projects/${projId}`));
+      if (!isGridShown()) navigate(buildPath(`/projects/${projId}`));
     })().finally(() => setDeleteLoading(false));
   }, [deleteScratchThread, navigate, t, threadId]);
 

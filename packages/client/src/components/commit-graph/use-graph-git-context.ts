@@ -2,7 +2,8 @@ import { useMemo } from 'react';
 
 import { useThreadRowField } from '@/data/threads/hooks';
 import { useWorktreeMissing } from '@/data/worktree-state/hooks';
-import { useRightPaneProjectId, useRightPaneThreadId } from '@/hooks/use-right-pane-target';
+import { useFocusedThreadId } from '@/hooks/use-focused-thread-id';
+import { useRightPaneProjectId } from '@/hooks/use-right-pane-target';
 import { canLoadGitHistory, isUnconfirmedThread, runsInSandbox } from '@/lib/thread-variant';
 import {
   useThreadProjectId,
@@ -75,7 +76,7 @@ export function graphRepositoryKey(
  */
 export function useGraphGitContext() {
   const selectedProjectId = useRightPaneProjectId();
-  const effectiveThreadId = useRightPaneThreadId() || undefined;
+  const effectiveThreadId = useFocusedThreadId() || undefined;
   const projectModeId = !effectiveThreadId ? selectedProjectId : null;
   const threadBranchField = useThreadViewSelect(effectiveThreadId, (t) => t?.branch ?? null);
   const gitThread = useGraphGitThread(effectiveThreadId);

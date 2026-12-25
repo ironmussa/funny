@@ -7,8 +7,9 @@ import { MemoryRouter } from 'react-router-dom';
 import { buildProject, withProjects } from '@/data/projects/testing';
 import { buildThreadWithMessages } from '@/data/threads/testing';
 import { useAppShell } from '@/hooks/use-app-shell';
+import { focusedThreadId } from '@/lib/thread-focus';
 import { useProjectStore } from '@/stores/project-store';
-import { getUrlThreadId, useThreadStore } from '@/stores/thread-store';
+import { useThreadStore } from '@/stores/thread-store';
 
 import { unmockedExport } from '../helpers/unmocked-export';
 
@@ -34,7 +35,6 @@ mock.module('@/stores/thread-context', () => ({
   useCompactionEvents: unmockedExport,
   useActiveThreadView: unmockedExport,
   useThreadViewById: unmockedExport,
-  useActiveThreadSelect: unmockedExport,
   useThreadViewSelect: unmockedExport,
   getThreadById: unmockedExport,
 }));
@@ -76,7 +76,7 @@ test('opening a thread URL loads its conversation without trying to switch branc
 
   rerender();
 
-  expect(getUrlThreadId()).toBe('t1');
+  expect(focusedThreadId()).toBe('t1');
   expect(selectThread).toHaveBeenCalledWith('t1');
   expect(ensureBranch).not.toHaveBeenCalled();
 });

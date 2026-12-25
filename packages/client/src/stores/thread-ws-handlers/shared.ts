@@ -7,13 +7,12 @@ import type { Thread, ThreadStatus } from '@funny/shared';
 
 import { isThreadListed, listedProjectIds } from '@/data/threads/read';
 import { createClientLogger } from '@/lib/client-logger';
-import { isGridRoute } from '@/lib/grid-route';
+import { isThreadFocused } from '@/lib/thread-focus';
 
 import { liveLandings } from '../live-landing-queue';
 import { patchThreadRow } from '../thread-row-writes';
 import type { ThreadState } from '../thread-state';
-import { bufferWSEvent, getUrlThreadId } from '../thread-store-internals';
-import { useUIStore } from '../ui-store';
+import { bufferWSEvent, getSelectingThreadId } from '../thread-store-internals';
 
 export const wsLog = createClientLogger('ws-handlers');
 
@@ -21,16 +20,6 @@ export type Get = () => ThreadState;
 export type Set = (
   partial: Partial<ThreadState> | ((state: ThreadState) => Partial<ThreadState>),
 ) => void;
-/**
- * Whether the user is looking at the thread: the one the URL or the thread
- * view names, or the selected column while the grid is shown. A run that ends
- * on a thread in view is read at once, so it shows no unread dot.
- */
-export function isThreadInView(threadId: string, state: ThreadState): boolean {
-  if ((getUrlThreadId() ?? state.selectedThreadId) === threadId) return true;
-  return isGridRoute() && useUIStore.getState().gridSelectedThreadId === threadId;
-}
-
 const TERMINAL_STATUSES = new Set<ThreadStatus>(['completed', 'failed', 'stopped', 'interrupted']);
 
 /**
@@ -115,7 +104,7 @@ export function maybeBuffer<EventData>(
   if (isHydrated(state, threadId)) return false;
   // A column's snapshot that waits for its turn was read before this event.
   const isLanding = liveLandings.isWaiting(threadId);
-  if (isLanding || (getUrlThreadId() ?? state.selectedThreadId) === threadId) {
+  if (isLanding || getSelectingThreadId() === threadId || isThreadFocused(threadId)) {
     bufferWSEvent(threadId, type, data);
     return true;
   }

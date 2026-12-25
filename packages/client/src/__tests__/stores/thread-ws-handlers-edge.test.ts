@@ -42,9 +42,6 @@ mock.module('@/stores/thread-store-internals', () => ({
   bufferWSEvent: mockBuffer,
   getNavigate: vi.fn(() => vi.fn()),
   getProjectIdForThread: vi.fn(() => null),
-  // null → routing gates fall back to the passed state's selectedThreadId.
-  getUrlThreadId: () => null,
-  setUrlThreadId: vi.fn(),
   // ui-store registers its listener when the result handler loads it.
   setThreadSelectListener: vi.fn(),
   // Unused here, but modules that load with the handlers import them by name.
@@ -81,6 +78,7 @@ const {
   handleWSStageChanged,
 } = await import('@/stores/thread-ws-handlers');
 import { toast } from '@/components/ui/toast';
+import { setThreadRoute } from '@/lib/thread-focus';
 
 const THREAD_ID = 'thread-edge';
 
@@ -144,8 +142,10 @@ function makeGetSet(state: any) {
 }
 
 describe('thread-ws-handlers — error, context, and refresh edge cases', () => {
+  afterEach(() => setThreadRoute({ threadId: null, grid: false }));
   beforeEach(() => {
     vi.clearAllMocks();
+    setThreadRoute({ threadId: THREAD_ID, grid: false });
     mockWsEventToMachine.mockImplementation((_kind: string, data: any) => ({
       type: 'SET_STATUS',
       status: data.status,
@@ -264,8 +264,11 @@ describe('thread-ws-handlers — error, context, and refresh edge cases', () => 
     expect(mockMarkRead).toHaveBeenCalledWith(THREAD_ID, completedAt);
   });
 
-  test('handleWSStatus stopped leaves a thread the user is not viewing unread', () => {
-    const state = makeState({ selectedThreadId: 'other-thread' });
+  // Regression: the thread open before the user went to the grid counted as in
+  // view, so its end was marked read with nobody looking at it.
+  test('a run that ends on the last visited thread, not the focused one, stays unread', () => {
+    setThreadRoute({ threadId: null, grid: true });
+    const state = makeState({ selectedThreadId: THREAD_ID });
     const { get, set } = makeGetSet(state);
 
     handleWSStatus(get, set, THREAD_ID, { status: 'stopped' });
@@ -379,6 +382,7 @@ describe('thread-ws-handlers — error, context, and refresh edge cases', () => 
       threadDataById: { 'scratch-x': scratchThread },
     });
     const { get, set } = makeGetSet(state);
+    setThreadRoute({ threadId: 'scratch-x', grid: false });
 
     handleWSResult(get, set, 'scratch-x', { status: 'completed', cost: 0.01, duration: 3 });
 

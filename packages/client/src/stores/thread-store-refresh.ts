@@ -1,9 +1,14 @@
 /**
- * Resync actions for the thread store: refetching the active thread after a
+ * Resync actions for the thread store: refetching loaded threads after a
  * reconnect (recovering missed messages), refetching every loaded list, and
  * dropping a project's threads.
+ *
+ * After a gap in the realtime stream only the threads on screen are refetched,
+ * the focused one first. A grid column scrolled out of view is marked stale and
+ * refetched when it comes back (`refreshIfStale`).
  */
 import type { ThreadEvent } from '@funny/shared';
+import { createConcurrencyLimiter } from '@funny/shared/async';
 import type { Result } from 'neverthrow';
 
 import {
@@ -17,24 +22,30 @@ import { listedProjectThreadIds, readThreadIndex } from '@/data/threads/read';
 import { api } from '@/lib/api';
 import { createClientLogger } from '@/lib/client-logger';
 import { metric } from '@/lib/telemetry';
+import { visibleThreadIds } from '@/lib/thread-focus';
 import { THREAD_MESSAGE_PAGE_SIZE } from '@/lib/thread-message-page';
 import { loadThreadScrollFetchOptions } from '@/lib/thread-scroll-position';
+import { isUnconfirmedThread } from '@/lib/thread-variant';
 
 import { settlePreSendStateFromFetch } from './optimistic-run-state';
+import { clearThreadStale, isThreadStale, markThreadStale } from './stale-threads';
 import * as mutations from './thread-mutations';
 import { reconstructCompactionEvents } from './thread-select-helpers';
 import type { ThreadState } from './thread-state';
 import { dropLiveRef } from './thread-store-live-refs';
 import { mergeMessagesById, type LocalMessage } from './thread-store-messages';
-import { getActiveThread } from './thread-store-paging';
 import type { CompactionEvent, ThreadWithMessages } from './thread-types';
 import type { Get, Set } from './thread-ws-handlers/shared';
 
 const refreshLog = createClientLogger('thread-refresh');
 
-// Deduplicate concurrent `refreshActiveThread` calls for the same thread
+// Deduplicate concurrent `refreshThread` calls for the same thread
 // (e.g. a WS reconnect + multiple thread-event resyncs firing in the same tick).
 const inFlightRefreshes = new Map<string, Promise<void>>();
+
+/** A reconnect with a wide grid refetches this many threads at once. */
+const RESYNC_CONCURRENCY = 3;
+const inResyncTurn = createConcurrencyLimiter(RESYNC_CONCURRENCY);
 
 /** The thread detail `api.getThread` answers with. */
 type FetchedThread =
@@ -138,13 +149,23 @@ export function createRefreshActions(
   get: Get,
 ): Pick<
   ThreadState,
-  'refreshActiveThread' | 'refreshAllLoadedThreads' | 'refreshRecentThreads' | 'clearProjectThreads'
+  | 'refreshThread'
+  | 'refreshIfStale'
+  | 'resyncThread'
+  | 'resyncLoadedThreads'
+  | 'refreshLoadedThreadLists'
+  | 'refreshRecentThreads'
+  | 'clearProjectThreads'
 > {
+  /** Loaded, and known to the server: a thread still being created has nothing to refetch. */
+  const canRefresh = (threadId: string): boolean => {
+    const loaded = get().threadDataById[threadId];
+    return !!loaded && !isUnconfirmedThread(loaded);
+  };
+
   return {
-    refreshActiveThread: async () => {
-      const active = getActiveThread(get());
-      if (!active) return;
-      const threadId = active.id;
+    refreshThread: async (threadId) => {
+      if (!canRefresh(threadId)) return;
       const existing = inFlightRefreshes.get(threadId);
       if (existing) return existing;
 
@@ -164,10 +185,15 @@ export function createRefreshActions(
           ),
           api.getThreadEvents(threadId),
         ]);
-        if (result.isErr()) return; // silently ignore
+        if (result.isErr()) {
+          // Silent: what is on screen stays, and is asked for again when it reappears.
+          markThreadStale(threadId);
+          return;
+        }
+        clearThreadStale(threadId);
         const thread = result.value;
         settlePreSendStateFromFetch(threadId, thread.status);
-        const eventsFallback = active.threadEvents;
+        const eventsFallback = get().threadDataById[threadId]?.threadEvents;
         const threadEvents = eventsResult.isOk() ? eventsResult.value.events : eventsFallback;
         const persistedCompaction = reconstructCompactionEvents(threadEvents ?? []);
 
@@ -213,7 +239,27 @@ export function createRefreshActions(
       }
     },
 
-    refreshAllLoadedThreads: async () => {
+    refreshIfStale: async (threadId) => {
+      if (isThreadStale(threadId)) await get().refreshThread(threadId);
+    },
+
+    resyncThread: async (threadId) => {
+      if (!canRefresh(threadId)) return;
+      if (visibleThreadIds().includes(threadId)) await get().refreshThread(threadId);
+      else markThreadStale(threadId);
+    },
+
+    resyncLoadedThreads: async () => {
+      const visible = visibleThreadIds().filter(canRefresh);
+      for (const threadId of Object.keys(get().threadDataById)) {
+        if (canRefresh(threadId) && !visible.includes(threadId)) markThreadStale(threadId);
+      }
+      await Promise.all(
+        visible.map((threadId) => inResyncTurn(() => get().refreshThread(threadId))),
+      );
+    },
+
+    refreshLoadedThreadLists: async () => {
       const lists = readThreadIndex();
       const projectIds = Object.keys(lists.threadIdsByProject);
       const refreshScratch = lists.scratchThreadIds.length > 0;
@@ -226,7 +272,6 @@ export function createRefreshActions(
         refreshScratch ? get().loadScratchThreads() : Promise.resolve(),
         refreshShared ? get().loadSharedThreads() : Promise.resolve(),
       ]);
-      await get().refreshActiveThread();
     },
 
     refreshRecentThreads: () => refreshRecentThreads(),

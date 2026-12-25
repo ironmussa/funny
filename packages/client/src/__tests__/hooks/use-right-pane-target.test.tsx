@@ -6,7 +6,7 @@ import { MemoryRouter } from 'react-router-dom';
 
 import { seedProjects } from '@/data/projects/testing';
 import { buildThread, withThreadIndex } from '@/data/threads/testing';
-import { useRightPaneProjectId, useRightPaneThreadId } from '@/hooks/use-right-pane-target';
+import { useRightPaneProjectId } from '@/hooks/use-right-pane-target';
 import { useProjectStore } from '@/stores/project-store';
 import { useThreadStore } from '@/stores/thread-store';
 import { useUIStore } from '@/stores/ui-store';
@@ -38,7 +38,7 @@ describe('use-right-pane-target', () => {
     );
   });
 
-  test('uses the grid-selected thread and project while heavy thread data is still unloaded', () => {
+  test("uses the grid-selected thread's project while heavy thread data is still unloaded", () => {
     useUIStore.setState({
       gridSelectedThreadId: 't1',
     });
@@ -57,38 +57,26 @@ describe('use-right-pane-target', () => {
       }),
     );
 
-    const { result } = renderHook(
-      () => ({
-        threadId: useRightPaneThreadId(),
-        projectId: useRightPaneProjectId(),
-      }),
-      { wrapper: at('/threads') },
-    );
+    const { result } = renderHook(() => useRightPaneProjectId(), { wrapper: at('/threads') });
 
-    expect(result.current).toEqual({ threadId: 't1', projectId: 'p1' });
+    expect(result.current).toBe('p1');
 
     act(() => {
       useUIStore.getState().setGridSelectedThreadId('t2');
     });
 
-    expect(result.current).toEqual({ threadId: 't2', projectId: 'p2' });
+    expect(result.current).toBe('p2');
   });
 
-  test('falls back to the selected project outside grid view', () => {
+  test('falls back to the selected project with no thread focused, never the last thread', () => {
     useUIStore.setState({
       gridSelectedThreadId: 't1',
     });
     useProjectStore.setState({ selectedProjectId: 'p-selected' });
-    useThreadStore.setState({ selectedThreadId: 'url-thread' });
+    useThreadStore.setState({ selectedThreadId: 't-last' });
 
-    const { result } = renderHook(
-      () => ({
-        threadId: useRightPaneThreadId(),
-        projectId: useRightPaneProjectId(),
-      }),
-      { wrapper: at('/') },
-    );
+    const { result } = renderHook(() => useRightPaneProjectId(), { wrapper: at('/') });
 
-    expect(result.current).toEqual({ threadId: 'url-thread', projectId: 'p-selected' });
+    expect(result.current).toBe('p-selected');
   });
 });

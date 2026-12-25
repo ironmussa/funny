@@ -244,9 +244,9 @@ export function useCommitWorkflow({
       // Refresh diffs and git status
       refresh();
       if (effectiveThreadId && (action === 'commit-merge' || action === 'merge')) {
-        // Refresh both active thread and sidebar thread list
-        useThreadStore.getState().refreshActiveThread();
-        useThreadStore.getState().refreshAllLoadedThreads();
+        // The merge moved the thread: its payload and its row in the lists.
+        void useThreadStore.getState().refreshThread(effectiveThreadId);
+        void useThreadStore.getState().refreshLoadedThreadLists();
       }
     },
   );

@@ -110,6 +110,18 @@ The GitHub App through which an issue factory reads and changes its repositories
 is installed only on the repositories the factory watches.
 _Avoid_: Bot token, PAT
 
+## Threads on screen
+
+**Focused thread**:
+The one thread the tools, the terminal and the shortcuts act on: the grid's selected column,
+or the thread open in the current view. There may be none; it is never the last one visited.
+_Avoid_: Active thread, current thread, selected thread
+
+**Visible thread**:
+A thread whose conversation is on the user's screen, focused or not. The grid can show
+several; a column scrolled out of view is not visible.
+_Avoid_: Open thread, live thread
+
 ## Agents
 
 **Tool policy**:

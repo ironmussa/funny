@@ -11,8 +11,9 @@ import { api } from '@/lib/api';
 import { gitApi } from '@/lib/api/git';
 import { projectsApi } from '@/lib/api/projects';
 import { threadsApi } from '@/lib/api/threads';
+import { focusedThreadId } from '@/lib/thread-focus';
 import { useProjectStore } from '@/stores/project-store';
-import { getUrlThreadId, useThreadStore } from '@/stores/thread-store';
+import { useThreadStore } from '@/stores/thread-store';
 import { useUIStore } from '@/stores/ui-store';
 
 import { flushAsyncUpdates } from '../helpers/render';
@@ -44,7 +45,7 @@ function wrapperFor(route: string) {
 
 // The invariant guard (and `resolveInvariantThreadId`) were removed with the
 // route-driven migration — WS routing/refresh and the display read the URL
-// directly via getUrlThreadId(), so there is nothing to reconcile. What remains
+// directly via focusedThreadId(), so there is nothing to reconcile. What remains
 // to test here is that useRouteSync mirrors the URL thread id into the store.
 describe('useRouteSync — URL thread id mirror', () => {
   beforeEach(() => {
@@ -61,17 +62,17 @@ describe('useRouteSync — URL thread id mirror', () => {
 
   test('mirrors a project thread route into the store layer', () => {
     renderHook(() => useRouteSync(), { wrapper: wrapperFor('/projects/p1/threads/T123') });
-    expect(getUrlThreadId()).toBe('T123');
+    expect(focusedThreadId()).toBe('T123');
   });
 
   test('mirrors a scratch thread route', () => {
     renderHook(() => useRouteSync(), { wrapper: wrapperFor('/scratch/S9') });
-    expect(getUrlThreadId()).toBe('S9');
+    expect(focusedThreadId()).toBe('S9');
   });
 
   test('is null on a non-thread route', () => {
     renderHook(() => useRouteSync(), { wrapper: wrapperFor('/projects/p1') });
-    expect(getUrlThreadId()).toBeNull();
+    expect(focusedThreadId()).toBeNull();
   });
 
   test('clears thread and project selection on an external Claude route', async () => {
@@ -90,7 +91,7 @@ describe('useRouteSync — URL thread id mirror', () => {
 
     renderHook(() => useRouteSync(), { wrapper: wrapperFor('/external/claude/session-1') });
 
-    expect(getUrlThreadId()).toBeNull();
+    expect(focusedThreadId()).toBeNull();
     await waitFor(() => expect(selectThread).toHaveBeenCalledWith(null));
     expect(selectProject).toHaveBeenCalledWith(null);
   });

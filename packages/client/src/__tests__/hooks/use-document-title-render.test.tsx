@@ -19,7 +19,7 @@ import { installTestDataLayer, resetTestDataLayer } from '../helpers/data-layer-
  */
 
 const wrapper = ({ children }: { children: ReactNode }) => (
-  <MemoryRouter initialEntries={['/']}>{children}</MemoryRouter>
+  <MemoryRouter initialEntries={['/scratch/scratch-1']}>{children}</MemoryRouter>
 );
 
 function loaded(overrides: Partial<ThreadWithMessages> = {}): ThreadWithMessages {
@@ -61,9 +61,19 @@ describe('useDocumentTitle in the grid', () => {
   });
 });
 
+test('the last visited thread does not name a page with no thread open', () => {
+  useThreadStore.setState({ selectedThreadId: 'scratch-1', activeThread: loaded() });
+  renderHook(() => useDocumentTitle(), {
+    wrapper: ({ children }: { children: ReactNode }) => (
+      <MemoryRouter initialEntries={['/kanban']}>{children}</MemoryRouter>
+    ),
+  });
+  expect(document.title).toBe('funny');
+});
+
 describe('useDocumentTitle re-renders', () => {
   test('a streaming flush of the loaded payload does not re-render; a title change does', () => {
-    useThreadStore.setState({ activeThread: loaded() });
+    useThreadStore.setState({ threadDataById: { 'scratch-1': loaded() } });
     let renders = 0;
     renderHook(
       () => {
@@ -78,20 +88,22 @@ describe('useDocumentTitle re-renders', () => {
     // Streaming flushes: new payload objects, new messages, same title fields.
     for (let i = 0; i < 5; i++) {
       act(() => {
-        const prev = useThreadStore.getState().activeThread!;
+        const prev = useThreadStore.getState().threadDataById['scratch-1'];
         useThreadStore.setState({
-          activeThread: {
-            ...prev,
-            messages: [
-              ...prev.messages,
-              {
-                id: `m${i}`,
-                threadId: prev.id,
-                role: 'assistant',
-                content: `chunk ${i}`,
-                timestamp: '2026-01-01T00:00:00.000Z',
-              },
-            ],
+          threadDataById: {
+            'scratch-1': {
+              ...prev,
+              messages: [
+                ...prev.messages,
+                {
+                  id: `m${i}`,
+                  threadId: prev.id,
+                  role: 'assistant',
+                  content: `chunk ${i}`,
+                  timestamp: '2026-01-01T00:00:00.000Z',
+                },
+              ],
+            },
           },
         });
       });
@@ -99,7 +111,7 @@ describe('useDocumentTitle re-renders', () => {
     expect(renders).toBe(before);
 
     act(() => {
-      useThreadStore.setState({ activeThread: loaded({ title: 'renamed' }) });
+      useThreadStore.setState({ threadDataById: { 'scratch-1': loaded({ title: 'renamed' }) } });
     });
     expect(renders).toBe(before + 1);
     expect(document.title).toBe('funny — renamed');

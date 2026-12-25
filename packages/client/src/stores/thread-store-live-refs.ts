@@ -25,6 +25,7 @@ import { fetchThreadForOpen, forgetThreadSnapshot } from '@/lib/thread-snapshot-
 import { liveLandings } from './live-landing-queue';
 import { settlePreSendStateFromFetch } from './optimistic-run-state';
 import { optimisticThreadPayload, optimisticThreadRow } from './optimistic-thread';
+import { clearThreadStale } from './stale-threads';
 import { timeThreadApply } from './thread-apply-telemetry';
 import { flushWSBuffer, hydrateThreadSnapshot } from './thread-hydrate';
 import { clearSkippedLiveMessages } from './thread-live-skips';
@@ -63,10 +64,16 @@ export function getInFlightLiveFetch(threadId: string): Promise<LiveFetchOutcome
   return inFlightLiveFetches.get(threadId);
 }
 
+/** The threads a grid column is mounted for, on screen or not. */
+export function liveThreadIds(): string[] {
+  return [...liveThreadRefCounts.keys()];
+}
+
 /** Forget a thread's explicit registrations. */
 export function dropLiveRef(threadId: string): void {
   liveThreadRefCounts.delete(threadId);
   inFlightLiveFetches.delete(threadId);
+  clearThreadStale(threadId);
 }
 
 /**
@@ -79,6 +86,7 @@ export function evictIfUnreferenced(get: Get, set: Set, threadId: string): void 
   const state = get();
   if (state.selectedThreadId === threadId) return;
   if (!(threadId in state.threadDataById)) return;
+  clearThreadStale(threadId);
   const { [threadId]: _, ...rest } = state.threadDataById;
   set({ threadDataById: rest });
 }

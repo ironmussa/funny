@@ -31,8 +31,6 @@ mock.module('@/stores/thread-store-internals', () => ({
   bufferWSEvent: vi.fn(),
   getNavigate: vi.fn(),
   getProjectIdForThread: vi.fn(() => null),
-  getUrlThreadId: () => null,
-  setUrlThreadId: vi.fn(),
   setThreadSelectListener: vi.fn(),
   ThreadStoreInternals: vi.fn(),
   getSelectGeneration: vi.fn(),

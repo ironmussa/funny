@@ -11,6 +11,7 @@ import type {
 } from '@funny/shared';
 
 import { refreshPendingSecretRequests } from '@/data/secret-requests/queries';
+import { isThreadFocused } from '@/lib/thread-focus';
 
 import { settlePreSendState } from '../optimistic-run-state';
 import {
@@ -22,7 +23,6 @@ import * as mutations from '../thread-mutations';
 import { useThreadReadStore } from '../thread-read-store';
 import {
   isHydrated,
-  isThreadInView,
   maybeBuffer,
   patchSidebarThread,
   scheduleProjectRefresh,
@@ -182,7 +182,7 @@ export function handleWSStatus(
   // A run that ends by status alone (a stop emits `agent:status: stopped` with
   // no `agent:result`) bumps `completedAt`. If the user is looking at the
   // thread, it is read: otherwise the unread blue dot hides the stopped dot.
-  if (endedAt && isThreadInView(threadId, state)) {
+  if (endedAt && isThreadFocused(threadId)) {
     useThreadReadStore.getState().markRead(threadId, endedAt);
   }
 

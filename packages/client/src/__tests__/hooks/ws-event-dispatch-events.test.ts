@@ -165,9 +165,11 @@ import {
   unregisterSocketIOHandlers,
 } from '@/hooks/ws-event-dispatch';
 import { gitApi } from '@/lib/api/git';
+import { setThreadRoute } from '@/lib/thread-focus';
 import { useProjectStore } from '@/stores/project-store';
 import { useThreadStore } from '@/stores/thread-store';
 import { getProjectIdForThread } from '@/stores/thread-store-internals';
+import { useUIStore } from '@/stores/ui-store';
 
 import { buildRecordingSocket, buildThreadEvent } from '../helpers/builders-stores';
 
@@ -203,12 +205,14 @@ describe('ws-event-dispatch — thread/git/terminal events', () => {
   afterEach(() => {
     for (const name of Object.keys(gitActionOverrides)) delete gitActionOverrides[name];
     clearWSDispatchState();
+    setThreadRoute({ threadId: null, grid: false });
+    useUIStore.setState({ gridSelectedThreadId: null });
   });
 
   test('thread:updated applies status, refresh hooks, and permissionMode patch', async () => {
     const statusCalls: Array<{ tid: string; data: unknown }> = [];
-    const refreshAll = vi.fn();
-    const refreshActive = vi.fn();
+    const refreshLists = vi.fn();
+    const resync = vi.fn();
 
     useThreadStore.setState(
       withThreadIndex({
@@ -219,8 +223,8 @@ describe('ws-event-dispatch — thread/git/terminal events', () => {
         handleWSStatus: (tid: string, data: unknown) => {
           statusCalls.push({ tid, data });
         },
-        refreshAllLoadedThreads: refreshAll,
-        refreshActiveThread: refreshActive,
+        refreshLoadedThreadLists: refreshLists,
+        resyncThread: resync,
       }),
     );
 
@@ -231,8 +235,8 @@ describe('ws-event-dispatch — thread/git/terminal events', () => {
     });
 
     expect(statusCalls).toEqual([{ tid: 't1', data: { status: 'completed' } }]);
-    expect(refreshAll).toHaveBeenCalled();
-    expect(refreshActive).toHaveBeenCalled();
+    expect(refreshLists).toHaveBeenCalled();
+    expect(resync).toHaveBeenCalledWith('t1');
     expect(readThreadIndex().threadsById.t1.permissionMode).toBe('plan');
     expect(useThreadStore.getState().threadDataById.t1.permissionMode).toBe('plan');
     expect(useThreadStore.getState().activeThread?.permissionMode).toBe('plan');
@@ -285,8 +289,8 @@ describe('ws-event-dispatch — thread/git/terminal events', () => {
     useThreadStore.setState(
       withThreadIndex({
         threadsById: { t1: buildThread({ projectId: 'p1' }) },
-        refreshAllLoadedThreads: vi.fn(),
-        refreshActiveThread: vi.fn(),
+        refreshLoadedThreadLists: vi.fn(),
+        resyncThread: vi.fn(),
       }),
     );
 
@@ -305,10 +309,10 @@ describe('ws-event-dispatch — thread/git/terminal events', () => {
     expect(mockFetchProjectBranches).not.toHaveBeenCalled();
   });
 
-  test('thread:updated archived flag triggers refreshAllLoadedThreads', async () => {
-    const refreshAll = vi.fn();
+  test('thread:updated archived flag refetches the thread lists', async () => {
+    const refreshLists = vi.fn();
     useThreadStore.setState({
-      refreshAllLoadedThreads: refreshAll,
+      refreshLoadedThreadLists: refreshLists,
     });
 
     captureHandlers()['thread:updated']({
@@ -316,16 +320,16 @@ describe('ws-event-dispatch — thread/git/terminal events', () => {
       data: { archived: true },
     });
 
-    expect(refreshAll).toHaveBeenCalled();
+    expect(refreshLists).toHaveBeenCalled();
   });
 
   test('thread:updated with a cleared worktree reloads the open thread', () => {
-    const refreshAll = vi.fn();
-    const refreshActive = vi.fn();
+    const refreshLists = vi.fn();
+    const resync = vi.fn();
     useThreadStore.setState({
       selectedThreadId: 't1',
-      refreshAllLoadedThreads: refreshAll,
-      refreshActiveThread: refreshActive,
+      refreshLoadedThreadLists: refreshLists,
+      resyncThread: resync,
     });
 
     // A merged factory run's cleanup removes the worktree: both fields become null.
@@ -334,23 +338,18 @@ describe('ws-event-dispatch — thread/git/terminal events', () => {
       data: { worktreePath: null, branch: null },
     });
 
-    expect(refreshAll).toHaveBeenCalled();
-    expect(refreshActive).toHaveBeenCalled();
+    expect(refreshLists).toHaveBeenCalled();
+    expect(resync).toHaveBeenCalledWith('t1');
   });
 
-  test('thread:updated resync reloads durable state for the active thread only', () => {
-    const refreshActive = vi.fn();
-    useThreadStore.setState({
-      selectedThreadId: 't1',
-      refreshActiveThread: refreshActive,
-    });
-    const handler = captureHandlers()['thread:updated'];
+  // Which one is refetched now and which one when it reappears is the store's decision.
+  test('thread:updated resync names the thread, open or not', () => {
+    const resync = vi.fn();
+    useThreadStore.setState({ selectedThreadId: 't1', resyncThread: resync });
 
-    handler({ threadId: 't2', data: { resync: true } });
-    expect(refreshActive).not.toHaveBeenCalled();
+    captureHandlers()['thread:updated']({ threadId: 't2', data: { resync: true } });
 
-    handler({ threadId: 't1', data: { resync: true } });
-    expect(refreshActive).toHaveBeenCalledTimes(1);
+    expect(resync.mock.calls).toEqual([['t2']]);
   });
 
   test('thread:stage-changed routes to handleWSStageChanged with mapped data', async () => {
@@ -437,7 +436,10 @@ describe('ws-event-dispatch — thread/git/terminal events', () => {
     const fetchProjectStatus = vi.fn();
     const fetchForProject = vi.fn();
     Object.assign(gitActionOverrides, { fetchForThread, fetchProjectStatus, fetchForProject });
-    useThreadStore.setState({ selectedThreadId: 't1' });
+    // The grid's selected column, with another thread left selected by a past page.
+    useThreadStore.setState({ selectedThreadId: 't-last' });
+    setThreadRoute({ threadId: null, grid: true });
+    useUIStore.setState({ gridSelectedThreadId: 't1' });
     useProjectStore.setState({ selectedProjectId: 'p1' });
     mocked(getProjectIdForThread).mockReturnValue('p1');
     const handler = captureHandlers()['git:refs-updated'];
@@ -450,7 +452,7 @@ describe('ws-event-dispatch — thread/git/terminal events', () => {
 
     handler({ threadId: '', data: { projectId: 'p1' } });
 
-    expect(fetchForThread).toHaveBeenCalledWith('t1', true);
+    expect(fetchForThread.mock.calls).toEqual([['t1', true]]);
     expect(fetchProjectStatus).toHaveBeenCalledWith('p1', true);
     expect(fetchForProject).toHaveBeenCalledWith('p1');
   });
@@ -679,15 +681,15 @@ describe('ws-event-dispatch — thread/git/terminal events', () => {
     expect(mockRemoveTab).toHaveBeenCalledWith('pty-1');
   });
 
-  test('thread:comment_deleted refreshes active thread when ids match', async () => {
-    const refreshActive = vi.fn();
+  test('thread:comment_deleted without an id reloads the thread', async () => {
+    const resync = vi.fn();
     useThreadStore.setState({
       activeThread: buildThreadWithMessages(),
-      refreshActiveThread: refreshActive,
+      resyncThread: resync,
     });
 
     captureHandlers()['thread:comment_deleted']({ threadId: 't1', data: {} });
-    expect(refreshActive).toHaveBeenCalled();
+    expect(resync).toHaveBeenCalledWith('t1');
   });
 
   test('test and browser-session events delegate to dispatch helpers', async () => {

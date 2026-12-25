@@ -70,7 +70,6 @@ mock.module('@/stores/thread-context', () => ({
   useThreadCore: unmockedExport,
   useActiveThreadView: unmockedExport,
   useThreadViewById: unmockedExport,
-  useActiveThreadSelect: unmockedExport,
   useThreadViewSelect: unmockedExport,
 }));
 mock.module('@/hooks/use-git-remote-actions', () => ({

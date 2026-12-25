@@ -1,9 +1,8 @@
 import { useEffect, useMemo, useRef } from 'react';
 import { useLocation, useNavigate } from 'react-router-dom';
 
-import { setGridRoute } from '@/lib/grid-route';
+import { setThreadRoute } from '@/lib/thread-focus';
 import { useProjectStore } from '@/stores/project-store';
-import { setUrlThreadId } from '@/stores/thread-store';
 
 import { isSettingsRoute, parseRoute, type ParsedRoute } from './route-parser';
 import { useOrgAutoSwitch } from './use-org-auto-switch';
@@ -70,13 +69,11 @@ export function useRouteSync() {
 
   const parsed = useMemo(() => parseRoute(location.pathname), [location.pathname]);
 
-  // Mirror the URL's thread id into the store layer synchronously, every render,
-  // so non-React store code — WS routing, refresh, eviction — reads the active
-  // thread straight from the route. This is what makes the old invariant guard
-  // unnecessary: nothing has to reconcile selectedThreadId/activeThread back to
-  // the URL, because consumers read the URL directly.
-  setUrlThreadId(parsed.threadId);
-  setGridRoute(parsed.liveColumns);
+  // Mirror the route synchronously, every render, so non-React code — WS routing,
+  // refresh, eviction — reads the focused thread straight from it. This is what
+  // makes the old invariant guard unnecessary: nothing has to reconcile
+  // selectedThreadId/activeThread back to the URL.
+  setThreadRoute({ threadId: parsed.threadId, grid: parsed.liveColumns });
 
   // Cold-load: restore the last visited route at root path
   useEffect(() => {
@@ -112,6 +109,6 @@ export function useRouteSync() {
   // NOTE: the old invariant guard (a debounced store subscriber that re-selected
   // the URL's thread whenever activeThread/selectedThreadId diverged) lived here.
   // It's gone: WS routing/refresh and the display now read the URL directly via
-  // getUrlThreadId(), so a transient or external divergence of the store pointers
+  // lib/thread-focus, so a transient or external divergence of the store pointers
   // can't drop messages or stale the pane — there is nothing left to reconcile.
 }

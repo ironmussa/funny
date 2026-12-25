@@ -36,13 +36,12 @@ import {
   type SatteriMarkdownSegment,
 } from '@/lib/satteri-markdown-segments';
 import { metric } from '@/lib/telemetry';
-import { openThreadId } from '@/lib/thread-context-source';
 import { cn } from '@/lib/utils';
 import { getVisualizerForFence } from '@/lib/visualizer-registry';
 import { useProjectStore } from '@/stores/project-store';
 import { editorLabels, useSettingsStore } from '@/stores/settings-store';
-import { useThreadStore } from '@/stores/thread-store';
-import { readActiveThreadView } from '@/stores/thread-view';
+
+import { focusedThreadId } from '@/lib/thread-focus';
 
 type RenderedSegment =
   | { type: 'html'; html: string }
@@ -74,8 +73,7 @@ function getInitialRenderState(segments: SatteriMarkdownSegment[]): RenderState 
 
 function getActiveFileBasePath(): string | null {
   const { selectedProjectId } = useProjectStore.getState();
-  // The open thread (the selected grid column, else the active thread).
-  const thread = readThreadRow(openThreadId()) ?? readActiveThreadView(useThreadStore.getState());
+  const thread = readThreadRow(focusedThreadId());
   // A scratch thread's projectId is '' (no project): fall back like a missing one.
   const projectPath = readProject(thread?.projectId || selectedProjectId)?.path;
   return thread?.worktreePath || projectPath || null;

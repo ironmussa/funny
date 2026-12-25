@@ -52,6 +52,7 @@ function nudgeScroller(scroller: HTMLElement) {
  */
 function applyColumnVisibility(
   entry: Pick<IntersectionObserverEntry, 'isIntersecting' | 'target'>,
+  onColumnShown: (column: Element) => void,
 ) {
   const { target } = entry;
   if (!entry.isIntersecting) {
@@ -59,6 +60,8 @@ function applyColumnVisibility(
     target.setAttribute(OFFSCREEN_COLUMN_ATTR, '');
     return;
   }
+  // Also for a column with no mark: a change of columns clears every mark.
+  onColumnShown(target);
   if (!target.hasAttribute(OFFSCREEN_COLUMN_ATTR)) return;
   target.removeAttribute(OFFSCREEN_COLUMN_ATTR);
   target.querySelectorAll<HTMLElement>(`[${REVEAL_SCROLLER_ATTR}]`).forEach(nudgeScroller);
@@ -75,19 +78,25 @@ function applyColumnVisibility(
  * stays mounted, so its scroll position, composer and terminal survive, but it
  * is neither laid out nor painted. The attribute is written on the element,
  * not through React state, so hiding a column never re-renders it.
+ *
+ * `onColumnShown` runs for each column on screen or about to be. Pass a stable function.
  */
 export function useGridOffscreenColumns(
   containerRef: RefObject<HTMLElement | null>,
   columnKey: string,
+  onColumnShown: (column: Element) => void,
 ): void {
   useEffect(() => {
     const container = containerRef.current;
     if (!container || typeof IntersectionObserver === 'undefined') return;
 
-    const observer = new IntersectionObserver((entries) => entries.forEach(applyColumnVisibility), {
-      root: container,
-      rootMargin: `0px ${OFFSCREEN_COLUMN_MARGIN_PX}px`,
-    });
+    const observer = new IntersectionObserver(
+      (entries) => entries.forEach((entry) => applyColumnVisibility(entry, onColumnShown)),
+      {
+        root: container,
+        rootMargin: `0px ${OFFSCREEN_COLUMN_MARGIN_PX}px`,
+      },
+    );
     const columns = container.querySelectorAll<HTMLElement>(`[${GRID_COLUMN_ATTR}]`);
     columns.forEach((column) => observer.observe(column));
 
@@ -96,5 +105,5 @@ export function useGridOffscreenColumns(
       // A column observed again starts visible until its first entry arrives.
       columns.forEach((column) => column.removeAttribute(OFFSCREEN_COLUMN_ATTR));
     };
-  }, [containerRef, columnKey]);
+  }, [containerRef, columnKey, onColumnShown]);
 }

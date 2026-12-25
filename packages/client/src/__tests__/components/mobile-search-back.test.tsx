@@ -36,7 +36,6 @@ mock.module('@/stores/thread-context', () => ({
   useThreadCore: unmockedExport,
   useActiveThreadView: unmockedExport,
   useThreadViewById: unmockedExport,
-  useActiveThreadSelect: unmockedExport,
   useThreadViewSelect: unmockedExport,
   getThreadById: unmockedExport,
 }));

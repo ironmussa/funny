@@ -31,9 +31,9 @@ export interface ThreadState {
   /**
    * Derived mirror of `threadDataById[selectedThreadId]`. Kept in sync by
    * the mutation helpers in `thread-mutations.ts` so legacy consumers that
-   * read `s.activeThread` keep working. New code should prefer
-   * `getActiveThread(state)` in `thread-store.ts`.
-   * @deprecated read from `threadDataById[selectedThreadId]` directly.
+   * read `s.activeThread` keep working. It is the
+   * last thread opened, maybe no longer on screen.
+   * @deprecated ask `lib/thread-focus.ts` for the thread the user has open.
    */
   activeThread: ThreadWithMessages | null;
   /**
@@ -137,8 +137,16 @@ export interface ThreadState {
    * to navigate to matches that live in not-yet-paginated history.
    */
   loadMessagesUntil: (threadId: string, messageId: string) => Promise<boolean>;
-  refreshActiveThread: () => Promise<void>;
-  refreshAllLoadedThreads: () => Promise<void>;
+  /** Refetch a loaded thread and merge what it missed. */
+  refreshThread: (threadId: string) => Promise<void>;
+  /** Refetch a loaded thread that missed events while it was off screen. */
+  refreshIfStale: (threadId: string) => Promise<void>;
+  /** A loaded thread may have missed events: refetch it when visible, else when it reappears. */
+  resyncThread: (threadId: string) => Promise<void>;
+  /** `resyncThread` for every loaded thread, the focused one first (a reconnect). */
+  resyncLoadedThreads: () => Promise<void>;
+  /** Refetch every loaded thread list (rows only, no messages). */
+  refreshLoadedThreadLists: () => Promise<void>;
   /** One read of the last changed threads of every project. */
   refreshRecentThreads: () => Promise<void>;
   clearProjectThreads: (projectId: string) => void;

@@ -5,7 +5,8 @@ import type { ReactNode } from 'react';
 import { MemoryRouter, useLocation, useNavigate } from 'react-router-dom';
 
 import { useMobileNavigation } from '@/hooks/use-mobile-navigation';
-import { getNavigate, getUrlThreadId } from '@/stores/thread-store-internals';
+import { focusedThreadId } from '@/lib/thread-focus';
+import { getNavigate } from '@/stores/thread-store-internals';
 
 mock.module('@/hooks/use-org-auto-switch', () => ({ useOrgAutoSwitch: () => {} }));
 
@@ -50,10 +51,10 @@ describe('mobile URL navigation', () => {
       result.current.setView({ screen: 'chat', projectId: 'p1', threadId: 't1', from: 'threads' }),
     );
     expect(result.current.location.pathname).toBe('/acme/projects/p1/threads/t1');
-    expect(getUrlThreadId()).toBe('t1');
+    expect(focusedThreadId()).toBe('t1');
     await act(() => result.current.navigate(-1));
     expect(result.current.view.screen).toBe('threads');
-    expect(getUrlThreadId()).toBeNull();
+    expect(focusedThreadId()).toBeNull();
     await act(() => result.current.navigate(1));
     expect(result.current.view.screen).toBe('chat');
   });

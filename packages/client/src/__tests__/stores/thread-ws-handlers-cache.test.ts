@@ -19,6 +19,7 @@ import {
   buildThreadWithMessages,
   type ThreadIndexFields,
 } from '@/data/threads/testing';
+import { setThreadRoute } from '@/lib/thread-focus';
 import type { AgentInitInfo } from '@/stores/thread-types';
 
 const { mockInvalidate, mockBuffer } = (() => ({
@@ -46,9 +47,6 @@ mock.module('@/stores/thread-store-internals', () => ({
   bufferWSEvent: mockBuffer,
   getNavigate: vi.fn(),
   getProjectIdForThread: vi.fn(() => null),
-  // null → routing gates fall back to the passed state's selectedThreadId.
-  getUrlThreadId: () => null,
-  setUrlThreadId: vi.fn(),
   // ui-store registers its listener when the result handler loads it.
   setThreadSelectListener: vi.fn(),
   // Unused here, but modules that load with the handlers import them by name.
@@ -151,9 +149,9 @@ describe('thread-ws-handlers — cache invalidation for the active thread', () =
     mockBuffer.mockClear();
   });
 
-  test('buffers events when thread is selected but not yet hydrated', () => {
+  test('buffers events when the thread is focused but not yet hydrated', () => {
+    setThreadRoute({ threadId: THREAD_ID, grid: false });
     const state = makeState({
-      selectedThreadId: THREAD_ID,
       threadDataById: {},
       activeThread: { ...makeState().activeThread, status: 'running' },
     });
@@ -167,6 +165,7 @@ describe('thread-ws-handlers — cache invalidation for the active thread', () =
       expect.objectContaining({ content: 'buffered' }),
     );
     expect(state.threadDataById[THREAD_ID]).toBeUndefined();
+    setThreadRoute({ threadId: null, grid: false });
   });
 
   test('updates sidebar snippet for assistant messages on unknown hydrated payload', () => {

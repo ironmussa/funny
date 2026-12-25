@@ -20,6 +20,7 @@ import { toast } from '@/components/ui/toast';
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip';
 import { useGitStatusForThread } from '@/data/git-status/hooks';
 import { useProjects } from '@/data/projects/hooks';
+import { useFocusedThreadId } from '@/hooks/use-focused-thread-id';
 import { useGridThreadDrag } from '@/hooks/use-grid-thread-drag';
 import { useMinuteTick } from '@/hooks/use-minute-tick';
 import { useStableNavigate } from '@/hooks/use-stable-navigate';
@@ -32,7 +33,6 @@ import { withCleanup } from '@/lib/while-pending';
 import { goToThread } from '@/navigation/go-to-thread';
 import { buildThreadPath } from '@/navigation/thread-paths';
 import { useProjectStore } from '@/stores/project-store';
-import { useThreadStore } from '@/stores/thread-store';
 
 import { BranchPicker } from './SearchablePicker';
 import {
@@ -170,7 +170,7 @@ function WorktreeThreadItem({
   const now = useMinuteTick();
   const navigate = useStableNavigate();
   const gitStatus = useGitStatusForThread(thread);
-  const isSelected = useThreadStore((s) => s.selectedThreadId === thread.id);
+  const isSelected = useFocusedThreadId() === thread.id;
   const { dragRef, isDragging } = useGridThreadDrag(thread.id, thread.projectId);
   const onSelect = useCallback(() => {
     // In the grid view the thread opens in the grid, as from the sidebar.

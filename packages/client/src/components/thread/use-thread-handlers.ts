@@ -178,7 +178,7 @@ export function useThreadHandlers(refs: Refs) {
         // A 409 means the browser is looking at an old card. Reload the
         // server snapshot instead of sending a replacement prompt.
         if (result.error.type === 'CONFLICT') {
-          await useThreadStore.getState().refreshActiveThread();
+          await useThreadStore.getState().refreshThread(thread.id);
         }
         throw new Error(result.error.message);
       }

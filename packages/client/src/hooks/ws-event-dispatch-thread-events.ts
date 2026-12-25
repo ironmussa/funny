@@ -16,8 +16,6 @@ import { patchThreadRow } from '@/stores/thread-row-writes';
 import { useThreadStore } from '@/stores/thread-store';
 import { getNavigate } from '@/stores/thread-store-internals';
 
-import { isViewingThread } from './ws-event-dispatch-shared';
-
 // Thread, presence, pipeline and background-entity realtime handlers.
 
 /** Bump a thread's comment-count badge live (floored at 0). */
@@ -81,10 +79,7 @@ export function handleThreadCommentDeleted(threadId: string, data: any): void {
     return;
   }
   // Legacy payload without an id — fall back to a refetch.
-  const store = useThreadStore.getState();
-  if (isViewingThread(store, threadId)) {
-    store.refreshActiveThread();
-  }
+  void useThreadStore.getState().resyncThread(threadId);
 }
 
 export function handleThreadStageChanged(threadId: string, data: any): void {
@@ -122,21 +117,18 @@ function patchPermissionMode(threadId: string, permissionMode: any): void {
 
 export function handleThreadUpdated(threadId: string, data: any): void {
   const store = useThreadStore.getState();
-  if (data.resync && isViewingThread(store, threadId)) {
-    store.refreshActiveThread();
+  const moved = hasLocationChange(data);
+  if (data.resync || data.archived || moved) {
+    void store.resyncThread(threadId);
   }
   if (data.status) {
     store.handleWSStatus(threadId, { status: data.status });
   }
-  if (data.archived) {
-    store.refreshAllLoadedThreads();
+  if (data.archived || moved) {
+    void store.refreshLoadedThreadLists();
   }
-  if (hasLocationChange(data)) {
+  if (moved) {
     refetchProjectBranchesOnCheckout(threadId, data);
-    store.refreshAllLoadedThreads();
-    if (isViewingThread(store, threadId)) {
-      store.refreshActiveThread();
-    }
   }
   if (data.permissionMode) {
     patchPermissionMode(threadId, data.permissionMode);

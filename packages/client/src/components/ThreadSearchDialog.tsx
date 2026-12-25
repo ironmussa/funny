@@ -12,9 +12,9 @@ import { Dialog, DialogContent, DialogTitle } from '@/components/ui/dialog';
 import { readThreadRow } from '@/data/threads/read';
 import { useProjectScope } from '@/hooks/use-project-scope';
 import { createClientLogger } from '@/lib/client-logger';
+import { focusedThreadId } from '@/lib/thread-focus';
 import { goToThread } from '@/navigation/go-to-thread';
 import { useProjectStore } from '@/stores/project-store';
-import { useThreadStore } from '@/stores/thread-store';
 import { useUIStore } from '@/stores/ui-store';
 
 const log = createClientLogger('thread-search-dialog');
@@ -87,15 +87,17 @@ function useLocalSearchParams(): [URLSearchParams, SetURLSearchParams] {
 }
 
 /**
- * The project the popup was opened on ("View all" of a project), else the open
- * thread's, else the selected sidebar thread's, else the selected project.
+ * The project the popup was opened on ("View all" of a project), else the
+ * focused thread's, else the selected project.
  */
 function initialProjectId(): string | null {
   const asked = useUIStore.getState().threadSearchProjectId;
   if (asked !== undefined) return asked;
-  const { activeThread, selectedThreadId } = useThreadStore.getState();
-  const thread = activeThread ?? (selectedThreadId ? readThreadRow(selectedThreadId) : undefined);
-  return thread?.projectId || useProjectStore.getState().selectedProjectId || null;
+  return (
+    readThreadRow(focusedThreadId())?.projectId ||
+    useProjectStore.getState().selectedProjectId ||
+    null
+  );
 }
 
 /**

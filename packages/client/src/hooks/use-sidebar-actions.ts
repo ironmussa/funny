@@ -10,6 +10,7 @@ import type {
 import { toast } from '@/components/ui/toast';
 import { readThreadRow } from '@/data/threads/read';
 import { useStableNavigate } from '@/hooks/use-stable-navigate';
+import { isThreadPage } from '@/lib/thread-focus';
 import { isScratch } from '@/lib/thread-variant';
 import { buildPath } from '@/lib/url';
 import { goToThread } from '@/navigation/go-to-thread';
@@ -49,12 +50,12 @@ export function useSidebarActions() {
     if (!archiveConfirm) return;
     setActionLoading(true);
     const { threadId, projectId } = archiveConfirm;
-    const wasSelected = useThreadStore.getState().selectedThreadId === threadId;
+    const wasOpenPage = isThreadPage(threadId);
     await (async () => {
       await archiveThread(threadId, projectId);
       setArchiveConfirm(null);
       toast.success(t('toast.threadArchived'));
-      if (wasSelected) navigate(buildPath(`/projects/${projectId}`));
+      if (wasOpenPage) navigate(buildPath(`/projects/${projectId}`));
     })().finally(() => setActionLoading(false));
   }, [archiveConfirm, archiveThread, t, navigate]);
 
@@ -64,7 +65,7 @@ export function useSidebarActions() {
       const { threadId, projectId, title, isScratch: confirmScratch } = deleteThreadConfirm;
       const thread = readThreadRow(threadId);
       const scratch = confirmScratch ?? isScratch(thread);
-      const wasSelected = useThreadStore.getState().selectedThreadId === threadId;
+      const wasOpenPage = isThreadPage(threadId);
 
       // Close the modal up-front. deleteThread is already optimistic (sync UI
       // updates + fire-and-forget API), so showing a loading spinner mid-exit
@@ -74,10 +75,10 @@ export function useSidebarActions() {
 
       // Leave the deleted thread's URL before optimistic store removal. While
       // the URL still points at /scratch/:id (or a project thread route),
-      // useRouteSync's invariant guard sees selectedThreadId cleared and tries
-      // to re-load the thread — which trips the circuit breaker once enough
-      // follow-up requests fail.
-      if (wasSelected) {
+      // useRouteSync sees selectedThreadId cleared and tries to re-load the
+      // thread — which trips the circuit breaker once enough follow-up
+      // requests fail.
+      if (wasOpenPage) {
         navigate(buildPath(scratch || !projectId ? '/' : `/projects/${projectId}`));
       }
 

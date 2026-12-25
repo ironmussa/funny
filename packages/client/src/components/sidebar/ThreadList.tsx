@@ -17,9 +17,9 @@ import { useGitStatuses } from '@/data/git-status/hooks';
 import { useProjects } from '@/data/projects/hooks';
 import { useLoadedThreadsIn, useProjectListTotals } from '@/data/threads/hooks';
 import { selectActivityThreads, selectRecentDoneThreads } from '@/data/threads/views';
+import { useFocusedThreadId } from '@/hooks/use-focused-thread-id';
 import { useGridThreadDrag } from '@/hooks/use-grid-thread-drag';
 import { useMinuteTick } from '@/hooks/use-minute-tick';
-import { useSidebarActiveThreadId } from '@/hooks/use-sidebar-active-thread-id';
 import { useStableNavigate } from '@/hooks/use-stable-navigate';
 import { isThreadRunning, threadListTime } from '@/lib/thread-utils';
 import { isAutomatedThread, isScratch } from '@/lib/thread-variant';
@@ -167,7 +167,7 @@ export function ThreadList({
   const [shown, setShown] = useState<ShownThreads>({});
   const listed = useListedThreads(variant, shown);
   // Highlight follows the URL (or the focused grid cell while on /grid).
-  const activeThreadId = useSidebarActiveThreadId();
+  const activeThreadId = useFocusedThreadId();
   const threads = useMemo(
     () => [...listed.flat, ...listed.groups.flatMap((group) => group.threads)],
     [listed],

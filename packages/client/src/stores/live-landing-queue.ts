@@ -25,11 +25,10 @@ import { afterColumnArrivals } from '@/components/live-columns/column-arrival';
 import { gridCellInView } from '@/components/live-columns/grid-cell-in-view';
 import { afterGridGlide } from '@/components/live-columns/grid-glide';
 import { afterPaint } from '@/lib/after-paint';
-import { isGridRoute } from '@/lib/grid-route';
 import { metric } from '@/lib/telemetry';
+import { isThreadFocused } from '@/lib/thread-focus';
 
-import { getSelectingThreadId, getUrlThreadId } from './thread-store-internals';
-import { useUIStore } from './ui-store';
+import { getSelectingThreadId } from './thread-store-internals';
 
 /** Lower lands first. */
 type LandingRank = number;
@@ -136,8 +135,7 @@ export function createLandingQueue(deps: LandingQueueDeps) {
 
 /** The thread in use first, then the columns in view, then those scrolled out of it. */
 function landingRank(threadId: string): LandingRank {
-  if (threadId === getSelectingThreadId() || threadId === getUrlThreadId()) return 0;
-  if (isGridRoute() && useUIStore.getState().gridSelectedThreadId === threadId) return 0;
+  if (threadId === getSelectingThreadId() || isThreadFocused(threadId)) return 0;
   return gridCellInView(threadId) ? 1 : 2;
 }
 

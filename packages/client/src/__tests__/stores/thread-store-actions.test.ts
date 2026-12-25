@@ -137,8 +137,6 @@ mock.module('@/stores/thread-store-internals', () => ({
   setClearThreadSelection: vi.fn(),
   // URL-thread mirror: in tests the "URL thread" is the selected thread, so
   // route-driven routing behaves like the old selectedThreadId routing.
-  getUrlThreadId: () => useThreadStore.getState().selectedThreadId,
-  setUrlThreadId: vi.fn(),
 }));
 
 // Imported after the mocks (bun's mock.module is not hoisted), so the stores
@@ -276,7 +274,7 @@ describe('thread store actions', () => {
     });
   });
 
-  describe('refreshActiveThread (WS-disconnect resync)', () => {
+  describe('refreshThread (WS-disconnect resync)', () => {
     const baseThread = buildThread({ title: 'thread', status: 'running' });
 
     const setActiveThread = (messages: any[]) => {
@@ -343,7 +341,7 @@ describe('thread store actions', () => {
         }),
       );
 
-      await useThreadStore.getState().refreshActiveThread();
+      await useThreadStore.getState().refreshThread('t1');
 
       const merged = useThreadStore.getState().activeThread!.messages;
       expect(merged.map((m) => m.id)).toEqual(['m1', 'm2', 'm3', 'm4', 'm5']);
@@ -382,7 +380,7 @@ describe('thread store actions', () => {
         }),
       );
 
-      await useThreadStore.getState().refreshActiveThread();
+      await useThreadStore.getState().refreshThread('t1');
 
       const merged = useThreadStore.getState().activeThread!.messages;
       expect(merged.map((m) => m.id)).toEqual(['m0', 'm1', 'm2']);
@@ -422,7 +420,7 @@ describe('thread store actions', () => {
         }),
       );
 
-      await useThreadStore.getState().refreshActiveThread();
+      await useThreadStore.getState().refreshThread('t1');
 
       const merged = useThreadStore.getState().activeThread!.messages;
       expect(merged.map((m) => m.id)).toEqual(['real-id', 'reply']);
@@ -445,7 +443,7 @@ describe('thread store actions', () => {
 
       mockGetThread.mockReturnValue(okAsync({ ...baseThread, messages: [realFollowUp] }));
 
-      await useThreadStore.getState().refreshActiveThread();
+      await useThreadStore.getState().refreshThread('t1');
 
       const merged = useThreadStore.getState().activeThread!.messages;
       expect(merged.map((m) => m.id)).toEqual(['real-follow-up']);
@@ -471,14 +469,14 @@ describe('thread store actions', () => {
 
       mockGetThread.mockReturnValue(okAsync({ ...baseThread, messages: [realFollowUp] }));
 
-      await useThreadStore.getState().refreshActiveThread();
+      await useThreadStore.getState().refreshThread('t1');
 
       const merged = useThreadStore.getState().activeThread!.messages;
       expect(merged.map((m) => m.id)).toEqual(['real-follow-up']);
     });
 
     test('preserves WS message that lands between fetch and set', async () => {
-      // Regression: refreshActiveThread used to capture activeThread before
+      // Regression: the refresh used to capture activeThread before
       // its `await api.getThread()`, so a WS agent:message that mutated
       // activeThread during the in-flight fetch got clobbered when the
       // post-await `set()` spread the stale capture. The fix reads
@@ -514,7 +512,7 @@ describe('thread store actions', () => {
         return okAsync({ ...baseThread, messages: [existing] });
       });
 
-      await useThreadStore.getState().refreshActiveThread();
+      await useThreadStore.getState().refreshThread('t1');
 
       const merged = useThreadStore.getState().activeThread!.messages;
       expect(merged.map((m) => m.id)).toEqual(['m1', 'm2']);
@@ -539,7 +537,7 @@ describe('thread store actions', () => {
 
       mockGetThread.mockReturnValue(okAsync({ ...baseThread, messages: [fresh] }));
 
-      await useThreadStore.getState().refreshActiveThread();
+      await useThreadStore.getState().refreshThread('t1');
 
       const merged = useThreadStore.getState().activeThread!.messages;
       expect(merged.map((m) => m.id)).toEqual(['m1', 'optimistic-new']);
@@ -558,7 +556,7 @@ describe('thread store actions', () => {
         }),
       );
 
-      await useThreadStore.getState().refreshActiveThread();
+      await useThreadStore.getState().refreshThread('t1');
 
       const active = useThreadStore.getState().activeThread!;
       expect(active.status).toBe('waiting');
@@ -588,7 +586,7 @@ describe('thread store actions', () => {
         }),
       );
 
-      await useThreadStore.getState().refreshActiveThread();
+      await useThreadStore.getState().refreshThread('t1');
 
       expect(useThreadStore.getState().activeThread?.status).toBe('completed');
       expect(readThreadIndex().threadsById.t1.status).toBe('completed');
@@ -1716,7 +1714,7 @@ describe('thread store actions', () => {
         }),
       );
 
-      await useThreadStore.getState().loadOlderMessages();
+      await useThreadStore.getState().loadOlderMessages('t1');
 
       const msgs = useThreadStore.getState().threadDataById.t1.messages;
       expect(msgs.map((m: { id: string }) => m.id)).toEqual(['m1', 'm2']);
@@ -1745,7 +1743,7 @@ describe('thread store actions', () => {
       });
       mockGetThreadMessages.mockReturnValue(errAsync(new Error('network')));
 
-      await useThreadStore.getState().loadOlderMessages();
+      await useThreadStore.getState().loadOlderMessages('t1');
 
       expect(useThreadStore.getState().threadDataById.t1.loadingMore).toBe(false);
     });
@@ -1829,7 +1827,7 @@ describe('thread store actions', () => {
         }),
       );
 
-      await useThreadStore.getState().loadNewerMessages();
+      await useThreadStore.getState().loadNewerMessages('t1');
 
       expect(mockGetThreadMessages).toHaveBeenCalledWith(
         't1',
@@ -1899,7 +1897,7 @@ describe('thread store actions', () => {
         }),
       );
 
-      await useThreadStore.getState().loadNewerMessages();
+      await useThreadStore.getState().loadNewerMessages('t1');
 
       const payload = useThreadStore.getState().threadDataById.t1;
       expect(payload.messages.map((m: { id: string }) => m.id)).toEqual(['a1', 'real-id', 'a2']);
@@ -1949,7 +1947,7 @@ describe('thread store actions', () => {
         }),
       );
 
-      await useThreadStore.getState().loadNewerMessages();
+      await useThreadStore.getState().loadNewerMessages('t1');
 
       const payload = useThreadStore.getState().threadDataById.t1;
       expect(payload.messages.map((m: { id: string }) => m.id)).toEqual(['u1', 'u2']);
@@ -1978,7 +1976,7 @@ describe('thread store actions', () => {
       select({ ...baseThread, hasMore: true, hasMoreAfter: false, messages: range(1000, 600) });
       mockGetThreadMessages.mockReturnValue(okAsync({ messages: range(800, 200), hasMore: true }));
 
-      await useThreadStore.getState().loadOlderMessages();
+      await useThreadStore.getState().loadOlderMessages('t1');
 
       const payload = useThreadStore.getState().threadDataById.t1;
       expect(payload.messages).toHaveLength(MAX_LOADED_MESSAGES);
@@ -1999,7 +1997,7 @@ describe('thread store actions', () => {
         okAsync({ messages: range(600, 200), hasMoreAfter: false }),
       );
 
-      await useThreadStore.getState().loadNewerMessages();
+      await useThreadStore.getState().loadNewerMessages('t1');
 
       const payload = useThreadStore.getState().threadDataById.t1;
       expect(payload.messages).toHaveLength(MAX_LOADED_MESSAGES);
@@ -2017,12 +2015,12 @@ describe('thread store actions', () => {
         return okAsync({ messages: [assistant(3)], hasMoreAfter: false });
       });
 
-      await useThreadStore.getState().loadNewerMessages();
+      await useThreadStore.getState().loadNewerMessages('t1');
       expect(useThreadStore.getState().threadDataById.t1.hasMoreAfter).toBe(true);
 
       // The next page finds nothing new and nothing was skipped meanwhile.
       mockGetThreadMessages.mockReturnValue(okAsync({ messages: [], hasMoreAfter: false }));
-      await useThreadStore.getState().loadNewerMessages();
+      await useThreadStore.getState().loadNewerMessages('t1');
       expect(useThreadStore.getState().threadDataById.t1.hasMoreAfter).toBe(false);
     });
   });
@@ -2116,7 +2114,7 @@ describe('thread store actions', () => {
     });
   });
 
-  describe('refreshActiveThread', () => {
+  describe('refreshThread', () => {
     test('merges recovered server messages into the active payload', async () => {
       const localMsg = {
         id: 'm1',
@@ -2167,7 +2165,7 @@ describe('thread store actions', () => {
         }),
       );
 
-      await useThreadStore.getState().refreshActiveThread();
+      await useThreadStore.getState().refreshThread('t1');
 
       const payload = useThreadStore.getState().threadDataById.t1;
       expect(payload.messages).toHaveLength(2);
@@ -2176,7 +2174,7 @@ describe('thread store actions', () => {
     });
   });
 
-  describe('refreshAllLoadedThreads', () => {
+  describe('refreshLoadedThreadLists', () => {
     test('refreshes every loaded project bucket', async () => {
       const t2 = { ...baseThread, id: 't2', projectId: 'p2', title: 'other' };
       useThreadStore.setState(
@@ -2190,7 +2188,7 @@ describe('thread store actions', () => {
         return okAsync({ threads: [t2], total: 1 });
       });
 
-      await useThreadStore.getState().refreshAllLoadedThreads();
+      await useThreadStore.getState().refreshLoadedThreadLists();
 
       expect(mockListThreads).toHaveBeenCalledWith('p1', false, 50);
       expect(mockListThreads).toHaveBeenCalledWith('p2', false, 50);

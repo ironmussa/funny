@@ -5,7 +5,7 @@ import { useTranslation } from 'react-i18next';
 import { showThreadInGrid } from '@/components/live-columns/grid-thread-opener';
 import { ThreadItem } from '@/components/sidebar/ThreadItem';
 import { Collapsible, CollapsibleContent, CollapsibleTrigger } from '@/components/ui/collapsible';
-import { useSidebarActiveThreadId } from '@/hooks/use-sidebar-active-thread-id';
+import { useFocusedThreadId } from '@/hooks/use-focused-thread-id';
 import { useStableNavigate } from '@/hooks/use-stable-navigate';
 import { useSharedThreads } from '@/lib/thread-selectors';
 import { cn } from '@/lib/utils';
@@ -22,7 +22,7 @@ export function SidebarSharedSection() {
   const { t } = useTranslation();
   const sharedThreads = useSharedThreads();
   // Highlight follows the URL (or the focused grid cell while on /grid).
-  const activeThreadId = useSidebarActiveThreadId();
+  const activeThreadId = useFocusedThreadId();
   const [isExpanded, setIsExpanded] = useState(true);
 
   if (sharedThreads.length === 0) return null;

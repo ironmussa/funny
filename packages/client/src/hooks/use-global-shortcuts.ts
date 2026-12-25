@@ -6,7 +6,7 @@ import { showThreadInGrid } from '@/components/live-columns/grid-thread-opener';
 import { terminalRegistry } from '@/components/terminal/xterm-utils';
 import { toggleTool, toggleWorkbench } from '@/components/workbench/workbench-controller';
 import { readProject } from '@/data/projects/read';
-import { listedProjectThreadIds, readThreadIndex } from '@/data/threads/read';
+import { listedProjectThreadIds, readThreadIndex, readThreadRow } from '@/data/threads/read';
 import { useActiveView } from '@/hooks/use-active-view';
 import { getTerminalScope } from '@/hooks/use-terminal-scope';
 import {
@@ -24,7 +24,7 @@ import {
   isThreadSearchKey,
 } from '@/lib/app-shortcut-keys';
 import { createClientLogger } from '@/lib/client-logger';
-import { isGridRoute } from '@/lib/grid-route';
+import { focusedThreadId } from '@/lib/thread-focus';
 import { TOOLS } from '@/lib/tool-panels/registry';
 import { buildPath } from '@/lib/url';
 import { type ViewDef, viewAcceptsTool } from '@/lib/views/registry';
@@ -35,7 +35,6 @@ import {
   useTerminalStore,
 } from '@/stores/terminal-store';
 import { useThreadHistoryStore } from '@/stores/thread-history-store';
-import { useThreadStore } from '@/stores/thread-store';
 import { useUIStore } from '@/stores/ui-store';
 
 const log = createClientLogger('hooks:global-shortcuts');
@@ -70,11 +69,12 @@ function consume(e: KeyboardEvent): void {
   e.stopPropagation();
 }
 
-/** Project of the active thread, falling back to the selected project. */
+/** Project of the focused thread, falling back to the selected project. */
 function activeProjectId(): string | null {
   // A scratch thread's projectId is '' (no project): fall back like a missing one.
-  const activeThreadProjectId = useThreadStore.getState().activeThread?.projectId || null;
-  return activeThreadProjectId ?? useProjectStore.getState().selectedProjectId;
+  return (
+    readThreadRow(focusedThreadId())?.projectId || useProjectStore.getState().selectedProjectId
+  );
 }
 
 function openCommandPalette(e: KeyboardEvent, ctx: ShortcutContext): void {
@@ -108,7 +108,6 @@ function walkThreadHistory(e: KeyboardEvent, ctx: ShortcutContext): void {
   showThreadInGrid(entry.threadId, ctx.navigate);
 }
 
-type ThreadState = ReturnType<typeof useThreadStore.getState>;
 type SidebarThread = Thread;
 
 /**
@@ -131,19 +130,11 @@ function visibleSidebarThreads(ids: string[]): SidebarThread[] {
     .slice(0, 5);
 }
 
-function cycledThread(
-  state: ThreadState,
-  threads: SidebarThread[],
-  delta: number,
-): SidebarThread | undefined {
-  // Prefer `selectedThreadId` over `activeThread?.id`: on rapid Alt+]/Alt+[
-  // presses, `activeThread` is briefly null while the next thread loads,
-  // but `selectedThreadId` is updated synchronously by `selectThread()`.
-  // Without this, consecutive presses snapped to `threads[1]` /
-  // `threads[length-1]` regardless of current position.
-  // In the grid the current thread is its selected column.
-  const gridSelected = isGridRoute() ? useUIStore.getState().gridSelectedThreadId : null;
-  const currentId = gridSelected ?? state.selectedThreadId ?? state.activeThread?.id ?? null;
+function cycledThread(threads: SidebarThread[], delta: number): SidebarThread | undefined {
+  // The focused id moves with the press itself, before the thread's payload
+  // loads: read from the payload, rapid Alt+]/Alt+[ presses snapped to
+  // `threads[1]` / `threads[length-1]` regardless of current position.
+  const currentId = focusedThreadId();
   const currentIdx = currentId ? threads.findIndex((th) => th.id === currentId) : -1;
   const baseIdx = currentIdx >= 0 ? currentIdx : 0;
   const nextIdx = (baseIdx + delta + threads.length) % threads.length;
@@ -156,13 +147,12 @@ function cycledThread(
 function cycleProjectThreads(e: KeyboardEvent, ctx: ShortcutContext): void {
   const projectId = activeProjectId();
   if (!projectId) return;
-  const state = useThreadStore.getState();
   const ids = listedProjectThreadIds(projectId);
   if (ids.length < 2) return;
   const threads = visibleSidebarThreads(ids);
   if (threads.length < 2) return;
   const delta = e.key === ']' ? 1 : -1;
-  const next = cycledThread(state, threads, delta);
+  const next = cycledThread(threads, delta);
   if (!next) return;
   consume(e);
   log.info('shortcut.thread_nav', { direction: delta > 0 ? 'next' : 'prev' });

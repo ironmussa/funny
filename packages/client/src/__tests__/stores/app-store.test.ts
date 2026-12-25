@@ -525,13 +525,12 @@ describe('AppStore', () => {
       expect(useAppStore.getState().activeThread).toBeTruthy();
     });
 
-    test('refreshActiveThread does nothing when no active thread', async () => {
-      useAppStore.setState({ activeThread: null });
-      await useAppStore.getState().refreshActiveThread();
-      expect(useAppStore.getState().activeThread).toBeNull();
+    test('refreshThread does nothing for a thread that is not loaded', async () => {
+      await useAppStore.getState().refreshThread('not-loaded');
+      expect(mockApi.getThread).not.toHaveBeenCalled();
     });
 
-    test('refreshActiveThread silently handles API error', async () => {
+    test('refreshThread silently handles API error', async () => {
       const error: DomainError = { type: 'INTERNAL', message: 'Server down' };
       mockApi.getThread.mockReturnValueOnce(errAsync(error));
       mockApi.getThreadEvents.mockReturnValueOnce(errAsync(error));
@@ -541,7 +540,7 @@ describe('AppStore', () => {
       });
 
       // Should not throw
-      await useAppStore.getState().refreshActiveThread();
+      await useAppStore.getState().refreshThread('t1');
     });
 
     test('selectProject does not reload threads if already loaded', () => {

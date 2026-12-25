@@ -18,7 +18,6 @@ import { useAutomationInbox } from '@/data/automations/hooks';
 import { loadInbox } from '@/data/automations/loaders';
 import { useProjects } from '@/data/projects/hooks';
 import { parseRoute } from '@/hooks/route-parser';
-import { useActiveThreadId } from '@/hooks/use-active-thread-id';
 import { useLeftViewPath } from '@/hooks/use-left-view';
 import { useProjectScope } from '@/hooks/use-project-scope';
 import { scopedViewPath } from '@/lib/project-scope';
@@ -31,13 +30,15 @@ import { InboxToolbar } from './automation-inbox/InboxToolbar';
 import { useInboxFilters } from './automation-inbox/use-inbox-filters';
 import { useInboxSelection } from './automation-inbox/use-inbox-selection';
 
+import { useFocusedThreadId } from '@/hooks/use-focused-thread-id';
+
 const ALL_PROJECTS = '__all__';
 
 export function AutomationInboxView() {
   // A thread opened from the inbox keeps the inbox beside it (`?left=inbox`).
   const besideInbox = useLeftViewPath();
   const { t } = useTranslation();
-  const activeThreadId = useActiveThreadId();
+  const activeThreadId = useFocusedThreadId();
   const navigate = useNavigate();
   const projects = useProjects();
 

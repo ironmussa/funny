@@ -2,6 +2,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 
 import { EmptyGridCell } from '@/components/live-columns/EmptyGridCell';
+import { GRID_CELL_THREAD_ATTR } from '@/components/live-columns/grid-cell-in-view';
 import {
   GRID_COLS_KEY,
   GRID_ROWS_KEY,
@@ -141,6 +142,14 @@ function useGridSize() {
     gridRows,
     setGridRows,
   };
+}
+
+/** Refetches the threads of a column back on screen that missed events meanwhile. */
+function refreshStaleThreads(column: Element): void {
+  for (const cell of column.querySelectorAll(`[${GRID_CELL_THREAD_ATTR}]`)) {
+    const threadId = cell.getAttribute(GRID_CELL_THREAD_ATTR);
+    if (threadId) void useThreadStore.getState().refreshIfStale(threadId);
+  }
 }
 
 export function LiveColumnsView() {
@@ -347,7 +356,11 @@ export function LiveColumnsView() {
   useGridScopeFirstThread(visibleColumns.length, threadSearch.onSelect);
 
   const gridContainerRef = useGridRevealColumn(columnIds, gridCells, gridSelectedThreadId);
-  useGridOffscreenColumns(gridContainerRef, visibleColumns.map(({ colId }) => colId).join(','));
+  useGridOffscreenColumns(
+    gridContainerRef,
+    visibleColumns.map(({ colId }) => colId).join(','),
+    refreshStaleThreads,
+  );
 
   return (
     <div className="flex h-full min-w-0 flex-1 flex-col overflow-hidden" data-testid="grid-view">

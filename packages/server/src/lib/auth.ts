@@ -291,7 +291,7 @@ export async function initBetterAuth(): Promise<void> {
     if (process.env.ADMIN_PASSWORD) {
       const policy = validatePasswordStrength(process.env.ADMIN_PASSWORD);
       if (!policy.ok) {
-        log.error(
+        log.warn(
           'ADMIN_PASSWORD env did not meet password policy — falling back to a generated password',
           {
             namespace: 'auth',

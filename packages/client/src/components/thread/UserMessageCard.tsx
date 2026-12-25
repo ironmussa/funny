@@ -461,6 +461,8 @@ export function UserMessageCard({
   // in the prompt text. Surface any referenced file that isn't already rendered
   // inline so the user can see what was sent.
   const unmentionedFiles = files.filter((f) => !inlineContent.includes(`@${f.path}`));
+  const hasContent = visibleContent.length > 0 || presentation.kind === 'context';
+  const hasBubble = hasContent || unmentionedFiles.length > 0;
   const hasCopyableContent = visibleContent.length > 0;
   const hasThreadActions = Boolean(onFork || onRewind || onForkAndRewind);
   const hasFooter = Boolean(
@@ -487,74 +489,71 @@ export function UserMessageCard({
 
   return (
     <div className="group relative w-full">
+      {/* As wide as the conversation and opaque: while the message is stuck to the
+          top, the rows scrolling beneath do not show beside the bubble, and fade
+          out just below it. */}
       <div
-        data-testid={props['data-testid']}
-        className={cn(
-          'relative text-sm',
-          // `user-message-surface`: a theme may give the card its own colors.
-          'user-message-surface w-full rounded-lg py-2 px-3 bg-foreground text-background',
-          onClick && 'cursor-pointer',
-        )}
-        {...interactiveCardProps}
+        data-testid="user-message-band"
+        className="bg-background after:from-background relative flex flex-col items-end gap-2 after:pointer-events-none after:absolute after:inset-x-0 after:top-full after:h-3 after:bg-linear-to-b after:to-transparent after:content-['']"
       >
-        <div className="min-w-0">
-          {/* Image attachments */}
-          {allImages && allImages.length > 0 && (
-            <div
-              className={cn(
-                'flex flex-wrap gap-2',
-                (unmentionedFiles.length > 0 ||
-                  visibleContent.length > 0 ||
-                  presentation.kind === 'context') &&
-                  'mb-2',
-              )}
-            >
-              {allImages.map((img, idx) => (
-                <button
-                  key={images ? imageAttachmentKey(images[idx], idx) : idx}
-                  type="button"
-                  aria-label={`Open ${img.alt}`}
-                  className="border-border max-h-10 min-h-10 max-w-24 min-w-10 cursor-pointer overflow-hidden rounded border p-0 transition-opacity hover:opacity-80"
-                  onClick={(e) => {
-                    e.stopPropagation();
-                    onImageClick?.(allImages, idx);
-                  }}
+        {allImages && allImages.length > 0 && (
+          // One line, whatever the number of images: `STUCK_ABOVE_BUBBLE` counts on its height.
+          <div
+            className="flex h-16 max-w-full shrink-0 gap-2 overflow-x-auto"
+            data-testid="user-message-images"
+          >
+            {allImages.map((img, idx) => (
+              <button
+                key={images ? imageAttachmentKey(images[idx], idx) : idx}
+                type="button"
+                aria-label={`Open ${img.alt}`}
+                className="border-border bg-card size-16 shrink-0 cursor-pointer overflow-hidden rounded-xl border p-0 transition-opacity hover:opacity-80"
+                onClick={() => onImageClick?.(allImages, idx)}
+              >
+                <img
+                  src={img.src}
+                  alt={img.alt}
+                  loading="lazy"
+                  className="block size-full object-cover"
+                />
+              </button>
+            ))}
+          </div>
+        )}
+        {hasBubble && (
+          <div
+            data-testid={props['data-testid']}
+            className={cn(
+              // `user-message-surface`: a theme may give the card its own colors.
+              'user-message-surface bg-foreground text-background relative w-fit max-w-[85%] min-w-0 rounded-2xl px-4 py-2 text-sm',
+              onClick && 'cursor-pointer',
+            )}
+            {...interactiveCardProps}
+          >
+            <div className="min-w-0">
+              {/* Attached files not already @-mentioned inline */}
+              {unmentionedFiles.length > 0 && (
+                <div
+                  data-testid="user-message-attached-files"
+                  className={cn('flex flex-wrap gap-1.5', hasContent && 'mb-2')}
                 >
-                  <img
-                    src={img.src}
-                    alt={img.alt}
-                    loading="lazy"
-                    className="block max-h-10 min-h-10 max-w-24 min-w-10 object-cover"
-                  />
-                </button>
-              ))}
-            </div>
-          )}
-
-          {/* Attached files not already @-mentioned inline */}
-          {unmentionedFiles.length > 0 && (
-            <div
-              data-testid="user-message-attached-files"
-              className={cn(
-                'flex flex-wrap gap-1.5',
-                (visibleContent.length > 0 || presentation.kind === 'context') && 'mb-2',
+                  {unmentionedFiles.map((item) => (
+                    <ReferencedFileChip key={`attached-${item.path}`} item={item} />
+                  ))}
+                </div>
               )}
-            >
-              {unmentionedFiles.map((item) => (
-                <ReferencedFileChip key={`attached-${item.path}`} item={item} />
-              ))}
-            </div>
-          )}
 
-          {/* Message content with inline file chips */}
-          {(visibleContent.length > 0 || presentation.kind === 'context') && (
-            <PresentedUserContent
-              automaticContext={presentation.kind === 'context'}
-              content={visibleContent}
-              fileMap={fileMap}
-            />
-          )}
-        </div>
+              {/* Message content with inline file chips */}
+              {hasContent && (
+                <PresentedUserContent
+                  automaticContext={presentation.kind === 'context'}
+                  content={visibleContent}
+                  fileMap={fileMap}
+                />
+              )}
+            </div>
+          </div>
+        )}
       </div>
 
       {hasFooter && (
@@ -562,7 +561,7 @@ export function UserMessageCard({
           data-testid="user-message-footer"
           className={cn(
             // Plain text like the end-of-run line (AgentResultCard): no border, background or shadow.
-            'text-muted-foreground mt-1 ml-auto flex w-fit max-w-full min-w-0 flex-wrap items-center justify-end gap-x-3 gap-y-1 px-1 text-xs',
+            'text-muted-foreground relative mt-1 ml-auto flex w-fit max-w-full min-w-0 flex-wrap items-center justify-end gap-x-3 gap-y-1 px-1 text-xs',
             'pointer-events-none opacity-0 transition-opacity',
             'group-hover:pointer-events-auto group-hover:opacity-100 focus-within:pointer-events-auto focus-within:opacity-100 has-[[data-state=open]]:pointer-events-auto has-[[data-state=open]]:opacity-100',
             collapsedFooter &&

@@ -262,7 +262,7 @@ type UserMessageRendererProps = {
 function SentCard({ sender, children }: { sender: ReactNode; children: ReactNode }) {
   return (
     <div>
-      <div className="bg-background flex pb-1" data-testid="user-message-sender">
+      <div className="bg-background flex justify-end pb-1" data-testid="user-message-sender">
         {sender}
       </div>
       {children}

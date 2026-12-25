@@ -24,7 +24,11 @@ const USER_MESSAGE_ROW_PADDING_PX = 12;
 const USER_MESSAGE_CARD_VERTICAL_CHROME_PX = 38;
 const USER_MESSAGE_COLLAPSED_TEXT_PX = 48;
 const USER_MESSAGE_EXPAND_BUTTON_PX = 20;
-const USER_MESSAGE_ATTACHMENT_ROW_PX = 48;
+// The one line of thumbnails above the bubble (64px) and the gap below it.
+const USER_MESSAGE_IMAGES_PX = 72;
+// The bubble's widest share of the column, and its horizontal padding.
+const USER_MESSAGE_BUBBLE_MAX_SHARE = 0.85;
+const USER_MESSAGE_BUBBLE_HORIZONTAL_CHROME_PX = 32;
 const USER_MESSAGE_FILE_CHIP_ROW_PX = 28;
 // Hover footer (model, mode, time, actions) below the card; it always reserves its height.
 const USER_MESSAGE_FOOTER_PX = 28;
@@ -66,16 +70,16 @@ function estimatePlainTextHeight(text: string, containerWidth: number, fonts?: F
 function estimateUserMessageHeight(msg: any, containerWidth: number, fonts?: FontConfig): number {
   const { files, inlineContent } = parseReferencedFiles(msg.content ?? '');
   const content = inlineContent.trim();
-  const cardTextWidth = Math.max(120, containerWidth - 24);
+  const cardTextWidth = Math.max(
+    120,
+    containerWidth * USER_MESSAGE_BUBBLE_MAX_SHARE - USER_MESSAGE_BUBBLE_HORIZONTAL_CHROME_PX,
+  );
   const fullTextHeight = estimatePlainTextHeight(content, cardTextWidth, fonts);
   const textHeight = Math.min(fullTextHeight, USER_MESSAGE_COLLAPSED_TEXT_PX);
   const expandButtonHeight =
     fullTextHeight > USER_MESSAGE_COLLAPSED_TEXT_PX ? USER_MESSAGE_EXPAND_BUTTON_PX : 0;
 
-  const imageCount = msg.images?.length ?? 0;
-  const imagesPerRow = Math.max(1, Math.floor(cardTextWidth / 104));
-  const imageRows = imageCount > 0 ? Math.ceil(imageCount / imagesPerRow) : 0;
-  const imageHeight = imageRows * USER_MESSAGE_ATTACHMENT_ROW_PX;
+  const imageHeight = msg.images?.length ? USER_MESSAGE_IMAGES_PX : 0;
 
   const unmentionedFileCount = files.filter(
     (file) => !inlineContent.includes(`@${file.path}`),

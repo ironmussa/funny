@@ -97,8 +97,11 @@ describe('UserMessageCard', () => {
 
     const message = screen.getByTestId('msg-1');
     expect(message).toBeInTheDocument();
-    expect(message).toHaveClass('bg-foreground', 'rounded-lg');
-    expect(message).not.toHaveClass('shadow-md');
+    expect(message).toHaveClass('bg-foreground', 'w-fit', 'rounded-2xl');
+    // Right-aligned in an opaque band as wide as the conversation: stuck to the
+    // top, no row shows beside the bubble.
+    expect(screen.getByTestId('user-message-band')).toHaveClass('items-end', 'bg-background');
+    expect(screen.getByTestId('user-message-band')).toContainElement(message);
     expect(screen.getByText('Fix the login bug')).toBeInTheDocument();
   });
 
@@ -426,6 +429,10 @@ describe('UserMessageCard', () => {
       />,
     );
 
+    // Above the bubble, not in it.
+    expect(screen.getByTestId('msg-image')).not.toContainElement(
+      screen.getByTestId('user-message-images'),
+    );
     fireEvent.click(screen.getByRole('button', { name: 'Open Attachment 1' }));
 
     expect(onImageClick).toHaveBeenCalledWith(

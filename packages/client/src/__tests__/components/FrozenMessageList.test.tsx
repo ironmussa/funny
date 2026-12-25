@@ -374,6 +374,29 @@ describe('FrozenMessageList', () => {
     expect(context).toHaveClass('sticky', 'top-3');
   });
 
+  test('a stuck message with images keeps only its bubble in view', () => {
+    const image = {
+      type: 'image',
+      source: { type: 'base64', media_type: 'image/png', data: 'ZmFrZQ==' },
+    };
+    const user = (id: string, content: string) => ({
+      id,
+      role: 'user',
+      content,
+      images: [image],
+      timestamp: '2026-01-01T00:00:01.000Z',
+    });
+    const { container } = render(
+      <Harness handleRef={createRef()} messages={[user('both', 'look'), user('only-image', '')]} />,
+    );
+    const row = (id: string) => container.querySelector(`[data-section-msg-id="${id}"]`);
+    // The images' line (64px) scrolls off above the viewport's top.
+    expect(row('both')).toHaveClass('sticky', '-top-16');
+    expect(row('both')).not.toHaveClass('top-3');
+    // With no bubble the image itself stays.
+    expect(row('only-image')).toHaveClass('sticky', 'top-3');
+  });
+
   test('keeps the latest question when it is the leading context of a newer page', () => {
     const handleRef = createRef<MemoizedMessageListHandle>();
     const lastUserMessage = {

@@ -42,6 +42,7 @@ import {
   buildRowKeyIndexMap,
   buildVirtualRows,
   getRowSectionId,
+  type MessageItem,
   type VirtualRow,
 } from './MemoizedMessageList.virtualRows';
 import { OffscreenRowSkippingContext } from './offscreen-row-skipping-context';
@@ -66,18 +67,31 @@ const PENDING_JUMP_MS = 2000;
 const STUCK_USER_ROW =
   "sticky top-3 [overflow-anchor:auto] hover:bg-background focus-within:bg-background has-[[data-state=open]]:bg-background before:pointer-events-none before:absolute before:inset-x-0 before:bottom-full before:h-3 before:bg-background before:content-['']";
 
+/**
+ * Where a stuck message with images sticks (its row's `top`): the images' line
+ * (`h-16` in `UserMessageCard`) is above the viewport's top, so only the bubble stays in view and a
+ * screenshot does not take the reading space.
+ */
+const STUCK_ABOVE_BUBBLE = '-top-16';
+
+/** The classes of a stuck user row; one with images and text keeps only its bubble in view. */
+function stuckUserRowClass(message: MessageItem['msg'], className: string): string {
+  const imagesAboveText = !!message.images?.length && !!message.content?.trim();
+  return cn(STUCK_USER_ROW, imagesAboveText && STUCK_ABOVE_BUBBLE, className);
+}
+
 /** A sticky user row: the header of its section, stuck to the viewport's top. */
 const STICKY_ROW_SELECTOR = '[data-section-msg-id]';
 
-/** The id of the user message a row shows as a card, when it is one. */
-function userRowMessageId(row: VirtualRow): string | undefined {
+/** The user message a row shows as a card, when it is one. */
+function userRowMessage(row: VirtualRow): MessageItem['msg'] | undefined {
   return row.type === 'item' && row.item.type === 'message' && isUserCardMessage(row.item.msg)
-    ? row.item.msg.id
+    ? row.item.msg
     : undefined;
 }
 
 function isUserRow(row: VirtualRow) {
-  return userRowMessageId(row) !== undefined;
+  return userRowMessage(row) !== undefined;
 }
 
 interface VisibleRow {
@@ -186,8 +200,8 @@ const FrozenRowContent = memo(
  */
 function FrozenRow({ estimate, index, measureRef, ...content }: FrozenRowProps) {
   const row = content.row;
-  const userMessageId = userRowMessageId(row);
-  const userRow = userMessageId !== undefined;
+  const userMessage = userRowMessage(row);
+  const userRow = userMessage !== undefined;
   const offscreenSkipping = useContext(OffscreenRowSkippingContext);
   // Sticky user rows own a paint layer (`translateZ(0)`): avoids a trailing
   // ghost of the stuck header when neighboring content-visibility rows
@@ -204,15 +218,16 @@ function FrozenRow({ estimate, index, measureRef, ...content }: FrozenRowProps) 
       data-index={index}
       data-virtual-row-key={row.key}
       data-turn-section={getRowSectionId(row)}
-      {...(userRow ? { 'data-section-msg-id': userMessageId } : {})}
-      // The card itself is opaque. The strip under it holds the hover footer
+      {...(userRow ? { 'data-section-msg-id': userMessage.id } : {})}
+      // The band of the bubble is opaque. The strip under it holds the hover footer
       // (model · time · actions): it turns opaque only while that footer shows,
       // so a stuck header does not cut the rows below with an empty band.
       className={
         userRow
-          ? offscreenSkipping
-            ? cn(STUCK_USER_ROW, 'z-20 [transform:translateZ(0)]')
-            : cn(STUCK_USER_ROW, 'z-20')
+          ? stuckUserRowClass(
+              userMessage,
+              offscreenSkipping ? 'z-20 [transform:translateZ(0)]' : 'z-20',
+            )
           : skipsOffscreenPaint
             ? '[contain-intrinsic-size:auto_var(--frozen-row-estimate)] [content-visibility:auto] [overflow-anchor:auto]'
             : '[overflow-anchor:auto]'
@@ -641,8 +656,8 @@ function DetachedLastUserCard({ item, usesEstimates, ...renderer }: DetachedLast
       data-section-msg-id={item.msg.id}
       className={
         usesEstimates
-          ? cn(STUCK_USER_ROW, 'z-30 [transform:translateZ(0)]')
-          : cn(STUCK_USER_ROW, 'z-30')
+          ? stuckUserRowClass(item.msg, 'z-30 [transform:translateZ(0)]')
+          : stuckUserRowClass(item.msg, 'z-30')
       }
     >
       <UserMessageRenderer item={item} {...renderer} />
